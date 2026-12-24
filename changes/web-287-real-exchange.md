@@ -1,3 +1,13 @@
+### Added
+
+- The answer to a lap file carries the talk so far: laps, notes, drawings and the last three voices.
+- It opens as a story, one person after the other, and ends in "Your turn".
+- What others said goes on only to people already in the talk, or once you have seen it listed.
+
+### Changed
+
+- With two friends' laps the main button is "Review these laps", and notes say who they are for.
+
 ### Fixed
 
 - A friend from a lap file is sent a file: nothing is called sent that never left the browser.

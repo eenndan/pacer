@@ -5,6 +5,7 @@ import { registerHooks } from 'node:module'
 import type { SharedLap } from '../social/contracts'
 import { and, byFile } from './names'
 import { shareWords } from './shareWords'
+import { TURNS_MAX, bounded, merged, voiced, type Turn } from './exchange'
 import { NOTE_MAX, checkLetter, renamed, type Letter } from './letter'
 
 // The pages, their style sheets and the store are nothing here: only what reads and writes a file is.
@@ -68,6 +69,36 @@ same('and nowhere when that lap is not here', renamed(d, () => undefined), undef
     ['a talk that is none', of({ analysis: { ...good.analysis, talk: 'x' } }), /talk/], ['a talk of an hour', w({ ms: 36e5 }), /talk/], ['a talk drawn on a third lap', w({ ink: { ...drawing, layers: [{ ...drawing.layers[0], postId: '2' }] } }), /talk/], ['a tag in its words', w({ words: '<img src=x>' }), /HTML/],
     ['a talk without its sound', () => writeLapFile({ lap, letter: had }), /missing/], ['a sound without its talk', () => writeLapFile({ lap, letter: l, sound }), /missing/],
   ] as [string, () => unknown, RegExp][]) await refused(what, f, why)
+}
+
+{ // The talk so far (WEB-287).
+  const id = (k: string, n: number) => `${k}-${n.toString(16).padStart(32, '0')}`, people = [{ handle: 'anna', name: 'Anna', avatarSeed: 1 }, { handle: 'carla', name: 'Carla', avatarSeed: 7 }]
+  const look = { view: 'side', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'br', big: 0 }, zoom: { k: 1, x: 0, y: 0 } }, spoken = { ...good.analysis, talk: { v: 1, ms: 9000, first: { f: 0, playing: false, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Later', sound: 'audio/webm' } }
+  const turns = [{ id: id('t', 1), by: 0, at: Date.UTC(2026, 11, 20), note: 'Where do I lose it?', lap: 0 }, { id: id('t', 2), by: 1, at: Date.UTC(2026, 11, 21), note: '', analysis: spoken, voice: 1 }], exchange = { id: id('x', 9), turn: id('t', 3), people, turns }
+  const w = (x: object) => of({ exchange: { ...exchange, ...x } }), t1 = (x: object) => w({ turns: [{ ...turns[0], ...x }, turns[1]] }), t2 = (x: object) => w({ turns: [turns[0], { ...turns[1], ...x }] }), had = w({})() as Letter, voice = new Blob(['her voice'])
+  same('what was said before', had.exchange, exchange)
+  const back = await readLapFile(await writeLapFile({ lap, letter: had, voices: [voice] }))
+  same('there and back, with a voice', [checkLetter(back.letter, lap, check).exchange, await back.voices.get(1)?.text()], [exchange, 'her voice'])
+  same('a file from before', l.exchange, undefined)
+  // A field of a newer app stays with its turn, once and again; one that is too big does not.
+  const newer = (t1({ mood: { stars: 5 } })() as Letter).exchange!
+  same("a newer app's field", newer.turns[0]!.more, '{"mood":{"stars":5}}')
+  same('and once more', (w(newer)() as Letter).exchange, newer)
+  same('not one of 10 KB', (t1({ mood: 'x'.repeat(1e4) })() as Letter).exchange!.turns[0]!.more, undefined)
+  for (const [what, f, why] of [
+    ['none', of({ exchange: [] }), /talk so far/], ['an id that is a path', w({ id: '../x' }), /talk so far/], ['nine people', w({ people: Array(9).fill(people[0]) }), /too many people/], ['nobody', w({ people: [{}, people[1]] }), /nobody/], ['thirteen turns', w({ turns: Array(TURNS_MAX + 1).fill(turns[0]) }), /too much/],
+    ['one turn twice', w({ turns: [turns[0], turns[0]] }), /something said/], ['the name of this very turn', t1({ id: exchange.turn }), /something said/], ['said by nobody', t1({ by: 2 }), /nobody/], ['said by -1', t1({ by: -1 }), /nobody/], ['in the year 9999', t1({ at: 1e15 }), /out of range/], ['a tag', t1({ note: '<img src=x>' }), /HTML/], ['a note without end', t1({ note: 'x'.repeat(501) }), /too long/],
+    ['a lap that is not in it', t1({ lap: 2 }), /no lap/], ['notes about no lap', t2({ analysis: { ...spoken, a: 7 } }), /no lap/], ['a voice of nobody', t1({ voice: 2 }), /of nobody/], ['a fourth voice', t2({ voice: 4 }), /not one/], ['a voice that is missing', t2({ voice: undefined }), /missing/],
+    ['a voice that is not written', () => writeLapFile({ lap, letter: had }), /missing/], ['a voice too many', () => writeLapFile({ lap, letter: l, voices: [voice] }), /missing/],
+  ] as [string, () => unknown, RegExp][]) await refused(`a talk so far: ${what}`, f, why)
+  const all = had.exchange!.turns, long = Array.from({ length: 20 }, (_, i): Turn => ({ ...all[1]!, id: id('t', 10 + i) })), fit = bounded(long, 9000)
+  same('no more than fits', [JSON.stringify(fit.turns).length <= 9000, fit.turns.at(-1)!.id, fit.turns.length <= TURNS_MAX, fit.less > 0], [true, id('t', 29), true, true])
+  same('a short one is left alone', bounded(all), { turns: all, less: 0 })
+  const heard = voiced(long.slice(0, 5), new Map(long.map((t) => [t.id, t.id])))
+  same('the newest three voices', [heard.voices, heard.turns.map((t) => [t.voice, t.analysis!.talk!.sound])], [[id('t', 14), id('t', 13), id('t', 12)], [[undefined, undefined], [undefined, undefined], [3, 'audio/webm'], [2, 'audio/webm'], [1, 'audio/webm']]])
+  const as = (s: string) => [...s].map((k) => ({ id: k, said: s })), put = (a: string, b: string) => merged(as(a), as(b)).map((x) => x.id).join('')
+  same('what came is put to what is here', [put('', 'ab'), put('ab', 'abc'), put('abd', 'abcd'), put('bc', 'abc'), put('ab', 'xy'), put('abc', 'abc')], ['ab', 'abc', 'abcd', 'abc', 'abxy', 'abc'])
+  same('and never says it anew', merged(as('ab'), as('abc')).map((x) => x.said), ['ab', 'ab', 'abc'])
 }
 
 const file = await writeLapFile({ lap, letter: l as Letter }), back = await readLapFile(file)

@@ -35,8 +35,8 @@ export const soundsOf = async (by: string): Promise<{ id: string; bytes: Blob }[
 export const dropOwnSounds = async (by: string): Promise<void> => dropSounds(...(await soundsOf(by)).flatMap((s) => (s.id.startsWith('file-') ? [] : s.id)))
 /** What somebody may have talked over, one's own or a comparison that came with a friend's lap: the id of its sound, if it has one. */
 const spoken = ({ c, v }: Dump[number]): string[] => {
-  const r = v as { id: string; talk?: Talk; post?: string; analysis?: { talk?: Talk } }
-  return (c === 'analyses' || c === 'messages' || c === 'reviews') && r.talk?.sound ? [r.id] : c === 'friend-letters' && r.analysis?.talk?.sound ? [`file-${r.post}`] : []
+  const r = v as { id: string; talk?: Talk; post?: string; analysis?: { talk?: Talk }; turns?: { id: string; analysis?: { talk?: Talk } }[] }
+  return (c === 'analyses' || c === 'messages' || c === 'reviews') && r.talk?.sound ? [r.id] : c === 'friend-letters' && r.analysis?.talk?.sound ? [`file-${r.post}`] : c === 'friend-talks' ? (r.turns ?? []).flatMap((t) => (t.analysis?.talk?.sound ? [`file-${t.id}`] : [])) : []
 }
 /** How many of these talks have no sound among those. */
 export const without = (all: Dump, has: { has: (id: string) => boolean }): number => all.flatMap(spoken).filter((id) => !has.has(id)).length
