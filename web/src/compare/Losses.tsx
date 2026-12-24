@@ -7,7 +7,8 @@ import { DeltaPill } from '../kit/marks'
 import { atFraction } from '../social/maths'
 import { isSample } from '../world/poster'
 import { deltaOf } from './chartDraw'
-import { nameIn } from './CompareStage'
+import { nameIn, nameOf } from './CompareStage'
+import { signed } from './CornerCards'
 import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, summary } from './say'
 import { type Studio, useStudio } from './store'
 import { type CompareAnswer, LEVEL_MS, LEVEL_S, partLevel } from './types'
@@ -38,7 +39,8 @@ export function Headline(props: { st: Studio }) {
   const line = answer ? summary(answer, { names: slots.map((x) => nameIn(slots, x, mine).replace(/^Your other/, 'your other')), focus }).slice(1).join(' ') : null
   return (
     <header class="cs-head">
-      <div class="cs-gap" data-is={level ? 'level' : d < 0 ? 'gain' : 'loss'}><b class="tnum">{d < 0 ? '−' : '+'}{Math.abs(d).toFixed(3)}</b><span>{level ? 'Level' : <>{name} {d < 0 ? 'ahead of' : 'behind'} {other.replace(/^You/, 'you')}</>}</span></div>
+      {slots.length > 2 ? <div class="k-chips cs-whose" role="group" aria-label="Whose losses">{slots.map((x, i) => (i ? <button key={x.key} type="button" class="k-chip" aria-pressed={i === focus} aria-label={nameOf(x.post)} onClick={() => st.look(i)}><i class="cs-dot" data-slot={i}>{i + 1}</i>{x.local ? nameIn(slots, x) : nameIn(slots, x).split(' ')[0]}</button> : null))}</div> : null}
+      <div class="cs-gap" data-is={level ? 'level' : d < 0 ? 'gain' : 'loss'}><b class="tnum">{d < 0 ? '−' : '+'}{Math.abs(d).toFixed(3)}</b><span>{level ? 'Level' : <>{name} {d < 0 ? 'ahead of' : 'behind'} {other.replace(/^You/, 'you')}</>}</span><button type="button" class="k-icon-btn cs-turn" aria-label={`Make ${name} the reference`} onClick={() => st.refer(focus)}><Icon name="swap" size={20} /></button></div>
       <p class="cs-say">{line ?? <span class="k-skel" style={{ height: '42px' }} />}</p>
       {apart.length || isSample(ref) ? <p class="cs-apart">{apart.map((x) => <span key={x}>{x}</span>)}{isSample(ref) ? <span class="k-chip tag">Sample</span> : null}</p> : null}
       {answer?.laps[focus] && !answer.laps[focus]!.real ? <p class="k-meta">Matched by distance, not by corner</p> : null}
@@ -54,13 +56,14 @@ export function Losses(props: { st: Studio }) {
   if (!answer || !lists || !back) return <div class="cs-loss" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} class="k-skel" style={{ height: '56px', marginBottom: '8px' }} />)}</div>
   const { lose: lost, gain: won } = lists, level = [...lists.level, ...lists.blind], d = deltaOf(laps[focus]!, laps[0]!), ref = nameIn(slots, slots[0]!, slots[focus]!)
   const who = nameIn(slots, slots[focus]!)   // whose lap it is
+  const others = slots.map((_, i) => i).filter((i) => i && i !== focus)   // three or four laps: what the rest do there, against the same reference
   const row = (r: Loss, n?: string) => {
     const on = part === r.part, p = answer.parts[r.part]!, s = r.lossMs / 1000, blind = lists.blind.includes(r), text = why(answer, r, focus, ref, back), under = partLevel(p, 0, focus) / 1000, even = !blind && Math.abs(s) < under
     return (
       <li key={r.part}>
         <button type="button" class="cs-row" aria-pressed={on} onClick={() => (on ? st.toggle() : st.select(r.part))} aria-label={`${r.name}: ${blind ? '' : even ? `level, ${gap(s)} s.` : `${Math.abs(s).toFixed(2)} s ${s > 0 ? 'lost' : 'won'}.`} ${text && `${text}. `}${on && playing ? 'Pause' : 'Play it'}`}>
           <span class="n tnum">{n ?? ''}</span>
-          <span class="what"><b>{r.name.replace(' to ', ' – ')}</b><small>{blind ? 'No GPS here' : text}</small></span>
+          <span class="what"><b>{r.name.replace(' to ', ' – ')}</b><small>{blind ? 'No GPS here' : text}</small>{others.length ? <span class="cs-others">{others.map((i) => { const by = p.ms[i]! - p.ms[0]!, far = Math.abs(by) >= partLevel(p, 0, i), hole = [0, i].some((k) => answer.spans[k]!.holes.some(([a, b]) => a < p.to && b > p.from)); return <span key={i} class="tnum" data-is={hole || !far ? 'level' : by > 0 ? 'loss' : 'gain'}><i class="cs-dot" data-slot={i}>{i + 1}</i>{hole ? '–' : signed(by)}</span> })}</span> : null}</span>
           <Spark d={d} from={p.from} to={p.to} />
           {/* A level part keeps its figure, in grey: the parts are the lap. */}
           <span class="ms"><DeltaPill s={blind ? null : s} level={under} bare size="m" />{even ? <small class="tnum">{gap(s)}</small> : null}</span>

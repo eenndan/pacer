@@ -35,3 +35,8 @@
   .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-parts button { min-width: 44px; padding: 0 8px; background: none; } .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-parts button[aria-pressed=true] { background: var(--c-fg); }
   .cs:not(.cs-mid) .cs-stage[data-film="0"] .cmp:not([data-full]) .cmp-stage[data-n] { --ar: 3.5; --sar: 3.5; }
 }
+/* Where the time goes comes first; telling somebody of it stays in reach at the foot of the column. */
+@media (min-width: 1180px) { .cs:not(.cs-mid) > .cs-side > .cs-share { position: sticky; z-index: 2; bottom: -12px; margin: 0 -12px -12px; padding: 12px; background: var(--bg); } }
+/* One row of them, and the column ends where the first screen does. */
+@media (min-width: 1180px) { .cs:not(.cs-mid) > .cs-side { max-height: calc(100vh - 92px); } .cs .cs-side > .cs-share:has(> .primary) { flex-wrap: nowrap; } .cs .cs-side > .cs-share > .primary { flex: 1 1 0; } .cs .cs-side > .cs-share > .primary > svg { display: none; }
+  .cs .cs-side > .cs-share > .primary + .k-btn { flex: none; width: 44px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; } }
