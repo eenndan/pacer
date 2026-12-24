@@ -12,8 +12,9 @@ import { besides, fits, outlineFor, remember, slotOf, telemetryFor } from '../co
 import { openTalk } from '../talk/live'
 import { noteCompared } from '../messages/compared'
 import { Share, Tray, attachOf, post } from '../compare/Tray'
-import type { Channel, Lock } from '../compare/types'
-import { WHOLE, held } from '../compare/chartDraw'
+import { hrefOf, restore } from '../compare/address'
+import { copyLink } from '../compare/CopyLink'
+import { openRows } from '../compare/Rows'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
@@ -35,8 +36,13 @@ function Loaded({ args, q }: PageProps) {
     refuse(null)
     // An address this page wrote itself is where it is already.
     if (state === 'ready' && args.join(' ') === st.s.slots.map((x) => x.key).join(' ')) {
-      const part = new URLSearchParams(q).get('p')
-      if (part && part !== st.partName()) st.want(part)
+      const p = new URLSearchParams(q), part = p.get('p'), f = Number(p.get('f'))
+      if (/(^|&)(ch|p|at|w|f)=/.test(q) && location.hash !== hrefOf(st)) {
+        if (f) st.look(f)
+        if (part && part !== st.partName()) st.want(part)
+        else if (!part && st.s.part !== null) st.whole()
+        restore(st, p)
+      }
       if (/(^|&)post\b/.test(q) && attachOf(st)) post(st, true)
       return
     }
@@ -52,14 +58,11 @@ function Loaded({ args, q }: PageProps) {
       if (why.length && why.every(Boolean)) return refuse(why[0]!)
       const slots = args.length === 1 || here.length === 1 ? await besides(here[0]!) : here, outline = await outlineFor(slots)
       if (!live) return
-      const at = Number(p.get('at')), focus = Number(p.get('f')), m = slots[0]!.post.trace.lengthM
+      const focus = Number(p.get('f'))
       st.wanted = p.get('p')
       st.set({ outline })
       st.setSlots(slots, focus > 0 && focus < slots.length ? focus : undefined)
-      if (at > 0) st.moveTo(at > 1 ? at / m : at)
-      const w = p.get('w')?.split('-').map(Number), ch = p.get('ch')?.split('.') as Channel[] | undefined
-      if (w?.length === 2 && w.every(Number.isFinite) && !st.wanted) { const s = held([w[0]!, w[1]!]); st.set({ window: s, stretch: s }) }
-      st.set({ sync: (p.get('sync') === 'moment' ? 'moment' : 'place') satisfies Lock, ...(ch?.length ? { channels: ch } : {}), ...(p.get('r') === '0.5' || p.get('r') === '0.25' ? { rate: Number(p.get('r')) } : {}) })
+      restore(st, p)
       say('ready')
     })()
     return () => { live = false }
@@ -74,7 +77,8 @@ const Waiting = () => (
 )
 
 const friend = () => import('../friends/StudioHead')
-const phone = matchMedia('(max-width: 767px)'), small = matchMedia('(max-width: 1179px)')
+// A phone on its side is one still: the page is not made anew under a lap that plays.
+const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)')
 function useMedia(m: MediaQueryList): boolean {
   const [on, set] = useState(m.matches)
   useEffect(() => { const f = () => set(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [m])
@@ -138,7 +142,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
       {from}
       <div class="cs-bar"><Tray st={st} /></div>
       <div class="cs-main">{stage}<Charts st={st} /><CornerCards st={st} /></div>
-      <aside class="cs-side">{two ? <><Headline st={st} /><Share st={st} /></> : null}{film ? map : null}{alone ? null : losses}</aside>
+      <aside class="cs-side">{two ? <Headline st={st} /> : null}{film ? map : null}{alone ? null : losses}{two ? <Share st={st} /> : null}</aside>
     </div>
   )
 }
@@ -148,14 +152,7 @@ function useAddress(st: Studio): void {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined, was = -1
     const write = (): void => {
-      const { s } = st, p = new URLSearchParams(), part = st.partName(), usual = s.slots.findIndex((x, i) => i > 0 && x.post.mine)
-      if (part) p.set('p', part)
-      if (st.at > 0.0005) p.set('at', st.at.toFixed(3))
-      if (s.focus > 0 && s.focus !== (usual > 0 ? usual : 1)) p.set('f', String(s.focus))
-      if (!part && s.window !== WHOLE && s.window[1] - s.window[0] < 0.999) p.set('w', s.window.map((x) => x.toFixed(3)).join('-'))
-      if (s.sync === 'moment') p.set('sync', 'moment')
-      if (s.rate !== 1 && s.rate < 1 && !part) p.set('r', String(s.rate))
-      const q = p.toString(), href = to.compare(...s.slots.map((x) => x.key)) + (q && `?${q}`)
+      const href = hrefOf(st)
       if (/^#\/(compare\/|lap\/[^/]+\/vs\/)/.test(location.hash) && location.hash !== href) history.replaceState(history.state, '', href)
     }
     const soon = (): void => { clearTimeout(timer); timer = setTimeout(write, 300) }
@@ -165,7 +162,7 @@ function useAddress(st: Studio): void {
   }, [st])
 }
 
-const KEYS = [['Space', 'Play or pause'], ['← →', 'One frame; with Shift 1 % of the lap'], ['↓ ↑', 'Next or previous loss'], ['1 – 9', 'That corner; 0 the whole lap'], ['L', 'Loop'], ['[ ]', 'Slower or faster'], ['S', 'Same place or same start'], ['R', 'Race'], ['V', 'Swap the videos'], ['W', 'Next view'], ['M', 'Sound'], ['F', 'Full screen'], ['Esc', 'The whole lap']] as const
+const KEYS = [['Space', 'Play or pause'], ['← →', 'One frame; with Shift 1 % of the lap'], ['↓ ↑', 'Next or previous loss'], ['⇧ ↓ ↑', 'Next corner of the track, or the one before'], ['1 – 9', 'That corner; 0 the whole lap'], ['T', 'Losses of the next lap'], ['⇧ R', 'That lap is the reference'], ['H', 'Charts by distance or time'], ['I', 'Chart rows'], ['Y', 'Copy a link to this view'], ['L', 'Loop'], ['[ ]', 'Slower or faster'], ['< >', 'Corner before or after'], ['G', 'Brake point, apex, exit of the corner'], ['S', 'Same place or race'], ['R', 'Race the whole lap'], ['V', 'Swap the videos'], ['W', 'Next view'], ['A', 'Line up the pictures'], ['+ −', 'Zoom; Alt and arrows move it, U each its own'], ['C', 'Save a picture'], ['M', 'Sound'], ['F', 'Full screen'], ['Esc', 'The whole lap']] as const
 /** The page's own keys; the player has the rest (ComparePlayer.tsx). */
 function useKeys(st: Studio): void {
   useEffect(() => {
@@ -176,7 +173,7 @@ function useKeys(st: Studio): void {
         const all = st.byLoss().filter((i) => st.lossMs(i) >= partLevel(st.s.answer!.parts[i]!, 0, st.s.focus)), at = all.indexOf(st.s.part ?? -1), i = all[at < 0 ? (by > 0 ? 0 : all.length - 1) : (at + by + all.length) % all.length]
         if (i !== undefined) st.select(i)
       }
-      const run = ({ ArrowDown: () => loss(1), ArrowUp: () => loss(-1), n: () => loss(1), p: () => loss(-1), r: () => { if (st.s.slots.length > 1) st.runRace(!st.s.race) }, Escape: () => (st.s.race ? st.runRace(false) : st.whole()),
+      const run = ({ ArrowDown: () => (e.shiftKey ? st.corner(1) : loss(1)), ArrowUp: () => (e.shiftKey ? st.corner(-1) : loss(-1)), n: () => loss(1), p: () => loss(-1), t: () => st.lookNext(), h: () => st.along(st.s.axis === 'm' ? 's' : 'm'), i: () => openRows(st), y: () => void copyLink(st), r: () => { if (e.shiftKey) st.refer(st.s.focus); else if (st.s.slots.length > 1) st.runRace(!st.s.race) }, Escape: () => (st.s.race ? st.runRace(false) : st.whole()),
         '?': () => void openSheet({ title: 'Keys' }, () => <dl class="cs-keys">{KEYS.map(([k, what]) => <div key={k}><dt>{k}</dt><dd>{what}</dd></div>)}</dl>) } as Record<string, () => void>)[e.key.length === 1 ? e.key.toLowerCase() : e.key]
       if (!run || (e.key.startsWith('Arrow') && el.closest?.('[role=radiogroup], input'))) return
       e.preventDefault()

@@ -1,10 +1,13 @@
 // The comparison's modes as styles on two <video>s (WEB-206, web/docs/next/video.md §4.2). A change of mode moves the two
 // elements about: nothing is sought, reloaded or stopped. Pointer moves write a custom property here; nothing renders.
+import { PLAIN } from './pictureAlign'
 import type { Look, View } from './types'
 
 export const LOOK: Look = { view: 'side', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'br', big: 0 }, zoom: { k: 1, x: 0, y: 0 }, align: { dx: 0, dy: 0, scale: 1, rot: 0 } }
 /** Those that lay one picture over the other. */
 export const OVER: readonly View[] = ['wipe', 'ghost', 'pip', 'diff']
+/** Those in which B's picture is lined up with A's. */
+export const LAID: readonly View[] = ['wipe', 'ghost', 'diff']
 export const MAX_ZOOM = 4
 export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
 
@@ -31,11 +34,16 @@ export function applyLook(stage: HTMLElement, l: Look): void {
   d.narrow = l.view !== 'wipe' ? '' : l.wipe < 0.2 ? 'a' : l.wipe > 0.8 ? 'b' : ''
   set('--wipe', `${l.wipe * 100}%`)
   set('--mix', l.mix)
-  set('--k', l.zoom.k)
-  set('--zx', `${-l.zoom.x * 100}%`)
-  set('--zy', `${-l.zoom.y * 100}%`)
-  set('--ax', `${l.align.dx * 100}%`)
-  set('--ay', `${l.align.dy * 100}%`)
-  set('--as', l.align.scale)
-  set('--ar-rot', `${l.align.rot}deg`)
+  // One over the other they are zoomed as one; apart, each may have its own (WEB-255).
+  const b = (!LAID.includes(l.view) && l.zoomB) || l.zoom, al = LAID.includes(l.view) ? l.align : PLAIN
+  if (b.k > 1) d.zoomed = '1'
+  for (const [n, z] of [['', l.zoom], ['b', b]] as const) {
+    set(`--k${n}`, z.k)
+    set(`--zx${n}`, `${-z.x * 100}%`)
+    set(`--zy${n}`, `${-z.y * 100}%`)
+  }
+  set('--ax', `${al.dx * 100}%`)
+  set('--ay', `${al.dy * 100}%`)
+  set('--as', al.scale)
+  set('--ar-rot', `${al.rot}deg`)
 }
