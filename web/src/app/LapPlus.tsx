@@ -17,6 +17,9 @@ import { store, useStore } from './store'
 /** The sort now: the column, downwards, and the recording it was chosen on. */
 let by = { col: LAP, down: false, key: '' }
 
+/** WEB-190: a busy machine may have no idle moment (setTimeout takes it for 0). */
+const LATEST = { timeout: 2000 } as IdleRequestOptions & number
+
 type Notes = { default: ComponentType<{ session: Session }> }
 function SlowNotes({ session }: { session: Session }) {
   const [P, set] = useState<Notes['default'] | null>(null)
@@ -106,7 +109,7 @@ export default function LapPlus({ session: s }: { session: Session }) {
     let live = true
     ;(window.requestIdleCallback ?? setTimeout)(() => {
       if (live) void import('./chartHands').then((m) => { if (live) hands.current = m.attach(s) }).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })
-    })
+    }, LATEST)
     return () => { live = false; hands.current?.stop(); hands.current = null }
   }, [s, s.laps])   // WEB-184: laps cut anew (a start line moved) are put onto the same Session, and all it holds is of the ones before
   // WEB-186: the map by hand. Not anew with the laps: a line is dragged on the map while it is zoomed.
@@ -114,7 +117,7 @@ export default function LapPlus({ session: s }: { session: Session }) {
     let live = true, stop: (() => void) | null = null
     ;(window.requestIdleCallback ?? setTimeout)(() => {
       if (live) void Promise.all([import('./mapHands'), import('./chartHands')]).then(([m, c]) => { if (live) stop = m.attach(s, c.DASH) }).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })
-    })
+    }, LATEST)
     return () => { live = false; stop?.() }
   }, [s])
   useLayoutEffect(() => hands.current?.marks(), [s, rev, late, order, selected])
