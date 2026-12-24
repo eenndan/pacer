@@ -69,7 +69,7 @@ function quality(s: Session, ids: number[]): Pick<Provenance, 'n' | 'locks' | 'd
   const dt = ids.slice(1).map((i, k) => s.t[i]! - s.t[ids[k]!]!), step = median(dt)
   return { n: ids.length, locks: [...locks], dop: dops.length ? [Math.min(...dops), median(dops)!, Math.max(...dops)] : null, spacingS: step,
     gaps: step ? dt.filter((x) => x > 1.5 * step).length : 0,
-    clock: s.raw.gps === 'GPS9' && !s.timing?.media ? "the GPS's own clock, a stamp on each fix" : "the video's clock: this camera stamps no fixes, or its stamps could not be used" }
+    clock: s.raw.logger ? "another logger's own clock, as its file has it" : s.raw.gps === 'GPS9' && !s.timing?.media ? "the GPS's own clock, a stamp on each fix" : "the video's clock: this camera stamps no fixes, or its stamps could not be used" }
 }
 const stem = (s: Session): string => (s.raw.chapterNames?.[0] ?? s.name).replace(/\.[^.]*$/, '')
 
@@ -109,7 +109,7 @@ export function lapTimeOf(s: Session, lap: Lap, print: (v: number) => string): P
     steps, again, againText: again === null ? '' : print(again), recording: stem(s), provisional: s.track.provisional,
     notes: ['The two crossings are not fixes: the receiver never sampled the line. They are only as good as where the line lies, and that is placed, by Pacer or by hand, not measured.',
       'The crossings are worked out here in metres, and by the timing itself in degrees: the two can differ by about a hundredth of a millisecond.',
-      'x and y are the smoothed positions the crossings are worked out from; lat and lon are the fix as the camera wrote it.'],
+      'x and y are the smoothed positions the crossings are worked out from; lat and lon are the fix as the camera wrote it.'.replace('camera', s.raw.logger ? 'logger' : 'camera')],
   }
 }
 

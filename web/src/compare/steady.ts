@@ -26,5 +26,6 @@ export function clockNoise({ t, speed, lengthM }: Pick<LapTrace, 't' | 'speed' |
   }
   return many ? 1000 * Math.sqrt(all / many) : 0
 }
-/** 0: steady; 1 to 3: which of them it is past. */
-export const unsteady = (l: Pick<LapTrace, 't' | 'speed' | 'lengthM'>): number => { const ms = clockNoise(l); return UNSTEADY_MS.filter((at) => ms >= at).length }
+/** 0: steady; 1 to 3: which of them it is past. Another logger's (WEB-285) is taken for the worst: these limits were measured on GoPro's GPS alone, and
+ *  what a file's own clock hides cannot be told from the file. */
+export const unsteady = (l: Pick<LapTrace, 't' | 'speed' | 'lengthM' | 'logger'>): number => { if (l.logger) return UNSTEADY_MS.length; const ms = clockNoise(l); return UNSTEADY_MS.filter((at) => ms >= at).length }

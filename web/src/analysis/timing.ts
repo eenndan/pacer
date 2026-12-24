@@ -20,6 +20,10 @@ export const DROPPED_FIX_CONCERN_FRAC = 0.08
 export const EDGE_GUARD_FIXES = SMOOTH_REACH_FIXES + 1
 export const LINE_DROPOUT_MAJORITY = 0.5
 export const MEDIA_CLOCK_LAP_ERROR = 'up to ~0.15 s'
+/** WEB-285: nothing was measured on another logger's files, so nothing is said to have been. */
+export const LOGGER_LAP_ERROR = 'how far a lap may read off was never measured'
+const LOGGER_CLOCK = `This recording is from another logger, not a GoPro: ${LOGGER_LAP_ERROR}. Laps under 0.15 s apart are called level here, ` +
+  'and the absolute times are approximate.'
 
 /** The raw fixes' census before the gate: which moving fixes it rejects (load._gate_quality's
  *  "moving" — speed3d finite and over MIN_START_SPEED), the naive clock, the receiver's spacing. */
@@ -117,14 +121,14 @@ export function share(q: TimingQuality, were = false): string {
 }
 
 /** TimingQuality.untrusted() */
-export const untrusted = (q: TimingQuality): string => [q.media ? 'timing estimated from the video clock' : '',
+export const untrusted = (q: TimingQuality): string => [q.logger ? 'timed by another logger, whose clock was not measured' : q.media ? 'timing estimated from the video clock' : '',
   shareLow(q) ? `GPS quality low (${share(q)})` : lowGps(q) ? lineWords(q, true) : ''].filter(Boolean).join(' and ')
 
 /** TimingQuality.detail() */
 export function detail(q: TimingQuality): string {
   const low = lowGps(q)
   if (q.media) {
-    let base = 'Lap times are estimated from the video clock (an older GoPro without GPS9), which places each GPS fix ' +
+    let base = q.logger ? LOGGER_CLOCK : 'Lap times are estimated from the video clock (an older GoPro without GPS9), which places each GPS fix ' +
       `only to about ±0.05 s, a few further, so a lap can read ${MEDIA_CLOCK_LAP_ERROR} off. Not yet checked against ` +
       'official timing on such a camera — treat the absolute times as approximate.'
     if (low && !shareLow(q)) base += ` ${lineSentence(q)}`
@@ -142,6 +146,7 @@ export function detail(q: TimingQuality): string {
 /** TimingQuality.cost_parts() */
 export function costParts(q: TimingQuality): [string, string] {
   const media = q.media, low = lowGps(q)
+  if (q.logger) return ['', `${LOGGER_LAP_ERROR}${low ? ', and GPS quality is low, so the positions are less accurate too' : ', so treat the absolute times as approximate'}`]
   if (low && !shareLow(q)) {
     const line = lineWords(q, true)
     if (!media) return [line, ", so lap times can't be trusted enough to judge a PB"]
@@ -155,7 +160,7 @@ export function costParts(q: TimingQuality): [string, string] {
 
 /** stats_trust's Timing row (term, value, caveat; words/tone/lead as statsPace's rows carry them). */
 export function timingRow(q: TimingQuality): { caveat: boolean; words: string; tone: 'caution' | 'neutral' | ''; rest: string; lead: string } {
-  const clock = q.media ? 'video clock (estimated)' : 'GPS9 true clock'
+  const clock = q.logger ? "another logger's clock (not measured)" : q.media ? 'video clock (estimated)' : 'GPS9 true clock'
   const rest = ` · ${droppedPct(q)}% of ${q.inLaps ? 'fixes inside your laps' : 'moving fixes'} rejected`
   const [reason, costRest] = costParts(q)
   const cost = reason + costRest

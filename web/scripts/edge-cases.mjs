@@ -1152,7 +1152,7 @@ const cases = {
     expect(!desk || Object.keys(KEPT).every((k) => desk[k] === KEPT[k]), `the desktop now says ${JSON.stringify(desk)}: update KEPT`)
     await page.goto(page.base + '?perf')
     await drop(page, o.photo)
-    await page.waitForFunction(() => document.getElementById('msg').textContent === 'No .MP4 file in what you chose (GOPR0001.JPG) — drop the GoPro video or its folder.', null, { timeout: 5000 })
+    await page.waitForFunction(() => document.getElementById('msg').textContent === 'No .MP4 file in what you chose (GOPR0001.JPG) — drop the GoPro video or its folder, or a .vbo or .csv of another logger.', null, { timeout: 5000 })
     let slow = [0, '']
     for (const [name, want] of Object.entries(KEPT)) await step(name, async () => {
       const got = await dropped(page, () => drop(page, o[name])), file = basename(o[name][0])

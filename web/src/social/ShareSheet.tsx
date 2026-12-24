@@ -110,7 +110,7 @@ export interface PostOf {
 
 function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean; close: () => void }) {
   const { session, close, demo, rec } = props
-  const [files, setFiles] = useState(props.files), [noFiles, setNoFiles] = useState<string | null>(null), film = files.length > 0 && canClip() && !noFiles
+  const [files, setFiles] = useState(session.raw.logger ? [] : props.files), [noFiles, setNoFiles] = useState<string | null>(null), film = files.length > 0 && canClip() && !noFiles
   const laps = useMemo(() => session.laps.filter((l) => l.valid), [session])
   const [step, go] = useState(0), [panel, show] = useState<Panel>(null)
   const [picked, setN] = useState(props.lapN), [whole, setWhole] = useState(props.whole)
@@ -168,7 +168,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
 
   // ---- what is known of the track, asked again after it failed
   const known = useRef<Promise<Known> | null>(null)
-  const look = () => (known.current ??= Promise.all([api.tracks(), trackOf(session), api.me(), api.privacy(), rec ? rec.diary : getAll<SessionRecord>('sessions').then((l) => homeOf(l, session.key, refsOf(files))?.diary, () => undefined)]).then(async ([all, before, me, { visibility: who }, written]) => {
+  const look = () => (known.current ??= Promise.all([api.tracks(), trackOf(session), api.me(), api.privacy(), rec ? rec.diary : getAll<SessionRecord>('sessions').then((l) => homeOf(l, session.key, refsOf(props.files))?.diary, () => undefined)]).then(async ([all, before, me, { visibility: who }, written]) => {
     // This recording, or this circuit, was shared from before: its track again, not a second one. Known by its name, or by its line.
     const best = traces.get(props.bestN)
     const same = all.find((t) => t.id === before) ?? (named ? all.find((t) => t.name.toLowerCase() === named.toLowerCase()) : undefined), like = same ?? (best ? trackOfLine(best, all) : undefined)
@@ -275,7 +275,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     <>
       <div class="k-chips" role="group" aria-label="Cover">
         {(Object.keys(COVERS) as Cover[]).filter((c) => c !== 'video' || reel).map((c) => <Chip key={c} icon={COVERS[c][1]} on={cover === c} onClick={() => chooseCover(c)}>{COVERS[c][0]}</Chip>)}
-        {!files.length && rec && hasHandles(rec) ? <Chip icon="video-camera" onClick={() => void addVideo()}>Add its video</Chip> : null}
+        {!files.length && rec && !session.raw.logger && hasHandles(rec) ? <Chip icon="video-camera" onClick={() => void addVideo()}>Add its video</Chip> : null}
       </div>
       {cover === 'video' && reel && trace ? <Strip film={reel} from={lap.startMediaT} to={lap.endMediaT} trace={trace} at={frame} onAt={setFrame} say={(x) => `${(x * lap.timeS).toFixed(1)} s`} /> : null}
       {cover === 'picture' ? <button type="button" class="k-btn" onClick={() => pick.current?.click()}><Icon name="images" size={20} />Another picture</button> : null}

@@ -154,7 +154,7 @@
       <div id="taste" aria-hidden="true"></div>
       <button id="hide" type="button" aria-label="Hide this">×</button>
     </div>
-    <input id="file" type="file" multiple accept=".mp4,.MP4,video/mp4" hidden>
+    <input id="file" type="file" multiple accept=".mp4,.MP4,video/mp4,.vbo,.csv" hidden>
     <section id="recent" aria-label="Recent sessions" hidden></section>
     <script>if(document.body.dataset.page=='analyse')document.getElementById('drop').dataset.theme='dark';document.getElementById('choose-dir').hidden=!window.showDirectoryPicker;try{var n=+localStorage.getItem('pacer.recent')||0,r=document.getElementById('recent');if(n>0){r.hidden=false;r.style.minHeight=30+Math.min(n,6)*48+'px'}}catch(e){}</script>
   </section>

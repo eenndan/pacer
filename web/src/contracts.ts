@@ -45,6 +45,8 @@ export interface RawTelemetry {
   /** WEB-74: the dropped chapters the scan could not chain, [name, studio/chapters.py SKIP_* code],
    *  in chapter order (Session.skipped_chapters / skip_reasons). Absent when none was skipped. */
   unreadChapters?: [string, 'not_video' | 'incomplete' | 'no_telemetry' | 'no_permission' | 'gone' | 'unreadable'][]
+  /** WEB-285: read from another logger's file (demux/logger.ts): which kind, and how many positions a second it had. No video. */
+  logger?: { format: 'VBO' | 'CSV'; hz: number }
 }
 
 export interface Lap {
@@ -136,6 +138,8 @@ export interface TimingQuality {
   media: boolean; moving: number; rejected: number; spacingS: number
   droppedFraction: number; inLaps: [number, number] | null; movingFraction: number; outsideS: number
   lapDropouts: [number, number]; dropoutWhere: [number, number]
+  /** WEB-285: timed by another logger, whose clock was never held against a truth: `media` is set with it, for the same wide limits. */
+  logger?: true
 }
 
 export interface Session {

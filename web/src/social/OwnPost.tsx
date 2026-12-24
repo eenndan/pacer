@@ -43,6 +43,8 @@ export const ToPicture = (props: { post: LapPost; vs?: LapPost; first?: 'session
 export const mayShow = (p: LapPost, me: string | null): boolean => p.author.id === me || (p.visibility === 'public' && !p.source)
 
 /** Beside the tags of a lap that came in one. */
+/** WEB-285: timed by something other than a GoPro. */
+export const OfLogger = (props: { post: LapPost }) => (props.post.trace.logger ? <span class="soc-tag own" title="Recorded by another logger, not a GoPro">Another logger</span> : null)
 export const FromFile = (props: { post: LapPost }) => (props.post.source ? <span class="soc-tag own" title="Its driver is who the file says">From a file</span> : null)
 
 /** Delete, asked twice in place. A session and its best lap are one post. */
