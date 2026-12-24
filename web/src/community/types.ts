@@ -1,0 +1,131 @@
+// The community's shapes (WEB-204; docs/next/community.md §3-§4), frozen before the features are built so that they can be built at once.
+// Plain JSON, as everything in social/contracts.ts; additive changes only. Times are epoch ms unless the name says seconds.
+import type { Club, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, Teacher, User, VehicleClass, Visibility } from '../social/contracts'
+
+export type { LapPost, LapRef, Page, User }
+
+// ---- shared pieces (§3) ---------------------------------------------------------------------------------
+
+/** A place or a stretch of a lap, metres from the line; toM absent: a point. toM < atM is 'invalid' (no stretch over the line). */
+export interface Place { atM: number; toM?: number }
+/** What can be put in a message, story, post or review. It is resolved for each reader (attach.ts). */
+export type Attach =
+  | { kind: 'lap'; postId: string; at?: Place }
+  | { kind: 'compare'; a: string; b: string; at?: Place }        // a, b: post ids; a is the learner
+  | { kind: 'analysis' | 'duel' | 'challenge' | 'story' | 'review' | 'collection'; id: string }
+/** gone: deleted, closed or blocked, the same answer for all three. */
+export type Attached = { ref: Attach; gone: true } | { ref: Attach; gone?: false; laps: LapPost[]; title: string }
+
+export const REACTIONS = ['fire', 'clean', 'late', 'how', 'ouch'] as const
+export type Reaction = (typeof REACTIONS)[number]
+export const REACTION_WORD: Record<Reaction, string> = { fire: 'Fire', clean: 'Clean', late: 'Late braker', how: 'How?', ouch: 'Ouch' }
+export interface Reacted { counts: Partial<Record<Reaction, number>>; mine?: Reaction }
+
+// ---- 1 comments and reactions at a place -----------------------------------------------------------------
+// (Comment's own new fields are in social/contracts.ts.)
+
+export interface PlaceReaction { atM: number; what: Reaction; user: Pick<User, 'id' | 'handle' | 'name'>; at: number; mine?: true; sample?: boolean }
+/** One reaction a person in each stretch of so many metres. */
+export const REACTION_BIN_M = 25
+
+// ---- 2 analysis posts ------------------------------------------------------------------------------------
+
+export interface NoteMark { shape: 'arrow' | 'ring'; x: number; y: number; x2?: number; y2?: number }   // lap's local metres
+export interface AnalysisNote extends Place { id: string; text: string; mark?: NoteMark }
+export interface Analysis {
+  id: string; author: User; title: string; text: string; a: LapPost; b: LapPost; notes: AnalysisNote[]
+  createdAt: number; visibility: Visibility; answers?: string /* analysis id */; answerCount: number
+  likeCount: number; likedByMe: boolean; commentCount: number; mine?: boolean; sample?: boolean; editedAt?: number
+}
+export interface AnalysisDraft { key?: string; a: string; b: string; title: string; text?: string; notes: Omit<AnalysisNote, 'id'>[]; visibility: Visibility; answers?: string }
+export type AnalysisEdit = Partial<Pick<AnalysisDraft, 'title' | 'text' | 'notes' | 'visibility'>>
+/** One of `lapId`, `handle`, `trackId`, or none for all. */
+export interface AnalysisQuery { lapId?: string; handle?: string; trackId?: string }
+export const NOTES_MAX = 8
+
+/** What Home shows. A new kind: add it here and one file in community/feed/. */
+export type FeedItem =
+  | { kind: 'lap'; id: string; at: number; post: LapPost }
+  | { kind: 'analysis'; id: string; at: number; analysis: Analysis }
+  | { kind: 'duel'; id: string; at: number; duel: Duel }
+
+// ---- 3 corner kings --------------------------------------------------------------------------------------
+
+/** `shared`: within 0.01 s of the one above, so the place is shared. */
+export interface CornerEntry { rank: number; lap: LapRef; timeMs: number; gapMs: number; shared?: true }
+export interface CornerBoard { corner: number; enter: number; apex: number; exit: number /* fractions of the lap */; drivers: number; top: CornerEntry[]; around: CornerEntry[]; mine?: CornerEntry }
+export type CornerFilters = LeaderboardFilters & { vehicleClass: VehicleClass }
+
+// ---- 4 messages ------------------------------------------------------------------------------------------
+
+export interface Message { id: string; threadId: string; from: User; at: number; text: string; attach?: Attached; reacted?: Reacted; replyTo?: string; deleted?: true; mine?: boolean; sample?: boolean }
+export interface Thread { id: string; people: User[] /* without the reader */; name?: string; last: Message | null; unread: number; request?: true; muted?: boolean; sample?: boolean }
+export interface MessageDraft { key?: string; text: string; attach?: Attach; replyTo?: string }
+export const MESSAGE_MAX = 1000
+export const GROUP_MAX = 8
+
+// ---- 5 duels ---------------------------------------------------------------------------------------------
+
+export const DUEL_FORMATS = ['best', 'improved', 'corners'] as const
+export type DuelFormat = (typeof DUEL_FORMATS)[number]
+export type DuelState = 'asked' | 'running' | 'finished' | 'declined' | 'lapsed'
+export interface DuelSide { user: User; startBestS: number | null; lap: LapRef | null; score: number | null }  // s, s gained, or corners
+export interface Duel {
+  id: string; track: LapPost['track']; vehicleClass: VehicleClass; conditions?: Conditions; format: DuelFormat; from: DuelSide; to: DuelSide
+  askedAt: number; startsAt?: number; endsAt: number; state: DuelState; winner?: 'from' | 'to' | 'level'; decidedAt?: number; sample?: boolean
+  /** Which side the reader is; absent: neither. */
+  me?: 'from' | 'to'
+}
+export const DUEL_DAYS = [3, 7, 14, 30] as const
+export interface DuelDraft { key?: string; handle: string; trackId: string; vehicleClass: VehicleClass; conditions?: Conditions; format: DuelFormat; days: (typeof DUEL_DAYS)[number] }
+export const DUELS_MAX = 5
+
+// ---- 6 reviews -------------------------------------------------------------------------------------------
+
+export type NoteKind = 'keep' | 'try' | 'question'
+export interface ReviewNote extends Place { id: string; kind: NoteKind; text: string; done?: true }
+export interface Review { id: string; by: User; at: number; notes: ReviewNote[]; first: number /* corner */; summary: string; helped?: true; sample?: boolean }
+export interface ReviewRequest {
+  id: string; lap: LapPost; vs?: LapPost; ask: string; corners: number[]; to: { users?: User[]; club?: Pick<Club, 'id' | 'name'>; anyone?: true }
+  at: number; state: 'open' | 'answered' | 'closed'; reviews: Review[]; after?: LapRef /* the lap that followed */; mine?: boolean; sample?: boolean
+}
+export interface ReviewAsk { key?: string; postId: string; vs?: string; ask: string; corners?: number[]; to: { handles?: string[]; clubId?: string; anyone?: true } }
+export interface ReviewDraft { key?: string; notes: Omit<ReviewNote, 'id' | 'done'>[]; first: number; summary: string }
+export type ReviewBox = 'open' | 'asked' | 'mine'
+
+// ---- 7 recap ---------------------------------------------------------------------------------------------
+
+export interface Recap {
+  of: { session: string } | { from: number; to: number }; laps: number; tracks: number; bestLap: LapRef | null; place?: LapPlace
+  /** The session's laps, first to last, seconds. */
+  times?: number[]
+  gain?: { firstS: number; bestS: number; byS: number; corner?: { n: number; ms: number } }; near?: Teacher; next?: { corner: number; ms: number }
+}
+
+// ---- 8 stories -------------------------------------------------------------------------------------------
+
+export type StoryBody = { kind: 'attach'; attach: Attached; words?: string } | { kind: 'poll'; ask: string; a: Attached; b: Attached; votes?: [number, number] /* once voted */; mine?: 0 | 1 }
+export interface Story { id: string; author: User; at: number; until: number; body: StoryBody; seen?: boolean; views?: number /* own only */; reacted?: Reacted; mine?: boolean; sample?: boolean }
+export interface StoryRing { author: User; stories: Story[]; unseen: number }
+export interface Highlight { id: string; title: string; stories: Story[]; mine?: boolean }
+export interface StoryDraft { key?: string; attach?: Attach; words?: string; poll?: { ask: string; a: Attach; b: Attach } }
+export const STORY_MS = 864e5
+
+// ---- 9 the weekly puzzle ---------------------------------------------------------------------------------
+
+export interface PuzzleGuess { quicker: 'a' | 'b'; corner: number }
+export interface Puzzle {
+  id: string; week: number; track: LapPost['track']; vehicleClass: VehicleClass; a: LapTrace; b: LapTrace; corners: { n: number; enter: number; apex: number; exit: number }[]
+  guesses?: { right: number; of: number; byCorner: Record<number, number> }; mine?: PuzzleGuess
+  /** Absent until guessed. */
+  answer?: { quicker: 'a' | 'b'; corner: number; ms: number; laps: [LapRef, LapRef] }
+}
+
+// ---- 10 collections --------------------------------------------------------------------------------------
+
+export interface Collection { id: string; owner: User; title: string; about: string; visibility: Visibility; items: { post: LapPost; note?: string }[]; mine?: boolean; sample?: boolean }
+export interface CollectionDraft { id?: string; key?: string; title: string; about?: string; visibility: Visibility }
+export const COLLECTION_MAX = 100
+
+/** Who may publish comparisons with my laps, and who may write to me (contracts.ts Privacy.compare, .messages). */
+export type Compares = Commenters
