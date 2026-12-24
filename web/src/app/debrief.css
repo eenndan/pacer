@@ -2,7 +2,7 @@
 .debrief { --pad: clamp(16px, 4vw, 56px); position: fixed; inset: 0; box-sizing: border-box; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; outline: 0;
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); overflow: hidden auto; overscroll-behavior: contain; color: var(--fg); font-size: 15px;
   background: radial-gradient(90% 80% at 68% 34%, #2a1408 0, #14100e 45%, #0b0b0d 78%); display: none; }
-.debrief[open] { display: grid; grid-template: "top top" auto "lead art" minmax(0, 1fr) "laps laps" auto / minmax(0, 5fr) minmax(0, 7fr); animation: db-in .28s cubic-bezier(.2, .8, .2, 1); }
+.debrief[open] { display: grid; grid-template: "top top" auto "lead film" auto "lead art" 1fr "laps laps" auto / minmax(0, 5fr) minmax(0, 7fr); animation: db-in .28s cubic-bezier(.2, .8, .2, 1); }
 .debrief::backdrop { background: #0b0b0d; }
 .debrief p, .debrief h2 { margin: 0; }
 .debrief button { font: inherit; color: inherit; cursor: pointer; }
@@ -14,6 +14,10 @@
 .db-x:hover { background: #ffffff29; }
 .db-x svg { display: block; }
 
+/* WEB-289: the lap itself, over the track it was driven on. */
+.db-film { grid-area: film; position: relative; justify-self: center; height: clamp(180px, 38dvh, 420px); max-width: calc(100% - var(--pad)); aspect-ratio: 16 / 9; margin-top: 8px; border-radius: var(--r-l); overflow: hidden; background: #17171b; }
+.db-film video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.db-film button { position: absolute; left: 12px; bottom: 12px; width: 44px; height: 44px; padding: 12px; border: 0; border-radius: 999px; background: #0b0b0db3; } .db-film button:hover { background: #0b0b0de6; } .db-film svg { display: block; }
 .db-art { grid-area: art; position: relative; min-height: 0; }
 .db-art canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .db-rings button { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; padding: 0; border: 0; background: none; }
@@ -29,10 +33,10 @@
 .db-chip { display: inline-block; padding: 5px 16px 5px 14px; font-size: 14px; font-weight: 750; clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%); border-radius: 6px 0 0 6px;
   background: var(--rank-pb); color: var(--on-pb); }
 .db-chip.new { animation: db-pop .55s cubic-bezier(.3, 1.5, .5, 1) .5s backwards; }
-.db-time { font-size: clamp(64px, 9.2vw, 148px); line-height: .95; font-weight: 800; letter-spacing: -.045em; font-variant-numeric: tabular-nums; margin: 6px 0 8px -.03em !important; white-space: nowrap; }
+.db-time { font-size: clamp(64px, min(9.2vw, 13dvh), 148px); line-height: .95; font-weight: 800; letter-spacing: -.045em; font-variant-numeric: tabular-nums; margin: 6px 0 8px -.03em !important; white-space: nowrap; }
 .db-time small { font-size: .56em; letter-spacing: -.03em; color: #b4b4bd; }
 .db-stood { font-size: 17px; font-weight: 600; }
-.db-weak { color: #ffb21e; font-size: 14px; }
+.db-weak { color: #ffb21e; font-size: 14px; } .db-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; color: #b4b4bd; } .db-line button { min-height: 44px; padding: 0 2px; border: 0; background: none; color: #ff9a5c; font-weight: 650; }
 .db-find { margin-top: clamp(16px, 3.4vh, 36px); max-width: 520px; display: grid; gap: 10px; }
 .db-say { font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -.015em; }
 .db-say b { font-weight: 800; } .db-say .loss { color: var(--loss); white-space: nowrap; }
@@ -43,6 +47,11 @@
 .db-acts button:hover { background: #ffffff2b; } .db-acts button:active { scale: .97; }
 .debrief .db-acts .go { background: var(--g-heat); color: var(--on-flame); font-weight: 750; }
 .db-acts .go:hover { filter: brightness(1.08); }
+.db-acts .go { flex: 1 0 100%; max-width: 420px; min-height: 60px; padding: 8px 24px; display: grid; align-content: center; justify-items: start; text-align: left; font-size: 17px; line-height: 22px; } .db-acts .go > * { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .db-acts .go small { font-size: 13px; line-height: 17px; font-weight: 600; }
+.debrief .db-acts .go.wait { background: #ffffff14; } .db-acts .db-more { width: 48px; padding: 0 13px; } .db-more svg { display: block; }
+.db-keep { display: flex; align-items: center; gap: 10px; width: max-content; max-width: 100%; min-height: 44px; margin-top: 8px; color: #b4b4bd; font-size: 14px; cursor: pointer; } .db-keep input { position: absolute; opacity: 0; } .db-keep:has(:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; border-radius: 8px; }
+.db-keep i { flex: none; width: 36px; height: 22px; border-radius: 11px; background: #ffffff33; position: relative; transition: background .18s; } .db-keep i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: translate .18s; }
+.db-keep input:checked + i { background: #ff5a1f; } .db-keep input:checked + i::after { translate: 14px; }
 
 .db-laps { grid-area: laps; list-style: none; margin: 0; padding: 8px var(--pad) 16px; display: flex; gap: clamp(2px, calc(24px / var(--n)), 8px); align-items: stretch; height: 132px; box-sizing: border-box; }
 .db-laps li { flex: 1 1 0; min-width: 14px; max-width: 150px; }
@@ -61,10 +70,13 @@
 @keyframes db-pop { from { opacity: 0; scale: .6; } }
 @keyframes db-rise { from { scale: 1 0; } }
 @media (max-width: 767px) {
-  .debrief[open] { grid-template: "top" auto "art" clamp(230px, 40dvh, 420px) "lead" auto "laps" auto / minmax(0, 1fr); background: radial-gradient(120% 46% at 50% 24%, #2a1408 0, #14100e 50%, #0b0b0d 90%); }
+  .debrief[open] { grid-template: "top" auto "film" auto "art" clamp(230px, 40dvh, 420px) "lead" auto "laps" auto / minmax(0, 1fr); background: radial-gradient(120% 46% at 50% 24%, #2a1408 0, #14100e 50%, #0b0b0d 90%); }
+  /* With the film at its head, what the page says comes before the track. */
+  .debrief[open]:has(.db-film) { grid-template: "top" auto "film" auto "lead" auto "art" clamp(230px, 40dvh, 420px) "laps" auto / minmax(0, 1fr); } .db-film { width: 100%; max-width: none; height: 56.25vw; border-radius: 0; }
+  .db-film ~ .db-lead .db-time { font-size: clamp(52px, 17vw, 80px); } .db-film ~ .db-lead .db-find { margin-top: 12px; }
   .db-lead { padding: 8px var(--pad); }
   .db-time { font-size: clamp(56px, 21vw, 96px); }
-  .db-acts > * { flex: 1 1 40%; } .db-acts .go { flex-basis: 100%; }
+  .db-acts > * { flex: 1 1 40%; } .db-acts .go { max-width: none; } .db-acts .db-more { flex: 0 0 48px; } .db-acts button:not(.go, .db-more) { padding: 0 10px; white-space: nowrap; }
   .db-find { max-width: none; margin-top: 20px; } .db-laps { overflow-x: auto; } .db-laps em { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .debrief, .debrief * { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .debrief, .debrief * { animation: none !important; transition: none !important; } }

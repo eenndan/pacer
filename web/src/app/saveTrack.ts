@@ -8,11 +8,11 @@ import { form } from './dialog'
 import { adopt, placeOf, say } from './Sectors'
 import { store } from './store'
 
-export async function saveAsTrack(s: Session, from: HTMLElement): Promise<void> {
+export async function saveAsTrack(s: Session, from: HTMLElement, /** WEB-289: asked by itself, once the start line is said to be right. */ asked = false): Promise<void> {
   const { files } = store.get(), where = placeOf(s)
   where.catch(() => {})
-  await form(from, 'Save as track', `${s.track.provisional ? '<p class="note">This recording\'s start/finish line was auto-fitted, not confirmed by you. Saving it makes it the trusted line for every future recording at this location — check it on the map first if you\'re unsure.</p>' : ''}` +
-    `<label class="full">Track name<input name="name" maxlength="${NAME_MAX}" autocomplete="off" required></label><p class="note">Kept in this browser only.</p>`, 'Save', (d) => {
+  await form(from, asked ? 'What is this track called?' : 'Save as track', `${s.track.provisional ? '<p class="note">This recording\'s start/finish line was auto-fitted, not confirmed by you. Saving it makes it the trusted line for every future recording at this location — check it on the map first if you\'re unsure.</p>' : ''}` +
+    `<label class="full">Track name<input name="name" maxlength="${NAME_MAX}" autocomplete="off" required></label><p class="note">${asked ? 'Next time here Pacer knows the line. ' : ''}Kept in this browser only.</p>`, 'Save', (d) => {
     const i = d.querySelector('input')!
     i.value = s.track.name ?? ''
     i.select()
@@ -38,5 +38,5 @@ export async function saveAsTrack(s: Session, from: HTMLElement): Promise<void> 
       }).catch((e) => console.warn('[track] the recording was not kept:', e))
     })
     return ''
-  })
+  }, asked ? 'Not now' : undefined)
 }

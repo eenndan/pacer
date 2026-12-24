@@ -9,7 +9,7 @@
 import type { ComponentType } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
-import { deltaCells, excludedStrip, headTip, LAP, sorted, starTip } from '../analysis/lapTable'
+import { deltaCells, excludedStrip, headTip, LAP, PROVISIONAL_TIP, sorted, starTip } from '../analysis/lapTable'
 import { degraded, detail } from '../analysis/timing'
 import type { Hands } from './chartHands'
 import { useLapCols } from './lapColumns'
@@ -37,6 +37,9 @@ function Diary({ session }: { session: Session }) {
   return P ? <P session={session} /> : null
 }
 
+/** WEB-289: the desktop leaves the gaps out while the start line is a guess; here they are printed (LapTable.tsx), so they are sorted by and drawn as bars too. */
+const gapsOf = (s: Session): Session => (s.track.provisional ? Object.create(s, { track: { value: { ...s.track, provisional: false } } }) as Session : s)
+
 export default function LapPlus({ session: s }: { session: Session }) {
   const foot = useRef<HTMLDivElement>(null)
   const [, again] = useState(0)
@@ -54,7 +57,7 @@ export default function LapPlus({ session: s }: { session: Session }) {
   // The rows: laid in lap order, then by the sort kept (LapTable.refresh). A split column that is gone was no sort of anything.
   useLayoutEffect(() => {
     if (by.key !== s.key || !heads().some((th) => colOf(th) === by.col)) by = { col: LAP, down: false, key: s.key }
-    store.set({ lapOrder: by.col || by.down ? sorted(s, s.laps.filter((l) => l.valid), by.col, by.down) : undefined })
+    store.set({ lapOrder: by.col || by.down ? sorted(gapsOf(s), s.laps.filter((l) => l.valid), by.col, by.down) : undefined })
     again((n) => n + 1)
   }, [s, rev, cols])
 
@@ -64,14 +67,14 @@ export default function LapPlus({ session: s }: { session: Session }) {
     const mark = (focus = by.col): void => all.forEach((th) => {
       const i = colOf(th)
       th.tabIndex = i === focus ? 0 : -1
-      th.title = headTip(i)
+      th.title = headTip(i).replace(/ Blank while timing is provisional.*$/, '')
       if (i === by.col) th.setAttribute('aria-sort', by.down ? 'descending' : 'ascending')
       else th.removeAttribute('aria-sort')
     })
     const sort = (col: number): void => {
       by = { ...by, col, down: by.col === col && !by.down }
       // from the rows as they are: equal ones keep the order of the sort before (a header click of Qt's)
-      store.set({ lapOrder: sorted(s, store.get().lapOrder ?? s.laps.filter((l) => l.valid), col, by.down) })
+      store.set({ lapOrder: sorted(gapsOf(s), store.get().lapOrder ?? s.laps.filter((l) => l.valid), col, by.down) })
       mark()
     }
     const at = (e: Event): number => all.indexOf((e.target as Element).closest('th') as HTMLTableCellElement)
@@ -95,12 +98,12 @@ export default function LapPlus({ session: s }: { session: Session }) {
 
   // The cells: LapTable never sets a title on them, nor these attributes.
   useLayoutEffect(() => {
-    const cells = deltaCells(s)
+    const cells = deltaCells(gapsOf(s)), guess = s.track.provisional ? `${PROVISIONAL_TIP}\n` : ''
     for (const tr of table().tBodies[0]!.querySelectorAll<HTMLTableRowElement>('tr[id]')) {
       const l = s.laps.find((x) => x.n === Number(tr.id.slice(3))), td = tr.cells[2]!, c = l && cells.get(l.n), star = tr.querySelector<HTMLElement>('.star')
       if (star) star.title = starTip(s, l!)
       if (!c) continue
-      td.title = c.tip
+      td.title = `${guess}${c.tip}`.trim()
       td.toggleAttribute('data-clipped', !!c.bar?.[1])
       if (c.bar) { td.dataset.bar = c.bar[2]; td.style.setProperty('--share', String(c.bar[0])) } else delete td.dataset.bar
     }
@@ -140,7 +143,7 @@ export default function LapPlus({ session: s }: { session: Session }) {
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 14.300 13.300H1.700ZM8 6.500v3.200M8 11.500v.01" /></svg>{s.timing.media ? 'Estimated timing' : 'GPS low'}
         </button>
       ) : null}
-      {ref ? <p class="lap-ref">Δbest and its bars are against your own best lap, not the reference.</p> : null}
+      {ref ? <p class="lap-ref">“To best” is against your own best lap, not the reference.</p> : null}
       <div class={room ? 'slow-room kept' : 'slow-room'}>{s.stats?.slow ? <SlowNotes session={s} /> : null}</div>
       {x ? (
         <div class={x.warn ? 'lap-out warn' : 'lap-out'} title={x.tip}>
