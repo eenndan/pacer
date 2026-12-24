@@ -81,7 +81,7 @@ export async function cornerBoards(trackId: string, f: CornerFilters): Promise<C
 }
 
 /** The corners a driver holds, at every track in the class they drive there. */
-export async function cornersHeld(handle: string): Promise<{ trackId: string; trackName: string; corner: number; entry: CornerEntry }[]> {
+export async function cornersHeld(handle: string): Promise<{ trackId: string; trackName: string; vehicleClass: VehicleClass; corner: number; entry: CornerEntry }[]> {
   const r = await reader(), who = r.byHandle(handle)
   if (!who || r.blocked(who.id)) return []
   const all = await Promise.all(placesOf(r, who.id).map(async ([trackId, cls]) => {
@@ -90,7 +90,7 @@ export async function cornersHeld(handle: string): Promise<{ trackId: string; tr
     const t = await cornerTimes(track, cls, r), every = t.laps.map((_, i) => i)
     return !t.ms.length || new Set(t.laps.map((p) => p.author.id)).size < 2 ? [] : t.corners.flatMap((c, k) => {
       const entry = ranking(t, k, every).find((e) => e.lap.author.id === who.id)
-      return entry?.rank === 1 ? [{ trackId, trackName: track.name, corner: c.n, entry }] : []
+      return entry?.rank === 1 ? [{ trackId, trackName: track.name, vehicleClass: cls, corner: c.n, entry }] : []
     })
   }))
   return all.flat()

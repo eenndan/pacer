@@ -5,14 +5,14 @@
 import { U, kmh, metres } from '../app/format'
 import type { Stretch } from './clipSync'
 import type { LapTrace } from './contracts'
-import { BRAKE_M, byLoss, type CornerRow, type Learner, type Pass } from './learn'
+import { BRAKE_M, LEVEL_MS, byLoss, type CornerRow, type Learner, type Pass } from './learn'
 import type { Walk } from './lessonWork'
 import { atFraction } from './maths'
 
 const AROUND_M = 12
 /** From before either lap brakes for the corner to a little past its exit, as a part of the lap. */
-export function stretchOf(r: CornerRow, aM: number, bM = aM): Stretch {
-  const brake = Math.max((r.a.brakeM ?? 0) / aM, (r.b.brakeM ?? 0) / bM), pad = AROUND_M / aM
+export function stretchOf(r: CornerRow, aM: number): Stretch {
+  const brake = Math.max(r.a.brakeM ?? 0, r.b.brakeM ?? 0) / aM, pad = AROUND_M / aM
   return [Math.max(0, Math.min(r.enter, r.apex - brake) - pad), Math.min(1, r.exit + pad)]
 }
 
@@ -31,9 +31,9 @@ export const LEARNER: Learner = { is: 'b', name: 'your lap', other: 'this lap' }
 export interface Step extends CornerRow { part: Stretch; blind: readonly [boolean, boolean] }
 /** The corners of a walk in the track's order, or the reader's biggest loss first: where a lap has no GPS its loss is not known,
  *  so those come last. */
-export function stepsOf(w: Pick<Walk, 'compared' | 'holes'>, aM: number, bM: number | undefined, byTrack: boolean): Step[] {
+export function stepsOf(w: Pick<Walk, 'compared' | 'holes'>, aM: number, byTrack: boolean): Step[] {
   const all = w.compared.rows.map((r): Step => {
-    const part = stretchOf(r, aM, bM)
+    const part = stretchOf(r, aM)
     return { ...r, part, blind: [blindIn(part, w.holes.a), blindIn(part, w.holes.b)] }
   })
   if (byTrack) return all
@@ -45,7 +45,7 @@ export function stepsOf(w: Pick<Walk, 'compared' | 'holes'>, aM: number, bM: num
 export function leadOf(r: CornerRow, timeS: number, me: string | null): string {
   if (!me) return `${timeS.toFixed(2)} s from entry to exit.`
   const s = `${(Math.round(Math.abs(r.dMs) / 10) / 100).toFixed(2)} s`, you = me === 'you'
-  if (Math.abs(r.dMs) < 5) return 'Both laps take the same time here, to a hundredth.'
+  if (Math.abs(r.dMs) < LEVEL_MS) return `The two laps are level here${Math.abs(r.dMs) < 5 ? '' : `, ${s} apart`}.`
   const who = me[0]!.toUpperCase() + me.slice(1)
   return r.dMs < 0 ? `${who} ${you ? 'lose' : 'loses'} ${s} here.` : `${who} ${you ? 'are' : 'is'} ${s} quicker here.`
 }

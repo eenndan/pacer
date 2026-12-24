@@ -11,15 +11,16 @@
 import type { Lap, Session } from '../contracts'
 import { refSampleAt } from '../analysis/compare'
 import type { LapLine, LineColour } from '../analysis/mapLine'
-import { type CanvasSize, THEME, context2d, makeLayer, observeCanvasSize } from './canvas'
+import { type CanvasSize, context2d, makeLayer, observeCanvasSize } from './canvas'
+import { FONT, type Ink, faint, inkOf, onTheme } from './ink'
 
-const PAD = 14 // CSS px around the fitted trace
+const PAD = 30 // CSS px around the fitted trace
 const BAR_MIN_PX = 14
 
 /** What colours the primary lap's line: null = the plain line (map_render's "none"). */
 export type Colourer = (s: Session, lap: Lap, line: LapLine) => LineColour | null
 /** The map-line chunk's points, ramp and Speed colourer, once it is in. */
-let LINE: { lapLine: (s: Session, lap: Lap) => LapLine | null; ramp: string[]; speed: Colourer } | null = null
+let LINE: { lapLine: (s: Session, lap: Lap) => LapLine | null; ramp: string[]; /** WEB-211: slow to quick, low to high; `ramp` is behind to ahead. */ heat: () => string[]; speed: Colourer } | null = null
 const views = new Set<TrackMapView>()
 export function registerLine(l: NonNullable<typeof LINE>): void {
   LINE = l
@@ -30,12 +31,12 @@ export function registerLine(l: NonNullable<typeof LINE>): void {
 const initial = (s: Session | null): Colourer | null | undefined => ((s?.lineMode ?? 'speed') === 'speed' ? undefined : null)
 
 /** A sector line as the desktop draws it (map_view.SECTOR_COLOR, the dim text grey) over a halo; the start line, white. */
-function sectorStroke(ctx: CanvasRenderingContext2D, l: readonly number[], colour = '#9AA1AD', w = 2): void {
+function sectorStroke(ctx: CanvasRenderingContext2D, ink: Ink, l: readonly number[], colour = ink.fg2, w = 2): void {
   ctx.beginPath()
   ctx.moveTo(l[0]!, l[1]!)
   ctx.lineTo(l[2]!, l[3]!)
-  ctx.strokeStyle = 'rgba(8, 10, 12, 0.8)'
-  ctx.lineWidth = w + 2
+  ctx.strokeStyle = ink.bg
+  ctx.lineWidth = w + 3
   ctx.stroke()
   ctx.strokeStyle = colour
   ctx.lineWidth = w
@@ -45,6 +46,8 @@ function sectorStroke(ctx: CanvasRenderingContext2D, l: readonly number[], colou
 export class TrackMapView {
   private readonly canvas: HTMLCanvasElement
   private readonly stopObserving: () => void
+  private readonly stopTheme: () => void
+  ink!: Ink
   size: CanvasSize = { w: 0, h: 0, dpr: 1 }
   private layer: HTMLCanvasElement | null = null
   private session: Session | null = null
@@ -63,6 +66,8 @@ export class TrackMapView {
   /** undefined = the default, Speed (the chunk's, when it is in). */
   colourer: Colourer | null | undefined = undefined
   private paint: { key: [Session, Lap, Colourer | null]; line: LapLine | null; colour: LineColour | null } | null = null
+  /** WEB-211: the channel has no better end (speed, elevation): painted by heat. */
+  heat = true
   /** WEB-59: told when the primary lap's colouring changes (the legend). */
   onPaint: ((c: LineColour | null) => void) | null = null
   // local metres → CSS px: sx = ox + k·x, sy = oy − k·y (y up in metres, down on screen)
@@ -76,6 +81,8 @@ export class TrackMapView {
     this.canvas = canvas
     views.add(this)
     ;(canvas as { __map?: TrackMapView }).__map = this // the edge run's redraw timings (WEB-59)
+    this.ink = inkOf(canvas)
+    this.stopTheme = onTheme(() => this.rebuild())
     this.stopObserving = observeCanvasSize(canvas, (size) => {
       this.size = size
       this.rebuild()
@@ -154,21 +161,20 @@ export class TrackMapView {
     if (this.drag && this.layer) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       const [x1, y1, x2, y2] = this.drag.l
-      sectorStroke(ctx, [...this.toPx(x1!, y1!), ...this.toPx(x2!, y2!)])
+      sectorStroke(ctx, this.ink, [...this.toPx(x1!, y1!), ...this.toPx(x2!, y2!)])
     }
     const s = this.session
     if (!s || sampleIdx === null || sampleIdx < 0 || sampleIdx >= s.x.length) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     const px = this.ox + this.k * s.x[sampleIdx]!
     const py = this.oy - this.k * s.y[sampleIdx]!
-    ctx.beginPath()
-    ctx.arc(px, py, 8, 0, Math.PI * 2)
-    ctx.fillStyle = 'rgba(8, 10, 12, 0.7)'
-    ctx.fill()
-    ctx.beginPath()
-    ctx.arc(px, py, 5, 0, Math.PI * 2)
-    ctx.fillStyle = THEME.marker
-    ctx.fill()
+    const ink = this.ink
+    for (const [rad, colour] of [[9, ink.bg], [6.5, ink.fg], [4.5, ink.slots[0]!]] as const) {
+      ctx.beginPath()
+      ctx.arc(px, py, rad, 0, Math.PI * 2)
+      ctx.fillStyle = colour
+      ctx.fill()
+    }
     // WEB-35: the reference lap at the same place on track (the desktop's compare ghost, through
     // both laps' warps): a hollow ring over the marker — never hiding it, read without its colour.
     const g = this.ghost && this.primary && this.secondary
@@ -176,17 +182,18 @@ export class TrackMapView {
     if (g !== null) {
       const gx = this.ox + this.k * s.x[g]!, gy = this.oy - this.k * s.y[g]!
       ctx.beginPath()
-      ctx.arc(gx, gy, 7, 0, Math.PI * 2)
-      ctx.lineWidth = 4
-      ctx.strokeStyle = 'rgba(8, 10, 12, 0.7)'
+      ctx.arc(gx, gy, 8, 0, Math.PI * 2)
+      ctx.lineWidth = 5
+      ctx.strokeStyle = ink.bg
       ctx.stroke()
-      ctx.lineWidth = 2
-      ctx.strokeStyle = THEME.secondary
+      ctx.lineWidth = 2.5
+      ctx.strokeStyle = ink.slots[1]!
       ctx.stroke()
     }
   }
 
   destroy(): void {
+    this.stopTheme()
     this.stopObserving()
     views.delete(this)
     this.layer = null
@@ -228,6 +235,16 @@ export class TrackMapView {
     this.oy = h / 2 + this.k * (y0 + y1) / 2
   }
 
+  /** WEB-211: the way out of a corner's turn at its apex, a unit in local metres: its name stands there, off the line. */
+  private outside(s: Session, c: { x: number; y: number; direction: 'left' | 'right' }): [number, number] {
+    const l = s.laps.find((q) => q.n === s.corners?.refLapN) ?? this.primary
+    if (!l) return [0, 0]
+    let at = l.startIdx, best = Infinity
+    for (let i = l.startIdx; i <= l.endIdx; i++) { const d = (s.x[i]! - c.x) ** 2 + (s.y[i]! - c.y) ** 2; if (d < best) { best = d; at = i } }
+    const a = Math.max(l.startIdx, at - 3), b = Math.min(l.endIdx, at + 3), dx = s.x[b]! - s.x[a]!, dy = s.y[b]! - s.y[a]!, len = (Math.hypot(dx, dy) || 1) * (c.direction === 'left' ? 1 : -1)
+    return [dy / len, -dx / len]
+  }
+
   /** WEB-168: what lies over the laps' lines, under the timing lines and the labels: app/chartInk.ts's, once it is in. */
   marks(_ctx: CanvasRenderingContext2D): void {}
 
@@ -240,7 +257,7 @@ export class TrackMapView {
       return
     }
     this.fit(s)
-    const layer = makeLayer(this.size)
+    const layer = makeLayer(this.size), ink = (this.ink = inkOf(this.canvas))
     const ctx = context2d(layer, dpr)
     ctx.lineJoin = 'round'
     ctx.lineCap = 'round'
@@ -258,7 +275,7 @@ export class TrackMapView {
     // WEB-197: drawn solid, then thinned: WebKit strokes a long path in pieces, and where a see-through one's
     // meet or cross they add up: a road twice as bright, the laps laid under it washed out.
     ctx.strokeStyle = '#8a9099'
-    ctx.lineWidth = 5
+    ctx.lineWidth = 9
     ctx.beginPath()
     let lx = ox + k * s.x[0]!
     let ly = oy - k * s.y[0]!
@@ -279,8 +296,8 @@ export class TrackMapView {
 
     if (this.secondary) {
       const l = this.secondary
-      ctx.strokeStyle = THEME.secondary
-      ctx.lineWidth = 1.5
+      ctx.strokeStyle = this.ghost ? ink.slots[1]! : ink.fg3
+      ctx.lineWidth = this.ghost ? 2 : 1.5
       ctx.setLineDash(this.ghost ? [5, 4] : [])
       trace(s.x, s.y, l.startIdx, l.endIdx)
       ctx.setLineDash([])
@@ -289,11 +306,16 @@ export class TrackMapView {
     if (this.primary) {
       const l = this.primary
       const p = this.painted(s, l)
-      ctx.lineWidth = 3.5
+      // A dark bed under the lap's line, and its soft light.
+      ctx.strokeStyle = ink.bg
+      ctx.lineWidth = 7
+      if (p.line) trace(p.line.x, p.line.y, 0, p.line.x.length - 1)
+      else trace(s.x, s.y, l.startIdx, l.endIdx)
+      ctx.lineWidth = 4.5
       if (p.line && p.colour?.kind === 'painted') {
         // One path per colour bucket (map_render.bucket_polylines); a -1 segment is not drawn.
         const { x, y } = p.line, ids = p.colour.ids
-        const ramp = LINE!.ramp
+        const ramp = this.heat ? LINE!.heat() : LINE!.ramp
         const paths = ramp.map(() => new Path2D())
         for (let i = 0; i < ids.length; i++) {
           const b = ids[i]!
@@ -302,10 +324,11 @@ export class TrackMapView {
           q.moveTo(ox + k * x[i]!, oy - k * y[i]!)
           q.lineTo(ox + k * x[i + 1]!, oy - k * y[i + 1]!)
         }
+        if (ink.dark) { ctx.lineWidth = 16; ramp.forEach((c, b) => { ctx.strokeStyle = c; faint(ctx, 0.05, () => ctx.stroke(paths[b]!)) }); ctx.lineWidth = 4.5 }
         ramp.forEach((c, b) => { ctx.strokeStyle = c; ctx.stroke(paths[b]!) })
       } else {
         // The plain line (map_view.CURRENT_COLOR, the accent): "off", a hint, or nothing to colour.
-        ctx.strokeStyle = THEME.accent
+        ctx.strokeStyle = ink.slots[0]!
         if (p.line) trace(p.line.x, p.line.y, 0, p.line.x.length - 1)
         else trace(s.x, s.y, l.startIdx, l.endIdx)
       }
@@ -335,7 +358,7 @@ export class TrackMapView {
       sy1 = cy + (uy * BAR_MIN_PX) / 2
     }
     ctx.lineCap = 'butt'
-    sectorStroke(ctx, [sx0, sy0, sx1, sy1], '#ffffff', 3)
+    sectorStroke(ctx, ink, [sx0, sy0, sx1, sy1], ink.fg, 3)
 
     // WEB-54: the sector lines, as the desktop draws them (quieter than the start line), at their
     // true ±15 m. The canvas says where they landed (data-sector-lines, CSS px) for the edge run;
@@ -343,7 +366,7 @@ export class TrackMapView {
     const drawn: string[] = []
     this.sectors.forEach(([ax1, ay1, ax2, ay2], i) => {
       const p = [ox + k * ax1!, oy - k * ay1!, ox + k * ax2!, oy - k * ay2!]
-      if (this.drag?.i !== i) sectorStroke(ctx, p)
+      if (this.drag?.i !== i) sectorStroke(ctx, ink, p)
       drawn.push(p.map((v) => v.toFixed(1)).join(','))
     })
     if (drawn.length) this.canvas.dataset.sectorLines = drawn.join(' ')
@@ -351,16 +374,17 @@ export class TrackMapView {
 
     // Corner labels (WEB-30) at their apexes on the best lap, small, with a dark halo.
     if (s.corners) {
-      ctx.font = THEME.font
+      ctx.font = FONT.replace('500', '650')
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.lineJoin = 'round'
       ctx.lineWidth = 3
-      ctx.strokeStyle = 'rgba(8, 10, 12, 0.85)'
-      ctx.fillStyle = THEME.dim
+      ctx.strokeStyle = ink.sf1
+      ctx.fillStyle = ink.fg2
       for (const c of s.corners.list) {
-        const px = ox + k * c.x + (c.dx ?? 0)
-        const py = oy - k * c.y + (c.dy ?? 0)
+        const [ux, uy] = c.dx === undefined && c.dy === undefined ? this.outside(s, c) : [0, 0]
+        const px = Math.min(w - 12, Math.max(12, ox + k * c.x + (c.dx ?? 0) + 20 * ux))
+        const py = Math.min(h - 8, Math.max(8, oy - k * c.y + (c.dy ?? 0) - 17 * uy))
         ctx.strokeText(`C${c.n}`, px, py)
         ctx.fillText(`C${c.n}`, px, py)
       }

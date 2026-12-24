@@ -6,7 +6,7 @@ import { api } from './api'
 import type { User } from './contracts'
 import './mention.css'
 import { typingAt } from './mention'
-import { Avatar } from './ui'
+import { Avatar } from '../kit/Avatar'
 
 /** Each list has an id of its own. (Preact's `useId` would be one more thing in the first chunk of all.) */
 let made = 0
@@ -63,7 +63,7 @@ export function MentionInput(props: { value: string; onValue: (v: string) => voi
       <ul id={id} role="listbox" aria-label="Drivers" class={props.up ? 'up' : undefined} hidden={!open}>
         {offer.map((u, i) => (
           <li key={u.id} id={`${id}-${i}`} role="option" aria-selected={i === on} onPointerDown={(e) => e.preventDefault()} onClick={(e) => { e.preventDefault(); take(u) }}>
-            <Avatar user={u} /><span>{u.name} <span class="note">@{u.handle}</span></span>
+            <Avatar user={u} size={32} /><span><b>{u.name}</b><small>@{u.handle}</small></span>
           </li>
         ))}
       </ul>

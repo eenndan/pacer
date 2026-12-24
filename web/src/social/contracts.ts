@@ -11,6 +11,7 @@
 // it was filmed.
 
 import type { Attach, Reacted } from '../community/types'
+import type { Drawing } from '../compare/drawing'
 
 /** The class tags offered; a plain word each, never a make or a series. */
 export const VEHICLE_CLASSES = ['Rental', 'Junior', 'Senior', 'Shifter', 'Car', 'Other'] as const
@@ -261,7 +262,7 @@ export interface LapFiles { clip?: Blob; poster?: Blob }
 /** The clip of a shared lap. The post is there first, 'preparing'; its author's page then makes the
  *  clip and hands it over (`setMedia`). */
 export interface LapMedia {
-  state: 'preparing' | 'ready' | 'failed'
+  state: 'preparing' | 'ready' | 'failed' | 'still'   // 'still' (WEB-218): a cover its author chose, and no video
   /** One line fit to be shown, when it failed. */
   line?: string
   /** The clip's first frame, a small JPEG; may be there while the clip is not. */
@@ -292,6 +293,7 @@ export type MediaUpdate =
   | { state: 'preparing'; poster?: Blob }
   | ({ state: 'ready'; video: Blob } & ClipFigures)
   | { state: 'failed'; line: string }
+  | { state: 'still'; poster: Blob }
 
 export interface Comment {
   id: string
@@ -319,6 +321,8 @@ export interface Comment {
   vs?: string
   answered?: true
   reacted?: Reacted
+  /** WEB-219: drawn on the paused pictures (compare/drawing.ts). */
+  drawing?: Drawing
 }
 /** For how long whoever deleted a comment can take that back, seconds (WEB-117). */
 export const UNDO_S = 60
@@ -597,6 +601,8 @@ export interface ActivityItem {
   open?: Attach
   /** With 'corner-lost' (WEB-217): the corner most was lost in, and by how much; `text` names them all, `by` is the lap that took them. */
   corner?: { n: number; ms: number }
+  /** WEB-219: where it leads, where no Attach says it: a thread of messages. */
+  href?: string
   at: number
   who: User
   lap?: { id: string; trackName: string; vehicleClass: VehicleClass; lapTimeS: number }

@@ -1,4 +1,5 @@
-// A driver's picture (WEB-203): initials on a warm ground, never a colour that stands for a rank.
+// A driver's picture (WEB-203): their helmet (WEB-207, world/face.ts), drawn from the seed their profile carries.
+import { faceFor } from '../world/face'
 import { Icon } from './Icon'
 import './Avatar.css'
 
@@ -23,7 +24,7 @@ export function Avatar(props: {
   const { user, size = 36, ring } = props
   return (
     <span class={`k-av ${ring ? `ring ${ring}` : ''} ${props.class ?? ''}`} aria-hidden="true" style={{ '--av': `${size}px` }}>
-      <span class="k-av-in" style={{ background: groundOf(user.avatarSeed) }}>{initialsOf(user.name)}</span>
+      <span class="k-av-in"><img src={faceFor(user)} alt="" width={size} height={size} draggable={false} /></span>
       {props.plus ? <span class="k-av-plus"><Icon name="plus" size={12} /></span> : null}
     </span>
   )
