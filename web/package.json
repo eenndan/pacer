@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "size": "node scripts/size.mjs",
-    "budgets": "node scripts/budgets.mjs",
+    "smoke": "node scripts/smoke.mjs",
     "edge": "node scripts/edge-cases.mjs",
     "contract": "node scripts/social-contract.mjs",
     "reference": "node scripts/reference/run.mjs",

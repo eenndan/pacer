@@ -244,6 +244,7 @@ export async function remember(
     }
   }
   setCount((await listSessions()).length)
+  if (typeof window !== 'undefined') dispatchEvent(new Event('pacer-kept'))   // the library may be open already
   return kept
 }
 
