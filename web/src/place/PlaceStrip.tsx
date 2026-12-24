@@ -8,7 +8,7 @@ import './place.css'
 import { useReactions, useThread } from './use'
 import { momentOf } from './words'
 
-const BINS = 72, TOGETHER_PX = 20
+const BINS = 72, TOGETHER_PX = matchMedia('(pointer: coarse)').matches ? 44 : 20
 export interface PlaceStripProps {
   post: LapPost
   corners?: readonly Corner[]

@@ -80,12 +80,15 @@ export function gapRun(ideal: boolean, d: number | null, ms: number | null, flag
 }
 
 /** The readout at chained media second `media`; `rest`: the page has shown the lap and the playhead has not moved. */
-export function linesAt(s: Session, media: number, mph: boolean, rest = false, lead: Lead = {}): Lines {
+export const linesAt = (s: Session, media: number, mph: boolean, rest = false, lead: Lead = {}): Lines => figuresAt(s, media, mph, rest, lead).lines
+/** WEB-263: with them the gap as a number, what it is the gap of, and the same words for another number: what a count to it goes through. */
+export interface Figures { lines: Lines; gap: number | null; base: string; run: (v: number) => Pick<Lines, 'delta' | 'tone'> }
+export function figuresAt(s: Session, media: number, mph: boolean, rest = false, lead: Lead = {}): Figures {
   const g = { j: 0 }, t = interpAt(media, s.mediaT, s.t, g)
   const n = lapAt(s, media), lap = s.laps.find((l) => l.n === n)
   const unit = mph ? 'mph' : 'km/h', b = baseOf(s), ideal = lead.best ? null : b.ideal, plain = lead.ref ? 'Δref' : 'Δbest', named = ideal ? 'Δideal' : plain
   const dim = s.track.provisional || (!!s.timing && degraded(s.timing))
-  if (!lap) return { lap: 'No lap', dim, delta: `${named} ${DASH}`, tone: '', tail: `${DASH} ${unit}` }
+  if (!lap) return { lines: { lap: 'No lap', dim, delta: `${named} ${DASH}`, tone: '', tail: `${DASH} ${unit}` }, gap: null, base: '', run: () => ({ delta: '', tone: '' }) }
   const time = lap.endT - lap.startT, into = Math.min(Math.max(t - lap.startT, 0), time)
   // the fix nearest in time, the later of two as near (timeline.nearest_sample)
   const k = Math.min(g.j + 1, s.t.length - 1), i = t - s.t[g.j]! < s.t[k]! - t ? g.j : k
@@ -108,7 +111,8 @@ export function linesAt(s: Session, media: number, mph: boolean, rest = false, l
   // the best lap of a session with nothing else to compare it with: no gap at all, not a zero (Session.has_delta_baseline)
   else if (!ideal && lap === best && s.laps.filter((l) => l.valid).length < 2) d = null
   const ms = d === null || !flag || !best ? null : !ideal && lead.ref ? Math.round(d * 1000) : printedMs(lap.timeS) - printedMs(ideal ? b.idealS : best.timeS)
-  return { ...head, ...gapRun(!!ideal, d, ms, lap.valid && !lap.clean, plain) }
+  const off = lap.valid && !lap.clean
+  return { lines: { ...head, ...gapRun(!!ideal, d, ms, off, plain) }, gap: ms === null ? d : ms / 1000, base: `${named} ${lap.n} ${rest}`, run: (v) => gapRun(!!ideal, v, null, off, plain) }
 }
 
 /** CentralView._live_pass_line: the pass being studied, with that lap's own time through it. */

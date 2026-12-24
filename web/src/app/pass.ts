@@ -401,6 +401,9 @@ function onKey(e: KeyboardEvent): void {
 
 /** The controls on the player that is up, driving `sync`; returns what takes them off. `onLap` is told
  *  the lap the page is about to follow the playhead into. */
+/** WEB-263: the pass a player that went away was at: the demo's film takes the drawn view's place at that same moment of it, and the pass
+ *  stays framed and named. */
+let left: { p: Pass; s: Session | null } | null = null
 export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   const host = document.createElement('div')
   host.className = 'pass'
@@ -542,6 +545,9 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   addEventListener('pointerdown', down, true)
   addEventListener('pointerup', up, true)
   addEventListener('pointercancel', up, true)
+  const now = store.get(), was = left
+  left = null
+  if (!pass && was && was.s === now.session && was.p.lapN === now.selectedLapN && !now.at && sync.aimT >= was.p.from - SLACK_S && sync.aimT <= was.p.to + PARK_S) pass = was.p
   if (pass) begin() // a pass asked for before the player was up
   else draw()
   return () => {
@@ -553,6 +559,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     removeEventListener('pointerup', up, true)
     removeEventListener('pointercancel', up, true)
     if (ui !== me) return
+    left = pass && zoom ? { p: pass, s: store.get().session } : null
     endZoom()
     endPass()
     clearRing()

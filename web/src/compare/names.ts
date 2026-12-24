@@ -6,3 +6,13 @@ export const nameOf = (p: LapPost): string => (p.mine ? 'You' : p.author.name)
 /** Its name among the laps on the table: two of one's own are told apart, a lap of a recording by its number (WEB-233). */
 export const nameIn = (slots: readonly Slot[], x: Slot, focus?: Slot): string => (x.local && slots.some((o) => o !== x && o.post.mine) ? x.post.caption
   : x.post.mine && focus && x !== focus && focus.post.mine ? 'Your other lap' : nameOf(x.post))
+
+const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), hour = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+/** What two laps are called on a picture that leaves here (WEB-266), where "You" and "Your other lap" tell nobody which is which: by the driver, and
+ *  of one driver by the lap's number, else by the day, else by the hour. */
+export function namesOf(slots: readonly [Slot, Slot]): [string, string] {
+  const [a, b] = slots, of = (f: (x: Slot) => string): [string, string] | null => { const p = f(a), q = f(b); return p !== q ? [p, q] : null }
+  if (!(a.post.mine && b.post.mine) && a.post.author.id !== b.post.author.id) return [a, b].map((x) => (x.local ? nameIn(slots, x, b) : x.post.author.name)) as [string, string]
+  const num = (x: Slot) => (x.local ? x.post.caption : day(x.post.createdAt)), when = (x: Slot) => day(x.post.createdAt)
+  return of(num) ?? of((x) => `${num(x)}${x.local ? `, ${when(x)}` : ''}`) ?? of((x) => `${when(x)}, ${hour(x.post.createdAt)}`) ?? [`${when(a)}, 1`, `${when(b)}, 2`]
+}

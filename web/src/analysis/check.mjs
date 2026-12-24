@@ -4005,7 +4005,20 @@ if (!realFiles.length) {
   const g = T.growing(), told = [10, 10.5, 13, 14, 15.3, 15.5, 14, 14.1].map(g)
   if (JSON.stringify(told.map((v) => Math.round(v * 10) / 10)) !== '[0,0.5,0,1,2.3,2.4,0,0.1]') fail(`tail after a jump: ${told}`)
   if (!(off <= 1e-9) || held < 100 || cut < 100) fail(`marker between fixes: max |Δ| ${off}, ${held} held, ${cut} cut`)
-  console.log(`the marker and its tail: ${asked} moments, max|Δ| ${off.toExponential(1)}, ${held} held at a dropout, ${cut} cut there`)
+  // WEB-263: and against what the desktop itself draws (fixtures/tail.json, dump_tail.py)
+  let ticks = 0, drawn = 0, worst = 0
+  const far = (a, b) => { if (a.length !== b.length) return Infinity; let m = 0; a.forEach((p, i) => p.forEach((v, j) => (m = Math.max(m, Math.abs(v - b[i][j]))))); return m }
+  for (const r of JSON.parse(readFileSync(join(here, 'fixtures', 'tail.json'), 'utf8'))) {
+    const span = T.growing()
+    for (const [q, at, path, parts] of r.ticks) {
+      const s = span(q), mine = s > 0 ? T.trail(r.t, r.x, r.y, q, s) : [], cut = T.steps(mine)
+      ticks++
+      worst = Math.max(worst, far([at], [T.pointAt(r.t, r.x, r.y, q)]), far(path, mine), cut.length === parts.length ? Math.max(0, ...parts.map((l, k) => far(l, cut[k]))) : Infinity)
+      if (parts.length) drawn++
+    }
+  }
+  if (!(worst <= 1e-6) || drawn < 250) fail(`tail against the desktop's: max |Δ| ${worst} m, ${drawn} drawn of ${ticks}`)
+  console.log(`the marker and its tail: ${asked} moments, max|Δ| ${off.toExponential(1)}, ${held} held at a dropout, ${cut} cut there; ${ticks} ticks of the desktop's own, ${drawn} with a tail, max|Δ| ${worst.toExponential(1)} m`)
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')
