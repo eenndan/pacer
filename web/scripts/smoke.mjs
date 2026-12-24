@@ -232,7 +232,7 @@ const WALKS = {
   },
   'talk-over': async ({ page, go, on, step }) => {
     // A made-up voice: no walk asks for a microphone. It is held on to, or it falls silent when the browser clears up.
-    await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); window.__voice = [c, o, d]; return d.stream } })
+    await page.addInitScript(() => { MediaDevices.prototype.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); window.__voice = [c, o, d]; return d.stream } })
     await go('#/compare/s156/s1')
     await on('button', 'Talk over it').first().click()
     await on('button', 'Record').click()
