@@ -43,7 +43,7 @@ function Form(props: { post: LapPost; onChange: () => void; close: () => void })
         <label class="full">Caption<MentionInput label="Caption" value={caption} max={CAPTION_MAX} onValue={setCaption} /></label>
         <div class="full k-chips" role="group" aria-label="Class">{VEHICLE_CLASSES.map((c) => <Chip key={c} on={vehicleClass === c} onClick={() => setClass(c)}>{c}</Chip>)}</div>
         <Segmented class="full" label="Conditions" options={CONDITIONS.map((c) => ({ value: c, label: c }))} value={conditions} onChange={setConditions} />
-        <div class="full"><SetupFields value={setup} set={setSetup} onBad={setBad} /></div>
+        <div class="full"><SetupFields value={setup} set={setSetup} onBad={setBad} onOff={props.onChange} /></div>
       </div>
       {moved ? <p class="k-meta">Records and leaderboards count it as {vehicleClass} from now on.</p> : null}
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
