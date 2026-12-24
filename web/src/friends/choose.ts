@@ -25,7 +25,9 @@ async function around(x: Slot): Promise<{ laps: { n: number; timeS: number }[]; 
   const from = await sourceOf(key)
   if (!from) return null
   const n = x.local ? from.lap.n : from.s.laps.find((l) => Math.round(l.timeS * 1000) === ms(x))?.n ?? 0, head = key.startsWith('open-') ? 'open-' : `${key.slice(0, key.lastIndexOf('.'))}.`
-  return { laps: from.s.laps.filter((l) => l.valid).map((l) => ({ n: l.n, timeS: l.timeS })), name: (k) => `${head}${k}`, n }
+  // A best or a usual lap is a clean one, as on the recording's own page.
+  const timed = from.s.laps.filter((l) => l.valid), clean = timed.filter((l) => l.clean)
+  return { laps: (clean.length > 2 ? clean : timed).map((l) => ({ n: l.n, timeS: l.timeS })), name: (k) => `${head}${k}`, n }
 }
 
 export async function choicesFor(x: Slot): Promise<Choice[]> {

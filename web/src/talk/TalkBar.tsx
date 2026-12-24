@@ -28,7 +28,7 @@ function Listen(props: { made: Made }) {
 
 function Bar(props: { st: Studio; close: () => void }) {
   const { st, close } = props
-  const [phase, be] = useState<Phase>('ask'), [n, count] = useState(3), [no, refuse] = useState<string | null>(canRecord() ? null : 'This browser can’t record sound.'), [made, keep] = useState<Made | null>(null), [heard, hear] = useState(true)
+  const [phase, be] = useState<Phase>('ask'), [n, count] = useState(3), [no, refuse] = useState<string | null>(canRecord() ? null : 'This browser can’t record sound.'), [made, keep] = useState<Made | null>(null), [heard, hear] = useState<string | null>(null)
   const mic = useRef<Mic | null>(null), rec = useRef<{ stop: () => Promise<void> } | null>(null), alive = useRef(true), level = useRef<HTMLElement>(null), left = useRef<HTMLSpanElement>(null), first = useRef<HTMLButtonElement>(null)
   const free = () => { mic.current?.close(); mic.current = null }
   useEffect(() => () => { alive.current = false; rec.current = null; take(null); free() }, [])
@@ -95,10 +95,11 @@ function Bar(props: { st: Studio; close: () => void }) {
       const talk: Talk = { ...tape.end(end), words: words.slice(0, WORDS_MAX) }, raw = await mic.current?.stop()
       mic.current = null
       try {
-        const sound = raw && (await (await import('./sound')).clean(raw))
+        // No sound came, or none that can be played: what was done is there all the same.
+        const sound = raw && (await import('./sound').then((m) => m.clean(raw)).catch((e) => { console.warn('[talk]', e); return undefined }))
         if (!alive.current) return
         if (talk.ms < FEW_MS) { be('ask'); return }
-        hear(loud)
+        hear(!raw ? null : sound ? (loud ? null : 'It was very quiet. Listen before you keep it.') : 'The sound was lost. What you did is here.')
         keep({ talk: sound ? { ...talk, sound: sound.type } : talk, ...(sound ? { sound: sound.bytes } : {}), a, b })
         be('done')
       } catch (e) { console.error(e); if (alive.current) { refuse('That recording can’t be played here.'); be('ask') } }
@@ -133,7 +134,7 @@ function Bar(props: { st: Studio; close: () => void }) {
           </>
         ) : phase === 'ending' ? <p class="tk-what" role="status">One moment…</p> : made ? (
           <>
-            <div class="tk-what"><h2 class="k-head">Your talk, {clockOf(made.talk.ms)}</h2>{heard ? null : <p role="alert">It was very quiet. Listen before you keep it.</p>}</div>
+            <div class="tk-what"><h2 class="k-head">Your talk, {clockOf(made.talk.ms)}</h2>{heard ? <p role="alert">{heard}</p> : null}</div>
             <div class="tk-do">
               <button type="button" class="k-btn" onClick={listen}><Icon name="play" size={18} fill />{made.sound ? 'Listen' : 'Watch'}</button>
               <button type="button" class="k-btn" onClick={() => void start(!!made.sound)}><Icon name="arrow-counter-clockwise" size={18} />Redo</button>

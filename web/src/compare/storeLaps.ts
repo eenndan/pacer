@@ -37,7 +37,7 @@ function filmOf(s: Session, lap: Lap, files: readonly ChapterFile[]): LapMedia |
 /** A lap that was never shared, in a post's clothes: what every part of the studio reads. */
 function dressed(key: string, s: Session, lap: Lap, me: User | null, track: LapPost['track'], at: number, media?: LapMedia): Slot | null {
   const tele = telemetryOfLap(s, lap), trace = traceOfLap(s, lap)
-  return tele && trace ? clothed(key, lap, tele, trace, me, track, at, media) : null
+  return tele && trace ? { ...clothed(key, lap, tele, trace, me, track, at, media), ...(lap.clean ? {} : { unclean: true }) } : null
 }
 function clothed(key: string, lap: Pick<Lap, 'n' | 'timeS'>, tele: LapTelemetry, trace: LapTrace, me: User | null, track: LapPost['track'], at: number, media?: LapMedia): Slot {
   return { key, local: true, tele, post: { id: key, author: me ?? NOBODY, mine: true, track, lapTimeS: Math.round(lap.timeS * 1000) / 1000, createdAt: at, vehicleClass: me?.vehicleClass ?? 'Other', conditions: 'Dry',
@@ -52,13 +52,15 @@ async function onTrack(x: Slot | null): Promise<Slot | null> {
 }
 const placed = async (all: Slot[]): Promise<Slot[]> => (await Promise.all(all.map(onTrack))).flatMap((x) => x ?? [])
 
-/** The open recording's timed laps, quickest first. */
+/** The open recording's timed laps: its best as its own page has it, the clean ones, quickest first, then those it leaves out of the best. On a real
+ *  recording the quickest of all was one that cut the track (WEB-262). */
 export async function openSlots(only?: number): Promise<{ slots: Slot[]; trackId: string | null }> {
   const { session: s, files } = app.get()
   if (!s || s.videoOnly) return { slots: [], trackId: null }
   const [me, id] = await Promise.all([api.me(), trackOf(s)])
   const track = { id: id ?? '', name: s.track.name ?? 'Open recording', country: '', lengthM: 0 }
-  const slots = await placed(s.laps.filter((l) => l.valid && (!only || l.n === only)).sort((a, b) => a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now(), filmOf(s, l, files)) ?? []))
+  const rank = (l: Lap): number => (l.n === s.summary.fastestN ? 0 : l.clean ? 1 : 2)
+  const slots = await placed(s.laps.filter((l) => l.valid && (!only || l.n === only)).sort((a, b) => rank(a) - rank(b) || a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now(), filmOf(s, l, files)) ?? []))
   return { trackId: id ?? (slots[0]?.post.track.id || null), slots }
 }
 /** A kept recording's lap has its film while that recording is the open one. */
@@ -117,7 +119,7 @@ export async function sourceOf(key: string): Promise<{ s: Session; lap: Lap } | 
 export async function myBestBeside(x: Slot): Promise<Slot | null> {
   const [mine, open, library] = await Promise.all([x.post.track.id ? api.myLaps(x.post.track.id).catch(() => []) : [], openSlots().then((o) => o.slots, () => []), librarySlots().catch(() => [])])
   const all = [...mine.map(fromPost), ...open, ...library].filter((s) => s.key !== x.key && !(x.post.mine && s.local !== x.local && Math.abs(s.post.lapTimeS - x.post.lapTimeS) < 0.0005) && fits(x, s) === null)   // nor this very lap, out of its recording
-    .sort((a, b) => a.post.lapTimeS - b.post.lapTimeS)
+    .sort((a, b) => Number(!!a.unclean) - Number(!!b.unclean) || a.post.lapTimeS - b.post.lapTimeS)
   return all.find((s) => !s.local && s.post.vehicleClass === x.post.vehicleClass && s.post.lapTimeS - all[0]!.post.lapTimeS < 0.0005) ?? all[0] ?? null
 }
 async function libraryLap(key: string): Promise<Slot | null> {

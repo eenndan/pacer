@@ -25,7 +25,7 @@ export default function StudioHead({ st }: { st: Studio }) {
         <p class="k-meta">From a file{k?.drivenOn ? ` · driven ${dayWord(k.drivenOn)}` : ''}{own ? '' : ` · you have no lap at ${theirs.track.name} yet`}</p>
       </div>
       <div class="fh-do">
-        {k?.analysis ? <a class="k-btn" href={to.analysis(`file-${theirs.id}`)}><Icon name="chart-line" size={20} />{author.name}'s notes</a> : null}
+        {k?.analysis ? <a class="k-btn" href={to.analysis(`file-${theirs.id}`)}><Icon name={k.analysis.talk ? 'microphone' : 'chart-line'} size={20} />{author.name}'s {k.analysis.talk ? 'talk' : 'notes'}</a> : null}
         {own ? <button type="button" class="k-btn primary" onClick={answer}><Icon name="arrows-left-right" size={20} />Answer with my lap</button>
           : <button type="button" class="k-btn primary" onClick={() => dispatchEvent(new Event('pacer:add'))}><Icon name="video-camera" size={20} />Add my video</button>}
       </div>
