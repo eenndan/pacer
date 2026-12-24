@@ -12,6 +12,8 @@ import './talk.css'
 
 /** The pictures may be this far from the sound's place before they are put right, s; and are given this long to come there, ms. */
 const OFF_S = 0.3, SETTLE_MS = 900
+/** A sound that has not moved by then is gone on without: WebKit neither plays nor refuses some that Firefox wrote (WEB-270). */
+const STUCK_MS = 5000
 const phone = matchMedia('(max-width: 767px)')
 
 /** The time in a talk. */
@@ -19,6 +21,10 @@ class Clock {
   private from = 0
   private since = 0
   private on = false
+  private tries = 0
+  /** It did not start: the next press on play tries it again. */
+  private later: HTMLAudioElement | null = null
+  onStuck: ((yes: boolean) => void) | null = null
   audio: HTMLAudioElement | null = null
   /** The browser wants a press on play itself before it lets a sound out. */
   onAsk: (() => void) | null = null
@@ -27,6 +33,7 @@ class Clock {
   get ms(): number { return Math.min(this.end, !this.on ? this.from : this.audio && !this.audio.ended ? Math.max(this.from, this.audio.currentTime * 1000) : this.from + performance.now() - this.since) }
   seek(ms: number): void { this.from = Math.min(this.end, Math.max(0, ms)); this.since = performance.now(); if (this.audio) this.audio.currentTime = this.from / 1000 }
   async play(): Promise<void> {
+    if (this.later) { this.audio = this.later; this.later = null; this.onStuck?.(false) }
     if (this.from >= this.end - 50) this.seek(0)
     this.on = true
     this.since = performance.now()
@@ -36,6 +43,8 @@ class Clock {
     audio.currentTime = this.from / 1000
     // A sound that is a little shorter than what was done: its end is the page's own time.
     audio.onended = () => { this.from = Math.max(this.from, audio.duration * 1000 || 0); this.since = performance.now() }
+    const at = audio.currentTime, mine = ++this.tries
+    setTimeout(() => { if (mine === this.tries && this.on && this.audio === audio && !audio.ended && audio.currentTime <= at) { audio.pause(); this.lose(); this.later = audio; this.onStuck?.(true) } }, STUCK_MS)
     // Paused before it had begun, it is no worse a sound; any other refusal leaves the page's own time.
     await audio.play().catch((e: Error) => { if (e.name === 'AbortError' || this.audio !== audio) return; if (e.name === 'NotAllowedError' && this.onAsk) return this.onAsk(); this.lose() })
   }
@@ -49,12 +58,14 @@ class Clock {
   /** It can't be played: on by the page's own time. */
   lose(): void { this.from = this.ms; this.audio = null; this.since = performance.now() }
   pause(): void { this.from = this.ms; this.on = false; this.audio?.pause() }
+  close(): void { this.onStuck = null; this.audio?.pause(); this.audio = this.later = null }
 }
 
 /** One talk plays at a time, wherever it stands. */
 let playing: (() => void) | null = null
-/** Why there is no sound: none is kept here, or this browser has no decoder for it. */
-type Lost = 'gone' | 'kind'
+/** Why there is no sound: none is kept here, this browser has no decoder for it, or it has not begun. */
+type Lost = 'gone' | 'kind' | 'stuck'
+const WHY: Record<Lost, string> = { gone: 'Its sound isn’t in this browser.', kind: 'This browser can’t play its sound. Another one may.', stuck: 'Its sound didn’t start. Stop and press play to try again.' }
 
 export function Replay(props: { pair: Pair; talk: Talk; /** Null: it is not in this browser. */ sound: () => Promise<Blob | null>; onPlace?: (f: number) => void; /** It begins once its sound is there. */ auto?: boolean; onClose?: () => void }) {
   const { pair, talk } = props, { cmp } = pair, { t } = cmp.laps[0]!.lap, { sides, moved } = useSides(pair)
@@ -67,6 +78,7 @@ export function Replay(props: { pair: Pair; talk: Talk; /** Null: it is not in t
     const from = performance.now(), begin_ = () => { if (!props.auto || off) return; const films = [...(stage.current?.querySelectorAll('video') ?? [])]; if (sync.current && films.every((v) => v.readyState > 1 || v.error) || performance.now() - from > 5000) play(); else raf = requestAnimationFrame(begin_) }
     if (!talk.sound) { begin_(); return () => { off = true; cancelAnimationFrame(raf) } }
     const lost = (why: Lost) => { if (off) return; clock.lose(); setSilent(why) }
+    clock.onStuck = (yes) => setSilent(yes ? 'stuck' : null)
     void props.sound().then((b) => {
       if (off) return
       if (!b) { lost('gone'); return begin_() }
@@ -76,7 +88,7 @@ export function Replay(props: { pair: Pair; talk: Talk; /** Null: it is not in t
       clock.give(a)
       begin_()
     }, () => { lost('gone'); if (!off) begin_() })
-    return () => { off = true; cancelAnimationFrame(raf); clock.audio?.pause(); clock.audio = null; if (url) URL.revokeObjectURL(url) }
+    return () => { off = true; cancelAnimationFrame(raf); clock.close(); if (url) URL.revokeObjectURL(url) }
   }, [talk, clock])
 
   /** The player as it is to be now. Doing it twice changes nothing. */
@@ -139,7 +151,7 @@ export function Replay(props: { pair: Pair; talk: Talk; /** Null: it is not in t
         <span ref={time} class="tk-time">{`0:00 / ${clockOf(talk.ms)}`}</span>
         {props.onClose ? <button type="button" class="k-icon-btn" aria-label="Close the talk" onClick={props.onClose}><Icon name="x" size={20} /></button> : null}
       </div>
-      {silent ? <p class="tk-no" role="status">{silent === 'gone' ? 'Its sound isn’t in this browser.' : 'This browser can’t play its sound. Another one may.'}{talk.words ? ' What is said is written here.' : ' You can still watch it.'}</p> : null}
+      {silent ? <p class="tk-no" role="status">{WHY[silent]}{talk.words ? ' What is said is written here.' : ' You can still watch it.'}</p> : null}
       {talk.words ? <p class="tk-words">{talk.words}</p> : null}
     </div>
   )

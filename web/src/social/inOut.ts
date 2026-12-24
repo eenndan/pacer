@@ -8,7 +8,7 @@ import { SOUNDS, dropOwnSounds, sweepTalks } from '../talk/keep'
 import { change, get, getAll } from '../store/db'
 import { sessionOf } from './checks'
 import { LOCK, holding, release } from './clipState'
-import { canWriteFiles, clipFile, clipNames, isSampleFile, removeClip } from './clipStore'
+import { canWriteFiles, clipFile, clipNames, isSampleFile, removeClip, whyNoFiles } from './clipStore'
 import { SocialError, type LapFiles, type LapPost, type SessionLaps, type SharedLap, type Track } from './contracts'
 import { ME, TRACK_NAME_MAX, has, type KeptMedia, type KeptPost, type LocalApi, type Op, type Rec, type State } from './localApi'
 import { sectorsOf } from './maths'
@@ -21,10 +21,11 @@ export async function importPost(a: LocalApi, given: SharedLap, { clip, poster: 
   if (clip) await F.checkClip(clip, lap.clip!)
   if (poster) await F.checkPoster(poster)
   await a.state()   // who reads is known from here on
+  const films = !clip || !(await whyNoFiles())   // a private window, Safari before 26: the lap comes without its video (WEB-270)
   const holder = a.reader === ME ? {} : { holder: a.reader }, id = `${holder.holder ? `${holder.holder}-` : ''}${await F.idOf(lap)}`
   // Its files are written before its record, so one at a time in this browser: a second one that failed would take the first one's
   // files along, and the clean-up would find files of no lap (WEB-134).
-  return holding(id, () => take(a, { lap, clip, poster, session: session ?? undefined, holder, id, F }))
+  return holding(id, () => take(a, { lap, ...(films ? { clip, poster } : {}), session: session ?? undefined, holder, id, F }))
 }
 const driver = (l: SharedLap): string => `f:${l.author.handle}:${l.author.name}`
 /** This lap as it is here already: my own, or this very driver's out of a file. By its line and its clock, whatever day it was sent (WEB-229). */

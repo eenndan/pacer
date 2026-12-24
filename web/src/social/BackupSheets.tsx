@@ -115,7 +115,7 @@ function Load(props: { file: File; close: () => void; signal: AbortSignal; onDon
   }
   if (after) {
     return <Done close={props.close}><h2>Restored</h2>
-      <p role="status">{counted(after.counts) ? <>Added: {counted(after.counts)}.</> : 'Everything in it was here already.'}{after.unplayed ? ` ${plural(after.unplayed, 'video')} can't be played in this browser and ${after.unplayed === 1 ? 'was' : 'were'} left out.` : ''}{after.mute ? ` ${plural(after.mute, 'talk')} came without ${after.mute === 1 ? 'its' : 'their'} sound: it is missing in the file, or can't be read.` : ''}</p>
+      <p role="status">{counted(after.counts) ? <>Added: {counted(after.counts)}.</> : 'Everything in it was here already.'}{after.unplayed ? ` ${plural(after.unplayed, 'video')} can't be played in this browser and ${after.unplayed === 1 ? 'was' : 'were'} left out.` : ''}{after.none ? ` The videos were left out: ${after.none}.` : ''}{after.mute ? ` ${plural(after.mute, 'talk')} came without ${after.mute === 1 ? 'its' : 'their'} sound: it is missing in the file, or can't be read.` : ''}</p>
       {after.counts.recordings ? <p class="k-meta">The video files of your recordings are not in a backup: choose them again to open one.</p> : null}</Done>
   }
   const news = p && counted(p.counts), left = held && p ? held.bad + p.out : 0, idle = !!p && !p.writes.length && !p.settings.length && !p.community.length

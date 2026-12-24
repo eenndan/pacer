@@ -42,7 +42,7 @@ export class Mic {
     this.rec.ondataavailable = (e) => { if (e.data.size) this.parts.push(e.data) }
     stream.getAudioTracks()[0]!.onended = () => this.onGone?.()
     this.ctx = typeof AudioContext === 'undefined' ? null : new AudioContext()
-    if (this.ctx) { this.ear = this.ctx.createAnalyser(); this.ear.fftSize = 1024; this.ctx.createMediaStreamSource(stream).connect(this.ear); void this.ctx.resume() }
+    if (this.ctx) { this.ear = this.ctx.createAnalyser(); this.ear.fftSize = 1024; this.ctx.createMediaStreamSource(stream).connect(this.ear); this.ctx.resume().catch(() => {}) } // let go before it had begun: no fault (WEB-270)
   }
   static async open(): Promise<Mic> {
     if (!canRecord()) throw new NoMic('This browser can’t record sound.')
