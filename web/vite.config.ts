@@ -17,6 +17,8 @@ export default defineConfig({
   // Relative asset URLs: the page works from any path (a Pages preview, a sub-folder), and
   // core.wasm (public/) resolves against BASE_URL in the page and the worker alike.
   base: './',
+  // Of this worktree alone (WEB-204): node_modules may be a link that several share.
+  cacheDir: '.vite',
   // dist/sw.js with the precache manifest (WEB-21), written after everything else.
   // dist/_headers' Content-Security-Policy, and the same header from `vite preview` (WEB-41).
   // Every import() tried once more when it fails (WEB-133).

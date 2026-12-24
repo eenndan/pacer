@@ -1,7 +1,7 @@
 // The bundle budgets (WEB-PLAN §3.1, §3.8; the ceilings live in budgets.json): index.html plus
 // the entry chunk and CSS it loads, gzipped, at or under `critical`; core.wasm under its own; and
 // every lazy chunk (workers included) under the ceiling of its name — the file name before the
-// content hash. A chunk with no ceiling fails too: a new chunk is a decision, not an accident.
+// content hash. A chunk with no ceiling is only named (WEB-204): many are added at once, and the merger gives them theirs.
 import { readFileSync, readdirSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { join } from 'node:path'
@@ -13,9 +13,9 @@ const gz = (b) => gzipSync(b, { level: 9 }).length
 const kb = (n) => `${(n / 1024).toFixed(1)} KB`
 const failures = []
 const row = (name, raw, z, limit, note) => {
-  const ok = limit !== undefined && z <= limit
-  console.log(`${name.padEnd(36)}${kb(raw).padStart(10)} raw ${kb(z).padStart(9)} gz  ${limit === undefined ? 'NO CEILING' : `≤ ${kb(limit)}`.padEnd(11)} ${ok ? 'ok' : 'OVER'}${note ? `  (${note})` : ''}`)
-  if (!ok) failures.push(limit === undefined ? `${name}: no ceiling in budgets.json` : `${name}: ${kb(z)} gz > ${kb(limit)}`)
+  const ok = limit === undefined || z <= limit
+  console.log(`${name.padEnd(36)}${kb(raw).padStart(10)} raw ${kb(z).padStart(9)} gz  ${limit === undefined ? 'NO CEILING' : `≤ ${kb(limit)}`.padEnd(11)} ${limit === undefined ? '' : ok ? 'ok' : 'OVER'}${note ? `  (${note})` : ''}`)
+  if (!ok) failures.push(`${name}: ${kb(z)} gz > ${kb(limit)}`)
 }
 
 const html = readFileSync(join(dist, 'index.html'))
