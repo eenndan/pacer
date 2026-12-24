@@ -723,8 +723,8 @@ async function duo({ duo: d, films, still, end, out }: DuoJob) {
   const segs: (Seg[] | null)[] = [null, null], panes: (Pane | null)[] = [null, null]
   try {
     for (const i of [0, 1] as const) {
-      const file = films[i], l = d.laps[i], shown = d.panes.some((p) => p.lap === i)
-      if (file && l.at && shown) segs[i] = await openSegs([{ file: new File([file], 'lap.mp4'), mediaStartS: 0, durationS: Infinity }], Math.max(0, filmAt(l, d.from)!), filmAt(l, d.to)! + REACH_S)
+      const film = films[i], l = d.laps[i], shown = d.panes.some((p) => p.lap === i)
+      if (film && l.at && shown) segs[i] = await openSegs(film, Math.max(0, filmAt(l, d.from)!), filmAt(l, d.to)! + REACH_S)
     }
     const rates = await Promise.all(segs.flatMap((s) => (s ? [s[0]!.vt.computePacketStats(200)] : []))), fps = rates.length ? Math.max(...rates.map((r) => compareFps(r.averagePacketRate))) : DUO_FPS
     const turns = await Promise.all(segs.map((s) => s?.[0]!.vt.getRotation() ?? 0)), { at, live } = duoFrames(d, fps), n = at.length

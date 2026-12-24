@@ -12,7 +12,7 @@ import type { Slot } from '../compare/store'
 import { fits, outlineFor, slotOf, telemetryFor } from '../compare/storeLaps'
 import { type CompareAnswer, type CompareClip, LEVEL_S, type Span } from '../compare/types'
 import { type Pair, DUO_SLOW, duoGap, duoSeconds, paintDuo, slowAt } from '../export/duo'
-import type { ExportProgress } from '../export/protocol'
+import type { DuoJob, ExportProgress } from '../export/protocol'
 import { canExport, runExport, type RunHandle } from '../export/run'
 import type { Picture } from '../export/vertical'
 import { setExporting } from '../exporting'
@@ -21,6 +21,7 @@ import { Icon } from '../kit/Icon'
 import { reducedMotion } from '../kit/theme'
 import { FPS } from '../social/clipSync'
 import { atFraction, fractionAt, warped } from '../social/maths'
+import { type Film as Playing, SeamFilm } from '../video/seam'
 import { type DuoFilm, filmOf, sampleLap } from './duoFilm'
 import { DUO_SHAPES, type DuoLayout, type DuoShape, type DuoWho, facesOf, layDuo } from './duoStill'
 import { ShareButton, Shows, mb, openSheet, why } from './dialog'
@@ -52,7 +53,7 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
   const [shape, setShape] = useState<DuoShape>('9:16'), [layout, setLayout] = useState<DuoLayout>('stack'), [map, setMap] = useState(true), [slow, setSlow] = useState(false), [crops, setCrops] = useState<Pair<number>>([0.5, 0.5])
   const [playing, setPlaying] = useState(false), [ended, setEnded] = useState(false), [state, set] = useState<State>({ is: 'ready' }), [f, showPlace] = useState(span[0])
   const making = state.is === 'making', whole = span[0] <= 0 && span[1] >= 1
-  const canvas = useRef<HTMLCanvasElement>(null), stage = useRef<HTMLDivElement>(null), va = useRef<HTMLVideoElement>(null), vb = useRef<HTMLVideoElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null), stage = useRef<HTMLDivElement>(null), els = useRef<HTMLVideoElement[][]>([[], []]).current, reels = useRef<Pair<Playing | null>>([null, null])
   const engine = useRef<ElementEngine | null>(null), job = useRef<RunHandle | null>(null), main = useRef<HTMLButtonElement>(null)
 
   // Slow through the corner that is chosen; of a longer stretch, through the one that matters most in it.
@@ -80,22 +81,24 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
   const paint = () => {
     const c = canvas.current?.getContext('2d', { alpha: false })
     if (!c) return
-    const pic = (v: HTMLVideoElement | null): Picture | null => (v && v.readyState >= 2 ? { src: v, w: v.videoWidth, h: v.videoHeight } : null)
+    const pic = (i: 0 | 1): Picture | null => { const p = reels.current[i], v = p instanceof SeamFilm ? p.shown : (p as HTMLVideoElement | null); return v && v.readyState >= 2 ? { src: v, w: v.videoWidth, h: v.videoHeight } : null }
     c.setTransform(SCALE, 0, 0, SCALE, 0, 0)
-    paintDuo(c, now.made.duo, now.made.still, now.made.end, [pic(va.current), pic(vb.current)], now.f, now.ended ? 1 : 0)
+    paintDuo(c, now.made.duo, now.made.still, now.made.end, [pic(0), pic(1)], now.f, now.ended ? 1 : 0)
   }
   useEffect(paint, [made, ended])
   const rate = () => { const e = engine.current, r = slowAt(now.made.duo, now.f) ? DUO_SLOW : 1; if (e && e.rate !== r) e.rate = r }
   useEffect(() => {
-    const clip = (i: 0 | 1): CompareClip | null => { const v = films[i]; return v && { id: slots[i].key, name: who[i].name, url: v.url, width: v.width, height: v.height, fps: v.fps ?? FPS, t: at[i]! } }
-    const e = engine.current = new ElementEngine({ stage: stage.current!, a: clip(0), b: clip(1), va: va.current, vb: vb.current, ta: t, tb: lap.lap.t }, {
+    const clip = (i: 0 | 1): CompareClip | null => { const v = films[i]; return v && { id: slots[i].key, name: who[i].name, url: v.pieces[0]!.url, width: v.width, height: v.height, fps: v.fps ?? FPS, t: at[i]! } }
+    // A lap that runs over from one file into the next has two <video>s, steered as one.
+    const [va, vb] = reels.current = films.map((v, i) => { const [one, two] = els[i]!; return v ? (v.pieces[1] ? new SeamFilm([one!, two!], v.pieces[1].startS) : one!) : null }) as Pair<Playing | null>
+    const e = engine.current = new ElementEngine({ stage: stage.current!, a: clip(0), b: clip(1), va, vb, ta: t, tb: lap.lap.t }, {
       moved: (p) => { now.f = Math.min(p, now.span[1]); rate(); paint(); showPlace(now.f) },
       aimed: (p) => { now.f = p; rate(); paint() },
       shown: () => { if (!now.ended) paint() },
       playing: (on) => { setPlaying(on); if (!on && now.f >= now.span[1] - 1e-3) { now.f = now.span[1]; end(true) } },
     })
     e.loops = false
-    return () => { e.close(); engine.current = null }
+    return () => { e.close(); engine.current = null; for (const v of [va, vb]) if (v instanceof SeamFilm) v.close() }
   }, [])
   const end = (on: boolean) => { now.ended = on; setEnded(on) }
   const from = (p: number, play: boolean) => {
@@ -126,7 +129,7 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
       name,
       job: async (out) => {
         const [still, card] = await Promise.all([createImageBitmap(made.still), createImageBitmap(made.end)])
-        return { job: { type: 'start', mode: 'duo', duo, films: films.map((v) => v?.file ?? null) as Pair<Blob | null>, still, end: card, out, mph: U.mph, cb: HUE.cb }, move: [still, card] }
+        return { job: { type: 'start', mode: 'duo', duo, films: films.map((v) => v?.chapters ?? null) as DuoJob['films'], still, end: card, out, mph: U.mph, cb: HUE.cb }, move: [still, card] }
       },
       onProgress: (p) => set({ is: 'making', p }),
       said: (m) => `[duo] ${m.frames} frames in ${m.wallS.toFixed(2)} s (${m.encoder})`,
@@ -144,14 +147,14 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
 
   // The row is on the first lap's clock.
   const clock = at[0] ?? t, t0 = clock[0]!, long = clock[clock.length - 1]! - t0, inRow = (p: number) => (atFraction(clock, p) - t0) / long, onLap = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : fractionAt(clock, t0 + v * long))
-  const film = useMemo((): Film | null => (films[0] ? { pieces: [{ url: films[0].url, startS: 0 }], close: () => {}, chapters: async () => [] } : null), [])
+  const film = useMemo((): Film | null => (films[0] ? { pieces: films[0].pieces, close: () => {}, chapters: async () => films[0]!.chapters } : null), [])
   const p = making ? state.p : null, done = p?.total ? p.done / p.total : 0, able = canExport(), told = duoGap(duo, span[1]), [w, h] = DUO_SHAPES[shape]
   // How far each picture can be moved in its frame.
   const slack = ([0, 1] as const).filter((i) => { const v = films[i], b = duo.panes.find((x) => x.lap === i); return v && b && v.width / v.height > (b.w / b.h) * 1.02 })
   return (
     <div class="card-both clip duo" data-making={making ? '' : undefined}>
       <div class="card-view" ref={stage}>
-        {([[va, films[0]], [vb, films[1]]] as const).map(([el, v], i) => (v ? <video key={i} class="duo-film" ref={el} src={v.url} muted playsInline preload="auto" disableRemotePlayback aria-hidden="true" tabIndex={-1} /> : null))}
+        {films.flatMap((v, i) => (v?.pieces ?? []).map((p, k) => <video key={`${i}${k}`} class="duo-film" ref={(el) => { if (el) els[i]![k] = el }} src={p.url} muted playsInline preload="auto" disableRemotePlayback aria-hidden="true" tabIndex={-1} />))}
         <canvas ref={canvas} width={w * SCALE} height={h * SCALE} style={{ aspectRatio: `${w} / ${h}` }} role="img" aria-label={`Preview: ${who[0].name} and ${who[1].name}, ${made.duo.last.where}: ${told.first === null ? 'level' : `${who[told.first].name} ahead`}, ${told.text}`} onClick={toggle} />
         {making ? null : <button type="button" class={`k-icon-btn on-media duo-play ${playing ? 'on' : ''}`} aria-label={playing ? 'Pause' : ended ? 'Play again' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : ended ? 'arrow-counter-clockwise' : 'play'} fill size={24} /></button>}
       </div>
