@@ -28,7 +28,7 @@ import { CONDITIONS, type ClassRecord, type LapPost, type Regular, type Track, t
 import { refreshFeed } from './kept'
 import { ranked } from './maths'
 import { to } from './routes'
-import { shareALap } from './shareFirst'
+import { shareALap } from './shareALap'
 import { Grid, LapArt, Tile, filmOf } from './Tile'
 import { usePoster } from '../world/WorldPoster'
 import { type BoardFilters, type BoardTab, PERIODS, boardQuery, readBoard, writeBoard } from './trackFilters'

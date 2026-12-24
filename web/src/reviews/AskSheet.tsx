@@ -14,7 +14,7 @@ import { People } from '../messages/People'
 import { spotsOf, type Spot } from '../messages/places'
 import { api } from '../social/api'
 import type { Club, Visibility } from '../social/contracts'
-import { shareALap } from '../social/shareFirst'
+import { shareALap } from '../social/shareALap'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 

@@ -1,8 +1,9 @@
 import { useMemo, useRef } from 'preact/hooks'
 import type { PlayerSide } from '../compare/ComparePlayer'
-import { DriveMap } from '../compare/DriveMap'
+import { Later } from '../social/ui'
 import type { Pair } from './usePair'
 
+const map = () => import('../compare/DriveMap').then((m) => ({ default: m.DriveMap }))   // few pairs have no video
 type Move = (f: number) => void
 /** The player's two laps; where one has no video both are driven on a map, once. `moved`: tell it each place the player tells. */
 export function useSides(pair: Pair): { sides: readonly [PlayerSide, PlayerSide]; moved: Move } {
@@ -10,7 +11,7 @@ export function useSides(pair: Pair): { sides: readonly [PlayerSide, PlayerSide]
   const join = useRef((move: Move) => { all.add(move); move(at.current); return () => void all.delete(move) }).current
   const sides = useMemo(() => {
     const { cmp } = pair, i = pair.sides.findIndex((s) => !s.clip && !s.empty)
-    return pair.sides.map((s, k) => (k !== i ? s : { ...s, map: { id: (k ? pair.a : pair.b).id, held }, empty: <DriveMap laps={cmp.laps.map((l) => l.lap)} parts={cmp.parts} corners={cmp.corners} join={join} hold={hold} label="No video: both laps on the track, from above" /> })) as [PlayerSide, PlayerSide]
+    return pair.sides.map((s, k) => (k !== i ? s : { ...s, map: { id: (k ? pair.a : pair.b).id, held }, empty: <Later quiet load={map} with={{ laps: cmp.laps.map((l) => l.lap), parts: cmp.parts, corners: cmp.corners, join, hold, label: 'No video: both laps on the track, from above' }} /> })) as [PlayerSide, PlayerSide]
   }, [pair])
   const moved = useRef((f: number) => { at.current = f; for (const m of all) m(f) }).current
   return { sides, moved }
