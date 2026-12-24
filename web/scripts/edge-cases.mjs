@@ -647,9 +647,9 @@ const fits = async (page, what) => {
       const width = (x) => { c.font = `16px ${x}`; return c.measureText('This lap (s) Record').width }
       const boxed = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false }
       let worst = null, right = innerWidth + 0.5
-      for (const e of document.body.querySelectorAll('*')) {
+      for (const e of document.body.querySelectorAll('*')) {   // seen ones: Firefox lays out what a closed panel holds too
         const r = e.getBoundingClientRect()
-        if (r.width && r.right > right && !boxed(e)) { right = r.right; worst = `<${e.tagName.toLowerCase()} class="${e.getAttribute('class') ?? ''}"> "${e.textContent.trim().slice(0, 40)}" ends at ${right.toFixed(1)}` }
+        if (r.width && r.right > right && !boxed(e) && e.checkVisibility()) { right = r.right; worst = `<${e.tagName.toLowerCase()} class="${e.getAttribute('class') ?? ''}"> "${e.textContent.trim().slice(0, 40)}" ends at ${right.toFixed(1)}` }
       }
       const out = [root.scrollWidth, innerWidth, worst, f ? width(f) / width('Arial, "Liberation Sans"') : 1]
       for (const t of document.querySelectorAll('.soc-panel > .soc-table')) {
@@ -1043,7 +1043,7 @@ const allKept = async (page) => {
     db.close()
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true })
     for await (const [n, h] of dir.entries()) if (/^[uf]-/.test(n)) files[n] = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await (await h.getFile()).arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('')
-    return { social: social.filter((x) => !/^(key:|rev$)/.test(x.id)), sessions: sessions.map(({ dir: _, cached: __, ...x }) => ({ ...x, chapters: x.chapters.map(({ handle: ___, ...c }) => c) })), pbs, files, settings: Object.fromEntries(['pacer.units', 'pacer.previews', 'pacer.cues'].map((k) => [k, localStorage.getItem(k)])) }
+    return { social: social.filter((x) => !/^(key:|rev$)/.test(x.id)), sessions: sessions.map(({ dir: _, cached: __, ...x }) => ({ ...x, chapters: x.chapters.map(({ handle: ___, ...c }) => c) })), pbs, files, settings: Object.fromEntries(['pacer.units', 'pacer.previews', 'pacer.cues', 'pacer.small-video'].map((k) => [k, localStorage.getItem(k)])) }
   })
   const byName = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, byName(o[k])])) : Array.isArray(o) ? o.map(byName) : o)
   // A lap's trace is in its record or beside it (WEB-148); one of no lap is left to be seen.
@@ -2789,6 +2789,17 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     const reach = async (what) => {
       const bad = await page.$$eval('.slot-video :is(button, select, .seek)', (a) => a.filter((e) => e.checkVisibility({ visibilityProperty: true })).filter((e) => { const r = e.getBoundingClientRect(), m = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !e.contains(m) || r.height < 43 }).map((e) => e.ariaLabel ?? e.textContent))
       expect(!bad.length, `${what}: out of reach in the small video: ${bad.join(', ')}`)
+      for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) {
+        const off = await page.evaluate(async (font) => {
+          document.body.style.fontFamily = font
+          await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+          const box = (e) => e.getBoundingClientRect(), v = box(document.querySelector('.slot-video')), pics = [...document.querySelectorAll('.slot-video .player-pic')].map(box), say = box(document.querySelector('.pass-say'))
+          const out = [...document.querySelectorAll('.slot-video :is(.pass-ctl > *, .player-clock, .cmp-seam, .cmp-pane .player-row)')].filter((e) => { const r = box(e); return r.width && (r.left < v.left || r.right > v.right + 0.5 || r.top < v.top || r.bottom > v.bottom + 0.5 || e.matches('button') && e.scrollWidth > e.clientWidth + 1) }).map((e) => e.className || e.textContent)
+          document.body.style.fontFamily = ''
+          return { out, on: pics.some((p) => say.height && say.top < p.bottom - 1 && say.bottom > p.top + 1), tall: say.height }
+        }, font)
+        expect(!off.out.length && !off.on && off.tall < 24, `${what} ${font}: out of the small video, or words on its picture: ${JSON.stringify(off)}`)
+      }
     }
     try {
       expect((await open(page, slow(), '')) === 'laps', 'no laps')
@@ -2815,6 +2826,14 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
           expect(/corner of the window/.test(now.said), `nothing is said of it: "${now.said}"`)
           await reach(`at ${width}`)
           await fits(page, `the small video at ${width}`)
+          expect((await page.$$eval('.pass-ctl > *', (a) => a.filter((e) => e.checkVisibility()).map((e) => e.textContent))).slice(0, -1).join() === 'Whole lap,Loop,Slow,vs typical', 'not all of the pass\'s buttons')
+          if (width === 768) {
+            await page.click('.pass-ctl button:has-text("Whole lap")')   // a tablet has no Esc
+            await page.waitForFunction(() => !document.querySelector('.slot-chart canvas').__view.win)
+            expect((await look()).small, 'Whole lap took the video too')
+            await page.click(`${quick(2)} button`)
+            await page.waitForFunction(() => document.querySelector('.slot-chart canvas').__view.win && window.__pacerProxy.sync().playing)
+          }
           await page.keyboard.press('Escape')   // the pass's own: the whole lap
           expect((await look()).small, 'Esc for the whole lap took the video too')
           await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.seek(S.currentT); S.play() })   // on past the pass, whose end would stop it
@@ -2901,21 +2920,73 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
           await drawn()
           const now = await look(), [a, b] = [now.p, await page.$eval('.cmp-pane .player-pic', (e) => { const r = e.getBoundingClientRect(); return { y: r.y, w: r.width, x: r.x } })]
           await shot(`pair-${width}`)
-          expect(now.whole && now.videos === 2 && Math.abs(a.y - b.y) < 1 && a.w > 200 && b.w > 200, `the two: ${JSON.stringify([now, b])}`)
+          expect(now.whole && now.videos === 2 && Math.abs(a.y - b.y) < 1 && a.w > 185 && b.w > 185 && now.v.w <= Math.max(385, width * 0.34) && now.v.h < 300, `the two: ${JSON.stringify([now, b])}`)
           await reach(`two at ${width}`)
-          const cut = await page.$$eval('.slot-video .player', (ps) => ps.filter((p) => p.querySelector('.player-clock').getBoundingClientRect().right > p.getBoundingClientRect().right + 0.5).length)
-          expect(!cut, `a clock is cut in the small pair at ${width}`)
           await fits(page, `two small videos at ${width}`)
         }
         await page.keyboard.press('Escape')
         await page.waitForSelector('.cmp-pane', { state: 'detached' })
+      })
+      // Every other way there: a sector's row, a corner's, a lap's corners, and the keys pressed with the video out of sight.
+      await step('the rest that plays', async () => {
+        await page.setViewportSize({ width: 1280, height: 800 })
+        const away = async () => { while ((await look()).small) await page.keyboard.press('Escape'); await page.waitForTimeout(2100) }   // the press before is over
+        await page.evaluate(() => scrollTo(0, 0))
+        for (let n = 1; n <= 2; n++) {
+          await page.click('.sector-ctl button:has-text("Add sector")')
+          await page.waitForFunction((n) => document.querySelector('.slot-map canvas').dataset.sectorLines?.split(' ').length === n, n)
+        }
+        await page.click('details.stats > summary')
+        for (const [tab, row] of [['corners', '.stats-table:not(.stats-quickest) tbody tr:nth-child(3)'], ['corners', '.stats-quickest tr.group'], ['splits', '.stats-splits tbody tr:nth-child(3)'], ['lapcorners', '.stats-table tbody tr:nth-child(3)']]) {
+          await page.click(`#stats-tab-${tab}`)
+          const go = `.stats-panel ${row} button`
+          await page.waitForSelector(go)
+          await at(go, 'center')
+          await page.evaluate(() => { const y = document.querySelector('.slot-map').getBoundingClientRect().bottom; if (y > 0) scrollBy(0, y) })
+          await drawn()
+          const t = await page.evaluate(() => window.__pacerProxy.sync().aimT)
+          await page.click(go)
+          await small(true)
+          expect(await page.evaluate(() => window.__pacerProxy.sync().aimT) !== t, `${tab}, ${row}: the video did not move`)
+          await away()
+        }
+        for (const key of ['Space', 'ArrowRight', 'Alt+ArrowRight', 'n']) {
+          await page.evaluate(() => document.activeElement.blur())
+          expect(!(await look()).small, `small before ${key}`)
+          await page.keyboard.press(key)
+          await small(true).catch((e) => { throw new Error(`${key}: ${e.message}`) })
+          await away()
+        }
+      })
+      await step('off, and on again', async () => {
+        await page.click('#stats-tab-corners')
+        await at(quick(2), 'center')
+        await page.click(`${quick(2)} button`)
+        await small(true)
+        await page.click('.stats .small-tick input')
+        await small(false)
+        expect(!(await look()).playing && await page.evaluate(() => localStorage.getItem('pacer.small-video')) === '0', 'turned off it plays on, or is not kept')
+        await page.click(`${quick(2)} button`)
+        await page.waitForFunction(() => window.__pacerProxy.sync().playing)
+        await drawn()
+        expect(!(await look()).small, 'turned off, it came')
+        // kept: another page of this browser, and Me's own tick
+        const me = await page.context().newPage()
+        await me.goto(page.base + '#/me?privacy')
+        const tick = me.locator('.soc-units .small-tick input')
+        await tick.waitFor({ state: 'attached' })
+        expect(!(await tick.isChecked()), 'the tick on Me is still set')
+        await me.close()
+        await page.click('.stats .small-tick input')
+        await page.click(`${quick(2)} button`)
+        await small(true)
       })
       await step('a phone\'s width', async () => {
         await page.setViewportSize({ width: 700, height: 844 })
         await small(false)
       })
       expect(!out.length, `foreign: ${out}`)
-      return 'a corner 1,900 px down plays in the window\'s corner at 1400, 1280 and 768, the page still; not over the row nor what Tab reaches; Esc and × stop it; at the top as it was; two at a corner; 0 foreign requests'
+      return 'a corner 1,900 px down plays in the window\'s corner at 1400, 1280 and 768, the page still; not over the row nor what Tab reaches; Esc and × stop it; at the top as it was; two at a corner in a third of the page; rows of corners, sectors and a lap\'s corners, Space, →, ⌥→ and N too; off and on by a tick; 0 foreign requests'
     } finally { await page.context().close() }
   },
 
@@ -5811,7 +5882,6 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       whole(await look(), 'a comparison')
       const left = await press('from a comparison')
       expect(!(await page.$('.vs-chip')), 'the pass did not leave the comparison')
-      await page.evaluate(() => scrollTo(0, 0))   // the small video has no room for it (WEB-191)
       await page.click('.pass-ctl button:nth-child(1)')
       whole(await look(), 'Whole lap')
       // N: a slower lap's losses, worst first, then the whole lap
@@ -5980,6 +6050,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     await step('three widths, both fonts', async () => {
       for (const width of [360, 768, 1280]) {
         await page.setViewportSize({ width, height: 800 })
+        await page.waitForSelector(cmp, { state: 'attached' })   // the panel is made anew where a phone has it (WEB-191)
         await page.evaluate((q) => document.querySelector(q).click(), cmp)
         await stopped(`${width} px`)
         await fits(page, `a comparison at a pass at ${width} px`)
@@ -16580,7 +16651,7 @@ print(json.dumps({
         ['social', { id: `saved:${id}`, savedAt: at }], ['social', { id: 'goal:time-tinder-hollow-Junior-45000', goal: { id: 'time-tinder-hollow-Junior-45000', trackId: 'tinder-hollow', vehicleClass: 'Junior', targetS: 45, setAt: at } }],
         ['social', { id: 'club:u-0c1d', club: { name: 'Öz & friends', about: 'On Sundays', homeTrackId: 'tinder-hollow', createdAt: at } }], ['social', { id: 'member:u-0c1d', spans: [[at]] }], ['social', { id: 'privacy', privacy: { visibility: 'followers', comments: 'everyone' }, since: at }],
         ['social', { id: 'by:s-3:like:s1', at }], ['social', { id: 'comment:not-mine-0001', comment: { id: 'not-mine-0001', postId: 's1', text: 'as a sample driver', createdAt: at }, by: 's-3' }]])   // of `?social-as=`: the sample's, not the user's
-      await page.evaluate(() => { localStorage.setItem('pacer.units', 'mph'); localStorage.setItem('pacer.cues', 'cb') })
+      await page.evaluate(() => { localStorage.setItem('pacer.units', 'mph'); localStorage.setItem('pacer.cues', 'cb'); localStorage.setItem('pacer.small-video', '0') })
       await page.goto(`${page.base}?named#/library`)
       await page.click('.lib-list [data-do=name]')
       await page.keyboard.type('Rainy Tuesday')
@@ -16603,7 +16674,7 @@ print(json.dumps({
       await openBackingUp(page)
       const said = await text(page, '.soc-sheet'), films = await text(page, '[data-size]')
       expect(/In it: GPS coordinates of where you drove/.test(await text(page, '[data-private]')), 'nothing says that the file has places')   // WEB-187
-      expect(/1 recording, .*1 shared lap, 1 comment, 1 goal, 1 club, \d+ marks, 2 settings\./.test(said) && /1 video, /.test(said) && /^about [\d.]+ [MG]B$/.test(films), said)
+      expect(/1 recording, .*1 shared lap, 1 comment, 1 goal, 1 club, \d+ marks, 3 settings\./.test(said) && /1 video, /.test(said) && /^about [\d.]+ [MG]B$/.test(films), said)
       await fitsAll(page, (w) => `the backup sheet at ${w}`)
       await page.keyboard.press('Escape')
       await page.waitForFunction(() => !document.querySelector('.soc-dialog') && /^Back up/.test(document.activeElement.textContent))
@@ -16633,7 +16704,7 @@ print(json.dumps({
       expect(/^Added: 1 recording/.test(await restoring(p)), 'not restored')
       const all = await allKept(p)
       sameAs(all, 'in the other browser')
-      expect(all.sessions[0].marks?.length === 1 && all.settings['pacer.cues'] === 'cb' && await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--slower').trim()) === '#F0902B', `the mark and the palette: ${JSON.stringify([all.sessions[0].marks, all.settings])}`)
+      expect(all.sessions[0].marks?.length === 1 && all.settings['pacer.cues'] === 'cb' && all.settings['pacer.small-video'] === '0' && await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--slower').trim()) === '#F0902B', `the mark and the palette: ${JSON.stringify([all.sessions[0].marks, all.settings])}`)
       await p.waitForSelector('.lib-open >> text=Rainy Tuesday')
       await openRestoring(p, paths[0])
       expect(/^Nothing to do: all of it is here already/.test(await text(p, '[data-adds]')) && !(await p.$('.soc-sheet button.primary')) && !(await p.$('.bak-differ')), `the second time: ${await text(p, '.soc-sheet')}`)

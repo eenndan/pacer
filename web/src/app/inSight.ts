@@ -3,7 +3,7 @@
 // picture in a corner of the window (inSight.css), until its place is back in sight or it is closed. A phone's stays at the top (app.css).
 //
 // Told of every seek and play by app/pass.ts (VideoSync's onDrive); one that no press led to, a loop's or the clip's own end, brings
-// nothing. The picture takes the corner, lower or upper, where it does not lie over the row pressed or what the Tab key has reached.
+// nothing. WEB-194: nor does any while the tick under Stats and on Me (Cues.tsx) is off. The picture takes the corner, lower or upper, where it does not lie over the row pressed or what the Tab key has reached.
 
 import './inSight.css'
 import type { VideoSync } from '../video/videoSync'
@@ -28,11 +28,13 @@ export function inSight(sync: Pick<VideoSync, 'playing' | 'toggle'>): InSight {
   x.type = 'button'
   x.className = 'aside-x'
   x.textContent = '×'
-  x.ariaLabel = x.title = 'Close the small video (Esc)'
+  x.ariaLabel = 'Close the small video'
+  x.title = 'Close the small video (Esc). The tick under Stats turns it off for good'
   said.className = 'aside-said'
   said.role = 'status'
   slot.append(x, said)
   live++
+  let wanted = true
   let from: Element | null = null, by: Element | null = null, at = -Infinity
   const on = (): boolean => slot.classList.contains('aside')
   /** Half of the video's place is in the window: the map, beside it, is as tall and stays. */
@@ -63,13 +65,18 @@ export function inSight(sync: Pick<VideoSync, 'playing' | 'toggle'>): InSight {
     at = performance.now()
   }
   const reached = (e: FocusEvent): void => { const t = e.target as Element; if (on() && !slot.contains(t) && t.matches(':focus-visible')) place(t) }
+  const read = (e?: Event): void => {
+    const said = (e as CustomEvent<boolean> | undefined)?.detail
+    try { wanted = typeof said === 'boolean' ? said : localStorage.getItem('pacer.small-video') !== '0' } catch { /* as it was */ }
+    if (!wanted) me.close()
+  }
   const me: InSight = {
     moved() {
-      if (performance.now() - at > PRESS_MS || !wide.matches || slot.classList.contains('fs') || home() || slot.querySelector('.player > .player-row[hidden]')) return
+      if (!wanted || performance.now() - at > PRESS_MS || !wide.matches || slot.classList.contains('fs') || home() || slot.querySelector('.player > .player-row[hidden]')) return
       if (!on()) {
         slot.classList.add('aside')
         room(slot.offsetHeight + 2 * GAP)
-        said.textContent = 'The video plays in the corner of the window. Escape closes it.'
+        said.textContent = 'The video plays in the corner of the window. Escape closes it. A tick under Stats turns it off.'
       }
       place(by = from)
     },
@@ -85,6 +92,7 @@ export function inSight(sync: Pick<VideoSync, 'playing' | 'toggle'>): InSight {
       for (const k of ['pointerdown', 'keydown', 'click']) removeEventListener(k, press, true)
       for (const k of ['scroll', 'resize']) removeEventListener(k, look)
       removeEventListener('focusin', reached)
+      for (const k of ['pacer-small', 'pacer-units']) removeEventListener(k, read)
       x.remove()
       said.remove()
       live--
@@ -95,5 +103,7 @@ export function inSight(sync: Pick<VideoSync, 'playing' | 'toggle'>): InSight {
   for (const k of ['pointerdown', 'keydown', 'click']) addEventListener(k, press, true)
   for (const k of ['scroll', 'resize']) addEventListener(k, look, { passive: true })
   addEventListener('focusin', reached)
+  for (const k of ['pacer-small', 'pacer-units']) addEventListener(k, read)
+  read()
   return me
 }

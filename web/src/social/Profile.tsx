@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import './profile.css'
 import { hasMph } from '../analysis/mph'
-import { Cues } from '../app/Cues'
+import { Cues, SmallVideo } from '../app/Cues'
 import { U, setUnits } from '../app/format'
 import { store } from '../app/store'
 import { api } from './api'
@@ -126,7 +126,7 @@ export function Units() {
       <b>Units</b>
       {([[false, 'km/h, metres'], [true, 'mph, feet']] as const).map(([on, t]) => <button key={t} type="button" aria-pressed={mph === on} onClick={() => pick(on)}>{t}</button>)}
       <span class="note">For every speed and length in the app. Lengths in the analysis tables and the report stay in metres.</span>
-      <Cues />
+      <Cues /><SmallVideo />
     </div>
   )
 }
