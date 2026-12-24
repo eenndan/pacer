@@ -595,6 +595,8 @@ export interface ActivityItem {
     // WEB-204. A page skips a kind it does not know. `open`: where it leads.
     | 'analysis' | 'duel' | 'duel-turn' | 'duel-ended' | 'review-asked' | 'reviewed' | 'message' | 'corner-lost' | 'reaction' | 'badge'
   open?: Attach
+  /** With 'corner-lost' (WEB-217): the corner most was lost in, and by how much; `text` names them all, `by` is the lap that took them. */
+  corner?: { n: number; ms: number }
   at: number
   who: User
   lap?: { id: string; trackName: string; vehicleClass: VehicleClass; lapTimeS: number }

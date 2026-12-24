@@ -5,14 +5,19 @@
 import { useRef, useState } from 'preact/hooks'
 import './groups.css'
 import { api } from './api'
-import { ChallengeList, ClubList, GroupMore, stateAt } from './ChallengeList'
-import { Standings } from './Standings'
+import { ChallengeList, ClubList, Faces, GroupMore, stateAt } from './ChallengeList'
+import { Board as Rows } from '../boards/Board'
+import { useArt } from '../boards/lines'
+import { Avatar } from '../kit/Avatar'
+import { Chip, Empty, Skeleton } from '../kit/controls'
+import { TrackArt } from '../kit/TrackArt'
+import { Pick } from '../boards/Pick'
 import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, type ClubDraft, type ClubPage, type Track, type User } from './contracts'
 import { standing } from './gone'
 import { requestKey } from './kept'
 import { to } from './routes'
 import { shareALap } from './shareFirst'
-import { Avatar, Failed, Heading, LapList, TrackOutline, failed, useAsync } from './ui'
+import { Failed, Heading, LapList, failed, useAsync } from './ui'
 
 /** Per track and class; which, is the address (`?track=…&class=…`). */
 function Board(props: { club: ClubPage; me: User | null; q?: string }) {
@@ -21,14 +26,12 @@ function Board(props: { club: ClubPage; me: User | null; q?: string }) {
   const cls = at?.classes.find((c) => c === asked.get('class')) ?? at?.classes.find((c) => c === me?.vehicleClass) ?? at?.classes[0]
   const rows = useAsync(async () => (at ? api.leaderboard(at.track.id, { vehicleClass: cls, clubId: club.id }) : []), [club.id, club.member, at?.track.id, cls])
   const go = (track: string, c?: string) => location.replace(to.club(club.id, new URLSearchParams({ track, ...(c ? { class: c } : {}) }).toString()))
-  if (!at) return <p class="soc-empty">No public lap of a member yet.</p>
+  if (!at) return <Empty icon="trophy" title="No public lap of a member yet" />
   return (
     <>
-      <div class="soc-filters" role="group" aria-label="Track and class">
-        <select aria-label="Track" class="on" value={at.track.id} onChange={(e) => go(e.currentTarget.value)}>{club.boards.map(({ track }) => <option key={track.id} value={track.id}>{track.name}</option>)}</select>
-        <select aria-label="Class" class="on" value={cls} onChange={(e) => go(at.track.id, e.currentTarget.value)}>{VEHICLE_CLASSES.filter((c) => at.classes.includes(c)).map((c) => <option key={c} value={c}>{c}</option>)}</select>
-      </div>
-      {rows.error ? <Failed line={rows.error} retry={rows.retry} /> : <div class="soc-club-board" aria-busy={!rows.data}>{rows.data ? <Standings rows={rows.data} me={me} label={`${club.name}: ${at.track.name}, ${cls}`} /> : null}</div>}
+      <div class="k-chips" role="group" aria-label="Track">{club.boards.map(({ track }) => <Chip key={track.id} on={track.id === at.track.id} onClick={() => go(track.id)}>{track.name}</Chip>)}</div>
+      {at.classes.length > 1 ? <div class="k-chips" role="group" aria-label="Class">{VEHICLE_CLASSES.filter((c) => at.classes.includes(c)).map((c) => <Chip key={c} on={c === cls} onClick={() => go(at.track.id, c)}>{c}</Chip>)}</div> : null}
+      {rows.error ? <Failed line={rows.error} retry={rows.retry} /> : <div class="soc-club-board" aria-busy={!rows.data}>{rows.data?.length ? <Rows rows={rows.data} me={me} label={`${club.name}: ${at.track.name}, ${cls}`} /> : null}</div>}
     </>
   )
 }
@@ -39,10 +42,10 @@ function OneClub(props: { id: string; q?: string }) {
     const [club, challenges, me] = await Promise.all([api.club(props.id), api.challenges(props.id), api.me()])
     return { club, challenges, me, home: club.homeTrack ? (await api.track(club.homeTrack.id)).track : null }
   }, [props.id])
-  const [error, say] = useState<string | null>(null), [sure, setSure] = useState(false), [all, showAll] = useState(false), [turn, setTurn] = useState(0), [editing, edit] = useState(false), [closing, close] = useState(false)
+  const art = useArt(), [error, say] = useState<string | null>(null), [sure, setSure] = useState(false), [all, showAll] = useState(false), [turn, setTurn] = useState(0), [editing, edit] = useState(false), [closing, close] = useState(false)
   if (d.error) return <Failed line={d.error} retry={d.code === 'not-found' ? undefined : d.retry} />
   if (!d.data) return <div aria-busy="true" aria-label="Loading the club"><div class="soc-skel head" /><div class="soc-skel card" /></div>
-  const { club, challenges, me, home } = d.data, ended = (c: Challenge) => stateAt(c, Date.now()) === 'finished', on = challenges.filter((c) => !ended(c)), over = challenges.filter(ended), last = club.member && club.members === 1 && !club.sample
+  const { club, challenges, me, home } = d.data, line = home && art?.get(home.id), ended = (c: Challenge) => stateAt(c, Date.now()) === 'finished', on = challenges.filter((c) => !ended(c)), over = challenges.filter(ended), last = club.member && club.members === 1 && !club.sample
   const again = async (more?: () => void) => {
     const [now, theirs] = await standing(() => Promise.all([api.club(club.id), api.challenges(club.id)]))
     const track = !now.homeTrack ? null : now.homeTrack.id === home?.id ? home : (await api.track(now.homeTrack.id)).track
@@ -64,47 +67,45 @@ function OneClub(props: { id: string; q?: string }) {
     }
   }
   if (editing) return (
-    <div class="soc-group">
-      <header class="soc-head"><Heading title={`Edit ${club.name}`} /></header>
+    <div class="bd soc-group">
+      <header class="bd-top"><Heading title={`Edit ${club.name}`} /></header>
       <Editing club={club} onDone={(saved) => (saved ? again(() => edit(false)).catch((e) => { edit(false); say(failed(e)) }) : edit(false))} />
     </div>
   )
   return (
-    <div class="soc-group">
-      <header class={home ? 'soc-panel soc-group-head' : 'soc-panel soc-group-head bare'}>
-        {home ? <TrackOutline track={home} class="soc-map" /> : null}
-        <div>
+    <div class="bd soc-group">
+      <header class="gr-head">
+        <span class="gr-art" data-theme="dark">{line ? <TrackArt line={line} turn={20} zoom={1.2} /> : null}</span>
+        <div class="gr-what">
           <Heading title={club.name} />
-          {club.sample || club.mine || club.hidden ? <p class="soc-tags">{club.mine ? <span class="soc-tag own">Made by you</span> : null}{club.sample ? <span class="soc-tag">Sample</span> : null}{club.hidden ? <span class="soc-tag">Hidden</span> : null}</p> : null}
           {club.about ? <p>{club.about}</p> : null}
-          <dl class="soc-stats"><div><dt>Drivers</dt><dd class="tnum">{club.members}</dd></div>{club.homeTrack ? <div><dt>Home track</dt><dd><a class="soc-link" href={to.track(club.homeTrack.id)}>{club.homeTrack.name}</a></dd></div> : null}</dl>
+          <p class="gr-line"><Faces of={club.people} n={club.members} />{home ? <Chip icon="map-pin" href={to.track(home.id)}>{home.name}</Chip> : null}{club.mine ? <Chip>Made by you</Chip> : null}{club.sample ? <Chip>Sample</Chip> : null}{club.hidden ? <Chip>Hidden</Chip> : null}</p>
         </div>
-        <div class="soc-acts">
-          <button type="button" class={club.member ? undefined : 'primary'} onClick={() => void set()} tabIndex={0} onBlur={() => setSure(false)}>{club.member ? (sure ? 'Leave, and close the club?' : 'Leave the club') : 'Join the club'}</button>
+        <div class="bd-acts">
+          <button type="button" class={club.member ? 'k-btn' : 'k-btn primary'} onClick={() => void set()} tabIndex={0} onBlur={() => setSure(false)}>{club.member ? (sure ? 'Leave, and close the club?' : 'Leave the club') : 'Join the club'}</button>
           {club.mine ? (
             <>
-              <button type="button" onClick={() => { say(null); edit(true) }}>Edit</button>
-              {last ? null : <button type="button" class="link" onClick={shut} tabIndex={0} onBlur={() => close(false)}>{closing ? 'Close it for everyone, for good?' : 'Close the club'}</button>}
+              <button type="button" class="k-btn" onClick={() => { say(null); edit(true) }}>Edit</button>
+              {last ? null : <button type="button" class="k-btn" onClick={shut} tabIndex={0} onBlur={() => close(false)}>{closing ? 'Close it for everyone, for good?' : 'Close the club'}</button>}
             </>
           ) : <GroupMore of={{ kind: 'club', id: club.id, name: club.name, hidden: club.hidden }} onHidden={() => void again().catch(() => {})} />}
-          <span class="note">{closing ? 'The club and its challenges go. Its drivers keep their laps.' : last ? 'You are the only one in it: when you leave, the club and its challenges are gone.' : club.member ? 'You are in it: your public laps are in its leaderboards.' : 'Anyone can join. Who sees your laps stays as you set it.'}</span>
-          {error ? <span class="soc-err" role="alert">{error}</span> : null}
+          {closing ? <span class="k-meta">The club and its challenges go. Its drivers keep their laps.</span> : last && sure ? <span class="k-meta">You are the only one in it, so it goes with its challenges.</span> : null}
+          {error ? <span class="bd-err" role="alert">{error}</span> : null}
         </div>
       </header>
+      <section aria-labelledby="cl-ch">
+        <div class="bd-top"><h2 id="cl-ch">Challenges</h2>{club.member ? <a class="k-btn small" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge</a> : null}</div>
+        {on.length ? <ChallengeList list={on} club /> : <p class="k-meta">{over.length ? 'None running.' : 'None yet.'}</p>}
+        {over.length ? <details class="soc-over"><summary>{over.length} finished</summary><ChallengeList list={over} club state /></details> : null}
+      </section>
       <div class="soc-club-two">
-        <section class="soc-panel" aria-labelledby="cl-board"><h2 id="cl-board">Leaderboard</h2><Board club={club} me={me} q={props.q} /></section>
-        <section class="soc-panel" aria-labelledby="cl-who">
+        <section aria-labelledby="cl-board"><h2 id="cl-board">Leaderboard</h2><Board club={club} me={me} q={props.q} /></section>
+        <section aria-labelledby="cl-who">
           <h2 id="cl-who">Drivers</h2>
-          <ul class="soc-people">{club.people.slice(0, all ? undefined : FIRST).map((u) => <li key={u.id}><a class="soc-who" href={to.user(u.handle)}><Avatar user={u} /><span>{u.name} <span class="note">{u.vehicleClass}</span></span></a></li>)}</ul>
-          {club.people.length > FIRST && !all ? <button type="button" class="link" onClick={() => showAll(true)}>Show all {club.people.length}</button> : null}
+          <ul class="gr-people">{club.people.slice(0, all ? undefined : FIRST).map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">{u.vehicleClass}</span></span></a></li>)}</ul>
+          {club.people.length > FIRST && !all ? <button type="button" class="k-btn small" onClick={() => showAll(true)}>Show all {club.people.length}</button> : null}
         </section>
       </div>
-      <section class="soc-panel" aria-labelledby="cl-ch">
-        <h2 id="cl-ch">Challenges</h2>
-        {on.length ? <ChallengeList list={on} club /> : <p class="note">{over.length ? 'None running.' : 'None yet.'}</p>}
-        {over.length ? <details class="soc-over"><summary>{over.length} finished</summary><ChallengeList list={over} club state /></details> : null}
-        {club.member ? <p><a class="soc-btn" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge for the club</a></p> : null}
-      </section>
       <section aria-labelledby="cl-laps">
         <h2 id="cl-laps">Laps of its drivers</h2>
         <LapList key={turn} grid by="both" from="feed" load={(c) => api.feed(c, { clubId: club.id })} empty={<><p>No laps here yet.</p>{club.member ? <p><button type="button" onClick={shareALap}>Share a lap…</button></p> : null}</>} />
@@ -117,8 +118,8 @@ function NewClub() {
   const d = useAsync(() => api.tracks(), [])
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   return (
-    <div class="soc-group">
-      <header class="soc-head"><Heading title="New club" /><p class="note">Kept in this browser: accounts are not connected, so nobody else can join it yet.</p></header>
+    <div class="bd soc-group">
+      <header class="bd-top"><Heading title="New club" /><p class="k-meta">Kept in this browser</p></header>
       {d.data ? <Form tracks={d.data} /> : <div class="soc-skel card" aria-busy="true" aria-label="Loading" />}
     </div>
   )
@@ -145,12 +146,12 @@ function Form(props: { tracks: Track[]; club?: Club; onDone?: (saved: boolean) =
     wait(false)
   }
   return (
-    <form class="soc-panel soc-group-form" onSubmit={(e) => void save(e)}>
-      <label>Name<input name="name" defaultValue={was?.name} maxLength={CLUB_NAME_MAX} required autocomplete="off" /></label>
-      <label>Home track<select name="home"><option value="">None</option>{props.tracks.map((t) => <option key={t.id} value={t.id} selected={t.id === was?.homeTrackId}>{t.name}</option>)}</select></label>
+    <form class="soc-group-form" onSubmit={(e) => void save(e)}>
+      <label class="full">Name<input name="name" defaultValue={was?.name} maxLength={CLUB_NAME_MAX} required autocomplete="off" /></label>
+      <Pick label="Home track" name="home" value={was?.homeTrackId ?? ''} options={[['', 'None'], ...props.tracks.map((t) => [t.id, t.name] as const)]} />
       <label class="full">What it is about<input name="about" defaultValue={was?.about} maxLength={ABOUT_MAX} autocomplete="off" /></label>
       {error ? <p class="soc-err full" role="alert">{error}</p> : null}
-      <div class="soc-acts full"><button type="submit" class="primary" disabled={busy}>{club ? 'Save' : 'Make the club'}</button>{club ? <button type="button" onClick={() => onDone!(false)}>Cancel</button> : <a class="soc-act" href="#/clubs">Cancel</a>}</div>
+      <div class="bd-acts full"><button type="submit" class="k-btn primary" disabled={busy}>{club ? 'Save' : 'Make the club'}</button>{club ? <button type="button" class="k-btn" onClick={() => onDone!(false)}>Cancel</button> : <a class="k-btn" href="#/clubs">Cancel</a>}</div>
     </form>
   )
 }
@@ -162,10 +163,9 @@ export default function ClubView(props: { id: string; q?: string }) {
 export function Clubs() {
   const all = useAsync(() => api.clubs(), [])
   return (
-    <div class="soc-group">
-      <header class="soc-head"><Heading title="Clubs" /><p class="note">Drivers who race together: their laps, their leaderboards, their challenges.</p>
-        <p class="soc-acts"><a class="soc-btn" href={to.club('new')}>New club</a><a class="soc-act" href="#/challenges">Challenges</a></p></header>
-      {all.error ? <Failed line={all.error} retry={all.retry} /> : all.data ? <section class="soc-panel">{all.data.length ? <ClubList list={all.data} /> : <p class="note">No club yet.</p>}</section> : <div class="soc-skel card" aria-busy="true" aria-label="Loading" />}
+    <div class="bd soc-group">
+      <header class="bd-top"><Heading title="Clubs" /><div class="bd-acts"><a class="k-btn" href="#/challenges">Challenges</a><a class="k-btn primary" href={to.club('new')}>New club</a></div></header>
+      {all.error ? <Failed line={all.error} retry={all.retry} /> : all.data ? all.data.length ? <ClubList list={[...all.data].sort((a, b) => Number(b.member) - Number(a.member))} /> : <Empty icon="users" title="No club yet" line="Make one for the people you drive with." /> : <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>}
     </div>
   )
 }

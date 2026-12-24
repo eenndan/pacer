@@ -3,6 +3,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
+import { compareHref } from '../compare/href'
 import { api } from './api'
 import type { ActivityItem } from './contracts'
 import { onGone, spared, standing } from './gone'
@@ -29,6 +30,7 @@ function What({ item }: { item: ActivityItem }) {
     case 'ending': return <>in <a href={to.challenge(c!.id)}>{c!.title}</a>: its last day began, and your {mine} is {nth(item.rank!)} of {item.of}</>
     case 'ended': return <>in <a href={to.challenge(c!.id)}>{c!.title}</a>: it has ended, and you are {nth(item.rank!)} of {item.of} with your {mine}</>
     case 'passed': return <>passed you in <a href={to.challenge(c!.id)}>{c!.title}</a> with <a href={to.lap(by!.id, lap!.id)}>{lapTime(by!.lapTimeS)}</a>, {(lap!.lapTimeS - by!.lapTimeS).toFixed(3)} s quicker than your best there</>
+    case 'corner-lost': return <>took {item.text} from you at {at}: {(item.corner!.ms / 1000).toFixed(2)} s quicker in C{item.corner!.n}. <a href={`${compareHref(lap!.id, by!.id)}?p=c${item.corner!.n}`}>Compare</a></>
     case 'rival': return <>, your rival, is ahead of you at {at}: <a href={to.lap(by!.id, lap!.id)}>{lapTime(by!.lapTimeS)}</a>, {(lap!.lapTimeS - by!.lapTimeS).toFixed(3)} s quicker than your best</>
   }
 }

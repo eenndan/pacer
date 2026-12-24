@@ -17,6 +17,7 @@ export interface ChartModel {
   /** Index into laps: whose Δ and speed gap are filled. */ focus: number
   window: Span; channels: readonly Channel[]; corners: readonly ChartCorner[]
   /** The part chosen, lit. */ lit?: Pick<Part, 'from' | 'to'> | null
+  /** The cursor's row says no Δ: it is the question (WEB-217, the puzzle). */ quiet?: boolean
 }
 export interface ChartRow { ch: Channel; y: number; h: number }
 /** Where everything is, CSS px: what a pointer and the cursor need. */
@@ -279,7 +280,7 @@ export interface Reading { place: string; corner: string | null; laps: { slot: n
 export function readingAt(m: ChartModel, at: number): Reading {
   const ref = m.laps[0]!, c = m.corners.find((x) => at >= x.enter && at <= x.exit)
   return { place: metres(at * ref.lap.lengthM), corner: c ? `C${c.n}` : null,
-    laps: m.laps.map((l, k) => ({ slot: l.slot, name: l.name, speed: kmh(atFraction(l.lap.speed, at)), delta: k ? atFraction(deltaOf(l.lap, ref.lap), at) : null })) }
+    laps: m.laps.map((l, k) => ({ slot: l.slot, name: l.name, speed: kmh(atFraction(l.lap.speed, at)), delta: k && !m.quiet ? atFraction(deltaOf(l.lap, ref.lap), at) : null })) }
 }
 /** The same in words: a slider's aria-valuetext. */
 export function spoken(m: ChartModel, at: number): string {
