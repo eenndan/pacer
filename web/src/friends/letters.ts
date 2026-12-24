@@ -6,7 +6,7 @@ import { collection } from '../community/store'
 import type { AnalysisNote } from '../community/types'
 import type { LapPost, User } from '../social/contracts'
 import type { Letter, Person } from './letter'
-import { renamed } from './letter'
+import { saidHere } from './talks'
 import type { Talk } from '../talk/clock'
 import { dropSounds, putSound } from '../talk/keep'
 import { doubtOf, earlier, rawOf, whoOf, type Doubt, type Said, type Sent as FromFile } from './person'
@@ -28,10 +28,10 @@ const kept = collection<KeptLetter>(LETTERS), sent = collection<Sent>('friend-se
 
 /** `laps`: the posts here of the file's laps, in its order; one that could not be taken in is null. `sound`: of the talk in it. */
 export async function keepLetter(ref: string, l: Letter, laps: readonly (LapPost | null)[], sound?: Blob): Promise<KeptLetter> {
-  const r = await reader(), post = laps[0]!, name = (i: string) => laps[Number(i)]?.id, x = l.analysis, a = x && laps[x.a], b = x && laps[x.b]
+  const r = await reader(), post = laps[0]!, said = l.analysis && saidHere(l.analysis, laps)
   const answers = l.answers && (await sent.get(`${r.id}|${l.answers}`))?.of
   const k: KeptLetter = { id: `${r.id}|${post.id}`, by: r.id, post: post.id, ref, at: Date.now(), note: l.note, ...(l.drivenOn ? { drivenOn: l.drivenOn } : {}), ...(answers ? { answers } : {}), ...(l.from ? { from: l.from } : {}),
-    ...(x && a && b && a.id !== b.id && a.track.id === b.track.id ? { analysis: { title: x.title, text: x.text, a: a.id, b: b.id, notes: x.notes.map((n, i): AnalysisNote => { const drawing = n.drawing && renamed(n.drawing, name); const { drawing: _, ...rest } = n; return { ...rest, id: `n${i + 1}`, ...(drawing ? { drawing } : {}) } }), ...(x.talk ? { talk: { ...x.talk, ...(x.talk.ink ? { ink: renamed(x.talk.ink, name)! } : {}) } } : {}) } } : {}) }, at = `file-${post.id}`
+    ...(said ? { analysis: said } : {}) }, at = `file-${post.id}`
   // The sound first: a letter never says it has one that is not there. `checkLetter` holds the drawings to the two laps, so both are here.
   if (sound && k.analysis?.talk?.sound) await putSound(at, r.id, sound)
   else if (k.analysis) await dropSounds(at)

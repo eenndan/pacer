@@ -7,6 +7,7 @@ import { HANDLE_RE, SocialError, type ClipFigures, type SharedLap } from '../soc
 import { plainText } from '../social/outside'
 import { trackLike } from '../social/sameTrack'
 import { readTalk, type Talk } from '../talk/clock'
+import { checkExchange, type Exchange } from './exchange'
 
 export const NOTE_MAX = 500, OTHERS_MAX = 3, TITLE_MAX = 80, WORDS_MAX = 280
 export interface LetterNote { atM: number; toM?: number; text: string; mark?: NoteMark; /** Its layers name laps by their place in the file: '0' the lap, '1' the first of `others`. */ drawing?: Drawing }
@@ -26,6 +27,8 @@ export interface Letter {
   /** The figures of the first other lap's own video, whose bytes are a part of the file (WEB-238): there exactly when the part is. */
   clip?: ClipFigures
   analysis?: LetterAnalysis
+  /** What was said before this, by whom (WEB-287): exchange.ts. */
+  exchange?: Exchange
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -61,20 +64,21 @@ export function checkLetter(v: unknown, lap: SharedLap, check: (v: unknown) => S
   })
   // Held to its lap as the lap's own is: a time for each sample, no longer than it says.
   const clip = v.clip === undefined ? undefined : check({ ...(more[0] ?? bad('its other video is of no lap')), clip: v.clip }).clip
-  let analysis: LetterAnalysis | undefined
-  if (v.analysis !== undefined) {
-    const a = isObject(v.analysis) ? v.analysis : bad('its notes are missing'), laps = [lap, ...others]
+  const laps = [lap, ...others], analysisOf = (v: unknown): LetterAnalysis => {
+    const a = isObject(v) ? v : bad('its notes are missing')
     const at = (x: unknown): number => (Number.isInteger(x) && num(x, 0, laps.length - 1) ? x : bad('its notes are about no lap'))
     const [i, k] = [at(a.a), at(a.b)], len = laps[k]!.trace.lengthM + 1, all = a.notes
     if (i === k) bad('its notes are about one lap alone')
     if (!Array.isArray(all) || all.length > NOTES_MAX) return bad('it has too many notes')
-    analysis = { title: text(a.title, 'its title is', TITLE_MAX) || bad('its title is empty'), text: text(a.text, 'its text is', NOTE_MAX), a: i, b: k, notes: all.map((n): LetterNote => {
+    const analysis: LetterAnalysis = { title: text(a.title, 'its title is', TITLE_MAX) || bad('its title is empty'), text: text(a.text, 'its text is', NOTE_MAX), a: i, b: k, notes: all.map((n): LetterNote => {
       if (!isObject(n) || !num(n.atM, 0, len) || !(n.toM === undefined || (num(n.toM, 0, len) && n.toM > n.atM))) return bad('a note is about no place on the lap')
       return { atM: n.atM, ...(n.toM === undefined ? {} : { toM: n.toM as number }), text: text(n.text, 'a note is', WORDS_MAX), ...(n.mark === undefined ? {} : { mark: markOf(n.mark) ?? bad('a mark is not one') }), ...(n.drawing === undefined ? {} : { drawing: drawingOf(n.drawing, (id) => /^[0-3]$/.test(id) && Number(id) < laps.length) ?? bad('a drawing is not one') }) }
     }), ...(a.talk === undefined ? {} : { talk: readTalk(a.talk, (id) => id === String(i) || id === String(k)) ?? bad('its talk is not one') }) }
     if (analysis.talk && TAG.test(analysis.talk.words)) bad('its talk has HTML in it')
-  }
-  return { note: text(v.note, 'its note is', NOTE_MAX), ...(day === undefined ? {} : { drivenOn: day as string }), ...(v.answers === undefined ? {} : { answers: v.answers as string }), others, ...(v.from === undefined ? {} : { from: personOf(v.from) ?? bad('who sent it is nobody') }), ...(clip ? { clip } : {}), ...(analysis ? { analysis } : {}) }
+    return analysis
+  }, analysis = v.analysis === undefined ? undefined : analysisOf(v.analysis)
+  const exchange = v.exchange === undefined ? undefined : checkExchange(v.exchange, laps.length, { person: personOf, analysis: analysisOf })
+  return { note: text(v.note, 'its note is', NOTE_MAX), ...(day === undefined ? {} : { drivenOn: day as string }), ...(v.answers === undefined ? {} : { answers: v.answers as string }), others, ...(v.from === undefined ? {} : { from: personOf(v.from) ?? bad('who sent it is nobody') }), ...(clip ? { clip } : {}), ...(analysis ? { analysis } : {}), ...(exchange ? { exchange } : {}) }
 }
 
 export function markOf(m: unknown): NoteMark | null {

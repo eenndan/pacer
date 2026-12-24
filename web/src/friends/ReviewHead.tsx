@@ -14,6 +14,7 @@ import { lineOf } from '../social/ui'
 import { dayOf } from './bits'
 import { LETTERS, letterOf, writerOf, type KeptLetter } from './letters'
 import { and, friendsIn } from './names'
+import { TALKS, othersIn, talksOver, type KeptTalk } from './talks'
 
 export interface Said { k: KeptLetter; by: User; guest: boolean }
 /** The last letter about these laps from somebody who drove none of them. */
@@ -27,10 +28,20 @@ export function useReview(st: Studio): { got: Said | null } | null {
   const got = useLive(async () => (some ? said(ids) : null), [ids.join(' ')], [LETTERS]).data
   return got || (!slots.some((x) => x.post.mine) && friendsIn(slots.map((x) => x.post)).length > 1) ? { got } : null
 }
+/** The last talk about these laps, and who reads. */
+const useTalk = (st: Studio): { k: KeptTalk; me: Pick<User, 'handle' | 'name'> } | null => {
+  const slots = useStudio(st, (s) => s.slots)
+  return useLive(async () => { const [k] = await talksOver(slots.map((x) => x.post)); return k ? { k, me: (await reader()).me ?? { handle: '', name: '' } } : null }, [slots.map((x) => x.key).join(' ')], [TALKS]).data
+}
+export function TalkLink({ st }: { st: Studio }) {
+  const talk = useTalk(st)
+  return talk && talk.k.turns.length > 1 ? <a class="k-btn" href={to.talk(talk.k.talk)}><Icon name="chat-circle" size={20} />The talk so far</a> : null
+}
 export default function ReviewHead({ st, got }: { st: Studio; got: Said | null }) {
-  const slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), theirs = (slots[focus]?.post.source ? slots[focus] : slots.find((x) => x.post.source))?.post, own = slots.some((x) => x.post.mine), friends = friendsIn(slots.map((x) => x.post)), k = got?.k
+  const slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), theirs = (slots[focus]?.post.source ? slots[focus] : slots.find((x) => x.post.source))?.post, own = slots.some((x) => x.post.mine), friends = friendsIn(slots.map((x) => x.post)), k = got?.k, talk = useTalk(st)
   if (!theirs) return null
-  const answer = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void import('./SendFriend').then((m) => m.sendSlots(from, slots, focus, theirs)).catch((x) => toast(lineOf(x), { bad: true })) }
+  const whom = got && talk ? and([...(own ? ['you'] : []), ...othersIn(talk.k, talk.me).filter((p) => p.name !== got.by.name).map((p) => p.name)]) : ''
+  const answer = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void import('./SendFriend').then((m) => m.sendSlots(from, slots, focus, theirs, got ? talk?.k : null)).catch((x) => toast(lineOf(x), { bad: true })) }
   return (
     <header class="fh">
       {got ? <a class="fh-face" href={got.guest ? undefined : to.user(got.by.handle)} aria-label={got.by.name}><Avatar user={got.by} size={48} ring="new" /></a>
@@ -38,9 +49,10 @@ export default function ReviewHead({ st, got }: { st: Studio; got: Said | null }
       <div class="fh-says">
         <h1>{got ? `${got.by.name} ${k!.analysis ? 'reviewed' : 'sent you'} these laps` : `${and(friends.map((u) => u.name))} sent you their laps`}</h1>
         {k?.note ? <p class="fh-note">{k.note}</p> : null}
-        <p class="k-meta">{got ? 'From a file' : 'From files'}{k?.drivenOn ? ` · driven ${dayOf(k.drivenOn)}` : ''}</p>
+        <p class="k-meta">{got ? 'From a file' : 'From files'}{whom ? ` · for ${whom}` : ''}{k?.drivenOn ? ` · driven ${dayOf(k.drivenOn)}` : ''}</p>
       </div>
       <div class="fh-do">
+        <TalkLink st={st} />
         {k?.analysis ? <a class="k-btn primary" href={to.analysis(`file-${k.post}`)}><Icon name={k.analysis.talk ? 'microphone' : 'chart-line'} size={20} />{got!.by.name}'s {k.analysis.talk ? 'talk' : 'notes'}</a> : null}
         {got ? null : <button type="button" class="k-btn primary" onClick={() => post(st)}><Icon name="pencil-simple" size={20} />Review these laps</button>}
         {own ? <button type="button" class={`k-btn ${k?.analysis ? '' : 'primary'}`} onClick={answer}><Icon name="arrows-left-right" size={20} />Answer with my lap</button> : <button type="button" class="k-btn" onClick={() => dispatchEvent(new Event('pacer:add'))}><Icon name="video-camera" size={20} />Add my video</button>}

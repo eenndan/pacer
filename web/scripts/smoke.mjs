@@ -290,6 +290,8 @@ const WALKS = {
     const other = await ctx.browser().newContext()
     try {
       const p = await other.newPage()
+      const log = []   // where the page went, said when the laps do not come: seen twice in a full run, never alone (WEB-287)
+      p.on('framenavigated', (f) => log.push(f.url().split('#')[1])); p.on('pageerror', (e) => log.push(String(e)))
       p.setDefaultTimeout(30_000)
       await p.goto(page.url().replace(/#.*/, '#/friends'))
       const pick = p.waitForEvent('filechooser')
@@ -297,7 +299,7 @@ const WALKS = {
       await (await pick).setFiles({ name: 'Wanda.pacerlap', mimeType: 'application/octet-stream', buffer: file })
       await p.waitForURL(/#\/compare\//)
       await p.goto(`${p.url().replace(/\?.*/, '')}?p=c3`)
-      await p.getByRole('region', { name: "Wanda's laps in C3" }).getByText('4 laps here').waitFor()
+      await p.getByRole('region', { name: "Wanda's laps in C3" }).getByText('4 laps here').waitFor().catch((e) => { throw new Error(`at ${p.url().split('#')[1]}, after ${log.join(' > ')}: ${e.message}`) })
     } finally { await other.close() }
     return `${Math.round(file.length / 1000)} KB`
   },
@@ -1298,13 +1300,29 @@ const WALKS = {
     await named(coach, 'Carla')
     const c = await saved(coach)
     expect(/Dan and Mia|Mia and Dan/.test(c.said), c.said)
-    for (const [who, name] of [[dan, 'Dan'], [mia, 'Mia']]) {
+    for (const [who, name, other] of [[dan, 'Dan', 'Mia'], [mia, 'Mia', 'Dan']]) {
       step(`${name} opens it`)
       await opened(who, c)
-      await who.on('heading', 'Carla reviewed these laps').waitFor()
-      await who.on('link', "Carla's notes").click()
+      await who.on('heading', 'Carla').waitFor()
+      await who.page.getByText(new RegExp(`To .*${other}`)).first().waitFor()
       await who.page.getByText('Brake later here, both of you').first().waitFor()
     }
+    step('Dan answers, and the talk goes along')
+    await dan.page.getByRole('main').getByRole('button', { name: 'Your turn', exact: true }).click()
+    await dan.on('heading', 'Your turn').waitFor()
+    await dan.on('button', 'Send a few words').click()
+    const sheet = dan.on('dialog', /^Send to /)
+    await sheet.getByRole('textbox').fill('I will try that on Sunday')
+    expect(await sheet.getByRole('switch', { name: /^The talk so far/ }).getAttribute('aria-checked') === 'true', 'the talk does not go along by itself to those who are in it')
+    await sheet.getByRole('switch', { name: /^Video/ }).click()
+    const d = await saved(dan)
+    await dan.on('heading', /^Waiting for /).waitFor()
+    step('and Carla reads it as a story')
+    await opened(coach, d)
+    await coach.on('heading', 'Dan').waitFor()
+    await coach.page.getByText('I will try that on Sunday').waitFor()
+    await coach.on('button', /^1 of 3: You$/).click()
+    await coach.page.getByText('Brake later here, both of you').first().waitFor()
     return c.said
   },
   /** A person's default text of 24 px (WEB-278): no word is cut, and no page scrolls sideways. */

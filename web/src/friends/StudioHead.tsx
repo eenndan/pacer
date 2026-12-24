@@ -18,7 +18,7 @@ import { lineOf } from '../social/ui'
 import { addVideoFor, expect } from './awaited'
 import { Doubtful, NotedLine, bySeconds, dayOf } from './bits'
 import { FRIENDS, lapBefore, noteAnswered, noteSeen, sentLaps, visits, type FriendLap } from './letters'
-import ReviewHead, { useReview } from './ReviewHead'
+import ReviewHead, { TalkLink, useReview } from './ReviewHead'
 import './studioHead.css'
 
 const ms = (s: number): number => Math.round(s * 1000)
@@ -82,6 +82,7 @@ function FriendHead({ st }: { st: Studio }) {
       <div class="fh-do">
         {k?.analysis ? <a class="k-btn" href={to.analysis(`file-${f.lap.id}`)}><Icon name={k.analysis.talk ? 'microphone' : 'chart-line'} size={20} />{name}'s {k.analysis.talk ? 'talk' : 'notes'}</a> : null}
         {own?.key.startsWith('open-') && open ? <a class="k-btn" href="#/analyse"><Icon name="gauge" size={20} />My analysis</a> : null}
+        <TalkLink st={st} />
         {next}
       </div>
     </header>
