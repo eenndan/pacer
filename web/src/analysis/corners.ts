@@ -552,7 +552,7 @@ export function lapAlignment(frame: number[], totalRef: number, totalLap: number
 }
 
 /** corners.anchor_offsets */
-function anchorOffsets(dRef: number[], g: Geometry | null, refId: number, ref: Trace): Array<[number, number]> | null {
+export function anchorOffsets(dRef: number[], g: Geometry | null, refId: number, ref: Trace): Array<[number, number]> | null {
   if (!g || g.nLaps < ANCHOR_MIN_LAPS) return null
   const sf = stationFrame(g.stations, ref)
   const t = g.shift.get(refId) ?? [0, 0]
@@ -675,7 +675,7 @@ export function analyzeCorners(best: number | null, clean: number[], statIds: nu
 }
 
 /** SessionGeometry.fit's translation for a lap outside the consensus set. */
-function fitShift(g: Geometry, lap: Trace): [number, number] {
+export function fitShift(g: Geometry, lap: Trace): [number, number] {
   const o = perpendicularOffsets(g.stations, g.totalRef, g.frame, lap)
   const off = o.map((v, i) => v - g.selfOffset[i] - g.consensus[i])
   return rigidShift(off, g.frame.nx, g.frame.ny).t

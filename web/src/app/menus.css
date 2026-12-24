@@ -1,0 +1,36 @@
+/* WEB-209: the sheet under a button of the head (Menus.tsx) and the Compare picker (ComparePicker.tsx). */
+.menu, .picker { position: fixed; z-index: 30; color: var(--fg); background: var(--sf2, var(--raise)); border-radius: 18px; box-shadow: var(--e3, 0 24px 64px #000b); animation: menu-in .18s cubic-bezier(.2, .8, .2, 1); }
+.menu { top: var(--y); right: var(--x); min-width: 268px; padding: 8px; }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+.menu h2, .picker h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+.menu h2 { padding: 8px 12px 4px; }
+.menu > div > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; font-size: 15px; text-align: left; }
+.menu > div > button:hover, .menu > div > button:focus-visible { background: var(--sf3, #ffffff14); }
+.menu-row { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 12px; }
+.switch > span { flex: 1; }
+.switch i { flex: none; position: relative; width: 42px; height: 26px; border-radius: 99px; background: var(--sf3, #ffffff2e); transition: background .18s; }
+.switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .28s cubic-bezier(.3, 1.5, .5, 1); }
+.switch[aria-checked=true] i { background: var(--flame, var(--acc)); } .switch[aria-checked=true] i::after { transform: translateX(16px); }
+
+.picker { top: 76px; right: max(16px, calc((100vw - 1680px) / 2 + 16px)); display: flex; flex-direction: column; width: min(420px, calc(100vw - 32px)); max-height: min(640px, calc(100dvh - 100px)); padding: 16px 0 0; overflow: hidden; }
+.picker-top { display: flex; align-items: center; gap: 8px; padding: 0 12px 12px 20px; } .picker-top h2 { flex: 1; }
+.picker > .seg { margin: 0 20px 12px; }
+.picker-a { display: flex; align-items: center; gap: 10px; margin: 0 20px 8px; font-size: 13px; color: var(--fg-2, var(--dim)); }
+.picker-a b { color: var(--fg); font-weight: 650; }
+.dot-a, .dot-b { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--me, #ff7a1a); } .dot-b { background: var(--rival, #35c8ff); }
+.picker-list { flex: 1; min-height: 0; margin: 0; padding: 0 8px 12px; overflow: auto; overscroll-behavior: contain; list-style: none; }
+.picker-list button.row { display: grid; grid-template-columns: 1fr auto 5.5em; align-items: baseline; gap: 12px; width: 100%; min-height: 52px; padding: 0 12px; border: 0; border-radius: 12px; background: none; text-align: left; font-size: 15px; font-variant-numeric: tabular-nums; align-content: center; }
+.picker-list button.row:hover, .picker-list button.row:focus-visible { background: var(--sf3, #ffffff14); }
+.picker-list button.row[aria-pressed=true] { background: color-mix(in srgb, var(--rival, #35c8ff) 16%, transparent); }
+.picker-list .row > :nth-child(2) { font-weight: 700; font-size: 17px; letter-spacing: -.02em; } .picker-list .row > :nth-child(3) { color: var(--fg-2, var(--dim)); font-size: 13px; text-align: right; }
+.picker-list small { color: var(--fg-2, var(--dim)); font-size: 13px; font-weight: 400; }
+.picker-foot { display: flex; gap: 8px; padding: 12px 20px 16px; } .picker-foot > * { flex: 1; justify-content: center; }
+.picker-none { padding: 12px 20px 20px; color: var(--fg-2, var(--dim)); }
+.picker .ref { padding: 0 20px 16px; overflow: auto; min-height: 0; font-size: 14px; }
+@media (max-width: 700px) {
+  .menu, .picker { inset: auto 0 0; width: auto; max-width: none; padding-bottom: max(16px, env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0; animation-name: sheet-in; animation-duration: .28s; }
+  .menu { padding: 16px 12px max(24px, env(safe-area-inset-bottom)); } .picker { max-height: 78dvh; }
+  .menu > div > button { min-height: 52px; font-size: 17px; }
+  @keyframes sheet-in { from { transform: translateY(100%); } }
+}
+@media (prefers-reduced-motion: reduce) { .menu, .picker { animation: none; } .switch i, .switch i::after { transition: none; } }

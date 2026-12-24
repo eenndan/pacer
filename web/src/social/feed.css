@@ -1,7 +1,7 @@
 /* Home (WEB-213): one column of pictures, 560 wide with 320 beside it on a wide window, edge to edge on a phone. The list (FeedList.tsx)
    puts each row at its place and takes its height from the page. */
 .soc:has(> .fd) { max-width: none; padding: 0; }
-.fd { display: grid; grid-template-columns: minmax(0, 560px); justify-content: center; column-gap: 48px; padding: calc(var(--bar-t) + var(--s3)) 0 calc(var(--bar-b) + var(--s8)); overflow-anchor: none; }
+.fd { display: grid; grid-template-columns: minmax(0, 560px); justify-content: center; column-gap: 48px; padding: calc(var(--bar-t) + var(--s3)) 0 var(--s8); overflow-anchor: none; }
 .soc .fd a:hover, .soc .fd a:hover b { text-decoration: none; }
 .fd-main { min-width: 0; }
 @media (min-width: 1264px) { .fd { grid-template-columns: 560px 320px; padding-top: var(--s4); } }

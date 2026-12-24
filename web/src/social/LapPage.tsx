@@ -168,7 +168,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           </div>
         </div>
       </header>
-      <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={vs} vsName={vsName} mine={!!picked} />
+      <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={vs} vsName={vsName} mine={!!picked} corners={corners} />
       <section class="soc-panel soc-lap-map" aria-label="Map"><LineMap lap={post.trace} marks={marks} at={at} onAt={scrub} playing={playing} />
         <p class="note soc-key"><span class="tnum">{kmh(post.trace.minSpeed)}</span><i aria-hidden="true" /><span class="tnum">{kmh(post.trace.maxSpeed)} {U.speed}</span>{post.media ? null : ' · No video'}</p>
       </section>

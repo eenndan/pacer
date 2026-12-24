@@ -35,6 +35,7 @@ import type { ProxySource } from '../video/proxy.protocol'
 import { VideoSync } from '../video/videoSync'
 import { lapTime } from './format'
 import './comparePane.css'
+import { Icon } from './icons'
 import { store, useStore } from './store'
 
 /** WEB-155: pane B shows a lap of ANOTHER recording (app/reference.tsx, which alone knows how the two line up). Its lap
@@ -422,6 +423,8 @@ export default function ComparePane(props: ComparePaneProps) {
       style={pair === null ? { visibility: 'hidden' } : undefined}>
       <span class="cmp-seam-of">{pair}</span>
       <span class="cmp-seam-d"><b ref={seamRef}>Δ —</b>{at && <small> {sinceEntry(at.stretch)}</small>}</span>
+      <button type="button" class="act small round cmp-out" aria-label="Export this comparison" title="Export this comparison"
+        onClick={(e) => dispatchEvent(new CustomEvent('pacer:export', { detail: { what: 'compare', from: e.currentTarget } }))}><Icon n="export" /></button>
     </div>
     <div class="player cmp-pane" data-compare-pane>
       {/* pane B's <video>, made in the layout effect (or ahead, by hint): no box of its own */}

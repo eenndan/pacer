@@ -3451,6 +3451,40 @@ if (oi < 0) {
   console.log(`PB mark: ${fx.cases.length} seeded libraries, ${marks} marks and ${fx.cases.length - marks} refusals equal`)
 }
 
+// ---- WEB-210: the focus corners (focus.ts) against studio/focus.py and Session.focus_samples (dump_focus.py)
+if (oi < 0) {
+  const F = await import(pathToFileURL(join(here, 'focus.ts')).href), fx = JSON.parse(readFileSync(join(here, 'fixtures', 'focus.json'), 'utf8'))
+  let measured = 0, worst = 0, said = 0
+  const near = (at, got, want) => {
+    if ((got === null) !== (want === null) || (want && (got.n !== want[2] || got.of !== want[3]))) return fail(`focus ${at}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`)
+    if (!want) return
+    const off = Math.max(Math.abs(got.median - want[0]), Math.abs(got.iqr - want[1]))
+    measured++
+    worst = Math.max(worst, off)
+    if (!(off < 1e-6)) fail(`focus ${at}: ${off} s off`)
+  }
+  for (const [name, w] of Object.entries(fx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`focus: no session for ${name}`); continue }
+    const x = { ...F.contextOf(s, 'me', 'T'), track: 'T', verified: true, degraded: false }, items = (s.corners?.list ?? []).flatMap((c) => F.itemsOf(s, [c.n], x))
+    if (x.rotation !== w.rotation || Math.abs(x.lapTotal - w.lapTotal) > 1e-6 || x.corners?.length !== w.corners?.length || items.length !== w.items.length) fail(`focus ${name}: ${items.length} items, rotation ${x.rotation} ≠ ${w.items.length}, ${w.rotation}`)
+    items.forEach((i, k) => {
+      const d = w.items[k]
+      near(`${name} C${i.cid}`, i, d && [d.median, d.iqr, d.n, d.of])
+      if (d && (i.cid !== d.cid || i.direction !== d.direction || Math.abs(i.enter - d.enter) + Math.abs(i.exit - d.exit) > 1e-9)) fail(`focus ${name} C${i.cid}: another stretch than the desktop's C${d.cid}`)
+    })
+    F.samples(s, w.windows).forEach((g, k) => near(`${name} window ${w.windows[k]}`, g, w.samples[k]))
+  }
+  fx.cases.forEach((c, k) => {
+    const now = c.samples.map((v) => v && { median: v[0], iqr: v[1], n: v[2], of: v[3] }), r = F.verdict(c.items, c.ctx, now, c.records, fx.today, c.kept), w = c.want, offer = F.replaceOffer(r, c.top)
+    const got = { outcomes: r.outcomes.map((o) => [o.kind, o.block, o.delta, o.label]), lines: F.reportLines(r), headline: w.headline === null ? null : F.headline(r), unrecorded: r.unrecorded, dry: F.dryPrompt(r),
+      offer, offerLabel: offer && F.replaceLabel(offer, r.day), refusal: r.refusal, ids: F.todayIds(c.items, c.ctx).map((i) => i.cid), covered: [...F.covered(c.items, c.ctx.corners)].sort((a, b) => a - b) }
+    for (const f of Object.keys(w)) { said++; if (JSON.stringify(got[f]) !== JSON.stringify(w[f])) fail(`focus case ${k} ${f}: web ${JSON.stringify(got[f])} ≠ desktop ${JSON.stringify(w[f])}`) }
+  })
+  if (measured < 50) fail(`focus: only ${measured} samples compared`)
+  console.log(`  focus corners (WEB-210): ${measured} samples within ${worst.toExponential(1)} s of the desktop's; ${said} verdicts, lines and offers of ${fx.cases.length} lists equal to its own`)
+}
+
 // ---- WEB-172: the logbook (diary.ts, pbChart.ts, track.ts) against session_record, LibraryDialog and track_db (dump_diary.py)
 const diaryFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'diary.json'), 'utf8')) : null
 if (diaryFx) {
