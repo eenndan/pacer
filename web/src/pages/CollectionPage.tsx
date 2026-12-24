@@ -43,7 +43,7 @@ function firstTwo(c: Collection): string[] {
 export default function CollectionPage({ args }: PageProps) {
   const id = args[0]!, { data: c, error, retry } = useLive(() => collectionOf(id), [id], COLLECTIONS), [picked, pick] = useState<string[] | null>(null)
   if (error) return <Failed line={error} retry={retry} />
-  if (!c) return <div class="colp"><Waiting /></div>
+  if (!c) return <div class="cln"><Waiting /></div>
   const track = picked?.length ? c.items.find((i) => i.post.id === picked[0])?.post.track.id : null, first = c.items[0]?.post
   const flip = (p: LapPost) => pick((was) => {
     const now = was ?? []
@@ -53,31 +53,31 @@ export default function CollectionPage({ args }: PageProps) {
   })
   const can = firstTwo(c).length > 1
   return (
-    <div class="colp">
-      <header class="cp-head" data-theme="dark">
-        {first ? <span class="cp-art"><Pic post={first} ratio="16:9" /></span> : null}
-        <div class="cp-id">
+    <div class="cln">
+      <header class="cln-head" data-theme="dark">
+        {first ? <span class="cln-art"><Pic post={first} ratio="16:9" /></span> : null}
+        <div class="cln-id">
           <Heading title={c.title} class="k-title" />
           {c.about ? <p>{c.about}</p> : null}
-          <p class="cp-by"><a href={to.user(c.owner.handle)}><Avatar user={c.owner} size={28} /><b>{c.mine ? 'You' : c.owner.name}</b></a><span class="k-meta">{plural(c.items.length, 'lap')}{c.mine ? ` · ${WHO[c.visibility]}` : ''}</span>{c.sample ? <span class="k-chip tag">Sample</span> : null}</p>
+          <p class="cln-by"><a href={to.user(c.owner.handle)}><Avatar user={c.owner} size={28} /><b>{c.mine ? 'You' : c.owner.name}</b></a><span class="k-meta">{plural(c.items.length, 'lap')}{c.mine ? ` · ${WHO[c.visibility]}` : ''}</span>{c.sample ? <span class="k-chip tag">Sample</span> : null}</p>
         </div>
       </header>
-      <div class="cp-acts">
+      <div class="cln-acts">
         {can ? <button type="button" class={`k-btn ${picked ? '' : 'primary'}`} aria-pressed={!!picked} onClick={() => pick(picked ? null : firstTwo(c))}><Icon name="square-split-horizontal" size={20} />{picked ? 'Cancel' : 'Compare'}</button> : null}
         <button type="button" class="k-btn" onClick={(e) => void openSend({ kind: 'collection', id }, e.currentTarget)}><Icon name="paper-plane-tilt" size={20} />Send</button>
         {c.mine ? <button type="button" class="k-icon-btn" aria-label="Edit collection" onClick={() => openCollectionForm({ of: c })}><Icon name="pencil-simple" size={20} /></button> : null}
       </div>
       {c.items.length ? (
-        <Grid label="Laps" class="cp-grid">
+        <Grid label="Laps" class="cln-grid">
           {c.items.map(({ post, note }) => {
             const at = picked?.indexOf(post.id) ?? -1, other = !!track && post.track.id !== track
             return (
-              <div key={post.id} class="cp-item">
+              <div key={post.id} class="cln-item">
                 {picked ? (
-                  <button type="button" class={`pt cp-pick ${at >= 0 ? 'on' : ''}`} aria-pressed={at >= 0} disabled={other} aria-label={`${post.author.name}, ${post.track.name}`} onClick={() => flip(post)}>
-                    <Pic post={post} /><span class="cp-n">{at >= 0 ? at + 1 : ''}</span></button>
+                  <button type="button" class={`pt cln-pick ${at >= 0 ? 'on' : ''}`} aria-pressed={at >= 0} disabled={other} aria-label={`${post.author.name}, ${post.track.name}`} onClick={() => flip(post)}>
+                    <Pic post={post} /><span class="cln-n">{at >= 0 ? at + 1 : ''}</span></button>
                 ) : <Tile post={post} by />}
-                <span class="cp-note"><span>{note ?? post.author.name}</span>
+                <span class="cln-note"><span>{note ?? post.author.name}</span>
                   {c.mine && !picked ? <button type="button" class="k-icon-btn" aria-label={`Note on ${post.author.name}'s lap`} onClick={() => void openSheet({ title: 'Lap in this collection' }, (close) => <Note of={c} post={post} note={note} close={close} />)}><Icon name="dots-three" size={20} /></button> : null}</span>
               </div>
             )
@@ -85,7 +85,7 @@ export default function CollectionPage({ args }: PageProps) {
         </Grid>
       ) : <Empty icon="bookmark-simple" title="No laps in it yet" action={{ label: 'Find laps', href: '#/explore' }} />}
       {picked ? (
-        <div class="cp-bar">{picked.length < 2 ? <span class="k-btn big wide" aria-disabled="true">Pick {2 - picked.length} more</span>
+        <div class="cln-bar">{picked.length < 2 ? <span class="k-btn big wide" aria-disabled="true">Pick {2 - picked.length} more</span>
           : <a class="k-btn primary big wide" href={to.compare(...picked)}>Compare {picked.length} laps</a>}</div>
       ) : null}
     </div>

@@ -49,7 +49,7 @@
 /* Held: B alone. */
 .cmp-stage[data-blink="1"] .b { clip-path: none !important; z-index: 3; left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0 !important; transition: none; }
 .cmp-stage[data-blink="1"] .b .cmp-film { opacity: 1; }
-.cmp-stage[data-blink="1"] .cmp-wipe-at { opacity: 0; }
+.cmp-stage[data-blink="1"] .cmp-wiper { opacity: 0; }
 
 .cmp-empty, .cmp-slot { position: absolute; inset: 0; background: #0b0b0d; }
 .cmp-slot { cursor: auto; } .cmp-slot > * { width: 100%; height: 100%; }
@@ -59,7 +59,7 @@
 /* ---- on the pictures ---- */
 .cmp-chip { position: absolute; z-index: 2; top: 12px; left: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: calc(100% - 28px); text-shadow: 0 1px 3px #000c; pointer-events: none; transition: opacity .18s; font-variant-numeric: tabular-nums; }
 .cmp-chip b { display: flex; align-items: center; gap: 7px; max-width: 100%; font-size: 13px; line-height: 18px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cmp-chip b i { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: var(--edge); color: #0b0b0d; font: 800 11px/1 inherit; font-style: normal; text-shadow: none; }
+.cmp-chip b i { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--edge); color: #0b0b0d; font: 800 11px/1 inherit; font-style: normal; text-shadow: none; }
 .cmp .cmp-chip .now { margin: 0; font-size: 24px; line-height: 27px; font-weight: 750; letter-spacing: -.02em; }
 .cmp-chip .cmp-v { font-size: 13px; line-height: 17px; color: #e3e3e8; } .cmp-chip .cmp-v .v { font-weight: 700; color: #fff; }
 .cmp-chip .r { font-size: 11px; line-height: 15px; color: #d0d0d8; } .cmp-chip .r:empty { display: none; }
@@ -79,13 +79,13 @@
 .cmp-delta small { grid-column: 1 / -1; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 14px; font-weight: 600; color: #d0d0d8; }
 .cmp-stage[data-n="2"][data-view=stack] .cmp-delta { top: 50%; translate: -50% -50%; }
 
-.cmp-wipe-at { position: absolute; z-index: 3; top: 0; bottom: 0; left: var(--wipe); width: 44px; margin-left: -22px; display: grid; place-items: center; cursor: ew-resize; touch-action: none; }
-.cmp-wipe-at::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 4px; margin-left: -2px; background: linear-gradient(90deg, var(--c-me) 50%, var(--c-rival) 50%); }
-.cmp-wipe-at i { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #f5f5f7; box-shadow: 0 2px 12px #0009; }
-.cmp-wipe-at svg { width: 24px; height: 24px; fill: none; stroke: #0b0b0d; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.cmp-stage[data-axis=y] .cmp-wipe-at { left: 0; right: 0; bottom: auto; top: var(--wipe); width: auto; height: 44px; margin: -22px 0 0; cursor: ns-resize; }
-.cmp-stage[data-axis=y] .cmp-wipe-at::before { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 4px; margin: -2px 0 0; background: linear-gradient(var(--c-me) 50%, var(--c-rival) 50%); }
-.cmp-stage[data-axis=y] .cmp-wipe-at svg { rotate: 90deg; }
+.cmp-wiper { position: absolute; z-index: 3; top: 0; bottom: 0; left: var(--wipe); width: 44px; margin-left: -22px; display: grid; place-items: center; cursor: ew-resize; touch-action: none; }
+.cmp-wiper::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 4px; margin-left: -2px; background: linear-gradient(90deg, var(--c-me) 50%, var(--c-rival) 50%); }
+.cmp-wiper i { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #f5f5f7; box-shadow: 0 2px 12px #0009; }
+.cmp-wiper svg { width: 24px; height: 24px; fill: none; stroke: #0b0b0d; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.cmp-stage[data-axis=y] .cmp-wiper { left: 0; right: 0; bottom: auto; top: var(--wipe); width: auto; height: 44px; margin: -22px 0 0; cursor: ns-resize; }
+.cmp-stage[data-axis=y] .cmp-wiper::before { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 4px; margin: -2px 0 0; background: linear-gradient(var(--c-me) 50%, var(--c-rival) 50%); }
+.cmp-stage[data-axis=y] .cmp-wiper svg { rotate: 90deg; }
 .cmp-note, .cmp-held { position: absolute; z-index: 4; left: 50%; bottom: 14px; translate: -50% 0; padding: 5px 12px; border-radius: 99px; background: #0b0b0dd9; font-size: 12px; font-weight: 600; }
 .cmp-held { display: flex; align-items: center; gap: 5px; } .cmp-held .cmp-i { width: 16px; height: 16px; }
 .cmp-big { position: absolute; z-index: 3; left: 50%; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%; background: #0b0b0d99; pointer-events: none; } .cmp-big .cmp-i { width: 34px; height: 34px; }

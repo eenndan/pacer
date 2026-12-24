@@ -76,8 +76,10 @@ export async function besides(x: Slot): Promise<[Slot, Slot] | [Slot]> {
 
 /** Why a lap cannot be set beside another, in words; null: it can. */
 export function fits(ref: Slot, x: Slot): string | null {
-  if (ref.post.track.id && ref.post.track.id === x.post.track.id) return null
-  const how = layouts(shapeOf(ref.post.trace), shapeOf(x.post.trace))
+  if (ref.key === x.key) return null
+  const how = layouts(shapeOf(ref.post.trace), shapeOf(x.post.trace)), named = !!ref.post.track.id && ref.post.track.id === x.post.track.id
+  // Two shared laps of one track are of one track, however the GPS drew them; driven the other way round they are still no comparison. A lap that was never shared has only its shape to go by.
+  if (named && !ref.local && !x.local && how !== 'turned') return null
   return how === 'same' ? null : how === 'turned' ? 'That lap goes round the other way.' : how === 'line' ? 'That lap starts from another timing line.' : 'That lap is on another track or layout.'
 }
 export async function outlineFor(slots: readonly Slot[]): Promise<Track['outline']> {

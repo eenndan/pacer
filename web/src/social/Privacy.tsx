@@ -93,7 +93,7 @@ export default function Privacy(props: { onGone: () => void }) {
   return (
     <div class="soc-privacy">
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
-      <section class="set-group" aria-labelledby="set-priv"><h2 id="set-priv">Privacy</h2>
+      <section class="set-group" aria-labelledby="st-priv"><h2 id="st-priv">Privacy</h2>
         <div class="set-row"><span>Who sees a new lap<small>Only public laps count for records</small></span><Segmented label="Who sees a new lap" options={choices(VISIBILITIES, WHO)} value={rules.visibility} onChange={(v) => set({ visibility: v })} /></div>
         <div class="set-row"><span>Who can comment</span><Segmented label="Who can comment" options={choices(COMMENTERS, TALK)} value={rules.comments} onChange={(v) => set({ comments: v })} /></div>
         <div class="set-row"><span>Who can publish a comparison with my laps</span><Segmented label="Who can publish a comparison with my laps" options={choices(COMMENTERS, TALK)} value={rules.compare ?? 'everyone'} onChange={(v) => set({ compare: v })} /></div>
