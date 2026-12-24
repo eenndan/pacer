@@ -86,6 +86,8 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 @media (min-width: 701px) { .main[data-stacked]:not([data-max]) .slot-map { padding-bottom: 26px; } } /* low: what stands under the track lies in its corners */
 /* The head gives way by its own width. */
 :where(#app) .head { container: head / inline-size; }
+/* A window of just over a thousand: the track's whole name, in a wide font too (WEB-280). */
+@media (min-width: 1001px) and (max-width: 1060px) { :where(#app) .head { column-gap: 14px; } }
 @container head (max-width: 980px) { .head-acts .act:not(.go):not(.primary) > span { display: none; } }
 /* WEB-263: a computer at 200 %, half a screen: the place and what can be done in one line, the time and its figures in the next; the tabs as wide as
    the lap table. By the window: under 768 px the rail is gone, over it the page is as narrow for a while. */
