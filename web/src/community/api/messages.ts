@@ -1,20 +1,118 @@
-// 4 Messages (community.md §4.4). Collections: `threads`, `messages`, `thread-read`.
-import type { Message, MessageDraft, Page, Reacted, Reaction, Thread } from '../types'
-import { soon } from './stub'
+// 4 Messages (community.md §4.4). Collections: `threads`, `messages`, `thread-marks`, `reactions`. Nothing is sent anywhere: the sample drivers
+// answer by themselves (scenes/messages.scene.ts), and the page says so once.
+import { SocialError, type User } from '../../social/contracts'
+import { resolve } from '../attach'
+import { factsOf, say, voiceOf } from '../facts'
+import { dressed, paged } from '../paged'
+import { lapsOf, lost, mayReach, reader, signedIn, visible, type Reader } from '../reader'
+import { react, reactedTo } from '../reacted'
+import { play } from '../scenes'
+import { messagesScene, threadsScene, type SampleMessage, type Wrote } from '../scenes/messages.scene'
+import { collection, newId } from '../store'
+import { no, words } from '../text'
+import { GROUP_MAX, MESSAGE_MAX, type Attach, type Message, type MessageDraft, type Page, type Reacted, type Reaction, type Thread } from '../types'
 
-/** The last spoken in first; requests are among them, marked. */
-export const threads = (_cursor?: string | null): Promise<Page<Thread>> => Promise.resolve({ items: [], next: null })
-export const thread = (_id: string): Promise<Thread> => soon()
+interface KeptThread { id: string; by: string; people: string[]; name?: string; at: number }
+interface KeptMessage { id: string; by: string; thread: string; at: number; text: string; attach?: Attach; replyTo?: string; deleted?: true }
+/** What the reader made of a thread; id `<reader>|<thread>`. */
+interface KeptMark { id: string; by: string; thread: string; seen?: number; muted?: true; left?: number; accepted?: true }
+const keptThreads = collection<KeptThread>('threads'), kept = collection<KeptMessage>('messages'), marks = collection<KeptMark>('thread-marks')
+/** For useLive. */
+export const MESSAGES = ['threads', 'messages', 'thread-marks', 'reactions']
+
+interface Row { id: string; at: number; people: string[]; name?: string; request?: true; mark?: KeptMark; said: Said[] }
+type Said = Omit<KeptMessage, 'text'> & { text?: string; more?: SampleMessage }
+/** Everything the reader is in, the last spoken in first. */
+async function rows(r: Reader): Promise<Row[]> {
+  if (!r.me) return []
+  const [own, all, mine, sample] = await Promise.all([keptThreads.list(), kept.list(), marks.list(), play(r, threadsScene, undefined, 'page')]), mark = new Map(mine.filter((m) => m.by === r.id).map((m) => [m.thread, m]))
+  const open = [...sample.filter((m) => !m.it.request || r.privacy.messages !== 'nobody').map((m) => ({ id: m.id, at: m.at, ...m.it, ...(m.it.request && r.privacy.messages === 'everyone' ? { request: undefined } : {}) })),
+    ...own.filter((t) => t.by === r.id || t.people.includes(r.id)).map((t) => ({ ...t, people: [t.by, ...t.people].filter((id) => id !== r.id) }))]
+  const people = new Map(open.map((t) => [t.id, t.people]))
+  const wrote = all.filter((m) => m.by === r.id && !m.deleted && people.has(m.thread)).sort((a, b) => a.at - b.at).map((m): Wrote => ({ ...m, people: people.get(m.thread)! }))
+  const said = new Map<string, Said[]>()
+  for (const m of [...all.filter((m) => visible(r, { by: m.by }, 'page')), ...(await play(r, messagesScene, wrote, 'page')).map((m): Said => ({ id: m.id, by: m.by, at: m.at, thread: m.it.thread, text: m.it.text, attach: m.it.attach, more: m.it }))]) said.set(m.thread, [...(said.get(m.thread) ?? []), m])
+  return open.flatMap((t): Row[] => {
+    const m = mark.get(t.id), all = (said.get(t.id) ?? []).sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
+    // Between two a block closes it for both; in a group the one blocked is not heard.
+    if (t.people.length === 1 && r.blocked(t.people[0]!)) return []
+    if (m?.left && !(all[0] && all[0].at > m.left)) return []
+    return [{ id: t.id, people: t.people.filter((id) => !r.blocked(id)), ...('name' in t && t.name ? { name: t.name } : {}), at: all[0]?.at ?? t.at, ...('request' in t && t.request && !m?.accepted ? { request: true as const } : {}), ...(m ? { mark: m } : {}), said: all }]
+  }).sort((a, b) => b.at - a.at)
+}
+async function message(r: Reader, m: Said, reacted: (of: string) => Reacted | undefined): Promise<Message> {
+  let text = m.text ?? ''
+  if (!m.text && m.more?.about) {
+    const { a, b } = m.more.about, laps = await lapsOf([a, b], r)
+    text = laps.size === 2 ? say(voiceOf(m.by), await factsOf(laps.get(a)!, laps.get(b)!), m.more.n) : 'One of those laps is gone.'
+  }
+  const does = reacted(`message:${m.id}`)
+  return { id: m.id, threadId: m.thread, from: r.person(m.by)!, at: m.at, text: m.deleted ? '' : text, ...(m.attach && !m.deleted ? { attach: await resolve(m.attach, r) } : {}), ...(m.replyTo ? { replyTo: m.replyTo } : {}),
+    ...(m.deleted ? { deleted: true as const } : {}), ...(does ? { reacted: does } : {}), ...(m.by === r.id ? { mine: true } : {}), ...(r.sample(m.by) ? { sample: true } : {}) }
+}
+const dress = async (r: Reader, t: Row, reacted: (of: string) => Reacted | undefined): Promise<Thread> => ({ id: t.id, people: t.people.flatMap((id): User[] => { const u = r.person(id); return u ? [u] : [] }), ...(t.name ? { name: t.name } : {}),
+  last: t.said[0] ? await message(r, t.said[0], reacted) : null, unread: t.said.filter((m) => m.by !== r.id && m.at > (t.mark?.seen ?? 0)).length, ...(t.request ? { request: true as const } : {}), ...(t.mark?.muted ? { muted: true } : {}), ...(t.people.some(r.sample) ? { sample: true } : {}) })
+const row = async (r: Reader, id: string): Promise<Row> => { const t = (await rows(r)).find((x) => x.id === id); if (!t) throw lost('That conversation'); return t }
+
+/** The last spoken in first; requests are among them, marked. Signed out: none. */
+export async function threads(cursor?: string | null): Promise<Page<Thread>> {
+  const r = await reader(), of = await reactedTo(r)
+  return dressed(paged(await rows(r), cursor, 20), (t) => dress(r, t, of))
+}
+export async function thread(id: string): Promise<Thread> { const r = await reader(); return dress(r, await row(r, id), await reactedTo(r)) }
 /** Newest first. */
-export const messages = (_threadId: string, _cursor?: string | null): Promise<Page<Message>> => Promise.resolve({ items: [], next: null })
+export async function messages(threadId: string, cursor?: string | null): Promise<Page<Message>> {
+  const r = await reader(), t = await row(r, threadId), of = await reactedTo(r)
+  return dressed(paged(t.said, cursor, 30), (m) => message(r, m, of))
+}
 /** The thread with exactly these people: the one there is, or a new one. */
-export const startThread = (_handles: string[], _key?: string): Promise<Thread> => soon()
-export const send = (_threadId: string, _m: MessageDraft): Promise<Message> => soon()
-export const unsend = (_messageId: string): Promise<void> => soon()
-export const reactToMessage = (_id: string, _what: Reaction | null): Promise<Reacted> => soon()
-export const readThread = (_id: string, _at: number): Promise<void> => soon()
-export const muteThread = (_id: string, _on = true): Promise<void> => soon()
-export const leaveThread = (_id: string): Promise<void> => soon()
-export const answerRequest = (_id: string, _accept: boolean): Promise<void> => soon()
-/** Threads with something unread: the count on the navigation. */
-export const unreadThreads = (): Promise<number> => Promise.resolve(0)
+export async function startThread(handles: string[], key?: string): Promise<Thread> {
+  const r = await reader()
+  signedIn(r)
+  const people = [...new Set(handles)].map((h) => { const u = r.byHandle(h); if (!u || r.blocked(u.id)) throw lost('That driver'); return u }).filter((u) => u.id !== r.id)
+  if (!people.length || people.length > GROUP_MAX - 1) throw no(`Write to one driver, or to ${GROUP_MAX - 1} at most.`)
+  for (const u of people) if (!mayReach(r, u.id)) throw new SocialError('forbidden', `${u.name} doesn't take messages.`)
+  const ids = people.map((u) => u.id).sort().join(), was = (await rows(r)).find((t) => !t.name && [...t.people].sort().join() === ids)
+  if (was) return thread(was.id)
+  const id = newId('th', key)
+  await keptThreads.put({ id, by: r.id, people: people.map((u) => u.id), at: Date.now() })
+  await marks.remove(`${r.id}|${id}`)
+  return thread(id)
+}
+export async function send(threadId: string, m: MessageDraft): Promise<Message> {
+  const r = await reader()
+  signedIn(r)
+  const t = await row(r, threadId), text = words(m.text, MESSAGE_MAX), id = newId('ms', m.key)
+  if (!text && !m.attach) throw no('Write something first.')
+  if (m.attach && (await resolve(m.attach, r)).gone) throw lost('What you attached')
+  await kept.change(id, (was) => was ?? { id, by: r.id, thread: t.id, at: Date.now(), text, ...(m.attach ? { attach: m.attach } : {}), ...(m.replyTo ? { replyTo: m.replyTo } : {}) })
+  if (t.request) await answerRequest(threadId, true)   // to answer is to accept
+  return message(await reader(), (await kept.get(id))!, () => undefined)
+}
+/** The words go; that something was said stays. */
+export async function unsend(id: string): Promise<void> {
+  const r = await reader()
+  await kept.change(id, (was) => (was?.by === r.id ? { id, by: was.by, thread: was.thread, at: was.at, text: '', deleted: true } : was))
+}
+export async function reactToMessage(id: string, what: Reaction | null): Promise<Reacted> {
+  await react(`message:${id}`, what)
+  return (await reactedTo(await reader()))(`message:${id}`) ?? { counts: {} }
+}
+async function mark(thread: string, f: (was: KeptMark) => KeptMark): Promise<void> {
+  const r = await reader(), id = `${r.id}|${thread}`
+  signedIn(r)
+  await marks.change(id, (was) => f(was ?? { id, by: r.id, thread }))
+}
+export async function readThread(id: string, at: number): Promise<void> {
+  const r = await reader()
+  if (((await marks.get(`${r.id}|${id}`))?.seen ?? 0) < at) await mark(id, (m) => ({ ...m, seen: Math.max(at, m.seen ?? 0) }))
+}
+export const muteThread = (id: string, on = true): Promise<void> => mark(id, ({ muted: _, ...m }) => (on ? { ...m, muted: true } : m))
+/** It is back when somebody writes there again. */
+export const leaveThread = (id: string): Promise<void> => mark(id, (m) => ({ ...m, left: Date.now() }))
+export const answerRequest = (id: string, accept: boolean): Promise<void> => (accept ? mark(id, (m) => ({ ...m, accepted: true })) : leaveThread(id))
+/** Threads with something unread, muted ones and requests aside: the count on the navigation. */
+export async function unreadThreads(): Promise<number> {
+  const r = await reader()
+  return (await rows(r)).filter((t) => !t.request && !t.mark?.muted && t.said.some((m) => m.by !== r.id && m.at > (t.mark?.seen ?? 0))).length
+}

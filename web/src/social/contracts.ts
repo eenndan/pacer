@@ -261,7 +261,7 @@ export interface LapFiles { clip?: Blob; poster?: Blob }
 /** The clip of a shared lap. The post is there first, 'preparing'; its author's page then makes the
  *  clip and hands it over (`setMedia`). */
 export interface LapMedia {
-  state: 'preparing' | 'ready' | 'failed'
+  state: 'preparing' | 'ready' | 'failed' | 'still'   // 'still' (WEB-218): a cover its author chose, and no video
   /** One line fit to be shown, when it failed. */
   line?: string
   /** The clip's first frame, a small JPEG; may be there while the clip is not. */
@@ -292,6 +292,7 @@ export type MediaUpdate =
   | { state: 'preparing'; poster?: Blob }
   | ({ state: 'ready'; video: Blob } & ClipFigures)
   | { state: 'failed'; line: string }
+  | { state: 'still'; poster: Blob }
 
 export interface Comment {
   id: string
