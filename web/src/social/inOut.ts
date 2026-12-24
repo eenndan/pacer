@@ -2,6 +2,7 @@
 // file (WEB-115), a lap deleted, words whose undo has passed, and the clean-up after a page that was closed half-way. Its own
 // chunk: Home only reads.
 
+import { wipe } from '../community/store'
 import { change, get, getAll } from '../store/db'
 import { sessionOf } from './checks'
 import { LOCK, holding, release } from './clipState'
@@ -92,6 +93,8 @@ export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: 
   const wrote = said.flatMap((r) => ('comment' in r ? r.comment.id : [])), mine = s.recs.filter((r) => 'comment' in r && by(r) && !s.gone.has(r.comment.id)).length
   await a.keep([...goingWith(s, laps), ...without(s.recs, wrote), ...[...tracks, ...ways].map((r) => ({ del: r.id }))], s)
   for (const id of laps) await clear(a, id)
+  // WEB-204: comparisons, stories, messages, duels and the rest go with it.
+  await wipe(a.reader).catch(() => {})
   return { laps: laps.size, comments: mine }
 }
 

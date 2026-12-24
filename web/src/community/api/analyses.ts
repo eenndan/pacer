@@ -1,16 +1,124 @@
-// 2 Analysis posts (community.md §4.2). Collection: `analyses`, `analysis-likes`, `analysis-talk`.
-import type { Analysis, AnalysisDraft, AnalysisEdit, AnalysisQuery, Page } from '../types'
-import { soon } from './stub'
+// 2 Analysis posts (community.md §4.2). Collections: `analyses`, `analysis-likes`, `analysis-talk`.
+import { api } from '../../social/api'
+import { SocialError, type LapPost, type User, type Visibility } from '../../social/contracts'
+import { cornerLine, factsOf, say, titleOf, voiceOf } from '../facts'
+import { dressed, paged } from '../paged'
+import { lapsOf, lost, mayReach, reader, signedIn, visible, widest, type Reader } from '../reader'
+import { dice, play } from '../scenes'
+import { analysesScene, analysisTalkScene } from '../scenes/analyses.scene'
+import { collection, newId } from '../store'
+import { no, words } from '../text'
+import { NOTES_MAX, type Analysis, type AnalysisDraft, type AnalysisEdit, type AnalysisNote, type AnalysisQuery, type Page } from '../types'
 
-export interface AnalysisComment { id: string; analysisId: string; author: import('../types').User; text: string; at: number; atM?: number; mine?: boolean; sample?: boolean }
-export const analysis = (_id: string): Promise<Analysis> => soon()
+interface Kept { id: string; by: string; a: string; b: string; title: string; text: string; notes: AnalysisNote[]; at: number; visibility: Visibility; answers?: string; editedAt?: number }
+interface KeptLike { id: string; by: string; of: string; at: number }
+interface KeptTalk { id: string; by: string; of: string; text: string; at: number; atM?: number }
+const kept = collection<Kept>('analyses'), likes = collection<KeptLike>('analysis-likes'), talk = collection<KeptTalk>('analysis-talk')
+/** For useLive. */
+export const ANALYSES = ['analyses', 'analysis-likes', 'analysis-talk']
+
+/** One before it is dressed: a sample's has no words yet. */
+type Row = Pick<Kept, 'id' | 'by' | 'a' | 'b' | 'at' | 'visibility' | 'answers'> & { own?: Kept }
+const WIDE: Visibility[] = ['private', 'followers', 'public']
+const narrower = (a: Visibility, b: Visibility): Visibility => WIDE[Math.min(WIDE.indexOf(a), WIDE.indexOf(b))]!
+async function rows(r: Reader, where: 'list' | 'page'): Promise<Row[]> {
+  const own = (await kept.list()).map((k): Row => ({ ...k, own: k })), sample = (await play(r, analysesScene, undefined, where)).map((m): Row => ({ id: m.id, by: m.by, at: m.at, visibility: 'public', ...m.it }))
+  return [...own, ...sample].filter((x) => {
+    const a = r.lap(x.a), b = r.lap(x.b)
+    return a && b && visible(r, { by: x.by, laps: [x.a, x.b], with: [a.author.id, b.author.id], visibility: narrower(x.visibility, widest([a, b])) }, where)
+  }).sort((p, q) => q.at - p.at || (p.id < q.id ? 1 : -1))
+}
+async function dress(r: Reader, all: readonly Row[], x: Row): Promise<Analysis> {
+  const laps = await lapsOf([x.a, x.b], r), a = laps.get(x.a), b = laps.get(x.b), author = r.person(x.by)
+  if (!a || !b || !author) throw lost('One of the laps')
+  let title = x.own?.title ?? '', text = x.own?.text ?? '', notes = x.own?.notes ?? []
+  if (!x.own) {
+    const f = await factsOf(a, b)
+    title = titleOf(f)
+    text = f.line
+    notes = f.lost.slice(0, 3).map((c, i) => ({ id: `${x.id}-${i}`, atM: Math.round(c.apex * a.trace.lengthM), text: cornerLine(c) }))
+  }
+  const liked = (await likes.list()).filter((l) => l.of === x.id && !r.blocked(l.by)), said = await comments(r, x)
+  return { id: x.id, author, title, text, a, b, notes, createdAt: x.at, visibility: narrower(x.visibility, widest([a, b])), ...(x.answers ? { answers: x.answers } : {}), answerCount: all.filter((y) => y.answers === x.id).length,
+    likeCount: liked.length + (x.own ? 0 : dice(`likes ${x.id}`).int(4, 38)), likedByMe: liked.some((l) => l.by === r.id), commentCount: said.length,
+    ...(x.by === r.id ? { mine: true } : {}), ...(r.sample(x.by) ? { sample: true } : {}), ...(x.own?.editedAt ? { editedAt: x.own.editedAt } : {}) }
+}
+const one = async (r: Reader, id: string): Promise<[Row, Row[]]> => { const all = await rows(r, 'page'), x = all.find((y) => y.id === id); if (!x) throw lost('That comparison'); return [x, all] }
+
+export async function analysis(id: string): Promise<Analysis> {
+  const r = await reader(), [x, all] = await one(r, id)
+  return dress(r, all, x)
+}
 /** Newest first. */
-export const analyses = (_q: AnalysisQuery = {}, _cursor?: string | null): Promise<Page<Analysis>> => Promise.resolve({ items: [], next: null })
-export const postAnalysis = (_d: AnalysisDraft): Promise<Analysis> => soon()
-export const editAnalysis = (_id: string, _change: AnalysisEdit): Promise<Analysis> => soon()
-export const removeAnalysis = (_id: string): Promise<void> => soon()
-export const likeAnalysis = (_id: string, _on = true): Promise<Pick<Analysis, 'likedByMe' | 'likeCount'>> => soon()
+export async function analyses(q: AnalysisQuery & { keep?: (a: LapPost, b: LapPost, author: User) => boolean } = {}, cursor?: string | null): Promise<Page<Analysis>> {
+  const r = await reader(), all = await rows(r, 'list'), by = q.handle && r.byHandle(q.handle)?.id
+  const some = all.filter((x) => { const a = r.lap(x.a)!, b = r.lap(x.b)!; return (!q.handle || x.by === by) && (!q.lapId || x.a === q.lapId || x.b === q.lapId) && (!q.trackId || a.track.id === q.trackId) && (!q.keep || q.keep(a, b, r.person(x.by)!)) })
+  return dressed(paged(some, cursor, 8), (x) => dress(r, all, x))
+}
+const noted = (all: AnalysisDraft['notes']): AnalysisNote[] => {
+  if (all.length > NOTES_MAX) throw no(`${NOTES_MAX} notes at most.`)
+  return all.map((n, i) => { if (n.toM !== undefined && !(n.toM > n.atM)) throw no('A stretch ends after it begins, and not over the line.'); return { ...n, id: `n${i + 1}`, text: words(n.text, 280) } }).sort((a, b) => a.atM - b.atM)
+}
+export async function postAnalysis(d: AnalysisDraft): Promise<Analysis> {
+  const r = await reader(), a = r.lap(d.a), b = r.lap(d.b)
+  signedIn(r)
+  if (!a || !b) throw lost('One of the laps')
+  if (a.id === b.id || a.track.id !== b.track.id) throw no('Two laps of one track can be compared.')
+  // The sample drivers let everyone; the rule of this browser's own profile is for whoever else reads here (?social-as=).
+  for (const p of [a, b]) if (!mayReach(r, p.author.id, r.sample(p.author.id) ? 'everyone' : r.privacy.compare)) throw new SocialError('forbidden', `${p.author.name} doesn't take comparisons with their laps.`)
+  const id = newId('an', d.key), at = Date.now()
+  await kept.change(id, (was) => was ?? { id, by: r.id, a: a.id, b: b.id, title: words(d.title, 80, 'Give it a title.'), text: words(d.text, 500), notes: noted(d.notes), at, visibility: narrower(d.visibility, widest([a, b])), ...(d.answers ? { answers: d.answers } : {}) })
+  return analysis(id)
+}
+async function mine(id: string): Promise<Reader> {
+  const r = await reader()
+  signedIn(r)
+  if ((await kept.get(id))?.by !== r.id) throw new SocialError('forbidden', "That isn't yours to change.")
+  return r
+}
+export async function editAnalysis(id: string, c: AnalysisEdit): Promise<Analysis> {
+  await mine(id)
+  await kept.change(id, (was) => was && { ...was, ...(c.title === undefined ? {} : { title: words(c.title, 80, 'Give it a title.') }), ...(c.text === undefined ? {} : { text: words(c.text, 500) }), ...(c.notes ? { notes: noted(c.notes) } : {}), ...(c.visibility ? { visibility: c.visibility } : {}), editedAt: Date.now() })
+  return analysis(id)
+}
+export async function removeAnalysis(id: string): Promise<void> {
+  await mine(id)
+  await kept.remove(id)
+  await likes.remove(...(await likes.list()).flatMap((l) => (l.of === id ? l.id : [])))
+  await talk.remove(...(await talk.list()).flatMap((l) => (l.of === id ? l.id : [])))
+}
+export async function likeAnalysis(id: string, on = true): Promise<Pick<Analysis, 'likedByMe' | 'likeCount'>> {
+  const r = await reader()
+  signedIn(r)
+  await one(r, id)
+  if (on) await likes.put({ id: `${r.id}|${id}`, by: r.id, of: id, at: Date.now() })
+  else await likes.remove(`${r.id}|${id}`)
+  const { likedByMe, likeCount } = await analysis(id)
+  return { likedByMe, likeCount }
+}
 /** Those that answer this one with a lap of their own, oldest first. */
-export const answersTo = (_id: string): Promise<Analysis[]> => Promise.resolve([])
-export const analysisComments = (_id: string): Promise<AnalysisComment[]> => Promise.resolve([])
-export const commentAnalysis = (_id: string, _text: string, _atM?: number, _key?: string): Promise<AnalysisComment> => soon()
+export async function answersTo(id: string): Promise<Analysis[]> {
+  const r = await reader(), all = await rows(r, 'list')
+  return Promise.all(all.filter((x) => x.answers === id).reverse().map((x) => dress(r, all, x)))
+}
+
+export interface AnalysisComment { id: string; analysisId: string; author: User; text: string; at: number; atM?: number; mine?: boolean; sample?: boolean }
+interface Said { id: string; by: string; at: number; text?: string; atM?: number; n?: number }
+async function comments(r: Reader, x: Row): Promise<Said[]> {
+  const own = (await talk.list()).filter((t) => t.of === x.id && visible(r, { by: t.by }, 'page')), sample = await play(r, analysisTalkScene, [x], 'page')
+  return [...own, ...sample.map((m) => ({ id: m.id, by: m.by, at: m.at, n: m.it.n }))].sort((a, b) => a.at - b.at)
+}
+export async function analysisComments(id: string): Promise<AnalysisComment[]> {
+  const r = await reader(), [x] = await one(r, id), all = await comments(r, x), laps = await lapsOf([x.a, x.b], r)
+  const f = all.some((c) => c.text === undefined) ? await factsOf(laps.get(x.a)!, laps.get(x.b)!) : null
+  return all.map(({ n, ...c }) => ({ id: c.id, analysisId: id, author: r.person(c.by)!, at: c.at, text: c.text ?? say(voiceOf(c.by), f!, n), ...(c.atM === undefined ? {} : { atM: c.atM }), ...(c.by === r.id ? { mine: true } : {}), ...(r.sample(c.by) ? { sample: true } : {}) }))
+}
+export async function commentAnalysis(id: string, text: string, atM?: number, key?: string): Promise<AnalysisComment> {
+  const r = await reader(), me = signedIn(r), t = words(text, 500, 'Write something first.'), cid = newId('at', key), at = Date.now()
+  await one(r, id)
+  await talk.put({ id: cid, by: r.id, of: id, text: t, at, ...(atM === undefined ? {} : { atM }) })
+  return { id: cid, analysisId: id, author: me, text: t, at, ...(atM === undefined ? {} : { atM }), mine: true }
+}
+export const removeAnalysisComment = async (id: string): Promise<void> => { const r = await reader(); if ((await talk.get(id))?.by === r.id) await talk.remove(id) }
+/** The laps of the reader that could answer: of the same track, quickest first. */
+export const answerWith = async (id: string): Promise<LapPost[]> => { const x = await analysis(id); return (await api.myLaps(x.a.track.id)).filter((p) => p.id !== x.a.id && p.id !== x.b.id) }

@@ -1,11 +1,60 @@
 // 10 Collections (community.md §4.10). Collections: `sets`, `set-items`. The shelf (`api.saved`) stays as it is.
-import type { Collection, CollectionDraft } from '../types'
-import { soon } from './stub'
+import { SocialError, VISIBILITIES, type LapPost, type Visibility } from '../../social/contracts'
+import { lapsOf, lost, reader, signedIn, visible, type Reader } from '../reader'
+import { play } from '../scenes'
+import { collectionsScene } from '../scenes/collections.scene'
+import { collection, newId } from '../store'
+import { no, words } from '../text'
+import { COLLECTION_MAX, type Collection, type CollectionDraft } from '../types'
 
-/** One driver's, or everyone's public ones. */
-export const collections = (_handle?: string): Promise<Collection[]> => Promise.resolve([])
-export const collectionOf = (_id: string): Promise<Collection> => soon()
-export const putCollection = (_d: CollectionDraft): Promise<Collection> => soon()
-export const removeCollection = (_id: string): Promise<void> => soon()
-/** `note` alone changes the note. */
-export const collect = (_id: string, _postId: string, _on = true, _note?: string): Promise<Collection> => soon()
+interface Kept { id: string; by: string; title: string; about: string; visibility: Visibility; at: number }
+interface KeptItem { id: string; by: string; set: string; post: string; note?: string; at: number }
+const kept = collection<Kept>('sets'), items = collection<KeptItem>('set-items')
+/** For useLive. */
+export const COLLECTIONS = ['sets', 'set-items']
+
+async function rows(r: Reader, where: 'list' | 'page'): Promise<{ row: Kept; in: { post: string; note?: string }[] }[]> {
+  const all = (await items.list()).sort((a, b) => a.at - b.at), own = (await kept.list()).map((k) => ({ row: k, in: all.filter((i) => i.set === k.id).map(({ post, note }) => ({ post, ...(note ? { note } : {}) })) }))
+  const sample = (await play(r, collectionsScene, undefined, where)).map((m) => ({ row: { id: m.id, by: m.by, at: m.at, title: m.it.title, about: m.it.about, visibility: 'public' as const }, in: m.it.items.map((post) => ({ post })) }))
+  return [...own, ...sample].filter(({ row }) => visible(r, { by: row.by, visibility: row.visibility }, where)).sort((a, b) => b.row.at - a.row.at)
+}
+/** A lap that went, or that the reader may not see, is left out without a word. */
+async function dress(r: Reader, { row, in: all }: Awaited<ReturnType<typeof rows>>[number]): Promise<Collection> {
+  const laps = await lapsOf(all.map((i) => i.post), r)
+  return { id: row.id, owner: r.person(row.by)!, title: row.title, about: row.about, visibility: row.visibility, items: all.flatMap(({ post, note }) => { const p: LapPost | undefined = laps.get(post); return p ? [{ post: p, ...(note ? { note } : {}) }] : [] }), ...(row.by === r.id ? { mine: true } : {}), ...(r.sample(row.by) ? { sample: true } : {}) }
+}
+/** One driver's, or everyone's, the last made first. */
+export async function collections(handle?: string): Promise<Collection[]> {
+  const r = await reader(), id = handle ? r.byHandle(handle)?.id : undefined
+  return Promise.all((await rows(r, handle ? 'page' : 'list')).filter(({ row }) => !handle || row.by === id).map((x) => dress(r, x)))
+}
+export async function collectionOf(id: string): Promise<Collection> {
+  const r = await reader(), x = (await rows(r, 'page')).find(({ row }) => row.id === id)
+  if (!x) throw lost('That collection')
+  return dress(r, x)
+}
+/** A new one, or with `id` another title, text or audience for one's own. */
+export async function putCollection(d: CollectionDraft): Promise<Collection> {
+  const r = await reader(), id = d.id ?? newId('co', d.key), title = words(d.title, 60, 'Give it a name.')
+  signedIn(r)
+  if (!VISIBILITIES.includes(d.visibility)) throw no("That can't be chosen here.")
+  await kept.change(id, (was) => { if (d.id && was?.by !== r.id) throw new SocialError('forbidden', "That isn't yours to change."); return { id, by: r.id, title, about: words(d.about, 160), visibility: d.visibility, at: was?.at ?? Date.now() } })
+  return collectionOf(id)
+}
+async function own(id: string): Promise<Reader> { const r = await reader(); if ((await kept.get(id))?.by !== r.id) throw new SocialError('forbidden', "That isn't yours to change."); return r }
+export async function removeCollection(id: string): Promise<void> {
+  await own(id)
+  await items.remove(...(await items.list()).flatMap((i) => (i.set === id ? i.id : [])))
+  await kept.remove(id)
+}
+/** Puts a lap in, or takes it out. Without a `note` the one there is stays; '' takes it away. */
+export async function collect(id: string, postId: string, on = true, note?: string): Promise<Collection> {
+  const r = await own(id), key = `${id}|${postId}`
+  if (!on) await items.remove(key)
+  else {
+    if (!r.lap(postId)) throw lost('That lap')
+    if ((await items.list()).filter((i) => i.set === id && i.id !== key).length >= COLLECTION_MAX) throw no(`${COLLECTION_MAX} laps at most.`)
+    await items.change(key, (was) => { const { note: _, ...left } = was ?? { id: key, by: r.id, set: id, post: postId, at: Date.now(), note: undefined }, n = note === undefined ? was?.note : words(note, 140); return { ...left, ...(n ? { note: n } : {}) } })
+  }
+  return collectionOf(id)
+}
