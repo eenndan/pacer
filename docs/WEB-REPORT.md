@@ -39,15 +39,13 @@ checks", below.
 - **A real phone.** Only iPhone and Android profiles in desktop browsers were walked (WEB-123).
 - **A real install** of the app, and a file opened with it from Finder: driven through stand-ins (WEB-127).
 - **A production host**: every timing is over loopback from `vite preview`.
-- **The newest head on GitHub**: on 5b1a60e2 every budget held there, and three cases failed: `video-in-sight` in Chrome (the page moved by 164 px
-  at a press; not explained yet), and `play-pass` and `chart-zoom` in Linux's WebKit, their first run there (report only; that build has yet to show a
+- **The newest head on GitHub**: on 5b1a60e2 every budget held there, and three cases failed: `video-in-sight` in Chrome (the case's own fault, WEB-199), and `play-pass` and `chart-zoom` in Linux's WebKit, their first run there (report only; that build has yet to show a
   frame of the journey's video, below). Here every gate passed on it: all 241 cases, twice, and the budgets.
-- **Firefox and `map-hands`**: the map does not frame a played pass there (2 of 2, the build before it too). Not looked into.
 
 The brief's done criteria are therefore **not met**: they ask for a production URL, real Safari and a screen
 recording, and the deploy (WEB-26) is deferred by the owner.
 
-**Where the code is.** `main` has batches 1 to 28 (#1162). Batch 29 is WEB-190 to 198.
+**Where the code is.** `main` has batches 1 to 29 (#1172). Batch 30 is WEB-199 to 201; on it all cases ran once, and the one that failed (`a11y-session`) passes since WEB-201.
 
 ## Budgets
 
@@ -192,7 +190,7 @@ its pull request is in [WEB-PLAN.md](WEB-PLAN.md) §5 and §10; what each batch 
 | 26, #1108 | 12-23 | the design and accessibility pass, safer storage, faster Back, WebKit fixes, a real-recording walk: WEB-124, 125, 133 to 138 |
 | 27, #1137 | 12-23 | WEB-139 to 166: a lap's corners and playback that follows it, comparing whole laps, kept data, a reference server, odd files |
 | 28, #1162 | 12-24 | WEB-167 to 189: the chart and map by hand, exports of any length, the logbook, the demo's video, ⌘K, the lap race, phones: "Closed" below |
-| 29 | open | WEB-190 to 198: what is pressed plays in sight, the time axis, comparison videos of two recordings, loops in WebKit |
+| 29, #1172 | 12-24 | WEB-190 to 198: what is pressed plays in sight, the time axis, comparison videos of two recordings, loops in WebKit |
 
 #952 (the plan) went to `main` directly. #951, the spikes, stays open as a reference; #1091 was closed in favour of #1104.
 No merged package has the ids WEB-19, 26 (the deploy),
@@ -224,6 +222,7 @@ No merged package has the ids WEB-19, 26 (the deploy),
 | on a phone the video was out of sight when a lap was pressed | WEB-183 (#1152), WEB-188 (#1158) |
 | faults where these meet: old laps on the chart after a moved line, notes lost between two tabs or chapters, two tracks' bests mixed | the reviews WEB-175 (#1140), 177 (#1149), 184 (#1153), 187 (#1159) |
 | the new features had not been run in Playwright's WebKit and Firefox | WEB-182 (#1157) |
+| ⌥→ and ⌥← right after a lap was picked could walk the corners of the lap before; Stats' tabs moved as the last figures came | WEB-199 (#1173), WEB-200 (#1174) |
 | in WebKit a looped pass went round once, and the map's track washed out the laps over it | WEB-197 (#1170) |
 | no time axis, no grip shape on the g-meter's panel, the marker not to be dragged on the map, the slow-lap finder's keys | WEB-193 (#1167) |
 | the comparison video of laps from two recordings, its size and time beforehand; a lap's export against a loaded reference | WEB-192 (#1164). The reference lap itself is not drawn, as on the desktop |

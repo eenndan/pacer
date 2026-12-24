@@ -242,7 +242,7 @@ export default function StatsPanel(props: { session: Session }) {
   if (held) return (<>
     <details class="where stats">
       {summary}
-      <div class="where-body stats-body" ref={setBody}><p class="note stats-wait" role="status">Working out the figures over your laps…</p></div>
+      <div class="where-body stats-body" ref={setBody}><p class="note stats-wait">Working out the figures over your laps…</p></div>
     </details>
     <Shortcuts />
   </>)
