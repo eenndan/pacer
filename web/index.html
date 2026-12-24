@@ -49,7 +49,7 @@
   }
   /* The shell's room (WEB-203, kit/README.md): the rail at the left, on a phone a bar at the bottom and, on two pages, one at the top. */
   @media (max-width: 1263px) { :root { --rail:calc(72px + env(safe-area-inset-left)); } }
-  body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages]) { --rail:72px; }
+  body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages]) { --rail:calc(72px + env(safe-area-inset-left)); }
   @media (max-width: 767px) {
     :root, body[data-page] { --rail:0px; --bar-b:calc(50px + env(safe-area-inset-bottom)); --gutter:16px; --bar-t:env(safe-area-inset-top); }
     body:is([data-page=home], [data-page=me]) { --bar-t:calc(48px + env(safe-area-inset-top)); }
