@@ -6,6 +6,7 @@ import type { Message, Thread } from '../community/types'
 import { to } from '../social/routes'
 import { Heading } from '../social/ui'
 import { Faces, first, nameOf } from './faces'
+import { Starters } from './Starters'
 import { ago, full } from './when'
 
 function lineOf(t: Thread, m: Message | null): string {
@@ -35,6 +36,7 @@ export function Threads(props: { all: Thread[] | null; error: string | null; ret
       <header class="ms-head"><Heading title="Messages" class="k-title" /><button type="button" class="k-icon-btn" aria-label="New message" title="New message" onClick={(e) => props.onNew(e.currentTarget)}><Icon name="pencil-simple" /></button></header>
       {asks.length ? <div class="ms-seg"><Segmented label="Which conversations" value={shown === asks ? 'asks' : 'all'} onChange={go} options={[{ value: 'all', label: 'All' }, { value: 'asks', label: `Requests ${asks.length}` }]} /></div> : null}
       <nav class="ms-rows" aria-label="Conversations">
+        {all ? <Starters look="strip" /> : null}
         {props.error ? <Empty title={props.error} icon="warning-circle" action={{ label: 'Try again', onClick: props.retry }} /> : null}
         {!all && !props.error ? [0, 1, 2, 3, 4].map((i) => <div key={i} class="ms-row"><Skeleton w={56} h={56} radius="50%" /><span class="ms-what"><Skeleton w="42%" h={14} /><Skeleton w="70%" h={12} /></span></div>) : null}
         {shown.map((t) => <Row key={t.id} t={t} on={t.id === open} />)}

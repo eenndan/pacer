@@ -128,6 +128,9 @@ function sync(): void {
   shown = page !== 'analyse'
   // Home keeps the drop screen's card (or how far the scan is) at its top, until a session has taken its place.
   const band = page === 'home' && !!document.getElementById('drop'), body = document.body
+  // The screen a video is added on: dark, with two laps behind it (WEB-260).
+  const drop = document.getElementById('drop')
+  if (page === 'analyse' && drop) { drop.dataset.theme = 'dark'; void import('./openHero').then((m) => m.openHero()).catch(console.error) } else if (drop) delete drop.dataset.theme
   body.dataset.page = page === 'home' || page === 'analyse' ? page : name ?? ''
   body.classList.toggle('home', band)
   body.classList.toggle('social', shown && !band)

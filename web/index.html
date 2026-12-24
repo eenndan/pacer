@@ -88,6 +88,11 @@
   .target h1 { font-size: 28px; }
   h1 { margin: 0; font-size: 24px; font-weight: 750; line-height: 28px; letter-spacing: -.02em; }
   .target p { margin: var(--s2) 0 0; color: var(--fg-2); }
+  /* The screen of its own: big words at the foot of two laps (social/openHero.tsx), always dark. */
+  body:not(.home) #drop { position: relative; align-items: flex-start; justify-content: flex-end; overflow: hidden; background: #0b0b0d; color: var(--fg); padding: 50vh var(--s8) var(--s8); }
+  body:not(.home) .target { position: relative; z-index: 1; width: min(760px, 100%); align-items: flex-start; text-align: left; } body:not(.home) .target > svg { display: none; }
+  body:not(.home) .target h1 { font-size: clamp(44px, 6.4vw, 88px); line-height: .94; font-weight: 800; letter-spacing: -.05em; } body:not(.home) .target p { margin-top: var(--s4); font-size: 17px; line-height: 24px; color: #d6d6dc; } body:not(.home) .row { justify-content: flex-start; } body:not(.home) .row button { min-height: 52px; padding: 0 var(--s5); font-size: 16px; }
+  body:not(.home) #recent { position: relative; z-index: 1; }
   .row { display: flex; gap: var(--s2); flex-wrap: wrap; justify-content: center; } .row button { font-weight: 650; white-space: nowrap; }
   #taste, #see, #hide { display: none; }
   .home #drop { padding: var(--s5) var(--gutter) 0; }
@@ -98,7 +103,7 @@
   .home #taste { position: relative; display: block; grid-area: 1 / 2 / 3; align-self: stretch; margin: calc(-1 * var(--s5)); margin-left: 0; }
   .home #see { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); padding: 0 var(--s4); border-radius: var(--r2); background: var(--sf3); color: var(--fg); font-weight: 650; text-decoration: none; white-space: nowrap; }
   .home #hide { display: block; position: absolute; z-index: 1; right: 0; top: 0; width: 44px; padding: 0; border: 0; background: none; color: var(--fg-2); font-size: 20px; line-height: 1; }
-  @media (max-width: 767px) { .row button { flex: 1 1 0; } .target .row { width: 100%; } .home #drop { padding-top: var(--s2); }
+  @media (max-width: 767px) { body:not(.home) #drop { padding: 340px var(--gutter) var(--s5); } body:not(.home) .target h1 { font-size: 46px; } body:not(.home) .target { gap: var(--s4); } body:not(.home) .target p { margin-top: var(--s2); font-size: 15px; line-height: 21px; } body:not(.home) .row button { padding: 0 var(--s3); min-height: 48px; font-size: 15px; } .row button { flex: 1 1 0; } .target .row { width: 100%; } .home #drop { padding-top: var(--s2); }
     .home .target { grid-template: 1fr auto / 1fr 150px; min-height: 0; padding: var(--s4); } .home .target h1 { font-size: 20px; } .home .target p { margin-top: 6px; font-size: 13px; line-height: 18px; }
     .home #taste { grid-area: 1 / 2; min-height: 132px; margin: calc(-1 * var(--s4)) calc(-1 * var(--s4)) 0 calc(-1 * var(--s3)); } .home .target > .row { grid-column: 1 / 3; } .home #see { flex: 1 1 0; padding: 0 var(--s2); } }
   #msg { position: fixed; z-index: 40; left: calc(var(--rail) + var(--s4)); right: var(--s4); bottom: calc(var(--bar-b) + var(--s4)); width: fit-content; max-width: 560px; margin: 0 auto; padding: var(--s3) var(--s4); border-radius: var(--r-m); background: var(--fg); color: var(--bg); box-shadow: var(--e2); font-size: 14px; font-weight: 600; }
@@ -112,9 +117,9 @@
     gap: var(--s3); padding: var(--s5); text-align: center; }
   .acked #drop, .social #app { display: none; }
   .acked #ack { display: flex; }
-  #ack-names { font-weight: 650; font-size: var(--t-l); overflow-wrap: anywhere; max-width: 40em; }
+  #ack-names { font-weight: 800; font-size: clamp(28px, 5vw, 48px); line-height: 1; letter-spacing: -.04em; overflow-wrap: anywhere; max-width: 40em; }
   #ack-status { color: var(--dim); }
-  .bar { width: min(420px, 80vw); height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .bar { width: min(560px, 80vw); height: 6px; margin-top: var(--s3); background: var(--line); border-radius: 2px; overflow: hidden; }
   .bar > i { display: block; height: 100%; width: 30%; background: var(--g-heat); border-radius: 2px;
     animation: slide 1.1s ease-in-out infinite; }
   .bar.determinate > i { animation: none; transition: width .15s; }
@@ -148,12 +153,12 @@
     </div>
     <input id="file" type="file" multiple accept=".mp4,.MP4,video/mp4" hidden>
     <section id="recent" aria-label="Recent sessions" hidden></section>
-    <script>document.getElementById('choose-dir').hidden=!window.showDirectoryPicker;try{var n=+localStorage.getItem('pacer.recent')||0,r=document.getElementById('recent');if(n>0){r.hidden=false;r.style.minHeight=30+Math.min(n,6)*48+'px'}}catch(e){}</script>
+    <script>if(document.body.dataset.page=='analyse')document.getElementById('drop').dataset.theme='dark';document.getElementById('choose-dir').hidden=!window.showDirectoryPicker;try{var n=+localStorage.getItem('pacer.recent')||0,r=document.getElementById('recent');if(n>0){r.hidden=false;r.style.minHeight=30+Math.min(n,6)*48+'px'}}catch(e){}</script>
   </section>
   <section id="ack" aria-live="polite">
     <div id="ack-names"></div>
     <div id="ack-size" class="note"></div>
-    <div id="ack-status">reading GPS…</div>
+    <div id="ack-status">Reading GPS…</div>
     <div class="bar" id="ack-bar"><i></i></div>
   </section>
 </div>

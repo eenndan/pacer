@@ -1,0 +1,11 @@
+/* A lap's picture, and two against each other (WEB-260). */
+.sh { position: absolute; inset: 0; display: block; background: #0b0b0d; overflow: hidden; } .sh > :is(img, .k-art) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sh > img { animation: sh-in var(--d-2) ease-out; } @keyframes sh-in { from { opacity: 0; } }
+/* The seam is what shows between the halves. */
+.sh-duo { --cut: 6%; position: absolute; inset: 0; display: block; overflow: hidden; background: linear-gradient(#ffb21e, #ff5a1f 55%, #f0341a); color: #f5f5f7; isolation: isolate; }
+.sh-half { position: absolute; display: block; overflow: hidden; background: #0b0b0d; }
+.sh-duo > .a { inset: 0 calc(50% - var(--cut) + 1px) 0 0; clip-path: polygon(0 0, 100% 0, 78.6% 100%, 0 100%); } .sh-duo > .b { inset: 0 0 0 calc(50% - var(--cut) + 1px); clip-path: polygon(21.4% 0, 100% 0, 100% 100%, 0 100%); }
+.sh-duo.tall > .a { inset: 0 0 calc(50% - 5% + 1px); clip-path: polygon(0 0, 100% 0, 100% 81.8%, 0 100%); } .sh-duo.tall > .b { inset: calc(50% - 5% + 1px) 0 0; clip-path: polygon(0 18.2%, 100% 0, 100% 100%, 0 100%); }
+@media (max-width: 767px) { .sh-duo.fit > .a { inset: 0 0 calc(50% - 5% + 1px); clip-path: polygon(0 0, 100% 0, 100% 81.8%, 0 100%); } .sh-duo.fit > .b { inset: calc(50% - 5% + 1px) 0 0; clip-path: polygon(0 18.2%, 100% 0, 100% 100%, 0 100%); } }
+@media (prefers-reduced-motion: reduce) { .sh > img { animation: none; } }
+@media (forced-colors: active) { .sh-duo { forced-color-adjust: none; } }
