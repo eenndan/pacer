@@ -15,7 +15,7 @@ export async function sampleWords(id: string, by: string, a: LapPost, b: LapPost
   const picked = [...lose.filter((l) => l.corner).slice(0, 3), ...gain.filter((l) => l.corner).slice(0, 1)]
   const notes = picked.map((l, k): AnalysisNote => {
     const c = cmp.corners.find((x) => x.part === l.part)!, f = cornerFacts(cmp, c), says = (w: string) => f.find((x) => x.what === w)!.says.replace(' slower', '').replace(' quicker', '').replace(' earlier', ''), diff = differsAt(cmp, c, LAP, REF)
-    const text = l.lossMs < 0 ? d.pick([`One for ${own ? 'me' : 'you'} at last. ${me} ${own ? 'am' : 'are'} quicker here, and only here do I want to change nothing.`, `This one is fine. Leave it alone.`, `And here it is the other way round.`])
+    const text = l.lossMs < 0 ? d.pick([`One for ${own ? 'me' : 'you'} at last. ${me} ${own ? 'am' : 'are'} quicker here, and only here do I want to change nothing.`, 'This one is fine. It is the rest that costs.', `And here it is the other way round.`])
       : diff.brakeM > 0 ? d.pick([`${me} brake ${says('Brakes')} before ${them === 'I' ? 'me' : them}. Watch both karts when the first one slows.`, `Look at the gap as we get here: ${own ? 'I am' : 'you are'} on the brakes ${says('Brakes')} earlier.`])
       : diff.min < 0 ? d.pick([`Same place to brake, but ${them} ${does('carry').replace('carrys', 'carries')} ${says('Slowest')} more at the slowest point.`, `${says('Slowest')} between us in the middle of the corner. Is it the line, or am I just not letting it roll?`])
       : diff.exit < 0 ? d.pick([`Level in the middle. On the way out ${them} ${them === 'I' ? 'am' : 'is'} ${says('Exit')} quicker.`, `Watch the exit: ${says('Exit')} between the two karts.`])

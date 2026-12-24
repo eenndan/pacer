@@ -16,3 +16,4 @@
 .an-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: var(--s6) var(--s5); }
 @media (max-width: 767px) { .an-card .an-media { border-radius: 0; margin-inline: calc(-1 * var(--gutter)); } }
 @media (prefers-reduced-motion: reduce) { .an-live { animation: none; } }
+.an-live :is(.cmp, .cmp-view, .cmp-stage, .cmp-stage > *) { border-radius: 0; } .fd-media > .an-media { margin-inline: 0; }
