@@ -12,7 +12,7 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { openSheet, SheetRow } from '../kit/Sheet'
 import { toast } from '../kit/toast'
-import { type SessionRecord, homeOf, nameOf, refsOf, unsure } from '../store/sessions'
+import { canKeep, type SessionRecord, homeOf, nameOf, refsOf, unsure } from '../store/sessions'
 import { opener, reopen } from '../store/recent'
 import { First } from './First'
 import { More } from './grow'
@@ -140,7 +140,7 @@ function Card(props: { k: Kept; files?: Files; open: boolean; /** The day, where
   return (
     <li data-id={rec.id} class={picked ? 'picked' : ''}>
       <button type="button" class="lib-poster" aria-pressed={picking ? !!picked : undefined} disabled={picking && !can} aria-label={`${picking ? 'Pick' : 'Open'} ${name}, best lap ${lapTime(rec.fastestS)}`} onClick={picking ? props.onPick : props.onOpen}>
-        <Poster rec={rec} />
+        <Poster rec={rec} titled />
         {picking && can ? <span class="lib-pick">{picked || null}</span> : props.open ? <span class="lib-now">Open now</span> : null}
         {bad ? <span class="lib-bad" title={FILES[files][1]}><Icon name="warning-circle" size={16} />{bad}</span> : null}
       </button>
@@ -197,6 +197,8 @@ export default function Library() {
     })()
     return () => void (live = false)
   }, [all])
+  const [off, setOff] = useState(false)
+  useEffect(() => { if (all && !all.length) void canKeep().then((ok) => setOff(!ok)) }, [all])
   // Another tab may have opened, named or removed one meanwhile.
   useEffect(() => {
     const on = () => { if (!document.hidden && !document.querySelector('.lib-form')) void kept().then(page.set, () => {}) }
@@ -260,7 +262,7 @@ export default function Library() {
       </header>
       <Segmented look="tabs" label="What to show" value={v.tab} onChange={(tab) => pick({ tab })} options={[{ value: 'recordings', label: 'Recordings' }, { value: 'tracks', label: 'Tracks' }, { value: 'friends', label: 'Friends' }]} />
       {v.tab === 'friends' ? <Later key="friends" load={friends} with={{ page: false }} /> : v.tab === 'tracks' ? <Later load={logbook} with={{ what: 'tracks' as const, recs: all.map((k) => k.rec), track: '', onDone: again }} /> : !all.length ? (
-        <First title="Your track days" line="Every video you add, lap by lap." />
+        <First title="Your track days" line={off ? 'This browser keeps nothing: its storage is off or full. A video you add still opens.' : 'Every video you add, lap by lap.'} />
       ) : (
         <>
           {shown ? <div class="lib-chart"><Later key={shown} load={logbook} with={{ what: 'chart' as const, recs: all.filter((k) => k.rec.track === shown).map((k) => k.rec), track: shown, onDone: again }} /></div> : null}
