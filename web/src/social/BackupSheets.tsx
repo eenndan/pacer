@@ -56,7 +56,7 @@ function Save(props: { close: () => void; signal: AbortSignal; onDone: () => voi
     }
     step(null)
   }
-  if (saved) return <Done close={props.close}><h2>Backed up</h2><p class="bak-name"><b>{saved}</b></p><p role="status">Keep a copy on another disk. “Restore…” in the library reads it, in this browser or another.</p></Done>
+  if (saved) return <Done close={props.close}><h2>Backed up</h2><p class="bak-name"><b>{saved}</b></p><p role="status">Keep a copy on another disk. “Restore” in the library reads it, in this browser or another.</p></Done>
   const nothing = here && !here.posts.length && !here.recs.length && !here.recordings.length
   return (
     <form class="bak" onSubmit={save}>
@@ -71,7 +71,7 @@ function Save(props: { close: () => void; signal: AbortSignal; onDone: () => voi
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       {done !== null ? <Working what="Saving" done={done} /> : null}
       <div class="bak-acts">
-        <button type="submit" class="k-btn primary big" disabled={!here || !!nothing || done !== null}>Back up…</button>
+        <button type="submit" class="k-btn primary big" disabled={!here || !!nothing || done !== null}>Back up</button>
         <button type="button" class="k-btn" onClick={props.close}>Cancel</button>
       </div>
     </form>
