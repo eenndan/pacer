@@ -5,6 +5,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { dryPrompt, MAX_ITEMS, replaceLabel, replaceOffer, reportLines, sentence, type Outcome } from '../analysis/focus'
 import { pyFixed } from '../analysis/ideal'
 import type { Session } from '../contracts'
+import { to } from '../social/routes'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
 import { look, type Look, markDry, onFocus, remove, replace } from '../store/focus'
@@ -46,7 +47,7 @@ export function Focus({ session: s, of, top }: { session: Session; of: Look | nu
   if (!v.length && r.refusal) return null
   return (
     <section class="focus" aria-label="Focus corners">
-      <h3>Focus corners{v.length ? null : <span> Pick up to {MAX_ITEMS} to work on</span>}</h3>
+      <h3>Focus corners{v.length ? <a href={to.card(s.track.name ?? '')}>Card for next time</a> : <span> Pick up to {MAX_ITEMS} to work on</span>}</h3>
       {v.length ? <ul>{v.map((o) => <Tile key={o.item.enter} s={s} o={o} kept={r.kept} />)}</ul> : null}
       {why.map((t) => <p key={t}>{t}</p>)}
       {dry || offer ? (

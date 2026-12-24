@@ -1,13 +1,12 @@
 // The corner that is chosen, in full (WEB-253): how each lap came to it, went through and left it, how far apart they brake and how well GPS can
-// tell; what my own other laps did there, and a press to put it among my focus corners.
-import { useEffect, useState } from 'preact/hooks'
+// tell; what my own other laps did there, and a press to put it on my card for the next session.
 import { U } from '../app/format'
 import { Icon } from '../kit/Icon'
-import { toast } from '../kit/toast'
 import { DeltaPill } from '../kit/marks'
 import { Later, useAsync } from '../social/ui'
 import { nameIn } from './CompareStage'
 import { Cells } from './CornerCards'
+import { PickCorner } from './PickCorner'
 import { hasOwn, showOwn } from './ownBrake'
 import { brakeSpread, partSays } from './say'
 import { type Studio, useStudio } from './store'
@@ -26,16 +25,8 @@ function useMine(st: Studio) {
 
 export function CornerPanel(props: { st: Studio; corner: CornerCard }) {
   const { st, corner: c } = props, answer = useStudio(st, (s) => s.answer)!, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), part = answer.parts[c.part]!
-  const mine = useMine(st), cid = mine && answer.laps[mine.slot] ? mine.m.cornerIn(mine.src.s, answer.laps[mine.slot]!, c) : null
-  const [list, know] = useState<{ on: boolean; full: boolean } | null>(null), [busy, wait] = useState(false)
-  useEffect(() => { let live = true; know(null); if (mine && cid !== null) void mine.m.working(mine.src.s, cid).then((w) => { if (live) know(w) }); return () => { live = false } }, [mine, cid])
+  const mine = useMine(st)
   const names = slots.map((x) => nameIn(slots, x)), spread = brakeSpread(answer, c), pass = mine?.best(c.n, part, mine.slot) ?? null
-  const turn = async (): Promise<void> => {
-    if (!mine || cid === null || !list || busy) return
-    wait(true)
-    try { const no = await mine.m.practise(mine.src.s, cid, !list.on); if (no) toast(no, { bad: true }); else toast(list.on ? `C${c.n} is off your focus corners` : `C${c.n} is a focus corner: your next session here says if it moved`); know(await mine.m.working(mine.src.s, cid)) }
-    catch { toast("That wasn't kept. Try again.", { bad: true }) } finally { wait(false) }
-  }
   const who = (i: number) => <span class="cs-who"><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>{names[i]}</span>
   return (
     <section class="cs-panel" aria-label={`C${c.n} in full`}>
@@ -43,7 +34,7 @@ export function CornerPanel(props: { st: Studio; corner: CornerCard }) {
         <b>C{c.n}</b><span>{c.left ? 'Left' : 'Right'} {Math.round(Math.abs(c.turnDeg))}°</span>
         {focus ? <DeltaPill s={st.lossMs(c.part) / 1000} level={partLevel(part, 0, focus) / 1000} size="m" /> : null}
         <span class="cs-panel-do">
-          {list ? <button type="button" class="k-btn small" aria-pressed={list.on} disabled={busy || (!list.on && list.full)} title={!list.on && list.full ? 'Three is the most: take one off first' : undefined} onClick={() => void turn()}><Icon name={list.on ? 'check' : 'steering-wheel'} size={18} />{list.on ? 'Practising' : 'Practise this'}</button> : null}
+          <PickCorner st={st} corner={c} />
           <button type="button" class="k-icon-btn" aria-label="Corner before" onClick={() => st.corner(-1)}><Icon name="caret-left" size={20} /></button>
           <button type="button" class="k-icon-btn" aria-label="Next corner" onClick={() => st.corner(1)}><Icon name="caret-right" size={20} /></button>
           <button type="button" class="k-icon-btn cs-panel-x" aria-label="The whole lap" onClick={() => st.whole()}><Icon name="x" size={20} /></button>
