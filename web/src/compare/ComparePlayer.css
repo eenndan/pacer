@@ -44,7 +44,7 @@
 .cmp-stage[data-view=pip][data-corner$=l]:is([data-big="0"]) .b, .cmp-stage[data-view=pip][data-corner$=l][data-big="1"] .a { left: 16px; }
 .cmp-stage[data-view=pip][data-corner$=r]:is([data-big="0"]) .b, .cmp-stage[data-view=pip][data-corner$=r][data-big="1"] .a { left: calc(100% - var(--pip, 28%) - 16px); }
 .cmp-stage[data-view=pip][data-corner^=t]:is([data-big="0"]) .b, .cmp-stage[data-view=pip][data-corner^=t][data-big="1"] .a { top: 76px; }
-.cmp-stage[data-view=pip][data-corner^=b]:is([data-big="0"]) .b, .cmp-stage[data-view=pip][data-corner^=b][data-big="1"] .a { top: calc(100% - var(--pip, 28%) - 16px); }
+.cmp-stage[data-view=pip][data-corner^=b]:is([data-big="0"]) .b, .cmp-stage[data-view=pip][data-corner^=b][data-big="1"] .a { top: calc(100% - var(--pip, 28%) - var(--low, 16px)); }
 .cmp-stage[data-drag="1"] .cmp-pic { transition: none; }
 /* Held: B alone. */
 .cmp-stage[data-blink="1"] .b { clip-path: none !important; z-index: 3; left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0 !important; transition: none; }
@@ -135,7 +135,7 @@
 .cmp[data-phone] .cmp-controls { justify-content: space-between; padding: 0 8px; gap: 0; } .cmp[data-phone] .cmp-controls .cmp-gap { display: none; }
 .cmp[data-phone] .cmp-tune { flex: 1; } .cmp[data-phone] .cmp-tune label { flex: 1; } .cmp[data-phone] .cmp-tune input { flex: 1; }
 .cmp[data-phone] .cmp-controls, .cmp[data-phone] .cmp-top, .cmp[data-full] .cmp-bar, .cmp[data-full] .cmp-top { transition: opacity .28s; }
-.cmp[data-phone][data-idle]:not([data-full]) .cmp-controls:not(:focus-within) { opacity: 0; }
+.cmp[data-phone][data-idle]:not([data-full]) .cmp-controls:not(:has(:focus-visible)) { opacity: 0; }
 .cmp[data-phone] .cmp-draw { padding-inline: 12px; } .cmp[data-phone] .cmp-draw .cmp-row { flex-wrap: wrap; } .cmp[data-phone] .cmp-draw .cmp-seg button { padding: 0 9px; min-width: 38px; }
 .cmp[data-phone] .cmp-chip { top: 9px; left: 11px; } .cmp[data-phone] .cmp-chip .now { font-size: 20px; line-height: 23px; } .cmp[data-phone] .cmp-delta b { font-size: 24px; line-height: 26px; }
 .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=side] .cmp-delta { padding: 4px 9px 5px; } .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=side] .cmp-delta b { font-size: 18px; line-height: 20px; }
@@ -149,8 +149,10 @@
 .cmp[data-full] .cmp-parts { display: none; }
 .cmp[data-full][data-phone] .cmp-top { display: none; }
 .cmp[data-full][data-phone] .cmp-scrub { height: 46px; } .cmp[data-full][data-phone] .cmp-tick span { display: none; }
-.cmp[data-full][data-idle] { cursor: none; } .cmp[data-full][data-idle] :is(.cmp-bar, .cmp-top):not(:focus-within) { opacity: 0; pointer-events: none; }
-.cmp[data-full] .cmp-stage[data-view=pip][data-corner^=b] { --low: 1; }
+.cmp[data-full][data-idle] { cursor: none; } .cmp[data-full][data-idle] :is(.cmp-bar, .cmp-top):not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
+/* The small picture stands clear of the bar while that is there. */
+.cmp[data-full]:not([data-idle]) { --low: 190px; } .cmp[data-full][data-phone]:not([data-idle]) { --low: 112px; }
+.cmp[data-phone]:not([data-full]) .cmp-stage[data-view=side] .cmp-big { display: none; }
 
 .cmp-sheet { width: 100%; max-width: 520px; margin: auto auto 0; padding: 0; border: 0; border-radius: 28px 28px 0 0; background: var(--sf1, #141417); color: var(--c-fg); } .cmp-sheet::backdrop { background: #0009; }
 .cmp-sheet[open] { animation: cmp-up .32s cubic-bezier(.2,.9,.2,1); } @keyframes cmp-up { from { translate: 0 100%; } }

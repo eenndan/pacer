@@ -57,12 +57,13 @@ export async function renameCircuit(old: string, typed: string): Promise<string>
   if (!name) throw new NoTrack('A track name cannot be blank.')
   if (name === old) return name
   if (builtIn(old)) throw new NoTrack(`“${old}” is a track Pacer knows by itself: it keeps its name.`)
-  await change(['social', 'sessions', 'pbs'], [['social', idOf(old)], ['social', idOf(name)], ['sessions', null], ['pbs', old], ['pbs', name]], (was?: CircuitRec, taken?: CircuitRec, all: SessionRecord[] = [], pb?: PbRecord, other?: PbRecord): Write[] => {
+  await change(['social', 'sessions', 'pbs'], [['social', idOf(old)], ['social', idOf(name)], ['sessions', null], ['pbs', old], ['pbs', name], ['social', `focus:${old}`]], (was?: CircuitRec, taken?: CircuitRec, all: SessionRecord[] = [], pb?: PbRecord, other?: PbRecord, focus?: { id: string; track: string }): Write[] => {
     if (!was) throw new NoTrack(`There is no saved track “${old}” any more.`)
     // One that a recording or a best time still goes by would swallow this one's history, too.
     if (taken || builtIn(name) || other || all.some((r) => r.track === name)) throw new NoTrack(`“${name}” is in use by another track. Choose another name.`)
     return [{ store: 'social', del: was.id }, { store: 'social', put: { id: idOf(name), circuit: { ...was.circuit, name } } },
-      ...all.filter((r) => r.track === old).map((r): Write => ({ store: 'sessions', put: { ...r, track: name } })), ...(pb ? [{ store: 'pbs' as const, del: old }, { store: 'pbs' as const, put: { ...pb, track: name } }] : [])]
+      ...all.filter((r) => r.track === old).map((r): Write => ({ store: 'sessions', put: { ...r, track: name } })), ...(pb ? [{ store: 'pbs' as const, del: old }, { store: 'pbs' as const, put: { ...pb, track: name } }] : []),
+      ...(focus ? [{ store: 'social' as const, del: focus.id }, { store: 'social' as const, put: { ...focus, id: `focus:${name}`, track: name } }] : [])]   // WEB-210: the corners in focus there
   })
   return name
 }
