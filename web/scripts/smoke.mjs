@@ -264,6 +264,33 @@ const WALKS = {
     } finally { await other.close() }
     return `${Math.round(file.length / 1000)} KB`
   },
+  // WEB-281: each lap at its own brake point, not at the first one's, with the pictures either side of it; one that has none says so; and the picture of it.
+  'compare-own-brake-points': async ({ page, go, on, step }) => {
+    await go('#/compare/s1/s3/s28?p=c1')
+    await on('group', 'Stop in C1').getByRole('button', { name: 'Brake' }).click()
+    await on('button', 'See each at their own brake point').click()
+    const sheet = on('dialog', 'C1: where each one brakes'), says = async () => (await sheet.locator('.own-says').allInnerTexts()).map((t) => Number(/~(\d+) m before the apex/.exec(t)?.[1]))
+    step('the pictures')
+    await until(page, () => document.querySelectorAll('.own-strip canvas').length >= 10, 'no pictures round the brake points', null, 150_000)
+    const [first, second] = await says()
+    expect(first - second > 6, `two brake points 15 m apart are told as ${first} and ${second} m`)
+    await sheet.getByRole('button', { name: 'Apex Otter: 3 m before the brake point' }).click()
+    expect((await says())[0] === first + 3, 'the picture 3 m before is told as another place')
+    expect(!/later|earlier/i.test(await sheet.innerText()), 'it gives advice')
+    step('another corner, on a phone')
+    await page.keyboard.press('Escape')
+    await sheet.waitFor({ state: 'detached' })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await go('#/compare/s1/s28?p=c8')
+    await on('button', 'See each at their own brake point').click()
+    const none = on('dialog', 'C8: where each one brakes')
+    await none.getByText('No braking found here').waitFor()
+    await until(page, () => document.querySelectorAll('.own-strip canvas').length === 5, 'no pictures of the one that brakes', null, 100_000)
+    await none.getByRole('button', { name: 'Save a picture' }).click()
+    await on('dialog', 'Picture').getByRole('button', { name: 'Save', exact: true }).click()
+    await until(page, () => /c8-braking\.png$/.test(window.__saved ?? ''), 'the picture is not saved')
+    return `${first} and ${second} m before the apex`
+  },
   // What a view is made of is in its address: opened by somebody else, it is the same view.
   'compare-link-same-view': async ({ page, ctx, go, on, step }) => {
     await go('#/compare/s156/s1/s50')

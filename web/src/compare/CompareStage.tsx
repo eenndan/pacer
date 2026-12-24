@@ -16,6 +16,7 @@ import { type Studio, useStudio } from './store'
 import { sampleLap } from '../cards/duoFilm'
 import { nameIn, nameOf } from './names'
 import { stopsOf } from './stops'
+import { hasOwn, showOwn } from './ownBrake'
 import { type CompareClip, type Span, partLevel } from './types'
 
 export { nameIn, nameOf }
@@ -55,6 +56,7 @@ export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide' }) {
     else st.whole()
   }
   const track = useStudio(st, (s) => (s.slots.find((x) => !x.local) ?? s.slots[0])?.post.track.name ?? ''), slots = useStudio(st, (s) => s.slots)
+  const own = useMemo(() => (talk ? undefined : { at: answer?.corners.filter((c) => hasOwn(answer, c, slots)).map((c) => `C${c.n}`) ?? [], open: (m: string) => showOwn(st, answer!.corners.find((c) => `C${c.n}` === m)!) }), [answer, slots, !talk])
   const picture = useMemo(() => ({ track, sample: pair.map((i) => !!slots[i] && sampleLap(slots[i]!)) as [boolean, boolean] }), [track, pair, slots])
   // All the laps on the stage, where there are more than the two.
   const others = slots.map((_, i) => i).filter((i) => !pair.includes(i) && slots[i]!.tele), [all, showAll] = useState(false), [grid, load] = useState<typeof import('./Grid') | null>(null), many = !talk && !alone && others.length > 0 && !!b?.film
@@ -70,7 +72,7 @@ export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide' }) {
         more={many ? { laps: others.length + 2, turn, panes: all && grid ? <grid.Panes st={st} slots={others} level={(i) => (bothMine(st) ? 0 : lapLevel(slots[0]?.post, slots[i]?.post))} /> : null } : undefined} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
         window={stretch} onWindow={onWindow} marks={marks} lock={lock} onLock={(sync) => st.set({ sync, race: false })} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
         view={view} onView={(v) => st.set({ view: v })} focus={focus ? 1 : 0} level={bothMine(st) ? 0 : lapLevel(slots[pair[0]]?.post, slots[pair[1]]?.post)} levelHere={!answer ? undefined : part ? partLevel(part, pair[0], pair[1]) : stretchLevel(answer, stretch, pair[0], pair[1])}
-        part={part && { name: part.name, d: (part.ms[pair[1]]! - part.ms[pair[0]]!) / 1000 }} hotkeys picture={picture} sameCamera={bothMine(st)} onLook={saw} onDrawing={talk?.drawing} show={talk?.show ?? undefined} onSave={talk ? talk.drew : answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
+        part={part && { name: part.name, d: (part.ms[pair[1]]! - part.ms[pair[0]]!) / 1000 }} hotkeys picture={picture} own={own} sameCamera={bothMine(st)} onLook={saw} onDrawing={talk?.drawing} show={talk?.show ?? undefined} onSave={talk ? talk.drew : answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
     </div>
   )
 }

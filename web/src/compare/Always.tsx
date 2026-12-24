@@ -36,7 +36,7 @@ function Strip(props: { passes: readonly Pass[]; on?: Pass | null; ink?: number;
   const at = (x: number) => (x - mid + half) / (2 * half), last: number[] = [], rows = [...passes].sort((a, b) => a.min - b.min).map((p) => {
     // Beside one another where they would lie on one another.
     let row = 0
-    while (row < 3 && at(p.min) - (last[row] ?? -1) < 0.045) row++
+    while (row < 7 && at(p.min) - (last[row] ?? -1) < 0.045) row++
     last[row] = at(p.min)
     return { p, row }
   }), high = Math.max(...rows.map((r) => r.row)) + 1

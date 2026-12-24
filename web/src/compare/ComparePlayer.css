@@ -126,6 +126,7 @@ button.cmp-note::before { content: ''; position: absolute; inset: -10px 0; } but
 .cmp-rate { font-weight: 700 !important; }
 .cmp .cmp-t { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--c-2); font-weight: 600; white-space: nowrap; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .cmp .cmp-t.go { background: var(--c-fg); color: var(--bg, #0b0b0d); } .cmp .cmp-t.wide { width: 100%; } .cmp-t .cmp-i { width: 20px; height: 20px; }
+.cmp[data-phone]:not([data-full]) .cmp-own { flex: 1 0 100%; }
 .cmp-zoom .cmp-t { background: none; min-width: 44px; padding: 0 4px; font-variant-numeric: tabular-nums; } .cmp-zoom { gap: 0; }
 .cmp-tune { gap: 8px; } .cmp-tune label { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--c-2f); } .cmp-tune label span { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmp .cmp-tune input { border: 0; width: 130px; min-width: 60px; height: 44px; margin: 0; padding: 0; appearance: none; background: none; cursor: pointer; }
