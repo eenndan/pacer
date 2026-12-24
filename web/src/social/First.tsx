@@ -1,0 +1,37 @@
+// A place of one's own with nothing in it yet (WEB-228): a picture of what will be there, a line, and the two ways on that Home's card has.
+import type { ComponentChildren } from 'preact'
+import { useEffect, useState } from 'preact/hooks'
+import { reader } from '../community/reader'
+import { COUNT_KEY } from '../store/sessions'
+import { usePoster } from '../world/WorldPoster'
+import type { LapPost } from './contracts'
+import './first.css'
+import { to } from './routes'
+
+/** Whether this browser keeps a recording: without one there is no lap to share. */
+export const hasRecordings = (): boolean => { try { return Number(localStorage.getItem(COUNT_KEY) ?? 0) > 0 } catch { return false } }
+
+/** The sample's track at sundown. */
+export function Dusk() {
+  const [post, set] = useState<LapPost | null>(null), url = usePoster(post, '16:9')
+  useEffect(() => { void reader().then((r) => set(r.posts.find((p) => p.track.id === 'marrow-bay' && !p.mine) ?? null)).catch(() => {}) }, [])
+  return <img class={`fs-dusk ${url ? 'on' : ''}`} src={url ?? undefined} alt="" width={1280} height={720} draggable={false} />
+}
+
+export function First(props: { title: string; line: string; bare?: boolean; children?: ComponentChildren }) {
+  const [see, set] = useState('#/compare')
+  useEffect(() => { void import('./taste').then((m) => m.two()).then((p) => { if (p) set(to.compare(p[0].id, p[1].id)) }).catch(() => {}) }, [])
+  return (
+    <div class={`fs ${props.bare ? 'bare' : ''}`} data-theme={props.bare ? undefined : 'dark'}>
+      {props.bare ? null : <><Dusk /><span class="k-chip tag fs-tag">Sample</span></>}
+      <div class="fs-in">
+        <p class="fs-title">{props.title}</p>
+        <p class="fs-line">{props.line}</p>
+        <div class="fs-do">
+          <button type="button" class="k-btn primary" onClick={() => dispatchEvent(new Event('pacer:add'))}>Add your video</button>
+          <a class="k-btn" href={see}>See a comparison</a>
+        </div>
+      </div>
+    </div>
+  )
+}

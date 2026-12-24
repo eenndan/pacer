@@ -14,8 +14,9 @@ import { signIn, turnOf } from './Card'
 import type { LapPost, User, Versus } from './contracts'
 import { beside, follow } from './kept'
 import { to } from './routes'
-import { failed, useAsync } from './ui'
+import { Later, failed, useAsync } from './ui'
 
+const choices = () => import('../friends/Choices')
 interface Target { post: LapPost; why: string }
 interface All { me: User | null; target: Target | null; rivals: Versus[]; people: Suggested[]; records: LapPost[] }
 async function load(): Promise<All> {
@@ -23,8 +24,8 @@ async function load(): Promise<All> {
   let target: Target | null = null
   const t = near?.laps[0]
   if (t) target = { post: t.post, why: `${t.byS.toFixed(3)} s quicker than your best` }
-  else if (ex.records[0]) {
-    const x = ex.records[0], lap = (await lapsOf([x.lap.id])).get(x.lap.id)
+  else {
+    const theirs = ex.records.find((x) => x.lap.author.id !== me?.id), lap = theirs && (await lapsOf([theirs.lap.id])).get(theirs.lap.id)
     if (lap) target = { post: lap, why: `${lap.vehicleClass} record at ${lap.track.name}` }
   }
   const home = me?.homeTrackId, rec = home ? [...records].sort((a, b) => Number(b.track.id === home) - Number(a.track.id === home)) : records
@@ -47,6 +48,7 @@ export default function Aside(props: { turn: number }) {
     <aside class="fd-aside" aria-label="For you">
       <a class="fd-me" href="#/me">{me ? <><Avatar user={me} size={44} /><span class="fd-name"><b>{me.name}</b><span class="k-meta">@{me.handle}</span></span></>
         : <><span class="fd-me-new"><Icon name="user-circle" size={28} /></span><span class="fd-name"><b>Make your profile</b><span class="k-meta">A name is enough</span></span></>}<Icon name="caret-right" size={16} /></a>
+      <Later quiet load={choices} with={{ lone: true, few: 2, head: () => <h2 class="k-head">Your last lap</h2> }} />
       {target ? (
         <section aria-labelledby="fd-beat">
           <h2 id="fd-beat" class="k-head">Beat this week</h2>

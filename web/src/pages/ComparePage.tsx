@@ -1,7 +1,7 @@
 // The Compare studio (WEB-212; docs/next/compare.md §3-§7): `#/compare` the way in, `#/compare/<reference>/<lap>…` one to four laps on the table.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Charts } from '../compare/Charts'
-import { CompareStage, awaits, nameOf } from '../compare/CompareStage'
+import { CompareStage, awaits, nameIn } from '../compare/CompareStage'
 import { CompareStart } from '../compare/CompareStart'
 import { CornerCards } from '../compare/CornerCards'
 import { Headline, Losses } from '../compare/Losses'
@@ -17,6 +17,7 @@ import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import { to } from '../social/routes'
+import { Later } from '../social/ui'
 import type { PageProps } from './index'
 import '../compare/Compare.css'
 
@@ -70,6 +71,7 @@ const Waiting = () => (
     <div class="cs-main"><Skeleton ratio="32 / 9" radius={18} /><Skeleton h={300} radius={12} /></div><div class="cs-side"><Skeleton h={90} /><Skeleton ratio="1.2" radius={18} /></div></div>
 )
 
+const friend = () => import('../friends/StudioHead')
 const phone = matchMedia('(max-width: 767px)'), small = matchMedia('(max-width: 1179px)')
 function useMedia(m: MediaQueryList): boolean {
   const [on, set] = useState(m.matches)
@@ -88,7 +90,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
     // A list has a lap without its film's address.
     for (const x of slots) if (!x.local && !x.whole) void api.post(x.key).then((p) => { if (live) st.update(x.key, { post: p, whole: true }) }, () => {})
     remember(slots.map((x) => x.key))
-    document.title = `${slots.map((x) => nameOf(x.post)).join(' v ')} — Pacer`
+    document.title = `${slots.map((x) => nameIn(slots, x)).join(' v ')} — Pacer`
     return () => { live = false }
   }, [ids])
   // Another page's "Post analysis" leads here with `?post`.
@@ -99,10 +101,12 @@ function Table({ st, q }: { st: Studio; q: string }) {
   useAddress(st)
   useKeys(st)
   const map = <QuickMap st={st} />, stage = <CompareStage st={st} />, losses = <Losses st={st} />, alone = slots.length < 2
+  const from = slots.some((x) => x.post.source) ? <Later quiet load={friend} with={{ st }} /> : null
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
     return (
       <div class="cs cs-phone">
+        {from}
         <Tray st={st} />
         <div class="cs-pin">{stage}</div>
         {two ? <Headline st={st} /> : null}
@@ -116,6 +120,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : [])] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]?.value
     return (
       <div class="cs cs-mid">
+        {from}
         <div class="cs-bar"><Tray st={st} /></div>
         {stage}
         <div class="cs-two"><div class="cs-main"><Charts st={st} />{two ? <Share st={st} /> : null}</div>
@@ -126,6 +131,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
   }
   return (
     <div class="cs">
+      {from}
       <div class="cs-bar"><Tray st={st} /></div>
       <div class="cs-main">{stage}<Charts st={st} /><CornerCards st={st} /></div>
       <aside class="cs-side">{two ? <><Headline st={st} /><Share st={st} /></> : null}{film ? map : null}{alone ? null : losses}</aside>

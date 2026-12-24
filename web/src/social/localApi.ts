@@ -100,7 +100,7 @@ export interface KeptMedia { state: LapMedia['state']; line?: string; poster?: b
 /** Every sample lap has a video (WEB-207), so that any two can be watched side by side. A list says they have one; it is made when one is
  *  opened, playing as it is drawn, and the oldest go when there are many (sampleClip.ts). */
 const LISTED: LapMedia = { state: 'ready', posterUrl: null, video: null }
-const canFilm = (): boolean => typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && canWriteFiles()
+const canFilm = (): boolean => typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && (canStream() || canWriteFiles())   // streamed, one need not be kept: Safari before 26, a private window
 
 export const TRACK_NAME_MAX = 60
 const DEFAULTS: Privacy = { visibility: 'public', comments: 'everyone' }
@@ -646,7 +646,7 @@ export class LocalApi implements SocialApi {
     // The record a lap is measured by is everyone's, so the scope and the muted come last.
     const me = s.me?.id ?? '', all = q.scope !== 'following', club = await this.inClub(s, q.clubId)
     if (q.video) await this.checkFilms(s)
-    const page = this.page(feedOf(s.posts, q).filter((p) => club(p) && (all || has(s.acts.follow, me, p.author.id)) && !has(s.acts.mute, me, p.author.id)), cursor)
+    const page = this.page(feedOf(s.posts, q).filter((p) => club(p) && (all || !!p.source || has(s.acts.follow, me, p.author.id)) && !has(s.acts.mute, me, p.author.id)), cursor)
     // A sample lap's video that was made before is there to be previewed (WEB-114); a list makes none.
     await Promise.all(page.items.map(async (p) => {
       const url = this.filmed.has(p.id) && !isMaking(p.id) ? await this.url(sampleFile(p.id), 'mp4') : null
