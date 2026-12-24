@@ -434,6 +434,8 @@ async function newPage(base = site.url, ctxOpts = {}) {
   page.errors = []
   page.on('pageerror', (e) => noError(e) || page.errors.push(`page error: ${e.message} ${(e.stack ?? '').split('\n')[1]?.trim() ?? ''}`))
   page.on('console', (m) => isError(m) && page.errors.push(`console error: ${m.text()} @ ${m.location().url}:${m.location().lineNumber}`))
+  // These cases are about the analysis itself: the choice of a driver who has it open first (WEB-289); smoke's `first-recording` is about the debrief.
+  await page.addInitScript(() => { try { localStorage.setItem('pacer.land', 'analysis') } catch { /* a page without storage */ } })
   await page.addInitScript(() => {
     window.__csp = []
     // What the browser answered to each removal of a file, for a case that finds one left.
