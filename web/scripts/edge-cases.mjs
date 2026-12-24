@@ -1193,6 +1193,10 @@ const cases = {
         '<img src=x onerror=alert(1)>.csv': ['x,y\n1,2\n', ''],
       }
       await page.goto(page.base + '?perf')
+      await step('AiM\'s own file', async () => {
+        await drop(page, [put('friday.xrk', 'x')])
+        await page.waitForFunction(() => /^AiM's own files can't be read here \(friday\.xrk\): export the session as CSV/.test(document.getElementById('msg').textContent), null, { timeout: 5000 })
+      })
       for (const [name, file] of Object.entries(good)) await step(name, async () => {
         const got = await dropped(page, () => drop(page, [file]))
         expect(got.laps === 8 && !got.error, `not its eight laps: ${JSON.stringify(got)}`)
@@ -1208,10 +1212,6 @@ const cases = {
         const got = await dropped(page, () => drop(page, [put(name, body)]))
         expect(got.error?.startsWith(`${name} can't be opened: ${why}`) && got.error.endsWith('.') && !got.laps, `says ${JSON.stringify(got)}`)
         slow = Math.max(slow, got.ms)
-      })
-      await step('AiM\'s own file', async () => {
-        await drop(page, [put('friday.xrk', 'x')])
-        await page.waitForFunction(() => /^AiM's own files can't be read here \(friday\.xrk\): export the session as CSV/.test(document.getElementById('msg').textContent), null, { timeout: 5000 })
       })
       expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
       return `3 formats, 8 laps each; ${Object.keys(bad).length} refused in a line, the slowest in ${slow} ms; 0 foreign requests`
