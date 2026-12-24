@@ -11,7 +11,7 @@ import { openTalk } from '../talk/live'
 import { composeHref } from '../analyses/compose'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
-import { nameOf } from './CompareStage'
+import { nameIn, nameOf } from './CompareStage'
 import { openPicker } from './Picker'
 import { type Studio, useStudio } from './store'
 import { LEVEL_S, MAX_LAPS } from './types'
@@ -51,7 +51,7 @@ export function Tray(props: { st: Studio }) {
   const drop = (e: DragEvent) => { e.preventDefault(); const i = Number(e.dataTransfer?.getData('text/pacer-slot')); if (i) st.refer(i) }
   return (
     <div class="cs-tray" data-n={slots.length} role="group" aria-label="The laps compared">
-      <h1 class="soc-sr" tabIndex={-1}>{`Compare: ${slots.map((x) => nameOf(x.post)).join(', ')}`}</h1>
+      <h1 class="soc-sr" tabIndex={-1}>{`Compare: ${slots.map((x) => nameIn(slots, x, slots[focus])).join(', ')}`}</h1>
       {slots.map((x, i) => {
         const d = st.gapOf(i), { post } = x, odd = i && !x.local && post.vehicleClass !== slots[0]!.post.vehicleClass
         return (
