@@ -25,7 +25,8 @@ import {
 import { type Gone, type Where, tellGone } from './gone'
 import { itemsOf, trickle, type Followed, type Liked, type NamedIn } from './reactions'
 import { driven, feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
-import { POSTS, SEED, type World, worldInSteps } from './synthetic'
+import { holdEpoch, sampleEpoch } from './sampleEpoch'
+import { NEWEST, POSTS, SEED, type World, worldInSteps } from './synthetic'
 
 const PAGE = 8
 export const ME = 'me'
@@ -250,7 +251,7 @@ export class LocalApi implements SocialApi {
     const rev = get<Rev>('social', 'rev').then((r) => ({ rev: r?.rev }), () => null)
     // Read while the sample's laps are being made.
     if (!this.world) this.turn = this.turn.then(() => this.stored()).catch(() => {})
-    if (!this.world) await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count))).then((w) => {
+    if (!this.world) await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count, sampleEpoch(NEWEST)))).then((w) => {
       this.world = w
       if (canFilm()) for (const t of w.tracks) for (const e of rankLaps(w.posts.filter((p) => p.track.id === t.id)).slice(0, FILMED)) this.filmed.set(e.post.id, '')
     })
@@ -271,6 +272,7 @@ export class LocalApi implements SocialApi {
     // What was made without the store does not stand once the store answers again.
     if (!recs) return made
     this.made = made
+    holdEpoch(made.own.length > 0)
     if (s) this.missed(s, made)
     return made
   }
