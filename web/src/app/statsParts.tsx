@@ -31,7 +31,7 @@ export function Tiles(props: { of: { caption: string; value: string }[]; name: s
   return (
     <dl class={props.soft ? 'tiles soft' : 'tiles'} aria-label={props.name} aria-describedby={props.by}>
       {props.of.map((t) => {
-        const cut = t.caption.indexOf(' · '), m = /^([+−-]?\d[\d.:]*(?![\d.:]))\s*(\D.*)$/.exec(t.value), up = t.caption[0]!.toUpperCase() + t.caption.slice(1)
+        const cut = t.caption.indexOf(' · '), m = /^([+−-]?\d[\d.:]*(?![\d.:]))\s*([^\d–].*)$/.exec(t.value), up = t.caption[0]!.toUpperCase() + t.caption.slice(1)
         return (
           <div key={t.caption} data-hover={`tile:${t.caption}`} tabIndex={0}>
             <dt>{cut < 0 ? up : up.slice(0, cut)}{cut < 0 ? null : <small>{t.caption.slice(cut + 3)}</small>}</dt>

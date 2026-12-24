@@ -75,15 +75,19 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
     words: { track: slots.find((x) => !x.local)?.post.track.name || slots[0].post.track.name, about, stretch: part === null ? stretchName(answer, span) : answer.parts[part]!.name, where, says: stretchSays(answer, span, part, { names: who.map((w) => w.name).reduce<string[]>((all, n, i) => { all[[ra, rb][i]!] = n; return all }, []), focus: rb, ref: ra }) },
   }), [shape, layout, map, crops, span, part, slow])
 
-  const now = useRef({ made, f: span[0], ended: false, span }).current
+  const now = useRef({ made, f: span[0], ended: false, span, drawn: null as typeof made | null }).current
   now.made = made
   now.span = span
   const paint = () => {
     const c = canvas.current?.getContext('2d', { alpha: false })
     if (!c) return
     const pic = (i: 0 | 1): Picture | null => { const p = reels.current[i], v = p instanceof SeamFilm ? p.shown : (p as HTMLVideoElement | null); return v && v.readyState >= 2 ? { src: v, w: v.videoWidth, h: v.videoHeight } : null }
+    const both: Pair<Picture | null> = [pic(0), pic(1)]
+    // A 4K film takes a moment to get to its place: until it is there the last picture stays, not half of one (WEB-262).
+    if (now.drawn === now.made && films.some((v, i) => v && !both[i])) return
+    now.drawn = now.made
     c.setTransform(SCALE, 0, 0, SCALE, 0, 0)
-    paintDuo(c, now.made.duo, now.made.still, now.made.end, [pic(0), pic(1)], now.f, now.ended ? 1 : 0)
+    paintDuo(c, now.made.duo, now.made.still, now.made.end, both, now.f, now.ended ? 1 : 0)
   }
   useEffect(paint, [made, ended])
   const rate = () => { const e = engine.current, r = slowAt(now.made.duo, now.f) ? DUO_SLOW : 1; if (e && e.rate !== r) e.rate = r }
@@ -98,7 +102,9 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
       playing: (on) => { setPlaying(on); if (!on && now.f >= now.span[1] - 1e-3) { now.f = now.span[1]; end(true) } },
     })
     e.loops = false
-    return () => { e.close(); engine.current = null; for (const v of [va, vb]) if (v instanceof SeamFilm) v.close() }
+    const there = () => { if (!now.ended) paint() }, all = els.flat()
+    for (const v of all) for (const k of ['seeked', 'loadeddata']) v.addEventListener(k, there)
+    return () => { for (const v of all) for (const k of ['seeked', 'loadeddata']) v.removeEventListener(k, there); e.close(); engine.current = null; for (const v of [va, vb]) if (v instanceof SeamFilm) v.close() }
   }, [])
   const end = (on: boolean) => { now.ended = on; setEnded(on) }
   const from = (p: number, play: boolean) => {
