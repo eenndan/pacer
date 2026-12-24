@@ -1,6 +1,7 @@
 // The lines through one corner, close up (WEB-211): 2 to 4 laps, where each starts to brake, where each is slowest, and their dots.
 // The shapes can be compared; the distance between them cannot (GPS is 1-3 m), so none is ever printed.
 
+import { TEXT } from '../kit/textSize'
 import type { CanvasSize } from '../app/canvas'
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction } from '../social/maths'
@@ -84,7 +85,7 @@ export function drawLines(ctx: CanvasRenderingContext2D, size: Size, ink: Ink, m
       ctx.stroke()
     })
     const [x, y, nx, ny] = across(size, v, ref, c.apex), s = c.left ? 1 : -1, at = (q: number): number => 34 * q
-    ctx.font = BOLD.replace('11px', '15px')
+    ctx.font = BOLD.replace(/[\d.]+px/, `${15 * TEXT}px`)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = ink.fg

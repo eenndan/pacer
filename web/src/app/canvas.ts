@@ -1,6 +1,8 @@
 // Canvas helpers shared by the track map and the speed chart: devicePixelRatio-aware sizing and
 // a min/max downsample, so a 20-minute session at 18 Hz draws as ~2 points per pixel column.
 
+import { TEXT } from '../kit/textSize'
+
 export interface CanvasSize {
   /** CSS pixels: what every drawing coordinate is in (the context is pre-scaled by dpr). */
   w: number
@@ -133,8 +135,8 @@ export const THEME = {
   marker: '#ff5a1f',
   secondary: 'rgba(200, 205, 212, 0.75)',
   // ahead and behind (Δ below and above zero) are the user's choice: ./format.ts HUE
-  font: '12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-  fontBold: '600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  font: `${12 * TEXT}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`,
+  fontBold: `600 ${12 * TEXT}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`,
 } as const
 
 const shown = new WeakMap<Element, string>()

@@ -1,0 +1,101 @@
+/* Only in a browser whose default text is larger than 16 px (WEB-278; index.html sets data-big, main.ts brings this). Before what stands here come, by
+   scripts/text-plugin.mjs, the rules that let every cut text of the app wrap and every box of one line grow. Here is what they cannot know: rows that
+   take a second line, and pictures whose words need more room. A phone with larger text: max-width 20rem; with text of twice the size: 14rem. */
+
+/* ---- the kit ---- */
+:root[data-big] :is(h1, h2, h3, .k-title, .k-head) { overflow-wrap: break-word; }
+:root[data-big] header:has(> :is(h1, h2):first-child) { flex-wrap: wrap; }
+:root[data-big] :is(.k-btn, .k-chip:not(.tag), .row button, .home #see) { white-space: normal; text-align: center; padding-block: 4px; }
+:root[data-big] :is(.k-seg) { display: flex; flex-wrap: wrap; } :root[data-big] .k-seg > .k-seg-on { display: none; }
+:root[data-big] .k-seg > :is(button, a) { flex: 1 1 auto; } :root[data-big] .k-seg > :is([aria-checked=true], [aria-current]) { background: var(--sf3); }
+:root[data-big][data-theme=light] .k-seg:not([data-theme=dark] *) > :is([aria-checked=true], [aria-current]) { background: #fff; }
+:root[data-big] :is(#nav, #topbar) :is(.activity, .messages).new::before { height: auto; min-width: calc(16px + var(--up)); border-radius: 99px; font-size: 9px; line-height: 13px; }
+
+/* ---- Home, stories ---- */
+:root[data-big] :is(.fd-hot, .st-row, .st-kept) { height: auto; } :root[data-big] .fd-hot { min-height: 108px; } :root[data-big] .st-row { padding-bottom: 4px; } :root[data-big] .st-kept { min-height: 104px; } :root[data-big] .st-beside-in { padding: 0 var(--s2); text-align: center; } :root[data-big] .st-row > li { width: calc(76px + var(--up) * 1.5); }
+:root[data-big] #taste > b { contain: none; width: auto; left: auto; right: 12px; padding-inline: 10px; }
+:root[data-big] .st-head { grid-template-columns: minmax(0, 1fr) auto auto; } :root[data-big] .st-who { flex-wrap: wrap; row-gap: 0; }
+
+/* ---- words over a picture ---- */
+:root[data-big] :is(.cv-side) { flex-wrap: wrap; } :root[data-big] .cv-side[data-slot="1"] { flex-wrap: wrap-reverse; }
+:root[data-big] .tp-hero { height: auto; aspect-ratio: auto; min-height: clamp(300px, 34vw, 440px); display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: var(--s2); padding: 160px var(--s4) var(--s4); box-sizing: border-box; }
+:root[data-big] .tp-hero > :is(.tp-on, .tp-rec) { position: relative; inset: auto; align-items: flex-start; }
+:root[data-big] .rcd { aspect-ratio: auto; display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(200px + var(--up) * 6); }
+:root[data-big] .rcd > .rcd-foot { position: relative; inset: auto; margin: 72px var(--s3) var(--s3); }
+:root[data-big] .bd-art .bd-on { flex-wrap: wrap; }
+:root[data-big] .vs2-art > b { bottom: calc(28px + var(--up)); }
+:root[data-big] .sh-duo > .k-delta { z-index: 2; }
+
+/* The gap between two laps stands over their names, not on them. */
+:root[data-big] .cv-pic { padding-top: calc(52px + var(--up)); aspect-ratio: auto; display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s2); min-height: calc(200px + var(--up) * 4); box-sizing: border-box; padding-inline: var(--s3); padding-bottom: var(--s3); }
+:root[data-big] .cv-pic > .cv-side { position: relative; inset: auto; max-width: none; flex: 0 1 auto; min-width: 0; } :root[data-big] .cv-pic > .k-delta { top: calc(24px + var(--up)); bottom: auto; }
+:root[data-big] .an-media:not(.still) > .an-tag { top: auto; bottom: var(--s3); } :root[data-big] .an-media:not(.still) > .k-delta { top: auto; bottom: calc(50% + 6px); translate: none; transform: none; }
+
+/* ---- rows and tables ---- */
+:root[data-big] :is(.bd-line, .rt-by, .an-drivers, .pf-acts, .pf-stats, .cs-lap-go, .ms-row, .vs2-duel) { flex-wrap: wrap; }
+:root[data-big] .pf-acts > :is(button, a):not(.icon) { flex: 1 1 auto; }
+:root[data-big] .cs-row { grid-template-columns: calc(16px + var(--up)) minmax(0, 1fr) auto auto 32px; }
+:root[data-big] .cs-row .what b { white-space: normal; }
+:root[data-big] .cs-card { min-width: calc(var(--card, 236px) + var(--up) * 10); } :root[data-big] .cs-card-top { flex-wrap: wrap; }
+@media (min-width: 1180px) { :root[data-big] .cs:not(.cs-mid) { grid-template-columns: minmax(0, 1fr) calc(348px + var(--up) * 12); } }
+:root[data-big] .cs-main .cs-cards { grid-template-columns: repeat(auto-fill, minmax(calc(var(--card, 216px) + var(--up) * 10), 1fr)); } :root[data-big] :is(.cs-pair, .cs-two) { grid-template-columns: minmax(0, 1fr); }
+:root[data-big] .cs-card :is(td, th) { white-space: normal; }
+:root[data-big] .lm-tiles { grid-template-columns: repeat(auto-fill, minmax(calc(104px + var(--up) * 5), 1fr)); }
+:root[data-big] .set-group { display: block; }
+:root[data-big] .bd-row { padding-block: 6px; }
+:root[data-big] .soc-tile { grid-template-columns: minmax(0, 1fr); } :root[data-big] .soc-tile > .note { grid-column: 1; grid-row: auto; }
+:root[data-big] .ms-top { height: auto; } :root[data-big] :is(.ms-chat, .ms-in, .ms-say) { max-width: 100%; box-sizing: border-box; }
+
+/* ---- the player ---- */
+:root[data-big] .cmp-scrub { height: calc(62px + var(--up)); }
+:root[data-big] .cmp .cmp-delta small { max-width: none; }
+
+/* ---- dialogs and sheets ---- */
+:root[data-big] .crt-tile { aspect-ratio: auto; min-height: calc(130px + var(--up) * 5); } :root[data-big] .crt-tile.wide > span { padding-right: 84px; }
+:root[data-big] .k-sheet-row { flex-wrap: wrap; } :root[data-big] .cm-order { flex-wrap: wrap; }
+:root[data-big] .xp-foot { flex-wrap: wrap; } :root[data-big] .sd-people button { width: calc(76px + var(--up) * 2.5); }
+:root[data-big] .st-pick { aspect-ratio: auto; min-height: calc(150px + var(--up) * 4); } :root[data-big] .st-pick .k-time { font-size: 13px; }
+:root[data-big] .du-half-in { padding-inline: var(--s3) !important; } :root[data-big] .du-big.time { font-size: clamp(16px, 6vw, 28px); }
+:root[data-big] .pl-said { max-width: calc(100% - 24px); } :root[data-big] .pl-said b { flex-wrap: wrap; } :root[data-big] .pl-said > span > span { -webkit-line-clamp: 6; line-clamp: 6; }
+:root[data-big] .pl-bar > button { width: auto !important; min-width: calc(44px + var(--up)) !important; padding-inline: 4px !important; flex: 0 0 auto !important; } :root[data-big] .pl-bar { flex-wrap: wrap !important; }
+:root[data-big] .bd-hist li { grid-template-columns: 12px auto minmax(0, 1fr); row-gap: 0; padding-block: 4px; } :root[data-big] .bd-hist li > :nth-child(n + 2) { grid-column: 3; justify-self: start; } :root[data-big] .bd-hist li > :first-child { grid-column: 2; }
+:root[data-big] .bd-hist .who { line-height: inherit; } :root[data-big] .small .du-vs { top: 18%; } :root[data-big] .crt-tile:not(.wide) b { font-size: 16px; line-height: 20px; } :root[data-big] .crt-tile > span { padding-inline: var(--s3); }
+
+/* ---- a person's own session: with a head of several lines the panes would have no height left, so the page scrolls ---- */
+@media (min-width: 701px) {
+  :root[data-big] .session { height: auto; min-height: 100dvh; } :root[data-big] .main { --hands: calc(42px + var(--up) * 1.5); }
+  :root[data-big] .main:not([data-max]) { flex: none; height: max(calc(640px + var(--up) * 32), 100dvh - 150px); } :root[data-big] .main[data-max] { min-height: 80dvh; }
+  :root[data-big] .head-facts { width: auto; flex-wrap: nowrap; }
+}
+:root[data-big] .slot-chart { padding-top: calc(44px + var(--up)); }
+:root[data-big] .head-facts { height: auto; min-height: 40px; } :root[data-big] .fact { white-space: normal; }
+:root[data-big] .picker > .seg { display: flex; flex-wrap: wrap; } :root[data-big] .seg > button { white-space: normal; height: auto; }
+@media (min-width: 768px) { :root[data-big] .debrief { grid-template-rows: auto minmax(min-content, 1fr) auto; } } :root[data-big] .palette > div { max-height: 86dvh; } :root[data-big] .palette li { grid-template-columns: minmax(0, 1fr) auto; }
+:root[data-big] .hands-ctl { flex-wrap: wrap; } :root[data-big] .hands-ctl button { white-space: nowrap; width: auto; } :root[data-big] .pane-head { flex-wrap: wrap; }
+:root[data-big] .slot-video:has(.fs-read:not([hidden], .fs-out)) .pass-say { bottom: calc(100% + var(--row) + 100px + var(--up) * 4); }
+
+/* ---- Watch ---- */
+:root[data-big] .w-top { height: auto; min-height: calc(52px + env(safe-area-inset-top)); } :root[data-big] .w-tabs { gap: 16px; min-width: 0; overflow-x: auto; scrollbar-width: none; } :root[data-big] .w-tabs button { flex: none; white-space: nowrap; }
+:root[data-big] .w-hud { height: calc(100px + var(--up) * 2); } :root[data-big] .w-act { width: auto; min-width: 56px; }
+:root[data-big] .w-facts .w-react { position: static; } :root[data-big] .w-facts { right: calc(76px + var(--up) * 2); }
+
+/* ---- a phone with larger text ---- */
+@media (max-width: 320px) {
+  :root[data-big] body:not(.home) #hero { bottom: auto; height: 420px; } :root[data-big] body:not(.home) #drop { padding-top: 400px; } :root[data-big] .target .row { flex-direction: column; align-items: stretch; }
+  :root[data-big] :is(.mosaic, .pt-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); } :root[data-big] .pt.big { grid-column: 1 / -1; grid-row: auto; aspect-ratio: 1; }
+  :root[data-big] .pf-stats { position: static; justify-content: space-between; margin-top: var(--s3); grid-template-columns: repeat(3, auto); }
+  :root[data-big] .race-rows { font-size: 9px; } :root[data-big] .race-rows :is(td, th) { font-size: inherit; padding-inline: 2px; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-big { font-size: 16px; line-height: 18px; } :root[data-big] .pass-say { font-size: 9px; line-height: 12px; }
+  :root[data-big] .cmp[data-phone] .cmp-stage[data-n="2"][data-view=stack] .cmp-delta { left: auto; right: 8px; translate: none; transform: none; top: auto; bottom: calc(50% + 6px); }
+}
+
+/* ---- a phone with the text at nearly twice its size: one thing beside another becomes one under another ---- */
+@media (max-width: 14rem) {
+  :root[data-big] :is(.rcds, .trks, .lm-ranks, .lm-sectors) { grid-template-columns: minmax(0, 1fr); }
+  :root[data-big] .rcds > .rcd { grid-column: auto; grid-row: auto; }
+  :root[data-big] .bd-podium { grid-template-columns: minmax(0, 1fr); row-gap: 28px; } :root[data-big] .bd-podium li:nth-child(1) { order: 0; }
+  :root[data-big] .an-drivers { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  :root[data-big] .vs2-duel { grid-template-columns: minmax(0, 1fr); justify-items: start; } :root[data-big] .vs2-side.b { align-items: flex-start; text-align: left; }
+  :root[data-big] .bd-row { grid-template-columns: 26px 40px minmax(0, 1fr) 20px; } :root[data-big] .bd-row .bd-fig { grid-column: 3; grid-row: 2; align-items: flex-start; }
+  :root[data-big] .cb-day .bd-art { aspect-ratio: auto; height: 260px; } :root[data-big] .cmp-tick > span { font-size: 9px; } :root[data-big] .an-start { font-size: 12px; padding-inline: 12px; }
+  :root[data-big] .big .cv-side .k-time { font-size: 18px; } :root[data-big] .cs-lap .fig .k-time { font-size: 11px; } :root[data-big] .vs2 > header { gap: 4px; } :root[data-big] .vs2-face b { font-size: 13px; } :root[data-big] .w-tabs { gap: 12px; } :root[data-big] .w-tabs button { font-size: 13px; }
+}

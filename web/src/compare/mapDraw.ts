@@ -1,6 +1,7 @@
 // The comparison's map (WEB-211), pure painters: who is quicker in which part of the track, what the focus lap loses at each corner,
 // the laps' dots, and the way to a window of the lap. North is up; a view is a scale and a centre, so two of them can be glided between.
 
+import { TEXT } from '../kit/textSize'
 import type { CanvasSize } from '../app/canvas'
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction } from '../social/maths'
@@ -141,13 +142,13 @@ function labels(ctx: CanvasRenderingContext2D, size: Size, ink: Ink, m: MapModel
     const said = d !== null && (!small || rank < 3), mid = (p.from + p.to) / 2, [x, y, nx, ny] = across(size, v, ref, mid), [ax, ay] = toPx(size, v, atFraction(ref.x, p.from), atFraction(ref.y, p.from)), [bx, by] = toPx(size, v, atFraction(ref.x, p.to), atFraction(ref.y, p.to))
     const side = ((ax + bx) / 2 - x) * nx + ((ay + by) / 2 - y) * ny > 0 ? -1 : 1 // away from the chord: the outside
     ctx.font = BOLD
-    const name = `C${p.corner}`, text = said ? `${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(2)}` : '', nw = ctx.measureText(name).width, w = nw + 14 + (said ? ctx.measureText(text).width + 7 : 0), h = 20
+    const name = `C${p.corner}`, text = said ? `${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(2)}` : '', nw = ctx.measureText(name).width, w = nw + 14 + (said ? ctx.measureText(text).width + 7 : 0), h = 20 * TEXT
     for (const s of [side, -side]) {
       const cx = Math.min(size.w - w / 2 - 4, Math.max(w / 2 + 4, x + s * nx * (16 + w / 2 * Math.abs(nx) + 4))), cy = Math.min(size.h - h / 2 - 4, Math.max(h / 2 + 4, y + s * ny * (16 + h / 2 * Math.abs(ny) + 4)))
       const box: [number, number, number, number] = [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2]
       if (x < -10 || y < -10 || x > size.w + 10 || y > size.h + 10 || taken.some((t) => box[0] < t[2] + 3 && box[2] > t[0] - 3 && box[1] < t[3] + 3 && box[3] > t[1] - 3)) continue
       taken.push(box)
-      if (said) plate(ctx, ink, box[0], box[1], w, h, 10, 0.92)
+      if (said) plate(ctx, ink, box[0], box[1], w, h, h / 2, 0.92)
       ctx.textAlign = 'left'
       ctx.fillStyle = said ? ink.fg : ink.fg3
       ctx.fillText(name, box[0] + 7, cy + 0.5)

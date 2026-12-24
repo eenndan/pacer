@@ -26,6 +26,7 @@ same(textCss('a{font:700 12px/18px var(--font)}'), 'a{font:700 .75rem/1.125rem v
 same(textCss('a { font-size: 40px; line-height: 44px }'), 'a { font-size: calc(20px + 1.25rem); line-height: calc(16px + 1.75rem) }')
 same(textCss('a { font-size: 12PX }'), 'a { font-size: 12PX }')
 same(textCss('@media (max-width: 767px) { a { width: 767px } }'), '@media (max-width: 47.9375rem) { a { width: 767px } }')
+same(textCss('@media (max-height: 520px) { a { top: 0 } }'), '@media (max-height: 520px) { a { top: 0 } }')
 same(textJs("matchMedia('(max-width: 767px)').matches && '767px'"), "matchMedia('(max-width: 47.9375rem)').matches && '767px'")
 if (wrong.length) { console.error(wrong.map((w) => `FAIL  ${w}`).join('\n')); process.exit(1) }
 console.log(`ok    ${sizes} sizes of text in ${files.length} stylesheets follow the browser's default, and are at 16 px what the sources say`)
