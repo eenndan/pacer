@@ -9,15 +9,18 @@ import { degraded, lowGps } from '../analysis/timing'
 import type { Session } from '../contracts'
 import { recordingOf, standing, type Standing } from '../store/pbMark'
 import type { SessionRecord } from '../store/sessions'
+import { cornersOver } from '../analysis/focus'
+import { Icon } from '../kit/Icon'
+import { prefill } from '../store/focus'
 import './debrief.css'
 import { lapArt } from './debriefArt'
+import { Focus, useFocus } from './Focus'
 import { gapTo, lapTime, U } from './format'
 import { PhaseBar, phasesOf } from './PhaseBar'
 import { store, useStore } from './store'
-import { goToCorner, rowsOf } from './WhereBody'
+import { goToCorner, rowsOf, topOf } from './WhereBody'
 import { openWhere } from './WhereTime'
 
-const topOf = (s: Session): number[] => s.coaching?.page?.top ?? s.coaching?.rows.map((r) => r.n) ?? []
 
 /** One best to say, never more than was measured: closer than 0.07 s two times are level. */
 function stands(p: Standing): [chip: string, words: string] {
@@ -75,7 +78,8 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
     return () => void (live = false)
   }, [pb, s])
 
-  const best = s.laps.find((l) => l.n === s.summary.fastestN)!, rows = rowsOf(s), first = rows.find((r) => r[4]), ringed = topOf(s)
+  const best = s.laps.find((l) => l.n === s.summary.fastestN)!, rows = rowsOf(s), first = rows.find((r) => r[4]), look = useFocus(s)
+  const mine = look?.items.flatMap((i) => cornersOver(i, look.ctx.corners) ?? []) ?? [], ringed = mine.length ? [...new Set(mine)] : topOf(s)   // those in focus, else those to start with
   const canvas = useRef<HTMLCanvasElement>(null), rings = useRef<HTMLDivElement>(null), art = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const place = (at: (x: number, y: number) => [number, number], [cx, cy]: [number, number]): void => {
@@ -104,7 +108,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
       <header class="db-top">
         <h2 id="db-h">{s.track.name ?? 'Unknown track'}</h2>
         {demo ? <span class="db-tag">Sample</span> : null}
-        <button type="button" class="db-x" aria-label="Close" onClick={() => close()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button>
+        <button type="button" class="db-x" aria-label="Close" onClick={() => close()}><Icon name="x" size={24} /></button>
       </header>
       <div class="db-art" ref={art}>
         <canvas ref={canvas} role="img" aria-label={`Lap ${best.n}, your best, drawn by its speed: ${speeds[0]} to ${speeds[1]} ${U.speed}`} />
@@ -127,6 +131,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
             {bar ? <PhaseBar of={bar} /> : null}
           </section>
         ) : s.coaching?.empty ? <p class="db-why">{s.coaching.empty.title}</p> : null}
+        <Focus session={s} of={look} top={topOf(s)} />
         <div class="db-acts">
           <button type="button" class="go" onClick={() => close(openWhere)}>See where the time is</button>
           {prev ? <button type="button" onClick={compare}>Compare with your previous best</button> : null}
@@ -167,4 +172,5 @@ export function land(s: Session): void {
   if (store.get().session !== s || document.body.classList.contains('social') || s.summary.fastestN === null || s.track.provisional || !s.coaching?.rows.length) return
   if (!s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length) return
   openDebrief()
+  void prefill(s, topOf(s)).catch((e) => console.warn('[focus]', e))
 }
