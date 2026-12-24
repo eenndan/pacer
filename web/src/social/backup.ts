@@ -117,8 +117,10 @@ export const nameNow = (): string => { const d = new Date(), two = (n: number) =
 
 /** Writes it into the file that was picked, whole or not at all: the browser puts it there once it is closed. Without one, answers it for a download. */
 export const backUp = (h: Here, films: boolean, to: FileSystemFileHandle | null, step: Step, signal: AbortSignal): Promise<{ bytes: number; blob: Blob | null }> => alone(async () => {
-  const about = h.bytes + (films ? h.filmBytes : 0), out = await to?.createWritable() ?? null
+  const about = h.bytes + (films ? h.filmBytes : 0)
+  let out: FileSystemWritableFileStream | null = null
   try {
+    out = await to?.createWritable() ?? null
     const r = await write(pieces(h, films), out, (n) => step(Math.min(1, n / about)), signal)
     await out?.close()
     if (to && (await to.getFile()).size !== r.bytes) throw new Refused('the file is not as long as what was written')

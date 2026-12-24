@@ -154,7 +154,7 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
     const name = `${stemOf(file)}_lap${lap.n}_${clock(time.at).replace(':', '.')}.png`
     try {
       const to = await window.showSaveFilePicker?.({ suggestedName: name, startIn: 'pictures', types: [{ description: 'PNG picture', accept: { 'image/png': ['.png'] } }] }) ?? null
-      await keepFile(await view.current!.still(), name, to)
+      await keepFile(view.current!.still(), name, to)
       setSaid('Saved')
     } catch (e) { if ((e as Error).name !== 'AbortError') failed(e) }
   }

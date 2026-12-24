@@ -36,7 +36,8 @@ import { avcCodec, compareBitrate, compareFps, compareGeometry, comparePlan, pas
 import { makeTelemetry } from './telemetry'
 import { openTemp } from './tempFile'
 import { longMp4, type Room } from './longMp4'
-import { CROSSES_FILES, FULL_BROWSER, NOT_WRITTEN, type ClipFacts, type CompareJob, type DuoJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type VerticalJob } from './protocol'
+import { CROSSES_FILES, FULL_BROWSER, NOT_WRITTEN, type ClipFacts, type CompareJob, type DuoJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type Out, type VerticalJob } from './protocol'
+import { through } from './pageFile'
 import { limitedFrames, writesFullRange } from './levels'
 import { DUO_FPS, cardAt, duoFrames, filmAt, paintDuo } from './duo'
 import { CLIP_H, CLIP_W, REPLAY_FPS, momentAt, paintVertical } from './vertical'
@@ -77,7 +78,7 @@ const check = () => { if (cancelled) throw new Cancelled() }
 self.onmessage = (ev: MessageEvent<ExportToWorker>) => {
   const msg = ev.data
   if (msg.type === 'cancel') { cancelled = true; poke(); return }
-  toPicked = !!msg.out
+  toPicked = !!msg.out || ('png' in msg && !!msg.png)
   const t0 = performance.now()
   run(msg).then(
     (r) => post({ type: 'done', blob: r.blob, temp: r.temp, frames: r.frames, wallS: (performance.now() - t0) / 1000, bytes: r.bytes, encoder: r.encoder, clip: r.clip }),
@@ -112,8 +113,8 @@ function makeProgress(total: number) {
 // ---- output: the save handle's writable (streamed); with none, a file of the browser's own storage, or memory ----------
 // WEB-180: on a disk it is longMp4.ts's, whose memory does not grow with the length; `plain` (a sound it cannot index) and
 // a clip in memory are mediabunny's own.
-async function makeTarget(out: FileSystemFileHandle | null, room: Room, plain: boolean) {
-  const file = out ? await openPicked(out) : toDisk ? await openTemp() : null
+async function makeTarget(out: Out, room: Room, plain: boolean) {
+  const file = out ? out instanceof MessagePort ? await sent(out) : await openOwn(out) : toDisk ? await openTemp() : null
   if (!file) {
     const t = new BufferTarget()
     return {
@@ -139,10 +140,23 @@ async function makeTarget(out: FileSystemFileHandle | null, room: Room, plain: b
   }
 }
 
-/** The picked file. Chrome writes a swap file, which becomes the picked one at `done` and goes at `drop`. */
-async function openPicked(out: FileSystemFileHandle) {
+const told = () => { throw new Error(NOT_WRITTEN) }
+
+/** The picked file: the page writes it, lets go of it and takes it away if it is not finished (run.ts). */
+async function sent(port: MessagePort) {
+  const to = through(port)
+  await to.open()
+  return {
+    write: (data: Uint8Array<ArrayBuffer>, position: number) => to.write(data, position).catch(told),
+    done: () => to.close().catch(told),
+    made: async () => undefined,
+    drop: async () => {},
+  }
+}
+
+/** A file of the browser's own storage. Chrome writes a swap file, which becomes it at `done` and goes at `drop`. */
+async function openOwn(out: FileSystemFileHandle) {
   const fw = await out.createWritable()
-  const told = () => { throw new Error(NOT_WRITTEN) }
   return {
     write: (data: Uint8Array<ArrayBuffer>, position: number) => fw.write({ type: 'write', position, data }).catch(told),
     done: () => fw.close().catch(told),
@@ -241,7 +255,7 @@ interface SinkOptions {
   durS: number; total: number
   /** Pane A's chapters: the audio is copied from them, up to media time `to`. */
   segs: Seg[]; to: number
-  out: FileSystemFileHandle | null
+  out: Out
   keyS?: number
 }
 

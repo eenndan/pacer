@@ -26,7 +26,7 @@ function Body(props: PictureOf & { close: () => void }) {
   }
   const save = () => go(async () => {
     const to = (await window.showSaveFilePicker?.({ suggestedName: file, startIn: 'pictures', types: [{ description: 'PNG picture', accept: { [PNG]: ['.png'] } }] })) ?? null
-    await keep(await png(), file, to)
+    await keep(png(), file, to)
     return 'Picture saved'
   })
   const story = () => go(async () => {
