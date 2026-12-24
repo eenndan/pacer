@@ -634,6 +634,11 @@ export interface ActivityItem {
   kind: 'like' | 'comment' | 'follow' | 'beaten' | 'goal' | 'rival' | 'reply' | 'mention' | 'ending' | 'ended' | 'passed'
     // WEB-204. A page skips a kind it does not know. `open`: where it leads.
     | 'analysis' | 'duel' | 'duel-turn' | 'duel-ended' | 'review-asked' | 'reviewed' | 'message' | 'corner-lost' | 'reaction' | 'badge'
+    // WEB-288, a lap that came as a file: `by` is it, `text` 'answered', 'back' (then `wasS` is the same driver's lap before) or ''; `waits`: nothing was done about it yet.
+    | 'friend'
+  wasS?: number
+  trackName?: string
+  waits?: true
   open?: Attach
   /** With 'corner-lost' (WEB-217): the corner most was lost in, and by how much; `text` names them all, `by` is the lap that took them. */
   corner?: { n: number; ms: number }

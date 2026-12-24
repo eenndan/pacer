@@ -14,6 +14,7 @@ import { ChartView, MapView } from './Views'
 import { LazyExport, LazyVideo, loadExport, loadMapLine, loadSectors, loadVideo } from './lazySlots'
 import { homeOf, listSessions, refsOf, storedSectors } from '../store/sessions'
 import { cachedFor, keep, type BootOptions } from '../store/keep'
+import { claim, forget } from '../friends/awaited'
 // The bundled worker's URL (an ES module, vite.config's worker.format): spawned below and
 // prefetched on idle by main.ts through prefetchScan().
 import scanWorkerUrl from '../worker/scan.worker?worker&url'
@@ -128,7 +129,8 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       // WEB-210: a recording this browser did not have opens on its debrief. Asked before it is kept. The demo does so from its button, not from an address.
       const had = demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : listSessions().then((all) => !!homeOf(all, m.session.key, refsOf(chapters)))
       onSessionReady(m.session)
-      void Promise.all([import('./Debrief'), had]).then(([d, is]) => is || d.land(m.session)).catch((e) => console.warn('[debrief]', e))
+      // WEB-288: one read for a friend's lap goes to it, and lands on no page of its own before.
+      void Promise.all([import('./Debrief'), had, toFriend(m.session, !!demo)]).then(([d, is, friend]) => { if (friend === true) return; if (!is) d.land(m.session); if (friend) friend() }).catch((e) => console.warn('[debrief]', e))
       // WEB-54: lines this recording was given before (its Recent record): drawn, then timed.
       if (!demo && !m.session.videoOnly) restoreSectors(m.session, chapters)
       // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session, nor
@@ -157,6 +159,11 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
 function restoreSectors(s: Session, chapters: ChapterFile[]): void {
   void storedSectors(s, chapters).then((l) => l && loadSectors().then((m) => m.restore(s, l)))
     .catch((e) => console.warn('[sectors] not restored:', e))
+}
+
+function toFriend(s: Session, demo = false): ReturnType<typeof claim> {
+  if (demo) forget()
+  return claim(s).catch((e) => { console.warn('[friend]', e); return false })
 }
 
 let bootOpts: BootOptions = {}
@@ -199,6 +206,7 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
   if (cached) {
     store.set({ video: cached.video, otherRecordings: cached.otherRecordings })
     onSessionReady(cached.session)
+    void toFriend(cached.session).then((friend) => { if (typeof friend === 'function') friend() })
     keep(cached.session, opts)
     return
   }

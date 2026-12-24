@@ -158,5 +158,38 @@ await refused('a letter too long to be written', () => writeLapFile({ lap, lette
   same("a third person's lap: the one that is here, or none", [(await known(a, lapOf('Anna', 50)))?.id, await known(a, lapOf('Carl', 50)), await known(a, lapOf('Carl', 49))], [anna.post.id, null, null])
 }
 
+// WEB-288: whose a file is. Two people are never made one, nor one two, without the reader's word.
+{
+  const { doubtOf, earlier, rawOf, whoOf } = await import('./person'), dan = { id: 'f:dan:Dan', name: 'Dan', avatarSeed: 11 }, none = new Map<string, string>()
+  const a = { id: 'a', author: dan, seed: 11 }, b = { id: 'b', author: dan, seed: 11 }, c = { id: 'c', author: dan, seed: 22 }, d = { id: 'd', author: { id: 'f:danny:Danny', name: 'Danny', avatarSeed: 11 }, seed: 11 }, e = { id: 'e', author: { id: 'f:mia:Mia', name: 'Mia', avatarSeed: 5 }, seed: 5 }
+  same('name, handle and helmet alike: one driver', [rawOf(a), rawOf(b), doubtOf(b, [a], none)], ['f:dan:Dan', 'f:dan:Dan', null])
+  same('another helmet: two until it is said', [rawOf(c), doubtOf(c, [a, b], none)], ['f:dan:Dan#22', { as: 'f:dan:Dan', name: 'Dan', why: 'helmet' }])
+  same('another name in that helmet: two until it is said', doubtOf(d, [a], none), { as: 'f:dan:Dan', name: 'Dan', why: 'name' })
+  same('nobody like it', doubtOf(e, [a, b, c, d], none), null)
+  const said = new Map([['f:dan:Dan#22', 'f:dan:Dan'], ['f:danny:Danny', 'f:danny:Danny']])
+  same('said: one, and not one', [whoOf(rawOf(c), said), doubtOf(c, [a], said), whoOf(rawOf(d), said), doubtOf(d, [a], said)], ['f:dan:Dan', null, 'f:danny:Danny', null])
+  same('round and round is no way out', whoOf('x', new Map([['x', 'y'], ['y', 'x']])).length, 1)
+  const you = (id: string) => ({ id, author: { id: 'f:you:You', name: 'A friend', avatarSeed: 7 }, seed: 7 })
+  same('those without a name are nobody in particular', [rawOf(you('1')) === rawOf(you('2')), doubtOf(you('2'), [you('1')], none)], [false, null])
+  same('by the day driven, else sent, else opened', [{ createdAt: 2, at: 1, drivenOn: '2026-12-01' }, { createdAt: 1, at: 3, drivenOn: '2026-12-02' }, { createdAt: 2, at: 4 }].sort(earlier).map((x) => x.at), [1, 3, 4])
+}
+// A lap that came beside another in one file is no visit: the lap it came with has none before it, nor is it the one before the next.
+{
+  const { lapBefore } = await import('./letters'), of = (id: string, who: string, track: string, sent: boolean): any => ({ lap: { id, author: { id: who }, track: { id: track } }, ...(sent ? { letter: {} } : {}) })
+  const all = [of('beside', 'dan', 't', false), of('first', 'dan', 't', true), of('mia', 'mia', 't', true), of('far', 'dan', 'u', true), of('beside2', 'dan', 't', false), of('second', 'dan', 't', true)]
+  same('the lap before', ['first', 'second', 'beside2', 'mia', 'far', 'none'].map((id) => lapBefore(all, id)?.lap.id ?? null), [null, 'first', null, null, null, null])
+}
+// What became of a note: the corners noted, three at most, and no more than was measured.
+{
+  const { cornersOf, moved } = await import('./moved'), at = (n: number) => n / 10, corners = [1, 2, 3, 4, 5].map((n) => ({ n, enter: at(n), apex: at(n) + 0.03, exit: at(n) + 0.06, part: n - 1 }))
+  const ms = [[5000, 5300, 5050], [5000, 5200, 5150], [5000, 5100, 4700], [5000, 5400, 5400], [5000, 5000, 4000]], laps = [0, 1, 2].map(() => ({ lap: { lengthM: 1000 }, real: true })), hole = { holes: [] as [number, number][] }
+  const cmp: any = { laps, corners, parts: corners.map((c, i) => ({ name: `C${c.n}`, corner: c.n, from: c.enter, to: c.exit, ms: ms[i], level: [100, 100, 100] })), spans: [hole, hole, hole] }, note = (atM: number, toM?: number) => ({ id: 'n', atM, ...(toM ? { toM } : {}), text: `at ${atM}` })
+  same('a note is about its corner; one over the whole lap about none', [...cornersOf(cmp, [note(130), note(200, 260), note(0, 900)] as any)], [[1, 'at 130'], [2, 'at 200']])
+  const all = new Map(corners.slice(0, 4).map((c) => [c.n, '']))
+  same('three, by what was lost then; level under what the part asks for; C5 is not read', moved(cmp, all, { old: 1, now: 2, other: 0 }).map((c) => [c.n, c.ms, c.level]), [[1, -250, false], [2, -50, true], [4, 0, true]])
+  same('nothing where GPS was away', moved({ ...cmp, spans: [hole, hole, { holes: [[0.1, 0.12]] }] }, new Map([[1, '']]), { old: 1, now: 2, other: 0 }), [])
+  same('nothing where the laps were not matched', moved({ ...cmp, laps: [laps[0], laps[1], { ...laps[2], real: false }] }, all, { old: 1, now: 2, other: 0 }), [])
+}
+
 console.log(bad ? `${bad} did not hold` : 'a letter in a lap file, right and wrong: all held')
 process.exit(bad ? 1 : 0)
