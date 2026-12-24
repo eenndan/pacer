@@ -646,7 +646,7 @@ export class LocalApi implements SocialApi {
     // The record a lap is measured by is everyone's, so the scope and the muted come last.
     const me = s.me?.id ?? '', all = q.scope !== 'following', club = await this.inClub(s, q.clubId)
     if (q.video) await this.checkFilms(s)
-    const page = this.page(feedOf(s.posts, q).filter((p) => club(p) && (all || has(s.acts.follow, me, p.author.id)) && !has(s.acts.mute, me, p.author.id)), cursor)
+    const page = this.page(feedOf(s.posts, q).filter((p) => club(p) && (all || !!p.source || has(s.acts.follow, me, p.author.id)) && !has(s.acts.mute, me, p.author.id)), cursor)
     // A sample lap's video that was made before is there to be previewed (WEB-114); a list makes none.
     await Promise.all(page.items.map(async (p) => {
       const url = this.filmed.has(p.id) && !isMaking(p.id) ? await this.url(sampleFile(p.id), 'mp4') : null

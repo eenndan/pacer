@@ -2,8 +2,8 @@
 
 One shared lap, or one shared session, in one file: a person saves it from the lap's page and sends it however they
 like, and a friend drops it on their own Pacer. No server takes part. The code: `lapFile.ts` (its own lazy
-chunk) reads and writes, `SaveFile.tsx` is the save sheet, `openFile.ts` (in the navigation's chunk) takes the drop.
-Version 1.0, 2026-12-22.
+chunk) reads and writes, `friends/SendFriend.tsx` is the sheet that makes one, `openFile.ts` (in the navigation's chunk) takes the drop.
+Version 1.1 (the letter, WEB-229), 2026-12-24.
 
 ## The bytes
 
@@ -13,7 +13,7 @@ Little endian. No compression: the text is some 50 KB beside a clip that is comp
 |---|---|---|
 | 0 | 8 | `PACERLAP`, ASCII |
 | 8 | 2 | major version, 1. A reader refuses a greater one |
-| 10 | 2 | minor version, 0. A reader ignores it: what it adds can be passed over |
+| 10 | 2 | minor version, 1. A reader ignores it: what it adds can be passed over |
 | 12 | 4 | N, the length of the text; at most 1 MiB |
 | 16 | N | the text: one JSON object, UTF-8 |
 | 16 + N | | the parts, one after the other in the order the text lists them, nothing between or after |
@@ -24,7 +24,7 @@ last block is what is left. So a file of any size is checked with 1 MiB of it in
 It finds damage, a cut or a flipped bit. It is **not a signature**: anybody can write a file with a right seal and
 anybody's name in it, and nothing here says otherwise.
 
-**The text**: `{ "format": "pacerlap", "lap": { … }, "parts": [{ "name", "type", "bytes" }] }`. At most 16 parts; a name is 1 to 32
+**The text**: `{ "format": "pacerlap", "lap": { … }, "letter"?: { … }, "parts": [{ "name", "type", "bytes" }] }`. At most 16 parts; a name is 1 to 32
 of `a-z 0-9 -` and is only ever compared, never used as a path. Two names are known: `poster` (JPEG, at most 4 MB) and `clip`
 (MP4). A part of another name is passed over, and so is any field not listed here. Whole file: at most 512 MB.
 
@@ -55,6 +55,23 @@ that does not promise is in [BACKEND.md](BACKEND.md), "What a post contains": th
 the user typed, and the video shows what the camera saw. A session's lap order is in it, no time of day. The clip's own
 clock says when the clip was made, which is at the share. The corners are not in it either: they come from the outline on every reader.
 
+## The letter (1.1)
+
+What one friend tells another beside the lap. All of it is optional; a reader of 1.0 passes over it. Code: `friends/letter.ts`.
+
+| field | | held to |
+|---|---|---|
+| `note` | | at most 500 characters |
+| `drivenOn`? | `2026-12-20` | a real day; written only when its box is ticked |
+| `answers`? | the id of the lap this one answers | the form of an id out of a file |
+| `others` | further `SharedLap`s: the lap it was compared with, its sender's own only | at most 3, each checked as the lap is; no clip of their own |
+| `analysis`? | `title`, `text`, `a`, `b` (which laps of the file), `notes` with drawings | title 80, text 280; places on the lap; drawings as `analyses` checks them |
+
+`sharedAt` is the day of sending (UTC midnight), not the minute. A sample driver's lap, or a lap another friend sent, is never put in a file.
+
+**Opened**, one file lands in the Compare studio: the lap against the reader's own best there, shared or not. Files of several friends of one track
+opened together land on that track's board (`#/friends/<track>`). The letter is kept beside the lap and goes with it.
+
 ## Reading one
 
 A file is a stranger's word. In this order, and the first thing wrong is one line on the page, with nothing kept:
@@ -72,7 +89,7 @@ A file is a stranger's word. In this order, and the first thing wrong is one lin
 
 What becomes of it:
 
-- **The lap** has an id made of its own time, date and line. The same file twice is one lap; a file with the clip adds it to a lap that came
+- **The lap** has an id made of its own time, date and line. The same file twice is one lap, and so is the same lap sent on two days (same friend, time and line); a file with the clip adds it to a lap that came
   without. One's own lap, sent back, is the one that is here. `source: 'file'` marks it, and its page says "From a file".
 - **The driver** is somebody here from then on: with a page, in search, to follow, for as long as one of their laps is here. The same handle and
   name are the same friend. Another person's handle gets a number (`anna_2`), so a file can never speak for, or change, who is here. Whoever is called "You", the
@@ -87,4 +104,4 @@ What becomes of it:
 
 Add a field or a part: the minor version goes up, and readers of 1.0 pass over it. Change what is there: the major version, and they say "a newer
 version of Pacer made it". `readPacerlap` and `pacerlap` in `scripts/edge-cases.mjs` are a second implementation, written from
-this page; keep the three in step.
+this page; keep the three in step. `npm run check -- friends` writes hostile letters and containers and holds the reader to this page.

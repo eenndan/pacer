@@ -1,0 +1,86 @@
+// What goes with a lap to a friend (WEB-229), beside it in the `.pacerlap`: a note, the day, which lap it answers, up to three more laps, and an
+// analysis with its notes and drawings. Pure, no DOM. A stranger may have written the file: every field is held to its range and copied by
+// name, as lapFile.ts checkLap does; what is not named here is not kept. The format: docs/social/LAPFILE.md, "The letter".
+import { readDrawing, type Drawing, type Shape } from '../compare/drawing'
+import { NOTES_MAX, type NoteMark } from '../community/types'
+import { SocialError, type SharedLap } from '../social/contracts'
+import { plainText } from '../social/outside'
+import { trackLike } from '../social/sameTrack'
+
+export const NOTE_MAX = 500, OTHERS_MAX = 3, TITLE_MAX = 80, WORDS_MAX = 280
+export interface LetterNote { atM: number; toM?: number; text: string; mark?: NoteMark; /** Its layers name laps by their place in the file: '0' the lap, '1' the first of `others`. */ drawing?: Drawing }
+/** `a`, `b`: laps by their place in the file; the notes' places are on `b`. */
+export interface LetterAnalysis { title: string; text: string; a: number; b: number; notes: LetterNote[] }
+export interface Letter {
+  note: string
+  /** `2026-12-24`: only when its driver ticked it. */
+  drivenOn?: string
+  /** The id (lapFile.ts idOf) of the lap this one answers. */
+  answers?: string
+  others: SharedLap[]
+  analysis?: LetterAnalysis
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && v >= lo && v <= hi
+const TAG = /<[a-z!/?][^>]*>/i, FAR_M = 1e5
+
+/** `v` as a letter about `lap`, or the first thing that is wrong, in a line. `check`: lapFile.ts checkLap. */
+export function checkLetter(v: unknown, lap: SharedLap, check: (v: unknown) => SharedLap): Letter {
+  const bad = (what: string): never => { throw new SocialError('invalid', `This lap can't be opened: ${what}.`) }
+  const text = (x: unknown, what: string, max: number): string => {
+    if (typeof x !== 'string') return bad(`${what} missing`)
+    if (x.length > 16 * max) return bad(`${what} too long`)
+    const s = plainText(x)
+    if (TAG.test(s)) return bad(`${what.replace(/ is$/, '')} has HTML in it`)
+    return s.length > max ? bad(`${what} too long`) : s
+  }
+  if (!isObject(v)) return bad('its letter is not one')
+  const day = v.drivenOn, had = Date.parse(`${day}T00:00:00Z`)
+  if (day !== undefined && !(typeof day === 'string' && /^20\d\d-\d\d-\d\d$/.test(day) && Number.isFinite(had) && new Date(had).toISOString().startsWith(day))) bad('its day is not one')
+  if (v.answers !== undefined && !(typeof v.answers === 'string' && /^f-[0-9a-f]{32}$/.test(v.answers))) bad('what it answers is not a lap')
+  const more = v.others ?? []
+  if (!Array.isArray(more) || more.length > OTHERS_MAX) return bad('it has too many laps')
+  const others = more.map((o): SharedLap => {
+    const { clip, session: _, ...l } = check(o)
+    if (clip) bad("another lap's video is missing")
+    return trackLike(l.track, [lap.track]) ? l : bad('its laps are not of one track')
+  })
+  let analysis: LetterAnalysis | undefined
+  if (v.analysis !== undefined) {
+    const a = isObject(v.analysis) ? v.analysis : bad('its notes are missing'), laps = [lap, ...others]
+    const at = (x: unknown): number => (Number.isInteger(x) && num(x, 0, laps.length - 1) ? x : bad('its notes are about no lap'))
+    const [i, k] = [at(a.a), at(a.b)], len = laps[k]!.trace.lengthM + 1, all = a.notes
+    if (i === k) bad('its notes are about one lap alone')
+    if (!Array.isArray(all) || all.length > NOTES_MAX) return bad('it has too many notes')
+    analysis = { title: text(a.title, 'its title is', TITLE_MAX) || bad('its title is empty'), text: text(a.text, 'its text is', NOTE_MAX), a: i, b: k, notes: all.map((n): LetterNote => {
+      if (!isObject(n) || !num(n.atM, 0, len) || !(n.toM === undefined || (num(n.toM, 0, len) && n.toM > n.atM))) return bad('a note is about no place on the lap')
+      return { atM: n.atM, ...(n.toM === undefined ? {} : { toM: n.toM as number }), text: text(n.text, 'a note is', WORDS_MAX), ...(n.mark === undefined ? {} : { mark: markOf(n.mark) ?? bad('a mark is not one') }), ...(n.drawing === undefined ? {} : { drawing: drawingOf(n.drawing, laps.length) ?? bad('a drawing is not one') }) }
+    }) }
+  }
+  return { note: text(v.note, 'its note is', NOTE_MAX), ...(day === undefined ? {} : { drivenOn: day as string }), ...(v.answers === undefined ? {} : { answers: v.answers as string }), others, ...(analysis ? { analysis } : {}) }
+}
+
+function markOf(m: unknown): NoteMark | null {
+  if (!isObject(m) || (m.shape !== 'arrow' && m.shape !== 'ring') || !num(m.x, -FAR_M, FAR_M) || !num(m.y, -FAR_M, FAR_M)) return null
+  if (m.x2 === undefined && m.y2 === undefined) return { shape: m.shape, x: m.x, y: m.y }
+  return num(m.x2, -FAR_M, FAR_M) && num(m.y2, -FAR_M, FAR_M) ? { shape: m.shape, x: m.x, y: m.y, x2: m.x2, y2: m.y2 } : null
+}
+/** readDrawing says whether it is one; this keeps of it only what a drawing has. */
+function drawingOf(v: unknown, laps: number): Drawing | null {
+  const d = readDrawing(v)
+  if (!d || !d.layers.every((l) => /^[0-3]$/.test(l.postId) && Number(l.postId) < laps)) return null
+  const pt = (p: readonly number[]) => [p[0]!, p[1]!] as const
+  const shape = (s: Shape): Shape[] => {
+    if (s.k === 'circle') return [{ k: s.k, at: pt(s.at), rx: s.rx, ry: s.ry, c: s.c }]
+    if (s.k !== 'text') return [{ k: s.k, p: s.p.map(pt), c: s.c, w: s.w }]
+    const said = plainText(s.s)
+    return said ? [{ k: s.k, at: pt(s.at), s: said, c: s.c }] : []
+  }
+  return { v: 1, at: d.at, holdS: d.holdS, layers: d.layers.map((l) => ({ postId: l.postId, clipS: l.clipS, shapes: l.shapes.flatMap(shape) })) }
+}
+/** The same drawing with its laps called something else: places in the file for ids here, and back. A layer of a lap that is not there goes. */
+export function renamed(d: Drawing, name: (id: string) => string | undefined): Drawing | undefined {
+  const layers = d.layers.flatMap((l) => { const postId = name(l.postId); return postId === undefined ? [] : [{ ...l, postId }] })
+  return layers.length ? { ...d, layers } : undefined
+}

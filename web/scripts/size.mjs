@@ -1,47 +1,46 @@
-// The bundle budgets (WEB-PLAN §3.1, §3.8; the ceilings live in budgets.json): index.html plus
-// the entry chunk and CSS it loads, gzipped, at or under `critical`; core.wasm under its own; and
-// every lazy chunk (workers included) under the ceiling of its name — the file name before the
-// content hash. A chunk with no ceiling is only named (WEB-204): many are added at once, and the merger gives them theirs.
+// `npm run size` (WEB-227): what the built page (dist/) weighs, gzipped, against the few limits of budgets.json. A file on its own has none.
+//   first   JS and CSS before Home's first picture: what index.html names, and with it every chunk of `home` and all those need
+//   page    the most any one later step brings on top of that: a page opened, a sheet, a panel
+//   worker  the largest worker · wasm  the core · all  every JS and CSS file there is, for a jump nobody meant
+// `npm run size -- --all` lists every file.
 import { readFileSync, readdirSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { join } from 'node:path'
 
-const web = new URL('..', import.meta.url).pathname
-const budgets = JSON.parse(readFileSync(join(web, 'budgets.json'), 'utf8')).bundle
-const dist = join(web, 'dist')
-const gz = (b) => gzipSync(b, { level: 9 }).length
-const kb = (n) => `${(n / 1024).toFixed(1)} KB`
-const failures = []
-const row = (name, raw, z, limit, note) => {
-  const ok = limit === undefined || z <= limit
-  console.log(`${name.padEnd(36)}${kb(raw).padStart(10)} raw ${kb(z).padStart(9)} gz  ${limit === undefined ? 'NO CEILING' : `≤ ${kb(limit)}`.padEnd(11)} ${limit === undefined ? '' : ok ? 'ok' : 'OVER'}${note ? `  (${note})` : ''}`)
-  if (!ok) failures.push(`${name}: ${kb(z)} gz > ${kb(limit)}`)
-}
+const web = new URL('..', import.meta.url).pathname, dist = join(web, 'dist'), { limits, home } = JSON.parse(readFileSync(join(web, 'budgets.json'), 'utf8')).size
+const kb = (n) => `${(n / 1024).toFixed(1)} KB`, plain = (f) => f.replace(/-[\w-]{8}(\.\w+)$/, '$1')   // boot-DvKoCDMl.css → boot.css
+const assets = readdirSync(join(dist, 'assets')).filter((f) => /\.(js|css)$/.test(f)), text = new Map(assets.map((f) => [f, readFileSync(join(dist, 'assets', f), 'utf8')]))
+const gz = new Map(assets.map((f) => [f, gzipSync(text.get(f), { level: 9 }).length])), sum = (set) => [...set].reduce((n, f) => n + (gz.get(f) ?? 0), 0)
 
-const html = readFileSync(join(dist, 'index.html'))
-const entries = [...html.toString().matchAll(/<(?:script|link)[^>]+(?:src|href)="(?:\.\/|\/)?([^"]+\.(?:js|css))"/g)].map((m) => m[1])
-let total = gz(html)
-console.log(`index.html${' '.repeat(26)}${kb(html.length).padStart(10)} raw ${kb(gz(html)).padStart(9)} gz  (critical)`)
-for (const e of entries) {
-  const b = readFileSync(join(dist, e))
-  total += gz(b)
-  console.log(`${e.padEnd(36)}${kb(b.length).padStart(10)} raw ${kb(gz(b)).padStart(9)} gz  (critical)`)
+/** What each import() of the page brings: the chunk, and the files Vite lists beside it (its imports and their CSS). */
+const steps = new Map()
+for (const js of text.values()) {
+  const files = JSON.parse(/m\.f=(\[[^\]]*\])/.exec(js)?.[1] ?? '[]').map((f) => f.replace('./', ''))
+  for (const [, of, deps] of js.matchAll(/import\("\.\/([^"]+\.js)"\)[^;]{0,60}?,__vite__mapDeps\(\[([\d,]*)\]\)/g)) steps.set(of, new Set([of, ...deps.split(',').filter(Boolean).map((i) => files[i])]))
 }
-const wasm = readFileSync(join(dist, 'core.wasm'))
-row('core.wasm', wasm.length, gz(wasm), budgets['core.wasm'])
-for (const f of readdirSync(join(dist, 'assets')).sort()) {
-  if (entries.includes(`assets/${f}`)) continue
-  const b = readFileSync(join(dist, 'assets', f))
-  const name = f.replace(/-[\w-]{8}(\.\w+)$/, '$1') // boot-DvKoCDMl.css → boot.css
-  row(`assets/${f}`, b.length, gz(b), budgets.chunks[name], name)
+const failures = []
+const html = readFileSync(join(dist, 'index.html'), 'utf8')
+const first = new Set([...html.matchAll(/<(?:script|link)[^>]+(?:src|href)="[^"]*assets\/([^"]+\.(?:js|css))"/g)].map((m) => m[1]))
+for (const name of home) {
+  const of = [...steps.keys()].find((f) => plain(f) === `${name}.js`)
+  if (of) for (const f of steps.get(of)) first.add(f)
+  else failures.push(`no chunk '${name}' is asked for any more: put what Home opens with into size.home of budgets.json`)
 }
+const later = [...steps].map(([f, all]) => [f, sum([...all].filter((x) => !first.has(x)))]).sort((a, b) => b[1] - a[1])
+const workers = assets.filter((f) => f.includes('.worker-')).map((f) => [f, gz.get(f)]).sort((a, b) => b[1] - a[1])
+
+if (process.argv.includes('--all')) for (const f of [...assets].sort((a, b) => gz.get(b) - gz.get(a))) console.log(`${first.has(f) ? 'first' : '     '}  ${kb(gz.get(f)).padStart(9)}  ${plain(f)}`)
+const row = (key, what, n) => {
+  console.log(`${n > limits[key] ? 'OVER' : 'ok  '}  ${what.padEnd(56)}${kb(n).padStart(10)}  ≤ ${kb(limits[key])}`)
+  if (n > limits[key]) failures.push(`${what}: ${kb(n)} > ${kb(limits[key])}`)
+}
+row('first', `first load, ${first.size} files`, sum(first) + gzipSync(html, { level: 9 }).length)
+row('page', `the largest later step: ${plain(later[0][0])}`, later[0][1])
+row('worker', `the largest worker: ${plain(workers[0][0])}`, workers[0][1])
+row('wasm', 'core.wasm', gzipSync(readFileSync(join(dist, 'core.wasm')), { level: 9 }).length)
+row('all', `all JS and CSS, ${assets.length} files`, sum(assets))
+console.log(`      next: ${later.slice(1, 5).map(([f, n]) => `${plain(f)} ${kb(n)}`).join(' · ')}`)
+console.log(`      the first load's largest: ${[...first].sort((a, b) => gz.get(b) - gz.get(a)).slice(0, 6).map((f) => `${plain(f)} ${kb(gz.get(f))}`).join(' · ')}`)
 // The client of the developers' reference server (WEB-146, scripts/reference/) and its address are in no build that ships.
-for (const f of readdirSync(dist, { recursive: true })) {
-  if (/\.(js|html|css|json|webmanifest)$|_headers$/.test(f) && readFileSync(join(dist, f)).includes('pacer-reference')) failures.push(`${f}: the reference server's client is in it`)
-}
-console.log(`critical path: ${kb(total)} gz (limit ${kb(budgets.critical)})`)
-if (total > budgets.critical) failures.push(`critical path ${kb(total)} gz > ${kb(budgets.critical)}`)
-if (failures.length) {
-  console.error(`\nover budget:\n  ${failures.join('\n  ')}`)
-  process.exit(1)
-}
+for (const f of readdirSync(dist, { recursive: true })) if (/\.(js|html|css|json|webmanifest)$|_headers$/.test(f) && readFileSync(join(dist, f)).includes('pacer-reference')) failures.push(`${f}: the reference server's client is in it`)
+if (failures.length) { console.error(`\n${failures.join('\n')}`); process.exit(1) }

@@ -4,7 +4,7 @@ import { lapsOf, reader } from '../reader'
 
 export default {
   id: 'duel', label: 'Challenge to a duel', icon: 'lightning', order: 40,
-  when: (what) => what.kind === 'lap' || what.kind === 'compare',
+  when: (what, laps) => (what.kind === 'lap' || what.kind === 'compare') && !laps.some((p) => p.source),
   async run(what) {
     const r = await reader(), ids = what.kind === 'lap' ? [what.postId] : what.kind === 'compare' ? [what.b, what.a] : []
     const laps = [...(await lapsOf(ids, r)).values()], lap = laps.find((p) => p.author.id !== r.id && r.sample(p.author.id)) ?? laps[0]
