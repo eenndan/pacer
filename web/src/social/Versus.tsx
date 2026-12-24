@@ -13,6 +13,7 @@ import { TrackArt } from '../kit/TrackArt'
 import { api } from './api'
 import { askCorners } from './askCorners'
 import type { SharedTrack, User, Versus as Both } from './contracts'
+import { CORNER_LEVEL } from '../compare/types'
 import { LEVEL_MS } from './learn'
 import { ToPicture, mayShow } from './OwnPost'
 import { to } from './routes'
@@ -20,7 +21,7 @@ import { Failed, plural, useAsync } from './ui'
 import './versus.css'
 
 const apart = (t: SharedTrack) => Math.round((t.a.lapTimeS - t.b.lapTimeS) * 1000)
-const ahead = (ms: number): -1 | 0 | 1 => (Math.abs(ms) < LEVEL_MS ? 0 : ms < 0 ? -1 : 1)
+const ahead = (ms: number, level = LEVEL_MS): -1 | 0 | 1 => (Math.abs(ms) < level ? 0 : ms < 0 ? -1 : 1)
 
 function Shared(props: { s: SharedTrack; a: User; b: User; me: string | null }) {
   const { track, vehicleClass, a, b } = props.s, d = apart(props.s), won = ahead(d)
@@ -28,7 +29,7 @@ function Shared(props: { s: SharedTrack; a: User; b: User; me: string | null }) 
     const [ta, tb, t] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), api.track(track.id)])
     return (await askCorners({ a: ta, b: tb, outline: t.track.outline })).compared!
   }, [a.id, b.id], 'still')
-  const rows = work.data?.rows ?? [], best = (sign: 1 | -1) => rows.filter((r) => sign * r.dMs <= -LEVEL_MS).sort((p, q) => sign * (p.dMs - q.dMs))[0], [x, y] = [best(1), best(-1)]
+  const rows = work.data?.rows ?? [], best = (sign: 1 | -1) => rows.filter((r) => sign * r.dMs <= -CORNER_LEVEL).sort((p, q) => sign * (p.dMs - q.dMs))[0], [x, y] = [best(1), best(-1)]
   // The page of a lap against one's own is that of the other's lap (WEB-98).
   const [page, other] = props.me === props.a.id ? [b, a] : [a, b]
   const side = (u: User, p: typeof a, first: boolean, k: string) => (
@@ -41,7 +42,7 @@ function Shared(props: { s: SharedTrack; a: User; b: User; me: string | null }) 
         <div class="vs2-duel">{side(props.a, a, won < 0, 'a')}<DeltaPill s={d / 1000} level={LEVEL_MS / 1000} />{side(props.b, b, won > 0, 'b')}</div>
         <div class="vs2-in" aria-busy={!work.data && !work.error}>
           {work.error ? <p>{work.error}</p> : rows.length ? <>
-            <div class="vs2-parts" role="img" aria-label={`${props.a.name} is quicker in ${rows.filter((r) => ahead(r.dMs) < 0).length} of ${plural(rows.length, 'corner')}, ${props.b.name} in ${rows.filter((r) => ahead(r.dMs) > 0).length}`}>{rows.map((r) => <i key={r.n} class={['a', '', 'b'][ahead(r.dMs) + 1]}>{r.n}</i>)}</div>
+            <div class="vs2-parts" role="img" aria-label={`${props.a.name} is quicker in ${rows.filter((r) => ahead(r.dMs, CORNER_LEVEL) < 0).length} of ${plural(rows.length, 'corner')}, ${props.b.name} in ${rows.filter((r) => ahead(r.dMs, CORNER_LEVEL) > 0).length}`}>{rows.map((r) => <i key={r.n} class={['a', '', 'b'][ahead(r.dMs, CORNER_LEVEL) + 1]}>{r.n}</i>)}</div>
             <p>{[x ? `${props.a.name} gains most in C${x.n}, ${(Math.abs(x.dMs) / 1000).toFixed(2)} s` : '', y ? `${props.b.name} in C${y.n}, ${(Math.abs(y.dMs) / 1000).toFixed(2)} s` : ''].filter(Boolean).join('; ') || 'Level in every corner'}.</p></>
             : work.data ? <p>No corner stands out on this track.</p> : <Skeleton h={28} />}
         </div>

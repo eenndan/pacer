@@ -4,7 +4,7 @@ import { U, kmh } from '../app/format'
 import { DeltaPill } from '../kit/marks'
 import { nameOf } from './CompareStage'
 import { type Studio, useStudio } from './store'
-import { type CornerCard, LEVEL_MS, LEVEL_S } from './types'
+import { CORNER_LEVEL_S, type CornerCard, LEVEL_MS, LEVEL_S } from './types'
 import './CornerCards.css'
 
 const ROWS = [['entry', 'Entry'], ['min', 'Slowest'], ['exit', 'Exit']] as const
@@ -27,7 +27,7 @@ export function CornerCards(props: { st: Studio }) {
     return (
       <article key={c.n} class="cs-card" data-on={on || undefined}>
         <button type="button" class="cs-card-top" aria-pressed={c.part === part} onClick={() => (c.part === part ? st.whole() : st.select(c.part))} aria-label={`C${c.n}, ${c.left ? 'left' : 'right'} ${Math.round(Math.abs(c.turnDeg))} degrees`}>
-          <b>C{c.n}</b><span>{c.left ? 'Left' : 'Right'} {Math.round(Math.abs(c.turnDeg))}°</span>{focus ? <DeltaPill s={d} level={LEVEL_S} size="s" /> : null}
+          <b>C{c.n}</b><span>{c.left ? 'Left' : 'Right'} {Math.round(Math.abs(c.turnDeg))}°</span>{focus ? <DeltaPill s={d} level={CORNER_LEVEL_S} size="s" /> : null}
         </button>
         <table>
           <thead><tr><td>{U.speed}</td>{slots.map((x, i) => <th key={x.key} scope="col"><i class="cs-dot" data-slot={i} title={nameOf(x.post)}>{i + 1}</i></th>)}</tr></thead>

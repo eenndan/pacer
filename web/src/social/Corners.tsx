@@ -9,6 +9,7 @@ import { U, gap, kmh } from '../app/format'
 import { Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import './corners.css'
+import { CORNER_LEVEL, SUM_LEVEL } from '../compare/types'
 import { api } from './api'
 import type { CornersProps } from './CornersLater'
 import { askCorners } from './askCorners'
@@ -17,7 +18,7 @@ import { type Ref, telemetryOf } from './refs'
 import { Failed, useAsync } from './ui'
 
 const TOP = 5
-const tone = (ms: number) => (Math.abs(ms) < LEVEL_MS ? undefined : ms > 0 ? 'slower' : 'faster')
+const tone = (ms: number, level = CORNER_LEVEL) => (Math.abs(ms) < level ? undefined : ms > 0 ? 'slower' : 'faster')
 
 export default function Corners(props: CornersProps) {
   const { post, vs, mine, isMine, at } = props
@@ -39,7 +40,7 @@ export default function Corners(props: CornersProps) {
   const two = (a: string, b: string) => <td><span>{a}</span><span class="b">{b}</span></td>
   const brake = (p: Pass) => (p.brakeM === null ? '—' : String(Math.round(p.brakeM * U.m)))
   const spoken = (r: CornerRow) => `C${r.n}, ${gap(r.dMs / 1000)} s: go there${props.film ? ' and play it' : ''}`
-  const sum = (name: ComponentChildren, ms: number) => <tr><th scope="row">{name}</th><td class={tone(ms)}>{gap(ms / 1000)}</td><td colSpan={props.onComment ? 5 : 4} /></tr>
+  const sum = (name: ComponentChildren, ms: number, level = SUM_LEVEL) => <tr><th scope="row">{name}</th><td class={tone(ms, level)}>{gap(ms / 1000)}</td><td colSpan={props.onComment ? 5 : 4} /></tr>
   return (
     <section class="crn" aria-labelledby="soc-cor" aria-busy={!d && !load.error}>
       <div class="crn-head">
@@ -64,11 +65,11 @@ export default function Corners(props: CornersProps) {
                 ))}
                 {rest.length ? sum(<button type="button" class="link" onClick={() => setAll(true)}>{rest.length} more</button>, rest.reduce((s, r) => s + r.dMs, 0)) : null}
                 {sum('Straights', c.straightsMs)}
-                {sum('Lap', c.lapMs)}
+                {sum('Lap', c.lapMs, LEVEL_MS)}
               </tbody>
             </table>
           </div>
-          <p class="k-meta">The upper figure is this lap's, the lower {theirs}'s, in {U.speed}; Brakes is how far before the apex, in {U.mph ? 'feet' : 'metres'}. Δ below zero: this lap is quicker there. {props.film ? 'Choose a corner to play it once at half speed.' : 'Choose a corner to go there.'}{d.b && !d.b.real ? ' Matched by distance, not by corner.' : ''}</p>
+          <p class="k-meta">The upper figure is this lap's, the lower {theirs}'s, in {U.speed}; Brakes is how far before the apex, in {U.mph ? 'feet' : 'metres'}. Δ below zero: this lap is quicker there; grey: level, by GPS. {props.film ? 'Choose a corner to play it once at half speed.' : 'Choose a corner to go there.'}{d.b && !d.b.real ? ' Matched by distance, not by corner.' : ''}</p>
         </>
       ) : null}
     </section>

@@ -22,7 +22,8 @@ import { M, drawChart, readout } from './draw'
 import { GoalButton } from './GoalButton'
 import { patchFeed, requestKey } from './kept'
 import { LineClip } from './lapCursor'
-import { type CornerRow, LEVEL_MS } from './learn'
+import { CORNER_LEVEL } from '../compare/types'
+import type { CornerRow } from './learn'
 import './learnLap.css'
 import { drawBrakes, drawStretch } from './learnDraw'
 import { type Step, factsOf, leadOf, sliceOf, stepsOf } from './lesson'
@@ -94,7 +95,7 @@ function Three(props: { row: Step; other: string | null }) {
 }
 /** A speed the quicker lap was measured at, where the two are apart. Never a braking point, never a cause (refused, section 16). */
 function aim(row: Step, name: string): string | null {
-  if (row.dMs > -LEVEL_MS) return null
+  if (row.dMs > -CORNER_LEVEL) return null
   const by = (['min', 'exit', 'entry'] as const).map((k) => ({ k, d: row.a[k] - row.b[k] })).filter((x) => x.d >= SAME_KMH).sort((p, q) => q.d - p.d)[0]
   if (!by) return null
   const v = `${kmh(row.a[by.k])} ${U.speed}`
@@ -304,7 +305,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
   const timeS = row ? Math.round((atFraction(w.a.t, row.exit) - atFraction(w.a.t, row.enter)) * 1000) / 1000 : 0
   const own = [...refs.mine, ...refs.open.laps], other = !held ? null : !mine ? held.label : refs.isMine ? 'Other lap' : 'You'
   const target = row && !blind && me === 'you' && !here.length ? aim(row, name) : null
-  const quicker = row && held && !blind && Math.abs(row.dMs) >= LEVEL_MS ? (row.dMs < 0 ? 'lose' : 'gain') : ''
+  const quicker = row && held && !blind && Math.abs(row.dMs) >= CORNER_LEVEL ? (row.dMs < 0 ? 'lose' : 'gain') : ''
   return (
     <article class="lrn" onPointerDown={down} onPointerUp={up} onPointerCancel={() => (swipe.current = null)}>
       <header class="lrn-head">

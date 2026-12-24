@@ -6,6 +6,14 @@ import type { Clip } from '../social/clipSync'
 export const MAX_LAPS = 4
 /** Lap against another person's lap: under this the two are level, grey, and never called a loss (docs/ACCURACY.md). */
 export const LEVEL_S = 0.07
+/** One corner against the same corner of another lap: its two edges are put in place by GPS, and a corner turns, so the error does not cancel as it
+ *  does along a straight. Measured on laps whose truth is known (partTruth.ts; web/docs/next/compare.md §9). A way between two keeps LEVEL_S. */
+export const CORNER_LEVEL_S = 0.1
+/** Many parts taken together: all the straights, or all the corners that are left. */
+export const SUM_LEVEL_S = 0.12
+export const CORNER_LEVEL = Math.round(1000 * CORNER_LEVEL_S), SUM_LEVEL = Math.round(1000 * SUM_LEVEL_S)   // ms
+/** Under this many ms two laps are level in a part. The one place that says so. */
+export const partLevel = (p: { corner?: number | undefined }): number => (p.corner === undefined ? Math.round(1000 * LEVEL_S) : CORNER_LEVEL)
 /** 1.8 km/h, in m/s: under this two speeds are level. */
 export const LEVEL_MS = 0.5
 

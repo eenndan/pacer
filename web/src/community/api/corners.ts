@@ -2,7 +2,7 @@
 // (`~corner-lost`): all of it is worked out from the laps, matched to the track corner by corner as the comparison does it (compare/work.ts),
 // so a corner's time here is the one a comparison of the two laps prints.
 import { askCompare } from '../../compare/ask'
-import { LEVEL_S } from '../../compare/types'
+import { CORNER_LEVEL } from '../../compare/types'
 import { api } from '../../social/api'
 import type { ActivityItem, LapPost, LapRef, Track, VehicleClass } from '../../social/contracts'
 import { ranked } from '../../social/maths'
@@ -107,7 +107,7 @@ interface Lost { id: string; reader: string; n: number; lap: string; by: string;
 const lost = collection<Lost>('~corner-lost')
 
 /** The laps in the order they were shared: each time somebody else's took a corner the reader held, by more than two people's laps
- *  can be told apart (LEVEL_S). */
+ *  can be told apart (CORNER_LEVEL). */
 function lossesOf(t: CornerTimes, me: string): Lost[] {
   const order = t.laps.map((_, i) => i).sort((a, b) => t.laps[a]!.createdAt - t.laps[b]!.createdAt), out: Lost[] = []
   t.corners.forEach((c, k) => {
@@ -117,7 +117,7 @@ function lossesOf(t: CornerTimes, me: string): Lost[] {
       const own = t.laps[i]!.author.id === me, holds = held >= 0 && t.laps[held]!.author.id === me
       if (held >= 0 && ms(i) >= ms(held)) continue
       // Not told while it is level: the reader's lap stays the one to beat until somebody is clear of it.
-      if (holds && !own && ms(held) - ms(i) < LEVEL_S * 1000) continue
+      if (holds && !own && ms(held) - ms(i) < CORNER_LEVEL) continue
       if (holds && !own) out.push({ id: `${me} ${t.laps[held]!.id} ${t.laps[i]!.id} ${c.n}`, reader: me, n: c.n, lap: t.laps[held]!.id, by: t.laps[i]!.id, ms: ms(held) - ms(i), at: t.laps[i]!.createdAt })
       held = i
     }

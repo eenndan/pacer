@@ -2,7 +2,7 @@
 // the sum (compare/ask.ts, as for the full comparison); each pair is asked once.
 import { U, kmh } from '../app/format'
 import { askCompare } from '../compare/ask'
-import { LEVEL_S, type Aligned, type Part } from '../compare/types'
+import { CORNER_LEVEL, LEVEL_S, type Aligned, type Part } from '../compare/types'
 import { api } from '../social/api'
 import type { LapPost, Track } from '../social/contracts'
 import { BRAKE_M, comparedOf, takeaway, type Compared, type Corner, type CornerRow } from '../social/learn'
@@ -19,7 +19,7 @@ export interface Facts {
   compared: Compared
   /** Both laid on a's places, a first; and the lap in parts, `ms` in that order: what CompareCard.tsx draws. */
   laps: Aligned[]; parts: Part[]
-  /** Where a loses at least LEVEL_S, the most first. */
+  /** Where a loses at least CORNER_LEVEL, the most first. */
   lost: CornerRow[]
   /** And where it gains that much. */
   won: CornerRow[]
@@ -39,7 +39,7 @@ export function factsOf(a: LapPost, b: LapPost): Promise<Facts> {
 async function work(a: LapPost, b: LapPost): Promise<Facts> {
   const [la, lb, track] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), trackOf(a.track.id)])
   const { laps, parts, ...more } = await askCompare({ laps: [la, lb], ref: 0, outline: track?.outline ?? [] }), { corners, compared } = comparedOf({ parts, corners: more.corners }, 1)
-  const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, ms = LEVEL_S * 1000, level = !same && Math.abs(dS) < LEVEL_S
+  const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, ms = CORNER_LEVEL, level = !same && Math.abs(dS) < LEVEL_S
   return { a, b, dS, level, corners, compared, laps, parts, lost: compared.rows.filter((r) => r.dMs >= ms).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -ms).sort((p, q) => p.dMs - q.dMs),
     line: level ? `Level: ${Math.abs(dS).toFixed(2)} s apart.` : takeaway(compared, { is: 'a', name: same ? 'this lap' : a.author.name, other: same ? 'the other' : b.author.name }) }
 }
