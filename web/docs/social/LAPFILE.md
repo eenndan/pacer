@@ -3,7 +3,7 @@
 One shared lap, or one shared session, in one file: a person saves it from the lap's page and sends it however they
 like, and a friend drops it on their own Pacer. No server takes part. The code: `lapFile.ts` (its own lazy
 chunk) reads and writes, `friends/SendFriend.tsx` is the sheet that makes one, `openFile.ts` (in the navigation's chunk) takes the drop.
-Version 1.2 (the other lap's video, WEB-238), 2026-12-24.
+Version 1.3 (a talk and its sound, WEB-252), 2026-12-24.
 
 ## The bytes
 
@@ -13,7 +13,7 @@ Little endian. No compression: the text is some 50 KB beside a clip that is comp
 |---|---|---|
 | 0 | 8 | `PACERLAP`, ASCII |
 | 8 | 2 | major version, 1. A reader refuses a greater one |
-| 10 | 2 | minor version, 2. A reader ignores it: what it adds can be passed over |
+| 10 | 2 | minor version, 3. A reader ignores it: what it adds can be passed over |
 | 12 | 4 | N, the length of the text; at most 1 MiB |
 | 16 | N | the text: one JSON object, UTF-8 |
 | 16 + N | | the parts, one after the other in the order the text lists them, nothing between or after |
@@ -25,8 +25,8 @@ It finds damage, a cut or a flipped bit. It is **not a signature**: anybody can 
 anybody's name in it, and nothing here says otherwise.
 
 **The text**: `{ "format": "pacerlap", "lap": { … }, "letter"?: { … }, "parts": [{ "name", "type", "bytes" }] }`. At most 16 parts; a name is 1 to 32
-of `a-z 0-9 -` and is only ever compared, never used as a path. Four names are known: `poster` (JPEG, at most 4 MB) and `clip`
-(MP4) of the lap, `poster-1` and `clip-1` of the first of the letter's `others` (1.2). A part of another name is passed over, and so is any field not listed here. Whole file: at most 512 MB.
+of `a-z 0-9 -` and is only ever compared, never used as a path. Five names are known: `poster` (JPEG, at most 4 MB) and `clip`
+(MP4) of the lap, `poster-1` and `clip-1` of the first of the letter's `others` (1.2), `talk` (1.3: MP4, WebM or Ogg, at most 2 MB). A part of another name is passed over, and so is any field not listed here. Whole file: at most 512 MB.
 
 **Why not a ZIP**: a browser can neither read nor write one without a library, and a ZIP brings names that are paths, sizes said twice and
 compression bombs. Here a `Blob` of the parts on disk is the file: written and hashed without holding a clip in memory.
@@ -55,7 +55,7 @@ that does not promise is in [BACKEND.md](BACKEND.md), "What a post contains": th
 the user typed, and the video shows what the camera saw. A session's lap order is in it, no time of day. The clip's own
 clock, which says when the clip was made, is set to 0 in the file (WEB-235). The corners are not in it either: they come from the outline on every reader.
 
-## The letter (1.1, 1.2)
+## The letter (1.1 to 1.3)
 
 What one friend tells another beside the lap. All of it is optional; a reader of 1.0 passes over it. Code: `friends/letter.ts`.
 
@@ -67,6 +67,7 @@ What one friend tells another beside the lap. All of it is optional; a reader of
 | `others` | further `SharedLap`s: the lap it was compared with, its sender's own; or a lap the reader sent, going back. Anybody else's is passed over, unless that lap is here already (WEB-235) | at most 3, each checked as the lap is; no `clip` in them |
 | `clip`? (1.2) | the figures of `clip-1`, the video of the first of `others`, as the lap's own `clip` | there exactly when the part is; checked as the lap's own, before anything is kept. Written for the sender's own second lap alone, and kept only for that: another driver's lap never takes a video from somebody else |
 | `analysis`? | `title`, `text`, `a`, `b` (which laps of the file), `notes` with drawings | title 80, text 280; places on the lap; drawings as `analyses` checks them |
+| `analysis.talk`? (1.3) | what was done with the player during a talk, `ms` long: `first`, `events`, `ink`, `words`, `sound`? (`talk/clock.ts`) | at most a minute and 900 events; every field in its range or the file is refused (`readTalk`). `sound` is there exactly when the part is |
 
 `sharedAt` is the day of sending (UTC midnight), not the minute. A sample driver's lap is never put in a file; a lap another friend sent only where
 the user turns that on.
@@ -89,6 +90,8 @@ A file is a stranger's word. In this order, and the first thing wrong is one lin
 3. The clip: an MP4 with a picture, at most a sound, and no other track (a GoPro original has its GPS in one); of the size and length
    it says; and its first frame has to decode. The poster has to be a JPEG that says it is at most 2048 points
    each way, which is read before it is decoded, and then has to decode.
+   The sound of a talk: its first bytes say its kind, and it is one track of AAC or Opus no longer than 62 s. Its packets are written into a new file,
+   so nothing else that came in the old one is kept.
 4. Only then the files, and last the records, in one transaction. If that fails, the files are deleted.
 
 What becomes of it:

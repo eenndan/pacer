@@ -2,6 +2,7 @@
 // run inside one), then hands the job over and reports back. The worker, and mediabunny with it, is only fetched here.
 import { mark } from '../perf'
 import type { ExportFromWorker, ExportProgress, ExportToWorker } from './protocol'
+import { hold } from './pageFile'
 import { download } from './saveTo'
 
 export { chaptersOf } from './chapters'
@@ -48,7 +49,7 @@ const abortError = () => new DOMException('The export was cancelled.', 'AbortErr
  *  removed from its folder when that folder is the origin's private one (resolve() finds it);
  *  anywhere else the file stays — nothing else can reach it. Never called after a completion. */
 async function removeUnfinished(handle: FileSystemFileHandle): Promise<void> {
-  // A worker stopped by force lets go of its file a moment later; until then the browser refuses to remove it.
+  // The page has let go of it by then (pageFile.ts); what else may look at it for a moment, a virus scanner say, is waited for.
   for (const later of [100, 300, 900, 2700, 0]) {
     if (await removed(handle) || !later) return
     await new Promise((ok) => setTimeout(ok, later))
@@ -79,6 +80,7 @@ export function runExport(run: Run): RunHandle {
   mark('export-start')
   let picked: FileSystemFileHandle | null = null
   let completed = false
+  let held: ReturnType<typeof hold> | null = null
   // A reload or a closed tab mid-export: the removal is started; it may or may not finish. What
   // it can leave is the EMPTY file the picker created, never a partial one: the writable writes a
   // swap file that replaces the picked file only on close (edge case reload-mid-export). WEB-42
@@ -87,7 +89,8 @@ export function runExport(run: Run): RunHandle {
   // export) but it changes nothing, since the picker has already created the empty file by then,
   // and it doubles the disk use. So the write stays direct, and a later start does nothing: the
   // page holds no permission to the user's folder after a reload.
-  const onHide = () => { if (picked && !completed) void removeUnfinished(picked) }
+  // One that is kept to be come back to goes on.
+  const onHide = (e: PageTransitionEvent) => { if (!e.persisted && picked && !completed) { void held?.letGo(); void removeUnfinished(picked) } }
   addEventListener('pagehide', onHide)
   const done = (async () => {
     // The picker opens before anything else awaits, while the click still counts as a gesture.
@@ -106,7 +109,10 @@ export function runExport(run: Run): RunHandle {
 
     const { job, move } = await run.job(handle)
     if (cancelledEarly) throw abortError()
-    worker = new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module' })
+    const png = 'png' in job && job.png, to = png || handle
+    if (to instanceof MessagePort) throw new Error('a run holds its own file')
+    held = to && hold(to)
+    worker = new Worker(new URL('./media.worker.ts', import.meta.url), { type: 'module', name: 'export' })
     const w = worker
     const blob = await new Promise<Blob | undefined>((resolve, reject) => {
       rejectDone = reject
@@ -120,7 +126,7 @@ export function runExport(run: Run): RunHandle {
         else if (m.type === 'error') reject(new Error(m.line))
       }
       w.onerror = (ev) => reject(new Error(`Export failed: ${ev.message || 'the export worker stopped'}`))
-      w.postMessage(job, move ?? [])
+      w.postMessage(held ? { ...job, ...(png ? { png: held.port } : { out: held.port }) } : job, [...(move ?? []), ...(held ? [held.port] : [])])
     }).finally(() => w.terminate())
     completed = true
 
@@ -128,6 +134,7 @@ export function runExport(run: Run): RunHandle {
     mark('export-done')
     return handle ?? blob!
   })().catch(async (e) => {
+    await held?.letGo()
     if (picked && !completed) await removeUnfinished(picked)
     throw e
   }).finally(() => removeEventListener('pagehide', onHide))
@@ -136,7 +143,9 @@ export function runExport(run: Run): RunHandle {
     done,
     cancel() {
       cancelledEarly = true
-      if (worker) {
+      if (held) { worker?.terminate(); rejectDone?.(abortError()) }   // the file is ours: nobody need wait for the worker
+      else if (worker) {
+        // It has a file of the browser's own storage to put away.
         worker.postMessage({ type: 'cancel' })
         // a worker stuck inside a codec call still has to let go
         const w = worker, rej = rejectDone

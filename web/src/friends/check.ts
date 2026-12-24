@@ -45,6 +45,18 @@ const d = l.analysis!.notes[0]!.drawing!
 same('a drawing goes to the lap it is on', renamed(d, (i) => (i === '1' ? 'u-7' : undefined))?.layers[0]?.postId, 'u-7')
 same('and nowhere when that lap is not here', renamed(d, () => undefined), undefined)
 
+{ // A talk (WEB-252): its events in the letter, its sound a part of its own.
+  const look = { view: 'side', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'br', big: 0 }, zoom: { k: 1, x: 0, y: 0 } }
+  const talk = { v: 1, ms: 9000, first: { f: 0, playing: false, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [{ at: 5, f: 0.1, playing: true }, { at: 9, f: 0.2, ink: [0, 1] }], ink: drawing, words: 'Brake later', sound: 'audio/webm' }
+  const w = (x: object) => of({ analysis: { ...good.analysis, talk: { ...talk, ...x } } }), had = w({})() as Letter, sound = new Blob(['a voice'])
+  same('a talk', had.analysis!.talk, talk)
+  same('its sound', await (await readLapFile(await writeLapFile({ lap, letter: had, sound }))).sound?.text(), 'a voice')
+  for (const [what, f, why] of [
+    ['a talk that is none', of({ analysis: { ...good.analysis, talk: 'x' } }), /talk/], ['a talk of an hour', w({ ms: 36e5 }), /talk/], ['a talk drawn on a third lap', w({ ink: { ...drawing, layers: [{ ...drawing.layers[0], postId: '2' }] } }), /talk/], ['a tag in its words', w({ words: '<img src=x>' }), /HTML/],
+    ['a talk without its sound', () => writeLapFile({ lap, letter: had }), /missing/], ['a sound without its talk', () => writeLapFile({ lap, letter: l, sound }), /missing/],
+  ] as [string, () => unknown, RegExp][]) await refused(what, f, why)
+}
+
 const file = await writeLapFile({ lap, letter: l as Letter }), back = await readLapFile(file)
 same('there and back', checkLetter(back.letter, checkLap(back.lap), check), l)
 same('the same lap has the same name', await idOf(checkLap(back.lap)), await idOf(lap))

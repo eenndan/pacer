@@ -21,11 +21,14 @@
 //   sameCamera   False: Wipe and Ghost say that the cameras differ.
 //   drawings     Shown at their place, for `holdS` while it plays. onSave: turns the pencil on; gets the drawing and the words typed.
 //   actions      Your own buttons, at the end of the row of views.
+//   picture      Turns "Save a picture" on: the track's name, and whose lap is a sample driver's. A mark's `stops` are the places of a corner to
+//                freeze at (brake point, apex, exit), each with what was measured there of either lap.
 //   look, onLook, show, onDrawing   For a talk over the pictures (web/src/talk): the look (seam, mix, zoom, view) out at each change, and
 //                back in; what is being drawn, shape by shape, null when the pencil is put down; and a drawing to show now, wherever play is.
 //
-// Keys: Space K play · ← → , . one frame · Shift+← → 1 % · [ ] speed · L loop · S same place / same start · V swap · M sound ·
-// F full screen · B held: B alone · W next view, Shift+1-5 a view · X turns the seam · + - zoom, Alt+arrows pan · D draw · Esc.
+// Keys: Space K play · ← → , . one frame · Shift+← → 1 % · < > corner · G the corner's next stop · [ ] speed · L loop · S same place / race · E even pace ·
+// V swap · M sound · F full screen · B held: B alone · W next view, Shift+1-5 a view · X turns the seam · A line up · + - zoom, Alt+arrows pan, U each its own ·
+// C save a picture · D draw · Esc. Lining up: arrows, + - size, [ ] turn (Shift: more), G ghost or difference, P two points, 0 reset, Enter, Esc.
 //
 // What moves at each frame (clocks, gap, playhead) is written straight into the page; this component renders on a press only.
 
@@ -34,16 +37,19 @@ import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRef } from 'preact/hooks'
 import { U, gap, kmh, lapTime } from '../app/format'
 import { atFraction, fractionAt } from '../social/maths'
+import { EVEN_MAX, paceRatio } from '../social/pairSync'
 import { Ico, type Sign } from './ComparePlayerIcons'
 import type { Pen } from './DrawLayer'
+import type { Nudge, Points } from './LineUp'
+import { PLAIN, fitTwo, held as heldTo, isPlain, keepAlign, keptAlign } from './pictureAlign'
 import { HOLD_S, type Drawing, type Shape } from './drawing'
 import { gapTold } from './gapTold'
-import { LOOK, OVER, applyLook, clamp, fit, zoomAt } from './cssCompositor'
+import { LAID, LOOK, OVER, applyLook, clamp, fit, zoomAt } from './cssCompositor'
 import { ElementEngine } from './elementEngine'
 import { useFilm } from '../video/reels'
 import { SeamFilm, type FilmRef, type Film as Playing } from '../video/seam'
 import { Scrubber } from './Scrubber'
-import { LEVEL_S, type CompareClip, type CompareEngine, type Lock, type Look, type Span, type View } from './types'
+import { LEVEL_S, type Align, type CompareClip, type CompareEngine, type Lock, type Look, type Span, type View } from './types'
 import { Wipe } from './Wipe'
 import './ComparePlayer.css'
 
@@ -58,7 +64,9 @@ export interface PlayerSide {
   empty?: ComponentChildren
 }
 /** A corner: its short name ("C4"), where its tick stands, and its stretch. */
-export interface Mark { name: string; at: number; from: number; to: number }
+export interface Mark { name: string; at: number; from: number; to: number; stops?: readonly Stop[] }
+/** A place in it to freeze both at: "Brake", "Apex", "Exit", and what was measured there of either lap, '' for nothing. */
+export interface Stop { name: string; at: number; says: readonly [string, string] }
 export interface Pin { id: string; at: number; label: string; kind?: 'comment' | 'drawing' }
 export type Sound = 'off' | 'a' | 'b'
 export interface ComparePlayerProps {
@@ -67,6 +75,7 @@ export interface ComparePlayerProps {
   sync?: MutableRef<CompareEngine | null>
   window?: Span; onWindow?: (w: Span) => void
   /** Under this many ms the two are level through the window (say.ts stretchLevel). Not said: as in a slow corner. */ levelHere?: number
+  /** The part that is chosen, where the stretch played is longer than it: what is said is the part's own, as in the list beside it. d: b less a, s. */ part?: { name: string; d: number } | null
   marks?: readonly Mark[]; pins?: readonly Pin[]; onPin?: (p: Pin) => void
   view?: View; onView?: (v: View) => void
   lock?: Lock; onLock?: (l: Lock) => void
@@ -77,12 +86,14 @@ export interface ComparePlayerProps {
   drawings?: readonly Drawing[]; onSave?: (d: Drawing, text: string) => void
   look?: Partial<Look>; onLook?: (l: Look) => void; show?: Drawing | null; onDrawing?: (d: Drawing | null) => void
   actions?: ComponentChildren
+  picture?: { track: string; sample: readonly [boolean, boolean] }
   /** What the two are called on the page round it; a place in a list from 1. */
   numbers?: readonly [number, number]
 }
 
 const VIEWS = [['side', 'Side'], ['stack', 'Stack'], ['wipe', 'Wipe'], ['ghost', 'Ghost'], ['pip', 'PiP']] as const satisfies readonly (readonly [View & Sign, string])[]
 const RATES = [1, 0.5, 0.25] as const, RATE = { 1: '1×', 0.5: '½×', 0.25: '¼×' } as Record<number, string>
+const TOLD: Record<string, string> = { place: 'Both at the same place on the track', moment: 'Both start at once, at real speed: the quicker pulls away' }
 const WHOLE: Span = [0, 1], NONE: readonly never[] = []
 const KEPT = 'pacer.compare.view'
 const IDLE_MS = 2000, PRESS_MS = 320, SLIP = 7, SEAM_PX = 32
@@ -107,8 +118,8 @@ const say = (el: Element | null | undefined, s: string) => { if (el && el.textCo
 const keptView = (): View | null => { try { const v = localStorage.getItem(KEPT); return VIEWS.some(([k]) => k === v) ? (v as View) : null } catch { return null } }
 
 /** One <video>, or two for a lap that runs over into the next file; they let go of the decoder and the file as they leave the page. */
-function Film(props: { clip: CompareClip; name: string; el: FilmRef; children?: ComponentChildren }) {
-  const [bad, fail] = useState(false), { el, clip } = props, { next } = clip, one = useRef<HTMLVideoElement>(null), two = useRef<HTMLVideoElement>(null), src = useFilm(clip.url, one)
+function Film(props: { clip: CompareClip; name: string; el: FilmRef; onBad: () => void; children?: ComponentChildren }) {
+  const { el, clip } = props, { next } = clip, one = useRef<HTMLVideoElement>(null), two = useRef<HTMLVideoElement>(null), src = useFilm(clip.url, one)
   // Before the player's own effect, which gives it to the engine.
   useLayoutEffect(() => {
     const all = [one.current!, two.current].flatMap((v) => v ?? []), seam = next && two.current ? new SeamFilm([one.current!, two.current], next.at) : null
@@ -121,19 +132,21 @@ function Film(props: { clip: CompareClip; name: string; el: FilmRef; children?: 
   }, [])
   const label = `${props.name}: the lap's video`
   return (
-    <>
-      <div class="cmp-film">
-        <video disableRemotePlayback ref={one} src={src} poster={clip.poster} preload="auto" muted playsInline disablePictureInPicture aria-label={label} onError={() => fail(true)} />
-        {next ? <video disableRemotePlayback class="off" ref={two} src={next.url} preload="auto" muted playsInline disablePictureInPicture aria-hidden="true" onError={() => fail(true)} /> : null}
+    <div class="cmp-film">
+      <div class="cmp-laid">
+        <video disableRemotePlayback ref={one} src={src} poster={clip.poster} preload="auto" muted playsInline disablePictureInPicture aria-label={label} onError={props.onBad} />
+        {next ? <video disableRemotePlayback class="off" ref={two} src={next.url} preload="auto" muted playsInline disablePictureInPicture aria-hidden="true" onError={props.onBad} /> : null}
         {props.children}
       </div>
-      {bad ? <p class="cmp-bad" role="alert">This browser can't play this video.</p> : null}
-    </>
+    </div>
   )
 }
 
 export default function ComparePlayer(props: ComparePlayerProps) {
-  const { a, b, marks = NONE, pins = NONE, focus = 0, level = LEVEL_S, chrome = 'full', drawings = NONE } = props
+  // A film that cannot be played is a lap without one: the other goes on, and it can be tried again.
+  const [dead, setDead] = useState<readonly string[]>(NONE), well = (s: PlayerSide): PlayerSide => (s.clip && dead.includes(s.clip.url) ? { ...s, clip: null, empty: <div class="cmp-bad" role="alert"><p>{s.name}'s video can't be played</p><button type="button" class="cmp-t" onClick={() => setDead((d) => d.filter((u) => u !== s.clip!.url))}><Ico is="undo" />Try again</button></div> } : s)
+  const a = useMemo(() => well(props.a), [props.a, dead]), b = useMemo(() => props.b && well(props.b), [props.b, dead])
+  const { marks = NONE, pins = NONE, focus = 0, level = LEVEL_S, chrome = 'full', drawings = NONE } = props
   const phone = useQuery(PHONE), lying = useQuery(LYING), bare = chrome === 'bare'
   const [picked, setView] = useOwn<View | null>(props.view, keptView, (v) => { if (v) { try { localStorage.setItem(KEPT, v) } catch { /* no storage */ } props.onView?.(v) } })
   const [lock, setLock] = useOwn<Lock>(props.lock, 'place', props.onLock)
@@ -144,7 +157,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const [playing, setPlaying] = useState(false), [held, setHeld] = useState(false)
   const [idle, setIdle] = useState(false)
   const [full, setFull] = useState<false | 'native' | 'fixed'>(false)
-  const [axis, setAxis] = useState<'x' | 'y'>('x'), [k, setK] = useState(1)
+  const [axis, setAxis] = useState<'x' | 'y'>('x'), [k, setK] = useState(1), [own, setOwn] = useState(false), [even, setEven] = useState(false), [, drawn] = useState(0)
   const sheet = useRef<HTMLDialogElement>(null)
 
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), bar = useRef<HTMLDivElement>(null), range = useRef<HTMLInputElement>(null)
@@ -160,6 +173,12 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const wanted: View = picked ?? (phone ? (lying ? 'pip' : 'stack') : 'side')
   const view: View = !two || films || !OVER.includes(wanted) || wanted === 'pip' ? wanted : phone ? 'stack' : 'side'
   const names = [a.name, b?.name ?? ''] as const
+  // While the pictures are lined up they lie over each other, whatever the view.
+  const [lining, setLining] = useState<{ was: Align; how: 'ghost' | 'diff'; points: Points | null } | null>(null)
+  const shownView: View = lining ? (lining.points ? 'ghost' : lining.how) : view
+  /** Somewhere the second would have to run at more than twice the speed: only then is there a choice of pace. */
+  const talking = !!props.onDrawing
+  const uneven = useMemo(() => !!b && films && a.t.some((_, i) => paceRatio(a.t, b.t, i / (a.t.length - 1)) > EVEN_MAX), [a.t, b?.t, films]) && !talking
 
   // ---- what is painted at each frame ----
   const now = useRef({ props, a, b, span, playing, aim: props.at ?? span[0], seen: [props.at ?? span[0], props.at ?? span[0]] as [number, number], painted: 0 }).current
@@ -186,9 +205,12 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     // Read out when it is asked for: the bar's own words.
     r?.setAttribute('aria-valuetext', `${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)
     // How B's rate differs, a few times a second at the most: it is read, not watched.
-    const tag = chipB.current?.querySelector('.r'), v = vb.current, t = performance.now()
+    const tag = chipB.current?.querySelector('.r'), v = vb.current, t = performance.now(), slowed = chipA.current?.querySelector('.r')
     if (tag && t - now.painted > 250) {
       now.painted = t
+      // Slowed for the other's sake: its clock is then not the lap's own pace, and says so.
+      const pace = va.current && !va.current.paused && engine.current ? va.current.playbackRate / engine.current.rate : 1
+      if (slowed) say(slowed, pace < 0.98 ? `${pace.toFixed(2)}×, slower than real time` : '')
       const x = v && va.current && !va.current.paused && !v.paused ? v.playbackRate / (va.current.playbackRate || 1) : 1
       say(tag, engine.current?.lock === 'place' && films && Math.abs(x - 1) >= 0.02 ? `${x.toFixed(2)}× to stay level` : '')
     }
@@ -243,6 +265,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     e.rate = rate
     e.sound = sound
     e.lock = lock
+    e.even = even && !talking
     e.loops = loop
     e.keep(partOf(span))
     e.seek(now.aim)
@@ -265,6 +288,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   useEffect(() => { if (engine.current) engine.current.rate = rate }, [rate])
   useEffect(() => { if (engine.current) engine.current.sound = sound }, [sound])
   useEffect(() => { if (engine.current) engine.current.lock = lock }, [lock])
+  useEffect(() => { if (engine.current) engine.current.even = even && !talking }, [even, talking])
   const was = useRef<Span>(WHOLE)
   useEffect(() => {
     const e = engine.current, moved = was.current[0] !== span[0] || was.current[1] !== span[1]
@@ -284,7 +308,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
 
   // ---- the look ----
   const put = (l: Partial<Look>) => { Object.assign(look, l); if (stage.current) applyLook(stage.current, look); now.props.onLook?.(look) }
-  useLayoutEffect(() => { put({ view, wipeAxis: axis, ...(look.view === view ? {} : { pip: { ...look.pip, big: 0 as const } }) }) }, [view, axis, two])
+  useLayoutEffect(() => { put({ view: shownView, wipeAxis: axis, ...(look.view === shownView ? {} : { pip: { ...look.pip, big: 0 as const } }) }) }, [shownView, axis, two])
   useLayoutEffect(() => {
     if (!props.look) return
     const { view: _, ...l } = props.look
@@ -292,13 +316,62 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     if (l.wipeAxis) setAxis(l.wipeAxis)
     if (l.zoom) setK(l.zoom.k)
   }, [props.look])
-  const zoom = (z: Look['zoom']) => { put({ zoom: fit(z) }); if (look.zoom.k !== k) setK(look.zoom.k) }
-  const zoomBy = (by: number) => zoom(zoomAt(look.zoom, look.zoom.k * by, 0.5, 0.5))
-  const blink = (on: boolean) => { const s = stage.current; if (s) s.dataset.blink = on && OVER.includes(view) && films ? '1' : '' }
+  // Zoomed as one, unless each has its own; then a button or a key is for the picture touched last.
+  const apart = own && films && !LAID.includes(shownView), hot = useRef<0 | 1>(0)
+  const zoomOf = (i: 0 | 1): Look['zoom'] => (apart && i && look.zoomB ? look.zoomB : look.zoom)
+  const zoom = (z: Look['zoom'], i: 0 | 1 = hot.current) => { put(apart && i ? { zoomB: fit(z) } : { zoom: fit(z) }); setK(zoomOf(i).k) }
+  const zoomBy = (by: number) => { const z = zoomOf(hot.current); zoom(zoomAt(z, z.k * by, 0.5, 0.5)) }
+  const panBy = (x: number, y: number) => { const z = zoomOf(hot.current); zoom({ ...z, x: z.x + (x * 0.1) / z.k, y: z.y + (y * 0.1) / z.k }) }
+  const unlink = () => { if (talking && !own) return; put({ zoomB: own ? null : { ...look.zoom } }); hot.current = 0; setOwn(!own); setK(look.zoom.k) }
+  const touched = (i: 0 | 1) => { if (hot.current === i) return; hot.current = i; setK(zoomOf(i).k); drawn((n) => n + 1) }
+
+  // ---- lining the two up ----
+  const shapeOf = (c: CompareClip) => c.width / c.height, ratio = (a.clip ?? b?.clip) ? shapeOf((a.clip ?? b!.clip)!) : 16 / 9
+  const [Panel, setPanel] = useState<typeof import('./LineUp') | null>(null)
+  useLayoutEffect(() => {
+    setLining(null)
+    put({ align: a.clip && b?.clip && !bare ? keptAlign(a.clip.id, b.clip.id, shapeOf(a.clip), Math.abs(shapeOf(a.clip) - shapeOf(b.clip)) < 0.01) : PLAIN })
+    drawn((n) => n + 1)
+  }, [a.clip?.id, b?.clip?.id])
+  const align = (l: Align) => { put({ align: heldTo(l) }); drawn((n) => n + 1) }
+  const nudge = (n: Nudge) => {
+    const l = look.align, by = Panel!.NUDGE
+    align({ dx: l.dx + (n.x ?? 0) * by.move, dy: l.dy + (n.y ?? 0) * by.move * ratio, scale: l.scale + (n.size ?? 0) * by.size, rot: l.rot + (n.turn ?? 0) * by.turn })
+  }
+  const startLining = () => {
+    if (!films || lining || drawing || talking) return
+    release()
+    if (engine.current?.playing) engine.current.toggle()
+    const go = () => { put({ mix: 0.5 }); setLining({ was: look.align, how: 'diff', points: null }) }
+    if (Panel) go(); else import('./LineUp').then((m) => { setPanel(m); go() }, console.error)
+  }
+  /** The points are put on each picture as it is, alone. */
+  const points = (p: Points | null) => {
+    if (!lining) return
+    const n = p ? p.a.length + p.b.length : 0
+    if (p && n === 4) {
+      const l = fitTwo(p.a as [Points['a'][0], Points['a'][0]], p.b as [Points['a'][0], Points['a'][0]], ratio)
+      if (!l) return setLining({ ...lining, points: { a: [], b: [], no: true } })
+      align(l)
+      p = null
+    }
+    setLining({ ...lining, points: p })
+  }
+  const picking: 0 | 1 | null = lining?.points ? (lining.points.a.length < 2 ? 0 : 1) : null
+  useLayoutEffect(() => { stage.current!.dataset.only = picking === null ? '' : 'ab'[picking]! }, [picking])
+  const endLining = (keep: boolean) => {
+    if (!lining) return
+    if (keep) { if (a.clip && b?.clip) keepAlign(a.clip.id, b.clip.id, look.align) } else put({ align: lining.was })
+    setLining(null)
+    if (keep && !LAID.includes(view)) setView('ghost')
+  }
+  // A talk keeps the look a listener's player can show again: not the line-up at work, nor two zooms.
+  useLayoutEffect(() => { if (!talking) return; endLining(false); if (own) unlink() }, [talking])
+  const blink = (on: boolean) => { const s = stage.current; if (s) s.dataset.blink = on && OVER.includes(shownView) && films ? '1' : '' }
   const swap = () => { if (two && view !== 'wipe' && view !== 'ghost') put({ pip: { ...look.pip, big: look.pip.big ? 0 : 1 } }) }
 
   // ---- the finger and the mouse, on the pictures ----
-  const hand = useRef<{ on: Map<number, [number, number]>; kind: null | 'pan' | 'scrub' | 'seam' | 'pip' | 'hold' | 'pinch' | 'gone'; x: number; y: number; from: number; zoom: Look['zoom']; small: boolean; hold: ReturnType<typeof setTimeout> | undefined; gap: number }>({ on: new Map(), kind: null, x: 0, y: 0, from: 0, zoom: LOOK.zoom, small: false, hold: undefined, gap: 1 }).current
+  const hand = useRef<{ on: Map<number, [number, number]>; kind: null | 'align' | 'pan' | 'scrub' | 'seam' | 'pip' | 'hold' | 'pinch' | 'gone'; x: number; y: number; from: number; zoom: Look['zoom']; align: Align; small: boolean; hold: ReturnType<typeof setTimeout> | undefined; gap: number }>({ on: new Map(), kind: null, x: 0, y: 0, from: 0, zoom: LOOK.zoom, align: PLAIN, small: false, hold: undefined, gap: 1 }).current
   const picAt = (x: number, y: number) => {
     const all = [...stage.current!.querySelectorAll<HTMLElement>('.cmp-pic')].map((e) => ({ e, r: e.getBoundingClientRect() })).filter(({ r }) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
     return all.sort((p, q) => p.r.width - q.r.width)[0] ?? null
@@ -309,14 +382,15 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     hand.on.set(e.pointerId, [e.clientX, e.clientY])
     clearTimeout(hand.hold)
     const pic = picAt(e.clientX, e.clientY)
+    if (apart && pic) touched(pic.e.classList.contains('b') ? 1 : 0)
     if (hand.on.size === 2) {
       blink(false)
       const [p, q] = [...hand.on.values()] as [[number, number], [number, number]]
-      Object.assign(hand, { kind: 'pinch', gap: Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2, zoom: look.zoom })
+      Object.assign(hand, { kind: 'pinch', gap: Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2, zoom: zoomOf(hot.current), align: look.align, from: Math.atan2(q[1] - p[1], q[0] - p[0]) })
       return
     }
-    Object.assign(hand, { kind: null, x: e.clientX, y: e.clientY, from: now.aim, zoom: look.zoom, small: view === 'pip' && !!pic && pic.r.width < stage.current!.clientWidth * 0.8 })
-    if (e.pointerType !== 'mouse' && OVER.includes(view)) hand.hold = setTimeout(() => { if (hand.kind === null) { hand.kind = 'hold'; blink(true) } }, PRESS_MS)
+    Object.assign(hand, { kind: null, x: e.clientX, y: e.clientY, from: now.aim, zoom: zoomOf(hot.current), align: look.align, small: view === 'pip' && !!pic && pic.r.width < stage.current!.clientWidth * 0.8 })
+    if (e.pointerType !== 'mouse' && !lining && OVER.includes(view)) hand.hold = setTimeout(() => { if (hand.kind === null) { hand.kind = 'hold'; blink(true) } }, PRESS_MS)
   }
   const move = (e: PointerEvent) => {
     if (phone || full) wake()
@@ -326,6 +400,11 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     if (hand.kind === 'pinch') {
       const [p, q] = [...hand.on.values()] as [[number, number], [number, number]]
       if (!q) return
+      // Two fingers on the picture that is being laid: it goes with them, as large and as turned as they are.
+      if (lining && !lining.points) {
+        const l = hand.align, turn = ((Math.atan2(q[1] - p[1], q[0] - p[0]) - hand.from) * 180) / Math.PI, z = look.zoom.k
+        return align({ dx: l.dx + ((p[0] + q[0]) / 2 - hand.x) / box.width / z, dy: l.dy + ((p[1] + q[1]) / 2 - hand.y) / box.height / z, scale: (l.scale * Math.hypot(p[0] - q[0], p[1] - q[1])) / hand.gap, rot: l.rot + (((turn + 540) % 360) - 180) })
+      }
       const pic = picAt(hand.x, hand.y)?.r ?? box, z = hand.zoom, to = zoomAt(z, (z.k * Math.hypot(p[0] - q[0], p[1] - q[1])) / hand.gap, (hand.x - pic.left) / pic.width, (hand.y - pic.top) / pic.height)
       return zoom({ ...to, x: to.x - ((p[0] + q[0]) / 2 - hand.x) / pic.width / to.k, y: to.y - ((p[1] + q[1]) / 2 - hand.y) / pic.height / to.k })
     }
@@ -333,9 +412,10 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       if (Math.hypot(dx, dy) < SLIP) return
       clearTimeout(hand.hold)
       const seam = view === 'wipe' && Math.abs(axis === 'x' ? hand.x - box.left - look.wipe * box.width : hand.y - box.top - look.wipe * box.height) < SEAM_PX
-      hand.kind = seam ? 'seam' : hand.small ? 'pip' : look.zoom.k > 1 ? 'pan' : Math.abs(dx) > Math.abs(dy) ? 'scrub' : 'gone'
+      hand.kind = lining && !lining.points ? 'align' : seam && !lining ? 'seam' : hand.small ? 'pip' : hand.zoom.k > 1 ? 'pan' : lining ? 'gone' : Math.abs(dx) > Math.abs(dy) ? 'scrub' : 'gone'
       if (hand.kind !== 'gone') stage.current!.setPointerCapture(e.pointerId)
     }
+    if (hand.kind === 'align') align({ ...hand.align, dx: hand.align.dx + dx / box.width / look.zoom.k, dy: hand.align.dy + dy / box.height / look.zoom.k })
     if (hand.kind === 'seam') put({ wipe: clamp(axis === 'x' ? (e.clientX - box.left) / box.width : (e.clientY - box.top) / box.height, 0, 1) })
     if (hand.kind === 'pan') {
       const pic = picAt(hand.x, hand.y)?.r ?? box
@@ -358,19 +438,44 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       stage.current!.dataset.drag = ''
       put({ pip: { ...look.pip, corner: `${e.clientY < box.top + box.height / 2 ? 't' : 'b'}${e.clientX < box.left + box.width / 2 ? 'l' : 'r'}` as Look['pip']['corner'] } })
     }
+    if (kind === null && !off && lining) {
+      const p = lining.points, box = stage.current!.getBoundingClientRect(), z = look.zoom, at = (v: number) => Math.round(v * 1e5) / 1e5
+      if (!p) return
+      const to = [at((e.clientX - box.left) / box.width / z.k + z.x), at((e.clientY - box.top) / box.height / z.k + z.y)] as const
+      return points(p.a.length < 2 ? { a: [...p.a, to], b: [] } : { a: p.a, b: [...p.b, to] })
+    }
     if (kind === null && !off) { if (hand.small) swap(); else toggle() }
   }
   // Not passive: a pinch on a trackpad would zoom the page.
   useEffect(() => {
     const el = stage.current!, wheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey && look.zoom.k === 1 && !full) return
+      const hit = picAt(e.clientX, e.clientY)
+      if (apart && hit) touched(hit.e.classList.contains('b') ? 1 : 0)
+      const z = zoomOf(hot.current)
+      if (!e.ctrlKey && !e.metaKey && z.k === 1 && !full && !lining) return
       e.preventDefault()
-      const r = picAt(e.clientX, e.clientY)?.r ?? el.getBoundingClientRect()
-      zoom(zoomAt(look.zoom, look.zoom.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0025)), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height))
+      const by = e.deltaY || e.deltaX   // Shift turns the wheel sideways
+      if (lining && !lining.points && !e.ctrlKey && !e.metaKey) return align(e.shiftKey ? { ...look.align, rot: look.align.rot + by * 0.01 } : { ...look.align, scale: look.align.scale * Math.exp(-by * 0.0006) })
+      const r = hit?.r ?? el.getBoundingClientRect()
+      zoom(zoomAt(z, z.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0025)), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height))
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
-  }, [full, k])
+  }, [full, k, apart, lining, films])
+
+  // ---- a picture that is late: said after a moment, not at every seek ----
+  useEffect(() => {
+    const el = stage.current!, off = new AbortController(), timers = new Map<HTMLElement, ReturnType<typeof setTimeout>>()
+    const look = (e: Event) => {
+      const v = e.target as HTMLVideoElement, pic = v.closest?.<HTMLElement>('.cmp-pic')
+      if (!pic || v.classList.contains('off')) return
+      const late = !v.error && !v.ended && (v.seeking || v.readyState < 3)
+      if (!late) { clearTimeout(timers.get(pic)); timers.delete(pic); delete pic.dataset.late } else if (!timers.has(pic)) timers.set(pic, setTimeout(() => { pic.dataset.late = '1' }, 400))
+    }
+    for (const t of ['loadstart', 'waiting', 'seeking', 'stalled', 'seeked', 'canplay', 'playing', 'timeupdate', 'emptied']) el.addEventListener(t, look, { capture: true, signal: off.signal })
+    for (const v of el.querySelectorAll('video')) look({ target: v } as unknown as Event)
+    return () => { off.abort(); for (const t of timers.values()) clearTimeout(t); for (const p of el.querySelectorAll<HTMLElement>('.cmp-pic')) delete p.dataset.late }
+  }, [a.clip?.url, b?.clip?.url])
 
   // ---- controls that leave while it plays ----
   const sleep = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -411,12 +516,12 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const layer = () => (Layer ? Promise.resolve() : import('./DrawLayer').then((m) => setLayer(m)))
   useEffect(() => { if (drawings.length || props.show) void layer().catch(console.error) }, [drawings.length > 0 || !!props.show])
   const pencil = () => {
-    if (!props.onSave || drawing) return
+    if (!props.onSave || drawing || lining) return
     release()
     if (engine.current?.playing) engine.current.toggle()
     layer().then(() => setDrawing({ pen: { tool: 'pen', ink: 'white' }, shapes: [] }), console.error)
   }
-  const drawn = (): Drawing | null => {
+  const inked = (): Drawing | null => {
     if (!drawing) return null
     const layers = ([a, b] as const).flatMap((s, i) => {
       const shapes = drawing.shapes.filter((x) => x.on === i).map((x) => x.s)
@@ -425,11 +530,11 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     return layers.length ? { v: 1, at: now.aim, layers, holdS: HOLD_S } : null
   }
   const save = (text: string) => {
-    const d = drawn()
+    const d = inked()
     setDrawing(null)
     if (d) props.onSave?.(d, text)
   }
-  useEffect(() => { props.onDrawing?.(drawn()) }, [drawing?.shapes])
+  useEffect(() => { props.onDrawing?.(inked()) }, [drawing?.shapes])
   const glass = (i: 0 | 1, s: PlayerSide) => {
     if (!Layer || !s.clip) return null
     const mine = drawing?.shapes.filter((x) => x.on === i).map((x) => x.s) ?? [], theirs = (props.show === undefined ? shownDrawing : props.show)?.layers.filter((l) => l.postId === s.clip!.id).flatMap((l) => l.shapes)
@@ -444,13 +549,50 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const nextSound = () => setSound(sound === 'off' ? (a.clip ? 'a' : 'b') : sound === 'a' && b?.clip ? 'b' : 'off')
   const turnLock = () => setLock(lock === 'place' ? 'moment' : 'place')
   const pickMark = (m: Mark | undefined) => setSpan(m ? [m.from, m.to] : WHOLE)
+  const isMark = (m: Mark) => Math.abs(m.from - span[0]) < 1e-6 && Math.abs(m.to - span[1]) < 1e-6, here = wholeSpan ? -1 : marks.findIndex(isMark), stops = marks[here]?.stops ?? NONE
+  /** The corner before or after; from the whole lap, the one nearest the cursor that way. */
+  const nextMark = (by: 1 | -1) => {
+    if (!marks.length) return
+    const near = by > 0 ? marks.findIndex((m) => m.at > now.aim) : marks.filter((m) => m.at < now.aim).length - 1, to = here >= 0 ? here + by : near
+    pickMark(marks[(to + marks.length) % marks.length])
+  }
+  /** Both stand still at it. */
+  const stopAt = (s: Stop) => { if (engine.current?.playing) engine.current.toggle(); go(s.at) }
+  const nextStop = () => { if (stops.length) stopAt(stops.find((s) => s.at > now.aim + 1e-4) ?? stops[0]!) }
+  const taking = useRef(false)
+  const take = async () => {
+    const e = engine.current, { picture } = props
+    if (!picture || !film || !e || taking.current) return
+    taking.current = true
+    try {
+      release()
+      if (e.playing) e.toggle()
+      const [card, pa, pb] = await Promise.all([import('./FreezeCard'), e.still(0), e.still(1)]), [fa, fb] = now.seen, stop = stops.find((s) => Math.abs(s.at - now.aim) * lapS < 0.02)
+      const on = marks.find((m) => fa >= m.from && fa <= m.to && (here < 0 || isMark(m))), last = marks.filter((m) => m.at < fa).pop(), css = getComputedStyle(root.current!)
+      const side = (i: 0 | 1, s: PlayerSide, pic: ImageBitmap | null, f: number) => ({ name: s.name, n: numbers[i], ink: css.getPropertyValue(i ? '--c-rival' : '--c-me').trim(), sample: picture.sample[i], pic, s: atFraction(s.t, f), speed: s.speed ? atFraction(s.speed, f) : null, says: stop?.says[i] ?? '' })
+      card.freeze(root.current!, {
+        track: picture.track, where: stop ? `${marks[here]!.name} · ${stop.name}` : on ? on.name : last ? `after ${last.name}` : marks[0] ? `before ${marks[0].name}` : '', clock: lock === 'moment',
+        sides: [side(0, a, a.clip ? pa : null, fa), ...(b ? [side(1, b, b.clip ? pb : null, fb)] : [])], gap: b ? gapTold(a.t, b.t, fa, focus, level) : null, align: look.align,
+      }, view === 'wipe' || view === 'ghost' ? view : 'both')
+    } catch (e) { console.error(e) } finally { taking.current = false }
+  }
   const key = (e: KeyboardEvent) => {
     const el = e.target as HTMLElement
     if (e.defaultPrevented || e.isComposing || bare || el.closest?.('dialog') || (el.matches?.('input:not([type=range]), textarea, select, [contenteditable]'))) return
     if (e.metaKey || e.ctrlKey) return
     const { code } = e, digit = /^Digit(\d)$/.exec(code)?.[1]
-    const pan = (x: number, y: number) => zoom({ ...look.zoom, x: look.zoom.x + (x * 0.1) / look.zoom.k, y: look.zoom.y + (y * 0.1) / look.zoom.k })
+    const pan = panBy
     const act = ((): (() => void) | undefined => {
+      if (lining) {
+        const p = lining.points, by = e.shiftKey ? 5 : 1
+        if (e.key === 'Escape') return () => (p ? points(null) : endLining(false))
+        if (e.key === 'Enter') return el.closest?.('button, a') || p ? undefined : () => endLining(true)
+        const one = p || e.altKey ? undefined : ({ ArrowLeft: { x: -by }, ArrowRight: { x: by }, ArrowUp: { y: -by }, ArrowDown: { y: by }, '+': { size: 1 }, '=': { size: 1 }, '-': { size: -1 }, _: { size: -5 }, '[': { turn: -1 }, ']': { turn: 1 }, '{': { turn: -5 }, '}': { turn: 5 } } as Record<string, Nudge>)[e.key]
+        if (one) return () => nudge(one)
+        const own = ({ g: () => setLining({ ...lining, how: lining.how === 'diff' ? 'ghost' : 'diff' }), p: () => points(p ? null : { a: [], b: [] }), 0: () => align(PLAIN) } as Record<string, () => void>)[e.key.toLowerCase()]
+        if (own) return own
+        if (!e.altKey && (e.key.length === 1 ? !/[ kb,.fm]/i.test(e.key) : /^Arrow(Up|Down)$/.test(e.key))) return () => {}   // nothing else means anything here, to the page neither
+      }
       if (e.key === ' ') return el.closest?.('button, a, [role=button]') ? undefined : toggle
       if (e.key === 'Escape') return drawing ? () => setDrawing(null) : full === 'fixed' ? leave : undefined
       if (drawing) return
@@ -459,10 +601,11 @@ export default function ComparePlayer(props: ComparePlayerProps) {
         const n = e.key === 'ArrowLeft' ? -1 : 1
         return e.shiftKey ? () => go(clamp(now.aim + n / 100, span[0], span[1])) : () => step(n)
       }
-      if (digit && e.shiftKey) { const v = VIEWS[Number(digit) - 1]; return v && films ? () => setView(v[0]) : undefined }
+      if (digit && e.shiftKey) { const v = VIEWS[Number(digit) - 1]; return v && films && !lining ? () => setView(v[0]) : undefined }
       if (digit && marks.length) return digit === '0' ? () => pickMark(undefined) : marks[Number(digit) - 1] ? () => pickMark(marks[Number(digit) - 1]) : undefined
       return ({
-        k: toggle, ',': () => step(-1), '.': () => step(1), '[': () => nextRate(-1), ']': () => nextRate(1), l: () => setLoop(!loop), s: films ? turnLock : undefined, v: swap,
+        k: toggle, ',': () => step(-1), '.': () => step(1), '<': marks.length ? () => nextMark(-1) : undefined, '>': marks.length ? () => nextMark(1) : undefined, g: stops.length ? nextStop : undefined,
+        a: films ? startLining : undefined, c: props.picture && film ? () => void take() : undefined, e: uneven && lock === 'place' ? () => setEven(!even) : undefined, u: films && two && !LAID.includes(view) ? unlink : undefined, '[': () => nextRate(-1), ']': () => nextRate(1), l: () => setLoop(!loop), s: films ? turnLock : undefined, v: swap,
         m: nextSound, f: () => (full ? leave() : void enter()), b: () => blink(true), x: () => setAxis(axis === 'x' ? 'y' : 'x'), d: pencil, '+': () => zoomBy(1.5), '=': () => zoomBy(1.5), '-': () => zoomBy(1 / 1.5),
         w: films ? () => setView(VIEWS[(VIEWS.findIndex(([v]) => v === view) + 1) % VIEWS.length]![0]) : undefined,
       } as Record<string, (() => void) | undefined>)[e.key.toLowerCase()]
@@ -470,7 +613,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     if (!act) return
     e.preventDefault()
     wake()
-    if (!e.repeat || /Arrow|[,.]/.test(e.key)) act()
+    if (!e.repeat || /Arrow|[,.]/.test(e.key) || (lining && /[-+=_[\]{}]/.test(e.key))) act()
   }
   const keys = useRef(key)
   keys.current = key
@@ -486,7 +629,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
 
   // ---- the page ----
   /** Who was quicker through the stretch it keeps to, and by how much. */
-  const through = !b || wholeSpan ? 0 : atFraction(a.t, span[1]) - atFraction(a.t, span[0]) - atFraction(b.t, span[1]) + atFraction(b.t, span[0])
+  const through = !b || wholeSpan ? 0 : props.part ? -props.part.d : atFraction(a.t, span[1]) - atFraction(a.t, span[0]) - atFraction(b.t, span[1]) + atFraction(b.t, span[0])
   const quicker = 1000 * Math.abs(through) < (props.levelHere ?? 150) ? null : through < 0 ? 0 : 1
   const numbers = props.numbers ?? [1, 2]
   const chip = (i: 0 | 1, s: PlayerSide, ref: MutableRef<HTMLDivElement | null>) => (
@@ -494,8 +637,8 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       <b><i aria-hidden="true">{numbers[i]}</i>{s.name}</b>
       <span class="now" />
       {s.speed ? <span class="cmp-v"><span class="v" /> {U.speed}</span> : null}
-      {quicker === i ? <span class="cmp-won"><Ico is="check" />{Math.abs(through).toFixed(3)} s quicker here</span> : null}
-      {i ? <span class="r" /> : null}
+      {quicker === i ? <span class="cmp-won"><Ico is="check" />{Math.abs(through).toFixed(3)} s<em>quicker {props.part ? `${/ to /.test(props.part.name) ? '' : 'in '}${props.part.name}` : 'here'}</em></span> : null}
+      <span class="r" />
     </div>
   )
   const picture = (i: 0 | 1, s: PlayerSide | null, el: FilmRef, ref: MutableRef<HTMLDivElement | null>) => {
@@ -503,7 +646,8 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     if (!what || !s) return null
     return (
       <figure key={i} class={`cmp-pic ${i ? 'b' : 'a'} soc-pane`}>
-        {s.clip ? <Film key={s.clip.url} clip={s.clip} name={s.name} el={el}>{glass(i, s)}</Film> : <div class={s.empty ? 'cmp-empty' : 'cmp-slot'}>{s.empty ?? props.fallback}</div>}
+        {s.clip ? <Film key={s.clip.url} clip={s.clip} name={s.name} el={el} onBad={() => setDead((d) => (d.includes(s.clip!.url) ? d : [...d, s.clip!.url]))}>{glass(i, s)}{lining?.points && Panel ? <Panel.Dots at={i ? lining.points.b : lining.points.a} /> : null}</Film> : <div class={s.empty ? 'cmp-empty' : 'cmp-slot'}>{s.empty ?? props.fallback}</div>}
+        {s.clip ? <span class="cmp-late" role="status" aria-label={`${s.name}: loading`} /> : null}
         {chip(i, s, ref)}
       </figure>
     )
@@ -513,54 +657,70 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   )
   const seg = <T extends string | number>(label: string, all: readonly (readonly [T, string, Sign?])[], is: T, on: (v: T) => void) => (
     <div class="cmp-seg" role="group" aria-label={label}>
-      {all.map(([v, name, sign]) => <button key={v} type="button" title={sign ? name : undefined} aria-pressed={v === is} onClick={() => on(v)}>{sign ? <Ico is={sign} /> : null}{name}</button>)}
+      {all.map(([v, name, sign]) => <button key={v} type="button" title={TOLD[String(v)] ?? (sign ? name : undefined)} aria-pressed={v === is} onClick={() => on(v)}>{sign ? <Ico is={sign} /> : null}{name}</button>)}
     </div>
   )
-  const LOCKS = [['place', 'Same place'], ['moment', 'Same start']] as const
+  const LOCKS = [['place', 'Same place', 'place'], ['moment', 'Race', 'race']] as const
   const views = films ? seg('View', VIEWS.map(([v, n]) => [v, n, v] as const), view as (typeof VIEWS)[number][0], setView) : two ? seg('View', VIEWS.filter(([v]) => v === 'side' || v === 'stack' || v === 'pip').map(([v, n]) => [v, n, v] as const), view as 'side', setView) : null
-  const tune = !two ? null : view === 'ghost' && films ? (
+  const lineUp = <button type="button" class="cmp-t" title="Key A" disabled={talking} onClick={startLining}><Ico is="lineup" />Line up</button>
+  const tune = !two || lining ? null : view === 'ghost' && films ? (
     <div class="cmp-tune">
       <label><span>{names[0]}</span><input type="range" min="0" max="1" step="0.01" defaultValue={String(look.mix)} aria-label={`Mix: ${names[0]} to ${names[1]}`} onKeyDown={(e) => { if (e.key.startsWith('Arrow')) e.stopPropagation() }} onInput={(e) => put({ mix: Number(e.currentTarget.value) })} /><span>{names[1]}</span></label>
-      <button type="button" class="cmp-t" title="Key B" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); blink(true) }} onPointerUp={() => blink(false)} onPointerCancel={() => blink(false)}
-        onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); blink(true) } }} onKeyUp={() => blink(false)} onContextMenu={(e) => e.preventDefault()}>Hold for {names[1]}</button>
+      <button type="button" class="cmp-t" title="Key B" aria-label={`Hold for ${names[1]}`} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); blink(true) }} onPointerUp={() => blink(false)} onPointerCancel={() => blink(false)}
+        onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); blink(true) } }} onKeyUp={() => blink(false)} onContextMenu={(e) => e.preventDefault()}>{phone ? <Ico is="ghost" /> : <>Hold for {names[1]}</>}</button>
+      {lineUp}
     </div>
   ) : view === 'wipe' && films ? (
-    <div class="cmp-tune"><button type="button" class="cmp-t" onClick={() => setAxis(axis === 'x' ? 'y' : 'x')}><Ico is="turn" />Turn</button><button type="button" class="cmp-t" onClick={() => { put({ wipe: 0.5 }); stage.current?.querySelector('.cmp-wiper')?.setAttribute('aria-valuenow', '50') }}>Centre</button></div>
+    <div class="cmp-tune"><button type="button" class="cmp-t" onClick={() => setAxis(axis === 'x' ? 'y' : 'x')}><Ico is="turn" />Turn</button><button type="button" class="cmp-t" onClick={() => { put({ wipe: 0.5 }); stage.current?.querySelector('.cmp-wiper')?.setAttribute('aria-valuenow', '50') }}>Centre</button>{lineUp}</div>
   ) : view !== 'wipe' && view !== 'ghost' && !phone ? <div class="cmp-tune"><button type="button" class="cmp-t" title="Key V" onClick={swap}><Ico is="swap" />Swap</button></div> : null
   const zooms = (
-    <div class="cmp-zoom" role="group" aria-label="Zoom">
+    <div class="cmp-zoom" role="group" aria-label={apart ? `Zoom of ${names[hot.current]}'s picture` : 'Zoom'}>
+      {two && films && !LAID.includes(view) ? button('chain', 'Zoom both as one', unlink, { pressed: !own, disabled: talking }) : null}
       {button('minus', 'Zoom out', () => zoomBy(1 / 1.5), { disabled: k <= 1 })}
       <button type="button" class="cmp-t" aria-label={`Zoom ${k.toFixed(1)} times; back to 1`} disabled={k <= 1} onClick={() => zoom(LOOK.zoom)}>{k.toFixed(1)}×</button>
       {button('plus', 'Zoom in', () => zoomBy(1.5), { disabled: k >= 4 })}
     </div>
   )
-  const ratio = (a.clip ?? b?.clip) ? (a.clip ?? b!.clip!).width / (a.clip ?? b!.clip!).height : 16 / 9
+  const pads = k > 1 ? <div class="cmp-pan" data-at={apart && hot.current ? 'b' : undefined} role="group" aria-label="Move the zoomed picture">{([['left', -1, 0], ['up', 0, -1], ['down', 0, 1], ['right', 1, 0]] as const).map(([is, x, y]) => <span key={is}>{button(is, `Look ${is}`, () => panBy(x, y))}</span>)}</div> : null
+  const corner = marks.length && !drawing && !lining ? (
+    <div class="cmp-nav" role="group" aria-label="Corner">
+      {button('left', 'Corner before', () => nextMark(-1))}
+      <button type="button" class="cmp-t" disabled={wholeSpan} title="Whole lap" aria-label={wholeSpan ? 'Whole lap' : `${marks[here]?.name ?? 'A part'}; back to the whole lap`} onClick={() => pickMark(undefined)}>{wholeSpan ? 'Lap' : marks[here]?.name ?? 'Part'}</button>
+      {button('right', 'Next corner', () => nextMark(1))}
+    </div>
+  ) : null
+  const halts = stops.length ? <div class="cmp-seg cmp-stops" role="group" aria-label={`Stop in ${marks[here]!.name}`}>{stops.map((s) => <button key={s.name} type="button" title={[`Stop both here`, ...s.says.flatMap((x, i) => (x ? [`${names[i]}: ${x}`] : []))].join('\n')} onClick={() => stopAt(s)}>{s.name}</button>)}</div> : null
+  const film = !!(a.clip || b?.clip)
+  const shot = props.picture && film ? button('camera', 'Save a picture', () => void take()) : null
   useLayoutEffect(() => { stage.current!.style.setProperty('--ar', String(ratio)) }, [ratio])
   const allPins = useMemo((): Pin[] => [...pins, ...placed.map(({ at }, i) => ({ id: `drawing-${i}`, at, label: `Drawing ${i + 1}`, kind: 'drawing' as const }))], [pins, placed])
   const on = playing || held
-  const film = !!(a.clip || b?.clip)
   return (
     <div ref={root} class="cmp" tabIndex={-1} role="group" aria-label={b ? `${names[0]} and ${names[1]}, compared` : `${names[0]}'s lap`} data-full={full || undefined} data-phone={phone || undefined} data-bare={bare || undefined}
-      data-idle={(idle && playing && !drawing) || undefined} data-on={on || undefined} onPointerMove={full ? wake : undefined} onFocusIn={() => wake()}>
-      {bare ? null : <div class="cmp-top">{phone ? null : views}{tune}<span class="cmp-gap" />{phone ? null : zooms}{props.actions}</div>}
+      data-idle={(idle && playing && !drawing && !lining) || undefined} data-lining={lining ? (lining.points ? 'points' : 'hand') : undefined} data-on={on || undefined} onPointerMove={full ? wake : undefined} onFocusIn={() => wake()}>
+      {bare ? null : <div class="cmp-top">{phone || lining ? null : views}{phone ? null : tune}<span class="cmp-gap" />{phone ? null : zooms}{props.actions}</div>}
       <div class="cmp-view">
         <div ref={stage} class="cmp-stage" data-n={two ? 2 : 1} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           {picture(0, a, va, chipA)}
           {picture(1, b, vb, chipB)}
-          {two && films && view === 'wipe' ? <Wipe axis={axis} at={() => look.wipe} onAt={(wipe) => put({ wipe })} names={names} /> : null}
+          {two && films && view === 'wipe' && !lining ? <Wipe axis={axis} at={() => look.wipe} onAt={(wipe) => put({ wipe })} names={names} /> : null}
           {b ? <div ref={pill} class="cmp-delta"><i aria-hidden="true" /><b /><small /></div> : null}
-          {props.sameCamera === false && films && (view === 'wipe' || view === 'ghost') ? <span class="cmp-note">Different cameras</span> : null}
+          {lining || held || !films ? null : lock === 'moment' ? <span class="cmp-note">Race: same clock</span>
+            : props.sameCamera === false && LAID.includes(view) && isPlain(look.align) ? (bare ? <span class="cmp-note">Different cameras</span> : <button type="button" class="cmp-note" disabled={talking} onClick={startLining}>Different cameras: line up</button>) : null}
+          {phone || bare || lining ? null : pads}
           {held ? <span class="cmp-held"><Ico is="pause" />Held</span> : null}
-          {on || drawing || (!phone && !bare) ? null : <span class="cmp-big" aria-hidden="true"><Ico is="play" /></span>}
+          {on || drawing || lining || (!phone && !bare) ? null : <span class="cmp-big" aria-hidden="true"><Ico is="play" /></span>}
         </div>
       </div>
       {bare ? null : (
         <div class="cmp-bar">
-          <Scrubber root={bar} input={range} span={span} marks={marks} pins={allPins} ta={focus && b ? b.t : a.t} tb={b ? (focus ? a.t : b.t) : null} level={level} disabled={false}
+          <Scrubber root={bar} input={range} span={span} marks={marks} pins={allPins} ta={focus && b ? b.t : a.t} tb={b ? (focus ? a.t : b.t) : null} level={level} disabled={false} films={bare ? null : [a.clip, b?.clip ?? null]}
             label={b ? 'Place on the lap, both videos' : 'Place on the lap'} onAt={go} onPin={(p) => { go(p.at); if (p.kind !== 'drawing') props.onPin?.(p) }} />
           {drawing && Layer ? (
             <Layer.DrawTools pen={drawing.pen} onPen={(pen) => setDrawing({ ...drawing, pen })} names={[names[0], names[1] || '2']} count={drawing.shapes.length} onUndo={() => setDrawing({ ...drawing, shapes: drawing.shapes.slice(0, -1) })}
               onClear={() => setDrawing({ ...drawing, shapes: [] })} onCancel={() => setDrawing(null)} onSave={save} />
+          ) : lining && Panel ? (
+            <Panel.LineUp names={[names[0], names[1]]} align={look.align} how={lining.how} points={lining.points} onHow={(how) => setLining({ ...lining, how })} onNudge={nudge} onPoints={points} onReset={() => align(PLAIN)} onCancel={() => endLining(false)} onDone={() => endLining(true)} />
           ) : (
             <div class="cmp-controls">
               {button('back', 'One frame back', () => step(-1))}
@@ -570,19 +730,23 @@ export default function ComparePlayer(props: ComparePlayerProps) {
                 : seg('Playback speed', RATES.map((r) => [r, RATE[r]!] as const), rate as 1, setRate)}
               {button('loop', 'Loop', () => setLoop(!loop), { pressed: loop })}
               {!phone && films ? seg('Lock', LOCKS, lock, setLock) : null}
+              {!phone && uneven && lock === 'place' ? button('even', `Even pace: ${names[0]} slows down where ${names[1]} would run at more than twice the speed`, () => setEven(!even), { pressed: even }) : null}
+              {phone ? null : <>{corner}{halts}</>}
               <span class="cmp-gap" />
+              {phone ? null : shot}
               {!phone && props.onSave && film ? button('draw', 'Draw on the picture', pencil) : null}
               {phone && two ? button(view as Sign, 'View and options', () => sheet.current?.showModal()) : null}
               {film ? button(sound === 'off' ? 'off' : 'sound', `Sound: ${sound === 'off' ? 'off' : sound === 'a' ? names[0] : names[1]}`, nextSound, { tag: sound === 'off' ? undefined : String(numbers[sound === 'a' ? 0 : 1]), ink: sound }) : null}
               {button(full ? 'small' : 'full', full ? 'Leave full screen' : 'Full screen', () => (full ? leave() : void enter()))}
             </div>
           )}
+          {phone && !drawing && !lining && (corner || shot || (tune && LAID.includes(view))) ? <div class="cmp-under">{corner}{halts}{shot}{LAID.includes(view) ? tune : null}</div> : null}
         </div>
       )}
-      {marks.length && !bare && !drawing ? (
+      {marks.length && !bare && !drawing && !lining ? (
         <div class="cmp-parts" role="group" aria-label="Part of the lap">
           <button type="button" aria-pressed={wholeSpan} onClick={() => pickMark(undefined)}>Whole lap</button>
-          {marks.map((m) => <button key={m.name} type="button" aria-pressed={Math.abs(m.from - span[0]) < 1e-6 && Math.abs(m.to - span[1]) < 1e-6} onClick={() => pickMark(m)}>{m.name}</button>)}
+          {marks.map((m) => <button key={m.name} type="button" aria-pressed={isMark(m)} onClick={() => pickMark(m)}>{m.name}</button>)}
         </div>
       ) : null}
       {phone && two ? (
@@ -596,7 +760,10 @@ export default function ComparePlayer(props: ComparePlayerProps) {
               ))}
             </div>
             {films ? <div class="cmp-line"><span>Videos</span>{seg('Lock', LOCKS, lock, setLock)}</div> : null}
+            {uneven && lock === 'place' ? <div class="cmp-line"><span>Even pace<small>{names[0]} slows down where {names[1]} would run at over 2×</small></span>{button('even', 'Even pace', () => setEven(!even), { pressed: even })}</div> : null}
+            {films ? <div class="cmp-line"><span>Line up the pictures</span>{button('lineup', 'Line up the pictures', () => { sheet.current?.close(); startLining() }, { disabled: talking })}</div> : null}
             <div class="cmp-line"><span>Zoom</span>{zooms}</div>
+            {pads ? <div class="cmp-line"><span>Move</span>{pads}</div> : null}
             {view !== 'wipe' && view !== 'ghost' ? <div class="cmp-line"><span>Swap the pictures</span>{button('swap', 'Swap the pictures', swap)}</div> : null}
             {props.onSave && film ? <button type="button" class="cmp-t wide" onClick={() => { sheet.current?.close(); pencil() }}><Ico is="draw" />Draw on the picture</button> : null}
           </div>

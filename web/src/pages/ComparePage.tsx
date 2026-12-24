@@ -12,7 +12,7 @@ import { besides, fits, outlineFor, remember, slotOf, telemetryFor } from '../co
 import { openTalk } from '../talk/live'
 import { noteCompared } from '../messages/compared'
 import { Share, Tray, attachOf, post } from '../compare/Tray'
-import type { Channel, Lock } from '../compare/types'
+import type { Channel, Lock, View } from '../compare/types'
 import { WHOLE, held } from '../compare/chartDraw'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { openSheet } from '../kit/Sheet'
@@ -23,6 +23,7 @@ import { Later } from '../social/ui'
 import type { PageProps } from './index'
 import '../compare/Compare.css'
 
+const VIEWS: readonly View[] = ['side', 'stack', 'wipe', 'ghost', 'pip']
 export default function ComparePage({ args, q }: PageProps) {
   useEffect(() => { if (!args.length) { document.title = 'Compare — Pacer'; document.querySelector<HTMLElement>('.cv h1')?.focus({ preventScroll: true }) } }, [args.length])
   return args.length ? <Loaded args={args} q={q} /> : <CompareStart />
@@ -59,7 +60,7 @@ function Loaded({ args, q }: PageProps) {
       if (at > 0) st.moveTo(at > 1 ? at / m : at)
       const w = p.get('w')?.split('-').map(Number), ch = p.get('ch')?.split('.') as Channel[] | undefined
       if (w?.length === 2 && w.every(Number.isFinite) && !st.wanted) { const s = held([w[0]!, w[1]!]); st.set({ window: s, stretch: s }) }
-      st.set({ sync: (p.get('sync') === 'moment' ? 'moment' : 'place') satisfies Lock, ...(ch?.length ? { channels: ch } : {}), ...(p.get('r') === '0.5' || p.get('r') === '0.25' ? { rate: Number(p.get('r')) } : {}) })
+      st.set({ sync: (p.get('sync') === 'moment' ? 'moment' : 'place') satisfies Lock, ...(ch?.length ? { channels: ch } : {}), ...(VIEWS.includes(p.get('v') as View) ? { view: p.get('v') as View } : {}), ...(p.get('r') === '0.5' || p.get('r') === '0.25' ? { rate: Number(p.get('r')) } : {}) })
       say('ready')
     })()
     return () => { live = false }
@@ -74,7 +75,8 @@ const Waiting = () => (
 )
 
 const friend = () => import('../friends/StudioHead')
-const phone = matchMedia('(max-width: 767px)'), small = matchMedia('(max-width: 1179px)')
+// A phone on its side is one still: the page is not made anew under a lap that plays.
+const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)')
 function useMedia(m: MediaQueryList): boolean {
   const [on, set] = useState(m.matches)
   useEffect(() => { const f = () => set(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [m])
@@ -92,7 +94,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
     // A list has a lap without its film's address.
     for (const x of slots) if (!x.local && !x.whole) void api.post(x.key).then((p) => { if (live) st.update(x.key, { post: p, whole: true }) }, () => {})
     remember(slots.map((x) => x.key))
-    document.title = `${slots.map((x) => nameIn(slots, x)).join(' v ')} — Pacer`
+    document.title = `${slots.map((x) => nameIn(slots, x, slots[st.s.focus])).join(' v ')} — Pacer`
     return () => { live = false }
   }, [ids])
   // Another page's "Post analysis" leads here with `?post`.
@@ -154,6 +156,7 @@ function useAddress(st: Studio): void {
       if (s.focus > 0 && s.focus !== (usual > 0 ? usual : 1)) p.set('f', String(s.focus))
       if (!part && s.window !== WHOLE && s.window[1] - s.window[0] < 0.999) p.set('w', s.window.map((x) => x.toFixed(3)).join('-'))
       if (s.sync === 'moment') p.set('sync', 'moment')
+      if (s.view) p.set('v', s.view)
       if (s.rate !== 1 && s.rate < 1 && !part) p.set('r', String(s.rate))
       const q = p.toString(), href = to.compare(...s.slots.map((x) => x.key)) + (q && `?${q}`)
       if (/^#\/(compare\/|lap\/[^/]+\/vs\/)/.test(location.hash) && location.hash !== href) history.replaceState(history.state, '', href)
@@ -165,7 +168,7 @@ function useAddress(st: Studio): void {
   }, [st])
 }
 
-const KEYS = [['Space', 'Play or pause'], ['← →', 'One frame; with Shift 1 % of the lap'], ['↓ ↑', 'Next or previous loss'], ['1 – 9', 'That corner; 0 the whole lap'], ['L', 'Loop'], ['[ ]', 'Slower or faster'], ['S', 'Same place or same start'], ['R', 'Race'], ['V', 'Swap the videos'], ['W', 'Next view'], ['M', 'Sound'], ['F', 'Full screen'], ['Esc', 'The whole lap']] as const
+const KEYS = [['Space', 'Play or pause'], ['← →', 'One frame; with Shift 1 % of the lap'], ['↓ ↑', 'Next or previous loss'], ['1 – 9', 'That corner; 0 the whole lap'], ['L', 'Loop'], ['[ ]', 'Slower or faster'], ['< >', 'Corner before or after'], ['G', 'Brake point, apex, exit of the corner'], ['S', 'Same place or race'], ['R', 'Race the whole lap'], ['V', 'Swap the videos'], ['W', 'Next view'], ['A', 'Line up the pictures'], ['+ −', 'Zoom; Alt and arrows move it, U each its own'], ['C', 'Save a picture'], ['M', 'Sound'], ['F', 'Full screen'], ['Esc', 'The whole lap']] as const
 /** The page's own keys; the player has the rest (ComparePlayer.tsx). */
 function useKeys(st: Studio): void {
   useEffect(() => {

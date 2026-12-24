@@ -33,7 +33,8 @@ export default defineConfig({
     modulePreload: { polyfill: false },
   },
   // The scan worker imports modules; an ES-module worker keeps its chunks shared and small.
-  worker: { format: 'es' },
+  // mediabunny by its name: the service worker may do without it (sw-plugin.mjs).
+  worker: { format: 'es', rollupOptions: { output: { manualChunks: (id) => (id.includes('/mediabunny/') ? 'mediabunny.worker' : undefined) } } },
   server: { headers: isolation },
   preview: { headers: isolation },
 })
