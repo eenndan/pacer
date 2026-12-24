@@ -165,17 +165,12 @@ export default function GMeterPanel(props: { session: Session; lapN?: number; ma
   const g = s.g
   const selected = useStore((st) => st.selectedLapN), lapN = props.lapN ?? selected
   const marker = props.marker ?? gMarker, place = props.at ?? markerIdx
-  const [open, setOpen] = useState(!!props.open)
+  const [open, setOpen] = useState(props.open ?? true)
   const summary = useRef<HTMLSpanElement>(null)
   const two = useStore((st) => st.paneB), b = props.lapN === undefined && two ? two : null
 
   if (!g) return null
-  return (
-    <details class="where gmeter" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary>
-        <span class="where-title">g-meter</span>
-        <span class="where-head" ref={summary}>{g.source === 'gps' ? 'from the GPS trajectory' : 'from the accelerometer'}</span>
-      </summary>
+  const body = <>
       <div class="where-body gmeter-body">
         <Circle s={s} g={g} lapN={lapN} marker={marker} place={place} open={open} summary={summary} name={b ? `Lap ${lapN}` : undefined} />
       </div>
@@ -184,6 +179,16 @@ export default function GMeterPanel(props: { session: Session; lapN?: number; ma
           <Circle key={b.s.key} s={b.s} g={b.s.g} lapN={b.n} marker={b.marker} place={b.at} open name={b.s === s ? `Lap ${b.n}, the second video` : `Reference lap ${b.n}`} />
         </div>
       ) : null}
+  </>
+  // WEB-209: on the analysis page it is a part of Stats ▸ Driving, there while that is open
+  if (props.open === undefined) return <div class="gmeter">{body}</div>
+  return (
+    <details class="where gmeter" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary>
+        <span class="where-title">g-meter</span>
+        <span class="where-head" ref={summary}>{g.source === 'gps' ? 'from the GPS trajectory' : 'from the accelerometer'}</span>
+      </summary>
+      {body}
     </details>
   )
 }
