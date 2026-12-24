@@ -856,7 +856,8 @@ const WALKS = {
           const range = document.createRange(); range.selectNodeContents(n)
           const t = range.getBoundingClientRect()
           if (t.width < 2) continue
-          for (let x = e; x && x !== document.body; x = x.parentElement) {
+          for (let x = e; x; x = x.parentElement) {
+            if (x === document.body) { if (t.right > innerWidth + 2 || t.left < -2) out.push(`"${n.data.trim().slice(0, 30)}" lies beyond the edge of the screen`); break }
             const c = getComputedStyle(x), b = x.getBoundingClientRect()
             if (c.position === 'fixed' || b.width < 2 || /auto|scroll/.test(c.overflowX + c.overflowY)) break   // it scrolls, or it is for a screen reader
             if (/hidden|clip/.test(c.overflowX) && (t.right > b.right + 2 || t.left < b.left - 2)) { out.push(`"${n.data.trim().slice(0, 30)}" is cut by ${x.className}`); break }

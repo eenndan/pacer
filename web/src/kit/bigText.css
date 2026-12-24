@@ -4,12 +4,12 @@
 
 /* ---- the kit ---- */
 :root[data-big] :is(h1, h2, h3, .k-title, .k-head) { overflow-wrap: break-word; }
-:root[data-big] :has(> :is(h1, h2):first-child) { flex-wrap: wrap; }
+:root[data-big] header:has(> :is(h1, h2):first-child) { flex-wrap: wrap; }
 :root[data-big] :is(.k-btn, .k-chip:not(.tag), .row button, .home #see) { white-space: normal; text-align: center; padding-block: 4px; }
 :root[data-big] :is(.k-seg) { display: flex; flex-wrap: wrap; } :root[data-big] .k-seg > .k-seg-on { display: none; }
 :root[data-big] .k-seg > :is(button, a) { flex: 1 1 auto; } :root[data-big] .k-seg > :is([aria-checked=true], [aria-current]) { background: var(--sf3); }
 :root[data-big][data-theme=light] .k-seg:not([data-theme=dark] *) > :is([aria-checked=true], [aria-current]) { background: #fff; }
-:root[data-big] :is(#nav, #topbar) :is(.activity, .messages).new::before { height: auto; min-width: calc(16px + var(--up)); border-radius: 99px; }
+:root[data-big] :is(#nav, #topbar) :is(.activity, .messages).new::before { height: auto; min-width: calc(16px + var(--up)); border-radius: 99px; font-size: 9px; line-height: 13px; }
 
 /* ---- Home, stories ---- */
 :root[data-big] :is(.fd-hot, .st-row, .st-kept) { height: auto; } :root[data-big] .fd-hot { min-height: 108px; } :root[data-big] .st-row { padding-bottom: 4px; } :root[data-big] .st-kept { min-height: 104px; } :root[data-big] .st-beside-in { padding: 0 var(--s2); text-align: center; } :root[data-big] .st-row > li { width: calc(76px + var(--up) * 1.5); }
@@ -89,5 +89,5 @@
   :root[data-big] .vs2-duel { grid-template-columns: minmax(0, 1fr); justify-items: start; } :root[data-big] .vs2-side.b { align-items: flex-start; text-align: left; }
   :root[data-big] .bd-row { grid-template-columns: 26px 40px minmax(0, 1fr) 20px; } :root[data-big] .bd-row .bd-fig { grid-column: 3; grid-row: 2; align-items: flex-start; }
   :root[data-big] .cb-day .bd-art { aspect-ratio: auto; height: 260px; } :root[data-big] .cmp-tick > span { font-size: 9px; } :root[data-big] .an-start { font-size: 12px; padding-inline: 12px; }
-  :root[data-big] .big .cv-side .k-time { font-size: 18px; } :root[data-big] .vs2 > header { gap: 4px; } :root[data-big] .vs2-face b { font-size: 13px; } :root[data-big] .w-tabs { gap: 12px; } :root[data-big] .w-tabs button { font-size: 13px; }
+  :root[data-big] .big .cv-side .k-time { font-size: 18px; } :root[data-big] .cs-lap .fig .k-time { font-size: 11px; } :root[data-big] .vs2 > header { gap: 4px; } :root[data-big] .vs2-face b { font-size: 13px; } :root[data-big] .w-tabs { gap: 12px; } :root[data-big] .w-tabs button { font-size: 13px; }
 }
