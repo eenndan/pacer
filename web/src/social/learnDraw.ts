@@ -8,7 +8,7 @@ import { M } from './draw'
 import type { CornerRow } from './learn'
 import { atFraction } from './maths'
 
-const PAD = 26
+const PAD = 44
 export interface Shown { a: LapTrace; b: LapTrace | null; offset: [number, number]; part: Stretch; row: CornerRow; at: number; notes: number[] }
 
 /** This lap solid, the reader's dashed, as on the chart; the lap before and after the stretch faint. */
@@ -28,13 +28,13 @@ export function drawStretch(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize,
   ctx.lineWidth = 2
   for (const l of laps) line(l, 0, 1)
   // The corner itself, under its two lines.
-  ctx.lineWidth = 16
+  ctx.lineWidth = 34
   ctx.strokeStyle = 'rgba(138, 144, 153, 0.16)'
   line(a, row.enter, row.exit)
-  const colour = (l: LapTrace) => (l === a ? THEME.accent : THEME.secondary)
+  const colour = (l: LapTrace) => (l === a ? '#ff7a1a' : '#35c8ff')   // --me and --rival, on the picture's own dark
   for (const l of [...laps].reverse()) {
     ctx.strokeStyle = colour(l)
-    ctx.lineWidth = l === a ? 3.5 : 2.5
+    ctx.lineWidth = l === a ? 5 : 3.5
     ctx.setLineDash(l === a ? [] : [7, 6])
     line(l, from, to)
   }
@@ -66,9 +66,9 @@ export function drawStretch(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize,
   for (const l of [...laps].reverse()) {
     const [x, y] = px(place(l, at))
     ctx.fillStyle = 'rgba(8, 10, 12, 0.7)'
-    ctx.beginPath(); ctx.arc(x, y, l === a ? 8 : 6.5, 0, 2 * Math.PI); ctx.fill()
-    ctx.fillStyle = l === a ? THEME.marker : THEME.secondary
-    ctx.beginPath(); ctx.arc(x, y, l === a ? 5 : 4, 0, 2 * Math.PI); ctx.fill()
+    ctx.beginPath(); ctx.arc(x, y, l === a ? 11 : 10, 0, 2 * Math.PI); ctx.fill()
+    ctx.fillStyle = colour(l)
+    ctx.beginPath(); ctx.arc(x, y, l === a ? 8 : 7, 0, 2 * Math.PI); ctx.fill()
   }
 }
 
