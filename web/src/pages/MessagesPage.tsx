@@ -1,7 +1,35 @@
-// A stub (WEB-204): its owner replaces this file.
-import { Heading } from '../social/ui'
+// Messages (WEB-220): the conversations and the open one beside them; on a phone one of the two.
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { Icon } from '../kit/Icon'
+import { asMe } from '../community/actions'
+import { MESSAGES, threads } from '../community/api/messages'
+import { reader } from '../community/reader'
+import { useLive } from '../community/use'
+import Chat from '../messages/Chat'
+import { newMessage } from '../messages/NewMessage'
+import { Threads } from '../messages/Threads'
+import '../messages/messages.css'
 import type { PageProps } from './index'
 
-export default function MessagesPage(_: PageProps) {
-  return <header class="soc-head"><Heading title="Messages" /></header>
+export default function MessagesPage({ args }: PageProps) {
+  const id = args[0] ?? null, live = useLive(async () => { const [t, r] = await Promise.all([threads(), reader()]); return { all: t.items, me: !!r.me } }, [], MESSAGES)
+  const box = useRef<HTMLDivElement>(null), [, tick] = useState(0)
+  const write = (from: HTMLElement) => void asMe(from, () => newMessage())
+  // "5 min" grows old.
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 60_000); return () => clearInterval(t) }, [])
+  // The page is as high as what the phone's keyboard leaves, and where it leaves it.
+  useEffect(() => {
+    const v = visualViewport, b = box.current!
+    if (!v) return
+    const fit = () => { const kb = innerHeight - v.height > 120; b.classList.toggle('kb', kb); b.style.setProperty('--vh', `${v.height}px`); b.style.setProperty('--vt', `${v.offsetTop}px`) }
+    v.addEventListener('resize', fit)
+    v.addEventListener('scroll', fit)
+    return () => { v.removeEventListener('resize', fit); v.removeEventListener('scroll', fit) }
+  }, [])
+  return (
+    <div ref={box} class={`ms ${id ? 'open' : ''}`}>
+      <Threads all={live.data?.all ?? null} error={live.error} retry={live.retry} open={id} signedIn={live.data?.me ?? null} onNew={write} onJoin={() => void asMe(box.current!, () => live.retry())} />
+      {id ? <Chat key={id} id={id} /> : <section class="ms-chat none"><div class="ms-idle"><Icon name="paper-plane-tilt" size={56} /><p class="k-head">Your messages</p><button type="button" class="k-btn primary" onClick={(e) => write(e.currentTarget)}>Write to a driver</button></div></section>}
+    </div>
+  )
 }

@@ -1,0 +1,16 @@
+.pp { display: flex; flex-direction: column; min-height: 0; }
+.pp-find { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-m); background: var(--sf2); color: var(--fg-3); }
+.pp-find input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--fg); font-size: 16px; outline: none; } .pp-find:focus-within { box-shadow: inset 0 0 0 2px var(--flame-t); }
+.pp-find input::placeholder { color: var(--fg-3); }
+.pp-picked { display: flex; gap: var(--s2); padding-top: var(--s3); overflow-x: auto; scrollbar-width: none; }
+.pp-one { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 10px 0 6px; border: 0; border-radius: 999px; background: var(--sf3); color: var(--fg); font-size: 14px; font-weight: 600; }
+.pp-list { padding: var(--s2) 0; }
+.pp-row { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 60px; padding: 0 var(--s2); border: 0; border-radius: var(--r-m); background: none; color: var(--fg); text-align: left; font-size: 15px; }
+@media (hover: hover) { button.pp-row:hover:not(:disabled) { background: var(--sf2); } }
+.pp-row:disabled { opacity: .5; }
+.pp-who { flex: 1; min-width: 0; display: flex; flex-direction: column; } .pp-who b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-tick { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--hair-2); }
+[aria-pressed=true] > .pp-tick { background: var(--flame); color: var(--on-flame); box-shadow: none; }
+.pp-none { padding: var(--s5); text-align: center; margin: 0; }
+.lr { min-height: 72px; } .lr-art { position: relative; flex: none; width: 56px; height: 56px; } .lr-art > .k-art { width: 100%; height: 100%; border-radius: var(--r-m); overflow: hidden; } .lr-art > .k-av { position: absolute; right: -6px; bottom: -4px; box-shadow: 0 0 0 2px var(--bg); border-radius: 50%; }
+.pp-tick b { font-size: 13px; }

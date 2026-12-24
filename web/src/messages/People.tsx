@@ -1,0 +1,45 @@
+// Choosing whom to write to, or whom to ask (WEB-220): those written to last, then those I follow, then everyone; found by a word of the name.
+import { useEffect, useMemo, useState } from 'preact/hooks'
+import { Avatar } from '../kit/Avatar'
+import { Icon } from '../kit/Icon'
+import { Skeleton } from '../kit/controls'
+import { reader } from '../community/reader'
+import { threads } from '../community/api/messages'
+import type { User } from '../community/types'
+import { matches } from '../social/maths'
+import './people.css'
+
+async function everyone(): Promise<{ user: User; line: string }[]> {
+  const [r, t] = await Promise.all([reader(), threads().catch(() => ({ items: [] }))])
+  const last = new Map(t.items.filter((x) => x.people.length === 1 && !x.request).map((x, i) => [x.people[0]!.id, i]))
+  const follows = (u: User) => r.follows(r.id, u.id), rank = (u: User) => (last.has(u.id) ? last.get(u.id)! : follows(u) ? 100 : 200)
+  return r.people.filter((u) => u.id !== r.id && !r.blocked(u.id)).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((user) => ({ user, line: `@${user.handle}${user.vehicleClass ? ` · ${user.vehicleClass}` : ''}` }))
+}
+
+/** `picked`: handles. `max`: so many at most. `only`: these alone may be picked, with the reason for the others. */
+export function People(props: { picked: readonly string[]; onPick: (handles: string[]) => void; max: number; only?: (u: User) => string | null; class?: string }) {
+  const [all, set] = useState<{ user: User; line: string }[] | null>(null), [q, ask] = useState('')
+  useEffect(() => { void everyone().then(set, () => set([])) }, [])
+  const { picked, max } = props
+  const shown = useMemo(() => (all ?? []).filter(({ user: u }) => !q.trim() || matches(u.name, q) >= 0 || matches(u.handle, q) >= 0), [all, q])
+  const toggle = (h: string) => props.onPick(picked.includes(h) ? picked.filter((x) => x !== h) : max === 1 ? [h] : [...picked, h].slice(0, max))
+  return (
+    <div class={`pp ${props.class ?? ''}`}>
+      <label class="pp-find"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Search drivers" aria-label="Search drivers" autocomplete="off" value={q} onInput={(e) => ask(e.currentTarget.value)} /></label>
+      {picked.length && max > 1 ? <div class="pp-picked" aria-label="Chosen">{picked.map((h) => { const u = all?.find((x) => x.user.handle === h)?.user; return u ? <button key={h} type="button" class="pp-one" aria-label={`Leave out ${u.name}`} onClick={() => toggle(h)}><Avatar user={u} size={24} />{u.name.split(' ')[0]}<Icon name="x" size={14} /></button> : null })}</div> : null}
+      <div class="pp-list" role="group" aria-label="Drivers">
+        {all ? null : [0, 1, 2, 3].map((i) => <div key={i} class="pp-row"><Skeleton w={44} h={44} radius="50%" /><Skeleton w="50%" h={14} /></div>)}
+        {shown.map(({ user: u, line }) => {
+          const on = picked.includes(u.handle), no = props.only?.(u) ?? null
+          return (
+            <button key={u.id} type="button" class="pp-row" aria-pressed={on} disabled={!!no || (!on && max > 1 && picked.length >= max)} onClick={() => toggle(u.handle)}>
+              <Avatar user={u} size={44} /><span class="pp-who"><b>{u.name}</b><span class="k-meta">{no ?? line}</span></span>
+              <span class="pp-tick" aria-hidden="true">{on ? <Icon name="check" size={16} /> : null}</span>
+            </button>
+          )
+        })}
+        {all && !shown.length ? <p class="k-meta pp-none">Nobody by that name.</p> : null}
+      </div>
+    </div>
+  )
+}
