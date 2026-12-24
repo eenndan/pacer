@@ -9,8 +9,9 @@
 import type { ComponentType } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
-import { deltaCells, excludedStrip, HEAD_TIPS, LAP, sorted, splitTip, starTip } from '../analysis/lapTable'
+import { deltaCells, excludedStrip, headTip, LAP, sorted, starTip } from '../analysis/lapTable'
 import type { Hands } from './chartHands'
+import { useLapCols } from './lapColumns'
 import './lapPlus.css'
 import { store, useStore } from './store'
 
@@ -43,21 +44,25 @@ export default function LapPlus({ session: s }: { session: Session }) {
   // WEB-200: on a phone the finder's line lies in the page: while it may still come its place is kept, and stays if it does not.
   const room = useMemo(() => !s.kept && !s.stats?.report, [s])
   const table = (): HTMLTableElement => foot.current!.closest('section.laps')!.querySelector('table')!
-  const heads = (): HTMLTableCellElement[] => [...table().tHead!.rows[0]!.cells]
+  const cols = useLapCols()
+  // the columns there is something to sort by: not the chart's, nor the menus'
+  const heads = (): HTMLTableCellElement[] => [...table().tHead!.querySelectorAll<HTMLTableCellElement>('th[data-col]')]
+  const colOf = (th: HTMLElement): number => Number(th.dataset.col)
 
   // The rows: laid in lap order, then by the sort kept (LapTable.refresh). A split column that is gone was no sort of anything.
   useLayoutEffect(() => {
-    if (by.key !== s.key || by.col >= heads().length) by = { col: LAP, down: false, key: s.key }
+    if (by.key !== s.key || !heads().some((th) => colOf(th) === by.col)) by = { col: LAP, down: false, key: s.key }
     store.set({ lapOrder: by.col || by.down ? sorted(s, s.laps.filter((l) => l.valid), by.col, by.down) : undefined })
     again((n) => n + 1)
-  }, [s, rev])
+  }, [s, rev, cols])
 
   // The heads: one Tab stop, on the column it is sorted by.
   useLayoutEffect(() => {
     const all = heads(), box = table().tHead!
-    const mark = (focus = by.col): void => all.forEach((th, i) => {
+    const mark = (focus = by.col): void => all.forEach((th) => {
+      const i = colOf(th)
       th.tabIndex = i === focus ? 0 : -1
-      th.title = HEAD_TIPS[i] ?? splitTip(i - 2)
+      th.title = headTip(i)
       if (i === by.col) th.setAttribute('aria-sort', by.down ? 'descending' : 'ascending')
       else th.removeAttribute('aria-sort')
     })
@@ -68,12 +73,12 @@ export default function LapPlus({ session: s }: { session: Session }) {
       mark()
     }
     const at = (e: Event): number => all.indexOf((e.target as Element).closest('th') as HTMLTableCellElement)
-    const click = (e: Event): void => { const i = at(e); if (i >= 0) sort(i) }
+    const click = (e: Event): void => { const i = at(e); if (i >= 0) sort(colOf(all[i]!)) }
     const key = (e: KeyboardEvent): void => {
       const i = at(e), k = e.key
       if (i < 0 || e.metaKey || e.ctrlKey || e.altKey) return
       const to = k === 'ArrowLeft' ? Math.max(0, i - 1) : k === 'ArrowRight' ? Math.min(all.length - 1, i + 1) : k === 'Home' ? 0 : k === 'End' ? all.length - 1 : -1
-      if (to >= 0) { mark(to); all[to]!.focus() } else if (k === ' ' || k === 'Enter') sort(i)
+      if (to >= 0) { mark(colOf(all[to]!)); all[to]!.focus() } else if (k === ' ' || k === 'Enter') sort(colOf(all[i]!))
       else return
       e.preventDefault()
     }
@@ -84,12 +89,12 @@ export default function LapPlus({ session: s }: { session: Session }) {
       box.removeEventListener('click', click)
       box.removeEventListener('keydown', key)
     }
-  }, [s, rev])
+  }, [s, rev, cols])
 
   // The cells: LapTable never sets a title on them, nor these attributes.
   useLayoutEffect(() => {
     const cells = deltaCells(s)
-    for (const tr of table().tBodies[0]!.rows) {
+    for (const tr of table().tBodies[0]!.querySelectorAll<HTMLTableRowElement>('tr[id]')) {
       const l = s.laps.find((x) => x.n === Number(tr.id.slice(3))), td = tr.cells[2]!, c = l && cells.get(l.n), star = tr.querySelector<HTMLElement>('.star')
       if (star) star.title = starTip(s, l!)
       if (!c) continue
@@ -101,7 +106,7 @@ export default function LapPlus({ session: s }: { session: Session }) {
 
   // The selected row clears the foot, which lies over the box's last rows.
   useEffect(() => {
-    const b = foot.current!.closest<HTMLElement>('section.laps')!, tr = b.querySelector('tr.sel'), f = foot.current!
+    const b = foot.current!.closest<HTMLElement>('section.laps')!, tr = b.querySelector('tr.why') ?? b.querySelector('tr.sel'), f = foot.current!
     if (tr && f.offsetHeight && b.scrollHeight > b.clientHeight) b.scrollTop += Math.max(0, tr.getBoundingClientRect().bottom - f.getBoundingClientRect().top)
   }, [selected, order])
 
@@ -122,7 +127,7 @@ export default function LapPlus({ session: s }: { session: Session }) {
     }, LATEST)
     return () => { live = false; stop?.() }
   }, [s])
-  useLayoutEffect(() => hands.current?.marks(), [s, rev, late, order, selected])
+  useLayoutEffect(() => hands.current?.marks(), [s, rev, late, order, selected, cols])
 
   const x = excludedStrip(s)
   const words = x && <>{x.head ? <b>{x.head}</b> : null}{x.note ? <span>{x.note}</span> : null}</>

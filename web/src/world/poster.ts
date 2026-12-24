@@ -11,20 +11,20 @@ export type Ratio = '4:5' | '3:4' | '16:9' | '9:16' | '1:1'
 export const POSTER_SIZE: Record<Ratio, readonly [w: number, h: number]> = { '4:5': [1080, 1350], '3:4': [720, 960], '16:9': [1280, 720], '9:16': [900, 1600], '1:1': [720, 720] }
 export interface PosterJob { key: string; lap: Lap; w: number; h: number; cam: Cam; corner: number; dice: number }
 export interface PosterDone { key: string; blob?: Blob; line?: string }
-type Posted = Pick<LapPost, 'id' | 'track' | 'trace' | 'conditions' | 'media'> & { author: Pick<LapPost['author'], 'avatarSeed'> }
+type Posted = Pick<LapPost, 'id' | 'track' | 'trace' | 'conditions'> & { author: Pick<LapPost['author'], 'avatarSeed'> }
 
 /** Raised when the pictures change: the ones kept are drawn anew. */
-const VERSION = 1, STORE = 'pacer-world', KEEP = 600
+const VERSION = 2, STORE = 'pacer-world', KEEP = 600
 const urls = new Map<string, string>(), asked = new Map<string, Promise<string | null>>(), waiting = new Map<string, (b: Blob | null) => void>()
 let worker: Worker | null = null, broken = false
 
 /** Whether a lap is one of the sample's own, whose picture may be invented. */
 export const isSample = (p: { id: string }): boolean => /^s\d+$/.test(p.id)
 
-/** Most laps are seen from beside the track, some from the kart; one with a video, from its driver's head. */
+/** Most laps are seen from beside the track, some from the kart or their driver's own head. */
 function shotOf(p: Posted): Pick<PosterJob, 'cam' | 'corner' | 'dice'> {
   const dice = hash(p.id), k = (dice >>> 5) % 20
-  return { dice, corner: (dice >>> 11) % 5, cam: p.media ? 'onboard' : k < 9 ? 'track' : k < 12 ? 'nose' : k < 15 ? 'onboard' : k < 17 ? 'chase' : k < 19 ? 'grid' : 'high' }
+  return { dice, corner: (dice >>> 11) % 5, cam: k < 8 ? 'track' : k < 11 ? 'nose' : k < 15 ? 'onboard' : k < 17 ? 'chase' : k < 19 ? 'grid' : 'high' }
 }
 
 function draw(job: PosterJob): Promise<Blob | null> {
@@ -63,7 +63,7 @@ function picture(key: string, job: () => Omit<PosterJob, 'key'>): Promise<string
   })()))
   return p
 }
-const keyOf = (p: Posted, ratio: Ratio) => `${hash(`${p.id}|${p.track.id}|${p.author.avatarSeed}|${p.conditions}|${p.trace.t.at(-1)}|${p.media ? 1 : 0}`).toString(36)}-${ratio.replace(':', 'x')}`
+const keyOf = (p: Posted, ratio: Ratio) => `${hash(`${p.id}|${p.track.id}|${p.author.avatarSeed}|${p.conditions}|${p.trace.t.at(-1)}`).toString(36)}-${ratio.replace(':', 'x')}`
 
 /** The still of this lap in this shape. */
 export const posterFor = (post: Posted, ratio: Ratio): Promise<string | null> => picture(keyOf(post, ratio), () => {

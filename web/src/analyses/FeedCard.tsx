@@ -43,16 +43,19 @@ const Half = (props: { p: LapPost; slot: 0 | 1 }) => {
   return <span class="an-half">{poster ? <img src={poster} alt="" loading="lazy" /> : <TrackArt line={p.trace} />}<span class="an-half-who"><b><Slot slot={slot} />{p.author.name}</b><LapTime s={p.lapTimeS} size="m" /></span></span>
 }
 
-/** `still`: never plays by itself, the halves side by side: for a grid. */
-export function AnalysisCard(props: { of: Analysis; still?: boolean; i?: number; n?: number }) {
-  const { of: x, still } = props, box = useRef<HTMLAnchorElement>(null), [seen, see] = useState(false), [finding, find] = useState('')
-  const [like, set] = useState({ likedByMe: x.likedByMe, likeCount: x.likeCount })
-  useEffect(() => { set({ likedByMe: x.likedByMe, likeCount: x.likeCount }) }, [x.likedByMe, x.likeCount])
+/** Where most of it goes, in one sentence; '' until it is worked out. */
+export function useFinding(x: Analysis): string {
+  const [finding, find] = useState('')
   useEffect(() => {
     let off = false
     compared(x.a, x.b).then(({ cmp }) => { const l = lossesOf(cmp, LAP, REF), top = l.lose.find((r) => r.corner) ?? l.lose[0] ?? l.gain[0]; if (!off && top) find(partSays(cmp, top.part, { names: [x.b.author.name, x.a.author.name], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass })) }, console.error)
     return () => { off = true }
   }, [x.a.id, x.b.id])
+  return finding
+}
+/** The two laps, which play while they are in sight. `still`: never by themselves, and side by side: for a grid. */
+export function LivePair(props: { of: Analysis; still?: boolean; leave?: () => void }) {
+  const { of: x, still } = props, box = useRef<HTMLAnchorElement>(null), [seen, see] = useState(false)
   useEffect(() => {
     if (still || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -60,6 +63,18 @@ export function AnalysisCard(props: { of: Analysis; still?: boolean; i?: number;
     look.observe(box.current!)
     return () => { clearTimeout(timer); look.disconnect() }
   }, [still])
+  return (
+    <a ref={box} class={`an-media ${still ? 'still' : ''}`} href={to.analysis(x.id)} onClick={props.leave} data-theme="dark" aria-label={`Open the comparison: ${x.title}`}>
+      <Half p={x.b} slot={0} /><Half p={x.a} slot={1} />
+      <DeltaPill s={x.a.lapTimeS - x.b.lapTimeS} level={0.07} size="l" />
+      {seen ? <Awake x={x} /> : null}
+      <span class="an-tag"><Icon name="square-split-horizontal" size={16} />Comparison</span>
+    </a>
+  )
+}
+export function AnalysisCard(props: { of: Analysis; still?: boolean; i?: number; n?: number }) {
+  const { of: x, still } = props, finding = useFinding(x), [like, set] = useState({ likedByMe: x.likedByMe, likeCount: x.likeCount })
+  useEffect(() => { set({ likedByMe: x.likedByMe, likeCount: x.likeCount }) }, [x.likedByMe, x.likeCount])
   const press = () => {
     const was = like, on = !like.likedByMe
     set({ likedByMe: on, likeCount: like.likeCount + (on ? 1 : -1) })
@@ -70,12 +85,7 @@ export function AnalysisCard(props: { of: Analysis; still?: boolean; i?: number;
       <header>
         <a class="an-author" href={to.user(x.author.handle)}><Avatar user={x.author} size={36} /><span><b>{x.author.name}{x.sample ? <i class="an-sample">Sample</i> : null}</b><span class="k-meta"><span title={day(x.createdAt)}>{ago(x.createdAt)}</span> · {x.b.track.name}</span></span></a>
       </header>
-      <a ref={box} class="an-media" href={to.analysis(x.id)} data-theme="dark" aria-label={`Open the comparison: ${x.title}`}>
-        <Half p={x.b} slot={0} /><Half p={x.a} slot={1} />
-        <DeltaPill s={x.a.lapTimeS - x.b.lapTimeS} level={0.07} size="l" />
-        {seen ? <Awake x={x} /> : null}
-        <span class="an-tag"><Icon name="square-split-horizontal" size={16} />Comparison</span>
-      </a>
+      <LivePair of={x} still={still} />
       <div class="an-card-what"><h3><a href={to.analysis(x.id)}>{x.title}</a></h3>{finding ? <p>{finding}</p> : null}</div>
       {still ? null : <div class="an-card-acts">
         <button type="button" class={like.likedByMe ? 'liked' : ''} aria-pressed={like.likedByMe} aria-label="Like" onClick={press}><Icon name="heart" fill={like.likedByMe} />{like.likeCount || null}</button>

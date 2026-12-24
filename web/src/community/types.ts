@@ -3,6 +3,8 @@
 import type { Club, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, Teacher, User, VehicleClass, Visibility } from '../social/contracts'
 import type { Drawing } from '../compare/drawing'
 
+import type { Part, Through } from '../compare/types'
+
 export type { LapPost, LapRef, Page, User }
 
 // ---- shared pieces (§3) ---------------------------------------------------------------------------------
@@ -54,7 +56,7 @@ export type FeedItem =
 // ---- 3 corner kings --------------------------------------------------------------------------------------
 
 /** `shared`: within 0.01 s of the one above, so the place is shared. */
-export interface CornerEntry { rank: number; lap: LapRef; timeMs: number; gapMs: number; shared?: true }
+export interface CornerEntry { rank: number; lap: LapRef; timeMs: number; gapMs: number; shared?: true; /** The same lap from here to the next corner. */ onwardMs?: number }
 export interface CornerBoard { corner: number; enter: number; apex: number; exit: number /* fractions of the lap */; drivers: number; top: CornerEntry[]; around: CornerEntry[]; mine?: CornerEntry }
 export type CornerFilters = LeaderboardFilters & { vehicleClass: VehicleClass }
 
@@ -120,7 +122,9 @@ export interface Puzzle {
   id: string; week: number; track: LapPost['track']; vehicleClass: VehicleClass; a: LapTrace; b: LapTrace; corners: { n: number; enter: number; apex: number; exit: number }[]
   guesses?: { right: number; of: number; byCorner: Record<number, number> }; mine?: PuzzleGuess
   /** Absent until guessed. */
-  answer?: { quicker: 'a' | 'b'; corner: number; ms: number; laps: [LapRef, LapRef] }
+  answer?: { quicker: 'a' | 'b'; corner: number; ms: number; laps: [LapRef, LapRef] /* a's, b's */
+    /** What the quicker lap gains in each corner, ms; below 0: it loses there. And both through the corner, m/s and metres. */
+    gains?: { n: number; ms: number }[]; through?: [Through, Through]; totalMs?: number; parts?: Part[] }
 }
 
 // ---- 10 collections --------------------------------------------------------------------------------------
