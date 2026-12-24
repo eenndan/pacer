@@ -8,6 +8,8 @@ import { askReview } from '../community/api/reviews'
 import { resolve } from '../community/attach'
 import type { Attached, LapPost } from '../community/types'
 import { LapRow } from '../messages/LapRow'
+import { byFile } from '../friends/names'
+import { reader } from '../community/reader'
 import { People } from '../messages/People'
 import { spotsOf, type Spot } from '../messages/places'
 import { api } from '../social/api'
@@ -26,10 +28,13 @@ function Laps(props: { onPick: (p: LapPost) => void; close: () => void }) {
   return <div>{laps ? laps.map((p) => <LapRow key={p.id} post={p} onClick={() => props.onPick(p)} />) : [0, 1, 2].map((i) => <div key={i} class="pp-row lr"><Skeleton w={56} h={56} radius={12} /><Skeleton w="45%" h={16} /></div>)}</div>
 }
 
-function Ask(props: { lap?: string; vs?: string; done: (id: string) => void; close: () => void }) {
+function Ask(props: { lap?: string; vs?: string; done: (id: string) => void; file: (f: { lap: string; vs: string | null; to: string[]; note: string }) => void; close: () => void }) {
   const [lap, setLap] = useState<LapPost | null>(null), [vs, setVs] = useState<string | null>(props.vs ?? null), [card, setCard] = useState<Attached | null>(null), [spots, setSpots] = useState<Spot[]>([])
   const [ask, write] = useState(''), [corners, setCorners] = useState<number[]>([]), [whom, setWhom] = useState<Whom>('anyone'), [people, pick] = useState<string[]>([]), [clubs, setClubs] = useState<Club[]>([]), [club, setClub] = useState<string | null>(null), [busy, hold] = useState(false), [seen, setSeen] = useState<Visibility | null>(null)
   useEffect(() => { if (props.lap) void api.post(props.lap).then(setLap, () => {}); void api.clubs().then((all) => { const mine = all.filter((c) => c.member); setClubs(mine); setClub(mine[0]?.id ?? null) }, () => {}) }, [])
+  // A friend out of a file is asked by one (WEB-287).
+  const [friends, know] = useState<ReadonlyMap<string, string>>(new Map())
+  useEffect(() => { void reader().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name])))) }, [])
   // Against the nearest quicker lap to learn from, unless another was given.
   useEffect(() => {
     if (!lap) return
@@ -45,10 +50,14 @@ function Ask(props: { lap?: string; vs?: string; done: (id: string) => void; clo
     return () => { on = false }
   }, [lap])
   if (!lap) return props.lap ? <Skeleton h={240} radius={18} /> : <Laps onPick={setLap} close={props.close} />
-  const toWhom = whom === 'anyone' || (whom === 'drivers' ? people.length > 0 : !!club), ready = !!ask.trim() && toWhom && seen !== 'private'
+  const toWhom = whom === 'anyone' || (whom === 'drivers' ? people.length > 0 : !!club), files = whom === 'drivers' ? people.filter((h) => friends.has(h)) : [], here = people.filter((h) => !friends.has(h)), alone = files.length > 0 && !here.length, ready = !!ask.trim() && toWhom && (alone || seen !== 'private')
   const go = async () => {
     hold(true)
-    try { const q = await askReview({ postId: lap.id, ...(vs ? { vs } : {}), ask, corners, to: whom === 'anyone' ? { anyone: true } : whom === 'club' ? { clubId: club! } : { handles: people } }); props.done(q.id) } catch (e) { hold(false); toast(lineOf(e), { bad: true }) }
+    try {
+      const q = alone ? null : await askReview({ postId: lap.id, ...(vs ? { vs } : {}), ask, corners, to: whom === 'anyone' ? { anyone: true } : whom === 'club' ? { clubId: club! } : { handles: here } })
+      if (files.length) props.file({ lap: lap.id, vs, to: files.map((h) => friends.get(h)!), note: ask.trim() })
+      props.done(q?.id ?? '')
+    } catch (e) { hold(false); toast(lineOf(e), { bad: true }) }
   }
   return (
     <form class="rq" onSubmit={(e) => { e.preventDefault(); if (ready && !busy) void go() }}>
@@ -61,12 +70,15 @@ function Ask(props: { lap?: string; vs?: string; done: (id: string) => void; clo
         {whom === 'drivers' ? <People class="rq-people" picked={people} onPick={pick} max={3} /> : null}
         {whom === 'club' && clubs.length > 1 ? <div class="rw-hints">{clubs.map((c) => <Chip key={c.id} on={club === c.id} onClick={() => setClub(c.id)}>{c.name}</Chip>)}</div> : null}
       </section>
-      {seen === 'private' ? <div class="rq-private"><span>Only you can see this lap.</span><button type="button" class="k-btn small" onClick={() => void api.setVisibility(lap.id, 'followers').then(() => setSeen('followers'), (e) => toast(lineOf(e), { bad: true }))}>Let followers see it</button></div> : null}
-      <div class="nm-foot"><button type="submit" class="k-btn primary big wide" disabled={!ready || busy}>Ask for a review</button></div>
+      {seen === 'private' && !alone ? <div class="rq-private"><span>Only you can see this lap.</span><button type="button" class="k-btn small" onClick={() => void api.setVisibility(lap.id, 'followers').then(() => setSeen('followers'), (e) => toast(lineOf(e), { bad: true }))}>Let followers see it</button></div> : null}
+      <div class="nm-foot"><button type="submit" class="k-btn primary big wide" disabled={!ready || busy}>{alone ? 'Make the file' : 'Ask for a review'}</button></div>
     </form>
   )
 }
 export function openAsk(o: { lap?: string; vs?: string } = {}): Promise<void> {
-  let id = ''
-  return openSheet({ title: 'Ask for a review', tall: 0.92 }, (close) => <Ask {...o} close={close} done={(x) => { id = x; close() }} />).then(() => { if (id) location.hash = to.review(id) })
+  let id = '', file: { lap: string; vs: string | null; to: string[]; note: string } | null = null as never
+  return openSheet({ title: 'Ask for a review', tall: 0.92 }, (close) => <Ask {...o} close={close} file={(f) => { file = f }} done={(x) => { id = x; close() }} />).then(async () => {
+    if (file) await import('../friends/SendFriend').then(async (m) => { const vs = file!.vs && await api.post(file!.vs); return m.openSendFriend(null, { post: await api.post(file!.lap), vs: vs || null, analysis: null, to: file!.to, note: file!.note }) }).catch((e) => toast(lineOf(e), { bad: true }))
+    if (id) location.hash = to.review(id)
+  })
 }

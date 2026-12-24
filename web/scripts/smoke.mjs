@@ -487,6 +487,7 @@ const WALKS = {
       await page.waitForTimeout(500)
       await form.getByRole('button', { name: /^Save file/ }).click()
       await page.getByRole('button', { name: 'Done' }).click()
+      await page.getByRole('dialog', { name: 'Send to a friend' }).waitFor({ state: 'detached' })
       const text = await texts(), n = text.split('"weightKg":162.5').length - 1, laps = text.split('"kartType":"Two-stroke"').length - 1
       expect(laps === 2 && n === (weight ? 2 : 0) && !text.includes('weightFor'), `a file of ${laps} laps has ${n} weights, asked for: ${weight}`)
       await page.keyboard.press('Escape')
@@ -1127,6 +1128,61 @@ const WALKS = {
     await page.locator('#nav').getByRole('link', { name: 'Watch' }).tap()
     await at(1)
   } },
+  /** Three people, each with a browser of their own (WEB-287): two laps go to a coach as files, and what the coach says of them comes back as one. */
+  'three-people': async ({ person, step }) => {
+    const [dan, mia, coach] = [await person(), await person(), await person()]
+    const named = async ({ page, on }, name) => {
+      const who = on('dialog', 'Who is driving?')
+      await who.getByRole('textbox').first().fill(name)
+      await who.locator('button[type=submit]').click()
+    }
+    const saved = async ({ page, on }) => {
+      await page.evaluate(() => { window.__saved = null })
+      await on('button', /^Save file/).click()
+      await on('heading', /^File saved\. Send it to .* yourself$/).waitFor()
+      const said = await on('heading', /^File saved/).innerText(), got = await page.evaluate(async () => { const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile(); return { name: window.__saved, bytes: [...new Uint8Array(await f.arrayBuffer())] } })
+      await on('button', 'Done').click()
+      return { said, name: got.name, mimeType: 'application/x-pacerlap', buffer: Buffer.from(got.bytes) }
+    }
+    const opened = async ({ page, go, on }, ...files) => {
+      await go('#/friends')
+      const [choose] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^Open (a friend's file|files)$/).click()])
+      await choose.setFiles(files)
+    }
+    const own = async (who, name, lap) => {
+      step(`${name}'s lap`)
+      await demo(who)
+      await who.page.evaluate((lap) => { location.hash = `#/compare/${lap}` }, lap)
+      await who.on('button', 'Send to a friend').click()
+      await who.on('dialog', 'About this lap').getByRole('button', { name: 'Next' }).click()
+      await named(who, name)
+      const other = who.on('switch', /^My other lap/)
+      if (await other.waitFor({ timeout: 5000 }).then(() => true, () => false) && await other.getAttribute('aria-checked') === 'true') await other.click()
+      return saved(who)
+    }
+    const a = await own(dan, 'Dan', 'open-4/open-3'), b = await own(mia, 'Mia', 'open-4/open-5')
+    step('the coach opens both')
+    await opened(coach, a, b)
+    await coach.on('link', 'Compare all').click()
+    await coach.on('heading', /^(Dan and Mia|Mia and Dan) sent you their laps$/).waitFor()
+    step('and reviews them')
+    await coach.on('button', 'Review these laps').click()
+    await coach.on('button', 'Note here').click()
+    await coach.on('textbox', /^Note 1/).fill('Brake later here, both of you')
+    await coach.page.getByRole('main').getByRole('button', { name: 'Save', exact: true }).click()
+    await coach.on('button', /^Send to (Dan and Mia|Mia and Dan)$/).click()
+    await named(coach, 'Carla')
+    const c = await saved(coach)
+    expect(/Dan and Mia|Mia and Dan/.test(c.said), c.said)
+    for (const [who, name] of [[dan, 'Dan'], [mia, 'Mia']]) {
+      step(`${name} opens it`)
+      await opened(who, c)
+      await who.on('heading', 'Carla reviewed these laps').waitFor()
+      await who.on('link', "Carla's notes").click()
+      await who.page.getByText('Brake later here, both of you').first().waitFor()
+    }
+    return c.said
+  },
   /** A person's default text of 24 px (WEB-278): no word is cut, and no page scrolls sideways. */
   'big-text': { as: PHONE, walk: async ({ page, ctx, go }) => {
     if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
@@ -1198,8 +1254,6 @@ const abroad = new Set()
 
 async function run(name) {
   const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = []
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', acceptDownloads: true, ...as, ...(engine === 'firefox' ? { isMobile: undefined } : {}) })
-  if (engine !== 'chrome') await ctx.route((u) => !u.href.startsWith(url) && /^http/.test(u.protocol), (r) => r.abort())
   let at = '', page
   const watched = (p) => {
     p.setDefaultTimeout(20_000)
@@ -1214,20 +1268,26 @@ async function run(name) {
       waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) wrong.push(said); ok() }, 1000)))
     })
   }
-  ctx.on('page', watched)
-  ctx.on('request', (r) => { const u = r.url(); asked++; if (!u.startsWith(url) && !/^(data|blob):/.test(u)) { abroad.add(u); wrong.push(`asked for ${u}`) } })
-  await ctx.addInitScript(() => {
-    addEventListener('securitypolicyviolation', (e) => console.error(`CSP: ${e.violatedDirective} ${e.blockedURI}`))
-    // Where the dialog for a file would open: into the browser's own files, by its name.
-    window.showSaveFilePicker = async (o) => { window.__saved = o?.suggestedName ?? 'file'; return (await navigator.storage.getDirectory()).getFileHandle(window.__saved, { create: true }) }
-  })
+  // A browser of somebody's own: nothing in one is in another.
+  const all = [], open = async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', acceptDownloads: true, ...as, ...(engine === 'firefox' ? { isMobile: undefined } : {}) })
+    if (engine !== 'chrome') await ctx.route((u) => !u.href.startsWith(url) && /^http/.test(u.protocol), (r) => r.abort())
+    all.push(ctx)
+    ctx.on('page', watched)
+    ctx.on('request', (r) => { const u = r.url(); asked++; if (!u.startsWith(url) && !/^(data|blob):/.test(u)) { abroad.add(u); wrong.push(`asked for ${u}`) } })
+    await ctx.addInitScript(() => {
+      addEventListener('securitypolicyviolation', (e) => console.error(`CSP: ${e.violatedDirective} ${e.blockedURI}`))
+      // Where the dialog for a file would open: into the browser's own files, by its name.
+      window.showSaveFilePicker = async (o) => { window.__saved = o?.suggestedName ?? 'file'; return (await navigator.storage.getDirectory()).getFileHandle(window.__saved, { create: true }) }
+    })
+    return ctx
+  }
+  const ctx = await open(), hands = (page) => ({ page, go: async (to) => { await page.goto(url + to); await page.waitForLoadState('load') }, on: (role, name) => page.getByRole(role, { name, ...(typeof name === 'string' ? { exact: true } : {}) }) })
   try {
     page = await ctx.newPage()
     if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
     const said = await walk({
-      page, ctx, url,
-      go: async (to) => { await page.goto(url + to); await page.waitForLoadState('load') },
-      on: (role, name) => page.getByRole(role, { name, ...(typeof name === 'string' ? { exact: true } : {}) }),
+      ctx, url, ...hands(page), person: async () => hands(page = await (await open()).newPage()),
       step: (what) => { at = what },
     })
     await Promise.all(waits)
@@ -1238,8 +1298,8 @@ async function run(name) {
     if (!known) bad++
     const lines = String(e.message).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim() && !/Call log/.test(l)), line = /smoke\.mjs:(\d+)/.exec(e.stack ?? '')?.[1]
     console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${at && `[${at}] `}${line ? `line ${line}: ` : ''}${lines.slice(0, 7).join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
-    if (process.env.SMOKE_PICTURES) await page?.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}.png`) }).catch(() => {})
-  } finally { await ctx.close() }
+    if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}.png`) }).catch(() => {})
+  } finally { for (const c of all) await c.close() }
 }
 const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void end(130))

@@ -10,7 +10,7 @@ import { to } from '../social/routes'
 import { day, failed, plural } from '../social/ui'
 import { ago, noteAt, placeName, spanOf } from './model'
 
-export function Talk(props: { id: string; cmp: CompareAnswer; place: () => number; onGo: (f: number) => void }) {
+export function Talk(props: { id: string; cmp: CompareAnswer; /** Whom it doesn't reach: they came in a lap file. */ alone?: string; place: () => number; onGo: (f: number) => void }) {
   const { cmp } = props, got = useLive(() => analysisComments(props.id), [props.id], ANALYSES), all: AnalysisComment[] = got.data ?? []
   const [text, setText] = useState(''), [at, setAt] = useState<number | null>(null), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
   const send = async (e: Event) => {
@@ -36,6 +36,7 @@ export function Talk(props: { id: string; cmp: CompareAnswer; place: () => numbe
         <input type="text" value={text} maxLength={500} aria-label="Your comment" placeholder="What do you see?" onInput={(e) => setText(e.currentTarget.value)} />
         <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy || !text.trim()}><Icon name="paper-plane-tilt" fill={!!text.trim()} /></button>
       </form>
+      {props.alone ? <p class="k-meta">Kept here. {props.alone} won't see it.</p> : null}
       <div class="k-chips">{at === null ? <Chip icon="map-pin" onClick={() => setAt(noteAt(cmp, props.place()).atM)}>At this place</Chip> : <Chip icon="map-pin" on onClick={() => setAt(null)}>{placeName(cmp, { atM: at + 0.1 })}</Chip>}</div>
       {error ? <p class="an-refused" role="alert">{error}</p> : null}
     </section>
