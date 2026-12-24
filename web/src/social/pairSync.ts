@@ -56,6 +56,9 @@ export class PairSync implements Clip {
   loops = true
   /** Where on the lap both are, or are on their way to. */
   place = 0
+  /** The browser would not let them play: a phone that saves its battery, and no press (WEB-234). */
+  refused: () => void = () => {}
+  private pressed = false
   private sought = 0
   private starting = 0
   constructor(private readonly va: HTMLVideoElement, private readonly vb: HTMLVideoElement, private readonly ta: readonly number[],
@@ -115,7 +118,10 @@ export class PairSync implements Clip {
     if (this.playing) {
       this.starting = 0
       this.va.pause()
-    } else void this.start()
+    } else {
+      this.press()
+      void this.start()
+    }
   }
   /** 1, 0.5, 0.25: clip A's rate; B's follows. */
   set rate(r: number) {
@@ -166,6 +172,12 @@ export class PairSync implements Clip {
     this.cb.close()
   }
 
+  /** Safari on a phone that saves its battery lets a video play from the press itself on, and by the time both are ready the press is over. */
+  private press(): void {
+    if (this.pressed || !('GestureEvent' in globalThis) || !navigator.userActivation?.isActive) return
+    this.pressed = true
+    for (const v of [this.va, this.vb]) { void v.play().catch(() => {}); v.pause() }
+  }
   /** Both on their first frame, then both at once. */
   private async start(): Promise<void> {
     const mine = (this.starting = performance.now())
@@ -176,7 +188,7 @@ export class PairSync implements Clip {
     await Promise.all([this.ready(this.va, this.ca), this.ready(this.vb, this.cb)])
     if (this.starting !== mine) return
     this.vb.playbackRate = this.follow(this.place).rate
-    await Promise.all([this.va, this.vb].map((v) => v.play().catch(() => {})))
+    await Promise.all([this.va, this.vb].map((v) => v.play().catch((e: DOMException) => { if (e.name === 'NotAllowedError' && v === this.va) this.refused() })))
     if (this.starting === mine) this.starting = 0
   }
   /** There, not only at rest: from the clip's end the seek back waits for the one before it, and a video told to play
