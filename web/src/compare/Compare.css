@@ -2,7 +2,7 @@
 .cs { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: var(--s4) var(--s5); width: 100%; max-width: 1720px; margin: 0 auto; padding: var(--s4) var(--gutter) var(--s6); }
 .cs-bar { grid-column: 1 / -1; min-width: 0; } .cs[aria-busy] > .cs-tray { grid-column: 1 / -1; }
 .cs-main { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; } .cs-side { display: flex; flex-direction: column; gap: var(--s5); min-width: 0; }
-.cs-stage { min-width: 0; } .cs-wait { display: grid; place-items: center; margin: 0; color: #b4b4bd; font-size: 14px; }
+.cs-stage { min-width: 0; } .cs-wait { position: relative; } .cs-wait > img { width: 100%; height: 100%; object-fit: cover; } .cs-wait > span { position: absolute; left: 14px; bottom: 14px; padding: 4px 10px; border-radius: 99px; background: #0b0b0dc4; color: #f5f5f7; font-size: 12px; font-weight: 600; } .cmp-stage[data-view=pip] .b .cs-wait > span { display: none; }
 /* The player in the laps' own colours, whichever two are on it. */
 .cs-stage[data-a="0"] .cmp { --c-me: var(--me); } .cs-stage[data-b="1"] .cmp { --c-rival: var(--rival); } .cs-stage[data-b="2"] .cmp { --c-rival: #f5f5f7; } .cs-stage[data-b="3"] .cmp { --c-rival: #ff8ad8; }
 .cs-stage .cmp { --c-h: max(240px, min(46vh, calc(100vh - 470px))); } .cs-stage .cmp-top { padding-bottom: 8px; } .cs-stage .cmp[data-full] { --c-h: 100dvh; }
@@ -17,3 +17,17 @@
 .cs-keys { margin: 0; } .cs-keys > div { display: flex; gap: var(--s4); min-height: 36px; align-items: center; } .cs-keys dt { width: 72px; font-weight: 700; } .cs-keys dd { margin: 0; color: var(--fg-2); }
 .soc:has(> .cs, > .cv) { max-width: none; padding-inline: 0; } .soc :is(.cs, .cv, .cp) h2.k-head { font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; text-transform: none; color: var(--fg); }
 .cs:has([data-slot="2"]) { --card: 290px; } .cs:has([data-slot="3"]) { --card: 340px; } .cs-card { min-width: var(--card, 236px); }
+/* One row over the pictures on a wide screen, the corners between the views and the zoom, so that the gap and the speed are on the first screen. */
+@media (min-width: 1180px) {
+  .cs:not(.cs-mid) { row-gap: var(--s3); } .soc:has(> .cs) { padding-top: var(--s1); }
+  .cs:not(.cs-mid) .cs-main { gap: var(--s3); }
+  .cs:not(.cs-mid) .cmp:not([data-full], [data-phone]) { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); }
+  .cs:not(.cs-mid) .cmp:not([data-full], [data-phone]) > .cmp-top { display: contents; }
+  .cs:not(.cs-mid) .cmp:not([data-full], [data-phone]) .cmp-gap { display: none; } .cs:not(.cs-mid) .cmp .cmp-controls > .cmp-gap { display: block !important; }
+  .cs:not(.cs-mid) .cmp:not([data-full]) .cmp-top > .cmp-seg { grid-area: 1 / 1; } .cs:not(.cs-mid) .cmp:not([data-full]) .cmp-tune { grid-area: 1 / 2; } .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-parts { grid-area: 1 / 3; padding: 0; gap: 2px; } .cs:not(.cs-mid) .cmp:not([data-full]) .cmp-zoom { grid-area: 1 / 4; }
+  .cs:not(.cs-mid) .cmp:not([data-full]) > :is(.cmp-view, .cmp-bar) { grid-column: 1 / -1; min-width: 0; } .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-view { grid-row: 2; margin-top: var(--s2); } .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-bar { grid-row: 3; }
+  .cs:not(.cs-mid) .cmp:not([data-full]) .cmp-top > .cmp-seg button { min-width: 42px; padding: 0; gap: 0; font-size: 0; }
+  .cs:not(.cs-mid) .cmp:not([data-full]) .cmp-tune > .cmp-t:only-child { width: 44px; padding: 0; gap: 0; font-size: 0; }
+  .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-parts button { min-width: 44px; padding: 0 8px; background: none; } .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-parts button[aria-pressed=true] { background: var(--c-fg); }
+  .cs:not(.cs-mid) .cs-stage[data-film="0"] .cmp:not([data-full]) .cmp-stage[data-n] { --ar: 3.5; --sar: 3.5; }
+}

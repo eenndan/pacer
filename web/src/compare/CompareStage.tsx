@@ -4,6 +4,7 @@ import type { LapPost } from '../social/contracts'
 import { FPS } from '../social/clipSync'
 import { warped } from '../social/maths'
 import { useMedia } from '../social/ui'
+import { usePoster } from '../world/WorldPoster'
 import ComparePlayer, { type Mark, type PlayerSide } from './ComparePlayer'
 import { QuickMap } from './QuickMap'
 import { type Studio, useStudio } from './store'
@@ -14,10 +15,13 @@ export const nameOf = (p: LapPost): string => (p.mine ? 'You' : p.author.name)
 function useSide(st: Studio, i: number): (PlayerSide & { film: boolean }) | null {
   const slot = useStudio(st, (s) => s.slots[i]) ?? null, answer = useStudio(st, (s) => s.answer), first = useStudio(st, (s) => s.slots[0]) ?? null
   const post = slot?.post ?? first?.post, { media } = useMedia(post ?? (EMPTY as LapPost)), v = slot ? media?.video : null
+  const drawn = usePoster(slot?.post, '16:9'), poster = media?.posterUrl ?? drawn, coming = !!slot && awaits(slot.post) && media?.state !== 'failed'
   const lap = slot ? st.laps[i] : undefined, warp = answer?.laps[i]?.warp
-  const clip = useMemo((): CompareClip | null => (v && slot ? { id: slot.key, name: nameOf(slot.post), url: v.url, poster: media?.posterUrl ?? undefined, width: v.width, height: v.height, fps: v.fps ?? FPS, t: warp ? warped(v.t, warp) : v.t } : null), [v?.url, warp])
-  return useMemo(() => (slot && lap ? { name: nameOf(slot.post), clip, t: lap.t, speed: lap.speed, film: !!clip, ...(clip || media?.state !== 'preparing' ? {} : { empty: <p class="cs-wait">Preparing the video</p> }) } : null), [slot?.post, clip, lap, media?.state])
+  const clip = useMemo((): CompareClip | null => (v && slot ? { id: slot.key, name: nameOf(slot.post), url: v.url, poster: poster ?? undefined, width: v.width, height: v.height, fps: v.fps ?? FPS, t: warp ? warped(v.t, warp) : v.t } : null), [v?.url, warp, poster])
+  return useMemo(() => (slot && lap ? { name: nameOf(slot.post), clip, t: lap.t, speed: lap.speed, film: !!clip || coming, ...(clip || !coming ? {} : { empty: <div class="cs-wait">{poster ? <img src={poster} alt="" decoding="async" /> : null}<span>Preparing the video</span></div> }) } : null), [slot?.post, clip, lap, coming, poster])
 }
+/** It has a film, or will have one in a moment. */
+export const awaits = (p: LapPost): boolean => !!p.media && p.media.state !== 'failed'
 const EMPTY = { id: '' }
 
 const phone = matchMedia('(max-width: 767px)')
@@ -48,7 +52,7 @@ export function CompareStage(props: { st: Studio }) {
   const sideA = a.film || a.empty ? a : { ...a, empty: map }, sideB = !b || alone ? null : b.film || b.empty || !a.film ? b : { ...b, empty: map }
   return (
     <div class="cs-stage" data-a={pair[0]} data-b={pair[1]} data-film={a.film || b?.film ? 1 : 0}>
-      <ComparePlayer a={sideA} b={sideB} sync={st.sync} at={st.at} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
+      <ComparePlayer numbers={[pair[0] + 1, pair[1] + 1]} a={sideA} b={sideB} sync={st.sync} at={st.at} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
         window={stretch} onWindow={onWindow} marks={marks} lock={lock} onLock={(sync) => st.set({ sync, race: false })} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
         view={view} onView={setView} focus={focus ? 1 : 0} level={bothMine(st) ? 0 : undefined} hotkeys sameCamera={bothMine(st)} />
     </div>
