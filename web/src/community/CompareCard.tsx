@@ -2,6 +2,7 @@
 // part, the difference, and the corner that says most. "Play" runs both laps on the map; the card itself opens the full comparison.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { drawDots, drawQuickMap, toPx, viewOf, winners, type MapAt } from '../compare/mapDraw'
+import { SPREAD } from '../compare/spread'
 import { LEVEL_S } from '../compare/types'
 import { useCanvas, type Ink } from '../compare/useCanvas'
 import { Avatar } from '../kit/Avatar'
@@ -101,7 +102,7 @@ export function CompareCard(props: CompareCardProps) {
       </div>
       <a class="cc-open" href={hrefOf(of.ref)} onClick={open} aria-label={b ? `Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
         <span class="cc-sides">{b ? <><Side p={b} slot={0} /><Side p={a} slot={1} /></> : <Side p={a} time={look === 'row'} />}</span>
-        {b || look === 'row' ? <span class="cc-line k-meta">{look === 'row' ? delta : null}{b ? (failed ? a.track.name : f ? key ?? (f.level ? 'Level' : 'No corner stands out') : ' ') : `${a.track.name} · ${a.vehicleClass}`}</span> : null}
+        {b || look === 'row' ? <span class="cc-line k-meta">{look === 'row' ? delta : null}{b ? (failed ? a.track.name : f ? key ?? (f.level ? 'Level' : SPREAD) : ' ') : `${a.track.name} · ${a.vehicleClass}`}</span> : null}
       </a>
     </div>
   )

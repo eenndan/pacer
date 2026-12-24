@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { lapTime } from '../../app/format'
 import { compareHref } from '../../compare/href'
+import { SPREAD } from '../../compare/spread'
 import { LEVEL_S } from '../../compare/types'
 import { Avatar } from '../../kit/Avatar'
 import { Icon } from '../../kit/Icon'
@@ -26,7 +27,7 @@ export function useGapWords(a: LapPost, b: LapPost): string {
     return () => { on = false; clearTimeout(t) }
   }, [a.id, b.id])
   if (Math.abs(gap) < LEVEL_S) return 'Level: under 0.07 s apart.'
-  return `${quick.author.name} is ${Math.abs(gap).toFixed(3)} s quicker.${corner === '' ? ' A little in many places.' : corner ? ` ${corner.replace(', ', `: ${slow.author.name} `)}.` : ''}`
+  return `${quick.author.name} is ${Math.abs(gap).toFixed(3)} s quicker.${corner === '' ? ` ${SPREAD}.` : corner ? ` ${corner.replace(', ', `: ${slow.author.name} `)}.` : ''}`
 }
 
 /** `a` in the first colour. The tap opens `href`, or the comparison. */

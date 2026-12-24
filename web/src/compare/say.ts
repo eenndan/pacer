@@ -5,7 +5,7 @@
 
 import { U, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
-import { thirdOf } from './spread'
+import { SPREAD, thirdOf } from './spread'
 import { type CompareAnswer, type CornerCard, LEVEL_MS as LEVEL_SPEED, LEVEL_S, type Span, partLevel, sumLevel } from './types'
 
 export const LEVEL = Math.round(1000 * LEVEL_S)   // ms, of a whole lap; a part's: partLevel
@@ -132,8 +132,8 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0 }: Who): strin
   else if (Math.abs(gap) >= LEVEL && a.corners.length && (behind || !gain.some((r) => r.corner))) {
     // Level in every corner, and not over the lap: it adds up.
     const way = (behind ? lose : gain)[0], third = thirdOf(a, focus, ref)
-    out.push(-ways >= together && !behind ? straights(-ways, -gap) : way ? `${s2(way.lossMs)} of it is on the way from ${way.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the')}${Math.abs(way.lossMs) < 0.7 * Math.abs(gap) ? ', the rest a little in many places' : ''}.`
-      : third ? `Most of it is in the ${third} third of the lap.` : 'It is spread over the lap.')
+    out.push(-ways >= together && !behind ? straights(-ways, -gap) : way ? `${s2(way.lossMs)} of it is on the way from ${way.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the')}${Math.abs(way.lossMs) < 0.7 * Math.abs(gap) ? ', the rest spread over the lap' : ''}.`
+      : third ? `Most of it is in the ${third} third of the lap.` : `${SPREAD}.`)
   }
 
   const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them), best = gain.filter((r) => r.corner).slice(0, 2)
