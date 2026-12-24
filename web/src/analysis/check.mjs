@@ -2624,6 +2624,30 @@ if (parityFx) {
   console.log(`desktop parity: ${files} lap times files byte-equal (${rows} lines); ${cells} cells of the lap corners table equal; ${steps} steps of the corner walk equal, ${said.size} sentences; ${heads} places of the playhead in the desktop's lap`)
 }
 
+// WEB-223: "Inspect this number" (provenance.ts): every lap's time, and every corner's quickest, derived again from the rows it shows.
+if (oi < 0) {
+  const P = await import(pathToFileURL(join(here, 'provenance.ts')).href), { lapTime } = await import('../app/format.ts')
+  let laps = 0, corners = 0, bare = 0, worst = 0
+  for (const [name, [s]] of htmlSeen) {
+    for (const l of s.laps.filter((x) => x.valid)) {
+      const p = P.lapTimeOf(s, l, lapTime)
+      if (!p) { bare++; continue }
+      laps++
+      if (p.again === null || Math.abs(p.again - l.timeS) > P.NEAR) fail(`inspect ${name} lap ${l.n}: ${p.again} from its fixes, ${l.timeS} shown`)
+      else worst = Math.max(worst, Math.abs(p.again - l.timeS))
+      if (P.toCsv(p).split('\n').length < p.n) fail(`inspect ${name} lap ${l.n}: the CSV is short of fixes`)
+    }
+    for (const c of s.corners?.list ?? []) {
+      const p = P.cornerBestOf(s, c.n)
+      if (!p) { bare++; continue }
+      corners++
+      if (Math.abs(p.again - p.value) > 1e-6) fail(`inspect ${name} C${c.n}: ${p.again} from its fixes, ${p.value} shown`)
+      else worst = Math.max(worst, Math.abs(p.again - p.value))
+    }
+  }
+  console.log(`inspect: ${laps} lap times and ${corners} corner bests derived again from their own fixes, within ${worst.toExponential(1)} s (${bare} with nothing to show)`)
+}
+
 // WEB-161: the Laps table's sort, Δbest bar and hovers, tied ★ and the strip of the laps left out (fixtures/lap_table.json,
 // dump_lap_table.py: the real LapTable, clicked and read offscreen over the same sessions).
 const tableFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'lap_table.json'), 'utf8')) : null

@@ -45,6 +45,7 @@ export function openMore(): void {
         <SheetRow icon={<Icon name="bookmark-simple" />} title="Saved" href="#/me?saved" />
         <SheetRow icon={<Icon name="chart-line" />} title="Progress" href="#/me?progress" />
         <SheetRow icon={<Icon name="lock-simple" />} title="Who sees what" href="#/me?privacy" />
+        <SheetRow icon={<Icon name="info" />} title="About and your data" href="#/about" />
         {store.get().session ? <SheetRow icon={<Icon name="keyboard" />} title="Shortcuts" onClick={() => { close(); location.hash = '#/analyse'; void import('../app/ShortcutCard').then((m) => m.openCard(document.querySelector<HTMLElement>('#nav .more')!)).catch(lost) }} /> : null}
       </div>
     </>

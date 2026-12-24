@@ -1,0 +1,140 @@
+// The picture a lap's page opens with (WEB-215): its video from edge to edge, or its line under floodlights, with the time, the driver and
+// the lap's standing on it. A tap plays and stops, two like. What moves at each frame is written straight into the page.
+
+import { useFilm } from '../video/reels'
+import { usePoster } from '../world/WorldPoster'
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRef } from 'preact/hooks'
+import { U, kmh, lapTime } from '../app/format'
+import { Avatar } from '../kit/Avatar'
+import { Icon } from '../kit/Icon'
+import { LapTime, RankChip } from '../kit/marks'
+import { burst } from '../kit/Media'
+import { reducedMotion } from '../kit/theme'
+import { TrackArt } from '../kit/TrackArt'
+import { ClipSync, type Clip } from './clipSync'
+import type { ClipVideo, LapPost, LapTrace } from './contracts'
+import { shouldPlay } from './kept'
+import { type Cursor, LineClip } from './lapCursor'
+import type { Corner } from './learn'
+import { Waiting } from './LapVideo'
+import './lapStage.css'
+import { atFraction } from './maths'
+import { to } from './routes'
+import { useMedia } from './ui'
+
+const RATES = [1, 0.5, 0.25] as const, SAID = { 1: '1×', 0.5: '½×', 0.25: '¼×' } as const
+type Rate = (typeof RATES)[number]
+
+/** The dot on the art: the one thing that renders with the cursor. */
+function Art(props: { trace: LapTrace; cursor: Cursor }) {
+  const [at, set] = useState(props.cursor.at)
+  useEffect(() => props.cursor.on(set), [props.cursor])
+  return <TrackArt line={props.trace} at={at} foot={0.3} />
+}
+
+interface Props {
+  post: LapPost; isMine: boolean; cursor: Cursor; sync: MutableRef<Clip | null>; corners: readonly Corner[]
+  /** "3rd of 12, Senior"; null: it ranks nowhere, or not known yet. */
+  place: string | null
+  looping: Corner | null; onLoop: (c: Corner | null) => void; onLike: () => void; onPlaying: (on: boolean) => void
+}
+
+export function LapStage(props: Props) {
+  const { post, cursor, sync, corners, looping } = props, { trace } = post
+  const { media, fraction } = useMedia(post)
+  const film: ClipVideo | null = media?.video ?? null
+  const box = useRef<HTMLDivElement>(null), el = useRef<HTMLVideoElement>(null), speed = useRef<HTMLElement>(null), clock = useRef<HTMLSpanElement>(null), bar = useRef<HTMLInputElement>(null)
+  const [playing, setPlaying] = useState(false), [muted, mute] = useState(true), [rate, setRate] = useState<Rate>(1), [bad, fail] = useState(false), [full, setFull] = useState(false)
+  const told = useRef(props.onPlaying)
+  told.current = props.onPlaying
+  const says = (on: boolean) => { setPlaying(on); told.current(on) }
+
+  useLayoutEffect(() => {
+    const v = el.current, want = shouldPlay(post.id)
+    let off: () => void
+    if (v && film) {
+      const s = new ClipSync(v, film.t, (f) => cursor.set(f), undefined, film.fps)
+      sync.current = s
+      if (cursor.at) s.seek(cursor.at)
+      v.muted = true
+      const on = () => says(true), end = () => says(false)
+      v.addEventListener('play', on)
+      v.addEventListener('pause', end)
+      off = () => { v.removeEventListener('play', on); v.removeEventListener('pause', end); s.close(); v.pause(); v.removeAttribute('src'); v.load() }
+    } else {
+      const s = new LineClip(trace.t, (f) => cursor.set(f), says)
+      sync.current = s
+      off = () => s.close()
+    }
+    // A video runs by itself, without sound, unless less motion or less data is asked for.
+    const thrift = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData
+    if ((want || (film && !thrift)) && !reducedMotion()) sync.current.toggle()
+    return () => { sync.current = null; off() }
+  }, [film?.url, post.id])
+  useEffect(() => { const s = sync.current; if (el.current) el.current.playbackRate = rate; if (s instanceof LineClip) s.rate = rate }, [rate, film?.url])
+  useEffect(() => { if (el.current) el.current.muted = muted }, [muted, film?.url])
+  useLayoutEffect(() => {
+    const paint = (f: number) => {
+      if (speed.current) speed.current.textContent = kmh(atFraction(trace.speed, f))
+      if (clock.current) clock.current.textContent = lapTime(atFraction(trace.t, f))
+      const b = bar.current
+      if (b) { b.value = String(Math.round(f * 1000)); b.parentElement!.style.setProperty('--at', `${f * 100}%`); b.setAttribute('aria-valuetext', `${lapTime(atFraction(trace.t, f))}, ${kmh(atFraction(trace.speed, f))} ${U.speed}`) }
+    }
+    paint(cursor.at)
+    return cursor.on(paint)
+  }, [post.id])
+  useEffect(() => {
+    const on = () => setFull(document.fullscreenElement === box.current)
+    document.addEventListener('fullscreenchange', on)
+    return () => document.removeEventListener('fullscreenchange', on)
+  }, [])
+
+  const src = useFilm(film?.url, el), first = usePoster(media && !media.posterUrl ? post : null, '16:9', 'start')
+  const toggle = () => sync.current?.toggle()
+  const last = useRef({ t: 0, timer: 0 })
+  useEffect(() => () => clearTimeout(last.current.timer), [])
+  const tap = (e: MouseEvent) => {
+    const l = last.current
+    if (!e.detail) return toggle()
+    clearTimeout(l.timer)
+    if (e.timeStamp - l.t < 280) { l.t = 0; props.onLike(); return burst(box.current!, e.clientX, e.clientY) }
+    l.t = e.timeStamp
+    l.timer = window.setTimeout(toggle, 240)
+  }
+  const honour = post.honour?.stands ? (post.honour.kind === 'record' ? 'record' : 'pb') : null
+  const making = media && !film
+  return (
+    <div ref={box} class={`ls ${film ? 'film' : 'art'} ${playing ? 'playing' : ''}`} data-theme="dark">
+      <div class="ls-pic">
+        {film ? <video ref={el} key={film.url} src={src} poster={media!.posterUrl ?? first ?? undefined} preload="auto" playsInline disableRemotePlayback aria-label="The lap's video" onError={() => fail(true)} />
+          : making && (media.posterUrl ?? first) ? <img src={(media.posterUrl ?? first)!} alt="" /> : <Art trace={trace} cursor={cursor} />}
+      </div>
+      <span class="ls-scrim" />
+      <button type="button" class="ls-hit" aria-label={playing ? 'Pause' : 'Play'} onClick={tap} />
+      <div class="ls-top">
+        {honour ? <RankChip rank={honour} title={post.honour!.byS === null ? undefined : `By ${post.honour!.byS.toFixed(3)} s when it was shared`}>{honour === 'record' ? 'Class record' : 'PB'}</RankChip> : null}
+        {props.place ? <span class="ls-place">{props.place}</span> : null}
+      </div>
+      <div class="ls-hud" aria-hidden="true"><b ref={speed} /><i>{U.speed}</i><span ref={clock} /></div>
+      {making ? <div class="ls-making"><Waiting post={post} isMine={props.isMine} fraction={fraction} /></div> : null}
+      {bad ? <p class="ls-bad" role="alert">This browser can't play this video.</p> : null}
+      <div class="ls-foot">
+        <div class="ls-by"><a class="ls-who" href={to.user(post.author.handle)}><Avatar user={post.author} size={32} /><b>{post.author.name}</b></a>{!props.isMine && !post.source && !post.demo ? <span class="ls-sample">Sample</span> : null}</div>
+        <LapTime s={post.lapTimeS} size="xl" />
+        <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass} · {post.conditions}</span>
+      </div>
+      <div class="ls-bar">
+        <button type="button" class="k-icon-btn" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} fill size={22} /></button>
+        <div class="ls-scrub">
+          {corners.map((c) => <i key={c.n} style={{ left: `${c.apex * 100}%` }} />)}
+          {looping ? <em style={{ left: `${looping.enter * 100}%`, width: `${(looping.exit - looping.enter) * 100}%` }} /> : null}
+          <input ref={bar} type="range" min={0} max={1000} step={1} aria-label="Place on the lap" onInput={(e) => { const f = Number(e.currentTarget.value) / 1000; cursor.set(f); sync.current?.seek(f) }} />
+        </div>
+        {looping ? <button type="button" class="ls-chip on" aria-label={`Stop looping C${looping.n}`} onClick={() => props.onLoop(null)}>C{looping.n}<Icon name="x" size={14} /></button> : null}
+        <button type="button" class="ls-chip" aria-label={`Speed ${rate}×`} onClick={() => setRate(RATES[(RATES.indexOf(rate) + 1) % RATES.length]!)}>{SAID[rate]}</button>
+        {film ? <button type="button" class="k-icon-btn" aria-label="Sound" aria-pressed={!muted} onClick={() => mute(!muted)}><Icon name={muted ? 'speaker-slash' : 'speaker-high'} size={22} /></button> : null}
+        {document.fullscreenEnabled ? <button type="button" class="k-icon-btn ls-full" aria-label={full ? 'Leave full screen' : 'Full screen'} onClick={() => void (full ? document.exitFullscreen() : box.current!.requestFullscreen()).catch(() => {})}><Icon name={full ? 'arrows-in' : 'arrows-out'} size={22} /></button> : null}
+      </div>
+    </div>
+  )
+}

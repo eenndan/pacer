@@ -18,7 +18,7 @@ import { Heading, Later, useAsync } from './ui'
 import { who as askWho, type Who } from './who'
 
 const wide = matchMedia('(min-width: 1264px)')
-const aside = () => import('./Aside'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet')
+const aside = () => import('./Aside'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), hot = () => import('../stories/StoryRow')
 
 /** With a recording open: the way back to it. */
 function Open() {
@@ -58,6 +58,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
     <div class="fd">
       <div class="fd-main">
         <Heading title="" class="soc-sr">Home</Heading>
+        <div class="fd-hot"><Later quiet load={hot} with={{}} /></div>
         <Open />
         <div class="fd-bar" onClick={(e) => { if ((e.target as Element).closest('.k-tabs [aria-current]')) { scrollTo({ top: 0, behavior: 'smooth' }); list.current.refresh?.() } }}>
           <Segmented look="tabs" label="What to show" value={tab} options={[

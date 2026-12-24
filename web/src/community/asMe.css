@@ -1,0 +1,2 @@
+.am { display: flex; flex-direction: column; align-items: center; gap: var(--s4); padding-top: var(--s3); } .am > p { margin: 0; text-align: center; } .am-err { color: var(--err); font-size: 14px; }
+.am > input { width: 100%; min-height: 52px; padding: 0 var(--s4); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font-size: 20px; font-weight: 650; text-align: center; }

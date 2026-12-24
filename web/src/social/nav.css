@@ -7,8 +7,8 @@
 .nav-face { display: block; width: 26px; height: 26px; font-style: normal; } .nav-i[aria-current] .nav-face { border-radius: 50%; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg); }
 .nav-brand { display: flex; align-items: center; gap: var(--s2); color: var(--fg); font-size: 22px; font-weight: 800; letter-spacing: -.04em; text-decoration: none; } .nav-brand svg { width: 32px; height: 32px; }
 /* How many are new. */
-:is(#nav, #topbar) .activity.new::before { content: attr(data-n); position: absolute; left: 28px; top: 6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--like); color: #fff; box-shadow: 0 0 0 2px var(--bg); font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }
-[data-theme=dark] :is(#nav, #topbar) .activity.new::before { color: #1a0008; }
+:is(#nav, #topbar) :is(.activity, .messages).new::before { content: attr(data-n); position: absolute; left: 28px; top: 6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--like); color: #fff; box-shadow: 0 0 0 2px var(--bg); font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }
+[data-theme=dark] :is(#nav, #topbar) :is(.activity, .messages).new::before { color: #1a0008; }
 
 #nav.rail { position: fixed; z-index: 10; inset: 0 auto 0 0; width: var(--rail); display: flex; flex-direction: column; gap: 2px; padding: 0 var(--s3) var(--s3); border-right: 1px solid var(--hair); background: var(--bg); }
 #nav.rail > .nav-brand { flex: none; height: 72px; padding: 0 var(--s2); }
@@ -37,7 +37,7 @@ body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=
   #topbar.away { transform: translateY(-100%); }
   #topbar > .nav-i { justify-content: center; flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0; color: var(--fg); } #topbar > .nav-i > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #topbar > .create { margin-right: auto; }
   #topbar > .nav-brand { position: absolute; left: 50%; transform: translateX(-50%); font-size: 20px; } #topbar > .nav-brand svg { width: 26px; height: 26px; }
-  #topbar .activity.new::before { left: 22px; top: 4px; }
+  #topbar :is(.activity, .messages).new::before { left: 22px; top: 4px; }
 }
 @media (prefers-reduced-transparency: reduce) { :is(#nav.dock, #topbar) { --glass: var(--sf1); } }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :is(#nav.dock, #topbar) { --glass: var(--sf1); } }
@@ -62,3 +62,5 @@ body:is(.social, .home) > #social { display: block; }
 #nav-do > button { display: none; }
 /* Its seven buttons were wider than a phone. Another recording is opened from Create. */
 @media (max-width: 767px) { .head-acts > a.act.round { display: none; } }
+/* As tall as its page, so that the room kept for the phone's bar is below the last line (WEB-217). */
+@media (max-width: 767px) { body:is(.social, .home) { height: auto; min-height: 100%; } }
