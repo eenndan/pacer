@@ -59,6 +59,7 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
         <div class="head-of">
           <span>{timed ? `Lap ${u.fastestN} of ${laps.length}` : u.lapCount ? `${u.lapCount} found, none passed the checks` : 'No lap found'}</span>
           <Pb />
+          {timed ? <button type="button" class="chip debrief-btn" title="The session in one page: the best lap, what to work on, every lap" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}>Debrief</button> : null}
         </div>
       </div>
       <div class="head-facts">

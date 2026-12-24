@@ -54,14 +54,6 @@ export function LazyConditions(props: { session: Session }) {
   const mod = useLoaded(loadCond)
   return mod ? <mod.default session={props.session} /> : null
 }
-/** The first look at a new recording: Debrief.tsx (WEB-210), a component that says itself whether it is wanted. None until it is there. */
-const debrief = import.meta.glob<PanelMod>('./Debrief.tsx')['./Debrief.tsx']
-const loadDebrief = (): Promise<PanelMod | null> => (debrief ? debrief() : Promise.resolve(null))
-export function LazyDebrief(props: { session: Session }) {
-  const mod = useLoaded(loadDebrief)
-  return mod ? <mod.default session={props.session} /> : null
-}
-
 // WEB-150: what "Where the time is" holds when open.
 let whereP: Promise<PanelMod> | null = null
 const loadWhere = (): Promise<PanelMod> => (whereP ??= import('./WhereBody'))

@@ -10,7 +10,7 @@ import { Head, IconButton, PickerHost } from './Head'
 import { Icon } from './icons'
 import { installKeys } from './keys'
 import { LapTable } from './LapTable'
-import { LazyDebrief, LazyShortcuts, LazyStats, LazyWhere } from './lazySlots'
+import { LazyShortcuts, LazyStats, LazyWhere } from './lazySlots'
 import { applySizes, type Area, limitsOf, panels, phone, setPanels, setSize, showTab, sizeOf, type Sizes, type Tab, TABS, toggleMax, usePanels } from './panels'
 import { useStore } from './store'
 
@@ -231,8 +231,6 @@ export function App(props: AppProps) {
           <span class="track-end" />
           <Head session={session} exportSlot={props.exportSlot} heading={heading} />
           <PickerHost session={session} />
-          {/* the first look at a new recording (WEB-210): over the page until it is left */}
-          <LazyDebrief session={session} />
           <Main session={session} {...props} />
           <LazyShortcuts />
         </>

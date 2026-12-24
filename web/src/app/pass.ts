@@ -284,6 +284,11 @@ export function playLapPass(s: Session, lapN: number, cid: number): void {
   if (no) return tell(no, true)
   play(s, cid, lapN, clipOf(s, lapN, cid)!, lapStatus(lapN, cid, s.laps.find((l) => l.n === lapN)!.corners![i]!.timeS))
 }
+/** WEB-210: the coaching rows' Play: the same, over and over until something else is picked. */
+export function loopLapPass(s: Session, lapN: number, cid: number): void {
+  playLapPass(s, lapN, cid)
+  if (pass?.lapN === lapN && pass.key === cid) setLoop(true)
+}
 /** Media second `t` lies in the frame before lap `l`'s line, or just about: `l`'s first picture. */
 const startsAt = (l: Session['laps'][number] | undefined, t: number): boolean => !!l && t < l.startMediaT && t > l.startMediaT - 0.1
 /** ⌥← ⌥→: one pass a press, from the pass being studied, else from the playhead. */

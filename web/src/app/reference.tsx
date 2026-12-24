@@ -325,13 +325,13 @@ const fromFiles = (files: ChapterFile[]): Promise<void> => load(async (my) => {
   return typeof r === 'string' ? r : { ...r, chapters: r.files.map(({ name, file }) => ({ name, size: file.size, lastModified: file.lastModified })), rec: null }
 })
 
-function use(rec: SessionRecord): void {
+function use(rec: SessionRecord): void | Promise<void> {
   const first = rec.chapters[0]?.name ?? 'the file'
   if (!rec.cached && !hasHandles(rec)) {
     say(`Choose ${first} again to load it — this browser keeps no link to it.`)
     return choose('load')
   }
-  void load(async (my) => {
+  return load(async (my) => {
     const kept = rec.cached ? await loadCached(rec.id) : undefined
     if (kept) return { session: kept.session, chapters: rec.chapters, files: null, rec, fps: kept.video?.[0]?.fps ?? 0 }
     if (!hasHandles(rec)) return `its laps are no longer kept here: choose ${first} with Load reference recording….`
@@ -340,6 +340,21 @@ function use(rec: SessionRecord): void {
     const r = await read(files, my)
     return typeof r === 'string' ? r : { ...r, chapters: r.files.map(({ name, file }) => ({ name, size: file.size, lastModified: file.lastModified })), rec }
   })
+}
+
+/** WEB-210: the debrief's "Compare with your previous best": this recording's fastest lap beside that one's. Answers why not, '' when it plays
+ *  or when the file was asked for. */
+export async function compareWith(rec: SessionRecord): Promise<string> {
+  for (let k = 0; !s && k < 30; k++) await new Promise((ok) => setTimeout(ok, 100)) // not attached yet: the page is just up
+  const at = s
+  if (!at) return UNAVAILABLE
+  pick = null
+  if (got?.rec?.id !== rec.id) await use(rec)
+  if (s !== at) return ''
+  if (got?.rec?.id !== rec.id) return pick ? '' : said
+  store.set({ selectedLapN: at.summary.fastestN, refLapN: null })
+  await enter()
+  return on || pick ? '' : said
 }
 
 let input: HTMLInputElement | null = null
