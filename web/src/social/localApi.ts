@@ -100,7 +100,7 @@ export interface KeptMedia { state: LapMedia['state']; line?: string; poster?: b
 /** Every sample lap has a video (WEB-207), so that any two can be watched side by side. A list says they have one; it is made when one is
  *  opened, playing as it is drawn, and the oldest go when there are many (sampleClip.ts). */
 const LISTED: LapMedia = { state: 'ready', posterUrl: null, video: null }
-const canFilm = (): boolean => typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && canWriteFiles()
+const canFilm = (): boolean => typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && (canStream() || canWriteFiles())   // streamed, one need not be kept: Safari before 26, a private window
 
 export const TRACK_NAME_MAX = 60
 const DEFAULTS: Privacy = { visibility: 'public', comments: 'everyone' }

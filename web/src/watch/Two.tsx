@@ -107,7 +107,7 @@ function Both(props: ItemProps & { two: Two }) {
       <div class={both ? 'w-stage films' : 'w-stage'} ref={stage}>
         <div class="w-pic" {...taps}>
           {both ? <div class={there ? 'w-films there' : 'w-films'}>
-            {([[ea, sa, ma!.posterUrl ?? pa], [eb, sb, mb!.posterUrl ?? pb]] as const).map(([el, src, still], i) => <div key={i}>{still && !there ? <Poster url={still} /> : null}<video ref={el} src={src} class={there ? 'seen' : ''} preload="auto" playsInline muted disablePictureInPicture disableRemotePlayback tabIndex={-1} aria-label={`${(i ? b : a).author.name}'s video`} onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /></div>)}
+            {([[ea, sa, ma!.posterUrl ?? pa], [eb, sb, mb!.posterUrl ?? pb]] as const).map(([el, src, still], i) => <div key={i}>{still && !there ? <Poster url={still} /> : null}<video disableRemotePlayback ref={el} src={src} class={there ? 'seen' : ''} preload="auto" playsInline muted disablePictureInPicture tabIndex={-1} aria-label={`${(i ? b : a).author.name}'s video`} onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /></div>)}
           </div> : box ? <><TrackArt line={lap} turn={turn} {...room} /><canvas ref={trail} class="w-trail" /></> : null}
         </div>
         <span class="w-shade" aria-hidden="true" />
