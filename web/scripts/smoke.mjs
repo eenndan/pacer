@@ -67,6 +67,8 @@ const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20
 const voice = (page) => page.addInitScript(() => {
   // On the prototype: WebKit makes `navigator.mediaDevices` anew, and what was put on it is gone.
   if (typeof MediaDevices !== 'undefined') MediaDevices.prototype.getUserMedia = async () => { if (window.__no) throw new DOMException('', window.__no); const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); window.__voice = [c, o, d]; return d.stream }
+  const { warn } = console
+  console.warn = (...a) => { if (a[0] === '[talk] its sound:') window.__why = a[1]; warn(...a) }
   const { put } = IDBObjectStore.prototype
   IDBObjectStore.prototype.put = function (v, ...r) { if (window.__full && v?.v?.bytes) throw new DOMException('', 'QuotaExceededError'); return put.call(this, v, ...r) }
 })
@@ -78,24 +80,26 @@ const spoken = async (page, on, begin) => {
   await on('button', 'Stop').click()
   await on('button', 'Listen').waitFor()
 }
-/** Whether this browser plays any sound at all: Firefox does not on a machine without a sound device, as CI's. Asked after a press. */
+/** Whether this browser plays any sound at all: Firefox does not on a machine without a sound device, as CI's. It begins by the system's clock and fails
+ *  only then: the sound is to come to its end. Asked after a press; null: it does, else its reason. */
 const hears = (page) => page.evaluate(async () => {
-  const n = 8000, b = new DataView(new ArrayBuffer(44 + n)), put = (at, s) => [...s].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)))
-  put(0, 'RIFF'); b.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, n, true); b.setUint32(28, n, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); put(36, 'data'); b.setUint32(40, n, true)
+  const n = 16000, b = new DataView(new ArrayBuffer(44 + n)), put = (at, s) => [...s].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)))
+  put(0, 'RIFF'); b.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); put(36, 'data'); b.setUint32(40, n, true)
   for (let i = 0; i < n; i++) b.setUint8(44 + i, 128)
   const url = URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' })), a = new Audio(url)
-  void a.play().catch(() => {})
-  for (let i = 0; i < 40 && !a.error && a.currentTime < 0.1; i++) await new Promise((ok) => setTimeout(ok, 100))
+  let no = ''
+  void a.play().catch((e) => { no = `${e.name} ${e.message}` })
+  for (let i = 0; i < 80 && !a.error && !no && !a.ended; i++) await new Promise((ok) => setTimeout(ok, 100))
   URL.revokeObjectURL(url)
-  return a.currentTime >= 0.1
+  return a.ended && !a.error ? null : a.error?.message || no || `stood at ${a.currentTime} s`
 })
 /** The talk runs; its sound with it, or the page says that this browser plays none. */
 const given = async (page) => {
   await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]')?.value) > 500, 'the talk does not run')
-  const said = await hears(page) ? null : await page.locator('.tk-no').textContent({ timeout: 6000 }).catch(() => '')
-  if (said === null) { expect(!(await page.locator('.tk-no').count()), `the sound is not there: ${await page.locator('.tk-no').allInnerTexts()}`); return '' }
-  expect(/^(This browser can’t play its sound|Its sound didn’t start)/.test(said), `this browser plays no sound, and the page says "${said}"`)
-  return 'no sound can be played here, and it says so'
+  const deaf = await hears(page), said = deaf === null ? null : await page.locator('.tk-no').textContent({ timeout: 6000 }).catch(() => '')
+  if (said === null) { expect(!(await page.locator('.tk-no').count()), `a sound plays here, and the talk's does not: ${await page.locator('.tk-no').allInnerTexts()} ${await page.evaluate(() => window.__why)}`); return '' }
+  expect(/^(This browser can’t play its sound|Its sound didn’t start)/.test(said), `this browser plays no sound, and the page says "${said}": ${deaf}`)
+  return `no sound can be played here (${deaf}), and it says so`
 }
 /** A browser that has no recorder (Playwright's WebKit for Linux): it says so, offers no recording, and the same talk goes without a sound. */
 const recorder = (page) => page.evaluate(() => typeof MediaRecorder !== 'undefined')
