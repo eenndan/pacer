@@ -4,10 +4,12 @@
 import { api } from './api'
 
 export function showUnread(n: number): void {
-  const a = document.querySelector('#nav .activity')
-  a?.classList.toggle('new', n > 0)
-  if (n) a?.setAttribute('aria-label', `Activity, ${n} new`)
-  else a?.removeAttribute('aria-label')
+  for (const a of document.querySelectorAll<HTMLElement>('#nav .activity, #topbar .activity')) {
+    a.classList.toggle('new', n > 0)
+    a.dataset.n = n > 99 ? '99+' : String(n)
+    if (n) a.setAttribute('aria-label', `Activity, ${n} new`)
+    else a.removeAttribute('aria-label')
+  }
 }
 export const idle: (f: () => void) => unknown = 'requestIdleCallback' in window ? (f) => requestIdleCallback(f, { timeout: 500 }) : (f) => setTimeout(f, 200)
 let asked = false
