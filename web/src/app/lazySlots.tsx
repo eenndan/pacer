@@ -3,20 +3,15 @@
 // idle by main.ts and again as soon as a session is shown, so a user's first click almost always
 // finds them loaded.
 //
-// Export's stand-in is the real-looking primary button, enabled. If it is clicked before the
-// chunk is in, the chunk is loaded then and the export starts on mount: Chrome's transient user
-// activation lasts ~5 s from the click, so showSaveFilePicker still counts as user-initiated
-// (pointerdown already started the fetch, so the wait is the chunk's parse, not a round trip).
+// Export's stand-in is the real-looking primary button; pressed before the chunk is in, the dialog opens as it arrives.
 
 import type { ComponentType } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
-import type { ExportMode } from '../export/index'
-import { setExporting } from '../exporting'
 import { store, useStore } from './store'
 
 type VideoMod = { default: ComponentType }
-type ExportMod = { default: ComponentType<{ autoStart?: ExportMode }> }
+type ExportMod = { default: ComponentType<{ autoStart?: boolean }> }
 
 let videoP: Promise<VideoMod> | null = null
 let exportP: Promise<ExportMod> | null = null
@@ -121,7 +116,7 @@ function DemoExport() {
   return (
     <div class="export">
       <button type="button" class="primary" disabled>
-        Export fastest lap
+        Export
       </button>
       <div class="export-line wrap">
         Export needs a video. Drop a GoPro file to try your own.
@@ -136,31 +131,17 @@ export function LazyExport() {
 
 function RealExport() {
   const mod = useLoaded(loadExport)
-  const [pending, setPending] = useState<ExportMode | undefined>(undefined)
+  const [pressed, setPressed] = useState(false)
   if (mod) {
     const P = mod.default
-    return <P autoStart={pending} />
-  }
-  // The export is in progress from this click, though only the chunk's mount starts it.
-  const click = (m: ExportMode) => () => {
-    setExporting(true)
-    setPending(m)
+    return <P autoStart={pressed} />
   }
   return (
     <div class="export" onPointerDown={() => void loadExport()}>
-      <button type="button" class="primary" onClick={click('overlay')}>
-        Export fastest lap
+      <button type="button" class="primary" onClick={() => setPressed(true)}>
+        Export
       </button>
-      <div class="export-foot">
-        <details class="more">
-          <summary>More</summary>
-          <div class="more-body">
-            <button type="button" onClick={click('quick')}>
-              Quick clip (no overlay, may start early and end late)
-            </button>
-          </div>
-        </details>
-      </div>
+      <div class="export-foot" />
     </div>
   )
 }
