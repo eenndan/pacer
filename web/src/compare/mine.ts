@@ -48,15 +48,16 @@ export async function practise(s: Session, cid: number, on: boolean): Promise<st
 export interface Pass { n: number; ms: number }
 const MOST = 40, SAME_MS = 5
 /** My clean laps of that recording through every corner, by the comparison's own measure: the quickest pass of each, and of how many laps. */
-export async function passes({ s, lap }: Source, x: Slot, outline: Track['outline']): Promise<(corner: number, part: Part, own: number) => { best: Pass; of: number; byMs: number; told: boolean } | null> {
+export async function passes({ s, lap }: Source, first: Slot, x: Slot, outline: Track['outline']): Promise<(corner: number, part: Part, own: number) => { best: Pass; of: number; byMs: number; told: boolean } | null> {
   const others = s.laps.filter((l) => l.clean && l.n !== lap.n).sort((a, b) => a.timeS - b.timeS).slice(0, MOST).flatMap((l) => { const tele = telemetryOfLap(s, l); return tele ? [{ n: l.n, tele }] : [] })
-  if (!x.tele || others.length < 2) return () => null
-  const a = await askCompare({ laps: [x.tele, ...others.map((o) => o.tele)], ref: 0, outline })
+  if (!first.tele || !x.tele || others.length < 2) return () => null
+  // On the reference of the table, so that its corners are cut where they are cut there.
+  const me = first === x ? 0 : 1, a = await askCompare({ laps: [first.tele, ...(me ? [x.tele] : []), ...others.map((o) => o.tele)], ref: 0, outline })
   return (corner, part, own) => {
     const k = a.corners.find((c) => c.n === corner), p = k && a.parts[k.part]
     // The same corner, cut the same way, or it says nothing.
-    if (!p || Math.abs(p.ms[0]! - part.ms[own]!) > SAME_MS) return null
-    const ok = others.flatMap((o, i) => (a.spans[i + 1]!.holes.some(([f, t]) => f < p.to && t > p.from) ? [] : [{ n: o.n, ms: p.ms[i + 1]!, i: i + 1 }])).sort((q, r) => q.ms - r.ms), best = ok[0]
-    return best ? { best: { n: best.n, ms: best.ms }, of: ok.length + 1, byMs: p.ms[0]! - best.ms, told: p.ms[0]! - best.ms >= partLevel(p, 0, best.i) } : null
+    if (!p || Math.abs(p.ms[me]! - part.ms[own]!) > SAME_MS) return null
+    const ok = others.flatMap((o, i) => (a.spans[me + i + 1]!.holes.some(([f, t]) => f < p.to && t > p.from) ? [] : [{ n: o.n, ms: p.ms[me + i + 1]!, i: me + i + 1 }])).sort((q, r) => q.ms - r.ms), best = ok[0]
+    return best ? { best: { n: best.n, ms: best.ms }, of: ok.length, byMs: p.ms[me]! - best.ms, told: p.ms[me]! - best.ms >= partLevel(p, me, best.i) } : null
   }
 }

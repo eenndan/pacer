@@ -337,9 +337,9 @@ function reading(ctx: CanvasRenderingContext2D, ink: Ink, m: ChartModel, l: Char
   ctx.fillStyle = ink.fg
   figures(ctx, r.place, 8, y)
   if (r.corner && !tight) { ctx.fillStyle = ink.fg3; ctx.fillText(r.corner, 58, y) }
-  const x0 = tight ? 52 : 92, each = Math.min(150, (l.x1 - x0) / r.laps.length)
+  const x0 = tight ? 50 : 92, first = tight && r.laps.length > 2 ? 42 : 0, each = Math.min(150, (l.x1 - x0 - first) / (r.laps.length - (first ? 1 : 0)))   // the reference has no Δ: on a phone the others get its room
   r.laps.forEach((p, k) => {
-    const x = x0 + k * each
+    const x = x0 + (first && k ? first + (k - 1) * each : k * each)
     badge(ctx, ink, x + 7, y, p.slot, 7)
     ctx.font = BOLD
     ctx.textAlign = 'left'
