@@ -1,5 +1,7 @@
 // One lap of the feed (WEB-214): its video filling the screen, or the lap driven again on its track art, with its telemetry over it.
 // The video is tied to the lap by clipSync.ts; the figures are those of the frame on the screen. Only the lap in sight moves.
+import { useFilm } from '../video/reels'
+import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { burst } from '../kit/Media'
@@ -71,8 +73,8 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
   const { media, fraction } = useMedia(post)
   const [bad, spoilt] = useState(false), [shown, show] = useState<string | null>(null)
   const video = bad ? null : media?.video ?? null, url = props.film ? video?.url : undefined, live = !!url && shown === url
-  const still = !bad ? media?.posterUrl ?? null : null, soon = media?.state === 'ready' && !bad
-  const film = useRef<HTMLVideoElement>(null), figures = useRef<HTMLCanvasElement>(null), trail = useRef<HTMLCanvasElement>(null), pic = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null)
+  const first = usePoster(media && !media.posterUrl ? post : null, '16:9', 'start'), still = !bad ? media?.posterUrl ?? first : null, soon = media?.state === 'ready' && !bad
+  const film = useRef<HTMLVideoElement>(null), src = useFilm(url, film), figures = useRef<HTMLCanvasElement>(null), trail = useRef<HTMLCanvasElement>(null), pic = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null)
   const clip = useRef<ClipSync | null>(null), replay = useRef<Replay | null>(null), latest = useRef({ now, live })
   latest.current = { now, live }
   const box = useSize(stage)
@@ -155,7 +157,7 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
         <div class="w-pic" ref={pic} {...taps}>
           {still ? <Blur url={still} /> : null}
           {live ? null : still ? <Poster url={still} /> : box ? <><TrackArt line={lap} turn={turn} {...room} label="The lap driven again on its track" /><canvas ref={trail} class="w-trail" /></> : null}
-          {url ? <video key={url} ref={film} class={live ? 'seen' : ''} src={url} preload="auto" loop playsInline disablePictureInPicture disableRemotePlayback tabIndex={-1} aria-label="The lap's video" onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /> : null}
+          {url ? <video key={url} ref={film} class={live ? 'seen' : ''} src={src} preload="auto" loop playsInline disablePictureInPicture disableRemotePlayback tabIndex={-1} aria-label="The lap's video" onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /> : null}
         </div>
         <span class="w-shade" aria-hidden="true" />
         {now && !play ? <span class="w-paused" aria-hidden="true"><Icon name="play" fill size={36} /></span> : null}

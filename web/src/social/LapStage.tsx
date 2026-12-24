@@ -1,6 +1,8 @@
 // The picture a lap's page opens with (WEB-215): its video from edge to edge, or its line under floodlights, with the time, the driver and
 // the lap's standing on it. A tap plays and stops, two like. What moves at each frame is written straight into the page.
 
+import { useFilm } from '../video/reels'
+import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRef } from 'preact/hooks'
 import { U, kmh, lapTime } from '../app/format'
 import { Avatar } from '../kit/Avatar'
@@ -90,6 +92,7 @@ export function LapStage(props: Props) {
     return () => document.removeEventListener('fullscreenchange', on)
   }, [])
 
+  const src = useFilm(film?.url, el), first = usePoster(media && !media.posterUrl ? post : null, '16:9', 'start')
   const toggle = () => sync.current?.toggle()
   const last = useRef({ t: 0, timer: 0 })
   useEffect(() => () => clearTimeout(last.current.timer), [])
@@ -106,8 +109,8 @@ export function LapStage(props: Props) {
   return (
     <div ref={box} class={`ls ${film ? 'film' : 'art'} ${playing ? 'playing' : ''}`} data-theme="dark">
       <div class="ls-pic">
-        {film ? <video ref={el} key={film.url} src={film.url} poster={media!.posterUrl ?? undefined} preload="auto" playsInline aria-label="The lap's video" onError={() => fail(true)} />
-          : making && media.posterUrl ? <img src={media.posterUrl} alt="" /> : <Art trace={trace} cursor={cursor} />}
+        {film ? <video ref={el} key={film.url} src={src} poster={media!.posterUrl ?? first ?? undefined} preload="auto" playsInline disableRemotePlayback aria-label="The lap's video" onError={() => fail(true)} />
+          : making && (media.posterUrl ?? first) ? <img src={(media.posterUrl ?? first)!} alt="" /> : <Art trace={trace} cursor={cursor} />}
       </div>
       <span class="ls-scrim" />
       <button type="button" class="ls-hit" aria-label={playing ? 'Pause' : 'Play'} onClick={tap} />

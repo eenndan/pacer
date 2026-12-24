@@ -82,7 +82,7 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   eq('places off the clip', [Q.fractionAt(clock, -1), Q.fractionAt(clock, 99), Q.fractionAt([0, 0, 1], 0)], [0, 1, 0])
   eq('no trace from a parked lap', Q.makeTrace({ dist: [0, 0], t: [0, 9], speed: [0, 0], x: [0, 0], y: [0, 0] }, 9), null)
   eq('routes', ['', '#/', '#/analyse', '#/lap/a%2Fb', '#/lap/a/vs/b', '#/track/q', '#/u/x', '#/me', '#/lap', '#/%', '#/following', '#/tracks', '#/tracks/x', '#/records', '#/lap/a/analysis', '#/lap/a/analysis/vs/b', '#/lap/a/analysis/b'].map((h) => RT.parseRoute(h)),
-    [{ page: 'home', scope: 'everyone' }, { page: 'home', scope: 'everyone' }, { page: 'analyse' }, { page: 'lap', id: 'a/b', vs: null }, { page: 'lap', id: 'a', vs: 'b' },
+    [{ page: 'home', scope: 'everyone' }, { page: 'home', scope: 'everyone' }, { page: 'analyse' }, { page: 'lap', id: 'a/b', vs: null }, { page: 'more', path: 'compare', args: ['b', 'a'], q: '' },
       { page: 'track', id: 'q' }, { page: 'user', handle: 'x' }, { page: 'me' }, { page: 'lost' }, { page: 'lost' },
       { page: 'home', scope: 'following' }, { page: 'tracks' }, { page: 'lost' },
       { page: 'records' }, { page: 'study', id: 'a', vs: null }, { page: 'study', id: 'a', vs: 'b' }, { page: 'lost' }])

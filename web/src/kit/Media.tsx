@@ -2,6 +2,7 @@
 // One plays at a time in the whole page. A tap opens (or stops and goes on), two like, with a heart at the finger.
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useFilm } from '../video/reels'
 import { Icon } from './Icon'
 import { reducedMotion } from './theme'
 import './Media.css'
@@ -71,6 +72,7 @@ export function Media(props: MediaProps) {
   const box = useRef<HTMLDivElement>(null), video = useRef<HTMLVideoElement>(null), now = useRef(props)
   now.current = props
   const [url, setUrl] = useState<string | null>(null), [live, setLive] = useState(false), [paused, setPaused] = useState(false), [sound, hear] = useState(loud)
+  const film = useFilm(url, video)
   const auto = props.auto !== false && !!props.src && !calm()
   const wanted = useRef(false)
   const play = () => {
@@ -124,7 +126,7 @@ export function Media(props: MediaProps) {
   return (
     <div ref={box} class={`k-media ${live ? 'live' : ''} ${props.fit === 'contain' ? 'contain' : ''} ${props.class ?? ''}`} data-theme="dark" style={{ aspectRatio: props.ratio }} onClick={click}>
       {props.poster ? <img src={props.poster} alt="" loading="lazy" decoding="async" draggable={false} /> : props.art}
-      {url ? <video ref={video} src={url} muted loop playsInline preload="auto" onPlaying={() => setLive(true)} onTimeUpdate={(e) => props.onTime?.(e.currentTarget.currentTime)} /> : null}
+      {url ? <video ref={video} src={film} muted loop playsInline disableRemotePlayback preload="auto" onPlaying={() => setLive(true)} onTimeUpdate={(e) => props.onTime?.(e.currentTarget.currentTime)} /> : null}
       {props.scrim ? <span class="k-media-scrim" /> : null}
       <button type="button" class="k-media-hit" aria-label={props.label} />
       {props.children ? <div class="k-media-over">{props.children}</div> : null}

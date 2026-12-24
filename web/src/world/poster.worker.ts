@@ -15,8 +15,8 @@ async function next(): Promise<void> {
     try {
       stage ??= new Stage(new OffscreenCanvas(16, 16))
       const { lap, w, h, cam, corner, dice } = job, film = new Film(stage, lap as Lap), all = film.corners()
-      const at = cam === 'grid' ? 0.985 : all.length ? all[corner % Math.min(all.length, 5)]! : 0.1
-      film.draw(film.timeAt(at) - (cam === 'onboard' ? 0.75 : 0), w, h, cam, { dice, taps: 14 })
+      const at = corner < 0 ? 0 : cam === 'grid' ? 0.985 : all.length ? all[corner % Math.min(all.length, 5)]! : 0.1
+      film.draw(film.timeAt(at) - (cam === 'onboard' && corner >= 0 ? 0.75 : 0), w, h, cam, { dice, taps: 14 })
       const blob = await stage.canvas.convertToBlob({ type: 'image/jpeg', quality: 0.84 })
       postMessage({ key: job.key, blob } satisfies PosterDone)
     } catch (e) {
