@@ -24,7 +24,7 @@ async function ready(x: Slot, gone: () => boolean): Promise<LapMedia | undefined
 /** null: the lap has no video in this browser. `gone`: nobody waits for it any more. */
 export async function filmOf(x: Slot, gone: () => boolean): Promise<DuoFilm | null> {
   const v = (await ready(x, gone))?.video, { t } = x.post.trace
-  if (!v) return null
+  if (!v || v.next) return null   // a clip is made of one file
   const read = (id: string) => clipFile(id, 'mp4').then((h) => h.getFile())
   const file = x.local ? fileAt(v.url) : v.url.startsWith('reel:') ? await reels.get(v.url.slice(5))?.file() : await read(isSample(x.post) ? sampleFile(x.key) : x.key)
   if (!file?.size) return null

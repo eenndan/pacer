@@ -55,7 +55,7 @@ export interface CompareState {
 export type View = 'side' | 'stack' | 'wipe' | 'ghost' | 'pip' | 'diff'
 /** The same place on the track, or both from the line at once. */
 export type Lock = 'place' | 'moment'
-export interface CompareClip { id: string; name: string; url: string; poster?: string; width: number; height: number; fps: number; /** Seconds into the clip at each ALIGNED sample. */ t: readonly number[] }
+export interface CompareClip { id: string; name: string; url: string; /** The lap runs on into another file, which begins `at` seconds into this one (video/seam.ts). */ next?: { url: string; at: number }; poster?: string; width: number; height: number; fps: number; /** Seconds into the clip at each ALIGNED sample. */ t: readonly number[] }
 export interface Align { dx: number; dy: number; scale: number; rot: number }
 export interface Look {
   view: View; wipe: number; wipeAxis: 'x' | 'y'; mix: number

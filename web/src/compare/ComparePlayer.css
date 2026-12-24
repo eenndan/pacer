@@ -21,6 +21,9 @@
 .cmp-pic.b { --edge: var(--c-rival); }
 .cmp-film { position: absolute; inset: 0; transform-origin: 0 0; transform: scale(var(--k, 1)) translate(var(--zx, 0), var(--zy, 0)); }
 .cmp-film video { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* A lap out of two files (video/seam.ts): the one not shown lies under the other, drawn all the same, or it would not be ready. */
+.cmp-film video + video { position: absolute; inset: 0; }
+.cmp-film video.off { opacity: 0; }
 .cmp-pic.b video { transform: translate(var(--ax, 0), var(--ay, 0)) rotate(var(--ar-rot, 0deg)) scale(var(--as, 1)); }
 /* Whose picture: an edge in the driver's colour. */
 .cmp-pic::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--edge); pointer-events: none; }

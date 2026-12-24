@@ -38,6 +38,7 @@ import { gapTold } from './gapTold'
 import { LOOK, OVER, applyLook, clamp, fit, zoomAt } from './cssCompositor'
 import { ElementEngine } from './elementEngine'
 import { useFilm } from '../video/reels'
+import { SeamFilm, type FilmRef, type Film as Playing } from '../video/seam'
 import { Scrubber } from './Scrubber'
 import { LEVEL_S, type CompareClip, type CompareEngine, type Lock, type Look, type Span, type View } from './types'
 import { Wipe } from './Wipe'
@@ -101,17 +102,25 @@ function useOwn<T>(given: T | undefined, first: T | (() => T), tell?: (v: T) => 
 const say = (el: Element | null | undefined, s: string) => { if (el && el.textContent !== s) el.textContent = s }
 const keptView = (): View | null => { try { const v = localStorage.getItem(KEPT); return VIEWS.some(([k]) => k === v) ? (v as View) : null } catch { return null } }
 
-/** One <video>; it lets go of the decoder and the file as it leaves the page. */
-function Film(props: { clip: CompareClip; name: string; el: MutableRef<HTMLVideoElement | null>; children?: ComponentChildren }) {
-  const [bad, fail] = useState(false), { el, clip } = props, src = useFilm(clip.url, el)
+/** One <video>, or two for a lap that runs over into the next file; they let go of the decoder and the file as they leave the page. */
+function Film(props: { clip: CompareClip; name: string; el: FilmRef; children?: ComponentChildren }) {
+  const [bad, fail] = useState(false), { el, clip } = props, { next } = clip, one = useRef<HTMLVideoElement>(null), two = useRef<HTMLVideoElement>(null), src = useFilm(clip.url, one)
+  // Before the player's own effect, which gives it to the engine.
   useLayoutEffect(() => {
-    const v = el.current!
-    return () => { v.pause(); v.removeAttribute('src'); v.load() }
+    const all = [one.current!, two.current].flatMap((v) => v ?? []), seam = next && two.current ? new SeamFilm([one.current!, two.current], next.at) : null
+    const mine = (el.current = seam ?? one.current!)
+    return () => {
+      seam?.close()
+      if (el.current === mine) el.current = null
+      for (const v of all) { v.pause(); v.removeAttribute('src'); v.load() }
+    }
   }, [])
+  const label = `${props.name}: the lap's video`
   return (
     <>
       <div class="cmp-film">
-        <video disableRemotePlayback ref={el} src={src} poster={clip.poster} preload="auto" muted playsInline disablePictureInPicture aria-label={`${props.name}: the lap's video`} onError={() => fail(true)} />
+        <video disableRemotePlayback ref={one} src={src} poster={clip.poster} preload="auto" muted playsInline disablePictureInPicture aria-label={label} onError={() => fail(true)} />
+        {next ? <video disableRemotePlayback class="off" ref={two} src={next.url} preload="auto" muted playsInline disablePictureInPicture aria-hidden="true" onError={() => fail(true)} /> : null}
         {props.children}
       </div>
       {bad ? <p class="cmp-bad" role="alert">This browser can't play this video.</p> : null}
@@ -135,7 +144,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const sheet = useRef<HTMLDialogElement>(null)
 
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), bar = useRef<HTMLDivElement>(null), range = useRef<HTMLInputElement>(null)
-  const va = useRef<HTMLVideoElement>(null), vb = useRef<HTMLVideoElement>(null)
+  const va = useRef<Playing | null>(null), vb = useRef<Playing | null>(null)
   const chipA = useRef<HTMLDivElement>(null), chipB = useRef<HTMLDivElement>(null), pill = useRef<HTMLDivElement>(null)
   const engine = useRef<ElementEngine | null>(null)
   const look = useRef<Look>({ ...LOOK }).current   // written by put(), never rendered from but for `k`
@@ -472,7 +481,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       {i ? <span class="r" /> : null}
     </div>
   )
-  const picture = (i: 0 | 1, s: PlayerSide | null, el: MutableRef<HTMLVideoElement | null>, ref: MutableRef<HTMLDivElement | null>) => {
+  const picture = (i: 0 | 1, s: PlayerSide | null, el: FilmRef, ref: MutableRef<HTMLDivElement | null>) => {
     const what = has[i]
     if (!what || !s) return null
     return (

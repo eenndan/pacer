@@ -59,9 +59,10 @@ const EXPLORE: Record<string, string> = { explore: 'Laps', tracks: 'Tracks', rec
 const TABS = Object.entries(EXPLORE).map(([value, label]) => ({ value, label, href: `#/${value}` }))
 
 /** A page that opened without taking the focus: its heading gets it once it is there, unless the reader has put it elsewhere (WEB-230). */
-let landing: MutationObserver | undefined
+let landing: MutationObserver | undefined, landed: ReturnType<typeof setTimeout> | undefined
 function land(): void {
   landing?.disconnect()
+  clearTimeout(landed)   // it holds the page left
   const find = () => [...document.querySelectorAll<HTMLElement>('main.soc h1')].find((h) => h.checkVisibility()), at = location.hash, from = document.activeElement, old = find()
   let ours: Element | null = null
   const seek = (): void => {
@@ -75,7 +76,7 @@ function land(): void {
   }
   const mo = (landing = new MutationObserver(() => requestAnimationFrame(seek)))
   mo.observe(document.body, { childList: true, subtree: true })
-  setTimeout(() => mo.disconnect(), 5000)
+  landed = setTimeout(() => mo.disconnect(), 5000)
 }
 
 function SocialApp() {
