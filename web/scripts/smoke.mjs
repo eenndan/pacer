@@ -475,7 +475,7 @@ const WALKS = {
     await go('#/watch')
     const at = (n) => page.locator(`.w-item:not([inert])[aria-posinset="${n}"]`).waitFor({ timeout: 5000 }).catch(() => { throw new Error(`Watch is not at lap ${n}`) })
     await at(1)
-    await finger(600, 250)
+    await finger(700, 180)   // past the half: that is the next one, thrown or not
     await at(2)
     await page.locator('#nav').getByRole('link', { name: 'Watch' }).tap()
     await at(1)
