@@ -69,7 +69,6 @@
 .xp-run > i { display: block; height: 6px; margin-top: 8px; border-radius: 3px; overflow: hidden; background: var(--s-3); } .xp-run > i > i { display: block; height: 100%; transform-origin: 0 50%; background: var(--g-heat, linear-gradient(100deg, #ffb21e, #ff5a1f 62%, #f0341a)); transition: transform .25s linear; }
 
 /* The button on the page, while an export runs behind a closed dialog. */
-.xp-open { position: relative; overflow: hidden; } .xp-open > i { position: absolute; inset: 0; transform-origin: 0 50%; background: #ffffff40; } .xp-open > span { position: relative; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 860px) {
   .xp { width: 100vw; height: 100dvh; border-radius: 0; }

@@ -29,7 +29,7 @@ export function Starters(props: { look: 'strip' | 'wall'; onReady?: () => void }
   if (!known && !wall) return <div class="st-to st-strip" aria-hidden="true">{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} class="st-to-wait"><Skeleton w={60} h={60} radius="50%" /><Skeleton w={40} h={12} /></span>)}</div>
   if (!all?.length) return null
   return (
-    <ul class={`st-to ${props.look}`} aria-label="Write to">
+    <ul class={`st-to ${wall ? 'wall' : 'st-strip'}`} aria-label="Write to">
       {all.slice(0, wall ? 8 : 10).map((u) => <li key={u.id}><button type="button" disabled={busy} aria-label={`Write to ${u.name}`} onClick={write(u)}><Avatar user={u} size={wall ? 88 : 60} /><span>{wall ? u.name : u.name.split(' ')[0]}</span></button></li>)}
     </ul>
   )

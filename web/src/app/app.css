@@ -137,6 +137,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 .export { position: relative; display: flex; flex-direction: column; gap: var(--s1); width: 100%;
   font-size: 14px; }
 .export > .primary { width: 100%; }
+.xp-open { position: relative; overflow: hidden; } .xp-open > i { position: absolute; inset: 0; transform-origin: 0 50%; background: #ffffff40; } .xp-open > span { position: relative; font-variant-numeric: tabular-nums; }
 .export-line { min-height: 24px; line-height: 24px; font-size: var(--t-s); color: var(--dim);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .export-line.err { color: var(--err); }

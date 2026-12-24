@@ -86,7 +86,7 @@ function Corner({ h, weeks }: { h: Here; weeks: { now: Week | null; last: Week |
       <div class="bd-top"><h2 id="cl-week">Corner of the week</h2><span class="bd-acts">{w ? <span class="k-meta">{span(w.endsAt - Date.now())} left</span> : null}{h.club.mine && w ? <button type="button" class="k-btn small" onClick={choose}>Choose the corner</button> : null}</span></div>
       {w ? (
         <div class="cb-week">
-          <div class="cb-turn" data-theme="dark"><Turn line={w.line.trace} from={w.from} to={w.to} label={`Corner ${w.corner} of ${w.trackName}`} /><span class="n">C{w.corner}</span><span class="w"><b>{w.trackName}</b><span>{w.vehicleClass}</span></span></div>
+          <div class="cb-turn" data-theme="dark"><Turn line={w.line.trace} from={w.from} to={w.to} label={`Corner ${w.corner} of ${w.trackName}`} /><span class="n">C{w.corner}</span><span class="cb-where"><b>{w.trackName}</b><span>{w.vehicleClass}</span></span></div>
           <div class="cd-left">
             <ol class="cb-rows">{w.rows.slice(0, 6).map((r) => <OneRow key={r.id} r={r} w={w} me={me} />)}</ol>
             <div class="bd-acts">{href ? <a class="k-btn" href={href}><Icon name="play" size={18} fill />{own ? 'Watch yours beside the quickest' : 'Watch the first two'}</a> : null}{h.club.member ? <button type="button" class="k-btn" onClick={shareALap}><Icon name="plus" size={18} />Add my lap</button> : null}</div>
