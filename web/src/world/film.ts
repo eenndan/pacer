@@ -55,8 +55,8 @@ export class Film {
 
   private kart(t: number): KartPose & { v: number; g: number; s: number; long: number } {
     const s = this.along(t), p = this.path, m = p.len / p.n, d = 0.12, v = ((this.along(t + d) - this.along(t - d)) * m) / (2 * d), long = clamp(((this.along(t + 0.3) - 2 * s + this.along(t - 0.3)) * m) / 0.09 / 9.81, -1.5, 1)
-    const bend = read(this.bend, s + 0.6), g = clamp((v * v * bend) / 9.81, -2.4, 2.4), rough = (a: number, q: number) => Math.sin(s * a + q) * Math.sin(s * a * 0.37 + q * 2), buzz = clamp(v / 24, 0.2, 1.3), steer = clamp(Math.atan(1.06 * bend) * 1.7, -0.5, 0.5)
-    return { at: [read(p.x, s), 0.004 * buzz * rough(3.1, 1), read(p.z, s)], yaw: Math.atan2(-read(p.tx, s), -read(p.tz, s)) + 0.03 * g, roll: 0.012 * g + 0.004 * buzz * rough(2.3, 4), pitch: 0.012 * long + 0.004 * buzz * rough(2.9, 2), steer, hand: clamp(steer * 2.7 + 0.02 * rough(1.7, 3), -1.25, 1.25), run: s * m, lean: 0.045 * g, headYaw: clamp(read(this.lookIn, s + 9) * 5, -0.55, 0.55), v, g, s, long }
+    const bend = read(this.bend, s + 0.6), g = clamp((v * v * bend) / 9.81, -2.4, 2.4), rough = (a: number, q: number) => Math.sin(s * a + q) * Math.sin(s * a * 0.37 + q * 2), buzz = clamp(v / 24, 0.2, 1.3), steer = clamp(Math.atan(1.06 * bend) * 2.6, -0.5, 0.5)
+    return { at: [read(p.x, s), 0.004 * buzz * rough(3.1, 1), read(p.z, s)], yaw: Math.atan2(-read(p.tx, s), -read(p.tz, s)) + 0.03 * g, roll: 0.012 * g + 0.004 * buzz * rough(2.3, 4), pitch: 0.012 * long + 0.004 * buzz * rough(2.9, 2), steer, hand: clamp(steer * 3.2 + 0.02 * rough(1.7, 3), -1.25, 1.25), run: s * m, lean: 0.045 * g, headYaw: clamp(read(this.lookIn, s + 9) * 5, -0.55, 0.55), v, g, s, long }
   }
 
   /** The driver's own view: into the corner before the kart is, and never quite still. */
