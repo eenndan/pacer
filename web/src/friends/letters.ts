@@ -27,8 +27,8 @@ export async function keepLetter(ref: string, l: Letter, laps: readonly (LapPost
   const answers = l.answers && (await sent.get(`${r.id}|${l.answers}`))?.of
   const k: KeptLetter = { id: `${r.id}|${post.id}`, by: r.id, post: post.id, ref, at: Date.now(), note: l.note, ...(l.drivenOn ? { drivenOn: l.drivenOn } : {}), ...(answers ? { answers } : {}),
     ...(x && a && b && a.id !== b.id && a.track.id === b.track.id ? { analysis: { title: x.title, text: x.text, a: a.id, b: b.id, notes: x.notes.map((n, i): AnalysisNote => { const drawing = n.drawing && renamed(n.drawing, name); const { drawing: _, ...rest } = n; return { ...rest, id: `n${i + 1}`, ...(drawing ? { drawing } : {}) } }) } } : {}) }
-  await kept.put(k)
-  return k
+  // The same lap sent again (WEB-261): what is not said this time stays as it was said before.
+  return (await kept.change(k.id, (was) => ({ ...was, ...k, note: k.note || was?.note || '' })))!
 }
 export const letterOf = async (postId: string): Promise<KeptLetter | null> => (await kept.get(`${(await reader()).id}|${postId}`)) ?? null
 export const letters = async (r: Reader): Promise<KeptLetter[]> => (await kept.list()).filter((k) => k.by === r.id && !!r.lap(k.post))

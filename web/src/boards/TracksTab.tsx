@@ -2,30 +2,31 @@
 import { useState } from 'preact/hooks'
 import './board.css'
 import './cards.css'
-import { metres } from '../app/format'
+import './tracks.css'
+import { lapTime, metres } from '../app/format'
 import { Empty, Skeleton } from '../kit/controls'
 import { LapTime } from '../kit/marks'
-import { TrackArt } from '../kit/TrackArt'
+import { Icon } from '../kit/Icon'
 import { api } from '../social/api'
 import type { LapPost, TrackPage } from '../social/contracts'
 import { plain } from '../social/maths'
 import { to } from '../social/routes'
 import { Failed, plural, useAsync } from '../social/ui'
 import { pageArt } from './lines'
+import { TrackPic } from './TrackPic'
 
-function Card(props: { p: TrackPage; best: LapPost | undefined; i: number }) {
+const phone = matchMedia('(max-width: 767px)')
+function Card(props: { p: TrackPage; best: LapPost | undefined }) {
   const { track, record, laps, drivers } = props.p, { best } = props
   return (
-    <li class="bd-card">
-      <span class="bd-art shade" data-theme="dark">
-        <TrackArt line={pageArt(props.p)} foot={0.2} />
-        <span class="bd-end"><b>{track.name}</b><span>{[track.country, metres(track.lengthM)].filter(Boolean).join(' · ')}</span></span>
+    <li class="tk" data-theme="dark">
+      <TrackPic track={track} lap={record} line={pageArt(props.p)} ratio={phone.matches ? '4:5' : '16:9'} foot={0.3} />
+      <span class="tk-foot">
+        <span class="tk-name"><b>{track.name}</b><span>{[track.country, metres(track.lengthM)].filter(Boolean).join(' · ')}</span></span>
+        {record ? <span class="tk-rec"><Icon name="crown" fill size={16} /><LapTime s={record.lapTimeS} size="m" /></span> : null}
       </span>
-      <div class="bd-body bd-two">
-        <span><span class="k-meta">Your best</span>{best ? <LapTime s={best.lapTimeS} size="m" /> : <span class="none">No lap yet</span>}</span>
-        <span class="bd-rec"><span class="k-meta">Record{record ? `, ${record.vehicleClass}` : ''}</span>{record ? <LapTime s={record.lapTimeS} size="m" /> : <span class="none">None yet</span>}</span>
-      </div>
-      <a class="bd-go" href={to.track(track.id)} aria-label={`${track.name}, ${plural(laps, 'lap')} by ${plural(drivers, 'driver')}`} />
+      {best ? <span class="tk-best">You <LapTime s={best.lapTimeS} /></span> : null}
+      <a class="bd-go" href={to.track(track.id)} aria-label={`${track.name}, ${plural(laps, 'lap')} by ${plural(drivers, 'driver')}${record ? `, record ${lapTime(record.lapTimeS)}, ${record.vehicleClass}` : ''}${best ? `, your best ${lapTime(best.lapTimeS)}` : ''}`} />
     </li>
   )
 }
@@ -37,7 +38,7 @@ export function TracksTab() {
   return (
     <section aria-label="Tracks">
       {!all.data || all.data.length > 6 || q ? <input type="search" aria-label="Search tracks by name" placeholder="Search tracks" value={q} onInput={(e) => setQ(e.currentTarget.value)} /> : null}
-      <ul class="bd-cards bd-tracks" aria-busy={!shown}>{shown?.map(({ p, best }, i) => <Card key={p.track.id} p={p} best={best} i={i} />) ?? [0, 1, 2, 3].map((i) => <li key={i}><Skeleton ratio="5 / 4" radius={18} /></li>)}</ul>
+      <ul class="tks" aria-busy={!shown}>{shown?.map(({ p, best }) => <Card key={p.track.id} p={p} best={best} />) ?? [0, 1, 2, 3, 4, 5].map((i) => <li key={i} class="tk"><Skeleton h="100%" radius="inherit" /></li>)}</ul>
       {shown && !shown.length ? <Empty icon="map-trifold" title={q ? `No track called “${q.trim()}”` : 'No tracks yet'} line="Share a lap there and it is added." /> : null}
     </section>
   )

@@ -1,7 +1,7 @@
 // A track (WEB-98, WEB-112, WEB-217): its art, and four parts, which are the address (trackFilters.ts): the leaderboard by class, conditions and
 // period; the corners and who holds them, with the best of everyone; the laps shared there; and what there is to know of it. And the list of tracks.
 
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import './track.css'
 import '../boards/board.css'
 import type { CanvasSize } from '../app/canvas'
@@ -11,19 +11,25 @@ import { Kings } from '../boards/Kings'
 import { lapArt, outlineArt } from '../boards/lines'
 import { RecordHistory } from '../boards/RecordsTab'
 import { TracksTab } from '../boards/TracksTab'
+import { TrackPic } from '../boards/TrackPic'
 import { held } from '../boards/words'
+import { lapsOf } from '../community/reader'
+import { compareHref } from '../compare/href'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Empty, Segmented, Skeleton } from '../kit/controls'
-import { LapTime } from '../kit/marks'
+import { Icon } from '../kit/Icon'
+import { LapTime, RankChip } from '../kit/marks'
+import { Media } from '../kit/Media'
 import { FONT, colours } from '../kit/theme'
-import { TrackArt } from '../kit/TrackArt'
 import { api } from './api'
 import { BestOfEveryone } from './BestOf'
-import { CONDITIONS, type ClassRecord, type Regular, type Track, type TrackPage as Page, type User, type VehicleClass } from './contracts'
+import { CONDITIONS, type ClassRecord, type LapPost, type Regular, type Track, type TrackPage as Page, type User, type VehicleClass } from './contracts'
 import { refreshFeed } from './kept'
 import { ranked } from './maths'
 import { to } from './routes'
 import { shareALap } from './shareFirst'
+import { Grid, LapArt, Tile, filmOf } from './Tile'
+import { usePoster } from '../world/WorldPoster'
 import { type BoardFilters, type BoardTab, PERIODS, boardQuery, readBoard, writeBoard } from './trackFilters'
 import { Canvas, Failed, Heading, LapList, Later, day, failed, plural, useAsync } from './ui'
 
@@ -129,21 +135,55 @@ function Regulars(props: { list: Regular[] }) {
   )
 }
 
-interface Loaded { page: Page; me: User | null; mine: VehicleClass | null; regulars: Regular[]; records: ClassRecord[] }
+const WIDE = matchMedia('(min-width: 1100px)')
+function useWide(): boolean {
+  const [on, set] = useState(WIDE.matches)
+  useEffect(() => { const f = () => set(WIDE.matches); WIDE.addEventListener('change', f); return () => WIDE.removeEventListener('change', f) }, [])
+  return on
+}
+/** The lap that holds the record, playing beside the track on a wide page. */
+function Holder(props: { r: ClassRecord; post: LapPost; mine: LapPost | null }) {
+  const { r, post, mine } = props, still = usePoster(post.media?.posterUrl ? null : post, '4:5'), own = post.mine
+  return (
+    <section class="tp-holder" aria-label={`${r.vehicleClass} record`}>
+      <Media label={`Open the record lap, ${lapTime(post.lapTimeS)} by ${post.author.name}`} poster={post.media?.posterUrl ?? still ?? undefined} art={<LapArt post={post} whole foot={0.35} />} src={filmOf(post)} onOpen={() => (location.hash = to.lap(post.id))} scrim>
+        <span class="tp-holder-in">
+          <RankChip rank="record">{r.vehicleClass} record</RankChip>
+          <LapTime s={post.lapTimeS} size="l" />
+          <span class="tp-holder-row"><a href={to.user(post.author.handle)}><Avatar user={post.author} size={28} /><span><b>{own ? 'You' : post.author.name}</b><small>Held {held(post.createdAt)}</small></span></a>
+            {own ? null : <a class="k-btn small" href={compareHref(mine?.id ?? post.id, mine ? post.id : null)}><Icon name="square-split-horizontal" size={18} />Compare</a>}</span>
+        </span>
+      </Media>
+    </section>
+  )
+}
+/** The newest laps, beside the board. */
+function Newest(props: { id: string; go: () => void }) {
+  const d = useAsync(() => api.trackLaps(props.id), [props.id]), laps = d.data?.items.slice(0, 6)
+  if (d.error || (laps && laps.length < 2)) return null
+  return (
+    <aside class="tp-aside"><div class="bd-top"><h2>Newest laps</h2><button type="button" class="k-btn small" onClick={props.go}>All</button></div>
+      <Grid class="tp-new" label="Newest laps">{laps ? laps.map((p) => <Tile key={p.id} post={p} by />) : [0, 1, 2, 3, 4, 5].map((i) => <span key={i} class="k-skel pt" />)}</Grid></aside>
+  )
+}
+
+interface Loaded { page: Page; me: User | null; mine: VehicleClass | null; regulars: Regular[]; records: ClassRecord[]; held: Map<string, LapPost>; own: LapPost[] }
 const TABS: { value: BoardTab | 'board'; label: string }[] = [{ value: 'board', label: 'Leaderboard' }, { value: 'corners', label: 'Corners' }, { value: 'laps', label: 'Laps' }, { value: 'about', label: 'About' }]
 
 export default function TrackView(props: { id: string; q?: string }) {
   const { id } = props, f = readBoard(props.q)
   const t = useAsync(async (): Promise<Loaded> => {
     const [page, me, mine, regulars, book] = await Promise.all([api.track(id), api.me(), api.myLaps(id, { ranked: true, limit: 1 }), api.regulars(id), api.recordBook(id)])
-    return { page, me, mine: mine.find(ranked)?.vehicleClass ?? null, regulars, records: book[0]?.classes ?? [] }
+    const records = book[0]?.classes ?? []
+    return { held: await lapsOf(records.map((r) => r.lap.id)), own: mine, page, me, mine: mine.find(ranked)?.vehicleClass ?? null, regulars, records }
   }, [id])
   const [corner, open] = useState<number | null>(f.c ?? null)
+  const wide = useWide()
   if (t.error) return <Failed line={t.error} retry={t.code === 'not-found' ? undefined : t.retry} />
-  if (!t.data) return <div class="bd" aria-busy="true" aria-label="Loading the track"><Skeleton h={300} radius={18} /><Skeleton h={44} radius={12} /></div>
+  if (!t.data) return <div class="bd" aria-busy="true" aria-label="Loading the track"><div class="tp-head"><Skeleton class="tp-hero" radius="var(--r-l)" />{wide ? <Skeleton h="100%" radius="var(--r-l)" /> : null}</div><Skeleton h={44} radius={12} /></div>
   const { page: { track, record, laps, drivers, classes, mine }, regulars, records, me } = t.data, tab = f.tab ?? 'board'
   // Two classes are never one record: with none chosen, the reader's own, or that of the quickest lap.
-  const cls = (f.class && f.class !== 'all' && classes.includes(f.class) ? f.class : null) ?? t.data.mine ?? record?.vehicleClass ?? null, holds = records.find((r) => r.vehicleClass === cls), line = lapArt(record) ?? outlineArt(track)
+  const cls = (f.class && f.class !== 'all' && classes.includes(f.class) ? f.class : null) ?? t.data.mine ?? record?.vehicleClass ?? null, holds = records.find((r) => r.vehicleClass === cls), line = lapArt(record) ?? outlineArt(track), top = holds && t.data.held.get(holds.lap.id)
   // From the address, not from `f`: a second choice made before this one is drawn adds to it.
   const now = (patch: BoardFilters) => to.track(id, writeBoard({ ...readBoard(location.hash.split('?')[1]), ...patch }))
   const go = (patch: BoardFilters) => location.replace(now(patch))
@@ -151,20 +191,23 @@ export default function TrackView(props: { id: string; q?: string }) {
   const board = f.class ?? t.data.mine ?? 'all'
   return (
     <div class="bd tp">
+      <div class={`tp-head ${wide && top ? 'two' : ''}`}>
       <header class="tp-hero" data-theme="dark">
-        <TrackArt line={line} run foot={0.24} />
+        <TrackPic track={track} lap={record} line={line} run mini foot={0.24} />
         <div class="tp-on">
           <Heading title={track.name} />
           <p>{[track.country, metres(track.lengthM), plural(laps, 'lap'), plural(drivers, 'driver')].filter(Boolean).join(' · ')}</p>
         </div>
-        {holds ? <a class="tp-rec" href={to.lap(holds.lap.id)} aria-label={`${holds.vehicleClass} record, ${lapTime(holds.lap.lapTimeS)} by ${holds.lap.author.name}`}><span>{holds.vehicleClass} record</span><LapTime s={holds.lap.lapTimeS} size="m" /></a> : null}
+        {holds && !(wide && top) ? <a class="tp-rec" href={to.lap(holds.lap.id)} aria-label={`${holds.vehicleClass} record, ${lapTime(holds.lap.lapTimeS)} by ${holds.lap.author.name}`}><span>{holds.vehicleClass} record</span><LapTime s={holds.lap.lapTimeS} size="m" /></a> : null}
       </header>
+      {wide && top ? <Holder key={top.id} r={holds!} post={top} mine={t.data.own.find((p) => p.vehicleClass === cls) ?? null} /> : null}
+      </div>
       <Segmented look="tabs" label="Parts of the page" class="tp-tabs" value={tab} options={TABS} onChange={(v) => { open(null); go({ tab: v === 'board' ? undefined : v, c: undefined }) }} />
       {tab === 'board' ? (
-        <>
+        <div class={wide ? 'tp-two' : 'tp-one'}><div class="tp-main">
           {laps ? <Filters f={f} cls={board} classes={classes} all={classes.length > 1} go={go} /> : null}
           <Leaderboard track={track} f={f} cls={board} me={me} clear={() => go({ cond: undefined, when: undefined })} />
-        </>
+        </div>{wide && laps ? <Newest id={id} go={() => go({ tab: 'laps' })} /> : null}</div>
       ) : tab === 'corners' ? (cls ? (
         <>
           <Filters f={f} cls={cls} classes={classes} all={false} go={go} />
@@ -187,5 +230,5 @@ export default function TrackView(props: { id: string; q?: string }) {
 }
 
 export function Tracks() {
-  return <div class="bd"><Heading title="Tracks" /><TracksTab /></div>
+  return <div class="bd"><Heading title="Tracks" class="soc-sr" /><TracksTab /></div>
 }
