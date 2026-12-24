@@ -12,7 +12,7 @@
 .switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .28s cubic-bezier(.3, 1.5, .5, 1); }
 .switch[aria-checked=true] i { background: var(--flame, var(--acc)); } .switch[aria-checked=true] i::after { transform: translateX(16px); }
 
-.picker { top: 76px; right: max(16px, calc((100vw - 1680px) / 2 + 16px)); display: flex; flex-direction: column; width: min(420px, calc(100vw - 32px)); max-height: min(640px, calc(100dvh - 100px)); padding: 16px 0 0; overflow: hidden; }
+.picker { outline: none; top: 76px; right: max(16px, calc((100vw - 1680px) / 2 + 16px)); display: flex; flex-direction: column; width: min(420px, calc(100vw - 32px)); max-height: min(640px, calc(100dvh - 100px)); padding: 16px 0 0; overflow: hidden; }
 .picker-top { display: flex; align-items: center; gap: 8px; padding: 0 12px 12px 20px; } .picker-top h2 { flex: 1; }
 .picker > .seg { margin: 0 20px 12px; }
 .picker-a { display: flex; align-items: center; gap: 10px; margin: 0 20px 8px; font-size: 13px; color: var(--fg-2, var(--dim)); }

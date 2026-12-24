@@ -61,7 +61,7 @@ const apply = (t: ThemeChoice): void => {
 light.addEventListener('change', () => { if (themeChoice() === 'system') apply('system') })
 
 /** The speed ramp (--v0 … --v3): 0 slow, 1 fast. Its lightness rises with the speed, so it reads in grey too. */
-const STOPS = [[168, 50, 20], [255, 90, 31], [255, 180, 94], [255, 243, 214]] as const
+const STOPS = [[184, 58, 24], [255, 90, 31], [255, 180, 94], [255, 243, 214]] as const
 export const HEAT_N = 32
 export const HEAT: readonly string[] = Array.from({ length: HEAT_N }, (_, i) => {
   const at = (i / (HEAT_N - 1)) * 3, k = Math.min(2, Math.floor(at)), f = at - k

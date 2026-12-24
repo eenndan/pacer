@@ -326,6 +326,74 @@ const WALKS = {
     for (const r of ROUTES) { await go(r); await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim(), null, { timeout: 10_000 }).catch(() => { throw new Error(`${r}: an empty page`) }); await page.waitForTimeout(250) }
     return `${ROUTES.length} routes`
   },
+  /** The main pages can be read and worked without a mouse (WEB-249): each word stands out from the very pixels behind it (4.5 to 1, 3 to 1 a large one, over
+   *  half of its box), what answers a press can be reached with Tab, has a name, and Tab goes on from it. Both themes; one screen of each page. */
+  readable: { as: { reducedMotion: 'reduce' }, walk: async ({ page, go }) => {
+    await page.addInitScript(() => {
+      const was = EventTarget.prototype.addEventListener, pressed = window.__pressed = new Set()
+      EventTarget.prototype.addEventListener = function (type, ...more) { if (type === 'click' && this instanceof Element) pressed.add(this); return was.call(this, type, ...more) }
+    })
+    const wrong = new Set()
+    let words = 0, controls = 0
+    for (const theme of ['dark', 'light']) for (const r of ['#/', '#/explore', '#/compare/s156/s1', '#/lap/s1', '#/analysis', '#/track/quillmere']) {
+      await page.goto('about:blank')
+      await go(r)
+      await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
+      await page.waitForFunction(() => document.querySelector('main')?.textContent.trim() && [...document.images].every((i) => i.complete), null, { timeout: 10_000 })
+      await page.waitForTimeout(350)
+      const texts = await page.evaluate(() => {
+        const c = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }), out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        for (let n; (n = walk.nextNode());) {
+          const e = n.parentElement, range = document.createRange()
+          if (!n.data.trim() || e.closest('svg, script, style, :disabled, [aria-disabled=true]') || !e.checkVisibility({ visibilityProperty: true })) continue
+          range.selectNodeContents(n)
+          const r = range.getClientRects()[0], x = r && r.x + r.width / 2, y = r && r.y + r.height / 2
+          // Its middle in sight, under nothing but links laid over it.
+          if (!r || r.width < 3 || r.top < 0 || r.bottom > innerHeight || !(document.elementsFromPoint(x, y).slice(0, 2).some((a) => a.contains(e) || e.contains(a)))) continue
+          let alpha = 1
+          for (let p = e; p; p = p.parentElement) alpha *= getComputedStyle(p).opacity
+          const css = getComputedStyle(e), px = parseFloat(css.fontSize)
+          c.clearRect(0, 0, 1, 1); c.fillStyle = css.color; c.fillRect(0, 0, 1, 1)
+          const [R, G, B, A] = c.getImageData(0, 0, 1, 1).data
+          if (A * alpha > 25) out.push({ said: n.data.trim().slice(0, 30), box: [r.x, r.y, r.width, r.height].map(Math.round), ink: [R, G, B, (A / 255) * alpha], need: px >= 24 || (px >= 18.66 && css.fontWeight >= 700) ? 3 : 4.5 })
+        }
+        const s = window.__none = new CSSStyleSheet()
+        s.replaceSync('*, *::before, *::after { color: transparent !important; transition: none !important }')
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]
+        return out
+      })
+      const shot = (await page.screenshot()).toString('base64')
+      const { faint, stuck, n } = await page.evaluate(async ({ shot, texts }) => {
+        document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== window.__none)
+        const im = await createImageBitmap(new Blob([Uint8Array.from(atob(shot), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(im.width, im.height).getContext('2d', { willReadFrequently: true })
+        c.drawImage(im, 0, 0)
+        const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), light = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) + 0.05
+        const faint = texts.flatMap(({ said, box, ink: [r, g, b, a], need }) => {
+          const d = c.getImageData(...box).data, all = []
+          for (let i = 0; i < d.length; i += 28) { const p = light(d[i], d[i + 1], d[i + 2]), q = light(d[i] * (1 - a) + r * a, d[i + 1] * (1 - a) + g * a, d[i + 2] * (1 - a) + b * a); all.push(Math.max(p, q) / Math.min(p, q)) }
+          const mid = all.sort((p, q) => p - q)[all.length >> 1]
+          return mid < need ? [`"${said}" ${mid.toFixed(1)} to 1`] : []
+        })
+        const own = 'a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=slider]', seen = (e) => e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().width > 3 && !e.closest('[aria-hidden=true], [inert], :disabled')
+        const says = (e) => `${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} "${(e.getAttribute('aria-label') ?? e.textContent).trim().slice(0, 30)}"`
+        const real = [...document.querySelectorAll(own)].filter(seen), named = (e) => e.ariaLabel || e.getAttribute('aria-labelledby') || e.innerText?.trim() || e.textContent.trim() || e.labels?.length || e.title || e.querySelector('img[alt]:not([alt=""]), svg[aria-label]')
+        return { faint, n: real.length, stuck: [
+          ...real.filter((e) => e.tabIndex < 0 && !e.closest('[role=radiogroup], [role=tablist], [role=toolbar], [role=menu]')).map((e) => `Tab does not reach ${says(e)}`),
+          ...real.filter((e) => !named(e)).map((e) => `no name: ${says(e)}`),
+          ...[...window.__pressed].filter((e) => e.isConnected && seen(e) && e.tabIndex < 0 && !e.closest(`${own}, label, dialog`) && !e.querySelector(own)).map((e) => `only a mouse can press ${says(e)}`)] }
+      }, { shot, texts })
+      words += texts.length
+      controls += n
+      for (const f of [...faint, ...stuck]) wrong.add(`${r} ${theme}: ${f}`)
+      if (theme === 'light') continue
+      for (let i = 0; i < 25; i++) {
+        await page.keyboard.press('Tab')
+        if (await page.evaluate(() => { const e = document.activeElement, was = window.__at; window.__at = e; return e !== document.body && e === was })) { wrong.add(`${r}: Tab stays on ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80))}`); break }
+      }
+    }
+    expect(!wrong.size, `${wrong.size}: ${[...wrong].slice(0, 6).join('\n        ')}`)
+    return `${words} words, ${controls} controls`
+  } },
   /** The pages round and round (WEB-242): what is left of them once the browser has cleared up is no more after five rounds than after two. */
   'long-use': async ({ page, ctx, go }) => {
     const c = await ctx.newCDPSession(page), nodes = []

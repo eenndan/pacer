@@ -86,7 +86,7 @@ acts.append(others, share, day)
 const social = document.createElement('div')
 social.id = 'social'
 app.after(social)
-document.body.prepend(nav, top)
+document.body.prepend(top, nav)   // a phone: from the bar at the top on
 
 /** Whether a recording was ever kept here: the count the drop screen's list goes by. */
 const any = (): boolean => { try { return !!Number(localStorage.getItem(COUNT_KEY)) } catch { return false } }
