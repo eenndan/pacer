@@ -182,6 +182,29 @@ const WALKS = {
     expect(Math.abs(seen[0].back - seen[1].back) < 500, `the films start again ${Math.abs(seen[0].back - seen[1].back).toFixed(0)} ms apart`)
     return `${name}: ${seen.map((r) => r.part.toFixed(1)).join(' and ')} s, over and over`
   },
+  // WEB-271: three laps on video at one place, and a clip that stands still at the apex and says so before it is saved.
+  'compare-three-and-freeze': async ({ page, go, on, step }) => {
+    await go('#/compare/s156/s1/s50')
+    await on('button', /^All 3/).click()
+    step('three films')
+    await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => x.readyState >= 3) }, 'no three films', null, 150_000)
+    await on('button', 'Play').first().click()
+    await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => !x.paused && x.currentTime > 1.5) }, 'not all three play', null, 60_000)
+    const at = await page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((x) => x.currentTime))
+    expect(Math.max(...at) - Math.min(...at) < 0.6, `the three are at ${at.map((t) => t.toFixed(2))} s`)
+    step('a clip')
+    await page.locator('.cmp-play').click()
+    await on('button', 'Save a clip').click()
+    const save = page.locator('.card-go')
+    await save.waitFor({ timeout: 100_000 })
+    await page.locator('.card-set').getByRole('button', { name: 'Corner 1', exact: true }).click()
+    const long = async () => Number(/([\d.]+) s/.exec(await save.innerText())[1]), was = await long()
+    await page.locator('.card-set').getByRole('button', { name: 'Freeze', exact: true }).click()
+    await page.getByRole('group', { name: 'Freeze at' }).waitFor()
+    expect(Math.abs(await long() - was - 2) < 0.11, `held for 2 s, ${was} s are ${await long()} s`)
+    expect(/^About \d+ MB/.test(await page.locator('.card-said').innerText()), 'the size is not told')
+    return `${at.map((t) => t.toFixed(2)).join(', ')} s; a clip of ${was} s is ${await long()} s with a stop`
+  },
   // What a view is made of is in its address: opened by somebody else, it is the same view.
   'compare-link-same-view': async ({ page, ctx, go, on, step }) => {
     await go('#/compare/s156/s1/s50')

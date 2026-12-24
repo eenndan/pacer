@@ -95,6 +95,11 @@ export class ElementEngine implements CompareEngine {
     const lead = va && a ? va : vb && b ? vb : null
     for (const [e, is] of [['play', true], ['pause', false]] as const) lead?.addEventListener(e, () => on.playing(is), { signal: this.off.signal })
   }
+  /** Where the leading film is at this moment, between two frames as well: what more laps on the stage go by (Grid.tsx, WEB-271). */
+  get lead(): { f: number; t: readonly number[]; rate: number } {
+    const { a, b, va, vb, ta } = this.p, v = a && va ? va : b && vb ? vb : null, t = v ? (v === va ? a : b)!.t : ta
+    return { f: v && !v.paused && !v.seeking ? fractionAt(t, v.currentTime) : this.place, t, rate: v && !v.paused ? v.playbackRate : this.speed }
+  }
   private both(f: number): void { this.on.shown(0, f); this.on.shown(1, f) }
 
   get playing(): boolean { return this.inner.playing }

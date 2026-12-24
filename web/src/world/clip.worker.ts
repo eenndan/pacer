@@ -15,7 +15,7 @@ export type ClipAsk =
   | { ask: 'make'; id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: boolean }
   | { ask: 'watched'; id: string; on: boolean }
   | { ask: 'aim'; id: string; s: number }
-export type ClipTold = { id: string; part?: Uint8Array<ArrayBuffer>; fraction?: number; done?: boolean; kept?: boolean; line?: string }
+export type ClipTold = { id: string; part?: Uint8Array<ArrayBuffer>; fraction?: number; /** With all of it. */ done?: Blob; kept?: boolean; line?: string }
 
 const BITRATE = 1.1e6, GOP = FPS
 interface Job { id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: number; aim: number | null; total: number; chunks: (EncodedPacket | null)[]; next: number; made: number; film: Film | null; config?: VideoDecoderConfig }
@@ -106,15 +106,19 @@ async function run(j: Job): Promise<void> {
   if (mine === turn) tell({ id: j.id, fraction: j.made / j.total })
 }
 
-/** All of it as one file with its index first, in the place of a shared lap's clip. */
-async function keep(j: Job): Promise<void> {
+/** All of it as one file, in the lap's order and with its index first. */
+async function bound(j: Job): Promise<ArrayBuffer> {
   const target = new BufferTarget(), out = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target }), src = new EncodedVideoPacketSource('avc')
   out.addVideoTrack(src, { frameRate: FPS })
   await out.start()
   for (let i = 0; i < j.total; i++) await src.add(j.chunks[i]!, i ? undefined : { decoderConfig: j.config! })
   await out.finalize()
+  return target.buffer!
+}
+/** In the place of a shared lap's clip. */
+async function keep(j: Job, all: ArrayBuffer): Promise<void> {
   const h = await (await clipFile(j.file, 'mp4', true) as FileSystemFileHandle & { createSyncAccessHandle(): Promise<{ truncate(n: number): void; write(b: ArrayBuffer): number; flush(): void; close(): void }> }).createSyncAccessHandle()
-  try { h.truncate(0); h.write(target.buffer!); h.flush() } finally { h.close() }
+  try { h.truncate(0); h.write(all); h.flush() } finally { h.close() }
 }
 
 async function go(): Promise<void> {
@@ -125,8 +129,9 @@ async function go(): Promise<void> {
       await run(j)
       if (j.chunks.some((c) => !c)) continue
       jobs.splice(jobs.indexOf(j), 1)
-      tell({ id: j.id, done: true })
-      await keep(j).then(() => tell({ id: j!.id, kept: true }), (e) => { console.warn('[sample] not kept:', e); tell({ id: j!.id, kept: false }) })   // another tab has it open, or the disk is full: it plays all the same
+      const all = await bound(j)
+      tell({ id: j.id, done: new Blob([all]) })
+      await keep(j, all).then(() => tell({ id: j!.id, kept: true }), (e) => { console.warn('[sample] not kept:', e); tell({ id: j!.id, kept: false }) })   // another tab has it open, or the disk is full: it plays all the same
     } catch (e) {
       const at = jobs.indexOf(j)
       if (at >= 0) jobs.splice(at, 1)

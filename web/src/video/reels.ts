@@ -22,13 +22,16 @@ export class Reel {
   /** As they came: each a stretch of the video that can be read by itself or after the one before it. */
   private parts: Uint8Array<ArrayBuffer>[] = []
   private whole: Blob | null = null
+  private all: Blob | null = null
   private state: 'making' | 'made' | 'failed' = 'making'
   private waiting: (() => void)[] = []
   private eyes = 0
   constructor(readonly durationS: number, private readonly ask: { watched(on: boolean): void; aim(s: number): void }) {}
   add(part: Uint8Array<ArrayBuffer>): void { this.parts.push(part); this.wake() }
-  end(ok: boolean): void {
+  /** `all`: the same in the lap's order. The pieces are in the order they were asked for, which a file's reader can lose its way in (WEB-271). */
+  end(ok: boolean, all: Blob | null = null): void {
     this.state = ok ? 'made' : 'failed'
+    this.all = all
     this.whole = new Blob(this.parts)   // the browser may keep it on the disk
     this.parts = []
     this.wake()
@@ -39,8 +42,8 @@ export class Reel {
     try {
       while (this.state === 'making') await new Promise<void>((ok) => this.waiting.push(ok))
     } finally { if (!--this.eyes) this.ask.watched(false) }
-    if (!this.whole || this.failed) throw new Error("The sample's video couldn't be made.")
-    return this.whole
+    if (!this.all || this.failed) throw new Error("The sample's video couldn't be made.")
+    return this.all
   }
   get failed(): boolean { return this.state === 'failed' }
   private wake(): void { for (const f of this.waiting.splice(0)) f() }

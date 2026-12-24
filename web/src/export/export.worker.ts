@@ -39,7 +39,7 @@ import { longMp4, type Room } from './longMp4'
 import { CROSSES_FILES, FULL_BROWSER, NOT_WRITTEN, type ClipFacts, type CompareJob, type DuoJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type Out, type VerticalJob } from './protocol'
 import { through } from './pageFile'
 import { limitedFrames, writesFullRange } from './levels'
-import { DUO_FPS, cardAt, duoFrames, filmAt, paintDuo } from './duo'
+import { cardAt, duoBits, duoFps, duoFrames, filmAt, paintDuo } from './duo'
 import { CLIP_H, CLIP_W, REPLAY_FPS, momentAt, paintVertical } from './vertical'
 
 const Q_DECODE = 6 // packets queued inside the decoder
@@ -734,16 +734,16 @@ async function compare(job: CompareJob) {
 
 // ---- two laps to be posted (WEB-238) ------------------------------------------------------------------
 const FROZEN_S = 0.5   // a video that ends this long before its lap does is said, not shown standing still
-async function duo({ duo: d, films, still, end, out }: DuoJob) {
+async function duo({ duo: d, films, smooth, still, end, out }: DuoJob) {
   const segs: (Seg[] | null)[] = [null, null], panes: (Pane | null)[] = [null, null]
   try {
     for (const i of [0, 1] as const) {
       const film = films[i], l = d.laps[i], shown = d.panes.some((p) => p.lap === i)
       if (film && l.at && shown) segs[i] = await openSegs(film, Math.max(0, filmAt(l, d.from)!), filmAt(l, d.to)! + REACH_S)
     }
-    const rates = await Promise.all(segs.flatMap((s) => (s ? [s[0]!.vt.computePacketStats(200)] : []))), fps = rates.length ? Math.max(...rates.map((r) => compareFps(r.averagePacketRate))) : DUO_FPS
-    const turns = await Promise.all(segs.map((s) => s?.[0]!.vt.getRotation() ?? 0)), { at, live } = duoFrames(d, fps), n = at.length
-    const sink = await openSink({ W: d.w, H: d.h, fps, bitrate: Math.min(VERTICAL_BITRATE, Math.round(d.w * d.h * fps * VERTICAL_BITS_PER_PIXEL)), durS: n / fps, total: n, segs: [], to: 0, out })
+    const rates = await Promise.all(segs.flatMap((s) => (s ? [s[0]!.vt.computePacketStats(200)] : []))), fps = duoFps(rates.map((r) => r.averagePacketRate), smooth)
+    const turns = await Promise.all(segs.map((s) => s?.[0]!.vt.getRotation() ?? 0)), { at, live, held } = duoFrames(d, fps), n = at.length
+    const sink = await openSink({ W: d.w, H: d.h, fps, bitrate: duoBits(d.w, d.h, fps), durS: n / fps, total: n, segs: [], to: 0, out })
     try {
       segs.forEach((s, i) => { if (s) panes[i] = new Pane(s) })
       for (let k = 0; k < n; k++) {
@@ -756,7 +756,7 @@ async function duo({ duo: d, films, still, end, out }: DuoJob) {
         }
         const a = await pic(0), b = await pic(1)
         await sink.room()
-        paintDuo(sink.ctx, d, still, end, [a, b], f, cardAt(k, live, fps))
+        paintDuo(sink.ctx, d, still, end, [a, b], f, cardAt(k, live, fps), held[k])
         sink.encode(k / fps, k === live - 1 || k === n - 1)
       }
       return await sink.finish()
