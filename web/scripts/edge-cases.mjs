@@ -613,7 +613,7 @@ function pacerlap(m, parts = {}, { major = 1, minor = 0, asIs = false } = {}) {
   return Buffer.concat([body, sealOf(body)])
 }
 function readPacerlap(b) {
-  expect(b.toString('latin1', 0, 8) === 'PACERLAP' && b.readUInt16LE(8) === 1 && b.readUInt16LE(10) === 0, `not a lap file: ${b.subarray(0, 16).toString('hex')}`)
+  expect(b.toString('latin1', 0, 8) === 'PACERLAP' && b.readUInt16LE(8) === 1, `not a lap file: ${b.subarray(0, 16).toString('hex')}`)
   expect(sealOf(b.subarray(0, b.length - 32)).equals(b.subarray(b.length - 32)), 'its hash is not that of what is in it')
   let at = 16 + b.readUInt32LE(12)
   const m = JSON.parse(b.toString('utf8', 16, at)), parts = {}
@@ -638,10 +638,15 @@ async function lapToSave(page, files, { caption = '' } = {}) {
 /** The page's lap saved where there is no save dialog: the browser's own download, as bytes. */
 async function download(page) {
   await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).first().click()
-  await page.getByText('Save as file…').click()
-  const go = page.getByRole('dialog').getByRole('button', { name: 'Save file' })
+  await page.getByText('Send to a friend').click()
+  const go = page.getByRole('dialog').getByRole('button', { name: /^Save file/ }), who = page.getByRole('dialog', { name: 'Who is driving?' })
+  await go.or(who).first().waitFor()
+  if (await who.isVisible()) {   // it leaves with a name on it
+    await who.getByRole('textbox').first().fill('Anna Öz')
+    await who.locator('button[type=submit]').click()
+  }
   const [d] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), go.click()])
-  expect(/ \d\.\d\d\.\d{3}\.pacerlap$/.test(d.suggestedFilename()), `it is called ${d.suggestedFilename()}`)
+  expect(/ \d\.\d\d\.\d{3} .*\.pacerlap$/.test(d.suggestedFilename()), `it is called ${d.suggestedFilename()}`)
   return readFileSync(await d.path())
 }
 /** What is kept: the social records' keys (and, asked, their text) and the clips' files. */
@@ -1149,7 +1154,7 @@ const cases = {
         FileSystemFileHandle.prototype.getFile = function () { return this.name === deny ? Promise.reject(new DOMException('gone', 'NotFoundError')) : get.call(this) }
         // a drop of the folder's own handle, as Chrome gives it
         const e = new DragEvent('drop', { bubbles: true, cancelable: true })
-        Object.defineProperty(e, 'dataTransfer', { value: { files: [], items: [{ kind: 'file', getAsFileSystemHandle: () => Promise.resolve(root) }] } })
+        Object.defineProperty(e, 'dataTransfer', { value: { files: [], types: ['Files'], items: [{ kind: 'file', getAsFileSystemHandle: () => Promise.resolve(root) }] } })
         window.__at = performance.now()
         dispatchEvent(e)
       }, { to: tree.map(([, t]) => t), deny })
@@ -1537,6 +1542,9 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
         const path = join(dir, 'later.pacerlap')
         writeFileSync(path, pacerlap({ ...m, made: 'later', lap: { ...lap, clip: figures(film.length), caption: 'a < b, <3 & &lt;b&gt;', weather: { air: 20 }, trace: { ...lap.trace, lat: [1] } } }, { 'ghost-1': Buffer.from('what?'), clip: film }, { minor: 7 }))
         await drop(p, [path])
+        let id
+        for (const end = Date.now() + 20000; !id; await p.waitForTimeout(100)) { id = (await stored(p)).keys.find((k) => k.startsWith('post:f-')); expect(id || Date.now() < end, 'it is not kept') }
+        await hash(p, `#/lap/${id.slice(5)}`)
         await p.getByText('a < b, <3 & &lt;b&gt;').first().waitFor()
         await p.locator('main video').first().waitFor()   // the very clip that is refused above with another's figures or a wrong poster
         const s = await stored(p, true)
