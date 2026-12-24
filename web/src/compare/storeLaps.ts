@@ -21,14 +21,16 @@ const urls = new WeakMap<File, string>()
 const byUrl = new Map<string, File>()
 /** The file behind the address of a lap of the open recording (WEB-238). */
 export const fileAt = (url: string): File | undefined => byUrl.get(url.split('#')[0]!)
-/** The open recording's own file as the lap's film (WEB-233): the lap is a stretch of it. None for a lap that runs over from one file into the next. */
+/** The open recording's own file as the lap's film (WEB-233): the lap is a stretch of it, or of it and the next one (WEB-242). */
 function filmOf(s: Session, lap: Lap, files: readonly ChapterFile[]): LapMedia | undefined {
   const { video } = app.get(), { chapterMediaStartS: starts, chapterDurationS: durs } = s.raw
-  const k = files.findIndex((_, i) => lap.startMediaT >= starts[i]! && lap.endMediaT <= starts[i]! + durs[i]!), v = video?.[k], file = files[k]?.file
+  const k = files.findIndex((_, i) => lap.startMediaT >= starts[i]! && lap.startMediaT < starts[i]! + durs[i]!), v = video?.[k], file = files[k]?.file
   if (!file || !v) return undefined
-  if (!urls.has(file)) { const url = URL.createObjectURL(file); urls.set(file, url); byUrl.set(url, file) }
+  const over = lap.endMediaT > starts[k]! + durs[k]!, after = files[k + 1]?.file, w = video?.[k + 1]
+  if (over && (!after || !w || w.width !== v.width || w.height !== v.height || lap.endMediaT > starts[k + 1]! + durs[k + 1]!)) return undefined
+  const at = (f: File): string => { if (!urls.has(f)) { const url = URL.createObjectURL(f); urls.set(f, url); byUrl.set(url, f) } return urls.get(f)! }
   const t = clipTimes(s, lap, starts[k]!)
-  return { state: 'ready', posterUrl: null, video: { url: `${urls.get(file)!}#t=${t[0]}`, bytes: file.size, width: v.width, height: v.height, durationS: durs[k]!, fps: v.fps, t } }
+  return { state: 'ready', posterUrl: null, video: { url: `${at(file)}#t=${t[0]}`, ...(over ? { next: { url: at(after!), at: starts[k + 1]! - starts[k]! } } : {}), bytes: file.size, width: v.width, height: v.height, durationS: durs[k]!, fps: v.fps, t } }
 }
 
 /** A lap that was never shared, in a post's clothes: what every part of the studio reads. */

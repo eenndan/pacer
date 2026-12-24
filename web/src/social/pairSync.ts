@@ -14,6 +14,7 @@
 // `lock` 'moment' (WEB-206): both leave one place, the stretch's start, at once and run at one rate; the quicker pulls away.
 // B then belongs where its own clock is as long after that place as A's is, and it waits at its lap's end if it is there first.
 
+import { type Film, tells } from '../video/seam'
 import { frameAt } from '../video/shownFrame'
 import { ClipSync, FPS, ONCE_RATE, type Clip, type Stretch } from './clipSync'
 import { atFraction, fractionAt } from './maths'
@@ -38,7 +39,7 @@ const heard = (c: Seen | null, s: Seen, rate: number): Seen => {
   return Math.abs(off) > LOST_S * Math.max(rate, 0.5) ? s : { ...s, t: p.t + by * off, n: c.n + 1 }
 }
 /** What a video runs at now. */
-const rateOf = (v: HTMLVideoElement): number => (v.paused ? 0 : v.playbackRate)
+const rateOf = (v: Film): number => (v.paused ? 0 : v.playbackRate)
 
 export class PairSync implements Clip {
   private readonly ca: ClipSync
@@ -61,7 +62,9 @@ export class PairSync implements Clip {
   private pressed = false
   private sought = 0
   private starting = 0
-  constructor(private readonly va: HTMLVideoElement, private readonly vb: HTMLVideoElement, private readonly ta: readonly number[],
+  /** One of them stands at the end of its file, whose next is not ready (video/seam.ts): the other stands with it. */
+  private waits = false
+  constructor(private readonly va: Film, private readonly vb: Film, private readonly ta: readonly number[],
     private readonly tb: readonly number[], private readonly fps = FPS, private readonly moved: (f: number) => void = () => {},
     shown: (clip: 0 | 1, f: number) => void = () => {}, fpsB = FPS) {
     this.ca = new ClipSync(va, ta, (f) => {
@@ -80,6 +83,15 @@ export class PairSync implements Clip {
     this.watch(vb, fpsB, (s) => { this.b = vb.seeking ? null : heard(this.b, s, rateOf(vb)); this.steer() })
     // Paused from anywhere (the end, a media key): the other with it, then both on one place.
     va.addEventListener('pause', () => { if (va.paused) { this.left(); this.rest() } }, { signal: this.off.signal })
+    for (const [v, other] of [[va, vb], [vb, va]] as const) {
+      v.addEventListener('hold', () => { this.waits = true; other.playbackRate = 0 }, { signal: this.off.signal })
+      v.addEventListener('go', () => {
+        this.waits = false
+        this.a = this.b = null
+        va.playbackRate = this.speed
+        vb.playbackRate = this.follow(this.place).rate
+      }, { signal: this.off.signal })
+    }
   }
 
   get playing(): boolean {
@@ -153,6 +165,7 @@ export class PairSync implements Clip {
   }
   private pace(r: number): void {
     this.speed = r
+    if (this.waits) return
     if (this.a) this.a = on(this.a, performance.now(), rateOf(this.va))
     this.va.playbackRate = r
     this.steer()
@@ -193,7 +206,7 @@ export class PairSync implements Clip {
   }
   /** There, not only at rest: from the clip's end the seek back waits for the one before it, and a video told to play
    *  while it still stands at its end starts at 0, which is not where a stretch starts (WEB-125). */
-  private ready(v: HTMLVideoElement, c: ClipSync): Promise<void> {
+  private ready(v: Film, c: ClipSync): Promise<void> {
     return new Promise((ok) => {
       const look = () => {
         if (this.off.signal.aborted || (c.settled && !v.seeking && v.readyState >= 3) || v.error) ok()
@@ -211,9 +224,9 @@ export class PairSync implements Clip {
     this.moved(f)
   }
 
-  private watch(v: HTMLVideoElement, fps: number, seen: (s: Seen) => void): void {
+  private watch(v: Film, fps: number, seen: (s: Seen) => void): void {
     const gone = this.off.signal
-    if ('requestVideoFrameCallback' in v) {
+    if (tells(v)) {
       const next = (now: number, m: VideoFrameCallbackMetadata) => {
         if (gone.aborted) return
         const t = frameAt(v, m.mediaTime, 1 / fps)
@@ -226,7 +239,7 @@ export class PairSync implements Clip {
     } else {
       const next = (now: number) => {
         if (gone.aborted) return
-        const t = (v as HTMLVideoElement).currentTime
+        const t = v.currentTime
         seen({ t, at: now, frame: t, n: 1 })
         requestAnimationFrame(next)
       }
@@ -245,7 +258,7 @@ export class PairSync implements Clip {
   }
   private steer(): void {
     const { a, b, va, vb } = this
-    if (!a || !b || va.paused || vb.seeking || va.seeking) return
+    if (this.waits || !a || !b || va.paused || vb.seeking || va.seeking) return
     const now = performance.now()
     const ta = on(a, now, va.playbackRate).t, b1 = on(b, now, rateOf(vb))
     const want = this.follow(fractionAt(this.ta, ta)).t, ahead = this.follow(fractionAt(this.ta, ta + LEAD_S * va.playbackRate)).rate
