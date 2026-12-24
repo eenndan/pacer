@@ -14,6 +14,7 @@
 import type { ComponentType } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { mark } from '../perf'
+import { sampleIdxAt } from '../video/mediaClock'
 import { Player } from '../video/Player'
 import { codecName, type ProbeResult, probeVideo } from '../video/probe'
 import { type ProxyHandle, type ProxySource, proxyForced, startProxy } from '../video/proxy'
@@ -156,6 +157,14 @@ export default function VideoPanel() {
   // A selection that did not come from a click (↑/↓, Shift+F, scan end) is shown, not played.
   useEffect(() => {
     if (played.current !== lapN) played.current = null
+    // WEB-196: a lap newly on the page has the marker at its start (Views.tsx, whose effect is of this same flush). Followed into it with the
+    // video paused, no picture comes after that: the marker goes where the video is.
+    queueMicrotask(() => {
+      const sync = api.current, st = store.get(), l = selectedLap(st)
+      if (!sync || !l || sync.lapN !== l.n) return
+      const i = sampleIdxAt(st.session!.mediaT, sync.aimT)
+      if (i >= l.startIdx && i <= l.endIdx) setMarker(i)
+    })
   }, [lapN])
 
   const cantPlay = `This browser can't play this video (${codecName(codec)}). Laps, map and chart still work — Chrome or Safari can play it.`

@@ -4,3 +4,6 @@
 - Web: the marker dragged on the map keeps to its lap in that comparison, and out of a zoomed pass
   it stays under the pointer
 - Web: the small video, closed as the next chapter opens or a loop starts over, stays stopped
+- Web: with the video paused, a seek over the line into another lap leaves the marker at the video,
+  not at that lap's start
+- Web: Loop pressed as soon as two laps at a corner come up starts them

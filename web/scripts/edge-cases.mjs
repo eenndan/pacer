@@ -9214,6 +9214,7 @@ print(json.dumps({
       const a = await st(), len = a.end - a.start
       expect(a.sel === 2 && a.t < a.end, JSON.stringify(a))
       await drag(a.at, await along(a.t - a.start, len + 3, 30))
+      await quiet()
       const b = await st()
       expect(b.t <= b.end + 1e-6 && b.t > b.end - 0.6 && b.sel === 2, `it left lap 2: ${JSON.stringify(b)}`)
     })
@@ -9296,6 +9297,20 @@ print(json.dumps({
       await until('no second video', () => window.__pacerCompare?.settle?.doneAt > 0)
       await until('no ghost on the map', () => document.querySelector('.slot-map > canvas').dataset.ghost)
     })
+    await step('sought over the line, paused', async () => {
+      await page.focus('section.laps > table')
+      await page.keyboard.press('c')
+      const at = () => page.evaluate(() => { const S = window.__pacerProxy.sync(); return { video: S.currentT, marker: S.session.mediaT[window.__pacerMarkerIdx()], lap: +document.querySelector('section.laps tr.sel td').firstChild.textContent } })
+      await (await lapRowOf(page, 2)).click()
+      await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.pause(); S.seek(S.session.laps.find((l) => l.n === 2).endMediaT + 4) })
+      await until('lap 3 is not followed', () => +document.querySelector('section.laps tr.sel td').firstChild.textContent === 3)
+      await quiet()
+      await page.waitForTimeout(300)
+      const a = await at()
+      expect(a.lap === 3 && Math.abs(a.video - a.marker) < 0.15, `the marker is not where the video is: ${JSON.stringify(a)}`)
+      await page.click('text=Compare vs reference recording')
+      await until('no second video again', () => window.__pacerCompare?.settle?.doneAt > 0)
+    })
     await step('the drag in that comparison', async () => {
       await page.evaluate(() => scrollTo(0, 0))
       const { len } = await st(), [a, b] = await lead(len + 4, 40)
@@ -9311,6 +9326,7 @@ print(json.dumps({
       await page.keyboard.press('Alt+ArrowRight')
       await until('no pass', () => document.querySelector('.slot-chart canvas').__view.win && document.querySelector('.map-scale'))
       await page.keyboard.press('l')
+      await until('it does not play', () => { const S = window.__pacerProxy.sync(); return S.playing && !S.firstFrameAim })
       await page.evaluate(() => window.__pacerProxy.sync().pause())
       await quiet()
       const moved = [], [a, b] = await lead((await st()).t + 14, 14, (a, x) => { if (x.k !== a.k) moved.push(x.t) })
@@ -9319,7 +9335,7 @@ print(json.dumps({
       expect(await page.evaluate(() => !document.querySelector('.pass [aria-label="Loop this pass"][aria-pressed=true]')), 'the loop is on')
     })
     expect(!out.length, `requests beyond the page's origin: ${out}`)
-    return 'the other recording\'s lap on the time axis, its kart after a race; the marker dragged no further than its lap, and over a still map out of a looping pass; 0 foreign requests'
+    return 'the other recording\'s lap on the time axis, its kart after a race; the marker at a video sought over the line, dragged no further than its lap, and over a still map out of a looping pass; 0 foreign requests'
   },
   // WEB-196. The small video closed while it only waits to play on, as the next chapter opens or as two videos go back to a loop's start:
   // it stays stopped, for it would play unseen.
@@ -9363,11 +9379,9 @@ print(json.dumps({
     await step('as two videos go back to a loop\'s start', async () => {
       await page.click('details.where:not(.stats, .gmeter, .ref-panel) > summary')
       await press('.where-cmp[aria-disabled=false]')
-      await page.waitForSelector('.cmp-pane')
-      const loop = '.pass [aria-label="Loop this pass"]'
-      await page.waitForSelector(loop)
-      await page.click(loop)
-      await page.waitForFunction(() => { const v = [...document.querySelectorAll('.slot-video video')]; return v.length === 2 && v.every((v) => !v.paused) })
+      // Loop, the moment it is there: the two pictures are still on their way, and both start all the same
+      await page.waitForFunction(() => { const b = document.querySelector('.slot-video:has(.cmp-pane) .pass [aria-label="Loop this pass"]:not([hidden])'); b?.click(); return b })
+      await page.waitForFunction(() => { const v = [...document.querySelectorAll('.slot-video video')]; return v.length === 2 && v.every((v) => !v.paused) }, null, { timeout: 8000 }).catch(async () => expect(false, `Loop is on and nothing plays: ${JSON.stringify(await look())}`))
       const was = await page.evaluate(() => new Promise((ok) => {
         const S = window.__pacerProxy.sync(), seek = S.seek
         // both at their ends: the loop has just sent the first back, and waits for the two pictures

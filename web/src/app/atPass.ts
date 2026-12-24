@@ -124,7 +124,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
         B.pause()
         settle()
       }
-      busy = () => wait !== null || run[0]! || run[1]!
+      busy = () => (wait ? wait.play : run[0]! || run[1]!) // Loop pressed while the two entries are still coming starts them
       stop = () => { if (wait) wait.play = false; else if (busy()) halt() }
       toggle = () => {
         if (wait) wait.play = !wait.play
