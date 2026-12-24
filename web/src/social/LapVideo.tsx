@@ -78,6 +78,8 @@ export function Waiting(props: { post: LapPost; isMine?: boolean; fraction: numb
     import('./clips').then((m) => m.retryClip(post, session, files)).catch((e) => say(lineOf(e)))
   }
   const making = media.state === 'preparing'
+  // A cover its author chose, and no video (WEB-218).
+  if (media.state === 'still') return <div class="soc-screen">{media.posterUrl ? <Poster url={media.posterUrl} /> : null}</div>
   return (
     <div class="soc-screen soc-wait">
       {media.posterUrl ? <Poster url={media.posterUrl} /> : null}
@@ -100,7 +102,7 @@ export function LapVideo(props: { post: LapPost; isMine: boolean; at: number | n
   const { media, fraction } = useMedia(post)
   const [want, setWant] = useState<boolean | null>(null)
   const [Pair, setPair] = useState<PairView | null>(null)
-  const can = !!media && media.state !== 'failed' && !!vs?.post?.media && vs.post.media.state !== 'failed'
+  const filmed = (m?: LapPost['media']): boolean => !!m && m.state !== 'failed' && m.state !== 'still', can = filmed(media) && filmed(vs?.post?.media)
   const pair = can && (want ?? props.mine)
   useEffect(() => { if (pair && !Pair) import('./SideBySide').then((m) => setPair(() => m.default), (e) => { console.error(e); setWant(false) }) }, [pair])
   if (!media) return null
