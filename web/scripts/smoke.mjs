@@ -12,6 +12,7 @@
 // A walk that fails says at which step and leaves a picture in $SMOKE_PICTURES, if there is one.
 
 import { spawn } from 'node:child_process'
+import { readdirSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
@@ -561,6 +562,44 @@ const WALKS = {
   'every-route-computer': async ({ page, go }) => {
     for (const r of ROUTES) { await go(r); await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim(), null, { timeout: 10_000 }).catch(() => { throw new Error(`${r}: an empty page`) }); await page.waitForTimeout(250) }
     return `${ROUTES.length} routes`
+  },
+  /** A stylesheet stays once a page has brought it: with those of all the other pages after its own, each page is laid out as it is on its first visit (WEB-276). */
+  'styles-of-other-pages': async ({ page, go }) => {
+    const sheets = readdirSync(join(dist, 'assets')).filter((f) => f.endsWith('.css')), wrong = []
+    let n = 0
+    for (const r of ['#/', '#/watch', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/records', '#/club/c-six-speed', '#/messages/th-rival', '#/review/rq-s8', '#/analysis', '#/lap/s1', '#/u/apex_otter', '#/me?goals', '#/library', '#/analyse']) {
+      await page.goto('about:blank')
+      await go(r)
+      await until(page, () => document.querySelector('main, h1')?.textContent.trim(), `${r}: an empty page`)
+      await page.waitForFunction(() => { const n = document.querySelectorAll('link[rel=stylesheet]').length, w = (window.__calm ??= { n: 0, at: 0 }); if (w.n !== n) Object.assign(w, { n, at: performance.now() }); return performance.now() - w.at > 300 })   // its own have all come
+      await page.evaluate(async (sheets) => {
+        const have = new Set([...document.styleSheets].map((x) => x.href?.split('/').pop())), still = new CSSStyleSheet()
+        window.__others = await Promise.all(sheets.filter((f) => !have.has(f)).map((f) => new Promise((ok, no) => { const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `assets/${f}`, media: 'not all', onload: () => ok(l), onerror: () => no(new Error(f)) }); document.head.append(l) })))
+        still.replaceSync('*, ::before, ::after { transition: none !important; animation: none !important }')
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, still]
+      }, sheets)
+      for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(size)
+        await page.waitForTimeout(100)
+        // In one breath: without them, with them, and without them again. What differs by itself is no fault of theirs.
+        const seen = await page.evaluate(() => {
+          const all = [...document.body.querySelectorAll('*')].filter((e) => e.getClientRects().length), only = (m) => { for (const l of window.__others) l.media = m }
+          const LOOK = ['display', 'position', 'font-size', 'font-weight', 'line-height', 'color', 'background-color', 'padding', 'margin', 'gap', 'border', 'border-radius', 'overflow', 'opacity', 'grid-template-columns']
+          const look = () => all.map((e) => { const s = getComputedStyle(e), q = e.getBoundingClientRect(); return [...LOOK.map((k) => s.getPropertyValue(k)), [q.x, q.y, q.width, q.height].map(Math.round).join()] })
+          const was = look()
+          only('all')
+          const now = look()
+          only('not all')
+          const again = look(), first = was.flatMap((w, i) => w.flatMap((v, k) => (v === again[i][k] && v !== now[i][k] ? [[i, k, v, now[i][k]]] : []))).sort((a, b) => (a[1] === LOOK.length) - (b[1] === LOOK.length))[0]
+          return { n: all.length, first: first && `${all[first[0]].tagName.toLowerCase()}.${all[first[0]].getAttribute('class')} ${LOOK[first[1]] ?? 'its place'}: ${first[2]}, then ${first[3]}` }
+        })
+        n += seen.n
+        if (seen.first) wrong.push(`${r} at ${size.width}: ${seen.first}`)
+      }
+      await page.setViewportSize({ width: 1440, height: 900 })
+    }
+    expect(!wrong.length, `another page's stylesheet changes ${wrong.join('\n        ')}`)
+    return `${n} elements`
   },
   /** The main pages can be read and worked without a mouse (WEB-249): each word stands out from the very pixels behind it (4.5 to 1, 3 to 1 a large one, over
    *  half of its box), what answers a press can be reached with Tab, has a name, and Tab goes on from it. Both themes; one screen of each page. */
