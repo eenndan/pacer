@@ -7,3 +7,4 @@
 .tv.on { width: 560px; } .ra .tv.on { width: 100%; } .tv.on .tk { margin-inline: 0; border-radius: var(--r-l); } .tv.on .tk-stage { --c-h: 46vh; } .tv.on :is(.tk-words, .tk-no) { padding-inline: var(--s4); font-size: 15px; line-height: 21px; } .tv.on .tk-words { padding-bottom: var(--s4); }
 .ms-col:has(.tv.on) { width: 100%; max-width: 100%; } .ms-line:has(.tv.on) { width: 100%; } .ms-line:has(.tv.on) .ms-body { flex: 1; } .ms-m:has(.tv.on) .ms-do { display: none; }
 @media (max-width: 767px) { .ms-m:not(.mine):has(.tv.on) > .ms-face { display: none; } }
+.nm > .tk-keep { padding-bottom: var(--s4); }

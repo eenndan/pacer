@@ -115,8 +115,10 @@ export function Replay(props: { pair: Pair; talk: Talk; /** Null: it is not in t
   const seek = (ms: number) => { begin(true); clock.seek(ms); sought.current = 0; run.current() }
 
   const marks = useMemo(() => drawnAt(talk), [talk]), ink = useMemo(() => inkAt(talk, now.ink), [talk, now.ink])
-  // Side by side is no picture on a phone, and one above the other no more than one on a desk.
-  const view = now.look.view === 'side' || now.look.view === 'stack' ? (phone.matches ? 'stack' : 'side') : now.look.view
+  // Side by side is no picture on a phone or in a column as narrow, and one above the other no more than one on a desk.
+  const [narrow, tight] = useState(false)
+  useLayoutEffect(() => tight((stage.current?.clientWidth ?? 999) < 480), [])
+  const view = now.look.view === 'side' || now.look.view === 'stack' ? (phone.matches || narrow ? 'stack' : 'side') : now.look.view
   const corner = now.span[1] - now.span[0] < 0.999 ? cmp.corners.find((c) => c.apex >= now.span[0] && c.apex <= now.span[1]) : undefined
   const chips = [corner ? `C${corner.n}` : '', now.rate < 1 ? (now.rate === 0.5 ? '½×' : now.rate === 0.25 ? '¼×' : `${now.rate}×`) : ''].filter(Boolean)
   return (

@@ -12,6 +12,7 @@ import type { Talk } from '../talk/clock'
 import { NoRoom, mute } from '../talk/keep'
 import Kept from '../talk/Kept'
 import { People } from './People'
+import '../talk/voice.css'
 import './messages.css'
 
 /** `spoken`: a talk over what is sent (WEB-268). */
