@@ -63,7 +63,7 @@ The pieces are spread over five pages (lap, analysis, learn, head to head, my re
 | Lines on the map | Draw them, **never print a lateral distance** | refused §37: 1 m reads as 0.58 m |
 | Longitudinal g | Smoothed GPS speed derivative, not a pedal | `analysis/gmeter.ts` |
 
-One footer line: "GPS timing: under 0.10 s in a corner, 0.07 s elsewhere, is level. Lines from two cameras can sit 1-3 m apart." Different class or conditions: amber chip "Senior v Rental" / "Dry v Damp" beside the title, and the sentence never says "you lose", only "is quicker".
+One footer line: "Level by GPS: under 0.10 s in a corner, 0.07 s elsewhere. Lines from two cameras can sit 1-3 m apart." Different class or conditions: amber chip "Senior v Rental" / "Dry v Damp" beside the title, and the sentence never says "you lose", only "is quicker".
 
 **Do not build** (refused, `studio/docs/refused-2026-09.md`): intervals on losses (§3), lift-to-brake hesitation (§9), rpm (§11), graded brake or throttle band (§12), "brake N m later" as advice (§16), early/late apex (§36), wide/tight in metres (§37), ideal-lap film (§31), predicted lap (§24), overdriving (§6). On *exported clips* also no scrolling delta band (§25) or sector chips (§26); on the *share card*, no per-corner cells (§27).
 

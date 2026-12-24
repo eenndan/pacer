@@ -1,7 +1,7 @@
 // Where the time goes (WEB-212), the page's first answer: the parts of the lap by what the focus lap loses there. A tap is the product:
 // both videos go to the corner and loop, and every chart and map goes with them.
 import { useMemo, useState } from 'preact/hooks'
-import { U, kmh } from '../app/format'
+import { U, gap, kmh } from '../app/format'
 import { Icon } from '../kit/Icon'
 import { DeltaPill } from '../kit/marks'
 import { atFraction } from '../social/maths'
@@ -55,14 +55,15 @@ export function Losses(props: { st: Studio }) {
   const { lose: lost, gain: won } = lists, level = [...lists.level, ...lists.blind], d = deltaOf(laps[focus]!, laps[0]!), ref = nameIn(slots, slots[0]!, slots[focus]!)
   const who = nameIn(slots, slots[focus]!)   // whose lap it is
   const row = (r: Loss, n?: string) => {
-    const on = part === r.part, p = answer.parts[r.part]!, s = r.lossMs / 1000, blind = lists.blind.includes(r), text = why(answer, r, focus, ref, back)
+    const on = part === r.part, p = answer.parts[r.part]!, s = r.lossMs / 1000, blind = lists.blind.includes(r), text = why(answer, r, focus, ref, back), under = partLevel(p) / 1000, even = !blind && Math.abs(s) < under
     return (
       <li key={r.part}>
-        <button type="button" class="cs-row" aria-pressed={on} onClick={() => (on ? st.toggle() : st.select(r.part))} aria-label={`${r.name}: ${Math.abs(s).toFixed(2)} s ${s > 0 ? 'lost' : 'won'}. ${text && `${text}. `}${on && playing ? 'Pause' : 'Play it'}`}>
+        <button type="button" class="cs-row" aria-pressed={on} onClick={() => (on ? st.toggle() : st.select(r.part))} aria-label={`${r.name}: ${blind ? '' : even ? `level, ${gap(s)} s.` : `${Math.abs(s).toFixed(2)} s ${s > 0 ? 'lost' : 'won'}.`} ${text && `${text}. `}${on && playing ? 'Pause' : 'Play it'}`}>
           <span class="n tnum">{n ?? ''}</span>
           <span class="what"><b>{r.name.replace(' to ', ' – ')}</b><small>{blind ? 'No GPS here' : text}</small></span>
           <Spark d={d} from={p.from} to={p.to} />
-          <DeltaPill s={blind ? null : s} level={partLevel(p) / 1000} bare size="m" />
+          {/* A level part keeps its figure, in grey: the parts are the lap. */}
+          <span class="ms"><DeltaPill s={blind ? null : s} level={under} bare size="m" />{even ? <small class="tnum">{gap(s)}</small> : null}</span>
           <span class="go"><Icon name={on && playing ? 'pause' : 'play'} fill size={18} /></span>
         </button>
       </li>
@@ -76,7 +77,7 @@ export function Losses(props: { st: Studio }) {
       {lost.length ? <ol>{lost.map((r) => row(r, `${r.rank}${r.tied ? '=' : ''}`))}</ol> : <p class="k-meta cs-none">{only ? 'Level in every part.' : 'Nowhere by more than GPS can tell.'}</p>}
       {won.length ? <><h2 class="k-head">Where {you ? 'you are' : `${who} is`} quicker</h2><ol>{won.map((r) => row(r))}</ol></> : null}
       {level.length ? <>{only ? null : <button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{level.length} more, level<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>}{open ? <ol>{level.map((r) => row(r))}</ol> : null}</> : null}
-      <p class="cs-foot">GPS timing: under {CORNER_LEVEL_S.toFixed(2)} s in a corner, {LEVEL_S} s elsewhere, is level.</p>
+      <p class="cs-foot">Level by GPS: under {CORNER_LEVEL_S.toFixed(2)} s in a corner, {LEVEL_S} s elsewhere.</p>
     </div>
   )
 }
