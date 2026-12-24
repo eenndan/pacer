@@ -3,6 +3,8 @@
 
 import { shaped } from '../community/shape'
 import { dump, restore as putBack, type Dump } from '../community/store'
+import { SOUND_MAX, type Talk } from '../talk/clock'
+import { soundsOf, takeSounds } from '../talk/keep'
 import { setCues, setUnits } from '../app/format'
 import type { OwnMark } from '../analysis/ownMarks'
 import { store as app } from '../app/store'
@@ -62,7 +64,7 @@ const KIND: Record<string, keyof typeof COUNTED> = { comment: 'comments', goal: 
 const add = (c: Counts, k: keyof typeof COUNTED | undefined, n = 1): void => { if (k && n) c[k] = (c[k] ?? 0) + n }
 
 /** What there is to save here. The sample's laps, tracks and drivers are in no record, and what one of its drivers did (`?social-as=`) stays here. */
-export interface Here { posts: KeptPost[]; recs: Rec[]; recordings: SessionRecord[]; best: PbRecord[]; settings: [string, string][]; community: Dump; films: { name: string; file: File }[]; pictures: { name: string; file: File }[]; counts: Counts; bytes: number; filmBytes: number }
+export interface Here { posts: KeptPost[]; recs: Rec[]; recordings: SessionRecord[]; best: PbRecord[]; settings: [string, string][]; community: Dump; films: { name: string; file: File }[]; pictures: { name: string; file: File }[]; sounds: { id: string; bytes: Blob }[]; counts: Counts; bytes: number; filmBytes: number }
 const settings = (): [string, string][] => { try { return Object.keys(SETTINGS).flatMap((k) => { const s = setting([k, localStorage.getItem(k)]); return s ? [s] : [] }) } catch { return [] } }
 export async function look(): Promise<Here> {
   const [all, recordings, bests] = await Promise.all([getAll<Rec>('social', IDBKeyRange.upperBound('~')), getAll<SessionRecord>('sessions'), getAll<PbRecord>('pbs')])
@@ -73,7 +75,7 @@ export async function look(): Promise<Here> {
     const [kind, what = ''] = kindOf(r.id) ?? []
     return kind && !('by' in r && r.by !== ME) && !(kind === 'comment' && gone.has(what)) && !(kind === 'gone' && !invented(what))
   })
-  const h: Here = { posts, recs, recordings, best: bests, settings: settings(), community, films: [], pictures: [], counts: {}, bytes: 0, filmBytes: 0 }, file = (n: string, ext: 'mp4' | 'jpg') => clipFile(n, ext).then((f) => f.getFile()).catch(() => null)
+  const h: Here = { posts, recs, recordings, best: bests, settings: settings(), community, films: [], pictures: [], sounds: await soundsOf(ME), counts: {}, bytes: 0, filmBytes: 0 }, file = (n: string, ext: 'mp4' | 'jpg') => clipFile(n, ext).then((f) => f.getFile()).catch(() => null)
   if (canWriteFiles()) for (const { id, media } of posts) {
     const film = media?.state === 'ready' ? await file(id, 'mp4') : null, picture = media?.poster ? await file(id, 'jpg') : null
     if (film?.size) { h.films.push({ name: `${id}.mp4`, file: film }); h.filmBytes += film.size }
@@ -88,7 +90,7 @@ export async function look(): Promise<Here> {
   for (const r of recs) add(h.counts, KIND[kindOf(r.id)![0]])
   // The size, without making all of it: a few laps' text stands for the rest.
   const size = (v: unknown) => new Blob([JSON.stringify(v)]).size, some = posts.slice(0, 4)
-  h.bytes += size(recs) + size(recordings) + size(bests)
+  h.bytes += size(recs) + size(recordings) + size(bests) + size(community) + h.sounds.reduce((n, s) => n + s.bytes.size, 0)
   if (some.length) h.bytes += Math.round(size(await whole(some)) / some.length * posts.length)
   return h
 }
@@ -111,6 +113,7 @@ async function* pieces(h: Here, films: boolean): AsyncGenerator<Blob> {
   for (let i = 0; i < h.posts.length; i += FEW) yield part('LAPS', JSON.stringify((await whole(h.posts.slice(i, i + FEW))).map(({ post: { media, ...post }, ...more }) =>
     ({ ...more, post: { ...post, ...(media ? { media: there.has(post.id) || media.state === 'still' ? media : { ...media, state: 'failed', line: media.state === 'ready' ? LEFT_OUT : media.line } } : {}) } }))))
   for (const f of [...h.pictures, ...(films ? h.films : [])]) yield part('FILE', f.file, f.name)
+  for (const s of h.sounds) yield part('TALK', s.bytes, s.id)
   yield part('END ')
 }
 export const nameNow = (): string => { const d = new Date(), two = (n: number) => String(n).padStart(2, '0'); return `Pacer backup ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.pacerbackup` }
@@ -134,12 +137,12 @@ export const backUp = (h: Here, films: boolean, to: FileSystemFileHandle | null,
 
 // ---- what a file holds ------------------------------------------------------------------------------------
 
-export interface Held { made: number; community: Dump; laps: Map<string, { post: KeptPost; clip?: Lap['clip'] }>; recs: Map<string, Rec>; recordings: Map<string, SessionRecord>; best: Map<string, PbRecord>; settings: Map<string, string>; files: Map<string, Blob>; parts: Part[]; counts: Counts; /** Those that did not hold. */ bad: number; /** Those that are, or have in them, what this build knows nothing of: a newer one's. */ strange: number; bytes: number }
+export interface Held { made: number; community: Dump; laps: Map<string, { post: KeptPost; clip?: Lap['clip'] }>; recs: Map<string, Rec>; recordings: Map<string, SessionRecord>; best: Map<string, PbRecord>; settings: Map<string, string>; files: Map<string, Blob>; /** Of talks, by the id of the comparison. */ sounds: Map<string, Blob>; parts: Part[]; counts: Counts; /** Those that did not hold. */ bad: number; /** Those that are, or have in them, what this build knows nothing of: a newer one's. */ strange: number; bytes: number }
 /** Kinds that no backup has, and this build knows. */
 const KNOWN = ['rev', 'key', 'by', 'post']
 /** Reads a file whole, but for the videos, whose bytes stay where they are. Throws `Unreadable`. */
 export async function open(f: Blob, step: Step, signal: AbortSignal): Promise<Held> {
-  const parts = await read(f, step, signal), h: Held = { made: 0, community: [], laps: new Map(), recs: new Map(), recordings: new Map(), best: new Map(), settings: new Map(), files: new Map(), parts: parts.filter((p) => p.kind === 'LAPS'), counts: {}, bad: 0, strange: 0, bytes: f.size }
+  const parts = await read(f, step, signal), h: Held = { made: 0, community: [], laps: new Map(), recs: new Map(), recordings: new Map(), best: new Map(), settings: new Map(), files: new Map(), sounds: new Map(), parts: parts.filter((p) => p.kind === 'LAPS'), counts: {}, bad: 0, strange: 0, bytes: f.size }
   if (parts.reduce((n, p) => n + (p.kind === 'RECS' ? p.size : 0), 0) > RECS_MAX) damaged()
   const first = <T,>(all: Map<string, T>, k: string, v: T) => { if (!all.has(k)) all.set(k, v) }, tracks = new Set<string>(), friends = new Set<string>()
   const lost = (kind: string, v: unknown) => { if (kind && !KNOWN.includes(kind) && (!Object.hasOwn(FIELDS, kind) || strange(kind, v))) h.strange++; else h.bad++ }
@@ -148,7 +151,8 @@ export async function open(f: Blob, step: Step, signal: AbortSignal): Promise<He
   const all = async (p: Part): Promise<unknown[]> => { const l = await listOf(p); if ((things += l.length) > THINGS_MAX) damaged(); return l }
   for (const p of parts) {
     signal.throwIfAborted()
-    if (!['RECS', 'LAPS', 'FILE', 'END '].includes(p.kind)) h.strange++
+    if (!['RECS', 'LAPS', 'FILE', 'TALK', 'END '].includes(p.kind)) h.strange++
+    if (p.kind === 'TALK') { if (/^(an|file)-[\w-]{1,80}$/.test(p.name) && p.size <= SOUND_MAX && h.sounds.size < NEW_MAX) first(h.sounds, p.name, p.body()); else h.bad++ }
     if (p.kind === 'FILE') { if (/\.(mp4|jpg)$/.test(p.name) && LAP.test(p.name.slice(0, -4))) first(h.files, p.name, p.body()); else h.bad++ }
     if (p.kind === 'LAPS') for (const v of await all(p)) { const l = lap(v), by = l?.post.by; if (l && (typeof by !== 'object' || room(friends, by.id))) { const { trace: _, ...post } = l.post; first(h.laps, post.id, { post, ...(l.clip ? { clip: l.clip } : {}) }); if (strange('lap', v)) h.strange++ } else lost('lap', v) }
     if (p.kind === 'RECS') for (const v of await all(p)) {
@@ -350,6 +354,12 @@ export async function preview(h: Held, take: boolean, torn?: Set<string>): Promi
   return plan(store(t, a, b, c, torn ?? await tornOf(h)), h, take, canWriteFiles)
 }
 
+/** The comparisons somebody may have talked over: one's own, and those that came with a friend's lap. */
+const talksOf = (all: Dump): { id: string; talk?: Talk }[] => all.flatMap(({ c, v }) => {
+  const r = v as { id: string; talk?: Talk; post?: string; analysis?: { talk?: Talk } }
+  return c === 'analyses' ? [{ id: r.id, talk: r.talk }] : c === 'friend-letters' ? [{ id: `file-${r.post}`, talk: r.analysis?.talk }] : []
+})
+
 /** What a restore has put down before the records that make it seen: were the page closed then, the next one clears it away. */
 interface Staged { id: string; laps: string[]; files: string[] }
 const STAGED = '~restoring'
@@ -407,6 +417,7 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     dispatchEvent(new Event('pacer-marks'))   // an open recording's marks are read again (app/myMarks.ts)
     made(h.made)
     const more = await putBack(h.community)
+    if (h.sounds.size) await takeSounds(ME, h.sounds, talksOf((await dump()).filter((r) => (r.v as { by?: string }).by === ME))).catch((e) => console.warn('[backup] the sounds of talks:', e))
     add(kept.counts, 'community', more)
     setCount(await getAll<SessionRecord>('sessions').then((all) => all.length))
     refreshFeed()

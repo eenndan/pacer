@@ -5,6 +5,7 @@ import { toast } from '../../kit/toast'
 import { Caption, Heart, PostHead, count, signIn } from '../../social/Card'
 import { to } from '../../social/routes'
 import { failed, plural } from '../../social/ui'
+import { clockOf } from '../../talk/clock'
 import { likeAnalysis } from '../api/analyses'
 import type { CardProps } from '../timeline'
 import { LivePair, useFinding } from '../../analyses/FeedCard'
@@ -20,7 +21,7 @@ export default function AnalysisCard(props: CardProps<'analysis'> & Extra) {
   }
   return (
     <article class="fd-card fd-post" tabIndex={-1} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label={`${x.author.name}: ${x.title}`}>
-      <PostHead user={x.author} at={x.createdAt} who={props.who ?? null} mine={x.mine} line={x.a.track.name} />
+      <PostHead user={x.author} at={x.createdAt} who={props.who ?? null} mine={x.mine} line={x.talk ? `${x.a.track.name} · Talk, ${clockOf(x.talk.ms)}` : x.a.track.name} />
       <div class="fd-media"><LivePair of={x} leave={props.leave} /></div>
       <PairActs what={{ kind: 'analysis', id: x.id }} href={href} leave={props.leave} label="See where">
         <Heart on={like.on} n={like.n} press={() => press(!like.on)} />

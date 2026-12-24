@@ -2,11 +2,11 @@
 
 What a person keeps in Pacer is in one browser, and a browser may clear it. "Back up…" in the library writes all of it into one file, and
 "Restore…" reads it, there or in another browser. No server takes part. The code: `backupFile.ts` (the container), `backupCheck.ts` (what may come
-out of one), `backup.ts` (what goes in, what a restore does), `BackupSheets.tsx` (the two sheets). Version 1.0, 2026-12-23.
+out of one), `backup.ts` (what goes in, what a restore does), `BackupSheets.tsx` (the two sheets). Version 1.1 (the sounds of talks, WEB-252), 2026-12-24.
 
 ## The bytes
 
-Little endian, no compression. 16 bytes: `PACERBAK`, the major version (2 bytes, 1; a reader refuses a greater one), the minor (2, 0; ignored), 4 unused.
+Little endian, no compression. 16 bytes: `PACERBAK`, the major version (2 bytes, 1; a reader refuses a greater one), the minor (2, 1; ignored), 4 unused.
 Then parts, one after the other:
 
 | at | bytes | |
@@ -19,6 +19,8 @@ Then parts, one after the other:
 - `RECS`: a JSON list of pairs. `["made", ms]`, `["setting", [name, value]]`, `["social", record]`, `["recording", record]`, `["best", record]`.
 - `LAPS`: a JSON list of `{ post, telemetry? }`, 16 to a part. The post has its `trace` in it, whether the store keeps the two apart (since WEB-148) or not yet.
 - `FILE`: a lap's video or picture; its name is `<lap id>.mp4` or `.jpg`, and no other name is taken.
+- `TALK` (1.1): the sound of a talk over a comparison, at most 2 MB; its name is the comparison's id, `an-…` or `file-<lap id>`. A restore writes its
+  packets into a new file, and leaves out one that is no sound: the talk is then shown without.
 - `END `: empty, the last. Any other kind is passed over.
 
 After it, 32 bytes: the seal of [LAPFILE.md](LAPFILE.md), over all before it. It finds damage, not deceit. At most 100,000 parts, a list at most 32 MiB.

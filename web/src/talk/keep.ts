@@ -1,5 +1,6 @@
 // Where the sound of a talk is kept (WEB-252): a Blob in the community's store, by the id of the comparison it belongs to, and one that is not
-// posted yet by an id of its own. The names begin with `~`: a Blob does not go through a backup's JSON, so backup.ts asks for it here.
+// posted yet by an id of its own. The names begin with `~`: a Blob does not go through a backup's JSON, so backup.ts asks for it here. One that
+// came with a friend's lap goes by `file-<the lap's post>`, as its comparison does.
 import { reader } from '../community/reader'
 import { collection, newId } from '../community/store'
 import type { Talk } from './clock'
@@ -14,6 +15,16 @@ export const putSound = (id: string, by: string, bytes: Blob): Promise<void> => 
 export const dropSounds = (...ids: string[]): Promise<void> => sounds.remove(...ids)
 /** Those of one person, for the backup. */
 export const soundsOf = async (by: string): Promise<{ id: string; bytes: Blob }[]> => (await sounds.list()).filter((s) => s.by === by)
+
+/** Out of a backup: of the talks that are here, those whose sound is not. One that is no sound is left out, and its talk says so. */
+export async function takeSounds(by: string, from: ReadonlyMap<string, Blob>, talks: readonly { id: string; talk?: Talk }[]): Promise<void> {
+  for (const { id, talk } of talks) {
+    const b = talk?.sound && from.get(id)
+    if (!b || (await soundOf(id))) continue
+    const { clean } = await import('./sound')
+    await clean(b).then((s) => putSound(id, by, s.bytes)).catch((e) => console.warn('[backup] a talk without its sound:', e))
+  }
+}
 
 /** On its way to the composer; those nobody came back for go. */
 export async function putDraft(talk: Talk, bytes?: Blob): Promise<string> {
