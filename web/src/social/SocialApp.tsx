@@ -62,7 +62,7 @@ const TABS = Object.entries(EXPLORE).map(([value, label]) => ({ value, label, hr
 let landing: MutationObserver | undefined
 function land(): void {
   landing?.disconnect()
-  const find = () => document.querySelector<HTMLElement>('main.soc h1'), at = location.hash, from = document.activeElement, old = find()
+  const find = () => [...document.querySelectorAll<HTMLElement>('main.soc h1')].find((h) => h.checkVisibility()), at = location.hash, from = document.activeElement, old = find()
   let ours: Element | null = null
   const seek = (): void => {
     const now = document.activeElement
