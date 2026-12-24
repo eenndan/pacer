@@ -59,6 +59,8 @@ export async function measured(card: Card): Promise<Shown[]> {
   for (const c of card.corners) if (c.pair) { const k = `${c.pair.vs} ${c.pair.own}`; pairs.set(k, [...(pairs.get(k) ?? []), c]) }
   const mine = pairs.size ? await driven(card.trackId) : [], all = (await Promise.all([...pairs.values()].map((cs) => pairOf(cs, mine)))).flat()
   return card.corners.map((c) => all.find((x) => x.c.id === c.id) ?? { c, vs: null, own: null, n: c.n, turn: c.left ? 'Left' : 'Right', from: c.base?.enter ?? 0, to: c.base?.exit ?? 1, s: null, level: 0, says: '', next: null })
+    // As they come on the lap, those with a picture first.
+    .sort((a, b) => Number(!a.vs) - Number(!b.vs) || a.n - b.n)
 }
 /** Seconds into the other lap's film at the corner's apex, and in which of its files. */
 export function momentOf(x: Shown): { url: string; s: number } | null {

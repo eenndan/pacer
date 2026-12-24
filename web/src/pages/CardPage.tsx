@@ -17,23 +17,25 @@ import { to } from '../social/routes'
 import { lineOf, useMedia } from '../social/ui'
 import { allCards, CARDS, drop, putBack, WORDS, write, type Card } from '../store/card'
 import { isSample } from '../world/poster'
-import type { LapPost } from '../social/contracts'
+import type { Slot } from '../compare/store'
 import type { PageProps } from './index'
 import './card.css'
 
 const day = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), oops = (e: unknown) => void toast(lineOf(e), { bad: true })
 
+/** Another lap of one's own may be on it too. */
+const nameFor = ({ post, local }: Slot): string => (post.mine ? (local ? post.caption : 'Your other lap') : nameOf(post))
 /** The other driver at the apex: the frame out of their lap's film; without one, and until it is there, their line through the corner. */
 function Picture({ x }: { x: Shown }) {
-  const vs = x.vs!, { post } = vs, el = useRef<HTMLCanvasElement>(null), [frame, set] = useState<HTMLCanvasElement | null>(null)
+  const vs = x.vs!, { post } = vs, name = nameFor(vs), el = useRef<HTMLCanvasElement>(null), [frame, set] = useState<HTMLCanvasElement | null>(null)
   useMedia(post)
   const m = momentOf(x), { trace } = post, n = trace.x.length - 1, a = Math.max(0, Math.floor((x.from - 0.02) * n)), b = Math.min(n + 1, Math.ceil((x.to + 0.02) * n) + 1), cut = (v: readonly number[]) => v.slice(a, b)
   useEffect(() => { if (frame && el.current) { el.current.width = frame.width; el.current.height = frame.height; el.current.getContext('2d')!.drawImage(frame, 0, 0) } }, [frame])
   return (
     <figure class="nc-pic" data-theme="dark">
-      {frame ? <canvas ref={el} role="img" aria-label={`${nameOf(post)} at the apex of C${x.n}`} /> : <TrackArt line={{ x: cut(trace.x), y: cut(trace.y), speed: cut(trace.speed) }} piece foot={0.2} width={9} label={`${nameOf(post)}'s line through C${x.n}`} />}
+      {frame ? <canvas ref={el} role="img" aria-label={`${name} at the apex of C${x.n}`} /> : <TrackArt line={{ x: cut(trace.x), y: cut(trace.y), speed: cut(trace.speed) }} piece foot={0.2} width={9} label={`${name}'s line through C${x.n}`} />}
       {m && !frame ? <Taken url={m.url} s={m.s} w={1280} onFrame={set} /> : null}
-      <figcaption><Avatar user={post.author} size={32} /><b>{nameOf(post)}</b><LapTime s={post.lapTimeS} />{isSample(post) ? <span class="k-tag">Sample</span> : null}</figcaption>
+      <figcaption><Avatar user={post.author} size={32} /><b>{name}</b><LapTime s={post.lapTimeS} />{isSample(post) ? <span class="k-tag">Sample</span> : null}</figcaption>
     </figure>
   )
 }
@@ -87,7 +89,7 @@ export default function CardPage({ args }: PageProps) {
   if (!d) return <div class="k-page nc" aria-busy="true"><Skeleton w={240} h={34} /><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={120} radius={12} /></div>
   if (!card) return <Empty icon="steering-wheel" title="Nothing on your card yet" line="Compare your lap with a quicker one and add up to three corners." action={{ label: 'Compare laps', href: to.compare() }} />
   const n = d.shown.length, go = (i: number) => { const el = list.current?.children[i] as HTMLElement | undefined; if (el) list.current!.scrollTo({ left: el.offsetLeft - list.current!.offsetLeft, behavior: gently() }) }
-  const names = [...new Set(d.shown.flatMap((x) => (x.vs && !x.vs.post.mine ? nameOf(x.vs.post as LapPost) : [])))]
+  const names = [...new Set(d.shown.flatMap((x) => (x.vs && !x.vs.post.mine ? nameOf(x.vs.post) : [])))]
   return (
     <div class="k-page nc">
       <header class="nc-top"><div><h1 class="k-title" tabIndex={-1}>Next session</h1><p class="k-meta">{card.name}{names.length ? `, against ${names.join(' and ')}` : ''}</p></div>
