@@ -827,6 +827,11 @@ const WALKS = {
     await db.getByRole('button', { name: /^(Compare with|Send my lap)/ }).waitFor()
     expect(await db.locator('.go').count() === 1, 'one main action')
     await db.getByRole('switch', { name: 'New recordings open here' }).waitFor()
+    step('another address closes it')
+    await page.evaluate(() => { location.hash = '#/library' })
+    await db.waitFor({ state: 'detached' })
+    await page.evaluate(() => { location.hash = '#/analyse' })
+    await on('button', 'Debrief').first().click()
     step('is this the line')
     await db.getByRole('button', { name: 'Check it' }).click()
     const asks = on('group', 'Is this the start line?')
@@ -934,7 +939,7 @@ const WALKS = {
   },
   // A friend's lap stays in sight (WEB-288): it waits on Home after a reload, one's own video goes to it, and their next lap meets their last.
   'friend-returns': async ({ page, ctx, go, on, step, url }) => {
-    const recording = async (p) => { await p.locator('input[type=file]').first().setInputFiles(RECORDING); await p.getByRole('grid', { name: 'Laps' }).waitFor({ timeout: 40_000 }) }
+    const recording = async (p) => { await p.locator('input[type=file]').first().setInputFiles(RECORDING); await p.getByRole('button', { name: 'Open analysis' }).click({ timeout: 40_000 }); await p.getByRole('grid', { name: 'Laps' }).waitFor() }
     const take = (p, bytes, name) => p.evaluate(({ bytes, name }) => { const t = new DataTransfer(); t.items.add(new File([new Uint8Array(bytes)], name)); dispatchEvent(new DragEvent('drop', { dataTransfer: t, bubbles: true, cancelable: true })) }, { bytes, name })
     step("Dan's two files")
     const other = await ctx.browser().newContext(), files = []

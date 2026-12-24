@@ -185,9 +185,11 @@ export function openDebrief(from: HTMLElement | null = null): void {
   box.dataset.theme = 'dark'
   box.setAttribute('aria-labelledby', 'db-h')
   box.addEventListener('keydown', (e) => e.stopPropagation()) // the page's own keys stay out
-  const off = store.subscribe((x) => { if (x.session !== s) box.close() })
+  const off = store.subscribe((x) => { if (x.session !== s) box.close() }), away = (): void => box.close()
+  addEventListener('hashchange', away)   // Back, or a link: it is a page of this recording, and does not stay over another (WEB-289)
   box.addEventListener('close', () => {
     off()
+    removeEventListener('hashchange', away)
     render(null, box)
     box.remove()
     if (from?.isConnected) from.focus({ preventScroll: true })
