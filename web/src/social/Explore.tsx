@@ -2,6 +2,7 @@
 // to follow them. The tabs over it are SocialApp.tsx's; tracks and records are pages of their own.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { collections, COLLECTIONS } from '../community/api/collections'
+import { puzzle } from '../community/api/puzzle'
 import { reader } from '../community/reader'
 import { useLive } from '../community/use'
 import { Avatar } from '../kit/Avatar'
@@ -11,7 +12,7 @@ import { toast } from '../kit/toast'
 import { api } from './api'
 import { ChallengeList, ClubList, seen } from './ChallengeList'
 import { CollectionCard } from './CollectionList'
-import type { Challenge, FeedPage, FeedQuery, LapPost } from './contracts'
+import { SocialError, type Challenge, type FeedPage, type FeedQuery, type LapPost } from './contracts'
 import { suggest, type Suggested } from './discover'
 import './explore.css'
 import { standing } from './gone'
@@ -101,11 +102,13 @@ function Drivers() {
 
 export default function Explore() {
   const drivers = location.hash.endsWith('?drivers')
+  // The way to the day's two laps, if there are two (SRV-36): its place is kept until that is known. Any other trouble the puzzle's own page tells.
+  const there = useAsync(() => puzzle().then(() => 'yes', (e: unknown) => (e instanceof SocialError && e.code === 'not-found' ? 'none' : 'yes')), []), none = there.data === 'none'
   return (
     <div class="ex">
       <Heading title="Explore" class="soc-sr" />
       <a class="ex-search" href="#/search"><Icon name="magnifying-glass" size={20} />Search drivers, tracks and laps</a>
-      {drivers ? null : <a class="ex-puzzle" href={to.puzzle()}><span class="ex-two-laps" aria-hidden="true"><i>1</i><i>2</i></span><span><b>Where is the time?</b><span class="k-meta">Guess the quicker of two laps</span></span><Icon name="caret-right" size={20} /></a>}
+      {drivers || none ? null : <a class="ex-puzzle" data-wait={!there.data || undefined} href={to.puzzle()}><span class="ex-two-laps" aria-hidden="true"><i>1</i><i>2</i></span><span><b>Where is the time?</b><span class="k-meta">Guess the quicker of two laps</span></span><Icon name="caret-right" size={20} /></a>}
       {drivers ? <Drivers key="d" /> : <Laps key="l" />}
     </div>
   )

@@ -91,6 +91,9 @@ try {
       await ann.text(title).waitFor()
       ok(`${hash} says what to do`, await ann.main.getByRole('button', { name: act }).or(ann.main.getByRole('link', { name: act })).first().waitFor().then(() => true, () => false))
     }
+    // Explore leads to the day's two laps only when there are two (SRV-36).
+    await ann.go('#/explore')
+    ok('no way to a puzzle that is not there', await ann.page.locator('a.ex-puzzle').waitFor({ state: 'detached' }).then(() => true, () => false))
   }
   step('she joins')
   await ann.go('#/me')
@@ -103,6 +106,11 @@ try {
   step('her first lap')
   const one = await post(ann, film, `First ever ${salt}`, `First Ring ${salt}`)
   ok('it is hers', !!one)
+  step('her library knows what she shared')
+  await ann.go('#/library')
+  const marked = (p, on) => p.waitForFunction((on) => { const t = document.querySelector('.lib-under')?.textContent; return !!t && / shared\b/.test(t) === on }, on).then(() => true, () => false)
+  ok('the recording is marked as shared from', await marked(ann.page, true))
+  await ann.shot('library')
   step('she invites Ben')
   await ann.go('#/following')
   await ann.on('button', 'Invite a friend').click()
@@ -287,6 +295,13 @@ try {
   state = ''
   for (let i = 0; i < 40 && state !== 'ready'; i++) { state = (await ben.ask('social/post', three.id)).media?.state; await ben.page.waitForTimeout(1000) }
   ok(`off the recording it came from (${state})`, state === 'ready')
+  step('a shared lap deleted on another device')
+  const his = (await ben.ask('social/userLaps', ben.handle)).items
+  await ben.go('#/library')
+  ok('his recording is marked', await marked(ben.page, true))
+  for (const x of his) await ben.ask('social/remove', x.id)
+  await ben.page.reload()
+  ok('and is not once the laps are gone', await marked(ben.page, false))
 } catch (e) {
   ok(`${at}: ${String(e).split('\n').slice(0, 4).join(' ')}`, false)
   if (shots) for (const p of people) await p.page.screenshot({ path: `${shots}/fail-${p.name}.png` })
