@@ -38,8 +38,8 @@ export const askAligned = (on: LapTelemetry, lap: LapTelemetry, outline: Track['
 // ---- SRV-51: where the films of two laps have shown that they are at the same place (filmed.ts): every page has it so from then on
 /** By what the two laps hold, whoever asks and however GPS laid them. `5`: the way it is worked out (filmPlace.ts). */
 export const placeId = (on: LapTelemetry, lap: LapTelemetry): string => `~place:5 ${lapKey(on)} ${lapKey(lap)}`
-/** Only where the GPS wandered (SRV-40): what the films are better than was measured there. */
-export const wandered = (q: CompareAsk, i: number): boolean => i !== q.ref && !!(q.laps[i]!.drift ?? q.laps[q.ref]!.drift)
+/** Only where the GPS wandered (SRV-40), or the two laps show that it did (SRV-59): what the films are better than was measured there. */
+export const wandered = (q: CompareAsk, a: CompareAnswer, i: number): boolean => i !== q.ref && !!(q.laps[i]!.drift ?? q.laps[q.ref]!.drift ?? a.laps[i]!.roamM)
 export interface KeptPlace { id: string; at: number; /** Which films these were (filmed.ts): the first lap's, the other's. */ of: [string, string]
   /** At each of the first lap's samples, cm along the other; none: the films told nothing of most of the lap, and GPS stands. */ cm: number[]; /** And how well that is known, cm, 1 sigma. */ sd: number[] }
 const kept = async (on: LapTelemetry, lap: LapTelemetry): Promise<KeptPlace | null> => { const x = await import('../store/db').then(({ get }) => get<KeptPlace>('social', placeId(on, lap))).catch(() => undefined); return x?.cm.length ? x : null }
@@ -55,7 +55,8 @@ export async function filmOn(on: LapTelemetry, lap: LapTelemetry, warp: readonly
 }
 async function byFilm(q: CompareAsk, a: CompareAnswer): Promise<CompareAnswer> {
   if (q.film) return a
-  const by = await Promise.all(q.laps.map((l, i) => (wandered(q, i) && a.laps[i]!.real ? filmOn(q.laps[q.ref]!, l, a.laps[i]!.warp) : null)))
+  // Not asked whether it wandered: two short laps may show that the one way round and just not the other, and what is kept holds for both.
+  const by = await Promise.all(q.laps.map((l, i) => (i !== q.ref && a.laps[i]!.real ? filmOn(q.laps[q.ref]!, l, a.laps[i]!.warp) : null)))
   return by.some(Boolean) ? run({ ...q, film: by.map((x) => x?.cm ?? null), unsure: by.map((x) => x?.sd ?? null) }) : a
 }
 /** The laps as they are laid without films. */

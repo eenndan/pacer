@@ -26,9 +26,9 @@ async function shotOf(x: Slot, tele: LapTelemetry): Promise<Shot | null> {
 
 /** Works out what is not known yet of these laps, the one in focus first. True: there is more to be said now, by asking anew. `off` ends it. */
 export async function filmed(slots: readonly Slot[], q: CompareAsk, focus: number, playing: () => boolean, off: AbortSignal): Promise<boolean> {
-  if (typeof VideoDecoder === 'undefined' || typeof OffscreenCanvas === 'undefined' || !q.laps.some((_, i) => wandered(q, i))) return false
+  if (typeof VideoDecoder === 'undefined' || typeof OffscreenCanvas === 'undefined') return false
   const base = await plainAnswer(q), { get, write } = await import('../store/db'), todo: { i: number; was: (KeptPlace | undefined)[] }[] = [], on = q.laps[q.ref]!
-  for (const i of [...new Set([focus, ...slots.keys()])]) if (wandered(q, i) && base.laps[i]!.real && slots[i]!.post.media) todo.push({ i, was: await Promise.all([get<KeptPlace>('social', placeId(on, q.laps[i]!)), get<KeptPlace>('social', placeId(q.laps[i]!, on))]) })
+  for (const i of [...new Set([focus, ...slots.keys()])]) if (wandered(q, base, i) && base.laps[i]!.real && slots[i]!.post.media) todo.push({ i, was: await Promise.all([get<KeptPlace>('social', placeId(on, q.laps[i]!)), get<KeptPlace>('social', placeId(q.laps[i]!, on))]) })
   const one = todo.length && slots[q.ref]!.post.media ? await shotOf(slots[q.ref]!, q.laps[q.ref]!) : null
   if (!one || off.aborted) return false
   const films = (two: Shot): [string, string] => [filmOf(one), filmOf(two)], shots = new Map<number, Shot>()

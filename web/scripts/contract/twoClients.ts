@@ -29,7 +29,7 @@ const drivers = (laps: LapPost[], but: string) => [...new Map(laps.filter((p) =>
 
 const HOUR = 36e5
 const timing = { media: false, droppedFraction: 0, lapDropouts: [0, 2], dropoutWhere: [0, 0] }
-const recording = (key: string, times: number[], wall = 0, more: object = {}) => session(key, times, { timing, stats: { report: { wall } }, ...more }) as unknown as Session
+const recording = (key: string, times: number[], wall = 0, more: object = {}) => session(key, times, { timing, raw: {}, stats: { report: { wall } }, ...more }) as unknown as Session
 const file = (s: Session): ChapterFile[] => [{ name: s.name, file: new File(['x'], s.name, { lastModified: 5 }) }]
 
 type Run = (api: SocialApi, target: Target) => Promise<string>
