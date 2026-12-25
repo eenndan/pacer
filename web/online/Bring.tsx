@@ -18,7 +18,7 @@ function Panel(props: { close: () => void }) {
     <div class="on-bring">
       <p role="status"><b class="tnum">{now.done + now.out.length} of {now.of}</b> {now.words ?? 'laps are on the server'}</p>
       <progress aria-label="Laps brought" max={now.of} value={now.done + now.out.length} />
-      <p class="k-meta">You can close this and go on. Videos follow by themselves.</p>
+      <p class="k-meta">You can close this and go on. Pacer has to stay open.</p>
       <div class="on-acts"><button type="button" class="k-btn" onClick={halt}>Stop</button><button type="button" class="k-btn primary" onClick={props.close}>Close</button></div>
     </div>
   )

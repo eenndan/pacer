@@ -19,7 +19,7 @@ interface Send extends Row {
   is: 'making' | 'up' | 'held'
   /** The file in clips/, without its ending. */
   file: string
-  /** The file is that of a lap this browser keeps by itself (bring.ts): not to be deleted. */
+  /** The file is that of a lap this browser keeps by itself (bringing.ts): not to be deleted. */
   keep?: boolean
   figures?: ClipFigures
   /** The picture, while it has not got there; `still`: it is all there is to send. */
@@ -37,6 +37,8 @@ const media = (id: string, u: MediaUpdate | ({ state: 'ready'; video: { $blob: s
 const say = (id: string, words: string, fraction: number | null = null): void => { on.set(id, { words, fraction }); tell(id) }
 const over = (id: string): void => { on.delete(id); tell(id) }
 const stops = new Map<string, AbortController>()
+/** What became of each on its way: nothing, or why it did not get there. */
+const ends = new Map<string, Promise<unknown>>()
 let queue: Promise<unknown> = Promise.resolve()
 
 /** In place of `setMedia` (api.ts). A finished video is written down and on its way; the rest is asked at once. */
@@ -58,6 +60,7 @@ export async function setMedia(id: string, u: MediaUpdate): Promise<LapPost | un
     return undefined
   }
 }
+/** Settled when it is written down, not when it is there: for that, `sent`. */
 export async function sendFile(x: Send, video: Blob): Promise<void> {
   const there = await clipFile(x.file, 'mp4').then((h) => h.getFile(), () => null)
   if (there?.size !== video.size) await video.stream().pipeTo(await (await clipFile(x.file, 'mp4', true)).createWritable())
@@ -70,21 +73,28 @@ function start(x: Send): void {
   const c = new AbortController(), before = queue
   stops.set(x.id, c)
   say(x.id, 'Waiting to send the video…')
+  let why: unknown
   queue = (async () => {
     await before
     const go = () => up(x, c.signal).catch(async (e) => {
       if (!c.signal.aborted) console.warn('[send]', e)
       const line = c.signal.aborted ? 'You stopped the video.' : e instanceof SocialError ? `The video didn't get there. ${e.message}` : "The video didn't get there."
       if (c.signal.reason === 'gone') return
+      if (!c.signal.aborted) why = e
       await put({ ...x, is: 'held' })
       await media(x.id, { state: 'failed', line }).catch(() => {})
     })
     // Held while it goes: another tab leaves it alone.
     if (!c.signal.aborted || c.signal.reason !== 'gone') await (navigator.locks ? navigator.locks.request(`pacer-send:${x.id}`, { ifAvailable: true }, (lock) => (lock ? go() : undefined)) : go())
     stops.delete(x.id)
+    ends.delete(x.id)
     over(x.id)
+    return why
   })()
+  ends.set(x.id, queue)
 }
+/** Waits until it is there, or was stopped; throws what it was refused for. */
+export async function sent(id: string): Promise<void> { const why = await ends.get(id); if (why) throw why }
 const pause = (ms: number, signal: AbortSignal): Promise<void> => new Promise((ok, no) => {
   const end = () => { clearTimeout(t); ok() }, t = setTimeout(ok, ms)
   if (isOut()) whenBack(end)
