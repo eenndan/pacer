@@ -7,14 +7,14 @@ import type { LapPost } from './contracts'
 import { refreshFeed } from './kept'
 import { to } from './routes'
 
-const copy = (href: string) => navigator.clipboard.writeText(new URL(href, location.href).href).then(() => toast('Link copied. It opens in this browser.'), () => toast("The link couldn't be copied.", { bad: true }))
+const copy = (id: string) => navigator.clipboard.writeText(new URL(to.lap(id), location.href).href).then(() => import('./linkOf').then((m) => m.copiedOf({ kind: 'lap', postId: id })), () => toast("The link couldn't be copied.", { bad: true }))
 const Rows = ({ post, close }: { post: LapPost; close: () => void }) => (
   <>
     <SheetRow icon={<Icon name="film-slate" />} title="Watch from this lap" href={to.watch(post.id)} />
     <SheetRow icon={<Icon name="square-split-horizontal" />} title="Compare" href={compareHref(post.id)} />
     <SheetRow icon={<Icon name="chart-line" />} title="Open in analysis" href={to.study(post.id)} />
     <SheetRow icon={<Icon name="flag-checkered" />} title={`Leaderboard of ${post.track.name}`} href={to.track(post.track.id)} />
-    <SheetRow icon={<Icon name="link-simple" />} title="Copy link" onClick={() => { close(); void copy(to.lap(post.id)) }} />
+    <SheetRow icon={<Icon name="link-simple" />} title="Copy link" onClick={() => { close(); void copy(post.id) }} />
   </>
 )
 export const openMine = (post: LapPost) => openSheet({ title: 'Your post' }, (close) => (

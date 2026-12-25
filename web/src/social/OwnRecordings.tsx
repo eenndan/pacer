@@ -11,7 +11,7 @@ import { toast } from '../kit/toast'
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { nameOf, type SessionRecord, unsure } from '../store/sessions'
-import { useStore } from '../app/store'
+import { usePlace, useStore } from '../app/store'
 import { ago } from '../kit/time'
 import './ownRecordings.css'
 import { to } from './routes'
@@ -37,16 +37,16 @@ async function against(k: Kept): Promise<string> {
 
 /** The open recording where it is one of them, else the last one driven. `none`: with nothing kept. */
 export function LastSession(props: { none: ComponentChildren }) {
-  const { data } = useKept(), [busy, hold] = useState(false), up = useStore((x) => (x.demo ? null : x.session)), open = up && data?.find((x) => timed(x) && x.token === tokenOf(up)), k = open ?? data?.find(timed)
+  const { data } = useKept(), [busy, hold] = useState(false), up = useStore((x) => (x.demo ? null : x.session)), open = up && data?.find((x) => timed(x) && x.token === tokenOf(up)), k = open ?? data?.find(timed), place = usePlace(up)
   // Its line is read off the recording once, after the card is there.
   useAsync(async () => { if (k && !artOf(k.rec)) { await look(k.rec); return true } return false }, [k?.rec.id, k?.rec.savedAt], 'still')
   if (!k || (up && !open)) return <>{data ? props.none : null}</>   // one that is open and not kept has the way back to it
-  const { rec } = k, href = open ? '#/analyse' : '#/library', art = artOf(rec), go = () => { hold(true); void against(k).then((h) => (location.hash = h), (e) => toast(lineOf(e), { bad: true })).finally(() => hold(false)) }
+  const { rec } = k, at = rec.track ?? (open ? place : 'Unknown track'), href = open ? '#/analyse' : '#/library', art = artOf(rec), go = () => { hold(true); void against(k).then((h) => (location.hash = h), (e) => toast(lineOf(e), { bad: true })).finally(() => hold(false)) }
   return (
     <section class="own-last" aria-labelledby="own-last">
       <a class="own-art" data-theme="dark" href={href} tabIndex={-1} aria-hidden="true">{art ? <TrackArt line={art} /> : <Icon name="flag-checkered" size={28} />}</a>
       <div class="own-what"><h2 id="own-last"><a href={href}>{open ? 'Your open session' : 'Your last session'}</a></h2><p class="own-time"><LapTime s={rec.fastestS} size="m" /></p>
-        <p class="k-meta">{[rec.track ?? 'Unknown track', plural(rec.lapCount, 'lap'), ago(drivenAt(rec))].join(' · ')}</p><Mine /></div>
+        <p class="k-meta">{[at, plural(rec.lapCount, 'lap'), ago(drivenAt(rec))].join(' · ')}</p><Mine /></div>
       <button type="button" class="k-btn small" disabled={busy} onClick={go}><Icon name="square-split-horizontal" size={18} />Compare</button>
     </section>
   )
