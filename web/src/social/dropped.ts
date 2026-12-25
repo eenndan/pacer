@@ -13,7 +13,7 @@ const open = (laps: readonly File[]): void => void import('./openFile').then((m)
 
 addEventListener('drop', (e) => {
   const all = [...(e.dataTransfer?.files ?? [])], laps = all.filter(isLap), backup = all.find((f) => /\.pacerbackup$/i.test(f.name))
-  if (!(laps.length || backup) || all.some((f) => /\.(mp4|vbo|csv)$/i.test(f.name))) return
+  if (!(laps.length || backup) || all.some((f) => /\.(mp4|vbo|csv|gpx)$/i.test(f.name))) return
   e.preventDefault()
   e.stopImmediatePropagation()
   dispatchEvent(new DragEvent('dragleave'))   // main.ts counts the drags over the window: this one is over
