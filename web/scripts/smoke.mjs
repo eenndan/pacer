@@ -1044,7 +1044,8 @@ const WALKS = {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.evaluate(() => { location.hash = '#/compare' })
     await on('link', 'Next session').first().waitFor()
-    const tall = (await on('heading', 'Compare').boundingBox()).height
+    await page.locator('.cv h1 .tag').waitFor()   // with it the heading has the least room
+    const tall = (await page.locator('.cv h1').boundingBox()).height
     expect(tall < 50, `the phone's heading breaks: ${tall} px tall`)
     await page.setViewportSize(seen)
     step('back up')
