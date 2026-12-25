@@ -509,7 +509,7 @@ const WALKS = {
     await every()
     const sheet = on('dialog', 'Every lap through C5'), plays = sheet.getByRole('button', { name: /^Play the pass of the / })
     await plays.first().waitFor()
-    const third = async (not) => { for (const b of await plays.all()) { const t = (await b.getAttribute('aria-label')).match(/\d:\d\d\.\d{3}/)[0]; if (!not.includes(t)) return [b, t] } }, [first, t1] = await third(['0:45.405'])
+    const third = async (not) => { await plays.nth(2).waitFor(); for (const b of await plays.all()) { const t = (await b.getAttribute('aria-label')).match(/\d:\d\d\.\d{3}/)[0]; if (!not.includes(t)) return [b, t] } }, [first, t1] = await third(['0:45.405'])
     await first.click()
     await page.waitForURL(/#\/compare\/open-4\/open-7\/open-\d+\?/)
     const one = page.url().match(/open-7\/(open-\d+)/)[1]
