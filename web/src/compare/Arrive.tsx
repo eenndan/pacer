@@ -67,7 +67,11 @@ export default function Arrive({ st }: { st: Studio }) {
     leave.push(st.on(() => {
       hold()
       if (begun && (st.s.stretch !== was.stretch || st.s.slots !== was.slots && st.s.slots.map((x) => x.key).join() !== was.slots.map((x) => x.key).join() || st.s.race || st.s.focus !== was.focus)) end()
-    }), st.onCursor(() => { if (begun && most && (st.at < most.span[0] - 0.02 || st.at > most.span[1] + 0.02)) end() }))
+    }), st.onCursor(() => {
+      if (!begun || !most) return
+      if (st.at < most.span[0] - 0.02 || st.at > most.span[1] + 0.02) end()
+      else st.engine?.keep(most.span)   // said again: a new player sets its own stretch a moment after it is there
+    }))
     addEventListener('pointerup', (e) => { const t = e.target as Element; if (t.closest?.('.cmp, .cs-share, .cs canvas, .cs svg') && !t.closest('.cs-most button')) end() }, on)
     addEventListener('keydown', (e) => { if (!/^(Tab|Shift|Control|Alt|Meta|Escape)$/.test(e.key) && !line.contains(e.target as Node)) end() }, on)
     document.addEventListener('visibilitychange', () => {

@@ -265,6 +265,8 @@ const WALKS = {
     await other.goto(`${url}#/compare/s156/s1`)
     await other.locator('.cs-most').waitFor()
     await plays(other, 2)
+    await new Promise((ok) => setTimeout(ok, 9000))   // twice round, and nobody has touched it
+    expect(await other.locator('.cs-most').count() === 1 && (await films(other)).every((f) => f.on && f.t < 13), `it lets go by itself: ${JSON.stringify(await films(other))}`)
     await other.getByRole('button', { name: 'Pause', exact: true }).click()
     await other.locator('.cs-most').waitFor({ state: 'detached' })
     await until(other, () => [...document.querySelectorAll('.cmp-stage video')].every((v) => v.paused), 'it plays on')
