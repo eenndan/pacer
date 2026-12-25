@@ -74,7 +74,7 @@ function OneClub(props: { id: string; q?: string }) {
   }
   if (editing) return (
     <div class="bd soc-group">
-      <header class="bd-top"><Heading title={`Edit ${club.name}`} /></header>
+      <header class="k-top"><Heading title={`Edit ${club.name}`} /></header>
       <Editing club={club} onDone={(saved) => (saved ? again(() => edit(false)).catch((e) => { edit(false); say(failed(e)) }) : edit(false))} />
     </div>
   )
@@ -127,7 +127,7 @@ function NewClub() {
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   return (
     <div class="bd soc-group">
-      <header class="bd-top"><Heading title="New club" /><p class="k-meta">Kept in this browser</p></header>
+      <header class="k-top"><Heading title="New club" /><p class="k-meta">Kept in this browser</p></header>
       {d.data ? <Form tracks={d.data} /> : <div class="soc-skel card" aria-busy="true" aria-label="Loading" />}
     </div>
   )
@@ -172,7 +172,7 @@ export function Clubs() {
   const all = useAsync(() => api.clubs(), [])
   return (
     <div class="bd soc-group">
-      <header class="bd-top"><Heading title="Clubs" /><div class="bd-acts"><a class="k-btn primary" href={to.club('new')}>New club</a></div></header>
+      <header class="k-top"><Heading title="Clubs" /><div class="bd-acts"><a class="k-btn primary" href={to.club('new')}>New club</a></div></header>
       {all.error ? <Failed line={all.error} retry={all.retry} /> : all.data ? all.data.length ? <ClubList list={[...all.data].sort((a, b) => Number(b.member) - Number(a.member))} /> : <Empty icon="users" title="No club yet" line="Make one for the people you drive with." /> : <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>}
     </div>
   )

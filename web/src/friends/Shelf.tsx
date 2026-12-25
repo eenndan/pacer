@@ -42,7 +42,7 @@ export default function Shelf(props: { page?: boolean }) {
   for (const p of all ?? []) by.set(p.track.id, [...(by.get(p.track.id) ?? []), p])
   return (
     <div class="fb">
-      {props.page ? <header class="fb-top"><h1 class="k-title" tabIndex={-1}>Friends' laps</h1>{all?.length ? <button type="button" class="k-btn" onClick={chooseLapFile}><Icon name="folder-open" size={20} />Open files</button> : null}</header> : null}
+      {props.page ? <header class="k-top"><h1 class="k-title" tabIndex={-1}>Friends' laps</h1>{all?.length ? <button type="button" class="k-btn" onClick={chooseLapFile}><Icon name="folder-open" size={20} />Open files</button> : null}</header> : null}
       {got.error ? <p class="k-meta">{got.error}</p> : !all ? <Skeleton h={180} /> : !all.length ? <None /> : <>
         <Talks />
         <div class="fb-tracks">{[...by].map(([id, laps]) => { const each = bestOfEach(laps), first = each[0]!; return (

@@ -1,7 +1,7 @@
 /* A shared session (WEB-109, WEB-215), with its page's chunk. */
 .soc:has(> .ses) { max-width: 1120px; padding: var(--s5) var(--gutter) var(--s8); }
 .ses { display: flex; flex-direction: column; gap: var(--s5); } .ses > * { min-width: 0; } .ses a { text-decoration: none; }
-.ses-head h1 { margin: var(--s4) 0 2px; font-size: clamp(26px, 4vw, 38px); line-height: 1.1; font-weight: 800; letter-spacing: -.03em; } .ses-head p { margin: 0; } .ses-head .k-body { margin-top: var(--s3); }
+.ses-head h1 { margin: var(--s4) 0 2px; font-size: var(--t-name); line-height: 1.1; font-weight: 800; letter-spacing: -.03em; } .ses-head p { margin: 0; } .ses-head .k-body { margin-top: var(--s3); }
 .ses-day { padding: var(--s5); border-radius: var(--r-l); background: var(--sf1); }
 .ses-open { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3) var(--s5); min-height: 96px; } .ses-open .k-time { display: block; font-size: clamp(48px, 6vw, 72px); } .ses-what { display: flex; gap: var(--s2); padding-bottom: 6px; } .ses-turn { display: flex; gap: var(--s1); } .ses-turn .k-icon-btn { background: var(--sf2); } .ses-turn :disabled { opacity: .35; }
 .ses-sec { display: grid; grid-template-columns: repeat(3, 104px); gap: var(--s1); margin: 0 0 0 auto; padding: 0; list-style: none; font-variant-numeric: tabular-nums; } .ses-sec li { padding: 6px 10px; border-radius: var(--r-s); background: var(--sf2); } .ses-sec li.pb { background: color-mix(in srgb, var(--rank-pb) 18%, var(--sf1)); } .ses-sec span, .ses-sec small { display: block; font-size: 12px; line-height: 15px; color: var(--fg-2); white-space: nowrap; } .ses-sec b { display: block; font-weight: 750; }

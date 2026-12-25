@@ -157,7 +157,7 @@ export default function PuzzlePage(props: PageProps) {
   const send = () => { wait(true); guess(p!.id, g as PuzzleGuess).then(d.set, (e) => toast(lineOf(e), { bad: true })).finally(() => wait(false)) }
   return (
     <div class="bd">
-      <header class="bd-top"><div><Heading title="Where is the time?" />{p ? <p class="k-meta">{p.track.name} · {p.vehicleClass}</p> : null}</div>
+      <header class="k-top pz-top"><div><Heading title="Where is the time?" />{p ? <p class="k-meta">{p.track.name} · {p.vehicleClass}</p> : null}</div>
         {weeks.data && weeks.data.length > 1 ? <nav class="k-chips" aria-label="Weeks">{weeks.data.map((w) => <Chip key={w.week} on={w.week === week} icon={w.done ? 'check' : undefined} href={`${to.puzzle()}/${w.week}`}>{w.week === thisWeek() ? 'This week' : DAY.format(weekFrom(w.week))}</Chip>)}</nav> : null}</header>
       {d.error ? <Failed line={d.error} retry={d.retry} /> : !p ? <div class="pz" aria-busy="true" aria-label="Loading the puzzle"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={260} radius={18} /></div> : (
         <div class="pz">

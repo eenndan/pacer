@@ -126,7 +126,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
 
   return (
     <form class="an-page an-compose" onSubmit={post}>
-      <header class="an-top">
+      <header class="k-top">
         <h1 class="k-title">{edit ? 'Edit analysis' : answers ? 'Answer with your lap' : 'New analysis'}</h1>
         <Segmented label="Show" options={[{ value: 'edit', label: 'Edit', icon: 'pencil-simple' }, { value: 'preview', label: 'Preview', icon: 'eye' }]} value={preview ? 'preview' : 'edit'} onChange={(v) => { setTool(null); setPreview(v === 'preview') }} />
       </header>
@@ -135,7 +135,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
           {preview ? <Story pair={pair} notes={d.notes} /> : (
             <>
               <ComparePlayer a={sides[0]} b={sides[1]} sync={sync} focus={1} onPlace={(f) => { place.current = f; move.current?.(f); moved(f) }} marks={marks} pins={pins} onPin={(p) => pick(Number(p.id))} drawings={drawings} onSave={drew} hotkeys />
-              <div class="an-mapbox" data-theme="dark">
+              <div class="an-mapbox">
                 <StoryMap cmp={cmp} notes={d.notes} on={d.notes.length ? on : null} close={!!note} move={move} onPick={show} tool={note ? tool : null} onMark={(mark) => { set({ mark }); setTool(null) }} label="Map: who is quicker where, and your notes" />
                 {note ? <div class="an-tools k-chips">{drawTool('arrow', 'Arrow', 'arrow-right')}{drawTool('ring', 'Ring', 'map-pin')}{note.mark ? <Chip icon="trash" onClick={() => set({ mark: undefined })}>Clear</Chip> : null}</div> : null}
                 {tool ? <p class="an-hint" role="status">{tool === 'arrow' ? 'Drag from the tail to the tip' : 'Tap the place, or drag its size'}</p> : null}

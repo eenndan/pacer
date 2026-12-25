@@ -69,7 +69,7 @@ export default function Activity() {
   const any = all?.some((i) => i.sample)
   return (
     <div class="ac">
-      <header><Heading title="Activity" class="k-title" />{any ? <span class="k-chip tag" title="Done by this browser's sample drivers">Sample</span> : null}</header>
+      <header class="k-top"><Heading title="Activity" class="k-title" />{any ? <span class="k-chip tag" title="Done by this browser's sample drivers">Sample</span> : null}</header>
       {error ? <Failed line={error} retry={() => void more(null)} /> : null}
       {all?.length ? <>
         <Week items={all} now={now} laps={laps} />

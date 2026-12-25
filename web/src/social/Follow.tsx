@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks'
 import type { UserProfile } from './contracts'
 import { follow } from './kept'
 import { failed } from './ui'
+import { byFile } from '../friends/names'
 import '../kit/kit.css'
 
 /** `lap`: beside a name, as one of a lap's quiet actions. */
@@ -11,6 +12,7 @@ export function Follow(props: { profile: UserProfile; set: (p: UserProfile) => v
   const { profile: { user, following }, lap } = props
   const [error, say] = useState<string | null>(null)
   const click = () => { say(null); follow(user.handle, !following).then(props.set, (e) => say(failed(e))) }
+  if (byFile(user)) return null   // known from a file alone: nobody who posts here
   return (
     <>
       <button type="button" class={lap ? 'soc-act soc-follows' : following ? 'k-btn small' : 'k-btn small primary'} aria-pressed={following} aria-label={lap ? `Follow ${user.name}` : undefined} onClick={click}>{following ? 'Following' : 'Follow'}</button>

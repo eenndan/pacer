@@ -25,6 +25,7 @@ import { openEditProfile, ProfileForm } from './EditProfile'
 import { Dusk, First } from './First'
 import { hasRecordings } from './hasRecordings'
 import { Follow } from './Follow'
+import { byFile } from '../friends/names'
 import { standing } from './gone'
 import { More } from './grow'
 import { refreshFeed } from './kept'
@@ -94,7 +95,7 @@ function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: 
   return (
     <div class="pf-acts">
       <Follow profile={p} set={set} />
-      <button type="button" class="k-btn small" onClick={() => void pairFor(props.apart, props.best).then((href) => { if (href) location.hash = href; else toast(`${user.name} has no lap to compare yet`) })}><Icon name="square-split-horizontal" size={18} />Compare</button>
+      <button type="button" class={`k-btn small ${byFile(user) ? 'primary' : ''}`} onClick={() => void pairFor(props.apart, props.best).then((href) => { if (href) location.hash = href; else toast(`${user.name} has no lap to compare yet`) })}><Icon name="square-split-horizontal" size={18} />Compare</button>
       {props.best?.source ? <button type="button" class="k-btn small" onClick={(e) => send(e.currentTarget)}>Send my lap</button>
         : <button type="button" class="k-btn small" onClick={() => startThread([user.handle]).then((t) => (location.hash = to.messages(t.id)), bad)}>Message</button>}
       <button type="button" class="k-btn small icon" aria-label={`More about ${user.name}`} onClick={more}><Icon name="dots-three" size={20} /></button>
@@ -164,7 +165,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           {user.bio ? <p class="pf-bio">{user.bio}</p> : null}
           {line.length ? <p class="k-meta">{line.map((x, i) => <span key={i}>{i ? ' · ' : ''}{x === homeTrack?.name ? <a href={to.track(homeTrack!.id)}>{x}</a> : x}</span>)}</p> : null}
         </div>
-        <dl class="pf-stats">{own && hasRecordings() ? <Later quiet load={own2} with={{}} /> : null}{([[own ? 'Shared' : stats.laps === 1 ? 'Lap' : 'Laps', stats.laps], [followers === 1 ? 'Follower' : 'Followers', followers], [stats.records === 1 ? 'Record' : 'Records', stats.records]] as const).map(([k, v]) => <div key={k}><dd>{v}</dd><dt>{k}</dt></div>)}</dl>
+        <dl class="pf-stats">{own && hasRecordings() ? <Later quiet load={own2} with={{}} /> : null}{([[own ? 'Shared' : stats.laps === 1 ? 'Lap' : 'Laps', stats.laps], [followers === 1 ? 'Follower' : 'Followers', followers], [stats.records === 1 ? 'Record' : 'Records', stats.records]] as const).filter(([k]) => !byFile(user) || !k.startsWith('Follower')).map(([k, v]) => <div key={k}><dd>{v}</dd><dt>{k}</dt></div>)}</dl>
         <div class="pf-do">{own ? <div class="pf-acts"><button type="button" class="k-btn small" onClick={() => openEditProfile(user, () => { props.onMe!(); again() })}>Edit profile</button>{all.length || hasRecordings() ? <button type="button" class="k-btn small" onClick={shareALap}><Icon name="plus" size={18} />Share a lap</button> : null}<button type="button" class="k-btn small icon" aria-label="More" onClick={mine}><Icon name="dots-three" size={20} /></button></div>
           : isMe ? <div class="pf-acts"><a class="k-btn small" href="#/me">This is you</a></div> : <Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} />}</div>
       </header>

@@ -1,7 +1,7 @@
 /* Writing a comparison post (WEB-222). */
 .an-page { display: grid; gap: var(--s5); width: 100%; max-width: 1120px; min-width: 0; }
 .an-page.an-compose { max-width: 1440px; }
-.an-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); } .an-top > .k-seg { flex: none; }
+.k-top > .k-seg { flex: none; }
 .an-cols { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--s5); align-items: start; }
 .an-left { display: grid; gap: var(--s4); min-width: 0; } .an-right { display: grid; gap: var(--s4); min-width: 0; }
 .an-compose .cmp { --c-h: 46vh; }

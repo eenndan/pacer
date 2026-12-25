@@ -35,7 +35,7 @@ export function Threads(props: { all: Thread[] | null; error: string | null; ret
   const [box, go] = useState<'all' | 'asks'>(() => 'all'), shown = box === 'asks' && asks.length ? asks : rest
   return (
     <section class="ms-list" aria-label="Conversations">
-      <header class="ms-head"><Heading title="Messages" class="k-title" /><button type="button" class="k-icon-btn" aria-label="New message" title="New message" onClick={(e) => props.onNew(e.currentTarget)}><Icon name="pencil-simple" /></button></header>
+      <header class="k-top ms-head"><Heading title="Messages" class="k-title" /><button type="button" class="k-icon-btn" aria-label="New message" title="New message" onClick={(e) => props.onNew(e.currentTarget)}><Icon name="pencil-simple" /></button></header>
       {asks.length ? <div class="ms-seg"><Segmented label="Which conversations" value={shown === asks ? 'asks' : 'all'} onChange={go} options={[{ value: 'all', label: 'All' }, { value: 'asks', label: `Requests ${asks.length}` }]} /></div> : null}
       <nav class="ms-rows" aria-label="Conversations">
         {props.error ? null : <Starters look="strip" onReady={() => meet(true)} />}

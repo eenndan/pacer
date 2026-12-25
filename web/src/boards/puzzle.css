@@ -14,3 +14,4 @@
 .pz-lap b { position: absolute; right: 6px; top: 50%; translate: 0 -50%; font-size: 148px; line-height: 1; font-weight: 800; letter-spacing: -.06em; color: var(--ink); opacity: .9; transition: transform var(--d-3) var(--spring); } .pz-lap[aria-pressed=true] b { transform: scale(1.1); } .pz-lap > :is(i, span) { position: relative; } @media (prefers-reduced-motion: reduce) { .pz-lap b { transition: none; } }
 @media (max-width: 1023px) { .pz { grid-template-columns: minmax(0, 1fr); } .pz-side { position: static; } }
 @media (max-width: 767px) { .pz-map { margin-inline: calc(-1 * var(--gutter)); border-radius: 0; aspect-ratio: 4 / 3; } .pz-chart { height: 190px; margin-inline: calc(var(--s2) - var(--gutter)); } .pz-chart.both { height: 270px; } }
+@media (max-width: 767px) { .pz-top { flex-wrap: wrap; } .pz-top > div { flex-basis: 100%; } .pz-top > .k-chips { min-width: 0; } }

@@ -1,7 +1,7 @@
 /* Reviews (WEB-220): the board, and one request with its two laps and what is written beside them. */
-.soc:has(> :is(.rv, .rvs)) { max-width: 1520px; padding: 0; }
+.soc:has(> :is(.rv, .rvs)) { max-width: 1520px; padding: 0; } @media (max-width: 767px) { .soc > :is(.rv, .rvs) { padding-top: var(--s4); } }
 .rvs a, .rv a { text-decoration: none; color: inherit; }
-.rvs-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 48px; } .rvs-filter { padding: var(--s4) 0 0; }
+.rvs-filter { padding: var(--s4) 0 0; }
 .rvs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s6) var(--s5); padding-top: var(--s5); }
 .rt { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; } .rt-art { position: relative; display: block; aspect-ratio: 5 / 6; border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; color: #f5f5f7; } .rt-art .sh > * { transition: transform var(--d-4) var(--out); }
 @media (hover: hover) { .rt:hover .sh > * { transform: scale(1.04); } }
@@ -10,7 +10,7 @@
 .rt-state { position: absolute; z-index: 1; top: var(--s3); left: var(--s3); display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; background: #0b0b0db3; font-size: 12px; font-weight: 700; } .rt-state.has { background: #f5f5f7; color: #0b0b0d; }
 .rt-by { display: flex; align-items: center; gap: var(--s3); min-width: 0; } .rt-by > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; } .rt-by b { font-size: 15px; font-weight: 650; } .rt-by .k-meta, .rt-by b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.rv-top { display: flex; align-items: center; gap: var(--s3); padding-bottom: var(--s4); } .rv-top > .k-icon-btn:first-child { margin-left: calc(-1 * var(--s2)); } .rv-ask { flex: 1; min-width: 0; } .rv-ask > * { margin: 0; overflow-wrap: anywhere; } .rv-ask .k-title { text-wrap: balance; }
+.rv-top { padding-bottom: var(--s4); } .rv-ask .k-title { text-wrap: balance; }
 .rv-times { display: flex; align-items: center; gap: var(--s4); } .rv-times > .a, .rv-times > .b { display: inline-flex; align-items: center; gap: var(--s2); } .rv-times > :is(.a, .b) > i { width: 14px; height: 4px; border-radius: 2px; background: var(--me); } .rv-times > .b > i { background: var(--rival); }
 .rv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--s6); align-items: start; } .rv-stage { min-width: 0; }
 .rv-side { position: sticky; top: var(--s4); display: flex; flex-direction: column; gap: var(--s5); min-width: 0; max-height: calc(100dvh - var(--s6)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: var(--s5); }

@@ -49,7 +49,7 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
   return (
     <header class="head">
       <div class="head-where">
-        <h1 class="track-name" ref={props.heading} tabIndex={-1} title={demo ? 'Generated, not filmed: a simulated kart on a fictional circuit' : undefined}>{s.track.name ?? 'Unknown track'}</h1>
+        <h1 class="track-name" ref={props.heading} tabIndex={-1} title={demo ? 'Generated, not filmed: a simulated kart on a fictional circuit' : undefined}>{s.track.name ?? 'My track'}</h1>
         <div class="head-sub">
           {demo ? null : <span class="file" title={s.name}>{s.name}</span>}
           {prov ? <span class="chip" title="The start line was placed by Pacer, not known: drag it on the map">Provisional timing</span> : null}
@@ -57,7 +57,7 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
         </div>
       </div>
       <div class="head-best" aria-label="Session summary" role="group">
-        <div class="head-line">{s.track.name ?? 'Unknown track'}{timed ? ` · lap ${u.fastestN} of ${laps.length}` : ''}</div>
+        <div class="head-line">{s.track.name ?? 'My track'}{timed ? ` · lap ${u.fastestN} of ${laps.length}` : ''}</div>
         <div class="head-time" title={timed ? `Fastest lap: lap ${u.fastestN} of ${laps.length}` : undefined}>{timed ? <Time s={u.fastestS} /> : 'No timed lap'}</div>
         <div class="head-of">
           <span>{timed ? `Lap ${u.fastestN} of ${laps.length}` : u.lapCount ? `${u.lapCount} found, none passed the checks` : 'No lap found'}</span>

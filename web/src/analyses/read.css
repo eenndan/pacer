@@ -3,7 +3,7 @@
 .an-by-row { display: flex; align-items: center; justify-content: space-between; }
 .an-head .an-author { display: flex; align-items: center; gap: var(--s3); color: var(--fg); text-decoration: none; } .an-head .an-author:hover { text-decoration: none; } .an-head .an-author > span { display: grid; gap: 1px; } .an-head .an-author b { display: flex; align-items: center; gap: var(--s2); font-size: 15px; font-weight: 650; }
 .an-head .an-sample { padding: 1px 6px; border-radius: 5px; background: var(--sf2); color: var(--fg-2); font-size: 11px; font-weight: 700; font-style: normal; }
-.an-title { margin: 0; font-size: clamp(28px, 4vw, 40px); line-height: 1.08; font-weight: 800; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.an-title { margin: 0; font-size: var(--t-name); line-height: 1.1; font-weight: 800; letter-spacing: -.03em; overflow-wrap: anywhere; }
 .an-from { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--fg-2); font-size: 14px; font-weight: 600; text-decoration: none; } .an-from:hover { color: var(--fg); text-decoration: none; }
 .an-how { display: grid; gap: var(--s3); min-width: 0; } .an-how > .k-seg { justify-self: start; }
 .an-after { display: flex; flex-wrap: wrap; gap: var(--s2); }

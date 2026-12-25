@@ -391,7 +391,7 @@ function Rows({ list }: { list: SessionRecord[] }) {
       <ul class="ref-rows" aria-label="Recordings kept in this browser">
         {rows.slice(0, all ? undefined : ROWS).map(({ rec, no }) => (
           <li key={rec.id}>
-            <span class="ref-name">{nameOf(rec)}<br /><small>{rec.track ?? 'Unknown track'} · {dateOf(rec)}{rec.fastestS !== null ? ` · best lap ${lapTime(rec.fastestS)}` : ''}</small></span>
+            <span class="ref-name">{nameOf(rec)}<br /><small>{rec.track ?? 'My track'} · {dateOf(rec)}{rec.fastestS !== null ? ` · best lap ${lapTime(rec.fastestS)}` : ''}</small></span>
             {no ? <span class="ref-no">Not available: {no}</span>
               : <button type="button" title="Use as reference for the open session" aria-label={`Use ${nameOf(rec)} as reference for the open session`} onClick={() => use(rec)} class="act">Use</button>}
           </li>

@@ -109,7 +109,7 @@ export default function Settings(props: { me: User | null; onOut: () => void }) 
   const jump = (id: string) => () => { const h = document.getElementById(id); h?.scrollIntoView({ block: 'start', behavior: gently() }); h?.focus({ preventScroll: true }) }
   return (
     <div class="set">
-      <header class="set-head"><a class="k-icon-btn" href="#/me" aria-label="Back to my page"><Icon name="arrow-left" size={22} /></a><Heading title="Settings" class="k-title" /></header>
+      <header class="k-top"><a class="k-icon-btn" href="#/me" aria-label="Back to my page"><Icon name="arrow-left" size={22} /></a><Heading title="Settings" class="k-title" /></header>
       <nav class="st-nav" aria-label="Settings">{SECTIONS.filter(([id]) => me || id !== 'st-priv').map(([id, name]) => <button key={id} type="button" onClick={jump(id)}>{name}</button>)}</nav>
       <div class="st-all">
         {me ? <a class="st-me" href="#/me"><Avatar user={me} size={56} /><span><b>{me.name}</b><small>@{me.handle}</small></span><Icon name="caret-right" size={18} class="st-go" /></a> : null}

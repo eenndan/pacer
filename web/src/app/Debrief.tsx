@@ -126,7 +126,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   return (
     <>
       <header class="db-top">
-        <h2 id="db-h">{s.track.name ?? 'Unknown track'}</h2>
+        <h2 id="db-h">{s.track.name ?? 'My track'}</h2>
         {demo ? <span class="db-tag">Sample</span> : null}
         <button type="button" class="db-x" aria-label="Close" onClick={() => close()}><Icon name="x" size={24} /></button>
       </header>
