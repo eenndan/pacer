@@ -103,3 +103,9 @@ export function resetSizes(): void {
   applySizes(document.querySelector<HTMLElement>('.session > .main'))
   try { localStorage.removeItem(KEY) } catch { /* nothing kept */ }
 }
+
+/** SRV-37: to the switch of the steadier times, at the foot of the laps: under all of them on a phone. */
+export function toSteadier(): void {
+  showTab('laps')
+  requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.steadier .switch'); b?.scrollIntoView({ block: 'center' }); b?.focus({ preventScroll: true }) }, 120))
+}
