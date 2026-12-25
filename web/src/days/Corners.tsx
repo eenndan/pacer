@@ -44,6 +44,7 @@ export const kingsIn = (t: CornerTimes) => kingsOf(t.corners.map((c, k) => ({ n:
 function Learn({ t, me }: { t: CornerTimes; me: string }) {
   const own = t.laps.findIndex((p) => p.author.id === me), mine = useMemo(() => (own < 0 ? [] : gainsOn(t, own).slice(0, 3)), [t, own]), [open, show] = useState(false)
   const rest = useMemo(() => t.laps.flatMap((p, i) => { const g = i === own ? undefined : gainsOn(t, i)[0]; return g ? [{ p, g }] : [] }), [t, own])
+  if (own < 0 && !rest.length) return null
   return (
     <section class="dy-learn" aria-labelledby="dy-learn">
       <h2 id="dy-learn">{own < 0 ? 'Who could learn from whom' : 'What you could learn'}</h2>
@@ -59,18 +60,20 @@ function Learn({ t, me }: { t: CornerTimes; me: string }) {
 }
 
 export function Corners(props: { laps: readonly LapPost[]; me: string; t: CornerTimes | null; error: string | null; all: boolean; more: () => void }) {
-  const { t, me } = props, [open, show] = useState<number | null>(null), kings = useMemo(() => (t?.ms.length ? kingsIn(t) : []), [t])
+  const { t, me } = props, [open, show] = useState<number | null>(null), [each, showEach] = useState(false), kings = useMemo(() => (t?.ms.length ? kingsIn(t) : []), [t])
   if (props.error) return <Failed line={props.error} />
   if (!t) return <section aria-busy="true" aria-label="Laying the laps over each other"><Skeleton h={320} radius={18} /></section>
   if (!t.ms.length || t.laps.length < 2) return <p class="k-meta">These laps could not be laid over each other corner by corner.</p>
   const lapHref = (i: number, n: number): string => { const own = t.laps.findIndex((p) => p.author.id === me), other = own >= 0 && own !== i ? own : t.laps.findIndex((_, j) => j !== i); return `${to.compare(t.laps[i]!.id, t.laps[other]!.id)}?p=c${n}` }
+  // Where the clocks tell none of them apart there is nothing to read: those corners are one line, until they are asked for.
+  const same = (k: (typeof kings)[number]): boolean => k.by.length === t.laps.length, level = kings.filter(same).length, listed = kings.flatMap((k, j) => (each || level < 3 || !same(k) ? [{ k, j }] : []))
   return (
     <>
       <Learn t={t} me={me} />
       <section aria-labelledby="dy-corners">
         <div class="bd-top"><h2 id="dy-corners">Best of each corner</h2>{props.laps.length > FIRST ? <span class="bd-acts"><span class="k-meta">{props.all ? `Of all ${t.laps.length}` : `Of the quickest ${FIRST}${t.laps.length > FIRST ? ' and you' : ''}`}</span>{props.all ? null : <button type="button" class="k-btn small" onClick={props.more}>All {props.laps.length}</button>}</span> : null}</div>
-        <ul class="kg-list dy-kings">
-          {kings.map((k, j) => {
+        {listed.length ? <ul class="kg-list dy-kings">
+          {listed.map(({ k, j }) => {
             const even = k.by.length > 1, who = t.laps[k.by[0]!]!.author, rows = t.laps.map((p, i) => ({ p, ms: at(t, i, j) })).sort((a, b) => a.ms - b.ms)
             return (
               <li key={k.n}>
@@ -84,7 +87,8 @@ export function Corners(props: { laps: readonly LapPost[]; me: string; t: Corner
               </li>
             )
           })}
-        </ul>
+        </ul> : null}
+        {listed.length < kings.length ? <p class="dy-level"><span>{t.laps.length > 2 ? 'All' : 'Both'} level in {listed.length ? 'the other' : 'all'} {level}, as far as GPS can tell</span><button type="button" class="k-btn small" onClick={() => showEach(true)}>Show them</button></p> : null}
         {t.laps.length < shownOf(props.laps, me, props.all).length ? <p class="k-meta">{plural(shownOf(props.laps, me, props.all).length - t.laps.length, 'lap')} did not lie on the same line and {shownOf(props.laps, me, props.all).length - t.laps.length === 1 ? 'is' : 'are'} left out.</p> : null}
       </section>
     </>

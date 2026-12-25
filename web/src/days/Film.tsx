@@ -12,9 +12,10 @@ import { Failed, lineOf } from '../social/ui'
 
 const phone = matchMedia('(max-width: 767px)')
 export default function Film({ laps }: { laps: readonly LapPost[] }) {
-  const st = useMemo(() => new Studio(), []), [error, say] = useState<string | null>(null), ready = useStudio(st, (s) => s.slots.length > 0)
+  const st = useMemo(() => new Studio(), []), [error, say] = useState<string | null>(null), [turn, again] = useState(0), ready = useStudio(st, (s) => s.slots.length > 0)
   useEffect(() => {
     let live = true
+    say(null)
     void (async () => {
       // A list has a lap without its film's address.
       const slots = (await Promise.all(laps.map((p) => api.post(p.id)))).map(fromPost), outline = await outlineFor(slots), whole = await Promise.all(slots.map(async (x) => ({ ...x, tele: await telemetryFor(x) })))
@@ -23,12 +24,12 @@ export default function Film({ laps }: { laps: readonly LapPost[] }) {
       st.setSlots(whole)
     })().catch((e) => { if (live) say(lineOf(e)) })
     return () => { live = false }
-  }, [])
+  }, [turn])
   // It was played by a press: it starts as soon as the films are there to start.
   useEffect(() => {
     if (!ready || reducedMotion()) return
     const look = setInterval(() => { if (st.engine) { clearInterval(look); if (!st.engine.playing) st.engine.toggle() } }, 150)
     return () => clearInterval(look)
   }, [ready])
-  return error ? <Failed line={error} /> : ready ? <div class="cs dy-stage"><CompareStage st={st} all compact={phone.matches ? undefined : 'wide'} /></div> : <Skeleton ratio="16 / 9" radius={18} />
+  return error ? <Failed line={error} retry={() => again(turn + 1)} /> : ready ? <div class="cs dy-stage"><CompareStage st={st} all compact={phone.matches ? undefined : 'wide'} /></div> : <Skeleton ratio="16 / 9" radius={18} />
 }

@@ -127,6 +127,10 @@ the reader may see anyway. Nothing is kept and nobody is told. The date is that 
   "Ben gains 0.30 s on you in C3", which opens the lesson there; what was said. With more than 12 drivers the corners are those of the quickest 12 and the reader, and it says so until all are asked for.
 - **The end**: 48 hours after midnight the day is over. Everybody in it hears that once, and the page begins with the recap: a picture to keep or share, with public laps and the reader's own only.
   Facts, no scores, no forecast, no praise (refused §16, §30, §31).
+- **The way there** (SRV-49, `dayNear`, `days/Line.tsx`): one quiet line, of the reader's own days alone, asked when a page opens and never sent. On **Home** the one that is running: asked to, in it, or
+  found with others; it can be put aside, which only that browser keeps. On **a lap** the day that has it, for its driver and for whoever is in the day or found it; at **a track** the last one there;
+  **under a lap just posted** who drove there that day too, and Home does not say it twice. A lap shared after a day its driver is in without one says that it could be put in: it goes in by their hand (SRV-46.3).
+  Whoever opens a link without an account sees who asks, where and when, the public laps, and one button.
 - **Alone** the page asks for others: whom to ask, and the link. **With two** it is a duel's table without a winner's cup: both laps, corner by corner. **With 50 people and 500 laps** it is a fixed number of
   questions, and traces go out for the best laps alone.
 - **In the app that stays on this machine** the days of the sample drivers are found and made the same way. They answer when asked; there is no link, as nobody else could open it.
