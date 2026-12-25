@@ -2406,26 +2406,6 @@ const WALKS = {
   } },
 }
 
-WALKS['zz-encoder'] = async ({ page, go }) => { await go('#/about'); return JSON.stringify(await page.evaluate(async () => {
-    const W = 960, H = 540, c = new OffscreenCanvas(W, H), x = c.getContext('2d', { alpha: false }), out = { runs: 0, frames: 0, missing: 0, keyMissing: 0, errors: 0, conf: '' }
-    const base = { codec: 'avc1.64001f', width: W, height: H, bitrate: 1.1e6, framerate: 30, latencyMode: 'quality', bitrateMode: 'variable', avc: { format: 'avc' } }
-    let conf; for (const h of ['prefer-hardware', 'no-preference']) if ((await VideoEncoder.isConfigSupported({ ...base, hardwareAcceleration: h })).supported) { conf = { ...base, hardwareAcceleration: h }; break }
-    out.conf = conf?.hardwareAcceleration ?? 'none'
-    for (let r = 0; r < 40; r++) {
-      const got = new Set(), n = 30 * (1 + (r % 6)), hard = r % 3
-      const e = new VideoEncoder({ output: (k) => got.add(Math.round(k.timestamp * 30 / 1e6)), error: () => out.errors++ })
-      e.configure(conf)
-      for (let i = 0; i < n; i++) {
-        while (e.encodeQueueSize >= 4) await new Promise((ok) => e.addEventListener('dequeue', ok, { once: true }))
-        x.fillStyle = `hsl(${(r * 40 + i * (hard === 2 ? 97 : 1)) % 360} 60% 40%)`; x.fillRect(0, 0, W, H)
-        for (let k = 0; k < [10, 200, 2500][hard]; k++) { x.fillStyle = `hsl(${Math.random() * 360} 80% 50%)`; x.fillRect(Math.random() * W, Math.random() * H, 24, 24) }
-        const f = new VideoFrame(c, { timestamp: Math.round((r * 30 + i) / 30 * 1e6), duration: 33333 }); e.encode(f, { keyFrame: i % 30 === 0 || (i < 30 && i % 10 === 0) }); f.close()
-      }
-      await e.flush(); e.close(); out.runs++; out.frames += n
-      for (let i = 0; i < n; i++) if (!got.has(r * 30 + i)) { out.missing++; if (i % 30 === 0) out.keyMissing++ }
-    }
-    return out
-  })) }
 const NAMES = Object.keys(WALKS).filter((n) => !only.length || only.some((o) => n.includes(o)))
 
 // ---- the run ----------------------------------------------------------------------------------------------
