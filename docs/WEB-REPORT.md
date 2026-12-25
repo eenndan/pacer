@@ -1,12 +1,27 @@
 # Pacer on the web — the status report
 
-As of 2026-12-25, `web/main` at 370de743. What the browser app (`web/`, owner ruling WEB-1 in
+As of 2026-12-25, `web/main` at a74f7ca7. What the browser app (`web/`, owner ruling WEB-1 in
 [DECISIONS.md](DECISIONS.md)) does, what of it is proven, and what is not. Each figure names its pull
 request, file or run. Figures from the owner's recording are counts, differences and timings only.
 
 **Which parts are of today.** This first section, "The checks today" and "Long use and smoothness" (2026-12-25) describe the app after the redesign of
 2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 346). Everything from "Budgets" on was measured
 before it, on the builds it names, and has not been measured again.
+
+## The server (2026-12-25, SRV-1 to SRV-15)
+
+**It runs on this Mac and nowhere else.** `cd server && npm install && npm run dev`, then http://localhost:8787: accounts, shared laps with
+their clips, feeds, tracks and records, comments, messages, clubs, challenges, duels, stories, comparisons and Activity as it happens, in a
+database, for more than one person. How it is built: [BACKEND-PLAN.md](BACKEND-PLAN.md). The page people have today (`npm run build`) is not
+touched by it and still keeps everything in the browser. All 180 questions of the page are answered (#1390 to #1422).
+
+*Walked on 2026-12-25 on a fresh database* (`web/scripts/online/two.mjs`, #1422): two people in two browsers, with real clicks: a lap with its
+video posted, found, followed, liked and answered, told as it happens, compared, messages both ways, then made private and gone.
+Its recordings are synthetic.
+
+*Not proven, or not there:* no mail is sent (the code is on the screen); nothing ran on a real host, nor with many people at once; laps of
+real recordings were not sent; there is no backup of what an online browser alone keeps. The security review was still going on when
+batch 37 was cut.
 
 ## In one screen
 
