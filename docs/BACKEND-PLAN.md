@@ -61,6 +61,7 @@ Start it: `cd server && npm install && npm run dev`, then http://localhost:8787.
 
 **Follows the account** (`server/src/follows.ts` names every field and its shape; anything else is refused): a collection a kind in `kept`, a record a field `{ id, ver, v }`,
 so the later word wins for each field by itself. It is live to open pages, in "Take everything out" (`records`), and gone with the account.
+A page says whose records it sends or asks for, and the server refuses once another person has signed in at that browser: what was on its way waits for its owner.
 
 | kind | fields |
 |---|---|

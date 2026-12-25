@@ -1,7 +1,7 @@
 // What the pages work with themselves (web/online/reader.ts): the reader, whom they know, and laps by the question a page has. Never everything there is: each
 // answer has an end. Whom the reader blocked is told to them; that somebody blocked the reader is told to nobody, those people are only not there.
-import { CONDITIONS, VEHICLE_CLASSES, type Privacy, type Track, type User } from '../../../web/src/social/contracts'
-import { type Ctx, cursorIn, cursorOf, need, no } from '../ctx'
+import { CONDITIONS, SocialError, VEHICLE_CLASSES, type Privacy, type Track, type User } from '../../../web/src/social/contracts'
+import { type Ctx, type Me, cursorIn, cursorOf, need, no } from '../ctx'
 import { lapsBy, peopleOf, personAt, trackOf } from '../dress'
 import { fits } from '../follows'
 import { BATCH, PERSON_MOST, RECORDS_MOST, RECORD_MOST, isKept, type KeptRecord } from '../keeps'
@@ -103,8 +103,15 @@ async function bests(c: Ctx, tracks: unknown) {
 
 /** Those that came at or after a place in time, oldest first; `next` while there are more, then `from`: where to ask on from later. A little is told twice, for
  *  two that come at once may be written in the other order; the page takes the later of two all the same. */
-async function since(c: Ctx, cursor: unknown): Promise<{ records: KeptRecord[]; next: string | null; from: string | null }> {
-  const { id } = need(c)
+/** Whose records these are, as the page says: somebody else may have signed in at that browser since, and one's are never put with another's (SRV-23). A page
+ *  from before does not say. */
+function whose(c: Ctx, id: unknown): Me {
+  const me = need(c)
+  if (id !== undefined && id !== me.id) throw new SocialError('signed-out', 'Somebody else is signed in now.')
+  return me
+}
+async function since(c: Ctx, cursor: unknown, of?: unknown): Promise<{ records: KeptRecord[]; next: string | null; from: string | null }> {
+  const { id } = whose(c, of)
   if (cursor !== undefined && cursor !== null && typeof cursor !== 'string') throw no('That page is not there.')
   const at = cursorIn(cursor as string | null, 3) ?? [0, '', '']
   // By size: a page of them fits in an answer however long they are.
@@ -115,8 +122,8 @@ async function since(c: Ctx, cursor: unknown): Promise<{ records: KeptRecord[]; 
 }
 
 /** What was never here is not noted as taken away: such notes take no room, and there would be no end to them. The later of two wins, by when it was written; a clock that runs ahead is held to now. All of them, or none when there is no room. */
-async function put(c: Ctx, all: unknown): Promise<void> {
-  const { id } = need(c)
+async function put(c: Ctx, all: unknown, of?: unknown): Promise<void> {
+  const { id } = whose(c, of)
   if (!Array.isArray(all) || all.length > BATCH) throw no('That could not be read.')
   if (!all.length) return
   await limit(c, 'kept', 240, 6e4)
