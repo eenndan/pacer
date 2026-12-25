@@ -33,7 +33,7 @@ const goal: Full<KeptGoal> = { id: 'time-u-track-Junior-45000', trackId: 'u-trac
 const club: Full<KeptClub> = { name: 'Club', about: 'On Sundays', homeTrackId: 'u-track', createdAt: AT, by: ME }, spans: Full<Span>[] = [[AT, AT]]
 const challenge: Full<KeptChallenge> = { title: 'June', trackId: 'u-track', vehicleClass: 'Junior', conditions: 'Dry', clubId: 'c', startsAt: AT, endsAt: AT + 9e6, by: ME, closed: true }
 const circuit: Full<Circuit> = { name: 'Our field', centroid: [50, 14], bbox: [49.9, 13.9, 50.1, 14.1], start: [[50, 14], [50.0001, 14]], sectors: [[[50, 14.001], [50.0001, 14.001]]], savedAt: AT }
-const focus: Full<FocusRec> = { id: 'focus:Our field', track: 'Our field', items: [{ cid: 3, direction: -1, enter: 0.2, exit: 0.3, median: 4.2, iqr: 0.1, n: 9, of: 10, fp: 'GX010001:9:5', date: '2026-06-01', startMs: AT, lapTotal: 900, rotation: 1, verified: true, degraded: true }] }
+const focus: Full<FocusRec> = { id: 'focus:Our field', track: 'Our field', items: [{ cid: 3, direction: -1, enter: 0.2, exit: 0.3, median: 4.2, best: 3.9, iqr: 0.1, n: 9, of: 10, fp: 'GX010001:9:5', date: '2026-06-01', startMs: AT, lapTotal: 900, rotation: 1, verified: true, degraded: true }] }
 const mark = (id: string) => ({ id, at: AT, on: false as const })
 
 const SOCIAL = {

@@ -13,6 +13,7 @@ import { tokenOf, trackOf } from '../social/mine'
 import { trackOfLine } from '../social/prefill'
 import { bestOfEach, friendLaps, lapBefore, sentLaps } from '../friends/letters'
 import type { SessionRecord } from '../store/sessions'
+import { isLevel, lapLevel } from './level'
 import type { Slot } from './store'
 const NOBODY: User = { id: 'me', handle: '', name: 'You', avatarSeed: 20, homeTrackId: null, bio: '' }
 
@@ -213,4 +214,14 @@ export function remember(ids: string[]): void {
 export function idIn(text: string): string | null {
   const m = /#\/(?:lap|session|watch|learn|compare)\/([^/?\s]+)/.exec(text)
   try { return m ? decodeURIComponent(m[1]!) : /^[\w-]{4,80}$/.test(text.trim()) ? text.trim() : null } catch { return null }
+}
+
+/** The nearest driver truly ahead of this lap of mine whose own fits beside it: a friend who sent a lap is no line of the board, and comes before anybody
+ *  on it; then one of my class; then the nearest, whom there is most to learn from. */
+export async function aheadOf(mine: Slot): Promise<{ post: LapPost; byS: number } | null> {
+  const { post } = mine, { id } = post.track, by = (l: LapPost): number => post.lapTimeS - l.lapTimeS
+  if (!id) return null
+  const [board, friends] = await Promise.all([api.leaderboard(id).catch(() => []), friendLaps(id).catch(() => [])]), rank = (p: LapPost): number => (friends.some((f) => f.id === p.id) ? 0 : 2) + (p.vehicleClass === post.vehicleClass ? 0 : 1)
+  const one = [...friends, ...board.map((e) => e.post)].filter((p) => !p.mine && by(p) > 0 && !isLevel(by(p), lapLevel(p, post)) && fits(mine, fromPost(p)) === null).sort((a, b) => rank(a) - rank(b) || by(a) - by(b))[0]
+  return one ? { post: one, byS: by(one) } : null
 }
