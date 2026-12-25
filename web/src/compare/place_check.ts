@@ -4,7 +4,7 @@
 import { between, madeRoad, shot } from '../analysis/madeFilm'
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction } from '../social/maths'
-import { type Guess, HIGH, type LapFilm, WIDE, filmPlace } from './filmPlace'
+import { type Guess, HIGH, type LapFilm, WIDE, filmPlace, filmOf, isOf, toKeep } from './filmPlace'
 import { filmOn, type KeptPlace, placeId } from './ask'
 import type { CompareAsk } from './types'
 import { compareMany } from './work'
@@ -91,6 +91,14 @@ holds(moved.laps[1]!.warp.every((w, i, all) => !i || w >= all[i - 1]!), 'a lap g
   const forth = await filmOn(one, two, plain.laps[1]!.warp, find), back = await filmOn(two, one, bare.laps[1]!.warp, find), other = compareMany({ ...turned, film: [null, back?.cm ?? null], unsure: [null, back?.sd ?? null] })
   const gap = (x: typeof plain, k: number) => x.parts[k]!.ms[1]! - x.parts[k]!.ms[0]!, off = (x: typeof plain, y: typeof plain) => Math.max(...x.parts.slice(1, -1).map((_, k) => Math.abs(gap(x, k + 1) + gap(y, k + 1))))
   holds(forth?.cm.every((cm, k) => Math.abs(cm - by[k]!) <= 1) === true && off(moved, other) < 25 && off(moved, bare) > 50, `the other way round a corner is another by ${off(moved, other)} ms, without the films by ${off(moved, bare)}`)
+}
+{
+  // SRV-57: what is kept is of these two films. Another film for a lap, or other seconds of the same one, is matched anew; the pair the other way round is not.
+  const A = filmOf({ clip: [1, 2, 45] }), B = filmOf({ clip: [50, 51, 95] }), C = filmOf({ clip: [50.4, 51.4, 95.4] }), row = { of: [A, B] as [string, string] }
+  holds(isOf([A, B], row, undefined) && isOf([B, A], undefined, row) && !isOf([A, C], row, undefined) && !isOf([C, A], undefined, row) && !isOf([A, B], undefined, undefined), 'a kept place is used for another film')
+  // And a cover on the lens tells nothing: nothing is kept to say "Placed by the two films" with.
+  const dark = filmPlace(filmed(one, 0.2, [0, 99]), filmed(two, -0.3), guess), seen = filmPlace(film, filmed(two, -0.3), guess), w = a.map((_, k) => k / (a.length - 1))
+  holds(toKeep(dark, a, w, 800).cm.length === 0 && toKeep(seen, a, w, 800).cm.length === a.length, 'films of nothing place a lap')
 }
 holds(JSON.stringify(compareMany({ ...q, film: [null, null] })) === JSON.stringify(plain), 'without films something is new')
 console.log(failed ? `place: ${failed} of ${held} failed` : `place: ${held} hold; ${quantile(was, 0.5).toFixed(2)} / ${quantile(was, 0.9).toFixed(2)} m by GPS, ${quantile(err, 0.5).toFixed(2)} / ${quantile(err, 0.9).toFixed(2)} by the films, in ${(took / 1000).toFixed(1)} s`)

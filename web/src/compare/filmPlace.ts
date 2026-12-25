@@ -6,8 +6,10 @@
 // plain road) the walk leans on what is before and after, and in the end on GPS; how wide it is there is what is not known.
 //
 // Pure typed arrays: seconds into a lap, metres, m/s. No DOM, no decoder.
+import { interp } from '../analysis/lag'
 import { median } from '../analysis/np'
 import { PW, type Spectrum, WIDE, looker } from '../analysis/pictures'
+import type { KeptPlace } from './ask'
 
 export { WIDE }
 /** Of a picture made 120 x 68 the upper rows: the road ahead with them, which the lap times (film.ts) do without. The wheel is there on every lap, and says nothing. */
@@ -139,3 +141,16 @@ export function follow(f: Fits, guess: Guess, T = TUNE): FilmPlace {
   return { a, off, sd: put }
 }
 export const filmPlace = (one: LapFilm, two: LapFilm, guess: Guess, tell?: (share: number) => void): FilmPlace => follow(fitsOf(one, two, guess, tell), guess)
+
+// ---- what is kept of it (filmed.ts)
+/** Which film it is, and at which seconds of it the lap lies: another film, or the same one put right against its laps, is matched anew. */
+export const filmOf = ({ clip }: { clip: readonly number[] }): string => `${clip.length} ${clip[0]!.toFixed(2)} ${clip[clip.length - 1]!.toFixed(2)}`
+
+type Row = Pick<KeptPlace, 'of'> | undefined
+/** Whether what is kept of a pair, this way round or the other, is of these two films. */
+export const isOf = (films: readonly [string, string], is: Row, back: Row): boolean => is?.of.join() === films.join() || back?.of.join() === [...films].reverse().join()
+/** What is kept of a match: cm along the lap at the reference's times, and how well known; nothing where the films told of under half the lap. */
+export function toKeep({ a, off, sd }: FilmPlace, times: readonly number[], warp: readonly number[], lengthM: number): Pick<KeptPlace, 'cm' | 'sd'> {
+  const cms = (v: Float64Array) => Array.from(interp(times, a, v), (m) => Math.round(m * 100))
+  return sd.filter((m) => m < TUNE.lost).length > sd.length / 2 ? { cm: cms(off).map((cm, k) => cm + Math.round(warp[k]! * lengthM * 100)), sd: cms(sd) } : { cm: [], sd: [] }
+}
