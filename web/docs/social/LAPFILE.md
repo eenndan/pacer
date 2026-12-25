@@ -54,7 +54,8 @@ milliseconds.
 the camera, the post's id, its likes and comments. The edge case `lapfile-privacy` looks for them in the bytes. What
 that does not promise is in [BACKEND.md](BACKEND.md), "What a post contains": the outline can be recognised, the track's name says what
 the user typed, and the video shows what the camera saw. A session's lap order is in it, no time of day. The clip's own
-clock, which says when the clip was made, is set to 0 in the file (WEB-235). The corners are not in it either: they come from the outline on every reader.
+clock, which says when the clip was made, is set to 0 in the file (WEB-235). The corners are not in it either: they come from the outline on every reader. Nor is where the sender's browser had two laps
+by their films (SRV-62, SRV-64): it is that browser's word on one pair of films, a file may hold two laps and one film, and whoever gets both films has their own browser read them.
 The weight is in it only when its switch on the sheet was turned on, which it never is by itself; whom its driver shows it to is never in it, and a friend's weight is not handed on (WEB-283).
 
 ## The letter (1.1 to 1.5)

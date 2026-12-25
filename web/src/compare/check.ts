@@ -435,6 +435,8 @@ for (const t of w.tracks) {
   const says = (d: Duel) => headline(d).replace(w.users[0]!.name, 'A').replace(w.users[1]!.name, 'B')
   eq('a duel told', [duel(50, 50.1, { levelS: 0.07 }), duel(50, 50.1, { levelS: 0.17 }), duel(50, 50.1, { levelS: 0.17, state: 'finished', winner: 'level' }), duel(50, 50, { state: 'finished', winner: 'level' }), duel(50, 50.03, { state: 'finished', winner: 'from' }), duel(4, 2, { format: 'corners' })].map(says),
     ['A leads by 0.100', 'Level, 0.100 s apart', 'A draw, 0.100 s apart', 'A dead heat', 'A won by 0.030', 'A leads by 2 corners'])
+  // SRV-64: a lap that was there and is deleted or no longer public is not told as one that has not come "yet".
+  { const d = duel(50, 51, {}), one = says({ ...d, from: { ...d.from, lap: p }, to: { ...d.to, lap: null, score: null } }), none = says({ ...d, from: { ...d.from, lap: null, score: null }, to: { ...d.to, lap: null, score: null } }); if (/yet/.test(one + none) || !/^B has no lap/.test(one)) fail(`a duel without a lap says: ${one}; ${none}`) }
   for (const me of ['from', 'to'] as const) eq('a draw for either side', headline(duel(50, 50.1, { me, state: 'finished', winner: 'level' })), 'A draw, 0.100 s apart')
   eq('two gains', [gainLevel([p, p], [p, p]), gainLevel([p, worse], [p, p])].map((s) => s.toFixed(3)), ['0.099', '0.260'])
   // The words and the race at the line go by it.
@@ -523,6 +525,26 @@ eq('level, and ahead', [toGo(-0.05, 0.1, 'Mika', true), toGo(0.09, 0.1, 'Mika', 
     if (r.dMs === 0 && all.some((x) => /speed|exit|quicker/i.test(x))) fail(`nothing differs, and a review begins with: ${all.join(' ')}`)
   }
   if (!starters(row(15, 18, 300), 'try').some((x) => /slowest point/.test(x))) fail('11 km/h at the slowest point, and no word on it')
+}
+
+// SRV-64: where two laps are level the gap chart is of no colour. What is painted is looked at: what the clip lets through, and in which colour.
+{
+  const none: unknown = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'length' ? 0 : none), apply: () => none, construct: () => none as object }), g = globalThis as Record<string, unknown>
+  for (const k of ['document', 'matchMedia', 'localStorage', 'getComputedStyle', 'Path2D', 'addEventListener', 'devicePixelRatio']) if (!(k in g)) Object.defineProperty(g, k, { configurable: true, value: none })
+  const { WHOLE, drawCharts, layoutChart } = await import('./chartDraw'), l = lapOf(w.posts[0]!.id), T = l.t[l.t.length - 1]!, size = { w: 900, h: 400 }
+  const painted = (byS: number) => {
+    const seen: { colour: string; y0: number; y1: number }[] = []
+    let colour = '', clip = [0, 0]
+    const does: Record<string, unknown> = { measureText: () => ({ width: 10 }), rect: (_x: number, y: number, _w: number, h: number) => { clip = [y, y + h] }, createLinearGradient: () => ({ addColorStop: (_: number, c: string) => { colour = c } }), fill: () => { seen.push({ colour, y0: clip[0]!, y1: clip[1]! }) } }
+    const ctx = new Proxy({} as Record<string, unknown>, { get: (o, k) => does[k as string] ?? o[k as string] ?? (() => {}), set: (o, k, v) => { o[k as string] = v; return true } }) as unknown as CanvasRenderingContext2D
+    const m = { laps: [l, { ...l, t: l.t.map((t) => t + (byS * t) / T) }].map((lap, slot) => ({ lap, slot, name: 'x' })), focus: 1, window: WHOLE, channels: ['delta'] as const, corners: [] }, ink = { gain: 'GAIN', loss: 'LOSS', slots: ['1', '2', '3', '4'] } as unknown as Parameters<typeof drawCharts>[2]
+    drawCharts(ctx, size, ink, m)
+    const r = layoutChart(size, m).rows[0]!, mid = r.y + r.h / 2
+    return seen.filter((c) => /GAIN|LOSS/.test(c.colour) && c.y1 > c.y0).map((c) => Math.min(Math.abs(c.y0 - mid), Math.abs(c.y1 - mid)) / (r.h / 2))
+  }
+  // Laps of 0.05 s apart: the axis goes to 0.1 s, and level is under 0.07.
+  const near = painted(0.05)
+  if (!near.length || near.some((x) => x < 0.69)) fail(`two level laps are coloured from ${near} of the chart's height`)
 }
 
 if (failed) process.exit(1)

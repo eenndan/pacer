@@ -47,12 +47,12 @@ function Lap({ post, words, paused }: { post: LapPost; words?: string; paused: b
   )
 }
 
-function Pair({ a, b, title, words, paused }: { a: LapPost; b: LapPost; title?: string; words?: string; paused: boolean }) {
-  const turn = useMemo(() => turnOf(a.trace), [a]), gap = useGapWords(a, b)
+function Pair({ from, a, b, title, words, paused }: { from: string; a: LapPost; b: LapPost; title?: string; words?: string; paused: boolean }) {
+  const turn = useMemo(() => turnOf(a.trace), [a]), gap = useGapWords(a, b, from)
   const side = (p: LapPost, cls: string) => <span class={`fd-side ${cls}`}><span class="fd-side-who"><Avatar user={p.author} size={24} /><span>{p.mine ? 'You' : p.author.name}</span></span><LapTime s={p.lapTimeS} size="m" /></span>
   return (
     <>
-      <StoryDrive a={a} b={b} turn={turn} paused={paused} />
+      <StoryDrive from={from} a={a} b={b} turn={turn} paused={paused} />
       <span class="st-shade" />
       <div class="st-foot">
         {words ?? title ? <p class="st-words">{words ?? title}</p> : null}
@@ -109,7 +109,7 @@ export function StoryScene(props: { s: Story; paused: boolean; vote: (side: 0 | 
   const { s } = props
   if (s.body.kind === 'poll') return <Poll s={s} vote={props.vote} />
   const of: Attached = s.body.attach, [a, b] = of.gone ? [] : of.laps, words = s.body.words
-  if (a && b) return <Pair a={a} b={b} title={of.gone || of.ref.kind === 'compare' ? undefined : of.title} words={words} paused={props.paused} />
+  if (a && b) return <Pair from={s.id} a={a} b={b} title={of.gone || of.ref.kind === 'compare' ? undefined : of.title} words={words} paused={props.paused} />
   if (a) return <Lap post={a} words={words} paused={props.paused} />
   return <div class="st-foot"><p class="st-words">{of.gone ? 'No longer available' : of.title}</p></div>
 }

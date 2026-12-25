@@ -83,7 +83,7 @@ const exported = (detail: { lap: number; pass?: { lapN: number; key: number } })
 /** `col`: the cell under the pointer: "time", or a sector's "s0". */
 export function lapMenu(s: Session, l: Lap, from: From, col?: string): void {
   const st = store.get(), sel = st.selectedLapN, ref = pickedRef(st), on = laid.current?.on().includes(l.n), k = col?.[0] === 's' ? Number(col.slice(1)) : -1
-  const demo = !!st.demo, corners = l.valid ? s.corners?.list ?? [] : []
+  const corners = l.valid ? s.corners?.list ?? [] : []
   const split = k >= 0 ? splitOf(s, l, k) : null, made = split ?? (l.valid ? lapTimeOf(s, l, lapTime) : null)
   const pick = (): void => { store.set({ selectedLapN: l.n }) }
   openAt(from, <>Lap {l.n}<b>{lapTime(l.timeS)}</b></>, `Lap ${l.n}`, (close) => <>
@@ -98,7 +98,7 @@ export function lapMenu(s: Session, l: Lap, from: From, col?: string): void {
     </div> : null}
     <List close={close} items={[
       l.valid ? { icon: 'download-simple', text: 'Export this lap', run: () => { pick(); exported({ lap: l.n }) } } : null,
-      l.valid ? { icon: 'paper-plane-tilt', text: 'Share this lap', run: () => { pick(); void import('../social/ShareSheet').then((m) => m.openShareSheet(document.querySelector<HTMLElement>('.head-acts button') ?? document.body)).catch(failed) }, no: demo ? null : undefined } : null,
+      l.valid ? { icon: 'paper-plane-tilt', text: 'Share this lap', run: () => { pick(); void import('../social/ShareSheet').then((m) => m.openShareSheet(document.querySelector<HTMLElement>('.head-acts button') ?? document.body)).catch(failed) }, no: st.session?.laps.some((x) => x.n === l.n && x.valid) ? null : 'GPS did not measure it' } : null,
       made ? { icon: 'info', text: split ? `Inspect the S${k + 1} split` : 'Inspect this time', run: () => inspect(made) } : null,
     ]} />
   </>)

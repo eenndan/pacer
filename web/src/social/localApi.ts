@@ -90,7 +90,7 @@ export type KeptComment = Omit<Comment, 'author' | 'mentions' | 'likeCount' | 'l
 /** What an invented driver said is not in the store: that it was deleted has to stay there. */
 export const invented = (commentId: string): boolean => /^(sc\d|~)/.test(commentId)
 /** `first`: the class it was shared in, once that was changed; what the sample drivers did about it then stays done. */
-export type KeptPost = Omit<LapPost, 'author' | 'mine' | 'track' | 'likeCount' | 'commentCount' | 'likedByMe' | 'media' | 'mentions' | 'trace'> & { trackId: string; /** An older build's: `~trace:<lap>` has it since WEB-148. */ trace?: LapTrace; media?: KeptMedia; mentions?: Named[]; first?: VehicleClass; tags?: Tagged[]; by?: string | User; holder?: string; open?: Open }   // by: whose it is; a User, when it came in a file (WEB-115), which only `holder` has
+export type KeptPost = Omit<LapPost, 'author' | 'mine' | 'droveOn' | 'track' | 'likeCount' | 'commentCount' | 'likedByMe' | 'media' | 'mentions' | 'trace'> & { trackId: string; /** An older build's: `~trace:<lap>` has it since WEB-148. */ trace?: LapTrace; media?: KeptMedia; mentions?: Named[]; first?: VehicleClass; tags?: Tagged[]; by?: string | User; holder?: string; open?: Open }   // by: whose it is; a User, when it came in a file (WEB-115), which only `holder` has
 /** What a lap was tagged as before a change, and until when (WEB-126): a challenge that has ended goes by what stood at its end. */
 export type Tagged = [until: number, vehicleClass: VehicleClass, conditions: KeptPost['conditions']]
 /** While others could see it (WEB-111): since when, and until when. The sample drivers react in that time only. */

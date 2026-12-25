@@ -12,11 +12,14 @@ import { WHOLE, fracAt, held, xOf } from './axis'
 import { type Axis as Along, type Channel, type Part, SLOTS, type Span, type Spans, speedLevel } from './types'
 import { PLOT, STRIP, STRIP_GAP, WANT, pedalsH } from './chartSize'
 import { deltaOf } from './deltaOf'
+import { LAP_LEVELS, lapLevel } from './level'
 import { BOLD, FONT, type Ink, badge, faint, figures } from './useCanvas'
 
 export interface ChartLap { lap: LapTelemetry; /** 0..3: colour, dash and number. */ slot: number; name: string; spans?: Spans; /** How unsteady its clock is (steady.ts); none: steady. */ clock?: number }
 /** Under this GPS cannot tell the speeds of a lap and the reference apart, m/s. */
 const levelIn = (m: ChartModel, i: number): number => speedLevel({ unsteady: m.laps.map((l) => l.clock ?? 0) }, 0, i)
+/** And their times, s. */
+const levelBy = (m: ChartModel, i: number): number => lapLevel(...[m.laps[0]!, m.laps[i]!].map((l) => ({ levelS: LAP_LEVELS[l.clock ?? 0]!, openMs: l.lap.openMs ?? 0 })))
 export interface ChartCorner { n: number; enter: number; apex: number; exit: number }
 /** A new object for every change: what is worked out of one is kept by it. */
 export interface ChartModel {
@@ -82,7 +85,7 @@ function axisFor(m: ChartModel, ch: Channel): Axis | null {
   if (ch === 'delta') {
     // A lap far off the others leaves the plot: it must not press the focus lap's Δ flat.
     const reach = m.laps.map((l, k) => (k ? Math.max(...extent(deltaOf(l.lap, m.laps[0]!.lap), m.window).map(Math.abs)) : 0)), own = m.focus ? reach[m.focus]! : Infinity
-    const top = Math.max(0.05, Math.min(Math.max(...reach), Math.max(0.5, 3 * own)))
+    const top = Math.max(m.focus ? levelBy(m, m.focus) : 0.05, Math.min(Math.max(...reach), Math.max(0.5, 3 * own)))
     const hi = Math.ceil(top * 10 - 1e-6) / 10
     return { lo: -hi, hi, step: hi, k: 1 }
   }
@@ -162,7 +165,13 @@ export function drawCharts(ctx: CanvasRenderingContext2D, size: Pick<CanvasSize,
     ctx.save()
     ctx.beginPath(); ctx.rect(x0, r.y - 3, x1 - x0, r.h + 6); ctx.clip()
     if (r.ch === 'delta') {
-      if (own) fillDelta(ctx, l, r, ink, lineOf(l, deltaOf(own.lap, ref.lap), Y), Y(0))
+      if (own) {
+        // Inside the band they are level: neither is ahead there, so it has no colour (SRV-64).
+        const y = Y(levelBy(m, m.focus))
+        ctx.fillStyle = ink.hair
+        ctx.fillRect(x0, y, x1 - x0, 2 * (Y(0) - y))
+        fillDelta(ctx, l, r, ink, lineOf(l, deltaOf(own.lap, ref.lap), Y), Y(0), Y(0) - y)
+      }
       line(ctx, ink, ref.slot, new Float32Array([x0, Y(0), x1, Y(0)]), 1.5)
       for (const k of order(m, false)) { const p = m.laps[k]!; line(ctx, ink, p.slot, lineOf(l, deltaOf(p.lap, ref.lap), Y), k === m.focus ? 2.5 : 1.75) }
     } else if (r.ch === 'diff') {

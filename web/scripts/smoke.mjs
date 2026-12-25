@@ -1257,7 +1257,7 @@ const WALKS = {
     await bar.getByRole('button', { name: 'Story' }).click()
     await bar.getByRole('button', { name: 'In your story' }).waitFor()
     await page.waitForTimeout(300)
-    expect(await page.evaluate(() => { const t = document.querySelector('article:has(.won-bar) .k-time').getBoundingClientRect(), b = document.querySelector('.k-toast')?.getBoundingClientRect(); return !!b && b.top >= t.bottom }), 'the line in passing is not there, or on the time')
+    expect(await page.evaluate(() => { const t = document.querySelector('article:has(.won-bar) .k-time').getBoundingClientRect(), b = document.querySelector('.k-toast')?.getBoundingClientRect(); return !!b && (b.top >= t.bottom || b.bottom <= t.top) }), 'the line in passing is not there, or on the time')
     await bar.getByRole('button', { name: 'Send' }).click()
     await on('dialog', 'Send').waitFor()
     return `${took} ms, cut short ${cut} ms`

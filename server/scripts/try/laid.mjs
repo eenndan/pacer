@@ -35,6 +35,8 @@ await amy.ask(put, b.id, a.id, files, good)
 
 const t = await amy.ask('community/messages/startThread', [names[1]]), m = await amy.ask('community/messages/send', t.id, { text: '', attach: { kind: 'compare', a: a.id, b: b.id } })
 ok('in a message: for the two of them', (await of(m.id, bob)).at === good && (await of(m.id, eve)) === null && (await of(m.id)) === null)
+const st = await amy.ask('community/stories/addStory', { key: crypto.randomUUID(), attach: { kind: 'compare', a: a.id, b: b.id } }), lone = await amy.ask('community/stories/addStory', { key: crypto.randomUUID(), attach: { kind: 'lap', postId: a.id } })
+ok('in a story: for whoever sees it, and none in one of a single lap', (await of(st.id)).at === good && (await of(st.id, bob)).on === b.id && (await of(lone.id)) === null)
 const q = await bob.ask('community/reviews/askReview', { postId: b.id, vs: a.id, ask: 'Where?', to: { handles: [names[0]] } })
 const look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }, talk = { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound: 'audio/webm' }, sound = new Uint8Array(5000); sound.set([0x1a, 0x45, 0xdf, 0xa3])
 const v = await amy.ask('community/reviews/sendReview', q.id, { notes: [], first: 1, summary: 'So', spoken: { a: b.id, b: a.id, talk }, sound: await amy.put(sound) })
@@ -49,7 +51,7 @@ if (d.id) {
 } else ok(`a duel: ${d.why}`, false)
 
 await eve.ask('social/block', names[0], true)
-ok('blocked: nothing', (await of(x.id, eve)) === null)
+ok('blocked: nothing', (await of(x.id, eve)) === null && (await of(st.id, eve)) === null)
 ok('nothing of what is not there', (await of('an-none')) === null && (await of('')) === null && (await of({ a: 1 })) === null)
 await bob.ask('social/setVisibility', b.id, 'private')
 ok('no wider than its laps', (await of(x.id)) === null && (await of(x.id, amy)) === null && await amy.fails('not-found', put, b.id, a.id, files, good))
