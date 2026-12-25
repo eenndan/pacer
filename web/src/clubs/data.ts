@@ -26,8 +26,10 @@ export const CLUBS = ['club-days', 'club-corners', 'club-notes', 'club-guests', 
 
 export interface Lap extends DayLap { post: LapPost }
 export interface Here { r: Reader; club: ClubPage; /** Friends the reader added; they are in it in this browser alone. */ friends: User[]; people: User[]; laps: Lap[] }
+/** Online only: the tracks a day is planned at, which may be nobody's yet. */
+const plannedAt = async (club: string): Promise<string[]> => [...new Set((await days.list()).flatMap((d) => (d.club === club ? meetOf(d.day)?.track ?? [] : [])))].slice(0, 50)
 export async function hereOf(id: string, r?: Reader): Promise<Here> {
-  const from = r ?? (await reader()), [club, asked, came] = await Promise.all([api.club(id), guests.list(), letters(from)])
+  const from = import.meta.env.VITE_ONLINE ? await reader({ club: id, tracks: await plannedAt(id) }) : r ?? (await reader()), [club, asked, came] = await Promise.all([api.club(id), guests.list(), letters(from)])
   const friends = asked.filter((g) => g.club === id && g.by === from.id).flatMap((g) => { const u = from.person(g.user); return u && isFriend(from, u) && !from.blocked(u.id) ? [u] : [] })
   const members = new Set(club.people.map((u) => u.id)), sent = new Set(friends.map((u) => u.id)), driven = new Map(came.map((l) => [l.post, l.drivenOn]))
   // A lap out of a file ranks nowhere, and is a friend's all the same. It says itself when it was driven; of the others it is known when they were shared.

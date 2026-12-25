@@ -62,7 +62,7 @@ export default function Activity() {
   useEffect(() => { if (ids) lapsOf(ids.split(' ')).then(setLaps, () => {}) }, [ids])
 
   // Each invented thing says so in its own row, and what a real person did stands before them all (WEB-308).
-  const made = (i: ActivityItem): boolean => !!i.sample || (!byFile(i.who) && !!r?.sample(i.who.id)), real = (i: ActivityItem): boolean => byFile(i.who)
+  const made = (i: ActivityItem): boolean => !import.meta.env.VITE_ONLINE && (!!i.sample || (!byFile(i.who) && !!r?.sample(i.who.id))), real = (i: ActivityItem): boolean => byFile(i.who)
   const now = Date.now(), midnight = new Date(now).setHours(0, 0, 0, 0)
   const groups = useMemo(() => {
     const shown = (all ?? []).filter((i) => LOOKS[i.kind] && (shelf === 'all' || LOOKS[i.kind]!.shelf === shelf)), friends = shown.filter(real), rest = shown.filter((i) => !real(i))

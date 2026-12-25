@@ -31,6 +31,7 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   if (typeof f !== 'function') throw new SocialError('not-found', 'There is no such question.')
   await limit(c, 'ask', c.me ? 1200 : 600, 6e4)
   const v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(c, ...(await argsOf(c, c.req)))
+  if (v instanceof Response) return v   // an answer too long to be held at once (account/leave.ts)
   return v instanceof WithCookie ? json({ value: v.value }, 200, { 'Set-Cookie': v.cookie }) : json({ value: v })
 }
 
