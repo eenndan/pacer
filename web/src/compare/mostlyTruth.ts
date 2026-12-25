@@ -1,6 +1,6 @@
 // What a driver is said to usually lose (mostly.ts, WEB-333), and a corner told with the way out of it (spread.ts outsOf), against laps whose truth is known
 // (partTruth.ts). A habit of so much is put into one corner of all of a driver's laps, and into some other corner of the lap that is looked at a slip of
-// 0.6 s; and drivers who are equal show the error alone. Read by part_check.ts; web/docs/next/compare.md §9.7 tells what it found.
+// 0.6 s; and drivers who are equal show the error alone. Read by part_check.ts; web/docs/next/compare.md §9.8 tells what it found.
 import { type Usually, type LapIn, opens, usually } from './mostly'
 import { type Went1, type Whole, quantile } from './partTruth'
 import { outsOf } from './spread'

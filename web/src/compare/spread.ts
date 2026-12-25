@@ -56,7 +56,7 @@ export function runsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, f
   return out
 }
 /** What a corner and the way out of it must come to in one row, ms, by the worse lap's clock, and no less than the corner by itself (WEB-333): twice the σ of
- *  that sum. The edge between the two takes from one what it gives the other (docs/next/compare.md §9.7). */
+ *  that sum. The edge between the two takes from one what it gives the other (docs/next/compare.md §9.8). */
 export const OUT_MS = [110, 150, 210, 400] as const
 /** A corner told by itself, and the way out of it told by itself, that go the same way: one row, "C2 and out of it". Not why the time went. */
 export function outsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Run[] {

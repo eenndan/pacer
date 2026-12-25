@@ -1,7 +1,7 @@
 // The rows of "Where … loses time" (WEB-333), for the list, for Next and for the keys: one order, by one lap or by what is usual. A corner and the way out
 // of it are one row where both are told and go the same way (spread.ts outsOf); parts told together (runsOf) are rows beside them. Pure but for `goTo`.
-import { type Loss, type Losses, lossesOf } from './say'
-import { type Run, outsOf, runsOf } from './spread'
+import { type Loss, type Losses, type Who, lossesOf, summary } from './say'
+import { type Run, outsOf, runName, runsOf, widestThird } from './spread'
 import type { Slot, Studio } from './store'
 import { type CompareAnswer, MAX_LAPS, type Span, partLevel } from './types'
 import type { Row, Usually } from './mostly'
@@ -36,8 +36,26 @@ export function rowsOf(a: CompareAnswer, focus: number, usual: Usually | null = 
   return { lose: ranked(all, 1), gain: ranked(all, -1), lists, runs, rest: [] }
 }
 
+/** What the ranking puts first, for the list, the headline and the films on arrival: the largest loss; where there is none the largest gain, or the third the gap
+ *  grows in. */
+export function first(a: CompareAnswer, focus: number, usual: Usually | null = null): Item | null {
+  const r = rowsOf(a, focus, usual), wide = usual || r.lose.length || r.gain.length ? null : widestThird(a, focus)
+  return r.lose[0] ?? r.gain[0] ?? (wide && { name: `The ${wide.name} third`, from: 0, to: 1, ms: wide.ms, level: wide.level, run: { from: 0, to: 1, name: wide.name, span: wide.span, ms: wide.ms }, ...none })
+}
+/** The one corner in what is played by itself on arrival; null: none, or several. */
+export const heldCorner = (a: CompareAnswer, h: { from: number; to: number }): number | null => { const v = a.corners.filter((c) => c.part >= h.from && c.part <= h.to); return v.length === 1 ? v[0]!.part : null }
+/** The headline's sentences: they begin with what the list has first. Where the summary would begin with another part, that one alone is said. */
+export function headSays(a: CompareAnswer, who: Who): string {
+  const [, ...said] = summary(a, { ...who, outs: true }), x = first(a, who.focus), all = said.join(' ')
+  if (!x || x.ms <= 0 || !said[0] || /^The /.test(x.name)) return all
+  const way = / to /.test(x.name) && !x.run, name = way ? x.name.replace(/\bline\b/i, 'the line') : x.run || x.of ? runName(x) : x.name, at = said[0].indexOf(name)
+  if (at >= 0 && said[0].search(/\bC\d/) >= at - 1 && !way) return all
+  const me = who.names[who.focus]!
+  return `${me} ${me === 'You' ? 'lose' : 'loses'} the most, ${(x.ms / 1000).toFixed(2)} s, ${way ? 'on the way from' : 'in'} ${name}.`
+}
+
 /** From before anyone brakes for its corner to past the end of it. */
-const spanOf = (st: Studio, x: Item): Span => (x.run ? x.run.span : [st.stretchOf(x.from)[0], st.stretchOf(x.to)[1]])
+export const spanOf = (st: Studio, x: Item): Span => (x.run ? x.run.span : [st.stretchOf(x.from)[0], st.stretchOf(x.to)[1]])
 export const isOn = (st: Studio, x: Item): boolean => { const { part, stretch } = st.s; if (x.from === x.to) return part === x.from; const [f, t] = spanOf(st, x); return part === null && stretch[0] === f && stretch[1] === t }
 export const goTo = (st: Studio, x: Item): void => (x.from === x.to ? st.select(x.from) : st.play(spanOf(st, x)))
 /** The list that is shown. */

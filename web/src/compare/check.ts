@@ -15,7 +15,7 @@ import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
 import { outsOf, restOf, runsOf, widestThird } from './spread'
 import { type LapIn, middle, opens, usually, usuallySays } from './mostly'
-import { rowsOf, seated } from './walk'
+import { first, headSays, rowsOf, seated } from './walk'
 import { driveOf } from './drive'
 import { type DriveLook, followIn, frameIn, seenAt, toBox, whereIs } from './driveDraw'
 import { byMin, evenly, paceOf, passIn, sameCorners, spreadOf, tally, unusual, unusualSays } from './habit'
@@ -170,9 +170,17 @@ const typed = (laps: number[][], through: Partial<Through>[][] = []): CompareAns
   }
   const parts = laps[0]!.map((_, k) => ({ name: k % 2 ? `C${(k + 1) / 2}` : `way ${k / 2}`, ...(k % 2 ? { corner: (k + 1) / 2 } : {}), from: k / n, to: (k + 1) / n, ms: all.map((m) => m[k]!), level: all.map(() => levelOf(k % 2 ? 20 : undefined, 0)) }))
   return { unsteady: laps.map(() => 0), asks: laps.map(() => 0.07), laps: laps.map((_, k) => ({ lap: lap(k), warp: [], real: true })), parts, spans: laps.map(() => ({ brake: [], coast: [], holes: [] })),
-    corners: parts.flatMap((p, k) => (p.corner ? [{ n: p.corner, left: true, turnDeg: 90, enter: p.from, apex: (p.from + p.to) / 2, exit: p.to, part: k, laps: laps.map((_, i) => ({ entry: 20, min: 12, exit: 18, brakeM: 20, ...through[i]?.[p.corner! - 1] })) }] : [])) }
+    corners: parts.flatMap((p, k) => (p.corner ? [{ n: p.corner, left: true, turnDeg: 90, enter: p.from, apex: (p.from + p.to) / 2, exit: p.to, part: k, laps: laps.map((_, i) => ({ entry: 20, min: 12, exit: 18, brakeM: 20, offM: 4, ...through[i]?.[p.corner! - 1] })), thirds: laps.map(() => null) }] : [])) }
 }
 const none = [0, 0, 0, 0, 0, 0, 0], you = { names: ['Owl', 'You'], focus: 1 }
+// The headline begins with what the list has first (WEB-333), a straight too, and says nothing that would be read of it.
+{
+  const way = typed([none, [900, 300, 0, 280, 0, 0, 0]]), corner = typed([none, [0, 420, -80, 0, 0, 0, 0]])
+  eq('first', [first(way, 1)?.from, first(corner, 1)?.from], [0, 1])
+  way.parts[0]!.name = 'Line to C1'
+  eq('a straight first', headSays(way, you), 'You lose the most, 0.90 s, on the way from the line to C1.')
+  eq('a corner first, as ever', headSays(corner, you), 'You lose 0.42 s in C1, and win 0.08 s back elsewhere.')
+}
 eq('level', summary(typed([none, [0, 20, 0, 10, 0, 4, 0]]), you), ['The two laps are level: 0.034 s apart.'])
 eq('equal', summary(typed([none, none]), you), ['The two laps are equally quick.'])
 const lost = typed([none, [0, 180, 0, 0, 10, 150, 4]], [[], [{ min: 9, brakeM: 29 }, {}, { min: 8.7, brakeM: 31 }]])

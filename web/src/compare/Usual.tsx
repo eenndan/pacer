@@ -44,9 +44,9 @@ export default function Usual({ st }: { st: Studio }) {
       const x = await oddIn(t, [0, focus]), usual = await mostly(t, focus)
       if (!on) return
       set({ of: answer, focus, ...x })
-      // A list somebody has begun with, or chose, or was sent, stays the one it is; films that go by themselves on arrival (WEB-329) are nobody's beginning.
-      st.set({ usual, ...(st.chose || st.s.part !== null || (st.s.playing && !st.held) ? {} : { by: opens(usual) }) })
-    })().catch((e) => console.warn('[compare]', e))
+      // A list somebody has begun with, or chose, or was sent, stays the one it is; so it does once the films play the first of it on arrival.
+      st.set({ usual, ranked: { of: answer, focus }, ...(st.chose || st.s.part !== null || st.s.playing || st.s.holds ? {} : { by: opens(usual) }) })
+    })().catch((e) => { console.warn('[compare]', e); if (on) st.set({ ranked: { of: answer, focus } }) })
     return () => { on = false }
   }, [answer, focus])
   // By their names as they are now: the day a lap was driven may come after it.

@@ -1,7 +1,7 @@
 // What a driver mostly loses to the reference (WEB-333), beside what one lap of theirs lost: of each part the middle of their clean laps less the
 // reference's one pass. The error of that one pass is in every difference, so counting laps does not do: the middle has a limit of its own, over which two
 // drivers who are equal are said to differ anywhere on the lap in about one comparison of a hundred. mostlyTruth.ts measures it; web/docs/next/compare.md
-// §9.7 tells it. It counts what was driven: no cause, no chance, nothing of the next lap (refused-2026-09.md §3, §8). Pure, no DOM.
+// §9.8 tells it. It counts what was driven: no cause, no chance, nothing of the next lap (refused-2026-09.md §3, §8). Pure, no DOM.
 import { OUT_MS, outName } from './spread'
 import { type CompareAnswer, SLOW_MS, levelOf, partLevel } from './types'
 
@@ -41,7 +41,7 @@ export function usually(a: Pick<CompareAnswer, 'parts' | 'spans' | 'unsteady'>, 
   return { laps: laps.length, there, timeS: middle(laps.map((l) => l.timeS)), rows }
 }
 /** Whether the list opens with what is usual: where it names a loss. Of a habit and of one that has a slip elsewhere this names the habit more often
- *  than either list alone (§9.7). */
+ *  than either list alone (§9.8). */
 export const opens = (u: Usually | null): 'lap' | 'usual' => (u?.rows.some((r) => r.told && r.ms > 0) ? 'usual' : 'lap')
 
 const s2 = (ms: number) => `${(Math.round(Math.abs(ms) / 10) / 100).toFixed(2)} s`

@@ -30,6 +30,7 @@ export interface Slot {
   /** Put here to play one pass of a corner (WEB-333): the next one takes its place. */
   pass?: boolean
 }
+export interface Holds { name: string; from: number; to: number; span: Span }
 export interface State {
   slots: Slot[]
   outline: Track['outline']
@@ -44,6 +45,8 @@ export interface State {
   odd: Record<number, string>
   /** What the driver in focus mostly loses here (Usual.tsx, WEB-333); null: not known, or too few laps. `by`: what the list and the headline are of. */
   usual: Usually | null; by: 'lap' | 'usual'
+  /** Of which laps it is settled which list opens; and what plays by itself on arrival, the first of the ranking (Arrive.tsx). */
+  ranked: { of: CompareAnswer; focus: number } | null; holds: Holds | null
   sync: Lock
   playing: boolean; rate: number; loop: boolean
   /** The chart's rows, top to bottom. */
@@ -70,7 +73,7 @@ const channelsKept = (): Channel[] => {
 
 const NONE = {}
 export class Studio {
-  s: State = { slots: [], outline: [], answer: null, odd: NONE, usual: null, by: 'lap', focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, far: false, pair: [0, 1], race: false }
+  s: State = { slots: [], outline: [], answer: null, odd: NONE, usual: null, by: 'lap', ranked: null, holds: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, far: false, pair: [0, 1], race: false }
   at = 0
   /** Where the pointer is while the lap plays: a second, thin line. */
   hover: number | null = null

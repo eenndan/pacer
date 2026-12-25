@@ -5,7 +5,7 @@ import { Icon } from '../kit/Icon'
 import { Later } from '../social/ui'
 import { isSample } from '../world/poster'
 import { nameIn, nameOf } from './CompareStage'
-import { summary } from './say'
+import { headSays } from './walk'
 import { type Studio, useStudio } from './store'
 import './Losses.css'
 
@@ -17,7 +17,7 @@ export function Headline(props: { st: Studio }) {
   if (!focus || !slots[focus]) return null
   const mine = slots[focus]!, own = mine.post, ref = slots[0]!.post, name = nameIn(slots, mine), other = nameIn(slots, slots[0]!, mine), d = (mostly?.timeS ?? own.lapTimeS) - ref.lapTimeS, level = isLevel(d, lapLevel(own, ref))
   const apart = [own.vehicleClass !== ref.vehicleClass && !slots.some((x) => x.local) ? `${own.vehicleClass} v ${ref.vehicleClass}` : null, own.conditions !== ref.conditions ? `${own.conditions} v ${ref.conditions}` : null].filter(Boolean)
-  const line = answer ? summary(answer, { names: slots.map((x) => nameIn(slots, x, mine).replace(/^Your other/, 'your other')), focus, outs: true }).slice(1).join(' ').replace(/(\d) (?=(?:s|m|km\/h|mph)\b)/g, '$1\u00a0') : null   // a figure keeps its unit on its line
+  const line = answer ? headSays(answer, { names: slots.map((x) => nameIn(slots, x, mine).replace(/^Your other/, 'your other')), focus }).replace(/(\d) (?=(?:s|m|km\/h|mph)\b)/g, '$1\u00a0') : null   // a figure keeps its unit on its line
   return (
     <header class="cs-head">
       {slots.length > 2 ? <div class="k-chips cs-whose" role="group" aria-label="Whose losses">{slots.map((x, i) => (i ? <button key={x.key} type="button" class="k-chip" aria-pressed={i === focus} aria-label={nameOf(x.post)} onClick={() => st.look(i)}><i class="cs-dot" data-slot={i}>{i + 1}</i>{x.local ? nameIn(slots, x) : nameIn(slots, x).split(' ')[0]}</button> : null))}</div> : null}

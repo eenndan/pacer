@@ -10,10 +10,10 @@ import { deltaOf } from './chartDraw'
 import { nameIn, nameOf } from './CompareStage'
 import { LAPS_MOST } from './habit'
 import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, lapMs, signed } from './say'
-import { SPREAD, inRun, restOf, widestThird } from './spread'
+import { SPREAD, inRun, restOf } from './spread'
 import { type Studio, useStudio } from './store'
 import { type CompareAnswer, LEVEL_MS, partLevel } from './types'
-import { type Item, goTo, isOn, rowsOf, step } from './walk'
+import { type Item, first, goTo, isOn, rowsOf, step } from './walk'
 
 /** What is different there, as a difference and never as a cause; '': nothing that GPS can tell. */
 function why(a: CompareAnswer, r: Loss, own: number, who: string, ref: string, back: Lists): string {
@@ -76,7 +76,7 @@ export default function Losses(props: { st: Studio }) {
       </li>
     )
   }
-  const wide = !usual && !lose.length && !gain.length ? widestThird(answer, focus) : null, only = !lose.length && !gain.length, third: Item | null = wide && { name: `The ${wide.name} third`, from: 0, to: 1, ms: wide.ms, level: wide.level, run: { from: 0, to: 1, name: wide.name, span: wide.span, ms: wide.ms }, rank: 0, tied: false }, there = !!third && isOn(st, third), rest = usual ? 0 : restOf(answer, focus, 0, runs)
+  const third = !lose.length && !gain.length ? first(answer, focus, usual) : null, wide = third && { name: third.run!.name, span: third.run!.span, ms: third.ms, level: third.level }, only = !lose.length && !gain.length, there = !!third && isOn(st, third), rest = usual ? 0 : restOf(answer, focus, 0, runs)
   const more = usual ? rows.rest.map((x) => () => row(x)) : level.map((r) => () => row(plain(r), '', lists.blind.includes(r)))
   const place = (x: Item) => (x.run ? '' : `${x.rank}${x.tied ? '=' : ''}`), least = usual ? (corner: boolean) => { const v = usual.rows.filter((r) => !!answer.parts[r.from]!.corner === corner && !r.parts).map((r) => r.limit / 1000), [lo, hi] = [Math.min(...v), Math.max(...v)]; return !v.length ? '' : lo === hi ? `${lo.toFixed(2)} s` : `${lo.toFixed(2)} to ${hi.toFixed(2)} s` } : null
   return (
