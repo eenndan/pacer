@@ -5,6 +5,7 @@ import { clean } from './cron'
 import { Ctx, type Env } from './ctx'
 import { community, more, social } from './domains'
 import { limit } from './limit'
+import { told } from './log'
 import { media, takeBlob } from './media'
 import { WithCookie, whoAsks } from './session'
 import { argsOf } from './wire'
@@ -41,11 +42,10 @@ export default {
     if (!/^\/(api|media)\//.test(url.pathname)) return env.ASSETS.fetch(req)
     try {
       const c = await whoAsks(env, req, exec)
-      return url.pathname.startsWith('/media/') ? await media(c, decodeURIComponent(url.pathname.slice(7))) : await answer(c, url)
+      return url.pathname.startsWith('/media/') ? await media(c, url.pathname.slice(7)) : await answer(c, url)
     } catch (e) {
       if (e instanceof SocialError) return json({ error: { code: e.code, message: e.message } }, STATUS[e.code])
-      // Never what it was asked with: that is somebody's.
-      console.error(JSON.stringify({ at: url.pathname, error: String(e), stack: (e as Error | null)?.stack }))
+      console.error(JSON.stringify({ at: url.pathname.slice(0, 200), ...told(e) }))
       return json({ error: { code: 'unavailable', message: "That didn't work. Try again in a moment." } }, 500)
     }
   },

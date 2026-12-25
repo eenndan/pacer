@@ -26,7 +26,7 @@ export class Reel {
   private state: 'making' | 'made' | 'failed' = 'making'
   private waiting: (() => void)[] = []
   private eyes = 0
-  constructor(readonly durationS: number, private readonly ask: { watched(on: boolean): void; aim(s: number): void }) {}
+  constructor(readonly durationS: number, private readonly ask: { watched(on: boolean): void; aim(s: number, plays: boolean): void }) {}
   add(part: Uint8Array<ArrayBuffer>): void { this.parts.push(part); this.wake() }
   /** `all`: the same in the lap's order. The pieces are in the order they were asked for, which a file's reader can lose its way in (WEB-271). */
   end(ok: boolean, all: Blob | null = null): void {
@@ -81,7 +81,8 @@ export class Reel {
       if (p) { i++; at += p.byteLength; await put(p) } else await new Promise<void>((ok) => this.waiting.push(ok))
     }
   }
-  aim(s: number): void { if (this.state === 'making') this.ask.aim(s) }
+  /** `plays`: that <video> is not at rest, so somebody waits for it. */
+  aim(s: number, plays: boolean): void { if (this.state === 'making') this.ask.aim(s, plays) }
 }
 
 export const reels = new Map<string, Reel>()
@@ -94,10 +95,10 @@ export function useFilm(url: string | null | undefined, el: RefObject<HTMLVideoE
     const v = el.current
     if (!mine) return
     const there = () => { const t = v!.currentTime, b = v!.buffered; for (let i = 0; i < b.length; i++) if (t >= b.start(i) && t < b.end(i) - 0.05) return true; return t >= mine.r.durationS - 0.1 }
-    const seeking = () => { if (there() || !mine.hole()) mine.r.aim(v!.currentTime) }, waiting = () => { if (there() || !mine.hole()) mine.r.aim(v!.currentTime) }
+    const seeking = () => { if (there() || !mine.hole()) mine.r.aim(v!.currentTime, !v!.paused) }, waiting = () => { if (there() || !mine.hole()) mine.r.aim(v!.currentTime, !v!.paused) }
     v?.addEventListener('seeking', seeking)
     // It may be drawn from another place on (WEB-329): the one this <video> stands at once it is asked to stand somewhere.
-    const known = () => void setTimeout(() => { if (v!.readyState && !v!.seeking) mine.r.aim(v!.currentTime) })
+    const known = () => void setTimeout(() => { if (v!.readyState && !v!.seeking) mine.r.aim(v!.currentTime, !v!.paused) })
     v?.addEventListener('waiting', waiting)
     v?.addEventListener('loadedmetadata', known)
     return () => { v?.removeEventListener('seeking', seeking); v?.removeEventListener('waiting', waiting); v?.removeEventListener('loadedmetadata', known); mine.close() }

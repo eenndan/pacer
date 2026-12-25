@@ -1,0 +1,97 @@
+// Laps this browser has from before there was a server (SRV-11): the app that kept everything here, at this same address, left them in its store. They
+// are shared one after another, each once (its `key`), and stay here as they are. The day on the server is that of the sharing: a record is nobody's by a date out of a browser.
+import { toast } from '../src/kit/toast'
+import { api } from '../src/social/api'
+import { clipFile } from '../src/social/clipStore'
+import { SocialError, type LapTelemetry, type LapTrace, type ShareDraft, type Track, type Visibility } from '../src/social/contracts'
+import { refreshFeed } from '../src/social/kept'
+import type { KeptPost } from '../src/social/localApi'
+import { trackOfLine } from '../src/social/prefill'
+import { get, getAll } from '../src/store/db'
+import { who } from './seen'
+import { NoAnswer } from './wire'
+
+const flag = (k: string): string[] => { try { return JSON.parse(localStorage.getItem(k) ?? '[]') as string[] } catch { return [] } }
+const mark = (k: string, v: string[]): void => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* storage off: the server knows them by their key */ } }
+const DONE = () => `pacer.online.brought:${who()}`, OFFERED = 'pacer.online.offered'
+
+/** Mine, driven, and not brought yet: neither a friend's out of a file, nor one of the demo. */
+export async function waiting(): Promise<KeptPost[]> {
+  const had = new Set(flag(DONE())), all = await getAll<{ post: KeptPost }>('social', IDBKeyRange.bound('post:', 'post;')).catch(() => [])
+  return all.map((r) => r.post).filter((p) => !p.source && !p.demo && !p.by && !had.has(p.id)).sort((a, b) => a.createdAt - b.createdAt)
+}
+export interface Bringing { of: number; done: number; /** Refused, with why. */ out: string[]; on: boolean; words?: string }
+let now: Bringing | null = null, stop = new AbortController()
+const heard = new Set<() => void>()
+export const bringing = (): Bringing | null => now
+export const onBringing = (f: () => void): (() => void) => { heard.add(f); return () => void heard.delete(f) }
+const set = (b: Bringing | null): void => { now = b; for (const f of [...heard]) f() }
+export const halt = (): void => stop.abort()
+
+/** To be asked again: the server has had enough for now, or cannot be reached. A full store is 'forbidden', and ends it. */
+const later = (e: unknown): boolean => e instanceof SocialError && e.code === 'unavailable'
+const rest = (ms: number): Promise<void> => new Promise((ok) => { const t = setTimeout(ok, ms); stop.signal.addEventListener('abort', () => { clearTimeout(t); ok() }, { once: true }) })
+
+export async function bring(visibility: Visibility, films: boolean): Promise<void> {
+  if (now?.on) return
+  const all = await waiting(), { signal } = (stop = new AbortController()), id = who()
+  if (!all.length || !id) return
+  let is: Bringing = { of: all.length, done: 0, out: [], on: true }
+  set(is)
+  for (let i = 0, tries = 0; i < all.length && !signal.aborted && who() === id;) {
+    const p = all[i]!
+    try {
+      await one(p, visibility, films)
+      mark(DONE(), [...flag(DONE()), p.id])
+      set((is = { ...is, done: is.done + 1, words: undefined }))
+      i++
+      tries = 0
+    } catch (e) {
+      if (signal.aborted) break
+      if (e instanceof SocialError && e.code === 'signed-out') { set({ ...is, on: false, words: 'Sign in again to go on.' }); return }
+      if (e instanceof SocialError && e.code === 'forbidden') { set({ ...is, on: false, words: `${e.message} The rest is still here.` }); refreshFeed(); return }
+      if (later(e) && (e instanceof NoAnswer || ++tries < 70)) { set((is = { ...is, words: `${(e as SocialError).message} It goes on by itself.` })); await rest(60_000); continue }
+      console.warn('[bring]', e)
+      // Deleted on the server since: it is not brought twice.
+      if (e instanceof SocialError && e.code === 'not-found') mark(DONE(), [...flag(DONE()), p.id])
+      set((is = { ...is, out: [...is.out, `${p.caption || 'A lap'}: ${e instanceof SocialError ? e.message : 'it could not be read.'}`] }))
+      i++
+      tries = 0
+    }
+  }
+  refreshFeed()
+  set({ ...is, on: false, words: signal.aborted ? 'Stopped. The rest is still here.' : undefined })
+}
+/** Read as that app wrote it (src/social/localApi.ts), without its code: a lap, its line, its telemetry and its track are records of their own. */
+async function one(p: KeptPost, visibility: Visibility, films: boolean): Promise<void> {
+  const rec = <T>(id: string) => get<T>('social', id)
+  const [line, whole, at, there] = await Promise.all([rec<{ trace: LapTrace }>(`~trace:${p.id}`), rec<{ telemetry: LapTelemetry }>(`~tele:${p.id}`), rec<{ track: Track }>(`track:${p.trackId}`), api.tracks()]), trace = p.trace ?? line?.trace
+  if (!trace) throw new SocialError('invalid', 'its line is not here any more.')
+  const same = trackOfLine(trace, there), taken = new Set(there.map((t) => t.name.toLowerCase()))
+  const base = (at?.track.name ?? p.trackId.replace(/(^|-)(\w)/g, (_, a: string, c: string) => (a ? ' ' : '') + c.toUpperCase())).slice(0, 54)   // of the sample's tracks there is no record: their ids are their names
+  let name = base
+  for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${base} ${i}`
+  const file = (ext: 'mp4' | 'jpg') => clipFile(p.id, ext).then((h) => h.getFile(), () => null), kept = p.media
+  const video = films && kept?.state === 'ready' && kept.video ? await file('mp4') : null, poster = kept?.poster ? await file('jpg') : null
+  const draft: ShareDraft = { key: `bring-${p.id}`, track: same ? { id: same.id } : { name }, lapTimeS: p.lapTimeS, trace, telemetry: whole?.telemetry, vehicleClass: p.vehicleClass, conditions: p.conditions, caption: p.caption, visibility,
+    ...(p.setup ? { setup: p.setup } : {}), ...(p.session ? { session: p.session } : {}), ...(video || poster ? { video: true } : {}) }
+  const post = await api.share(draft)
+  if (post.media?.state === 'ready' || (!video && !poster)) return
+  const { sendFile, sent } = await import('./send')
+  if (!video) return void await api.setMedia(post.id, { state: 'still', poster: poster! })
+  if (poster) await api.setMedia(post.id, { state: 'preparing', poster })   // refused, the lap is asked for again: its key makes no second
+  await sendFile({ id: post.id, who: who(), is: 'up', file: p.id, keep: true, figures: kept!.video! }, video)
+  // Not brought before its video is there. Stopped meanwhile, the video goes on alone, and the lap is found by its key the next time.
+  await Promise.race([sent(post.id), new Promise<never>((_, no) => { const end = () => no(stop.signal.reason); if (stop.signal.aborted) end(); else stop.signal.addEventListener('abort', end, { once: true }) })])
+}
+
+export const openBring = (): void => void import('./Bring').then((m) => m.open(), () => toast("That didn't load. Try again", { bad: true }))
+/** Once for each who signs in here. */
+export async function offer(): Promise<void> {
+  const id = who(), said = flag(OFFERED)
+  if (!id || said.includes(id)) return
+  const n = (await waiting()).length
+  if (!n || who() !== id) return
+  mark(OFFERED, [...said, id])
+  toast(n > 1 ? `${n} laps are in this browser from before` : 'A lap is in this browser from before', { ms: 15_000, action: { label: n > 1 ? `Bring your ${n} laps` : 'Bring your lap', run: openBring } })
+}

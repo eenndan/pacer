@@ -9,16 +9,17 @@ import { drawSample, drawStrip } from '../export/sampleFrame'
 import { SAMPLE_FPS as FPS, SAMPLE_H as H, SAMPLE_W as W, clipFile, sampleFrames } from '../social/clipStore'
 import { Film, type Lap } from './film'
 import { Stage } from './stage'
+import { hole, nextOf } from './turns'
 
 export type ClipAsk =
   | { ask: 'warm'; lap: Lap }
   | { ask: 'make'; id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: boolean; /** The second it is drawn from first: where a feed begins it (WEB-329). */ from: number }
   | { ask: 'watched'; id: string; on: boolean }
-  | { ask: 'aim'; id: string; s: number }
+  | { ask: 'aim'; id: string; s: number; /** Its <video> is to play. */ plays: boolean }
 export type ClipTold = { id: string; part?: Uint8Array<ArrayBuffer>; fraction?: number; /** With all of it. */ done?: Blob; kept?: boolean; line?: string }
 
 const BITRATE = 1.1e6, GOP = FPS
-interface Job { id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: number; /** The seconds asked for first: a lap may stand in two <video>s, each at its own place. */ aims: number[]; /** Where it goes on after its first second, which the lap's own page begins with. */ from: number | null; /** The second being drawn now. */ now: number; total: number; chunks: (EncodedPacket | null)[]; next: number; made: number; film: Film | null; config?: VideoDecoderConfig }
+interface Job { id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: number; /** The seconds asked for first: a lap may stand in two <video>s, each at its own place. */ aims: number[]; /** The one asked for last, and whether to play. */ at: number; plays: boolean; /** Where it goes on after its first second, which the lap's own page begins with. */ from: number | null; /** The second being drawn now. */ now: number; total: number; chunks: (EncodedPacket | null)[]; next: number; made: number; film: Film | null; config?: VideoDecoderConfig }
 
 const jobs: Job[] = []
 let stage: Stage | null | undefined, busy = false, turn = 0
@@ -42,8 +43,7 @@ const encoder = () => (conf ??= (async () => {
 })())
 
 const gopHas = (j: Job, k: number) => !!j.chunks[Math.floor(k / GOP) * GOP]
-/** Watched before not; of two watched, the one with less to show. */
-const pick = (): Job | undefined => [...jobs].sort((a, b) => Math.sign(b.watched) - Math.sign(a.watched) || (a.watched ? a.made - b.made : b.next - a.next))[0]
+const pick = (): Job | undefined => nextOf(jobs, GOP)
 
 function paint(j: Job, k: number): void {
   const st = stageNow()
@@ -59,11 +59,12 @@ function paint(j: Job, k: number): void {
 async function run(j: Job): Promise<void> {
   const { conf, frame } = await encoder(), st = stageNow(), mine = ++turn
   if (st) { if (j.film) j.film.use(); else j.film = new Film(st, j.lap) }
-  let k = j.aims.shift() ?? j.next
-  if (gopHas(j, k)) k = j.chunks.findIndex((c, i) => !c && i % GOP === 0 && i >= j.next)
-  if (k < 0) k = j.chunks.findIndex((c, i) => !c && i % GOP === 0)
+  // A place asked for; on from the last one; what was left out before it.
+  let k = j.aims.shift() ?? hole(j, j.at, GOP)
+  if (gopHas(j, k)) k = hole(j, j.at, GOP)
+  if (k < 0) k = hole(j, 0, GOP)
   if (k < 0) return
-  let err: unknown = null, chain: Promise<unknown> = Promise.resolve()
+  let err: unknown = null, failed = () => {}, chain: Promise<unknown> = Promise.resolve()
   const target = new StreamTarget(new WritableStream<StreamTargetChunk>({ write: ({ data }) => { const part = new Uint8Array(data); tell({ id: j.id, part }, [part.buffer]) } }))
   const out = new Output({ format: new Mp4OutputFormat({ fastStart: 'fragmented', minimumFragmentDuration: 0.25 }), target }), src = new EncodedVideoPacketSource('avc')
   out.addVideoTrack(src, { frameRate: FPS })
@@ -77,22 +78,22 @@ async function run(j: Job): Promise<void> {
       j.chunks[Math.round(p.timestamp * FPS)] = p
       chain = chain.then(() => src.add(p, m)).catch((e) => { err ??= e })
     },
-    error: (e) => { err = e },
+    error: (e) => { err = e; failed() },
   })
   enc.configure(conf)
+  const from = j.now = k
   try {
-    const from = j.now = k
     for (; k < j.total; k++) {
       if (k % GOP === 0 && k > from) {
         await new Promise((ok) => setTimeout(ok))   // what the page has said meanwhile
         j.next = k
-        if (j.from !== null) { if (!gopHas(j, j.from)) j.aims.push(j.from); j.from = null }
+        if (j.from !== null) { j.at = j.from; j.from = null; if (!gopHas(j, j.at)) j.aims.push(j.at) }
         const asked = j.aims[0] === k
-        if (gopHas(j, k) || (j.aims.length && !asked) || (pick() !== j && k - from >= GOP * 2) || (!j.watched && pick()?.watched)) break
+        if (gopHas(j, k) || (j.aims.length && !asked) || (pick() !== j && (k - from >= GOP * 2 || (pick()!.watched && (!j.watched || (pick()!.aims.length && !asked)))))) break
         if (asked) j.aims.shift()   // only what is drawn next leaves the list
         j.now = k
       }
-      while (enc.encodeQueueSize >= 4 && !err) await new Promise((ok) => enc.addEventListener('dequeue', ok, { once: true }))
+      while (enc.encodeQueueSize >= 4 && !err) await new Promise<void>((ok) => { failed = ok; enc.addEventListener('dequeue', () => ok(), { once: true }) })   // one that fails takes nothing more off its list
       if (err) throw err
       paint(j, k)
       const f = frame({ timestamp: Math.round((k / FPS) * 1e6), duration: Math.round(1e6 / FPS) })
@@ -104,6 +105,8 @@ async function run(j: Job): Promise<void> {
     await enc.flush()
     await chain
     if (err) throw err
+    // A frame it left out is a short stand. Waited for (WEB-350), it kept this worker turning for good, and every film still to be drawn here with it.
+    for (let q = from; q < k; q += GOP) if (!gopHas(j, q)) throw new Error('the encoder left out a second')
     await out.finalize()
   } finally { j.now = -1; if (enc.state !== 'closed') enc.close() }
   if (mine === turn) tell({ id: j.id, fraction: j.made / j.total })
@@ -114,7 +117,7 @@ async function bound(j: Job): Promise<ArrayBuffer> {
   const target = new BufferTarget(), out = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target }), src = new EncodedVideoPacketSource('avc')
   out.addVideoTrack(src, { frameRate: FPS })
   await out.start()
-  for (let i = 0; i < j.total; i++) await src.add(j.chunks[i]!, i ? undefined : { decoderConfig: j.config! })
+  for (let i = 0; i < j.total; i++) if (j.chunks[i]) await src.add(j.chunks[i]!, i ? undefined : { decoderConfig: j.config! })
   await out.finalize()
   return target.buffer!
 }
@@ -130,7 +133,7 @@ async function go(): Promise<void> {
   for (let j = pick(); j; j = pick()) {
     try {
       await run(j)
-      if (j.chunks.some((c) => !c)) continue
+      if (hole(j, 0, GOP) >= 0) continue
       jobs.splice(jobs.indexOf(j), 1)
       const all = await bound(j)
       tell({ id: j.id, done: new Blob([all]) })
@@ -149,16 +152,18 @@ export function asked(m: ClipAsk): void {
   if (m.ask === 'warm') { void encoder().catch(() => {}); const st = stageNow(); if (st && !busy) new Film(st, m.lap).draw(1, W, H, 'onboard', { taps: 7 }); return }
   if (m.ask === 'make') {
     const total = sampleFrames(m.lap.t[m.lap.t.length - 1]!)
-    jobs.push({ ...m, watched: m.watched ? 1 : 0, aims: [], from: Math.min(total - 1, Math.floor(m.from) * GOP), now: -1, total, chunks: Array<null>(total).fill(null), next: 0, made: 0, film: null })
+    jobs.push({ ...m, watched: m.watched ? 1 : 0, aims: [], at: 0, plays: false, from: Math.min(total - 1, Math.floor(m.from) * GOP), now: -1, total, chunks: Array<null>(total).fill(null), next: 0, made: 0, film: null })
     return void go()
   }
   const j = jobs.find((x) => x.id === m.id)
   if (!j) return
-  if (m.ask === 'watched') j.watched = m.on ? 1 : 0
+  if (m.ask === 'watched') { j.watched = m.on ? 1 : 0; if (!m.on) j.plays = false }
   else {
     // The second it stands in, and the one after: a <video> at the end of what there is waits for more (WEB-329).
     const k = Math.min(j.total - 1, Math.max(0, Math.floor(m.s) * GOP))
     j.from = null
+    j.at = k
+    j.plays = m.plays
     for (const q of [k, k + GOP]) if (q < j.total && q !== j.now && !gopHas(j, q) && !j.aims.includes(q)) j.aims.push(q)
   }
 }

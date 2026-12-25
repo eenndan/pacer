@@ -1,5 +1,6 @@
 // What a request has: who asks, when, and the way to the database. Passed on, never kept in a module: an isolate answers many at once.
 import { SocialError, type User } from '../../web/src/social/contracts'
+import { told } from './log'
 import { Sql } from './sql'
 
 export interface Env {
@@ -26,12 +27,14 @@ export class Ctx {
   /** All or nothing, in this order: whatever belongs together goes through here. Answers with the rows changed by each. */
   async batch(qs: readonly Sql[]): Promise<number[]> { return qs.length ? (await this.env.DB.batch(qs.map(this.at))).map((r) => r.meta.changes) : [] }
   /** After the answer is out. What fails there is logged. */
-  later(p: Promise<unknown>): void { this.exec.waitUntil(p.catch((e) => console.error(JSON.stringify({ at: 'later', error: String(e) })))) }
+  later(p: Promise<unknown>): void { this.exec.waitUntil(p.catch((e) => console.error(JSON.stringify({ at: 'later', ...told(e) })))) }
 }
 export const need = (c: Ctx): Me => { if (!c.me) throw new SocialError('signed-out', 'Sign in first.'); return c.me }
 export const lost = (what = 'That'): SocialError => new SocialError('not-found', `${what} isn't here any more.`)
 export const no = (line: string): SocialError => new SocialError('invalid', line)
 export const mayNot = (line = 'That is not yours to change.'): SocialError => new SocialError('forbidden', line)
+/** An id or a handle to look for: what is no text is nobody's ('' is found nowhere). */
+export const wordIn = (v: unknown): string => (typeof v === 'string' && v.length <= 200 ? v : '')
 /** A new id. With a client's key (KEY_RE) it is the same again for the same person, so that a repeated request makes nothing twice. */
 export const newId = (prefix: string, c?: Ctx, key?: string): string => (key ? `${prefix}-${c!.who.slice(2, 10)}-${key}` : `${prefix}-${crypto.randomUUID()}`)
 

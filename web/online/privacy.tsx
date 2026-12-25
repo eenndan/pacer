@@ -67,6 +67,7 @@ function Close(props: { me: User; shut: () => void }) {
     set(true)
     try {
       await closeIt(typed)
+      void import('./send').then((m) => m.gone(null))   // what was still to be sent
       over(true)
     } catch (err) { say(lineOf(err)); set(false) }
   }
