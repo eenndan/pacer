@@ -1,8 +1,10 @@
 // Stands in for src/community/api/analyses.ts in the online build: what the server answers is asked of it, the rest is the page's own.
+import { answersOf } from '../../src/analyses/compose'
 import { ANALYSES } from '../../src/community/api/analyses'
 import type * as own from '../../src/community/api/analyses'
 import { touch } from '../../src/community/store'
 import { api } from '../../src/social/api'
+import { lend } from '../laid'
 import { ask } from '../wire'
 
 export * from '../../src/community/api/analyses'
@@ -12,7 +14,8 @@ const w = <K extends keyof typeof own>(name: K) => ((...args: unknown[]) => ask(
 export const analysis = q('analysis')
 /** `keep` is a function, which cannot be sent. One caller has one (news/analyses.news.ts), and means by it others' comparisons with a lap of the reader's. */
 export const analyses: typeof own.analyses = ({ keep, ...of } = {}, cursor) => ask('community/analyses/analyses', [keep ? { ...of, aboutMe: true } : of, cursor])
-export const postAnalysis = w('postAnalysis')
+const post = w('postAnalysis')
+export const postAnalysis: typeof own.postAnalysis = async (d) => { const x = await post(d); lend(d.b, d.a); return x }
 export const editAnalysis = w('editAnalysis')
 export const removeAnalysis = w('removeAnalysis')
 export const likeAnalysis = w('likeAnalysis')
@@ -25,4 +28,4 @@ export const wroteOf: typeof own.wroteOf = async () => {
   for (let c: string | null = null, n = 0; me && n < 6; n++) { const p = await analyses({ handle: me.handle }, c); for (const x of p.items) out.add(x.a.id).add(x.b.id); if (!(c = p.next)) break }
   return out
 }
-export const answerWith: typeof own.answerWith = async (id) => { const x = await analysis(id); return (await api.myLaps(x.a.track.id)).filter((p) => p.id !== x.a.id && p.id !== x.b.id) }
+export const answerWith: typeof own.answerWith = async (id) => { const x = await analysis(id); return answersOf(x, await api.myLaps(x.a.track.id)) }

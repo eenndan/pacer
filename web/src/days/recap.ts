@@ -6,7 +6,7 @@ import { isLevel, placeLevel } from '../compare/level'
 import { lapTime } from '../app/format'
 import { BG, type Ctx, FG, FG2, W, chip, floodlight, helmet, mark, say, time, track } from '../duels/ink'
 import type { LapPost } from '../social/contracts'
-import { kingsIn } from './Corners'
+import { kingsIn } from './kings'
 import { dayText } from './when'
 
 const INKS = ['#ff7a1a', '#35c8ff', '#c6f24e', '#ff5fa2', '#b4b4bd', '#b4b4bd', '#b4b4bd', '#b4b4bd']

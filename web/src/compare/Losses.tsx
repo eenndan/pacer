@@ -6,6 +6,7 @@ import { Icon } from '../kit/Icon'
 import { Later } from '../social/ui'
 import { isSample } from '../world/poster'
 import { nameIn, nameOf } from './names'
+import { GoesBy } from './GoesBy'
 import { headSays } from './walk'
 import { type Studio, useStudio } from './store'
 import { roadUnsure, shapeOf } from '../social/layouts'
@@ -28,7 +29,7 @@ export function Headline(props: { st: Studio }) {
       {mostly ? null : <p class="cs-say">{line ?? <span class="k-skel" />}</p>}
       <Later load={usual} with={{ st }} quiet />
       {apart.length || isSample(ref) ? <p class="cs-apart">{apart.map((x) => <span key={x}>{x}</span>)}{isSample(ref) ? <span class="k-chip tag">Sample</span> : null}</p> : null}
-      {answer?.laps[focus]?.filmed ? <p class="k-meta">Placed by the two films. Lap times as measured.</p> : answer?.laps[focus]?.driftless ? <p class="k-meta">GPS drift taken out. Lap times as measured.</p> : null}
+      <GoesBy laps={answer?.laps} i={focus} />
       {unsure && !answer?.laps[focus]?.filmed ? <p class="k-meta">GPS drifted here: the two lines part in places, on one road.</p> : null}
       {answer?.laps[focus] && !answer.laps[focus]!.real ? <p class="k-meta">Matched by distance, not by corner</p> : null}
     </header>

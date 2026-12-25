@@ -38,7 +38,8 @@ function draw(): void {
 export function reached(yes: boolean): void {
   if (yes === !out) return
   out = !yes
-  if (yes) { old = false; pictures() }
+  // SRV-59: a list that came out of this browser is not kept for the way back to Home: a lap posted just before the line went was not in it until the page was loaded anew.
+  if (yes) { if (old) void import('../src/social/kept').then((m) => m.refreshFeed()); old = false; pictures() }
   draw()
   if (yes) { clearTimeout(timer); const run = [...heard, ...missing]; heard.clear(); for (const f of run) f() } else { wait = 4000; look() }
 }

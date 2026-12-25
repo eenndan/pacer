@@ -4,6 +4,7 @@
 import { iconEl } from '../kit/Icon'
 import { busy } from '../kit/drag'
 import { parseRoute } from './routes'
+import { typed } from './typed'
 import './touch.css'
 
 /** The system's own swipe begins at the edge: that is left to it. */
@@ -84,8 +85,9 @@ function down(e: TouchEvent): void {
   if (e.touches.length !== 1 || asking || !el.closest || document.querySelector('dialog[open]')) return
   hold(el)
   if (!el.closest('main.soc')) return
-  const typed = document.activeElement?.matches('input, textarea, [contenteditable]')
-  const can = { back: t.clientX > EDGE && deep() && !sideways(el), pull: scrollY <= 0 && !typed && LISTS.test(page()) && !busy(el, document.body) }
+  // What was written and not sent goes with the page: a finger that slips takes none of it along. The browser's own way back is there.
+  const field = document.activeElement?.matches('input, textarea, [contenteditable]')
+  const can = { back: t.clientX > EDGE && deep() && !sideways(el) && !typed(false), pull: scrollY <= 0 && !field && LISTS.test(page()) && !typed() && !busy(el, document.body) }
   if (can.back || can.pull) g = { id: t.identifier, x: t.clientX, y: t.clientY, at: e.timeStamp, last: 0, v: 0, by: 0, what: null, can }
 }
 function move(e: TouchEvent): void {

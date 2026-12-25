@@ -20,6 +20,7 @@ export function hrefOf(st: Studio): string {
   if (st.chose) p.set('by', s.by)
   if (s.shows) p.set('m', s.shows)
   if (s.axis === 's') p.set('x', 's')
+  if (st.of) p.set('of', st.of)
   p.set('ch', s.channels.join('.'))
   return `${to.compare(...s.slots.map((x) => x.key))}?${p}`
 }

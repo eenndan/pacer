@@ -16,8 +16,9 @@ import { soundOf } from '../talk/keep'
 import { NotHere } from '../social/NotHere'
 import { Failed, WHO, day, failed, lineOf, plural } from '../social/ui'
 import { and, friendsIn } from '../friends/names'
+import { GoesBy } from '../compare/GoesBy'
 import { nameOf } from '../compare/names'
-import { composeHref, editHref } from './compose'
+import { againstOf, composeHref, editHref } from './compose'
 import { AnalysisRow } from './List'
 import { ago, inOrder } from './model'
 import { CornerTable, Drivers } from './parts'
@@ -38,7 +39,7 @@ const replay = () => import('../talk/Shown')
 const Waiting = () => <div class="an-page an-read" aria-busy="true"><Skeleton h={32} w="60%" /><Skeleton h={44} w="50%" /><Skeleton ratio="16 / 9" radius={18} /></div>
 
 function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
-  const { x } = props, { pair, error, retry } = usePair(x.a.id, x.b.id), hands = useRef<StoryHands | null>(null), stage = useRef<HTMLDivElement>(null)
+  const { x } = props, { pair, error, retry } = usePair(x.a.id, x.b.id, undefined, x.id), hands = useRef<StoryHands | null>(null), stage = useRef<HTMLDivElement>(null)
   const notes = useNotes(x), saved = useLive(() => isSaved(x.id), [x.id], [SAVES]), answers = useLive(() => answersTo(x.id), [x.id], ANALYSES), from = useLive(async () => (x.answers ? analysis(x.answers).catch(() => null) : null), [x.answers], ANALYSES)
   // Of laps out of files: whoever drove them is who it is for (WEB-287).
   const names = [nameOf(x.b), nameOf(x.a)] as const, all = [x.a, x.b], whom = friendsIn(all).length ? and([...new Set(all.filter((p) => p.author.id !== x.author.id).map((p) => (p.mine ? 'you' : p.author.name)))]) : ''
@@ -55,7 +56,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   const save = async () => { const on = !saved.data; saved.set(on); try { await saveAnalysis(x.id, on); toast(on ? 'Saved' : 'Not saved any more', on ? { action: { label: 'See all', run: () => { location.hash = '#/analysis' } } } : {}) } catch (e) { saved.set(!on); toast(failed(e), { bad: true }) } }
   const answer = async () => {
     try {
-      const mine = await answerWith(x.id), start = (a: string) => { location.hash = composeHref({ a, b: x.b.id, answers: x.id }) }
+      const mine = await answerWith(x.id), start = (a: string) => { location.hash = composeHref({ a, b: againstOf(x).id, answers: x.id }) }
       if (mine.length === 1) return start(mine[0]!.id)
       if (!mine.length) return void toast(`Post a lap at ${x.b.track.name} first.`, { action: { label: 'My laps', run: () => { location.hash = '#/library' } } })
       void openSheet({ title: 'Answer with' }, (close) => <>{mine.slice(0, 12).map((p) => <SheetRow key={p.id} icon={<Icon name="flag-checkered" />} title={lapTime(p.lapTimeS)} line={`${p.vehicleClass}, ${p.conditions.toLowerCase()} · ${day(p.createdAt)}`} onClick={() => { close(); start(p.id) }} />)}</>)
@@ -68,9 +69,9 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
     </>
   ))
   const remove = async () => { try { await removeAnalysis(x.id); toast('Deleted'); location.replace('#/analysis') } catch (e) { toast(lineOf(e), { bad: true }) } }
-  const openAt = () => { const f = hands.current?.place ?? 0; return `${to.compare(x.b.id, x.a.id)}?at=${f.toFixed(4)}` }
+  const openAt = () => { const f = hands.current?.place ?? 0; return `${to.compare(x.b.id, x.a.id)}?of=${x.id}&at=${f.toFixed(4)}` }
   const Answer = () => <button type="button" class="k-btn primary" onClick={answer}><Icon name="arrows-left-right" size={20} />Answer with my lap</button>
-  const Open = () => <a class="k-btn" href={to.compare(x.b.id, x.a.id)} onClick={(e) => { e.preventDefault(); location.hash = openAt() }}><Icon name="square-split-horizontal" size={20} />Open in Compare</a>
+  const Open = () => <a class="k-btn" href={`${to.compare(x.b.id, x.a.id)}?of=${x.id}`} onClick={(e) => { e.preventDefault(); location.hash = openAt() }}><Icon name="square-split-horizontal" size={20} />Open in Compare</a>
   return (
     <article class="an-page an-read">
       <header class="an-head">
@@ -96,6 +97,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
         {x.mine ? null : <Answer />}<Open />
       </div>
       {x.text ? <p class="an-text">{x.text}</p> : null}
+      <GoesBy laps={pair?.cmp.laps} />
       {pair ? <CornerTable cmp={pair.cmp} names={names} notes={notes} onGo={go} /> : null}
       {answers.data?.length ? <section class="an-list" aria-label="Answers"><h2 class="k-head">{plural(answers.data.length, 'answer')}</h2>{answers.data.map((y) => <AnalysisRow key={y.id} of={y} />)}</section> : null}
       {pair ? <Talk id={x.id} cmp={pair.cmp} alone={and(friendsIn([x.a, x.b]).map((u) => u.name))} place={() => hands.current?.place ?? 0} onGo={go} /> : null}

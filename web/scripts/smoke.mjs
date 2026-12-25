@@ -2425,7 +2425,9 @@ const WALKS = {
     await page.evaluate(() => { location.hash = '#/lap/s1' })
     await page.waitForFunction(() => document.querySelector('main h1')?.textContent && scrollY === 0 && document.querySelector('[data-lap-media]'))
     await touches()
-    const words = await page.locator('main .soc-lap-head, main h1, main .lp-by').filter({ visible: true }).last().boundingBox()
+    // Whose lap it is, and nothing that goes sideways by itself: the page's h1 is there for readers aloud only, one dot at the top edge.
+    const words = await page.locator('main .lp-driver').first().boundingBox()
+    expect(words && words.width > 100 && words.height > 20 && words.y > 60, `no line to swipe on: ${JSON.stringify(words)}`)
     await finger(60, words.y + words.height / 2, 90, words.y + words.height / 2)   // too short: nothing
     await page.waitForTimeout(400)
     expect(await page.evaluate(() => location.hash) === '#/lap/s1', 'a short swipe went back')
@@ -2438,6 +2440,15 @@ const WALKS = {
     await finger(190, 180, 190, 520)
     await until(page, () => document.querySelector('main h1') && !document.querySelector('main h1[data-was]'), 'pulled down, Explore is not asked for again')
     await until(page, () => !document.querySelector('.fngr.on'), 'the ring stays')
+    step('what is written stays')
+    await page.evaluate(() => { location.hash = '#/club/new' })
+    const name = page.locator('main form input[name=name]'), clear = async () => { await name.evaluate((e) => e.blur()); return page.locator('main h1').filter({ visible: true }).last().boundingBox() }
+    await name.fill('Half a word')
+    const top = await clear()
+    await finger(190, top.y + 10, 190, top.y + 400)
+    await finger(60, top.y + 10, 330, top.y + 10)
+    await page.waitForTimeout(700)
+    expect(await page.evaluate(() => location.hash) === '#/club/new' && await name.inputValue() === 'Half a word', 'a finger that slipped took what was written with it')
     step('two taps like, one opens')
     await go('#/')
     await touches()

@@ -21,7 +21,7 @@ const SLOW = 0.5
 export interface StoryHands { /** Free, playing from this place. */ go: (f: number) => void; note: (i: number) => void; readonly place: number }
 
 export function Story(props: { pair: Pair; /** In the lap's order. */ notes: readonly AnalysisNote[]; hands?: MutableRef<StoryHands | null>; /** Keys anywhere on the page. */ hotkeys?: boolean; /** Under the last note. */ after?: preact.ComponentChildren; onHold?: (i: number) => void }) {
-  const { pair: { a, b, cmp }, notes } = props, { sides, moved } = useSides(props.pair)
+  const { pair: { a, b, cmp }, notes } = props, { sides, moved, level } = useSides(props.pair)
   const [mode, setMode] = useState<'story' | 'free'>(notes.length ? 'story' : 'free'), free = mode === 'free' || !notes.length
   const [i, setI] = useState(0), [phase, setPhase] = useState<Phase>('idle'), [rate, setRate] = useState(1)
   const [window, setWindow] = useState<Span>([0, 1])
@@ -114,7 +114,7 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
   return (
     <div class="an-story" data-mode={free ? 'free' : 'story'} data-phase={phase} data-theme="dark">
       <div class="an-stage">
-        <ComparePlayer a={sides[0]} b={sides[1]} sync={sync} onPlace={onPlace} onPlaying={onPlaying} focus={1} chrome={free ? 'full' : 'bare'} view={free ? undefined : phone ? 'stack' : 'side'} rate={rate} onRate={setRate}
+        <ComparePlayer a={sides[0]} b={sides[1]} level={level} sync={sync} onPlace={onPlace} onPlaying={onPlaying} focus={1} chrome={free ? 'full' : 'bare'} view={free ? undefined : phone ? 'stack' : 'side'} rate={rate} onRate={setRate}
           loop={free ? undefined : false} window={window} onWindow={setWindow} drawings={drawings} marks={free ? marks : undefined} pins={free ? pins : undefined} onPin={(p) => { s.i = Number(p.id); setI(s.i) }} hotkeys={free && props.hotkeys} />
         {phase === 'hold' ? <span class="an-reading"><Icon name="pause" size={16} fill />Held</span> : phase === 'run' && rate < 1 ? <span class="an-reading">½×</span> : null}
         {big ? <button type="button" class="an-start" onClick={() => run(0)}><span class="an-go"><Icon name="play" size={28} fill />Play the story</span></button> : null}

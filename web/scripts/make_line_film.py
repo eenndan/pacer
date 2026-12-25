@@ -2,7 +2,7 @@
 seen by a camera on a head that turns and nods. So its laps can be timed from the film, and the truth is known: scripts/film-laps.mjs. With --dull there is
 nothing beside the track to go by.
 
-    <pixi python> web/scripts/make_line_film.py OUT_DIR [--laps N] [--chapters N] [--drift M] [--dull]
+    <pixi python> web/scripts/make_line_film.py OUT_DIR [--laps N] [--chapters N] [--drift M] [--dull] [--log]
 
 OUT_DIR must be new or empty. Beside the files it writes truth.json: metres driven at each second of the film.
 """
@@ -22,6 +22,7 @@ sys.path.insert(0, ROOT)
 
 from studio.dev import synth_gopro as sg  # noqa: E402
 
+LOG_FROM = 6.0
 W, H, FOCUS, SKY, EYE = 480, 270, 248, 56, 1.1      # pixels, pixels, m above the road
 
 
@@ -88,6 +89,7 @@ def main():
     ap.add_argument("--laps", type=int, default=9)
     ap.add_argument("--chapters", type=int, default=2)
     ap.add_argument("--drift", type=float, default=0, help="metres that GPS wanders, over half a minute")
+    ap.add_argument("--log", action="store_true", help="log.vbo beside it, of another logger that was switched on LOG_FROM seconds into the film")
     ap.add_argument("--dull", action="store_true")
     a = ap.parse_args()
     ffmpeg = shutil.which("ffmpeg", path=os.path.join(sys.prefix, "bin")) or shutil.which("ffmpeg")
@@ -97,6 +99,21 @@ def main():
     with open(os.path.join(a.out, "truth.json"), "w") as f:
         json.dump({"length": rec.truth.circuit.length, "step": 0.05, "ppm": rec.truth.media_ppm,
                    "along": np.round(np.interp(t, rec.truth.t_nodes, rec.truth.d_nodes), 3).tolist()}, f)
+    if a.log:
+        tr, c, r = rec.truth, rec.truth.circuit, np.random.default_rng(56)
+        t = np.arange(LOG_FROM, tr.t_end - 1, 0.1)
+        m = np.interp(t, tr.t_nodes, tr.d_nodes) + tr.s_start
+        x, y = np.interp(m % c.length, c.s, c.x), np.interp(m % c.length, c.s, c.y)
+        for v in (x, y):      # GPS that wanders by some metres within half a minute
+            knots = np.arange(0, tr.t_end + 15, 15)
+            v += np.interp(t, knots, r.normal(0, 1.5, len(knots))) + r.normal(0, 0.05, len(t))
+        lat, lon = sg.to_latlon(x, y, tr.origin)
+        v = np.interp(t, tr.t_nodes, tr.v_nodes) * 3.6
+        with open(os.path.join(a.out, "log.vbo"), "w", newline="") as f:
+            f.write("\r\n".join(["File created on 24/12/2026 at 10:00:00", "", "[header]", "satellites", "time", "latitude", "longitude", "velocity kmh", "height", "",
+                                 "[comments]", "Synthetic", "", "[column names]", "sats time lat long velocity height", "", "[data]",
+                                 *(f"012 {10 + int(k // 3600):02d}{int(k // 60) % 60:02d}{k % 60:06.3f} {60 * la:+012.6f} {-60 * lo:+012.6f} {w:07.3f} +00010.00"
+                                   for k, la, lo, w in zip(np.round(t - LOG_FROM, 3), lat, lon, v, strict=True)), ""]))
     print(*rec.paths, sep="\n")
 
 

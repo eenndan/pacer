@@ -83,12 +83,39 @@ recording of one track is what is wanting.
 - After Compare has its answer, a worker reads both laps (the small copy where there is one) and matches them. On a busy Mac, 4K files of 60 frames a second: some 13 s to read a
   lap and 10 s to match two. Small copies of posted laps: 2 s to read one.
 - While films play it reads some 30 frames and then waits 0.6 s. Frames dropped by the two players over 30 s, second film: 58 of 1838 with nothing beside them, 66 of 1958 with it.
-- The answer is put in when the films pause or go round, never in the middle, and what was found for a pair is kept in the browser (3 KB; the last 200 pairs). Every page that compares those two laps then
-  says the same.
-- Only for laps whose GPS wandered (the test of SRV-34 and SRV-40): with a steady GPS "Same place" is good to 0.3 to 0.6 m on made-up laps, and the films were not measured against that.
+- The answer is put in when the films pause or go round, never in the middle, and what was found for a pair is kept in the browser (6 KB; the last 200 pairs). Every page that compares those two laps then
+  says the same, whichever of the two it puts first; where a corner's time changed by 0.05 s or more under a reader, a line says so.
+- A corner is told as won or lost only past 2 sigma of the place at its two ends (SRV-57). Where GPS stands in for the films, that is by as much as they last found GPS to be off: with GPS 6 m
+  off and the films gone from the ninth second on, 12 made-up stretches of 3 s were off by more than the 0.2 s they were level under, and none is off by more than is said now.
+- Films that tell of less than half a lap, as with a cover on the lens, place nothing, and Compare does not say that they did. Another film for a lap, or the same one put right
+  against it, is matched anew.
+- A recording of under eight laps cannot tell that its GPS wandered. Two of them show it between them (SRV-59): where one road lies over 1.8 m from the other, now here, now
+  there, they are placed by their films too, and until then the limits of a corner go by those metres. Made up, 4 m in 30 s, seven laps each: 17 % of the corners were off by more than was
+  said, now 6 %; of 48 pairs by a steady GPS two are taken for poor ones. Three such made-up films laid over each other by the app: the gap within 35 ms of the truth at 33 places of 33.
+- Else only for laps whose GPS wandered (the test of SRV-34 and SRV-40): with a steady GPS "Same place" is good to 0.3 to 0.6 m on made-up laps, and the films were not measured against that.
 - Not on a connection that saves data or is a phone's, where a clip would have to be fetched; nor where the browser has no WebCodecs.
 - What the films say of the line itself is not used for lap times. It lies in the stretch before the first corner and after the last, as with the drift, and nothing is
   told of those two under what the lap time itself is open by.
 - The limits under which a corner is called level are unchanged: 2 sigma between two seams was 237 ms by the films (371 before), with the truth's own error in it.
+
+## With a post
+
+- A comparison, a message with one, a take by voice and a duel give their reader the placement the author's browser had (SRV-62, `web/src/compare/lay.ts`): a point each half second, how far past an
+  even share of the way it lies in cm, and how well that is known; some 500 letters for a minute's lap. The author's browser keeps what these letters say and no more, so both have the same corner times.
+- The server takes it from the person who posts, for laps they may see, on one track, with the files the laps have at that moment; it must lie on the lap and never go back. It
+  goes with the first other film for either lap, and is told only with that person's posts, to whoever may read them.
+- The reader's browser uses it only where GPS had wandered, and only if it lies within 9.5 m of GPS all along: the films are searched no further.
+- Checked with two browsers and made-up films (`web/scripts/online/laid.mjs`): posted before the films were read, both saw GPS and were told so; seconds later both had the same corner times.
+
+## For everybody: not built
+
+One placement of two public laps could serve all who compare them. It would save each of them 40 to 170 s of work, in the background, once. Against that:
+
+- The only cheap check a reader has is GPS, and these are the laps where GPS is off by 1.3 m at the median and 3.1 m at nine places of ten, up to 9 m. Whatever passes it may be metres wrong. At
+  70 km/h a metre is 51 ms; two metres at each end of a corner, the opposite way, are 0.2 s: enough to turn who won it.
+- Two or three browsers that agree prove nothing where one person can have several accounts. The server cannot read films, and a reader who reads them to check has saved nothing.
+- With a post it is another matter: it is its author's word about two laps, beside the author's name, as the text is.
+
+It would be worth another look if the server read the films itself.
 
 `npm run check -- place` holds the method on made-up film of a road whose every metre is known.

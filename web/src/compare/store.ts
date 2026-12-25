@@ -7,7 +7,8 @@ import { useEffect, useReducer, useRef } from 'preact/hooks'
 import { reducedMotion } from '../kit/theme'
 import type { LapPost, LapTelemetry, Track } from '../social/contracts'
 import { atFraction } from '../social/maths'
-import { askCompare } from './ask'
+import { askCompare, lentTo, wandered } from './ask'
+import type { Laid } from './lay'
 import { WHOLE, held } from './axis'
 import type { Usually } from './mostly'
 import { type Axis, type Channel, type CompareAnswer, type CompareAsk, type CompareEngine, type Lock, MAX_LAPS, type MapShows, type Part, type Span, type View } from './types'
@@ -72,6 +73,8 @@ const channelsKept = (): Channel[] => {
 }
 
 const NONE = {}
+/** From how much a corner's time that has changed is told of: it shows in the tenths. */
+const TOLD_MS = 50
 export class Studio {
   s: State = { slots: [], outline: [], answer: null, odd: NONE, usual: null, by: 'lap', ranked: null, holds: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, far: false, pair: [0, 1], race: false }
   at = 0
@@ -86,6 +89,9 @@ export class Studio {
   start = false
   /** The reader, or an address, said which list it is: nothing turns it over any more. */
   chose = false
+  /** SRV-62: the post this was opened from, and how its author had two of the laps on one another by their films. */
+  of = ''
+  posted: Laid | null = null
   private readonly heard = new Set<Hear>()
   private readonly moved = new Set<Hear>()
   private turn = 0
@@ -189,21 +195,21 @@ export class Studio {
       const now = await settled(slots)
       if (turn !== this.turn) return
       if (now) { this.set({ slots: now }); return void this.ask() }
-      const q: CompareAsk = { laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline, ...(ofOne(slots) ? { one: true } : {}) }, answer = await askCompare(q)
+      const q = lentTo({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline, ...(ofOne(slots) ? { one: true } : {}) }, slots.map((x) => x.key), this.posted), answer = await askCompare(q)
       if (turn !== this.turn) return
       const lost = this.wanted !== null && this.partNamed(this.wanted, answer.parts) === null
       this.set({ answer, part: this.wanted === null ? this.s.part : this.partNamed(this.wanted, answer.parts), ...(lost ? { window: WHOLE, stretch: WHOLE } : {}) })
       this.wanted = null
       if (this.s.part !== null) { const w = this.stretchOf(this.s.part), { at } = this; this.set({ window: w, stretch: w }); if (at < w[0] || at > w[1]) this.moveTo(w[0]) }
-      void this.byFilm(q, turn).catch((e) => console.warn('[films]', e))
+      void this.byFilm(q, answer, turn).catch((e) => console.warn('[films]', e))
     } catch (e) { console.warn('[compare]', e) }
   }
   private films: AbortController | null = null
   private late: CompareAnswer | null = null
   /** SRV-51: the same laps laid by their films, once these have been read. */
-  private async byFilm(q: CompareAsk, turn: number): Promise<void> {
+  private async byFilm(q: CompareAsk, now: CompareAnswer, turn: number): Promise<void> {
     const { signal } = (this.films = new AbortController())
-    if (!q.laps.some((l) => l.drift) || !this.s.slots.some((x) => x.post.media)) return
+    if (!q.laps.some((_, i) => wandered(q, now, i)) || !this.s.slots.some((x) => x.post.media)) return
     const { filmed } = await import('./filmed')
     if (!(await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal))) return
     const answer = await askCompare(q)
@@ -215,8 +221,12 @@ export class Studio {
   private laid(): void {
     const answer = this.late
     if (!answer) return
+    // Nor under a finger that drags along the lap (SRV-59): once it lets go.
+    if (document.querySelector(':active')) return void addEventListener('pointerup', () => setTimeout(() => { if (!this.s.playing) this.laid() }), { once: true })
     this.late = null
-    const { ranked } = this.s
+    const { ranked, focus, answer: was } = this.s, gap = (a: CompareAnswer, k: number): number => a.parts[k]!.ms[focus]! - a.parts[k]!.ms[0]!
+    // Somebody may be reading the figures: that they are others now is said, not only done (SRV-57).
+    if (was?.parts.length === answer.parts.length && answer.parts.some((p, k) => p.corner !== undefined && Math.abs(gap(answer, k) - gap(was, k)) >= TOLD_MS)) void import('../kit/toast').then(({ toast }) => toast('Placed by the two films now: some corner times have changed')).catch(() => {})
     this.set({ answer, ...(ranked ? { ranked: { ...ranked, of: answer } } : {}) })
   }
   /** The part the address names, until there are parts: `c4`, or its place in the list. */

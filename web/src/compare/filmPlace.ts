@@ -6,8 +6,11 @@
 // plain road) the walk leans on what is before and after, and in the end on GPS; how wide it is there is what is not known.
 //
 // Pure typed arrays: seconds into a lap, metres, m/s. No DOM, no decoder.
+import { interp } from '../analysis/lag'
 import { median } from '../analysis/np'
 import { PW, type Spectrum, WIDE, looker } from '../analysis/pictures'
+import type { KeptPlace } from './ask'
+import { pack, unpack } from './lay'
 
 export { WIDE }
 /** Of a picture made 120 x 68 the upper rows: the road ahead with them, which the lap times (film.ts) do without. The wheel is there on every lap, and says nothing. */
@@ -20,7 +23,7 @@ export interface Guess { a: ArrayLike<number>; b: ArrayLike<number>; v: ArrayLik
 export interface FilmPlace {
   /** s into the first lap. */ a: Float64Array
   /** m further along the second lap than GPS says. */ off: Float64Array
-  /** m, 1 sigma: how well that is known. */ sd: Float64Array
+  /** m, 1 sigma: how far off it may be where that puts it. */ sd: Float64Array
 }
 
 export const TUNE = {
@@ -120,15 +123,40 @@ export function follow(f: Fits, guess: Guess, T = TUNE): FilmPlace {
   const next = (p: Float64Array): Float64Array<ArrayBuffer> => { const o = new Float64Array(N); for (let k = 0; k < N; k++) { let s = 0; for (let j = Math.max(0, k - h); j <= Math.min(N - 1, k + h); j++) s += p[j]! * w[j - k + h]!; o[k] = s * usual[k]! } const t = sum(o); return o.map((x) => x / t) }
   const fore: Float64Array[] = []
   for (let r = 0, p = start; r < rows; r++) { if (r) p = next(p); p = p.map((x, k) => x * say[r * N + k]!); const t = sum(p); p = p.map((x) => x / t); fore.push(p) }
-  const off = new Float64Array(rows), sd = new Float64Array(rows)
+  const off = new Float64Array(rows), sd = new Float64Array(rows), is = new Float64Array(rows)
   for (let r = rows - 1, q: Float64Array = new Float64Array(N).fill(1); r >= 0; r--) {
     let t = 0, m = 0, s = 0
     for (let k = 0; k < N; k++) { const x = fore[r]![k]! * q[k]!; t += x; m += x * k; s += x * k * k }
     m /= t
     sd[r] = Math.sqrt(Math.max(0, s / t - m * m)) * T.step
-    off[r] = (m - mid) * T.step * Math.max(0, 1 - (sd[r]! / T.lost) ** 2)
+    is[r] = (m - mid) * T.step
+    off[r] = is[r]! * Math.max(0, 1 - (sd[r]! / T.lost) ** 2)
     if (r) q = next(q.map((x, k) => x * say[r * N + k]!))
   }
-  return { a, off, sd }
+  // SRV-57: how well it is known where it is PUT. By GPS, where the pictures do not tell, it is as far off as they last found GPS to be, or find it next.
+  const found = Array.from(is, (_, r) => r).filter((r) => sd[r]! < T.lost / 2), put = Float64Array.from(sd)
+  for (let r = 0, k = 0; r < rows && found.length; r++) {
+    while (k + 1 < found.length && Math.abs(found[k + 1]! - r) <= Math.abs(found[k]! - r)) k++
+    put[r] = Math.hypot(sd[r]!, is[found[k]!]! - off[r]!)
+  }
+  return { a, off, sd: put }
 }
 export const filmPlace = (one: LapFilm, two: LapFilm, guess: Guess, tell?: (share: number) => void): FilmPlace => follow(fitsOf(one, two, guess, tell), guess)
+
+// ---- what is kept of it (filmed.ts)
+/** Which film it is, and at which seconds of it the lap lies: another film, or the same one put right against its laps, is matched anew. `file`: the file's own mark, for
+ *  two films may have a lap at the same seconds (SRV-62). */
+export const filmOf = ({ clip, file }: { clip: readonly number[]; file: string }): string => `${clip.length} ${clip[0]!.toFixed(2)} ${clip[clip.length - 1]!.toFixed(2)} ${file}`
+
+type Row = Pick<KeptPlace, 'of'> | undefined
+/** Whether what is kept of a pair, this way round or the other, is of these two films. */
+export const isOf = (films: readonly [string, string], is: Row, back: Row): boolean => is?.of.join() === films.join() || back?.of.join() === [...films].reverse().join()
+/** What is kept of a match: cm along the lap at the reference's times, and how well known; nothing where the films told of under half the lap. It is kept as it goes with a post (lay.ts),
+ *  so that who reads one has to the millisecond what its author has. */
+export function toKeep({ a, off, sd }: FilmPlace, times: readonly number[], warp: readonly number[], lengthM: number): Pick<KeptPlace, 'cm' | 'sd' | 'small'> {
+  const cms = (v: Float64Array) => Array.from(interp(times, a, v), (m) => Math.round(m * 100))
+  if (sd.filter((m) => m < TUNE.lost).length <= sd.length / 2) return { cm: [], sd: [] }
+  const is = { cm: cms(off).map((cm, k) => cm + Math.round(warp[k]! * lengthM * 100)), sd: cms(sd) }, small = pack(is, times[times.length - 1]! - times[0]!, lengthM)
+  const as = small && unpack(small, times.length, lengthM)
+  return as ? { ...as, small: small! } : is
+}

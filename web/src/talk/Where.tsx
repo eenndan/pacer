@@ -2,7 +2,7 @@
 // first, once, and are laps of one's own from then on; what is drawn on them goes by their new names.
 import { postAnalysis } from '../community/api/analyses'
 import { asMe } from '../community/asMe'
-import { composeHref } from '../analyses/compose'
+import { composeHref, spokenAnswer } from '../analyses/compose'
 import { compared } from '../analyses/compared'
 import { titleOf } from '../analyses/model'
 import { askCompare } from '../compare/ask'
@@ -51,7 +51,7 @@ export function waysOf(m: Made): WayOut[] {
 export async function goWay(way: Way, m: Made, from: HTMLElement | null): Promise<boolean> {
   const ids = idsOf(m), sound = m.sound ? { sound: m.sound } : {}
   if (way === 'post') {
-    location.hash = composeHref({ ...ids, talk: await putDraft({ talk: m.talk, ...ids, ...(m.sound ? { bytes: m.sound } : {}) }) })
+    location.hash = composeHref({ ...ids, ...spokenAnswer(ids.a, ids.b), talk: await putDraft({ talk: m.talk, ...ids, ...(m.sound ? { bytes: m.sound } : {}) }) })
     return true
   }
   if (way === 'send') return import('../messages/SendTo').then((s) => s.openSendTo({ kind: 'compare', ...ids }, { talk: m.talk, ...sound }))

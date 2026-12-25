@@ -16,7 +16,7 @@ import { toast } from '../kit/toast'
 import { SocialError, VISIBILITIES, type Visibility } from '../social/contracts'
 import { to } from '../social/routes'
 import { Failed, WHO, lineOf, useAsync } from '../social/ui'
-import { carried } from './compose'
+import { carried, speakAnswer } from './compose'
 import { LAP, REF, inOrder, noteAt, placeName, spanOf, titleOf } from './model'
 import { Drivers, Facts } from './parts'
 import { Story } from './Story'
@@ -57,7 +57,7 @@ let made = 0
 const fresh = (n: Omit<AnalysisNote, 'id'>): AnalysisNote => ({ ...n, id: `new-${++made}-${Date.now() % 1e6}` })
 
 function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | null; atM: number | null; toM: number | null; talkId: string | null }) {
-  const { pair, edit, answers } = props, { a, b, cmp } = pair, { sides, moved } = useSides(pair)
+  const { pair, edit, answers } = props, { a, b, cmp } = pair, { sides, moved, level } = useSides(pair)
   const key = draftKey(a.id, b.id, edit?.id ?? answers?.id ?? ''), first = useMemo(() => titleOf(cmp, b.track.name), [cmp])
   const [d, setD] = useState<Draft>(() => readDraft(key) ?? {
     title: edit?.title ?? null, text: edit?.text ?? '', visibility: edit?.visibility ?? null,
@@ -135,7 +135,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
         <div class="an-left">
           {preview ? <Story pair={pair} notes={d.notes} /> : (
             <>
-              <ComparePlayer a={sides[0]} b={sides[1]} sync={sync} focus={1} onPlace={(f) => { place.current = f; move.current?.(f); moved(f) }} marks={marks} pins={pins} onPin={(p) => pick(Number(p.id))} drawings={drawings} onSave={drew} hotkeys />
+              <ComparePlayer a={sides[0]} b={sides[1]} level={level} sync={sync} focus={1} onPlace={(f) => { place.current = f; move.current?.(f); moved(f) }} marks={marks} pins={pins} onPin={(p) => pick(Number(p.id))} drawings={drawings} onSave={drew} hotkeys />
               <div class="an-mapbox">
                 <StoryMap cmp={cmp} notes={d.notes} on={d.notes.length ? on : null} close={!!note} move={move} onPick={show} tool={note ? tool : null} onMark={(mark) => { set({ mark }); setTool(null) }} label="Map: who is quicker where, and your notes" />
                 {note ? <div class="an-tools k-chips">{drawTool('arrow', 'Arrow', 'arrow-right')}{drawTool('ring', 'Ring', 'map-pin')}{note.mark ? <Chip icon="trash" onClick={() => set({ mark: undefined })}>Clear</Chip> : null}</div> : null}
@@ -149,7 +149,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
           <label class="an-field"><span>Title</span><input type="text" value={title} maxLength={TITLE_MAX} placeholder={first} onInput={(e) => change({ title: e.currentTarget.value })} /></label>
           {talk ? <Later load={talkBox} with={{ a: a.id, b: b.id, talk, sound: () => sound.current(), onWords: (words: string) => { setTalk({ ...talk, words }); change({ words }) }, onRemove: () => { const was = talk, k = waits.current; setTalk(null); if (k) void dropDraft(k.id).catch(() => {}); toast('Talk removed', { action: { label: 'Undo', run: () => { setTalk(was); if (k) void putBack(k).catch(() => {}) } } }) },
             ...(packed ? { onMute: () => { sound.current = async () => null; setTalk(mute(talk)); noRoom(false); say(null) } } : {}) }} />
-            : edit ? null : <a class="k-btn" href={`${to.compare(b.id, a.id)}?talk`}><Icon name="microphone" size={20} />Talk over it</a>}
+            : edit ? null : <a class="k-btn" href={`${to.compare(b.id, a.id)}?talk`} onClick={() => speakAnswer(answers && { a: a.id, b: b.id, id: answers.id })}><Icon name="microphone" size={20} />Talk over it</a>}
           <div class="an-notes-head"><h2 class="k-head">Notes <span class="k-meta">{d.notes.length} of {NOTES_MAX}</span></h2>
             <button type="button" class="k-btn small" disabled={full || preview} onClick={() => add({ ...noteAt(cmp, place.current), text: '' })}><Icon name="plus" size={18} />Note here</button></div>
           {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => <Chip key={l.name} icon="plus" label={`Note at ${l.name}, ${(l.lossMs / 1000).toFixed(2)} s lost`} onClick={() => { add({ atM: l.from * b.trace.lengthM, toM: l.to * b.trace.lengthM, text: '' }); if (!preview) sync.current?.seek(l.from) }}>{l.name} <span class="an-lost">+{(l.lossMs / 1000).toFixed(2)}</span></Chip>)}</div> : null}

@@ -3,7 +3,7 @@
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { attachOf, post } from '../compare/attachOf'
-import { composeHref } from '../analyses/compose'
+import { composeHref, spokenAnswer } from '../analyses/compose'
 import { mayGo } from '../friends/names'
 import type { Slot, Studio } from '../compare/store'
 import { Icon } from '../kit/Icon'
@@ -143,7 +143,7 @@ function Bar(props: { st: Studio; close: () => void }) {
       const got = await import('../friends/SendFriend').then((f) => f.keepSlots(what, false)), m = what[1].post.trace.lengthM
       if (!got) return
       close()
-      location.hash = composeHref({ a: got[0]!.id, b: got[1]!.id, ...(p ? { atM: Math.round(p.from * m), toM: Math.round(p.to * m) } : at > 0.01 ? { atM: Math.round(at * m) } : {}) })
+      location.hash = composeHref({ a: got[0]!.id, b: got[1]!.id, ...spokenAnswer(got[0]!.id, got[1]!.id), ...(p ? { atM: Math.round(p.from * m), toM: Math.round(p.to * m) } : at > 0.01 ? { atM: Math.round(at * m) } : {}) })
     } catch (e) { toast(lineOf(e), { bad: true }) } finally { if (alive.current) hold(false) }
   }
   return (

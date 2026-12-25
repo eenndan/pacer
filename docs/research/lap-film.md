@@ -113,17 +113,31 @@ one lap across the change was off by 0.2 s. A GoPro cannot change it while it re
 ## In the browser
 
 The recording above (an hour of 4K60 HEVC in three files, 64 crossings), headless Chrome on a Mac with a
-hardware decoder. The film is decoded in up to four workers, half the cores, two on a phone.
+hardware decoder. One worker decodes, two or three lay the laps over each other (two on a phone). All three
+rows ran on the same Mac with nothing else of ours beside them; memory is every process of that Chrome and
+its share of the system's video decoder, over the open page before it began.
 
-| | time | sure, of 64 | sure laps of the 43: σ | median | most |
-|---|---|---|---|---|---|
-| four workers | 37 s, 75 s on a busy Mac | 56 | 0.035 s (37 laps) | 0.024 | 0.095 |
-| two workers, a phone's viewport | 48 s, 76 s busy | 56 | the same | | |
-| every 8th frame, not every 4th | no quicker | 52 | 0.033 s (32 laps) | 0.022 | 0.096 |
-| every 2nd (by the first rule) | a tenth slower | 57, every 4th: 58 | no better | | |
+| | time | sure, of 64 | sure laps of the 43: σ | median | most | memory, most of it / at the peak |
+|---|---|---|---|---|---|---|
+| four workers, each with a decoder (first version) | 36 s | 56 | 0.035 s (37 laps) | 0.024 | 0.095 | 1.0 / 1.4 GB |
+| **one decoder** | 35 s | 59 | 0.038 s (40 laps) | 0.025 | 0.082 | 0.3 / 0.5 GB |
+| one decoder, a phone's viewport, all of Chrome on the slow cores | 64–76 s (first version 87–95) | 59 | the same | | | 0.3 / 0.5 GB |
 
-Every 4th stays: the decoder has to go through all frames anyway. All of Chrome's processes together
-held 2.1 to 2.7 GB; what of it is the open film and what the reading was not told apart.
+- A decoder of 4K holds about half a gigabyte with all that belongs to it. Four were some 15 % quicker than one
+  alone, so there is one, kept open from lap to lap.
+- Each pass is read from 8 m before the line's place to 10 m behind it, from the key frame before; only a pass
+  that is not sure by that is read again, from −20 to 30 m. That is a sixth fewer frames.
+- Frames of two laps further apart than GPS may be off are not compared: a quarter less work for the processor.
+- The laps that are tried as references decide much: over six other choices of them the first version was sure
+  of 43 to 55 crossings (51 in the middle), this one of 48 to 58 (55), with the same σ.
+- Every 4th frame stays: the film has no frames that could be left out, the decoder has to go through all.
+  Every 8th was no quicker and sure of four fewer.
+- Before it begins, one second of the film is read, which tells how long it would take. Over 15 minutes, or where the decoder
+  fails at the first big picture, or with a 4K film on a device that says it has under 3 GB, it says so and
+  starts nothing.
+
+**Beside another logger's file** the film may lie by hand, at one crossing of the line. Its own crossings then
+tell how far off that was, and it is laid there. Made up (`make_line_film.py --log`): 82 ms off by hand, 3 after.
 
 **What a driver sees**, the film where sure and the drift taken out elsewhere: σ 0.050 s on the 43 laps, most
 0.215 (drift alone 0.116 and 0.513). Of the 13 laps GPS missed, 9 are timed by the film: median 0.018 s, σ
@@ -131,7 +145,7 @@ held 2.1 to 2.7 GB; what of it is the open film and what the reading was not tol
 
 - Pictures are made small in halving steps. In one step the thin edges flicker, and four fewer crossings are sure.
 - Nothing is kept but the crossings; under way, the curves, so that a reload goes on.
-- It waits while the film plays. No phone was measured: only its viewport and two workers, on the same Mac.
+- It waits while the film plays. No phone was measured: only its viewport and the Mac's slow cores.
 
 ## Before it is more than an experiment
 

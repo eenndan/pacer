@@ -40,10 +40,13 @@ export { WIDE }
 export const HIGH = 25                 // of a picture made 120 x 68
 const PH = 32                          // room for the shifts
 export const FROM = -15, TO = 25       // m of a pass that are laid over the reference laps
+export const NEAR_FROM = -8, NEAR_TO = 10     // SRV-56: enough for most, from the key frame before it, in half the film; a pass that is not sure by it is read again from FAR_FROM to FAR_TO
+export const FAR_FROM = -20, FAR_TO = 30
 export const EVERY_S = 1 / 15, REF_EVERY_S = 1 / 30   // s: the frames laid over, and those of a reference lap; film of 30 frames a second is enough
 export const STEP = 0.05, REACH = 400         // m, and steps each way: how far GPS may be off
 const LIKELY = 8.5                     // m, 1 sigma: how far it is off, between two laps
 const RIDGE = 6, CAP = 0.25            // of those frames: wider than a ridge is; the fit above its surroundings that one frame may bring
+const FAR_OFF = STEP * REACH + 12       // m: frames of two laps further apart than GPS may be off, and what is around a ridge, are not laid over each other
 const APART = 1.5                      // m: another place, not the same peak
 const PROBES = 8, REFS = 4             // laps tried as references, and kept
 const CLEAR = 1.4, PLAIN = 1.25, SAME = 1          // what `sure` asks of the clearness, with and without the say of GPS; m within which a reference lap agrees: all of them but one must
@@ -81,19 +84,28 @@ export function along(xs: Float64Array, ys: Float64Array, x: number): number {
 }
 
 const gauss = Float64Array.from({ length: 8 * RIDGE + 1 }, (_, i) => Math.exp(-0.5 * ((i - 4 * RIDGE) / RIDGE) ** 2)), weight = gauss.reduce((a, b) => a + b, 0)
-/** What stands out: each fit above its frame's usual, its reference frame's usual, and its neighbours along the reference. */
-function ridge(m: Float32Array, rows: number, cols: number): Float32Array {
+/** What stands out, of the frames in each row's `span`, from and to: each fit above its frame's usual, its reference frame's usual, and its neighbours along the reference. */
+function ridge(m: Float32Array, rows: number, cols: number, span: Int32Array): Float32Array {
   const out = new Float32Array(m.length)
-  for (let c = 0; c < cols; c++) { const u = median(Array.from({ length: rows }, (_, r) => m[r * cols + c]!)); for (let r = 0; r < rows; r++) out[r * cols + c] = m[r * cols + c]! - u }
-  const line = new Float32Array(cols)
+  for (let c = 0; c < cols; c++) {
+    const has: number[] = []
+    for (let r = 0; r < rows; r++) if (c >= span[2 * r]! && c < span[2 * r + 1]!) has.push(m[r * cols + c]!)
+    const u = has.length ? median(has) : 0
+    for (let r = 0; r < rows; r++) out[r * cols + c] = m[r * cols + c]! - u
+  }
+  const line = new Float32Array(cols), edge = 4 * RIDGE
   for (let r = 0; r < rows; r++) {
-    const row = out.subarray(r * cols, (r + 1) * cols), u = median(Array.from(row))
-    for (let c = 0; c < cols; c++) line[c] = row[c]! - u
-    for (let c = 0; c < cols; c++) {
-      let s = 0
-      for (let k = -4 * RIDGE; k <= 4 * RIDGE; k++) { let j = c + k; if (j < 0) j = -j - 1; if (j >= cols) j = 2 * cols - 1 - j; s += gauss[k + 4 * RIDGE]! * line[j]! }     // the edge mirrored
-      row[c] = Math.min(Math.max(line[c]! - s / weight, 0), CAP)
-    }
+    const from = span[2 * r]!, n = span[2 * r + 1]! - from, row = out.subarray(r * cols + from, r * cols + from + Math.max(n, 0))
+    if (n > edge) {
+      const u = median(Array.from(row))
+      for (let c = 0; c < n; c++) line[c] = row[c]! - u
+      for (let c = 0; c < n; c++) {
+        let s = 0
+        for (let k = -edge; k <= edge; k++) { let j = c + k; if (j < 0) j = -j - 1; if (j >= n) j = 2 * n - 1 - j; s += gauss[k + edge]! * line[j]! }     // the edge mirrored
+        row[c] = Math.min(Math.max(line[c]! - s / weight, 0), CAP)
+      }
+    } else row.fill(0)
+    out.fill(0, r * cols, r * cols + from); out.fill(0, r * cols + from + row.length, (r + 1) * cols)     // what was not laid over
   }
   return out
 }
@@ -122,15 +134,21 @@ export function referenceOf({ s, grey }: Strip): Reference {
   return { s, index: s.map((_, i) => i), spectra }
 }
 /** Of one pass against some reference laps: the mean ridge for every step of metres. Only its frames within FROM and TO are asked. */
-export function curvesOf({ s, grey }: Strip, refs: readonly Reference[]): Float64Array[] {
+export function curvesOf({ s, grey }: Strip, refs: readonly Reference[], from = FROM, to = TO): Float64Array[] {
   const asked: number[] = []
-  for (let f = 0; f < s.length; f++) if (s[f]! > FROM && s[f]! < TO) asked.push(f)
+  for (let f = 0; f < s.length; f++) if (s[f]! > from && s[f]! < to) asked.push(f)
   const frames = asked.map((f) => { const a = new Float32Array(PW * PH); contrast(grey, f * F, a); return spectrum(a, new Float32Array(PW * PH)) })
   return refs.map(({ s: own, index, spectra }) => {
     const cols = 2 * spectra.length, m = new Float32Array(frames.length * cols), last = own.length - 1, out = new Float64Array(N)
     if (last < 1 || !asked.length) return out
-    frames.forEach((z, r) => spectra.forEach((p, c) => fits(z, p, m, r * cols + 2 * c)))
-    const a = ridge(m, frames.length, cols)
+    const span = new Int32Array(2 * frames.length)
+    frames.forEach((z, r) => {
+      const at = s[asked[r]!]!
+      let lo = cols, hi = 0
+      spectra.forEach((p, c) => { if (own[2 * c]! > at + FAR_OFF || own[Math.min(2 * c + 1, last)]! < at - FAR_OFF) return; fits(z, p, m, r * cols + 2 * c); lo = Math.min(lo, 2 * c); hi = 2 * c + 2 })
+      span[2 * r] = Math.min(lo, hi); span[2 * r + 1] = hi
+    })
+    const a = ridge(m, frames.length, cols, span)
     for (let k = 0; k < N; k++) {
       let sum = 0, count = 0
       for (let r = 0; r < asked.length; r++) {
@@ -184,6 +202,9 @@ export function placed(all: Curves, refs: readonly number[], n: number): Placed 
   }
 }
 
+/** The passes to be read further after all: those not sure by the short stretch. The laps tried as references are read far to begin with. */
+export const moreOf = (p: Placed, probes: readonly number[]): number[] => p.sure.flatMap((x, i) => (x || probes.includes(i) ? [] : [i]))
+
 /** The passes at one place, by the film; null where there are too few. All in one go: the page does the same in several workers (video/film.ts). */
 export function filmTimes(passes: readonly Pass[]): Filmed | null {
   const n = passes.length
@@ -195,11 +216,14 @@ export function filmTimes(passes: readonly Pass[]): Filmed | null {
     return { s: Float64Array.from(is, (f) => places[i]![f]!), grey }
   }
   const probes = probesOf(n), known: Curves = new Map(), made = new Map(probes.map((j) => [j, referenceOf(strip(j, REF_EVERY_S))]))
-  const ask = (i: number, refs: number[]): void => { const c = curvesOf(strip(i, EVERY_S), refs.map((j) => made.get(j)!)); known.set(i, new Map(refs.map((j, k) => [j, c[k]!]))) }
+  const ask = (i: number, refs: number[], from = FROM, to = TO): void => { const c = curvesOf(strip(i, EVERY_S), refs.map((j) => made.get(j)!), from, to); known.set(i, new Map(refs.map((j, k) => [j, c[k]!]))) }
   for (const i of probes) ask(i, probes.filter((j) => j !== i))
   const refs = refsOf(known, probes)
-  for (let i = 0; i < n; i++) if (!known.has(i)) ask(i, refs)
-  const p = placed(known, refs, n)
+  for (let i = 0; i < n; i++) if (!known.has(i)) ask(i, refs, NEAR_FROM, NEAR_TO)
+  let p = placed(known, refs, n)
+  const more = moreOf(p, probes)
+  for (const i of more) ask(i, refs, FAR_FROM, FAR_TO)
+  if (more.length) p = placed(known, refs, n)
   return { times: Float64Array.from(p.at, (d, i) => along(places[i]!, passes[i]!.times, d)), clear: p.clear, plain: p.plain, agree: p.agree, sure: p.sure, refs }
 }
 
