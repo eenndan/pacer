@@ -905,7 +905,7 @@ const WALKS = {
       expect(await bar.count() === 1, 'an earlier post is still told of')
     }
     const says = async (line, praise) => {
-      await until(page, () => window.__took, 'the moment does not end')
+      await until(page, () => window.__took && window.__said.length, 'the moment does not end, or says nothing')
       const { said, took, hid } = await page.evaluate(() => {
         const t = document.querySelector('article:has(.won-bar) .k-time').getBoundingClientRect(), at = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2)
         return { said: window.__said, took: window.__took, hid: !!at?.closest('.k-toasts, #nav') || t.top < 0 || t.bottom > innerHeight }
