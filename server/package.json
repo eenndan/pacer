@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "try": "node scripts/try.mjs",
     "conditions": "node scripts/conditions.mjs",
-    "texts": "node scripts/texts.mjs"
+    "texts": "node scripts/texts.mjs",
+    "recover": "node scripts/recover.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251201.0",
