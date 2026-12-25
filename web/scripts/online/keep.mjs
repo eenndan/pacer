@@ -162,14 +162,17 @@ async function cara() {
   await c.restore(file)
   ok('a restore posts nothing', (await laps()).length === 0)
   const bring = async () => { await c.go('#/'); await c.go('#/me?privacy'); await c.on('button', 'Bring…').click(); await c.on('button', /^Bring (\d+ laps|the lap)$/).click() }
-  await bring()
-  ok('one is there', await until(async () => (await laps()).length >= 1, 40_000))
-  await c.page.reload()
-  await c.page.waitForTimeout(2500)
-  const half = (await laps()).length
-  ok(`broken off half way (${half} of ${N})`, half < N)
-  await bring()
+  // The line goes dead in the middle of a video, and the page is closed over it.
   const ready = async () => { const l = await laps(); return l.length === N && l.every((p) => p.media?.state === 'ready') }
+  let sent = 0
+  await c.page.route('**/api/blob', (r) => { if (++sent <= 3) return r.continue() })
+  await bring()
+  ok('some go up', await until(async () => sent > 3, 60_000))
+  await c.page.reload()
+  await c.page.unrouteAll({ behavior: 'ignoreErrors' })
+  const half = (await laps()).length
+  ok(`broken off half way (${half} of ${N})`, half > 0 && half < N && !(await ready()))
+  await bring()
   ok('the rest comes, each once, with its video', await until(ready, 90_000))
   await c.page.getByText(/are on the server|brought/).first().waitFor()
   if (shots) await c.page.screenshot({ path: `${shots}/brought.png` })
