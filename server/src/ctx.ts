@@ -17,6 +17,8 @@ export interface Env {
   CODE_KEY?: string
   TERMS_URL?: string
   PRIVACY_URL?: string
+  /** Which wording that is: with another one everybody is asked again as they sign in. */
+  TEXTS_VERSION?: string
   LEAST_AGE?: string
 }
 export interface Me { id: string; user: User; /** Staff may see reports and hide things. */ staff: boolean }

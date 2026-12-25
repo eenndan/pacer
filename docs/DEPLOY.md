@@ -17,9 +17,14 @@ and sees it refuse, then with all and sees it answer (in CI too).
 | a mail sender | the binding `EMAIL` (`send_email`) and the address `MAIL_FROM` | whether the domain is taken up, and mails arrive |
 | the secret | `CODE_KEY`, 32 characters or more, by `wrangler secret put CODE_KEY`. The six digits are hashed with it, so that a copy of the database alone does not give them away | whether it is random, and whether somebody wrote it into `vars` or the repo, which is public |
 | terms and privacy text | `TERMS_URL` and `PRIVACY_URL`, https addresses | what is written there |
-| a least age | `LEAST_AGE`, 13 to 21 | what is right in a country. **Nobody is asked for it yet, nor shown the texts**: sign-in has to do both before a release |
+| which wording that is | `TEXTS_VERSION`, any short name | that it was changed with the texts, or with the least age: that is what asks everybody again |
+| a least age | `LEAST_AGE`, 13 to 21 | what is right in a country, and whether somebody's tick is true |
 | no sample drivers | no row with `sample = 1` among drivers, tracks, clubs and challenges | invented people somebody made by hand |
 | no local shortcut | `STAGE` "local" at any address but localhost or 127.0.0.1 is a refusal too. `account/local` and `outbox` ask for both by themselves | |
+
+A new account is made only after one tick for the terms, the privacy text and the age; a known one is asked again as it signs in, once, when the version is another. When, which
+version and which age is kept with the account and is in "take everything out". Who is signed in already is not interrupted: a session lasts 90 days from its last use. Whoever does not
+accept a new version cannot sign in, so neither take everything out nor close the account by themselves: that needs an address to write to.
 
 It is worked out once an isolate: settled for good when all is there, looked at again after a minute when not. **What it costs**: every file of the page now goes through the
 Worker and counts as a request (section 5); before, only `/api/` and `/media/` did.
@@ -70,7 +75,7 @@ address with one limit. Two things of our own could still spoil it: another Work
 | `server/src/limit.ts` | each question writes a row in D1 | something in front of it (sections 5 and 8) |
 | clips up to 100 MB in one request | no limit locally | exactly the most that Cloudflare's Free and Pro plans take in one request: larger ones would need uploads in parts |
 | cron, every quarter of an hour | by hand under `wrangler dev` | runs by itself; somebody has to see when it fails |
-| the page's words | "on this server", the account without mail | read all of it once as a stranger; links to the terms and the privacy text in sign-in and settings |
+| the page's words | "on this server", the account without mail | read all of it once as a stranger; links to the terms and the privacy text in settings (sign-in has them) |
 
 ## 4. Limits of the plan
 
@@ -117,7 +122,7 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 - [ ] **Privacy text**: e-mail, videos (faces, number plates, voices), GPS traces and times, messages, whom one follows, addresses and devices in the logs; why, how
       long, who else handles it (Cloudflare, with its data processing agreement), where it lies, and whom to ask. A record of processing; whether an impact
       assessment is needed.
-- [ ] **A least age.** Karting is full of children, there are junior classes, and a trace says where a child was and when. Nobody is asked for an age today.
+- [ ] **A least age.** Karting is full of children, there are junior classes, and a trace says where a child was and when. Sign-in asks for a tick, once an age is set (section 0); nobody has chosen one.
       Settle the age and the parents' consent (in the EU 13 to 16, by country), and private by default for the young. **Do not open without this.**
 - [ ] Other people in the film: "Shows someone who did not agree to it" is a reason to report; decide how fast that is acted on.
 - [ ] What people may ask for: "Take everything out" and "Close the account" are built. Backups keep the deleted up to 30 days (section 7): say so.
