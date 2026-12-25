@@ -1,0 +1,53 @@
+// The backend of the social pages (SRV-1; docs/BACKEND-PLAN.md): one address, the page's own. /api/social/<method>, /api/community/<file>/<function> and
+// /api/more/<group>/<name> are questions (POST, JSON); /api/blob takes bytes; /api/live is what is told; /media/ hands out files; the rest is the page.
+import { SocialError, type SocialErrorCode } from '../../web/src/social/contracts'
+import { clean } from './cron'
+import { Ctx, type Env } from './ctx'
+import { community, more, social } from './domains'
+import { limit } from './limit'
+import { media, takeBlob } from './media'
+import { WithCookie, whoAsks } from './session'
+import { argsOf } from './wire'
+
+export { Live } from './live'
+
+const STATUS: Record<SocialErrorCode, number> = { 'not-found': 404, 'signed-out': 401, invalid: 400, taken: 409, forbidden: 403, unavailable: 503 }
+const json = (v: unknown, status = 200, headers: Record<string, string> = {}): Response => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } })
+const own = <T extends object>(o: T, k: string | undefined): T[keyof T] | undefined => (k !== undefined && Object.hasOwn(o, k) ? o[k as keyof T] : undefined)
+
+/** Only the page of this very address may ask: a browser names where a request comes from, and another site cannot leave it out. */
+const fromHere = (req: Request, url: URL): boolean => req.headers.get('origin') === url.origin && (req.headers.get('sec-fetch-site') ?? 'same-origin') === 'same-origin'
+
+async function answer(c: Ctx, url: URL): Promise<Response> {
+  const [, , kind, a, b, more1] = url.pathname.split('/')
+  if (kind === 'live') {
+    if (c.req.headers.get('upgrade') !== 'websocket' || !fromHere(c.req, url)) return json({ error: { code: 'invalid', message: 'Nothing here.' } }, 426)
+    return c.me ? c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).fetch(c.req) : json({ error: { code: 'signed-out', message: 'Sign in first.' } }, 401)
+  }
+  if (!fromHere(c.req, url)) throw new SocialError('forbidden', 'Only the page itself may ask.')
+  if (kind === 'blob' && c.req.method === 'PUT') return json({ value: await takeBlob(c) })
+  if (c.req.method !== 'POST' || !c.req.headers.get('content-type')?.startsWith('application/json') || more1 !== undefined) throw new SocialError('invalid', 'That could not be read.')
+  const f = kind === 'social' && b === undefined ? own(social, a) : kind === 'community' ? own(own(community, a) ?? {}, b) : kind === 'more' ? own(own(more, a) ?? {}, b) : undefined
+  if (typeof f !== 'function') throw new SocialError('not-found', 'There is no such question.')
+  await limit(c, 'ask', c.me ? 1200 : 600, 6e4)
+  const v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(c, ...(await argsOf(c, c.req)))
+  if (v instanceof Response) return v   // an answer too long to be held at once (account/leave.ts)
+  return v instanceof WithCookie ? json({ value: v.value }, 200, { 'Set-Cookie': v.cookie }) : json({ value: v })
+}
+
+export default {
+  async fetch(req, env, exec): Promise<Response> {
+    const url = new URL(req.url)
+    if (!/^\/(api|media)\//.test(url.pathname)) return env.ASSETS.fetch(req)
+    try {
+      const c = await whoAsks(env, req, exec)
+      return url.pathname.startsWith('/media/') ? await media(c, decodeURIComponent(url.pathname.slice(7))) : await answer(c, url)
+    } catch (e) {
+      if (e instanceof SocialError) return json({ error: { code: e.code, message: e.message } }, STATUS[e.code])
+      // Never what it was asked with: that is somebody's.
+      console.error(JSON.stringify({ at: url.pathname, error: String(e), stack: (e as Error | null)?.stack }))
+      return json({ error: { code: 'unavailable', message: "That didn't work. Try again in a moment." } }, 500)
+    }
+  },
+  async scheduled(_, env, exec): Promise<void> { exec.waitUntil(clean(env, exec)) },
+} satisfies ExportedHandler<Env>

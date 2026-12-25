@@ -481,7 +481,7 @@ A start line 20 or 40 m on gives no figure, as before; 8 m on, corners are timed
 
 ### 9.7 The inside of a corner (WEB-335)
 
-Two questions, both measured before anything was built, by `npx tsx src/compare/inside_check.ts --all --seed 7` and `--seed 57` (a cut of it is `check -- inside`): 3 tracks, 8 sets of 4 drivers each, five receivers, the page's whole way. No real recording was read. The figures below are of the two seeds.
+Two questions, both measured before anything was built, by `npx tsx src/compare/inside_check.ts --all --seed 7` and `--seed 57` (a cut of it is `check -- inside`): 3 tracks, 8 sets of 4 drivers each, five receivers, the page's whole way. The figures below are of the two seeds; the real recording is at the end.
 
 **Which third the time goes in.** A corner is cut at two places of the track's line, a third and two thirds of the way between its edges, and each lap is timed where it crosses the road there, as at the edges (`align.ts`). Interpolating between the edges does worse (2σ in slow corners 149 against 118 ms). The three are steps of the same whole milliseconds, so they add up to the corner's own figure, and so do the hundredths that are printed. One driver then loses 0.2 s in one third of every corner: driven so, by a slower kart, not added to the result.
 
@@ -500,14 +500,30 @@ The rule was: not where another third is told in over 5 %. So the bar stands onl
 
 | clock | asked | told | off, half / 90 of 100 / worst, m | equal drivers, told | 12 m or more, each braking once, found |
 |---|---|---|---|---|---|
-| 0 | 537, 499 | 41, 69 | 2.0 / 3.8 / 4.5, 1.6 / 4.4 / 6.0 | 0 of 212, 0 of 194 | 61, 79 % |
-| 1 | 1,197, 1,398 | 133, 230 | 1.7 / 3.6 / 4.7, 1.5 / 4.2 / 15.5 | 0 of 448, 0 of 508 | 79, 87 % |
-| 2 | 872, 814 | 83, 100 | 2.4 / 3.7 / 4.9, 1.7 / 4.5 / 6.0 | 0 of 337, 0 of 298 | 59, 65 % |
+| 0 | 537, 499 | 31, 69 | 2.4 / 3.8 / 4.5, 1.6 / 4.4 / 6.0 | 0 of 212, 0 of 194 | 61, 79 % |
+| 1 | 1,197, 1,398 | 128, 229 | 1.7 / 3.6 / 4.7, 1.5 / 4.2 / 15.5 | 0 of 448, 0 of 508 | 79, 87 % |
+| 2 | 872, 814 | 82, 100 | 2.4 / 3.7 / 4.9, 1.7 / 4.5 / 6.0 | 0 of 337, 0 of 298 | 59, 65 % |
 | 3 | 292, 255 | none | | | |
 
 The bounds were 8 m in 90 of 100 and 1 % of equal drivers. Where somebody dabs a second time there is no one end, and mostly nothing is said.
 
-**Not covered.** Synthetic drivers only. A kart that scrubs off more than 0.3 g in the turn with the brakes let go would be read as braking on. In the sample laps C2 of `s156` and `s1` reads "~12 m longer", as its strips show.
+**Not covered.** A kart that scrubs off more than 0.3 g in the turn with the brakes let go would be read as braking on. In the sample laps C2 of `s156` and `s1` reads "~12 m longer", as its strips show.
+
+**On one real recording (WEB-344).** One driver, 41 clean laps, 8 corners: 6,560 pairs of passes. Its clock is poor (0, 10, 9 and 22 laps of clock 0 to 3) and 7 of its 8 corners are taken at 33 to 44 km/h, the other at 54. The yardsticks: gates fixed on the map, crossed by the raw fixes; the receiver's own speed; the accelerometer's forward axis, set to the scale of the GPS (r 0.74).
+
+| | thirds | brakes longer, before → now |
+|---|---|---|
+| refused | 6,200 for the clock, 354 for a slow corner | 549 no braking found on one of them, 3,633 begin apart, 1,813 the poorest clock, 392 → 441 no one end |
+| level | 6, all the bars there are | 163 → 120 under 10 m |
+| told | **0** | 10 → 4 |
+| told where the corner is level | 0 of 6 bars | 7 → 2 of 396 asked |
+| borne out: that lap slows more between the two ends, by raw speed over fixed places; by the accelerometer | | 8 → 4; 6 → 4 |
+| off, half / 90 of 100 / worst | 2σ against the gates 19 to 44 ms, in slow corners 41 to 65 (clock 1) | 0.9 / 2.1 / 3.3 m by raw speed (47 pairs), 2.2 / 3.6 / 5.1 by the accelerometer (13) |
+
+- **A fault, repaired** (`release.ts`): a lap that braked at under 0.3 g, let go and slowed again at the apex was given that second end: "20 m longer" three times in C5, where neither lap slowed by 0.2 g in between. A slowing that sets in over 10 m past where the braking began has no end now. On synthetic truth it sets in within 4 m in 95 of 100, and the 90 of 100, the worst and the equal drivers above stay as they were. Of the six no longer told, raw speed bore out four, the accelerometer two.
+- **No limit was moved.** On a track of slow corners the bar never comes. With the 210 ms that was tried there, 141 of the 354 would be lit, every third borne out by the gates; but the gates share the app's GPS, and by the truth above one case in twelve tells a wrong third.
+- With four other laps as the line 2 to 7 are told, 0 thirds.
+- **What it cannot show**: the true place or time, as only the accelerometer is not GPS, and it finds a clear end in few passes; the 110 ms and clock 0; quick corners, but for 6 pairs of 4 laps; how often two equal laps are told, as nobody knows which are; other drivers, tracks and cameras. The pairs share their laps: the 4 told are of 6.
 
 **Seen on the way.** `partTruth.ts` takes a lap's start by the picture's clock, 0.46 s after the kart was there, so its true places lie some metres on. With that taken off, the 2σ behind the limits of a corner, a way and a third of the lap change by 7 ms at most, all the ways together by 11. No limit was moved, and that file is as it was.
 
@@ -553,7 +569,53 @@ What is not found stands as before, the corner by itself. Neither by itself but 
 
 **One answer on arrival.** The film that plays by itself, its line, the row under a phone's film, the headline and the first of the list are of one part, `first` in `walk.ts`, by the list that is open. The films wait up to 2.5 s for what is usual; begun without it, the list stays This lap. The row leaves out the time while the film's line says it; of a straight it has the speeds at its start, at the most and at its end.
 
-**Not covered.** Synthetic drivers and noise only; no real recording was read.
+**On one real recording (WEB-351).** The one of §9.7: one driver, 41 clean laps, 8 corners. Each lap in turn is the reference and all others are the driver's; or one half, or one quarter, is the reference's driver and another the other's. The yardstick is gates fixed on the map and crossed by the raw fixes, 27 / 122 ms (half / 90 of 100) from the app's parts. "Now" is what ships; "delay out" is the clock as §9.9 proposes it.
+
+| | asked | no Usual list, now → delay out | a loss named, now → delay out | delay out: rows, the same way by the gates, and half as large | first place kept with half the laps left out |
+|---|---|---|---|---|---|
+| each lap against all others | 41 | **41** → 1 | 0 → 11 | 15, 15, 12 | 85 % |
+| first half against second | 41 | 37 → 1 | 1 → 15 | 23, 23, 21 | 77 % |
+| odd laps against even | 41 | 41 → 1 | 0 → 12 | 15, 15, 12 | 83 % |
+| quarters | 123 | 100 → 3 | 4 → 45 | 77, 76, 69 | 73 % |
+
+- **On this recording the list is almost never there**, always for the clock: the reference's (22 of 41) or that of the driver's middle lap (19). Nothing in the rule itself fails.
+- Of the few rows told now (6 in all) every one is borne out. The delay taken out, a row is 0.44 to 0.52 s at the median and 0.06 to 0.07 s from the gates', in one of ten 0.27 to 0.33 s.
+- **A corner with its way out** is one row in none of the 6 now, in 13 of 130 with the delay out (12 between quarters).
+- Three other laps as the line: no list in as many cases; 14 or 15 named for 11 in the first row, and 92 of 100 rows or more the same way.
+- **What it cannot show**: the gates share the app's GPS. Two "drivers" here are one, so a loss named is that the reference's one pass went well, and how often equal drivers are told one stays unknown.
+
+### 9.9 What the clock of a lap really reads (WEB-351)
+
+**The question.** On the recording of §9.7 the clock is 0, 10, 9 and 22 laps of 0 to 3, and that refuses most of what Compare could say. Is a lap's timing there truly that poor?
+
+**No: the clock mostly reads that the speed comes late.** `steady.ts` holds the lap's time against the metres divided by the speed, and so takes the speed and the place of a fix to be of one instant. In this recording the speed is 0.25 / 0.45 / 0.55 s (10 / 50 / 90 of 100 laps) behind the place, more so later in the session. A constant delay changes no time of a lap or a corner, but it reads as noise wherever the speed changes.
+
+| | clock 0, 1, 2, 3 | noise, 10 / 50 / 90 of 100 laps, ms |
+|---|---|---|
+| as it is | 0, 10, 9, 22 | 16 / 32 / 59 |
+| each lap's own delay taken out | 12, 19, 9, 1 | 10 / 15 / 25 |
+
+**What it is not.** The stamps: 19,955 of 19,956 steps in clean laps are 100 ms, give or take 1. The rounding and resampling: the fixes themselves, before any resampling, give 37 ms at the median, and 201 samples the same rows as 801. The smoothing of the places: with the speed smoothed alike 33 ms. One bad stretch: with each lap's worst 4 s left out still 0, 11, 17, 13. Corners cut short by the smoothing: the delay is as large where the road is straight (0.32 s in the first half of the session, 0.41 in the second) as where it turns (0.35, 0.42).
+
+**Is it the delay that is graded?** Synthetic laps (3 tracks, noise 1.9 to 14, 324 laps a delay), the speed alone put late:
+
+| | clock 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| 2σ of two lap times, ms: no delay, as it is | 80 | 188 | 290 | 506 |
+| 0.2 to 0.6 s late, as it is | 56 | 120 | 166 | 396 |
+| 0.2 to 0.6 s late, own delay taken out | 80 | 188 | 294 | 508 |
+
+With the best receiver and 0.6 s, 54 of 81 laps are clock 3, and their times are as good as before (64 ms). Without a delay hardly a lap changes its row (GPS5: 4 of 108, net).
+
+**By a sensor that is not GPS.** The gyro's turning against that of the places, 5 s either side of each corner edge: how far this differs from a lap to the next is 67, 84 and 89 ms (sigma) for laps of clock 1, 2 and 3. By the limits, clock 3 would be 177. The places fall behind the gyro as well, 0.45, 0.55 and 0.60 s, but slowly. The gyro's own error is in these figures, so they are an upper bound: 2σ of two laps is some 0.19 to 0.28 s at the most. That refutes 0.50 s, and **does not prove 0.07 s**.
+
+**Can a lap be timed more steadily?** Not found. The receiver's stamps are used already, and the speed's delay wanders more than the place's (0.29 to 0.45 s behind it), so timing by it would add error. No lap time was touched.
+
+**Proposed, not shipped**, as it changes a method: `clockNoise` looks for the delay, 0.2 s early to 0.9 s late, that leaves the least noise; where it is over 0.1 s a lap is clock 1 at best, as the gyro does not bear out more. This recording then has 0, 31, 9 and 1. Of 6,560 corners in pairs of laps 50 % are told, now 24, and 3,253 of 3,285 go the same way by the gates (now 1,549 of 1,554). No limit moves.
+
+**Seen on the way.** The camera's 3D speed, which the app uses, is 0.10 s behind its 2D speed on every lap; the 2D speed alone gives 1, 14, 12, 14. The delays of two laps differ by 0.10 s at the median and 0.25 in one of ten, which at 15 m/s would move a brake point by 1.5 and 4 m; in the brake points themselves it shows only faintly (r -0.16).
+
+**Not known.** Any other recording, camera or driver; official times; whether the receiver filters its speed or its places.
 
 ## 10. What stands where (WEB-334)
 

@@ -25,7 +25,7 @@ const oops = (e: unknown) => void toast(lineOf(e), { bad: true })
 export function Answer(props: { q: ReviewRequest; v: Review; laps: Laps; lit: number | null; stage: RefObject<StageHandle>; /** One's own: it can be taken back. */ own?: boolean }) {
   const { q, v, laps } = props, mine = !!q.mine, [best, setBest] = useState<number | null>(null), todo = v.notes.filter((n) => n.kind === 'try'), done = todo.filter((n) => n.done).length
   // Who reviews may be the slower one: said by their best there, not hidden.
-  useEffect(() => { void reader().then((r) => { const t = r.posts.filter((p) => p.author.id === v.by.id && p.track.id === q.lap.track.id && p.vehicleClass === q.lap.vehicleClass).map((p) => p.lapTimeS); setBest(t.length ? Math.min(...t) : null) }) }, [v.id])
+  useEffect(() => { void (import.meta.env.VITE_ONLINE ? reader({ author: v.by.id, track: q.lap.track.id, vehicleClass: q.lap.vehicleClass }) : reader()).then((r) => { const t = r.posts.filter((p) => p.author.id === v.by.id && p.track.id === q.lap.track.id && p.vehicleClass === q.lap.vehicleClass).map((p) => p.lapTimeS); setBest(t.length ? Math.min(...t) : null) }) }, [v.id])
   const tick = (n: ReviewNote) => {
     const c = cornerAt(laps, n.atM / laps.lengthM)
     void noteDone(n.id, !n.done).catch(oops)

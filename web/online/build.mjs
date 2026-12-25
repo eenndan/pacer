@@ -1,0 +1,21 @@
+// `node online/build.mjs`: the app whose pages ask the server, into dist-online/. `npm run build` knows nothing of it: that app stays on this machine.
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { build } from 'vite'
+
+const web = new URL('..', import.meta.url).pathname, here = join(web, 'online')
+const FILES = ['analyses', 'collections', 'duels', 'messages', 'places', 'puzzle', 'reviews', 'stories']
+/** Modules of src/, by what stands in their place here. One that is not written yet leaves the page's own. */
+const INSTEAD = { 'social/api.ts': 'api.ts', 'community/reader.ts': 'reader.ts', 'community/store.ts': 'store.ts', 'community/news.ts': 'news.ts', 'badges/load.ts': 'badges.ts', ...Object.fromEntries(FILES.map((f) => [`community/api/${f}.ts`, `community/${f}.ts`])) }
+const to = new Map(Object.entries(INSTEAD).filter(([, b]) => existsSync(join(here, b))).map(([a, b]) => [join(web, 'src', a), join(here, b)]))
+const instead = {
+  name: 'pacer-online', enforce: 'pre',
+  async resolveId(id, from) {
+    if (!from || !id.startsWith('.')) return null
+    const real = (await this.resolve(id, from, { skipSelf: true }))?.id
+    // What stands in for a module may itself use the real one; everybody else gets the one that stands in.
+    return to.get(real) === from ? null : to.get(real) ?? null
+  },
+}
+await build({ root: web, configFile: join(web, 'vite.config.ts'), logLevel: 'warn', plugins: [instead], define: { 'import.meta.env.VITE_ONLINE': '"1"' }, build: { outDir: 'dist-online', emptyOutDir: true, reportCompressedSize: false } })
+console.log('dist-online is built')

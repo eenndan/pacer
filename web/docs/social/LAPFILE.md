@@ -97,7 +97,7 @@ There is no server: the conversation is the file. A reply carries what was said 
   they are unblocked.
 - A file with no `exchange` is a first turn; its names are made of the lap's id and what is said with it.
 
-Opened, a file with turns, or with `from`, lands on `#/talk/<id>`: turn by turn, then "Your turn". Kept in `friend-talks` (`friends/talks.ts`).
+Opened, a file with turns, with `from`, or with an `analysis` (WEB-345), lands on `#/talk/<id>`: turn by turn, then "Your turn". Kept in `friend-talks` (`friends/talks.ts`).
 
 **Opened**, any other file lands in the Compare studio: the lap against the reader's own best there, shared or not. Files of several friends of one track
 opened together land on that track's board (`#/friends/<track>`). The letter is kept beside the lap and goes with it.
