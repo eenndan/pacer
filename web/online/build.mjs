@@ -2,11 +2,12 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { build } from 'vite'
+import { words } from './instead.mjs'
 
 const web = new URL('..', import.meta.url).pathname, here = join(web, 'online')
 const FILES = ['analyses', 'collections', 'duels', 'messages', 'places', 'puzzle', 'reviews', 'stories']
 /** Modules of src/, by what stands in their place here. One that is not written yet leaves the page's own. */
-const INSTEAD = { 'social/api.ts': 'api.ts', 'community/reader.ts': 'reader.ts', 'community/store.ts': 'store.ts', ...Object.fromEntries(FILES.map((f) => [`community/api/${f}.ts`, `community/${f}.ts`])) }
+const INSTEAD = { 'social/api.ts': 'api.ts', 'community/reader.ts': 'reader.ts', 'community/store.ts': 'store.ts', 'social/clipState.ts': 'clipState.ts', 'social/linkWords.ts': 'linkWords.ts', 'social/linkOf.ts': 'linkOf.ts', 'friends/names.ts': 'names.ts', ...Object.fromEntries(FILES.map((f) => [`community/api/${f}.ts`, `community/${f}.ts`])) }
 const to = new Map(Object.entries(INSTEAD).filter(([, b]) => existsSync(join(here, b))).map(([a, b]) => [join(web, 'src', a), join(here, b)]))
 const instead = {
   name: 'pacer-online', enforce: 'pre',
@@ -17,5 +18,5 @@ const instead = {
     return to.get(real) === from ? null : to.get(real) ?? null
   },
 }
-await build({ root: web, configFile: join(web, 'vite.config.ts'), logLevel: 'warn', plugins: [instead], define: { 'import.meta.env.VITE_ONLINE': '"1"' }, build: { outDir: 'dist-online', emptyOutDir: true, reportCompressedSize: false } })
+await build({ root: web, configFile: join(web, 'vite.config.ts'), logLevel: 'warn', plugins: [instead, words(web)], define: { 'import.meta.env.VITE_ONLINE': '"1"' }, build: { outDir: 'dist-online', emptyOutDir: true, reportCompressedSize: false } })
 console.log('dist-online is built')
