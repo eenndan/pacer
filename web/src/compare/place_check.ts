@@ -1,0 +1,73 @@
+// SRV-51: the place of one lap on another by their films (filmPlace.ts), on made-up film (analysis/madeFilm.ts) of a road whose every metre is known: nearer than GPS has
+// it, and where the pictures show nothing, as GPS has it, and said to be so. Then what a comparison makes of it (work.ts): the lap times are as they were, and
+// every place between is where the films have it. `npm run check -- place`.
+import { between, madeRoad, shot } from '../analysis/madeFilm'
+import type { LapTelemetry } from '../social/contracts'
+import { atFraction } from '../social/maths'
+import { type Guess, HIGH, type LapFilm, WIDE, filmPlace } from './filmPlace'
+import type { CompareAsk } from './types'
+import { compareMany } from './work'
+
+let failed = 0, held = 0
+const holds = (ok: boolean, what: string) => { held++; if (!ok) { failed++; console.error(`place: ${what}`) } }
+const quantile = (v: number[], q: number): number => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(q * v.length))]!
+
+const LONG = 300, FPS = 30, road = madeRoad(LONG + 120)
+interface Drive { at: (t: number) => number; v: (t: number) => number; when: (m: number) => number; s: number }
+/** Faster and slower along the road. */
+function drive(v0: number, swing: number, turn: number): Drive {
+  const v = (t: number) => v0 + swing * Math.sin(0.6 * t + turn), at = (t: number) => v0 * t - (swing / 0.6) * (Math.cos(0.6 * t + turn) - Math.cos(turn))
+  const when = (m: number) => { let lo = -5, hi = 60; while (hi - lo > 1e-6) { const x = (lo + hi) / 2; if (at(x) < m) lo = x; else hi = x } return lo }
+  return { at, v, when, s: when(LONG) }
+}
+/** `away`: s of the lap in which the driver looks at the field beside the road. */
+function filmed(d: Drive, across: number, away: [number, number] = [0, 0]): LapFilm {
+  const n = Math.round((d.s + 2) * FPS), times = Float64Array.from({ length: n }, (_, i) => i / FPS - 1), grey = new Uint8Array(n * WIDE * HIGH), [a, b, c] = [between(1, 3), between(0, 6), between(2, 5)]
+  times.forEach((t, i) => {
+    const gone = t > away[0] && t < away[1]
+    shot(gone ? [] : road, HIGH, d.at(t), across, 5 * Math.sin(a * t + b), 1.5 * Math.sin(c * t), grey, i * WIDE * HIGH, false)
+  })
+  return { times, grey }
+}
+const one = drive(14, 3, 0), two = drive(13.6, 3.5, 0.8), AWAY: [number, number] = [9, 13]
+/** GPS: so many metres too far along lap two. */
+const off = (t: number): number => 2.4 * Math.sin(0.35 * t + 1), a = Array.from({ length: Math.floor(one.s * 10) }, (_, i) => i / 10)
+const guess: Guess = { a, b: a.map((t) => two.when(one.at(t) + off(t))), v: a.map((t) => two.v(two.when(one.at(t)))) }
+const film = filmed(one, 0.2, AWAY), before = performance.now(), got = filmPlace(film, filmed(two, -0.3), guess), took = performance.now() - before
+const err = Array.from(got.a, (t, i) => Math.abs(got.off[i]! + off(t))), was = Array.from(got.a, (t) => Math.abs(off(t))), seen = err.filter((_, i) => got.a[i]! < AWAY[0] || got.a[i]! > AWAY[1])
+holds(quantile(seen, 0.5) < 0.2 && quantile(seen, 0.95) < 0.8, `where it is seen, ${quantile(seen, 0.5).toFixed(2)} / ${quantile(seen, 0.95).toFixed(2)} m off`)
+const sdAt = (t: number) => got.sd[got.a.findIndex((x) => x >= t)]!
+holds(sdAt(11) > 0.5 && sdAt(11) > 1.8 * sdAt(5), `a look aside is not told: ${sdAt(11).toFixed(2)} m, ${sdAt(5).toFixed(2)} on the road`)
+
+const blind = filmPlace(filmed(one, 0, [-9, 99]), filmed(two, 0), guess)
+holds(Math.max(...blind.off.map(Math.abs)) < 0.8 && Math.min(...blind.sd) > 0.7, `pictures of nothing move a lap by ${Math.max(...blind.off.map(Math.abs)).toFixed(2)} m`)
+
+// ---- the comparison: two rounds of an oval with four corners, one slower, and films that say a wave of metres
+const N = 401
+function round(pace: number): LapTelemetry {
+  const x: number[] = [], y: number[] = [], t: number[] = [], speed: number[] = []
+  for (let i = 0, s = 0; i < N; i++) {
+    const m = (i / (N - 1)) * 800, k = Math.floor(m / 200) % 4, u = m % 200, r = 60 / (Math.PI / 2), turn = Math.max(0, Math.min(1, (u - 140) / 60)), v = (22 - 9 * Math.sin(Math.PI * Math.max(0, Math.min(1, (u - 110) / 90)))) * pace
+    if (i) s += 2 / v
+    let px = -70 + Math.min(u, 140), py = -70 - r
+    if (turn) { const w = (turn * Math.PI) / 2; px = 70 + r * Math.sin(w); py = -70 - r * Math.cos(w) }
+    const c = [1, 0, -1, 0][k]!, d = [0, 1, 0, -1][k]!
+    x.push(px * c - py * d); y.push(px * d + py * c); t.push(s); speed.push(v)
+  }
+  return { lengthM: 800, x, y, t, speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) } as LapTelemetry
+}
+const laps = [round(1), round(0.97)], q: CompareAsk = { laps, ref: 0, outline: [] }, plain = compareMany(q), by = Array.from({ length: N }, (_, i) => Math.round(250 * Math.sin((9 * i) / N))), moved = compareMany({ ...q, film: [null, by] })
+const sum = (x: typeof plain, i: number) => x.parts.reduce((v, p) => v + p.ms[i]!, 0)
+holds(plain.corners.length === 4 && moved.corners.length === 4, `${plain.corners.length} corners`)
+holds([0, 1].every((i) => sum(plain, i) === sum(moved, i) && Math.abs(sum(moved, i) - 1000 * laps[i]!.t.at(-1)!) < 1), 'the lap times are not as measured')
+holds(moved.laps[1]!.warp[0] === 0 && moved.laps[1]!.warp.at(-1) === 1 && !!moved.laps[1]!.filmed && !plain.laps[1]!.filmed, 'the laps do not begin and end where they were timed')
+holds(moved.laps[1]!.warp.every((w, i, all) => !i || w >= all[i - 1]!), 'a lap goes back')
+{
+  const from = plain.corners[0]!.enter, to = plain.corners.at(-1)!.exit
+  holds(by.every((cm, i) => { const f = i / (N - 1); return f < from + 0.01 || f > to - 0.01 || Math.abs((moved.laps[1]!.warp[i]! - plain.laps[1]!.warp[i]!) * 800 - cm / 100) < 0.05 }), 'a place is not where the films have it')
+  holds(moved.parts.every((p, k) => { const o = plain.parts[k]!, say = (f: number) => atFraction(moved.laps[1]!.lap.t, f); return p.from === o.from && p.ms[0] === o.ms[0] && Math.abs(p.ms[1]! - 1000 * (say(p.to) - say(p.from))) < 15 }), 'a corner has not the time between its two places')
+  holds(moved.corners.every((c) => c.thirds.every((t) => !t || t.every((ms) => ms > 0))), 'a third of a corner takes no time')
+}
+holds(JSON.stringify(compareMany({ ...q, film: [null, null] })) === JSON.stringify(plain), 'without films something is new')
+console.log(failed ? `place: ${failed} of ${held} failed` : `place: ${held} hold; ${quantile(was, 0.5).toFixed(2)} / ${quantile(was, 0.9).toFixed(2)} m by GPS, ${quantile(err, 0.5).toFixed(2)} / ${quantile(err, 0.9).toFixed(2)} by the films, in ${(took / 1000).toFixed(1)} s`)
+process.exit(failed ? 1 : 0)
