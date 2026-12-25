@@ -2,5 +2,8 @@
 .cs-most { position: absolute; z-index: 4; left: 50%; bottom: 12px; translate: -50% 0; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); padding: 0 4px 0 14px; border-radius: 999px; background: #0b0b0dd9; color: #fff; font-size: 16px; line-height: 40px; white-space: nowrap; cursor: default; }
 .cs-most b { font-weight: 750; overflow: hidden; text-overflow: ellipsis; }
 .cs-most button { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; min-height: 0; margin-left: 4px; padding: 0 12px 0 10px; border: 0; border-radius: 999px; background: #ffffff2e; color: #fff; font: inherit; font-size: 13px; font-weight: 650; line-height: 1; } .cs-most button::after { content: ""; position: absolute; inset: -6px; } @media (hover: hover) { .cs-most button:hover { background: #ffffff47; } }
-/* The small picture lies at the right on a phone. */
-.cmp[data-phone]:not([data-full]) .cs-most { left: 8px; bottom: 9px; translate: 0 0; gap: 6px; padding-left: 12px; font-size: 15px; line-height: 38px; } .cmp[data-phone]:not([data-full]) .cs-most button { margin-left: 0; padding: 0 9px 0 7px; gap: 4px; }
+/* The small picture lies beside it on a phone: the figure goes under the name, and the way to the whole lap is its sign alone. */
+.cmp[data-phone]:not([data-full]) .cs-most { left: 8px; bottom: 9px; translate: 0 0; max-width: calc(64% - 30px); padding: 5px 5px 5px 12px; border-radius: 14px; line-height: 18px; white-space: normal; }
+.cmp[data-phone]:not([data-full]) .cs-most > span { display: grid; min-width: 0; } .cmp[data-phone]:not([data-full]) .cs-most b { font-size: 13px; line-height: 16px; }
+.cmp[data-phone]:not([data-full]) .cs-most button { flex: none; margin-left: 0; padding: 0 8px; } .cmp[data-phone]:not([data-full]) .cs-most button span { display: none; }
+.cmp[data-phone]:not([data-full]) [data-view=pip][data-corner=bl] .cs-most { left: auto; right: 8px; }

@@ -15,9 +15,11 @@ import { type Studio, useStudio } from './store'
 import { type CompareAnswer, LEVEL_MS, partLevel } from './types'
 import { type Item, first, goTo, isOn, rowsOf, step } from './walk'
 
+const FEW = 5
 /** What is different there, as a difference and never as a cause; '': nothing that GPS can tell. */
 function why(a: CompareAnswer, r: Loss, own: number, who: string, ref: string, back: Lists): string {
-  const says = (name: string, what: string) => (name === 'You' ? `You ${/^\d/.test(what) ? `are ${what}` : what.replace('brakes', 'brake')}` : `${name} ${/^\d/.test(what) ? 'is ' : ''}${what}`)
+  // The heading says whose it is: only the other driver is named.
+  const says = (name: string, what: string) => (name === who ? what.replace(/^./, (x) => x.toUpperCase()) : name === 'You' ? `You ${/^\d/.test(what) ? `are ${what}` : what.replace('brakes', 'brake')}` : `${name} ${/^\d/.test(what) ? 'is ' : ''}${what}`)
   if (r.reason) return says(who, r.reason)
   // Where the focus lap wins, it is the reference that does something less well.
   const other = back.lose.find((x) => x.part === r.part)?.reason
@@ -42,7 +44,7 @@ export default function Losses(props: { st: Studio }) {
   const { st } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), playing = useStudio(st, (s) => s.playing), slots = useStudio(st, (s) => s.slots), odd = useStudio(st, (s) => s.odd), known = useStudio(st, (s) => s.usual), usual = useStudio(st, (s) => (s.by === 'usual' ? s.usual : null))
   useStudio(st, (s) => s.part)
   useStudio(st, (s) => s.stretch)
-  const [all, show] = useState(false), laps = st.laps
+  const [all, show] = useState(false), [every, open] = useState(false), laps = st.laps
   const rows = useMemo(() => (answer && focus ? rowsOf(answer, focus, usual) : null), [answer, focus, usual]), back = useMemo(() => (answer && focus ? lossesOf(answer, 0, focus) : null), [answer, focus])
   if (!focus) return null
   if (!answer || !rows || !back) return <div class="cs-loss" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} class="k-skel" style={{ height: '56px', marginBottom: '8px' }} />)}</div>
@@ -78,13 +80,15 @@ export default function Losses(props: { st: Studio }) {
   }
   const third = !lose.length && !gain.length ? first(answer, focus, usual) : null, wide = third && { name: third.run!.name, span: third.run!.span, ms: third.ms, level: third.level }, only = !lose.length && !gain.length, there = !!third && isOn(st, third), rest = usual ? 0 : restOf(answer, focus, 0, runs)
   const more = usual ? rows.rest.map((x) => () => row(x)) : level.map((r) => () => row(plain(r), '', lists.blind.includes(r)))
+  // The first five; all of them once asked for, or while one further down is played.
+  const few = every || lose.length <= FEW + 1 || lose.slice(FEW).some((x) => isOn(st, x)) ? lose.length : FEW
   const place = (x: Item) => (x.run ? '' : `${x.rank}${x.tied ? '=' : ''}`), least = usual ? (corner: boolean) => { const v = usual.rows.filter((r) => !!answer.parts[r.from]!.corner === corner && !r.parts).map((r) => r.limit / 1000), [lo, hi] = [Math.min(...v), Math.max(...v)]; return !v.length ? '' : lo === hi ? `${lo.toFixed(2)} s` : `${lo.toFixed(2)} to ${hi.toFixed(2)} s` } : null
   return (
     <div class="cs-loss">
       <div class="cs-loss-top"><h2 class="k-head">Where {you ? 'you' : driver} {usual ? 'usually ' : ''}{you ? 'lose' : 'loses'} time</h2>
         {lose.length > 1 ? <button type="button" class="k-btn small" onClick={() => step(st, 1, 3)}><Icon name="skip-forward" size={18} />Next</button> : null}</div>
       {known ? <Segmented label="Whose losses are listed" options={[{ value: 'lap', label: 'This lap' }, { value: 'usual', label: 'Usual' }]} value={usual ? 'usual' : 'lap'} onChange={(by) => { st.chose = true; st.set({ by }) }} /> : null}
-      {lose.length ? <ol>{lose.map((x) => row(x, place(x)))}</ol> : <p class="k-meta cs-none">{usual ? 'Nowhere by more than GPS can tell.' : only ? (Math.abs(gapOf(answer, focus)) < lapMs(answer, 0, focus) ? 'Level in every part.' : `${SPREAD}, each part within GPS error.`) : 'Nowhere by more than GPS can tell.'}</p>}
+      {lose.length ? <><ol>{lose.slice(0, few).map((x) => row(x, place(x)))}</ol>{few < lose.length ? <button type="button" class="cs-more" aria-expanded={false} onClick={() => open(true)}>All {lose.length} places<Icon name="caret-down" size={16} /></button> : null}</> : <p class="k-meta cs-none">{usual ? 'Nowhere by more than GPS can tell.' : only ? (Math.abs(gapOf(answer, focus)) < lapMs(answer, 0, focus) ? 'Level in every part.' : `${SPREAD}, each part within GPS error.`) : 'Nowhere by more than GPS can tell.'}</p>}
       {/* Nothing stands out by itself: the third in which the gap grows, where GPS can tell that much. */}
       {wide && third ? <ol class="cs-third"><li><button type="button" class="cs-row" aria-pressed={there} aria-label={`${wide.name} third of the lap: ${Math.abs(wide.ms / 1000).toFixed(2)} s ${wide.ms > 0 ? 'lost' : 'won'}. ${there && playing ? 'Pause' : 'Play it'}`} onClick={() => (there ? st.toggle() : goTo(st, third))}>
         <span class="n" /><span class="what"><b>{third.name}</b><small>{wide.ms > 0 ? 'Where the gap grows most' : `Where ${you ? 'you gain' : `${who} gains`} most`}</small></span><Spark d={d} from={wide.span[0]} to={wide.span[1]} />
