@@ -13,6 +13,7 @@ import { limit } from '../../limit'
 import { tell } from '../../live'
 import { used } from '../../media'
 import { sql, type Sql } from '../../sql'
+import { knowsTrack } from '../../tracks'
 import { isObject, mentioned, names, typed, whole } from './own'
 import { hears, told } from './told'
 
@@ -61,7 +62,7 @@ export async function share(c: Ctx, draft: ShareDraft): Promise<LapPost> {
   const { lap, session, setup, key, track, caption, video, demo } = checked(c, draft), was = key ? await made(c, key) : null
   if (was) return was
   const known = await c.one<TrackRow>(sql`SELECT * FROM tracks WHERE ${track.id === undefined ? sql`name_key = ${plain(track.name)}` : sql`id = ${track.id}`}`)
-  if (track.id !== undefined && !known) throw lost('That track')
+  if (track.id !== undefined && !(known && (await knowsTrack(c, track.id)))) throw lost('That track')
   // A lap stands among those of its track: it has to be one of it, as far apart as two GPS may draw one circuit (layouts.ts, by sameTrack.ts).
   const way = known && astray(trackOf(known), lap.trace)
   if (way) throw no(way === 'turned' ? `This lap goes round ${known.name} the other way: it needs a track of its own.` : track.id === undefined ? `There is another track called ${known.name}. Give this one its own name.` : `This lap was not driven on ${known.name}.`)

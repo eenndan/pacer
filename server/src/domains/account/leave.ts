@@ -33,6 +33,7 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['tracks', sql`SELECT id, name, country, length_m, added_at FROM tracks WHERE added_by = ${me}`],
     ['clubs', sql`SELECT * FROM clubs WHERE made_by = ${me}`],
     ['memberships', sql`SELECT club_id, joined_at, left_at FROM club_members WHERE user_id = ${me}`],
+    ['earlierMemberships', sql`SELECT club_id, joined_at, left_at FROM club_was WHERE user_id = ${me}`],
     ['clubThings', sql`SELECT * FROM club_things WHERE by_id = ${me}`],
     ['challenges', sql`SELECT * FROM challenges WHERE made_by = ${me}`],
     ['hiddenGroups', sql`SELECT kind, id, at FROM hidden_groups WHERE user_id = ${me}`],
@@ -122,6 +123,8 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
     sql`DELETE FROM reactions WHERE of_id IN (SELECT 'comment:' || id FROM comments WHERE author_id = ${id} UNION ALL SELECT 'message:' || id FROM messages WHERE by_id = ${id} UNION ALL SELECT 'story:' || id FROM stories WHERE by_id = ${id})`,
     sql`DELETE FROM lap_keys WHERE user_id = ${id}`,
     sql`DELETE FROM threads WHERE id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) AND NOT EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = threads.id AND p.user_id <> ${id})`,
+    // A conversation of several goes on without this person: what it was found by has their id in it.
+    sql`UPDATE threads SET pair = NULL WHERE id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id})`,
     sql`DELETE FROM codes WHERE email = (SELECT email FROM users WHERE id = ${id})`,
     sql`DELETE FROM outbox WHERE to_email = (SELECT email FROM users WHERE id = ${id})`,
     sql`DELETE FROM users WHERE id = ${id}`,

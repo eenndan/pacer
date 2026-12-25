@@ -74,7 +74,7 @@ export function makeSample(p: Of, trace: LapTrace): { url: string; made: Promise
   const made = new Promise<string[]>((ok, no) => {
     const reel = new Reel(sampleFrames(trace.t[trace.t.length - 1]!) / SAMPLE_FPS, {
       watched: (on) => { m.watched = on; if (m.hand) m.hand.w.postMessage({ ask: 'watched', id, on } satisfies ClipAsk); else if (on) give(m, freest()) },
-      aim: (s) => m.hand?.w.postMessage({ ask: 'aim', id, s } satisfies ClipAsk),
+      aim: (s, plays) => m.hand?.w.postMessage({ ask: 'aim', id, s, plays } satisfies ClipAsk),
     })
     m = { id, ask: { ask: 'make', id, lap: lapOf(p, trace), lengthM: trace.lengthM, file: sampleFile(id), strip: strip(), watched: false, from: atFraction(trace.t, sampleRow(id)?.f ?? 0) }, reel, watched: !canStream(), hand: null, ok, no }
     reels.set(id, reel)

@@ -27,6 +27,7 @@ const CHECKS = {
   talk: [tsx, 'src/talk/check.ts'],
   outside: [tsx, 'src/social/hostile.ts'],
   begin: [tsx, 'src/watch/begin_check.ts'],
+  films: [tsx, 'src/world/turns_check.ts'],
   pair: [tsx, 'src/social/pair_check.ts'],
   backup: [tsx, 'scripts/contract/backup_check.ts'],
 }

@@ -1,6 +1,7 @@
 // What the server tells while the page is open: which lists changed, which laps are gone, who writes. It comes back by itself after a break.
 import { touch } from '../src/community/store'
 import { tellGone } from '../src/social/gone'
+import { onWho, who } from './seen'
 
 export interface Told { names?: string[]; gone?: { all?: string[]; feed?: string[]; following?: string[] }; writing?: { thread: string; who: string } }
 const heard = new Set<(m: Told) => void>()
@@ -8,7 +9,7 @@ export const onTold = (f: (m: Told) => void): (() => void) => { heard.add(f); re
 
 let ws: WebSocket | null = null, wait = 1000
 export function listen(): void {
-  if (ws || !navigator.onLine) return
+  if (ws || !navigator.onLine || !who()) return   // nobody signed in: there is nobody to tell
   ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/live`)
   ws.onopen = () => { wait = 1000 }
   ws.onmessage = (e: MessageEvent<string>) => {
@@ -23,3 +24,4 @@ export function listen(): void {
 /** Signed in or out: the old line was another person's. */
 export const again = (): void => { wait = 1000; if (ws) ws.close(); else listen() }
 addEventListener('online', listen)
+onWho(again)

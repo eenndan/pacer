@@ -15,6 +15,6 @@ if (!has('--no-build') || !existsSync(join(web, 'dist-online/index.html'))) run(
 run(wrangler, ['d1', 'migrations', 'apply', 'pacer', '--local', '--persist-to', state])
 if (fresh && !has('--no-seed')) { run(join(web, 'node_modules/.bin/tsx'), ['scripts/seed.ts', join(state, 'seed.sql')]); run(wrangler, ['d1', 'execute', 'pacer', '--local', '--persist-to', state, '--file', join(state, 'seed.sql')]) }
 serving(state, port)
-const p = spawn(wrangler, ['dev', '--ip', '127.0.0.1', '--port', port, '--persist-to', state, '--show-interactive-dev-session=false', '--test-scheduled'], { cwd: here, env, stdio: 'inherit' })
+const p = spawn(wrangler, ['dev', '--ip', '127.0.0.1', '--port', port, '--persist-to', state, '--var', 'STAGE:local', '--show-interactive-dev-session=false', '--test-scheduled'], { cwd: here, env, stdio: 'inherit' })
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => p.kill(s))
 p.on('exit', (code) => process.exit(code ?? 0))

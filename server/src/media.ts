@@ -14,7 +14,8 @@ const kindOf = (b: Uint8Array): 'video/mp4' | 'image/jpeg' | 'audio/mp4' | 'audi
   if (at(0, 'OggS')) return 'audio/ogg'
   return b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 ? 'audio/webm' : null
 }
-/** Keeps the body under a name of its own, `<user>/<random>`; it belongs to nothing until a question names it (`used`). */
+/** 'forbidden' when there is no room left: asking again later is of no use, as it is after 'unavailable'.
+ *  Keeps the body under a name of its own, `<user>/<random>`; it belongs to nothing until a question names it (`used`). */
 export async function takeBlob(c: Ctx): Promise<{ key: string; size: number; type: string }> {
   need(c)
   const size = Number(c.req.headers.get('content-length'))
@@ -22,11 +23,15 @@ export async function takeBlob(c: Ctx): Promise<{ key: string; size: number; typ
   if (size > CLIP_MAX) throw no('The file is too large: 100 MB at most.')
   // A library brought along is a film and a picture a lap; what it may take up in all is below.
   await limit(c, 'blob', 400, 36e5)
-  if (((await c.one<{ n: number }>(sql`SELECT COALESCE(SUM(size), 0) AS n FROM blobs WHERE user_id = ${c.who}`))?.n ?? 0) + size > ALL_MAX) throw new SocialError('unavailable', 'Your 5 GB are full. Delete a video to make room.')
-  const key = `${c.who}/${crypto.randomUUID()}`, kept = await c.env.MEDIA.put(key, c.req.body)
-  const head = new Uint8Array(await (await c.env.MEDIA.get(key, { range: { offset: 0, length: 16 } }))!.arrayBuffer()), type = kindOf(head)
-  if (!type || kept?.size !== size) { await c.env.MEDIA.delete(key); throw no("That file can't be used.") }
-  await c.run(sql`INSERT INTO blobs (key, user_id, size, type, at) VALUES (${key}, ${c.who}, ${size}, ${type}, ${c.now})`)
+  const key = `${c.who}/${crypto.randomUUID()}`
+  // Its room is taken before it comes, in one statement: of many at once no more get in than there is room for, and one that breaks off is cleaned away.
+  if (!(await c.run(sql`INSERT INTO blobs (key, user_id, size, type, at) SELECT ${key}, ${c.who}, ${size}, '', ${c.now} WHERE (SELECT COALESCE(SUM(size), 0) FROM blobs WHERE user_id = ${c.who}) + ${size} <= ${ALL_MAX}`))) throw new SocialError('forbidden', 'Your 5 GB are full. Delete a video to make room.')
+  let type: ReturnType<typeof kindOf> = null
+  try {
+    if ((await c.env.MEDIA.put(key, c.req.body))?.size === size) type = kindOf(new Uint8Array(await (await c.env.MEDIA.get(key, { range: { offset: 0, length: 16 } }))!.arrayBuffer()))
+  } finally { if (!type) { await c.env.MEDIA.delete(key); await c.run(sql`DELETE FROM blobs WHERE key = ${key}`) } }
+  if (!type) throw no("That file can't be used.")
+  await c.run(sql`UPDATE blobs SET type = ${type} WHERE key = ${key}`)
   return { key, size, type }
 }
 /** Pieces of a batch: the file belongs to this from now on; and what belonged to something goes (the clean-up takes the bytes). */
@@ -49,7 +54,8 @@ export async function media(c: Ctx, key: string): Promise<Response> {
   if (key.startsWith('talk/')) key = (await c.one<{ key: string }>(sql`SELECT key FROM blobs WHERE used_by = ${key.replaceAll('/', ':')}`))?.key ?? ''
   const b = await mayHave(c, key)
   if (!b) throw lost('That file')
-  const headers = new Headers({ 'Content-Type': b.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600', ETag: `"${key.slice(-36)}"`, 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin', 'Content-Disposition': 'inline' })
+  // Kept by the browser, but asked for anew each time (304): a right can be lost, and another may sit down at the same browser.
+  const headers = new Headers({ 'Content-Type': b.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, no-cache', ETag: `"${key.slice(-36)}"`, 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin', 'Content-Disposition': 'inline' })
   const m = /^bytes=(\d*)-(\d*)$/.exec(c.req.headers.get('range') ?? '')
   let offset = 0, length = b.size, status = 200
   if (m && (m[1] || m[2])) {

@@ -355,6 +355,8 @@ const WALKS = {
       step(`lap ${i + 1}`)
       if (i) await page.keyboard.press('ArrowDown')
       await until(page, (ids) => { const a = document.querySelector('.w-item:not([inert])'), v = a?.querySelector('video.seen'); return a && !ids.includes(a.dataset.id) && v && !v.paused && v.currentTime > 0.5 }, 'its film does not play', seen.map((x) => x.id), 100_000)
+        // Which kind of standing still it was: the wrong lap, no film, one that is paused, or one with nothing at its place (WEB-350).
+        .catch(async (e) => { throw new Error(`${e.message}; ${JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.w-item')].map((a) => ({ id: a.dataset.id, here: !a.inert, films: [...a.querySelectorAll('video')].map((v) => ({ shown: v.className, t: v.currentTime, paused: v.paused, seeking: v.seeking, ready: v.readyState, there: Array.from({ length: v.buffered.length }, (_, i) => [v.buffered.start(i), v.buffered.end(i)]) })) }))))}`) })
       seen.push(await now())
       await new Promise((ok) => setTimeout(ok, 700))
     }
@@ -485,7 +487,8 @@ const WALKS = {
     await on('button', /^All 3/).click()
     step('three films')
     await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => x.readyState >= 3) }, 'no three films', null, 150_000)
-    await on('button', 'Play').first().click()
+    // Come to slowly, they play by themselves already (WEB-329).
+    if (!(await page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].some((x) => !x.paused)))) await on('button', 'Play').first().click()
     await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => !x.paused && x.currentTime > 1.5) }, 'not all three play', null, 60_000)
     const at = await page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((x) => x.currentTime))
     expect(Math.max(...at) - Math.min(...at) < 0.6, `the three are at ${at.map((t) => t.toFixed(2))} s`)

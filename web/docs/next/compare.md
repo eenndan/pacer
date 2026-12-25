@@ -569,7 +569,7 @@ What is not found stands as before, the corner by itself. Neither by itself but 
 
 **One answer on arrival.** The film that plays by itself, its line, the row under a phone's film, the headline and the first of the list are of one part, `first` in `walk.ts`, by the list that is open. The films wait up to 2.5 s for what is usual; begun without it, the list stays This lap. The row leaves out the time while the film's line says it; of a straight it has the speeds at its start, at the most and at its end.
 
-**On one real recording (WEB-351).** The one of §9.7: one driver, 41 clean laps, 8 corners. Each lap in turn is the reference and all others are the driver's; or one half, or one quarter, is the reference's driver and another the other's. The yardstick is gates fixed on the map and crossed by the raw fixes, 27 / 122 ms (half / 90 of 100) from the app's parts. "Now" is what ships; "delay out" is the clock as §9.9 proposes it.
+**On one real recording (WEB-351).** The one of §9.7: one driver, 41 clean laps, 8 corners. Each lap in turn is the reference and all others are the driver's; or one half, or one quarter, is the reference's driver and another the other's. The yardstick is gates fixed on the map and crossed by the raw fixes, 27 / 122 ms (half / 90 of 100) from the app's parts. "Now" is what shipped then; "delay out" is the clock as §9.9 has it, which ships since WEB-354.
 
 | | asked | no Usual list, now → delay out | a loss named, now → delay out | delay out: rows, the same way by the gates, and half as large | first place kept with half the laps left out |
 |---|---|---|---|---|---|
@@ -611,11 +611,34 @@ With the best receiver and 0.6 s, 54 of 81 laps are clock 3, and their times are
 
 **Can a lap be timed more steadily?** Not found. The receiver's stamps are used already, and the speed's delay wanders more than the place's (0.29 to 0.45 s behind it), so timing by it would add error. No lap time was touched.
 
-**Proposed, not shipped**, as it changes a method: `clockNoise` looks for the delay, 0.2 s early to 0.9 s late, that leaves the least noise; where it is over 0.1 s a lap is clock 1 at best, as the gyro does not bear out more. This recording then has 0, 31, 9 and 1. Of 6,560 corners in pairs of laps 50 % are told, now 24, and 3,253 of 3,285 go the same way by the gates (now 1,549 of 1,554). No limit moves.
+**What ships (WEB-354).** `steady.ts` looks for the delay, 0.2 s early to 0.9 s late, that leaves the least noise; where it is over 0.1 s a lap is clock 1 at best, as the gyro does not bear out more. This recording then has 0, 31, 9 and 1. Of 6,560 corners in pairs of laps 50 % are told, before 24, and 3,253 of 3,285 go the same way by the gates (1,549 of 1,554). No limit moved. The tables above, and "now" in §9.8, are of the time before it.
+
+**Are equal drivers told more?** No. Synthetic truth (3 tracks, five receivers, 15 sets), the speed 0 to 0.6 s late, constant, or coming and going by 0.1 s (sigma, over a minute):
+
+| said of what did not differ | no delay | 0.1 s | 0.2 to 0.6 s, constant | 0.2, 0.45, 0.6 s, wandering |
+|---|---|---|---|---|
+| a corner of two laps, of 68,100 | 3.6 % | 3.4 | 3.0 | 3.0 |
+| a usual loss, of 1,344 | 0.3 % | 0.3 | 0.2 to 0.3 | 0.2 |
+| a corner between two sessions, of 1,007 | 3.7 % | 3.7 | 2.8 | 2.7 to 2.9 |
+| a third, clock 0 / 1 | 0.5 / 0.8 % | 0.6 / 0.7 | none / 0.5 | none / 0.5 |
+| brakes longer, of some 710 | 0 | 0 | 0 | 0 |
+
+By single clock none is told more either (5.2 % for 5.1 at most), so no grade is held back.
+
+**The speeds were shown in the wrong place.** Filed late, a speed stands where the kart no longer had it. Compare now reads each lap's speed, the g along the track made of it, and the brake points, that delay earlier. Off by, half / 90 of 100, a good receiver:
+
+| 0.45 s late | entry, km/h | slowest | exit | brake point, m |
+|---|---|---|---|---|
+| one lap, before | 2.8 / 12.7 | 0.6 / 2.5 | 3.4 / 4.9 | 9.5 / 11.8 |
+| one lap, now | 0.3 / 0.7 | 0.4 / 0.9 | 0.3 / 0.7 | 1.2 / 2.4 |
+| two laps, the delay wandering, before | 0.9 / 3.4 | 0.4 / 1.0 | 0.8 / 2.1 | 2.3 / 6.0 |
+| the same, now | 0.6 / 2.1 | 0.3 / 0.8 | 0.5 / 1.3 | 1.3 / 3.9 |
+
+Two laps with one constant delay were hardly off against each other, and are as before; by a poor receiver (noise 8) two brake points are somewhat further off in one case of ten. On the real recording an exit moves by 3.2 km/h at the median, a brake point by 6.4 m, a slowest speed by 0.1. No time of a lap or a part moves. The analysis page shows the speed as the desktop app does, so there the same corner has another exit speed. The last 0.2 to 0.6 s before the line keep the speed at the line.
 
 **Seen on the way.** The camera's 3D speed, which the app uses, is 0.10 s behind its 2D speed on every lap; the 2D speed alone gives 1, 14, 12, 14. The delays of two laps differ by 0.10 s at the median and 0.25 in one of ten, which at 15 m/s would move a brake point by 1.5 and 4 m; in the brake points themselves it shows only faintly (r -0.16).
 
-**Not known.** Any other recording, camera or driver; official times; whether the receiver filters its speed or its places.
+**Not known.** Any other recording, camera or driver; official times; whether the receiver filters its speed or its places; how often equal drivers are told a difference on real laps.
 
 ## 10. What stands where (WEB-334)
 

@@ -1,7 +1,7 @@
 // One lap: sharing, its video, its words, who sees it, files in and out, deleting.
 import type { LapTelemetry, SocialApi } from '../../../web/src/social/contracts'
 import type { SocialPart } from './table'
-import { lost, no, type Ctx, type Impl } from '../ctx'
+import { lost, no, wordIn, type Ctx, type Impl } from '../ctx'
 import { laps } from '../dress'
 import { ranks, seesLap } from '../see'
 import { TRUE, sql } from '../sql'
@@ -16,9 +16,9 @@ export const social = {
   share, setMedia, editPost, setVisibility, weighed, unweigh, importPost, remove, removeAll,
   /** The bytes as addresses, which the page's `exportPost` makes the files of (web/online/api.ts). */
   exportPost: exportPost as unknown as Impl<SocialApi>['exportPost'],
-  post: (c, id) => whole(c, String(id)),
+  post: (c, id) => whole(c, wordIn(id)),
   telemetry: async (c, id) => {
-    const r = await c.one<{ tele_key: string | null; trace: string }>(sql`SELECT l.tele_key, d.trace FROM laps l JOIN lap_data d ON d.lap_id = l.id WHERE l.id = ${String(id)} AND ${seesLap(c)}`)
+    const r = await c.one<{ tele_key: string | null; trace: string }>(sql`SELECT l.tele_key, d.trace FROM laps l JOIN lap_data d ON d.lap_id = l.id WHERE l.id = ${wordIn(id)} AND ${seesLap(c)}`)
     if (!r) throw lost('That lap')
     // Shared without: the trace is what there is.
     return (r.tele_key && await (await c.env.MEDIA.get(r.tele_key))?.json<LapTelemetry>()) || JSON.parse(r.trace) as LapTelemetry
@@ -27,7 +27,7 @@ export const social = {
   myLaps: async (c, trackId, only = {}) => {
     if (!isObject(only) || (only.limit !== undefined && !(Number.isInteger(only.limit) && only.limit > 0))) throw no('That cannot be asked.')
     if (!c.me) return []
-    return laps(c, (await c.all<{ id: string }>(sql`SELECT l.id FROM laps l WHERE l.author_id = ${c.who} AND l.kept_by IS NULL AND l.gone_at IS NULL AND l.track_id = ${String(trackId)} AND ${only.ranked ? ranks() : TRUE}
+    return laps(c, (await c.all<{ id: string }>(sql`SELECT l.id FROM laps l WHERE l.author_id = ${c.who} AND l.kept_by IS NULL AND l.gone_at IS NULL AND l.track_id = ${wordIn(trackId)} AND ${only.ranked ? ranks() : TRUE}
       ORDER BY l.lap_time_s, l.created_at, l.id LIMIT ${Math.min(only.limit ?? 200, 200)}`)).map((r) => r.id))
   },
 } satisfies SocialPart
