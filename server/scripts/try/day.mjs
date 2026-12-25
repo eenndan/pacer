@@ -102,6 +102,15 @@ ok('it is in "Take everything out"', out.value.days.some((x) => x.id === id && x
 for (const p of [a, b, d]) await p.ask(`${Q}joinDay`, id, false)
 ok('nobody in it: gone', (await db(`SELECT 1 FROM days WHERE id = '${id}' UNION SELECT 1 FROM day_people WHERE day_id = '${id}'`)).length === 0)
 
+// ---- the day after a night of 23 hours, which begins within the one before
+{
+  const spring = `day-${run}-spring`, sun = Date.parse('2026-03-29T00:00:00+01:00'), mon = Date.parse('2026-03-30T00:00:00+02:00')
+  await db(`INSERT INTO tracks (id, name, name_key, length_m, outline, added_at, sample) SELECT '${spring}', '${spring}', '${spring}', length_m, outline, 0, 1 FROM tracks LIMIT 1`)
+  await lap(a, 60, { track: spring, at: sun + 14 * HOUR }); const next = await lap(a, 61, { track: spring, at: mon + 14 * HOUR })
+  const make = (at, day) => a.ask(`${Q}makeDay`, { trackId: spring, from: at, date: day }), one = await make(sun, '2026-03-29'), two = await make(mon, '2026-03-30')
+  same('each of the two is a day of its own, and made again it is the same', [two.date, ids(two), two.id === one.id, (await make(mon, '2026-03-30')).id === two.id, (await make(sun + HOUR, '2026-03-29')).id === one.id], ['2026-03-30', [next], false, true, true])
+}
+
 // ---- fifty people and five hundred laps
 {
   const many = `day-${run}-many`, people = Array.from({ length: 49 }, (_, i) => `u-day${run}${i}`)
