@@ -313,6 +313,11 @@ export interface LapMedia {
   posterUrl: string | null
   /** Set when ready, and only then, by `post(id)`; a list may leave it out (null), and need not make it. */
   video: ClipVideo | null
+  /** Its driver's own, on a server that puts films away that nobody looks at (SRV-44): only the small one is left, or the cover. */
+  less?: 'small' | 'cover'
+  /** The same: what it comes to, and when, unless somebody watches it; and that its driver said it stays. */
+  leaves?: { to: 'small' | 'cover'; at: number }
+  kept?: true
 }
 export interface ClipFigures {
   bytes: number
@@ -335,7 +340,10 @@ export interface ClipVideo extends ClipFigures {
   next?: { url: string; at: number }
   /** Of the same: seconds between its key frames, which a quick drag goes by (clipSync.ts). */
   keyS?: number
+  /** The same film in few bytes, frame for frame (SRV-44, online/fit.ts); absent: there is none. */
+  small?: SmallFilm
 }
+export interface SmallFilm { url: string; bytes: number; width: number; height: number }
 /** What the author's page reports. The bytes go up once, with 'ready'; a poster may come before. */
 export type MediaUpdate =
   | { state: 'preparing'; poster?: Blob }

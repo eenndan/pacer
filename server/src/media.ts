@@ -1,6 +1,7 @@
 // Files: taken ahead of the question that uses them (PUT /api/blob), handed out by range to whoever may see what they belong to (GET /media/<key>).
 import { SocialError } from '../../web/src/social/contracts'
 import { Ctx, need, no, lost } from './ctx'
+import { looked } from './domains/laps/films'
 import { limit } from './limit'
 import { seesLap } from './see'
 import { sql } from './sql'
@@ -39,8 +40,8 @@ export const used = (key: string, by: string) => sql`UPDATE blobs SET used_by = 
 export const unused = (key: string) => sql`UPDATE blobs SET used_by = NULL, at = 0 WHERE key = ${key}`
 
 /** Whether the reader may have this file: their own, or that of a thing they may see. `used_by` is `lap:<id>`, `talk:<kind>:<id>`. */
-async function mayHave(c: Ctx, key: string): Promise<{ size: number; type: string } | null> {
-  const b = await c.one<{ size: number; type: string; user_id: string; used_by: string | null }>(sql`SELECT size, type, user_id, used_by FROM blobs WHERE key = ${key}`)
+async function mayHave(c: Ctx, key: string): Promise<{ size: number; type: string; used_by: string | null; seen_at: number | null } | null> {
+  const b = await c.one<{ size: number; type: string; user_id: string; used_by: string | null; seen_at: number | null }>(sql`SELECT size, type, user_id, used_by, CASE WHEN type = 'video/mp4' THEN (SELECT seen_at FROM films WHERE lap_id = substr(used_by, 5)) END AS seen_at FROM blobs WHERE key = ${key}`)
   if (!b) return null
   if (b.user_id === c.who) return b
   const [kind, what, id] = (b.used_by ?? '').split(':')
@@ -70,5 +71,6 @@ export async function media(c: Ctx, key: string): Promise<Response> {
   if (c.req.method === 'HEAD') return new Response(null, { status, headers })
   const o = await c.env.MEDIA.get(key, { range: { offset, length } })
   if (!o) throw lost('That file')
+  if (b.used_by) looked(c, b.used_by.slice(4), b.seen_at)
   return new Response(o.body, { status, headers })
 }

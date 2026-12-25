@@ -4,9 +4,9 @@
 .own-art { flex: none; width: 84px; height: 84px; display: grid; place-items: center; border-radius: var(--r-m); background: #0b0b0d; color: #b4b4bd; overflow: hidden; } .own-art > * { max-width: 100%; max-height: 100%; }
 .own-what { flex: 1; min-width: 0; } .own-what h2 { margin: 0; font-size: 14px; line-height: 18px; font-weight: 650; } .own-what h2 a { color: inherit; text-decoration: none; } .own-time { margin: 2px 0; } .own-what .k-meta { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .own-only { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg-2); white-space: nowrap; }
-.own-last > .k-btn { flex: none; min-height: 44px; } .own-last > .k-btn > svg:last-child { display: none; }
+.own-last > .k-btn { flex: none; min-height: 44px; } .own-last > .k-btn > svg { display: var(--own-a, block); } .own-last > .k-btn > svg:last-child { display: var(--own-b, none); }
 /* A friend's lap waits under it, with the page's one filled button (WEB-310): this one is the way on of its row then. */
-.fd-main:has(.wt) .own-last > .k-btn { gap: 2px; padding: 0 0 0 var(--s2); background: none; color: var(--fg); font-weight: 650; } .fd-main:has(.wt) .own-last > .k-btn > svg { display: none; } .fd-main:has(.wt) .own-last > .k-btn > svg:last-child { display: block; }
+.fd-main:has(.wt) .own-last > .k-btn { gap: 2px; padding: 0 0 0 var(--s2); background: none; color: var(--fg); font-weight: 650; } .fd-main:has(.wt) .own-last { --own-a: none; --own-b: block; }
 .own-recs { margin-bottom: var(--s5); } .own-recs > .k-head { display: flex; align-items: center; gap: var(--s3); margin: 0; } .own-recs > .k-head > .k-btn { margin-left: auto; } .own-recs > .k-meta { margin: var(--s1) 0 var(--s3); }
 .own-recs > ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
 .own-track { margin-top: var(--s5); } .own-track h3 { margin: 0 0 var(--s2); font-size: 17px; line-height: 22px; font-weight: 650; }
