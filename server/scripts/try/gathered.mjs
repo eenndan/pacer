@@ -3,7 +3,7 @@ import { as, done, ok } from '../client.mjs'
 
 const run = Date.now().toString(36), [amy, bob, nobody] = await Promise.all([as(`gather_${run}`), as(`gathe2_${run}`), as()])
 const [given, other] = (await nobody.ask('social/feed')).items, same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
-const draft = (n, more = {}) => ({ key: `gather-${n}-${run}`, track: { name: `Gathered ${n} ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
+const draft = (n, more = {}) => ({ key: `gather-${n}-${run}`, track: { name: `Gathered ${n} ${run}` }, lapTimeS: Math.round(given.trace.t.at(-1) * 1000) / 1000, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
 const open = await amy.ask('social/share', draft(1)), shut = await amy.ask('social/share', draft(2, { visibility: 'private' })), ids = [given.id, other.id, open.id, shut.id, 'nothing']
 const mine = await amy.ask('more/circle/telemetries', ids), theirs = await bob.ask('more/circle/telemetries', ids)
 ok('telemetries are what each is by itself', Object.keys(mine).length === 4 && (await Promise.all(Object.entries(mine).map(async ([id, t]) => same(t, await amy.ask('social/telemetry', id))))).every(Boolean))
