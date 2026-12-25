@@ -307,7 +307,7 @@ Where it differs on purpose:
 
 - *Nobody is invented*: no driver answers, likes or shares by themselves, and nothing it says is marked `sample`.
 - *A lap out of a file needs somebody signed in* (`importPost`: `signed-out`), as the copy is kept on the server and has to be someone's. Signed out it is `not-found`.
-- *Whom a file names is not a person here*: the name stands on the copy, for its keeper alone, and has no page, cannot be found, followed, muted, blocked or reported, and its handle is not kept from anybody. The link on that name says that the driver is not there.
+- *Whom a file names is not a person here*: the name stands on the copy, for its keeper alone, and has no page, cannot be found, followed, muted, blocked or reported, and its handle is not kept from anybody. Every answer marks them (SRV-20, `filedOf` in `server/src/dress.ts`): `byFile`, an id that begins with `f:` and a handle with `~`, which no account's can. Whoever signs up under the handle in the file is somebody else, and the copy and all that is about it stay as they were, its keeper's. The pages show the name without a link, with "From a file" beside it (`web/online/instead.mjs`).
 - *A video is looked into*: `setMedia` takes an MP4 in H.264 with the size and length it says, and a real JPEG, and nothing else. What such a file says of where, when or on what it was made is blanked in place: it is as long as it was, not the same byte for byte.
 - *The page sends a video behind itself* (`web/online/send.ts`): its `setMedia` is settled once the file is written down in the browser. The suite asks the server's.
 - *A clock ends with its lap*: the last sample of `trace` and `telemetry` is the lap time, to the millisecond.
