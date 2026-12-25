@@ -43,6 +43,19 @@ const colours = (page, sel) => page.evaluate((sel) => {
   }
   return most
 }, sel)
+/** What was saved last, a few MB at a time: a lap file has its video in it where that was made by then, and 26 MB as one list of numbers was more than
+ *  the browser hands over ("Execution context was destroyed", WEB-321). */
+const savedFile = async (page) => {
+  const parts = []
+  for (let at = 0; ; at += 4e6) {
+    const part = await page.evaluate(async (at) => {
+      const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile(), r = new FileReader()
+      return at >= f.size ? null : new Promise((ok, no) => { r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(r.error); r.readAsDataURL(f.slice(at, at + 4e6)) })
+    }, at)
+    if (part === null) return Buffer.concat(parts)
+    parts.push(Buffer.from(part, 'base64'))
+  }
+}
 const PICTURES = 'article canvas, article img, article video'
 const until = async (page, f, why, arg, ms = 20_000) => { await page.waitForFunction(f, arg, { timeout: ms, polling: 100 }).catch((e) => { throw new Error(`${why} (${e.message.split('\n')[0]})`) }) }
 const lapPicture = async (page) => {
@@ -321,6 +334,15 @@ const WALKS = {
     expect(heard === '#/compare/s156/s50', `the link is lost: ${heard}`)
     await page.waitForURL((u) => u.hash.startsWith('#/compare/s156/s50?'))
   },
+  // WEB-321: an address that brings the laps already on the table brings them without their telemetry: the page waited for it for good, with no corner
+  // and no loss. A link to a corner that comes while the laps load does the same: that is how `friend-several-laps` failed, one time in many.
+  'compare-same-laps-again': async ({ page, go, on }) => {
+    await go('#/compare/s1')
+    await page.waitForURL((u) => /^#\/compare\/[^/]+\/[^/?]+\?/.test(u.hash))
+    await on('button', 'C2').first().waitFor()
+    await go('#/compare/s1?p=c3')
+    await on('region', 'C3 in full').waitFor()
+  },
   // WEB-306: two friends' laps, level in C5, where Dan's was unlike six of his seven others: said in the headline, the list and at the corner, whichever
   // is the reference; every lap of both; and what each of them wrote, in the studio and where the review is written.
   'compare-one-off': async ({ page, go, on, step }) => {
@@ -379,7 +401,7 @@ const WALKS = {
     const save = sheet.getByRole('button', { name: /^Save file\s*\d+ [KM]B$/ })
     await save.click({ timeout: 40_000 })
     await sheet.getByText(/\.pacerlap, \d+/).waitFor()
-    const file = Buffer.from(await page.evaluate(async () => { const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile(); return [...new Uint8Array(await f.arrayBuffer())] }))
+    const file = await savedFile(page)
     step('at the friend')
     const other = await ctx.browser().newContext()
     try {
@@ -1261,7 +1283,7 @@ const WALKS = {
     await page.getByRole('dialog').getByRole('button', { name: /^Back up/ }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Back up', exact: true }).click()
     await on('heading', 'Backed up').waitFor()
-    const file = Buffer.from(await page.evaluate(async () => { const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile(); return [...new Uint8Array(await f.arrayBuffer())] }))
+    const file = await savedFile(page)
     const other = await ctx.browser().newContext()
     try {
       const p = await other.newPage(), box = p.getByRole('dialog')
@@ -1354,7 +1376,7 @@ const WALKS = {
     await page.getByRole('dialog').getByRole('button', { name: /^Back up/ }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Back up', exact: true }).click()
     await on('heading', 'Backed up').waitFor()
-    const file = Buffer.from(await page.evaluate(async () => { const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile(); return [...new Uint8Array(await f.arrayBuffer())] }))
+    const file = await savedFile(page)
     // Another browser: nothing is kept there.
     step('restore')
     const other = await ctx.browser().newContext()

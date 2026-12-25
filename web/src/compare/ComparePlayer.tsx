@@ -103,7 +103,7 @@ export interface ComparePlayerProps {
 
 const VIEWS = [['side', 'Side'], ['stack', 'Stack'], ['wipe', 'Wipe'], ['ghost', 'Ghost'], ['pip', 'PiP']] as const satisfies readonly (readonly [View & Sign, string])[]
 const RATES = [1, 0.5, 0.25] as const, RATE = { 1: '1×', 0.5: '½×', 0.25: '¼×' } as Record<number, string>
-const TOLD: Record<string, string> = { place: 'Both at the same place on the track', moment: 'Both start at once, at real speed: the quicker pulls away' }
+const TOLD: Record<string, string> = { place: 'Both at the same place on the track, give or take a few metres', moment: 'Both start at once, at real speed: the quicker pulls away' }
 const WHOLE: Span = [0, 1], NONE: readonly never[] = []
 const KEPT = 'pacer.compare.view'
 const IDLE_MS = 2000, PRESS_MS = 320, SLIP = 7, SEAM_PX = 32
