@@ -487,7 +487,8 @@ const WALKS = {
     await on('button', /^All 3/).click()
     step('three films')
     await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => x.readyState >= 3) }, 'no three films', null, 150_000)
-    await on('button', 'Play').first().click()
+    // Come to slowly, they play by themselves already (WEB-329).
+    if (!(await page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].some((x) => !x.paused)))) await on('button', 'Play').first().click()
     await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => !x.paused && x.currentTime > 1.5) }, 'not all three play', null, 60_000)
     const at = await page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((x) => x.currentTime))
     expect(Math.max(...at) - Math.min(...at) < 0.6, `the three are at ${at.map((t) => t.toFixed(2))} s`)
