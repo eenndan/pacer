@@ -39,7 +39,8 @@ function checked(c: Ctx, v: unknown) {
   const setup = d.setup === undefined ? undefined : changed(undefined, d.setup, true), t = d.track as unknown
   if (!isObject(t) || Object.keys(t).length !== 1 || (typeof t.id !== 'string' && typeof t.name !== 'string')) throw no('Say which track it is.')
   const name = typeof t.name === 'string' ? typed(t.name, TRACK_NAME_MAX) : undefined
-  if (name === '') throw no('Give the new track a name.')
+  // What the page that stays on one's own machine calls a track nobody named (one's own laps come with it, private): no name for everybody.
+  if (name === '' || (name && d.visibility !== 'private' && /^(my|unnamed) track( \d+)?$/i.test(name))) throw no('Give the new track a name.')
   return { lap, session, setup, key: d.key, track: name === undefined ? { id: t.id as string } : { name }, caption: typed(d.caption, CAPTION_MAX), video: !!d.video, demo: !!d.demo }
 }
 export const outlineOf = (t: LapTrace): [number, number][] => t.x.slice(0, -1).map((x, i) => [x, t.y[i]!])
