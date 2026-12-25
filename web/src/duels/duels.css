@@ -70,7 +70,7 @@
 @media (max-width: 900px) { .du-body { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 767px) {
   .du-stage { margin-inline: calc(-1 * var(--gutter)); border-radius: 0; } .du-page .du-arena { height: 400px; } .du-page .du-half-in { padding-block: var(--s4); } .du-page .s0 > .du-half-in { padding-left: var(--s3); } .du-page .s1 > .du-half-in { padding-right: var(--s3); } .du-page .du-name { font-size: 16px; line-height: 20px; } .du-page .du-big.time { font-size: clamp(30px, 9vw, 40px); line-height: 1.1; } .du-page .du-big { font-size: 76px; }
-  .du-lead strong { font-size: 22px; line-height: 28px; } .du-acts .k-btn { flex: 1 1 40%; } .du-race { margin-inline: calc(-1 * var(--gutter)); border-radius: 0; } .du-race-map { height: 330px; } .du-list-top .k-chip { display: none; }
+  .du-lead strong { font-size: 22px; line-height: 28px; } .du-acts .k-btn { flex: 1 1 40%; } .du-race { margin-inline: calc(-1 * var(--gutter)); border-radius: 0; } .du-race-map { height: 330px; }
 }
 @media (prefers-reduced-motion: reduce) { .du-vs { animation: none; } .du-strip-row button i { transition: none; } }
 @media (forced-colors: active) { .du-arena, .du-strip-row i { forced-color-adjust: none; } }

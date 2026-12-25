@@ -130,7 +130,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       const had = demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : listSessions().then((all) => !!homeOf(all, m.session.key, refsOf(chapters)))
       onSessionReady(m.session)
       // WEB-288: one read for a friend's lap goes to it, and lands on no page of its own before.
-      void Promise.all([import('./Debrief'), had, toFriend(m.session, !!demo)]).then(([d, is, friend]) => { if (friend === true) return; if (!is) d.land(m.session); if (friend) friend() }).catch((e) => console.warn('[debrief]', e))
+      void Promise.all([import('./Debrief'), had, toFriend(m.session, !!demo)]).then(([d, is, friend]) => { d.place(m.session); if (friend === true) return; if (!is) d.land(m.session); if (friend) friend() }).catch((e) => console.warn('[debrief]', e))
       // WEB-54: lines this recording was given before (its Recent record): drawn, then timed.
       if (!demo && !m.session.videoOnly) restoreSectors(m.session, chapters)
       // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session, nor

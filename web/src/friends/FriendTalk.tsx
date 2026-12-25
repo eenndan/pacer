@@ -25,6 +25,7 @@ import { soundOf } from '../talk/keep'
 import { dayAgo, faceOf } from './faces'
 import { and } from './names'
 import { TALKS, isMe, othersIn, talk, turnSound, type KeptSaid, type KeptTalk, type KeptTurn } from './talks'
+import { saySent, wentWords } from './went'
 import './friendTalk.css'
 
 interface Step { t: KeptTurn; who: User; me: boolean; to: string; lap: LapPost | null; before: LapPost | null }
@@ -66,17 +67,18 @@ function Turn({ s }: { s: Step }) {
 }
 function Yours({ is }: { is: Told }) {
   // One's own lap first, where it is one of the two: it is sent as one's own.
-  const { k, others, pair, theirs, own, mine } = is, whom = and(others), spoken = [...pair ?? []].sort((a, b) => Number(!!b.mine) - Number(!!a.mine))
+  const { k, others, pair, theirs, own, mine } = is, out = k.turns.at(-1)?.out, asks = mine && out !== 'sent', whom = and(others), spoken = [...pair ?? []].sort((a, b) => Number(!!b.mine) - Number(!!a.mine))
   const bad = (e: unknown) => toast(lineOf(e), { bad: true }), send = (e: MouseEvent, withLap: boolean) => {
     const from = e.currentTarget as HTMLElement
     void import('./SendFriend').then(async (m) => void await (withLap && own ? m.sendSlots(from, [own], 0, theirs, k) : m.openSendFriend(from, { post: spoken[0] ?? theirs!, vs: spoken[1] ?? null, analysis: null, talk: k }))).catch(bad)
   }
   return (
     <section class="ft-turn ft-yours" aria-label={mine ? 'Their turn' : 'Your turn'}>
-      <span class="ft-mark"><Icon name={mine ? 'clock' : 'chat-circle'} size={32} /></span>
-      <h1 tabIndex={-1}>{mine ? `Waiting for ${whom || 'an answer'}` : 'Your turn'}</h1>
-      <p class="k-meta">{mine ? 'Their answer comes as a file. Open it here.' : `Your answer is a file for ${whom || 'your friend'}, which you send yourself.`}</p>
+      <span class="ft-mark"><Icon name={asks ? 'file-arrow-up' : mine ? 'clock' : 'chat-circle'} size={32} /></span>
+      <h1 tabIndex={-1}>{asks ? wentWords(whom || 'your friend', out) : mine ? `Waiting for ${whom || 'an answer'}` : 'Your turn'}</h1>
+      <p class="k-meta">{asks ? 'By mail or any messenger: Pacer sends nothing itself.' : mine ? 'Their answer comes as a file. Open it here.' : `Your answer is a file for ${whom || 'your friend'}, which you send yourself.`}</p>
       <div class="ft-ways">
+        {asks ? <button type="button" class="k-btn big primary" onClick={() => void saySent([k]).catch(bad)}><Icon name="check" size={20} />Yes, sent</button> : null}
         {own && theirs ? <button type="button" class={`k-btn big ${mine ? '' : 'primary'}`} onClick={(e) => send(e, true)}><Icon name="arrows-left-right" size={20} />Answer with my lap</button> : null}
         {pair ? <a class={`k-btn big ${mine || own ? '' : 'primary'}`} href={`${to.compare(pair[1].id, pair[0].id)}?talk`}><Icon name="microphone" size={20} />Talk over it</a> : null}
         {pair ? <a class="k-btn big" href={composeHref({ a: pair[0].id, b: pair[1].id })}><Icon name="pencil-simple" size={20} />Write notes</a> : null}

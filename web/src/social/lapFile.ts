@@ -216,6 +216,8 @@ async function tracksOf(b: Blob): Promise<string[]> {
   const m = await moovOf(b)
   return m ? [...new TextDecoder('latin1').decode(await b.slice(m.at, m.at + m.size).arrayBuffer()).matchAll(/hdlr[^]{8}([^]{4})/g)].map((x) => x[1]!) : []
 }
+/** Whether a clip has a sound: said on the sheet (WEB-308). */
+export const heard = async (clip: Blob): Promise<boolean> => (await tracksOf(clip)).includes('soun')
 /** The clip without the moment it was made (WEB-235), which an MP4 says of itself, of each track and of its media: the sheet promises no more
  *  than the day of sending. As long as it was; 0 is the format's "not said". */
 export async function undated(clip: Blob): Promise<Blob> {
