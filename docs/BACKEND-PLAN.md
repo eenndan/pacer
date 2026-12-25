@@ -55,12 +55,13 @@ Start it: `cd server && npm install && npm run dev`, then http://localhost:8787.
 | Best times, saved tracks, corners in focus | the same |
 | Laps of the app before the server that are not brought yet, with telemetry and clips | the same, or `pacer` while they are nobody's; OPFS `clips/` |
 | Settings, also those below | localStorage |
-| Marks on videos without telemetry, line-ups of two pictures, Compare's recent ones, panel sizes | localStorage; line-ups and panel sizes are in the file, as settings |
+| Marks on videos without telemetry, line-ups of two pictures, Compare's recent ones, panel sizes | localStorage; the marks, line-ups and panel sizes are in the file |
 | A talk or a video not sent yet, the last answers for when there is no line, recent searches | IndexedDB; for a day, or until it is sent |
 | Finished exports | the disk, where the person put them; nothing is kept of them |
 
 **Follows the account** (`server/src/follows.ts` names every field and its shape; anything else is refused): a collection a kind in `kept`, a record a field `{ id, ver, v }`,
 so the later word wins for each field by itself. It is live to open pages, in "Take everything out" (`records`), and gone with the account.
+A page says whose records it sends or asks for, and the server refuses once another person has signed in at that browser: what was on its way waits for its owner.
 
 | kind | fields |
 |---|---|
