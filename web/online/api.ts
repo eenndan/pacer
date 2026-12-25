@@ -2,7 +2,9 @@
 import { SocialError, type LapFiles, type SharedLap, type SocialApi } from '../src/social/contracts'
 import { tellGone } from '../src/social/gone'
 import { listen } from './live'
+import './mine'
 import { onWho, setWho } from './seen'
+import { swap } from './swap'
 import { ask } from './wire'
 import { bestAt, telemetry } from './gather'
 
@@ -34,8 +36,10 @@ export const api = new Proxy({} as SocialApi, {
   } : undefined),
 })
 /** Nobody is signed in any more: the page begins anew, so that nothing it held of that person is left in it. It never answers. */
-export function clean(hash: string): Promise<never> {
+export async function clean(hash: string, then?: () => Promise<void>): Promise<never> {
   setWho('')
+  try { swap('') } catch { /* storage off */ }
+  await then?.().catch((e: unknown) => console.warn('[clean]', e))
   location.hash = hash
   location.reload()
   return new Promise(() => {})
