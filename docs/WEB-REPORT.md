@@ -1,11 +1,11 @@
 # Pacer on the web — the status report
 
-As of 2026-12-24, `web/main` at a61fceb5. What the browser app (`web/`, owner ruling WEB-1 in
+As of 2026-12-25, `web/main` at 17ff7942. What the browser app (`web/`, owner ruling WEB-1 in
 [DECISIONS.md](DECISIONS.md)) does, what of it is proven, and what is not. Each figure names its pull
 request, file or run. Figures from the owner's recording are counts, differences and timings only.
 
-**Which parts are of today.** This first section and "The checks today" describe the app after the redesign of
-2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 299). Everything from "Budgets" on was measured
+**Which parts are of today.** This first section, "The checks today" and "Long use and smoothness" (2026-12-25) describe the app after the redesign of
+2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 311). Everything from "Budgets" on was measured
 before it, on the builds it names, and has not been measured again.
 
 ## In one screen
@@ -18,9 +18,10 @@ and a list of where the time goes that loops each corner. A comparison can be po
 short clip with pauses at corners (#1253, #1304), or talked over: the voice and what was done while talking, replayed (#1277, #1292).
 Two to four films play together (#1304); each can stand where its own driver starts braking (#1315); laps without film are driven on a
 large map (#1323); a film without telemetry is lined up by hand and gives times only (#1320). A corner shows whether the other driver
-always does that (#1317), and up to three corners go on a card for the next session (#1325). Clubs have telemetry
+always does that (#1317) and says so where the lap compared was a one-off there (#1341), and up to three corners go on a card for the
+next session (#1325), with the driver's usual and best time (#1345). Clubs have telemetry
 days (#1283). Friends exchange laps as files (`#/friends`): an answer carries the talk so far (#1331), and the app says a file was made, never that
-it was sent (#1322). Of the 27 desktop functions once missing and 26 hidden, all are
+it was sent (#1322); what a file holds is read back from what was packed (#1343). Of the 27 desktop functions once missing and 26 hidden, all are
 there, an overlay alone only as pictures (#1281). The other drivers are invented
 sample content. **There is no backend and no account, nothing is uploaded, and nothing is deployed.**
 
@@ -43,10 +44,12 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
   moved by 0.44 s at p90 on that recording; it moves by 0.11 s since #1298.
 - A cancelled export lets go of its file in 10 ms, also with a stuck worker (7.0 s before #1293).
 - With a season of synthetic data, at 4x CPU slowdown: Me opens in 398 ms (1,019 before), the lap picker in 370 (505) (#1290).
-- 52 walks through the pages in Chrome (`npm run smoke`), with no request beyond the page's own address.
+- 55 walks through the pages in Chrome (`npm run smoke`), with no request beyond the page's own address.
 - Neighbouring parts told together: under 1 % of 53,509 synthetic pairs of equal laps get one (WEB-290.1). Its size is less sure: truly under
   half of what is told in 4 to 6 % of cases with a good clock, 16 to 25 % with a poor one.
-- Sizes: first load 229.9 of 230 KB, the largest later step 95.8 of 96 (#1334): there is no room left in either.
+- A pass told to be unusual for its driver (WEB-306.1): among equal synthetic laps wrongly told in at most 7 of 1,797; a planted 0.6 s
+  one-off is found every time with a good clock and in 27 % with the poorest, so no line does not mean there is nothing.
+- Sizes: first load 229.4 of 230 KB, the largest later step 94.6 of 96 (#1345): little room in either. All code together may be 1640 KB (#1342).
 - Long use: 15 mixed rounds with a recording open end at 2,535 page nodes, as they were at round 4 (#1271).
 
 **Not proven**
@@ -71,12 +74,77 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
 | command | what | how long |
 |---|---|---|
 | `npm run check` | the calculations, the changelog's rules, 19 parts | 10 to 40 s |
-| `npm run smoke` | 52 walks through the pages, by role and visible name | 2 to 4 min |
+| `npm run smoke` | 55 walks through the pages, by role and visible name | 2 to 4 min |
 | `npm run size` | what the first load, a later step and a worker weigh, gzipped, against `budgets.json` | seconds |
 | `npm run edge` | 28 cases of odd files, storage, updates and exports, of 242 before (#1246 says why each went) | minutes |
 
 GitHub runs them on every push to `web/main`, but for three exports that need a Mac: `npm run edge -- --only
 export-no-room,sw-old-deploy-export,compare-export`, with `PACER_PYTHON` and `PACER_FFMPEG` set to the desktop app's env.
+
+## Long use and smoothness
+
+Measured 2026-12-25 for WEB-312: production builds in headless Chrome 159 on the M3 Pro, one browser at a time, synthetic data only, the
+Mac at load 2 to 12 beside other work (to 19 for the first figures of scrubbing, which were taken again at 3). "4×" is Chrome's CPU slowdown of the page; it does not slow
+workers. Before this the report had such figures for one or two films only ("play with the bars on screen", "two shared videos side by
+side", below).
+
+**Memory**, on `#/about` after each round, after a forced collection. 15 rounds of each, then 60 (30 of the talk). All but the last row on the build before the fix.
+
+| a round | JS heap, MB: round 1, 20, 60 | page nodes: 20, 60 | listeners: 20, 60 |
+|---|---|---|---|
+| Compare, two films | 9.3, 11.2, 11.9 | 2,163, 2,163 | 317, 317 |
+| Compare, three films | 9.9, 12.1, 12.6 | 2,661, 2,661 | 318, 318 |
+| Compare, four films | 10.2, 12.4, 12.9 | 3,193, 3,193 | 321, 321 |
+| three films started together at three parts of the lap | 10.9, 13.2, 14.0 | 3,009, 3,010 | 330, 330 |
+| each at their own brake point | 11.0, 13.5, 14.1 | 3,438, 3,438 | 357, 355 |
+| laps without film on the large map, and raced | 9.7, 12.0, 12.5 | 2,134, 2,132 | 324, 324 |
+| a plain film: marked by hand once, then opened and played again | 13.7, 15.8, 16.3 | 3,160, 3,160 | 705, 705 |
+| a talk recorded (a tone) and played; rounds 1, 20, 30 | 10.3, 12.2, 12.5 | 2,195, 2,195 | 339, 339 |
+| the send sheet | 13.8, 16.4, 17.0 | 2,823, 2,848 | 713, 713 |
+| a friend's file, two in turn | 11.3, 14.3, 15.1 | 2,127, 2,127 | 364, 364 |
+| the session card, seen as a sample driver, before the fix | **19.9, 38.1, 75.9** | 825, 855 | 271, 317 |
+| the same, after it | 17.5, 17.7, 18.0 | 826, 854 | 244, 242 |
+
+- **One leak, fixed.** Each time a sample driver drove a lap for a duel, a second local store was made with the whole sample in it, and its
+  listeners on the window were never let go: 0.95 MB of heap and 1.5 MB of buffers a round, straight through 60 rounds (buffers 12.8 to
+  101.7 MB; after the fix 8.9 to 4.9). It is not the card's: Explore grew alike. It came at every page only when the app is read as a sample driver
+  (`?social-as=`), whose own duel was driven anew at each look. For everybody else, by the code, it was one copy for each lap a rival
+  drives, two to a duel at most; that case was not measured.
+- **Caches with a limit.** Track pictures: 48 at most (the send sheet and the card add one a round and stop there). The sample's films, one
+  to a lap; the last 16 comparisons. Blob addresses, workers (at most 4, two of them for the sample's films) and `<video>`s
+  stay level; none of the videos left behind had a film loaded, but for the open recording's own two.
+- **What still climbs**, 0.01 to 0.02 MB a round from round 20 on, is not the app's data: two heap snapshots 12 rounds apart (the plain film, the send sheet,
+  a friend's file) hold compiled code, media queries, the browser's own performance entries and history. No page content among it but the pictures above.
+- WebGL: no context is left on the page; the sample's films are drawn in workers, whose inside was not counted.
+
+**Smoothness.** Sample films, 1280 × 720 at 30 a second, whole before they are watched. No task over 50 ms while they play, are dragged or change corner.
+
+| | 1440 × 900 | at 4× | 390 × 844 | at 4× |
+|---|---|---|---|---|
+| two films, 8 s: frames drawn a second; dropped | 30.0 and 30.5; 0 and 2 | 30.0 and 30.3; 0 and 5 | 30.0 and 30.5; 0 and 2 | 30.0 and 30.3; 0 and 5 |
+| four films, 8 s: the same | 30.0 to 41.2; 0 | 30.0 to 41.0; 0 | 30.0 to 41.2; 0 | 30.0 to 41.2; 0 |
+| dragging the bar, two / four films: page frames a second | 59.7 / 59.9 | 60.0 / 59.8 | 59.8 / 59.9 | 60.0 / 59.8 |
+| 16 corners in turn, two / four films: page frames a second | 48.9 / 54.8 | 43.9 / 49.2 | 58.6 / 57.2 | 55.4 / 55.2 |
+| the longest from a press on a corner to the next picture, ms | 88 / 64 | 80 / 80 | 32 / 48 | 72 / 48 |
+| Compare pressed on Home, first time: figures; first picture; both films, ms | 77; 142; 224 | 222; 418; 562 | 74; 109; 192 | 205; 312; 422 |
+| the same again | 47; 47; 83 | 66; 66; 207 | 48; 48; 81 | 59; 59; 143 |
+
+The fourth film draws 41 a second because its lap is slower and runs at 1.37× to stay level. A jump to a corner drops less than one frame of a film on average.
+While two films play, the page's own frames came at 41 to 42 a second, at 1× as at 4×. That is this headless Chrome's pacing, not the page's work: an
+empty page with one film gave 30, and the studio with four 60. The opening times are medians of 5; at 4×, 13 tasks
+over 50 ms in 20 openings, 71 ms at most; none at 1×.
+
+**The debrief of a long recording**: 24 laps in three chapters, 2.4 GB, 1080p H.264, each a fresh browser, medians of 5 (slowest).
+
+| from the last read to, ms | 1440 × 900 | at 4× | 390 × 844 | at 4× |
+|---|---|---|---|---|
+| the laps are there | 137 (138) | 139 (147) | 136 (138) | 138 (139) |
+| the best lap drawn: its first picture | 216 (223) | 459 (510) | 207 (209) | 383 (389) |
+| the film's first frame | 298 (461) | 783 (803) | 290 (293) | 655 (678) |
+
+The files are read 125 ms after the drop (186 at 4×). One or two tasks over 50 ms at 4×, 87 ms at most; none at 1×.
+
+Not measured: a visible window or a real phone, Safari and Firefox, a real recording, films of 4K or 60 frames a second in the studio, memory in one tab over hours.
 
 ## Budgets
 

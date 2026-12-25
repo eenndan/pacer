@@ -226,10 +226,12 @@ export class LocalApi implements SocialApi {
   private readonly count: number
   /** The laps this reader was ever told of, as last seen: what a page has of one may be no more than its id and its time (WEB-142). */
   private readonly known = new Map<string, LapPost>()
-  constructor(latencyMs = 0, count = POSTS, as: string | null = null) {
+  /** `stays`: false for one made to share a single lap (duels/drive.ts). What listens is never let go, and the whole sample with it, some 3 MB (WEB-312). */
+  constructor(latencyMs = 0, count = POSTS, as: string | null = null, stays = true) {
     this.latencyMs = latencyMs
     this.count = count
     this.as = as
+    if (!stays) return
     tabs?.addEventListener('message', (e: MessageEvent<string[]>) => this.took(e.data, false))
     // A page brought back, from behind another or from the history, may have been told nothing meanwhile: it looks (WEB-156). Not on a server.
     for (const back of ['visibilitychange', 'pageshow']) globalThis.addEventListener?.(back, () => { if (this.made && !document.hidden) void this.state().catch(() => {}) })
