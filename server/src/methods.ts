@@ -11,6 +11,7 @@ export const SOCIAL = {
 export const COMMUNITY = {
   analyses: { analysis: 'reads', analyses: 'reads', postAnalysis: 'writes', editAnalysis: 'writes', removeAnalysis: 'writes', likeAnalysis: 'writes', answersTo: 'reads', analysisComments: 'reads', commentAnalysis: 'writes' },
   collections: { collections: 'reads', collectionOf: 'reads', putCollection: 'writes', removeCollection: 'writes', collect: 'writes' },
+  days: { days: 'reads', day: 'reads', makeDay: 'writes', joinDay: 'writes', askToDay: 'writes', dayLink: 'writes', putInDay: 'writes', dayTalk: 'reads', sayInDay: 'writes', unsayInDay: 'writes' },
   duels: { duels: 'reads', duel: 'reads', askDuel: 'writes', answerDuel: 'writes', dropDuel: 'writes', grounds: 'reads', duelTalk: 'reads', sayInDuel: 'writes' },
   messages: { threads: 'reads', thread: 'reads', messages: 'reads', startThread: 'writes', send: 'writes', reactToMessage: 'writes', readThread: 'writes', muteThread: 'writes', leaveThread: 'writes', answerRequest: 'writes', unreadThreads: 'reads', writing: 'reads', typing: 'writes' },
   places: { placeReactions: 'reads', reactAt: 'writes', commentsAt: 'reads', commentAt: 'writes', reactToComment: 'writes', markAnswered: 'writes' },
@@ -26,5 +27,5 @@ export const MORE = {
   kept: { since: 'reads', put: 'writes' },
   requests: { fresh: 'reads', looked: 'writes' },
   undo: { unsend: 'writes', resend: 'writes', removeReview: 'writes', restoreReview: 'writes' },
-  staff: { reports: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', ban: 'writes' },
+  staff: { reports: 'reads', health: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', ban: 'writes' },
 } as const

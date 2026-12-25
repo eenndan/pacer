@@ -9,7 +9,7 @@ import { CONDITIONS, CORNERS_MAX, VEHICLE_CLASSES, VISIBILITIES } from '../socia
 import { plainText } from '../social/outside'
 import { readTalk } from '../talk/clock'
 import type { Dump, Kept } from './store'
-import { CLUB_NOTE_MAX, DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
+import { CLUB_NOTE_MAX, DAY_WORDS_MAX, DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
 
 type Obj = Record<string, unknown>
 type Of = (v: unknown) => unknown
@@ -69,6 +69,7 @@ export const SHAPES: Record<string, Of> = {
   duels: (v) => { const { drove, ...k } = of({ id, by: id, to: id, trackId: id, vehicleClass: one(...VEHICLE_CLASSES), 'conditions?': one(...CONDITIONS), format: one(...DUEL_FORMATS), days: one(...DUEL_DAYS), askedAt: at, 'answer?': of({ at, yes: one(true, false) }), 'drove?': int(0, 1000),
     'result?': of({ from: side, to: side, scores: score, starts: score, 'winner?': one('from', 'to', 'level'), 'corners?': of({ from: int(0, CORNERS_MAX), to: int(0, CORNERS_MAX), level: int(0, CORNERS_MAX) }) }) })(v) as Obj; return k.result && drove !== undefined ? { ...k, drove } : k },
   'duel-talk': of({ ...said, duelId: id, text: text(500, 1) }),
+  days: of({ ...said, trackId: id, from: at }), 'day-asks': of({ ...said, day: id, user: id }), 'day-laps': of({ ...said, day: id, lap: id, within: one(true, false) }), 'day-words': of({ ...said, day: id, text: text(DAY_WORDS_MAX, 1) }),
   'club-days': of({ ...said, club: id, day: (v) => (typeof v === 'string' && meetOf(v) ? id(v) : no()), 'title?': text(TITLE_MAX, 1) }), 'club-corners': of({ ...said, club: id, week: int(0, 1e5), track: id, vehicleClass: one(...VEHICLE_CLASSES), corner }),
   'club-notes': of({ ...said, club: id, track: id, vehicleClass: one(...VEHICLE_CLASSES), corner, text: text(CLUB_NOTE_MAX, 1) }), 'club-guests': of({ ...said, club: id, user: id }), 'club-covers': of({ ...said, track: id }),
   guesses: of({ id, by: id, week: int(0, 1e5), a: id, b: id, quicker: one('a', 'b'), corner: int(0, CORNERS_MAX) }),

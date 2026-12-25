@@ -12,6 +12,7 @@ import { lapClicked, refHint } from './keys'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
 import type { Lap, Session } from '../contracts'
+import { ownTime } from '../analysis/ownLaps'
 import './lapTable.css'
 import { about, gapTo, kmh, lapTime, U } from './format'
 import { useLapCols } from './lapColumns'
@@ -48,7 +49,8 @@ export function LapTable(props: { session: Session }) {
   // set them on this table's cells
   const slow = est ? undefined : s.stats?.slow, notes = new Map(slow?.notes.map((n) => [n[0], n]))
   const sCols = S ? Array.from({ length: S.cols }, (_, i) => i) : []
-  const wide = (est ? 3 : 5) + sCols.length + +cols.dist + +cols.entry
+  const own = !est && !!s.raw.logger?.own?.laps.length   // SRV-41: the logger's own timer had laps too
+  const wide = (est ? 3 : 5) + +own + sCols.length + +cols.dist + +cols.entry
   const body = useRef<HTMLTableSectionElement>(null)
   const boxRef = useRef<HTMLElement>(null)
 
@@ -101,6 +103,7 @@ export function LapTable(props: { session: Session }) {
             <th scope="col" data-col="0">Lap</th>
             <th scope="col" data-col="1">Time</th>
             <th scope="col" data-col="2">To best</th>
+            {own ? <th scope="col" key="own" title="What the logger's own timer made of this lap, at its own line. Bests, gaps and Compare go by Pacer's times">Logger's</th> : null}
             {sCols.map((i) => <th scope="col" class="s" key={`s${i}`} data-col={3 + i}>S{i + 1}</th>)}
             {cols.dist ? <th scope="col" key="dist" data-col="100">Dist {U.dist}</th> : null}
             {cols.entry ? <th scope="col" key="entry" data-col="101">Entry</th> : null}
@@ -155,6 +158,7 @@ export function LapTable(props: { session: Session }) {
                   <span class="t">{dot < 0 ? time : <>{time.slice(0, dot)}<small>{time.slice(dot)}</small></>}</span>
                 </td>
                 <td class="num gap">{l.valid ? about(d, est) : 'invalid'}</td>
+                {own ? <td key="own" class="num plain">{ownTime(s, l) ?? '—'}</td> : null}
                 {sCols.map((k) => {
                   const t = S!.byN[l.n]?.[k] ?? '', best = t.endsWith('★')
                   return <td key={`s${k}`} class={best ? 'num s sbest' : 'num s'} data-k={`s${k}`}>{t ? <span>{t}</span> : null}</td>

@@ -91,6 +91,11 @@
   :root[data-big] .cmp[data-phone] .cmp-stage[data-n="2"][data-view=stack] .cmp-delta { left: auto; right: 8px; translate: none; transform: none; top: auto; bottom: calc(50% + 6px); }
 }
 
+/* A row of a board on any phone: the time under the name, which else is left a few pixels where the letters are a little wider (GitHub's Linux). */
+@media (max-width: 20rem) {
+  :root[data-big] .bd-row { grid-template-columns: 26px 40px minmax(0, 1fr) 20px; } :root[data-big] .bd-row .bd-fig { grid-column: 3; grid-row: 2; align-items: flex-start; }
+}
+
 /* ---- a phone with the text at nearly twice its size: one thing beside another becomes one under another ---- */
 @media (max-width: 14rem) {
   :root[data-big] :is(.rcds, .trks, .lm-ranks, .lm-sectors) { grid-template-columns: minmax(0, 1fr); }
@@ -98,7 +103,6 @@
   :root[data-big] .bd-podium { grid-template-columns: minmax(0, 1fr); row-gap: 28px; } :root[data-big] .bd-podium li:nth-child(1) { order: 0; }
   :root[data-big] .an-drivers { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   :root[data-big] .vs2-duel { grid-template-columns: minmax(0, 1fr); justify-items: start; } :root[data-big] .vs2-side.b { align-items: flex-start; text-align: left; }
-  :root[data-big] .bd-row { grid-template-columns: 26px 40px minmax(0, 1fr) 20px; } :root[data-big] .bd-row .bd-fig { grid-column: 3; grid-row: 2; align-items: flex-start; }
   :root[data-big] .cb-day .bd-art { aspect-ratio: auto; height: 260px; } :root[data-big] .cmp-tick > span { font-size: 9px; } :root[data-big] .an-start { font-size: 12px; padding-inline: 12px; }
   :root[data-big] .big .cv-side .k-time { font-size: 18px; } :root[data-big] .cs-lap .fig .k-time { font-size: 11px; } :root[data-big] .vs2 > header { gap: 4px; } :root[data-big] .vs2-face b { font-size: 13px; } :root[data-big] .w-tabs { gap: 12px; } :root[data-big] .w-tabs button { font-size: 13px; }
   :root[data-big] .main[data-mini] .slot-video:not(.fs) .fs-read { top: 8px !important; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-lap { font-size: 9px; line-height: 14px; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-big { font-size: 15px; line-height: 20px; }

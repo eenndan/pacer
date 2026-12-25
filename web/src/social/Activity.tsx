@@ -105,7 +105,7 @@ function One(props: { row: Row; now: number; made: boolean; fresh: boolean; lap?
         <span class={`ac-badge ${look.tone}`} aria-hidden="true"><Icon name={look.icon} size={11} fill /></span>
       </a>
       <a class="ac-what" href={hrefFor(row)}>
-        <span><b>{look.own ? 'You' : i.who.name}</b>{who.length === 2 ? <> and <b>{who[1]!.name}</b></> : two ? <> and <b>{who.length - 1} others</b></> : null}{row.kind === 'rival' ? '' : ' '}{look.text(row)}</span>
+        <span><b>{look.own || (row.kind === 'day' && i.text === 'over') ? 'You' : i.who.name}</b>{who.length === 2 ? <> and <b>{who[1]!.name}</b></> : two ? <> and <b>{who.length - 1} others</b></> : null}{row.kind === 'rival' ? '' : ' '}{look.text(row)}</span>
         <time dateTime={new Date(row.at).toISOString()} title={when(row.at)}>{ago(row.at, props.now)}{props.made ? ' · Sample' : ''}</time>
       </a>
       {row.kind === 'follow' ? <button type="button" class={`k-btn small ${props.followed ? '' : 'ac-strong'}`} aria-pressed={props.followed} aria-label={`Follow ${i.who.name}`} onClick={press}>{props.followed ? 'Following' : 'Follow'}</button>
