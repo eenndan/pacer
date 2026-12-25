@@ -3,6 +3,7 @@ import { stretchLevel } from '../compare/say'
 import { useEffect, useMemo, useRef } from 'preact/hooks'
 import type { MutableRef } from 'preact/hooks'
 import type { RefObject } from 'preact'
+import { lapLevel, ownLevel } from '../compare/level'
 import ComparePlayer, { type Pin } from '../compare/ComparePlayer'
 import { chartHands, drawCharts, drawCursor, layoutChart, type ChartLayout, type ChartModel } from '../compare/chartDraw'
 import { drawDots, drawQuickMap, partAt, viewOf, type MapAt, type MapModel } from '../compare/mapDraw'
@@ -53,7 +54,7 @@ export function Stage(props: { laps: Laps; window: Span; lit: number | null; pin
   const drawn = <div class="rs-map" onClick={press}><canvas ref={m.still} role="img" aria-label="The track: who is quicker where, and what the lap loses in each corner" /><canvas ref={m.moving} aria-hidden="true" /></div>
   return (
     <div class={`rs ${film && !half ? 'film' : ''}`}>
-      <div class="rs-player"><ComparePlayer a={laps.a.clip || (film && !half) ? laps.a : { ...laps.a, empty: drawn }} b={half && laps.b && !laps.b.clip ? { ...laps.b, empty: drawn } : laps.b} sync={sync as MutableRef<CompareEngine | null>} onPlace={moved} window={window} onWindow={props.onWindow} marks={laps.marks} pins={props.pins} onPin={(p) => props.onPin?.(p.id)} focus={0} levelHere={laps.vs && window ? stretchLevel(laps.answer, window, 0, 1) : undefined} level={laps.vs && laps.vs.author.id === laps.lap.author.id ? 0 : undefined} hotkeys /></div>
+      <div class="rs-player"><ComparePlayer a={laps.a.clip || (film && !half) ? laps.a : { ...laps.a, empty: drawn }} b={half && laps.b && !laps.b.clip ? { ...laps.b, empty: drawn } : laps.b} sync={sync as MutableRef<CompareEngine | null>} onPlace={moved} window={window} onWindow={props.onWindow} marks={laps.marks} pins={props.pins} onPin={(p) => props.onPin?.(p.id)} focus={0} levelHere={laps.vs && window ? stretchLevel(laps.answer, window, 0, 1) : undefined} level={(laps.vs?.author.id === laps.lap.author.id ? ownLevel : lapLevel)(laps.lap, laps.vs)} hotkeys /></div>
       <div class="rs-data">{film && !half ? drawn : null}<div class="rs-chart" ref={chart}><canvas ref={c.still} role="img" aria-label="Gap and speed along the lap" /><canvas ref={c.moving} aria-hidden="true" /></div></div>
     </div>
   )

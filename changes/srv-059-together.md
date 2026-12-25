@@ -5,3 +5,5 @@
 - Web: Home shows a lap posted since you saw it empty.
 - Web: laps of two short sessions that GPS lays apart say so by wider limits, and are placed by their
   films too: a corner was told as 0.35 s lost where it was 0.04.
+- Web: a comparison, a talk over one, a lesson and a review colour a gap only where Compare does: laps
+  that GPS cannot tell apart were shown green and red there.
