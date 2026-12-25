@@ -23,7 +23,7 @@ const lapKey = (l: LapTelemetry) => named(l, () => hash([l.lengthM, l.t.length, 
 const lineKey = (o: Track['outline']) => named(o, () => hash(o.flat()))
 
 export function askCompare(q: CompareAsk): Promise<CompareAnswer> {
-  const key = `${q.ref} ${lineKey(q.outline)} ${q.laps.map(lapKey).join(' ')}`, had = answers.get(key)
+  const key = `${q.ref}${q.one ? ' one' : ''} ${lineKey(q.outline)} ${q.laps.map(lapKey).join(' ')}`, had = answers.get(key)
   answers.delete(key)
   const p = had ?? run(q)
   answers.set(key, p)   // the last asked is the last to go

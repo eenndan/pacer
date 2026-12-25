@@ -1,0 +1,82 @@
+// SRV-40: "Same place" without the drift of GPS, on made-up laps whose place is known: nearer where GPS wanders, within one recording, between two and on the
+// track's line, and as it was, to the bit, where it does not. The laps' times stay as measured, the gap ends at their difference, and what a lap says of its
+// drift is held to its form. `npm run check -- drift`; `tsx src/compare/drift_check.ts all` prints the figures of docs/research/same-place.md.
+import { readFileSync } from 'node:fs'
+import { analyzeDetailed } from '../analysis'
+import { wanderLevel } from '../analysis/wander'
+import { loadCore } from '../core'
+import { traceHolds } from '../social/checks'
+import { DRIFT_AT, type LapTelemetry, type Track } from '../social/contracts'
+import { telemetryOfLap } from '../social/fromSession'
+import { atFraction } from '../social/maths'
+import { driftless } from './align'
+import { lineThrough, quantile, rms } from './partTruth'
+import { TRACKS, circuitOf, driveOf, placeAt, recorded, seedOf, timeAt } from './truth'
+import { compareMany } from './work'
+
+let held = 0
+const bad: string[] = [], ok = (what: string, is: boolean): void => { if (is) held++; else { bad.push(what); console.error(`FAIL ${what}`) } }
+const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url))), all = process.argv[2] === 'all'
+const clean = { gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46 } as const, on = (roamM: number, driftS: number) => ({ ...clean, roamM, driftS })
+type On = typeof clean & { roamM?: number }
+const SKIES: [string, On][] = [['a steady GPS', clean], ['4 m in 30 s', on(4, 30) as unknown as On], ...(all ? [['2 m in 30 s', on(2, 30)], ['4 m in 60 s', on(4, 60)], ['4 m in 15 s', on(4, 15)]] as unknown as [string, On][] : [])]
+const drive1 = (c: ReturnType<typeof circuitOf>, seed: number, laps: number, sky: On) => {
+  const drive = driveOf(c, seed, { pace: 1 + 0.01 * (seed % 2), brake: 1, lineM: 1, swingM: 1.5 }, laps)
+  return { drive, ...analyzeDetailed(recorded(drive, seed, sky), core, { key: `${seed}`, name: '', bytes: 0 }, { gpsLagS: sky.lagS, deferG: true, tracks: [seedOf(c)] }) }
+}
+type Took = { was: LapTelemetry; is: LapTelemetry; startT: number; drive: ReturnType<typeof driveOf> }
+
+for (const [name, sky] of SKIES) {
+  const place: Record<string, [number[], number[]]> = {}, corner: Record<string, [number[], number[]]> = {}, over: number[] = []
+  let told = 0, recs = 0
+  for (const [k, legs] of Object.values(TRACKS).entries()) {
+    const c = circuitOf(legs), taken = [3, 4].map((j) => {
+      const { drive, session: s, analysis } = drive1(c, 100 * k + j, 14, sky), laps = s.laps.filter((l) => l.clean).slice(1, 7), was = laps.map((l) => telemetryOfLap(s, l)!)
+      s.steady = analysis.steady()
+      recs++
+      if (wanderLevel(s) > 0) told++
+      return laps.map((l, i): Took => ({ drive, startT: l.startT, was: was[i]!, is: telemetryOfLap(s, l)! }))
+    }), third = drive1(c, 100 * k + 77, 5, sky).session, outline = lineThrough(telemetryOfLap(third, third.laps[1]!)!)
+    const beside = (a: Took, b: Took, kind: string, outline: Track['outline'], one = false): void => {
+      for (const n of [0, 1] as const) {
+        const laps = n ? [a.is, b.is] : [a.was, b.was], A = compareMany({ laps, ref: 0, outline, ...(one ? { one } : {}) }), other = A.laps[1]!
+        const pa = (f: number) => placeAt(a.drive, a.startT + atFraction(A.laps[0]!.lap.t, f)), pb = (f: number) => placeAt(b.drive, b.startT + atFraction(other.lap.t, f)), off = Math.round((pa(0.5) - pb(0.5)) / c.length) * c.length
+        for (let f = 0.08; f < 0.95; f += 0.07) (place[kind] ??= [[], []])[n].push(Math.abs(pb(f) + off - pa(f)))
+        for (const p of A.parts) if (p.corner !== undefined) {
+          const x = pa(p.from), y = pa(p.to), truth = 1000 * (timeAt(b.drive, y - off) - timeAt(b.drive, x - off) - timeAt(a.drive, y) + timeAt(a.drive, x)), err = p.ms[1]! - p.ms[0]! - truth
+          ;(corner[kind] ??= [[], []])[n].push(err)
+          if (n && one) over.push(Math.abs(err) / Math.max(...p.level))
+        }
+        const sum = A.parts.reduce((v, p) => v + p.ms[1]! - p.ms[0]!, 0), end = 1000 * (laps[1]!.t.at(-1)! - laps[0]!.t.at(-1)!)
+        if (Math.abs(sum - end) > 1e-3 || Math.abs(1000 * (other.lap.t.at(-1)! - A.laps[0]!.lap.t.at(-1)!) - end) > 1e-3) ok(`${name}, ${kind}: the gap ends at the difference of the two times`, false)
+        if (n && !!other.driftless && !b.is.drift) ok(`${name}: said to be without a drift nobody knows`, false)
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      const [a, b] = [taken[0]![i], taken[0]![i + 1]], d = taken[1]![i]
+      if (a && b) beside(a, b, 'one recording', [], true)
+      if (a && d) { beside(a, d, 'two recordings', []); beside(a, d, 'on the track’s line', outline) }
+    }
+    const l = taken[0]![0]!
+    ok(`${name}: only the drift is new`, JSON.stringify({ ...l.is, drift: undefined, openMs: 0 }) === JSON.stringify({ ...l.was, openMs: 0 }))
+  }
+  if (sky === clean) ok('a steady GPS says no drift and is compared as it was', told === 0 && Object.values(place).every(([x, y]) => x.every((v, i) => v === y[i])))
+  else for (const [kind, [x, y]] of Object.entries(place)) {
+    ok(`${name}, ${kind}: nearer the same place`, quantile(y, 0.5) < 0.75 * quantile(x, 0.5) && quantile(y, 0.9) < 0.8 * quantile(x, 0.9))
+    ok(`${name}, ${kind}: truer corners`, rms(corner[kind]![1]) < 0.85 * rms(corner[kind]![0]))
+  }
+  if (sky !== clean) ok(`${name}: told of every recording`, told === recs)
+  // The limit is 2σ: one in twenty may be past it.
+  if (sky !== clean) ok(`${name}: corners of one recording are within what is said to be known`, over.filter((v) => v > 1).length <= 0.07 * over.length)
+  const m = (v: number[]) => `${quantile(v, 0.5).toFixed(2)} / ${quantile(v, 0.9).toFixed(2)} m`
+  for (const kind of Object.keys(place)) console.log(`drift: ${name}, ${kind}: ${m(place[kind]![0])} -> ${m(place[kind]![1])}; a corner, 2σ: ${(2 * rms(corner[kind]![0])).toFixed(0)} -> ${(2 * rms(corner[kind]![1])).toFixed(0)} ms${kind === 'one recording' ? `; past its limit ${((100 * over.filter((v) => v > 1).length) / over.length).toFixed(1)}%` : ''}`)
+}
+
+// What a lap may say of it.
+const N = 201, at = (f: (q: number) => number): number[] => Array.from({ length: N }, (_, i) => f(i / (N - 1))), pairs = (east: number, north: number): number[] => Array.from({ length: 2 * DRIFT_AT }, (_, i) => (i % 2 ? north : east))
+const line = (drift?: unknown) => ({ lengthM: 200 * Math.PI, t: at((q) => 50 * q), speed: at(() => 12.5), x: at((q) => 100 * Math.cos(2 * Math.PI * q)), y: at((q) => 100 * Math.sin(2 * Math.PI * q)), minSpeed: 12.5, maxSpeed: 12.5, ...(drift === undefined ? {} : { drift }) }) as unknown as LapTelemetry
+ok('a drift is held', traceHolds(line(pairs(30, -40)), 50))
+for (const v of [[], pairs(30, 0).slice(2), [...pairs(0, 0), 0, 0], pairs(0.5, 0), pairs(1001, 0), pairs(NaN, 0), null, 'x', {}]) ok(`${JSON.stringify(v).slice(0, 30)} is refused`, !traceHolds(line(v), 50))
+{ const l = line(), less = driftless(line(pairs(30, -40))); ok('and taken out: 3 m east, 4 m south', less.drift === undefined && less.x.every((x, i) => Math.abs(x + 3 - l.x[i]!) < 1e-9) && less.y.every((y, i) => Math.abs(y - 4 - l.y[i]!) < 1e-9) && driftless(l) === l) }
+console.log(`drift: ${held} hold`)
+if (bad.length) { console.error(`${bad.length} failed`); process.exit(1) }

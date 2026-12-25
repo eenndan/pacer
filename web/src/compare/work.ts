@@ -12,7 +12,7 @@ import type { LapTelemetry, LapTrace, Track } from '../social/contracts'
 import { interp } from '../analysis/lag'
 import { fractionAt } from '../social/maths'
 import { driftless, lineOf, matchTo, resampled, strayM, traceOf, turned, warpBetween } from './align'
-import { asksOf, beyond, roughOf } from './level'
+import { asksOf, beyond, roughLess, roughOf } from './level'
 import { releaseM, slowingOf } from './release'
 import { speedInPlace } from './steady'
 import { BRAKE_M, type CompareAnswer, type CompareAsk, type CornerCard, type Part, type Span, type Spans, type Third, type Through, levelOf } from './types'
@@ -122,7 +122,7 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   // The clock and the holes are read from what the receiver wrote; every speed that is shown is put where the kart had it (WEB-354).
   const { ref } = q, wrote = q.laps, f = frameOf(q), laps = (f?.laps ?? wrote).map(speedInPlace), first = laps[ref]!, n = first.t.length, none = (): Spans => ({ brake: [], coast: [], holes: [] })
   const of = laps.map((l): LapArrays => ({ d: traceOf(l).d, v: Float64Array.from(l.speed), elapsed: Float64Array.from(l.t) }))
-  const aligned = laps.map((l, i) => resampled(l, warpBetween(n, i === ref ? null : f?.on[ref] ?? null, first.lengthM, f?.on[i] ?? null, l.lengthM), i === ref || !!f?.real[i], first.lengthM))
+  const aligned = laps.map((l, i) => resampled(l, warpBetween(n, i === ref ? null : f?.on[ref] ?? null, first.lengthM, f?.on[i] ?? null, l.lengthM), i === ref || !!f?.real[i], first.lengthM)).map((a, i) => (laps[i]!.drift || !wrote[i]!.drift ? a : { ...a, driftless: true as const }))
   /** From a place on a lap to that on the reference. */
   const back = (i: number, [a, b]: readonly [number, number]): Span => [fractionAt(aligned[i]!.warp, a), fractionAt(aligned[i]!.warp, b)]
   const spans = wrote.map((l, i): Spans => ({ ...none(), holes: holesOf(l).map((h) => back(i, h)) }))
@@ -175,8 +175,10 @@ export function compareMany(q: CompareAsk): CompareAnswer {
     const [u, w] = Array.from(interp([a, b], of[i]!.d, of[i]!.elapsed), (t) => Math.round(1000 * t) - from) as [number, number]
     return [u, w - u, ms[i]![2 * k + 1]! - w]
   }
+  // SRV-40: between two places, neither of them the line. What the line is off by lies in the first and the last part, as the laps begin and end where they were timed.
+  const known = !!q.one && aligned.every((a) => a.driftless)
   const cids = f.list.map((c) => c.cid), edges = [0, ...places[ref]!.flatMap((p) => [p.enter / first.lengthM, p.exit / first.lengthM]), 1]
-  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => Math.round(by[i]! * levelOf(k % 2 ? passes[k >> 1]![i]!.min : undefined, rough[i]!))) }))
+  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => { const min = k % 2 ? passes[k >> 1]![i]!.min : undefined, is = Math.round(by[i]! * levelOf(min, rough[i]!)); return known && k && k < 2 * f.list.length ? Math.min(is, levelOf(min, roughLess(wrote[i]!))) : is }) }))
   const corners = f.list.map((c, k): CornerCard => ({ n: c.cid, left: c.direction > 0, turnDeg: c.turnDeg, enter: edges[2 * k + 1]!, apex: places[ref]![k]!.apex / first.lengthM, exit: edges[2 * k + 2]!, part: 2 * k + 1, laps: passes[k]!, thirds: ids.map((i) => inside(i, k)) }))
   ids.forEach((i) => {
     const c = channels.get(i), last = laps[i]!.t.length - 1

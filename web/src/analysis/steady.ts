@@ -22,15 +22,15 @@ const LOST_BY = 5, LOST_SD = 3             // m/s: Doppler speed this far under 
 const STOOD = 1.5, STOOD_S = 4             // m/s and s: slower for longer is a stop, less is the receiver in a hairpin
 const DIST_OFF = 0.16, SHORT = 0.03, SLOW = 0.7   // of a lap's road that may be lost; a gap short by this lost speed; under this share of the usual is where
 const MIN_LAPS = 4                         // fewer make no median line
+const DRIFT_S = 1.5                        // s: the drift is told as a mean over so long to either side
 const NEAR_LINE = 0.06                     // of a lap: how far from the line a crossing of it can be
 
 export interface Steady {
   /** s, every pass of the line, those that the positions missed too; 1 sigma of each by the model (too small: see the research); and which run of laps it is in. */
   times: Float64Array; sigma: Float64Array; stint: Int32Array
-  /** SRV-40: the drift itself, by run of laps: how many metres east and north the positions were off at each second `t`. What is left without it is the kart's own
-   *  line, in one frame for the whole recording. */
+  /** SRV-40: the drift itself, by run of laps: how many metres east and north the positions were off at each second `t`. Less it they are the kart's own line, in one
+   *  frame for the whole recording: what lays its laps beside each other (social/contracts.ts LapTrace.drift). */
   drift: { t: Float64Array; x: Float64Array; y: Float64Array }[]
-  dbg?: unknown
 }
 
 const hypot = (a: number, b: number): number => Math.sqrt(a * a + b * b)
@@ -323,8 +323,19 @@ export function steady(t: Float64Array, x: Float64Array, y: Float64Array, speed:
       was = d; near = Math.abs(u - m.length * Math.floor(u / m.length) - half) < NEAR_LINE * m.length
     }
   })
-  const drift = done.is.map((q) => { const own = t.subarray(q.from, q.to), few = [...own.keys()].filter((i) => !i || i === own.length - 1 || Math.floor(own[i]!) > Math.floor(own[i - 1]!)), of = (v: Float64Array) => Float64Array.from(few, (i) => v[i]!); return { t: of(own), x: of(q.bx), y: of(q.by) } })
-  return { times: Float64Array.from(times), sigma: Float64Array.from(sigma), stint: Int32Array.from(stint), drift, dbg: { line: done.line, m, is: done.is, t } }
+  // What the fixes are off by where the kart is taken to be: the bias, and what of a quick turn of it the model had left over. A mean over DRIFT_S either way at each second.
+  const drift = done.is.map((q) => {
+    const n = q.to - q.from, own = t.subarray(q.from, q.to), ox = new Float64Array(n), oy = new Float64Array(n), at: number[] = [], gx: number[] = [], gy: number[] = []
+    for (let i = 0; i < n; i++) { m.at(q.s[i]!, here); ox[i] = x[q.from + i]! - here[0]! + q.left[i]! * here[3]!; oy[i] = y[q.from + i]! - here[1]! - q.left[i]! * here[2]! }
+    for (let k = Math.floor(own[0]!), lo = 0; k <= Math.ceil(own[n - 1]!); k++) {
+      while (lo < n && own[lo]! < k - DRIFT_S) lo++
+      let w = 0, a = 0, b = 0
+      for (let i = lo; i < n && own[i]! < k + DRIFT_S; i++) { const g = 1 - Math.abs(own[i]! - k) / DRIFT_S; w += g; a += g * ox[i]!; b += g * oy[i]! }
+      if (w > 0) { at.push(k); gx.push(a / w); gy.push(b / w) }
+    }
+    return { t: Float64Array.from(at), x: Float64Array.from(gx), y: Float64Array.from(gy) }
+  })
+  return { times: Float64Array.from(times), sigma: Float64Array.from(sigma), stint: Int32Array.from(stint), drift }
 }
 /** interp, for a place along the road that may stand still or step back by a hair: np.interp's own search. */
 function looked(x: Float64Array, xp: Float64Array, fp: Float64Array): Float64Array {
