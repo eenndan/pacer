@@ -6,7 +6,7 @@ import { lost, need, no, type Ctx } from '../ctx'
 import { USER, userOf, type UserRow } from '../dress'
 import { limit } from '../limit'
 import { isLocal, lastMails, mailer } from '../mail'
-import { WithCookie, begin, cookie, hashOf } from '../session'
+import { RECENT, WithCookie, begin, cookie, hashOf } from '../session'
 import { sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
 import { accountOf, emailOf, sendCode, useCode, whatOf } from './account/codes'
@@ -53,7 +53,8 @@ export const social = {
   // Who asks is known by the code or the passkey; this only says how they are called.
   signIn: keepProfile,
   signOut: async (c) => {
-    if (c.session) await leaveLine(c, [c.session])
+    const t = them(c)
+    if (t.session) await leaveLine(t, [t.session])
     return new WithCookie(null, cookie(c, '', 0)) as unknown as void
   },
   privacy: async (c) => (c.me ? privacyOf(c) : { visibility: 'public', comments: 'everyone' }),
@@ -79,7 +80,8 @@ async function leaveLine(c: Ctx, ids: readonly string[]): Promise<void> {
   await c.batch(ids.map((id) => sql`DELETE FROM sessions WHERE id = ${id} AND user_id = ${c.who}`))
   await c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).end()
 }
-const RECENT = 6e5
+/** Also somebody shut out by staff, where that is no matter. */
+const them = (c: Ctx): Ctx => c.shut ?? c
 /** For what a stranger at an open computer must not do: this session began not ten minutes ago. A code or a passkey begins a new one. */
 const recent = async (c: Ctx): Promise<boolean> => !!(await c.one(sql`SELECT 1 FROM sessions WHERE id = ${c.session} AND made_at > ${c.now - RECENT}`))
 async function proven(c: Ctx): Promise<void> { need(c); if (!(await recent(c))) throw new SocialError('forbidden', "Show that it's you first: a code or your passkey.") }
@@ -88,17 +90,17 @@ const shown = async (id: string): Promise<string> => (await hashOf(`shown|${id}`
 
 export const more = {
   account: {
-    /** Who asks, and what this server is. `local`: a developer may sign in by name. `fresh`: a new account that has no name yet. `proven`: it was shown just now who it is. */
+    /** Who asks, and what this server is. `local`: a developer may sign in by name. `fresh`: a new account that has no name yet. `proven`: it was shown just now who it is. `shut`: who asks is shut out by staff, and may take everything out or close the account. */
     state: async (c) => {
       const r = c.me && (await c.one<{ email: string | null; fresh: number; keys: number }>(sql`SELECT email, fresh, (SELECT COUNT(*) FROM passkeys WHERE user_id = users.id) AS keys FROM users WHERE id = ${c.who}`))
-      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, proven: await recent(c) } : {}) }
+      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(c.shut ? { shut: c.shut.me!.user } : {}), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, proven: await recent(c) } : {}) }
     },
-    /** `what`: 'sign-in', or 'email' for a new address of the account that is signed in. The answer says nothing about the address. */
-    sendCode: async (c, email: unknown, what?: unknown) => { const w = whatOf(what); if (w === 'email') await proven(c); await sendCode(c, emailOf(email), w); return null },
-    enterCode: async (c, email: unknown, code: unknown, what?: unknown) => {
+    /** The answer goes along with the code. `what`: 'sign-in', or 'email' for a new address of the account that is signed in. It says nothing about the address. */
+    sendCode: async (c, email: unknown, what?: unknown) => { const w = whatOf(what); if (w === 'email') await proven(c); return sendCode(c, emailOf(email), w) },
+    enterCode: async (c, email: unknown, code: unknown, what?: unknown, of?: unknown) => {
       const to = emailOf(email), w = whatOf(what)
       if (w === 'email') await proven(c)
-      await useCode(c, to, code, w)
+      await useCode(c, to, code, w, of)
       if (w === 'sign-in') { const u = await accountOf(c, to); return enter(c, u.id, { fresh: u.fresh }) }
       const was = (await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${c.who}`))?.email
       // The address is proven to be theirs, so it may be said that it has an account.
@@ -111,7 +113,7 @@ export const more = {
     passkeyChallenge: async (c) => passkeys.challenge(c),
     enterPasskey: async (c, response: unknown) => { const id = await passkeys.enter(c, response); return enter(c, id, { fresh: !!(await c.one<{ fresh: number }>(sql`SELECT fresh FROM users WHERE id = ${id}`))?.fresh }) },
     passkeys: async (c) => passkeys.mine(c),
-    removePasskey: async (c, id: unknown) => { await passkeys.drop(c, id); return passkeys.mine(c) },
+    removePasskey: async (c, id: unknown) => { await proven(c); await passkeys.drop(c, id); return passkeys.mine(c) },
     sessions: async (c) => {
       const all = await c.all<{ id: string; made_at: number; used_at: number; device: string }>(sql`SELECT id, made_at, used_at, device FROM sessions WHERE user_id = ${need(c).id} AND ends_at > ${c.now} ORDER BY used_at DESC LIMIT 100`)
       return Promise.all(all.map(async (s) => ({ id: await shown(s.id), device: deviceOf(c, s.device), madeAt: s.made_at, usedAt: s.id === c.session ? c.now : s.used_at, ...(s.id === c.session ? { here: true } : {}) })))
@@ -124,8 +126,8 @@ export const more = {
       for (const s of all) if (typeof id === 'string' && (await shown(s.id)) === id) { await leaveLine(c, [s.id]); return s.id === c.session ? new WithCookie(null, cookie(c, '', 0)) : null }
       throw lost('That device')
     },
-    takeOut,
-    close: async (c, handle: unknown) => { await proven(c); await close(c, handle); return new WithCookie(null, cookie(c, '', 0)) },
+    takeOut: async (c) => takeOut(them(c)),
+    close: async (c, handle: unknown) => { const t = them(c); await proven(t); await close(t, handle); return new WithCookie(null, cookie(c, '', 0)) },
     /** For trying things out: signs in as anybody there is, or as a new one. On this machine alone, by the setting and by the address both. */
     local: async (c, handle: unknown) => {
       if (!isLocal(c) || typeof handle !== 'string' || !/^[a-z0-9_]{2,20}$/.test(handle)) throw lost('That')
