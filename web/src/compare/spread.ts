@@ -4,13 +4,15 @@ import { type CompareAnswer, type Span, partLevel, sumLevel } from './types'
 /** What is said, everywhere, of a gap that no one corner holds (WEB-266): a clip, a chat, a duel, a card. A full stop is the sentence's own. */
 export const SPREAD = 'Spread over the lap'
 
+/** What a stretch that begins or ends at the line is off by at least: two recordings may have been timed at lines some metres apart (SRV-59). */
+const atLine = (a: Pick<CompareAnswer, 'parts'>, from: number, to: number, focus: number, ref: number): number => Math.max(from ? 0 : partLevel(a.parts[0]!, focus, ref), to < a.parts.length - 1 ? 0 : partLevel(a.parts.at(-1)!, focus, ref))
 const NTH = ['first', 'middle', 'last'] as const
 /** The third of the lap where most of the gap between two laps came, by whole parts; null: in none, or by no more than GPS can tell. */
 export function thirdOf(a: Pick<CompareAnswer, 'parts' | 'unsteady'>, focus: number, ref: number): (typeof NTH)[number] | null {
   const by = [0, 0, 0]
   for (const p of a.parts) by[Math.min(2, Math.floor(1.5 * (p.from + p.to)))]! += p.ms[focus]! - p.ms[ref]!
-  const gap = by[0]! + by[1]! + by[2]!, all = Math.abs(gap), won = by.map((v) => v * Math.sign(gap)), most = Math.max(...won)
-  return most >= sumLevel(a, 'third', focus, ref) && most > all / 2 && most <= all ? NTH[won.indexOf(most)]! : null
+  const gap = by[0]! + by[1]! + by[2]!, all = Math.abs(gap), won = by.map((v) => v * Math.sign(gap)), most = Math.max(...won), k = won.indexOf(most)
+  return most >= Math.max(sumLevel(a, 'third', focus, ref), k === 1 ? 0 : atLine(a, k, k ? a.parts.length - 1 : 0, focus, ref)) && most > all / 2 && most <= all ? NTH[k]! : null
 }
 
 export interface Third { name: (typeof NTH)[number]; span: Span; /** + where the focus lap loses. */ ms: number; level: number }
@@ -19,7 +21,7 @@ export interface Third { name: (typeof NTH)[number]; span: Span; /** + where the
 export function widestThird(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Third | null {
   const of = NTH.map((name, k): Third | null => {
     const ps = a.parts.filter((p) => Math.min(2, Math.floor(1.5 * (p.from + p.to))) === k), first = ps[0], last = ps[ps.length - 1]
-    return first && last ? { name, span: [first.from, last.to], ms: ps.reduce((s, p) => s + p.ms[focus]! - p.ms[ref]!, 0), level: sumLevel(a, 'third', focus, ref) } : null
+    return first && last ? { name, span: [first.from, last.to], ms: ps.reduce((s, p) => s + p.ms[focus]! - p.ms[ref]!, 0), level: Math.max(sumLevel(a, 'third', focus, ref), k === 1 ? 0 : atLine(a, k, k ? a.parts.length - 1 : 0, focus, ref)) } : null
   })
   const most = of.reduce((x, y) => (y && (!x || Math.abs(y.ms) > Math.abs(x.ms)) ? y : x), null)
   return most && Math.abs(most.ms) >= most.level && ![focus, ref].some((i) => a.spans[i]!.holes.some(([p, q]) => p < most.span[1] && q > most.span[0])) ? most : null
@@ -47,7 +49,7 @@ export function runsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, f
     for (let x = i; x < end; x++) for (let y = x + 1; y <= Math.min(end, x + RUN_MOST - 1); y++) {
       const all = Math.abs(sum(x, y)), ps = a.parts.slice(x, y + 1), corners = ps.filter((p) => p.corner).length
       // From a corner to a corner, or one corner with the way to it or from it: what a driver has a name for.
-      if (all < need || !(corners === 1 || (corners && ps[0]!.corner && ps[ps.length - 1]!.corner))) continue
+      if (all < Math.max(need, atLine(a, x, y, focus, ref)) || !(corners === 1 || (corners && ps[0]!.corner && ps[ps.length - 1]!.corner))) continue
       if (ps.reduce((s, p, k) => s + (Math.abs(d[x + k]!) >= partLevel(p, focus, ref) ? Math.abs(d[x + k]!) : 0), 0) >= RUN_ALONE * all) continue
       if (!best || y - x < best[1] - best[0] || (y - x === best[1] - best[0] && all > Math.abs(sum(...best)))) best = [x, y]
     }
