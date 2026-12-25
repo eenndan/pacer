@@ -34,11 +34,11 @@ const ms = (s: number): number => Math.round(s * 1000) / 1000
 const before = (x: string): string => `(${x}.created_at < l.created_at OR (${x}.created_at = l.created_at AND ${x}.id < l.id))`
 const same = (x: string): string => `${x}.track_id = l.track_id AND ${x}.vehicle_class = l.vehicle_class AND ${ranks(x).text}`
 
-/** Laps by id, those the reader may see. `whole`: with the clip's address and clock, which a list leaves out. */
-export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false): Promise<Map<string, LapPost>> {
+/** Laps by id, those the reader may see. `whole`: with the clip's address and clock, which a list leaves out. `bare`: facts alone, no trace (domains/circle.ts). */
+export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare = false): Promise<Map<string, LapPost>> {
   const all = [...new Set(ids)]
   if (!all.length) return new Map()
-  const rows = await c.all<LapRow>(sql`SELECT l.*, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, d.trace, ${new Sql(whole ? 'd.clip_t' : 'NULL AS clip_t', [])}, u.comments_for,
+  const rows = await c.all<LapRow>(sql`SELECT l.*, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, ${new Sql(bare ? "'null' AS trace" : 'd.trace', [])}, ${new Sql(whole ? 'd.clip_t' : 'NULL AS clip_t', [])}, u.comments_for,
     EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = l.author_id) AS follows,
     EXISTS (SELECT 1 FROM marks WHERE what = 'lap-like' AND of_id = l.id AND by_id = ${c.who}) AS liked, EXISTS (SELECT 1 FROM marks WHERE what = 'lap-save' AND of_id = l.id AND by_id = ${c.who}) AS saved,
     (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id LIMIT 1) AS goal, ${ranks('l')} AS ranks,
@@ -58,7 +58,7 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false): Prom
     out.set(r.id, {
       id: r.id, author, ...(mine ? { mine: true } : {}), track: { id: r.track_id, name: r.t_name, country: r.t_country, lengthM: r.t_length }, lapTimeS: r.lap_time_s, createdAt: r.created_at,
       vehicleClass: r.vehicle_class as VehicleClass, conditions: r.conditions as LapPost['conditions'], ...(setup ? { setup } : {}), caption: r.caption, visibility: r.visibility as Visibility, sectorsS: JSON.parse(r.sectors) as number[],
-      trace: JSON.parse(r.trace) as LapTrace, ...(media ? { media } : {}), likeCount: r.likes, commentCount: r.comments, likedByMe: !!r.liked, ...(r.saved ? { savedByMe: true } : {}), ...(r.goal ? { goal: r.goal } : {}), ...(honour ? { honour } : {}),
+      ...(bare ? {} as { trace: LapTrace } : { trace: JSON.parse(r.trace) as LapTrace }), ...(media ? { media } : {}), likeCount: r.likes, commentCount: r.comments, likedByMe: !!r.liked, ...(r.saved ? { savedByMe: true } : {}), ...(r.goal ? { goal: r.goal } : {}), ...(honour ? { honour } : {}),
       ...(r.level_s ? { levelS: r.level_s } : {}), ...(r.record !== null && !r.kept_by && !r.demo && (r.ranks || r.lap_time_s >= r.record) ? { toRecordS: ms(r.lap_time_s - r.record) } : {}), ...(r.session ? { session: JSON.parse(r.session) as SessionLaps } : {}),
       ...(closed ? { commentsFor: closed } : {}), ...(r.kept_by ? { source: 'file' as const } : {}), ...(r.demo ? { demo: true as const } : {}), ...(mentions.length ? { mentions } : {}), ...(r.edited_at ? { editedAt: r.edited_at } : {}),
     })
