@@ -4,7 +4,8 @@ import { holds, jpeg, mp4 as mp4Of } from '../files.mjs'
 
 const run = Date.now().toString(36), her = `laps_${run}`, nobody = await as(), [amy, bob, cat, dan] = await Promise.all([her, 'laps_bob', 'laps_cat', 'laps_dan'].map((h) => as(h)))
 const given = (await nobody.ask('social/feed')).items.find((p) => !p.trace.logger), name = `Laps ${run}`
-delete given.trace.openMs   // whoever shared the newest one may have said it
+delete given.trace.openMs   // whoever shared the newest one may have said it, and its drift
+delete given.trace.drift
 /** The sample's lap driven in another time. */
 const paced = (l, s) => { const k = s / l.t.at(-1), speed = l.speed.map((v) => v / k); return { ...l, t: l.t.map((t, i) => (i === l.t.length - 1 ? s : Math.round(t * k * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) } }
 const draft = (s, more = {}) => ({ track: { name }, lapTimeS: s, trace: paced(given.trace, s), vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
@@ -141,5 +142,13 @@ ok('and what others have stays', (await cat.ask('social/post', all[0].post.id)).
   ok('far enough: beaten, by so much', mine.honour.byS === 0.8 && mine.honour.levelS === 0.4)
   const full = { ...paced(given.trace, base + 3), openMs: 300 }
   ok('its telemetry says the same', (await bob.ask('social/telemetry', (await share(dan, base + 3, { track: { id: t }, telemetry: full })).id)).openMs === 300)
+}
+// ---- how far its GPS had drifted (SRV-40): kept as it was said, held to its form
+{
+  const on = { track: { name: `Laps ${run} drift` } }, drift = Array.from({ length: 66 }, (_, i) => (i % 2 ? -12 : i)), said = (d) => ({ ...on, trace: { ...paced(given.trace, base), drift: d } })
+  for (const v of [[], drift.slice(2), [...drift, 0, 0], drift.map((d) => d + 0.5), drift.map(() => 1001), 'x', null, { 0: 1 }]) ok(`refused as a drift: ${JSON.stringify(v).slice(0, 20)}`, await amy.fails('invalid', 'social/share', draft(base, said(v))))
+  const one = await share(amy, base, said(drift)), same = (d) => JSON.stringify(d) === JSON.stringify(drift)
+  ok('a lap and its telemetry keep the drift, the same to all', same(one.trace.drift) && same((await bob.ask('social/post', one.id)).trace.drift) && same((await bob.ask('social/telemetry', one.id)).drift))
+  ok('one without it has none', !('drift' in first.trace))
 }
 done()
