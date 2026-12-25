@@ -2,11 +2,11 @@
 
 What a person keeps in Pacer is in one browser, and a browser may clear it. "Back up…" in the library writes all of it into one file, and
 "Restore…" reads it, there or in another browser. No server takes part. The code: `backupFile.ts` (the container), `backupCheck.ts` (what may come
-out of one), `backup.ts` (what goes in, what a restore does), `BackupSheets.tsx` (the two sheets). Version 1.2 (talks in messages and reviews, WEB-268), 2026-12-24.
+out of one), `backup.ts` (what goes in, what a restore does), `BackupSheets.tsx` (the two sheets). Version 1.3 (marks on videos without telemetry, SRV-23), 2026-12-25.
 
 ## The bytes
 
-Little endian, no compression. 16 bytes: `PACERBAK`, the major version (2 bytes, 1; a reader refuses a greater one), the minor (2, 2; ignored), 4 unused.
+Little endian, no compression. 16 bytes: `PACERBAK`, the major version (2 bytes, 1; a reader refuses a greater one), the minor (2, 3; ignored), 4 unused.
 Then parts, one after the other:
 
 | at | bytes | |
@@ -17,7 +17,8 @@ Then parts, one after the other:
 | 16 | N + M | the name, UTF-8; then what is in it |
 
 - `RECS`: a JSON list of pairs. `["made", ms]` (the online app adds a third, whose account it is: `{ id, handle, brought }`; others read past it), `["setting", [name, value]]`, `["social", record]`, `["recording", record]`, `["best", record]`,
-  `["sample", clock]` (WEB-331: how far the sample's days had come, so that what was liked or saved is there again; joined by `later.ts` `joinClock`).
+  `["sample", clock]` (WEB-331: how far the sample's days had come, so that what was liked or saved is there again; joined by `later.ts` `joinClock`),
+  `["film", marks]` (1.3): the places marked by hand on a video without telemetry for one lap, with the file's name and size (`compare/plainKept.ts`); a file of 1.2 or older has none.
 - `LAPS`: a JSON list of `{ post, telemetry? }`, 16 to a part. The post has its `trace` in it, whether the store keeps the two apart (since WEB-148) or not yet.
 - `FILE`: a lap's video or picture; its name is `<lap id>.mp4` or `.jpg`, and no other name is taken.
 - `TALK` (1.1): the sound of a talk over a comparison, at most 2 MB; its name is the id of what it belongs to: a comparison (`an-…`, `file-<lap id>`) or, since 1.2, a message (`ms-…`) or a review (`rv-…`). A restore writes its
@@ -30,7 +31,7 @@ Both ways the file goes through memory 1 MiB at a time; the lists are held, the 
 ## What is in it
 
 The recordings' records (name, laps' times, the start/finish and sector lines, the marks you made on it, its session record), the tracks you saved, the best times, the shared laps and those from lap files with telemetry, picture and, unless left out,
-video; tracks, comments, likes, follows, saved laps, marks, goals, rivals, clubs, challenges, reports, the profile, who sees what, and the settings.
+video; tracks, comments, likes, follows, saved laps, marks, goals, rivals, clubs, challenges, reports, the profile, who sees what, the marks put on videos without telemetry (not the videos), and the settings.
 
 The weights typed for laps are left out unless the box for them is ticked (WEB-283); it is there only where there is one. A restore takes no weight away that is here because the file has none.
 
@@ -58,6 +59,8 @@ What becomes of it:
   backup's. Which is newer is not known for most, so it is asked.
 - **A mark on a recording** (WEB-161) is known by its id: one that is missing here is added, one that reads otherwise is asked about. One that does not hold is left
   out by itself, uncounted.
+- **Marks on a video without telemetry** are one set for a lap and a file (name and size): the set here, or the backup's, never both. Twenty are kept; none that is
+  here makes way for one out of a file.
 - **A recording's moved start/finish line** brings the laps it makes. Where the computed Session is here and its files are not linked, both stay until
   the files are chosen again: a new scan is what times by the line.
 - **A best time**: the quicker one, and every recording of both.

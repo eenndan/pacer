@@ -7,11 +7,13 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { join } from 'node:path'
+import type { PlainMark } from '../../src/compare/plain'
+import type { Kept } from '../../src/compare/plainKept'
 
 // The modules bring their looks along.
 registerHooks({ load: (url, ctx, next) => (url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, ctx)) })
 Object.assign(globalThis, { self: globalThis, location: { search: '', hash: '' }, document: { title: '' }, ResizeObserver: class {}, devicePixelRatio: 1, matchMedia: () => ({ addEventListener: () => {} }), addEventListener: () => {} })   // what they ask a page for as they load
-const { LEFT, LEFT_SETTINGS, SAMPLES, lostIn, names, paths } = await import('./backup'), { FIELDS, SETTINGS, record } = await import('../../src/social/backupCheck')
+const { AS_RECORDS, LEFT, LEFT_SETTINGS, SAMPLES, lostIn, names, paths } = await import('./backup'), { FIELDS, SETTINGS, record } = await import('../../src/social/backupCheck')
 let bad = 0
 const fail = (line: string) => { bad++; console.log(`FAIL ${line}`) }
 
@@ -86,8 +88,8 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
 {
   Object.assign(globalThis, { IDBKeyRange: { upperBound: () => null } })
   const { plan } = await import('../../src/social/backup'), was = { id: 'f:anna:Anna', handle: 'anna_2', name: 'Anna', avatarSeed: 1, homeTrackId: null, bio: '' }, track = (SAMPLES.track as { track: object }).track, base = (SAMPLES.lap as { post: object }).post
-  const post = (id: string, by: object) => ({ post: { ...base, id, by, media: undefined, holder: undefined } }), here = { recordings: [], best: [], settings: new Map(), tracks: [track], handles: ['anna', 'bo'], torn: new Set(), recs: [{ id: 'post:f-0', ...post('f-0', was) }] }
-  const held = { made: 0, community: [], recs: new Map([['profile', { id: 'profile', user: { ...was, id: 'me', handle: 'bo' } }]]), recordings: new Map(), best: new Map(), settings: new Map(), files: new Map(), parts: [], counts: {}, bad: 0, strange: 0, bytes: 0, laps: new Map([['f-1', post('f-1', { ...was, handle: 'x', name: 'Mallory' })], ['f-2', post('f-2', { ...was, id: 'f:bo:Bo', handle: 'bo', name: 'Bo' })]]) }
+  const post = (id: string, by: object) => ({ post: { ...base, id, by, media: undefined, holder: undefined } }), here = { recordings: [], best: [], settings: new Map(), marked: [], tracks: [track], handles: ['anna', 'bo'], torn: new Set(), recs: [{ id: 'post:f-0', ...post('f-0', was) }] }
+  const held = { made: 0, community: [], recs: new Map([['profile', { id: 'profile', user: { ...was, id: 'me', handle: 'bo' } }]]), recordings: new Map(), best: new Map(), settings: new Map(), marked: new Map(), files: new Map(), parts: [], counts: {}, bad: 0, strange: 0, bytes: 0, laps: new Map([['f-1', post('f-1', { ...was, handle: 'x', name: 'Mallory' })], ['f-2', post('f-2', { ...was, id: 'f:bo:Bo', handle: 'bo', name: 'Bo' })]]) }
   const puts = (plan(here as never, held as never, false, () => false).writes as { put?: { post?: { by: { handle: string; name: string } }; user?: { handle: string } } }[]).flatMap((x) => (x.put?.post ? `${x.put.post.by.handle} ${x.put.post.by.name}` : x.put?.user ? x.put.user.handle : []))
   if (puts.sort().join() !== 'anna_2 Anna,bo_2 Bo,bo_3') fail(`who comes back out of a backup: ${puts}`)
   // WEB-261: all four rules of the privacy sheet are held against those here; and which track here is the file's is told, for a duel at it.
@@ -95,6 +97,19 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
   if (told(rules, more) !== 1 || told(more, more) !== 0 || told(more, rules) !== 0) fail('a restore says nothing of who may compare and write, or asks for nothing')
   const ring = { ...track, name: 'Ring', lengthM: 628, outline: Array.from({ length: 100 }, (_, i) => [100 * Math.cos(i / 15.9), 60 * Math.sin(i / 15.9)]) }, twin = { ...ring, id: 'u-twin' }, moved = plan({ ...here, tracks: [], recs: [{ id: 'track:u-twin', track: twin }] } as never, { ...held, laps: new Map(), recs: new Map([['track:u-old', { id: 'track:u-old', track: { ...ring, id: 'u-old' } }]]) } as never, false, () => false)
   if (moved.tracks.get('u-old') !== 'u-twin') fail('a track that is here under another id is not told of')
+}
+
+// SRV-23: marks on videos without telemetry. A file may be anybody's, or an older one that has none; what is here stays, and no more are kept than there is room for.
+{
+  const { film } = await import('../../src/social/backupCheck'), { open, plan } = await import('../../src/social/backup'), { head, part, write } = await import('../../src/social/backupFile'), { MOST, keyOf } = await import('../../src/compare/plainKept')
+  const one = SAMPLES.film as Kept, [a, b] = one.marks as [PlainMark, PlainMark], more = (n: number): Kept => ({ ...one, name: `${n}.mov` })
+  for (const [what, v] of Object.entries({ 'no marks': { marks: [] }, 'one place twice': { marks: [a, a] }, 'a later place earlier': { marks: [a, { ...b, t: 1 }] }, 'a place off the lap': { marks: [{ ...a, at: 2 }] }, 'no time': { marks: [{ ...a, t: null }] }, 'five turns': { turn: 5 }, 'a name that turns the line about': { name: 'a\u202evom.exe' }, 'no lap': { lap: '<b>' }, 'half a byte': { size: 1.5 }, 'a thousand marks': { marks: Array(1000).fill(a) } })) if (film({ ...one, ...v })) fail(`marks on a video, ${what}: taken`)
+  const file = async (...rows: unknown[]) => { const { blob } = await write((async function* () { yield head(); yield part('RECS', JSON.stringify([['made', 5], ...rows])); yield part('END ') })(), null, () => {}, new AbortController().signal); return open(blob!, () => {}, new AbortController().signal) }
+  const here = (marked: Kept[]) => ({ recordings: [], best: [], recs: [], settings: new Map(), marked, tracks: [], handles: [], torn: new Set<string>() }), does = (h: Awaited<ReturnType<typeof file>>, is: Kept[], take = false) => { const p = plan(here(is), h, take, () => false); return `${p.marked.map((k) => k.name)} ${p.differ} ${p.out}` }
+  const old = await file(), h = await file(['film', one], ['film', { ...one, marks: [] }]), moved = { ...one, marks: [a, { ...b, t: 22 }] }
+  if (old.bad || old.strange || old.marked.size || does(old, [one]) !== '  0') fail('an older backup, without marks on videos')
+  if (h.bad !== 1 || h.strange || h.marked.get(keyOf(one))?.marks[1]?.t !== b.t) fail(`marks on a video in a backup: ${h.bad} left out, ${h.strange} new`)
+  for (const [what, got, want] of [['none here', does(h, []), `${one.name}  0`], ['the same here', does(h, [one]), '  0'], ['others here', does(h, [moved]), ' the marks on a video without telemetry 0'], ["the backup's taken", does(h, [moved], true), `${one.name} the marks on a video without telemetry 0`], ['no room', does(h, Array.from({ length: MOST }, (_, i) => more(i))), '  1']]) if (got !== want) fail(`marks on a video, ${what}: '${got}' and not '${want}'`)
 }
 
 const src = new URL('../../src', import.meta.url).pathname, kept = new Set<string>(), files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f)).map((f) => [f, readFileSync(join(src, f), 'utf8')] as const)
@@ -106,6 +121,6 @@ for (const [f, s] of files) {
     else if (!(f.endsWith('backup.ts') && arg === 'k') && !(f.endsWith('DuelPage.tsx') && arg === 'key') && !(f.endsWith('messages/Composer.tsx') && arg === 'KEY + id') && !(f.endsWith('CardPage.tsx') && arg === 'DRAFT + id')) fail(`${f}: localStorage gets a name this check can't read: ${arg}`)
   }
 }
-for (const n of kept) if (!(n in SETTINGS) && !(n in LEFT_SETTINGS)) fail(`${n}: in localStorage, and neither in SETTINGS (backupCheck.ts) nor in LEFT_SETTINGS (backup.ts)`)
+for (const n of kept) if (!(n in SETTINGS) && !(n in LEFT_SETTINGS) && !((AS_RECORDS[n] ?? '') in SAMPLES)) fail(`${n}: in localStorage, and neither in SETTINGS (backupCheck.ts) nor in LEFT_SETTINGS (backup.ts)`)
 console.log(bad ? `${bad} failed` : `a restore: ${Object.keys(SAMPLES).length} kinds of record with ${Object.values(SAMPLES).reduce((n, v) => n + paths(v).size, 0)} fields, ${kept.size} names in localStorage: each is kept or on the list`)
 process.exit(bad ? 1 : 0)

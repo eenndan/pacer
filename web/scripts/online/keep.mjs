@@ -1,6 +1,7 @@
 // What only a browser has, and what follows its person (SRV-18), with real clicks: PACER_SERVER=http://localhost:8787 PACER_PYTHON=<python with numpy> PACER_FFMPEG=<ffmpeg> node scripts/online/keep.mjs [folder for pictures]
 // Ann backs up a recording and restores it on a second device, where her settings and drafts are already; Ben, at her browser, sees none of it; Cara brings the laps of the
-// app that kept everything here, out of a real backup of it (dist/, `npm run build`), broken off half way and then twice over. Nothing the server is sent names a file or a place.
+// app that kept everything here, out of a real backup of it (dist/, `npm run build`), broken off half way and then twice over,
+// after the clean-up of clips ran for somebody else at her browser. Nothing the server is sent names a file or a place.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,9 +18,12 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const errors = [], told = []
 /** What must never be said to a server: what a camera calls its files, and degrees. */
 const NEVER = /G[XH]\d{6}|"(lat|lon|earth|chapters)"/i
+/** Marks on a video without telemetry, as Compare keeps them, and whether they are here. */
+const FILM = '[{"lap":"50.000 900","name":"GX010001.MP4","size":1,"turn":1,"marks":[{"id":"start","at":0,"t":1.5,"frame":0.04}]}]'
+const MARKED = `localStorage.getItem('pacer.compare.films') === '${FILM}'`
 async function device(name, viewport, base = BASE) {
   const ctx = await browser.newContext({ viewport, acceptDownloads: true, extraHTTPHeaders: base === BASE ? { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } : {} }), page = await ctx.newPage()
-  await ctx.addInitScript(() => { delete window.showSaveFilePicker })
+  await ctx.addInitScript(() => { delete window.showSaveFilePicker; if (sessionStorage.getItem('two hours later')) { const now = Date.now; Date.now = () => now() + 72e5 } })
   page.setDefaultTimeout(30_000)
   page.on('pageerror', (e) => errors.push(`${name} ${new URL(page.url()).hash} ${e.stack}`.split('\n').slice(0, 4).join(' ')))
   page.on('response', (r) => { if (r.status() >= 500) errors.push(`${name} ${r.status()} ${new URL(r.url()).pathname}`) })
@@ -75,9 +79,9 @@ async function ann() {
   await one.go('#/me?privacy')
   await one.on('radio', 'Light').click()
   await one.page.getByText('mph, feet').click()
-  await one.page.evaluate(() => { localStorage.setItem('pacer.compare.films', '[{"lap":"x","name":"GX010001.MP4","size":1,"turn":0,"marks":[]}]'); localStorage.setItem('pacer.compare.align', '{"p1 p2":[0.1,0,1,0]}') })
+  await one.page.evaluate((v) => { localStorage.setItem('pacer.compare.films', v); localStorage.setItem('pacer.compare.align', '{"p1 p2":[0.1,0,1,0]}') }, FILM)
   const file = join(dir, 'ann.pacerbackup'), says = await one.backUp(file)
-  ok('the sheet says what the file holds, and that what is shared is not in it', /GPS coordinates/.test(says) && /file names/.test(says) && /all you shared, which is on the server/.test(says))
+  ok('the sheet says what the file holds, and that what is shared is not in it', /GPS coordinates/.test(says) && /file names and those of the videos you marked/.test(says) && /1 set of marks on a video/.test(says) && /all you shared, which is on the server/.test(says))
   step('Ben at her browser')
   const ben = await one.as(b)
   await one.go('#/library')
@@ -115,6 +119,7 @@ async function ann() {
   await two.go('#/library')
   await two.page.getByText('Friday, new tyres').filter({ visible: true }).first().waitFor()
   ok('the recording is there with its name, and nothing was posted', (await one.ask('social/userLaps', a)).items.length === before)
+  ok('and the marks on a video without telemetry', await two.page.evaluate(MARKED))
   ok('once more: nothing to do', /Nothing to do/.test(await two.restore(file)))
   step('everything taken out, and the account closed')
   const out = (await one.page.evaluate(async () => (await fetch('/api/more/account/takeOut', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).text()))
@@ -153,14 +158,32 @@ async function cara() {
       await old.page.getByRole('article').filter({ hasText: `Before ${i} ${salt}` }).first().waitFor()
       ok(`lap ${i + 1} has its video`, await until(async () => (await old.db('pacer', 'social')).some((r) => r.post?.caption === `Before ${i} ${salt}` && r.post.media?.state === 'ready'), 60_000))
     }
-    ok('its backup counts them', /3 shared laps/.test(await old.backUp(file)))
+    await old.page.evaluate((v) => localStorage.setItem('pacer.compare.films', v), FILM)
+    ok('its backup counts them, and the marks on a video without telemetry', /3 shared laps.*1 set of marks on a video/.test(await old.backUp(file)))
     await old.ctx.close()
+    const next = await device('cara-next', wide, `http://localhost:${port}`)
+    ok('in another browser it says so', /Will be added:[^\n]*1 set of marks on a video/.test(await next.restore(file)))
+    ok('and the marks are there', await next.page.evaluate(MARKED))
+    ok('a second time there is nothing to do', /Nothing to do/.test(await next.restore(file)))
+    await next.ctx.close()
   } finally { served.httpServer.close() }
   step('restored in the online app, and brought')
   const c = await device('cara', phone), handle = `kp_cara_${salt}`, laps = async () => (await c.ask('social/userLaps', handle)).items
   await c.as(handle)
   await c.restore(file)
   ok('a restore posts nothing', (await laps()).length === 0)
+  ok('and the marks on a video come along', await c.page.evaluate(MARKED))
+  // The clean-up of files that belong to no lap runs in the whole browser, ten seconds after a page opens, and takes what is older than an hour.
+  step('two hours later, somebody else at that browser')
+  const clips = () => c.page.evaluate(async () => { const out = []; for await (const n of (await (await navigator.storage.getDirectory()).getDirectoryHandle('clips')).keys()) out.push(n); return out.sort().join() }), hers = await clips()
+  ok(`her laps wait with their videos (${hers.split(',').length} files)`, hers.split(',').filter((n) => n.endsWith('.mp4')).length === N)
+  await c.page.evaluate(async () => { const w = await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('clips')).getFileHandle('u-nobodys.mp4', { create: true })).createWritable(); await w.write('x'); await w.close(); sessionStorage.setItem('two hours later', '1') })
+  await c.as(`kp_dan_${salt}`)
+  ok('the clean-up takes a file that is nobody\'s', await until(async () => !(await clips()).includes('u-nobodys'), 40_000))
+  await c.page.waitForTimeout(1500)
+  ok('and none of hers', (await clips()) === hers)
+  await c.page.evaluate(() => sessionStorage.removeItem('two hours later'))
+  await c.as(handle)
   const bring = async () => { await c.go('#/'); await c.go('#/me?privacy'); await c.on('button', 'Bring…').click(); await c.on('button', /^Bring (\d+ laps|the lap)$/).click() }
   // The line goes dead in the middle of a video, and the page is closed over it.
   const ready = async () => { const l = await laps(); return l.length === N && l.every((p) => p.media?.state === 'ready') }

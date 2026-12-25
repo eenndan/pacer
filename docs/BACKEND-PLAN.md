@@ -55,7 +55,7 @@ Start it: `cd server && npm install && npm run dev`, then http://localhost:8787.
 | Best times, saved tracks, corners in focus | the same |
 | Laps of the app before the server that are not brought yet, with telemetry and clips | the same, or `pacer` while they are nobody's; OPFS `clips/` |
 | Settings, also those below | localStorage |
-| Marks on videos without telemetry, line-ups of two pictures, Compare's recent ones, panel sizes | localStorage; line-ups and panel sizes are in the file, as settings |
+| Marks on videos without telemetry, line-ups of two pictures, Compare's recent ones, panel sizes | localStorage; the marks, line-ups and panel sizes are in the file |
 | A talk or a video not sent yet, the last answers for when there is no line, recent searches | IndexedDB; for a day, or until it is sent |
 | Finished exports | the disk, where the person put them; nothing is kept of them |
 
