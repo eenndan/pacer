@@ -454,7 +454,7 @@ On synthetic truth, before → now: the 108 pairs above, worst 185 → 158 ms (2
 
 **The road itself, not the length of the lap (WEB-326).** The 2 % refused every corner between the halves of a real recording with poor GPS, and let through each layout that is not 2 % longer. It is gone. `sameRoad.ts` takes the middle lap of each session every 5 m of the line: how far it is to the side (each lap first moved as a whole by its mean offset), which way it heads, how fast it goes. A corner has no figure where, anywhere from 120 m before it to 30 m after it, the two lie over 5 m apart, head over 12° apart (the mean of three places), or one goes over 1.28 times what the other goes within 15 m of there. The way in counts because a chicane before a corner changes the speed it is entered with. What does not work: the length of the stretch, or of the stretch and its way in. It misses 55 to 84 % of such changes at limits that let 98 % of one track's corners through.
 
-Measured by `npx tsx src/compare/roadCheck.ts --all --seed 1` and `--seed 2` (a cut of it is `check -- road`); the limits were set on other drivers. "Without a figure" is for any reason; the errors are of those that have one (half / 90 % / worst, ms), by seed.
+Measured by `npx tsx src/compare/roadCheck.ts --all --seed 1` and `--seed 2` (a cut of it is `check -- road`, under 10 s since WEB-328: each kind of case, a third of the edits, each under one sky); the limits were set on other drivers. "Without a figure" is for any reason; the errors are of those that have one (half / 90 % / worst, ms), by seed.
 
 | one track, drivers alike | middle laps apart, at most | without a figure, before → now | off, before | off, now | unchanged but told, before → now |
 |---|---|---|---|---|---|
@@ -477,7 +477,7 @@ Measured by `npx tsx src/compare/roadCheck.ts --all --seed 1` and `--seed 2` (a 
 
 A start line 20 or 40 m on gives no figure, as before; 8 m on, corners are timed on, none told the wrong way.
 
-**What is left.** A hairpin moved by 4 or 6 m lies within what two drivers' lines differ by, and is told in about three cases of ten. Fast drift on both days costs figures. So does a driver of quite another pace or line: 2 % without one by good GPS, 5 % by middling, 17 to 26 % by the poorest, 45 % with 7 laps a day; and of their unchanged corners about 5 % are told by good GPS, by the old rule as by this. Synthetic only: no real recording was read.
+**What is left.** A hairpin moved by 4 or 6 m lies within what two drivers' lines differ by, and is told in about three cases of ten. Fast drift on both days costs figures. So does a driver of quite another pace or line: 2 % without one by good GPS, 5 % by middling, 17 to 26 % by the poorest, 45 % with 7 laps a day; and of their unchanged corners about 5 % are told by good GPS, by the old rule as by this. On the one real recording (WEB-328, docs/WEB-REPORT.md): 20 of 96 corners between its quarters are refused as another road, all wrongly, most for a speed just past 1.28; none between its halves.
 
 ### 9.7 What a driver usually loses, and a corner with its way out (WEB-333)
 
@@ -491,9 +491,9 @@ A start line 20 or 40 m on gives no figure, as before; 8 m on, corners are timed
 | 1 | 190 | 310 | 270 | 250 | 330 |
 | 2 | 300 | 550 | 490 | 440 | 620 |
 
-By the poorest clock (3) there is no switch. The limits are wide because the error of the reference's one pass is in every difference and no number of laps takes it out: 2σ of the middle less that pass is still 0.7 to 0.9 of that of two single laps.
+By the poorest clock (3) there is no switch. The limits are wide because the error of the reference's one pass is in every difference and no number of laps takes it out: 2σ of the middle less that pass is still 0.7 to 0.9 of the limit for one lap.
 
-**Measured** (`mostlyTruth.ts`; 3 tracks, 12 seeds, five receivers, none of which the limits were set on; 8 laps of the driver, in brackets 4). A habit of 0.2, 0.25 or 0.3 s is put into one corner of every lap; the slip is 0.6 s in another corner of the lap that is looked at. Shares where the habit is the first row:
+**Measured** (`mostlyTruth.ts`; 3 tracks, 12 seeds, five receivers; other seeds than the limits were set on; 8 laps of the driver, in brackets 4). A habit of 0.2, 0.25 or 0.3 s is put into one corner of every lap; the slip is 0.6 s in another corner of the lap that is looked at. Shares where the habit is the first row:
 
 | clock | pairs | equal drivers: a usual loss told by the error alone | habit and slip, Usual, 0.2 / 0.25 / 0.3 s | the same, This lap | something else first |
 |---|---|---|---|---|---|
@@ -504,7 +504,7 @@ By the poorest clock (3) there is no switch. The limits are wide because the err
 
 All clocks together 0.4 % (0.6) of equal drivers. A gain is told as well: a loss or a gain in 2.2 / 0.8 / 0.5 %. Where equal drivers' laps differ from lap to lap by some 0.05 s, a loss in 2.7 / 1.3 / 0.2 %; the reference's pass then truly was a little better than usual.
 
-**What was asked and is not reached:** a habit of 0.2 to 0.3 s first in 95 %. By the best clock that holds for 0.3 s alone. With the limits of one lap it would be 94 to 96 % over the three sizes, and one pair of equal drivers in four would be told a loss or a gain. What is missed stands under "more, level", with its figure in grey.
+**What was asked and is not reached:** a habit of 0.2 to 0.3 s first in 95 %. By the best clock that holds for 0.3 s alone. With the limits of one lap it would be 94 to 96 % over the three sizes by the best clock, and there one pair of equal drivers in four would be told a loss or a gain. What is missed stands under "more, level", with its figure in grey.
 
 **Which list is first.** Usual where it names a loss, else This lap. Without a slip This lap names the habit more often than Usual (81 / 92 / 98 % to 68 / 88 / 95 by clock 0, 62 / 77 / 89 to 33 / 57 / 74 by clock 1); with one, almost never. Opened by this rule: 68 / 88 / 95 % with a slip and 85 / 94 / 98 % without by clock 0; 34 / 58 / 74 and 64 / 81 / 91 by clock 1; at no clock less often than either list alone. A list somebody chose, or was sent (`by=`), stays.
 
