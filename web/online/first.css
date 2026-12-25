@@ -1,0 +1,8 @@
+/* Where there is nothing yet (SRV-16). */
+.on-nobody { display: flex; flex-direction: column; align-items: center; gap: var(--s3); padding: var(--s6) var(--s4); text-align: center; } .on-nobody p { margin: 0; }
+.on-road, .on-road > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.inv { display: flex; flex-direction: column; align-items: center; gap: var(--s4); max-width: 400px; margin: 0 auto; padding-top: var(--s2); text-align: center; } .inv p { margin: 0; text-wrap: balance; } .inv h3 { margin: 0; font-size: 24px; line-height: 28px; font-weight: 750; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.inv input { width: 100%; min-height: 52px; padding: 0 var(--s4); border: 1px solid var(--hair-2); border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font: inherit; font-size: 15px; text-overflow: ellipsis; }
+.si-faces { display: flex; flex-wrap: wrap; justify-content: center; } .si-faces button { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--fg-2); } .si-faces [aria-checked=true] .k-av { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 50%; }
+.soc a.on-first { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
+.taste > .on-road { opacity: 1; }

@@ -62,7 +62,7 @@ async function set(c: Ctx, kind: Kind, handle: unknown, on: unknown, line: strin
   else await c.batch([put, ...(kind === 'follow' ? [say(c, { to: u.id, kind: 'follow', key }), sql`DELETE FROM news WHERE key = ${key} AND user_id = ${u.id} AND NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${me} AND to_id = ${u.id})`] : kind === 'block' ? apart(me, u.id) : [])])
   if (kind === 'rival' && yes && !(await has(c, 'rival', u.id))) throw no(`You have ${RIVALS_MAX} rivals: unpin one first.`)
 
-  if (kind === 'follow') { tell(c, [u.id], { names: ['activity'] }); if (!yes) tell(c, [me], { gone: { all: await lapsOfTheirs(c, u.id, sql`l.visibility = 'followers'`), following: await lapsOfTheirs(c, u.id) } }) }
+  if (kind === 'follow') { tell(c, [u.id], { names: ['activity', 'people'] }); if (!yes) tell(c, [me], { gone: { all: await lapsOfTheirs(c, u.id, sql`l.visibility = 'followers'`), following: await lapsOfTheirs(c, u.id) } }) }
   if (kind === 'mute' && yes) tell(c, [me], { gone: { feed: await lapsOfTheirs(c, u.id) } })
   if (kind === 'block' && yes) {
     // Each hears which laps are gone, and neither whose doing it was.
