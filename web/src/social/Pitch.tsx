@@ -13,15 +13,15 @@ export function Pitch(props: { /** Among the laps: lower. */ slim?: boolean; lea
   const box = useRef<HTMLDivElement>(null), [here, set] = useState(() => !begun()), [see, lead] = useState('#/compare')
   useEffect(() => {
     if (!here) return void props.drop?.()   // begun since the list was made
-    let on = true
+    let on = true, stop = () => {}
     void two().then(async (got) => {
       if (!got || !on) return
       const [ref, own] = got
       lead(to.compare(ref.id, own.id))
       const f = await factsOf(own, ref)
-      if (on && box.current) start(box.current, f)
+      if (on && box.current) stop = start(box.current, f)
     }).catch(console.error)
-    return () => void (on = false)
+    return () => { on = false; stop() }
   }, [])
   const hide = () => {
     document.documentElement.dataset.mine = ''

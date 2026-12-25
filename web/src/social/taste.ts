@@ -27,8 +27,8 @@ export async function two(): Promise<[LapPost, LapPost] | null> {
 }
 
 type Lap = Facts['laps'][0]['lap']
-/** In `box`, for as long as it is in the page. */
-export function start(box: HTMLElement, f: Facts): void {
+/** In `box`. Answers with the way to stop: the theme's listeners would keep the page it was on. */
+export function start(box: HTMLElement, f: Facts): () => void {
   // Slot 0 is the reference, the quicker; `laps` are laid on the places of the first given, the slower.
   const [own, ref] = f.laps.map((l) => l.lap) as [Lap, Lap]
   const road = document.createElement('canvas'), gap = document.createElement('b')
@@ -62,16 +62,19 @@ export function start(box: HTMLElement, f: Facts): void {
     raf = left > 0 && seen ? requestAnimationFrame(step) : 0
   }
   const go = () => { if (!raf && seen && left > 0 && !reducedMotion() && box.isConnected) { last = 0; raf = requestAnimationFrame(step) } }
-  new ResizeObserver(([e]) => {
+  const sized = new ResizeObserver(([e]) => {
     size = { w: e!.contentRect.width, h: e!.contentRect.height }
     if (!size.w) return
     road.width = size.w * devicePixelRatio
     road.height = size.h * devicePixelRatio
     draw()
-  }).observe(box)
-  new IntersectionObserver((all) => { seen = all.at(-1)!.isIntersecting; go() }).observe(box)
-  onTheme(() => { ink = inkOf(box); draw() })
+  })
+  sized.observe(box)
+  const io = new IntersectionObserver((all) => { seen = all.at(-1)!.isIntersecting; go() })
+  io.observe(box)
+  const off = onTheme(() => { ink = inkOf(box); draw() })
   box.parentElement!.addEventListener('pointerenter', () => { if (left <= 0) { left = 1; t = 0; go() } })
   t = reducedMotion() ? 0.7 * end : 0
   requestAnimationFrame(() => box.classList.add('on'))
+  return () => { off(); sized.disconnect(); io.disconnect(); cancelAnimationFrame(raf) }
 }

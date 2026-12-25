@@ -195,6 +195,7 @@ const WALKS = {
     for (let i = 0; i < 40 && !(await card.count()); i++) { await page.mouse.wheel(0, 250); await new Promise((ok) => setTimeout(ok, 100)) }
     const at = await card.getAttribute('aria-posinset')
     expect(at === '3', `it is row ${at}`)
+    await card.locator('.taste.on').waitFor()   // the list has come to rest under it
     const pick = page.waitForEvent('filechooser')
     await card.getByRole('button', { name: 'Add your video' }).click()
     await pick
