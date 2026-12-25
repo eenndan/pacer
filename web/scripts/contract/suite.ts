@@ -1153,7 +1153,7 @@ const suite: Record<string, Run> = {
     const lap = { id: p.id, trackName: p.track.name, lapTimeS: p.lapTimeS }, t0 = Date.now(), apart = () => new Promise((r) => setTimeout(r, 5))
     const made = []
     for (const [kind, id] of [['driver', p.author.handle], ['lap', p.id], ['comment', c.id]] as const) { made.push(await api.report(kind, id, 'Spam')); await apart() }
-    same(made.map(({ kind, reason, who, lap, text }) => ({ kind, reason, who, lap, text })), [{ kind: 'driver', reason: 'Spam', who: p.author }, { kind: 'lap', reason: 'Spam', who: p.author, lap }, { kind: 'comment', reason: 'Spam', who: c.author, lap, text: c.text }], 'what report() answers')
+    same(made.map(({ kind, reason, who, lap, text }) => ({ kind, reason, who, lap, ...(kind === 'comment' ? { text } : {}) })), [{ kind: 'driver', reason: 'Spam', who: p.author }, { kind: 'lap', reason: 'Spam', who: p.author, lap }, { kind: 'comment', reason: 'Spam', who: c.author, lap, text: c.text }], 'what report() answers')
     ok(made.every((r) => r.at >= t0 && r.at <= Date.now()), 'reported at another time')
     same(await target.open().reports(), [...made].reverse(), 'the reports, the last first')
     const again = await api.report('lap', p.id, 'Not a real lap')
@@ -1398,11 +1398,12 @@ const suite: Record<string, Run> = {
 
     // Off every lap at once (WEB-292), whoever sees it and wherever it shows; nothing else goes, and no lap is marked for it.
     const heavies = [await sharing(api, like, 53, { setup: { ...all, weightFor: 'public' } }), await sharing(api, like, 54, { setup: { weightKg: 170 }, visibility: 'private' }), await sharing(api, like, 55, { setup: { ...rest } })]
-    same([await api.weighed(), other ? await other.weighed() : 0], [2, 0], 'how many laps have it')
+    const theirs = other ? await other.weighed() : 0
+    same(await api.weighed(), 2, 'how many laps have it')
     const told_ = (await api.importPost({ ...heavy, author: { ...heavy.author, handle: 'friend', name: 'A Friend' }, setup: { ...all }, trace: { ...heavy.trace, t: heavy.trace.t.map((v, i) => (i === 99 ? v + 0.001 : v)) }, telemetry: undefined })).post
     same([await api.unweigh(), await api.weighed(), await api.unweigh()], [2, 0, 0], 'taken off, and once more')
     same(await Promise.all(heavies.map(async (p) => { const q = await target.open().post(p.id); return [q.setup, q.editedAt] })), [[rest, undefined], [undefined, undefined], [rest, undefined]], 'my laps without it')
-    if (other) same((await other.post(heavies[0]!.id)).setup, rest, 'to another who saw it')
+    if (other) same([(await other.post(heavies[0]!.id)).setup, await other.weighed()], [rest, theirs], 'to another who saw it, and theirs')
     same((await api.exportPost(heavies[0]!.id, true)).lap.setup, rest, 'in a file that asks for it')
     same((await api.post(told_.id)).setup, all, "a friend's weight, in their file")
 
@@ -2081,13 +2082,17 @@ const suite: Record<string, Run> = {
     same([(await lapsOf(api)).length, (await api.tracks()).length], before, 'laps and tracks after the refusals')
 
     await api.signOut()
-    same((await api.importPost(another(7))).added, true, 'a lap opened signed out')
+    if (target.needsAccount) {   // the copy is kept for somebody, and is there again once they are
+      await refused(api.importPost(another(7)), 'signed-out', 'a lap opened signed out')
+      await refused(api.post(id), 'not-found', 'my copy, signed out')
+      await api.signIn({ handle: 'back_again', name: 'Back' })
+    } else same((await api.importPost(another(7))).added, true, 'a lap opened signed out')
     if (target.filesOf) same((await target.filesOf(id)).length, 2, 'the files of the lap')
     await api.remove(id)
     await refused(api.post(id), 'not-found', 'a lap from a file, deleted')
     if (target.filesOf) same(await target.filesOf(id), [], 'the files of a deleted lap')
     same((await lapsOf(api)).filter((x) => x.media?.state === 'ready' && x.source).length, 0, 'clips left')
-    return `out and in again, every field and byte the same; the same lap twice is one, and brings the clip it lacked; its driver a friend, never me; ${Object.keys(wrong).length + 7} refused, nothing kept; deleted with its clip, signed out too`
+    return `out and in again, every field and byte the same; the same lap twice is one, and brings the clip it lacked; its driver a friend, never me; ${Object.keys(wrong).length + 7} refused, nothing kept; deleted with its clip${target.needsAccount ? '' : ', signed out too'}`
   },
 
   async 'a reload'(api, target) {

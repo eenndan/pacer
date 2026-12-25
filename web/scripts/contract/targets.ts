@@ -30,6 +30,8 @@ export interface Target {
   othersReact?(): Promise<void>
   /** A lap they beat one of mine with is made up for it, and goes when mine does (reactions.ts). Not of a target whose others are people. */
   answersGo?: true
+  /** A file is opened for somebody who is signed in: the copy is kept on the server, and has to be someone's. */
+  needsAccount?: true
   /** The names of the files storage holds for a lap. */
   filesOf?(postId: string): Promise<string[]>
   /** Puts in storage what the first version wrote of a lap like `like`, a comment, a like and a follow (of the
@@ -276,8 +278,13 @@ const server = (): Target => {
     return it.api
   }
   return {
-    open: () => mine,
+    open() {
+      // Somebody signed out who does something is asked to sign in first (online/wire.ts), if they ever touched the page; here nobody is there to answer.
+      Object.defineProperty(navigator, 'userActivation', { value: { hasBeenActive: false }, configurable: true })
+      return mine
+    },
     as: other,
+    needsAccount: true,
     clip: async (_, bytes) => new Blob([bytes], { type: 'video/mp4' }),
     othersReact: () => peopleReact((as) => (as ? other(as) : mine)),
     later(ms) {

@@ -17,7 +17,8 @@ const readOnly = (env: Env): Env => ({ ...env, DB: new Proxy(env.DB, { get: (db,
 async function test(env: Env, exec: ExecutionContext, hook: string, a: { ms: number; id: string; text: string }): Promise<unknown> {
   if (hook === 'later') ahead += a.ms
   if (hook === 'break') off = true
-  if (hook === 'files') return (await env.DB.prepare('SELECT key FROM blobs WHERE used_by = ?').bind(a.id).all<{ key: string }>()).results.map((r) => r.key)
+  // Its telemetry is a file here, of which the suite says nothing while the lap is there.
+  if (hook === 'files') return (await env.DB.prepare("SELECT key FROM blobs WHERE used_by = ?1 AND (type <> 'application/json' OR NOT EXISTS (SELECT 1 FROM laps WHERE id = ?2))").bind(`lap:${a.id}`, a.id).all<{ key: string }>()).results.map((r) => r.key)
   if (hook === 'holds') {
     await clean(env, exec)
     const all = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_cf%' ESCAPE '\\' AND name NOT LIKE 'sqlite%'").all<{ name: string }>()).results

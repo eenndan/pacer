@@ -64,7 +64,7 @@ try {
     const chosen = only.length ? all.cases.filter((c) => only.includes(c)) : all.cases, against = all.targets.filter((t) => (target ? t === target : t !== 'server'))
     if (!chosen.length || !against.length || chosen.length < only.length) throw new Error(`no such case or target; cases: ${all.cases.join(' ')}; targets: ${all.targets.join(' ')}`)
     if (against.includes('reference')) await buildServer(code)
-    const seeded = against.includes('server') ? prepare(tmp) : ''
+    const seeded = against.includes('server') ? prepare(tmp) : null
     for (const t of against) for (let n = 0; n < repeat; n++) {
       const called = new Set()
       let bad = 0

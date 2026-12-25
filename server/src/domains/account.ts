@@ -29,7 +29,7 @@ async function keepProfile(c: Ctx, draft: unknown): Promise<User> {
   if (!name) throw no('Give yourself a name to show.')
   const taken = new SocialError('taken', `@${handle} is taken.`)
   if (handle !== was.handle && RESERVED.test(handle)) throw taken
-  const seed = d.avatarSeed ?? was.avatarSeed, home = d.homeTrackId === undefined ? was.homeTrackId : d.homeTrackId, cls = d.vehicleClass === undefined ? was.vehicleClass ?? null : d.vehicleClass
+  const seed = d.avatarSeed === undefined ? was.avatarSeed : d.avatarSeed, home = d.homeTrackId === undefined ? was.homeTrackId : d.homeTrackId, cls = d.vehicleClass === undefined ? was.vehicleClass ?? null : d.vehicleClass
   if (!Number.isFinite(seed) || Math.abs(seed) > 2 ** 40 || (cls !== null && !VEHICLE_CLASSES.includes(cls)) || (home !== null && typeof home !== 'string')) throw no("That profile can't be kept.")
   if (home !== null && home !== was.homeTrackId && !(await knowsTrack(c, home))) throw new SocialError('not-found', "That track isn't here.")
   await limit(c, 'profile', 60, 36e5)

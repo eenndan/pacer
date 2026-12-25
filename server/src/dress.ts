@@ -4,13 +4,14 @@ import type { ClipFigures, Honour, LapMedia, LapPost, LapRef, LapSetup, LapTrace
 import { Ctx, cursorIn, cursorOf, wordIn } from './ctx'
 import { seesLap, ranks, ranksFor, unblocked } from './see'
 import { and, list, sql, Sql } from './sql'
+import { seesTrack } from './tracks'
 
 export interface UserRow { id: string; handle: string; name: string; avatar_seed: number; bio: string; home_track_id: string | null; vehicle_class: string | null; kart: string | null }
 export const USER = 'id, handle, name, avatar_seed, bio, home_track_id, vehicle_class, kart'
 export const userOf = (r: UserRow): User => ({ id: r.id, handle: r.handle, name: r.name, avatarSeed: r.avatar_seed, homeTrackId: r.home_track_id, bio: r.bio, ...(r.vehicle_class ? { vehicleClass: r.vehicle_class as VehicleClass } : {}), ...(r.kart ? { kart: r.kart } : {}) })
-/** Those of these the reader may know of, by id. */
+/** Those of these the reader may know of, by id. A home track they do not see is left out, as on the driver's page (profile.ts). */
 export async function peopleOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, User>> {
-  const rows = await c.all<UserRow>(sql`SELECT ${new Sql(USER, [])} FROM users WHERE id IN ${list(new Set(ids))} AND banned_at IS NULL AND ${unblocked(c, new Sql('users.id', []))}`)
+  const rows = await c.all<UserRow>(sql`SELECT ${new Sql(USER.replace(' home_track_id,', ''), [])}, (SELECT t.id FROM tracks t WHERE t.id = users.home_track_id AND ${seesTrack(c)}) AS home_track_id FROM users WHERE id IN ${list(new Set(ids))} AND banned_at IS NULL AND ${unblocked(c, new Sql('users.id', []))}`)
   return new Map(rows.map((r) => [r.id, userOf(r)]))
 }
 /** By handle; null: nobody, or one the reader may not know of. */
