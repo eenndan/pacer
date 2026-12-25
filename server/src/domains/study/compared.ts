@@ -1,6 +1,6 @@
 // Two laps held against each other here, with the page's own maths (web/src/compare/work.ts).
 import { type CompareAnswer, partLevel } from '../../../../web/src/compare/types'
-import { compareMany } from './work.js'
+import { compareMany } from '../../compare.js'
 import type { LapTelemetry, Track } from '../../../../web/src/social/contracts'
 import { Ctx, lost } from '../../ctx'
 import { list, sql } from '../../sql'
