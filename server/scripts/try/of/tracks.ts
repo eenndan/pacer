@@ -62,7 +62,7 @@ if ((await amy.raw('social/share')).error?.message !== 'There is no such questio
   const run = Date.now().toString(36), drive = (by: typeof amy, like: LapPost, s: number, visibility = 'public', track: object = { id: like.track.id }): Promise<LapPost> => {
     const t = like.trace.t.map((x) => Math.round((x * s * 1000) / like.lapTimeS) / 1000)
     t[t.length - 1] = s
-    return by.ask('social/share', { key: `tracks-${run}-${s}-${visibility}`, track, lapTimeS: s, trace: { ...like.trace, t }, vehicleClass: like.vehicleClass, conditions: like.conditions, visibility, caption: '' })
+    return by.ask('social/share', { key: `tracks-${run}-${Math.round(s * 1000)}-${visibility}`, track, lapTimeS: s, trace: { ...like.trace, t }, vehicleClass: like.vehicleClass, conditions: like.conditions, visibility, caption: '' })
   }
   const s3 = (s: number) => Math.round(s * 1000) / 1000, best = Math.min(...at(one.id).filter((p) => p.vehicleClass === v).map((p) => p.lapTimeS)), like = at(one.id).find((p) => p.vehicleClass === v)!, made: LapPost[] = []
   made.push(await drive(amy, like, s3(best + 1.5)))
