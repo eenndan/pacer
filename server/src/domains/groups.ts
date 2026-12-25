@@ -322,6 +322,13 @@ async function whereAt(c: Ctx, x: Record<string, unknown>): Promise<{ track: str
 
 export const more = {
   clubs: {
+    /** The first few of each of these clubs, by its id: what a list of clubs shows of them. */
+    faces: async (c, ids: unknown) => {
+      if (!Array.isArray(ids) || ids.length > 300 || !ids.every((x) => typeof x === 'string' && x.length <= 120)) throw no('That could not be read.')
+      const rows = await c.all<{ id: string; them: string }>(sql`SELECT k.id, (SELECT json_group_array(user_id) FROM (SELECT m.user_id FROM club_members m WHERE ${known(c, of('k.id'))} ORDER BY m.joined_at, m.user_id LIMIT 5)) AS them FROM clubs k WHERE k.id IN ${list(ids as string[])} AND ${seesClub(c)}`)
+      const all = rows.map((r) => ({ id: r.id, them: JSON.parse(r.them) as string[] })), people = await peopleOf(c, all.flatMap((r) => r.them))
+      return Object.fromEntries(all.map((r) => [r.id, r.them.flatMap((id) => people.get(id) ?? [])]))
+    },
     days: (c, id: unknown) => thingsOf(c, id, 'day', byKnown(c), 200),
     planDay: async (c, id: unknown, x: unknown) => {
       const k = await mayWrite(c, id), d = fields<{ day: 1; title: 1 }>(x), m = typeof d.day === 'string' && d.day.length < 300 ? meetOf(d.day) : null, title = plainText(typeof d.title === 'string' ? d.title.slice(0, 400) : '').slice(0, 80).trim()
