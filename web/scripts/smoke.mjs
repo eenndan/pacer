@@ -1976,9 +1976,11 @@ const WALKS = {
     try {
       const p = await other.newPage()
       p.setDefaultTimeout(20_000)
+      // Day 7 is its first: a page already up by a reload had begun on day 0, and seven days of held laps were rightly out.
+      await p.addInitScript(() => { if (sessionStorage.getItem('walk.days') === null) sessionStorage.setItem('walk.days', '7') })
       await p.addInitScript(moved)
       await p.goto(page.url().replace(/#.*/, '#/'))
-      await day(p, 7)
+      await p.locator('.soc-slot').first().waitFor()
       expect(!out(await order(p, [], 8)).length, 'a new browser begins with held laps')
       await p.evaluate(() => { location.hash = '#/library' })
       const pick = p.waitForEvent('filechooser')
