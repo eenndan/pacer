@@ -25,7 +25,7 @@
 .ms-m { position: relative; display: flex; align-items: flex-end; gap: var(--s2); padding-top: 3px; } .ms-m.begins { padding-top: 10px; } .ms-m.mine { justify-content: flex-end; }
 .ms-face { flex: none; width: 28px; align-self: flex-end; } .ms-m.does .ms-face { margin-bottom: 14px; }
 /* What is said in passing stands over the line one writes in, not on it. */
-body:has(.ms-say) .k-toasts { bottom: calc(var(--bar-b) + 84px); }
+body:has(.ms-say) .k-toasts:is([data-at=""], [data-at=right]) { bottom: calc(var(--bar-b) + 84px); }
 a.ms-face { position: relative; z-index: 1; } a.ms-face::after { content: ""; position: absolute; inset: -8px; }
 .ms-col { position: relative; display: flex; flex-direction: column; align-items: flex-start; max-width: min(76%, 460px); min-width: 0; } .mine > .ms-col { align-items: flex-end; }
 .ms-by { padding: 0 0 3px 14px; font-size: 12px; font-weight: 600; color: var(--fg-2); }

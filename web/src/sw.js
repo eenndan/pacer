@@ -55,7 +55,7 @@ async function put(cache, entry) {
  *  page's requests went past every service worker to the server, which has its files no more: 9 times of 9, in a Chrome no test drove. */
 const QUIET_MS = 1000
 let asked = 0   // when a page last asked this version for something
-self.addEventListener('message', (event) => event.ports[0]?.postMessage(Date.now() - asked))
+self.addEventListener('message', (event) => (event.data === 'stay' ? event.waitUntil(stay()) : event.ports[0]?.postMessage(Date.now() - asked)))
 async function quiet() {
   // A minute at most: a page that never rests does not keep a version out. Ten seconds were too few for a slow computer still at its first page:
   // the change of places then came in the middle of its requests, and hung for more than a minute (WEB-280). One that does not answer (an earlier build) is taken for quiet.
@@ -72,7 +72,26 @@ async function quiet() {
   }
 }
 
+/** WEB-337: what a request does that comes in the very moment of the change, a rest or not. Chrome ends the old version, starts it anew for that
+ *  request, and (159; put right in its later source) has forgotten that it was to go: it stays until nobody has asked it for anything for 30 s, or
+ *  five minutes. By then the new one had been ended too, for having nothing to do, and a page handed to a version that does not run has its
+ *  requests go past it, to the server: its later chunks are not there. So the new version stays awake until it is in charge, and asks once
+ *  more, which Chrome acts on at once. (Once: of all it is asked while it waits, only the first counts.) */
+const STAY_MS = 280_000   // with the 30 s Chrome gives an idle one, past the five minutes after which it changes them whatever is asked
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms))
+let inCharge = false   // and then it must have nothing in hand: that would hold back the version after it
+async function stay() {
+  const end = Date.now() + STAY_MS, sleep = async (still) => { while (!inCharge && still() && Date.now() < end) await pause(200) }
+  await sleep(() => self.registration.installing)
+  await pause(1000)   // the change, where nothing came between
+  if (inCharge || !self.registration.waiting) return
+  await quiet()
+  self.skipWaiting().catch(() => {})
+  await sleep(() => self.registration.waiting)
+}
+
 self.addEventListener('install', (event) => {
+  if (self.registration.active) self.registration.installing?.postMessage('stay')
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE)
@@ -106,6 +125,7 @@ async function tidy(but) {
 }
 
 self.addEventListener('activate', (event) => {
+  inCharge = true
   event.waitUntil(
     (async () => {
       await tidy()

@@ -1,0 +1,7 @@
+/* The telemetry, folded (WEB-332). */
+.lpk { display: flex; align-items: center; gap: var(--s4); width: 100%; min-height: 104px; padding: var(--s3) var(--s4); border: 0; border-radius: var(--r-m); background: var(--sf1); color: var(--fg); text-align: left; transition: scale var(--d-2) var(--out), background var(--d-2); } .lpk:active { scale: .985; } .lpk > .k-icon { color: var(--fg-2); }
+.lpk-map { position: relative; flex: none; width: 84px; height: 64px; } .lpk-map > i { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 2px var(--sf1); }
+.lpk-speed { flex: 1; min-width: 0; display: grid; gap: var(--s1); font-size: 13px; line-height: 18px; color: var(--fg-2); } .lpk-speed b { display: inline-block; min-width: 2ch; color: var(--fg); font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.lpk-plot { position: relative; height: 48px; } .lpk svg { display: block; width: 100%; height: 100%; } .lpk .k-icon { width: 20px; height: 20px; }
+.lpk-plot path { fill: none; stroke: var(--flame); stroke-width: 1.75; stroke-linejoin: round; vector-effect: non-scaling-stroke; } .lpk-plot .area { fill: color-mix(in srgb, var(--flame) 14%, transparent); stroke: none; }
+.lpk-plot > i { position: absolute; top: -2px; bottom: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--fg); }

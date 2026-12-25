@@ -21,7 +21,7 @@ const cut = (l: LapClock): number[] => { const m = [0, 1 / 3, 2 / 3, 1].map((f) 
 function best(laps: readonly LapClock[]): number[] {
   return laps.map(cut).reduce((a, b) => a.map((v, i) => Math.min(v, b[i]!)), [Infinity, Infinity, Infinity])
 }
-/** Timing colours: purple nobody of the class was quicker there, green the driver never was, yellow neither. Said in words as well. */
+/** One colour, the record's purple, where nobody of the class was quicker; a slower one has none (WEB-332): green, it read as good. All of it is in words too. */
 export function Sectors(props: { post: LapPost }) {
   const { post } = props
   const got = useAsync(() => api.lapClocks(post.track.id, post.vehicleClass), [post.id])
@@ -29,10 +29,10 @@ export function Sectors(props: { post: LapPost }) {
   return (
     <ol class="lm-sectors" aria-label="Sectors, a third of the lap each">
       {post.sectorsS.map((s, i) => {
-        const v = all?.its?.[i] ?? Math.round(s * 1000), b = all ? Math.min(all.best[i]!, v) : null, own = all ? Math.min(all.own[i]!, v) : null, rank = b === null ? '' : v <= b ? 'record' : v <= own! ? 'pb' : 'off'
+        const v = all?.its?.[i] ?? Math.round(s * 1000), b = all ? Math.min(all.best[i]!, v) : null, own = all ? Math.min(all.own[i]!, v) : null, rank = b === null ? '' : v <= b ? 'record' : v <= own! ? 'pb' : 'slower'
         return (
-          <li key={i} class={rank}><span>S{i + 1}</span><b>{s.toFixed(3)}</b>
-            <small>{!rank ? '\u00a0' : rank === 'record' ? 'Best of all' : `${rank === 'pb' ? 'PB' : 'Best'} +${((v - (b as number)) / 1000).toFixed(3)}`}</small></li>
+          <li key={i} class={rank === 'record' ? rank : ''}><span>S{i + 1}</span><b>{s.toFixed(3)}</b>
+            <small>{!rank ? '\u00a0' : rank === 'record' ? <><Icon name="star" fill size={12} />Best of all</> : `${rank === 'pb' ? 'PB' : 'Best'} +${((v - (b as number)) / 1000).toFixed(3)}`}</small></li>
         )
       })}
     </ol>
