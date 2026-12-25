@@ -75,13 +75,13 @@ export function shade(ctx: CanvasRenderingContext2D, colour: string, y0: number,
 export function glow(ctx: CanvasRenderingContext2D, r: { y: number; h: number }, colour: string, xy: Float32Array): void {
   if (xy.length >= 4) shade(ctx, colour, r.y, r.y + r.h, 0.2, 0, under(xy, r.y + r.h))
 }
-/** Over the zero line the lap is slower, under it quicker. */
-export function fillDelta(ctx: CanvasRenderingContext2D, l: { x0: number; x1: number }, r: { y: number; h: number }, ink: Pick<Ink, 'gain' | 'loss'>, xy: Float32Array, zero: number): void {
+/** Over the zero line the lap is slower, under it quicker. `level`, px: no further from it than this the two are level, and it is filled in neither colour. */
+export function fillDelta(ctx: CanvasRenderingContext2D, l: { x0: number; x1: number }, r: { y: number; h: number }, ink: Pick<Ink, 'gain' | 'loss'>, xy: Float32Array, zero: number, level = 0): void {
   if (xy.length < 4) return
   const area = under(xy, zero)
   for (const [c, y0, y1] of [[ink.loss, r.y - 3, zero], [ink.gain, r.y + r.h + 3, zero]] as const) {
     ctx.save()
-    ctx.beginPath(); ctx.rect(l.x0, Math.min(y0, y1), l.x1 - l.x0, Math.abs(y1 - y0)); ctx.clip()
+    ctx.beginPath(); ctx.rect(l.x0, y0 < y1 ? y0 : zero + level, l.x1 - l.x0, Math.max(0, Math.abs(y1 - y0) - level)); ctx.clip()
     shade(ctx, c, y0, y1, 0.5, 0.12, area)
     ctx.restore()
   }

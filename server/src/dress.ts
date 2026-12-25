@@ -35,7 +35,7 @@ interface LapRow extends Record<string, unknown> {
   id: string; author_id: string; track_id: string; lap_time_s: number; created_at: number; edited_at: number | null; vehicle_class: string; conditions: string; visibility: string; caption: string; mentions: string | null
   setup: string | null; weight_kg: number | null; weight_for: string; sectors: string; session: string | null; level_s: number | null; open_ms: number | null; demo: number; media_state: string | null; media_line: string | null; poster_key: string | null; clip_key: string | null
   clip: string | null; likes: number; comments: number; unseen: number; kept_by: string | null; said_by: string | null; t_name: string; t_country: string; t_length: number; comments_for: string; follows: number; liked: number; saved: number; goal: string | null
-  stood: string | null; own_was: string | null; own_best: number | null; record: number | null; ranks: number; trace: string; clip_t?: string | null
+  drove_on: string | null; stood: string | null; own_was: string | null; own_best: number | null; record: number | null; ranks: number; trace: string; clip_t?: string | null
   f_small?: string | null; f_key?: string | null; f_keep?: number | null; f_told?: string | null; f_at?: number | null; f_less?: string | null
 }
 /** What a lap keeps of how far its time is known. */
@@ -72,7 +72,7 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
     const setup = setupOf(r, mine), honour = honourOf(r), media = mediaOf(r, whole, mine), mentions = (parse<Mention[]>(r.mentions) ?? []).flatMap((m) => { const u = named.get(m.user.id); return u ? [{ handle: m.handle, user: { id: u.id, handle: u.handle, name: u.name } }] : [] })
     const closed = !mine && !r.kept_by && (r.comments_for === 'nobody' || (r.comments_for === 'followers' && !r.follows)) ? r.comments_for as 'nobody' | 'followers' : undefined
     out.set(r.id, {
-      id: r.id, author, ...(mine ? { mine: true } : {}), track: { id: r.track_id, name: r.t_name, country: r.t_country, lengthM: r.t_length }, lapTimeS: r.lap_time_s, createdAt: r.created_at,
+      id: r.id, author, ...(mine ? { mine: true, ...(r.drove_on ? { droveOn: r.drove_on } : {}) } : {}), track: { id: r.track_id, name: r.t_name, country: r.t_country, lengthM: r.t_length }, lapTimeS: r.lap_time_s, createdAt: r.created_at,
       vehicleClass: r.vehicle_class as VehicleClass, conditions: r.conditions as LapPost['conditions'], ...(setup ? { setup } : {}), caption: r.caption, visibility: r.visibility as Visibility, sectorsS: JSON.parse(r.sectors) as number[],
       ...(bare ? {} as { trace: LapTrace } : { trace: JSON.parse(r.trace) as LapTrace }), ...(media ? { media } : {}), likeCount: r.likes, commentCount: r.comments - r.unseen, likedByMe: !!r.liked, ...(r.saved ? { savedByMe: true } : {}), ...(r.goal ? { goal: r.goal } : {}), ...(honour ? { honour } : {}),
       ...keptIn(r), ...(r.record !== null && !r.kept_by && !r.demo && (r.ranks || r.lap_time_s >= r.record) ? { toRecordS: ms(r.lap_time_s - r.record) } : {}), ...(r.session ? { session: JSON.parse(r.session) as SessionLaps } : {}),

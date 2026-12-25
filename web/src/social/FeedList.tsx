@@ -12,7 +12,7 @@ import { Avatar } from '../kit/Avatar'
 import { CardSkeleton, LapCard } from './Card'
 import type { FeedPage, LapPost } from './contracts'
 import { onGone, standing, type Where } from './gone'
-import { keepWatching, without, type Kept } from './kept'
+import { keepWatching, restood, without, type Kept } from './kept'
 import { lineOf, onMore, plural } from './ui'
 import { newSince, sinceLast } from './visit'
 import type { Who } from './who'
@@ -284,7 +284,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     if (top < 52 && i >= 0) hold.current = { id: items[i]!.id, y: top + t[i]! }
     again()
     if (!k.items.length) void load()
-    else void ask2()
+    else { void ask2(); void restood(k).then((is) => { if (is && live.current) again() }) }
   }), [])
   const toTop = () => {
     const top = list.current?.getBoundingClientRect().top ?? 0

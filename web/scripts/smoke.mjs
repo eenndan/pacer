@@ -556,7 +556,11 @@ const WALKS = {
   },
   // WEB-271: three laps on video at one place, and a clip that stands still at the apex and says so before it is saved.
   'compare-three-and-freeze': async ({ page, go, on, step }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
     await go('#/compare/s156/s1/s50')
+    // SRV-64: the way to all of them stands over the pictures, in the row of the views, not on a line of its own under the controls.
+    const [all, film] = await Promise.all([on('button', /^All 3/).boundingBox(), page.locator('.cmp-view').boundingBox()])
+    expect(all.y + all.height <= film.y, `All 3 is at ${all.y}, the pictures from ${film.y}`)
     await on('button', /^All 3/).click()
     step('three films')
     await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => x.readyState >= 3) }, 'no three films', null, 150_000)
@@ -1257,7 +1261,7 @@ const WALKS = {
     await bar.getByRole('button', { name: 'Story' }).click()
     await bar.getByRole('button', { name: 'In your story' }).waitFor()
     await page.waitForTimeout(300)
-    expect(await page.evaluate(() => { const t = document.querySelector('article:has(.won-bar) .k-time').getBoundingClientRect(), b = document.querySelector('.k-toast')?.getBoundingClientRect(); return !!b && b.top >= t.bottom }), 'the line in passing is not there, or on the time')
+    expect(await page.evaluate(() => { const t = document.querySelector('article:has(.won-bar) .k-time').getBoundingClientRect(), b = document.querySelector('.k-toast')?.getBoundingClientRect(); return !!b && (b.top >= t.bottom || b.bottom <= t.top) }), 'the line in passing is not there, or on the time')
     await bar.getByRole('button', { name: 'Send' }).click()
     await on('dialog', 'Send').waitFor()
     return `${took} ms, cut short ${cut} ms`

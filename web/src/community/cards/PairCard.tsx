@@ -20,13 +20,13 @@ import type { Attach } from '../types'
 import { RaceArt } from './RaceArt'
 
 /** How far apart the two are, and once it is worked out (facts.ts) the corner that says most. */
-export function useGapWords(a: LapPost, b: LapPost): string {
+export function useGapWords(a: LapPost, b: LapPost, of?: string): string {
   const gap = a.lapTimeS - b.lapTimeS, [quick, slow] = gap < 0 ? [a, b] : [b, a], [corner, set] = useState<string | null>(null)
   useEffect(() => {
     let on = true
-    const t = setTimeout(() => void factsOf(slow, quick).then((f) => { if (on) set(keyCorner(f) ?? '') }, () => {}), 300)
+    const t = setTimeout(() => void factsOf(slow, quick, of).then((f) => { if (on) set(keyCorner(f) ?? '') }, () => {}), 300)
     return () => { on = false; clearTimeout(t) }
-  }, [a.id, b.id])
+  }, [a.id, b.id, of])
   const level = lapLevel(a, b)
   if (isLevel(gap, level)) return `Level: under ${level.toFixed(2)} s apart.`
   return `${quick.author.name} is ${Math.abs(gap).toFixed(3)} s quicker.${corner === '' ? ` ${SPREAD}.` : corner ? ` ${corner.replace(', ', `: ${slow.author.name} `)}.` : ''}`

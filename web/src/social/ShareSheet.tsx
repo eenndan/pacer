@@ -106,6 +106,8 @@ export interface PostOf {
   /** Kept in the library, and not open. */
   rec?: SessionRecord
   lapN?: number | null; whole?: boolean; demo?: boolean
+  /** Its page has other times than were measured, which are what is posted (SRV-48.1): shown now, or put back as Share was pressed (SRV-56), said by a line that this sheet lies over. */
+  shows?: 'film' | 'steady' | false
 }
 
 const NONE: ChapterFile[] = []
@@ -287,6 +289,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
           </button>) })}
       </div>
       {session.track.provisional ? <p class="k-meta">Provisional timing: the start/finish line isn't confirmed.</p> : null}
+      {props.shows ? <p class="k-meta">{props.shows === 'film' ? 'Times from the film' : 'The steadier times'} stay on your page: a lap is posted with the time GPS measured.</p> : null}
     </>
   ) : step === 1 ? (
     <>
@@ -385,7 +388,7 @@ export function openComposer(o: PostOf): boolean {
 }
 /** Of the open recording: the selected lap, or all of it. */
 export function openShareSheet(from: HTMLElement, whole = false): void {
-  const { session, files, selectedLapN, demo } = store.get()
+  const { session, view, files, selectedLapN, demo } = store.get()
   // Its chunk may come late: a button no longer in sight was pressed on a page that was left meanwhile (WEB-185).
-  if (session && from.getClientRects().length) openComposer({ session, files, lapN: selectedLapN, whole, demo: !!demo })
+  if (session && from.getClientRects().length) openComposer({ session, files, lapN: selectedLapN, whole, demo: !!demo, shows: session.film ? 'film' : view || session.steadier !== undefined ? 'steady' : false })
 }

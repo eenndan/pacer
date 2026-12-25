@@ -18,6 +18,14 @@ import { idIn, keyIn, number, obj, on, text } from './given'
 const DAY = 864e5, HOUR = 36e5, LOST = 'This day', LISTED = 30, FACES = 5, /** Of one day and track; more are not looked at. */ MOST = 3000, /** Bests with their traces. */ BESTS = 120
 const of = (s: string): Sql => new Sql(s, [])
 interface Row { id: string; track_id: string; on_date: string; from_at: number; to_at: number }
+/** One day at a track. `date`: what it is called, which a lap goes by whose driver said when it was driven (SRV-64). */
+interface Span { track: Sql | string; from: Sql | number; to: Sql | number; date: Sql | string }
+/** `l` is of that day: driven on it where its driver said so, else posted on it. */
+const ofDay = (d: Omit<Span, 'track'>): Sql => sql`(CASE WHEN l.drove_on IS NULL THEN l.created_at >= ${d.from} AND l.created_at < ${d.to} ELSE l.drove_on = ${d.date} END)`
+/** The laps of it, each way by its own index. */
+const within = (d: Span): Sql => sql`(SELECT id FROM laps WHERE track_id = ${d.track} AND created_at >= ${d.from} AND created_at < ${d.to} AND drove_on IS NULL UNION ALL SELECT id FROM laps WHERE track_id = ${d.track} AND drove_on = ${d.date})`
+const spanOf = (d: Row): Span => ({ track: d.track_id, from: d.from_at, to: d.to_at, date: d.on_date })
+const SPAN: Span = { track: of('d.track_id'), from: of('d.from_at'), to: of('d.to_at'), date: of('d.on_date') }
 /** How the reader stands to it. */
 interface Mine { asked_by: string | null; in_at: number | null; no_at: number | null }
 
@@ -69,7 +77,7 @@ const stateAt = (c: Ctx, to: number): DayCard['state'] => (c.now >= to + DAY_CLO
 interface Fact { id: string; author_id: string; s: number; at: number; cls: VehicleClass; cond: string; vis: Visibility; within: number }
 
 /** Laps of the day that the reader may see, by whoever `who` holds for, the quickest first. */
-const lapsOf = (c: Ctx, d: { id?: string; track: string; from: number; to: number }, who: Sql): Promise<Fact[]> => c.all<Fact>(sql`WITH w(id) AS (SELECT l.id FROM laps l WHERE l.track_id = ${d.track} AND l.created_at >= ${d.from} AND l.created_at < ${d.to}${d.id ? sql` UNION SELECT lap_id FROM day_laps WHERE day_id = ${d.id} AND within = 1` : sql``})
+const lapsOf = (c: Ctx, d: Span & { id?: string }, who: Sql): Promise<Fact[]> => c.all<Fact>(sql`WITH w(id) AS (SELECT id FROM ${within(d)}${d.id ? sql` UNION SELECT lap_id FROM day_laps WHERE day_id = ${d.id} AND within = 1` : sql``})
   SELECT l.id, l.author_id, l.lap_time_s AS s, l.created_at AS at, l.vehicle_class AS cls, l.conditions AS cond, l.visibility AS vis, 1 AS within FROM w JOIN laps l ON l.id = w.id
   WHERE l.track_id = ${d.track} AND ${driven} AND ${who} AND ${seesLap(c)}${d.id ? sql` AND NOT EXISTS (SELECT 1 FROM day_laps x WHERE x.day_id = ${d.id} AND x.lap_id = l.id AND x.within = 0)` : sql``} ORDER BY l.lap_time_s, l.created_at, l.id LIMIT ${MOST}`)
 async function bestsOf(c: Ctx, all: readonly Fact[]): Promise<DayPage['bests']> {
@@ -84,12 +92,15 @@ const dateIn = (v: unknown, from: number): string => {
   if (typeof v !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(v) || !(Math.abs(Date.parse(v) - from) <= 14 * HOUR)) throw no('That is no day.')
   return v
 }
-/** Of a found day: the reader's own calendar is known by its midnight alone. */
-const nameOf = (from: number): string => new Date(from + 12 * HOUR).toISOString().slice(0, 10)
+const holds = (date: string, from: number, to: number, l: { at: number; on_day: string | null }): boolean => (l.on_day === null ? l.at >= from && l.at < to : l.on_day === date)
+/** A lap that is of the day, or that its driver may put in: posted since, and not said to be of another day. */
+const fit = (d: Row): Sql => sql`(CASE WHEN l.drove_on IS NULL THEN l.created_at >= ${d.from_at} AND l.created_at < ${d.to_at + DAY_LATE_MS} ELSE l.drove_on = ${d.on_date} END)`
+/** Of a found day: the reader's own calendar is known by its midnight alone. 13 hours on it is that date in Greenwich too, from Hawaii to New Zealand's summer. */
+const nameOf = (from: number): string => new Date(from + 13 * HOUR).toISOString().slice(0, 10)
 
 async function found(c: Ctx, at: { track: string; from: number; to: number }): Promise<DayPage> {
   need(c)
-  const { to } = at, d = { track: at.track, from: at.from, to }, all = await lapsOf(c, d, sql`(l.author_id = ${c.who} OR l.author_id IN ${mutual(c)})`)
+  const { to } = at, all = await lapsOf(c, { ...at, date: nameOf(at.from) }, sql`(l.author_id = ${c.who} OR l.author_id IN ${mutual(c)})`)
   // Without a lap of one's own there is no day of one's own.
   if (!all.some((l) => l.author_id === c.who)) throw lost(LOST)
   const [people, tracks, bests] = await Promise.all([peopleOf(c, all.map((l) => l.author_id)), wheres(c, [at.track]), bestsOf(c, all)]), track = tracks.get(at.track)
@@ -101,7 +112,7 @@ async function made(c: Ctx, id: string, key?: unknown): Promise<DayPage> {
   const { d, me, by } = await open(c, id, key), there = me !== null && me.in_at !== null, tracks = await wheres(c, [d.track_id]), track = tracks.get(d.track_id)
   if (!track) throw lost(LOST)
   const [all, members] = await Promise.all([
-    lapsOf(c, { id: d.id, track: d.track_id, from: d.from_at, to: d.to_at }, isIn(sql`${d.id}`, of('l.author_id'))),
+    lapsOf(c, { id: d.id, ...spanOf(d) }, isIn(sql`${d.id}`, of('l.author_id'))),
     c.all<{ user_id: string; asked_by: string | null; in_at: number | null }>(sql`SELECT user_id, asked_by, in_at FROM day_people WHERE day_id = ${d.id} AND (in_at IS NOT NULL OR no_at IS NULL) ORDER BY in_at, user_id`),
   ])
   const at = members.filter((m) => m.in_at !== null).map((m) => m.user_id), known = await peopleOf(c, [...at, ...members.map((m) => m.user_id), ...(by ? [by] : [])]), drove = new Set(all.map((l) => l.author_id))
@@ -111,9 +122,9 @@ async function made(c: Ctx, id: string, key?: unknown): Promise<DayPage> {
   if (!there) return { ...base, ...(at.length > who.length ? { more: true as const } : {}), bests: await bestsOf(c, all), own: [], askable: [], waiting: [] }
   const [bests, own, friends] = await Promise.all([
     bestsOf(c, all),
-    c.all<Fact>(sql`SELECT l.id, l.lap_time_s AS s, l.created_at AS at, l.vehicle_class AS cls, l.visibility AS vis, COALESCE((SELECT within FROM day_laps WHERE day_id = ${d.id} AND lap_id = l.id), l.created_at < ${d.to_at}) AS within
-      FROM laps l WHERE l.author_id = ${c.who} AND l.track_id = ${d.track_id} AND l.created_at >= ${d.from_at} AND l.created_at < ${d.to_at + DAY_LATE_MS} AND ${driven} ORDER BY l.created_at DESC LIMIT 60`),
-    c.all<{ id: string; there: number }>(sql`SELECT u.to_id AS id, EXISTS (SELECT 1 FROM laps l WHERE l.track_id = ${d.track_id} AND l.created_at >= ${d.from_at} AND l.created_at < ${d.to_at} AND l.author_id = u.to_id AND ${driven} AND ${seesLap(c)}) AS there
+    c.all<Fact>(sql`SELECT l.id, l.lap_time_s AS s, l.created_at AS at, l.vehicle_class AS cls, l.visibility AS vis, COALESCE((SELECT within FROM day_laps WHERE day_id = ${d.id} AND lap_id = l.id), ${ofDay(spanOf(d))}) AS within
+      FROM laps l WHERE l.author_id = ${c.who} AND l.track_id = ${d.track_id} AND ${fit(d)} AND ${driven} ORDER BY l.created_at DESC LIMIT 60`),
+    c.all<{ id: string; there: number }>(sql`SELECT u.to_id AS id, EXISTS (SELECT 1 FROM laps l WHERE l.id IN ${within(spanOf(d))} AND l.author_id = u.to_id AND ${driven} AND ${seesLap(c)}) AS there
       FROM ${mutual(c)} u WHERE NOT EXISTS (SELECT 1 FROM day_people p WHERE p.day_id = ${d.id} AND p.user_id = u.to_id AND NOT ${stale}) ORDER BY there DESC, id LIMIT 100`),
   ])
   const askable = await peopleOf(c, friends.map((f) => f.id))
@@ -129,11 +140,11 @@ const page = (c: Ctx, id: string, key?: unknown): Promise<DayPage> => { const f 
  *  `track`: there alone; `since`: none that ended before. */
 async function listed(c: Ctx, starts: readonly number[], { track, since }: { track?: string; since?: number } = {}): Promise<DayCard[]> {
   const rows = await c.all<Row & Mine>(sql`SELECT d.id, d.track_id, d.on_date, d.from_at, d.to_at, p.asked_by, p.in_at, p.no_at FROM day_people p JOIN days d ON d.id = p.day_id WHERE p.user_id = ${c.who} AND (p.in_at IS NOT NULL OR (p.no_at IS NULL AND ${asked(c)}))${track === undefined ? sql`` : sql` AND d.track_id = ${track}`}${since === undefined ? sql`` : sql` AND d.to_at > ${since}`} ORDER BY d.from_at DESC, d.id LIMIT ${LISTED}`)
-  const first = starts[0], own = first === undefined ? [] : await c.all<{ track_id: string; at: number }>(sql`SELECT l.track_id, l.created_at AS at FROM laps l WHERE l.author_id = ${c.who} AND l.created_at >= ${first}${track === undefined ? sql`` : sql` AND l.track_id = ${track}`} AND ${driven} ORDER BY l.created_at DESC LIMIT 1000`)
-  const pairs = new Map<string, [string, number, number]>()
-  for (const l of own) { const i = starts.findLastIndex((s) => s <= l.at), from = starts[i], next = starts[i + 1], to = from !== undefined && next !== undefined && isDay(from, next) ? next : (from ?? 0) + DAY; if (from !== undefined && l.at < to && !rows.some((r) => r.track_id === l.track_id && l.at >= r.from_at && l.at < r.to_at)) pairs.set(foundDay(l.track_id, from, to), [l.track_id, from, to]) }
+  const first = starts[0], own = first === undefined ? [] : await c.all<{ track_id: string; at: number; on_day: string | null }>(sql`SELECT l.track_id, l.created_at AS at, l.drove_on AS on_day FROM laps l WHERE l.id IN (SELECT id FROM laps WHERE author_id = ${c.who} AND created_at >= ${first} AND drove_on IS NULL UNION ALL SELECT id FROM laps WHERE author_id = ${c.who} AND drove_on >= ${nameOf(first)})${track === undefined ? sql`` : sql` AND l.track_id = ${track}`} AND ${driven} ORDER BY l.created_at DESC LIMIT 1000`)
+  const pairs = new Map<string, [string, number, number, string]>(), names = starts.map(nameOf)
+  for (const l of own) { const i = l.on_day === null ? starts.findLastIndex((s) => s <= l.at) : names.indexOf(l.on_day), from = starts[i], next = starts[i + 1], to = from !== undefined && next !== undefined && isDay(from, next) ? next : (from ?? 0) + DAY; if (from !== undefined && (l.on_day !== null || l.at < to) && !rows.some((r) => r.track_id === l.track_id && holds(r.on_date, r.from_at, r.to_at, l))) pairs.set(foundDay(l.track_id, from, to), [l.track_id, from, to, names[i]!]) }
   const near = [...pairs.values()].slice(0, LISTED), [with_, there] = await Promise.all([
-    near.length ? c.all<{ track: string; from_at: number; who: string }>(sql`WITH m AS MATERIALIZED (SELECT to_id FROM ${mutual(c)}) SELECT j.value ->> 0 AS track, j.value ->> 1 AS from_at, l.author_id AS who FROM json_each(${JSON.stringify(near)}) j CROSS JOIN laps l ON l.track_id = j.value ->> 0 AND l.created_at >= j.value ->> 1 AND l.created_at < j.value ->> 2
+    near.length ? c.all<{ track: string; from_at: number; who: string }>(sql`WITH m AS MATERIALIZED (SELECT to_id FROM ${mutual(c)}) SELECT j.value ->> 0 AS track, j.value ->> 1 AS from_at, l.author_id AS who FROM json_each(${JSON.stringify(near)}) j CROSS JOIN laps l ON l.id IN ${within({ track: of('j.value ->> 0'), from: of('j.value ->> 1'), to: of('j.value ->> 2'), date: of('j.value ->> 3') })}
       WHERE l.author_id IN (SELECT to_id FROM m) AND ${driven} AND ${seesLap(c)} GROUP BY 1, 2, 3 ORDER BY MIN(l.lap_time_s)`) : [],
     rows.length ? c.all<{ day_id: string; user_id: string }>(sql`SELECT day_id, user_id FROM day_people WHERE in_at IS NOT NULL AND day_id IN ${list(rows.filter((r) => r.in_at !== null).map((r) => r.id))} ORDER BY in_at, user_id`) : [],
   ])
@@ -152,15 +163,15 @@ async function listed(c: Ctx, starts: readonly number[], { track, since }: { tra
 
 /** The day that has this lap, as far as the reader knows of both: one they are in, one they are asked to, one their own lap could still be put in, one that is found. */
 async function withLap(c: Ctx, starts: readonly number[], id: string): Promise<DayNear | null> {
-  const l = await c.one<{ track_id: string; author_id: string; at: number }>(sql`SELECT l.track_id, l.author_id, l.created_at AS at FROM laps l WHERE l.id = ${id} AND ${driven} AND ${seesLap(c)}`)
+  const l = await c.one<{ track_id: string; author_id: string; at: number; on_day: string | null }>(sql`SELECT l.track_id, l.author_id, l.created_at AS at, l.drove_on AS on_day FROM laps l WHERE l.id = ${id} AND ${driven} AND ${seesLap(c)}`)
   if (!l) return null
-  const all = await listed(c, starts, { track: l.track_id }), made = all.filter((d) => d.made), own = l.author_id === c.who, held = (d: DayCard): boolean => l.at >= d.from && l.at < d.to
+  const all = await listed(c, starts, { track: l.track_id }), made = all.filter((d) => d.made), own = l.author_id === c.who, held = (d: DayCard): boolean => holds(d.date, d.from, d.to, l)
   const put = made.length ? await c.all<{ id: string; there: number; within: number | null; mine: number }>(sql`SELECT d.id, ${isIn(of('d.id'), sql`${l.author_id}`)} AS there, (SELECT within FROM day_laps WHERE day_id = d.id AND lap_id = ${id}) AS within,
-    EXISTS (SELECT 1 FROM laps l WHERE l.author_id = ${c.who} AND l.track_id = d.track_id AND ${driven} AND COALESCE((SELECT within FROM day_laps WHERE day_id = d.id AND lap_id = l.id), l.created_at >= d.from_at AND l.created_at < d.to_at)) AS mine FROM days d WHERE d.id IN ${list(made.map((d) => d.id))}`) : []
+    EXISTS (SELECT 1 FROM laps l WHERE l.author_id = ${c.who} AND l.track_id = d.track_id AND ${driven} AND COALESCE((SELECT within FROM day_laps WHERE day_id = d.id AND lap_id = l.id), ${ofDay(SPAN)})) AS mine FROM days d WHERE d.id IN ${list(made.map((d) => d.id))}`) : []
   const at = new Map(put.map((x) => [x.id, x])), has = (d: DayCard): boolean => { const x = at.get(d.id); return !!x?.there && (x.within === null ? held(d) : !!x.within) }
   const is = made.find(has) ?? (own ? made.find((d) => d.me === 'asked' && held(d)) : undefined)
   if (is) return is
-  const fits = own && made.find((d) => { const x = at.get(d.id)!; return d.me === 'in' && !x.mine && x.within === null && l.at >= d.to && l.at < d.to + DAY_LATE_MS })
+  const fits = own && made.find((d) => { const x = at.get(d.id)!; return d.me === 'in' && !x.mine && x.within === null && l.on_day === null && l.at >= d.to && l.at < d.to + DAY_LATE_MS })
   if (fits) return { ...fits, fits: true }
   const found = all.find((d) => !d.made && d.drivers > 1 && held(d))
   return found && (own || await c.one(sql`SELECT 1 WHERE ${l.author_id} IN ${mutual(c)}`)) ? found : null
@@ -192,7 +203,7 @@ export const days = {
     await limit(c, 'day', 30, DAY)
     const has = (): Promise<{ id: string } | null> => c.one<{ id: string }>(sql`SELECT d.id FROM day_people p JOIN days d ON d.id = p.day_id WHERE p.user_id = ${me.id} AND p.in_at IS NOT NULL AND d.track_id = ${track} AND ABS(d.from_at - ${from}) < ${DAY / 2} ORDER BY ABS(d.from_at - ${from}) LIMIT 1`)
     const [n] = await c.batch([
-      sql`INSERT INTO days (id, track_id, on_date, from_at, to_at, made_by, made_at) SELECT ${id}, ${track}, ${date}, ${from}, ${to}, ${me.id}, ${c.now} WHERE EXISTS (SELECT 1 FROM laps l WHERE l.author_id = ${me.id} AND l.track_id = ${track} AND l.created_at >= ${from} AND l.created_at < ${to} AND ${driven})
+      sql`INSERT INTO days (id, track_id, on_date, from_at, to_at, made_by, made_at) SELECT ${id}, ${track}, ${date}, ${from}, ${to}, ${me.id}, ${c.now} WHERE EXISTS (SELECT 1 FROM laps l WHERE l.author_id = ${me.id} AND l.track_id = ${track} AND ${ofDay({ from, to, date })} AND ${driven})
         AND NOT EXISTS (SELECT 1 FROM day_people p JOIN days d ON d.id = p.day_id WHERE p.user_id = ${me.id} AND p.in_at IS NOT NULL AND d.track_id = ${track} AND ABS(d.from_at - ${from}) < ${DAY / 2}) ON CONFLICT (id) DO NOTHING`,
       sql`INSERT INTO day_people (day_id, user_id, asked_at, in_at) SELECT id, ${me.id}, ${c.now}, ${c.now} FROM days WHERE id = ${id} AND made_by = ${me.id} ON CONFLICT DO NOTHING`,
     ])
@@ -258,7 +269,7 @@ export const days = {
   /** One's own lap at that track, of that day or shared up to DAY_LATE_MS after it, in or out. */
   putInDay: async (c, id: unknown, lap: unknown, within: unknown): Promise<DayPage> => {
     const d = await inside(c, id), is = on(within)
-    const n = await c.run(sql`INSERT INTO day_laps (day_id, lap_id, within) SELECT ${d.id}, l.id, ${is} FROM laps l WHERE l.id = ${idIn(lap)} AND l.author_id = ${c.who} AND l.track_id = ${d.track_id} AND l.created_at >= ${d.from_at} AND l.created_at < ${d.to_at + DAY_LATE_MS} AND ${driven} AND ${isIn(sql`${d.id}`, sql`${c.who}`)}
+    const n = await c.run(sql`INSERT INTO day_laps (day_id, lap_id, within) SELECT ${d.id}, l.id, ${is} FROM laps l WHERE l.id = ${idIn(lap)} AND l.author_id = ${c.who} AND l.track_id = ${d.track_id} AND ${fit(d)} AND ${driven} AND ${isIn(sql`${d.id}`, sql`${c.who}`)}
       ON CONFLICT (day_id, lap_id) DO UPDATE SET within = excluded.within`)
     if (!n) throw lost('That lap')
     await told(c, d.id)
