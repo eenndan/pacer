@@ -7,7 +7,7 @@ import { nameIn, nameOf } from './names'
 import { CornerPanel } from './CornerPanel'
 import { CardLink, useOnCard } from './PickCorner'
 import { Icon } from '../kit/Icon'
-import { differsAt, signed, speedsAt } from './say'
+import { differsAt, signed, slower, speedsAt } from './say'
 import { type Studio, useStudio } from './store'
 import { type CornerCard, LEVEL_MS, partLevel } from './types'
 import './CornerCards.css'
@@ -18,7 +18,7 @@ export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
   const speeds = (name: string, of: (i: number) => number | null) => (
     <tr key={name}><th scope="row">{name}</th>{slots.map((_, i) => {
       const v = of(i), by = v === null ? null : v - (of(0) ?? NaN), far = i && by !== null && Math.abs(by) >= LEVEL_MS
-      return <td key={i} class="tnum">{v === null ? '–' : kmh(v)}{far ? <small data-is={by > 0 ? 'gain' : 'loss'}>{by > 0 ? '+' : '−'}{kmh(Math.abs(by))}</small> : null}</td>
+      return <td key={i} class="tnum">{v === null ? '–' : kmh(v)}{far ? <small data-is={by > 0 ? 'gain' : 'loss'}>{by > 0 ? '+' : '−'}{slower(v!, of(0)!)}</small> : null}</td>
     })}</tr>
   )
   return (

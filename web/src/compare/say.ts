@@ -92,7 +92,8 @@ export function lossesOf(a: CompareAnswer, focus: number, ref = 0): Losses {
 }
 
 const shownM = (m: number) => Math.round(Math.abs(m) * U.m)
-const slower = (f: number, r: number) => Math.abs(Number(kmh(f)) - Number(kmh(r)))
+/** How far apart two speeds are, of the figures as they are shown (SRV-55): one difference is one number wherever it stands on the page. */
+export const slower = (f: number, r: number): number => Math.abs(Number(kmh(f)) - Number(kmh(r)))
 function reasonAt(a: CompareAnswer, part: number, focus: number, ref: number): string {
   const c = a.corners.find((k) => k.part === part)
   if (!c) return ''
