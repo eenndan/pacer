@@ -1040,6 +1040,13 @@ const WALKS = {
     await page.getByText(/^Your usual \d+\.\d\d s, best \d+\.\d\d s$/).waitFor()
     await page.getByRole('textbox', { name: /in your own words/ }).fill('Wait for the kart')
     await page.waitForTimeout(800)
+    const seen = page.viewportSize()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.evaluate(() => { location.hash = '#/compare' })
+    await on('link', 'Next session').first().waitFor()
+    const tall = (await on('heading', 'Compare').boundingBox()).height
+    expect(tall < 50, `the phone's heading breaks: ${tall} px tall`)
+    await page.setViewportSize(seen)
     step('back up')
     await page.evaluate(() => { location.hash = '#/library' })
     await on('button', 'Back up, restore and your data').click()
