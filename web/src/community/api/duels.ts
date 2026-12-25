@@ -70,12 +70,15 @@ function schedule(r: Reader, k: KeptDuel, now: number): void {
   if (at > now) arm(at, () => {})
   else void drives(k, rival, n)
 }
+/** Driven since the page came: a duel of the sample's own is in no store, and was driven anew at every look (WEB-312). */
+const drivenHere = new Set<string>()
 /** The opponent shares a lap: through the same door as anybody, as themselves. */
 async function drives(k: KeptDuel, rival: string, n: number): Promise<void> {
-  if (busy) return
+  if (busy || drivenHere.has(`${k.id} ${n}`)) return
   busy = true
   try {
     const did = await (await import('../../duels/drive')).driveFor(k, rival, n)
+    if (isSeed(k.id)) drivenHere.add(`${k.id} ${n}`)
     await kept.change(k.id, (was) => was && { ...was, drove: Math.max(was.drove ?? 0, n + 1) })
     if (did) tell(k.id, `${did.author.name} drove ${did.lapTimeS.toFixed(3)} s in your duel`)
   } catch (e) { console.warn('[duels]', e) } finally { busy = false }

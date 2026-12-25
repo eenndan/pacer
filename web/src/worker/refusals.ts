@@ -42,8 +42,9 @@ export function failure(chapters: UnreadError['chapters'] | null): string {
 }
 
 /** A recording with nothing to time whose video plays: no GoPro track at all, or one with no GPS in it. */
-export function noGps(name: string, raw: RawTelemetry & { video: { hasGpmf: boolean }[] }): string {
-  if (!raw.video.some((v) => v.hasGpmf)) return `${name}: ${lib.parseGoProName(name) ? NO_TELEMETRY : NOT_A_GOPRO} The video still plays.`
+export function noGps(name: string, raw: RawTelemetry & { video: { hasGpmf: boolean }[] }, more = 0): string {
+  // A phone's or a helmet camera's is a film as good as any, and has its own way on (WEB-313); `more`: of such, with it.
+  if (!raw.video.some((v) => v.hasGpmf)) return lib.parseGoProName(name) ? `${name}: ${NO_TELEMETRY} The video still plays.` : more ? `${name} and ${more} more: videos without telemetry, so no lap can be timed from them.` : `${name}: a video without telemetry, so no lap can be timed from it. A GoPro’s laps are in the file the camera wrote.`
   return `${name}: This recording has no GPS, so no lap can be timed; the video still plays. ${raw.gps === 'none'
     ? 'Check that the camera\'s GPS was switched on, and note that some models carry no receiver at all.'
     : 'The camera never got a good GPS fix: next time, wait for its GPS signal before you drive.'}`

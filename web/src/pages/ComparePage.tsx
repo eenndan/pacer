@@ -165,15 +165,18 @@ function Table({ st, q }: { st: Studio; q: string }) {
 /** The whole state, in the address: said when it rests, never as a step to go back over. */
 function useAddress(st: Studio): void {
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined, was = -1
+    let timer: ReturnType<typeof setTimeout> | undefined, was = -1, known = location.hash
+    // A link was followed and the page has not heard of it yet: its own address written over that one would lose the link (WEB-315).
+    const heard = (): void => { known = location.hash }
     const write = (): void => {
       const href = hrefOf(st)
-      if (/^#\/(compare\/|lap\/[^/]+\/vs\/)/.test(location.hash) && location.hash !== href) history.replaceState(history.state, '', href)
+      if (location.hash === known && /^#\/(compare\/|lap\/[^/]+\/vs\/)/.test(known) && known !== href) { history.replaceState(history.state, '', href); heard() }
     }
     const soon = (): void => { clearTimeout(timer); timer = setTimeout(write, 300) }
     const off = [st.on(soon), st.onCursor(() => { if (!st.s.playing && st.hover === null && st.at !== was) { was = st.at; soon() } })]
     soon()
-    return () => { clearTimeout(timer); for (const f of off) f() }
+    addEventListener('hashchange', heard)
+    return () => { clearTimeout(timer); removeEventListener('hashchange', heard); for (const f of off) f() }
   }, [st])
 }
 

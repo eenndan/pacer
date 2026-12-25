@@ -1,11 +1,11 @@
 # Pacer on the web — the status report
 
-As of 2026-12-25, `web/main` at 17ff7942. What the browser app (`web/`, owner ruling WEB-1 in
+As of 2026-12-25, `web/main` at 0a79f8a3. What the browser app (`web/`, owner ruling WEB-1 in
 [DECISIONS.md](DECISIONS.md)) does, what of it is proven, and what is not. Each figure names its pull
 request, file or run. Figures from the owner's recording are counts, differences and timings only.
 
-**Which parts are of today.** This first section and "The checks today" describe the app after the redesign of
-2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 311). Everything from "Budgets" on was measured
+**Which parts are of today.** This first section, "The checks today" and "Long use and smoothness" (2026-12-25) describe the app after the redesign of
+2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 323). Everything from "Budgets" on was measured
 before it, on the builds it names, and has not been measured again.
 
 ## In one screen
@@ -35,7 +35,7 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
 
 **Proven on this build**
 
-- The calculations: `npm run check`, 19 parts, passes. On one real recording, SD_12_12, 58 of 58 laps agree with the desktop
+- The calculations: `npm run check`, 20 parts, passes. On one real recording, SD_12_12, 58 of 58 laps agree with the desktop
   app, the largest difference in a lap time 4.5e-13 s (WEB-233).
 - Compare refused 328 of that recording's 1,176 valid pairs of laps; it takes them since #1254.
 - The redesigned app walked with SD_12_12 from opening to deleting (#1289): first laps in about 1.9 s, two clips of a pair saved, whole,
@@ -44,11 +44,17 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
   moved by 0.44 s at p90 on that recording; it moves by 0.11 s since #1298.
 - A cancelled export lets go of its file in 10 ms, also with a stuck worker (7.0 s before #1293).
 - With a season of synthetic data, at 4x CPU slowdown: Me opens in 398 ms (1,019 before), the lap picker in 370 (505) (#1290).
-- 55 walks through the pages in Chrome (`npm run smoke`), with no request beyond the page's own address.
+- 60 walks through the pages in Chrome (`npm run smoke`), with no request beyond the page's own address.
 - Neighbouring parts told together: under 1 % of 53,509 synthetic pairs of equal laps get one (WEB-290.1). Its size is less sure: truly under
   half of what is told in 4 to 6 % of cases with a good clock, 16 to 25 % with a poor one.
-- A pass told to be unusual for its driver (WEB-306.1): among equal synthetic laps wrongly told in at most 7 of 1,797; a planted 0.6 s
-  one-off is found every time with a good clock and in 27 % with the poorest, so no line does not mean there is nothing.
+- A pass told to be unusual for its driver (WEB-306.1, #1355): asked of all clean laps, so both ways: 5 "usually quicker" and 3 "usually
+  slower" on 75 synthetic recordings of 40 laps (118 and 0 before). A planted 0.6 s one-off is found every time with a steady clock, in about
+  one of five with the poorest: no line does not mean there is nothing.
+- Two sessions side by side (the card, focus corners, #1354, #1356), on synthetic pairs: half of the corner changes are within 0.028 s of the
+  truth, 90 % within 0.077 s; 21 of 605 unchanged corners are told as changed, and 46 % of true changes of 0.1 s are not told.
+- Both, measured again on the one real recording after those changes (WEB-325): 2 of 328 passes get the line, both borne out; between two
+  sessions made of its laps the focus corners were mostly refused, or told on a few of the laps, and are repaired. Below, ["Again on the real
+  recording"](#again-on-the-real-recording-web-325).
 - Sizes: first load 229.4 of 230 KB, the largest later step 94.6 of 96 (#1345): little room in either. All code together may be 1640 KB (#1342).
 - Long use: 15 mixed rounds with a recording open end at 2,535 page nodes, as they were at round 4 (#1271).
 
@@ -58,6 +64,7 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
 - **Two different real recordings against each other**: this Mac has one. Nor a real recording of an older GoPro (GPS5).
 - **The true error of a corner's figure on real laps**: that recording has no official times. What a whole lap calls level now follows its
   clock's noise, 0.07 to 0.50 s, on synthetic truth only (WEB-275.1).
+- **"Same place" in Compare is about 2 m off at the median**, 7 frames, 4.7 m at p90, by the pictures of that recording; it is the GPS (WEB-321).
 - **A real file of another logger**: only synthetic ones, and the CSV layouts of RaceChrono and AiM were not confirmed by any public page.
   With very noisy GPS (14) or one fix a second, corner figures go beyond even the widest limits.
 - **A real helmet camera's or phone's film**, and a second real recording at one track for the session card.
@@ -73,13 +80,78 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
 
 | command | what | how long |
 |---|---|---|
-| `npm run check` | the calculations, the changelog's rules, 19 parts | 10 to 40 s |
-| `npm run smoke` | 55 walks through the pages, by role and visible name | 2 to 4 min |
+| `npm run check` | the calculations, the changelog's rules, 20 parts | 10 to 40 s |
+| `npm run smoke` | 60 walks through the pages, by role and visible name | 2 to 4 min |
 | `npm run size` | what the first load, a later step and a worker weigh, gzipped, against `budgets.json` | seconds |
 | `npm run edge` | 28 cases of odd files, storage, updates and exports, of 242 before (#1246 says why each went) | minutes |
 
 GitHub runs them on every push to `web/main`, but for three exports that need a Mac: `npm run edge -- --only
 export-no-room,sw-old-deploy-export,compare-export`, with `PACER_PYTHON` and `PACER_FFMPEG` set to the desktop app's env.
+
+## Long use and smoothness
+
+Measured 2026-12-25 for WEB-312: production builds in headless Chrome 159 on the M3 Pro, one browser at a time, synthetic data only, the
+Mac at load 2 to 12 beside other work (to 19 for the first figures of scrubbing, which were taken again at 3). "4×" is Chrome's CPU slowdown of the page; it does not slow
+workers. Before this the report had such figures for one or two films only ("play with the bars on screen", "two shared videos side by
+side", below).
+
+**Memory**, on `#/about` after each round, after a forced collection. 15 rounds of each, then 60 (30 of the talk). All but the last row on the build before the fix.
+
+| a round | JS heap, MB: round 1, 20, 60 | page nodes: 20, 60 | listeners: 20, 60 |
+|---|---|---|---|
+| Compare, two films | 9.3, 11.2, 11.9 | 2,163, 2,163 | 317, 317 |
+| Compare, three films | 9.9, 12.1, 12.6 | 2,661, 2,661 | 318, 318 |
+| Compare, four films | 10.2, 12.4, 12.9 | 3,193, 3,193 | 321, 321 |
+| three films started together at three parts of the lap | 10.9, 13.2, 14.0 | 3,009, 3,010 | 330, 330 |
+| each at their own brake point | 11.0, 13.5, 14.1 | 3,438, 3,438 | 357, 355 |
+| laps without film on the large map, and raced | 9.7, 12.0, 12.5 | 2,134, 2,132 | 324, 324 |
+| a plain film: marked by hand once, then opened and played again | 13.7, 15.8, 16.3 | 3,160, 3,160 | 705, 705 |
+| a talk recorded (a tone) and played; rounds 1, 20, 30 | 10.3, 12.2, 12.5 | 2,195, 2,195 | 339, 339 |
+| the send sheet | 13.8, 16.4, 17.0 | 2,823, 2,848 | 713, 713 |
+| a friend's file, two in turn | 11.3, 14.3, 15.1 | 2,127, 2,127 | 364, 364 |
+| the session card, seen as a sample driver, before the fix | **19.9, 38.1, 75.9** | 825, 855 | 271, 317 |
+| the same, after it | 17.5, 17.7, 18.0 | 826, 854 | 244, 242 |
+
+- **One leak, fixed.** Each time a sample driver drove a lap for a duel, a second local store was made with the whole sample in it, and its
+  listeners on the window were never let go: 0.95 MB of heap and 1.5 MB of buffers a round, straight through 60 rounds (buffers 12.8 to
+  101.7 MB; after the fix 8.9 to 4.9). It is not the card's: Explore grew alike. It came at every page only when the app is read as a sample driver
+  (`?social-as=`), whose own duel was driven anew at each look. For everybody else, by the code, it was one copy for each lap a rival
+  drives, two to a duel at most; that case was not measured.
+- **Caches with a limit.** Track pictures: 48 at most (the send sheet and the card add one a round and stop there). The sample's films, one
+  to a lap; the last 16 comparisons. Blob addresses, workers (at most 4, two of them for the sample's films) and `<video>`s
+  stay level; none of the videos left behind had a film loaded, but for the open recording's own two.
+- **What still climbs**, 0.01 to 0.02 MB a round from round 20 on, is not the app's data: two heap snapshots 12 rounds apart (the plain film, the send sheet,
+  a friend's file) hold compiled code, media queries, the browser's own performance entries and history. No page content among it but the pictures above.
+- WebGL: no context is left on the page; the sample's films are drawn in workers, whose inside was not counted.
+
+**Smoothness.** Sample films, 1280 × 720 at 30 a second, whole before they are watched. No task over 50 ms while they play, are dragged or change corner.
+
+| | 1440 × 900 | at 4× | 390 × 844 | at 4× |
+|---|---|---|---|---|
+| two films, 8 s: frames drawn a second; dropped | 30.0 and 30.5; 0 and 2 | 30.0 and 30.3; 0 and 5 | 30.0 and 30.5; 0 and 2 | 30.0 and 30.3; 0 and 5 |
+| four films, 8 s: the same | 30.0 to 41.2; 0 | 30.0 to 41.0; 0 | 30.0 to 41.2; 0 | 30.0 to 41.2; 0 |
+| dragging the bar, two / four films: page frames a second | 59.7 / 59.9 | 60.0 / 59.8 | 59.8 / 59.9 | 60.0 / 59.8 |
+| 16 corners in turn, two / four films: page frames a second | 48.9 / 54.8 | 43.9 / 49.2 | 58.6 / 57.2 | 55.4 / 55.2 |
+| the longest from a press on a corner to the next picture, ms | 88 / 64 | 80 / 80 | 32 / 48 | 72 / 48 |
+| Compare pressed on Home, first time: figures; first picture; both films, ms | 77; 142; 224 | 222; 418; 562 | 74; 109; 192 | 205; 312; 422 |
+| the same again | 47; 47; 83 | 66; 66; 207 | 48; 48; 81 | 59; 59; 143 |
+
+The fourth film draws 41 a second because its lap is slower and runs at 1.37× to stay level. A jump to a corner drops less than one frame of a film on average.
+While two films play, the page's own frames came at 41 to 42 a second, at 1× as at 4×. That is this headless Chrome's pacing, not the page's work: an
+empty page with one film gave 30, and the studio with four 60. The opening times are medians of 5; at 4×, 13 tasks
+over 50 ms in 20 openings, 71 ms at most; none at 1×.
+
+**The debrief of a long recording**: 24 laps in three chapters, 2.4 GB, 1080p H.264, each a fresh browser, medians of 5 (slowest).
+
+| from the last read to, ms | 1440 × 900 | at 4× | 390 × 844 | at 4× |
+|---|---|---|---|---|
+| the laps are there | 137 (138) | 139 (147) | 136 (138) | 138 (139) |
+| the best lap drawn: its first picture | 216 (223) | 459 (510) | 207 (209) | 383 (389) |
+| the film's first frame | 298 (461) | 783 (803) | 290 (293) | 655 (678) |
+
+The files are read 125 ms after the drop (186 at 4×). One or two tasks over 50 ms at 4×, 87 ms at most; none at 1×.
+
+Not measured: a visible window or a real phone, Safari and Firefox, a real recording, films of 4K or 60 frames a second in the studio, memory in one tab over hours.
 
 ## Budgets
 
@@ -509,6 +581,75 @@ walk stopped once at "Side by side": between two of the user's own laps, which o
 for a moment and gone before the press. It is no longer drawn then (`social-side-by-side`).
 
 Closing Watch in mid-swipe threw on this walk as well; WEB-132 had fixed it by then, and `watch-closed-gliding` holds it.
+### How near "Same place" is on the real recording (WEB-321)
+
+Where the second lap's film really is level with the first was read from the pictures: nine of each lap fitted into one 3D scene, its size
+taken from the GPS speed. 248 pairs of laps and places were tried; 93 gave an answer that its own cross-checks bore out, and only those count.
+
+| the app against the pictures | median | 90 % within |
+|---|---|---|
+| all 93 | 2.1 m, 7 frames of 59.94 fps | 4.7 m, 18 frames |
+| neighbouring laps (35) | 4 frames | 12 |
+| laps 2 to 13 apart (23) | 8 frames | 17 |
+| laps further apart (35) | 8 frames | 21 |
+
+- **No side is favoured**: the mean is -0.1 m (-0.7 to 0.5, 5 to 95 %). By sixths of the lap the median goes from 4 to 10 frames, on 10 to 20
+  pairs each. In metres it is much the same in slow and fast parts, and it does not follow the difference in speed (r 0.07).
+- **It is the GPS, as far as this can tell.** Level by the GPS places alone is 2.4 m off at the median, and *across* the track, where no clock
+  or matching comes in, the GPS differs from the pictures as much: 2.5 m. The app's stored times add under 0.3 of a frame in 95 % of pairs.
+- **Nothing the app has does clearly better.** At the median: level on the map 2.4 m, on a smoothed map 2.7 or 3.6, by share of the distance
+  2.7, by speed added up from the line 6.6. Lining up the gyro's turns 150 m either way gave 1.7 m, the best of nine settings, 0.4 better (0.2 to
+  0.7). Not built: a small gain on one recording, and lining up turn-in hides who turns in earlier, which Compare is there to show.
+- **How sure the measure is.** On made-up films with a planted offset it kept 26 of 66: 0.09 m off at the median, 19 within 0.25 m, but 5 over
+  0.5 m and one 2.5 m. Not known: the error where the pictures gave no answer (155 of 248), and on any other recording or camera.
+
+### Again on the real recording (WEB-325)
+
+One recording, 41 clean laps, 8 corners; its clock is poor: 0, 10, 9 and 22 laps of clock 0 to 3. The yardstick is gates fixed on the map and
+crossed by the receiver's raw fixes, in code of its own. The laps lie 2.2 m apart at the median and up to 7.6 m, so each lap is first moved as a
+whole onto the best one; gates without that are 0.57 s off the app at p90, with it 0.12 s. The gates share the app's GPS: they are a second
+reading, no truth.
+
+**The line for an unusual pass** (WEB-306, #1355)
+
+| | passes with a line, of 328 | usually quicker | usually slower | on laps |
+|---|---|---|---|---|
+| the 19 quickest others (before #1355) | 6 | 6 | 0 | 4 |
+| all others, at this lap's pace (now) | 2 | 2 | 0 | 2 |
+
+- Both are borne out by the moved gates, within 0.1 s; by the gates as they lie the way is the same, one of them much smaller.
+- Of the 6 laps more than 2 % slower than the middle one, 4 are silent and 2 have one line each, not one in every corner.
+- "Usually slower" never came. Here the limits are mostly 0.6 to 1.0 s: of passes set 0.6 s off the usual none is found, of 1.0 s 43 % (quicker)
+  and 9 % (slower), of 1.5 s 97 and 100 %.
+
+**A corner between two sessions made of its laps** (focus corners, the card's "Since then", the debrief: one calculation). Seconds are how far the
+change shown is from the moved gates; "borne out": the same way and at least half as large.
+
+| the laps split | corners | no figure, before → now | off: half / 90 % / worst, before | now | told and borne out, before | now |
+|---|---|---|---|---|---|---|
+| first and second half, either way | 16 | 16 → 16 | none | none | 0 | 0 |
+| quarters, each against each | 96 | 48 → 32 | 0.09 / 0.36 / 0.74 | 0.02 / 0.08 / 0.22 | 13 of 25 | 15 of 15 |
+| odd and even, either way | 16 | 16 → 0 | none | 0.03 / 0.06 / 0.06 | 0 | 0 |
+| 40 random halves | 320 | 176 → 16 | 0.06 / 0.16 / 0.32 | 0.03 / 0.06 / 0.12 | 0 of 3 | 0 of 0 |
+
+- **False alarms**: odd against even laps tell none in 16; 40 random halves none in 304 (3 of 144 before). The 40 share their laps, so they are
+  not 40 independent trials.
+- **Two faults, both shown on synthetic truth and repaired.** A usual pass was the middle of the laps the analysis finds within 3 m of its best
+  lap, here at times 3 of 9; now every lap is laid on the earlier best lap as Compare does it. And two sessions were taken for two layouts where
+  their *best* laps differed by over 2 % in length; one lap's length is off by up to 4 % by poor GPS, so the middle clean lap is asked now, with
+  the same 2 %. Synthetic, poorest GPS, 105 corners: refused 15 → 0, 90 % within 0.135 → 0.098 s.
+- **Still no figure**: all 16 of the halves and 32 of the quarters' for the length (the middle laps of the halves are 2.2 % apart, of one track);
+  of the random halves 8 for that and 8 because the edge has no match on the later best lap.
+- With the length rule off, the halves are off by 0.02 / 0.09 / 0.14 s, by shares of the lap as before #1354 by 0.28 / 0.51 / 0.54, and none of the 16 is told.
+- **A corner picked in Compare** (the best lap of then against the best of now) was not changed: halves 1 told of 8, quarters 7 of 48, odd and even 0
+  of 8, all 8 borne out; 0.04 / 0.17 / 0.23 s off on the quarters.
+
+**Not changed, as one recording is no ground for a limit**: the 2 % itself. It guards against another layout, and refuses this track by its own GPS.
+A better question would be whether the stretch between the two edges is of one length, not the lap; a chicane elsewhere would then not matter,
+and one inside still would. That needs its own measurement, as some synthetic chicanes added no more in one place than poor GPS does.
+
+**Unknown**: a true second session on another day; any other track, camera or sky; the true time of a corner.
+
 ## Open owner decisions
 
 - **Deploy.** WEB-26 waits for him to authorize Cloudflare. The address default is `*.pages.dev`,

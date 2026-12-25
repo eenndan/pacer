@@ -138,7 +138,7 @@ export function paintFrozen(c: C, q: Frozen, kind: Kind): void {
   const ink = g.is === 'level' ? THEME.fg : g.is === 'ahead' ? tone.gain : tone.loss
   const w = line(c, `${g.text} s`, M, mid + 32, 480, 92, ink, 800)
   line(c, g.first === null ? 'Level' : `${q.sides[g.first]!.name} ahead`, M + w + 32, mid - 2, W - 2 * M - w - 32, 44, THEME.fg, 700)
-  line(c, q.clock ? 'Started together' : 'At the same place on the track', M + w + 32, mid + 46, W - 2 * M - w - 32, 36, THEME.dim, 600)
+  line(c, q.clock ? 'Started together' : 'At about the same place on the track', M + w + 32, mid + 46, W - 2 * M - w - 32, 36, THEME.dim, 600)
 }
 
 const PNG = 'image/png', slug = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'lap'

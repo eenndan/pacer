@@ -80,6 +80,11 @@ jobs:
   safety:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
+    # Two machines with two browsers each (WEB-323): with three on one, pages drew no frame for 30 s, and eight cases failed at a click.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     timeout-minutes: 15
     defaults:
       run:
@@ -102,7 +107,7 @@ jobs:
           ffmpeg -version | head -1
       - run: npm run build
       # Four that write whole films go in software here, for minutes: run them on a Mac, `npm run edge -- --only export-no-room,sw-old-deploy-export,compare-export,duo-seam`.
-      - run: npm run edge -- --jobs 3 --skip export-no-room,sw-old-deploy-export,compare-export,duo-seam
+      - run: npm run edge -- --jobs 2 --shard ${{ matrix.part }}/2 --skip export-no-room,sw-old-deploy-export,compare-export,duo-seam
         env:
           PACER_PYTHON: python
 

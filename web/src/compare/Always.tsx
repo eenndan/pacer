@@ -7,8 +7,8 @@ import { useLive } from '../community/use'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { to } from '../social/routes'
-import { type Pass, type Table, DRIVERS_MOST, LAPS_MOST, passOf, quickerLaps, theirLaps } from './passes'
-import { AGREE, byMin, spreadOf, tally, unusual, unusualSays } from './habit'
+import { type Pass, type Table, DRIVERS_MOST, passOf, quickerLaps, theirLaps } from './passes'
+import { AGREE, LAPS_MOST, byMin, spreadOf, tally, unusual, unusualSays } from './habit'
 import { compareHref } from './href'
 import { nameOf } from './names'
 import { type Slot, type Studio, useStudio } from './store'
@@ -75,9 +75,9 @@ function Theirs(props: { t: Table; st: Studio; c: CornerCard; them: number; base
   const post = t.slots[them]!.post, name = nameOf(post), passes = [on, ...d.at(c, t.answer.parts[c.part]!)], n = passes.length, than = base === null ? '' : nameOf(t.slots[base]!.post), says = own && tally(passes, own), s = spreadOf(passes), odd = unusual(on, passes.slice(1))
   return (
     <section class="hb-part" aria-label={`${name}'s laps in C${c.n}`}>
-      <header><Avatar user={post.author} size={28} /><h3>{name}</h3><span class="k-meta">{n === 1 ? '1 lap here' : d.there > LAPS_MOST ? `${n} quickest of ${d.there} laps` : `${n} laps here`}</span></header>
+      <header><Avatar user={post.author} size={28} /><h3>{name}</h3><span class="k-meta">{n === 1 ? '1 lap here' : d.there > LAPS_MOST ? `${n} laps, evenly from ${d.there}` : `${n} laps here`}</span></header>
       {n === 1 ? <p class="hb-one">One pass: no telling whether it is a habit.</p> : <>
-        {odd ? <p class="hb-odd">{unusualSays(name, odd)}.</p> : null}
+        {odd ? <p class="hb-odd">{unusualSays(name, odd, d.there)}.</p> : null}
         <Traces st={props.st} c={c} passes={passes} on={on} ink={them} base={own} baseInk={base ?? 0} />
         <Strip passes={passes} on={on} ink={them} base={own} baseInk={base ?? 0} baseName={than} />
         {says ? <><Count n={says.faster} of={n}>{`faster than ${than === 'You' ? 'you' : than} at the slowest point`}</Count><Count n={says.quicker} of={n}>quicker through the corner</Count></> : null}

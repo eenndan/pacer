@@ -7,13 +7,12 @@ import { U, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
 import { SPREAD, inRun, runName, runsOf, thirdOf } from './spread'
 import { slotLevel } from './level'
-import { type CompareAnswer, type CornerCard, LEVEL_MS as LEVEL_SPEED, LEVEL_S, type Span, partLevel, sumLevel } from './types'
+import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_MS as LEVEL_SPEED, LEVEL_S, type Span, partLevel, sumLevel } from './types'
 
 export const LEVEL = Math.round(1000 * LEVEL_S)   // ms: no two laps are told apart under it
 /** Under this many ms the two lap times are level. */
 export const lapMs = (a: Pick<CompareAnswer, 'asks'>, i = 0, j = 1): number => Math.round(1000 * slotLevel(a, i, j))
-/** Two brake points nearer than this are about the same place: 1.5 fixes of a 10 Hz GPS at the speed they begin at. */
-export const BRAKE_M = 3
+export { BRAKE_M }
 const BRAKE_S = 0.15
 const SHARE = 0.6, MOST = 3      // the fewest corners that hold this much of what the corners lose, no more than three
 

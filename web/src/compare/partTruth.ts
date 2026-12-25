@@ -1,21 +1,26 @@
 // How far a part's figure is from the truth (WEB-241): recordings of known laps (truth.ts) go the page's whole way, and every edge is
 // set against when the kart was really there. compare/part_check.ts holds what is found; web/docs/next/compare.md tells it.
 
+import { lapColumnsOf } from '../analysis/delta'
+import { contextOf, isoDay, type Item, itemsOf, type Outcome, samples, type Unplaced, verdict } from '../analysis/focus'
 import { analyzeDetailed } from '../analysis/index'
+import { interp } from '../analysis/lag'
+import type { Session } from '../contracts'
 import type { Core } from '../core/index'
 import type { LapTelemetry, Track } from '../social/contracts'
 import { telemetryOfLap } from '../social/fromSession'
 import { makeTrace } from '../social/maths'
 import { lineOf } from './align'
+import { type Class, classes, judged, placed, usual as usualOf } from './sameEdges'
 import { clockOf } from './level'
-import { type Circuit, type Driven, type Leg, type Receiver, circuitOf, dice, driveOf, placeAt, recorded, seedOf, timeAt } from './truth'
+import { type Circuit, type Driven, type Driver, type Leg, type Receiver, circuitOf, dice, driveOf, placeAt, recorded, seedOf, timeAt } from './truth'
 import { SLOW_MS } from './types'
 import { compareMany } from './work'
 
 export interface TrueLap { rec: number; startT: number; lap: LapTelemetry; drive: Driven }
 /** The clean laps of one recording, as the page would share them. */
-export function lapsOf(core: Core, c: Circuit, rec: number, seed: number, on: Receiver, laps: number): TrueLap[] {
-  const r = dice(seed), drive = driveOf(c, seed, { pace: 1 + r.n(0.012), brake: 1 + r.n(0.04), lineM: 1, swingM: 1.5 }, laps)   // the laps of two drivers are 1 to 6 m apart
+export function lapsOf(core: Core, c: Circuit, rec: number, seed: number, on: Receiver, laps: number, as: Partial<Driver> = {}): TrueLap[] {
+  const r = dice(seed), drive = driveOf(c, seed, { pace: 1 + r.n(0.012), brake: 1 + r.n(0.04), lineM: 1, swingM: 1.5, ...as }, laps)   // the laps of two drivers are 1 to 6 m apart
   const { session: s } = analyzeDetailed(recorded(drive, seed, on), core, { key: `${seed}`, name: '', bytes: 0 }, { gpsLagS: on.lagS, deferG: true, tracks: [seedOf(c)] })
   return s.laps.flatMap((l) => { const lap = l.clean ? telemetryOfLap(s, l) : null; return lap ? [{ rec, startT: l.startT, lap, drive }] : [] })
 }
@@ -29,13 +34,13 @@ export interface Seen { same: boolean; corner: boolean; /** Under this it is cal
 /** One lap through every corner (WEB-306): what is shown and what is true, ms, what it asks for, and whose recording it is. */
 export interface Went1 { rec: number; rough: number; lapS: number; shown: number[]; truth: number[]; level: number[] }
 export function measure(core: Core, legs: readonly Leg[], seed: number, on: Receiver, days: number, laps: number, ): { seen: Seen[]; /** How far every edge of every lap is from its place, by the clock, ms. */ edges: number[]; lapErr: number[]; /** All the straights of a pair together, and each third of the lap: shown less true, ms, and the worse lap's clock. Of two recordings. */ ways: Sum[]; thirds: Sum[]; /** Two lap times' difference, shown less true, ms, and the worse lap's clock by its trace (level.ts). Of two recordings. */ laps: Sum[]; /** Of the laps, how unsteady each is (steady.ts). */ rough: number[]; /** A corner's figure of two recordings on this track's line less that on another lap's, ms. */ byLine: number[]; wholes: Whole[]; passes: Went1[]; recs: TrueLap[][]; outline: Track['outline']; unmatched: number } {
-  const c = circuitOf(legs), outline = lineOf(makeTraceOf(lapsOf(core, c, -1, seed + 1000, on, 3)[0]!.lap))
+  const c = circuitOf(legs), outline = lineThrough(lapsOf(core, c, -1, seed + 1000, on, 3)[0]!.lap)
   const recs = Array.from({ length: days }, (_, k) => lapsOf(core, c, k, seed + k, on, laps)), all = recs.flat(), seen: Seen[] = [], edges: number[] = [], lapErr: number[] = [], ways: Sum[] = [], thirds: Sum[] = [], pairs: Sum[] = [], byLine: number[] = [], wholes: Whole[] = []
   let unmatched = 0
   // Where each lap's edges are said to be, by its own clock and so by the kart's true place then.
   const said = all.map((l) => { const a = compareMany({ laps: [l.lap], ref: 0, outline }); if (!a.laps[0]!.real) unmatched++; let t = l.startT; return { a, at: [t, ...a.parts.map((p) => (t += p.ms[0]! / 1000))] } })
   // The same laps on the line of another driver's lap: where that has the same corners, each should come to the same.
-  const line2 = lineOf(makeTraceOf(lapsOf(core, c, -2, seed + 2000, on, 3)[0]!.lap)), again = all.map((l) => compareMany({ laps: [l.lap], ref: 0, outline: line2 }).parts)
+  const line2 = lineThrough(lapsOf(core, c, -2, seed + 2000, on, 3)[0]!.lap), again = all.map((l) => compareMany({ laps: [l.lap], ref: 0, outline: line2 }).parts)
   const names = said[0]!.a.parts.map((p) => p.name), L = c.length
   const places = said.map((q, i) => q.at.map((t) => placeAt(all[i]!.drive, t)))
   const base = places.map((p) => Math.floor((p[1]! - 1) / L) * L)
@@ -63,7 +68,47 @@ export function measure(core: Core, legs: readonly Leg[], seed: number, on: Rece
   }
   return { seen, edges, lapErr, ways, thirds, laps: pairs, rough: said.map((s) => s.a.unsteady[0]!), byLine, wholes, passes, recs, outline, unmatched }
 }
+/** The track's line, taken from one lap. */
+export const lineThrough = (l: LapTelemetry): Track['outline'] => lineOf(makeTraceOf(l))
 const makeTraceOf = (l: LapTelemetry) => { const n = l.t.length; return makeTrace({ dist: Float64Array.from({ length: n }, (_, i) => (l.lengthM * i) / (n - 1)), t: l.t, speed: l.speed, x: l.x, y: l.y }, l.t[n - 1]!)! }
 
 export const quantile = (v: readonly number[], q: number): number => { const s = [...v].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(q * s.length))]! }
 export const rms = (v: readonly number[]): number => Math.sqrt(v.reduce((a, b) => a + b * b, 0) / v.length)
+
+// ---- a corner in one session beside the same corner in another (WEB-320) ---------------------------------------------------------------------------
+export interface Rec { s: Session; drive: Driven }
+/** A whole recording. `lineM`: its start line is so far further on than the track's. */
+export function recordingOf(core: Core, c: Circuit, seed: number, on: Receiver, laps: number, lineM = 0): Rec {
+  const r = dice(seed), drive = driveOf(c, seed, { pace: 1 + r.n(0.012), brake: 1 + r.n(0.04), lineM: 1, swingM: 1.5 }, laps)
+  return { drive, s: analyzeDetailed(recorded(drive, seed, on), core, { key: `${seed}`, name: '', bytes: 0 }, { gpsLagS: on.lagS, deferG: true, tracks: [seedOf(c, lineM)] }).session }
+}
+const DAY = [Date.UTC(2026, 0, 10, 12), Date.UTC(2026, 1, 10, 12)] as const
+export const ctxOf = (s: Session, k: 0 | 1) => ({ ...contextOf(s, `rec${k}`, 'Truth'), track: 'Truth', startMs: DAY[k], date: isoDay(DAY[k]), verified: true, degraded: false })
+export const picksOf = ({ s }: Rec): Item[] => (s.corners?.list ?? []).flatMap((q) => itemsOf(s, [q.n], ctxOf(s, 0)))
+export const since = (a: Rec, b: Rec, items: readonly Item[], load = async (): Promise<Session | undefined> => a.s): Promise<Outcome[]> =>
+  judged(b.s, ctxOf(b.s, 1), items, { rec0: DRY, rec1: DRY }, '2026-03-01', true, load).then((r) => r.outcomes)
+const DRY = { conditions: 'dry' } as Parameters<typeof judged>[3][string]
+/** The change of the usual pass, s: what is true; by the same shares of two best laps, as it was; between the same edges; by the corners as each session found them. */
+export interface Change { truth: number; shares: number | null; edges: number | null; found: number | null; lost: Unplaced; o: Outcome; /** What the shares had told. */ was: Outcome; /** What is told, for a true change of so many seconds, with this step. */ kind: Class; says: (trueS: number, step: number) => number }
+export async function changes(a: Rec, b: Rec): Promise<{ all: Change[]; /** The two found another number of corners. */ apart: boolean }> {
+  const items = picksOf(a), theirs = picksOf(b), out = await since(a, b, items), at = placed(a.s, b.s, items), { length } = a.drive.circuit
+  const shares = samples(b.s, items.map((i) => [i.enter, i.exit])), edges = usualOf(a.s, b.s, items)
+  const what = classes(a.s, b.s), was = verdict(items, ctxOf(b.s, 1), shares, { rec0: DRY, rec1: DRY }, '2026-03-01').outcomes
+  const clean = (r: Rec) => r.s.laps.filter((l) => l.valid && l.clean), lapAt = (r: Rec, t: number) => Math.round((placeAt(r.drive, t) - 170) / length) * length   // the metres driven before this lap
+  // Where the kart truly was at the first session's edges, by the clocks of its laps: the middle one of them all is the place.
+  const total = a.s.corners!.refDistM, gate = (f: number) => quantile(clean(a).flatMap((l) => {
+    const w = l.n === a.s.corners!.refLapN ? null : l.warpToBest, d = w ? interp([f * total], w.best, w.lap)[0]! : f * total, L = lapColumnsOf(a.s, l)!
+    return [placeAt(a.drive, l.startT + interp([d], L.dist, L.elapsed)[0]!) - lapAt(a, l.startT)]
+  }), 0.5)
+  const usual = (r: Rec, p: number, q: number) => { const v = clean(r).map((l) => { const o = lapAt(r, l.startT); return timeAt(r.drive, o + q) - timeAt(r.drive, o + p) }).sort((x, y) => x - y), k = v.length >> 1; return v.length % 2 ? v[k]! : (v[k - 1]! + v[k]!) / 2 }
+  return { apart: items.length !== theirs.length, all: items.map((i, k): Change => {
+    const p = gate(i.enter), q = gate(i.exit), own = theirs.find((x) => x.cid === i.cid), by = (m: number | undefined) => (m === undefined ? null : m - i.median)
+    const truth = usual(b, p, q) - usual(a, p, q), { then, now } = edges[k]!, on = typeof at[k] !== 'string' && !!then && !!now
+    const says = (trueS: number, step: number): number => {
+      if (!on) return 0
+      const o = verdict([{ ...i, ...then }], ctxOf(b.s, 1), [{ ...now, median: now.median - truth + trueS }], { rec0: DRY, rec1: DRY }, '2026-03-01', true, [{ levelS: step, oneLength: true }]).outcomes[0]!
+      return o.kind === 'improved' ? -1 : o.kind === 'slower' ? 1 : 0
+    }
+    return { says, kind: typeof at[k] === 'string' ? { slow: false, clock: 0 } : what([i.enter, i.exit], at[k]), truth, shares: by(shares[k]?.median), edges: on ? now.median - then.median : null, found: by(own?.median), lost: typeof at[k] === 'string' ? at[k] as Unplaced : '', o: out[k]!, was: was[k]! }
+  }) }
+}

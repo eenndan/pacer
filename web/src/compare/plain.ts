@@ -62,6 +62,9 @@ export const offSays = (s: number): string => `± ${(Math.ceil(s * 100 - 1e-6) /
 /** Two marks as far apart as no two laps of one track are: a lap too many, or another place. */
 export const strange = (b: Between): boolean => b.s > 1.8 * b.mine || b.s < 0.55 * b.mine
 
+/** So far apart that no <video> can be slowed down or hurried to go with the other (a quarter of the speed, and no slower than a sixteenth). */
+export const apart = (b: Between): boolean => b.s > 4 * b.mine || b.s < 0.3 * b.mine
+
 /** The frame on the screen at `t`: the last of `frames` (each one's beginning, s) that has begun. */
 export function frameOf(frames: ArrayLike<number>, t: number): number {
   let lo = 0, hi = frames.length - 1

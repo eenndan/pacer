@@ -305,8 +305,9 @@ async function trustOnPage(page) {
 async function videoPlays(page) {
   await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 2, null, { timeout: 60000 })
   const t0 = await page.evaluate(() => { const v = document.querySelector('video'); v.muted = true; v.play().catch((e) => { window.__noPlay = String(e) }); return v.currentTime })
-  // GitHub's machine decodes in software, three cases at once: 10 s were too few there twice.
-  await page.waitForFunction((a) => !document.querySelector('video').seeking && document.querySelector('video').currentTime > a + 0.3, t0, { timeout: 30000 }).catch(async (e) => {
+  // GitHub's machine decodes in software, three cases at once: 10 s were too few there twice. By the clock: once it had played on for 30 s and the
+  // page drew no frame in which to be asked (WEB-316).
+  await page.waitForFunction((a) => !document.querySelector('video').seeking && document.querySelector('video').currentTime > a + 0.3, t0, { timeout: 30000, polling: 200 }).catch(async (e) => {
     throw new Error(`${e.message.split('\n')[0]} The video: ${await page.evaluate(() => { const v = document.querySelector('video'); return JSON.stringify({ at: v?.currentTime, paused: v?.paused, seeking: v?.seeking, ready: v?.readyState, error: v?.error?.message, play: window.__noPlay }) })}, from ${t0}`)
   })
   return page.evaluate(() => document.querySelector('video').currentTime)
@@ -372,7 +373,7 @@ async function deployed() {
         ask()
         return r.update()
       }).then(() => {}))
-      await until(page, async () => { const r = await navigator.serviceWorker.getRegistration(); return r.active !== window.__was && r.active.state === 'activated' && navigator.serviceWorker.controller === r.active && !r.installing && !r.waiting }, `deploy ${n} did not take over`)
+      await until(page, async () => { const r = await navigator.serviceWorker.getRegistration(); return r.active !== window.__was && r.active.state === 'activated' && navigator.serviceWorker.controller === r.active && !r.installing && !r.waiting }, `deploy ${n} did not take over`, 90000)   // sw.js itself waits a minute for a rest in the page's requests (WEB-316)
     } }
 }
 
@@ -516,7 +517,8 @@ function expect(cond, what) {
 async function exportDialog(page, what) {
   if (!(await page.$('dialog.xp[open]'))) await page.click('.xp-open')
   await page.waitForSelector('[data-export-go]')
-  if (what) await page.click(`[data-chip="${what}"]`)
+  // Pressed in the page: a click from here waits for two drawn frames, and GitHub's machine twice drew none for 30 s (WEB-317).
+  if (what) await page.locator(`[data-chip="${what}"]:enabled`).evaluate((e) => e.click())
 }
 async function exportStart(page, what = 'lap') {
   await exportDialog(page, what)
@@ -1168,7 +1170,7 @@ const cases = {
     expect(!desk || Object.keys(KEPT).every((k) => desk[k] === KEPT[k]), `the desktop now says ${JSON.stringify(desk)}: update KEPT`)
     await page.goto(page.base + '?perf')
     await drop(page, o.photo)
-    await page.waitForFunction(() => document.getElementById('msg').textContent === 'No .MP4 file in what you chose (GOPR0001.JPG) — drop the GoPro video or its folder, or a .vbo or .csv of another logger.', null, { timeout: 5000 })
+    await page.waitForFunction(() => document.getElementById('msg').textContent === 'No video in what you chose (GOPR0001.JPG) — drop the GoPro video or its folder, or a .vbo or .csv of another logger.', null, { timeout: 5000 })
     let slow = [0, '']
     for (const [name, want] of Object.entries(KEPT)) await step(name, async () => {
       const got = await dropped(page, () => drop(page, o[name])), file = basename(o[name][0])
@@ -1176,8 +1178,8 @@ const cases = {
       if (want) expect(got.laps === (typeof want === 'number' ? want : 0), `${got.laps} valid laps, the desktop ${want}: ${JSON.stringify(got)}`)
       else expect(got.video?.startsWith(`${file}: This recording has no GPS, so no lap can be timed; the video still plays. `), `says ${JSON.stringify(got)}`)
       if (typeof want === 'string') {
-        const line = ['timelapse', 'phone', 'pcm'].includes(name) ? got.video : got.error
-        expect(line === `${file}: ${want}${got.video ? ' The video still plays.' : ''}`, `says ${JSON.stringify(got)}`)
+        const plain = name === 'phone' || name === 'pcm', line = plain || name === 'timelapse' ? got.video : got.error   // the page has more to offer for one than the desktop (WEB-313)
+        expect(line === (plain ? `${file}: a video without telemetry, so no lap can be timed from it. A GoPro’s laps are in the file the camera wrote.` : `${file}: ${want}${got.video ? ' The video still plays.' : ''}`), `says ${JSON.stringify(got)}`)
       }
       expect(!got.notices.length, `a notice: ${got.notices}`)
       // By the clock, not by frames drawn (WEB-291): run 51658721745 had the right line on screen and 15 s without a look at it.
@@ -1751,10 +1753,23 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
         let id
         for (const end = Date.now() + 20000; !id; await p.waitForTimeout(100)) { id = (await stored(p)).keys.find((k) => k.startsWith('post:f-')); expect(id || Date.now() < end, 'it is not kept') }
         await hash(p, `#/lap/${id.slice(5)}`)
-        await p.getByText('a < b, <3 & &lt;b&gt;').first().waitFor()
+        await p.getByText('a < b, <3 & &lt;b&gt;').first().waitFor().catch(async (e) => { throw new Error(`${e.message.split('\n')[0]} The page is at ${await p.evaluate(() => location.hash)} and says: ${(await p.evaluate(() => document.querySelector('main')?.innerText ?? 'nothing')).slice(0, 200)}`) })
         await p.locator('main video').first().waitFor()   // the very clip that is refused above with another's figures or a wrong poster
         const s = await stored(p, true)
         expect(!/weather|"lat"|ghost|later/.test(s.text), 'what this version does not know is kept')
+      })
+      await step('another page opened while it is read', async () => {
+        const path = join(dir, 'late.pacerlap')
+        writeFileSync(path, good)
+        await hash(p, '#/library')
+        // The moment the line says it is being opened, the reader goes on to Tracks: they stay there, and the lap is a press away (WEB-323).
+        await p.evaluate(() => { new MutationObserver((_, o) => { if (document.getElementById('lapnote')) { o.disconnect(); location.hash = '#/tracks' } }).observe(document.body, { childList: true }) })
+        await drop(p, [path])
+        const see = p.getByRole('button', { name: 'See lap' })
+        await see.waitFor()
+        expect(await p.evaluate(() => location.hash) === '#/tracks', `taken away to ${await p.evaluate(() => location.hash)}`)
+        await see.evaluate((e) => e.click())
+        await p.waitForFunction(() => /^#\/(compare|lap)\//.test(location.hash), null, { polling: 100 })
       })
       expect(!p.errors.length, p.errors.join(' | '))
       expect(!out.length && !out2.length, `requests beyond the origin: ${[...out, ...out2].join(' ')}`)

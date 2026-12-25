@@ -34,7 +34,7 @@ export function dropHandles(handles: readonly FileSystemHandle[]): void {
 /** What the system opened Pacer with. A recording goes before a lap file, as in a drop (WEB-115.12). */
 export async function launched({ files = [], targetURL }: Launch): Promise<void> {
   const of = (re: RegExp) => files.filter((h) => h.kind === 'file' && re.test(h.name))
-  const films = of(/\.mp4$/i), laps = of(/\.pacerlap$/i) as FileSystemFileHandle[]
+  const films = of(/\.(mp4|mov|m4v)$/i), laps = of(/\.pacerlap$/i) as FileSystemFileHandle[]
   if (films.length) return dropHandles(films)
   if (laps.length) return openLapFiles(await Promise.all(laps.map((h) => h.getFile())))
   // A shortcut, with the window open: only its place on the page is new. The bare address moves nobody.

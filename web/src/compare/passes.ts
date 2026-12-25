@@ -6,15 +6,15 @@ import { api } from '../social/api'
 import type { LapPost, LapTelemetry, Track } from '../social/contracts'
 import { breath } from '../social/localApi'
 import { askCompare } from './ask'
-import { type Went, passIn, sameCorners } from './habit'
+import { LAPS_MOST, type Went, evenly, passIn, sameCorners } from './habit'
 import { isLevel, lapLevel } from './level'
 import type { Slot } from './store'
 import { fits, fromPost } from './storeLaps'
 import type { CompareAnswer, CornerCard, Part } from './types'
 
-const FEW = 4
-/** So many of a driver's laps, the quickest first; so many drivers, those nearest ahead. */
-export const LAPS_MOST = 20, DRIVERS_MOST = 30
+const FEW = 8
+/** So many drivers, those nearest ahead. */
+export const DRIVERS_MOST = 30
 
 export interface Pass extends Went { post: LapPost; /** m/s at the reference's places. */ speed: readonly number[] }
 /** `there`: how many there are to look at, those past the most as well. */
@@ -22,21 +22,21 @@ export interface Laid { there: number; at(c: CornerCard, part: Part): Pass[] }
 export interface Table { slots: readonly Slot[]; answer: CompareAnswer; outline: Track['outline'] }
 
 /** A further lap; `tele`: it was never shared, and is read out of its recording. */
-export interface Further { post: LapPost; tele?: LapTelemetry }
+export interface Further { post: LapPost; tele?: () => LapTelemetry | null }
 const kept = new Map<string, Promise<Laid>>()
-/** `head`: the slots every question has in it: the reference first. */
-async function laid(t: Table, head: readonly number[], posts: readonly Further[], there: number): Promise<Laid> {
-  const on = head.map((i) => t.slots[i]!), key = [on.map((x) => x.key), posts.map((p) => p.post.id)].join('|')
+/** `head`: the slots every question has in it: the reference first. `own`: the one of them the laps are asked about. */
+async function laid(t: Table, head: readonly number[], own: number, posts: readonly Further[], there: number): Promise<Laid> {
+  const on = head.map((i) => t.slots[i]!), key = [own, on.map((x) => x.key), posts.map((p) => p.post.id)].join('|')
   let had = kept.get(key)
   if (!had) {
-    had = work(t, head, posts, there)
+    had = work(t, head, own, posts, there)
     kept.set(key, had)
     had.catch(() => kept.delete(key))
     if (kept.size > 8) kept.delete(kept.keys().next().value!)
   }
   return had
 }
-async function work(t: Table, head: readonly number[], posts: readonly Further[], there: number): Promise<Laid> {
+async function work(t: Table, head: readonly number[], own: number, posts: readonly Further[], there: number): Promise<Laid> {
   const on = head.map((i) => t.slots[i]!.tele!), got: { post: LapPost; a: CompareAnswer; i: number }[] = []
   const ask = async (some: { post: LapPost; tele: LapTelemetry }[]): Promise<void> => {
     await breath()
@@ -47,10 +47,10 @@ async function work(t: Table, head: readonly number[], posts: readonly Further[]
   }
   for (let i = 0; i < posts.length; i += FEW) {
     const some: { post: LapPost; tele: LapTelemetry }[] = []
-    for (const { post, tele: own } of posts.slice(i, i + FEW)) { await breath(); const tele = own ?? await api.telemetry(post.id).catch(() => null); if (tele) some.push({ post, tele }) }
+    for (const { post, tele: read } of posts.slice(i, i + FEW)) { await breath(); const tele = read ? read() : await api.telemetry(post.id).catch(() => null); if (tele) some.push({ post, tele }) }
     if (some.length) await ask(some)
   }
-  return { there, at: (c, part) => got.flatMap(({ post, a, i }) => { const p = passIn(a, i, c, part, head); return p ? [{ ...p, post, speed: a.laps[i]!.lap.speed }] : [] }) }
+  return { there, at: (c, part) => got.flatMap(({ post, a, i }) => { const p = passIn(a, i, c, part, head, head.indexOf(own)); return p ? [{ ...p, post, speed: a.laps[i]!.lap.speed }] : [] }) }
 }
 /** A lap of the table through one of its corners; null: no GPS there. */
 export function passOf(t: Table, i: number, c: CornerCard): Pass | null {
@@ -60,16 +60,15 @@ export function passOf(t: Table, i: number, c: CornerCard): Pass | null {
 const headOf = (...of: number[]): number[] => [...new Set([0, ...of])]
 const alike = (r: Reader, x: LapPost, demo: boolean): LapPost[] => r.posts.filter((p) => p.track.id === x.track.id && p.vehicleClass === x.vehicleClass && p.conditions === x.conditions && !!p.demo === demo).sort((a, b) => a.lapTimeS - b.lapTimeS || a.createdAt - b.createdAt)
 
-/** The further laps of the driver of slot `i` at the track, of the same class and conditions: shared, or come in a file. */
+/** The further laps of the driver of slot `i` at the track, of the same class and conditions: shared, or come in a file. All of them, or an even sample. */
 export async function theirLaps(t: Table, i: number, base: number): Promise<Laid> {
   const r = await reader(), x = t.slots[i]!, seen = new Set([Math.round(x.post.lapTimeS * 1000)])
   // The same lap shared twice is one pass.
   const all = alike(r, x.post, !!x.post.demo).filter((p) => p.id !== x.key && p.author.id === x.post.author.id && visible(r, { by: p.author.id }, 'page') && !seen.has(Math.round(p.lapTimeS * 1000)) && seen.add(Math.round(p.lapTimeS * 1000)))
-  const whole = await lapsOf(all.slice(0, LAPS_MOST - 1).map((p) => p.id), r)
   // Of my own lap this browser may have the recording, with the laps nobody was sent (WEB-306).
   const rest = x.post.mine ? (await import('./mine').then((m) => m.cleanLaps(x)).catch(() => [])).filter((l) => !seen.has(Math.round(l.post.lapTimeS * 1000))) : []
-  const both = [...[...whole.values()].filter((p) => !fits(x, fromPost(p))).map((post): Further => ({ post })), ...rest].sort((p, q) => p.post.lapTimeS - q.post.lapTimeS).slice(0, LAPS_MOST - 1)
-  return laid(t, headOf(base, i), both, all.length + rest.length + 1)
+  const some = evenly([...all.map((post): Further => ({ post })), ...rest].sort((p, q) => p.post.lapTimeS - q.post.lapTimeS), LAPS_MOST - 1), whole = await lapsOf(some.flatMap((l) => (l.tele ? [] : [l.post.id])), r)
+  return laid(t, headOf(base, i), i, some.flatMap((l) => { if (l.tele) return [l]; const post = whole.get(l.post.id); return post && !fits(x, fromPost(post)) ? [{ post }] : [] }), all.length + rest.length + 1)
 }
 /** Of each driver with a lap quicker than slot `i`'s by more than can be missed, of its class and conditions, the quickest one. */
 export async function quickerLaps(t: Table, i: number): Promise<Laid> {
@@ -84,5 +83,5 @@ export async function quickerLaps(t: Table, i: number): Promise<Laid> {
     near.push(...ok.slice(0, DRIVERS_MOST - near.length))
     there += ok.length
   }
-  return laid(t, headOf(i), near.map((post) => ({ post })), there)
+  return laid(t, headOf(i), i, near.map((post) => ({ post })), there)
 }

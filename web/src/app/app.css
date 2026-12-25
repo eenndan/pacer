@@ -103,7 +103,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 /* One panel fills the page. */
 @media (min-width: 701px) { .main[data-max], .main[data-max][data-stacked] { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
   .main[data-max] > * { display: none; } .main[data-max] > .pane-video:has(> .aside) { display: contents; } .main[data-max=video] > .pane-video, .main[data-max=map] > .pane-map, .main[data-max=chart] > .pane-chart, .main[data-max=side] > .pane-side { display: flex; grid-area: 1 / 1; } }
-.main.video-only { grid-template: minmax(240px, 1fr) / minmax(0, 1fr); } .main.video-only .pane-video { grid-area: 1 / 1; }
+.main.video-only { grid-template: minmax(240px, 1fr) / minmax(0, 1fr); } .main.video-only .pane-video { grid-area: 1 / 1; } .main.video-only :is(.fs-read, .fs-dial) { display: none; }
 
 /* ---- the tabs beside the video ---------------------------------------------------------- */
 .side-head { flex: none; display: flex; align-items: center; padding: 0 6px 0 8px; height: 48px; box-shadow: inset 0 -1px var(--hair, #ffffff14); }

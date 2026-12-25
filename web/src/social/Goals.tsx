@@ -11,7 +11,7 @@ import { VEHICLE_CLASSES, type Goal, type Track, type User, type VehicleClass, t
 import { standing } from './gone'
 import { takeaway } from './learn'
 import { to } from './routes'
-import { cornersLost, readTime } from './strive'
+import { lostIn, readTime } from './strive'
 import { Avatar, Failed, day, failed, useAsync } from './ui'
 
 function Where({ goal }: { goal: Goal }) {
@@ -19,7 +19,8 @@ function Where({ goal }: { goal: Goal }) {
   const said = useAsync(async () => {
     if (!best || !against) return null
     const [a, b, page] = await Promise.all([api.telemetry(best.id), api.telemetry(against.id), api.track(goal.track.id)])
-    const compared = (await askCorners({ a, b, outline: page.track.outline })).compared!, most = cornersLost(compared)
+    const is = await askCorners({ a, b, outline: page.track.outline }), compared = is.compared!, most = lostIn(is)
+    if (!most) return { line: "The two laps don't lie on one another, so no corner of them can be compared.", corners: '' }   // WEB-320
     return { line: takeaway(compared, { is: 'a', name: 'your best', other: against.author.name }), corners: most.length ? `Corners with the most of it: ${most.map((c) => `C${c.n} ${gap(c.ms / 1000)} s`).join(', ')}.` : 'No single corner has much of it.' }
   }, [best?.id, against?.id], 'still')
   if (!best) return null

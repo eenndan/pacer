@@ -253,6 +253,11 @@ await refused('a letter too long to be written', () => writeLapFile({ lap, lette
   const all = [of('beside', 'dan', 't', false), of('first', 'dan', 't', true), of('mia', 'mia', 't', true), of('far', 'dan', 'u', true), of('beside2', 'dan', 't', false), of('second', 'dan', 't', true)]
   same('the lap before', ['first', 'second', 'beside2', 'mia', 'far', 'none'].map((id) => lapBefore(all, id)?.lap.id ?? null), [null, 'first', null, null, null, null])
 }
+// Two sessions of one day are no two days.
+{
+  const { otherSays } = await import('./otherDay'), at = new Date(2026, 11, 20, 15).getTime(), h = 3600e3
+  same('a morning and the day before', [at - 5 * h, at - 20 * h].map((then) => otherSays(then, at)), [{ title: 'Another session', before: 'An earlier session' }, { title: 'Another day', before: 'An earlier day' }])
+}
 // What became of a note: the corners noted, three at most, and no more than was measured.
 {
   const { cornersOf, moved } = await import('./moved'), at = (n: number) => n / 10, corners = [1, 2, 3, 4, 5].map((n) => ({ n, enter: at(n), apex: at(n) + 0.03, exit: at(n) + 0.06, part: n - 1 }))
