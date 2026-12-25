@@ -2278,7 +2278,8 @@ const WALKS = {
       if (await other.waitFor({ timeout: 5000 }).then(() => true, () => false) && await other.getAttribute('aria-checked') === 'true') await other.click()
       return saved(who)
     }
-    const a = await own(dan, 'Dan', 'open-4/open-3'), b = await own(mia, 'Mia', 'open-4/open-5')
+    // Of two own laps the quicker goes (WEB-345), and one recording is everybody's here: two people need two pairs with another best.
+    const a = await own(dan, 'Dan', 'open-4/open-3'), b = await own(mia, 'Mia', 'open-2/open-5')
     step('the coach opens both')
     await opened(coach, a, b)
     await coach.on('link', 'Compare all').click()
