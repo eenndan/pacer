@@ -35,6 +35,7 @@ const go = (hash: string) => new Promise<void>((ok) => {
 
 /** One after the other; the last lap that could be opened is the one shown. */
 export async function openLapFiles(files: readonly File[]): Promise<void> {
+  const from = location.hash
   let at: Opened | null = null, line = ''
   const got: Opened[] = []
   for (const f of files) {
@@ -47,8 +48,13 @@ export async function openLapFiles(files: readonly File[]): Promise<void> {
   // Several friends of one track are a board (WEB-229); one is a comparison.
   const track = got[0]?.trackId, many = new Set(got.map((g) => g.by)).size > 1
   const back = (hash: string) => import('../friends/back').then((m) => m.landing(hash)).catch((e) => { console.error(e); return hash })   // a driver who was here before: against their own last lap (WEB-288)
-  if (at) await go(!many ? await back(at.hash) : got.every((g) => g.trackId === track) ? to.friends(track) : to.friends())
+  const next = at && (!many ? await back(at.hash) : got.every((g) => g.trackId === track) ? to.friends(track) : to.friends())
+  // Gone to another page while it was read: that page stays, and the lap is one press away (WEB-323).
+  const left = next && location.hash !== from && location.hash !== next
+  if (left) void import('../kit/toast').then((m) => m.toast(many ? 'The laps are here' : 'The lap is here', { action: { label: many ? 'See laps' : 'See lap', run: () => { location.hash = next } } })).catch(console.error)
+  else if (next) await go(next)
   if (line) say(line, true)
+  else if (left) hush()
   else if (at?.less) say(at.less)
   else if (at?.added) hush()
   else say('This lap was here already.')
