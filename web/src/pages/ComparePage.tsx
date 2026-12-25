@@ -3,9 +3,8 @@ import { gently } from '../kit/theme'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { CompareStage, awaits } from '../compare/CompareStage'
 import { nameIn } from '../compare/names'
-import { Charts, CornerCards } from '../compare/parts'
+import { Charts, CornerCards, QuickMap, inSight } from '../compare/parts'
 import { Headline } from '../compare/Losses'
-import { QuickMap } from '../compare/QuickMap'
 import { Studio, useStudio } from '../compare/store'
 import { besides, fits, outlineFor, remember, slotOf, telemetryFor } from '../compare/storeLaps'
 import { aimAt, openTalk } from '../talk/live'
@@ -27,6 +26,7 @@ import '../compare/Compare.css'
 /** The laps the address names, and the state it holds. With none it is the way in (compare.route.ts). */
 export default function ComparePage({ args, q }: PageProps) {
   const st = useMemo(() => new Studio(), []), [state, say] = useState<'loading' | 'ready' | 'none'>('loading'), [no, refuse] = useState<string | null>(null)
+  useEffect(() => { if (!phone.matches) inSight() }, [])
   useEffect(() => {
     refuse(null)
     // An address this page wrote itself is where it is already.

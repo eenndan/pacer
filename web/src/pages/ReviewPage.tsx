@@ -16,15 +16,17 @@ import type { Span } from '../compare/types'
 import type { Pin } from '../compare/ComparePlayer'
 import { NotHere } from '../social/NotHere'
 import { to } from '../social/routes'
-import { Heading, lineOf } from '../social/ui'
+import { Heading, Later, lineOf } from '../social/ui'
 import { ago, full } from '../messages/when'
-import { After, Answer } from '../reviews/Answer'
+import { Answer } from '../reviews/Answer'
 import type { Draft } from '../reviews/drafts'
 import { Stage, type StageHandle } from '../reviews/Stage'
 import { useLaps } from '../reviews/useLaps'
-import { Workspace } from '../reviews/Workspace'
 import '../reviews/reviews.css'
 import type { PageProps } from './index'
+
+/** For whoever writes one, and for a lap that came after: most who open a review do neither. */
+const write = () => import('../reviews/Workspace'), next = () => import('../reviews/After')
 
 export default function ReviewPage({ args }: PageProps) {
   const id = args[0]!, live = useLive(async () => { const [q, r] = await Promise.all([reviewRequest(id), reader()]); return { q, me: r.id } }, [id], [...REVIEWS, 'reactions'])
@@ -36,6 +38,8 @@ function One(props: { q: ReviewRequest; me: string }) {
   const { q, me } = props, { laps, error } = useLaps(q.lap.id, q.vs?.id ?? null)
   const own = q.reviews.some((v) => v.by.id === me), may = !q.mine && q.state !== 'closed' && !own
   const [mode, go] = useState<'write' | 'read'>(may && !q.reviews.length ? 'write' : 'read'), [lit, light] = useState<number | null>(null), [window_, zoom] = useState<Span>([0, 1]), [draft, setDraft] = useState<Draft | null>(null), stage = useRef<StageHandle>(null)
+  // With the laps, not after them.
+  useEffect(() => { if (may) void write().catch(() => {}) }, [may])
   const show = (n: number | null) => { light(n); const p = laps?.answer.parts.find((x) => x.corner === n); zoom(p ? [Math.max(0, p.from - 0.03), Math.min(1, p.to + 0.03)] : [0, 1]) }
   // It begins at the corner that was asked about, else where most of the time is.
   useEffect(() => { if (laps && lit === null) light(q.corners[0] ?? q.reviews[0]?.first ?? [...laps.rows].sort((a, b) => b.dMs - a.dMs)[0]?.n ?? null) }, [laps])
@@ -56,8 +60,8 @@ function One(props: { q: ReviewRequest; me: string }) {
         <aside class="rv-side">
           {laps ? <>
             {may && q.reviews.length ? <Segmented label="What is beside the laps" value={mode} onChange={go} options={[{ value: 'read', label: q.reviews.length > 1 ? `${q.reviews.length} reviews` : '1 review' }, { value: 'write', label: 'Write yours' }]} /> : null}
-            {writing ? <Workspace q={q} laps={laps} lit={lit} stage={stage} onLit={light} onDraft={setDraft} onSent={() => { go('read'); show(null) }} /> : <>
-              {q.after ? <After q={q} /> : null}
+            {writing ? <Later load={write} with={{ q, laps, lit, stage, onLit: light, onDraft: setDraft, onSent: () => { go('read'); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
+              {q.after ? <Later load={next} with={{ q }} quiet /> : null}
               {q.reviews.map((v) => <Answer key={v.id} own={v.by.id === me} q={q} v={v} laps={laps} lit={lit} stage={stage} />)}
               {q.reviews.length ? null : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}
             </>}

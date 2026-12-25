@@ -14,3 +14,6 @@
 .cmp[data-phone][data-full][data-lining] .cmp-bar { top: 0; bottom: auto; padding-top: 8px; padding-bottom: 20px; background: linear-gradient(#000c 60%, #0000); } .cmp[data-phone][data-full][data-lining] .cmp-scrub { display: none; }
 .cmp[data-phone][data-full] .cmp-line-up { gap: 6px; padding: 0; } .cmp[data-phone][data-full] .cmp-pad, .cmp[data-phone][data-full] .cmp-pad:first-child { flex: 1 1 0; }
 .cmp[data-phone][data-full][data-lining=points] .cmp-line-up { flex-direction: row; align-items: center; } .cmp[data-phone][data-full][data-lining=points] .cmp-line-up p { flex: 1; } .cmp[data-phone][data-full][data-lining=points] .cmp-chip { opacity: 0; }
+/* Two points are put on each picture as it is, alone (WEB-255). */
+.cmp-stage[data-only=a] .b, .cmp-stage[data-only=b] .a { visibility: hidden; } .cmp-stage[data-only=b] .b .cmp-film { opacity: 1; } .cmp-stage[data-only=b] .b .cmp-laid { transform: none; }
+.cmp[data-lining] .cmp-delta { display: none; } .cmp[data-lining] .cmp-stage { cursor: move; touch-action: none; } .cmp[data-lining=points] .cmp-stage { cursor: crosshair; }
