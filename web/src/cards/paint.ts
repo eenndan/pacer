@@ -10,7 +10,7 @@ import { font } from '../export/overlay'
 import { CLIP_H, CLIP_W, type Look } from '../export/vertical'
 import type { LapTrace } from '../social/contracts'
 import { drawDay, drawMap, placeOn } from '../social/draw'
-import { countLaps } from '../social/sessionLaps'
+import { countLaps } from '../social/counted'
 import type { Facts } from './facts'
 
 export const W = 1080

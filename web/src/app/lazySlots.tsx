@@ -8,15 +8,8 @@
 import type { ComponentType } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
+import { loadExport, loadMapLine, loadSectors, loadVideo } from './slotChunks'
 import { store, useStore } from './store'
-
-type VideoMod = { default: ComponentType }
-type ExportMod = { default: ComponentType<{ autoStart?: boolean }> }
-
-let videoP: Promise<VideoMod> | null = null
-let exportP: Promise<ExportMod> | null = null
-export const loadVideo = (): Promise<VideoMod> => (videoP ??= import('./VideoPanel'))
-export const loadExport = (): Promise<ExportMod> => (exportP ??= import('./ExportPanel'))
 
 // WEB-209: the figures behind the tabs (Corners, Stats, Marks), fetched as the first of them is opened and on idle after that.
 type PanelMod = { default: ComponentType<{ session: Session }> }
@@ -60,9 +53,6 @@ export function LazyWhere(props: { session: Session }) {
 }
 
 // WEB-54: the map's Add sector / Reset sectors, a chunk of its own; only on a session with a lap.
-type SectorsMod = typeof import('./Sectors')
-let sectorsP: Promise<SectorsMod> | null = null
-export const loadSectors = (): Promise<SectorsMod> => (sectorsP ??= import('./Sectors'))
 export function LazySectors(props: { session: Session }) {
   const mod = useLoaded(loadSectors)
   if (!mod) return null
@@ -71,9 +61,6 @@ export function LazySectors(props: { session: Session }) {
 }
 
 // WEB-59: the map line's mode control and legend, a chunk of its own; only on a session with a lap.
-type MapLineMod = typeof import('./MapLine')
-let mapLineP: Promise<MapLineMod> | null = null
-export const loadMapLine = (): Promise<MapLineMod> => (mapLineP ??= import('./MapLine'))
 export function LazyMapLine(props: { session: Session }) {
   const mod = useLoaded(loadMapLine)
   if (!mod) return null
