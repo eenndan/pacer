@@ -10,6 +10,14 @@ export interface Env {
   LIVE: DurableObjectNamespace<import('./live').Live>
   /** 'local' opens what only a developer may have (sign in by name, the mail's text on the screen). Anything else shuts it. */
   STAGE: string
+  // What a release needs besides (ready.ts); on a developer's machine there is none of it.
+  EMAIL?: SendEmail
+  MAIL_FROM?: string
+  /** A secret of the host's: what short things (the six digits, an address) are hashed with, so that whoever has the database cannot try them all. */
+  CODE_KEY?: string
+  TERMS_URL?: string
+  PRIVACY_URL?: string
+  LEAST_AGE?: string
 }
 export interface Me { id: string; user: User; /** Staff may see reports and hide things. */ staff: boolean }
 

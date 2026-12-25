@@ -77,6 +77,8 @@ jobs:
           node scripts/dev.mjs --no-build --port 8814 --state "$RUNNER_TEMP/state" > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 90); do curl -sf -o /dev/null "$PACER_SERVER/" && break; sleep 1; done
           NODE_NO_WARNINGS=1 npm run try
+      # Outside a developer's machine: shut while a condition of a release is missing (server/src/ready.ts). Nothing is deployed for it.
+      - run: NODE_NO_WARNINGS=1 npm run conditions --prefix server
       - run: tail -200 "$RUNNER_TEMP/server.log"
         if: failure()
 
