@@ -45,7 +45,7 @@ def both_ways(paths):
         return smooth(samples, times, *a)
     load._smooth_track = watch
     try:
-        s = Session.load(paths)
+        s = Session.load_whole(paths)
     finally:
         load._smooth_track = smooth
     fixes, t = seen["fixes"]

@@ -10,7 +10,7 @@ let bad = 0
 const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] }), errors = []
 
-for (const [kind, phone] of [['good', false], ['poor', true], ['dull', true], ['poor', false]]) {
+for (const [kind, phone] of process.env.ONLY ? [[process.env.ONLY, false]] : [['good', false], ['poor', true], ['dull', true], ['poor', false]]) {
   const name = `${kind}-${phone ? 390 : 1440}`, files = readdirSync(`${dir}/${kind}`).filter((f) => f.endsWith('.MP4')).map((f) => `${dir}/${kind}/${f}`)
   const page = await (await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 } })).newPage()
   page.setDefaultTimeout(60_000)
@@ -27,6 +27,12 @@ for (const [kind, phone] of [['good', false], ['poor', true], ['dull', true], ['
   const btn = (n) => page.getByRole('button', { name: n, exact: true }), shot = async (n) => { await page.locator('.steadier').last().scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({ path: `${shots}/${name}-${n}.png` }) }
   /** What is kept with the recording. */
   const kept = () => page.evaluate(() => new Promise((res) => { const q = indexedDB.open('pacer'); q.onsuccess = () => { const t = q.result.transaction(['sessions', 'cache']), a = t.objectStore('sessions').getAll(), h = t.objectStore('cache').get('~film'); t.oncomplete = () => { q.result.close(); res({ film: a.result[0]?.byFilm, half: h.result && { stopped: !!h.result.stopped, n: h.result.curves.length } }) } } }))
+  /** SRV-56: the video stands at the lap's line, and what is on it, the head, the table and the clock speak of one lap: nobody picked another. */
+  const one = async (what, picked = false) => {
+    await page.waitForTimeout(picked ? 700 : 1200)
+    const r = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent ?? ''; return { head: /Lap (\S+) of/.exec(t('.head-of'))?.[1], label: t('.fs-lap').replace(/\s+/g, ' '), row: document.querySelector('.laps tr[aria-selected=true]')?.querySelector('th, td')?.textContent } })
+    ok(`${name}, ${what}: ${picked ? '' : 'head, '}label and table have one lap, at its line (${r.head}, ${r.label}, ${r.row})`, !!r.head && (picked || r.row?.startsWith(r.head)) && r.label.startsWith(`LAP ${parseInt(r.row)} 0:00.0`))
+  }
   try {
     await open()
     await btn('Start').waitFor()
@@ -72,15 +78,20 @@ for (const [kind, phone] of [['good', false], ['poor', true], ['dull', true], ['
       ok(`${name}: ${off.length} of ${film.at.length} passes sure, off by ${(1000 * Math.max(...off)).toFixed(0)} ms at most`, off.length >= 0.8 * film.at.length && Math.max(...off) < 0.05)
       ok(`${name}: the laps show it (${after.filter((x) => /\.\d\d$/.test(x)).length} of ${after.length} to hundredths)`, after.some((x) => /^\d+:\d+\.\d\d$/.test(x.replace(/\s/g, ''))) && (await page.locator('.mark.by-film').count()) > 0)
       const sw = page.getByRole('switch', { name: /Times from the film/ })
+      if (!phone) await one('by the film')
       await sw.click()
+      if (!phone) await one('as measured')
       const back = await page.locator('.laps td.time').allInnerTexts()
       ok(`${name}: off, the measured times are back`, back.join() === before.join())
       if (kind === 'poor') {
         await page.getByRole('switch', { name: 'Steadier times' }).click()
+        if (!phone) await one('steadier')
         ok(`${name}: one of the two is on`, await sw.getAttribute('aria-checked') === 'false' && !(await page.locator('.mark.by-film').count()))
       }
       await sw.click()
       ok(`${name}: on again`, (await page.locator('.mark.by-film').count()) > 0 && (await page.locator('.steadier [aria-checked=true]').count()) === 1)
+      // A lap picked by the arrow keys stands at its line, and at the other line when the times change.
+      if (!phone && kind === 'poor') for (let i = 0; i < 6; i++) { await page.locator('.laps tr[aria-selected=true]').press('ArrowDown').catch(() => page.keyboard.press('ArrowDown')); await page.waitForTimeout(600); await sw.click(); await one(`picked ${i + 1}, as measured`, true); await sw.click(); await one(`picked ${i + 1}, by the film`, true) }
       await page.waitForTimeout(500)
       await page.reload(); await open(true)
       await page.locator('.mark.by-film').first().waitFor()
