@@ -26,7 +26,9 @@ async function stretch(c: Ctx, s: Swept): Promise<Swept> {
   const strays = files.filter((o) => !known.has(o.key)), old = strays.filter((o) => +o.uploaded < c.now - STRAY), missing = rows.filter((r) => r.used_by !== null && r.at < c.now - 36e5 && !there.has(r.key))
   const now: Swept = { ...s, after: to ?? '', looked: s.looked + files.length, young: s.young + strays.length - old.length, ...(to === null ? { at: c.now } : {}) }
   const odd = (n: number, of: number): boolean => n > MANY && n > of / 2
-  if (odd(missing.length, rows.length) || odd(strays.length, files.length)) return { ...now, held: s.held + missing.length + strays.length }
+  // On a small server all there is may be under that: where no file at all has its row, one of the two is not this server's (SRV-52).
+  const strangers = !s.after && to === null && missing.length + strays.length > 0 && strays.length === files.length
+  if (strangers || odd(missing.length, rows.length) || odd(strays.length, files.length)) return { ...now, held: s.held + missing.length + strays.length }
   if (old.length) await c.env.MEDIA.delete(old.map((o) => o.key))
   if (missing.length) await c.batch(without(missing.map((r) => r.key)))
   return { ...now, stray: s.stray + old.length, strayBytes: s.strayBytes + old.reduce((n, o) => n + o.size, 0), lost: s.lost + missing.length }
