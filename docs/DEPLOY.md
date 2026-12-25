@@ -179,7 +179,7 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 - [ ] After a restore the two may not match. A look through all files once a day puts that right (`server/src/sweep.ts`; 5,000 files a quarter of an hour, so 4.8 million take ten days):
       a lap whose film is gone says so, and its driver can make it again; a file without a row is kept for 30 days, as long as the database can still be taken to a day on which it had one,
       and then deleted. Where most of a stretch does not match, it is the wrong bucket or database: nothing is touched, and staff are told.
-- [ ] What saves must say so, or `#/staff?health` says that there is no backup: after each export
+- [ ] What saves must say so, or `#/staff?health` says that there is no copy of the data: after each export
       `INSERT INTO upkeep (k, v, at) VALUES ('backup', '{}', unixepoch() * 1000) ON CONFLICT (k) DO UPDATE SET at = excluded.at` (`keep.mjs` does it here).
 - [ ] A restore carried out once on the second environment, timed, and written down, before the first real user.
 

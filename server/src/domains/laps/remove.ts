@@ -66,7 +66,7 @@ export async function removeAll(c: Ctx): Promise<{ laps: number; comments: numbe
     sql`UPDATE analyses SET comments = (SELECT COUNT(*) FROM analysis_comments x WHERE x.analysis_id = analyses.id) WHERE id IN ${list(on.map((x) => x.id))}`,
     sql`DELETE FROM analyses WHERE author_id = ${me}`, sql`DELETE FROM review_asks WHERE by_id = ${me}`, sql`DELETE FROM reviews WHERE by_id = ${me}`,
     sql`DELETE FROM stories WHERE by_id = ${me}`, sql`DELETE FROM highlights WHERE by_id = ${me}`, sql`DELETE FROM collections WHERE owner_id = ${me}`,
-    sql`DELETE FROM duels WHERE from_id = ${me}`, sql`DELETE FROM duel_words WHERE by_id = ${me}`, sql`DELETE FROM messages WHERE by_id = ${me}`,
+    sql`DELETE FROM duels WHERE from_id = ${me}`, sql`DELETE FROM duel_words WHERE by_id = ${me}`, sql`DELETE FROM day_words WHERE by_id = ${me}`, sql`DELETE FROM day_links WHERE by_id = ${me}`, sql`DELETE FROM day_people WHERE user_id = ${me}`, sql`DELETE FROM messages WHERE by_id = ${me}`,
     // What others were told of all this; who follows and who likes stays so.
     sql`DELETE FROM news WHERE who_id = ${me} AND user_id <> ${me} AND kind NOT IN ('follow', 'like')`,
     ...[...first.values()].flatMap((r) => told(c, atOf(r))),

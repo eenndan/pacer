@@ -67,12 +67,13 @@ const DRAFT = 'pacer.card.'
 const draft = (id: string): string | null => { try { return sessionStorage.getItem(DRAFT + id) } catch { return null } }
 const hold = (id: string, t: string | null): void => { try { if (t === null) sessionStorage.removeItem(DRAFT + id); else sessionStorage.setItem(DRAFT + id, t) } catch { /* it is kept half a second later */ } }
 function Words({ card, x }: { card: Card; x: Shown }) {
-  const [text, set] = useState(() => draft(x.c.id) ?? x.c.words ?? ''), kept = useRef(x.c.words ?? ''), now = useRef(text)
-  now.current = text
-  const save = () => { const t = now.current; if (t.trim() === kept.current.trim()) return hold(x.c.id, null); const was = kept.current; kept.current = t; write(card, x.c.id, t).then(() => { if (now.current === t) hold(x.c.id, null) }, (e) => { kept.current = was; oops(e) }) }
+  const [text, set] = useState(() => draft(x.c.id) ?? x.c.words ?? ''), kept = useRef(x.c.words ?? ''), now = useRef(text)   // set as it is typed, not as it is drawn: a page that goes in between took the old text for the last, and dropped the draft
+  const going = useRef(0)
+  // The draft goes when the store has the words, and not while they are on their way: a reload undoes a write that is not done.
+  const save = () => { const t = now.current; if (t.trim() === kept.current.trim()) { if (!going.current) hold(x.c.id, null); return } const was = kept.current; kept.current = t; going.current++; write(card, x.c.id, t).then(() => { going.current--; if (now.current === t) hold(x.c.id, null) }, (e) => { going.current--; kept.current = was; oops(e) }) }
   useEffect(() => { const t = setTimeout(save, 500); return () => clearTimeout(t) }, [text])
   useEffect(() => { const hide = () => { if (document.hidden) save() }; document.addEventListener('visibilitychange', hide); return () => { document.removeEventListener('visibilitychange', hide); save() } }, [])
-  return <><textarea class="nc-words" rows={2} maxLength={WORDS} value={text} placeholder="In your own words" aria-label={`C${x.n} in your own words`} onInput={(e) => { hold(x.c.id, e.currentTarget.value); set(e.currentTarget.value) }} onBlur={save} /><p class="nc-said" aria-hidden="true">{text}</p></>
+  return <><textarea class="nc-words" rows={2} maxLength={WORDS} value={text} placeholder="In your own words" aria-label={`C${x.n} in your own words`} onInput={(e) => { hold(x.c.id, now.current = e.currentTarget.value); set(now.current) }} onBlur={save} /><p class="nc-said" aria-hidden="true">{text}</p></>
 }
 function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {
   const { c } = x, own = of.own.get(c.id), base = own && own.o.delta !== null ? own.o.item : c.base, rival = of.rival.get(c.id), [busy, wait] = useState(false), usual = base ? <>Your usual <b class="tnum">{base.median.toFixed(2)} s</b>{base.best === undefined ? '' : <>, best <b class="tnum">{base.best.toFixed(2)} s</b></>}</> : null, off = () => void drop(card, c.id).then(() => toast(`C${x.n} is off your card`, { action: { label: 'Undo', run: () => void putBack(card, c).catch(oops) } }), oops)
