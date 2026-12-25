@@ -108,7 +108,7 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
   These two do the most. The second has to be built: nothing records when a clip was last seen, and R2's own rules go by age alone. The lap itself would stay, with its map and figures.
   Length saves as much as bitrate, but a clip is one lap, and half a lap is little use. What a driver may keep (`ALL_MAX` in `server/src/media.ts`, 5 GB) is the ceiling: full, $925;
   with 1 GB, about 30 laps, at most $185.
-- **D1's 10 GB would be reached**: a lap is about 5 KB of trace, *estimate* 8 to 10 KB with its indexes, so 1.2 million laps a year at 10,000 drivers is
+- **D1's 10 GB would be reached**: a lap is about 5 KB of trace, about 7 KB with its indexes, news and comments (measured on 50,000 invented laps, SRV-17), so 1.2 million laps a year at 10,000 drivers is
   about 10 to 12 GB. Before that the traces have to move to R2, or the laps to several databases.
 
 ## 6. People: terms, privacy, moderation
