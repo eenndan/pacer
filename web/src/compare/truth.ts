@@ -110,9 +110,9 @@ export interface Receiver {
 }
 const LAT0 = 47, LON0 = -32, M_LAT = 111_170, M_LON = 76_050
 const degrees = (x: number, y: number): [number, number] => [LAT0 + y / M_LAT, LON0 + x / M_LON]
-/** The circuit as a track that is saved: its line across the first straight, the same for every recording. */
-export const seedOf = (c: Circuit): TrackSeed => {
-  const i = Math.round(170 / DS), mid = (a: Float64Array) => (Math.min(...a) + Math.max(...a)) / 2
+/** The circuit as a track that is saved: its line across the first straight, the same for every recording; `onM`: moved so far on. */
+export const seedOf = (c: Circuit, onM = 0): TrackSeed => {
+  const i = Math.round((170 + onM) / DS), mid = (a: Float64Array) => (Math.min(...a) + Math.max(...a)) / 2
   const at = (side: number) => degrees(c.x[i]! - Math.sin(c.head[i]!) * side, c.y[i]! + Math.cos(c.head[i]!) * side)
   return { name: 'Truth', centroid: degrees(mid(c.x), mid(c.y)), start: [at(-12), at(12)] }
 }

@@ -69,7 +69,7 @@ function Laid({ d, me }: { d: DayPage; me: string }) {
     }).catch((e) => { if (live) toast(failed(e), { bad: true }) })
     return () => { live = false }
   }, [on.join(' ')])
-  const kings = kingsOf(t.corners.map((c, k) => ({ n: c.n, ms: t.ms.map((m) => m[2 * k + 1]!), level: t.level.map((l) => l[2 * k + 1]!) }))), won = laps.map((_, i) => kings.filter((k) => k.by.length === 1 && k.by[0] === i).length)
+  const kings = kingsOf(t.corners.map((c, k) => ({ n: c.n, ms: t.ms.map((m) => m[2 * k + 1]!), level: t.level.map((l) => l[2 * k + 1]!) }))).map((k) => ({ ...k, by: k.by.map((i) => laps.findIndex((p) => p.id === t.laps[i]!.id)) })), won = laps.map((_, i) => kings.filter((k) => k.by.length === 1 && k.by[0] === i).length)
   const flip = (id: string) => {
     if (on.includes(id)) return on.length > 2 ? pick(on.filter((x) => x !== id)) : toast('Two laps at least')
     if (on.length === MAX_LAPS) return toast(`Up to ${MAX_LAPS} laps at once`)
@@ -102,7 +102,7 @@ function Laid({ d, me }: { d: DayPage; me: string }) {
             <h2 id="cd-c">{sum[0] ? (tied ? 'Corner by corner' : `${called(laps[sum[1]]!.author, me)} ${laps[sum[1]]!.author.id === me ? 'take' : 'takes'} ${sum[0]} of ${kings.length} corners`) : 'Level in every corner'}</h2>
             <ul class="kg-list">
               {kings.map((k, j) => {
-                const even = k.by.length > 1, who = laps[k.by[0]!]!.author, rows = laps.map((p, i) => ({ p, ms: t.ms[i]![2 * j + 1]! })).sort((a, b) => a.ms - b.ms)
+                const even = k.by.length > 1, who = laps[k.by[0]!]!.author, rows = t.laps.map((p, i) => ({ p, ms: t.ms[i]![2 * j + 1]! })).sort((a, b) => a.ms - b.ms)
                 return (
                   <li key={k.n}>
                     <div class={`kg-row ${open === k.n ? 'on' : ''} ${even ? 'even' : ''}`}>

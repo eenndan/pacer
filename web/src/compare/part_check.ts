@@ -2,12 +2,13 @@
 // from a receiver's fixes to the parts, by how steady a lap's clock is. npm run check -- truth. With --all, run by itself, more laps of each.
 
 import { readFileSync } from 'node:fs'
+import type { Outcome } from '../analysis/focus'
 import { loadCore } from '../core/index'
 import { LAP_LEVELS } from './level'
 import { unusual } from './habit'
 import { ASKS, driversOf, habits } from './habitTruth'
-import { type Seen, type Sum, type Went1, type Whole, measure, quantile, rms } from './partTruth'
-import { type Receiver, TRACKS } from './truth'
+import { type Change, type Seen, type Sum, type Went1, type Whole, changes, measure, picksOf, quantile, recordingOf, rms, since } from './partTruth'
+import { type Receiver, TRACKS, circuitOf } from './truth'
 import { runsOf } from './spread'
 import { SLOW_MS, levelOf, sumLevel } from './types'
 
@@ -18,6 +19,7 @@ const fail = (s: string) => { failed++; console.error(`truth: ${s}`) }
 async function main(): Promise<void> {
   const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url)))
   const clean: Receiver = { gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46 }
+  await sessions(core, clean)
   const seen: Seen[] = [], ways: Sum[] = [], thirds: Sum[] = [], laps: Sum[] = [], wholes: Whole[] = [], drivers: Went1[][] = []
   const look = (on: Receiver, many = 4) => {
     const lapErr: number[] = [], rough: number[] = [], byLine: number[] = []
@@ -106,4 +108,31 @@ async function main(): Promise<void> {
     console.log(`truth: clock ${r}, 2σ of a difference (the limit), ms: ${says.join(', ')}; ${corners.length} corners, ${(100 * shown.length / Math.max(1, corners.length)).toFixed(0)}% shown, of them ${(100 * wrong).toFixed(1)}% the wrong way; of those within 30 ms ${(100 * called).toFixed(1)}% are shown`)
   }
 }
+/** A corner in one session beside the same corner in the next (WEB-320): what the card for the next session and the focus corners say has changed. */
+async function sessions(core: Awaited<ReturnType<typeof loadCore>>, clean: Receiver): Promise<void> {
+  const all: Change[] = [], ms = (v: number[]) => [0.5, 0.9, 1].map((q) => (1000 * quantile(v.map(Math.abs), q)).toFixed(0)).join(' / '), DAYS = 6 * SETS
+  let apart = 0, pairs = 0
+  for (const on of [clean, { ...clean, gps: 'GPS5' as const }, { ...clean, noise: 4 }]) for (const legs of Object.values(TRACKS)) for (let k = 0; k < DAYS; k++) {
+    const c = circuitOf(legs), r = await changes(recordingOf(core, c, 100 * k + 11, on, 8), recordingOf(core, c, 100 * k + 12, on, 8))
+    all.push(...r.all)
+    pairs++
+    if (r.apart) apart++
+  }
+  const off = (f: (x: Change) => number | null) => all.flatMap((x) => { const v = f(x); return v === null ? [] : [v - x.truth] }), said = (f: (x: Change) => Outcome) => all.filter((x) => f(x).kind === 'improved' || f(x).kind === 'slower'), told = said((x) => x.o)
+  const wrong = told.filter((x) => x.o.delta! * x.truth <= 0).length, was = said((x) => x.was), wasWrong = was.filter((x) => x.was.delta! * x.truth <= 0).length, edges = off((x) => x.edges)
+  console.log(`truth: the change of a corner from one session to the next, off by (half / 90 / all of 100), ms: at the same edges ${ms(edges)}, at the same shares of two best laps ${ms(off((x) => x.shares))}, at the corners each session found ${ms(off((x) => x.found))} (${apart} of ${pairs} pairs found another number of them); ${all.length} corners, ${all.length - edges.length} without a figure; ${wrong} of ${told.length} changes told go the wrong way, by the shares ${wasWrong} of ${was.length}`)
+  if (quantile(edges.map(Math.abs), 0.9) > 0.11 || edges.length < 0.97 * all.length) fail('a corner beside itself in another session: the edges are not the same')
+  if (wrong > 0.04 * told.length) fail(`${wrong} of ${told.length} changes of a corner go the wrong way`)
+  if (told.some((x) => x.o.delta !== x.edges)) fail('what is told of a corner is not what its edges say')
+  // Where it can't be done, no figure, and why.
+  const c = circuitOf(TRACKS.club), a = recordingOf(core, c, 11, clean, 8), items = picksOf(a), says = async (what: string, detail: string, got: Promise<Outcome[]>) => {
+    for (const o of await got) if (o.kind !== 'no_verdict' || o.delta !== null || o.now || o.block !== 'place' || o.detail !== detail) fail(`${what}: C${o.item.cid} is ${o.kind}, ${o.block} ${o.detail}, ${o.delta}`)
+  }
+  for (const m of [40, -40]) await says(`a start line moved by ${m} m`, 'line', since(a, recordingOf(core, c, 12, clean, 8, m), items))
+  await says('the earlier recording is gone', 'gone', since(a, recordingOf(core, c, 12, clean, 8), items, async () => undefined))
+  await says('the earlier recording was cut anew', 'recut', since(a, recordingOf(core, c, 12, clean, 8), items.map((i) => ({ ...i, median: i.median + 0.02 }))))
+  const else_ = await since(a, recordingOf(core, circuitOf(TRACKS.tight), 12, clean, 8), items)
+  if (else_.some((o) => o.delta !== null)) fail('a corner is compared with one of another track')
+}
+
 main().then(() => { if (failed) process.exit(1) }, (e: unknown) => { console.error(e); process.exit(1) })

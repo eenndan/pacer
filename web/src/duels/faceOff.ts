@@ -13,9 +13,9 @@ export async function faceOff(a: string, b: string, trackId: string): Promise<Fa
   const [x, y, t] = await Promise.all([api.telemetry(a), api.telemetry(b), api.track(trackId)])
   return faceOf(x, y, t.track.outline)
 }
-/** One corner: what the second lap takes more (+) or less than the first, whole ms, and who is quicker; null: level. */
+/** One corner: what the second lap takes more (+) or less than the first, whole ms, and who is quicker; null: level. None where the two were not matched by place (WEB-320). */
 export interface Cut { corner: number; ms: number; by: 0 | 1 | null; from: number; to: number; part: number }
-export const cutsOf = (a: CompareAnswer): Cut[] => a.parts.flatMap((p, part) => {
+export const cutsOf = (a: CompareAnswer): Cut[] => a.laps.some((l) => !l.real) ? [] : a.parts.flatMap((p, part) => {
   if (p.corner === undefined) return []
   const ms = p.ms[1]! - p.ms[0]!
   return [{ corner: p.corner, ms, by: !Number.isFinite(ms) || Math.abs(ms) < partLevel(p) ? null : ms > 0 ? 0 as const : 1 as const, from: p.from, to: p.to, part }]

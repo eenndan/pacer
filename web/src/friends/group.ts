@@ -16,6 +16,8 @@ export async function rowsAt(trackId: string): Promise<Slot[]> {
 export async function kingsAt(slots: readonly Slot[]): Promise<King[]> {
   const some = slots.slice(0, MOST)
   if (some.length < 2) return []
-  const { corners, parts } = await askCompare({ laps: await Promise.all(some.map(telemetryFor)), ref: 0, outline: await outlineFor(some) })
-  return kingsOf(corners.map((c) => ({ n: c.n, ms: parts[c.part]!.ms, level: parts[c.part]!.level })))
+  const { corners, parts, laps } = await askCompare({ laps: await Promise.all(some.map(telemetryFor)), ref: 0, outline: await outlineFor(some) })
+  // A lap that was matched by distance has its corners elsewhere: it is nobody's king (WEB-320).
+  const on = some.flatMap((_, i) => (laps[i]!.real ? [i] : [])), of = (v: readonly number[]) => on.map((i) => v[i]!)
+  return on.length < 2 ? [] : kingsOf(corners.map((c) => ({ n: c.n, ms: of(parts[c.part]!.ms), level: of(parts[c.part]!.level) }))).map((k) => ({ ...k, by: k.by.map((i) => on[i]!) }))
 }
