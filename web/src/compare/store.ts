@@ -7,7 +7,8 @@ import { useEffect, useReducer, useRef } from 'preact/hooks'
 import { reducedMotion } from '../kit/theme'
 import type { LapPost, LapTelemetry, Track } from '../social/contracts'
 import { atFraction } from '../social/maths'
-import { askCompare, wandered } from './ask'
+import { askCompare, lentTo, wandered } from './ask'
+import type { Laid } from './lay'
 import { WHOLE, held } from './axis'
 import type { Usually } from './mostly'
 import { type Axis, type Channel, type CompareAnswer, type CompareAsk, type CompareEngine, type Lock, MAX_LAPS, type MapShows, type Part, type Span, type View } from './types'
@@ -88,6 +89,9 @@ export class Studio {
   start = false
   /** The reader, or an address, said which list it is: nothing turns it over any more. */
   chose = false
+  /** SRV-62: the post this was opened from, and how its author had two of the laps on one another by their films. */
+  of = ''
+  posted: Laid | null = null
   private readonly heard = new Set<Hear>()
   private readonly moved = new Set<Hear>()
   private turn = 0
@@ -191,7 +195,7 @@ export class Studio {
       const now = await settled(slots)
       if (turn !== this.turn) return
       if (now) { this.set({ slots: now }); return void this.ask() }
-      const q: CompareAsk = { laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline, ...(ofOne(slots) ? { one: true } : {}) }, answer = await askCompare(q)
+      const q = lentTo({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline, ...(ofOne(slots) ? { one: true } : {}) }, slots.map((x) => x.key), this.posted), answer = await askCompare(q)
       if (turn !== this.turn) return
       const lost = this.wanted !== null && this.partNamed(this.wanted, answer.parts) === null
       this.set({ answer, part: this.wanted === null ? this.s.part : this.partNamed(this.wanted, answer.parts), ...(lost ? { window: WHOLE, stretch: WHOLE } : {}) })

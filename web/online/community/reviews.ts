@@ -2,6 +2,7 @@
 import { REVIEWS } from '../../src/community/api/reviews'
 import type * as own from '../../src/community/api/reviews'
 import { touch } from '../../src/community/store'
+import { lend } from '../laid'
 import { ask } from '../wire'
 
 export * from '../../src/community/api/reviews'
@@ -12,7 +13,8 @@ export const reviews = q('reviews')
 export const reviewRequest = q('reviewRequest')
 export const askReview = w('askReview')
 export const closeReview = w('closeReview')
-export const sendReview = w('sendReview')
+const answer = w('sendReview')
+export const sendReview: typeof own.sendReview = async (id, d) => { const v = await answer(id, d); if (d.spoken) lend(d.spoken.b, d.spoken.a); return v }
 export const noteDone = w('noteDone')
 export const markHelped = w('markHelped')
 export const helped = q('helped')

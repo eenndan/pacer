@@ -38,7 +38,7 @@ export function Bubble(props: BubbleProps) {
         {of ? <button type="button" class="ms-quote" onClick={() => props.onGo(of.id)}><Icon name="arrow-counter-clockwise" size={14} /><span>{of.mine ? 'You' : first(of.from)}: {of.text || (of.talk ? 'a talk' : 'a comparison')}</span></button> : null}
         <div class="ms-line">
           <div class="ms-body" title={full(m.at)}>
-            {m.talk && m.attach?.ref.kind === 'compare' ? <Voice id={m.id} a={m.attach.ref.a} b={m.attach.ref.b} talk={m.talk}><CompareCard of={m.attach} class="ms-card" /></Voice> : m.attach ? <CompareCard of={m.attach} class="ms-card" /> : null}
+            {m.talk && m.attach?.ref.kind === 'compare' ? <Voice id={m.id} a={m.attach.ref.a} b={m.attach.ref.b} talk={m.talk}><CompareCard of={m.attach} from={m.id} class="ms-card" /></Voice> : m.attach ? <CompareCard of={m.attach} from={m.id} class="ms-card" /> : null}
             {m.deleted ? <p class="ms-text gone">Message deleted</p> : m.text ? <p class="ms-text" onClick={pressed}>{m.text}</p> : null}
           </div>
           {m.deleted ? null : <span class="ms-do">
