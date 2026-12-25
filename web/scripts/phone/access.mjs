@@ -25,8 +25,11 @@ for (const [name, hash] of PAGES) {
   await page.goto(`${url}${hash}`); await page.waitForTimeout(3500)
   // ---- the tree
   const { nodes } = await cdp.send('Accessibility.getFullAXTree')
+  // As it is read: the browser lists the tree level by level.
+  const by = new Map(nodes.map((n) => [n.nodeId, n])), read = [], walk = (n) => { if (n) { read.push(n); for (const c of n.childIds ?? []) walk(by.get(c)) } }
+  walk(nodes[0])
   let level = 0
-  for (const n of nodes) {
+  for (const n of read) {
     if (n.ignored) continue
     const role = n.role?.value, text = n.name?.value?.trim() ?? '', prop = (p) => n.properties?.find((x) => x.name === p)?.value.value
     if (/^(button|link|checkbox|radio|switch|slider|textbox|searchbox|combobox|tab|img|dialog|menuitem)$/.test(role) && !text) say(name, `${role} without a name (${await what(n)})`)
