@@ -65,6 +65,6 @@ export async function accountOf(c: Ctx, email: string): Promise<{ id: string; fr
     u = await at()
   }
   if (!u) throw new SocialError('unavailable', "That didn't work. Try again in a moment.")
-  if (u.banned_at) throw new SocialError('forbidden', 'This account was closed by the staff.')
+  if (u.banned_at) throw new SocialError('forbidden', 'This account is shut: the staff closed it.')
   return { id: u.id, fresh: !!u.fresh }
 }
