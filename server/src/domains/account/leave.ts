@@ -70,7 +70,7 @@ export async function takeOut(c: Ctx): Promise<Response> {
     for (let last = '', some = false; ;) {
       const l = await c.one<Record<string, unknown> & { id: string }>(sql`SELECT l.*, d.trace, d.clip_t, d.corners FROM laps l LEFT JOIN lap_data d ON d.lap_id = l.id WHERE l.id > ${last} AND l.id IN (SELECT id FROM laps WHERE author_id = ${me} UNION SELECT id FROM laps WHERE kept_by = ${me}) ORDER BY l.id LIMIT 1`)
       if (!l) break
-      const whole = await (await c.env.MEDIA.get(telemetryKey(l.id)))?.text().then((s) => JSON.parse(s) as unknown).catch(() => null)
+      const whole = await (await c.env.MEDIA.get(typeof l.tele_key === 'string' ? l.tele_key : telemetryKey(l.id)))?.text().then((s) => JSON.parse(s) as unknown).catch(() => null)
       yield (some ? ',' : '') + JSON.stringify({ ...row(l), ...(whole ? { telemetry: whole } : {}) })
       last = l.id
       some = true

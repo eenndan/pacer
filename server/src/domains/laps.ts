@@ -1,16 +1,21 @@
 // One lap: sharing, its video, its words, who sees it, files in and out, deleting.
-import type { LapTelemetry } from '../../../web/src/social/contracts'
+import type { LapTelemetry, SocialApi } from '../../../web/src/social/contracts'
 import type { SocialPart } from './table'
-import { lost, no, type Ctx } from '../ctx'
+import { lost, no, type Ctx, type Impl } from '../ctx'
 import { laps } from '../dress'
 import { ranks, seesLap } from '../see'
 import { TRUE, sql } from '../sql'
-import { remove } from './laps/remove'
+import { editPost, setVisibility, unweigh, weighed } from './laps/edit'
+import { exportPost, importPost } from './laps/files'
+import { setMedia, stopped } from './laps/media'
+import { remove, removeAll } from './laps/remove'
 import { share } from './laps/share'
 import { isObject, whole } from './laps/own'
 
 export const social = {
-  share, remove,
+  share, setMedia, editPost, setVisibility, weighed, unweigh, importPost, remove, removeAll,
+  /** The bytes as addresses, which the page's `exportPost` makes the files of (web/online/api.ts). */
+  exportPost: exportPost as unknown as Impl<SocialApi>['exportPost'],
   post: (c, id) => whole(c, String(id)),
   telemetry: async (c, id) => {
     const r = await c.one<{ tele_key: string | null; trace: string }>(sql`SELECT l.tele_key, d.trace FROM laps l JOIN lap_data d ON d.lap_id = l.id WHERE l.id = ${String(id)} AND ${seesLap(c)}`)
@@ -28,4 +33,4 @@ export const social = {
 } satisfies SocialPart
 
 /** What falls due with time (cron.ts). */
-export const due: ((c: Ctx) => Promise<unknown>)[] = []
+export const due: ((c: Ctx) => Promise<unknown>)[] = [stopped]
