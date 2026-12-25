@@ -1,0 +1,16 @@
+// Stands in for src/community/api/stories.ts in the online build: what the server answers is asked of it, the rest is the page's own.
+import type * as own from '../../src/community/api/stories'
+import { ask } from '../wire'
+
+export * from '../../src/community/api/stories'
+const q = <K extends keyof typeof own>(name: K) => ((...args: unknown[]) => ask(`community/stories/${name}`, args)) as unknown as (typeof own)[K]
+export const stories = q('stories')
+export const story = q('story')
+export const addStory = q('addStory')
+export const removeStory = q('removeStory')
+export const seenStory = q('seenStory')
+export const reactToStory = q('reactToStory')
+export const vote = q('vote')
+export const highlights = q('highlights')
+export const putHighlight = q('putHighlight')
+export const removeHighlight = q('removeHighlight')

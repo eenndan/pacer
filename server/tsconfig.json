@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "es2023", "module": "esnext", "moduleResolution": "bundler", "lib": ["es2023"], "types": ["@cloudflare/workers-types"],
+    "strict": true, "noUncheckedIndexedAccess": true, "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true, "isolatedModules": true,
+    "jsx": "react-jsx", "jsxImportSource": "preact"
+  },
+  "include": ["src"]
+}
