@@ -220,6 +220,7 @@ function take(s: Session, cut: Cut, tables: Tables | null): void {
   const was = s.laps, { name } = s.track, i = markerIdx(), st = store.get(), into = s as unknown as Record<string, unknown>
   for (const [k, v] of Object.entries(cut)) if (v === undefined) delete into[k]; else into[k] = v
   s.track = { ...s.track, name }   // WEB-184: the worker has the one from before the track was renamed (social/Logbook.tsx)
+  delete s.drifted
   delete s.steady   // SRV-35: of the line before
   if (st.view) store.set({ view: null })
   setTables(s, tables)

@@ -2,6 +2,7 @@
 // are no better than the measured ones. Off until it is asked for, and kept with the recording. On, the page shows a view of the Session (analysis/steadyLaps.ts)
 // and leaves out all that goes by the measured times. The passes come from the sectors worker, once the page is idle.
 import { useEffect, useState } from 'preact/hooks'
+import { driftedOf } from '../analysis/drifted'
 import { quickerFound, steadyLaps, type SteadyLaps } from '../analysis/steadyLaps'
 import { wanderLevel } from '../analysis/wander'
 import type { Session } from '../contracts'
@@ -34,6 +35,7 @@ export function Steadier({ session: s }: { session: Session }) {
       if (s.steadier === undefined && !store.get().demo) s.steadier = (await storedSteadier(s, store.get().files)) || undefined
       if (unsettled(s) && (!(await settle(s)) || store.get().session !== s)) return
       if (!live) return
+      if (s.steady && !s.drifted && s.laps.some((l) => l.excludedBy === 'off-line')) { s.drifted = driftedOf(s); if (s.drifted.length) store.set({ late: (store.get().late ?? 0) + 1 }) }
       if (s.steadier) show(s, true)
       again((n) => n + 1)
     }

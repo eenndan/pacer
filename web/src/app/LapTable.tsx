@@ -20,9 +20,10 @@ import { lapRows, pickedRef, setRef, store, useStore } from './store'
 import { LazyLapPlus } from './lazySlots'
 
 // Why a valid lap is not clean, in a word (the row) and a sentence (its hover) — WEB-30.
-type Why = NonNullable<Lap['excludedBy']>
-const WORD: Record<Why | 'found', string> = { found: 'found', dropout: 'dropout', 'off-line': 'off line', 'missing-chapter': 'chapter gap' }
-const WHY: Record<Why | 'found', string> = {
+type Why = NonNullable<Lap['excludedBy']> | 'found' | 'drifted'
+const WORD: Record<Why, string> = { found: 'found', drifted: 'GPS drift', dropout: 'dropout', 'off-line': 'off line', 'missing-chapter': 'chapter gap' }
+const WHY: Record<Why, string> = {
+  drifted: 'GPS drifted in this lap: you drove the same road as in the others, but its time is in doubt, so it is kept out of the bests',
   found: 'GPS missed a pass of the start line here and ran two laps into one: this one is found again by the estimate, and kept out of the bests',
   dropout: 'GPS dropped out in this lap, so its time is in doubt: kept out of the bests',
   'off-line': 'You, or GPS, left the line your other laps drive, so its time is in doubt: kept out of the bests',
@@ -42,7 +43,7 @@ export function LapTable(props: { session: Session }) {
   useStore((x) => x.lapOrder)   // WEB-161: the table's sort (LapPlus.tsx)
   useStore((x) => x.sectorsRev)   // WEB-55: the S columns come and go with the lines
   // SRV-35: estimated times, and nothing beside them that goes by the measured ones
-  const est = s.estimate, why = (l: Lap) => l.excludedBy ?? (est ? 'found' : 'dropout')
+  const est = s.estimate, why = (l: Lap): Why => (s.drifted?.includes(l.n) ? 'drifted' : l.excludedBy) ?? (est ? 'found' : 'dropout')
   const asked = useLapCols(), cols = est ? { dist: false, entry: false, sectors: false } : asked, S = cols.sectors ? s.stats?.lapS : undefined
   // WEB-90: a slow lap's culprit cue ("▼ C5", LapTable._cue); WEB-96: its hovers, its click and the
   // finder footer are LapNotes.tsx's, and WEB-161's sort, Δbest bars, hovers and left-out laps LapPlus.tsx's: lazy chunks that

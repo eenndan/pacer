@@ -2,10 +2,9 @@
 // track. Measured on that lap, not worked out by a model of the kart (refused: studio/docs/refused-2026-09.md §16), so whose it is stands beside it, and
 // no gain is promised. Nothing where the loss, or what differs, is under what GPS can tell. Pure, no DOM; compare/check.ts holds it.
 import { U, kmh } from '../app/format'
-import { differsAt, lossAt, speedsAt } from './say'
+import { slower as by, differsAt, lossAt, speedsAt } from './say'
 import { type CompareAnswer, type CornerCard, partLevel } from './types'
 
-const by = (a: number, b: number): number => Math.abs(Number(kmh(a)) - Number(kmh(b)))
 const shownM = (m: number): number => Math.round(Math.abs(m) * U.m)
 /** ms that `me` loses to `them` there; null: level, ahead, no GPS on one of the two, or two laps that do not lie on one another. */
 export function lostAt(a: CompareAnswer, c: CornerCard, me: number, them: number): number | null {

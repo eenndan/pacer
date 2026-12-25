@@ -180,6 +180,8 @@ export interface Session {
   /** SRV-35: every pass of the start line with the receiver's drift taken out (analysis/steady.ts), an estimate beside the laps, never in place of them.
    *  Asked for by the page alone, where GPS wanders (app/Steadier.tsx); null: it could not be had; absent: not asked for. */
   steady?: import('./analysis/steady').Steady | null
+  /** SRV-55: of the laps off the line, those that only GPS took there (analysis/drifted.ts); absent: not known. */
+  drifted?: number[]
   /** SRV-35: the reader has asked for those times in this recording; kept with it, as lineMode is. */
   steadier?: boolean
   /** SRV-35: only on analysis/steadyLaps.ts's view of a Session: its times are estimates, good to so many decimals. */
