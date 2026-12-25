@@ -14,6 +14,7 @@ const CHECKS = {
   social: ['node', 'src/social/check.mjs'],
   compare: [tsx, 'src/compare/check.ts'],
   truth: [tsx, 'src/compare/part_check.ts'],
+  road: [tsx, 'src/compare/roadCheck.ts'],
   strays: [tsx, 'src/compare/stray_check.ts'],
   plain: [tsx, 'src/compare/plain_check.ts'],
   demux: [tsx, 'src/demux/check.ts'],

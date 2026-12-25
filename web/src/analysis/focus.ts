@@ -16,7 +16,8 @@ export { MAX_ITEMS }
 
 /** Two best laps further apart than this in length are of two layouts. */
 export const MAX_LAP_TOTAL_DRIFT = 0.02
-const MIN_CORNER_LAPS = 3, SPREAD_MARGIN = 0.5, COVER_SHARE = 0.5, MIN_ROTATION_DEG = 180, SAME_HEAT_MS = 60_000
+export const MIN_CORNER_LAPS = 3
+const SPREAD_MARGIN = 0.5, COVER_SHARE = 0.5, MIN_ROTATION_DEG = 180, SAME_HEAT_MS = 60_000
 /** level_step(): the timing step, as the cross-session one (0.05 s) is under it. */
 export const LEVEL_STEP_S = 0.07
 const OLD = ' (old numbering)', THIS = 'this session'
@@ -161,7 +162,7 @@ export const covered = (items: readonly Item[], corners: Ctx['corners']): Set<nu
 // ---- the verdict --------------------------------------------------------------------------------------------------------
 export type Block = '' | 'track' | 'older' | 'unverified' | 'degraded' | 'geometry' | 'layout' | 'no_record' | 'conditions' | 'few_laps' | 'place'
 /** Why a stretch has no place on this session's laps (compare/sameEdges.ts, WEB-320; not the desktop's, which takes the same share of the lap). */
-export type Unplaced = '' | 'gone' | 'recut' | 'track' | 'line' | 'corner'
+export type Unplaced = '' | 'gone' | 'recut' | 'track' | 'line' | 'corner' | 'road'
 export interface Outcome {
   item: Item; kind: 'improved' | 'slower' | 'unchanged' | 'no_verdict' | 'set_here'; now: Sample | null
   /** now − then, seconds; null whenever there is no verdict. */
@@ -208,12 +209,12 @@ function layoutCheck(i: Item, corners: Ctx['corners'], rotation: number): Layout
   return !best ? 'no_corner' : hand === i.direction ? '' : 'other_way'
 }
 type Records = Record<string, Diary | null | undefined>
-function blocker(i: Item, x: Ctx, then: Diary | null | undefined, now: Diary | null | undefined, today: string, oneLength = false): [Block, string] {
+function blocker(i: Item, x: Ctx, then: Diary | null | undefined, now: Diary | null | undefined, today: string, byPlace = false): [Block, string] {
   if ((x.track || null) !== (x.listTrack || null)) return ['track', x.track || 'an unknown track']
   if (recordedBefore(x, i)) return ['older', when(i.date)]
   if (!i.verified || !x.verified) return ['unverified', '']
   if (i.degraded || x.degraded) return ['degraded', '']
-  if (!oneLength && i.lapTotal > 0 && x.lapTotal > 0 && Math.abs(x.lapTotal / i.lapTotal - 1) > MAX_LAP_TOTAL_DRIFT) return ['geometry', `${pyFixed(i.lapTotal, 0)} m vs ${pyFixed(x.lapTotal, 0)} m`]
+  if (!byPlace && i.lapTotal > 0 && x.lapTotal > 0 && Math.abs(x.lapTotal / i.lapTotal - 1) > MAX_LAP_TOTAL_DRIFT) return ['geometry', `${pyFixed(i.lapTotal, 0)} m vs ${pyFixed(x.lapTotal, 0)} m`]
   const layout = layoutCheck(i, x.corners, x.rotation)
   if (layout) return ['layout', layout]
   if (!then || !now) {
@@ -234,17 +235,16 @@ const thisHeat = (i: Item, x: Ctx): boolean => {
   return !(a && b && a !== b) && !!x.track && x.listTrack === x.track && !(i.rotation && x.rotation && i.rotation !== x.rotation) && i.startMs > 0 && x.startMs > 0 && Math.abs(i.startMs - x.startMs) <= SAME_HEAT_MS
 }
 /** focus.verdict. `today`: the calendar day (YYYY-MM-DD) the lines call today. `of`: of each item, why it could not be
- *  measured between the same edges, what GPS can tell of it between two sessions, and whether their laps are of one length whatever the two best ones
- *  say (compare/sameEdges.ts); without, the desktop's step and rule. */
-export function verdict(items: readonly Item[], x: Ctx, now: readonly (Sample | null)[], records: Records, today: string, kept = true, of: readonly { lost?: Unplaced; levelS?: number; oneLength?: boolean }[] = []): Report {
+ *  measured between the same edges, or what GPS can tell of it between two sessions (compare/sameEdges.ts), where the road itself is asked and not the
+ *  length of a lap (WEB-326); without, the desktop's step and rule. */
+export function verdict(items: readonly Item[], x: Ctx, now: readonly (Sample | null)[], records: Records, today: string, kept = true, of: readonly { lost?: Unplaced; levelS?: number }[] = []): Report {
   const day = named(x.date, today, THIS), mine = records[x.fp], waits = new Map<string, string>(), dates = new Map<string, string | null>([[x.fp, x.date]])
   const outcomes = items.map((item, k): Outcome => {
     const s = now[k] ?? null, lost = of[k]?.lost, level = of[k]?.levelS ?? LEVEL_STEP_S, o: Outcome = { item, kind: 'no_verdict', now: s, delta: null, level, block: '', detail: '', karts: null, sameDay: false, day, then: '', today: null, label: '' }
     if ((item.fp && item.fp === x.fp) || thisHeat(item, x)) return { ...o, kind: 'set_here' }
-    const then = records[item.fp], [block, detail] = blocker(item, x, then, mine, today, of[k]?.oneLength)
-    // Of a start line that moved, today's corners are other shares of the lap: that is why they do not agree. And whether the laps are of one
-    // length can't be asked of a recording that is gone.
-    if (lost && (!block || (block === 'layout' && lost === 'line') || (block === 'geometry' && lost === 'gone'))) return { ...o, block: 'place', detail: lost }
+    const then = records[item.fp], [block, detail] = blocker(item, x, then, mine, today, !!(lost || of[k]?.levelS))
+    // Of a start line that moved, today's corners are other shares of the lap: that is why they do not agree.
+    if (lost && (!block || (block === 'layout' && lost === 'line'))) return { ...o, block: 'place', detail: lost }
     if (block) {
       if (block === 'no_record' && item.fp && !then && !waits.has(item.fp)) { waits.set(item.fp, named(item.date, today)); if (!dates.has(item.fp)) dates.set(item.fp, item.date) }
       return { ...o, block, detail, sameDay: block === 'no_record' && !!sameDay(item, x, today) }
@@ -270,7 +270,7 @@ const BLOCKED: Partial<Record<Block, string>> = {
   place: "it can't be measured between the same two places",
 }
 const PLACE: Record<string, string> = { gone: "the earlier recording isn't kept whole in this browser any more; open it once more", recut: 'the earlier recording has been timed anew since; pick again from it',
-  track: "today's laps don't lie on the earlier one", line: 'the start line is in another place today', corner: "where it began and ended then isn't found on today's best lap" }
+  track: "today's laps don't lie on the earlier one", line: 'the start line is in another place today', corner: "where it began and ended then isn't found on today's best lap", road: "today's laps don't run as they did then, here or just before: another layout, or GPS too poor to say" }
 const ONE = { other_way: 'the corner there today turns the other way', no_corner: 'no corner was picked out there today', reversed: "today's laps run the other way round" } as Record<string, string>
 const ALL = { other_way: 'the corners there today turn the other way', no_corner: 'no corners were picked out there today', reversed: "today's laps run the other way round" } as Record<string, string>
 const noRecord = (detail: string, same: boolean, n = 2): string =>

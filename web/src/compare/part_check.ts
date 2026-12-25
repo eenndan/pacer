@@ -138,13 +138,13 @@ async function sessions(core: Awaited<ReturnType<typeof loadCore>>, clean: Recei
     if (v.length > 40) console.log(`truth: between sessions, clock ${clock}, ${slow ? 'a slow corner' : 'a corner'}: 2σ ${is.toFixed(0)} ms of ${v.length} (${level.toFixed(0)})`)
     if (v.length > 40 && (is > 1.25 * level || is < 0.6 * level)) fail(`between sessions, clock ${clock}, slow ${slow}: 2σ is ${is.toFixed(0)} ms, the limit ${level.toFixed(0)}`)
   }
-  // By a poor sky, which is what a real recording had (WEB-325): a best lap is up to 4 % longer than the next session's on one track, and the analysis finds
+  // By a poor sky, which is what a real recording had (WEB-325; more of it: roadCheck.ts): a best lap is up to 4 % longer than the next session's on one track, and the analysis finds
   // three laps of four at an edge, or fewer. Neither is a reason for no figure, or for one made of the few laps found.
   const poor: Change[] = []
   for (const legs of Object.values(TRACKS)) for (let k = 0; k < 6; k++) { const q = circuitOf(legs), [x, y] = [11, 12].map((n) => recordingOf(core, q, 100 * k + n, { ...clean, noise: 14 }, 20)) as [Rec, Rec]; poor.push(...(await changes(x, y)).all) }
-  const long = poor.filter((x) => x.o.block === 'geometry').length, wide = poor.flatMap((x) => (x.edges === null ? [] : [x.edges - x.truth]))
-  console.log(`truth: between sessions by a poor sky, off by (half / 90 / all of 100), ms: ${ms(wide)}; of ${poor.length} corners ${long} are refused for the length of a lap`)
-  if (long > 0.03 * poor.length) fail(`${long} of ${poor.length} corners of one track are refused as of two layouts`)
+  const long = poor.filter((x) => x.o.detail === 'road').length, wide = poor.flatMap((x) => (x.edges === null ? [] : [x.edges - x.truth]))
+  console.log(`truth: between sessions by a poor sky, off by (half / 90 / all of 100), ms: ${ms(wide)}; of ${poor.length} corners ${long} are refused as on another road`)
+  if (long > 0.06 * poor.length) fail(`${long} of ${poor.length} corners of one track are refused as of two layouts`)
   if (quantile(wide.map(Math.abs), 0.9) > 0.115) fail('by a poor sky a corner is timed on the few laps that were found, not on them all')
   // Where it can't be done, no figure, and why.
   const c = circuitOf(TRACKS.club), a = recordingOf(core, c, 11, clean, 8), items = picksOf(a), says = async (what: string, detail: string, got: Promise<Outcome[]>) => {

@@ -4,7 +4,7 @@
 // Compare does it (align.ts), and today's laps are timed between the earlier edges. Where that can't be done there is no figure, and why.
 // Each lap of both sessions is laid on that one line by itself (WEB-325): the analysis finds a lap at an edge only within 3 m to the side of its best lap, and
 // by poor GPS that is three laps of nine, whose middle one is not the driver's usual pass.
-import { type Ctx, type Item, MAX_LAP_TOTAL_DRIFT, type Report, type Sample, sampleOf, samples, type Unplaced, verdict } from '../analysis/focus'
+import { type Ctx, type Item, MIN_CORNER_LAPS, type Report, type Sample, sampleOf, samples, type Unplaced, verdict } from '../analysis/focus'
 import type { Trace } from '../analysis/corners'
 import { interp } from '../analysis/lag'
 import type { Diary } from '../analysis/diary'
@@ -13,6 +13,7 @@ import type { LapTelemetry } from '../social/contracts'
 import { telemetryOfLap } from '../social/fromSession'
 import { loadCached } from '../store/sessions'
 import { matchTo, traceOf } from './align'
+import { type Laid, sameRoad } from './sameRoad'
 import { unsteady } from './steady'
 import { SLOW_MS } from './types'
 
@@ -41,29 +42,25 @@ export function placed(then: Session, now: Session, items: readonly Pick<Item, '
 }
 
 /** The clean laps of `s` between edges of `line`, a pair to a stretch, metres of it; a lap that has no match at both is counted and not timed. */
-function timed(line: Trace, s: Session, edges: readonly number[]): (Sample | null)[] {
-  const times: number[][] = Array.from({ length: edges.length / 2 }, () => [])
+function timed(line: Trace, s: Session, edges: readonly number[]): { of: (Sample | null)[]; laid: Laid[] } {
+  const times: number[][] = Array.from({ length: edges.length / 2 }, () => []), laid: Laid[] = []
   let of = 0
   for (const l of s.laps) {
     const tele = l.valid && l.clean ? telemetryOfLap(s, l) : null, lap = tele && traceOf(tele), on = lap && matchTo(line, lap, edges)
     if (tele) of++
     if (!tele || !lap || !on) continue
+    laid.push({ lap, speed: Float64Array.from(tele.speed), on })
     const at = interp(interp(edges, on[0], on[1]), lap.d, Float64Array.from(tele.t))
     times.forEach((v, i) => { if (on[0].includes(edges[2 * i]!) && on[0].includes(edges[2 * i + 1]!)) v.push(at[2 * i + 1]! - at[2 * i]!) })
   }
-  return times.map((v) => sampleOf(v, of))
+  return { of: times.map((v) => sampleOf(v, of)), laid }
 }
-/** The usual pass of each stretch in both sessions, all their laps laid on the best one of `then`. */
-export function usual(then: Session, now: Session, items: readonly Pick<Item, 'enter' | 'exit'>[]): { then: Sample | null; now: Sample | null }[] {
+/** The usual pass of each stretch in both sessions, all their laps laid on the best one of `then`; `road`: whether it is the same road in both. */
+export function usual(then: Session, now: Session, items: readonly Pick<Item, 'enter' | 'exit'>[]): { then: Sample | null; now: Sample | null; road: boolean }[] {
   const best = bestOf(then)
-  if (!best) return items.map(() => ({ then: null, now: null }))
-  const line = traceOf(best), edges = items.flatMap((i) => [i.enter * best.lengthM, i.exit * best.lengthM]), [a, b] = [timed(line, then, edges), timed(line, now, edges)]
-  return items.map((_, i) => ({ then: a[i]!, now: b[i]! }))
-}
-/** Whether the laps of both are of one length, by the middle clean lap of each: one lap's own length is off by 2 to 4 % where GPS is poor (WEB-325). */
-function oneLength(then: Session, now: Session): boolean {
-  const [a, b] = [then, now].map((s) => sampleOf(s.laps.flatMap((l) => (l.valid && l.clean ? [l.distanceM] : [])), 0)?.median ?? NaN) as [number, number]
-  return Math.abs(b / a - 1) <= MAX_LAP_TOTAL_DRIFT
+  if (!best) return items.map(() => ({ then: null, now: null, road: false }))
+  const line = traceOf(best), edges = items.flatMap((i) => [i.enter * best.lengthM, i.exit * best.lengthM]), [a, b] = [timed(line, then, edges), timed(line, now, edges)], same = sameRoad(line, a.laid, b.laid)
+  return items.map((_, i) => ({ then: a.of[i]!, now: b.of[i]!, road: same(edges[2 * i]!, edges[2 * i + 1]!) }))
 }
 
 /** Under this many seconds a corner's usual pass is level between two sessions (WEB-322), as compare/types.ts has it for two laps: twice the σ of the change,
@@ -83,15 +80,15 @@ export function classes(then: Session, now: Session): (then: Placed, now: Placed
 
 /** What became of these corners in session `s`: focus.verdict, each measured between the edges it was picked with. */
 export async function judged(s: Session, x: Ctx, items: readonly Item[], records: Record<string, Diary | null | undefined>, today: string, kept = true, load = async (fp: string): Promise<Session | undefined> => (await loadCached(fp))?.session): Promise<Report> {
-  const now: (Sample | null)[] = items.map(() => null), of: { lost?: Unplaced; levelS?: number; oneLength?: boolean }[] = items.map(() => ({})), all = [...items]
+  const now: (Sample | null)[] = items.map(() => null), of: { lost?: Unplaced; levelS?: number }[] = items.map(() => ({})), all = [...items]
   // Most lists have no verdict for another reason: then no recording is read for it.
   const asks = verdict(items, x, now, records, today, kept).outcomes.flatMap((o, k) => (o.block === 'few_laps' || o.block === 'layout' || o.block === 'geometry' ? [k] : []))
   for (const fp of new Set(asks.map((k) => items[k]!.fp))) {
     const own = asks.filter((k) => items[k]!.fp === fp), then = await load(fp), at = then ? placed(then, s, own.map((k) => items[k]!)) : own.map((): Unplaced => 'gone'), on = own.filter((_, i) => typeof at[i] !== 'string')
-    const what = then && on.length ? classes(then, s) : null, same = !!then && oneLength(then, s)
-    own.forEach((k, i) => { const p = at[i]!; of[k] = typeof p === 'string' ? { lost: p, oneLength: same } : { levelS: levelBetween(what!([items[k]!.enter, items[k]!.exit], p)), oneLength: same } })
+    const what = then && on.length ? classes(then, s) : null
+    own.forEach((k, i) => { const p = at[i]!; of[k] = typeof p === 'string' ? { lost: p } : { levelS: levelBetween(what!([items[k]!.enter, items[k]!.exit], p)) } })
     // Both figures by one measure: what was kept with the corner is the analysis's own.
-    if (then && on.length) usual(then, s, on.map((k) => items[k]!)).forEach((v, i) => { const k = on[i]!; if (v.then) { now[k] = v.now; all[k] = { ...items[k]!, ...v.then } } else of[k] = { lost: 'corner' } })
+    if (then && on.length) usual(then, s, on.map((k) => items[k]!)).forEach((v, i) => { const k = on[i]!; if (v.then && !v.road && v.now && v.now.n >= MIN_CORNER_LAPS) of[k] = { lost: 'road' }; else if (v.then) { now[k] = v.now; all[k] = { ...items[k]!, ...v.then } } else of[k] = { lost: 'corner' } })
   }
   return verdict(all, x, now, records, today, kept, of)
 }
