@@ -52,6 +52,10 @@ const heard = []
   if (up) {
     await Promise.all([ann.ask(`${C}messages/typing`, t.id), ann.ask(`${C}messages/typing`, t.id)]); await ann.ask(`${C}messages/send`, t.id, { text: 'psst secret' }); await new Promise((y) => setTimeout(y, 700))
     ok('the other page hears of it, once of the writing, never the words', heard.filter((x) => x.includes('writing')).length === 1 && heard.some((x) => x.includes('messages')) && !heard.some((x) => x.includes('secret')))
+    // Who was only written to, and has begun nothing themselves.
+    const w = await ann.ask(`${C}messages/startThread`, [h[1], h[4]])
+    await ann.ask(`${C}messages/send`, w.id, { text: 'three' }); await bob.ask(`${C}messages/answerRequest`, w.id, true); await ann.ask(`${C}messages/typing`, w.id); await new Promise((y) => setTimeout(y, 700))
+    ok('also whoever was only written to', heard.some((x) => x.includes('writing') && x.includes(w.id)))
     ws.close()
   } else console.log('skip live: no socket') }
 

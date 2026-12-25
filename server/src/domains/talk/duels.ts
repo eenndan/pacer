@@ -184,7 +184,7 @@ export const duels = {
   },
 } satisfies Table
 
-/** For a batch that shares a lap (or, without one, for the clean-up: whatever came in the last days): the other in a running duel hears of a lap that is its driver's best there. */
+/** For a batch that shares a lap, or without one whatever came in the last days: the other in a running duel hears of a lap that is its driver's best there. */
 export const turn = (c: Ctx, lap?: string): Sql => sql`INSERT INTO news (user_id, kind, who_id, at, key, data)
   SELECT CASE WHEN l.author_id = d.from_id THEN d.to_id ELSE d.from_id END AS whose, 'duel-turn', l.author_id, l.created_at, 'duel-turn:' || d.id, json_object('duel', d.id, 'by', l.id)
   FROM duels d JOIN laps l ON l.author_id IN (d.from_id, d.to_id) AND ${counts} AND l.created_at >= d.answered_at AND l.created_at < d.ends_at
@@ -193,6 +193,11 @@ export const turn = (c: Ctx, lap?: string): Sql => sql`INSERT INTO news (user_id
       AND (e.lap_time_s < l.lap_time_s OR (e.lap_time_s = l.lap_time_s AND e.created_at < l.created_at)) AND (d.format <> 'improved' OR e.created_at >= d.answered_at))
     AND NOT EXISTS (SELECT 1 FROM ties WHERE (kind = 'block' AND by_id = l.author_id AND to_id IN (d.from_id, d.to_id)) OR (kind IN ('block', 'mute') AND to_id = l.author_id AND by_id IN (d.from_id, d.to_id)))
   ON CONFLICT (user_id, key) DO UPDATE SET at = excluded.at, data = excluded.data WHERE json_extract(data, '$.by') IS NOT json_extract(excluded.data, '$.by')`
+/** For moved.ts: news of a lap that counts no more goes, and that of one that does comes. */
+export const turns = (c: Ctx, lap: { id: string; author: string }): Sql[] => [
+  sql`DELETE FROM news WHERE kind = 'duel-turn' AND user_id IN (SELECT to_id FROM duels WHERE from_id = ${lap.author} UNION SELECT from_id FROM duels WHERE to_id = ${lap.author}) AND json_extract(data, '$.by') = ${lap.id} AND NOT EXISTS (SELECT 1 FROM laps l WHERE l.id = ${lap.id} AND ${ranks('l')})`,
+  turn(c, lap.id),
+]
 /** What the clean-up does: turns nobody told of yet, then those that ended (settled by being looked at, by nobody). */
 export async function settle(c: Ctx): Promise<void> {
   await c.run(turn(c))
