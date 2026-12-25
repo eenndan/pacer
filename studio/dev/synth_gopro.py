@@ -596,13 +596,30 @@ def _i16(a, scale) -> bytes:
     return np.clip(np.round(np.asarray(a) * scale), -32768, 32767).astype(">i2").tobytes()
 
 
-def _gps_rows(truth: Truth, rng, gps_noise: float):
+def _wander(truth: Truth, s_abs, sigma: float):
+    """The driver's own line, metres left of the centreline at distances `s_abs`: smooth, new every
+    lap, sd `sigma`. A stationary kart stands still in it, because it is a function of distance."""
+    step = 25.0                                         # m between knots: a line changes over a corner
+    knots = np.arange(0.0, float(s_abs[-1]) + 3 * step, step)
+    w = np.random.default_rng([truth.seed, 3]).normal(0.0, 1.0, len(knots) + 2)
+    w = (0.5 * w[:-2] + w[1:-1] + 0.5 * w[2:]) / math.sqrt(1.5)
+    return sigma * np.interp(s_abs, knots, w)
+
+
+def _gps_rows(truth: Truth, rng, gps_noise: float, *, gps_drift=None, line_wander_m: float = 0.0):
     """Every GPS9 fix of the session: (media filing time, raw int row), 10 Hz on the UTC grid."""
     phase = 0.037                                       # the receiver's epochs are not the camera's
     tk = phase + 0.1 * np.arange(int((truth.t_end - phase) / 0.1) + 1)
     s_abs, v, _ = _kinematics(truth, tk)
     x, y, _, _ = truth.circuit.at(s_abs)
     n = len(tk)
+    if line_wander_m:
+        # The centreline is what the clock knows (`Truth`); a metre to the left of it in a left-hand
+        # corner is less road, so the receiver's own speed changes with the line and no lap time does.
+        off = _wander(truth, s_abs, line_wander_m)
+        _, _, h, kappa = truth.circuit.at(s_abs)
+        x, y = x - off * np.sin(h), y + off * np.cos(h)
+        v = v * (1.0 - kappa * off)
     rho = math.exp(-0.1 / 90.0)
 
     def ou(sigma):
@@ -621,6 +638,16 @@ def _gps_rows(truth: Truth, rng, gps_noise: float):
     k = gps_noise * dop / 1.1
     ex = (ou(0.35) + rng.normal(0.0, 0.30, n)) * k
     ey = (ou(0.35) + rng.normal(0.0, 0.30, n)) * k
+    if gps_drift:
+        # A poor sky: a position bias of `gps_drift[0]` metres (each way) that is forgotten in about
+        # `gps_drift[1]` seconds. Its own generator, so the noise above stays what it was.
+        sigma, tau = gps_drift
+        own, a = np.random.default_rng([truth.seed, 2]), math.exp(-0.1 / tau)
+        for e in (ex, ey):
+            step, b = own.normal(0.0, sigma * math.sqrt(1 - a * a), n), own.normal(0.0, sigma)
+            for i in range(n):
+                b = a * b + step[i]
+                e[i] += b
     moving = np.flatnonzero(v > 5.0)
     for frac, jump in ((0.35, (61.0, -44.0)), (0.71, (-38.0, 57.0))):   # lone teleport glitches
         i = moving[int(frac * len(moving))]
@@ -929,14 +956,16 @@ def build(seed: int = DEFAULT_SEED, laps: int = 14, chapters: int = 2, gps_noise
           mirror: bool = False, gps_lag_s: float = GPS_LAG_S, media_ppm: float = MEDIA_PPM,
           origin: tuple[float, float] = ORIGIN, *,
           habit: Habit | tuple[Habit, ...] | None = None, reverse: bool = False,
-          layout=None) -> tuple[Truth, list[list[bytes]]]:
+          layout=None, gps_drift: tuple[float, float] | None = None,
+          line_wander_m: float = 0.0) -> tuple[Truth, list[list[bytes]]]:
     """The recording's telemetry — one list of GPMF payloads per chapter — and its ground truth.
     Pure and deterministic: no files, no ffmpeg; the same arguments give the same bytes."""
     truth = simulate(seed, laps, mirror, gps_lag_s, media_ppm, origin, habit=habit,
                      reverse=reverse, layout=layout)
     rng = np.random.default_rng([seed, 1])
     total = math.ceil(truth.t_end * (1.0 + truth.media_ppm * 1e-6) / PAYLOAD_S)
-    gps = _gps_rows(truth, rng, gps_noise)
+    more = dict(gps_drift=gps_drift, line_wander_m=line_wander_m) if gps_drift or line_wander_m else {}
+    gps = _gps_rows(truth, rng, gps_noise, **more)
     bounds = np.linspace(0, total, chapters + 1).round().astype(int)
     truth.chapter_payloads = [int(b - a) for a, b in zip(bounds[:-1], bounds[1:], strict=True)]
     return truth, [_payloads(truth, rng, int(b - a), int(a), gps, accl_noise=1.0)
@@ -949,7 +978,8 @@ def generate(out_dir: str, seed: int = DEFAULT_SEED, laps: int = 14, chapters: i
              origin: tuple[float, float] = ORIGIN, video=None, *,
              frames_per_payload: int = FRAMES_PER_PAYLOAD, audio: bool = False,
              timecode: str | None = None, habit: Habit | tuple[Habit, ...] | None = None, reverse: bool = False,
-             layout=None) -> Recording:
+             layout=None, gps_drift: tuple[float, float] | None = None,
+             line_wander_m: float = 0.0) -> Recording:
     """Write the synthetic recording into `out_dir` (created; must not already hold files) and return
     its chapter paths and ground truth. Only the video bytes depend on the ffmpeg build.
 
@@ -962,7 +992,9 @@ def generate(out_dir: str, seed: int = DEFAULT_SEED, laps: int = 14, chapters: i
     a TONE_HZ tone as each chapter's sound track, and `timecode` ("HH:MM:SS:FF", NDF) a GoPro-style
     `tmcd` track starting chapter 1 there, each later chapter continuing the count; `habit` plants
     one repeatable loss at one corner (`Habit`); `reverse` drives the circuit the other way round
-    and `layout` rebuilds it (`build_circuit`, `reprofiled`)."""
+    and `layout` rebuilds it (`build_circuit`, `reprofiled`); `gps_drift` (metres, seconds) adds a
+    slowly moving position bias, and `line_wander_m` a driver who leaves the centreline (in the GPS
+    alone, not in the IMU): a poor sky, for docs/research/lap-crossing.md."""
     # PATH first (a `pixi run` puts the env's bin there), then the running interpreter's own env.
     ffmpeg = (ffmpeg or os.environ.get("PACER_FFMPEG") or shutil.which("ffmpeg")
               or shutil.which("ffmpeg", path=os.path.join(sys.prefix, "bin")))
@@ -974,7 +1006,7 @@ def generate(out_dir: str, seed: int = DEFAULT_SEED, laps: int = 14, chapters: i
     args = dict(seed=seed, laps=laps, chapters=chapters, gps_noise=gps_noise, mirror=mirror,
                 gps_lag_s=gps_lag_s, media_ppm=media_ppm, origin=origin, video=video,
                 frames_per_payload=frames_per_payload, audio=audio, timecode=timecode, habit=habit,
-                reverse=reverse, layout=layout)
+                reverse=reverse, layout=layout, gps_drift=gps_drift, line_wander_m=line_wander_m)
     from studio.dev import synth_cache  # the suite's cache: off unless PACER_TEST_CACHE
     base = None if _FRESH else synth_cache.root()
     if base is not None:
@@ -1011,9 +1043,10 @@ def fresh():
 
 def _generate_now(out_dir: str, ffmpeg: str, *, seed, laps, chapters, gps_noise, mirror, gps_lag_s,
                   media_ppm, origin, video, frames_per_payload, audio, timecode, habit, reverse,
-                  layout) -> Recording:
+                  layout, gps_drift, line_wander_m) -> Recording:
     truth, per_chapter = build(seed, laps, chapters, gps_noise, mirror, gps_lag_s, media_ppm,
-                               origin, habit=habit, reverse=reverse, layout=layout)
+                               origin, habit=habit, reverse=reverse, layout=layout,
+                               gps_drift=gps_drift, line_wander_m=line_wander_m)
     paths = []
     first = 0
     with tempfile.TemporaryDirectory(prefix="synth_gopro_") as tmp:
