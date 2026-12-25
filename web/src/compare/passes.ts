@@ -69,7 +69,7 @@ const alike = (r: Reader, x: LapPost, demo: boolean): LapPost[] => r.posts.filte
 
 /** The further laps of the driver of slot `i` at the track, of the same class and conditions: shared, or come in a file. All of them, or an even sample. */
 export async function theirLaps(t: Table, i: number, base: number): Promise<Laid> {
-  const r = await reader(), x = t.slots[i]!, seen = new Set([Math.round(x.post.lapTimeS * 1000)])
+  const x = t.slots[i]!, r = import.meta.env.VITE_ONLINE ? await reader({ track: x.post.track.id, vehicleClass: x.post.vehicleClass, conditions: x.post.conditions, author: x.post.author.id }) : await reader(), seen = new Set([Math.round(x.post.lapTimeS * 1000)])
   // The same lap shared twice is one pass.
   const all = alike(r, x.post, !!x.post.demo).filter((p) => p.id !== x.key && p.author.id === x.post.author.id && visible(r, { by: p.author.id }, 'page') && !seen.has(Math.round(p.lapTimeS * 1000)) && seen.add(Math.round(p.lapTimeS * 1000)))
   // Of my own lap this browser may have the recording, with the laps nobody was sent (WEB-306).
@@ -79,7 +79,7 @@ export async function theirLaps(t: Table, i: number, base: number): Promise<Laid
 }
 /** Of each driver with a lap quicker than slot `i`'s by more than can be missed, of its class and conditions, the quickest one. */
 export async function quickerLaps(t: Table, i: number): Promise<Laid> {
-  const r = await reader(), x = t.slots[i]!, best = new Map<string, LapPost>()
+  const x = t.slots[i]!, r = import.meta.env.VITE_ONLINE ? await reader({ track: x.post.track.id, vehicleClass: x.post.vehicleClass, conditions: x.post.conditions }) : await reader(), best = new Map<string, LapPost>()
   for (const p of alike(r, x.post, false)) if (p.author.id !== x.post.author.id && !best.has(p.author.id) && visible(r, { by: p.author.id })) best.set(p.author.id, p)
   const ahead = [...best.values()].filter((p) => p.lapTimeS < x.post.lapTimeS).reverse()
   const near: LapPost[] = []
