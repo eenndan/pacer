@@ -29,6 +29,7 @@ const CHECKS = {
   begin: [tsx, 'src/watch/begin_check.ts'],
   films: [tsx, 'src/world/turns_check.ts'],
   pair: [tsx, 'src/social/pair_check.ts'],
+  scrub: [tsx, 'src/video/scrub_check.ts'],
   backup: [tsx, 'scripts/contract/backup_check.ts'],
 }
 const asked = process.argv.slice(2), names = Object.keys(CHECKS).filter((n) => !asked.length || asked.some((a) => n.includes(a)))
