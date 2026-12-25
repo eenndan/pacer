@@ -7,10 +7,11 @@ import { list, sql, Sql } from '../../sql'
 import { atOf, ownLap, type OwnRow } from './own'
 import { told } from './told'
 
-/** Whose pages may show the lap: who follows its author, and who did something about it. Asked before it goes. `closed`: only those who may not see it once it is for followers. */
+/** Whose pages may show the lap: who follows its author, who did something about it, and, of a public one, who is in a day with its author at that track. Asked before it goes. `closed`: only those who may not see it once it is for followers. */
 export async function shownTo(c: Ctx, id: string, closed = false): Promise<string[]> {
   const rows = await c.all<{ who: string }>(sql`SELECT DISTINCT who FROM (SELECT by_id AS who FROM marks WHERE what IN ('lap-like', 'lap-save') AND of_id = ${id} UNION ALL SELECT author_id FROM comments WHERE lap_id = ${id}
-    UNION ALL SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who}) ${closed ? sql`WHERE who NOT IN (SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who})` : sql``} LIMIT 200`)
+    UNION ALL SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who}
+    UNION ALL SELECT p.user_id FROM day_people i JOIN days d ON d.id = i.day_id JOIN day_people p ON p.day_id = d.id JOIN laps l ON l.id = ${id} WHERE i.user_id = ${c.who} AND i.in_at IS NOT NULL AND p.no_at IS NULL AND l.track_id = d.track_id AND l.visibility = 'public') ${closed ? sql`WHERE who NOT IN (SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who})` : sql``} LIMIT 200`)
   return [...rows.map((r) => r.who), c.who]
 }
 const gone = (what: string, of: Sql): Sql => sql`DELETE FROM marks WHERE what = ${what} AND of_id IN (${of})`

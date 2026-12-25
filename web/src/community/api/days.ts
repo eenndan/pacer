@@ -2,7 +2,7 @@
 // people are the sample drivers: they answer when asked, and bring the laps they have there. Nothing of a day is kept but who was asked and which laps are in or out.
 import type { LapPost, User } from '../../social/contracts'
 import { SocialError } from '../../social/contracts'
-import { forHome, forTrack, isoOf, midnight, starts } from '../../days/when'
+import { endOf, forHome, forTrack, isoOf, midnight, starts } from '../../days/when'
 import { SAMPLE_DAY, sampleDay } from '../../days/sample'
 import { lapsOf, lost, reader, signedIn, visible, type Reader } from '../reader'
 import { dice, soonest, worldOf } from '../scenes'
@@ -34,7 +34,7 @@ async function seen(r: Reader, d: KeptDay): Promise<Seen> {
   const [asked, moved] = await Promise.all([asks.list(), within.list()]), mine = asked.filter((a) => a.day === d.id && r.person(a.user) && !r.blocked(a.user)), now = Date.now(), put = new Map(moved.filter((m) => m.day === d.id).map((m) => [m.lap, m.within]))
   soonest(Math.min(...mine.map(yesAt).filter((at) => at > now)))
   const yes = new Set(mine.filter((a) => yesAt(a) <= now).map((a) => a.user)), at = r.posts.filter((p) => p.track.id === d.trackId)
-  const laps = at.filter((p) => (own(r, p) ? put.get(p.id) ?? (p.createdAt >= d.from && p.createdAt < d.from + DAY) : yes.has(p.author.id))).sort(quickest)
+  const laps = at.filter((p) => (own(r, p) ? put.get(p.id) ?? (p.createdAt >= d.from && p.createdAt < endOf(d.from)) : yes.has(p.author.id))).sort(quickest)
   const some = (on: boolean): User[] => mine.filter((a) => yes.has(a.user) === on).map((a) => r.person(a.user)!)
   return { laps, there: [...new Map([...peopleIn(laps), ...(r.me ? [r.me] : []), ...some(true)].map((u) => [u.id, u])).values()], waiting: some(false) }
 }
@@ -45,8 +45,8 @@ async function bests(r: Reader, laps: readonly LapPost[]): Promise<LapPost[]> {
   return [...best.values()].flatMap((id) => whole.get(id) ?? [])
 }
 const card = (id: string, made: boolean, track: DayCard['track'], from: number, who: readonly User[], more: Partial<DayCard> = {}): DayCard =>
-  ({ id, made, track, date: isoOf(from), from, to: from + DAY, state: state(from + DAY), people: who.slice(0, FACES), drivers: who.length, ...more })
-const foundLaps = (r: Reader, track: string, from: number): LapPost[] => r.posts.filter((p) => p.track.id === track && p.createdAt >= from && p.createdAt < from + DAY && !p.source && !p.demo && (own(r, p) || mutual(r, p.author.id))).sort(quickest)
+  ({ id, made, track, date: isoOf(from), from, to: endOf(from), state: state(endOf(from)), people: who.slice(0, FACES), drivers: who.length, ...more })
+const foundLaps = (r: Reader, track: string, from: number): LapPost[] => r.posts.filter((p) => p.track.id === track && p.createdAt >= from && p.createdAt < endOf(from) && !p.source && !p.demo && (own(r, p) || mutual(r, p.author.id))).sort(quickest)
 
 /** The reader's: made, found, with their own laps alone; and that of the sample drivers. The last first. */
 export async function days(): Promise<DayCard[]> {
@@ -105,14 +105,14 @@ export async function day(id: string, _key?: string): Promise<DayPage> {
   const s = await seen(r, d), moved = new Map((await within.list()).filter((m) => m.day === id).map((m) => [m.lap, m.within])), asked = new Set((await asks.list()).filter((a) => a.day === id).map((a) => a.user))
   const others = r.posts.filter((p) => p.track.id === d.trackId && r.sample(p.author.id) && !asked.has(p.author.id) && visible(r, { by: p.author.id }))
   return { ...card(id, true, track, d.from, s.there, { me: 'in' }), people: s.there, laps: s.laps.length, bests: await bests(r, s.laps), waiting: s.waiting,
-    own: r.posts.filter((p) => own(r, p) && p.track.id === d.trackId && p.createdAt >= d.from && p.createdAt < d.from + DAY + DAY_LATE_MS).map((p) => ({ id: p.id, lapTimeS: p.lapTimeS, at: p.createdAt, vehicleClass: p.vehicleClass, within: moved.get(p.id) ?? p.createdAt < d.from + DAY, visibility: p.visibility })),
+    own: r.posts.filter((p) => own(r, p) && p.track.id === d.trackId && p.createdAt >= d.from && p.createdAt < endOf(d.from) + DAY_LATE_MS).map((p) => ({ id: p.id, lapTimeS: p.lapTimeS, at: p.createdAt, vehicleClass: p.vehicleClass, within: moved.get(p.id) ?? p.createdAt < endOf(d.from), visibility: p.visibility })),
     askable: peopleIn(others).slice(0, ASKABLE).map((user) => ({ user, there: true })) }
 }
 /** Of a day the reader has a lap of; twice it is the same one. */
-export async function makeDay(trackId: string, from: number): Promise<DayPage> {
-  const r = await reader(), me = signedIn(r), had = (await kept.list()).find((d) => d.by === me.id && d.trackId === trackId && Math.abs(d.from - from) < DAY)
+export async function makeDay(trackId: string, from: number, _to?: number): Promise<DayPage> {
+  const r = await reader(), me = signedIn(r), had = (await kept.list()).find((d) => d.by === me.id && d.trackId === trackId && Math.abs(d.from - from) < DAY / 2)
   if (had) return day(had.id)
-  if (!r.posts.some((p) => own(r, p) && p.track.id === trackId && p.createdAt >= from && p.createdAt < from + DAY)) throw no('Post a lap of that day first.')
+  if (!r.posts.some((p) => own(r, p) && p.track.id === trackId && p.createdAt >= from && p.createdAt < endOf(from))) throw no('Post a lap of that day first.')
   const d: KeptDay = { id: newId('dy'), by: me.id, at: Date.now(), trackId, from }
   await kept.put(d)
   return day(d.id)

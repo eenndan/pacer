@@ -1,5 +1,6 @@
 // SRV-39: lap times read off the film: the moments at which two laps' pictures are of the same place, on the film's own clock, with GPS only to say where to
-// look and how fast the kart went. docs/research/lap-film.md has what it was measured against. Nothing uses it yet, and no validated time comes of it.
+// look and how fast the kart went. docs/research/lap-film.md has what it was measured against. An experiment that
+// the driver starts (SRV-48: video/film.ts, app/Steadier.tsx); no validated time comes of it.
 //
 // Each pass of the line is a few seconds of small grey frames, the upper part of the picture alone: below it is the kart, the same on every lap. A frame is
 // flattened to its local contrast. A frame of one lap is laid over every frame of a reference lap, at the shift that fits best: the shift takes up a head
@@ -26,6 +27,8 @@ export interface Filmed {
   times: Float64Array
   /** How far the best place stands out from the next best (1 = not at all), and how many reference laps have it by themselves. */
   clear: Float64Array; agree: Int32Array
+  /** The same with no say for how far GPS is likely off; 0: another place then. */
+  plain: Float64Array
   /** Where the film may be believed. */
   sure: boolean[]
   /** The reference laps. */
@@ -36,16 +39,18 @@ export const WIDE = 120, HIGH = 25     // of a picture made 120 x 68
 const PW = 128, PH = 32                // room for the shifts
 const TURN = 30, NOD = 6               // pixels a head may turn and nod between two laps
 const BLUR = 7, FLAT = 16              // pixels of local contrast; what noise a flat sky may have, squared
-const FROM = -15, TO = 25              // m of a pass that are laid over the reference laps
-const EVERY_S = 1 / 15, REF_EVERY_S = 1 / 30   // s: the frames laid over, and those of a reference lap; film of 30 frames a second is enough
-const STEP = 0.05, REACH = 400         // m, and steps each way: how far GPS may be off
+export const FROM = -15, TO = 25       // m of a pass that are laid over the reference laps
+export const EVERY_S = 1 / 15, REF_EVERY_S = 1 / 30   // s: the frames laid over, and those of a reference lap; film of 30 frames a second is enough
+export const STEP = 0.05, REACH = 400         // m, and steps each way: how far GPS may be off
 const LIKELY = 8.5                     // m, 1 sigma: how far it is off, between two laps
 const RIDGE = 6, CAP = 0.25            // of those frames: wider than a ridge is; the fit above its surroundings that one frame may bring
 const APART = 1.5                      // m: another place, not the same peak
 const PROBES = 8, REFS = 4             // laps tried as references, and kept
-const CLEAR = 1.25, AGREE = 2, SAME = 1   // what `sure` asks; m within which a reference lap agrees
+const CLEAR = 1.4, PLAIN = 1.25, SAME = 1          // what `sure` asks of the clearness, with and without the say of GPS; m within which a reference lap agrees: all of them but one must
+const FAR = 5, FAR_M = 4               // times what the passes usually lie from where GPS has the line, and m: further is no pass, but another place
+const SHARE = 2 / 3                    // of all passes: with fewer found, those that seem so are not believed either
 const LOST = 0.6, LOST_S = 0.25        // of the usual speed, and s: under it for so long, the receiver lost the sky (or the lap was slow: then it does not match)
-const MIN_PASSES = 4
+export const MIN_PASSES = 4
 
 const N = 2 * REACH + 1
 const prior = Float64Array.from({ length: N }, (_, k) => Math.exp(-0.5 * (((k - REACH) * STEP) / LIKELY) ** 2))
@@ -154,7 +159,7 @@ export function placesOf(passes: readonly Pick<Pass, 'times' | 'speed' | 'crossi
   })
 }
 /** y at x, for x's that rise. */
-function along(xs: Float64Array, ys: Float64Array, x: number): number {
+export function along(xs: Float64Array, ys: Float64Array, x: number): number {
   let lo = 0, hi = xs.length - 1
   if (x <= xs[0]!) return ys[0]!
   if (x >= xs[hi]!) return ys[hi]!
@@ -191,67 +196,58 @@ function peak(c: Float64Array, likely: Float64Array | null): Peak {
   return { d, clear: top / Math.max(next, 1e-9) }
 }
 
-/** The passes at one place, by the film; null where there are too few. `tell` hears the share done. */
-export function filmTimes(passes: readonly Pass[], tell?: (share: number) => void): Filmed | null {
-  const n = passes.length
-  if (n < MIN_PASSES) return null
-  const places = placesOf(passes), refSpectra = new Map<number, Spectrum[]>()
-  const every = (i: number, s: number): number => Math.max(1, Math.round(s / (passes[i]!.times[1]! - passes[i]!.times[0]!)))
-  const spectraOf = (j: number): Spectrum[] => {
-    let is = refSpectra.get(j)
-    if (!is) {
-      const by = every(j, REF_EVERY_S)
-      is = []
-      for (let f = 0; f < passes[j]!.times.length; f += 2 * by) {
-        const g = passes[j]!.grey, a = new Float32Array(PW * PH), b = new Float32Array(PW * PH)
-        contrast(g, f * F, a); if ((f + by + 1) * F <= g.length) contrast(g, (f + by) * F, b)
-        is.push(spectrum(a, b))
+/** The frames of a pass: metres of each from where GPS has the line, rising; WIDE x HIGH grey bytes each. */
+export interface Strip { s: Float64Array; grey: Uint8Array }
+export interface Reference { s: Float64Array; index: Float64Array; spectra: Spectrum[] }
+export function referenceOf({ s, grey }: Strip): Reference {
+  const spectra: Spectrum[] = []
+  for (let f = 0; f < s.length; f += 2) {
+    const a = new Float32Array(PW * PH), b = new Float32Array(PW * PH)
+    contrast(grey, f * F, a); if (f + 1 < s.length) contrast(grey, (f + 1) * F, b)
+    spectra.push(spectrum(a, b))
+  }
+  return { s, index: s.map((_, i) => i), spectra }
+}
+/** Of one pass against some reference laps: the mean ridge for every step of metres. Only its frames within FROM and TO are asked. */
+export function curvesOf({ s, grey }: Strip, refs: readonly Reference[]): Float64Array[] {
+  const asked: number[] = []
+  for (let f = 0; f < s.length; f++) if (s[f]! > FROM && s[f]! < TO) asked.push(f)
+  const frames = asked.map((f) => { const a = new Float32Array(PW * PH); contrast(grey, f * F, a); return spectrum(a, new Float32Array(PW * PH)) })
+  return refs.map(({ s: own, index, spectra }) => {
+    const cols = 2 * spectra.length, m = new Float32Array(frames.length * cols), last = own.length - 1, out = new Float64Array(N)
+    if (last < 1 || !asked.length) return out
+    frames.forEach((z, r) => spectra.forEach((p, c) => fits(z, p, m, r * cols + 2 * c)))
+    const a = ridge(m, frames.length, cols)
+    for (let k = 0; k < N; k++) {
+      let sum = 0, count = 0
+      for (let r = 0; r < asked.length; r++) {
+        const at = s[asked[r]!]! + (k - REACH) * STEP
+        if (at < own[0]! || at > own[last]!) continue
+        const x = along(own, index, at), c = Math.floor(x), f = x - c
+        if (c >= last) continue
+        sum += a[r * cols + c]! * (1 - f) + a[r * cols + c + 1]! * f; count++
       }
-      refSpectra.set(j, is)
+      out[k] = count > asked.length / 2 ? sum / count : 0
     }
-    return is
-  }
-  const probes = [...new Set(Array.from({ length: Math.min(PROBES, n) }, (_, i) => Math.round(((i + 0.5) * n) / Math.min(PROBES, n) - 0.5)))]
-  let todo = probes.length * probes.length + REFS * (n - probes.length), did = 0
+    return out
+  })
+}
+/** The laps tried as references, spread over the session. */
+export const probesOf = (n: number): number[] => [...new Set(Array.from({ length: Math.min(PROBES, n) }, (_, i) => Math.round(((i + 0.5) * n) / Math.min(PROBES, n) - 0.5)))]
+/** By pass, by reference lap. */
+export type Curves = Map<number, Map<number, Float64Array>>
+/** The reference laps: of those tried, the ones that the others are found on best. No lap is known to be good beforehand: a head may be turned. */
+export const refsOf = (known: Curves, probes: readonly number[]): number[] =>
+  probes.map((j) => ({ j, clear: median(probes.filter((i) => i !== j).map((i) => peak(known.get(i)!.get(j)!, prior).clear)) })).sort((a, b) => b.clear - a.clear).slice(0, REFS).map((r) => r.j)
 
-  /** Of one pass against each of some reference laps: the mean ridge for every step of metres. */
-  const curves = (i: number, refs: readonly number[]): Map<number, Float64Array> => {
-    const s = places[i]!, asked: number[] = []
-    for (let f = 0, by = every(i, EVERY_S); f < s.length; f += by) if (s[f]! > FROM && s[f]! < TO) asked.push(f)
-    const frames = asked.map((f) => { const a = new Float32Array(PW * PH); contrast(passes[i]!.grey, f * F, a); return spectrum(a, new Float32Array(PW * PH)) })
-    return new Map(refs.filter((j) => j !== i).map((j) => {
-      const pairs = spectraOf(j), cols = 2 * pairs.length, m = new Float32Array(frames.length * cols), own = places[j]!, by = every(j, REF_EVERY_S), last = Math.floor((own.length - 1) / by)
-      frames.forEach((z, r) => pairs.forEach((p, c) => fits(z, p, m, r * cols + 2 * c)))
-      const a = ridge(m, frames.length, cols), out = new Float64Array(N), index = Float64Array.from(own, (_, k) => k / by)
-      for (let k = 0; k < N; k++) {
-        let sum = 0, count = 0
-        for (let r = 0; r < asked.length; r++) {
-          const at = s[asked[r]!]! + (k - REACH) * STEP
-          if (at < own[0]! || at > own[own.length - 1]!) continue
-          const x = along(own, index, at), c = Math.floor(x), f = x - c
-          if (c >= last) continue
-          sum += a[r * cols + c]! * (1 - f) + a[r * cols + c + 1]! * f; count++
-        }
-        out[k] = count > asked.length / 2 ? sum / count : 0
-      }
-      tell?.(Math.min(++did / todo, 1))
-      return [j, out]
-    }))
-  }
-
-  // The reference laps: of a few spread over the session, those that the others are found on best. No lap is known to be good beforehand: a head may be turned.
-  const known = new Map(probes.map((i) => [i, curves(i, probes)]))
-  const refs = probes.map((j) => ({ j, clear: median(probes.filter((i) => i !== j).map((i) => peak(known.get(i)!.get(j)!, prior).clear)) })).sort((a, b) => b.clear - a.clear).slice(0, REFS).map((r) => r.j)
-  for (const j of probes) if (!refs.includes(j)) refSpectra.delete(j)
-  todo = did + (n - probes.length) * refs.length
-  const all = passes.map((_, i) => known.get(i) ?? curves(i, refs))
-
-  // Those onto one frame, the clearest first, then each against all the others; then every pass on that frame, its curves added up.
+export interface Placed { /** m: of each pass, from where GPS has the line, to the one place. */ at: Float64Array; clear: Float64Array; plain: Float64Array; agree: Int32Array; sure: boolean[] }
+/** Those curves onto one frame, the clearest first, then each against all the others; then every pass on that frame, its curves added up. */
+export function placed(all: Curves, refs: readonly number[], n: number): Placed {
   const zero = new Map([[refs[0]!, 0]])
   const joint = (i: number, use: readonly number[]): Float64Array => {
     const sum = new Float64Array(N)
     for (const j of use) {
-      const c = all[i]!.get(j)!, by = zero.get(j)! / STEP
+      const c = all.get(i)!.get(j)!, by = zero.get(j)! / STEP
       for (let k = 0; k < N; k++) { const x = k - by, f = Math.floor(x); if (f >= 0 && f < N - 1) sum[k]! += c[f]! * (1 - x + f) + c[f + 1]! * (x - f) }
     }
     return sum
@@ -261,16 +257,37 @@ export function filmTimes(passes: readonly Pass[], tell?: (share: number) => voi
     zero.set(best.i, best.d); left = left.filter((i) => i !== best.i)
   }
   for (let round = 0; round < 3; round++) for (const i of refs.slice(1)) zero.set(i, peak(joint(i, refs.filter((j) => j !== i)), prior).d)
-  const found = passes.map((_, i) => {
-    const use = refs.filter((j) => j !== i), p = peak(joint(i, use), prior)
-    return { ...p, agree: use.filter((j) => Math.abs(peak(all[i]!.get(j)!, prior).d + zero.get(j)! - p.d) < SAME).length }
+  const found = Array.from({ length: n }, (_, i) => {
+    const use = refs.filter((j) => j !== i), sum = joint(i, use), p = peak(sum, prior), q = peak(sum, null)
+    return { ...p, of: use.length, plain: Math.abs(q.d - p.d) < SAME ? q.clear : 0, agree: use.filter((j) => Math.abs(peak(all.get(i)!.get(j)!, prior).d + zero.get(j)! - p.d) < SAME).length }
   })
   const middle = median(found.map((p) => p.d))      // the place nearest to where GPS has the line, over all of them
+  // SRV-48: clear with no say for where GPS has it, too: of posts that all look alike the prior alone chose one, and was sure of it. And of most of the passes: by night, of noise, some seem clear.
+  const clear = found.map((p) => p.clear > CLEAR && p.plain > PLAIN && p.agree >= p.of - 1), usual = 1.4826 * median(found.filter((_, i) => clear[i]).map((p) => Math.abs(p.d - middle)))
+  const seems = found.map((p, i) => clear[i]! && Math.abs(p.d - middle) <= Math.max(FAR_M, FAR * usual)), believed = seems.filter(Boolean).length >= SHARE * n
   return {
-    times: Float64Array.from(found, (p, i) => along(places[i]!, passes[i]!.times, middle - p.d)),
-    clear: Float64Array.from(found, (p) => p.clear), agree: Int32Array.from(found, (p) => p.agree),
-    sure: found.map((p) => p.clear > CLEAR && p.agree >= AGREE), refs,
+    at: Float64Array.from(found, (p) => middle - p.d), clear: Float64Array.from(found, (p) => p.clear), plain: Float64Array.from(found, (p) => p.plain),
+    agree: Int32Array.from(found, (p) => p.agree), sure: seems.map((x) => x && believed),
   }
+}
+
+/** The passes at one place, by the film; null where there are too few. All in one go: the page does the same in several workers (video/film.ts). */
+export function filmTimes(passes: readonly Pass[]): Filmed | null {
+  const n = passes.length
+  if (n < MIN_PASSES) return null
+  const places = placesOf(passes)
+  const strip = (i: number, s: number): Strip => {
+    const p = passes[i]!, by = Math.max(1, Math.round(s / (p.times[1]! - p.times[0]!))), is = Array.from({ length: Math.ceil(p.times.length / by) }, (_, k) => k * by), grey = new Uint8Array(is.length * F)
+    is.forEach((f, k) => grey.set(p.grey.subarray(f * F, (f + 1) * F), k * F))
+    return { s: Float64Array.from(is, (f) => places[i]![f]!), grey }
+  }
+  const probes = probesOf(n), known: Curves = new Map(), made = new Map(probes.map((j) => [j, referenceOf(strip(j, REF_EVERY_S))]))
+  const ask = (i: number, refs: number[]): void => { const c = curvesOf(strip(i, EVERY_S), refs.map((j) => made.get(j)!)); known.set(i, new Map(refs.map((j, k) => [j, c[k]!]))) }
+  for (const i of probes) ask(i, probes.filter((j) => j !== i))
+  const refs = refsOf(known, probes)
+  for (let i = 0; i < n; i++) if (!known.has(i)) ask(i, refs)
+  const p = placed(known, refs, n)
+  return { times: Float64Array.from(p.at, (d, i) => along(places[i]!, passes[i]!.times, d)), clear: p.clear, plain: p.plain, agree: p.agree, sure: p.sure, refs }
 }
 
 /** The film's times where it is sure, GPS's elsewhere: both at one place, for the film's lies where GPS has the line in the middle of all passes. */

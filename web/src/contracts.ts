@@ -67,6 +67,8 @@ export interface Lap {
   /** SRV-34: how far its time is known, ms (analysis/open.ts), where that came with the lap: a shared one's (social/toSession.ts). */
   openMs?: number
   valid: boolean; clean: boolean
+  /** SRV-48: only on steadyLaps.ts's view by the film: what its time is of, and the decimals it is good for. */
+  by?: 'film' | 'drift' | 'gps'; dp?: 1 | 2
   /** Why a valid lap is not clean (WEB-30): a GPS dropout its time can feel, or it left the line
    *  the other laps drive (the corridor test); absent on a clean or invalid lap. */
   excludedBy?: 'dropout' | 'off-line' | 'missing-chapter'
@@ -182,6 +184,8 @@ export interface Session {
   steady?: import('./analysis/steady').Steady | null
   /** SRV-35: the reader has asked for those times in this recording; kept with it, as lineMode is. */
   steadier?: boolean
+  /** SRV-48: the passes of the start line read off the film (video/film.ts), once the driver asked for that; kept with the recording. */
+  film?: import('./analysis/filmLaps').FilmTimes
   /** SRV-35: only on analysis/steadyLaps.ts's view of a Session: its times are estimates, good to so many decimals. */
   estimate?: 1 | 2
   /** WEB-41: no lap can be timed (no GPS, or the kart never moved): the view shows the video
