@@ -156,10 +156,12 @@ button.cmp-note::before { content: ''; position: absolute; inset: -10px 0; } but
 .cmp[data-phone] .cmp-view { border-radius: 0; }
 .cmp[data-phone] .cmp-top { position: relative; order: 3; padding: 0 12px; } .cmp[data-phone]:not([data-full]) { display: flex; flex-direction: column; } .cmp[data-phone] .cmp-parts { order: 2; padding-inline: 12px; }
 .cmp[data-phone] .cmp-top:not(:has(> :not(.cmp-gap))) { display: none; }
-.cmp[data-phone] .cmp-controls { justify-content: space-between; padding: 0 8px; gap: 0; } .cmp[data-phone] .cmp-controls .cmp-gap { display: none; }
+.cmp[data-phone] .cmp-controls { justify-content: space-between; padding: 0 8px; gap: 0; } @media (max-width: 359px) { .cmp[data-phone]:not([data-full]) .cmp-controls { padding: 0 2px; } }
+/* The small film's name has two lines there, and is whole. */
+.cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip]:is([data-big="0"]) .b .cmp-chip b, .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip][data-big="1"] .a .cmp-chip b { white-space: normal; overflow-wrap: anywhere; font-size: 12px; line-height: 14px; } .cmp[data-phone] .cmp-controls .cmp-gap { display: none; }
 .cmp[data-phone] .cmp-tune { flex: 1; } .cmp[data-phone] .cmp-tune label { flex: 1; } .cmp[data-phone] .cmp-tune input { flex: 1; }
 .cmp[data-phone] .cmp-controls, .cmp[data-phone] .cmp-top, .cmp[data-full] .cmp-bar, .cmp[data-full] .cmp-top { transition: opacity .28s; }
-.cmp[data-phone] .cmp-controls > * { transition: opacity .28s; } .cmp[data-phone][data-idle]:not([data-full]) .cmp-controls:not(:has(:focus-visible)) > :not([data-set]) { opacity: 0; }
+.cmp[data-phone] .cmp-controls > * { transition: opacity .28s; }
 .cmp[data-phone] .cmp-draw { padding-inline: 12px; } .cmp[data-phone] .cmp-draw .cmp-row { flex-wrap: wrap; } .cmp[data-phone] .cmp-draw .cmp-seg button { padding: 0 9px; min-width: 38px; }
 .cmp[data-phone] .cmp-chip { top: 9px; left: 11px; } .cmp[data-phone] .cmp-chip .now { font-size: 20px; line-height: 23px; } .cmp[data-phone] .cmp-delta b { font-size: 24px; line-height: 26px; }
 .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=side] .cmp-delta { padding: 4px 9px 5px; } .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=side] .cmp-delta b { font-size: 18px; line-height: 20px; }

@@ -6,6 +6,7 @@ import {
   ABOUT_MAX, CAPTION_MAX, CHALLENGE_MAX_MS, CHALLENGE_MIN_MS, CLUB_NAME_MAX, COMMENTERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, MENTIONS_MAX, REPORT_REASONS, RIVALS_MAX, SAVES_TOLD, SESSION_LAPS_MAX, SocialError, TITLE_MAX, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type ActivityItem, type ChallengeDraft, type FeedQuery, type Honour, type LapPost, type LapTelemetry,
   type LapSetup, type LapTrace, type MediaUpdate, type Page, type Privacy, type ReportReason, type SessionLaps, type SharedLap, type ShareDraft, type SocialApi, type SocialErrorCode, type User, type VehicleClass, type Visibility,
 } from '../../src/social/contracts'
+import { isLater } from '../../src/social/sampleEpoch'
 import { FILM, film, still } from './film'
 import { friends } from './friends'
 import { twoClients } from './twoClients'
@@ -1609,7 +1610,8 @@ const suite: Record<string, Run> = {
     // At the record's pace somebody answers.
     for (const b of (await api.recordBook()).slice(0, 4)) before.add((await sharing(api, await api.post(b.classes[0]!.lap.id), secs(b.classes[0]!.lap.lapTimeS - 0.2))).id)
     await target.othersReact()
-    const answer = (await lapsOf(api)).find((p) => !before.has(p.id))
+    // The sample's days go on meanwhile (WEB-331): what comes out with them answers nobody.
+    const answer = (await lapsOf(api)).find((p) => !before.has(p.id) && !isLater(p.id))
     ok(answer, 'nobody answered with a lap of their own')
     await api.comment(answer.id, 'said of the answer')
     await api.like(answer.id)

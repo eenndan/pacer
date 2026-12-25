@@ -15,7 +15,7 @@ import { OLD, change, get, gets, inParts, isOld, type StoreName, type Write } fr
 import { ms, sessionOf, traceHolds } from './checks'
 import { canStream, reelUrl, reels } from '../video/reels'
 import { LOCK, claim, isMaking, release, tell } from './clipState'
-import { NoFiles, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, canWriteFiles, clipFile, removeClip, sampleFile, sampleFrames } from './clipStore'
+import { NoFiles, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, canWriteFiles, clipFile, sampleFile, sampleFrames } from './clipStore'
 import {
   type ActivityItem, type ActivityPage,
   CAPTION_MAX, COMMENTERS, MESSAGERS, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
@@ -25,9 +25,11 @@ import {
   type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type Club, type ClubDraft, type ClubEdit, type ClubPage, type HiddenGroups, type LapStanding, type LapPlace, type LearnFrom,
 } from './contracts'
 import { type Gone, type Where, tellGone } from './gone'
-import { itemsOf, trickle, type Followed, type Liked, type NamedIn } from './reactions'
+import { trickle, type Followed, type Liked, type NamedIn } from './reactions'
 import { driven, feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
-import { holdEpoch, sampleEpoch } from './sampleEpoch'
+import { FIRST, holdEpoch, isLater, sampleClock, sampleNow, type Clock } from './sampleEpoch'
+import type { Later } from './later'
+import type { answersTo } from '../community/scenes/answers'
 import { NEWEST, POSTS, SEED, type World, worldInSteps } from './synthetic'
 
 const PAGE = 8
@@ -214,6 +216,13 @@ export class LocalApi implements SocialApi {
   private readonly latencyMs: number
   private making: Promise<World> | null = null
   private world: World | null = null
+  private clock: Clock | null = null
+  /** The sample's laps that have come out since the first look (WEB-331). */
+  private later: Later | null = null
+  /** Fetched once the reader has written under a lap. */
+  private answers: typeof answersTo | null = null
+  /** Another clock was put down (a restored backup): the sample is made anew by it. */
+  anew(): void { this.world = this.making = this.clock = this.later = this.made = null }
   /** The sample laps in full, each computed when it is opened. */
   private readonly full = new Map<string, () => LapTelemetry>()
   /** Object URLs of a post's files, made once each: they hold no bytes, and an <img> or <video> reads
@@ -262,10 +271,19 @@ export class LocalApi implements SocialApi {
     const rev = get<Rev>('social', 'rev').then((r) => ({ rev: r?.rev }), () => null)
     // Read while the sample's laps are being made.
     if (!this.world) this.turn = this.turn.then(() => this.stored()).catch(() => {})
-    if (!this.world) await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count, sampleEpoch(NEWEST), this.first))).then((w) => {
-      this.world = w
-      if (canFilm()) for (const p of w.posts) this.filmed.set(p.id, '')
+    const clock = (this.clock ??= sampleClock(NEWEST)), seen = sampleNow(), due = this.count === POSTS && seen >= clock.from + FIRST
+    const film = (laps: LapPost[]) => { if (canFilm()) for (const p of laps) this.filmed.set(p.id, '') }
+    if (!this.world) await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count, clock.at, due ? undefined : this.first))).then((w) => {
+      this.world ??= (film(w.posts), w)
     })
+    if (due && !(this.later && seen < this.later.next)) {
+      const m = await import('./later').catch(() => null), had = this.later   // not there (offline, before it was ever fetched): asked again at the next look
+      if (m && this.clock === clock) {
+        const l = (this.later ??= new m.Later(this.world!, clock))
+        film(l.upTo(seen))
+        if (!had && l.laps.length) this.first?.(l.laps[l.laps.length - 1]!)
+      }
+    }
     const now = await rev, s = this.made
     if (s && now && now.rev === s.rev && Date.now() < s.until) return s
     // One at a time: whoever asks meanwhile gets what this one makes, if it is still so then.
@@ -279,6 +297,7 @@ export class LocalApi implements SocialApi {
     if (isOld()) throw new SocialError('unavailable', OLD)   // not as if nothing had been kept (WEB-142)
     const s = this.made
     if (recs && s && s.rev === recs.rev && Date.now() < s.until) return s
+    if (recs && !this.answers && [...recs.recs.values()].some((r) => 'comment' in r)) this.answers = await import('../community/scenes/answers').then((m) => m.answersTo, () => null)
     const made = await inSlices(this.derive(recs?.recs ?? new Map(), recs?.rev))
     // What was made without the store does not stand once the store answers again.
     if (!recs) return made
@@ -337,7 +356,7 @@ export class LocalApi implements SocialApi {
 
   private *derive(held: Map<string, Rec>, rev: string | undefined): Generator<void, State> {
     const w = this.world!, recs = [...held.values()]
-    const reader = this.reader, now = Date.now(), users = w.users
+    const reader = this.reader, now = Date.now(), users = w.users, later = this.later?.laps ?? []
     let profile: User | null = GUEST, seenAt = 0, step = 0
     const long = () => !(++step % 256)      // in a loop over all there is: whether to look at the clock
     const acts = { like: new Map(), cheer: new Map(), follow: new Map(), saved: new Map(), block: new Map(), mute: new Map(), rival: new Map(), hide: new Map() } as Record<Kind, Acts>, off = new Set<string>()
@@ -397,14 +416,14 @@ export class LocalApi implements SocialApi {
     // The sample drivers react to what this browser's profile shared, while they could see it.
     const opened = new Map(kept.flatMap((p): [string, Open][] => { const o = p.open ?? (p.visibility === 'public' ? [p.createdAt] as Open : null); return o && !p.by && !p.source ? [[p.id, o]] : [] }))
     const first = new Map(kept.map((p) => [p.id, p.first]))
-    const done = yield* trickle(shared.filter((p) => opened.has(p.id)).map((p) => ({ ...p, createdAt: opened.get(p.id)![0], vehicleClass: first.get(p.id) ?? p.vehicleClass })), w.posts, users, now, new Map([...opened].flatMap(([id, [, to]]) => (to === undefined ? [] : [[id, to]]))), said.filter((c) => c.by === ME))
+    const done = yield* trickle(shared.filter((p) => opened.has(p.id)).map((p) => ({ ...p, createdAt: opened.get(p.id)![0], vehicleClass: first.get(p.id) ?? p.vehicleClass })), w.posts, users, sampleNow(), new Map([...opened].flatMap(([id, [, to]]) => (to === undefined ? [] : [[id, to]]))), said.filter((c) => c.by === ME), this.later ?? undefined, this.answers)
     yield
     for (const f of done.follows) if (!off.has(`by:${f.user.id}:follow:${ME}`) && !cut(f.user.id, ME)) did('follow', f.user.id, ME, f.at)
     for (const l of done.likes) if (!off.has(`by:${l.user.id}:like:${l.postId}`)) did('like', l.user.id, l.postId, l.at)
     const rule = rules.get(ME)
     yield
 
-    const all = [...shared, ...done.laps, ...w.posts], whose = new Map(all.map((p) => [p.id, p.author.id]))
+    const all = [...shared, ...done.laps, ...later, ...w.posts], whose = new Map(all.map((p) => [p.id, p.author.id]))
     const gone = (who: string, postId: string) => cut(who, vid) || cut(who, whose.get(postId) ?? '')
     const voices = [...w.comments, ...said.map(({ by, mentions, ...c }): Comment => ({ ...c, author: person(by), ...told(mentions) })),
       ...done.comments.filter((c) => !rule || c.createdAt <= rule.since || heard(ME, c.author.id, rule.privacy.comments))]
@@ -461,7 +480,7 @@ export class LocalApi implements SocialApi {
     }
     const s: State = { me: me && reader === ME ? author : me, friends, people: [author, ...friends, ...users], tracks: tracks.filter((t) => !hidden.has(t.id)), added: new Set(added.filter((a) => a.by === vid).map((a) => a.track.id)), posts,
       own: full.filter((p) => p.author.id === reader && !p.source), comments, gone: graves, buried: new Set(voices.filter((c) => graves.has(c.id) && there(c)).map((c) => c.id)), named, acts, followers, likes, follows, privacy: rules.get(reader)?.privacy ?? DEFAULTS, reports, goals: me ? goals : [], tried: me ? tried : new Map(), seenAt, recs, rev,
-      until: Math.min(done.next, ...[...graves.values()].map((g) => g.at + UNDO_S * 1000 + 1).filter((at) => at > now)) }
+      until: Math.min(done.next, this.later?.next ?? (this.count === POSTS ? this.clock!.from + FIRST : Infinity), ...[...graves.values()].map((g) => g.at + UNDO_S * 1000 + 1).filter((at) => at > now)) }
     if (over.length) void inOut().then((m) => m.expire(this, s, over)).catch(() => {})
     return s
   }
@@ -685,7 +704,7 @@ export class LocalApi implements SocialApi {
 
   private async happened(s: State): Promise<ActivityItem[]> {
     if (!s.me) return []
-    const sample = (u: User) => u.id !== ME, items = itemsOf(s.me.id, s.posts, s.comments, s.likes, s.follows, sample, s.named, (id) => has(s.acts.mute, s.me!.id, id)), rivals = this.rivalsOf(s)
+    const { itemsOf } = await import('./items'), sample = (u: User) => u.id !== ME, items = itemsOf(s.me.id, s.posts, s.comments, s.likes, s.follows, sample, s.named, (id) => has(s.acts.mute, s.me!.id, id)), rivals = this.rivalsOf(s)
     const own = s.goals.length || rivals.size ? (await strive()).withOwn(items, s.me, s.posts, s.goals, new Map([...rivals].filter(([id]) => !has(s.acts.mute, s.me!.id, id))), sample) : items
     if (!s.own.some(ranked)) return own
     // Corners lost (WEB-217): as noted by community/api/corners.ts, which works them out when the page is idle.
@@ -698,7 +717,7 @@ export class LocalApi implements SocialApi {
   }
   async unread(): Promise<number> {
     const s = await this.state()
-    return (await this.happened(s)).filter((i) => i.at > s.seenAt).length
+    return (await this.happened(s)).filter((i) => i.at > s.seenAt && !isLater(i.by?.id)).length
   }
   async seen(at: number): Promise<void> {
     const s = await this.state()
@@ -1161,44 +1180,7 @@ export class LocalApi implements SocialApi {
     return this.find(await this.state(), id)
   }
 
-  async setMedia(postId: string, u: MediaUpdate): Promise<LapPost> {
-    const { trace } = await this.dress(this.ownLap(await this.state(), postId, 'Only its author can give a lap a video.'))
-    const store = async (ext: 'jpg' | 'mp4', bytes: Blob) => {
-      try {
-        const w = await clipFile(postId, ext, true).then((h) => h.createWritable())
-        await w.write(bytes)
-        await w.close()
-      } catch (e) {
-        this.notKept(e)
-      }
-      this.forget(postId, ext)
-    }
-    let next: (was?: KeptMedia) => KeptMedia
-    if (u.state === 'ready') {
-      const { state, video: file, bytes, width, height, durationS, fps, t } = u, video = { bytes, width, height, durationS, ...(fps === undefined ? {} : { fps }), t }
-      if (!file.size || file.size !== bytes || ![width, height, durationS, fps ?? 1].every((v) => v > 0 && Number.isFinite(v)) || t.length !== trace.t.length || !t.every((v, i) => v >= (t[i - 1] ?? 0) && Number.isFinite(v))) {
-        throw new SocialError('invalid', "That video isn't of this lap.")
-      }
-      // The export worker writes the clip in place (clips.ts), and `file` is that very file: nothing to copy then.
-      // Anything else is kept from here, as an HTTP client would send it (WEB-111).
-      const there = await clipFile(postId, 'mp4').then((h) => h.getFile()).catch(() => null)
-      if (there?.size === file.size && there.lastModified === (file as File).lastModified) this.forget(postId, 'mp4')
-      else await store('mp4', file)
-      next = (was) => ({ state, poster: was?.poster, video })
-    } else if (u.state === 'still') {
-      await store('jpg', u.poster)
-      next = () => ({ state: 'still', poster: true })
-    } else if (u.state === 'failed') next = (was) => ({ state: 'failed', line: u.line, poster: was?.poster })
-    else {
-      if (u.poster) await store('jpg', u.poster)
-      next = (was) => ({ state: 'preparing', poster: !!u.poster || was?.poster })
-    }
-    // Read and put back in one transaction: a lap deleted meanwhile stays deleted, and so do its files.
-    await this.keep([{ edit: [`post:${postId}`, (r: { id: string; post: KeptPost }) => ({ ...r, post: { ...r.post, media: next(r.post.media) } })] }])
-    const s = await this.state()
-    if (!s.own.some((p) => p.id === postId)) await removeClip(postId)
-    return this.ownLap(s, postId, '')
-  }
+  async setMedia(postId: string, u: MediaUpdate): Promise<LapPost> { return (await import('./setMedia')).setMedia(this, postId, u) }
 
   async exportPost(postId: string, withWeight = false): Promise<{ lap: SharedLap } & LapFiles> {
     const s = await this.signedIn(), p = await this.dress(this.ownLap(s, postId, 'Only its author can save a lap as a file.')), track = s.tracks.find((t) => t.id === p.track.id)!

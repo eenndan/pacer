@@ -11,3 +11,5 @@
 .hb-list { display: grid; margin: 0; padding: 0; list-style: none; } .hb-list > li { display: flex; align-items: center; gap: var(--s3); min-height: 48px; font-size: 15px; } .hb-list > li > b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .hb-list > li > span { white-space: nowrap; font-weight: 650; }
 .hb-list [data-is=gain] { color: var(--gain); } .hb-list [data-is=loss] { color: var(--loss); } .hb-list [data-is=level] { color: var(--fg-2); }
 .hb > .hb-top { grid-column: 1 / -1; margin: 0; font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -.015em; } .hb-odd { font-size: 15px; line-height: 21px; font-weight: 600; }
+.hb-dots.go { cursor: pointer; } .hb-best { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+.hb .hb-list > li > b > small { display: block; margin: 0; color: var(--fg-2); font-size: 12px; line-height: 16px; font-weight: 500; } .hb .hb-list > li > b > small:empty { display: none; }
