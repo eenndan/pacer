@@ -21,6 +21,8 @@ import type { Circuit, CircuitRec } from '../store/tracks'
 import { RIVALS_MAX, type ClipFigures, type LapTelemetry, type LapTrace, type Track, type User } from './contracts'
 import { refreshFeed } from './kept'
 import { checkClip, checkPoster, free, trackLike } from './lapFile'
+import { joinClock, readClock } from './later'
+import { readKept, type Clock } from './sampleEpoch'
 import { sameSetup, unweighed } from './setup'
 import { ME, TRACK_NAME_MAX, invented, type KeptGoal, type KeptPost, type LocalApi, type Rec } from './localApi'
 import { told } from './mine'
@@ -108,7 +110,8 @@ async function whole(posts: readonly KeptPost[]): Promise<{ post: KeptPost; tele
 
 async function* pieces(h: Here, films: boolean, weights: boolean): AsyncGenerator<Blob> {
   yield head()
-  yield part('RECS', JSON.stringify([['made', Date.now()], ...h.settings.map((s) => ['setting', s])]))
+  const clock = readKept()   // which of the sample's held laps had come out: what is liked, saved or said may be about one (WEB-331)
+  yield part('RECS', JSON.stringify([['made', Date.now()], ...(clock ? [['sample', clock]] : []), ...h.settings.map((s) => ['setting', s])]))
   const rows: unknown[] = [...h.recs.map((r) => ['social', r]), ...h.recordings.map(({ dir: _, ...r }) => ['recording', { ...r, chapters: r.chapters.map(({ handle: __, ...c }) => c) }]), ...h.best.map((b) => ['best', b]), ...h.community.map((r) => ['community', r])]
   for (let i = 0; i < rows.length; i += 500) yield part('RECS', JSON.stringify(rows.slice(i, i + 500)))
   const there = new Set((films ? h.films : []).map((f) => f.name.slice(0, -4)))
@@ -141,7 +144,7 @@ export const backUp = (h: Here, films: boolean, weights: boolean, to: FileSystem
 
 // ---- what a file holds ------------------------------------------------------------------------------------
 
-export interface Held { made: number; community: Dump; laps: Map<string, { post: KeptPost; clip?: Lap['clip'] }>; recs: Map<string, Rec>; recordings: Map<string, SessionRecord>; best: Map<string, PbRecord>; settings: Map<string, string>; files: Map<string, Blob>; /** Of talks, by the id of the comparison, the message or the review. */ sounds: Map<string, Blob>; parts: Part[]; counts: Counts; /** Those that did not hold. */ bad: number; /** Those that are, or have in them, what this build knows nothing of: a newer one's. */ strange: number; bytes: number }
+export interface Held { made: number; /** How far the sample's days had come. */ sample?: Clock; community: Dump; laps: Map<string, { post: KeptPost; clip?: Lap['clip'] }>; recs: Map<string, Rec>; recordings: Map<string, SessionRecord>; best: Map<string, PbRecord>; settings: Map<string, string>; files: Map<string, Blob>; /** Of talks, by the id of the comparison, the message or the review. */ sounds: Map<string, Blob>; parts: Part[]; counts: Counts; /** Those that did not hold. */ bad: number; /** Those that are, or have in them, what this build knows nothing of: a newer one's. */ strange: number; bytes: number }
 /** Kinds that no backup has, and this build knows. */
 const KNOWN = ['rev', 'key', 'by', 'post']
 /** Reads a file whole, but for the videos, whose bytes stay where they are. Throws `Unreadable`. */
@@ -162,6 +165,7 @@ export async function open(f: Blob, step: Step, signal: AbortSignal): Promise<He
     if (p.kind === 'RECS') for (const v of await all(p)) {
       const [what, r] = Array.isArray(v) ? v as unknown[] : []
       if (what === 'made') { if (typeof r === 'number' && r > 0) h.made = Math.min(r, Date.now()); continue }
+      if (what === 'sample') { const k = readClock(r); if (k) h.sample ??= k; else h.bad++; continue }
       if (what === 'community') { const k = shaped(r, ME); if (k === undefined) h.strange++; else if (k && h.community.length < COMMUNITY_MAX) h.community.push(k); else h.bad++; continue }
       const s = what === 'setting' ? setting(r) : null, rec = what === 'social' ? record(r) : null, drive = what === 'recording' ? recording(r) : null, b = what === 'best' ? best(r) : null
       // A kind of its own, by the start of the id; `lost` tells one that nobody knows from one that is known and does not hold.
@@ -386,7 +390,7 @@ export const tidy = (): Promise<void> => alone(async () => { const s = await get
 export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal): Promise<Plan & { unplayed: number; /** Why its videos stayed out, where this browser can keep none. */ none: string | null; /** Talks that came without their sound. */ mute: number }> => alone(async () => {
   const left = await get<Staged>('social', STAGED)
   if (left) await undo(left)
-  const here = await there(), torn = await tornOf(h), first = await preview(h, take, torn), wanted = new Set(first.laps), unplayed = new Set<string>(), none = await whyNoFiles()
+  const here = await there(), days = readKept(), torn = await tornOf(h), first = await preview(h, take, torn), wanted = new Set(first.laps), unplayed = new Set<string>(), none = await whyNoFiles()
   const files = first.films.map((id) => `${id}.mp4`).concat([...first.laps.filter((id) => !torn.has(id)), ...first.films].map((id) => `${id}.jpg`).filter((n, i, all) => h.files.has(n) && all.indexOf(n) === i && !none))
   const bytes = files.reduce((n, f) => n + h.files.get(f)!.size, 0) + [...h.sounds.values()].reduce((n, b) => n + b.size, 0) + 1, { quota, usage } = await navigator.storage?.estimate?.().catch(() => null) ?? {}
   if (quota !== undefined && quota - (usage ?? 0) < bytes) throw new DOMException('no room', 'QuotaExceededError')
@@ -432,6 +436,7 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     }
     dispatchEvent(new Event('pacer-marks'))   // an open recording's marks are read again (app/myMarks.ts)
     made(h.made)
+    if (h.sample && days) { joinClock(h.sample, days, Date.now()); (api as LocalApi).anew() }
     add(kept.counts, 'community', more.length)
     setCount(await getAll<SessionRecord>('sessions').then((all) => all.length))
     refreshFeed()

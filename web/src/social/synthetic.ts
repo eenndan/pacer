@@ -266,9 +266,9 @@ const PEOPLE: readonly [handle: string, name: string, kit: VehicleClass, bio: st
   ['cobalt_civet', 'Cobalt Civet', 'Shifter', 'One more lap. Always one more lap.', '125 six-speed, front brakes'],
 ]
 /** Where each class goes, by place in SHAPES: five tracks each, so that six drivers of a class meet at every one of them (WEB-207). */
-const ROUNDS: Record<string, readonly number[]> = { Senior: [0, 1, 7, 8, 9], Junior: [1, 2, 4, 6, 9], Rental: [2, 0, 3, 4, 5], Shifter: [3, 5, 6, 7, 8] }
+export const ROUNDS: Record<string, readonly number[]> = { Senior: [0, 1, 7, 8, 9], Junior: [1, 2, 4, 6, 9], Rental: [2, 0, 3, 4, 5], Shifter: [3, 5, 6, 7, 8] }
 /** A lap's own figures, for the words about it. */
-interface Told { min: string; top: string; third: string; quick: string }
+export interface Told { min: string; top: string; third: string; quick: string }
 const CAPTIONS: readonly ((l: Told) => string)[] = [
   () => 'Braked one marker later into the last corner and it finally stuck.',
   () => 'Did less with the wheel today. It likes that.',
@@ -320,7 +320,7 @@ const REMARKS: readonly ((l: Told) => string)[] = [
   (l) => `${l.top} km/h there! I am still braking.`,
 ]
 /** `trace` in words' figures: the thirds against how long each would take at the lap's own mean speed. */
-function toldOf(trace: LapPost['trace'], sectorsS: readonly number[]): Told {
+export function toldOf(trace: LapPost['trace'], sectorsS: readonly number[]): Told {
   const names = ['first', 'middle', 'last'], order = sectorsS.map((s, i) => [s, i] as const).sort((a, b) => a[0] - b[0]), kmh = (v: number) => String(Math.round(v * 3.6))
   return { min: kmh(trace.minSpeed), top: kmh(trace.maxSpeed), quick: names[order[0]![1]]!, third: names[order.at(-1)![1]]! }
 }
@@ -347,7 +347,7 @@ function dayAround({ lapTimeS, sectorsS }: LapPost, r: () => number): NonNullabl
 }
 
 /** Each driver's home, by place in SHAPES. */
-const HOMES = [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 7, 4, 6, 5, 8, 9, 7, 5, 9, 4, 8]
+export const HOMES = [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 7, 4, 6, 5, 8, 9, 7, 5, 9, 4, 8]
 
 export interface World {
   users: User[]
@@ -358,6 +358,8 @@ export interface World {
   followers: Map<string, number>
   /** How many drivers have saved a lap to study (WEB-112): the number alone. */
   saves: Map<string, number>
+  /** One more lap by driver `w` at track `q` (WEB-331, later.ts): no words, no likes. */
+  lap: (id: string, w: number, q: number, conditions: Conditions, form: number, r: () => number, createdAt: number) => LapPost
 }
 
 export function makeWorld(seed = SEED, count = POSTS, newest = NEWEST): World {
@@ -387,6 +389,12 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
   const skill = users.map(() => 0.97 + 0.03 * r())
   const habits = new Map<number, Habit>(), habit = (w: number, q: number) => { const k = 100 * w + q; if (!habits.has(k)) habits.set(k, habitOf(rng(seed * 7919 + k), shapes[q]!.way.apexes)); return habits.get(k)! }
   const followers = new Map(users.map((u) => [u.id, 3 + Math.floor(r() * 240)]))
+  const lapOf: World['lap'] = (id, w, q, conditions, form, r, createdAt) => {
+    const vehicleClass = PEOPLE[w]![2], lap = drive(shapes[q]!.way, vehicleClass, GRIP[conditions], skill[w]! * form, habit(w, q), r)
+    const lapTimeS = Math.round(lap.t[lap.t.length - 1]! * 1000) / 1000, trace = makeTrace(lap, lapTimeS)!, { outline: _, ...track } = tracks[q]!
+    full?.set(id, () => telemetryOf(lap, lapTimeS))
+    return { id, author: users[w]!, track, lapTimeS, createdAt, vehicleClass, conditions, caption: '', visibility: 'public', sectorsS: sectorsOf(trace), trace, likeCount: 0, commentCount: 0, likedByMe: false }
+  }
   const posts: LapPost[] = []
   const comments: Comment[] = []
   let when = newest
@@ -396,13 +404,9 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
     const q = r() < 0.4 ? HOMES[w]! : pick(ROUNDS[vehicleClass]!)
     const wx = r()
     const conditions: Conditions = shapes[q]!.s.id === 'lantern-yard' || wx < 0.76 ? 'Dry' : wx < 0.88 ? 'Damp' : 'Wet'
-    const lap = drive(shapes[q]!.way, vehicleClass, GRIP[conditions], skill[w]! * (0.97 + 0.03 * r()), habit(w, q), r)
-    const lapTimeS = Math.round(lap.t[lap.t.length - 1]! * 1000) / 1000
-    const trace = makeTrace(lap, lapTimeS)!
-    const { id, name, country, lengthM } = tracks[q]!, sectorsS = sectorsOf(trace), told = toldOf(trace, sectorsS)
-    const post: LapPost = { id: `s${k + 1}`, author: users[w]!, track: { id, name, country, lengthM }, lapTimeS, createdAt: when,
-      vehicleClass, conditions, caption: dealt(conditions === 'Dry' ? CAPTIONS : WET_CAPTIONS, k)(told), visibility: 'public', sectorsS, trace,
-      likeCount: Math.floor(r() ** 2 * 90), commentCount: 0, likedByMe: false }
+    const post = lapOf(`s${k + 1}`, w, q, conditions, 0.97 + 0.03 * r(), r, when), told = toldOf(post.trace, post.sectorsS)
+    post.caption = dealt(conditions === 'Dry' ? CAPTIONS : WET_CAPTIONS, k)(told)
+    post.likeCount = Math.floor(r() ** 2 * 90)
     let at = when
     for (let c = Math.floor(r() * 4); c > 0; c--) {
       at += Math.floor((5 + r() * 90) * 60e3)
@@ -412,7 +416,6 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
       post.commentCount++
     }
     posts.push(post)
-    full?.set(post.id, () => telemetryOf(lap, lapTimeS))
     if (!k) first?.(post)
     yield
     when -= Math.floor((0.4 + r() * 8) * 3600e3)
@@ -423,12 +426,9 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
     when -= Math.floor((1 + r4() * 5) * 86400e3)
     const w = (5 * k) % users.length, vehicleClass = PEOPLE[w]![2], q = ROUNDS[vehicleClass]![(w + Math.floor(k / users.length)) % 5]!
     const conditions: Conditions = shapes[q]!.s.id === 'lantern-yard' || r4() < 0.85 ? 'Dry' : 'Damp'
-    const lap = drive(shapes[q]!.way, vehicleClass, GRIP[conditions], skill[w]! * (0.965 + 0.03 * r4()), habit(w, q), r4)
-    const lapTimeS = Math.round(lap.t[lap.t.length - 1]! * 1000) / 1000, trace = makeTrace(lap, lapTimeS)!
-    const { id, name, country, lengthM } = tracks[q]!
-    posts.push({ id: `s${posts.length + 1}`, author: users[w]!, track: { id, name, country, lengthM }, lapTimeS, createdAt: when, vehicleClass, conditions,
-      caption: '', visibility: 'public', sectorsS: sectorsOf(trace), trace, likeCount: Math.floor(r4() ** 2 * 60), commentCount: 0, likedByMe: false })
-    full?.set(`s${posts.length}`, () => telemetryOf(lap, lapTimeS))
+    const post = lapOf(`s${posts.length + 1}`, w, q, conditions, 0.965 + 0.03 * r4(), r4, when)
+    post.likeCount = Math.floor(r4() ** 2 * 60)
+    posts.push(post)
     yield
   }
   // What they drove with (WEB-283), made up: a kart as their page says, a weight that hardly moves. Most say something, some let only their followers
@@ -457,5 +457,5 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
   }
   const r3 = rng(seed + 109)
   for (const k of SESSIONS) if (posts[k]) posts[k].session = dayAround(posts[k], r3)
-  return { users, tracks, posts, comments, followers, saves }
+  return { users, tracks, posts, comments, followers, saves, lap: lapOf }
 }

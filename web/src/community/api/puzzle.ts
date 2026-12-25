@@ -6,6 +6,7 @@ import { type CompareAnswer, partLevel } from '../../compare/types'
 import { api } from '../../social/api'
 import { SocialError, type LapPost, type LapTelemetry } from '../../social/contracts'
 import { ranked, refOf } from '../../social/maths'
+import { fromStart } from '../../social/sampleEpoch'
 import { rng } from '../../social/synthetic'
 import { reader, visible, type Reader } from '../reader'
 import { collection } from '../store'
@@ -33,7 +34,7 @@ async function look(week: number, a: LapPost, b: LapPost, r: Reader): Promise<Pa
 const found = new Map<string, Promise<Pair>>()
 async function pairOf(week: number, r: Reader): Promise<Pair> {
   if (!Number.isInteger(week) || week < 0 || week > thisWeek()) throw new SocialError('not-found', 'There is no puzzle for that week.')
-  const pool = r.posts.filter((p) => r.sample(p.author.id) && ranked(p) && visible(r, { by: p.author.id, laps: [p.id] }, 'page')).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))
+  const pool = r.posts.filter((p) => r.sample(p.author.id) && fromStart(p) && ranked(p) && visible(r, { by: p.author.id, laps: [p.id] }, 'page')).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))
   const key = `${week} ${pool.map((p) => p.id).join(' ')}`
   let p = found.get(key)
   if (!p) {

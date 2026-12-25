@@ -13,10 +13,25 @@ export interface Extra { who?: Who | null; leave?: () => void }
 type Other = Exclude<FeedItem, { kind: 'lap' }>
 const kinds = Object.values(import.meta.glob<FeedKind>('../feed/*.feed.ts', { eager: true, import: 'default' })).filter((k) => k.kind !== 'lap')
 
-/** The newest page of each kind; a kind that fails is left out, the laps are there all the same. */
-export async function others(q: FeedQuery, only?: Other['kind']): Promise<Other[]> {
-  const all = await Promise.all(kinds.filter((k) => !only || k.kind === only).map((k) => k.load(q, null).then((p) => p.items as Other[], (e) => { console.error(e); return [] })))
-  return all.flat().sort((a, b) => b.at - a.at)
+/** Of every kind, page after page (WEB-331): each call reads on until all of them are past `until`, or have no more. Null: nothing came. A kind that
+ *  fails is left out, the laps are there all the same. */
+export function othersOf(q: FeedQuery): (until: number) => Promise<Other[] | null> {
+  const at = kinds.map((k) => ({ k, next: null as string | null, last: Infinity }))
+  let all: Other[] = []
+  return async (until) => {
+    const had = all.length, got = await Promise.all(at.map(async (x) => {
+      const out: Other[] = []
+      while (x.last > until) {
+        const p = await x.k.load(q, x.next).catch((e) => { console.error(e); return { items: [], next: null } }), items = p.items as Other[]
+        out.push(...items)
+        x.next = p.next
+        x.last = p.next === null ? -Infinity : items.at(-1)?.at ?? x.last
+      }
+      return out
+    }))
+    all = [...all, ...got.flat()].sort((a, b) => b.at - a.at)
+    return all.length > had ? all : null
+  }
 }
 const cards = new Map<string, FunctionComponent<CardProps & Extra>>()
 export const cardOf = (kind: string) => cards.get(kind)

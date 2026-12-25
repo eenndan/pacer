@@ -20,7 +20,7 @@ import { failed, plural } from '../../social/ui'
 import { invented } from '../../friends/names'
 import { lapsOf, reader } from '../reader'
 import { PairCard } from './PairCard'
-import { cardOf, others, pairs, withCards, type Extra } from './kinds'
+import { cardOf, othersOf, pairs, withCards, type Extra } from './kinds'
 import './home.css'
 
 export interface Suggested { user: User; why: string }
@@ -29,7 +29,7 @@ export type Between =
   | { kind: 'record'; id: string; lap: LapPost; byS: number; levelS?: number }
   | { kind: 'challenge'; id: string; challenge: Challenge; art: LapPost | null }
   | { kind: 'pair'; id: string; a: LapPost; b: LapPost }
-type Others = Awaited<ReturnType<typeof others>>
+type Others = NonNullable<Awaited<ReturnType<ReturnType<typeof othersOf>>>>
 export type Beside = Others[number] | Between
 
 /** Whom to follow, each with the one reason that says most: just ahead of the reader, holds a record, drives a lot. */
@@ -59,10 +59,10 @@ export async function between(): Promise<Between[]> {
   const pair = (i: number): Between | null => (two?.[i] ? { kind: 'pair', ...two[i] } : null)
   return [pair(0), p && p.length > 1 ? { kind: 'people' as const, id: 'people', people: p } : null, rec, pair(1), ch, pair(2)].filter((x): x is Between => !!x)
 }
-export async function besides(q: FeedQuery, all: boolean): Promise<{ others: Others; between: Between[] }> {
-  const [o, b] = await Promise.all([others(q), all ? between() : []])
-  await withCards(o)
-  return { others: o, between: b }
+/** `more`: the others down to a time, as the list goes on. */
+export async function besides(q: FeedQuery, all: boolean, until: number): Promise<{ others: Others; between: Between[]; more: (until: number) => Promise<Others | null> }> {
+  const read = othersOf(q), more = async (to: number) => { const o = await read(to); if (o) await withCards(o); return o }, [o, b] = await Promise.all([more(until), all ? between() : []])
+  return { others: o ?? [], between: b, more }
 }
 
 function Person(props: Suggested & { onFollow?: () => void }) {
