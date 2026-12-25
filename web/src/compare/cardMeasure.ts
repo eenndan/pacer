@@ -7,13 +7,13 @@ import { listSessions, loadCached } from '../store/sessions'
 import { atFraction } from '../social/maths'
 import { sourcesOf } from '../social/mine'
 import { api } from '../social/api'
-import { drivenAt } from '../social/libraryWork'
+import { drivenAt, kept } from '../social/libraryWork'
 import { to } from '../social/routes'
 import { askCompare } from './ask'
 import { nameOf } from './names'
 import { lossesOf, partSays } from './say'
 import type { Slot } from './store'
-import { fits, fromPost, librarySlots, outlineFor, slotOf, telemetryFor } from './storeLaps'
+import { aheadOf, fits, fromPost, librarySlots, outlineFor, slotOf, telemetryFor } from './storeLaps'
 import type { CompareAnswer } from './types'
 import { partLevel } from './types'
 
@@ -36,7 +36,6 @@ interface Mine { x: Slot; at: number; token: string | null; wet: string | null }
 const tokenIn = (key: string): string | null => (key.startsWith('rec:') ? key.slice(4).split('.')[0]! : null)
 /** My laps that were driven at a known time, the last recording's first, its quickest first. */
 async function driven(trackId: string | undefined): Promise<Mine[]> {
-  const { kept, drivenAt } = await import('../social/libraryWork')
   const [lib, posts, recs] = await Promise.all([librarySlots().catch(() => []), trackId ? api.myLaps(trackId).catch(() => []) : [], kept().catch(() => [])]), from = await sourcesOf(posts.map((p) => p.id))
   const rec = (token: string | null) => recs.find((k) => k.token === token)?.rec, all: Mine[] = [
     ...lib.map((x) => { const token = tokenIn(x.key); return { x, at: x.post.createdAt, token, wet: rec(token)?.diary?.conditions ?? null } }),
@@ -78,7 +77,7 @@ async function ownSince(card: Card): Promise<Pick<Measured, 'own' | 'dry'>> {
 async function rivals(card: Card): Promise<Map<string, Rival>> {
   const out = new Map<string, Rival>(), alone = card.corners.filter((c) => c.base && !c.pair)
   if (!alone.length || card.id.startsWith('demo|')) return out
-  const [recs, lib, { aheadOf }] = await Promise.all([import('../social/libraryWork').then((m) => m.kept()), librarySlots(), import('../app/debriefNext')])
+  const [recs, lib] = await Promise.all([kept(), librarySlots()])
   for (const c of alone) {
     const token = recs.find((k) => k.rec.id === c.base!.fp)?.token, own = token && lib.find((x) => tokenIn(x.key) === token)
     if (!own) continue

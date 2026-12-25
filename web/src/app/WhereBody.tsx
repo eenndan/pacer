@@ -19,7 +19,7 @@ import { store, useStore } from './store'
 import { sampleAtLapDist } from './WhereTime'
 
 /** On a phone the video is up the page, a strip while one reads here. */
-const toVideo = (): void => { if (phone.matches) document.querySelector('.slot-video')?.scrollIntoView({ block: 'start' }) }
+const toVideo = (): void => { if (phone.matches) scrollTo({ top: 0 }) }
 /** After the selection's effects (the lap-start marker, the Player showing the lap) have run. */
 function afterEffects(fn: () => void): void {
   requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => setTimeout(fn, 0)), 0))
