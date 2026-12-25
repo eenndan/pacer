@@ -15,7 +15,7 @@ import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
 import { outsOf, restOf, runsOf, widestThird } from './spread'
 import { type LapIn, middle, opens, usually, usuallySays } from './mostly'
-import { rowsOf } from './walk'
+import { rowsOf, seated } from './walk'
 import { driveOf } from './drive'
 import { type DriveLook, followIn, frameIn, seenAt, toBox, whereIs } from './driveDraw'
 import { byMin, evenly, paceOf, passIn, sameCorners, spreadOf, tally, unusual, unusualSays } from './habit'
@@ -430,6 +430,10 @@ for (const t of w.tracks) {
   eq('a pace is the middle of the parts, but for the one asked about', [paceOf([{ ms: [10, 20] }, { ms: [10, 11] }, { ms: [10, 11] }, { ms: [10, 11] }], 0, 1, 1), paceOf([{ ms: [10, 11] }, { ms: [10, 30] }], 0, 1, 1)], [1.1, 1.1])
   eq('of many laps, evenly', [evenly([1, 2, 3], 3), evenly([1, 2, 3, 4, 5, 6, 7, 8, 9], 5)], [[1, 2, 3], [1, 3, 5, 7, 9]])
   eq('and it says of which', [unusualSays('Dan', { byMs: 600, n: 6, of: 7, once: false }, 8), unusualSays('You', { byMs: -300, n: 59, of: 59, once: true }, 119)], ["Dan's pass is unusual: usually 0.60 s slower, on 6 of 7 other laps", 'Your pass is a one-off: usually 0.30 s quicker, on 59 of 59 other laps, taken evenly from 118'])
+  // WEB-333: a pass played takes a place, the one played before gives its own up; the reference and the lap whose losses are listed stay.
+  const slot = (key: string, pass = false) => ({ key, ...(pass ? { pass } : {}) }) as never as Parameters<typeof seated>[2], sat = (keys: string[], focus: number, x: string, was = '') => { const r = seated(keys.map((k) => slot(k, k === was)), focus, slot(x)); return [r.slots.map((y) => y.key).join(' '), r.focus, r.at] }
+  eq('a pass is seated', [sat(['r', 'a'], 1, 'p'), sat(['r', 'a', 'p'], 1, 'q', 'p'), sat(['r', 'a', 'b', 'c'], 3, 'p'), sat(['r', 'a', 'b', 'c'], 1, 'p'), sat(['r', 'a'], 1, 'a'), sat(['r', 'a'], 1, 'r'), sat(['r', 'p'], 1, 'q', 'p')],
+    [['r a p', 1, 2], ['r a q', 1, 2], ['r a c p', 2, 3], ['r a b p', 1, 3], ['r a', 1, 1], ['r a', 1, 1], ['r p q', 1, 2]])
   // Asked with other laps, a pass has the figures the table prints.
   const table = compareMany({ laps: [lapOf('s50'), lapOf('s1')], ref: 0, outline: w.tracks.find((t) => t.id === 'quillmere')!.outline }), more = compareMany({ laps: [lapOf('s50'), lapOf('s1'), lapOf('s39'), lapOf('s91')], ref: 0, outline: w.tracks.find((t) => t.id === 'quillmere')!.outline })
   if (!table.corners.length || !sameCorners(more, table, [0, 1])) fail('two more laps moved the corners')

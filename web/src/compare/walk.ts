@@ -2,8 +2,8 @@
 // of it are one row where both are told and go the same way (spread.ts outsOf); parts told together (runsOf) are rows beside them. Pure but for `goTo`.
 import { type Loss, type Losses, lossesOf } from './say'
 import { type Run, outsOf, runsOf } from './spread'
-import type { Studio } from './store'
-import { type CompareAnswer, type Span, partLevel } from './types'
+import type { Slot, Studio } from './store'
+import { type CompareAnswer, MAX_LAPS, type Span, partLevel } from './types'
 import type { Row, Usually } from './mostly'
 
 /** `ms`: + where the focus lap loses. `level`: what GPS leaves open there. `of`: the two parts of a corner with its way out. */
@@ -48,4 +48,13 @@ export function step(st: Studio, by: 1 | -1, most = Infinity): void {
   if (!answer || !focus) return
   const go = rowsOf(answer, focus, shown(st)).lose.slice(0, most), at = go.findIndex((x) => isOn(st, x)), to = go[at < 0 ? (by > 0 ? 0 : go.length - 1) : (at + by + go.length) % go.length]
   if (to) goTo(st, to)
+}
+/** The slots with this lap among them, and its place; the reference and the lap whose losses are listed stay. */
+export function seated(slots: readonly Slot[], focus: number, x: Slot): { slots: Slot[]; focus: number; at: number } {
+  const own = slots[focus], had = slots.findIndex((y) => y.key === x.key)
+  if (had >= 0) return { slots: [...slots], focus, at: had || focus }   // the reference plays in every pair
+  const all = slots.filter((y, i) => !y.pass || i === 0 || i === focus)
+  while (all.length >= MAX_LAPS) all.splice(all[all.length - 1] === own ? all.length - 2 : all.length - 1, 1)
+  all.push({ ...x, pass: true })
+  return { slots: all, focus: Math.max(1, all.indexOf(own!)), at: all.length - 1 }
 }

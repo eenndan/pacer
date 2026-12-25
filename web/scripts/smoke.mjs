@@ -381,6 +381,8 @@ const WALKS = {
     const sheet = on('dialog', 'Every lap through C5')
     await sheet.getByRole('region', { name: "Dan's laps in C5" }).getByText('8 laps here').waitFor()
     await sheet.getByRole('region', { name: "Mia's laps in C5" }).getByText('4 laps here').waitFor()
+    // Files of laps, with no film in them: each says so (WEB-333).
+    await sheet.getByRole('region', { name: "Dan's laps in C5" }).getByText('No film here').first().waitFor()
     await page.keyboard.press('Escape')
     step("two of Dan's, by the day they were driven")
     await go(`#/compare/${ids[1]}/${dan}`)
