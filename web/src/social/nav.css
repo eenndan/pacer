@@ -30,6 +30,8 @@ body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=
 #nav.dock > .nav-i { flex: 1; justify-content: center; height: 50px; padding: 0; color: var(--fg); } #nav.dock > .nav-i > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #nav.dock :focus-visible { outline-offset: -4px; }
 #nav.dock > .compare > svg { box-sizing: border-box; width: 52px; height: 34px; padding: 5px 0; border-radius: 12px; background: var(--g-heat); color: var(--on-flame); }
+/* On the analysis the filled one is the recording's own Compare (WEB-289: one main action to a screen). */
+body[data-page=analyse] #nav.dock > .compare > svg { background: var(--sf2); color: var(--fg); }
 
 #topbar { display: none; }
 @media (max-width: 767px) {
@@ -64,4 +66,4 @@ body:is(.social, .home) > #social { display: block; }
 /* As tall as its page, so that the room kept for the phone's bar is below the last line (WEB-217). */
 @media (max-width: 767px) { body:is(.social, .home) { height: auto; min-height: 100%; } }
 /* Beside its word there is room at the row's end: "99+" would lie on it. */
-@media (min-width: 1264px) { body:not(:has(.ms)) #nav :is(.activity, .messages).new::before { left: auto; right: 12px; top: 50%; margin-top: -8px; } }
+@media (min-width: 1264px) { body:not([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages]) #nav :is(.activity, .messages).new::before { left: auto; right: 12px; top: 50%; margin-top: -8px; } }

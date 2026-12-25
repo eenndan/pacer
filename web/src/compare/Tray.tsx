@@ -12,7 +12,9 @@ import { openTalk } from '../talk/live'
 import { composeHref } from '../analyses/compose'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
+import { apart, said } from '../social/setup'
 import { canLink } from './address'
+import { sendWord } from '../friends/names'
 import { nameIn, nameOf } from './CompareStage'
 import { copyLink } from './CopyLink'
 import { openPicker } from './Picker'
@@ -49,10 +51,18 @@ export function post(st: Studio, instead = false): void {
   if (instead) location.replace(href)
   else location.hash = href
 }
+/** What the reference and the lap in focus were driven with, as their drivers typed it, and what is different (WEB-283). Nothing where neither said anything. */
+function Setups(props: { st: Studio }) {
+  const { st } = props, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), ref = slots[0]!, own = focus ? slots[focus] : undefined
+  if (![ref, own].some((x) => x && said(x.post.setup).length)) return null
+  const what = (i: number) => { const x = slots[i]!, all = said(x.post.setup); return <span class="cs-with" role="group" aria-label={nameIn(slots, x, own)}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i><span>{all.length ? all.join(' · ') : 'Setup not said'}</span></span> }
+  const far = own ? apart(own.post.setup, ref.post.setup) : []
+  return <div class="cs-setup" role="group" aria-label="What they were driven with">{what(0)}{own ? what(focus) : null}{far.length ? <span class="cs-far" role="group" aria-label="Beside the reference">{far.map((x) => <b key={x}>{x}</b>)}</span> : null}</div>
+}
 export function Tray(props: { st: Studio }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus)
   const drop = (e: DragEvent) => { e.preventDefault(); const i = Number(e.dataTransfer?.getData('text/pacer-slot')); if (i) st.refer(i) }
-  return (
+  return (<>
     <div class="cs-tray" data-n={slots.length} role="group" aria-label="The laps compared">
       <h1 class="soc-sr" tabIndex={-1}>{`Compare: ${slots.map((x) => nameIn(slots, x, slots[focus])).join(', ')}`}</h1>
       {slots.map((x, i) => {
@@ -71,7 +81,8 @@ export function Tray(props: { st: Studio }) {
       {slots.length < MAX_LAPS ? <button type="button" class="cs-add" aria-label="Add a lap" onClick={() => openPicker(st)}><Icon name="plus" size={20} /><span>{slots.length > 1 ? 'Add' : 'Add a lap'}</span></button> : null}
       {slots.length > 1 && canLink(st) ? <button type="button" class="k-icon-btn cs-link" aria-label="Copy a link to this view" title="Copy a link to this view" onClick={() => void copyLink(st)}><Icon name="link-simple" size={22} /></button> : null}
     </div>
-  )
+    <Setups st={st} />
+  </>)
 }
 
 /** The two laps that are looked at, as a clip (WEB-238), with the figures that are on the page. */
@@ -92,11 +103,13 @@ export function Share(props: { st: Studio }) {
   const clip = <button type="button" class={what ? 'k-icon-btn' : 'k-btn'} aria-label="Save a clip" title="Save a clip" onClick={(e) => saveClip(st, e.currentTarget)}><Icon name="film-slate" size={what ? 22 : 20} />{what ? null : 'Save a clip'}</button>
   const talk = <button type="button" class="k-icon-btn" aria-label="Talk over it" title="Talk over it" onClick={() => openTalk(st)}><Icon name="microphone" size={22} /></button>
   if (!what) return slots.some((x) => x.post.mine) && !file ? <div class="cs-share"><button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />Send to a friend</button>{talk}{clip}</div> : <div class="cs-share">{talk}{clip}</div>
+  // Friends' laps and none of mine: what is said of them goes back to them (WEB-287).
+  const back = file && !slots.some((x) => x.post.mine)
   const go = (id: string) => (e: MouseEvent) => { const w = attachOf(st); if (w) void Promise.resolve(action(id)?.run(w, e.currentTarget as HTMLElement)).catch((x) => toast(lineOf(x), { bad: true })) }
   return (
     <div class="cs-share">
-      <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />Post analysis</button>
-      <button type="button" class="k-btn" title="Send" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>
+      {back ? null : <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />{file ? 'Write notes' : 'Post analysis'}</button>}
+      {back ? <button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />{sendWord(slots.map((x) => x.post))}</button> : <button type="button" class="k-btn" title="Send" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>}
       {talk}
       {clip}
       {file ? null : <button type="button" class="k-icon-btn" aria-label="Duel" title="Duel" onClick={go('duel')}><Icon name="lightning" size={22} /></button>}

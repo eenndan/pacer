@@ -2,6 +2,7 @@
 .focus { margin: var(--s4) 0; container-type: inline-size; }
 .focus h3 { margin: 0 0 var(--s2); font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
 .focus h3 span { font-weight: 450; color: var(--fg-3); }
+.focus h3 a { display: inline-block; margin: -12px 0 -12px var(--s2); padding: 12px 4px; font-size: 14px; font-weight: 600; color: var(--flame-t); text-decoration: none; } .focus h3 a:hover { color: var(--fg); }
 .focus ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
 .focus p { margin: var(--s2) 0 0 !important; color: var(--fg-2); font-size: 14px; line-height: 1.45; max-width: 60em; }
 .fo-tile { position: relative; display: grid; gap: 2px; padding: 10px 14px 12px; border-radius: var(--r-m); background: var(--sf2); align-content: start; min-width: 0; }

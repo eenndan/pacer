@@ -24,7 +24,8 @@ import { type Files, type Kept, type Removed, TITLE_MAX, clear, drivenAt, figure
 import { to } from './routes'
 import { Failed, Heading, Later, day, plural, useAsync } from './ui'
 
-const UNKNOWN = 'Unknown track'
+/** Of the recordings on a track nobody named: a word of its own, for somebody may call a track just that. */
+const UNKNOWN = '?', called = (t: string): string => (t === UNKNOWN ? 'My track' : t)
 const FILES: Record<Files, [said: string, more: string]> = {
   here: ['Files here', 'The video files are where they were.'],
   ask: ['Files linked', 'The browser asks before it reads the files again.'],
@@ -43,7 +44,7 @@ const ORDERS = {
 type Order = keyof typeof ORDERS
 
 const trackOf = (r: SessionRecord): string => r.track ?? UNKNOWN
-export const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e7 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e6).toFixed(1)} MB`)
+export const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e7 ? `${Math.round(n / 1e6)} MB` : n >= 1e5 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`)
 
 // As it was left, for as long as the page is open: Back from a recording leads to the same list.
 // `rows`: so many are drawn (WEB-148).
@@ -156,14 +157,16 @@ const MUCH = { recordings: 10, shared: 3 }
 const lastBackup = (): number => { try { return Number(localStorage.getItem('pacer.backup')) || 0 } catch { return 0 } }
 const bare = (all: Kept[]): boolean => !lastBackup() && (all.length >= MUCH.recordings || all.reduce((n, k) => n + k.shared.length, 0) >= MUCH.shared)
 const from = (): HTMLElement => document.querySelector<HTMLElement>('.lib-more') ?? document.body
+/** Videos without telemetry that have marks of mine (compare/plainKept.ts, which would come along with it as a file of its own). */
+const markedFilms = (): number => { try { return new Set((JSON.parse(localStorage.getItem('pacer.compare.films') ?? '[]') as { name: string; size: number }[]).map((k) => `${k.name} ${k.size}`)).size } catch { return 0 } }
 /** WEB-263: "Clear library" (library_dialog._on_clear_library): what goes, what stays, and only then the button. */
 function Clear({ all, bytes, back, onGone }: { all: Kept[]; bytes: number; back: () => void; onGone: (gone: Removed[]) => void }) {
   const [busy, setBusy] = useState(false), n = (f: (k: Kept) => number) => all.reduce((m, k) => m + f(k), 0)
-  const marks = n((k) => k.rec.marks?.length ?? 0), notes = n((k) => +!!k.rec.diary), shared = n((k) => k.shared.length), them = all.length === 1 ? 'it' : 'them'
+  const marks = n((k) => k.rec.marks?.length ?? 0), notes = n((k) => +!!k.rec.diary), shared = n((k) => k.shared.length), films = markedFilms(), them = all.length === 1 ? 'it' : 'them'
   return (
     <div class="lib-form lib-clear" role="group" aria-label="Clear library?">
       <p><b>Goes</b><br />{plural(all.length, 'recording')} with laps and telemetry{bytes ? ` (${size(bytes)})` : ''}, names, timing lines{marks ? `, ${plural(marks, 'mark')}` : ''}{notes ? `, ${plural(notes, 'session record')}` : ''} and the links to the files.</p>
-      <p><b>Stays</b><br />The video files themselves, your posts and clips{shared ? ` (${shared} from ${them})` : ''}, saved tracks, best times and corners in focus.</p>
+      <p><b>Stays</b><br />The video files themselves, your posts and clips{shared ? ` (${shared} from ${them})` : ''}, saved tracks, best times and corners in focus{films ? `, and the names and marks of ${plural(films, 'video')} without telemetry` : ''}.</p>
       <button type="button" class="k-btn primary big" disabled={busy} onClick={() => { setBusy(true); clear().then(onGone, (e) => { console.error(e); setBusy(false); toast("Nothing was cleared: this browser's store refused it. Try again", { bad: true }) }) }}>Clear {plural(all.length, 'recording')}</button>
       <button type="button" class="k-btn" onClick={back}>Keep {them}</button>
     </div>
@@ -234,7 +237,7 @@ export default function Library() {
   const tracks = useMemo(() => [...new Set((all ?? []).map((k) => trackOf(k.rec)))].sort((a, b) => +(a === UNKNOWN) - +(b === UNKNOWN) || a.localeCompare(b)), [all])
   const track = tracks.includes(v.track) ? v.track : ''
   const words = v.text.toLowerCase().split(/\s+/).filter(Boolean)
-  const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, trackOf(r), day(drivenAt(r)), ...r.chapters.map((c) => c.name), summaryLine(r.diary), r.diary?.notes ?? '', shared.length ? 'shared' : ''].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }
+  const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, called(trackOf(r)), day(drivenAt(r)), ...r.chapters.map((c) => c.name), summaryLine(r.diary), r.diary?.notes ?? '', shared.length ? 'shared' : ''].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }
   const rows = (all ?? []).filter((k) => (!track || trackOf(k.rec) === track) && (!v.sky || (v.sky === NO_RECORD ? !k.rec.diary : k.rec.diary?.conditions === v.sky)) && has(k)).sort(ORDERS[v.order][1])
   // One track's best laps are ranked among those of one layout and one way round, and only by those that count (WEB-172: the desktop's rule,
   // analysis/pbChart.ts); an unnamed track is many, so its laps are held to nothing.
@@ -279,7 +282,7 @@ export default function Library() {
   if (!all) return <div class="soc-library" aria-busy="true" aria-label="Loading your recordings"><Skeleton h={28} w={160} /><Skeleton class="lib-wait" h={230} /><div class="lib-grid">{[1, 2, 3, 4].map((i) => <Skeleton key={i} ratio="4 / 5" />)}</div></div>
   return (
     <div class="soc-library">
-      <header class="lib-head">
+      <header class="k-top">
         <Heading title="Library" />
         {all.length ? <button type="button" class="k-btn small lib-add" onClick={() => dispatchEvent(new Event('pacer:add'))}><Icon name="plus" size={18} />Add video</button> : null}
         <button type="button" class="k-icon-btn lib-more" aria-label="Back up, restore and your data" onClick={() => openKeep(all, bytes, used, again)}><Icon name="sliders-horizontal" />{bare(all) ? <i /> : null}</button>
@@ -294,7 +297,7 @@ export default function Library() {
             <label class="lib-search"><Icon name="magnifying-glass" size={20} /><input type="search" aria-label="Search recordings" placeholder="Track, day, name" value={v.text} onInput={(e) => pick({ text: e.currentTarget.value })} /></label>
             <div class="k-chips" role="group" aria-label="Filters">
               {all.length > 1 ? <Chip icon="square-split-horizontal" on={!!picks} onClick={() => setPicks(picks ? null : [])}>{picks ? 'Cancel' : 'Compare'}</Chip> : null}
-              {tracks.length > 1 ? <Chip icon="map-pin" on={!!track} onClick={() => choose('Track', [['', 'All tracks'], ...tracks.map((t) => [t, t] as const)], track, (t) => pick({ track: t }))}>{track || 'All tracks'}</Chip> : null}
+              {tracks.length > 1 ? <Chip icon="map-pin" on={!!track} onClick={() => choose('Track', [['', 'All tracks'], ...tracks.map((t) => [t, called(t)] as const)], track, (t) => pick({ track: t }))}>{called(track) || 'All tracks'}</Chip> : null}
               {skies.map((t) => <Chip key={t} on={v.sky === t} onClick={() => pick({ sky: v.sky === t ? '' : t })}>{TAG_LABELS[t] ?? 'No record'}</Chip>)}
               <Chip icon="sliders-horizontal" label={`Order: ${ORDERS[v.order][0]}`} onClick={() => choose('Order', Object.entries(ORDERS).map(([k, [t]]) => [k as Order, t] as const), v.order, (order) => pick({ order }))}>{ORDERS[v.order][0]}</Chip>
             </div>

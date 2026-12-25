@@ -18,6 +18,7 @@ import {
 import { checkLap } from './lapFile'
 import { ME, TRACK_NAME_MAX, invented, type KeptChallenge, type KeptClub, type KeptComment, type KeptGoal, type KeptPost, type Named, type Rec, type Span } from './localApi'
 import { plainText } from './outside'
+import { restored } from './setup'
 
 /** Thrown at a record that does not hold; it never leaves this file. */
 const no = (): never => { throw new Error('no') }
@@ -73,13 +74,13 @@ export interface Lap { post: KeptPost & Pick<SharedLap, 'trace'>; telemetry?: La
 export const lap = (v: unknown): Lap | null => held(() => {
   const { post, telemetry } = obj(v), p = obj(post), media = p.media === undefined ? null : obj(p.media)
   // Its words apart: a tag in one's own caption is no reason to lose the lap.
-  const all = { ...NOBODY, ...p, author: NOBODY.author, track: NOBODY.track, caption: '', sharedAt: p.createdAt, trace: ending(p.trace, p.lapTimeS), telemetry: ending(telemetry ?? undefined, p.lapTimeS), clip: media?.video ?? undefined }
+  const all = { ...NOBODY, ...p, author: NOBODY.author, track: NOBODY.track, caption: '', sharedAt: p.createdAt, setup: undefined, trace: ending(p.trace, p.lapTimeS), telemetry: ending(telemetry ?? undefined, p.lapTimeS), clip: media?.video ?? undefined }
   // Nor is telemetry that does not hold: the line and the times are there without it.
   const l = held(() => checkLap(all)) ?? checkLap({ ...all, telemetry: undefined }), session = l.session && (sessionOf(l.session, l.lapTimeS) ?? no())
-  const by = p.source === undefined && p.by === undefined ? null : one(p.source, ['file']) && friend(p.by)
+  const by = p.source === undefined && p.by === undefined ? null : one(p.source, ['file']) && friend(p.by), with_ = restored(p.setup), { weightFor: _, ...its } = with_ ?? {}, setup = by ? with_ && its : with_
   return { ...(l.telemetry ? { telemetry: l.telemetry } : {}), ...(l.clip ? { clip: l.clip } : {}), post: {
     id: key(p.id, LAP), trackId: ids(p.trackId), lapTimeS: l.lapTimeS, createdAt: when(p.createdAt), vehicleClass: l.vehicleClass, conditions: l.conditions, visibility: l.visibility, caption: text(p.caption, CAPTION_MAX),
-    sectorsS: l.sectorsS, trace: l.trace, ...asked(l.trace), ...(session ? { session } : {}), ...maybe('mentions', p.mentions, named), ...maybe('editedAt', p.editedAt, when), ...maybe('open', p.open, from), ...maybe('first', p.first, (c) => one(c, VEHICLE_CLASSES)),
+    sectorsS: l.sectorsS, trace: l.trace, ...asked(l.trace), ...(session ? { session } : {}), ...(setup ? { setup } : {}), ...maybe('mentions', p.mentions, named), ...maybe('editedAt', p.editedAt, when), ...maybe('open', p.open, from), ...maybe('first', p.first, (c) => one(c, VEHICLE_CLASSES)),
     ...maybe('tags', p.tags, (t) => list(t, 1000, (x) => { const [at, c, d] = list(x, 3, (y) => y); return [when(at), one(c, VEHICLE_CLASSES), one(d, CONDITIONS)] as [number, KeptPost['vehicleClass'], KeptPost['conditions']] })),
     ...(by ? { source: 'file' as const, by } : {}), ...(l.demo ? { demo: true as const } : {}),
     // Whether it has a video again is known once the file has shown one.
@@ -145,7 +146,7 @@ KINDS.circuit = (r, _id, what) => {
 // WEB-227: the corners a driver works on at a track, each with what it measured the day it was picked (store/focus.ts, WEB-210).
 KINDS.focus = (r, id, what) => {
   const part = (x: unknown) => num(x, 0, 1), few = (x: unknown) => int(x, 0, 1e6), yes = (x: unknown) => (typeof x === 'boolean' ? x : no())
-  const items = atLeast(1, list(r.items, MAX_ITEMS, (v): Item => { const i = obj(v); return { cid: int(i.cid, 1, CORNERS_MAX), direction: int(i.direction, -1, 1), enter: part(i.enter), exit: part(i.exit), median: num(i.median, 0, DAY_S), iqr: num(i.iqr, 0, DAY_S), n: few(i.n), of: few(i.of),
+  const items = atLeast(1, list(r.items, MAX_ITEMS, (v): Item => { const i = obj(v); return { cid: int(i.cid, 1, CORNERS_MAX), direction: int(i.direction, -1, 1), enter: part(i.enter), exit: part(i.exit), median: num(i.median, 0, DAY_S), iqr: num(i.iqr, 0, DAY_S), ...maybe('best', i.best, (x) => num(x, 0, DAY_S)), n: few(i.n), of: few(i.of),
     fp: text(i.fp, 300, 1), date: i.date === null ? null : key(i.date, /^\d{4}-\d\d-\d\d$/), startMs: num(i.startMs, 0, FAR_MS), lapTotal: num(i.lapTotal, 1, FAR_M), rotation: int(i.rotation, -1, 1), verified: yes(i.verified), degraded: yes(i.degraded) } }))
   return { id: r.track === what ? id : no(), track: name(what, 120), items }
 }
@@ -154,7 +155,7 @@ const ALONE = ['profile', 'privacy', 'seen']
 /** The names of all fields that a record of each kind may have, at any depth, those left out on purpose too: any other is of a newer build. Held to
  *  the types by scripts/contract/backup_check.ts, which prints what belongs here. */
 export const FIELDS: Record<string, string> = {
-  lap: 'across along at avatarSeed bestN bio by byS bytes caption commentsFor conditions createdAt demo durationS editedAt first fps g goal handle height holder homeTrackId honour id kart kind lapTimeS laps lengthM levelS line maxSpeed media mentions minSpeed n name off offRecord open post poster savedByMe sectorsS session source speed stands state t tags telemetry timeS toRecordS trace trackId vehicleClass video visibility width x y',
+  lap: 'across along at avatarSeed bestN bio by byS bytes caption commentsFor conditions createdAt demo durationS editedAt first fps g goal handle height holder homeTrackId honour id kart kartType kind lapTimeS laps lengthM levelS line logger maxSpeed media mentions minSpeed n name of off offRecord open post poster savedByMe sectorsS session setup source speed stands state t tags telemetry timeS toRecordS trace trackId tyres vehicleClass video visibility weightFor weightKg width x y',
   recording: 'air_temp_c at axle by bytes cached chapter chapters chassis cold_front cold_rear colour conditions created date diary dir earth fastestN fastestS handle heat hot_front hot_rear humidity_pct id idealS kart_no key kind lapCount lapTimes lastModified lengthM lib lineMode marks name note notes outline pressure_unit provisional savedAt seat sectorFrame sectorLines sectors shape size sprocket_front sprocket_rear start startLine sum sure t t_end title track track_temp_c trust type tyre_laps tyre_set updated v wall way x y',
   best: 'date files key laps rows sessionId startMs timeS track way',
   profile: 'avatarSeed bio handle homeTrackId id kart name user vehicleClass',
@@ -172,7 +173,7 @@ export const FIELDS: Record<string, string> = {
   tried: 'at id of',
   from: 'from id lapN',
   at: 'at id',
-  focus: 'cid date degraded direction enter exit fp id iqr items lapTotal median n of rotation startMs track verified',
+  focus: 'best cid date degraded direction enter exit fp id iqr items lapTotal median n of rotation startMs track verified',
   circuit: 'bbox centroid circuit id name savedAt sectors start',
 }
 for (const k of ['like', 'cheer', 'follow', 'block', 'mute', 'rival', 'hide']) FIELDS[k] = 'at id on'
@@ -230,6 +231,6 @@ export const best = (v: unknown): PbRecord | null => held(() => {
 })
 
 /** The settings of this browser, by their names in localStorage, and what each may say. */
-export const SETTINGS: Record<string, RegExp> = { 'pacer.units': /^(mph|kmh)$/, 'pacer.cues': /^(cb|standard)$/, 'pacer.previews': /^off$/, 'pacer.theme': /^(dark|light|system)$/, 'pacer.own-kart': /^[01]$/, 'pacer.follow': /^[01]$/, 'pacer.small-video': /^[01]$/, 'pacer.compare-export': /^\d( \d){0,9}$/, 'pacer.export': /^\d [01] [01]$/, 'pacer.laps.cols': /^\{("(sectors|dist|entry)":(true|false),?){1,3}\}$/, 'pacer.layout': /^\{("(a|top|side|map)":\d{1,4}(\.\d{1,20})?,?){1,4}\}$/, 'pacer.compare.view': /^[a-z]{1,12}$/, 'pacer.compare.align': /^\{("[^"\\]{3,600}":\[-?[\de.-]{1,12}(,-?[\de.-]{1,12}){3}\],?){0,60}\}$/, 'pacer.chart': /^\{("(ideal|brakes|band)":(true|false),?){1,3}\}$/ }
+export const SETTINGS: Record<string, RegExp> = { 'pacer.units': /^(mph|kmh)$/, 'pacer.cues': /^(cb|standard)$/, 'pacer.previews': /^off$/, 'pacer.land': /^analysis$/, 'pacer.theme': /^(dark|light|system)$/, 'pacer.own-kart': /^[01]$/, 'pacer.follow': /^[01]$/, 'pacer.small-video': /^[01]$/, 'pacer.compare-export': /^\d( \d){0,9}$/, 'pacer.export': /^\d [01] [01]$/, 'pacer.laps.cols': /^\{("(sectors|dist|entry)":(true|false),?){1,3}\}$/, 'pacer.layout': /^\{("(a|top|side|map)":\d{1,4}(\.\d{1,20})?,?){1,4}\}$/, 'pacer.compare.view': /^[a-z]{1,12}$/, 'pacer.compare.align': /^\{("[^"\\]{3,600}":\[-?[\de.-]{1,12}(,-?[\de.-]{1,12}){3}\],?){0,60}\}$/, 'pacer.chart': /^\{("(ideal|brakes|band)":(true|false),?){1,3}\}$/ }
 export const setting = (v: unknown): [string, string] | null =>
   (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && Object.hasOwn(SETTINGS, v[0]) && typeof v[1] === 'string' && SETTINGS[v[0]]!.test(v[1]) ? [v[0], v[1]] : null)

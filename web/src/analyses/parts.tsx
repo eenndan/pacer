@@ -7,6 +7,7 @@ import type { CompareAnswer } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { DeltaPill, LapTime } from '../kit/marks'
+import { againstOf, nameOf } from '../compare/names'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
 import { LAP, REF, cornerFacts, factsAt, placeName, spanOf, type Fact } from './model'
@@ -19,7 +20,7 @@ export const Slot = (props: { slot: 0 | 1 }) => <i class={`an-slot s${props.slot
 export function Drivers(props: { a: LapPost; b: LapPost }) {
   const { a, b } = props, one = (p: LapPost, slot: 0 | 1) => (
     <a class="an-driver" href={to.lap(p.id)} aria-label={`${p.author.name}'s lap`}>
-      <Avatar user={p.author} size={40} /><span><b><Slot slot={slot} />{p.author.name}</b><LapTime s={p.lapTimeS} size="m" /></span>
+      <Avatar user={p.author} size={40} /><span><b><Slot slot={slot} />{nameOf(p)}</b><LapTime s={p.lapTimeS} size="m" /></span>
     </a>
   )
   const apart = [a.vehicleClass === b.vehicleClass ? '' : `${b.vehicleClass} and ${a.vehicleClass}`, a.conditions === b.conditions ? '' : `${b.conditions} and ${a.conditions.toLowerCase()}`].filter(Boolean)
@@ -33,24 +34,26 @@ export function Drivers(props: { a: LapPost; b: LapPost }) {
 
 const MARK = { gain: '▲', loss: '▼', level: '' } as const
 const WORD: Record<Fact['what'], string> = { Time: '', Slowest: 'at the slowest point', Brakes: '', Exit: 'on exit', Speed: '' }
-/** The measured facts of a note. Nobody types them. `names`: the learner's, said once. */
-export function Facts(props: { cmp: CompareAnswer; note: Pick<AnalysisNote, 'atM' | 'toM'>; name: string }) {
+type Laps = readonly [ref: LapPost, lap: LapPost]
+/** The measured facts of a note. Nobody types them. Whose they are stands before them (WEB-306): the quicker driver reads them too. */
+export function Facts(props: { cmp: CompareAnswer; note: Pick<AnalysisNote, 'atM' | 'toM'>; laps: Laps }) {
   const all = factsAt(props.cmp, props.note), said = all.filter((f, i) => !i || f.says !== 'level' && f.says !== 'about the same place')
   return (
-    <p class="an-facts" aria-label={`Measured, ${props.name}`}>
+    <p class="an-facts">
+      <b>{againstOf(props.laps[1], props.laps[0])}</b>
       {said.map((f) => <span key={f.what} class={f.tone}><Mark tone={f.tone} />{f.what === 'Brakes' ? `brakes ${f.says}` : f.says}{WORD[f.what] ? ` ${WORD[f.what]}` : ''}</span>)}
     </p>
   )
 }
 const Mark = (props: { tone: Fact['tone'] }) => (MARK[props.tone] ? <i aria-hidden="true">{MARK[props.tone]}</i> : null)
 
-export function NoteWords(props: { cmp: CompareAnswer; note: AnalysisNote; n: number; name: string; children?: preact.ComponentChildren }) {
+export function NoteWords(props: { cmp: CompareAnswer; note: AnalysisNote; n: number; laps: Laps; children?: preact.ComponentChildren }) {
   const { cmp, note } = props
   return (
     <>
       <p class="an-place"><b class="an-num">{props.n}</b><span class="k-head">{placeName(cmp, note)}</span>{note.drawing ? <Icon name="pencil-simple" size={18} label="With a drawing" /> : null}{props.children}</p>
       {note.text ? <p class="an-words">{note.text}</p> : null}
-      <Facts cmp={cmp} note={note} name={props.name} />
+      <Facts cmp={cmp} note={note} laps={props.laps} />
     </>
   )
 }

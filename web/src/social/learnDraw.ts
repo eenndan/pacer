@@ -1,7 +1,9 @@
 // The two pictures of a step of "Learn this lap" (WEB-120) that the lap page's canvases do not have: the lines through one
 // corner, close up, and the marks behind its speeds.
 
+import { TEXT } from '../kit/textSize'
 import { type CanvasSize, THEME } from '../app/canvas'
+import { inkOf } from '../app/ink'
 import type { Stretch } from './clipSync'
 import type { LapTrace } from './contracts'
 import { M } from './draw'
@@ -58,7 +60,7 @@ export function drawStretch(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize,
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = THEME.fg
-  ctx.fillText(`C${row.n}`, cx - side * 24 * nx, cy - side * 24 * ny)
+  ctx.fillText(`C${row.n}`, cx - side * 24 * TEXT * nx, cy - side * 24 * TEXT * ny)
   ctx.strokeStyle = '#ffffff'
   ctx.lineWidth = 2.5
   for (const f of notes) { ctx.beginPath(); ctx.arc(...px(place(a, f)), 6, 0, 2 * Math.PI); ctx.stroke() }
@@ -77,9 +79,10 @@ export function drawBrakes(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, 
   const X = (f: number) => M.l + f * (w - M.l - M.r), bottom = h - M.b
   ctx.fillStyle = 'rgba(138, 144, 153, 0.12)'
   ctx.fillRect(X(enter), M.t, X(exit) - X(enter), bottom - M.t)
+  const ink = inkOf(ctx.canvas)
   brakes.forEach((f, i) => {
     if (f === null) return
-    ctx.strokeStyle = i ? THEME.secondary : THEME.accent
+    ctx.strokeStyle = ink.slots[i ? 1 : 0]!
     ctx.lineWidth = 2.5
     ctx.setLineDash(i ? [4, 3] : [])
     ctx.beginPath()

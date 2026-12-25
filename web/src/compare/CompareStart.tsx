@@ -1,7 +1,9 @@
 // The way in with nothing chosen (WEB-212): my best against the record, who is just ahead of me, what I compared last, the closest fights here.
+import { useEffect } from 'preact/hooks'
 import { lapLevel } from './level'
 import { lapsOf } from '../community/reader'
 import { lapTime } from '../app/format'
+import { store } from '../app/store'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { Skeleton } from '../kit/controls'
@@ -14,12 +16,14 @@ import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
 import { useAsync } from '../social/ui'
 import { nameOf } from './CompareStage'
-import { openTwo } from './Picker'
+import { openOne, openTwo, openVideo } from './Picker'
 import { clearest } from '../community/facts'
 import { recents } from './storeLaps'
 import { bestOfEach, friendLaps } from '../friends/letters'
 import { myBestBeside, fromPost } from './storeLaps'
+import { CardLink } from './PickCorner'
 import Choices from '../friends/Choices'
+import Ways from '../friends/Ways'
 import './CompareStart.css'
 
 interface Pair { ref: LapPost; own: LapPost }
@@ -64,18 +68,22 @@ function PairCard(props: { pair: Pair; big?: boolean }) {
     </a>
   )
 }
-export function CompareStart() {
+export default function CompareStart() {
+  useEffect(() => { document.title = 'Compare — Pacer'; document.querySelector<HTMLElement>('.cv h1')?.focus({ preventScroll: true }) }, [])
+  // A video without telemetry that was opened as a recording (WEB-307).
+  useEffect(() => { const { session, files } = store.get(); if (session?.videoOnly && location.hash.endsWith('?video')) openOne((x) => openVideo(x, files[0]!.file)) }, [])
   const got = useAsync(pairs, []), d = got.data, hero = d ? d.friends[0] ?? d.mine[0] ?? d.close[0] : null
   const row = (title: string, all: Pair[]) => (all.length ? <section class="cv-row"><h2 class="k-head">{title}</h2><div class="cv-strip">{all.map((p) => <PairCard key={`${p.ref.id} ${p.own.id}`} pair={p} />)}</div></section> : null)
   return (
     <div class="k-page cv">
-      <header class="cv-top">
+      <header class="k-top">
         <h1 class="k-title" tabIndex={-1}>Compare{hero && isSample(hero.ref) ? <span class="k-chip tag">Sample</span> : null}</h1>
-        <button type="button" class="k-btn primary" onClick={() => openTwo((a, b) => { location.hash = to.compare(...(a.post.lapTimeS <= b.post.lapTimeS ? [a.key, b.key] : [b.key, a.key])) })}><Icon name="plus" size={20} />Pick two laps</button>
+        <span class="cv-do"><CardLink /><button type="button" class="k-btn primary" onClick={() => openTwo((a, b) => { location.hash = to.compare(...(a.post.lapTimeS <= b.post.lapTimeS ? [a.key, b.key] : [b.key, a.key])) })}><Icon name="plus" size={20} />Pick two laps</button></span>
       </header>
+      <Ways />
       {got.error ? <p class="k-meta">{got.error} <button type="button" class="k-btn small" onClick={got.retry}>Try again</button></p> : null}
       {!d ? <><Skeleton ratio="16 / 7" radius={18} /><div class="cv-strip">{[0, 1, 2, 3].map((i) => <span key={i} class="cv-card"><Skeleton ratio="4 / 3" radius={18} /></span>)}</div></> : <>
-        {d.mine[0] || d.friends[0] ? null : <Choices few={4} lone head={(x) => <h2 class="k-head">Your {lapTime(x.post.lapTimeS)}{x.local ? '' : ` at ${x.post.track.name}`}</h2>} />}
+        {d.mine[0] || d.friends[0] ? null : <Choices few={4} lone bare head={(x) => <h2 class="k-head">Your {lapTime(x.post.lapTimeS)}{x.local ? '' : ` at ${x.post.track.name}`}</h2>} />}
         {hero ? <section class="cv-hero"><h2 class="k-head">{hero === d.friends[0] ? `You and ${hero.ref.author.name}` : d.mine[0] ? (hero.ref.lapTimeS <= hero.own.lapTimeS ? 'You against the record' : 'You and who is next') : 'The record and who is after it'}</h2><PairCard pair={hero} big /></section> : null}
         {row('Friends', d.friends.slice(1))}
         {hero === d.friends[0] ? row('You against the record', d.mine.slice(0, 1)) : null}

@@ -13,9 +13,13 @@ import { gap } from '../app/format'
 import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
-import { widestThird } from './spread'
+import { restOf, runsOf, widestThird } from './spread'
+import { driveOf } from './drive'
+import { type DriveLook, followIn, frameIn, seenAt, toBox, whereIs } from './driveDraw'
+import { byMin, passIn, sameCorners, spreadOf, tally, unusual } from './habit'
 import { decidedIn, raceAt, raceLength } from './race'
 import { fracAt, xOf } from './axis'
+import { ownBrake } from './ownBrake'
 import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, speedsAt, stretchSays, summary } from './say'
 import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
 import { matchTo, traceOf } from './align'
@@ -178,6 +182,13 @@ eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice
   const third = (ms: number[]) => { const x = widestThird(typed([none, ms]), 1); return x && [x.name, x.ms, x.span.map((v) => +v.toFixed(3))] }
   eq('the widest third', [third([0, 0, 10, 20, 0, 90, 60]), third([-60, -90, 0, 20, 0, 60, 60]), third([30, 30, 30, 30, 30, 30, 30])], [['last', 150, [0.714, 1]], ['first', -150, [0, 0.286]], null])
 }
+{ // Parts side by side that hold it together (WEB-290): the shortest such run, from corner to corner; not where one part has it, nor by a poor clock.
+  const run = (ms: number[], more: Partial<CompareAnswer> = {}) => runsOf({ ...typed([none, ms]), ...more }, 1).map((r) => [r.name, r.ms, r.from, r.to]), far = [0, 95, 65, 95, 10, 0, 0]
+  eq('a run', [run(far), run(far.map((v) => -v)), run([0, 90, 0, 60, 60, 60, 0]), run([0, 60, 60, 60, 0, 0, 0]), run([0, 240, 10, 10, 0, 0, 0])], [[['C1 to C2', 255, 1, 3]], [['C1 to C2', -255, 1, 3]], [], [], []])
+  eq('...by the clock, and with no GPS', [run(far, { unsteady: [0, 1] }), run(far, { unsteady: [3, 0] }), run(far, { spans: [{ brake: [], coast: [], holes: [] }, { brake: [], coast: [], holes: [[0.3, 0.4]] }] })], [[], [], []])
+  eq('...in words', [summary(typed([none, [10, 95, 65, 95, -10, 90, 69]]), you).slice(1), summary(typed([none, [0, -95, -65, -95, 0, 0, 0]]), you).slice(1)], [['0.26 s of it is in C1 to C2 together, the rest spread over the lap.'], ['0.26 s of it is in C1 to C2 together.']])
+  eq('...and the rest', restOf(typed([none, [10, 95, 65, 95, -10, 90, 69]]), 1), 159)
+}
 eq('...of a quicker lap', summary(typed([none, [0, 0, -10, -20, 0, -90, -60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
 eq('...one way', summary(typed([none, [0, 60, 0, 50, 0, 40, 80]]), you).slice(1), ['0.08 s of it is on the way from way 3, the rest spread over the lap.'])
 eq('the list', lossesOf(lost, 1).lose.map((l) => [l.name, l.rank, l.tied, l.reason]), [['C1', 1, true, 'brakes ~9 m earlier'], ['C3', 1, true, 'brakes ~11 m earlier']])
@@ -185,7 +196,7 @@ const ranks = lossesOf(typed([none, [0, 300, 200, 180, 90, 110, -200]], [[], [{ 
 eq('ranks', ranks.lose.map((l) => [l.name, l.rank, l.reason]), [['C1', 1, '7 km/h slower on exit'], ['way 1', 2, ''], ['C2', 2, ''], ['C3', 2, ''], ['way 2', 5, '']])
 eq('the other groups', [ranks.level.map((l) => l.name), ranks.gain.map((l) => [l.name, l.rank])], [['way 0'], [['way 3', 1]]])
 eq('a corner', [partSays(lost, 1, you), partSays(lost, 3, you), partSays(lost, 1, { ...you, alike: false }), partSays(lost, 1, { ...you, focus: 0, ref: 1 })], [
-  'C1: 0.18 s lost. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.', 'C2: level, 0.00 s apart.', 'C1: Owl is 0.18 s quicker. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.', 'C1: Owl is 0.18 s quicker. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.'])
+  'C1: you lose 0.18 s. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.', 'C2: level, 0.00 s apart.', 'C1: Owl is 0.18 s quicker. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.', 'C1: Owl is 0.18 s quicker. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.'])
 const gone = structuredClone(lost)
 gone.spans[1]!.holes.push([0.2, 0.25])
 eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind.map((l) => l.name), partSays(gone, 1, you)], [['C3'], ['C1'], 'C1: no GPS here on one of the laps, so its time is not known.'])
@@ -285,6 +296,26 @@ for (const t of w.tracks) {
   for (const [rates, smooth, want] of [[[59.94, 59.94], true, 59.94], [[59.94, 59.94], false, 29.97], [[59.94, 29.97], true, 29.97], [[50, 60], true, 60], [[119.88, 119.88], true, 59.94], [[], true, 30], [[25], true, 25]] as const) if (Math.abs(duoFps(rates, smooth) - want) > 1e-9) fail(`films of ${rates} make a clip of ${duoFps(rates, smooth)} a second`)
 }
 
+// The drawn drive (WEB-290): it shows what the clocks say, the camera goes nearer in a corner and loses nobody, and what is drawn on it lies on the same metres everywhere.
+for (const t of w.tracks) {
+  const laps = w.posts.filter((p) => p.track.id === t.id).slice(0, 2).map((p) => lapOf(p.id)), r = compareMany({ laps, ref: 0, outline: t.outline }), ink = { slots: ['#ff7a1a', '#35c8ff'], gain: '#0f0', loss: '#f00', fg3: '#888', speed: ['#000', '#fff'] }
+  const d = driveOf({ laps: r.laps.map((l) => l.lap), ink, parts: r.parts, corners: r.corners }), look = (more: Partial<DriveLook> = {}): DriveLook => ({ follow: 1, u: 1, head: 0.2, foot: 0.14, ...more }), boxes = [{ x: 0, y: 0, w: 948, h: 450 }, { x: 0, y: 0, w: 390, h: 312 }, { x: 40, y: 200, w: 1080, h: 1450 }]
+  const [ta, tb] = [r.laps[0]!.lap.t, r.laps[1]!.lap.t]
+  for (let k = 0; k <= 200; k++) {
+    const f = k / 200, at = whereIs(d, 1, f), s = Math.min(atFraction(ta, f), tb[tb.length - 1]!)
+    if (Math.abs(atFraction(tb, at) - s) > 1e-6) fail(`${t.id}: at ${f} the second kart is elsewhere than its clock says`)
+    const places = boxes.map((b) => { const v = seenAt(b, d, f, look({ held: true })), i = frameIn(b), [x, y] = toBox(b, v, atFraction(d.laps[0]!.x, f), atFraction(d.laps[0]!.y, f)); return [(x - i.x) / i.w, (y - i.y) / i.h] as const })
+    if (places.some(([x, y]) => Math.hypot(x - places[0]![0], y - places[0]![1]) > 1e-9)) fail(`${t.id}: a drawing at ${f} lies elsewhere on another screen`)
+    for (const b of boxes) for (const follow of [0, 0.5, 1]) for (const [i, l] of d.laps.entries()) {
+      const g = i ? at : f, [x, y] = toBox(b, seenAt(b, d, f, look({ follow })), atFraction(l.x, g), atFraction(l.y, g))
+      if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) fail(`${t.id}: kart ${i + 1} is out of the picture at ${f}, ${b.w} px wide, ${follow}`)
+    }
+  }
+  const m = d.cam.m, own = r.laps[0]!.lap.speed, slow = own.indexOf(Math.min(...own)), fast = own.indexOf(Math.max(...own))
+  if (!(m[slow]! < 0.75 * m[fast]!)) fail(`${t.id}: the camera shows ${m[slow]} m in the slowest place and ${m[fast]} in the quickest`)
+  if (d.bands.length !== r.parts.length || followIn(ta, 0, 0, 1) !== 0 || followIn(ta, 0.5, 0, 1) !== 1 || followIn(ta, 0.3, 0.3, 0.4) !== 1) fail(`${t.id}: a drive is not what it should be`)
+}
+
 // The corner panel's figures and the charts' two axes (WEB-253).
 {
   const a = typed([none, none, none], [[{ brakeM: 20 }], [{ brakeM: 31 }], [{ brakeM: null }]])
@@ -292,6 +323,12 @@ for (const t of w.tracks) {
   { const b = typed([none, none], [[{ brakeM: 20 }], [{ brakeM: 22.5 }]]); eq('...one place', brakeSpread(b, b.corners[0]!)?.told, false) }
   { const b = typed([none, none], [[{ brakeM: 20 }], [{ brakeM: null }]]); eq('...one of them unknown', brakeSpread(b, b.corners[0]!), null) }
   eq('speeds at the brake point', [speedsAt(a, a.corners[0]!, 0), speedsAt(a, a.corners[0]!, 2)], [{ onset: 20, apex: 20 }, { onset: null, apex: 20 }])
+  // Each at its own brake point (WEB-281): the lap's own, never the other's; a dip at the apex is none, and no picture is of a place off the lap.
+  { const c = a.corners[0]!, long = a.laps[0]!.lap.lengthM, own = [0, 1, 2].map((i) => ownBrake(a, c, i))
+    eq('own brake points', own.map((o) => o && Math.round((c.apex - o.frames.find((x) => x.off === 0)!.f) * long * 1e6) / 1e6), [20, 31, null])
+    eq('...the pictures round one', own[1]!.frames.map((x) => [x.off, Math.round((c.apex - x.f) * long)]), [[-6, 37], [-3, 34], [0, 31], [3, 28], [6, 25]])
+    const b = typed([none, none], [[{ brakeM: 2 }], [{ brakeM: c.apex * long - 1 }]])
+    eq('...a dip is none; none before the line', [ownBrake(b, b.corners[0]!, 0), ownBrake(b, b.corners[0]!, 1)!.frames.map((x) => x.off)], [null, [0, 3, 6]]) }
   const p = w.posts.filter((x) => x.track.id === w.tracks[0]!.id).slice(0, 2).map((x) => lapOf(x.id)), r = compareMany({ laps: p, ref: 0, outline: w.tracks[0]!.outline })
   for (const along of ['m', 's'] as const) for (const window of [[0, 1], [0.31, 0.44]] as const) {
     const l = { x0: 40, x1: 988, top: 0, bottom: 0, rows: [], window, ...(along === 's' ? { clock: r.laps[0]!.lap.t } : {}) }
@@ -328,6 +365,41 @@ for (const t of w.tracks) {
   const two = typed([[0, 0, 0, 0, 0, 0, 0], [100, 0, 0, 0, 0, 0, 0]]), rough = { ...two, asks: [0.07, 0.17] }
   eq('a lap said', [two, rough].map((a) => summary(a, { names: ['Owl', 'You'], focus: 1 })[0]), ['You are 0.100 s slower than Owl.', 'The two laps are level: 0.100 s apart.'])
   eq('places at the line', [two, rough].map((a) => raceAt(a.laps, 99, 0, a.asks).map((r) => r.place)), [[1, 2], [1, 1]])
+}
+
+{ // WEB-283: what laps were driven with; what differs is said, never a time.
+  const { alike, apart, mostAlike, said } = await import('../social/setup'), a = { kartType: 'Two-stroke', tyres: { n: 40, of: 'laps' }, weightKg: 184 } as const, b = { kartType: 'Four-stroke', tyres: { n: 2, of: 'laps' }, weightKg: 162 } as const
+  eq('a setup said', [said(a), said({ tyres: { n: 0, of: 'sessions' } }), said({ tyres: { n: 1, of: 'sessions' }, weightKg: 162.5 }), said(undefined)], [['Two-stroke', 'tyres 40 laps', '184 kg'], ['new tyres'], ['tyres 1 session', '162.5 kg'], []])
+  eq('what differs', [apart(a, b), apart(b, a), apart(a, a), apart(a, undefined), apart(a, { tyres: { n: 2, of: 'sessions' } }), apart({ weightKg: 160.3 }, { weightKg: 160.1 })], [['Two-stroke v four-stroke', 'tyres 38 laps older', '22 kg heavier'], ['Four-stroke v two-stroke', 'tyres 38 laps newer', '22 kg lighter'], [], [], [], ['0.2 kg heavier']])
+  const of = (setup: object | undefined, more: object = {}) => ({ id: 'x', vehicleClass: 'Senior', conditions: 'Dry', lapTimeS: 50, setup, ...more }) as unknown as LapPost
+  eq('alike', [alike(of(a), of({ ...a, weightKg: 180 })), alike(of(a), of(b)), alike(of(a), of(a, { conditions: 'Wet' })), alike(of(a), of(undefined)), alike(of(a), of({ weightKg: 195 })), alike(of({ kartType: 'Gearbox' }), of({ weightKg: 180 })), alike(of(a), of({ kartType: a.kartType }))], [['same kart type', '4 kg apart', 'tyres as old'], null, null, null, null, null, null])
+  const all = [of(undefined), of({ weightKg: 180 }), of(a, { lapTimeS: 53 }), of(a, { lapTimeS: 51 })]
+  eq('the most alike first, and no lap dropped from the list given', [mostAlike(of(a), all).map((x) => [x.post.lapTimeS, x.why.length]), all.length], [[[51, 3], [53, 3], [50, 1]], 4])
+  const kits = w.posts.filter((p) => p.setup)
+  eq("the sample drivers'", [kits.length > w.posts.length / 2, kits.length < w.posts.length, kits.every((p) => p.setup!.weightKg === undefined || (p.setup!.weightKg >= 100 && p.setup!.weightKg <= 300))], [true, true, true])
+}
+// WEB-284: several passes of a corner against one lap, counted by the limits of a comparison.
+{
+  const went = (min: number, ms: number, level = 100) => ({ min, ms, level }), base = went(20, 3000)
+  eq('faster by more than 1.8 km/h, and no less', [19.4, 19.51, 20, 20.49, 20.5].map((v) => Math.sign(byMin(went(v, 0), base))), [-1, 0, 0, 0, 1])
+  eq('counted', tally([went(20.6, 2900), went(20.4, 2901), went(22, 2700), went(21, 2850, 200)], base), { of: 4, faster: 3, quicker: 2 })
+  eq('the spread of them', [spreadOf([went(20, 0), went(20.4, 0)]).level, spreadOf([went(20, 0), went(21, 0)]).level], [true, false])
+  // WEB-306: one pass beside the driver's own others.
+  const own = went(20, 3000), at = (...ms: number[]) => ms.map((v) => went(20, v))
+  eq('a one-off: all the others slower', unusual(own, at(3600, 3580, 3650, 3610, 3590, 3700, 3400)), { byMs: 600, n: 7, of: 7, once: true })
+  eq('one other lap did it too', unusual(own, at(3600, 3580, 3650, 3010)), { byMs: 590, n: 3, of: 4, once: false })
+  eq('usually quicker', unusual(own, at(2700, 2690, 2750)), { byMs: -300, n: 3, of: 3, once: true })
+  eq('nothing of two laps, of half of them, within twice the noise, or by a poorer clock', [unusual(own, at(3600, 3600)), unusual(own, at(3600, 3600, 3010, 3000)), unusual(own, at(3199, 3199, 3199)), unusual(own, [went(20, 3500, 300), went(20, 3500, 300), went(20, 3500, 300)])], [null, null, null, null])
+  // Asked with other laps, a pass has the figures the table prints.
+  const table = compareMany({ laps: [lapOf('s50'), lapOf('s1')], ref: 0, outline: w.tracks.find((t) => t.id === 'quillmere')!.outline }), more = compareMany({ laps: [lapOf('s50'), lapOf('s1'), lapOf('s39'), lapOf('s91')], ref: 0, outline: w.tracks.find((t) => t.id === 'quillmere')!.outline })
+  if (!table.corners.length || !sameCorners(more, table, [0, 1])) fail('two more laps moved the corners')
+  for (const c of table.corners) {
+    const p = passIn(more, 1, c, table.parts[c.part]!, [0, 1])
+    if (!p || p.ms !== table.parts[c.part]!.ms[1] || Math.abs(p.min - c.laps[1]!.min) > 1e-9) fail(`C${c.n}: a pass is not what the table says of it`)
+    if (passIn(more, 2, c, { ...table.parts[c.part]!, ms: table.parts[c.part]!.ms.map((v) => v + 6) }, [0, 1])) fail(`C${c.n}: a corner cut in another place is counted`)
+    const blind = { ...more, spans: more.spans.map((x, i) => (i === 2 ? { ...x, holes: [[c.enter, c.exit] as const] } : x)) }
+    if (passIn(blind, 2, c, table.parts[c.part]!, [0, 1])) fail(`C${c.n}: a pass with no GPS in it is counted`)
+  }
 }
 
 if (failed) process.exit(1)

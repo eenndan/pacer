@@ -36,11 +36,11 @@ export default function ReviewsPage({ q }: PageProps) {
     history.replaceState(null, '', to.reviews())   // Back does not open it once more
     ask({ lap, vs: p.get('vs') ?? undefined })
   }, [q])
-  const list = d?.[box] ?? [], tracks = [...new Map(list.map((x) => [x.lap.track.id, x.lap.track.name]))], classes = [...new Set(list.map((x) => x.lap.vehicleClass))], shown = list.filter((x) => (!track || x.lap.track.id === track) && (!cls || x.lap.vehicleClass === cls))
+  const list = d?.[box] ?? [], tracks = [...new Map(list.map((x) => [x.lap.track.id, x.lap.track.name]))], classes = [...new Set(list.map((x) => x.lap.vehicleClass))], shown = list.filter((x) => (!track || x.lap.track.id === track) && (!cls || x.lap.vehicleClass === cls)).sort((a, b) => Number(!!a.sample) - Number(!!b.sample))   // real ones first (WEB-308)
   const mineTo = d?.asked.filter((x) => !x.reviews.some((v) => v.by.id === d.me)).length ?? 0
   return (
     <div class="k-page rvs">
-      <header class="rvs-head"><Heading title="Reviews" class="k-title" /><button ref={top} type="button" class="k-btn primary" onClick={() => ask()}>Ask for a review</button></header>
+      <header class="k-top"><Heading title="Reviews" class="k-title" /><button ref={top} type="button" class="k-btn primary" onClick={() => ask()}>Ask for a review</button></header>
       <Segmented class="rvs-seg" label="Which requests" look="tabs" value={box} onChange={(b) => { go(b); setTrack(null); setCls(null) }} options={[{ value: 'open', label: 'Open' }, { value: 'asked', label: mineTo ? `Asked of me ${mineTo}` : 'Asked of me' }, { value: 'mine', label: 'Mine' }]} />
       {tracks.length > 1 || classes.length > 1 ? <div class="k-chips rvs-filter">
         {tracks.length > 1 ? tracks.map(([id, name]) => <Chip key={id} on={track === id} onClick={() => setTrack(track === id ? null : id)}>{name}</Chip>) : null}

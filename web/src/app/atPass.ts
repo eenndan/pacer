@@ -40,7 +40,8 @@ export interface AtPass {
   times: [number, number]
   levelS: number
   laps: Lap[]
-  rev: number | undefined
+  /** The sector lines by identity: `sectorsRev` moves with a notice's end as well (WEB-307). */
+  lines: Session['sectorLines']
   caption: string
   tip: string
   /** WEB-171: what the big readout says beside the gap: "Δtyp" or "Δbest", and the stretch (central_view._HERO_BASE_NAMES). */
@@ -74,7 +75,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
   let go: ((to: number[], playing: boolean) => void) | null = null
   let toggle: (() => void) | null = null, stop = (): void => {}, busy = (): boolean => false, jumped = false
   const at: AtPass = {
-    a: laps[0], b: laps[1], key, times, levelS, laps: s.laps, rev: store.get().sectorsRev, caption, tip: anchorTip(anchor), name, stretch: label(key), driven: false, looping: false,
+    a: laps[0], b: laps[1], key, times, levelS, laps: s.laps, lines: s.sectorLines, caption, tip: anchorTip(anchor), name, stretch: label(key), driven: false, looping: false,
     loop(on) {
       at.looping = on
       if (on && !busy()) toggle?.()
@@ -212,7 +213,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
       }
     },
   }
-  const alone = !store.get().files.length
+  const alone = !store.get().files.length || !!s.raw.logger
   stage(s, at, { key, lapN: laps[0], from: clip[0]![0], to: clip[0]![1], text: say }, rolling, first[0]!, alone)
 }
 

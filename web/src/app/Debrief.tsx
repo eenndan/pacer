@@ -14,10 +14,14 @@ import { Icon } from '../kit/Icon'
 import { prefill } from '../store/focus'
 import './debrief.css'
 import { lapArt } from './debriefArt'
+import { DebriefFilm } from './DebriefFilm'
+import { landHere, landsHere, type Next, nextOf } from './debriefNext'
 import { Focus, useFocus } from './Focus'
 import { gapTo, lapTime, U } from './format'
 import { PhaseBar, phasesOf } from './PhaseBar'
-import { store, useStore } from './store'
+import { store, usePlace, useStore } from './store'
+import { phone, showTab } from './panels'
+import { plainWhy } from './plain'
 import { goToCorner, rowsOf, topOf } from './WhereBody'
 import { openWhere } from './WhereTime'
 
@@ -80,6 +84,14 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
 
   const best = s.laps.find((l) => l.n === s.summary.fastestN)!, rows = rowsOf(s), first = rows.find((r) => r[4]), look = useFocus(s)
   const mine = look?.items.flatMap((i) => cornersOver(i, look.ctx.corners) ?? []) ?? [], ringed = mine.length ? [...new Set(mine)] : topOf(s)   // those in focus, else those to start with
+  // The film and the next step come once the page is there: they are asked of the social pages, which a recording does not wait for (WEB-289).
+  const files = useStore((x) => x.files), [next, setNext] = useState<Next | null>(null), [filmless, noFilm] = useState(false), [more, setMore] = useState(false), now = useRef<(() => number | null) | null>(null)
+  useEffect(() => {
+    let live = true
+    const t = setTimeout(() => void nextOf(best.n).catch((e): Next => { console.warn('[debrief]', e); return { film: null, rival: null } }).then((n) => { if (live) setNext(n) }), 60)
+    return () => { live = false; clearTimeout(t) }
+  }, [s, best, files])
+  const film = files.length > 0 && !filmless && (!next || !!next.film)
   const canvas = useRef<HTMLCanvasElement>(null), rings = useRef<HTMLDivElement>(null), art = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const place = (at: (x: number, y: number) => [number, number], [cx, cy]: [number, number]): void => {
@@ -97,24 +109,30 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         el.style.setProperty('--oy', Math.sin(r).toFixed(3))
       }
     }
-    const a = lapArt(canvas.current!, s, best, () => { const p = Math.max(62, art.current!.clientWidth * 0.1); return [p, p, p, p] }, place)
+    const a = lapArt(canvas.current!, s, best, () => { const p = Math.max(62, art.current!.clientWidth * 0.1); return [p, p, p, p] }, place, () => now.current?.() ?? null)
     return () => a.stop()
   }, [s, best, ringed.join()])
 
   const corner = (n: number) => { const c = s.corners?.list.find((x) => x.n === n); close(() => c && goToCorner(s, c.startDist)) }
   const [chip, words] = stood ? stands(stood) : ['', '']
-  const why = first?.[3].split('\n')[0]!.split('. It is to your second')[0], bar = first && phasesOf(s, first[0])
-  const weak = s.track.provisional ? 'Provisional timing: the start line is a guess' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? 'GPS was weak here: times are less certain' : 'Estimated timing') : ''
+  const why = first && plainWhy(first[3].split('\n')[0]!.split('. It is to your second')[0]!), bar = first && phasesOf(s, first[0])
+  // The thirds are against the best lap; where the loss is not, what lies between the two is said as well (coaching.one_off_clause).
+  const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : first && toSecond(first[3]) ? 'Your best lap is level with that pass.' : ''
+  const weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? 'GPS was weak here: times are less certain' : 'Estimated timing') : ''
   const speeds = (() => { let lo = Infinity, hi = 0; for (let i = best.startIdx; i <= best.endIdx; i++) { lo = Math.min(lo, s.speed[i]!); hi = Math.max(hi, s.speed[i]!) } return [lo, hi].map((v) => Math.round(v * U.kmh)) })()
   const share = () => close(() => void import('../social/ShareSheet').then((m) => m.openShareSheet(document.querySelector<HTMLElement>('.track-name') ?? document.body)).catch((e) => { console.error(e); store.set({ error: "The share sheet didn't load. Try again." }) }))
   const compare = () => close(() => void import('./reference').then((m) => m.compareWith(prev!)).then((no) => no && store.set({ error: no })).catch((e) => { console.error(e); store.set({ error: "That comparison didn't open. Try again." }) }))
+  const lost = (e: unknown): void => { console.error(e); store.set({ error: "That didn't load. Try again." }) }
+  const send = () => close(() => void import('../friends/SendFriend').then((m) => m.sendKey(document.querySelector<HTMLElement>('.track-name'), `open-${best.n}`)).catch(lost))
+  const line = () => close(() => { if (phone.matches) showTab('track'); requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.map-ask button'); b?.scrollIntoView({ block: 'center' }); b?.focus({ preventScroll: true }) }, 60)) })
   return (
     <>
       <header class="db-top">
-        <h2 id="db-h">{s.track.name ?? 'Unknown track'}</h2>
+        <h2 id="db-h">{usePlace(s)}</h2>
         {demo ? <span class="db-tag">Sample</span> : null}
         <button type="button" class="db-x" aria-label="Close" onClick={() => close()}><Icon name="x" size={24} /></button>
       </header>
+      {film ? <DebriefFilm film={next?.film ?? null} n={best.n} gone={() => noFilm(true)} now={now} /> : null}
       <div class="db-art" ref={art}>
         <canvas ref={canvas} role="img" aria-label={`Lap ${best.n}, your best, drawn by its speed: ${speeds[0]} to ${speeds[1]} ${U.speed}`} />
         <div class="db-rings" ref={rings}>
@@ -129,22 +147,32 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         <Time s={best.timeS} />
         <p class="db-stood">{words || `Lap ${best.n} of ${s.laps.length}`}</p>
         {weak ? <p class="db-weak">{weak}</p> : null}
+        {s.track.provisional ? <p class="db-weak db-line">Pacer guessed the start line. <button type="button" onClick={line}>Check it</button></p> : null}
         {first ? (
           <section class="db-find" aria-label="Where to start">
             <p class="db-say"><b>C{first[0]}</b> costs you <b class="loss">{first[1].replace('+', '')}</b> a lap against your {toSecond(first[3]) ? 'second-quickest pass' : 'best'}.</p>
             {why ? <p class="db-why">{why[0]!.toUpperCase() + why.slice(1)}{/[.!?]$/.test(why) ? '' : '.'}</p> : null}
+            {offBest ? <p class="db-why">{offBest}</p> : null}
             {bar ? <PhaseBar of={bar} said /> : null}
           </section>
         ) : s.coaching?.empty ? <p class="db-why">{s.coaching.empty.title}</p> : null}
         <Focus session={s} of={look} top={topOf(s)} />
         <div class="db-acts">
-          <button type="button" class="go" onClick={() => close(openWhere)}>See where the time is</button>
-          {prev ? <button type="button" onClick={compare}>Compare with your previous best</button> : null}
-          <button type="button" onClick={() => close(() => void import('../friends/Choices').then((m) => m.openChoices(`open-${best.n}`)).catch((e) => { console.error(e); store.set({ error: "That didn't load. Try again." }) }))}>Compare this lap</button>
-          <button type="button" onClick={() => close(() => (location.hash = '#/recap/open'))}>Recap</button>
-          <button type="button" onClick={share}>Share</button>
+          {!next ? <button type="button" class="go wait" disabled>&nbsp;</button>
+            : next.rival ? <button type="button" class="go" onClick={() => close(() => (location.hash = next.rival!.href))}><span>Compare with {next.rival.name}</span><small>{next.rival.byS.toFixed(3)} s quicker here{next.rival.sample ? ' · Sample' : ''}</small></button>
+            : demo ? <button type="button" class="go" onClick={() => close(openWhere)}>See where the time is</button>
+            : <button type="button" class="go" onClick={send}><span>Send my lap to a friend</span><small>They send theirs back, and you compare</small></button>}
+          {demo && next && !next.rival ? null : <button type="button" onClick={() => close(openWhere)}>Where the time is</button>}
           <button type="button" onClick={() => close()}>Open analysis</button>
+          <button type="button" class="db-more" aria-expanded={more} aria-label={more ? 'Fewer' : 'More'} title={more ? 'Fewer' : 'More'} onClick={() => setMore(!more)}><Icon name={more ? 'caret-up' : 'dots-three'} size={22} /></button>
+          {more ? <>
+            {prev ? <button type="button" onClick={compare}>Compare with your previous best</button> : null}
+            <button type="button" onClick={() => close(() => void import('../friends/Choices').then((m) => m.openChoices(`open-${best.n}`)).catch(lost))}>Compare this lap</button>
+            <button type="button" onClick={() => close(() => (location.hash = '#/recap/open'))}>Recap</button>
+            <button type="button" onClick={share}>Share</button>
+          </> : null}
         </div>
+        {demo ? null : <label class="db-keep"><input type="checkbox" role="switch" defaultChecked={landsHere()} onChange={(e) => landHere(e.currentTarget.checked)} /><i aria-hidden="true" />New recordings open here</label>}
       </div>
       <Strip session={s} pick={(n) => close(() => store.set({ selectedLapN: n }))} />
     </>
@@ -160,9 +188,11 @@ export function openDebrief(from: HTMLElement | null = null): void {
   box.dataset.theme = 'dark'
   box.setAttribute('aria-labelledby', 'db-h')
   box.addEventListener('keydown', (e) => e.stopPropagation()) // the page's own keys stay out
-  const off = store.subscribe((x) => { if (x.session !== s) box.close() })
+  const off = store.subscribe((x) => { if (x.session !== s) box.close() }), away = (): void => box.close()
+  addEventListener('hashchange', away)   // Back, or a link: it is a page of this recording, and does not stay over another (WEB-289)
   box.addEventListener('close', () => {
     off()
+    removeEventListener('hashchange', away)
     render(null, box)
     box.remove()
     if (from?.isConnected) from.focus({ preventScroll: true })
@@ -173,12 +203,18 @@ export function openDebrief(from: HTMLElement | null = null): void {
   box.focus()
 }
 
-/** A recording this browser did not have opens on it (LibraryController.landing): not a part of one, nor one whose line is a guess or whose
- *  clock is not good enough for a best to stand, nor one with no corner to name. */
+/** A recording this browser did not have opens on it (LibraryController.landing), whatever there is to say of it: the switch on it says that new ones do,
+ *  and one at a known track with no corner to name, of an estimated clock or with a part missing did not (WEB-307; unlike the desktop's). The page says
+ *  what is weak. Elsewhere than on the recording, or where the driver chose the analysis, a new best is one line. */
 export function land(s: Session): void {
-  if (store.get().session !== s || s.summary.fastestN === null || s.track.provisional) return
-  if (!s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length) return
-  if (document.body.classList.contains('social') || !s.coaching?.rows.length) return void import('./best').then((m) => m.moment(s)).catch((e) => console.warn('[best]', e))
-  openDebrief()
+  if (store.get().session !== s || s.summary.fastestN === null) return
+  const social = document.body.classList.contains('social')
+  if (!social && landsHere()) openDebrief()
+  else void import('./best').then((m) => m.moment(s)).catch((e) => console.warn('[best]', e))
+  // No corner to keep in focus over a guess, a weak clock or a part of the laps.
+  if (social || s.track.provisional || !s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length || !s.coaching?.rows.length) return
   void prefill(s, topOf(s)).catch((e) => console.warn('[focus]', e))
 }
+
+/** An unnamed track is looked for among those here (WEB-308); asked from here, for boot.ts has this one already. */
+export const place = (s: Session): void => { if (!s.track.name && !s.videoOnly) void import('./findPlace').then((m) => m.findPlace(s)).catch(console.warn) }

@@ -11,7 +11,8 @@ import { toast } from '../kit/toast'
 import { chooseLapFile } from './openFile'
 import './create.css'
 import { Dusk } from './First'
-import { demoHere, shareALap } from './shareFirst'
+import { demoHere } from './shareFirst'
+import { shareALap } from './shareALap'
 
 const lost = (e: unknown) => { console.error(e); toast("That didn't load. Try again.", { bad: true }) }
 
@@ -20,7 +21,7 @@ function Make(props: { lap: string; onVideo: () => void; onLap: () => void }) {
   const two = useCouple()
   return (
     <div class="crt" data-theme="dark">
-      <button type="button" class="crt-tile wide" onClick={props.onVideo}><Dusk /><span><b>Add video</b>From your GoPro</span><i><Icon name="plus" size={28} /></i></button>
+      <button type="button" class="crt-tile wide" onClick={props.onVideo}><Dusk /><span><b>Add video</b>GoPro .mp4, .vbo or .csv</span><i><Icon name="plus" size={28} /></i></button>
       <button type="button" class="crt-tile" onClick={props.onLap}><Shot post={two?.[0]} ratio="4:5" /><span><b>Post a lap</b>{props.lap}</span></button>
       <a class="crt-tile" href="#/compare"><Duo a={two?.[0]} b={two?.[1]} ratio="4:5" /><span><b>Compare</b>Two laps, side by side</span></a>
     </div>

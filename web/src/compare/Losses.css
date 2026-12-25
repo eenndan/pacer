@@ -12,6 +12,7 @@
 @media (hover: hover) { .cs-row:hover { background: var(--sf1); } .cs-row[aria-pressed=true]:hover { background: var(--sf2); } .cs-row:hover .go { background: var(--fg); color: var(--bg); } }
 .cs-spark { width: 56px; height: 24px; } .cs-spark polyline { fill: none; stroke: var(--fg-3); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .cs-more { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--fg-2); font-size: 14px; font-weight: 600; }
-.cs-none { margin: var(--s2) 0; } .cs-foot { margin: var(--s2) 0 0; color: var(--fg-3); font-size: 12px; }
+.cs-none { margin: var(--s2) 0; } .cs-rest { margin: var(--s2) 0 0; } .cs-rest b { color: var(--fg); } .cs-foot { margin: var(--s2) 0 0; color: var(--fg-3); font-size: 12px; }
 .cs-others { display: flex; gap: 10px; margin-top: 3px; font-size: 12px; line-height: 16px; font-weight: 650; } .cs-others > span { display: inline-flex; align-items: center; gap: 4px; } .cs-others .cs-dot { width: 14px; height: 14px; font-size: 9px; } .cs-others [data-is=level] { color: var(--fg-2); } .cs-others [data-is=gain] { color: var(--gain); } .cs-others [data-is=loss] { color: var(--loss); }
 .cs-whose .k-chip { gap: 6px; } .cs-turn { display: none; margin-left: auto; } @media (max-width: 767px) { .cs-turn { display: inline-grid; flex: none; } }
+.cs-row .what .cs-odd, .cs-odd { color: var(--fg); font-weight: 600; } .us { display: grid; justify-items: start; gap: var(--s2); } .us:empty { display: none; } .us p { margin: 0; color: var(--fg); font-size: 15px; line-height: 21px; }

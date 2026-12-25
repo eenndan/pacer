@@ -9,8 +9,8 @@ import { dice, play } from '../scenes'
 import { analysesScene, analysisTalkScene } from '../scenes/analyses.scene'
 import { collection, newId } from '../store'
 import { no, words } from '../text'
-import { letters } from '../../friends/letters'
-import { readTalk, type Talk } from '../../talk/clock'
+import { letters, writerOf } from '../../friends/letters'
+import type { Talk } from '../../talk/clock'
 import { dropSounds, putSound } from '../../talk/keep'
 import { NOTES_MAX, type Analysis, type AnalysisDraft, type AnalysisEdit, type AnalysisNote, type AnalysisQuery, type NoteMark, type Page } from '../types'
 
@@ -22,22 +22,22 @@ const kept = collection<Kept>('analyses'), likes = collection<KeptLike>('analysi
 export const ANALYSES = ['analyses', 'analysis-likes', 'analysis-talk', 'friend-letters']
 
 /** One before it is dressed: a sample's has no words yet. */
-type Row = Pick<Kept, 'id' | 'by' | 'a' | 'b' | 'at' | 'visibility' | 'answers'> & { own?: Kept; /** It came in a file (WEB-229): the reader's own copy. */ file?: true }
+type Row = Pick<Kept, 'id' | 'by' | 'a' | 'b' | 'at' | 'visibility' | 'answers'> & { own?: Kept; writer?: User; /** It came in a file (WEB-229): the reader's own copy. */ file?: true }
 const WIDE: Visibility[] = ['private', 'followers', 'public']
 const narrower = (a: Visibility, b: Visibility): Visibility => WIDE[Math.min(WIDE.indexOf(a), WIDE.indexOf(b))]!
 async function rows(r: Reader, where: 'list' | 'page'): Promise<Row[]> {
   const own = (await kept.list()).map((k): Row => ({ ...k, own: k })), sample = (await play(r, analysesScene, undefined, where)).map((m): Row => ({ id: m.id, by: m.by, at: m.at, visibility: 'public', ...m.it }))
-  const files = (await letters(r)).flatMap((k): Row[] => { const by = r.lap(k.post)!.author.id; return k.analysis ? [{ id: `file-${k.post}`, by, a: k.analysis.a, b: k.analysis.b, at: k.at, visibility: 'private', file: true, own: { ...k.analysis, id: `file-${k.post}`, by, at: k.at, visibility: 'private' } }] : [] })
+  const files = (await letters(r)).flatMap((k): Row[] => { const writer = writerOf(r, k)!, by = writer.id; return k.analysis ? [{ id: `file-${k.post}`, by, writer, a: k.analysis.a, b: k.analysis.b, at: k.at, visibility: 'private', file: true, own: { ...k.analysis, id: `file-${k.post}`, by, at: k.at, visibility: 'private' } }] : [] })
   return [...own, ...files, ...sample].filter((x) => {
     const a = r.lap(x.a), b = r.lap(x.b)
-    if (x.file) return !!a && !!b && visible(r, { by: x.by }, where)
+    if (x.file) return !!a && !!b && !r.blocked(x.by) && (!r.person(x.by) || visible(r, { by: x.by }, where))
     // Who wants no comparisons with their laps gets none from a sample driver either.
     if (!x.own && r.privacy.compare === 'nobody' && [a, b].some((p) => p?.author.id === r.id)) return false
     return a && b && visible(r, { by: x.by, laps: [x.a, x.b], with: [a.author.id, b.author.id], visibility: narrower(x.visibility, widest([a, b])) }, where)
   }).sort((p, q) => q.at - p.at || (p.id < q.id ? 1 : -1))
 }
 async function dress(r: Reader, all: readonly Row[], x: Row): Promise<Analysis> {
-  const laps = await lapsOf([x.a, x.b], r), a = laps.get(x.a), b = laps.get(x.b), author = r.person(x.by)
+  const laps = await lapsOf([x.a, x.b], r), a = laps.get(x.a), b = laps.get(x.b), author = r.person(x.by) ?? x.writer
   if (!a || !b || !author) throw lost('One of the laps')
   let title = x.own?.title ?? '', text = x.own?.text ?? '', notes = x.own?.notes ?? []
   if (!x.own) {
@@ -47,7 +47,7 @@ async function dress(r: Reader, all: readonly Row[], x: Row): Promise<Analysis> 
   const liked = (await likes.list()).filter((l) => l.of === x.id && !r.blocked(l.by)), said = await comments(r, x)
   return { id: x.id, author, title, text, a, b, notes, createdAt: x.at, visibility: narrower(x.visibility, widest([a, b])), ...(x.answers ? { answers: x.answers } : {}), answerCount: all.filter((y) => y.answers === x.id).length,
     likeCount: liked.length + (x.own ? 0 : dice(`likes ${x.id}`).int(4, 38)), likedByMe: liked.some((l) => l.by === r.id), commentCount: said.length,
-    ...(x.by === r.id ? { mine: true } : {}), ...(r.sample(x.by) ? { sample: true } : {}), ...(x.own?.editedAt ? { editedAt: x.own.editedAt } : {}), ...(x.own?.talk ? { talk: x.own.talk } : {}) }
+    ...(x.by === r.id ? { mine: true } : {}), ...(!r.person(x.by) ? { guest: true as const } : r.sample(x.by) ? { sample: true } : {}), ...(x.own?.editedAt ? { editedAt: x.own.editedAt } : {}), ...(x.own?.talk ? { talk: x.own.talk } : {}) }
 }
 const one = async (r: Reader, id: string): Promise<[Row, Row[]]> => { const all = await rows(r, 'page'), x = all.find((y) => y.id === id); if (!x) throw lost('That comparison'); return [x, all] }
 
@@ -58,9 +58,11 @@ export async function analysis(id: string): Promise<Analysis> {
 /** Newest first. */
 export async function analyses(q: AnalysisQuery & { keep?: (a: LapPost, b: LapPost, author: User) => boolean } = {}, cursor?: string | null): Promise<Page<Analysis>> {
   const r = await reader(), all = await rows(r, 'list'), by = q.handle && r.byHandle(q.handle)?.id
-  const some = all.filter((x) => { const a = r.lap(x.a)!, b = r.lap(x.b)!; return (!q.handle || x.by === by) && (!q.lapId || x.a === q.lapId || x.b === q.lapId) && (!q.trackId || a.track.id === q.trackId) && (!q.keep || q.keep(a, b, r.person(x.by)!)) })
+  const some = all.filter((x) => { const a = r.lap(x.a)!, b = r.lap(x.b)!; return (!q.handle || x.by === by) && (!q.lapId || x.a === q.lapId || x.b === q.lapId) && (!q.trackId || a.track.id === q.trackId) && (!q.keep || q.keep(a, b, r.person(x.by) ?? x.writer!)) })
   return dressed(paged(some, cursor, 8), (x) => dress(r, all, x))
 }
+/** The laps this person wrote a comparison about (WEB-288). */
+export const wroteOf = async (by: string): Promise<Set<string>> => new Set((await kept.list()).flatMap((k) => (k.by === by ? [k.a, k.b] : [])))
 const finite = (...v: (number | undefined)[]) => v.every((x) => x === undefined || Math.abs(x) < 1e5)
 const marked = (m: NoteMark | undefined): { mark?: NoteMark } => (m && (m.shape === 'arrow' || m.shape === 'ring') && finite(m.x, m.y, m.x2, m.y2) ? { mark: m } : {})
 const noted = (all: AnalysisDraft['notes']): AnalysisNote[] => {
@@ -74,7 +76,7 @@ export async function postAnalysis(d: AnalysisDraft): Promise<Analysis> {
   if (a.id === b.id || a.track.id !== b.track.id) throw no('Two laps of one track can be compared.')
   // The sample drivers let everyone; the rule of this browser's own profile is for whoever else reads here (?social-as=).
   for (const p of [a, b]) if (!mayReach(r, p.author.id, r.sample(p.author.id) ? 'everyone' : r.privacy.compare)) throw new SocialError('forbidden', `${p.author.name} doesn't take comparisons with their laps.`)
-  const id = newId('an', d.key), at = Date.now(), talk = d.talk && readTalk(d.talk, (p) => p === a.id || p === b.id)
+  const id = newId('an', d.key), at = Date.now(), talk = d.talk && (await import('../../talk/clock')).readTalk(d.talk, (p) => p === a.id || p === b.id)
   if (d.talk && (!talk || !talk.sound !== !d.sound)) throw no('That talk can’t be posted. Record it again.')
   // The sound first: a post never says it has one that is not there.
   if (d.sound) await putSound(id, r.id, d.sound)

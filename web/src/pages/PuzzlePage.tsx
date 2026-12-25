@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import '../boards/board.css'
 import '../boards/puzzle.css'
+import { TEXT } from '../kit/textSize'
 import { gap, kmh, lapTime, U } from '../app/format'
 import { openSend } from '../community/actions'
 import { guess, puzzle, puzzleWeeks, thisWeek, weekFrom } from '../community/api/puzzle'
@@ -39,13 +40,13 @@ function Stage(props: { p: Puzzle; corner: number | null; pick: (n: number) => v
     if (told) drawQuickMap(ctx, size, ink, { laps: laps.map((lap, slot) => ({ lap, slot })), focus: 1, parts: p.answer!.parts ?? [], mode: 'quicker', selected: p.answer!.parts?.findIndex((x) => x.corner === props.corner) ?? null }, now.view)
     else drawLines(ctx, size, ink, { ...lines, corner: null }, now.view)
     if (told) return
-    ctx.font = '700 12px ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif'
+    ctx.font = `700 ${12 * TEXT}px ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     for (const c of p.corners) {
       const [x, y] = labelAt(c, size)
       ctx.fillStyle = c.n === props.corner ? ink.fg : ink.sf3
-      ctx.beginPath(); ctx.arc(x, y, 14, 0, 2 * Math.PI); ctx.fill()
+      ctx.beginPath(); ctx.arc(x, y, 14 * TEXT, 0, 2 * Math.PI); ctx.fill()
       ctx.fillStyle = c.n === props.corner ? ink.bg : ink.fg
       ctx.fillText(`C${c.n}`, x, y + 0.5)
     }
@@ -156,7 +157,7 @@ export default function PuzzlePage(props: PageProps) {
   const send = () => { wait(true); guess(p!.id, g as PuzzleGuess).then(d.set, (e) => toast(lineOf(e), { bad: true })).finally(() => wait(false)) }
   return (
     <div class="bd">
-      <header class="bd-top"><div><Heading title="Where is the time?" />{p ? <p class="k-meta">{p.track.name} · {p.vehicleClass}</p> : null}</div>
+      <header class="k-top pz-top"><div><Heading title="Where is the time?" />{p ? <p class="k-meta">{p.track.name} · {p.vehicleClass}</p> : null}</div>
         {weeks.data && weeks.data.length > 1 ? <nav class="k-chips" aria-label="Weeks">{weeks.data.map((w) => <Chip key={w.week} on={w.week === week} icon={w.done ? 'check' : undefined} href={`${to.puzzle()}/${w.week}`}>{w.week === thisWeek() ? 'This week' : DAY.format(weekFrom(w.week))}</Chip>)}</nav> : null}</header>
       {d.error ? <Failed line={d.error} retry={d.retry} /> : !p ? <div class="pz" aria-busy="true" aria-label="Loading the puzzle"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={260} radius={18} /></div> : (
         <div class="pz">

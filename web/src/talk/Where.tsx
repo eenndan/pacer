@@ -9,6 +9,7 @@ import { askCompare } from '../compare/ask'
 import type { Slot } from '../compare/store'
 import { telemetryFor } from '../compare/storeLaps'
 import { renamed } from '../friends/letter'
+import { and, friendsIn } from '../friends/names'
 import { Icon } from '../kit/Icon'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
@@ -36,13 +37,15 @@ export async function shared(m: Made, others: boolean): Promise<Made | null> {
   return { ...m, slots: [a!, b!], talk: { ...m.talk, ...(ink ? { ink } : {}) } }
 }
 
-export type Way = 'post' | 'send' | 'keep'
+export type Way = 'post' | 'send' | 'keep' | 'file'
 /** Null: none yet. */
 export async function askWay(m: Made): Promise<Way | null> {
+  // A friend's lap: they read no messages here, and a file reaches them (WEB-287).
   let way: Way | null = null
+  const friends = friendsIn(m.slots.map((x) => x.post))
   await openSheet({ title: `Your talk, ${clockOf(m.talk.ms)}` }, (close) => {
-    const row = (w: Way, icon: 'chart-line' | 'paper-plane-tilt' | 'lock-simple', title: string, line: string) => <SheetRow icon={<Icon name={icon} />} title={title} line={line} onClick={() => { way = w; close() }} />
-    return <>{row('post', 'chart-line', 'Post it', 'With a title and notes')}{row('send', 'paper-plane-tilt', 'Send in a message', 'To one driver or several')}{row('keep', 'lock-simple', 'Keep it', 'Only you see it, among your comparisons')}</>
+    const row = (w: Way, icon: 'file-arrow-up' | 'chart-line' | 'paper-plane-tilt' | 'lock-simple', title: string, line: string) => <SheetRow icon={<Icon name={icon} />} title={title} line={line} onClick={() => { way = w; close() }} />
+    return <>{friends.length ? row('post', 'chart-line', 'Add notes to it', 'Then send it, or keep it') : row('post', 'chart-line', 'Post it', 'With a title and notes')}{friends.length ? row('file', 'file-arrow-up', `Send to ${and(friends.map((u) => u.name))}`, 'A file, which you send yourself') : row('send', 'paper-plane-tilt', 'Send in a message', 'To one driver or several')}{row('keep', 'lock-simple', 'Keep it', 'Only you see it, among your comparisons')}</>
   })
   return way
 }
@@ -54,6 +57,7 @@ export async function goWay(way: Way, m: Made, from: HTMLElement | null): Promis
     return true
   }
   if (way === 'send') return import('../messages/SendTo').then((s) => s.openSendTo({ kind: 'compare', ...ids }, { talk: m.talk, ...sound }))
+  if (way === 'file') return import('../friends/SendFriend').then((s) => s.sendWhat(from, { kind: 'compare', ...ids }, { talk: m.talk, ...sound }))
   let done = false
   await asMe(from, async () => {
     const [a, b] = await Promise.all([api.post(ids.a), api.post(ids.b)]), { cmp } = await compared(a, b)

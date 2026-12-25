@@ -22,7 +22,7 @@ import { toast } from '../kit/toast'
 import type { LapPost } from '../social/contracts'
 import { NotHere } from '../social/NotHere'
 import { to } from '../social/routes'
-import { shareALap } from '../social/shareFirst'
+import { shareALap } from '../social/shareALap'
 import { lineOf } from '../social/ui'
 import type { PageProps } from './index'
 import '../duels/duels.css'
@@ -95,9 +95,9 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
   const rematch = () => openDuelForm(rival ? { handle: rival.handle, trackId: d.track.id, vehicleClass: d.vehicleClass, format: d.format, days: d.days } : { trackId: d.track.id, vehicleClass: d.vehicleClass })
   return (
     <article class="du-page">
-      <header class="du-top">
+      <header class="k-top du-top">
         <a class="k-icon-btn" href={to.duels()} aria-label="All duels"><Icon name="arrow-left" /></a>
-        <h1 class="k-head" tabIndex={-1}><a href={to.track(d.track.id)}>{d.track.name}</a><small class="k-meta">{d.vehicleClass}{d.conditions ? ` · ${d.conditions}` : ''} · {FORMATS[d.format].title}</small></h1>
+        <div><h1 class="k-title" tabIndex={-1}><a href={to.track(d.track.id)}>{d.track.name}</a></h1><p class="k-meta">{d.vehicleClass}{d.conditions ? ` · ${d.conditions}` : ''} · {FORMATS[d.format].title}</p></div>
         {d.sample ? <span class="k-chip tag">Sample</span> : null}
         <button type="button" class="k-icon-btn" aria-label="Send" onClick={(e) => void openSend({ kind: 'duel', id: d.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
       </header>

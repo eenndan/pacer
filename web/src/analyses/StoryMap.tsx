@@ -1,6 +1,7 @@
 // The track of a comparison with its notes (WEB-222): who is quicker where, both karts, and what the author drew on it.
 import { useEffect, useMemo, useRef } from 'preact/hooks'
 import type { MutableRef } from 'preact/hooks'
+import { TEXT } from '../kit/textSize'
 import type { AnalysisNote, NoteMark } from '../community/types'
 import { across, drawDots, drawQuickMap, glide, toPx, viewOf, type MapAt } from '../compare/mapDraw'
 import type { CompareAnswer, Span } from '../compare/types'
@@ -52,7 +53,7 @@ export function StoryMap(props: {
     drawQuickMap(ctx, size, ink, { laps: [{ lap: ref, slot: 0 }, { lap, slot: 1 }], focus: LAP, parts: cmp.parts, mode: 'quicker' }, v)
     notes.forEach((n, i) => {
       if (n.mark) paintMark(ctx, size, ink, v, n.mark, on === null || i === on)
-      const [a, b] = spanOf(cmp, n), [x, y] = across(size, v, ref, (a + b) / 2), r = i === on ? 13 : 10
+      const [a, b] = spanOf(cmp, n), [x, y] = across(size, v, ref, (a + b) / 2), r = (i === on ? 13 : 10) * TEXT
       ctx.fillStyle = ink.bg; ctx.beginPath(); ctx.arc(x, y, r + 2, 0, 7); ctx.fill()
       ctx.fillStyle = i === on ? ink.fg : ink.sf3; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill()
       ctx.fillStyle = i === on ? ink.bg : ink.fg; ctx.font = BOLD; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'

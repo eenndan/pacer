@@ -5,13 +5,15 @@ import { U, kmh } from '../app/format'
 import { DeltaPill } from '../kit/marks'
 import { nameIn, nameOf } from './CompareStage'
 import { CornerPanel } from './CornerPanel'
+import { CardLink, useOnCard } from './PickCorner'
+import { Icon } from '../kit/Icon'
 import { differsAt, speedsAt } from './say'
 import { type Studio, useStudio } from './store'
 import { type CornerCard, LEVEL_MS, partLevel } from './types'
 import './CornerCards.css'
 
 /** Hundredths with their sign; none on nothing. */
-export const signed = (ms: number): string => { const v = Math.abs(ms / 1000).toFixed(2); return v === '0.00' ? v : `${ms < 0 ? '−' : '+'}${v}` }
+export const signed = (ms: number): string => { const v = (Math.round(Math.abs(ms) / 10) / 100).toFixed(2); return v === '0.00' ? v : `${ms < 0 ? '−' : '+'}${v}` }
 /** The table of a corner, a column a lap: in the order it is driven. What differs from the reference by more than GPS can tell stands beside it. */
 export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
   const { st, c, full } = props, answer = useStudio(st, (s) => s.answer)!, slots = useStudio(st, (s) => s.slots), part = answer.parts[c.part]!, at = slots.map((_, i) => speedsAt(answer, c, i))
@@ -45,7 +47,7 @@ export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
 
 export function CornerCards(props: { st: Studio }) {
   const { st } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part)
-  const box = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null), picked = useOnCard(st)
   // The chosen one into sight, sideways only: the page stays where it is.
   useEffect(() => {
     const b = box.current, el = b?.querySelector<HTMLElement>('[data-on]')
@@ -59,7 +61,7 @@ export function CornerCards(props: { st: Studio }) {
     return (
       <article key={c.n} class="cs-card" data-on={on || undefined}>
         <button type="button" class="cs-card-top" aria-pressed={c.part === part} onClick={() => (c.part === part ? st.whole() : st.select(c.part))} aria-label={`C${c.n}, ${c.left ? 'left' : 'right'} ${Math.round(Math.abs(c.turnDeg))} degrees`}>
-          <b>C{c.n}</b><span>{c.left ? 'Left' : 'Right'} {Math.round(Math.abs(c.turnDeg))}°</span>{focus ? <DeltaPill s={d} level={partLevel(answer.parts[c.part]!, 0, focus) / 1000} size="s" /> : null}
+          <b>C{c.n}</b><span>{c.left ? 'Left' : 'Right'} {Math.round(Math.abs(c.turnDeg))}°</span>{picked.has(c.n) ? <i class="cs-picked" title="On your card for the next session"><Icon name="steering-wheel" size={18} label="On your card" /></i> : null}{focus ? <DeltaPill s={d} level={partLevel(answer.parts[c.part]!, 0, focus) / 1000} size="s" /> : null}
         </button>
         <Cells st={st} c={c} />
         {focus && after && Math.abs(next) >= partLevel(after, 0, focus) / 1000 ? <button type="button" class="cs-then" onClick={() => st.select(c.part + 1)}>Then {after.name.split(' to ')[1] === 'line' ? 'to the line' : `to ${after.name.split(' to ')[1]}`} <DeltaPill s={Math.round(next * 100) / 100} level={partLevel(after, 0, focus) / 1000} bare size="s" /></button> : null}
@@ -68,7 +70,7 @@ export function CornerCards(props: { st: Studio }) {
   }
   return (
     <section class="cs-corners" aria-label="Corner by corner">
-      <h2 class="k-head">Corner by corner</h2>
+      <h2 class="k-head">Corner by corner</h2><CardLink st={st} />
       {chosen ? <CornerPanel st={st} corner={chosen} /> : null}
       <div ref={box} class="cs-cards">{answer.corners.map(card)}</div>
     </section>

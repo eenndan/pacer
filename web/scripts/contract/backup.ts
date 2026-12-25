@@ -18,14 +18,14 @@ export type Full<T> = T extends FileSystemHandle ? object : T extends readonly u
 type Field<R = Rec> = R extends unknown ? keyof R : never
 
 const AT = Date.UTC(2026, 5, 1), N = 101, S = 50, R = 100, at = (f: (q: number) => number) => Array.from({ length: N }, (_, i) => f(i / (N - 1)))
-const line: Full<LapTrace> = { lengthM: 2 * Math.PI * R, t: at((q) => q * S), speed: at(() => 12), x: at((q) => R * Math.cos(2 * Math.PI * q)), y: at((q) => R * Math.sin(2 * Math.PI * q)), minSpeed: 12, maxSpeed: 12 }
+const line: Full<LapTrace> = { lengthM: 2 * Math.PI * R, t: at((q) => q * S), speed: at(() => 12), x: at((q) => R * Math.cos(2 * Math.PI * q)), y: at((q) => R * Math.sin(2 * Math.PI * q)), minSpeed: 12, maxSpeed: 12, logger: true }
 const telemetry: Full<LapTelemetry> = { ...line, g: { across: at(() => 0.5), along: at(() => 0.1), source: 'gps' } }
 const user = (id: string): Full<User> => ({ id, handle: 'anna_oz', name: 'Anna', avatarSeed: 7, homeTrackId: 'u-track', bio: 'Karts', vehicleClass: 'Junior', kart: 'Blue' })
 const mentions = [{ handle: 'bo', id: 's-1', at: AT }]
 const laps: Full<SessionLap>[] = [{ n: 1, timeS: S + 1, sectorsS: [17, 17, 17], off: true }, { n: 2, timeS: S, sectorsS: [17, 17, 16], off: true }]
 const media: Full<KeptMedia> = { state: 'ready', line: 'It said this.', poster: true, video: { bytes: 9, width: 320, height: 180, durationS: S, fps: 30, t: line.t } }
 /** `by` and `source`: of a lap out of a file. */
-const post: Full<KeptPost> = { id: 'f-1', trackId: 'u-track', lapTimeS: S, createdAt: AT, vehicleClass: 'Junior', conditions: 'Dry', caption: 'Late', visibility: 'public', sectorsS: [S / 3, S / 3, S / 3], trace: line, media, session: { bestN: 2, laps },
+const post: Full<KeptPost> = { id: 'f-1', trackId: 'u-track', lapTimeS: S, createdAt: AT, vehicleClass: 'Junior', conditions: 'Dry', setup: { kartType: 'Gearbox', tyres: { n: 3, of: 'sessions' }, weightKg: 162.5, weightFor: 'followers' }, caption: 'Late', visibility: 'public', sectorsS: [S / 3, S / 3, S / 3], trace: line, media, session: { bestN: 2, laps },
   mentions, editedAt: AT, first: 'Senior', tags: [[AT, 'Senior', 'Wet']], source: 'file', demo: true, by: user('f:bo:1'), holder: 's-1', open: [AT, AT],
   savedByMe: true, goal: 'x', honour: { kind: 'best', byS: 1, stands: true, levelS: 1 }, levelS: 1, toRecordS: 1, commentsFor: 'nobody', offRecord: 1 }
 const comment: Full<KeptComment> = { id: '3f2b8c1e-aaaa', postId: 'f-1', text: 'Brake', createdAt: AT, atM: 5, replyTo: 'c', mentions, editedAt: AT, sample: true }
@@ -33,7 +33,7 @@ const goal: Full<KeptGoal> = { id: 'time-u-track-Junior-45000', trackId: 'u-trac
 const club: Full<KeptClub> = { name: 'Club', about: 'On Sundays', homeTrackId: 'u-track', createdAt: AT, by: ME }, spans: Full<Span>[] = [[AT, AT]]
 const challenge: Full<KeptChallenge> = { title: 'June', trackId: 'u-track', vehicleClass: 'Junior', conditions: 'Dry', clubId: 'c', startsAt: AT, endsAt: AT + 9e6, by: ME, closed: true }
 const circuit: Full<Circuit> = { name: 'Our field', centroid: [50, 14], bbox: [49.9, 13.9, 50.1, 14.1], start: [[50, 14], [50.0001, 14]], sectors: [[[50, 14.001], [50.0001, 14.001]]], savedAt: AT }
-const focus: Full<FocusRec> = { id: 'focus:Our field', track: 'Our field', items: [{ cid: 3, direction: -1, enter: 0.2, exit: 0.3, median: 4.2, iqr: 0.1, n: 9, of: 10, fp: 'GX010001:9:5', date: '2026-06-01', startMs: AT, lapTotal: 900, rotation: 1, verified: true, degraded: true }] }
+const focus: Full<FocusRec> = { id: 'focus:Our field', track: 'Our field', items: [{ cid: 3, direction: -1, enter: 0.2, exit: 0.3, median: 4.2, best: 3.9, iqr: 0.1, n: 9, of: 10, fp: 'GX010001:9:5', date: '2026-06-01', startMs: AT, lapTotal: 900, rotation: 1, verified: true, degraded: true }] }
 const mark = (id: string) => ({ id, at: AT, on: false as const })
 
 const SOCIAL = {
@@ -54,7 +54,7 @@ export const SAMPLES: Record<string, object> = { lap: { post, telemetry }, recor
 const OF_READER = 'made for whoever reads it, never kept', SAMPLE = "a sample driver's, of `?social-as=`", MINE = 'whose is not said in the file: the user\'s'
 /** The fields that are left out, by their path in a record of the kind. */
 export const LEFT: Record<string, Record<string, string>> = {
-  lap: { 'post.levelS': 'worked out again from its trace, not believed from a file', 'post.media.video': 'comes back as `clip`, and is kept once the video is there and plays', 'post.holder': SAMPLE, 'post.savedByMe': OF_READER, 'post.goal': OF_READER, 'post.honour': OF_READER, 'post.toRecordS': OF_READER, 'post.commentsFor': OF_READER, 'post.offRecord': OF_READER,
+  lap: { 'post.setup.weightFor': 'of a lap out of a file: whom its driver shows the weight to is not told (WEB-283)', 'post.levelS': 'worked out again from its trace, not believed from a file', 'post.media.video': 'comes back as `clip`, and is kept once the video is there and plays', 'post.holder': SAMPLE, 'post.savedByMe': OF_READER, 'post.goal': OF_READER, 'post.honour': OF_READER, 'post.toRecordS': OF_READER, 'post.commentsFor': OF_READER, 'post.offRecord': OF_READER,
     'post.by.vehicleClass': 'a lap file has none of its driver', 'post.by.kart': 'a lap file has none of its driver', 'post.by.homeTrackId': 'a lap file has none of its driver' },
   recording: { 'chapters.handle': 'no file can hold a way to another', dir: 'no file can hold a way to another' },
   comment: { 'comment.sample': OF_READER, by: MINE }, track: { by: MINE },
@@ -63,7 +63,7 @@ export const LEFT: Record<string, Record<string, string>> = {
 /** The kinds that are in no backup, by the start of the id. */
 export const LEFT_KINDS: Record<string, string> = { rev: 'the mark of the last change, of this browser alone', key: 'which request was answered already', by: SAMPLE, '~restoring': 'what a restore has put down so far', '~clock': 'a copy of a column of its telemetry, made again when it is asked for (WEB-195)', '~tele': 'with its lap', '~trace': 'with its lap' }
 /** The names in localStorage that are in no backup. */
-export const LEFT_SETTINGS: Record<string, string> = { 'pacer.hi': 'that the first-visit card was seen here: another browser may show it once more', 'pacer.pictures': 'which two pictures Home opened with, to have them ready: found again at the next visit', 'pacer.watch': 'how Watch is looked at: of this device', 'pacer.places': "whether others' comments come up over a playing lap here: this browser's own view", 'pacer.compare.view': 'how two videos stand: chosen again in a press', 'pacer.compare.channels': "Compare's charts: chosen again in a press", 'pacer.compare.axis': "Compare's charts by distance or time: chosen again in a press", 'pacer.compare.recent': 'the last comparisons, a list of links', 'pacer.sampleWorld': "when this browser first showed the sample's newest laps: nothing of the user's, and a clock of its own", 'pacer.recent': 'how many recordings there are: counted anew', 'pacer.export-studio': "the Export dialog's last choices: made again in a press", 'pacer.backup': 'when the last backup was made: the file says when it was', 'pacer.analysis-draft': 'a comparison not posted yet: of this tab' }
+export const LEFT_SETTINGS: Record<string, string> = { 'pacer.compare.films': 'marks put by hand on a video without telemetry: they name a file of this device, which no backup has', 'pacer.hi': 'that the first-visit card was seen here: another browser may show it once more', 'pacer.pictures': 'which two pictures Home opened with, to have them ready: found again at the next visit', 'pacer.watch': 'how Watch is looked at: of this device', 'pacer.places': "whether others' comments come up over a playing lap here: this browser's own view", 'pacer.compare.view': 'how two videos stand: chosen again in a press', 'pacer.compare.channels': "Compare's charts: chosen again in a press", 'pacer.compare.axis': "Compare's charts by distance or time: chosen again in a press", 'pacer.compare.recent': 'the last comparisons, a list of links', 'pacer.sampleWorld': "when this browser first showed the sample's newest laps: nothing of the user's, and a clock of its own", 'pacer.recent': 'how many recordings there are: counted anew', 'pacer.export-studio': "the Export dialog's last choices: made again in a press", 'pacer.backup': 'when the last backup was made: the file says when it was', 'pacer.analysis-draft': 'a comparison not posted yet: of this tab' }
 /** Here only to be held against the types: every field of `Rec`. */
 export const ALL: Record<Field, 1> = { id: 1, user: 1, post: 1, track: 1, by: 1, comment: 1, gone: 1, at: 1, telemetry: 1, trace: 1, clock: 1, key: 1, of: 1, report: 1, privacy: 1, since: 1, savedAt: 1, goal: 1, club: 1, spans: 1, challenge: 1, on: 1, rev: 1, log: 1, circuit: 1 }
 

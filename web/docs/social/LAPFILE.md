@@ -3,7 +3,7 @@
 One shared lap, or one shared session, in one file: a person saves it from the lap's page and sends it however they
 like, and a friend drops it on their own Pacer. No server takes part. The code: `lapFile.ts` (its own lazy
 chunk) reads and writes, `friends/SendFriend.tsx` is the sheet that makes one, `openFile.ts` (in the navigation's chunk) takes the drop.
-Version 1.3 (a talk and its sound, WEB-252), 2026-12-24.
+Version 1.5 (a sender who is no driver of it, WEB-287; 1.4: what the lap was driven with, WEB-283; 1.3: a talk and its sound, WEB-252), 2026-12-24.
 
 ## The bytes
 
@@ -13,7 +13,7 @@ Little endian. No compression: the text is some 50 KB beside a clip that is comp
 |---|---|---|
 | 0 | 8 | `PACERLAP`, ASCII |
 | 8 | 2 | major version, 1. A reader refuses a greater one |
-| 10 | 2 | minor version, 3. A reader ignores it: what it adds can be passed over |
+| 10 | 2 | minor version, 4. A reader ignores it: what it adds can be passed over |
 | 12 | 4 | N, the length of the text; at most 1 MiB |
 | 16 | N | the text: one JSON object, UTF-8 |
 | 16 + N | | the parts, one after the other in the order the text lists them, nothing between or after |
@@ -47,6 +47,7 @@ milliseconds.
 | `telemetry`? | the same columns in full, and `g`? (`across`, `along`, `source`) | at most 4001 samples; at the trace's samples it is the trace |
 | `sectorsS` | the thirds | for other readers: worked out again from `trace` here |
 | `session`? | `bestN`, `laps` of `n`, `timeS`, `sectorsS`?, `off`? | at most 500 laps; lap `bestN` has the lap's own time |
+| `setup`? (1.4) | `kartType`?, `tyres`? (`n`, `of`), `weightKg`? | `kartType`: Four-stroke, Two-stroke, Gearbox or Electric; `n`: whole, 0 to 9999, `of`: sessions or laps; the weight of kart and driver: 40 to 3000. Another word for a kart or a unit is a newer version's, and that part is passed over; any other wrong thing refuses the file |
 | `clip`? | `bytes`, `width`, `height`, `durationS`, `fps`?, `t` | there exactly when the part is; `t` has one time per sample of `trace` |
 
 **Not in it**, as in any shared lap (WEB-98.8, WEB-100.4): latitude or longitude, the recording's file name, when it was recorded,
@@ -54,8 +55,9 @@ the camera, the post's id, its likes and comments. The edge case `lapfile-privac
 that does not promise is in [BACKEND.md](BACKEND.md), "What a post contains": the outline can be recognised, the track's name says what
 the user typed, and the video shows what the camera saw. A session's lap order is in it, no time of day. The clip's own
 clock, which says when the clip was made, is set to 0 in the file (WEB-235). The corners are not in it either: they come from the outline on every reader.
+The weight is in it only when its switch on the sheet was turned on, which it never is by itself; whom its driver shows it to is never in it, and a friend's weight is not handed on (WEB-283).
 
-## The letter (1.1 to 1.3)
+## The letter (1.1 to 1.5)
 
 What one friend tells another beside the lap. All of it is optional; a reader of 1.0 passes over it. Code: `friends/letter.ts`.
 
@@ -64,15 +66,40 @@ What one friend tells another beside the lap. All of it is optional; a reader of
 | `note` | | at most 500 characters |
 | `drivenOn`? | `2026-12-20` | a real day; written only when its box is ticked |
 | `answers`? | the id of the lap this one answers | the form of an id out of a file |
+| `from`? (1.5) | `handle`, `name`, `avatarSeed` of who sends it, written only where that is not the lap's driver: a coach, with two friends' laps | held as a lap's `author`. The page says it is from them. With it every lap of `others` is taken in as in a file of its own: a file that claims a driver's lap could do so before, one lap at a time. An older reader passes over it and shows the first lap as sent by its driver |
 | `others` | further `SharedLap`s: the lap it was compared with, its sender's own; or a lap the reader sent, going back. Anybody else's is passed over, unless that lap is here already (WEB-235) | at most 3, each checked as the lap is; no `clip` in them |
 | `clip`? (1.2) | the figures of `clip-1`, the video of the first of `others`, as the lap's own `clip` | there exactly when the part is; checked as the lap's own, before anything is kept. Written for the sender's own second lap alone, and kept only for that: another driver's lap never takes a video from somebody else |
 | `analysis`? | `title`, `text`, `a`, `b` (which laps of the file), `notes` with drawings | title 80, text 280; places on the lap; drawings as `analyses` checks them |
 | `analysis.talk`? (1.3) | what was done with the player during a talk, `ms` long: `first`, `events`, `ink`, `words`, `sound`? (`talk/clock.ts`) | at most a minute and 900 events; every field in its range or the file is refused (`readTalk`). `sound` is there exactly when the part is |
+| `exchange`? (1.5) | what was said before: "The exchange" below | `friends/exchange.ts` |
 
 `sharedAt` is the day of sending (UTC midnight), not the minute. A sample driver's lap is never put in a file; a lap another friend sent only where
 the user turns that on.
 
-**Opened**, one file lands in the Compare studio: the lap against the reader's own best there, shared or not. Files of several friends of one track
+### The exchange (1.5)
+
+There is no server: the conversation is the file. A reply carries what was said so far, and the one it goes to answers with one more file.
+
+| field | | held to |
+|---|---|---|
+| `id` | `x-` and 32 hex digits: the talk. It stays from file to file | the form |
+| `turn` | `t-` and 32 hex digits: what this file itself says, in the letter's own `note` and `analysis`, so that an older reader shows it | the form; not one of `turns` |
+| `people` | who is in it, as `from`: who sends the file, whoever spoke in `turns`, whom the file is for, and the driver of the other lap where that lap is in it. Nobody else (WEB-298) | at most 8 |
+| `turns` | what was said before, the oldest first: `id`, `by` (a place in `people`), `at` (the day), `note`, `lap`? (a place in the file), `analysis`? (as the letter's), `voice`? (1 to 3: its sound is the part `talk-1` to `talk-3`), `more`? | at most 12; a sound exactly where its part is |
+
+- **Bounded.** The turns take at most 240 kB of the text, less where the laps take more: the oldest talks and drawings go first, then the oldest turns. The newest three
+  voices go along. At most four laps in all: a turn whose laps have no room is there in words.
+- **A newer app's fields** of a turn are kept as text in `more` (at most 2000 characters), never shown or run, and handed on with it.
+- **Nobody rewrites.** A turn that is here already is never said anew by a file. One in the reader's own name that this browser did not send is shown under that name, not as "You".
+- **Whose words travel.** The turns go along by themselves only when everybody the file is for is in the talk already. Otherwise the sheet lists them and
+  the sender turns them on; the file then begins a talk of its own, under a new `id`.
+- **Blocked.** What somebody the reader blocked said is neither shown nor handed on, and they are not among `people` (WEB-298). It is kept, and is there again once
+  they are unblocked.
+- A file with no `exchange` is a first turn; its names are made of the lap's id and what is said with it.
+
+Opened, a file with turns, or with `from`, lands on `#/talk/<id>`: turn by turn, then "Your turn". Kept in `friend-talks` (`friends/talks.ts`).
+
+**Opened**, any other file lands in the Compare studio: the lap against the reader's own best there, shared or not. Files of several friends of one track
 opened together land on that track's board (`#/friends/<track>`). The letter is kept beside the lap and goes with it.
 
 ## Reading one

@@ -46,7 +46,7 @@ function differ(how: Exclude<Layouts, 'same'>, a: Side, b: Side): string {
   return `These two laps are of two different layouts: ${m === n ? `both ${m} round, by another line` : `${m} round, and ${n}`}. There is no Δ between them, and their lap times don't compare.`
 }
 
-const Row = ({ k, on, pick }: { k: Kept; on: boolean; pick: () => void }) => <SheetRow icon={<span class="mine-art"><Poster rec={k.rec} foot={0} /></span>} title={titleOf(k)} line={`${k.rec.track ?? 'Unknown track'} · ${lapTime(k.rec.fastestS)}`} on={on} onClick={pick} />
+const Row = ({ k, on, pick }: { k: Kept; on: boolean; pick: () => void }) => <SheetRow icon={<span class="mine-art"><Poster rec={k.rec} foot={0} /></span>} title={titleOf(k)} line={`${k.rec.track ?? 'My track'} · ${lapTime(k.rec.fastestS)}`} on={on} onClick={pick} />
 /** Of one's recordings, by layout where one stands already: a sheet. */
 function pickRecording(title: string, all: Kept[], same: Set<string> | null, now: string, on: (at: string) => void): void {
   const near = same ? all.filter((k) => same.has(k.token)) : all, far = same ? all.filter((k) => !same.has(k.token)) : []
@@ -68,7 +68,7 @@ function Pick(props: { legend: string; which: 'a' | 'b'; all: Kept[]; same: Set<
       <LapTime s={side.lap.timeS} size="l" />
       <div>
         <button type="button" class="mine-pick" aria-label={`${legend}: recording, ${titleOf(side.k)}`} onClick={() => pickRecording(legend, props.all, props.same, side.k.token, props.on)}>{titleOf(side.k)}<Icon name="caret-down" size={16} /></button>
-        <p class="k-meta">{side.k.rec.track ?? 'Unknown track'}, {metres(side.tele.lengthM)}</p>
+        <p class="k-meta">{side.k.rec.track ?? 'My track'}, {metres(side.tele.lengthM)}</p>
       </div>
       <Chip label={`${legend}: lap ${side.lap.n}`} onClick={() => pickLap(legend, side, props.on)}>Lap {side.lap.n}<Icon name="caret-down" size={16} /></Chip>
     </div>
@@ -101,11 +101,12 @@ export default function MineCompare(props: { a: string | null; b: string | null 
 
   if (list.error || pair.error) return <Failed line={(list.error ?? pair.error)!} retry={list.error ? list.retry : pair.retry} />
   if (!all || !d) return <div class="soc-study" aria-busy="true" aria-label="Loading the laps"><div class="soc-skel head" /><div class="soc-skel map" /></div>
-  const top = (end: ComponentChildren) => <header class="mine-head"><a class="k-icon-btn" href="#/library" aria-label="Back to the library"><Icon name="arrow-left" /></a><Heading title="My two laps" />{end}</header>
+  const top = (end: ComponentChildren) => <header class="k-top"><a class="k-icon-btn" href="#/library" aria-label="Back to the library"><Icon name="arrow-left" /></a><Heading title="My two laps" />{end}</header>
   if (!d.a) {
     return (
       <article class="mine">{top(null)}
-        <Empty title="Not in this library" line="Open that recording once, or pick another." icon="folder-open" action={{ label: 'Library', href: '#/library' }} /></article>
+        {props.a ? <Empty title="Not in this library" line="Open that recording once, or pick another." icon="folder-open" action={{ label: 'Library', href: '#/library' }} />
+        : <Empty title="Pick two laps" line="Choose two of your own laps, or one of yours and a friend's." icon="square-split-horizontal" action={{ label: 'Compare laps', href: '#/compare' }} />}</article>
     )
   }
   const { a, b, how } = d, go = (x: string, y: string | null) => { history.replaceState(null, '', to.mine(x, y)); dispatchEvent(new HashChangeEvent('hashchange')) }

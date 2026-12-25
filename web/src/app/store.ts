@@ -45,6 +45,8 @@ export interface AppState {
   late?: number
   /** WEB-54: bumped when Session.sectorLines or its SECTORS / SPLITS tables change, in place. */
   sectorsRev?: number
+  /** WEB-308: the track here that `s` was driven on, by its line, where the recording has no name for it. To be read, and no more: its start line stays a guess. */
+  place?: { s: Session; name: string }
 }
 
 let state: AppState = { session: null, files: [], selectedLapN: null, scan: null, error: null }
@@ -113,3 +115,5 @@ export function setRef(n: number | null): void {
   const ok = lap?.valid && n !== s.selectedLapN && n !== pickedRef(s)
   store.set({ refLapN: ok ? n : null })
 }
+/** What the track of a recording is called: by itself, or by the friend's file or the shared lap that names it (findPlace.ts). */
+export const usePlace = (s: Session | null | undefined): string => { const at = useStore((x) => (x.place && x.place.s === s ? x.place.name : null)); return s?.track.name ?? at ?? 'My track' }

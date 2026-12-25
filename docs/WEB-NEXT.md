@@ -40,3 +40,18 @@ The research, one file a subject, is the spec: [design](../web/docs/next/design.
 
 A package runs type checking, the build and the calculation check, and looks at its own screens. The 242 browser cases
 describe the old pages; a small smoke set replaces them after wave 2. Budgets are measured by the merger, not by packages.
+
+## Where it stands (2026-12-25, after WEB-311)
+
+Waves 1 to 3 are built. A review of the app as a racer, a friend and a coach then found that comparing with the sample drivers worked and
+the path between two real people broke; WEB-281 to 311 are about that path and about what drivers of other tools ask for.
+
+Open, in order of worth:
+
+1. **Real people and devices**: a friend's real recording, a real phone, Safari, a microphone, a logger's own export.
+2. **Accounts and sending without files.** Needs the owner to lift "nothing leaves the machine" first: `web/docs/social/BACKEND.md`.
+3. Similar corners at other tracks; two recordings of one race on GPS time; a joint live review (needs 2). Evidence for each is thin.
+4. A separate video for a logger's laps. Posts by two drivers together: consent cannot be asked for without 2.
+5. Room in the first load and in Compare: both sizes are at their limit, so the next feature there has to load later.
+
+Measured and not taken: stepping both films frame by frame through WebCodecs (WEB-271): worth another look only for paused stepping.

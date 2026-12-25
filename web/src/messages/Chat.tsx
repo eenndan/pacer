@@ -14,6 +14,7 @@ import { to } from '../social/routes'
 import { NoRoom, dropDraft } from '../talk/keep'
 import { talkHref } from '../talk/live'
 import { lineOf } from '../social/ui'
+import { and, byFile } from '../friends/names'
 import { Bubble } from './Bubble'
 import { Composer, type ComposerHandle, type Draft } from './Composer'
 import { Faces, first, nameOf } from './faces'
@@ -130,6 +131,8 @@ export default function Chat(props: { id: string }) {
       </div>
       {t?.request ? (
         <div class="ms-ask"><p class="k-body"><b>{name}</b> wants to write to you.</p><div><button type="button" class="k-btn" onClick={() => void answerRequest(id, false).then(() => { location.hash = to.messages() })}>Delete</button><button type="button" class="k-btn primary" onClick={() => void answerRequest(id, true)}>Accept</button></div></div>
+      ) : t?.people.length && t.people.every(byFile) ? (
+        <div class="ms-ask"><p class="k-body"><b>{and(t.people.map((u) => u.name))}</b> came in a lap file. Nothing written here reached them.</p><div><button type="button" class="k-btn primary" onClick={(e) => { const from = e.currentTarget; void import('../friends/SendFriend').then((m) => m.sendMine(from, t.people[0]!)).catch((x) => toast(lineOf(x), { bad: true })) }}>Send my lap as a file</button></div></div>
       ) : t ? <Composer key={id} thread={id} people={t.people} name={name} onSend={(d) => void post(d)} handle={say} said={(m) => by.get(m)} /> : null}
     </section>
   )

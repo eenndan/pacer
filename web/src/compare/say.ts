@@ -5,7 +5,7 @@
 
 import { U, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
-import { SPREAD, thirdOf } from './spread'
+import { SPREAD, inRun, runName, runsOf, thirdOf } from './spread'
 import { slotLevel } from './level'
 import { type CompareAnswer, type CornerCard, LEVEL_MS as LEVEL_SPEED, LEVEL_S, type Span, partLevel, sumLevel } from './types'
 
@@ -13,7 +13,8 @@ export const LEVEL = Math.round(1000 * LEVEL_S)   // ms: no two laps are told ap
 /** Under this many ms the two lap times are level. */
 export const lapMs = (a: Pick<CompareAnswer, 'asks'>, i = 0, j = 1): number => Math.round(1000 * slotLevel(a, i, j))
 /** Two brake points nearer than this are about the same place: 1.5 fixes of a 10 Hz GPS at the speed they begin at. */
-const BRAKE_M = 3, BRAKE_S = 0.15
+export const BRAKE_M = 3
+const BRAKE_S = 0.15
 const SHARE = 0.6, MOST = 3      // the fewest corners that hold this much of what the corners lose, no more than three
 
 /** One name to a slot; a slot called "You" gets its verbs. `alike`: same class and conditions, so that a difference may be called lost. */
@@ -117,27 +118,30 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0 }: Who): strin
   if (focus === ref) return []
   const LEVEL = lapMs(a, focus, ref)
   const me = names[focus]!, them = names[ref]!, gap = gapOf(a, focus, ref), out: string[] = []
-  const { lose, gain, blind } = lossesOf(a, focus, ref), corners = lose.filter((r) => r.corner), inCorners = corners.reduce((s, r) => s + r.lossMs, 0)
+  const { lose, gain, blind } = lossesOf(a, focus, ref), corners = lose.filter((r) => r.corner)
   const ways = a.parts.reduce((s, p, k) => s + (p.corner || blind.some((b) => b.part === k) ? 0 : lossAt(a, k, focus, ref)), 0)
   if (!gap) out.push('The two laps are equally quick.')
   else if (Math.abs(gap) < LEVEL) out.push(`The two laps are level: ${s3(gap)} apart.`)
   else out.push(`${cap(me)} ${is(me)} ${s3(gap)} ${gap > 0 ? 'slower' : 'quicker'} than ${mid(them)}.`)
 
-  const top: Loss[] = []
+  // Several parts together, where none has it alone (WEB-290): said beside the corners, and a corner in one is not said twice.
+  const runs = runsOf(a, focus, ref).filter((r) => r.ms > 0), alone = corners.filter((r) => !runs.some((x) => inRun(x, r.part))), all: { name: string; lossMs: number }[] = [...alone, ...runs.map((r) => ({ name: runName(r), lossMs: r.ms }))].sort((p, q) => q.lossMs - p.lossMs)
+  const told = all.reduce((s, r) => s + r.lossMs, 0), top: typeof all = []
   let ms = 0
-  for (const r of corners) if (top.length < MOST && ms < SHARE * inCorners) { top.push(r); ms += r.lossMs }
+  for (const r of all) if (top.length < MOST && ms < SHARE * told) { top.push(r); ms += r.lossMs }
   const where = list(top.map((r) => r.name)), behind = gap >= LEVEL
-  let named = top
+  const rest = behind && runs.length && ms < 0.7 * gap && top.length === all.length ? ', the rest spread over the lap' : ''
+  let named = top.some((r) => !corners.includes(r as Loss)) ? [] : corners.filter((r) => top.includes(r))
   const together = sumLevel(a, 'ways', focus, ref), straights = (by: number, of: number) => `${by >= of ? 'All' : by > of / 2 ? 'Most' : s2(by)} of it is on the straights, the braking included.`
-  if (behind && ways > inCorners && ways >= together) {
+  if (behind && ways > told && ways >= together) {
     out.push(a.corners.length ? straights(ways, gap) : '')
     named = []
-  } else if (top.length && behind) out.push(ms <= gap ? `${s2(ms)} of it is in ${where}.` : `${cap(me)} ${does(me, 'lose')} ${s2(ms)} in ${where}, and ${does(me, 'win')} ${s2(ms - gap)} back elsewhere.`)
+  } else if (top.length && behind) out.push(ms <= gap ? `${s2(ms)} of it is in ${where}${rest}.` : `${cap(me)} ${does(me, 'lose')} ${s2(ms)} in ${where}, and ${does(me, 'win')} ${s2(ms - gap)} back elsewhere.`)
   else if (top.length) out.push(`${cap(me)} still ${does(me, 'lose')} ${s2(ms)} in ${where}.`)
   else if (Math.abs(gap) >= LEVEL && a.corners.length && (behind || !gain.some((r) => r.corner))) {
     // Level in every corner, and not over the lap: it adds up.
-    const way = (behind ? lose : gain)[0], third = thirdOf(a, focus, ref)
-    out.push(-ways >= together && !behind ? straights(-ways, -gap) : way ? `${s2(way.lossMs)} of it is on the way from ${way.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the')}${Math.abs(way.lossMs) < 0.7 * Math.abs(gap) ? ', the rest spread over the lap' : ''}.`
+    const way = (behind ? lose : gain)[0], run = behind ? undefined : runsOf(a, focus, ref).filter((r) => r.ms < 0).sort((p, q) => p.ms - q.ms)[0], third = thirdOf(a, focus, ref)
+    out.push(-ways >= together && !behind ? straights(-ways, -gap) : run && -run.ms <= -gap ? `${s2(run.ms)} of it is in ${runName(run)}${run.ms > 0.7 * gap ? ', the rest spread over the lap' : ''}.` : way ? `${s2(way.lossMs)} of it is on the way from ${way.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the')}${Math.abs(way.lossMs) < 0.7 * Math.abs(gap) ? ', the rest spread over the lap' : ''}.`
       : third ? `Most of it is in the ${third} third of the lap.` : `${SPREAD}.`)
   }
 
@@ -153,7 +157,7 @@ export function partSays(a: CompareAnswer, part: number, { names, focus, ref = 0
   if ([focus, ref].some((i) => over(a.spans[i]!.holes, p.from, p.to))) return `${p.name}: no GPS here on one of the laps, so its time is not known.`
   if (Math.abs(ms) < partLevel(p, focus, ref)) return `${p.name}: level, ${s2(ms)} apart.`
   const [q, s] = ms > 0 ? [ref, focus] : [focus, ref], quick = names[q]!
-  const lead = ms > 0 && alike ? `${p.name}: ${s2(ms)} lost.` : `${p.name}: ${mid(quick)} ${is(quick)} ${s2(ms)} quicker.`
+  const lead = ms > 0 && alike ? `${p.name}: ${mid(me)} ${does(me, 'lose')} ${s2(ms)}.` : `${p.name}: ${mid(quick)} ${is(quick)} ${s2(ms)} quicker.`
   const what = c ? shared(a, [c], q, s, quick) : []
   return what.length ? `${lead} ${cap(ms > 0 ? them : me)} ${what.join(' and ')}.` : lead
 }

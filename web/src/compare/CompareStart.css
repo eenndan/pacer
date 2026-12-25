@@ -1,4 +1,5 @@
-.cv { display: flex; flex-direction: column; gap: var(--s6); } .cv-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.cv { display: flex; flex-direction: column; gap: var(--s6); padding-top: 0; }
+.cv-do { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }
 .cv h2 { margin-bottom: var(--s3); } .cv h1 { display: flex; align-items: center; gap: var(--s3); } .cv h1:focus { outline: none; }
 .cv-card { display: block; min-width: 0; color: var(--fg); text-decoration: none !important; } .cv-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s5) var(--s4); }
 .cv-pic { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; color: #fff; transition: transform var(--d-3) var(--glide); isolation: isolate; } .big > .cv-pic { aspect-ratio: 3 / 1; min-height: 300px; width: 100%; }
@@ -15,7 +16,7 @@
 .cv-gap { position: absolute; left: 50%; top: 50%; translate: -50% -50%; background: #0b0b0de6 !important; box-shadow: 0 6px 24px #000a; }
 .cv-foot { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); padding: var(--s2) 2px 0; } .cv-foot b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 650; } .cv-foot small { color: var(--fg-2); font-size: 13px; }
 @media (max-width: 767px) {
-  .cv { gap: var(--s5); padding-top: var(--s4); } .big > .cv-pic { aspect-ratio: 5 / 4; min-height: 0; } .cv-hero .cv-card, .cv-hero .cv-pic { border-radius: 0; } .cv-hero > .cv-card { margin-inline: calc(-1 * var(--gutter)); } .cv-hero .cv-foot { padding-inline: var(--gutter); }
+  .cv { gap: var(--s5); } .k-top:has(> .cv-do > a) { flex-wrap: wrap; } .k-top > .cv-do:has(> a) { flex: 1 0 100%; justify-content: flex-start; } .big > .cv-pic { aspect-ratio: 5 / 4; min-height: 0; } .cv-hero .cv-card, .cv-hero .cv-pic { border-radius: 0; } .cv-hero > .cv-card { margin-inline: calc(-1 * var(--gutter)); } .cv-hero .cv-foot { padding-inline: var(--gutter); }
   .cv-strip { display: flex; gap: var(--s3); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); } .cv-strip > .cv-card { flex: 0 0 78%; scroll-snap-align: start; }
 }
 @media (prefers-reduced-motion: reduce) { .cv-half > *, .cv-pic { transition: none; } }

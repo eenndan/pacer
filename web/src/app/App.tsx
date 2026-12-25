@@ -2,6 +2,7 @@
 // (WEB-209; before, most of it lay in closed panels under the page). On a phone the video stays on top and the map with the
 // chart is a tab too. The map, chart, video and export come from other packages and arrive as slots (boot.ts).
 
+import { TEXT } from '../kit/textSize'
 import { gently } from '../kit/theme'
 import type { ComponentChildren, VNode } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
@@ -145,7 +146,7 @@ function Main(props: AppProps & { session: Session }) {
     const el = box.current!
     applySizes(el)
     // by the room there is, not the window's width: the rail beside the page opens and closes
-    const fit = (): void => void el.toggleAttribute('data-stacked', el.clientWidth < 1230)
+    const fit = (): void => void el.toggleAttribute('data-stacked', el.clientWidth < 1230 * TEXT)
     const ro = new ResizeObserver(fit)
     fit()
     ro.observe(el)
@@ -239,6 +240,7 @@ export function App(props: AppProps) {
       {session?.videoOnly ? (
         <div class="notice video-only-line">
           <span>{session.notice}</span>
+          <a class="act" href="#/compare?video">Line it up with a lap</a>
           <button type="button" class="again" onClick={() => location.reload()}>
             Choose another file
           </button>

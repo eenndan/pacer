@@ -22,18 +22,22 @@ import { CollectionCard } from './CollectionList'
 import type { LapPost, UserProfile } from './contracts'
 import { nearest, type Apart } from './discover'
 import { openEditProfile, ProfileForm } from './EditProfile'
-import { Dusk, First, hasRecordings } from './First'
+import { Dusk, First } from './First'
+import { hasRecordings } from './hasRecordings'
 import { Follow } from './Follow'
+import { byFile } from '../friends/names'
 import { standing } from './gone'
 import { More } from './grow'
 import { refreshFeed } from './kept'
 import './profile.css'
 import { to, type MeTab, type UserTab } from './routes'
-import { shareALap } from './shareFirst'
+import { shareALap } from './shareALap'
 import { Grid, Pic, Tile, Waiting } from './Tile'
 import { Failed, Heading, Later, failed, plural, useAsync } from './ui'
 
+const own1 = () => import('./OwnRecordings').then((m) => ({ default: m.OwnRecordings })), own2 = () => import('./OwnRecordings').then((m) => ({ default: m.OwnLaps }))
 const myClubs = () => import('../clubs/MyClubs')
+const friends = () => import('../friends/Mine')
 const teachers = () => import('./Teachers'), analyses = () => import('../analyses/List'), kept = () => import('../stories/Highlights'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved'), settings = () => import('./Settings')
 const GRID = [undefined, 'Laps', 'squares-four'] as const, VIDEOS = ['videos', 'Videos', 'video-camera'] as const, PROGRESS = ['progress', 'Progress', 'chart-line'] as const
 const MINE: readonly (readonly [MeTab | undefined, string, IconName])[] = [GRID, VIDEOS, PROGRESS, ['goals', 'Goals', 'flag-checkered'], ['saved', 'Saved', 'bookmark-simple']]
@@ -76,7 +80,7 @@ function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: 
         {props.best?.source ? null : <SheetRow icon={<Icon name="flag-checkered" />} title="Challenge to a duel" onClick={() => { close(); setTimeout(() => void import('../duels/DuelForm').then((m) => m.openDuelForm({ handle: user.handle })), 200) }} />}
         <SheetRow icon={<Icon name="trophy" />} title="Head to head" line="Every track you share" onClick={() => { close(); void api.me().then((me) => (location.hash = to.versus(me?.handle ?? 'you', user.handle))) }} />
         <SheetRow icon={<Icon name="chart-line" />} title="Season" onClick={() => { close(); location.hash = `${to.recap(year())}?of=${encodeURIComponent(user.handle)}` }} />
-        <SheetRow icon={<Icon name="link-simple" />} title="Copy link" onClick={() => { close(); navigator.clipboard.writeText(location.href.replace(/#.*/, to.user(user.handle))).then(() => toast('Link copied'), () => toast("The link couldn't be copied", { bad: true })) }} />
+        <SheetRow icon={<Icon name="link-simple" />} title="Copy link" onClick={() => { close(); navigator.clipboard.writeText(location.href.replace(/#.*/, to.user(user.handle))).then(() => import('./linkWords').then((m) => m.copiedUser(user)), () => toast("The link couldn't be copied", { bad: true })) }} />
         <SheetRow icon={<Icon name="eye-slash" />} title="Mute, block or report" onClick={() => { close(); setTimeout(() => void import('./Moderate').then((m) => m.openModeration(from, { user }, again)), 200) }} />
       </>
     ))
@@ -91,7 +95,7 @@ function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: 
   return (
     <div class="pf-acts">
       <Follow profile={p} set={set} />
-      <button type="button" class="k-btn small" onClick={() => void pairFor(props.apart, props.best).then((href) => { if (href) location.hash = href; else toast(`${user.name} has no lap to compare yet`) })}><Icon name="square-split-horizontal" size={18} />Compare</button>
+      <button type="button" class={`k-btn small ${byFile(user) ? 'primary' : ''}`} onClick={() => void pairFor(props.apart, props.best).then((href) => { if (href) location.hash = href; else toast(`${user.name} has no lap to compare yet`) })}><Icon name="square-split-horizontal" size={18} />Compare</button>
       {props.best?.source ? <button type="button" class="k-btn small" onClick={(e) => send(e.currentTarget)}>Send my lap</button>
         : <button type="button" class="k-btn small" onClick={() => startThread([user.handle]).then((t) => (location.hash = to.messages(t.id)), bad)}>Message</button>}
       <button type="button" class="k-btn small icon" aria-label={`More about ${user.name}`} onClick={more}><Icon name="dots-three" size={20} /></button>
@@ -120,7 +124,7 @@ function Laps(props: { laps: LapPost[]; track: string | null; clear: () => void;
       {track ? <div class="k-chips pf-by"><Chip on onClick={props.clear} label="Show every track">{props.laps.find((p) => p.track.id === track)?.track.name}<Icon name="x" size={16} /></Chip><span class="k-meta">{plural(laps.length, film ? 'video' : 'lap')}</span></div> : null}
       {laps.length ? <Grid label={film ? 'Videos' : 'Laps'}>{laps.slice(0, n).map((p) => <Tile key={p.id} post={p} />)}</Grid>
         : own && !film && !props.laps.length && !hasRecordings() ? <><First bare title="Your laps go here" line="Add a video, then share the lap you like." /><Lively /></>
-        : own ? <Empty icon={film ? 'video-camera' : 'flag-checkered'} title={film ? 'No lap with video yet' : 'Share your first lap'} action={{ label: 'Share a lap', onClick: shareALap }} />
+        : own ? <Empty icon={film ? 'video-camera' : 'flag-checkered'} title={film ? 'No lap with video yet' : 'Nothing shared yet'} action={{ label: 'Share a lap', onClick: shareALap }} />
           : <Empty icon={film ? 'video-camera' : 'flag-checkered'} title={film ? 'No videos yet' : `${props.name} has shared nothing yet`} />}
       {n < laps.length ? <More more={() => grow(n + STEP)} /> : null}
     </>
@@ -161,7 +165,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           {user.bio ? <p class="pf-bio">{user.bio}</p> : null}
           {line.length ? <p class="k-meta">{line.map((x, i) => <span key={i}>{i ? ' · ' : ''}{x === homeTrack?.name ? <a href={to.track(homeTrack!.id)}>{x}</a> : x}</span>)}</p> : null}
         </div>
-        <dl class="pf-stats">{([[stats.laps === 1 ? 'Lap' : 'Laps', stats.laps], [followers === 1 ? 'Follower' : 'Followers', followers], [stats.records === 1 ? 'Record' : 'Records', stats.records]] as const).map(([k, v]) => <div key={k}><dd>{v}</dd><dt>{k}</dt></div>)}</dl>
+        <dl class="pf-stats">{own && hasRecordings() ? <Later quiet load={own2} with={{}} /> : null}{([[own ? 'Shared' : stats.laps === 1 ? 'Lap' : 'Laps', stats.laps], [followers === 1 ? 'Follower' : 'Followers', followers], [stats.records === 1 ? 'Record' : 'Records', stats.records]] as const).filter(([k]) => !byFile(user) || !k.startsWith('Follower')).map(([k, v]) => <div key={k}><dd>{v}</dd><dt>{k}</dt></div>)}</dl>
         <div class="pf-do">{own ? <div class="pf-acts"><button type="button" class="k-btn small" onClick={() => openEditProfile(user, () => { props.onMe!(); again() })}>Edit profile</button>{all.length || hasRecordings() ? <button type="button" class="k-btn small" onClick={shareALap}><Icon name="plus" size={18} />Share a lap</button> : null}<button type="button" class="k-btn small icon" aria-label="More" onClick={mine}><Icon name="dots-three" size={20} /></button></div>
           : isMe ? <div class="pf-acts"><a class="k-btn small" href="#/me">This is you</a></div> : <Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} />}</div>
       </header>
@@ -174,6 +178,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             {tracks.map((l) => <button key={l.track.id} type="button" aria-pressed={track === l.track.id} aria-label={`${l.track.name}: best ${lapTime(l.lapTimeS)}`} onClick={() => show(l.track.id)}><span class="pf-circle"><TrackPic track={l.track} lap={l} line={l.trace} ratio="1:1" /></span><span>{l.track.name}</span></button>)}
           </div>
         ) : null}</div>
+        {own && !tab ? <Later quiet load={friends} with={{}} /> : null}
         <nav class="pf-tabs" aria-label={own ? 'My page' : `${user.name}'s page`}>
           {(own ? MINE : THEIRS).map(([t, name, icon]) => <a key={name} href={t ? `${base}?${t}` : base} aria-current={tab === t ? 'page' : undefined} aria-label={name} title={name}><Icon name={icon} size={24} fill={tab === t} /><span>{name}</span></a>)}
         </nav>
@@ -182,7 +187,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             : tab === 'goals' ? <Later key="goals" load={goals} with={{ me: user }} />
             : tab === 'saved' ? <Later key="saved" load={saved} with={{ handle: user.handle }} />
             : tab === 'collections' ? <Sets handle={user.handle} name={user.name} />
-            : laps.error ? <Failed line={laps.error} retry={laps.retry} /> : !laps.data ? <Waiting /> : <Laps key={`${tab} ${track}`} laps={all} track={track} clear={() => setTrack(null)} own={own} film={tab === 'videos'} name={user.name} />}
+            : <>{own && !tab ? <Later quiet key="own" load={own1} with={{}} /> : null}{laps.error ? <Failed line={laps.error} retry={laps.retry} /> : !laps.data ? <Waiting /> : <Laps key={`${tab} ${track}`} laps={all} track={track} clear={() => setTrack(null)} own={own} film={tab === 'videos'} name={user.name} />}</>}
         </section>
         {own && !tab && all.length ? <Later quiet key="teachers" load={teachers} with={{}} /> : null}
         {tab ? null : <Later quiet key={`analyses ${user.handle}`} load={analyses} with={{ handle: user.handle, title: 'Comparisons' }} />}</>}
@@ -203,6 +208,7 @@ export function Me(props: { tab?: MeTab }) {
     <div class="pf-new">
       <Heading title="Your profile" class="k-title" /><a class="k-icon-btn" href="#/me?privacy" aria-label="Settings"><Icon name="gear-six" size={22} /></a>
       <p class="k-meta">Kept in this browser. No password, no account.</p>
+      <Later quiet load={friends} with={{}} />
       <ProfileForm user={null} onDone={() => { me.retry(); toast('Welcome') }} />
     </div>
   )

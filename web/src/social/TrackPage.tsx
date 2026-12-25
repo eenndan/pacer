@@ -20,6 +20,7 @@ import { Chip, Empty, Segmented, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { LapTime, RankChip } from '../kit/marks'
 import { Media } from '../kit/Media'
+import { TEXT } from '../kit/textSize'
 import { FONT, colours } from '../kit/theme'
 import { api } from './api'
 import { BestOfEveryone } from './BestOf'
@@ -27,7 +28,7 @@ import { CONDITIONS, type ClassRecord, type LapPost, type Regular, type Track, t
 import { refreshFeed } from './kept'
 import { ranked } from './maths'
 import { to } from './routes'
-import { shareALap } from './shareFirst'
+import { shareALap } from './shareALap'
 import { Grid, LapArt, Tile, filmOf } from './Tile'
 import { usePoster } from '../world/WorldPoster'
 import { type BoardFilters, type BoardTab, PERIODS, boardQuery, readBoard, writeBoard } from './trackFilters'
@@ -87,7 +88,7 @@ function Rename(props: { track: Track; onDone: () => void }) {
 /** The record of a class as a line that steps down: the lap time against the date, up to now. */
 function drawSteps(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, r: ClassRecord, now: number): void {
   const steps = [...r.history].reverse(), t = steps.map((s) => s.lap.lapTimeS), from = steps[0]!.lap.createdAt, hi = t[0]!, lo = t[t.length - 1]!
-  const X = (at: number) => 8 + ((at - from) / Math.max(1, now - from)) * (w - 16), Y = (s: number) => (hi > lo ? 10 + ((hi - s) / (hi - lo)) * (h - 38) : h / 2 - 8)
+  const X = (at: number) => 8 + ((at - from) / Math.max(1, now - from)) * (w - 16), Y = (s: number) => (hi > lo ? 10 + ((hi - s) / (hi - lo)) * (h - 21 - 17 * TEXT) : h / 2 - 8)
   const ink = colours()
   ctx.lineCap = 'butt'
   ctx.strokeStyle = ink.fg3
@@ -102,7 +103,7 @@ function drawSteps(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, r: Class
     ctx.fillStyle = i === steps.length - 1 ? ink.record : ink.fg3
     ctx.fill()
   })
-  ctx.font = `500 11px ${FONT}`
+  ctx.font = `500 ${11 * TEXT}px ${FONT}`
   ctx.fillStyle = ink.fg3
   ctx.textBaseline = 'alphabetic'
   ctx.textAlign = 'left'

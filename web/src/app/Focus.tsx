@@ -5,6 +5,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { dryPrompt, MAX_ITEMS, replaceLabel, replaceOffer, reportLines, sentence, type Outcome } from '../analysis/focus'
 import { pyFixed } from '../analysis/ideal'
 import type { Session } from '../contracts'
+import { to } from '../social/routes'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
 import { look, type Look, markDry, onFocus, remove, replace } from '../store/focus'
@@ -34,7 +35,7 @@ function Tile({ s, o, kept }: { s: Session; o: Outcome; kept: boolean }) {
     <li class={`fo-tile ${o.kind}`} title={sentence(o, kept)}>
       <b>{o.label.replace(' (old numbering)', '')}</b>
       <span class="fo-big">{moved ? `${o.kind === 'improved' ? '▲ −' : '▼ +'}${f2(Math.abs(o.delta!))} s` : o.kind === 'unchanged' ? 'No change' : o.kind === 'set_here' ? was : 'No verdict'}</span>
-      <span class="fo-sub">{o.kind === 'set_here' ? 'to beat next time' : o.delta !== null ? `${f2(o.item.median)} → ${f2(o.now!.median)} s` : day ? `since ${day}` : ''}{o.delta !== null && day ? ` since ${o.then ? o.then.replace(/^your | session$/g, '') : day}` : ''}</span>
+      <span class="fo-sub">{o.kind === 'set_here' ? o.item.best === undefined ? 'your usual' : `your usual, best ${f2(o.item.best)} s` : o.delta !== null ? `${f2(o.item.median)} → ${f2(o.now!.median)} s` : day ? `since ${day}` : ''}{o.delta !== null && day ? ` since ${o.then ? o.then.replace(/^your | session$/g, '') : day}` : ''}</span>
       <button type="button" aria-label={`Take ${o.label} off your focus corners`} onClick={() => told(remove(s, o.item))}><Icon name="x" size={16} /></button>
     </li>
   )
@@ -46,7 +47,7 @@ export function Focus({ session: s, of, top }: { session: Session; of: Look | nu
   if (!v.length && r.refusal) return null
   return (
     <section class="focus" aria-label="Focus corners">
-      <h3>Focus corners{v.length ? null : <span> Pick up to {MAX_ITEMS} to work on</span>}</h3>
+      <h3>Focus corners{v.length ? <a href={to.card(s.track.name ?? '')}>Card for next time</a> : <span> Pick up to {MAX_ITEMS} to work on</span>}</h3>
       {v.length ? <ul>{v.map((o) => <Tile key={o.item.enter} s={s} o={o} kept={r.kept} />)}</ul> : null}
       {why.map((t) => <p key={t}>{t}</p>)}
       {dry || offer ? (

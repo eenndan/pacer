@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { analysis, editAnalysis, postAnalysis } from '../community/api/analyses'
 import { mayReach, reader, widest } from '../community/reader'
+import { and, friendsIn, sendWord } from '../friends/names'
 import { NOTES_MAX, type Analysis, type AnalysisNote } from '../community/types'
 import ComparePlayer, { type Mark, type Pin } from '../compare/ComparePlayer'
 import type { Drawing } from '../compare/drawing'
 import { lossesOf } from '../compare/say'
+import { runsOf } from '../compare/spread'
 import type { CompareEngine } from '../compare/types'
 import { Chip, Segmented, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -26,6 +28,7 @@ import { NoRoom, draftOf, dropDraft, keepDraft as putBack, mute, soundOf, type D
 import type { Talk } from '../talk/clock'
 import './composer.css'
 
+const asked = () => import('../friends/Asked')
 const talkBox = () => import('../talk/Kept')
 
 const TEXT_MAX = 280, TITLE_MAX = 80
@@ -36,6 +39,7 @@ const draftKey = (a: string, b: string, more: string) => `${a} ${b} ${more}`
 const readDraft = (key: string): Draft | null => { try { const k = JSON.parse(sessionStorage.getItem(DRAFT) ?? 'null') as { key: string; d: Draft } | null; return k?.key === key ? k.d : null } catch { return null } }
 const keepDraft = (key: string, d: Draft | null) => { try { if (d) sessionStorage.setItem(DRAFT, JSON.stringify({ key, d })); else sessionStorage.removeItem(DRAFT) } catch { /* no storage: the draft is on the page alone */ } }
 
+const sendIt = (id: string): Promise<unknown> => import('../friends/SendFriend').then((m) => m.sendWhat(null, { kind: 'analysis', id })).catch((e) => toast(lineOf(e), { bad: true }))
 export default function Composer(props: { q: string }) {
   const q = useMemo(() => new URLSearchParams(props.q), [props.q]), edit = q.get('edit'), answers = q.get('answers')
   // What is changed, or answered.
@@ -68,7 +72,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
   const [talk, setTalk] = useState<Talk | null>(edit?.talk ?? null), sound = useRef<() => Promise<Blob | null>>(async () => (edit ? soundOf(edit.id) : null))
   const [packed, noRoom] = useState(false), waits = useRef<Waits | null>(null)
   useEffect(() => { if (props.talkId) void draftOf(props.talkId).then((k) => { if (!k) return; waits.current = k; sound.current = async () => k.bytes ?? null; setTalk({ ...k.talk, words: d.words ?? k.talk.words }) }, console.error) }, [])
-  const title = d.title ?? first, full = d.notes.length >= NOTES_MAX
+  const filed = friendsIn([a, b]).length > 0, title = d.title ?? first, full = d.notes.length >= NOTES_MAX
   // Whether the other driver lets their laps be used so; refused before anything is written, not after.
   const refused = useAsync(async () => { const r = await reader(); return [a, b].find((p) => !mayReach(r, p.author.id, r.sample(p.author.id) ? 'everyone' : r.privacy.compare))?.author.name ?? null }, [a.id, b.id])
 
@@ -88,8 +92,9 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     else add({ ...noteAt(cmp, drawing.at), text: text.slice(0, TEXT_MAX), drawing }, !text)
   }
   useEffect(() => { const c = carried(); if (c) { drew(c.drawing, c.text); sync.current?.seek(c.drawing.at) } }, [])     // drawn in the studio
-  const losses = useMemo(() => lossesOf(cmp, LAP, REF).lose.slice(0, 4), [cmp])
-  const free = losses.filter((l) => { const p = cmp.parts[l.part]!; return !d.notes.some((n) => { const [x, y] = spanOf(cmp, n), m = (x + y) / 2; return m >= p.from && m <= p.to }) })
+  // Several parts together are one place to write about, too (WEB-290).
+  const losses = useMemo(() => [...lossesOf(cmp, LAP, REF).lose.map((l) => ({ name: l.name, lossMs: l.lossMs, from: cmp.parts[l.part]!.from, to: cmp.parts[l.part]!.to })), ...runsOf(cmp, LAP, REF).filter((r) => r.ms > 0).map((r) => ({ name: r.name, lossMs: r.ms, from: r.span[0], to: r.span[1] }))].sort((p, q) => q.lossMs - p.lossMs).slice(0, 4), [cmp])
+  const free = losses.filter((l) => !d.notes.some((n) => { const [x, y] = spanOf(cmp, n), m = (x + y) / 2; return m >= l.from && m <= l.to }))
   const marks = useMemo((): Mark[] => cmp.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })), [cmp])
   const pins = useMemo((): Pin[] => d.notes.map((n, k) => ({ id: String(k), at: spanOf(cmp, n)[0], label: `Note ${k + 1}, ${placeName(cmp, n)}` })), [d.notes])
   const drawings = useMemo(() => d.notes.flatMap((n) => n.drawing ?? []), [d.notes])
@@ -105,7 +110,8 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
       const x = edit ? await editAnalysis(edit.id, { ...body, ...(edit.talk ? { talk } : {}) }) : await postAnalysis({ ...body, a: a.id, b: b.id, ...(answers ? { answers: answers.id } : {}), ...(talk ? { talk } : {}), ...(bytes ? { sound: bytes } : {}) })
       if (props.talkId) await dropDraft(props.talkId).catch(() => {})
       keepDraft(key, null)
-      toast(edit ? 'Saved' : 'Posted')
+      const friends = friendsIn([a, b])
+      toast(edit ? 'Saved' : friends.length ? 'Kept. Only you see it.' : 'Posted', !edit && friends.length ? { ms: 8000, action: { label: sendWord([a, b]), run: () => void sendIt(x.id) } } : {})
       location.replace(to.analysis(x.id))
     } catch (err) {
       setBusy(false)
@@ -121,16 +127,17 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
 
   return (
     <form class="an-page an-compose" onSubmit={post}>
-      <header class="an-top">
+      <header class="k-top">
         <h1 class="k-title">{edit ? 'Edit analysis' : answers ? 'Answer with your lap' : 'New analysis'}</h1>
         <Segmented label="Show" options={[{ value: 'edit', label: 'Edit', icon: 'pencil-simple' }, { value: 'preview', label: 'Preview', icon: 'eye' }]} value={preview ? 'preview' : 'edit'} onChange={(v) => { setTool(null); setPreview(v === 'preview') }} />
       </header>
+      {filed ? <Later load={asked} with={{ laps: [b, a] }} quiet /> : null}
       <div class="an-cols">
         <div class="an-left">
           {preview ? <Story pair={pair} notes={d.notes} /> : (
             <>
               <ComparePlayer a={sides[0]} b={sides[1]} sync={sync} focus={1} onPlace={(f) => { place.current = f; move.current?.(f); moved(f) }} marks={marks} pins={pins} onPin={(p) => pick(Number(p.id))} drawings={drawings} onSave={drew} hotkeys />
-              <div class="an-mapbox" data-theme="dark">
+              <div class="an-mapbox">
                 <StoryMap cmp={cmp} notes={d.notes} on={d.notes.length ? on : null} close={!!note} move={move} onPick={show} tool={note ? tool : null} onMark={(mark) => { set({ mark }); setTool(null) }} label="Map: who is quicker where, and your notes" />
                 {note ? <div class="an-tools k-chips">{drawTool('arrow', 'Arrow', 'arrow-right')}{drawTool('ring', 'Ring', 'map-pin')}{note.mark ? <Chip icon="trash" onClick={() => set({ mark: undefined })}>Clear</Chip> : null}</div> : null}
                 {tool ? <p class="an-hint" role="status">{tool === 'arrow' ? 'Drag from the tail to the tip' : 'Tap the place, or drag its size'}</p> : null}
@@ -146,7 +153,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
             : edit ? null : <a class="k-btn" href={`${to.compare(b.id, a.id)}?talk`}><Icon name="microphone" size={20} />Talk over it</a>}
           <div class="an-notes-head"><h2 class="k-head">Notes <span class="k-meta">{d.notes.length} of {NOTES_MAX}</span></h2>
             <button type="button" class="k-btn small" disabled={full || preview} onClick={() => add({ ...noteAt(cmp, place.current), text: '' })}><Icon name="plus" size={18} />Note here</button></div>
-          {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => { const p = cmp.parts[l.part]!; return <Chip key={l.part} icon="plus" label={`Note at ${l.name}, ${(l.lossMs / 1000).toFixed(2)} s lost`} onClick={() => { add({ atM: p.from * b.trace.lengthM, toM: p.to * b.trace.lengthM, text: '' }); if (!preview) sync.current?.seek(p.from) }}>{l.name} <span class="an-lost">+{(l.lossMs / 1000).toFixed(2)}</span></Chip> })}</div> : null}
+          {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => <Chip key={l.name} icon="plus" label={`Note at ${l.name}, ${(l.lossMs / 1000).toFixed(2)} s lost`} onClick={() => { add({ atM: l.from * b.trace.lengthM, toM: l.to * b.trace.lengthM, text: '' }); if (!preview) sync.current?.seek(l.from) }}>{l.name} <span class="an-lost">+{(l.lossMs / 1000).toFixed(2)}</span></Chip>)}</div> : null}
           <ol class="an-notes" ref={list}>
             {d.notes.map((n, i) => (
               <li key={n.id} data-id={n.id} class={i === on ? 'on' : ''} onFocusIn={() => { if (i !== on) show(i) }}>
@@ -155,18 +162,18 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
                   {n.drawing ? <Chip icon="pencil-simple" label="Remove the drawing on the video" onClick={() => put(d.notes.map((x) => (x.id === n.id ? { ...x, drawing: undefined } : x)), n.id)}>Drawing <Icon name="x" size={14} /></Chip> : null}
                   <button type="button" class="k-icon-btn" aria-label={`Remove note ${i + 1}`} onClick={() => { const gone = d.notes; put(d.notes.filter((x) => x.id !== n.id)); pick(Math.max(0, i - 1)); toast('Note removed', { action: { label: 'Undo', run: () => change({ notes: gone }) } }) }}><Icon name="trash" size={20} /></button>
                 </div>
-                <Facts cmp={cmp} note={n} name={a.author.name} />
+                <Facts cmp={cmp} note={n} laps={[b, a]} />
                 {answers?.notes.find((o) => o.atM === n.atM)?.text ? <p class="an-quote"><b>{answers.author.name}</b> {answers.notes.find((o) => o.atM === n.atM)!.text}</p> : null}
                 <textarea rows={2} maxLength={TEXT_MAX} value={n.text} aria-label={`Note ${i + 1}, ${placeName(cmp, n)}`} placeholder={answers ? 'And on your lap?' : 'What do you see here?'} onInput={(e) => { const { value } = e.currentTarget; change({ notes: d.notes.map((x) => (x.id === n.id ? { ...x, text: value } : x)) }) }} />
               </li>
             ))}
           </ol>
           <div class="an-field"><span>Who sees it</span>
-            {can.length > 1 ? <Segmented label="Who sees it" options={can.map((v) => ({ value: v, label: WHO[v] }))} value={visibility} onChange={(v) => change({ visibility: v })} /> : <p class="k-meta"><Icon name="lock-simple" size={18} />Only you: one of the laps isn't shown to others.</p>}
+            {can.length > 1 ? <Segmented label="Who sees it" options={can.map((v) => ({ value: v, label: WHO[v] }))} value={visibility} onChange={(v) => change({ visibility: v })} /> : <p class="k-meta"><Icon name="lock-simple" size={18} />{filed ? `Only you, until you send ${and(friendsIn([a, b]).map((u) => u.name))} the file.` : "Only you: one of the laps isn't shown to others."}</p>}
             {can.length === 2 ? <p class="k-meta">One of the laps is for followers.</p> : null}</div>
           {refused.data ? <p class="an-refused" role="alert">{refused.data} doesn't take comparisons with their laps.</p> : null}
           {error ? <p class="an-refused" role="alert">{error}</p> : null}
-          <button type="submit" class="k-btn primary big wide" disabled={busy || !!refused.data}>{edit ? 'Save' : 'Post'}</button>
+          <button type="submit" class="k-btn primary big wide" disabled={busy || !!refused.data}>{edit || filed ? 'Save' : 'Post'}</button>
         </div>
       </div>
     </form>

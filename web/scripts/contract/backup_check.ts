@@ -28,15 +28,25 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
   if (got?.id !== 'circuit:Our field' || got.circuit.name !== 'Our field') fail(`a saved track with an unseen character in its name: ${JSON.stringify(got)}`)
 }
 
+// WEB-283: a field of a setup that does not hold costs itself, not the lap; a weight nobody was chosen for is its driver's alone; one of a newer build is told.
+{
+  const { lap, strange } = await import('../../src/social/backupCheck'), one = SAMPLES.lap as { post: Record<string, unknown> }, { source: _, by: __, ...own } = one.post, of = (setup: unknown) => JSON.stringify(lap({ ...one, post: { ...own, id: 'u-1', setup } })?.post.setup)
+  for (const [setup, want] of [[undefined, undefined], [null, undefined], ['x', undefined], [{ weightKg: 1e9, kartType: 'Gearbox' }, { kartType: 'Gearbox' }], [{ tyres: { n: 2, of: 'laps', x: 1 }, weightKg: '9' }, { tyres: { n: 2, of: 'laps' } }], [{ weightKg: 160 }, { weightKg: 160, weightFor: 'private' }],
+    [{ weightKg: 160, weightFor: 'all' }, { weightKg: 160, weightFor: 'private' }], [{ weightFor: 'public' }, undefined], [{ kartType: 'Hydrogen', weightKg: 160, weightFor: 'public' }, { weightKg: 160, weightFor: 'public' }]]) if (of(setup) !== JSON.stringify(want)) fail(`a setup of ${JSON.stringify(setup)} comes back as ${of(setup)}`)
+  if (!strange('lap', { ...one, post: { ...own, setup: { heightCm: 180 } } }) || strange('lap', one)) fail('a field of a setup that only a newer build knows is not told')
+}
+
 // WEB-235: a stranger may have written the file. What the community's features keep comes back whole, and anything else than that does not.
 {
   const { SHAPES, atTracks, shaped } = await import('../../src/community/shape'), at = 5, by = 'me', drawing = { v: 1, at: 0.4, holdS: 2, layers: [{ postId: 'u-1', clipS: 3, shapes: [{ k: 'pen', p: [[0.1, 0.1], [0.5, 0.5]], c: 'a', w: 0.009 }, { k: 'text', at: [0.2, 0.2], s: 'late', c: 'white' }] }] }
   const note = { atM: 5, toM: 9, id: 'n1', text: 'Later', mark: { shape: 'ring', x: 1, y: 2 }, drawing }, lap = { kind: 'lap', postId: 's1', at: { atM: 3 } }, side = { id: 'u-1', at, s: 50 }
   const talk = { v: 1, ms: 9000, first: { f: 0, playing: false, rate: 1, lock: 'place', span: [0, 1], look: { view: 'side', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'br', big: 0 }, zoom: { k: 1, x: 0, y: 0 } }, ink: [] }, events: [{ at: 5, f: 0.1, playing: true }, { at: 9, f: 0.2, ink: [0] }], ink: { ...drawing, layers: [{ ...drawing.layers[0], shapes: [drawing.layers[0]!.shapes[0]] }] }, words: 'Brake later', sound: 'audio/webm' }
   const KEPT: Record<string, object> = {
+    'session-cards': { id: 'me|our field', by, at, name: 'Our field', trackId: 'q', corners: [{ id: 'c1', n: 4, left: true, at, auto: true, words: 'Wait', pair: { vs: 's1', own: 'rec:ab.3', apex: 0.4, here: 0.41 }, base: { cid: 4, direction: 1, enter: 0.38, exit: 0.44, median: 4.2, best: 3.9, iqr: 0.1, n: 9, of: 10, fp: 'GX010001:9:5', date: '2026-06-01', startMs: 5, lapTotal: 900, rotation: 1, verified: true, degraded: false } }] },
     analyses: { id: 'an-1', by, a: 'u-1', b: 's1', title: 'C4', text: 'x', notes: [note], at, visibility: 'public', answers: 'an-2', editedAt: at, talk }, 'analysis-likes': { id: 'me|~a.1', by, of: '~a.1', at }, 'analysis-saves': { id: 'me|an-1', by, of: 'an-1', at }, 'analysis-talk': { id: 'at-1', by, of: 'an-1', text: 'Yes', at, atM: 4 },
     sets: { id: 'co-1', by, title: 'Wet', about: '', visibility: 'private', at }, 'set-items': { id: 'co-1|s1', by, set: 'co-1', post: 's1', note: 'x', at }, 'place-reactions': { id: 'me|s1|3', by, postId: 's1', atM: 80, what: 'fire', at }, reactions: { id: 'me|comment:~q.s1.2', by, of: 'comment:~q.s1.2', what: 'how', at }, 'comment-more': { id: 'c-1', by, toM: 9, vs: 's2', drawing, answered: false },
-    'friend-letters': { id: 'me|f-1', by, post: 'f-1', ref: 'f-2', at, note: 'Hi', drivenOn: '2026-12-20', answers: 'u-1', analysis: { title: 'C4', text: '', a: 'f-1', b: 'u-1', notes: [note], talk } }, 'friend-sent': { id: 'me|f-1', by, of: 'u-1' },
+    'friend-letters': { id: 'me|f-1', by, post: 'f-1', ref: 'f-2', at, note: 'Hi', drivenOn: '2026-12-20', answers: 'u-1', analysis: { title: 'C4', text: '', a: 'f-1', b: 'u-1', notes: [note], talk } }, 'friend-sent': { id: 'me|f-1', by, of: 'u-1' }, 'friend-more': { id: 'me|f-1', by, seed: 7, sentMs: 50123, out: 'saved', seen: at }, 'friend-same': { id: 'me|f:dan:Dan#7', by, as: 'f:dan:Dan' },
+    'friend-talks': { id: `me|x-${'a'.repeat(32)}`, by, at, talk: `x-${'a'.repeat(32)}`, people: [{ handle: 'anna', name: 'Anna', avatarSeed: 1 }], turns: [{ id: `t-${'b'.repeat(32)}`, by: 0, at, note: 'Hi', lap: 'f-1', analysis: { title: 'C4', text: '', a: 'f-1', b: 'u-1', notes: [note], talk }, out: 'sent', more: '{}' }] },
     stories: { id: 'st-1', by, at, poll: { ask: 'Who?', a: lap, b: { kind: 'compare', a: 's1', b: 's2' }, votes: [1, 2] } }, votes: { id: 'me|st-1', by, of: 'st-1', side: 1 }, highlights: { id: 'hl-1', by, title: 'Best', stories: ['st-1'], at },
     'review-asks': { id: 'rq-1', by, postId: 'u-1', vs: 's1', ask: 'Where?', corners: [3], people: ['s-1'], clubId: 'c', anyone: true, at, closed: true }, reviews: { id: 'rv-1', by, a: 'u-1', b: 's1', talk, of: 'rq-1', at, first: 3, summary: 'x', notes: [{ atM: 1, toM: 2, id: 'rv-1-0', kind: 'try', text: 'x', done: true }] }, 'review-marks': { id: 'me|rv-1', by, of: 'rv-1', at },
     threads: { id: 'th-1', by, people: ['s-1'], name: 'Us', at }, messages: { id: 'ms-1', by, thread: 'th-1', at, text: 'Hi', attach: { kind: 'duel', id: 'du-1' }, replyTo: 'ms-0', deleted: true }, 'thread-marks': { id: 'me|th-1', by, thread: 'th-1', seen: at, muted: true, left: at, accepted: true },
@@ -93,7 +103,7 @@ for (const [f, s] of files) {
     const name = /^['"`](.*)['"`]$/.exec(arg!)?.[1] ?? [s, ...files.map(([, t]) => t)].map((t) => new RegExp(`\\b${arg} = '(pacer[^']+)'`).exec(t)?.[1]).find(Boolean)
     if (name) kept.add(name)
     // DuelPage's: which duel's end was told of in this tab (sessionStorage). The composer's: what is typed and not sent, in this tab.
-    else if (!(f.endsWith('backup.ts') && arg === 'k') && !(f.endsWith('DuelPage.tsx') && arg === 'key') && !(f.endsWith('messages/Composer.tsx') && arg === 'KEY + id')) fail(`${f}: localStorage gets a name this check can't read: ${arg}`)
+    else if (!(f.endsWith('backup.ts') && arg === 'k') && !(f.endsWith('DuelPage.tsx') && arg === 'key') && !(f.endsWith('messages/Composer.tsx') && arg === 'KEY + id') && !(f.endsWith('CardPage.tsx') && arg === 'DRAFT + id')) fail(`${f}: localStorage gets a name this check can't read: ${arg}`)
   }
 }
 for (const n of kept) if (!(n in SETTINGS) && !(n in LEFT_SETTINGS)) fail(`${n}: in localStorage, and neither in SETTINGS (backupCheck.ts) nor in LEFT_SETTINGS (backup.ts)`)

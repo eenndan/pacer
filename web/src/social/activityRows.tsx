@@ -60,12 +60,14 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   goal: { icon: 'star', tone: 'win', shelf: 'race', own: true, text: ({ items: [i] }) => <>reached your goal at {i!.lap!.trackName}: {T(i!.lap!.lapTimeS)} beats {T(i!.targetS!)}</> },
   ending: { icon: 'clock', tone: 'race', shelf: 'race', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>are {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}, on its last day</> },
   ended: { icon: 'trophy', tone: 'win', shelf: 'race', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>finished {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}</> },
-  duel: { icon: 'lightning', tone: 'race', shelf: 'race', text: ({ items: [i] }) => (i!.text === 'accepted' ? <>accepted your duel</> : <>challenged you to a duel</>), act: (i) => ({ label: i.text ? 'Open' : 'Answer', href: opened(i) }) },
+  duel: { icon: 'lightning', tone: 'race', shelf: 'race', text: ({ items: [i] }) => (i!.text === 'accepted' ? <>accepted your duel</> : <>challenged you to a duel</>), act: (i) => ({ label: i.text ? 'Open' : 'Answer', href: opened(i), strong: !i.text }) },
   'duel-turn': { icon: 'lightning', tone: 'race', shelf: 'race', text: ({ items: [i] }) => <>drove {i!.by ? T(i!.by.lapTimeS) : 'a lap'} in your duel</>, act: (i) => ({ label: 'Your turn', href: opened(i) }) },
   'duel-ended': { icon: 'trophy', tone: 'win', shelf: 'race', text: ({ items: [i] }) => (i!.text === 'won' ? <>lost the duel to you</> : <>{RESULT[i!.text ?? ''] ?? 'and you finished your duel'}</>), act: (i) => ({ label: 'Result', href: opened(i) }) },
   'review-asked': { icon: 'eye', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>asks for your review: {said(i!)}</>, act: (i) => ({ label: 'Review', href: opened(i) }) },
   reviewed: { icon: 'check', tone: 'win', shelf: 'talk', text: ({ items: [i] }) => <>reviewed your lap: {said(i!)}</>, act: (i) => ({ label: 'Read', href: opened(i) }) },
   analysis: { icon: 'square-split-horizontal', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>posted a comparison with your lap: {said(i!)}</>, act: (i) => ({ label: 'Open', href: opened(i) }) },
+  friend: { icon: 'file-arrow-up', tone: 'race', shelf: 'race', act: (i) => (i.waits ? { label: i.text === 'answered' ? 'See it' : i.text ? 'Compare' : 'Answer', href: opened(i), strong: true } : { label: 'Compare', href: opened(i) }),
+    text: ({ items: [i] }) => { const d = i!.wasS === undefined ? 0 : i!.by!.lapTimeS - i!.wasS, at = <>{T(i!.by!.lapTimeS)} at {i!.trackName}</>; return i!.text === 'answered' ? <>answered your lap: {at}</> : i!.text ? <>is back: {at}, {isLevel(d, i!.levelS) ? 'level with' : <><b class="tnum">{Math.abs(d).toFixed(2)} s</b> {d < 0 ? 'quicker than' : 'slower than'}</>} their last lap</> : <>sent you a lap: {at}</> } },
   badge: { icon: 'medal', tone: 'win', shelf: 'race', own: true, text: ({ items: [i] }) => <>earned a badge: {i!.text}</> },
 }
 export const hrefFor = (r: Row): string => { const i = r.items[0]!, h = LOOKS[r.kind]!.href; return (h ? h(i) : opened(i)) ?? to.user(i.who.handle) }

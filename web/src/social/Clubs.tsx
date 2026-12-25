@@ -21,7 +21,7 @@ import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, t
 import { standing } from './gone'
 import { requestKey } from './kept'
 import { to } from './routes'
-import { shareALap } from './shareFirst'
+import { shareALap } from './shareALap'
 import { Failed, Heading, LapList, failed, useAsync } from './ui'
 
 /** Per track and class; which, is the address (`?track=…&class=…`). */
@@ -74,7 +74,7 @@ function OneClub(props: { id: string; q?: string }) {
   }
   if (editing) return (
     <div class="bd soc-group">
-      <header class="bd-top"><Heading title={`Edit ${club.name}`} /></header>
+      <header class="k-top"><Heading title={`Edit ${club.name}`} /></header>
       <Editing club={club} onDone={(saved) => (saved ? again(() => edit(false)).catch((e) => { edit(false); say(failed(e)) }) : edit(false))} />
     </div>
   )
@@ -105,7 +105,7 @@ function OneClub(props: { id: string; q?: string }) {
         <section aria-labelledby="cl-board"><h2 id="cl-board">Leaderboard</h2><Board club={club} me={me} q={props.q} /></section>
         <section aria-labelledby="cl-who">
           <div class="bd-top"><h2 id="cl-who">Drivers</h2>{club.member ? <button type="button" class="k-btn small" onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name="plus" size={18} />Add a friend</button> : null}</div>
-          <ul class="gr-people">{club.people.slice(0, all ? undefined : FIRST).map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">{u.vehicleClass}</span></span></a></li>)}{sent.map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">Friend, from lap files</span></span></a></li>)}</ul>
+          <ul class="gr-people">{club.people.slice(0, all ? undefined : FIRST).map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">{[u.vehicleClass, club.sample && u.id !== me?.id && 'Sample'].filter(Boolean).join(' · ')}</span></span></a></li>)}{sent.map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">Friend, from lap files</span></span></a></li>)}</ul>
           {club.people.length > FIRST && !all ? <button type="button" class="k-btn small" onClick={() => showAll(true)}>Show all {club.people.length}</button> : null}
         </section>
       </div>
@@ -127,7 +127,7 @@ function NewClub() {
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   return (
     <div class="bd soc-group">
-      <header class="bd-top"><Heading title="New club" /><p class="k-meta">Kept in this browser</p></header>
+      <header class="k-top"><Heading title="New club" /><p class="k-meta">Kept in this browser</p></header>
       {d.data ? <Form tracks={d.data} /> : <div class="soc-skel card" aria-busy="true" aria-label="Loading" />}
     </div>
   )
@@ -172,8 +172,8 @@ export function Clubs() {
   const all = useAsync(() => api.clubs(), [])
   return (
     <div class="bd soc-group">
-      <header class="bd-top"><Heading title="Clubs" /><div class="bd-acts"><a class="k-btn primary" href={to.club('new')}>New club</a></div></header>
-      {all.error ? <Failed line={all.error} retry={all.retry} /> : all.data ? all.data.length ? <ClubList list={[...all.data].sort((a, b) => Number(b.member) - Number(a.member))} /> : <Empty icon="users" title="No club yet" line="Make one for the people you drive with." /> : <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>}
+      <header class="k-top"><Heading title="Clubs" /><div class="bd-acts"><a class="k-btn primary" href={to.club('new')}>New club</a></div></header>
+      {all.error ? <Failed line={all.error} retry={all.retry} /> : all.data ? all.data.length ? <ClubList list={[...all.data].sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || Number(b.member) - Number(a.member))} /> : <Empty icon="users" title="No club yet" line="Make one for the people you drive with." /> : <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>}
     </div>
   )
 }

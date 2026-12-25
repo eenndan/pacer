@@ -6,7 +6,9 @@ import { openSend } from '../community/actions'
 import { likeAnalysis } from '../community/api/analyses'
 import type { Analysis } from '../community/types'
 import ComparePlayer from '../compare/ComparePlayer'
+import { nameOf } from '../compare/names'
 import { lossesOf, partSays, summary } from '../compare/say'
+import { runsOf } from '../compare/spread'
 import type { CompareEngine, Span } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -42,7 +44,7 @@ function Awake(props: { x: Analysis }) {
 }
 const Half = (props: { p: LapPost; slot: 0 | 1; still?: boolean }) => {
   const { p, slot } = props, drawn = usePoster(p, props.still ? '1:1' : '16:9'), poster = p.media?.posterUrl ?? drawn
-  return <span class="an-half">{poster ? <img src={poster} alt="" loading="lazy" /> : <TrackArt line={p.trace} />}<span class="an-half-who"><b><Slot slot={slot} />{p.author.name}</b><LapTime s={p.lapTimeS} size="m" /></span></span>
+  return <span class="an-half">{poster ? <img src={poster} alt="" loading="lazy" /> : <TrackArt line={p.trace} />}<span class="an-half-who"><b><Slot slot={slot} />{nameOf(p)}</b><LapTime s={p.lapTimeS} size="m" /></span></span>
 }
 
 /** Where most of it goes, in one sentence; '' until it is worked out. */
@@ -50,7 +52,7 @@ export function useFinding(x: Analysis): string {
   const [finding, find] = useState('')
   useEffect(() => {
     let off = false
-    compared(x.a, x.b).then(({ cmp }) => { const l = lossesOf(cmp, LAP, REF), top = l.lose.find((r) => r.corner) ?? l.lose[0] ?? l.gain[0]; const who = { names: [x.b.author.name, x.a.author.name], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; if (!off) find(top ? partSays(cmp, top.part, who) : summary(cmp, who)[1] ?? '') }, console.error)
+    compared(x.a, x.b).then(({ cmp }) => { const l = lossesOf(cmp, LAP, REF), top = l.lose.find((r) => r.corner) ?? (runsOf(cmp, LAP, REF).some((r) => r.ms > 0) ? undefined : l.lose[0] ?? l.gain[0]); const who = { names: [nameOf(x.b), nameOf(x.a)], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; if (!off) find(top ? partSays(cmp, top.part, who) : summary(cmp, who)[1] ?? '') }, console.error)
     return () => { off = true }
   }, [x.a.id, x.b.id])
   return finding

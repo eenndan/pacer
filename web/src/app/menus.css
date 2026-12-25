@@ -22,6 +22,7 @@
 .picker-list button.row:hover, .picker-list button.row:focus-visible { background: var(--sf3, #ffffff14); }
 .picker-list button.row[aria-pressed=true] { background: color-mix(in srgb, var(--rival, #35c8ff) 16%, transparent); }
 .picker-list .row > :nth-child(2) { font-weight: 700; font-size: 17px; letter-spacing: -.02em; } .picker-list .row > :nth-child(3) { color: var(--fg-2, var(--dim)); font-size: 13px; text-align: right; }
+.picker-of { margin: 0; padding: 10px 20px 4px; font-size: 13px; font-weight: 650; color: var(--fg-2, var(--dim)); }
 .picker-list small { color: var(--fg-2, var(--dim)); font-size: 13px; font-weight: 400; }
 .picker-foot { display: flex; gap: 8px; padding: 12px 20px 16px; } .picker-foot > * { flex: 1; justify-content: center; }
 .picker .act { --p2: var(--sf3, #ffffff24); --p3: #ffffff30; } .picker-top .act { background: none; }

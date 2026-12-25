@@ -4,6 +4,7 @@
 // drags (mouse or touch, captured) scrub along the primary lap through onScrub.
 
 import { scrubs } from '../kit/scrub'
+import { TEXT } from '../kit/textSize'
 import type { Lap, Session } from '../contracts'
 import { type LapDelta, lapDelta } from '../analysis/delta'
 import { deltaBetween, pairDelta, pairFlagged } from '../analysis/compare'
@@ -19,7 +20,7 @@ import {
   strokePolyline,
 } from './canvas'
 
-const M = { l: 38, r: 10, t: 22, b: 22 } // plot margins, CSS px
+const M = { l: 38 * TEXT, r: 10, t: 22 * TEXT, b: 22 * TEXT } // plot margins, CSS px
 const LABEL_GAP = 6 // plots_view.CORNER_LABEL_GAP_PX: the air kept between two corner labels
 const STRIP_GAP = 8 // between the speed plot and the Δ strip, CSS px
 
@@ -119,10 +120,10 @@ export class SpeedChartView {
     const d = this.delta
     if (this.compare && this.primary && this.secondary) {
       parts[0] += ` (solid) against ${nameOf(this.secondary)} (dashed)`
-      if (d && d.deltaS.length) parts.push(`Δ to ${nameOf(this.secondary)} ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
+      if (d && d.deltaS.length) parts.push(`gap to ${nameOf(this.secondary)} ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
     } else if (d && this.secondary && d.deltaS.length) {
       const best = this.secondary.n === s.summary.fastestN ? 'best' : 'lap'
-      parts.push(`Δ to ${best} (lap ${this.secondary.n}) ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
+      parts.push(`gap to ${best} (lap ${this.secondary.n}) ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
     }
     const cs = s.corners?.list ?? []
     const sg = s.stats?.sectorGuides   // WEB-55
@@ -182,25 +183,25 @@ export class SpeedChartView {
     const right = this.size.w - M.r
     const lx = px + 8 + tw > right ? px - 8 - tw : px + 8
     // WEB-38: the readout never covers a corner label — on the label row it drops just below it.
-    const hits = (y: number) => this.cornerLabels.some((b) => lx - 4 < b.r && lx + tw + 4 > b.l && y < b.b && y + 18 > b.t)
+    const hits = (y: number) => this.cornerLabels.some((b) => lx - 4 < b.r && lx + tw + 4 > b.l && y < b.b && y + 18 * TEXT > b.t)
     const ry = hits(top) ? Math.max(top, ...this.cornerLabels.map((b) => b.b)) + 2 : top
-    plate(ctx, ink, lx - 6, ry, tw + 14, 18)
+    plate(ctx, ink, lx - 6, ry, tw + 14, 18 * TEXT)
     ctx.fillStyle = ink.fg
     ctx.textBaseline = 'middle'
     ctx.textAlign = 'left'
-    figures(ctx, label, lx, ry + 9.5)
+    figures(ctx, label, lx, ry + 9.5 * TEXT)
     if (dv !== null) {
       const dy = this.dPx(dv)
       dot(dy)
       const dl = `Δ ${gap(dv)}`
       const dw = ctx.measureText(dl).width
       const dx = px + 8 + dw > right ? px - 8 - dw : px + 8
-      const ty = bottom - 18
-      plate(ctx, ink, dx - 6, ty, dw + 14, 18)
+      const ty = bottom - 18 * TEXT
+      plate(ctx, ink, dx - 6, ty, dw + 14, 18 * TEXT)
       ctx.fillStyle = this.neutral || Math.abs(dv) < 0.0005 ? ink.fg : dv > 0 ? ink.loss : ink.gain
       ctx.textBaseline = 'middle'
       ctx.textAlign = 'left'
-      figures(ctx, dl, dx, ty + 9.5)
+      figures(ctx, dl, dx, ty + 9.5 * TEXT)
     }
   }
 
@@ -278,7 +279,7 @@ export class SpeedChartView {
     const span = Math.max(1, v1 - v0), vPx = span / (room - above - below)
     this.vMin = Math.max(0, v0 - below * vPx)
     this.vMax = v1 + above * vPx
-    const vStep = niceStep(span, Math.min(5, Math.max(1, room / 30)))
+    const vStep = niceStep(span, Math.min(5, Math.max(1, room / (30 * TEXT))))
 
     const layer = makeLayer(this.size), ink = (this.ink = inkOf(this.canvas))
     const ctx = context2d(layer, dpr)
@@ -303,7 +304,7 @@ export class SpeedChartView {
       figures(ctx, String(Math.round(v)), x0 - 7, y, 'right')
     }
     const u = this.unit ?? U
-    const dStep = niceStep((this.xMax - this.xLo) * u.m, Math.max(2, Math.floor((x1 - x0) / 90)))
+    const dStep = niceStep((this.xMax - this.xLo) * u.m, Math.max(2, Math.floor((x1 - x0) / (90 * TEXT))))
     ctx.textAlign = 'center'
     ctx.textBaseline = 'top'
     const tick0 = Math.max(0, Math.ceil((this.xLo * u.m) / dStep) * dStep)
@@ -337,7 +338,7 @@ export class SpeedChartView {
         const x = Math.round(this.xPx(d * f)) + 0.5
         if (x < x0 || x > x1 + 1) return
         ctx.beginPath()
-        ctx.moveTo(x, y0 + 12)
+        ctx.moveTo(x, y0 + 12 * TEXT)
         ctx.lineTo(x, y1)
         ctx.stroke()
         const text = k ? `S${k}` : 'S/F'
@@ -367,7 +368,7 @@ export class SpeedChartView {
       for (const c of s.corners.list) {
         // The corner is a band from its start to its end, behind everything; its name stands over the apex.
         const a = Math.max(x0, this.xPx(c.startDist * f)), b = Math.min(x1, this.xPx(c.endDist * f))
-        if (b > a) { ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = ink.hair; faint(ctx, 0.7, () => ctx.fillRect(a, y0 + 12, b - a, y1 - y0 - 12)); ctx.restore() }
+        if (b > a) { ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = ink.hair; faint(ctx, 0.7, () => ctx.fillRect(a, y0 + 12 * TEXT, b - a, y1 - y0 - 12 * TEXT)); ctx.restore() }
         const x = Math.round(this.xPx(c.apexDist * f)) + 0.5
         if (x < x0 || x > x1 + 1) continue
         const text = `C${c.n}`
@@ -378,7 +379,7 @@ export class SpeedChartView {
         kept.push({ l: x - half, r: x + half, n: c.n })
         ctx.fillText(text, x, y0 - 2)
       }
-      this.cornerLabels = kept.map((k) => ({ ...k, t: y0 - 2, b: y0 + 12 }))
+      this.cornerLabels = kept.map((k) => ({ ...k, t: y0 - 2, b: y0 + 12 * TEXT }))
       // For scripts/edge-cases.mjs: the kept labels' boxes, compared for overlap at 360 px.
       this.canvas.dataset.cornerLabels = this.cornerLabels.slice(guides).map((b) => `${b.l.toFixed(1)},${b.r.toFixed(1)}`).join(' ')
     } else {
@@ -452,7 +453,7 @@ export class SpeedChartView {
       ctx.fillText(label, x, 2)
       x -= 14
       ctx.fillStyle = colour
-      ctx.fillRect(x, 7, 10, 3)
+      ctx.fillRect(x, 1.5 + 5.5 * TEXT, 10, 3)
       x -= 10
     }
   }
@@ -486,18 +487,18 @@ export class SpeedChartView {
     ctx.stroke()
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
-    const to = `Δ to ${this.secondary ? nameOf(this.secondary) : this.more.length ? nameOf(lap) : 'ideal lap'}`
-    plate(ctx, ink, x0 + 4, yt, ctx.measureText(to).width + 12, 16)
+    const to = `Gap to ${this.secondary ? nameOf(this.secondary) : this.more.length ? nameOf(lap) : 'ideal lap'}`
+    plate(ctx, ink, x0 + 4, yt, ctx.measureText(to).width + 12, 16 * TEXT)
     ctx.fillStyle = ink.fg2
-    ctx.fillText(to, x0 + 10, yt + 8.5)
+    ctx.fillText(to, x0 + 10, yt + 8.5 * TEXT)
     const end = dl.deltaS[n - 1]!
     ctx.font = BOLD
     ctx.textAlign = 'right'
     const et = gap(end)
     const ew = ctx.measureText(et).width
-    plate(ctx, ink, x1 - ew - 16, yt, ew + 14, 16)
+    plate(ctx, ink, x1 - ew - 16, yt, ew + 14, 16 * TEXT)
     ctx.fillStyle = this.neutral || !end ? ink.fg : end > 0 ? ink.loss : ink.gain
-    figures(ctx, et, x1 - 9, yt + 8.5, 'right')
+    figures(ctx, et, x1 - 9, yt + 8.5 * TEXT, 'right')
     ctx.font = FONT
   }
 

@@ -11,7 +11,7 @@
 // The window is SpeedChartView.win, as a played pass sets it (app/pass.ts): the last hand on it wins, and a pass's zoom that is taken
 // over ends on the map too. All else hangs on the view's own rebuild() and on chartMarker: nothing here runs in boot.js.
 
-import { AXIS_TIP, capNotice, capped, type Clock, clockAt, clockOf, type Curves, curveName, curves, DASH, DATUM_ALONE, datumBorn, datumLines, deltaOn, fmtClock, held, interval, MAX_LAPS, metresAt, MIN_SPAN_M, MIN_SPAN_S, NO_DATUM, onClock, place, readoutTip, secsAt, SERIES, type Stat, STAT_LABELS, STAT_SHORT, STAT_TIP, STATS, windowLine, windowStat, zoomed } from '../analysis/chartHands'
+import { AXIS_TIP, capNotice, capped, type Clock, clockAt, clockOf, type Curves, curveName, curves, DASH, DATUM_ALONE, datumLines, deltaOn, fmtClock, held, interval, MAX_LAPS, metresAt, MIN_SPAN_M, MIN_SPAN_S, onClock, place, readoutTip, secsAt, SERIES, type Stat, STAT_LABELS, STAT_SHORT, STAT_TIP, STATS, windowLine, windowStat, zoomed } from '../analysis/chartHands'
 import { DELTA_GRID_N, lapDelta, type LapDelta } from '../analysis/delta'
 import { pyFixed } from '../analysis/ideal'
 import type { Lap, Session } from '../contracts'
@@ -47,7 +47,7 @@ export function attach(s: Session): Hands | null {
   const box = el(`<div class="hands"><div class="hands-key" hidden></div><p class="hands-say"></p><div class="hands-ctl">
 <button type="button" class="hands-stat" aria-haspopup="menu" aria-label="Statistic of the part shown"><span></span><svg viewBox="0 0 256 256" aria-hidden="true"><path d="m213.7 101.7-80 80a8 8 0 0 1-11.4 0l-80-80a8 8 0 0 1 11.4-11.4L128 164.7l74.3-74.4a8 8 0 0 1 11.4 11.4Z"/></svg></button>
 <span class="hands-seg" role="radiogroup" aria-label="Chart x-axis" title="${AXIS_TIP}">${['Distance', 'Time'].map((t) => `<button type="button" role="radio">${t}</button>`).join('')}</span>
-<button type="button" class="hands-datum-btn" aria-pressed="false" aria-keyshortcuts="D" title="Drop / clear the chart datum cursor (measures the interval between the cursors) (D)">Datum</button>
+<button type="button" class="hands-datum-btn" aria-pressed="false" aria-keyshortcuts="D" title="Drop / clear the chart datum cursor (measures the interval between the cursors) (D)">Measure</button>
 <span class="hands-seg hands-zoom" role="group" aria-label="Zoom of the chart"><button type="button" aria-label="Zoom out" aria-keyshortcuts="-" title="Zoom out (−)">−</button><button type="button" aria-keyshortcuts="0" title="Show the whole lap (0 or Esc)">Whole lap</button><button type="button" aria-label="Zoom in" aria-keyshortcuts="+" title="Zoom in (+, or Ctrl or ⌘ with the wheel, or two fingers)">+</button></span></div>
 <p class="hands-datum" hidden><span></span><span></span><span></span></p><p class="hands-note" role="status"></p></div>`)
   const [key, say, ctl, dat, note] = box.children as unknown as HTMLElement[] as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement]
@@ -236,7 +236,7 @@ export function attach(s: Session): Hands | null {
     // from a place on the axis, and from a metre of the lap, to the curves' own x; a loaded reference's Δ lies along this lap's metres
     const grid = (x: number): number => (time ? x : place(k, x + o)), dx = ref && !time ? (x: number) => x + o : grid
     const refX = (): ArrayLike<number> => (time ? d!.dist.map((m) => secsAt(clock(l), m - o)) : d!.dist)
-    const words = { unit: U.speed, base: ref ? 'Δ to ref' : !v!.secondary && !v!.more.length ? 'Δ to ideal' : v!.compare ? `Δ to lap ${v!.secondary!.n}` : 'Δ to best' }
+    const words = { unit: U.speed, base: ref ? 'gap to the reference' : !v!.secondary && !v!.more.length ? 'gap to ideal' : v!.compare ? `gap to lap ${v!.secondary!.n}` : 'gap to best' }
     let speed: number | null = null, delta: number | null = null
     if (stat === 'current') {
       if (c !== null) { speed = s.speed[i!]! * U.kmh; delta = d && v!.deltaAtSample(v!.session!, l, i!) }
@@ -248,7 +248,7 @@ export function attach(s: Session): Hands | null {
     }
     // On a phone it is one line (WEB-183): the laps' table and the choice under it say the lap and the figure, and a second line that
     // came with the cursor moved the table under the finger. On a tablet a second line, in a wide font, took 18 px off the map (WEB-196).
-    if (c === null && stat === 'current' && !w && datum === null) return put(say, 'Drag along the chart to move the video')
+    if (c === null && stat === 'current' && !w && datum === null) return put(say, v?.session?.timing?.logger ? 'Drag along the chart to move the kart' : 'Drag along the chart to move the video')
     const line = windowLine(l.n, w && [fmt(w[0]), fmt(w[1])], stat, speed, delta, words)
     put(say, line.replace(/^lap \d+ · window (whole lap)?(.*) · \S+ {3}/, (_, all, part) => (all ? '' : `${part}   `)))
 
@@ -269,7 +269,7 @@ export function attach(s: Session): Hands | null {
     if (c === null) return alone(DATUM_ALONE)
     const ga = grid(along(dm)), gb = grid(along(c)), fa = fixAt(l, l.startT + timeAt(k, dm + o))
     const iv = Math.abs(dm - c) < 0.01 ? null : interval(k.x, k.speed, ga, gb, Math.abs(clockAt(k, gb) - clockAt(k, ga)), Math.abs(dm - c), s.speed[fa]! * U.kmh, s.speed[i!]! * U.kmh)
-    if (!iv) return alone(datumBorn(fmt(along(dm))))
+    if (!iv) return alone(`Measuring from ${fmt(along(dm))}: drag along the chart to the other end`)
     const lines = datumLines(iv, d && (ref ? deltaOn({ ...k, x: Float64Array.from(refX()) }, d.deltaS, dx(along(dm)), dx(along(c))) : deltaOn(k, d.deltaS, ga, gb)), `${pyFixed(iv.dd * U.m, 1)} ${U.dist}`, words)
     put(one, lines[0]); put(two, lines[1]); put(three, lines[2])
   }
@@ -438,7 +438,7 @@ export function attach(s: Session): Hands | null {
 
   const datumKey = (): void => {
     const l = v.primary, c = cursor()
-    if (datum !== null) { datum = null; read() } else if (!l || c === null) tell(NO_DATUM)
+    if (datum !== null) { datum = null; read() } else if (!l || c === null) tell('Nothing to measure from: play or drag to a place in this lap first')
     else { tell(''); dropAt(c) }
   }
   for (const x of [drop, less, more, all]) x.onmousedown = (e) => e.preventDefault() // the keyboard stays where it was

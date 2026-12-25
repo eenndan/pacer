@@ -1,8 +1,8 @@
 // Where the studio's laps come from (WEB-212): shared laps, the open recording, my library; whom to put beside a lap; and what this browser
 // remembers of the comparisons made.
 import { isSample } from '../world/poster'
-import { store as app } from '../app/store'
-import type { ChapterFile, Lap, Session } from '../contracts'
+import { store as app, type AppState } from '../app/store'
+import type { Lap, Session } from '../contracts'
 import { api } from '../social/api'
 import { clipTimes } from '../social/clips'
 import type { LapMedia, LapPost, LapTelemetry, LapTrace, Track, User } from '../social/contracts'
@@ -11,8 +11,9 @@ import { astray, layouts, shapeOf } from '../social/layouts'
 import { sectorsOf } from '../social/maths'
 import { tokenOf, trackOf } from '../social/mine'
 import { trackOfLine } from '../social/prefill'
-import { bestOfEach, friendLaps } from '../friends/letters'
+import { bestOfEach, friendLaps, lapBefore, sentLaps } from '../friends/letters'
 import type { SessionRecord } from '../store/sessions'
+import { isLevel, lapLevel } from './level'
 import type { Slot } from './store'
 const NOBODY: User = { id: 'me', handle: '', name: 'You', avatarSeed: 20, homeTrackId: null, bio: '' }
 
@@ -20,9 +21,18 @@ const urls = new WeakMap<File, string>()
 const byUrl = new Map<string, File>()
 /** The file behind the address of a lap of the open recording (WEB-238). */
 export const fileAt = (url: string): File | undefined => byUrl.get(url.split('#')[0]!)
+type Films = Pick<AppState, 'files' | 'video'>
+/** The open recording's files. The demo's film comes after its laps, once its player has nothing to do (WEB-300): who is in Compare by then, where no
+ *  player waits for it, had the demo's laps without it for good. Four seconds, and the laps go without. */
+async function filmsOf(): Promise<Films> {
+  const { demo, files, video } = app.get()
+  if (!demo || files.length) return { files, video }
+  const { film, filmed } = await import('../demo/film'), f = await Promise.race([film(), new Promise<null>((ok) => setTimeout(ok, 4000, null))])
+  return f ? filmed(f) : { files, video }
+}
 /** The open recording's own file as the lap's film (WEB-233): the lap is a stretch of it, or of it and the next one (WEB-242). */
-function filmOf(s: Session, lap: Lap, files: readonly ChapterFile[]): LapMedia | undefined {
-  const { video } = app.get(), { chapterMediaStartS: starts, chapterDurationS: durs } = s.raw
+function filmOf(s: Session, lap: Lap, { files, video }: Films): LapMedia | undefined {
+  const { chapterMediaStartS: starts, chapterDurationS: durs } = s.raw
   const k = files.findIndex((_, i) => lap.startMediaT >= starts[i]! && lap.startMediaT < starts[i]! + durs[i]!), v = video?.[k], file = files[k]?.file
   if (!file || !v) return undefined
   const over = lap.endMediaT > starts[k]! + durs[k]!, after = files[k + 1]?.file, w = video?.[k + 1]
@@ -53,18 +63,18 @@ const placed = async (all: Slot[]): Promise<Slot[]> => (await Promise.all(all.ma
 /** The open recording's timed laps: its best as its own page has it, the clean ones, quickest first, then those it leaves out of the best. On a real
  *  recording the quickest of all was one that cut the track (WEB-262). */
 export async function openSlots(only?: number): Promise<{ slots: Slot[]; trackId: string | null }> {
-  const { session: s, files } = app.get()
+  const { session: s } = app.get()
   if (!s || s.videoOnly) return { slots: [], trackId: null }
-  const [me, id] = await Promise.all([api.me(), trackOf(s)])
-  const track = { id: id ?? '', name: s.track.name ?? 'Open recording', country: '', lengthM: 0 }
+  const [me, id, films] = await Promise.all([api.me(), trackOf(s), filmsOf()])
+  const track = { id: id ?? '', name: s.track.name ?? 'My track', country: '', lengthM: 0 }
   const rank = (l: Lap): number => (l.n === s.summary.fastestN ? 0 : l.clean ? 1 : 2)
-  const slots = await placed(s.laps.filter((l) => l.valid && (!only || l.n === only)).sort((a, b) => rank(a) - rank(b) || a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now(), filmOf(s, l, files)) ?? []))
+  const slots = await placed(s.laps.filter((l) => l.valid && (!only || l.n === only)).sort((a, b) => rank(a) - rank(b) || a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now(), filmOf(s, l, films)) ?? []))
   return { trackId: id ?? (slots[0]?.post.track.id || null), slots }
 }
 /** A kept recording's lap has its film while that recording is the open one. */
 const filmIfOpen = (token: string, lap: Pick<Lap, 'n' | 'timeS'>): LapMedia | undefined => {
-  const { session: s, files } = app.get(), own = s && tokenOf(s) === token ? s.laps.find((l) => l.n === lap.n && Math.abs(l.timeS - lap.timeS) < 1e-6) : null
-  return own ? filmOf(s!, own, files) : undefined
+  const { session: s, ...films } = app.get(), own = s && tokenOf(s) === token ? s.laps.find((l) => l.n === lap.n && Math.abs(l.timeS - lap.timeS) < 1e-6) : null
+  return own ? filmOf(s!, own, films) : undefined
 }
 /** WEB-257: a recording's best lap as it is drawn here, in a record of its own (`~lib:<recording>`, some 40 KB): thirty kept Sessions of a few MB each were
  *  read for thirty laps, on Home too. Made the first time its Session is read for it, as clocks.ts has it: a copy, in no backup, good for `of` alone. */
@@ -90,7 +100,7 @@ export async function librarySlots(): Promise<Slot[]> {
       void change(['sessions', 'social'], [['sessions', id]], (r?: SessionRecord) => (r && stampOf(r) === of ? [{ store: 'social', put: made }] : [])).catch(() => {})
     }
     const { lap, tele, trace } = best
-    if (tele && trace) out.push(clothed(`rec:${k.token}.${lap.n}`, lap, tele, trace, me, { id: '', name: k.rec.track ?? 'My recording', country: '', lengthM: 0 }, drivenAt(k.rec), filmIfOpen(k.token, lap)))
+    if (tele && trace) out.push(clothed(`rec:${k.token}.${lap.n}`, lap, tele, trace, me, { id: '', name: k.rec.track ?? 'My track', country: '', lengthM: 0 }, drivenAt(k.rec), filmIfOpen(k.token, lap)))
   }
   return placed(out)
 }
@@ -123,7 +133,7 @@ export async function myBestBeside(x: Slot): Promise<Slot | null> {
 async function libraryLap(key: string): Promise<Slot | null> {
   const [token, n] = key.slice(4).split('.'), [{ kept, bestOf, drivenAt }, me] = await Promise.all([import('../social/libraryWork'), api.me()])
   const k = (await kept()).find((x) => x.token === token), s = k && (await sessionOf(k.rec)), lap = s && (s.laps.find((l) => l.n === Number(n) && l.valid) ?? bestOf(s))
-  return k && s && lap ? dressed(key, s, lap, me, { id: '', name: k.rec.track ?? 'My recording', country: '', lengthM: 0 }, drivenAt(k.rec), filmIfOpen(k.token, lap)) : null
+  return k && s && lap ? dressed(key, s, lap, me, { id: '', name: k.rec.track ?? 'My track', country: '', lengthM: 0 }, drivenAt(k.rec), filmIfOpen(k.token, lap)) : null
 }
 
 /** One lap by its name in the address, without its full telemetry yet. null: it is not here for this reader. */
@@ -148,8 +158,10 @@ export async function besides(x: Slot): Promise<[Slot, Slot] | [Slot]> {
   if (post.source) {
     const own = await myBestBeside(x)
     if (own) return [x, own]
+    const before = lapBefore(await sentLaps(), post.id)   // nor for somebody else's while there is their own one (WEB-288)
+    if (before && fits(fromPost(before.lap), x) === null) return [fromPost(before.lap), x]
   }
-  const friends = async (): Promise<Slot[]> => bestOfEach(await friendLaps(id)).filter((p) => p.author.id !== post.author.id).map(fromPost)
+  const friends = async (): Promise<Slot[]> => bestOfEach(await friendLaps(id)).filter((p) => p.id !== post.id && p.author.id !== post.author.id).map(fromPost)
   const [mine, board, all] = await Promise.all([api.myLaps(id).catch(() => []), api.leaderboard(id, { vehicleClass: post.vehicleClass }).catch(() => []), api.leaderboard(id).catch(() => [])])
   if (!post.mine) {
     const own = mine.filter((p) => p.id !== post.id), best = own.find((p) => p.vehicleClass === post.vehicleClass) ?? own[0]
@@ -202,4 +214,14 @@ export function remember(ids: string[]): void {
 export function idIn(text: string): string | null {
   const m = /#\/(?:lap|session|watch|learn|compare)\/([^/?\s]+)/.exec(text)
   try { return m ? decodeURIComponent(m[1]!) : /^[\w-]{4,80}$/.test(text.trim()) ? text.trim() : null } catch { return null }
+}
+
+/** The nearest driver truly ahead of this lap of mine whose own fits beside it: a friend who sent a lap is no line of the board, and comes before anybody
+ *  on it; then one of my class; then the nearest, whom there is most to learn from. */
+export async function aheadOf(mine: Slot): Promise<{ post: LapPost; byS: number } | null> {
+  const { post } = mine, { id } = post.track, by = (l: LapPost): number => post.lapTimeS - l.lapTimeS
+  if (!id) return null
+  const [board, friends] = await Promise.all([api.leaderboard(id).catch(() => []), friendLaps(id).catch(() => [])]), rank = (p: LapPost): number => (friends.some((f) => f.id === p.id) ? 0 : 2) + (p.vehicleClass === post.vehicleClass ? 0 : 1)
+  const one = [...friends, ...board.map((e) => e.post)].filter((p) => !p.mine && by(p) > 0 && !isLevel(by(p), lapLevel(p, post)) && fits(mine, fromPost(p)) === null).sort((a, b) => rank(a) - rank(b) || by(a) - by(b))[0]
+  return one ? { post: one, byS: by(one) } : null
 }

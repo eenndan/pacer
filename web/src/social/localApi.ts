@@ -21,7 +21,7 @@ import {
   CAPTION_MAX, COMMENTERS, MESSAGERS, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
   type ClipFigures, type Commenters, type Hidden, type LapMedia, type LapPost, type LapTelemetry, type LapTrace, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type Mention, type PostEdit, type Privacy, type ProfileDraft, type Report, type ReportKind, type ReportReason,
   type SearchResults, type ShareDraft, type SocialApi, type Track, type TrackPage, type TrackRecords, type User, type UserProfile, type Visibility,
-  RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
+  RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type LapSetup, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
   type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type Club, type ClubDraft, type ClubEdit, type ClubPage, type HiddenGroups, type LapStanding, type LapPlace, type LearnFrom,
 } from './contracts'
 import { type Gone, type Where, tellGone } from './gone'
@@ -93,6 +93,12 @@ export type KeptPost = Omit<LapPost, 'author' | 'mine' | 'track' | 'likeCount' |
 export type Tagged = [until: number, vehicleClass: VehicleClass, conditions: KeptPost['conditions']]
 /** While others could see it (WEB-111): since when, and until when. The sample drivers react in that time only. */
 type Open = [from: number, to?: number]
+/** What a lap was driven with, to a reader who is not its driver (WEB-283): the weight only where they may see it, and never whom else it is shown to. */
+const shownSetup = ({ kartType, tyres, weightKg }: LapSetup, sees: boolean): { setup?: LapSetup } => {
+  // By name: what a newer build keeps there is not this one's to show.
+  const setup = { ...(kartType ? { kartType } : {}), ...(tyres ? { tyres } : {}), ...(sees && weightKg !== undefined ? { weightKg } : {}) }
+  return Object.keys(setup).length ? { setup } : {}
+}
 /** One change of the store. */
 export interface Op { put?: Rec; add?: Rec; del?: string; edit?: [string, (was: never) => Rec] }
 /** The clip and its poster are files in OPFS (clipStore.ts); the record has their figures only. */
@@ -320,9 +326,11 @@ export class LocalApi implements SocialApi {
   private light(r: Rec): Rec {
     if (!('post' in r)) return r
     const old = !r.post.demo && this.demos?.has(r.post.id)
-    if (!r.post.trace && !old) return r
+    // The demo is nobody's lap: one that went out as the reader's own, for everyone, is theirs alone (WEB-310).
+    const apart = (old || r.post.demo) && typeof r.post.by !== 'object' && r.post.visibility !== 'private'
+    if (!r.post.trace && !old && !apart) return r
     const { trace: _, ...post } = r.post
-    return { ...r, post: { ...post, ...(old ? { demo: true as const } : {}) } }
+    return { ...r, post: { ...post, ...(old ? { demo: true as const } : {}), ...(apart ? { visibility: 'private' as const } : {}) } }
   }
 
   private *derive(held: Map<string, Rec>, rev: string | undefined): Generator<void, State> {
@@ -428,10 +436,10 @@ export class LocalApi implements SocialApi {
     }
     const aims = new Map(me ? goals.flatMap((g) => (g.lap ? [[g.lap + g.vehicleClass, g.id] as const] : [])) : [])
     const full: LapPost[] = []
-    for (const p of all) {
+    for (const { setup, ...p } of all) {
       if (long()) yield
       const who = p.author.id, to = rules.get(who)?.privacy.comments ?? 'everyone', goal = aims.size ? aims.get(p.id + p.vehicleClass) : undefined
-      full.push({ ...p, ...(who === vid && !p.source ? { mine: true } : {}), ...(this.filmed.has(p.id) ? { media: LISTED } : {}), likedByMe: has(acts.like, vid, p.id), savedByMe: has(acts.saved, vid, p.id), ...(goal ? { goal } : {}),
+      full.push({ ...p, ...(setup ? who === vid && !p.source ? { setup } : shownSetup(setup, !!p.source || sees(who, setup.weightFor ?? 'private')) : {}), ...(who === vid && !p.source ? { mine: true } : {}), ...(this.filmed.has(p.id) ? { media: LISTED } : {}), likedByMe: has(acts.like, vid, p.id), savedByMe: has(acts.saved, vid, p.id), ...(goal ? { goal } : {}),
         ...(!vid || heard(who, vid, to) ? {} : { commentsFor: to as Exclude<Commenters, 'everyone'> }),
         likeCount: p.likeCount + (liked.get(p.id) ?? 0), commentCount: talk.get(p.id) ?? 0 })
     }
@@ -1114,7 +1122,7 @@ export class LocalApi implements SocialApi {
   }
 
   async share(d: ShareDraft): Promise<LapPost> {
-    const { names, typed } = await words(), s = await this.signedIn(), whole = d.telemetry, by = this.reader === ME ? {} : { by: this.reader }
+    const { names, typed, changed } = await words(), s = await this.signedIn(), whole = d.telemetry, by = this.reader === ME ? {} : { by: this.reader }
     this.checked(d.key)
     if (!(d.lapTimeS > 0) || !traceHolds(d.trace, d.lapTimeS) || (whole && !traceHolds(whole, d.lapTimeS, true)) ||
       !VEHICLE_CLASSES.includes(d.vehicleClass) || !CONDITIONS.includes(d.conditions) || !VISIBILITIES.includes(d.visibility)) {
@@ -1122,7 +1130,7 @@ export class LocalApi implements SocialApi {
     }
     const session = d.session && sessionOf(d.session, d.lapTimeS)
     if (session === null) throw new SocialError('invalid', 'This session has no laps that can be shared.')
-    const ops: { put: Rec }[] = []
+    const setup = d.setup === undefined ? undefined : changed(undefined, d.setup, true), ops: { put: Rec }[] = []
     let track: Track | undefined
     if ('id' in d.track) {
       const { id } = d.track
@@ -1141,7 +1149,7 @@ export class LocalApi implements SocialApi {
     }
     const caption = typed(d.caption, CAPTION_MAX)
     const post: KeptPost = { id: `u-${crypto.randomUUID()}`, trackId: track.id, lapTimeS: ms(d.lapTimeS) / 1000, createdAt: Date.now(), ...by,
-      vehicleClass: d.vehicleClass, conditions: d.conditions, caption, visibility: d.visibility,
+      vehicleClass: d.vehicleClass, conditions: d.conditions, ...(setup ? { setup } : {}), caption, visibility: d.visibility,
       sectorsS: sectorsOf(d.trace), ...asked(d.trace), ...names(s, caption), ...(session ? { session } : {}), ...(d.demo ? { demo: true as const } : {}), ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
     ops.push({ put: { id: `post:${post.id}`, post } }, { put: { id: `~trace:${post.id}`, trace: d.trace } })
     if (whole) ops.push({ put: { id: `~tele:${post.id}`, telemetry: whole } })
@@ -1190,14 +1198,14 @@ export class LocalApi implements SocialApi {
     return this.ownLap(s, postId, '')
   }
 
-  async exportPost(postId: string): Promise<{ lap: SharedLap } & LapFiles> {
+  async exportPost(postId: string, withWeight = false): Promise<{ lap: SharedLap } & LapFiles> {
     const s = await this.signedIn(), p = await this.dress(this.ownLap(s, postId, 'Only its author can save a lap as a file.')), track = s.tracks.find((t) => t.id === p.track.id)!
     const { telemetry } = (await get<{ telemetry: LapTelemetry }>('social', `~tele:${postId}`).catch(() => undefined)) ?? {}
     const file = (ext: 'jpg' | 'mp4') => clipFile(postId, ext).then((h) => h.getFile()).catch(() => undefined), video = p.media?.video
     const clip = video ? await file('mp4') : undefined, poster = clip && p.media?.posterUrl ? await file('jpg') : undefined
-    const { checkLap } = await import('./lapFile')
+    const [{ checkLap }, { unweighed }] = await Promise.all([import('./lapFile'), import('./setup')])
     // Named one by one there: a field the contract does not know stays here.
-    return { lap: checkLap({ ...p, track, telemetry, sharedAt: p.createdAt, clip: clip && video }, "This lap can't go in a file"), ...(clip ? { clip } : {}), ...(poster ? { poster } : {}) }
+    return { lap: checkLap({ ...p, setup: withWeight ? p.setup : unweighed(p.setup), track, telemetry, sharedAt: p.createdAt, clip: clip && video }, "This lap can't go in a file"), ...(clip ? { clip } : {}), ...(poster ? { poster } : {}) }
   }
 
   async importPost(lap: SharedLap, files?: LapFiles): Promise<{ post: LapPost; added: boolean }> { return (await inOut()).importPost(this, lap, files) }
@@ -1207,6 +1215,13 @@ export class LocalApi implements SocialApi {
     this.ownLap(s, postId, 'Only its author can change a lap.')
     await this.keep((await words()).editPost(s, postId, d), s)
     return this.ownLap(await this.state(), postId, '')
+  }
+
+  async weighed(): Promise<number> { const s = await this.state(); return s.me ? (await words()).weighed(s).length : 0 }
+  async unweigh(): Promise<number> {
+    const s = await this.signedIn(), ops = (await words()).unweigh(s)
+    await this.keep(ops, s)
+    return ops.length
   }
 
   async setVisibility(postId: string, visibility: Visibility): Promise<LapPost> {
@@ -1255,7 +1270,7 @@ export class LocalApi implements SocialApi {
 
 /** What is decided from a look at the store and says so to `keep`: asked again as long as another tab was quicker (WEB-134). */
 for (const name of ['follow', 'mute', 'block', 'rival', 'setGoal', 'seen', 'report', 'setPrivacy', 'like', 'save', 'tryCorner', 'comment', 'editComment', 'deleteComment', 'restoreComment', 'likeComment', 'renameTrack',
-  'share', 'importPost', 'editPost', 'remove', 'removeAll', 'updateMe', 'signIn', 'makeClub', 'joinClub', 'makeChallenge', 'dropChallenge', 'editClub', 'closeClub', 'editChallenge', 'closeChallenge', 'hideGroup'] as const) {
+  'share', 'importPost', 'editPost', 'unweigh', 'remove', 'removeAll', 'updateMe', 'signIn', 'makeClub', 'joinClub', 'makeChallenge', 'dropChallenge', 'editClub', 'closeClub', 'editChallenge', 'closeChallenge', 'hideGroup'] as const) {
   const f = LocalApi.prototype[name] as (...a: unknown[]) => Promise<unknown>
   LocalApi.prototype[name] = async function (this: LocalApi, ...a: unknown[]) {
     for (let n = 0; ; n++) {

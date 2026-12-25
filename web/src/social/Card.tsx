@@ -41,7 +41,7 @@ export function turnOf(l: { x: readonly number[]; y: readonly number[] }): numbe
 export const When = (props: { at: number }) => <time dateTime={new Date(props.at).toISOString()} title={onDate(props.at)}>{ago(props.at)}</time>
 
 export function PostHead(props: { user: User; at: number; who: Who | null; mine?: boolean; more?: (from: HTMLElement) => void; line?: ComponentChildren }) {
-  const { user, who } = props, [on, set] = useState(false), offered = !!who && !props.mine && user.id !== who.me && (on || !who.follows(user.id))
+  const { user, who } = props, [on, set] = useState(false), offered = !!who && !props.mine && user.id !== who.me && !user.id.startsWith('f:') && (on || !who.follows(user.id))
   const press = () => {
     set(!on)
     follow(user.handle, !on).catch((e) => { set(on); toast(failed(e), { bad: true, ...signIn(e) }) })
@@ -101,9 +101,9 @@ function Over(props: { post: LapPost; film: boolean; note?: string }) {
   const { post } = props, h = post.honour, record = post.toRecordS === 0 || (h?.kind === 'record' && h.stands)
   return (
     <>
-      <span class="fd-top">
+      <span class={`fd-top ${post.demo && props.film ? 'low' : ''}`}>
         {record && !post.demo ? <RankChip rank="record">Record</RankChip> : h?.kind === 'best' && h.stands ? <RankChip rank="pb" /> : null}
-        {post.demo ? <span class="fd-glass">Demo</span> : null}
+        {post.demo && !props.film ? <span class="fd-glass">Demo</span> : null}
         {post.visibility === 'public' || post.source ? null : <span class="fd-glass"><Icon name="lock-simple" size={14} />{post.visibility === 'private' ? 'Only me' : 'Followers'}</span>}
         {post.source ? <span class="fd-glass"><Icon name="file-arrow-up" size={14} />From a file</span> : null}
         {props.note ? <span class="fd-glass">{props.note}</span> : null}

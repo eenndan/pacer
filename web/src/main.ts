@@ -28,6 +28,9 @@ declare global {
   }
 }
 
+// A browser whose text is set larger than usual (index.html looks): text wraps, and what holds it grows (WEB-278).
+if (document.documentElement.dataset.big !== undefined) void import('./kit/bigText.css').catch(() => {})
+
 const root = document.getElementById('app') as HTMLElement
 const msg = document.getElementById('msg') as HTMLElement
 msg.onclick = () => (msg.textContent = '')
@@ -38,9 +41,10 @@ const toAnalysis = (): void => void (location.hash = '#/analyse')
 const asked = new URLSearchParams(location.search)
 /** The boot chunk: asked for in one place, so the import is written once. */
 const theApp = () => import('./app/boot')
-/** The last file seen that is no .MP4: the one to name when nothing else came (WEB-151). */
+/** The last file seen that is no recording: the one to name when nothing else came (WEB-151). */
 let other = ''
-const isMp4 = (name: string) => /\.mp4$/i.test(name) || !(other = ` (${name})`)
+/** A GoPro's, or another logger's (WEB-285). */
+const isMp4 = (name: string) => /\.(mp4|vbo|csv)$/i.test(name) || !(other = ` (${name})`)
 let busy = false
 
 /** What a pick or drop gives: the files, and the folder's handle when one folder was chosen. */
@@ -124,7 +128,8 @@ function fromFileList(list: FileList | null): ChapterFile[] {
 async function gather(collect: Promise<Collected>): Promise<Collected & { none: string }> {
   const c = await collect.catch((): Collected => ({ files: [] }))
   c.files.sort((a, b) => a.name.localeCompare(b.name))
-  const none = `No .MP4 file in what you chose${other} — drop the GoPro video or its folder.`
+  const none = /\.[xd]r[kz]\)$/i.test(other) ? `AiM's own files can't be read here${other}: export the session as CSV in Race Studio, and open that.`
+    : `No .MP4 file in what you chose${other} — drop the GoPro video or its folder, or a .vbo or .csv of another logger.`
   other = ''
   return { ...c, none }
 }
@@ -228,7 +233,7 @@ async function pick(): Promise<void> {
   try {
     picked = await window.showOpenFilePicker({
       multiple: true,
-      types: [{ description: 'GoPro video', accept: { 'video/mp4': ['.mp4', '.MP4'] } }],
+      types: [{ description: 'GoPro video, or a log', accept: { 'video/mp4': ['.mp4', '.MP4'], 'text/csv': ['.csv', '.CSV'], 'text/plain': ['.vbo', '.VBO'] } }],
     })
   } catch (e) {
     // Cancelled; anything else (a policy block, say) falls back to the plain input.

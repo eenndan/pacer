@@ -1,12 +1,14 @@
 // The comparison's map (WEB-211), pure painters: who is quicker in which part of the track, what the focus lap loses at each corner,
 // the laps' dots, and the way to a window of the lap. North is up; a view is a scale and a centre, so two of them can be glided between.
 
+import { TEXT } from '../kit/textSize'
 import type { CanvasSize } from '../app/canvas'
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { plate } from '../app/ink'
-import { badge, deltaOf } from './chartDraw'
-import { type Part, SLOTS, type Span, partLevel } from './types'
+import { badge } from './chartDraw'
+import { type Part, SLOTS, type Span } from './types'
+import { gainRate, lossIn, mix, winners } from './mapSums'
 import { BOLD, FONT, type Ink, faint, figures, still } from './useCanvas'
 
 type Size = Pick<CanvasSize, 'w' | 'h'>
@@ -36,15 +38,6 @@ export function glide(from: MapAt, to: MapAt, each: (v: MapAt) => void, ms = 380
   return () => cancelAnimationFrame(id)
 }
 
-/** Who has each part: an index into `ms`, or null where the quickest two are level. */
-export const winners = (parts: readonly Part[]): (number | null)[] => parts.map((p) => {
-  const { ms } = p
-  let best = 0
-  ms.forEach((v, i) => { if (v < ms[best]!) best = i })
-  let next = -1
-  ms.forEach((v, i) => { if (i !== best && (next < 0 || v < ms[next]!)) next = i })
-  return next >= 0 && Number.isFinite(ms[best]!) && ms[next]! - ms[best]! >= partLevel(p, best, next) ? best : null
-})
 
 export type MapMode = 'quicker' | 'speed' | 'gain'
 export interface MapModel {
@@ -59,16 +52,6 @@ const pathOf = (size: Size, v: MapAt, l: Line, a: number, b: number): Path2D => 
   for (let i = i0; i <= i1; i++) p.lineTo(...toPx(size, v, l.x[i]!, l.y[i]!))
   p.lineTo(...toPx(size, v, atFraction(l.x, b), atFraction(l.y, b)))
   return p
-}
-/** A colour on `ramp` at u, 0..1: one of 24 steps. */
-const mix = (ramp: readonly string[], u: number): string => {
-  const p = Math.min(ramp.length - 1.0001, Math.max(0, (Math.round(u * 23) / 23) * (ramp.length - 1))), i = Math.floor(p)
-  return `color-mix(in srgb, ${ramp[i]!}, ${ramp[i + 1] ?? ramp[i]!} ${Math.round((p - i) * 100)}%)`
-}
-/** dΔ/ds, s a metre, over 30 m: where time is being lost or won. */
-export function gainRate(lap: LapTelemetry, ref: LapTelemetry): number[] {
-  const d = deltaOf(lap, ref), n = d.length - 1, half = Math.max(1, Math.round((15 / ref.lengthM) * n))
-  return d.map((_, i) => { const a = Math.max(0, i - half), b = Math.min(n, i + half); return (d[b]! - d[a]!) / (((b - a) / n) * ref.lengthM) })
 }
 const WIDTH = 7
 
@@ -130,8 +113,6 @@ export function across(size: Size, v: MapAt, l: Line, f: number, d = 0.004): [nu
   const p = (g: number): [number, number] => toPx(size, v, atFraction(l.x, g), atFraction(l.y, g)), [x, y] = p(f), [ax, ay] = p(Math.max(0, f - d)), [bx, by] = p(Math.min(1, f + d)), len = Math.hypot(bx - ax, by - ay) || 1
   return [x, y, -(by - ay) / len, (bx - ax) / len]
 }
-/** Seconds the focus lap loses (+) or wins (−) in a part; null while it is the reference or the part is level. */
-export const lossIn = (p: Part, focus: number): number | null => { const d = focus ? p.ms[focus]! - p.ms[0]! : 0; return Number.isFinite(d) && Math.abs(d) >= partLevel(p, 0, focus) ? d / 1000 : null }
 /** Each corner's name on the outside of the turn, with the focus lap's loss where it is not level; the largest first, none over another. */
 function labels(ctx: CanvasRenderingContext2D, size: Size, ink: Ink, m: MapModel, v: MapAt, ref: Line): void {
   const taken: [number, number, number, number][] = [], small = size.w < 520
@@ -141,13 +122,13 @@ function labels(ctx: CanvasRenderingContext2D, size: Size, ink: Ink, m: MapModel
     const said = d !== null && (!small || rank < 3), mid = (p.from + p.to) / 2, [x, y, nx, ny] = across(size, v, ref, mid), [ax, ay] = toPx(size, v, atFraction(ref.x, p.from), atFraction(ref.y, p.from)), [bx, by] = toPx(size, v, atFraction(ref.x, p.to), atFraction(ref.y, p.to))
     const side = ((ax + bx) / 2 - x) * nx + ((ay + by) / 2 - y) * ny > 0 ? -1 : 1 // away from the chord: the outside
     ctx.font = BOLD
-    const name = `C${p.corner}`, text = said ? `${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(2)}` : '', nw = ctx.measureText(name).width, w = nw + 14 + (said ? ctx.measureText(text).width + 7 : 0), h = 20
+    const name = `C${p.corner}`, text = said ? `${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(2)}` : '', nw = ctx.measureText(name).width, w = nw + 14 + (said ? ctx.measureText(text).width + 7 : 0), h = 20 * TEXT
     for (const s of [side, -side]) {
       const cx = Math.min(size.w - w / 2 - 4, Math.max(w / 2 + 4, x + s * nx * (16 + w / 2 * Math.abs(nx) + 4))), cy = Math.min(size.h - h / 2 - 4, Math.max(h / 2 + 4, y + s * ny * (16 + h / 2 * Math.abs(ny) + 4)))
       const box: [number, number, number, number] = [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2]
       if (x < -10 || y < -10 || x > size.w + 10 || y > size.h + 10 || taken.some((t) => box[0] < t[2] + 3 && box[2] > t[0] - 3 && box[1] < t[3] + 3 && box[3] > t[1] - 3)) continue
       taken.push(box)
-      if (said) plate(ctx, ink, box[0], box[1], w, h, 10, 0.92)
+      if (said) plate(ctx, ink, box[0], box[1], w, h, h / 2, 0.92)
       ctx.textAlign = 'left'
       ctx.fillStyle = said ? ink.fg : ink.fg3
       ctx.fillText(name, box[0] + 7, cy + 0.5)
@@ -199,3 +180,4 @@ export function scaleBar(ctx: CanvasRenderingContext2D, size: Size, ink: Ink, v:
   ctx.textBaseline = 'middle'
   ctx.fillText(`${m} m`, x + w + 7, y - 2)
 }
+export { lossIn, winners }

@@ -4,18 +4,23 @@
 
 import { useState } from 'preact/hooks'
 import './progress.css'
+import { TEXT } from '../kit/textSize'
 import { type CanvasSize, THEME } from '../app/canvas'
 import { gap, lapTime } from '../app/format'
+import { inkOf } from '../app/ink'
 import { api } from './api'
 import { askCorners } from './askCorners'
 import type { ProgressLap, TrackProgress } from './contracts'
 import { to } from './routes'
 import { More } from './grow'
-import { shareALap } from './shareFirst'
+import OwnProgress from './OwnRecordings'
+import { Empty } from '../kit/controls'
+import { hasRecordings } from './hasRecordings'
+import { shareALap } from './shareALap'
 import { type Climb, bestThen, climbOf, partsBetween } from './strive'
 import { Canvas, Failed, day, plural, useAsync } from './ui'
 
-const FIRST = 4, ROWS = 40, L = 66, R = 12, T = 14, B = 26
+const FIRST = 4, ROWS = 40, L = 66 * TEXT, R = 12, T = 14 * TEXT, B = 26 * TEXT
 
 /** Where each lap is on a canvas this big: the slowest at the top. */
 function places(laps: readonly ProgressLap[], { w, h }: Pick<CanvasSize, 'w' | 'h'>) {
@@ -27,25 +32,25 @@ function places(laps: readonly ProgressLap[], { w, h }: Pick<CanvasSize, 'w' | '
 }
 
 function draw(ctx: CanvasRenderingContext2D, size: CanvasSize, laps: readonly ProgressLap[], c: Climb, on: ProgressLap | null): void {
-  const { w, h } = size, { X, Y } = places(laps, size), last = laps[laps.length - 1]!
+  const { w, h } = size, { X, Y } = places(laps, size), last = laps[laps.length - 1]!, ink = inkOf(ctx.canvas), mine = ink.slots[0]!
   ctx.font = THEME.font
   ctx.lineCap = 'butt'
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'right'
   // The best, the first and the slowest, and nothing where one would be written over another.
   const levels = [c.best]
-  for (const l of [c.first, laps.reduce((b, p) => (p.lapTimeS > b.lapTimeS ? p : b))]) if (levels.every((o) => Math.abs(Y(o.lapTimeS) - Y(l.lapTimeS)) >= 15)) levels.push(l)
+  for (const l of [c.first, laps.reduce((b, p) => (p.lapTimeS > b.lapTimeS ? p : b))]) if (levels.every((o) => Math.abs(Y(o.lapTimeS) - Y(l.lapTimeS)) >= 15 * TEXT)) levels.push(l)
   for (const l of levels) {
-    ctx.strokeStyle = THEME.line
+    ctx.strokeStyle = ink.hair2
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(L, Y(l.lapTimeS))
     ctx.lineTo(w - R, Y(l.lapTimeS))
     ctx.stroke()
-    ctx.fillStyle = l === c.best ? THEME.fg : THEME.dim
+    ctx.fillStyle = l === c.best ? ink.fg : ink.fg2
     ctx.fillText(lapTime(l.lapTimeS), L - 10, Y(l.lapTimeS))
   }
-  ctx.strokeStyle = THEME.accent
+  ctx.strokeStyle = mine
   ctx.lineWidth = 2
   ctx.beginPath()
   c.steps.forEach((s, i) => { if (i) ctx.lineTo(X(s.createdAt), Y(c.steps[i - 1]!.lapTimeS)); else ctx.moveTo(X(s.createdAt), Y(s.lapTimeS)); ctx.lineTo(X(s.createdAt), Y(s.lapTimeS)) })
@@ -56,17 +61,17 @@ function draw(ctx: CanvasRenderingContext2D, size: CanvasSize, laps: readonly Pr
   for (const l of laps) {
     ctx.beginPath()
     ctx.arc(X(l.createdAt), Y(l.lapTimeS), l === on ? 6 : 4.5, 0, Math.PI * 2)
-    ctx.fillStyle = THEME.bg
+    ctx.fillStyle = ink.bg
     ctx.lineWidth = 5
-    ctx.strokeStyle = THEME.bg
+    ctx.strokeStyle = ink.bg
     ctx.stroke()
     ctx.lineWidth = 2
-    ctx.strokeStyle = l === on ? THEME.fg : steps.has(l) ? THEME.accent : THEME.dim
+    ctx.strokeStyle = l === on ? ink.fg : steps.has(l) ? mine : ink.fg2
     if (l.conditions === 'Dry') ctx.fillStyle = ctx.strokeStyle
     ctx.fill()
     ctx.stroke()
   }
-  ctx.fillStyle = THEME.dim
+  ctx.fillStyle = ink.fg2
   ctx.textBaseline = 'alphabetic'
   ctx.textAlign = c.days > 1 ? 'left' : 'center'
   ctx.fillText(day(laps[0]!.createdAt), c.days > 1 ? L : (L + w - R) / 2, h - 5)
@@ -112,9 +117,10 @@ function Between(props: { t: TrackProgress; c: Climb }) {
         <>
           <table class="soc-table">
             <thead class="soc-sr"><tr><th scope="col">Part</th><th scope="col">Best minus first, seconds</th><td /></tr></thead>
-            <tbody>{parts.data.map((p) => row(p.name, p.ms, true))}{row('Lap', -c.gainedMs, false)}</tbody>
+            <tbody>{parts.data.length > 1 ? parts.data.map((p) => row(p.name, p.ms, true)) : null}{row('Lap', -c.gainedMs, false)}</tbody>
           </table>
-          <p class="note">One lap against one other: what differs, not why. {c.first.conditions === c.best.conditions ? '' : `The first was in the ${c.first.conditions.toLowerCase()}, the best in the ${c.best.conditions.toLowerCase()}. `}<a class="soc-link" href={to.lap(c.best.id, c.first.id)}>Compare the two laps</a></p>
+          <p class="note">One lap against one other: what differs, not why. {c.first.conditions === c.best.conditions ? '' : `The first was in the ${c.first.conditions.toLowerCase()}, the best in the ${c.best.conditions.toLowerCase()}. `}</p>
+          <a class="k-btn small" href={to.compare(c.first.id, c.best.id)}>Compare the two laps</a>
         </>
       ) : null}
     </div>
@@ -137,7 +143,7 @@ function OnTrack(props: { t: TrackProgress }) {
       </dl>
       <div class="soc-progress-in">
         {n > 1 ? <Chart laps={laps} c={c} name={track.name} /> : null}
-        {c.gainedMs ? <Between t={t} c={c} /> : <p class="note">{n > 1 ? 'The first lap here is still the best.' : 'One lap here so far. With a second one, this shows what changed.'}</p>}
+        {c.gainedMs ? <Between t={t} c={c} /> : <p class="note">{n > 1 ? 'The first lap here is still the best.' : 'One lap shared here so far. With a second one, this shows what changed.'}</p>}
       </div>
       <details>
         <summary>{n === 1 ? 'The lap' : `All ${n} laps`}</summary>
@@ -155,12 +161,14 @@ export default function Progress(props: { handle: string; name: string | null })
   const p = useAsync(() => api.progress(props.handle), [props.handle]), [all, showAll] = useState(false)
   if (p.error) return <Failed line={p.error} retry={p.retry} />
   if (!p.data) return <div class="soc-skel map" aria-busy="true" aria-label="Loading the progress" />
-  if (!p.data.length) return <div class="soc-empty"><p>{props.name ? `${props.name} has shared nothing you can see.` : 'Nothing to show yet. Share a lap, and another after it, and this shows what changed.'}</p>
-    {props.name ? null : <p><button type="button" class="primary" onClick={shareALap}>Share a lap…</button></p>}</div>
+  const mine = props.name === null, none = () => props.name ? <Empty icon="chart-line" title="Nothing to see yet" line={`${props.name} has shared no lap with you.`} />
+    : <Empty icon="chart-line" title="Nothing to show yet" line="Two laps at one track, and this shows what changed." action={hasRecordings() ? { label: 'Share a lap', onClick: shareALap } : { label: 'Add your video', onClick: () => dispatchEvent(new Event('pacer:add')) }} />
+  if (!p.data.length) return mine ? <OwnProgress alone none={none} /> : none()
   const tracks = p.data.filter((t) => t.laps.length)   // each had one, until its last was taken from the reader (WEB-142)
   const shown = all ? tracks : tracks.slice(0, FIRST), more = tracks.length - shown.length
   return (
     <div class="soc-strive">
+      {mine ? <OwnProgress alone={false} none={() => null} /> : null}
       {shown.map((t) => <OnTrack key={`${t.track.id} ${t.vehicleClass}`} t={t} />)}
       {more ? <button type="button" class="k-btn" onClick={() => showAll(true)}>Show {more} more</button> : null}
     </div>

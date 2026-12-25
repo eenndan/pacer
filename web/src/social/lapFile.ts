@@ -17,15 +17,17 @@ import { astray } from './layouts'
 import { atFraction, sectorsOf } from './maths'
 import { jpegSize, plainText } from './outside'
 import { to } from './routes'
+import { fromFile } from './setup'
 import { lineOf } from './ui'
 
-const MAGIC = 'PACERLAP', MAJOR = 1, MINOR = 3   // 1: `letter` (WEB-229); 2: the other lap's video (WEB-238); 3: a talk and its sound (WEB-252)
+const MAGIC = 'PACERLAP', MAJOR = 1, MINOR = 5   // 1: `letter` (WEB-229); 2: the other lap's video (WEB-238); 3: a talk and its sound (WEB-252); 4: `setup` (WEB-283); 5: who sends it, where that is no driver of it, and what was said before (WEB-287)
 const HEAD = 16, HASH = 32, BLOCK = 1 << 20
 /** A quarter of an hour of video at the clips' own rate; and far more than any lap's text. */
 export const FILE_MAX = 512e6
-const MANIFEST_MAX = 1 << 20, PARTS_MAX = 16, POSTER_MAX = 4e6, POSTER_PX = 2048
+export const MANIFEST_MAX = 1 << 20
+const PARTS_MAX = 16, POSTER_MAX = 4e6, POSTER_PX = 2048
 /** `-1`: of the first of the letter's `others`. Drawings name laps so, too. */
-const TYPE = { poster: 'image/jpeg', clip: 'video/mp4', 'poster-1': 'image/jpeg', 'clip-1': 'video/mp4', talk: 'audio/mp4' } as const
+const TYPE = { poster: 'image/jpeg', clip: 'video/mp4', 'poster-1': 'image/jpeg', 'clip-1': 'video/mp4', talk: 'audio/mp4', 'talk-1': 'audio/mp4', 'talk-2': 'audio/mp4', 'talk-3': 'audio/mp4' } as const
 type Part = keyof typeof TYPE
 
 export const refuse = (what: string, lead = "This lap can't be opened"): never => { throw new SocialError('invalid', `${lead}: ${what}.`) }
@@ -40,13 +42,15 @@ async function sealOf(b: Blob): Promise<Uint8Array<ArrayBuffer>> {
   return sha(all)
 }
 
-export async function writeLapFile({ lap, letter, clip: film, poster, other, sound }: { lap: SharedLap; letter?: Letter; /** With `letter.analysis.talk.sound`. */ sound?: Blob; /** With `letter.clip`: of the first of its `others`. */ other?: LapFiles } & LapFiles): Promise<Blob> {
+export async function writeLapFile({ lap, letter, clip: film, poster, other, sound, voices = [] }: { lap: SharedLap; letter?: Letter; /** With `letter.analysis.talk.sound`. */ sound?: Blob; /** Of the turns before, by their `voice`. */ voices?: readonly Blob[]; /** With `letter.clip`: of the first of its `others`. */ other?: LapFiles } & LapFiles): Promise<Blob> {
   for (const l of [lap, ...letter?.others ?? []]) ofItsTrack(l, "This lap can't go in a file")   // or its reader would refuse it
   const clip = film && await undated(film), clip1 = other?.clip && await undated(other.clip)
   if (!clip1 !== !letter?.clip) refuse('its other video is missing', "This can't go in a file")
   if (!sound !== !letter?.analysis?.talk?.sound) refuse('the sound of its talk is missing', "This can't go in a file")
-  const parts = Object.entries({ poster, clip, 'poster-1': clip1 && other?.poster, 'clip-1': clip1, talk: sound }).flatMap(([name, b]) => (b ? [{ name: name as Part, b }] : []))
-  const text = new TextEncoder().encode(JSON.stringify({ format: 'pacerlap', lap, ...(letter ? { letter } : {}), parts: parts.map(({ name, b }) => ({ name, type: name === 'talk' ? letter!.analysis!.talk!.sound : TYPE[name], bytes: b.size })) }))
+  const spoke = (letter?.exchange?.turns ?? []).filter((t) => t.voice)
+  if (spoke.length !== voices.length || spoke.some((t) => !voices[t.voice! - 1])) refuse('the sound of a talk is missing', "This can't go in a file")
+  const parts = Object.entries({ poster, clip, 'poster-1': clip1 && other?.poster, 'clip-1': clip1, talk: sound, ...Object.fromEntries(voices.map((b, i) => [`talk-${i + 1}`, b])) }).flatMap(([name, b]) => (b ? [{ name: name as Part, b }] : []))
+  const text = new TextEncoder().encode(JSON.stringify({ format: 'pacerlap', lap, ...(letter ? { letter } : {}), parts: parts.map(({ name, b }) => ({ name, type: name === 'talk' ? letter!.analysis!.talk!.sound : name.startsWith('talk-') ? b.type : TYPE[name], bytes: b.size })) }))
   if (text.length > MANIFEST_MAX) refuse('there is too much in it. Send fewer laps', "This can't go in a file")
   const head = new DataView(new ArrayBuffer(HEAD))
   for (let i = 0; i < 8; i++) head.setUint8(i, MAGIC.charCodeAt(i))
@@ -59,7 +63,7 @@ export async function writeLapFile({ lap, letter, clip: film, poster, other, sou
 }
 
 /** `lap` and `letter` are as they came: checkLap and checkLetter say whether they are. */
-export async function readLapFile(f: Blob): Promise<{ lap: SharedLap; letter?: unknown; other: LapFiles; sound?: Blob } & LapFiles> {
+export async function readLapFile(f: Blob): Promise<{ lap: SharedLap; letter?: unknown; other: LapFiles; sound?: Blob; /** By their number, 1 to 3. */ voices: Map<number, Blob> } & LapFiles> {
   const not = () => refuse('it is not a lap file'), short = () => refuse('the file is cut short. Ask for it again'), damaged = () => refuse('the file is damaged. Ask for it again')
   const head = new DataView(await f.slice(0, HEAD).arrayBuffer())
   if (head.byteLength < HEAD || [...MAGIC].some((c, i) => head.getUint8(i) !== c.charCodeAt(0))) not()
@@ -91,7 +95,7 @@ export async function readLapFile(f: Blob): Promise<{ lap: SharedLap; letter?: u
   const seal = new Uint8Array(await f.slice(end).arrayBuffer()), want = await sealOf(f.slice(0, end))
   if (want.some((v, i) => v !== seal[i])) damaged()
   const of = (clip?: Blob, poster?: Blob): LapFiles => ({ ...(clip ? { clip } : {}), ...(poster ? { poster } : {}) })
-  return { lap: m.lap as SharedLap, ...(m.letter === undefined ? {} : { letter: m.letter }), other: of(files['clip-1'], files['poster-1']), ...(files.talk ? { sound: files.talk } : {}), ...of(files.clip, files.poster) }   // for importPost to check
+  return { lap: m.lap as SharedLap, ...(m.letter === undefined ? {} : { letter: m.letter }), other: of(files['clip-1'], files['poster-1']), ...(files.talk ? { sound: files.talk } : {}), voices: new Map([1, 2, 3].flatMap((n) => { const b = files[`talk-${n}` as Part]; return b ? [[n, b] as const] : [] })), ...of(files.clip, files.poster) }   // for importPost to check
 }
 
 // ---- what is in it -------------------------------------------------------------------------------
@@ -132,7 +136,7 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
     if (t[0] !== 0 || t[n - 1] !== lapTimeS || !rising(t)) bad(`${what} is not of its lap time`)
     const lengthM = num(c.lengthM, 1, FAR_M) ? c.lengthM : bad(`${what} is out of range`), x = list(c.x, n, -FAR_M, FAR_M, is), y = list(c.y, n, -FAR_M, FAR_M, is)
     if (!goes(x, y, lengthM)) bad(`${what} is longer than its lap`)
-    return { lengthM, t, speed, x, y, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) }
+    return { lengthM, t, speed, x, y, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed), ...(c.logger === true ? { logger: true as const } : {}) }
   }
   const trace = columns(o.trace, TRACE_MAX, 'its line'), n = trace.t.length
   let telemetry: LapTelemetry | undefined
@@ -142,6 +146,7 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
     const near = (by: number, one: number[], all: number[]) => one.every((p, i) => Math.abs(all[i * step]! - p) <= by)
     if (!Number.isInteger(step) || !near(0.002, trace.t, f.t) || !near(0.02, trace.speed, f.speed) || !near(0.5, trace.x, f.x) || !near(0.5, trace.y, f.y)) bad('its telemetry is of another lap')
     telemetry = f
+    if (trace.logger || f.logger) trace.logger = f.logger = true   // one lap, one logger: said of either, it is so of both (WEB-298)
     if (g !== undefined) {
       const c = obj(g, 'its g-meter is')
       telemetry.g = { across: list(c.across, m, -50, 50, 'its g-meter is'), along: list(c.along, m, -50, 50, 'its g-meter is'), source: one(c.source, ['accl', 'gps'], "its g-meter's source is") }
@@ -160,6 +165,7 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
         ...(l.sectorsS === undefined ? {} : { sectorsS: list(l.sectorsS, 3, 0, DAY_S, what) }), ...(l.off === true ? { off: true } : {}) }
     }) }
   }
+  const with_ = o.setup === undefined ? undefined : fromFile(o.setup), setup = with_ === null ? bad('what it was driven with is out of range') : with_
   if (o.clip !== undefined) {
     const c = obj(o.clip, "its video's figures are"), what = "its video's figures are"
     const is = (x: unknown, lo: number, hi: number): number => (num(x, lo, hi) ? x : bad(`${what} out of range`))
@@ -172,7 +178,7 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
     track: { name: text(k.name, "its track's name is", 1, 60).replace(/\p{Zs}+/gu, ' '), country: text(k.country, "its track's country is", 0, 60), lengthM, outline },
     lapTimeS, sharedAt: num(o.sharedAt, FIRST_MS, 1e13) && Number.isInteger(o.sharedAt) ? o.sharedAt : bad('its date is out of range'),
     vehicleClass: one(o.vehicleClass, VEHICLE_CLASSES, 'its class is'), conditions: one(o.conditions, CONDITIONS, 'its conditions are'), visibility: one(o.visibility, VISIBILITIES, 'who may see it is'),
-    caption: text(o.caption, 'its caption is', 0, CAPTION_MAX), sectorsS: sectorsOf(trace), trace, ...(telemetry ? { telemetry } : {}), ...(session ? { session } : {}), ...(o.demo === true ? { demo: true as const } : {}), ...(clip ? { clip } : {}),
+    caption: text(o.caption, 'its caption is', 0, CAPTION_MAX), sectorsS: sectorsOf(trace), trace, ...(telemetry ? { telemetry } : {}), ...(session ? { session } : {}), ...(setup ? { setup } : {}), ...(o.demo === true ? { demo: true as const } : {}), ...(clip ? { clip } : {}),
   }
 }
 
@@ -210,6 +216,8 @@ async function tracksOf(b: Blob): Promise<string[]> {
   const m = await moovOf(b)
   return m ? [...new TextDecoder('latin1').decode(await b.slice(m.at, m.at + m.size).arrayBuffer()).matchAll(/hdlr[^]{8}([^]{4})/g)].map((x) => x[1]!) : []
 }
+/** Whether a clip has a sound: said on the sheet (WEB-308). */
+export const heard = async (clip: Blob): Promise<boolean> => (await tracksOf(clip)).includes('soun')
 /** The clip without the moment it was made (WEB-235), which an MP4 says of itself, of each track and of its media: the sheet promises no more
  *  than the day of sending. As long as it was; 0 is the format's "not said". */
 export async function undated(clip: Blob): Promise<Blob> {
@@ -295,7 +303,7 @@ export type Opened = { hash: string; added: boolean; trackId: string; by: string
  *  (WEB-229): their lap, and mine beside it. Everything in the file is checked before anything of it is kept. */
 export async function openLapFile(f: File): Promise<Opened | { line: string }> {
   try {
-    const { lap: given, letter: said, other, sound: voice, ...files } = await readLapFile(f), whole = (v: unknown) => ofItsTrack(checkLap(v)), lap = whole(given)
+    const { lap: given, letter: said, other, sound: voice, voices, ...files } = await readLapFile(f), whole = (v: unknown) => ofItsTrack(checkLap(v)), lap = whole(given)
     const { checkLetter } = await import('../friends/letter'), letter = said === undefined ? undefined : checkLetter(said, lap, whole)
     // The other lap's video is looked at before the first lap is kept: one that is not right is the whole file's fault.
     if (!other.clip !== !letter?.clip) refuse('its other video is missing')
@@ -305,19 +313,37 @@ export async function openLapFile(f: File): Promise<Opened | { line: string }> {
     if (!voice !== !talk?.sound) refuse('the sound of its talk is missing')
     const heard = voice && await import('../talk/sound').then((m) => m.clean(voice)).catch((e) => { console.warn(e); return refuse('the sound of its talk is not one') })
     if (heard && talk) talk.sound = heard.type
+    const spoke = (letter?.exchange?.turns ?? []).filter((t) => t.voice), sounds = new Map<string, Blob>()
+    if (spoke.length !== voices.size || spoke.some((t) => !voices.has(t.voice!))) refuse('the sound of a talk is missing')
+    for (const t of spoke) {
+      const s = await import('../talk/sound').then((m) => m.clean(voices.get(t.voice!)!)).catch((e) => { console.warn(e); return refuse('the sound of a talk is not one') })
+      t.analysis!.talk!.sound = s.type
+      sounds.set(t.id, s.bytes)
+    }
     const { post, added } = await api.importPost(lap, files), beside: (LapPost | null)[] = [], { known } = await import('./inOut')
     // One of a driver the reader blocked is left out, and the notes about it with it. So is one said to be a third person's (WEB-235): nobody
-    // speaks for another, so it is the one that is here already, or none.
+    // speaks for another, so it is the one that is here already, or none. A file that names its sender beside the laps' drivers says so on the page,
+    // and its laps come as they would in files of their own (WEB-287); so does one in which others spoke before.
+    const apart = !!letter?.from || !!letter?.exchange?.turns.length
     // Only the sender's own brings its video along: nobody hands over another's (WEB-238). No room for it, and the lap comes without.
-    const whole1 = (o: SharedLap, i: number) => (i || !other.clip ? api.importPost(o) : api.importPost({ ...o, clip: letter!.clip! }, other).catch(() => api.importPost(o)))
-    for (const [i, o] of (letter?.others ?? []).entries()) beside.push(await (sameDriver(o, lap) ? whole1(o, i).then((r) => r.post) : known(api as LocalApi, o)).catch(() => null))
+    const whole1 = (o: SharedLap, i: number) => (i || !other.clip || letter!.from ? api.importPost(o) : api.importPost({ ...o, clip: letter!.clip! }, other).catch(() => api.importPost(o)))
+    for (const [i, o] of (letter?.others ?? []).entries()) beside.push(await (sameDriver(o, lap) || apart ? whole1(o, i).then((r) => r.post) : known(api as LocalApi, o)).catch(() => null))
     if (added) refreshFeed()
     const why = files.clip || other.clip ? await import('./clipStore').then((m) => m.whyNoFiles()) : null
     const at = { added, trackId: post.track.id, by: post.author.id, ...(why ? { less: `Opened without the video: ${why}.` } : {}) }
-    if (post.mine) return { ...at, hash: to.lap(post.id) }
-    const { keepLetter, letterOf } = await import('../friends/letters')
+    if (post.mine && !letter?.from) return { ...at, hash: to.lap(post.id) }
+    const { letterOf } = await import('../friends/letters'), { keepLetter, noteSeed, takeTalk } = await import('../friends/talks')
     // The lap again without a word: what was said with it stays.
     const k = (!letter && await letterOf(post.id)) || await keepLetter(await idOf(lap), letter ?? { note: '', others: [] }, [post, ...beside], heard?.bytes)
+    await noteSeed([post, ...beside.filter((p, i): p is LapPost => !!p && sameDriver(letter!.others[i]!, lap))], lap.author.avatarSeed)
+    if (letter?.from) for (const [i, p] of beside.entries()) if (p && !sameDriver(letter.others[i]!, lap)) await noteSeed([p], letter.others[i]!.author.avatarSeed)
+    const so = letter && await takeTalk(k.ref, lap, letter, [post, ...beside], sounds, heard?.bytes).catch((e) => { console.error(e); return null })
+    // Somebody spoke before, or speaks of others' laps: that is a story, and then it is the reader's turn. A first lap is raced.
+    if (so && (letter?.from || letter?.exchange?.turns.length)) return { ...at, added: added || so.news, hash: to.talk(so.talk) }
+    if (letter?.from) {
+      const all = [post, ...beside].flatMap((p) => p ?? []), own = all.find((p) => p.mine), rest = all.filter((p) => p !== own)
+      return { ...at, hash: to.compare(...[...rest, ...(own ? [own] : [])].map((p) => p.id)) }
+    }
     const mine = k.answers ?? [k.analysis?.a, k.analysis?.b].find((id) => beside.some((p) => p?.mine && p.id === id))
     return { ...at, hash: mine ? to.compare(post.id, mine) : to.compare(post.id) }
   } catch (e) {

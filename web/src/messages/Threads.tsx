@@ -24,18 +24,18 @@ function Row(props: { t: Thread; on: boolean }) {
   return (
     <a class={`ms-row ${news ? 'new' : ''}`} href={to.messages(t.id)} aria-current={on ? 'page' : undefined}>
       <Faces people={t.people} size={56} />
-      <span class="ms-what"><b>{nameOf(t)}</b><span class="ms-last"><span>{lineOf(t, t.last)}</span>{t.last ? <time title={full(t.last.at)}> · {ago(t.last.at)}</time> : null}</span></span>
+      <span class="ms-what"><b>{nameOf(t)}</b><span class="ms-last"><span>{lineOf(t, t.last)}</span>{t.last ? <time title={full(t.last.at)}> · {ago(t.last.at)}{t.sample ? ' · Sample' : ''}</time> : null}</span></span>
       {t.muted ? <Icon name="speaker-slash" size={18} label="Muted" class="ms-quiet" /> : null}
       {news ? <span class="ms-dot" role="img" aria-label={`${t.unread} new`} /> : null}
     </a>
   )
 }
 export function Threads(props: { all: Thread[] | null; error: string | null; retry: () => void; /** There are older ones. */ more?: () => void; open: string | null; signedIn: boolean | null; onNew: (from: HTMLElement) => void; onJoin: () => void }) {
-  const [met, meet] = useState(false), { open } = props, all = met ? props.all : null, asks = (all ?? []).filter((t) => t.request), rest = (all ?? []).filter((t) => !t.request)
+  const [met, meet] = useState(false), { open } = props, all = met && props.all ? [...props.all].sort((a, b) => Number(!!a.sample) - Number(!!b.sample)) : null, asks = (all ?? []).filter((t) => t.request), rest = (all ?? []).filter((t) => !t.request)
   const [box, go] = useState<'all' | 'asks'>(() => 'all'), shown = box === 'asks' && asks.length ? asks : rest
   return (
     <section class="ms-list" aria-label="Conversations">
-      <header class="ms-head"><Heading title="Messages" class="k-title" /><button type="button" class="k-icon-btn" aria-label="New message" title="New message" onClick={(e) => props.onNew(e.currentTarget)}><Icon name="pencil-simple" /></button></header>
+      <header class="k-top ms-head"><Heading title="Messages" class="k-title" /><button type="button" class="k-icon-btn" aria-label="New message" title="New message" onClick={(e) => props.onNew(e.currentTarget)}><Icon name="pencil-simple" /></button></header>
       {asks.length ? <div class="ms-seg"><Segmented label="Which conversations" value={shown === asks ? 'asks' : 'all'} onChange={go} options={[{ value: 'all', label: 'All' }, { value: 'asks', label: `Requests ${asks.length}` }]} /></div> : null}
       <nav class="ms-rows" aria-label="Conversations">
         {props.error ? null : <Starters look="strip" onReady={() => meet(true)} />}

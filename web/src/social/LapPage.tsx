@@ -38,9 +38,10 @@ import { LapTraces } from './LapTraces'
 import type { Corner, Learner } from './learn'
 import { stretchOf } from './lesson'
 import { arrived, cameBackDown } from './openLap'
-import { FromFile, Remove, mayShow } from './OwnPost'
+import { FromFile, OfLogger, Remove, mayShow } from './OwnPost'
 import { type Ref, chosen, loadRefs, telemetryOf, useOther } from './refs'
 import { to } from './routes'
+import { SetupLine } from './SetupLine'
 import { Counts, Edited, Failed, Handle, Later, More, Words, day, failed, nth, plural, useAsync } from './ui'
 
 const thread = () => import('./Comments'), menu = () => import('./OwnMenu'), analyses = () => import('../analyses/List'), choices = () => import('../friends/Choices')
@@ -142,6 +143,9 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const comments = <Later load={thread} with={{ post, onHidden, corners, place, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { open(null); scrub(f); show() }, onCount: (n: number) => { tell(n); reread() }, onSent: () => { setDrawing(null); reread() }, drawing, ...(film ? { onDraw: draw, onDrawn: (x: Drawing) => { showDrawn(x); goTo(x.at) } } : {}) }} />
   const count = told ?? said.data?.length ?? post.commentCount
 
+  // What it was driven with is held to the lap laid over it, else to my best of its class here.
+  const near = isMine ? undefined : mine.find((r) => r.post!.vehicleClass === post.vehicleClass) ?? mine[0], beside = vs?.post ?? near?.post
+
   const driver = (
     <div class="lp-driver">
       <a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{name}</b><Handle of={post} /></span></a>
@@ -173,7 +177,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
           {post.session ? <Chip icon="images" href={to.session(post.id)}>{plural(post.session.laps.length, 'lap')} that day</Chip> : null}
           {!isMine && post.source ? <Remove post={post} /> : null}
         </div></div>
-        {wide ? null : <div class="lp-phone">{driver}<About post={post} counts={d.counts} first={d.first} />
+        {wide ? null : <div class="lp-phone">{driver}<About post={post} beside={beside} counts={d.counts} first={d.first} />
           <button type="button" class="lp-said" onClick={() => open('comments')}>{count ? `View ${plural(count, 'comment')}` : 'Add a comment'}</button><Sectors post={post} /></div>}
 
         <Section id="telemetry" title="Telemetry">
@@ -195,7 +199,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
         {post.demo || !rest ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Analyses of this lap' }} />}
         {board.data && rest ? <LapMore post={post} board={board.data} me={d.me} isMine={isMine} /> : null}
       </div>
-      {wide ? <aside class="lp-side">{driver}<About post={post} counts={d.counts} first={d.first} /><Sectors post={post} />{comments}</aside> : null}
+      {wide ? <aside class="lp-side">{driver}<About post={post} beside={beside} counts={d.counts} first={d.first} /><Sectors post={post} />{comments}</aside> : null}
 
       <Sheet open={sheet === 'comments' && !wide} title={plural(count, 'comment')} tall={0.72} onClose={() => { open(null); setAsk(null) }} class="lp-sheet">{comments}</Sheet>
       <Sheet open={sheet === 'own'} title="Your lap" onClose={() => open(null)} class="lp-own soc"><Later load={menu} with={{ post, onChange: again, vs: vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined }} /></Sheet>
@@ -206,14 +210,15 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   )
 }
 
-function About(props: { post: LapPost; counts: Parameters<typeof Counts>[0]['in']; first: boolean }) {
+function About(props: { post: LapPost; beside?: LapPost; counts: Parameters<typeof Counts>[0]['in']; first: boolean }) {
   const { post } = props
   return (
     <div class="lp-about">
       {post.caption ? <p><Words text={post.caption} mentions={post.mentions} /></p> : null}
-      {props.first || post.demo || post.source || post.visibility !== 'public' ? <div class="lp-tags">
-        {props.first ? <span class="k-chip tag">Quickest of any class here</span> : null}{post.demo ? <span class="k-chip tag" title="Made up, driven by nobody">Demo</span> : null}<FromFile post={post} />
+      {props.first || post.demo || post.source || post.trace.logger || post.visibility !== 'public' ? <div class="lp-tags">
+        {props.first ? <span class="k-chip tag">Quickest of any class here</span> : null}{post.demo ? <span class="k-chip tag" title="Made up, driven by nobody">Demo</span> : null}<FromFile post={post} /><OfLogger post={post} />
         {post.visibility === 'public' || post.source ? null : <span class="k-chip tag"><Icon name="lock-simple" size={14} />{post.visibility === 'private' ? 'Only me' : 'Followers'}</span>}</div> : null}
+      <SetupLine post={post} beside={props.beside} />
       <Counts in={props.counts} />
     </div>
   )

@@ -2,6 +2,7 @@
 // map draws. Local metres re-centred on the lap — no latitude, longitude, clock time or file name.
 // WEB-102: and as its telemetry in full, from the same columns, with the g-meter's two channels.
 
+import { OWN_G } from '../analysis/loggerG'
 import { interp } from '../analysis/lag'
 import { type LapLine, lapLine } from '../analysis/mapLine'
 import type { Lap, Session } from '../contracts'
@@ -16,10 +17,12 @@ function lineOfLap(s: Session, lap: Lap): LapLine {
   return { dist: cut(s.dist), t: cut(s.t).map((v) => v - s.t[lap.startIdx]!), speed: cut(s.speed), x: cut(s.x), y: cut(s.y) }
 }
 
-export const traceOfLap = (s: Session, lap: Lap): LapTrace | null => makeTrace(lineOfLap(s, lap), lap.timeS)
+/** WEB-285: a lap of another logger says so wherever it goes. */
+const from = <T extends LapTrace>(s: Session, l: T | null): T | null => (l && s.raw.logger ? { ...l, logger: true } : l)
+export const traceOfLap = (s: Session, lap: Lap): LapTrace | null => from(s, makeTrace(lineOfLap(s, lap), lap.timeS))
 
 export function telemetryOfLap(s: Session, lap: Lap): LapTelemetry | null {
-  const l = lineOfLap(s, lap), whole = makeTrace(l, lap.timeS, TELEMETRY_N), g = s.g
+  const l = lineOfLap(s, lap), whole = from<LapTelemetry>(s, makeTrace(l, lap.timeS, TELEMETRY_N)), g = s.g
   if (!whole || !g?.t.length) return whole
   // The clocks are the g-meter's own (app/GMeter.tsx): an accelerometer's lateral is read at the camera's
   // time without the GPS lag, everything else at the GPS's.
@@ -27,5 +30,5 @@ export function telemetryOfLap(s: Session, lap: Lap): LapTelemetry | null {
   const media = g.source === 'accl' ? interp(onGps, s.t, s.mediaT).map((t) => t + (s.gpsLagS ?? 0)) : onGps
   const read = (at: Float64Array, v: Float64Array) => Array.from(interp(at, g.t, v), (x) => Math.round(x * 100) / 100)
   const lat = read(media, g.lat), long = read(onGps, g.long)
-  return [...lat, ...long].every(Number.isFinite) ? { ...whole, g: { across: lat, along: long, source: g.source } } : whole
+  return [...lat, ...long].every(Number.isFinite) ? { ...whole, g: { across: lat, along: long, source: g.note === OWN_G ? 'accl' : g.source } } : whole
 }

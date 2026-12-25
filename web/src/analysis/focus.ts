@@ -4,6 +4,7 @@
 // not only in the words. DOM-free; check.mjs holds every sample, verdict and sentence to the desktop's own (dump_focus.py).
 
 import type { Session } from '../contracts'
+import { MAX_ITEMS } from './focusMax'
 import { anchorOffsets, fitShift, lapAlignment, sessionGeometry, type Alignment, type Trace } from './corners'
 import { lapColumnsOf } from './delta'
 import { comparable, kartPair, type Diary } from './diary'
@@ -11,19 +12,20 @@ import { pyFixed } from './ideal'
 import { interpAt } from './lag'
 import { degraded, untrusted } from './timing'
 
-export const MAX_ITEMS = 3
+export { MAX_ITEMS }
+
 const MAX_LAP_TOTAL_DRIFT = 0.02, MIN_CORNER_LAPS = 3, SPREAD_MARGIN = 0.5, COVER_SHARE = 0.5, MIN_ROTATION_DEG = 180, SAME_HEAT_MS = 60_000
 /** level_step(): the timing step, as the cross-session one (0.05 s) is under it. */
 export const LEVEL_STEP_S = 0.07
 const OLD = ' (old numbering)', THIS = 'this session'
 const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`
 
-export interface Sample { median: number; iqr: number; n: number; of: number }
+export interface Sample { median: number; iqr: number; n: number; of: number; /** The quickest of them (WEB-307; not the desktop's). */ best?: number }
 export interface Item {
   cid: number; direction: number
   /** The stretch, as fractions of a lap: what the item IS. `cid` is only what it was called that day. */
   enter: number; exit: number
-  median: number; iqr: number; n: number; of: number
+  median: number; iqr: number; n: number; of: number; best?: number
   /** The recording it was measured on: its record's id, its local day (YYYY-MM-DD), its first fix (ms, 0: no clock). */
   fp: string; date: string | null; startMs: number
   lapTotal: number; rotation: number; verified: boolean; degraded: boolean
@@ -43,7 +45,7 @@ function pct(v: readonly number[], q: number): number {
 export function sampleOf(times: readonly number[], of: number): Sample | null {
   const v = times.filter(Number.isFinite).sort((a, b) => a - b), k = v.length >> 1
   if (!v.length) return null
-  return { median: v.length % 2 ? v[k]! : (v[k - 1]! + v[k]!) / 2, iqr: v.length > 1 ? pct(v, 0.75) - pct(v, 0.25) : 0, n: v.length, of }
+  return { median: v.length % 2 ? v[k]! : (v[k - 1]! + v[k]!) / 2, iqr: v.length > 1 ? pct(v, 0.75) - pct(v, 0.25) : 0, n: v.length, of, best: v[0]! }
 }
 export const lapRotation = (s: Session): number => {
   const net = (s.corners?.list ?? []).reduce((a, c) => a + (c.direction === 'left' ? c.turnDeg : -c.turnDeg), 0)

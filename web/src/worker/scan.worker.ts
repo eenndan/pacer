@@ -106,12 +106,18 @@ function buffersOf(...objs: object[]): ArrayBuffer[] {
   return [...out]
 }
 
+/** WEB-285: another logger's file (demux/logger.ts, fetched for one alone), told by its name, and whether there is a log in it. */
+const logged = (r: Recording): boolean => /\.(vbo|csv)$/i.test(r.chapters[0]!.name)
+const logger = () => import('../demux/logger')
+const isLog = (r: Recording): Promise<boolean> => logger().then((m) => m.looksLogged(r.chapters[0]!))
+
 /** WEB-41: the recording to open — the newest with a GoPro metadata track (a newer phone clip in
  *  the same drop must not hide the GoPro one), else (WEB-151) the newest that is a whole video. The
  *  moovs are read newest first and the search stops at the first hit. */
 async function pick(recs: Recording[]): Promise<Recording | undefined> {
   if (recs.length < 2) return recs[0]
-  for (const r of recs) if (await hasGpmfTrack(r)) return r
+  for (const r of recs) if (!logged(r) && await hasGpmfTrack(r)) return r
+  for (const r of recs) if (logged(r) && await isLog(r)) return r
   for (const r of recs) if ((await refusalOf(r.chapters[0]!.file)) === 'no_telemetry') return r
   return undefined
 }
@@ -122,7 +128,7 @@ const ASIDES = 12   // so many are looked into: of a card's sixty, three are nam
 /** A recording that is not the one that opened: null when it could be opened by itself, else why each chapter cannot
  *  (studio/chapters.py open_candidates). */
 const aside = async (r: Recording): Promise<Aside> =>
-  [r, (await hasGpmfTrack(r)) ? null : await Promise.all(r.chapters.map((c) => refusalOf(c.file)))]
+  logged(r) ? [r, (await isLog(r)) ? null : ['not_video']] : [r, (await hasGpmfTrack(r)) ? null : await Promise.all(r.chapters.map((c) => refusalOf(c.file)))]
 
 /** WEB-41: no lap can be timed (no GPS, or the kart never moved), but the video plays: a Session
  *  with no laps and the reason as its notice; the view shows the video and that line only. */
@@ -154,13 +160,13 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
       return await openOne(rec, recs, files, core, failed, tracks)
     } catch (e) {
       if (noCore) throw e
-      if (!(e instanceof UnreadError)) console.error(e)
+      if (!(e instanceof UnreadError || (e as Error)?.name === 'LoggerError')) console.error(e)
       err = e
       failed.add(rec)
     }
   }
   const say = await words()
-  post({ type: 'error', line: recs.length > 1 ? say.noneOpened(await Promise.all(recs.map(aside)), failed) : say.failure(err instanceof UnreadError ? err.chapters : null) })
+  post({ type: 'error', line: recs.length > 1 ? say.noneOpened(await Promise.all(recs.map(aside)), failed) : (err as Error)?.name === 'LoggerError' ? (err as Error).message : say.failure(err instanceof UnreadError ? err.chapters : null) })
 }
 
 async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], core: ReturnType<typeof loadCore>, failed: Set<Recording>, tracks: Promise<TrackSeed[]>): Promise<void> {
@@ -169,12 +175,14 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
   const others = recs.length > 1 ? Promise.all(recs.filter((r) => r !== rec).map((r, k): Aside | Promise<Aside> => k < ASIDES ? aside(r) : [r, null])) : null
 
   let last = 0
-  const raw = await readRecording(rec, (done, total) => {
+  const onProgress = (done: number, total: number): void => {
     const now = performance.now()
     if (done < total && now - last < 33) return // ~30 messages a second is plenty for a bar
     last = now
     post({ type: 'progress', done, total })
-  }, { imu: true, // GYRO + GRAV from the same payloads: the GPS lag is measured off them
+  }
+  const log = logged(rec) ? await logger() : null
+  const raw = log ? await log.readLogger(first, onProgress) : await readRecording(rec, onProgress, { imu: true, // GYRO + GRAV from the same payloads: the GPS lag is measured off them
     listed: files.filter((f) => f.dir === first.dir).map((f) => f.name) })
   const names = raw.chapterNames ?? rec.chapters.map((c) => c.name)   // WEB-74: those it could chain
   const meta = { key: rec.key, name: names[0] + (names.length > 1 ? ` +${names.length - 1}` : ''), bytes: rec.chapters.reduce((s, c) => s + c.file.size, 0) }
@@ -183,6 +191,7 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
   try {
     ;({ session, analysis: { late } } = analyzeDetailed(raw, await core, meta, { deferG: true, tracks: await tracks }))
   } catch (err) {
+    if (log && err instanceof AnalysisError) throw log.refusal(first.name, err.code === 'never-moved' ? 'the kart never moves in it' : 'it has no position that can be used')
     // Nothing to time, but the picture is there: the video-only view (only when there is video).
     const plays = raw.video.length > 0 && raw.chapterDurationS.some((d) => d > 0)
     if (!(err instanceof AnalysisError) || !(err.code === 'no-gps' || err.code === 'never-moved') || !plays)

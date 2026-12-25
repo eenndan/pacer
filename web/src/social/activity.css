@@ -1,6 +1,6 @@
 /* Activity (WEB-219). */
 .ac { width: 100%; max-width: 600px; margin: 0 auto; padding: 0 0 var(--s8); }
-.ac > header { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); } .ac > header h1 { font-size: 24px; line-height: 28px; } .ac > header h1:focus { outline: none; }
+.ac > .k-top { margin-bottom: var(--s3); }
 .ac section > h2.k-head { margin: var(--s5) 0 var(--s1); font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; text-transform: none; color: var(--fg); }
 .ac ol { list-style: none; margin: 0 calc(-1 * var(--s2)); padding: 0; } .ac p { margin: 0; }
 .ac-shelves { margin: calc(var(--s4) - 4px) calc(-1 * var(--gutter)) -4px; padding: 4px var(--gutter); }
@@ -14,7 +14,7 @@
 .ac-what > time { display: block; font-size: 13px; line-height: 18px; color: var(--fg-3); } .ac-glyphs { letter-spacing: 1px; }
 .ac-lap { position: relative; flex: none; width: 54px; height: 72px; border-radius: var(--r-s); overflow: hidden; }
 .ac li > .k-btn { flex: none; min-width: 84px; } .ac-strong.k-btn { background: var(--fg); color: var(--bg); } .ac-strong.k-btn:hover { background: var(--fg); filter: brightness(.9); }
-.ac .ac-near > h2.k-head { margin: var(--s6) 0 var(--s3); } .ac-near > .fd-people { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding: var(--gutter); }
+.ac .ac-near > h2.k-head { margin: var(--s6) 0 var(--s3); } .ac .ac-near .fd-person { align-items: stretch; padding: var(--s4) var(--s3) var(--s3); background: var(--sf1); } .ac-near > .fd-people { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding: var(--gutter); }
 .ac-dot { position: absolute; right: 6px; top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--flame); }
 .ac-none { padding: var(--s8) 0; text-align: center; } .ac .ac-more { display: flex; margin: var(--s5) auto 0; }
 .ac-wait { display: flex; align-items: center; gap: var(--s3); min-height: 72px; } .ac-wait > div { flex: 1; display: grid; gap: var(--s2); }

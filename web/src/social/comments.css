@@ -17,7 +17,7 @@
 /* The place: a flame dot, the corner, the clock, the speed. */
 .cm-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 26px; margin: 4px 0; padding: 2px 10px; border: 0; border-radius: 13px; background: var(--sf2); color: var(--fg); font-size: 12px; line-height: 16px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: left; text-decoration: none; }
 .cm-chip::after { content: ""; position: absolute; inset: -9px 0; } .cm-chip:hover { background: var(--sf3); }
-:is(.cm-chip, .cm-at) > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--flame); } .cm-chip em { flex-shrink: 1; min-width: 0; padding-left: 6px; border-left: 1px solid var(--hair-2); font-style: normal; color: var(--fg-2); }
+:is(.cm-chip, .cm-at) > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--flame); } .cm-chip > span { white-space: nowrap; } .cm-chip em { flex-shrink: 1; min-width: 0; padding-left: 6px; border-left: 1px solid var(--hair-2); font-style: normal; color: var(--fg-2); }
 .cm-does { display: flex; align-items: center; margin-left: calc(-1 * var(--s2)); }
 .cm-does button, .cm-unfold { min-height: 32px; padding: 0 var(--s2); border: 0; background: none; color: var(--fg-2); font-size: 13px; font-weight: 600; } .cm-does button:hover, .cm-unfold:hover { color: var(--fg); background: none; } .cm-does .yes { color: var(--gain); }
 .cm-does .cm-more { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; }

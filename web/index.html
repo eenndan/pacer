@@ -8,7 +8,7 @@
 <meta name="description" content="Put any two laps side by side: video, racing line and speed from your GoPro. Your video never leaves this device.">
 <title>Pacer — laps side by side</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0b0d'/%3E%3Cpath d='M9 26V13a7 7 0 0 1 7-7h2a6.500 6.500 0 0 1 0 13h-4' fill='none' stroke='%23ff5a1f' stroke-width='4.500' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='19' r='3' fill='%23fff'/%3E%3C/svg%3E">
-<script>try{var t=localStorage.getItem('pacer.theme');document.documentElement.dataset.theme=t=='light'||t=='system'&&matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'}catch(e){}</script>
+<script>try{var t=localStorage.getItem('pacer.theme');document.documentElement.dataset.theme=t=='light'||t=='system'&&matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'}catch(e){}if(parseFloat(getComputedStyle(document.documentElement).fontSize)>16)document.documentElement.dataset.big=''</script>
 <style>
   /* The one visual system: "Night session" (WEB-203, docs/next/design.md §2). A part of the page may be dark in both themes
      (video, track art): data-theme="dark" on it. The surfaces are --sf*; --s* are spaces. */
@@ -88,7 +88,7 @@
   #drop { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s6); padding: var(--s6) var(--gutter); }
   .target { width: min(560px, 100%); display: flex; flex-direction: column; align-items: center; gap: var(--s5); text-align: center; }
   .target > svg { width: 72px; height: 72px; flex: none; }
-  .target h1 { font-size: 28px; }
+  .target h1 { font-size: 28px; text-wrap: balance; }
   h1 { margin: 0; font-size: 24px; font-weight: 750; line-height: 28px; letter-spacing: -.02em; }
   .target p { margin: var(--s2) 0 0; color: var(--fg-2); }
   /* The screen of its own: big words at the foot of two laps (social/openHero.tsx), always dark. */
@@ -154,7 +154,7 @@
       <div id="taste" aria-hidden="true"></div>
       <button id="hide" type="button" aria-label="Hide this">×</button>
     </div>
-    <input id="file" type="file" multiple accept=".mp4,.MP4,video/mp4" hidden>
+    <input id="file" type="file" multiple accept=".mp4,.MP4,video/mp4,.vbo,.csv" hidden>
     <section id="recent" aria-label="Recent sessions" hidden></section>
     <script>if(document.body.dataset.page=='analyse')document.getElementById('drop').dataset.theme='dark';document.getElementById('choose-dir').hidden=!window.showDirectoryPicker;try{var n=+localStorage.getItem('pacer.recent')||0,r=document.getElementById('recent');if(n>0){r.hidden=false;r.style.minHeight=30+Math.min(n,6)*48+'px'}}catch(e){}</script>
   </section>

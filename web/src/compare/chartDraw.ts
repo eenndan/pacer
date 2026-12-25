@@ -5,6 +5,7 @@
 import { type CanvasSize, downsampleMinMax, niceStep, strokePolyline } from '../app/canvas'
 import { U, gap, kmh, metres } from '../app/format'
 import { fillDelta, glow, plate } from '../app/ink'
+import { TEXT } from '../kit/textSize'
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction, deltaTo, fractionAt } from '../social/maths'
 import { fracAt, xOf } from './axis'
@@ -26,8 +27,8 @@ export interface ChartRow { ch: Channel; y: number; h: number }
 /** Where everything is, CSS px: what a pointer and the cursor need. */
 export interface ChartLayout { x0: number; x1: number; top: number; bottom: number; rows: ChartRow[]; window: Span; /** By seconds: the reference's clock at its samples. */ clock?: readonly number[] }
 
-export const PLOT = { l: 40, r: 12, t: 48, b: 22, gap: 14 }
-const WANT: Record<Channel, number> = { delta: 80, speed: 158, diff: 70, across: 70, along: 70, pedals: 0 }, STRIP = 12, STRIP_GAP = 4
+export const PLOT = { l: 40 * TEXT, r: 12, t: 48 * TEXT, b: 22 * TEXT, gap: 14 }
+const WANT: Record<Channel, number> = { delta: 80, speed: 158, diff: 70, across: 70, along: 70, pedals: 0 }, STRIP = 12 * TEXT, STRIP_GAP = 4
 const pedalsH = (laps: number): number => laps * STRIP + (laps - 1) * STRIP_GAP
 /** The height at which the rows have their own sizes; a phone's are lower. */
 export function chartHeight(channels: readonly Channel[], laps: number, phone = false): number {
@@ -147,17 +148,17 @@ export function drawCharts(ctx: CanvasRenderingContext2D, size: Pick<CanvasSize,
     const text = `C${c.n}`, half = ctx.measureText(text).width / 2, a = Math.max(x0, xOf(l, c.enter)), b = Math.min(x1, xOf(l, c.exit)), x = Math.min(x1 - half, Math.max(x0 + half, (a + b) / 2))
     if (b < a + 2 || x - half < free + 5) continue
     ctx.fillStyle = m.lit && m.lit.from < c.apex && m.lit.to > c.apex ? ink.fg : ink.fg3
-    ctx.fillText(text, x, top - 9)
+    ctx.fillText(text, x, top - 9 * TEXT)
     free = x + half
   }
   // Distance along the reference, or its seconds.
   const clock = l.clock, len = clock ? clock[clock.length - 1]! : ref.lap.lengthM * U.m, on = (f: number): number => (clock ? atFraction(clock, f) : f * len), lo = on(m.window[0]), hi = on(m.window[1])
-  const step = niceStep(hi - lo, Math.max(2, (x1 - x0) / 110)), unit = clock ? 's' : U.dist
+  const step = niceStep(hi - lo, Math.max(2, (x1 - x0) / (110 * TEXT))), unit = clock ? 's' : U.dist
   ctx.font = FONT
   ctx.fillStyle = ink.fg3
   for (let d = Math.ceil(lo / step - 1e-9) * step, first = true; d <= hi + 1e-6; d += step) {
     const text = first ? `${+d.toFixed(1)} ${unit}` : String(+d.toFixed(1)), half = ctx.measureText(text).width / 2, x = Math.min(x1 - half, xOf(l, clock ? fractionAt(clock, d) : d / len))
-    ctx.fillText(text, Math.max(half, x), bottom + 12)
+    ctx.fillText(text, Math.max(half, x), bottom + 12 * TEXT)
     first = false
   }
   for (const r of l.rows) {
@@ -199,9 +200,9 @@ export function drawCharts(ctx: CanvasRenderingContext2D, size: Pick<CanvasSize,
     const text = TITLE[r.ch]()
     ctx.textAlign = 'left'
     const tw = ctx.measureText(text).width
-    plate(ctx, ink, x0 + 4, r.y + 1, tw + 10, 16)
+    plate(ctx, ink, x0 + 4, r.y + 1, tw + 10, 16 * TEXT)
     ctx.fillStyle = ink.fg2
-    ctx.fillText(text, x0 + 9, r.y + 9.5)
+    ctx.fillText(text, x0 + 9, r.y + 1.5 + 8 * TEXT)
   }
   return l
 }
@@ -315,38 +316,38 @@ export function drawCursor(ctx: CanvasRenderingContext2D, ink: Ink, m: ChartMode
 }
 /** The figures of a row the top line has none of, at its right end. */
 function told(ctx: CanvasRenderingContext2D, ink: Ink, m: ChartModel, l: ChartLayout, r: ChartRow, at: number): void {
-  const ref = m.laps[0]!, all = m.laps.flatMap((p, k) => { const v = r.ch === 'diff' && !k ? null : series(p.lap, r.ch, ref.lap); return v ? [{ slot: p.slot, v: atFraction(v, at) }] : [] }), each = r.ch === 'diff' ? 48 : 58
+  const ref = m.laps[0]!, all = m.laps.flatMap((p, k) => { const v = r.ch === 'diff' && !k ? null : series(p.lap, r.ch, ref.lap); return v ? [{ slot: p.slot, v: atFraction(v, at) }] : [] }), each = (r.ch === 'diff' ? 48 : 58) * TEXT
   if (!all.length || l.x1 - l.x0 < 80 + each * all.length) return
-  const x = l.x1 - each * all.length - 4, y = r.y + 9.5
+  const x = l.x1 - each * all.length - 4, y = r.y + 9.5 * TEXT
   ctx.textBaseline = 'middle'
-  plate(ctx, ink, x - 4, r.y, each * all.length + 8, 19)
+  plate(ctx, ink, x - 4, r.y, each * all.length + 8, 19 * TEXT)
   all.forEach((p, k) => {
-    badge(ctx, ink, x + 7 + k * each, y, p.slot, 6)
+    badge(ctx, ink, x + 7 * TEXT + k * each, y, p.slot, 6 * TEXT)
     const s = r.ch === 'diff' ? (p.v * U.kmh).toFixed(0) : p.v.toFixed(2), n = Number(s)
     ctx.font = BOLD
     ctx.fillStyle = ink.fg
-    figures(ctx, `${n < 0 ? '−' : n > 0 ? '+' : ''}${s.replace('-', '')}`, x + 16 + k * each, y)
+    figures(ctx, `${n < 0 ? '−' : n > 0 ? '+' : ''}${s.replace('-', '')}`, x + 16 * TEXT + k * each, y)
   })
 }
 /** The top row: the place, then a column a lap, each with its number, its speed and its Δ. */
 function reading(ctx: CanvasRenderingContext2D, ink: Ink, m: ChartModel, l: ChartLayout, r: Reading): void {
-  const y = 13, room = l.x1 - 8, tight = room < 130 + m.laps.length * 118
+  const y = 13 * TEXT, room = l.x1 - 8, tight = room < (130 + m.laps.length * 118) * TEXT
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
   ctx.font = BOLD
   ctx.fillStyle = ink.fg
   figures(ctx, r.place, 8, y)
-  if (r.corner && !tight) { ctx.fillStyle = ink.fg3; ctx.fillText(r.corner, 58, y) }
-  const x0 = tight ? 50 : 92, first = tight && r.laps.length > 2 ? 42 : 0, each = Math.min(150, (l.x1 - x0 - first) / (r.laps.length - (first ? 1 : 0)))   // the reference has no Δ: on a phone the others get its room
+  if (r.corner && !tight) { ctx.fillStyle = ink.fg3; ctx.fillText(r.corner, 58 * TEXT, y) }
+  const x0 = (tight ? 50 : 92) * TEXT, first = tight && r.laps.length > 2 ? 42 * TEXT : 0, each = Math.min(150 * TEXT, (l.x1 - x0 - first) / (r.laps.length - (first ? 1 : 0)))   // the reference has no Δ: on a phone the others get its room
   r.laps.forEach((p, k) => {
     const x = x0 + (first && k ? first + (k - 1) * each : k * each)
-    badge(ctx, ink, x + 7, y, p.slot, 7)
+    badge(ctx, ink, x + 7 * TEXT, y, p.slot, 7 * TEXT)
     ctx.font = BOLD
     ctx.textAlign = 'left'
     ctx.fillStyle = ink.fg
-    let at = x + 18 + figures(ctx, p.speed, x + 18, y)
+    let at = x + 18 * TEXT + figures(ctx, p.speed, x + 18 * TEXT, y)
     if (!tight) { ctx.font = FONT; ctx.fillStyle = ink.fg3; ctx.fillText(U.speed, at + 3, y); at += 3 + ctx.measureText(U.speed).width }
-    if (p.delta === null || (tight && each < 72)) return
+    if (p.delta === null || (tight && each < 72 * TEXT)) return
     const v = Math.abs(p.delta) < 0.0005 ? 0 : p.delta
     ctx.font = BOLD
     ctx.fillStyle = !v ? ink.fg2 : v > 0 ? ink.loss : ink.gain

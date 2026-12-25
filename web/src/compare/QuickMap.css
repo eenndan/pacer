@@ -7,7 +7,3 @@
 .cs-map-foot { display: flex; align-items: center; gap: var(--s2); } .cs-map-foot > .k-seg { flex: 1; min-width: 0; } .cs-map-foot > .k-seg button { padding: 0 6px; font-size: 13px; }
 .cs-map-foot > .k-btn { min-height: 44px; }
 .cs-map-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0; } .cs-map-line > span { display: inline-flex; align-items: center; gap: 6px; } .cs-map-line .of { color: var(--fg-3); margin-left: -8px; }
-/* In the videos' place. */
-.cs-map.on-stage { position: absolute; inset: 0; gap: 0; } .cs-map.on-stage .cs-map-box { flex: 1; aspect-ratio: auto; border-radius: 0; background: #0b0b0d; }
-.cs-map.on-stage { background: #0b0b0d; } .cs-map.on-stage .cs-map-box { margin: 76px 0 58px; }
-.cs-map.on-stage .cs-map-foot { position: absolute; z-index: 2; left: 12px; right: 12px; bottom: 14px; justify-content: space-between; } .cs-map.on-stage .cs-map-foot > .k-seg { flex: 0 1 340px; }

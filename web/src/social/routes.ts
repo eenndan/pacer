@@ -99,8 +99,12 @@ export const to = {
   analysis: (id: string) => at('analysis', id),
   stories: (handle: string) => at('stories', handle),
   recap: (session: string) => at('recap', session),
+  /** WEB-282: the corners for the next session, at a track by its name. */
+  card: (track?: string) => (track ? at('card', track) : '#/card'),
   puzzle: () => '#/puzzle',
   /** Friends' laps out of files (WEB-229); of one track, its board. */
   friends: (trackId?: string) => (trackId ? at('friends', trackId) : '#/friends'),
+  /** What friends said in their files, turn by turn (WEB-287). */
+  talk: (id: string) => at('talk', id),
   collection: (id: string) => at('collection', id),
 }

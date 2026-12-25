@@ -32,7 +32,9 @@ const failed = (e: unknown): void => { console.error(e); store.set({ error: "A p
 
 export function LapTable(props: { session: Session }) {
   const s = props.session, { summary, track } = s
-  const quick = track.provisional ? null : summary.fastestS
+  // WEB-289: every lap is cut at one line, a guessed one too, so the differences are there from the start (the debrief printed them, this table "—", as
+  // the desktop's does). Only the ★ waits for the line: no lap is called the best of a guess.
+  const quick = summary.fastestS, sure = !track.provisional
   const selected = useStore((x) => x.selectedLapN)
   const ref = useStore(pickedRef)
   useStore((x) => x.lapOrder)   // WEB-161: the table's sort (LapPlus.tsx)
@@ -87,14 +89,14 @@ export function LapTable(props: { session: Session }) {
 
   return (
     // WEB-149: a grid, so ↑/↓ (which select rows from anywhere) have a screen reader say the row they reach.
-    // WEB-154: provisional timing has no best (lap_table._fill_delta): no ★, no gap; the styles mute the rest.
+    // WEB-154: provisional timing has no best (lap_table._fill_delta): no ★; the styles mute the rest.
     <section class={(sCols.length ? 'laps has-s' : 'laps') + (wide > 5 ? ' many' : '') + (track.provisional ? ' prov' : '')} ref={boxRef}>
       <table role="grid" aria-label="Laps" tabIndex={0} aria-activedescendant={`lap${selected}`}>
         <thead>
           <tr>
             <th scope="col" data-col="0">Lap</th>
             <th scope="col" data-col="1">Time</th>
-            <th scope="col" data-col="2">Δbest</th>
+            <th scope="col" data-col="2">To best</th>
             {sCols.map((i) => <th scope="col" class="s" key={`s${i}`} data-col={3 + i}>S{i + 1}</th>)}
             {cols.dist ? <th scope="col" key="dist" data-col="100">Dist {U.dist}</th> : null}
             {cols.entry ? <th scope="col" key="entry" data-col="101">Entry</th> : null}
@@ -131,7 +133,7 @@ export function LapTable(props: { session: Session }) {
               >
                 <td>
                   <span class="n">{l.n}</span>
-                  {quick !== null && (fastest || level) ? <span class="star"><span>★<b> {fastest ? 'Best' : 'Level'}</b></span></span> : null}
+                  {sure && quick !== null && (fastest || level) ? <span class="star"><span>★<b> {fastest ? 'Best' : 'Level'}</b></span></span> : null}
                   {cue ? <span class="mark cue">{cue}</span> : null}
                   {l.valid && !l.clean ? <span class="mark" title={WHY[l.excludedBy ?? 'dropout']}>{WORD[l.excludedBy ?? 'dropout']}</span> : null}
                   {l.valid ? (

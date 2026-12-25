@@ -14,6 +14,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
 import { options, runAll, serve, shared } from './edge-runner.mjs'
@@ -433,6 +434,8 @@ async function newPage(base = site.url, ctxOpts = {}) {
   page.errors = []
   page.on('pageerror', (e) => noError(e) || page.errors.push(`page error: ${e.message} ${(e.stack ?? '').split('\n')[1]?.trim() ?? ''}`))
   page.on('console', (m) => isError(m) && page.errors.push(`console error: ${m.text()} @ ${m.location().url}:${m.location().lineNumber}`))
+  // These cases are about the analysis itself: the choice of a driver who has it open first (WEB-289); smoke's `first-recording` is about the debrief.
+  await page.addInitScript(() => { try { localStorage.setItem('pacer.land', 'analysis') } catch { /* a page without storage */ } })
   await page.addInitScript(() => {
     window.__csp = []
     // What the browser answered to each removal of a file, for a case that finds one left.
@@ -869,8 +872,21 @@ const cases = {
       await next.goto(own.url)
       // A page asks for its last files as Home comes in, and the new version waits for a rest in that (sw.js): it is timed from there (WEB-280).
       await next.waitForFunction(() => document.querySelector('#social article') && !document.querySelector('#social [aria-busy=true]'), null, { timeout: 45000 }).catch(() => { throw new Error('Home did not come in at the next visit') })
-      await until(next, async () => { const r = await navigator.serviceWorker.getRegistration(); return !r.installing && !r.waiting && r.active.state === 'activated' && !!(await (await caches.open('pacer-deploy00001')).match('./')) && (await (await fetch('core.wasm?v=00000001')).text()) === 'core 1' }, 'the new version never took over', 20000).catch(async (e) => { throw new Error(`${e.message}: ${await next.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return ['installing', 'waiting', 'active'].map((k) => `${k} ${r[k]?.state ?? 'none'}`).join(', ') + '; kept: ' + (await caches.keys()).join(' ') })}`) })
-      return `closed while it waited, the new version is in charge ${((Date.now() - from) / 1000).toFixed(1)} s into the next visit`
+      const inCharge = (tab) => until(tab, async () => { const r = await navigator.serviceWorker.getRegistration(); return !r.installing && !r.waiting && r.active.state === 'activated' && !!(await (await caches.open('pacer-deploy00001')).match('./')) && (await (await fetch('core.wasm?v=00000001')).text()) === 'core 1' }, 'the new version never took over', 20000)
+      // Opened again in the very second the new version steps in, this visit's requests hold the browser back from the change (WEB-305): the page has to
+      // work as it is, and the visit after it be the new version's.
+      let visit = 'the next visit'
+      await inCharge(next).catch(async (e) => {
+        if (await next.evaluate(async () => (await navigator.serviceWorker.getRegistration()).waiting?.state) !== 'installed') throw e
+        await next.evaluate(() => { location.hash = '#/compare' })
+        await next.waitForSelector('main h1, main h2', { timeout: 20000 })
+        visit = 'the visit after the next'
+        const last = await context.newPage()
+        await next.close()
+        await last.goto(own.url)
+        await inCharge(last).catch(async (e) => { throw new Error(`${e.message}: ${await last.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return ['installing', 'waiting', 'active'].map((k) => `${k} ${r[k]?.state ?? 'none'}`).join(', ') + '; kept: ' + (await caches.keys()).join(' ') })}`) })
+      })
+      return `closed while it waited, the new version is in charge ${((Date.now() - from) / 1000).toFixed(1)} s after the start of the next visit, in ${visit}`
     } finally {
       await context.close()
       own.server.kill()
@@ -1152,7 +1168,7 @@ const cases = {
     expect(!desk || Object.keys(KEPT).every((k) => desk[k] === KEPT[k]), `the desktop now says ${JSON.stringify(desk)}: update KEPT`)
     await page.goto(page.base + '?perf')
     await drop(page, o.photo)
-    await page.waitForFunction(() => document.getElementById('msg').textContent === 'No .MP4 file in what you chose (GOPR0001.JPG) — drop the GoPro video or its folder.', null, { timeout: 5000 })
+    await page.waitForFunction(() => document.getElementById('msg').textContent === 'No .MP4 file in what you chose (GOPR0001.JPG) — drop the GoPro video or its folder, or a .vbo or .csv of another logger.', null, { timeout: 5000 })
     let slow = [0, '']
     for (const [name, want] of Object.entries(KEPT)) await step(name, async () => {
       const got = await dropped(page, () => drop(page, o[name])), file = basename(o[name][0])
@@ -1164,12 +1180,58 @@ const cases = {
         expect(line === `${file}: ${want}${got.video ? ' The video still plays.' : ''}`, `says ${JSON.stringify(got)}`)
       }
       expect(!got.notices.length, `a notice: ${got.notices}`)
-      if (name === 'unplayable') await page.waitForFunction(() => /^This browser can't play this video \(.*Laps, map and chart still work/.test(document.querySelector('.player-fail')?.textContent), null, { timeout: 15000 }).catch(async () => expect(false, `no line on a film that does not play; ${await page.evaluate(() => `it says ${JSON.stringify(document.querySelector('.player-fail, .player-status')?.textContent ?? null)}, the player went through ${JSON.stringify(window.__pacerProxy?.events.map((e) => `${Math.round(e.at)} ${e.what}`))} by ${Math.round(performance.now())} ms`)}`))
+      // By the clock, not by frames drawn (WEB-291): run 51658721745 had the right line on screen and 15 s without a look at it.
+      if (name === 'unplayable') await page.waitForFunction(() => /^This browser can't play this video \(.*Laps, map and chart still work/.test(document.querySelector('.player-fail')?.textContent), null, { timeout: 15000, polling: 100 }).catch(async () => expect(false, `no line on a film that does not play; ${await page.evaluate(() => `it says ${JSON.stringify(document.querySelector('.player-fail, .player-status')?.textContent ?? null)}, the player went through ${JSON.stringify(window.__pacerProxy?.events.map((e) => `${Math.round(e.at)} ${e.what}`))} by ${Math.round(performance.now())} ms`)}`))
       else if (['big', 'tall240', 'timelapse'].includes(name)) await videoPlays(page)
       if (name === 'junk') for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `its line at ${w}`) }
     })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${Object.keys(KEPT).length} kinds of file as on the desktop${desk ? '' : ' (kept answers)'}; the slowest, ${slow[1]}, in ${slow[0]} ms; 0 foreign requests`
+  },
+
+  // 13h. WEB-285: another logger's files, whole, cut, foreign and hostile: laps, or one plain line, and the page goes on.
+  async 'logger-files'(page) {
+    const dir = mkdtempSync(join(tmpdir(), 'pacer-edge-logger-')), out = foreign(page), at = (n) => join(dir, n)
+    try {
+      const make = (n, ...kind) => { execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'src/demux/logger_synth.ts'), at(n), ...kind], { stdio: 'pipe' }); return at(n) }
+      const put = (n, body) => { writeFileSync(at(n), body); return at(n) }
+      const vbo = make('whole.vbo'), text = readFileSync(vbo, 'latin1'), head = text.slice(0, text.indexOf('[data]'))
+      const good = { vbo, 'RaceChrono CSV': make('chrono.csv', 'racechrono'), 'AiM CSV': make('aim.csv', 'aim') }
+      const cut = put('cut.vbo', text.slice(0, Math.floor(text.length * 0.6) - 9))
+      const bad = {
+        'empty.vbo': ['', 'it is empty (0 bytes)'],
+        'noise.vbo': [Buffer.from(Array.from({ length: 40000 }, (_, i) => (i * 7919 + (i >> 3)) & 255)), ''],
+        'shopping.csv': ['item,price\nmilk,1.20\nbread,2.10\n', 'it has no table with latitude, longitude, speed and time'],
+        'noplace.csv': ['time,speed\n' + Array.from({ length: 500 }, (_, i) => `${i / 10},${40 + (i % 9)}`).join('\n'), ''],
+        'headonly.vbo': [head, ''],
+        'oneline.csv': ['a'.repeat(3e6), 'it has a line too long for a log'],
+        '<img src=x onerror=alert(1)>.csv': ['x,y\n1,2\n', ''],
+      }
+      await page.goto(page.base + '?perf')
+      await step('AiM\'s own file', async () => {
+        await drop(page, [put('friday.xrk', 'x')])
+        await page.waitForFunction(() => /^AiM's own files can't be read here \(friday\.xrk\): export the session as CSV/.test(document.getElementById('msg').textContent), null, { timeout: 30000, polling: 200 })
+          .catch(async () => expect(false, `after 30 s the page says "${await page.evaluate(() => document.getElementById('msg')?.textContent)}"`))   // the first drop loads the reader: as long as any other (WEB-309)
+      })
+      for (const [name, file] of Object.entries(good)) await step(name, async () => {
+        const got = await dropped(page, () => drop(page, [file]))
+        expect(got.laps === 8 && !got.error, `not its eight laps: ${JSON.stringify(got)}`)
+        await page.getByText(/^No video: another logger's/).waitFor({ timeout: 5000 })
+        expect(!(await page.locator('.session video').count()), 'a video element for a file with none')
+      })
+      await step('cut short', async () => {
+        const got = await dropped(page, () => drop(page, [cut]))
+        expect(got.laps >= 3 && got.laps < 8 && !got.error, `the laps before the cut: ${JSON.stringify(got)}`)
+      })
+      let slow = 0
+      for (const [name, [body, why]] of Object.entries(bad)) await step(name, async () => {
+        const got = await dropped(page, () => drop(page, [put(name, body)]))
+        expect(got.error?.startsWith(`${name} can't be opened: ${why}`) && got.error.endsWith('.') && !got.laps, `says ${JSON.stringify(got)}`)
+        slow = Math.max(slow, got.ms)
+      })
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return `3 formats, 8 laps each; ${Object.keys(bad).length} refused in a line, the slowest in ${slow} ms; 0 foreign requests`
+    } finally { rmSync(dir, { recursive: true, force: true }) }
   },
 
   // 13g. WEB-151: several things at once: one recording opens, never two on one clock, and one line says which, what was set
