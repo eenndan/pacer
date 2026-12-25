@@ -5,7 +5,6 @@ import { lineOf } from '../src/social/ui'
 import { close as closeIt, takeOut } from './account'
 import { clean } from './api'
 import { forget } from './home'
-import { owner } from './seen'
 import './signin.css'
 
 export async function save(handle: string): Promise<string> {
@@ -19,10 +18,10 @@ export async function save(handle: string): Promise<string> {
 
 export function Close(props: { me: User; shut: () => void; /** Staff had shut it. */ banned?: boolean }) {
   const [typed, write] = useState(''), [busy, set] = useState(false), [error, say] = useState<string | null>(null), [closed, over] = useState(false), { handle } = props.me
-  const gone = useRef(false), [whose] = useState(owner)
+  const gone = useRef(false)
   gone.current = closed
   // However the sheet is left then, the page begins anew.
-  useEffect(() => { const id = props.me.id; return () => { if (gone.current) void clean('#/', async () => { if (id === whose) await forget(id) }) } }, [])
+  useEffect(() => { const id = props.me.id; return () => { if (gone.current) void clean('#/', () => forget(id)) } }, [])
   const go = async (e: Event) => {
     e.preventDefault()
     set(true)

@@ -1,5 +1,6 @@
 // `node scripts/texts.mjs`: the owner's texts and the least age in signing in (SRV-22), on a server of its own that has them set; then with another version, then with
 // none. `--walk <folder>`: the same with real clicks as well, by passkey too, with pictures (needs Chrome and web/node_modules).
+import { request } from 'node:http'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { RELEASE, own } from './own.mjs'
@@ -11,6 +12,8 @@ const { as, asNobody, done, ok } = await import('./client.mjs'), db = open(datab
 const code = async (w, to) => /\d{6}/.exec((await w.ask('more/account/outbox', to))[0].subject)[0]
 // One address is mailed more often here than the server lets anybody (src/limit.ts): the count begins anew.
 const enter = async (w, to) => { db.exec('DELETE FROM limits'); const of = await w.ask('more/account/sendCode', to); return w.ask('more/account/enterCode', to, await code(w, to), 'sign-in', of) }
+/** What the live line answers: 101 is open. */
+const line = (who) => new Promise((yes, no) => { const r = request(`${process.env.PACER_SERVER}/api/live`, { headers: { Origin: process.env.PACER_SERVER, Cookie: who.cookie(), Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version': '13' } }, (a) => { a.resume(); yes(a.statusCode) }); r.on('upgrade', (a, s) => { s.destroy(); yes(a.statusCode) }); r.on('error', no); r.end() })
 const mail = (n) => `${n}@example.test`, folder = process.argv.includes('--walk') ? process.argv[process.argv.indexOf('--walk') + 1] : null
 let walk = null
 try {
@@ -56,10 +59,20 @@ try {
   const { odd, of: every } = await asNobody(f, s.shut.handle)
   ok(`every other question (${every}) is answered as to somebody signed out`, !odd.length)
   ok('no file either', (await f.go('/api/blob', { method: 'PUT', body: new Uint8Array(20) })).status !== 200)
+  ok('nor the live line, where a whole session has it', await line(f) === 401 && await line(d) === 101)
   ok('everything may be taken out', (await f.ask(`${A}takeOut`)).account[0].id === kept.id)
   ok('others of theirs are not touched by it', (await d.ask('social/me')).id === kept.id)
   const of3 = await d.ask(`${A}sendCode`, mail('amy2')), again2 = await d.ask(`${A}enterCode`, mail('amy2'), await code(d, mail('amy2')), 'sign-in', of3)
   ok('who is signed in and shows it once more is not asked in the middle of it', !again2.texts && (await d.ask('social/me')).id === kept.id)
+  const left = (await enter(await as(), mail('amy2'))).ticket
+  await d.ask(`${A}endSession`, 'others')
+  ok('once every other device is signed out, a ticket from before opens nothing', await (await as()).fails('invalid', `${A}accept`, left, 'v2', 16) && await (await as()).fails('invalid', `${A}refuse`, left) && !(await f.ask(`${A}state`)).shut)
+  await f.ask(`${A}refuse`, (await enter(f, mail('amy2'))).ticket)
+  const until = () => one('SELECT ends_at AS at FROM sessions WHERE narrow = 1').at
+  db.prepare('UPDATE sessions SET used_at = used_at - 7200000 WHERE narrow = 1').run()
+  const ends = until()
+  for (let i = 0; i < 3; i++) await f.ask(`${A}state`)
+  ok('nothing that is asked makes it last longer', until() === ends && ends < Date.now() + 6e5)
   const old = (await enter(await as(), mail('amy2'))).ticket
   db.prepare("UPDATE codes SET made_at = made_at - 660000 WHERE purpose = 'texts'").run()
   ok('a ticket left lying for ten minutes opens nothing', await (await as()).fails('invalid', `${A}refuse`, old))
