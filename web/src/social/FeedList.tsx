@@ -39,7 +39,7 @@ export function rowsOf(k: Pick<Kept, 'items' | 'beside' | 'done'>): Row[] {
 /** Which rows a line stands over (WEB-331): the first that is new since the last visit, and the first after all of those. */
 function linesOf(rows: readonly Row[], since: number | null | undefined, waits: boolean): Record<number, string> {
   if (!since) return {}
-  const fresh = rows.map((r) => (r.post?.createdAt ?? (r.item as { at?: number }).at ?? 0) > since), a = fresh.indexOf(true), b = fresh.lastIndexOf(true) + 1
+  const fresh = rows.map((r) => !r.post?.mine && (r.post?.createdAt ?? (r.item as { at?: number }).at ?? 0) > since), a = fresh.indexOf(true), b = fresh.lastIndexOf(true) + 1
   return { ...(a < 0 ? {} : { [a]: newSince(since) }), ...(b || !waits ? { [b]: "You're all caught up" } : {}) }
 }
 
