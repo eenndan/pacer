@@ -484,4 +484,15 @@ A start line 20 or 40 m on gives no figure, as before; 8 m on, corners are timed
 - **Under a phone's film, one line** (`Why.tsx`): the chosen corner, or on the whole lap the one the laps are at: time, slowest, exit, brake point, each less the reference's and by the same functions as the corner table. A press opens that table. A tab, once chosen, goes right under the pinned pictures.
 - **One of each.** Race is the player's (on the whole lap it runs the race with its ranking, in a corner it locks the moment); the map's own is there only where one of the two has no film, and the drive tools' where neither has. "Whole lap" is the player's too. The open corner is not a card as well on a wide page; focus goes to its panel. A duel is in the menu of the lap in focus, and in Send.
 - **While a talk is recorded** the pencil is on the recorder. The lap runs until the pen touches a picture; the lines go as it runs on, the pencil stays. `npm run smoke -- talk-draw` holds a stroke's time in the talk to 150 ms of when the pen was lifted.
-- **The session card** says what the driver changed ("You: no change"), by the limits between sessions (§9.6), then the way to the other driver, by those of two laps (§9.2). **Not settled:** the limits of §9.6 were measured on usual passes, the middle of about eight laps. This line is one lap beside one lap, whose 2σ is wider (§9.2: 0.10, 0.15, 0.20, 0.30 s). So a change just over the limit may be GPS error more often than §9.6 says.
+- **The session card** says what the driver changed ("You: no change"), then the way to the other driver. Both are one lap beside one lap, so both go by the limits of two laps (§9.2, WEB-334.1), and the usual pass under them by those between sessions (§9.6). The card calls no change what Compare calls level for the same two laps, nor the other way round: `npm run check -- compare` holds it over the sample laps. On a track with no line of its own the two are asked by themselves, the earlier one first, as the edges are then the first lap's: by the other driver's, 559 of 10,860 corners were told otherwise than in Compare.
+
+A single lap since, measured (`npm run check -- truth`; pairs of laps of two synthetic recordings, 31,602 corners, five receivers; a true change of 0, and of 0.1, 0.2 and 0.3 s either way, put on each corner's own error):
+
+| limits | unchanged, told as changed | 0.1 s missed | 0.2 s missed | 0.3 s missed |
+|---|---|---|---|---|
+| between sessions (before) | 4,341 (13.7 %) | 35,913 of 63,204 (57 %) | 13,973 (22 %) | 6,175 (10 %) |
+| of two laps (now) | 1,177 (3.7 %) | 50,277 (80 %) | 27,285 (43 %) | 14,255 (23 %) |
+| before, steady clock only | 770 of 10,676 (7.2 %) | 8,988 of 21,352 (42 %) | 1,054 (4.9 %) | 37 (0.2 %) |
+| now, steady clock only | 360 (3.4 %) | 12,909 (60 %) | 2,033 (9.5 %) | 114 (0.5 %) |
+
+So by a poor GPS a single lap rarely shows a change under 0.3 s; the usual pass is what tells it. Synthetic laps only.

@@ -1109,7 +1109,7 @@ const WALKS = {
   review: async ({ page, go, on }) => {
     await go('#/reviews')
     await on('link', /What am I doing wrong here/).click()
-    const note = page.getByRole('textbox', { name: /^Note at C/ }), said = 'Wait for the kart to turn'
+    const note = page.getByRole('textbox', { name: /^Note at C/ }), said = 'Get on the throttle sooner on the way out.'   // a starter until WEB-334: what was saved with it is shown as it was
     await note.fill(said)
     await on('button', /^Add note at C/).click()
     await page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click()
