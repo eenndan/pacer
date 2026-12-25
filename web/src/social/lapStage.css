@@ -12,6 +12,8 @@
 .ls-foot > * { max-width: 100%; } .ls-foot a { pointer-events: auto; color: #fff; } .ls-where { margin-block: -13px; padding-block: 13px; } .ls-where > a { padding-block: 13px; }
 .ls-foot .k-time.xl { font-size: clamp(56px, 8.4cqw, 96px); }
 .ls-where { font-size: 14px; font-weight: 600; color: #ffffffe0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* How far from the record: beside the time, where the eye is (SRV-54). */
+.ls-stand { margin-top: -4px; font-size: 14px; color: #ffffffd9; font-variant-numeric: tabular-nums; } .ls-stand b { color: #fff; font-weight: 700; }
 .ls-bar { position: absolute; z-index: 3; left: var(--s2); right: var(--s2); bottom: 6px; display: flex; align-items: center; gap: var(--s1); } .ls-bar .k-icon-btn { color: #fff; } .ls-bar .k-icon-btn:hover { background: #ffffff1f; }
 .ls-scrub { position: relative; flex: 1; min-width: 0; height: 44px; margin: 0 var(--s2); }
 .ls-scrub::before, .ls-scrub::after { content: ""; position: absolute; left: 0; top: 20px; height: 4px; border-radius: 2px; background: #ffffff4d; width: 100%; } .ls-scrub::after { width: var(--at, 0%); background: var(--flame); }
@@ -35,5 +37,4 @@
 /* Its words are beside it on a wide page. */
 @media (min-width: 768px) { .ls.drawn .pl-said { display: none; } }
 
-.ls-place { padding: 5px 12px; border-radius: 999px; background: #0b0b0db3; font-size: 13px; text-shadow: none; }
 @media (max-width: 767px) { .ls-scrim { background: linear-gradient(to top, #000000e6 0, #000000b8 30%, #0000 56%); } }

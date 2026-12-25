@@ -50,6 +50,8 @@ function One({ d, link, set }: { d: Day; link?: string; set: (d: Day) => void })
   const pick = () => void import('../days/Sheets').then((m) => m.openLaps(d, set)).catch(oops)
   const join = (e: MouseEvent, yes: boolean) => go(e, async () => { const now = await joinDay(d.id, yes, link); if (now) { set(now); if (link) history.replaceState(history.state, '', to.day(d.id)) } else location.hash = to.days() })
   const isIn = d.me === 'in', /** In it without a lap of theirs: what comes first is theirs. */ bare = isIn && !d.own.some((l) => l.within), art = laps[0]?.trace ?? d.bests[0]?.trace, out = d.made && !isIn && !d.sample
+  /** The page's own button stands first. */
+  const alone = d.drivers < 2 && !bare, missing = isIn && d.state === 'over' ? <button type="button" class={`k-btn ${d.drivers > 1 || bare ? '' : 'primary'}`} onClick={ask}><Icon name="users" size={18} />Somebody missing?</button> : null
   return (
     <div class="bd dy">
       <header class="dy-top" data-theme="dark">
@@ -65,8 +67,9 @@ function One({ d, link, set }: { d: Day; link?: string; set: (d: Day) => void })
           {!d.made ? <button type="button" class="k-btn primary" onClick={make}><Icon name="plus" size={18} />Make it a day</button> : null}
           {bare ? <button type="button" class="k-btn primary" onClick={d.own.length ? pick : shareALap}><Icon name="plus" size={18} />{d.own.length ? 'Put your lap in' : 'Add your lap'}</button> : null}
           {isIn && d.state === 'open' ? <button type="button" class={`k-btn ${bare ? '' : 'primary'}`} onClick={ask}><Icon name="users" size={18} />Who was there too?</button> : null}
+          {alone ? missing : null}
           {laps.length ? <button type="button" class={`k-btn ${d.state === 'over' && d.made && !bare && d.drivers > 1 ? 'primary' : ''}`} onClick={share}><Icon name="images" size={18} />{d.state === 'over' ? 'The day in a picture' : 'Picture'}</button> : null}
-          {isIn && d.state === 'over' ? <button type="button" class={`k-btn ${d.drivers > 1 || bare ? '' : 'primary'}`} onClick={ask}><Icon name="users" size={18} />Somebody missing?</button> : null}
+          {alone ? null : missing}
           {isIn && d.own.length && !bare ? <button type="button" class="k-btn" onClick={pick}><Icon name="rows" size={18} />My laps</button> : null}
           {d.sample ? <a class="k-btn" href={to.days()}>All days</a> : null}
         </div>
@@ -82,7 +85,7 @@ function One({ d, link, set }: { d: Day; link?: string; set: (d: Day) => void })
             {laps.length > 1 ? <Corners laps={laps} me={me} t={corners.t} error={corners.error} all={all} more={() => every(true)} /> : null}
           </div>
         </div>
-      ) : <><Empty icon="flag-checkered" title={out ? 'You will see their laps once you are in' : 'No lap of this day yet'} line={out ? 'Those that they share with you.' : 'What was in it was taken back, or is not shared with you.'} action={isIn && !bare ? { label: 'Share a lap', onClick: shareALap } : undefined} />{isIn ? <Talk d={d} /> : null}</>}
+      ) : <><Empty icon="flag-checkered" title={out ? 'You will see their laps once you are in' : 'No lap of this day yet'} line={out ? 'Those that they share with you.' : 'What was in it was taken back, or is not shared with you.'} action={isIn && !bare ? { label: 'Post a lap', onClick: shareALap } : undefined} />{isIn ? <Talk d={d} /> : null}</>}
       {isIn ? <Leave d={d} /> : null}
     </div>
   )

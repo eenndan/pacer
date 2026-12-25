@@ -7,6 +7,7 @@ import { againstMine, compareHref } from '../compare/href'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import type { IconName } from '../kit/icons'
+import { openSheet, SheetRow } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import type { LapPost, User, UserProfile } from '../social/contracts'
@@ -25,7 +26,7 @@ export function Act(props: { icon: IconName; label: string; under?: ComponentChi
   )
 }
 export const Compare = (props: { id: string; vs?: string | null; /** Against this one of the reader's. */ own?: string | null; label: string }) => (
-  <a class="w-act" href={props.own ? againstMine(props, props.own) : compareHref(props.id, props.vs)} aria-label={props.label} title={props.label}><Icon name="square-split-horizontal" size={28} /><span>Compare</span></a>
+  <a class="w-act" href={props.own ? againstMine(props, props.own) : compareHref(props.id, props.vs)} aria-label={props.label} title={props.label}><Icon name="square-split-horizontal" two size={28} /><span>Compare</span></a>
 )
 export const Send = (props: { what: Attach }) => <Act icon="paper-plane-tilt" label="Send" onClick={(e) => void openSend(props.what, e.currentTarget as HTMLElement).catch((err) => toast(failed(err), { bad: true }))} />
 
@@ -67,9 +68,15 @@ export function useSave(post: LapPost, drawn: () => void): () => void {
 
 export function Acts(props: { post: LapPost; who: UserProfile | null; mine: boolean; vs: string | null; talking: boolean; onWho: (p: UserProfile) => void; onLike: () => void; onTalk: () => void; onHidden: () => void; drawn: () => void }) {
   const { post, mine } = props, save = useSave(post, props.drawn)
+  // What is seldom done is one press further: the column was eight signs high (SRV-54).
   const more = (e: MouseEvent) => {
     const from = e.currentTarget as HTMLElement
-    import('../social/Moderate').then((m) => m.openModeration(from, { user: post.author, post }, props.onHidden), (err) => toast(failed(err), { bad: true }))
+    void openSheet({ title: 'More' }, (close) => (
+      <>
+        <SheetRow icon={<Icon name="bookmark-simple" fill={!!post.savedByMe} />} title={post.savedByMe ? 'Take out of Saved' : 'Save'} onClick={() => { close(); save() }} />
+        {mine ? null : <SheetRow icon={<Icon name="eye-slash" />} title="Mute, block or report" onClick={() => { close(); setTimeout(() => void import('../social/Moderate').then((m) => m.openModeration(from, { user: post.author, post }, props.onHidden), (err) => toast(failed(err), { bad: true })), 200) }} />}
+      </>
+    ))
   }
   return (
     <div class="w-acts">
@@ -77,9 +84,8 @@ export function Acts(props: { post: LapPost; who: UserProfile | null; mine: bool
       <Act like icon="heart" on={post.likedByMe} label={`Like, ${plural(post.likeCount, 'like')}`} under={short(post.likeCount)} onClick={() => props.onLike()} />
       <Act icon="chat-circle" class="w-say" expanded={props.talking} label={plural(post.commentCount, 'comment')} under={short(post.commentCount)} onClick={props.onTalk} />
       <Compare id={post.id} own={props.vs} label={props.vs ? 'Compare with my best' : 'Compare'} />
-      <Act icon="bookmark-simple" on={!!post.savedByMe} label="Save" onClick={save} />
       <Send what={{ kind: 'lap', postId: post.id }} />
-      {mine ? null : <Act icon="dots-three" label="Mute, block or report" class="w-more" onClick={more} />}
+      <Act icon="dots-three" label="More" class="w-more" onClick={more} />
     </div>
   )
 }

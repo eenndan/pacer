@@ -57,7 +57,7 @@ export function PairActs(props: { what: Attach; href: string; leave?: () => void
     <div class="fd-acts">
       {props.children}
       <button type="button" class="fd-act" aria-label="Send" aria-haspopup="dialog" onClick={(e) => void openSend(props.what, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
-      <a class="fd-compare" href={props.href} onClick={props.leave}><Icon name="square-split-horizontal" size={20} />{props.label ?? 'See where'}</a>
+      <a class="fd-compare" href={props.href} onClick={props.leave}><Icon name="square-split-horizontal" two size={20} />{props.label ?? 'See where'}</a>
     </div>
   )
 }

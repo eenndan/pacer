@@ -25,7 +25,7 @@ export function Headline(props: { st: Studio }) {
       {mostly ? null : <p class="cs-say">{line ?? <span class="k-skel" />}</p>}
       <Later load={usual} with={{ st }} quiet />
       {apart.length || isSample(ref) ? <p class="cs-apart">{apart.map((x) => <span key={x}>{x}</span>)}{isSample(ref) ? <span class="k-chip tag">Sample</span> : null}</p> : null}
-      {answer?.laps[focus]?.driftless ? <p class="k-meta">GPS drift taken out. Lap times as measured.</p> : null}
+      {answer?.laps[focus]?.filmed ? <p class="k-meta">Placed by the two films. Lap times as measured.</p> : answer?.laps[focus]?.driftless ? <p class="k-meta">GPS drift taken out. Lap times as measured.</p> : null}
       {answer?.laps[focus] && !answer.laps[focus]!.real ? <p class="k-meta">Matched by distance, not by corner</p> : null}
     </header>
   )

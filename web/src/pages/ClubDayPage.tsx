@@ -38,7 +38,7 @@ function Day({ d }: { d: DayPage }) {
   return (
     <div class="bd">
       <header class="k-top cd-head">
-        <a class="k-icon-btn" href={back} aria-label={`Back to ${h.club.name}`}><Icon name="caret-left" /></a>
+        <a class="k-icon-btn" href={back} aria-label={`Back to ${h.club.name}`}><Icon name="arrow-left" /></a>
         <div><Heading title={day.title ?? day.trackName} /><p class="k-meta"><a class="bd-by" href={back}>{h.club.name}</a> · {[day.title ? day.trackName : null, ever ? 'Best laps of all time' : daysText(day.from, day.to), day.vehicleClass, day.conditions].filter(Boolean).join(' · ')}</p></div>
         {h.club.sample ? <span class="k-chip tag">Sample</span> : null}
         {!ever && d.ever > 1 ? <a class="k-btn small" href={to.clubDay(h.club.id, whole)}>All time{d.ever > laps.length ? `, ${plural(d.ever, 'driver')}` : ''}</a> : null}
@@ -46,7 +46,7 @@ function Day({ d }: { d: DayPage }) {
       </header>
       {laps.length > 1 && times?.ms.length ? <Laid key={laps.map((p) => p.id).join(' ')} d={d} me={me} />
         : laps.length ? <div class="cb-last"><Avatar user={laps[0]!.author} size={44} /><span><b>{called(laps[0]!.author, me)}</b><span class="k-meta">The only lap so far</span></span><LapTime s={laps[0]!.lapTimeS} size="m" /><a class="k-btn small" href={to.compare(laps[0]!.id)}>Compare</a></div>
-          : <Empty icon="flag-checkered" title="No lap of this day yet" action={h.club.member ? { label: 'Share a lap', onClick: shareALap } : { label: 'Back to the club', href: back }} />}
+          : <Empty icon="flag-checkered" title="No lap of this day yet" action={h.club.member ? { label: 'Post a lap', onClick: shareALap } : { label: 'Back to the club', href: back }} />}
     </div>
   )
 }

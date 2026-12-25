@@ -24,14 +24,14 @@ import './Tray.css'
 const failed = (x: unknown): void => void toast(lineOf(x), { bad: true }), actions = soon(() => import('../community/actions')), menu = soon(() => import('./TrayMenu'))
 const act = (st: Studio, id: string, from: HTMLElement): void => { const w = attachOf(st); if (w) void actions().then((m) => m.action(id)?.run(w, from)).catch(failed) }
 /** What the reference and the lap in focus were driven with, as their drivers typed it, and what is different (WEB-283). Nothing where neither said anything. */
-function Setups(props: { st: Studio }) {
+export function Setups(props: { st: Studio }) {
   const { st } = props, [open, set] = useState(false), slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), ref = slots[0]!, own = focus ? slots[focus] : undefined
   if (![ref, own].some((x) => x && said(x.post.setup).length)) return null
   const what = (i: number) => { const x = slots[i]!, all = said(x.post.setup); return <span class="cs-with" role="group" aria-label={nameIn(slots, x, own)}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i><span>{all.length ? all.join(' · ') : 'Setup not said'}</span></span> }
   const far = own ? apart(own.post.setup, ref.post.setup) : []
   return <div class="cs-setup" role="group" aria-label="What they were driven with" data-open={open || undefined}><button type="button" class="k-chip cs-kit" aria-expanded={open} onClick={() => set(!open)}>Kart, tyres, weight<Icon name={open ? 'caret-up' : 'caret-down'} size={14} /></button>{what(0)}{own ? what(focus) : null}{far.length ? <span class="cs-far" role="group" aria-label="Beside the reference">{far.map((x) => <b key={x}>{x}</b>)}</span> : null}</div>
 }
-export function Tray(props: { st: Studio }) {
+export function Tray(props: { st: Studio; /** The setups stand elsewhere. */ bare?: boolean }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus)
   const drop = (e: DragEvent) => { e.preventDefault(); const i = Number(e.dataTransfer?.getData('text/pacer-slot')); if (i) st.refer(i) }
   return (<>
@@ -53,7 +53,7 @@ export function Tray(props: { st: Studio }) {
       {slots.length < MAX_LAPS ? <button type="button" class="cs-add" aria-label="Add a lap" {...near} onClick={() => openPicker(st)}><Icon name="plus" size={20} /><span>{slots.length > 1 ? 'Add' : 'Add a lap'}</span></button> : null}
       {slots.length > 1 && canLink(st) ? <button type="button" class="k-icon-btn cs-link" aria-label="Copy a link to this view" title="Copy a link to this view" onClick={() => void copyLink(st)}><Icon name="link-simple" size={22} /></button> : null}
     </div>
-    <Setups st={st} />
+    {props.bare ? null : <Setups st={st} />}
   </>)
 }
 
@@ -79,7 +79,7 @@ export function Share(props: { st: Studio }) {
   const back = file && !slots.some((x) => x.post.mine)
   return (
     <div class="cs-share">
-      {back ? null : <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />{file ? 'Write notes' : 'Post analysis'}</button>}
+      {back ? null : <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />{file ? 'Write notes' : 'Post comparison'}</button>}
       {back ? <button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />{sendWord(slots.map((x) => x.post))}</button> : <button type="button" class="k-btn" title="Send" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>}
       {talk}
       {clip}

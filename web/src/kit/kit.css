@@ -1,5 +1,6 @@
 /* What every page of the new design may use by class (WEB-203). See README.md. */
 .k-icon { display: block; flex: none; }
+.k-icon.two > path { fill: var(--me); clip-path: inset(0 50% 0 0); } .k-icon.two > .b { fill: var(--rival); clip-path: inset(0 0 0 50%); }
 .k-page { width: 100%; max-width: 1440px; margin: 0 auto; padding: var(--s5) var(--gutter); }
 .k-title { margin: 0; font-size: 24px; line-height: 28px; font-weight: 750; letter-spacing: -.02em; }
 /* The first line of every page (WEB-310): what leads back, its title, what is done there. The title stands at one height, whatever is beside it. */

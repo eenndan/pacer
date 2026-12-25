@@ -23,11 +23,13 @@ const viewOf = (s: Session, by: 'film' | 'steady' = 'steady'): SteadyLaps | null
   if (!made.has(of)) made.set(of, by === 'film' ? steadyLaps(s, s.film) : steadyLaps(s))
   return made.get(of)!
 }
+const playing = (): boolean => [...document.querySelectorAll('video')].some((v) => !v.paused && !v.ended)
 /** Shows the laps as they were asked for. */
 function show(s: Session): void {
   const st = store.get(), view = (s.film?.on ? viewOf(s, 'film') : s.steadier && wanderLevel(s) > 0 ? viewOf(s) : null)?.view ?? null, to = view ?? s
   if (st.session !== s || (st.view ?? null) === view) return
-  const n = to.laps.some((l) => l.n === st.selectedLapN && l.valid) ? st.selectedLapN : to.summary.fastestN
+  // SRV-56: the best is on the page until another lap is picked: by the other times that may be another lap, and the head names it.
+  const best = st.selectedLapN === (st.view ?? s).summary.fastestN && !playing(), n = !best && to.laps.some((l) => l.n === st.selectedLapN && l.valid) ? st.selectedLapN : to.summary.fastestN
   store.set({ view, selectedLapN: n, refLapN: null, cross: false, at: null, lapOrder: undefined })
 }
 /** Whether it is kept. */
