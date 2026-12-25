@@ -1912,15 +1912,17 @@ const WALKS = {
     /** Home from its top, laps and comparisons, until it has shown all of `known`, or so many. */
     const order = (p, known = [], most = 14) => p.evaluate(async ({ known, most }) => {
       let seen = [], left = new Set(known)
-      scrollTo(0, 0)
+      // Up there, and drawn: on a slow machine what was drawn further down is still there for a moment, and was read as the first of the page (batch 38).
+      const top = async () => { scrollTo(0, 0); for (let i = 0; i < 100 && ![...document.querySelectorAll('.soc-slot')].some((e) => parseFloat(e.style.top) < 1); i++) await new Promise((ok) => setTimeout(ok, 60)) }
+      await top()
       // Comparisons come after the laps they stand between: they are there once the first pair is, and all of a stretch the second time through.
       for (let i = 0; i < 100 && !document.querySelector('[data-id^="pair "]'); i++) await new Promise((ok) => setTimeout(ok, 60))
       for (let i = 0, again = false; i < 900; i++) {
         await new Promise((ok) => setTimeout(ok, 60))
         for (const e of [...document.querySelectorAll('.soc-slot')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top))) if (/^(s\d+|an-\S+)$/.test(e.dataset.id) && !seen.includes(e.dataset.id)) { seen.push(e.dataset.id); left.delete(e.dataset.id) }
-        if (known.length ? !left.size : seen.length >= most) { if (again) break; again = true; seen = []; left = new Set(known); scrollTo(0, 0) }
+        if (known.length ? !left.size : seen.length >= most) { if (again) break; again = true; seen = []; left = new Set(known); await top() }
         // On a slow machine a stretch is gone through before its comparisons are there: from the top again, until it has them.
-        else if (known.length && known.every((id) => !/^s\d/.test(id) || !left.has(id)) && seen.length > 12 + Math.max(...known.map((id) => seen.indexOf(id)))) { seen = []; left = new Set(known); scrollTo(0, 0) } else scrollBy(0, 900)
+        else if (known.length && known.every((id) => !/^s\d/.test(id) || !left.has(id)) && seen.length > 12 + Math.max(...known.map((id) => seen.indexOf(id)))) { seen = []; left = new Set(known); await top() } else scrollBy(0, 900)
       }
       scrollTo(0, 0)
       return seen

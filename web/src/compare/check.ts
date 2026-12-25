@@ -179,6 +179,9 @@ const none = [0, 0, 0, 0, 0, 0, 0], you = { names: ['Owl', 'You'], focus: 1 }
   eq('first', [first(way, 1)?.from, first(corner, 1)?.from], [0, 1])
   way.parts[0]!.name = 'Line to C1'
   eq('a straight first', headSays(way, you), 'You lose the most, 0.90 s, on the way from the line to C1.')
+  const ahead = typed([none, [150, 0, 0, -670, 0, -660, 0]])
+  ahead.parts[0]!.name = 'Line to C1'
+  eq('ahead by far, and a little lost on a straight', headSays(ahead, { names: ['Owl', 'Newt'], focus: 1 }), 'Newt is quicker in C2 (0.67 s) and C3 (0.66 s), and still loses 0.15 s on the way from the line to C1.')
   eq('a corner first, as ever', headSays(corner, you), 'You lose 0.42 s in C1, and win 0.08 s back elsewhere.')
 }
 eq('level', summary(typed([none, [0, 20, 0, 10, 0, 4, 0]]), you), ['The two laps are level: 0.034 s apart.'])
