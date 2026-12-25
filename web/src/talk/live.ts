@@ -5,13 +5,15 @@ import type { Drawing } from '../compare/drawing'
 import type { Look } from '../compare/types'
 import { to } from '../social/routes'
 
-export interface Hands { drawing: (d: Drawing | null) => void; drew: (d: Drawing, text: string) => void; show: Drawing | null }
+export interface Hands { drawing: (d: Drawing | null) => void; drew: (d: Drawing, text: string) => void; show: Drawing | null; /** The pencil was taken up or put down. */ pen: (on: boolean) => void }
 let look: Look | null = null, hands: Hands | null = null
 const heard = new Set<() => void>()
 /** The player's own object, which it goes on writing to. */
 export const saw = (l: Look): void => { look = l }
 export const lookNow = (): Look | null => look
 export const take = (h: Hands | null): void => { hands = h; for (const f of [...heard]) f() }
+/** The player's pencil, taken up or put down by a press outside it. */
+export const pencil: { current: (() => void) | null } = { current: null }
 /** Null: nobody records. */
 export function useHands(): Hands | null {
   const [, draw] = useReducer((n: number) => n + 1, 0)
