@@ -27,8 +27,9 @@ export async function aimOf(mine: Slot, corner: number | null): Promise<Next['ri
       if (!x) continue
       const one = { name: nameOf(post), byS, href: `${to.compare(post.id, mine.key)}?p=c${x.c.n}`, sample: isSample(post), at: { n: x.c.n, byS: x.ms / 1000 } }
       if (corner === null || is(x.c.n)) return one
-      // Not that corner: of somebody quicker over the lap, the one that costs the most against them.
-      if (byS > 0) next ??= one
+      // Not that corner: the one that costs the most against them. Two laps may be level over the lap, and one of them the quicker in a corner by more
+      // than GPS leaves open.
+      next ??= one
     }
     return next
   }
