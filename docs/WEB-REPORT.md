@@ -1,11 +1,11 @@
 # Pacer on the web — the status report
 
-As of 2026-12-25, `web/main` at 17ff7942. What the browser app (`web/`, owner ruling WEB-1 in
+As of 2026-12-25, `web/main` at 0a79f8a3. What the browser app (`web/`, owner ruling WEB-1 in
 [DECISIONS.md](DECISIONS.md)) does, what of it is proven, and what is not. Each figure names its pull
 request, file or run. Figures from the owner's recording are counts, differences and timings only.
 
 **Which parts are of today.** This first section, "The checks today" and "Long use and smoothness" (2026-12-25) describe the app after the redesign of
-2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 311). Everything from "Budgets" on was measured
+2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 323). Everything from "Budgets" on was measured
 before it, on the builds it names, and has not been measured again.
 
 ## In one screen
@@ -35,7 +35,7 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
 
 **Proven on this build**
 
-- The calculations: `npm run check`, 19 parts, passes. On one real recording, SD_12_12, 58 of 58 laps agree with the desktop
+- The calculations: `npm run check`, 20 parts, passes. On one real recording, SD_12_12, 58 of 58 laps agree with the desktop
   app, the largest difference in a lap time 4.5e-13 s (WEB-233).
 - Compare refused 328 of that recording's 1,176 valid pairs of laps; it takes them since #1254.
 - The redesigned app walked with SD_12_12 from opening to deleting (#1289): first laps in about 1.9 s, two clips of a pair saved, whole,
@@ -44,11 +44,15 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
   moved by 0.44 s at p90 on that recording; it moves by 0.11 s since #1298.
 - A cancelled export lets go of its file in 10 ms, also with a stuck worker (7.0 s before #1293).
 - With a season of synthetic data, at 4x CPU slowdown: Me opens in 398 ms (1,019 before), the lap picker in 370 (505) (#1290).
-- 55 walks through the pages in Chrome (`npm run smoke`), with no request beyond the page's own address.
+- 60 walks through the pages in Chrome (`npm run smoke`), with no request beyond the page's own address.
 - Neighbouring parts told together: under 1 % of 53,509 synthetic pairs of equal laps get one (WEB-290.1). Its size is less sure: truly under
   half of what is told in 4 to 6 % of cases with a good clock, 16 to 25 % with a poor one.
-- A pass told to be unusual for its driver (WEB-306.1): among equal synthetic laps wrongly told in at most 7 of 1,797; a planted 0.6 s
-  one-off is found every time with a good clock and in 27 % with the poorest, so no line does not mean there is nothing.
+- A pass told to be unusual for its driver (WEB-306.1, #1355): asked of all clean laps, so both ways: 5 "usually quicker" and 3 "usually
+  slower" on 75 synthetic recordings of 40 laps (118 and 0 before). A planted 0.6 s one-off is found every time with a steady clock, in about
+  one of five with the poorest: no line does not mean there is nothing.
+- Two sessions side by side (the card, focus corners, #1354, #1356), on synthetic pairs: half of the corner changes are within 0.029 s of the
+  truth, 90 % within 0.078 s; 18 of 601 unchanged corners are told as changed, and 46 % of true changes of 0.1 s are not told.
+- A walk of all this with one real recording, its laps split in two for a second session (#1353), before the two lines above were changed.
 - Sizes: first load 229.4 of 230 KB, the largest later step 94.6 of 96 (#1345): little room in either. All code together may be 1640 KB (#1342).
 - Long use: 15 mixed rounds with a recording open end at 2,535 page nodes, as they were at round 4 (#1271).
 
@@ -74,8 +78,8 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
 
 | command | what | how long |
 |---|---|---|
-| `npm run check` | the calculations, the changelog's rules, 19 parts | 10 to 40 s |
-| `npm run smoke` | 55 walks through the pages, by role and visible name | 2 to 4 min |
+| `npm run check` | the calculations, the changelog's rules, 20 parts | 10 to 40 s |
+| `npm run smoke` | 60 walks through the pages, by role and visible name | 2 to 4 min |
 | `npm run size` | what the first load, a later step and a worker weigh, gzipped, against `budgets.json` | seconds |
 | `npm run edge` | 28 cases of odd files, storage, updates and exports, of 242 before (#1246 says why each went) | minutes |
 
