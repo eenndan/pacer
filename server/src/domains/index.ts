@@ -14,5 +14,5 @@ import type { SocialPart, Table } from './table'
 
 export const social: SocialPart = { ...account.social, ...laps.social, ...feeds.social, ...tracks.social, ...people.social, ...activity.social, ...groups.social }
 export const community: Record<string, Table> = { ...study.community, ...talk.community }
-export const more: Record<string, Table> = { ...account.more, ...people.more, ...talk.more, ...circle.more, ...groups.more }
+export const more: Record<string, Table> = { ...account.more, ...people.more, ...talk.more, ...circle.more, ...groups.more, undo: { ...talk.more.undo, ...study.more.undo } }
 export const due: ((c: Ctx) => Promise<unknown>)[] = [...account.due, ...laps.due, ...feeds.due, ...tracks.due, ...people.due, ...activity.due, ...groups.due, ...study.due, ...talk.due, ...circle.due]

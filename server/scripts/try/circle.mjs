@@ -70,7 +70,7 @@ const told = async (w, kind) => (await w.ask(act)).items.filter((i) => i.kind ==
 const d1 = await shares(d, T); await shares(e, T + 2)
 await d.ask('social/rival', E.handle)
 const cup = await e.ask('social/makeChallenge', { title: `Cup ${run}`, trackId: d1.track.id, vehicleClass: 'Senior', endsAt: Date.now() + 3 * DAY })
-const d2 = await shares(d, T - 0.5); await e.ask('social/setGoal', { trackId: d1.track.id, vehicleClass: 'Senior', targetS: Math.round((T - 0.9) * 1000) / 1000 }); await new Promise((r) => setTimeout(r, 5))
+const d2 = await shares(d, T - 0.5); await e.ask('social/setGoal', { trackId: d1.track.id, vehicleClass: 'Senior', timeS: Math.round((T - 0.9) * 1000) / 1000 }); await new Promise((r) => setTimeout(r, 5))
 await shares(e, T + 1)
 const e1 = await shares(e, T - 1), pair = (i) => i?.lap?.id === d2.id && i.by?.id === e1.id && i.who.id === E.id
 const [beaten, rival, passed, goal] = [await told(d, 'beaten'), await told(d, 'rival'), await told(d, 'passed'), await told(e, 'goal')]
@@ -85,4 +85,9 @@ ok('its last day: where one stands', ending?.challenge.id === cup.id && ending.r
 await turn(cup.id, Date.now())
 const [ended] = await told(d, 'ended'), [won] = await told(e, 'ended')
 ok('its end: where one came', ended?.rank === 2 && won?.rank === 1 && won.challenge.title === cup.title)
+const said = async (kind, open) => (await told(d, kind)).find((i) => i.open?.kind === open && i.who.id === E.id)?.text
+await e.ask('community/analyses/postAnalysis', { a: e1.id, b: d2.id, title: 'Two of us', text: '', notes: [{ atM: 50, text: 'Here' }], visibility: 'public' })
+ok('a comparison with my lap: its title', (await said('analysis', 'analysis')) === 'Two of us')
+const want = await d.ask('community/reviews/askReview', { postId: d2.id, vs: e1.id, ask: 'Where?', to: { handles: [E.handle] } })
+ok('asked for a review: the question', (await told(e, 'review-asked')).some((i) => i.text === 'Where?' && i.open.id === want.id && i.who.id === D.id))
 done()

@@ -7,10 +7,11 @@ import { sql } from './sql'
 
 export const CLIP_MAX = 100e6, ALL_MAX = 5e9
 /** What each kind of file begins with: its name and type say nothing. */
-const kindOf = (b: Uint8Array): 'video/mp4' | 'image/jpeg' | 'audio/mp4' | 'audio/webm' | null => {
+const kindOf = (b: Uint8Array): 'video/mp4' | 'image/jpeg' | 'audio/mp4' | 'audio/webm' | 'audio/ogg' | null => {
   const at = (i: number, s: string) => [...s].every((ch, k) => b[i + k] === ch.charCodeAt(0))
   if (at(4, 'ftyp')) return at(8, 'M4A') ? 'audio/mp4' : 'video/mp4'
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
+  if (at(0, 'OggS')) return 'audio/ogg'
   return b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 ? 'audio/webm' : null
 }
 /** Keeps the body under a name of its own, `<user>/<random>`; it belongs to nothing until a question names it (`used`). */
@@ -44,6 +45,8 @@ async function mayHave(c: Ctx, key: string): Promise<{ size: number; type: strin
 }
 export async function media(c: Ctx, key: string): Promise<Response> {
   if (c.req.method !== 'GET' && c.req.method !== 'HEAD') return new Response(null, { status: 405 })
+  // A talk's sound goes by what it came with, whose id is all a page knows: /media/talk/analysis/<id>.
+  if (key.startsWith('talk/')) key = (await c.one<{ key: string }>(sql`SELECT key FROM blobs WHERE used_by = ${key.replaceAll('/', ':')}`))?.key ?? ''
   const b = await mayHave(c, key)
   if (!b) throw lost('That file')
   const headers = new Headers({ 'Content-Type': b.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600', ETag: `"${key.slice(-36)}"`, 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin', 'Content-Disposition': 'inline' })

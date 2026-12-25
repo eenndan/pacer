@@ -1,4 +1,5 @@
 // What one person is to another: following, muted, blocked, a rival. Each a state one sets: said again it stays as it was, with its time.
+import { recountAnalyses } from '../study/counted'
 import { RIVALS_MAX, type User, type UserProfile } from '../../../../web/src/social/contracts'
 import { type Ctx, lost, mayNot, need, no } from '../../ctx'
 import { peopleOf, USER, userOf, type UserRow } from '../../dress'
@@ -41,7 +42,7 @@ function apart(a: string, b: string): Sql[] {
     recountComments(sql`author_id IN ${two}`),
     sql`UPDATE laps SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'lap-like' AND of_id = laps.id) WHERE author_id IN ${two} AND likes > 0`,
     sql`UPDATE comments SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'comment-like' AND of_id = comments.id) WHERE author_id IN ${two} AND likes > 0`,
-    sql`UPDATE analyses SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'analysis-like' AND of_id = analyses.id), comments = (SELECT COUNT(*) FROM analysis_comments WHERE analysis_id = analyses.id) WHERE author_id IN ${two} AND (likes > 0 OR comments > 0)`,
+    recountAnalyses(sql`author_id IN ${two} AND (likes > 0 OR comments > 0)`),
   ]
 }
 
@@ -65,7 +66,7 @@ async function set(c: Ctx, kind: Kind, handle: unknown, on: unknown, line: strin
   if (kind === 'mute' && yes) tell(c, [me], { gone: { feed: await lapsOfTheirs(c, u.id) } })
   if (kind === 'block' && yes) {
     // Each hears which laps are gone, and neither whose doing it was.
-    const names = ['activity', 'comments', 'messages', 'stories', 'duels'], [his, my] = await Promise.all([lapsOfTheirs(c, u.id), lapsOfTheirs(c, me)])
+    const names = ['activity', 'comments', 'messages', 'stories', 'duels', 'analyses', 'analysis-talk', 'review-asks', 'reviews', 'sets'], [his, my] = await Promise.all([lapsOfTheirs(c, u.id), lapsOfTheirs(c, me)])
     tell(c, [me], { names, gone: { all: his } })
     tell(c, [u.id], { names, gone: { all: my } })
   }
