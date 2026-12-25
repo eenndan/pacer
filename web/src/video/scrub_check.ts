@@ -47,4 +47,23 @@ hold(quick.moving >= 14, `into another file and on through it: ${quick.moving} p
 hold(blind.moving >= 4, 'pictures behind the hand are told too, though the file is new')
 for (const [r, to, name] of [[quick, 400, 'quick'], [blind, 400, 'blind'], [near, 100.5, 'near']] as const) hold(Math.abs(r.end - to) <= F + 2e-3 && r.aim === r.end, `${name}: at rest the frame asked for (${((r.end - to) * 1000).toFixed(0)} ms)`)
 hold(near.told.every((t) => t > 99.9 && t < 100.6), 'within one second of film the frames themselves')
+
+// Two laps of it side by side (social/pairSync.ts), along a lap of 50 s.
+const { PairSync } = await import('../social/pairSync')
+async function pair(keyS: number | undefined) {
+  const v = [new Video(), new Video()], at = [100, 300].map((x) => Array.from({ length: 201 }, (_, i) => x + i / 4)), shown = [0, 0]
+  const p = new PairSync(v[0] as unknown as HTMLVideoElement, v[1] as unknown as HTMLVideoElement, at[0]!, at[1]!, 1 / F, undefined, (i) => { shown[i]!++ }, 1 / F, [keyS, keyS])
+  p.seek(0)
+  await wait(400)
+  shown.fill(0)
+  for (let i = 0; i <= 60; i++) { p.seek(0.9 * i / 60); await wait(16) }
+  const moving = Math.min(...shown)
+  await wait(500)
+  const off = Math.max(...v.map((x, i) => Math.abs(x.currentTime - at[i]![0]! - 45))), still = p.settled
+  p.close()
+  return { moving, off, still }
+}
+const both = await pair(KEY), slow = await pair(undefined)
+hold(both.moving > 1.5 * slow.moving, `two laps: ${both.moving} pictures of each in a second (${slow.moving} without the key frames)`)
+hold(both.off <= F && both.still && slow.off <= F, 'two laps: at rest the frames asked for')
 process.exit(bad ? 1 : 0)

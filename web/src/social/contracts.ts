@@ -321,6 +321,8 @@ export interface ClipVideo extends ClipFigures {
   url: string
   /** An unshared lap of the open recording that runs over into its next file: that file, and where in this one's seconds it begins. */
   next?: { url: string; at: number }
+  /** Of the same: seconds between its key frames, which a quick drag goes by (clipSync.ts). */
+  keyS?: number
 }
 /** What the author's page reports. The bytes go up once, with 'ready'; a poster may come before. */
 export type MediaUpdate =

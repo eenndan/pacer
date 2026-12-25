@@ -24,7 +24,7 @@ export function useSide(st: Studio, i: number): (PlayerSide & { film: boolean })
   const post = slot?.post ?? first?.post, { media } = useMedia(post ?? (EMPTY as LapPost)), v = slot ? media?.video : null
   const drawn = usePoster(slot?.post, '16:9'), poster = media?.posterUrl ?? drawn, coming = !!slot && awaits(slot.post) && media?.state !== 'failed'
   const lap = slot ? st.laps[i] : undefined, warp = answer?.laps[i]?.warp
-  const clip = useMemo((): CompareClip | null => (v && slot ? { id: slot.key, name, url: v.url, next: v.next, poster: poster ?? undefined, width: v.width, height: v.height, fps: v.fps ?? FPS, t: warp ? warped(v.t, warp) : v.t } : null), [v?.url, warp, poster, name])
+  const clip = useMemo((): CompareClip | null => (v && slot ? { id: slot.key, name, url: v.url, next: v.next, keyS: v.keyS, poster: poster ?? undefined, width: v.width, height: v.height, fps: v.fps ?? FPS, t: warp ? warped(v.t, warp) : v.t } : null), [v?.url, warp, poster, name])
   return useMemo(() => (slot && lap ? { name, clip, t: lap.t, speed: lap.speed, film: !!clip || coming, ...(clip || !coming ? {} : { empty: <div class="cs-wait">{poster ? <img src={poster} alt="" decoding="async" /> : null}<span>Preparing the video</span></div> }) } : null), [slot?.post, clip, lap, coming, poster, name])
 }
 /** It has a film, or will have one in a moment. */
