@@ -187,7 +187,7 @@ export function rulerLaps(s: Session): RulerLap[] {
     const star = starred.has(l.n), cue = star ? undefined : slow.get(l.n)
     const head = star ? ` · ★ ${l.n === best ? 'session best' : BEST_LAP_TIE_WORDS(best!)}` : cue ? ' · ▼ slow lap' : ''
     return [Math.round(l.startMediaT * 1000), Math.round(l.endMediaT * 1000), star ? '★' : cue ? cue[1] : '',
-      `Lap ${l.label ?? l.n} · ${s.estimate ? `~${fmtTime(l.timeS).slice(0, s.estimate - 3)}` : fmtTime(l.timeS)}${head}${verified ? '' : ' · provisional timing'}${cue ? `\n${cue[2]}` : ''}`]
+      `Lap ${l.label ?? l.n} · ${s.estimate ? `${l.by && l.by !== 'drift' ? '' : '~'}${fmtTime(l.timeS).slice(0, (l.dp ?? s.estimate) - 3)}` : fmtTime(l.timeS)}${head}${verified ? '' : ' · provisional timing'}${cue ? `\n${cue[2]}` : ''}`]
   })
 }
 

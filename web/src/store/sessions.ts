@@ -7,6 +7,7 @@
 
 import type { ChapterFile, Session } from '../contracts'
 import type { ChapterVideo } from '../demux/index'
+import { type FilmTimes, filmOf } from '../analysis/filmLaps'
 import { hasMph } from '../analysis/mph'
 import { U } from '../app/format'
 import { change, COUNT_KEY, get, getAll, write, type Write } from './db'
@@ -67,6 +68,8 @@ export interface SessionRecord {
   lineMode?: string
   /** SRV-35: its laps are looked at by the steadier times (Session.steadier). */
   steadier?: boolean
+  /** SRV-48: what the film told of its passes of the start line (Session.film). */
+  byFilm?: FilmTimes
   /** WEB-161: the driver's own marks (app/myMarks.ts), in the desktop's fields. Private: nothing that is shared is made from a record. */
   marks?: import('../analysis/ownMarks').OwnMark[]
   /** WEB-127: the user's own name for it; absent: the files'. */
@@ -196,11 +199,11 @@ export async function remember(
   // WEB-54: a Session that never touched its lines keeps the record's (a re-scan, before restore); WEB-59: likewise the line's
   // mode; WEB-127: and its name; WEB-161: and its marks. WEB-134: as they stand when this is written, whatever another tab did since it was opened.
   const over = (r: SessionRecord, prev?: SessionRecord): SessionRecord => {
-    const lineMode = session.lineMode ?? prev?.lineMode, steadier = session.steadier ?? prev?.steadier
+    const lineMode = session.lineMode ?? prev?.lineMode, steadier = session.steadier ?? prev?.steadier, byFilm = session.film ?? prev?.byFilm
     // WEB-165: until its own line has cut the laps again, the record has those it cut before.
     // WEB-172: what was timed at a known line stays where this scan knows none, its track deleted since (library._verified_row_outlives).
     const laps = prev && (uncut(session, prev) || (prev.track && prev.fastestS !== null && !unsure(prev) && !session.track.name && !session.track.confirmed)) ? (({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }) => ({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }))(prev) : {}
-    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}) }
+    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(byFilm ? { byFilm } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}) }
   }
   /** WEB-172: one chapter alone leaves the fuller row, and its Session, as they were (it was opened just now, no more); and all of them opened
    *  together take the place of what was kept of some, with what the user had said of it. */
@@ -342,3 +345,16 @@ export async function storedSteadier(session: Session, chapters: ChapterFile[]):
   const first = wholeOf(chapters)[0]?.file
   return !!first && !!(await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined))?.steadier
 }
+
+/** SRV-48: after the film was read, and the switch of its times. */
+export const saveFilm = async (session: Session, chapters: ChapterFile[]): Promise<void> => void (await saveSet(session, chapters, () => ({ byFilm: session.film })))
+/** What the film told of these files, at the line their laps are cut by now. */
+export async function storedFilm(session: Session, chapters: ChapterFile[]): Promise<FilmTimes | undefined> {
+  const first = chapters[0]?.file, film = first && (await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined))?.byFilm
+  return film?.of === filmOf(session) ? film : undefined
+}
+/** The film that is being read, or was stopped: one at a time, in a row of its own that goes when it is done. No picture is in it. */
+const HALF = '~film'
+export const filmId = (s: Session, chapters: ChapterFile[]): string => `${chapters[0] ? sessionId(s.key, chapters[0].file) : s.key} ${filmOf(s)}`
+export const keepHalf = <T extends { of: string }>(half: T | null): Promise<void> => change(['cache'], [], () => [half ? { store: 'cache', put: { ...half, id: HALF } } : { store: 'cache', del: HALF }]).catch(() => {})
+export const halfOf = async <T extends { of: string }>(of: string): Promise<T | null> => { const h = await get<T>('cache', HALF).catch(() => undefined); return h?.of === of ? h : null }

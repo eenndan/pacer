@@ -56,7 +56,7 @@ function shiftOf(all: readonly Offset[]): { x: number; y: number; left: number }
 }
 
 /** Which of the steadied passes of the line is the one the positions had at `t`; -1: none is near. */
-export function passAt({ times }: Steady, t: number): number {
+export function passAt({ times }: Pick<Steady, 'times'>, t: number): number {
   let is = -1, by = SAME_S
   for (let i = 0; i < times.length; i++) if (Math.abs(times[i]! - t) < by) { by = Math.abs(times[i]! - t); is = i }
   return is
