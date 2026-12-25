@@ -257,7 +257,7 @@ export default function Comments(props: CommentsProps) {
   const choice = (v: typeof about, label: string, icon?: 'push-pin') => <button type="button" role="radio" aria-checked={about === v} onClick={() => { if (v !== 'lap') hold(true); setAbout(v) }}>{icon ? <Icon name={icon} size={16} fill={about === v} /> : null}{label}</button>
   return (
     <section class={`cm ${props.bare ? 'bare' : ''} ${props.class ?? ''}`} aria-label="Comments" ref={box}>
-      {props.bare ? null : <h2 class="k-head">{plural(count, 'comment')}</h2>}
+      {props.bare ? null : <h2 class="k-head">{count ? plural(count, 'comment') : 'Comments'}</h2>}
       {tops.length > 2 ? <div class="cm-order" role="radiogroup" aria-label="Order">{ORDERS.map(([v, label]) => <button key={v} type="button" role="radio" class="k-chip" aria-checked={order === v} aria-pressed={order === v} onClick={() => sort(v)}>{label}</button>)}{all.some((c) => c.sample) ? <span class="cm-tag" title="Sample drivers wrote these">Sample</span> : null}</div> : null}
       <ul class="cm-list" tabIndex={-1}>
         {thread.error ? <li class="cm-note"><Failed line={thread.error} retry={thread.retry} /></li> : null}

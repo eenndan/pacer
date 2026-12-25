@@ -325,7 +325,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
           <h2>{refs.isMine ? 'That is every corner' : marked.length === rows.length ? 'You tried them all' : 'That is the lap'}</h2>
           {held && mine && !refs.isMine ? <p class="k-body">{lapTime(held.lapTimeS)} against {lapTime(post.lapTimeS)}: {Math.abs(held.lapTimeS - post.lapTimeS).toFixed(3)} s {held.lapTimeS > post.lapTimeS ? 'to find' : 'ahead'}.</p> : null}
           <div class="lrn-does">
-            {refs.isMine ? null : <CompareButton post={post} label={mine?.post ? undefined : 'Compare'} vs={mine?.post?.id} look="primary" class="big wide" />}
+            {refs.isMine ? null : <CompareButton post={post} label={mine?.post ? undefined : 'Compare'} own={mine?.post?.id} look="primary" class="big wide" />}
             {!refs.isMine && (post.goal || !mine || mine.lapTimeS > post.lapTimeS) ? <GoalButton post={post} /> : null}
             <button type="button" class="k-btn" onClick={() => open(rows[0]!.n)}>Go through it again</button>
             <a class="k-btn" href={to.lap(post.id)}>Back to the lap</a>
