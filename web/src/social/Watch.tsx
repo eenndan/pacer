@@ -276,7 +276,6 @@ export default function Watch(props: { id: string | null }) {
         <div class="w-tabs" role="group" aria-label="Whose laps">{([['everyone', 'For you'], ['following', 'Following']] as const).map(([v, name]) => <button key={v} type="button" aria-pressed={scope === v} onClick={() => turn(v)}>{name}</button>)}</div>
         <span class="w-gap" />
         {fast || rate !== 1 ? <button type="button" class="w-fast" aria-label="Normal speed" onClick={() => setRate(1)}><Icon name="fast-forward" fill size={14} />{fast ? 2 : rate}×</button> : null}
-        {wide || !post?.media || post.media.state === 'failed' ? null : <button type="button" class="k-icon-btn" aria-label={prefs.fit ? 'Fill the screen' : 'Fit the whole picture'} title={prefs.fit ? 'Fill' : 'Fit'} aria-pressed={prefs.fit} onClick={() => put({ fit: !prefs.fit })}><Icon name={prefs.fit ? 'arrows-out' : 'arrows-in'} size={24} /></button>}
         <button type="button" class="k-icon-btn" aria-label="Sound" title="Sound (M)" aria-pressed={sound} onClick={listen}><Icon name={sound ? 'speaker-high' : 'speaker-slash'} size={24} /></button>
         <button type="button" class="k-icon-btn" aria-label="Playback" title="Playback" onClick={() => setSet(true)}><Icon name="sliders-horizontal" size={24} /></button>
       </div>

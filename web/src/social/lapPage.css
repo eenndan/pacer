@@ -16,7 +16,7 @@
 /* The comments, without their old box. */
 :is(.lp-side, .lp-sheet) .soc-panel { padding: 0; border: 0; border-radius: 0; background: none; } .lp-side .soc-panel { border-top: 1px solid var(--hair); padding-top: var(--s4); } .lp-side .soc-panel > h2 { margin-bottom: var(--s4) !important; font-size: 17px !important; } .lp-sheet .soc-panel > h2 { display: none; }
 dialog.k-sheet.lp-own { padding: 0; } @media (min-width: 768px) { dialog.k-sheet.lp-own { margin: auto; } } .lp-own .soc-acts { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: var(--s2) 0; } .lp-own .k-row { min-height: 56px; padding: 0; } .k-row.danger, .k-row.danger .k-row-icon { color: var(--err); }
-.lp-said { margin: 0; padding: 0; min-height: 44px; border: 0; background: none !important; color: var(--fg-2); font-size: 14px; }
+.lp-said { display: flex; align-items: center; gap: var(--s2); width: 100%; margin: 0; padding: 0; min-height: 44px; border: 0; background: none !important; color: var(--fg-2); font-size: 14px; text-align: left; } .lp-said > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lp-said b { color: var(--fg); font-weight: 650; }
 @media (max-width: 1099px) { .lp { grid-template-columns: minmax(0, 1fr); } .lp-phone { margin-top: var(--s4); } }
 @media (max-width: 767px) {
   .soc:has(> .lp) { padding-top: 0; } .lp-main > .ls, .lp-wait { width: auto; margin-inline: calc(-1 * var(--gutter)); border-radius: 0; } .lp-wait { aspect-ratio: 4 / 5; width: calc(100% + 2 * var(--gutter)) !important; }
@@ -26,7 +26,8 @@ dialog.k-sheet.lp-own { padding: 0; } @media (min-width: 768px) { dialog.k-sheet
 /* As tall as what is said in it: shrunk to the column, its composer stood over the middle of the list (WEB-238). */
 .lp-side > .cm { flex: none; }
 /* One row to answer with, one to go on with (WEB-259): it was four, and "Comment here" stood there twice. */
-.lp-places { min-width: 0; padding-top: var(--s1); } .lp-places > .pl-bar { flex-wrap: wrap; margin-top: var(--s2); } .lp-acts { margin-top: var(--s2); }
+.lp-places { min-width: 0; padding-top: var(--s1); } .lp-places:not(:has(path, button)) { display: none; }   /* nothing said along it: an empty line */
+ .lp-places > .pl-bar { flex-wrap: wrap; margin-top: var(--s2); } .lp-acts { margin-top: var(--s2); }
 .lp-more { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-width: 0; margin-top: var(--s2); } .lp-more > .lp-chips { margin: 0; flex: 0 1 auto; min-width: 0; }
 .lp-more > .pl-bar { flex: none; gap: 2px; } .lp-more .pl-bar > button { background: none; padding: 0 6px; } .lp-more .pl-bar > button:hover { background: var(--sf2); } .lp-more .pl-bar > .pl-eye { margin: 0; }
 .lp-more .pl-bar > .pl-say { width: 44px; padding: 0; gap: 0; font-size: 0; }

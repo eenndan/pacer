@@ -5,10 +5,10 @@ import '../boards/board.css'
 import '../boards/cards.css'
 import './groups.css'
 import { useArt } from '../boards/lines'
+import { TrackPic } from '../boards/TrackPic'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
-import { TrackArt } from '../kit/TrackArt'
 import { api } from './api'
 import type { Challenge, ChallengeState, Club, User } from './contracts'
 import type { Thing } from './Moderate'
@@ -59,7 +59,7 @@ export function ChallengeList(props: { list: Challenge[]; club?: boolean; state?
         return (
           <li key={c.id} class="bd-card">
             <span class="bd-art" data-theme="dark">
-              {line ? <TrackArt line={line} foot={0.1} /> : null}
+              <TrackPic track={c.track} line={line ?? null} foot={0.1} />
               <span class="bd-on top"><span class={s === 'running' ? 'bd-pill running' : 'bd-pill'}>{s === 'running' ? `${span(c.endsAt - now)} left` : s === 'upcoming' ? `Starts in ${span(c.startsAt - now)}` : 'Finished'}</span>{c.me ? <span class="bd-pill mine">You {over ? 'finished' : 'are'} {nth(c.me.rank)}</span> : null}</span>
             </span>
             <div class="bd-body">
@@ -95,7 +95,7 @@ export function ClubList(props: { list: Club[] }) {
         const line = c.homeTrack && art?.get(c.homeTrack.id)
         return (
           <li key={c.id} class="bd-card">
-            <span class="bd-art" data-theme="dark">{line ? <TrackArt line={line} turn={20} zoom={1.25} /> : <Icon name="users" size={48} class="bd-none" />}{c.member ? <span class="bd-on top"><span class="bd-pill mine">Yours</span></span> : null}</span>
+            <span class="bd-art" data-theme="dark">{c.homeTrack ? <TrackPic track={c.homeTrack} line={line || null} /> : <Icon name="users" size={48} class="bd-none" />}{c.member ? <span class="bd-on top"><span class="bd-pill mine">Yours</span></span> : null}</span>
             <div class="bd-body">
               <a class="bd-go bd-title" href={to.club(c.id)}>{c.name}</a>
               <span class="k-meta">{[c.homeTrack?.name, c.sample && 'Sample'].filter(Boolean).join(' · ')}</span>

@@ -12,7 +12,7 @@ import { Avatar } from '../kit/Avatar'
 import { Chip, Empty, Segmented, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
-import { TrackArt } from '../kit/TrackArt'
+import { TrackPic } from '../boards/TrackPic'
 import { api } from './api'
 import { ChallengeList, GroupMore, STATE, seen, span, stateAt, useNow } from './ChallengeList'
 import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type ChallengePage, type Club, type Conditions, type ChallengeState, type Track, type User, type VehicleClass } from './contracts'
@@ -20,7 +20,7 @@ import { standing as settled } from './gone'
 import { requestKey } from './kept'
 import { to } from './routes'
 import { shareALap } from './shareALap'
-import { Failed, Heading, failed, lineOf, nth, plural, useAsync } from './ui'
+import { day, Failed, Heading, failed, lineOf, nth, plural, useAsync } from './ui'
 
 const AT = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 /** By the reader's clock. */
@@ -62,17 +62,17 @@ function OneChallenge(props: { id: string }) {
   return (
     <div class="bd soc-group">
       <header class="gr-head">
-        <span class="gr-art" data-theme="dark">{line ? <TrackArt line={line} run={state === 'running'} /> : null}</span>
+        <span class="gr-art" data-theme="dark"><TrackPic track={c.track} line={line ?? null} run={state === 'running'} /></span>
         <div class="gr-what">
           <p class="gr-line"><span class={state === 'running' ? 'bd-pill running' : 'bd-pill'} role="timer">{state === 'running' ? `${span(c.endsAt - now)} left` : state === 'upcoming' ? `Starts in ${span(c.startsAt - now)}` : 'Finished'}</span></p>
           <Heading title={c.title} />
           <p class="gr-line"><Chip icon="map-pin" href={to.track(c.track.id, `class=${c.vehicleClass}`)}>{c.track.name}</Chip>{c.club ? <Chip icon="users" href={to.club(c.club.id)}>{c.club.name}</Chip> : null}<Chip>{c.vehicleClass}</Chip>{c.conditions ? <Chip>{c.conditions}</Chip> : null}{c.mine ? <Chip>Made by you</Chip> : null}{c.sample ? <Chip>Sample</Chip> : null}{c.hidden ? <Chip>Hidden</Chip> : null}</p>
           {state === 'running' ? <span class="bd-progress" role="progressbar" aria-label="Time gone" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done)}><i style={{ width: `${done}%` }} /></span> : null}
-          <p class="k-meta">{AT.format(c.startsAt)} to {ZONED.format(c.endsAt)}</p>
+          <p class="k-meta" title={ZONED.format(c.endsAt)}>{day(c.startsAt)} to {AT.format(c.endsAt)}</p>
           {standing(c, state, me) ? <p class="gr-say" role="status">{standing(c, state, me)}</p> : null}
         </div>
         <div class="bd-acts">
-          {c.club && !c.club.member && state !== 'finished' ? <button type="button" class="k-btn primary" onClick={() => api.joinClub(c.club!.id).then(again, (e) => say(failed(e)))}>Join {c.club.name}</button> : state === 'running' ? <button type="button" class="k-btn primary" onClick={shareALap}>Share a lap</button> : null}
+          {c.club && !c.club.member && state !== 'finished' ? <button type="button" class="k-btn primary" onClick={() => api.joinClub(c.club!.id).then(again, (e) => say(failed(e)))}>Join {c.club.name}</button> : state === 'running' ? <button type="button" class="k-btn primary" onClick={shareALap}>Post a lap</button> : null}
           {!c.mine ? <GroupMore of={{ kind: 'challenge', id: c.id, name: c.title, hidden: c.hidden }} onHidden={again} /> : state === 'finished' ? null : (
             <>
               <button type="button" class="k-btn" onClick={() => { say(null); edit(true) }}>Edit</button>
@@ -175,7 +175,7 @@ export function Challenges() {
   const of = (s: ChallengeState) => seen(all.data?.filter((c) => c.state === s) ?? []), at = picked ?? (['running', 'upcoming', 'finished'] as const).find((s) => of(s).length) ?? 'running', list = of(at)
   return (
     <div class="bd soc-group">
-      <header class="k-top"><Heading title="Challenges" /><div class="bd-acts"><a class="k-btn primary" href={to.challenge('new')}>New challenge</a></div></header>
+      <header class="k-top"><Heading title="Challenges" /><div class="bd-acts"><a class="k-btn" href={to.challenge('new')}><Icon name="plus" size={20} />New challenge</a></div></header>
       <Segmented label="Challenges" class="bd-seg" value={at} onChange={pick} options={(['running', 'upcoming', 'finished'] as const).map((s) => ({ value: s, label: STATE[s] }))} />
       {all.error ? <Failed line={all.error} retry={all.retry} /> : !all.data ? <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>
         : list.length ? <ChallengeList list={list} state /> : <Empty icon="flag-checkered" title={NONE[at]} line="Pick a track, a class and an end." />}

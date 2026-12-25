@@ -60,7 +60,7 @@ export default function Aside(props: { turn: number }) {
           <h2 id="fd-beat" class="k-head">Beat this week</h2>
           <a class="fd-beat" href={to.lap(target.post.id)} data-theme="dark"><Pic post={target.post} ratio="4:5" run /><span class="fd-beat-line"><TrackArt line={target.post.trace} bare run width={3} /></span>
             <span class="fd-foot"><span class="fd-side-who"><Avatar user={target.post.author} size={22} /><span>{target.post.author.name}{invented(target.post) ? ' · Sample' : ''}</span></span><LapTime s={target.post.lapTimeS} size="l" /></span></a>
-          <div class="fd-beat-do"><span class="k-meta">{target.why}</span><a class="k-btn small" href={compareHref(target.post.id)}><Icon name="square-split-horizontal" size={18} />Compare</a></div>
+          <div class="fd-beat-do"><span class="k-meta">{target.why}</span><a class="k-btn small" href={compareHref(target.post.id)}><Icon name="square-split-horizontal" two size={18} />Compare</a></div>
         </section>
       ) : null}
       {d.rivals.length ? (

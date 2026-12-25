@@ -17,5 +17,5 @@ export function Begun(props: { tick: Ticker; t: readonly number[]; begin: Begin;
       if (now !== was) set((was = now))
     })
   }, [tick, begin])
-  return is ? <p class="w-begun">{is > 1 ? <span class="w-at">{props.says}</span> : null}{begin.f ? <button type="button" title="From the start (0)" onClick={props.onStart}><Icon name="skip-back" fill size={14} />From the start</button> : null}</p> : null
+  return is ? <p class="w-begun">{is > 1 ? <span class="w-at">{props.says}</span> : null}{begin.f ? <button type="button" aria-label="From the start" title="From the start (0)" onClick={props.onStart}><Icon name="skip-back" fill size={14} /></button> : null}</p> : null
 }

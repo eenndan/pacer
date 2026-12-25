@@ -87,7 +87,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
               load={async (c) => { if (scope === 'following') await followed(); return api.feed(c, { ...queryOf(f, Date.now()), scope }) }}
               empty={q ? <Empty title="No laps like that" icon="sliders-horizontal" action={{ label: 'Clear the filters', href: to.home(scope) }} />
                 : scope === 'following' ? <Later key={went} load={nobody} with={{ onFollow: () => setFollows((n) => n + 1) }} />
-                : <Empty title="The track is yours" line="The first lap here can be your own." action={{ label: 'Share a lap', onClick: shareALap }} />}
+                : <Empty title="The track is yours" line="The first lap here can be your own." action={{ label: 'Post a lap', onClick: shareALap }} />}
               end={<><Icon name="flag-checkered" size={28} /><p class="k-meta">You're all caught up</p><button type="button" class="k-btn small" onClick={() => scrollTo({ top: 0, behavior: gently() })}>Back to the top</button></>} />
           </section>
         )}

@@ -5,7 +5,7 @@ import { isLevel } from '../compare/level'
 import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRef } from 'preact/hooks'
-import { U, kmh, lapTime } from '../app/format'
+import { U, kmh, lapTime, gap } from '../app/format'
 import { Icon } from '../kit/Icon'
 import type { Drawing } from '../compare/drawing'
 import { PlaceLayer } from '../place/PlaceLayer'
@@ -36,7 +36,7 @@ function Art(props: { trace: LapTrace; cursor: Cursor }) {
 
 interface Props {
   post: LapPost; isMine: boolean; cursor: Cursor; sync: MutableRef<Clip | null>; corners: readonly Corner[]
-  /** "3rd of 12, Senior"; null: it ranks nowhere, or not known yet. */
+  /** "3rd of 12"; null: it ranks nowhere, or not known yet. */
   place: string | null
   looping: Corner | null; onLoop: (c: Corner | null) => void; onLike: () => void; onPlaying: (on: boolean) => void
   /** What was said at a place was pressed (WEB-219). */
@@ -135,7 +135,6 @@ export function LapStage(props: Props) {
       <button type="button" class="ls-hit" aria-label={playing ? 'Pause' : 'Play'} onClick={tap} />
       <div class="ls-top">
         {honour ? <RankChip rank={honour} title={post.honour!.byS === null ? undefined : isLevel(post.honour!.byS, post.honour!.levelS) ? `Level with the one before, ${post.honour!.byS.toFixed(3)} s apart` : `By ${post.honour!.byS.toFixed(3)} s when it was shared`}>{honour === 'record' ? 'Class record' : 'PB'}</RankChip> : null}
-        {props.place ? <span class="ls-place">{props.place}</span> : null}
       </div>
       <div class="ls-hud" aria-hidden="true"><b ref={speed} /><i>{U.speed}</i><span ref={clock} /></div>
       {making ? <div class="ls-making"><Waiting post={post} isMine={props.isMine} fraction={fraction} /></div> : null}
@@ -143,6 +142,7 @@ export function LapStage(props: Props) {
       <div class="ls-foot">
         <LapTime s={post.lapTimeS} size="xl" />
         <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass} · {post.conditions}</span>
+        {post.toRecordS || props.place ? <span class="ls-stand">{post.toRecordS ? <><b>{gap(post.toRecordS)}</b> to the record</> : null}{post.toRecordS && props.place ? ' · ' : null}{props.place}</span> : null}
       </div>
       <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={near ? 64 : 166} />
       {props.drawing || near ? <Later quiet load={glass} with={{ post, video: el, cursor, shown: props.drawing ? null : near, onDone: props.onDrew }} /> : null}
