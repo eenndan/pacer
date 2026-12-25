@@ -50,7 +50,7 @@ jobs:
     needs: what
     if: ${{ needs.what.outputs.server == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 8
     env:
       WRANGLER_SEND_METRICS: 'false'
       PACER_SERVER: http://127.0.0.1:8814
@@ -76,7 +76,7 @@ jobs:
         run: |
           node scripts/dev.mjs --no-build --port 8814 --state "$RUNNER_TEMP/state" > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 90); do curl -sf -o /dev/null "$PACER_SERVER/" && break; sleep 1; done
-          npm run try
+          NODE_NO_WARNINGS=1 npm run try
       - run: tail -200 "$RUNNER_TEMP/server.log"
         if: failure()
 
