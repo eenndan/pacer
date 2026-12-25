@@ -10,14 +10,13 @@ import type { Slot } from '../compare/store'
 import { telemetryFor } from '../compare/storeLaps'
 import { renamed } from '../friends/letter'
 import { and, friendsIn } from '../friends/names'
-import { Icon } from '../kit/Icon'
-import { SheetRow, openSheet } from '../kit/Sheet'
+import type { IconName } from '../kit/Icon'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import type { Pair } from '../analyses/usePair'
 import type { Track } from '../social/contracts'
 import { to } from '../social/routes'
-import { clockOf, type Talk } from './clock'
+import type { Talk } from './clock'
 import { putDraft } from './keep'
 
 export interface Made { talk: Talk; sound?: Blob; /** a, then b, the lap to learn from; the names the studio has for them. */ slots: readonly [Slot, Slot]; outline: Track['outline'] }
@@ -38,16 +37,13 @@ export async function shared(m: Made, others: boolean): Promise<Made | null> {
 }
 
 export type Way = 'post' | 'send' | 'keep' | 'file'
-/** Null: none yet. */
-export async function askWay(m: Made): Promise<Way | null> {
-  // A friend's lap: they read no messages here, and a file reaches them (WEB-287).
-  let way: Way | null = null
-  const friends = friendsIn(m.slots.map((x) => x.post))
-  await openSheet({ title: `Your talk, ${clockOf(m.talk.ms)}` }, (close) => {
-    const row = (w: Way, icon: 'file-arrow-up' | 'chart-line' | 'paper-plane-tilt' | 'lock-simple', title: string, line: string) => <SheetRow icon={<Icon name={icon} />} title={title} line={line} onClick={() => { way = w; close() }} />
-    return <>{friends.length ? row('post', 'chart-line', 'Add notes to it', 'Then send it, or keep it') : row('post', 'chart-line', 'Post it', 'With a title and notes')}{friends.length ? row('file', 'file-arrow-up', `Send to ${and(friends.map((u) => u.name))}`, 'A file, which you send yourself') : row('send', 'paper-plane-tilt', 'Send in a message', 'To one driver or several')}{row('keep', 'lock-simple', 'Keep it', 'Only you see it, among your comparisons')}</>
-  })
-  return way
+export interface WayOut { way: Way; icon: IconName; title: string; line: string }
+/** Where it can go, each a button on the recorder (WEB-334): the last is the one most want. A friend's lap: they read no messages here, and a file reaches
+ *  them (WEB-287). */
+export function waysOf(m: Made): WayOut[] {
+  const friends = friendsIn(m.slots.map((x) => x.post)), keep: WayOut = { way: 'keep', icon: 'lock-simple', title: 'Keep it', line: 'Only you see it, among your comparisons' }
+  return friends.length ? [keep, { way: 'post', icon: 'chart-line', title: 'Add notes', line: 'Then send it, or keep it' }, { way: 'file', icon: 'file-arrow-up', title: `Send to ${and(friends.map((u) => u.name))}`, line: 'A file, which you send yourself' }]
+    : [keep, { way: 'post', icon: 'chart-line', title: 'Post it', line: 'With a title and notes' }, { way: 'send', icon: 'paper-plane-tilt', title: 'Send', line: 'In a message, to one driver or several' }]
 }
 /** True: it is where it goes, and the recorder may close. What fails is thrown. */
 export async function goWay(way: Way, m: Made, from: HTMLElement | null): Promise<boolean> {
