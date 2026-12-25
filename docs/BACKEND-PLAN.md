@@ -44,6 +44,7 @@ Start it: `cd server && npm install && npm run dev`, then http://localhost:8787.
 | SRV-17 | `server/scripts/{many,cost,crowd}.mjs`, `web/online/gather.ts` | what a full store costs, below |
 | SRV-12 | everything | two people in two browsers, the contract suite, security review, what a deploy would take |
 | SRV-18 | `web/online/{home,swap,mine,whose}.ts`, `src/follows.ts` | what only a browser has: each person's own, backed up as a file; settings and drafts that follow the account |
+| SRV-44 | `src/{health,sweep}.ts`, `domains/laps/films.ts`, `server/scripts/{recover,films}.mjs`, `web/online/{small,fit,less}.*` | how the server is, lost files, a restore proved, films in two sizes and those nobody looks at: [DEPLOY.md](DEPLOY.md), sections 5 and 7 |
 | SRV-46 | `domains/talk/days.ts`, `web/src/days/`, `web/src/community/api/days.ts` | a day: everybody's laps of one track on one date, below |
 
 ## What stays in the browser, and what follows the account (SRV-18)

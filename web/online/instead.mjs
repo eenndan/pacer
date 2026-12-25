@@ -68,6 +68,9 @@ export const WORDS = [
   ['watch/Two.tsx', "import { useFilm } from '../video/reels'", "import { useFilm } from '../video/reels'\nimport { fit } from '../../online/fit'"],
   ['watch/Two.tsx', 'useFilm(both ? va!.url : null, ea)', 'useFilm(both ? fit(va) : null, ea)'],
   ['watch/Two.tsx', 'useFilm(both ? vb!.url : null, eb)', 'useFilm(both ? fit(vb) : null, eb)'],
+  // A list says that there is a film and leaves its address out (server/src/dress.ts): Home took that for none and stood still. The card asks for the lap when it is to play.
+  ['social/Card.tsx', "ready = media?.state === 'ready' && media.video", "ready = media?.state === 'ready'"],
+  ['social/Card.tsx', "if (media?.state === 'ready' && media.video && !session)", "if (media?.state === 'ready' && !session)"],
   ['watch/begin.ts', 'return v ? { url: v.url,', 'return v ? { url: fit(v)!,'],
   ['watch/begin.ts', "import { gap } from '../app/format'", "import { gap } from '../app/format'\nimport { fit } from '../../online/fit'"],
   ['stories/StoryScene.tsx', "import { useFilm } from '../video/reels'", "import { useFilm } from '../video/reels'\nimport { fit } from '../../online/fit'"],

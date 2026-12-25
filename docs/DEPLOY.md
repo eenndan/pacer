@@ -132,6 +132,17 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 
   Below 1 Mb/s more points give nothing. At 0.9 a dashboard's figures can no longer be read when it is drawn large; the kart, the line and the kerbs can.
 
+  What it does for a phone (390x844, films of 40 s, 21.3 MB and 5.6 MB; Chrome on a busy Mac against the local server, once each for Watch; MB are of films alone):
+
+  | Watch | large alone: first picture | a minute | with a small one: first picture | a minute |
+  |---|---|---|---|---|
+  | one lap | 1.5 s, 4.5 MB by then | 21.3 MB | 0.9 s, 0.2 MB by then | 5.6 MB |
+  | the next every 10 s, three films | 0.7 s, 1.4 MB | 40.2 MB | 0.8 s, 1.1 MB | 11.2 MB |
+  | the same on a line of 5 Mb/s | 2.2 s, 0.3 MB | 25.1 MB | 1.9 s, 0.2 MB | 10.5 MB |
+
+  Home, scrolled to three films in a minute: 38.7 MB, the first picture after 2.5 s and 8.1 MB; with small ones 16.7 MB, after 3.0 s and 3.7 MB (a second pair was alike for the large, and
+  met two films with the small: 9.3 MB). So on a phone a minute takes a quarter to less than a half of the bytes; the first picture comes no sooner that these few runs could tell.
+
   **Films nobody looks at** (SRV-44, `server/src/domains/laps/films.ts`): **the owner decides; it is off.** Two settings beside the others in `wrangler.jsonc`, in days without a view, 30 at the least:
   `FILMS_SMALL_AFTER`, after which only the small film stays, and `FILMS_COVER_AFTER`, after which only the cover does. Its driver is told in Activity and on the lap two weeks before; one
   view by anybody, or "Keep the video", and it stays. Afterwards the lap says to its driver alone what happened, and "Make the video again" makes it from the recording, if they still have it.
