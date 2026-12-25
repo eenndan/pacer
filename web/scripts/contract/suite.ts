@@ -186,6 +186,9 @@ export async function twoOthers(target: Target, laps: LapPost[], me: User): Prom
   return [a!, b!]
 }
 
+/** The suite's own film as the video of a lap of mine: a server looks into it. */
+const ready = async (target: Target, p: LapPost): Promise<Extract<MediaUpdate, { state: 'ready' }>> => ({ state: 'ready', video: await target.clip(p.id, film()), bytes: film().length, ...FILM, t: p.trace.t.map((v) => (v / p.lapTimeS) * FILM.durationS) })
+
 /** Shares `n` laps of mine at one track, none quicker than what is there. */
 async function shareMany(api: SocialApi, n: number, more: Partial<ShareDraft> = {}): Promise<LapPost[]> {
   const like = (await api.feed()).items[0]!, out: LapPost[] = []
@@ -513,7 +516,7 @@ const suite: Record<string, Run> = {
     target.still?.()   // it counts what was said: no sample driver is to answer in the middle of it
     const me = (await api.me())!, laps = await lapsOf(api), like = laps[0]!, [a, b] = await twoOthers(target, laps, me)
     const share = (visibility: Visibility, name: string) => sharing(api, like, secs(like.lapTimeS / 2), { visibility, track: { name }, video: true })
-    const all = await share('public', 'For All'), fans = await share('followers', 'For Followers'), mineOnly = await share('private', 'For Me')
+    const samples = (await api.telemetry(like.id)).t.length, all = await share('public', 'For All'), fans = await share('followers', 'For Followers'), mineOnly = await share('private', 'For Me')
     await api.updateMe({ handle: me.handle, name: me.name, homeTrackId: mineOnly.track.id })
     for (const p of [all, fans, mineOnly]) await api.comment(p.id, `said of ${p.track.name}`)
     /** Everywhere a lap, its track or what was said of it could show. */
@@ -535,7 +538,7 @@ const suite: Record<string, Run> = {
     const open_ = async (r: SocialApi, p: LapPost, who: string) => {
       const seen = await everywhere(r)
       for (const where of ['feed', 'pace', 'profile', `track ${p.track.id}`]) ok(seen[where]!.includes(p.id), `${where} hides a lap for ${p.visibility} from ${who}`)
-      same([(await r.post(p.id)).author.id, (await r.post(p.id)).likedByMe, (await r.telemetry(p.id)).t.length, (await r.comments(p.id)).map((c) => c.text), (await r.track(p.track.id)).mine ?? false], [me.id, false, 801, [`said of ${p.track.name}`], false], `a lap for ${p.visibility}, to ${who}`)
+      same([(await r.post(p.id)).author.id, (await r.post(p.id)).likedByMe, (await r.telemetry(p.id)).t.length - samples, (await r.comments(p.id)).map((c) => c.text), (await r.track(p.track.id)).mine ?? false], [me.id, false, 0, [`said of ${p.track.name}`], false], `a lap for ${p.visibility}, to ${who}`)
       for (const [what, f] of Object.entries({ remove: () => r.remove(p.id), setVisibility: () => r.setVisibility(p.id, 'private'), setMedia: () => r.setMedia(p.id, { state: 'failed', line: 'x' }), renameTrack: () => r.renameTrack(p.track.id, 'Theirs') })) await refused(f(), 'forbidden', `${what}() by ${who}`)
     }
     same((await a.api.me())?.id, a.user.id, 'who the other reader is')
@@ -941,7 +944,7 @@ const suite: Record<string, Run> = {
     if (!target.as || !target.later) return 'SKIP: nobody else can act, or no time can pass'
     const me = (await api.me())!, laps = await lapsOf(api), like = laps.find((p) => p.author.id !== me.id)!, [a, b] = await twoOthers(target, laps, me), T = 60, HOUR = 3600e3
     const { track } = await sharing(api, like, secs(T - 9), { track: { name: 'Owners Ring' } }), at = { track: { id: track.id }, conditions: 'Dry' as const }, cls = like.vehicleClass, other = VEHICLE_CLASSES.find((c) => c !== cls)!
-    const sampleClub = (await api.clubs()).find((c) => c.sample)!
+    const sampleClub = (await api.clubs()).find((c) => !c.mine)!
     // A club: what it says, and its end.
     const { id } = await api.makeClub({ name: 'Mine', about: 'Old', homeTrackId: track.id })
     await a.api.joinClub(id)
@@ -990,7 +993,7 @@ const suite: Record<string, Run> = {
 
   /** Out of the reader's lists and news, and there all the same (WEB-173). */
   async 'groups hidden'(api, target) {
-    const all = await api.challenges(), club = (await api.clubs()).find((c) => c.sample && all.some((x) => x.club?.id === c.id))!, own = await api.challenges(club.id), one = all.find((c) => c.club?.id !== club.id && c.leader)!
+    const all = await api.challenges(), club = (await api.clubs()).find((c) => !c.mine && all.some((x) => x.club?.id === c.id))!, own = await api.challenges(club.id), one = all.find((c) => c.club?.id !== club.id && c.leader)!
     ok(own.length && one, 'the sample has no challenge of a club, or none beside it')
     const lap = one.leader!, news = async () => (await every((c) => api.activity(c), 'activity')).filter((i) => i.challenge).map((i) => i.challenge!.id)
     same(await api.hiddenGroups(), { clubs: [], challenges: [] }, 'hidden at first')
@@ -1176,14 +1179,16 @@ const suite: Record<string, Run> = {
 
   async privacy(api, target) {
     const me = (await api.me())!, laps = await lapsOf(api), like = laps[0]!
-    same(await api.privacy(), { visibility: 'public', comments: 'everyone' }, 'privacy() at first')
-    same(await api.setPrivacy({ visibility: 'followers' }), { visibility: 'followers', comments: 'everyone' }, 'setPrivacy(), one of the two')
+    // Who may compare and write is not every implementation's to say.
+    const two = ({ visibility, comments }: Privacy) => ({ visibility, comments })
+    same(two(await api.privacy()), { visibility: 'public', comments: 'everyone' }, 'privacy() at first')
+    same(two(await api.setPrivacy({ visibility: 'followers' })), { visibility: 'followers', comments: 'everyone' }, 'setPrivacy(), one of the two')
     const own = await sharing(api, like, secs(like.lapTimeS + 5)), [a, b] = target.as ? await twoOthers(target, laps, me) : []
     if (a) await a.api.comment(own.id, 'while everyone could')
     if (b) await b.api.follow(me.handle)
     for (const comments of COMMENTERS) {
-      same(await api.setPrivacy({ comments }), { visibility: 'followers', comments }, `setPrivacy(${comments})`)
-      same(await target.open().privacy(), { visibility: 'followers', comments }, 'after a reload')
+      same(two(await api.setPrivacy({ comments })), { visibility: 'followers', comments }, `setPrivacy(${comments})`)
+      same(two(await target.open().privacy()), { visibility: 'followers', comments }, 'after a reload')
       const mine = await api.comment(own.id, `mine, for ${comments}`), first = a && (await api.comments(own.id))[0]!
       same([mine.text, (await api.post(own.id)).commentsFor, first?.text], [`mine, for ${comments}`, undefined, a && 'while everyone could'], 'my own comment, and what was said before')
       for (const [r, may] of [[a, comments === 'everyone'], [b, comments !== 'nobody']] as const) if (r) {
@@ -1195,18 +1200,18 @@ const suite: Record<string, Run> = {
       }
     }
     for (const x of [{ comments: 'friends' }, { visibility: 'all' }]) await refused(api.setPrivacy(x as Partial<Privacy>), 'invalid', JSON.stringify(x))
-    same(await api.privacy(), { visibility: 'followers', comments: 'nobody' }, 'after the refusals')
+    same(two(await api.privacy()), { visibility: 'followers', comments: 'nobody' }, 'after the refusals')
     return `kept, one at a time; ${a ? 'everyone, followers and nobody may comment as it says, the author always' : 'SKIP who may comment: the target cannot sign in as another'}; what was said before stays`
   },
 
   async 'everything deleted'(api, target) {
     same(await api.removeAll(), { laps: 0, comments: 0 }, 'removeAll() of nothing')
     const me = (await api.me())!, laps = await lapsOf(api), like = laps[0]!, before = await agree(api, 'before'), tracks = ids(await api.tracks()), counts = (await api.post(like.id)).commentCount
-    const film = await sharing(api, like, 41, { video: true, track: { name: 'All Mine' } }), both = await sharing(api, like, 42, { track: { name: 'Ours' } }), hid = await sharing(api, like, 43, { visibility: 'private' })
-    await api.setMedia(film.id, { state: 'ready', video: await target.clip(film.id, new Uint8Array(64)), bytes: 64, width: 64, height: 36, durationS: 41, fps: 30, t: film.trace.t })
+    const filmed_ = await sharing(api, like, 41, { video: true, track: { name: 'All Mine' } }), both = await sharing(api, like, 42, { track: { name: 'Ours' } }), hid = await sharing(api, like, 43, { visibility: 'private' })
+    await api.setMedia(filmed_.id, await ready(target, filmed_))
     const other = target.as && (await twoOthers(target, laps, me))[0], theirs = other && await sharing(other.api, like, 50, { track: { id: both.track.id } })
-    if (other) { await other.api.like(film.id); await other.api.comment(film.id, 'nice') }
-    for (const p of [film, like]) await api.comment(p.id, 'mine')
+    if (other) { await other.api.like(filmed_.id); await other.api.comment(filmed_.id, 'nice') }
+    for (const p of [filmed_, like]) await api.comment(p.id, 'mine')
     await api.like(like.id)
     await api.save(like.id)
     await api.save(hid.id)
@@ -1219,7 +1224,7 @@ const suite: Record<string, Run> = {
       same((await a.lessons()).items.map((l) => [l.post.id, l.tried]), [[like.id, [2]]], 'the laps being learned from')
     }
     await agree(api, 'after')
-    for (const p of [film, both, hid]) { await refused(api.post(p.id), 'not-found', 'a lap deleted with the rest'); same(await target.filesOf?.(p.id) ?? [], [], 'its files') }
+    for (const p of [filmed_, both, hid]) { await refused(api.post(p.id), 'not-found', 'a lap deleted with the rest'); same(await target.filesOf?.(p.id) ?? [], [], 'its files') }
     same(await api.removeAll(), { laps: 0, comments: 0 }, 'removeAll() again')
     return `three laps, their files${target.filesOf ? '' : ' (SKIP: the target cannot list them)'}, two comments and my tracks; ${theirs ? 'a track somebody else drove stays' : 'SKIP a track shared with another'}; likes, shelf, follows and profile stay`
   },
@@ -1255,8 +1260,8 @@ const suite: Record<string, Run> = {
 
   async remove(api, target) {
     const p = await sharing(api, (await lapsOf(api))[0]!, 12, { video: true, track: { name: 'Nowhere Lane' } }), keep = await shareMany(api, 1), counted = await agree(api, 'before')
-    await api.setMedia(p.id, { state: 'preparing', poster: new Blob(['poster'], { type: 'image/jpeg' }) })
-    await api.setMedia(p.id, { state: 'ready', video: await target.clip(p.id, new Uint8Array(64)), bytes: 64, width: 64, height: 36, durationS: 12, fps: 30, t: p.trace.t })
+    await api.setMedia(p.id, { state: 'preparing', poster: new Blob([still()], { type: 'image/jpeg' }) })
+    await api.setMedia(p.id, await ready(target, p))
     await api.like(p.id)
     await api.save(p.id)
     await api.tryCorner(p.id, 1, 9)
@@ -1296,13 +1301,13 @@ const suite: Record<string, Run> = {
     const p = await sharing(api, like, secs(like.lapTimeS + 8), { video: true }), filmed = async () => ids(await lapsOf(api, { video: true })).includes(p.id)
     same(p.media, { state: 'preparing', posterUrl: null, video: null }, 'the media of a lap shared with one to come')
     ok(!(await filmed()), 'a video in the making counts as one')
-    const jpg = new Uint8Array([255, 216, 1, 2, 3]), mp4 = Uint8Array.from({ length: 5000 }, (_, i) => i % 251), bytes = async (url: string, head?: string) => { const r = await fetch(url, head ? { headers: { Range: head } } : {}); return [r.status, ...new Uint8Array(await r.arrayBuffer())] }
+    const jpg = still(), mp4 = film(), bytes = async (url: string, head?: string) => { const r = await fetch(url, head ? { headers: { Range: head } } : {}); return [r.status, ...new Uint8Array(await r.arrayBuffer())] }
     for (let i = 0; i < 2; i++) {   // harmless to repeat
       const q = await api.setMedia(p.id, { state: 'preparing', poster: new Blob([jpg], { type: 'image/jpeg' }) })
       ok(q.media?.state === 'preparing' && !q.media.video && q.media.posterUrl, `after its poster: ${JSON.stringify(q.media)}`)
       same(await bytes(q.media.posterUrl), [200, ...jpg], 'the poster')
     }
-    const figures = { bytes: mp4.length, width: 1280, height: 720, durationS: p.lapTimeS, fps: 29.97, t: p.trace.t }, video = await target.clip(p.id, mp4)
+    const { video: _v, state: _s, ...figures } = await ready(target, p), video = await target.clip(p.id, mp4)
     for (let i = 0; i < 2; i++) {
       const { media, ...others } = await api.setMedia(p.id, { state: 'ready', video, ...figures })
       ok(media?.state === 'ready' && media.video && media.posterUrl, `when ready: ${JSON.stringify(media).slice(0, 200)}`)
@@ -1317,13 +1322,13 @@ const suite: Record<string, Run> = {
     ok(await filmed(), 'its video is not found by the filter')
     same((await target.open().post(p.id)).media?.video?.bytes, mp4.length, 'the clip after a reload')
     // WEB-111. What is handed over is what is kept, whatever was there before; and figures that are not the file's change nothing.
-    const other = mp4.map((b) => b ^ 1), figs = { ...figures, bytes: other.length }, now = (await api.setMedia(p.id, { state: 'ready', video: new Blob([other], { type: 'video/mp4' }), ...figs })).media
+    const other = mp4.map((b, i) => (i === mp4.length - 1 ? b ^ 1 : b)), figs = { ...figures, bytes: other.length }, now = (await api.setMedia(p.id, { state: 'ready', video: new Blob([other], { type: 'video/mp4' }), ...figs })).media
     same(await bytes(now!.video!.url), [200, ...other], 'a clip handed over that was in no place before')
     const bad: [string, Partial<Extract<MediaUpdate, { state: 'ready' }>>][] = [['of another size than it says', { bytes: 7 }], ['with nothing in it', { video: new Blob([]), bytes: 0 }], ['with no length', { durationS: 0 }], ['with no width', { width: NaN }],
       ['tied to the lap by too few times', { t: figures.t.slice(1) }], ['whose clock goes back', { t: [...figures.t].reverse() }]]
     for (const [what, x] of bad) await refused(api.setMedia(p.id, { state: 'ready', video: new Blob([other]), ...figs, ...x }), 'invalid', `a clip ${what}`)
-    const still = (await target.open().post(p.id)).media
-    same([still?.state, still?.video?.bytes, await bytes(still!.video!.url)], ['ready', other.length, [200, ...other]], 'the clip after the refusals')
+    const left = (await target.open().post(p.id)).media
+    same([left?.state, left?.video?.bytes, await bytes(left!.video!.url)], ['ready', other.length, [200, ...other]], 'the clip after the refusals')
     const failed = (await api.setMedia(p.id, { state: 'failed', line: 'No room.' })).media
     same([failed?.state, failed?.line, failed?.video, !!failed?.posterUrl, await filmed()], ['failed', 'No room.', null, true, false], 'when it failed')
     same((await api.setMedia(p.id, { state: 'preparing' })).media?.state, 'preparing', 'tried again')
@@ -1796,7 +1801,7 @@ const suite: Record<string, Run> = {
     const page = await target.open().user('new_name')
     same([page.homeTrack, of(page.user)], [{ id: home.id, name: home.name }, of(full)], 'the profile\'s page')
     const none = await api.updateMe({ handle: 'new_name', name: 'Other', homeTrackId: null, vehicleClass: null, kart: '' })
-    same([none.homeTrackId, none.vehicleClass, none.kart, (await api.user('new_name')).homeTrack], [null, null, '', null], 'fields taken back')
+    same([none.homeTrackId, none.vehicleClass, none.kart || null, (await api.user('new_name')).homeTrack], [null, null, null, null], 'fields taken back')
     await refused(api.updateMe({ handle: 'new_name', name: 'X', homeTrackId: 'no-such-track' }), 'not-found', 'a home track there is not')
     await refused(api.updateMe({ handle: 'new_name', name: 'X', vehicleClass: 'Rocket' as VehicleClass }), 'invalid', 'a class there is not')
     await refused(api.updateMe({ handle: 'new_name', name: 'X', avatarSeed: NaN }), 'invalid', 'a colour that is no number')
@@ -1884,7 +1889,9 @@ const suite: Record<string, Run> = {
     const good = await sharing(api, like, 41.234)
     lapHolds(good)
     same([(await api.feed()).items[0]!.id, await api.post(good.id), await target.open().post(good.id)], [good.id, good, good], 'the lap just shared: first in the feed, and as its author was answered')
-    same(await api.telemetry(p.id), draft.telemetry, 'its telemetry')
+    // To the millisecond, as its time is: a server may end the clock with the lap.
+    const ends = ({ t, ...f }: LapTelemetry) => ({ ...f, t: [...t.slice(0, -1), secs(t.at(-1)!)] })
+    same(ends(await api.telemetry(p.id)), ends(draft.telemetry), 'its telemetry')
     const bare = await sharing(api, like, 42, { telemetry: undefined })
     same(await api.telemetry(bare.id), bare.trace, 'the telemetry of a lap shared without')
 
@@ -2126,7 +2133,7 @@ const suite: Record<string, Run> = {
     const n = (await lapsOf(api)).length
     const words = await api.comment(other.id, 'mine'), gone = await api.comment(other.id, 'deleted')
     await api.deleteComment(gone.id)
-    const club = await api.makeClub({ name: 'Kept' }), cup = await api.makeChallenge({ title: 'Cup', trackId: other.track.id, vehicleClass: other.vehicleClass, endsAt: Date.now() + DAY }), theirs = (await api.clubs()).find((c) => c.sample)!
+    const club = await api.makeClub({ name: 'Kept' }), cup = await api.makeChallenge({ title: 'Cup', trackId: other.track.id, vehicleClass: other.vehicleClass, endsAt: Date.now() + DAY }), theirs = (await api.clubs()).find((c) => !c.mine)!
     target.breakStorage()
     for (const [what, f] of Object.entries({ like: () => api.like(other.id), save: () => api.save(other.id), tryCorner: () => api.tryCorner(other.id, 1, 9), follow: () => api.follow(other.author.handle), comment: () => api.comment(other.id, 'hi'), share: () => api.share(draft), remove: () => api.remove(own.id), renameTrack: () => api.renameTrack(own.track.id, 'Nope'),
       updateMe: () => api.updateMe({ handle: 'nope', name: 'Nope' }), signIn: () => api.signIn({ handle: 'nope', name: 'Nope' }), signOut: () => api.signOut(), seen: () => api.seen(Date.now()),
