@@ -15,6 +15,7 @@
 
 import type { Session } from '../contracts'
 import { box, clipOf, framed, label, lapAt, lapRefusal, lapStatus, losses, lossStatus, mediaAt, niceLength, passRefusal, quickestStatus, walk, window as stretch } from '../analysis/pass'
+import { clipEnd } from '../analysis/beside'
 import { interpAt } from '../analysis/lag'
 import type { QuickestRow } from '../analysis/quickest'
 import type { VideoSync } from '../video/videoSync'
@@ -256,10 +257,8 @@ const telAt = (s: Session, media: number): number => interpAt(media, s.mediaT, s
  *  player starts before this returns. */
 function play(s: Session, key: number, lapN: number, clip: readonly [number, number], text: string, quick = false): void {
   const lap = s.laps.find((l) => l.n === lapN)
-  const { chapterMediaStartS: st, chapterDurationS: d } = s.raw
   if (!lap) return
-  // short of the last frame: past it the player ends without one to stop or loop on
-  const end = (st[st.length - 1] ?? 0) + (d[d.length - 1] ?? Infinity) - 0.1
+  const end = clipEnd(s, lap)
   const from = mediaAt(s, clip[0]), to = Math.min(mediaAt(s, clip[1]), end)
   pass = { key, lapN, from, to, text, quick, ...views(s, key, lapN, clip, 0) }
   followed = lapAt(s, from) // a lead-in from the lap before is not a way back into it

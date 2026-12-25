@@ -1743,6 +1743,49 @@ const WALKS = {
     await on('dialog', 'Compare laps').getByRole('button', { name: /^Lap 7/ }).click()
     await until(page, () => [...document.querySelectorAll('video')].filter((v) => v.getClientRects().length && v.readyState >= 2).length === 2, 'the second film is not there')
   },
+  // SRV-41: a film from a camera without GPS beside it: by the clocks, by hand, kept, and only for the laps it has.
+  'logger-film': async ({ page, go, on, step }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pacer-film-')), log = join(dir, 'friday.vbo'), film = join(dir, 'helmet.mp4'), blank = join(dir, 'blank.mp4')
+    const make = (...a) => execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'src/demux/logger_synth.ts'), ...a], { stdio: 'pipe' })
+    const open = async (...files) => { await go('#/analyse'); await page.locator('input[type=file]').first().setInputFiles(files) }
+    const row = (n) => page.locator('.laps tbody tr[id]').nth(n - 1).click({ position: { x: 20, y: 20 } })
+    const shows = (want, why) => until(page, (w) => (document.querySelector('.slot-video video') ? 'film' : document.querySelector('.slot-video [data-novideo]') ? 'drawn' : '') === w, why, want)
+    try {
+      make(log); make(film); make(blank, 'no')
+      step('by the clocks')
+      await open(log, film)
+      await on('button', 'Open analysis').click({ timeout: 40_000 })
+      await page.getByText('Lined up by the clocks, which may be seconds apart').waitFor()
+      await shows('film', 'no film beside the laps')
+      await row(3)
+      await plays(page)
+      step('by hand, 150 seconds off')
+      await on('button', 'Check the line-up').click()
+      const sheet = on('dialog', 'Line up the video'), bar = sheet.getByRole('slider', { name: 'Moment in the video' })
+      await sheet.getByText('All laps are in the video.').waitFor()
+      await bar.fill(String(Math.round(Number(await bar.inputValue())) - 100))
+      await sheet.getByText(/^Laps? \d( to \d)? (is|are) in the video\.$/).waitFor()
+      await sheet.getByRole('button', { name: 'This is the moment' }).click()
+      await row(8)
+      await shows('film', 'the last lap is not in the film')
+      await row(1)
+      await shows('drawn', 'a lap the film has not')
+      await page.getByText('The video does not have this lap').waitFor()
+      await row(8)
+      await plays(page)
+      step('kept')
+      await page.waitForTimeout(1500)
+      await open(log, film)
+      await on('button', 'Line up').waitFor({ timeout: 40_000 })
+      step('no stamp: asked')
+      await open(log, blank)
+      await sheet.waitFor({ timeout: 40_000 })
+      await sheet.getByText('No whole lap is in the video there.').or(sheet.getByText(/in the video\.$/)).waitFor()
+      await sheet.getByRole('button', { name: 'Close' }).click()
+      await on('button', 'Add video').waitFor()
+      await shows('drawn', 'a film that lies nowhere yet')
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  },
   // Another logger's file (WEB-285): laps with no video, one of them beside a sample driver's of the same track, and shared.
   'logger-file': async ({ page, go, on, step }) => {
     const dir = mkdtempSync(join(tmpdir(), 'pacer-logger-')), file = join(dir, 'friday.vbo')

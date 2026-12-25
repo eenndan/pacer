@@ -168,6 +168,8 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   min-width: var(--tap); padding: 0; font-size: var(--t-s); background: transparent; border: 0; border-radius: 99px; }
 .player-btn:hover { background: var(--p2); }
 .player-btn svg { width: 20px; height: 20px; fill: currentColor; }
+.film-chip { position: absolute; z-index: 3; left: 12px; top: 12px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 99px; background: #000a; color: #fff; font-size: 13px; font-weight: 650; cursor: pointer; } .film-chip:hover { background: #000d; } @media (pointer: coarse) { .film-chip::after { content: ""; position: absolute; inset: -4px 0; } }
+.slot-video.fs .film-chip, [data-mini] .film-chip { display: none; }
 .player-note { font-size: var(--t-xs); color: var(--dim); }
 .player-clock { margin-left: auto; padding-right: var(--s2); font-size: var(--t-l); font-weight: 650;
   font-variant-numeric: tabular-nums; }

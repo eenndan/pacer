@@ -71,6 +71,8 @@ export interface SessionRecord {
   marks?: import('../analysis/ownMarks').OwnMark[]
   /** WEB-127: the user's own name for it; absent: the files'. */
   title?: string
+  /** SRV-41: where the film beside another logger's file lies on its clock; the files after the first are that film's. */
+  film?: { at: number; by: 'hand' | 'clocks' }
   /** WEB-172: what the driver wrote down of the day (analysis/diary.ts). Private, as the marks are. */
   diary?: import('../analysis/diary').Diary
   /** WEB-127: when it was driven by the GPS's clock, ms; absent on an older build's record, or 0 with no clock. */
@@ -88,7 +90,9 @@ export interface SessionRecord {
 const inIt = (r: SessionRecord, c: ChapterRef): boolean => r.chapters.some((d) => d.name === c.name && d.size === c.size && d.lastModified === c.lastModified)
 /** WEB-172: `a` is part of the recording that `b` has more of (library._keeps): one chapter opened alone, beside all of them. */
 export const partOf = (a: Pick<SessionRecord, 'key' | 'chapters'>, b: SessionRecord): boolean => a.key === b.key && b.chapters.length > a.chapters.length && a.chapters.every((c) => inIt(b, c))
-export const refsOf = (chapters: ChapterFile[]): ChapterRef[] => chapters.map((c) => ({ name: c.name, size: c.file.size, lastModified: c.file.lastModified, handle: c.handle }))
+/** SRV-41: a film beside another logger's file is kept after that file: by it the recording is known. */
+export const wholeOf = (chapters: ChapterFile[]): ChapterFile[] => (chapters[0]?.of ? [chapters[0].of, ...chapters] : chapters)
+export const refsOf = (chapters: ChapterFile[]): ChapterRef[] => wholeOf(chapters).map((c) => ({ name: c.name, size: c.file.size, lastModified: c.file.lastModified, handle: c.handle }))
 /** The record that `files`, opened together, are kept in: one that has more of the recording stays as it is. */
 export const homeOf = (all: SessionRecord[], key: string, files: ChapterRef[]): SessionRecord | undefined =>
   all.find((r) => partOf({ key, chapters: files }, r)) ?? (files[0] && all.find((r) => r.id === sessionId(key, files[0]!)))
@@ -170,7 +174,7 @@ export async function remember(
   chapters: ChapterFile[],
   extra: { dir?: FileSystemDirectoryHandle; video?: ChapterVideo[]; otherRecordings?: string[] },
 ): Promise<SessionRecord | null> {
-  const first = chapters[0]?.file
+  const first = wholeOf(chapters)[0]?.file
   if (!first) return null
   const id = sessionId(session.key, first), sum = await sumOf(session)
   const rec: SessionRecord = {
@@ -184,6 +188,7 @@ export async function remember(
     sum,
     chapters: refsOf(chapters),
     dir: extra.dir,
+    ...(session.raw.logger?.film ? { film: session.raw.logger.film } : {}),
     savedAt: Date.now(),
     cached: true,
     wall: session.stats?.report?.wall,
@@ -246,7 +251,7 @@ export async function remember(
 /** What the user set on an open recording, into its record, and the Session with it into the cache, so that a reopen shows both
  *  with no work. Nothing for an unkept session, nor for one another tab took out meanwhile (WEB-134). */
 async function saveSet(session: Session, chapters: ChapterFile[], set: (was: SessionRecord) => Partial<SessionRecord>): Promise<{ id: string; date: number } | void> {
-  const first = chapters[0]?.file
+  const first = wholeOf(chapters)[0]?.file
   if (!first) return
   let is: { id: string; date: number } = { id: sessionId(session.key, first), date: first.lastModified }
   await change(['sessions', 'cache'], [['sessions', null]], (all: SessionRecord[]) => {
@@ -254,7 +259,7 @@ async function saveSet(session: Session, chapters: ChapterFile[], set: (was: Ses
     if (!was) return []
     is = { id: was.id, date: was.date }
     // WEB-172: of some chapters alone, the lines and laps are not the fuller recording's.
-    return was.chapters.length > chapters.length ? [] : [{ store: 'sessions', put: { ...was, ...set(was) } }, { store: 'cache', edit: [was.id, (c: CachedSession) => ({ ...c, session })] }]
+    return was.chapters.length > wholeOf(chapters).length ? [] : [{ store: 'sessions', put: { ...was, ...set(was) } }, { store: 'cache', edit: [was.id, (c: CachedSession) => ({ ...c, session })] }]
   })
   return is
 }
@@ -283,7 +288,7 @@ export async function saveEarth(session: Session, chapters: ChapterFile[], e: Ea
   await change(['sessions'], [['sessions', null]], (all: SessionRecord[]) => {
     const was = homeOf(all, session.key, refsOf(chapters))
     if (!was) return []
-    const part = was.chapters.length > chapters.length, next: Earth = { ...(part && !e.start && was.earth?.start ? { start: was.earth.start, sure: was.earth.sure } : e), sectors: e.sectors }, a = ends(was.earth), b = ends(next)
+    const part = was.chapters.length > wholeOf(chapters).length, next: Earth = { ...(part && !e.start && was.earth?.start ? { start: was.earth.start, sure: was.earth.sure } : e), sectors: e.sectors }, a = ends(was.earth), b = ends(next)
     // Given to these chapters by the record, not set on them: 1e-9 degrees are 0.1 mm.
     if (part && was.earth && was.earth.sure === next.sure && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) < 1e-9)) return []
     return [{ store: 'sessions', put: { ...was, earth: { ...next, by } } }]
@@ -300,7 +305,7 @@ export async function earthOf(session: Session, chapters: ChapterFile[]): Promis
 export interface StoredLines { start: SessionRecord['startLine']; sectors: [number, number, number, number][] }
 /** WEB-54: the lines a fresh scan of these files should get back, or null. `alone`: nothing else will give it those of `earthOf`. */
 export async function storedSectors(session: Session, chapters: ChapterFile[], alone = false): Promise<StoredLines | null> {
-  const first = chapters[0]?.file
+  const first = wholeOf(chapters)[0]?.file
   if (!first || session.sectorLines) return null
   const rec = await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined)
   if (!alone && await earthOf(session, chapters)) return null   // Sectors.tsx puts those on
@@ -317,7 +322,7 @@ export const saveLineMode = async (session: Session, chapters: ChapterFile[]): P
 
 /** WEB-59: the mode a fresh scan of these files should open on, or null. */
 export async function storedLineMode(session: Session, chapters: ChapterFile[]): Promise<string | null> {
-  const first = chapters[0]?.file
+  const first = wholeOf(chapters)[0]?.file
   if (!first || session.lineMode) return null
   const rec = await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined)
   return rec?.lineMode ?? null
@@ -327,6 +332,6 @@ export async function storedLineMode(session: Session, chapters: ChapterFile[]):
 export const saveSteadier = async (session: Session, chapters: ChapterFile[]): Promise<void> => void (await saveSet(session, chapters, (was) => ({ steadier: session.steadier ?? was.steadier })))
 /** What a fresh scan of these files was last looked at by. */
 export async function storedSteadier(session: Session, chapters: ChapterFile[]): Promise<boolean> {
-  const first = chapters[0]?.file
+  const first = wholeOf(chapters)[0]?.file
   return !!first && !!(await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined))?.steadier
 }
