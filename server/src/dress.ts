@@ -41,7 +41,7 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false): Prom
   const rows = await c.all<LapRow>(sql`SELECT l.*, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, d.trace, ${new Sql(whole ? 'd.clip_t' : 'NULL AS clip_t', [])}, u.comments_for,
     EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = l.author_id) AS follows,
     EXISTS (SELECT 1 FROM marks WHERE what = 'lap-like' AND of_id = l.id AND by_id = ${c.who}) AS liked, EXISTS (SELECT 1 FROM marks WHERE what = 'lap-save' AND of_id = l.id AND by_id = ${c.who}) AS saved,
-    (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id LIMIT 1) AS goal, ${ranks('l')} AS ranks,
+    (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1) AS goal, ${ranks('l')} AS ranks,
     ${new Sql(`(SELECT json_array(e.lap_time_s, e.level_s) FROM laps e WHERE ${same('e')} AND ${before('e')} ORDER BY e.lap_time_s, e.created_at LIMIT 1) AS stood,
     (SELECT MIN(e.lap_time_s) FROM laps e WHERE ${same('e')} AND e.author_id = l.author_id AND ${before('e')}) AS own_was,
     EXISTS (SELECT 1 FROM laps e WHERE ${same('e')} AND e.author_id = l.author_id AND e.lap_time_s < l.lap_time_s AND e.id <> l.id AND NOT ${before('e')}) AS own_since,
