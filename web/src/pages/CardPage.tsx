@@ -41,8 +41,8 @@ function Picture({ x }: { x: Shown }) {
   )
 }
 const tone = (s: number, even: boolean) => (even ? 'even' : s < 0 ? 'gain' : 'loss')
-/** Of the lap that came after, as after a review (reviews/Answer.tsx). A change is told from the limits between sessions (docs/DECISIONS.md WEB-322.1),
- *  the way to the other driver from those of two laps, as the figure above it. */
+/** Of the lap that came after, as after a review (reviews/Answer.tsx). Both figures are of one lap beside one lap and level by the
+ *  limits of two laps, as in Compare (docs/DECISIONS.md WEB-334.1); the usual pass has its own (WEB-322.1). */
 const After = ({ of, vs, name, was }: { of: Since; vs: string; name: string; was: boolean }) => (
   <a class="nc-next" href={`${to.compare(vs, of.x.key)}?p=c${of.n}`}>
     <span>Your lap since, {day(of.at)}</span>
