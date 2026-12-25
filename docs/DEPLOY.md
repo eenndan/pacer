@@ -75,7 +75,7 @@ address with one limit. Two things of our own could still spoil it: another Work
 | `server/migrations/` | applied at each start | `wrangler d1 migrations apply --remote` before the Worker that needs them; each one must also suit the Worker before it |
 | `server/src/limit.ts` | each question writes a row in D1 | something in front of it (sections 5 and 8) |
 | clips up to 100 MB in one request | no limit locally | exactly the most that Cloudflare's Free and Pro plans take in one request: larger ones would need uploads in parts |
-| cron, every quarter of an hour | by hand under `wrangler dev` | runs by itself; somebody has to see when it fails |
+| cron, every quarter of an hour | by hand under `wrangler dev` | runs by itself; `#/staff?health` says when it has stopped or a step of it failed, but somebody has to look: nothing calls anybody |
 | the page's words | "on this server", the account without mail | read all of it once as a stranger; links to the terms and the privacy text in settings (sign-in has them) |
 
 ## 4. Limits of the plan
@@ -147,8 +147,17 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 - [ ] D1 can be taken back to any minute of the last 30 days (Time Travel, Workers Paid). It overwrites the database in place: try it on the second environment first.
 - [ ] Time Travel lies in the same account. A `wrangler d1 export` on a schedule to somewhere else, encrypted, deleted after a set time.
 - [ ] **R2 has no such thing**: a clip deleted by a mistake of ours is gone. Decide on a second bucket or bucket locks, or accept it in writing.
-- [ ] After a restore the two may not match: rows of files that are gone, and files without a row. The clean-up takes the latter away for good, so stop the cron first.
-- [ ] A restore carried out once, timed, and written down, before the first real user.
+- [ ] After a restore the two may not match. A look through all files once a day puts that right (`server/src/sweep.ts`; 5,000 files a quarter of an hour, so 4.8 million take ten days):
+      a lap whose film is gone says so, and its driver can make it again; a file without a row is kept for 30 days, as long as the database can still be taken to a day on which it had one,
+      and then deleted. Where most of a stretch does not match, it is the wrong bucket or database: nothing is touched, and staff are told.
+- [ ] What saves must say so, or `#/staff?health` says that there is no backup: after each export
+      `INSERT INTO upkeep (k, v, at) VALUES ('backup', '{}', unixepoch() * 1000) ON CONFLICT (k) DO UPDATE SET at = excluded.at` (`keep.mjs` does it here).
+- [ ] A restore carried out once on the second environment, timed, and written down, before the first real user.
+
+**Proved on this machine** (`npm run recover` in server/, 2026-12-25): 428 people, 4,228 laps and 156,618 rows saved in about 2 s, deleted, back in about 1 s, with every row, 87 answers and
+every film as before and everybody still signed in. The server struck down (SIGKILL) in the middle of an upload, after a deletion before its files went, at six moments of closing an account, and in the
+middle of a migration: nothing was half done, and what was left over went with the next clean-up. A copy from before a migration comes back under the newer server. This is the simulator's
+SQLite and files: it proves our order of writing and our clean-up, not Cloudflare's Time Travel, which only a second environment can.
 
 ## 8. Abuse
 
