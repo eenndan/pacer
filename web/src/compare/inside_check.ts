@@ -17,17 +17,21 @@ async function main(): Promise<void> {
   const cut: Cut[] = [], let_: Let[] = []
   let uncut = 0
   for (const on of [clean, { ...clean, gps: 'GPS5' as const }, ...(all ? [4, 8, 14] : [4, 8]).map((noise) => ({ ...clean, noise }))]) for (const legs of Object.values(TRACKS)) for (let k = 0; k < SETS; k++) {
-    const r = cuts(core, legs, 100 * k + SEED, on, all ? 4 : 3, all ? 4 : 3)
-    for (const x of r.all) cut.push(x)
+    if (all || on.noise < 8) {   // of thirds nothing is told past clock 1
+      const r = cuts(core, legs, 100 * k + SEED, on, all ? 4 : 3, all ? 4 : 3)
+      for (const x of r.all) cut.push(x)
+      uncut += r.uncut
+    }
     for (const x of lets(core, legs, 100 * k + SEED, on)) let_.push(x)
-    uncut += r.uncut
   }
   // Which third. Where one is named at all it is the wrong one in fewer than one case of twenty, and two equal laps seldom have one that stands out.
   for (const r of [0, 1, 2, 3]) for (const slow of [false, true]) {
-    const v = cut.filter((x) => x.rough === r && x.slow === slow), level = v.find((x) => x.lost)?.lost!.level, named = v.filter((x) => x.lost && told(x.lost).length), wrong = named.filter((x) => told(x.lost!).some((i) => i !== x.planted)).length, two = [0, 1, 2].map((q) => 2 * rms(v.map((x) => x.err[q]!)))
+    const v = cut.filter((x) => x.rough === r && x.slow === slow)
+    if (!v.length) continue
+    const level = v.find((x) => x.lost)?.lost!.level, named = v.filter((x) => x.lost && told(x.lost).length), wrong = named.filter((x) => told(x.lost!).some((i) => i !== x.planted)).length, two = [0, 1, 2].map((q) => 2 * rms(v.map((x) => x.err[q]!)))
     const lit = v.filter((x) => x.equal && told(x.equal).length).length, what = `clock ${r}, ${slow ? 'a slow corner' : 'a corner'}`
     console.log(`inside: ${what}, thirds: 2σ ${two.map((x) => x.toFixed(0)).join(' / ')} ms of ${v.length}; ${level ? `the limit ${level}: 0.2 s lost in one is told in ${pc(named.length, v.length)}, of them ${pc(wrong, named.length)} in another third, alone or besides; ${pc(lit, v.length)} of equal laps have a third past it` : 'nothing is told'}`)
-    if (!!level !== (r === 0 || (r === 1 && !slow))) fail(`${what}: thirds are ${level ? '' : 'not '}told`)
+    if (!!level !== (r < 2 && !slow)) fail(`${what}: thirds are ${level ? '' : 'not '}told`)
     if (level && (wrong > 0.05 * named.length || lit > 0.05 * v.length || Math.max(...two) > level)) fail(`${what}: the limit of a third is too low`)
   }
   if (uncut > 0.02 * cut.length) fail(`${uncut} corners could not be cut in three`)

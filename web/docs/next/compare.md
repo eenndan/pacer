@@ -478,3 +478,35 @@ Measured by `npx tsx src/compare/roadCheck.ts --all --seed 1` and `--seed 2` (a 
 A start line 20 or 40 m on gives no figure, as before; 8 m on, corners are timed on, none told the wrong way.
 
 **What is left.** A hairpin moved by 4 or 6 m lies within what two drivers' lines differ by, and is told in about three cases of ten. Fast drift on both days costs figures. So does a driver of quite another pace or line: 2 % without one by good GPS, 5 % by middling, 17 to 26 % by the poorest, 45 % with 7 laps a day; and of their unchanged corners about 5 % are told by good GPS, by the old rule as by this. On the one real recording (WEB-328, docs/WEB-REPORT.md): 20 of 96 corners between its quarters are refused as another road, all wrongly, most for a speed just past 1.28; none between its halves.
+
+### 9.7 The inside of a corner (WEB-335)
+
+Two questions, both measured before anything was built, by `npx tsx src/compare/inside_check.ts --all --seed 7` and `--seed 57` (a cut of it is `check -- inside`): 3 tracks, 8 sets of 4 drivers each, five receivers, the page's whole way. No real recording was read. The figures below are of the two seeds.
+
+**Which third the time goes in.** A corner is cut at two places of the track's line, a third and two thirds of the way between its edges, and each lap is timed where it crosses the road there, as at the edges (`align.ts`). Interpolating between the edges does worse (2σ in slow corners 149 against 118 ms). The three are steps of the same whole milliseconds, so they add up to the corner's own figure, and so do the hundredths that are printed. One driver then loses 0.2 s in one third of every corner: driven so, by a slower kart, not added to the result.
+
+| corner, clock | 2σ of a third, the widest, ms | limit | 0.2 s is told | of them in another third, alone or besides | equal laps with a third past the limit |
+|---|---|---|---|---|---|
+| quicker, 0 | 85, 86 | 110 | 97.1, 96.8 % | 0.7, 0.7 % | 1.2, 1.5 % |
+| quicker, 1 | 113, 114 | 150 | 58.1, 60.4 % | 1.5, 1.4 % | 1.5, 1.6 % |
+| slow, 0 | 123, 142 | dropped (180 tried) | 34.1, 31.5 % | 2.5, **5.9** % | 1.3, 2.9 % |
+| slow, 1 | 154, 161 | dropped (210 tried) | 19.1, 20.1 % | **7.6, 8.4** % | 2.3, 2.7 % |
+| quicker, 2 | 156, 153 | dropped (190 tried, other seeds) | 22 % | **5.1** % | 2.5 % |
+| slow, 2, and clock 3 | 213 to 362 | dropped | | | |
+
+The rule was: not where another third is told in over 5 %. So the bar stands only in a corner that both laps take at 58 km/h or more and only by the two steadier clocks (`within.ts`). Everywhere else there is no bar, not a grey one. In a slow corner a metre is more time than in a quick one, and the two inner places are where the road turns most. About a fifth of what is lost in a third is read in the one beside it, as the fixes are smoothed: a figure is a little too small, and its neighbour's a little too large.
+
+**Who brakes longer.** Where braking ends is the place from which a lap slows by less than 0.3 g, over 0.4 s (`release.ts`). Of 0.2, 0.3, 0.4 and 0.5 s, and of the page's own band and brake events, that one told best. It is said only where both laps begin to brake at about one place, each brakes once, the clock is not the poorest, and the two ends are 10 m apart or more. It says one length against the other: neither the gap between lifting and braking (refused §9) nor how hard anybody brakes (refused §12). Planted: brakes let go at once, fading out over 10 to 28 m, let go 8 to 22 m early and rolling at 0.04 to 0.2 g, and a second dab.
+
+| clock | asked | told | off, half / 90 of 100 / worst, m | equal drivers, told | 12 m or more, each braking once, found |
+|---|---|---|---|---|---|
+| 0 | 537, 499 | 41, 69 | 2.0 / 3.8 / 4.5, 1.6 / 4.4 / 6.0 | 0 of 212, 0 of 194 | 61, 79 % |
+| 1 | 1,197, 1,398 | 133, 230 | 1.7 / 3.6 / 4.7, 1.5 / 4.2 / 15.5 | 0 of 448, 0 of 508 | 79, 87 % |
+| 2 | 872, 814 | 83, 100 | 2.4 / 3.7 / 4.9, 1.7 / 4.5 / 6.0 | 0 of 337, 0 of 298 | 59, 65 % |
+| 3 | 292, 255 | none | | | |
+
+The bounds were 8 m in 90 of 100 and 1 % of equal drivers. Where somebody dabs a second time there is no one end, and mostly nothing is said.
+
+**Not covered.** Synthetic drivers only. A kart that scrubs off more than 0.3 g in the turn with the brakes let go would be read as braking on. In the sample laps C2 of `s156` and `s1` reads "~12 m longer", as its strips show.
+
+**Seen on the way.** `partTruth.ts` takes a lap's start by the picture's clock, 0.46 s after the kart was there, so its true places lie some metres on. With that taken off, the 2σ behind the limits of a corner, a way and a third of the lap change by 7 ms at most, all the ways together by 11. No limit was moved, and that file is as it was.

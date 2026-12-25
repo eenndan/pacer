@@ -3,9 +3,9 @@
 import { differsAt } from './say'
 import { type CompareAnswer, type CornerCard, type Third, SLOW_MS } from './types'
 
-/** Under this many ms a third is level, by the worse lap's clock (steady.ts). Past the end of a row nothing is told of thirds: with 0.2 s lost in one of
- *  them, another was told in more than one case of twenty. */
-const THIRD = { corner: [110, 150], slow: [180] } as const
+/** Under this many ms a third is level, by the worse lap's clock (steady.ts). By a poorer clock, and in a slow corner by any, nothing is told of thirds: with
+ *  0.2 s lost in one of them, another was told in more than one case of twenty. */
+const THIRD_MS = [110, 150] as const
 /** Nearer than this, metres, two ends of braking are one place; and the clocks it was measured for. */
 export const LONGER_M = 10
 const LONGER_CLOCKS = 3
@@ -15,7 +15,7 @@ const blind = (a: CompareAnswer, i: number, j: number, from: number, to: number)
 export interface Inside { ms: Third; level: number }
 /** Slower than the reference in each third, ms: they add up to the corner's own. null: GPS can't tell thirds here. */
 export function insideOf(a: CompareAnswer, c: CornerCard, focus: number, ref = 0): Inside | null {
-  const f = c.thirds[focus], r = c.thirds[ref], level: number | undefined = THIRD[Math.min(c.laps[focus]!.min, c.laps[ref]!.min) < SLOW_MS ? 'slow' : 'corner'][worst(a, focus, ref)]
+  const f = c.thirds[focus], r = c.thirds[ref], level: number | undefined = Math.min(c.laps[focus]!.min, c.laps[ref]!.min) < SLOW_MS ? undefined : THIRD_MS[worst(a, focus, ref)]
   if (!f || !r || !level || blind(a, focus, ref, c.enter, c.exit)) return null
   return { ms: [f[0] - r[0], f[1] - r[1], f[2] - r[2]], level }
 }
