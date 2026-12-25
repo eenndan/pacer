@@ -217,6 +217,8 @@ export class Studio {
   private laid(): void {
     const answer = this.late
     if (!answer) return
+    // Nor under a finger that drags along the lap (SRV-59): once it lets go.
+    if (document.querySelector(':active')) return void addEventListener('pointerup', () => setTimeout(() => { if (!this.s.playing) this.laid() }), { once: true })
     this.late = null
     const { ranked, focus, answer: was } = this.s, gap = (a: CompareAnswer, k: number): number => a.parts[k]!.ms[focus]! - a.parts[k]!.ms[0]!
     // Somebody may be reading the figures: that they are others now is said, not only done (SRV-57).

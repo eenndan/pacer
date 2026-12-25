@@ -67,14 +67,17 @@ const place = (): number => {
   history.replaceState({ ...history.state, at: was + 1 }, '')
   return was + 1
 }
+/** ...and its name. A tab keeps fifty: from then on each new page moves the numbers of those before it by one, and the place of another page was gone back to (SRV-59). */
+const entry = (): string | number => (window as { navigation?: { currentEntry?: { key: string } } }).navigation?.currentEntry?.key ?? was
 was = place()
+let on = entry()
 // Where each page of this visit was left. Back to one waits until it is long enough again, or until a hand moves it. Home does its own (FeedList.tsx).
-const left = new Map<number, number>()
+const left = new Map<string | number, number>()
 let seeking = 0
 /** The page being drawn is come back to, and was left further down: all of it is wanted at once. */
 let down = false
 export const cameBackDown = (): boolean => down
-addEventListener('scroll', () => { if (!seeking) left.set(was, scrollY) }, { passive: true })
+addEventListener('scroll', () => { if (!seeking) left.set(on, scrollY) }, { passive: true })
 for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { clearInterval(seeking); seeking = 0 }, { passive: true, capture: true })
 function seek(y: number): void {
   const end = performance.now() + 2500
@@ -92,9 +95,9 @@ function seek(y: number): void {
 
 /** The address has changed: `show` draws its page, from its top or, back at it, from where it was left. Back from a lap, its picture goes to where it came from. */
 export function turnPage(leftLap: string | null, home: boolean, show: () => void): void {
-  const now = place(), back = now >= 0 && now < was, y = back && !home ? left.get(now) ?? 0 : 0
+  const now = place(), back = now >= 0 && now < was, to = (was = now, entry()), y = back && !home ? left.get(to) ?? 0 : 0
   const hero = leftLap && back && can() ? document.querySelector<HTMLElement>(HERO) : null
-  was = now
+  on = to
   clearInterval(seeking)
   seeking = 0
   down = y > 0
