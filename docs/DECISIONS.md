@@ -14,8 +14,9 @@ committed. This file is the tracked record. Three rules:
 On 2026-09-28 the owner said "implement the plan … don't ask me questions, run until done". So no
 ruling below was put to him: every default applied that day, not after the week the plan allowed.
 
-**The ids this page cites.** RUL-n, WEB-1 to WEB-9 and S1-S6 are defined on this page (WEB-10
-upward are the work packages of [WEB-PLAN.md](WEB-PLAN.md); a default a package applied is
+**The ids this page cites.** RUL-n, WEB-1 to WEB-9, SRV-n (the local server; in
+[BACKEND-PLAN.md](BACKEND-PLAN.md) the same letters number its work packages) and S1-S6 are defined
+on this page (WEB-10 upward are the work packages of [WEB-PLAN.md](WEB-PLAN.md); a default a package applied is
 WEB-n.k, the k-th of package WEB-n, so it never takes a package's number), and Cn is a corner as the
 app numbers it, in track order. The others are kept so a row can be traced to where it came from,
 and they name items in the maintainers' private notes, which are not in this repository:
@@ -780,6 +781,7 @@ and they name items in the maintainers' private notes, which are not in this rep
 | SRV-8 | The sample drivers once there are people | In a local server only, marked as sample rows, so that it is not empty; a real server starts with none of them | the user asked for the backend and left the decisions to the CTO (2026-12-25) | default applied 2026-12-25, for the local server alone; the owner confirms or changes it before anything is deployed |
 | SRV-9 | Whether anybody needs an invitation; a least age | No invitation. No age is asked: that, the terms and the privacy text are the owner's, and nothing may be deployed without them | the user asked for the backend and left the decisions to the CTO (2026-12-25) | default applied 2026-12-25, for the local server alone; the owner confirms or changes it before anything is deployed |
 | SRV-10 | Whether somebody staff has shut out may close the account, and begin anew | They may take everything out and close it, within ten minutes of showing who they are, and nothing else. Of the address a keyed hash stays for 180 days (its secret, `CODE_KEY`, is not in the database: changed, it forgets who was shut out), with no address in clear and no name: until then it opens no account and is given to none, and whoever has a code for it is told so. This is the one thing that outlives closing (SRV-4). Another address, or the same mailbox written another way, is another person | the user asked for the backend and left the decisions to the CTO (2026-12-25) | default applied 2026-12-25, for the local server alone; the owner confirms or changes it before anything is deployed |
+| SRV-11 | What the security review and the first walks left open (#1421, #1432, #1434, #1439) | A code is tried only by the browser that asked for it; a passkey is removed only by who has just signed in; a group is left for good; a leaderboard is the first 500 and one's own place; a driver known only from a lap file is never an account; who refuses new texts may only take everything out or close the account; closing deletes what that browser keeps, after a warning; recordings opened signed out go to the first who signs in there | the user asked for the backend and left the decisions to the CTO (2026-12-25) | default applied 2026-12-25, for the local server alone; the owner confirms or changes it before anything is deployed |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

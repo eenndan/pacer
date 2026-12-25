@@ -1,12 +1,35 @@
 # Pacer on the web — the status report
 
-As of 2026-12-25, `web/main` at 370de743. What the browser app (`web/`, owner ruling WEB-1 in
+As of 2026-12-25, `web/main` at 2f7f9549. What the browser app (`web/`, owner ruling WEB-1 in
 [DECISIONS.md](DECISIONS.md)) does, what of it is proven, and what is not. Each figure names its pull
 request, file or run. Figures from the owner's recording are counts, differences and timings only.
 
 **Which parts are of today.** This first section, "The checks today" and "Long use and smoothness" (2026-12-25) describe the app after the redesign of
 2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 346). Everything from "Budgets" on was measured
 before it, on the builds it names, and has not been measured again.
+
+## The server (2026-12-25, SRV-1 to SRV-28)
+
+**It runs on this Mac and nowhere else.** `cd server && npm install && npm run dev`, then http://localhost:8787: accounts, shared laps with
+their clips, feeds, tracks and records, comments, messages, clubs, challenges, duels, stories, comparisons and Activity as it happens, in a
+database, for more than one person. How it is built: [BACKEND-PLAN.md](BACKEND-PLAN.md). The page people have today (`npm run build`) is not
+touched by it and still keeps everything in the browser. All 180 questions of the page are answered (#1390 to #1422).
+
+*Walked on 2026-12-25 on a fresh database* (`web/scripts/online/two.mjs`, #1422): two people in two browsers, with real clicks: a lap with its
+video posted, found, followed, liked and answered, told as it happens, compared, messages both ways, then made private and gone.
+Its recordings are synthetic.
+
+*Somebody new* (#1429, #1438, #1441, `first.mjs`): an empty server says on each page what to do next, a friend is invited by a link, a line that
+breaks is told and nothing typed is lost. *One browser, two people* (#1434, #1443, `keep.mjs`): each account has its own recordings and settings
+there; both apps save to a file and restore it, with the film marks. *Shut by itself* (#1430, #1435, #1439): outside this machine the server
+answers nothing until mail, the secret, the texts and the least age are set and the sample drivers are gone ([DEPLOY.md](DEPLOY.md)).
+
+*Many people* (#1428, #1431): on 5,000 invented people and 50,000 laps Home asks 52 questions, not 427; a profile, Me and Compare, refused
+before, ask 24 to 39; 300 at once lose nothing. *Security review* (#1414, #1421, #1424, #1440, #1442): its findings are fixed; the last hostile
+run asked 38,272 questions and none broke the server.
+
+*Not proven, or not there:* no mail is sent (the code is on the screen); nothing ran on a real host; laps of real recordings were not sent.
+The texts and the least age are not written. After signing out, recordings stay in that browser's storage.
 
 ## In one screen
 
