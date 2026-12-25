@@ -147,6 +147,34 @@ tell how far off that was, and it is laid there. Made up (`make_line_film.py --l
 - Nothing is kept but the crossings; under way, the curves, so that a reload goes on.
 - It waits while the film plays. No phone was measured: only its viewport and the Mac's slow cores.
 
+## Checking it against official times
+
+SRV-66. Under "Times from the film" a driver pastes the results sheet or the kart timer's laps, and sees for
+GPS, drift taken out and film the median, the spread and the worst against them. The text "Save the figures"
+gives is what belongs here for each further recording. Rules: `web/src/analysis/official.ts`.
+
+- **Which lap is which.** All ways to lay the sheet on our laps are weighed, with laps missing on either
+  side, two that GPS ran into one, and slips of the hand, against the chance that it is of another session.
+  Every column and order in the text is tried. A pair counts from 999 in 1000; the laps beside a missing line do not.
+- **How sure that is**, on 40,000 made-up sessions of 7 to 40 laps (`npx tsx src/analysis/official_check.ts 40000`),
+  GPS off by σ 0.02 to 0.6 s a lap, half of them with film:
+
+| the sheet | laid | sessions with a wrong pair |
+|---|---|---|
+| whole (6,667) | 57 % | 0 |
+| one lap typed wrongly (6,667) | 47 % | 0 |
+| a line too many (6,666) | 41 % | 0 |
+| one line in ten missing (6,667) | 10 % | 2, one lap each |
+| of another day, or another driver in the same race (13,333) | 0 | 0 |
+
+  Few laps and poor GPS without film are what it refuses most. Both wrong pairs were on sheets without lap numbers.
+- **A made-up recording through the page** (`web/scripts/official-times.mjs`, GPS wandering 5 m, 14 laps), median
+  and σ: GPS 0.146 and 0.253 s, drift taken out 0.055 and 0.084, film 0.009 and 0.010. It shows that the check
+  measures what it should. It is no evidence for the film, whose pictures are drawn.
+- **What it cannot tell.** The loop of the timing may lie elsewhere than the driver's line; then the two time
+  different laps. Far off it is found and nothing is compared; a few metres off is not, and is in all three figures.
+  The place that fits best is in the saved text. Laps more than 2 s off by every way are left out as slips, and counted.
+
 ## Before it is more than an experiment
 
 1. A second recording with known times: sun, another track, another camera. Without it this is a promising
