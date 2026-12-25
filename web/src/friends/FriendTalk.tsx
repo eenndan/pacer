@@ -22,42 +22,48 @@ import type { LapPost, User } from '../social/contracts'
 import { to } from '../social/routes'
 import { Failed, Later, lineOf } from '../social/ui'
 import { soundOf } from '../talk/keep'
+import { addVideoFor } from './awaited'
 import { dayAgo, faceOf } from './faces'
+import { Doubtful } from './bits'
+import { FRIENDS, sentLaps, type FriendLap } from './letters'
 import { and } from './names'
 import { TALKS, isMe, othersIn, talk, turnSound, type KeptSaid, type KeptTalk, type KeptTurn } from './talks'
 import { saySent, wentWords } from './went'
 import './friendTalk.css'
 
-interface Step { t: KeptTurn; who: User; me: boolean; to: string; lap: LapPost | null; before: LapPost | null }
+interface Step { t: KeptTurn; who: User; me: boolean; to: string; lap: LapPost | null; before: LapPost | null; /** What is known of their lap: whether they are who they seem. */ f?: FriendLap }
 interface Told { k: KeptTalk; steps: Step[]; others: string[]; /** The two that are talked about next. */ pair: [LapPost, LapPost] | null; theirs: LapPost | null; own: Slot | null; mine: boolean }
 async function told(id: string): Promise<Told | null> {
   const [r, k] = await Promise.all([reader(), talk(id)])
   if (!k) return null
   const me = r.me ?? { handle: '', name: '' }, posts = await lapsOf(k.turns.flatMap((t) => [t.lap, t.analysis?.a, t.analysis?.b]).flatMap((x) => (x && r.lap(x) ? x : [])), r), of = (x?: string) => (x && posts.get(x)) || null
   const { turns } = k, others = othersIn(k, me)
+  const sent = await sentLaps(undefined, r)
   const steps = turns.map((t, i): Step => {
     const p = k.people[t.by]!, lap = of(t.lap), before = turns.slice(0, i).map((x) => of(x.lap)).reverse().find((x) => x && lap && x.track.id === lap.track.id && x.id !== lap.id) ?? null
-    return { t, who: t.mine && r.me ? r.me : faceOf(r, p), me: !!t.mine, to: and([...new Set(k.people.flatMap((x, j) => (x === p || (t.mine && isMe(k, j, me)) ? [] : isMe(k, j, me) ? 'you' : x.name)))].sort((x, y) => Number(y === 'you') - Number(x === 'you'))), lap, before }
+    return { t, who: t.mine && r.me ? r.me : faceOf(r, p), me: !!t.mine, to: and([...new Set(k.people.flatMap((x, j) => (x === p || (t.mine && isMe(k, j, me)) ? [] : isMe(k, j, me) ? 'you' : x.name)))].sort((x, y) => Number(y === 'you') - Number(x === 'you'))), lap, before, ...(t.mine || !lap ? {} : { f: sent.find((x) => x.lap.id === lap.id) }) }
   })
   const last = [...turns].reverse(), x = last.map((t) => t.analysis).find((a) => a && of(a.a) && of(a.b)), theirs = last.flatMap((t) => [of(t.lap), of(t.analysis?.a), of(t.analysis?.b)]).find((p) => p && !p.mine) ?? null
   const own = theirs && await myBestBeside(fromPost(theirs)).catch(() => null)
   return { k, steps, others: others.map((p) => p.name), pair: x ? [of(x.a)!, of(x.b)!] : theirs && own && !own.local ? [own.post, theirs] : null, theirs, own, mine: !!turns.at(-1)?.mine }
 }
+const take = () => import('./TakeCorners')
 const replay = () => import('../talk/Shown')
 
-function Over({ id, x }: { id: string; x: KeptSaid }) {
+function Over({ id, x, theirs }: { id: string; x: KeptSaid; /** A friend said it. */ theirs: boolean }) {
   const { pair, error, retry } = usePair(x.a, x.b), key = JSON.stringify(x), [now] = useState(() => ({ key, talk: x.talk, notes: inOrder(x.notes) }))
   if (error) return <Failed line={error} retry={retry} />
   if (!pair) return <Skeleton ratio="16 / 9" radius={18} />
-  return <div class="ft-over">{now.talk ? <Later load={replay} with={{ pair, talk: now.talk, sound: () => soundOf(turnSound(id)) }} /> : null}{now.notes.length || !now.talk ? <Story pair={pair} notes={now.notes} /> : null}</div>
+  return <div class="ft-over">{now.talk ? <Later load={replay} with={{ pair, talk: now.talk, sound: () => soundOf(turnSound(id)) }} /> : null}{now.notes.length || !now.talk ? <Story pair={pair} notes={now.notes} /> : null}{theirs ? <Later quiet load={take} with={{ pair, said: x }} /> : null}</div>
 }
 function Turn({ s }: { s: Step }) {
   const { t, who, lap, before } = s, x = t.analysis
   return (
     <section class="ft-turn" aria-label={s.me ? 'You' : who.name}>
-      <header><Avatar user={who} size={48} /><div><h1 tabIndex={-1}>{s.me ? 'You' : who.name}</h1><p class="k-meta">{s.to ? `To ${s.to} · ` : ''}{dayAgo(t.at)}</p></div></header>
+      <header><Avatar user={who} size={48} /><div><h1 tabIndex={-1}>{s.me ? 'You' : who.name}</h1><p class="k-meta">{s.to ? `To ${s.to} · ` : s.me ? '' : 'Sent you this · '}{lap ? `${lap.track.name} · ` : ''}{dayAgo(t.at)}</p></div></header>
+      {s.f?.doubt ? <Doubtful of={s.f} /> : null}
       {t.note ? <p class="ft-note">{t.note}</p> : null}
-      {x ? <Over id={t.id} x={x} /> : lap ? (
+      {x ? <Over id={t.id} x={x} theirs={!s.me} /> : lap ? (
         <div class="ft-lap" data-theme="dark"><TrackArt line={lap.trace} foot={0.3} /><div><LapTime s={lap.lapTimeS} size="l" />{before ? <span class="ft-gap"><DeltaPill s={lap.lapTimeS - before.lapTimeS} level={lapLevel(lap, before)} size="s" /> to {before.mine ? 'your lap' : before.author.name}</span> : null}<span class="k-meta">{lap.track.name}</span></div></div>
       ) : t.lap || t.note ? null : <p class="k-meta">This lap isn't here any more.</p>}
       {x?.text ? <p class="ft-text">{x.text}</p> : null}
@@ -80,7 +86,8 @@ function Yours({ is }: { is: Told }) {
       <div class="ft-ways">
         {asks ? <button type="button" class="k-btn big primary" onClick={() => void saySent([k]).catch(bad)}><Icon name="check" size={20} />Yes, sent</button> : null}
         {own && theirs ? <button type="button" class={`k-btn big ${mine ? '' : 'primary'}`} onClick={(e) => send(e, true)}><Icon name="arrows-left-right" size={20} />Answer with my lap</button> : null}
-        {pair ? <a class={`k-btn big ${mine || own ? '' : 'primary'}`} href={`${to.compare(pair[1].id, pair[0].id)}?talk`}><Icon name="microphone" size={20} />Talk over it</a> : null}
+        {theirs && !own ? <button type="button" class={`k-btn big ${mine ? '' : 'primary'}`} onClick={() => addVideoFor(theirs.id, theirs.author.name)}><Icon name="video-camera" size={20} />Add my video</button> : null}
+        {pair ? <a class="k-btn big" href={`${to.compare(pair[1].id, pair[0].id)}?talk`}><Icon name="microphone" size={20} />Talk over it</a> : null}
         {pair ? <a class="k-btn big" href={composeHref({ a: pair[0].id, b: pair[1].id })}><Icon name="pencil-simple" size={20} />Write notes</a> : null}
         {theirs && (pair || !own) ? <button type="button" class="k-btn big" onClick={(e) => send(e, false)}><Icon name="paper-plane-tilt" size={20} />Send a few words</button> : null}
         {theirs ? <a class="k-btn big" href={pair ? to.compare(pair[1].id, pair[0].id) : to.compare(theirs.id)}><Icon name="square-split-horizontal" size={20} />Open in Compare</a> : null}
@@ -90,7 +97,7 @@ function Yours({ is }: { is: Told }) {
 }
 
 export default function FriendTalk(props: { id: string }) {
-  const got = useLive(() => told(props.id), [props.id], [TALKS]), is = got.data, [at, go] = useState<number | null>(null), page = useRef<HTMLDivElement>(null), moved = useRef(false)
+  const got = useLive(() => told(props.id), [props.id], [TALKS, ...FRIENDS]), is = got.data, [at, go] = useState<number | null>(null), page = useRef<HTMLDivElement>(null), moved = useRef(false)
   const n = is ? is.steps.length + 1 : 0
   // It opens at the first turn since one's own last: what was said before is a press away.
   const first = is ? Math.min(is.mine ? is.steps.length : is.steps.map((s) => s.me).lastIndexOf(true) + 1, n - 1) : 0, i = Math.min(at ?? first, n - 1)
