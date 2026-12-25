@@ -102,7 +102,7 @@ function Bar(props: { st: Studio; close: () => void }) {
         // No sound came, or none that can be played: what was done is there all the same.
         const sound = raw && (await import('./sound').then((m) => m.clean(raw)).catch((e) => { console.warn('[talk]', e); return undefined }))
         if (!alive.current) return
-        if (talk.ms < FEW_MS) { be('ask'); return }
+        if (talk.ms < FEW_MS) { toast('Too short to keep. Try again.'); be('ask'); return }
         hear(!raw ? null : sound ? (loud ? null : 'It was very quiet. Listen before you keep it.') : 'The sound was lost. What you did is here.')
         keep({ talk: sound ? { ...talk, sound: sound.type } : talk, ...(sound ? { sound: sound.bytes } : {}), slots, outline: st.s.outline })
         be('done')

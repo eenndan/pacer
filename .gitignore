@@ -45,3 +45,6 @@ node_modules/
 web/.vite/
 web/dist/
 web/dist-report/
+
+# the web app built for the server (web/online/build.mjs)
+web/dist-online/
