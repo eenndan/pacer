@@ -1,12 +1,13 @@
 // One lap: sharing, its video, its words, who sees it, files in and out, deleting.
 import type { LapTelemetry, SocialApi } from '../../../web/src/social/contracts'
-import type { SocialPart } from './table'
+import type { SocialPart, Table } from './table'
 import { lost, no, wordIn, type Ctx, type Impl } from '../ctx'
 import { laps } from '../dress'
 import { ranks, seesLap } from '../see'
 import { TRUE, sql } from '../sql'
 import { editPost, setVisibility, unweigh, weighed } from './laps/edit'
 import { exportPost, importPost } from './laps/files'
+import { keepFilm, quietFilms } from './laps/films'
 import { setMedia, stopped } from './laps/media'
 import { remove, removeAll } from './laps/remove'
 import { share } from './laps/share'
@@ -32,5 +33,7 @@ export const social = {
   },
 } satisfies SocialPart
 
+export const more = { films: { keep: keepFilm } } satisfies Record<string, Table>
+
 /** What falls due with time (cron.ts). */
-export const due: ((c: Ctx) => Promise<unknown>)[] = [stopped]
+export const due: ((c: Ctx) => Promise<unknown>)[] = [stopped, quietFilms]

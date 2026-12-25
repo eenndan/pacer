@@ -21,7 +21,7 @@ export function without(ids: readonly string[]): Sql[] {
   const looked = sql`SELECT v.id FROM reviews v JOIN review_asks k ON k.id = v.ask_id WHERE k.lap_id IN ${laps}`
   return [
     quiet(sql`SELECT value FROM laps l, json_each(json_array(l.clip_key, l.poster_key, l.tele_key)) WHERE l.id IN ${laps} AND value IS NOT NULL
-      UNION SELECT sound_key FROM analyses WHERE sound_key IS NOT NULL AND id IN (${compared}) UNION SELECT sound_key FROM reviews WHERE sound_key IS NOT NULL AND id IN (${looked})`),
+      UNION SELECT small_key FROM films WHERE small_key IS NOT NULL AND lap_id IN ${laps} UNION SELECT sound_key FROM analyses WHERE sound_key IS NOT NULL AND id IN (${compared}) UNION SELECT sound_key FROM reviews WHERE sound_key IS NOT NULL AND id IN (${looked})`),
     gone('lap-like', laps), gone('lap-save', laps), gone('comment-like', said), gone('analysis-like', compared), gone('review-helped', looked),
     sql`DELETE FROM reactions WHERE of_id IN (SELECT 'comment:' || id FROM comments WHERE lap_id IN ${laps})`,
     sql`DELETE FROM reactions WHERE (of_id, by_id) IN (SELECT r.of_id, r.by_id FROM json_each(${JSON.stringify(ids)}) j CROSS JOIN reactions r ON r.of_id >= 'place:' || j.value || ':' AND r.of_id < 'place:' || j.value || ';')`,

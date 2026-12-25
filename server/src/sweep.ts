@@ -35,8 +35,13 @@ async function stretch(c: Ctx, s: Swept): Promise<Swept> {
 function without(keys: readonly string[]): Sql[] {
   const gone = list(keys), laps = sql`(SELECT substr(used_by, 5) FROM blobs WHERE key IN ${gone} AND used_by LIKE 'lap:%')`
   return [
+    // The small film stands in for the large one.
+    sql`UPDATE films SET less = 'small' WHERE lap_id IN (SELECT id FROM laps WHERE id IN ${laps} AND clip_key IN ${gone}) AND small_key IS NOT NULL AND small_key NOT IN ${gone}`,
+    sql`UPDATE laps SET clip = json_patch(clip, (SELECT small FROM films WHERE lap_id = laps.id)), clip_key = (SELECT small_key FROM films WHERE lap_id = laps.id) WHERE id IN ${laps} AND clip_key IN ${gone} AND id IN (SELECT lap_id FROM films WHERE less = 'small' AND small_key IS NOT NULL)`,
+    sql`UPDATE films SET small_key = NULL, small = NULL WHERE lap_id IN ${laps} AND (small_key IN ${gone} OR less = 'small')`,
     sql`UPDATE lap_data SET clip_t = NULL WHERE lap_id IN (SELECT id FROM laps WHERE id IN ${laps} AND clip_key IN ${gone})`,
     sql`UPDATE laps SET media_state = 'failed', media_line = ${LOST}, clip_key = NULL, clip = NULL WHERE id IN ${laps} AND clip_key IN ${gone}`,
+    sql`DELETE FROM films WHERE lap_id IN (SELECT id FROM laps WHERE id IN ${laps} AND clip_key IS NULL)`,
     sql`UPDATE laps SET media_state = NULLIF(media_state, 'still'), poster_key = NULL WHERE id IN ${laps} AND poster_key IN ${gone}`,
     // The trace stands in for the telemetry (domains/laps.ts).
     sql`UPDATE laps SET tele_key = NULL WHERE id IN ${laps} AND tele_key IN ${gone}`,

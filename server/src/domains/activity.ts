@@ -8,6 +8,7 @@ import { tell } from '../live'
 import { open, seesLap, unblocked, unmuted } from '../see'
 import { and, list, sql, Sql } from '../sql'
 import { countedIn, standingsIn } from './groups'
+import { type FilmNotice, filmNoticeOf } from './laps/films'
 import { type NoticeData, noticeOf } from './people/reports'
 import type { SocialPart } from './table'
 
@@ -60,7 +61,7 @@ async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
       case 'duel-ended': return duel && d.text ? { open: { kind: 'duel', id: duel.id }, text: d.text } : null
       case 'ending': case 'ended': return ch ? { challenge: { id: d.challenge!, title: ch.title }, lap: ch.lap, rank: ch.rank, of: ch.of } : null
       case 'passed': return ch && mine && theirs && passed.has(`${d.challenge} ${theirs.id}`) ? { challenge: { id: d.challenge!, title: ch.title }, lap: mine, by: theirs, ...level(d) } : null
-      case 'notice': return { text: noticeOf(d as unknown as NoticeData) }
+      case 'notice': return 'film' in d ? mine ? { lap: mine, text: filmNoticeOf(d as unknown as FilmNotice), open: { kind: 'lap', postId: mine.id } } : null : { text: noticeOf(d as unknown as NoticeData) }
       default: return null
     }
   }
