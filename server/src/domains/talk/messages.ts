@@ -57,7 +57,7 @@ async function threadsOf(c: Ctx, all: readonly Row[]): Promise<Thread[]> {
 const thread = async (c: Ctx, id: unknown): Promise<Thread> => (await threadsOf(c, [await row(c, id)]))[0]!
 /** Everybody in it who may hear of what the reader does there, themselves too: their other pages. */
 async function others(c: Ctx, id: string, asked = true): Promise<string[]> {
-  return (await c.all<{ user_id: string }>(sql`SELECT user_id FROM thread_people p WHERE thread_id = ${id} AND user_id <> ${c.who} AND ${heard(c, sql`p.user_id`)}${asked ? sql`` : sql` AND request = 0 AND left_at IS NULL`}`)).map((p) => p.user_id)
+  return (await c.all<{ user_id: string }>(sql`SELECT user_id FROM thread_people p WHERE thread_id = ${id} AND user_id <> ${c.who} AND ${heard(c, sql`p.user_id`)}${asked ? sql`` : sql` AND request = 0 AND (left_at IS NULL OR left_at < (SELECT last_at FROM threads WHERE id = p.thread_id))`}`)).map((p) => p.user_id)
 }
 const told = async (c: Ctx, id: string, ...names: string[]): Promise<void> => tell(c, [c.who, ...(await others(c, id))], { names: ['messages', 'threads', ...names] })
 /** One the reader may hear, with its thread. */

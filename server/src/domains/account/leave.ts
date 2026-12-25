@@ -105,7 +105,7 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
     sql`UPDATE laps SET saves = (SELECT COUNT(*) FROM marks WHERE what = 'lap-save' AND of_id = laps.id AND by_id <> ${id}) WHERE id IN ${marked('lap-save')}`,
     sql`UPDATE comments SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'comment-like' AND of_id = comments.id AND by_id <> ${id}) WHERE id IN ${marked('comment-like')}`,
     sql`UPDATE analyses SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'analysis-like' AND of_id = analyses.id AND by_id <> ${id}) WHERE id IN ${marked('analysis-like')}`,
-    sql`UPDATE analyses SET comments = (SELECT COUNT(*) FROM analysis_comments k WHERE k.analysis_id = analyses.id AND k.author_id <> ${id}) WHERE id IN (SELECT analysis_id FROM analysis_comments WHERE author_id = ${id})`,
+    sql`UPDATE analyses SET comments = (SELECT COUNT(*) FROM analysis_comments k WHERE k.analysis_id = analyses.id AND k.author_id <> ${id} AND k.author_id NOT IN (SELECT id FROM users WHERE banned_at IS NOT NULL)) WHERE id IN (SELECT analysis_id FROM analysis_comments WHERE author_id = ${id})`,
     sql`UPDATE comments SET gone_at = ${c.now} WHERE author_id = ${id} AND gone_at IS NULL`,
     recountComments(sql`id IN (SELECT lap_id FROM comments WHERE author_id = ${id})`),
     // Reports by this person lose their name with the row (SET NULL); one about them is settled, and keeps nothing of what they wrote.

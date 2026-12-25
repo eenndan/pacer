@@ -4,7 +4,7 @@ import type { Attach, Attached } from '../../../../web/src/community/types'
 import type { LapPost } from '../../../../web/src/social/contracts'
 import { Ctx } from '../../ctx'
 import { lapsBy, peopleOf } from '../../dress'
-import { open, unblocked } from '../../see'
+import { ANALYSES, ASKS, open, seesAnalysis, seesAsk, stays, unblocked } from '../../see'
 import { list, sql } from '../../sql'
 import { duelsBy } from './duels'
 
@@ -18,13 +18,12 @@ export async function attached(c: Ctx, refs: readonly Attach[]): Promise<Attache
   }
   const analyses = of('analysis'), duels = of('duel'), reviews = of('review'), collections = of('collection'), stories = of('story'), challenges = of('challenge').slice(0, 10)
   await Promise.all([
-    analyses.length && c.all<{ id: string; a_id: string; b_id: string; title: string }>(sql`SELECT id, a_id, b_id, title FROM analyses x WHERE id IN ${list(analyses)} AND (hidden_at IS NULL OR author_id = ${c.who}) AND ${open(c, sql`x.author_id`, sql`x.visibility`)}`)
+    analyses.length && c.all<{ id: string; a_id: string; b_id: string; title: string }>(sql`SELECT x.id, x.a_id, x.b_id, x.title FROM ${ANALYSES} WHERE x.id IN ${list(analyses)} AND ${seesAnalysis(c)}`)
       .then((l) => l.forEach((x) => put('analysis', x.id, { laps: [x.a_id, x.b_id], title: x.title, all: true }))),
     duels.length && duelsBy(c, duels).then((l) => l.forEach((d) => put('duel', d.id, { laps: [d.from.lap?.id, d.to.lap?.id].flatMap((x) => x ?? []), title: `${d.from.user.name} against ${d.to.user.name}` }))),
-    reviews.length && c.all<{ id: string; lap_id: string; vs_id: string | null; ask: string }>(sql`SELECT id, lap_id, vs_id, ask FROM review_asks q WHERE id IN ${list(reviews)} AND ${unblocked(c, sql`q.by_id`)} AND (by_id = ${c.who} OR anyone = 1
-      OR EXISTS (SELECT 1 FROM review_people WHERE ask_id = q.id AND user_id = ${c.who}) OR EXISTS (SELECT 1 FROM club_members WHERE club_id = q.club_id AND user_id = ${c.who} AND left_at IS NULL))`)
+    reviews.length && c.all<{ id: string; lap_id: string; vs_id: string | null; ask: string }>(sql`SELECT k.id, k.lap_id, k.vs_id, k.ask FROM ${ASKS} WHERE k.id IN ${list(reviews)} AND ${seesAsk(c)}`)
       .then((l) => l.forEach((x) => put('review', x.id, { laps: [x.lap_id, ...(x.vs_id ? [x.vs_id] : [])], title: x.ask }))),
-    collections.length && c.all<{ id: string; title: string; laps: string }>(sql`SELECT id, title, (SELECT json_group_array(lap_id) FROM (SELECT lap_id FROM collection_items WHERE collection_id = x.id ORDER BY at DESC LIMIT 6)) AS laps FROM collections x WHERE id IN ${list(collections)} AND ${open(c, sql`x.owner_id`, sql`x.visibility`)}`)
+    collections.length && c.all<{ id: string; title: string; laps: string }>(sql`SELECT id, title, (SELECT json_group_array(lap_id) FROM (SELECT lap_id FROM collection_items WHERE collection_id = x.id ORDER BY at DESC LIMIT 6)) AS laps FROM collections x WHERE id IN ${list(collections)} AND ${open(c, sql`x.owner_id`, sql`x.visibility`)} AND ${stays(sql`x.owner_id`)}`)
       .then((l) => l.forEach((x) => put('collection', x.id, { laps: JSON.parse(x.laps) as string[], title: x.title }))),
     // A story holds an attachment itself, but never another story: one step is all.
     stories.length && c.all<{ id: string; by_id: string; body: string }>(sql`SELECT id, by_id, body FROM stories s WHERE id IN ${list(stories)} AND (until > ${c.now} OR by_id = ${c.who}) AND (hidden_at IS NULL OR by_id = ${c.who}) AND ${unblocked(c, sql`s.by_id`)}`).then(async (l) => {

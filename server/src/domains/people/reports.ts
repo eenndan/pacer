@@ -1,4 +1,5 @@
 // Reports, and what staff do about them. A report is kept as the thing was then: it outlives what it is about. That somebody reported is told to staff alone.
+import { recountAnalyses } from '../study/counted'
 import { REPORT_REASONS, type LapPost, type Report, type User } from '../../../../web/src/social/contracts'
 import { plainText } from '../../../../web/src/social/outside'
 import { type Ctx, cursorIn, cursorOf, lost, need, newId, no } from '../../ctx'
@@ -100,12 +101,12 @@ async function ban(c: Ctx, id: string, on: boolean): Promise<void> {
   const on_ = await c.all<{ lap_id: string }>(sql`SELECT DISTINCT lap_id FROM comments WHERE author_id = ${id}`), laps = on ? await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} AND visibility <> 'private' AND kept_by IS NULL ORDER BY created_at DESC LIMIT 1000`) : []
   const near = await c.all<{ by_id: string }>(sql`SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${id} LIMIT 200`)
   const boards = await firsts(c, id)
-  await c.batch([sql`UPDATE users SET banned_at = ${on ? c.now : null} WHERE id = ${id}`, ...made, recountComments(sql`id IN ${list(on_.map((l) => l.lap_id))}`), ...(on ? [
+  await c.batch([sql`UPDATE users SET banned_at = ${on ? c.now : null} WHERE id = ${id}`, ...made, recountComments(sql`id IN ${list(on_.map((l) => l.lap_id))}`), recountAnalyses(sql`id IN (SELECT analysis_id FROM analysis_comments WHERE author_id = ${id})`), ...(on ? [
     sql`DELETE FROM sessions WHERE user_id = ${id}`, sql`DELETE FROM news WHERE who_id = ${id} AND user_id <> ${id}`, sql`DELETE FROM ties WHERE kind IN ('follow', 'rival') AND by_id = ${id}`, sql`DELETE FROM reactions WHERE by_id = ${id}`,
     sql`DELETE FROM marks WHERE by_id = ${id} AND what IN ('lap-like', 'comment-like', 'analysis-like')`,
     ...([['laps', 'lap-like'], ['comments', 'comment-like'], ['analyses', 'analysis-like']] as const).map(([table, what]) => sql`UPDATE ${new Sql(table, [])} SET likes = (SELECT COUNT(*) FROM marks WHERE what = ${what} AND of_id = ${new Sql(table, [])}.id) WHERE id IN ${of(what)}`)] : []),
     ...boards.flatMap((b) => told(c, b))])
-  if (on) { c.later(c.env.LIVE.get(c.env.LIVE.idFromName(id)).end()); tell(c, near.map((n) => n.by_id), { names: ['activity', 'stories', 'messages'], gone: { all: laps.map((l) => l.id) } }) }
+  if (on) { c.later(c.env.LIVE.get(c.env.LIVE.idFromName(id)).end()); tell(c, near.map((n) => n.by_id), { names: ['activity', 'stories', 'messages', 'analyses', 'reviews', 'sets'], gone: { all: laps.map((l) => l.id) } }) }
 }
 
 const OUTCOMES = ['nothing', 'hide', 'ban'] as const
