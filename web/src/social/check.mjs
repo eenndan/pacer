@@ -21,6 +21,47 @@ const here = dirname(fileURLToPath(import.meta.url)), web = join(here, '..', '..
 let failures = 0
 const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
 
+// ---- WEB-331: the sample's held laps and their clock ----------------------------------------------
+{
+  const W = await import('../social/synthetic.ts'), L = await import('../social/later.ts'), Q = await import('../social/maths.ts'), HOUR = 36e5, DAY = 24 * HOUR
+  const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(`social later: ${what}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`) }
+  const kept = new Map(), had = globalThis.localStorage
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) } })
+  const E = await import('../social/sampleEpoch.ts?with-a-store'), KEY = 'pacer.sampleWorld', now = Date.now(), at = (days, f) => { const D = Date.now; Date.now = () => now + days * DAY; try { return f() } finally { Date.now = D } }
+  const perDay = Array.from({ length: 28 }, (_, d) => L.PLAN.filter((t) => t >= d * DAY && t < (d + 1) * DAY).length)
+  eq('two or three a day for four weeks, then none', [perDay.every((n) => n === 2 || n === 3), L.PLAN.length, L.PLAN.every((t, i) => !i || t > L.PLAN[i - 1]), L.PLAN[0] >= E.FIRST], [true, perDay.reduce((a, b) => a + b), true, true])
+  const w = W.makeWorld(), clock = { at: W.NEWEST, from: W.NEWEST + 50 * 6e4, high: 0 }, once = new L.Later(w, clock), bit = new L.Later(w, clock)
+  once.upTo(Infinity)
+  for (let d = 0; d < 40; d++) { bit.upTo(clock.from + d * DAY); eq(`no lap before its time on day ${d}`, bit.laps.every((p) => p.createdAt <= clock.from + d * DAY) && bit.next > clock.from + d * DAY, true) }
+  eq('day by day or all at once, the same laps and words', JSON.stringify([bit.laps, bit.said]), JSON.stringify([once.laps, once.said]))
+  eq('and then nothing more', [once.next, once.laps.length], [null, L.PLAN.length])   // Infinity as JSON
+  eq('nobody twice in a row, no words twice', [once.laps.some((p, i) => i && p.author.id === once.laps[i - 1].author.id), once.laps.filter((p, i, all) => p.caption && all.findIndex((q) => q.caption === p.caption) !== i).length], [false, 0])
+  eq('none has the words of a first one', once.laps.filter((p) => p.caption && w.posts.some((q) => q.caption === p.caption)).length, 0)
+  eq('all told apart by their id', [once.laps.every((p) => E.isLater(p.id) && !E.fromStart(p)), w.posts.every((p) => E.fromStart(p) && !E.isLater(p.id))], [true, true])
+  const { honours } = Q.honoursOf([...once.laps, ...w.posts]), fell = once.laps.filter((p) => honours.get(p.id)?.kind === 'record').length
+  eq('now and then a record falls', fell >= 6 && fell <= 20, true)
+  eq('nothing is said of a lap before it is there', once.said.every((c) => c.createdAt > once.laps.find((p) => p.id === c.postId).createdAt), true)
+  // The clock: never dated anew.
+  const first = at(0, () => E.sampleClock(0)), names = ['at', 'from']
+  for (const d of [1, 2, 7, 40, -0.5]) eq(`the days begin where they began, ${d} days on`, names.map((k) => at(d, () => E.sampleClock(0))[k]), names.map((k) => first[k]))
+  const of = () => JSON.parse(kept.get(KEY)), put = (k) => kept.set(KEY, JSON.stringify(k))
+  put(first); at(3, () => E.sampleNow()); eq('put back an hour, what was seen is still there', at(3 - 1 / 24, () => E.sampleNow()), now + 3 * DAY)
+  put({ at: now - 9 * DAY, held: true }); let k = E.sampleClock(0)
+  eq('an epoch of before stays, and the held ones begin now', [k.at, k.from <= now && now - k.from < 6e5, k.held], [now - 9 * DAY, true, true])
+  put({ at: now - 9 * DAY }); eq('also one that nobody had shared a lap over', E.sampleClock(0).at, now - 9 * DAY)
+  put({ ...first, high: now + 40 * DAY }); k = at(0, () => E.sampleClock(0)); eq('a clock 40 days ahead was wrong: all of it is as old as it was', [k.at, k.from, k.high], [first.at - 40 * DAY, first.from - 40 * DAY, now])
+  put({ ...first, high: now + 40 * DAY, held: true }); eq('not where a lap of one\'s own stands among them', at(0, () => E.sampleClock(0)).at, first.at)
+  // A backup.
+  const ago = (d) => ({ at: now - d * DAY - 50 * 6e4, from: now - d * DAY, high: now }), out = (c) => L.PLAN.filter((_, i) => L.outAt(c, i) <= Math.max(now, c.high)).length, join = (a, b) => { L.joinClock(a, b, now); return of() }
+  eq('a new browser takes the days of the file', join(ago(7), ago(0)).from, now - 7 * DAY)
+  k = join(ago(7), { ...ago(3), held: true })
+  eq('one in use keeps its own, and has what the file had seen', [k.from, out(k) >= out(ago(7)), L.PLAN.every((_, i) => !i || L.outAt(k, i) > L.outAt(k, i - 1))], [now - 3 * DAY, true, true])
+  eq('and goes on from there', L.PLAN.slice(out(k)).every((t, i) => L.outAt(k, i + out(k)) === k.from + t), true)
+  k = join(ago(3), { ...ago(7), held: true }); eq('a file that had seen less changes nothing', [k.from, k.early], [now - 7 * DAY, null].map((v) => v ?? undefined))
+  eq('a clock that does not hold is none', [L.readClock(null), L.readClock({ at: 1 }), L.readClock({ at: 5, from: 2, high: 3 }), L.readClock({ at: 'x', from: 2, high: 3 })], [null, null, null, null])
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: had })
+}
+
 // ---- WEB-98: the social app's sample world and its arithmetic ------------------------------------
 // The generator is a pure function of its seed (the digest is the content's: a change to it is a
 // decision, re-typed here), its laps are lap-like, nothing in it says where or by whom; the thirds,
@@ -179,7 +220,7 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
     [{ page: 'home', scope: 'everyone', q: 'class=Junior' }, { page: 'home', scope: 'following', q: 'sort=pace' }, { page: 'search', q: 'a b' }, { page: 'search', q: '' }, { page: 'activity' }, { page: 'lost' }, { page: 'track', id: 'q', q: 'x=1' }])
   eq('routes of WEB-112', ['#/explore', '#/explore/x', '#/vs/a/b%2Fc', '#/vs/a', '#/vs/a/b/c', '#/track/q'].map((h) => RT.parseRoute(h)), [{ page: 'explore' }, { page: 'lost' }, { page: 'vs', a: 'a', b: 'b/c' }, { page: 'lost' }, { page: 'lost' }, { page: 'track', id: 'q' }])
   // ...and what others did about a lap of one's own: each reaction once, at its time, the same whenever it is asked
-  const reactions = await import('../social/reactions.ts'), R = { ...reactions, trickle: (...a) => { const g = reactions.trickle(...a); for (;;) { const s = g.next(); if (s.done) return s.value } } }, t0 = Date.UTC(2026, 11, 22), base = w.posts.find((p) => p.track.id === 'quillmere' && p.vehicleClass === 'Rental') ?? w.posts[0]
+  const reactions = { ...await import('../social/reactions.ts'), ...await import('../social/items.ts') }, R = { ...reactions, trickle: (...a) => { const g = reactions.trickle(...a); for (;;) { const s = g.next(); if (s.done) return s.value } } }, t0 = Date.UTC(2026, 11, 22), base = w.posts.find((p) => p.track.id === 'quillmere' && p.vehicleClass === 'Rental') ?? w.posts[0]
   const own = { ...base, id: 'u-1', author: { id: 'me' }, lapTimeS: 20, createdAt: t0, likeCount: 0 }
   const by = (min) => R.trickle([own], w.posts, w.users, t0 + min * 6e4), ours = (c) => /^(s-)?u-1$/.test(c.postId), count = (r) => [r.likes.length, r.comments.filter(ours).length, r.follows.length, r.laps.length]
   const later = by(1e5), when = new Map(w.posts.map((p) => [p.id, p.createdAt]))

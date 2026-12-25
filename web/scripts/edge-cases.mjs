@@ -304,7 +304,8 @@ async function trustOnPage(page) {
 /** The first <video> plays: readyState ≥ 2, and once played its clock moves on by itself. */
 async function videoPlays(page) {
   await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 2, null, { timeout: 60000 })
-  const t0 = await page.evaluate(() => { const v = document.querySelector('video'); v.muted = true; v.play().catch((e) => { window.__noPlay = String(e) }); return v.currentTime })
+  // One that plays by itself may be about to end: from its start then, or there is nothing left of it to move on in (WEB-348).
+  const t0 = await page.evaluate(() => { const v = document.querySelector('video'); v.muted = true; if (v.duration - v.currentTime < 1.5) v.currentTime = 0; v.play().catch((e) => { window.__noPlay = String(e) }); return v.currentTime })
   // GitHub's machine decodes in software, three cases at once: 10 s were too few there twice. By the clock: once it had played on for 30 s and the
   // page drew no frame in which to be asked (WEB-316).
   await page.waitForFunction((a) => !document.querySelector('video').seeking && document.querySelector('video').currentTime > a + 0.3, t0, { timeout: 30000, polling: 200 }).catch(async (e) => {
@@ -1924,18 +1925,20 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
   },
 
   // WEB-147. What Firefox tells of a video's frames, told here in any browser: a paused seek's frame has the time asked for, not its own
-  // start, and once in a while a frame is named 0.3 s before it is on the screen. A step is one frame all the same, and the clock never runs ahead.
+  // start, and once in a while a frame is named 0.3 s before it is on the screen. A step is one frame all the same, and the clock never runs ahead:
+  // nor where the picture is 0.12 s late, always or in that very moment, as on a slow machine (WEB-350: the clock jumped by the rest of the 0.3 s).
   async 'frame-stamps'(page) {
     const out = foreign(page)
     await page.addInitScript(() => {
       const P = HTMLVideoElement.prototype, ask = P.requestVideoFrameCallback
       let n = 0
       window.__early = 0
+      window.__late = [0, 0]   // how late the picture is, s: of any frame, and of one named early
       P.requestVideoFrameCallback = function (f) {
         return ask.call(this, (now, m) => {
-          const early = !this.paused && !this.seeking && ++n % 40 === 0
+          const early = !this.paused && !this.seeking && ++n % 20 === 0
           if (early) window.__early++
-          f(now, { mediaTime: this.paused ? this.currentTime : m.mediaTime + (early ? 0.3 : 0), presentedFrames: m.presentedFrames, presentationTime: m.presentationTime })
+          f(now, { mediaTime: this.paused ? this.currentTime : m.mediaTime + (this.paused || this.seeking ? 0 : early ? 0.3 - window.__late[1] : -window.__late[0]), presentedFrames: m.presentedFrames, presentationTime: m.presentationTime })
         })
       }
     })
@@ -1954,19 +1957,25 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       const k = await page.evaluate(() => (window.__pacerProxy.sync().currentT * 30000) / 1001)
       expect(Math.floor(k + 1e-3) === 900 + dir, `from ${part} of frame 900, ${key}: at ${k.toFixed(2)}`)
     }
-    const { far, early, moved } = await page.evaluate(() => new Promise((ok) => {
-      const S = window.__pacerProxy.sync(), v = document.querySelector('.slot-video video'), from = S.currentT, t0 = performance.now()
-      let far = 0
-      window.__early = 0
-      S.onFrame((_, t) => { far = Math.max(far, t - v.currentTime) })
-      S.play()
-      const look = () => (window.__early < 3 && performance.now() - t0 < 20000 ? requestAnimationFrame(look) : (S.pause(), ok({ far, early: window.__early, moved: S.currentT - from })))
-      look()
-    }))
-    expect(early === 3 && moved > 1, `${early} frames told early, ${moved.toFixed(1)} s played`)
-    expect(far < 0.15, `the clock ran ${far.toFixed(2)} s ahead of the video`)
+    const fars = []
+    for (const late of [[0, 0], [0.12, 0.12], [0, 0.12]]) {
+      const { far, early, moved } = await page.evaluate((late) => new Promise((ok) => {
+        const S = window.__pacerProxy.sync(), v = document.querySelector('.slot-video video'), from = S.currentT, t0 = performance.now()
+        let far = 0
+        window.__early = 0
+        window.__late = late
+        const off = S.onFrame((_, t) => { far = Math.max(far, t - v.currentTime) })
+        S.play()
+        const look = () => (window.__early < 3 && performance.now() - t0 < 20000 ? requestAnimationFrame(look) : (S.pause(), off(), ok({ far, early: window.__early, moved: S.currentT - from })))
+        look()
+      }), late)
+      expect(early === 3 && moved > 1, `${early} frames told early, ${moved.toFixed(1)} s played`)
+      expect(far < 0.15, `the clock ran ${far.toFixed(2)} s ahead of the video, its picture ${late.join(' and ')} s late`)
+      fars.push((1000 * far).toFixed(0))
+      await landed()
+    }
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-    return `one frame a step from the start, the middle and the end of a frame; 3 frames told 0.3 s early while playing: the clock at most ${(1000 * far).toFixed(0)} ms ahead; 0 foreign requests`
+    return `one frame a step from the start, the middle and the end of a frame; 3 frames told 0.3 s early while playing, the picture in time, late, and late just then: the clock at most ${fars.join(', ')} ms ahead; 0 foreign requests`
   },
 }
 

@@ -2,9 +2,10 @@
 // through the interface alone, held to what the views rely on. contract/suite.ts has the cases, contract/targets.ts the
 // implementations; the page is built into a `mktemp -d` directory (nothing of it is in dist/), served on a free port and
 // driven in the installed Chrome, each case in a fresh profile. A request beyond the page's origin fails its case. For the
-// target 'reference' (WEB-146) each case has a server of its own on 127.0.0.1 too, which hands out the same page.
+// target 'reference' (WEB-146) each case has a server of its own on 127.0.0.1 too, which hands out the same page; so for 'server' (SRV-13),
+// the backend in server/, which is asked only by its name: it needs `npm install` there.
 //
-//   npm run contract [-- --only name,name] [--target name] [--repeat N] [--throttle X] [--jobs N] [--list]
+//   npm run contract [-- --only name,name] [--target name] [--repeat N] [--throttle X] [--jobs N] [--list] [--log]
 //
 // Four cases at a time (WEB-163: they share nothing, a profile and a store each), told in their order; --jobs 1 for one by one.
 // With every case run, a method no case called fails the run too.
@@ -16,6 +17,7 @@ import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { build, preview } from 'vite'
 import { buildServer, start } from './reference/build.mjs'
+import { prepare, start as startServer } from '../../server/scripts/contract.mjs'
 
 const args = process.argv.slice(2), opt = (n, d) => (args.includes(n) ? args[args.indexOf(n) + 1] : d)
 const only = opt('--only', '')?.split(',').filter(Boolean), repeat = Number(opt('--repeat', 1)), throttle = Number(opt('--throttle', 1)), target = opt('--target', ''), jobs = Number(opt('--jobs', 4))
@@ -40,7 +42,8 @@ try {
   /** Runs `f` on the suite's page in a new profile; what the page did wrong meanwhile is a failure. */
   const onPage = async (f, url = local) => {
     const origin = new URL(url).origin
-    const ctx = await browser.newContext()
+    // Less motion: the app then makes no films ahead by itself, whose looks into the store come in the middle of a case (twoClients.ts, `between`).
+    const ctx = await browser.newContext({ reducedMotion: 'reduce' })
     try {
       const page = await ctx.newPage(), wrong = []
       if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
@@ -48,7 +51,7 @@ try {
       page.on('pageerror', (e) => wrong.push(`page error: ${e.message}`))
       await page.goto(`${url}scripts/contract/index.html`)
       await page.waitForFunction(() => !!window.contract)
-      const out = await Promise.race([f(page), late(TIMEOUT_MS)])
+      const out = await Promise.race([f(page), late(target === 'server' ? 5 * TIMEOUT_MS : TIMEOUT_MS)])
       if (wrong.length) throw new Error(wrong.join(' | '))
       return out
     } finally {
@@ -58,9 +61,10 @@ try {
   const all = await onPage((p) => p.evaluate(() => ({ targets: contract.targets, cases: contract.cases, methods: contract.methods })))
   if (args.includes('--list')) console.log(all.cases.join('\n'))
   else {
-    const chosen = only.length ? all.cases.filter((c) => only.includes(c)) : all.cases, against = target ? all.targets.filter((t) => t === target) : all.targets
+    const chosen = only.length ? all.cases.filter((c) => only.includes(c)) : all.cases, against = all.targets.filter((t) => (target ? t === target : t !== 'server'))
     if (!chosen.length || !against.length || chosen.length < only.length) throw new Error(`no such case or target; cases: ${all.cases.join(' ')}; targets: ${all.targets.join(' ')}`)
     if (against.includes('reference')) await buildServer(code)
+    const seeded = against.includes('server') ? prepare(tmp) : null
     for (const t of against) for (let n = 0; n < repeat; n++) {
       const called = new Set()
       let bad = 0
@@ -69,13 +73,13 @@ try {
       const one = async (c) => {
         let own = null
         try {
-          own = t === 'reference' ? await start({ code, site: outDir, tmp, test: true }) : null
+          own = t === 'reference' ? await start({ code, site: outDir, tmp, test: true }) : t === 'server' ? await startServer({ seeded, site: outDir, tmp, port: await freePort() }) : null
           const r = await onPage((p) => p.evaluate(([a, b]) => contract.run(a, b), [t, c]), own?.url)
           for (const m of r.called) called.add(m)
           return `ok    ${t} · ${c}: ${r.said}`
         } catch (e) {
           bad++
-          return `FAIL  ${t} · ${c}: ${e.message.split('\n')[0].replace(/^page\.evaluate: (Error: )?/, '')}`
+          return `FAIL  ${t} · ${c}: ${e.message.split('\n')[0].replace(/^page\.evaluate: (Error: )?/, '')}${args.includes('--log') && own?.said ? `\n${own.said()}` : ''}`
         } finally {
           await own?.stop()
         }

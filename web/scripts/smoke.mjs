@@ -21,7 +21,7 @@ import { chromium, firefox, webkit } from 'playwright'
 
 const web = new URL('..', import.meta.url).pathname, args = process.argv.slice(2)
 const after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args.splice(i, 2)[1] }
-const dist = after('--dist', join(web, 'dist')), jobs = Number(after('--jobs', 3)), throttle = Number(after('--throttle', 1)), engine = after('--browser', 'chrome'), show = args.includes('--show'), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
+const dist = after('--dist', join(web, 'dist')), jobs = Number(after('--jobs', 3)), [part, parts] = after('--shard', '1/1').split('/').map(Number), throttle = Number(after('--throttle', 1)), engine = after('--browser', 'chrome'), show = args.includes('--show'), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
 const RECORDING = ['GX019001.MP4', 'GX029001.MP4'].map((n) => join(web, 'src/demux/fixtures', n))   // two chapters of a made-up GoPro
 const expect = (ok, why) => { if (!ok) throw new Error(why) }
@@ -246,6 +246,55 @@ const WALKS = {
     expect(!(await card.count()), 'it is asked again')
     return says
   },
+  // The day's puzzle as the sample's days go on (WEB-331): the same two laps from the day's first minutes to its last, others the next day, and an answer
+  // given over midnight stays. The page's clock is moved, the machine's is not.
+  'puzzle-by-day': async ({ page, ctx, step, url }) => {
+    const HOUR = 36e5, midnight = Math.ceil(Date.now() / 864e5) * 864e5 - Date.now()
+    const moved = (first) => { const D = Date, by = () => Number(sessionStorage.getItem('walk.by') ?? first); window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + by()])) } static now() { return D.now() + by() } } }
+    /** The third row or so: scrolled to, wherever the day's posts put it. */
+    const ready = (p, why) => until(p, () => {
+      if (document.querySelector('.pzc-laps button:not(:disabled)')) return true
+      if (document.querySelector('.pzc')) return false
+      scrollTo(0, scrollY > 3500 ? 0 : scrollY + 400)
+      return false
+    }, why)
+    const at = (d, h) => midnight + (d * 24 + h) * HOUR
+    const open = async (by, storageState, run) => {
+      const c = await ctx.browser().newContext({ locale: 'en-GB', ...(storageState ? { storageState } : {}) })
+      try { const p = await c.newPage(); p.setDefaultTimeout(30_000); await p.addInitScript(moved, by); return await run(p, c) } finally { await c.close() }
+    }
+    const begun = await open(at(0, 0.1), null, async (p, c) => { await p.goto(`${url}#/`); await p.locator('.soc-slot').first().waitFor(); return c.storageState() })
+    const pairAt = (d, h) => open(at(d, h), begun, async (p) => {
+      await p.goto(`${url}#/`)
+      const card = p.getByRole('article', { name: /^Where is the time/ })
+      await ready(p, `day ${d}, ${h} h: there is nothing to guess about`)
+      await card.getByRole('button', { name: 'Lap 1' }).click()
+      const href = await card.getByRole('link', { name: 'See where' }).getAttribute('href')
+      return href.match(/s\d+/g).slice(0, 2).sort().join(' ')
+    })
+    const pairs = []
+    for (const d of [0, 1, 6, 20]) {
+      step(`day ${d}`)
+      const early = await pairAt(d, 0.2), late = await pairAt(d, 23.7)
+      expect(early === late, `day ${d} begins with ${early} and ends with ${late}`)
+      pairs.push(early)
+    }
+    expect(new Set(pairs).size > 1, `the same puzzle every day: ${pairs[0]}`)
+    step('over midnight')
+    await open(at(2, 23.9), begun, async (p) => {
+      await p.goto(`${url}#/`)
+      const card = p.getByRole('article', { name: /^Where is the time/ }), told = card.getByRole('heading', { name: /^(Right|Not this time)/ })
+      await ready(p, 'there is nothing to guess about')
+      await p.evaluate((by) => sessionStorage.setItem('walk.by', by), at(3, 0.3))
+      await card.getByRole('button', { name: 'Lap 1' }).click()
+      await told.waitFor()
+      await p.waitForTimeout(1500)
+      expect(await told.count() === 1, "the next day's question took the answer away")
+      await p.reload()
+      await ready(p, 'the new day has no puzzle of its own')
+    })
+    return pairs.join(', ')
+  },
   // One comment of a post on its card: a tap opens the thread at it, and nobody blocked speaks there (WEB-330).
   'home-comment': async ({ page, go, on, step }) => {
     await go('#/')
@@ -306,6 +355,8 @@ const WALKS = {
       step(`lap ${i + 1}`)
       if (i) await page.keyboard.press('ArrowDown')
       await until(page, (ids) => { const a = document.querySelector('.w-item:not([inert])'), v = a?.querySelector('video.seen'); return a && !ids.includes(a.dataset.id) && v && !v.paused && v.currentTime > 0.5 }, 'its film does not play', seen.map((x) => x.id), 100_000)
+        // Which kind of standing still it was: the wrong lap, no film, one that is paused, or one with nothing at its place (WEB-350).
+        .catch(async (e) => { throw new Error(`${e.message}; ${JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.w-item')].map((a) => ({ id: a.dataset.id, here: !a.inert, films: [...a.querySelectorAll('video')].map((v) => ({ shown: v.className, t: v.currentTime, paused: v.paused, seeking: v.seeking, ready: v.readyState, there: Array.from({ length: v.buffered.length }, (_, i) => [v.buffered.start(i), v.buffered.end(i)]) })) }))))}`) })
       seen.push(await now())
       await new Promise((ok) => setTimeout(ok, 700))
     }
@@ -436,7 +487,8 @@ const WALKS = {
     await on('button', /^All 3/).click()
     step('three films')
     await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => x.readyState >= 3) }, 'no three films', null, 150_000)
-    await on('button', 'Play').first().click()
+    // Come to slowly, they play by themselves already (WEB-329).
+    if (!(await page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].some((x) => !x.paused)))) await on('button', 'Play').first().click()
     await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => !x.paused && x.currentTime > 1.5) }, 'not all three play', null, 60_000)
     const at = await page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((x) => x.currentTime))
     expect(Math.max(...at) - Math.min(...at) < 0.6, `the three are at ${at.map((t) => t.toFixed(2))} s`)
@@ -1850,6 +1902,114 @@ const WALKS = {
     } finally { await other.close() }
     return `${file.length} bytes`
   },
+  // Tomorrow has something new (WEB-331): the sample's held laps come out day by day; what was seen stays, in its order; every page speaks of the same laps;
+  // then they are all out, and Home says so. The page's clock is moved, the machine's is not.
+  'days-go-by': async ({ page, ctx, go, on, step }) => {
+    const moved = () => { const D = Date, by = () => Number(sessionStorage.getItem('walk.days') ?? 0) * 864e5; window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + by()])) } static now() { return D.now() + by() } } }
+    await page.addInitScript(moved)
+    const day = async (p, n) => { await p.evaluate((n) => { sessionStorage.setItem('walk.days', n) }, n); await p.evaluate(() => { location.hash = '#/' }); await p.reload(); await p.locator('.soc-slot').first().waitFor() }
+    const LATER = /s9\d{3}/g, lines = (p) => p.locator('.fd-line').allTextContents()
+    /** Home from its top, laps and comparisons, until it has shown all of `known`, or so many. */
+    const order = (p, known = [], most = 14) => p.evaluate(async ({ known, most }) => {
+      let seen = [], left = new Set(known)
+      scrollTo(0, 0)
+      // Comparisons come after the laps they stand between: they are there once the first pair is, and all of a stretch the second time through.
+      for (let i = 0; i < 100 && !document.querySelector('[data-id^="pair "]'); i++) await new Promise((ok) => setTimeout(ok, 60))
+      for (let i = 0, again = false; i < 900; i++) {
+        await new Promise((ok) => setTimeout(ok, 60))
+        for (const e of [...document.querySelectorAll('.soc-slot')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top))) if (/^(s\d+|an-\S+)$/.test(e.dataset.id) && !seen.includes(e.dataset.id)) { seen.push(e.dataset.id); left.delete(e.dataset.id) }
+        if (known.length ? !left.size : seen.length >= most) { if (again) break; again = true; seen = []; left = new Set(known); scrollTo(0, 0) }
+        // On a slow machine a stretch is gone through before its comparisons are there: from the top again, until it has them.
+        else if (known.length && known.every((id) => !/^s\d/.test(id) || !left.has(id)) && seen.length > 12 + Math.max(...known.map((id) => seen.indexOf(id)))) { seen = []; left = new Set(known); scrollTo(0, 0) } else scrollBy(0, 900)
+      }
+      scrollTo(0, 0)
+      return seen
+    }, { known, most })
+    const laps = (all) => all.filter((id) => /^s\d+$/.test(id)), out = (all) => all.filter((id) => /^s9\d{3}$/.test(id))
+    /** No page has a lap that is not out, and those that should have the newest one do. */
+    const agree = async (top, n) => {
+      const who = await page.locator(`[data-id="${top}"] a[href^="#/u/"]`).first().getAttribute('href')
+      for (const at of [who, '#/explore', '#/records', '#/duels', '#/collections', '#/clubs']) {
+        await page.evaluate((h) => { location.hash = h }, at)
+        await page.locator('main.soc h1').first().waitFor({ state: 'attached' })
+        await page.waitForTimeout(500)
+        const ids = (await page.locator('main.soc').innerHTML()).match(LATER) ?? [], far = ids.filter((id) => Number(id.slice(1)) > 9000 + n)
+        expect(!far.length, `${at} speaks of ${far[0]} on a day with ${n} out`)
+        if (at === who) expect(ids.includes(top), `${who} has no ${top}, the lap Home begins with`)
+      }
+      await page.evaluate(() => { location.hash = '#/' })
+    }
+    await go('#/')
+    step('the first day')
+    let known = await order(page), n = 0
+    expect(!out(known).length && !(await lines(page)).length, `held laps or a line on the first day: ${known.slice(0, 3)} ${await lines(page)}`)
+    const unread = async () => { await page.waitForTimeout(3500); return page.locator('#nav .activity').getAttribute('data-n') }, had = await unread()
+    for (const d of [1, 2, 7]) {
+      step(`day ${d}`)
+      await day(page, d)
+      expect((await lines(page))[0] === (d < 7 ? 'New since yesterday' : 'New since your last visit'), `the line on day ${d}: ${await lines(page)}`)
+      const now = await order(page, known), was = new Set(known)
+      expect(!was.has(now[0]) && now[0] === `s${9000 + Math.max(...out(now).map((id) => id.slice(1) - 9000))}`, `day ${d} begins with ${now[0]}`)
+      expect(now.filter((id) => was.has(id)).join() === known.join(), `day ${d} has what was known in another order, or not all of it:\n${known}\n${now}`)
+      const fresh = out(now).length - n
+      expect(fresh >= 2 * (d === 7 ? 5 : 1) - 1 && fresh <= 3 * (d === 7 ? 5 : 1) + 1, `${fresh} new laps by day ${d}`)
+      n = out(now).length
+      await agree(now[0], n)
+      if (d === 1) expect(await unread() === had, `the count at Activity went from ${had} to ${await unread()}`)
+      known = now.slice(0, 20)
+      if (d === 1) {
+        step('a lap of my own')
+        await demo({ go: async (h) => page.evaluate((h) => { location.hash = h }, h), on })
+        await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
+        await on('menuitem', /^Post lap/).click()
+        const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
+        await sheet.getByRole('button', { name: 'Next' }).click()
+        await sheet.getByRole('button', { name: 'Next' }).click()
+        await sheet.getByRole('button', { name: 'Post', exact: true }).click()
+        await sheet.waitFor({ state: 'detached' })
+      }
+    }
+    step('its backup, in a browser that has just begun')
+    await page.evaluate(() => { location.hash = '#/library' })
+    await on('button', 'Back up, restore and your data').click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Back up/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Back up', exact: true }).click()
+    await on('heading', 'Backed up').waitFor()
+    const file = await savedFile(page), other = await ctx.browser().newContext()
+    try {
+      const p = await other.newPage()
+      p.setDefaultTimeout(20_000)
+      // Day 7 is its first: a page already up by a reload had begun on day 0, and seven days of held laps were rightly out.
+      await p.addInitScript(() => { if (sessionStorage.getItem('walk.days') === null) sessionStorage.setItem('walk.days', '7') })
+      await p.addInitScript(moved)
+      await p.goto(page.url().replace(/#.*/, '#/'))
+      await p.locator('.soc-slot').first().waitFor()
+      expect(!out(await order(p, [], 8)).length, 'a new browser begins with held laps')
+      await p.evaluate(() => { location.hash = '#/library' })
+      const pick = p.waitForEvent('filechooser')
+      await p.getByRole('button', { name: 'Back up, restore and your data' }).click()
+      await p.getByRole('dialog').getByRole('button', { name: /^Restore/ }).click()
+      await (await pick).setFiles({ name: 'Pacer backup.pacerbackup', mimeType: 'application/octet-stream', buffer: file })
+      await p.getByRole('dialog').getByRole('button', { name: 'Restore', exact: true }).click()
+      await p.getByRole('heading', { name: 'Restored' }).waitFor()
+      await day(p, 7)
+      expect(laps(await order(p, known)).join() === laps(known).join(), 'the restored browser has other days')
+    } finally { await other.close() }
+    step('day 40: all are out')
+    await day(page, 40)
+    const last = await order(page, known), first = last[0]
+    expect(first === 's9073' && last.filter((id) => known.includes(id)).join() === known.join(), `day 40 begins with ${first}`)
+    await agree(first, 73)
+    await day(page, 41)
+    const rest = (await order(page, [], 6))[0]
+    await page.locator('.fd-line').first().waitFor()   // drawn again at the top
+    expect(rest === first && (await lines(page)).join() === "You're all caught up", `at rest: ${rest}, ${await lines(page)}`)
+    step('the clock put back')
+    await day(page, 0)
+    const back = await order(page, last.slice(0, 40))
+    expect(back.slice(0, 40).join() === last.slice(0, 40).join(), `put back, Home is another: ${back.slice(0, 5)}`)
+    return `what was known in its order, ${n} new laps by day 7, 73 by day 40`
+  },
   // A friend's lap stays in sight (WEB-288): it waits on Home after a reload, one's own video goes to it, and their next lap meets their last.
   'friend-returns': async ({ page, ctx, go, on, step, url }) => {
     step("Dan's two files")
@@ -2123,7 +2283,8 @@ const WALKS = {
       if (await other.waitFor({ timeout: 5000 }).then(() => true, () => false) && await other.getAttribute('aria-checked') === 'true') await other.click()
       return saved(who)
     }
-    const a = await own(dan, 'Dan', 'open-4/open-3'), b = await own(mia, 'Mia', 'open-4/open-5')
+    // Of two own laps the quicker goes (WEB-345), and one recording is everybody's here: two people need two pairs with another best.
+    const a = await own(dan, 'Dan', 'open-4/open-3'), b = await own(mia, 'Mia', 'open-2/open-5')
     step('the coach opens both')
     await opened(coach, a, b)
     await coach.on('link', 'Compare all').click()
@@ -2173,6 +2334,71 @@ const WALKS = {
     await coach.on('button', /^1 of 3: You$/).click()
     await coach.page.getByText('Brake later here, both of you').first().waitFor()
     return c.said
+  },
+  /** Two friends, the whole way and back (WEB-345): a note at a corner out of a new recording, seen first where it opens; an answer that is known to be one;
+   *  its corner on the card; and the first file once more. Their next lap: `friend-returns`. */
+  'two-friends': async ({ person, step }) => {
+    const wanda = await person(), mika = await person(), next = ({ page }) => page.getByRole('dialog').getByRole('button', { name: 'Next', exact: true })
+    await wanda.page.setViewportSize({ width: 390, height: 844 })
+    for (const { page } of [wanda, mika]) await page.addInitScript(() => { delete window.showOpenFilePicker })
+    await voice(mika.page)
+    const save = async ({ page, on }) => { await on('button', /^Save file/).click(); await on('button', 'Copy words to go with it').waitFor(); const buffer = await savedFile(page); await on('button', 'Done').click(); return { name: 'lap.pacerlap', mimeType: 'application/octet-stream', buffer } }
+    const open = async ({ page, go, on }, file) => { await go('#/friends'); const [pick] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^Open (a friend's file|a file|files)$/).first().click()]); await pick.setFiles(file) }
+    step('Wanda writes at a corner')
+    const { page, go, on } = wanda
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await on('button', 'Open analysis').click({ timeout: 40_000 })
+    await on('group', 'Is this the start line?').getByRole('button', { name: 'Yes' }).click()
+    await on('textbox', 'Track name').fill('Harbour Loop')
+    await on('button', 'Save').click()
+    await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor({ state: 'attached' })
+    await page.evaluate(() => { location.hash = '#/compare/open-2/open-1?p=c6' })
+    await on('button', 'Talk over it').first().click()
+    await on('button', 'Write').click()
+    await on('textbox', 'Your name').fill('Wanda')
+    await on('button', 'Continue').click()
+    await next(wanda).click()
+    await on('textbox', /^Note 1/).fill('I brake too early here')
+    await page.getByRole('main').getByRole('button', { name: 'Save', exact: true }).click()
+    await on('button', /^Send to a friend/).first().click()
+    const first = on('dialog', 'Send to a friend')
+    await first.getByText('0:45.456').first().waitFor()   // the quicker of the two
+    await first.getByText(/^In it/).waitFor()
+    const one = await save(wanda)
+    step('Mika sees what was said, and adds a video')
+    await open(mika, one)
+    await mika.page.waitForURL(/#\/talk\//)
+    await mika.page.getByText(/^Sent you this · Harbour Loop/).waitFor()
+    await mika.page.getByText('I brake too early here').first().waitFor()
+    await mika.page.getByRole('main').getByRole('button', { name: 'Your turn', exact: true }).click()
+    const [asked] = await Promise.all([mika.page.waitForEvent('filechooser'), mika.on('button', 'Add my video').click()])
+    await asked.setFiles(RECORDING)
+    await mika.page.waitForURL(/#\/compare\/f-[^/]+\/open-/, { timeout: 40_000 })
+    step('Mika answers with a talk')
+    await mika.on('button', 'Talk over it').first().click()
+    await mika.on('button', 'Without sound').click()
+    await mika.on('button', 'Stop').waitFor()
+    await mika.page.waitForTimeout(1500)
+    await mika.on('button', 'Stop').click()
+    await mika.on('button', 'Send to Wanda').click()
+    await mika.on('textbox', 'Your name').fill('Mika')
+    await mika.on('button', 'Continue').click()
+    await mika.on('dialog', 'About this lap').getByText('Only you see it here').waitFor()
+    await next(mika).click()
+    await mika.on('dialog', 'Answer Wanda').waitFor()
+    const two = await save(mika)
+    await mika.on('heading', 'Saved for Wanda. Did you send it?').waitFor()
+    step('Wanda takes a corner')
+    await open(wanda, two)
+    await on('heading', 'Mika').waitFor()
+    await on('button', 'Add to card').first().click()
+    await on('button', 'Open card').click()
+    await page.waitForURL(/#\/card/)
+    step('the first file again')
+    await open(mika, one)
+    await mika.page.getByText('This lap was here already.').waitFor()
+    await mika.on('heading', 'Saved for Wanda. Did you send it?').waitFor()
   },
   /** A copied link says where it opens, and a lap of mine is offered as a file instead (WEB-308). */
   'link-says-where': async ({ page, go, on, step, person }) => {
@@ -2249,7 +2475,7 @@ const WALKS = {
   } },
 }
 
-const NAMES = Object.keys(WALKS).filter((n) => !only.length || only.some((o) => n.includes(o)))
+const NAMES = Object.keys(WALKS).filter((n) => !only.length || only.some((o) => n.includes(o))).filter((_, i) => i % parts === part - 1)   // --shard 1/2: every other one
 
 // ---- the run ----------------------------------------------------------------------------------------------
 

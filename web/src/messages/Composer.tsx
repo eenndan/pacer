@@ -30,6 +30,7 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
   const change = (a: Attach | null) => { if (said && !(a?.kind === 'compare' && a.a === said.a && a.b === said.b)) { const was = ref; waits.remove(() => attach(was)) } attach(a) }
   useEffect(() => { if (re.current && props.said) { const m = props.said(re.current); if (m) { re.current = undefined; answer(m) } } })
   useLayoutEffect(() => { const r = to?.id ?? re.current; type(props.thread, { text, ...(ref ? { ref } : {}), ...(r ? { re: r } : {}) }) }, [text, ref, to])
+  if (import.meta.env.VITE_ONLINE) useEffect(() => { if (text && text !== was?.text) void import('../../online/typing').then((m) => m.typing(props.thread), () => {}) }, [text])
   // What is attached, as it will be seen; its corners once they are known.
   useEffect(() => {
     if (!ref) { see(null); setSpots([]); return }

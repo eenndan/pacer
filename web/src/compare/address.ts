@@ -1,6 +1,6 @@
 // The studio in its address (WEB-212, WEB-253): every choice that changes what is seen, so that a link opens exactly this view.
 import { to } from '../social/routes'
-import { WHOLE, held } from './chartDraw'
+import { WHOLE, held } from './axis'
 import { type Studio, rowsOf } from './store'
 import type { MapShows, View } from './types'
 

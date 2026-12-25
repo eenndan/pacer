@@ -5,7 +5,7 @@ import '../boards/board.css'
 import '../boards/puzzle.css'
 import { TEXT } from '../kit/textSize'
 import { gap, kmh, lapTime, U } from '../app/format'
-import { openSend } from '../community/actions'
+import { openSend } from '../community/send'
 import { dayFrom, guess, puzzle, puzzleDays, today } from '../community/api/puzzle'
 import type { Puzzle, PuzzleGuess } from '../community/types'
 import { useLive } from '../community/use'
@@ -152,13 +152,14 @@ function Told(props: { p: Puzzle }) {
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })
 export default function PuzzlePage(props: PageProps) {
-  const at = props.args[0] === undefined ? today() : Number(props.args[0]), d = useLive(() => puzzle(at), [at], ['guesses']), days = useLive(puzzleDays, [], ['guesses'])
+  const [day] = useState(() => today())   // also after midnight: an answer is not taken away by the next day's question (WEB-331)
+  const at = props.args[0] === undefined ? day : Number(props.args[0]), d = useLive(() => puzzle(at), [at], ['guesses']), days = useLive(puzzleDays, [], ['guesses'])
   const [g, set] = useState<Partial<PuzzleGuess>>({}), [busy, wait] = useState(false), p = d.data
   const send = () => { wait(true); guess(p!.id, g as PuzzleGuess).then(d.set, (e) => toast(lineOf(e), { bad: true })).finally(() => wait(false)) }
   return (
     <div class="bd">
       <header class="k-top pz-top"><div><Heading title="Where is the time?" />{p ? <p class="k-meta">{p.track.name} · {p.vehicleClass}</p> : null}</div>
-        {days.data && days.data.length > 1 ? <nav class="k-chips" aria-label="Days">{days.data.map((x) => <Chip key={x.day} on={x.day === at} icon={x.done ? 'check' : undefined} href={x.day === today() ? to.puzzle() : `${to.puzzle()}/${x.day}`}>{x.day === today() ? 'Today' : DAY.format(dayFrom(x.day))}</Chip>)}</nav> : null}</header>
+        {days.data && days.data.length > 1 ? <nav class="k-chips" aria-label="Days">{days.data.map((x) => <Chip key={x.day} on={x.day === at} icon={x.done ? 'check' : undefined} href={x.day === day ? to.puzzle() : `${to.puzzle()}/${x.day}`}>{x.day === today() ? 'Today' : DAY.format(dayFrom(x.day))}</Chip>)}</nav> : null}</header>
       {d.error ? <Failed line={d.error} retry={d.retry} /> : !p ? <div class="pz" aria-busy="true" aria-label="Loading the puzzle"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={260} radius={18} /></div> : (
         <div class="pz">
           <Stage p={p} corner={p.answer ? p.answer.corner : g.corner ?? null} pick={(corner) => set({ ...g, corner })} />

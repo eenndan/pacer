@@ -32,7 +32,7 @@ const went = (r: Omit<Recent, 'at'>): void => void recent.put({ ...r, at: Date.n
 
 type Found = SearchResults & { laps: LapPost[]; clubs: Club[]; sets: Collection[] }
 async function find(text: string): Promise<Found> {
-  const [found, r, clubs, sets] = await Promise.all([api.search(text), reader(), api.clubs(), collections()]), hit = (...w: string[]) => Math.max(...w.map((x) => matches(x, text)))
+  const [found, r, clubs, sets] = await Promise.all([api.search(text), import.meta.env.VITE_ONLINE && text.trim() ? reader({ text: text.trim().slice(0, 80) }) : reader(), api.clubs(), collections()]), hit = (...w: string[]) => Math.max(...w.map((x) => matches(x, text)))
   const laps = r.posts.filter((p) => !r.muted(p.author.id) && hit(p.caption, p.track.name, p.author.name, p.vehicleClass, p.conditions) > 0).slice(0, 9), whole = await lapsOf(laps.map((p) => p.id), r)
   return { ...found, laps: laps.flatMap((p) => whole.get(p.id) ?? []), clubs: clubs.filter((c) => hit(c.name) > 0), sets: sets.filter((c) => hit(c.title, c.about) > 0) }
 }

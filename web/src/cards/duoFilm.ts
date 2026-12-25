@@ -1,7 +1,6 @@
 // The video files behind two laps on the comparison's table (WEB-238): a shared lap's own clip, a friend's out of their file, a sample's once
 // it is drawn, or the open recording. A file, not an address: a sample's address may be a name only a <video> understands (video/reels.ts).
 
-import { store as app } from '../app/store'
 import type { Slot } from '../compare/store'
 import { fileAt } from '../compare/storeLaps'
 import { api } from '../social/api'
@@ -44,4 +43,3 @@ export async function filmOf(x: Slot, gone: () => boolean): Promise<DuoFilm | nu
   if (!x.local) at[0] = Math.min(at[0]!, at[1]! - (t[1]! - t[0]!))
   return { chapters, pieces, width: v.width, height: v.height, ...(v.fps ? { fps: v.fps } : {}), t: at, close: () => pieces.forEach((p) => URL.revokeObjectURL(p.url)) }
 }
-export const sampleLap = (x: Slot): boolean => isSample(x.post) || !!x.post.demo || (x.key.startsWith('open-') && !!app.get().demo)

@@ -2,20 +2,24 @@
 // with: every press on it, on the charts and on the lists is written down on the sound's clock (clock.ts). Nothing of the screen is recorded.
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { attachOf, post } from '../compare/Tray'
+import { attachOf, post } from '../compare/attachOf'
+import { composeHref } from '../analyses/compose'
+import { mayGo } from '../friends/names'
 import type { Slot, Studio } from '../compare/store'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { to } from '../social/routes'
-import { lineOf } from '../social/ui'
+import { Later, lineOf } from '../social/ui'
 import { TALK_MAX_MS, Tape, WORDS_MAX, clockOf, type Moment, type Talk } from './clock'
 import { NoRoom, mute, putDraft } from './keep'
-import Listen from './Listen'
+import { soon } from '../kit/soon'
 import { aimOf, lookNow, pencil, take, type Aim, type Hands } from './live'
 import { Mic, NoMic, canRecord } from './mic'
 import { givenOf, goWay, idsOf, shared, waysOf, type Made, type Way } from './Where'
 import './talk.css'
+
+const player = soon(() => import('./Listen'))
 
 type Phase = 'ask' | 'opening' | 'count' | 'on' | 'ending' | 'done'
 const FEW_MS = 1000
@@ -98,7 +102,7 @@ function Bar(props: { st: Studio; close: () => void }) {
         // No sound came, or none that can be played: what was done is there all the same.
         const sound = raw && (await import('./sound').then((m) => m.clean(raw)).catch((e) => { console.warn('[talk]', e); return undefined }))
         if (!alive.current) return
-        if (talk.ms < FEW_MS) { be('ask'); return }
+        if (talk.ms < FEW_MS) { toast('Too short to keep. Try again.'); be('ask'); return }
         hear(!raw ? null : sound ? (loud ? null : 'It was very quiet. Listen before you keep it.') : 'The sound was lost. What you did is here.')
         keep({ talk: sound ? { ...talk, sound: sound.type } : talk, ...(sound ? { sound: sound.bytes } : {}), slots, outline: st.s.outline })
         be('done')
@@ -109,7 +113,7 @@ function Bar(props: { st: Studio; close: () => void }) {
     look()
   }
   useEffect(() => { if (back) { const m = back; back = null; keep(m); be('done') } }, [])
-  const listen = () => { if (st.s.playing) st.toggle(); void openSheet({ title: 'Your talk', kind: 'wide', class: 'tk-sheet' }, () => <Listen {...idsOf(made!)} talk={made!.talk} sound={async () => made!.sound ?? null} given={givenOf(made!)} />) }
+  const listen = () => { if (st.s.playing) st.toggle(); void openSheet({ title: 'Your talk', kind: 'wide', class: 'tk-sheet' }, () => <Later load={player} with={{ ...idsOf(made!), talk: made!.talk, sound: async () => made!.sound ?? null, given: givenOf(made!) }} hold={<div class="tk-wait" role="status" aria-label="Loading the laps" />} />) }
   const use = async (from: HTMLElement, way: Way | null, what = made!) => {
     if (busy) return
     last.current = way
@@ -117,7 +121,8 @@ function Bar(props: { st: Studio; close: () => void }) {
     hold(true)
     noRoom(false)
     try {
-      const m = await shared(what, way !== 'keep')
+      const m = await shared(what, way === null || way === 'send' || (way === 'post' && what.slots.some((x) => !mayGo(x.post))))   // a file, and notes on laps that go in one, show them to nobody here (WEB-345)
+     
       if (!m) return
       // Asked once: whatever comes next, they are laps of one's own now.
       if (alive.current) keep(m)
@@ -128,6 +133,19 @@ function Bar(props: { st: Studio; close: () => void }) {
       if (aim || (await goWay(way!, m, from))) close()
     } catch (e) { if (e instanceof NoRoom && alive.current) noRoom(true); else toast(e instanceof Error && e.constructor === Error ? e.message : lineOf(e), { bad: true }) } finally { if (alive.current) hold(false) }
   }
+  /** Words at a corner instead: laps that are in no post yet are asked about first, as for a talk (WEB-345). */
+  const write = async () => {
+    const what = pairOf(st), { at } = st, { part, answer } = st.s, p = part === null ? null : answer?.parts[part]
+    if (aim) { close(); location.hash = backTo(aim); return }
+    if (attachOf(st) || !what) { close(); return post(st) }
+    hold(true)
+    try {
+      const got = await import('../friends/SendFriend').then((f) => f.keepSlots(what, false)), m = what[1].post.trace.lengthM
+      if (!got) return
+      close()
+      location.hash = composeHref({ a: got[0]!.id, b: got[1]!.id, ...(p ? { atM: Math.round(p.from * m), toM: Math.round(p.to * m) } : at > 0.01 ? { atM: Math.round(at * m) } : {}) })
+    } catch (e) { toast(lineOf(e), { bad: true }) } finally { if (alive.current) hold(false) }
+  }
   return (
     <section class="tk-rec" data-is={phase} aria-label="Talk over it" onKeyDown={(e) => e.stopPropagation()}>
       {phase === 'ask' || phase === 'opening' ? (
@@ -136,7 +154,7 @@ function Bar(props: { st: Studio; close: () => void }) {
           <div class="tk-do">
             {no && !canRecord() ? null : <button ref={no ? undefined : first} type="button" class={`k-btn ${no ? '' : 'primary'}`} disabled={phase === 'opening'} onClick={() => void start(true)}><Icon name="microphone" size={20} fill />{phase === 'opening' ? 'Allow the microphone' : no ? 'Try again' : 'Record'}</button>}
             <button ref={no ? first : undefined} type="button" class={`k-btn ${no ? 'primary' : ''}`} onClick={() => void start(false)}>Without sound</button>
-            {no && (aim || attachOf(st)) ? <button type="button" class="k-btn" onClick={() => { close(); if (aim) location.hash = backTo(aim); else post(st) }}>Write</button> : null}
+            {(no && aim) || (!aim && (no || pairOf(st)?.some((x) => x.post.mine))) ? <button type="button" class="k-btn" disabled={busy} onClick={() => void write()}>Write</button> : null}
           </div>
         </>
       ) : phase === 'count' ? <p class="tk-count" role="status">{n}</p>
@@ -152,7 +170,7 @@ function Bar(props: { st: Studio; close: () => void }) {
           <>
             <div class="tk-what"><h2 class="k-head">Your talk, {clockOf(made.talk.ms)}</h2>{full ? <p role="alert">This browser has no room for the sound. Free some space and try again, or go on without it.</p> : heard ? <p role="alert">{heard}</p> : null}</div>
             <div class="tk-do">
-              <button type="button" class="k-btn" onClick={listen}><Icon name="play" size={18} fill />{made.sound ? 'Listen' : 'Watch'}</button>
+              <button type="button" class="k-btn" {...player.near} onClick={listen}><Icon name="play" size={18} fill />{made.sound ? 'Listen' : 'Watch'}</button>
               {full ? <button type="button" class="k-btn" disabled={busy} onClick={(e) => { const { sound: _, ...m } = made, quiet = { ...m, talk: mute(m.talk) }; keep(quiet); void use(e.currentTarget, last.current, quiet) }}>Without sound</button>
                 : <button type="button" class="k-btn" disabled={busy} onClick={() => void start(!!made.sound)}><Icon name="arrow-counter-clockwise" size={18} />Redo</button>}
               {full || aim ? <button ref={first} type="button" class="k-btn primary" disabled={busy} onClick={(e) => void use(e.currentTarget, last.current)}>{full ? 'Try again' : <><Icon name="check" size={18} />{aim!.to === 'thread' ? 'To the message' : 'To the review'}</>}</button> : null}

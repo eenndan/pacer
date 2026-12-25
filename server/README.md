@@ -1,0 +1,11 @@
+# The server
+
+What it is and why: [docs/BACKEND-PLAN.md](../docs/BACKEND-PLAN.md). It runs on this machine alone.
+
+- `npm install`, `npm run dev` → http://localhost:8787 (the page, its API, its files). `-- --fresh` starts over, `-- --no-build` keeps the page as built, `-- --port 8791 --state <folder>` a second one beside it.
+- `npm run typecheck`. `npm run try` asks a running server (`PACER_SERVER=http://127.0.0.1:8791`): each part's `scripts/try/<part>.mjs`, and which questions nobody answers yet.
+  Staff's checks need somebody who is staff, which is made on the disk alone: `try` finds the state by the server's port (`PACER_STATE=<folder>` where it cannot). The same store takes a handful of runs an hour, then the limits answer: `--fresh`.
+- Staff: `node scripts/staff.mjs <handle> [--off] [--state <folder>]`, never over the network.
+- As somebody, without a mail: `POST /api/more/account/local` with a handle, on localhost and with `STAGE` "local" only. `scripts/client.mjs` does it.
+- A method: write it in its domain's file under its name in `src/methods.ts`; `(c, ...args)` with the page's arguments. A table more: a new file in `migrations/`, never a change to an old one.
+- What a full store costs: `node scripts/many.mjs` (20,000 laps in `.many`), then the server on it and `node scripts/many.mjs --time`.

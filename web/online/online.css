@@ -1,0 +1,7 @@
+/* What only the online app has (SRV-11). */
+.on-goes { flex: none; margin: 0 var(--s4); border-radius: var(--r-m); background: var(--sf2); font-size: 14px; line-height: 19px; }
+.on-goes > summary { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); color: var(--fg-2); font-weight: 600; cursor: pointer; list-style: none; } .on-goes > summary::-webkit-details-marker { display: none; } .on-goes > summary > span { flex: 1; } .on-goes > summary > .k-icon:last-child { transition: transform var(--d-2); } .on-goes[open] > summary > .k-icon:last-child { transform: rotate(90deg); }
+.on-goes dl { display: grid; gap: var(--s2); margin: 0; padding: 0 var(--s3) var(--s3); } .on-goes dl > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: var(--s2); } .on-goes dt { display: flex; align-items: flex-start; gap: 6px; font-weight: 600; } .on-goes dd { margin: 0; color: var(--fg-2); }
+.on-bring { display: grid; gap: var(--s4); } .on-bring p { margin: 0; } .on-bring progress { width: 100%; accent-color: var(--flame); }
+.on-acts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s2); } .on-check { display: flex; align-items: center; gap: var(--s3); min-height: var(--tap); } .on-check input { accent-color: var(--flame); }
+.on-out { color: var(--err); font-size: 14px; } .on-out ul { margin: var(--s1) 0 0; padding-left: 20px; }

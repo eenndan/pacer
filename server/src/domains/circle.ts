@@ -1,0 +1,142 @@
+// What the pages work with themselves (web/online/reader.ts): the reader, whom they know, and laps by the question a page has. Never everything there is: each
+// answer has an end. Whom the reader blocked is told to them; that somebody blocked the reader is told to nobody, those people are only not there.
+import { CONDITIONS, VEHICLE_CLASSES, type Privacy, type Track, type User } from '../../../web/src/social/contracts'
+import { type Ctx, cursorIn, cursorOf, need, no } from '../ctx'
+import { lapsBy, peopleOf, personAt, trackOf } from '../dress'
+import { BATCH, PERSON_MOST, RECORDS_MOST, RECORD_MOST, isKept, type KeptRecord } from '../keeps'
+import { limit } from '../limit'
+import { tell } from '../live'
+import { ranks, seesLap, unblocked, unmuted } from '../see'
+import { and, list, sql, Sql } from '../sql'
+import { trackRows } from '../tracks'
+import type { Table } from './table'
+
+/** So many people of each kind, laps of one's own, laps of others, laps of one question, ids in one question. */
+const PEOPLE = 2000, OWN = 500, NEW = 100, LAPS = 600, IDS = 100
+/** A search reads no further back than this. */
+const BACK = 3000
+
+const idsIn = (v: unknown, most: number): string[] => { if (!Array.isArray(v) || v.length > most || !v.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 120)) throw no('That could not be read.'); return [...new Set(v as string[])] }
+const tracksOf = async (c: Ctx, ids: Iterable<string>): Promise<Track[]> => (await trackRows(c, sql`t.id IN ${list(new Set(ids))}`)).map(trackOf)
+
+/** Laps without their traces, the newest first, and beside them each person and each track once. */
+async function found(c: Ctx, ids: Iterable<string>, tracks: Iterable<string> = []) {
+  const all = [...(await lapsBy(c, ids, false, true)).values()].sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1)), people = new Map<string, User>()
+  for (const p of all) people.set(p.author.id, p.author)
+  return { people: [...people.values()], tracks: await tracksOf(c, [...all.map((p) => p.track.id), ...tracks]), posts: all.map(({ author, track, ...p }) => ({ ...p, author: author.id, track: track.id })) }
+}
+
+async function reader(c: Ctx) {
+  const by = (kind: string, from: 'by_id' | 'to_id', to: 'by_id' | 'to_id') => c.all<{ id: string }>(sql`SELECT ${new Sql(to, [])} AS id FROM ties WHERE kind = ${kind} AND ${new Sql(from, [])} = ${c.who} ORDER BY at DESC LIMIT ${PEOPLE}`).then((l) => l.map((x) => x.id))
+  const none: string[] = [], fresh = c.all<{ id: string }>(sql`SELECT l.id FROM laps l WHERE ${and(seesLap(c), sql`l.author_id <> ${c.who}`, unmuted(c, new Sql('l.author_id', [])))} ORDER BY l.created_at DESC LIMIT ${NEW}`)
+  if (!c.me) return { me: null, privacy: null, follows: none, followers: none, muted: none, blocked: none, ...(await found(c, (await fresh).map((x) => x.id))) }
+  const [follows, followers, muted, blocked, own, others, p] = await Promise.all([by('follow', 'by_id', 'to_id'), by('follow', 'to_id', 'by_id'), by('mute', 'by_id', 'to_id'), by('block', 'by_id', 'to_id'),
+    c.all<{ id: string }>(sql`SELECT id FROM (SELECT id, created_at FROM laps WHERE author_id = ${c.who} UNION SELECT id, created_at FROM laps WHERE kept_by = ${c.who}) ORDER BY created_at DESC LIMIT ${OWN}`), fresh,
+    c.one<{ v: string; c: string; x: string; m: string }>(sql`SELECT visibility_first AS v, comments_for AS c, compare_for AS x, messages_for AS m FROM users WHERE id = ${c.who}`)])
+  const known = await peopleOf(c, [...follows, ...followers, ...muted]), there = (ids: string[]) => ids.filter((id) => known.has(id))
+  const laps = await found(c, [...own, ...others].map((x) => x.id), c.me.user.homeTrackId ? [c.me.user.homeTrackId] : [])
+  return { ...laps, me: c.me.user, privacy: { visibility: p!.v, comments: p!.c, compare: p!.x, messages: p!.m } as Privacy, follows: there(follows), followers: there(followers), muted: there(muted), blocked,
+    people: [...new Map([c.me.user, ...known.values(), ...laps.people].map((u) => [u.id, u])).values()] }
+}
+
+/** `Scope` of web/src/community/reader.ts: what a page is about to look for among the laps. */
+async function lapsAt(c: Ctx, q: unknown) {
+  if (!q || typeof q !== 'object' || Array.isArray(q)) throw no('That could not be read.')
+  const o = q as Record<string, unknown>, word = (k: string, most = 120): string | undefined => { const v = o[k]; if (v === undefined || v === null) return undefined; if (typeof v !== 'string' || !v || v.length > most) throw no('That could not be read.'); return v }
+  if (Object.keys(o).some((k) => !['track', 'vehicleClass', 'conditions', 'author', 'handle', 'club', 'text', 'tracks', 'best', 'boards'].includes(k))) throw no('That could not be read.')
+  const track = word('track'), cls = word('vehicleClass'), weather = word('conditions'), handle = word('handle'), club = word('club'), text = word('text', 80), most = (k: string): number | undefined => { const v = o[k]; if (v === undefined) return undefined; if (!Number.isInteger(v) || (v as number) < 1 || (v as number) > 200) throw no('That could not be read.'); return v as number }
+  if ((cls && !(VEHICLE_CLASSES as readonly string[]).includes(cls)) || (weather && !(CONDITIONS as readonly string[]).includes(weather))) throw no('That could not be read.')
+  const best = most('best'), boards = most('boards'), tracks = o.tracks === undefined ? [] : idsIn(o.tracks, 50)
+  const who = handle ? await personAt(c, handle) : null, author = word('author') ?? who?.id
+  const with_ = async (ids: string[]) => { const f = await found(c, ids, tracks); return who && !f.people.some((u) => u.id === who.id) ? { ...f, people: [...f.people, who] } : f }
+  if (handle && !who) return with_([])
+  const at = and(track !== undefined && sql`l.track_id = ${track}`, cls !== undefined && sql`l.vehicle_class = ${cls}`, weather !== undefined && sql`l.conditions = ${weather}`), few = (s: Sql) => c.all<{ id: string }>(s).then((l) => l.map((x) => x.id))
+  const them = new Sql('l.author_id', []), seen = sql`(l.author_id = ${c.who} OR ${unblocked(c, them)})`
+  // The boards somebody was on last, each with every driver's best there.
+  if (boards) return with_(await few(sql`WITH new AS (SELECT l.track_id AS t, l.vehicle_class AS k, l.conditions AS w, l.created_at AS at FROM laps l WHERE ${and(at, ranks())} ORDER BY l.created_at DESC LIMIT 300),
+    of AS (SELECT t, k, w FROM new GROUP BY t, k, w ORDER BY MAX(at) DESC LIMIT ${boards}),
+    r AS (SELECT l.id, ROW_NUMBER() OVER (PARTITION BY l.track_id, l.vehicle_class, l.conditions, l.author_id ORDER BY l.lap_time_s, l.created_at) AS n, l.track_id AS t, l.vehicle_class AS k, l.conditions AS w, l.lap_time_s AS s
+      FROM of JOIN laps l ON l.track_id = of.t AND l.vehicle_class = of.k AND l.conditions = of.w WHERE ${and(ranks(), seen, unmuted(c, them))})
+    SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY t, k, w ORDER BY s) AS m FROM r WHERE n = 1) WHERE m <= 30 LIMIT ${LAPS}`))
+  if (best) return with_(await few(sql`SELECT id FROM (SELECT l.id, l.lap_time_s, l.created_at, ROW_NUMBER() OVER (PARTITION BY l.author_id ORDER BY l.lap_time_s, l.created_at) AS n FROM laps l WHERE ${and(at, ranks(), seen)}) WHERE n = 1 ORDER BY lap_time_s, created_at LIMIT ${best}`))
+  if (text) {
+    // Not LIKE: D1 takes 50 bytes of a pattern and no more.
+    const has = (col: string) => sql`instr(LOWER(${new Sql(col, [])}), LOWER(${text})) > 0`
+    return with_(await few(sql`SELECT x.id FROM (SELECT l.id, l.caption, l.track_id, l.author_id, l.vehicle_class, l.conditions, l.created_at FROM laps l WHERE ${and(at, seesLap(c), unmuted(c, them))} ORDER BY l.created_at DESC LIMIT ${BACK}) x JOIN tracks t ON t.id = x.track_id JOIN users u ON u.id = x.author_id
+      WHERE ${has('x.caption')} OR ${has('t.name')} OR ${has('u.name')} OR ${has('x.vehicle_class')} OR ${has('x.conditions')} ORDER BY x.created_at DESC LIMIT 60`))
+  }
+  const about = and(at, seesLap(c), author !== undefined && sql`l.author_id = ${author}`, club !== undefined && sql`(l.author_id IN (SELECT user_id FROM club_members WHERE club_id = ${club} AND left_at IS NULL AND EXISTS (SELECT 1 FROM clubs WHERE id = ${club} AND hidden_at IS NULL)) OR l.kept_by = ${c.who})`)
+  // Of a board the quickest, of anything else the newest.
+  return with_(await few(sql`SELECT l.id FROM laps l WHERE ${about} ORDER BY ${new Sql(track && cls && !author ? 'l.lap_time_s, l.created_at' : 'l.created_at DESC', [])} LIMIT ${LAPS}`))
+}
+
+/** What a driver's badges need that their own laps do not say (web/online/badges.ts): the tracks where nobody was on more days of the last 90, how many drivers they
+ *  left a note with; for oneself the corners marked as tried. */
+async function badges(c: Ctx, handle: unknown) {
+  const who = typeof handle === 'string' ? await personAt(c, handle) : null
+  if (!who) return { regularAt: [], noted: 0, tried: [] }
+  const from = c.now - 90 * 864e5, day = new Sql('CAST(l.created_at / 86400000 AS INTEGER)', [])
+  const [at, noted, tried] = await Promise.all([
+    c.all<{ t: string }>(sql`WITH d AS (SELECT l.track_id AS t, l.author_id AS a, COUNT(DISTINCT ${day}) AS n FROM laps l WHERE l.track_id IN (SELECT track_id FROM laps WHERE author_id = ${who.id} AND created_at > ${from}) AND l.created_at > ${from} AND ${ranks()} GROUP BY t, a)
+      SELECT t FROM d WHERE a = ${who.id} AND n > 1 AND NOT EXISTS (SELECT 1 FROM d e WHERE e.t = d.t AND e.n > d.n)`),
+    c.one<{ n: number }>(sql`SELECT COUNT(DISTINCT l.author_id) AS n FROM comments m JOIN laps l ON l.id = m.lap_id WHERE m.author_id = ${who.id} AND m.at_m IS NOT NULL AND m.gone_at IS NULL AND m.hidden_at IS NULL AND l.author_id <> ${who.id} AND ${seesLap(c)}`),
+    who.id === c.who ? c.all<{ lap: string; corners: string; at: number }>(sql`SELECT lap_id AS lap, corners, at FROM tried WHERE user_id = ${c.who} ORDER BY at DESC LIMIT 12`) : [],
+  ])
+  return { regularAt: at.map((x) => x.t), noted: noted?.n ?? 0, tried: tried.map((t) => ({ lap: t.lap, at: t.at, corners: JSON.parse(t.corners) as unknown })) }
+}
+
+// ---- the page's own records, on every device ----------------------------------------------------------------------
+
+/** Those that came at or after a place in time, oldest first; `next` while there are more, then `from`: where to ask on from later. A little is told twice, for
+ *  two that come at once may be written in the other order; the page takes the later of two all the same. */
+async function since(c: Ctx, cursor: unknown): Promise<{ records: KeptRecord[]; next: string | null; from: string | null }> {
+  const { id } = need(c)
+  if (cursor !== undefined && cursor !== null && typeof cursor !== 'string') throw no('That page is not there.')
+  const at = cursorIn(cursor as string | null, 3) ?? [0, '', '']
+  // By size: a page of them fits in an answer however long they are.
+  const rows = await c.all<{ c: string; id: string; v: string | null; at: number; got_at: number }>(sql`SELECT * FROM (SELECT c, id, v, at, got_at, SUM(COALESCE(LENGTH(v), 0) + 100) OVER (ORDER BY got_at, c, id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS had FROM
+    (SELECT * FROM kept WHERE user_id = ${id} AND (got_at, c, id) > (${at[0]}, ${at[1]}, ${at[2]}) ORDER BY got_at, c, id LIMIT 201)) WHERE COALESCE(had, 0) < 1500000 LIMIT 201`)
+  const on = rows.slice(0, 200), last = on.at(-1), left = !!last && !!(await c.one(sql`SELECT 1 FROM kept WHERE user_id = ${id} AND (got_at, c, id) > (${last.got_at}, ${last.c}, ${last.id}) LIMIT 1`))
+  return { records: on.map((r) => ({ c: r.c, id: r.id, v: r.v === null ? null : JSON.parse(r.v) as unknown, at: r.at })), next: left ? cursorOf(last!.got_at, last!.c, last!.id) : null, from: left ? null : cursorOf(c.now - 10_000, '', '') }
+}
+
+/** What was never here is not noted as taken away: such notes take no room, and there would be no end to them. The later of two wins, by when it was written; a clock that runs ahead is held to now. All of them, or none when there is no room. */
+async function put(c: Ctx, all: unknown): Promise<void> {
+  const { id } = need(c)
+  if (!Array.isArray(all) || all.length > BATCH) throw no('That could not be read.')
+  if (!all.length) return
+  await limit(c, 'kept', 240, 6e4)
+  const rows = new Map<string, { c: string; id: string; v: string | null; at: number }>()
+  for (const r of all as (Partial<KeptRecord> | null)[]) {
+    if (!r || typeof r !== 'object' || typeof r.c !== 'string' || !isKept(r.c) || typeof r.id !== 'string' || !r.id || r.id.length > 400 || typeof r.at !== 'number' || !Number.isFinite(r.at) || r.at < 0) throw no('That is no record.')
+    const gone = r.v === null || r.v === undefined
+    if (!gone && (typeof r.v !== 'object' || (r.v as { id?: unknown }).id !== r.id)) throw no('That is no record.')
+    const v = gone ? null : JSON.stringify(r.v), key = `${r.c} ${r.id}`, was = rows.get(key)
+    if (v !== null && size(v) > RECORD_MOST) throw no('That is too large to be kept.')
+    if (!was || was.at < r.at) rows.set(key, { c: r.c, id: r.id, v, at: Math.min(Math.round(r.at), c.now) })
+  }
+  const asked = JSON.stringify([...rows.values()])
+  if (size(asked) > 1_900_000) throw no('That is too much at once.')
+  const bytes = [...rows.values()].reduce((n, r) => n + (r.v === null ? 0 : size(r.v)), 0), them = sql`(SELECT value ->> 'c' AS c, value ->> 'id' AS id, value ->> 'v' AS v, value ->> 'at' AS at FROM json_each(${asked}))`
+  const room = sql`(SELECT COALESCE(SUM(LENGTH(CAST(k.v AS BLOB))), 0) <= ${PERSON_MOST - bytes} AND COUNT(*) <= ${RECORDS_MOST - rows.size} FROM kept k WHERE k.user_id = ${id} AND NOT EXISTS (SELECT 1 FROM ${them} t WHERE t.c = k.c AND t.id = k.id))`
+  const n = await c.run(sql`INSERT INTO kept (user_id, c, id, v, at, got_at) SELECT ${id}, x.c, x.id, x.v, x.at, ${c.now} FROM ${them} x WHERE ${bytes ? room : sql`1`}
+    AND (x.v IS NOT NULL OR EXISTS (SELECT 1 FROM kept k WHERE k.user_id = ${id} AND k.c = x.c AND k.id = x.id)) ON CONFLICT (user_id, c, id) DO UPDATE SET v = excluded.v, at = excluded.at, got_at = excluded.got_at WHERE excluded.at > kept.at`)
+  if (n) tell(c, [id], { names: ['kept'] })
+  else if (bytes && !(await c.one<{ is: number }>(sql`SELECT ${room} AS "is"`))?.is) throw no('There is no more room for your notes here.')
+}
+const size = (s: string): number => new TextEncoder().encode(s).length
+
+export const more = {
+  circle: {
+    reader, lapsAt, badges,
+    /** Laps by id, whole; what is not there or not theirs is left out. */
+    lapsOf: async (c, ids: unknown) => [...(await lapsBy(c, idsIn(ids, IDS))).values()],
+  },
+  kept: { since, put },
+} satisfies Record<string, Table>
+
+/** What falls due with time (cron.ts). */
+export const due: ((c: Ctx) => Promise<unknown>)[] = [
+  // Whoever was away for longer than this brings back what was taken away meanwhile.
+  (c) => c.run(sql`DELETE FROM kept WHERE v IS NULL AND got_at < ${c.now - 365 * 864e5}`),
+]

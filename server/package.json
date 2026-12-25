@@ -1,0 +1,19 @@
+{
+  "name": "pacer-server",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "tsc --noEmit",
+    "try": "node scripts/try.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251201.0",
+    "typescript": "^5.9.0",
+    "wrangler": "^4.60.0"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "^14.2.1"
+  }
+}

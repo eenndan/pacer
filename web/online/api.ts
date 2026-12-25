@@ -1,0 +1,44 @@
+// Stands in for src/social/api.ts in the online build: `SocialApi` asked of the server.
+import { SocialError, type LapFiles, type SharedLap, type SocialApi } from '../src/social/contracts'
+import { tellGone } from '../src/social/gone'
+import { listen } from './live'
+import { onWho, setWho } from './seen'
+import { ask } from './wire'
+
+/** After these another person reads, or the same one sees less: what the pages keep is asked for again. */
+const ANEW = /^(signIn|signOut|updateMe|mute|block|follow|setVisibility|remove|removeAll)$/
+const send = () => import('./send')
+/** A file by its address, whole. */
+async function bytes(url: string): Promise<Blob> {
+  const b = await fetch(url).then((r) => (r.ok ? r.blob() : null), () => null)
+  if (!b) throw new SocialError('unavailable', "The video didn't come. Try again in a moment.")
+  return b
+}
+/** The lap as a file wants it: the server answers with where its clip and picture are, and the page needs them themselves. */
+async function exportPost(...args: Parameters<SocialApi['exportPost']>): Promise<{ lap: SharedLap } & LapFiles> {
+  const { lap, clip, poster } = await ask<{ lap: SharedLap; clip?: string; poster?: string }>('social/exportPost', args)
+  return { lap, ...(clip ? { clip: await bytes(clip) } : {}), ...(poster ? { poster: await bytes(poster) } : {}) }
+}
+export const api = new Proxy({} as SocialApi, {
+  get: (_, name) => (name === 'exportPost' ? exportPost : typeof name === 'string' && name !== 'then' ? async (...args: unknown[]) => {
+    if (name === 'setMedia') return (await send()).setMedia(...args as Parameters<SocialApi['setMedia']>)
+    const v = await ask(`social/${name}`, args)
+    if (name === 'remove' || name === 'removeAll') void send().then((m) => m.gone(name === 'remove' ? args[0] as string : null))
+    if (name === 'remove') tellGone((lap) => lap.id === args[0], true)
+    else if (ANEW.test(name)) tellGone((_lap, from) => !!from, true)
+    if (name === 'signOut') return clean('#/me')
+    return v
+  } : undefined),
+})
+/** Nobody is signed in any more: the page begins anew, so that nothing it held of that person is left in it. It never answers. */
+export function clean(hash: string): Promise<never> {
+  setWho('')
+  location.hash = hash
+  location.reload()
+  return new Promise(() => {})
+}
+listen()
+// Once the page is there: what was not sent goes on, and laps this browser has from before are offered.
+const later = (): void => void setTimeout(() => { void send().then((m) => m.resume()); void import('./bringing').then((m) => m.offer()) }, 3000)
+later()
+onWho((id) => { if (id) later() })

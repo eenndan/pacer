@@ -11,12 +11,16 @@ import { SHAPES, session, writeAsOf } from './shapes'
 import { agree, draftOf, ids, lapsOf, ok, refused, same, secs, sharing, twoOthers } from './suite'
 import type { Target } from './targets'
 
-/** `first` begins and has read `store`; `second` runs to its end; then `first` goes on. */
-async function between<T>(target: Target, first: () => Promise<T>, second: () => Promise<unknown>, store?: string): Promise<{ value?: T; error?: unknown }> {
-  const h = target.hold!(store), a = first().then((value) => ({ value }), (error: unknown) => ({ error }))
-  if (await Promise.race([h.reached.then(() => false), a.then(() => true)])) h.go()   // it was done before the other one began
-  await second()
-  h.go()
+/** `first` begins and has read `store`; `second` runs to its end; then `first` goes on. The hold takes the next look into the store, whoever's it is: if
+ *  `first` ends in spite of it, another one was held, both went their own way and nothing was tested (WEB-350: a look the app takes 2.5 s after its first
+ *  laps, once a machine was that slow). `whole`: `first` reads and writes in one change, which nothing can come into; held only if it ever looks before it. */
+async function between<T>(target: Target, first: () => Promise<T>, second: () => Promise<unknown>, store?: string, whole = false): Promise<{ value?: T; error?: unknown }> {
+  const h = target.hold!(store)
+  let over = false
+  const a = first().then((value) => ({ value }), (error: unknown) => ({ error })).finally(() => { over = true })
+  const held = await Promise.race([h.reached.then(() => true), a.then(() => false)]), loose = () => { if (!whole && over) throw new Error(held ? 'the client that was to wait did not: another look into the store was held' : 'the client that was to wait never looked into the store') }
+  if (!held) h.go()   // it was done before the other one began
+  try { await second() } finally { h.go(); loose() }   // `loose` first of all: what went wrong because of it says less
   return a
 }
 const fine = <T>(r: { value?: T; error?: unknown }): T => { if (r.error) throw r.error; return r.value as T }
@@ -195,18 +199,18 @@ export const twoClients: Record<string, Run> = {
     const { sessions, library, mine } = target.own, s = recording('GX01', [50, 49]), id = sessions.sessionId(s.key, file(s)[0]!.file), rec = async (k = id) => (await target.records!())[`sessions ${k}`] as { title?: string; lineMode?: string; sectorLines?: unknown[] } | undefined
     const open = (r = s) => sessions.remember(r, file(r), {})
     await open()
-    fine(await between(target, () => open(), () => library.rename(id, 'A name'), 'sessions'))
+    fine(await between(target, () => open(), () => library.rename(id, 'A name'), 'sessions', true))
     same((await rec())?.title, 'A name', 'a name given while it was opened again')
-    fine(await between(target, () => sessions.saveLines({ ...s, sectorLines: [[0, 0, 1, 1]] }, file(s)), () => library.rename(id, 'Another'), 'sessions'))
-    fine(await between(target, () => sessions.saveLineMode({ ...s, lineMode: 'delta' }, file(s)), () => library.rename(id, 'A third'), 'sessions'))
+    fine(await between(target, () => sessions.saveLines({ ...s, sectorLines: [[0, 0, 1, 1]] }, file(s)), () => library.rename(id, 'Another'), 'sessions', true))
+    fine(await between(target, () => sessions.saveLineMode({ ...s, lineMode: 'delta' }, file(s)), () => library.rename(id, 'A third'), 'sessions', true))
     same([(await rec())?.title, (await rec())?.lineMode, (await rec())?.sectorLines?.length], ['A third', 'delta', 1], 'lines, a mode and two names')
     // Taken out in the library as its lines are saved: it stays out.
-    fine(await between(target, () => sessions.saveLines({ ...s, sectorLines: [] }, file(s)), async () => library.remove((await sessions.listSessions())[0]!), 'sessions'))
+    fine(await between(target, () => sessions.saveLines({ ...s, sectorLines: [] }, file(s)), async () => library.remove((await sessions.listSessions())[0]!), 'sessions', true))
     same(Object.keys(await target.records()).filter((k) => k.endsWith(id)), [], 'a recording taken out')
     // Undo brings back what was there when it went.
     await open()
     let there = false     // whether there was still something to name
-    const [r] = await sessions.listSessions(), gone = fine(await between(target, () => library.remove(r!), async () => { there = !!(await rec()); await library.rename(id, 'At the last') }, 'sessions'))
+    const [r] = await sessions.listSessions(), gone = fine(await between(target, () => library.remove(r!), async () => { there = !!(await rec()); await library.rename(id, 'At the last') }, 'sessions', true))
     await library.putBack(gone)
     const now = await target.records()
     same([(await rec())?.title, `cache ${id}` in now], [there ? 'At the last' : undefined, true], 'a recording brought back')

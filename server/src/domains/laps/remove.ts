@@ -1,0 +1,77 @@
+// What goes for good, with everything that hangs on it: at once or not at all. The files are only let go here; the clean-up takes the bytes (cron.ts).
+import { need, type Ctx } from '../../ctx'
+import { tell } from '../../live'
+import { unsayLap } from '../../news'
+import { recountComments } from '../people/comments'
+import { list, sql, Sql } from '../../sql'
+import { atOf, ownLap, type OwnRow } from './own'
+import { told } from './told'
+
+/** Whose pages may show the lap: who follows its author, and who did something about it. Asked before it goes. `closed`: only those who may not see it once it is for followers. */
+export async function shownTo(c: Ctx, id: string, closed = false): Promise<string[]> {
+  const rows = await c.all<{ who: string }>(sql`SELECT DISTINCT who FROM (SELECT by_id AS who FROM marks WHERE what IN ('lap-like', 'lap-save') AND of_id = ${id} UNION ALL SELECT author_id FROM comments WHERE lap_id = ${id}
+    UNION ALL SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who}) ${closed ? sql`WHERE who NOT IN (SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who})` : sql``} LIMIT 200`)
+  return [...rows.map((r) => r.who), c.who]
+}
+const gone = (what: string, of: Sql): Sql => sql`DELETE FROM marks WHERE what = ${what} AND of_id IN (${of})`
+const quiet = (of: Sql): Sql => sql`UPDATE blobs SET used_by = NULL, at = 0 WHERE key IN (${of})`
+/** All that no foreign key takes along, for the laps `ids`; then the laps, and with them their data, comments, comparisons and requests for a review. */
+export function without(ids: readonly string[]): Sql[] {
+  const laps = list(ids), said = sql`SELECT id FROM comments WHERE lap_id IN ${laps}`, compared = sql`SELECT id FROM analyses WHERE a_id IN ${laps} UNION SELECT id FROM analyses WHERE b_id IN ${laps}`
+  const looked = sql`SELECT v.id FROM reviews v JOIN review_asks k ON k.id = v.ask_id WHERE k.lap_id IN ${laps}`
+  return [
+    quiet(sql`SELECT value FROM laps l, json_each(json_array(l.clip_key, l.poster_key, l.tele_key)) WHERE l.id IN ${laps} AND value IS NOT NULL
+      UNION SELECT sound_key FROM analyses WHERE sound_key IS NOT NULL AND id IN (${compared}) UNION SELECT sound_key FROM reviews WHERE sound_key IS NOT NULL AND id IN (${looked})`),
+    gone('lap-like', laps), gone('lap-save', laps), gone('comment-like', said), gone('analysis-like', compared), gone('review-helped', looked),
+    sql`DELETE FROM reactions WHERE of_id IN (SELECT 'comment:' || id FROM comments WHERE lap_id IN ${laps})`,
+    sql`DELETE FROM reactions WHERE (of_id, by_id) IN (SELECT r.of_id, r.by_id FROM json_each(${JSON.stringify(ids)}) j CROSS JOIN reactions r ON r.of_id >= 'place:' || j.value || ':' AND r.of_id < 'place:' || j.value || ';')`,
+    unsayLap(ids),
+    // These outlive the lap: a goal keeps its time, a request its question.
+    sql`UPDATE goals SET lap_id = NULL WHERE lap_id IN ${laps}`, sql`UPDATE review_asks SET vs_id = NULL WHERE vs_id IN ${laps}`,
+    sql`DELETE FROM laps WHERE id IN ${laps}`,
+  ]
+}
+
+export async function remove(c: Ctx, postId: string): Promise<void> {
+  const r = await ownLap(c, postId, 'Only its author can delete a lap.', true), who = r.kept_by ? [c.who] : await shownTo(c, r.id)
+  await c.batch([...without([r.id]), ...(r.kept_by ? [] : told(c, atOf(r)))])
+  tell(c, who, { names: ['activity'], gone: { all: [r.id] } })
+}
+
+/** Everything the reader shared or said, for good (WEB-111): their laps, comments, comparisons, stories, reviews, duels, messages, and the tracks they added where nobody else has anything. Their profile, likes of laps, follows, goals, shelf, and
+ *  what others sent them in files stay. */
+export async function removeAll(c: Ctx): Promise<{ laps: number; comments: number }> {
+  need(c)
+  const me = c.who, own = await c.all<OwnRow>(sql`SELECT * FROM laps WHERE author_id = ${me} AND kept_by IS NULL ORDER BY created_at, id`), ids = own.map((r) => r.id)
+  const said = sql`SELECT id FROM comments WHERE author_id = ${me} UNION SELECT id FROM comments WHERE reply_to IN (SELECT id FROM comments WHERE author_id = ${me})`, compared = sql`SELECT id FROM analyses WHERE author_id = ${me}`
+  const looked = sql`SELECT id FROM reviews WHERE by_id = ${me} UNION SELECT v.id FROM reviews v JOIN review_asks k ON k.id = v.ask_id WHERE k.by_id = ${me}`, stories = sql`SELECT 'story:' || id FROM stories WHERE by_id = ${me}`
+  const [n, under, on, who] = await Promise.all([
+    c.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM comments WHERE author_id = ${me} AND gone_at IS NULL`), c.all<{ id: string }>(sql`SELECT DISTINCT lap_id AS id FROM comments WHERE author_id = ${me}`),
+    c.all<{ id: string }>(sql`SELECT DISTINCT analysis_id AS id FROM analysis_comments WHERE author_id = ${me}`), c.all<{ id: string }>(sql`SELECT by_id AS id FROM ties WHERE kind = 'follow' AND to_id = ${me} LIMIT 200`),
+  ])
+  // Of each class at each track the first lap: the record's history is told anew from there on.
+  const first = new Map<string, OwnRow>()
+  for (const r of own) { const k = `${r.track_id}|${r.vehicle_class}`; if (!first.has(k)) first.set(k, r) }
+  const empty = sql`SELECT t.id FROM tracks t WHERE t.added_by = ${me} AND NOT EXISTS (SELECT 1 FROM laps WHERE track_id = t.id) AND NOT EXISTS (SELECT 1 FROM goals WHERE track_id = t.id AND user_id <> ${me})
+    AND NOT EXISTS (SELECT 1 FROM challenges WHERE track_id = t.id AND made_by IS NOT ${me}) AND NOT EXISTS (SELECT 1 FROM duels WHERE track_id = t.id)`
+  await c.batch([
+    ...without(ids),
+    quiet(sql`SELECT sound_key FROM analyses WHERE author_id = ${me} AND sound_key IS NOT NULL UNION SELECT sound_key FROM reviews WHERE id IN (${looked}) AND sound_key IS NOT NULL UNION SELECT sound_key FROM messages WHERE by_id = ${me} AND sound_key IS NOT NULL`),
+    gone('comment-like', said), gone('analysis-like', compared), gone('review-helped', looked),
+    sql`DELETE FROM marks WHERE by_id = ${me} AND what IN ('review-helped', 'note-done')`,
+    sql`DELETE FROM reactions WHERE of_id IN (SELECT 'comment:' || id FROM (${said})) OR of_id IN (SELECT 'message:' || id FROM messages WHERE by_id = ${me}) OR of_id IN (${stories}) OR by_id = ${me}`,
+    sql`DELETE FROM comments WHERE author_id = ${me}`,
+    recountComments(sql`id IN ${list(under.map((x) => x.id))}`),
+    sql`DELETE FROM analysis_comments WHERE author_id = ${me}`,
+    sql`UPDATE analyses SET comments = (SELECT COUNT(*) FROM analysis_comments x WHERE x.analysis_id = analyses.id) WHERE id IN ${list(on.map((x) => x.id))}`,
+    sql`DELETE FROM analyses WHERE author_id = ${me}`, sql`DELETE FROM review_asks WHERE by_id = ${me}`, sql`DELETE FROM reviews WHERE by_id = ${me}`,
+    sql`DELETE FROM stories WHERE by_id = ${me}`, sql`DELETE FROM highlights WHERE by_id = ${me}`, sql`DELETE FROM collections WHERE owner_id = ${me}`,
+    sql`DELETE FROM duels WHERE from_id = ${me}`, sql`DELETE FROM duel_words WHERE by_id = ${me}`, sql`DELETE FROM messages WHERE by_id = ${me}`,
+    // What others were told of all this; who follows and who likes stays so.
+    sql`DELETE FROM news WHERE who_id = ${me} AND user_id <> ${me} AND kind NOT IN ('follow', 'like')`,
+    ...[...first.values()].flatMap((r) => told(c, atOf(r))),
+    sql`DELETE FROM goals WHERE user_id = ${me} AND track_id IN (${empty})`, sql`DELETE FROM challenges WHERE made_by = ${me} AND track_id IN (${empty})`, sql`DELETE FROM tracks WHERE id IN (${empty})`,
+  ])
+  tell(c, [me, ...who.map((x) => x.id)], { names: ['activity', 'stories', 'messages'], gone: { all: ids.slice(0, 2000) } })
+  return { laps: ids.length, comments: n?.n ?? 0 }
+}

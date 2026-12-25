@@ -49,7 +49,7 @@ export default function Activity() {
     void more(null).then(rest)
     people(8).then(setNear, () => {})
     reader().then((r) => { meet(r); setMine(new Set(r.people.filter((u) => r.follows(r.id, u.id)).map((u) => u.id))) }, () => {})
-    return onKept((names) => { if (names.includes('~scenes')) { void more(null); void rest() } })
+    return onKept((names) => { if (names.includes(import.meta.env.VITE_ONLINE ? 'activity' : '~scenes')) { void more(null); void rest() } })
   }, [])
   useLayoutEffect(() => onGone((gone, here) => { set((was) => was && spared(was, gone, 'feed')!); if (!here) void more(null) }), [])
 
@@ -62,7 +62,7 @@ export default function Activity() {
   useEffect(() => { if (ids) lapsOf(ids.split(' ')).then(setLaps, () => {}) }, [ids])
 
   // Each invented thing says so in its own row, and what a real person did stands before them all (WEB-308).
-  const made = (i: ActivityItem): boolean => !!i.sample || (!byFile(i.who) && !!r?.sample(i.who.id)), real = (i: ActivityItem): boolean => byFile(i.who)
+  const made = (i: ActivityItem): boolean => !import.meta.env.VITE_ONLINE && (!!i.sample || (!byFile(i.who) && !!r?.sample(i.who.id))), real = (i: ActivityItem): boolean => byFile(i.who)
   const now = Date.now(), midnight = new Date(now).setHours(0, 0, 0, 0)
   const groups = useMemo(() => {
     const shown = (all ?? []).filter((i) => LOOKS[i.kind] && (shelf === 'all' || LOOKS[i.kind]!.shelf === shelf)), friends = shown.filter(real), rest = shown.filter((i) => !real(i))

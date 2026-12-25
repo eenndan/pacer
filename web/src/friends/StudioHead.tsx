@@ -8,7 +8,7 @@ import { isLevel, lapLevel } from '../compare/level'
 import type { Slot, Studio } from '../compare/store'
 import { useStudio } from '../compare/store'
 import { myBestBeside } from '../compare/storeLaps'
-import { attachOf, post as compose } from '../compare/Tray'
+import { attachOf, post as compose } from '../compare/attachOf'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
@@ -16,7 +16,8 @@ import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { addVideoFor, expect } from './awaited'
 import Asked from './Asked'
-import { Doubtful, NotedLine, bySeconds, dayOf } from './bits'
+import { Doubtful, bySeconds, dayOf } from './bits'
+import { NotedLine } from './NotedLine'
 import { FRIENDS, lapBefore, letterOf, noteSeen, sentLaps, visits, type FriendLap } from './letters'
 import { saySent, wentWords } from './went'
 import { talksOver } from './talks'
@@ -69,7 +70,7 @@ function FriendHead({ st }: { st: Studio }) {
     : asks ? <><button type="button" class="k-btn primary" onClick={yes}><Icon name="check" size={20} />Yes, sent</button><button type="button" class="k-btn" onClick={answer}><Icon name="file-arrow-up" size={20} />Make the file again</button></>
     : better ? <><a class="k-btn primary" href={to.compare(f.lap.id, better.key)}><Icon name="arrows-left-right" size={20} />Answer with my {lapTime(better.post.lapTimeS)}</a>{write}</>
     : ahead && write ? <>{write}{add('Add my next video', false)}</> : <>{add('Add my next video')}{write}</>
-  const title = before ? (last ? <>{name} is back: {bySeconds(f.lap, before.lap)}</> : `Two of ${name}'s laps`) : back ? `${name} answered your lap` : settled ? wentWords(name, f.out) : `${name} sent you this lap`
+  const title = before ? (last ? <>{name} is back: {bySeconds(f.lap, before.lap)}</> : `Two of ${name}'s laps`) : back ? `${name} answered your lap` : settled ? wentWords(name, f.out) : k?.answers ? `${name} answered your lap` : `${name} sent you this lap`
   return (
     <header class="fh">
       <a class="fh-face" href={to.user(author.handle)} aria-label={name}><Avatar user={author} size={48} ring="new" /></a>

@@ -1,0 +1,23 @@
+// `npm run try`: against a running server (PACER_SERVER), every scripts/try/<part>.mjs, all but one at once, and which questions nobody answers yet.
+import { readdirSync, readFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { as, BASE } from './client.mjs'
+import { stateOf } from './state.mjs'
+
+const here = new URL('.', import.meta.url).pathname, asked = process.argv.slice(2)
+const src = readFileSync(`${here}../src/methods.ts`, 'utf8').replace(/ as const/g, '').replace(/export const (\w+)/g, 'out.$1'), out = {}
+new Function('out', src)(out)
+const nobody = await as(), paths = [...Object.keys(out.SOCIAL).map((m) => `social/${m}`), ...[['community', out.COMMUNITY], ['more', out.MORE]].flatMap(([k, g]) => Object.entries(g).flatMap(([a, t]) => Object.keys(t).map((m) => `${k}/${a}/${m}`)))]
+const missing = (await Promise.all(paths.map(async (p) => ((await nobody.raw(p)).error?.message === 'There is no such question.' ? p : null)))).filter(Boolean)
+console.log(`${paths.length - missing.length} of ${paths.length} questions are answered${missing.length ? `; not yet: ${missing.join(' ')}` : ''}`)
+// Staff are made on the disk alone, so for the checks of what they do too.
+await as('ties_staff')
+const made = spawnSync(process.execPath, [`${here}staff.mjs`, 'ties_staff', '--state', stateOf(BASE)], { encoding: 'utf8' })
+if (made.status) { console.error(`${made.stderr}Which state is the server at ${BASE} on? PACER_STATE=<folder>`); process.exit(1) }
+const files = readdirSync(`${here}try`).filter((f) => f.endsWith('.mjs') && (!asked.length || asked.some((a) => f.includes(a))))
+const run = (f) => new Promise((ok) => { const p = spawn(process.execPath, [`${here}try/${f}`], { stdio: ['ignore', 'pipe', 'pipe'] }); let o = ''; p.stdout.on('data', (b) => (o += b)); p.stderr.on('data', (b) => (o += b)); p.on('exit', (c) => { console.log(c ? `== ${f} FAILED\n${o}` : `ok ${f} (${o.split('\n').filter((l) => l.startsWith('ok')).length} checks)`); ok(c) }) })
+// This one holds the whole store against the page's own functions, so nobody may add to it meanwhile: by itself, first.
+const alone = files.filter((f) => f === 'feeds.mjs'), bad = []
+for (const f of alone) bad.push(await run(f))
+bad.push(...await Promise.all(files.filter((f) => !alone.includes(f)).map(run)))
+process.exit(bad.some(Boolean) ? 1 : 0)

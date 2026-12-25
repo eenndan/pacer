@@ -1,0 +1,49 @@
+// What a lap does to others' Activity: a record or a best that was beaten, a goal reached (strive.ts, items.ts have the rules). Laid down when the lap comes, and
+// set right when it goes, is opened, closed, hidden or put into another class.
+import type { Ctx } from '../../ctx'
+import { ranks } from '../../see'
+import { sql, Sql } from '../../sql'
+import { moved } from '../moved'
+
+/** Where a lap stands, or stood. `track`: its id, also as SQL. */
+export interface LapAt { id: string; author: string; track: string | Sql; vehicleClass: string; at: number }
+
+const R = (l: string): Sql => ranks(l)
+const free = (a: string, b: string): Sql => new Sql(`NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND ((x.by_id = ${a} AND x.to_id = ${b}) OR (x.by_id = ${b} AND x.to_id = ${a})))`, [])
+
+/** Pieces for a batch, after the one that changes the lap: its row says how it is now, or is gone. Of a lap put into another class: for both. */
+export function told(c: Ctx, p: LapAt): Sql[] {
+  const there = (l: string): Sql => sql`${new Sql(`${l}.track_id`, [])} = ${p.track} AND ${new Sql(`${l}.vehicle_class`, [])} = ${p.vehicleClass} AND ${R(l)}`
+  const its = sql`user_id = ${p.author} AND track_id = ${p.track} AND vehicle_class = ${p.vehicleClass}`
+  return [
+    sql`DELETE FROM news WHERE kind IN ('beaten', 'rival') AND (json_extract(data, '$.lap') = ${p.id} OR json_extract(data, '$.by') = ${p.id})`,
+    // The record's history from this lap on: the lap that stood before it, and those since.
+    sql`DELETE FROM news WHERE kind = 'beaten' AND json_extract(data, '$.lap') IN (SELECT l.id FROM laps l WHERE ${there('l')} AND l.created_at >= ${p.at} AND l.id <> ${p.id})`,
+    sql`WITH here AS (
+        SELECT l.id, l.author_id, l.lap_time_s, l.created_at FROM laps l WHERE ${there('l')} AND l.created_at >= ${p.at} AND NOT (l.created_at = ${p.at} AND l.id < ${p.id})
+        UNION ALL SELECT * FROM (SELECT l.id, l.author_id, l.lap_time_s, l.created_at FROM laps l WHERE ${there('l')} AND (l.created_at < ${p.at} OR (l.created_at = ${p.at} AND l.id < ${p.id})) ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1)),
+      run AS (SELECT *, MIN(lap_time_s) OVER (ORDER BY created_at, id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS was FROM here),
+      steps AS (SELECT *, LAG(id) OVER w AS prev, LAG(author_id) OVER w AS whose FROM run WHERE was IS NULL OR lap_time_s < was WINDOW w AS (ORDER BY created_at, id))
+      INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT whose, 'beaten', author_id, created_at, 'beaten:' || prev, json_object('lap', prev, 'by', id) FROM steps
+      WHERE prev IS NOT NULL AND whose <> author_id AND ${free('whose', 'author_id')} ON CONFLICT (user_id, key) DO UPDATE SET who_id = excluded.who_id, at = excluded.at, data = excluded.data`,
+    // Whoever pinned its author, once this one is the first ahead of their best; not where it took their record, which is told already.
+    sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT t.by_id, 'rival', p.author_id, p.created_at, 'rival:' || p.id, json_object('lap', m.id, 'by', p.id)
+      FROM laps p JOIN ties t ON t.kind = 'rival' AND t.to_id = p.author_id AND t.at <= p.created_at
+      JOIN laps m ON m.id = (SELECT e.id FROM laps e WHERE e.author_id = t.by_id AND ${there('e')} AND (e.created_at < p.created_at OR (e.created_at = p.created_at AND e.id < p.id)) ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1)
+      WHERE p.id = ${p.id} AND ${there('p')} AND p.lap_time_s < m.lap_time_s
+      AND NOT EXISTS (SELECT 1 FROM laps e WHERE e.author_id = p.author_id AND ${there('e')} AND (e.created_at < p.created_at OR (e.created_at = p.created_at AND e.id < p.id)) AND e.lap_time_s < m.lap_time_s)
+      AND NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'mute' AND x.by_id = t.by_id AND x.to_id = p.author_id) AND ${free('t.by_id', 'p.author_id')}
+      AND NOT EXISTS (SELECT 1 FROM news n WHERE n.user_id = t.by_id AND n.key = 'beaten:' || m.id AND json_extract(n.data, '$.by') = p.id) ON CONFLICT (user_id, key) DO NOTHING`,
+    // The author's goals there, each with the first lap that reached it; whoever may see that lap.
+    sql`DELETE FROM news WHERE user_id = ${p.author} AND key IN (SELECT 'goal:' || id FROM goals WHERE ${its})`,
+    sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT g.user_id, 'goal', g.user_id, p.created_at, 'goal:' || g.id, json_object('lap', p.id, 'goal', g.id, 'targetS', g.target_s)
+      FROM (SELECT * FROM goals WHERE ${its}) g JOIN laps p ON p.id = (SELECT e.id FROM laps e WHERE e.author_id = g.user_id AND e.track_id = g.track_id AND e.vehicle_class = g.vehicle_class
+        AND e.kept_by IS NULL AND e.demo = 0 AND e.gone_at IS NULL AND e.created_at >= g.set_at AND ROUND(e.lap_time_s * 1000) < ROUND(g.target_s * 1000) ORDER BY e.created_at, e.id LIMIT 1) WHERE 1 ON CONFLICT (user_id, key) DO NOTHING`,
+    ...moved.flatMap((f) => f(c, p)),
+  ]
+}
+/** Of each class at each track where this person has a lap their first one: when all of them come or go at once, the records' histories are told anew from there on. */
+export const firsts = async (c: Ctx, author: string): Promise<LapAt[]> => (await c.all<{ id: string; track_id: string; vehicle_class: string; at: number }>(sql`SELECT id, track_id, vehicle_class, MIN(created_at) AS at FROM laps WHERE author_id = ${author} AND kept_by IS NULL GROUP BY track_id, vehicle_class`))
+  .map((r) => ({ id: r.id, author, track: r.track_id, vehicleClass: r.vehicle_class, at: r.at }))
+/** Who has something about this lap in their Activity. */
+export const hears = async (c: Ctx, id: string): Promise<string[]> => (await c.all<{ user_id: string }>(sql`SELECT DISTINCT user_id FROM news WHERE json_extract(data, '$.lap') = ${id} OR json_extract(data, '$.by') = ${id} LIMIT 200`)).map((r) => r.user_id)

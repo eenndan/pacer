@@ -12,7 +12,7 @@ import { to } from './routes'
 /** The sample's track at sundown. */
 export function Dusk() {
   const [post, set] = useState<LapPost | null>(null), url = usePoster(post, '16:9')
-  useEffect(() => { void reader().then((r) => set(r.posts.find((p) => p.track.id === 'marrow-bay' && !p.mine) ?? null)).catch(() => {}) }, [])
+  useEffect(() => { void (import.meta.env.VITE_ONLINE ? import('./taste').then((m) => m.two()).then((p) => set(p?.[1] ?? null)) : reader().then((r) => set(r.posts.find((p) => p.track.id === 'marrow-bay' && !p.mine) ?? null))).catch(() => {}) }, [])
   return <img class={`fst-dusk ${url ? 'on' : ''}`} src={url ?? undefined} alt="" width={1280} height={720} draggable={false} />
 }
 

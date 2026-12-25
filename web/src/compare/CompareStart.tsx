@@ -15,16 +15,20 @@ import { api } from '../social/api'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
 import { useAsync } from '../social/ui'
-import { nameOf } from './CompareStage'
-import { openOne, openTwo, openVideo } from './Picker'
+import { nameOf } from './names'
+import { openOne, openTwo, openVideo } from './pick'
 import { clearest } from '../community/facts'
 import { recents } from './storeLaps'
 import { bestOfEach, friendLaps } from '../friends/letters'
 import { myBestBeside, fromPost } from './storeLaps'
 import { CardLink } from './PickCorner'
+import { soon } from '../kit/soon'
 import Choices from '../friends/Choices'
 import Ways from '../friends/Ways'
 import './CompareStart.css'
+
+/** Where every card here leads. */
+soon(() => import('../pages/ComparePage'))
 
 interface Pair { ref: LapPost; own: LapPost }
 const flat = <T,>(a: readonly (T | null | undefined)[]): T[] => a.filter((x): x is T => x != null)

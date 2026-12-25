@@ -1,0 +1,47 @@
+// `node online/build.mjs`: the app whose pages ask the server, into dist-online/. `npm run build` knows nothing of it: that app stays on this machine.
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { build } from 'vite'
+import { words } from './instead.mjs'
+
+const web = new URL('..', import.meta.url).pathname, here = join(web, 'online')
+const FILES = ['analyses', 'collections', 'duels', 'messages', 'places', 'puzzle', 'reviews', 'stories']
+/** Modules of src/, by what stands in their place here. One that is not written yet leaves the page's own. */
+const INSTEAD = {
+  'social/api.ts': 'api.ts',
+  'community/reader.ts': 'reader.ts',
+  'community/store.ts': 'store.ts',
+  'talk/keep.ts': 'talk.ts',
+  'community/asMe.tsx': 'asMe.tsx',
+  'social/EditProfile.tsx': 'editProfile.tsx',
+  'social/Privacy.tsx': 'privacy.tsx',
+  'community/news.ts': 'news.ts',
+  'badges/load.ts': 'badges.ts',
+  'social/clipState.ts': 'clipState.ts',
+  'social/linkWords.ts': 'linkWords.ts',
+  'social/linkOf.ts': 'linkOf.ts',
+  'friends/names.ts': 'names.ts',
+  'clubs/records.ts': 'clubs.ts',
+  'store/card.ts': 'card.ts',
+  // The store of one browser and its sample.
+  'social/localApi.ts': 'localApi.ts',
+  'community/scenes.ts': 'scenes.ts',
+  'social/sampleEpoch.ts': 'sampleEpoch.ts',
+  'duels/drive.ts': 'drive.ts',
+  'social/inOut.ts': 'inOut.ts',
+  'social/backup.ts': 'backup.ts',
+  'social/BackupSheets.tsx': 'backup.ts',
+  ...Object.fromEntries(FILES.map((f) => [`community/api/${f}.ts`, `community/${f}.ts`])),
+}
+const to = new Map(Object.entries(INSTEAD).filter(([, b]) => existsSync(join(here, b))).map(([a, b]) => [join(web, 'src', a), join(here, b)]))
+const instead = {
+  name: 'pacer-online', enforce: 'pre',
+  async resolveId(id, from) {
+    if (!from || !id.startsWith('.')) return null
+    const real = (await this.resolve(id, from, { skipSelf: true }))?.id
+    // What stands in for a module may itself use the real one; everybody else gets the one that stands in.
+    return to.get(real) === from ? null : to.get(real) ?? null
+  },
+}
+await build({ root: web, configFile: join(web, 'vite.config.ts'), logLevel: 'warn', plugins: [instead, words(web)], define: { 'import.meta.env.VITE_ONLINE': '"1"' }, build: { outDir: 'dist-online', emptyOutDir: true, reportCompressedSize: false } })
+console.log('dist-online is built')

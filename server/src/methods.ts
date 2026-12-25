@@ -1,0 +1,29 @@
+// Every question a page may ask, by who answers it: 'reads' or 'writes'. The page's client (web/online) is made from this too. Plain data: no import.
+export const SOCIAL = {
+  feed: 'reads', search: 'reads', activity: 'reads', unread: 'reads', seen: 'writes', records: 'reads', recordBook: 'reads', tracks: 'reads', trackPages: 'reads', track: 'reads', renameTrack: 'writes', trackLaps: 'reads', leaderboard: 'reads', regulars: 'reads',
+  lapClocks: 'reads', explore: 'reads', user: 'reads', versus: 'reads', progress: 'reads', userLaps: 'reads', follow: 'writes', post: 'reads', telemetry: 'reads', like: 'writes', comments: 'reads', comment: 'writes', editComment: 'writes', deleteComment: 'writes',
+  restoreComment: 'writes', likeComment: 'writes', mentionable: 'reads', save: 'writes', saved: 'reads', lesson: 'reads', tryCorner: 'writes', lessons: 'reads', share: 'writes', setMedia: 'writes', editPost: 'writes', weighed: 'reads', unweigh: 'writes', setVisibility: 'writes',
+  exportPost: 'reads', importPost: 'writes', myLaps: 'reads', remove: 'writes', removeAll: 'writes', mute: 'writes', block: 'writes', rival: 'writes', rivals: 'reads', goals: 'reads', setGoal: 'writes', dropGoal: 'writes', learnFrom: 'reads', standing: 'reads', clubs: 'reads',
+  club: 'reads', makeClub: 'writes', joinClub: 'writes', editClub: 'writes', closeClub: 'writes', challenges: 'reads', challenge: 'reads', makeChallenge: 'writes', editChallenge: 'writes', closeChallenge: 'writes', dropChallenge: 'writes', challengesOf: 'reads', hideGroup: 'writes',
+  hiddenGroups: 'reads', hidden: 'reads', report: 'writes', reports: 'reads', unreport: 'writes', privacy: 'reads', setPrivacy: 'writes', me: 'reads', updateMe: 'writes', signIn: 'writes', signOut: 'writes',
+} as const
+/** By the file in web/src/community/api whose functions they stand for. What is not named there runs in the page, as before. */
+export const COMMUNITY = {
+  analyses: { analysis: 'reads', analyses: 'reads', postAnalysis: 'writes', editAnalysis: 'writes', removeAnalysis: 'writes', likeAnalysis: 'writes', answersTo: 'reads', analysisComments: 'reads', commentAnalysis: 'writes' },
+  collections: { collections: 'reads', collectionOf: 'reads', putCollection: 'writes', removeCollection: 'writes', collect: 'writes' },
+  duels: { duels: 'reads', duel: 'reads', askDuel: 'writes', answerDuel: 'writes', dropDuel: 'writes', grounds: 'reads', duelTalk: 'reads', sayInDuel: 'writes' },
+  messages: { threads: 'reads', thread: 'reads', messages: 'reads', startThread: 'writes', send: 'writes', reactToMessage: 'writes', readThread: 'writes', muteThread: 'writes', leaveThread: 'writes', answerRequest: 'writes', unreadThreads: 'reads', writing: 'reads', typing: 'writes' },
+  places: { placeReactions: 'reads', reactAt: 'writes', commentsAt: 'reads', commentAt: 'writes', reactToComment: 'writes', markAnswered: 'writes' },
+  puzzle: { waiting: 'reads', puzzle: 'reads', guess: 'writes', puzzleDays: 'reads' },
+  reviews: { reviews: 'reads', reviewRequest: 'reads', askReview: 'writes', closeReview: 'writes', sendReview: 'writes', noteDone: 'writes', markHelped: 'writes', helped: 'reads' },
+  stories: { stories: 'reads', story: 'reads', addStory: 'writes', removeStory: 'writes', seenStory: 'writes', reactToStory: 'writes', vote: 'writes', highlights: 'reads', putHighlight: 'writes', removeHighlight: 'writes' },
+} as const
+/** What the pages had no question for: accounts, the reader's circle, records on every device, files, staff. */
+export const MORE = {
+  account: { state: 'reads', sendCode: 'writes', enterCode: 'writes', passkeyOptions: 'writes', addPasskey: 'writes', passkeyChallenge: 'writes', enterPasskey: 'writes', passkeys: 'reads', removePasskey: 'writes', sessions: 'reads', endSession: 'writes', takeOut: 'reads', close: 'writes' },
+  circle: { reader: 'reads', lapsOf: 'reads', lapsAt: 'reads', badges: 'reads' },
+  clubs: { days: 'reads', planDay: 'writes', notes: 'reads', pinNote: 'writes', drop: 'writes', corner: 'reads', chooseCorner: 'writes', cover: 'reads', setCover: 'writes' },
+  kept: { since: 'reads', put: 'writes' },
+  undo: { unsend: 'writes', resend: 'writes', removeReview: 'writes', restoreReview: 'writes' },
+  staff: { reports: 'reads', decide: 'writes', hide: 'writes', ban: 'writes' },
+} as const

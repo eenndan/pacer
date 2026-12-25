@@ -1,7 +1,7 @@
 // What goes with a lap to a friend (WEB-229), beside it in the `.pacerlap`: a note, the day, which lap it answers, up to three more laps, and an
 // analysis with its notes and drawings. Pure, no DOM. A stranger may have written the file: every field is held to its range and copied by
 // name, as lapFile.ts checkLap does; what is not named here is not kept. The format: docs/social/LAPFILE.md, "The letter".
-import { readDrawing, type Drawing, type Shape } from '../compare/drawing'
+import { drawingOf, type Drawing } from '../compare/drawing'
 import { NOTES_MAX, type NoteMark } from '../community/types'
 import { HANDLE_RE, SocialError, type ClipFigures, type SharedLap } from '../social/contracts'
 import { plainText } from '../social/outside'
@@ -85,20 +85,6 @@ export function markOf(m: unknown): NoteMark | null {
   if (!isObject(m) || (m.shape !== 'arrow' && m.shape !== 'ring') || !num(m.x, -FAR_M, FAR_M) || !num(m.y, -FAR_M, FAR_M)) return null
   if (m.x2 === undefined && m.y2 === undefined) return { shape: m.shape, x: m.x, y: m.y }
   return num(m.x2, -FAR_M, FAR_M) && num(m.y2, -FAR_M, FAR_M) ? { shape: m.shape, x: m.x, y: m.y, x2: m.x2, y2: m.y2 } : null
-}
-/** readDrawing says whether it is one; this keeps of it only what a drawing has. */
-export function drawingOf(v: unknown, of: (postId: string) => boolean): Drawing | null {
-  let d: Drawing | null = null
-  try { d = readDrawing(v) } catch { /* nested deeper than can be written out */ }
-  if (!d || !d.layers.every((l) => of(l.postId))) return null
-  const pt = (p: readonly number[]) => [p[0]!, p[1]!] as const
-  const shape = (s: Shape): Shape[] => {
-    if (s.k === 'circle') return [{ k: s.k, at: pt(s.at), rx: s.rx, ry: s.ry, c: s.c }]
-    if (s.k !== 'text') return [{ k: s.k, p: s.p.map(pt), c: s.c, w: s.w }]
-    const said = plainText(s.s)
-    return said ? [{ k: s.k, at: pt(s.at), s: said, c: s.c }] : []
-  }
-  return { v: 1, at: d.at, holdS: d.holdS, layers: d.layers.map((l) => ({ postId: l.postId, clipS: l.clipS, shapes: l.shapes.flatMap(shape) })) }
 }
 /** The same drawing with its laps called something else: places in the file for ids here, and back. A layer of a lap that is not there goes. */
 export function renamed(d: Drawing, name: (id: string) => string | undefined): Drawing | undefined {

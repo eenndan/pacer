@@ -1,0 +1,33 @@
+// The cookie: a random secret the page cannot read; the database has its hash alone.
+import { Ctx, type Env, type Me } from './ctx'
+import { USER, userOf, type UserRow } from './dress'
+import { sql, Sql } from './sql'
+
+export const DAYS = 90
+/** So long after signing in it counts as shown who one is. */
+export const RECENT = 6e5
+const COOKIE = 'pacer_session'
+export const hashOf = async (s: string): Promise<string> => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+export const secret = (bytes = 32): string => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes)))).replace(/[+/=]/g, (x) => ({ '+': '-', '/': '_', '=': '' })[x]!)
+
+const inCookie = (req: Request): string | null => new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]{20,100})`).exec(req.headers.get('cookie') ?? '')?.[1] ?? null
+export async function whoAsks(env: Env, req: Request, exec: Pick<ExecutionContext, 'waitUntil'>): Promise<Ctx> {
+  const token = inCookie(req), out = new Ctx(env, null, req, exec)
+  if (!token) return out
+  const id = await hashOf(token), r = await out.one<UserRow & { staff: number; used_at: number; made_at: number; banned_at: number | null }>(sql`SELECT ${new Sql(USER.split(', ').map((x) => `u.${x}`).join(', '), [])}, u.staff, u.banned_at, s.made_at, s.used_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ${id} AND s.ends_at > ${out.now}`)
+  if (!r) return out
+  const me: Me = { id: r.id, user: userOf(r), staff: !!r.staff }, c = new Ctx(env, me, req, exec, id)
+  // Nobody everywhere but where `shut` is asked for.
+  if (r.banned_at !== null) { if (r.made_at > c.now - RECENT) out.shut = c; return out }
+  if (c.now - r.used_at > 36e5) c.later(c.run(sql`UPDATE sessions SET used_at = ${c.now}, ends_at = ${c.now + DAYS * 864e5} WHERE id = ${id}`))
+  return c
+}
+/** Signs `userId` in: the header for the answer. */
+export async function begin(c: Ctx, userId: string): Promise<string> {
+  const token = secret()
+  await c.run(sql`INSERT INTO sessions (id, user_id, made_at, used_at, ends_at, device) VALUES (${await hashOf(token)}, ${userId}, ${c.now}, ${c.now}, ${c.now + DAYS * 864e5}, ${(c.req.headers.get('user-agent') ?? '').slice(0, 200)})`)
+  return cookie(c, token, DAYS * 86400)
+}
+export const cookie = (c: Ctx, token: string, maxAge: number): string => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${new URL(c.req.url).protocol === 'https:' ? '; Secure' : ''}`
+/** A method that signs in or out answers with this: its value, and the cookie beside it. */
+export class WithCookie { constructor(readonly value: unknown, readonly cookie: string) {} }

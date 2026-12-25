@@ -9,7 +9,7 @@ import { toast } from '../../kit/toast'
 import { atFraction, fractionAt } from '../../social/maths'
 import { to } from '../../social/routes'
 import { lineOf } from '../../social/ui'
-import { openSend } from '../actions'
+import { openSend } from '../send'
 import { guess, puzzle } from '../api/puzzle'
 import type { Puzzle } from '../types'
 import { useLive } from '../use'
@@ -73,8 +73,8 @@ function Told({ p, leave }: { p: Puzzle; leave?: () => void }) {
   )
 }
 
-export function PuzzleCard(props: OwnProps) {
-  const d = useLive(() => puzzle(), [], ['guesses']), p = d.data, [busy, wait] = useState(false)
+export function PuzzleCard(props: OwnProps & { day: number }) {
+  const d = useLive(() => puzzle(props.day), [props.day], ['guesses']), p = d.data, [busy, wait] = useState(false)
   const say = (quicker: 'a' | 'b') => { wait(true); guess(p!.id, { quicker }).then(d.set, (e) => toast(lineOf(e), { bad: true })).finally(() => wait(false)) }
   return (
     <article class="fd-card fd-row pzc" tabIndex={-1} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label="Where is the time? Two laps to guess about" aria-busy={!p && !d.error}>

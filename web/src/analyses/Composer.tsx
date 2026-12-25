@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { analysis, editAnalysis, postAnalysis } from '../community/api/analyses'
 import { mayReach, reader, widest } from '../community/reader'
-import { and, friendsIn, sendWord } from '../friends/names'
+import { and, friendsIn, mayGo, sendWord } from '../friends/names'
 import { NOTES_MAX, type Analysis, type AnalysisNote } from '../community/types'
 import ComparePlayer, { type Mark, type Pin } from '../compare/ComparePlayer'
 import type { Drawing } from '../compare/drawing'
@@ -72,7 +72,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
   const [talk, setTalk] = useState<Talk | null>(edit?.talk ?? null), sound = useRef<() => Promise<Blob | null>>(async () => (edit ? soundOf(edit.id) : null))
   const [packed, noRoom] = useState(false), waits = useRef<Waits | null>(null)
   useEffect(() => { if (props.talkId) void draftOf(props.talkId).then((k) => { if (!k) return; waits.current = k; sound.current = async () => k.bytes ?? null; setTalk({ ...k.talk, words: d.words ?? k.talk.words }) }, console.error) }, [])
-  const filed = friendsIn([a, b]).length > 0, title = d.title ?? first, full = d.notes.length >= NOTES_MAX
+  const filed = friendsIn([a, b]).length > 0, only = filed || visibility === 'private' /* nobody here sees it: it is kept, and may go in a file (WEB-345) */, title = d.title ?? first, full = d.notes.length >= NOTES_MAX
   // Whether the other driver lets their laps be used so; refused before anything is written, not after.
   const refused = useAsync(async () => { const r = await reader(); return [a, b].find((p) => !mayReach(r, p.author.id, r.sample(p.author.id) ? 'everyone' : r.privacy.compare))?.author.name ?? null }, [a.id, b.id])
 
@@ -110,8 +110,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
       const x = edit ? await editAnalysis(edit.id, { ...body, ...(edit.talk ? { talk } : {}) }) : await postAnalysis({ ...body, a: a.id, b: b.id, ...(answers ? { answers: answers.id } : {}), ...(talk ? { talk } : {}), ...(bytes ? { sound: bytes } : {}) })
       if (props.talkId) await dropDraft(props.talkId).catch(() => {})
       keepDraft(key, null)
-      const friends = friendsIn([a, b])
-      toast(edit ? 'Saved' : friends.length ? 'Kept. Only you see it.' : 'Posted', !edit && friends.length ? { ms: 8000, action: { label: sendWord([a, b]), run: () => void sendIt(x.id) } } : {})
+      toast(edit ? 'Saved' : only ? 'Kept. Only you see it.' : 'Posted', !edit && only && [a, b].some(mayGo) ? { ms: 8000, action: { label: sendWord([a, b]), run: () => void sendIt(x.id) } } : {})
       location.replace(to.analysis(x.id))
     } catch (err) {
       setBusy(false)
@@ -169,11 +168,11 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
             ))}
           </ol>
           <div class="an-field"><span>Who sees it</span>
-            {can.length > 1 ? <Segmented label="Who sees it" options={can.map((v) => ({ value: v, label: WHO[v] }))} value={visibility} onChange={(v) => change({ visibility: v })} /> : <p class="k-meta"><Icon name="lock-simple" size={18} />{filed ? `Only you, until you send ${and(friendsIn([a, b]).map((u) => u.name))} the file.` : "Only you: one of the laps isn't shown to others."}</p>}
+            {can.length > 1 ? <Segmented label="Who sees it" options={can.map((v) => ({ value: v, label: WHO[v] }))} value={visibility} onChange={(v) => change({ visibility: v })} /> : <p class="k-meta"><Icon name="lock-simple" size={18} />{filed ? `Only you, until you send ${and(friendsIn([a, b]).map((u) => u.name))} the file.` : a.mine && b.mine ? 'Only you, until you send it in a file.' : "Only you: one of the laps isn't shown to others."}</p>}
             {can.length === 2 ? <p class="k-meta">One of the laps is for followers.</p> : null}</div>
           {refused.data ? <p class="an-refused" role="alert">{refused.data} doesn't take comparisons with their laps.</p> : null}
           {error ? <p class="an-refused" role="alert">{error}</p> : null}
-          <button type="submit" class="k-btn primary big wide" disabled={busy || !!refused.data}>{edit || filed ? 'Save' : 'Post'}</button>
+          <button type="submit" class="k-btn primary big wide" disabled={busy || !!refused.data}>{edit || only ? 'Save' : 'Post'}</button>
         </div>
       </div>
     </form>

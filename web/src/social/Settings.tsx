@@ -96,21 +96,21 @@ function Kept() {
         </div>
       )}
       {room && room.safe !== null ? <Line icon="lock-simple" title={room.safe ? 'Kept until you clear it' : 'Keep it when space runs low'} line={room.safe ? undefined : 'A full browser may clear it by itself'}>{room.safe ? <Icon name="check" size={20} class="st-yes" label="On" /> : <button type="button" class="k-btn small" onClick={hold}>Keep</button>}</Line> : null}
-      <Line icon="download-simple" title="Back up" line={last ? `Last ${ago(last)}` : 'None yet. One file, on your disk'}><button type="button" class="k-btn small" onClick={press('openBackup')}>Back up</button></Line>
-      <Line icon="upload-simple" title="Restore" line="From a .pacerbackup file"><button type="button" class="k-btn small" onClick={press('openRestore')}>Restore</button></Line>
+      {import.meta.env.VITE_ONLINE ? null : <><Line icon="download-simple" title="Back up" line={last ? `Last ${ago(last)}` : 'None yet. One file, on your disk'}><button type="button" class="k-btn small" onClick={press('openBackup')}>Back up</button></Line>
+      <Line icon="upload-simple" title="Restore" line="From a .pacerbackup file"><button type="button" class="k-btn small" onClick={press('openRestore')}>Restore</button></Line></>}
       <a class="st-line" href="#/library"><Icon name="folder-open" size={22} /><span><b>My recordings</b><small>Remove what you no longer need</small></span><Icon name="caret-right" size={18} class="st-go" /></a>
     </Group>
   )
 }
 
-const SECTIONS = [['st-look', 'Appearance'], ['st-priv', 'Privacy'], ['st-kept', 'Storage and backup'], ['st-app', 'About']] as const
+const SECTIONS = [['st-look', 'Appearance'], ...(import.meta.env.VITE_ONLINE ? [['st-acc', 'Account'] as const] : []), ['st-priv', 'Privacy'], ['st-kept', 'Storage and backup'], ['st-app', 'About']] as const
 export default function Settings(props: { me: User | null; onOut: () => void }) {
   const { me, onOut } = props
   const jump = (id: string) => () => { const h = document.getElementById(id); h?.scrollIntoView({ block: 'start', behavior: gently() }); h?.focus({ preventScroll: true }) }
   return (
     <div class="set">
       <header class="k-top"><a class="k-icon-btn" href="#/me" aria-label="Back to my page"><Icon name="arrow-left" size={22} /></a><Heading title="Settings" class="k-title" /></header>
-      <nav class="st-nav" aria-label="Settings">{SECTIONS.filter(([id]) => me || id !== 'st-priv').map(([id, name]) => <button key={id} type="button" onClick={jump(id)}>{name}</button>)}</nav>
+      <nav class="st-nav" aria-label="Settings">{SECTIONS.filter(([id]) => me || (id !== 'st-priv' && !(import.meta.env.VITE_ONLINE && (id as string) === 'st-acc'))).map(([id, name]) => <button key={id} type="button" onClick={jump(id)}>{name}</button>)}</nav>
       <div class="st-all">
         {me ? <a class="st-me" href="#/me"><Avatar user={me} size={56} /><span><b>{me.name}</b><small>@{me.handle}</small></span><Icon name="caret-right" size={18} class="st-go" /></a> : null}
         <Group id="st-look" title="Appearance">
