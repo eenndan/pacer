@@ -1,0 +1,38 @@
+// "Invite a friend" (SRV-16): a link to one's own page, or to a club. Whoever opens it sees the laps at once, and signs in when they follow or join.
+import { Avatar } from '../src/kit/Avatar'
+import { Icon } from '../src/kit/Icon'
+import { openSheet } from '../src/kit/Sheet'
+import { toast } from '../src/kit/toast'
+import { linkWords } from '../src/social/linkWords'
+import type { User } from '../src/social/contracts'
+import { to } from '../src/social/routes'
+import { lineOf } from '../src/social/ui'
+import { state } from './account'
+import { signInFirst } from './signin'
+import './first.css'
+
+function Sheet(props: { me: User; club?: { id: string; name: string } }) {
+  const { me, club } = props, url = `${location.origin}${location.pathname}${club ? to.club(club.id) : to.user(me.handle)}`
+  const text = club ? `Join ${club.name} on Pacer` : 'Compare your laps with mine on Pacer', data = { title: 'Pacer', text, url }
+  const copy = () => navigator.clipboard.writeText(url).then(() => toast(linkWords(false)), () => toast('Could not copy: select the link and copy it', { bad: true }))
+  // Said no to by the person: nothing to tell.
+  const share = () => navigator.share(data).catch((e: Error) => { if (e.name !== 'AbortError') void copy() })
+  const can = 'share' in navigator && matchMedia('(pointer: coarse)').matches
+  return (
+    <div class="inv">
+      <Avatar user={me} size={88} />
+      <h3>{club ? club.name : 'Race your friends'}</h3>
+      <p class="k-meta">{club ? 'The link opens the club, and they join there.' : 'The link opens your page. They follow you, share a lap, and you compare.'}</p>
+      <input readOnly aria-label="Your link" value={url} onFocus={(e) => e.currentTarget.select()} />
+      {can ? <button type="button" class="k-btn primary big wide" onClick={() => void share()}><Icon name="share-network" size={20} />Send the link</button> : null}
+      <button type="button" class={`k-btn big wide ${can ? '' : 'primary'}`} onClick={() => void copy()}><Icon name="link-simple" size={20} />Copy link</button>
+    </div>
+  )
+}
+export async function openInvite(club?: { id: string; name: string }): Promise<void> {
+  try {
+    if (!(await signInFirst())) return
+    const { me } = await state()
+    if (me) await openSheet({ title: 'Invite a friend' }, () => <Sheet me={me} club={club} />)
+  } catch (e) { toast(lineOf(e), { bad: true }) }
+}
