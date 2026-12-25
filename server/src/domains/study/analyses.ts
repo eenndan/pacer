@@ -1,6 +1,7 @@
 // Posted comparisons: two laps side by side with notes and a talk over them (web/src/community/api/analyses.ts).
 import { NOTES_MAX, type Analysis, type AnalysisNote, type AnalysisQuery } from '../../../../web/src/community/types'
-import { drawingOf, markOf } from '../../../../web/src/friends/letter'
+import { drawingOf } from '../../../../web/src/compare/drawing'
+import { markOf } from '../../../../web/src/friends/letter'
 import { SocialError, VISIBILITIES, type Page, type User, type Visibility } from '../../../../web/src/social/contracts'
 import type { Talk } from '../../../../web/src/talk/clock'
 import { Ctx, cursorIn, cursorOf, lost, mayNot, need, no } from '../../ctx'

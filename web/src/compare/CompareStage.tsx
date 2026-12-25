@@ -11,15 +11,13 @@ import { usePoster } from '../world/WorldPoster'
 import { pencil, saw, useHands } from '../talk/live'
 import ComparePlayer, { type Mark, type PlayerSide } from './ComparePlayer'
 import { Later } from '../social/ui'
-import { attachOf, post } from './Tray'
+import { attachOf, post } from './attachOf'
 import { type Studio, useStudio } from './store'
-import { sampleLap } from '../cards/duoFilm'
-import { nameIn, nameOf } from './names'
+import { sampleLap } from './storeLaps'
+import { nameIn } from './names'
 import { stopsOf } from './stops'
 import { hasOwn, showOwn } from './ownBrake'
 import { type CompareClip, type Span, partLevel } from './types'
-
-export { nameIn, nameOf }
 
 export function useSide(st: Studio, i: number): (PlayerSide & { film: boolean }) | null {
   const slot = useStudio(st, (s) => s.slots[i]) ?? null, name = useStudio(st, (s) => (s.slots[i] ? nameIn(s.slots, s.slots[i]!, s.slots[s.focus]) : '')), answer = useStudio(st, (s) => s.answer), first = useStudio(st, (s) => s.slots[0]) ?? null

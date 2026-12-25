@@ -3,13 +3,15 @@
 // of its own; the rule and what it is worth: habit.ts `unusual`, part_check.ts.
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
-import { openSheet } from '../kit/Sheet'
+import { soon } from '../kit/soon'
 import Always from './Always'
 import { type Unusual, unusual, unusualSays } from './habit'
 import { nameIn, nameOf } from './names'
 import { type Table, passOf, theirLaps, wholeOn } from './passes'
 import { type Usually, opens, usually, usuallySays } from './mostly'
 import { type Studio, useStudio } from './store'
+
+const sheet = soon(() => import('../kit/Sheet'))
 
 export { Always }
 export interface Odd { part: number; n: number; slot: number; u: Unusual; /** Of how many laps, this one too. */ there: number }
@@ -62,7 +64,7 @@ export default function Usual({ st }: { st: Studio }) {
     <div class="us">
       {usual ? <p class="cs-say">{usuallySays(usual, nameOf(slots[focus]!.post)).replace(/(\d) s /g, '$1\u00a0s ')}</p> : null}
       {first ? <p><b>C{first.n}</b> {says(first)}.</p> : null}
-      {c && here && here.most > 1 ? <button type="button" class="k-btn small" onClick={() => void openSheet({ title: `Every lap through C${c.n}`, tall: 0.9 }, (close) => <Always st={st} corner={c} bare close={close} />)}><Icon name="chart-line" size={18} />Every lap through C{c.n}</button> : null}
+      {c && here && here.most > 1 ? <button type="button" class="k-btn small" {...sheet.near} onClick={() => void sheet().then((m) => m.openSheet({ title: `Every lap through C${c.n}`, tall: 0.9 }, (close) => <Always st={st} corner={c} bare close={close} />), console.error)}><Icon name="chart-line" size={18} />Every lap through C{c.n}</button> : null}
     </div>
   )
 }

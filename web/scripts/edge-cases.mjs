@@ -304,7 +304,8 @@ async function trustOnPage(page) {
 /** The first <video> plays: readyState ≥ 2, and once played its clock moves on by itself. */
 async function videoPlays(page) {
   await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 2, null, { timeout: 60000 })
-  const t0 = await page.evaluate(() => { const v = document.querySelector('video'); v.muted = true; v.play().catch((e) => { window.__noPlay = String(e) }); return v.currentTime })
+  // One that plays by itself may be about to end: from its start then, or there is nothing left of it to move on in (WEB-348).
+  const t0 = await page.evaluate(() => { const v = document.querySelector('video'); v.muted = true; if (v.duration - v.currentTime < 1.5) v.currentTime = 0; v.play().catch((e) => { window.__noPlay = String(e) }); return v.currentTime })
   // GitHub's machine decodes in software, three cases at once: 10 s were too few there twice. By the clock: once it had played on for 30 s and the
   // page drew no frame in which to be asked (WEB-316).
   await page.waitForFunction((a) => !document.querySelector('video').seeking && document.querySelector('video').currentTime > a + 0.3, t0, { timeout: 30000, polling: 200 }).catch(async (e) => {

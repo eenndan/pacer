@@ -2,7 +2,7 @@
 // videos are there while it is in sight, and play the first note's corner round and round.
 import { lapLevel } from '../compare/level'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { openSend } from '../community/actions'
+import { openSend } from '../community/send'
 import { likeAnalysis } from '../community/api/analyses'
 import type { Analysis } from '../community/types'
 import ComparePlayer from '../compare/ComparePlayer'
