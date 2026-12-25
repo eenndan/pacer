@@ -1,0 +1,7 @@
+.cs-longer { margin: 0 0 var(--s3); }
+.cs-in { --is: var(--fg-3); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; margin: 0 0 var(--s4); }
+.cs-in > span { display: grid; grid-template-columns: 1fr auto; column-gap: var(--s1); font-size: 13px; line-height: 18px; color: var(--fg-2); }
+.cs-in i { grid-column: 1 / -1; height: 10px; margin-bottom: 6px; border-radius: 3px; background: var(--sf3); } .cs-in > :first-child i { border-radius: 6px 3px 3px 6px; } .cs-in > :last-child i { border-radius: 3px 6px 6px 3px; }
+.cs-in b { font-weight: 500; } .cs-in em { font-style: normal; font-weight: 700; padding-right: 6px; }
+.cs-in [data-is=loss] { --is: var(--loss); } .cs-in [data-is=gain] { --is: var(--gain); } .cs-in :is([data-is=loss], [data-is=gain]) i { background: var(--is); } .cs-in :is([data-is=loss], [data-is=gain]) em { color: var(--is); }
+.cs-in [data-most] b { color: var(--fg); font-weight: 700; }
