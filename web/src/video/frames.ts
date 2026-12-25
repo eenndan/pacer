@@ -15,8 +15,8 @@ export interface How {
 
 const COLS = 8, SHEET = 256, QUEUE = 10, WAIT_MS = 15_000, HOLD_EVERY = 32
 /** The file open now: stretches come in order, so the next is mostly of the same one. */
-let open: { source: File | string; input: Input; track: InputVideoTrack; config: VideoDecoderConfig; turn: number } | null = null
-async function opened(source: File | string): Promise<NonNullable<typeof open>> {
+let open: { source: Blob | string; input: Input; track: InputVideoTrack; config: VideoDecoderConfig; turn: number } | null = null
+async function opened(source: Blob | string): Promise<NonNullable<typeof open>> {
   if (open?.source === source) return open
   open?.input.dispose?.()
   open = null
@@ -26,10 +26,10 @@ async function opened(source: File | string): Promise<NonNullable<typeof open>> 
   return (open = { source, input, track, turn: await track.getRotation(), config: (await VideoDecoder.isConfigSupported(quick).catch(() => null))?.supported ? quick : config })
 }
 /** Whether this browser can read the film. */
-export const canRead = async (source: File | string): Promise<boolean> =>
+export const canRead = async (source: Blob | string): Promise<boolean> =>
   typeof VideoDecoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && !!(await VideoDecoder.isConfigSupported((await opened(source)).config)).supported
 
-export async function greyFrames(source: File | string, from: number, to: number, { every, wide = 120, high = 68, hold, signal }: How): Promise<Frames> {
+export async function greyFrames(source: Blob | string, from: number, to: number, { every, wide = 120, high = 68, hold, signal }: How): Promise<Frames> {
   const { track, config, turn } = await opened(source), sink = new EncodedPacketSink(track), sheet = new OffscreenCanvas(COLS * wide, (SHEET / COLS) * high), on = sheet.getContext('2d', { alpha: false })!
   const times: number[] = [], done: Uint8Array[] = [], steps: OffscreenCanvasRenderingContext2D[] = []
   /** Halves, each made of the one before: a picture made 32 times smaller in one go shows a few of its pixels and no more. */
