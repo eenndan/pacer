@@ -34,10 +34,13 @@ function wrong(text: string, o: Ours, true_: readonly number[], what: string): {
   const c = layOn(readSheet(text), o.pieces)
   if (typeof c === 'string') return null
   const sure = c.rows.filter((r) => r.how === 'sure' || r.how === 'odd'), bad = sure.filter((r) => { const is = o.of[r.is!]!; return !(is.length === 1 && true_.some((k, i) => k === is[0] && Math.abs(times.get(text)![i]! - r.time) < 0.006)) })
+  const one = c.rows.filter((r) => r.how === 'joined' && !(o.of[r.is!]!.length > 1 && true_.some((k, i) => o.of[r.is!]!.includes(k) && Math.abs(times.get(text)![i]! - r.time) < 0.006)))
+  joined += c.rows.filter((r) => r.how === 'joined').length; falsely += one.length
   if (bad.length) holds(false, `${what}: ${bad.length} of ${sure.length} pairs wrong, lap ${bad[0]!.n} at ${o.pieces[bad[0]!.is!]!.name}`)
   return { bad: bad.length, sure: c.off.length }
 }
 const times = new Map<string, number[]>()
+let joined = 0, falsely = 0
 
 // ---- the layouts
 const mm = (v: number, dp = 3): string => `${Math.floor(v / 60)}:${(v % 60).toFixed(dp).padStart(3 + dp, '0')}`, de = (v: number) => v.toFixed(3).replace('.', ',')
@@ -136,6 +139,8 @@ for (let k = 0; k < N; k++) {
   times.delete(text)
 }
 if (process.argv[2]) for (const [k, [n, laid, bad]] of Object.entries(told).sort()) console.log(`${k.padEnd(34)} ${n} sessions, laid ${laid}, wrong ${bad}`)
+holds(falsely <= joined / 100, `${falsely} of ${joined} laps are said to be one with another, and are not`)
+if (process.argv[2]) console.log(`${joined} laps said to be one with another, ${falsely} wrongly`)
 const all = Object.values(told).reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]] as [number, number, number], [0, 0, 0])
 console.log(failed ? `official: ${failed} of ${held} failed (${all[2]} of ${all[0]} sessions paired wrongly)` : `official: ${held} hold; ${Object.keys(LAYOUTS).length} layouts, at least ${least} laps each; of ${all[0]} sessions ${all[1]} laid, none wrongly`)
 process.exit(failed ? 1 : 0)

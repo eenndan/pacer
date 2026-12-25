@@ -168,6 +168,7 @@ gives is what belongs here for each further recording. Rules: `web/src/analysis/
 | of another day, or another driver in the same race (13,333) | 0 | 0 |
 
   Few laps and poor GPS without film are what it refuses most. Both wrong pairs were on sheets without lap numbers.
+  Of 7,702 laps said to be one with another in ours (20,000 sessions), 23 were not; no such lap is compared.
 - **A made-up recording through the page** (`web/scripts/official-times.mjs`, GPS wandering 5 m, 14 laps), median
   and σ: GPS 0.146 and 0.253 s, drift taken out 0.055 and 0.084, film 0.009 and 0.010. It shows that the check
   measures what it should. It is no evidence for the film, whose pictures are drawn.
