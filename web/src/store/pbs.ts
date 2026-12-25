@@ -119,3 +119,17 @@ export async function updatePb(session: Session, sessionId: string, date: number
   }
   return view
 }
+
+/** SRV-38: the record with how far `me`'s time is known as `me` has it; null where there is nothing to change. Only the row of these very files, start and
+ *  time is `me`'s: one of another recording, of more of its chapters or of an earlier line keeps what it was told of. Times and dates stay. */
+export function knownBetter(prior: PbRecord | undefined, me: PbRow | null): PbRecord | null {
+  const same = (r: PbRow) => !!me && r.key === me.key && r.startMs === me.startMs && r.timeS === me.timeS && r.files?.join('/') === me.files?.join('/')
+  if (!prior?.rows?.some((r) => same(r) && r.openMs !== me!.openMs)) return null
+  const known = ({ openMs: _, ...r }: PbRow): PbRow => (me!.openMs ? { ...r, openMs: me!.openMs } : r)
+  return { ...prior, rows: prior.rows.map((r) => (same(r) ? known(r) : r)) }
+}
+/** Once the page has the crossings without the drift (Session.steady), after a best was kept: of one kept later `updatePb` knows it already. */
+export async function updateOpen(session: Session): Promise<void> {
+  const track = session.track.name, me = rowOf(session)
+  if (track && me) await change(['pbs'], [['pbs', track]], (prior?: PbRecord) => { const put = knownBetter(prior, me); return put ? [{ store: 'pbs', put }] : [] })
+}

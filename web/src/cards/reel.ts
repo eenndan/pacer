@@ -7,7 +7,7 @@ import { api } from '../social/api'
 import { askCorners } from '../social/askCorners'
 import { clipTimes } from '../social/clipTimes'
 import type { LapPost } from '../social/contracts'
-import { traceOfLap } from '../social/ui'
+import { traceOfLap } from '../social/fromSession'
 import { type Facts, lapFacts, openFacts } from './facts'
 
 /** The film a lap is on: pieces of video, each from a moment of the film's clock on. */

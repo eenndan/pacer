@@ -4,6 +4,8 @@
 import { gently } from '../kit/theme'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useStore } from '../app/store'
+import { collection } from '../community/store'
+import { useLive } from '../community/use'
 import { Empty, Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { api } from './api'
@@ -21,6 +23,13 @@ import { who as askWho, type Who } from './who'
 
 const wide = matchMedia('(min-width: 1264px)')
 const aside = () => import('./Aside'), waits = () => import('../friends/Waiting'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), own = () => import('./OwnRecordings').then((m) => ({ default: m.LastSession })), hot = () => import('../stories/StoryRow')
+
+/** A friend's lap that waits. Without a letter of theirs none does, and most have none: what it takes to say so is not fetched then (SRV-38). */
+const LETTERS = 'friend-letters'   // friends/letters.ts, which is part of that
+function Waits() {
+  const any = useLive(() => collection(LETTERS).list(), [], [LETTERS]).data?.length
+  return any ? <Later quiet load={waits} with={{}} /> : null
+}
 
 /** With a recording open: the way back to it. */
 function Open() {
@@ -62,7 +71,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
         <Heading title="" class="soc-sr">Home</Heading>
         <div class="fd-hot"><Later quiet load={hot} with={{}} /></div>
         {hasRecordings() ? <div class="fd-own"><Later quiet load={own} with={{ none: <Open /> }} /></div> : <Open />}
-        <Later quiet load={waits} with={{}} />
+        <Waits />
         <div class="fd-bar" onClick={(e) => { if ((e.target as Element).closest('.k-tabs [aria-current]')) { scrollTo({ top: 0, behavior: gently() }); list.current.refresh?.() } }}>
           <Segmented look="tabs" label="What to show" value={tab} options={[
             { value: 'everyone', label: 'For you', href: to.home('everyone', q) }, { value: 'following', label: 'Following', href: to.home('following', q) }, { value: 'pairs', label: 'Comparisons', href: '#/?show=compared' }]} />

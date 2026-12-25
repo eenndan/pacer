@@ -31,7 +31,7 @@ function Source({ close }: { close: () => void }) {
   return (
     <div class="make">
       {all.length ? <div class="make-row">{all.map((k) => <button key={k.rec.id} type="button" class="lib-poster" onClick={() => { close(); void postKept(k) }}><Poster rec={k.rec} /></button>)}</div> : null}
-      <SheetRow icon={<Icon name="video-camera" size={22} />} title="Choose a recording" line="GoPro .mp4, or .vbo or .csv of another logger" onClick={() => { fromFile(); close() }} />
+      <SheetRow icon={<Icon name="video-camera" size={22} />} title="Choose a recording" line="A GoPro’s .mp4, or a logger’s .vbo, .csv or .gpx" onClick={() => { fromFile(); close() }} />
       {demoHere() ? <SheetRow icon={<Icon name="flag-checkered" size={22} />} title="Try with the demo" line="A made-up session" onClick={() => { close(); fromDemo() }} /> : null}
     </div>
   )

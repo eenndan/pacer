@@ -1207,7 +1207,7 @@ const cases = {
     expect(!desk || Object.keys(KEPT).every((k) => desk[k] === KEPT[k]), `the desktop now says ${JSON.stringify(desk)}: update KEPT`)
     await page.goto(page.base + '?perf')
     await drop(page, o.photo)
-    await page.waitForFunction(() => document.getElementById('msg').textContent === 'No video in what you chose (GOPR0001.JPG) — drop the GoPro video or its folder, or a .vbo or .csv of another logger.', null, { timeout: 5000 })
+    await page.waitForFunction(() => document.getElementById('msg').textContent === 'No video in what you chose (GOPR0001.JPG) — drop the GoPro video or its folder, or a .vbo, .csv or .gpx of another logger.', null, { timeout: 5000 })
     let slow = [0, '']
     for (const [name, want] of Object.entries(KEPT)) await step(name, async () => {
       const got = await dropped(page, () => drop(page, o[name])), file = basename(o[name][0])
@@ -1235,7 +1235,7 @@ const cases = {
       const make = (n, ...kind) => { execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'src/demux/logger_synth.ts'), at(n), ...kind], { stdio: 'pipe' }); return at(n) }
       const put = (n, body) => { writeFileSync(at(n), body); return at(n) }
       const vbo = make('whole.vbo'), text = readFileSync(vbo, 'latin1'), head = text.slice(0, text.indexOf('[data]'))
-      const good = { vbo, 'RaceChrono CSV': make('chrono.csv', 'racechrono'), 'AiM CSV': make('aim.csv', 'aim') }
+      const good = { vbo, 'RaceChrono CSV': make('chrono.csv', 'racechrono'), 'AiM CSV': make('aim.csv', 'aim'), 'RaceChrono v2': make('chrono2.csv', 'racechrono2'), 'a plain CSV': make('plain.csv', 'plain'), GPX: make('watch.gpx') }
       const cut = put('cut.vbo', text.slice(0, Math.floor(text.length * 0.6) - 9))
       const bad = {
         'empty.vbo': ['', 'it is empty (0 bytes)'],
@@ -1243,6 +1243,7 @@ const cases = {
         'shopping.csv': ['item,price\nmilk,1.20\nbread,2.10\n', 'it has no table with latitude, longitude, speed and time'],
         'noplace.csv': ['time,speed\n' + Array.from({ length: 500 }, (_, i) => `${i / 10},${40 + (i % 9)}`).join('\n'), ''],
         'headonly.vbo': [head, ''],
+        'untimed.gpx': [`<gpx>${'<trkpt lat="47.1" lon="8.2"/>'.repeat(500)}</gpx>`, 'its points have no times, so no lap can be timed'],
         'oneline.csv': ['a'.repeat(3e6), 'it has a line too long for a log'],
         '<img src=x onerror=alert(1)>.csv': ['x,y\n1,2\n', ''],
       }
@@ -1269,7 +1270,7 @@ const cases = {
         slow = Math.max(slow, got.ms)
       })
       expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-      return `3 formats, 8 laps each; ${Object.keys(bad).length} refused in a line, the slowest in ${slow} ms; 0 foreign requests`
+      return `${Object.keys(good).length} formats, 8 laps each; ${Object.keys(bad).length} refused in a line, the slowest in ${slow} ms; 0 foreign requests`
     } finally { rmSync(dir, { recursive: true, force: true }) }
   },
 
