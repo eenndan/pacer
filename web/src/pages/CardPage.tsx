@@ -71,7 +71,7 @@ function Words({ card, x }: { card: Card; x: Shown }) {
   return <><textarea class="nc-words" rows={2} maxLength={WORDS} value={text} placeholder="In your own words" aria-label={`C${x.n} in your own words`} onInput={(e) => { hold(x.c.id, e.currentTarget.value); set(e.currentTarget.value) }} onBlur={save} /><p class="nc-said" aria-hidden="true">{text}</p></>
 }
 function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {
-  const { c } = x, base = c.base, own = of.own.get(c.id), rival = of.rival.get(c.id), [busy, wait] = useState(false), usual = base ? <>Your usual <b class="tnum">{base.median.toFixed(2)} s</b>{base.best === undefined ? '' : <>, best <b class="tnum">{base.best.toFixed(2)} s</b></>}</> : null, off = () => void drop(card, c.id).then(() => toast(`C${x.n} is off your card`, { action: { label: 'Undo', run: () => void putBack(card, c).catch(oops) } }), oops)
+  const { c } = x, own = of.own.get(c.id), base = own && own.o.delta !== null && !x.next ? own.o.item : c.base, rival = of.rival.get(c.id), [busy, wait] = useState(false), usual = base ? <>Your usual <b class="tnum">{base.median.toFixed(2)} s</b>{base.best === undefined ? '' : <>, best <b class="tnum">{base.best.toFixed(2)} s</b></>}</> : null, off = () => void drop(card, c.id).then(() => toast(`C${x.n} is off your card`, { action: { label: 'Undo', run: () => void putBack(card, c).catch(oops) } }), oops)
   return (
     <li class={`nc-one ${x.vs ? '' : 'alone'}`} aria-label={`C${x.n}`}>
       {x.vs ? <Picture x={x} /> : null}

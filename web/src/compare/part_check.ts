@@ -7,7 +7,7 @@ import { loadCore } from '../core/index'
 import { LAP_LEVELS } from './level'
 import { unusual } from './habit'
 import { ASKS, driversOf, habits } from './habitTruth'
-import { type Change, type Seen, type Sum, type Went1, type Whole, changes, measure, picksOf, quantile, recordingOf, rms, since } from './partTruth'
+import { type Change, type Rec, type Seen, type Sum, type Went1, type Whole, changes, measure, picksOf, quantile, recordingOf, rms, since } from './partTruth'
 import { type Receiver, TRACKS, circuitOf } from './truth'
 import { levelBetween } from './sameEdges'
 import { runsOf } from './spread'
@@ -138,6 +138,14 @@ async function sessions(core: Awaited<ReturnType<typeof loadCore>>, clean: Recei
     if (v.length > 40) console.log(`truth: between sessions, clock ${clock}, ${slow ? 'a slow corner' : 'a corner'}: 2σ ${is.toFixed(0)} ms of ${v.length} (${level.toFixed(0)})`)
     if (v.length > 40 && (is > 1.25 * level || is < 0.6 * level)) fail(`between sessions, clock ${clock}, slow ${slow}: 2σ is ${is.toFixed(0)} ms, the limit ${level.toFixed(0)}`)
   }
+  // By a poor sky, which is what a real recording had (WEB-325): a best lap is up to 4 % longer than the next session's on one track, and the analysis finds
+  // three laps of four at an edge, or fewer. Neither is a reason for no figure, or for one made of the few laps found.
+  const poor: Change[] = []
+  for (const legs of Object.values(TRACKS)) for (let k = 0; k < 6; k++) { const q = circuitOf(legs), [x, y] = [11, 12].map((n) => recordingOf(core, q, 100 * k + n, { ...clean, noise: 14 }, 20)) as [Rec, Rec]; poor.push(...(await changes(x, y)).all) }
+  const long = poor.filter((x) => x.o.block === 'geometry').length, wide = poor.flatMap((x) => (x.edges === null ? [] : [x.edges - x.truth]))
+  console.log(`truth: between sessions by a poor sky, off by (half / 90 / all of 100), ms: ${ms(wide)}; of ${poor.length} corners ${long} are refused for the length of a lap`)
+  if (long > 0.03 * poor.length) fail(`${long} of ${poor.length} corners of one track are refused as of two layouts`)
+  if (quantile(wide.map(Math.abs), 0.9) > 0.115) fail('by a poor sky a corner is timed on the few laps that were found, not on them all')
   // Where it can't be done, no figure, and why.
   const c = circuitOf(TRACKS.club), a = recordingOf(core, c, 11, clean, 8), items = picksOf(a), says = async (what: string, detail: string, got: Promise<Outcome[]>) => {
     for (const o of await got) if (o.kind !== 'no_verdict' || o.delta !== null || o.now || o.block !== 'place' || o.detail !== detail) fail(`${what}: C${o.item.cid} is ${o.kind}, ${o.block} ${o.detail}, ${o.delta}`)
@@ -147,6 +155,9 @@ async function sessions(core: Awaited<ReturnType<typeof loadCore>>, clean: Recei
   await says('the earlier recording was cut anew', 'recut', since(a, recordingOf(core, c, 12, clean, 8), items.map((i) => ({ ...i, median: i.median + 0.02 }))))
   const else_ = await since(a, recordingOf(core, circuitOf(TRACKS.tight), 12, clean, 8), items)
   if (else_.some((o) => o.delta !== null)) fail('a corner is compared with one of another track')
+  // A chicane set into a straight, 5 % more road: another layout, whatever lap its length is taken from.
+  const more = await since(a, recordingOf(core, circuitOf(TRACKS.club.flatMap((l, k) => (k === 4 ? [[l[0] / 2 - 10], [70, 12], [-140, 12], [70, 12], [l[0] / 2 - 10]] as const : [l]))), 12, clean, 8), items)
+  if (more.some((o) => o.delta !== null)) fail('a corner is compared with one of another layout')
 }
 
 main().then(() => { if (failed) process.exit(1) }, (e: unknown) => { console.error(e); process.exit(1) })
