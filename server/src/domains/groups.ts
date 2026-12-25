@@ -1,5 +1,5 @@
 // Clubs and challenges (SRV-7), as web/src/social/groups.ts has them: who is in, which laps count, who stands where. All of it is worked out from the laps
-// when it is asked; nothing of a result is kept. That a club nobody is in is gone, and since when a lap is public, the store sees to itself (migration 0007).
+// when it is asked; nothing of a result is kept. That a club nobody is in is gone, the store sees to itself (migration 0007).
 import { LEVEL_S } from '../../../web/src/compare/types'
 import {
   ABOUT_MAX, CHALLENGE_MAX_MS, CHALLENGE_MIN_MS, CLUB_NAME_MAX, CONDITIONS, ENDING_MS, KEY_RE, SocialError, TITLE_MAX, VEHICLE_CLASSES,
@@ -36,10 +36,10 @@ const hid = (c: Ctx, kind: 'club' | 'challenge', id: Sql): Sql => sql`EXISTS (SE
 
 /** Whether the lap `l` counts in the challenge `x`, the same for every reader. After the end it had to be public and so called by then; who is in was in then. */
 const counts = (l: string, now: number): Sql => {
-  const at = (n: string) => of(`${l}.${n}`), fits = (t: string) => of(`(${t}.vehicle_class = x.vehicle_class AND (x.conditions IS NULL OR ${t}.conditions = x.conditions))`)
-  return and(sql`${at('track_id')} = x.track_id AND ${at('vehicle_class')} = x.vehicle_class AND ${at('created_at')} >= x.starts_at AND ${at('created_at')} < x.ends_at`, of(`${l}.gone_at IS NULL`), ranks(l), fits(l), there(at('author_id')),
+  const at = (n: string) => of(`${l}.${n}`), fits = (cls: string, cond: string) => of(`(${cls} = x.vehicle_class AND (x.conditions IS NULL OR ${cond} = x.conditions))`)
+  return and(sql`${at('track_id')} = x.track_id AND ${at('vehicle_class')} = x.vehicle_class AND ${at('created_at')} >= x.starts_at AND ${at('created_at')} < x.ends_at`, of(`${l}.gone_at IS NULL`), ranks(l), fits(`${l}.vehicle_class`, `${l}.conditions`), there(at('author_id')),
     sql`x.club_id IS NULL OR CASE WHEN ${now} < x.ends_at THEN ${isIn(of('x.club_id'), at('author_id'))} ELSE ${wasIn(of('x.club_id'), at('author_id'), of('x.ends_at - 1'))} END`,
-    sql`${now} < x.ends_at OR (COALESCE(${at('opened_at')}, ${at('created_at')}) < x.ends_at AND COALESCE((SELECT ${fits('g')} FROM lap_tags g WHERE g.lap_id = ${at('id')} AND g.until >= x.ends_at ORDER BY g.until, g.n LIMIT 1), 1))`)
+    sql`${now} < x.ends_at OR (COALESCE(${at('open_at')}, ${at('created_at')}) < x.ends_at AND COALESCE((SELECT ${fits("g.value ->> '$[1]'", "g.value ->> '$[2]'")} FROM json_each(${at('tags')}) g WHERE g.value ->> '$[0]' >= x.ends_at ORDER BY g.key LIMIT 1), 1))`)
 }
 
 interface Place { cid: string; id: string; author_id: string; lap_time_s: number; rank: number; n: number; of: number; best: number; level: number }
@@ -320,15 +320,6 @@ async function whereAt(c: Ctx, x: Record<string, unknown>): Promise<{ track: str
 
 export const more = {
   clubs: {
-    /** The laps its page counts from, whole: each member's quickest of a track, class and weather, then the newest, so many in all, the newest first. */
-    laps: async (c, id: unknown) => {
-      const k = await clubRow(c, id), theirs = sql`FROM club_members m CROSS JOIN laps l ON l.author_id = m.user_id WHERE ${known(c, sql`${k.id}`)} AND ${ranks('l')}`
-      const [best, last] = await Promise.all([
-        c.all<{ id: string }>(sql`SELECT id FROM (SELECT l.id, l.created_at, ROW_NUMBER() OVER (PARTITION BY l.author_id, l.track_id, l.vehicle_class, l.conditions ORDER BY l.lap_time_s, l.created_at) AS nth ${theirs}) WHERE nth = 1 ORDER BY created_at DESC LIMIT 200`),
-        c.all<{ id: string }>(sql`SELECT l.id ${theirs} ORDER BY l.created_at DESC LIMIT 200`),
-      ])
-      return (await laps(c, [...new Set([...best, ...last].map((r) => r.id))])).sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
-    },
     days: (c, id: unknown) => thingsOf(c, id, 'day', byKnown(c), 200),
     planDay: async (c, id: unknown, x: unknown) => {
       const k = await mayWrite(c, id), d = fields<{ day: 1; title: 1 }>(x), m = typeof d.day === 'string' && d.day.length < 300 ? meetOf(d.day) : null, title = plainText(typeof d.title === 'string' ? d.title.slice(0, 400) : '').slice(0, 80).trim()
@@ -376,25 +367,21 @@ export async function standingsIn(c: Ctx, ids: Iterable<string>): Promise<Map<st
   return new Map(at.map((p) => [p.cid, { title: rows.find((r) => r.id === p.cid)!.title, rank: p.rank, of: p.of, lapId: p.id }]))
 }
 
-/** For the batch that shares a lap, opens it or changes its class or conditions, after the statement that does: tells each driver whose best in a running
- *  challenge it gets ahead of, once a driver (whoever was ahead already passes nobody), by the laps there were before it. `data`: challenge, lap (theirs), by. */
-export function onLap(c: Ctx, lapId: string): Promise<Sql[]> {
+/** After a lap came, went, was opened or changed (moved.ts), in that batch: tells each driver whose best in a running challenge it gets ahead of, by the laps there
+ *  were before it, once a driver (whoever was ahead already passes nobody). `data`: challenge, lap (theirs), by. What it did where it counts no more is taken back. */
+export function onLap(c: Ctx, lapId: string): Sql[] {
   const before = (a: string) => of(`(${a}.created_at < l.created_at OR (${a}.created_at = l.created_at AND ${a}.id < l.id))`)
-  c.later(toldBy(c, lapId))
-  return Promise.resolve([sql`INSERT INTO news (user_id, kind, who_id, at, key, data)
+  return [
+    sql`DELETE FROM news WHERE kind = 'passed' AND json_extract(data, '$.by') = ${lapId} AND NOT EXISTS (SELECT 1 FROM challenges x JOIN laps l ON l.id = ${lapId} WHERE x.id = json_extract(news.data, '$.challenge') AND ${counts('l', c.now)})`,
+    sql`INSERT INTO news (user_id, kind, who_id, at, key, data)
     SELECT w.author_id, 'passed', l.author_id, l.created_at, 'passed:' || w.cid || ':' || l.id, json_object('challenge', w.cid, 'lap', w.id, 'by', l.id)
     FROM (SELECT x.id AS cid, m.id, m.author_id, m.lap_time_s, ROW_NUMBER() OVER (PARTITION BY x.id, m.author_id ORDER BY m.lap_time_s, m.created_at, m.id) AS nth
         FROM laps l CROSS JOIN challenges x CROSS JOIN laps m WHERE l.id = ${lapId} AND x.ends_at > ${c.now} AND ${counts('l', c.now)} AND ${counts('m', c.now)} AND m.author_id <> l.author_id AND ${before('m')}) w
       JOIN laps l ON l.id = ${lapId} JOIN challenges x ON x.id = w.cid
     WHERE w.nth = 1 AND l.lap_time_s < w.lap_time_s AND NOT EXISTS (SELECT 1 FROM laps o WHERE o.author_id = l.author_id AND o.id <> l.id AND ${counts('o', c.now)} AND ${before('o')} AND o.lap_time_s < w.lap_time_s)
       AND NOT EXISTS (SELECT 1 FROM ties WHERE (kind = 'block' AND by_id = l.author_id AND to_id = w.author_id) OR (kind IN ('block', 'mute') AND by_id = w.author_id AND to_id = l.author_id))
-    ON CONFLICT (user_id, key) DO NOTHING`])
-}
-/** Their open pages, a moment later, when the batch is through. */
-async function toldBy(c: Ctx, lapId: string): Promise<void> {
-  await new Promise((ok) => setTimeout(ok, 1500))
-  tell(c, (await c.all<{ user_id: string }>(sql`SELECT DISTINCT n.user_id FROM laps l CROSS JOIN challenges x ON x.track_id = l.track_id AND x.vehicle_class = l.vehicle_class AND x.ends_at > ${c.now} CROSS JOIN laps m ON m.track_id = l.track_id AND m.vehicle_class = l.vehicle_class AND m.created_at >= x.starts_at AND m.gone_at IS NULL
-    JOIN news n ON n.user_id = m.author_id AND n.key = 'passed:' || x.id || ':' || l.id WHERE l.id = ${lapId} LIMIT 200`)).map((r) => r.user_id), { names: ['activity'] })
+    ON CONFLICT (user_id, key) DO NOTHING`,
+  ]
 }
 
 // ---- what falls due ---------------------------------------------------------------------------------------------------------

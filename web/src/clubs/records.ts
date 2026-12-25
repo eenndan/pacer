@@ -1,8 +1,7 @@
 // What a club's people keep beside its laps (WEB-256): in this browser; the online build asks the server for the same (web/online/clubs.ts), so that every
 // member has it. Small records that name ids; who may write one, and who sees whose, is data.ts's.
-import type { Reader } from '../community/reader'
 import { collection, newId } from '../community/store'
-import type { LapPost, VehicleClass } from '../social/contracts'
+import type { VehicleClass } from '../social/contracts'
 
 interface Base { id: string; by: string; at: number }
 export interface KeptDay extends Base { club: string; day: string; title?: string }
@@ -10,9 +9,6 @@ export interface KeptCorner extends Base { club: string; week: number; track: st
 export interface KeptNote extends Base { club: string; track: string; vehicleClass: VehicleClass; corner: number; text: string }
 interface KeptCover extends Base { track: string }
 const days = collection<KeptDay>('club-days'), corners = collection<KeptCorner>('club-corners'), notes = collection<KeptNote>('club-notes'), covers = collection<KeptCover>('club-covers')
-
-/** The laps a club's page is counted from: at least all of its people's that the reader may see. */
-export const postsOf = async (_club: string, r: Reader): Promise<readonly LapPost[]> => r.posts
 
 export const daysIn = async (club: string): Promise<KeptDay[]> => (await days.list()).filter((d) => d.club === club)
 export const putDay = (d: Omit<KeptDay, 'id' | 'at'>): Promise<void> => days.put({ id: newId('cd'), at: Date.now(), ...d })

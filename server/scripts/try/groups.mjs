@@ -10,7 +10,7 @@ let n = 0
 /** A lap in the store. */
 const lap = async (p, s, o = {}) => {
   const id = `groups-${run}-${++n}`, x = { vc: cls, cond: 'Dry', vis: 'public', at: Date.now(), track, ...o }
-  await db(`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, sectors) VALUES ('${id}', '${p.me.id}', '${x.track}', ${s}, ${x.at}, '${x.vc}', '${x.cond}', '${x.vis}', '[20,20,20]');
+  await db(`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, open_at, sectors) VALUES ('${id}', '${p.me.id}', '${x.track}', ${s}, ${x.at}, '${x.vc}', '${x.cond}', '${x.vis}', ${x.vis === 'public' ? x.at : 'NULL'}, '[20,20,20]');
     INSERT INTO lap_data (lap_id, trace) SELECT '${id}', trace FROM lap_data LIMIT 1`)
   return id
 }
@@ -39,7 +39,8 @@ same('a new text, and no home', (({ about, homeTrack, members }) => [about, home
 const make = (p, o = {}) => p.ask('social/makeChallenge', { title: 'Winter  Cup', trackId: track, vehicleClass: cls, conditions: 'Dry', endsAt: Date.now() + 3 * DAY, ...o })
 const wrong = [{ title: ' ' }, { vehicleClass: 'Rocket' }, { conditions: 'Snow' }, { startsAt: Date.now() - HOUR }, { endsAt: Date.now() + HOUR / 2 }, { endsAt: Date.now() + 800 * DAY }, { endsAt: 'soon' }]
 ok('what no challenge may be', (await Promise.all(wrong.map((o) => a.fails('invalid', 'social/makeChallenge', { title: 'X', trackId: track, vehicleClass: cls, endsAt: Date.now() + DAY, ...o })))).every(Boolean) && await c.fails('forbidden', 'social/makeChallenge', { title: 'X', trackId: track, vehicleClass: cls, endsAt: Date.now() + DAY, clubId: id }))
-const early = await lap(a, 50, { at: Date.now() - 5000 }), x = await make(a), y = await make(a, { clubId: id, endsAt: Date.now() + 5 * DAY })
+const early = await lap(a, 50); await new Promise((r) => setTimeout(r, 30))
+const x = await make(a), y = await make(a, { clubId: id, endsAt: Date.now() + 5 * DAY })
 same('made', [x.title, x.state, x.mine, x.drivers, x.leader, y.club], ['Winter Cup', 'running', true, 0, null, { id, name, member: true }])
 const mine = await lap(a, 60), slow = await lap(a, 62), level = await lap(b, 60, { at: Date.now() + 1 }), near = await lap(c, 60.05, { at: Date.now() + 2 })
 await lap(c, 55, { vc: 'Junior' }); await lap(c, 55, { cond: 'Wet' }); await lap(c, 55, { track: other }); const followers = await lap(c, 55, { vis: 'followers' })
@@ -60,7 +61,7 @@ const priv = await lap(b, 58, { vis: 'private' }), kind = await lap(c, 58, { vc:
 await a.ask('social/closeChallenge', x.id).then((q) => same('closed: its result stays', [q.state, q.drivers, q.standings[0].post.id], ['finished', 3, mine]))
 await a.ask('social/closeChallenge', y.id)
 await new Promise((r) => setTimeout(r, 30))
-await set(priv, `visibility = 'public'`); await set(kind, `vehicle_class = '${cls}'`); await lap(d, 40)
+await set(priv, `visibility = 'public', open_at = ${Date.now()}`); await set(kind, `vehicle_class = '${cls}', tags = '[[${Date.now()}, "Junior", "Dry"]]'`); await lap(d, 40)
 same('opened, put into the class, or shared after the end', await rows(d, x.id), all)
 await set(mine, `visibility = 'followers'`); same('hidden after the end: out', (await rows(d, x.id))[0], [1, 0, level])
 await set(mine, `visibility = 'public'`); same('and back, as it was public before', await rows(d, x.id), all)
@@ -76,15 +77,31 @@ same('told of the end, not of a last day it never had', [await news(a), await ne
 
 // ---- its last day, by the clock
 const z = await make(d, { title: 'Clock' })
-await lap(d, 59); await lap(b, 61)
-await db(`UPDATE challenges SET starts_at = starts_at - ${4 * DAY}, ends_at = ${Date.now() + DAY - 60e3} WHERE id = '${z.id}'`)
-await db(`UPDATE laps SET created_at = created_at - ${2 * DAY} WHERE id = 'groups-${run}-${n}'`)
+await lap(b, 61)
+const soon = Date.now() + 5
+await new Promise((r) => setTimeout(r, 30))
+await lap(d, 59)
+await db(`UPDATE challenges SET ends_at = ${soon + DAY} WHERE id = '${z.id}'`)
 await cron(); await cron(); await new Promise((r) => setTimeout(r, 1500))
 const of = async (p) => (await db(`SELECT kind FROM news WHERE user_id = '${p.me.id}' AND key LIKE '%:${z.id}' ORDER BY at`)).map((r) => r[0])
 same('its last day: to who was in by then, once', [await of(b), await of(d)], [['ending'], []])
 await db(`UPDATE challenges SET ends_at = ${Date.now()} WHERE id = '${z.id}'`)
 await cron(); await new Promise((r) => setTimeout(r, 1500))
 same('its end, to everybody in it', [await of(b), await of(d)], [['ending', 'ended'], ['ended']])
+
+// ---- passed, by laps that are shared as the page does it
+const some = (await nobody.ask('social/feed')).items.find((p) => !p.trace.logger), T = some.lapTimeS + 1
+const paced = (l, s) => { const k = s / l.t.at(-1), speed = l.speed.map((v) => v / k); return { ...l, t: l.t.map((t, i) => (i === l.t.length - 1 ? s : Math.round(t * k * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) } }
+const shared = (p, at) => { const s = Math.round(at * 1000) / 1000; return p.ask('social/share', { track: { name: `Groups ${run}` }, lapTimeS: s, trace: paced(some.trace, s), vehicleClass: 'Rental', conditions: 'Dry', caption: '', visibility: 'public' }) }
+const ring = (await shared(d, T - 5)).track.id, v = await make(a, { title: 'Passing', trackId: ring, conditions: undefined, vehicleClass: 'Rental' })
+const passed = async (p) => (await db(`SELECT data FROM news WHERE user_id = '${p.me.id}' AND kind = 'passed' ORDER BY id`)).map((r) => JSON.parse(r[0])).filter((x) => x.challenge === v.id).map((x) => [x.lap, x.by])
+const a1 = await shared(a, T); await shared(b, T + 0.5); await shared(b, T)
+same('behind me, and level: nothing is told', await passed(a), [])
+await db(`INSERT INTO ties (kind, by_id, to_id, at) VALUES ('mute', '${b.me.id}', '${c.me.id}', 1)`)
+const b1 = await shared(b, T - 0.2); await shared(b, T - 0.3); const c1 = await shared(c, T - 0.5)
+same('ahead of me: told once a driver; not of one who is muted', [await passed(a), await passed(b), await passed(c)], [[[a1.id, b1.id], [a1.id, c1.id]], [], []])
+await c.ask('social/remove', c1.id)
+same('taken back with the lap', await passed(a), [[a1.id, b1.id]])
 
 // ---- hidden, by the reader alone
 await d.ask('social/hideGroup', 'club', id); await d.ask('social/hideGroup', 'challenge', x.id); await d.ask('social/hideGroup', 'challenge', x.id)
@@ -107,7 +124,6 @@ await b.ask('more/clubs/drop', notes[0].id)
 await a.ask('more/clubs/setCover', id, other); await a.ask('more/clubs/setCover', id, track); await a.ask('more/clubs/chooseCorner', id, { track, vehicleClass: cls, corner: 2 })
 const week = Math.floor((Date.now() - 4 * DAY) / (7 * DAY))
 same('cover and corner, of its maker; the note taken away', [await b.ask('more/clubs/cover', id), (await b.ask('more/clubs/corner', id, week)).corner, await b.fails('forbidden', 'more/clubs/setCover', id, track), (await a.ask('more/clubs/notes', id)).length], [track, 2, true, 0])
-ok("the laps of a club's page", (await d.ask('more/clubs/laps', id)).every((p) => [a, b, c].some((q) => q.me.id === p.author.id) && p.visibility === 'public' && p.trace.t.length))
 
 // ---- the last one out
 const e = await a.ask('social/makeClub', { name: `Empty ${run}` }), cup = await make(a, { clubId: e.id })
@@ -118,4 +134,5 @@ ok('nobody is in it: gone, with its challenges, and its name free', await c.fail
 await a.ask('social/closeClub', id)
 ok('closed for everybody', await b.fails('not-found', 'social/club', id) && await b.fails('not-found', 'social/challenge', y.id) && await b.fails('not-found', 'more/clubs/days', id))
 await db(`DELETE FROM laps WHERE id LIKE 'groups-${run}-%'`)      // its laps would be on everybody's Home
+for (const p of people) for (const l of await p.ask('social/myLaps', ring)) await p.ask('social/remove', l.id)
 done()

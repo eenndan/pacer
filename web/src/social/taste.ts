@@ -13,7 +13,7 @@ const RATE = 2, ROUNDS = 2, GAP_S = 1.4, ACROSS_M = 130   // times as fast as dr
 
 /** A record and a lap of the same class and weather some way behind it, with a corner that says where. */
 export async function two(): Promise<[LapPost, LapPost] | null> {
-  const r = await reader(), boards = new Map<string, LapPost[]>()
+  const r = import.meta.env.VITE_ONLINE ? await reader({ boards: 6 }) : await reader(), boards = new Map<string, LapPost[]>()
   for (const p of r.posts) if (ranked(p) && !p.mine) { const k = `${p.track.id}|${p.vehicleClass}|${p.conditions}`; boards.set(k, [...(boards.get(k) ?? []), p]) }
   const some: { of: [LapPost, LapPost]; off: number }[] = []
   for (const all of boards.values()) {
