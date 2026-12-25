@@ -528,21 +528,20 @@ const WALKS = {
   } },
   // Four laps in one file (WEB-284): the friend, in another browser, sees four passes of a corner.
   'friend-several-laps': async ({ page, ctx, go, on, step }) => {
-    // Compare gives the demo's film four seconds (storeLaps.ts): later than that, on a slow machine, both laps go without it for good and the sheet
-    // rightly says "3 more of your laps" (WEB-327).
-    const film = page.waitForResponse(/\/demo-[^/]*\.mp4$/, { timeout: 60_000 }).then((r) => r.finished())
+    // Without the demo's film: with it the sheet first makes two videos (9 s on a Mac, 27 s with no encoder in hardware), and which of its lines this
+    // walk met was luck: "2 more" also stands there for a moment between the two presses (WEB-338). Laps with film: the walks on sending one.
+    await page.addInitScript(() => { const can = HTMLMediaElement.prototype.canPlayType; HTMLMediaElement.prototype.canPlayType = function (t) { return /avc1\.64001f/.test(t) ? '' : can.call(this, t) } })
     await demo({ go, on })
-    await film
     await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
     step('the file')
     await on('button', 'Send to a friend').click()
+    await on('dialog', 'About this lap').waitFor().catch(async () => { throw new Error(`no sheet after the press; the page: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300)}`) })   // once in 28, under load (WEB-338)
     await on('dialog', 'About this lap').getByRole('button', { name: 'Next' }).click()
     await on('textbox', 'Your name').fill('Wanda')
     await on('button', 'Continue').click()
     const sheet = on('dialog', 'Send to a friend')
     for (const lap of ['0:45.420', '0:45.632']) await sheet.getByRole('button', { name: lap, exact: true }).click()
-    // "2 more" once the other lap's film is made too, after this lap's: 9 s on a Mac, 27 s where there is no video encoder in hardware (WEB-336).
-    await sheet.getByText('2 more of your laps, without video').waitFor({ timeout: 90_000 })
+    await sheet.getByText('3 more of your laps, without video').waitFor()
     const save = sheet.getByRole('button', { name: /^Save file\s*\d+ [KM]B$/ })
     await save.click({ timeout: 40_000 })
     await sheet.getByText(/\.pacerlap, \d+/).waitFor()
