@@ -98,7 +98,7 @@ function Pane(props: { st: Studio; slot: number; at: number; level: (slot: numbe
   return (
     <figure class="cmp-pic more soc-pane" data-i={at} data-slot={slot}>
       {clip ? <Film key={clip.url} clip={clip} name={name} sync={sync} /> : <div class="cmp-empty">{empty ?? <p class="cmp-none">No video</p>}</div>}
-      <div ref={chip} class="cmp-chip"><b><i aria-hidden="true">{slot + 1}</i>{name}</b><span class="now" /><span class="cmp-v"><span class="v" /> {U.speed}</span><span class="r" /></div>
+      <div ref={chip} class="cmp-chip"><b><i aria-hidden="true">{slot + 1}</i><span>{name}</span></b><span class="now" /><span class="cmp-v"><span class="v" /> {U.speed}</span><span class="r" /></div>
       <button type="button" class="cmp-large" data-large-of={at} aria-label={`${name}: large`} />
     </figure>
   )

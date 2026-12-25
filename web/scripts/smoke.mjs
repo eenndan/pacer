@@ -109,6 +109,21 @@ const dansFiles = async (ctx, url, pairs) => {
 /** The film in `video` moves by itself. */
 const plays = (page, n = 1) => until(page, (n) => [...document.querySelectorAll('video')].filter((v) => { const was = v.__was; v.__was = v.currentTime; return !v.paused && was !== undefined && v.currentTime !== was }).length >= n, `${n} video(s) do not play`, n)
 
+/** The corners' names on the recording's map stand clear of its lap's line, of one another and of the edges (SRV-36); how many. */
+const mapNames = async (page) => {
+  await until(page, () => document.querySelector('.slot-map canvas')?.__map?.names.size, 'the map names no corner')
+  const said = await page.evaluate(() => {
+    const v = document.querySelector('.slot-map canvas').__map, s = v.session, l = v.primary, wrong = [], all = [...v.names].map(([n, [x, y]]) => [n, x - 9, y - 6, x + 9, y + 6])
+    for (const [i, [n, a, b, c, d]] of all.entries()) {
+      if (a < 0 || b < 0 || c > v.size.w || d > v.size.h) wrong.push(`C${n} over the edge`)
+      if (all.slice(i + 1).some((q) => a < q[3] && c > q[1] && b < q[4] && d > q[2])) wrong.push(`C${n} over another`)
+      for (let k = l.startIdx; k <= l.endIdx; k++) { const [x, y] = v.toPx(s.x[k], s.y[k]); if (x > a - 5 && x < c + 5 && y > b - 5 && y < d + 5) { wrong.push(`C${n} on the line`); break } }
+    }
+    return { wrong, n: all.length }
+  })
+  expect(!said.wrong.length && said.n > 4, `${said.n} names on the map: ${said.wrong}`)
+  return said.n
+}
 const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20', '#/compare', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/track/quillmere?tab=corners', '#/records', '#/clubs', '#/club/c-six-speed', '#/challenges',
   '#/search?q=otter', '#/activity', '#/messages', '#/messages/th-rival', '#/reviews', '#/review/rq-s8', '#/duels', '#/friends', '#/analysis', '#/analysis/an-s171-s4', '#/puzzle', '#/lap/s1', '#/lap/s1/analysis', '#/learn/s1', '#/session/s1', '#/u/apex_otter',
   '#/u/apex_otter?progress', '#/vs/apex_otter/mika_marrow', '#/me', '#/me?progress', '#/me?goals', '#/me?saved', '#/me?privacy', '#/library', '#/card', '#/stories/sideways_sable', '#/analyse', '#/about', '#/no/such/page']
@@ -348,6 +363,64 @@ const WALKS = {
     await until(page, (at) => location.href !== at, 'Next lap leads nowhere', at)
   },
   // WEB-329: each lap of the feed begins 2 s before its corner, which is named on it; the line is one tap away; nothing plays in a tab nobody looks at.
+  // SRV-36: what a long name, many notes and a corner's name did to what stands beside them.
+  'names-in-place': { as: PHONE, walk: async (w) => {
+    const { page, go, on, step } = w
+    step("the map's names")
+    await demo(w)
+    await on('tab', 'Track').click()
+    const n = await mapNames(page)
+    step('long names in the picture')
+    await go('#/compare/s156/s1')
+    await page.locator('.cmp-delta').waitFor()
+    const cut = []
+    for (const [key, view] of [['5', 'pip'], ['1', 'side'], ['4', 'ghost'], ['3', 'wipe']]) {
+      await page.keyboard.press(`Shift+Digit${key}`)
+      await page.locator(`.cmp-stage[data-view=${view}]`).waitFor()
+      await page.waitForTimeout(400)   // the pictures glide to their places
+      cut.push(...await page.evaluate((view) => {
+        const wrong = [], all = [...document.querySelectorAll('.cmp-chip')].filter((e) => e.offsetWidth), box = (e) => e.getBoundingClientRect(), gap = box(document.querySelector('.cmp-delta'))
+        const over = (p, q) => p.left < q.right - 1 && p.right > q.left + 1 && p.top < q.bottom - 1 && p.bottom > q.top + 1
+        if (all.length !== 2) wrong.push(`${view}: ${all.length} names`)
+        for (const e of all) {
+          const name = e.querySelector('b > span'), s = getComputedStyle(name)
+          name.textContent = 'Maximiliana Featherstonehaugh-Cholmondeley of Quillmere'
+          if (s.textOverflow !== 'ellipsis' || (name.scrollWidth <= name.clientWidth && name.scrollHeight <= name.clientHeight)) wrong.push(`${view}: a name is not cut with an ellipsis`)
+          if (over(box(name.parentElement), gap)) wrong.push(`${view}: a name under the gap`)
+        }
+        if (over(box(all[0]), box(all.at(-1)))) wrong.push(`${view}: one name under the other`)
+        return wrong
+      }, view))
+      if (process.env.SMOKE_PICTURES) await page.screenshot({ path: join(process.env.SMOKE_PICTURES, `names-${view}.png`) })
+    }
+    expect(!cut.length, cut.join(', '))
+    return `${n} corners named beside the line; long names end in an ellipsis`
+  } },
+  'debrief-foot': async (w) => {
+    const { page, go, step } = w
+    step('many notes')
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    const laps = page.locator('dialog.debrief .db-laps')
+    await laps.waitFor({ timeout: 40_000 })
+    const at = await page.evaluate(() => {
+      const from = document.querySelector('.db-stood')
+      for (let i = 0; i < 12; i++) { const p = document.createElement('p'); p.className = 'db-why'; p.textContent = 'A note about this recording, long enough for a line and a half of what is said here beside the track.'; from.after(p) }
+      const d = document.querySelector('dialog.debrief'), foot = document.querySelector('.db-laps').getBoundingClientRect().bottom, longer = d.scrollHeight - d.clientHeight
+      d.scrollTop = 1e6
+      return { longer, foot, h: innerHeight, last: document.querySelector('.db-keep').getBoundingClientRect().bottom, laps: document.querySelector('.db-laps li').getBoundingClientRect().top }
+    })
+    expect(at.longer > 50 && at.foot <= at.h && at.last <= at.laps, `the laps are not at the foot of what is longer than the window: ${JSON.stringify(at)}`)
+    step('the first line of Coaching')
+    const other = await w.person()
+    await demo(other)
+    const n = await mapNames(other.page)
+    await other.on('tab', 'Coaching').click()
+    await other.page.locator('.where-body > *').first().waitFor()
+    const gap = await other.page.evaluate(() => document.querySelector('.where-body > *').getBoundingClientRect().top - document.querySelector('.side-head').getBoundingClientRect().bottom)
+    expect(gap >= 12, `${gap} px under the tabs`)
+    return `the laps in sight under ${at.longer} px more than the window; ${n} corners named beside the line`
+  },
   'watch-at-the-action': { as: PHONE, walk: async ({ page, go, step }) => {
     await go('#/watch')
     const seen = [], now = () => page.evaluate(() => { const a = document.querySelector('.w-item:not([inert])'), v = a?.querySelector('video.seen'); return { id: a?.dataset.id, says: a?.querySelector('.w-at')?.textContent ?? '', t: v?.currentTime ?? 0, on: !!v && !v.paused } })
