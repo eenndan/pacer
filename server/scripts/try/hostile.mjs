@@ -10,7 +10,8 @@ const lap = (await nobody.ask('social/feed')).items[0], odd = [null, true, -1, 0
 const fails = [], ask = async (who, path, ...args) => { const r = await who.go(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(args.flatMap((v, i) => (v === undefined ? [] : [[i, v]])))) }), t = await r.text(); if (r.status === 500) fails.push(`${path} ${JSON.stringify(args).slice(0, 90)}`); return t }
 // The same value in every place, then in one after a good first one; and as the fields of a draft.
 const FIELDS = ['id', 'key', 'title', 'text', 'name', 'handle', 'trackId', 'vehicleClass', 'conditions', 'limit', 'since', 'postId', 'attach', 'items', 'storyIds', 'setup', 'caption', 'visibility', 'endsAt', 'startsAt', 'state', 'video', 'poster', 'track', 'corner', 'day', 'notes', 'a', 'b', 'clip']
-const all = paths.flatMap((p) => [...odd.flatMap((v) => [[p, v], [p, lap.id, v], [p, lap.id, v, v, v], [p, v, v, v, v]]), ...odd.slice(0, 20).map((v) => [p, Object.fromEntries(FIELDS.map((k) => [k, v]))]), ...FIELDS.flatMap((k) => [[p, { [k]: [{}] }], [p, lap.id, { [k]: 1 }]])])
+// Every ninth of them, others each day; with ALL=1 every one (some minutes).
+const day = Math.floor(Date.now() / 864e5), all = paths.flatMap((p) => [...odd.flatMap((v) => [[p, v], [p, lap.id, v], [p, lap.id, v, v, v], [p, v, v, v, v]]), ...odd.slice(0, 20).map((v) => [p, Object.fromEntries(FIELDS.map((k) => [k, v]))]), ...FIELDS.flatMap((k) => [[p, { [k]: [{}] }], [p, lap.id, { [k]: 1 }]])]).filter((_, i) => process.env.ALL || i % 9 === day % 9)
 let n = 0
 for (let i = 0; i < all.length; i += 16) { const who = i % 640 ? null : await as(`hst_${(i / 640).toString(36)}_${run}`); globalThis.now = who ?? globalThis.now; await Promise.all(all.slice(i, i + 16).map(([p, ...a]) => ask(globalThis.now, p, ...a))); n += 16 }
 if (fails.length) console.log([...new Set(fails)].slice(0, 80).join('\n'))

@@ -22,6 +22,8 @@ for (const [i, kind] of Object.keys(seen).entries()) {
   laps[kind] = await share(kind === 'banned' ? banned : author, `${word(kind)} here`, ['followers', 'private'].includes(kind) || kind === 'private track' ? kind.split(' ')[0] : 'public', -i / 4, kind === 'demo' ? { demo: true } : kind === 'private track' ? { track: { name: `Alone ${word(kind)}` } } : {})
 }
 for (const kind of ['public', 'followers', 'private']) { const p = await author.ask('social/setMedia', laps[kind].id, { state: 'still', poster: await author.put(jpeg) }); laps[kind].file = p.media.posterUrl }
+/** What others write of such a lap: gone with it for all but themselves, who take it along (takeOut). */
+const beside = (kind) => `Beside ${run} ${kind}`, shelf = {}, compared = [], asks = []
 // Everything somebody can do about a lap while they see it: it must not show it to them once they do not.
 for (const [who, some] of [[blocked, ['public', 'hidden', 'deleted']], [follower, ['public', 'followers', 'hidden', 'deleted']], [other, ['public', 'hidden', 'deleted', 'banned']]]) for (const kind of some) {
   const id = laps[kind].id
@@ -29,12 +31,15 @@ for (const [who, some] of [[blocked, ['public', 'hidden', 'deleted']], [follower
   await who.raw('social/setGoal', { postId: id })
   await who.raw('community/places/reactAt', id, 20, 'fast')
   await who.raw('community/stories/addStory', { attach: { kind: 'lap', postId: id } })
-  await who.raw('community/collections/putCollection', { title: `Of ${kind}`, about: '', visibility: 'public', items: [{ postId: id }] })
+  await who.ask('community/collections/collect', shelf[await who.ask('social/me').then((u) => u.handle)] ??= (await who.ask('community/collections/putCollection', { title: `Shelf ${run}`, about: '', visibility: 'public' })).id, id, true, 'kept')
+  if (kind !== 'public') compared.push((await who.ask('community/analyses/postAnalysis', { a: id, b: laps.public.id, title: beside(kind), text: '', notes: [{ atM: 10, text: beside(kind) }], visibility: 'public' })).id)
 }
 const club = await author.ask('social/makeClub', { name: `Rights ${run}`, homeTrackId: laps.public.track.id }), challenge = await author.ask('social/makeChallenge', { title: `Rights ${run}`, trackId: laps.public.track.id, vehicleClass: 'Senior', endsAt: Date.now() + 864e5 })
 for (const kind of ['public', 'followers', 'private']) await author.raw('community/stories/addStory', { attach: { kind: 'lap', postId: laps[kind].id }, words: word(kind) })
 const thread = await author.ask('community/messages/startThread', [name('other')])
-await author.ask('community/messages/send', thread.id, { text: 'Look', attach: { kind: 'lap', postId: laps.public.id } })
+for (const kind of ['public', 'followers', 'private', 'hidden', 'deleted']) await author.ask('community/messages/send', thread.id, { text: 'Look', attach: { kind: 'lap', postId: laps[kind].id } })
+for (const kind of ['public', 'hidden', 'deleted']) asks.push((await author.ask('community/reviews/askReview', { postId: laps[kind].id, ask: `${word(kind)} asked`, to: { anyone: true } })).id)
+asks.push((await author.ask('community/reviews/askReview', { postId: laps.followers.id, ask: `${word('followers')} asked`, to: { handles: [name('fan')] } })).id)
 const { lap } = await author.ask('social/exportPost', laps.private.id)
 laps.file = (await other.ask('social/importPost', { ...lap, caption: `${word('file')} here`, lapTimeS: lap.lapTimeS })).post
 await author.ask('social/block', name('shut'))
@@ -53,13 +58,15 @@ const track = laps.public.track.id, cls = 'Senior', known = {
   'social/user': [[name('author')], [name('banned')]], 'social/userLaps': [[name('author'), null, 100], [name('banned'), null, 100], [name('other'), null, 100]], 'social/versus': [[name('author'), name('other')], [name('fan'), name('author')], [name('author'), name('banned')]], 'social/progress': [[name('author')], [name('banned')], [name('other')]],
   'social/club': [[club.id]], 'social/challenge': [[challenge.id]], 'social/challenges': [[], [club.id]], 'social/mentionable': [[name('')]], 'more/circle/lapsAt': [[{ track }], [{ track, vehicleClass: cls }], [{ track, best: 50 }], [{ boards: 50 }], [{ handle: name('author') }], [{ club: club.id }], [{ text: 'mark' }], [{ tracks: [laps['private track'].track.id] }]],
   'more/circle/badges': [[name('author')]], 'community/messages/thread': [[thread.id]], 'community/messages/messages': [[thread.id]], 'community/stories/highlights': [[name('author')]], 'community/duels/grounds': [[name('author')]], 'community/duels/duels': [[], [name('author')]], 'more/clubs/days': [[club.id]], 'more/clubs/notes': [[club.id]], 'more/clubs/cover': [[club.id]],
+  'community/analyses/analyses': [[], [{ aboutMe: true }], [{ trackId: track }], [{ handle: name('fan') }], ...Object.values(laps).map((l) => [{ lapId: l.id }])], 'community/analyses/analysis': compared.map((x) => [x]), 'community/analyses/analysisComments': compared.map((x) => [x]), 'community/analyses/answersTo': compared.map((x) => [x]),
+  'community/collections/collections': [[], [name('fan')], [name('other')], [name('shut')]], 'community/collections/collectionOf': Object.values(shelf).map((x) => [x]), 'community/reviews/reviews': [['open'], ['asked'], ['mine']], 'community/reviews/reviewRequest': asks.map((x) => [x]), 'community/reviews/helped': [[name('author')]],
   'more/account/sessions': [[]], 'more/account/outbox': [['a@example.test']], 'more/staff/reports': [[]],
 }
-const byLap = new Set(['social/post', 'social/telemetry', 'social/comments', 'social/lesson', 'social/exportPost', 'social/learnFrom', 'social/standing', 'social/challengesOf', 'community/places/placeReactions', 'community/places/commentsAt', 'community/analyses/answersTo'])
-/** One's own notes of what one did, by its id and no more: a goal that came of a lap, and all one takes along. */
-const notes = new Set(['social/goals', 'more/account/takeOut'])
+const byLap = new Set(['social/post', 'social/telemetry', 'social/comments', 'social/lesson', 'social/exportPost', 'social/learnFrom', 'social/standing', 'social/challengesOf', 'community/places/placeReactions', 'community/places/commentsAt'])
+/** By its id and no more: one's own goal that came of a lap, all one takes along, and what somebody put in a message ("gone", with what it was). */
+const notes = new Set(['social/goals', 'more/account/takeOut', 'community/messages/messages', 'community/messages/thread', 'community/messages/threads'])
 /** What names a lap, however it is written: its id, its caption, its file, and of the lap on a track of its own the track. */
-const signs = Object.fromEntries(Object.entries(laps).map(([k, p]) => [k, [p.id, word(k), ...(p.file ? [p.file] : [])]])), may = (kind, who) => (who === 'author' && !('author' in seen[kind])) || !!seen[kind][who]
+const signs = Object.fromEntries(Object.entries(laps).map(([k, p]) => [k, [p.id, word(k), beside(k), ...(p.file ? [p.file] : [])]])), may = (kind, who) => (who === 'author' && !('author' in seen[kind])) || !!seen[kind][who]
 const people = { stranger, other, fan: follower, shut: blocked, author }, leaks = [], silent = new Set()
 let asked = 0
 for (const [who, p] of Object.entries(people)) {
@@ -70,7 +77,7 @@ for (const [who, p] of Object.entries(people)) {
     asked++
     if (r.status === 500) leaks.push(`${who} ${path} ${JSON.stringify(a)}: 500`)
     if (text.includes('There is no such question')) silent.add(path)
-    for (const [kind, marks] of Object.entries(signs)) if (!may(kind, who)) for (const m of marks) if (text.includes(m) && !(m === laps[kind].id && notes.has(path))) leaks.push(`${who} sees ${kind} (${m.slice(0, 12)}) in ${path} ${JSON.stringify(a).slice(0, 80)}`)
+    for (const [kind, marks] of Object.entries(signs)) if (!may(kind, who)) for (const m of marks) if (text.includes(m) && !((m === laps[kind].id && notes.has(path)) || (m === beside(kind) && path === 'more/account/takeOut'))) leaks.push(`${who} sees ${kind} (${m.slice(0, 12)}) in ${path} ${JSON.stringify(a).slice(0, 80)}`)
   }))
 }
 if (leaks.length) console.log([...new Set(leaks)].join('\n'))
