@@ -11,3 +11,5 @@
   first. A spoken answer stays an answer.
 - Web: a recording keeps the name of the track it was found to be at: in the library and on Home it
   was "My track" once a lap of it was shared.
+- Web: Back puts a page where it was left also after fifty pages in one tab, Home has a lap posted as
+  the line went, and Compare does not change under a finger that drags along the lap.
