@@ -51,7 +51,7 @@ function Body({ close }: { close: () => void }) {
       toast('Added to your story', { action: { label: 'View', run: () => { location.hash = to.stories(s.author.handle) } } })
     } catch (e) { toast(failed(e), { bad: true, ...signIn(e) }); hold(false) }
   }
-  if (all && !all.length) return <Empty title="Your first lap goes here" icon="film-slate" action={{ label: 'Share a lap', onClick: () => { close(); setTimeout(shareALap, 220) } }} />
+  if (all && !all.length) return <Empty title="Your first lap goes here" icon="film-slate" action={{ label: 'Post a lap', onClick: () => { close(); setTimeout(shareALap, 220) } }} />
   return (
     <div class="st-add">
       {picked[0] ? <p class="k-meta">{picked[0].track.name} · {two ? 'both chosen' : 'pick a second lap to compare'}</p> : null}

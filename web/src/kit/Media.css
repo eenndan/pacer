@@ -2,6 +2,7 @@
 .k-media > :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .k-media.contain > :is(img, video) { object-fit: contain; }
 .k-media > .k-art { position: absolute; inset: 0; }
 .k-media > video { opacity: 0; transition: opacity var(--d-2); } .k-media.live > video { opacity: 1; }
+.k-media.wait::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, #0000 30%, #ff7a451f 50%, #0000 70%) 150% 0 / 250% 100% no-repeat, #141417; animation: k-sheen 1.6s .15s linear infinite; }   /* its picture is on the way: no black hole (SRV-54) */
 .k-media-scrim { position: absolute; inset: auto 0 0; height: 45%; background: var(--g-scrim); pointer-events: none; }
 .k-media-hit { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: none !important; -webkit-user-select: none; user-select: none; } .k-media-hit:focus-visible { outline-offset: -4px; }
 .k-media-over { position: absolute; inset: 0; pointer-events: none; } .k-media-over :is(button, a) { pointer-events: auto; }

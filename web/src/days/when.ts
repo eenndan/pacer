@@ -6,8 +6,10 @@ const DAY = 864e5, LOOK = 30
 /** The midnight before, here. */
 export const midnight = (at: number): number => new Date(at).setHours(0, 0, 0, 0)
 export const isoOf = (from: number): string => { const d = new Date(from), two = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}` }
-/** The last thirty midnights, the first first: noon less so many days, so that a night with 23 or 25 hours is one night. */
-export const starts = (now = Date.now()): number[] => { const noon = midnight(now) + DAY / 2; return Array.from({ length: LOOK }, (_, i) => midnight(noon - (LOOK - 1 - i) * DAY)) }
+/** The midnight after the one it began with: 23 or 25 hours on, where the clocks are changed that day. */
+export const endOf = (from: number): number => (midnight(from) === from ? midnight(from + 1.5 * DAY) : from + DAY)
+/** The last thirty midnights and the one to come, the first first: noon less so many days, so that a day of 23 or 25 hours is one day. */
+export const starts = (now = Date.now()): number[] => { const noon = midnight(now) + DAY / 2; return Array.from({ length: LOOK + 1 }, (_, i) => midnight(noon - (LOOK - 1 - i) * DAY)) }
 
 const short = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), long = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
 export function dayText(iso: string): string {

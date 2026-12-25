@@ -62,6 +62,9 @@ const nav = document.createElement('nav')
 nav.id = 'nav'
 nav.setAttribute('aria-label', 'Main')
 const home = link('house', 'Home', '#/'), watch = link('film-slate', 'Watch', '#/watch'), compare = link('square-split-horizontal', 'Compare', '#/compare', 'compare'), explore = link('compass', 'Explore', '#/explore', 'explore')
+const pair = compare.querySelector('svg')!
+pair.classList.add('two')   // its halves are the two laps (kit/Icon.tsx)
+for (const p of [...pair.children]) { const b = p.cloneNode() as Element; b.classList.add('b'); pair.append(b) }
 const activity = activityLink(), messages = messagesLink(), me = link('user-circle', 'Me', '#/me', 'me')
 /** The open recording, while there is one: the way back to it. */
 const analyse = link('gauge', 'Recording', '#/analyse', 'analyse'), rest = more()

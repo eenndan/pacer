@@ -18,7 +18,7 @@ export default function DuelCard({ item: { duel: d, at }, i, n, leave }: CardPro
       <div class="du-feed-acts">
         <button type="button" class="k-icon-btn" aria-label="Send this duel" onClick={(e) => void openSend({ kind: 'duel', id: d.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
         <button type="button" class="k-btn small" onClick={() => void openDuelForm({ trackId: d.track.id, vehicleClass: d.vehicleClass })}>Start your own</button>
-        {d.from.lap && d.to.lap ? <a class="k-btn small" href={to.compare(d.from.lap.id, d.to.lap.id)}><Icon name="square-split-horizontal" size={18} />Compare</a> : null}
+        {d.from.lap && d.to.lap ? <a class="k-btn small" href={to.compare(d.from.lap.id, d.to.lap.id)}><Icon name="square-split-horizontal" two size={18} />Compare</a> : null}
       </div>
     </article>
   )

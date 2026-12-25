@@ -139,7 +139,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   if (page.error) return <Failed line={page.error} retry={page.code === 'not-found' ? undefined : page.retry} />
   if (!d || !post) return <div class="lp" aria-busy="true" aria-label="Loading the lap"><div class="lp-main"><Skeleton class="lp-wait" /></div><aside class="lp-side"><Skeleton h={56} /><Skeleton h={64} /><Skeleton h={200} /></aside></div>
   const { mine, open: rec, isMine, record } = d, name = post.author.name, own = [...mine, ...rec.laps], vsName = !vs ? null : pick.picked ? (isMine ? 'My other lap' : 'My lap') : vs.post?.author.name ?? vs.label
-  const entry = board.data?.find((e) => e.post.id === post.id), ranks = entry && !post.demo ? `${nth(entry.rank)} of ${board.data!.length}, ${post.vehicleClass}` : null
+  const entry = board.data?.find((e) => e.post.id === post.id), ranks = entry && !post.demo ? `${nth(entry.rank)} of ${board.data!.length}` : null
   const who: Learner = pick.picked && !isMine ? { is: 'b', name: 'your lap', other: 'this lap' } : { is: 'a', name: 'this lap', other: pick.picked ? 'your other lap' : `${vsName}'s lap` }
   const beat = post.goal || (!isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS))
   const address = (id: string | null) => { history.replaceState(history.state, '', props.deep ? to.study(post.id, id) : to.lap(post.id, id)); dispatchEvent(new HashChangeEvent('hashchange')) }
@@ -156,6 +156,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
       {d.who ? <Follow lap profile={d.who} set={(w) => page.set((was) => ({ ...was, who: w }))} /> : null}
     </div>
   )
+  const first = said.data?.find((c) => !c.replyTo)
   const learn = isMine ? 'Notes by corner' : 'Learn this lap'
   /** What a wide page has in its row of chips. */
   const rows = wide ? null : (
@@ -196,7 +197,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
           {!isMine && post.source ? <Remove post={post} /> : null}
         </div> : null}</div>
         {wide ? null : <div class="lp-phone"><About post={post} beside={beside} counts={d.counts} first={d.first} />
-          <button type="button" class="lp-said" onClick={() => open('comments')}>{count ? `View ${plural(count, 'comment')}` : 'Add a comment'}</button><Sectors post={post} /></div>}
+          <button type="button" class="lp-said" onClick={() => open('comments')}>{first ? <><Avatar user={first.author} size={24} /><span><b>{first.author.name}</b> {first.text}</span></> : 'Add a comment'}</button><Sectors post={post} /></div>}
 
         {d.me && rest && !post.demo && !post.source ? <Later quiet load={aDay} with={{ lap: post.id }} /> : null}
         <div ref={fold} class="lp-fold"><Section id="telemetry" title="Telemetry" end={unfolded && !wide && !props.deep && !props.vs ? <button type="button" class="k-btn small" aria-expanded onClick={() => turn(false)}>Show less</button> : undefined}>
@@ -207,7 +208,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
             {own[0] && !(isMine && own[0].id === record?.id) ? <Chip on={vs?.id === own[0].id} onClick={() => address(own[0]!.id)}>My {isMine ? 'next ' : ''}best {lapTime(own[0].lapTimeS)}</Chip> : null}
             {vs && vs.id !== record?.id && vs.id !== own[0]?.id ? <Chip on>{vsName} {lapTime(vs.lapTimeS)}</Chip> : null}
             {own.length > 1 ? <Chip icon="caret-down" onClick={() => open('laps')}>My laps</Chip> : null}
-            {vs?.post && !post.demo ? <Chip icon="chart-line" href={composeHref(post.lapTimeS < vs.lapTimeS ? { a: vs.id, b: post.id } : { a: post.id, b: vs.id })}>Post analysis</Chip> : null}
+            {vs?.post && !post.demo ? <Chip icon="chart-line" href={composeHref(post.lapTimeS < vs.lapTimeS ? { a: vs.id, b: post.id } : { a: post.id, b: vs.id })}>Post comparison</Chip> : null}
           </div>
           {vs?.open && !rec.sure ? <p class="k-meta">Whether the open recording is from this track hasn't been checked.</p> : null}
           {tele.error ? <Failed line={tele.error} retry={tele.retry} /> : answer && rest ? (
@@ -217,7 +218,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
         </Section></div>
         {isMine && board.data && !board.data.some((e) => e.post.author.id !== post.author.id) ? <Section title="Compare it with"><Later quiet load={choices} with={{ of: post.id }} /></Section> : null}
         {answer && rest ? <Section title="How it was driven"><Driven answer={answer} other={both ? vsName : null} who={who} looping={loop?.n ?? null} now={at} onLoop={loopOn} onComment={(c) => commentAt(c.apex)} /></Section> : null}
-        {post.demo || !rest ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Analyses of this lap' }} />}
+        {post.demo || !rest ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Comparisons with this lap' }} />}
         {board.data && rest ? <LapMore post={post} board={board.data} me={d.me} isMine={isMine} /> : null}
       </div>
       {wide ? <aside class="lp-side">{driver}<About post={post} beside={beside} counts={d.counts} first={d.first} /><Sectors post={post} />{comments}</aside> : null}
