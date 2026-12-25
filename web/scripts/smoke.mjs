@@ -58,6 +58,13 @@ const savedFile = async (page) => {
 }
 const PICTURES = 'article canvas, article img, article video'
 const until = async (page, f, why, arg, ms = 20_000) => { await page.waitForFunction(f, arg, { timeout: ms, polling: 100 }).catch((e) => { throw new Error(`${why} (${e.message.split('\n')[0]})`) }) }
+/** Down Home to where its own rows stand, once what is no lap has come: on a slow machine a scroll would be past them by then. */
+const rowsOfHome = async (page) => {
+  await page.getByRole('article').first().waitFor()
+  await until(page, () => { const l = document.querySelector('.soc-list'); if (!l) return; scrollTo(0, 900); return [...l.querySelectorAll('a')].some((a) => a.textContent === 'See where') }, 'no comparison comes among the laps')
+  await page.evaluate(() => scrollTo(0, innerWidth < 768 ? 1100 : 2000))
+  await page.waitForTimeout(500)
+}
 const lapPicture = async (page) => {
   const end = Date.now() + 15_000
   let n = 0
@@ -192,7 +199,7 @@ const WALKS = {
     await page.locator('#topbar').getByRole('button', { name: 'Add video' }).waitFor()
     step('what Pacer is, after two posts')
     const card = page.getByRole('article', { name: 'What Pacer does' })
-    for (let i = 0; i < 40 && !(await card.count()); i++) { await page.evaluate(() => scrollBy(0, 250)); await new Promise((ok) => setTimeout(ok, 100)) }
+    await rowsOfHome(page)
     const at = await card.getAttribute('aria-posinset')
     expect(at === '3', `it is row ${at}`)
     await card.locator('.taste.on').waitFor()   // the list has come to rest under it
@@ -202,8 +209,7 @@ const WALKS = {
     await card.getByRole('button', { name: 'Hide this' }).click()
     await card.waitFor({ state: 'detached' })
     await page.reload()
-    await page.getByRole('article').first().waitFor()
-    for (let i = 0; i < 12; i++) { await page.evaluate(() => scrollBy(0, 300)); await new Promise((ok) => setTimeout(ok, 100)) }
+    await rowsOfHome(page)
     expect(!(await card.count()), 'waved away, it is back')
     step('a video, from the bar')
     await page.evaluate(() => scrollTo(0, 0))
@@ -214,10 +220,9 @@ const WALKS = {
   } },
   // Two laps to guess about, on Home: one tap, the answer in the same room, and not asked again (WEB-330).
   'home-puzzle': async ({ page, go, on, step }) => {
-    const card = page.getByRole('article', { name: /^Where is the time/ }), find = async (n) => { for (let i = 0; i < n && !(await card.count()); i++) { await page.mouse.wheel(0, 300); await new Promise((ok) => setTimeout(ok, 100)) } }
+    const card = page.getByRole('article', { name: /^Where is the time/ })
     await go('#/')
-    await page.getByRole('article').first().waitFor()
-    await find(50)
+    await rowsOfHome(page)
     await until(page, () => document.querySelector('.pzc-laps button:not(:disabled)'), 'there is nothing to guess about')
     const tall = (await card.boundingBox()).height
     await card.getByRole('button', { name: 'Lap 1' }).click()
@@ -237,8 +242,7 @@ const WALKS = {
     await page.reload()
     await go('#/')
     await page.reload()
-    await page.getByRole('article').first().waitFor()
-    await find(12)
+    await rowsOfHome(page)
     expect(!(await card.count()), 'it is asked again')
     return says
   },
