@@ -84,7 +84,7 @@ function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {
         <header><h2>C{x.n}</h2><span>{x.turn}</span>
           {x.s !== null ? <DeltaPill s={x.s} level={x.level} size="l" class="nc-by" /> : null}</header>
         {usual ? <p class="nc-beat">{usual}</p> : null}
-        {x.says ? <p class="nc-says">{x.says}</p> : null}
+        {x.tip ? <p class="nc-says">{x.vs && !x.vs.post.mine ? <small>To try, as {nameFor(x.vs).split(' ')[0]} does</small> : <small>To try</small>}{x.tip}</p> : null}{x.says && (!x.tip || x.s === null) ? <p class={x.tip ? 'nc-beat' : 'nc-says'}>{x.says}</p> : null}
         <Words card={card} x={x} />
         {x.next && x.vs ? <After of={x.next} vs={x.vs.key} name={x.vs.post.mine ? nameFor(x.vs).replace(/^Your/, 'your') : nameFor(x.vs).split(' ')[0]!} was={x.s !== null && x.s >= x.level} /> : null}
         {own ? <Usual of={own} /> : null}

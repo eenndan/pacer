@@ -4,13 +4,14 @@ import type { LapMedia } from '../social/contracts'
 
 export interface Next {
   film: NonNullable<LapMedia['video']> | null
-  /** Who, by how much, and where the two are side by side; null: nobody quicker has a lap that fits here. */
-  rival: { name: string; byS: number; href: string; sample: boolean } | null
+  /** Who, by how much, and where the two are side by side: at the corner `at`, where they are quicker by its `byS` (SRV-43). null: nobody quicker has a lap that fits here. */
+  rival: { name: string; byS: number; href: string; sample: boolean; at?: { n: number; byS: number } } | null
 }
-export async function nextOf(n: number): Promise<Next> {
-  const [{ aheadOf, openSlots }, { isSample }, { to }] = await Promise.all([import('../compare/storeLaps'), import('../world/poster'), import('../social/routes')])
-  const mine = (await openSlots(n)).slots[0], one = mine && (await aheadOf(mine))
-  return { film: mine?.post.media?.video ?? null, rival: one ? { name: one.post.author.name, byS: one.byS, href: to.compare(one.post.id, mine.key), sample: isSample(one.post) } : null }
+/** `corner`: the one that costs the most, as the recording calls it. */
+export async function nextOf(n: number, corner: number | null): Promise<Next> {
+  const [{ openSlots }, { aimOf }] = await Promise.all([import('../compare/storeLaps'), import('../compare/aim')])
+  const mine = (await openSlots(n)).slots[0]
+  return { film: mine?.post.media?.video ?? null, rival: mine ? await aimOf(mine, corner) : null }
 }
 
 const KEY = 'pacer.land'
