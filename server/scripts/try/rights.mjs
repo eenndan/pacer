@@ -128,7 +128,13 @@ ok('who follows no more sees no more', await other.fails('not-found', 'social/po
 
 // ---- a track nobody else has a lap on
 const alone = laps['private track'].track.id
-ok('a track only its driver knows cannot be named by id', (await Promise.all([['social/share', { ...(await draftOf(alone)) }], ['social/makeClub', { name: `Peek ${run}`, homeTrackId: alone }], ['social/makeChallenge', { title: 'Peek', trackId: alone, vehicleClass: cls, endsAt: Date.now() + 864e5 }], ['social/updateMe', { handle: name('other'), name: 'Other', homeTrackId: alone }]].map(([m, d]) => other.fails('not-found', m, d)))).every(Boolean))
+// What each of them answers to such an id is what it answers to one that never was, word for word. A server that could not answer at all is asked again: that is no way to a
+// track. Failed once in SRV-49's runs, not again in eight hundred, alone and beside others: what was answered is printed now.
+const naming = [['social/share', draftOf], ['social/makeClub', async (id) => ({ name: `Peek ${run}`, homeTrackId: id })], ['social/makeChallenge', async (id) => ({ title: 'Peek', trackId: id, vehicleClass: cls, endsAt: Date.now() + 864e5 })], ['social/updateMe', async (id) => ({ handle: name('other'), name: 'Other', homeTrackId: id })]]
+const answered = async (m, d, n = 0) => { const a = await other.raw(m, d); return a.error?.code === 'unavailable' && n < 5 ? (await new Promise((r) => setTimeout(r, 1000)), answered(m, d, n + 1)) : a }
+const refused = await Promise.all(naming.map(async ([m, d]) => { const [is, never] = await Promise.all([alone, 'u-never-was'].map(async (id) => answered(m, await d(id)))); return { m, is, well: is.error?.code === 'not-found' && JSON.stringify(is) === JSON.stringify(never) } }))
+for (const x of refused) if (!x.well) console.log(`     ${x.m} answered ${JSON.stringify(x.is).slice(0, 200)}`)
+ok('a track only its driver knows cannot be named by id', refused.every((x) => x.well))
 async function draftOf(id) { return { track: { id }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: cls, conditions: 'Dry', caption: '', visibility: 'private' } }
 // ---- Undo is for who deleted it
 const said = (await follower.ask('social/comments', laps.public.id)).find((x) => x.author.handle === name('fan'))

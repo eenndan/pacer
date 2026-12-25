@@ -278,6 +278,20 @@ try {
   await ben.text(`Broken ${salt}`).waitFor({ timeout: 60_000 })
   await ben.text(/Sending video [1-9]\d?%/).waitFor({ timeout: 60_000 })
   await ben.shot('sending')
+  // Home, with no recording open, and the video still on its way: a new version waits for its end.
+  await ben.go('#/')
+  await ben.page.reload()
+  await ben.text(/Sending video [1-9]\d?%/).first().waitFor({ timeout: 60_000 })
+  await ben.page.waitForFunction(() => document.querySelector('link[rel=manifest]'), null, { timeout: 60_000 })
+  const same = await ben.page.evaluate(async () => {
+    window.__same = true
+    for (let i = 0; i < 2; i++) navigator.serviceWorker.dispatchEvent(new Event('controllerchange'))
+    const now = Date.now, hide = (on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')) }
+    hide(true); Date.now = () => now() + 40 * 60_000; hide(false); Date.now = now
+    await new Promise((f) => setTimeout(f, 1500))
+    return window.__same
+  }).catch(() => false)
+  ok('a new version does not break off a video on its way', same)
   await speed(true, 0)
   await ben.text(/waits for the connection/).waitFor({ timeout: 60_000 })
   await ben.shot('broken-off')

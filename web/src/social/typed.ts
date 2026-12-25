@@ -1,0 +1,2 @@
+/** Whether somebody has written something here that is not kept yet, also in a field they have left. `search`: the words of a search count too. */
+export const typed = (search = true): boolean => [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file], [type=hidden])')].some((e) => e.value !== '' && e.value !== e.defaultValue && (search || e.type !== 'search'))
