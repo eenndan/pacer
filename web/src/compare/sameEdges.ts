@@ -10,6 +10,8 @@ import type { LapTelemetry } from '../social/contracts'
 import { telemetryOfLap } from '../social/fromSession'
 import { loadCached } from '../store/sessions'
 import { matchTo, traceOf } from './align'
+import { unsteady } from './steady'
+import { SLOW_MS } from './types'
 
 /** The two start lines are further apart than this: the line was moved. One line, by two recordings' GPS: up to 6 m in part_check.ts. */
 const LINE_M = 10
@@ -35,15 +37,31 @@ export function placed(then: Session, now: Session, items: readonly Pick<Item, '
   })
 }
 
+/** Under this many seconds a corner's usual pass is level between two sessions (WEB-322), as compare/types.ts has it for two laps: twice the σ of the change,
+ *  measured where the truth is known (part_check.ts), by how unsteady the clock is, 0 to 3. Less than between two laps, as the usual pass is the middle of many;
+ *  more than the desktop's 0.07 s, which stays within one session, where GPS drifts alike under both figures. */
+const BETWEEN = { corner: [0.08, 0.09, 0.11, 0.2], slow: [0.12, 0.13, 0.16, 0.28] } as const
+/** What GPS can tell of a stretch, by the worse of the two sessions: a slow corner by its best lap, the clock by the middle one of its clean laps. */
+export interface Class { slow: boolean; clock: number }
+export const levelBetween = ({ slow, clock }: Class): number => BETWEEN[slow ? 'slow' : 'corner'][clock]!
+export function classes(then: Session, now: Session): (then: Placed, now: Placed) => Class {
+  const [a, b] = [then, now].map((s) => {
+    const best = bestOf(s)!, n = best.speed.length - 1, clocks = s.laps.flatMap((l) => { const t = l.valid && l.clean ? telemetryOfLap(s, l) : null; return t ? [unsteady(t)] : [] }).sort((p, q) => p - q)
+    return { clock: clocks[clocks.length >> 1] ?? 0, slow: ([p, q]: Placed) => Math.min(...best.speed.slice(Math.floor(p * n), Math.ceil(q * n) + 1)) < SLOW_MS }
+  }) as [{ clock: number; slow: (p: Placed) => boolean }, { clock: number; slow: (p: Placed) => boolean }]
+  return (p, q) => ({ slow: a.slow(p) || b.slow(q), clock: Math.max(a.clock, b.clock) })
+}
+
 /** What became of these corners in session `s`: focus.verdict, each measured between the edges it was picked with. */
 export async function judged(s: Session, x: Ctx, items: readonly Item[], records: Record<string, Diary | null | undefined>, today: string, kept = true, load = async (fp: string): Promise<Session | undefined> => (await loadCached(fp))?.session): Promise<Report> {
-  const now: Parameters<typeof verdict>[2][number][] = items.map(() => null), lost: Unplaced[] = items.map(() => '')
+  const now: Parameters<typeof verdict>[2][number][] = items.map(() => null), of: { lost?: Unplaced; levelS?: number }[] = items.map(() => ({}))
   // Most lists have no verdict for another reason: then no recording is read for it.
   const asks = verdict(items, x, now, records, today, kept).outcomes.flatMap((o, k) => (o.block === 'few_laps' || o.block === 'layout' ? [k] : []))
   for (const fp of new Set(asks.map((k) => items[k]!.fp))) {
     const own = asks.filter((k) => items[k]!.fp === fp), then = await load(fp), at = then ? placed(then, s, own.map((k) => items[k]!)) : own.map((): Unplaced => 'gone'), on = own.filter((_, i) => typeof at[i] !== 'string')
-    own.forEach((k, i) => { if (typeof at[i] === 'string') lost[k] = at[i] as Unplaced })
+    const what = then && on.length ? classes(then, s) : null
+    own.forEach((k, i) => { const p = at[i]!; of[k] = typeof p === 'string' ? { lost: p } : { levelS: levelBetween(what!([items[k]!.enter, items[k]!.exit], p)) } })
     samples(s, at.filter((v): v is Placed => typeof v !== 'string')).forEach((v, i) => { now[on[i]!] = v })
   }
-  return verdict(items, x, now, records, today, kept, lost)
+  return verdict(items, x, now, records, today, kept, of)
 }
