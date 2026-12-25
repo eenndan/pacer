@@ -27,6 +27,10 @@ const NEAR_LINE = 0.06                     // of a lap: how far from the line a 
 export interface Steady {
   /** s, every pass of the line, those that the positions missed too; 1 sigma of each by the model (too small: see the research); and which run of laps it is in. */
   times: Float64Array; sigma: Float64Array; stint: Int32Array
+  /** SRV-40: the drift itself, by run of laps: how many metres east and north the positions were off at each second `t`. What is left without it is the kart's own
+   *  line, in one frame for the whole recording. */
+  drift: { t: Float64Array; x: Float64Array; y: Float64Array }[]
+  dbg?: unknown
 }
 
 const hypot = (a: number, b: number): number => Math.sqrt(a * a + b * b)
@@ -319,7 +323,8 @@ export function steady(t: Float64Array, x: Float64Array, y: Float64Array, speed:
       was = d; near = Math.abs(u - m.length * Math.floor(u / m.length) - half) < NEAR_LINE * m.length
     }
   })
-  return { times: Float64Array.from(times), sigma: Float64Array.from(sigma), stint: Int32Array.from(stint) }
+  const drift = done.is.map((q) => { const own = t.subarray(q.from, q.to), few = [...own.keys()].filter((i) => !i || i === own.length - 1 || Math.floor(own[i]!) > Math.floor(own[i - 1]!)), of = (v: Float64Array) => Float64Array.from(few, (i) => v[i]!); return { t: of(own), x: of(q.bx), y: of(q.by) } })
+  return { times: Float64Array.from(times), sigma: Float64Array.from(sigma), stint: Int32Array.from(stint), drift, dbg: { line: done.line, m, is: done.is, t } }
 }
 /** interp, for a place along the road that may stand still or step back by a hair: np.interp's own search. */
 function looked(x: Float64Array, xp: Float64Array, fp: Float64Array): Float64Array {
