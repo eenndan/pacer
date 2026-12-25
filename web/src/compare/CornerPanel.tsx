@@ -29,7 +29,7 @@ export function CornerPanel(props: { st: Studio; corner: CornerCard }) {
   const names = slots.map((x) => nameIn(slots, x)), spread = brakeSpread(answer, c), pass = mine?.best(c.n, part, mine.slot) ?? null
   const who = (i: number) => <span class="cs-who"><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>{names[i]}</span>
   return (
-    <section class="cs-panel" aria-label={`C${c.n} in full`}>
+    <section class="cs-panel" tabIndex={-1} aria-label={`C${c.n} in full`}>
       <header>
         <b>C{c.n}</b><span>{c.left ? 'Left' : 'Right'} {Math.round(Math.abs(c.turnDeg))}°</span>
         {focus ? <DeltaPill s={st.lossMs(c.part) / 1000} level={partLevel(part, 0, focus) / 1000} size="m" /> : null}
