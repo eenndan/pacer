@@ -1,0 +1,7 @@
+/* The way to a day (SRV-49). */
+.dl { display: flex; align-items: center; min-height: 56px; border-radius: var(--r-m); background: var(--sf1); } .dl.home { margin-bottom: var(--s3); }
+.dl > a { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: var(--s2) var(--s4); color: var(--fg); text-decoration: none; } .dl > a:has(+ button) { padding-right: 0; }
+.dl > a > span:not(.dl-faces) { flex: 1; min-width: 0; display: grid; } .dl b { font-size: 15px; line-height: 20px; font-weight: 650; }
+.dl-faces { display: flex; flex: none; } .dl-faces .k-av { border-radius: 50%; box-shadow: 0 0 0 2px var(--sf1); } .dl-faces .k-av + .k-av { margin-left: -10px; }
+.lp-main > .dl { margin-top: var(--s4); } .tp > .dl { margin: 0; }
+@media (max-width: 767px) { .dl.home { margin: var(--s2) var(--s4); } }

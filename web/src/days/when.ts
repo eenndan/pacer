@@ -22,6 +22,10 @@ export function names(all: readonly string[], most = 3): string {
   if (all.length <= most) return `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`
   return `${all.slice(0, most - 1).join(', ')} and ${all.length - most + 1} others`
 }
+/** Of the reader's days, the one Home tells of: they are asked, or in it, or somebody was there too; none that is over. */
+export const forHome = (all: readonly DayCard[]): DayCard | null => { const on = all.filter((d) => d.state === 'open' && !d.sample); return on.find((d) => d.me === 'asked') ?? on.find((d) => d.made) ?? on.find((d) => d.drivers > 1) ?? null }
+/** And the one a track's page tells of. `all`: at that track, those that ask first, then the last first. */
+export const forTrack = (all: readonly DayCard[]): DayCard | null => all.find((d) => !d.sample && (d.made || d.drivers > 1)) ?? null
 /** Who was there, in a line. */
 export function whoText(d: DayCard, me: string): string {
   if (d.me === 'asked') return `${d.by?.name ?? 'Somebody'} asks: were you there too?`

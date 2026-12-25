@@ -13,10 +13,11 @@ import { toast } from '../kit/toast'
 import { TrackArt, placeOf, turnOf } from '../kit/TrackArt'
 import type { LapPost } from './contracts'
 import { FLIGHT, type Ghost, cardOf, fly, sparks } from './shareFly'
-import { failed } from './ui'
+import { Later, failed } from './ui'
 import type { Told } from './win'
 import './won.css'
 
+const aDay = () => import('../days/Line')
 const FOOT = 0.27   // as the card's own art (Card.tsx): the one goes over into the other
 /** From its line's first metre: when the time has landed, and when the picture under it is there again. */
 const LANDS = 800, OVER = 1150
@@ -36,6 +37,7 @@ function Says({ post, told, unsafe, more }: Win) {
     <>
       <p role="status">{said ? <>{post.demo ? null : <span class="soc-sr">Posted. </span>}{told.text}</> : null}</p>
       {unsafe && !told.won ? <p class="k-meta">This browser may delete it: save a copy as a file</p> : null}
+      {post.demo ? null : <Later quiet load={aDay} with={{ lap: post.id, posted: true }} />}
       <div>
         <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={(e) => void openSend(what, e.currentTarget)}><Icon name="paper-plane-tilt" size={18} />Send</button>
         <button type="button" class="k-btn small" aria-disabled={story !== 'no'} onClick={(e) => add(e.currentTarget)}><Icon name={story === 'in' ? 'check' : 'plus-circle'} size={18} />{story === 'in' ? 'In your story' : 'Story'}</button>

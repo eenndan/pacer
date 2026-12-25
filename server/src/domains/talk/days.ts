@@ -1,7 +1,8 @@
 // A day (SRV-46): everybody's laps of one track on one date (docs/BACKEND-PLAN.md, "A day"). Two kinds: a FOUND one is a view, worked out for this reader from laps they
 // may see anyway, kept nowhere and told to nobody; a MADE one has the people who said yes themselves, and no others. Neither opens a lap: every lap goes through `seesLap`.
 import type { Track, User, VehicleClass, Visibility } from '../../../../web/src/social/contracts'
-import { DAY_CLOSES_MS, DAY_LATE_MS, DAY_PEOPLE_MAX, DAY_WORDS_MAX, foundDay, type DayCard, type DayPage, type DayWord } from '../../../../web/src/community/types'
+import { DAY_CLOSES_MS, DAY_LATE_MS, DAY_PEOPLE_MAX, DAY_WORDS_MAX, foundDay, type DayCard, type DayNear, type DayPage, type DayWord } from '../../../../web/src/community/types'
+import { forHome, forTrack } from '../../../../web/src/days/when'
 import { type Ctx, lost, mayNot, need, newId, no } from '../../ctx'
 import { laps, peopleOf } from '../../dress'
 import { limit } from '../../limit'
@@ -122,10 +123,11 @@ const page = (c: Ctx, id: string, key?: unknown): Promise<DayPage> => { const f 
 
 // ---- the list ---------------------------------------------------------------------------------------------
 
-/** Made ones that the reader is in or asked to, and those the reader has a lap of, found with others or alone: `starts` are the reader's own midnights, the last few weeks'. */
-async function listed(c: Ctx, starts: readonly number[]): Promise<DayCard[]> {
-  const rows = await c.all<Row & Mine>(sql`SELECT d.id, d.track_id, d.on_date, d.from_at, d.to_at, p.asked_by, p.in_at, p.no_at FROM day_people p JOIN days d ON d.id = p.day_id WHERE p.user_id = ${c.who} AND (p.in_at IS NOT NULL OR (p.no_at IS NULL AND ${asked(c)})) ORDER BY d.from_at DESC, d.id LIMIT ${LISTED}`)
-  const first = starts[0], own = first === undefined ? [] : await c.all<{ track_id: string; at: number }>(sql`SELECT l.track_id, l.created_at AS at FROM laps l WHERE l.author_id = ${c.who} AND l.created_at >= ${first} AND ${driven} ORDER BY l.created_at DESC LIMIT 1000`)
+/** Made ones that the reader is in or asked to, and those the reader has a lap of, found with others or alone: `starts` are the reader's own midnights, the last few weeks'.
+ *  `track`: there alone; `since`: none that ended before. */
+async function listed(c: Ctx, starts: readonly number[], { track, since }: { track?: string; since?: number } = {}): Promise<DayCard[]> {
+  const rows = await c.all<Row & Mine>(sql`SELECT d.id, d.track_id, d.on_date, d.from_at, d.to_at, p.asked_by, p.in_at, p.no_at FROM day_people p JOIN days d ON d.id = p.day_id WHERE p.user_id = ${c.who} AND (p.in_at IS NOT NULL OR (p.no_at IS NULL AND ${asked(c)}))${track === undefined ? sql`` : sql` AND d.track_id = ${track}`}${since === undefined ? sql`` : sql` AND d.to_at > ${since}`} ORDER BY d.from_at DESC, d.id LIMIT ${LISTED}`)
+  const first = starts[0], own = first === undefined ? [] : await c.all<{ track_id: string; at: number }>(sql`SELECT l.track_id, l.created_at AS at FROM laps l WHERE l.author_id = ${c.who} AND l.created_at >= ${first}${track === undefined ? sql`` : sql` AND l.track_id = ${track}`} AND ${driven} ORDER BY l.created_at DESC LIMIT 1000`)
   const pairs = new Map<string, [string, number]>()
   for (const l of own) { const from = starts.findLast((s) => s <= l.at); if (from !== undefined && l.at < from + DAY && !rows.some((r) => r.track_id === l.track_id && l.at >= r.from_at && l.at < r.to_at)) pairs.set(foundDay(l.track_id, from), [l.track_id, from]) }
   const near = [...pairs.values()].slice(0, LISTED), [with_, there] = await Promise.all([
@@ -146,13 +148,38 @@ async function listed(c: Ctx, starts: readonly number[]): Promise<DayCard[]> {
   return cards.sort((a, b) => Number(b.me === 'asked') - Number(a.me === 'asked') || b.from - a.from || (a.id < b.id ? 1 : -1))
 }
 
+/** The day that has this lap, as far as the reader knows of both: one they are in, one they are asked to, one their own lap could still be put in, one that is found. */
+async function withLap(c: Ctx, starts: readonly number[], id: string): Promise<DayNear | null> {
+  const l = await c.one<{ track_id: string; author_id: string; at: number }>(sql`SELECT l.track_id, l.author_id, l.created_at AS at FROM laps l WHERE l.id = ${id} AND ${driven} AND ${seesLap(c)}`)
+  if (!l) return null
+  const all = await listed(c, starts, { track: l.track_id }), made = all.filter((d) => d.made), own = l.author_id === c.who, held = (d: DayCard): boolean => l.at >= d.from && l.at < d.to
+  const put = made.length ? await c.all<{ id: string; there: number; within: number | null; mine: number }>(sql`SELECT d.id, ${isIn(of('d.id'), sql`${l.author_id}`)} AS there, (SELECT within FROM day_laps WHERE day_id = d.id AND lap_id = ${id}) AS within,
+    EXISTS (SELECT 1 FROM laps l WHERE l.author_id = ${c.who} AND l.track_id = d.track_id AND ${driven} AND COALESCE((SELECT within FROM day_laps WHERE day_id = d.id AND lap_id = l.id), l.created_at >= d.from_at AND l.created_at < d.to_at)) AS mine FROM days d WHERE d.id IN ${list(made.map((d) => d.id))}`) : []
+  const at = new Map(put.map((x) => [x.id, x])), has = (d: DayCard): boolean => { const x = at.get(d.id); return !!x?.there && (x.within === null ? held(d) : !!x.within) }
+  const is = made.find(has) ?? (own ? made.find((d) => d.me === 'asked' && held(d)) : undefined)
+  if (is) return is
+  const fits = own && made.find((d) => { const x = at.get(d.id)!; return d.me === 'in' && !x.mine && x.within === null && l.at >= d.to && l.at < d.to + DAY_LATE_MS })
+  if (fits) return { ...fits, fits: true }
+  const found = all.find((d) => !d.made && d.drivers > 1 && held(d))
+  return found && (own || await c.one(sql`SELECT 1 WHERE ${l.author_id} IN ${mutual(c)}`)) ? found : null
+}
+
 /** Everybody in it who is not parted from the one who does this: their open pages read it again. */
 async function told(c: Ctx, day: string, ...more: string[]): Promise<void> { tell(c, [c.who, ...more, ...(await c.all<{ user_id: string }>(sql`SELECT user_id FROM day_people p WHERE day_id = ${day} AND in_at IS NOT NULL AND ${unblocked(c, of('p.user_id'))}`)).map((r) => r.user_id)], { names: ['days'] }) }
 
+/** The reader's midnights, the first first. */
+const startsIn = (c: Ctx, starts: unknown): number[] => {
+  if (!Array.isArray(starts) || starts.length > 62 || starts.some((x, i) => typeof x !== 'number' || !Number.isInteger(x) || x < 0 || x > c.now + 2 * DAY || (i > 0 && x <= (starts[i - 1] as number)))) throw no('That could not be read.')
+  return starts as number[]
+}
 export const days = {
-  days: async (c, starts: unknown): Promise<DayCard[]> => {
-    if (!Array.isArray(starts) || starts.length > 62 || starts.some((x, i) => typeof x !== 'number' || !Number.isInteger(x) || x < 0 || x > c.now + 2 * DAY || (i > 0 && x <= (starts[i - 1] as number)))) throw no('That could not be read.')
-    return c.me ? listed(c, starts as number[]) : []
+  days: async (c, starts: unknown): Promise<DayCard[]> => { const all = startsIn(c, starts); return c.me ? listed(c, all) : [] },
+  /** The one day to tell of where the reader is: on a lap, at a track, or on Home, which has none that is over. Asking tells nobody. */
+  dayNear: async (c, starts: unknown, at: unknown): Promise<DayNear | null> => {
+    const all = startsIn(c, starts), o = obj(at, 'lap', 'track'), track = o.track === undefined ? undefined : idIn(o.track)
+    if (o.lap !== undefined) { const id = idIn(o.lap); return c.me ? withLap(c, all, id) : null }
+    if (!c.me) return null
+    return track === undefined ? forHome(await listed(c, all.slice(-4), { since: c.now - DAY_CLOSES_MS })) : forTrack(await listed(c, all, { track }))
   },
   day: (c, id: unknown, key?: unknown): Promise<DayPage> => page(c, idIn(id), key),
   /** Made of a day the reader has a lap of. Twice it is the same one: at a track one is in one day at a time. */
