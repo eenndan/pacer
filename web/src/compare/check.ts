@@ -1,6 +1,7 @@
 // The comparison's figures (WEB-205), held without a browser: npm run check -- compare. The sample laps stand in for real ones; the
 // one with a wide corner is made here, so that what is true of it is known.
 
+import { LOOK, seenOf } from './cssCompositor'
 import type { Duel } from '../community/types'
 import { headline } from '../duels/words'
 import type { LapPost, LapTelemetry, LapTrace } from '../social/contracts'
@@ -13,7 +14,7 @@ import { gap } from '../app/format'
 import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
-import { outsOf, restOf, runsOf, widestThird } from './spread'
+import { lineOf, outsOf, restOf, runsOf, widestThird } from './spread'
 import { type LapIn, middle, opens, usually, usuallySays } from './mostly'
 import { first, headSays, rowsOf, seated } from './walk'
 import { driveOf } from './drive'
@@ -27,8 +28,9 @@ import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, slower, speedsA
 import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
 import { change, sinceAt, toGo } from './cardSay'
 import { didAt, startAt, tryAt } from './toTry'
-import { starters } from '../reviews/facts'
-import type { CornerRow } from '../social/learn'
+import { factsIn, starters } from '../reviews/facts'
+import { type CornerRow, comparedOf } from '../social/learn'
+import { factsOf } from '../social/lesson'
 import { matchTo, traceOf } from './align'
 import { compareMany, lineOfOutline } from './work'
 
@@ -186,6 +188,13 @@ const none = [0, 0, 0, 0, 0, 0, 0], you = { names: ['Owl', 'You'], focus: 1 }
   eq('ahead by far, and a little lost on a straight', headSays(ahead, { names: ['Owl', 'Newt'], focus: 1 }), 'Newt is quicker in C2 (0.67 s) and C3 (0.66 s), and still loses 0.15 s on the way from the line to C1.')
   eq('a corner first, as ever', headSays(corner, you), 'You lose 0.42 s in C1, and win 0.08 s back elsewhere.')
 }
+// A clip calls two laps level as Compare does, those of one recording too: it said "Lap 37 ahead" at 0.06 s (SRV-63).
+if (!/level: slotLevel\(answer, ra, rb\)/.test(readFileSync(new URL('../cards/DuoClip.tsx', import.meta.url), 'utf8'))) fail('a clip has a limit of its own for what is level')
+// A picture that is saved is what was zoomed to (SRV-63), each side by its own; and whole where the two were lined up by hand.
+{
+  const z = { ...LOOK, zoom: { k: 2, x: 0.25, y: 0.5 } }
+  eq('what is seen', [seenOf(LOOK, 0, 1920, 1080), seenOf(z, 1, 1920, 1080), seenOf({ ...z, zoomB: { k: 4, x: 0, y: 0.75 } }, 1, 1920, 1080), seenOf({ ...z, view: 'ghost', align: { dx: 0.1, dy: 0, scale: 1, rot: 0 } }, 0, 1920, 1080)], [null, [480, 540, 960, 540], [0, 810, 480, 270], null])
+}
 eq('level', summary(typed([none, [0, 20, 0, 10, 0, 4, 0]]), you), ['The two laps are level: 0.034 s apart.'])
 eq('equal', summary(typed([none, none]), you), ['The two laps are equally quick.'])
 const lost = typed([none, [0, 180, 0, 0, 10, 150, 4]], [[], [{ min: 9, brakeM: 29 }, {}, { min: 8.7, brakeM: 31 }]])
@@ -247,6 +256,21 @@ eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind
   eq('nothing to try: earlier alone, too near, no loss, ahead', [tip(180, { brakeM: 29 }, {}), tip(180, { brakeM: 21 }, {}), tip(60, {}, { brakeM: 29 }), tip(-180, {}, { brakeM: 29 })], ['', '', '', ''])
   eq('nor where GPS is out, by a poor clock, or on laps that do not lie on one another', [tryAt(gone, corner(gone), 1, 0), tryAt({ ...lost, parts: lost.parts.map((p) => ({ ...p, level: [0, 500] })) }, corner(lost), 1, 0), tryAt({ ...lost, laps: [lost.laps[0]!, { ...lost.laps[1]!, real: false }] }, corner(lost), 1, 0)], ['', '', ''])
   eq('what is done otherwise', [didAt(lost, corner(lost), 0, 1), didAt(lost, corner(lost, 1), 0, 1), didAt(lost, corner(lost), 1, 0)], ['You now brake ~9 m later and carry 11 km/h more at the slowest point.', '', 'You now brake ~9 m earlier and carry 11 km/h less at the slowest point.'])
+  // SRV-63: by a poor clock the speeds and the brake points are known less well too: 4 km/h and 8 m are told of two good laps, and of no other; 11 km/h and 15 m of all.
+  const by = (unsteady: number[], theirs: Partial<Through>, mine: Partial<Through>) => { const a = { ...typed([none, [0, 600, 0, 0, 0, 0, 0]], [[theirs], [mine]]), unsteady }; return [tryAt(a, corner(a), 1, 0), didAt(a, corner(a), 0, 1), lossesOf(a, 1).lose[0]!.reason].map(Boolean) }
+  eq('a speed and a brake point are told by how well they are known', ([[{ min: 12.2 }, { min: 11.1 }], [{ min: 12.2 }, { min: 9.1 }], [{}, { brakeM: 28 }], [{}, { brakeM: 35 }]] as const).map(([theirs, mine]) => [[0, 0], [0, 1], [3, 0]].map((u) => by(u, theirs, mine).filter(Boolean).length)), [[3, 0, 0], [3, 3, 3], [3, 0, 0], [3, 3, 3]])
+  { // SRV-63: level before the line, and yet most of a second: neither spread over the lap nor left out.
+    const a = typed([none, [-150, 210, 0, 60, 0, 0, 420]]), b = typed([none, [-150, 90, 0, 60, 0, 0, 720]])
+    for (const x of [a, b]) x.parts = x.parts.map((p, k) => ({ ...p, level: p.corner ? [200, 200] : k === 6 ? [900, 900] : [400, 400] }))
+    eq('at the line', [summary({ ...a, unsteady: [3, 3] }, you).slice(1), summary({ ...b, unsteady: [3, 3] }, you).slice(1), lineOf(a, 1), lineOf(typed([none, [0, 210, 0, 60, 0, 0, 60]]), 1)], [['0.21 s of it is in C1. Another 0.42 s shows between C3 and the line, too little for GPS to be sure there.'], ['0.72 s of it shows between C3 and the line, too little for GPS to be sure there.'], { ms: 420, name: 'between C3 and the line' }, null])
+  }
+  { // SRV-63: the one that brakes 14 m later has slowed 30 m before that: it is not told as braking later, but by the speed it came in with.
+    const a = typed([none, [0, 380, 0, 0, 0, 0, 0]], [[{ brakeM: 39, entry: 18 }], [{ brakeM: 25, entry: 16 }]]), c = corner(a), i = Math.round((c.apex - 39 / a.laps[0]!.lap.lengthM) * (a.laps[1]!.lap.speed.length - 1)), v = [...a.laps[1]!.lap.speed]
+    const was = partSays(a, 1, you).includes('brakes ~14 m earlier')
+    for (let k = i - 1; k <= i + 1; k++) v[k] = v[k]! - 3
+    a.laps[1] = { ...a.laps[1]!, lap: { ...a.laps[1]!.lap, speed: v } }
+    eq('a later braking after a lift is none', [was, tryAt(a, c, 1, 0), lossesOf(a, 1).lose[0]!.reason, partSays(a, 1, you).includes('brake')], [true, 'Come in with 7 km/h more: 65 km/h.', '7 km/h slower on the way in', false])
+  }
   eq('where to begin', [startAt(lost, 1, 0)?.c.n, startAt(lost, 1, 0, (c) => c.n === 3)?.c.n, startAt(lost, 1, 0, (c) => c.n === 2)?.c.n, startAt(lost, 0, 1)], [1, 3, 1, null])
 }
 
@@ -420,6 +444,8 @@ for (const t of w.tracks) {
   const says = (d: Duel) => headline(d).replace(w.users[0]!.name, 'A').replace(w.users[1]!.name, 'B')
   eq('a duel told', [duel(50, 50.1, { levelS: 0.07 }), duel(50, 50.1, { levelS: 0.17 }), duel(50, 50.1, { levelS: 0.17, state: 'finished', winner: 'level' }), duel(50, 50, { state: 'finished', winner: 'level' }), duel(50, 50.03, { state: 'finished', winner: 'from' }), duel(4, 2, { format: 'corners' })].map(says),
     ['A leads by 0.100', 'Level, 0.100 s apart', 'A draw, 0.100 s apart', 'A dead heat', 'A won by 0.030', 'A leads by 2 corners'])
+  // SRV-64: a lap that was there and is deleted or no longer public is not told as one that has not come "yet".
+  { const d = duel(50, 51, {}), one = says({ ...d, from: { ...d.from, lap: p }, to: { ...d.to, lap: null, score: null } }), none = says({ ...d, from: { ...d.from, lap: null, score: null }, to: { ...d.to, lap: null, score: null } }); if (/yet/.test(one + none) || !/^B has no lap/.test(one)) fail(`a duel without a lap says: ${one}; ${none}`) }
   for (const me of ['from', 'to'] as const) eq('a draw for either side', headline(duel(50, 50.1, { me, state: 'finished', winner: 'level' })), 'A draw, 0.100 s apart')
   eq('two gains', [gainLevel([p, p], [p, p]), gainLevel([p, worse], [p, p])].map((s) => s.toFixed(3)), ['0.099', '0.260'])
   // The words and the race at the line go by it.
@@ -501,13 +527,36 @@ eq('slower, behind now', [change(0.21, false), toGo(0.21, 0.1, 'Mika', false)], 
 eq('level, and ahead', [toGo(-0.05, 0.1, 'Mika', true), toGo(0.09, 0.1, 'Mika', true), toGo(-0.35, 0.1, 'Mika', true)], ['Level with Mika', 'Level with Mika', '0.35 s ahead of Mika'])
 // ---- a review's first words are of what GPS measured, and of that corner (WEB-334)
 {
-  const pass = (v: number, brakeM = 30) => ({ entry: v + 5, min: v, exit: v + 3, brakeM }), row = (a: number, b: number, dMs: number): CornerRow => ({ n: 1, enter: 0.1, apex: 0.15, exit: 0.2, left: true, turnDeg: 90, dMs, levelMs: 100, a: pass(a), b: pass(b) })
+  const pass = (v: number, brakeM = 30) => ({ entry: v + 5, min: v, exit: v + 3, brakeM }), row = (a: number, b: number, dMs: number): CornerRow => ({ n: 1, enter: 0.1, apex: 0.15, exit: 0.2, left: true, turnDeg: 90, dMs, levelMs: 100, a: pass(a), b: pass(b), is: { brakeM: 0, entry: a - b, min: a - b, exit: a - b } })
   for (const [r, kind] of [[row(15, 18, 300), 'try'], [row(18, 15, -300), 'keep'], [row(15, 15, 0), 'try'], [row(15, 15, 0), 'keep']] as const) {
     const all = starters(r, kind)
     if (all.some((x) => /throttle|turn in|steer|use all|brake (sooner|earlier)/i.test(x))) fail(`a review begins with what GPS can't tell: ${all.join(' ')}`)
     if (r.dMs === 0 && all.some((x) => /speed|exit|quicker/i.test(x))) fail(`nothing differs, and a review begins with: ${all.join(' ')}`)
   }
+  // SRV-63: nor with one that GPS cannot tell by that lap's clock: 4 km/h and 8 m are news of two good laps only, on every page that has the table.
+  const on = (unsteady: number[]) => { const w = { ...typed([none, [0, -400, 0, 0, 0, 0, 0]], [[{ min: 11.1, brakeM: 28 }], [{ min: 12.2 }]]), unsteady }, r = comparedOf(w, 1).compared.rows[0]!; return [factsIn(r).length, starters(r, 'try').filter((x) => /slowest|later/.test(x)).length, factsOf(r, 5, 'you').filter((f) => /level|same place/.test(f.text)).length] }
+  eq('the pages beside Compare', [on([0, 0]), on([0, 3])], [[3, 2, 2], [1, 0, 4]])
   if (!starters(row(15, 18, 300), 'try').some((x) => /slowest point/.test(x))) fail('11 km/h at the slowest point, and no word on it')
+}
+
+// SRV-64: where two laps are level the gap chart is of no colour. What is painted is looked at: what the clip lets through, and in which colour.
+{
+  const none: unknown = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'length' ? 0 : none), apply: () => none, construct: () => none as object }), g = globalThis as Record<string, unknown>
+  for (const k of ['document', 'matchMedia', 'localStorage', 'getComputedStyle', 'Path2D', 'addEventListener', 'devicePixelRatio']) if (!(k in g)) Object.defineProperty(g, k, { configurable: true, value: none })
+  const { WHOLE, drawCharts, layoutChart } = await import('./chartDraw'), l = lapOf(w.posts[0]!.id), T = l.t[l.t.length - 1]!, size = { w: 900, h: 400 }
+  const painted = (byS: number) => {
+    const seen: { colour: string; y0: number; y1: number }[] = []
+    let colour = '', clip = [0, 0]
+    const does: Record<string, unknown> = { measureText: () => ({ width: 10 }), rect: (_x: number, y: number, _w: number, h: number) => { clip = [y, y + h] }, createLinearGradient: () => ({ addColorStop: (_: number, c: string) => { colour = c } }), fill: () => { seen.push({ colour, y0: clip[0]!, y1: clip[1]! }) } }
+    const ctx = new Proxy({} as Record<string, unknown>, { get: (o, k) => does[k as string] ?? o[k as string] ?? (() => {}), set: (o, k, v) => { o[k as string] = v; return true } }) as unknown as CanvasRenderingContext2D
+    const m = { laps: [l, { ...l, t: l.t.map((t) => t + (byS * t) / T) }].map((lap, slot) => ({ lap, slot, name: 'x' })), focus: 1, window: WHOLE, channels: ['delta'] as const, corners: [] }, ink = { gain: 'GAIN', loss: 'LOSS', slots: ['1', '2', '3', '4'] } as unknown as Parameters<typeof drawCharts>[2]
+    drawCharts(ctx, size, ink, m)
+    const r = layoutChart(size, m).rows[0]!, mid = r.y + r.h / 2
+    return seen.filter((c) => /GAIN|LOSS/.test(c.colour) && c.y1 > c.y0).map((c) => Math.min(Math.abs(c.y0 - mid), Math.abs(c.y1 - mid)) / (r.h / 2))
+  }
+  // Laps of 0.05 s apart: the axis goes to 0.1 s, and level is under 0.07.
+  const near = painted(0.05)
+  if (!near.length || near.some((x) => x < 0.69)) fail(`two level laps are coloured from ${near} of the chart's height`)
 }
 
 if (failed) process.exit(1)

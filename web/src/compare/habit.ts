@@ -1,16 +1,18 @@
 // Several passes of one corner against one lap (WEB-284): how many are faster at its slowest point, and quicker through it, by more than GPS can tell.
 // They are counted, and nothing more is made of them: no cause, no chance of the next one (refused-2026-09.md §3, §8). Pure, no DOM.
-import { type CompareAnswer, type CornerCard, LEVEL_MS, partLevel, type Part } from './types'
+import { type CompareAnswer, type CornerCard, partLevel, type Part, speedLevel } from './types'
 
 /** One lap through one corner. `min`: m/s at its slowest; `ms`: through it, `level`: what it asks for there (types.ts levelOf). */
-export interface Went { min: number; ms: number; level: number; /** paceOf, beside the driver's lap that is asked about; none: as quick as that. */ pace?: number }
+export interface Went { min: number; ms: number; level: number; /** How unsteady its clock is (steady.ts); none: steady. */ clock?: number; /** paceOf, beside the driver's lap that is asked about; none: as quick as that. */ pace?: number }
 /** So many of a driver's laps are asked, and of more an even sample: all the clean laps of nearly any session, a lap being 1.5 ms of the worker's time. The
  *  19 quickest alone made a usual lap unlike the driver's best ones (WEB-319). */
 export const LAPS_MOST = 60
 /** The fewest drivers of whom it is said what they agree on. */
 export const AGREE = 3
 
-export const byMin = (p: Pick<Went, 'min'>, base: Pick<Went, 'min'>): number => { const d = p.min - base.min; return Math.abs(d) < LEVEL_MS ? 0 : d }
+/** Under this the slowest speeds of two passes are level, m/s. */
+export const minLevel = (p: Pick<Went, 'clock'>, base: Pick<Went, 'clock'>): number => speedLevel({ unsteady: [p.clock ?? 0, base.clock ?? 0] })
+export const byMin = (p: Pick<Went, 'min' | 'clock'>, base: Pick<Went, 'min' | 'clock'>): number => { const d = p.min - base.min; return Math.abs(d) < minLevel(p, base) ? 0 : d }
 export interface Tally { of: number; faster: number; quicker: number }
 export function tally(passes: readonly Went[], base: Went): Tally {
   return {
@@ -18,9 +20,9 @@ export function tally(passes: readonly Went[], base: Went): Tally {
     quicker: passes.filter((p) => base.ms - p.ms >= partLevel({ level: [p.level, base.level] })).length,
   }
 }
-export const spreadOf = (passes: readonly Pick<Went, 'min'>[]): { lo: number; hi: number; level: boolean } => {
+export const spreadOf = (passes: readonly Pick<Went, 'min' | 'clock'>[]): { lo: number; hi: number; level: boolean } => {
   const v = passes.map((p) => p.min), lo = Math.min(...v), hi = Math.max(...v)
-  return { lo, hi, level: hi - lo < LEVEL_MS }
+  return { lo, hi, level: hi - lo < speedLevel({ unsteady: passes.map((p) => p.clock ?? 0) }, 0, passes.reduce((w, p, i) => ((p.clock ?? 0) > (passes[w]!.clock ?? 0) ? i : w), 0)) }
 }
 
 /** `most` of them, the middle one of each of so many equal shares: of laps sorted by their time, the good and the bad as often as they were driven. (With
@@ -69,5 +71,5 @@ export function passIn(a: CompareAnswer, i: number, c: CornerCard, part: Part, h
   if (!cutAlike(a, c, part, head)) return null
   const k = a.corners.find((x) => x.n === c.n)!, p = a.parts[k.part]!
   if (!a.laps[i]!.real || a.spans[i]!.holes.some(([f, t]) => f < p.to && t > p.from)) return null
-  return { min: k.laps[i]!.min, ms: p.ms[i]!, level: p.level[i]!, ...(own === i ? {} : { pace: paceOf(a.parts, own, i, k.part) }) }
+  return { min: k.laps[i]!.min, ms: p.ms[i]!, level: p.level[i]!, ...(a.unsteady[i] ? { clock: a.unsteady[i] } : {}), ...(own === i ? {} : { pace: paceOf(a.parts, own, i, k.part) }) }
 }

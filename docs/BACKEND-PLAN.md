@@ -107,7 +107,7 @@ Five people drove one track on one day and everybody has a film. A **day** puts 
 It stands beside clubs (people who stay together) and challenges (a race with rules): nobody joins anything first, and it has no winner.
 
 **Found** (`#/day/<track>~<midnight, ms>`, and `~<minutes>` for a day of 23 or 25 hours). The reader has a lap there, and so has somebody they follow who follows them back. It is worked out when asked, by the reader's own calendar, from laps that
-the reader may see anyway. Nothing is kept and nobody is told. The date is that of sharing: a lap does not say when it was driven (WEB-98.8).
+the reader may see anyway. Nothing is kept and nobody is told. The date is that of sharing, or of driving where the lap's driver said so (SRV-64).
 
 **Made** (`#/day/dy-…`). One press on a found day, or on a day with the reader's own lap alone. Only the maker is in it. Others come in by **their own yes** and no other way:
 
@@ -120,7 +120,7 @@ the reader may see anyway. Nothing is kept and nobody is told. The date is that 
 | asked, or with the link | track, date, who asked, and of the people in it those whose laps there they may see anyway; whether there are more is said, not how many |
 | anybody else | not found |
 
-- **Which laps**: of the people in it, at the track, shared from midnight to midnight by the maker's clock: 25 hours, or 23, where the clocks are changed, which the page says, as the server knows no calendar. A lap shared later is put in by its driver, up to 30 days after, and any of one's own can be taken out.
+- **Which laps**: of the people in it, at the track, with the day's date where their driver gave one (`laps.drove_on`, a date without a time, by a switch in the share sheet that is off at first; told to nobody but that driver, who can take it back), else shared from midnight to midnight by the maker's clock: 25 hours, or 23, where the clocks are changed, which the page says, as the server knows no calendar. A lap shared later is put in by its driver, up to 30 days after, and any of one's own can be taken out.
   Being in a day opens no lap: a private one stays its driver's, one for followers its followers'. Before the yes the page says that the others will see that you were there.
 - **What is kept**: who said yes, laps put in or taken out, words, links. No time, place or corner: a lap deleted, closed or hidden and an account closed are out of the day at once, also on the open pages of who is in it. A day nobody is in is gone.
 - **The page**: who was there; the best of each in a class and weather, *level* where the clocks cannot tell (SRV-34); the quickest four in one film; the best of each corner and who has it;

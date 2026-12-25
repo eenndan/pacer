@@ -58,11 +58,20 @@ export function delayOf(l: Timed): Delay {
   return is
 }
 const late = (l: Timed): boolean => delayOf(l).delayS > TOLD_S + STEP_S / 2
+/** SRV-63: and such a receiver's speed is not only late, it falls too far in a slow corner: on a real recording to 11 km/h where the kart did 40, which no radius it could turn
+ *  allows. Its places do not: how far it came from HALF_S before each sample to HALF_S after it is nearer the accelerometer on every lap, and in the slowest of a corner by half. */
+const HALF_S = 0.4
+function byPlaces({ t, lengthM }: Timed): number[] {
+  const last = t.length - 1, end = t[last]!, ds = lengthM / last
+  /** Metres into the lap at a time; `j` only goes forward. */
+  const place = () => { let j = 0; return (x: number) => { while (j < last - 1 && t[j + 1]! < x) j++; return ds * (j + (x - t[j]!) / (t[j + 1]! - t[j]! || 1)) } }
+  const a = place(), b = place()
+  return t.map((at) => { const from = Math.max(t[0]!, at - HALF_S), to = Math.min(end, at + HALF_S); return (b(to) - a(from)) / (to - from || 1) })
+}
 /** The lap with its speed, and what is made of it, where the kart had it (WEB-354): 0.45 s late, a brake point reads some 9 m too near the corner. No time and no place of it changes. */
 export function speedInPlace<T extends LapTelemetry>(l: T): T {
   if (l.logger || !late(l)) return l
-  const on = (v: readonly number[]) => later(l.t, v, delayOf(l).delayS)
-  return { ...l, speed: on(l.speed), ...(l.g ? { g: { ...l.g, along: on(l.g.along) } } : {}) }
+  return { ...l, speed: byPlaces(l), ...(l.g ? { g: { ...l.g, along: later(l.t, l.g.along, delayOf(l).delayS) } } : {}) }
 }
 /** 0: steady; 1 to 3: which of them it is past, the delay of the speed left out; with a delay 1 at the least, as a real recording's gyro did not bear out more
  *  (docs/next/compare.md §9.9). Another logger's (WEB-285) is taken for the worst: these limits were measured on GoPro's GPS alone, and

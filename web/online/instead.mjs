@@ -22,8 +22,18 @@ export const WORDS = [
   ['social/libraryWork.ts', "gets<{ post: Pick<LapPost, 'session'> }>('social', some.map((f) => `post:${f.id.slice(5)}`))", 'mineThere(some.map((f) => f.id.slice(5)))'],
   ['social/libraryWork.ts', "import { shapeOf } from './layouts'", "import { shapeOf } from './layouts'\nimport { mineThere } from '../../online/mineThere'"],
   // ---- what goes where
-  ['social/ShareSheet.tsx', "import './shareSheet.css'", "import './shareSheet.css'\nimport { Goes } from '../../online/Goes'"],
-  ['social/ShareSheet.tsx', '<div class="mk-body">{body}</div>', "<div class=\"mk-body\">{body}{panel ? null : <Goes video={film && v.video} picture={cover === 'picture'} whole={whole} busy={busy} last={step === 2} />}</div>"],
+  ['social/ShareSheet.tsx', "import './shareSheet.css'", "import './shareSheet.css'\nimport { Goes } from '../../online/Goes'\nimport { Drove, dayOf, said as daySaid } from '../../online/Drove'"],
+  // The day it was driven, where that is not today and its driver says so (SRV-64).
+  ['social/ShareSheet.tsx', 'const key = useRef(requestKey()).current', 'const driven_ = useMemo(() => (demo ? null : dayOf(session, lap)), [session, lap]), [tells, setTells] = useState(daySaid), droveOn = tells ? driven_ : null\n  const key = useRef(requestKey()).current'],
+  ['social/ShareSheet.tsx', "WHO[v.visibility], 'who')}\n", "WHO[v.visibility], 'who')}\n        {driven_ ? <Drove day={driven_} on={tells} set={setTells} /> : null}\n"],
+  ['social/ShareSheet.tsx', '...(day ? { session: day } : {}) }', '...(day ? { session: day } : {}), ...(droveOn ? { droveOn } : {}) }'],
+  ['social/ShareSheet.tsx', 'key.of([n, whole,', 'key.of([droveOn, n, whole,'],
+  ['social/EditPost.tsx', "import { failed } from './ui'", "import { failed } from './ui'\nimport { dayText } from '../../online/Drove'"],
+  ['social/EditPost.tsx', '[bad, setBad] = useState(false)', '[bad, setBad] = useState(false), [dated, setDated] = useState(true)'],
+  ['social/EditPost.tsx', 'weightKg: null, ...setup } })', "weightKg: null, ...setup }, ...(post.droveOn && !dated ? { droveOn: null } : {}) })"],
+  ['social/EditPost.tsx', "      {moved ? <p", "      {post.droveOn ? <Chip icon=\"calendar-blank\" on={dated} onClick={() => setDated(!dated)}>Counts on {dayText(post.droveOn)}</Chip> : null}\n      {moved ? <p"],
+  ['social/Privacy.tsx', "'When it was recorded'", "'When it was recorded, unless you say the day'"],
+  ['social/ShareSheet.tsx', '<div class="mk-body">{body}</div>', "<div class=\"mk-body\">{body}{panel ? null : <Goes video={film && v.video} picture={cover === 'picture'} whole={whole} busy={busy} last={step === 2} day={!!droveOn} />}</div>"],
   ['social/ShareSheet.tsx', "This browser didn't keep the picture.", "The picture didn't get there."],
   ['social/ShareSheet.tsx', 'unsafe = !demo && safe === false', 'unsafe = false'],   // a lap on the server is not this browser's to delete
   // A new track has its name for everybody: none is made up, and Post opens where it is given (SRV-15).

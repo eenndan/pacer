@@ -18,9 +18,16 @@ export const levelOf = (min: number | undefined, unsteady: number): number => LE
 export const partLevel = (p: Pick<Part, 'level'>, i = 0, j = 1): number => Math.max(p.level[i] ?? 0, p.level[j] ?? 0)
 /** The same for many parts taken together. */
 export const sumLevel = (a: Pick<CompareAnswer, 'unsteady'>, of: 'ways' | 'third', i = 0, j = 1): number => LEVELS[of][Math.max(a.unsteady[i] ?? 0, a.unsteady[j] ?? 0)]!
-/** 1.8 km/h, in m/s: under this two speeds are level. */
-export const LEVEL_MS = 0.5
-/** Two brake points nearer than this are about the same place: 1.5 fixes of a 10 Hz GPS at the speed they begin at. One nearer than this to the apex is none. */
+/** Under this two speeds in one place are level, m/s: 1.8 km/h, and by how unsteady the laps' clocks are (steady.ts) up to 6.8. On a real recording two laps' speeds in a corner were
+ *  off by 2.5 to 3.5 km/h (1 sigma) against the films' own clock (SRV-63); "3 km/h more at the slowest point" was told of a corner where they were alike. */
+export const LEVEL_MS = [0.5, 1.5, 1.7, 1.9] as const
+type Clocks = Pick<CompareAnswer, 'unsteady'>
+const clockOf = (a: Clocks, i: number, j: number): number => Math.max(a.unsteady[i] ?? 0, a.unsteady[j] ?? 0)
+export const speedLevel = (a: Clocks, i = 0, j = 1): number => LEVEL_MS[clockOf(a, i, j)]!
+/** Two brake points nearer than this are about the same place: so long at the speed there, and no less than so many metres. */
+const BRAKES = [[0.15, 3], [0.5, 6], [0.5, 6], [0.5, 9]] as const
+export const brakeLevel = (a: Clocks, speed: number, i = 0, j = 1): number => { const [s, m] = BRAKES[clockOf(a, i, j)]!; return Math.max(m, s * speed) }
+/** 1.5 fixes of a 10 Hz GPS at the speed karts brake at. A brake point nearer than this to the apex is none. */
 export const BRAKE_M = 3
 
 /** A lap resampled so that its sample i is the same place on the track as the reference's sample i. */

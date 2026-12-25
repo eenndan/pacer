@@ -556,7 +556,11 @@ const WALKS = {
   },
   // WEB-271: three laps on video at one place, and a clip that stands still at the apex and says so before it is saved.
   'compare-three-and-freeze': async ({ page, go, on, step }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
     await go('#/compare/s156/s1/s50')
+    // SRV-64: the way to all of them stands over the pictures, in the row of the views, not on a line of its own under the controls.
+    const [all, film] = await Promise.all([on('button', /^All 3/).boundingBox(), page.locator('.cmp-view').boundingBox()])
+    expect(all.y + all.height <= film.y, `All 3 is at ${all.y}, the pictures from ${film.y}`)
     await on('button', /^All 3/).click()
     step('three films')
     await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => x.readyState >= 3) }, 'no three films', null, 150_000)
@@ -1257,7 +1261,7 @@ const WALKS = {
     await bar.getByRole('button', { name: 'Story' }).click()
     await bar.getByRole('button', { name: 'In your story' }).waitFor()
     await page.waitForTimeout(300)
-    expect(await page.evaluate(() => { const t = document.querySelector('article:has(.won-bar) .k-time').getBoundingClientRect(), b = document.querySelector('.k-toast')?.getBoundingClientRect(); return !!b && b.top >= t.bottom }), 'the line in passing is not there, or on the time')
+    expect(await page.evaluate(() => { const t = document.querySelector('article:has(.won-bar) .k-time').getBoundingClientRect(), b = document.querySelector('.k-toast')?.getBoundingClientRect(); return !!b && (b.top >= t.bottom || b.bottom <= t.top) }), 'the line in passing is not there, or on the time')
     await bar.getByRole('button', { name: 'Send' }).click()
     await on('dialog', 'Send').waitFor()
     return `${took} ms, cut short ${cut} ms`
@@ -2431,8 +2435,13 @@ const WALKS = {
     await finger(60, words.y + words.height / 2, 90, words.y + words.height / 2)   // too short: nothing
     await page.waitForTimeout(400)
     expect(await page.evaluate(() => location.hash) === '#/lap/s1', 'a short swipe went back')
+    // What came of the finger, should it not go back: on Linux Chrome went back by itself as well, and the page was gone.
+    await page.evaluate(() => { const log = (window.swiped = []); for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'pointercancel', 'popstate']) addEventListener(t, (e) => log.push([t, Math.round(e.timeStamp), Math.round(e.touches?.[0]?.clientX ?? -1), e.target?.className ?? '']), true) })
     await finger(60, words.y + words.height / 2, 330, words.y + words.height / 2)
-    await until(page, () => location.hash === '#/explore', 'a swipe does not go back')
+    await until(page, () => location.hash === '#/explore', 'a swipe does not go back').catch(async (e) => {
+      const seen = await page.evaluate(([x, y]) => ({ log: window.swiped, at: [location.hash, window.navigation?.currentEntry?.index, history.length, scrollY], under: (() => { const o = []; for (let e = document.elementFromPoint(x, y); e; e = e.parentElement) { const c = getComputedStyle(e); o.push([e.tagName, String(e.className), c.touchAction, e.scrollWidth, e.clientWidth, c.overflowX]) } return o })(), chip: document.querySelector('.fngr')?.className, dialog: !!document.querySelector('dialog[open]') }), [60, words.y + words.height / 2])
+      throw new Error(`${e.message} ${JSON.stringify({ words, ...seen })}`)
+    })
     step('a list pulled down')
     await page.locator('main a.pt').nth(4).waitFor()
     await until(page, () => scrollY === 0 && !document.documentElement.classList.contains('to-lap'), 'Explore is not at its top')   // while a picture flies back no finger is heard

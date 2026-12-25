@@ -209,6 +209,8 @@ export interface LapPost {
   author: User
   /** The reader shared it (WEB-173); absent: somebody else did, or it came in a file. */
   mine?: boolean
+  /** The day it was driven, 'YYYY-MM-DD', where its driver chose to say it (SRV-64): told to them alone. To others it is a lap of that day (community/types.ts DayPage). */
+  droveOn?: string
   track: Pick<Track, 'id' | 'name' | 'country' | 'lengthM'>
   /** Seconds, to the millisecond. */
   lapTimeS: number
@@ -265,7 +267,7 @@ export interface LapPost {
 }
 /** What an author may change of a lap once it is shared (WEB-117), each absent to stay as it is. What was driven, that is its time, its
  *  thirds, its telemetry, its track and its session, is not among them, and never will be. */
-export interface PostEdit { caption?: string; vehicleClass?: VehicleClass; conditions?: Conditions; setup?: SetupEdit }
+export interface PostEdit { caption?: string; vehicleClass?: VehicleClass; conditions?: Conditions; setup?: SetupEdit; /** Takes it back; it can't be set later. */ droveOn?: null }
 
 /** An `@handle` in a caption or a comment, as whom its writer meant (WEB-117). The text itself stays plain text. */
 export interface Mention {
@@ -743,6 +745,8 @@ export interface ShareDraft {
   demo?: true
   /** The whole session, this lap being its best (WEB-109): 'invalid' unless lap `bestN` is there with this time. */
   session?: SessionLaps
+  /** As LapPost.droveOn: only where the driver switched it on. The lap then counts in that day and not in that of posting. */
+  droveOn?: string
 }
 
 export const KEY_RE = /^[\w-]{8,64}$/

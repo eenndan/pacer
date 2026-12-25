@@ -10,7 +10,7 @@ import { pickCues } from './Cues'
 import { HUE, setUnits, U } from './format'
 import { Icon, type IconName } from './icons'
 import { phone, resetSizes } from './panels'
-import { selectedLap, store } from './store'
+import { store } from './store'
 
 export function pickUnits(mph: boolean): void {
   setUnits(mph)
@@ -24,7 +24,8 @@ export function pickSmall(on: boolean): void {
   dispatchEvent(new CustomEvent('pacer-small', { detail: on }))
 }
 
-const lapNow = (): Lap | null => { const st = store.get(), s = st.session; return selectedLap(st)?.valid ? selectedLap(st) : s?.laps.find((l) => l.n === s.summary.fastestN) ?? null }
+/** As it was measured, whatever times the page shows: one that only the film or the steadier times found is not posted (SRV-48.1). */
+const lapNow = (): Lap | null => { const { session: s, selectedLapN: n } = store.get(); return s?.laps.find((l) => l.n === n && l.valid) ?? s?.laps.find((l) => l.n === s.summary.fastestN) ?? null }
 const failed = (e: unknown): void => { console.error(e); store.set({ error: "That didn't load — try again." }) }
 export const SHARE: readonly (readonly [IconName, () => string, (from: HTMLElement) => void, boolean?])[] = [
   ['share', () => `Post lap ${lapNow()?.n ?? ''}`, (from) => void import('../social/ShareSheet').then((m) => m.openShareSheet(from)).catch(failed)],

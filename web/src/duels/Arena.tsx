@@ -21,7 +21,7 @@ export function Arena(props: { duel: Duel; small?: boolean }) {
               <span class="du-who">{s.lap || (ahead && done) ? <span class="du-face">{s.lap ? <Avatar user={s.user} size={small ? 28 : 44} /> : null}{ahead && done ? <Icon name="crown" size={small ? 20 : 28} fill label="Won" /> : null}</span> : null}{small ? name : <a href={to.user(s.user.handle)}>{name}</a>}</span>
               {d.format === 'corners' && s.score !== null ? <><span class="du-big tnum">{scoreText(d, s)}</span><span class="du-sub"><LapTime s={s.lap?.lapTimeS} /></span></>
                 : d.format === 'improved' && s.score !== null ? <><span class="du-big time tnum">{scoreText(d, s)}</span><span class="du-sub"><LapTime s={s.lap?.lapTimeS} />{s.startBestS !== null ? <> from <LapTime s={s.startBestS} /></> : null}</span></>
-                  : s.lap ? <LapTime s={s.lap.lapTimeS} class="du-big time" /> : <span class="du-sub">No lap yet</span>}
+                  : s.lap ? <LapTime s={s.lap.lapTimeS} class="du-big time" /> : <span class="du-sub">No lap in it</span>}
             </div>
           </div>
         )

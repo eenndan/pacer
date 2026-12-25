@@ -20,7 +20,7 @@ import { hears, told } from './told'
 export const TRACK_NAME_MAX = 60
 /** What the page that stays on one's own machine calls a track nobody named (one's own laps come with it, private): no name for everybody. */
 export const NAMELESS = /^(my|unnamed) track( \d+)?$/i
-const FIELDS = ['key', 'track', 'lapTimeS', 'trace', 'telemetry', 'vehicleClass', 'conditions', 'setup', 'caption', 'visibility', 'video', 'demo', 'session']
+const FIELDS = ['key', 'track', 'lapTimeS', 'trace', 'telemetry', 'vehicleClass', 'conditions', 'setup', 'caption', 'visibility', 'video', 'demo', 'session', 'droveOn']
 const NOT = "This lap can't be shared"
 
 /** A draft with nothing in it but what the contract names, each value in its range. */
@@ -38,12 +38,15 @@ function checked(c: Ctx, v: unknown) {
     visibility: d.visibility, caption: '', trace: on(d.trace), ...(d.telemetry ? { telemetry: on(d.telemetry) } : {}), ...(d.session ? { session: d.session } : {}) }, NOT)
   const session = lap.session && sessionOf(lap.session, lapTimeS)
   if (session === null) throw no('This session has no laps that can be shared.')
+  if (d.droveOn !== undefined && !dayHolds(d.droveOn, c.now)) throw no('That is no day it can have been driven on.')
   const setup = d.setup === undefined ? undefined : changed(undefined, d.setup, true), t = d.track as unknown
   if (!isObject(t) || Object.keys(t).length !== 1 || (typeof t.id !== 'string' && typeof t.name !== 'string')) throw no('Say which track it is.')
   const name = typeof t.name === 'string' ? typed(t.name, TRACK_NAME_MAX) : undefined
   if (name === '' || (name && d.visibility !== 'private' && NAMELESS.test(name))) throw no('Give the new track a name.')
-  return { lap, session, setup, key: d.key, track: name === undefined ? { id: t.id as string } : { name }, caption: typed(d.caption, CAPTION_MAX), video: !!d.video, demo: !!d.demo }
+  return { lap, session, setup, key: d.key, track: name === undefined ? { id: t.id as string } : { name }, caption: typed(d.caption, CAPTION_MAX), video: !!d.video, demo: !!d.demo, droveOn: d.demo ? undefined : d.droveOn }
 }
+/** A day there was: no clock on earth is more than 14 hours ahead. */
+const dayHolds = (v: unknown, now: number): boolean => { if (typeof v !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(v)) return false; const at = Date.parse(v); return at <= now + 14 * 36e5 && new Date(at).toISOString().slice(0, 10) === v }
 export const outlineOf = (t: LapTrace): [number, number][] => t.x.slice(0, -1).map((x, i) => [x, t.y[i]!])
 
 /** Bytes of the server's own making, kept as any file is: named in `blobs` first, so that one whose lap does not come is cleaned away. */
@@ -61,7 +64,7 @@ async function made(c: Ctx, key: string): Promise<LapPost | null> {
 
 export async function share(c: Ctx, draft: ShareDraft): Promise<LapPost> {
   need(c)
-  const { lap, session, setup, key, track, caption, video, demo } = checked(c, draft), was = key ? await made(c, key) : null
+  const { lap, session, setup, key, track, caption, video, demo, droveOn } = checked(c, draft), was = key ? await made(c, key) : null
   if (was) return was
   const known = await c.one<TrackRow>(sql`SELECT * FROM tracks WHERE ${track.id === undefined ? sql`name_key = ${plain(track.name)}` : sql`id = ${track.id}`}`)
   if (track.id !== undefined && !(known && (await knowsTrack(c, track.id)))) throw lost('That track')
@@ -80,9 +83,9 @@ export async function share(c: Ctx, draft: ShareDraft): Promise<LapPost> {
     // Whoever has the key makes the lap; the other one of two at once makes nothing, neither track nor lap.
     ...(key ? [sql`INSERT INTO lap_keys (user_id, key, lap_id) VALUES (${c.who}, ${key}, ${id}) ON CONFLICT DO NOTHING`] : []),
     ...(track.name === undefined ? [] : [sql`INSERT INTO tracks (id, name, name_key, length_m, outline, added_by, added_at) SELECT ${`u-${crypto.randomUUID()}`}, ${track.name}, ${nameKey}, ${Math.round(lap.trace.lengthM)}, ${JSON.stringify(outlineOf(lap.trace))}, ${c.who}, ${c.now} WHERE ${mine} ON CONFLICT (name_key) DO NOTHING`]),
-    sql`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, caption, mentions, setup, weight_kg, weight_for, sectors, session, level_s, open_ms, demo, media_state, media_at, tele_key, open_at)
+    sql`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, caption, mentions, setup, weight_kg, weight_for, sectors, session, level_s, open_ms, demo, media_state, media_at, tele_key, open_at, drove_on)
       SELECT ${id}, ${c.who}, tracks.id, ${lap.lapTimeS}, ${c.now}, ${lap.vehicleClass}, ${lap.conditions}, ${visibility}, ${caption}, ${named.length ? JSON.stringify(named) : null}, ${Object.keys(drove).length ? JSON.stringify(drove) : null}, ${weightKg}, ${weightFor ?? 'private'},
-      ${JSON.stringify(lap.sectorsS)}, ${session ? JSON.stringify(session) : null}, ${asked(lap.trace).levelS}, ${asked(lap.trace).openMs}, ${demo}, ${video ? 'preparing' : null}, ${video ? c.now : null}, ${tele}, ${visibility === 'public' ? c.now : null} FROM tracks WHERE ${where} AND ${mine}`,
+      ${JSON.stringify(lap.sectorsS)}, ${session ? JSON.stringify(session) : null}, ${asked(lap.trace).levelS}, ${asked(lap.trace).openMs}, ${demo}, ${video ? 'preparing' : null}, ${video ? c.now : null}, ${tele}, ${visibility === 'public' ? c.now : null}, ${droveOn ?? null} FROM tracks WHERE ${where} AND ${mine}`,
     sql`INSERT INTO lap_data (lap_id, trace) SELECT ${id}, ${JSON.stringify(lap.trace)} WHERE ${there}`,
     ...(clock ? [clock] : []),
     ...(tele ? [sql`${used(tele, `lap:${id}`)} AND ${there}`] : []),

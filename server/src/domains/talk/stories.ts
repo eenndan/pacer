@@ -41,6 +41,11 @@ async function dressed(c: Ctx, rows: readonly Row[]): Promise<Story[]> {
     return [{ id: r.id, author, at: r.at, until: r.until, body, ...(own || saw.has(r.id) ? { seen: true } : {}), ...(own ? { mine: true, views: r.views } : {}), ...(does ? { reacted: does } : {}) }]
   })
 }
+/** Its two laps, for study/laid.ts: whoever sees the story. */
+export async function pairOf(c: Ctx, id: string): Promise<{ by: string[]; on: string; lap: string } | null> {
+  const r = await c.one<Row>(sql`SELECT * FROM stories s WHERE id = ${id} AND ${seen(c)}`), a = r && (JSON.parse(r.body) as Body).attach
+  return a?.kind === 'compare' ? { by: [r!.by_id], on: a.b, lap: a.a } : null
+}
 async function story(c: Ctx, id: unknown): Promise<Story> {
   const r = await c.one<Row>(sql`SELECT * FROM stories s WHERE id = ${idIn(id)} AND ${seen(c)}`), s = r && (await dressed(c, [r]))[0]
   if (!s) throw lost('That story')

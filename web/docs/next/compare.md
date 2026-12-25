@@ -57,7 +57,7 @@ The pieces are spread over five pages (lap, analysis, learn, head to head, my re
 | A way between two corners | Under 0.07 s, the same | §9 |
 | All the straights together, a third of the lap | Under 0.14 s, 0.13 s nothing is said of them | §9 |
 | Lap time gap | Under 0.07 s: print it, call it level; more where a lap's GPS is poor (§9.2) | docs/ACCURACY.md, §9.2 |
-| Min speed difference | Colour from 1.8 km/h (1.2 mph) | same, fix noise 0.62 km/h |
+| Min speed difference | Colour from 1.8 km/h (1.2 mph), on a poorer clock up to 6.8 (§9.9) | same, fix noise 0.62 km/h |
 | Entry/exit speed difference | Same 1.8 km/h | assumption: not measured for these edges |
 | Brake point | Under `max(3 m, 0.15 s x onset speed)`: "about the same place". Whole metres, prefixed "~" | 3 m is `learn.ts BRAKE_M`; the 0.15 s part is my proposal (1.5 fixes at 10 Hz), not measured |
 | Lines on the map | Draw them, **never print a lateral distance** | refused §37: 1 m reads as 0.58 m |
@@ -639,6 +639,23 @@ Two laps with one constant delay were hardly off against each other, and are as 
 **Seen on the way.** The camera's 3D speed, which the app uses, is 0.10 s behind its 2D speed on every lap; the 2D speed alone gives 1, 14, 12, 14. The delays of two laps differ by 0.10 s at the median and 0.25 in one of ten, which at 15 m/s would move a brake point by 1.5 and 4 m; in the brake points themselves it shows only faintly (r -0.16).
 
 **Not known.** Any other recording, camera or driver; official times; whether the receiver filters its speed or its places; how often equal drivers are told a difference on real laps.
+
+**And they were not the kart's (SRV-63).** On the real recording the receiver's own speed also falls short in slow corners: to 11 km/h where the kart did some 40, at a sideways
+force no such radius allows. "14 km/h slower at the slowest point" was told of two passes that were alike. A lap whose speed comes late is now given the speed of its places: the metres
+from 0.4 s before a sample to 0.4 s after it. Beside the camera's accelerometer and the clock of the matched films, 40 laps, 8 corners:
+
+| 1 sigma | the receiver's speed, moved | by places |
+|---|---|---|
+| agrees with the accelerometer (correlation, the middle lap) | 0.73 | 0.83 |
+| slowest speed of one lap, beside the sideways force, km/h | 4.7 | 2.7 |
+| difference of two laps by the films: slowest / entry / exit, km/h | 3.5 to 5.9 / 3.3 to 4.1 / 2.7 to 3.5 | 2.7 to 3.2 / 2.5 to 2.8 / 2.8 to 3.0 |
+| brake point of one lap, beside the accelerometer's, m | 4.5 | 3.5 |
+
+Made laps show its price: the slowest speed reads some 2 km/h low on every lap alike, as smoothed places cut a corner. So two speeds are level under 1.8 km/h on a steady clock and
+under 5.4, 6.1 and 6.8 on clocks 1 to 3; two brake points under 0.15 s at the speed there, 3 m at the least, and on the other clocks under 0.5 s, 6 or 9 m at the least
+(`types.ts` speedLevel, brakeLevel). A lap that has slowed already does not "brake later": beside a lap that lifted 60 m before a corner, the best one read
+"brakes ~14 m earlier", and what differed was 7 km/h on the way in. Such a pair is told by the speed it came in with. Where much of the gap shows before the line or after it, which GPS places no
+better than 0.5 to 1.2 s there, that is said too, and no longer "spread over the lap". Of 312 passes beside the best lap 236 were told as faster or slower at the slowest point, and now 29.
 
 ## 10. What stands where (WEB-334)
 

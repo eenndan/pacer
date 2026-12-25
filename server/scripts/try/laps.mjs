@@ -16,6 +16,8 @@ const first = await share(amy, base, { caption: 'Hello @laps_bob and @nobody_her
 ok('a lap is shared, first there: a record', first.mine && first.honour?.kind === 'record' && first.sectorsS.length === 3 && first.toRecordS === 0 && first.track.name === name)
 ok('who is named is somebody there is', first.mentions?.length === 1 && first.mentions[0].user.handle === 'laps_bob')
 const seen = await bob.ask('social/post', first.id)
+for (const droveOn of ['2026-02-30', '2999-01-01', '1 May', 20260501, null]) ok(`no such day: ${droveOn}`, await amy.fails('invalid', 'social/share', draft(base, { droveOn })))
+ok('the day it was driven is kept where it is said', (await share(amy, base + 9, { droveOn: '2026-05-01', visibility: 'private', track: { name: `Laps day ${run}` } })).droveOn === '2026-05-01')
 ok('its weight is its driver’s alone', first.setup.weightKg === 171.2 && first.setup.weightFor === 'private' && seen.setup.kartType === 'Two-stroke' && !('weightKg' in seen.setup) && !seen.mine)
 await pause()
 const second = await share(bob, base - 1, { track: { name: name.toUpperCase() } })

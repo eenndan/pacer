@@ -77,6 +77,15 @@ function nameOf(ps: CompareAnswer['parts']): string {
 /** In a sentence. */
 export const runName = (r: Pick<Run, 'name'>): string => (/ with | out of it$/.test(r.name) ? r.name.replace('and out of it', 'with the way out') : `${r.name} together`)
 export const inRun = (r: Pick<Run, 'from' | 'to'>, part: number): boolean => part >= r.from && part <= r.to
+/** The stretch before the line or after it, level by itself and yet a good share of the gap (SRV-63): where GPS places the line has it, so it is neither spread over the lap nor told as
+ *  lost there. null: there is none. `ms`: + where the focus lap loses. */
+export function lineOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): { ms: number; name: string } | null {
+  const gap = a.parts.reduce((s, p) => s + p.ms[focus]! - p.ms[ref]!, 0), last = a.parts.length - 1, runs = runsOf(a, focus, ref)
+  const of = [0, last].flatMap((k) => { const p = a.parts[k]!, ms = p.ms[focus]! - p.ms[ref]!, near = a.parts[k ? k - 1 : 1]?.name
+    return last && near && !p.corner && Math.abs(ms) < partLevel(p, focus, ref) && ms * gap > 0 && Math.abs(ms) >= LINE_SHARE * Math.abs(gap) && Math.abs(ms) >= LINE_MS && !runs.some((r) => inRun(r, k)) ? [{ ms, name: k ? `between ${near} and the line` : `between the line and ${near}` }] : [] })
+  return of.sort((x, y) => Math.abs(y.ms) - Math.abs(x.ms))[0] ?? null
+}
+const LINE_SHARE = 0.3, LINE_MS = 100
 /** What the parts that are level by themselves come to, those told in a run left out, ms: the time that is spread over the lap. */
 export const restOf = (a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0, runs = runsOf(a, focus, ref)): number =>
   a.parts.reduce((s, p, k) => { const d = p.ms[focus]! - p.ms[ref]!; return s + (Math.abs(d) >= partLevel(p, focus, ref) || runs.some((r) => inRun(r, k)) ? 0 : d) }, 0)

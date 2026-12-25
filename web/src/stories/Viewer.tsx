@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { openSend } from '../community/send'
 import { reactToStory, removeStory, seenStory, vote } from '../community/api/stories'
 import { hrefOf } from '../community/attach'
-import { REACTIONS, REACTION_WORD, type Reaction, type Story, type StoryRing } from '../community/types'
+import { REACTIONS, REACTION_WORD, type Attach, type Reaction, type Story, type StoryRing } from '../community/types'
 import { againstMine, compareHref } from '../compare/href'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -25,13 +25,15 @@ const first = (r: StoryRing) => Math.max(0, r.stories.findIndex((s) => !s.seen))
 /** Where the reader went from here to a lap: Back comes to the same story. */
 let left: { from: string; ring: string; story: string } | null = null
 
+/** What it shows, in full; two laps as whoever posted them had them (SRV-62). */
+const whole = (s: Story, ref: Attach): string => hrefOf(ref) + (ref.kind === 'compare' ? `${ref.at ? '&' : '?'}of=${s.id}` : '')
 /** Where a story leads: against the reader's own lap, or to the comparison it shows. */
 function wayOf(s: Story, who: Who | null): { href: string; label: string } | null {
   const laps = lapsIn(s), a = laps[0]
   if (!a) return s.body.kind === 'attach' && !s.body.attach.gone ? { href: hrefOf(s.body.attach.ref), label: 'Open' } : null
   if (s.body.kind === 'poll') return s.body.votes && laps[1] ? { href: compareHref(a.id, laps[1].id), label: 'See where' } : null
   if (s.body.attach.gone) return null
-  if (laps[1]) return { href: hrefOf(s.body.attach.ref), label: 'See where' }
+  if (laps[1]) return { href: whole(s, s.body.attach.ref), label: 'See where' }
   const best = who?.best(a)
   return { href: againstMine(a, best?.id), label: a.mine || !best ? 'Compare' : 'Compare with mine' }
 }
@@ -89,7 +91,7 @@ export function Viewer(props: { from: string; rings: StoryRing[]; at: number; wh
 
   const way = wayOf(s, props.who), lap = lapsIn(s)[0]
   const leave = () => { left = { from: props.from, ring: ring.author.id, story: s.id } }
-  const lead = () => { const href = s.body.kind === 'attach' && !s.body.attach.gone ? hrefOf(s.body.attach.ref) : way?.href; if (href) { leave(); location.hash = href.slice(href.indexOf('#')) } }
+  const lead = () => { const href = s.body.kind === 'attach' && !s.body.attach.gone ? whole(s, s.body.attach.ref) : way?.href; if (href) { leave(); location.hash = href.slice(href.indexOf('#')) } }
   const during = async (p: Promise<unknown>) => { setBusy(true); try { await p } finally { setBusy(false) } }
 
   // ---- the finger ----

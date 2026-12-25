@@ -47,6 +47,9 @@
   .cs:not(.cs-mid) .cmp:not([data-full], [data-phone]) > .cmp-top { display: contents; }
   .cs:not(.cs-mid) .cmp:not([data-full], [data-phone]) .cmp-gap { display: none; } .cs:not(.cs-mid) .cmp .cmp-controls > .cmp-gap { display: block !important; }
   .cs:not(.cs-mid) .cmp:not([data-full]) .cmp-top > .cmp-seg { grid-area: 1 / 1; } .cs:not(.cs-mid) .cmp:not([data-full]) .cmp-tune { grid-area: 1 / 2; } .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-parts { grid-area: 1 / 3; padding: 0; gap: 2px; } .cs:not(.cs-mid) .cmp:not([data-full]) .cmp-zoom { grid-area: 1 / 4; }
+  /* Three or four laps: the way to all of them stands in that row too (SRV-64). */
+  .cs:not(.cs-mid) .cmp:not([data-full], [data-phone]):has(> .cmp-top > .cmp-all) { grid-template-columns: auto auto auto minmax(0, 1fr) auto; } .cs:not(.cs-mid) .cmp:not([data-full]) .cmp-all { grid-area: 1 / 3; }
+  .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-top:has(> .cmp-all) ~ .cmp-parts { grid-area: 1 / 4; } .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-top:has(> .cmp-all) > .cmp-zoom { grid-area: 1 / 5; }
   /* The ghost's mix and the wipe's turn have a row of their own under the corners. */
   .cs:not(.cs-mid) .cmp:not([data-full]):has(.cmp-tune > :nth-child(2)) .cmp-tune { grid-area: 4 / 1 / 5 / -1; margin-top: var(--s2); }
   .cs:not(.cs-mid) .cmp:not([data-full]) > :is(.cmp-view, .cmp-bar) { grid-column: 1 / -1; min-width: 0; } .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-view { grid-row: 2; margin-top: var(--s2); } .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-bar { grid-row: 3; }

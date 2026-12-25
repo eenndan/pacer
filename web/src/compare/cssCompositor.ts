@@ -23,6 +23,14 @@ export const zoomAt = (z: Zoom, k: number, px: number, py: number): Zoom => {
   return fit({ k: to, x: z.x + px / z.k - px / to, y: z.y + py / z.k - py / to })
 }
 
+/** What of a picture, `w` by `h`, is seen in its pane: left, top, width, height (SRV-63). `which`: 0 or 1, the second with a zoom of its own where it has one. Pictures laid over one
+ *  another by hand are whole: what lines them up is of the whole ones. null: all of it. */
+export function seenOf(l: Look, which: 0 | 1, w: number, h: number): [number, number, number, number] | null {
+  const laid = LAID.includes(l.view), z = (which && !laid && l.zoomB) || l.zoom, { dx, dy, scale, rot } = l.align
+  if (z.k <= 1 || (laid && (dx || dy || rot || scale !== 1))) return null
+  return [Math.round(z.x * w), Math.round(z.y * h), Math.round(w / z.k), Math.round(h / z.k)]
+}
+
 export function applyLook(stage: HTMLElement, l: Look): void {
   const d = stage.dataset, set = (k: string, v: string | number) => stage.style.setProperty(k, String(v))
   d.view = l.view
