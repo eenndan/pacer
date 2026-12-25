@@ -7,7 +7,7 @@ import { isLevel, lapLevel, ownLevel } from '../compare/level'
 import type { Aligned, CompareAsk, Part } from '../compare/types'
 import { api } from '../social/api'
 import type { LapPost, Track } from '../social/contracts'
-import { BRAKE_M, comparedOf, takeaway, type Compared, type Corner, type CornerRow } from '../social/learn'
+import { comparedOf, differsIn, takeaway, type Compared, type Corner, type CornerRow } from '../social/learn'
 import { dice } from './scenes'
 
 /** `a` is the learner. */
@@ -42,7 +42,7 @@ export function factsOf(a: LapPost, b: LapPost, of?: string): Promise<Facts> {
 /** `soon`: its author's films may yet be read, so it is asked anew the next time. */
 async function work(a: LapPost, b: LapPost, of: string | undefined, soon: () => void): Promise<Facts> {
   const [la, lb, track] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), trackOf(a.track.id)])
-  const q: CompareAsk = { laps: [la, lb], ref: 0, outline: track?.outline ?? [] }, answer = await askAs(of, q, [a.id, b.id]), { laps, parts, ...more } = answer, { corners, compared } = comparedOf({ parts, spans: more.spans, corners: more.corners, unsteady: more.unsteady, asks: more.asks }, 1)
+  const q: CompareAsk = { laps: [la, lb], ref: 0, outline: track?.outline ?? [] }, answer = await askAs(of, q, [a.id, b.id]), { laps, parts, ...more } = answer, { corners, compared } = comparedOf({ laps, parts, spans: more.spans, corners: more.corners, unsteady: more.unsteady, asks: more.asks }, 1)
   if (of && wandered(q, answer, 1) && !laps[1]!.lent) soon()
   const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, level = isLevel(dS, (same ? ownLevel : lapLevel)(a, b))
   return { a, b, dS, level, corners, compared, laps, parts, lost: compared.rows.filter((r) => r.dMs >= r.levelMs).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -r.levelMs).sort((p, q) => p.dMs - q.dMs),
@@ -72,10 +72,10 @@ const trackOf = async (id: string): Promise<Track | undefined> => {
 const s2 = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(2)} s`
 /** Why `slow` is slower through a corner than `quick`, in measured figures; '' where nothing measured stands out. */
 export function why(r: CornerRow, slow: 'a' | 'b' = 'a'): string {
-  const s = r[slow], q = r[slow === 'a' ? 'b' : 'a'], more = (k: 'min' | 'exit') => Number(kmh(q[k])) - Number(kmh(s[k]))
-  if (s.brakeM !== null && q.brakeM !== null && s.brakeM - q.brakeM >= BRAKE_M) return `brakes ${Math.round((s.brakeM - q.brakeM) * U.m)} ${U.dist} earlier`
-  if (more('min') >= 2) return `is ${more('min')} ${U.speed} slower at the apex`
-  if (more('exit') >= 2) return `leaves ${more('exit')} ${U.speed} slower`
+  const s = r[slow], q = r[slow === 'a' ? 'b' : 'a'], is = differsIn(r, slow), more = (k: 'min' | 'exit') => Number(kmh(q[k])) - Number(kmh(s[k]))
+  if (is.brakeM > 0) return `brakes ${Math.round(is.brakeM * U.m)} ${U.dist} earlier`
+  if (is.min < 0) return `is ${more('min')} ${U.speed} slower at the apex`
+  if (is.exit < 0) return `leaves ${more('exit')} ${U.speed} slower`
   return ''
 }
 /** "C4: 0.12 s, brakes 6 m earlier". */
