@@ -7,7 +7,8 @@ import { api } from '../social/api'
 import type { LapPost, LapTrace, SessionLaps, User } from '../social/contracts'
 import { sectorsOf } from '../social/maths'
 import { trackOf } from '../social/mine'
-import { lapsOfSession, traceOfLap } from '../social/ui'
+import { traceOfLap } from '../social/fromSession'
+import { lapsOfSession } from '../social/sessionLaps'
 
 export interface Side { name: string | null; lapTimeS: number; trace: LapTrace }
 export interface Facts {

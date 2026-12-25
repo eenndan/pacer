@@ -1,6 +1,6 @@
 // tsx src/clubs/check.ts: a club's days and its week's corner, on laps typed here (WEB-256).
 import assert from 'node:assert/strict'
-import { bestIn, holders, keyOf, meetOf, meetsOf, standing, weekOf, weekStart, type DayLap, type Pass } from './rules'
+import { bestIn, holders, keyOf, meetOf, meetsOf, placesIn, standing, weekOf, weekStart, type DayLap, type Pass } from './rules'
 
 const lap = (id: string, who: string, on: string, s: number, more: Partial<DayLap> = {}): DayLap => ({ id, who, on, s, track: 'q', vehicleClass: 'Senior', conditions: 'Dry', ...more })
 const same = [lap('1', 'a', '2026-12-20', 40), lap('2', 'a', '2026-12-20', 39), lap('3', 'b', '2026-12-20', 39.5), lap('4', 'c', '2026-12-12', 38)]
@@ -21,4 +21,13 @@ const rows = standing([pass('1', 'a', at - 5, 4300), pass('2', 'b', at - 9, 4500
 assert.deepEqual(rows.map((r) => [r.who, r.rank, r.gapMs, r.fresh, r.gainMs]), [['a', 1, 0, false, undefined], ['b', 2, 50, true, 150], ['c', 3, 300, true, undefined]])   // next week's lap is next week's
 assert.deepEqual(holders(rows).map((r) => r.who), ['a', 'b'])                                       // 0.05 s is not told apart
 assert.deepEqual(standing([], w), [])
+
+// A club whose first laps came in the week itself: its corner stays where it is until Monday, whoever comes, and is last week's after it (SRV-42).
+const now = weekOf(Date.now()), t0 = weekStart(now)
+const said = (n: number, who: string, track: string, at: number) => ({ id: String(n), who, track, s: 40, on: '', vehicleClass: 'Senior', conditions: 'Dry', post: { createdAt: at, track: { id: track, name: track }, vehicleClass: 'Senior' } })
+const came = [said(1, 'a', 'x', t0 + 1), said(2, 'b', 'x', t0 + 2), said(3, 'a', 'c', t0 + 3), said(4, 'b', 'c', t0 + 4), said(5, 'd', 'c', t0 + 5)]
+const at2 = (laps: typeof came, week: number) => placesIn({ club: {}, laps } as unknown as Parameters<typeof placesIn>[0], week).map((p) => p.track)
+assert.deepEqual([at2(came.slice(0, 1), now), at2(came.slice(0, 2), now), at2(came, now)], [[], ['x'], ['x']])
+const before = came.map((l) => ({ ...l, post: { ...l.post, createdAt: l.post.createdAt - 7 * 864e5 } }))
+assert.deepEqual([at2(before, now - 1), at2(before, now), at2(before, now - 2)], [['x'], ['c', 'x'], []])
 console.log('clubs: ok')
