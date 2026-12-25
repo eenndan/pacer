@@ -19,7 +19,7 @@ const second = await share(bob, base - 1, { track: { name: name.toUpperCase() } 
 ok('the same name is the same track', second.track.id === track && second.honour.byS === 1)
 const key = `laps-${run}-key`, twice = await Promise.all([0, 1, 2].map(() => share(cat, base + 2, { key, track: { name: `${name} b` } })))
 ok('the same key at once makes one lap', new Set(twice.map((p) => p.id)).size === 1 && (await share(cat, base + 2, { key })).id === twice[0].id)
-const both = await Promise.all([amy, bob, cat].map((w) => share(w, base, { track: { name: `${name} c` } })))
+const both = await Promise.all([amy, bob, cat].map((w, i) => share(w, base + i / 100, { track: { name: `${name} c` } })))
 ok('one new name at once is one track', new Set(both.map((p) => p.track.id)).size === 1)
 ok('signed out', await nobody.fails('signed-out', 'social/share', draft(base)))
 const bad = { 'another time': { lapTimeS: base + 1 }, 'a field nobody knows': { lat: 1 }, 'a place in the trace': { trace: { ...draft(base).trace, lat: 1 } }, 'not about its middle': { trace: { ...draft(base).trace, x: given.trace.x.map((x) => x + 50) } }, 'a class': { vehicleClass: 'Tank' },
@@ -106,5 +106,5 @@ ok('a copy is its keeper’s to delete', await bob.ask('social/remove', came.pos
 const alone = await share(amy, base, { track: { name: `${name} alone` } }), counted = await amy.ask('social/removeAll')
 ok('everything I shared', counted.laps >= 5 && !(await amy.ask('social/myLaps', track)).length && (await bob.fails('not-found', 'social/post', film.id)))
 ok('with the tracks nobody else drove', await bob.fails('not-found', 'social/share', draft(base, { track: { id: alone.track.id } })))
-ok('and what others have stays', (await cat.ask('social/post', all[0].post.id)).source === 'file' && (await Promise.all([1, 2].map((i) => bob.ask('social/post', both[i].id)))).filter((p) => p.honour?.kind === 'record').length === 1)
+ok('and what others have stays', (await cat.ask('social/post', all[0].post.id)).source === 'file' && (await bob.ask('social/post', both[1].id)).toRecordS === 0)
 done()
