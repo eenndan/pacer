@@ -21,6 +21,7 @@ import { LapTime, RankChip } from '../kit/marks'
 import { openSheet, SheetRow } from '../kit/Sheet'
 import { TrackArt, artCanvas, turnOf } from '../kit/TrackArt'
 import { getAll } from '../store/db'
+import { bind, covers, filmless } from '../analysis/beside'
 import { reacquire } from '../store/recent'
 import { hasHandles, homeOf, refsOf, type SessionRecord } from '../store/sessions'
 import { api } from './api'
@@ -107,13 +108,15 @@ export interface PostOf {
   lapN?: number | null; whole?: boolean; demo?: boolean
 }
 
+const NONE: ChapterFile[] = []
 function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean; close: () => void }) {
   const { session, close, demo, rec } = props
-  const [files, setFiles] = useState(session.raw.logger ? [] : props.files), [noFiles, setNoFiles] = useState<string | null>(null), film = files.length > 0 && canClip() && !noFiles
+  const [given, setFiles] = useState(filmless(session) ? NONE : props.files), [noFiles, setNoFiles] = useState<string | null>(null)
   const laps = useMemo(() => session.laps.filter((l) => l.valid), [session])
   const [step, go] = useState(0), [panel, show] = useState<Panel>(null)
   const [picked, setN] = useState(props.lapN), [whole, setWhole] = useState(props.whole)
   const n = whole ? props.bestN : picked, lap = laps.find((l) => l.n === n)!
+  const files = covers(session, lap) ? given : NONE, film = files.length > 0 && canClip() && !noFiles   // SRV-41: a film beside a log may not have every lap
   const traces = useMemo(() => new Map(laps.map((l) => [l.n, traceOfLap(session, l)])), [session]), trace = traces.get(n) ?? null
   const [tracks, setTracks] = useState<Track[] | null>(null), named = session.track.name ?? ''
   const [track, setTrack] = useState(NEW), [name, setName] = useState(''), [caption, setCaption] = useState('')
@@ -124,6 +127,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
 
   // ---- the cover
   const [cover, setCover] = useState<Cover>(files.length ? 'video' : 'art'), [frame, setFrame] = useState(0.35), [photo, setPhoto] = useState<HTMLCanvasElement | null>(null)
+  useEffect(() => { if (!files.length && cover === 'video') setCover('art') }, [files, cover])
   const reel = useMemo(() => {
     const pieces = files.length ? chaptersOf(session, files, lap.startMediaT, lap.endMediaT).map((c) => ({ url: URL.createObjectURL(c.file), startS: c.mediaStartS })) : []
     return pieces.length ? { pieces, close: () => pieces.forEach((p) => URL.revokeObjectURL(p.url)), chapters: async () => [] } satisfies Film : null
@@ -168,7 +172,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   const addVideo = async () => {
     say(null)
     try {
-      setFiles(await reacquire(rec!))
+      setFiles(bind(await reacquire(rec!), session))
       setCover('video')
     } catch (e) { say((e as Error).message) }
   }
@@ -288,7 +292,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     <>
       <div class="k-chips" role="group" aria-label="Cover">
         {(Object.keys(COVERS) as Cover[]).filter((c) => c !== 'video' || reel).map((c) => <Chip key={c} icon={COVERS[c][1]} on={cover === c} onClick={() => chooseCover(c)}>{COVERS[c][0]}</Chip>)}
-        {!files.length && rec && !session.raw.logger && hasHandles(rec) ? <Chip icon="video-camera" onClick={() => void addVideo()}>Add its video</Chip> : null}
+        {!given.length && rec && !filmless(session) && hasHandles(rec) ? <Chip icon="video-camera" onClick={() => void addVideo()}>Add its video</Chip> : null}
       </div>
       {cover === 'video' && reel && trace ? <Strip film={reel} from={lap.startMediaT} to={lap.endMediaT} trace={trace} at={frame} onAt={(x) => { held.current = true; setFrame(x) }} say={(x) => `${(x * lap.timeS).toFixed(1)} s`} /> : null}
       {cover === 'picture' ? <button type="button" class="k-btn" onClick={() => pick.current?.click()}><Icon name="images" size={20} />Another picture</button> : null}

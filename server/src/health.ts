@@ -1,5 +1,6 @@
 // How the server is, for staff at 3 in the morning (#/staff?health): counts and times out of our own tables, nothing sent anywhere, nobody named.
 import type { Ctx } from './ctx'
+import { filmRules } from './domains/laps/films'
 import { sql, type Sql } from './sql'
 import type { Health, Swept } from './staff'
 
@@ -20,19 +21,20 @@ export async function storage(c: Ctx): Promise<void> {
 export async function health(c: Ctx): Promise<Health> {
   const day = Math.floor((c.now - DAY) / HOUR), near = Math.floor(c.now / HOUR) - 1
   const kept = new Map((await c.all<{ k: string; v: string; at: number }>(sql`SELECT k, v, at FROM upkeep`)).map((r) => [r.k, { ...JSON.parse(r.v) as Record<string, unknown>, at: r.at }]))
-  const [counts, making, going, size] = await Promise.all([
+  const [counts, making, going, size, told] = await Promise.all([
     c.all<{ kind: string; what: string; n: number; near: number; worst: number; last: number }>(sql`SELECT kind, what, SUM(n) AS n, SUM(CASE WHEN hour >= ${near} THEN n ELSE 0 END) AS near, MAX(worst) AS worst, MAX(last_at) AS last FROM health WHERE hour > ${day} GROUP BY kind, what ORDER BY n DESC, what LIMIT 100`),
     c.one<{ n: number; at: number | null }>(sql`SELECT COUNT(*) AS n, MIN(media_at) AS at FROM laps WHERE media_state = 'preparing'`),
     // One let go of has the time 0 (media.ts `unused`); one that came and was never named, its own.
     c.one<{ n: number; at: number | null }>(sql`SELECT COUNT(*) AS n, MIN(NULLIF(at, 0)) AS at FROM blobs WHERE used_by IS NULL`),
     c.env.DB.prepare('SELECT 1').all().then((r) => r.meta.size_after),
+    c.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM films WHERE told IS NOT NULL`),
   ])
   const h: Omit<Health, 'says'> = {
     at: c.now, cron: kept.get('cron') as unknown as Health['cron'] ?? null, backup: kept.get('backup')?.at ?? null, restored: kept.get('restored') as unknown as Health['restored'] ?? null,
     errors: counts.filter((x) => x.kind === 'error').map(({ what, n, near: hour, last }) => { const [kind = '', at = ''] = what.split(' | '); return { kind, what: at, n, hour, last } }),
     slow: counts.filter((x) => x.kind === 'slow').map(({ what, n, near: hour, worst, last }) => ({ what, n, hour, worst, last })),
     storage: kept.get('storage') as unknown as Health['storage'] ?? null, database: { bytes: size, most: DB_MOST },
-    films: { making: making!.n, oldest: making!.at, going: going!.n, goingSince: going!.at }, sweep: kept.get('sweep') as unknown as Swept ?? null,
+    films: { making: making!.n, oldest: making!.at, going: going!.n, goingSince: going!.at, ...filmRules(c.env), told: told!.n }, sweep: kept.get('sweep') as unknown as Swept ?? null,
   }
   return { ...h, says: verdict(h) }
 }
@@ -49,7 +51,7 @@ export function verdict(h: Omit<Health, 'says'>): Health['says'] {
   if (h.database.bytes > 0.8 * h.database.most) say(true, `The database is ${Math.round((100 * h.database.bytes) / h.database.most)}% full, and cannot be made larger`)
   if (h.backup === null) say(true, 'There is no backup')
   else if (h.backup < h.at - 26 * HOUR) say(true, 'No backup for more than a day', h.backup)
-  if (h.sweep?.held) say(true, `${some(h.sweep.held, 'file')} and their rows do not match, too many to be put right by itself: is it the right bucket for this database?`)
+  if (h.sweep?.held) say(true, `${some(h.sweep.held, 'file')} do not go with the rows there are, so none was touched: is it the right bucket for this database?`)
   if (h.sweep?.lost) say(true, `${some(h.sweep.lost, 'file')} had gone missing. Their laps say so to who shared them`)
   if (h.films.goingSince && h.films.goingSince < h.at - 3 * HOUR) say(true, 'Files that belong to nothing are not being deleted', h.films.goingSince)
   if (all > now) say(false, `${some(all - now, 'error')} earlier today`)

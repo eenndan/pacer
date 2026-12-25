@@ -1,0 +1,41 @@
+// The one thing to try at a corner (SRV-43): what the quicker of two laps did there that the other did not, as something to do, with its place on the
+// track. Measured on that lap, not worked out by a model of the kart (refused: studio/docs/refused-2026-09.md §16), so whose it is stands beside it, and
+// no gain is promised. Nothing where the loss, or what differs, is under what GPS can tell. Pure, no DOM; compare/check.ts holds it.
+import { U, kmh } from '../app/format'
+import { differsAt, lossAt, speedsAt } from './say'
+import { type CompareAnswer, type CornerCard, partLevel } from './types'
+
+const by = (a: number, b: number): number => Math.abs(Number(kmh(a)) - Number(kmh(b)))
+const shownM = (m: number): number => Math.round(Math.abs(m) * U.m)
+/** ms that `me` loses to `them` there; null: level, ahead, no GPS on one of the two, or two laps that do not lie on one another. */
+export function lostAt(a: CompareAnswer, c: CornerCard, me: number, them: number): number | null {
+  const p = a.parts[c.part]!, ms = lossAt(a, c.part, me, them)
+  if (!a.laps[me]!.real || !a.laps[them]!.real || [me, them].some((i) => a.spans[i]!.holes.some(([f, t]) => f < p.to && t > p.from))) return null
+  return ms >= partLevel(p, me, them) ? ms : null
+}
+/** '': no one difference stands out. */
+export function tryAt(a: CompareAnswer, c: CornerCard, me: number, them: number): string {
+  if (lostAt(a, c, me, them) === null) return ''
+  const d = differsAt(a, c, them, me), r = c.laps[them]!, f = c.laps[me]!, { onset } = speedsAt(a, c, them)
+  const slowest = d.min > 0 ? `${by(r.min, f.min)} ${U.speed} more at the slowest point` : '', out = d.exit > 0 ? `${by(r.exit, f.exit)} ${U.speed} more at the exit` : ''
+  const at = r.brakeM === null ? '' : `~${shownM(r.brakeM)} ${U.dist} before the apex`
+  if (d.brakeM < 0) return `Brake ~${shownM(d.brakeM)} ${U.dist} later: ${at}${onset === null ? '' : `, at ${kmh(onset)} ${U.speed}`}.`
+  // Earlier is no gain by itself: only with the speed that came of it.
+  if (d.brakeM > 0 && (slowest || out)) return `Brake ~${shownM(d.brakeM)} ${U.dist} earlier: ${at}. Then ${slowest || out}.`
+  if (slowest) return `Carry ${slowest}: ${kmh(r.min)} ${U.speed}.`
+  return out ? `Carry ${out}: ${kmh(r.exit)} ${U.speed}.` : ''
+}
+/** What my later lap does otherwise there than my earlier one, of the same things; '': nothing that GPS can tell. */
+export function didAt(a: CompareAnswer, c: CornerCard, now: number, then: number): string {
+  if (!a.laps[now]!.real || !a.laps[then]!.real) return ''
+  const d = differsAt(a, c, now, then), n = c.laps[now]!, w = c.laps[then]!, said: string[] = []
+  if (d.brakeM) said.push(`brake ~${shownM(d.brakeM)} ${U.dist} ${d.brakeM < 0 ? 'later' : 'earlier'}`)
+  if (d.min) said.push(`carry ${by(n.min, w.min)} ${U.speed} ${d.min > 0 ? 'more' : 'less'} at the slowest point`)
+  else if (d.exit) said.push(`carry ${by(n.exit, w.exit)} ${U.speed} ${d.exit > 0 ? 'more' : 'less'} at the exit`)
+  return said.length ? `You now ${said.join(' and ')}.` : ''
+}
+/** The corner to begin with: `wanted` where time is lost there, else the one that costs the most. */
+export function startAt(a: CompareAnswer, me: number, them: number, wanted?: (c: CornerCard) => boolean): { c: CornerCard; ms: number } | null {
+  const all = a.corners.flatMap((c) => { const ms = lostAt(a, c, me, them); return ms === null ? [] : [{ c, ms }] })
+  return (wanted && all.find((x) => wanted(x.c))) || (all.sort((p, q) => q.ms - p.ms || p.c.part - q.c.part)[0] ?? null)
+}

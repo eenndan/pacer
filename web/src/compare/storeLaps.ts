@@ -234,14 +234,16 @@ export function idIn(text: string): string | null {
   try { return m ? decodeURIComponent(m[1]!) : /^[\w-]{4,80}$/.test(text.trim()) ? text.trim() : null } catch { return null }
 }
 
-/** The nearest driver truly ahead of this lap of mine whose own fits beside it: a friend who sent a lap is no line of the board, and comes before anybody
- *  on it; then one of my class; then the nearest, whom there is most to learn from. */
-export async function aheadOf(mine: Slot): Promise<{ post: LapPost; byS: number } | null> {
-  const { post } = mine, { id } = post.track, by = (l: LapPost): number => post.lapTimeS - l.lapTimeS
-  if (!id) return null
+/** The other drivers' laps that fit beside this one of mine, whom to look at first in front: a friend who sent a lap is no line of the board, and comes before
+ *  anybody on it; then my class; of either the nearest first, whom there is most to learn from. Those not ahead over the lap come last: they may be quicker in a corner. `byS`: ahead by. */
+export async function othersBeside(mine: Slot): Promise<{ post: LapPost; byS: number }[]> {
+  const { post } = mine, { id } = post.track, by = (l: LapPost): number => { const d = post.lapTimeS - l.lapTimeS; return d > 0 && isLevel(d, lapLevel(l, post)) ? 0 : d }
+  if (!id) return []
   const [board, friends] = await Promise.all([api.leaderboard(id).catch(() => []), friendLaps(id).catch(() => [])]), rank = (p: LapPost): number => (friends.some((f) => f.id === p.id) ? 0 : 2) + (p.vehicleClass === post.vehicleClass ? 0 : 1)
-  const one = [...friends, ...board.map((e) => e.post)].filter((p) => !p.mine && by(p) > 0 && !isLevel(by(p), lapLevel(p, post)) && fits(mine, fromPost(p)) === null).sort((a, b) => rank(a) - rank(b) || by(a) - by(b))[0]
-  return one ? { post: one, byS: by(one) } : null
+  return [...friends, ...board.map((e) => e.post)].filter((p) => !p.mine && fits(mine, fromPost(p)) === null).map((p) => ({ post: p, byS: by(p) }))
+    .sort((a, b) => Number(b.byS > 0) - Number(a.byS > 0) || rank(a.post) - rank(b.post) || Math.abs(post.lapTimeS - a.post.lapTimeS) - Math.abs(post.lapTimeS - b.post.lapTimeS))
 }
+/** The first of them that is truly ahead. */
+export const aheadOf = async (mine: Slot): Promise<{ post: LapPost; byS: number } | null> => (await othersBeside(mine)).find((x) => x.byS > 0) ?? null
 /** A sample driver's lap, or the demo's. */
 export const sampleLap = (x: Slot): boolean => isSample(x.post) || !!x.post.demo || (x.key.startsWith('open-') && !!app.get().demo)

@@ -15,6 +15,8 @@ export interface ChapterFile {
   /** The folder it came from, when the pick or drop said (a folder dropped, webkitRelativePath):
    *  files of two folders are never one recording, so GX010070 from two cards stays two (WEB-41). */
   dir?: string
+  /** SRV-41: a film's file beside another logger's: that log, which the recording is known by. */
+  of?: ChapterFile
 }
 export interface Recording { key: string; chapters: ChapterFile[] }   // chained, in order
 
@@ -49,7 +51,9 @@ export interface RawTelemetry {
   logger?: { format: 'VBO' | 'CSV' | 'GPX'; hz: number
     /** SRV-41: the first position's time, ms since the epoch, where its clock is Greenwich's; that its speeds were worked out of its places; and the
      *  laps its own timer had. */
-    at?: number; derived?: true; own?: import('./analysis/ownLaps').OwnLaps }
+    at?: number; derived?: true; own?: import('./analysis/ownLaps').OwnLaps
+    /** A film beside it (analysis/beside.ts): where its first picture lies on the log's clock, s, and who said so. The chapter tables are then the film's. */
+    film?: { at: number; by: 'hand' | 'clocks' } }
 }
 
 export interface Lap {

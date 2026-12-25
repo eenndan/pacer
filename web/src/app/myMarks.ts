@@ -8,7 +8,7 @@
 import './marks.css'
 import { anchor, cap, clockOf, COLOURS, extended, newMark, normMark, type OwnMark, typeColour, TYPES } from '../analysis/ownMarks'
 import { change, getAll } from '../store/db'
-import { homeOf, refsOf, sessionId, type SessionRecord } from '../store/sessions'
+import { homeOf, refsOf, sessionId, wholeOf, type SessionRecord } from '../store/sessions'
 import { fmtClock } from '../video/qualityTip'
 import type { PassSync } from './pass'
 import { pickedRef, store } from './store'
@@ -50,7 +50,7 @@ async function load(own: string, key: string, files: { name: string; size: numbe
   tell()
 }
 function opened(): void {
-  const { session, files, demo } = store.get(), first = files[0]?.file
+  const { session, files, demo } = store.get(), first = wholeOf(files)[0]?.file
   const next = !session ? '' : demo ? DEMO : first ? sessionId(session.key, first) : ''
   if (next === id) return
   id = next
@@ -58,7 +58,7 @@ function opened(): void {
   home = new Map()
   there = undo = null
   picked = said = ''
-  ready = session && next && next !== DEMO ? load(next, session.key, files.map(({ name, file }) => ({ name, size: file.size, lastModified: file.lastModified }))) : Promise.resolve()
+  ready = session && next && next !== DEMO ? load(next, session.key, refsOf(files)) : Promise.resolve()
   tell()
 }
 store.subscribe(opened)

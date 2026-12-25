@@ -9,7 +9,9 @@
     "try": "node scripts/try.mjs",
     "conditions": "node scripts/conditions.mjs",
     "texts": "node scripts/texts.mjs",
-    "recover": "node scripts/recover.mjs"
+    "recover": "node scripts/recover.mjs",
+    "films": "node scripts/films.mjs",
+    "sweep": "node scripts/sweep.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251201.0",
