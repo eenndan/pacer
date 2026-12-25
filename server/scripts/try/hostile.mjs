@@ -18,7 +18,7 @@ if (fails.length) console.log([...new Set(fails)].slice(0, 80).join('\n'))
 ok(`${n} questions of nonsense: none breaks`, !fails.length)
 
 // ---- requests, as somebody writes them who has no browser
-const raw = (path, { method = 'POST', body = '{}', ...headers } = {}) => new Promise((yes, no) => { const r = request({ host: at.hostname, port: at.port, path, method, headers: { Host: at.host, Origin: BASE, 'Content-Type': 'application/json', ...headers } }, (x) => { let s = ''; x.on('data', (b) => (s += b)); x.on('end', () => yes({ status: x.statusCode, text: s, headers: x.headers })) }); r.on('error', no); if (Array.isArray(body)) { for (const b of body) r.write(b); r.end() } else r.end(body) })
+const raw = (path, { method = 'POST', body = '{}', ...headers } = {}) => new Promise((yes, no) => { const r = request({ host: at.hostname, port: at.port, path, method, headers: { Host: at.host, Origin: BASE, 'Content-Type': 'application/json', ...headers } }, (x) => { let s = ''; x.on('data', (b) => (s += b)); x.on('end', () => yes({ status: x.statusCode, text: s, headers: x.headers })) }); r.on('upgrade', (x, line) => { line.destroy(); yes({ status: x.statusCode, text: '', headers: x.headers }) }); r.on('error', no); if (Array.isArray(body)) { for (const b of body) r.write(b); r.end() } else r.end(body) })
 const took = async (p) => { const t = performance.now(), r = await p; return [r, performance.now() - t] }
 const [many, ms] = await took(raw('/api/social/search', { body: JSON.stringify({ 0: Array(4000).fill(0).map((_, i) => ({ $blob: `x${i}` })) }) }))
 ok('thousands of files in one question are looked up never', many.status === 400 && ms < 2000)
@@ -27,6 +27,7 @@ ok('nested without end', (await raw('/api/social/search', { body: `{"0":${'['.re
 ok('a name that is a prototype', (await raw('/api/social/feed', { body: '{"1":{"__proto__":{"scope":"following"}}}' })).status === 400 && (await raw('/api/__proto__/constructor')).status === 404 && (await raw('/api/social/constructor')).status === 404 && (await raw('/api/community/__proto__/toString')).status === 404)
 const elsewhere = [{ Origin: 'http://evil.example' }, { Origin: 'null' }, { Origin: '' }, { Origin: `http://${at.hostname}:1` }, { 'Sec-Fetch-Site': 'cross-site' }, { 'Sec-Fetch-Site': 'same-site' }], up = { method: 'GET', body: '', Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version': '13', Cookie: me.cookie() }
 ok('another site is refused: a question, a file, the live line', (await Promise.all(elsewhere.flatMap((h) => [raw('/api/social/me', { ...h, Cookie: me.cookie() }), raw('/api/blob', { ...h, method: 'PUT', body: 'x', Cookie: me.cookie() })]))).every((r) => r.status === 403) && (await Promise.all(elsewhere.map((h) => raw('/api/live', { ...up, ...h })))).every((r) => r.status === 426))
+ok('and the page itself is not', (await raw('/api/live', up)).status === 101 && (await raw('/api/live', { ...up, Cookie: '' })).status === 401)
 ok('only a question in JSON', (await Promise.all([{ method: 'GET', body: '' }, { method: 'PUT' }, { 'Content-Type': 'text/plain' }, { 'Content-Type': 'application/x-www-form-urlencoded' }].map((h) => raw('/api/social/feed', h)))).every((r) => r.status === 400))
 ok('a Host that is forged opens nothing of a developer’s', (await Promise.all(['evil.example', 'localhost.evil.example', '127.0.0.1.evil.example'].flatMap((h) => [['local', 'hostile_x'], ['outbox', 'a@example.test']].map(([m, v]) => raw(`/api/more/account/${m}`, { Host: h, Origin: `http://${h}`, body: JSON.stringify({ 0: v }) }))))).every((r) => r.status !== 200))
 ok('a file by a name that is none', (await Promise.all(['%E0%A4%A', '..%2f..%2fx', '', 'laps/x/telemetry.json'].map((p) => raw(`/media/${p}`, { method: 'GET', body: '' })))).every((r) => r.status === 404))
@@ -40,4 +41,28 @@ const jpeg = new Uint8Array(900); jpeg.set([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 1,
 const f = await me.put(jpeg)
 ok('a file is its sender’s alone', (await nobody.go(`/media/${f.$blob}`)).status === 404 && (await (await as(`hostile_b${run}`)).fails('invalid', 'social/search', f)))
 ok('a file that is none leaves nothing', await me.put(new Uint8Array(50)).then(() => false, () => true))
+// ---- two at once: what there is room for once is there once
+const many8 = (f) => Promise.all(Array.from({ length: 8 }, (_, i) => f(i))), good = (all) => all.filter((r) => !r.error).length, uuid = () => crypto.randomUUID(), pair = await Promise.all([0, 1].map((i) => as(`hst${i}_${run}`)))
+const whole = (await nobody.ask('social/feed')).items.find((x) => !x.trace.logger), key = uuid(), draft = { key, track: { id: whole.track.id }, lapTimeS: whole.lapTimeS, trace: whole.trace, vehicleClass: whole.vehicleClass, conditions: 'Dry', caption: '', visibility: 'private' }
+const shared = await many8(() => me.raw('social/share', draft))
+ok('one key, eight at once: one lap', new Set(shared.flatMap((r) => r.value?.id ?? [])).size === 1 && (await me.ask('social/userLaps', `hostile_${run}`, null, 100)).items.length === 1)
+const named = await Promise.all([...pair, me].map((p) => p.raw('social/updateMe', { handle: `one_${run}`, name: 'One' })))
+ok('one name, three at once: one has it', good(named) === 1)
+const thread = await many8((i) => pair[i % 2].raw('community/messages/startThread', [`hst${1 - (i % 2)}_${run}`].map((h, k) => (named[1 - (i % 2)].error ? h : `one_${run}`))))
+ok('one conversation, begun by both at once', new Set(thread.flatMap((r) => r.value?.id ?? [])).size === 1)
+const club = await many8(() => me.raw('social/makeClub', { name: `Hostile ${run}`, homeTrackId: null }))
+ok('one club of a name', good(club) === 1)
+const code = await many8(() => nobody.raw('more/account/enterCode', `hostile_${run}@example.test`, '123456'))
+ok('a code that was never sent lets nobody in', good(code) === 0)
+const mail = `hostile_${run}@example.test`
+await nobody.ask('more/account/sendCode', mail)
+const right = /^\d{6}/m.exec((await nobody.ask('more/account/outbox', mail))[0].text)[0], tries = await many8(async () => (await as()).raw('more/account/enterCode', mail, right))
+ok('a code is good once, also for eight at once', good(tries) === 1)
+await nobody.ask('more/account/sendCode', mail)
+const next = /^\d{6}/m.exec((await nobody.ask('more/account/outbox', mail))[0].text)[0], wrong = next === '000000' ? '111111' : '000000'
+await many8(async () => (await as()).raw('more/account/enterCode', mail, wrong))
+ok('after five that are wrong the right one is wrong too', (await (await as()).raw('more/account/enterCode', mail, next)).error?.code === 'invalid')
+await me.raw('more/account/sendCode', `new_${mail}`, 'email')
+const change = /^\d{6}/m.exec((await me.ask('more/account/outbox', `new_${mail}`))[0].text)[0]
+ok('a code to change an address signs nobody in, nor is it another person’s', (await (await as()).raw('more/account/enterCode', `new_${mail}`, change)).error?.code === 'invalid' && (await pair[0].raw('more/account/enterCode', `new_${mail}`, change, 'email')).error?.code === 'invalid' && !(await me.raw('more/account/enterCode', `new_${mail}`, change, 'email')).error)
 done()
