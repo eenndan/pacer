@@ -13,7 +13,7 @@ export function usePoster(post: LapPost | null | undefined, ratio: Ratio, as?: A
     set(p && posterNow(p, ratio, as))
     if (p) void posterFor(p, ratio, as).then((u) => { if (live) set(u) })
     return () => { live = false }
-  }, [p?.id, ratio])
+  }, [p?.id, ratio, as])
   return url
 }
 
