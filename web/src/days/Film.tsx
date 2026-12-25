@@ -5,6 +5,7 @@ import '../compare/Compare.css'
 import { Studio, useStudio } from '../compare/store'
 import { fromPost, outlineFor, telemetryFor } from '../compare/storeLaps'
 import { Skeleton } from '../kit/controls'
+import { reducedMotion } from '../kit/theme'
 import { api } from '../social/api'
 import type { LapPost } from '../social/contracts'
 import { Failed, lineOf } from '../social/ui'
@@ -23,5 +24,11 @@ export default function Film({ laps }: { laps: readonly LapPost[] }) {
     })().catch((e) => { if (live) say(lineOf(e)) })
     return () => { live = false }
   }, [])
+  // It was played by a press: it starts as soon as the films are there to start.
+  useEffect(() => {
+    if (!ready || reducedMotion()) return
+    const look = setInterval(() => { if (st.engine) { clearInterval(look); if (!st.engine.playing) st.engine.toggle() } }, 150)
+    return () => clearInterval(look)
+  }, [ready])
   return error ? <Failed line={error} /> : ready ? <div class="cs dy-stage"><CompareStage st={st} all compact={phone.matches ? undefined : 'wide'} /></div> : <Skeleton ratio="16 / 9" radius={18} />
 }
