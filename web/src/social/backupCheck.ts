@@ -146,7 +146,7 @@ KINDS.circuit = (r, _id, what) => {
 // WEB-227: the corners a driver works on at a track, each with what it measured the day it was picked (store/focus.ts, WEB-210).
 KINDS.focus = (r, id, what) => {
   const part = (x: unknown) => num(x, 0, 1), few = (x: unknown) => int(x, 0, 1e6), yes = (x: unknown) => (typeof x === 'boolean' ? x : no())
-  const items = atLeast(1, list(r.items, MAX_ITEMS, (v): Item => { const i = obj(v); return { cid: int(i.cid, 1, CORNERS_MAX), direction: int(i.direction, -1, 1), enter: part(i.enter), exit: part(i.exit), median: num(i.median, 0, DAY_S), iqr: num(i.iqr, 0, DAY_S), n: few(i.n), of: few(i.of),
+  const items = atLeast(1, list(r.items, MAX_ITEMS, (v): Item => { const i = obj(v); return { cid: int(i.cid, 1, CORNERS_MAX), direction: int(i.direction, -1, 1), enter: part(i.enter), exit: part(i.exit), median: num(i.median, 0, DAY_S), iqr: num(i.iqr, 0, DAY_S), ...maybe('best', i.best, (x) => num(x, 0, DAY_S)), n: few(i.n), of: few(i.of),
     fp: text(i.fp, 300, 1), date: i.date === null ? null : key(i.date, /^\d{4}-\d\d-\d\d$/), startMs: num(i.startMs, 0, FAR_MS), lapTotal: num(i.lapTotal, 1, FAR_M), rotation: int(i.rotation, -1, 1), verified: yes(i.verified), degraded: yes(i.degraded) } }))
   return { id: r.track === what ? id : no(), track: name(what, 120), items }
 }
@@ -173,7 +173,7 @@ export const FIELDS: Record<string, string> = {
   tried: 'at id of',
   from: 'from id lapN',
   at: 'at id',
-  focus: 'cid date degraded direction enter exit fp id iqr items lapTotal median n of rotation startMs track verified',
+  focus: 'best cid date degraded direction enter exit fp id iqr items lapTotal median n of rotation startMs track verified',
   circuit: 'bbox centroid circuit id name savedAt sectors start',
 }
 for (const k of ['like', 'cheer', 'follow', 'block', 'mute', 'rival', 'hide']) FIELDS[k] = 'at id on'

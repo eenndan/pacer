@@ -12,11 +12,14 @@ import './coaching.css'
 import { Focus, told, useFocus } from './Focus'
 import { U } from './format'
 import { scrubTo } from './marker'
+import { phone } from './panels'
 import { PhaseBar, phasesOf } from './PhaseBar'
 import { plainWhy } from './plain'
 import { store, useStore } from './store'
 import { sampleAtLapDist } from './WhereTime'
 
+/** On a phone the video is up the page, a strip while one reads here. */
+const toVideo = (): void => { if (phone.matches) scrollTo({ top: 0 }) }
 /** After the selection's effects (the lap-start marker, the Player showing the lap) have run. */
 function afterEffects(fn: () => void): void {
   requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => setTimeout(fn, 0)), 0))
@@ -58,14 +61,14 @@ function Corner({ s, row: [n, lost, done, why, ranked], look }: { s: Session; ro
       {why ? <p class="co-why">{why.split('\n').map(plainWhy).map((t) => <span key={t}>{t[0]?.toUpperCase()}{t.slice(1)}</span>)}</p> : null}
       <div class="co-acts">
         <button type="button" disabled={best == null || !c} aria-label={`Play C${n} of your best lap, over and over`} title="Your best lap through here, over and over"
-          onClick={(e) => { if (e.detail) e.currentTarget.blur(); void import('./pass').then((m) => { m.loopLapPass(s, best!, n); if (matchMedia('(max-width: 700px)').matches) document.querySelector('.slot-video')?.scrollIntoView({ block: 'start' }) }) }}>
+          onClick={(e) => { if (e.detail) e.currentTarget.blur(); void import('./pass').then((m) => { m.loopLapPass(s, best!, n); toVideo() }) }}>
           <Icon name="play" fill size={16} />Play
         </button>
         {/* WEB-155: the desktop's Compare; one that has nothing to show says why */}
         <button type="button" aria-label={`Compare at C${n}`} aria-disabled={!pass} title={coachTip(n, pass, !!ranked)}
           onClick={(e) => {
             if (e.detail) e.currentTarget.blur() // pressed with the pointer: Space is the two videos'
-            void import('./atPass').then((m) => m.compareCorner(s, n, lost, why, !!ranked))
+            void import('./atPass').then((m) => { m.compareCorner(s, n, lost, why, !!ranked); if (pass) toVideo() })
           }}>Compare</button>
         {look && (on || !look.report.refusal) ? (
           <button type="button" class="co-focus" aria-pressed={on} disabled={!on && full} title={on ? 'Take it off your focus corners' : full ? `${MAX_ITEMS} is the most: take one off first` : "Work on it: the next session here says whether it moved"}
@@ -86,7 +89,7 @@ export default function WhereBody({ session: s }: { session: Session }) {
   return (
     <div class="where-body coach">
       {c.empty ? <p>{c.empty.body}</p> : null}
-      {c.sentence ? <p class="co-say">{plainWhy(c.sentence)}</p> : null}
+      {c.sentence ? <p class="co-say">{plainWhy(c.sentence).replace(/(every one of )?these corners/, new Intl.ListFormat('en-GB').format(topOf(s).map((n) => `C${n}`)) || '$&')}</p> : null}
       {c.cause || c.start ? <p class="co-more">{[c.cause && plainWhy(c.cause), c.start].filter(Boolean).join(' ')}</p> : null}
       <Focus session={s} of={look} top={topOf(s)} />
       {s.summary.fastestN !== null ? <div class="co-acts co-brief"><button type="button" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon name="flag-checkered" size={16} />Debrief</button></div> : null}

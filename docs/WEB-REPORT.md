@@ -1,11 +1,11 @@
 # Pacer on the web — the status report
 
-As of 2026-12-24, `web/main` at a61fceb5. What the browser app (`web/`, owner ruling WEB-1 in
+As of 2026-12-25, `web/main` at 17ff7942. What the browser app (`web/`, owner ruling WEB-1 in
 [DECISIONS.md](DECISIONS.md)) does, what of it is proven, and what is not. Each figure names its pull
 request, file or run. Figures from the owner's recording are counts, differences and timings only.
 
 **Which parts are of today.** This first section, "The checks today" and "Long use and smoothness" (2026-12-25) describe the app after the redesign of
-2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 299). Everything from "Budgets" on was measured
+2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 311). Everything from "Budgets" on was measured
 before it, on the builds it names, and has not been measured again.
 
 ## In one screen
@@ -18,9 +18,10 @@ and a list of where the time goes that loops each corner. A comparison can be po
 short clip with pauses at corners (#1253, #1304), or talked over: the voice and what was done while talking, replayed (#1277, #1292).
 Two to four films play together (#1304); each can stand where its own driver starts braking (#1315); laps without film are driven on a
 large map (#1323); a film without telemetry is lined up by hand and gives times only (#1320). A corner shows whether the other driver
-always does that (#1317), and up to three corners go on a card for the next session (#1325). Clubs have telemetry
+always does that (#1317) and says so where the lap compared was a one-off there (#1341), and up to three corners go on a card for the
+next session (#1325), with the driver's usual and best time (#1345). Clubs have telemetry
 days (#1283). Friends exchange laps as files (`#/friends`): an answer carries the talk so far (#1331), and the app says a file was made, never that
-it was sent (#1322). Of the 27 desktop functions once missing and 26 hidden, all are
+it was sent (#1322); what a file holds is read back from what was packed (#1343). Of the 27 desktop functions once missing and 26 hidden, all are
 there, an overlay alone only as pictures (#1281). The other drivers are invented
 sample content. **There is no backend and no account, nothing is uploaded, and nothing is deployed.**
 
@@ -43,10 +44,12 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
   moved by 0.44 s at p90 on that recording; it moves by 0.11 s since #1298.
 - A cancelled export lets go of its file in 10 ms, also with a stuck worker (7.0 s before #1293).
 - With a season of synthetic data, at 4x CPU slowdown: Me opens in 398 ms (1,019 before), the lap picker in 370 (505) (#1290).
-- 52 walks through the pages in Chrome (`npm run smoke`), with no request beyond the page's own address.
+- 55 walks through the pages in Chrome (`npm run smoke`), with no request beyond the page's own address.
 - Neighbouring parts told together: under 1 % of 53,509 synthetic pairs of equal laps get one (WEB-290.1). Its size is less sure: truly under
   half of what is told in 4 to 6 % of cases with a good clock, 16 to 25 % with a poor one.
-- Sizes: first load 229.9 of 230 KB, the largest later step 95.8 of 96 (#1334): there is no room left in either.
+- A pass told to be unusual for its driver (WEB-306.1): among equal synthetic laps wrongly told in at most 7 of 1,797; a planted 0.6 s
+  one-off is found every time with a good clock and in 27 % with the poorest, so no line does not mean there is nothing.
+- Sizes: first load 229.4 of 230 KB, the largest later step 94.6 of 96 (#1345): little room in either. All code together may be 1640 KB (#1342).
 - Long use: 15 mixed rounds with a recording open end at 2,535 page nodes, as they were at round 4 (#1271).
 
 **Not proven**
@@ -71,7 +74,7 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
 | command | what | how long |
 |---|---|---|
 | `npm run check` | the calculations, the changelog's rules, 19 parts | 10 to 40 s |
-| `npm run smoke` | 52 walks through the pages, by role and visible name | 2 to 4 min |
+| `npm run smoke` | 55 walks through the pages, by role and visible name | 2 to 4 min |
 | `npm run size` | what the first load, a later step and a worker weigh, gzipped, against `budgets.json` | seconds |
 | `npm run edge` | 28 cases of odd files, storage, updates and exports, of 242 before (#1246 says why each went) | minutes |
 

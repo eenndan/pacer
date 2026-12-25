@@ -35,7 +35,7 @@ function Tile({ s, o, kept }: { s: Session; o: Outcome; kept: boolean }) {
     <li class={`fo-tile ${o.kind}`} title={sentence(o, kept)}>
       <b>{o.label.replace(' (old numbering)', '')}</b>
       <span class="fo-big">{moved ? `${o.kind === 'improved' ? '▲ −' : '▼ +'}${f2(Math.abs(o.delta!))} s` : o.kind === 'unchanged' ? 'No change' : o.kind === 'set_here' ? was : 'No verdict'}</span>
-      <span class="fo-sub">{o.kind === 'set_here' ? 'to beat next time' : o.delta !== null ? `${f2(o.item.median)} → ${f2(o.now!.median)} s` : day ? `since ${day}` : ''}{o.delta !== null && day ? ` since ${o.then ? o.then.replace(/^your | session$/g, '') : day}` : ''}</span>
+      <span class="fo-sub">{o.kind === 'set_here' ? o.item.best === undefined ? 'your usual' : `your usual, best ${f2(o.item.best)} s` : o.delta !== null ? `${f2(o.item.median)} → ${f2(o.now!.median)} s` : day ? `since ${day}` : ''}{o.delta !== null && day ? ` since ${o.then ? o.then.replace(/^your | session$/g, '') : day}` : ''}</span>
       <button type="button" aria-label={`Take ${o.label} off your focus corners`} onClick={() => told(remove(s, o.item))}><Icon name="x" size={16} /></button>
     </li>
   )

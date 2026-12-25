@@ -116,7 +116,9 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   const corner = (n: number) => { const c = s.corners?.list.find((x) => x.n === n); close(() => c && goToCorner(s, c.startDist)) }
   const [chip, words] = stood ? stands(stood) : ['', '']
   const why = first && plainWhy(first[3].split('\n')[0]!.split('. It is to your second')[0]!), bar = first && phasesOf(s, first[0])
-  const weak = s.track.provisional ? '' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? 'GPS was weak here: times are less certain' : 'Estimated timing') : ''
+  // The thirds are against the best lap; where the loss is not, what lies between the two is said as well (coaching.one_off_clause).
+  const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : first && toSecond(first[3]) ? 'Your best lap is level with that pass.' : ''
+  const weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? 'GPS was weak here: times are less certain' : 'Estimated timing') : ''
   const speeds = (() => { let lo = Infinity, hi = 0; for (let i = best.startIdx; i <= best.endIdx; i++) { lo = Math.min(lo, s.speed[i]!); hi = Math.max(hi, s.speed[i]!) } return [lo, hi].map((v) => Math.round(v * U.kmh)) })()
   const share = () => close(() => void import('../social/ShareSheet').then((m) => m.openShareSheet(document.querySelector<HTMLElement>('.track-name') ?? document.body)).catch((e) => { console.error(e); store.set({ error: "The share sheet didn't load. Try again." }) }))
   const compare = () => close(() => void import('./reference').then((m) => m.compareWith(prev!)).then((no) => no && store.set({ error: no })).catch((e) => { console.error(e); store.set({ error: "That comparison didn't open. Try again." }) }))
@@ -150,6 +152,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
           <section class="db-find" aria-label="Where to start">
             <p class="db-say"><b>C{first[0]}</b> costs you <b class="loss">{first[1].replace('+', '')}</b> a lap against your {toSecond(first[3]) ? 'second-quickest pass' : 'best'}.</p>
             {why ? <p class="db-why">{why[0]!.toUpperCase() + why.slice(1)}{/[.!?]$/.test(why) ? '' : '.'}</p> : null}
+            {offBest ? <p class="db-why">{offBest}</p> : null}
             {bar ? <PhaseBar of={bar} said /> : null}
           </section>
         ) : s.coaching?.empty ? <p class="db-why">{s.coaching.empty.title}</p> : null}
@@ -200,16 +203,16 @@ export function openDebrief(from: HTMLElement | null = null): void {
   box.focus()
 }
 
-/** A recording this browser did not have opens on it (LibraryController.landing): not a part of one, nor one whose clock is not good enough for a
- *  best to stand, nor one with no corner to name. WEB-289: one whose line is a guess does always, unlike the desktop's: that is a driver's first. The page
- *  says so, and what it tells of the laps holds between laps cut at one line, wherever it lies. The driver may say that they open on the analysis. */
+/** A recording this browser did not have opens on it (LibraryController.landing), whatever there is to say of it: the switch on it says that new ones do,
+ *  and one at a known track with no corner to name, of an estimated clock or with a part missing did not (WEB-307; unlike the desktop's). The page says
+ *  what is weak. Elsewhere than on the recording, or where the driver chose the analysis, a new best is one line. */
 export function land(s: Session): void {
   if (store.get().session !== s || s.summary.fastestN === null) return
-  if (!s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length) return
   const social = document.body.classList.contains('social')
-  if (s.track.provisional) return void (!social && landsHere() && openDebrief())   // no best to announce over a guess, nor a corner to keep in focus
-  if (social || !s.coaching?.rows.length) return void import('./best').then((m) => m.moment(s)).catch((e) => console.warn('[best]', e))
-  if (landsHere()) openDebrief()
+  if (!social && landsHere()) openDebrief()
+  else void import('./best').then((m) => m.moment(s)).catch((e) => console.warn('[best]', e))
+  // No corner to keep in focus over a guess, a weak clock or a part of the laps.
+  if (social || s.track.provisional || !s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length || !s.coaching?.rows.length) return
   void prefill(s, topOf(s)).catch((e) => console.warn('[focus]', e))
 }
 
