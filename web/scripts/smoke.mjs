@@ -241,6 +241,8 @@ const WALKS = {
     await page.getByRole('status').filter({ hasText: /^(Right|Not this time)/ }).waitFor()
     await page.reload()
     await go('#/')
+    await rowsOfHome(page)
+    await page.waitForLoadState('networkidle')   // WebKit says so in the console when a reload cuts off what is being read
     await page.reload()
     await rowsOfHome(page)
     expect(!(await card.count()), 'it is asked again')
