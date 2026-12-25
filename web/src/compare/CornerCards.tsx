@@ -9,7 +9,7 @@ import { CardLink, useOnCard } from './PickCorner'
 import { Icon } from '../kit/Icon'
 import { differsAt, signed, slower, speedsAt } from './say'
 import { type Studio, useStudio } from './store'
-import { type CornerCard, LEVEL_MS, partLevel } from './types'
+import { type CornerCard, partLevel, speedLevel } from './types'
 import './CornerCards.css'
 
 /** The table of a corner, a column a lap: in the order it is driven. What differs from the reference by more than GPS can tell stands beside it. */
@@ -17,7 +17,7 @@ export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
   const { st, c, full } = props, answer = useStudio(st, (s) => s.answer)!, slots = useStudio(st, (s) => s.slots), part = answer.parts[c.part]!, at = slots.map((_, i) => speedsAt(answer, c, i))
   const speeds = (name: string, of: (i: number) => number | null) => (
     <tr key={name}><th scope="row">{name}</th>{slots.map((_, i) => {
-      const v = of(i), by = v === null ? null : v - (of(0) ?? NaN), far = i && by !== null && Math.abs(by) >= LEVEL_MS
+      const v = of(i), by = v === null ? null : v - (of(0) ?? NaN), far = i && by !== null && Math.abs(by) >= speedLevel(answer, i)
       return <td key={i} class="tnum">{v === null ? '–' : kmh(v)}{far ? <small data-is={by > 0 ? 'gain' : 'loss'}>{by > 0 ? '+' : '−'}{slower(v!, of(0)!)}</small> : null}</td>
     })}</tr>
   )

@@ -27,7 +27,7 @@ export function Stage(props: { laps: Laps; window: Span; lit: number | null; pin
   const view = useRef<MapAt | null>(null)
   const m = useCanvas((ctx, size, ink) => { view.current = viewOf(size, order[0]!.lap, [0, 1], film && !half ? 40 : 34); drawQuickMap(ctx, size, ink, map, view.current) },
     (ctx, size, ink) => { if (view.current) drawDots(ctx, size, ink, view.current, order.map(({ lap, slot }) => ({ x: atFraction(lap.x, place.current), y: atFraction(lap.y, place.current), slot })), 9) }, [answer, lit])
-  const model = useMemo((): ChartModel => ({ laps: answer.laps.map((l, i) => ({ lap: l.lap, slot: i, name: i ? laps.vs!.author.name : laps.lap.author.name, spans: answer.spans[i] })).reverse(), focus, window, channels: laps.vs ? ['delta', 'speed'] : ['speed'], corners: answer.corners, lit: chosen === null ? null : answer.parts[chosen]! }), [answer, window, lit])
+  const model = useMemo((): ChartModel => ({ laps: answer.laps.map((l, i) => ({ lap: l.lap, slot: i, name: i ? laps.vs!.author.name : laps.lap.author.name, spans: answer.spans[i], clock: answer.unsteady[i] })).reverse(), focus, window, channels: laps.vs ? ['delta', 'speed'] : ['speed'], corners: answer.corners, lit: chosen === null ? null : answer.parts[chosen]! }), [answer, window, lit])
   const layout = useRef<ChartLayout | null>(null)
   const c = useCanvas((ctx, size, ink) => { layout.current = layoutChart(size, model); drawCharts(ctx, size, ink, model) }, (ctx, _s, ink) => { if (layout.current) drawCursor(ctx, ink, model, layout.current, place.current) }, [model])
   const moved = (f: number) => { place.current = f; m.over(); c.over(); now.current.onAt(f) }

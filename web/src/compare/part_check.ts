@@ -10,10 +10,10 @@ import { ASKS, driversOf, habits } from './habitTruth'
 import { mostlySaid, outsSaid } from './mostlyTruth'
 import { type Change, type Rec, type Seen, type Sum, type Went1, type Whole, changes, lapsOf, lineThrough, measure, picksOf, quantile, recordingOf, rms, since } from './partTruth'
 import { unsteady } from './steady'
-import { type Receiver, TRACKS, circuitOf, placeAt } from './truth'
+import { type Receiver, TRACKS, circuitOf, placeAt, speedAt } from './truth'
 import { levelBetween } from './sameEdges'
 import { OUT_MS, runsOf } from './spread'
-import { SLOW_MS, levelOf, sumLevel } from './types'
+import { LEVEL_MS, SLOW_MS, levelOf, sumLevel } from './types'
 import { compareMany } from './work'
 
 const SETS = process.argv.includes('--all') ? 10 : 2
@@ -166,6 +166,18 @@ function late(core: Awaited<ReturnType<typeof loadCore>>, clean: Receiver): void
   })
   console.log(`truth: speeds 0.2 to 0.6 s late: on leaving a corner off by ${(3.6 * quantile(off, 0.5)).toFixed(1)} / ${(3.6 * quantile(off, 0.9)).toFixed(1)} km/h (half / 90 of 100)`)
   if (quantile(off, 0.9) > 0.8) fail('a speed that comes late is shown where the kart no longer had it')
+  // SRV-63: and it falls short in slow corners, in some passes and not in others: a corner's slowest speed is the kart's, and what is told of two passes is true.
+  const slowest = Object.values(TRACKS).flatMap((legs) => {
+    const c = circuitOf(legs), line = lineThrough(lapsOf(core, c, -1, 1007, clean, 2)[0]!.lap)
+    return [lapsOf(core, c, 0, 7, { ...clean, lateS: 0.45, wanderS: 0.05, dip: 0.6 }, 6).map((l) => {
+      const a = compareMany({ laps: [l.lap], ref: 0, outline: line })
+      let t = l.startT - clean.lagS
+      return a.parts.flatMap((p, k) => { const from = t; t += p.ms[0]! / 1000; return p.corner ? [{ shown: a.corners[k >> 1]!.laps[0]!.min, truth: Math.min(...Array.from({ length: 101 }, (_, j) => speedAt(l.drive, from + ((t - from) * j) / 100))) }] : [] })
+    })]
+  })
+  const offMin = slowest.flat(2).map((x) => Math.abs(x.shown - x.truth)), pairs = slowest.flatMap((laps) => laps.flatMap((v, i) => laps.slice(i + 1).flatMap((w) => (w.length === v.length ? v.map((x, k) => ({ by: x.shown - w[k]!.shown, is: x.truth - w[k]!.truth })) : [])))), told = pairs.filter((x) => Math.abs(x.by) >= LEVEL_MS[1]), wrong = pairs.filter((x) => Math.abs(x.by - x.is) >= LEVEL_MS[1])
+  console.log(`truth: speeds that fall short in slow corners: the slowest off by ${(3.6 * quantile(offMin, 0.5)).toFixed(1)} / ${(3.6 * quantile(offMin, 0.9)).toFixed(1)} km/h (half / 90 of 100); of ${pairs.length} pairs of passes ${told.length} are told apart, ${wrong.length} are off by more than is called level`)
+  if (!pairs.length || quantile(offMin, 0.9) > 1.4 || wrong.length > 0.03 * pairs.length) fail('a corner is shown slower than the kart was in it')
 }
 /** A corner in one session beside the same corner in the next (WEB-320): what the card for the next session and the focus corners say has changed. */
 async function sessions(core: Awaited<ReturnType<typeof loadCore>>, clean: Receiver): Promise<void> {

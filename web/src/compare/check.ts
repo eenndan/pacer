@@ -247,6 +247,9 @@ eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind
   eq('nothing to try: earlier alone, too near, no loss, ahead', [tip(180, { brakeM: 29 }, {}), tip(180, { brakeM: 21 }, {}), tip(60, {}, { brakeM: 29 }), tip(-180, {}, { brakeM: 29 })], ['', '', '', ''])
   eq('nor where GPS is out, by a poor clock, or on laps that do not lie on one another', [tryAt(gone, corner(gone), 1, 0), tryAt({ ...lost, parts: lost.parts.map((p) => ({ ...p, level: [0, 500] })) }, corner(lost), 1, 0), tryAt({ ...lost, laps: [lost.laps[0]!, { ...lost.laps[1]!, real: false }] }, corner(lost), 1, 0)], ['', '', ''])
   eq('what is done otherwise', [didAt(lost, corner(lost), 0, 1), didAt(lost, corner(lost, 1), 0, 1), didAt(lost, corner(lost), 1, 0)], ['You now brake ~9 m later and carry 11 km/h more at the slowest point.', '', 'You now brake ~9 m earlier and carry 11 km/h less at the slowest point.'])
+  // SRV-63: by a poor clock the speeds and the brake points are known less well too: 4 km/h and 8 m are told of two good laps, and of no other; 11 km/h and 15 m of all.
+  const by = (unsteady: number[], theirs: Partial<Through>, mine: Partial<Through>) => { const a = { ...typed([none, [0, 600, 0, 0, 0, 0, 0]], [[theirs], [mine]]), unsteady }; return [tryAt(a, corner(a), 1, 0), didAt(a, corner(a), 0, 1), lossesOf(a, 1).lose[0]!.reason].map(Boolean) }
+  eq('a speed and a brake point are told by how well they are known', ([[{ min: 12.2 }, { min: 11.1 }], [{ min: 12.2 }, { min: 9.1 }], [{}, { brakeM: 28 }], [{}, { brakeM: 35 }]] as const).map(([theirs, mine]) => [[0, 0], [0, 1], [3, 0]].map((u) => by(u, theirs, mine).filter(Boolean).length)), [[3, 0, 0], [3, 3, 3], [3, 0, 0], [3, 3, 3]])
   eq('where to begin', [startAt(lost, 1, 0)?.c.n, startAt(lost, 1, 0, (c) => c.n === 3)?.c.n, startAt(lost, 1, 0, (c) => c.n === 2)?.c.n, startAt(lost, 0, 1)], [1, 3, 1, null])
 }
 

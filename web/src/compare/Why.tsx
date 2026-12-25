@@ -9,7 +9,7 @@ import { differsAt, lossesOf, signed, slower } from './say'
 import { atFraction } from '../social/maths'
 import { heldCorner } from './walk'
 import { type Studio, useCursor, useStudio } from './store'
-import { type CornerCard, LEVEL_MS, partLevel } from './types'
+import { type CornerCard, partLevel, speedLevel } from './types'
 import './Why.css'
 
 /** On the whole lap: a corner holds the line from half way after the one before it to half way to the next. */
@@ -17,7 +17,7 @@ export const cornerNow = (all: readonly CornerCard[], f: number): number => { co
 
 type Is = 'gain' | 'loss' | 'level'
 interface Cell { name: string; text: string; unit?: string; is: Is; said: string }
-const speed = (name: string, own: number, ref: number): Cell => { const by = own - ref, far = slower(own, ref), told = Math.abs(by) >= LEVEL_MS; return { name, text: told ? `${by > 0 ? '+' : '−'}${far}` : 'Level', unit: told ? U.speed : undefined, is: told ? (by > 0 ? 'gain' : 'loss') : 'level', said: `${name.toLowerCase()} ${told ? `${far} ${U.speed} ${by > 0 ? 'faster' : 'slower'}` : 'level'}` } }
+const speed = (name: string, own: number, ref: number, level: number): Cell => { const by = own - ref, far = slower(own, ref), told = Math.abs(by) >= level; return { name, text: told ? `${by > 0 ? '+' : '−'}${far}` : 'Level', unit: told ? U.speed : undefined, is: told ? (by > 0 ? 'gain' : 'loss') : 'level', said: `${name.toLowerCase()} ${told ? `${far} ${U.speed} ${by > 0 ? 'faster' : 'slower'}` : 'level'}` } }
 /** `lap`: the one that is shown beside the reference, which need not be the one whose losses are listed (a pass that is played, WEB-333). */
 export default function Why(props: { st: Studio; lap: number; open: () => void }) {
   const { st, lap: focus } = props, answer = useStudio(st, (s) => s.answer), part = useStudio(st, (s) => s.part), holds = useStudio(st, (s) => (s.part === null ? s.holds : null)), slots = useStudio(st, (s) => s.slots), all = answer?.corners ?? [], [near, come] = useState(0)
@@ -32,13 +32,13 @@ export default function Why(props: { st: Studio; lap: number; open: () => void }
   if (holds && !none) cells.length = 0
   if (c) {
     const own = c.laps[focus]!, ref = c.laps[0]!
-    for (const [name, key] of [['Slowest', 'min'], ['Exit', 'exit']] as const) cells.push(speed(name, own[key], ref[key]))
+    for (const [name, key] of [['Slowest', 'min'], ['Exit', 'exit']] as const) cells.push(speed(name, own[key], ref[key], speedLevel(answer, focus)))
     const by = differsAt(answer, c, focus).brakeM, m = Math.round(Math.abs(by) * U.m), known = own.brakeM !== null && ref.brakeM !== null
     cells.push({ name: known && by ? (by > 0 ? 'Brakes early' : 'Brakes late') : 'Brakes', text: !known ? '–' : by ? `${m}` : 'Level', unit: known && by ? U.dist : undefined, is: 'level', said: !known ? 'no brake point on both laps' : by ? `brakes ${m} ${U.dist} ${by > 0 ? 'earlier' : 'later'}` : 'brakes at about the same place' })
   } else if (!none) {
     // No corner's: how fast both are where it begins, at the most and where it ends.
     const [from, to] = holds && holds.from !== holds.to ? holds.span : [p.from, p.to], v = (i: number) => { const s = answer.laps[i]!.lap.speed; return Array.from({ length: 33 }, (_, j) => atFraction(s, from + ((to - from) * j) / 32)) }, [a, b] = [v(0), v(focus)]
-    for (const [name, x, y] of [['Start', a[0]!, b[0]!], ['Top', Math.max(...a), Math.max(...b)], ['End', a[32]!, b[32]!]] as const) cells.push(speed(name, y, x))
+    for (const [name, x, y] of [['Start', a[0]!, b[0]!], ['Top', Math.max(...a), Math.max(...b)], ['End', a[32]!, b[32]!]] as const) cells.push(speed(name, y, x, speedLevel(answer, focus)))
   }
   const name = holds && !c ? holds.name : p.name.replace(' to ', ' – ')
   return (
