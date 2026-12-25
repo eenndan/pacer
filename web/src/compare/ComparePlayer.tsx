@@ -158,7 +158,7 @@ function Film(props: { clip: CompareClip; name: string; el: FilmRef; onBad: () =
 
 export default function ComparePlayer(props: ComparePlayerProps) {
   // A film that cannot be played is a lap without one: the other goes on, and it can be tried again.
-  const [dead, setDead] = useState<readonly string[]>(NONE), well = (s: PlayerSide): PlayerSide => (s.clip && dead.includes(s.clip.url) ? { ...s, clip: null, empty: <div class="cmp-bad" role="alert"><p>{s.name}'s video can't be played</p><button type="button" class="cmp-t" onClick={() => setDead((d) => d.filter((u) => u !== s.clip!.url))}><Ico is="undo" />Try again</button></div> } : s)
+  const [dead, setDead] = useState<readonly string[]>(NONE), well = (s: PlayerSide): PlayerSide => (s.clip && dead.includes(s.clip.url) ? { ...s, clip: null, empty: <div class="cmp-bad" role="alert"><p>{s.name === 'You' ? 'Your' : `${s.name}'s`} video can't be played</p><button type="button" class="cmp-t" onClick={() => setDead((d) => d.filter((u) => u !== s.clip!.url))}><Ico is="undo" />Try again</button></div> } : s)
   const a = useMemo(() => well(props.a), [props.a, dead]), b = useMemo(() => props.b && well(props.b), [props.b, dead])
   const { marks = NONE, pins = NONE, focus = 0, level = LEVEL_S, chrome = 'full', drawings = NONE } = props
   const phone = useQuery(PHONE), lying = useQuery(LYING), bare = chrome === 'bare', compact = phone || bare ? undefined : props.compact
