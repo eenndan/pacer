@@ -17,7 +17,7 @@ export async function someone(c: Ctx, handle: unknown): Promise<User> {
   if (!r) throw lost('That driver')
   return userOf(r)
 }
-const profile = async (c: Ctx, u: User): Promise<UserProfile> => { const p = (await profilesOf(c, [u.id]))[0]; if (!p) throw lost('That driver'); return p }
+const profile = async (c: Ctx, u: User): Promise<UserProfile> => { const p = (await profilesOf(c, [u.id])).get(u.id); if (!p) throw lost('That driver'); return p }
 const has = async (c: Ctx, kind: Kind, to: string): Promise<boolean> => !!(await c.one(sql`SELECT 1 FROM ties WHERE kind = ${kind} AND by_id = ${c.who} AND to_id = ${to}`))
 const free = (a: Sql, b: Sql): Sql => sql`NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'block' AND ((by_id = ${a} AND to_id = ${b}) OR (by_id = ${b} AND to_id = ${a})))`
 /** The last laps of theirs that others may have on the page. */
