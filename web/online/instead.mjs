@@ -43,6 +43,17 @@ export const WORDS = [
   ['messages/People.tsx', "${r.sample(user.id) ? ' · Sample' : ''}", ''],
   ['social/LapPage.tsx', "{!isMine && !post.source && !post.demo ? ' · Sample' : ''}", ''],
   ['watch/Lap.tsx', '{post.mine || post.source ? null : <span class="w-tag">{post.demo ? \'Demo\' : \'Sample\'}</span>}', '{post.demo && !post.mine ? <span class="w-tag">Demo</span> : null}'],
+  ['community/cards/PuzzleCard.tsx', ' <span class="k-chip tag">Sample</span>', ''],
+  ['pages/PuzzlePage.tsx', ' · <span class="k-tag">Sample drivers</span>', ' drivers'],
+  ['community/cards/home.tsx', 'Rivals to follow <span class="k-chip tag">Sample</span>', 'Drivers to follow'],
+  ['social/Aside.tsx', 'Rivals to follow <span class="k-chip tag">Sample</span>', 'Drivers to follow'],
+  ['social/Aside.tsx', "{byFile(v.b.user) ? '' : ' · Sample'}", ''],
+  ['social/Activity.tsx', 'Drivers to follow <span class="k-chip tag">Sample</span>', 'Drivers to follow'],
+  ['social/First.tsx', '<span class="k-chip tag fst-tag">Sample</span>', ''],
+  ['social/SessionPage.tsx', '{!isMine && !post.source ? <> <span class="k-chip tag">Sample</span></> : null}', ''],
+  ['pages/RecapPage.tsx', "{t.sample || t.near ? <span class=\"k-chip tag\">Sample{t.mine ? ' rival' : ''}</span> : null}", ''],
+  ['recap/picture.ts', 'if (t.sample || t.near?.post)', 'if (t.sample)'],
+  ['cards/duoFilm.ts', 'await read(isSample(x.post) ? sampleFile(x.key) : x.key)', 'await fetch(v.url).then((r) => (r.ok ? r.blob() : undefined), () => undefined)'],   // a shared lap's clip is the server's
   // ---- a video on its way up (send.ts)
   ['social/ui.tsx', 'isMaking(post.id)) void look() }, 3000)', 'isMaking(post.id)) void look() }, 10_000)'],
   ['social/ui.tsx', "import { fractionOf, isMaking, onClip } from './clipState'", "import { fractionOf, isMaking, onClip } from './clipState'\nimport { sayOf } from '../../online/sends'"],
