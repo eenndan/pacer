@@ -85,8 +85,8 @@ try {
   await ann.page.goto(BASE)
   const empty = (await ann.ask('social/feed')).items.length === 0
   if (empty) {
-    for (const [hash, title, act] of [['#/', 'The track is yours', 'Share a lap'], ['#/following', 'Your grid is empty', 'Invite a friend'], ['#/watch', 'No laps here yet', 'Share a lap'], ['#/explore', 'No laps here yet', 'Share a lap'], ['#/explore?drivers', 'Nobody new here yet', 'Invite a friend'],
-      ['#/activity', 'Nothing yet', 'Invite a friend'], ['#/tracks', 'No tracks yet', 'Share a lap'], ['#/records', 'No records yet', 'Share a lap'], ['#/clubs', 'No club yet', /New club/], ['#/challenges', 'None is running', /New challenge/], ['#/challenge/new', 'It needs a track', 'Share a lap'], ['#/puzzle', 'No puzzle yet', 'Share a lap'], ['#/messages', 'Talk about a lap', 'Sign in']]) {
+    for (const [hash, title, act] of [['#/', 'The track is yours', 'Post a lap'], ['#/following', 'Your grid is empty', 'Invite a friend'], ['#/watch', 'No laps here yet', 'Post a lap'], ['#/explore', 'No laps here yet', 'Post a lap'], ['#/explore?drivers', 'Nobody new here yet', 'Invite a friend'],
+      ['#/activity', 'Nothing yet', 'Invite a friend'], ['#/tracks', 'No tracks yet', 'Post a lap'], ['#/records', 'No records yet', 'Post a lap'], ['#/clubs', 'No club yet', /New club/], ['#/challenges', 'None is running', /New challenge/], ['#/challenge/new', 'It needs a track', 'Post a lap'], ['#/puzzle', 'No puzzle yet', 'Post a lap'], ['#/messages', 'Talk about a lap', 'Sign in']]) {
       await ann.go(hash)
       await ann.text(title).waitFor()
       ok(`${hash} says what to do`, await ann.main.getByRole('button', { name: act }).or(ann.main.getByRole('link', { name: act })).first().waitFor().then(() => true, () => false))

@@ -80,7 +80,7 @@ function One({ d, link, set }: { d: Day; link?: string; set: (d: Day) => void })
             {laps.length > 1 ? <Corners laps={laps} me={me} t={corners.t} error={corners.error} all={all} more={() => every(true)} /> : null}
           </div>
         </div>
-      ) : <><Empty icon="flag-checkered" title={out ? 'You will see their laps once you are in' : 'No lap of this day yet'} line={out ? 'Those that they share with you.' : 'What was in it was taken back, or is not shared with you.'} action={isIn ? { label: 'Share a lap', onClick: shareALap } : undefined} />{isIn ? <Talk d={d} /> : null}</>}
+      ) : <><Empty icon="flag-checkered" title={out ? 'You will see their laps once you are in' : 'No lap of this day yet'} line={out ? 'Those that they share with you.' : 'What was in it was taken back, or is not shared with you.'} action={isIn ? { label: 'Post a lap', onClick: shareALap } : undefined} />{isIn ? <Talk d={d} /> : null}</>}
       {isIn ? <Leave d={d} /> : null}
     </div>
   )

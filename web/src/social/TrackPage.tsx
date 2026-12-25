@@ -56,11 +56,11 @@ function Leaderboard(props: { track: Track; f: BoardFilters; cls: VehicleClass |
   if (rows.error) return <Failed line={rows.error} retry={rows.retry} />
   if (!rows.data) return <div aria-busy="true" aria-label="Loading the leaderboard"><Skeleton h={210} radius={18} />{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={44} radius={12} class="bd-skel" />)}</div>
   if (!rows.data.length) return f.cond || f.when ? <Empty art={outlineArt(track)} title="No lap like that here" action={{ label: 'Show all laps', onClick: props.clear }} />
-    : <Empty art={outlineArt(track)} title="The podium is empty" line="A public lap takes the first place." action={{ label: 'Share a lap', onClick: shareALap }} />
+    : <Empty art={outlineArt(track)} title="The podium is empty" line="A public lap takes the first place." action={{ label: 'Post a lap', onClick: shareALap }} />
   return (
     <>
       <Board rows={rows.data} me={me} label={`Leaderboard, ${cls === 'all' ? 'all classes' : cls}`} />
-      {rows.data.some((r) => r.post.author.id === me?.id) ? null : <p class="tp-join"><button type="button" class="k-btn" onClick={shareALap}>Share a lap here</button></p>}
+      {rows.data.some((r) => r.post.author.id === me?.id) ? null : <p class="tp-join"><button type="button" class="k-btn" onClick={shareALap}>Post a lap here</button></p>}
     </>
   )
 }
@@ -215,10 +215,10 @@ export default function TrackView(props: { id: string; q?: string }) {
           <Kings trackId={id} line={line} me={me} at={corner} onAt={pick} filters={{ vehicleClass: cls, conditions: f.cond, since: boardQuery(f, Date.now()).since }} />
           <BestOfEveryone track={track} cls={cls} chosen me={me} onCorners={() => {}} />
         </>
-      ) : <Empty icon="crown" title="No corners to hold here yet" action={{ label: 'Share a lap', onClick: shareALap }} />) : tab === 'laps' ? (
+      ) : <Empty icon="crown" title="No corners to hold here yet" action={{ label: 'Post a lap', onClick: shareALap }} />) : tab === 'laps' ? (
         <>
           <Later quiet load={analyses} with={{ trackId: id, title: 'Comparisons' }} />
-          <LapList grid by load={(c) => api.trackLaps(id, c)} empty={<Empty art={outlineArt(track)} title="No laps here yet" action={{ label: 'Share a lap', onClick: shareALap }} />} />
+          <LapList grid by load={(c) => api.trackLaps(id, c)} empty={<Empty art={outlineArt(track)} title="No laps here yet" action={{ label: 'Post a lap', onClick: shareALap }} />} />
         </>
       ) : (
         <div class="tp-about">

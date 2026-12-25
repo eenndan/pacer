@@ -67,7 +67,7 @@ export default function ComparePage({ args, q }: PageProps) {
   return state === 'loading' ? <Waiting /> : <Table st={st} q={q} />
 }
 const Waiting = () => (
-  <div class="cs" aria-busy="true" aria-label="Loading the laps"><div class="cs-tray"><Skeleton w={250} h={56} radius={12} /><Skeleton w={250} h={56} radius={12} /></div>
+  <div class="cs" aria-busy="true" aria-label="Loading the laps"><div class="cs-tray wait"><Skeleton h={56} radius={12} /><Skeleton h={56} radius={12} /></div>
     <div class="cs-main"><Skeleton ratio="32 / 9" radius={18} /><Skeleton h={300} radius={12} /></div><div class="cs-side"><Skeleton h={90} /><Skeleton ratio="1.2" radius={18} /></div></div>
 )
 

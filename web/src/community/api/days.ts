@@ -99,7 +99,7 @@ export async function day(id: string, _key?: string): Promise<DayPage> {
 export async function makeDay(trackId: string, from: number): Promise<DayPage> {
   const r = await reader(), me = signedIn(r), had = (await kept.list()).find((d) => d.by === me.id && d.trackId === trackId && Math.abs(d.from - from) < DAY)
   if (had) return day(had.id)
-  if (!r.posts.some((p) => own(r, p) && p.track.id === trackId && p.createdAt >= from && p.createdAt < from + DAY)) throw no('Share a lap of that day first.')
+  if (!r.posts.some((p) => own(r, p) && p.track.id === trackId && p.createdAt >= from && p.createdAt < from + DAY)) throw no('Post a lap of that day first.')
   const d: KeptDay = { id: newId('dy'), by: me.id, at: Date.now(), trackId, from }
   await kept.put(d)
   return day(d.id)

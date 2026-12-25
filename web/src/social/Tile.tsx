@@ -31,8 +31,8 @@ export const LapArt = (props: { post: LapPost; whole?: boolean; run?: boolean; f
 const drawn = (p: LapPost) => p.media?.state !== 'ready' && [...p.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 4 === 3
 /** Its picture: the video's own still, or one from the sample world, or its line under the lights; one in four of those without a video is
  *  the line anyway, so that a wall of them has both. */
-export function Pic(props: { post: LapPost; ratio?: Ratio; run?: boolean }) {
-  const { post, ratio = '3:4' } = props, made = usePoster(drawn(post) ? null : post, ratio), url = post.media?.posterUrl ?? made
+export function Pic(props: { post: LapPost; ratio?: Ratio; run?: boolean; /** Alone, not in a wall: a picture wherever there can be one. */ photo?: boolean }) {
+  const { post, ratio = '3:4' } = props, made = usePoster(drawn(post) && !props.photo ? null : post, ratio), url = post.media?.posterUrl ?? made
   return url ? <Poster url={url} /> : <LapArt post={post} run={props.run} />
 }
 /** The way to its video, asked for when it is about to play. */

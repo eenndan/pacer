@@ -40,7 +40,7 @@ export default function DaysPage() {
         <Shelf title="Yours" list={made} me={me} />
         <Shelf title="Were these together?" line="Found by laps you can see, of people you follow who follow you. Nobody was told." list={found} me={me} />
         <Shelf title="Only you so far" line="Open one, and ask who was there too." list={alone} me={me} />
-        {made.length + found.length + alone.length ? null : <Empty icon="flag-checkered" title="A day begins with a lap" line="Share one, then ask who was there too." action={{ label: 'Share a lap', onClick: shareALap }} />}
+        {made.length + found.length + alone.length ? null : <Empty icon="flag-checkered" title="A day begins with a lap" line="Share one, then ask who was there too." action={{ label: 'Post a lap', onClick: shareALap }} />}
         <Shelf title="How one looks" list={list.filter((d) => d.sample)} me={me} />
       </>}
     </div>
