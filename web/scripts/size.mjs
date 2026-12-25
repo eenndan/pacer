@@ -2,6 +2,7 @@
 //   first   JS and CSS before Home's first picture: what index.html names, and with it every chunk of `home` and all those need
 //   page    the most any one later step brings on top of that: a page opened, a sheet, a panel
 //   worker  the largest worker · wasm  the core · all  every JS and CSS file there is, for a jump nobody meant
+//           `all` is 1,800 KB since SRV-49 (it was 1,710, with 2 left): it is no first load and nobody fetches it in one go, only pages of their own kept adding up.
 // `npm run size -- --all` lists every file. `-- --of dist-online` weighs the app of a server (online/build.mjs), which has no limits yet.
 import { readFileSync, readdirSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'

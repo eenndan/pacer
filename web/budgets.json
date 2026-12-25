@@ -1,7 +1,7 @@
 {
   "comment": "size: scripts/size.mjs, gzipped bytes. lighthouse: scripts/lighthouse.mjs, by hand.",
   "size": {
-    "limits": {"first": 204800, "page": 87040, "worker": 110592, "wasm": 23552, "all": 1751040},
+    "limits": {"first": 204800, "page": 87040, "worker": 110592, "wasm": 23552, "all": 1843200},
     "home": ["boot", "nav", "SocialApp", "StoryRow", "home"]
   },
   "lighthouse": {"performance": 95, "tbt": 50}
