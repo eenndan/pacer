@@ -14,7 +14,7 @@ import { fractionAt } from '../social/maths'
 import { lineOf, matchTo, resampled, traceOf, turned, warpBetween } from './align'
 import { asksOf } from './level'
 import { releaseM, slowingOf } from './release'
-import { unsteady } from './steady'
+import { speedInPlace, unsteady } from './steady'
 import { BRAKE_M, type CompareAnswer, type CompareAsk, type CornerCard, type Part, type Span, type Spans, type Third, type Through, levelOf } from './types'
 
 const NOWHERE: Trace = { x: new Float64Array(0), y: new Float64Array(0), d: new Float64Array(0) }
@@ -112,13 +112,14 @@ function frameOf({ laps, ref, outline }: CompareAsk): Frame | null {
 
 const FAR_M = 120
 export function compareMany(q: CompareAsk): CompareAnswer {
-  const { laps, ref } = q, f = frameOf(q), first = laps[ref]!, n = first.t.length, none = (): Spans => ({ brake: [], coast: [], holes: [] })
+  // The clock and the holes are read from what the receiver wrote; every speed that is shown is put where the kart had it (WEB-354).
+  const { ref } = q, wrote = q.laps, laps = wrote.map(speedInPlace), f = frameOf(q), first = laps[ref]!, n = first.t.length, none = (): Spans => ({ brake: [], coast: [], holes: [] })
   const of = laps.map((l): LapArrays => ({ d: traceOf(l).d, v: Float64Array.from(l.speed), elapsed: Float64Array.from(l.t) }))
   const aligned = laps.map((l, i) => resampled(l, warpBetween(n, i === ref ? null : f?.on[ref] ?? null, first.lengthM, f?.on[i] ?? null, l.lengthM), i === ref || !!f?.real[i], first.lengthM))
   /** From a place on a lap to that on the reference. */
   const back = (i: number, [a, b]: readonly [number, number]): Span => [fractionAt(aligned[i]!.warp, a), fractionAt(aligned[i]!.warp, b)]
-  const spans = laps.map((l, i): Spans => ({ ...none(), holes: holesOf(l).map((h) => back(i, h)) }))
-  const rough = laps.map(unsteady), asks = laps.map(asksOf)
+  const spans = wrote.map((l, i): Spans => ({ ...none(), holes: holesOf(l).map((h) => back(i, h)) }))
+  const rough = wrote.map(unsteady), asks = wrote.map(asksOf)
   if (!f) return { laps: aligned, parts: [{ name: 'Lap', from: 0, to: 1, ms: laps.map((l) => Math.round(l.t[l.t.length - 1]! * 1000)), level: rough.map((r) => levelOf(undefined, r)) }], corners: [], spans, unsteady: rough, asks }
 
   const ids = laps.map((_, i) => i)

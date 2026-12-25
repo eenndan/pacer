@@ -53,10 +53,13 @@ function acts(path: string): boolean {
 /** `path`: `social/feed`, `community/messages/send`, `more/account/state`. Arguments by their place: JSON has no `undefined`. Somebody signed out who
  *  does something signs in first (signin.tsx), and it is done then. */
 export async function ask<T>(path: string, args: readonly unknown[] = []): Promise<T> {
+  const was = who()
   try { return await once<T>(path, args) } catch (e) {
     if (!(e instanceof SocialError) || e.code !== 'signed-out' || !acts(path)) throw e
     // Not 'signed-out' again: the pages would leave for one's own page, and the person has just said no.
     if (!(await (await import('./signin')).signInFirst())) throw new SocialError('forbidden', 'Sign in to do that.')
+    // What one person meant to do is not done in the name of another who signed in instead.
+    if (was && who() !== was) throw new SocialError('forbidden', 'Somebody else is signed in now: nothing was done.')
     const done = await once<T>(path, args)
     // The pages were read for this person before the act was finished.
     void import('./account').then((m) => m.reread())
@@ -68,8 +71,10 @@ async function once<T>(path: string, args: readonly unknown[]): Promise<T> {
   const a = await fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json' } }).then((r) => r.json() as Promise<Answer>, () => null).catch(() => null)
   if (!a) { const was = await last(path, body); if (was) { reached(false); return was.v as T } }
   const v = told(a) as T
-  if (path === 'social/me' || path === 'more/account/state') setWho((path === 'social/me' ? v as { id: string } | null : (v as { me: { id: string } | null }).me)?.id ?? '')
-  if (keeps(path)) void keep(path, body, v, path === 'social/me' || path === 'more/account/state' ? who() : by)
+  // Three answers say who reads; signing out is api.ts `clean`.
+  const says = path === 'social/me' || path === 'more/account/state' || path === 'more/circle/reader'
+  if (says) setWho((path === 'social/me' ? v as { id: string } | null : (v as { me: { id: string } | null }).me)?.id ?? '')
+  if (keeps(path)) void keep(path, body, v, says ? who() : by)
   for (const f of asked) f(path)
   return v
 }

@@ -1,8 +1,101 @@
-// Activity: what is told, how much is unread.
+// Activity: what is told, how much is unread. A row of `news` holds ids (src/news.ts); here it becomes what a page shows, by what the reader may see NOW: whose
+// lap, words, duel or person is gone, shut or blocked is left out. Everything a page of it needs is asked for at once, a question a kind.
+import type { ActivityItem, ActivityPage, VehicleClass } from '../../../web/src/social/contracts'
+import { levelFor } from '../../../web/src/compare/level'
+import { type Ctx, cursorIn, cursorOf, need, no } from '../ctx'
+import { peopleOf } from '../dress'
+import { tell } from '../live'
+import { open, seesLap, unblocked, unmuted } from '../see'
+import { and, list, sql, Sql } from '../sql'
+import { standingsIn } from './groups'
+import { type NoticeData, noticeOf } from './people/reports'
 import type { SocialPart } from './table'
 
+const PAGE = 20
+/** More are not counted: the page says 99+. */
+const COUNTED = 100
+interface Row { id: number; kind: ActivityItem['kind']; who_id: string | null; at: number; key: string; data: string }
+/** What may stand in a row's data; which of it does depends on the kind. */
+type Data = Partial<{ lap: string; by: string; comment: string; analysis: string; duel: string; ask: string; review: string; challenge: string; text: string; targetS: number; atM: number; what: string }>
+const of = (s: string): Sql => new Sql(s, [])
+
+/** Theirs to hear of: by nobody blocked or shut out; by a muted one only what they did with the reader's own (as the page has it: likes, comments, records). */
+const heard = (c: Ctx): Sql => and(sql`n.user_id = ${c.who}`, sql`(n.who_id IS NULL OR n.who_id = ${c.who} OR (${unblocked(c, of('n.who_id'))} AND (n.kind IN ('like', 'comment', 'follow', 'beaten', 'duel-ended') OR ${unmuted(c, of('n.who_id'))})))`)
+
+async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
+  const all = rows.map((r) => ({ r, d: JSON.parse(r.data) as Data })), ids = (k: keyof Data): string[] => [...new Set(all.flatMap(({ d }) => (typeof d[k] === 'string' ? d[k] as string : [])))]
+  /** Nothing is asked where nothing is named. */
+  const some = async <T extends { id: string }>(named: string[], q: (l: Sql) => Sql): Promise<Map<string, T>> => new Map((named.length ? await c.all<T>(q(list(named))) : []).map((x) => [x.id, x]))
+  const [people, laps, comments, analyses, duels, asks, reviews, challenges] = await Promise.all([
+    peopleOf(c, all.flatMap(({ r }) => r.who_id ?? [])),
+    some<{ id: string; t: string; k: string; s: number; level: number | null; caption: string }>([...ids('lap'), ...ids('by')], (l) => sql`SELECT l.id, t.name AS t, l.vehicle_class AS k, l.lap_time_s AS s, l.level_s AS level, l.caption FROM laps l JOIN tracks t ON t.id = l.track_id WHERE l.id IN ${l} AND ${seesLap(c)}`),
+    some<{ id: string; text: string }>(ids('comment'), (l) => sql`SELECT id, text FROM comments WHERE id IN ${l} AND gone_at IS NULL AND hidden_at IS NULL`),
+    some<{ id: string; title: string }>(ids('analysis'), (l) => sql`SELECT x.id, x.title FROM analyses x WHERE x.id IN ${l} AND x.hidden_at IS NULL AND ${open(c, of('x.author_id'), of('x.visibility'))}
+      AND EXISTS (SELECT 1 FROM laps l WHERE l.id = x.a_id AND ${seesLap(c)}) AND EXISTS (SELECT 1 FROM laps l WHERE l.id = x.b_id AND ${seesLap(c)})`),
+    some<{ id: string; answered: number }>(ids('duel'), (l) => sql`SELECT id, (yes IS NOT NULL OR ends_at <= ${c.now}) AS answered FROM duels WHERE id IN ${l} AND (from_id = ${c.who} OR to_id = ${c.who})`),
+    some<{ id: string; ask: string }>(ids('ask'), (l) => sql`SELECT x.id, x.ask FROM review_asks x JOIN laps l ON l.id = x.lap_id WHERE x.id IN ${l} AND ${seesLap(c)}`),
+    some<{ id: string; summary: string }>(ids('review'), (l) => sql`SELECT id, summary FROM reviews WHERE id IN ${l} AND gone_at IS NULL`),
+    ids('challenge').length ? standingsIn(c, ids('challenge')) : new Map<string, never>(),
+  ])
+  const lap = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, trackName: l.t, vehicleClass: l.k as VehicleClass, lapTimeS: l.s } }
+  const by = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, lapTimeS: l.s } }
+  const level = (d: Data) => levelFor(...[d.lap, d.by].map((id) => { const l = laps.get(id ?? ''); return l?.level ? { levelS: l.level } : null }))
+  /** What the kind adds; null: its thing is not there, or not theirs. */
+  const more = (kind: Row['kind'], d: Data): Partial<ActivityItem> | null => {
+    const mine = lap(d.lap), theirs = by(d.by), duel = duels.get(d.duel ?? ''), ch = challenges.get(d.challenge ?? '')
+    switch (kind) {
+      case 'follow': return {}
+      case 'like': return mine ? { lap: mine } : null
+      case 'comment': case 'reply': { const x = comments.get(d.comment ?? ''); return mine && x ? { lap: mine, text: x.text } : null }
+      case 'mention': { const text = d.comment === undefined ? laps.get(d.lap ?? '')?.caption : comments.get(d.comment)?.text; return mine && text !== undefined ? { lap: mine, text } : null }
+      case 'beaten': case 'rival': return mine && theirs ? { lap: mine, by: theirs, ...level(d) } : null
+      case 'goal': return mine && d.targetS !== undefined ? { lap: mine, targetS: d.targetS } : null
+      case 'reaction': return mine && d.what && d.atM !== undefined ? { lap: mine, text: d.what, place: { atM: d.atM }, open: { kind: 'lap', postId: mine.id, at: { atM: d.atM } } } : null
+      case 'analysis': { const x = analyses.get(d.analysis ?? ''); return x ? { text: x.title, open: { kind: 'analysis', id: x.id } } : null }
+      case 'review-asked': { const x = asks.get(d.ask ?? ''); return x ? { text: x.ask, open: { kind: 'review', id: x.id } } : null }
+      case 'reviewed': { const x = asks.get(d.ask ?? ''), v = reviews.get(d.review ?? ''); return x && v ? { text: v.summary, open: { kind: 'review', id: x.id } } : null }
+      case 'duel': { const text = d.text ?? (duel?.answered ? 'answered' : undefined); return duel ? { open: { kind: 'duel', id: duel.id }, ...(text ? { text } : {}) } : null }
+      case 'duel-turn': return duel && theirs ? { open: { kind: 'duel', id: duel.id }, by: theirs } : null
+      case 'duel-ended': return duel && d.text ? { open: { kind: 'duel', id: duel.id }, text: d.text } : null
+      case 'ending': case 'ended': return ch ? { challenge: { id: d.challenge!, title: ch.title }, rank: ch.rank, of: ch.of } : null
+      case 'passed': return ch && mine && theirs ? { challenge: { id: d.challenge!, title: ch.title }, lap: mine, by: theirs, ...level(d) } : null
+      case 'notice': return { text: noticeOf(d as unknown as NoticeData) }
+      default: return null
+    }
+  }
+  return all.flatMap(({ r, d }): ActivityItem[] => { const who = people.get(r.who_id ?? ''), x = who && more(r.kind, d); return x ? [{ id: r.key, kind: r.kind, at: r.at, who: who!, ...x }] : [] })
+}
+
+const seenAt = async (c: Ctx): Promise<number> => (await c.one<{ s: number }>(sql`SELECT seen_at AS s FROM users WHERE id = ${c.who}`))?.s ?? 0
+
 export const social = {
+  activity: async (c, cursor): Promise<ActivityPage> => {
+    if (!c.me) return { items: [], next: null, seenAt: 0 }
+    const items: ActivityItem[] = [], was = await seenAt(c)
+    let at = cursorIn(cursor, 2)
+    // A page of things that are all gone is no page: a few more are read, and then the reader may ask again.
+    for (let i = 0; i < 5; i++) {
+      const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM news n WHERE ${and(heard(c), at && sql`(n.at < ${at[0]} OR (n.at = ${at[0]} AND n.id < ${at[1]}))`)} ORDER BY n.at DESC, n.id DESC LIMIT ${PAGE + 1}`), on = rows.slice(0, PAGE), last = on.at(-1)
+      items.push(...(await dress(c, on)))
+      if (rows.length <= PAGE || !last) return { items, next: null, seenAt: was }
+      at = [last.at, last.id]
+      if (items.length >= PAGE / 2) break
+    }
+    return { items, next: cursorOf(...at!), seenAt: was }
+  },
+  /** Of those that would be shown: a like of a lap since deleted is no news. */
+  unread: async (c) => {
+    if (!c.me) return 0
+    const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM news n WHERE ${heard(c)} AND n.at > (SELECT seen_at FROM users WHERE id = ${c.who}) ORDER BY n.at DESC LIMIT ${COUNTED}`)
+    return rows.length ? (await dress(c, rows)).length : 0
+  },
+  /** Only moves forward, and never past now: what comes later was not read. */
+  seen: async (c, at) => {
+    const { id } = need(c)
+    if (typeof at !== 'number' || !Number.isFinite(at) || at < 0) throw no('That is no time.')
+    if (await c.run(sql`UPDATE users SET seen_at = ${Math.min(at, c.now)} WHERE id = ${id} AND seen_at < ${Math.min(at, c.now)}`)) tell(c, [id], { names: ['activity'] })
+  },
 } satisfies SocialPart
 
 /** What falls due with time (cron.ts). */
-export const due: ((c: import('../ctx').Ctx) => Promise<unknown>)[] = []
+export const due: ((c: Ctx) => Promise<unknown>)[] = []

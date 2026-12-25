@@ -6,7 +6,7 @@ import { Icon } from '../kit/Icon'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { CompareCard } from '../community/CompareCard'
 import { resolve } from '../community/attach'
-import { reader, visible } from '../community/reader'
+import { lapsOf, reader, visible } from '../community/reader'
 import type { Attach, Attached, LapPost, User } from '../community/types'
 import { api } from '../social/api'
 import { compared } from './compared'
@@ -20,7 +20,7 @@ async function offer(tab: Tab, me: User, people: readonly User[]): Promise<Offer
   if (tab === 'mine') return { laps: (await api.userLaps(me.handle)).items, pairs: [] }
   if (tab === 'saved') return { laps: (await api.saved()).items, pairs: [] }
   if (tab === 'last') return { laps: [], pairs: (await Promise.all((await compared()).map((c) => resolve(c)))).filter((x) => !x.gone) }
-  if (tab === 'all') { const r = await reader(); return { laps: r.posts.filter((p) => visible(r, { by: p.author.id, laps: [p.id] })), pairs: [] } }
+  if (tab === 'all') { const r = await reader(); if (import.meta.env.VITE_ONLINE) return { laps: [...(await lapsOf(r.posts.slice(0, 60).map((p) => p.id), r)).values()], pairs: [] }; return { laps: r.posts.filter((p) => visible(r, { by: p.author.id, laps: [p.id] })), pairs: [] } }
   const u = people[0]!, [v, theirs] = await Promise.all([api.versus(me.handle, u.handle).catch(() => null), api.userLaps(u.handle)])
   return { laps: theirs.items, pairs: await Promise.all((v?.tracks ?? []).slice(0, 4).map((t) => resolve({ kind: 'compare', a: t.a.id, b: t.b.id }))) }
 }

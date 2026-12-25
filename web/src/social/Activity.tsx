@@ -49,7 +49,7 @@ export default function Activity() {
     void more(null).then(rest)
     people(8).then(setNear, () => {})
     reader().then((r) => { meet(r); setMine(new Set(r.people.filter((u) => r.follows(r.id, u.id)).map((u) => u.id))) }, () => {})
-    return onKept((names) => { if (names.includes('~scenes')) { void more(null); void rest() } })
+    return onKept((names) => { if (names.includes(import.meta.env.VITE_ONLINE ? 'activity' : '~scenes')) { void more(null); void rest() } })
   }, [])
   useLayoutEffect(() => onGone((gone, here) => { set((was) => was && spared(was, gone, 'feed')!); if (!here) void more(null) }), [])
 

@@ -72,12 +72,11 @@ export async function challenge(c: Ctx): Promise<unknown> {
 export async function enter(c: Ctx, v: unknown): Promise<string> {
   const { rpID, origin } = here(c), r = shaped(v, ['clientDataJSON', 'authenticatorData', 'signature'])
   const expectedChallenge = await challengeOf(c, r.response.clientDataJSON!, 'passkey-enter', null)
-  const k = await c.one<{ user_id: string; public_key: string; counter: number; banned_at: number | null }>(sql`SELECT p.user_id, p.public_key, p.counter, u.banned_at FROM passkeys p JOIN users u ON u.id = p.user_id WHERE p.id = ${r.id}`)
+  const k = await c.one<{ user_id: string; public_key: string; counter: number }>(sql`SELECT p.user_id, p.public_key, p.counter FROM passkeys p WHERE p.id = ${r.id}`)
   if (!k || (r.response.userHandle && r.response.userHandle !== text(new TextEncoder().encode(k.user_id)))) throw refused()
   const done = await verifyAuthenticationResponse({ response: v as AuthenticationResponseJSON, expectedChallenge, expectedOrigin: origin, expectedRPID: rpID, credential: { id: r.id, publicKey: bytes(k.public_key), counter: k.counter }, requireUserVerification: false }).catch(() => null)
   // The counter goes on from the one that was looked at: a copy of a key used at the same moment does not get in as well.
   if (!done?.verified || !(await c.run(sql`UPDATE passkeys SET counter = ${done.authenticationInfo.newCounter}, used_at = ${c.now} WHERE id = ${r.id} AND counter = ${k.counter}`))) throw refused()
-  if (k.banned_at) throw new SocialError('forbidden', 'This account is shut: the staff closed it.')
   return k.user_id
 }
 export const mine = async (c: Ctx): Promise<unknown> => (await c.all<{ id: string; name: string; made_at: number; used_at: number | null }>(sql`SELECT id, name, made_at, used_at FROM passkeys WHERE user_id = ${need(c).id} ORDER BY made_at`)).map((k) => ({ id: k.id, name: k.name, madeAt: k.made_at, usedAt: k.used_at }))

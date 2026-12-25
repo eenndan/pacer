@@ -2,7 +2,7 @@
 // file. A camera without GPS9 dates its fixes by the video, a packet a second and up to a tenth of a second late, so the time over each stretch
 // comes and goes against the speed the receiver measured there; a poor sky does it too, by moving the places. Pure, no DOM.
 
-import type { LapTrace } from '../social/contracts'
+import type { LapTelemetry, LapTrace } from '../social/contracts'
 
 const REACH_S = 1.5       // either side: longer than a packet, shorter than what a slow drift takes
 /** On laps whose truth is known (partTruth.ts): GPS9 with a good sky 6 to 10, GPS5 13 to 27, GPS9 with a poor one 9 to 16. A real recording
@@ -26,6 +26,48 @@ export function clockNoise({ t, speed, lengthM }: Pick<LapTrace, 't' | 'speed' |
   }
   return many ? 1000 * Math.sqrt(all / many) : 0
 }
-/** 0: steady; 1 to 3: which of them it is past. Another logger's (WEB-285) is taken for the worst: these limits were measured on GoPro's GPS alone, and
+/** WEB-354: a receiver may file the speed of a fix later than its place, by 0.2 to 0.6 s on a real recording: no time of a lap changes by that, but held against one another the two
+ *  read as a poor clock wherever the speed changes. The delay is the one that leaves the least noise. Past TOLD_S it is one, and not chance. */
+const LATE_S = [-0.2, 0.9] as const, STEP_S = 0.05, TOLD_S = 0.1, CALM_MS = 6   // so near one another they are of one instant, or no further apart than TOLD_S
+type Timed = Pick<LapTrace, 't' | 'speed' | 'lengthM'>
+/** The speed that is filed `by` seconds later than each sample; past the lap's end, that at its end. */
+function later(t: readonly number[], v: readonly number[], by: number): number[] {
+  const last = t.length - 1
+  let j = 0
+  return t.map((at) => {
+    const x = at + by
+    if (x <= t[0]!) return v[0]!
+    if (x >= t[last]!) return v[last]!
+    while (t[j + 1]! < x) j++
+    return v[j]! + ((v[j + 1]! - v[j]!) * (x - t[j]!)) / (t[j + 1]! - t[j]! || 1)
+  })
+}
+interface Delay { delayS: number; noiseMs: number }
+const known = new WeakMap<Timed, Delay>()
+export function delayOf(l: Timed): Delay {
+  const had = known.get(l)
+  if (had) return had
+  let delayS = 0, noiseMs = clockNoise(l)
+  const ask = (by: number) => { const ms = clockNoise({ ...l, speed: later(l.t, l.speed, by) }); if (ms < noiseMs) { noiseMs = ms; delayS = by } }
+  if (noiseMs > CALM_MS) {
+    for (let by = LATE_S[0]; by < LATE_S[1] + STEP_S / 2; by += 2 * STEP_S) ask(by)
+    for (const by of [delayS - STEP_S, delayS + STEP_S]) ask(by)
+  }
+  const is = { delayS, noiseMs }
+  known.set(l, is)
+  return is
+}
+const late = (l: Timed): boolean => delayOf(l).delayS > TOLD_S + STEP_S / 2
+/** The lap with its speed, and what is made of it, where the kart had it (WEB-354): 0.45 s late, a brake point reads some 9 m too near the corner. No time and no place of it changes. */
+export function speedInPlace<T extends LapTelemetry>(l: T): T {
+  if (l.logger || !late(l)) return l
+  const on = (v: readonly number[]) => later(l.t, v, delayOf(l).delayS)
+  return { ...l, speed: on(l.speed), ...(l.g ? { g: { ...l.g, along: on(l.g.along) } } : {}) }
+}
+/** 0: steady; 1 to 3: which of them it is past, the delay of the speed left out; with a delay 1 at the least, as a real recording's gyro did not bear out more
+ *  (docs/next/compare.md §9.9). Another logger's (WEB-285) is taken for the worst: these limits were measured on GoPro's GPS alone, and
  *  what a file's own clock hides cannot be told from the file. */
-export const unsteady = (l: Pick<LapTrace, 't' | 'speed' | 'lengthM' | 'logger'>): number => { if (l.logger) return UNSTEADY_MS.length; const ms = clockNoise(l); return UNSTEADY_MS.filter((at) => ms >= at).length }
+export const unsteady = (l: Timed & Pick<LapTrace, 'logger'>): number => {
+  if (l.logger) return UNSTEADY_MS.length
+  return Math.max(late(l) ? 1 : 0, UNSTEADY_MS.filter((at) => delayOf(l).noiseMs >= at).length)
+}

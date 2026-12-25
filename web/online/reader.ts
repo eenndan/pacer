@@ -6,6 +6,7 @@ import { SocialError } from '../src/social/contracts'
 import type { Reader, Scope, Seen } from '../src/community/reader'
 import { onKept } from '../src/community/store'
 import { onGone } from '../src/social/gone'
+import { onWho } from './seen'
 import { ask, onAsked } from './wire'
 
 export type { Reader, Scope, Seen }
@@ -30,6 +31,7 @@ export function anew(all = false): void {
   if (all) { people.clear(); tracks.clear(); facts.clear() }
 }
 onGone(() => anew(true))
+onWho(() => anew(true))
 onKept((names) => { if (names.some((n) => /^(people|laps|circle|privacy)$/.test(n))) anew() })
 onAsked((path) => { if (/^social\/(signIn|signOut|block|mute)$|^more\/account\/(?!state)/.test(path)) anew(true); else if (/^social\/(updateMe|setPrivacy|follow|share|setMedia|editPost|setVisibility|importPost|remove|removeAll|like|save|comment|deleteComment|restoreComment|renameTrack|unweigh|setGoal|dropGoal)$/.test(path)) anew() })
 
@@ -56,7 +58,7 @@ export async function reader(about?: Scope): Promise<Reader> {
   const id = c.me?.id ?? 'nobody', follows = new Set(c.follows), followers = new Set(c.followers), muted = new Set(c.muted), blocked = new Set(c.blocked)
   const all = more.length ? [...new Map([...posts, ...more].map((p) => [p.id, p])).values()].sort(newer) : posts, here = new Map(all.map((p) => [p.id, p]))
   return {
-    me: c.me, id, posts: all, people: [...new Map([...c.people, ...more.map((p) => p.author)].map((u) => [u.id, u])).values()], privacy: c.privacy ?? { visibility: 'public', comments: 'everyone' },
+    me: c.me, id, posts: all, people: [...new Map([...c.people, ...more.map((p) => p.author), ...(about?.handle ? [...people.values()].filter((u) => u.handle === about.handle) : [])].map((u) => [u.id, u])).values()], privacy: c.privacy ?? { visibility: 'public', comments: 'everyone' },
     person: (x) => people.get(x), byHandle: (h) => c.people.find((u) => u.handle === h) ?? [...people.values()].find((u) => u.handle === h),
     // To the pages: somebody who is reached here, and not by a file.
     sample: (x) => x !== id && !x.startsWith('f:'),

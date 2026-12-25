@@ -5,6 +5,7 @@ import { clean } from './cron'
 import { Ctx, type Env } from './ctx'
 import { community, more, social } from './domains'
 import { limit } from './limit'
+import { tell } from './live'
 import { told } from './log'
 import { media, takeBlob } from './media'
 import { WithCookie, whoAsks } from './session'
@@ -33,6 +34,7 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   await limit(c, 'ask', c.me ? 1200 : 600, 6e4)
   const v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(c, ...(await argsOf(c, c.req)))
   if (v instanceof Response) return v   // an answer too long to be held at once (account/leave.ts)
+  if (c.told.size) tell(c, c.told, { names: ['activity'] })
   return v instanceof WithCookie ? json({ value: v.value }, 200, { 'Set-Cookie': v.cookie }) : json({ value: v })
 }
 

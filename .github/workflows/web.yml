@@ -1,5 +1,5 @@
 # The web page's own CI (WEB-PLAN §3.8): separate from ci.yml, on Ubuntu, only when web/ moves —
-# or pacer/, whose laps/geometry/datatypes sources are compiled into web/public/core.wasm.
+# or pacer/, whose laps/geometry/datatypes sources are compiled into web/public/core.wasm, or server/ (SRV-14: the job `server` alone).
 name: web
 
 # WEB-130: one run per head. A branch runs through its pull request only; main and web/main also on a
@@ -9,10 +9,10 @@ name: web
 on:
   push:
     branches: [main, web/main]
-    paths: ['web/**', 'pacer/**', 'changes/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'server/**', 'pacer/**', 'changes/**', '.github/workflows/web.yml']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ['web/**', 'pacer/**', 'changes/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'server/**', 'pacer/**', 'changes/**', '.github/workflows/web.yml']
 
 permissions:
   contents: read
@@ -23,10 +23,68 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # SRV-14: which jobs there is work for. What cannot be told apart (a new branch, a push over history) has them all run.
+  what:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      web: ${{ steps.what.outputs.web }}
+      server: ${{ steps.what.outputs.server }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: what
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then from=HEAD^1; else from=$BEFORE; git fetch -q --depth 1 origin "$from" || true; fi
+          git diff --name-only "$from" HEAD > "$RUNNER_TEMP/files" || echo .github/workflows/web.yml > "$RUNNER_TEMP/files"
+          has() { if grep -qE "$1" "$RUNNER_TEMP/files"; then echo true; else echo false; fi; }
+          echo "web=$(has '^(web|pacer|changes)/|^\.github/workflows/web\.yml$')" | tee -a "$GITHUB_OUTPUT"
+          echo "server=$(has '^(server|web/online|web/src)/|^web/package-lock\.json$|^\.github/workflows/web\.yml$')" | tee -a "$GITHUB_OUTPUT"
+
+  # SRV-14: the backend on the runner itself, as `npm run dev` has it on a Mac: no secret, no account, nothing deployed.
+  server:
+    needs: what
+    if: ${{ needs.what.outputs.server == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      PACER_SERVER: http://127.0.0.1:8814
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            server/package-lock.json
+      - run: npm ci --prefix web && npm ci --prefix server
+      - run: npm run typecheck --prefix server
+      - run: npm run typecheck --prefix web
+      - run: node online/build.mjs
+        working-directory: web
+      # What a server's app weighs beside the one that stays on the machine: written down, held to nothing yet.
+      - run: npm run build && { node scripts/size.mjs || true; } && node scripts/size.mjs --of dist-online
+        working-directory: web
+      - name: the server on a fresh state, and every part asked
+        working-directory: server
+        run: |
+          node scripts/dev.mjs --no-build --port 8814 --state "$RUNNER_TEMP/state" > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 90); do curl -sf -o /dev/null "$PACER_SERVER/" && break; sleep 1; done
+          NODE_NO_WARNINGS=1 npm run try
+      - run: tail -200 "$RUNNER_TEMP/server.log"
+        if: failure()
+
   # WEB-227: four small jobs beside each other, each a few minutes at most. What describes the pages is `smoke`, by role and visible name.
   # By hand, not here: `npm run lighthouse`.
   build:
-    if: ${{ !github.event.pull_request.draft }}
+    needs: what
+    if: ${{ needs.what.outputs.web == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -48,8 +106,14 @@ jobs:
 
   # The walks a person takes, and the social contract asked of the app's own store, in the runner's Chrome.
   smoke:
-    if: ${{ !github.event.pull_request.draft }}
+    needs: what
+    if: ${{ needs.what.outputs.web == 'true' }}
     runs-on: ubuntu-latest
+    # Two machines (WEB-356): on one, a slow day reached the ten minutes.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     timeout-minutes: 10
     defaults:
       run:
@@ -63,22 +127,23 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: npm run smoke -- --plain
+      - run: npm run smoke -- --plain --shard ${{ matrix.part }}/2
         env:
           SMOKE_PICTURES: ${{ runner.temp }}
       - run: npm run contract -- --target local
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: smoke-pictures
+          name: smoke-pictures-${{ matrix.part }}
           path: ${{ runner.temp }}/*.png
           if-no-files-found: ignore
           retention-days: 7
 
   # What a person would lose or be wronged by: odd recordings, hostile files, the store, deploys, the frames of player and exports.
   safety:
-    if: ${{ !github.event.pull_request.draft }}
+    needs: what
+    if: ${{ needs.what.outputs.web == 'true' }}
     runs-on: ubuntu-latest
     # Two machines with two browsers each (WEB-323): with three on one, pages drew no frame for 30 s, and eight cases failed at a click.
     strategy:
@@ -113,7 +178,8 @@ jobs:
 
   # The pages in the other two engines. Playwright's Linux builds are not Safari's nor a person's Firefox: no walk that needs a film.
   browsers:
-    if: ${{ !github.event.pull_request.draft }}
+    needs: what
+    if: ${{ needs.what.outputs.web == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -142,7 +208,8 @@ jobs:
   # The WASM core itself (WEB-25, WEB-PLAN §3.3): core.wasm rebuilt from the sources must be the
   # committed file byte for byte, and equal its portable native twin bit for bit (part 1).
   core:
-    if: ${{ !github.event.pull_request.draft }}
+    needs: what
+    if: ${{ needs.what.outputs.web == 'true' }}
     runs-on: ubuntu-latest
     env:
       EMSDK: ${{ github.workspace }}/.emsdk

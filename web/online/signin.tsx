@@ -9,6 +9,7 @@ import { api } from '../src/social/api'
 import type { User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
 import { KeyLine, addPasskey, anew, canPasskey, codeOnScreen, enterCode, enterPasskey, hasPasskey, sendCode, state, type State, type What } from './account'
+import { Shut } from './leave'
 import './signin.css'
 
 const line = (e: unknown): string => (e instanceof KeyLine ? e.message : lineOf(e))
@@ -30,17 +31,17 @@ const useFirst = <T extends HTMLElement>() => { const r = useRef<T>(null); useEf
 
 const AGAIN = 30
 /** The code that came by mail. */
-function Code(props: { email: string; what: What; local: boolean; back?: () => void; done: (r: { fresh: boolean }) => unknown }) {
+function Code(props: { email: string; of: string; what: What; local: boolean; back?: () => void; done: (r: { fresh: boolean }) => unknown }) {
   const { email, what, local } = props, box = useFirst<HTMLInputElement>()
-  const [code, write] = useState(''), [left, count] = useState(AGAIN), [shown, show] = useState<string | null>(null), [busy, error, run, say] = useDoing()
+  const [code, write] = useState(''), of = useRef(props.of), [left, count] = useState(AGAIN), [shown, show] = useState<string | null>(null), [busy, error, run, say] = useDoing()
   const look = () => { if (local) void codeOnScreen(email).then(show) }
   useEffect(look, [])
   useEffect(() => { if (!left) return; const t = setTimeout(() => count(left - 1), 1000); return () => clearTimeout(t) }, [left])
   const go = (v: string) => run(async () => {
-    try { await props.done(await enterCode(email, v, what)) } catch (e) { write(''); setTimeout(() => box.current?.focus()); throw e }
+    try { await props.done(await enterCode(email, v, what, of.current)) } catch (e) { write(''); setTimeout(() => box.current?.focus()); throw e }
   })
   const typed = (v: string) => { const c = v.replace(/\D/g, '').slice(0, 6); write(c); if (error) say(null); if (c.length === 6 && c !== code) void go(c) }
-  const resend = () => run(async () => { await sendCode(email, what); count(AGAIN); write(''); look(); toast('A new code is on its way') })
+  const resend = () => run(async () => { of.current = await sendCode(email, what); count(AGAIN); write(''); look(); toast('A new code is on its way') })
   return (
     <form class="si" onSubmit={(e) => { e.preventDefault(); if (code.length === 6) void go(code) }}>
       <h3>Type the code</h3>
@@ -90,11 +91,12 @@ function Offer(props: { done: () => void }) {
 /** The whole way in. `prove`: to the account that is signed in, once more. */
 export function SignIn(props: { done: () => void; prove?: State }) {
   const { prove } = props
-  const [st, know] = useState<State | null>(prove ?? null), [step, go] = useState<'start' | 'code' | 'name' | 'offer'>('start'), [email, write] = useState(prove?.email ?? ''), [busy, error, run, say] = useDoing()
+  const [st, know] = useState<State | null>(prove ?? null), [step, go] = useState<'start' | 'code' | 'name' | 'offer'>('start'), [of, sent] = useState(''), [email, write] = useState(prove?.email ?? ''), [busy, error, run, say] = useDoing()
   const look = () => void run(async () => { const s = await state(); if (s.fresh) go('name'); know(s) })
   useEffect(() => { if (!prove) look() }, [])
   const entered = async ({ fresh }: { fresh: boolean }) => {
     const s = await state()
+    if (s.shut) { anew(); know(s); return }
     if (prove && s.me?.id !== prove.me?.id) { anew(); location.hash = '#/me'; toast(`You are signed in as ${s.me!.name} now`); return }
     if (prove) return props.done()
     know(s)
@@ -103,11 +105,12 @@ export function SignIn(props: { done: () => void; prove?: State }) {
     else { toast(`Welcome back, ${s.me!.name}`); props.done() }
   }
   const welcome = () => { toast('Welcome'); props.done() }
-  const mail = (e: Event) => { e.preventDefault(); void run(async () => { await sendCode(email.trim(), 'sign-in'); go('code') }) }
+  const mail = (e: Event) => { e.preventDefault(); void run(async () => { sent(await sendCode(email.trim(), 'sign-in')); go('code') }) }
   if (!st) return <div class="si">{error ? <><Wrong line={error} /><button type="button" class="k-btn" onClick={look}>Try again</button></> : <><Skeleton h={52} radius={12} /><Skeleton h={52} radius={12} /></>}</div>
+  if (st.shut) return <Shut user={st.shut} />
   if (step === 'name') return <Name user={st.me!} done={() => { anew(); if (canPasskey() && !st.passkeys) go('offer'); else welcome() }} />
   if (step === 'offer') return <Offer done={welcome} />
-  if (step === 'code') return <Code email={email.trim()} what="sign-in" local={st.local} back={prove ? undefined : () => { say(null); go('start') }} done={entered} />
+  if (step === 'code') return <Code email={email.trim()} of={of} what="sign-in" local={st.local} back={prove ? undefined : () => { say(null); go('start') }} done={entered} />
   const keyed = canPasskey() && (!prove || !!prove.passkeys), first = keyed && (!!prove || hasPasskey())
   const byKey = keyed ? <button type="button" class={`k-btn big wide ${first ? 'primary' : ''}`} disabled={busy} onClick={() => void run(async () => entered(await enterPasskey()))}><Icon name="lock-simple" size={20} />Use a passkey</button> : null
   const send = <button type="submit" class={`k-btn big wide ${first ? '' : 'primary'}`} disabled={busy || !email.trim()}>{prove ? `Send a code to ${prove.email}` : 'Send me a code'}</button>
@@ -151,10 +154,10 @@ export async function changeEmail(): Promise<boolean> {
   return there
 }
 function NewEmail(props: { local: boolean; done: () => void }) {
-  const [email, write] = useState(''), [sent, set] = useState(false), [busy, error, run, say] = useDoing(), first = useFirst<HTMLInputElement>()
-  if (sent) return <Code email={email.trim()} what="email" local={props.local} back={() => set(false)} done={props.done} />
+  const [email, write] = useState(''), [of, set] = useState(''), [busy, error, run, say] = useDoing(), first = useFirst<HTMLInputElement>()
+  if (of) return <Code email={email.trim()} of={of} what="email" local={props.local} back={() => set('')} done={props.done} />
   return (
-    <form class="si" noValidate onSubmit={(e) => { e.preventDefault(); void run(async () => { await sendCode(email.trim(), 'email'); set(true) }) }}>
+    <form class="si" noValidate onSubmit={(e) => { e.preventDefault(); void run(async () => { set(await sendCode(email.trim(), 'email')) }) }}>
       <input ref={first} type="email" class="si-mail" inputMode="email" autocomplete="email" autocapitalize="none" spellcheck={false} maxLength={254} placeholder="New e-mail" aria-label="New e-mail" value={email} onInput={(e) => { write(e.currentTarget.value); say(null) }} />
       <Wrong line={error} />
       <button type="submit" class="k-btn primary big wide" disabled={busy || !email.trim()}>Send a code there</button>
