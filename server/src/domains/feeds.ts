@@ -9,7 +9,8 @@ import { tell } from '../live'
 import { say, unsay } from '../news'
 import { idAt, profilesOf } from '../profile'
 import { ranksFor, seesLap, unblocked, unmuted } from '../see'
-import { and, join, list, sql, Sql } from '../sql'
+import { and, sql, Sql } from '../sql'
+import { seesTrack, trackPagesOf } from '../tracks'
 
 const SIZE = 8, NO_RECORD = 1e9, FOUND_MAX = 100
 const col = (s: string): Sql => new Sql(s, [])
@@ -123,10 +124,10 @@ export const social = {
   search: async (c, text) => {
     if (typeof text !== 'string' || text.length > 200) throw no('Look for something shorter.')
     const ids = await find(c, 'user', text, sql`EXISTS (SELECT 1 FROM users u WHERE u.id = x.id AND u.banned_at IS NULL) AND ${unblocked(c, col('x.id'))}`, FOUND_MAX), who = await profilesOf(c, ids)
-    return { drivers: ids.flatMap((id) => who.get(id) ?? []), tracks: [] }
+    const there = await trackPagesOf(c, await find(c, 'track', text, sql`EXISTS (SELECT 1 FROM tracks t WHERE t.id = x.id AND ${seesTrack(c)})`, FOUND_MAX))
+    return { drivers: ids.flatMap((id) => who.get(id) ?? []), tracks: there }
   },
 } satisfies SocialPart
-void join; void list
 
 /** What falls due with time (cron.ts). */
 export const due: ((c: Ctx) => Promise<unknown>)[] = [fold]
