@@ -33,7 +33,7 @@ export default function Browse(_: { q: string }) {
   const upTo = (k: number) => { far = k; grow(k) }, all = got.data ?? []
   return (
     <div class="an-page an-browse">
-      <h1 class="k-title">Comparisons</h1>
+      <header class="k-top"><h1 class="k-title">Comparisons</h1></header>
       <Segmented look="tabs" label="Which" options={[{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }, { value: 'saved', label: 'Saved' }]} value={which} onChange={(w) => { set(w); upTo(STEP) }} />
       {got.error ? <Failed line={got.error} retry={got.retry} /> : !got.data ? <div class="an-grid" aria-busy="true">{[0, 1, 2, 3].map((i) => <Skeleton key={i} ratio="16 / 9" radius={18} />)}</div>
         : all.length ? <><div class="an-grid">{all.slice(0, n).map((x, i) => <AnalysisCard key={x.id} of={x} still={!phone} i={i} n={all.length} />)}</div>{n < all.length ? <More more={() => upTo(n + STEP)} /> : null}</>

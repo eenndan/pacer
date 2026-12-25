@@ -55,9 +55,9 @@ async function take(a: LocalApi, { lap, clip, poster, session, holder, id, F }: 
   if (here) ops.push({ edit: [`post:${id}`, (r: Extract<Rec, { post: unknown }>) => ({ ...r, post: { ...r.post, media } })] })
   else {
     const { track: t, telemetry, sharedAt, author, sectorsS: _, clip: __, session: ___, trace, ...rest } = lap
-    let track = F.trackLike(t, s.tracks)
+    let track = F.trackLike(t, s.tracks)   // "My track" is what the sender's own nameless one is called: here it is somebody else's (WEB-310)
     if (!track) {
-      track = { id: `u-${crypto.randomUUID()}`, ...t, name: F.free(t.name, TRACK_NAME_MAX, ' ', (n) => s.tracks.some((k) => k.name.toLowerCase() === n.toLowerCase())) }
+      track = { id: `u-${crypto.randomUUID()}`, ...t, name: F.free(/^My track( \d+)?$/.test(t.name) ? 'Unnamed track' : t.name, TRACK_NAME_MAX, ' ', (n) => s.tracks.some((k) => k.name.toLowerCase() === n.toLowerCase())) }
       ops.push({ put: { id: `track:${track.id}`, track, ...(holder.holder ? { by: holder.holder } : {}) } })
     }
     const by = F.driverOf(author, s.friends, s.people.filter((u) => !s.friends.includes(u)))

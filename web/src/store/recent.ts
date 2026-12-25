@@ -117,7 +117,7 @@ export async function mountRecent(box: HTMLElement, say: (line: string) => void,
       if (unsure(rec)) best.append(el('small', '', 'provisional'))
       b.append(
         el('span', 'r-name', name),
-        el('span', 'r-track', rec.track ?? 'Unknown track'),
+        el('span', 'r-track', rec.track ?? 'My track'),
         el('span', 'r-date', dateOf(rec.date)),
         el('span', 'r-laps', `${rec.lapCount} lap${rec.lapCount === 1 ? '' : 's'}`),
         best,

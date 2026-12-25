@@ -1,5 +1,5 @@
 /* The talk so far, out of lap files (WEB-287). */
-.ft { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); max-width: 960px; margin-inline: auto; }
+.soc > .ft { padding: 0; } .ft { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); max-width: 960px; margin-inline: auto; }
 .ft-bar { display: flex; gap: 4px; } .ft-bar button { position: relative; flex: 1; min-width: 12px; height: 44px; margin: -12px 0; padding: 0; border: 0; background: none; } .ft-bar button::after { content: ""; position: absolute; inset: 20px 0; border-radius: 2px; background: var(--sf3); } .ft-bar .on::after { background: var(--fg); }
 .ft-turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); } .ft-turn header { display: flex; align-items: center; gap: var(--s3); min-width: 0; } .ft-turn header > div { min-width: 0; } .ft h1 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.015em; overflow-wrap: anywhere; outline: none; } .ft p { margin: 0; overflow-wrap: anywhere; }
 .ft-note { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -.01em; } .ft-text { font-size: 16px; line-height: 24px; } .ft-over { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }

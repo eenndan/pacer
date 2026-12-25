@@ -71,7 +71,7 @@ export default function Activity() {
   }, [all, shelf, midnight])
   return (
     <div class="ac">
-      <header><Heading title="Activity" class="k-title" /></header>
+      <header class="k-top"><Heading title="Activity" class="k-title" /></header>
       {error ? <Failed line={error} retry={() => void more(null)} /> : null}
       {all?.length ? <>
         <Week items={all} now={now} laps={laps} made={made} />

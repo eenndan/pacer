@@ -19,7 +19,7 @@ Design: `docs/next/design.md`. Tokens are in `index.html`. Import each piece fro
 | `toast` | `toast` | `toast(text, { action?{label,run}, bad?, ms? })` |
 | canvas colours | `theme` | `colours()`, `colours('dark')` on media, `heat(0…1)`, `FONT`, `onTheme(fn)`, `setTheme()`, `reducedMotion()` |
 
-Classes (`kit.css`): `.k-title .k-head .k-body .k-meta .k-tag`, `.k-btn` (`primary big small wide`), `.k-icon-btn` (`on-media`), `.k-page`.
+Classes (`kit.css`): `.k-title .k-head .k-body .k-meta .k-tag`, `.k-btn` (`primary big small wide`), `.k-icon-btn` (`on-media`), `.k-page`. `.k-top` is the first line of every page: what leads back, `h1` (alone or in a `div` with a `.k-meta`), what is done there. A page that opens on a picture gives its name `font-size: var(--t-name)`.
 
 ## Inside the shell
 

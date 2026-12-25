@@ -41,13 +41,13 @@ export function LastSession(props: { none: ComponentChildren }) {
   // Its line is read off the recording once, after the card is there.
   useAsync(async () => { if (k && !artOf(k.rec)) { await look(k.rec); return true } return false }, [k?.rec.id, k?.rec.savedAt], 'still')
   if (!k || (up && !open)) return <>{data ? props.none : null}</>   // one that is open and not kept has the way back to it
-  const { rec } = k, at = rec.track ?? (open ? place : 'Unknown track'), href = open ? '#/analyse' : '#/library', art = artOf(rec), go = () => { hold(true); void against(k).then((h) => (location.hash = h), (e) => toast(lineOf(e), { bad: true })).finally(() => hold(false)) }
+  const { rec } = k, at = rec.track ?? (open ? place : 'My track'), href = open ? '#/analyse' : '#/library', art = artOf(rec), go = () => { hold(true); void against(k).then((h) => (location.hash = h), (e) => toast(lineOf(e), { bad: true })).finally(() => hold(false)) }
   return (
     <section class="own-last" aria-labelledby="own-last">
       <a class="own-art" data-theme="dark" href={href} tabIndex={-1} aria-hidden="true">{art ? <TrackArt line={art} /> : <Icon name="flag-checkered" size={28} />}</a>
       <div class="own-what"><h2 id="own-last"><a href={href}>{open ? 'Your open session' : 'Your last session'}</a></h2><p class="own-time"><LapTime s={rec.fastestS} size="m" /></p>
         <p class="k-meta">{[at, plural(rec.lapCount, 'lap'), ago(drivenAt(rec))].join(' · ')}</p><Mine /></div>
-      <button type="button" class="k-btn small" disabled={busy} onClick={go}><Icon name="square-split-horizontal" size={18} />Compare</button>
+      <button type="button" class="k-btn small primary" disabled={busy} onClick={go}><Icon name="square-split-horizontal" size={18} />Compare<Icon name="caret-right" size={16} /></button>
     </section>
   )
 }

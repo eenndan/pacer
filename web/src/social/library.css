@@ -1,5 +1,5 @@
 /* The library (WEB-127, WEB-218), and one lap of mine against another. */
-.lib-head { display: flex; align-items: center; gap: var(--s2); } .lib-head :is(h1, h2) { flex: 1; margin: 0; }
+
 .lib-more { position: relative; } .lib-more > i { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--flame); box-shadow: 0 0 0 2px var(--bg); }
 .lib-wait { margin: var(--s5) 0; }
 .lib-chart { min-height: 268px; margin-top: var(--s5); }
@@ -21,7 +21,7 @@
 .lib-side { flex: 1; min-width: 0; display: grid; padding-left: var(--s2); border-left: 3px solid var(--hair-2); } .lib-side.a { border-color: var(--flame); } .lib-side .k-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lib-bar [aria-disabled=true] { opacity: .5; pointer-events: none; }
 @media (max-width: 767px) { .lib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4) var(--s3); } .lib-facts { grid-template-columns: repeat(2, 1fr); } }
 /* Two laps of mine. */
-.mine-head { display: flex; align-items: center; gap: var(--s2); } .mine-head :is(h1, h2) { flex: 1; margin: 0; }
+
 .mine-sides { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--s3); margin: var(--s4) 0; }
 .mine-side { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); min-width: 0; } .mine-side.b { justify-content: flex-end; text-align: right; } .mine-side > div { min-width: 0; } .mine-side .k-meta { margin: 0; overflow-wrap: anywhere; }
 .mine-pick { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--fg); font-weight: 650; text-align: inherit; } .mine-pick:hover { background: none; color: var(--flame-t); }

@@ -326,9 +326,11 @@ export class LocalApi implements SocialApi {
   private light(r: Rec): Rec {
     if (!('post' in r)) return r
     const old = !r.post.demo && this.demos?.has(r.post.id)
-    if (!r.post.trace && !old) return r
+    // The demo is nobody's lap: one that went out as the reader's own, for everyone, is theirs alone (WEB-310).
+    const apart = (old || r.post.demo) && typeof r.post.by !== 'object' && r.post.visibility !== 'private'
+    if (!r.post.trace && !old && !apart) return r
     const { trace: _, ...post } = r.post
-    return { ...r, post: { ...post, ...(old ? { demo: true as const } : {}) } }
+    return { ...r, post: { ...post, ...(old ? { demo: true as const } : {}), ...(apart ? { visibility: 'private' as const } : {}) } }
   }
 
   private *derive(held: Map<string, Rec>, rev: string | undefined): Generator<void, State> {

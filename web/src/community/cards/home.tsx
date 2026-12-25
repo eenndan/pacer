@@ -13,6 +13,7 @@ import { ago } from '../../kit/time'
 import { signIn } from '../../social/Card'
 import { api } from '../../social/api'
 import type { Challenge, FeedQuery, LapPost, User } from '../../social/contracts'
+import { byFile } from '../../friends/names'
 import { follow } from '../../social/kept'
 import { to } from '../../social/routes'
 import { failed, plural } from '../../social/ui'
@@ -34,7 +35,7 @@ export type Beside = Others[number] | Between
 /** Whom to follow, each with the one reason that says most: just ahead of the reader, holds a record, drives a lot. */
 export async function people(n = 8): Promise<Suggested[]> {
   const [near, ex, r] = await Promise.all([api.learnFrom().catch(() => null), api.explore(), reader()])
-  const out = new Map<string, Suggested>(), add = (user: User, why: string) => { if (!out.has(user.id) && user.id !== r.id && !r.follows(r.id, user.id)) out.set(user.id, { user, why }) }
+  const out = new Map<string, Suggested>(), add = (user: User, why: string) => { if (!out.has(user.id) && user.id !== r.id && !byFile(user) && !r.follows(r.id, user.id)) out.set(user.id, { user, why }) }
   for (const t of near?.laps ?? []) add(t.post.author, isLevel(t.byS, lapLevel(t.post, near!.mine)) ? `Level with you at ${near!.track.name}` : `${t.byS.toFixed(3)} s ahead of you at ${near!.track.name}`)
   for (const { profile: { user, stats } } of ex.drivers) {
     const held = ex.records.find((x) => x.lap.author.id === user.id)

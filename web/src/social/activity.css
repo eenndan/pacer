@@ -1,6 +1,6 @@
 /* Activity (WEB-219). */
 .ac { width: 100%; max-width: 600px; margin: 0 auto; padding: 0 0 var(--s8); }
-.ac > header { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); } .ac > header h1 { font-size: 24px; line-height: 28px; } .ac > header h1:focus { outline: none; }
+.ac > .k-top { margin-bottom: var(--s3); }
 .ac section > h2.k-head { margin: var(--s5) 0 var(--s1); font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; text-transform: none; color: var(--fg); }
 .ac ol { list-style: none; margin: 0 calc(-1 * var(--s2)); padding: 0; } .ac p { margin: 0; }
 .ac-shelves { margin: calc(var(--s4) - 4px) calc(-1 * var(--gutter)) -4px; padding: 4px var(--gutter); }

@@ -15,7 +15,7 @@
 .lp-sheet { --cm-bg: var(--sf1); --cm-foot: 0px; } .lp-side { --cm-foot: 0px; padding: 0 4px 4px; margin-right: -4px; }
 /* The comments, without their old box. */
 :is(.lp-side, .lp-sheet) .soc-panel { padding: 0; border: 0; border-radius: 0; background: none; } .lp-side .soc-panel { border-top: 1px solid var(--hair); padding-top: var(--s4); } .lp-side .soc-panel > h2 { margin-bottom: var(--s4) !important; font-size: 17px !important; } .lp-sheet .soc-panel > h2 { display: none; }
-.lp-own .soc-acts { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: var(--s2) 0; } .lp-own .k-row { min-height: 56px; padding: 0; } .k-row.danger, .k-row.danger .k-row-icon { color: var(--err); }
+dialog.k-sheet.lp-own { padding: 0; } @media (min-width: 768px) { dialog.k-sheet.lp-own { margin: auto; } } .lp-own .soc-acts { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: var(--s2) 0; } .lp-own .k-row { min-height: 56px; padding: 0; } .k-row.danger, .k-row.danger .k-row-icon { color: var(--err); }
 .lp-said { margin: 0; padding: 0; min-height: 44px; border: 0; background: none !important; color: var(--fg-2); font-size: 14px; }
 @media (max-width: 1099px) { .lp { grid-template-columns: minmax(0, 1fr); } .lp-phone { margin-top: var(--s4); } }
 @media (max-width: 767px) {

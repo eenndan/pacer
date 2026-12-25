@@ -116,4 +116,4 @@ export function setRef(n: number | null): void {
   store.set({ refLapN: ok ? n : null })
 }
 /** What the track of a recording is called: by itself, or by the friend's file or the shared lap that names it (findPlace.ts). */
-export const usePlace = (s: Session | null | undefined): string => { const at = useStore((x) => (x.place && x.place.s === s ? x.place.name : null)); return s?.track.name ?? at ?? 'Unknown track' }
+export const usePlace = (s: Session | null | undefined): string => { const at = useStore((x) => (x.place && x.place.s === s ? x.place.name : null)); return s?.track.name ?? at ?? 'My track' }

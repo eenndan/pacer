@@ -2,6 +2,10 @@
 .k-icon { display: block; flex: none; }
 .k-page { width: 100%; max-width: 1440px; margin: 0 auto; padding: var(--s5) var(--gutter); }
 .k-title { margin: 0; font-size: 24px; line-height: 28px; font-weight: 750; letter-spacing: -.02em; }
+/* The first line of every page (WEB-310): what leads back, its title, what is done there. The title stands at one height, whatever is beside it. */
+.k-top { display: flex; align-items: center; gap: var(--s3); min-height: var(--tap); margin-top: -8px; } .k-top > :is(h1, div:has(> h1)) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .soc .k-top h1 { margin: 0; font-size: 24px; line-height: 28px; font-weight: 750; letter-spacing: -.02em; outline: none; } .k-top p { margin: 0; } .k-top .k-chip.tag { vertical-align: 3px; } .k-top > .k-icon-btn:first-child { margin: 0 -8px 0 -12px; color: var(--fg); }
+/* A page that opens on a picture or a name in place of that line: one size for the name. */
+:root { --t-name: 40px; } @media (max-width: 767px) { :root { --t-name: 28px; } }
 .k-head { margin: 0; font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; }
 .k-body { font-size: 15px; line-height: 21px; } .k-meta { font-size: 13px; line-height: 18px; font-weight: 450; color: var(--fg-2); } .k-tag { font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: .02em; }
 /* Buttons: one filled one on a screen (primary), the rest tonal, or an icon. */

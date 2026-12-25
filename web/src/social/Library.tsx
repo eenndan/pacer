@@ -24,7 +24,8 @@ import { type Files, type Kept, type Removed, TITLE_MAX, clear, drivenAt, figure
 import { to } from './routes'
 import { Failed, Heading, Later, day, plural, useAsync } from './ui'
 
-const UNKNOWN = 'Unknown track'
+/** Of the recordings on a track nobody named: a word of its own, for somebody may call a track just that. */
+const UNKNOWN = '?', called = (t: string): string => (t === UNKNOWN ? 'My track' : t)
 const FILES: Record<Files, [said: string, more: string]> = {
   here: ['Files here', 'The video files are where they were.'],
   ask: ['Files linked', 'The browser asks before it reads the files again.'],
@@ -236,7 +237,7 @@ export default function Library() {
   const tracks = useMemo(() => [...new Set((all ?? []).map((k) => trackOf(k.rec)))].sort((a, b) => +(a === UNKNOWN) - +(b === UNKNOWN) || a.localeCompare(b)), [all])
   const track = tracks.includes(v.track) ? v.track : ''
   const words = v.text.toLowerCase().split(/\s+/).filter(Boolean)
-  const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, trackOf(r), day(drivenAt(r)), ...r.chapters.map((c) => c.name), summaryLine(r.diary), r.diary?.notes ?? '', shared.length ? 'shared' : ''].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }
+  const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, called(trackOf(r)), day(drivenAt(r)), ...r.chapters.map((c) => c.name), summaryLine(r.diary), r.diary?.notes ?? '', shared.length ? 'shared' : ''].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }
   const rows = (all ?? []).filter((k) => (!track || trackOf(k.rec) === track) && (!v.sky || (v.sky === NO_RECORD ? !k.rec.diary : k.rec.diary?.conditions === v.sky)) && has(k)).sort(ORDERS[v.order][1])
   // One track's best laps are ranked among those of one layout and one way round, and only by those that count (WEB-172: the desktop's rule,
   // analysis/pbChart.ts); an unnamed track is many, so its laps are held to nothing.
@@ -281,7 +282,7 @@ export default function Library() {
   if (!all) return <div class="soc-library" aria-busy="true" aria-label="Loading your recordings"><Skeleton h={28} w={160} /><Skeleton class="lib-wait" h={230} /><div class="lib-grid">{[1, 2, 3, 4].map((i) => <Skeleton key={i} ratio="4 / 5" />)}</div></div>
   return (
     <div class="soc-library">
-      <header class="lib-head">
+      <header class="k-top">
         <Heading title="Library" />
         {all.length ? <button type="button" class="k-btn small lib-add" onClick={() => dispatchEvent(new Event('pacer:add'))}><Icon name="plus" size={18} />Add video</button> : null}
         <button type="button" class="k-icon-btn lib-more" aria-label="Back up, restore and your data" onClick={() => openKeep(all, bytes, used, again)}><Icon name="sliders-horizontal" />{bare(all) ? <i /> : null}</button>
@@ -296,7 +297,7 @@ export default function Library() {
             <label class="lib-search"><Icon name="magnifying-glass" size={20} /><input type="search" aria-label="Search recordings" placeholder="Track, day, name" value={v.text} onInput={(e) => pick({ text: e.currentTarget.value })} /></label>
             <div class="k-chips" role="group" aria-label="Filters">
               {all.length > 1 ? <Chip icon="square-split-horizontal" on={!!picks} onClick={() => setPicks(picks ? null : [])}>{picks ? 'Cancel' : 'Compare'}</Chip> : null}
-              {tracks.length > 1 ? <Chip icon="map-pin" on={!!track} onClick={() => choose('Track', [['', 'All tracks'], ...tracks.map((t) => [t, t] as const)], track, (t) => pick({ track: t }))}>{track || 'All tracks'}</Chip> : null}
+              {tracks.length > 1 ? <Chip icon="map-pin" on={!!track} onClick={() => choose('Track', [['', 'All tracks'], ...tracks.map((t) => [t, called(t)] as const)], track, (t) => pick({ track: t }))}>{called(track) || 'All tracks'}</Chip> : null}
               {skies.map((t) => <Chip key={t} on={v.sky === t} onClick={() => pick({ sky: v.sky === t ? '' : t })}>{TAG_LABELS[t] ?? 'No record'}</Chip>)}
               <Chip icon="sliders-horizontal" label={`Order: ${ORDERS[v.order][0]}`} onClick={() => choose('Order', Object.entries(ORDERS).map(([k, [t]]) => [k as Order, t] as const), v.order, (order) => pick({ order }))}>{ORDERS[v.order][0]}</Chip>
             </div>
