@@ -89,7 +89,7 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
     return { d, is, text: gap(d), first: is === 'level' ? null : is === 'ahead' ? 1 : 0 }
   }, [span, part])
   const laid = useMemo(() => layDuo({
-    align, answer, slots: [ra, rb], who, faces, at, shape, layout, map, crops, span, slow: slow ? slowSpan : null, level: slots.every((x) => x.key.startsWith('open-')) ? 0 : slotLevel(answer, ra, rb),
+    align, answer, slots: [ra, rb], who, faces, at, shape, layout, map, crops, span, slow: slow ? slowSpan : null, level: slotLevel(answer, ra, rb),
     words: { track: slots.find((x) => !x.local)?.post.track.name || slots[0].post.track.name, about, stretch: part === null ? stretchName(answer, span) : answer.parts[part]!.name, where, says: stretchSays(answer, span, part, { names: who.map((w) => w.name).reduce<string[]>((all, n, i) => { all[[ra, rb][i]!] = n; return all }, []), focus: rb, ref: ra }) },
   }), [shape, layout, map, crops, span, part, slow])
   const made = useMemo(() => {
