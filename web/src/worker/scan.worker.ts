@@ -111,7 +111,7 @@ function buffersOf(...objs: object[]): ArrayBuffer[] {
 }
 
 /** WEB-285: another logger's file (demux/logger.ts, fetched for one alone), told by its name, and whether there is a log in it. */
-const logged = (r: Recording): boolean => /\.(vbo|csv)$/i.test(r.chapters[0]!.name)
+const logged = (r: Recording): boolean => /\.(vbo|csv|gpx)$/i.test(r.chapters[0]!.name)
 const logger = () => import('../demux/logger')
 const isLog = (r: Recording): Promise<boolean> => logger().then((m) => m.looksLogged(r.chapters[0]!))
 
