@@ -44,7 +44,7 @@ import type { Nudge, Points } from './LineUp'
 import { PLAIN, fitTwo, held as heldTo, isPlain, keepAlign, keptAlign } from './pictureAlign'
 import { HOLD_S, type Drawing, type Shape } from './drawing'
 import { gapTold } from './gapTold'
-import { LAID, LOOK, OVER, applyLook, clamp, fit, zoomAt } from './cssCompositor'
+import { LAID, LOOK, OVER, applyLook, clamp, fit, seenOf, zoomAt } from './cssCompositor'
 import { ElementEngine } from './elementEngine'
 import { useFilm } from '../video/reels'
 import { SeamFilm, type FilmRef, type Film as Playing } from '../video/seam'
@@ -601,7 +601,9 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     try {
       release()
       if (e.playing) e.toggle()
-      const [card, pa, pb] = await Promise.all([import('./FreezeCard'), e.still(0), e.still(1)]), [fa, fb] = now.seen, stop = stops.find((s) => Math.abs(s.at - now.aim) * lapS < 0.02)
+      /** The picture as it is seen: what was zoomed to is what is saved (SRV-63). */
+      const shot = async (i: 0 | 1) => { const p = await e.still(i), cut = p && seenOf(look, i, p.width, p.height); if (!p || !cut) return p; const part = await createImageBitmap(p, ...cut); p.close(); return part }
+      const [card, pa, pb] = await Promise.all([import('./FreezeCard'), shot(0), shot(1)]), [fa, fb] = now.seen, stop = stops.find((s) => Math.abs(s.at - now.aim) * lapS < 0.02)
       const on = marks.find((m) => fa >= m.from && fa <= m.to && (here < 0 || isMark(m))), last = marks.filter((m) => m.at < fa).pop(), css = getComputedStyle(root.current!)
       const side = (i: 0 | 1, s: PlayerSide, pic: ImageBitmap | null, f: number) => ({ name: s.name, n: numbers[i], ink: css.getPropertyValue(i ? '--c-rival' : '--c-me').trim(), sample: picture.sample[i], pic, s: atFraction(s.t, f), speed: s.speed ? atFraction(s.speed, f) : null, says: stop?.says[i] ?? '' })
       card.freeze(root.current!, {

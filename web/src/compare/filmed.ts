@@ -31,8 +31,8 @@ export async function knownOf(slots: readonly Slot[], q: CompareAsk, i: number):
   return of && is && isOf(of, is, undefined) ? { row: is, turned: false } : of && back && isOf(of, undefined, back) ? { row: back, turned: true } : null
 }
 
-/** Works out what is not known yet of these laps, the one in focus first. True: there is more to be said now, by asking anew. `off` ends it. */
-export async function filmed(slots: readonly Slot[], q: CompareAsk, focus: number, playing: () => boolean, off: AbortSignal): Promise<boolean> {
+/** Works out what is not known yet of these laps, the one in focus first. True: there is more to be said now, by asking anew. `off` ends it; `begins`: there are films to read. */
+export async function filmed(slots: readonly Slot[], q: CompareAsk, focus: number, playing: () => boolean, off: AbortSignal, begins?: () => void): Promise<boolean> {
   if (typeof VideoDecoder === 'undefined' || typeof OffscreenCanvas === 'undefined') return false
   const [base, now] = await Promise.all([plainAnswer(q), askCompare(q)]), { write } = await import('../store/db'), todo: { i: number; was: (KeptPlace | undefined)[] }[] = [], on = q.laps[q.ref]!
   for (const i of [...new Set([focus, ...slots.keys()])]) if (wandered(q, base, i) && base.laps[i]!.real && slots[i]!.post.media && !now.laps[i]!.lent) todo.push({ i, was: await rowsOf(q, i) })
@@ -44,6 +44,7 @@ export async function filmed(slots: readonly Slot[], q: CompareAsk, focus: numbe
   if (!shots.size || off.aborted) return false
   const worker = new Worker(new URL('../export/media.worker.ts', import.meta.url), { type: 'module', name: 'place' }), tell = (m: PlaceAsk) => worker.postMessage(m)
   let was = playing(), more = false
+  begins?.()
   tell({ playing: was })
   const watch = setInterval(() => { const now = playing(); if (now !== was) tell({ playing: (was = now) }) }, 100)
   try {

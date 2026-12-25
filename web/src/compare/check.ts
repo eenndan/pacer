@@ -1,6 +1,7 @@
 // The comparison's figures (WEB-205), held without a browser: npm run check -- compare. The sample laps stand in for real ones; the
 // one with a wide corner is made here, so that what is true of it is known.
 
+import { LOOK, seenOf } from './cssCompositor'
 import type { Duel } from '../community/types'
 import { headline } from '../duels/words'
 import type { LapPost, LapTelemetry, LapTrace } from '../social/contracts'
@@ -185,6 +186,13 @@ const none = [0, 0, 0, 0, 0, 0, 0], you = { names: ['Owl', 'You'], focus: 1 }
   ahead.parts[0]!.name = 'Line to C1'
   eq('ahead by far, and a little lost on a straight', headSays(ahead, { names: ['Owl', 'Newt'], focus: 1 }), 'Newt is quicker in C2 (0.67 s) and C3 (0.66 s), and still loses 0.15 s on the way from the line to C1.')
   eq('a corner first, as ever', headSays(corner, you), 'You lose 0.42 s in C1, and win 0.08 s back elsewhere.')
+}
+// A clip calls two laps level as Compare does, those of one recording too: it said "Lap 37 ahead" at 0.06 s (SRV-63).
+if (!/level: slotLevel\(answer, ra, rb\)/.test(readFileSync(new URL('../cards/DuoClip.tsx', import.meta.url), 'utf8'))) fail('a clip has a limit of its own for what is level')
+// A picture that is saved is what was zoomed to (SRV-63), each side by its own; and whole where the two were lined up by hand.
+{
+  const z = { ...LOOK, zoom: { k: 2, x: 0.25, y: 0.5 } }
+  eq('what is seen', [seenOf(LOOK, 0, 1920, 1080), seenOf(z, 1, 1920, 1080), seenOf({ ...z, zoomB: { k: 4, x: 0, y: 0.75 } }, 1, 1920, 1080), seenOf({ ...z, view: 'ghost', align: { dx: 0.1, dy: 0, scale: 1, rot: 0 } }, 0, 1920, 1080)], [null, [480, 540, 960, 540], [0, 810, 480, 270], null])
 }
 eq('level', summary(typed([none, [0, 20, 0, 10, 0, 4, 0]]), you), ['The two laps are level: 0.034 s apart.'])
 eq('equal', summary(typed([none, none]), you), ['The two laps are equally quick.'])

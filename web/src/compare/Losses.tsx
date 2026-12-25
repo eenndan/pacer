@@ -16,7 +16,7 @@ const usual = () => import('./Usual')
 
 /** One or two sentences, from the figures the page prints. */
 export function Headline(props: { st: Studio }) {
-  const { st } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), slots = useStudio(st, (s) => s.slots), mostly = useStudio(st, (s) => (s.by === 'usual' ? s.usual : null))
+  const { st } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), matching = useStudio(st, (s) => s.matching), slots = useStudio(st, (s) => s.slots), mostly = useStudio(st, (s) => (s.by === 'usual' ? s.usual : null))
   const [one, two] = [slots[0]?.post.trace, focus ? slots[focus]?.post.trace : undefined], unsure = useMemo(() => !!one && !!two && roadUnsure(shapeOf(one), shapeOf(two)), [one, two])
   if (!focus || !slots[focus]) return null
   const mine = slots[focus]!, own = mine.post, ref = slots[0]!.post, name = nameIn(slots, mine), other = nameIn(slots, slots[0]!, mine), d = (mostly?.timeS ?? own.lapTimeS) - ref.lapTimeS, level = isLevel(d, lapLevel(own, ref))
@@ -29,7 +29,7 @@ export function Headline(props: { st: Studio }) {
       {mostly ? null : <p class="cs-say">{line ?? <span class="k-skel" />}</p>}
       <Later load={usual} with={{ st }} quiet />
       {apart.length || isSample(ref) ? <p class="cs-apart">{apart.map((x) => <span key={x}>{x}</span>)}{isSample(ref) ? <span class="k-chip tag">Sample</span> : null}</p> : null}
-      <GoesBy laps={answer?.laps} i={focus} />
+      <GoesBy laps={answer?.laps} i={focus} matching={matching} />
       {unsure && !answer?.laps[focus]?.filmed ? <p class="k-meta">GPS drifted here: the two lines part in places, on one road.</p> : null}
       {answer?.laps[focus] && !answer.laps[focus]!.real ? <p class="k-meta">Matched by distance, not by corner</p> : null}
     </header>
