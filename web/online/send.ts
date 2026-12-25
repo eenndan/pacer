@@ -5,7 +5,7 @@ import { LOCK, tell } from '../src/social/clipState'
 import { clipFile, removeClip } from '../src/social/clipStore'
 import { SocialError, type ClipFigures, type LapPost, type MediaUpdate } from '../src/social/contracts'
 import { shelf, type Row } from './db'
-import { whenBack } from './offline'
+import { isOut, whenBack } from './offline'
 import { onWho, who } from './seen'
 import { on, sayOf, sending } from './sends'
 import { NoAnswer, ask, putBytes } from './wire'
@@ -22,6 +22,9 @@ interface Send extends Row {
   /** The file is that of a lap this browser keeps by itself (bring.ts): not to be deleted. */
   keep?: boolean
   figures?: ClipFigures
+  /** The picture, while it has not got there; `still`: it is all there is to send. */
+  poster?: Blob
+  still?: boolean
 }
 const all = (): Promise<Send[]> => shelf<Send[]>('sends', (s) => s.getAll()).catch(() => [])
 const get = (id: string): Promise<Send | undefined> => shelf<Send | undefined>('sends', (s) => s.get(id)).catch(() => undefined)
@@ -43,15 +46,24 @@ export async function setMedia(id: string, u: MediaUpdate): Promise<LapPost | un
     await sendFile({ id, who: who(), is: 'up', file: id, figures }, video)
     return undefined
   }
-  if (u.state === 'preparing') await put({ id, who: who(), is: 'making', file: id })
+  const x: Send = { id, who: who(), is: 'making', file: id }
+  if (u.state === 'preparing') await put(x)
   else await drop(id)
-  return media(id, u)
+  try { return await media(id, u) } catch (e) {
+    if (!(e instanceof SocialError) || e.code !== 'unavailable' || !('poster' in u) || !u.poster) throw e
+    // Not now, but later: a picture goes by itself, one of a video with it.
+    const kept: Send = { ...x, poster: u.poster, ...(u.state === 'still' ? { is: 'up', still: true } : {}) }
+    await put(kept)
+    if (kept.still) start(kept)
+    return undefined
+  }
 }
 export async function sendFile(x: Send, video: Blob): Promise<void> {
   const there = await clipFile(x.file, 'mp4').then((h) => h.getFile(), () => null)
   if (there?.size !== video.size) await video.stream().pipeTo(await (await clipFile(x.file, 'mp4', true)).createWritable())
-  await put(x)
-  start(x)
+  const poster = x.poster ?? (await get(x.id))?.poster, now: Send = { ...x, ...(poster ? { poster } : {}) }
+  await put(now)
+  start(now)
 }
 function start(x: Send): void {
   if (stops.has(x.id)) return
@@ -75,30 +87,35 @@ function start(x: Send): void {
 }
 const pause = (ms: number, signal: AbortSignal): Promise<void> => new Promise((ok, no) => {
   const end = () => { clearTimeout(t); ok() }, t = setTimeout(ok, ms)
-  whenBack(end)
+  if (isOut()) whenBack(end)
   signal.addEventListener('abort', () => { clearTimeout(t); no(signal.reason) }, { once: true })
 })
 async function up(x: Send, signal: AbortSignal): Promise<void> {
-  const file = await clipFile(x.file, 'mp4').then((h) => h.getFile(), () => null)
-  if (!file?.size || !x.figures) throw new SocialError('invalid', "It isn't in this browser any more.")
-  if (file.size > MOST) throw new SocialError('invalid', `It is ${Math.round(file.size / 1e6)} MB, and 100 MB is the most.`)
+  const file = x.still ? null : await clipFile(x.file, 'mp4').then((h) => h.getFile(), () => null)
+  if (!x.still && (!file?.size || !x.figures)) throw new SocialError('invalid', "It isn't in this browser any more.")
+  if (file && file.size > MOST) throw new SocialError('invalid', `It is ${Math.round(file.size / 1e6)} MB, and 100 MB is the most.`)
   for (let n = 0, refused = 0; ; n++) {
     try {
       signal.throwIfAborted()
       // The answer to the last try may be all that was lost.
       if (n && (await ask<LapPost>('social/post', [x.id])).media?.state === 'ready') break
+      if (x.poster) {
+        await media(x.id, x.still ? { state: 'still', poster: x.poster } : { state: 'preparing', poster: x.poster })
+        await put((x = { ...x, poster: undefined }))
+      }
+      if (!file) break
       say(x.id, 'Sending video', 0)
       const $blob = await putBytes(file, (f) => say(x.id, 'Sending video', f), signal)
-      await media(x.id, { state: 'ready', video: { $blob }, ...x.figures })
+      await media(x.id, { state: 'ready', video: { $blob }, ...x.figures! })
       break
     } catch (e) {
       signal.throwIfAborted()
       if (e instanceof NoAnswer) say(x.id, 'The video waits for the connection')
       else if (e instanceof SocialError && e.code === 'not-found') { stops.get(x.id)?.abort('gone'); await forget(x); return }
       else if (e instanceof SocialError && e.code === 'signed-out') { say(x.id, 'The video waits for you to sign in'); await signedIn(x.who, signal); continue }
-      else if (!(e instanceof SocialError) || e.code !== 'unavailable' || ++refused > 4) throw e
+      else if (!(e instanceof SocialError) || e.code !== 'unavailable' || ++refused > 12) throw e
       else say(x.id, 'The video will be sent again soon')
-      await pause(Math.min(3000 * 2 ** n, 6e4), signal)
+      await pause(refused > 4 ? 6e5 : Math.min(3000 * 2 ** n, 6e4), signal)
     }
   }
   await forget(x)
@@ -117,7 +134,9 @@ export const cancel = async (id: string): Promise<void> => stops.get(id)?.abort(
 /** Sends again what is still here. False: the video has to be made anew. */
 export async function again(id: string): Promise<boolean> {
   const x = await get(id)
-  if (!x?.figures || x.who !== who() || !(await clipFile(x.file, 'mp4').then((h) => h.getFile(), () => null))?.size) return false
+  if (!x || x.who !== who()) return false
+  if (x.still && x.poster) { await put({ ...x, is: 'up' }); start({ ...x, is: 'up' }); return true }
+  if (!x.figures || !(await clipFile(x.file, 'mp4').then((h) => h.getFile(), () => null))?.size) return false
   const now: Send = { ...x, is: 'up' }
   await put(now)
   await media(id, { state: 'preparing' })

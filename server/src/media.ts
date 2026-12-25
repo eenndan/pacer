@@ -13,7 +13,8 @@ const kindOf = (b: Uint8Array): 'video/mp4' | 'image/jpeg' | 'audio/mp4' | 'audi
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
   return b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 ? 'audio/webm' : null
 }
-/** Keeps the body under a name of its own, `<user>/<random>`; it belongs to nothing until a question names it (`used`). */
+/** 'forbidden' when there is no room left: asking again later is of no use, as it is after 'unavailable'.
+ *  Keeps the body under a name of its own, `<user>/<random>`; it belongs to nothing until a question names it (`used`). */
 export async function takeBlob(c: Ctx): Promise<{ key: string; size: number; type: string }> {
   need(c)
   const size = Number(c.req.headers.get('content-length'))
@@ -21,7 +22,7 @@ export async function takeBlob(c: Ctx): Promise<{ key: string; size: number; typ
   if (size > CLIP_MAX) throw no('The file is too large: 100 MB at most.')
   // A library brought along is a film and a picture a lap; what it may take up in all is below.
   await limit(c, 'blob', 400, 36e5)
-  if (((await c.one<{ n: number }>(sql`SELECT COALESCE(SUM(size), 0) AS n FROM blobs WHERE user_id = ${c.who}`))?.n ?? 0) + size > ALL_MAX) throw new SocialError('unavailable', 'Your 5 GB are full. Delete a video to make room.')
+  if (((await c.one<{ n: number }>(sql`SELECT COALESCE(SUM(size), 0) AS n FROM blobs WHERE user_id = ${c.who}`))?.n ?? 0) + size > ALL_MAX) throw new SocialError('forbidden', 'Your 5 GB are full. Delete a video to make room.')
   const key = `${c.who}/${crypto.randomUUID()}`, kept = await c.env.MEDIA.put(key, c.req.body)
   const head = new Uint8Array(await (await c.env.MEDIA.get(key, { range: { offset: 0, length: 16 } }))!.arrayBuffer()), type = kindOf(head)
   if (!type || kept?.size !== size) { await c.env.MEDIA.delete(key); throw no("That file can't be used.") }

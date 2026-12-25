@@ -9,6 +9,7 @@ import type { KeptPost } from '../src/social/localApi'
 import { trackOfLine } from '../src/social/prefill'
 import { get, getAll } from '../src/store/db'
 import { who } from './seen'
+import { NoAnswer } from './wire'
 
 const flag = (k: string): string[] => { try { return JSON.parse(localStorage.getItem(k) ?? '[]') as string[] } catch { return [] } }
 const mark = (k: string, v: string[]): void => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* storage off: the server knows them by their key */ } }
@@ -27,8 +28,8 @@ export const onBringing = (f: () => void): (() => void) => { heard.add(f); retur
 const set = (b: Bringing | null): void => { now = b; for (const f of [...heard]) f() }
 export const halt = (): void => stop.abort()
 
-/** Leave to go on later: the server has had enough for now, or cannot be reached. */
-export const later = (e: unknown): boolean => e instanceof SocialError && e.code === 'unavailable'
+/** To be asked again: the server has had enough for now, or cannot be reached. A full store is 'forbidden', and ends it. */
+const later = (e: unknown): boolean => e instanceof SocialError && e.code === 'unavailable'
 const rest = (ms: number): Promise<void> => new Promise((ok) => { const t = setTimeout(ok, ms); stop.signal.addEventListener('abort', () => { clearTimeout(t); ok() }, { once: true }) })
 
 export async function bring(visibility: Visibility, films: boolean): Promise<void> {
@@ -37,22 +38,25 @@ export async function bring(visibility: Visibility, films: boolean): Promise<voi
   if (!all.length || !id) return
   let is: Bringing = { of: all.length, done: 0, out: [], on: true }
   set(is)
-  for (let i = 0; i < all.length && !signal.aborted && who() === id;) {
+  for (let i = 0, tries = 0; i < all.length && !signal.aborted && who() === id;) {
     const p = all[i]!
     try {
       await one(p, visibility, films)
       mark(DONE(), [...flag(DONE()), p.id])
       set((is = { ...is, done: is.done + 1, words: undefined }))
       i++
+      tries = 0
     } catch (e) {
       if (signal.aborted) break
       if (e instanceof SocialError && e.code === 'signed-out') { set({ ...is, on: false, words: 'Sign in again to go on.' }); return }
-      if (later(e)) { set((is = { ...is, words: `${(e as SocialError).message} It goes on by itself.` })); await rest(60_000); continue }
+      if (e instanceof SocialError && e.code === 'forbidden') { set({ ...is, on: false, words: `${e.message} The rest is still here.` }); refreshFeed(); return }
+      if (later(e) && (e instanceof NoAnswer || ++tries < 70)) { set((is = { ...is, words: `${(e as SocialError).message} It goes on by itself.` })); await rest(60_000); continue }
       console.warn('[bring]', e)
       // Deleted on the server since: it is not brought twice.
       if (e instanceof SocialError && e.code === 'not-found') mark(DONE(), [...flag(DONE()), p.id])
       set((is = { ...is, out: [...is.out, `${p.caption || 'A lap'}: ${e instanceof SocialError ? e.message : 'it could not be read.'}`] }))
       i++
+      tries = 0
     }
   }
   refreshFeed()
@@ -75,7 +79,7 @@ async function one(p: KeptPost, visibility: Visibility, films: boolean): Promise
   if (post.media?.state === 'ready' || (!video && !poster)) return
   const { sendFile } = await import('./send')
   if (!video) return void await api.setMedia(post.id, { state: 'still', poster: poster! })
-  if (poster) await api.setMedia(post.id, { state: 'preparing', poster }).catch(() => {})
+  if (poster) await api.setMedia(post.id, { state: 'preparing', poster })   // refused, the lap is asked for again: its key makes no second
   await sendFile({ id: post.id, who: who(), is: 'up', file: p.id, keep: true, figures: kept!.video! }, video)
 }
 
