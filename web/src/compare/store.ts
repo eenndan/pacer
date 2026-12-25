@@ -8,7 +8,7 @@ import { reducedMotion } from '../kit/theme'
 import type { LapPost, LapTelemetry, Track } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { askCompare } from './ask'
-import { WHOLE, held } from './chartDraw'
+import { WHOLE, held } from './axis'
 import type { Usually } from './mostly'
 import { type Axis, type Channel, type CompareAnswer, type CompareEngine, type Lock, MAX_LAPS, type MapShows, type Part, type Span, type View } from './types'
 

@@ -2,7 +2,7 @@
 import { lapLevel } from '../compare/level'
 import { useEffect } from 'preact/hooks'
 import { useLive } from '../community/use'
-import { nameOf } from '../compare/CompareStage'
+import { nameOf } from '../compare/names'
 import { MAX_LAPS } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'

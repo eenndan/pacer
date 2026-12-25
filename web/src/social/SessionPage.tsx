@@ -4,7 +4,7 @@
 import { gently } from '../kit/theme'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
-import { openSend } from '../community/actions'
+import { openSend } from '../community/send'
 import { CompareButton } from '../compare/href'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Skeleton } from '../kit/controls'

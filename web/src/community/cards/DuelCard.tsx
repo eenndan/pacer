@@ -1,7 +1,7 @@
 // A finished duel in Home (WEB-221).
 import type { CardProps } from '../timeline'
 import { Icon } from '../../kit/Icon'
-import { openSend } from '../actions'
+import { openSend } from '../send'
 import { to } from '../../social/routes'
 import { Arena } from '../../duels/Arena'
 import { openDuelForm } from '../../duels/DuelForm'

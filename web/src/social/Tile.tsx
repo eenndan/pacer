@@ -3,7 +3,7 @@
 import type { ComponentChildren } from 'preact'
 import { useRef } from 'preact/hooks'
 import { lapTime } from '../app/format'
-import { openSend } from '../community/actions'
+import { openSend } from '../community/send'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'

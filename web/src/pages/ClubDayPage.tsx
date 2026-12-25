@@ -3,7 +3,7 @@
 import { isLevel, lapLevel } from '../compare/level'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { useLive } from '../community/use'
-import { Charts } from '../compare/Charts'
+import { Charts } from '../compare/parts'
 import { QuickMap } from '../compare/QuickMap'
 import { Studio, useStudio } from '../compare/store'
 import { fromPost, outlineFor, telemetryFor } from '../compare/storeLaps'

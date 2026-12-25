@@ -2,7 +2,7 @@
 // with: every press on it, on the charts and on the lists is written down on the sound's clock (clock.ts). Nothing of the screen is recorded.
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { attachOf, post } from '../compare/Tray'
+import { attachOf, post } from '../compare/attachOf'
 import type { Slot, Studio } from '../compare/store'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
