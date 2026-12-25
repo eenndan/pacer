@@ -23,5 +23,10 @@ const file = new URL('./beginTable.ts', import.meta.url), text = `// Made by beg
 export const TABLE = '${rows.join(' ')}'
 `
 if (process.argv.includes('--write')) writeFileSync(file, text)
-else if (readFileSync(file, 'utf8') !== text) { console.error('beginTable.ts is not what the comparison says: npx tsx src/watch/begin_check.ts --write'); process.exit(1) }
+else {
+  // Another machine's sines differ in the last digit, and a figure may round to its neighbour: the corner is the same, the rest within one unit.
+  const kept = (/TABLE = '([^']*)'/.exec(readFileSync(file, 'utf8'))?.[1] ?? '').split(' '), near = (x: string, y = '') => { const a = x.split(',').map(Number), b = y.split(',').map(Number); return a[0] === b[0] && a.every((v, i) => Math.abs(v - b[i]!) <= 1) && !a[2] === !b[2] }
+  const off = rows.flatMap((r, i) => (near(r, kept[i]) ? [] : [`s${i + 1}: ${kept[i]} is kept, ${r} is so`]))
+  if (off.length || kept.length !== rows.length) { console.error(`beginTable.ts is not what the comparison says (${off.length} of ${rows.length}): npx tsx src/watch/begin_check.ts --write\n${off.slice(0, 8).join('\n')}`); process.exit(1) }
+}
 console.log(`${rows.length} sample laps begin at their action; ${level} of them, level everywhere or the record itself, at their slowest corner`)
