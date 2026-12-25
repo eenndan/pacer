@@ -5,7 +5,7 @@ const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', shots = proces
 let bad = 0
 const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost'] })
-const page = await browser.newPage({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } })
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } }), page = await ctx.newPage()
 page.setDefaultTimeout(20_000)
 const errors = []
 page.on('pageerror', (e) => { if (!String(e).includes('no such question')) errors.push(String(e.stack).split('\n').slice(0, 4).join(' ')) })
@@ -64,6 +64,39 @@ try {
   await into('a')
   ok('and, brought by one, not to the other', !(await offered()))
   await into('b')
+  // While one brings laps somebody else signs in, in another tab: nothing goes up in the other's name.
+  const some = (await ask('social/feed')).value.items[0], shared = [], hold = {}, notMine = async () => (await ask('social/userLaps', (await ask('social/me')).value.handle)).value.items.length
+  await page.evaluate((p) => new Promise((yes, no) => { localStorage.removeItem(`pacer.online.brought:${localStorage.getItem('pacer.online.who')}`); localStorage.removeItem('pacer.online.offered'); const q = indexedDB.open('pacer'); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction('social', 'readwrite'), s = t.objectStore('social'), { trace, lapTimeS, vehicleClass, conditions } = p; for (const id of ['old1', 'old2']) s.put({ id: `post:${id}`, post: { id, createdAt: 1, caption: id, trackId: p.track.id, trace, lapTimeS, vehicleClass, conditions } }); t.oncomplete = () => { q.result.close(); yes() }; t.onerror = no } }), some)
+  page.on('request', (r) => { if (r.url().endsWith('/api/social/share')) shared.push(r.url()) })
+  await into('b')
+  await page.getByRole('button', { name: 'Bring your 2 laps' }).first().click()
+  // The first goes; the second is held while its track is looked for.
+  let looks = 0
+  hold.on = new Promise((ok) => { hold.come = ok }); hold.go = new Promise((ok) => { hold.free = ok })
+  await page.route('**/api/social/tracks', async (r) => { if (++looks === 2) { hold.come(); await hold.go } await r.continue() })
+  await sheet.getByRole('button', { name: 'Bring 2 laps' }).click()
+  await hold.on
+  const oneWent = shared.length === 1 && (await notMine()) === 1, tab = await ctx.newPage()
+  await tab.goto(`${BASE}/#/`)
+  await tab.evaluate(async (h) => { await fetch('/api/more/account/local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: h }) }) }, `an_a_${salt}`)
+  await tab.reload()
+  await tab.waitForFunction((was) => localStorage.getItem('pacer.online.who') !== was, await page.evaluate(() => localStorage.getItem('pacer.online.who')))
+  hold.free()
+  await page.waitForTimeout(3000)
+  const marks = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('pacer.online.brought:'))))
+  if (!oneWent || Object.values(marks).join() !== '["old1"]') console.log(`     ${shared.length} asked, ${JSON.stringify(marks)}, ${await sheet.textContent().catch(() => '')}`)
+  ok('somebody else signs in while laps are brought: none goes up as theirs', oneWent && shared.length === 1 && (await notMine()) === 0 && Object.values(marks).join() === '["old1"]')
+  await page.unroute('**/api/social/tracks')
+  // Signed out in one tab, what was being typed is gone from both.
+  await into('b')
+  for (const p of [page, tab]) await p.evaluate(() => sessionStorage.setItem('pacer.typed.x', '{"text":"of b"}'))
+  await page.goto(`${BASE}/#/me?privacy`)
+  await page.getByRole('button', { name: /^Sign out/ }).last().click()
+  await page.waitForFunction(() => !localStorage.getItem('pacer.online.who'))
+  await page.waitForTimeout(1500)
+  ok('signed out, nothing typed is left in any tab', (await Promise.all([page, tab].map((p) => p.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('pacer.typed.')).length)))).join() === '0,0')
+  await tab.close()
+  await into('b')
   await page.goto(`${BASE}/#/`)
 
   await db(`UPDATE users SET banned_at = 1 WHERE handle = 'an_a_${salt}'`)
@@ -77,12 +110,18 @@ try {
   const [file] = await Promise.all([page.waitForEvent('download'), button('Take everything out').click()])
   ok('everything as a file', file.suggestedFilename().startsWith(`pacer-an_a_${salt}-`))
   await button('Close the account…').click()
+  ok('and that the address opens no new one for 180 days', await sheet.getByText('opens no new account for 180 days').isVisible())
   await sheet.getByLabel(`Type @an_a_${salt} to go on`).fill(`an_a_${salt}`)
   await button('Close the account for good').click()
   await sheet.getByText('Your account is closed').waitFor()
   await button('Done').click()
   await page.locator('.fd-like').first().waitFor()
   ok('and closed', !(await ask('more/account/state')).value.shut)
+  await like.click()
+  await enter(mail('a'))
+  await sheet.getByText('was shut by our staff').waitFor()
+  await shot('4-no-new-one')
+  ok('and no new one is made with the same address', (await ask('social/me')).value === null)
 } catch (e) { ok(String(e).split('\n').slice(0, 4).join(' '), false); await shot('failed') }
 ok(`no error in the page ${errors.join(' | ')}`, !errors.length)
 await browser.close()

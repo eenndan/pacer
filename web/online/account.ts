@@ -7,7 +7,7 @@ import { again } from './live'
 import { ask } from './wire'
 
 /** `fresh`: a new account that has no name of its own yet. `proven`: they showed who they are not ten minutes ago. */
-export interface State { me: User | null; staff: boolean; local: boolean; email?: string | null; fresh?: boolean; passkeys?: number; proven?: boolean; /** Staff has shut the account of whoever just signed in: they may take everything out or close it. */ shut?: User }
+export interface State { me: User | null; staff: boolean; local: boolean; email?: string | null; fresh?: boolean; passkeys?: number; proven?: boolean; /** Staff has shut the account of whoever just signed in, or they `refused` a new version of the texts: they may take everything out or close it. */ shut?: User; refused?: true }
 export interface Passkey { id: string; name: string; madeAt: number; usedAt: number | null }
 export interface Device { id: string; device: string; madeAt: number; usedAt: number; here?: true }
 export type What = 'sign-in' | 'email'
@@ -16,8 +16,10 @@ export const state = q<[], State>('state'), sendCode = q<[email: string, what: W
 export const sessions = q<[], Device[]>('sessions'), endSession = q<[id: string], null>('endSession'), takeOut = q<[], unknown>('takeOut'), close = q<[handle: string], null>('close')
 /** The owner's texts, to be accepted before a new account is made, or once more when they have changed; `ticket` goes back with the answer. */
 export interface Texts { terms: string; privacy: string; version: string; age: number }
-export interface Asked { texts: Texts; ticket: string }
+export interface Asked { texts: Texts; ticket: string; /** There is an account already. */ known: boolean }
 export type Entered = { fresh: boolean } | Asked
+/** Signs in for nothing but taking everything out and closing the account. */
+export const refuse = q<[ticket: string], { fresh: boolean }>('refuse')
 export const accept = q<[ticket: string, version: string, age: number], { fresh: boolean }>('accept')
 /** `of`: what `sendCode` answered. It is in no mail. */
 export const enterCode = q<[email: string, code: string, what: What, of: string], Entered>('enterCode')

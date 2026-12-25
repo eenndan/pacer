@@ -8,7 +8,7 @@ import { toast } from '../src/kit/toast'
 import { api } from '../src/social/api'
 import type { User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
-import { KeyLine, accept, addPasskey, anew, canPasskey, codeOnScreen, enterCode, enterPasskey, hasPasskey, sendCode, state, type Asked, type Entered, type State, type What } from './account'
+import { KeyLine, accept, addPasskey, anew, canPasskey, codeOnScreen, enterCode, enterPasskey, hasPasskey, refuse, sendCode, state, type Asked, type Entered, type State, type What } from './account'
 import { Shut } from './leave'
 import './first.css'
 import './signin.css'
@@ -96,8 +96,8 @@ function Offer(props: { done: () => void }) {
 }
 
 /** The owner's terms and privacy text, and the least age: one tick for all. */
-function Accept(props: Asked & { done: (r: Entered) => unknown }) {
-  const { texts: t, ticket } = props
+function Accept(props: Asked & { done: (r: Entered) => unknown; back: () => void }) {
+  const { texts: t, ticket, known } = props
   const [yes, tick] = useState(false), [busy, error, run, say] = useDoing(), box = useFirst<HTMLInputElement>()
   const out = (href: string, name: string) => <a href={href} target="_blank" rel="noopener noreferrer">{name}</a>
   return (
@@ -106,6 +106,7 @@ function Accept(props: Asked & { done: (r: Entered) => unknown }) {
       <label class="si-tick"><input ref={box} type="checkbox" checked={yes} onChange={(e) => { tick(e.currentTarget.checked); say(null) }} /><span>I'm at least {t.age}, I accept the {out(t.terms, 'terms')} and I have read the {out(t.privacy, 'privacy text')}.</span></label>
       <Wrong line={error} />
       <button type="submit" class="k-btn primary big wide" disabled={busy || !yes}>Continue</button>
+      <button type="button" class="k-btn big wide" disabled={busy} onClick={() => { if (known) void run(async () => { await props.done(await refuse(ticket)) }); else props.back() }}>Not now</button>
     </form>
   )
 }
@@ -131,8 +132,8 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
   const welcome = () => { toast('Welcome'); props.done() }
   const mail = (e: Event) => { e.preventDefault(); void run(async () => { sent(await sendCode(email.trim(), 'sign-in')); go('code') }) }
   if (!st) return <div class="si">{error ? <><Wrong line={error} /><button type="button" class="k-btn" onClick={look}>Try again</button></> : <><Skeleton h={52} radius={12} /><Skeleton h={52} radius={12} /></>}</div>
-  if (st.shut) return <Shut user={st.shut} />
-  if (step === 'texts') return <Accept {...asked!} done={entered} />
+  if (st.shut) return <Shut user={st.shut} again={st.refused && (async () => { await api.signOut(); anew(); go('start'); know(await state()) })} />
+  if (step === 'texts') return <Accept {...asked!} done={entered} back={() => { say(null); go('start') }} />
   if (step === 'name') return <Name user={st.me!} done={() => { anew(); if (canPasskey() && !st.passkeys) go('offer'); else welcome() }} />
   if (step === 'offer') return <Offer done={welcome} />
   if (step === 'code') return <Code email={email.trim()} of={of} what="sign-in" local={st.local} back={prove ? undefined : () => { say(null); go('start') }} done={entered} />
