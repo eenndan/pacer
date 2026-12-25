@@ -569,7 +569,53 @@ What is not found stands as before, the corner by itself. Neither by itself but 
 
 **One answer on arrival.** The film that plays by itself, its line, the row under a phone's film, the headline and the first of the list are of one part, `first` in `walk.ts`, by the list that is open. The films wait up to 2.5 s for what is usual; begun without it, the list stays This lap. The row leaves out the time while the film's line says it; of a straight it has the speeds at its start, at the most and at its end.
 
-**Not covered.** Synthetic drivers and noise only; no real recording was read.
+**On one real recording (WEB-351).** The one of §9.7: one driver, 41 clean laps, 8 corners. Each lap in turn is the reference and all others are the driver's; or one half, or one quarter, is the reference's driver and another the other's. The yardstick is gates fixed on the map and crossed by the raw fixes, 27 / 122 ms (half / 90 of 100) from the app's parts. "Now" is what ships; "delay out" is the clock as §9.9 proposes it.
+
+| | asked | no Usual list, now → delay out | a loss named, now → delay out | delay out: rows, the same way by the gates, and half as large | first place kept with half the laps left out |
+|---|---|---|---|---|---|
+| each lap against all others | 41 | **41** → 1 | 0 → 11 | 15, 15, 12 | 85 % |
+| first half against second | 41 | 37 → 1 | 1 → 15 | 23, 23, 21 | 77 % |
+| odd laps against even | 41 | 41 → 1 | 0 → 12 | 15, 15, 12 | 83 % |
+| quarters | 123 | 100 → 3 | 4 → 45 | 77, 76, 69 | 73 % |
+
+- **On this recording the list is almost never there**, always for the clock: the reference's (22 of 41) or that of the driver's middle lap (19). Nothing in the rule itself fails.
+- Of the few rows told now (6 in all) every one is borne out. The delay taken out, a row is 0.44 to 0.52 s at the median and 0.06 to 0.07 s from the gates', in one of ten 0.27 to 0.33 s.
+- **A corner with its way out** is one row in none of the 6 now, in 13 of 130 with the delay out (12 between quarters).
+- Three other laps as the line: no list in as many cases; 14 or 15 named for 11 in the first row, and 92 of 100 rows or more the same way.
+- **What it cannot show**: the gates share the app's GPS. Two "drivers" here are one, so a loss named is that the reference's one pass went well, and how often equal drivers are told one stays unknown.
+
+### 9.9 What the clock of a lap really reads (WEB-351)
+
+**The question.** On the recording of §9.7 the clock is 0, 10, 9 and 22 laps of 0 to 3, and that refuses most of what Compare could say. Is a lap's timing there truly that poor?
+
+**No: the clock mostly reads that the speed comes late.** `steady.ts` holds the lap's time against the metres divided by the speed, and so takes the speed and the place of a fix to be of one instant. In this recording the speed is 0.25 / 0.45 / 0.55 s (10 / 50 / 90 of 100 laps) behind the place, more so later in the session. A constant delay changes no time of a lap or a corner, but it reads as noise wherever the speed changes.
+
+| | clock 0, 1, 2, 3 | noise, 10 / 50 / 90 of 100 laps, ms |
+|---|---|---|
+| as it is | 0, 10, 9, 22 | 16 / 32 / 59 |
+| each lap's own delay taken out | 12, 19, 9, 1 | 10 / 15 / 25 |
+
+**What it is not.** The stamps: 19,955 of 19,956 steps in clean laps are 100 ms, give or take 1. The rounding and resampling: the fixes themselves, before any resampling, give 37 ms at the median, and 201 samples the same rows as 801. The smoothing of the places: with the speed smoothed alike 33 ms. One bad stretch: with each lap's worst 4 s left out still 0, 11, 17, 13. Corners cut short by the smoothing: the delay is as large where the road is straight (0.32 s in the first half of the session, 0.41 in the second) as where it turns (0.35, 0.42).
+
+**Is it the delay that is graded?** Synthetic laps (3 tracks, noise 1.9 to 14, 324 laps a delay), the speed alone put late:
+
+| | clock 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| 2σ of two lap times, ms: no delay, as it is | 80 | 188 | 290 | 506 |
+| 0.2 to 0.6 s late, as it is | 56 | 120 | 166 | 396 |
+| 0.2 to 0.6 s late, own delay taken out | 80 | 188 | 294 | 508 |
+
+With the best receiver and 0.6 s, 54 of 81 laps are clock 3, and their times are as good as before (64 ms). Without a delay hardly a lap changes its row (GPS5: 4 of 108, net).
+
+**By a sensor that is not GPS.** The gyro's turning against that of the places, 5 s either side of each corner edge: how far this differs from a lap to the next is 67, 84 and 89 ms (sigma) for laps of clock 1, 2 and 3. By the limits, clock 3 would be 177. The places fall behind the gyro as well, 0.45, 0.55 and 0.60 s, but slowly. The gyro's own error is in these figures, so they are an upper bound: 2σ of two laps is some 0.19 to 0.28 s at the most. That refutes 0.50 s, and **does not prove 0.07 s**.
+
+**Can a lap be timed more steadily?** Not found. The receiver's stamps are used already, and the speed's delay wanders more than the place's (0.29 to 0.45 s behind it), so timing by it would add error. No lap time was touched.
+
+**Proposed, not shipped**, as it changes a method: `clockNoise` looks for the delay, 0.2 s early to 0.9 s late, that leaves the least noise; where it is over 0.1 s a lap is clock 1 at best, as the gyro does not bear out more. This recording then has 0, 31, 9 and 1. Of 6,560 corners in pairs of laps 50 % are told, now 24, and 3,253 of 3,285 go the same way by the gates (now 1,549 of 1,554). No limit moves.
+
+**Seen on the way.** The camera's 3D speed, which the app uses, is 0.10 s behind its 2D speed on every lap; the 2D speed alone gives 1, 14, 12, 14. The delays of two laps differ by 0.10 s at the median and 0.25 in one of ten, which at 15 m/s would move a brake point by 1.5 and 4 m; in the brake points themselves it shows only faintly (r -0.16).
+
+**Not known.** Any other recording, camera or driver; official times; whether the receiver filters its speed or its places.
 
 ## 10. What stands where (WEB-334)
 
