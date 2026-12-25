@@ -57,6 +57,35 @@ const demo = async ({ go, on }) => {
   await on('button', 'Open analysis').click()
   await on('group', 'Session summary').waitFor()
 }
+/** A friend's files: Dan's laps of the recording, each as he sends it from a browser of his own. `take`: one dropped on a page. */
+const take = (p, bytes, name) => p.evaluate(({ bytes, name }) => { const t = new DataTransfer(); t.items.add(new File([new Uint8Array(bytes)], name)); dispatchEvent(new DragEvent('drop', { dataTransfer: t, bubbles: true, cancelable: true })) }, { bytes, name })
+const dansFiles = async (ctx, url, pairs) => {
+  const recording = async (p) => { await p.locator('input[type=file]').first().setInputFiles(RECORDING); await p.getByRole('button', { name: 'Open analysis' }).click({ timeout: 40_000 }); await p.getByRole('grid', { name: 'Laps' }).waitFor() }
+  const other = await ctx.browser().newContext(), files = []
+  try {
+    const p = await other.newPage()
+    p.setDefaultTimeout(20_000)
+    await p.addInitScript(() => { window.showSaveFilePicker = async (o) => (await navigator.storage.getDirectory()).getFileHandle(window.__saved = o.suggestedName, { create: true }) })
+    await p.goto(new URL('#/analyse', url).href)
+    await recording(p)
+    await p.getByRole('group', { name: 'Is this the start line?' }).getByRole('button', { name: 'Yes' }).click()
+    await p.getByRole('textbox', { name: 'Track name' }).fill('Harbour Loop')
+    await p.getByRole('button', { name: 'Save', exact: true }).click()
+    await p.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor()
+    for (const [a, b] of pairs) {
+      await p.evaluate((h) => { location.hash = h }, `#/compare/open-${a}/open-${b}`)
+      await p.getByRole('button', { name: 'Send to a friend' }).click()
+      const box = p.getByRole('dialog'), name = p.getByRole('textbox', { name: 'Your name' })
+      await box.getByRole('button', { name: 'Next' }).click()
+      await p.getByRole('textbox', { name: /^(Your name|A note)$/ }).first().waitFor()
+      if (await name.count()) { await name.fill('Dan'); await p.getByRole('button', { name: 'Continue' }).click() }
+      await box.getByRole('button', { name: /^Save file/ }).click()
+      await box.getByRole('button', { name: 'Done' }).click()
+      files.push(await p.evaluate(async () => [...new Uint8Array(await (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile()).arrayBuffer())]))
+    }
+  } finally { await other.close() }
+  return files
+}
 /** The film in `video` moves by itself. */
 const plays = (page, n = 1) => until(page, (n) => [...document.querySelectorAll('video')].filter((v) => { const was = v.__was; v.__was = v.currentTime; return !v.paused && was !== undefined && v.currentTime !== was }).length >= n, `${n} video(s) do not play`, n)
 
@@ -566,8 +595,13 @@ const WALKS = {
     await until(page, () => { const t = document.querySelector('.plain-now').textContent; return /^0:0[5-9]|^0:1/.test(t) && Number(t.slice(2)) > 10.3 }, 'it does not go on into the third file')
     await sheet.getByRole('button', { name: 'Pause', exact: true }).click()
     step('marks in two files, and both played')
-    for (const [name, at] of [['Start is here', 4.55], ['Finish is here', 6.25]]) { await look([at], [Math.floor(at * 30)]); await sheet.getByRole('button', { name }).click() }
-    expect(/Start to Finish\s+1\.70 s ±/.test(await sheet.getByRole('table').innerText()), `the time over the seam: ${await sheet.getByRole('table').innerText()}`)
+    await look([4.55], [136])
+    await sheet.getByRole('button', { name: 'Start is here' }).click()
+    await sheet.getByRole('button', { name: 'C1', exact: true }).click()
+    await look([6.25], [187])
+    await sheet.getByRole('button', { name: 'C1 is here' }).click()
+    const said_ = await sheet.getByRole('table').innerText()
+    expect(/Start to C1\s+1\.70 s ±/.test(said_), `the time over the seam: ${said_}`)
     await sheet.getByRole('button', { name: 'Play both' }).click()
     await sheet.getByText('Lined up by you').waitFor()
     await sheet.getByRole('button', { name: 'Play', exact: true }).click()
@@ -585,6 +619,37 @@ const WALKS = {
     await sheet.getByRole('button', { name: 'Start is here' }).waitFor()
     return said.join(', ')
   },
+  // WEB-313: no lap of the reader's own yet, only a friend's: a phone's film beside that one, from where it was opened, on a phone and by touch.
+  'compare-film-of-a-newcomer': { as: PHONE, walk: async ({ page, ctx, go, on, step, url }) => {
+    const [file] = await dansFiles(ctx, url, [[1, 2]]), film = join(web, 'scripts/films/trimmed.mov'), box = page.getByRole('dialog'), sheet = on('dialog', 'Line up a video')
+    await page.addInitScript(() => { delete window.showOpenFilePicker })
+    await go('#/')
+    await page.waitForFunction(() => document.querySelector('main')?.textContent.trim())
+    await take(page, file, 'one.pacerlap')
+    await on('heading', 'Dan sent you this lap').waitFor()
+    step('the film')
+    await go('#/')
+    await page.reload()
+    const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('region', 'From a friend').getByRole('button', { name: 'Add my video' }).tap()])
+    await asked.setFiles(film)
+    await page.getByText('trimmed.mov: a video without telemetry').waitFor()
+    expect(!(await page.locator('.fs-read:visible').count()), 'a speed over a film that has none')
+    step("Dan's lap")
+    await on('link', 'Line it up with a lap').tap()
+    await box.getByText("Friends' laps").first().tap()
+    await box.getByRole('button', { name: /^Dan/ }).first().tap()
+    await sheet.getByRole('button', { name: 'Start is here' }).tap()
+    await sheet.getByRole('button', { name: 'One second on' }).tap()
+    await sheet.getByRole('button', { name: 'C1', exact: true }).tap()
+    for (let i = 0; i < 3; i++) await sheet.getByRole('button', { name: 'One second on' }).tap()
+    await page.waitForTimeout(500)
+    await sheet.getByRole('button', { name: 'C1 is here' }).tap()
+    const said = await sheet.innerText()
+    expect(/\bDan\b/.test(said) && !/\byour (own )?(lap|time|picture)|km\/h|mph/i.test(said), `the sheet says: ${said}`)
+    await sheet.getByRole('button', { name: 'Play both' }).tap()
+    await sheet.getByText('Lined up by you').waitFor()
+    return said.match(/Start to C1.*/)?.[0]
+  } },
   'share-demo-to-feed': async ({ page, go, on, step }) => {
     await demo({ go, on })
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
@@ -1248,32 +1313,8 @@ const WALKS = {
   },
   // A friend's lap stays in sight (WEB-288): it waits on Home after a reload, one's own video goes to it, and their next lap meets their last.
   'friend-returns': async ({ page, ctx, go, on, step, url }) => {
-    const recording = async (p) => { await p.locator('input[type=file]').first().setInputFiles(RECORDING); await p.getByRole('button', { name: 'Open analysis' }).click({ timeout: 40_000 }); await p.getByRole('grid', { name: 'Laps' }).waitFor() }
-    const take = (p, bytes, name) => p.evaluate(({ bytes, name }) => { const t = new DataTransfer(); t.items.add(new File([new Uint8Array(bytes)], name)); dispatchEvent(new DragEvent('drop', { dataTransfer: t, bubbles: true, cancelable: true })) }, { bytes, name })
     step("Dan's two files")
-    const other = await ctx.browser().newContext(), files = []
-    try {
-      const p = await other.newPage()
-      p.setDefaultTimeout(20_000)
-      await p.addInitScript(() => { window.showSaveFilePicker = async (o) => (await navigator.storage.getDirectory()).getFileHandle(window.__saved = o.suggestedName, { create: true }) })
-      await p.goto(new URL('#/analyse', url).href)
-      await recording(p)
-      await p.getByRole('group', { name: 'Is this the start line?' }).getByRole('button', { name: 'Yes' }).click()
-      await p.getByRole('textbox', { name: 'Track name' }).fill('Harbour Loop')
-      await p.getByRole('button', { name: 'Save', exact: true }).click()
-      await p.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor()
-      for (const [a, b] of [[1, 2], [2, 3]]) {
-        await p.evaluate((h) => { location.hash = h }, `#/compare/open-${a}/open-${b}`)
-        await p.getByRole('button', { name: 'Send to a friend' }).click()
-        const box = p.getByRole('dialog'), name = p.getByRole('textbox', { name: 'Your name' })
-        await box.getByRole('button', { name: 'Next' }).click()
-        await p.getByRole('textbox', { name: /^(Your name|A note)$/ }).first().waitFor()
-        if (await name.count()) { await name.fill('Dan'); await p.getByRole('button', { name: 'Continue' }).click() }
-        await box.getByRole('button', { name: /^Save file/ }).click()
-        await box.getByRole('button', { name: 'Done' }).click()
-        files.push(await p.evaluate(async () => [...new Uint8Array(await (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile()).arrayBuffer())]))
-      }
-    } finally { await other.close() }
+    const files = await dansFiles(ctx, url, [[1, 2], [2, 3]])
     step('it waits on Home')
     await page.addInitScript(() => { delete window.showOpenFilePicker })
     await go('#/')

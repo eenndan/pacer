@@ -19,7 +19,7 @@ import { SeamFilm, tells, type Film } from '../video/seam'
 import { askCompare } from './ask'
 import { ElementEngine } from './elementEngine'
 import { nameOf } from './names'
-import { type PlainMark, type Spot, frameOf, offSays, paired, refuse, sorted, strange, timeAt, times } from './plain'
+import { type PlainMark, type Spot, apart, frameOf, offSays, paired, refuse, sorted, strange, timeAt, times } from './plain'
 import { cutShort, whyNoPicture } from './plainFile'
 import { type Part, byName, orderOf, readPart, told } from './plainParts'
 import { keep, keptFor, lapId } from './plainKept'
@@ -48,7 +48,7 @@ function Pic(props: { url: string; next?: { url: string; at: number } | undefine
 function Plain(props: { slot: Slot; tele: LapTelemetry; outline: Track['outline']; files: readonly Part[] }) {
   const { slot, tele, files } = props, many = files.length > 1, id = lapId(slot.post), title = useMemo(() => titleOf(files), [files]), size = files.reduce((n, p) => n + p.file.size, 0)
   const was = useMemo(() => keptFor(id).find((k) => k.name === title && k.size === size), [])
-  const [marks, setMarks] = useState<PlainMark[]>(was?.marks ?? []), [turn, setTurn] = useState(was?.turn ?? 0), [mode, setMode] = useState<'mark' | 'play'>((was?.marks.length ?? 0) > 1 ? 'play' : 'mark')
+  const [marks, setMarks] = useState<PlainMark[]>(was?.marks ?? []), [turn, setTurn] = useState(was?.turn ?? 0), [mode, setMode] = useState<'mark' | 'play'>((was?.marks.length ?? 0) > 1 && !times(tele.t, was!.marks).parts.some(apart) ? 'play' : 'mark')
   const [corners, setCorners] = useState<Spot[]>([]), spots = useMemo((): Spot[] => [{ id: 'start', name: 'Start', at: 0 }, ...corners, { id: 'finish', name: 'Finish', at: 1 }], [corners]), nameIt = (k: string): string => spots.find((s) => s.id === k)?.name ?? k.toUpperCase()
   const [at, setAt] = useState('start'), spot = spots.find((s) => s.id === at) ?? spots[0]!, here = marks.find((m) => m.id === spot.id)
   const [t, setT] = useState(0), [length, setLength] = useState(0), [playing, setPlaying] = useState(false), [rate, setRate] = useState(1), [loud, setLoud] = useState(false), [no, setNo] = useState<string | null>(null), [bad, setBad] = useState<string | null>(null)
@@ -252,7 +252,7 @@ function Plain(props: { slot: Slot; tele: LapTelemetry; outline: Track['outline'
         <div class="plain-do">
           <button type="button" class={`k-btn big ${both ? '' : 'primary'}`} disabled={!length} onClick={put}>{here ? `Move ${spot.name} here` : `${spot.name} is here`}</button>
           {here ? <button type="button" class="k-icon-btn" aria-label={`Remove ${spot.name}`} title={`Remove ${spot.name}`} onClick={drop}><Icon name="trash" size={20} /></button> : null}
-          {both && !far ? <button type="button" class="k-btn big primary" onClick={() => show('play')}><Icon name="play" size={20} fill />Play both</button> : null}
+          {both && !far && !parts.some(apart) ? <button type="button" class="k-btn big primary" onClick={() => show('play')}><Icon name="play" size={20} fill />Play both</button> : null}
         </div>
       </> : <>
         <div class="plain-bar"><input ref={bar} type="range" min={pair?.from ?? 0} max={pair?.to ?? 1} step="any" aria-label="Place on the lap" onInput={(e) => engine.current?.seek(Number(e.currentTarget.value))} /></div>
