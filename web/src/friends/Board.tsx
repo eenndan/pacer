@@ -34,7 +34,7 @@ export default function Board(props: { trackId: string }) {
   return (
     <div class="fb">
       <header class="fb-head" data-theme="dark"><span class="fb-line"><TrackArt line={first.post.trace} run foot={0} /></span>
-        <div><a class="fb-back" href={to.friends()}><Icon name="caret-left" size={16} />Friends' laps</a><h1 class="k-title" tabIndex={-1}>{name}</h1>
+        <div><a class="fb-back" href={to.friends()}><Icon name="arrow-left" size={16} />Friends' laps</a><h1 class="k-title" tabIndex={-1}>{name}</h1>
           <p class="fb-first"><Avatar user={first.post.author} size={32} /><b>{nameOf(first.post)}</b><LapTime s={first.post.lapTimeS} size="l" /></p>
           <div class="fb-do">{all.length > 1 ? <a class="k-btn primary" href={to.compare(...all.slice(0, MAX_LAPS).map((x) => x.key))}><Icon name="square-split-horizontal" size={20} />{all.length > MAX_LAPS ? `Compare the first ${MAX_LAPS}` : 'Compare all'}</a> : null}<button type="button" class="k-btn" onClick={chooseLapFile}><Icon name="plus" size={20} />Add files</button></div></div></header>
       <ol class="fb-rows">{all.map((x, i) => (

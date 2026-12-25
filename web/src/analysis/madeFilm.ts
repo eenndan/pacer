@@ -1,4 +1,4 @@
-// Made-up film for the checks (SRV-39, SRV-51): a row of posts, boards and marks on the road is passed by a camera on a head that turns and nods, above a kart
+// Made-up film for the check of places (SRV-51), as many rows of it as are asked for; film_made.ts has that of the line, with its weathers. A row of posts, boards and marks on the road is passed by a camera on a head that turns and nods, above a kart
 // that is the same in every frame.
 import { WIDE } from './pictures'
 

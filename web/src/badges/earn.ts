@@ -82,7 +82,7 @@ export function badgesOf(w: About): Badge[] {
   add('helped', 'chat-circle-dots', 'Helping hand', 'Leave a note at a corner on the laps of five drivers.', { n: Math.min(5, Math.max(noted.size, w.helped ?? 0)), of: 5 })
   const even = laps.filter(steady).pop()
   add('steady', 'gauge', 'Clockwork', 'Five laps of a session within 1 % of its best.', { n: even ? 1 : 0, of: 1, lap: even, with: even?.track.name })
-  add('rain', 'drop', 'Rain driver', 'Share a lap in the wet.', { n: wet.length ? 1 : 0, of: 1, lap: wet[0], with: wet[0]?.track.name })
+  add('rain', 'drop', 'Rain driver', 'Post a lap in the wet.', { n: wet.length ? 1 : 0, of: 1, lap: wet[0], with: wet[0]?.track.name })
   const tracks = [...new Map(laps.map((p) => [p.track.id, p])).values()]
   add('tracks', 'map-trifold', 'Traveller', 'Have a lap at three tracks.', { n: Math.min(3, tracks.length), of: 3, lap: tracks[2], with: plural(tracks.length) })
   return out

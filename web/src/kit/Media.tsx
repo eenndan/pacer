@@ -77,7 +77,7 @@ const calm = () => reducedMotion() || !!(navigator as { connection?: { saveData?
 export function Media(props: MediaProps) {
   const box = useRef<HTMLDivElement>(null), video = useRef<HTMLVideoElement>(null), now = useRef(props)
   now.current = props
-  const [url, setUrl] = useState<string | null>(null), [live, setLive] = useState(false), [paused, setPaused] = useState(false), [sound, hear] = useState(loud)
+  const [url, setUrl] = useState<string | null>(null), [live, setLive] = useState(false), [paused, setPaused] = useState(false), [sound, hear] = useState(loud), [seen, see] = useState('')
   const film = useFilm(url, video)
   const auto = props.auto !== false && !!props.src && !calm()
   const wanted = useRef(false), clip = useRef<Clip | null>(null)
@@ -132,8 +132,8 @@ export function Media(props: MediaProps) {
   useEffect(() => () => clearTimeout(last.current.timer), [])
   const button = !!props.src && !live && !auto
   return (
-    <div ref={box} class={`k-media ${live ? 'live' : ''} ${props.fit === 'contain' ? 'contain' : ''} ${props.class ?? ''}`} data-theme="dark" style={{ aspectRatio: props.ratio }} onClick={click} onPointerDown={down}>
-      {props.poster ? <img src={props.poster} alt="" loading="lazy" decoding="async" draggable={false} /> : props.art}
+    <div ref={box} class={`k-media ${live ? 'live' : props.poster && seen !== props.poster ? 'wait' : ''} ${props.fit === 'contain' ? 'contain' : ''} ${props.class ?? ''}`} data-theme="dark" style={{ aspectRatio: props.ratio }} onClick={click} onPointerDown={down}>
+      {props.poster ? <img src={props.poster} alt="" loading="lazy" decoding="async" draggable={false} ref={(i) => { if (i?.complete) see(props.poster!) }} onLoad={() => see(props.poster!)} onError={() => see(props.poster!)} /> : props.art}
       {url ? <video disableRemotePlayback ref={video} src={film} muted loop playsInline preload="auto" onLoadedMetadata={(e) => { if (clip.current?.at) e.currentTarget.currentTime = clip.current.at }} onPlaying={() => { if (!live) clip.current?.live(box.current!); setLive(true) }} onTimeUpdate={(e) => props.onTime?.(e.currentTarget.currentTime)} /> : null}
       {props.scrim ? <span class="k-media-scrim" /> : null}
       <button type="button" class="k-media-hit" aria-label={props.label} />

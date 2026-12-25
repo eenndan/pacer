@@ -17,9 +17,10 @@ import type { Slot } from './store'
 import { aheadOf, fits, fromPost, librarySlots, outlineFor, slotOf, telemetryFor } from './storeLaps'
 import type { CompareAnswer } from './types'
 import { sinceAt } from './cardSay'
+import { didAt, tryAt } from './toTry'
 import { partLevel } from './types'
 
-export interface Since { x: Slot; at: number; n: number; /** Seconds, above 0: slower than then; null: not known, and `why`. */ s: number | null; level: number; why: string;
+export interface Since { x: Slot; at: number; n: number; /** The recording it is of. */ token: string | null; /** What it does otherwise there, in words (toTry.ts); '': nothing that can be told. */ did: string; /** Seconds, above 0: slower than then; null: not known, and `why`. */ s: number | null; level: number; why: string;
   /** That lap less the other driver's there, and under what the two are level; null: not known. */ left: number | null; leftLevel: number }
 export interface Shown {
   c: Corner; vs: Slot | null; own: Slot | null
@@ -27,6 +28,8 @@ export interface Shown {
   n: number; turn: string; from: number; to: number
   /** Seconds that my lap lost there; null: it can't be said, and `says` why. */
   s: number | null; level: number; says: string
+  /** What to try there; '': nothing stands out. */
+  tip: string
   next: Since | null
 }
 /** Of a corner measured on a recording of my own: the last later one there. No figure where the two were not alike, and `why`. */
@@ -47,10 +50,12 @@ async function driven(trackId: string | undefined): Promise<Mine[]> {
 }
 const UNMATCHED = "The two laps don't lie on one another, so no corner of them can be compared."
 const cornerOf = (a: CompareAnswer, c: Corner) => a.corners.find((k) => k.left === c.left && c.pair!.apex >= k.enter && c.pair!.apex <= k.exit)
+/** By my two laps alone: a corner is there the one of the same part. */
+const didOf = (two: CompareAnswer, part: number): string => { const k = two.corners.find((x) => x.part === part); return k ? didAt(two, k, 1, 0) : '' }
 async function pairOf(cs: Corner[], mine: Mine[]): Promise<Shown[]> {
   const { vs: v, own: o } = cs[0]!.pair!, [vs, own] = await Promise.all([slotOf(v), slotOf(o)])
-  const bare = (c: Corner, says: string): Shown => ({ c, vs, own, n: c.n, turn: c.left ? 'Left' : 'Right', from: Math.max(0, c.pair!.apex - 0.03), to: Math.min(1, c.pair!.apex + 0.03), s: null, level: 0, says, next: null })
-  if (!vs || !own) return cs.map((c) => bare(c, vs ? 'Your lap of then is gone from this browser.' : 'That lap is not shared with you any more.'))
+  const bare = (c: Corner, says: string): Shown => ({ c, vs, own, n: c.n, turn: c.left ? 'Left' : 'Right', from: Math.max(0, c.pair!.apex - 0.03), to: Math.min(1, c.pair!.apex + 0.03), s: null, level: 0, says, tip: c.tip ?? '', next: null })
+  if (!vs || !own) return cs.map((c) => bare(c, !navigator.onLine ? 'No connection: the laps come back with it.' : vs ? 'Your lap of then is gone from this browser.' : 'That lap is not shared with you any more.'))
   const token = tokenIn(o) ?? (await sourcesOf([o])).get(o) ?? null, was = mine.find((m) => m.x.key === o) ?? mine.find((m) => token && m.token === token)
   // On another recording, driven after the one the corners were picked from: two sessions of a day are opened one after the other, long after both
   // (WEB-307). A minute apart they are two cameras of one. Where nothing says when that was: after the corners were picked.
@@ -69,7 +74,8 @@ async function pairOf(cs: Corner[], mine: Mine[]): Promise<Shown[]> {
     return { c, vs, own, n: k.n, turn: `${k.left ? 'Left' : 'Right'} ${Math.round(Math.abs(k.turnDeg))}°`, from: k.enter, to: k.exit, s: blind ? null : ms / 1000, level: partLevel(p, 0, 1) / 1000,
       // The figure stands above it: what is left is what was measured with it.
       says: blind ? 'No GPS here on one of the laps.' : partSays(a, k.part, { names, focus: 1 }).split('. ').slice(1).join('. '),
-      next: next && next.at > since(c) ? { x: next.x, at: next.at, n: k.n, level: at?.level ?? 0, s: hidden || other || !lies ? null : at.s, left: blindNow || !lies ? null : at.left, leftLevel: at?.leftLevel ?? 0, why: other || (hidden ? 'No GPS here on one of the laps.' : lies ? '' : UNMATCHED) } : null }
+      tip: tryAt(a, k, 1, 0) || (c.tip ?? ''),
+      next: next && next.at > since(c) ? { x: next.x, at: next.at, n: k.n, token: next.token, did: hidden || other || !lies ? '' : two ? didOf(two, at.part) : didAt(a, k, 2, 1), level: at?.level ?? 0, s: hidden || other || !lies ? null : at.s, left: blindNow || !lies ? null : at.left, leftLevel: at?.leftLevel ?? 0, why: other || (hidden ? 'No GPS here on one of the laps.' : lies ? '' : UNMATCHED) } : null }
   })
 }
 /** By the rules and in the words of the focus list on that recording's own page. */
@@ -108,7 +114,7 @@ async function compared(card: Card): Promise<Shown[]> {
   const pairs = new Map<string, Corner[]>()
   for (const c of card.corners) if (c.pair) { const k = `${c.pair.vs} ${c.pair.own}`; pairs.set(k, [...(pairs.get(k) ?? []), c]) }
   const mine = pairs.size ? await driven(card.trackId) : [], all = (await Promise.all([...pairs.values()].map((cs) => pairOf(cs, mine)))).flat()
-  return card.corners.map((c) => all.find((x) => x.c.id === c.id) ?? { c, vs: null, own: null, n: c.n, turn: c.left ? 'Left' : 'Right', from: c.base?.enter ?? 0, to: c.base?.exit ?? 1, s: null, level: 0, says: '', next: null })
+  return card.corners.map((c) => all.find((x) => x.c.id === c.id) ?? { c, vs: null, own: null, n: c.n, turn: c.left ? 'Left' : 'Right', from: c.base?.enter ?? 0, to: c.base?.exit ?? 1, s: null, level: 0, says: '', tip: c.tip ?? '', next: null })
     // As they come on the lap, those with a picture first.
     .sort((a, b) => Number(!a.vs) - Number(!b.vs) || a.n - b.n)
 }

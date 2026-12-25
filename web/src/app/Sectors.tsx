@@ -221,6 +221,7 @@ function take(s: Session, cut: Cut, tables: Tables | null): void {
   for (const [k, v] of Object.entries(cut)) if (v === undefined) delete into[k]; else into[k] = v
   s.track = { ...s.track, name }   // WEB-184: the worker has the one from before the track was renamed (social/Logbook.tsx)
   delete s.steady   // SRV-35: of the line before
+  delete s.film
   if (st.view) store.set({ view: null })
   setTables(s, tables)
   // CentralView._rebuild_keeping_pick: the lap picked stays when no lap moved; else the one the playhead is in, or the best

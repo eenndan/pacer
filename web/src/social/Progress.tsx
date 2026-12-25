@@ -162,7 +162,7 @@ export default function Progress(props: { handle: string; name: string | null })
   if (p.error) return <Failed line={p.error} retry={p.retry} />
   if (!p.data) return <div class="soc-skel map" aria-busy="true" aria-label="Loading the progress" />
   const mine = props.name === null, none = () => props.name ? <Empty icon="chart-line" title="Nothing to see yet" line={`${props.name} has shared no lap with you.`} />
-    : <Empty icon="chart-line" title="Nothing to show yet" line="Two laps at one track, and this shows what changed." action={hasRecordings() ? { label: 'Share a lap', onClick: shareALap } : { label: 'Add your video', onClick: () => dispatchEvent(new Event('pacer:add')) }} />
+    : <Empty icon="chart-line" title="Nothing to show yet" line="Two laps at one track, and this shows what changed." action={hasRecordings() ? { label: 'Post a lap', onClick: shareALap } : { label: 'Add your video', onClick: () => dispatchEvent(new Event('pacer:add')) }} />
   if (!p.data.length) return mine ? <OwnProgress alone none={none} /> : none()
   const tracks = p.data.filter((t) => t.laps.length)   // each had one, until its last was taken from the reader (WEB-142)
   const shown = all ? tracks : tracks.slice(0, FIRST), more = tracks.length - shown.length

@@ -51,7 +51,7 @@ export function verdict(h: Omit<Health, 'says'>): Health['says'] {
   if (h.database.bytes > 0.8 * h.database.most) say(true, `The database is ${Math.round((100 * h.database.bytes) / h.database.most)}% full, and cannot be made larger`)
   if (h.backup === null) say(true, 'There is no backup')
   else if (h.backup < h.at - 26 * HOUR) say(true, 'No backup for more than a day', h.backup)
-  if (h.sweep?.held) say(true, `${some(h.sweep.held, 'file')} and their rows do not match, too many to be put right by itself: is it the right bucket for this database?`)
+  if (h.sweep?.held) say(true, `${some(h.sweep.held, 'file')} do not go with the rows there are, so none was touched: is it the right bucket for this database?`)
   if (h.sweep?.lost) say(true, `${some(h.sweep.lost, 'file')} had gone missing. Their laps say so to who shared them`)
   if (h.films.goingSince && h.films.goingSince < h.at - 3 * HOUR) say(true, 'Files that belong to nothing are not being deleted', h.films.goingSince)
   if (all > now) say(false, `${some(all - now, 'error')} earlier today`)

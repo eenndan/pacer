@@ -10,7 +10,7 @@ import { besides, fits, outlineFor, remember, slotOf, telemetryFor } from '../co
 import { aimAt, openTalk } from '../talk/live'
 import { noteCompared } from '../messages/compared'
 import { attachOf, post } from '../compare/attachOf'
-import { Share, Tray } from '../compare/Tray'
+import { Share, Setups, Tray } from '../compare/Tray'
 import { hrefOf, restore } from '../compare/address'
 import { copyLink } from '../compare/CopyLink'
 import { openRows } from '../compare/Rows'
@@ -67,11 +67,11 @@ export default function ComparePage({ args, q }: PageProps) {
   return state === 'loading' ? <Waiting /> : <Table st={st} q={q} />
 }
 const Waiting = () => (
-  <div class="cs" aria-busy="true" aria-label="Loading the laps"><div class="cs-tray"><Skeleton w={250} h={56} radius={12} /><Skeleton w={250} h={56} radius={12} /></div>
+  <div class="cs" aria-busy="true" aria-label="Loading the laps"><div class="cs-tray wait"><Skeleton h={56} radius={12} /><Skeleton h={56} radius={12} /></div>
     <div class="cs-main"><Skeleton ratio="32 / 9" radius={18} /><Skeleton h={300} radius={12} /></div><div class="cs-side"><Skeleton h={90} /><Skeleton ratio="1.2" radius={18} /></div></div>
 )
 
-const list = () => import('../compare/LossList'), arrive = () => import('../compare/Arrive'), friend = () => import('../friends/StudioHead')
+const list = () => import('../compare/LossList'), arrive = () => import('../compare/Arrive'), friend = () => import('../friends/StudioHead'), aim = () => import('../compare/TryIt')
 // A phone on its side is one still: the page is not made anew under a lap that plays.
 const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)'), upright = matchMedia('(max-width: 959px)')
 function useMedia(m: MediaQueryList): boolean {
@@ -95,7 +95,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
     document.title = `${slots.map((x) => nameIn(slots, x, slots[st.s.focus])).join(' v ')} — Pacer`
     return () => { live = false }
   }, [ids])
-  // Another page's "Post analysis" leads here with `?post`.
+  // Another page's "Post comparison" leads here with `?post`.
   const answer = useStudio(st, (s) => s.answer), asked = useRef(/(^|&)post\b/.test(q))
   useEffect(() => { if (asked.current && answer && attachOf(st)) { asked.current = false; post(st, true) } }, [answer])
   const talk = useRef(/(^|&)talk\b/.test(q))
@@ -110,17 +110,19 @@ function Table({ st, q }: { st: Studio; q: string }) {
   const page = useRef<HTMLDivElement>(null), show = (t: Tab) => { turn(t); requestAnimationFrame(() => { const [row, pin] = ['.k-tabs', '.cs-pin, .cs-hold'].map((q) => page.current?.querySelector<HTMLElement>(q)); if (!row || !pin) return; const s = getComputedStyle(pin); scrollTo({ top: scrollY + row.getBoundingClientRect().top - (s.position === 'sticky' ? pin.offsetHeight + (parseFloat(s.top) || 0) : 0), behavior: gently() }) }) }
   // Keyed: a `Later` keeps what it first loaded, and another layout has another of them in its place.
   const both = st.s.pair.every((i) => slots[i] && awaits(slots[i]!.post))
-  const map = <QuickMap st={st} race={film && !both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Later key="losses" load={list} with={{ st }} />, under = film ? null : <Later key="tools" quiet load={tools} with={{ st }} />, alone = slots.length < 2
+  const map = <QuickMap st={st} race={film && !both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Later key="losses" load={list} with={{ st }} />, under = film ? null : <Later key="tools" quiet load={tools} with={{ st }} />, alone = slots.length < 2, tip = two ? <Later key="try" quiet load={aim} with={{ st }} /> : null
   const from = <>{slots.some((x) => x.post.source) ? <Later key="friend" quiet load={friend} with={{ st }} /> : null}{two && !named ? <Later key="arrive" quiet load={arrive} with={{ st }} /> : null}</>
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
     return (
       <div ref={page} class="cs cs-phone">
         {from}
-        <Tray st={st} />
+        <Tray st={st} bare />
         <div class="cs-pin">{stage}</div>
         {under}
+        {tip}
         {two ? <Headline st={st} /> : null}
+        <Setups st={st} />
         <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={show} />
         <div class="cs-tab">{on === 'losses' ? losses : on === 'map' ? map : on === 'charts' ? <Charts st={st} phone /> : <CornerCards st={st} row />}</div>
         <Share st={st} />
@@ -136,7 +138,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
         {from}
         <div class="cs-bar"><Tray st={st} /></div>
         <div class="cs-hold">{stage}</div>{under}
-        {two ? <div class="cs-tell"><Headline st={st} /><Share st={st} /></div> : null}
+        {two ? <div class="cs-tell"><Headline st={st} /><Share st={st} /></div> : null}{tip}
         <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={show} />
         <div class="cs-tab">{on === 'losses' ? <div class={film ? 'cs-pair' : ''}>{losses}{film ? <div class="cs-side">{map}</div> : null}</div> : on === 'map' ? map : on === 'charts' ? <Charts st={st} tight /> : <CornerCards st={st} />}</div>
       </div>
@@ -148,7 +150,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
       <div class="cs-bar"><Tray st={st} /></div>
       <div class="cs-hold">{stage}</div>{under}
       <div class="cs-two"><div class="cs-main"><Charts st={st} tight /><CornerCards st={st} /></div>
-        <aside class="cs-side">{two ? <Headline st={st} /> : null}{two ? <Share st={st} /> : null}{alone ? null : losses}{film ? map : null}</aside></div>
+        <aside class="cs-side">{tip}{two ? <Headline st={st} /> : null}{two ? <Share st={st} /> : null}{alone ? null : losses}{film ? map : null}</aside></div>
     </div>
   )
   return (
@@ -156,7 +158,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
       {from}
       <div class="cs-bar"><Tray st={st} /></div>
       <div class="cs-main">{stage}{under}<Charts st={st} /><CornerCards st={st} /></div>
-      <aside class="cs-side">{two ? <Headline st={st} /> : null}{film ? map : null}{alone ? null : losses}{two ? <Share st={st} /> : null}</aside>
+      <aside class="cs-side">{tip}{two ? <Headline st={st} /> : null}{film ? map : null}{alone ? null : losses}{two ? <Share st={st} /> : null}</aside>
     </div>
   )
 }

@@ -3,11 +3,11 @@ import { ICONS, type IconName } from './icons'
 import './kit.css'
 export type { IconName }
 
-export function Icon(props: { name: IconName; fill?: boolean; size?: number; class?: string; /** Said by a screen reader; without it the icon is decoration. */ label?: string }) {
-  const { size = 24, label } = props, p: readonly [string, string?] = ICONS[props.name]
+export function Icon(props: { name: IconName; fill?: boolean; /** Its halves in the two laps' colours: Compare, wherever it is the way in. */ two?: boolean; size?: number; class?: string; /** Said by a screen reader; without it the icon is decoration. */ label?: string }) {
+  const { size = 24, label } = props, p: readonly [string, string?] = ICONS[props.name], d = (props.fill && p[1]) || p[0]
   return (
-    <svg class={`k-icon ${props.class ?? ''}`} width={size} height={size} viewBox="0 0 256 256" fill="currentColor" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : 'true'}>
-      <path d={(props.fill && p[1]) || p[0]} />
+    <svg class={`k-icon ${props.two ? 'two' : ''} ${props.class ?? ''}`} width={size} height={size} viewBox="0 0 256 256" fill="currentColor" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : 'true'}>
+      <path d={d} />{props.two ? <path class="b" d={d} /> : null}
     </svg>
   )
 }

@@ -12,7 +12,7 @@ const Rows = ({ post, close }: { post: LapPost; close: () => void }) => (
   <>
     <SheetRow icon={<Icon name="film-slate" />} title="Watch from this lap" href={to.watch(post.id)} />
     <SheetRow icon={<Icon name="square-split-horizontal" />} title="Compare" href={compareHref(post.id)} />
-    <SheetRow icon={<Icon name="chart-line" />} title="Open in analysis" href={to.study(post.id)} />
+    <SheetRow icon={<Icon name="chart-line" />} title="Telemetry" href={to.study(post.id)} />
     <SheetRow icon={<Icon name="flag-checkered" />} title={`Leaderboard of ${post.track.name}`} href={to.track(post.track.id)} />
     <SheetRow icon={<Icon name="link-simple" />} title="Copy link" onClick={() => { close(); void copy(post.id) }} />
   </>

@@ -159,8 +159,8 @@ export const CLUB_NOTE_MAX = 280
 // ---- 13 a day at a track (SRV-46; docs/BACKEND-PLAN.md) ----------------------------------------------------
 
 export const DAY_PEOPLE_MAX = 50, DAY_WORDS_MAX = 300, DAY_CLOSES_MS = 2 * 864e5, DAY_LATE_MS = 30 * 864e5
-/** `<track>~<midnight, ms>` of one that is only found. */
-export const foundDay = (trackId: string, from: number): string => `${trackId}~${from}`
+/** `<track>~<midnight, ms>` of one that is only found, and `~<minutes>` where the clocks were changed that day. */
+export const foundDay = (trackId: string, from: number, to = from + 864e5): string => `${trackId}~${from}${to - from === 864e5 ? '' : `~${(to - from) / 6e4}`}`
 export interface DayCard {
   /** 'dy-…' once somebody made it, else as `foundDay` has it: a view of the reader's alone. */
   id: string; made: boolean; track: Pick<Track, 'id' | 'name' | 'country' | 'lengthM'>
@@ -175,6 +175,8 @@ export interface DayCard {
   /** In it, as far as the reader may know, the first few; and how many. */
   people: User[]; drivers: number; sample?: boolean
 }
+/** The one day that has to do with where the reader is. `fits`: their own lap is not in it, and could be put in. */
+export interface DayNear extends DayCard { fits?: true }
 export interface DayPage extends DayCard {
   /** Only for who is not in it: there are more than those. */
   more?: true
