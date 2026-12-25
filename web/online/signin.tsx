@@ -112,7 +112,7 @@ function Accept(props: Asked & { done: (r: Entered) => unknown; back: () => void
 }
 
 /** The whole way in. `prove`: to the account that is signed in, once more. */
-export function SignIn(props: { done: () => void; prove?: State }) {
+export function SignIn(props: { done: () => void; prove?: State; /** Was signed in until now, as far as they know. */ out?: boolean }) {
   const { prove } = props
   const [st, know] = useState<State | null>(prove ?? null), [step, go] = useState<'start' | 'code' | 'texts' | 'name' | 'offer'>('start'), [asked, put] = useState<Asked | null>(null), [of, sent] = useState(''), [email, write] = useState(prove?.email ?? ''), [busy, error, run, say] = useDoing()
   const look = () => void run(async () => { const s = await state(); if (s.fresh) go('name'); know(s) })
@@ -143,7 +143,7 @@ export function SignIn(props: { done: () => void; prove?: State }) {
   const byMail = !prove ? <><input type="email" name="email" class="si-mail" inputMode="email" autocomplete="email" autocapitalize="none" spellcheck={false} maxLength={254} placeholder="E-mail" aria-label="E-mail" value={email} onInput={(e) => { write(e.currentTarget.value); say(null) }} />{send}</> : prove.email ? send : null
   return (
     <form class="si" onSubmit={mail} noValidate>
-      <p class="k-meta">{prove ? 'You signed in a while ago, and this is about your account.' : 'No password: a code comes by mail. New here? This makes your account.'}</p>
+      <p class="k-meta">{prove ? 'You signed in a while ago, and this is about your account.' : props.out ? 'You were signed out. Sign in, and it goes on from here.' : 'No password: a code comes by mail. New here? This makes your account.'}</p>
       {first ? byKey : byMail}
       <Wrong line={error} />
       {byKey && byMail ? <p class="si-or k-meta">or</p> : null}
@@ -155,12 +155,12 @@ export function SignIn(props: { done: () => void; prove?: State }) {
 
 let open: Promise<boolean> | null = null
 /** Opens the way in, unless somebody is signed in and has a name. Whether there is somebody at the end; one sheet, however many ask. */
-export const signInFirst = (): Promise<boolean> => (open ??= way().finally(() => { open = null }))
-async function way(): Promise<boolean> {
+export const signInFirst = (out = false): Promise<boolean> => (open ??= way(out).finally(() => { open = null }))
+async function way(out: boolean): Promise<boolean> {
   const s = await state()
   if (s.me && !s.fresh) return true
   let there = false
-  await openSheet({ title: s.fresh ? 'Your profile' : 'Sign in' }, (close) => <SignIn done={() => { there = true; close() }} />)
+  await openSheet({ title: s.fresh ? 'Your profile' : 'Sign in' }, (close) => <SignIn out={out} done={() => { there = true; close() }} />)
   return there
 }
 /** Before what a stranger at an open computer must not do. */
