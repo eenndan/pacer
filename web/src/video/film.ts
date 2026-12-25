@@ -13,7 +13,7 @@ export interface Way { /** 0 to 1. */ share: number; /** s; NaN: not known yet. 
 
 const REACH_M = STEP * REACH, MOST_S = 4, GRID_S = 1 / 30      // s: the longest way from the line that is read
 class Hand {
-  private w = new Worker(new URL('./film.worker.ts', import.meta.url), { type: 'module' })
+  private w = new Worker(new URL('../export/media.worker.ts', import.meta.url), { type: 'module', name: 'film' })
   private to: { ok(v: unknown): void; no(e: Error): void } | null = null
   constructor() {
     this.w.onmessage = (e: MessageEvent<FromFilm>) => { const { to } = this; this.to = null; if ('failed' in e.data) to?.no(new Error(e.data.failed)); else to?.ok(e.data.ok) }
