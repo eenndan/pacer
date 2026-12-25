@@ -3,3 +3,5 @@
 - Web: laps timed at start lines some metres apart: the first corner no longer gets the time
   between the two lines, and the road beside the line is told as nobody's loss.
 - Web: Home shows a lap posted since you saw it empty.
+- Web: laps of two short sessions that GPS lays apart say so by wider limits, and are placed by their
+  films too: a corner was told as 0.35 s lost where it was 0.04.

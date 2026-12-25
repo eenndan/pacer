@@ -37,13 +37,13 @@ export const askAligned = (on: LapTelemetry, lap: LapTelemetry, outline: Track['
 // ---- SRV-51: where the films of two laps have shown that they are at the same place (filmed.ts): every page has it so from then on
 /** What the films add to is this very laying of these laps on each other: another has another name. `4`: the way it is worked out (filmPlace.ts). */
 export const placeId = (q: CompareAsk, a: CompareAnswer, i: number): string => `~place:4 ${lapKey(q.laps[q.ref]!)} ${lapKey(q.laps[i]!)} ${hash(a.laps[i]!.warp)}`
-/** Only where the GPS wandered (SRV-40): what the films are better than was measured there. */
-export const wandered = (q: CompareAsk, i: number): boolean => i !== q.ref && !!(q.laps[i]!.drift ?? q.laps[q.ref]!.drift)
+/** Only where the GPS wandered (SRV-40), or the two laps show that it did (SRV-59): what the films are better than was measured there. */
+export const wandered = (q: CompareAsk, a: CompareAnswer, i: number): boolean => i !== q.ref && !!(q.laps[i]!.drift ?? q.laps[q.ref]!.drift ?? a.laps[i]!.roamM)
 export interface KeptPlace { id: string; at: number; /** CompareAsk.film's. */ cm: number[] }
 const kept = async (id: string): Promise<number[] | null> => (await import('../store/db').then(({ get }) => get<KeptPlace>('social', id)).catch(() => undefined))?.cm ?? null
 async function byFilm(q: CompareAsk, a: CompareAnswer): Promise<CompareAnswer> {
   if (q.film) return a
-  const film = await Promise.all(q.laps.map((_, i) => (wandered(q, i) && a.laps[i]!.real ? kept(placeId(q, a, i)) : null)))
+  const film = await Promise.all(q.laps.map((_, i) => (wandered(q, a, i) && a.laps[i]!.real ? kept(placeId(q, a, i)) : null)))
   return film.some(Boolean) ? run({ ...q, film }) : a
 }
 /** The laps as they are laid without films. */

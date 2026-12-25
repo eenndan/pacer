@@ -26,9 +26,9 @@ async function shotOf(x: Slot, tele: LapTelemetry): Promise<Shot | null> {
 
 /** Works out what is not known yet of these laps, the one in focus first. True: there is more to be said now, by asking anew. `off` ends it. */
 export async function filmed(slots: readonly Slot[], q: CompareAsk, focus: number, playing: () => boolean, off: AbortSignal): Promise<boolean> {
-  if (typeof VideoDecoder === 'undefined' || typeof OffscreenCanvas === 'undefined' || !q.laps.some((_, i) => wandered(q, i))) return false
+  if (typeof VideoDecoder === 'undefined' || typeof OffscreenCanvas === 'undefined') return false
   const base = await plainAnswer(q), { get, write } = await import('../store/db'), todo: number[] = []
-  for (const i of [...new Set([focus, ...slots.keys()])]) if (wandered(q, i) && base.laps[i]!.real && slots[i]!.post.media && !(await get('social', placeId(q, base, i)))) todo.push(i)
+  for (const i of [...new Set([focus, ...slots.keys()])]) if (wandered(q, base, i) && base.laps[i]!.real && slots[i]!.post.media && !(await get('social', placeId(q, base, i)))) todo.push(i)
   const one = todo.length && slots[q.ref]!.post.media ? await shotOf(slots[q.ref]!, q.laps[q.ref]!) : null
   if (!one || off.aborted) return false
   const worker = new Worker(new URL('../export/media.worker.ts', import.meta.url), { type: 'module', name: 'place' }), tell = (m: PlaceAsk) => worker.postMessage(m)

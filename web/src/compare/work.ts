@@ -10,7 +10,9 @@ import { type LapChannels, cornerWindows, lapChannels, projectOnLap, sessionThet
 import { type Alignment, type CornerAnalysis, type LapArrays, type Trace, analyzeCorners, lapCornerStats } from '../analysis/corners'
 import type { LapTelemetry, LapTrace, Track } from '../social/contracts'
 import { interp } from '../analysis/lag'
+import { shapeOf } from '../social/layouts'
 import { fractionAt } from '../social/maths'
+import { walk } from '../social/oneRoad'
 import { driftless, lineOf, matchTo, resampled, strayM, traceOf, turned, warpBetween } from './align'
 import { asksOf, beyond, roughLess, roughOf } from './level'
 import { releaseM, slowingOf } from './release'
@@ -136,16 +138,21 @@ function byFilm(f: Frame | null, { film, ref }: CompareAsk): Frame | null {
   return { ...f, on: moved, cuts }
 }
 
+/** SRV-59: whether a receiver wandered is read from eight laps and more (analysis/wander.ts), so of a short recording nothing is said, and a corner was told as 0.35 s lost where it was 0.04. Two
+ *  recordings show it between them. Of 50 pairs by a steady GPS two lay further apart than the first, m; by 2 to 4 m of drift 2σ of a corner is some 130 ms a metre, and the limits
+ *  of the poorest clock are those of the second. */
+const STEADY_M = 1.8, POOR_M = 2.3
 const FAR_M = 120
 export function compareMany(q: CompareAsk): CompareAnswer {
   // The clock and the holes are read from what the receiver wrote; every speed that is shown is put where the kart had it (WEB-354).
   const { ref } = q, wrote = q.laps, f = byFilm(frameOf(q), q), laps = (f?.laps ?? wrote).map(speedInPlace), first = laps[ref]!, n = first.t.length, none = (): Spans => ({ brake: [], coast: [], holes: [] })
   const of = laps.map((l): LapArrays => ({ d: traceOf(l).d, v: Float64Array.from(l.speed), elapsed: Float64Array.from(l.t) }))
-  const aligned = laps.map((l, i) => resampled(l, warpBetween(n, i === ref ? null : f?.on[ref] ?? null, first.lengthM, f?.on[i] ?? null, l.lengthM), i === ref || !!f?.real[i], first.lengthM)).map((a, i) => ({ ...a, ...(laps[i]!.drift || !wrote[i]!.drift ? {} : { driftless: true as const }), ...(i !== ref && q.film?.[i]?.length === n && f?.on[i] && f.on[ref] ? { filmed: true as const } : {}) }))
+  const roams = laps.map((l, i) => { const m = i === ref || q.one || q.film?.[i] || !f?.real[i] || l.drift || wrote.some((w, k) => (k === i || k === ref) && w.drift) ? 0 : walk(shapeOf(first), shapeOf(l)).roamM; return m > STEADY_M ? m : 0 })
+  const aligned = laps.map((l, i) => resampled(l, warpBetween(n, i === ref ? null : f?.on[ref] ?? null, first.lengthM, f?.on[i] ?? null, l.lengthM), i === ref || !!f?.real[i], first.lengthM)).map((a, i) => ({ ...a, ...(roams[i] ? { roamM: roams[i]! } : {}), ...(laps[i]!.drift || !wrote[i]!.drift ? {} : { driftless: true as const }), ...(i !== ref && q.film?.[i]?.length === n && f?.on[i] && f.on[ref] ? { filmed: true as const } : {}) }))
   /** From a place on a lap to that on the reference. */
   const back = (i: number, [a, b]: readonly [number, number]): Span => [fractionAt(aligned[i]!.warp, a), fractionAt(aligned[i]!.warp, b)]
   const spans = wrote.map((l, i): Spans => ({ ...none(), holes: holesOf(l).map((h) => back(i, h)) }))
-  const rough = wrote.map(roughOf), by = wrote.map(beyond), asks = wrote.map(asksOf)
+  const rough = wrote.map((l, i) => (roams[i] ? 3 : roughOf(l))), by = wrote.map(beyond), asks = wrote.map(asksOf)
   if (!f) return { laps: aligned, parts: [{ name: 'Lap', from: 0, to: 1, ms: laps.map((l) => Math.round(l.t[l.t.length - 1]! * 1000)), level: rough.map((r, i) => Math.round(by[i]! * levelOf(undefined, r))) }], corners: [], spans, unsteady: rough, asks }
 
   const ids = laps.map((_, i) => i)
@@ -201,7 +208,7 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   // SRV-59: two recordings may have been timed at lines some metres apart: that much of the road beside the line is nobody's loss.
   const ends = 2 * f.list.length, road = (i: number, k: number) => (k ? laps[i]!.lengthM - places[i]!.at(-1)!.exit : places[i]![0]!.enter), aside = (i: number, k: number) => (k && k < ends ? 0 : (ms[ref]![k]! * Math.abs(road(i, k) - road(ref, k))) / (road(ref, k) || 1))
   const cids = f.list.map((c) => c.cid), edges = [0, ...places[ref]!.flatMap((p) => [p.enter / first.lengthM, p.exit / first.lengthM]), 1]
-  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => { const min = k % 2 ? passes[k >> 1]![i]!.min : undefined, is = Math.round(by[i]! * levelOf(min, rough[i]!) + aside(i, k)); return known && k && k < 2 * f.list.length ? Math.min(is, levelOf(min, roughLess(wrote[i]!))) : placed && (!k || k === 2 * f.list.length) ? Math.max(is, Math.round(1000 * asks[i]!)) : is }) }))
+  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => { const min = k % 2 ? passes[k >> 1]![i]!.min : undefined, is = Math.round(Math.max(by[i]! * levelOf(min, rough[i]!), (levelOf(min, 3) * roams[i]!) / POOR_M) + aside(i, k)); return known && k && k < 2 * f.list.length ? Math.min(is, levelOf(min, roughLess(wrote[i]!))) : placed && (!k || k === 2 * f.list.length) ? Math.max(is, Math.round(1000 * asks[i]!)) : is }) }))
   const corners = f.list.map((c, k): CornerCard => ({ n: c.cid, left: c.direction > 0, turnDeg: c.turnDeg, enter: edges[2 * k + 1]!, apex: places[ref]![k]!.apex / first.lengthM, exit: edges[2 * k + 2]!, part: 2 * k + 1, laps: passes[k]!, thirds: ids.map((i) => inside(i, k)) }))
   ids.forEach((i) => {
     const c = channels.get(i), last = laps[i]!.t.length - 1
