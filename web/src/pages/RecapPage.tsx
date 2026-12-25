@@ -123,7 +123,7 @@ export default function RecapPage({ args: [id = ''], q }: PageProps) {
       <div class="rc-stage">
         <div class="rc-top">
           <div class="rc-segs" aria-hidden="true">{cards.map((k, i) => <i key={k} class={i <= at ? 'on' : undefined} />)}</div>
-          <h1 tabIndex={-1}>{t.title}<small>{t.sub}</small></h1>{t.sample || t.near ? <span class="k-chip tag">Sample{t.mine ? ' rival' : ''}</span> : null}{x}
+          <h1 tabIndex={-1}>{t.title}<small>{t.sub}</small></h1>{!import.meta.env.VITE_ONLINE && (t.sample || t.near) ? <span class="k-chip tag">Sample{t.mine ? ' rival' : ''}</span> : null}{x}
         </div>
         <div class="rc-row" ref={row} tabIndex={0} role="group" aria-label={`Card ${at + 1} of ${cards.length}`} onScroll={(e) => { const el = e.currentTarget, i = Math.round(el.scrollLeft / el.clientWidth); if (i !== at) set(i) }}>
           {cards.map((k, i) => <section key={k} class={`rc-card ${k}`} aria-label={`${i + 1} of ${cards.length}`} {...(i === at ? {} : { inert: true })}><Card t={t} kind={k} on={i === at} near={i === at} /></section>)}

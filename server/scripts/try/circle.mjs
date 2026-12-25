@@ -65,7 +65,7 @@ const run = Date.now().toString(36).slice(-6), DAY = 864e5, [d, e] = await Promi
 const local = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, turn = async (id, at) => { const { result } = await (await fetch(local)).json(); await fetch(`${local}/${result[0].uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: `UPDATE challenges SET ends_at = ${at} WHERE id = '${id}'` }) }); await fetch(`${BASE}/__scheduled?cron=*`); await new Promise((r) => setTimeout(r, 1500)) }
 const from = (await nobody.ask('social/feed')).items.find((x) => !x.trace.logger), T = from.lapTimeS + 1
 const paced = (l, s) => { const k = s / l.t.at(-1), speed = l.speed.map((v) => v / k); return { ...l, t: l.t.map((x, i) => (i === l.t.length - 1 ? s : Math.round(x * k * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) } }
-const shares = (w, at) => { const s = Math.round(at * 1000) / 1000; return w.ask('social/share', { track: { name: `Circle ${run}` }, lapTimeS: s, trace: paced(from.trace, s), vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' }) }
+const shares = (w, at, vehicleClass = 'Senior') => { const s = Math.round(at * 1000) / 1000; return w.ask('social/share', { track: { name: `Circle ${run}` }, lapTimeS: s, trace: paced(from.trace, s), vehicleClass, conditions: 'Dry', caption: '', visibility: 'public' }) }
 const told = async (w, kind) => (await w.ask(act)).items.filter((i) => i.kind === kind)
 const d1 = await shares(d, T); await shares(e, T + 2)
 await d.ask('social/rival', E.handle)
@@ -74,12 +74,14 @@ const d2 = await shares(d, T - 0.5); await e.ask('social/setGoal', { trackId: d1
 await shares(e, T + 1)
 const e1 = await shares(e, T - 1), pair = (i) => i?.lap?.id === d2.id && i.by?.id === e1.id && i.who.id === E.id
 const [beaten, rival, passed, goal] = [await told(d, 'beaten'), await told(d, 'rival'), await told(d, 'passed'), await told(e, 'goal')]
-ok('a record beaten, a rival ahead, passed in a challenge: with both laps', beaten.some(pair) && rival.some(pair) && passed.some((i) => pair(i) && i.challenge.id === cup.id && i.challenge.title === cup.title))
+ok('a record beaten, and passed in a challenge, with both laps; a record is not told twice', beaten.some(pair) && !rival.length && passed.some((i) => pair(i) && i.challenge.id === cup.id && i.challenge.title === cup.title))
+const j = await shares(d, T, 'Junior'); await shares(a, T - 3, 'Junior'); const ahead = await shares(e, T - 1, 'Junior'), theRival = async () => (await told(d, 'rival')).some((i) => i.lap.id === j.id && i.by.id === ahead.id && i.who.id === E.id)
+ok('a rival ahead, the record another’s', await theRival())
 ok('a goal reached: to its driver', goal.length === 1 && goal[0].lap.id === e1.id && goal[0].who.id === E.id && !(await told(d, 'goal')).length)
-await e.ask('social/setVisibility', e1.id, 'private')
-ok('its lap hidden: none of the three', !(await told(d, 'beaten')).some(pair) && !(await told(d, 'rival')).some(pair) && !(await told(d, 'passed')).length)
+await e.ask('social/setVisibility', e1.id, 'private'); await e.ask('social/setVisibility', ahead.id, 'private')
+ok('its lap hidden: none of the three', !(await told(d, 'beaten')).some(pair) && !(await theRival()) && !(await told(d, 'passed')).length)
 await e.ask('social/setVisibility', e1.id, 'public')
-await turn(cup.id, Date.now() + DAY / 2)
+await turn(cup.id, Date.now() + DAY)   // its last day begins now: whoever was in by then is told
 const [ending] = await told(d, 'ending')
 ok('its last day: where one stands', ending?.challenge.id === cup.id && ending.rank === 2 && ending.of === 2 && ending.who.id === D.id)
 await turn(cup.id, Date.now())

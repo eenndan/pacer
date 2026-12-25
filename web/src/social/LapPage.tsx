@@ -151,7 +151,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
 
   const driver = (
     <div class="lp-driver">
-      <a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{name}</b><span class="note"><Handle of={post} />{!isMine && !post.source && !post.demo ? ' · Sample' : ''}</span></span></a>
+      <a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{name}</b><span class="note"><Handle of={post} />{!import.meta.env.VITE_ONLINE && !isMine && !post.source && !post.demo ? ' · Sample' : ''}</span></span></a>
       <time class="k-meta" dateTime={new Date(post.createdAt).toISOString()} title={day(post.createdAt)}>{ago(post.createdAt)}<Edited at={post.editedAt} /></time>
       {d.who ? <Follow lap profile={d.who} set={(w) => page.set((was) => ({ ...was, who: w }))} /> : null}
     </div>

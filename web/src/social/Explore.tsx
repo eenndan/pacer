@@ -89,7 +89,7 @@ function Drivers() {
   const { who, clubs, challenges } = all.data
   return (
     <>
-      <p class="ex-note"><span class="k-chip tag">Sample drivers</span></p>
+      {import.meta.env.VITE_ONLINE ? null : <p class="ex-note"><span class="k-chip tag">Sample drivers</span></p>}
       {who.length ? <ul class="dcs">{who.map((s) => <DriverCard key={s.profile.user.id} of={s} />)}</ul> : <Empty icon="users" title="You follow everyone here" action={{ label: 'See their laps', href: '#/following' }} />}
       <div class="ex-two">
         <section aria-labelledby="ex-club"><h2 class="k-head" id="ex-club">Clubs<a class="k-btn small" href="#/clubs">All</a></h2><ClubList list={[...clubs].sort((a, b) => Number(!!a.sample) - Number(!!b.sample)).slice(0, 4)} /></section>

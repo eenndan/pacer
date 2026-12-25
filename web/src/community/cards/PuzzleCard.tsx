@@ -78,7 +78,7 @@ export function PuzzleCard(props: OwnProps & { day: number }) {
   const say = (quicker: 'a' | 'b') => { wait(true); guess(p!.id, { quicker }).then(d.set, (e) => toast(lineOf(e), { bad: true })).finally(() => wait(false)) }
   return (
     <article class="fd-card fd-row pzc" tabIndex={-1} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label="Where is the time? Two laps to guess about" aria-busy={!p && !d.error}>
-      <div class="fd-row-head"><h2 class="k-head">Where is the time? <span class="k-chip tag">Sample</span></h2><a href={to.puzzle()} onClick={props.leave}>More</a></div>
+      <div class="fd-row-head"><h2 class="k-head">Where is the time? {import.meta.env.VITE_ONLINE ? null : <span class="k-chip tag">Sample</span>}</h2><a href={to.puzzle()} onClick={props.leave}>More</a></div>
       <div class="pzc-map" data-theme="dark">{p ? <Race p={p} /> : null}{p ? <span class="fd-glass">{p.track.name} · {p.vehicleClass}</span> : null}</div>
       <div class="pzc-say">
         {p?.answer ? <Told p={p} leave={props.leave} /> : (

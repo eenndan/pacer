@@ -89,7 +89,7 @@ function Row(props: { item: Exclude<Between, { kind: 'own' }>; i: number; n: num
     case 'pair': return Pair && <Pair {...props} a={x.a} b={x.b} />
     case 'people': return (
       <article class="fd-card fd-row" {...at} aria-label="Drivers to follow">
-        <div class="fd-row-head"><h2 class="k-head">Rivals to follow <span class="k-chip tag">Sample</span></h2><a href={to.search('')} onClick={props.leave}>See all</a></div>
+        <div class="fd-row-head"><h2 class="k-head">Rivals to follow {import.meta.env.VITE_ONLINE ? null : <span class="k-chip tag">Sample</span>}</h2><a href={to.search('')} onClick={props.leave}>See all</a></div>
         <People people={x.people} />
       </article>
     )

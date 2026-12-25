@@ -127,7 +127,7 @@ function Told(props: { p: Puzzle }) {
   const line = (name: string, x: string, y: string, better: boolean) => <tr key={name}><th scope="row">{name}</th><td>{better ? <b>{x}</b> : x}</td><td>{y}</td></tr>
   return (
     <div class="pz-side">
-      <div class={all ? 'pz-verdict right' : 'pz-verdict'} role="status"><Icon name={all ? 'check' : lap || corner ? 'medal' : 'x'} size={24} /><div><b>{!mine.corner ? `${lap ? 'Right' : 'Not this time'}: lap ${q + 1}` : lap && corner ? 'Both right' : lap ? `Right lap, but it is C${a.corner}` : corner ? 'Right corner, wrong lap' : `Lap ${q + 1}, and C${a.corner}`}</b><p class="k-meta">{mine.corner ? p.guesses!.right : p.guesses!.quicker} of {p.guesses!.of} {mine.corner ? 'got both' : `said lap ${q + 1}`} · <span class="k-tag">Sample drivers</span></p></div></div>
+      <div class={all ? 'pz-verdict right' : 'pz-verdict'} role="status"><Icon name={all ? 'check' : lap || corner ? 'medal' : 'x'} size={24} /><div><b>{!mine.corner ? `${lap ? 'Right' : 'Not this time'}: lap ${q + 1}` : lap && corner ? 'Both right' : lap ? `Right lap, but it is C${a.corner}` : corner ? 'Right corner, wrong lap' : `Lap ${q + 1}, and C${a.corner}`}</b><p class="k-meta">{mine.corner ? p.guesses!.right : p.guesses!.quicker} of {p.guesses!.of} {mine.corner ? 'got both' : `said lap ${q + 1}`}{import.meta.env.VITE_ONLINE ? null : <> · <span class="k-tag">Sample drivers</span></>}</p></div></div>
       <section aria-label="The answer">
         <h2>Lap {q + 1} is {(a.totalMs! / 1000).toFixed(3)} s quicker</h2>
         <ul class="pz-gains">

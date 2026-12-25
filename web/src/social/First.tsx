@@ -25,7 +25,7 @@ export function First(props: { title: string; line: string; bare?: boolean; /** 
   useEffect(() => { if (!props.also) void import('./taste').then((m) => m.two()).then((p) => { if (p) set(to.compare(p[0].id, p[1].id)) }).catch(() => {}) }, [])
   return (
     <div class={`fst ${props.bare ? 'bare' : ''}`} data-theme={props.bare ? undefined : 'dark'}>
-      {props.bare ? null : <>{props.duo ? <Two /> : <Dusk />}<span class="k-chip tag fst-tag">Sample</span></>}
+      {props.bare ? null : <>{props.duo ? <Two /> : <Dusk />}{import.meta.env.VITE_ONLINE ? null : <span class="k-chip tag fst-tag">Sample</span>}</>}
       <div class="fst-in">
         <p class="fst-title">{props.title}</p>
         <p class="fst-line">{props.line}</p>

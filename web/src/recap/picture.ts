@@ -63,7 +63,7 @@ export function paintRecap(c: Ctx, h: number, t: Tale, card: CardKind): void {
     under(t.next && t.near ? `${t.near.user.name} is ${(-t.next.ms / 1000).toFixed(2)} s quicker there` : t.near ? SPREAD : alone(t).line)
     if (b) { const line = t.near?.face?.laps[0] ?? b.line, at = track(c, line, { x: M + 20, y: top + 320, w: most - 40, h: foot - top - 400 }, t.next ? (f) => (f >= t.next!.from && f <= t.next!.to ? '#ffb21e' : '#55555f') : undefined); if (t.next) { const [x, y] = at((t.next.from + t.next.to) / 2); chip(c, `C${t.next.corner}`, x, y - 34, '#ffb21e', BG, 46, 'center') } }
   }
-  if (t.sample || t.near?.post) say(c, 'Sample drivers', W / 2, h - (tall ? 236 : 24), { px: 24, weight: 600, align: 'center', ink: '#8b8b96', track: 0 })
+  if (!import.meta.env.VITE_ONLINE && (t.sample || t.near?.post)) say(c, 'Sample drivers', W / 2, h - (tall ? 236 : 24), { px: 24, weight: 600, align: 'center', ink: '#8b8b96', track: 0 })
 }
 /** The big numbers of a month or a season; what there was none of is left out. */
 export function numbers(t: Tale): [number | string, string][] {

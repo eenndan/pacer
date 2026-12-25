@@ -58,7 +58,7 @@ export default function SessionPage(props: { id: string }) {
       <header class="ses-head">
         <div class="lp-driver"><a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{post.author.name}</b><Handle of={post} /></span></a><time class="k-meta" dateTime={new Date(post.createdAt).toISOString()} title={day(post.createdAt)}>{ago(post.createdAt)}</time></div>
         <h1 tabIndex={-1}>{plural(n, 'lap')} at <a href={to.track(post.track.id)}>{post.track.name}</a></h1>
-        <p class="k-meta">{post.vehicleClass} · {post.conditions}{!isMine && !post.source ? <> <span class="k-chip tag">Sample</span></> : null} <FromFile post={post} /></p>
+        <p class="k-meta">{post.vehicleClass} · {post.conditions}{!import.meta.env.VITE_ONLINE && !isMine && !post.source ? <> <span class="k-chip tag">Sample</span></> : null} <FromFile post={post} /></p>
         {post.caption ? <p class="k-body"><Words text={post.caption} mentions={post.mentions} /></p> : null}
         <Counts in={page.data!.counts} />
       </header>
