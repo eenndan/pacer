@@ -4,8 +4,7 @@
 // one), and never against a lap that whoever reads the caption may not see.
 
 import { kmh, lapTime, U } from '../app/format'
-import type { Conditions, LapPost, LapTrace, Track, VehicleClass, Visibility } from './contracts'
-import { trackLike } from './sameTrack'
+import type { Conditions, LapPost, VehicleClass, Visibility } from './contracts'
 import { LEVEL_MS } from './strive'
 
 const WIDTH: Record<Visibility, number> = { private: 0, followers: 1, public: 2 }
@@ -14,9 +13,7 @@ export const audience = (setting: Visibility, last?: Visibility): Visibility => 
 
 export const newest = (laps: readonly LapPost[]): LapPost | undefined => laps.reduce<LapPost | undefined>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), undefined)
 
-/** The track that has this lap's line, from the same start and the same way round, whatever it is called. */
-export const trackOfLine = (t: LapTrace, all: readonly Track[]): Track | undefined =>
-  trackLike({ name: '', lengthM: t.lengthM, outline: t.x.slice(0, -1).map((x, i) => [x, t.y[i]!]) }, all)
+export { trackOfLine } from './sameTrack'
 
 export interface Said { lapTimeS: number; maxSpeed: number; /** How many laps go with it; 0: it goes alone. */ laps: number; vehicleClass: VehicleClass; conditions: Conditions; visibility: Visibility }
 /** `mine`: my laps at the track; `from`: the recording each was shared from, where it is known; `here`: the open one. */

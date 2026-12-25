@@ -2,7 +2,7 @@
 // the point is read from GPS. Over the page, with films of its own that go once their pictures are taken: the player stays where it is. A chunk of its own.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { U, kmh } from '../app/format'
-import { sampleLap } from '../cards/duoFilm'
+import { sampleLap } from './storeLaps'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
 import { colours } from '../kit/theme'

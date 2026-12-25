@@ -22,6 +22,7 @@ export const COMMUNITY = {
 export const MORE = {
   account: { state: 'reads', sendCode: 'writes', enterCode: 'writes', passkeyOptions: 'writes', addPasskey: 'writes', passkeyChallenge: 'writes', enterPasskey: 'writes', passkeys: 'reads', removePasskey: 'writes', sessions: 'reads', endSession: 'writes', takeOut: 'reads', close: 'writes' },
   circle: { reader: 'reads', lapsOf: 'reads', lapsAt: 'reads', badges: 'reads' },
+  clubs: { days: 'reads', planDay: 'writes', notes: 'reads', pinNote: 'writes', drop: 'writes', corner: 'reads', chooseCorner: 'writes', cover: 'reads', setCover: 'writes' },
   kept: { since: 'reads', put: 'writes' },
   undo: { unsend: 'writes', resend: 'writes', removeReview: 'writes', restoreReview: 'writes' },
   staff: { reports: 'reads', decide: 'writes', hide: 'writes', ban: 'writes' },

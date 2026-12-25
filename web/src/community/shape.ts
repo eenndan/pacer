@@ -2,7 +2,8 @@
 // names here, each field held to its range, as social/backupCheck.ts does for the laps: one of another shape would stop every page that lists it,
 // at every start. A new collection, or a new field of one, belongs here too; scripts/contract/backup_check.ts looks for the collections. Pure, no DOM.
 import { EXCHANGE_ID, MORE_MAX, TURN_ID } from '../friends/exchange'
-import { drawingOf, markOf, personOf, NOTE_MAX, TITLE_MAX, WORDS_MAX } from '../friends/letter'
+import { drawingOf } from '../compare/drawing'
+import { markOf, personOf, NOTE_MAX, TITLE_MAX, WORDS_MAX } from '../friends/letter'
 import { keyOf, meetOf } from '../clubs/rules'
 import { CONDITIONS, CORNERS_MAX, VEHICLE_CLASSES, VISIBILITIES } from '../social/contracts'
 import { plainText } from '../social/outside'

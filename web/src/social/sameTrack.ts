@@ -1,7 +1,7 @@
 // Which track here a lap from a file was driven on (WEB-115): by the shape of its outline, never by its name alone. Part of
 // lapFile.ts's chunk, on its own so that check.mjs can hold it to every sample track.
 
-import type { Track } from './contracts'
+import type { LapTrace, Track } from './contracts'
 
 const POINTS = 64
 type Shape = Pick<Track, 'name' | 'lengthM' | 'outline'>
@@ -24,3 +24,6 @@ export function trackLike<T extends Shape>(t: Shape, all: readonly T[]): T | und
   const same = all.filter((k) => Math.abs(k.lengthM / t.lengthM - 1) < 0.03 && apart(k, t) < 10 + 0.003 * t.lengthM)
   return same.find((k) => k.name.toLowerCase() === t.name.toLowerCase()) ?? same[0]
 }
+/** The track that has this lap's line, from the same start and the same way round, whatever it is called. */
+export const trackOfLine = (t: LapTrace, all: readonly Track[]): Track | undefined =>
+  trackLike({ name: '', lengthM: t.lengthM, outline: t.x.slice(0, -1).map((x, i) => [x, t.y[i]!]) }, all)

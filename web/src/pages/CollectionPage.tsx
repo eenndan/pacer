@@ -1,6 +1,6 @@
 // A collection (WEB-216; community.md §4.10): laps under a name, each with its owner's note. Any two to four of one track open side by side.
 import { useState } from 'preact/hooks'
-import { openSend } from '../community/actions'
+import { openSend } from '../community/send'
 import { collect, collectionOf, COLLECTIONS } from '../community/api/collections'
 import type { Collection } from '../community/types'
 import { Shot } from '../community/Shot'
