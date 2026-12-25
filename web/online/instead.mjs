@@ -73,6 +73,8 @@ export const WORDS = [
   ['social/ui.tsx', "  if (e instanceof SocialError && e.code === 'signed-out') location.hash = '#/me'\n", ''],
   ['social/Card.tsx', "{ label: 'Set up', run:", "{ label: 'Sign in', run:"],
 ]
+/** A label that src/ leaves out by itself when VITE_ONLINE is set (SRV-10) needs nothing here: these may be gone. */
+const GONE = /ample/
 const HEAD = 'Your video never leaves this device.', HEAD_HERE = 'Your recordings stay on your device.'
 
 /** @returns {import('vite').Plugin} */
@@ -88,6 +90,7 @@ export function words(web) {
       if (!all || id.includes('?')) return null
       let s = code
       for (const [, from, to, n = 1] of all) {
+        if (GONE.test(from) && !s.includes(from)) continue
         if (s.split(from).length !== n + 1) { missing.push(`src/${file}: ${from.slice(0, 90)}`); continue }
         s = s.split(from).join(to)
       }
