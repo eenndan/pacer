@@ -14,8 +14,9 @@ committed. This file is the tracked record. Three rules:
 On 2026-09-28 the owner said "implement the plan … don't ask me questions, run until done". So no
 ruling below was put to him: every default applied that day, not after the week the plan allowed.
 
-**The ids this page cites.** RUL-n, WEB-1 to WEB-9 and S1-S6 are defined on this page (WEB-10
-upward are the work packages of [WEB-PLAN.md](WEB-PLAN.md); a default a package applied is
+**The ids this page cites.** RUL-n, WEB-1 to WEB-9, SRV-n (the local server; in
+[BACKEND-PLAN.md](BACKEND-PLAN.md) the same letters number its work packages) and S1-S6 are defined
+on this page (WEB-10 upward are the work packages of [WEB-PLAN.md](WEB-PLAN.md); a default a package applied is
 WEB-n.k, the k-th of package WEB-n, so it never takes a package's number), and Cn is a corner as the
 app numbers it, in track order. The others are kept so a row can be traced to where it came from,
 and they name items in the maintainers' private notes, which are not in this repository:
