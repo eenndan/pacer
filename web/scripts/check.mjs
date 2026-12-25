@@ -17,6 +17,7 @@ const CHECKS = {
   truth: [tsx, 'src/compare/part_check.ts'],
   inside: [tsx, 'src/compare/inside_check.ts'],
   road: [tsx, 'src/compare/roadCheck.ts'],
+  same: [tsx, 'src/social/road_check.ts'],
   strays: [tsx, 'src/compare/stray_check.ts'],
   plain: [tsx, 'src/compare/plain_check.ts'],
   says: [tsx, 'src/app/says_check.ts'],

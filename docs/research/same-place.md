@@ -63,3 +63,44 @@ what the poster's page says.
 The laps begin and end where they were timed, and the drift moves the line as it moves every other place. So the gap starts at 0, ends at the measured difference, and goes by
 the drift-free place in between; what the two crossings of the line are off by lies in the first stretch and the last, line to first corner and last corner to line. Those two keep the
 wide limit of the lap's own time. For laps of one recording the stretches and corners between them are known to 0.2 s (0.3 s in a slow corner) and are told from there.
+
+## Whether two laps are of one road at all (SRV-55)
+
+Before two laps are laid beside each other, their shapes say whether they are of one track, one layout and one start line (`web/src/social/oneRoad.ts`, `sameTrack.ts`, `layouts.ts`). Until
+SRV-55 that was: as long as each other within 3 %, and within some 13 m at equal shares of the length. A drift of GPS puts metres into a lap and takes them out again, and everything after is then
+held against another place. Now the two are walked together. What sets them apart is split into what changes over hundreds of metres, the receiver, and what leaves and comes back
+within a corner or two, the road; the more there is of the first, the more of the second is let pass.
+
+The same recording as above: every pair of its 52 valid laps, 1326, all of one road. 43 of them are clean, 903 pairs.
+
+| Refused | before | after | of the clean laps' pairs |
+|---|---|---|---|
+| as measured, as if of two people | 385 (29 %) | 116 (9 %) | 191 to 23 |
+| with the drift taken out, as laps carry it now | 329 (25 %) | 22 (2 %) | 182 to 0 |
+| said to be of one track by both | 0 | 0, drift out | 0 to 0 |
+| known to be of one recording | not asked | 0 | not asked, 0 |
+
+- Of the 385, 197 were of another length only, 79 only too far apart at equal shares, 108 both, and one was refused in one order of the two alone. None was a wide line and none a joined
+  lap: all 52 lie within 9 m of the best one, and within 4 m once the drift is out.
+- What is still refused with the drift out is one lap, not a clean one, against 22 others: GPS had some 8 m of it wrong for 30 m of road, too quickly for a drift. As measured, four such laps
+  are in most of the 116.
+
+Made-up laps, where the road is known (`tsx web/src/social/road_check.ts all`): told as of one road, of 90 pairs, by drift.
+
+| Drift, at the most | 0 to 4 m | 8 m | 12 m | 16 m |
+|---|---|---|---|---|
+| before | 89 to 90 | 81 | 54 | 22 |
+| after, drift not known | 90 | 89 | 87 | 81 |
+| after, drift known | 90 | 90 | 90 | 90 |
+
+And told as of another road:
+
+| Another road | no drift, before | after | 8 m of drift, before | after | after, drift known |
+|---|---|---|---|---|---|
+| a chicane 14 m to the side | 0 of 144 | 138 | 21 | 42 | 135 |
+| a chicane 20 m to the side | 30 of 144 | 144 | 51 | 119 | 144 |
+| a corner 25 m sooner | 48 of 48 | 48 | 46 | 44 | 48 |
+| most of the road shared, the rest elsewhere | 144 of 144 | 144 | 144 | 144 | 144 |
+| the other way round | 48 of 48 | 48 | 48 | 48 | 48 |
+
+By 8 m of drift that nobody knows, a chicane 14 m to the side cannot be told from the receiver, and is let pass. A start line within some 26 m of another counts as the same.

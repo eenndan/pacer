@@ -17,6 +17,7 @@ function names(m: [number, string][]): string {
 export function warnTip(n: number, s: Session): string {
   const w = s.stats?.cellTip?.warn.find((x) => x[0] === n)
   if (!w) return DROPOUT
+  if (typeof w[1] === 'number' && s.drifted?.includes(n)) return `GPS drifted by up to ${pyFixed(w[1], 0)} m in lap ${n}: the kart drove the road of your other laps, but its time is in doubt, so it is kept out of the bests.`
   if (typeof w[1] === 'number') return `Lap ${n} left the line your other laps drive by ${pyFixed(w[1], 0)} m, so it is kept out of the bests.`
   return `Lap ${n} was timed across ${w[2] ? 'a chapter that could not be read' : 'a missing chapter'} (${names(w[1])}), so its ` +
     'time is wrong and it is kept out of the bests.'

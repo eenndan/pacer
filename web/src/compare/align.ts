@@ -11,19 +11,12 @@ import { interp } from '../analysis/lag'
 import type { LapTelemetry, LapTrace, Track } from '../social/contracts'
 import { warped } from '../social/maths'
 import { apart } from '../social/sameTrack'
+export { driftless } from '../social/sameTrack'
 import type { Aligned } from './types'
 
 export const traceOf = (l: LapTrace): Trace => {
   const n = l.t.length
   return { x: Float64Array.from(l.x), y: Float64Array.from(l.y), d: Float64Array.from({ length: n }, (_, i) => (l.lengthM * i) / (n - 1)) }
-}
-
-/** SRV-40: the lap where the kart was, less the drift that came with it (LapTrace.drift). */
-export function driftless<T extends LapTrace>(l: T): T {
-  const { drift: d } = l
-  if (!d) return l
-  const last = l.t.length - 1, m = d.length / 2 - 1, less = (v: readonly number[], c: 0 | 1) => v.map((p, i) => { const u = (i * m) / last, k = Math.min(m - 1, Math.floor(u)), a = d[2 * k + c]!; return p - (a + (u - k) * (d[2 * k + 2 + c]! - a)) / 10 })
-  return { ...l, x: less(l.x, 0), y: less(l.y, 1), drift: undefined }
 }
 
 type Line = Track['outline']
