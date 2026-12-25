@@ -1747,7 +1747,7 @@ const WALKS = {
   'logger-film': async ({ page, go, on, step }) => {
     const dir = mkdtempSync(join(tmpdir(), 'pacer-film-')), log = join(dir, 'friday.vbo'), film = join(dir, 'helmet.mp4'), blank = join(dir, 'blank.mp4')
     const make = (...a) => execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'src/demux/logger_synth.ts'), ...a], { stdio: 'pipe' })
-    const open = async (...files) => { await go('#/analyse'); await page.locator('input[type=file]').first().setInputFiles(files) }
+    const open = async (...files) => { await go('#/analyse'); await page.reload(); await page.locator('#file').setInputFiles(files) }
     const row = (n) => page.locator('.laps tbody tr[id]').nth(n - 1).click({ position: { x: 20, y: 20 } })
     const shows = (want, why) => until(page, (w) => (document.querySelector('.slot-video video') ? 'film' : document.querySelector('.slot-video [data-novideo]') ? 'drawn' : '') === w, why, want)
     try {
@@ -1776,7 +1776,11 @@ const WALKS = {
       step('kept')
       await page.waitForTimeout(1500)
       await open(log, film)
-      await on('button', 'Line up').waitFor({ timeout: 40_000 })
+      await on('button', 'Line up').click({ timeout: 40_000 })
+      await sheet.getByRole('button', { name: 'Remove video' }).click()
+      await on('button', 'Add video').waitFor()
+      await page.waitForTimeout(1500)
+      await until(page, async () => { const db = await new Promise((ok, no) => { const r = indexedDB.open('pacer'); r.onsuccess = () => ok(r.result); r.onerror = no }); return await new Promise((ok) => { const q = db.transaction('sessions').objectStore('sessions').getAll(); q.onsuccess = () => ok(q.result.some((r) => r.name === 'friday.vbo' && r.chapters.length === 1 && !r.film)) }) }, 'the film taken off is still in the record')
       step('no stamp: asked')
       await open(log, blank)
       await sheet.waitFor({ timeout: 40_000 })

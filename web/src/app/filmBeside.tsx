@@ -10,7 +10,7 @@ import { groupRecordings } from '../demux/chapters'
 import { parseMoov, readMoov, videoInfo } from '../demux/mp4'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
-import { homeOf, listSessions, refsOf, wholeOf } from '../store/sessions'
+import { dropFilm, homeOf, listSessions, refsOf, wholeOf } from '../store/sessions'
 import { lapTime } from './format'
 import { keepNow } from './boot'
 import { store } from './store'
@@ -53,7 +53,7 @@ function takeOff(s: Session): void {
   if (!log || store.get().session !== s) return
   s.raw = bare(s.raw)
   store.set({ files: [log], video: [], refLapN: null, cross: false })
-  keepNow(s)
+  void dropFilm(s.key, log).catch((e) => console.warn('[film] still in the record:', e)).then(() => keepNow(s))
 }
 
 /** The one of several films that belongs: that whose clock lies most within the log, else the longest. */
@@ -136,7 +136,7 @@ function shows(s: Session, at: number, len: number): string {
 
 function LineUp({ s, parts, at, close }: { s: Session; parts: Part[]; at: number | null; close: () => void }) {
   const off = movesOff(s), laps = s.laps.filter((l) => l.valid)
-  const [by, setBy] = useState<'off' | 'line'>(off !== null ? 'off' : 'line'), [n, setN] = useState((s.laps.find((l) => l.n === store.get().selectedLapN && l.valid) ?? laps[0])?.n ?? 0)
+  const [by, setBy] = useState<'off' | 'line'>(off !== null ? 'off' : 'line'), [n, setN] = useState(((at !== null && laps.find((l) => l.n === store.get().selectedLapN)) || laps[0])?.n ?? 0)   // nothing known yet: the first one, soonest found
   const starts = parts.map((_, k) => parts.slice(0, k).reduce((a, p) => a + p.len, 0)), len = parts.reduce((a, p) => a + p.len, 0)
   const moment = by === 'off' && off !== null ? off : s.laps.find((l) => l.n === n)?.startMediaT ?? 0
   const [t, setT] = useState(0), [playing, setPlaying] = useState(false), [bad, setBad] = useState(''), video = useRef<HTMLVideoElement>(null), k = useRef(-1), urls = useRef<string[]>([])

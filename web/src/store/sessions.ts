@@ -248,6 +248,10 @@ export async function remember(
   return kept
 }
 
+/** SRV-41: the film beside a log was taken off: without this its record, which has more files than the log alone, would stay as it was. */
+export const dropFilm = (key: string, log: ChapterFile): Promise<void> => change(['sessions'], [['sessions', null]], (all: SessionRecord[]) =>
+  all.filter((r) => r.id === sessionId(key, log.file) && r.film).map(({ film: _, ...r }): Write => ({ store: 'sessions', put: { ...r, chapters: r.chapters.slice(0, 1) } })))
+
 /** What the user set on an open recording, into its record, and the Session with it into the cache, so that a reopen shows both
  *  with no work. Nothing for an unkept session, nor for one another tab took out meanwhile (WEB-134). */
 async function saveSet(session: Session, chapters: ChapterFile[], set: (was: SessionRecord) => Partial<SessionRecord>): Promise<{ id: string; date: number } | void> {
