@@ -355,6 +355,8 @@ const WALKS = {
       step(`lap ${i + 1}`)
       if (i) await page.keyboard.press('ArrowDown')
       await until(page, (ids) => { const a = document.querySelector('.w-item:not([inert])'), v = a?.querySelector('video.seen'); return a && !ids.includes(a.dataset.id) && v && !v.paused && v.currentTime > 0.5 }, 'its film does not play', seen.map((x) => x.id), 100_000)
+        // Which kind of standing still it was: the wrong lap, no film, one that is paused, or one with nothing at its place (WEB-350).
+        .catch(async (e) => { throw new Error(`${e.message}; ${JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.w-item')].map((a) => ({ id: a.dataset.id, here: !a.inert, films: [...a.querySelectorAll('video')].map((v) => ({ shown: v.className, t: v.currentTime, paused: v.paused, seeking: v.seeking, ready: v.readyState, there: Array.from({ length: v.buffered.length }, (_, i) => [v.buffered.start(i), v.buffered.end(i)]) })) }))))}`) })
       seen.push(await now())
       await new Promise((ok) => setTimeout(ok, 700))
     }
