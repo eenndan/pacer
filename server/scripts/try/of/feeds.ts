@@ -7,18 +7,17 @@ import { as, done, ok } from '../../client.mjs'
 
 type Me = { ask: (path: string, ...a: unknown[]) => Promise<any>; fails: (code: string, path: string, ...a: unknown[]) => Promise<boolean> }   // eslint-disable-line @typescript-eslint/no-explicit-any
 const [amy, bob, cat, dan, eve, nobody]: Me[] = await Promise.all([as('feeds_amy'), as('feeds_bob'), as('feeds_cat'), as('feeds_dan'), as('feeds_eve'), as()]) as Me[]
-// Others try things on the same store meanwhile: what came since is left out.
-const start = Date.now()
+// Others try things on the same store meanwhile, on laps of their own: compared are the sample's.
+const samples = (l: LapPost[]): LapPost[] => l.filter((p) => /^s\d+$/.test(p.id))
 const every = async (who: Me, path = 'social/feed', ...a: unknown[]): Promise<LapPost[]> => { const out: LapPost[] = []; let at: string | null = null; do { const p = await who.ask(path, ...(path === 'social/feed' ? [at, ...a] : [...a, at])); out.push(...p.items); at = p.next } while (at); return out }
-const all = async (...a: Parameters<typeof every>): Promise<LapPost[]> => (await every(...a)).filter((p) => p.createdAt < start)
+const all = async (...a: Parameters<typeof every>): Promise<LapPost[]> => samples(await every(...a))
 /** Of the whole store: asked again while others change it in between. */
-const settles = async (what: string, f: () => Promise<[unknown, unknown]>): Promise<void> => { let r = await f(); for (let i = 0; i < 12 && !isDeepStrictEqual(...r); i++) { await new Promise((go) => setTimeout(go, 700)); r = await f() } same(what, ...r) }
+const settles = async (what: string, f: () => Promise<[unknown, unknown]>): Promise<void> => { let r = await f(); for (let i = 0; i < 40 && !isDeepStrictEqual(...r); i++) { await new Promise((go) => setTimeout(go, 700)); r = await f() } same(what, ...r) }
 const same = (what: string, a: unknown, b: unknown): void => { const is = isDeepStrictEqual(a, b); ok(what, is); if (!is) console.log(JSON.stringify(a).slice(0, 500), '\n', JSON.stringify(b).slice(0, 500)) }
 const ids = (l: readonly LapPost[]): unknown[] => l.map((p) => [p.id, p.offRecord])
 
 // ---- Home
-// Of the sample's: other parts try on laps of their own.
-const laps = await all(amy), ours = laps.filter((p) => /^s\d+$/.test(p.id)), lap = ours[3]!
+const laps = await all(amy), ours = laps, lap = ours[3]!
 for (const q of [{ sort: 'pace' }, { trackId: lap.track.id }, { vehicleClass: lap.vehicleClass, conditions: lap.conditions }, { since: laps[20]!.createdAt }, { video: true }, { sort: 'pace', trackId: lap.track.id, conditions: 'Dry' }, { sort: 'pace', vehicleClass: lap.vehicleClass, since: laps[40]!.createdAt }] as FeedQuery[])
   same(`the feed by ${JSON.stringify(q)}`, ids(await all(amy, 'social/feed', q)), ids(feedOf(laps, q)))
 ok('nobody followed, nothing there; signed out neither', !(await all(cat, 'social/feed', { scope: 'following' })).length && !(await all(nobody, 'social/feed', { scope: 'following' })).length)
@@ -70,7 +69,7 @@ ok('Explore: never who saves, nor under three', page.studied.every((x) => x.save
 // ---- with people one follows, muted and blocked; whatever is on the tracks' own pages is all a reader sees, the muted too
 const by = [...new Map(ours.map((p) => [p.author.id, p.author])).values()], [liked, muted, blocked] = [lap.author, by.find((u) => u.id !== lap.author.id && laps.some((p) => p.author.id === u.id && p.honour?.kind === 'record'))!, by.findLast((u) => laps.some((p) => p.author.id === u.id && p.honour?.kind === 'record' && p.honour.stands))!]
 await eve.ask('social/follow', liked.handle); await eve.ask('social/mute', muted.handle); await eve.ask('social/block', blocked.handle)
-const there = async (): Promise<LapPost[]> => (await Promise.all((await eve.ask('social/tracks') as Track[]).map((t) => every(eve, 'social/trackLaps', t.id)))).flat(), theirs2 = (await there()).filter((p) => p.createdAt < start), quiet = (id: string) => id === muted.id, friend = (p: LapPost) => p.author.id === liked.id
+const there = async (): Promise<LapPost[]> => (await Promise.all((await eve.ask('social/tracks') as Track[]).map((t) => every(eve, 'social/trackLaps', t.id)))).flat(), theirs2 = samples(await there()), quiet = (id: string) => id === muted.id, friend = (p: LapPost) => p.author.id === liked.id
 ok('a blocked driver has no lap here, a muted one has', !theirs2.some((p) => p.author.id === blocked.id) && theirs2.some((p) => quiet(p.author.id)))
 for (const q of [{}, { sort: 'pace' }, { conditions: 'Dry' }] as FeedQuery[]) {
   const is = feedOf(theirs2, q).filter((p) => !quiet(p.author.id))
