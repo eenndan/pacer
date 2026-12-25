@@ -1,3 +1,4 @@
 .off-line { position: fixed; z-index: 9; left: calc(var(--rail) + (100% - var(--rail)) / 2); bottom: calc(var(--bar-b) + 8px); translate: -50% 0; width: max-content; max-width: calc(100% - var(--rail) - 32px); min-height: 32px; padding: 6px 14px; border: 1px solid var(--hair-2); border-radius: var(--r-full); background: var(--sf2); color: var(--fg-2); font: 500 13px/18px var(--font); box-shadow: var(--e2); }
 @media (hover: hover) { .off-line:hover { color: var(--fg); } }
 .soc-wait > img ~ div { text-shadow: 0 0 2px #000, 0 1px 10px #000; } /* what became of a video is read over its own picture */
+body:has(.ms-say) .off-line { z-index: 21; bottom: 84px; } /* over the field of a conversation, not on it */

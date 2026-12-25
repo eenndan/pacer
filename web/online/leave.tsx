@@ -1,4 +1,4 @@
-// Taking everything out and closing the account: in Settings, and for somebody staff has shut out, who may do these two and nothing else.
+// Taking everything out and closing the account: in Settings, and for somebody staff has shut out or who did not accept a new version of the texts, who may do these two and nothing else.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
@@ -45,19 +45,20 @@ export function Close(props: { me: User; shut: () => void; /** Staff had shut it
   )
 }
 
-/** Who has just shown that a shut account is theirs. */
-export function Shut(props: { user: User }) {
-  const { user } = props, [closing, go] = useState(false), [busy, set] = useState(false), [said, say] = useState<string | null>(null), [error, wrong] = useState<string | null>(null)
-  if (closing) return <Close me={user} banned shut={() => void clean('#/')} />
+/** Who has just shown that a shut account is theirs. `again`: it is shut only for not accepting the texts, and this leads back to them. */
+export function Shut(props: { user: User; again?: (() => Promise<void>) | false }) {
+  const { user, again } = props, [closing, go] = useState(false), [busy, set] = useState(false), [said, say] = useState<string | null>(null), [error, wrong] = useState<string | null>(null)
+  if (closing) return <Close me={user} banned={!again} shut={() => void clean('#/')} />
   const take = async () => { set(true); wrong(null); try { say(await save(user.handle)) } catch (e) { wrong(lineOf(e)) } finally { set(false) } }
   return (
     <div class="si">
-      <h3>This account is shut</h3>
-      <p class="k-meta">Our staff closed @{user.handle}. You can still save what is yours, or delete the account.</p>
+      <h3>{again ? 'Not accepted' : 'This account is shut'}</h3>
+      <p class="k-meta">{again ? `Without the new terms @${user.handle} can't be used. It stays as it is. You can save what is yours, or delete the account.` : `Our staff closed @${user.handle}. You can still save what is yours, or delete the account.`}</p>
       {error ? <p class="si-err" role="alert">{error}</p> : null}
       {said ? <p class="k-meta" role="status">{said}</p> : null}
       <button type="button" class="k-btn primary big wide" disabled={busy} onClick={() => void take()}>{busy ? 'Getting it…' : 'Take everything out'}</button>
       <button type="button" class="k-btn big wide danger" disabled={busy} onClick={() => go(true)}>Close the account…</button>
+      {again ? <button type="button" class="k-btn big wide" disabled={busy} onClick={() => { set(true); wrong(null); again().catch((e: unknown) => { wrong(lineOf(e)); set(false) }) }}>Sign in again</button> : null}
     </div>
   )
 }

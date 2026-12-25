@@ -1,15 +1,31 @@
 // One quiet line while the server cannot be reached (SRV-11), and the look whether it can again.
+import { useEffect, useRef } from 'preact/hooks'
 import './offline.css'
 
 let out = false, bar: HTMLElement | null = null, timer = 0, wait = 0
 const heard = new Set<() => void>()
 /** Runs `f` once the server answers again. */
 export function whenBack(f: () => void): void { if (out) heard.add(f); else setTimeout(f, 0) }
+/** What did not load for want of a line is asked for again by itself (instead.mjs: Failed, Empty). A refusal by the server is not. */
+export function useBack(f: (() => void) | undefined): void {
+  const now = useRef(f)
+  now.current = f
+  useEffect(() => { if (!out || !f) return; const again = () => now.current?.(); heard.add(again); return () => void heard.delete(again) }, [!f])
+}
 export const isOut = (): boolean => out
 
-const words = (): string => (navigator.onLine ? "The server doesn't answer. You see what was here last" : "You're offline. You see what was here last")
+/** Something on the page came out of this browser. */
+let old = false, slow = 0
+export const fromHere = (): void => { if (old) return; old = true; if (bar?.isConnected) bar.textContent = words() }
+const words = (): string => (!out ? 'The server is slow. Still waiting' : `${navigator.onLine ? "The server doesn't answer" : "You're offline"}${old ? '. What you see may be old' : ''}`)
+/** From a question's start to the answer's: how long is too long to say nothing. */
+export function waiting(): () => void {
+  let on = false
+  const t = setTimeout(() => { on = true; if (++slow === 1) draw() }, 7000)
+  return () => { clearTimeout(t); if (on && !--slow) draw() }
+}
 function draw(): void {
-  if (!out) return void bar?.remove()
+  if (!out && !slow) return void bar?.remove()
   bar ??= Object.assign(document.createElement('button'), { type: 'button', className: 'off-line', title: 'Hide this line' })
   bar.setAttribute('role', 'status')
   bar.textContent = words()
@@ -20,6 +36,7 @@ function draw(): void {
 export function reached(yes: boolean): void {
   if (yes === !out) return
   out = !yes
+  if (yes) { old = false; pictures() }
   draw()
   if (yes) { clearTimeout(timer); const run = [...heard]; heard.clear(); for (const f of run) f() } else { wait = 4000; look() }
 }
@@ -36,3 +53,11 @@ async function probe(): Promise<void> {
 }
 addEventListener('online', () => { if (out) { wait = 1000; void probe() } })
 addEventListener('offline', () => reached(false))
+
+// A picture that did not come leaves no torn sign, and comes with the line.
+const torn = new Set<HTMLImageElement>()
+addEventListener('error', (e) => { const i = e.target; if (i instanceof HTMLImageElement && i.src.startsWith(`${location.origin}/media/`)) { i.style.visibility = 'hidden'; torn.add(i) } }, true)
+function pictures(): void {
+  for (const i of torn) if (i.isConnected) { i.onload = () => { i.style.visibility = '' }; i.src = i.src }
+  torn.clear()
+}

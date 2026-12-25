@@ -1,6 +1,6 @@
 // What the review (SRV-12) left to be decided and then was: somebody shut out by staff, passkeys, a group that was left, a long leaderboard, five gigabytes.
 import { request } from 'node:http'
-import { BASE, as, done, ok } from '../client.mjs'
+import { BASE, as, asNobody, done, ok } from '../client.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api`, uuid = (await (await fetch(`${at}/d1/database`)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql.slice(0, 200)}: ${a.errors[0].message}`); return a.result[0].results.rows }
@@ -25,15 +25,8 @@ const st = await bad.ask(`${A}state`)
 ok('shut out: an old session is nobody’s', st.me === null && !st.shut && await bad.fails('signed-out', `${A}takeOut`) && await bad.fails('signed-out', `${A}close`, h[0]))
 const back = await as(), r = await enter(back), now = await back.ask(`${A}state`)
 ok('who shows that it is theirs is told so, and is signed in as nobody', r.fresh === false && now.me === null && now.shut?.handle === h[0] && (await back.ask('social/me')) === null)
-const src = (await import('node:fs')).readFileSync(new URL('../../src/methods.ts', import.meta.url), 'utf8').replace(/ as const/g, '').replace(/export const (\w+)/g, 'out.$1'), out = {}
-new Function('out', src)(out)
-const all = [...Object.entries(out.SOCIAL).map(([m, k]) => [`social/${m}`, k]), ...[['community', out.COMMUNITY], ['more', out.MORE]].flatMap(([k, g]) => Object.entries(g).flatMap(([a, t]) => Object.entries(t).map(([m, how]) => [`${k}/${a}/${m}`, how])))]
-const MAY = new Set(['takeOut', 'close', 'sendCode', 'enterCode', 'enterPasskey', 'passkeyChallenge', 'local', 'outbox', 'state'].map((m) => A + m).concat('social/signOut')), nobody = await as(), odd = []
-// Others write meanwhile, so an answer may move between the two that ask: one that is really another stays so, however often it is asked for.
-const alike = async (p) => { for (let n = 0; n < 4; n++) { const [x, y] = await Promise.all([back.raw(p, lap.id), nobody.raw(p, lap.id)]); if (JSON.stringify(x) === JSON.stringify(y)) return true } return false }
-for (const [p] of all) if (!MAY.has(p) && !(await alike(p))) odd.push(p)
-if (odd.length) console.log(`     ${odd.join(' ')}`)
-ok(`every other question (${all.length - MAY.size}) is answered as to somebody signed out`, !odd.length)
+const { odd, of: every } = await asNobody(back, lap.id)
+ok(`every other question (${every}) is answered as to somebody signed out`, !odd.length)
 const line = (who) => new Promise((yes, no) => { const r = request(`${BASE}/api/live`, { headers: { Origin: BASE, Cookie: who.cookie(), Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version': '13' } }, (x) => { x.resume(); yes(x.statusCode) }); r.on('upgrade', (x, on) => { on.destroy(); yes(101) }); r.on('error', no); r.end() })
 ok('no file, and no live line', (await back.go('/api/blob', { method: 'PUT', body: new Uint8Array(20) })).status !== 200 && await line(back) === 401 && await line(bob) === 101)
 const took = await back.ask(`${A}takeOut`)

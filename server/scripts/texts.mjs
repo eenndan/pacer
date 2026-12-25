@@ -7,9 +7,10 @@ import { databaseAt, open } from './state.mjs'
 
 const { port, state, start, log, end } = await own(), SET = { ...RELEASE, STAGE: 'local' }, NONE = { STAGE: 'local' }
 process.env.PACER_SERVER = `http://127.0.0.1:${port}`
-const { as, done, ok } = await import('./client.mjs'), db = open(databaseAt(state)), one = (q, ...a) => db.prepare(q).get(...a)
+const { as, asNobody, done, ok } = await import('./client.mjs'), db = open(databaseAt(state)), one = (q, ...a) => db.prepare(q).get(...a)
 const code = async (w, to) => /\d{6}/.exec((await w.ask('more/account/outbox', to))[0].subject)[0]
-const enter = async (w, to) => { const of = await w.ask('more/account/sendCode', to); return w.ask('more/account/enterCode', to, await code(w, to), 'sign-in', of) }
+// One address is mailed more often here than the server lets anybody (src/limit.ts): the count begins anew.
+const enter = async (w, to) => { db.exec('DELETE FROM limits'); const of = await w.ask('more/account/sendCode', to); return w.ask('more/account/enterCode', to, await code(w, to), 'sign-in', of) }
 const mail = (n) => `${n}@example.test`, folder = process.argv.includes('--walk') ? process.argv[process.argv.indexOf('--walk') + 1] : null
 let walk = null
 try {
@@ -42,8 +43,42 @@ try {
   ok('another version is asked for as one signs in', again.texts?.version === 'v2' && (await d.ask('social/me')) === null)
   await d.ask('more/account/accept', again.ticket, 'v2', 16)
   ok('and then no more', (await d.ask('social/me')).id === kept.id && one('SELECT texts_version AS v FROM users WHERE id = ?', kept.id).v === 'v2' && !(await enter(await as(), mail('amy2'))).texts)
+
+  // ---- not accepted
+  db.prepare("UPDATE users SET texts_version = 'v1' WHERE id = ?").run(kept.id)
+  const { ticket: new1 } = await enter(await as(), mail('new')), A = 'more/account/'
+  ok('without an account there is nothing to refuse', await d.fails('invalid', `${A}refuse`, new1) && await d.fails('invalid', `${A}refuse`, 'x'.repeat(43)) && one('SELECT COUNT(*) AS n FROM users WHERE email = ?', mail('new')).n === 0)
+  const f = await as(), had = await enter(f, mail('amy2'))
+  await f.ask(`${A}refuse`, had.ticket)
+  const s = await f.ask(`${A}state`)
+  ok('refused: signed in as nobody, and told what may be done', had.known && s.me === null && s.refused === true && s.shut.id === kept.id && (await f.ask('social/me')) === null && one('SELECT texts_version AS v FROM users WHERE id = ?', kept.id).v === 'v1')
+  ok('the ticket is used up', await f.fails('invalid', `${A}refuse`, had.ticket) && await f.fails('invalid', `${A}accept`, had.ticket, 'v2', 16))
+  const { odd, of: every } = await asNobody(f, s.shut.handle)
+  ok(`every other question (${every}) is answered as to somebody signed out`, !odd.length)
+  ok('no file either', (await f.go('/api/blob', { method: 'PUT', body: new Uint8Array(20) })).status !== 200)
+  ok('everything may be taken out', (await f.ask(`${A}takeOut`)).account[0].id === kept.id)
+  ok('others of theirs are not touched by it', (await d.ask('social/me')).id === kept.id)
+  const of3 = await d.ask(`${A}sendCode`, mail('amy2')), again2 = await d.ask(`${A}enterCode`, mail('amy2'), await code(d, mail('amy2')), 'sign-in', of3)
+  ok('who is signed in and shows it once more is not asked in the middle of it', !again2.texts && (await d.ask('social/me')).id === kept.id)
+  const old = (await enter(await as(), mail('amy2'))).ticket
+  db.prepare("UPDATE codes SET made_at = made_at - 660000 WHERE purpose = 'texts'").run()
+  ok('a ticket left lying for ten minutes opens nothing', await (await as()).fails('invalid', `${A}refuse`, old))
+  db.prepare('UPDATE sessions SET made_at = made_at - 660000 WHERE narrow = 1').run()
+  ok('and ten minutes later it is over', !(await f.ask(`${A}state`)).shut && await f.fails('signed-out', `${A}takeOut`) && await f.fails('signed-out', `${A}close`, s.shut.handle))
+  const g = await as()
+  await g.ask(`${A}refuse`, (await enter(g, mail('amy2'))).ticket)
+  await g.ask('social/signOut')
+  const back = await enter(g, mail('amy2'))
+  await g.ask(`${A}accept`, back.ticket, 'v2', 16)
+  ok('one may think again, and accept', (await g.ask('social/me')).id === kept.id)
+
   db.prepare("UPDATE users SET banned_at = 1, texts_version = 'v1' WHERE id = ?").run(kept.id)
   ok('whom staff shut out is not asked: they may still take everything out', !(await enter(await as(), mail('amy2'))).texts)
+  db.prepare("UPDATE users SET banned_at = NULL WHERE id = ?").run(kept.id)
+  const z = await as()
+  await z.ask(`${A}refuse`, (await enter(z, mail('amy2'))).ticket)
+  await z.ask(`${A}close`, s.shut.handle)
+  ok('and the account closed', one('SELECT COUNT(*) AS n FROM users WHERE id = ?', kept.id).n === 0 && !(await z.ask(`${A}state`)).shut)
   await walk?.second()
 
   await start(NONE)
@@ -91,6 +126,15 @@ async function walker(to) {
     await button('Use a passkey').click()
     await tick.waitFor()
     ok('walk: by passkey another version is asked for too', true)
+    await both('asked-again')
+    await button('Not now').click()
+    await button('Take everything out').waitFor()
+    ok('walk: not now leaves two things to do, and a way back', await button('Close the account…').isVisible() && await button('Sign in again').isVisible() && !(await page.locator('.nav-face').count()))
+    await both('refused')
+    const [file] = await Promise.all([page.waitForEvent('download'), button('Take everything out').click()])
+    ok('walk: everything as a file', file.suggestedFilename().startsWith('pacer-walker-'))
+    await button('Sign in again').click()
+    await button('Use a passkey').click()
     await tick.check()
     await button('Continue').click()
     await page.getByText('@walker').first().waitFor()
