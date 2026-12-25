@@ -1,0 +1,104 @@
+// By hand (SRV-48): the laps timed from the film, as a driver does it, on made-up recordings whose truth is known.
+//   <pixi python> scripts/make_line_film.py <dir>/good ; ... <dir>/poor --drift 5 --laps 14 ; ... <dir>/dull --dull
+//   node scripts/film-laps.mjs <address of the page> <dir> <folder for pictures>
+import { readdirSync, readFileSync } from 'node:fs'
+import { chromium } from 'playwright'
+
+const [BASE, dir, shots] = process.argv.slice(2)
+if (!shots) { console.error('usage: node scripts/film-laps.mjs <address> <recordings> <folder for pictures>'); process.exit(2) }
+let bad = 0
+const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] }), errors = []
+
+for (const [kind, phone] of [['good', false], ['poor', true], ['dull', true], ['poor', false]]) {
+  const name = `${kind}-${phone ? 390 : 1440}`, files = readdirSync(`${dir}/${kind}`).filter((f) => f.endsWith('.MP4')).map((f) => `${dir}/${kind}/${f}`)
+  const page = await (await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 } })).newPage()
+  page.setDefaultTimeout(60_000)
+  page.on('pageerror', (e) => errors.push(`${name} ${e.message}`))
+  page.on('console', (m) => { if (m.type() === 'error' || /\[film\]/.test(m.text())) errors.push(`${name} ${m.text().slice(0, 200)}`) })
+  const open = async () => {
+    await page.goto(`${BASE}/#/analyse`)
+    await page.locator('input[type=file]').first().setInputFiles(files)
+    const first = page.getByRole('button', { name: 'Open analysis' }), laps = phone ? page.getByRole('tab', { name: 'Laps' }) : page.locator('.laps')
+    await first.or(laps).first().waitFor()     // its first page comes once
+    if (await first.count()) await first.click()
+    if (phone) await laps.click()
+  }
+  const btn = (n) => page.getByRole('button', { name: n, exact: true }), shot = async (n) => { await page.locator('.steadier').last().scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({ path: `${shots}/${name}-${n}.png` }) }
+  /** What is kept with the recording. */
+  const kept = () => page.evaluate(() => new Promise((res) => { const q = indexedDB.open('pacer'); q.onsuccess = () => { const t = q.result.transaction(['sessions', 'cache']), a = t.objectStore('sessions').getAll(), h = t.objectStore('cache').get('~film'); t.oncomplete = () => { q.result.close(); res({ film: a.result[0]?.film, half: h.result && { stopped: !!h.result.stopped, n: h.result.curves.length } }) } } }))
+  try {
+    await open()
+    await btn('Start').waitFor()
+    ok(`${name}: it does not begin by itself`, !(await page.locator('.steadier progress').count()))
+    await shot('before')
+    const before = await page.locator('.laps td.time').allInnerTexts()
+    await btn('Start').click()
+    await btn('Stop').waitFor()
+    if (kind === 'good') {
+      await page.evaluate(() => { const v = document.querySelector('video'); v.muted = true; return v.play() })
+      await page.getByText('Waiting while the video plays.').waitFor()
+      ok(`${name}: it waits while the video plays`, true)
+      await page.evaluate(() => document.querySelector('video').pause())
+      await page.getByText('Waiting while the video plays.').waitFor({ state: 'detached' })
+      await page.waitForFunction(() => (document.querySelector('.steadier progress')?.value ?? 1) > 0.05)
+      await shot('under-way')
+      await btn('Stop').click()
+      await btn('Go on').waitFor()
+      await shot('stopped')
+      await page.reload(); await open()
+      await btn('Go on').waitFor()
+      ok(`${name}: stopped is stopped, after a reload too`, (await kept()).half?.stopped)
+      await btn('Go on').click(); await btn('Stop').waitFor()
+      let half
+      while (!(half = (await kept()).half?.n)) await page.waitForTimeout(30)
+      await page.reload(); await open()
+      await page.locator('.steadier progress, .steadier [role=switch]').first().waitFor()
+      ok(`${name}: it goes on by itself after a reload (${half} passes were known)`, !(await btn('Start').count()))
+    }
+    const t = performance.now()
+    await page.waitForFunction(() => !document.querySelector('.steadier progress'), null, { timeout: 300_000 })
+    console.log(`     ${name}: ${((performance.now() - t) / 1000).toFixed(1)} s`)
+    await shot('after')
+    const { film, half } = await kept(), after = await page.locator('.laps td.time').allInnerTexts(), words = await page.locator('.steadier').last().innerText()
+    ok(`${name}: the half is gone, the whole is kept`, !half && !!film)
+    ok(`${name}: no figure that is none`, !/NaN|undefined|Infinity/.test(await page.locator('main, #app').first().innerText()))
+    if (kind === 'dull') ok(`${name}: it says that it cannot tell, and no time moved`, /can’t tell/.test(words) && before.join() === after.join() && !film.sure.some(Boolean))
+    else {
+      // The truth: where the kart was at each moment told. All at one place of the lap.
+      const { length, step, ppm, along } = JSON.parse(readFileSync(`${dir}/${kind}/truth.json`, 'utf8')), place = (m) => { const x = m / (1 + ppm * 1e-6) / step, i = Math.floor(x); return along[i] + (along[i + 1] - along[i]) * (x - i) }
+      const at = film.at.map((m) => ({ z: place(m) % length, v: (place(m + 0.1) - place(m - 0.1)) / 0.2 })), mid = at.filter((_, i) => film.sure[i]).map((p) => p.z).sort((a, b) => a - b)[film.sure.filter(Boolean).length >> 1]
+      const off = at.map((p) => (p.z - mid) / p.v).filter((_, i) => film.sure[i]).map(Math.abs)
+      ok(`${name}: ${off.length} of ${film.at.length} passes sure, off by ${(1000 * Math.max(...off)).toFixed(0)} ms at most`, off.length >= 0.8 * film.at.length && Math.max(...off) < 0.05)
+      ok(`${name}: the laps show it (${after.filter((x) => /\.\d\d$/.test(x)).length} of ${after.length} to hundredths)`, after.some((x) => /^\d+:\d+\.\d\d$/.test(x.replace(/\s/g, ''))) && (await page.locator('.mark.by-film').count()) > 0)
+      const sw = page.getByRole('switch', { name: /Times from the film/ })
+      await sw.click()
+      const back = await page.locator('.laps td.time').allInnerTexts()
+      ok(`${name}: off, the measured times are back`, back.join() === before.join())
+      if (kind === 'poor') {
+        await page.getByRole('switch', { name: 'Steadier times' }).click()
+        ok(`${name}: one of the two is on`, await sw.getAttribute('aria-checked') === 'false' && !(await page.locator('.mark.by-film').count()))
+      }
+      await sw.click()
+      ok(`${name}: on again`, (await page.locator('.mark.by-film').count()) > 0 && (await page.locator('.steadier [aria-checked=true]').count()) === 1)
+      await page.waitForTimeout(500)
+      await page.reload(); await open()
+      await page.locator('.mark.by-film').first().waitFor()
+      ok(`${name}: kept, on, after a reload, and not read again`, !(await page.locator('.steadier progress').count()))
+      if (phone) { await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(300); await page.screenshot({ path: `${shots}/${name}-top.png` }) }
+    }
+  } catch (e) { ok(`${name}: ${String(e).split('\n').slice(0, 3).join(' ')}`, false); await page.screenshot({ path: `${shots}/${name}-fail.png` }) }
+  await page.context().close()
+}
+{ // A browser that has no decoder for it: nothing is offered.
+  const page = await browser.newPage(), files = readdirSync(`${dir}/dull`).filter((f) => f.endsWith('.MP4')).map((f) => `${dir}/dull/${f}`)
+  await page.addInitScript(() => { VideoDecoder.isConfigSupported = async (config) => ({ supported: false, config }) })
+  await page.goto(`${BASE}/#/analyse`)
+  await page.locator('input[type=file]').first().setInputFiles(files)
+  await page.getByRole('button', { name: 'Open analysis' }).click()
+  await page.getByText('This browser can’t read this film’s video').waitFor()
+  ok('no decoder: it says so and offers nothing', !(await page.getByRole('button', { name: 'Start', exact: true }).count()))
+}
+ok(`no error${errors.length ? `: ${[...new Set(errors)].slice(0, 6).join('\n       ')}` : ''}`, !errors.length)
+await browser.close()
+process.exit(bad ? 1 : 0)

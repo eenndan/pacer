@@ -13,8 +13,8 @@ import { setPanels, toSteadier, usePanels } from './panels'
 import { pickedRef, store, usePlace, useStore } from './store'
 
 /** A time with its thousandths smaller. */
-export function Time({ s, to }: { s: number | null; to?: 1 | 2 | undefined }) {
-  const [a, b] = about(lapTime(s), to, '~').split('.')
+export function Time({ s, to, sure }: { s: number | null; to?: 1 | 2 | undefined; sure?: boolean }) {
+  const [a, b] = about(lapTime(s), to, sure ? '' : '~').split('.')
   return b ? <>{a}<small>.{b}</small></> : <>{a}</>
 }
 
@@ -42,7 +42,7 @@ const open = (what: Menu) => (e: MouseEvent): void => {
 }
 
 export function Head(props: { session: Session; exportSlot: VNode; heading: { current: HTMLHeadingElement | null } }) {
-  const s = props.session, { summary: u, laps, ideal } = s, timed = u.fastestN !== null, est = s.estimate, best = laps.find((l) => l.n === u.fastestN)?.label ?? u.fastestN
+  const s = props.session, { summary: u, laps, ideal } = s, timed = u.fastestN !== null, est = s.estimate, top = laps.find((l) => l.n === u.fastestN), best = top?.label ?? u.fastestN, film = !!top?.by
   const demo = useStore((x) => !!x.demo), sel = useStore((x) => x.selectedLapN), ref = useStore(pickedRef), cross = useStore((x) => !!x.cross)
   const pair = cross ? 'Comparing' : ref !== null && ref !== sel ? `Lap ${sel} vs ${ref}` : null
   const { picker } = usePanels()
@@ -60,10 +60,10 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
       </div>
       <div class="head-best" aria-label="Session summary" role="group">
         <div class="head-line">{place}{timed ? ` · lap ${best} of ${laps.length}` : ''}</div>
-        <div class="head-time" title={timed ? `Fastest lap: lap ${best} of ${laps.length}` : undefined}>{timed ? <Time s={u.fastestS} to={est} /> : 'No timed lap'}</div>
+        <div class="head-time" title={timed ? `Fastest lap: lap ${best} of ${laps.length}` : undefined}>{timed ? <Time s={u.fastestS} to={top?.dp ?? est} sure={film && top?.by !== 'drift'} /> : 'No timed lap'}</div>
         <div class="head-of">
           <span>{timed ? `Lap ${best} of ${laps.length}` : u.lapCount ? `${u.lapCount} found, none passed the checks` : 'No lap found'}</span>
-          {est || (wide && s.steady) ? <button type="button" class="chip drifted" title={est ? 'GPS drifted here: the times are estimated without the drift' : 'How far the times can be trusted here, and steadier ones'} onClick={toSteadier}>{est ? 'Steadier times' : 'GPS drifted'}</button> : null}
+          {est || (wide && s.steady) ? <button type="button" class="chip drifted" title={film ? 'The times are read off the film where it is sure' : est ? 'GPS drifted here: the times are estimated without the drift' : 'How far the times can be trusted here, and steadier ones'} onClick={toSteadier}>{film ? 'Times from the film' : est ? 'Steadier times' : 'GPS drifted'}</button> : null}
           {est ? null : <Pb />}
           {timed && !est ? <button type="button" class="chip debrief-btn" title="The session in one page: the best lap, what to work on, every lap" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon n="race" /><span>Debrief</span></button> : null}
         </div>

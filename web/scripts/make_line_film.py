@@ -1,0 +1,104 @@
+"""A made-up recording whose picture has the track's sides in it (SRV-48): studio/dev/synth_gopro.py's telemetry, and posts, boards and marks along the whole lap,
+seen by a camera on a head that turns and nods. So its laps can be timed from the film, and the truth is known: scripts/film-laps.mjs. With --dull there is
+nothing beside the track to go by.
+
+    <pixi python> web/scripts/make_line_film.py OUT_DIR [--laps N] [--chapters N] [--drift M] [--dull]
+
+OUT_DIR must be new or empty. Beside the files it writes truth.json: metres driven at each second of the film.
+"""
+
+import argparse
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+
+import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, ROOT)
+
+from studio.dev import synth_gopro as sg  # noqa: E402
+
+W, H, FOCUS, SKY, EYE = 480, 270, 248, 56, 1.1      # pixels, pixels, m above the road
+
+
+def things(length, dull):
+    """(along, across, width, from, to: metres up; long: metres along, of a mark on the road; grey), the furthest along first."""
+    r, out = np.random.default_rng(48), []
+    if dull:
+        return out
+    for side in (-1, 1):
+        for z in np.cumsum(r.uniform(1.5, 4, int(length / 2.75))):
+            out.append((z, side * r.uniform(5, 7), r.uniform(0.4, 1.8), 0, r.uniform(0.5, 1.2), 0, r.uniform(20, 230)))
+    for z in np.cumsum(r.uniform(9, 22, int(length / 15.5))):
+        out.append((z, r.uniform(-14, 14), r.uniform(0.3, 3), r.uniform(0, 3), r.uniform(3.5, 7), 0, r.uniform(10, 240)))
+    for z in np.cumsum(r.uniform(4, 9, int(length / 6.5))):
+        out.append((z, r.uniform(-4, 3), r.uniform(0.5, 3), 0, 0, r.uniform(0.3, 1.5), r.uniform(150, 250)))
+    return sorted((t for t in out if t[0] < length), reverse=True)
+
+
+def picture_of(dull):
+    def picture(path, truth, first_payload, n_payloads, ffmpeg):
+        length, n = truth.circuit.length, n_payloads * sg.FRAMES_PER_PAYLOAD
+        all_ = np.array(things(length, dull) or np.zeros((0, 7)))
+        t = first_payload * sg.PAYLOAD_S + np.arange(n) * sg.PAYLOAD_S / sg.FRAMES_PER_PAYLOAD
+        at = np.interp(t / (1 + truth.media_ppm * 1e-6), truth.t_nodes, truth.d_nodes) + truth.s_start
+        noise = np.random.default_rng(1).integers(-5, 6, (H + 40, W + 40), np.int16)
+        to = subprocess.Popen([ffmpeg, "-nostdin", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{W}x{H}", "-r", "30000/1001", "-i", "-",
+                               "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-x264-params", "keyint=30:min-keyint=30:scenecut=0:bframes=0",
+                               "-video_track_timescale", "30000", "-an", "-n", os.path.abspath(path)], stdin=subprocess.PIPE)
+        for k in range(n):
+            lap = int(at[k] // length)
+            yaw = 20 * math.sin(1.7 * t[k] + 2 * lap) + 8 * math.sin(4.1 * t[k])
+            sky = SKY + 6 * math.sin(2.9 * t[k] + lap)
+            x = 0.3 * math.sin(3 * lap)
+            f = np.full((H, W), 95, np.int16)
+            f[:max(0, round(sky))] = 190
+
+            def box(x0, x1, y0, y1, grey, f=f):
+                f[max(0, round(y0)):max(0, round(y1)), max(0, round(x0)):max(0, round(x1))] = grey
+
+            if len(all_):
+                ahead = (all_[:, 0] - at[k]) % length
+                near = np.flatnonzero((ahead > 1) & (ahead < 90))
+                for i in near[np.argsort(-ahead[near])]:
+                    _, across, wide, low, high, long, grey = all_[i]
+                    by = FOCUS / ahead[i]
+                    left = W / 2 + yaw + (across - x) * by
+                    if long:
+                        box(left, left + wide * by, sky + EYE * FOCUS / (ahead[i] + long), sky + EYE * by, grey)
+                    else:
+                        box(left, left + wide * by, sky + (EYE - high) * by, sky + (EYE - low) * by, grey)
+            box(168, 312, 80, H, 30)      # the kart, the same in every picture
+            box(200, 280, 84, 96, 220)
+            a, b = int(k * 7 % 40), int(k * 13 % 40)
+            to.stdin.write(np.clip(f + noise[a:a + H, b:b + W], 0, 255).astype(np.uint8).tobytes())
+        to.stdin.close()
+        if to.wait():
+            raise RuntimeError("ffmpeg failed")
+    return picture
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out")
+    ap.add_argument("--laps", type=int, default=9)
+    ap.add_argument("--chapters", type=int, default=2)
+    ap.add_argument("--drift", type=float, default=0, help="metres that GPS wanders, over half a minute")
+    ap.add_argument("--dull", action="store_true")
+    a = ap.parse_args()
+    ffmpeg = shutil.which("ffmpeg", path=os.path.join(sys.prefix, "bin")) or shutil.which("ffmpeg")
+    rec = sg.generate(a.out, laps=a.laps, chapters=a.chapters, ffmpeg=ffmpeg, video=picture_of(a.dull), gps_drift=(a.drift, 30.0) if a.drift else None,
+                      line_wander_m=0.7 if a.drift else 0.0)
+    t = np.arange(0, rec.truth.t_end, 0.05)
+    with open(os.path.join(a.out, "truth.json"), "w") as f:
+        json.dump({"length": rec.truth.circuit.length, "step": 0.05, "ppm": rec.truth.media_ppm,
+                   "along": np.round(np.interp(t, rec.truth.t_nodes, rec.truth.d_nodes), 3).tolist()}, f)
+    print(*rec.paths, sep="\n")
+
+
+if __name__ == "__main__":
+    main()

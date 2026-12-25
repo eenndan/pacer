@@ -5,6 +5,7 @@ import { circuitOf, driveOf, type Receiver, recorded, seedOf, timeAt, TRACKS } f
 import { loadCore } from '../core/index'
 import { traceHolds } from '../social/checks'
 import { traceOfLap } from '../social/fromSession'
+import { filmOf, passesOf } from './filmLaps'
 import { analyzeDetailed } from './index'
 import { steady } from './steady'
 import { quickerFound, steadyLaps } from './steadyLaps'
@@ -56,6 +57,19 @@ async function main(): Promise<void> {
   // The measured laps are what is posted, saved and a best. How far a lap's time is known goes with it and is told better by the drift (SRV-34, open.ts): that alone may differ.
   holds(JSON.stringify([s.laps, s.summary]) === was && posted() === sent && !sent.includes('teady'), 'the estimate is in what goes out')
   holds(traceHolds(traceOfLap(s, first)!, first.timeS), 'what goes out with the drift known is not a lap that may be posted')
+  // SRV-48: by the film where it is sure of both ends, else the one time the lap has without it; and nothing of it in what goes out.
+  const passes = passesOf(holed, s.steady), media = (t: number): number => { let i = 1; while (i < s.t.length - 1 && s.t[i]! < t) i++; return s.mediaT[i - 1]! + ((s.mediaT[i]! - s.mediaT[i - 1]!) * (t - s.t[i - 1]!)) / (s.t[i]! - s.t[i - 1]!) }
+  const film = { ...passes, of: filmOf(holed), at: passes.t.map((t, i) => media(t) + 0.01 * (i % 3)), sure: passes.t.map((_, i) => i !== 3), on: true }, by = steadyLaps(holed, film)!, laps = by.view.laps
+  holds(by.filmed === laps.length - 2 && laps.filter((l) => l.by === 'drift').map((l) => l.n).join() === '3,4', `by the film: ${by.filmed} of ${laps.length}, not by it ${laps.filter((l) => l.by !== 'film').map((l) => l.n)}`)
+  holds(laps.every((l) => l.by !== 'film' || (l.dp === 2 && Math.abs(l.timeS - (l.endMediaT - l.startMediaT)) < 0.0051 && Math.abs(l.endT - l.startT - l.timeS) < 1e-9)), 'a lap by the film is not as long as its film')
+  holds(by.found.size === 2 && laps.filter((l) => by.found.has(l.n)).every((l) => l.by === 'film' && !l.clean) && !by.found.has(by.view.summary.fastestN!), 'the laps missed have no time by the film, or are a best')
+  holds(laps.filter((l) => l.by === 'drift').every((l) => l.timeS === two.view.laps.find((k) => k.n === l.n)!.timeS && l.dp === two.view.estimate), 'a lap that the film is not sure of has a third time')
+  s.film = { ...film, of: filmOf(s) }
+  holds(JSON.stringify([s.laps, s.summary]) === was && posted() === sent, 'the film is in what goes out')
+  // Where GPS does not wander such a lap keeps the time measured.
+  const calm = analyzeDetailed(recorded(drive, 5, { ...on, noise: 0.5, roamM: 0 }), core, { key: 'k', name: '', bytes: 0 }, { gpsLagS: on.lagS, deferG: true, tracks: [seedOf(c)] }).session, p = passesOf(calm, null)
+  const seen = steadyLaps(calm, { ...p, of: filmOf(calm), at: p.t.map(media), sure: p.t.map((_, i) => i !== 3) })!, gps = seen.view.laps.filter((l) => l.by !== 'film')
+  holds(wanderLevel(calm) === 0 && gps.length === 2 && gps.every((l) => l.by === 'gps' && l.timeS === +calm.laps.find((k) => k.n === l.n)!.timeS.toFixed(2)), `good GPS: ${gps.map((l) => `${l.n} ${l.by}`)}`)
 }
 await main()
 console.log(failed ? `steady: ${failed} of ${held} failed` : `steady: ${held} hold`)
