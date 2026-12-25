@@ -43,7 +43,7 @@ export const withCards = async (items: readonly Other[]): Promise<void> => {
 export interface Pair { id: string; a: LapPost; b: LapPost }
 /** Neighbours on a board: two drivers' bests of one class in the same conditions, not level and not far apart, the last driven first. */
 export async function pairs(n: number, q: FeedQuery = {}): Promise<Pair[]> {
-  const r = await reader(), boards = new Map<string, LapPost[]>()
+  const r = import.meta.env.VITE_ONLINE ? await reader({ boards: 8, track: q.trackId, vehicleClass: q.vehicleClass, conditions: q.conditions }) : await reader(), boards = new Map<string, LapPost[]>()
   for (const p of r.posts) {
     if (!ranked(p) || r.muted(p.author.id) || (q.trackId && p.track.id !== q.trackId) || (q.vehicleClass && p.vehicleClass !== q.vehicleClass) || (q.conditions && p.conditions !== q.conditions)) continue
     const k = `${p.track.id}|${p.vehicleClass}|${p.conditions}`

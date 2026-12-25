@@ -12,7 +12,7 @@ export const COMMUNITY = {
   analyses: { analysis: 'reads', analyses: 'reads', postAnalysis: 'writes', editAnalysis: 'writes', removeAnalysis: 'writes', likeAnalysis: 'writes', answersTo: 'reads', analysisComments: 'reads', commentAnalysis: 'writes' },
   collections: { collections: 'reads', collectionOf: 'reads', putCollection: 'writes', removeCollection: 'writes', collect: 'writes' },
   duels: { duels: 'reads', duel: 'reads', askDuel: 'writes', answerDuel: 'writes', dropDuel: 'writes', grounds: 'reads', duelTalk: 'reads', sayInDuel: 'writes' },
-  messages: { threads: 'reads', thread: 'reads', messages: 'reads', startThread: 'writes', send: 'writes', reactToMessage: 'writes', readThread: 'writes', muteThread: 'writes', leaveThread: 'writes', answerRequest: 'writes', unreadThreads: 'reads', writing: 'reads' },
+  messages: { threads: 'reads', thread: 'reads', messages: 'reads', startThread: 'writes', send: 'writes', reactToMessage: 'writes', readThread: 'writes', muteThread: 'writes', leaveThread: 'writes', answerRequest: 'writes', unreadThreads: 'reads', writing: 'reads', typing: 'writes' },
   places: { placeReactions: 'reads', reactAt: 'writes', commentsAt: 'reads', commentAt: 'writes', reactToComment: 'writes', markAnswered: 'writes' },
   puzzle: { waiting: 'reads', puzzle: 'reads', guess: 'writes', puzzleDays: 'reads' },
   reviews: { reviews: 'reads', reviewRequest: 'reads', askReview: 'writes', closeReview: 'writes', sendReview: 'writes', noteDone: 'writes', markHelped: 'writes', helped: 'reads' },
@@ -21,7 +21,7 @@ export const COMMUNITY = {
 /** What the pages had no question for: accounts, the reader's circle, records on every device, files, staff. */
 export const MORE = {
   account: { state: 'reads', sendCode: 'writes', enterCode: 'writes', passkeyOptions: 'writes', addPasskey: 'writes', passkeyChallenge: 'writes', enterPasskey: 'writes', passkeys: 'reads', removePasskey: 'writes', sessions: 'reads', endSession: 'writes', takeOut: 'reads', close: 'writes' },
-  circle: { reader: 'reads', lapsOf: 'reads', news: 'reads' },
+  circle: { reader: 'reads', lapsOf: 'reads', lapsAt: 'reads', badges: 'reads' },
   kept: { since: 'reads', put: 'writes' },
   undo: { unsend: 'writes', resend: 'writes', removeReview: 'writes', restoreReview: 'writes' },
   staff: { reports: 'reads', decide: 'writes', hide: 'writes', ban: 'writes' },

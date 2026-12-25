@@ -18,9 +18,14 @@ async function packed(v: unknown): Promise<unknown> {
   if (v && typeof v === 'object') return Object.fromEntries(await Promise.all(Object.entries(v).map(async ([k, x]) => [k, await packed(x)])))
   return v
 }
+const asked = new Set<(path: string) => void>()
+/** `f` hears each question that was answered, by its path: what is kept here may be old then (reader.ts). */
+export const onAsked = (f: (path: string) => void): void => void asked.add(f)
 /** `path`: `social/feed`, `community/messages/send`, `more/account/state`. Arguments by their place: JSON has no `undefined`. */
 export async function ask<T>(path: string, args: readonly unknown[] = []): Promise<T> {
   const body = JSON.stringify(Object.fromEntries((await Promise.all(args.map(packed))).flatMap((v, i) => (v === undefined ? [] : [[i, v]]))))
   const a = await fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json' } }).then((r) => r.json() as Promise<Answer>, () => null)
-  return told(a) as T
+  const v = told(a) as T
+  for (const f of asked) f(path)
+  return v
 }

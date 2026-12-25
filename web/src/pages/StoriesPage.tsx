@@ -15,7 +15,7 @@ interface Found { rings: StoryRing[]; at: number; who: Who }
 async function find(of: string, kept: string | null): Promise<Found | null> {
   const who = await askWho()
   if (kept) {
-    const [r, all] = await Promise.all([reader(), highlights(of)]), h = all.find((x) => x.id === kept), author = r.byHandle(of)
+    const [r, all] = await Promise.all([import.meta.env.VITE_ONLINE ? reader({ handle: of }) : reader(), highlights(of)]), h = all.find((x) => x.id === kept), author = r.byHandle(of)
     return h?.stories.length && author ? { rings: [{ author, stories: h.stories.map((s) => ({ ...s, seen: true })), unseen: 0 }], at: 0, who } : null
   }
   const rings = await stories(), at = rings.findIndex((r) => r.author.handle === of)
