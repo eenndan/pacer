@@ -28,7 +28,7 @@ export const social = {
     if (!isObject(only) || (only.limit !== undefined && !(Number.isInteger(only.limit) && only.limit > 0))) throw no('That cannot be asked.')
     if (!c.me) return []
     return laps(c, (await c.all<{ id: string }>(sql`SELECT l.id FROM laps l WHERE l.author_id = ${c.who} AND l.kept_by IS NULL AND l.gone_at IS NULL AND l.track_id = ${String(trackId)} AND ${only.ranked ? ranks() : TRUE}
-      ORDER BY l.lap_time_s, l.created_at LIMIT ${Math.min(only.limit ?? 200, 200)}`)).map((r) => r.id))
+      ORDER BY l.lap_time_s, l.created_at, l.id LIMIT ${Math.min(only.limit ?? 200, 200)}`)).map((r) => r.id))
   },
 } satisfies SocialPart
 

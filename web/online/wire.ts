@@ -1,5 +1,6 @@
 // The page's way to the server (SRV-1): its own origin and no other; there is no address here to set. Only `node online/build.mjs` puts this into an app.
-// Without a line it answers with what was read last (SRV-11, seen.ts); an act of somebody who is signed out opens the sign-in and is done after it.
+// Without a line it answers with what was read last (SRV-11, seen.ts).
+import { COMMUNITY, MORE, SOCIAL } from '../../server/src/methods'
 import { SocialError, type SocialErrorCode } from '../src/social/contracts'
 import { reached } from './offline'
 import { keep, keeps, last, setWho, who } from './seen'
@@ -39,24 +40,27 @@ async function packed(v: unknown): Promise<unknown> {
   return v
 }
 
-// ---- signed out ------------------------------------------------------------------------------------------
-
-/** What only looks, or is done by the page by itself: it never opens a sign-in. */
-const QUIET = /^(more\/|social\/(signIn|signOut|setMedia|seen|unread|feed|search|activity|records?|recordBook|tracks?|trackPages|trackLaps|leaderboard|regulars|lapClocks|explore|user|versus|progress|userLaps|post|telemetry|comments|mentionable|saved|lessons?|weighed|exportPost|myLaps|rivals|goals|learnFrom|standing|clubs?|hiddenGroups|challenges?|challengesOf|hidden|reports|privacy|me)$|community\/(analyses\/(analysis|analyses|answersTo|analysisComments)|collections\/(collections|collectionOf)|duels\/(duels|duel|grounds|duelTalk)|messages\/(threads?|messages|readThread|unreadThreads|writing)|places\/(placeReactions|commentsAt)|puzzle\/(waiting|puzzle|puzzleDays)|reviews\/(reviews|reviewRequest|helped)|stories\/(stories|story|seenStory|highlights))$)/
-let sheet: (() => Promise<boolean>) | null = null, opened: Promise<boolean> | null = null
-/** The sign-in is given here: it opens over the page and answers whether somebody is signed in now. */
-export const signInWith = (open: () => Promise<boolean>): void => void (sheet = open)
-/** One sheet for however many asked. */
-export const signIn = (): Promise<boolean> => (opened ??= (sheet?.() ?? Promise.resolve(false)).finally(() => (opened = null)))
-
 const asked = new Set<(path: string) => void>()
 /** `f` hears each question that was answered, by its path: what is kept here may be old then (reader.ts). */
 export const onAsked = (f: (path: string) => void): void => void asked.add(f)
-/** `path`: `social/feed`, `community/messages/send`, `more/account/state`. Arguments by their place: JSON has no `undefined`. */
+/** What a page does by itself, or what is about signing in: nobody is asked to sign in for it (a video waits: send.ts). */
+const QUIET = /^(social\/(seen|signIn|signOut|updateMe|setMedia)|community\/(messages\/readThread|stories\/seenStory)|more\/(account|kept)\/.*)$/
+const ALL: Record<string, Record<string, Record<string, string>>> = { social: { '': SOCIAL }, community: COMMUNITY, more: MORE }
+function acts(path: string): boolean {
+  const [kind = '', a = '', b] = path.split('/')
+  return !QUIET.test(path) && navigator.userActivation?.hasBeenActive !== false && (b === undefined ? ALL[kind]?.['']?.[a] : ALL[kind]?.[a]?.[b]) === 'writes'
+}
+/** `path`: `social/feed`, `community/messages/send`, `more/account/state`. Arguments by their place: JSON has no `undefined`. Somebody signed out who
+ *  does something signs in first (signin.tsx), and it is done then. */
 export async function ask<T>(path: string, args: readonly unknown[] = []): Promise<T> {
   try { return await once<T>(path, args) } catch (e) {
-    if (!(e instanceof SocialError) || e.code !== 'signed-out' || QUIET.test(path) || !(await signIn())) throw e
-    return once<T>(path, args)
+    if (!(e instanceof SocialError) || e.code !== 'signed-out' || !acts(path)) throw e
+    // Not 'signed-out' again: the pages would leave for one's own page, and the person has just said no.
+    if (!(await (await import('./signin')).signInFirst())) throw new SocialError('forbidden', 'Sign in to do that.')
+    const done = await once<T>(path, args)
+    // The pages were read for this person before the act was finished.
+    void import('./account').then((m) => m.reread())
+    return done
   }
 }
 async function once<T>(path: string, args: readonly unknown[]): Promise<T> {

@@ -28,6 +28,10 @@ const bad = { 'another time': { lapTimeS: base + 1 }, 'a field nobody knows': { 
 for (const [what, more] of Object.entries(bad)) ok(`refused: ${what}`, await amy.fails('invalid', 'social/share', draft(base, more)))
 ok('refused: no draft', (await amy.fails('invalid', 'social/share')) && (await amy.fails('invalid', 'social/share', [])))
 ok('a track that is not there', await amy.fails('not-found', 'social/share', draft(base, { track: { id: 'x' } })))
+const elsewhere = (await nobody.ask('social/tracks')).find((x) => x.id !== given.track.id && x.id.length < 20 && !x.name.startsWith('Laps ')), around = (l) => Object.fromEntries(Object.entries(l).map(([k, v]) => [k, k === 't' || k === 'd' ? [...v].reverse().map((x) => v.at(-1) - x) : Array.isArray(v) && v.length === l.t.length ? [...v].reverse() : v]))
+ok('refused: a lap of another track, by its number and by its name', (await amy.fails('invalid', 'social/share', draft(base, { track: { id: elsewhere.id } }))) && (await amy.fails('invalid', 'social/share', draft(base, { track: { name: elsewhere.name } }))))
+const back = around(draft(base).trace)
+ok('refused: the other way round; on a track of its own it is one', (await amy.raw('social/share', draft(base, { trace: back }))).error?.message.includes('the other way') && (await share(cat, base, { trace: back, track: { name: `${name} back` } })).id)
 const whole = await share(amy, base + 3, { telemetry: { ...paced(given.trace, base + 3), g: { across: given.trace.t.map(() => 0.5), along: given.trace.t.map(() => 0), source: 'accl' } } })
 ok('telemetry in full; without it the trace', (await bob.ask('social/telemetry', whole.id)).g.across[0] === 0.5 && (await bob.ask('social/telemetry', first.id)).t.length === given.trace.t.length)
 const hidden = await share(amy, base - 5, { visibility: 'private' })
@@ -44,13 +48,19 @@ ok('the record is the other’s again', (await amy.ask('social/post', first.id))
 // A time of this run alone: a copy of an older run's would be the same lap.
 const lasts = Math.round((base + 10 + (Date.now() % 1e5) / 1e3) * 1e3) / 1e3
 const u32 = (n) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255], box = (kind, ...parts) => { const b = parts.flat(); return [...u32(b.length + 8), ...[...kind].map((ch) => ch.charCodeAt(0)), ...b] }, zeros = (n) => Array(n).fill(0)
-/** The smallest file that says it is a film: no picture in it, but an index as an encoder writes it. `also`: a track more. */
-const mp4 = ({ w = 640, h = 360, s = lasts + 0.5, codec = 'avc1', also, first = true } = {}) => {
-  const ms = Math.round(s * 1000), track = (kind, entry) => box('trak', box('tkhd', zeros(40), u32(65536), zeros(12), u32(65536), zeros(12), u32(1 << 30), u32(w << 16), u32(h << 16)), box('mdia', box('mdhd', zeros(12), u32(1000), u32(ms), zeros(4)), box('hdlr', zeros(8), [...kind].map((c) => c.charCodeAt(0)), zeros(13)), box('minf', box('stbl', box('stsd', zeros(4), u32(1), entry)))))
-  const moov = box('moov', box('mvhd', zeros(12), u32(1000), u32(ms), zeros(80)), track('vide', box(codec, zeros(24), [w >> 8, w & 255, h >> 8, h & 255], zeros(50))), ...(also ? [track(also, box('mp4a', zeros(28)))] : [])), film = box('mdat', zeros(3000))
-  return new Uint8Array([...box('ftyp', [...'isom'].map((c) => c.charCodeAt(0)), zeros(4)), ...(first ? [...moov, ...film] : [...film, ...moov])])
+const text = (s) => [...s].map((ch) => ch.charCodeAt(0)), PLACE = '+55.7558+037.6173/', holds = (b, s = PLACE) => Buffer.from(b).includes(s)
+/** The smallest file that says it is a film: no picture in it, but an index as an encoder writes it. `also`: a track more. `where`: with the place in every corner a camera or an editor writes it to. */
+const mp4 = ({ w = 640, h = 360, s = lasts + 0.5, codec = 'avc1', also, first = true, where } = {}) => {
+  const ms = Math.round(s * 1000), say = (kind) => (where ? [box(kind, text(PLACE))] : []), user = () => (where ? [box('udta', box('\xa9xyz', [0, 18, 0x15, 0xc7], text(PLACE)), box('loci', zeros(6), text(PLACE)))] : [])
+  const track = (kind, entry, at) => box('trak', box('tkhd', zeros(40), u32(65536), zeros(12), u32(65536), zeros(12), u32(1 << 30), u32(w << 16), u32(h << 16)), ...user(), box('mdia', box('mdhd', zeros(12), u32(1000), u32(ms), zeros(4)), box('hdlr', zeros(8), text(kind), zeros(13)), box('minf', box('stbl', box('stsd', zeros(4), u32(1), entry),
+    box('stsc', zeros(4), u32(1), u32(1), u32(1), u32(1)), box('stsz', zeros(8), u32(1), u32(1000)), box('stco', zeros(4), u32(1), u32(at))))))
+  const moov = (at) => box('moov', box('mvhd', zeros(12), u32(1000), u32(ms), zeros(80)), track('vide', box(codec, zeros(24), [w >> 8, w & 255, h >> 8, h & 255], zeros(50)), at), ...(also ? [track(also, box('mp4a', zeros(28)), at + 1000)] : []), ...user(), ...say('meta'))
+  const film = box('mdat', Array(1000).fill(7), Array(1000).fill(also ? 8 : 0), where ? text(PLACE) : [], zeros(1000)), head = box('ftyp', text('isom'), zeros(4)), rest = [...say('uuid'), ...say('free')].flat()
+  return new Uint8Array(first ? [...head, ...moov(head.length + moov(0).length + 8), ...film, ...rest] : [...head, ...film, ...moov(head.length + 8), ...rest])
 }
-const jpeg = (w = 640, h = 360) => { const b = new Uint8Array(900); b.set([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3]); return b }
+/** As a phone writes one: `where`: with the place, a word, and something behind its end. */
+const jpeg = (w = 640, h = 360, where = false) => { const seg = (kind, ...b) => { const d = b.flat(); return [0xff, kind, (d.length + 2) >> 8, (d.length + 2) & 255, ...d] }
+  return new Uint8Array([0xff, 0xd8, ...(where ? [...seg(0xe1, text('Exif\0\0MM'), text(PLACE)), ...seg(0xed, text(PLACE)), ...seg(0xfe, text(PLACE))] : []), ...seg(0xdb, zeros(65)), ...seg(0xc0, [8, h >> 8, h & 255, w >> 8, w & 255, 1, 1, 0x11, 0]), ...seg(0xda, [1, 1, 0, 0, 63, 0]), ...Array(300).fill(5), 0xff, 0, 0xff, 0xd9, ...(where ? text(PLACE) : [])]) }
 const film = await share(amy, lasts, { video: true }), t = film.trace.t.map((v) => v + 0.1), figures = (b, more = {}) => ({ bytes: b.length, width: 640, height: 360, durationS: lasts + 0.5, fps: 29.97, t, ...more })
 const ready = async (b, more) => ({ state: 'ready', video: await amy.put(b), ...figures(b, more) }), set = (u, id = film.id) => amy.ask('social/setMedia', id, u), refused = async (u) => amy.fails('invalid', 'social/setMedia', film.id, u)
 ok('a video is on its way', film.media.state === 'preparing' && !film.media.video)
@@ -64,10 +74,19 @@ ok('refused: another size of picture', await refused(await ready(mp4({ w: 320 })
 ok('refused: another length', await refused(await ready(mp4({ s: lasts + 9 }))))
 ok('refused: another codec', await refused(await ready(mp4({ codec: 'hvc1' }))))
 ok('refused: a track of places', await refused(await ready(mp4({ also: 'meta' }))))
+ok('refused: a track of places beside picture and sound alike', await refused(await ready(mp4({ also: 'data', where: true }))))
 ok('refused: other bytes, times that go back, too few', (await refused(await ready(mp4(), { bytes: 5 }))) && (await refused(await ready(mp4(), { t: [...t].reverse() }))) && (await refused(await ready(mp4(), { t: t.slice(1) }))))
 ok('refused: a file cut short', await refused(await ready(mp4().slice(0, 200))))
 ok('refused: a picture of 65 535 points, a picture for a video', (await refused({ state: 'still', poster: await amy.put(jpeg(65535, 65535)) })) && (await refused(await ready(jpeg()))))
 ok('what was there stays', (await amy.ask('social/post', film.id)).media.video.url === two.media.video.url)
+const bytesOf = async (who, url) => new Uint8Array(await (await who.go(url)).arrayBuffer()), placed = [mp4({ also: 'soun', where: true }), mp4({ first: false, where: true })], shot = jpeg(640, 360, true)
+for (const [i, b] of placed.entries()) {
+  const url = (await set(await ready(b))).media.video.url, kept = await bytesOf(bob, url)
+  ok(`no place is left in a video (${i + 1}), its film is as it was`, holds(b) && !holds(kept) && !holds(kept, 'xyz') && kept.length === b.length && kept.filter((x) => x === 7).length >= 1000 && (i || kept.filter((x) => x === 8).length >= 1000))
+}
+const still = await bytesOf(bob, (await set({ state: 'preparing', poster: await amy.put(shot) })).media.posterUrl)
+ok('nor in a picture', holds(shot) && Buffer.from(still).equals(Buffer.from(jpeg())))
+ok('refused: a picture without an end', await refused({ state: 'still', poster: await amy.put(jpeg().slice(0, 200)) }))
 ok('another’s lap', await bob.fails('forbidden', 'social/setMedia', film.id, { state: 'failed', line: 'x' }))
 ok('a failure keeps the picture', await set({ state: 'failed', line: 'It stopped.' }).then(({ media: m }) => m.state === 'failed' && m.line === 'It stopped.' && m.posterUrl && !m.video))
 
@@ -98,7 +117,11 @@ ok('again it is the one that is here; at its driver’s, their own', !(await bri
 ok('nobody else’s, ranked nowhere, in no count', (await amy.fails('not-found', 'social/post', came.post.id)) && (await amy.go(came.post.media.video.url)).status === 404 && !came.post.honour && !(await amy.ask('social/feed')).items.some((p) => p.id === came.post.id) && !(await bob.ask('social/myLaps', track)).some((p) => p.id === came.post.id))
 const all = await Promise.all([bring(cat), bring(cat)])
 ok('two at once are one', all[0].post.id === all[1].post.id && all.filter((x) => x.added).length === 1)
-const { clip: _, ...bare } = out.lap
+const { clip: _, ...bare } = out.lap, far = { ...out.lap, clip: { ...out.lap.clip, bytes: placed[0].length } }
+const letter = await dan.ask('social/importPost', far, { clip: await dan.put(placed[0]), poster: await dan.put(shot) })
+ok('no place comes in with a file', letter.added && !holds(await bytesOf(dan, letter.post.media.video.url)) && !holds(await bytesOf(dan, letter.post.media.posterUrl)))
+const spy = mp4({ also: 'meta', where: true })
+ok('nor does a track of them', await dan.ask('social/remove', letter.post.id).then(async () => dan.fails('invalid', 'social/importPost', { ...far, clip: { ...far.clip, bytes: spy.length } }, { clip: await dan.put(spy), poster: await dan.put(shot) })))
 ok('refused: without its video, of another track, with a tag', (await bob.fails('invalid', 'social/importPost', out.lap)) && (await bob.fails('invalid', 'social/importPost', { ...bare, track: { ...bare.track, lengthM: bare.track.lengthM * 3 } })) && (await bob.fails('invalid', 'social/importPost', { ...bare, caption: '<b>x</b>' })) && (await nobody.fails('signed-out', 'social/importPost', bare)))
 ok('a copy is its keeper’s to delete', await bob.ask('social/remove', came.post.id).then(() => bob.fails('not-found', 'social/post', came.post.id)))
 

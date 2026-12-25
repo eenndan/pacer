@@ -207,7 +207,7 @@ export function Me(props: { tab?: MeTab }) {
   return (
     <div class="pf-new">
       <Heading title="Your profile" class="k-title" /><a class="k-icon-btn" href="#/me?privacy" aria-label="Settings"><Icon name="gear-six" size={22} /></a>
-      <p class="k-meta">Kept in this browser. No password, no account.</p>
+      {import.meta.env.VITE_ONLINE ? null : <p class="k-meta">Kept in this browser. No password, no account.</p>}
       <Later quiet load={friends} with={{}} />
       <ProfileForm user={null} onDone={() => { me.retry(); toast('Welcome') }} />
     </div>

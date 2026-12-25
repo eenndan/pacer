@@ -23,13 +23,20 @@ export const api = new Proxy({} as SocialApi, {
   get: (_, name) => (name === 'exportPost' ? exportPost : typeof name === 'string' && name !== 'then' ? async (...args: unknown[]) => {
     if (name === 'setMedia') return (await send()).setMedia(...args as Parameters<SocialApi['setMedia']>)
     const v = await ask(`social/${name}`, args)
-    if (name === 'signOut') setWho('')
     if (name === 'remove' || name === 'removeAll') void send().then((m) => m.gone(name === 'remove' ? args[0] as string : null))
     if (name === 'remove') tellGone((lap) => lap.id === args[0], true)
     else if (ANEW.test(name)) tellGone((_lap, from) => !!from, true)
+    if (name === 'signOut') return clean('#/me')
     return v
   } : undefined),
 })
+/** Nobody is signed in any more: the page begins anew, so that nothing it held of that person is left in it. It never answers. */
+export function clean(hash: string): Promise<never> {
+  setWho('')
+  location.hash = hash
+  location.reload()
+  return new Promise(() => {})
+}
 listen()
 // Once the page is there: what was not sent goes on, and laps this browser has from before are offered.
 const later = (): void => void setTimeout(() => { void send().then((m) => m.resume()); void import('./bringing').then((m) => m.offer()) }, 3000)
