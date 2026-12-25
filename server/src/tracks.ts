@@ -21,7 +21,7 @@ export async function trackPagesOf(c: Ctx, ids?: Iterable<string>): Promise<Trac
   const asked = ids && [...new Set(ids)]
   if (asked && !asked.length) return []
   const at = asked && sql`l.track_id IN ${list(asked)}`
-  const some = (which: Sql) => sql`SELECT l.track_id, l.vehicle_class, COALESCE(l.said_by ->> '$.id', l.author_id) AS who, COUNT(*) AS n FROM laps l WHERE ${and(at, which)} GROUP BY 1, 2, 3`
+  const some = (which: Sql) => sql`SELECT l.track_id, l.vehicle_class, COALESCE(l.said_by ->> '$.id', l.author_id) AS who, COUNT(*) AS n FROM laps l INDEXED BY laps_apart WHERE ${and(at, which)} GROUP BY 1, 2, 3`
   const plain = sql`SELECT l.track_id, l.vehicle_class, l.author_id AS who, COUNT(*) AS n FROM laps l WHERE ${and(at, ranksFor(c))} GROUP BY l.track_id, l.vehicle_class, l.author_id`
   const [rows, counts, best] = await Promise.all([
     trackRows(c, asked && sql`t.id IN ${list(asked)}`),

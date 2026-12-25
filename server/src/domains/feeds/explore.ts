@@ -3,7 +3,7 @@ import { SAVES_TOLD, type Explore, type LapPost } from '../../../../web/src/soci
 import type { Ctx } from '../../ctx'
 import { laps, refs } from '../../dress'
 import { profilesOf } from '../../profile'
-import { ranks, ranksFor, seesLap, unblocked, unmuted } from '../../see'
+import { away, ranks, ranksFor, seesLap, unblocked, unmuted } from '../../see'
 import { list, sql, Sql } from '../../sql'
 import { recordsNow, trackPagesOf } from '../../tracks'
 import { classes, offs, paces } from './pace'
@@ -17,10 +17,10 @@ function first<T>(all: T[], by: (a: T, b: T) => number): T[] { all.sort(by); con
 interface Held { id: string; author_id: string; created_at: number }
 async function records(c: Ctx, held: readonly Held[]): Promise<Explore['records']> {
   const ids = [...held].sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? 1 : -1)).slice(0, SHORT).map((r) => r.id)
-  const [posts, short] = await Promise.all([laps(c, ids), refs(c, ids)])
+  const [posts, short, cut] = await Promise.all([laps(c, ids), refs(c, ids), c.one(sql`SELECT 1 FROM ${away(c)} LIMIT 1`)])
   return Promise.all(posts.map(async ({ id, track, vehicleClass, honour }) => {
-    // An honour is everybody's; where somebody the reader does not see was quicker, their book of the track says it.
-    const step = honour?.kind === 'record' ? honour : (await recordsNow(c, track.id))[0]?.classes.find((k) => k.vehicleClass === vehicleClass)?.history[0]
+    // An honour is everybody's; where there is somebody the reader does not see, what stood before is told by their own book of the track.
+    const step = !cut && honour?.kind === 'record' ? honour : (await recordsNow(c, track.id))[0]?.classes.find((k) => k.vehicleClass === vehicleClass)?.history[0]
     return { track, vehicleClass, lap: short.get(id)!, byS: step?.byS ?? null, ...(step?.levelS ? { levelS: step.levelS } : {}) }
   }))
 }
