@@ -1,0 +1,6 @@
+/* SRV-66: official times beside ours (Official.tsx). */
+.ofc label { display: block; margin-bottom: 8px; } .ofc p { margin: 8px 0; text-wrap: pretty; }
+.ofc textarea { box-sizing: border-box; display: block; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--sf2); color: var(--fg); font: 16px/1.4 ui-monospace, monospace; resize: vertical; }
+.ofc table { width: 100%; margin: 8px 0 12px; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; } .ofc :is(th, td) { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; font-weight: 500; }
+.ofc :is(th, td):first-child { text-align: left; } .ofc thead th { color: var(--dim); font-size: 12px; } .ofc td small { color: var(--dim); }
+.ofc summary { min-height: 44px; line-height: 44px; cursor: pointer; } .ofc-no { padding: 12px; border-radius: 10px; background: var(--sf2); }

@@ -160,7 +160,13 @@ function Film({ session: s }: { session: Session }) {
 }
 
 export function Steadier({ session }: { session: Session }) {
-  return <><Drift session={session} /><Film session={session} /></>
+  return <><Drift session={session} /><Film session={session} /><Official session={session} /></>
+}
+/** SRV-66: each way of timing held against a results sheet. */
+function Official({ session: s }: { session: Session }) {
+  const demo = useStore((x) => !!x.demo)
+  if (demo || s.videoOnly || s.laps.filter((l) => l.valid).length < 7) return null
+  return <button type="button" class="lap-trust" onClick={() => void import('./Official').then((m) => m.openOfficial(s)).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })}>Check against official times</button>
 }
 function Drift({ session: s }: { session: Session }) {
   const late = useStore((x) => x.late), by = useStore((x) => x.view), on = !!by && !s.film?.on, [, again] = useState(0), poor = wanderLevel(s) > 0
