@@ -90,6 +90,16 @@ for (const [kind, phone] of process.env.ONLY ? [[process.env.ONLY, false]] : [['
       }
       await sw.click()
       ok(`${name}: on again`, (await page.locator('.mark.by-film').count()) > 0 && (await page.locator('.steadier [aria-checked=true]').count()) === 1)
+      for (const what of ['Share', 'Compare']) {
+        await page.locator('.head-acts').getByRole('button', { name: what, exact: true }).click()
+        await page.getByText('By the measured times', { exact: true }).first().waitFor()
+        await (what === 'Share' ? page.getByRole('menuitem', { name: /^Post lap/ }) : page.locator('[data-cmd="Compare laps…"][aria-expanded=true]')).waitFor()
+        ok(`${name}: ${what} is there, and puts the measured times back`, await sw.getAttribute('aria-checked') === 'false')
+        if (what === 'Share') await page.keyboard.press('Escape'); else await page.locator('[data-cmd="Compare laps…"]').click()
+        if (phone) await page.getByRole('tab', { name: 'Laps' }).click()
+        await page.waitForTimeout(4500)
+        await sw.click()
+      }
       // A lap picked by the arrow keys stands at its line, and at the other line when the times change.
       if (!phone && kind === 'poor') for (let i = 0; i < 6; i++) { await page.locator('.laps tr[aria-selected=true]').press('ArrowDown').catch(() => page.keyboard.press('ArrowDown')); await page.waitForTimeout(600); await sw.click(); await one(`picked ${i + 1}, as measured`, true); await sw.click(); await one(`picked ${i + 1}, by the film`, true) }
       await page.waitForTimeout(500)
