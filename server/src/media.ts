@@ -66,7 +66,11 @@ export async function media(c: Ctx, key: string): Promise<Response> {
     length = end - offset + 1
     status = 206
     headers.set('Content-Range', `bytes ${offset}-${end}/${b.size}`)
-  } else if (c.req.headers.get('if-none-match') === headers.get('ETag')) return new Response(null, { status: 304, headers })
+  } else if (c.req.headers.get('if-none-match') === headers.get('ETag')) {
+    // Out of the browser's own store it is watched all the same (SRV-52).
+    if (b.used_by && c.req.method === 'GET') looked(c, b.used_by.slice(4), b.seen_at)
+    return new Response(null, { status: 304, headers })
+  }
   headers.set('Content-Length', String(length))
   if (c.req.method === 'HEAD') return new Response(null, { status, headers })
   const o = await c.env.MEDIA.get(key, { range: { offset, length } })
