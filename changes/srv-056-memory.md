@@ -1,6 +1,6 @@
 ### Added
 
-- Web: lap times from the film also for a film beside another logger's file, where it shows the line;
+- Web: lap times from the film also for a film beside another logger’s file, if it shows the line;
   a film laid by hand at a crossing is then lined up exactly.
 
 ### Changed

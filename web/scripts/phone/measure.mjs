@@ -4,7 +4,7 @@
 //   tap      each page: from a tap to the frame that answers it (Event Timing), and the longest task that followed
 //   scroll   Home, Watch, a talk, thrown by a finger: frames that came late, long tasks
 //   lap      a lap opened from Home and gone back from · compare    its bar dragged
-//   watch    Watch alone, twice, and which films it had (not among those run by themselves)
+//   watch    Watch alone, twice, and which films played (not among those run by themselves)
 //   --minutes 20     goes round the pages for so long; memory at each fifth of it
 import { chromium } from 'playwright'
 
@@ -104,11 +104,11 @@ if (only.includes('scroll')) {
 // Watch alone, from a new browser context each time: two builds are told apart only by several of these in turn (SRV-56).
 if (only.includes('watch')) for (let i = 0; i < 2; i++) {
   const { ctx, page, cdp } = await open()
+  await page.addInitScript(() => { const f = (window.__films = {}); document.addEventListener('playing', (e) => { const w = e.target.videoWidth; f[w] = (f[w] ?? 0) + 1 }, true) })
   await page.goto(`${url}#/watch`); await settle(page); await page.waitForTimeout(4000)
   await fling(page, cdp, `watch ${i + 1}, first time`, { times: 12 })
-  const films = await page.evaluate(() => [...document.querySelectorAll('video')].map((v) => `${v.videoWidth}${v.paused ? ' still' : ''}`).join(', '))
   await fling(page, cdp, `watch ${i + 1}, back up`, { by: 420, y: 250, times: 12 })
-  row(`watch ${i + 1}, films`, films || 'none')
+  row(`watch ${i + 1}, films begun`, await page.evaluate(() => Object.entries(__films).map(([w, n]) => `${n} of ${w} px`).join(', ')) || 'none')
   await ctx.close()
 }
 if (only.includes('lap')) {
