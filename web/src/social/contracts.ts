@@ -56,6 +56,8 @@ export interface User {
   vehicleClass?: VehicleClass | null
   /** The kart and its engine, in the driver's own words; one line, KART_MAX at most. */
   kart?: string
+  /** A server's word for somebody only a lap file names (SRV-20): no account, now or later. Their id begins with `f:` and their handle with `~`, which no account's can. */
+  byFile?: true
 }
 export const KART_MAX = 60
 export const HANDLE_RE = /^[a-z0-9_]{2,20}$/

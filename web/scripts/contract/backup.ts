@@ -13,7 +13,7 @@ import { best, kindOf, lap, record, recording } from '../../src/social/backupChe
 import { ME, invented, type KeptChallenge, type KeptClub, type KeptComment, type KeptGoal, type KeptMedia, type KeptPost, type Rec, type Span } from '../../src/social/localApi'
 
 /** All of `T`, whatever may be absent or null in it. */
-export type Full<T> = T extends FileSystemHandle ? object : T extends readonly unknown[] ? { [K in keyof T]: Full<T[K]> } : T extends object ? { [K in keyof T]-?: Full<NonNullable<T[K]>> } : T
+export type Full<T> = T extends FileSystemHandle ? object : T extends readonly unknown[] ? { [K in keyof T]: Full<T[K]> } : T extends object ? { [K in keyof T as K extends 'byFile' ? never : K]-?: Full<NonNullable<T[K]>> } : T
 /** A field that a member of the union `Rec` has, for each: a new shape of record has a new one. */
 type Field<R = Rec> = R extends unknown ? keyof R : never
 

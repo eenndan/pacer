@@ -169,7 +169,7 @@ function lapHolds(p: LapPost): void {
   ok(p.sectorsS.length === 3 && p.sectorsS.reduce((a, s) => a + ms(s), 0) === ms(p.lapTimeS), `${what}: its thirds do not sum to it`)
   ok(Math.abs(Math.min(...speed) - minSpeed) < 1e-9 && Math.abs(Math.max(...speed) - maxSpeed) < 1e-9 && lengthM > 0, `${what}: its slowest, quickest or length`)
   for (const c of [x, y]) ok(Math.abs(Math.min(...c) + Math.max(...c)) < 0.5, `${what}: not about its own middle`)
-  ok(VEHICLE_CLASSES.includes(p.vehicleClass) && CONDITIONS.includes(p.conditions) && VISIBILITIES.includes(p.visibility) && p.caption.length <= CAPTION_MAX && HANDLE_RE.test(p.author.handle), `${what}: a field out of its range`)
+  ok(VEHICLE_CLASSES.includes(p.vehicleClass) && CONDITIONS.includes(p.conditions) && VISIBILITIES.includes(p.visibility) && p.caption.length <= CAPTION_MAX && HANDLE_RE.test(p.author.byFile ? p.author.handle.slice(1) : p.author.handle) && (!p.author.byFile || p.source === 'file'), `${what}: a field out of its range`)
   if (p.session) {
     const { laps, bestN } = p.session, best = laps.find((l) => l.n === bestN)
     ok(laps.length > 1 && laps.length <= SESSION_LAPS_MAX && laps.every((l, i) => Number.isInteger(l.n) && l.n > (laps[i - 1]?.n ?? 0)), `${what}: its session's laps are not numbered as driven`)
@@ -2030,6 +2030,17 @@ const suite: Record<string, Run> = {
     } else {
       for (const f of [() => api.user(author.handle), () => api.follow(author.handle), () => api.block(author.handle)]) await refused(f(), 'not-found', 'somebody only a file names')
       ok(!(await api.search('anna')).drivers.some((d) => d.user.id === author.id), 'somebody only a file names is found')
+      ok(author.byFile && author.id.startsWith('f:') && !HANDLE_RE.test(author.handle), 'somebody only a file names could be an account')
+      // Somebody signs up under the very handle in the file (SRV-20): the lap is as it was, and nothing to them.
+      if (target.as) {
+        const anna = target.as('anna_ek_2'), said = lap.author.handle
+        await api.updateMe({ handle: 'was_anna', name: 'Anna Ek' })
+        const it = await anna.updateMe({ handle: said, name: 'Another Anna' })
+        same([(await api.post(id)).author, it.handle, (await anna.user(said)).stats.laps, (await anna.activity()).items.length], [author, said, 0, 0], 'after somebody took the handle in the file')
+        await refused(anna.post(id), 'not-found', 'my copy, to who took the handle in it')
+        await anna.updateMe({ handle: 'anna_ek_2', name: 'Another Anna' })
+        await api.updateMe({ handle: said, name: 'Anna Ek' })
+      }
     }
     await refused(api.exportPost(id), 'forbidden', 'a lap from a file, as a file')
     await refused(api.setMedia(id, { state: 'failed', line: 'x' }), 'forbidden', 'a clip for a lap from a file')

@@ -9,6 +9,12 @@ import { seesTrack } from './tracks'
 export interface UserRow { id: string; handle: string; name: string; avatar_seed: number; bio: string; home_track_id: string | null; vehicle_class: string | null; kart: string | null }
 export const USER = 'id, handle, name, avatar_seed, bio, home_track_id, vehicle_class, kart'
 export const userOf = (r: UserRow): User => ({ id: r.id, handle: r.handle, name: r.name, avatarSeed: r.avatar_seed, homeTrackId: r.home_track_id, bio: r.bio, ...(r.vehicle_class ? { vehicleClass: r.vehicle_class as VehicleClass } : {}), ...(r.kart ? { kart: r.kart } : {}) })
+/** Whom a lap file names, as the copy's row keeps them (`said_by`). They are no account and never become one (SRV-20): the id begins with `f:` and the handle with `~`,
+ *  which no account's can (HANDLE_RE), so neither is ever anybody who signs up, whatever name they take. Every answer has them from here. */
+export function filedOf(said: string): User {
+  const u = JSON.parse(said) as User
+  return { id: u.id.startsWith('f:') ? u.id : `f:${u.id}`, handle: `~${u.handle}`, name: u.name, avatarSeed: u.avatarSeed, homeTrackId: null, bio: '', byFile: true }
+}
 /** Those of these the reader may know of, by id. A home track they do not see is left out, as on the driver's page (profile.ts). */
 export async function peopleOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, User>> {
   const rows = await c.all<UserRow>(sql`SELECT ${new Sql(USER.replace(' home_track_id,', ''), [])}, (SELECT t.id FROM tracks t WHERE t.id = users.home_track_id AND ${seesTrack(c)}) AS home_track_id FROM users WHERE id IN ${list(new Set(ids))} AND banned_at IS NULL AND ${unblocked(c, new Sql('users.id', []))}`)
@@ -56,7 +62,7 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
   const people = await peopleOf(c, rows.map((r) => r.author_id)), named = await peopleOf(c, rows.flatMap((r) => (parse<Mention[]>(r.mentions) ?? []).map((m) => m.user.id)))
   const out = new Map<string, LapPost>()
   for (const r of rows) {
-    const mine = r.author_id === c.who && !r.kept_by, author = r.said_by ? JSON.parse(r.said_by) as User : people.get(r.author_id)
+    const mine = r.author_id === c.who && !r.kept_by, author = r.said_by ? filedOf(r.said_by) : people.get(r.author_id)
     if (!author) continue
     const setup = setupOf(r, mine), honour = honourOf(r), media = mediaOf(r, whole), mentions = (parse<Mention[]>(r.mentions) ?? []).flatMap((m) => { const u = named.get(m.user.id); return u ? [{ handle: m.handle, user: { id: u.id, handle: u.handle, name: u.name } }] : [] })
     const closed = !mine && !r.kept_by && (r.comments_for === 'nobody' || (r.comments_for === 'followers' && !r.follows)) ? r.comments_for as 'nobody' | 'followers' : undefined
@@ -95,7 +101,7 @@ export const laps = async (c: Ctx, ids: readonly string[], whole = false): Promi
 export async function refs(c: Ctx, ids: Iterable<string>): Promise<Map<string, LapRef>> {
   const rows = await c.all<{ id: string; author_id: string; lap_time_s: number; created_at: number; level_s: number | null; said_by: string | null }>(sql`SELECT l.id, l.author_id, l.lap_time_s, l.created_at, l.level_s, l.said_by FROM laps l WHERE l.id IN ${list(new Set(ids))} AND ${seesLap(c)}`)
   const people = await peopleOf(c, rows.map((r) => r.author_id))
-  return new Map(rows.flatMap((r) => { const author = r.said_by ? JSON.parse(r.said_by) as User : people.get(r.author_id); return author ? [[r.id, { id: r.id, author, lapTimeS: r.lap_time_s, createdAt: r.created_at, ...(r.level_s ? { levelS: r.level_s } : {}) }] as const] : [] }))
+  return new Map(rows.flatMap((r) => { const author = r.said_by ? filedOf(r.said_by) : people.get(r.author_id); return author ? [[r.id, { id: r.id, author, lapTimeS: r.lap_time_s, createdAt: r.created_at, ...(r.level_s ? { levelS: r.level_s } : {}) }] as const] : [] }))
 }
 /** A page of laps, newest first: `where` is about `laps l`. The usual list; another order writes its own. */
 export async function lapPage(c: Ctx, where: Sql, cursor?: string | null, size = 8): Promise<Page<LapPost>> {
