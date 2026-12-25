@@ -7,7 +7,7 @@ import { U, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
 import { SPREAD, inRun, outsOf, runName, runsOf, thirdOf } from './spread'
 import { slotLevel } from './level'
-import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_MS as LEVEL_SPEED, LEVEL_S, type Span, partLevel, sumLevel } from './types'
+import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_S, type Span, brakeLevel, partLevel, speedLevel, sumLevel } from './types'
 
 /** Hundredths with their sign; none on nothing. */
 export const signed = (ms: number): string => { const v = (Math.round(Math.abs(ms) / 10) / 100).toFixed(2); return v === '0.00' ? v : `${ms < 0 ? '−' : '+'}${v}` }
@@ -16,7 +16,6 @@ export const LEVEL = Math.round(1000 * LEVEL_S)   // ms: no two laps are told ap
 /** Under this many ms the two lap times are level. */
 export const lapMs = (a: Pick<CompareAnswer, 'asks'>, i = 0, j = 1): number => Math.round(1000 * slotLevel(a, i, j))
 export { BRAKE_M }
-const BRAKE_S = 0.15
 const SHARE = 0.6, MOST = 3      // the fewest corners that hold this much of what the corners lose, no more than three
 
 /** One name to a slot; a slot called "You" gets its verbs. `alike`: same class and conditions, so that a difference may be called lost. */
@@ -39,17 +38,17 @@ export const gapOf = (a: Pick<CompareAnswer, 'parts'>, focus: number, ref = 0): 
 /** How the focus lap differs from the reference in a corner, m and m/s; 0 where the difference is too small to be told. `brakeM` above 0: it brakes earlier; the speeds above 0: it is quicker. */
 export interface Differs { brakeM: number; entry: number; min: number; exit: number }
 /** Two brake points nearer than this, in metres, are about the same place; the speed is the reference's where the earlier of them begins. */
-export function brakeLimit(a: Pick<CompareAnswer, 'laps'>, c: CornerCard, brakeM: number, ref = 0): number {
+export function brakeLimit(a: Pick<CompareAnswer, 'laps' | 'unsteady'>, c: CornerCard, brakeM: number, focus: number, ref = 0): number {
   const { lap } = a.laps[ref]!
-  return Math.max(BRAKE_M, BRAKE_S * atFraction(lap.speed, c.apex - brakeM / a.laps[0]!.lap.lengthM))
+  return brakeLevel(a, atFraction(lap.speed, c.apex - brakeM / a.laps[0]!.lap.lengthM), focus, ref)
 }
 export function differsAt(a: CompareAnswer, c: CornerCard, focus: number, ref = 0): Differs {
-  const f = c.laps[focus]!, r = c.laps[ref]!, told = (d: number) => (Math.abs(d) >= LEVEL_SPEED ? d : 0)
+  const f = c.laps[focus]!, r = c.laps[ref]!, level = speedLevel(a, focus, ref), told = (d: number) => (Math.abs(d) >= level ? d : 0)
   let brakeM = 0
   // A dip in the speed at the apex itself is no braking for the corner: set against a real brake point it read "35 m earlier" (WEB-272).
   if (f.brakeM !== null && r.brakeM !== null && Math.min(f.brakeM, r.brakeM) >= BRAKE_M) {
     const d = f.brakeM - r.brakeM
-    if (Math.abs(d) >= brakeLimit(a, c, Math.max(f.brakeM, r.brakeM), ref)) brakeM = d
+    if (Math.abs(d) >= brakeLimit(a, c, Math.max(f.brakeM, r.brakeM), focus, ref)) brakeM = d
   }
   return { brakeM, entry: told(f.entry - r.entry), min: told(f.min - r.min), exit: told(f.exit - r.exit) }
 }
@@ -63,7 +62,7 @@ export function speedsAt(a: Pick<CompareAnswer, 'laps'>, c: CornerCard, i: numbe
 export function brakeSpread(a: CompareAnswer, c: CornerCard): { early: number; late: number; apart: number; limit: number; told: boolean } | null {
   const all = c.laps.flatMap((l, i) => (l.brakeM === null ? [] : [{ i, m: l.brakeM }])).sort((p, q) => q.m - p.m), [first] = all, last = all[all.length - 1]
   if (!first || !last || all.length < 2) return null
-  const limit = brakeLimit(a, c, first.m, last.i)
+  const limit = brakeLimit(a, c, first.m, first.i, last.i)
   return { early: first.i, late: last.i, apart: shownM(first.m - last.m), limit: Math.ceil(limit * U.m), told: first.m - last.m >= limit }
 }
 

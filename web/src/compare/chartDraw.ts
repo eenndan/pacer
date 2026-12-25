@@ -9,12 +9,14 @@ import { TEXT } from '../kit/textSize'
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction, fractionAt } from '../social/maths'
 import { WHOLE, fracAt, held, xOf } from './axis'
-import { type Axis as Along, type Channel, LEVEL_MS, type Part, SLOTS, type Span, type Spans } from './types'
+import { type Axis as Along, type Channel, type Part, SLOTS, type Span, type Spans, speedLevel } from './types'
 import { PLOT, STRIP, STRIP_GAP, WANT, pedalsH } from './chartSize'
 import { deltaOf } from './deltaOf'
 import { BOLD, FONT, type Ink, badge, faint, figures } from './useCanvas'
 
-export interface ChartLap { lap: LapTelemetry; /** 0..3: colour, dash and number. */ slot: number; name: string; spans?: Spans }
+export interface ChartLap { lap: LapTelemetry; /** 0..3: colour, dash and number. */ slot: number; name: string; spans?: Spans; /** How unsteady its clock is (steady.ts); none: steady. */ clock?: number }
+/** Under this GPS cannot tell the speeds of a lap and the reference apart, m/s. */
+const levelIn = (m: ChartModel, i: number): number => speedLevel({ unsteady: m.laps.map((l) => l.clock ?? 0) }, 0, i)
 export interface ChartCorner { n: number; enter: number; apex: number; exit: number }
 /** A new object for every change: what is worked out of one is kept by it. */
 export interface ChartModel {
@@ -85,7 +87,7 @@ function axisFor(m: ChartModel, ch: Channel): Axis | null {
     return { lo: -hi, hi, step: hi, k: 1 }
   }
   if (ch === 'diff') {
-    const top = Math.max(LEVEL_MS, ...m.laps.slice(1).flatMap((l) => extent(diffOf(l.lap, m.laps[0]!.lap), m.window).map(Math.abs))) * U.kmh, hi = Math.max(5, Math.ceil(top / 5 - 1e-6) * 5)
+    const top = Math.max(levelIn(m, m.focus), ...m.laps.slice(1).flatMap((l) => extent(diffOf(l.lap, m.laps[0]!.lap), m.window).map(Math.abs))) * U.kmh, hi = Math.max(5, Math.ceil(top / 5 - 1e-6) * 5)
     return { lo: -hi, hi, step: hi, k: U.kmh }
   }
   const all = m.laps.flatMap((l) => { const v = series(l.lap, ch, l.lap); return v ? extent(v, ch === 'speed' && m.window[1] - m.window[0] < NEAR ? m.window : WHOLE) : [] })
@@ -165,13 +167,13 @@ export function drawCharts(ctx: CanvasRenderingContext2D, size: Pick<CanvasSize,
       for (const k of order(m, false)) { const p = m.laps[k]!; line(ctx, ink, p.slot, lineOf(l, deltaOf(p.lap, ref.lap), Y), k === m.focus ? 2.5 : 1.75) }
     } else if (r.ch === 'diff') {
       // Inside the band GPS cannot tell two speeds apart.
-      const y = Y(LEVEL_MS)
+      const level = levelIn(m, m.focus), y = Y(level)
       ctx.fillStyle = ink.hair
-      ctx.fillRect(x0, y, x1 - x0, Y(-LEVEL_MS) - y)
+      ctx.fillRect(x0, y, x1 - x0, Y(-level) - y)
       line(ctx, ink, ref.slot, new Float32Array([x0, Y(0), x1, Y(0)]), 1.5)
       for (const k of order(m, false)) { const p = m.laps[k]!; line(ctx, ink, p.slot, lineOf(l, diffOf(p.lap, ref.lap), Y), k === m.focus ? 2.5 : 1.75) }
     } else {
-      if (r.ch === 'speed' && own) fillSpeed(ctx, l, ink, own.lap.speed, ref.lap.speed, Y)
+      if (r.ch === 'speed' && own) fillSpeed(ctx, l, ink, own.lap.speed, ref.lap.speed, levelIn(m, m.focus), Y)
       if (r.ch === 'speed') glow(ctx, r, ink.slots[(own ?? ref).slot]!, lineOf(l, (own ?? ref).lap.speed, Y))
       for (const k of order(m, true)) { const p = m.laps[k]!, v = series(p.lap, r.ch, ref.lap); if (v) line(ctx, ink, p.slot, lineOf(l, v, Y), k === m.focus || (!own && !k) ? 2.5 : 1.75) }
     }
@@ -200,9 +202,9 @@ function line(ctx: CanvasRenderingContext2D, ink: Ink, slot: number, xy: Float32
   ctx.setLineDash([])
 }
 /** Between two speeds, where they are further apart than GPS can tell. */
-function fillSpeed(ctx: CanvasRenderingContext2D, l: ChartLayout, ink: Ink, a: readonly number[], b: readonly number[], Y: (v: number) => number): void {
+function fillSpeed(ctx: CanvasRenderingContext2D, l: ChartLayout, ink: Ink, a: readonly number[], b: readonly number[], level: number, Y: (v: number) => number): void {
   const n = a.length - 1, ways = [new Path2D(), new Path2D()], i0 = Math.max(0, Math.floor(l.window[0] * n) - 1), i1 = Math.min(n, Math.ceil(l.window[1] * n) + 1)
-  const B = b.length === a.length ? (i: number) => b[i]! : (i: number) => atFraction(b, i / n), way = (i: number): number => { const d = a[i]! - B(i); return d > LEVEL_MS ? 0 : d < -LEVEL_MS ? 1 : -1 }
+  const B = b.length === a.length ? (i: number) => b[i]! : (i: number) => atFraction(b, i / n), way = (i: number): number => { const d = a[i]! - B(i); return d > level ? 0 : d < -level ? 1 : -1 }
   for (let i = i0; i <= i1; i++) {
     const w = way(i)
     if (w < 0) continue

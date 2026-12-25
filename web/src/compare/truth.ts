@@ -92,6 +92,8 @@ export function driveOf(c: Circuit, seed: number, { pace: usual, brake, lineM, s
   return { circuit: c, t, v, off, laps }
 }
 const find = (a: Float64Array, x: number): number => { let lo = 0, hi = a.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (a[m]! <= x) lo = m; else hi = m } return lo }
+/** How fast it was then, m/s. */
+export const speedAt = (d: Driven, t: number): number => { const i = find(d.t, t); return d.v[i]! + ((d.v[i + 1]! - d.v[i]!) * (t - d.t[i]!)) / (d.t[i + 1]! - d.t[i]!) }
 /** When the kart was `s` metres along, all laps counted on. */
 export const timeAt = (d: Driven, s: number): number => { const p = Math.min(d.t.length - 1.001, Math.max(0, s / DS)), i = Math.floor(p); return d.t[i]! + (d.t[i + 1]! - d.t[i]!) * (p - i) }
 /** The inverse: metres along, all laps counted on. */
@@ -108,6 +110,8 @@ export interface Receiver {
   /** WEB-354: the speed of a fix is of so long before its place, and that comes and goes by `wanderS` (σ, over a minute), as on a real recording. */
   lateS?: number
   wanderS?: number
+  /** SRV-63: and it falls short of the kart's in every so many of the slow corners (under 16 m/s), by up to this share, as on that recording. */
+  dip?: number
   /** SRV-34: all fixes are off by so much more, σ in metres east and north, that comes and goes over `driftS`: a receiver that calls every fix good and is not. */
   roamM?: number
   /** And what its page says of that with each lap (LapTrace.openMs). */
@@ -125,18 +129,20 @@ export const seedOf = (c: Circuit, onM = 0): TrackSeed => {
   return { name: 'Truth', centroid: degrees(mid(c.x), mid(c.y)), start: [at(-12), at(12)] }
 }
 
-export function recorded(d: Driven, seed: number, { gps, noise, driftS, lagS, lateS = 0, wanderS = 0, roamM = 0, hz = gps === 'GPS9' ? 10 : 18.2, through = (raw) => raw }: Receiver): RawTelemetry & RawExtras {
+export function recorded(d: Driven, seed: number, { gps, noise, driftS, lagS, lateS = 0, wanderS = 0, dip = 0, roamM = 0, hz = gps === 'GPS9' ? 10 : 18.2, through = (raw) => raw }: Receiver): RawTelemetry & RawExtras {
   const r = dice(seed ^ 0x5bd1e995), n = Math.floor((d.t[d.t.length - 1]! - 0.1) * hz), c = d.circuit, m = c.bend.length
   const rho = Math.exp(-1 / hz / driftS), slow = (sd: number) => { let v = r.n(sd); return () => (v = rho * v + r.n(sd * Math.sqrt(1 - rho * rho))) }
   const dx = slow(0.35), dy = slow(0.35), dd = slow(0.12), col = () => new Float64Array(n)
   const t = col(), lat = col(), lon = col(), alt = col().fill(31), speed = col(), speed3d = col(), gpsMs = col(), dop = new Float32Array(n), fix = new Uint8Array(n)
   const r2 = dice(seed ^ 0x354), keep = Math.exp(-1 / hz / 60), r3 = dice(seed ^ 0x34), roam = [r3.n(roamM), r3.n(roamM)]
   let late = r2.n(wanderS)
+  /** Which: by the lap and the corner, half of them. */
+  const dips = (w: number): number => (dip ? (dice(seed + 31 * Math.floor(w / m) + 7 * c.near[w % m]!).u() < 0.5 ? 1 : 0) : 0)
   for (let k = 0; k < n; k++) {
     late = keep * late + r2.n(wanderS * Math.sqrt(1 - keep * keep))
     const at = 0.037 + k / hz, s = placeAt(d, at) / DS, i = Math.floor(s), f = s - i, j = i % m, off = d.off[i]! + (d.off[i + 1]! - d.off[i]!) * f
     const px = c.x[j]! + (c.x[j + 1]! - c.x[j]!) * f, py = c.y[j]! + (c.y[j + 1]! - c.y[j]!) * f, h = c.head[j]! + (c.head[j + 1]! - c.head[j]!) * f
-    const q = Math.min(2.5, Math.max(0.8, 1.1 + dd())), by = (noise * q) / 1.1, was = lateS || wanderS ? placeAt(d, Math.max(0, at - Math.max(0, lateS + late))) / DS : s, w = Math.floor(was), v = d.v[w]! + (d.v[w + 1]! - d.v[w]!) * (was - w)
+    const q = Math.min(2.5, Math.max(0.8, 1.1 + dd())), by = (noise * q) / 1.1, was = lateS || wanderS ? placeAt(d, Math.max(0, at - Math.max(0, lateS + late))) / DS : s, w = Math.floor(was), real = d.v[w]! + (d.v[w + 1]! - d.v[w]!) * (was - w), v = real * (1 - Math.min(dip, Math.max(0, (16 - real) / 8)) * (dips(w)))
     if (roamM) for (const a of [0, 1]) roam[a] = rho * roam[a]! + r3.n(roamM * Math.sqrt(1 - rho * rho))
     const [la, lo] = degrees(px - Math.sin(h) * off + (dx() + r.n(0.3)) * by + roam[0]!, py + Math.cos(h) * off + (dy() + r.n(0.3)) * by + roam[1]!)
     t[k] = at; lat[k] = Math.round(la * 1e7) / 1e7; lon[k] = Math.round(lo * 1e7) / 1e7
