@@ -45,10 +45,11 @@ export async function enterPasskey(): Promise<{ fresh: boolean }> {
   remember()
   return r
 }
-/** Somebody else reads from now on: the line to the server is theirs, and what the pages keep is asked for again. */
-export function anew(): void {
-  again()
+/** What the pages keep is asked for again. */
+export function reread(): void {
   tellGone((_lap, from) => !!from, true)
   refreshFeed()
   touch('~scenes')
 }
+/** Somebody else reads from now on: the line to the server is theirs too. */
+export const anew = (): void => { again(); reread() }

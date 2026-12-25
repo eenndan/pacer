@@ -36,7 +36,10 @@ export async function ask<T>(path: string, args: readonly unknown[] = []): Promi
     if (!(e instanceof SocialError) || e.code !== 'signed-out' || !acts(path)) throw e
     // Not 'signed-out' again: the pages would leave for one's own page, and the person has just said no.
     if (!(await (await import('./signin')).signInFirst())) throw new SocialError('forbidden', 'Sign in to do that.')
-    return once<T>(path, args)
+    const done = await once<T>(path, args)
+    // The pages were read for this person before the act was finished.
+    void import('./account').then((m) => m.reread())
+    return done
   }
 }
 async function once<T>(path: string, args: readonly unknown[]): Promise<T> {
