@@ -11,6 +11,9 @@ export const WORDS = [
   ['social/ShareSheet.tsx', '{panel ? null : <div class="mk-foot">', "{panel ? null : <Goes video={film && v.video} picture={cover === 'picture'} whole={whole} busy={busy} />}\n        {panel ? null : <div class=\"mk-foot\">"],
   ['social/ShareSheet.tsx', "This browser didn't keep the picture.", "The picture didn't get there."],
   ['social/ShareSheet.tsx', 'unsafe = !demo && safe === false', 'unsafe = false'],   // a lap on the server is not this browser's to delete
+  // A new track has its name for everybody: none is made up, and Post opens where it is given (SRV-15).
+  ['social/ShareSheet.tsx', 'name: named || unnamed(all),', 'name: named,'],
+  ['social/ShareSheet.tsx', 'const all = { ...startAt(mine &&', "if (there === NEW && !called) { setBusy(false); return show('track') }\n      const all = { ...startAt(mine &&"],
   ['social/Settings.tsx', 'title="Everything stays in this browser" line="No server and no upload. The other drivers are invented, their laps simulated"', 'title="What you share is on the server" line="Your laps, their telemetry, your words, and a video if you add it. Recordings stay on this device"'],
   ['social/Settings.tsx', 'Your profile and laps stay here', 'Your laps stay on the server, your recordings on this device'],
   ['social/Settings.tsx', "name: 'Laps, telemetry and messages'", "name: 'Recordings and their telemetry'"],
