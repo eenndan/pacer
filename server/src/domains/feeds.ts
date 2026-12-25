@@ -15,6 +15,8 @@ import { and, sql, Sql } from '../sql'
 import { seesTrack, trackPagesOf } from '../tracks'
 
 const SIZE = 8, FOUND_MAX = 100
+/** Whoever follows so many is answered out of so many of the newest laps, if there are enough of theirs among them. */
+const MANY = 40, LATEST = 400
 const col = (s: string): Sql => new Sql(s, [])
 type Place = { id: string; created_at: number }
 
@@ -45,7 +47,13 @@ async function feed(c: Ctx, cursor: string | null | undefined, asked: unknown): 
   if (!by) return lapPage(c, on, cursor)
   // The newest few of each of them, and of those the newest: however old their last laps are, nobody else's are read.
   const at = cursorIn(cursor, 2), newest = col('ORDER BY l.created_at DESC, l.id DESC LIMIT')
-  const rows = await c.all<Place>(sql`SELECT l.id, l.created_at FROM (${by.people}) p CROSS JOIN laps l ON l.id IN (SELECT l.id FROM laps l WHERE l.author_id = p.id AND ${and(on, by.also, at && sql`l.created_at <= ${at[0]} AND (l.created_at < ${at[0]} OR l.id < ${at[1]})`)} ${newest} ${SIZE + 1}) ${newest} ${SIZE + 1}`)
+  const theirs = sql`EXISTS (SELECT 1 FROM (${by.people}) p WHERE p.id = l.author_id AND ${by.also ?? sql`1`})`, before = at && sql`l.created_at <= ${at[0]} AND (l.created_at < ${at[0]} OR l.id < ${at[1]})`
+  // Of many there is mostly a page among the newest laps of all, and then it need not be asked of each of them.
+  if ((await c.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM (SELECT 1 FROM (${by.people}) LIMIT ${MANY})`))!.n === MANY) {
+    const near = await c.all<Place>(sql`SELECT l.id, l.created_at FROM (SELECT l.* FROM laps l WHERE ${and(sql`l.gone_at IS NULL`, before)} ${newest} ${LATEST}) l WHERE ${and(on, theirs)} ${newest} ${SIZE + 1}`)
+    if (near.length > SIZE) return paged(near, SIZE, await laps(c, near.slice(0, SIZE).map((r) => r.id)), (r) => [r.created_at, r.id])
+  }
+  const rows = await c.all<Place>(sql`SELECT l.id, l.created_at FROM (${by.people}) p CROSS JOIN laps l ON l.id IN (SELECT l.id FROM laps l WHERE l.author_id = p.id AND ${and(on, by.also, before)} ${newest} ${SIZE + 1}) ${newest} ${SIZE + 1}`)
   return paged(rows, SIZE, await laps(c, rows.slice(0, SIZE).map((r) => r.id)), (r) => [r.created_at, r.id])
 }
 const paged = <R>(rows: readonly R[], size: number, items: LapPost[], at: (r: R) => (string | number)[]): FeedPage => ({ items, next: rows.length > size ? cursorOf(...at(rows[size - 1]!)) : null })
