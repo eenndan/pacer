@@ -276,6 +276,17 @@ try {
   ok(`after a reload it goes on by itself (${state})`, state === 'ready')
   await ben.go(`#/lap/${three.id}`)
   await ben.shot('sent')
+  // As it is when the page was closed while the video was being made: what is there is the lap, its recording and "Try again" (SRV-31).
+  step('a video is made again')
+  await ben.ask('social/setMedia', three.id, { state: 'failed', line: 'It broke off.' })
+  await ben.go('#/analyse')
+  await ben.page.locator('input[type=file]').first().setInputFiles(film)
+  await ben.main.getByRole('button', { name: 'Share', exact: true }).waitFor({ timeout: 40_000 })
+  await ben.go(`#/lap/${three.id}`)
+  await ben.on('button', 'Try again').click()
+  state = ''
+  for (let i = 0; i < 40 && state !== 'ready'; i++) { state = (await ben.ask('social/post', three.id)).media?.state; await ben.page.waitForTimeout(1000) }
+  ok(`off the recording it came from (${state})`, state === 'ready')
 } catch (e) {
   ok(`${at}: ${String(e).split('\n').slice(0, 4).join(' ')}`, false)
   if (shots) for (const p of people) await p.page.screenshot({ path: `${shots}/fail-${p.name}.png` })

@@ -24,6 +24,8 @@ export interface ChapterVideo {
   codec: string; width: number; height: number; fps: number; hasAudio: boolean
   /** false when the chapter has no GoPro metadata (meta/gpmd) track: the desktop refuses it. */
   hasGpmf: boolean
+  /** Seconds between key frames, where they come evenly: what a quick scrub goes by (videoSync.ts). */
+  keyS?: number
 }
 
 export type DemuxedRecording = RawTelemetry & {
@@ -66,7 +68,7 @@ async function readChapter(c: ChapterFile): Promise<{ video: ChapterVideo; durat
   const v = videoInfo(moov, table ? Math.fround(table.durationS) : 0);
   // The g-meter's grid has 50 points to a second of it: a year of it, by a damaged clock, was 12 GB.
   if (table && ![v.durationS, table.spanIn[0] ?? 0, table.spanOut[table.n - 1] ?? 0].every((s) => Math.abs(s) <= DAY_S)) throw new ClaimError('its telemetry says it is days long');
-  const video: ChapterVideo = { codec: v.codec, width: v.width, height: v.height, fps: v.fps, hasAudio: v.hasAudio, hasGpmf: !!table };
+  const video: ChapterVideo = { codec: v.codec, width: v.width, height: v.height, fps: v.fps, hasAudio: v.hasAudio, hasGpmf: !!table, ...(v.keyS ? { keyS: v.keyS } : {}) };
   return { video, durationS: v.durationS, table };
 }
 
