@@ -1,7 +1,7 @@
 // 3 Corner kings (community.md §4.3): who is quickest through each corner of a track, in a class. Nothing is kept but what was lost
 // (`~corner-lost`): all of it is worked out from the laps, matched to the track corner by corner as the comparison does it (compare/work.ts),
 // so a corner's time here is the one a comparison of the two laps prints.
-import { askCompare } from '../../compare/ask'
+import { together } from '../../compare/together'
 import { partLevel } from '../../compare/types'
 import { api } from '../../social/api'
 import type { ActivityItem, LapPost, LapTelemetry, Track, VehicleClass } from '../../social/contracts'
@@ -12,7 +12,7 @@ import { collection } from '../store'
 import type { CornerBoard, CornerEntry, CornerFilters } from '../types'
 
 export interface TrackCorner { n: number; enter: number; apex: number; exit: number; left: boolean; turnDeg: number }
-/** `ms[i]`: lap i through each part of the track: the line to C1, C1, C1 to C2 … to the line, in whole milliseconds. `level[i]`: what it asks for there (compare/types.ts). */
+/** `ms[i]`: lap i through each part of the track: the line to C1, C1, C1 to C2 … to the line, in whole milliseconds. `level[i]`: what it asks for there (compare/types.ts). Only laps that were matched by place (WEB-320): `laps` are those. */
 export interface CornerTimes { corners: TrackCorner[]; laps: LapPost[]; ms: number[][]; level: number[][] }
 
 /** So many of a driver's laps are looked at, the quickest first, once there are many. */
@@ -43,32 +43,36 @@ export async function timesOf(track: Pick<Track, 'id' | 'outline'>, laps: LapPos
     p.catch(() => kept.delete(key))
     if (kept.size > 12) kept.delete(kept.keys().next().value!)
   }
-  const { corners, ms, level } = await p
-  return { corners, ms, level, laps }
+  const { corners, ms, level, on } = await p
+  return { corners, ms, level, laps: on.map((id) => laps.find((l) => l.id === id)!) }
 }
 /** What was worked out last, in this browser's own notes (WEB-257): with a season of laps each page worked all of it out again. Good for the very laps, and for
  *  this build: the address of this file has its hash, and with it that of all it is made with, the sample's laps and the worker's sums. */
-type Times = Omit<CornerTimes, 'laps'>
+type Times = Omit<CornerTimes, 'laps'> & { on: string[] }
 const times = collection<Times & { id: string; by: string; of: string }>('~corner-times'), BUILD = import.meta.url.replace(/[?#].*/, '').split('/').pop()
 async function noted(id: string, of: string, by: string, work: () => Promise<Times>): Promise<Times> {
   if (import.meta.env.DEV) return work()   // there the address says nothing of what is in it
   const was = await times.get(id)
   if (was?.of === of) return was
-  const { corners, ms, level } = await work()
-  void times.put({ id, by, of, corners, ms, level }).catch(() => {})
-  return { corners, ms, level }
+  const made = await work()
+  void times.put({ id, by, of, ...made }).catch(() => {})
+  return made
 }
 async function work(track: Pick<Track, 'id' | 'outline'>, laps: LapPost[], behind: boolean): Promise<Times> {
-  const [first, ...rest] = await (behind ? oneByOne(laps) : Promise.all(laps.map((p) => api.telemetry(p.id)))), step = behind ? FEW : AT_ONCE, ms: number[][] = [], level: number[][] = []
+  const [first, ...rest] = await (behind ? oneByOne(laps) : Promise.all(laps.map((p) => api.telemetry(p.id)))), step = behind ? FEW : AT_ONCE, ms: number[][] = [], level: number[][] = [], on: string[] = []
   let corners: TrackCorner[] = []
-  // The record lap is in every question, so all of them are measured on the same corners.
+  // The record lap is in every question, so all of them are measured on the same corners; where most do not lie on it, the first they do lie on.
+  let ref = first!
   for (let i = 0; i === 0 || i < rest.length; i += step) {
     if (behind) await breath()
-    const w = await askCompare({ laps: [first!, ...rest.slice(i, i + step)], ref: 0, outline: track.outline })
-    if (!i) corners = w.corners.map(({ n, enter, apex, exit, left, turnDeg }) => ({ n, enter, apex, exit, left, turnDeg }))
-    for (let k = i ? 1 : 0; k < w.laps.length; k++) { ms.push(w.parts.map((x) => x.ms[k]!)); level.push(w.parts.map((x) => x.level[k]!)) }
+    const got = await together([ref, ...rest.slice(i, i + step)], track.outline, i > 0), ids = [null, ...laps.slice(1 + i, 1 + i + step)].map((p) => p?.id)
+    if (!i) ids[0] = laps[0]!.id
+    if (!got) break
+    const { w } = got
+    if (!i) { corners = w.corners.map(({ n, enter, apex, exit, left, turnDeg }) => ({ n, enter, apex, exit, left, turnDeg })); ref = [first!, ...rest][got.on[0]!]! }
+    got.on.forEach((at, k) => { if (i && !k) return; on.push(ids[at]!); ms.push(w.parts.map((x) => x.ms[k]!)); level.push(w.parts.map((x) => x.level[k]!)) })
   }
-  return { corners, ms: corners.length ? ms : [], level }
+  return { corners, ms: corners.length ? ms : [], level, on }
 }
 
 async function oneByOne(laps: readonly LapPost[]): Promise<LapTelemetry[]> {

@@ -11,7 +11,7 @@ import { type Table, passOf, theirLaps } from './passes'
 import { type Studio, useStudio } from './store'
 
 export { Always }
-export interface Odd { part: number; n: number; slot: number; u: Unusual }
+export interface Odd { part: number; n: number; slot: number; u: Unusual; /** Of how many laps, this one too. */ there: number }
 export async function oddIn(t: Table, slots: readonly number[]): Promise<{ odd: Odd[]; most: number }> {
   const odd: Odd[] = []
   let most = 1
@@ -20,7 +20,7 @@ export async function oddIn(t: Table, slots: readonly number[]): Promise<{ odd: 
     most = Math.max(most, d.there)
     for (const c of t.answer.corners) {
       const own = passOf(t, i, c), u = own && unusual(own, d.at(c, t.answer.parts[c.part]!))
-      if (u) odd.push({ part: c.part, n: c.n, slot: i, u })
+      if (u) odd.push({ part: c.part, n: c.n, slot: i, u, there: d.there })
     }
   }
   return { odd: odd.sort((a, b) => Math.abs(b.u.byMs) - Math.abs(a.u.byMs) || a.part - b.part), most }
@@ -28,7 +28,7 @@ export async function oddIn(t: Table, slots: readonly number[]): Promise<{ odd: 
 
 export default function Usual({ st }: { st: Studio }) {
   const answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), slots = useStudio(st, (s) => s.slots), [got, set] = useState<{ of: unknown; focus: number; odd: Odd[]; most: number } | null>(null)
-  const says = (o: Odd) => unusualSays(nameIn(slots, slots[o.slot]!, slots[focus]), o.u), here = got && got.of === answer && got.focus === focus ? got : null
+  const says = (o: Odd) => unusualSays(nameIn(slots, slots[o.slot]!, slots[focus]), o.u, o.there), here = got && got.of === answer && got.focus === focus ? got : null
   useEffect(() => {
     if (!answer || !focus || answer.laps.length !== slots.length || slots.some((x) => !x.tele)) return
     let on = true

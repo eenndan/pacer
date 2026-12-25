@@ -157,11 +157,15 @@ export function todayIds(items: readonly Item[], x: Ctx): Item[] {
 export const covered = (items: readonly Item[], corners: Ctx['corners']): Set<number> => new Set(items.flatMap((i) => cornersOver(i, corners) ?? [i.cid]))
 
 // ---- the verdict --------------------------------------------------------------------------------------------------------
-export type Block = '' | 'track' | 'older' | 'unverified' | 'degraded' | 'geometry' | 'layout' | 'no_record' | 'conditions' | 'few_laps'
+export type Block = '' | 'track' | 'older' | 'unverified' | 'degraded' | 'geometry' | 'layout' | 'no_record' | 'conditions' | 'few_laps' | 'place'
+/** Why a stretch has no place on this session's laps (compare/sameEdges.ts, WEB-320; not the desktop's, which takes the same share of the lap). */
+export type Unplaced = '' | 'gone' | 'recut' | 'track' | 'line' | 'corner'
 export interface Outcome {
   item: Item; kind: 'improved' | 'slower' | 'unchanged' | 'no_verdict' | 'set_here'; now: Sample | null
   /** now − then, seconds; null whenever there is no verdict. */
   delta: number | null
+  /** Under this many seconds the two are level. */
+  level: number
   block: Block; detail: string; karts: [string, string] | null; sameDay: boolean; day: string; then: string; today: number[] | null; label: string
 }
 export interface Report { outcomes: Outcome[]; /** The sessions a verdict waits for the record of: [recording, its day]. */ unrecorded: [string, string][]; refusal: string; fp: string; day: string; kept: boolean }
@@ -227,20 +231,23 @@ const thisHeat = (i: Item, x: Ctx): boolean => {
   const a = dayOf(i.date), b = dayOf(x.date)
   return !(a && b && a !== b) && !!x.track && x.listTrack === x.track && !(i.rotation && x.rotation && i.rotation !== x.rotation) && i.startMs > 0 && x.startMs > 0 && Math.abs(i.startMs - x.startMs) <= SAME_HEAT_MS
 }
-/** focus.verdict. `today`: the calendar day (YYYY-MM-DD) the lines call today. */
-export function verdict(items: readonly Item[], x: Ctx, now: readonly (Sample | null)[], records: Records, today: string, kept = true): Report {
+/** focus.verdict. `today`: the calendar day (YYYY-MM-DD) the lines call today. `of`: of each item, why it could not be
+ *  measured between the same edges, and what GPS can tell of it between two sessions (compare/sameEdges.ts); without, the desktop's step. */
+export function verdict(items: readonly Item[], x: Ctx, now: readonly (Sample | null)[], records: Records, today: string, kept = true, of: readonly { lost?: Unplaced; levelS?: number }[] = []): Report {
   const day = named(x.date, today, THIS), mine = records[x.fp], waits = new Map<string, string>(), dates = new Map<string, string | null>([[x.fp, x.date]])
   const outcomes = items.map((item, k): Outcome => {
-    const s = now[k] ?? null, o: Outcome = { item, kind: 'no_verdict', now: s, delta: null, block: '', detail: '', karts: null, sameDay: false, day, then: '', today: null, label: '' }
+    const s = now[k] ?? null, lost = of[k]?.lost, level = of[k]?.levelS ?? LEVEL_STEP_S, o: Outcome = { item, kind: 'no_verdict', now: s, delta: null, level, block: '', detail: '', karts: null, sameDay: false, day, then: '', today: null, label: '' }
     if ((item.fp && item.fp === x.fp) || thisHeat(item, x)) return { ...o, kind: 'set_here' }
     const then = records[item.fp], [block, detail] = blocker(item, x, then, mine, today)
+    // Of a start line that moved, today's corners are other shares of the lap: that is why they do not agree.
+    if (lost && (!block || (block === 'layout' && lost === 'line'))) return { ...o, block: 'place', detail: lost }
     if (block) {
       if (block === 'no_record' && item.fp && !then && !waits.has(item.fp)) { waits.set(item.fp, named(item.date, today)); if (!dates.has(item.fp)) dates.set(item.fp, item.date) }
       return { ...o, block, detail, sameDay: block === 'no_record' && !!sameDay(item, x, today) }
     }
     if (!s || s.n < MIN_CORNER_LAPS) return { ...o, block: 'few_laps', detail: plural(s?.n ?? 0, 'clean lap') }
     const delta = s.median - item.median, d = dayOf(item.date), t = new Date(item.startMs)
-    const kind = Math.abs(delta) < SPREAD_MARGIN * Math.max(item.iqr, s.iqr) || Math.abs(delta) < LEVEL_STEP_S ? 'unchanged' : delta < 0 ? 'improved' : 'slower'
+    const kind = Math.abs(delta) < SPREAD_MARGIN * Math.max(item.iqr, s.iqr) || Math.abs(delta) < level ? 'unchanged' : delta < 0 ? 'improved' : 'slower'
     return { ...o, kind, delta, karts: kartPair(then, mine), then: d && d === dayOf(x.date) && item.startMs > 0 ? `your ${two(t.getHours())}:${two(t.getMinutes())} session` : '' }
   })
   if (outcomes.some((o) => o.block === 'no_record') && x.fp && !mine && !waits.has(x.fp)) waits.set(x.fp, day)
@@ -256,7 +263,10 @@ const BLOCKED: Partial<Record<Block, string>> = {
   degraded: "one of the two sessions has ESTIMATED timing, so the clock itself isn't solid enough to difference",
   geometry: 'the two laps measure different lengths', layout: 'the layout looks different today', no_record: 'no session record for',
   conditions: "the two sessions weren't alike", few_laps: 'too few clean laps through it today',
+  place: "it can't be measured between the same two places",
 }
+const PLACE: Record<string, string> = { gone: "the earlier recording isn't kept whole in this browser any more; open it once more", recut: 'the earlier recording has been timed anew since; pick again from it',
+  track: "today's laps don't lie on the earlier one", line: 'the start line is in another place today', corner: "where it began and ended then isn't found on today's best lap" }
 const ONE = { other_way: 'the corner there today turns the other way', no_corner: 'no corner was picked out there today', reversed: "today's laps run the other way round" } as Record<string, string>
 const ALL = { other_way: 'the corners there today turn the other way', no_corner: 'no corners were picked out there today', reversed: "today's laps run the other way round" } as Record<string, string>
 const noRecord = (detail: string, same: boolean, n = 2): string =>
@@ -273,14 +283,15 @@ export function sentence(o: Outcome, kept = true): string {
     case 'conditions': return `${c} — can't say: ${o.detail}.`
     case 'few_laps': return said(`${c} — can't say: ${o.detail} through it today.`, o.day)
     case 'layout': return `${c} — can't say: ${said(ONE[o.detail]!, o.day)} — a different layout?`
+    case 'place': return `${c} — can't say: ${said(PLACE[o.detail]!, o.day)}.`
     default: return `${c} — can't say: ${said(BLOCKED[o.block] ?? 'not comparable', o.day)}${o.block === 'geometry' && o.detail ? ` (${o.detail})` : ''}.`
   }
   const s = o.now!, d = Math.abs(o.delta!), step = o.kind === 'unchanged' && d >= SPREAD_MARGIN * spreadOf(o)
   let k = 2
   // the two figures printed are never further apart than the step they are said to be under
-  if (step) for (k = 3; k < 6 && !(Math.abs(Number(pyFixed(s.median, k)) - Number(pyFixed(i.median, k))) < LEVEL_STEP_S);) k++
+  if (step) for (k = 3; k < 6 && !(Math.abs(Number(pyFixed(s.median, k)) - Number(pyFixed(i.median, k))) < o.level);) k++
   const body = `${pyFixed(i.median, k)} → ${pyFixed(s.median, k)} s, ${i.n} → ${s.n} laps${o.karts ? `, kart ${o.karts[0]} → ${o.karts[1]}` : ''}`
-  if (step) return `${c} — no change you can act on: under ${pyFixed(LEVEL_STEP_S, 2)} s apart, within timing precision (${body}).`
+  if (step) return `${c} — no change you can act on: under ${pyFixed(o.level, 2)} s apart, within timing precision (${body}).`
   if (o.kind === 'unchanged') return `${c} — no change you can act on: ${pyFixed(d, 2)} s apart, inside the corner's own ${pyFixed(spreadOf(o), 2)} s spread (${body}).`
   return `${c} — ${pyFixed(d, 2)} s ${o.kind === 'improved' ? 'faster' : 'slower'} than ${o.then || when(i.date)} (${body}).`
 }
@@ -310,7 +321,8 @@ export function reportLines(r: Report, how = 'File ▸ Session record… writes 
     }
     if (a.block === 'conditions') return [`${who} — can't say: ${a.detail}.`]
     if (a.block === 'layout') return [`${who} — can't say: ${one((o) => o.detail) ? said(ALL[a.detail]!, r.day) : mixedLayout(new Set(v.map((o) => o.detail)), r.day)} — a different layout of the track?`]
-    return [`${who} — can't say: ${said(BLOCKED[a.block] ?? 'not comparable', r.day)}.`]
+    if (a.block === 'place' && !one((o) => o.detail)) return v.map((o) => sentence(o, r.kept))
+    return [`${who} — can't say: ${said((a.block === 'place' ? PLACE[a.detail] : BLOCKED[a.block]) ?? 'not comparable', r.day)}.`]
   }
   if (v.length > 1 && one((o) => o.kind) && a.kind === 'set_here') {
     const t = (o: Outcome): string => `${pyFixed(o.item.median, 2)} s`, measured = one((o) => count(o.item)) ? `${v.map(t).join(', ')} over ${count(a.item)}` : v.map((o) => `${t(o)} over ${count(o.item)}`).join(', ')

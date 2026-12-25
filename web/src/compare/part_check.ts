@@ -2,11 +2,14 @@
 // from a receiver's fixes to the parts, by how steady a lap's clock is. npm run check -- truth. With --all, run by itself, more laps of each.
 
 import { readFileSync } from 'node:fs'
+import { LEVEL_STEP_S, type Outcome } from '../analysis/focus'
 import { loadCore } from '../core/index'
 import { LAP_LEVELS } from './level'
 import { unusual } from './habit'
-import { type Seen, type Sum, type Went1, type Whole, measure, quantile, rms } from './partTruth'
-import { type Receiver, TRACKS } from './truth'
+import { ASKS, driversOf, habits } from './habitTruth'
+import { type Change, type Seen, type Sum, type Went1, type Whole, changes, measure, picksOf, quantile, recordingOf, rms, since } from './partTruth'
+import { type Receiver, TRACKS, circuitOf } from './truth'
+import { levelBetween } from './sameEdges'
 import { runsOf } from './spread'
 import { SLOW_MS, levelOf, sumLevel } from './types'
 
@@ -17,6 +20,7 @@ const fail = (s: string) => { failed++; console.error(`truth: ${s}`) }
 async function main(): Promise<void> {
   const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url)))
   const clean: Receiver = { gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46 }
+  await sessions(core, clean)
   const seen: Seen[] = [], ways: Sum[] = [], thirds: Sum[] = [], laps: Sum[] = [], wholes: Whole[] = [], drivers: Went1[][] = []
   const look = (on: Receiver, many = 4) => {
     const lapErr: number[] = [], rough: number[] = [], byLine: number[] = []
@@ -76,6 +80,15 @@ async function main(): Promise<void> {
     if (equal / laps > 0.005 || (r < 2 && found / corners < 0.9) || told[1]) fail(`clock ${r}: ${(100 * equal / laps).toFixed(2)}% of laps driven as all the others are called unusual, ${(100 * found / corners).toFixed(1)}% of one-offs of 0.6 s are found, ${told[1]} go the wrong way`)
     console.log(`truth: clock ${r}, unlike the driver's other laps: said of ${equal} of ${laps} laps driven as all the others (${(100 * equal / laps).toFixed(2)}%); a one-off of 0.6 s is found in ${(100 * found / corners).toFixed(1)}% of ${corners} corners, told within ${quantile(off, 0.95).toFixed(0)} ms in 95 of 100; of ${passes} passes of these drivers ${told[0]} are said, ${told[1]} the wrong way, ${told[2]} truly under half as large`)
   }
+  // The same of whole recordings, their laps spread as people's are (WEB-319): a pass gone well and one gone wrong are told as often, and a lap that is slower
+  // from line to line is not told of in each corner. Beside all the others, and beside the three of a friend's file.
+  // (One lap of the few there are here is let pass: of five times as many, --all, it is 1 in 3,064.)
+  const whole = driversOf(core, [clean, { ...clean, gps: 'GPS5' }, ...[4, 8, 14].map((noise) => ({ ...clean, noise }))], SETS / 2)
+  for (const [what, asks] of [['all their others', ASKS.all], ['three of them', ASKS.file]] as const) for (const r of [0, 1, 2, 3]) {
+    const h = habits(whole, r, asks), pc = (n: number, of = h.corners) => 100 * n / of, said = `${h.quicker} usually quicker, ${h.slower} usually slower, ${h.whole} of them only the lap's pace`
+    if (h.same > Math.max(1, 0.005 * h.laps) || (r < 2 && Math.min(pc(h.good), pc(h.bad)) < 85) || (r < 3 && Math.abs(pc(h.good - h.bad)) > 10) || pc(h.slow, h.slowLaps) > 10 || pc(h.quicker + h.slower) > 0.5) fail(`clock ${r}, beside ${what}: ${h.same} of ${h.laps} equal laps are called unusual, one-offs of 0.6 s are found in ${pc(h.good).toFixed(1)}% (quicker) and ${pc(h.bad).toFixed(1)}% (slower), ${h.slow} lines on ${h.slowLaps} slow laps; ${said}`)
+    console.log(`truth: clock ${r}, whole recordings, beside ${what}: said of ${h.same} of ${h.laps} laps driven alike; of ${h.corners} corners a pass 0.6 s quicker is found in ${pc(h.good).toFixed(1)}%, 0.6 s slower in ${pc(h.bad).toFixed(1)}%; of ${h.slowLaps} laps slower as a whole ${h.slow} corners are said; as driven: ${said}`)
+  }
   for (const r of [0, 1, 2, 3]) {
     const of = seen.filter((x) => !x.same && x.rough === r), err = (v: Seen[]) => v.map((x) => x.shown - x.truth), mine = (v: Sum[]) => v.filter((x) => x[1] === r).map((x) => x[0]), says: string[] = []
     const near = (what: string, v: number[], level: number) => { const is = 2 * rms(v); says.push(`${what} ${is.toFixed(0)} (${level})`); if (is > 1.12 * level || (!r && is < 0.7 * level)) fail(`clock ${r}, ${what}: 2σ is ${is.toFixed(0)} ms, the limit ${level}`) }
@@ -96,4 +109,44 @@ async function main(): Promise<void> {
     console.log(`truth: clock ${r}, 2σ of a difference (the limit), ms: ${says.join(', ')}; ${corners.length} corners, ${(100 * shown.length / Math.max(1, corners.length)).toFixed(0)}% shown, of them ${(100 * wrong).toFixed(1)}% the wrong way; of those within 30 ms ${(100 * called).toFixed(1)}% are shown`)
   }
 }
+/** A corner in one session beside the same corner in the next (WEB-320): what the card for the next session and the focus corners say has changed. */
+async function sessions(core: Awaited<ReturnType<typeof loadCore>>, clean: Receiver): Promise<void> {
+  const all: Change[] = [], ms = (v: number[]) => [0.5, 0.9, 1].map((q) => (1000 * quantile(v.map(Math.abs), q)).toFixed(0)).join(' / '), DAYS = 6 * SETS
+  let apart = 0, pairs = 0
+  for (const on of [clean, { ...clean, gps: 'GPS5' as const }, { ...clean, noise: 4 }]) for (const legs of Object.values(TRACKS)) for (let k = 0; k < DAYS; k++) {
+    const c = circuitOf(legs), r = await changes(recordingOf(core, c, 100 * k + 11, on, 8), recordingOf(core, c, 100 * k + 12, on, 8))
+    all.push(...r.all)
+    pairs++
+    if (r.apart) apart++
+  }
+  const off = (f: (x: Change) => number | null) => all.flatMap((x) => { const v = f(x); return v === null ? [] : [v - x.truth] }), said = (f: (x: Change) => Outcome) => all.filter((x) => f(x).kind === 'improved' || f(x).kind === 'slower'), told = said((x) => x.o)
+  const wrong = told.filter((x) => x.o.delta! * x.truth <= 0).length, was = said((x) => x.was), wasWrong = was.filter((x) => x.was.delta! * x.truth <= 0).length, edges = off((x) => x.edges)
+  console.log(`truth: the change of a corner from one session to the next, off by (half / 90 / all of 100), ms: at the same edges ${ms(edges)}, at the same shares of two best laps ${ms(off((x) => x.shares))}, at the corners each session found ${ms(off((x) => x.found))} (${apart} of ${pairs} pairs found another number of them); ${all.length} corners, ${all.length - edges.length} without a figure; ${wrong} of ${told.length} changes told go the wrong way, by the shares ${wasWrong} of ${was.length}`)
+  if (quantile(edges.map(Math.abs), 0.9) > 0.11 || edges.length < 0.97 * all.length) fail('a corner beside itself in another session: the edges are not the same')
+  if (wrong > 0.04 * told.length) fail(`${wrong} of ${told.length} changes of a corner go the wrong way`)
+  if (told.some((x) => x.o.delta !== x.edges)) fail('what is told of a corner is not what its edges say')
+  const measured = all.filter((x) => x.edges !== null && x.o.delta !== null)
+  // What is told of a corner that did not change, and of one that did by so much, either way: by this error, with this spread, at a step.
+  const tells = (step: (x: Change) => number) => ({ false_: measured.filter((x) => x.says(0, step(x))).length, missed: [0.1, 0.2, 0.3].map((d) => measured.reduce((n, x) => n + [d, -d].filter((t) => x.says(t, step(x)) !== Math.sign(t)).length, 0)) })
+  const said_ = (what: string, t: ReturnType<typeof tells>) => `${what} ${t.false_} of ${measured.length} unchanged corners are told, and of ${2 * measured.length} changes of 0.1, 0.2 and 0.3 s ${t.missed.join(', ')} missed`
+  const desk = tells(() => LEVEL_STEP_S), own = tells((x) => levelBetween(x.kind)), laps = tells((x) => levelOf(x.kind.slow ? SLOW_MS - 1 : SLOW_MS + 1, x.kind.clock) / 1000)
+  console.log(`truth: between sessions, ${said_('by 0.07 s', desk)}; ${said_('by the limits between sessions', own)}; ${said_("by those of two laps", laps)}`)
+  if (measured.some((x) => x.o.level !== levelBetween(x.kind))) fail('the verdict asks another limit than the one between sessions')
+  if (own.false_ > 0.06 * measured.length || own.missed[1]! > 0.05 * 2 * measured.length || own.missed[2]! > 0.01 * 2 * measured.length) fail('between sessions the limits tell too much or too little')
+  for (const slow of [false, true]) for (const clock of [0, 1, 2, 3]) {
+    const v = measured.filter((x) => x.kind.slow === slow && x.kind.clock === clock).map((x) => 1000 * (x.edges! - x.truth)), is = 2 * rms(v), level = 1000 * levelBetween({ slow, clock })
+    if (v.length > 40) console.log(`truth: between sessions, clock ${clock}, ${slow ? 'a slow corner' : 'a corner'}: 2σ ${is.toFixed(0)} ms of ${v.length} (${level.toFixed(0)})`)
+    if (v.length > 40 && (is > 1.25 * level || is < 0.6 * level)) fail(`between sessions, clock ${clock}, slow ${slow}: 2σ is ${is.toFixed(0)} ms, the limit ${level.toFixed(0)}`)
+  }
+  // Where it can't be done, no figure, and why.
+  const c = circuitOf(TRACKS.club), a = recordingOf(core, c, 11, clean, 8), items = picksOf(a), says = async (what: string, detail: string, got: Promise<Outcome[]>) => {
+    for (const o of await got) if (o.kind !== 'no_verdict' || o.delta !== null || o.now || o.block !== 'place' || o.detail !== detail) fail(`${what}: C${o.item.cid} is ${o.kind}, ${o.block} ${o.detail}, ${o.delta}`)
+  }
+  for (const m of [40, -40]) await says(`a start line moved by ${m} m`, 'line', since(a, recordingOf(core, c, 12, clean, 8, m), items))
+  await says('the earlier recording is gone', 'gone', since(a, recordingOf(core, c, 12, clean, 8), items, async () => undefined))
+  await says('the earlier recording was cut anew', 'recut', since(a, recordingOf(core, c, 12, clean, 8), items.map((i) => ({ ...i, median: i.median + 0.02 }))))
+  const else_ = await since(a, recordingOf(core, circuitOf(TRACKS.tight), 12, clean, 8), items)
+  if (else_.some((o) => o.delta !== null)) fail('a corner is compared with one of another track')
+}
+
 main().then(() => { if (failed) process.exit(1) }, (e: unknown) => { console.error(e); process.exit(1) })

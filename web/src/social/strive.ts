@@ -52,6 +52,13 @@ export function partsBetween({ rows, straightsMs, straightsLevelMs, lapMs }: Com
   return rest ? [...named, { name: named.length ? 'The rest' : 'All of the lap', ms: lapMs - named.reduce((s, p) => s + p.ms, 0) }] : named
 }
 
+/** Of two laps that were not matched by place (WEB-320) only the lap time is known: a corner's figure would be of its moved edges. */
+export const lapAlone = ({ lapMs, lapLevelMs }: Compared): Compared => ({ rows: [], straightsMs: 0, straightsLevelMs: Infinity, lapMs, lapLevelMs })
+/** Of an answer of askCorners.ts for two laps: Progress, and Goals (null: they were not matched by place). */
+type Laid = { compared: Compared | null; b: { real: boolean } | null }
+export const partsFound = ({ compared, b }: Laid): { name: string; ms: number }[] => partsBetween(b!.real ? compared! : lapAlone(compared!))
+export const lostIn = ({ compared, b }: Laid): { n: number; ms: number }[] | null => (b!.real ? cornersLost(compared!) : null)
+
 /** The corners where lap a, my best, loses the most to b: at most three, none that is level. */
 export const cornersLost = ({ rows }: Compared): { n: number; ms: number }[] => rows.filter((r) => r.dMs >= r.levelMs).sort((a, b) => b.dMs - a.dMs).slice(0, 3).map((r) => ({ n: r.n, ms: r.dMs }))
 

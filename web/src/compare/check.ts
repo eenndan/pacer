@@ -16,7 +16,7 @@ import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
 import { restOf, runsOf, widestThird } from './spread'
 import { driveOf } from './drive'
 import { type DriveLook, followIn, frameIn, seenAt, toBox, whereIs } from './driveDraw'
-import { byMin, passIn, sameCorners, spreadOf, tally, unusual } from './habit'
+import { byMin, evenly, paceOf, passIn, sameCorners, spreadOf, tally, unusual, unusualSays } from './habit'
 import { decidedIn, raceAt, raceLength } from './race'
 import { fracAt, xOf } from './axis'
 import { ownBrake } from './ownBrake'
@@ -402,12 +402,20 @@ for (const t of w.tracks) {
   eq('one other lap did it too', unusual(own, at(3600, 3580, 3650, 3010)), { byMs: 590, n: 3, of: 4, once: false })
   eq('usually quicker', unusual(own, at(2700, 2690, 2750)), { byMs: -300, n: 3, of: 3, once: true })
   eq('nothing of two laps, of half of them, within twice the noise, or by a poorer clock', [unusual(own, at(3600, 3600)), unusual(own, at(3600, 3600, 3010, 3000)), unusual(own, at(3199, 3199, 3199)), unusual(own, [went(20, 3500, 300), went(20, 3500, 300), went(20, 3500, 300)])], [null, null, null, null])
+  // WEB-319: a lap 6 % slower from line to line is not told of in a corner; one gone wrong there besides is, by what it took.
+  const paced = (pace: number, ...ms: number[]) => at(...ms).map((p) => ({ ...p, pace }))
+  eq('a slow lap is no news in a corner', unusual(went(20, 5300), paced(0.943, 5000, 5000, 5010, 4990)), null)
+  eq('a slow lap, and slower still here', unusual(went(20, 5900), paced(0.943, 5000, 5000, 5010, 4990)), { byMs: -900, n: 4, of: 4, once: true })
+  eq('a pace is the middle of the parts, but for the one asked about', [paceOf([{ ms: [10, 20] }, { ms: [10, 11] }, { ms: [10, 11] }, { ms: [10, 11] }], 0, 1, 1), paceOf([{ ms: [10, 11] }, { ms: [10, 30] }], 0, 1, 1)], [1.1, 1.1])
+  eq('of many laps, evenly', [evenly([1, 2, 3], 3), evenly([1, 2, 3, 4, 5, 6, 7, 8, 9], 5)], [[1, 2, 3], [1, 3, 5, 7, 9]])
+  eq('and it says of which', [unusualSays('Dan', { byMs: 600, n: 6, of: 7, once: false }, 8), unusualSays('You', { byMs: -300, n: 59, of: 59, once: true }, 119)], ["Dan's pass is unusual: usually 0.60 s slower, on 6 of 7 other laps", 'Your pass is a one-off: usually 0.30 s quicker, on 59 of 59 other laps, taken evenly from 118'])
   // Asked with other laps, a pass has the figures the table prints.
   const table = compareMany({ laps: [lapOf('s50'), lapOf('s1')], ref: 0, outline: w.tracks.find((t) => t.id === 'quillmere')!.outline }), more = compareMany({ laps: [lapOf('s50'), lapOf('s1'), lapOf('s39'), lapOf('s91')], ref: 0, outline: w.tracks.find((t) => t.id === 'quillmere')!.outline })
   if (!table.corners.length || !sameCorners(more, table, [0, 1])) fail('two more laps moved the corners')
   for (const c of table.corners) {
     const p = passIn(more, 1, c, table.parts[c.part]!, [0, 1])
     if (!p || p.ms !== table.parts[c.part]!.ms[1] || Math.abs(p.min - c.laps[1]!.min) > 1e-9) fail(`C${c.n}: a pass is not what the table says of it`)
+    if (passIn(more, 1, c, table.parts[c.part]!, [0, 1], 1)?.pace !== undefined || !(Math.abs((passIn(more, 2, c, table.parts[c.part]!, [0, 1], 1)?.pace ?? 0) - 1) < 0.2)) fail(`C${c.n}: a lap's pace is not said beside the driver's own`)
     if (passIn(more, 2, c, { ...table.parts[c.part]!, ms: table.parts[c.part]!.ms.map((v) => v + 6) }, [0, 1])) fail(`C${c.n}: a corner cut in another place is counted`)
     const blind = { ...more, spans: more.spans.map((x, i) => (i === 2 ? { ...x, holes: [[c.enter, c.exit] as const] } : x)) }
     if (passIn(blind, 2, c, table.parts[c.part]!, [0, 1])) fail(`C${c.n}: a pass with no GPS in it is counted`)
