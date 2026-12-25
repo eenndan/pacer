@@ -41,9 +41,9 @@ Start it: `cd server && npm install && npm run dev`, then http://localhost:8787.
 | SRV-10 | `domains/activity.ts`, `domains/circle.ts`, `web/online/{reader,store}.ts` | Activity, unread, the page's reader, its records on every device |
 | SRV-11 | `web/online/`, wording in `web/src` | what the online app says and hides, bringing local laps along, being offline |
 | SRV-14 | `server/scripts/{staff,keep}.mjs`, `web/online/staff*`, CI | staff's page, copies of the state, the job `server`, [DEPLOY.md](DEPLOY.md) |
+| SRV-17 | `server/scripts/{many,cost,crowd}.mjs`, `web/online/gather.ts` | what a full store costs, below |
 | SRV-12 | everything | two people in two browsers, the contract suite, security review, what a deploy would take |
 | SRV-18 | `web/online/{home,swap,mine,whose}.ts`, `src/follows.ts` | what only a browser has: each person's own, backed up as a file; settings and drafts that follow the account |
-
 
 ## What stays in the browser, and what follows the account (SRV-18)
 
@@ -73,3 +73,27 @@ What was opened while nobody was signed in goes to the first who signs in; laps 
 Closing the account deletes what that browser has of it, and says so before; another device keeps its copy, which nobody can open there any more.
 
 A backup says whose it is. Somebody else's is asked about, a restore posts nothing, and laps in it that were brought already are not offered again.
+
+## With many people (SRV-17)
+
+Measured on one Mac, on 5,000 invented people, 50,000 laps, 510 tracks and 200,000 follows, likes and comments, as a driver who has been to sixty tracks: more than most. The answers are the same as before.
+
+| a question, rows read | before | after | | a page, requests / rows read | before | after |
+|---|---|---|---|---|---|---|
+| all records | 544,980 | 273,562 | | Home | 427 / 630,000 | 52 / 254,000 |
+| all tracks | 164,418 | 42,210 | | Tracks | 672 | 16 / 62,000 |
+| Explore | 98,056 | 83,557 | | Records | 704 / 900,000 | 18 / 334,000 |
+| Following, first page | 28,397 | 876 | | Clubs | 306 | 17 / 74,000 |
+| clubs | 33,440 | 3,848 | | Profile, Me, Compare | refused at 1,200 | 35, 24, 39 |
+
+300 requests at once (`crowd.mjs`): none failed, none lost, none counted twice; half were answered within 1.6 to 5.9 s, sharing laps being the slowest.
+
+Against Cloudflare's limits (read 2026-12-25): the most statements a question makes is 28, of 1,000 (free) or 10,000 (paid). The free plan's 5 million rows a day are about 20 openings of
+Home by such a driver, so it is a plan for trying. On the paid one a million rows are $0.001.
+
+What gives way next, in this order:
+
+1. **One database answers one question at a time.** All records take it about 90 ms, so about ten of them a second and nothing else. Keep that answer for a minute, or its laps in a table.
+2. **Size of answers.** Tracks, records and a whole leaderboard are 2.6 to 3.5 MB, nearly all of it traces, and a Worker of the free plan has 10 ms of CPU. Send ids and fetch lines as cards come near.
+3. **10 GB a database**: about 7 KB a lap with everything around it, two thirds of it `lap_data`, so about 1.4 million laps. Traces in R2 would make it about three times as many.
+4. Challenges rank every lap of each running challenge (87,212 rows).

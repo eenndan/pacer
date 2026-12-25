@@ -1,6 +1,6 @@
 // What each question costs on a full store (`node scripts/many.mjs --town --state <folder>`, then the server on it): statements, rows read (what D1 bills), the
 // time in the database and the bytes answered; the dearest first. `--why <part of a name>` lists its statements. `--keep <file>` writes the answers down, `--same <file>`
-// says which are others now. `--at-once 250` asks that many at a time, writes among them, and counts afterwards.
+// says which are others now. Many at a time: crowd.mjs.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { as } from './client.mjs'
 
