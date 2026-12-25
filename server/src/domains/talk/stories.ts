@@ -1,0 +1,135 @@
+// Stories and highlights (community.md §4.8): a day, unless a highlight of their author holds them. Whether one is over is judged when it is read.
+import { STORY_MS, type Attach, type Attached, type Highlight, type Reacted, type Story, type StoryBody, type StoryRing } from '../../../../web/src/community/types'
+import { lost, mayNot, need, newId, no, type Ctx } from '../../ctx'
+import { peopleOf, personAt } from '../../dress'
+import { limit } from '../../limit'
+import { tell } from '../../live'
+import { followed, unblocked, unmuted } from '../../see'
+import { list, sql, type Sql } from '../../sql'
+import type { Table } from '../table'
+import { attached } from './attach'
+import { attachIn, idIn, keyIn, obj, oneOf, reaction, text } from './given'
+import { react, reactedTo } from './reacted'
+
+const RINGS = 40, SHOWN = 200, A_DAY = 30, SHELVES = 30, KEPT = 100
+interface Row { id: string; by_id: string; at: number; until: number; body: string; views: number }
+interface Body { attach?: Attach; words?: string; poll?: { ask: string; a: Attach; b: Attach } }
+/** In a highlight of whoever posted it. `s`: a row of stories. */
+const held = sql`EXISTS (SELECT 1 FROM highlights h, json_each(h.stories) j WHERE h.by_id = s.by_id AND j.value = s.id)`
+/** One hidden by staff is its author's alone. */
+const there = (c: Ctx): Sql => sql`(s.hidden_at IS NULL OR s.by_id = ${c.who}) AND ${unblocked(c, sql`s.by_id`)}`
+/** By its own address: also one that is over, by its author or out of a highlight. */
+const seen = (c: Ctx): Sql => sql`${there(c)} AND (s.until > ${c.now} OR s.by_id = ${c.who} OR ${held})`
+
+/** Those whose laps are gone are left out. */
+async function dressed(c: Ctx, rows: readonly Row[]): Promise<Story[]> {
+  if (!rows.length) return []
+  const bodies = rows.map((r) => JSON.parse(r.body) as Body), ids = rows.map((r) => r.id), refs = bodies.flatMap((b) => (b.poll ? [b.poll.a, b.poll.b] : [b.attach!]))
+  const [people, shown, reacted, looked, votes] = await Promise.all([
+    peopleOf(c, rows.map((r) => r.by_id)), attached(c, refs), reactedTo(c, ids.map((id) => `story:${id}`)),
+    c.me ? c.all<{ story_id: string; vote: 0 | 1 | null }>(sql`SELECT story_id, vote FROM story_seen WHERE user_id = ${c.who} AND story_id IN ${list(ids)}`) : [],
+    bodies.some((b) => b.poll) ? c.all<{ story_id: string; vote: 0 | 1; n: number }>(sql`SELECT story_id, vote, COUNT(*) AS n FROM story_seen v WHERE vote IS NOT NULL AND story_id IN ${list(rows.flatMap((r, i) => (bodies[i]!.poll ? r.id : [])))} AND ${unblocked(c, sql`v.user_id`)} GROUP BY story_id, vote`) : [],
+  ])
+  const saw = new Map(looked.map((l) => [l.story_id, l.vote]))
+  let i = 0
+  return rows.flatMap((r, n): Story[] => {
+    const b = bodies[n]!, [x, y] = shown.slice(i, (i += b.poll ? 2 : 1)) as [Attached, Attached], author = people.get(r.by_id), own = r.by_id === c.who, mine = saw.get(r.id) ?? undefined, does = reacted.get(`story:${r.id}`)
+    if (!author || x.gone || (b.poll && y.gone)) return []
+    const of = (side: 0 | 1): number => votes.find((v) => v.story_id === r.id && v.vote === side)?.n ?? 0
+    // How the others voted is not told before one has.
+    const body: StoryBody = b.poll ? { kind: 'poll', ask: b.poll.ask, a: x, b: y, ...(own || mine !== undefined ? { votes: [of(0), of(1)] } : {}), ...(mine === undefined ? {} : { mine }) } : { kind: 'attach', attach: x, ...(b.words ? { words: b.words } : {}) }
+    return [{ id: r.id, author, at: r.at, until: r.until, body, ...(own || saw.has(r.id) ? { seen: true } : {}), ...(own ? { mine: true, views: r.views } : {}), ...(does ? { reacted: does } : {}) }]
+  })
+}
+async function story(c: Ctx, id: unknown): Promise<Story> {
+  const r = await c.one<Row>(sql`SELECT * FROM stories s WHERE id = ${idIn(id)} AND ${seen(c)}`), s = r && (await dressed(c, [r]))[0]
+  if (!s) throw lost('That story')
+  return s
+}
+async function shelves(c: Ctx, by: string): Promise<Highlight[]> {
+  const all = await c.all<{ id: string; title: string; stories: string }>(sql`SELECT id, title, stories FROM highlights WHERE by_id = ${by} ORDER BY at, id LIMIT ${SHELVES}`), of = all.map((h) => JSON.parse(h.stories) as string[])
+  if (!all.length) return []
+  const got = new Map((await dressed(c, await c.all<Row>(sql`SELECT * FROM stories s WHERE id IN ${list(new Set(of.flat()))} AND by_id = ${by} AND ${there(c)}`))).map((s) => [s.id, s]))
+  return all.map((h, i) => ({ id: h.id, title: h.title, stories: of[i]!.flatMap((id) => got.get(id) ?? []), ...(by === c.who ? { mine: true } : {}) }))
+}
+/** Followers with a page open. */
+const announce = async (c: Ctx): Promise<void> => tell(c, [c.who, ...(await c.all<{ by_id: string }>(sql`SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who} ORDER BY at DESC LIMIT 199`)).map((r) => r.by_id)], { names: ['stories'] })
+const saw = (c: Ctx, id: string, vote: 0 | 1 | null): Sql[] => [
+  sql`INSERT INTO story_seen (story_id, user_id, at, vote) SELECT s.id, ${c.who}, ${c.now}, ${vote} FROM stories s WHERE s.id = ${id} AND ${seen(c)} AND (${vote !== null} OR s.by_id <> ${c.who}) ON CONFLICT (story_id, user_id) DO UPDATE SET vote = COALESCE(vote, excluded.vote)`,
+  sql`UPDATE stories SET views = (SELECT COUNT(*) FROM story_seen WHERE story_id = stories.id AND user_id <> stories.by_id) WHERE id = ${id}`,
+]
+
+export const stories = {
+  /** The reader's own first, then those with something unseen, then the last posted; in a ring the oldest is first. There is room for so many: of those they follow before others. */
+  stories: async (c): Promise<StoryRing[]> => {
+    const who = await c.all<{ by_id: string }>(sql`SELECT s.by_id FROM stories s WHERE s.until > ${c.now} AND ${there(c)} AND ${unmuted(c, sql`s.by_id`)} GROUP BY s.by_id ORDER BY s.by_id = ${c.who} DESC, ${followed(c, sql`s.by_id`)} DESC, MAX(s.at) DESC LIMIT ${RINGS}`)
+    const rows = await c.all<Row>(sql`SELECT * FROM stories s WHERE s.by_id IN ${list(who.map((w) => w.by_id))} AND s.until > ${c.now} AND ${there(c)} ORDER BY s.at DESC LIMIT ${SHOWN}`), by = new Map<string, Story[]>()
+    for (const s of await dressed(c, rows.reverse())) by.set(s.author.id, [...(by.get(s.author.id) ?? []), s])
+    return [...by.values()].map((all): StoryRing => ({ author: all[0]!.author, stories: all, unseen: all.filter((s) => !s.seen).length }))
+      .sort((a, b) => +(b.author.id === c.who) - +(a.author.id === c.who) || +!!b.unseen - +!!a.unseen || b.stories.at(-1)!.at - a.stories.at(-1)!.at)
+  },
+  story: async (c, id: unknown) => story(c, id),
+  addStory: async (c, draft: unknown): Promise<Story> => {
+    const me = need(c), d = obj(draft, 'key', 'attach', 'words', 'poll'), poll = d.poll === undefined ? null : obj(d.poll, 'ask', 'a', 'b'), id = newId('st', c, keyIn(d.key))
+    if (!poll && d.attach === undefined) throw no('A story shows a lap or a comparison.')
+    const words = text(d.words, 140), body: Body = poll ? { poll: { ask: text(poll.ask, 80, 'Ask something.'), a: attachIn(poll.a), b: attachIn(poll.b) } } : { attach: attachIn(d.attach), ...(words ? { words } : {}) }
+    const refs = body.poll ? [body.poll.a, body.poll.b] : [body.attach!]
+    // Two sides are two laps, and a story inside a story would have no end.
+    if (refs.some((r) => r.kind === 'story' || (body.poll && r.kind !== 'lap'))) throw no('A story shows a lap or a comparison.')
+    if (!(await c.one(sql`SELECT 1 FROM stories WHERE id = ${id}`))) {
+      if ((await attached(c, refs)).some((x) => x.gone)) throw lost('That lap')
+      await limit(c, 'story', A_DAY, 864e5)
+      await c.run(sql`INSERT INTO stories (id, by_id, at, until, body) VALUES (${id}, ${me.id}, ${c.now}, ${c.now + STORY_MS}, ${JSON.stringify(body)}) ON CONFLICT (id) DO NOTHING`)
+      await announce(c)
+    }
+    return story(c, id)
+  },
+  removeStory: async (c, id: unknown): Promise<void> => {
+    need(c)
+    const s = await c.one<{ id: string; by_id: string }>(sql`SELECT id, by_id FROM stories s WHERE id = ${idIn(id)} AND ${seen(c)}`)
+    if (!s) return
+    if (s.by_id !== c.who) throw mayNot("That isn't yours to delete.")
+    await c.batch([sql`DELETE FROM stories WHERE id = ${s.id} AND by_id = ${c.who}`, sql`DELETE FROM reactions WHERE of_id = ${`story:${s.id}`}`])
+    await announce(c)
+  },
+  seenStory: async (c, id: unknown): Promise<void> => {
+    if (!c.me) return
+    const [n] = await c.batch(saw(c, idIn(id), null))
+    if (n) tell(c, [c.who], { names: ['~story-seen'] })
+  },
+  reactToStory: async (c, id: unknown, what: unknown): Promise<Reacted> => {
+    need(c)
+    const w = reaction(what), s = await story(c, id), of = `story:${s.id}`
+    await limit(c, 'react', 120, 6e4)
+    await c.batch([react(c, of, w, sql`EXISTS (SELECT 1 FROM stories s WHERE s.id = ${s.id} AND ${seen(c)})`)])
+    tell(c, [c.who, s.author.id], { names: ['reactions'] })
+    return (await reactedTo(c, [of])).get(of) ?? { counts: {} }
+  },
+  /** Once: the first stands. The answer shows how everyone voted. */
+  vote: async (c, id: unknown, side: unknown): Promise<Story> => {
+    need(c)
+    const v = oneOf(side, [0, 1] as const), s = await story(c, id)
+    if (s.body.kind !== 'poll') throw no('There is nothing to vote on.')
+    await c.batch(saw(c, s.id, v))
+    tell(c, [c.who, s.author.id], { names: ['votes'] })
+    return story(c, s.id)
+  },
+  highlights: async (c, handle: unknown): Promise<Highlight[]> => { const u = await personAt(c, idIn(handle)); return u ? shelves(c, u.id) : [] },
+  putHighlight: async (c, draft: unknown): Promise<Highlight> => {
+    const me = need(c), d = obj(draft, 'id', 'title', 'storyIds'), title = text(d.title, 30, 'Give it a name.'), had = d.id === undefined ? null : idIn(d.id), id = had ?? newId('hl')
+    if (!Array.isArray(d.storyIds) || d.storyIds.length > KEPT) throw no(`A highlight holds ${KEPT} stories at most.`)
+    const asked = [...new Set(d.storyIds.map(idIn))], mine = new Set((await c.all<{ id: string }>(sql`SELECT id FROM stories WHERE by_id = ${me.id} AND id IN ${list(asked)}`)).map((s) => s.id)), stories = JSON.stringify(asked.filter((s) => mine.has(s)))
+    if (had) {
+      if (!(await c.run(sql`UPDATE highlights SET title = ${title}, stories = ${stories} WHERE id = ${id} AND by_id = ${me.id}`))) throw lost('That highlight')
+    } else if (!(await c.run(sql`INSERT INTO highlights (id, by_id, title, stories, at) SELECT ${id}, ${me.id}, ${title}, ${stories}, ${c.now} WHERE (SELECT COUNT(*) FROM highlights WHERE by_id = ${me.id}) < ${SHELVES}`))) throw no(`You have ${SHELVES} highlights. Remove one first.`)
+    tell(c, [me.id], { names: ['highlights'] })
+    return (await shelves(c, me.id)).find((h) => h.id === id)!
+  },
+  removeHighlight: async (c, id: unknown): Promise<void> => { need(c); await c.run(sql`DELETE FROM highlights WHERE id = ${idIn(id)} AND by_id = ${c.who}`); tell(c, [c.who], { names: ['highlights'] }) },
+} satisfies Table
+
+/** Over for an hour, and in no highlight: whoever is looking at one that ends may still keep it. */
+export async function over(c: Ctx): Promise<void> {
+  const dead = (await c.all<{ id: string }>(sql`SELECT id FROM stories s WHERE s.until < ${c.now - 36e5} AND NOT ${held} LIMIT 500`)).map((s) => s.id)
+  if (dead.length) await c.batch([sql`DELETE FROM stories AS s WHERE s.id IN ${list(dead)} AND NOT ${held}`, sql`DELETE FROM reactions WHERE of_id IN ${list(dead.map((id) => `story:${id}`))} AND NOT EXISTS (SELECT 1 FROM stories WHERE 'story:' || id = of_id)`])
+}
