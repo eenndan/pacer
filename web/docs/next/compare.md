@@ -478,3 +478,45 @@ Measured by `npx tsx src/compare/roadCheck.ts --all --seed 1` and `--seed 2` (a 
 A start line 20 or 40 m on gives no figure, as before; 8 m on, corners are timed on, none told the wrong way.
 
 **What is left.** A hairpin moved by 4 or 6 m lies within what two drivers' lines differ by, and is told in about three cases of ten. Fast drift on both days costs figures. So does a driver of quite another pace or line: 2 % without one by good GPS, 5 % by middling, 17 to 26 % by the poorest, 45 % with 7 laps a day; and of their unchanged corners about 5 % are told by good GPS, by the old rule as by this. Synthetic only: no real recording was read.
+
+### 9.7 What a driver usually loses, and a corner with its way out (WEB-333)
+
+**The question.** The list ranks one lap. On the demo, lap 7 against lap 4, C5 was first and C1 level, while six of the eight laps lose 0.3 s in C1. So the list has a switch, This lap / Usual, where four clean laps of the driver or more are here.
+
+**The rule** (`mostly.ts`): of each part, the middle of the driver's clean laps less the reference's one pass, this lap counted too. It is told where three laps of four are off that way by more than GPS can tell of one lap, and the middle is over a limit of its own, ms:
+
+| clock | corner | slow corner | way | corner and way out | the same, slow |
+|---|---|---|---|---|---|
+| 0 | 170 | 190 | 200 | 190 | 200 |
+| 1 | 190 | 310 | 270 | 250 | 330 |
+| 2 | 300 | 550 | 490 | 440 | 620 |
+
+By the poorest clock (3) there is no switch. The limits are wide because the error of the reference's one pass is in every difference and no number of laps takes it out: 2σ of the middle less that pass is still 0.7 to 0.9 of that of two single laps.
+
+**Measured** (`mostlyTruth.ts`; 3 tracks, 12 seeds, five receivers, none of which the limits were set on; 8 laps of the driver, in brackets 4). A habit of 0.2, 0.25 or 0.3 s is put into one corner of every lap; the slip is 0.6 s in another corner of the lap that is looked at. Shares where the habit is the first row:
+
+| clock | pairs | equal drivers: a usual loss told by the error alone | habit and slip, Usual, 0.2 / 0.25 / 0.3 s | the same, This lap | something else first |
+|---|---|---|---|---|---|
+| 0 | 808 (806) | 1.1 % (1.0) | 68 / 88 / 95 % (68 / 89 / 96) | under 1 % | 0.7 to 2.1 % |
+| 1 | 880 (847) | 0.3 % (1.2) | 33 / 57 / 74 % (41 / 63 / 76) | 1 to 3 % | 0.9 % |
+| 2 | 876 (884) | 0.2 % (0.3) | 6 / 15 / 29 % (7 / 18 / 33) | 3 to 6 % | 0.2 % |
+| 3 | 616 (697) | none is ever told | none | 6 to 11 % | none |
+
+All clocks together 0.4 % (0.6) of equal drivers. A gain is told as well: a loss or a gain in 2.2 / 0.8 / 0.5 %. Where equal drivers' laps differ from lap to lap by some 0.05 s, a loss in 2.7 / 1.3 / 0.2 %; the reference's pass then truly was a little better than usual.
+
+**What was asked and is not reached:** a habit of 0.2 to 0.3 s first in 95 %. By the best clock that holds for 0.3 s alone. With the limits of one lap it would be 94 to 96 % over the three sizes, and one pair of equal drivers in four would be told a loss or a gain. What is missed stands under "more, level", with its figure in grey.
+
+**Which list is first.** Usual where it names a loss, else This lap. Without a slip This lap names the habit more often than Usual (81 / 92 / 98 % to 68 / 88 / 95 by clock 0, 62 / 77 / 89 to 33 / 57 / 74 by clock 1); with one, almost never. Opened by this rule: 68 / 88 / 95 % with a slip and 85 / 94 / 98 % without by clock 0; 34 / 58 / 74 and 64 / 81 / 91 by clock 1; at no clock less often than either list alone. A list somebody chose, or was sent (`by=`), stays.
+
+**A corner and the way out of it** (`spread.ts` `outsOf`) are one row where each is told by itself and both go the same way; the headline counts them so too. 2σ of the sum, ms, in brackets the limit (no less than the corner's own):
+
+| clock | a corner | a slow one | equal laps with such a row | told, the wrong way | truly under half as large | 0.2 s in the corner and 0.1 s on the way out, found |
+|---|---|---|---|---|---|---|
+| 0 | 90 (110) | 128 (150) | 14 of 10,759 | 0 of 6,707 | 1 % | 80 % |
+| 1 | 131 (150) | 172 (200) | 10 of 11,675 | 0 of 2,621 | 2 % | 18 % |
+| 2 | 191 (210) | 256 (300) | 11 of 11,713 | 2 of 696 | 12 % | 2 % |
+| 3 | 361 (400) | 495 (500) | 16 of 9,126 | 3 of 87 | 75 % | 0.3 % |
+
+What is not found stands as before, the corner by itself. Neither by itself but together over §9.3's limits is still told there, a corner with its way out by the same name. Nothing is said of why.
+
+**Not covered.** Synthetic drivers and noise only; no real recording was read.
