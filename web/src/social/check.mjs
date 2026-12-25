@@ -480,4 +480,25 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, records, Δ, thirds and routes as worked by hand; ${full.size} laps in full, the analysis views' Δ equal to the lap page's (lateral to ${gs} g)`)
 }
 
+// ---- WEB-332: the one thing said of a lap as it is posted, and never praise it has not earned ----
+{
+  const { toldOf } = await import('../social/win.ts')
+  const lap = (ms, o = {}) => ({ lapTimeS: ms / 1000, levelS: 0.07, vehicleClass: 'Rental', track: { name: 'Quay' }, ...o }), at = (best, rank = 1, drivers = 1) => ({ rank, drivers, best: best && lap(best), record: null, goals: [] })
+  const told = (what, p, a, text, won) => { const t = toldOf(p, a); if (t.text !== text || t.won !== won) fail(`posted, ${what}: "${t.text}"${t.won ? ', won' : ''}, not "${text}"${won ? ', won' : ''}`) }
+  const rec = (byS) => ({ honour: { kind: 'record', byS, stands: true } })
+  told('the first', lap(45456), at(null), 'Your first Rental lap at Quay', true)
+  told('the first among others, among the first three', lap(45456), at(null, 2, 12), '2nd of 12 drivers at Quay', true)
+  told('the first among others, far down', lap(45456), at(null, 11, 12), '11th of 12 drivers at Quay', false)
+  told('quicker', lap(45280), at(45456), '0.176 s quicker than your best here', true)
+  told('slower', lap(45456), at(45280), 'One more lap to learn from, 0.176 s off your best here', false)
+  told('level, slower', lap(45468), at(45456), 'Level with your best here, 0.012 s apart', false)
+  told('level, quicker', lap(45456), at(45468), 'Level with your best here, 0.012 s apart', false)
+  told('the same time', lap(45456), at(45456), 'As quick as your best here', false)
+  told("another's record", lap(45000, rec(0.3)), at(45456), 'New Rental record, by 0.300 s', true)
+  told("level with another's record", lap(45000, rec(0.02)), at(45456), 'Level with the Rental record, 0.020 s apart', false)
+  told('their own record bettered', lap(45280, rec(0.176)), at(45456), '0.176 s quicker than your best here', true)
+  told('the demo', lap(45280, { demo: true }), null, 'Demo lap kept. Only you see it', false)
+  told('nothing known', lap(45280), null, 'Posted', false)
+}
+
 process.exit(failures ? 1 : 0)

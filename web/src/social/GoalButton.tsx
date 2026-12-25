@@ -2,15 +2,16 @@
 
 import { useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
+import { Icon } from '../kit/Icon'
+import { SheetRow } from '../kit/Sheet'
 import { api } from './api'
 import type { LapPost } from './contracts'
 import { failed } from './ui'
 
-export function GoalButton(props: { post: LapPost; small?: boolean; onError?: (line: string | null) => void }) {
-  const { post, small } = props
-  const [id, set] = useState(post.goal), [error, say] = useState<string | null>(null), [busy, wait] = useState(false)
-  const tell = props.onError ?? say
-  const click = async () => {
+/** Whether it is one, and the press that sets it or takes it back. */
+function useGoal(post: LapPost, tell: (line: string | null) => void): [string | undefined, () => void] {
+  const [id, set] = useState(post.goal), [busy, wait] = useState(false)
+  return [id, async () => {
     if (busy) return
     wait(true)
     tell(null)
@@ -23,11 +24,27 @@ export function GoalButton(props: { post: LapPost; small?: boolean; onError?: (l
     } finally {
       wait(false)
     }
-  }
+  }]
+}
+/** As rows of a menu (WEB-332). */
+export function GoalRows({ post }: { post: LapPost }) {
+  const [error, say] = useState<string | null>(null), [id, press] = useGoal(post, say)
+  return (
+    <>
+      <SheetRow icon={<Icon name="flag-checkered" size={22} />} title={id ? 'Goal set' : 'Beat this lap'} line={id ? undefined : `A goal of yours: under ${lapTime(post.lapTimeS)}`} on={!!id} onClick={press} />
+      {id ? <SheetRow icon={<Icon name="list" size={22} />} title="My goals" href="#/me?goals" /> : null}
+      {error ? <p class="soc-err" role="alert">{error}</p> : null}
+    </>
+  )
+}
+
+export function GoalButton(props: { post: LapPost; small?: boolean; onError?: (line: string | null) => void }) {
+  const { post, small } = props
+  const [error, say] = useState<string | null>(null), [id, click] = useGoal(post, props.onError ?? say)
   const what = `Goal: beat ${lapTime(post.lapTimeS)}, ${post.author.name}`
   return (
     <>
-      <button type="button" class="soc-act soc-goal" aria-pressed={!!id} aria-label={small ? what : undefined} title={small ? what : undefined} onClick={() => void click()}>
+      <button type="button" class="soc-act soc-goal" aria-pressed={!!id} aria-label={small ? what : undefined} title={small ? what : undefined} onClick={click}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h11.5l-3 4 3 4H6" /></svg>{small ? null : id ? 'Goal set' : 'Beat this lap'}
       </button>
       {id && !small ? <a class="soc-act" href="#/me?goals">My goals</a> : null}

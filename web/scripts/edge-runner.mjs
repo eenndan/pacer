@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 // About how long a case takes, in seconds, where that is far from DEFAULT_S.
-const DEFAULT_S = 5, LONG = { 'export-no-room': 77, 'duo-seam': 37, 'odd-files': 30, 'sw-old-tab-keeps-all': 28, 'backup-hostile': 25, 'sw-old-deploy-export': 19, 'store-older-tab': 18, 'odd-together': 18, 'compare-export': 14, 'lapfile-hostile': 14 }
+const DEFAULT_S = 5, LONG = { 'export-no-room': 77, 'duo-seam': 37, 'odd-files': 30, 'sw-old-tab-keeps-all': 28, 'sw-asked-in-the-change': 25, 'backup-hostile': 25, 'sw-old-deploy-export': 19, 'store-older-tab': 18, 'odd-together': 18, 'compare-export': 14, 'lapfile-hostile': 14 }
 const SERIAL = new Set(['compare-export', 'frame-stamps'])
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
 
