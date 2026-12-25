@@ -42,7 +42,7 @@ export interface DuoOf { /** The reference, and the lap held against it. */ slot
 type State = { is: 'ready' } | { is: 'making'; p: ExportProgress | null } | { is: 'saved'; line: string; name: string; file: () => Promise<Blob> } | { is: 'failed'; line: string }
 type Films = Pair<DuoFilm | null>
 
-const LAYOUTS: [DuoLayout, string][] = [['stack', 'Stacked'], ['split', 'Split'], ['wipe', 'Wipe'], ['ghost', 'Ghost'], ['pip', 'Small']]
+const LAYOUTS: [DuoLayout, string][] = [['split', 'Side'], ['stack', 'Stack'], ['wipe', 'Wipe'], ['ghost', 'Ghost'], ['pip', 'PiP']]   // named as the studio's views are
 const slug = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'lap'
 
 function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; who: Pair<DuoWho> }) {

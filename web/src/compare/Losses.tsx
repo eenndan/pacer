@@ -6,6 +6,7 @@ import { U, gap, kmh } from '../app/format'
 import { Icon } from '../kit/Icon'
 import { DeltaPill } from '../kit/marks'
 import { atFraction } from '../social/maths'
+import { Later } from '../social/ui'
 import { isSample } from '../world/poster'
 import { deltaOf } from './chartDraw'
 import { nameIn, nameOf } from './CompareStage'
@@ -16,14 +17,17 @@ import { type Studio, useStudio } from './store'
 import { type CompareAnswer, LEVEL_MS, partLevel } from './types'
 import './Losses.css'
 
+const usual = () => import('./Usual')
+
 /** What is different there, as a difference and never as a cause; '': nothing that GPS can tell. */
-function why(a: CompareAnswer, r: Loss, own: number, ref: string, back: Lists): string {
-  if (r.reason) return r.reason[0]!.toUpperCase() + r.reason.slice(1)
+function why(a: CompareAnswer, r: Loss, own: number, who: string, ref: string, back: Lists): string {
+  const says = (name: string, what: string) => (name === 'You' ? `You ${/^\d/.test(what) ? `are ${what}` : what.replace('brakes', 'brake')}` : `${name} ${/^\d/.test(what) ? 'is ' : ''}${what}`)
+  if (r.reason) return says(who, r.reason)
   // Where the focus lap wins, it is the reference that does something less well.
   const other = back.lose.find((x) => x.part === r.part)?.reason
-  if (other) return ref === 'You' ? `You ${/^\d/.test(other) ? `are ${other}` : other.replace('brakes', 'brake')}` : `${ref} ${/^\d/.test(other) ? 'is ' : ''}${other}`
+  if (other) return says(ref, other)
   const c = r.corner ? null : a.corners.find((x) => x.part === r.part - 1), d = c ? c.laps[0]!.exit - c.laps[own]!.exit : 0
-  return c && Math.abs(d) >= LEVEL_MS && d > 0 === r.lossMs > 0 ? `${kmh(Math.abs(d))} ${U.speed} ${d > 0 ? 'slower' : 'quicker'} out of C${c.n}` : ''
+  return c && Math.abs(d) >= LEVEL_MS && d > 0 === r.lossMs > 0 ? says(who, `${kmh(Math.abs(d))} ${U.speed} ${d > 0 ? 'slower' : 'quicker'} out of C${c.n}`) : ''
 }
 
 /** The gap through one part, as a small line. */
@@ -38,12 +42,13 @@ export function Headline(props: { st: Studio }) {
   if (!focus || !slots[focus]) return null
   const mine = slots[focus]!, own = mine.post, ref = slots[0]!.post, name = nameIn(slots, mine), other = nameIn(slots, slots[0]!, mine), d = own.lapTimeS - ref.lapTimeS, level = isLevel(d, lapLevel(own, ref))
   const apart = [own.vehicleClass !== ref.vehicleClass && !slots.some((x) => x.local) ? `${own.vehicleClass} v ${ref.vehicleClass}` : null, own.conditions !== ref.conditions ? `${own.conditions} v ${ref.conditions}` : null].filter(Boolean)
-  const line = answer ? summary(answer, { names: slots.map((x) => nameIn(slots, x, mine).replace(/^Your other/, 'your other')), focus }).slice(1).join(' ') : null
+  const line = answer ? summary(answer, { names: slots.map((x) => nameIn(slots, x, mine).replace(/^Your other/, 'your other')), focus }).slice(1).join(' ').replace(/(\d) (?=(?:s|m|km\/h|mph)\b)/g, '$1\u00a0') : null   // a figure keeps its unit on its line
   return (
     <header class="cs-head">
       {slots.length > 2 ? <div class="k-chips cs-whose" role="group" aria-label="Whose losses">{slots.map((x, i) => (i ? <button key={x.key} type="button" class="k-chip" aria-pressed={i === focus} aria-label={nameOf(x.post)} onClick={() => st.look(i)}><i class="cs-dot" data-slot={i}>{i + 1}</i>{x.local ? nameIn(slots, x) : nameIn(slots, x).split(' ')[0]}</button> : null))}</div> : null}
       <div class="cs-gap" data-is={level ? 'level' : d < 0 ? 'gain' : 'loss'}><b class="tnum">{d < 0 ? '−' : '+'}{Math.abs(d).toFixed(3)}</b><span>{level ? 'Level' : <>{name} {d < 0 ? 'ahead of' : 'behind'} {other.replace(/^You/, 'you')}</>}</span><button type="button" class="k-icon-btn cs-turn" aria-label={`Make ${name} the reference`} onClick={() => st.refer(focus)}><Icon name="swap" size={20} /></button></div>
       <p class="cs-say">{line ?? <span class="k-skel" style={{ height: '42px' }} />}</p>
+      <Later load={usual} with={{ st }} quiet />
       {apart.length || isSample(ref) ? <p class="cs-apart">{apart.map((x) => <span key={x}>{x}</span>)}{isSample(ref) ? <span class="k-chip tag">Sample</span> : null}</p> : null}
       {answer?.laps[focus] && !answer.laps[focus]!.real ? <p class="k-meta">Matched by distance, not by corner</p> : null}
     </header>
@@ -51,21 +56,21 @@ export function Headline(props: { st: Studio }) {
 }
 
 export function Losses(props: { st: Studio }) {
-  const { st } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), playing = useStudio(st, (s) => s.playing), slots = useStudio(st, (s) => s.slots), stretch = useStudio(st, (s) => s.stretch)
+  const { st } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), playing = useStudio(st, (s) => s.playing), slots = useStudio(st, (s) => s.slots), stretch = useStudio(st, (s) => s.stretch), odd = useStudio(st, (s) => s.odd)
   const [all, show] = useState(false), laps = st.laps
   const lists = useMemo(() => (answer && focus ? lossesOf(answer, focus) : null), [answer, focus]), back = useMemo(() => (answer && focus ? lossesOf(answer, 0, focus) : null), [answer, focus])
   if (!focus) return null
   if (!answer || !lists || !back) return <div class="cs-loss" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} class="k-skel" style={{ height: '56px', marginBottom: '8px' }} />)}</div>
-  const { lose: lost, gain: won } = lists, level = [...lists.level, ...lists.blind], d = deltaOf(laps[focus]!, laps[0]!), ref = nameIn(slots, slots[0]!, slots[focus]!)
+  const { lose: lost, gain: won } = lists, lucky = lists.level.filter((r) => odd[r.part]), level = [...lists.level, ...lists.blind].filter((r) => !lucky.includes(r)), d = deltaOf(laps[focus]!, laps[0]!), ref = nameIn(slots, slots[0]!, slots[focus]!)
   const who = nameIn(slots, slots[focus]!)   // whose lap it is
   const others = slots.map((_, i) => i).filter((i) => i && i !== focus)   // three or four laps: what the rest do there, against the same reference
   const row = (r: Loss, n?: string) => {
-    const on = part === r.part, p = answer.parts[r.part]!, s = r.lossMs / 1000, blind = lists.blind.includes(r), text = why(answer, r, focus, ref, back), under = partLevel(p, 0, focus) / 1000, even = !blind && Math.abs(s) < under
+    const on = part === r.part, p = answer.parts[r.part]!, s = r.lossMs / 1000, blind = lists.blind.includes(r), text = why(answer, r, focus, who, ref, back), under = partLevel(p, 0, focus) / 1000, even = !blind && Math.abs(s) < under
     return (
       <li key={r.part}>
         <button type="button" class="cs-row" aria-pressed={on} onClick={() => (on ? st.toggle() : st.select(r.part))} aria-label={`${r.name}: ${blind ? '' : even ? `level, ${gap(s)} s.` : `${Math.abs(s).toFixed(2)} s ${s > 0 ? 'lost' : 'won'}.`} ${text && `${text}. `}${on && playing ? 'Pause' : 'Play it'}`}>
           <span class="n tnum">{n ?? ''}</span>
-          <span class="what"><b>{r.name.replace(' to ', ' – ')}</b><small>{blind ? 'No GPS here' : text}</small>{others.length ? <span class="cs-others">{others.map((i) => { const by = p.ms[i]! - p.ms[0]!, far = Math.abs(by) >= partLevel(p, 0, i), hole = [0, i].some((k) => answer.spans[k]!.holes.some(([a, b]) => a < p.to && b > p.from)); return <span key={i} class="tnum" data-is={hole || !far ? 'level' : by > 0 ? 'loss' : 'gain'}><i class="cs-dot" data-slot={i}>{i + 1}</i>{hole ? '–' : signed(by)}</span> })}</span> : null}</span>
+          <span class="what"><b>{r.name.replace(' to ', ' – ')}</b><small>{blind ? 'No GPS here' : text}</small>{odd[r.part] ? <small class="cs-odd">{odd[r.part]}</small> : null}{others.length ? <span class="cs-others">{others.map((i) => { const by = p.ms[i]! - p.ms[0]!, far = Math.abs(by) >= partLevel(p, 0, i), hole = [0, i].some((k) => answer.spans[k]!.holes.some(([a, b]) => a < p.to && b > p.from)); return <span key={i} class="tnum" data-is={hole || !far ? 'level' : by > 0 ? 'loss' : 'gain'}><i class="cs-dot" data-slot={i}>{i + 1}</i>{hole ? '–' : signed(by)}</span> })}</span> : null}</span>
           <Spark d={d} from={p.from} to={p.to} />
           {/* A level part keeps its figure, in grey: the parts are the lap. */}
           <span class="ls-ms"><DeltaPill s={blind ? null : s} level={under} bare size="m" />{even ? <small class="tnum">{gap(s)}</small> : null}</span>
@@ -94,6 +99,7 @@ export function Losses(props: { st: Studio }) {
         <span class="n" /><span class="what"><b>The {wide.name} third</b><small>{wide.ms > 0 ? 'Where the gap grows most' : `Where ${you ? 'you gain' : `${who} gains`} most`}</small></span><Spark d={d} from={wide.span[0]} to={wide.span[1]} />
         <span class="ls-ms"><DeltaPill s={wide.ms / 1000} level={wide.level / 1000} bare size="m" /></span><span class="go"><Icon name={there && playing ? 'pause' : 'play'} fill size={18} /></span></button></li></ol> : null}
       {won.length || fewer.length ? <><h2 class="k-head">Where {you ? 'you are' : `${who} is`} quicker</h2><ol>{listed(won, fewer, () => '')}</ol></> : null}
+      {lucky.length ? <><h2 class="k-head">Level here, not usually</h2><ol>{lucky.map((r) => row(r))}</ol></> : null}
       {!only && Math.abs(rest) >= lapMs(answer, 0, focus) ? <p class="k-meta cs-rest"><b class="tnum">{signed(rest)}</b> {SPREAD.toLowerCase()}</p> : null}
       {level.length ? <><button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{only ? `All ${level.length} parts, level` : `${level.length} more, level`}<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>{all ? <ol>{level.map((r) => row(r))}</ol> : null}</> : null}
       <p class="cs-foot">Level by GPS: {levelSays(answer, 0, focus)}.{[0, focus].some((i) => answer.laps[i]!.lap.logger) ? ' Another logger\u2019s lap: its error was never measured.' : ''}</p>

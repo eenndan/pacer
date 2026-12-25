@@ -132,7 +132,7 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
       </div>
       <div class={notes.length ? 'an-under' : 'an-under alone'}>
         {notes.length ? <div class="an-caption" aria-live="polite">
-          {note ? <div key={note.id} class="an-say"><NoteWords cmp={cmp} note={note} n={i + 1} name={a.author.name} /></div> : null}
+          {note ? <div key={note.id} class="an-say"><NoteWords cmp={cmp} note={note} n={i + 1} laps={[b, a]} /></div> : null}
           {phase === 'done' ? props.after : null}
         </div> : null}
         {map}

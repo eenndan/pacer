@@ -5,6 +5,7 @@ import { isLevel } from '../compare/level'
 import { faceFor } from '../world/face'
 import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { onTheme } from '../kit/theme'
 import type { ComponentChildren, ComponentType } from 'preact'
 import './social.css'
 import type { CanvasSize } from '../app/canvas'
@@ -245,6 +246,7 @@ export function Canvas(props: { draw: (ctx: CanvasRenderingContext2D, size: Canv
     else c.getContext('2d')!.drawImage(drawings.splice(i, 1)[0]!.from, 0, 0)
     drawn.current = deps
   }
+  useEffect(() => onTheme(() => { if (!now.current.of) paint() }), [])
   useLayoutEffect(() => {
     const c = ref.current!
     const give = (s: CanvasSize) => {

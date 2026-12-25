@@ -157,7 +157,7 @@ export function partSays(a: CompareAnswer, part: number, { names, focus, ref = 0
   if ([focus, ref].some((i) => over(a.spans[i]!.holes, p.from, p.to))) return `${p.name}: no GPS here on one of the laps, so its time is not known.`
   if (Math.abs(ms) < partLevel(p, focus, ref)) return `${p.name}: level, ${s2(ms)} apart.`
   const [q, s] = ms > 0 ? [ref, focus] : [focus, ref], quick = names[q]!
-  const lead = ms > 0 && alike ? `${p.name}: ${s2(ms)} lost.` : `${p.name}: ${mid(quick)} ${is(quick)} ${s2(ms)} quicker.`
+  const lead = ms > 0 && alike ? `${p.name}: ${mid(me)} ${does(me, 'lose')} ${s2(ms)}.` : `${p.name}: ${mid(quick)} ${is(quick)} ${s2(ms)} quicker.`
   const what = c ? shared(a, [c], q, s, quick) : []
   return what.length ? `${lead} ${cap(ms > 0 ? them : me)} ${what.join(' and ')}.` : lead
 }

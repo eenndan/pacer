@@ -270,6 +270,47 @@ const WALKS = {
     expect(!(await quicker.count()), 'two drivers are said to agree')
     return `${said.replace(/\s+/g, ' ')}; ${of.replace(/\s+/g, ' ')}`
   },
+  // WEB-306: two friends' laps, level in C5, where Dan's was unlike six of his seven others: said in the headline, the list and at the corner, whichever
+  // is the reference; every lap of both; and what each of them wrote, in the studio and where the review is written.
+  'compare-one-off': async ({ page, go, on, step }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pacer-habit-')), files = ['mia', 'dan2', 'dan1'].map((n) => join(dir, `${n}.pacerlap`)), ids = []
+    try {
+      execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'scripts/contract/habitLaps.ts'), dir], { stdio: 'pipe' })
+      await page.addInitScript(() => { delete window.showOpenFilePicker })
+      for (const f of files) {
+        await go('#/friends')
+        const [pick] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^Open (a friend's file|a file|files)$/).first().click()])
+        await pick.setFiles(f)
+        await page.waitForURL(/#\/compare\//)
+        ids.push(/#\/compare\/([^?]*)/.exec(page.url())[1].split('/').filter((x) => x.startsWith('f-') && !ids.includes(x))[0])
+      }
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+    const [mia, , dan] = ids, says = "Dan's pass is unusual: usually 0.60 s slower, on 6 of 7 other laps"
+    for (const [a, b] of [[mia, dan], [dan, mia]]) {
+      step(`${a === mia ? 'Mia' : 'Dan'} is the reference`)
+      await go(`#/compare/${a}/${b}`)
+      await page.getByText(`C5 ${says}.`).waitFor()
+      await on('heading', 'Level here, not usually').waitFor()
+      await on('button', /^C5: level/).getByText(says).waitFor()
+      expect(await page.getByText(/ pass is /).count() === 2, 'more than C5 is said to be unusual')
+      for (const n of ['Mia wrote', 'Dan wrote']) await on('group', n).waitFor()
+    }
+    step('every lap')
+    await go(`#/compare/${mia}/${dan}?p=c5`)
+    await on('button', 'Every lap through C5').click()
+    const sheet = on('dialog', 'Every lap through C5')
+    await sheet.getByRole('region', { name: "Dan's laps in C5" }).getByText('8 laps here').waitFor()
+    await sheet.getByRole('region', { name: "Mia's laps in C5" }).getByText('4 laps here').waitFor()
+    await page.keyboard.press('Escape')
+    step("two of Dan's, by the day they were driven")
+    await go(`#/compare/${ids[1]}/${dan}`)
+    await page.getByText(/^Dan \((19 Dec|Dec 19)\) ahead of Dan \((18 Dec|Dec 18)\)$/).waitFor()
+    step('the review')
+    await go(`#/analysis/new?a=${dan}&b=${mia}`)
+    await on('group', 'Dan wrote').getByText('Where do I lose it?').waitFor()
+    await on('group', 'Mia wrote').waitFor()
+    return says
+  },
   // Four laps in one file (WEB-284): the friend, in another browser, sees four passes of a corner.
   'friend-several-laps': async ({ page, ctx, go, on, step }) => {
     await demo({ go, on })
@@ -356,7 +397,7 @@ const WALKS = {
   'card-next-session': { as: PHONE, walk: async ({ page, go, on, step }) => {
     // The pinned film holds the top half of a phone, a toast and the bar its foot: a button is brought between them, as a thumb would, then pressed.
     const press = async (name) => { const b = on('button', name).first(); await b.evaluate((el) => scrollBy({ top: el.getBoundingClientRect().top - innerHeight * 0.65, behavior: 'instant' })); await b.click() }
-    await go('?social-as=apex_otter#/compare/s156/s1?p=c2')
+    await go('?social-as=apex_otter#/compare/s156/s91?p=c2')
     await on('tab', 'Corners').or(on('radio', 'Corners')).first().click()
     await press('Add to card')
     await on('button', 'On your card').waitFor()
@@ -372,8 +413,6 @@ const WALKS = {
     await page.getByRole('img', { name: 'Mika Marrow at the apex of C2' }).waitFor({ timeout: 40_000 })
     if (engine === 'chrome' && !show) { const n = (await page.pdf({ preferCSSPageSize: true })).toString('latin1').match(/\/Type\s*\/Page\b/g)?.length; expect(n === 1, `it prints on ${n} pages`) }
     step('a later lap')   // driven after the one the corners were picked from, whenever that was (WEB-307)
-    await page.evaluate(() => new Promise((ok, no) => { const q = indexedDB.open('pacer-community'); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction('records', 'readwrite'), s = t.objectStore('records'), g = s.getAll(); g.onsuccess = () => { for (const r of g.result) if (r.c === 'session-cards') { for (const c of r.v.corners) c.at = 1; s.put(r) } }; t.oncomplete = () => { q.result.close(); ok() } } }))
-    await page.reload()
     await on('link', /^Your lap since/).first().waitFor()
     expect((await on('link', /^Your lap since/).count()) === 2, 'not the two corners that were picked')
     await on('button', 'Take C2 off the card').click()
@@ -686,7 +725,7 @@ const WALKS = {
     await on('button', 'Record').click()
     step('recording')
     await on('button', 'Stop').waitFor()
-    await on('button', 'C3').first().click()
+    await on('button', 'C2').first().click()
     await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-7]$/).waitFor()
     await on('button', 'Stop').click()
     await on('button', 'Listen').waitFor()
@@ -703,6 +742,12 @@ const WALKS = {
     await on('button', 'Play the talk').last().click()
     await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]').value) > 1500, 'the talk does not run')
     expect(!(await page.getByText('isn’t in this browser').count()), 'the sound is not there')
+    // WEB-306: one figure for one corner, in the talk and in the table under it.
+    const said = page.locator('.tk .cmp-won')
+    await said.waitFor()
+    const [, inTalk] = /([\d.]+) s\s*quicker in C2/.exec(await said.innerText()) ?? [], [, inTable] = /([\d.]+) s/.exec(await page.getByRole('row').filter({ has: page.getByRole('button', { name: 'C2', exact: true }) }).locator('td small').first().innerText()) ?? []
+    expect(inTalk && Math.abs(inTalk - inTable) < 0.006, `C2 is ${inTalk} s in the talk and ${inTable} s in the table`)
+    return `C2: ${inTalk} and ${inTable} s`
   },
   'talk-message': async ({ page, go, on, step }) => {
     await voice(page)
@@ -1394,6 +1439,7 @@ const WALKS = {
       await who.on('heading', 'Carla').waitFor()
       await who.page.getByText(new RegExp(`To .*${other}`)).first().waitFor()
       await who.page.getByText('Brake later here, both of you').first().waitFor()
+      await who.page.getByText(new RegExp(`^(You, against ${other}|${other}, against you)$`)).first().waitFor()   // WEB-306: whose figures they are
     }
     step('Dan answers, and the talk goes along')
     await dan.page.getByRole('main').getByRole('button', { name: 'Your turn', exact: true }).click()

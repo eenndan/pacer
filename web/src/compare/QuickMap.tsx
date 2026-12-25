@@ -7,10 +7,13 @@ import { atFraction } from '../social/maths'
 import { nameIn } from './CompareStage'
 import { type LineModel, drawLineDots, drawLines, lineView, offsetTo } from './lineDraw'
 import { type Dot, type MapAt, type MapMode, type MapModel, drawDots, drawQuickMap, glide, partAt, viewOf, winners } from './mapDraw'
-import { RaceLadder } from './RaceLadder'
+import { Later } from '../social/ui'
 import { type Studio, inverse, useCursor, useStudio } from './store'
 import { useCanvas } from './useCanvas'
 import './QuickMap.css'
+
+/** Only while a race runs. */
+const ladder = () => import('./RaceLadder').then((m) => ({ default: m.RaceLadder }))
 
 type Mode = MapMode | 'lines'
 const MODES = [{ value: 'quicker', label: 'Quicker' }, { value: 'gain', label: 'Gain' }, { value: 'speed', label: 'Speed' }, { value: 'lines', label: 'Lines' }] as const
@@ -85,7 +88,7 @@ export function QuickMap(props: { st: Studio }) {
         <div ref={tip} class="cs-tip" hidden><b /><span class="tnum" /></div>
         {window[1] - window[0] < 0.999 ? <button type="button" class="cs-map-whole" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={() => st.whole()}><Icon name="arrows-out" size={18} />Whole lap</button> : null}
       </div>
-      {race ? <RaceLadder st={st} below /> : null}
+      {race ? <Later load={ladder} with={{ st, below: true }} quiet /> : null}
       <div class="cs-map-foot" onPointerDown={(e) => e.stopPropagation()}>
         <Segmented label="What the map shows" options={MODES} value={mode} onChange={pick} />
         {slots.length > 1 ? <button type="button" class="k-btn small" aria-pressed={race} onClick={() => st.runRace(!race)}><Icon name={race ? 'x' : 'flag-checkered'} size={18} />{race ? 'End race' : 'Race'}</button> : null}

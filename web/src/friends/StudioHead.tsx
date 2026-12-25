@@ -16,8 +16,9 @@ import { toast } from '../kit/toast'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { addVideoFor, expect } from './awaited'
+import Asked from './Asked'
 import { Doubtful, NotedLine, bySeconds, dayOf } from './bits'
-import { FRIENDS, lapBefore, noteAnswered, noteSeen, sentLaps, visits, type FriendLap } from './letters'
+import { FRIENDS, lapBefore, letterOf, noteAnswered, noteSeen, sentLaps, visits, type FriendLap } from './letters'
 import ReviewHead, { TalkLink, useReview } from './ReviewHead'
 import './studioHead.css'
 
@@ -33,7 +34,9 @@ async function headOf(slots: readonly Slot[], focus: number): Promise<Head | nul
   return { f, before, theirs: same, last: f === sent.at(-1) && before === lapBefore(all, f.lap.id), best, settled: !!own && (!!answered || f.sentMs === ms(own.post.lapTimeS)) }
 }
 export default function StudioHead({ st }: { st: Studio }) {
-  const talked = useReview(st)
+  const talked = useReview(st), slots = useStudio(st, (s) => s.slots)
+  // The day a lap was driven is in its letter, wherever in the studio the lap came from.
+  useEffect(() => { for (const x of slots) if (x.post.source && x.drivenOn === undefined) void letterOf(x.key).then((k) => { if (k?.drivenOn) st.update(x.key, { drivenOn: k.drivenOn }) }, () => {}) }, [slots.map((x) => x.key).join(' ')])
   return talked ? <ReviewHead st={st} got={talked.got} /> : <FriendHead st={st} />
 }
 function FriendHead({ st }: { st: Studio }) {
@@ -73,7 +76,7 @@ function FriendHead({ st }: { st: Studio }) {
       <a class="fh-face" href={to.user(author.handle)} aria-label={name}><Avatar user={author} size={48} ring="new" /></a>
       <div class="fh-says">
         <h1>{title}</h1>
-        {k?.note ? <p class="fh-note">{k.note}</p> : null}
+        <Asked laps={slots.map((x) => x.post)} />
         <p class="k-meta">From a file{k?.drivenOn ? ` · driven ${dayOf(k.drivenOn)}` : ''}{before ? ` · against their ${last ? 'last' : 'earlier'} lap` : own || best ? '' : ` · you have no lap at ${f.lap.track.name} yet`}
           {got.theirs.length > 1 ? <> · <a class="fh-all" href={to.friends(f.lap.track.id)}>All {got.theirs.length} laps</a></> : null}</p>
         {f.doubt ? <Doubtful of={f} /> : null}

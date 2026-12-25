@@ -20,7 +20,7 @@ import { forget, useDraft, type Draft } from './drafts'
 import { starters } from './facts'
 import { Facts, KINDS, Kind, Losses } from './Notes'
 import type { StageHandle } from './Stage'
-import { cornerAt, type Laps } from './useLaps'
+import { cornerAt, whoOf, type Laps } from './useLaps'
 
 export function Workspace(props: { q: ReviewRequest; laps: Laps; lit: number | null; stage: RefObject<StageHandle>; onLit: (n: number | null) => void; onDraft: (d: Draft) => void; onSent: () => void }) {
   const { q, laps, lit } = props, [d, change] = useDraft(q.id), [kind, setKind] = useState<NoteKind>('try'), [here, setHere] = useState<number | null>(null), [all, showAll] = useState(false), [busy, set] = useState(false), field = useRef<HTMLTextAreaElement>(null)
@@ -66,7 +66,7 @@ export function Workspace(props: { q: ReviewRequest; laps: Laps; lit: number | n
       <section class="rw-new" aria-label="New note">
         <Segmented label="Kind of note" value={kind} onChange={setKind} options={(['try', 'keep', 'question'] as const).map((k) => ({ value: k, label: KINDS[k].label, icon: KINDS[k].icon }))} />
         <div class="rw-place"><span class="rw-chip"><Icon name="map-pin" size={16} fill />{said}</span><button type="button" class="rw-here" onClick={() => { const f = props.stage.current?.at() ?? 0; setHere(f); props.onLit(cornerAt(laps, f)?.n ?? null) }}>Use the cursor's place</button></div>
-        <Facts row={laps.vs ? row : undefined} />
+        <Facts row={laps.vs ? row : undefined} who={whoOf(laps)} />
         <textarea ref={field} rows={2} maxLength={280} placeholder={kind === 'keep' ? 'What is good here?' : kind === 'question' ? 'What do you want to know?' : 'What should they try?'} aria-label={`Note at ${said}`} value={text} onInput={(e) => change({ writing: e.currentTarget.value })} />
         {text ? null : <div class="rw-hints">{hints.map((h) => <button key={h} type="button" class="k-chip" onClick={() => { change({ writing: h }); field.current?.focus() }}>{h}</button>)}</div>}
         <button type="button" class="k-btn wide" disabled={!loose} onClick={add}><Icon name="plus" size={18} />Add note at {said}</button>

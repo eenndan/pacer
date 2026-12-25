@@ -95,7 +95,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 @media (min-width: 701px) and (max-width: 1000px) {
   :where(#app) .head { display: grid; grid-template: "where acts" auto "best facts" auto / minmax(0, 1fr) auto; gap: 8px 16px; }
   .head-where { grid-area: where; } .head-acts { grid-area: acts; } .head-acts .strip-action .act > span { display: none; }
-  .head-where { display: flex; align-items: center; gap: 10px; } .head-where .file { display: none; } .head-sub { flex: none; }
+  .head-where { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; } .head-where .file { display: none; } .head-sub { flex: none; }
   .head-best { grid-area: 2 / 1 / 3 / 3; display: flex; align-items: center; gap: 12px; } .head-time { font-size: 34px; line-height: 36px; }
   .head-facts { grid-area: 2 / 2; justify-self: end; width: 216px; }
 }

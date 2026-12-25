@@ -7,6 +7,7 @@ import { FPS } from '../social/clipSync'
 import type { LapPost, Track } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { useAsync, useMedia } from '../social/ui'
+import { nameOf } from '../compare/names'
 import { compared } from './compared'
 
 /** a: the learner's lap; b: the lap it is held against, whose places are everybody's. */
@@ -29,7 +30,7 @@ export function usePair(aId: string | null, bId: string | null, given?: () => Pr
     const side = (post: LapPost, slot: 0 | 1): PlayerSide => {
       const { lap, warp } = data.cmp.laps[slot]!, v = post.media?.video
       const clip: CompareClip | null = v ? { id: post.id, name: '', url: v.url, ...(post.media!.posterUrl ? { poster: post.media!.posterUrl } : {}), width: v.width, height: v.height, fps: v.fps ?? FPS, t: warp.map((w) => atFraction(v.t, w)) } : null
-      return { name: slot || data.a.author.id !== data.b.author.id ? post.author.name : post.mine ? 'Your other lap' : 'Other lap', clip, t: lap.t, speed: lap.speed }
+      return { name: slot || data.a.author.id !== data.b.author.id ? nameOf(post) : post.mine ? 'Your other lap' : 'Other lap', clip, t: lap.t, speed: lap.speed }
     }
     return { ...data, sides: [side(data.b, 0), side(data.a, 1)] }
   }, [data, va?.url, vb?.url])

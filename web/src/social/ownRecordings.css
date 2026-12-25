@@ -14,3 +14,4 @@
 .own-driven > dt { white-space: nowrap; } .own-driven > dt > .k-icon { display: inline-block; margin-right: 3px; vertical-align: -1px; }
 @media (max-width: 767px) { .fd-own { margin: 0 var(--s4); } .own-last { gap: var(--s3); } .own-last > .k-btn > svg { display: none; } .own-what h2 { white-space: nowrap; } .own-recs > ul { display: flex; overflow-x: auto; scrollbar-width: none; } .own-recs > ul > li { flex: 0 0 132px; } }
 :root[data-big] :is(.own-last, .own-recs > .k-head, .own-rows li, .own-open) { flex-wrap: wrap; } :root[data-big] .own-rows li > :is(.k-btn, .own-best) { width: auto; }
+@media (max-width: 767px) { .own-what .k-meta { white-space: normal; text-wrap: balance; } .fd-own { min-height: 128px; } .own-last { min-height: 120px; } }
