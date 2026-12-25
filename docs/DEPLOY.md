@@ -23,8 +23,9 @@ and sees it refuse, then with all and sees it answer (in CI too).
 | no local shortcut | `STAGE` "local" at any address but localhost or 127.0.0.1 is a refusal too. `account/local` and `outbox` ask for both by themselves | |
 
 A new account is made only after one tick for the terms, the privacy text and the age; a known one is asked again as it signs in, once, when the version is another. When, which
-version and which age is kept with the account and is in "take everything out". Who is signed in already is not interrupted: a session lasts 90 days from its last use. Whoever does not
-accept a new version cannot sign in, so neither take everything out nor close the account by themselves: that needs an address to write to.
+version and which age is kept with the account and is in "take everything out". Who is signed in already is not interrupted: a session lasts 90 days from its last use. Whoever does
+not accept a new version ("Not now") is let in for ten minutes as somebody staff has shut out is: to take everything out or to close the account, and for all else as nobody.
+Unless they close it, the account and what they shared stay as they are.
 
 It is worked out once an isolate: settled for good when all is there, looked at again after a minute when not. **What it costs**: every file of the page now goes through the
 Worker and counts as a request (section 5); before, only `/api/` and `/media/` did.
