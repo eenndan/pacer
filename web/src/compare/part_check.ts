@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { loadCore } from '../core/index'
 import { LAP_LEVELS } from './level'
 import { unusual } from './habit'
+import { ASKS, driversOf, habits } from './habitTruth'
 import { type Seen, type Sum, type Went1, type Whole, measure, quantile, rms } from './partTruth'
 import { type Receiver, TRACKS } from './truth'
 import { runsOf } from './spread'
@@ -75,6 +76,15 @@ async function main(): Promise<void> {
     }
     if (equal / laps > 0.005 || (r < 2 && found / corners < 0.9) || told[1]) fail(`clock ${r}: ${(100 * equal / laps).toFixed(2)}% of laps driven as all the others are called unusual, ${(100 * found / corners).toFixed(1)}% of one-offs of 0.6 s are found, ${told[1]} go the wrong way`)
     console.log(`truth: clock ${r}, unlike the driver's other laps: said of ${equal} of ${laps} laps driven as all the others (${(100 * equal / laps).toFixed(2)}%); a one-off of 0.6 s is found in ${(100 * found / corners).toFixed(1)}% of ${corners} corners, told within ${quantile(off, 0.95).toFixed(0)} ms in 95 of 100; of ${passes} passes of these drivers ${told[0]} are said, ${told[1]} the wrong way, ${told[2]} truly under half as large`)
+  }
+  // The same of whole recordings, their laps spread as people's are (WEB-319): a pass gone well and one gone wrong are told as often, and a lap that is slower
+  // from line to line is not told of in each corner. Beside all the others, and beside the three of a friend's file.
+  // (One lap of the few there are here is let pass: of five times as many, --all, it is 1 in 3,064.)
+  const whole = driversOf(core, [clean, { ...clean, gps: 'GPS5' }, ...[4, 8, 14].map((noise) => ({ ...clean, noise }))], SETS / 2)
+  for (const [what, asks] of [['all their others', ASKS.all], ['three of them', ASKS.file]] as const) for (const r of [0, 1, 2, 3]) {
+    const h = habits(whole, r, asks), pc = (n: number, of = h.corners) => 100 * n / of, said = `${h.quicker} usually quicker, ${h.slower} usually slower, ${h.whole} of them only the lap's pace`
+    if (h.same > Math.max(1, 0.005 * h.laps) || (r < 2 && Math.min(pc(h.good), pc(h.bad)) < 85) || (r < 3 && Math.abs(pc(h.good - h.bad)) > 10) || pc(h.slow, h.slowLaps) > 10 || pc(h.quicker + h.slower) > 0.5) fail(`clock ${r}, beside ${what}: ${h.same} of ${h.laps} equal laps are called unusual, one-offs of 0.6 s are found in ${pc(h.good).toFixed(1)}% (quicker) and ${pc(h.bad).toFixed(1)}% (slower), ${h.slow} lines on ${h.slowLaps} slow laps; ${said}`)
+    console.log(`truth: clock ${r}, whole recordings, beside ${what}: said of ${h.same} of ${h.laps} laps driven alike; of ${h.corners} corners a pass 0.6 s quicker is found in ${pc(h.good).toFixed(1)}%, 0.6 s slower in ${pc(h.bad).toFixed(1)}%; of ${h.slowLaps} laps slower as a whole ${h.slow} corners are said; as driven: ${said}`)
   }
   for (const r of [0, 1, 2, 3]) {
     const of = seen.filter((x) => !x.same && x.rough === r), err = (v: Seen[]) => v.map((x) => x.shown - x.truth), mine = (v: Sum[]) => v.filter((x) => x[1] === r).map((x) => x[0]), says: string[] = []

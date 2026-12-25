@@ -392,6 +392,21 @@ They are driven on the track (`compare/drive.ts` makes it, `driveDraw.ts` paints
 
 Of the synthetic drivers' own passes, which differ by some 0.05 s from lap to lap, 5 of 23,581 got a line, none the wrong way.
 
-**One real recording (WEB-315).** Of 328 passes, 6 got the line; every one said "usually quicker", none "usually slower", all on 4 of the slowest laps of 41. Simple gates on the raw fixes gave the same sign wherever they could be read. One recording: no rule was changed on it.
+**One real recording (WEB-315).** Of 328 passes, 6 got the line; every one said "usually quicker", none "usually slower", all on 4 of the slowest laps of 41. Simple gates on the raw fixes gave the same sign wherever they could be read. One recording: no rule was changed on it; its cause is the next paragraph.
+
+**Which laps are asked, and a lap that is slow as a whole (WEB-319).** Only the 19 quickest others were asked. That was cost, not intent: WEB-284 drew at most 20 laps, the quickest first, and the rule was put on that list. So a lap at its driver's usual pace was held against their best. Now all of them are asked: a lap costs about 1.5 ms in the worker, and 59 fit nearly any session. Of more, 59 are taken evenly by lap time, and the line says so ("on 50 of 59 other laps, taken evenly from 118"). That alone does not do: a lap 3 s slower all round is slower in every corner. So both conditions must hold a second time with each other lap taken at this lap's pace: the middle, by length, of the ratios of the lap's other corners (`paceOf`; of all its parts, where it has fewer than three other corners). By the corners, as on cold tyres a lap is slow in them and not on the straights. The figure and the count in the words stay the plain ones, as driven.
+
+Measured on whole recordings (`habitTruth.ts`): 75 drivers, 40 laps each, five receivers, middle half of the lap times 0.54 s wide, 2.68 s from best to worst; the first laps slower, tyres, one lap in eight behind somebody, and four slow laps, two by 3 to 6 % on every part and two through the corners alone. How far laps spread is an assumption, not a measurement. Before → now, beside all the others:
+
+| clock | corners | one-off 0.6 s quicker, found | 0.6 s slower, found | laps as driven: "usually quicker" | "usually slower" | of both, mostly the lap's pace | lines on the slow laps |
+|---|---|---|---|---|---|---|---|
+| 0 | 4,750 | 99.9 → 100 % | 100 → 100 % | 118 → 5 | 0 → 3 | 88 → 0 | 66 → 1, on 75 |
+| 1 | 5,446 | 95.2 → 97.1 % | 98.5 → 97.5 % | 20 → 0 | 0 → 0 | 19 → 0 | 17 → 0, on 88 |
+| 2 | 4,033 | 66.3 → 69.2 % | 83.6 → 70.0 % | 5 → 0 | 0 → 0 | 5 → 0 | 5 → 0, on 73 |
+| 3 | 4,303 | 20.7 → 23.2 % | 31.0 → 20.0 % | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0, on 64 |
+
+All laps asked but no pace taken out: 56 and 6 at clock 0, 35 of them mostly the lap's pace. Of 3,064 laps driven alike none had a line, before or now. The limits are as they were.
+
+**A friend's file** holds three more laps at most, picked by the sender out of eight. Those eight were the quickest; now they are taken evenly from quick to slow. With the three quickest: 244 "usually quicker" and 0 "usually slower" at clock 0 before, 31 and 0 with the pace taken out. With three taken evenly: 8 and 5, and one-offs of either sign found alike (99.9 and 99.9 %; clock 1: 92.7 and 93.6 %; clock 2: 65.6 and 65.0 %); 1 of 3,064 laps driven alike had a line. A sender may still pick only their best; the line then tells of three laps, and cannot know which.
 
 **Not covered.** Beyond that one recording, noise and drivers are synthetic. A driver who sends only their best laps has only those counted, so the line gives the number of laps. It says nothing of why, nor what the next lap will do (refused §3, §8).
