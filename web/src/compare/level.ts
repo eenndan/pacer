@@ -27,6 +27,11 @@ export const asksOf = (l: Line): number => Math.max(graded(l), (l.openMs ?? 0) /
 const NEAR = 1.25
 /** For what is said of its parts (SRV-34): its clock, or as poor a one as leaves its time as open as its page says. Where the GPS wandered so do the edges of its corners: part_check.ts. */
 export const roughOf = (l: Line): number => { const at = LAP_LEVELS.findIndex((s) => 1000 * NEAR * s >= (l.openMs ?? 0)); return Math.max(clockOf(l), at < 0 ? LAP_LEVELS.length - 1 : at) }
+/** SRV-40: and of the parts between two places of the track, neither of them the line, for laps of ONE recording laid without the drift of GPS. Measured on laps whose truth is known, with 2 to
+ *  4 m of wander: a corner is known to 55 to 170 ms (2σ), a slow one to 135 to 225, the way between to 40 to 60. The line itself stays where it was timed. Two recordings each have a middle line of
+ *  their own, which is off by metres too: theirs gain by half as much, and keep the limits they had. */
+const DRIFTLESS = 2
+export const roughLess = (l: Line): number => Math.max(clockOf(l), DRIFTLESS)
 /** And past the poorest clock there are figures for, how many times as much. */
 export const beyond = (l: Line): number => Math.max(1, (l.openMs ?? 0) / (1000 * LAP_LEVELS.at(-1)!))
 /** What is kept with a lap that is told of without its trace: nothing where it asks for no more than any lap does. */

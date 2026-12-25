@@ -33,7 +33,7 @@ async function main(): Promise<void> {
   const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url))), c = circuitOf(Object.values(TRACKS)[0]!)
   const drive = driveOf(c, 5, { pace: 1, brake: 1, lineM: 1, swingM: 1.5, roadM: 0.25 }, 30), line = (n: number) => timeAt(drive, n * c.length + 170), on: Receiver = { gps: 'GPS9', noise: 1.9, driftS: 40, lagS: 0.46, roamM: 5 }
   const { session: s, analysis } = analyzeDetailed(recorded(drive, 5, on), core, { key: 'k', name: '', bytes: 0 }, { gpsLagS: on.lagS, deferG: true, tracks: [seedOf(c)] })
-  const was = JSON.stringify([s.laps, s.summary]), first = s.laps.find((l) => l.clean)!, posted = () => JSON.stringify({ ...traceOfLap(s, first), openMs: undefined }), sent = posted()
+  const was = JSON.stringify([s.laps, s.summary]), first = s.laps.find((l) => l.clean)!, posted = () => JSON.stringify({ ...traceOfLap(s, first), openMs: undefined, drift: undefined }), sent = posted()
   s.steady = analysis.steady()
   const is = steadyLaps(s)!
   holds(!!is && wanderLevel(s) > 0, 'the receiver that wanders is not told')
@@ -53,7 +53,7 @@ async function main(): Promise<void> {
   holds(err(is.view.laps) < 0.75 * err(s.laps), `the estimate is off by ${err(is.view.laps).toFixed(3)} s, the measured by ${err(s.laps).toFixed(3)}`)
   const kept = is.view.laps.filter((l) => l.clean && s.laps.some((k) => k.n === l.n && k.clean && Math.abs(k.startT - l.startT) < 3))
   holds(kept.length === is.view.laps.filter((l) => l.clean).length, 'a lap changed its number')
-  // The measured laps are what is posted, saved and a best. How far a lap's time is known goes with it and is told better by the drift (SRV-34, open.ts): that alone may differ.
+  // The measured laps are what is posted, saved and a best. How far its time is known (SRV-34) and how far GPS drifted (SRV-40) go with it, told by the estimate (open.ts): those alone may differ.
   holds(JSON.stringify([s.laps, s.summary]) === was && posted() === sent && !sent.includes('teady'), 'the estimate is in what goes out')
   holds(traceHolds(traceOfLap(s, first)!, first.timeS), 'what goes out with the drift known is not a lap that may be posted')
 }
