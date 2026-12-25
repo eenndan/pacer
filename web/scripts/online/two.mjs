@@ -41,7 +41,7 @@ async function post(p, files, words) {
   await p.shot('share')
   await sheet.getByRole('button', { name: 'Post', exact: true }).click()
   // A track that nobody knows asks its name first.
-  const name = sheet.getByRole('textbox', { name: "New track's name" }), there = p.page.getByRole('article').filter({ hasText: words }).first()
+  const name = p.page.getByRole('textbox', { name: "New track's name" }), there = p.page.getByRole('article').filter({ hasText: words }).first()
   await name.or(there).first().waitFor()
   if (await name.isVisible()) {
     ok('a new track is asked its name', (await name.inputValue()) === '')
