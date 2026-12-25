@@ -9,7 +9,7 @@ import type { Conditions, LapPost, Track, VehicleClass, Visibility } from '../so
 import { telemetryOfLap, traceOfLap } from '../social/fromSession'
 import { refreshFeed } from '../social/kept'
 import { remember, sourcesOf, tokenOf } from '../social/mine'
-import { trackOfLine } from '../social/prefill'
+import { trackOfLine } from '../social/sameTrack'
 
 const ms = (s: number): number => Math.round(s * 1000)
 export const canClip = (): boolean => typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined'

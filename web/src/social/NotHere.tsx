@@ -1,16 +1,6 @@
-// A page whose thing is not here any more, or could not be read (WEB-260): the track at sundown, what is the matter, and the way on.
-import { Dusk } from './First'
-import './first.css'
-import { Heading } from './ui'
+// NotHerePage.tsx, for the pages that hope never to show it (WEB-348): its picture and its styles come when there is something to say.
+import type { GoneProps } from './NotHerePage'
+import { Later } from './ui'
 
-export function NotHere(props: { title: string; label: string; href: string; retry?: () => void }) {
-  return (
-    <div class="fst gone" data-theme="dark">
-      <Dusk />
-      <div class="fst-in">
-        <Heading title={props.title.replace(/\.$/, '')} class="fst-title" />
-        <div class="fst-do"><a class="k-btn primary" href={props.href}>{props.label}</a>{props.retry ? <button type="button" class="k-btn" onClick={props.retry}>Try again</button> : null}</div>
-      </div>
-    </div>
-  )
-}
+const gone = () => import('./NotHerePage')
+export const NotHere = (props: GoneProps) => <Later load={gone} with={props} />

@@ -1,7 +1,7 @@
 // A published comparison (WEB-222): the story its author tells over two videos and the map, then the figures, the answers and the talk.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
-import { openSend } from '../community/actions'
+import { openSend } from '../community/send'
 import { ANALYSES, analysis, answerWith, answersTo, likeAnalysis, removeAnalysis } from '../community/api/analyses'
 import { useLive } from '../community/use'
 import type { Analysis } from '../community/types'

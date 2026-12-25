@@ -5,10 +5,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
-import { openSend } from '../community/actions'
+import { openSend } from '../community/send'
 import { askCompare } from '../compare/ask'
 import { CompareButton } from '../compare/href'
-import { WHOLE } from '../compare/chartDraw'
+import { WHOLE } from '../compare/axis'
 import type { Span } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Skeleton } from '../kit/controls'

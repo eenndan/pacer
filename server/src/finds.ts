@@ -23,7 +23,7 @@ export async function find(c: Ctx, kind: Found, text: string, may: Sql, most: nu
   const w = plain(text)
   if (!w) return (await c.all<{ id: string }>(sql`SELECT x.id FROM finds x WHERE x.kind = ${kind} AND x.whole = 1 AND ${may} ORDER BY x.text LIMIT ${most}`)).map((r) => r.id)
   // Everything that begins so, no more than a thousand looked at: the order is by name, not by the word that was found.
-  const named = (from: Sql) => sql`SELECT f.id FROM (${from}) f JOIN finds n ON n.kind = ${kind} AND n.id = f.id AND n.whole = 1 ORDER BY n.text LIMIT ${most}`
+  const named = (from: Sql) => sql`SELECT f.id FROM (${from}) f CROSS JOIN finds n INDEXED BY finds_of ON n.kind = ${kind} AND n.id = f.id AND n.whole = 1 ORDER BY n.text LIMIT ${most}`
   const first = (await c.all<{ id: string }>(named(sql`SELECT DISTINCT x.id FROM finds x WHERE x.kind = ${kind} AND x.text >= ${w} AND x.text < ${`${w}\u{10ffff}`} AND ${may} LIMIT 1000`))).map((r) => r.id)
   if (first.length >= most) return first
   const inside = await c.all<{ id: string }>(named(sql`SELECT DISTINCT x.id FROM finds x WHERE x.kind = ${kind} AND instr(x.text, ${w}) > 0 AND ${may} LIMIT 1000`))

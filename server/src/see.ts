@@ -14,7 +14,7 @@ export const seesLap = (c: Ctx, l = 'l'): Sql => { const t = (x: string) => new 
 /** Laps that are ranked, the same for every reader: public, there, not out of a file, not of the demo, not hidden. */
 export const ranks = (l = 'l'): Sql => new Sql(`(${l}.visibility = 'public' AND ${l}.gone_at IS NULL AND ${l}.kept_by IS NULL AND ${l}.demo = 0 AND ${l}.hidden_at IS NULL)`, [])
 /** Whose laps count for nothing for this reader: blocked either way, or banned. For a question about many laps: read once, where `unblocked` asks at each row. */
-const away = (c: Ctx): Sql => sql`(SELECT id FROM users WHERE banned_at IS NOT NULL UNION ALL SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
+export const away = (c: Ctx): Sql => sql`(SELECT id FROM users WHERE banned_at IS NOT NULL UNION ALL SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
 /** The laps that rank, as this reader finds them: `ranks` without those of whom they do not see. */
 export const ranksFor = (c: Ctx, l = 'l'): Sql => sql`${ranks(l)} AND ${new Sql(`${l}.author_id`, [])} NOT IN ${away(c)}`
 /** `seesLap` of the laps that do NOT rank, for counting many: with `ranksFor` it is all a reader sees. */

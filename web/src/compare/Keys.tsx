@@ -1,0 +1,5 @@
+// The studio's keys, told at "?" (WEB-212).
+import { openSheet } from '../kit/Sheet'
+
+const KEYS = [['Space', 'Play or pause'], ['← →', 'One frame; with Shift 1 % of the lap'], ['↓ ↑', 'Next or previous loss'], ['⇧ ↓ ↑', 'Next corner of the track, or the one before'], ['1 – 9', 'That corner; 0 the whole lap'], ['T', 'Losses of the next lap'], ['⇧ R', 'That lap is the reference'], ['H', 'Charts by distance or time'], ['I', 'Chart rows'], ['Y', 'Copy a link to this view'], ['L', 'Loop'], ['[ ]', 'Slower or faster'], ['< >', 'Corner before or after'], ['G', 'Brake point, apex, exit of the corner'], ['S', 'Same place or race'], ['R', 'Race the whole lap'], ['V', 'Swap the videos'], ['W', 'Next view'], ['A', 'Line up the pictures'], ['+ −', 'Zoom; Alt and arrows move it, U each its own'], ['C', 'Save a picture'], ['M', 'Sound'], ['F', 'Full screen'], ['Esc', 'The whole lap']] as const
+export const openKeys = (): void => void openSheet({ title: 'Keys' }, () => <dl class="cs-keys">{KEYS.map(([k, what]) => <div key={k}><dt>{k}</dt><dd>{what}</dd></div>)}</dl>)
