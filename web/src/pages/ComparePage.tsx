@@ -1,21 +1,21 @@
-// The Compare studio (WEB-212; docs/next/compare.md §3-§7): `#/compare` the way in, `#/compare/<reference>/<lap>…` one to four laps on the table.
+// The Compare studio (WEB-212; docs/next/compare.md §3-§7): `#/compare` the way in (CompareStart.tsx), `#/compare/<reference>/<lap>…` one to four laps on the table.
 import { gently } from '../kit/theme'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { Charts } from '../compare/Charts'
-import { CompareStage, awaits, nameIn } from '../compare/CompareStage'
-import { CornerCards } from '../compare/CornerCards'
+import { CompareStage, awaits } from '../compare/CompareStage'
+import { nameIn } from '../compare/names'
+import { Charts, CornerCards, QuickMap, inSight } from '../compare/parts'
 import { Headline } from '../compare/Losses'
-import { QuickMap } from '../compare/QuickMap'
 import { Studio, useStudio } from '../compare/store'
 import { besides, fits, outlineFor, remember, slotOf, telemetryFor } from '../compare/storeLaps'
 import { aimAt, openTalk } from '../talk/live'
 import { noteCompared } from '../messages/compared'
-import { Share, Tray, attachOf, post } from '../compare/Tray'
+import { attachOf, post } from '../compare/attachOf'
+import { Share, Tray } from '../compare/Tray'
 import { hrefOf, restore } from '../compare/address'
 import { copyLink } from '../compare/CopyLink'
 import { openRows } from '../compare/Rows'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
-import { openSheet } from '../kit/Sheet'
+import { soon } from '../kit/soon'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import { to } from '../social/routes'
@@ -23,16 +23,10 @@ import { Later } from '../social/ui'
 import type { PageProps } from './index'
 import '../compare/Compare.css'
 
-/** The way in, apart: laps that an address names need none of it. */
-const begin = () => import('../compare/CompareStart')
-
+/** The laps the address names, and the state it holds. With none it is the way in (compare.route.ts). */
 export default function ComparePage({ args, q }: PageProps) {
-  return args.length ? <Loaded args={args} q={q} /> : <Later load={begin} with={{}} />
-}
-
-/** The laps the address names, and the state it holds. */
-function Loaded({ args, q }: PageProps) {
   const st = useMemo(() => new Studio(), []), [state, say] = useState<'loading' | 'ready' | 'none'>('loading'), [no, refuse] = useState<string | null>(null)
+  useEffect(() => { if (!phone.matches) inSight() }, [])
   useEffect(() => {
     refuse(null)
     // An address this page wrote itself is where it is already.
@@ -185,7 +179,7 @@ function useAddress(st: Studio): void {
   }, [st])
 }
 
-const KEYS = [['Space', 'Play or pause'], ['← →', 'One frame; with Shift 1 % of the lap'], ['↓ ↑', 'Next or previous loss'], ['⇧ ↓ ↑', 'Next corner of the track, or the one before'], ['1 – 9', 'That corner; 0 the whole lap'], ['T', 'Losses of the next lap'], ['⇧ R', 'That lap is the reference'], ['H', 'Charts by distance or time'], ['I', 'Chart rows'], ['Y', 'Copy a link to this view'], ['L', 'Loop'], ['[ ]', 'Slower or faster'], ['< >', 'Corner before or after'], ['G', 'Brake point, apex, exit of the corner'], ['S', 'Same place or race'], ['R', 'Race the whole lap'], ['V', 'Swap the videos'], ['W', 'Next view'], ['A', 'Line up the pictures'], ['+ −', 'Zoom; Alt and arrows move it, U each its own'], ['C', 'Save a picture'], ['M', 'Sound'], ['F', 'Full screen'], ['Esc', 'The whole lap']] as const
+const keys = soon(() => import('../compare/Keys'))
 /** The page's own keys; the player has the rest (ComparePlayer.tsx). */
 function useKeys(st: Studio): void {
   useEffect(() => {
@@ -194,7 +188,7 @@ function useKeys(st: Studio): void {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || el.matches?.('input:not([type=range]), textarea, select, [contenteditable]')) return
       const loss = (by: 1 | -1) => void import('../compare/walk').then((m) => m.step(st, by), console.error)
       const run = ({ ArrowDown: () => (e.shiftKey ? st.corner(1) : loss(1)), ArrowUp: () => (e.shiftKey ? st.corner(-1) : loss(-1)), n: () => loss(1), p: () => loss(-1), t: () => st.lookNext(), h: () => st.along(st.s.axis === 'm' ? 's' : 'm'), i: () => openRows(st), y: () => void copyLink(st), r: () => { if (e.shiftKey) st.refer(st.s.focus); else if (st.s.slots.length > 1) st.runRace(!st.s.race) }, Escape: () => (st.s.race ? st.runRace(false) : st.whole()),
-        '?': () => void openSheet({ title: 'Keys' }, () => <dl class="cs-keys">{KEYS.map(([k, what]) => <div key={k}><dt>{k}</dt><dd>{what}</dd></div>)}</dl>) } as Record<string, () => void>)[e.key.length === 1 ? e.key.toLowerCase() : e.key]
+        '?': () => void keys().then((m) => m.openKeys(), console.error) } as Record<string, () => void>)[e.key.length === 1 ? e.key.toLowerCase() : e.key]
       if (!run || (e.key.startsWith('Arrow') && el.closest?.('[role=radiogroup], input'))) return
       e.preventDefault()
       run()

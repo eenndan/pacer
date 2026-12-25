@@ -18,6 +18,3 @@ export interface Action {
 const all = Object.values(import.meta.glob<Action>('./actions/*.action.ts', { eager: true, import: 'default' })).sort((a, b) => a.order - b.order)
 export const actionsFor = (what: Attach, laps: readonly LapPost[]): Action[] => all.filter((a) => a.when(what, laps))
 export const action = (id: string): Action | undefined => all.find((a) => a.id === id)
-
-/** Opens the send sheet: on every lap, comparison and corner. */
-export const openSend = (what: Attach, from: HTMLElement): Promise<void> => import('./SendSheet').then((m) => m.openSendSheet(what, from))

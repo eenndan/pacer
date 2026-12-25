@@ -10,6 +10,8 @@ export interface PageDef {
   /** How many parts may follow it: exactly so many, or from…to. */
   args: number | [from: number, to: number]
   load: () => Promise<{ default: ComponentType<PageProps> }>
+  /** The page with nothing after its path, where that is another one: neither brings the other. */
+  begin?: PageDef['load']
   /** Two addresses that answer alike are one page, which keeps its state and its place as the address moves. Absent: every address is its own page. */
   same?: (args: string[]) => string
 }
@@ -20,5 +22,5 @@ export function pageAt(path: string, args: readonly string[]): PageDef | undefin
   const p = pages.get(path)
   if (!p) return undefined
   const [from, to] = typeof p.args === 'number' ? [p.args, p.args] : p.args
-  return args.length >= from && args.length <= to ? p : undefined
+  return args.length < from || args.length > to ? undefined : p.begin && !args.length ? { ...p, load: p.begin } : p
 }

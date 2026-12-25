@@ -6,10 +6,9 @@ import type { CanvasSize } from '../app/canvas'
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { plate } from '../app/ink'
-import { badge } from './chartDraw'
 import { type Part, SLOTS, type Span } from './types'
 import { gainRate, lossIn, mix, winners } from './mapSums'
-import { BOLD, FONT, type Ink, faint, figures, still } from './useCanvas'
+import { BOLD, FONT, type Ink, badge, faint, figures, still } from './useCanvas'
 
 type Size = Pick<CanvasSize, 'w' | 'h'>
 type Line = Pick<LapTelemetry, 'x' | 'y' | 'lengthM'>

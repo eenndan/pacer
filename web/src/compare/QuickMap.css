@@ -4,5 +4,6 @@
 .cs-map-box > canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .cs-map-box > canvas + canvas { pointer-events: none; }
 .cs-tip { position: absolute; left: 0; top: 0; z-index: 3; padding: 6px 10px; border-radius: 10px; background: var(--fg); color: var(--bg); font-size: 12px; line-height: 16px; white-space: nowrap; pointer-events: none; } .cs-tip[hidden] { display: none; } .cs-tip b { margin-right: 8px; }
 .cs-map-foot { display: flex; align-items: center; gap: var(--s2); } .cs-map-foot > .k-seg { flex: 1; min-width: 0; } .cs-map-foot > .k-seg button { padding: 0 6px; font-size: 13px; }
+.cs-map-foot.wait { height: 44px; }
 .cs-map-foot > .k-btn { min-height: 44px; }
 .cs-map-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0; } .cs-map-line > span { display: inline-flex; align-items: center; gap: 6px; } .cs-map-line .of { color: var(--fg-3); margin-left: -8px; }

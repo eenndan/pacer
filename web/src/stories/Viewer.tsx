@@ -1,7 +1,7 @@
 // The stories over the whole screen (WEB-213). A tap on the right goes on, on the left goes back, held it stands still; sideways is the next
 // driver, down closes, up opens the lap. Every one of these is a button or a key too: arrows, space, Escape.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { openSend } from '../community/actions'
+import { openSend } from '../community/send'
 import { reactToStory, removeStory, seenStory, vote } from '../community/api/stories'
 import { hrefOf } from '../community/attach'
 import { REACTIONS, REACTION_WORD, type Reaction, type Story, type StoryRing } from '../community/types'

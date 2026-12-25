@@ -4,13 +4,13 @@ import { isSample } from '../world/poster'
 import { store as app, type AppState } from '../app/store'
 import type { Lap, Session } from '../contracts'
 import { api } from '../social/api'
-import { clipTimes } from '../social/clips'
+import { clipTimes } from '../social/clipTimes'
 import type { LapMedia, LapPost, LapTelemetry, LapTrace, Track, User } from '../social/contracts'
 import { telemetryOfLap, traceOfLap } from '../social/fromSession'
 import { astray, layouts, shapeOf } from '../social/layouts'
 import { sectorsOf } from '../social/maths'
 import { tokenOf, trackOf } from '../social/mine'
-import { trackOfLine } from '../social/prefill'
+import { trackOfLine } from '../social/sameTrack'
 import { bestOfEach, friendLaps, lapBefore, sentLaps } from '../friends/letters'
 import type { SessionRecord } from '../store/sessions'
 import { isLevel, lapLevel } from './level'
@@ -225,3 +225,5 @@ export async function aheadOf(mine: Slot): Promise<{ post: LapPost; byS: number 
   const one = [...friends, ...board.map((e) => e.post)].filter((p) => !p.mine && by(p) > 0 && !isLevel(by(p), lapLevel(p, post)) && fits(mine, fromPost(p)) === null).sort((a, b) => rank(a) - rank(b) || by(a) - by(b))[0]
   return one ? { post: one, byS: by(one) } : null
 }
+/** A sample driver's lap, or the demo's. */
+export const sampleLap = (x: Slot): boolean => isSample(x.post) || !!x.post.demo || (x.key.startsWith('open-') && !!app.get().demo)
