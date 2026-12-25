@@ -2132,7 +2132,11 @@ const WALKS = {
     await on('button', 'Answer with my lap').waitFor()
     const beside = new URL(page.url()).hash
     step('the second lap')
-    await take(page, files[1], 'two.pacerlap')
+    const taken = take(page, files[1], 'two.pacerlap')
+    // While it is read Compare writes what it shows into its address, a while after it opened (?ch=…): that is no other page, and on a busy machine the lap
+    // was then only offered in a line (SRV-36). Here it is written in that very moment.
+    await page.evaluate(() => history.replaceState(history.state, '', `${location.hash.split('?')[0]}?ch=speed`))
+    await taken
     await on('heading', /^Dan is back: −0\.\d\d s$/).waitFor()
     await page.waitForURL(/#\/compare\/f-[^/]+\/f-/)
     await page.waitForTimeout(1000)
