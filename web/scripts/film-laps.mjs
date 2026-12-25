@@ -10,12 +10,14 @@ let bad = 0
 const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] }), errors = []
 
-for (const [kind, phone] of process.env.ONLY ? [[process.env.ONLY, false]] : [['good', false], ['poor', true], ['dull', true], ['poor', false]]) {
-  const name = `${kind}-${phone ? 390 : 1440}`, files = readdirSync(`${dir}/${kind}`).filter((f) => f.endsWith('.MP4')).map((f) => `${dir}/${kind}/${f}`)
+for (const [kind, phone] of (process.env.ONLY?.split(',').map((k) => [k, false]) ?? [['good', false], ['poor', true], ['dull', true], ['poor', false], ['full', false]])) {
+  const name = `${kind}-${phone ? 390 : 1440}`, of = `${dir}/${kind === 'full' ? 'good' : kind}`, files = readdirSync(of).filter((f) => f.endsWith('.MP4')).map((f) => `${of}/${f}`)
   const page = await (await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 } })).newPage()
   page.setDefaultTimeout(60_000)
   page.on('pageerror', (e) => errors.push(`${name} ${e.message}`))
   page.on('console', (m) => { if (m.type() === 'error' || /\[film\]/.test(m.text())) errors.push(`${name} ${m.text().slice(0, 200)}`) })
+  // No room for what the film told.
+  if (kind === 'full') await page.addInitScript(() => { const { put } = IDBObjectStore.prototype; IDBObjectStore.prototype.put = function (v, ...a) { if (v?.byFilm) { window.__refused = 1; throw new DOMException('full', 'QuotaExceededError') } return put.call(this, v, ...a) } })
   const open = async (again = false) => {
     await page.goto(`${BASE}/#/analyse`)
     await page.locator('input[type=file]').first().setInputFiles(files)
@@ -41,6 +43,13 @@ for (const [kind, phone] of process.env.ONLY ? [[process.env.ONLY, false]] : [['
     const before = await page.locator('.laps td.time').allInnerTexts()
     await btn('Start').click()
     await btn('Stop').waitFor()
+    if (kind === 'full') {
+      await page.getByRole('switch', { name: /^Times from the film/ }).waitFor()
+      await page.waitForFunction(() => window.__refused > 0)
+      await page.waitForTimeout(500)
+      ok(`${name}: with no room for the times, what was read stays`, (await kept()).half)
+      continue
+    }
     if (kind === 'good') {
       await page.evaluate(() => { const v = document.querySelector('video'); v.muted = true; return v.play() })
       await page.getByText('Waiting while the video plays.').waitFor()

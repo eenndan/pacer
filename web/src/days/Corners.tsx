@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { CornerTimes } from '../community/api/corners'
 import { partLevel } from '../compare/types'
-import { kingsOf } from '../friends/kings'
 import { Avatar } from '../kit/Avatar'
 import { Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -12,6 +11,7 @@ import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
 import { Failed, lineOf, plural } from '../social/ui'
 import '../boards/kings.css'
+import { at, kingsIn } from './kings'
 import { called, names, secs } from './when'
 
 /** So many laps are laid beside each other unasked: each is fetched in full. */
@@ -29,7 +29,6 @@ export function useCorners(laps: readonly LapPost[], me: string, all: boolean): 
   return got.key === key ? got : { t: null, error: null }
 }
 export interface Gain { from: LapPost; n: number; ms: number }
-const at = (t: CornerTimes, i: number, k: number): number => t.ms[i]![2 * k + 1]!
 /** Where others are clearly quicker than lap `i`: in each corner the quickest of them, the most first. */
 export function gainsOn(t: CornerTimes, i: number): Gain[] {
   return t.corners.flatMap((c, k): Gain[] => {
@@ -39,7 +38,6 @@ export function gainsOn(t: CornerTimes, i: number): Gain[] {
     return ms >= partLevel({ level: t.level.map((l) => l[2 * k + 1]!) }, i, best) && ms > 0 ? [{ from: t.laps[best]!, n: c.n, ms }] : []
   }).sort((a, b) => b.ms - a.ms)
 }
-export const kingsIn = (t: CornerTimes) => kingsOf(t.corners.map((c, k) => ({ n: c.n, ms: t.laps.map((_, i) => at(t, i, k)), level: t.level.map((l) => l[2 * k + 1]!) })))
 
 function Learn({ t, me }: { t: CornerTimes; me: string }) {
   const own = t.laps.findIndex((p) => p.author.id === me), mine = useMemo(() => (own < 0 ? [] : gainsOn(t, own).slice(0, 3)), [t, own]), [open, show] = useState(false)

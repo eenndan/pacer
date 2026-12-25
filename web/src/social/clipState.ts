@@ -23,6 +23,8 @@ export const holding = async <T>(id: string, f: () => Promise<T>): Promise<T> =>
 }
 
 export const isMaking = (id: string): boolean => making.has(id)
+/** Of any lap: the page is not to be opened anew meanwhile (installed.ts). */
+export const anyMaking = (): boolean => making.size > 0
 export const fractionOf = (id: string): number | null => making.get(id)?.fraction ?? null
 
 export function claim(id: string): Making {

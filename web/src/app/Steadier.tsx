@@ -34,9 +34,10 @@ function show(s: Session): void {
   const best = st.selectedLapN === (st.view ?? s).summary.fastestN && !playing(), n = !best && to.laps.some((l) => l.n === st.selectedLapN && l.valid) ? st.selectedLapN : to.summary.fastestN
   store.set({ view, selectedLapN: n, refLapN: null, cross: false, at: null, lapOrder: undefined })
 }
-const save = async (s: Session): Promise<void> => { const { demo, files } = store.get(); if (!demo) await saveSteadier(s, files).then(() => s.film && saveFilm(s, files)).catch((e) => console.warn('[steadier] not saved:', e)) }
+/** Whether it is kept. */
+const save = async (s: Session): Promise<boolean> => { const { demo, files } = store.get(); return demo || saveSteadier(s, files).then(() => s.film && saveFilm(s, files)).then(() => true, (e) => { console.warn('[steadier] not saved:', e); return false }) }
 /** One is on, or none. */
-function pick(s: Session, by: 'film' | 'steady' | null): Promise<void> {
+function pick(s: Session, by: 'film' | 'steady' | null): Promise<boolean> {
   s.steadier = by === 'steady'
   if (s.film) s.film.on = by === 'film'
   show(s)
@@ -74,7 +75,7 @@ async function start(s: Session, half: Begun | null): Promise<void> {
     s.film = { ...passes, of, at, sure } satisfies FilmTimes
     const kept = pick(s, viewOf(s, 'film')?.filmed ? 'film' : s.steadier ? 'steady' : null)
     say()
-    await kept; await keepHalf(null)      // in this order: a page closed in between has the one or the other
+    if (await kept) await keepHalf(null)      // in this order: a page closed in between has the one or the other. Not kept, for want of room: the half stays, and goes on from there
   } catch (e) {
     if (!mine() || !now!.stop) return   // stopped
     console.warn('[film]', e)

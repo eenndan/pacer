@@ -5,7 +5,9 @@
 import { store } from '../app/store'
 import { exporting } from '../exporting'
 import { openLapFiles } from './openFile'
+import { anyMaking } from './clipState'
 import { parseRoute } from './routes'
+import { typed } from './typed'
 
 interface Offer extends Event { prompt: () => Promise<unknown>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 interface Launch { files?: readonly FileSystemHandle[]; targetURL?: string }
@@ -58,8 +60,7 @@ const ASK_MS = 30 * 60_000, AWAY_MS = 5 * 60_000
 /** Pages that are looked at, not worked on. */
 const CALM = /^(home|explore|watch|lap|user|me|activity|records|track|tracks|clubs|club|challenges|challenge|search|lost)$/
 let asked = performance.now(), left = Infinity, newer = false
-const typed = (): boolean => [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file], [type=hidden])')].some((e) => e.value !== '' && e.value !== e.defaultValue)
-const calm = (): boolean => CALM.test(parseRoute(location.hash).page) && !store.get().session && !store.get().scan && !exporting() && !document.querySelector('dialog[open], [contenteditable]:focus') && !typed()
+const calm = (): boolean => CALM.test(parseRoute(location.hash).page) && !store.get().session && !store.get().scan && !exporting() && !anyMaking() && !document.querySelector('dialog[open], [contenteditable]:focus') && !typed()
 export function cameBack(away: number, reload = (): void => location.reload()): void {
   if (newer && away >= AWAY_MS && calm()) return reload()
   if (performance.now() - asked < ASK_MS) return
