@@ -13,7 +13,7 @@ const all = async (who: typeof amy): Promise<LapPost[]> => { const out: LapPost[
 const bare = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (['likeCount', 'commentCount', 'likedByMe', 'goal'].includes(k) ? undefined : x)))
 const same = (what: string, a: unknown, b: unknown): void => { const is = isDeepStrictEqual(bare(a), bare(b)); ok(what, is); if (!is) console.log(JSON.stringify(bare(a)).slice(0, 600), '\n', JSON.stringify(bare(b)).slice(0, 600)) }
 
-const laps = await all(amy), at = (id: string) => laps.filter((p) => p.track.id === id), tracks: Track[] = await amy.ask('social/tracks'), one = tracks.find((t) => at(t.id).length)!
+const laps = await all(amy), at = (id: string) => laps.filter((p) => p.track.id === id), tracks: Track[] = await amy.ask('social/tracks'), one = tracks.find((t) => at(t.id).length > 9)!
 same('the record book', await amy.ask('social/recordBook'), recordBook(laps))
 same('the record book of a track', await amy.ask('social/recordBook', one.id), recordBook(at(one.id)))
 same('the records', await amy.ask('social/records'), tracks.flatMap((t) => rankLaps(at(t.id))[0]?.post ?? []))

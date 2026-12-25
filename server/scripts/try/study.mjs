@@ -90,7 +90,7 @@ await bob.ask('social/block', a.author.handle, true)
 ok('blocked: neither has what is about the other', await bob.fails('not-found', S('analysis'), x.id) && await amy.fails('not-found', S('analysis'), x.id) && await amy.fails('not-found', S('postAnalysis'), draft) && await bob.fails('not-found', R('reviewRequest'), q.id) && !(await amy.ask(R('reviewRequest'), q.id)).reviews.length)
 await bob.ask('social/block', a.author.handle, false)
 const boss = await as('ties_staff')
-if (await boss.fails('not-found', 'more/staff/reports')) console.log("skip staff: `UPDATE users SET staff = 1 WHERE handle = 'ties_staff'` in this store first")
+if (await boss.fails('not-found', 'more/staff/reports')) ok('ties_staff is staff (npm run try sees to it; one file by itself: scripts/staff.mjs)', false)
 else {
   const name = `study_z${run}`, zoe = await as(name), y = await zoe.ask(S('postAnalysis'), { ...draft, talk, sound: await zoe.put(sound()) }), k = await amy.ask(R('askReview'), { ...ask, to: { anyone: true } }), n = await talkOf(nobody)
   const w = await zoe.ask(R('sendReview'), k.id, { notes: [], first: 1, summary: 'x', spoken: over, sound: await zoe.put(sound()) }), c = await zoe.ask(C('putCollection'), { title: 'Z', visibility: 'public' })

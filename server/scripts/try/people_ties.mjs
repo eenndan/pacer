@@ -31,7 +31,7 @@ ok('nobody else reads it; own, no reason, not there', !(await amy.ask('social/re
 for (const m of ['reports', 'decide', 'hide', 'ban']) ok(`staff's ${m} is not there for others`, await ben.fails('not-found', `more/staff/${m}`, 'comment', said.id) && await nobody.fails('not-found', `more/staff/${m}`))
 
 const boss = await as('ties_staff')
-if (await boss.fails('not-found', 'more/staff/reports')) console.log('skip staff: `UPDATE users SET staff = 1 WHERE handle = \'ties_staff\'` in this store first')
+if (await boss.fails('not-found', 'more/staff/reports')) ok('ties_staff is staff (npm run try sees to it; one file by itself: scripts/staff.mjs)', false)
 else {
   const count = async () => (await nobody.ask('social/post', id)).commentCount, n = await count(), r = (await boss.ask('more/staff/reports')).items.find((x) => x.aboutId === said.id)
   ok('staff read it', r.times === 1 && r.by === 'ties_ben' && r.reasons[0] === 'Rude or hateful')
