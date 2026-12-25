@@ -7,10 +7,11 @@ import { U, gap, kmh, metres } from '../app/format'
 import { fillDelta, glow, plate } from '../app/ink'
 import { TEXT } from '../kit/textSize'
 import type { LapTelemetry } from '../social/contracts'
-import { atFraction, deltaTo, fractionAt } from '../social/maths'
+import { atFraction, fractionAt } from '../social/maths'
 import { WHOLE, fracAt, held, xOf } from './axis'
 import { type Axis as Along, type Channel, LEVEL_MS, type Part, SLOTS, type Span, type Spans } from './types'
 import { PLOT, STRIP, STRIP_GAP, WANT, pedalsH } from './chartSize'
+import { deltaOf } from './deltaOf'
 import { BOLD, FONT, type Ink, badge, faint, figures } from './useCanvas'
 
 export interface ChartLap { lap: LapTelemetry; /** 0..3: colour, dash and number. */ slot: number; name: string; spans?: Spans }
@@ -49,15 +50,6 @@ export const panned = ([a, b]: Span, by: number): Span => { const d = Math.min(1
 
 // ---- the figures --------------------------------------------------------------------------------------------------------
 const series = (l: LapTelemetry, ch: Channel, ref: LapTelemetry): readonly number[] | null => (ch === 'diff' ? diffOf(l, ref) : ch === 'speed' ? l.speed : ch === 'across' ? l.g?.across ?? null : ch === 'along' ? l.g?.along ?? null : null)
-const memo = new WeakMap<LapTelemetry, WeakMap<LapTelemetry, number[]>>()
-/** A lap's Δ to the reference, worked out once. */
-export function deltaOf(lap: LapTelemetry, ref: LapTelemetry): number[] {
-  let of = memo.get(ref)
-  if (!of) memo.set(ref, (of = new WeakMap()))
-  let d = of.get(lap)
-  if (!d) of.set(lap, (d = deltaTo(lap, ref)))
-  return d
-}
 const diffs = new WeakMap<LapTelemetry, WeakMap<LapTelemetry, number[]>>()
 /** A lap's speed less the reference's at the same place, m/s, worked out once. */
 export function diffOf(lap: LapTelemetry, ref: LapTelemetry): number[] {

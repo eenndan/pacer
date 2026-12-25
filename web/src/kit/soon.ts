@@ -9,10 +9,14 @@ let timer: ReturnType<typeof setTimeout> | undefined, tries = 0
 const idle: (f: () => void) => unknown = 'requestIdleCallback' in globalThis ? (f) => requestIdleCallback(f, { timeout: 2000 }) : (f) => setTimeout(f, 50)
 const quiet = (load: () => Promise<unknown>): Promise<unknown> => { waiting.delete(load); return load().catch(() => {}) }   // a press asks again, and says so if it fails
 
+/** Something of the page still comes in, a film among it. */
+const busy = (): boolean => document.readyState !== 'complete' || !!document.querySelector('[aria-busy=true]') || [...document.querySelectorAll('video')].some((v) => v.networkState === 2 && v.readyState < 3)
+/** For what is worked out beside the page (a count on the navigation): once the page has had the line, or after five seconds. */
+export async function rested(): Promise<void> { for (let n = 0; n < 20 && busy(); n++) await new Promise((ok) => setTimeout(ok, 250)) }
+
 function next(): void {
   timer = undefined
-  // Something of the page still comes in: that first, for ten seconds at the most.
-  if (tries++ < 20 && (document.readyState !== 'complete' || document.querySelector('[aria-busy=true]'))) return wait(500)
+  if (tries++ < 20 && busy()) return wait(500)   // that first, for ten seconds at the most
   const [one] = waiting
   if (one) idle(() => void quiet(one).then(() => { if (waiting.size) next() }))
 }
