@@ -1210,7 +1210,8 @@ const cases = {
       await page.goto(page.base + '?perf')
       await step('AiM\'s own file', async () => {
         await drop(page, [put('friday.xrk', 'x')])
-        await page.waitForFunction(() => /^AiM's own files can't be read here \(friday\.xrk\): export the session as CSV/.test(document.getElementById('msg').textContent), null, { timeout: 5000 })
+        await page.waitForFunction(() => /^AiM's own files can't be read here \(friday\.xrk\): export the session as CSV/.test(document.getElementById('msg').textContent), null, { timeout: 30000, polling: 200 })
+          .catch(async () => expect(false, `after 30 s the page says "${await page.evaluate(() => document.getElementById('msg')?.textContent)}"`))   // the first drop loads the reader: as long as any other (WEB-309)
       })
       for (const [name, file] of Object.entries(good)) await step(name, async () => {
         const got = await dropped(page, () => drop(page, [file]))

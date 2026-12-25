@@ -25,7 +25,9 @@
 .cs-wide .cs-hold .cmp:not([data-full]) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s2); align-items: center; } .cs-wide .cs-hold .cmp:not([data-full]) > :is(.cmp-view, .cmp-bar) { grid-column: 1 / -1; min-width: 0; }
 .cs-wide .cs-hold .cmp:not([data-full]) > .cmp-parts { grid-area: 1 / 2; padding: 0 0 8px; gap: 2px; } .cs-wide .cs-hold .cmp:not([data-full]) > .cmp-parts button { min-width: 44px; padding: 0 11px; background: none; } .cs-wide .cs-hold .cmp:not([data-full]) > .cmp-parts button[aria-pressed=true] { background: var(--c-fg); }
 .cs-wide .cs-hold .cmp:not([data-full]) .cmp-top > .cmp-gap { display: none; }
-.cs-tell { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: var(--s5); align-items: start; margin-top: var(--s2); } .cs-tell > .cs-share { flex-wrap: wrap; } .cs-tell > .cs-share > .primary { flex: 1 1 100%; } .cs-tell > .cs-share > .k-btn:not(.primary) { flex: 1; }
+.cs-tell { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: var(--s5); align-items: start; margin-top: var(--s2); } .cs-tell > .cs-share { flex-wrap: wrap; } .cs-tell > .cs-share > .primary { flex: 1 1 100%; } .cs-tell > .cs-share > .k-btn:not(.primary) { flex: 1 1 auto; min-width: max-content; }
+/* Six in 264 px: the second is its icon alone, as beside a wide studio, or the row runs over. */
+.cs-tell > .cs-share:has(> .primary):has(> :nth-child(6)) > .primary + .k-btn { flex: none; width: 44px; min-width: 44px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; }
 .cs-pair { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s5); align-items: start; } .cs-pair > .cs-side { padding-top: var(--s1); }
 .cs-two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); gap: var(--s5); margin-top: var(--s2); } .cs-wide .cs-main .cs-cards { margin: 0; padding: 0; } .cs-wide .cs-side { gap: var(--s4); }
 .cs-mid .cs-row .what small { text-wrap: pretty; } .cs-mid .cs-map-whole { min-height: 44px; }
@@ -56,6 +58,7 @@
 @media (min-width: 1180px) { .cs:not(.cs-mid) > .cs-side > .cs-share { position: sticky; z-index: 2; bottom: -12px; margin: 0 -12px -12px; padding: 12px; background: var(--bg); } }
 /* One row of them, and the column ends where the first screen does. */
 @media (min-width: 1180px) { .cs:not(.cs-mid) > .cs-side { max-height: calc(100vh - 92px); } .cs .cs-side > .cs-share:has(> .primary) { flex-wrap: nowrap; } .cs .cs-side > .cs-share > .primary { flex: 1 1 0; } .cs .cs-side > .cs-share > .primary > svg { display: none; }
+  .cs .cs-side > .cs-share:has(> .primary):has(> :nth-child(6)) { gap: var(--s1); } .cs .cs-side > .cs-share:has(> :nth-child(6)) > .primary { padding-inline: 6px; }
   .cs .cs-side > .cs-share > .primary + .k-btn { flex: none; width: 44px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; } }
 .cs-mid .cs-map-foot { flex-wrap: wrap; } .cs-mid .cs-map-foot > .k-seg { flex: 1 1 100%; } .cs-mid .cs-map-foot > .k-btn { flex: none; }
 .cs-wide .cs-share:has(> .primary) { flex-wrap: nowrap; } .cs-wide .cs-share > .primary { flex: 1 1 0; } .cs-wide .cs-share > .primary > svg { display: none; } .cs-wide .cs-share > .primary + .k-btn { flex: none; width: 44px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; }

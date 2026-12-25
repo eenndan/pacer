@@ -7,7 +7,7 @@
 .rcd { position: relative; min-width: 0; aspect-ratio: 4 / 5; overflow: hidden; border-radius: var(--r-l); background: #0b0b0d; color: #f5f5f7; isolation: isolate; animation: rcd-in var(--d-4) var(--out) both; } .rcd.lead { grid-column: span 2; grid-row: span 2; }
 .rcd:nth-child(2) { animation-delay: 40ms; } .rcd:nth-child(3) { animation-delay: 80ms; } .rcd:nth-child(n + 4) { animation-delay: 120ms; } @keyframes rcd-in { from { opacity: 0; transform: translateY(14px); } }
 .rcd > :is(img, .k-art) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .7s var(--out); }
-.rcd::before { content: ""; position: absolute; z-index: 1; inset: 35% 0 0; background: linear-gradient(to top, #000000eb 0, #000000c4 45%, #0000); pointer-events: none; }
+.rcd::before { content: ""; position: absolute; z-index: 1; inset: 20% 0 0; background: linear-gradient(to top, #000000eb 0, #000000c4 55%, #0000); pointer-events: none; }
 .rcd > .bd-go { position: static; } .rcd > .bd-go::after { z-index: 1; }
 .rcd-new { position: absolute; z-index: 2; top: var(--s4); left: var(--s4); pointer-events: none; }
 .rcd-acts { position: absolute; z-index: 2; top: var(--s2); right: var(--s2); display: flex; gap: var(--s1); }

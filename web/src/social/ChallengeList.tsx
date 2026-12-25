@@ -30,7 +30,7 @@ export const STATE: Record<ChallengeState, string> = { upcoming: 'Upcoming', run
 /** 2 d 4 h, 4 h 12 min, 12 min. */
 export function span(ms: number): string {
   const m = Math.floor(ms / 60_000), h = Math.floor(m / 60), d = Math.floor(h / 24)
-  return m < 1 ? 'under a minute' : h < 1 ? `${m} min` : d < 1 ? `${h} h ${m % 60} min` : `${d} d ${h % 24} h`
+  return m < 1 ? 'under a minute' : h < 1 ? `${m} min` : d < 1 ? `${h} h${m % 60 ? ` ${m % 60} min` : ''}` : `${d} d${h % 24 ? ` ${h % 24} h` : ''}`
 }
 export const when = (c: Challenge, now: number): string => { const s = stateAt(c, now); return s === 'upcoming' ? `starts in ${span(c.startsAt - now)}` : s === 'running' ? `${span(c.endsAt - now)} left` : `ended ${day(c.endsAt)}` }
 

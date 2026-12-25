@@ -15,7 +15,7 @@
 .bd-progress { height: 4px; margin: var(--s2) 0; border-radius: 2px; background: var(--sf3); overflow: hidden; } .bd-progress i { display: block; height: 100%; border-radius: 2px; background: var(--g-heat); }
 .bd-faces { display: flex; align-items: center; } .bd-faces .k-av { box-shadow: 0 0 0 2px var(--bg); border-radius: 50%; } .bd-faces .k-av + .k-av { margin-left: -6px; } .bd-faces > .k-meta { margin-left: var(--s2); }
 /* A track: taller, its name on it. */
-.bd input[type=search] { width: min(320px, 100%); border: 0; border-radius: var(--r-full); background: var(--sf2); padding: 0 var(--s4); }
+.trk-find { position: relative; display: block; margin-bottom: var(--s3); color: var(--fg-2); } .trk-find > svg { position: absolute; left: var(--s4); top: 12px; pointer-events: none; } .bd .trk-find > input[type=search] { width: 100%; min-height: 44px; border: 0; border-radius: var(--r-m); background: var(--sf2); padding: 0 var(--s4) 0 48px; }
 /* A record. */
 .bd-hist { margin: var(--s2) 0 0; padding: 0; list-style: none; } .bd-hist li { position: relative; display: grid; grid-template-columns: 12px auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s3); min-height: 44px; font-size: 14px; } .bd-hist li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--fg-3); justify-self: center; } .bd-hist li:first-child::before { background: var(--rank-record); } .bd-hist li:not(:last-child)::after { content: ""; position: absolute; left: 5.5px; top: 28px; bottom: -16px; width: 1px; background: var(--hair-2); }
 .bd-hist .who { display: block; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
