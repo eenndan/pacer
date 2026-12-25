@@ -56,6 +56,18 @@ async function main(): Promise<void> {
   // The measured laps are what is posted, saved and a best. How far its time is known (SRV-34) and how far GPS drifted (SRV-40) go with it, told by the estimate (open.ts): those alone may differ.
   holds(JSON.stringify([s.laps, s.summary]) === was && posted() === sent && !sent.includes('teady'), 'the estimate is in what goes out')
   holds(traceHolds(traceOfLap(s, first)!, first.timeS), 'what goes out with the drift known is not a lap that may be posted')
+  // What is said of them holds, where the GPS drifts slowly and where it drifts fast: 19 times of 20 (SRV-42).
+  for (const driftS of [20, 60]) {
+    let all = 0, over = 0
+    for (const legs of Object.values(TRACKS)) for (const [seed, laps] of [[4, 20], [5, 30]] as const) {
+      const c = circuitOf(legs), drive = driveOf(c, seed, { pace: 1, brake: 1, lineM: 1, swingM: 1.5, roadM: 0.25 }, laps), line = (n: number) => timeAt(drive, n * c.length + 170)
+      const { session: s, analysis } = analyzeDetailed(recorded(drive, seed, { ...on, roamM: 4.5, driftS }), core, { key: 'k', name: '', bytes: 0 }, { gpsLagS: on.lagS, deferG: true, tracks: [seedOf(c)] })
+      s.steady = analysis.steady()
+      const v = steadyLaps(s)!
+      for (const l of v.view.laps) if (l.clean) { const n = Array.from({ length: laps + 2 }, (_, i) => i).reduce((a, b) => (Math.abs(line(b) - l.startT) < Math.abs(line(a) - l.startT) ? b : a)); all++; if (Math.abs(l.timeS - line(n + 1) + line(n)) > v.withinS) over++ }
+    }
+    holds(all > 100 && over <= 0.07 * all, `drift within ${driftS} s: ${over} of ${all} times are off by more than is said`)
+  }
 }
 await main()
 console.log(failed ? `steady: ${failed} of ${held} failed` : `steady: ${held} hold`)
