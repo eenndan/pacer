@@ -2088,12 +2088,14 @@ async function run(name) {
     p.setDefaultTimeout(20_000)
     p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || wrong.push(`page error: ${e.message}`))
     // Firefox says this of every file a reload cut off. Said at any other time, the file did not come: that stays a fault.
+    // WebKit says its own of the kept pictures (world/poster.ts) a reload cut off (WEB-341).
     let moved = -Infinity
     p.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === p.mainFrame()) moved = Date.now() })
     p.on('console', (m) => {
       if (m.type() !== 'error') return
       const said = `console: ${m.text()} (${p.url().split('#')[1] ?? ''})`, now = Date.now()
-      if (engine !== 'firefox' || !/A ServiceWorker intercepted the request/.test(said)) return void wrong.push(said)
+      const cut = { firefox: /A ServiceWorker intercepted the request/, webkit: /Cache API operation failed: Context is stopped/ }[engine]
+      if (!cut?.test(said)) return void wrong.push(said)
       waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) wrong.push(said); ok() }, 1000)))
     })
   }
