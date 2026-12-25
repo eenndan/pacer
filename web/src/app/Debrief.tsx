@@ -9,9 +9,11 @@ import { degraded, lowGps } from '../analysis/timing'
 import type { Session } from '../contracts'
 import { recordingOf, standing, type Standing } from '../store/pbMark'
 import type { SessionRecord } from '../store/sessions'
+import { joinedOf, joinedSays } from '../analysis/joined'
 import { cornersOver } from '../analysis/focus'
 import { Icon } from '../kit/Icon'
 import { prefill } from '../store/focus'
+import { asGood, goodSays, rough } from './asGood'
 import './debrief.css'
 import { lapArt } from './debriefArt'
 import { DebriefFilm } from './DebriefFilm'
@@ -114,11 +116,12 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   }, [s, best, ringed.join()])
 
   const corner = (n: number) => { const c = s.corners?.list.find((x) => x.n === n); close(() => c && goToCorner(s, c.startDist)) }
-  const [chip, words] = stood ? stands(stood) : ['', '']
   const why = first && plainWhy(first[3].split('\n')[0]!.split('. It is to your second')[0]!), bar = first && phasesOf(s, first[0])
   // The thirds are against the best lap; where the loss is not, what lies between the two is said as well (coaching.one_off_clause).
   const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : first && toSecond(first[3]) ? 'Your best lap is level with that pass.' : ''
   const weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? 'GPS was weak here: times are less certain' : 'Estimated timing') : ''
+  const good = asGood(s), [chip, words] = !stood ? ['', ''] : stands((stood.kind === 'new' || stood.kind === 'behind') && rough(good) && Math.abs(stood.gapS) < good.levelS ? { ...stood, kind: 'level' } : stood)
+  const level = good && goodSays(good), missed = joinedSays(joinedOf(s.laps), best.timeS, lapTime)
   const speeds = (() => { let lo = Infinity, hi = 0; for (let i = best.startIdx; i <= best.endIdx; i++) { lo = Math.min(lo, s.speed[i]!); hi = Math.max(hi, s.speed[i]!) } return [lo, hi].map((v) => Math.round(v * U.kmh)) })()
   const share = () => close(() => void import('../social/ShareSheet').then((m) => m.openShareSheet(document.querySelector<HTMLElement>('.track-name') ?? document.body)).catch((e) => { console.error(e); store.set({ error: "The share sheet didn't load. Try again." }) }))
   const compare = () => close(() => void import('./reference').then((m) => m.compareWith(prev!)).then((no) => no && store.set({ error: no })).catch((e) => { console.error(e); store.set({ error: "That comparison didn't open. Try again." }) }))
@@ -146,6 +149,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         {chip ? <p class={`db-chip ${stood!.kind}`}><span>{chip}</span></p> : <p class="db-label">Best lap</p>}
         <Time s={best.timeS} />
         <p class="db-stood">{words || `Lap ${best.n} of ${s.laps.length}`}</p>
+        {level ? <p class="db-why">{level}</p> : null}
         {weak ? <p class="db-weak">{weak}</p> : null}
         {s.track.provisional ? <p class="db-weak db-line">Pacer guessed the start line. <button type="button" onClick={line}>Check it</button></p> : null}
         {first ? (
@@ -157,6 +161,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
           </section>
         ) : s.coaching?.empty ? <p class="db-why">{s.coaching.empty.title}</p> : null}
         <Focus session={s} of={look} top={topOf(s)} />
+        {missed ? <p class="db-weak db-missed">{missed}</p> : null}
         <div class="db-acts">
           {!next ? <button type="button" class="go wait" disabled>&nbsp;</button>
             : next.rival ? <button type="button" class="go" onClick={() => close(() => (location.hash = next.rival!.href))}><span>Compare with {next.rival.name}</span><small>{next.rival.byS.toFixed(3)} s quicker here{next.rival.sample ? ' · Sample' : ''}</small></button>

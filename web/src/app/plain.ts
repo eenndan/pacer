@@ -18,6 +18,15 @@ const PLAIN: readonly (readonly [RegExp, string])[] = [
   [/^(C|c)onsistency: middle half of laps spans ([\d.]+ s)/, 'your passes here differ: the middle half of them are spread over $2'],
   [/^(C|c)onsistency(?=$| —|,)/, 'your passes here differ from lap to lap'],
   [/^back to throttle sooner \(~([\d.]+ s) longer coasting\)/, 'get back on the throttle sooner (~$1 longer off both pedals)'],
+  [/^brake later \/ shorter \(~([\d.]+ s) longer on the brakes\)/, 'brake later, or for less long: you are on the brakes ~$1 longer than on your best lap'],
+  // where to start (startLine)
+  [/^Start with (.+) or (C\d+): .*, so either is the same call\.$/, '$1 and $2 cost you about the same: start with either.'],
+  [/^Start with (.+) or (C\d+): .*, so this cannot rank them\.$/, '$1 and $2 cost you about the same: start with any of them.'],
+  [/^Start with (C\d+): \+([\d.]+ s), and you have matched it on (\d+ of \d+) laps\.$/, 'Start with $1: it costs you $2 a lap, and on $3 laps you did not lose it.'],
+  [/^Start with (C\d+): \+([\d.]+ s), and only (\d+ of \d+) laps ha(?:s|ve) matched it\.$/, 'Start with $1: it costs you $2 a lap, and only on $3 laps you did not lose it.'],
+  // the straights: an exit that is as good as the best lap's, by what one fix's speed is worth (docs/ACCURACY.md, 1.8 km/h, 1.2 mph)
+  [/^Slow exit costing the most: (C\d+)\. Your usual exit is ((?:0|1)\.[0-7] km\/h|(?:0\.\d|1\.[01]) mph) under your best lap's, and the .+? straight after it takes [\d.]+ s longer than its best\./,
+    "No slow exit stands out. The one that costs most is $1, and it is $2 under your best lap's: less than GPS can tell."],
   // why a corner is not in the list (abstainSentence)
   [/^Not ranked: only (.+?) could be matched on track through this corner — too few to call\.$/, 'Only $1 could be followed through this corner: too few to say anything.'],
   [/^Not ranked: the ([\d.]+ s) on offer is inside your own lap-to-lap spread here — the middle half of your laps spans ([\d.]+ s)\.$/, 'Your own laps differ by more than the $1 to be found here: the middle half of them are spread over $2.'],
