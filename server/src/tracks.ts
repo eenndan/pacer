@@ -16,6 +16,9 @@ export const byName = (a: { name: string }, b: { name: string }): number => a.na
 export const seesTrack = (c: Ctx): Sql => sql`(t.sample = 1 OR t.added_by = ${c.who} OR EXISTS (SELECT 1 FROM laps l WHERE l.track_id = t.id AND ${ranksFor(c)}) OR EXISTS (SELECT 1 FROM laps l WHERE l.track_id = t.id AND ${apartFor(c)}))`
 export const trackRows = (c: Ctx, where?: Sql): Promise<TrackRow[]> => c.all<TrackRow>(sql`SELECT ${TRACK} FROM tracks t WHERE ${and(where, seesTrack(c))}`)
 
+/** Whether the reader may name this track: of one they do not know of its very name would be told. */
+export const knowsTrack = async (c: Ctx, id: string): Promise<boolean> => !!(await c.one(sql`SELECT 1 FROM tracks t WHERE t.id = ${id} AND ${seesTrack(c)}`))
+
 /** In the order of the ids, those the reader knows of; without ids, all of them by name. */
 export async function trackPagesOf(c: Ctx, ids?: Iterable<string>): Promise<TrackPage[]> {
   const asked = ids && [...new Set(ids)]

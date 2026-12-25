@@ -1,0 +1,42 @@
+// What no page would send (SRV-12): every question with arguments of the wrong kind, and requests that are none. Never an answer of 500: a refusal is a line.
+import { request } from 'node:http'
+import { BASE, as, done, ok } from '../client.mjs'
+
+const run = Date.now().toString(36), at = new URL(BASE), me = await as(`hostile_${run}`), nobody = await as()
+const src = (await import('node:fs')).readFileSync(new URL('../../src/methods.ts', import.meta.url), 'utf8').replace(/ as const/g, '').replace(/export const (\w+)/g, 'out.$1'), out = {}
+new Function('out', src)(out)
+const NOT = new Set(['social/signOut', 'more/account/close', 'more/account/local', 'more/account/takeOut']), paths = [...Object.keys(out.SOCIAL).map((m) => `social/${m}`), ...[['community', out.COMMUNITY], ['more', out.MORE]].flatMap(([k, g]) => Object.entries(g).flatMap(([a, t]) => Object.keys(t).map((m) => `${k}/${a}/${m}`)))].filter((p) => !NOT.has(p))
+const lap = (await nobody.ask('social/feed')).items[0], odd = [null, true, -1, 0.5, 1e308, '', ' ', '%', '_%\\', "' OR 1=1 --", '\ud800', 'a\u0000b', '\u202eabc\u2066', 'x'.repeat(5000), 'é'.repeat(70), [], {}, [[]], [null], [1e9], { a: 1 }, { constructor: 1, toString: 2 }, { length: 5 }, Array(3000).fill('x'), Array(300).fill({}), lap.id, lap.track.id, lap.author.id, lap.author.handle, 'WyJhIiwiYiJd', 'WzEsMl0', 'W251bGwsbnVsbF0']
+const fails = [], ask = async (who, path, ...args) => { const r = await who.go(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(args.flatMap((v, i) => (v === undefined ? [] : [[i, v]])))) }), t = await r.text(); if (r.status === 500) fails.push(`${path} ${JSON.stringify(args).slice(0, 90)}`); return t }
+// The same value in every place, then in one after a good first one; and as the fields of a draft.
+const FIELDS = ['id', 'key', 'title', 'text', 'name', 'handle', 'trackId', 'vehicleClass', 'conditions', 'limit', 'since', 'postId', 'attach', 'items', 'storyIds', 'setup', 'caption', 'visibility', 'endsAt', 'startsAt', 'state', 'video', 'poster', 'track', 'corner', 'day', 'notes', 'a', 'b', 'clip']
+const all = paths.flatMap((p) => [...odd.flatMap((v) => [[p, v], [p, lap.id, v], [p, lap.id, v, v, v], [p, v, v, v, v]]), ...odd.slice(0, 20).map((v) => [p, Object.fromEntries(FIELDS.map((k) => [k, v]))]), ...FIELDS.flatMap((k) => [[p, { [k]: [{}] }], [p, lap.id, { [k]: 1 }]])])
+let n = 0
+for (let i = 0; i < all.length; i += 16) { const who = i % 640 ? null : await as(`hst_${(i / 640).toString(36)}_${run}`); globalThis.now = who ?? globalThis.now; await Promise.all(all.slice(i, i + 16).map(([p, ...a]) => ask(globalThis.now, p, ...a))); n += 16 }
+if (fails.length) console.log([...new Set(fails)].slice(0, 80).join('\n'))
+ok(`${n} questions of nonsense: none breaks`, !fails.length)
+
+// ---- requests, as somebody writes them who has no browser
+const raw = (path, { method = 'POST', body = '{}', ...headers } = {}) => new Promise((yes, no) => { const r = request({ host: at.hostname, port: at.port, path, method, headers: { Host: at.host, Origin: BASE, 'Content-Type': 'application/json', ...headers } }, (x) => { let s = ''; x.on('data', (b) => (s += b)); x.on('end', () => yes({ status: x.statusCode, text: s, headers: x.headers })) }); r.on('error', no); if (Array.isArray(body)) { for (const b of body) r.write(b); r.end() } else r.end(body) })
+const took = async (p) => { const t = performance.now(), r = await p; return [r, performance.now() - t] }
+const [many, ms] = await took(raw('/api/social/search', { body: JSON.stringify({ 0: Array(4000).fill(0).map((_, i) => ({ $blob: `x${i}` })) }) }))
+ok('thousands of files in one question are looked up never', many.status === 400 && ms < 2000)
+ok('nothing long of somebody signed out, told or not', (await raw('/api/social/search', { body: 'x'.repeat(2e5) })).status === 400 && (await raw('/api/social/search', { 'Transfer-Encoding': 'chunked', body: ['{"0":"', ...Array(30).fill('x'.repeat(1e4)), '"}'] })).status === 400)
+ok('nested without end', (await raw('/api/social/search', { body: `{"0":${'['.repeat(3000)}${']'.repeat(3000)}}` })).status === 400)
+ok('a name that is a prototype', (await raw('/api/social/feed', { body: '{"1":{"__proto__":{"scope":"following"}}}' })).status === 400 && (await raw('/api/__proto__/constructor')).status === 404 && (await raw('/api/social/constructor')).status === 404 && (await raw('/api/community/__proto__/toString')).status === 404)
+const elsewhere = [{ Origin: 'http://evil.example' }, { Origin: 'null' }, { Origin: '' }, { Origin: `http://${at.hostname}:1` }, { 'Sec-Fetch-Site': 'cross-site' }, { 'Sec-Fetch-Site': 'same-site' }], up = { method: 'GET', body: '', Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version': '13', Cookie: me.cookie() }
+ok('another site is refused: a question, a file, the live line', (await Promise.all(elsewhere.flatMap((h) => [raw('/api/social/me', { ...h, Cookie: me.cookie() }), raw('/api/blob', { ...h, method: 'PUT', body: 'x', Cookie: me.cookie() })]))).every((r) => r.status === 403) && (await Promise.all(elsewhere.map((h) => raw('/api/live', { ...up, ...h })))).every((r) => r.status === 426))
+ok('only a question in JSON', (await Promise.all([{ method: 'GET', body: '' }, { method: 'PUT' }, { 'Content-Type': 'text/plain' }, { 'Content-Type': 'application/x-www-form-urlencoded' }].map((h) => raw('/api/social/feed', h)))).every((r) => r.status === 400))
+ok('a Host that is forged opens nothing of a developer’s', (await Promise.all(['evil.example', 'localhost.evil.example', '127.0.0.1.evil.example'].flatMap((h) => [['local', 'hostile_x'], ['outbox', 'a@example.test']].map(([m, v]) => raw(`/api/more/account/${m}`, { Host: h, Origin: `http://${h}`, body: JSON.stringify({ 0: v }) }))))).every((r) => r.status !== 200))
+ok('a file by a name that is none', (await Promise.all(['%E0%A4%A', '..%2f..%2fx', '', 'laps/x/telemetry.json'].map((p) => raw(`/media/${p}`, { method: 'GET', body: '' })))).every((r) => r.status === 404))
+const page = await raw('/', { method: 'GET', body: '' })
+ok('the page is in no frame and takes nothing from elsewhere', /frame-ancestors 'none'/.test(page.headers['content-security-policy']) && /default-src 'self'/.test(page.headers['content-security-policy']) && page.headers['x-content-type-options'] === 'nosniff')
+const set = (await raw('/api/more/account/local', { body: `{"0":"hostile_${run}"}` })).headers['set-cookie'][0]
+ok('the cookie is out of the page’s reach', /HttpOnly/.test(set) && /SameSite=Lax/.test(set) && /Path=\//.test(set) && !/Domain/i.test(set))
+
+// ---- two at once
+const jpeg = new Uint8Array(900); jpeg.set([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 1, 104, 2, 128, 3])
+const f = await me.put(jpeg)
+ok('a file is its sender’s alone', (await nobody.go(`/media/${f.$blob}`)).status === 404 && (await (await as(`hostile_b${run}`)).fails('invalid', 'social/search', f)))
+ok('a file that is none leaves nothing', await me.put(new Uint8Array(50)).then(() => false, () => true))
+done()

@@ -11,6 +11,7 @@ import { limit } from '../../limit'
 import { tell } from '../../live'
 import { used } from '../../media'
 import { sql, type Sql } from '../../sql'
+import { knowsTrack } from '../../tracks'
 import { isObject, mentioned, names, typed, whole } from './own'
 import { hears, told } from './told'
 
@@ -58,7 +59,7 @@ export async function share(c: Ctx, draft: ShareDraft): Promise<LapPost> {
   need(c)
   const { lap, session, setup, key, track, caption, video, demo } = checked(c, draft), was = key ? await made(c, key) : null
   if (was) return was
-  if (track.id !== undefined && !(await c.one(sql`SELECT 1 FROM tracks WHERE id = ${track.id}`))) throw lost('That track')
+  if (track.id !== undefined && !(await knowsTrack(c, track.id))) throw lost('That track')
   await limit(c, 'share', 200, 36e5)
   const id = `u-${crypto.randomUUID()}`, tele = lap.telemetry ? await putTelemetry(c, id, lap.telemetry) : null, named = await names(c, caption)
   // The demo is nobody's lap: it is shared with nobody (WEB-310).
