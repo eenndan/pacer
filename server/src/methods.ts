@@ -24,6 +24,7 @@ export const MORE = {
   circle: { reader: 'reads', lapsOf: 'reads', lapsAt: 'reads', badges: 'reads', telemetries: 'reads', bests: 'reads', ownBests: 'reads' },
   clubs: { faces: 'reads', days: 'reads', planDay: 'writes', notes: 'reads', pinNote: 'writes', drop: 'writes', corner: 'reads', chooseCorner: 'writes', cover: 'reads', setCover: 'writes' },
   kept: { since: 'reads', put: 'writes' },
+  requests: { fresh: 'reads', looked: 'writes' },
   undo: { unsend: 'writes', resend: 'writes', removeReview: 'writes', restoreReview: 'writes' },
   staff: { reports: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', ban: 'writes' },
 } as const

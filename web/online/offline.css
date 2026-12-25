@@ -2,3 +2,4 @@
 @media (hover: hover) { .off-line:hover { color: var(--fg); } }
 .soc-wait > img ~ div { text-shadow: 0 0 2px #000, 0 1px 10px #000; } /* what became of a video is read over its own picture */
 body:has(.ms-say) .off-line { z-index: 21; bottom: 84px; } /* over the field of a conversation, not on it */
+.k-skel.off-still { animation: none; } /* it did not come, and nothing is on its way */

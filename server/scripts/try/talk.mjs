@@ -1,6 +1,6 @@
 // Messages, places, stories, duels (SRV-9).
 import { as, done, ok, sampleLap } from '../client.mjs'
-const run = Date.now().toString(36), nobody = await as(), C = 'community/'
+const run = Date.now().toString(36), nobody = await as(), C = 'community/', F = 'more/requests/fresh'
 const names = ['ann', 'bob', 'cat', 'dan', 'eve'], [ann, bob, cat, dan, eve] = await Promise.all(names.map((n) => as(`talk${run}_${n}`.slice(0, 20))))
 const h = names.map((n) => `talk${run}_${n}`.slice(0, 20)), feed = await Promise.all([48, 49].map(sampleLap)), lap = feed[0], id = async (x) => (await x.ask('social/me')).id
 // SRV-6 may not have follow and block yet: then the checks that need them say so.
@@ -35,9 +35,19 @@ ok('and back', (await gone()).text === 'hi <b>bob</b>')
 const r = await cat.ask(`${C}messages/startThread`, [h[3]])
 ok('nobody hears of an empty thread', !(await dan.ask(`${C}messages/threads`)).items.length)
 const rm = await cat.ask(`${C}messages/send`, r.id, { text: 'hello?' })
-ok('a request: marked, not counted, no answer to it by a reaction', (await dan.ask(`${C}messages/threads`)).items[0]?.request && (await dan.ask(`${C}messages/unreadThreads`)) === 0 && await dan.fails('invalid', `${C}messages/reactToMessage`, rm.id, 'fire') && !(await cat.ask(`${C}messages/thread`, r.id)).request)
+ok('a request: marked, not counted, no answer to it by a reaction', (await dan.ask(`${C}messages/threads`)).items[0]?.request && (await dan.ask(`${C}messages/unreadThreads`)) === 0 && (await dan.ask(F)) === true && (await cat.ask(F)) === false && await dan.fails('invalid', `${C}messages/reactToMessage`, rm.id, 'fire') && !(await cat.ask(`${C}messages/thread`, r.id)).request)
+await dan.ask('more/requests/looked')
+const quiet = !(await dan.ask(F))
+const rm2 = await cat.ask(`${C}messages/send`, r.id, { text: 'hello??' })
+ok('the dot goes with a look at the list, and more words do not bring it back', quiet && !(await dan.ask(F)) && (await dan.ask(`${C}messages/threads`)).items[0]?.request && await nobody.fails('signed-out', 'more/requests/looked') && (await nobody.ask(F)) === false)
+const te = await eve.ask(`${C}messages/startThread`, [h[3]]), none = !(await dan.ask(F))
+await eve.ask(`${C}messages/send`, te.id, { text: 'me too' })
+const lit = await dan.ask(F), hush = async (m) => { await dan.ask(`social/${m}`, h[4], true); const was = await dan.ask(F); await dan.ask(`social/${m}`, h[4], false); return !was && (await dan.ask(F)) }
+ok('another who asks lights it, one who is muted or blocked does not', none && lit === true && await hush('mute') && await hush('block'))
+await dan.ask(`${C}messages/answerRequest`, te.id, false)
+ok('and none of those refused', !(await dan.ask(F)))
 await dan.ask(`${C}messages/answerRequest`, r.id, false)
-ok('refused: gone from the list, and nothing is told', !(await dan.ask(`${C}messages/threads`)).items.length && (await cat.ask(`${C}messages/thread`, r.id)).last.id === rm.id)
+ok('refused: gone from the list, and nothing is told', !(await dan.ask(`${C}messages/threads`)).items.length && (await cat.ask(`${C}messages/thread`, r.id)).last.id === rm2.id)
 await cat.ask(`${C}messages/send`, r.id, { text: 'again' })
 await dan.ask(`${C}messages/send`, r.id, { text: 'yes' })
 ok('to answer is to accept', !(await dan.ask(`${C}messages/thread`, r.id)).request)

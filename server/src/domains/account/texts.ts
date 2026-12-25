@@ -3,7 +3,7 @@
 import { no, type Ctx } from '../../ctx'
 import { textsOf, type Texts } from '../../ready'
 import { RECENT, hashOf, secret } from '../../session'
-import { sql } from '../../sql'
+import { sql, type Sql } from '../../sql'
 
 /** Time enough to read them. */
 const LASTS = 36e5
@@ -38,6 +38,8 @@ export async function accepted(c: Ctx, ticket: unknown, version: unknown, age: u
   if (!texts || version !== texts.version || age !== texts.age) throw no('Accept the terms and say your age to go on.')
   return use(c, ticket, 0)
 }
+/** The reader ends the other ways into their account (every other device, a passkey, the old address): a ticket that somebody got by one of them opens nothing after that. */
+export const noTickets = (c: Ctx): Sql => sql`DELETE FROM codes WHERE purpose = 'texts' AND (user_id = ${c.who} OR email = (SELECT email FROM users WHERE id = ${c.who}))`
 export async function keepAccepted(c: Ctx, id: string): Promise<void> {
   const t = textsOf(c.env)!
   await c.run(sql`UPDATE users SET texts_at = ${c.now}, texts_version = ${t.version}, texts_age = ${t.age} WHERE id = ${id}`)

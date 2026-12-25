@@ -9,11 +9,11 @@ import { isLocal, lastMails, mailer } from '../mail'
 import { RECENT, WithCookie, begin, cookie, hashOf } from '../session'
 import { sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
-import { accountOf, knownAt, emailOf, sendCode, useCode, whatOf } from './account/codes'
+import { accountOf, emailOf, isOut, knownAt, outOf, sendCode, shutOut, useCode, whatOf } from './account/codes'
 import { deviceOf } from './account/device'
 import { close, takeOut } from './account/leave'
 import * as passkeys from './account/passkeys'
-import { accepted, keepAccepted, lacking, refused } from './account/texts'
+import { accepted, keepAccepted, lacking, noTickets, refused } from './account/texts'
 
 /** Names that would be taken for the app or its people, or mean something in it. */
 const RESERVED = /^_*(pacer|admin|administrator|moderator|mod|staff|support|help|security|official|system|root|team|owner|api|media|about|settings|you|me|null|undefined|anonymous|deleted|everyone|here|all|driver_.*)_*$/
@@ -104,10 +104,20 @@ export const more = {
       if (w === 'email') await proven(c)
       await useCode(c, to, code, w, of)
       // Where texts are to be accepted first, no account is made and nobody is signed in: `accept` does that.
-      if (w === 'sign-in') { const ask = await lacking(c, await knownAt(c, to), to); if (ask) return ask; const u = await accountOf(c, to); return enter(c, u.id, { fresh: u.fresh }) }
+      if (w === 'sign-in') {
+        const id = await knownAt(c, to)
+        // Before they read and accept anything for nothing. `accountOf` looks again.
+        if (!id && (await c.one(sql`SELECT 1 WHERE ${isOut(c, await outOf(c, to))}`))) throw shutOut()
+        const ask = await lacking(c, id, to)
+        if (ask) return ask
+        const u = await accountOf(c, to)
+        return enter(c, u.id, { fresh: u.fresh })
+      }
       const was = (await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${c.who}`))?.email
+      const out = isOut(c, await outOf(c, to))
       // The address is proven to be theirs, so it may be said that it has an account.
-      if (!(await c.run(sql`UPDATE users SET email = ${to} WHERE id = ${c.who} AND NOT EXISTS (SELECT 1 FROM users o WHERE o.email = ${to} AND o.id <> ${c.who})`))) throw new SocialError('taken', 'Another account has that address.')
+      if (!(await c.run(sql`UPDATE users SET email = ${to} WHERE id = ${c.who} AND NOT ${out} AND NOT EXISTS (SELECT 1 FROM users o WHERE o.email = ${to} AND o.id <> ${c.who})`))) throw (await c.one(sql`SELECT 1 WHERE ${out}`)) ? shutOut() : new SocialError('taken', 'Another account has that address.')
+      await c.run(noTickets(c))
       if (was && was !== to) c.later(mailer(c).send({ to: was, subject: 'Your Pacer address was changed', text: 'Your account now has another e-mail address: this one no longer signs in. If that was not you, sign in with your passkey and look at your devices in Settings.' }))
       return { fresh: false }
     },
@@ -124,7 +134,7 @@ export const more = {
     /** Not accepted: signed in as somebody shut out is, for taking everything out or closing the account. */
     refuse: async (c, ticket: unknown) => { const by = await refused(c, ticket); return enter(c, by.id, { fresh: false }, { at: by.at, narrow: true }) },
     passkeys: async (c) => passkeys.mine(c),
-    removePasskey: async (c, id: unknown) => { await proven(c); await passkeys.drop(c, id); return passkeys.mine(c) },
+    removePasskey: async (c, id: unknown) => { await proven(c); await passkeys.drop(c, id); await c.run(noTickets(c)); return passkeys.mine(c) },
     sessions: async (c) => {
       const all = await c.all<{ id: string; made_at: number; used_at: number; device: string }>(sql`SELECT id, made_at, used_at, device FROM sessions WHERE user_id = ${need(c).id} AND ends_at > ${c.now} ORDER BY used_at DESC LIMIT 100`)
       return Promise.all(all.map(async (s) => ({ id: await shown(s.id), device: deviceOf(c, s.device), madeAt: s.made_at, usedAt: s.id === c.session ? c.now : s.used_at, ...(s.id === c.session ? { here: true } : {}) })))
@@ -133,7 +143,7 @@ export const more = {
     endSession: async (c, id: unknown) => {
       need(c)
       const all = await c.all<{ id: string }>(sql`SELECT id FROM sessions WHERE user_id = ${c.who}`)
-      if (id === 'others') { await c.run(sql`DELETE FROM sessions WHERE user_id = ${c.who} AND id <> ${c.session}`); await c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).end(); return null }
+      if (id === 'others') { await c.batch([sql`DELETE FROM sessions WHERE user_id = ${c.who} AND id <> ${c.session}`, noTickets(c)]); await c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).end(); return null }
       for (const s of all) if (typeof id === 'string' && (await shown(s.id)) === id) { await leaveLine(c, [s.id]); return s.id === c.session ? new WithCookie(null, cookie(c, '', 0)) : null }
       throw lost('That device')
     },
@@ -152,4 +162,4 @@ export const more = {
 } satisfies Record<string, Table>
 
 /** What falls due with time (cron.ts). */
-export const due: ((c: Ctx) => Promise<unknown>)[] = [(c) => c.run(sql`DELETE FROM outbox WHERE at < ${c.now - 864e5}`)]
+export const due: ((c: Ctx) => Promise<unknown>)[] = [(c) => c.batch([sql`DELETE FROM outbox WHERE at < ${c.now - 864e5}`, sql`DELETE FROM shut_out WHERE ends_at <= ${c.now}`])]

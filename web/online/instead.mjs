@@ -165,9 +165,18 @@ export const WORDS = [
   ['social/ui.tsx', "import { fractionOf,", "import { useBack } from '../../online/offline'\nimport { fractionOf,"],
   ['kit/controls.tsx', '  const { action: a } = props\n', "  const { action: a } = props\n  useBack(a?.label === 'Try again' && a.onClick ? () => a.onClick!(new MouseEvent('click')) : undefined)\n"],
   ['kit/controls.tsx', "import { Icon", "import { useBack } from '../../online/offline'\nimport { Icon"],
-  // Nor over what is being typed: an open conversation has its field where the navigation was.
-  ['kit/toast.ts', ".querySelectorAll('.k-time, .k-delta, .tnum')", ".querySelectorAll('.k-time, .k-delta, .tnum, .ms-say')"],
-  ['kit/toast.ts', "!over && document.querySelector('.dock')?.clientHeight", "!over && !document.querySelector('.ms-say') && document.querySelector('.dock')?.clientHeight"],
+  ['stories/StoryRow.tsx', '{ data } = useLive(stories, [], STORIES)', '{ data, error, retry } = useLive(stories, [], STORIES)'],
+  ['stories/StoryRow.tsx', '  useEffect(() => { void reader()', '  useBack(error ? retry : undefined)\n  useEffect(() => { void reader()'],
+  ['stories/StoryRow.tsx', 'aria-busy={!data}', 'aria-busy={!data && !error}'],
+  ['stories/StoryRow.tsx', '<i class="k-skel" />', "<i class={error ? 'k-skel off-still' : 'k-skel'} />"],
+  ['stories/StoryRow.tsx', "import './stories.css'", "import { useBack } from '../../online/offline'\nimport './stories.css'"],
+  // ---- at the top of Home and on Messages (top.ts, requests.ts)
+  ['social/nav.ts', 'activityLink(), messagesLink(), topMore)', "button('user-circle', 'Sign in', 'sign-in', () => void import('../../online/signin').then((m) => m.signInFirst(), lost)), activityLink(), messagesLink(), topMore)"],
+  ['social/nav.ts', "import './nav.css'", "import './nav.css'\nimport '../../online/top'"],
+  ['social/unread.ts', '.then(showMessages, () => {})', '.then((n) => { showMessages(n); return dot(n) }).catch(() => {})'],
+  ['social/unread.ts', "import { isLater }", "import { dot } from '../../online/requests'\nimport { isLater }"],
+  ['messages/Threads.tsx', '  return (\n    <section class="ms-list"', '  useLooked(shown === asks ? asks : [], open)\n  return (\n    <section class="ms-list"'],
+  ['messages/Threads.tsx', "import { Starters }", "import { useLooked } from '../../online/requests'\nimport { Starters }"],
   // ---- a video on its way up (send.ts)
   ['social/ui.tsx', 'isMaking(post.id)) void look() }, 3000)', 'isMaking(post.id)) void look() }, 10_000)'],
   ['social/ui.tsx', "import { fractionOf, isMaking, onClip } from './clipState'", "import { fractionOf, isMaking, onClip } from './clipState'\nimport { sayOf } from '../../online/sends'"],

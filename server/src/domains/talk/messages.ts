@@ -8,7 +8,7 @@ import { Ctx, cursorIn, cursorOf, lost, need, newId, no, sent } from '../../ctx'
 import { peopleOf } from '../../dress'
 import { limit } from '../../limit'
 import { tell } from '../../live'
-import { unblocked } from '../../see'
+import { unblocked, unmuted } from '../../see'
 import { and, list, sql, type Sql } from '../../sql'
 import type { Table } from '../table'
 import { attached, attachedOne } from './attach'
@@ -178,6 +178,21 @@ export const messages = {
     const t = await row(c, id)
     if (t.request || (await limit(c, `typing ${t.id}`, 1, 3000).then(() => false, () => true))) return
     tell(c, await others(c, t.id, false), { writing: { thread: t.id, who: c.who } })
+  },
+} satisfies Table
+
+/** Whether somebody has asked since the reader last had their requests before them: yes or no, never how many. A request asks once, with its first word; more words, or a new try after a no, do not ask again. */
+const fresh = async (c: Ctx): Promise<boolean> => !!c.me && !!(await c.one(sql`SELECT 1 FROM thread_people p WHERE user_id = ${c.who} AND request = 1 AND muted = 0 AND ${alive(c, sql`p.thread_id`)}
+    AND (SELECT CASE WHEN SUM(m.gone_at IS NULL) > 0 THEN MIN(m.at) END FROM messages m WHERE m.thread_id = p.thread_id AND ${heard(c, sql`m.by_id`)} AND ${unmuted(c, sql`m.by_id`)})
+      > MAX(p.seen_at, COALESCE(p.left_at, 0), (SELECT asks_seen_at FROM users WHERE id = ${c.who})) LIMIT 1`))
+export const requests = {
+  fresh,
+  /** Their list was open. Told to nobody but the reader's own other pages. */
+  looked: async (c): Promise<void> => {
+    need(c)
+    if (!(await fresh(c))) return
+    await c.run(sql`UPDATE users SET asks_seen_at = MAX(${c.now}, (SELECT COALESCE(MAX(t.last_at), 0) FROM thread_people p JOIN threads t ON t.id = p.thread_id WHERE p.user_id = ${c.who} AND p.request = 1)) WHERE id = ${c.who}`)
+    tell(c, [c.who], { names: ['threads'] })
   },
 } satisfies Table
 
