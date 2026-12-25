@@ -46,7 +46,10 @@ export interface RawTelemetry {
    *  in chapter order (Session.skipped_chapters / skip_reasons). Absent when none was skipped. */
   unreadChapters?: [string, 'not_video' | 'incomplete' | 'no_telemetry' | 'no_permission' | 'gone' | 'unreadable'][]
   /** WEB-285: read from another logger's file (demux/logger.ts): which kind, and how many positions a second it had. No video. */
-  logger?: { format: 'VBO' | 'CSV'; hz: number }
+  logger?: { format: 'VBO' | 'CSV' | 'GPX'; hz: number
+    /** SRV-41: the first position's time, ms since the epoch, where its clock is Greenwich's; that its speeds were worked out of its places; and the
+     *  laps its own timer had. */
+    at?: number; derived?: true; own?: import('./analysis/ownLaps').OwnLaps }
 }
 
 export interface Lap {

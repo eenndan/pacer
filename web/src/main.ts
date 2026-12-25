@@ -44,7 +44,7 @@ const theApp = () => import('./app/boot')
 /** The last file seen that is no recording: the one to name when nothing else came (WEB-151). */
 let other = ''
 /** A GoPro's, or another logger's (WEB-285). */
-const isMp4 = (name: string) => /\.(mp4|mov|m4v|vbo|csv)$/i.test(name) || !(other = ` (${name})`)
+const isMp4 = (name: string) => /\.(mp4|mov|m4v|vbo|csv|gpx)$/i.test(name) || !(other = ` (${name})`)
 let busy = false
 
 /** What a pick or drop gives: the files, and the folder's handle when one folder was chosen. */
@@ -129,7 +129,7 @@ async function gather(collect: Promise<Collected>): Promise<Collected & { none: 
   const c = await collect.catch((): Collected => ({ files: [] }))
   c.files.sort((a, b) => a.name.localeCompare(b.name))
   const none = /\.[xd]r[kz]\)$/i.test(other) ? `AiM's own files can't be read here${other}: export the session as CSV in Race Studio, and open that.`
-    : `No video in what you chose${other} — drop the GoPro video or its folder, or a .vbo or .csv of another logger.`
+    : `No video in what you chose${other} — drop the GoPro video or its folder, or a .vbo, .csv or .gpx of another logger.`
   other = ''
   return { ...c, none }
 }
@@ -233,7 +233,7 @@ async function pick(): Promise<void> {
   try {
     picked = await window.showOpenFilePicker({
       multiple: true,
-      types: [{ description: 'Video, or a log', accept: { 'video/mp4': ['.mp4', '.MP4'], 'video/quicktime': ['.mov', '.MOV'], 'video/x-m4v': ['.m4v'], 'text/csv': ['.csv', '.CSV'], 'text/plain': ['.vbo', '.VBO'] } }],
+      types: [{ description: 'Video, or a log', accept: { 'video/mp4': ['.mp4', '.MP4'], 'video/quicktime': ['.mov', '.MOV'], 'video/x-m4v': ['.m4v'], 'text/csv': ['.csv', '.CSV'], 'text/plain': ['.vbo', '.VBO'], 'application/gpx+xml': ['.gpx', '.GPX'] } }],
     })
   } catch (e) {
     // Cancelled; anything else (a policy block, say) falls back to the plain input.
