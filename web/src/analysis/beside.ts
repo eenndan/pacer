@@ -25,10 +25,10 @@ export function bare(raw: RawTelemetry): RawTelemetry {
   return { ...raw, logger, chapterMediaStartS: Float64Array.of(0), chapterDurationS: Float64Array.of(raw.t[raw.t.length - 1] ?? 0) }
 }
 /** The film laid at `at` on the log's clock, onto the Session that is open. `lens`: its files' lengths, one after the other. */
-export function lay(s: Session, at: number, by: 'hand' | 'clocks', lens: ArrayLike<number>): void {
+export function lay(s: Session, at: number, by: 'hand' | 'clocks', lens: ArrayLike<number>, mark?: number): void {
   const starts = new Float64Array(lens.length)
   for (let k = 0, t = at; k < lens.length; k++) { starts[k] = t; t += lens[k]! }
-  s.raw = { ...s.raw, chapterMediaStartS: starts, chapterDurationS: Float64Array.from(lens), logger: { ...s.raw.logger!, film: { at, by } } }
+  s.raw = { ...s.raw, chapterMediaStartS: starts, chapterDurationS: Float64Array.from(lens), logger: { ...s.raw.logger!, film: { at, by, ...(mark === undefined ? {} : { mark }) } } }
 }
 /** A log's files as they are kept, itself first, to those that are played: the film's, each with the log it is beside. A film that is no longer there: the log
  *  alone, and the Session without one. */

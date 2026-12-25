@@ -5,7 +5,9 @@
 // is on, or none. What is under way belongs to the recording and not to this part of the page: it goes on while other pages are looked at, and after a reload.
 import { useEffect, useState } from 'preact/hooks'
 import { driftedOf } from '../analysis/drifted'
-import { type FilmTimes, filmOf, passesOf } from '../analysis/filmLaps'
+import { type FilmTimes, filmedOf, filmOf, offBy, passesOf } from '../analysis/filmLaps'
+import { covers } from '../analysis/beside'
+import { interpAt } from '../analysis/lag'
 import { FILM_S, quickerFound, steadyLaps, type SteadyLaps } from '../analysis/steadyLaps'
 import { wanderLevel } from '../analysis/wander'
 import type { Session } from '../contracts'
@@ -66,18 +68,27 @@ async function start(s: Session, half: Begun | null): Promise<void> {
     const [{ film }, steady] = await Promise.all([import('../video/film'), unsettled(s) ? settle(s).then((ok) => (ok ? s.steady : undefined)) : s.steady !== undefined ? s.steady : import('./Sectors').then((m) => m.steadied(s))])
     if (!mine() || !now!.stop) return
     if (steady === undefined || gone(now!)) { now = null; return say() }
-    const passes = passesOf(s, steady), of = filmOf(s)
-    const job = film(s, files, passes, id, half, (way) => { if (mine() && now!.stop) say({ way }) }, async (b) => { if (mine()) { now!.half = b; if (now!.stop) await keepHalf(b) } })
+    const passes = passesOf(s, steady), all = passes.t.map((t) => interpAt(t, s.t, s.mediaT, { j: 0 })), has = filmedOf(s, all), some = <T,>(a: T[]): T[] => has.map((i) => a[i]!)
+    const job = film(s, files, { t: some(passes.t), stint: some(passes.stint), sigma: some(passes.sigma) }, id, half, (way) => { if (mine() && now!.stop) say({ way }) }, async (b) => { if (mine()) { now!.half = b; if (now!.stop) await keepHalf(b) } }, store.get().video?.[0]?.width)
     say({ stop: job.stop })
-    const { at, sure } = await job.done
+    const { at, sure } = await job.done, off = offBy(s, at, sure), beside = off === null ? null : await import('./filmBeside')
     if (!mine() || gone(now!)) return
     now = null
-    s.film = { ...passes, of, at, sure } satisfies FilmTimes
+    has.forEach((i, k) => (all[i] = at[k]!))
+    // The film moves under the laps, not the laps: its crossings stay where they are on the log's clock, which is where the log has the line.
+    if (beside) beside.shift(s, off!)
+    s.film = { ...passes, of: filmOf(s), at: all, sure: all.map((_, i) => !!sure[has.indexOf(i)]) } satisfies FilmTimes
+    if (beside) { beside.shifted(s); if (Math.abs(off!) > 0.02) toast(`The video was off the laps by ${Math.abs(off!).toFixed(2)} s, and is lined up now`, { ms: 8000 }) }
     const kept = pick(s, viewOf(s, 'film')?.filmed ? 'film' : s.steadier ? 'steady' : null)
     say()
     if (await kept) await keepHalf(null)      // in this order: a page closed in between has the one or the other. Not kept, for want of room: the half stays, and goes on from there
   } catch (e) {
     if (!mine() || !now!.stop) return   // stopped
+    if (e instanceof Error && e.name === 'TooMuch') {
+      await keepHalf(null)
+      const { minutes } = e as import('../video/film').TooMuch
+      return say({ stop: null, way: null, half: null, failed: minutes ? `This device is too slow for this film: it would take about ${minutes} min. Nothing was started.` : 'This device can’t read a film this large. Nothing was started; a computer can.' })
+    }
     console.warn('[film]', e)
     say({ stop: null, way: null, failed: "The film couldn't be read to the end." })
   }
@@ -97,14 +108,14 @@ const minutes = (leftS: number): string => (leftS < 45 ? 'under a minute left' :
 
 function Film({ session: s }: { session: Session }) {
   const files = useStore((x) => x.files), codec = useStore((x) => x.video?.[0]?.codec), demo = useStore((x) => !!x.demo), [, again] = useState(0), [can, setCan] = useState<boolean | null>(null)
-  const there = !demo && !!files.length && !s.raw.logger && !s.videoOnly, id = there ? filmId(s, files) : ''
+  const there = !demo && !!files.length && (!s.raw.logger || !!s.raw.logger.film) && !s.videoOnly, id = there ? filmId(s, files) : ''
   useEffect(() => { const on = () => again((n) => n + 1); heard.add(on); return () => void heard.delete(on) }, [])
   useEffect(() => {
+    if (s.film && s.film.of !== filmOf(s)) { delete s.film; show(s) }
     if (!there) return
     let live = true
     void (async () => {
-      if (s.film && s.film.of !== filmOf(s)) delete s.film
-      s.film ??= await storedFilm(s, files)
+      if (!s.film) { const was = await storedFilm(s, files); s.film ??= was }
       const ok = await readable(codec), half = s.film || !ok || now?.id === id ? null : await halfOf<Begun>(id)
       if (!live) return
       if (s.film?.on) show(s)
@@ -114,7 +125,7 @@ function Film({ session: s }: { session: Session }) {
     return () => { live = false }
   }, [s, id, codec])
 
-  const f = s.film?.of === filmOf(s) ? s.film : undefined, is = f ? viewOf(s, 'film') : null, passes = s.laps.filter((l) => l.valid).length
+  const f = s.film?.of === filmOf(s) ? s.film : undefined, is = f ? viewOf(s, 'film') : null, passes = s.laps.filter((l) => l.valid && covers(s, l)).length
   if (f && is) {
     const n = is.view.laps.length, rest = n - is.filmed, quick = quickerFound(is)
     if (!is.filmed) return <div class="steadier"><p>The film can’t tell when the laps began: at the start line its picture differs too much from lap to lap. The times stay as they were.</p></div>

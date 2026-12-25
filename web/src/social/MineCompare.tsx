@@ -16,7 +16,7 @@ import { Icon } from '../kit/Icon'
 import { DeltaPill, LapTime } from '../kit/marks'
 import { openSheet, SheetRow } from '../kit/Sheet'
 import { get } from '../store/db'
-import { type CachedSession, nameOf } from '../store/sessions'
+import { type CachedSession, nameOf, trackAt } from '../store/sessions'
 import type { LapTelemetry } from './contracts'
 import { CornersLater, showStage } from './CornersLater'
 import { type Layouts, layouts, shapeOf } from './layouts'
@@ -47,7 +47,7 @@ function differ(how: Exclude<Layouts, 'same'>, a: Side, b: Side): string {
   return `These two laps are of two different layouts: ${m === n ? `both ${m} round, by another line` : `${m} round, and ${n}`}. There is no Δ between them, and their lap times don't compare.`
 }
 
-const Row = ({ k, on, pick }: { k: Kept; on: boolean; pick: () => void }) => <SheetRow icon={<span class="mine-art"><Poster rec={k.rec} foot={0} /></span>} title={titleOf(k)} line={`${k.rec.track ?? 'My track'} · ${lapTime(k.rec.fastestS)}`} on={on} onClick={pick} />
+const Row = ({ k, on, pick }: { k: Kept; on: boolean; pick: () => void }) => <SheetRow icon={<span class="mine-art"><Poster rec={k.rec} foot={0} /></span>} title={titleOf(k)} line={`${trackAt(k.rec) ?? 'My track'} · ${lapTime(k.rec.fastestS)}`} on={on} onClick={pick} />
 /** Of one's recordings, by layout where one stands already: a sheet. */
 function pickRecording(title: string, all: Kept[], same: Set<string> | null, now: string, on: (at: string) => void): void {
   const near = same ? all.filter((k) => same.has(k.token)) : all, far = same ? all.filter((k) => !same.has(k.token)) : []
@@ -69,7 +69,7 @@ function Pick(props: { legend: string; which: 'a' | 'b'; all: Kept[]; same: Set<
       <LapTime s={side.lap.timeS} size="l" />
       <div>
         <button type="button" class="mine-pick" aria-label={`${legend}: recording, ${titleOf(side.k)}`} onClick={() => pickRecording(legend, props.all, props.same, side.k.token, props.on)}>{titleOf(side.k)}<Icon name="caret-down" size={16} /></button>
-        <p class="k-meta">{side.k.rec.track ?? 'My track'}, {metres(side.tele.lengthM)}</p>
+        <p class="k-meta">{trackAt(side.k.rec) ?? 'My track'}, {metres(side.tele.lengthM)}</p>
       </div>
       <Chip label={`${legend}: lap ${side.lap.n}`} onClick={() => pickLap(legend, side, props.on)}>Lap {side.lap.n}<Icon name="caret-down" size={16} /></Chip>
     </div>

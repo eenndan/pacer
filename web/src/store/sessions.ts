@@ -40,6 +40,8 @@ export interface SessionRecord {
   date: number
   bytes: number
   track: string | null
+  /** SRV-59: what the track is called by a shared lap that lies on it (app/findPlace.ts), of a recording that is not timed by a saved track's line. A name for lists; nothing is measured by it. */
+  at?: string
   lapCount: number
   fastestS: number | null
   fastestN: number | null
@@ -75,7 +77,7 @@ export interface SessionRecord {
   /** WEB-127: the user's own name for it; absent: the files'. */
   title?: string
   /** SRV-41: where the film beside another logger's file lies on its clock; the files after the first are that film's. */
-  film?: { at: number; by: 'hand' | 'clocks' }
+  film?: { at: number; by: 'hand' | 'clocks'; mark?: number }
   /** WEB-172: what the driver wrote down of the day (analysis/diary.ts). Private, as the marks are. */
   diary?: import('../analysis/diary').Diary
   /** WEB-127: when it was driven by the GPS's clock, ms; absent on an older build's record, or 0 with no clock. */
@@ -103,6 +105,16 @@ export const homeOf = (all: SessionRecord[], key: string, files: ChapterRef[]): 
 /** WEB-165: its lap times are provisional (library.trust_label): the line is the loader's guess at a circuit it does not know. An older build's
  *  record says so by having neither a track nor a line that was confirmed. */
 export const unsure = (r: SessionRecord): boolean => r.fastestS !== null && (r.provisional ?? (!r.track && !r.startLine?.[4]))
+
+/** What a list calls the track; null: nobody knows. */
+export const trackAt = (r: Pick<SessionRecord, 'track' | 'at'>): string | null => r.track ?? r.at ?? null
+/** False: the recording is not kept (yet). */
+export async function savePlace(session: Session, chapters: ChapterFile[], at: string): Promise<boolean> {
+  let is = false
+  await change(['sessions'], [['sessions', null]], (all: SessionRecord[]) => { const was = homeOf(all, session.key, refsOf(chapters)); is = !!was; return was && was.at !== at ? [{ store: 'sessions', put: { ...was, at } }] : [] })
+  if (is) dispatchEvent(new Event('pacer-kept'))
+  return is
+}
 
 /** WEB-127: what a list calls the recording. */
 export const nameOf = (r: SessionRecord): string => r.title ?? r.name
@@ -203,7 +215,7 @@ export async function remember(
     // WEB-165: until its own line has cut the laps again, the record has those it cut before.
     // WEB-172: what was timed at a known line stays where this scan knows none, its track deleted since (library._verified_row_outlives).
     const laps = prev && (uncut(session, prev) || (prev.track && prev.fastestS !== null && !unsure(prev) && !session.track.name && !session.track.confirmed)) ? (({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }) => ({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }))(prev) : {}
-    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(byFilm ? { byFilm } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}) }
+    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, ...(prev?.at ? { at: prev.at } : {}), ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(byFilm ? { byFilm } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}) }
   }
   /** WEB-172: one chapter alone leaves the fuller row, and its Session, as they were (it was opened just now, no more); and all of them opened
    *  together take the place of what was kept of some, with what the user had said of it. */
@@ -350,11 +362,11 @@ export async function storedSteadier(session: Session, chapters: ChapterFile[]):
 export const saveFilm = async (session: Session, chapters: ChapterFile[]): Promise<void> => void (await saveSet(session, chapters, () => ({ byFilm: session.film })))
 /** What the film told of these files, at the line their laps are cut by now. */
 export async function storedFilm(session: Session, chapters: ChapterFile[]): Promise<FilmTimes | undefined> {
-  const first = chapters[0]?.file, film = first && (await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined))?.byFilm
+  const first = wholeOf(chapters)[0]?.file, film = first && (await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined))?.byFilm
   return film?.of === filmOf(session) ? film : undefined
 }
 /** The film that is being read, or was stopped: one at a time, in a row of its own that goes when it is done. No picture is in it. */
 const HALF = '~film'
-export const filmId = (s: Session, chapters: ChapterFile[]): string => `${chapters[0] ? sessionId(s.key, chapters[0].file) : s.key} ${filmOf(s)}`
+export const filmId = (s: Session, chapters: ChapterFile[]): string => `${chapters[0] ? sessionId(s.key, wholeOf(chapters)[0]!.file) : s.key} ${filmOf(s)}`
 export const keepHalf = <T extends { of: string }>(half: T | null): Promise<void> => change(['cache'], [], () => [half ? { store: 'cache', put: { ...half, id: HALF } } : { store: 'cache', del: HALF }]).catch(() => {})
 export const halfOf = async <T extends { of: string }>(of: string): Promise<T | null> => { const h = await get<T>('cache', HALF).catch(() => undefined); return h?.of === of ? h : null }

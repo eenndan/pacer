@@ -226,6 +226,7 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
     await loadView()
     store.set({ files: bind(files, cached.session), video: cached.video, otherRecordings: cached.otherRecordings })
     onSessionReady(cached.session)
+    void import('./Debrief').then((d) => d.place(cached.session)).catch(console.warn)   // SRV-59: opened again it was "My track"
     void toFriend(cached.session).then((friend) => { if (typeof friend === 'function') friend() })
     keep(cached.session, opts)
     return

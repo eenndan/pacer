@@ -3,7 +3,7 @@
 
 import type { Lap, Session } from '../contracts'
 import { change, get, getAll, gets, write } from '../store/db'
-import { type CachedSession, type SessionRecord, type Sum, hasHandles, listSessions, setCount, unsure } from '../store/sessions'
+import { type CachedSession, type SessionRecord, type Sum, hasHandles, listSessions, setCount, trackAt, unsure } from '../store/sessions'
 import type { LapPost, LapTrace } from './contracts'
 import { shapeOf } from './layouts'
 import { type From, tokenOf } from './mine'
@@ -56,7 +56,7 @@ const dayOf = (ms: number): string | null => { if (!ms) return null; const d = n
 /** As the chart of best laps reads it. */
 export const pbOf = (r: SessionRecord): PbSession => {
   const lib = known(r) ? r.lib! : undefined, sum = figures(r), startMs = r.wall || lib?.wall || 0
-  return { id: r.id, track: r.track, date: dayOf(startMs), startMs, way: sum?.way ?? 0, best: r.fastestS, trust: unsure(r) ? 'provisional' : sum?.trust ?? '', wet: r.diary?.conditions === 'wet' }
+  return { id: r.id, track: trackAt(r), date: dayOf(startMs), startMs, way: sum?.way ?? 0, best: r.fastestS, trust: unsure(r) ? 'provisional' : sum?.trust ?? '', wet: r.diary?.conditions === 'wet' }
 }
 
 export interface Shared { href: string; label: string }
