@@ -5,3 +5,6 @@
 .wy-c i { margin-left: 3px; font-size: 11px; font-style: normal; font-weight: 600; color: var(--fg-2); }
 .wy-c b[data-is=gain] { color: var(--gain); } .wy-c b[data-is=loss] { color: var(--loss); }
 .wy > svg { flex: none; color: var(--fg-2); }
+/* No room for the units beside the figures: the table one press away has them, and the button's name. */
+@media (max-width: 359px) { .cmp .wy { gap: 6px; padding-inline: var(--s2); } .wy-c i { display: none; } }
+:root[data-big] .cmp .wy { flex-wrap: wrap; } :root[data-big] .wy-c { flex: 1 0 auto; } :root[data-big] .wy-c small { overflow: visible; }
