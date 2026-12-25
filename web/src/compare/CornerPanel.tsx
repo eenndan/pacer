@@ -12,7 +12,7 @@ import { brakeSpread, partSays } from './say'
 import { type Studio, useStudio } from './store'
 import { type CornerCard, partLevel } from './types'
 
-const work = () => import('./mine'), always = () => import('./Always')
+const work = () => import('./mine'), always = () => import('./Usual').then((m) => ({ default: m.Always }))
 /** My lap on the table that this browser has the recording of, and the recording. */
 function useMine(st: Studio) {
   const slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), outline = useStudio(st, (s) => s.outline)
@@ -24,7 +24,7 @@ function useMine(st: Studio) {
 }
 
 export function CornerPanel(props: { st: Studio; corner: CornerCard }) {
-  const { st, corner: c } = props, answer = useStudio(st, (s) => s.answer)!, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), part = answer.parts[c.part]!
+  const { st, corner: c } = props, answer = useStudio(st, (s) => s.answer)!, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), odd = useStudio(st, (s) => s.odd)[c.part], part = answer.parts[c.part]!
   const mine = useMine(st)
   const names = slots.map((x) => nameIn(slots, x)), spread = brakeSpread(answer, c), pass = mine?.best(c.n, part, mine.slot) ?? null
   const who = (i: number) => <span class="cs-who"><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>{names[i]}</span>
@@ -44,6 +44,7 @@ export function CornerPanel(props: { st: Studio; corner: CornerCard }) {
         <Cells st={st} c={c} full />
         <div class="cs-panel-says">
           {focus ? <p>{partSays(answer, c.part, { names, focus })}</p> : null}
+          {odd ? <p class="cs-odd">{odd}.</p> : null}
           {spread ? <p class="cs-brakes">{spread.told ? <><b class="tnum">~{spread.apart} {U.dist}</b> between the brake points: {who(spread.early)} first, {who(spread.late)} last.</> : <>{slots.length > 2 ? 'All' : 'Both'} brake at about the same place.</>}</p> : null}
           {hasOwn(answer, c, slots) ? <p><button type="button" class="k-btn small" onClick={() => showOwn(st, c)}><Icon name="camera" size={18} />See each brake point</button></p> : null}
           {pass ? <p>{pass.told ? `Your lap ${pass.best.n} took ${(pass.best.ms / 1000).toFixed(2)} s here, ${(pass.byMs / 1000).toFixed(2)} s quicker than this one.` : `None of your ${pass.of} other laps was quicker here by more than GPS can tell.`}</p> : null}

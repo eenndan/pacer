@@ -22,6 +22,8 @@ export interface Slot {
   failed?: string
   /** Its recording leaves it out of the best (off the line, a GPS dropout). */
   unclean?: boolean
+  /** The day it was driven, `2026-12-19`, where the file it came in says so (WEB-306); its post has the day it was sent. */
+  drivenOn?: string
   /** The post itself, not as a list has it: with its film. */
   whole?: boolean
 }
@@ -35,6 +37,8 @@ export interface State {
   /** What charts and map show, and what the videos keep to: a hand on the chart moves the first at once, the second when it rests. */
   window: Span; stretch: Span
   part: number | null
+  /** By a part's index: where one of the two passes is not what its driver mostly does there (Usual.tsx, WEB-306). */
+  odd: Record<number, string>
   sync: Lock
   playing: boolean; rate: number; loop: boolean
   /** The chart's rows, top to bottom. */
@@ -59,8 +63,9 @@ const channelsKept = (): Channel[] => {
   return matchMedia('(max-width: 1099px)').matches ? ['delta', 'speed'] : ['delta', 'speed', 'pedals']
 }
 
+const NONE = {}
 export class Studio {
-  s: State = { slots: [], outline: [], answer: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, far: false, pair: [0, 1], race: false }
+  s: State = { slots: [], outline: [], answer: null, odd: NONE, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, far: false, pair: [0, 1], race: false }
   at = 0
   /** Where the pointer is while the lap plays: a second, thin line. */
   hover: number | null = null
@@ -132,11 +137,11 @@ export class Studio {
     if (this.s.slots.length) this.wanted = this.partName()
     const keep = this.s.slots.length > 0 && slots.length > 1
     // The two on video: the reference and the focus lap.
-    this.set({ slots, answer: null, focus: f, part: null, window: keep ? this.s.window : WHOLE, stretch: keep ? this.s.stretch : WHOLE, race: false, sync: 'place', pair: [0, f || Math.min(1, slots.length - 1)] })
+    this.set({ slots, answer: null, odd: NONE, focus: f, part: null, window: keep ? this.s.window : WHOLE, stretch: keep ? this.s.stretch : WHOLE, race: false, sync: 'place', pair: [0, f || Math.min(1, slots.length - 1)] })
     void this.ask()
   }
   /** Whose losses are listed, and whose video plays beside the reference's. */
-  look(i: number): void { if (i && this.s.slots[i]) this.set({ focus: i, pair: [0, i] }) }
+  look(i: number): void { if (i && this.s.slots[i]) this.set({ focus: i, odd: NONE, pair: [0, i] }) }
   /** The next lap's losses, round the table. */
   lookNext(): void { const n = this.s.slots.length; if (n > 2) this.look((this.s.focus % (n - 1)) + 1) }
   update(key: string, p: Partial<Slot>): void {

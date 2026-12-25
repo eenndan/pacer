@@ -11,7 +11,7 @@
 .an-place { display: flex; align-items: center; gap: var(--s2); margin: 0; min-height: 28px; }
 .an-words { margin: 0; font-size: 17px; line-height: 24px; overflow-wrap: anywhere; white-space: pre-line; }
 .an-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
-.an-facts > span { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 10px; border-radius: 8px; background: var(--sf2); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.an-facts > b { flex-basis: 100%; font-size: 13px; line-height: 18px; font-weight: 650; color: var(--fg-2); } .an-facts > span { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 10px; border-radius: 8px; background: var(--sf2); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .an-facts i, .an-table i { font-style: normal; font-size: 10px; }
 :is(.an-facts, .an-table) .loss { color: var(--loss); } :is(.an-facts, .an-table) .gain { color: var(--gain); } .an-facts .level { color: var(--fg-2); }
 .an-table { display: grid; gap: var(--s3); min-width: 0; }

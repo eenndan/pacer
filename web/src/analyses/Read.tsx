@@ -16,6 +16,7 @@ import { soundOf } from '../talk/keep'
 import { NotHere } from '../social/NotHere'
 import { Failed, WHO, day, failed, lineOf, plural } from '../social/ui'
 import { and, friendsIn } from '../friends/names'
+import { nameOf } from '../compare/names'
 import { composeHref, editHref } from './compose'
 import { AnalysisRow } from './List'
 import { ago, inOrder } from './model'
@@ -40,7 +41,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   const { x } = props, { pair, error, retry } = usePair(x.a.id, x.b.id), hands = useRef<StoryHands | null>(null), stage = useRef<HTMLDivElement>(null)
   const notes = useNotes(x), saved = useLive(() => isSaved(x.id), [x.id], [SAVES]), answers = useLive(() => answersTo(x.id), [x.id], ANALYSES), from = useLive(async () => (x.answers ? analysis(x.answers).catch(() => null) : null), [x.answers], ANALYSES)
   // Of laps out of files: whoever drove them is who it is for (WEB-287).
-  const names = [x.b.author.name, x.a.author.name] as const, all = [x.a, x.b], whom = friendsIn(all).length ? and([...new Set(all.filter((p) => p.author.id !== x.author.id).map((p) => (p.mine ? 'you' : p.author.name)))]) : ''
+  const names = [nameOf(x.b), nameOf(x.a)] as const, all = [x.a, x.b], whom = friendsIn(all).length ? and([...new Set(all.filter((p) => p.author.id !== x.author.id).map((p) => (p.mine ? 'you' : p.author.name)))]) : ''
   const seen = () => stage.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   // The talk first, where there is one; what is under it leads to the player that anybody may drive.
   const key = JSON.stringify(x.talk ?? null), talk = useMemo(() => x.talk, [key]), [how, show] = useState<'talk' | 'self'>('talk'), talks = !!talk && how === 'talk', next = useRef<number | null>(null)
