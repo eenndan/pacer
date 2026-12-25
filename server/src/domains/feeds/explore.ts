@@ -3,9 +3,9 @@ import { SAVES_TOLD, type Explore, type LapPost } from '../../../../web/src/soci
 import type { Ctx } from '../../ctx'
 import { laps, refs } from '../../dress'
 import { profilesOf } from '../../profile'
-import { away, ranks, ranksFor, seesLap, unblocked, unmuted } from '../../see'
+import { ranks, ranksFor, seesLap, unblocked, unmuted } from '../../see'
 import { list, sql, Sql } from '../../sql'
-import { recordsNow, trackPagesOf } from '../../tracks'
+import { trackPagesOf } from '../../tracks'
 import { classes, offs, paces } from './pace'
 
 const SHORT = 6, RECENT_MS = 30 * 864e5
@@ -17,12 +17,8 @@ function first<T>(all: T[], by: (a: T, b: T) => number): T[] { all.sort(by); con
 interface Held { id: string; author_id: string; created_at: number }
 async function records(c: Ctx, held: readonly Held[]): Promise<Explore['records']> {
   const ids = [...held].sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? 1 : -1)).slice(0, SHORT).map((r) => r.id)
-  const [posts, short, cut] = await Promise.all([laps(c, ids), refs(c, ids), c.one(sql`SELECT 1 FROM ${away(c)} LIMIT 1`)])
-  return Promise.all(posts.map(async ({ id, track, vehicleClass, honour }) => {
-    // An honour is everybody's; where there is somebody the reader does not see, what stood before is told by their own book of the track.
-    const step = !cut && honour?.kind === 'record' ? honour : (await recordsNow(c, track.id))[0]?.classes.find((k) => k.vehicleClass === vehicleClass)?.history[0]
-    return { track, vehicleClass, lap: short.get(id)!, byS: step?.byS ?? null, ...(step?.levelS ? { levelS: step.levelS } : {}) }
-  }))
+  const [posts, short] = await Promise.all([laps(c, ids), refs(c, ids)])
+  return posts.map(({ id, track, vehicleClass, honour }) => ({ track, vehicleClass, lap: short.get(id)!, byS: honour?.byS ?? null, ...(honour?.kind === 'record' && honour.levelS ? { levelS: honour.levelS } : {}) }))
 }
 /** A driver's best of a class at a track, but for the one that holds the record. */
 const near = async (c: Ctx): Promise<LapPost[]> => offs(c, await paces(c, sql`${ranksFor(c)} AND l.id <> g.holds AND ${unmuted(c, col('l.author_id'))} AND l.id = (SELECT e.id FROM laps e WHERE e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND e.author_id = l.author_id AND ${ranks('e')} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1)`, null, SHORT))
