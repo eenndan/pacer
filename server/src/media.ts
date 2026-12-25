@@ -20,7 +20,8 @@ export async function takeBlob(c: Ctx): Promise<{ key: string; size: number; typ
   const size = Number(c.req.headers.get('content-length'))
   if (!c.req.body || !(size > 0)) throw no('The file is empty.')
   if (size > CLIP_MAX) throw no('The file is too large: 100 MB at most.')
-  await limit(c, 'blob', 60, 36e5)
+  // A library brought along is a film and a picture a lap; what it may take up in all is below.
+  await limit(c, 'blob', 400, 36e5)
   if (((await c.one<{ n: number }>(sql`SELECT COALESCE(SUM(size), 0) AS n FROM blobs WHERE user_id = ${c.who}`))?.n ?? 0) + size > ALL_MAX) throw new SocialError('unavailable', 'Your 5 GB are full. Delete a video to make room.')
   const key = `${c.who}/${crypto.randomUUID()}`, kept = await c.env.MEDIA.put(key, c.req.body)
   const head = new Uint8Array(await (await c.env.MEDIA.get(key, { range: { offset: 0, length: 16 } }))!.arrayBuffer()), type = kindOf(head)
