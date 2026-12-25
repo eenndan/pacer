@@ -8,6 +8,7 @@ import { limit } from './limit'
 import { tell } from './live'
 import { told } from './log'
 import { media, takeBlob } from './media'
+import { shutHere } from './ready'
 import { WithCookie, whoAsks } from './session'
 import { argsOf } from './wire'
 
@@ -42,6 +43,8 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
 
 export default {
   async fetch(req, env, exec): Promise<Response> {
+    const shut = await shutHere(env, req)
+    if (shut) return shut
     const url = new URL(req.url)
     if (!/^\/(api|media)\//.test(url.pathname)) return env.ASSETS.fetch(req)
     try {
@@ -53,5 +56,5 @@ export default {
       return json({ error: { code: 'unavailable', message: "That didn't work. Try again in a moment." } }, 500)
     }
   },
-  async scheduled(_, env, exec): Promise<void> { exec.waitUntil(clean(env, exec)) },
+  async scheduled(_, env, exec): Promise<void> { if (!(await shutHere(env))) exec.waitUntil(clean(env, exec)) },
 } satisfies ExportedHandler<Env>

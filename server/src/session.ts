@@ -8,6 +8,11 @@ export const DAYS = 90
 export const RECENT = 6e5
 const COOKIE = 'pacer_session'
 export const hashOf = async (s: string): Promise<string> => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+/** The same with the host's key: for what is short enough to be tried out by whoever has the database. */
+export async function keyed(c: Ctx, s: string): Promise<string> {
+  const e = new TextEncoder(), key = await crypto.subtle.importKey('raw', e.encode(c.env.CODE_KEY ?? 'a developer\'s machine'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC', key, e.encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
 export const secret = (bytes = 32): string => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes)))).replace(/[+/=]/g, (x) => ({ '+': '-', '/': '_', '=': '' })[x]!)
 
 const inCookie = (req: Request): string | null => new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]{20,100})`).exec(req.headers.get('cookie') ?? '')?.[1] ?? null
