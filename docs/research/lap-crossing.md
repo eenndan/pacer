@@ -5,7 +5,8 @@ SRV-33, December 2026. **No validated time comes of this.** Since SRV-35 the web
 `web/src/analysis/steady.ts`). The desktop app does not use it. The prototype is
 [`studio/dev/lap_crossing.py`](../../studio/dev/lap_crossing.py), its tests
 `tests/test_lap_crossing.py`, its synthetic study `studio/dev/probes/lap_crossing.py`. Lap times are
-validated numbers; whether and how this goes in is a separate decision.
+validated numbers; whether and how this goes in is a separate decision. Reading the crossings off the
+film instead does better still, where the film is at hand: [lap-film.md](lap-film.md) (SRV-39).
 
 **In short.** On one hour-long recording our lap times are off by σ 0.36 s, four times the worst
 published recording. The receiver's position drifts by metres within a lap while it reports a good
