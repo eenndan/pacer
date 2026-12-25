@@ -126,7 +126,7 @@ export async function sourceOf(key: string): Promise<{ s: Session; lap: Lap } | 
 /** My quickest lap that can stand beside this one, shared or not; of its class where there is one. The same lap shared is the shared one. */
 export async function myBestBeside(x: Slot): Promise<Slot | null> {
   const [mine, open, library] = await Promise.all([x.post.track.id ? api.myLaps(x.post.track.id).catch(() => []) : [], openSlots().then((o) => o.slots, () => []), librarySlots().catch(() => [])])
-  const all = [...mine.map(fromPost), ...open, ...library].filter((s) => s.key !== x.key && !(x.post.mine && s.local !== x.local && Math.abs(s.post.lapTimeS - x.post.lapTimeS) < 0.0005) && fits(x, s) === null)   // nor this very lap, out of its recording
+  const all = [...mine.map(fromPost), ...open, ...library].filter((s) => s.key !== x.key && !(x.post.mine && Math.abs(s.post.lapTimeS - x.post.lapTimeS) < 0.0005) && fits(x, s) === null)   // nor this very lap: shared, or the open recording's as the library has it
     .sort((a, b) => Number(!!a.unclean) - Number(!!b.unclean) || a.post.lapTimeS - b.post.lapTimeS)
   return all.find((s) => !s.local && s.post.vehicleClass === x.post.vehicleClass && s.post.lapTimeS - all[0]!.post.lapTimeS < 0.0005) ?? all[0] ?? null
 }

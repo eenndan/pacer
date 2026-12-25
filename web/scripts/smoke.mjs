@@ -1093,6 +1093,28 @@ const WALKS = {
     await sheet.getByText('Lined up by you').waitFor()
     return said.match(/Start to C1.*/)?.[0]
   } },
+  // SRV-31: alone in the address, my best lap had itself put beside it, out of the same recording in the library.
+  'compare-no-lap-with-itself': async ({ page, go, on, step }) => {
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await on('button', 'Open analysis').click({ timeout: 40_000 })
+    await on('group', 'Is this the start line?').getByRole('button', { name: 'Yes' }).click()
+    await on('textbox', 'Track name').fill('Harbour Loop')
+    await on('button', 'Save').click()
+    await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().click()
+    await on('menuitem', /^Post lap/).click()
+    const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
+    for (const _ of [1, 2]) await sheet.getByRole('button', { name: 'Next' }).click()
+    await sheet.getByRole('button', { name: 'Post', exact: true }).click()
+    await page.locator('.won').waitFor()
+    step('the best lap, alone')
+    const best = await page.evaluate(() => { location.hash = '#/analyse'; return new Promise((ok) => setTimeout(() => ok(/Lap (\d+)/.exec(document.querySelector('main').innerText)[1]), 1500)) })
+    await go(`#/compare/open-${best}`)
+    await page.waitForURL((u) => /^#\/compare\/[^/]+\/[^/?]+/.test(u.hash))
+    const [a, b] = decodeURIComponent(new URL(page.url()).hash).split('?')[0].split('/').slice(2).map((k) => /(?:^open-|\.)(\d+)$/.exec(k)?.[1])
+    expect(a !== b, `lap ${a} beside itself`)
+    return `lap ${a} and lap ${b}`
+  },
   'post-a-win': { as: PHONE, walk: async ({ page, go, on, step }) => {
     // What is said of a lap as it is posted (WEB-332): the first, a quicker, a slower one; once, under two seconds, over at a touch, its time hidden by nothing.
     await go('#/analyse')
