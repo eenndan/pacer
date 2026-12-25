@@ -79,12 +79,30 @@ const [la, lb] = told[0].answer.laps
 ok('the answer is true', (la.lapTimeS < lb.lapTimeS ? 'a' : 'b') === told[0].answer.quicker && Math.abs(Math.abs(la.lapTimeS - lb.lapTimeS) * 1000 - told[0].answer.totalMs) < 2)
 ok('done for the day', !(await fresh.ask(P('waiting'))) && (await nobody.ask(P('waiting'))) && (await fresh.ask(P('puzzleDays')))[0].done)
 
-// ---- who blocks, and who narrows
-if (await has('social/block')) {
-  await bob.ask('social/block', a.author.handle, true)
-  ok('blocked: neither has what is about the other', await bob.fails('not-found', S('analysis'), x.id) && await amy.fails('not-found', S('analysis'), x.id) && await amy.fails('not-found', S('postAnalysis'), draft) && await bob.fails('not-found', R('reviewRequest'), q.id))
-  await bob.ask('social/block', a.author.handle, false)
-} else console.log('later: social/block')
+// ---- who blocks, who narrows, who is shut out
+const talkOf = async (who) => { const y = await who.ask(S('analysis'), x.id); return `${y.likeCount} ${y.commentCount}` }, was = await talkOf(nobody)
+await eve.ask(S('likeAnalysis'), x.id); await eve.ask(S('commentAnalysis'), x.id, 'Mine')
+const more = await talkOf(nobody)
+await eve.ask('social/block', a.author.handle, true)
+ok('blocked: what they did there is gone, and counted so', more !== was && (await talkOf(nobody)) === was && (await nobody.ask(S('analysisComments'), x.id)).length === 1 && await eve.fails('not-found', S('analysis'), x.id) && await eve.fails('not-found', S('likeAnalysis'), x.id) && (await talkOf(nobody)) === was)
+await eve.ask('social/block', a.author.handle, false)
+await bob.ask('social/block', a.author.handle, true)
+ok('blocked: neither has what is about the other', await bob.fails('not-found', S('analysis'), x.id) && await amy.fails('not-found', S('analysis'), x.id) && await amy.fails('not-found', S('postAnalysis'), draft) && await bob.fails('not-found', R('reviewRequest'), q.id) && !(await amy.ask(R('reviewRequest'), q.id)).reviews.length)
+await bob.ask('social/block', a.author.handle, false)
+const boss = await as('ties_staff')
+if (await boss.fails('not-found', 'more/staff/reports')) console.log("skip staff: `UPDATE users SET staff = 1 WHERE handle = 'ties_staff'` in this store first")
+else {
+  const name = `study_z${run}`, zoe = await as(name), y = await zoe.ask(S('postAnalysis'), { ...draft, talk, sound: await zoe.put(sound()) }), k = await amy.ask(R('askReview'), { ...ask, to: { anyone: true } }), n = await talkOf(nobody)
+  const w = await zoe.ask(R('sendReview'), k.id, { notes: [], first: 1, summary: 'x', spoken: over, sound: await zoe.put(sound()) }), c = await zoe.ask(C('putCollection'), { title: 'Z', visibility: 'public' })
+  await zoe.ask(S('likeAnalysis'), x.id); await zoe.ask(S('commentAnalysis'), x.id, 'Zoe')
+  const m = await talkOf(nobody)
+  await boss.ask('more/staff/ban', name)
+  ok('shut out: comparisons, reviews, sounds, collections, words and likes are nowhere', m !== n && (await talkOf(nobody)) === n && await nobody.fails('not-found', S('analysis'), y.id) && !(await nobody.ask(S('analyses'), { lapId: b.id })).items.some((z) => z.id === y.id) && !(await nobody.ask(S('analysisComments'), x.id)).some((z) => z.text === 'Zoe')
+    && !(await amy.ask(R('reviewRequest'), k.id)).reviews.length && (await amy.ask(R('reviewRequest'), k.id)).state === 'open' && (await amy.go(`/media/talk/review/${w.id}`)).status === 404 && (await amy.go(`/media/talk/analysis/${y.id}`)).status === 404 && await nobody.fails('not-found', C('collectionOf'), c.id))
+  await boss.ask('more/staff/ban', name, false)
+  ok('let in again: back, but for the like', (await nobody.ask(S('analysis'), y.id)).id === y.id && (await amy.ask(R('reviewRequest'), k.id)).reviews.length === 1 && (await talkOf(nobody)) === `${n.split(' ')[0]} ${+n.split(' ')[1] + 1}`)
+  await (await as(name)).ask(S('removeAnalysis'), y.id); await amy.ask(R('closeReview'), k.id)
+}
 if (await has('social/setVisibility')) {
   await bob.ask('social/setVisibility', b.id, 'private')
   ok('no wider than its laps', await nobody.fails('not-found', S('analysis'), x.id) && await amy.fails('not-found', S('analysis'), x.id))

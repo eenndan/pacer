@@ -7,7 +7,7 @@ import { lapsBy, peopleOf, personAt, refs } from '../../dress'
 import { limit } from '../../limit'
 import { tell } from '../../live'
 import { say, unsay } from '../../news'
-import { ASKS, ranks, seesAsk, unblocked, unmuted } from '../../see'
+import { ASKS, ranks, seesAsk, stays, unblocked, unmuted } from '../../see'
 import { and, list, sql, Sql } from '../../sql'
 import type { Table } from '../table'
 import { comparedHere, lostIn } from './compared'
@@ -24,7 +24,7 @@ async function dress(c: Ctx, all: readonly Row[]): Promise<ReviewRequest[]> {
   if (!all.length) return []
   const ids = list(all.map((k) => k.id))
   const [laps, named, given] = await Promise.all([lapsBy(c, all.flatMap((k) => [k.lap_id, ...(k.vs_id ? [k.vs_id] : [])])), c.all<{ ask_id: string; user_id: string }>(sql`SELECT ask_id, user_id FROM review_people WHERE ask_id IN ${ids}`),
-    c.all<Answer>(sql`SELECT v.id, v.ask_id, v.by_id, v.at, v.notes, v.first, v.summary, v.spoken FROM reviews v WHERE v.ask_id IN ${ids} AND v.gone_at IS NULL AND ${unblocked(c, new Sql('v.by_id', []))} ORDER BY v.at, v.id`)])
+    c.all<Answer>(sql`SELECT v.id, v.ask_id, v.by_id, v.at, v.notes, v.first, v.summary, v.spoken FROM reviews v WHERE v.ask_id IN ${ids} AND v.gone_at IS NULL AND ${unblocked(c, new Sql('v.by_id', []))} AND ${stays(new Sql('v.by_id', []))} ORDER BY v.at, v.id`)])
   const people = await peopleOf(c, [...all.map((k) => k.by_id), ...named.map((p) => p.user_id), ...given.map((v) => v.by_id)]), told = given.filter((v) => people.has(v.by_id)).map((v) => ({ ...v, notes: JSON.parse(v.notes) as ReviewNote[] }))
   const firsts = all.flatMap((k) => { const v = told.find((x) => x.ask_id === k.id); return v ? [{ id: k.id, by: k.by_id, track: k.track_id, cls: k.vehicle_class, at: v.at }] : [] })
   const [marks, after] = await Promise.all([
@@ -127,7 +127,7 @@ export const reviews = {
   /** How many drivers said that this one helped them: the same number for every reader. */
   helped: async (c, handle: unknown): Promise<number> => {
     const u = await personAt(c, idIn(handle))
-    return u ? (await c.one<{ n: number }>(sql`SELECT COUNT(DISTINCT m.by_id) AS n FROM reviews v JOIN marks m ON m.what = 'review-helped' AND m.of_id = v.id WHERE v.by_id = ${u.id} AND v.gone_at IS NULL`))!.n : 0
+    return u ? (await c.one<{ n: number }>(sql`SELECT COUNT(DISTINCT m.by_id) AS n FROM reviews v JOIN marks m ON m.what = 'review-helped' AND m.of_id = v.id WHERE v.by_id = ${u.id} AND v.gone_at IS NULL AND ${stays(new Sql('m.by_id', []))}`))!.n : 0
   },
 } satisfies Table
 

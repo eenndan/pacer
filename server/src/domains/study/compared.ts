@@ -7,10 +7,11 @@ import { list, sql } from '../../sql'
 
 /** `ref` is the first. Whether the reader may see them was asked before. */
 export async function comparedHere(c: Ctx, a: string, b: string): Promise<CompareAnswer> {
-  const rows = await c.all<{ lap_id: string; trace: string; outline: string }>(sql`SELECT d.lap_id, d.trace, t.outline FROM lap_data d JOIN laps l ON l.id = d.lap_id JOIN tracks t ON t.id = l.track_id WHERE d.lap_id IN ${list([a, b])}`)
+  const rows = await c.all<{ lap_id: string; trace: string; tele_key: string | null; outline: string }>(sql`SELECT d.lap_id, d.trace, l.tele_key, t.outline FROM lap_data d JOIN laps l ON l.id = d.lap_id JOIN tracks t ON t.id = l.track_id WHERE d.lap_id IN ${list([a, b])}`)
   const of = async (id: string): Promise<LapTelemetry> => {
-    const r = rows.find((x) => x.lap_id === id), o = await c.env.MEDIA.get(`laps/${id}/telemetry.json`)
+    const r = rows.find((x) => x.lap_id === id)
     if (!r) throw lost('One of the laps')
+    const o = r.tele_key ? await c.env.MEDIA.get(r.tele_key) : null
     return o ? await o.json<LapTelemetry>() : JSON.parse(r.trace) as LapTelemetry
   }
   const laps = await Promise.all([of(a), of(b)])

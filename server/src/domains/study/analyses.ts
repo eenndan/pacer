@@ -1,8 +1,7 @@
 // Posted comparisons: two laps side by side with notes and a talk over them (web/src/community/api/analyses.ts).
-import type { AnalysisComment } from '../../../../web/src/community/api/analyses'
 import { NOTES_MAX, type Analysis, type AnalysisNote, type AnalysisQuery } from '../../../../web/src/community/types'
 import { drawingOf, markOf } from '../../../../web/src/friends/letter'
-import { SocialError, VISIBILITIES, type Page, type Visibility } from '../../../../web/src/social/contracts'
+import { SocialError, VISIBILITIES, type Page, type User, type Visibility } from '../../../../web/src/social/contracts'
 import type { Talk } from '../../../../web/src/talk/clock'
 import { Ctx, cursorIn, cursorOf, lost, mayNot, need, no } from '../../ctx'
 import { lapsBy, peopleOf, personAt } from '../../dress'
@@ -12,9 +11,12 @@ import { say, unsay } from '../../news'
 import { ANALYSES, reach, seesAnalysis, seesLap, unblocked, unmuted } from '../../see'
 import { and, list, sql, Sql } from '../../sql'
 import type { Table } from '../table'
+import { recountAnalyses } from './counted'
 import { spokenOf, tied } from './spoken'
 import { idIn, keyed, only, placeIn, text } from './typed'
 
+/** As api/analyses.ts of the page has it, whose import would bring the whole app along. */
+interface AnalysisComment { id: string; analysisId: string; author: User; text: string; at: number; atM?: number; mine?: boolean }
 /** The page's `keep`, a function, cannot come here: `aboutMe` is what it asks for, others' comparisons with a lap of the reader's. */
 export type Asked = AnalysisQuery & { aboutMe?: boolean }
 interface Row { id: string; author_id: string; title: string; text: string; a_id: string; b_id: string; notes: string; talk: string | null; visibility: Visibility; av: Visibility; bv: Visibility; answers: string | null; created_at: number; edited_at: number | null; likes: number; comments: number; liked: number }
@@ -66,7 +68,6 @@ async function mine(c: Ctx, id: string): Promise<{ a_id: string; b_id: string }>
   if (x?.author_id === c.who) return x
   throw (await rows(c, sql`x.id = ${id}`)).length ? mayNot("That isn't yours to change.") : lost('That comparison')
 }
-const recount = (id: string, what: 'likes' | 'comments'): Sql => (what === 'likes' ? sql`UPDATE analyses SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'analysis-like' AND of_id = ${id}) WHERE id = ${id}` : sql`UPDATE analyses SET comments = (SELECT COUNT(*) FROM analysis_comments WHERE analysis_id = ${id}) WHERE id = ${id}`)
 
 export const analyses = {
   analysis: one,
@@ -116,7 +117,7 @@ export const analyses = {
   likeAnalysis: async (c, of: unknown, on: unknown = true): Promise<Pick<Analysis, 'likedByMe' | 'likeCount'>> => {
     need(c)
     const id = idIn(of), sees = sql`EXISTS (SELECT 1 FROM ${ANALYSES} WHERE x.id = ${id} AND ${seesAnalysis(c)})`
-    await c.batch([on ? sql`INSERT INTO marks (what, of_id, by_id, at) SELECT 'analysis-like', ${id}, ${c.who}, ${c.now} WHERE ${sees} ON CONFLICT DO NOTHING` : sql`DELETE FROM marks WHERE what = 'analysis-like' AND of_id = ${id} AND by_id = ${c.who}`, recount(id, 'likes')])
+    await c.batch([on ? sql`INSERT INTO marks (what, of_id, by_id, at) SELECT 'analysis-like', ${id}, ${c.who}, ${c.now} WHERE ${sees} ON CONFLICT DO NOTHING` : sql`DELETE FROM marks WHERE what = 'analysis-like' AND of_id = ${id} AND by_id = ${c.who}`, recountAnalyses(sql`id = ${id}`)])
     const [x] = await rows(c, sql`x.id = ${id}`)
     if (!x) throw lost('That comparison')
     tell(c, [x.author_id], { names: ['analysis-likes'] })
@@ -133,7 +134,7 @@ export const analyses = {
     const me = need(c), id = idIn(of), cid = keyed('at', c, key), at = atM === undefined || atM === null ? null : placeIn({ atM }).atM
     const t = text(said, 500, 'Write something first.')
     await limit(c, 'analysis-comment', 120, 36e5)
-    await c.batch([sql`INSERT INTO analysis_comments (id, analysis_id, author_id, text, at_m, at) SELECT ${cid}, ${id}, ${c.who}, ${t}, ${at}, ${c.now} WHERE EXISTS (SELECT 1 FROM ${ANALYSES} WHERE x.id = ${id} AND ${seesAnalysis(c)}) ON CONFLICT (id) DO NOTHING`, recount(id, 'comments')])
+    await c.batch([sql`INSERT INTO analysis_comments (id, analysis_id, author_id, text, at_m, at) SELECT ${cid}, ${id}, ${c.who}, ${t}, ${at}, ${c.now} WHERE EXISTS (SELECT 1 FROM ${ANALYSES} WHERE x.id = ${id} AND ${seesAnalysis(c)}) ON CONFLICT (id) DO NOTHING`, recountAnalyses(sql`id = ${id}`)])
     const x = await c.one<{ text: string; at_m: number | null; at: number; to_id: string }>(sql`SELECT t.text, t.at_m, t.at, x.author_id AS to_id FROM analysis_comments t JOIN analyses x ON x.id = t.analysis_id WHERE t.id = ${cid} AND t.author_id = ${c.who} AND x.id = ${id}`)
     if (!x) throw lost('That comparison')
     tell(c, [x.to_id, c.who], { names: ['analysis-talk'] })

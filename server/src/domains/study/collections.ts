@@ -5,7 +5,7 @@ import { Ctx, lost, mayNot, need, no } from '../../ctx'
 import { lapsBy, peopleOf, personAt } from '../../dress'
 import { limit } from '../../limit'
 import { tell } from '../../live'
-import { open, seesLap, unmuted } from '../../see'
+import { open, seesLap, stays, unmuted } from '../../see'
 import { and, list, sql, Sql } from '../../sql'
 import type { Table } from '../table'
 import { idIn, keyed, only, text } from './typed'
@@ -14,7 +14,7 @@ interface Row { id: string; owner_id: string; title: string; about: string; visi
 const OWNER = new Sql('s.owner_id', [])
 /** The most of one person, how many of everybody's are listed, and how many laps a list of collections holds: past that each shows its first ones. */
 const OWN_MAX = 100, LISTED = 24, IN_ALL = 600
-const rows = (c: Ctx, where: Sql, n: number): Promise<Row[]> => c.all<Row>(sql`SELECT s.* FROM collections s WHERE ${and(where, open(c, OWNER, new Sql('s.visibility', [])))} ORDER BY s.at DESC, s.id DESC LIMIT ${n}`)
+const rows = (c: Ctx, where: Sql, n: number): Promise<Row[]> => c.all<Row>(sql`SELECT s.* FROM collections s WHERE ${and(where, open(c, OWNER, new Sql('s.visibility', [])), stays(OWNER))} ORDER BY s.at DESC, s.id DESC LIMIT ${n}`)
 async function dress(c: Ctx, all: readonly Row[]): Promise<Collection[]> {
   if (!all.length) return []
   const each = all.length === 1 ? COLLECTION_MAX : Math.min(COLLECTION_MAX, Math.max(4, Math.floor(IN_ALL / all.length)))
