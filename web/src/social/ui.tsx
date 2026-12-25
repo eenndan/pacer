@@ -18,6 +18,7 @@ import { type Marks, begin, drawMap } from './draw'
 import { piecesOf } from './mention'
 import { onGone, spared, standing, type Where } from './gone'
 import { patchFeed, without } from './kept'
+import { nth } from './maths'
 import { to } from './routes'
 
 // The chunk every social page and the sheet share is named by this module.
@@ -124,7 +125,7 @@ export const WHO: Record<Visibility, string> = { public: 'Public', followers: 'F
 export function Counts(props: { in: LapStanding[]; onGo?: () => void }) {
   return <>{props.in.map(({ challenge: c, rank, of }) => <p key={c.id} class="soc-counts">Counts in <a class="soc-link" href={to.challenge(c.id)} onClick={props.onGo}>{c.title}</a>{c.state === 'finished' ? ' (finished)' : ''}: {rank === null ? 'a quicker lap of the same driver stands there' : `${nth(rank)} of ${of}`}.</p>)}</>
 }
-export const nth = (n: number): string => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
+export { nth }
 
 /** What is to be muted, blocked or reported: a driver, their lap, or what they said (WEB-111). */
 export interface About { user: User; post?: LapPost; comment?: Comment }

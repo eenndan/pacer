@@ -15,7 +15,7 @@ import { Icon } from '../kit/Icon'
 import { LapTime, RankChip } from '../kit/marks'
 import { Media, burst } from '../kit/Media'
 import { toast } from '../kit/toast'
-import { TrackArt } from '../kit/TrackArt'
+import { TrackArt, turnOf } from '../kit/TrackArt'
 import { ago, when as onDate } from '../kit/time'
 import { api } from './api'
 import type { LapPost, LapTrace, SessionLaps, User } from './contracts'
@@ -29,12 +29,7 @@ import { reducedMotion } from '../kit/theme'
 import { isSample } from '../world/poster'
 import { usePoster } from '../world/WorldPoster'
 
-/** The track turned so that it fills an upright picture. */
-export function turnOf(l: { x: readonly number[]; y: readonly number[] }): number {
-  let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity
-  for (let i = 0; i < l.x.length; i++) { a = Math.min(a, l.x[i]!); b = Math.max(b, l.x[i]!); c = Math.min(c, l.y[i]!); d = Math.max(d, l.y[i]!) }
-  return b - a > 1.1 * (d - c) ? 90 : 0
-}
+export { turnOf }
 
 // ---- the head and the foot, which every kind of post has ----------------------------------------------------
 

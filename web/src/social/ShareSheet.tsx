@@ -4,7 +4,6 @@
 // A new lap of the whole session goes with it if wished (WEB-109). The clip (WEB-100) is made behind the post, which is there at once.
 // Local only: the post is written to this browser's IndexedDB. From the open recording, or one of the library with no video asked for.
 
-import { isLevel } from '../compare/level'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { store } from '../app/store'
@@ -19,8 +18,7 @@ import { Chip, Segmented } from '../kit/controls'
 import { Icon, type IconName } from '../kit/Icon'
 import { LapTime, RankChip } from '../kit/marks'
 import { openSheet, SheetRow } from '../kit/Sheet'
-import { toast } from '../kit/toast'
-import { TrackArt } from '../kit/TrackArt'
+import { TrackArt, artCanvas, turnOf } from '../kit/TrackArt'
 import { getAll } from '../store/db'
 import { reacquire } from '../store/recent'
 import { hasHandles, homeOf, refsOf, type SessionRecord } from '../store/sessions'
@@ -35,8 +33,10 @@ import { audience, captionOf, newest, trackOfLine } from './prefill'
 import { to } from './routes'
 import { said } from './setup'
 import { SetupFields } from './SetupFields'
-import { ghostOf, land } from './shareFly'
+import { ghostOf } from './shareFly'
 import { Counts, Later, WHO, lapsOfSession, lineOf, plural, telemetryOfLap, traceOfLap } from './ui'
+import { toldOf } from './win'
+import { celebrate } from './Won'
 import './shareSheet.css'
 
 const NEW = ''
@@ -82,12 +82,6 @@ const says = () => import('./SharedSays')
 /** The same test as export/index.ts canExport; whether there is somewhere to keep the clip is asked for (clipStore.ts). */
 const canClip = (): boolean =>
   typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
-
-/** What there is to congratulate on (contracts.ts Honour). */
-function honour({ honour: h, vehicleClass: cls }: LapPost): string {
-  const what = h!.kind === 'record' ? `New ${cls} record` : 'New personal best'
-  return h!.byS === null ? `First ${cls} lap here: the one to beat` : h!.kind === 'record' && isLevel(h!.byS, h!.levelS) ? `Level with the ${cls} record, ${h!.byS.toFixed(3)} s apart` : `${what}, by ${h!.byS.toFixed(3)}`
-}
 
 type Cover = 'video' | 'art' | 'picture'
 type Panel = 'track' | 'class' | 'sky' | 'setup' | 'who' | null
@@ -232,8 +226,8 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       const [there, called] = tracks ? [track, name.trim() || is.name] : [is.track, is.name]
       const all = { ...startAt(mine && mine.track === there ? mine : there === is.track ? is.mine : await mineAt(there), is.start, noted), ...own, ...(demo ? { visibility: 'private' as const } : {}) }
       const { video, ...rest } = all, clip = film && video, day = whole ? lapsOfSession(session, lap) : null
-      const p0 = screen?.picture, art = view.current?.querySelector<HTMLCanvasElement>('.k-art canvas')
-      const poster = noFiles ? null : cover === 'video' && p0?.w ? await jpeg(still(p0.src, p0.w, p0.h, 1280)) : cover === 'picture' && photo ? await jpeg(photo) : clip && art ? await jpeg(still(art, art.width, art.height)) : null
+      const p0 = screen?.picture
+      const poster = noFiles ? null : cover === 'video' && p0?.w ? await jpeg(still(p0.src, p0.w, p0.h, 1280)) : cover === 'picture' && photo ? await jpeg(photo) : clip ? await jpeg(artCanvas({ line: trace, foot: 0.27, turn: turnOf(trace) }, 864, 1080)) : null   // drawn anew: beside the words it stood 130 px high, and went up so (WEB-332)
       if (!demo) { last = all; chosen = true }
       const draft: ShareDraft = { track: there === NEW ? { name: called } : { id: there }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(session, lap) ?? undefined, caption, ...rest, ...(Object.keys(with_).length ? { setup: with_ } : {}), video: clip || !!poster, ...(demo ? { demo } : {}), ...(day ? { session: day } : {}) }
       const p = await api.share({ ...draft, key: key.of([n, whole, there, called, caption, all, with_, cover, frame]) })
@@ -241,12 +235,9 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       if (clip) loadClips().then(async (m) => { if (poster) await api.setMedia(p.id, { state: 'preparing', poster }).catch(() => {}); return m.makeClip(p.id, session, files, lap, !!poster) }).catch((e) => { console.error(e); release(p.id) })
       else if (poster) await api.setMedia(p.id, { state: 'still', poster }).catch((e) => { console.error(e); return api.setMedia(p.id, { state: 'failed', line: "This browser didn't keep the picture." }) })   // the lap itself is posted by now
       refreshFeed()
-      const safe = await Promise.race([lasting, new Promise((ok) => setTimeout(ok, 100, true))]), ghost = ghostOf(view.current)
+      const [safe, at] = await Promise.all([Promise.race([lasting, new Promise((ok) => setTimeout(ok, 100, true))]), demo ? null : api.standing(p.id).catch(() => null)]), unsafe = !demo && safe === false, ghost = ghostOf(view.current)
       close()
-      const party = !!p.honour && !demo
-      void land(ghost, p.id, party)
-      toast(demo ? 'Demo lap kept. Only you see it' : party ? honour(p) : safe === false ? 'Posted. This browser may delete it: save a copy as a file' : 'Posted', {
-        ms: 7000, action: { label: demo ? 'See it' : 'What it says', run: () => { if (demo) location.hash = to.lap(p.id); else void openSheet({ title: 'Your lap' }, (shut) => <Posted post={p} close={shut} />) } } })
+      void celebrate(ghost, { post: p, told: toldOf(p, at), unsafe, more: demo ? { label: 'See it', run: () => { location.hash = to.lap(p.id) } } : { label: 'What it says', run: () => void openSheet({ title: 'Your lap' }, (shut) => <Posted post={p} unsafe={unsafe} close={shut} />) } })
       return
     } catch (err) {
       say(lineOf(err))
@@ -351,13 +342,14 @@ function TrackPanel(props: { tracks: Track[]; on: string; name: string; setName:
 }
 
 /** After it: its place, what it lost, the challenges it counts in. */
-function Posted({ post, close }: { post: LapPost; close: () => void }) {
+function Posted({ post, unsafe, close }: { post: LapPost; unsafe: boolean; close: () => void }) {
   const [counts, set] = useState<Awaited<ReturnType<typeof api.challengesOf>>>([])
   useEffect(() => { api.challengesOf(post.id).then(set, () => {}) }, [])
   return (
     <div class="mk-posted">
       <Counts in={counts} onGo={close} />
       <Later load={says} with={{ post, close }} />
+      {unsafe ? <p class="k-meta">This browser may delete it: save a copy as a file</p> : null}
       {post.author.handle === 'you' ? <a class="k-btn wide" href="#/me" onClick={close}>Choose your name</a> : null}
       <a class="k-btn primary wide big" href={post.session ? to.session(post.id) : to.lap(post.id)} onClick={close}>See it</a>
     </div>

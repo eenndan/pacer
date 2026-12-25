@@ -161,6 +161,8 @@ export function pageOf(rows: readonly LapPost[], cursor: string | null | undefin
   return { items, next: last && from + size < rows.length ? `${last.offRecord ?? LAST}:${last.createdAt}:${last.id}` : null }
 }
 
+/** 1st, 2nd, 11th. */
+export const nth = (n: number): string => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 /** A lap where only its facts are wanted. */
 export const refOf = (p: LapPost): LapRef => ({ id: p.id, author: p.author, lapTimeS: p.lapTimeS, createdAt: p.createdAt, ...levelFor(p) })
 const quicker = (than: number, s: number) => round(than - s, 1000)

@@ -738,6 +738,100 @@ const WALKS = {
     await sheet.getByText('Lined up by you').waitFor()
     return said.match(/Start to C1.*/)?.[0]
   } },
+  'post-a-win': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    // What is said of a lap as it is posted (WEB-332): the first, a quicker, a slower one; once, under two seconds, over at a touch, its time hidden by nothing.
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await on('button', 'Open analysis').click({ timeout: 40_000 })
+    await on('group', 'Is this the start line?').getByRole('button', { name: 'Yes' }).click()
+    await on('textbox', 'Track name').fill('Harbour Loop')
+    await on('button', 'Save').click()
+    await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor({ state: 'attached' })
+    await page.evaluate(() => {
+      window.__said = []
+      new MutationObserver(() => {
+        const s = document.querySelector('.won-bar [role=status]')?.textContent ?? '', over = document.querySelector('.won:not(.end)')
+        if (s && window.__said.at(-1) !== s) window.__said.push(s)
+        if (over) window.__from ??= performance.now()
+        else if (window.__from && !window.__took) window.__took = performance.now() - window.__from
+      }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true })
+    })
+    const bar = on('group', 'Your new post')
+    const post = async (i) => {
+      await page.evaluate(() => { location.hash = '#/analyse' })
+      await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().click()
+      await on('menuitem', /^Post lap/).click()
+      const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
+      await sheet.getByRole('radiogroup', { name: 'Lap', exact: true }).getByRole('radio').nth(i).click()
+      for (const _ of [1, 2]) await sheet.getByRole('button', { name: 'Next' }).click()
+      await page.evaluate(() => { window.__said.length = 0; delete window.__from; delete window.__took })
+      await sheet.getByRole('button', { name: 'Post', exact: true }).click()
+      await page.locator('.won').waitFor()
+      expect(await bar.count() === 1, 'an earlier post is still told of')
+    }
+    const says = async (line, praise) => {
+      await until(page, () => window.__took, 'the moment does not end')
+      const { said, took, hid } = await page.evaluate(() => {
+        const t = document.querySelector('article:has(.won-bar) .k-time').getBoundingClientRect(), at = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2)
+        return { said: window.__said, took: window.__took, hid: !!at?.closest('.k-toasts, #nav') || t.top < 0 || t.bottom > innerHeight }
+      })
+      expect(said.length === 1 && said[0] === `Posted. ${line}`, `said: ${said.join(' | ')}`)
+      expect(!hid, 'the time is covered')
+      expect(praise === undefined || await page.locator('.mk-sparks').count() === 0, 'sparks for a lap that won nothing')
+      return Math.round(took)
+    }
+    step('the first')
+    await post(1)
+    const took = await says('Your first Rental lap at Harbour Loop')
+    step('a quicker one, cut short')
+    await post(2)
+    await page.touchscreen.tap(200, 300)
+    const cut = await says('0.188 s quicker than your best here')
+    expect(cut < took, `a touch does not end it: ${cut} of ${took} ms`)
+    expect((await page.evaluate(() => location.hash)) === '#/', 'the touch that ended it opened the lap')
+    step('a slower one')
+    await post(0)
+    await says('One more lap to learn from, 0.176 s off your best here', false)
+    step('one tap')
+    await bar.getByRole('button', { name: 'Story' }).click()
+    await bar.getByRole('button', { name: 'In your story' }).waitFor()
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => { const t = document.querySelector('article:has(.won-bar) .k-time').getBoundingClientRect(), b = document.querySelector('.k-toast')?.getBoundingClientRect(); return !!b && b.top >= t.bottom }), 'the line in passing is not there, or on the time')
+    await bar.getByRole('button', { name: 'Send' }).click()
+    await on('dialog', 'Send').waitFor()
+    return `${took} ms, cut short ${cut} ms`
+  } },
+  'lap-page-phone': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    // The lap's page in one screen (WEB-332), and all that was folded, by the keyboard.
+    await go('#/lap/s1')
+    const main = page.getByRole('main'), press = async (b) => { await b.focus(); await page.keyboard.press('Enter') }
+    await main.getByRole('button', { name: 'React', exact: true }).waitFor()
+    const at = await page.evaluate(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(); return { acts: b('.lp-acts').bottom, dock: b('#nav').top, drivers: [...document.querySelectorAll('.lp-main a[href^="#/u/"]')].filter((a) => a.getClientRects().length && /Apex Otter/.test(a.textContent)).length } })
+    expect(at.acts <= at.dock, `the actions end at ${at.acts}, the navigation begins at ${at.dock}`)
+    expect(at.drivers === 1, `the driver ${at.drivers} times`)
+    step('the emoji')
+    const react = main.getByRole('button', { name: 'React', exact: true })
+    expect(!(await page.locator('#lp-react').isVisible()), 'the emoji are not folded')
+    await press(react)
+    await page.locator('#lp-react').waitFor()
+    expect(await react.getAttribute('aria-expanded') === 'true', 'not said to be open')
+    step('the menu')
+    await press(main.getByRole('button', { name: 'More', exact: true }))
+    const menu = on('dialog', 'More')
+    await menu.getByRole('link', { name: 'Learn this lap' }).waitFor()
+    await press(menu.getByRole('button', { name: /^Beat this lap/ }))
+    await menu.getByRole('button', { name: 'Goal set' }).waitFor()
+    await press(menu.getByRole('button', { name: 'Mute, block or report' }))
+    await page.getByRole('dialog').getByText(/Report/).first().waitFor()
+    await page.keyboard.press('Escape')
+    await until(page, () => !document.querySelector('dialog:modal'), 'the sheet stays')
+    step('the telemetry')
+    await press(main.getByRole('button', { name: 'Open the telemetry' }))
+    await main.getByRole('button', { name: 'Brake', exact: true }).waitFor()
+    await until(page, () => document.activeElement?.textContent === 'Show less', 'the focus is lost')
+    await page.keyboard.press('Enter')
+    await until(page, () => document.activeElement?.getAttribute('aria-label') === 'Open the telemetry', 'the focus is lost on the way back')
+  } },
   'share-demo-to-feed': async ({ page, go, on, step }) => {
     await demo({ go, on })
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
@@ -1741,7 +1835,7 @@ const WALKS = {
     await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
-    await page.getByRole('article').filter({ hasText: words }).getByRole('button', { name: 'Send', exact: true }).click()
+    await page.getByRole('article').filter({ hasText: words }).getByRole('button', { name: 'Send', exact: true }).first().click()
     await on('button', 'Copy link').click()
     await page.getByText('Link copied. It opens in this browser only.').waitFor()
     step('as a file instead')
