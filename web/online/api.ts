@@ -2,7 +2,7 @@
 import { SocialError, type LapFiles, type SharedLap, type SocialApi } from '../src/social/contracts'
 import { tellGone } from '../src/social/gone'
 import { listen } from './live'
-import { onWho, setWho } from './seen'
+import { left, onWho } from './seen'
 import { ask } from './wire'
 
 /** After these another person reads, or the same one sees less: what the pages keep is asked for again. */
@@ -32,7 +32,7 @@ export const api = new Proxy({} as SocialApi, {
 })
 /** Nobody is signed in any more: the page begins anew, so that nothing it held of that person is left in it. It never answers. */
 export function clean(hash: string): Promise<never> {
-  setWho('')
+  left()
   location.hash = hash
   location.reload()
   return new Promise(() => {})

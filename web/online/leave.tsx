@@ -15,7 +15,7 @@ export async function save(handle: string): Promise<string> {
   return 'Saved to your downloads'
 }
 
-export function Close(props: { me: User; shut: () => void }) {
+export function Close(props: { me: User; shut: () => void; /** Staff had shut it. */ banned?: boolean }) {
   const [typed, write] = useState(''), [busy, set] = useState(false), [error, say] = useState<string | null>(null), [closed, over] = useState(false), { handle } = props.me
   const gone = useRef(false)
   gone.current = closed
@@ -34,6 +34,7 @@ export function Close(props: { me: User; shut: () => void }) {
   return (
     <form class="si si-end" onSubmit={(e) => void go(e)}>
       <p>Your laps, videos, comments, messages and stories go at once, for everybody. Nobody can bring them back.</p>
+      {props.banned ? <p class="k-meta">Your e-mail address opens no new account for 180 days. To know it again we keep a code made from it, not the address, and nothing else of you.</p> : null}
       <label>Type @{handle} to go on<input autofocus autocomplete="off" autocapitalize="none" spellcheck={false} value={typed} onInput={(e) => { write(e.currentTarget.value); say(null) }} /></label>
       {error ? <p class="si-err" role="alert">{error}</p> : null}
       <button type="submit" class="k-btn big wide danger" disabled={busy || typed.trim().replace(/^@/, '').toLowerCase() !== handle}>Close the account for good</button>
@@ -44,7 +45,7 @@ export function Close(props: { me: User; shut: () => void }) {
 /** Who has just shown that a shut account is theirs. */
 export function Shut(props: { user: User }) {
   const { user } = props, [closing, go] = useState(false), [busy, set] = useState(false), [said, say] = useState<string | null>(null), [error, wrong] = useState<string | null>(null)
-  if (closing) return <Close me={user} shut={() => void clean('#/')} />
+  if (closing) return <Close me={user} banned shut={() => void clean('#/')} />
   const take = async () => { set(true); wrong(null); try { say(await save(user.handle)) } catch (e) { wrong(lineOf(e)) } finally { set(false) } }
   return (
     <div class="si">

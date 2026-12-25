@@ -10,6 +10,8 @@ export interface Env {
   LIVE: DurableObjectNamespace<import('./live').Live>
   /** 'local' opens what only a developer may have (sign in by name, the mail's text on the screen). Anything else shuts it. */
   STAGE: string
+  /** What the addresses in `shut_out` are hashed with (domains/account/codes.ts): random, 32 characters or more, a secret. On this machine scripts/dev.mjs makes it. */
+  ADDRESS_KEY?: string
 }
 export interface Me { id: string; user: User; /** Staff may see reports and hide things. */ staff: boolean }
 

@@ -1,7 +1,8 @@
 // `npm run dev`: the page and its server at http://localhost:8787, all on this machine, no account. What it keeps is in .state/ (`--fresh` starts over).
 //   --no-build   the page as it was built last      --no-seed   nobody and nothing there      --port 8790   --state <folder>
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { serving } from './state.mjs'
 
@@ -15,6 +16,9 @@ if (!has('--no-build') || !existsSync(join(web, 'dist-online/index.html'))) run(
 run(wrangler, ['d1', 'migrations', 'apply', 'pacer', '--local', '--persist-to', state])
 if (fresh && !has('--no-seed')) { run(join(web, 'node_modules/.bin/tsx'), ['scripts/seed.ts', join(state, 'seed.sql')]); run(wrangler, ['d1', 'execute', 'pacer', '--local', '--persist-to', state, '--file', join(state, 'seed.sql')]) }
 serving(state, port)
-const p = spawn(wrangler, ['dev', '--ip', '127.0.0.1', '--port', port, '--persist-to', state, '--var', 'STAGE:local', '--show-interactive-dev-session=false', '--test-scheduled'], { cwd: here, env, stdio: 'inherit' })
+// The one secret (src/ctx.ts ADDRESS_KEY): made here, and kept with the database, whose hashes are of no use without it.
+const key = join(state, 'v3/address-key')
+if (!existsSync(key)) writeFileSync(key, randomBytes(32).toString('base64url'), { mode: 0o600 })
+const p = spawn(wrangler, ['dev', '--ip', '127.0.0.1', '--port', port, '--persist-to', state, '--var', 'STAGE:local', '--var', `ADDRESS_KEY:${readFileSync(key, 'utf8').trim()}`, '--show-interactive-dev-session=false', '--test-scheduled'], { cwd: here, env, stdio: 'inherit' })
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => p.kill(s))
 p.on('exit', (code) => process.exit(code ?? 0))

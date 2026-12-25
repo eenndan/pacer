@@ -136,4 +136,8 @@ ok('a comment nobody deleted is not brought back, nor told again', await other.f
 const inClub = async () => (await other.ask('more/circle/lapsAt', { club: club.id }).then((r) => JSON.stringify(r), () => '')).includes(laps.public.id), before = await inClub()
 await boss.ask('more/staff/hide', 'club', club.id, true)
 ok('the laps of a hidden club are not asked for by it', before && !(await inClub()))
+// ---- a track nobody named is not shown to others by a lap that was brought as one's own
+const nameless = await share(other, '', 'private', 9, { track: { name: `My track ${Date.now() % 1e9}` } }), widen = () => other.raw('social/setVisibility', nameless.id, 'followers'), first = await widen()
+await other.ask('social/renameTrack', nameless.track.id, `Named ${run}`)
+ok('a made-up name of a track is given a real one before others see a lap there', first.error?.code === 'invalid' && !(await widen()).error)
 done()

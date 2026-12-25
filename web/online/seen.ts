@@ -14,14 +14,16 @@ const read = (): string => { try { return localStorage.getItem(WHO) ?? '' } catc
 export const who = (): string => read()
 const turned = new Set<(id: string, was: string) => void>()
 export const onWho = (f: (id: string, was: string) => void): void => void turned.add(f)
-/** Drafts lie in the tab (sessionStorage), for whoever types there. Somebody else who signs in at the same tab does not get them; who signs in again does. */
-const LAST = 'pacer.online.last'
+/** Drafts lie in the tab (sessionStorage), for whoever types there. Signing out ends them, in every tab; where a session only ran out they wait for the same person, and somebody else
+ *  who signs in does not get them. */
+const LAST = 'pacer.online.last', LEFT = 'pacer.online.left'
+const drop = (): void => { try { for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacer.')) sessionStorage.removeItem(k) } catch { /* storage off: there are none */ } }
 function tabOf(id: string): void {
   if (!id) return
   try {
     const last = sessionStorage.getItem(LAST)
     if (last === id) return
-    if (last) for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacer.')) sessionStorage.removeItem(k)
+    if (last) drop()
     sessionStorage.setItem(LAST, id)
   } catch { /* storage off: there are no drafts */ }
 }
@@ -34,6 +36,13 @@ export function setWho(id: string): void {
   void clear()
   for (const f of turned) f(id, was)
 }
+/** Somebody signs out, or has closed their account. The other tabs hear it, and begin anew as this one does (api.ts `clean`). */
+export function left(): void {
+  drop()
+  try { localStorage.setItem(LEFT, String(Date.now())) } catch { /* storage off: they find out by themselves */ }
+  setWho('')
+}
+addEventListener('storage', (e) => { if (e.key !== LEFT) return; drop(); location.reload() })
 addEventListener('storage', (e) => { if (e.key !== WHO) return; tabOf(e.newValue ?? ''); for (const f of turned) f(e.newValue ?? '', e.oldValue ?? '') })
 
 export const clear = (): Promise<unknown> => shelf('answers', (s) => s.clear(), true).catch(() => {})

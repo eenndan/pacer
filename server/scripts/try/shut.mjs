@@ -38,6 +38,30 @@ const took = await back.ask(`${A}takeOut`)
 ok('everything may be taken out', took.account[0].handle === h[0] && took.laps.some((l) => l.id === lap.id))
 ok('and the account closed', await back.fails('invalid', `${A}close`, 'somebody') && (await back.raw(`${A}close`, h[0])).error === undefined && (await db(`SELECT COUNT(*) FROM users WHERE id = '${id}'`))[0][0] === 0 && (await db(`SELECT COUNT(*) FROM laps WHERE author_id = '${id}'`))[0][0] === 0 && !(await back.ask(`${A}state`)).shut)
 
+// ---- and no new one with the same address
+const rows = async () => (await db(`SELECT hash, ends_at FROM shut_out`)), hashes = await rows(), days = (Math.max(...hashes.map((x) => x[1])) - Date.now()) / 864e5
+const plain = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(mail)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+ok('of the address a keyed hash is left for 180 days, and nothing else', days > 179.9 && days <= 180 && !hashes.some(([x]) => x === plain) && (await db(`SELECT COUNT(*) FROM users WHERE email = '${mail}'`))[0][0] === 0 && (await db(`SELECT COUNT(*) FROM outbox WHERE to_email = '${mail}'`))[0][0] === 0)
+const no = async (who, what = 'sign-in') => { const of = await who.ask(`${A}sendCode`, mail, what), code = /\d{6}/.exec((await who.ask(`${A}outbox`, mail))[0].subject)[0], wrong = await who.raw(`${A}enterCode`, mail, code === '000000' ? '000001' : '000000', what, of); return [wrong.error?.code, (await who.raw(`${A}enterCode`, mail, code, what, of)).error?.code].join() }
+const anew = await as()
+ok('no new account with it, and only who has the code is told', await no(anew) === 'invalid,forbidden' && (await anew.ask('social/me')) === null && (await db(`SELECT COUNT(*) FROM users WHERE email = '${mail}'`))[0][0] === 0)
+ok('nor is it given to another account', await no(cat, 'email') === 'invalid,forbidden' && (await cat.ask(`${A}state`)).email === null)
+await db(`UPDATE shut_out SET ends_at = 1 WHERE ends_at = (SELECT MAX(ends_at) FROM shut_out)`)
+const later = await as(), of2 = await later.ask(`${A}sendCode`, mail)
+ok('when the time is over it opens one again', (await later.ask(`${A}enterCode`, mail, /\d{6}/.exec((await later.ask(`${A}outbox`, mail))[0].subject)[0], 'sign-in', of2)).fresh === true)
+await later.go('/__scheduled?cron=*'); await new Promise((r) => setTimeout(r, 1500))
+ok('and is forgotten', !(await rows()).some((x) => x[1] === 1))
+const his = await later.ask('social/me'); await later.ask(`${A}close`, his.handle)
+ok('who closes without having been shut out leaves nothing', (await rows()).length === hashes.length - 1)
+
+// ---- shut by two of staff at once, and let in again
+const eve = await as(`sh_eve_${run}`), boss2 = await as(`sh_boss2_${run}`), hers = await eve.ask('social/share', { track: { name: `Shut ${run}e` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
+await db(`UPDATE users SET staff = 1 WHERE handle = 'sh_boss2_${run}'`)
+await Promise.all([boss, boss2, boss, boss2].map((b) => b.ask('more/staff/ban', `sh_eve_${run}`)))
+const hid = await bob.fails('not-found', 'social/post', hers.id)
+await boss.ask('more/staff/ban', `sh_eve_${run}`, false)
+ok('shut by two at once and let in again, all of hers is back', hid && (await bob.ask('social/post', hers.id)).id === hers.id)
+
 // ---- a group that was left
 const [ann, dan] = await Promise.all(['ann', 'dan'].map((x) => as(`sh_${x}_${run}`))), g = await ann.ask(`${M}startThread`, [h[2], h[3], `sh_dan_${run}`]), inIt = async (who, t) => (await who.ask(`${M}threads`)).items.some((x) => x.id === t)
 const first = await ann.ask(`${M}send`, g.id, { text: 'one' })
