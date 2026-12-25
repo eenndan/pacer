@@ -9,7 +9,7 @@ import { CONDITIONS, CORNERS_MAX, VEHICLE_CLASSES, VISIBILITIES } from '../socia
 import { plainText } from '../social/outside'
 import { readTalk } from '../talk/clock'
 import type { Dump, Kept } from './store'
-import { CLUB_NOTE_MAX, DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
+import { CLUB_NOTE_MAX, DAY_WORDS_MAX, DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
 
 type Obj = Record<string, unknown>
 type Of = (v: unknown) => unknown
@@ -49,7 +49,7 @@ const answered: Of = (v) => { const o = v as Obj; return (o.talk === undefined) 
 /** WEB-282: a corner of the card for the next session, and what it measured on a recording (analysis/focus.ts). */
 const F = num(0, 1), flag = one(true, false), few = int(0, 1e6)
 const base = of({ cid: corner, direction: int(-1, 1), enter: F, exit: F, median: S, 'best?': S, iqr: S, n: few, of: few, fp: text(300, 1), date: or((v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) ? v : no()), null), startMs: num(0, 1e13), lapTotal: num(1, 1e5), rotation: int(-1, 1), verified: flag, degraded: flag })
-const picked: Of = (v) => { const c = of({ id, n: corner, left: flag, at, 'auto?': yes, 'words?': text(140, 1), 'pair?': of({ vs: id, own: id, apex: F, here: F }), 'base?': base })(v) as Obj; return c.pair || c.base ? c : no() }
+const picked: Of = (v) => { const c = of({ id, n: corner, left: flag, at, 'auto?': yes, 'words?': text(140, 1), 'tip?': text(140, 1), 'pair?': of({ vs: id, own: id, apex: F, here: F }), 'base?': base })(v) as Obj; return c.pair || c.base ? c : no() }
 export const SHAPES: Record<string, Of> = {
   'session-cards': (v) => { const c = of({ ...said, name: text(150, 1), 'trackId?': id, corners: list(picked, 3) })(v) as Obj; return (c.corners as unknown[]).length ? c : no() },
   analyses: talked(of({ ...said, a: id, b: id, title: text(TITLE_MAX, 1), text: text(NOTE_MAX), notes, visibility: one(...VISIBILITIES), 'answers?': id, 'editedAt?': at, 'talk?': any })),
@@ -69,6 +69,7 @@ export const SHAPES: Record<string, Of> = {
   duels: (v) => { const { drove, ...k } = of({ id, by: id, to: id, trackId: id, vehicleClass: one(...VEHICLE_CLASSES), 'conditions?': one(...CONDITIONS), format: one(...DUEL_FORMATS), days: one(...DUEL_DAYS), askedAt: at, 'answer?': of({ at, yes: one(true, false) }), 'drove?': int(0, 1000),
     'result?': of({ from: side, to: side, scores: score, starts: score, 'winner?': one('from', 'to', 'level'), 'corners?': of({ from: int(0, CORNERS_MAX), to: int(0, CORNERS_MAX), level: int(0, CORNERS_MAX) }) }) })(v) as Obj; return k.result && drove !== undefined ? { ...k, drove } : k },
   'duel-talk': of({ ...said, duelId: id, text: text(500, 1) }),
+  days: of({ ...said, trackId: id, from: at }), 'day-asks': of({ ...said, day: id, user: id }), 'day-laps': of({ ...said, day: id, lap: id, within: one(true, false) }), 'day-words': of({ ...said, day: id, text: text(DAY_WORDS_MAX, 1) }),
   'club-days': of({ ...said, club: id, day: (v) => (typeof v === 'string' && meetOf(v) ? id(v) : no()), 'title?': text(TITLE_MAX, 1) }), 'club-corners': of({ ...said, club: id, week: int(0, 1e5), track: id, vehicleClass: one(...VEHICLE_CLASSES), corner }),
   'club-notes': of({ ...said, club: id, track: id, vehicleClass: one(...VEHICLE_CLASSES), corner, text: text(CLUB_NOTE_MAX, 1) }), 'club-guests': of({ ...said, club: id, user: id }), 'club-covers': of({ ...said, track: id }),
   guesses: of({ id, by: id, week: int(0, 1e5), a: id, b: id, quicker: one('a', 'b'), corner: int(0, CORNERS_MAX) }),

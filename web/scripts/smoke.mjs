@@ -914,8 +914,16 @@ const WALKS = {
     await on('link', 'Your card, 2 of 3').click()
     step('the card')
     const words = page.getByRole('textbox', { name: 'C2 in your own words' })
-    await words.fill('Wait for the kart to turn')
-    await page.reload()
+    // Typed, and the page is left before it is drawn again: on a slow machine the words were lost so.
+    const again = page.waitForEvent('load')
+    await words.evaluate((el) => {
+      el.value = 'Wait for the kart to turn'
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+      document.dispatchEvent(new Event('visibilitychange'))
+      location.reload()
+    })
+    await again
     await words.waitFor()
     expect((await words.inputValue()) === 'Wait for the kart to turn', `the words after a reload: "${await words.inputValue()}"`)
     await page.getByRole('img', { name: 'Mika Marrow at the apex of C2' }).waitFor({ timeout: 40_000 })
@@ -1743,6 +1751,53 @@ const WALKS = {
     await on('dialog', 'Compare laps').getByRole('button', { name: /^Lap 7/ }).click()
     await until(page, () => [...document.querySelectorAll('video')].filter((v) => v.getClientRects().length && v.readyState >= 2).length === 2, 'the second film is not there')
   },
+  // SRV-41: a film from a camera without GPS beside it: by the clocks, by hand, kept, and only for the laps it has.
+  'logger-film': async ({ page, go, on, step }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pacer-film-')), log = join(dir, 'friday.vbo'), film = join(dir, 'helmet.mp4'), blank = join(dir, 'blank.mp4')
+    const make = (...a) => execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'src/demux/logger_synth.ts'), ...a], { stdio: 'pipe' })
+    const open = async (...files) => { await go('#/analyse'); await page.reload(); await page.locator('#file').setInputFiles(files) }
+    const row = (n) => page.locator('.laps tbody tr[id]').nth(n - 1).click({ position: { x: 20, y: 20 } })
+    const shows = (want, why) => until(page, (w) => (document.querySelector('.slot-video video') ? 'film' : document.querySelector('.slot-video [data-novideo]') ? 'drawn' : '') === w, why, want)
+    try {
+      make(log); make(film); make(blank, 'no')
+      step('by the clocks')
+      await open(log, film)
+      await on('button', 'Open analysis').click({ timeout: 40_000 })
+      await page.getByText('Lined up by the clocks, which may be seconds apart').waitFor()
+      await shows('film', 'no film beside the laps')
+      await row(3)
+      await plays(page)
+      step('by hand, 150 seconds off')
+      await on('button', 'Check the line-up').click()
+      const sheet = on('dialog', 'Line up the video'), bar = sheet.getByRole('slider', { name: 'Moment in the video' })
+      await sheet.getByText('All laps are in the video.').waitFor()
+      await bar.fill(String(Math.round(Number(await bar.inputValue())) - 100))
+      await sheet.getByText(/^Laps? \d( to \d)? (is|are) in the video\.$/).waitFor()
+      await sheet.getByRole('button', { name: 'This is the moment' }).click()
+      await row(8)
+      await shows('film', 'the last lap is not in the film')
+      await row(1)
+      await shows('drawn', 'a lap the film has not')
+      await page.getByText('The video does not have this lap').waitFor()
+      await row(8)
+      await plays(page)
+      step('kept')
+      await page.waitForTimeout(1500)
+      await open(log, film)
+      await on('button', 'Line up').click({ timeout: 40_000 })
+      await sheet.getByRole('button', { name: 'Remove video' }).click()
+      await on('button', 'Add video').waitFor()
+      await page.waitForTimeout(1500)
+      await until(page, async () => { const db = await new Promise((ok, no) => { const r = indexedDB.open('pacer'); r.onsuccess = () => ok(r.result); r.onerror = no }); return await new Promise((ok) => { const q = db.transaction('sessions').objectStore('sessions').getAll(); q.onsuccess = () => ok(q.result.some((r) => r.name === 'friday.vbo' && r.chapters.length === 1 && !r.film)) }) }, 'the film taken off is still in the record')
+      step('no stamp: asked')
+      await open(log, blank)
+      await sheet.waitFor({ timeout: 40_000 })
+      await sheet.getByText('No whole lap is in the video there.').or(sheet.getByText(/in the video\.$/)).waitFor()
+      await sheet.getByRole('button', { name: 'Close' }).click()
+      await on('button', 'Add video').waitFor()
+      await shows('drawn', 'a film that lies nowhere yet')
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  },
   // Another logger's file (WEB-285): laps with no video, one of them beside a sample driver's of the same track, and shared.
   'logger-file': async ({ page, go, on, step }) => {
     const dir = mkdtempSync(join(tmpdir(), 'pacer-logger-')), file = join(dir, 'friday.vbo')
@@ -2354,6 +2409,56 @@ const WALKS = {
     await at(2)
     await page.locator('#nav').getByRole('link', { name: 'Watch' }).tap()
     await at(1)
+  } },
+  /** The other hands of a phone (SRV-45): back by a swipe, a list pulled down, a picture held, two taps. */
+  'phone-gestures': { as: PHONE, walk: async ({ page, ctx, go, step }) => {
+    const c = await ctx.newCDPSession(page), say = (type, x, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
+    const finger = async (x, y, x2, y2) => {
+      await say('touchStart', x, y)
+      for (let i = 1; i <= 12; i++) { await say('touchMove', x + ((x2 - x) * i) / 12, y + ((y2 - y) * i) / 12); await page.waitForTimeout(14) }
+      await say('touchEnd')
+    }
+    const touches = () => until(page, () => performance.getEntriesByType('resource').some((e) => /\/touch-/.test(e.name)), 'the gestures are not there')
+    step('back by a swipe')
+    await go('#/explore')
+    await page.locator('main a.pt').nth(4).waitFor()
+    await page.evaluate(() => { location.hash = '#/lap/s1' })
+    await page.waitForFunction(() => document.querySelector('main h1')?.textContent && scrollY === 0 && document.querySelector('[data-lap-media]'))
+    await touches()
+    const words = await page.locator('main .soc-lap-head, main h1, main .lp-by').filter({ visible: true }).last().boundingBox()
+    await finger(60, words.y + words.height / 2, 90, words.y + words.height / 2)   // too short: nothing
+    await page.waitForTimeout(400)
+    expect(await page.evaluate(() => location.hash) === '#/lap/s1', 'a short swipe went back')
+    await finger(60, words.y + words.height / 2, 330, words.y + words.height / 2)
+    await until(page, () => location.hash === '#/explore', 'a swipe does not go back')
+    step('a list pulled down')
+    await page.locator('main a.pt').nth(4).waitFor()
+    await until(page, () => scrollY === 0 && !document.documentElement.classList.contains('to-lap'), 'Explore is not at its top')   // while a picture flies back no finger is heard
+    await page.evaluate(() => { document.querySelector('main h1').dataset.was = '1' })
+    await finger(190, 180, 190, 520)
+    await until(page, () => document.querySelector('main h1') && !document.querySelector('main h1[data-was]'), 'pulled down, Explore is not asked for again')
+    await until(page, () => !document.querySelector('.fngr.on'), 'the ring stays')
+    step('two taps like, one opens')
+    await go('#/')
+    await touches()
+    const card = page.locator('article.fd-post').first(), pic = card.locator('.fd-media .k-media-hit').first()
+    await pic.waitFor()
+    await page.waitForTimeout(800)
+    const b = await pic.boundingBox(), x = b.x + b.width / 2, y = b.y + Math.min(b.height / 2, 200)
+    await page.touchscreen.tap(x, y); await page.touchscreen.tap(x, y)
+    await until(page, () => document.querySelector('article.fd-post .fd-like')?.getAttribute('aria-pressed') === 'true', 'two taps do not like')
+    expect(await page.evaluate(() => !location.hash || location.hash === '#/'), 'two taps opened the lap')
+    step('a picture held')
+    await say('touchStart', x, y)
+    const sheet = page.locator('dialog[open]')
+    await sheet.waitFor()
+    await say('touchEnd')
+    await page.waitForTimeout(700)
+    expect(await sheet.count() === 1 && await page.evaluate(() => !location.hash || location.hash === '#/'), 'let go of, the menu closed or the lap opened')
+    await page.keyboard.press('Escape')
+    await sheet.waitFor({ state: 'detached' })
+    await page.touchscreen.tap(x, y)
+    await until(page, () => location.hash.startsWith('#/lap/'), 'one tap does not open the lap')
   } },
   /** Three people, each with a browser of their own (WEB-287): two laps go to a coach as files, and what the coach says of them comes back as one. */
   'three-people': async ({ person, step }) => {

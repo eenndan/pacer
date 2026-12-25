@@ -23,12 +23,13 @@ export function useSize(el: MutableRef<HTMLElement | null>): { w: number; h: num
   return s
 }
 
-const HOLD_MS = 400, TWICE_MS = 250, SLIP = 10
+/** `TWICE_MS`: from a finger let go to the next one down (kit/Media.tsx, SRV-45). */
+const HOLD_MS = 400, TWICE_MS = 200, SLIP = 10
 /** The picture's gestures: a tap, two of them, and a press held. Each has a button that does the same. */
 export function useTaps(does: { one: () => void; two: (x: number, y: number) => void; hold: (on: boolean) => void }) {
   const now = useRef(does)
   now.current = does
-  const s = useRef({ x: 0, y: 0, hold: 0, held: false, last: 0, timer: 0 }).current
+  const s = useRef({ x: 0, y: 0, hold: 0, held: false, two: false, timer: 0 }).current
   const end = () => {
     clearTimeout(s.hold)
     if (s.held) now.current.hold(false)
@@ -37,6 +38,9 @@ export function useTaps(does: { one: () => void; two: (x: number, y: number) => 
   return {
     onPointerDown: (e: PointerEvent) => {
       if (e.button) return
+      s.two = !!s.timer
+      clearTimeout(s.timer)
+      s.timer = 0
       s.x = e.clientX; s.y = e.clientY; s.held = false
       clearTimeout(s.hold)
       s.hold = window.setTimeout(() => { s.held = true; now.current.hold(true) }, HOLD_MS)
@@ -46,10 +50,8 @@ export function useTaps(does: { one: () => void; two: (x: number, y: number) => 
     onContextMenu: (e: Event) => { if (s.held) e.preventDefault() },
     onClick: (e: MouseEvent) => {
       if (s.held) { s.held = false; return }
-      clearTimeout(s.timer)
-      if (e.timeStamp - s.last < TWICE_MS + 50) { s.last = 0; return now.current.two(e.clientX, e.clientY) }
-      s.last = e.timeStamp
-      s.timer = window.setTimeout(() => now.current.one(), TWICE_MS)
+      if (s.two) { s.two = false; return now.current.two(e.clientX, e.clientY) }
+      s.timer = window.setTimeout(() => { s.timer = 0; now.current.one() }, TWICE_MS)
     },
   }
 }

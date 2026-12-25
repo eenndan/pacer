@@ -10,6 +10,7 @@ What it is and why: [docs/BACKEND-PLAN.md](../docs/BACKEND-PLAN.md). It runs on 
 - A copy of the state, database and files, while the server is stopped: `node scripts/keep.mjs save <folder>`, `restore <folder> [--over]`. It has everybody's e-mails and messages in it.
 - `npm run recover` proves that such a copy comes back (three minutes, a store and a server of its own): many people and films lost and restored, the server struck down in the
   middle of an upload, a deletion and a migration, and a database and files of two different days.
+- `npm run films`: what becomes of films nobody looks at (`src/domains/laps/films.ts`), on a server of its own where it is set; it is off otherwise (docs/DEPLOY.md, section 5).
 - How it is doing: `#/staff?health`, for staff alone: errors by kind and question, slow questions, storage, videos on their way, the clean-up, the last backup. The figures are
   counts in our own tables (`src/health.ts`), kept 14 days; neither they nor the log have a person, an address or a file's name in them (`src/log.ts`).
 - Outside this machine it answers 503 to everything until the conditions of a release are there (`src/ready.ts`); `npm run conditions` tries each, with a server of its own; `npm run texts` tries signing in where the terms, the privacy text and a least age are set.

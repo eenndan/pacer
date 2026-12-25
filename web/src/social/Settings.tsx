@@ -1,5 +1,6 @@
 // Me > Settings (WEB-216): how it looks and counts, who sees what (Privacy.tsx), what is kept here and how to take it along, and the one
 // place that says in full that everything stays in this browser and that the others are samples.
+import { wholeOf } from '../store/sessions'
 import { useEffect, useState } from 'preact/hooks'
 import { hasMph } from '../analysis/mph'
 import { Cues, SmallVideo } from '../app/Cues'
@@ -28,7 +29,7 @@ function reread(): void {
   if (!U.mph || !s?.stats?.perLap?.[0] || hasMph(s) || !files?.length) return
   const busy = () => !!document.querySelector('[data-export=running]')
   if (busy()) return void setTimeout(reread, 1000)
-  Promise.all(files.map((f) => f.file.slice(0, 1).arrayBuffer())).then(() => import('../app/boot')).then((m) => { if (U.mph && store.get().session === s && !busy()) void m.reboot(files) })
+  Promise.all(files.map((f) => f.file.slice(0, 1).arrayBuffer())).then(() => import('../app/boot')).then((m) => { if (U.mph && store.get().session === s && !busy()) void m.reboot(wholeOf(files)) })
     .catch((e) => console.warn('[units] not read again:', e))
 }
 /** Chosen on another device of theirs (SRV-18, online/mine.ts). */

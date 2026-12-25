@@ -1,0 +1,6 @@
+/* What to try at a corner, under the films (SRV-43). */
+.ti { display: grid; gap: var(--s2); }
+.ti header { display: flex; align-items: center; gap: var(--s2); } .ti h2 { flex: none; margin: 0; font-size: 20px; line-height: 28px; font-weight: 800; letter-spacing: -.02em; }
+.ti header > span:not([class]) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--fg-2); } .ti header > .k-delta { margin-left: auto; flex: none; }
+.ti p { margin: 0; font-size: 17px; line-height: 23px; font-weight: 600; } .ti .k-btn { justify-self: start; min-height: 48px; }
+@media (max-width: 767px) { .ti .k-btn { justify-self: stretch; justify-content: center; } }

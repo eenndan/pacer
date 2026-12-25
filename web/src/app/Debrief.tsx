@@ -26,6 +26,7 @@ import { phone, showTab, toSteadier } from './panels'
 import { plainWhy } from './plain'
 import { goToCorner, rowsOf, topOf } from './WhereBody'
 import { openWhere } from './WhereTime'
+import type { Tried, Worked as WorkedView } from './Worked'
 
 
 /** One best to say, never more than was measured: closer than 0.07 s two times are level. */
@@ -96,9 +97,16 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   const files = useStore((x) => x.files), [next, setNext] = useState<Next | null>(null), [filmless, noFilm] = useState(false), [more, setMore] = useState(false), now = useRef<(() => number | null) | null>(null)
   useEffect(() => {
     let live = true
-    const t = setTimeout(() => void nextOf(best.n).catch((e): Next => { console.warn('[debrief]', e); return { film: null, rival: null } }).then((n) => { if (live) setNext(n) }), 60)
+    const t = setTimeout(() => void nextOf(best.n, first?.[0] ?? null).catch((e): Next => { console.warn('[debrief]', e); return { film: null, rival: null } }).then((n) => { if (live) setNext(n) }), 60)
     return () => { live = false; clearTimeout(t) }
   }, [s, best, files])
+  // Whether what was tried since the last recording here did anything (SRV-43).
+  const [worked, setWorked] = useState<{ all: Tried[]; View: typeof WorkedView } | null>(null)
+  useEffect(() => {
+    let live = true
+    if (!demo) void import('./Worked').then(async (m) => { const all = await m.triedOf(s, () => live); if (live) setWorked(all.length ? { all, View: m.Worked } : null) }).catch((e) => console.warn('[debrief]', e))
+    return () => { live = false }
+  }, [s, demo])
   const film = files.length > 0 && !filmless && (!next || !!next.film)
   const canvas = useRef<HTMLCanvasElement>(null), rings = useRef<HTMLDivElement>(null), art = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -159,6 +167,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         {level ? <p class="db-why">{level}{steady ? <> <button type="button" class="db-steady" onClick={() => close(toSteadier)}>Steadier times</button></> : null}</p> : null}
         {weak ? <p class="db-weak">{weak}</p> : null}
         {s.track.provisional ? <p class="db-weak db-line">Pacer guessed the start line. <button type="button" onClick={line}>Check it</button></p> : null}
+        {worked ? <worked.View all={worked.all} close={close} /> : null}
         {first ? (
           <section class="db-find" aria-label="Where to start">
             <p class="db-say"><b>C{first[0]}</b> costs you <b class="loss">{first[1].replace('+', '')}</b> a lap against your {toSecond(first[3]) ? 'second-quickest pass' : 'best lap'}.</p>
@@ -167,11 +176,11 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
             {bar ? <PhaseBar of={bar} said /> : null}
           </section>
         ) : s.coaching?.empty ? <p class="db-why">{s.coaching.empty.title}</p> : null}
-        <Focus session={s} of={look} top={topOf(s)} />
+        <Focus session={s} of={look} top={topOf(s)} told={worked ? new Set(worked.all.flatMap((x) => x.c.base?.enter ?? [])) : undefined} />
         {missed ? <p class="db-weak db-missed">{missed}</p> : null}
         <div class="db-acts">
           {!next ? <button type="button" class="go wait" disabled>&nbsp;</button>
-            : next.rival ? <button type="button" class="go" onClick={() => close(() => (location.hash = next.rival!.href))}><span>Compare with {next.rival.name}</span><small>{next.rival.byS.toFixed(3)} s quicker here{next.rival.sample ? ' · Sample' : ''}</small></button>
+            : next.rival ? <button type="button" class="go" onClick={() => close(() => (location.hash = next.rival!.href))}><span>{next.rival.at ? `See ${next.rival.name} in C${next.rival.at.n}` : `Compare with ${next.rival.name}`}</span><small>{next.rival.at ? `${next.rival.at.byS.toFixed(2)} s quicker there than your best lap` : `${next.rival.byS.toFixed(3)} s quicker here`}{next.rival.sample ? ' · Sample' : ''}</small></button>
             : demo ? <button type="button" class="go" onClick={() => close(openWhere)}>See where the time is</button>
             : <button type="button" class="go" onClick={send}><span>Send my lap to a friend</span><small>They send theirs back, and you compare</small></button>}
           {demo && next && !next.rival ? null : <button type="button" onClick={() => close(openWhere)}>Where the time is</button>}

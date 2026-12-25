@@ -190,9 +190,8 @@ function vboReader(): Reader {
       if (!at) refuse(section === 'data' ? 'it has no samples in it' : header.length ? 'it is cut short before its first sample' : 'it is not a VBO file: it has no list of columns');
       const r = table.rows('VBO', true, unitSaid, day, true, best ? { laps: [], best, dp: 2 } : null);
       // Some programs leave the point out of the minutes: Racelogic's page has them × 100 000.
-      let most = 0;
-      for (const v of r.lat) most = Math.max(most, Math.abs(v));
-      if (most > 90) for (let i = 0; i < r.lat.length; i++) { r.lat[i]! /= 1e5; r.lon[i]! /= 1e5 }
+      // By most of its rows: one damaged number is no reason.
+      if (r.lat.map(Math.abs).sort()[r.lat.length >> 1]! > 90) for (let i = 0; i < r.lat.length; i++) { r.lat[i]! /= 1e5; r.lon[i]! /= 1e5 }
       return r;
     },
   };
@@ -251,7 +250,7 @@ function timeOf(s: string, how: Clock): number {
     const z = m[7] && !/^z$/i.test(m[7]) ? (m[7][0] === '-' ? -1 : 1) * (60 * +m[7].slice(1, 3) + +m[7].slice(-2)) : 0;
     return Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!) / 1000 + numberOf(m[6]) - 60 * z;
   }
-  if (how === 'day') { const m = HMS.exec(v); return m && +m[2]! < 60 ? 3600 * +(m[1] ?? 0) + 60 * +m[2]! + numberOf(m[3]) : NaN }
+  if (how === 'day') { const m = HMS.exec(v); return m && (m[1] === undefined || +m[2]! < 60) ? 3600 * +(m[1] ?? 0) + 60 * +m[2]! + numberOf(m[3]) : NaN }
   const n = numberOf(v);
   return how === 'ms' || how === 'epoch-ms' ? n / 1000 : n;
 }
@@ -277,7 +276,7 @@ const AIM = /^\W*(date|time|beacon markers|segment times)\b/i, MAX_LAPS = 2000;
 
 function csvReader(): Reader {
   const table = new Table();
-  let lines = 0, sep = ',', at: Record<CsvKey, number> | null = null, units: Record<string, string> = {}, cells = 0, how: Clock | null = null, unit = 1, high = 1, unitSaid = false, extra = 0, seen = 0;
+  let lines = 0, sep = ',', at: Record<CsvKey, number> | null = null, units: Record<string, string> = {}, cells = 0, how: Clock | null = null, unit = 1, high = 1, unitSaid = false, extra = 0, seen = 0, zoned = true;
   /** Of columns by one name (RaceChrono has a speed of the GPS, and one worked out): all of them until the row that says where each is from. */
   let twins: Partial<Record<CsvKey, number[]>> = {}, missing = '';
   /** What is said above the table; where its column of laps changes. */
@@ -316,6 +315,7 @@ function csvReader(): Reader {
   };
   const start = (f: string[]): void => {
     how = clockIn(f[at!.time]!, units.time ?? '');
+    zoned = !!DATE.exec(f[at!.time]!.trim())?.[7];
     const said = unitOf(units.speed ?? '');
     unitSaid = said !== null;
     unit = said ?? 1;
@@ -363,6 +363,8 @@ function csvReader(): Reader {
       if (!at) refuse(missing ? `it has no ${missing} in it` : 'it has no table with latitude, longitude, speed and time');
       const since = how === 'epoch' || how === 'epoch-ms' || how === 'date';
       const begun = since || how === 'day' ? null : startOf(above.date?.join(', '), above.time?.[0]);
+      // A date with no zone is the clock's on a wall, as AiM's is: read by this browser's.
+      if (how === 'date' && !zoned && table.t.n) { const at = 1000 * table.t.a[0]!, d = new Date(at); return table.rows('CSV', false, unitSaid, new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()).getTime() - at, false, own()) }
       return table.rows('CSV', how === 'day', unitSaid, since ? 0 : begun, since, own());
     },
   };
@@ -413,28 +415,40 @@ const HZ = 10, AS_IT_IS = [8, 20.5] as const, SLOWEST_HZ = 0.8;
 const HOLE = 1.5;
 /** A kart does not stand where it was while it moves: an instrument's rows between two fixes repeat the last. */
 const MOVES = 2;
+/** m/s no kart and no car goes. Until the unit is settled a figure may be of km/h. */
+const FASTEST = 150;
 
 interface Clean { t: Float64Array; lat: Float64Array; lon: Float64Array; speed: Float64Array; alt: Float64Array; heading: Float64Array }
-/** In time order, each fix once: no place at 0, 0, no time twice, no row that only repeats the last. */
-function tidy(r: Rows): Clean {
+const only = (c: Clean, keep: readonly number[]): Clean => { const pick = (a: Float64Array): Float64Array => Float64Array.from(keep, (i) => a[i]!); return { t: pick(c.t), lat: pick(c.lat), lon: pick(c.lon), speed: pick(c.speed), alt: pick(c.alt), heading: pick(c.heading) } };
+/** In time order, each fix once: no place at 0, 0, no time twice, no row that only repeats the last. `set`: its clock was put to another time as it ran. */
+function tidy(r: Rows): Clean & { set: boolean } {
   const n = r.t.length, t = r.t, keep: number[] = [], at = new Float64Array(n);
-  let add = 0, back = 0, last = -Infinity;
+  let add = 0, back = 0, last = -Infinity, set = false;
+  /** The kart goes on from row `k` to `i` as it did from `j` to `k`, as far, the same way and as fast, and the clock says that much more or less time went by, and goes on
+   *  from there: the clock was set. Unmended, the lap it falls into is wrong by that much, or quicker than any (SRV-52). */
+  const wasSet = (j: number, k: number, i: number, v: number): boolean => {
+    const s = at[k]! - at[j]!, on = t[i + 1]! - t[i]!, near = (a: number, b: number, by: number) => a < by * b && b < by * a;
+    if (!(s > 0 && s <= 0.5) || !(Math.abs(v - at[k]! - s) > 0.25) || !(on > 0 && on < 1.5 * s + 0.001) || !(r.speed[j]! > MOVES && r.speed[k]! > MOVES) || !near(r.speed[i]!, r.speed[k]!, 1.15)) return false;
+    const c = Math.cos(r.lat[k]! * RAD), x0 = (r.lon[k]! - r.lon[j]!) * c, y0 = r.lat[k]! - r.lat[j]!, x = (r.lon[i]! - r.lon[k]!) * c, y = r.lat[i]! - r.lat[k]!, a = Math.hypot(x0, y0), b = Math.hypot(x, y);
+    return near(a, b, 1.4) && x * x0 + y * y0 > 0.9 * a * b;
+  };
   for (let i = 0; i < n; i++) {
     let v = t[i]! + add;
     if (r.clock && last - v > DAY_S / 2) { add += DAY_S; v += DAY_S }
+    // A time that leaps and comes back is one damaged row; so is one that leaps at the very end.
+    if (v - last > 1 && Number.isFinite(last)) { const next = i + 1 < n ? t[i + 1]! + add : -Infinity; if (next < v && (next > last || i + 1 === n)) { back++; continue } }
+    const k0 = keep[keep.length - 1], j0 = keep[keep.length - 2];
+    if (j0 !== undefined && wasSet(j0, k0!, i, v)) { const by = 2 * at[k0!]! - at[j0]! - v; add += by; v += by; set = true }
     at[i] = v;
-    // A time that leaps and comes back is one damaged row.
-    if (i + 1 < n && v - last > 1 && Number.isFinite(last)) { const next = t[i + 1]! + add; if (next < v && next > last) { back++; continue } }
     if (v <= last) { if (v < last) back++; continue }
     const la = r.lat[i]!, lo = r.lon[i]!, k = keep[keep.length - 1];
-    if (!(Math.abs(la) <= 90 && Math.abs(lo) <= 180) || (la === 0 && lo === 0) || !(r.speed[i]! >= 0 && r.speed[i]! < 150)) continue
+    if (!(Math.abs(la) <= 90 && Math.abs(lo) <= 180) || (la === 0 && lo === 0) || !(r.speed[i]! >= 0 && r.speed[i]! < FASTEST / KMH)) continue;
     last = v;
     if (k !== undefined && r.speed[i]! > MOVES && la === r.lat[k] && lo === r.lon[k]) continue;
     keep.push(i);
   }
   if (back > Math.max(5, 0.05 * n)) refuse('its clock runs backwards again and again. Export the whole session, not lap by lap');
-  const pick = (a: Float64Array): Float64Array => Float64Array.from(keep, (i) => a[i]!);
-  return { t: pick(at), lat: pick(r.lat), lon: pick(r.lon), speed: pick(r.speed), alt: pick(r.alt), heading: pick(r.heading) };
+  return { ...only({ ...r, t: at }, keep), set };
 }
 
 /** Of the steps on which the kart moves: how much further it went than its speed says, and which way its longitudes run against its heading. */
@@ -525,7 +539,8 @@ export type LoggerTelemetry = RawTelemetry & { video: []; speed3d: Float64Array;
 
 export function telemetryOf(r: Rows): LoggerTelemetry {
   if (r.t.length < MIN_ROWS || r.bad > r.t.length) refuse(r.bad > r.t.length ? 'most of its lines cannot be read' : 'it has too few positions to time a lap');
-  const c = tidy(r), n0 = c.t.length;
+  const { set, ...tidied } = tidy(r), n0 = tidied.t.length;
+  let c: Clean = tidied;
   // A place is worked out with its height: one no road has (millimetres, or nonsense) would make a lap longer.
   c.alt = c.alt.map((v) => (v > -500 && v < 9000 ? v : NaN));
   if (n0 < MIN_ROWS) refuse('it has too few positions to time a lap');
@@ -535,6 +550,7 @@ export function telemetryOf(r: Rows): LoggerTelemetry {
   const period = medianOf(steps);
   if (1 / period < SLOWEST_HZ) refuse('it has less than one position a second, too few to time a lap');
   settle(r, c);
+  if (c.speed.some((v) => v >= FASTEST)) c = only(c, Array.from(c.speed.keys()).filter((i) => c.speed[i]! < FASTEST));
   const e = evened(c, period), n = e.t.length, from = e.t[0]!, t = e.t.map((v) => v - from);
   if (n < MIN_ROWS) refuse('it has too few positions to time a lap');
   const none = !Number.isFinite(medianOf([...e.alt].filter(Number.isFinite)));
@@ -544,12 +560,13 @@ export function telemetryOf(r: Rows): LoggerTelemetry {
   // A day before there were such files, or one nobody has seen yet, is none: the laps stand without it.
   const first = r.day === null ? NaN : r.day + 1000 * from, gpsMs = first > Date.UTC(1990, 0) && first < Date.UTC(2100, 0) ? e.t.map((v) => r.day! + 1000 * v) : undefined;
   // The same clock over the same midnight.
+  // Where its clock was set there is no telling which times of its other rows are of before.
   const g = { across: r.g.across, t: r.g.t.map((v) => (r.clock && v < from - DAY_S / 2 ? v + DAY_S : v) - from) };
-  const own = r.own && { ...r.own, laps: r.own.laps.map(([a, b, s]): [number, number, number] => { const day = r.clock && a < from - DAY_S / 2 ? DAY_S : 0; return [a + day - from, b + (r.clock && b < from - DAY_S / 2 ? DAY_S : 0) - from, s] }) };
+  const own = r.own && !set && { ...r.own, laps: r.own.laps.map(([a, b, s]): [number, number, number] => { const day = r.clock && a < from - DAY_S / 2 ? DAY_S : 0; return [a + day - from, b + (r.clock && b < from - DAY_S / 2 ? DAY_S : 0) - from, s] }) };
   return {
     t, mediaT: t.slice(), lat: e.lat, lon: e.lon, alt, speed: e.speed, speed3d: e.speed.slice(), ...(gpsMs ? { gpsMs } : {}),
     dop: new Float32Array(n).fill(-1), fix: new Uint8Array(n).fill(255), chapterFirstIdx: Uint32Array.of(0), chapterMediaStartS: Float64Array.of(0), chapterDurationS: Float64Array.of(t[n - 1]!),
-    camera: '', gps: 'GPS9', video: [], logger: { format: r.format, hz: Math.round(10 / period) / 10, ...(gpsMs && r.utc ? { at: gpsMs[0]! } : {}), ...(r.derived ? { derived: true } : {}), ...(own ? { own } : {}) }, ...(g.t.length > 100 ? { loggerG: g } : {}),
+    camera: '', gps: 'GPS9', video: [], logger: { format: r.format, hz: Math.round(10 / period) / 10, ...(gpsMs && r.utc ? { at: gpsMs[0]! } : {}), ...(r.derived ? { derived: true } : {}), ...(own ? { own } : {}) }, ...(g.t.length > 100 && !set ? { loggerG: g } : {}),
   };
 }
 

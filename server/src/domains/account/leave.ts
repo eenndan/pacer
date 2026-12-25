@@ -45,6 +45,10 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['messages', sql`SELECT * FROM messages WHERE by_id = ${me}`],
     ['duels', sql`SELECT * FROM duels WHERE from_id = ${me} OR to_id = ${me}`],
     ['duelWords', sql`SELECT * FROM duel_words WHERE by_id = ${me}`],
+    ['days', sql`SELECT d.id, d.track_id, d.on_date, d.from_at, d.made_by = ${me} AS made_by_me, p.asked_at, p.in_at, p.no_at FROM day_people p JOIN days d ON d.id = p.day_id WHERE p.user_id = ${me}`],
+    ['dayLaps', sql`SELECT x.day_id, x.lap_id, x.within FROM day_laps x JOIN laps l ON l.id = x.lap_id WHERE l.author_id = ${me}`],
+    ['dayWords', sql`SELECT * FROM day_words WHERE by_id = ${me}`],
+    ['dayLinks', sql`SELECT day_id, ends_at FROM day_links WHERE by_id = ${me}`],
     ['reviewRequests', sql`SELECT * FROM review_asks WHERE by_id = ${me}`],
     ['reviewsAskedOfMe', sql`SELECT ask_id, user_id FROM review_people WHERE user_id = ${me}`],
     ['reviews', sql`SELECT * FROM reviews WHERE by_id = ${me}`],
@@ -56,6 +60,7 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['guesses', sql`SELECT day, quicker, corner, at FROM guesses WHERE user_id = ${me}`],
     ['activity', sql`SELECT id, kind, who_id, ${handle('who_id')} AS handle, at, data FROM news WHERE user_id = ${me}`],
     ['records', sql`SELECT c, id, v, at FROM kept WHERE user_id = ${me}`],
+    ['films', sql`SELECT f.lap_id, f.seen_at, f.keep, f.less, f.small FROM films f JOIN laps l ON l.id = f.lap_id WHERE l.author_id = ${me}`],
     ['files', sql`SELECT '/media/' || key AS address, size, type, at, used_by FROM blobs WHERE user_id = ${me}`],
   ]
   async function* text(): AsyncGenerator<string> {
@@ -101,7 +106,7 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
   const me = need(c), id = me.id
   if (typeof typed !== 'string' || typed.trim().replace(/^@/, '').toLowerCase() !== me.user.handle) throw no(`Type @${me.user.handle} to close the account.`)
   const own = (await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} OR kept_by = ${id} ORDER BY created_at DESC`)).map((r) => r.id), boards = await firsts(c, id)
-  const near = (await c.all<{ id: string }>(sql`SELECT by_id AS id FROM ties WHERE kind = 'follow' AND to_id = ${id} UNION SELECT p.user_id FROM thread_people p WHERE p.thread_id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) LIMIT 200`)).map((r) => r.id).filter((x) => x !== id)
+  const near = (await c.all<{ id: string }>(sql`SELECT by_id AS id FROM ties WHERE kind = 'follow' AND to_id = ${id} UNION SELECT p.user_id FROM thread_people p WHERE p.thread_id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) UNION SELECT p.user_id FROM day_people p WHERE p.in_at IS NOT NULL AND p.day_id IN (SELECT day_id FROM day_people WHERE user_id = ${id}) LIMIT 200`)).map((r) => r.id).filter((x) => x !== id)
   const email = (await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${id}`))?.email, hash = email ? await outOf(c, email) : ''
   const laps = list(own), comments = sql`(SELECT id FROM comments WHERE author_id = ${id})`, analyses = sql`(SELECT id FROM analyses WHERE author_id = ${id})`
   const marked = (what: string): Sql => sql`(SELECT of_id FROM marks WHERE what = ${what} AND by_id = ${id})`
@@ -136,6 +141,6 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
     sql`DELETE FROM outbox WHERE to_email = (SELECT email FROM users WHERE id = ${id})`,
     sql`DELETE FROM users WHERE id = ${id}`,
   ])
-  tell(c, near, { names: ['messages', 'stories', 'activity', 'duels', 'reviews', 'analyses'], ...(own.length ? { gone: { all: own.slice(0, 2000) } } : {}) })
+  tell(c, near, { names: ['messages', 'stories', 'activity', 'duels', 'days', 'reviews', 'analyses'], ...(own.length ? { gone: { all: own.slice(0, 2000) } } : {}) })
   c.later(c.env.LIVE.get(c.env.LIVE.idFromName(id)).end())
 }

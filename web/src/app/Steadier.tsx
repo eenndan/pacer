@@ -10,6 +10,7 @@ import { wanderLevel } from '../analysis/wander'
 import type { Session } from '../contracts'
 import { filmId, halfOf, keepHalf, saveFilm, saveSteadier, storedFilm, storedSteadier } from '../store/sessions'
 import type { Begun, Way } from '../video/film'
+import { settle, unsettled } from './steadyNow'
 import { secs } from './asGood'
 import { about, lapTime } from './format'
 import { store, useStore } from './store'
@@ -29,13 +30,13 @@ function show(s: Session): void {
   const n = to.laps.some((l) => l.n === st.selectedLapN && l.valid) ? st.selectedLapN : to.summary.fastestN
   store.set({ view, selectedLapN: n, refLapN: null, cross: false, at: null, lapOrder: undefined })
 }
-const keep = async (s: Session): Promise<void> => { const { demo, files } = store.get(); if (!demo) await saveSteadier(s, files).then(() => s.film && saveFilm(s, files)).catch((e) => console.warn('[steadier] not saved:', e)) }
+const save = async (s: Session): Promise<void> => { const { demo, files } = store.get(); if (!demo) await saveSteadier(s, files).then(() => s.film && saveFilm(s, files)).catch((e) => console.warn('[steadier] not saved:', e)) }
 /** One is on, or none. */
 function pick(s: Session, by: 'film' | 'steady' | null): Promise<void> {
   s.steadier = by === 'steady'
   if (s.film) s.film.on = by === 'film'
   show(s)
-  return keep(s)
+  return save(s)
 }
 
 // ---- the film being read
@@ -54,7 +55,7 @@ async function start(s: Session, half: Begun | null): Promise<void> {
   say()
   try {
     await keepHalf<Begun>({ of: id, refs: half?.refs ?? [], curves: half?.curves ?? [] })     // from now on a reload goes on
-    const [{ film }, steady] = await Promise.all([import('../video/film'), s.steady !== undefined ? s.steady : import('./Sectors').then((m) => m.steadied(s))])
+    const [{ film }, steady] = await Promise.all([import('../video/film'), unsettled(s) ? settle(s).then((ok) => (ok ? s.steady : undefined)) : s.steady !== undefined ? s.steady : import('./Sectors').then((m) => m.steadied(s))])
     if (!mine() || !now!.stop) return
     if (steady === undefined || gone(now!)) { now = null; return say() }
     const passes = passesOf(s, steady), of = filmOf(s)
@@ -149,15 +150,7 @@ function Drift({ session: s }: { session: Session }) {
     let live = true
     const ready = async (): Promise<void> => {
       if (s.steadier === undefined && !store.get().demo) s.steadier = (await storedSteadier(s, store.get().files)) || undefined
-      if (s.steady === undefined) {
-        const is = await (await import('./Sectors')).steadied(s)
-        if (is === undefined || store.get().session !== s) return
-        s.steady = is
-        keep(s)
-        if (is && !store.get().demo) await import('../store/pbs').then((m) => m.updateOpen(s)).catch((e) => console.warn('[pb] not brought up to date:', e))
-        if (store.get().session !== s) return
-        store.set({ late: (store.get().late ?? 0) + 1 })   // how far GPS wanders is known better now
-      }
+      if (unsettled(s) && (!(await settle(s)) || store.get().session !== s)) return
       if (!live) return
       if (s.steadier) show(s)
       again((n) => n + 1)

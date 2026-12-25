@@ -54,6 +54,8 @@ async function post(p, words, nth) {
   for (let i = 0; i < 600; i++) { m = (await p.ask('social/post', lap.id)).media; if (m?.state === 'ready' || m?.state === 'failed') break; await p.page.waitForTimeout(1000) }
   const mb = m?.video ? await p.page.evaluate(async (u) => { const r = await fetch(u, { headers: { Range: 'bytes=0-0' } }); return +(r.headers.get('content-range') ?? '/0').split('/')[1] / 1e6 }, typeof m.video === 'string' ? m.video : m.video.src ?? m.video.url ?? '') .catch(() => NaN) : 0
   ok(`${words}: ${lap.lapTimeS.toFixed(3)} s, its film ${m?.state}${m?.line ? ` (${m.line})` : ''} after ${secs(t)}, ${mb.toFixed(1)} MB`, m?.state === 'ready')
+  const small = m?.video?.small
+  ok(`with a small one beside it${small ? `: ${small.width} wide, ${(small.bytes / 1e6).toFixed(1)} MB` : ''}`, !!small && small.bytes < m.video.bytes / 2)
   return lap
 }
 let at = 'start'

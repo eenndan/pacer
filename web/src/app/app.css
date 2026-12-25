@@ -168,6 +168,8 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   min-width: var(--tap); padding: 0; font-size: var(--t-s); background: transparent; border: 0; border-radius: 99px; }
 .player-btn:hover { background: var(--p2); }
 .player-btn svg { width: 20px; height: 20px; fill: currentColor; }
+.film-chip { position: absolute; z-index: 3; left: 12px; top: 12px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 99px; background: #000a; color: #fff; font-size: 13px; font-weight: 650; cursor: pointer; } .film-chip:hover { background: #000d; } @media (pointer: coarse) { .film-chip::after { content: ""; position: absolute; inset: -4px 0; } }
+.slot-video.fs .film-chip, [data-mini] .film-chip { display: none; }
 .player-note { font-size: var(--t-xs); color: var(--dim); }
 .player-clock { margin-left: auto; padding-right: var(--s2); font-size: var(--t-l); font-weight: 650;
   font-variant-numeric: tabular-nums; }
@@ -246,7 +248,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   :where(#app) .head { flex-wrap: nowrap; gap: 6px; padding: 8px 10px 8px 16px; min-height: 60px; } .head-where, .head-of, .head-facts { display: none; } .head-line { display: block; font-size: 12.5px; line-height: 16px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .head-best { position: relative; flex: 1 1 0; min-width: 0; } .head-best:has(.debrief-btn) .head-line { visibility: hidden; }
   /* WEB-289: the way back to the debrief is the time itself. */
-  .head-of:has(.debrief-btn) { display: contents; } .head-of:has(.debrief-btn) > :not(.debrief-btn) { display: none; }
+  .head-of.has-debrief { display: contents; } .head-of.has-debrief > :not(.debrief-btn) { display: none; }
   .head-of > button.chip.debrief-btn { position: absolute; inset: -6px 0; justify-content: flex-start; align-items: flex-start; height: auto; padding: 6px 0 0; border-radius: 8px; background: none; color: var(--flame-t, var(--acc)); font-size: 13px; line-height: 16px; } .head-time { font-size: 28px; line-height: 30px; }
   .head-acts { margin: 0; gap: 4px; } .head-acts .act { width: 44px; padding: 0; justify-content: center; } .head-acts .act > span, .head-acts > .act.round.find { display: none; }
   .notice { padding: 8px 16px; }

@@ -897,6 +897,43 @@ const cases = {
     }
   },
 
+  // SRV-45. An app on a phone is only come back to, never opened: after a while away it is the new version's, but for a page something is typed on.
+  async 'sw-app-comes-back'() {
+    const own = await deployed(), page = await newPage(own.url)
+    try {
+      // Away for so many minutes: hidden, the clock put on, there again.
+      const away = (min) => page.evaluate((min) => {
+        const now = Date.now, hide = (on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')) }
+        hide(true)
+        Date.now = () => now() + min * 60_000
+        hide(false)
+      }, min)
+      const same = () => page.evaluate(() => window.__same === true)
+      await page.goto(own.url + '#/search')
+      await own.kept(page)
+      await page.waitForSelector('main input[type=search]')
+      await page.evaluate(() => { window.__same = true })
+      await away(20)
+      await page.waitForTimeout(500)
+      expect(await same(), 'with no new version the page was opened anew')
+      await own.deploy(page, 1)
+      await page.fill('main input[type=search]', 'half a wor')
+      await away(40)
+      await page.waitForTimeout(500)
+      expect(await same() && await page.inputValue('main input[type=search]') === 'half a wor', 'what was typed went with the old version')
+      await page.fill('main input[type=search]', '')
+      await away(1)
+      await page.waitForTimeout(500)
+      expect(await same(), 'opened anew after a minute away')
+      await away(19)
+      await page.waitForFunction(() => window.__same !== true && document.querySelector('main input[type=search]'), null, { timeout: 45000 }).catch(() => { throw new Error('after a while away the page is still the old version') })
+      return 'kept while something was typed and after a minute away, opened anew after nineteen'
+    } finally {
+      await page.context().close()
+      own.server.kill()
+    }
+  },
+
   // WEB-187. A tab closed while a new version waits for its moment (WEB-174): the version is there at the next visit all the same, whole.
   async 'sw-closed-while-waiting'() {
     const own = await deployed(), page = await newPage(own.url), context = page.context()
@@ -1258,6 +1295,12 @@ const cases = {
         expect(got.laps === 8 && !got.error, `not its eight laps: ${JSON.stringify(got)}`)
         await page.getByText(/^No video: another logger's/).waitFor({ timeout: 5000 })
         expect(!(await page.locator('.session video').count()), 'a video element for a file with none')
+      })
+      await step('a GoPro that knows no place, and a log beside it', async () => {
+        const got = await dropped(page, () => drop(page, [...still(), vbo]))
+        expect(got.laps === 8 && !got.error, `not the log's eight laps: ${JSON.stringify(got)}`)
+        await page.locator('.lu, .session video').first().waitFor({ timeout: 10000 })   // its film: placed, or asked about
+        if (await page.locator('.lu').count()) await page.getByRole('button', { name: 'Close' }).click()
       })
       await step('cut short', async () => {
         const got = await dropped(page, () => drop(page, [cut]))

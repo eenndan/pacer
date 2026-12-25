@@ -16,17 +16,17 @@ for (const [kind, phone] of [['good', false], ['poor', true], ['dull', true], ['
   page.setDefaultTimeout(60_000)
   page.on('pageerror', (e) => errors.push(`${name} ${e.message}`))
   page.on('console', (m) => { if (m.type() === 'error' || /\[film\]/.test(m.text())) errors.push(`${name} ${m.text().slice(0, 200)}`) })
-  const open = async () => {
+  const open = async (again = false) => {
     await page.goto(`${BASE}/#/analyse`)
     await page.locator('input[type=file]').first().setInputFiles(files)
-    const first = page.getByRole('button', { name: 'Open analysis' }), laps = phone ? page.getByRole('tab', { name: 'Laps' }) : page.locator('.laps')
-    await first.or(laps).first().waitFor()     // its first page comes once
-    if (await first.count()) await first.click()
+    const first = page.getByRole('button', { name: 'Open analysis' }), laps = page.getByRole('tab', { name: 'Laps' })
+    if (again) await laps.waitFor()
+    await first.waitFor({ timeout: again ? 4000 : 60_000 }).then(() => first.click(), () => {})      // a recording's first page comes once
     if (phone) await laps.click()
   }
   const btn = (n) => page.getByRole('button', { name: n, exact: true }), shot = async (n) => { await page.locator('.steadier').last().scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({ path: `${shots}/${name}-${n}.png` }) }
   /** What is kept with the recording. */
-  const kept = () => page.evaluate(() => new Promise((res) => { const q = indexedDB.open('pacer'); q.onsuccess = () => { const t = q.result.transaction(['sessions', 'cache']), a = t.objectStore('sessions').getAll(), h = t.objectStore('cache').get('~film'); t.oncomplete = () => { q.result.close(); res({ film: a.result[0]?.film, half: h.result && { stopped: !!h.result.stopped, n: h.result.curves.length } }) } } }))
+  const kept = () => page.evaluate(() => new Promise((res) => { const q = indexedDB.open('pacer'); q.onsuccess = () => { const t = q.result.transaction(['sessions', 'cache']), a = t.objectStore('sessions').getAll(), h = t.objectStore('cache').get('~film'); t.oncomplete = () => { q.result.close(); res({ film: a.result[0]?.byFilm, half: h.result && { stopped: !!h.result.stopped, n: h.result.curves.length } }) } } }))
   try {
     await open()
     await btn('Start').waitFor()
@@ -46,13 +46,13 @@ for (const [kind, phone] of [['good', false], ['poor', true], ['dull', true], ['
       await btn('Stop').click()
       await btn('Go on').waitFor()
       await shot('stopped')
-      await page.reload(); await open()
+      await page.reload(); await open(true)
       await btn('Go on').waitFor()
       ok(`${name}: stopped is stopped, after a reload too`, (await kept()).half?.stopped)
       await btn('Go on').click(); await btn('Stop').waitFor()
       let half
       while (!(half = (await kept()).half?.n)) await page.waitForTimeout(30)
-      await page.reload(); await open()
+      await page.reload(); await open(true)
       await page.locator('.steadier progress, .steadier [role=switch]').first().waitFor()
       ok(`${name}: it goes on by itself after a reload (${half} passes were known)`, !(await btn('Start').count()))
     }
@@ -82,7 +82,7 @@ for (const [kind, phone] of [['good', false], ['poor', true], ['dull', true], ['
       await sw.click()
       ok(`${name}: on again`, (await page.locator('.mark.by-film').count()) > 0 && (await page.locator('.steadier [aria-checked=true]').count()) === 1)
       await page.waitForTimeout(500)
-      await page.reload(); await open()
+      await page.reload(); await open(true)
       await page.locator('.mark.by-film').first().waitFor()
       ok(`${name}: kept, on, after a reload, and not read again`, !(await page.locator('.steadier progress').count()))
       if (phone) { await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(300); await page.screenshot({ path: `${shots}/${name}-top.png` }) }

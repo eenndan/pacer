@@ -123,3 +123,5 @@ body.home, body.social { overscroll-behavior-y: contain; }   /* the browser's ow
 @media (min-width: 1700px) { .fd { grid-template-columns: 680px 380px; column-gap: 64px; } .fd-media .k-media { height: min(850px, 100dvh - 200px); } .fd-beat { height: 360px; } }
 @media (max-width: 767px) { .fd-media { border-radius: 0; } }
 @media (prefers-reduced-motion: reduce) { .fd-like.pop.on::after, .fd-follow.on { animation: none; } .fd-beat > img { transition: none; } }
+/* A picture that is held (touch.ts) is not the browser's to select or to save. */
+@media (pointer: coarse) { .fd-media { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } }
