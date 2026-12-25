@@ -80,4 +80,4 @@ export const filmed = (c: Ctx, id: string, clip: boolean, small?: { key: string;
 })
 /** The data of a 'notice' about a film (news.ts), and how its driver reads it. */
 export interface FilmNotice { film: Less; lap: string; /** So long nobody had looked. */ days: number; /** When it is put away. */ at: number }
-export const filmNoticeOf = (d: FilmNotice): string => `Nobody has watched the video of this lap for ${d.days} days. From ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(d.at)} only ${d.film === 'small' ? 'a small version' : 'its cover'} stays here. Watch it once or press Keep on its page, and it all stays.`
+export const filmNoticeOf = (d: FilmNotice): string => `Nobody has watched the video of this lap for ${d.days} days. From ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(d.at)} only ${d.film === 'small' ? 'a small version' : 'its cover'} stays here. Watch it once or press Keep the video on its page, and it all stays.`

@@ -108,8 +108,7 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
   |---|---|---|---|
   | none | 4 Mb/s, kept for good | | about $665 |
   | **bitrate** (`CLIP_BITS_PER_PIXEL` in `web/src/export/export.worker.ts`) | 0.145, 4 Mb/s at 720p30 | 3 Mb/s, or half | about $505, or $350. Looked at below |
-  | **how long an unseen clip is kept** | for good | 90 days since last seen | about $165 at the least, more by what is still watched |
-  | both | | | about $90 at the least |
+  | **how long an unseen clip is kept** | for good | see "Films nobody looks at" below | about $210 to $340 at the least, more by what is still watched |
 
   **How a lower bitrate looks** (SRV-31: 12 s of a real kart film, 4K60 made 720p30, by Chrome's own H.264 on a Mac; the figure is XPSNR, brightness):
 
@@ -121,7 +120,37 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
   same look for less: HEVC at 2 is no better (26.3), software H.264 worse (24.1), a key frame every 2 s gains 0.1, and 1024 or 960 wide is level at the same rate. So it stays at 4;
   3 would be the one to take if money decides. A lap of 47 s is 26 MB now.
 
-  These two do the most. The second has to be built: nothing records when a clip was last seen, and R2's own rules go by age alone. The lap itself would stay, with its map and figures.
+  **A film in two sizes** (SRV-44). Beside the large one goes a small one, 640x360 at 0.9 Mb/s with the same sound: about a quarter more to keep, so about $175 more a month than the table above
+  has in that year ($840 instead of $665 with nothing else set). Only a browser can make it: the page that sends a film makes it of the finished clip, frame for frame, before both go up; where
+  that fails the large one goes alone. Laps shared before have none. A phone plays the small one in lists, in Watch and in stories, and so does any screen whose line would not carry the
+  large one; a lap's own page has the large one (`web/online/fit.ts`). How it looks (12 s of a real kart film, XPSNR brightness against 720p30, small ones drawn up to it; 4 Mb/s gives 26.6 here):
+
+  | Mb/s | 0.5 | 0.7 | 0.9 | 1.2 | 1.5 |
+  |---|---|---|---|---|---|
+  | 640x360, dB | 21.4 | 22.2 | 22.6 | 23.1 | 23.4 |
+  | 854x480, dB | 21.4 | 22.0 | 22.6 | 23.2 | 23.6 |
+
+  Below 1 Mb/s more points give nothing. At 0.9 a dashboard's figures can no longer be read when it is drawn large; the kart, the line and the kerbs can.
+
+  MEASURED_HERE
+
+  **Films nobody looks at** (SRV-44, `server/src/domains/laps/films.ts`): **the owner decides; it is off.** Two settings beside the others in `wrangler.jsonc`, in days without a view, 30 at the least:
+  `FILMS_SMALL_AFTER`, after which only the small film stays, and `FILMS_COVER_AFTER`, after which only the cover does. Its driver is told in Activity and on the lap two weeks before; one
+  view by anybody, or "Keep the video", and it stays. Afterwards the lap says to its driver alone what happened, and "Make the video again" makes it from the recording, if they still have it.
+  Records, laps in a highlight, laps their driver keeps, and laps that came in with a file are never touched, nor is a lap itself. *Estimates*, 10,000 drivers after a year, films alone, if
+  nothing old is ever watched (what is watched comes on top):
+
+  | `FILMS_SMALL_AFTER` | `FILMS_COVER_AFTER` | kept | a month | and after that year |
+  |---|---|---|---|---|
+  | not set | not set | 45 TB | about $840 | $70 more every month |
+  | 90 | not set | 18 TB | about $340 | $15 more every month |
+  | 30 | not set | 12 TB | about $230 | $15 more every month |
+  | 30 | 365 | 12 TB | about $230 | stays there |
+  | not set | 90 | 11 TB | about $210 | stays there |
+
+  The fourth is the one to take if money decides: nobody loses a film they still look at, and the cost stops growing. To say so in the terms before the first driver is easier than after. When a film
+  was last seen is written once a day at most, per lap and without by whom, also while nothing is set, so the rule can start with what is known. `npm run films` in server/ proves the rules.
+
   Length saves as much as bitrate, but a clip is one lap, and half a lap is little use. What a driver may keep (`ALL_MAX` in `server/src/media.ts`, 5 GB) is the ceiling: full, $925;
   with 1 GB, about 30 laps, at most $185.
 - **D1's 10 GB would be reached**: a lap is about 5 KB of trace, about 7 KB with its indexes, news and comments (measured on 50,000 invented laps, SRV-17), so 1.2 million laps a year at 10,000 drivers is

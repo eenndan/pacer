@@ -79,7 +79,7 @@ export const WORDS = [
   // The lap's own page is for looking closely: small only where the line would not carry the other. Its driver is told what became of a film put away, and can have it back.
   ['social/LapVideo.tsx', "import { useFilm } from '../video/reels'", "import { useFilm } from '../video/reels'\nimport { fit } from '../../online/fit'\nimport { Less } from '../../online/less'"],
   ['social/LapVideo.tsx', 'src = useFilm(video.url, el)', 'src = useFilm(fit(video, true), el)'],
-  ['social/LapVideo.tsx', 'export function LapVideo(props:', 'export function LapVideo(props: Parameters<typeof Film>[0]) { return <><Film {...props} />{props.isMine && props.post.media?.less ? <Less post={props.post} /> : null}</> }\nfunction Film(props:'],
+  ['social/LapVideo.tsx', 'export function LapVideo(props:', 'export function LapVideo(props: Parameters<typeof Film>[0]) { return <><Film {...props} />{props.isMine && (props.post.media?.less || props.post.media?.leaves) ? <Less post={props.post} /> : null}</> }\nfunction Film(props:'],
   // ---- there are only people here
   ['social/Explore.tsx', '<p class="ex-note"><span class="k-chip tag">Sample drivers</span></p>', ''],
   ['social/Search.tsx', 'Suggested for you <span class="k-chip tag">Sample drivers</span>', 'Suggested for you'],
