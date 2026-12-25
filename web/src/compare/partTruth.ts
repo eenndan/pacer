@@ -11,7 +11,7 @@ import type { LapTelemetry, Track } from '../social/contracts'
 import { telemetryOfLap } from '../social/fromSession'
 import { makeTrace } from '../social/maths'
 import { lineOf } from './align'
-import { type Class, classes, judged, placed } from './sameEdges'
+import { type Class, classes, judged, placed, usual as usualOf } from './sameEdges'
 import { clockOf } from './level'
 import { type Circuit, type Driven, type Driver, type Leg, type Receiver, circuitOf, dice, driveOf, placeAt, recorded, seedOf, timeAt } from './truth'
 import { SLOW_MS } from './types'
@@ -92,7 +92,7 @@ const DRY = { conditions: 'dry' } as Parameters<typeof judged>[3][string]
 export interface Change { truth: number; shares: number | null; edges: number | null; found: number | null; lost: Unplaced; o: Outcome; /** What the shares had told. */ was: Outcome; /** What is told, for a true change of so many seconds, with this step. */ kind: Class; says: (trueS: number, step: number) => number }
 export async function changes(a: Rec, b: Rec): Promise<{ all: Change[]; /** The two found another number of corners. */ apart: boolean }> {
   const items = picksOf(a), theirs = picksOf(b), out = await since(a, b, items), at = placed(a.s, b.s, items), { length } = a.drive.circuit
-  const shares = samples(b.s, items.map((i) => [i.enter, i.exit])), edges = samples(b.s, at.map((v) => (typeof v === 'string' ? [0, 0] : v)))
+  const shares = samples(b.s, items.map((i) => [i.enter, i.exit])), edges = usualOf(a.s, b.s, items)
   const what = classes(a.s, b.s), was = verdict(items, ctxOf(b.s, 1), shares, { rec0: DRY, rec1: DRY }, '2026-03-01').outcomes
   const clean = (r: Rec) => r.s.laps.filter((l) => l.valid && l.clean), lapAt = (r: Rec, t: number) => Math.round((placeAt(r.drive, t) - 170) / length) * length   // the metres driven before this lap
   // Where the kart truly was at the first session's edges, by the clocks of its laps: the middle one of them all is the place.
@@ -103,12 +103,12 @@ export async function changes(a: Rec, b: Rec): Promise<{ all: Change[]; /** The 
   const usual = (r: Rec, p: number, q: number) => { const v = clean(r).map((l) => { const o = lapAt(r, l.startT); return timeAt(r.drive, o + q) - timeAt(r.drive, o + p) }).sort((x, y) => x - y), k = v.length >> 1; return v.length % 2 ? v[k]! : (v[k - 1]! + v[k]!) / 2 }
   return { apart: items.length !== theirs.length, all: items.map((i, k): Change => {
     const p = gate(i.enter), q = gate(i.exit), own = theirs.find((x) => x.cid === i.cid), by = (m: number | undefined) => (m === undefined ? null : m - i.median)
-    const truth = usual(b, p, q) - usual(a, p, q), now = edges[k]
+    const truth = usual(b, p, q) - usual(a, p, q), { then, now } = edges[k]!, on = typeof at[k] !== 'string' && !!then && !!now
     const says = (trueS: number, step: number): number => {
-      if (!now || typeof at[k] === 'string') return 0
-      const o = verdict([i], ctxOf(b.s, 1), [{ ...now, median: now.median - truth + trueS }], { rec0: DRY, rec1: DRY }, '2026-03-01', true, [{ levelS: step }]).outcomes[0]!
+      if (!on) return 0
+      const o = verdict([{ ...i, ...then }], ctxOf(b.s, 1), [{ ...now, median: now.median - truth + trueS }], { rec0: DRY, rec1: DRY }, '2026-03-01', true, [{ levelS: step, oneLength: true }]).outcomes[0]!
       return o.kind === 'improved' ? -1 : o.kind === 'slower' ? 1 : 0
     }
-    return { says, kind: typeof at[k] === 'string' ? { slow: false, clock: 0 } : what([i.enter, i.exit], at[k]), truth, shares: by(shares[k]?.median), edges: typeof at[k] === 'string' ? null : by(edges[k]?.median), found: by(own?.median), lost: typeof at[k] === 'string' ? at[k] as Unplaced : '', o: out[k]!, was: was[k]! }
+    return { says, kind: typeof at[k] === 'string' ? { slow: false, clock: 0 } : what([i.enter, i.exit], at[k]), truth, shares: by(shares[k]?.median), edges: on ? now.median - then.median : null, found: by(own?.median), lost: typeof at[k] === 'string' ? at[k] as Unplaced : '', o: out[k]!, was: was[k]! }
   }) }
 }

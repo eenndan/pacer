@@ -415,7 +415,7 @@ All laps asked but no pace taken out: 56 and 6 at clock 0, 35 of them mostly the
 
 **The fault.** The next-session card and the focus corners keep a corner as shares of the best lap it was picked on. A later session was timed between the same shares of *its* best lap (as the desktop does). Two best laps are not equally long place for place, so the edges lay metres off, and time was told as gained or lost that nobody gained or lost.
 
-**Now** (`sameEdges.ts`): the earlier best lap is laid on today's by place, as two laps in Compare, and today's laps are timed between the edges found there. The figure of the earlier session stays what it was. Nothing new is stored, so older cards are measured this way too, while the earlier recording is kept whole. No figure, and a reason, where: that recording is gone or was timed anew, the laps do not lie on one another, the start line is more than 10 m away, or an edge has no match.
+**Now** (`sameEdges.ts`): the earlier best lap is the line, and every clean lap of both sessions is laid on it by itself, as two laps in Compare, and timed between the earlier edges (WEB-325, below). Nothing new is stored, so older cards are measured this way too, while the earlier recording is kept whole. No figure, and a reason, where: that recording is gone or was timed anew, the laps do not lie on one another, the start line is more than 10 m away, or an edge has no match.
 
 **Measured** (`npm run check -- truth`; 3 tracks, 3 receivers, 108 pairs of sessions of synthetic drivers, 627 corners; the change of the usual pass, shown less true, ms):
 
@@ -445,3 +445,9 @@ The limits of two single laps (§9.2) were measured too and are wider than is ne
 The limits were set on 600 pairs of sessions that held these 108. On 210 pairs of other seeds, two poor receivers of five among them (1,092 corners): unchanged but told 202 → 54; missed of 2,184: 635 → 1,277, 106 → 335, 32 → 108.
 
 **Not covered.** Synthetic drivers and noise only. About half of all changes of 0.1 s are not told.
+
+**Every lap on one line, and the length of a lap (WEB-325).** At first today's laps were matched to today's best lap, and the earlier figure was the one kept with the corner. Both are the analysis's own, which finds a lap at an edge only within 3 m to the side of its best lap: on a real recording with poor GPS that was at times 3 laps of 9, and their middle one is not the driver's usual pass. Compare's reach has been 10 m since WEB-262, for the same reason. So both usual passes are now measured anew, by Compare's matching, and the card shows the earlier one as measured so.
+
+And a session was refused as another layout where its best lap was more than 2 % longer or shorter. One lap's length is off by up to 4 % where GPS is poor. The limit is the same, but it is the middle clean lap of each session that is asked.
+
+On synthetic truth, before → now: the 108 pairs above, worst 185 → 158 ms (29 / 78 → 28 / 77), told the wrong way with the limits between sessions 1 of 198, unchanged but told 21 of 605; the poorest GPS (noise 14, 20 laps a session, 105 corners): half within 65 → 31 ms, 90 % 135 → 98, worst 188 → 137, refused for the length 15 → 0. `check -- truth` holds it, and that a chicane of 5 % more road is still refused. The real recording: docs/WEB-REPORT.md.

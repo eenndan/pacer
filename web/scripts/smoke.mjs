@@ -388,7 +388,11 @@ const WALKS = {
   },
   // Four laps in one file (WEB-284): the friend, in another browser, sees four passes of a corner.
   'friend-several-laps': async ({ page, ctx, go, on, step }) => {
+    // Compare gives the demo's film four seconds (storeLaps.ts): later than that, on a slow machine, both laps go without it for good and the sheet
+    // rightly says "3 more of your laps" (WEB-327).
+    const film = page.waitForResponse(/\/demo-[^/]*\.mp4$/, { timeout: 60_000 }).then((r) => r.finished())
     await demo({ go, on })
+    await film
     await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
     step('the file')
     await on('button', 'Send to a friend').click()
