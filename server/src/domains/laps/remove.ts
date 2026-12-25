@@ -26,6 +26,8 @@ function without(ids: readonly string[]): Sql[] {
     sql`DELETE FROM reactions WHERE of_id IN (SELECT 'comment:' || id FROM comments WHERE lap_id IN ${laps})`,
     sql`DELETE FROM reactions WHERE (of_id, by_id) IN (SELECT r.of_id, r.by_id FROM json_each(${JSON.stringify(ids)}) j CROSS JOIN reactions r ON r.of_id >= 'place:' || j.value || ':' AND r.of_id < 'place:' || j.value || ';')`,
     unsayLap(ids),
+    // These outlive the lap: a goal keeps its time, a request its question.
+    sql`UPDATE goals SET lap_id = NULL WHERE lap_id IN ${laps}`, sql`UPDATE review_asks SET vs_id = NULL WHERE vs_id IN ${laps}`,
     sql`DELETE FROM laps WHERE id IN ${laps}`,
   ]
 }
