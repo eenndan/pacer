@@ -51,6 +51,7 @@ const part = (n: number, step = 1): Track => { const k = Array.from({ length: Ma
 const few = ((p) => ({ ...p, t: p.t.map((v) => v - p.t[0]!) }))(part(600)), vbo = vboOf(few), rc = raceChronoOf(few);
 /** The demo's data rows changed one by one. */
 const rows = (text: string, f: (c: string[], i: number) => string[] | null, sep = ' ') => { const l = lines(text), from = l.indexOf('[data]') + 1; return [...l.slice(0, from), ...l.slice(from).flatMap((x, i) => { if (!x) return [x]; const c = f(x.split(sep), i); return c ? [c.join(sep)] : [] })].join('\r\n') };
+const mss = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, '0')}`;
 const near = (a: ArrayLike<number>, b: ArrayLike<number>, by: number, what: string) => { must(a.length === b.length, `${what}: ${a.length}, not ${b.length}`); for (let i = 0; i < a.length; i++) if (!(Math.abs(a[i]! - b[i]!) <= by)) throw new Error(`${what} ${i}: ${a[i]}, not ${b[i]}`) };
 const is = (r: RawTelemetry, w: Track = few) => { near(r.lat, w.lat, 2e-7, 'latitude'); near(r.lon, w.lon, 2e-7, 'longitude'); near(r.speed, w.speed, 0.002, 'speed'); near(r.t, w.t.map((v) => v - w.t[0]!), 0.0011, 'time') };
 
@@ -208,6 +209,24 @@ const cases: Record<string, () => Promise<unknown> | unknown> = {
     same(await read(rows(all, (c, i) => (i % 89 ? c : ['#', '##', 'no', ...c.slice(3)]))), 60, 'damaged:');
     same(await read(rows(all, (c, i) => (i % 101 === 50 ? [c[0]!, '235959.000', ...c.slice(2)] : c))), 60, 'a time that leaps:');
     same(await read(rows(all, (c, i) => (i < 40 ? ['000', c[1]!, '+00000.00000', '+00000.00000', ...c.slice(4)] : c))), 5, 'before its fix:');
+  },
+  // SRV-52: each of these lost laps, or timed one wrong, and said nothing.
+  async 'a clock that is set as it runs, one damaged number, fast cars, minutes past the hour, dates with no zone'() {
+    const as = (f: (t: number, i: number) => string, w: Track = truth, k = 1, head = 'speed (m/s)') => [`time,lat,lon,${head}`, ...Array.from(w.t, (t, i) => [f(t, i), w.lat[i]!.toFixed(7), w.lon[i]!.toFixed(7), (k * w.speed[i]!).toFixed(3)].join(',')), ''].join('\n');
+    for (const by of [1, -1, 0.35, 30, 3600, -3600, 86_400]) same(await read(as((t, i) => (5000 + t + (i > N / 3 ? by : 0)).toFixed(3)), 'a.csv'), 5, `set by ${by} s:`);
+    // The kart does not go on there as it did: that much time went by.
+    const gap = await read(as((t, i) => (i > N / 3 ? t + 1 : t).toFixed(3), { ...truth, lat: truth.lat.map((v, i) => (i > N / 3 ? v + 2e-4 : v)) }), 'a.csv');
+    must(Math.abs(gap.t.at(-1)! - (truth.t[N - 1]! - truth.t[0]! + 1)) < 0.002, 'a real gap is closed');
+    const at = lines(vboOf(truth)), k = at.indexOf('[data]') + 900;
+    at[k] = at[k]!.replace(/([+-]\d+)\.(\d+)/, '$1$2');
+    same(await read(at.join('\r\n')), 5, 'one latitude without its point:');
+    same(await read(as((t, i) => (i === N - 1 ? '9000000' : t.toFixed(3))), 'a.csv'), 5, 'the last time damaged:');
+    const fast: Track = { ...truth, t: truth.t.map((t) => t / 2.6), speed: truth.speed.map((v) => 2.6 * v) }, secs = (t: number) => t.toFixed(3), said = await read(as(secs, fast), 'a.csv');
+    is(await read(as(secs, fast, 3.6, 'speed'), 'a.csv'), { t: said.t, lat: said.lat, lon: said.lon, alt: said.alt, speed: said.speed });
+    same(await read(as((t) => mss(3300 + t)), 'a.csv'), 5, '61:02.5:');
+    const wall = await read(plainOf(few).replace(/Z,/g, ','), 'a.csv');
+    is(wall);
+    must(wall.gpsMs![0] === new Date(2026, 11, 24, 10).getTime() && wall.logger!.at === undefined, `a date with no zone is ${new Date(wall.gpsMs![0]!)}`);
   },
   async 'cut short in its last line, which is not half read'() {
     const r = await read(vbo.slice(0, vbo.length - 14));
