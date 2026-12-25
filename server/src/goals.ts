@@ -14,9 +14,10 @@ interface Row { id: string; track_id: string; vehicle_class: VehicleClass; targe
 export async function goalsOf(c: Ctx, id?: string): Promise<Goal[]> {
   if (!c.who) return []
   const here = sql`l.track_id = g.track_id AND l.vehicle_class = g.vehicle_class`
+  // The plus keeps SQLite from going through everybody's laps by their date: one's own there are few.
   const rows = await c.all<Row>(sql`SELECT g.id, g.track_id, g.vehicle_class, g.target_s, g.set_at, (SELECT l.id FROM laps l WHERE l.id = g.lap_id AND ${here}) AS lap_id,
     (SELECT l.id FROM laps l WHERE ${here} AND ${ownLaps(c)} ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1) AS best,
-    (SELECT l.id FROM laps l WHERE ${here} AND ${ownLaps(c)} AND l.created_at >= g.set_at AND l.lap_time_s < g.target_s ORDER BY l.created_at, l.id LIMIT 1) AS did,
+    (SELECT l.id FROM laps l WHERE ${here} AND ${ownLaps(c)} AND +l.created_at >= g.set_at AND l.lap_time_s < g.target_s ORDER BY +l.created_at, l.id LIMIT 1) AS did,
     (SELECT l.id FROM laps l WHERE ${here} AND ${ranksFor(c)} AND l.author_id <> ${c.who} AND ${unmuted(c, sql`l.author_id`)} AND l.lap_time_s < g.target_s ORDER BY l.lap_time_s DESC, l.created_at, l.id LIMIT 1) AS quicker
     FROM goals g WHERE ${and(sql`g.user_id = ${c.who}`, id !== undefined && sql`g.id = ${id}`)}`)
   if (!rows.length) return []
