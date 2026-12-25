@@ -8,7 +8,7 @@ import { telemetryOfLap, traceOfLap } from '../social/fromSession'
 import { analyzeDetailed } from './index'
 import { median } from './np'
 import { openMsOf } from './open'
-import { rowOf } from '../store/pbs'
+import { knownBetter, type PbRecord, type PbRow, rowOf } from '../store/pbs'
 import { wanderLevel } from './wander'
 
 let failed = 0, held = 0
@@ -50,6 +50,23 @@ async function main(): Promise<void> {
     holds(traceOfLap(s, l)?.openMs === as && telemetryOfLap(s, l)?.openMs === as, `${roamM} m: with the lap`)
     const row = rowOf({ ...s, track: { ...s.track, name: 'Bowl', provisional: false } })
     holds(!!row && row.openMs === as, `${roamM} m: with the best`)
+  }
+  // SRV-38: a best kept before the drift was known gets the better figure and nothing else; nobody else's row does.
+  {
+    const c = circuitOf(Object.values(TRACKS)[0]!), on: Receiver = { ...GOOD, roamM: 4 }
+    // The figure is told in tenths: of a few recordings the first whose best is told of otherwise once the drift is known.
+    const [was, me] = [3, 4, 5, 6, 7, 8].map((k): [PbRow, PbRow] => {
+      const { session: made, analysis } = analyzeDetailed(recorded(driveOf(c, k, { pace: 1, brake: 1, lineM: 1, swingM: 1.5 }, 20), k, on), core, { key: 'GX0001', name: '', bytes: 0 }, { gpsLagS: on.lagS, deferG: true, tracks: [seedOf(c)] })
+      const s = { ...made, track: { ...made.track, name: 'Bowl', provisional: false } }, before = rowOf(s)!
+      s.steady = analysis.steady()
+      return [before, rowOf(s)!]
+    }).find(([a, b]) => a.openMs && b.openMs && a.openMs !== b.openMs)!
+    const others: PbRow[] = [{ ...was, key: 'GX0002' }, { ...was, startMs: was.startMs + 3600e3 }, { ...was, timeS: was.timeS + 0.1 }, { ...was, files: ['GX010009.MP4', 'GX020009.MP4'] }]
+    const prior: PbRecord = { track: 'Bowl', timeS: was.timeS, date: 5, sessionId: 'mine', rows: [others[0]!, was, ...others.slice(1)] }, now = knownBetter(prior, me)
+    holds(JSON.stringify(now) === JSON.stringify({ ...prior, rows: [others[0], { ...was, openMs: me.openMs }, ...others.slice(1)] }), `a best kept before the drift: ${JSON.stringify(now)}`)
+    holds(knownBetter(now!, me) === null && knownBetter({ ...prior, rows: others }, me) === null && knownBetter(undefined, me) === null && knownBetter(prior, null) === null, 'a best that is known, or is another recording\'s, is written again')
+    const { openMs: _, ...none } = me, less = knownBetter(prior, none)!.rows![1]!
+    holds(!('openMs' in less) && less.timeS === was.timeS, 'one that is no longer open says so still')
   }
 }
 await main()

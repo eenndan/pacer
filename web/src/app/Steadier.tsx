@@ -37,6 +37,8 @@ export function Steadier({ session: s }: { session: Session }) {
         if (is === undefined || store.get().session !== s) return
         s.steady = is
         keep(s)
+        if (is && !store.get().demo) await import('../store/pbs').then((m) => m.updateOpen(s)).catch((e) => console.warn('[pb] not brought up to date:', e))
+        if (store.get().session !== s) return
         store.set({ late: (store.get().late ?? 0) + 1 })   // how far GPS wanders is known better now
       }
       if (!live) return
