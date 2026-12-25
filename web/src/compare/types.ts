@@ -32,6 +32,8 @@ export interface Aligned {
   real: boolean
   /** SRV-40: laid without the drift of GPS that came with it (align.ts driftless). */
   driftless?: true
+  /** SRV-59: nothing said that GPS wandered, a recording of a few laps cannot tell; but it lies so many metres off the reference, now here, now there. */
+  roamM?: number
   /** SRV-51: laid by the two films (filmPlace.ts), with GPS only to say where to look. */
   filmed?: true
 }
