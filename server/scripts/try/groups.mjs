@@ -4,13 +4,14 @@ const at = `${BASE}/cdn-cgi/local/explorer/api`, HOUR = 36e5, DAY = 864e5, run =
 const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${(await (await fetch(`${at}/d1/database`)).json()).result[0].uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${a.errors[0].message}: ${sql}`); return a.result[0].results.rows }
 const same = (what, a, b) => { const is = JSON.stringify(a) === JSON.stringify(b); ok(what, is); if (!is) console.log('     is ', JSON.stringify(a), '\n     not', JSON.stringify(b)) }
 const people = await Promise.all(['a', 'b', 'c', 'd'].map(async (x) => { const p = await as(`groups_${x}${run}`); return Object.assign(p, { me: await p.ask('social/me') }) })), [a, b, c, d] = people, nobody = await as()
-const [[track, other]] = [(await db('SELECT id FROM tracks ORDER BY id LIMIT 2')).map((r) => r[0])], cls = 'Senior'
+const cls = 'Senior', [track, other] = ['one', 'two'].map((x) => `groups-${run}-${x}`)      // their own, so that no table of another part's checks has these laps
+for (const id of [track, other]) await db(`INSERT INTO tracks (id, name, name_key, length_m, outline, added_at) SELECT '${id}', '${id}', '${id}', length_m, outline, 0 FROM tracks LIMIT 1`)
 let n = 0
 /** A lap in the store. */
 const lap = async (p, s, o = {}) => {
   const id = `groups-${run}-${++n}`, x = { vc: cls, cond: 'Dry', vis: 'public', at: Date.now(), track, ...o }
-  await db(`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, sectors) VALUES ('${id}', '${p.me.id}', '${x.track}', ${s}, ${x.at}, '${x.vc}', '${x.cond}', '${x.vis}', '[20,20,20]')`)
-  await db(`INSERT INTO lap_data (lap_id, trace) SELECT '${id}', trace FROM lap_data LIMIT 1`)
+  await db(`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, sectors) VALUES ('${id}', '${p.me.id}', '${x.track}', ${s}, ${x.at}, '${x.vc}', '${x.cond}', '${x.vis}', '[20,20,20]');
+    INSERT INTO lap_data (lap_id, trace) SELECT '${id}', trace FROM lap_data LIMIT 1`)
   return id
 }
 const set = (id, what) => db(`UPDATE laps SET ${what} WHERE id = '${id}'`)
@@ -116,4 +117,5 @@ else ok('one left before another came: it was gone', came.error.code === 'not-fo
 ok('nobody is in it: gone, with its challenges, and its name free', await c.fails('not-found', 'social/club', e.id) && await a.fails('not-found', 'social/challenge', cup.id) && (await c.ask('social/makeClub', { name: `empty ${run}` })).mine)
 await a.ask('social/closeClub', id)
 ok('closed for everybody', await b.fails('not-found', 'social/club', id) && await b.fails('not-found', 'social/challenge', y.id) && await b.fails('not-found', 'more/clubs/days', id))
+await db(`DELETE FROM laps WHERE id LIKE 'groups-${run}-%'`)      // its laps would be on everybody's Home
 done()
