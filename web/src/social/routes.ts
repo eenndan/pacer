@@ -92,6 +92,9 @@ export const to = {
   /** Up to four laps; the first is the reference. */
   compare: (...ids: string[]) => at('compare', ...ids),
   messages: (thread?: string) => (thread ? at('messages', thread) : '#/messages'),
+  /** SRV-46: one track, one date. `key`: out of a link. */
+  day: (id: string, key?: string) => `${at('day', id)}${key ? `?k=${key}` : ''}`,
+  days: () => '#/days',
   duel: (id: string) => at('duel', id),
   duels: () => '#/duels',
   reviews: () => '#/reviews',
