@@ -13,10 +13,13 @@ import { NoAnswer } from './wire'
 
 const flag = (k: string): string[] => { try { return JSON.parse(localStorage.getItem(k) ?? '[]') as string[] } catch { return [] } }
 const mark = (k: string, v: string[]): void => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* storage off: the server knows them by their key */ } }
-const DONE = () => `pacer.online.brought:${who()}`, OFFERED = 'pacer.online.offered'
+const BROUGHT = 'pacer.online.brought:', DONE = (id = who()) => BROUGHT + id, OFFERED = 'pacer.online.offered'
 
+/** Somebody else who signs in here has brought them: they are that person's laps, not everybody's at this browser. */
+const theirs = (): boolean => { try { return Object.keys(localStorage).some((k) => k.startsWith(BROUGHT) && k !== DONE() && flag(k).length > 0) } catch { return false } }
 /** Mine, driven, and not brought yet: neither a friend's out of a file, nor one of the demo. */
 export async function waiting(): Promise<KeptPost[]> {
+  if (theirs()) return []
   const had = new Set(flag(DONE())), all = await getAll<{ post: KeptPost }>('social', IDBKeyRange.bound('post:', 'post;')).catch(() => [])
   return all.map((r) => r.post).filter((p) => !p.source && !p.demo && !p.by && !had.has(p.id)).sort((a, b) => a.createdAt - b.createdAt)
 }
@@ -41,8 +44,8 @@ export async function bring(visibility: Visibility, films: boolean): Promise<voi
   for (let i = 0, tries = 0; i < all.length && !signal.aborted && who() === id;) {
     const p = all[i]!
     try {
-      await one(p, visibility, films)
-      mark(DONE(), [...flag(DONE()), p.id])
+      await one(p, visibility, films, id)
+      mark(DONE(id), [...flag(DONE(id)), p.id])
       set((is = { ...is, done: is.done + 1, words: undefined }))
       i++
       tries = 0
@@ -53,7 +56,7 @@ export async function bring(visibility: Visibility, films: boolean): Promise<voi
       if (later(e) && (e instanceof NoAnswer || ++tries < 70)) { set((is = { ...is, words: `${(e as SocialError).message} It goes on by itself.` })); await rest(60_000); continue }
       console.warn('[bring]', e)
       // Deleted on the server since: it is not brought twice.
-      if (e instanceof SocialError && e.code === 'not-found') mark(DONE(), [...flag(DONE()), p.id])
+      if (e instanceof SocialError && e.code === 'not-found') mark(DONE(id), [...flag(DONE(id)), p.id])
       set((is = { ...is, out: [...is.out, `${p.caption || 'A lap'}: ${e instanceof SocialError ? e.message : 'it could not be read.'}`] }))
       i++
       tries = 0
@@ -63,7 +66,7 @@ export async function bring(visibility: Visibility, films: boolean): Promise<voi
   set({ ...is, on: false, words: signal.aborted ? 'Stopped. The rest is still here.' : undefined })
 }
 /** Read as that app wrote it (src/social/localApi.ts), without its code: a lap, its line, its telemetry and its track are records of their own. */
-async function one(p: KeptPost, visibility: Visibility, films: boolean): Promise<void> {
+async function one(p: KeptPost, visibility: Visibility, films: boolean, id: string): Promise<void> {
   const rec = <T>(id: string) => get<T>('social', id)
   const [line, whole, at, there] = await Promise.all([rec<{ trace: LapTrace }>(`~trace:${p.id}`), rec<{ telemetry: LapTelemetry }>(`~tele:${p.id}`), rec<{ track: Track }>(`track:${p.trackId}`), api.tracks()]), trace = p.trace ?? line?.trace
   if (!trace) throw new SocialError('invalid', 'its line is not here any more.')
@@ -75,12 +78,13 @@ async function one(p: KeptPost, visibility: Visibility, films: boolean): Promise
   const video = films && kept?.state === 'ready' && kept.video ? await file('mp4') : null, poster = kept?.poster ? await file('jpg') : null
   const draft: ShareDraft = { key: `bring-${p.id}`, track: same ? { id: same.id } : { name }, lapTimeS: p.lapTimeS, trace, telemetry: whole?.telemetry, vehicleClass: p.vehicleClass, conditions: p.conditions, caption: p.caption, visibility,
     ...(p.setup ? { setup: p.setup } : {}), ...(p.session ? { session: p.session } : {}), ...(video || poster ? { video: true } : {}) }
+  if (who() !== id) throw new SocialError('signed-out', 'Somebody else is signed in now.')
   const post = await api.share(draft)
   if (post.media?.state === 'ready' || (!video && !poster)) return
   const { sendFile, sent } = await import('./send')
   if (!video) return void await api.setMedia(post.id, { state: 'still', poster: poster! })
   if (poster) await api.setMedia(post.id, { state: 'preparing', poster })   // refused, the lap is asked for again: its key makes no second
-  await sendFile({ id: post.id, who: who(), is: 'up', file: p.id, keep: true, figures: kept!.video! }, video)
+  await sendFile({ id: post.id, who: id, is: 'up', file: p.id, keep: true, figures: kept!.video! }, video)
   // Not brought before its video is there. Stopped meanwhile, the video goes on alone, and the lap is found by its key the next time.
   await Promise.race([sent(post.id), new Promise<never>((_, no) => { const end = () => no(stop.signal.reason); if (stop.signal.aborted) end(); else stop.signal.addEventListener('abort', end, { once: true }) })])
 }
