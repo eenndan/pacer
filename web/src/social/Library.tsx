@@ -187,8 +187,8 @@ function openKeep(all: Kept[], bytes: number, used: number, onDone: () => void):
   void openSheet({ title: 'Your data' }, (close) => <KeepSheet close={close} all={all} bytes={bytes} onDone={onDone} rows={
     <>
       <p class="k-meta lib-count">{plural(all.length, 'recording')}{bytes ? ` · ${size(bytes)} of laps and telemetry` : ''}{used ? ` · ${size(used)} in all, with the app and shared videos` : ''}</p>
-      {import.meta.env.VITE_ONLINE ? null : <><SheetRow icon={<Icon name="download-simple" />} title="Back up" line={last ? `Last backup ${day(last)}` : bare(all) ? 'No backup yet. A browser may clear what it keeps' : 'One file, on your disk'} onClick={press('openBackup', close)} />
-      <SheetRow icon={<Icon name="upload-simple" />} title="Restore" line="From a .pacerbackup file" onClick={press('openRestore', close)} /></>}
+      <SheetRow icon={<Icon name="download-simple" />} title="Back up" line={last ? `Last backup ${day(last)}` : bare(all) ? 'No backup yet. A browser may clear what it keeps' : 'One file, on your disk'} onClick={press('openBackup', close)} />
+      <SheetRow icon={<Icon name="upload-simple" />} title="Restore" line="From a .pacerbackup file" onClick={press('openRestore', close)} />
       <SheetRow icon={<Icon name="info" />} title="About Pacer and your data" href="#/about" />
     </>
   } />)

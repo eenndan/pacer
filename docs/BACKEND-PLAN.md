@@ -43,6 +43,36 @@ Start it: `cd server && npm install && npm run dev`, then http://localhost:8787.
 | SRV-14 | `server/scripts/{staff,keep}.mjs`, `web/online/staff*`, CI | staff's page, copies of the state, the job `server`, [DEPLOY.md](DEPLOY.md) |
 | SRV-17 | `server/scripts/{many,cost,crowd}.mjs`, `web/online/gather.ts` | what a full store costs, below |
 | SRV-12 | everything | two people in two browsers, the contract suite, security review, what a deploy would take |
+| SRV-18 | `web/online/{home,swap,mine,whose}.ts`, `src/follows.ts` | what only a browser has: each person's own, backed up as a file; settings and drafts that follow the account |
+
+## What stays in the browser, and what follows the account (SRV-18)
+
+**This device only, by rule.** It says where somebody drove or what their files are called, or it is too large. It is never sent; the file of "Back up" takes the first four.
+
+| what | where |
+|---|---|
+| Recordings: names, laps, timing lines, marks, session records (setup, tyres, notes); their computed telemetry (not in a backup: opening the file reads it again) | IndexedDB `pacer@<id>` |
+| Best times, saved tracks, corners in focus | the same |
+| Laps of the app before the server that are not brought yet, with telemetry and clips | the same, or `pacer` while they are nobody's; OPFS `clips/` |
+| Settings, also those below | localStorage |
+| Marks on videos without telemetry, line-ups of two pictures, Compare's recent ones, panel sizes | localStorage; line-ups and panel sizes are in the file, as settings |
+| A talk or a video not sent yet, the last answers for when there is no line, recent searches | IndexedDB; for a day, or until it is sent |
+| Finished exports | the disk, where the person put them; nothing is kept of them |
+
+**Follows the account** (`server/src/follows.ts` names every field and its shape; anything else is refused): a collection a kind in `kept`, a record a field `{ id, ver, v }`,
+so the later word wins for each field by itself. It is live to open pages, in "Take everything out" (`records`), and gone with the account.
+
+| kind | fields |
+|---|---|
+| `my-look` | units, colours, theme, where a debrief lands, columns, chart and player choices, export choices. Units, colours and theme change on an open page; the rest when it is next opened |
+| `my-marks` | since when Home is new, the greeting seen. What was read in messages, stories and Activity was the server's already |
+| `my-drafts`, `my-reviews` | a message, a comparison's words and notes, a review not sent yet; 60 KB each, no field that is not known |
+
+**Two people at one browser.** The database goes by the person's id; localStorage is turned over when somebody else signs in (`swap.js`, also the first script of the page).
+What was opened while nobody was signed in goes to the first who signs in; laps from before the server to whoever first brings one. Signing out deletes nothing.
+Closing the account deletes what that browser has of it, and says so before; another device keeps its copy, which nobody can open there any more.
+
+A backup says whose it is. Somebody else's is asked about, a restore posts nothing, and laps in it that were brought already are not offered again.
 
 ## With many people (SRV-17)
 

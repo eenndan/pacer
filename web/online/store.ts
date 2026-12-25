@@ -5,6 +5,7 @@ import type { Collection, Dump, Kept } from '../src/community/store'
 import * as own from '../src/community/store'
 import { SocialError } from '../src/social/contracts'
 import { BATCH, BATCH_BYTES, RECORD_MOST, isKept, type KeptRecord } from '../../server/src/keeps'
+import { fits } from '../../server/src/follows'
 import { onWho, who } from './seen'
 import { ask } from './wire'
 
@@ -13,6 +14,8 @@ export type { Collection, Dump, Kept }
 
 // ---- each person's own shelf -----------------------------------------------------------------------------------------
 
+/** A review that is not sent yet follows its writer, though the page takes it for this browser's own (SRV-18). */
+const REVIEWS = 'my-reviews', AS: Record<string, string> = { '~review-drafts': REVIEWS }
 /** `~name` stays with the browser, whoever it is; so the sign stands first here too. */
 const shelfOf = (name: string, id: string): string => (name.startsWith('~') ? `~${id}|${name.slice(1)}` : `${id}|${name}`)
 /** The name as the pages know it; null: another person's, or this file's own. */
@@ -38,11 +41,12 @@ async function changed(id: string, c: string, ids: readonly string[]): Promise<v
   soon()
 }
 
-export function collection<T extends Kept>(name: string): Collection<T> {
+export function collection<T extends Kept>(called: string): Collection<T> {
+  const name = AS[called] ?? called
   names.add(name)
   const on = (id = who()): Collection<T> => own.collection<T>(shelfOf(name, id))
   return {
-    name,
+    name: called,
     get: (id) => on().get(id), list: () => on().list(),
     async put(...them) { const id = who(); await on(id).put(...them); await changed(id, name, them.map((v) => v.id)) },
     async change(rid, f) { const id = who(), is = await on(id).change(rid, f); await changed(id, name, [rid]); return is },
@@ -70,20 +74,25 @@ async function sync(): Promise<void> {
   if (!id || !navigator.onLine) return
   if (busy) { once = true; return }
   busy = true
-  try { await up(id); await down(id) } catch (e) {
+  try { await up(id); await down(id); for (const f of allHere) f(id) } catch (e) {
     // Signed out, or no line: what is due stays due.
     if (!(e instanceof SocialError)) console.error(e)
     if (!(e instanceof SocialError && e.code === 'signed-out')) soon(AGAIN_MS)
   } finally { busy = false; if (once) { once = false; soon() } }
 }
+/** An answer by voice waits on the device it was recorded on. */
+const bare = (c: string, v: Kept | null): Kept | null => { if (c !== REVIEWS || !v) return v; const { talk: _, ...more } = v as Kept & { talk?: true }; return more }
+const allHere = new Set<(id: string) => void>()
+/** `f` hears that all the server has of this person is here. */
+export const onDown = (f: (id: string) => void): void => void allHere.add(f)
 async function up(id: string): Promise<void> {
   const due = dueOf(id), all = (await due.list()).sort((a, b) => a.at - b.at)
   for (let i = 0; i < all.length && who() === id;) {
     const some: { d: Due; r: KeptRecord }[] = []
     let bytes = 0
     for (; i < all.length && some.length < BATCH; i++) {
-      const d = all[i]!, v = (await own.collection(shelfOf(d.c, id)).get(d.rid)) ?? null, n = v ? new TextEncoder().encode(JSON.stringify(v)).length : 0
-      if (n > RECORD_MOST) { console.warn(`[store] ${d.c}: a record of ${n} bytes stays in this browser`); await done(due, [d]); continue }
+      const d = all[i]!, v = bare(d.c, (await own.collection(shelfOf(d.c, id)).get(d.rid)) ?? null), n = v ? new TextEncoder().encode(JSON.stringify(v)).length : 0
+      if (n > RECORD_MOST || (v && fits(d.c, v) === false)) { console.warn(`[store] ${d.c}: a record (${n} bytes) stays in this browser`); await done(due, [d]); continue }
       if (some.length && bytes + n > BATCH_BYTES) break
       bytes += n
       some.push({ d, r: { c: d.c, id: d.rid, v, at: d.at } })
@@ -109,7 +118,7 @@ async function down(id: string): Promise<void> {
     for (const r of got.records) {
       if (!isKept(r.c) || (due.get(`${r.c}|${r.id}`) ?? -1) >= r.at) continue
       const on = own.collection(shelfOf(r.c, id)), was = await on.get(r.id)
-      if (r.v === null) { if (was) await on.remove(r.id) } else if (JSON.stringify(was) !== JSON.stringify(r.v)) await on.put(r.v as Kept)
+      if (r.v === null) { if (was) await on.remove(r.id) } else if (JSON.stringify(bare(r.c, was ?? null)) !== JSON.stringify(r.v)) await on.put({ ...r.v as Kept, ...(r.c === REVIEWS && (was as { talk?: true } | undefined)?.talk ? { talk: true } : {}) })
     }
     at = got.next ?? got.from
     if (at) await read.put({ id: 'from', from: at })

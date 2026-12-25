@@ -24,11 +24,15 @@ import { checkClip, checkPoster, free, trackLike } from './lapFile'
 import { joinClock, readClock } from './later'
 import { readKept, type Clock } from './sampleEpoch'
 import { sameSetup, unweighed } from './setup'
+import { ONLINE, brought, mine as whoseNow, whoseIn, type Whose } from './whose'
 import { ME, TRACK_NAME_MAX, invented, type KeptGoal, type KeptPost, type LocalApi, type Rec } from './localApi'
 import { told } from './mine'
 
 type Of<K extends string> = Extract<Rec, Record<K, unknown>>
 type Step = (done: number) => void
+/** The online app (SRV-18): laps, people, words and messages are the server's, so of the social store only what is about recordings goes into a file or comes out
+ *  of one, and the laps that wait here to be brought there. Nothing a restore does is told the server. */
+const LOCAL = ONLINE ? /^(circuit|focus|track|from)(:|$)/ : null
 /** Not by its field alone: the corners in focus at a track (store/focus.ts) say one too, by its name. */
 const isTrack = (r: Rec): r is Of<'track'> => r.id.startsWith('track:')
 /** Laps in one part, and in one transaction: some 50 KB each with their telemetry. */
@@ -71,12 +75,12 @@ export interface Here { posts: KeptPost[]; recs: Rec[]; recordings: SessionRecor
 const settings = (): [string, string][] => { try { return Object.keys(SETTINGS).flatMap((k) => { const s = setting([k, localStorage.getItem(k)]); return s ? [s] : [] }) } catch { return [] } }
 export async function look(): Promise<Here> {
   const [all, recordings, bests] = await Promise.all([getAll<Rec>('social', IDBKeyRange.upperBound('~')), getAll<SessionRecord>('sessions'), getAll<PbRecord>('pbs')])
-  const community = (await dump()).filter((r) => (r.v as { by?: string }).by === ME)   // WEB-204
+  const community = ONLINE ? [] : (await dump()).filter((r) => (r.v as { by?: string }).by === ME)   // WEB-204
   const gone = new Set(all.flatMap((r) => ('gone' in r ? r.id.slice(5) : [])))
   const posts = all.flatMap((r) => ('post' in r && typeof r.post.by !== 'string' && !r.post.holder ? r.post : []))
   const recs = all.filter((r) => {
     const [kind, what = ''] = kindOf(r.id) ?? []
-    return kind && !('by' in r && r.by !== ME) && !(kind === 'comment' && gone.has(what)) && !(kind === 'gone' && !invented(what))
+    return kind && !(LOCAL && !LOCAL.test(r.id)) && !('by' in r && r.by !== ME) && !(kind === 'comment' && gone.has(what)) && !(kind === 'gone' && !invented(what))
   })
   const h: Here = { posts, recs, recordings, best: bests, settings: settings(), community, films: [], pictures: [], sounds: (await soundsOf(ME)).filter((s) => s.bytes.size <= SOUND_MAX), mute: 0, counts: {}, bytes: 0, filmBytes: 0, weights: posts.filter((p) => p.setup?.weightKg !== undefined).length }, file = (n: string, ext: 'mp4' | 'jpg') => clipFile(n, ext).then((f) => f.getFile()).catch(() => null)
   if (canWriteFiles()) for (const { id, media } of posts) {
@@ -111,7 +115,7 @@ async function whole(posts: readonly KeptPost[]): Promise<{ post: KeptPost; tele
 async function* pieces(h: Here, films: boolean, weights: boolean): AsyncGenerator<Blob> {
   yield head()
   const clock = readKept()   // which of the sample's held laps had come out: what is liked, saved or said may be about one (WEB-331)
-  yield part('RECS', JSON.stringify([['made', Date.now()], ...(clock ? [['sample', clock]] : []), ...h.settings.map((s) => ['setting', s])]))
+  yield part('RECS', JSON.stringify([ONLINE ? ['made', Date.now(), await whoseNow()] : ['made', Date.now()], ...(clock ? [['sample', clock]] : []), ...h.settings.map((s) => ['setting', s])]))
   const rows: unknown[] = [...h.recs.map((r) => ['social', r]), ...h.recordings.map(({ dir: _, ...r }) => ['recording', { ...r, chapters: r.chapters.map(({ handle: __, ...c }) => c) }]), ...h.best.map((b) => ['best', b]), ...h.community.map((r) => ['community', r])]
   for (let i = 0; i < rows.length; i += 500) yield part('RECS', JSON.stringify(rows.slice(i, i + 500)))
   const there = new Set((films ? h.films : []).map((f) => f.name.slice(0, -4)))
@@ -144,7 +148,7 @@ export const backUp = (h: Here, films: boolean, weights: boolean, to: FileSystem
 
 // ---- what a file holds ------------------------------------------------------------------------------------
 
-export interface Held { made: number; /** How far the sample's days had come. */ sample?: Clock; community: Dump; laps: Map<string, { post: KeptPost; clip?: Lap['clip'] }>; recs: Map<string, Rec>; recordings: Map<string, SessionRecord>; best: Map<string, PbRecord>; settings: Map<string, string>; files: Map<string, Blob>; /** Of talks, by the id of the comparison, the message or the review. */ sounds: Map<string, Blob>; parts: Part[]; counts: Counts; /** Those that did not hold. */ bad: number; /** Those that are, or have in them, what this build knows nothing of: a newer one's. */ strange: number; bytes: number }
+export interface Held { made: number; /** Online: whose account it was made in. */ whose?: Whose; /** How far the sample's days had come. */ sample?: Clock; community: Dump; laps: Map<string, { post: KeptPost; clip?: Lap['clip'] }>; recs: Map<string, Rec>; recordings: Map<string, SessionRecord>; best: Map<string, PbRecord>; settings: Map<string, string>; files: Map<string, Blob>; /** Of talks, by the id of the comparison, the message or the review. */ sounds: Map<string, Blob>; parts: Part[]; counts: Counts; /** Those that did not hold. */ bad: number; /** Those that are, or have in them, what this build knows nothing of: a newer one's. */ strange: number; bytes: number }
 /** Kinds that no backup has, and this build knows. */
 const KNOWN = ['rev', 'key', 'by', 'post']
 /** Reads a file whole, but for the videos, whose bytes stay where they are. Throws `Unreadable`. */
@@ -164,6 +168,10 @@ export async function open(f: Blob, step: Step, signal: AbortSignal): Promise<He
     if (p.kind === 'LAPS') for (const v of await all(p)) { const l = lap(v), by = l?.post.by; if (l && (typeof by !== 'object' || room(friends, by.id))) { const { trace: _, ...post } = l.post; first(h.laps, post.id, { post, ...(l.clip ? { clip: l.clip } : {}) }); if (strange('lap', v)) h.strange++ } else lost('lap', v) }
     if (p.kind === 'RECS') for (const v of await all(p)) {
       const [what, r] = Array.isArray(v) ? v as unknown[] : []
+      if (ONLINE) {
+        if (what === 'made') { const w = whoseIn((v as unknown[])[2]); if (w) h.whose = w }
+        if (what === 'community' || what === 'sample' || (what === 'social' && !LOCAL!.test(String((r as { id?: unknown } | null)?.id)))) continue
+      }
       if (what === 'made') { if (typeof r === 'number' && r > 0) h.made = Math.min(r, Date.now()); continue }
       if (what === 'sample') { const k = readClock(r); if (k) h.sample ??= k; else h.bad++; continue }
       if (what === 'community') { const k = shaped(r, ME); if (k === undefined) h.strange++; else if (k && h.community.length < COMMUNITY_MAX) h.community.push(k); else h.bad++; continue }
@@ -246,7 +254,7 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
     const media: KeptPost['media'] = film ? { state: 'ready', poster, video: clip } : post.media && { state: 'failed', line: post.media.line ?? (clip ? NOT_PLAYED : LEFT_OUT), ...(poster ? { poster } : {}) }
     if (!r || !was) {
       const { media: _, by: who, trackId, ...rest } = post
-      if (!known.has(at(trackId))) { p.out++; continue }
+      if (!ONLINE && !known.has(at(trackId))) { p.out++; continue }
       put({ id: `post:${id}`, post: { ...rest, trackId: at(trackId), ...(typeof who === 'object' ? { by: by(who) } : {}), ...(media ? { media } : {}) } })
       p.laps.push(id)
       laps.set(id, { id: `post:${id}`, post })
@@ -354,7 +362,9 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
 const STORES = ['sessions', 'cache', 'pbs', 'social'] as const, READS: [('sessions' | 'pbs' | 'social'), IDBKeyRange | null][] = [['sessions', null], ['pbs', null], ['social', IDBKeyRange.upperBound('~')]]
 /** What is here and in no record of the user's: the tracks, and the handles of the sample drivers. */
 interface There { tracks: Track[]; handles: string[] }
-const there = async (): Promise<There> => { const a = api as LocalApi, tracks = await api.tracks(), s = await a.state(), own = new Set([ME, ...s.friends.map((u) => u.id)]); return { tracks, handles: s.people.flatMap((u) => (own.has(u.id) ? [] : u.handle)) } }
+const there = async (): Promise<There> => {
+  if (ONLINE) return { tracks: [], handles: [] }
+  const a = api as LocalApi, tracks = await api.tracks(), s = await a.state(), own = new Set([ME, ...s.friends.map((u) => u.id)]); return { tracks, handles: s.people.flatMap((u) => (own.has(u.id) ? [] : u.handle)) } }
 const store = (t: There, recordings: SessionRecord[], bests: PbRecord[], recs: Rec[], torn: Set<string>): Store => ({ recordings, best: bests, recs, ...t, torn, settings: new Map(settings()) })
 /** Of the file's laps, those that are here without a trace. */
 async function tornOf(h: Held): Promise<Set<string>> {
@@ -423,7 +433,7 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     await takeSounds(ME, h.sounds, more, heard)
     let kept = first
     // Through the one way that open pages and other tabs hear of (localApi.ts).
-    await (api as LocalApi).commitAll([...STORES], READS, (a: SessionRecord[], b: PbRecord[], c: Rec[]) => {
+    await (ONLINE ? change : (api as LocalApi).commitAll.bind(api))([...STORES], READS, (a: SessionRecord[], b: PbRecord[], c: Rec[]) => {
       kept = plan(store(here, a, b, c, torn), h, take, (id) => !none && !unplayed.has(id))
       // Another tab may have taken in, or deleted, one of the laps meanwhile: its telemetry or its video would be missing.
       if (kept.laps.join() !== first.laps.join() || kept.films.some((id) => !first.films.includes(id))) throw new Refused('another tab changed the same laps. Try again')
@@ -436,6 +446,7 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     }
     dispatchEvent(new Event('pacer-marks'))   // an open recording's marks are read again (app/myMarks.ts)
     made(h.made)
+    if (ONLINE && h.whose) brought(h.whose)
     if (h.sample && days) { joinClock(h.sample, days, Date.now()); (api as LocalApi).anew() }
     add(kept.counts, 'community', more.length)
     setCount(await getAll<SessionRecord>('sessions').then((all) => all.length))

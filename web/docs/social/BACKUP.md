@@ -16,7 +16,7 @@ Then parts, one after the other:
 | 8 | 8 | M, the length of what is in it |
 | 16 | N + M | the name, UTF-8; then what is in it |
 
-- `RECS`: a JSON list of pairs. `["made", ms]`, `["setting", [name, value]]`, `["social", record]`, `["recording", record]`, `["best", record]`,
+- `RECS`: a JSON list of pairs. `["made", ms]` (the online app adds a third, whose account it is: `{ id, handle, brought }`; others read past it), `["setting", [name, value]]`, `["social", record]`, `["recording", record]`, `["best", record]`,
   `["sample", clock]` (WEB-331: how far the sample's days had come, so that what was liked or saved is there again; joined by `later.ts` `joinClock`).
 - `LAPS`: a JSON list of `{ post, telemetry? }`, 16 to a part. The post has its `trace` in it, whether the store keeps the two apart (since WEB-148) or not yet.
 - `FILE`: a lap's video or picture; its name is `<lap id>.mp4` or `.jpg`, and no other name is taken.
