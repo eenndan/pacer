@@ -33,6 +33,8 @@ export const need = (c: Ctx): Me => { if (!c.me) throw new SocialError('signed-o
 export const lost = (what = 'That'): SocialError => new SocialError('not-found', `${what} isn't here any more.`)
 export const no = (line: string): SocialError => new SocialError('invalid', line)
 export const mayNot = (line = 'That is not yours to change.'): SocialError => new SocialError('forbidden', line)
+/** An id or a handle to look for: what is no text is nobody's ('' is found nowhere). */
+export const wordIn = (v: unknown): string => (typeof v === 'string' && v.length <= 200 ? v : '')
 /** A new id. With a client's key (KEY_RE) it is the same again for the same person, so that a repeated request makes nothing twice. */
 export const newId = (prefix: string, c?: Ctx, key?: string): string => (key ? `${prefix}-${c!.who.slice(2, 10)}-${key}` : `${prefix}-${crypto.randomUUID()}`)
 

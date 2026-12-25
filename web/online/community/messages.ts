@@ -15,4 +15,7 @@ export const muteThread = q('muteThread')
 export const leaveThread = q('leaveThread')
 export const answerRequest = q('answerRequest')
 export const unreadThreads = q('unreadThreads')
-export const writing = q('writing')
+/** Who writes is told as it happens (../typing.ts); nobody is known to before. */
+export const writing: typeof own.writing = async () => null
+/** Answers with how to bring it back: the server can for a few minutes. */
+export const unsend: typeof own.unsend = async (id) => { await ask('more/undo/unsend', [id]); return () => ask<void>('more/undo/resend', [id]) }

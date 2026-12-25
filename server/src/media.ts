@@ -7,10 +7,11 @@ import { sql } from './sql'
 
 export const CLIP_MAX = 100e6, ALL_MAX = 5e9
 /** What each kind of file begins with: its name and type say nothing. */
-const kindOf = (b: Uint8Array): 'video/mp4' | 'image/jpeg' | 'audio/mp4' | 'audio/webm' | null => {
+const kindOf = (b: Uint8Array): 'video/mp4' | 'image/jpeg' | 'audio/mp4' | 'audio/webm' | 'audio/ogg' | null => {
   const at = (i: number, s: string) => [...s].every((ch, k) => b[i + k] === ch.charCodeAt(0))
   if (at(4, 'ftyp')) return at(8, 'M4A') ? 'audio/mp4' : 'video/mp4'
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
+  if (at(0, 'OggS')) return 'audio/ogg'
   return b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 ? 'audio/webm' : null
 }
 /** Keeps the body under a name of its own, `<user>/<random>`; it belongs to nothing until a question names it (`used`). */
@@ -19,7 +20,8 @@ export async function takeBlob(c: Ctx): Promise<{ key: string; size: number; typ
   const size = Number(c.req.headers.get('content-length'))
   if (!c.req.body || !(size > 0)) throw no('The file is empty.')
   if (size > CLIP_MAX) throw no('The file is too large: 100 MB at most.')
-  await limit(c, 'blob', 60, 36e5)
+  // A library brought along is a film and a picture a lap; what it may take up in all is below.
+  await limit(c, 'blob', 400, 36e5)
   const key = `${c.who}/${crypto.randomUUID()}`
   // Its room is taken before it comes, in one statement: of many at once no more get in than there is room for, and one that breaks off is cleaned away.
   if (!(await c.run(sql`INSERT INTO blobs (key, user_id, size, type, at) SELECT ${key}, ${c.who}, ${size}, '', ${c.now} WHERE (SELECT COALESCE(SUM(size), 0) FROM blobs WHERE user_id = ${c.who}) + ${size} <= ${ALL_MAX}`))) throw new SocialError('unavailable', 'Your 5 GB are full. Delete a video to make room.')
@@ -47,6 +49,8 @@ async function mayHave(c: Ctx, key: string): Promise<{ size: number; type: strin
 }
 export async function media(c: Ctx, key: string): Promise<Response> {
   if (c.req.method !== 'GET' && c.req.method !== 'HEAD') return new Response(null, { status: 405 })
+  // A talk's sound goes by what it came with, whose id is all a page knows: /media/talk/analysis/<id>.
+  if (key.startsWith('talk/')) key = (await c.one<{ key: string }>(sql`SELECT key FROM blobs WHERE used_by = ${key.replaceAll('/', ':')}`))?.key ?? ''
   const b = await mayHave(c, key)
   if (!b) throw lost('That file')
   // Kept by the browser, but asked for anew each time (304): a right can be lost, and another may sit down at the same browser.

@@ -54,6 +54,17 @@ export default function Chat(props: { id: string }) {
     return () => { on = false; clearTimeout(timer) }
   }, [last?.id, kept.size])
 
+  // Online somebody is seen writing while they do.
+  if (import.meta.env.VITE_ONLINE) {
+    const people = useRef<readonly User[]>([])
+    people.current = data?.t.people ?? []
+    useEffect(() => {
+      let off: (() => void) | undefined, on = true
+      void import('../../online/typing').then((m) => { if (on) off = m.hearWriting(id, (w) => setWho(people.current.find((u) => u.id === w) ?? null)) }, () => {})
+      return () => { on = false; off?.() }
+    }, [id])
+  }
+
   // At its foot, unless the reader went up; and older ones put above move nothing.
   const settle = () => { const b = box.current; if (!b) return; if (foot.current) b.scrollTop = b.scrollHeight; else if (was.current) b.scrollTop += b.scrollHeight - was.current; was.current = 0 }
   useLayoutEffect(settle, [last?.id, data?.all[0]?.id, who, !!data])

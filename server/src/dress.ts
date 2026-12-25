@@ -1,7 +1,7 @@
 // Rows into what the pages know: people and laps. Every domain answers through these, so a lap says the same everywhere (honours, distance to the record, who
 // may comment). What a query picks is its own business; that the reader may see it is `seesLap`'s (see.ts), asked here again: what is not theirs is left out.
 import type { ClipFigures, Honour, LapMedia, LapPost, LapRef, LapSetup, LapTrace, Mention, Page, SessionLaps, Track, User, VehicleClass, Visibility } from '../../web/src/social/contracts'
-import { Ctx, cursorIn, cursorOf } from './ctx'
+import { Ctx, cursorIn, cursorOf, wordIn } from './ctx'
 import { seesLap, ranks, ranksFor, unblocked } from './see'
 import { and, list, sql, Sql } from './sql'
 
@@ -15,7 +15,7 @@ export async function peopleOf(c: Ctx, ids: Iterable<string>): Promise<Map<strin
 }
 /** By handle; null: nobody, or one the reader may not know of. */
 export async function personAt(c: Ctx, handle: string): Promise<User | null> {
-  const r = await c.one<UserRow>(sql`SELECT ${new Sql(USER, [])} FROM users WHERE handle = ${String(handle).toLowerCase()} AND banned_at IS NULL AND ${unblocked(c, new Sql('users.id', []))}`)
+  const r = await c.one<UserRow>(sql`SELECT ${new Sql(USER, [])} FROM users WHERE handle = ${wordIn(handle).toLowerCase()} AND banned_at IS NULL AND ${unblocked(c, new Sql('users.id', []))}`)
   return r && userOf(r)
 }
 

@@ -1,0 +1,14 @@
+/* Signing in (SRV-2): one thing on the sheet at a time. */
+.si { display: flex; flex-direction: column; align-items: center; gap: var(--s4); max-width: 400px; margin: 0 auto; padding-top: var(--s2); } .si > p { margin: 0; text-align: center; overflow-wrap: anywhere; } .si > h3 { margin: 0; font-size: 24px; line-height: 28px; font-weight: 750; letter-spacing: -.02em; color: var(--fg); text-transform: none; text-align: center; }
+.si .k-btn.big { min-height: 52px; white-space: normal; overflow-wrap: anywhere; } .si .k-btn:disabled { opacity: .5; } .si .si-err { color: var(--err); font-size: 14px; line-height: 20px; }
+.si label { width: 100%; display: flex; flex-direction: column; gap: var(--s1); font-size: 13px; line-height: 18px; color: var(--fg-2); }
+.si input { width: 100%; min-height: 52px; padding: 0 var(--s4); border: 1px solid var(--hair-2); border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font: inherit; font-size: 17px; }
+.si input.si-code { min-height: 76px; padding: 0 0 0 .32em; font-size: 40px; font-weight: 800; letter-spacing: .32em; text-align: center; } .si-code::placeholder { color: var(--fg-3); opacity: .45; } .si-code[aria-invalid=true] { border-color: var(--err); }
+.si-at { position: relative; } .si-at > i { position: absolute; left: 15px; top: 0; line-height: 52px; font-size: 17px; font-style: normal; color: var(--fg-3); } .si .si-at input { padding-left: 35px; }
+.si-or { display: flex; align-items: center; gap: var(--s3); width: 100%; } .si-or::before, .si-or::after { content: ""; flex: 1; height: 1px; background: var(--hair-2); }
+.si > .si-local { display: flex; align-items: center; gap: var(--s3); width: 100%; padding: var(--s3) var(--s4); border: 1px dashed var(--hair-2); border-radius: var(--r-m); font-size: 14px; line-height: 20px; color: var(--fg-2); text-align: left; } .si-local > span { flex: 1; } .si-local b { display: block; color: var(--fg); }
+.si-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
+.si-pic { display: grid; place-items: center; width: 88px; aspect-ratio: 1; border-radius: 50%; background: var(--sf2); color: var(--flame-t); }
+.si-end .danger { color: var(--err); }
+/* On one's page the way in is the page. */
+.pf-new .si { padding-top: var(--s4); }
