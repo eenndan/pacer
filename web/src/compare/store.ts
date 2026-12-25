@@ -7,7 +7,7 @@ import { useEffect, useReducer, useRef } from 'preact/hooks'
 import { reducedMotion } from '../kit/theme'
 import type { LapPost, LapTelemetry, Track } from '../social/contracts'
 import { atFraction } from '../social/maths'
-import { askCompare } from './ask'
+import { askCompare, wandered } from './ask'
 import { WHOLE, held } from './axis'
 import type { Usually } from './mostly'
 import { type Axis, type Channel, type CompareAnswer, type CompareAsk, type CompareEngine, type Lock, MAX_LAPS, type MapShows, type Part, type Span, type View } from './types'
@@ -195,15 +195,15 @@ export class Studio {
       this.set({ answer, part: this.wanted === null ? this.s.part : this.partNamed(this.wanted, answer.parts), ...(lost ? { window: WHOLE, stretch: WHOLE } : {}) })
       this.wanted = null
       if (this.s.part !== null) { const w = this.stretchOf(this.s.part), { at } = this; this.set({ window: w, stretch: w }); if (at < w[0] || at > w[1]) this.moveTo(w[0]) }
-      void this.byFilm(q, turn).catch((e) => console.warn('[films]', e))
+      void this.byFilm(q, answer, turn).catch((e) => console.warn('[films]', e))
     } catch (e) { console.warn('[compare]', e) }
   }
   private films: AbortController | null = null
   private late: CompareAnswer | null = null
   /** SRV-51: the same laps laid by their films, once these have been read. */
-  private async byFilm(q: CompareAsk, turn: number): Promise<void> {
+  private async byFilm(q: CompareAsk, now: CompareAnswer, turn: number): Promise<void> {
     const { signal } = (this.films = new AbortController())
-    if (!q.laps.some((l) => l.drift) || !this.s.slots.some((x) => x.post.media)) return
+    if (!q.laps.some((_, i) => wandered(q, now, i)) || !this.s.slots.some((x) => x.post.media)) return
     const { filmed } = await import('./filmed')
     if (!(await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal))) return
     const answer = await askCompare(q)

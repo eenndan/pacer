@@ -2425,7 +2425,9 @@ const WALKS = {
     await page.evaluate(() => { location.hash = '#/lap/s1' })
     await page.waitForFunction(() => document.querySelector('main h1')?.textContent && scrollY === 0 && document.querySelector('[data-lap-media]'))
     await touches()
-    const words = await page.locator('main .soc-lap-head, main h1, main .lp-by').filter({ visible: true }).last().boundingBox()
+    // Whose lap it is, and nothing that goes sideways by itself: the page's h1 is there for readers aloud only, one dot at the top edge.
+    const words = await page.locator('main .lp-driver').first().boundingBox()
+    expect(words && words.width > 100 && words.height > 20 && words.y > 60, `no line to swipe on: ${JSON.stringify(words)}`)
     await finger(60, words.y + words.height / 2, 90, words.y + words.height / 2)   // too short: nothing
     await page.waitForTimeout(400)
     expect(await page.evaluate(() => location.hash) === '#/lap/s1', 'a short swipe went back')

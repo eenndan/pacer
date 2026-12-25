@@ -57,7 +57,7 @@ let made = 0
 const fresh = (n: Omit<AnalysisNote, 'id'>): AnalysisNote => ({ ...n, id: `new-${++made}-${Date.now() % 1e6}` })
 
 function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | null; atM: number | null; toM: number | null; talkId: string | null }) {
-  const { pair, edit, answers } = props, { a, b, cmp } = pair, { sides, moved } = useSides(pair)
+  const { pair, edit, answers } = props, { a, b, cmp } = pair, { sides, moved, level } = useSides(pair)
   const key = draftKey(a.id, b.id, edit?.id ?? answers?.id ?? ''), first = useMemo(() => titleOf(cmp, b.track.name), [cmp])
   const [d, setD] = useState<Draft>(() => readDraft(key) ?? {
     title: edit?.title ?? null, text: edit?.text ?? '', visibility: edit?.visibility ?? null,
@@ -135,7 +135,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
         <div class="an-left">
           {preview ? <Story pair={pair} notes={d.notes} /> : (
             <>
-              <ComparePlayer a={sides[0]} b={sides[1]} sync={sync} focus={1} onPlace={(f) => { place.current = f; move.current?.(f); moved(f) }} marks={marks} pins={pins} onPin={(p) => pick(Number(p.id))} drawings={drawings} onSave={drew} hotkeys />
+              <ComparePlayer a={sides[0]} b={sides[1]} level={level} sync={sync} focus={1} onPlace={(f) => { place.current = f; move.current?.(f); moved(f) }} marks={marks} pins={pins} onPin={(p) => pick(Number(p.id))} drawings={drawings} onSave={drew} hotkeys />
               <div class="an-mapbox">
                 <StoryMap cmp={cmp} notes={d.notes} on={d.notes.length ? on : null} close={!!note} move={move} onPick={show} tool={note ? tool : null} onMark={(mark) => { set({ mark }); setTool(null) }} label="Map: who is quicker where, and your notes" />
                 {note ? <div class="an-tools k-chips">{drawTool('arrow', 'Arrow', 'arrow-right')}{drawTool('ring', 'Ring', 'map-pin')}{note.mark ? <Chip icon="trash" onClick={() => set({ mark: undefined })}>Clear</Chip> : null}</div> : null}

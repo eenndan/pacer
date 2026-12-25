@@ -72,6 +72,40 @@ for (const [name, sky] of SKIES) {
   for (const kind of Object.keys(place)) console.log(`drift: ${name}, ${kind}: ${m(place[kind]![0])} -> ${m(place[kind]![1])}; a corner, 2σ: ${(2 * rms(corner[kind]![0])).toFixed(0)} -> ${(2 * rms(corner[kind]![1])).toFixed(0)} ms${kind === 'one recording' ? `; past its limit ${((100 * over.filter((v) => v > 1).length) / over.length).toFixed(1)}%` : ''}`)
 }
 
+// SRV-59: two short recordings say nothing of a drift, and show it between them: the limits are those of such a GPS. By a steady one they stay.
+for (const [name, sky] of SKIES) {
+  let seen = 0, pairs = 0, past = 0, corners = 0
+  for (const [k, legs] of Object.values(TRACKS).entries()) {
+    const c = circuitOf(legs), [x, y] = [5, 6].map((j) => { const { drive, session: s } = drive1(c, 100 * k + j, 7, sky); return s.laps.filter((l) => l.clean).slice(0, 4).map((l) => ({ drive, startT: l.startT, lap: { ...telemetryOfLap(s, l)!, openMs: 0 } as LapTelemetry })) }) as [{ drive: ReturnType<typeof driveOf>; startT: number; lap: LapTelemetry }[], { drive: ReturnType<typeof driveOf>; startT: number; lap: LapTelemetry }[]]
+    for (const a of x) for (const b of y) {
+      const A = compareMany({ laps: [a.lap, b.lap], ref: 0, outline: [] }), pa = (f: number) => placeAt(a.drive, a.startT + atFraction(A.laps[0]!.lap.t, f)), pb = (f: number) => placeAt(b.drive, b.startT + atFraction(A.laps[1]!.lap.t, f)), off = Math.round((pa(0.5) - pb(0.5)) / c.length) * c.length
+      pairs++
+      if (A.laps[1]!.roamM) seen++
+      for (const p of A.parts) if (p.corner !== undefined) { const u = pa(p.from), v = pa(p.to), truth = 1000 * (timeAt(b.drive, v - off) - timeAt(b.drive, u - off) - timeAt(a.drive, v) + timeAt(a.drive, u)); corners++; if (Math.abs(p.ms[1]! - p.ms[0]! - truth) > Math.max(...p.level)) past++ }
+    }
+  }
+  console.log(`drift: ${name}, seven laps each: ${seen} of ${pairs} pairs show it; ${((100 * past) / corners).toFixed(1)}% of ${corners} corners are off by more than their limit`)
+  ok(`${name}: two short recordings show ${sky === clean ? 'none' : 'it'}`, sky === clean ? seen <= 0.05 * pairs : seen > 0.7 * pairs)
+  ok(`${name}: few of their corners are off by more than is said`, past < 0.09 * corners)
+}
+
+// SRV-59: two lines some metres apart, just before a corner, and no drift at all: the corner is told as it was driven, not with the time between the two lines in it.
+for (const [k, legs] of Object.values(TRACKS).entries()) {
+  const c = circuitOf(legs), [a, b] = [1, 2].map((j) => driveOf(c, 900 + 10 * k + j, { pace: j === 1 ? 1 : 0.985, brake: 1, lineM: 0.5 }, 3)) as [ReturnType<typeof driveOf>, ReturnType<typeof driveOf>]
+  const lapOf = (d: typeof a, from: number): LapTelemetry => {
+    const t0 = timeAt(d, from), end = timeAt(d, from + c.length) - t0, n = 401, t = Array.from({ length: n }, (_, i) => (i / (n - 1)) * end), s = t.map((v) => placeAt(d, t0 + v)), i = s.map((v) => Math.round((v % c.length) / (c.length / (c.x.length - 1)))), speed = t.map((v) => (placeAt(d, t0 + v + 0.05) - placeAt(d, t0 + v - 0.05)) / 0.1)
+    return { lengthM: c.length, t, speed, x: i.map((v) => c.x[v]!), y: i.map((v) => c.y[v]!), minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) }
+  }
+  // The line just before the first corner: found by where that begins from a line far from it.
+  const far = compareMany({ laps: [lapOf(a, c.length + 100), lapOf(b, c.length + 100)], ref: 0, outline: [] }), at = c.length + 100 + far.corners[0]!.enter * c.length, own = lapOf(a, at)
+  for (const aside of [-20, -9, 9]) {
+    const { parts } = compareMany({ laps: [own, lapOf(b, at + aside)], ref: 0, outline: [] }), p = parts.find((x) => x.corner !== undefined)!, x = at + p.from * c.length, y = at + p.to * c.length
+    const truth = 1000 * (timeAt(b, y) - timeAt(b, x) - timeAt(a, y) + timeAt(a, x)), told = p.ms[1]! - p.ms[0]!
+    ok(`track ${k}, a line ${aside} m aside: the first corner is off by ${(told - truth).toFixed(0)} ms`, p.from * c.length < 25 && Math.abs(told - truth) < 60)
+    ok(`track ${k}, a line ${aside} m aside: the road between the two lines is nobody's loss`, [parts[0]!, parts.at(-1)!].every((x) => Math.abs(x.ms[1]! - x.ms[0]!) < Math.max(...x.level)))
+  }
+}
+
 // What a lap may say of it.
 const N = 201, at = (f: (q: number) => number): number[] => Array.from({ length: N }, (_, i) => f(i / (N - 1))), pairs = (east: number, north: number): number[] => Array.from({ length: 2 * DRIFT_AT }, (_, i) => (i % 2 ? north : east))
 const line = (drift?: unknown) => ({ lengthM: 200 * Math.PI, t: at((q) => 50 * q), speed: at(() => 12.5), x: at((q) => 100 * Math.cos(2 * Math.PI * q)), y: at((q) => 100 * Math.sin(2 * Math.PI * q)), minSpeed: 12.5, maxSpeed: 12.5, ...(drift === undefined ? {} : { drift }) }) as unknown as LapTelemetry

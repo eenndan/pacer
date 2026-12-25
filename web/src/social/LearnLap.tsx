@@ -7,6 +7,7 @@ import { EDGE, scrubs } from '../kit/scrub'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRef } from 'preact/hooks'
 import { U, kmh, lapTime, metres } from '../app/format'
 import ComparePlayer, { type PlayerSide } from '../compare/ComparePlayer'
+import { lapLevel } from '../compare/level'
 import { CompareButton } from '../compare/href'
 import type { CompareEngine } from '../compare/types'
 import { Segmented, Skeleton } from '../kit/controls'
@@ -72,7 +73,7 @@ function Round(props: { post: LapPost; other: LapPost | undefined; w: Work; row:
   }, [row.n, film, a])
   return (
     <div class="lrn-stage" data-theme="dark">
-      {film ? <ComparePlayer a={one} b={two} at={row.part[0]} onPlace={props.onAt} onPlaying={setPlaying} sync={engine} window={row.part} levelHere={row.levelMs} part={{ name: `C${row.n}`, d: -row.dMs / 1000 }} loop rate={rate} onRate={setRate} chrome="bare" focus={1} view={near ? 'stack' : 'side'} hotkeys={false}
+      {film ? <ComparePlayer a={one} b={two} at={row.part[0]} onPlace={props.onAt} onPlaying={setPlaying} sync={engine} window={row.part} level={lapLevel(post, other ?? (b ? { trace: b.trace } : null))} levelHere={row.levelMs} part={{ name: `C${row.n}`, d: -row.dMs / 1000 }} loop rate={rate} onRate={setRate} chrome="bare" focus={1} view={near ? 'stack' : 'side'} hotkeys={false}
         fallback={<span />} />
         : <button type="button" class="lrn-lines" aria-label={playing ? 'Pause' : 'Play'} onClick={() => clip.current?.toggle()}>
           <Canvas class="lrn-c" deps={[w, row, props.at, props.notes.length]} label={`C${row.n}: ${b ? 'both lines' : 'the line'} through it`}

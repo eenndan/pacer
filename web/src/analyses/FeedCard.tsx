@@ -28,7 +28,7 @@ import './card.css'
 import './story.css'
 
 function Live(props: { pair: Pair; x: Analysis }) {
-  const { pair, x } = props, { sides, moved } = useSides(pair), sync = useRef<CompareEngine | null>(null)
+  const { pair, x } = props, { sides, moved, level } = useSides(pair), sync = useRef<CompareEngine | null>(null)
   const window = useMemo((): Span => { const n = x.notes[0]; if (!n) return [0, 1]; const s = stopOf(pair.cmp, n); return [s.lead, Math.min(1, s.end + 0.02)] }, [pair.cmp])
   // Not before both pictures are there.
   useEffect(() => {
@@ -36,7 +36,7 @@ function Live(props: { pair: Pair; x: Analysis }) {
     void sync.current?.settled().then(() => { const e = sync.current; if (!off && e && !e.playing) e.toggle() })
     return () => { off = true }
   }, [sides])
-  return <ComparePlayer a={sides[0]} b={sides[1]} sync={sync} onPlace={moved} focus={1} chrome="bare" view="stack" window={window} loop />
+  return <ComparePlayer a={sides[0]} b={sides[1]} level={level} sync={sync} onPlace={moved} focus={1} chrome="bare" view="stack" window={window} loop />
 }
 function Awake(props: { x: Analysis }) {
   const { pair } = usePair(props.x.a.id, props.x.b.id)

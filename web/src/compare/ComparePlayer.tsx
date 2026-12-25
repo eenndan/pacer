@@ -15,7 +15,7 @@
 //   pins         Dots on the bar: comments and so on. onPin: one was pressed (the player has gone there already).
 //   view, lock, rate, loop, sound   Each with its on…: given, they are yours; left out, the player keeps them itself.
 //   focus        Whose gap is told: 1 (B against A) in the studio, 0 (A against B) on A's own page. Default 0.
-//   level        Under this many seconds the gap is grey and nobody is ahead: LEVEL_S between people, 0 within one recording.
+//   level        Under this many seconds the gap is grey and nobody is ahead: compare/level.ts lapLevel between people, ownLevel within one recording.
 //   chrome       'full', or 'bare': pictures, names and gap alone, for a story or a card. A tap still plays.
 //   hotkeys      True: the keys work anywhere on the page (one player to a page), else with the focus in the player.
 //   sameCamera   False: Wipe and Ghost offer to line the pictures up; on a phone the button under them does.
@@ -49,7 +49,7 @@ import { ElementEngine } from './elementEngine'
 import { useFilm } from '../video/reels'
 import { SeamFilm, type FilmRef, type Film as Playing } from '../video/seam'
 import { Scrubber } from './Scrubber'
-import { LEVEL_S, type Align, type CompareClip, type CompareEngine, type Lock, type Look, type Span, type View } from './types'
+import { type Align, type CompareClip, type CompareEngine, type Lock, type Look, type Span, type View } from './types'
 import { Wipe } from './Wipe'
 import './ComparePlayer.css'
 
@@ -85,7 +85,7 @@ export interface ComparePlayerProps {
   rate?: number; onRate?: (r: number) => void
   loop?: boolean; onLoop?: (on: boolean) => void
   sound?: Sound; onSound?: (s: Sound) => void
-  focus?: 0 | 1; level?: number; chrome?: 'full' | 'bare'; hotkeys?: boolean; sameCamera?: boolean
+  focus?: 0 | 1; /** Asked of everybody (SRV-59): a player told nothing called laps apart that the page beside it called level. */ level: number; chrome?: 'full' | 'bare'; hotkeys?: boolean; sameCamera?: boolean
   drawings?: readonly Drawing[]; onSave?: (d: Drawing, text: string) => void
   look?: Partial<Look>; onLook?: (l: Look) => void; show?: Drawing | null; onDrawing?: (d: Drawing | null) => void
   actions?: ComponentChildren
@@ -161,7 +161,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   // A film that cannot be played is a lap without one: the other goes on, and it can be tried again.
   const [dead, setDead] = useState<readonly string[]>(NONE), well = (s: PlayerSide): PlayerSide => (s.clip && dead.includes(s.clip.url) ? { ...s, clip: null, empty: <div class="cmp-bad" role="alert"><p>{s.name === 'You' ? 'Your' : `${s.name}'s`} video can't be played</p><button type="button" class="cmp-t" onClick={() => setDead((d) => d.filter((u) => u !== s.clip!.url))}><Ico is="undo" />Try again</button></div> } : s)
   const a = useMemo(() => well(props.a), [props.a, dead]), b = useMemo(() => props.b && well(props.b), [props.b, dead])
-  const { marks = NONE, pins = NONE, focus = 0, level = LEVEL_S, chrome = 'full', drawings = NONE } = props
+  const { marks = NONE, pins = NONE, focus = 0, level, chrome = 'full', drawings = NONE } = props
   const phone = useQuery(PHONE), lying = useQuery(LYING), bare = chrome === 'bare', compact = phone || bare ? undefined : props.compact
   const [picked, setView] = useOwn<View | null>(props.view, keptView, (v) => { if (v) { try { localStorage.setItem(KEPT, v) } catch { /* no storage */ } props.onView?.(v) } })
   const [lock, setLock] = useOwn<Lock>(props.lock, 'place', props.onLock)
@@ -200,7 +200,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const now = useRef({ props, a, b, span, playing, aim: props.at ?? span[0], seen: [props.at ?? span[0], props.at ?? span[0]] as [number, number], painted: 0 }).current
   Object.assign(now, { props, a, b, span, playing })
   const paint = useCallback(() => {
-    const { a, b, aim, seen: [fa, fb], span } = now, focus = now.props.focus ?? 0, level = now.props.level ?? LEVEL_S
+    const { a, b, aim, seen: [fa, fb], span } = now, focus = now.props.focus ?? 0, level = now.props.level
     const r = range.current
     if (r) {
       if (Math.abs(Number(r.value) - aim * 1000) > 0.05) r.value = String(aim * 1000)

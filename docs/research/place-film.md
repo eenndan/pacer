@@ -85,7 +85,10 @@ recording of one track is what is wanting.
 - While films play it reads some 30 frames and then waits 0.6 s. Frames dropped by the two players over 30 s, second film: 58 of 1838 with nothing beside them, 66 of 1958 with it.
 - The answer is put in when the films pause or go round, never in the middle, and what was found for a pair is kept in the browser (3 KB; the last 200 pairs). Every page that compares those two laps then
   says the same.
-- Only for laps whose GPS wandered (the test of SRV-34 and SRV-40): with a steady GPS "Same place" is good to 0.3 to 0.6 m on made-up laps, and the films were not measured against that.
+- A recording of under eight laps cannot tell that its GPS wandered. Two of them show it between them (SRV-59): where one road lies over 1.8 m from the other, now here, now
+  there, they are placed by their films too, and until then the limits of a corner go by those metres. Made up, 4 m in 30 s, seven laps each: 17 % of the corners were off by more than was
+  said, now 6 %; of 48 pairs by a steady GPS two are taken for poor ones. Three such made-up films laid over each other by the app: the gap within 35 ms of the truth at 33 places of 33.
+- Else only for laps whose GPS wandered (the test of SRV-34 and SRV-40): with a steady GPS "Same place" is good to 0.3 to 0.6 m on made-up laps, and the films were not measured against that.
 - Not on a connection that saves data or is a phone's, where a clip would have to be fetched; nor where the browser has no WebCodecs.
 - What the films say of the line itself is not used for lap times. It lies in the stretch before the first corner and after the last, as with the drift, and nothing is
   told of those two under what the lap time itself is open by.
