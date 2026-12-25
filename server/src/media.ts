@@ -14,7 +14,8 @@ const kindOf = (b: Uint8Array): 'video/mp4' | 'image/jpeg' | 'audio/mp4' | 'audi
   if (at(0, 'OggS')) return 'audio/ogg'
   return b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 ? 'audio/webm' : null
 }
-/** Keeps the body under a name of its own, `<user>/<random>`; it belongs to nothing until a question names it (`used`). */
+/** 'forbidden' when there is no room left: asking again later is of no use, as it is after 'unavailable'.
+ *  Keeps the body under a name of its own, `<user>/<random>`; it belongs to nothing until a question names it (`used`). */
 export async function takeBlob(c: Ctx): Promise<{ key: string; size: number; type: string }> {
   need(c)
   const size = Number(c.req.headers.get('content-length'))
@@ -24,7 +25,7 @@ export async function takeBlob(c: Ctx): Promise<{ key: string; size: number; typ
   await limit(c, 'blob', 400, 36e5)
   const key = `${c.who}/${crypto.randomUUID()}`
   // Its room is taken before it comes, in one statement: of many at once no more get in than there is room for, and one that breaks off is cleaned away.
-  if (!(await c.run(sql`INSERT INTO blobs (key, user_id, size, type, at) SELECT ${key}, ${c.who}, ${size}, '', ${c.now} WHERE (SELECT COALESCE(SUM(size), 0) FROM blobs WHERE user_id = ${c.who}) + ${size} <= ${ALL_MAX}`))) throw new SocialError('unavailable', 'Your 5 GB are full. Delete a video to make room.')
+  if (!(await c.run(sql`INSERT INTO blobs (key, user_id, size, type, at) SELECT ${key}, ${c.who}, ${size}, '', ${c.now} WHERE (SELECT COALESCE(SUM(size), 0) FROM blobs WHERE user_id = ${c.who}) + ${size} <= ${ALL_MAX}`))) throw new SocialError('forbidden', 'Your 5 GB are full. Delete a video to make room.')
   let type: ReturnType<typeof kindOf> = null
   try {
     if ((await c.env.MEDIA.put(key, c.req.body))?.size === size) type = kindOf(new Uint8Array(await (await c.env.MEDIA.get(key, { range: { offset: 0, length: 16 } }))!.arrayBuffer()))
