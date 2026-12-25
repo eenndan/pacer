@@ -4,7 +4,7 @@
 // goes a millisecond into the frame it wants; and while one is in flight only the latest is kept.
 
 import { type Film, tells } from '../video/seam'
-import { frameAt } from '../video/shownFrame'
+import { frameReader } from '../video/shownFrame'
 import { atFraction, fractionAt } from './maths'
 
 const INTO_FRAME_S = 0.001
@@ -162,6 +162,7 @@ export class ClipSync implements Clip {
       else if (f >= 1 && !this.busy && this.longer) v.pause()   // `busy`: whoever was told has sent it elsewhere
     }
     if (tells(v)) {
+      const frameAt = frameReader()
       const next = (_: number, m: VideoFrameCallbackMetadata) => {
         if (gone.aborted) return
         // Named too early: the next is told of two or three frames on, and until then the video's own clock is within a frame of the picture (WEB-160).

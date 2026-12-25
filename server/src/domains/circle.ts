@@ -2,12 +2,13 @@
 // answer has an end. Whom the reader blocked is told to them; that somebody blocked the reader is told to nobody, those people are only not there.
 import { CONDITIONS, VEHICLE_CLASSES, type Privacy, type Track, type User } from '../../../web/src/social/contracts'
 import { type Ctx, cursorIn, cursorOf, need, no } from '../ctx'
-import { type TrackRow, lapsBy, peopleOf, personAt, trackOf } from '../dress'
+import { lapsBy, peopleOf, personAt, trackOf } from '../dress'
 import { BATCH, PERSON_MOST, RECORDS_MOST, RECORD_MOST, isKept, type KeptRecord } from '../keeps'
 import { limit } from '../limit'
 import { tell } from '../live'
 import { ranks, seesLap, unblocked, unmuted } from '../see'
 import { and, list, sql, Sql } from '../sql'
+import { trackRows } from '../tracks'
 import type { Table } from './table'
 
 /** So many people of each kind, laps of one's own, laps of others, laps of one question, ids in one question. */
@@ -16,7 +17,7 @@ const PEOPLE = 2000, OWN = 500, NEW = 100, LAPS = 600, IDS = 100
 const BACK = 3000
 
 const idsIn = (v: unknown, most: number): string[] => { if (!Array.isArray(v) || v.length > most || !v.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 120)) throw no('That could not be read.'); return [...new Set(v as string[])] }
-const tracksOf = async (c: Ctx, ids: Iterable<string>): Promise<Track[]> => (await c.all<TrackRow>(sql`SELECT id, name, country, length_m, outline, added_by FROM tracks WHERE id IN ${list(new Set(ids))}`)).map(trackOf)
+const tracksOf = async (c: Ctx, ids: Iterable<string>): Promise<Track[]> => (await trackRows(c, sql`t.id IN ${list(new Set(ids))}`)).map(trackOf)
 
 /** Laps without their traces, the newest first, and beside them each person and each track once. */
 async function found(c: Ctx, ids: Iterable<string>, tracks: Iterable<string> = []) {
@@ -59,9 +60,10 @@ async function lapsAt(c: Ctx, q: unknown) {
     SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY t, k, w ORDER BY s) AS m FROM r WHERE n = 1) WHERE m <= 30 LIMIT ${LAPS}`))
   if (best) return with_(await few(sql`SELECT id FROM (SELECT l.id, l.lap_time_s, l.created_at, ROW_NUMBER() OVER (PARTITION BY l.author_id ORDER BY l.lap_time_s, l.created_at) AS n FROM laps l WHERE ${and(at, ranks(), seen)}) WHERE n = 1 ORDER BY lap_time_s, created_at LIMIT ${best}`))
   if (text) {
-    const like = `%${text.replace(/[\\%_]/g, '\\$&')}%`
+    // Not LIKE: D1 takes 50 bytes of a pattern and no more.
+    const has = (col: string) => sql`instr(LOWER(${new Sql(col, [])}), LOWER(${text})) > 0`
     return with_(await few(sql`SELECT x.id FROM (SELECT l.id, l.caption, l.track_id, l.author_id, l.vehicle_class, l.conditions, l.created_at FROM laps l WHERE ${and(at, seesLap(c), unmuted(c, them))} ORDER BY l.created_at DESC LIMIT ${BACK}) x JOIN tracks t ON t.id = x.track_id JOIN users u ON u.id = x.author_id
-      WHERE x.caption LIKE ${like} ESCAPE '\\' OR t.name LIKE ${like} ESCAPE '\\' OR u.name LIKE ${like} ESCAPE '\\' OR x.vehicle_class LIKE ${like} ESCAPE '\\' OR x.conditions LIKE ${like} ESCAPE '\\' ORDER BY x.created_at DESC LIMIT 60`))
+      WHERE ${has('x.caption')} OR ${has('t.name')} OR ${has('u.name')} OR ${has('x.vehicle_class')} OR ${has('x.conditions')} ORDER BY x.created_at DESC LIMIT 60`))
   }
   const about = and(at, seesLap(c), author !== undefined && sql`l.author_id = ${author}`, club !== undefined && sql`(l.author_id IN (SELECT user_id FROM club_members WHERE club_id = ${club} AND left_at IS NULL) OR l.kept_by = ${c.who})`)
   // Of a board the quickest, of anything else the newest.

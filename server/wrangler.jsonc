@@ -12,7 +12,8 @@
   "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "Live" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Live"] }],
   "triggers": { "crons": ["*/15 * * * *"] },
-  "vars": { "STAGE": "local" },
+  // "local" is said by scripts/dev.mjs alone: whatever else starts this has no sign-in by name and no mail to be read.
+  "vars": { "STAGE": "shut" },
   "observability": { "enabled": true, "traces": { "enabled": true } },
   "dev": { "ip": "127.0.0.1", "port": 8787 }
 }

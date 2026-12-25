@@ -15,7 +15,7 @@
 // B then belongs where its own clock is as long after that place as A's is, and it waits at its lap's end if it is there first.
 
 import { type Film, tells } from '../video/seam'
-import { frameAt } from '../video/shownFrame'
+import { frameReader } from '../video/shownFrame'
 import { ClipSync, FPS, ONCE_RATE, type Clip, type Stretch } from './clipSync'
 import { atFraction, fractionAt } from './maths'
 
@@ -262,6 +262,7 @@ export class PairSync implements Clip {
   private watch(v: Film, fps: number, seen: (s: Seen) => void): void {
     const gone = this.off.signal
     if (tells(v)) {
+      const frameAt = frameReader()
       const next = (now: number, m: VideoFrameCallbackMetadata) => {
         if (gone.aborted) return
         const t = frameAt(v, m.mediaTime, 1 / fps)
