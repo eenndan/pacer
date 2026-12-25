@@ -55,12 +55,25 @@ export function runsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, f
   }
   return out
 }
+/** What a corner and the way out of it must come to in one row, ms, by the worse lap's clock, and no less than the corner by itself (WEB-333): twice the σ of
+ *  that sum. The edge between the two takes from one what it gives the other (docs/next/compare.md §9.8). */
+export const OUT_MS = [110, 150, 210, 400] as const
+/** A corner told by itself, and the way out of it told by itself, that go the same way: one row, "C2 and out of it". Not why the time went. */
+export function outsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Run[] {
+  const limit = OUT_MS[Math.max(a.unsteady[focus] ?? 0, a.unsteady[ref] ?? 0)]!, d = (p: CompareAnswer['parts'][number]) => ([focus, ref].some((i) => a.spans[i]!.holes.some(([x, y]) => x < p.to && y > p.from)) ? 0 : p.ms[focus]! - p.ms[ref]!)
+  return focus === ref ? [] : a.parts.flatMap((p, k) => {
+    const q = a.parts[k + 1], x = d(p), y = q ? d(q) : 0
+    return p.corner && q && !q.corner && x * y > 0 && Math.abs(x) >= partLevel(p, focus, ref) && Math.abs(y) >= partLevel(q, focus, ref) && Math.abs(x + y) >= Math.max(limit, partLevel(p, focus, ref))
+      ? [{ from: k, to: k + 1, name: outName(p.name), span: [p.from, q.to] as const, ms: x + y }] : []
+  })
+}
+export const outName = (corner: string): string => `${corner} and out of it`
 function nameOf(ps: CompareAnswer['parts']): string {
   const cs = ps.filter((p) => p.corner), at = ps.indexOf(cs[0]!)
-  return cs.length > 1 ? `${cs[0]!.name} to ${cs[cs.length - 1]!.name}` : `${cs[0]!.name} with the way ${at && at < ps.length - 1 ? 'in and out' : at ? 'to it' : 'out'}`
+  return cs.length > 1 ? `${cs[0]!.name} to ${cs[cs.length - 1]!.name}` : at ? `${cs[0]!.name} with the way ${at < ps.length - 1 ? 'in and out' : 'to it'}` : outName(cs[0]!.name)
 }
 /** In a sentence. */
-export const runName = (r: Pick<Run, 'name'>): string => (r.name.includes(' with ') ? r.name : `${r.name} together`)
+export const runName = (r: Pick<Run, 'name'>): string => (/ with | out of it$/.test(r.name) ? r.name.replace('and out of it', 'with the way out') : `${r.name} together`)
 export const inRun = (r: Pick<Run, 'from' | 'to'>, part: number): boolean => part >= r.from && part <= r.to
 /** What the parts that are level by themselves come to, those told in a run left out, ms: the time that is spread over the lap. */
 export const restOf = (a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0, runs = runsOf(a, focus, ref)): number =>

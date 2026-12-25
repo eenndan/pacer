@@ -56,7 +56,7 @@ export function unusualSays(name: string, u: Unusual, there: number): string {
   return `${whose} pass is ${u.once ? 'a one-off' : 'unusual'}: usually ${(Math.abs(u.byMs) / 1000).toFixed(2)} s ${u.byMs > 0 ? 'slower' : 'quicker'}, on ${u.n} of ${u.of} other laps${there > LAPS_MOST ? `, taken evenly from ${there - 1}` : ''}`
 }
 
-const SAME_MS = 5
+export const SAME_MS = 5
 /** Whether the answer has corner `c` cut where the table has it, by the laps that are in both (`head`: their slots, in the answer's first places). */
 const cutAlike = (a: CompareAnswer, c: CornerCard, part: Part, head: readonly number[]): boolean => {
   const k = a.corners.find((x) => x.n === c.n), p = k && a.parts[k.part]

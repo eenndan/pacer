@@ -5,23 +5,19 @@ import { useEffect } from 'preact/hooks'
 import { gap } from '../app/format'
 import { reducedMotion } from '../kit/theme'
 import { Icon } from '../kit/Icon'
-import { runsOf, widestThird } from './spread'
-import type { Studio } from './store'
-import { type Span, partLevel } from './types'
+import type { Holds, Studio } from './store'
+import { first, shown, spanOf } from './walk'
 import './Arrive.css'
 
-interface Most { name: string; says: string; span: Span }
-/** Where the lap in focus loses the most by more than GPS can miss; where it loses nowhere, where it wins the most; null: level in every part. */
+interface Most extends Holds { says: string }
+/** What the ranking puts first, by the list that is open (walk.ts `first`): the film, its line, the row under it, the headline and the list name one part.
+ *  null: level in every part. */
 function mostOf(st: Studio): Most | null {
-  const { answer, focus } = st.s
-  if (!answer || !focus) return null
-  const third = widestThird(answer, focus), blind = (from: number, to: number) => [0, focus].some((i) => answer.spans[i]!.holes.some(([a, b]) => a < to && b > from))
-  const parts = answer.parts.map((p, i) => ({ name: p.name.replace(' to ', ' – '), ms: st.lossMs(i), span: () => st.stretchOf(i), is: Math.abs(st.lossMs(i)) >= partLevel(p, 0, focus) && !blind(p.from, p.to) })).filter((p) => p.is)
-  const all: { name: string; ms: number; span: () => Span }[] = parts.length ? parts : runsOf(answer, focus).map((r) => ({ name: r.name, ms: r.ms, span: () => r.span }))
-  if (!all.length && third) all.push({ name: `The ${third.name} third`, ms: third.ms, span: () => third.span })
-  const top = all.sort((a, b) => b.ms - a.ms)[0], most = top && top.ms > 0 ? top : all[all.length - 1]
-  return most ? { name: most.name, says: gap(most.ms / 1000), span: most.span() } : null
+  const { answer, focus } = st.s, usual = shown(st), x = answer && focus ? first(answer, focus, usual) : null
+  return x && { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), says: `${usual ? 'usually ' : ''}${gap(x.ms / 1000)}`, span: spanOf(st, x), from: x.from, to: x.to }
 }
+/** ms the films wait for what is usual; begun without it, the list stays the one it was (Usual.tsx). */
+const RANKING = 2500
 const saves = (): boolean => !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData
 
 export default function Arrive({ st }: { st: Studio }) {
@@ -29,12 +25,13 @@ export default function Arrive({ st }: { st: Studio }) {
     if (reducedMotion() || saves()) return
     const off = new AbortController(), on = { capture: true, signal: off.signal }, line = document.createElement('div'), leave: (() => void)[] = []
     line.className = 'cs-most'
-    let most: Most | null = null, mine: unknown = null, begun = false, slept = false, timer = 0, was = st.s
+    let most: Most | null = null, mine: unknown = null, begun = false, slept = false, timer = 0, was = st.s, since = 0
     /** `on`: the films go on, through the lap. */
     const end = () => {
       if (off.signal.aborted) return
       off.abort()
       st.held = false
+      st.set({ holds: null })
       clearInterval(timer)
       for (const f of leave) f()
       render(null, line)
@@ -48,8 +45,12 @@ export default function Arrive({ st }: { st: Studio }) {
     const start = () => {
       const { answer, slots, pair } = st.s, stage = document.querySelector('.cmp-stage'), films = stage?.querySelectorAll('video') ?? []
       if (begun || !answer || !st.engine || !stage || document.hidden) return
+      since ||= performance.now()
+      if (!most && !(st.s.ranked?.of === answer && st.s.ranked.focus === st.s.focus) && performance.now() - since < RANKING) return
       if (!most && (most = mostOf(st))) {
         const m = most
+        was = st.s
+        st.set({ holds: m })
         stage.append(line)
         render(<><b>{m.name}</b> <span class="tnum">{m.says}</span><button type="button" onClick={whole}><Icon name="path" size={16} />Whole lap</button></>, line)
       }
@@ -66,6 +67,7 @@ export default function Arrive({ st }: { st: Studio }) {
     }
     leave.push(st.on(() => {
       hold()
+      if (most && (st.s.by !== was.by || st.s.focus !== was.focus)) return end()   // another list, another first
       if (begun && (st.s.stretch !== was.stretch || st.s.slots !== was.slots && st.s.slots.map((x) => x.key).join() !== was.slots.map((x) => x.key).join() || st.s.race || st.s.focus !== was.focus)) end()
     }), st.onCursor(() => {
       if (!begun || !most) return

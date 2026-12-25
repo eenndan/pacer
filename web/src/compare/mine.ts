@@ -6,7 +6,7 @@ import { store as app } from '../app/store'
 import type { LapTelemetry, Track } from '../social/contracts'
 import { telemetryOfLap } from '../social/fromSession'
 import { atFraction } from '../social/maths'
-import { lapOf } from '../social/mine'
+import { lapOf, tokenOf } from '../social/mine'
 import { askCompare } from './ask'
 import type { Slot } from './store'
 import { sourceOf } from './storeLaps'
@@ -31,9 +31,9 @@ export function cornerIn(s: Session, on: Aligned, c: CornerCard): number | null 
 }
 
 /** The other clean laps of its recording, all of them, each in the clothes of this one (passes.ts). */
-export async function cleanLaps(x: Slot): Promise<{ post: Slot['post']; tele: () => LapTelemetry | null }[]> {
-  const from = await sourceFor(x)
-  return (from?.s.laps ?? []).filter((l) => l.clean && l.n !== from!.lap.n).map((l) => ({ post: { ...x.post, id: `${x.key}/${l.n}`, lapTimeS: l.timeS }, tele: () => telemetryOfLap(from!.s, l) }))
+export async function cleanLaps(x: Slot): Promise<{ post: Slot['post']; key: string; tele: () => LapTelemetry | null }[]> {
+  const from = await sourceFor(x), open = !!from && from.s === app.get().session
+  return (from?.s.laps ?? []).filter((l) => l.clean && l.n !== from!.lap.n).map((l) => ({ post: { ...x.post, id: `${x.key}/${l.n}`, lapTimeS: l.timeS }, key: open ? `open-${l.n}` : `rec:${tokenOf(from!.s)}.${l.n}`, tele: () => telemetryOfLap(from!.s, l) }))
 }
 
 export interface Pass { n: number; ms: number }

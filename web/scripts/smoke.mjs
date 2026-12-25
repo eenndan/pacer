@@ -377,7 +377,7 @@ const WALKS = {
     step('the two films')
     await until(page, () => { const v = [...document.querySelectorAll('video')]; return v.length === 2 && v.every((x) => x.readyState >= 3) }, 'no two films to compare', null, 100_000)   // drawn and encoded here first: minutes of a processor without a graphics chip
     step('a corner')   // lost, won or level
-    const lost = on('button', /^C\d+: .*Play it$/).first(), name = await lost.getAttribute('aria-label')
+    const lost = on('button', /^C\d+( and out of it)?: .*Play it$/).first(), name = await lost.getAttribute('aria-label')
     await lost.click()
     // Both play a part of the lap and start it again: seen by their clocks going back.
     const seen = await page.evaluate(async () => {
@@ -410,6 +410,7 @@ const WALKS = {
       await page.locator('.cmp-play').click()
       await page.waitForTimeout(1500)
       expect(await sum() !== was, 'nothing moves')
+      await on('heading', /loses time$/).waitFor()   // the list stays the list when the page is laid out anew (WEB-333)
       expect((await on('button', 'Race').count()) === 1, 'Race is there twice, or not at all')
       await on('button', 'Race').click()
       await page.locator('.cs-ladder').waitFor()
@@ -527,6 +528,11 @@ const WALKS = {
       await go(`#/compare/${a}/${b}`)
       // Both orders say the same, and the page before is there for a frame: the new one has settled when its address tells what it shows (WEB-315).
       await page.waitForURL((u) => u.hash.startsWith(`#/compare/${a}/${b}?`))
+      // Dan has eight laps here, so his list opens with what he usually loses, and that is C5; Mia's four are all alike.
+      if (b === dan) {
+        await on('button', /^C5( and out of it)?: 0\.\d\d s lost\. on 6 of 8 laps/).waitFor()
+        await on('radio', 'This lap').click()
+      }
       await page.getByText(`C5 ${says}.`).waitFor()
       await on('heading', 'Level here, not usually').waitFor()
       await on('button', /^C5: level/).getByText(says).waitFor()
@@ -539,6 +545,8 @@ const WALKS = {
     const sheet = on('dialog', 'Every lap through C5')
     await sheet.getByRole('region', { name: "Dan's laps in C5" }).getByText('8 laps here').waitFor()
     await sheet.getByRole('region', { name: "Mia's laps in C5" }).getByText('4 laps here').waitFor()
+    // Files of laps, with no film in them: each says so (WEB-333).
+    await sheet.getByRole('region', { name: "Dan's laps in C5" }).getByText('No film here').first().waitFor()
     await page.keyboard.press('Escape')
     step("two of Dan's, by the day they were driven")
     await go(`#/compare/${ids[1]}/${dan}`)
@@ -549,6 +557,67 @@ const WALKS = {
     await on('group', 'Mia wrote').waitFor()
     return says
   },
+  // WEB-333: the demo's laps 7 and 4 are level in C1, where six of the eight lose time: the list opens with that, the headline goes with it, a corner and the
+  // way out of it open to both, and a pass is played beside the reference; its lap has a place on the table until the next one is played.
+  'compare-usual': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await demo({ go, on })
+    await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
+    const usual = on('button', /^C1 and out of it: 0\.\d\d s lost\. on 6 of 8 laps/)
+    await usual.waitFor()
+    const said = await usual.getAttribute('aria-label')
+    await page.getByText(/^Usually you lose 0\.\d\d.s in C1 with the way out on 6 of 8 laps\.$/).waitFor()
+    await page.getByText('You, usually, behind Lap 4').waitFor()
+    step('it opens to both')
+    await usual.click()
+    for (const name of [/^C1: 0\.\d\d s lost/, /^C1 to C2: 0\.\d\d s lost/]) await on('button', name).waitFor()
+    step('this lap')
+    await on('radio', 'This lap').click()
+    await on('button', /^C5: 0\.\d\d s lost/).waitFor()
+    await page.getByText('Lap 7 behind Lap 4').waitFor()
+    expect(!(await usual.count()), 'the usual list is still there')
+    await page.waitForURL(/[?&]by=lap(&|$)/)
+    step('a pass')
+    await on('button', /^C5: 0\.\d\d s lost/).click()
+    const every = () => on('button', 'Every lap through C5').click()
+    await every()
+    const sheet = on('dialog', 'Every lap through C5'), plays = sheet.getByRole('button', { name: /^Play the pass of the / })
+    await plays.first().waitFor()
+    const third = async (not) => { await plays.nth(2).waitFor(); for (const b of await plays.all()) { const t = (await b.getAttribute('aria-label')).match(/\d:\d\d\.\d{3}/)[0]; if (!not.includes(t)) return [b, t] } }, [first, t1] = await third(['0:45.405'])
+    await first.click()
+    await page.waitForURL(/#\/compare\/open-4\/open-7\/open-\d+\?/)
+    const one = page.url().match(/open-7\/(open-\d+)/)[1]
+    await on('group', 'The laps compared').getByText(t1.slice(0, 5)).first().waitFor()
+    await until(page, () => { const v = [...document.querySelectorAll('video')]; return v.length >= 2 && v.some((x) => !x.paused) }, 'the pass does not play')
+    await on('button', new RegExp(`^C5, Lap ${Number(one.slice(5))}: .*Open the corners$`)).waitFor()   // the line under the film is of the lap that plays
+    step('the next pass')
+    await every()
+    const [next] = await third(['0:45.405', t1])
+    await next.click()
+    await page.waitForURL((u) => new RegExp(`#/compare/open-4/open-7/open-\\d+\\?`).test(u.href) && !u.href.includes(`${one}?`))
+    step('the best')
+    await every()
+    await sheet.getByRole('button', { name: 'Your best here' }).click()
+    await sheet.waitFor({ state: 'hidden' })
+    return said
+  } },
+  // WEB-333: on arrival the film, the row under it, the headline and the first of the list speak of one part, be it a straight; its time is said once.
+  'compare-one-answer': { as: PHONE, walk: async ({ page, go, step }) => {
+    const out = []
+    for (const at of ['s1/s3', 's156/s1', 's10/s44']) {
+      step(at)
+      await go('#/')
+      await go(`#/compare/${at}`)
+      await page.locator('.cs-most').waitFor({ timeout: 60_000 })
+      const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b'), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), head: t('.cs-head .cs-say'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
+      const corner = told.film.match(/C\d+/)?.[0], all = JSON.stringify(told)
+      expect(corner && told.list === told.film, `the list begins with another: ${all}`)
+      expect(told.row === told.film || (/out of it$/.test(told.film) && told.row === corner), `the row is of another: ${all}`)
+      expect(told.head.match(/C\d+/)?.[0] === corner, `the headline begins with another: ${all}`)
+      expect(!/Lost|Won/.test(told.cells) && told.first.includes(told.ms.replace('usually ', '')), `the time is said twice, or is another: ${all}`)
+      out.push(`${told.film} ${told.ms}`)
+    }
+    return out.join('; ')
+  } },
   // Four laps in one file (WEB-284): the friend, in another browser, sees four passes of a corner.
   'friend-several-laps': async ({ page, ctx, go, on, step }) => {
     // Without the demo's film: with it the sheet first makes two videos (9 s on a Mac, 27 s with no encoder in hardware), and which of its lines this

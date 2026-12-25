@@ -1,0 +1,78 @@
+// The rows of "Where … loses time" (WEB-333), for the list, for Next and for the keys: one order, by one lap or by what is usual. A corner and the way out
+// of it are one row where both are told and go the same way (spread.ts outsOf); parts told together (runsOf) are rows beside them. Pure but for `goTo`.
+import { type Loss, type Losses, type Who, lossesOf, summary } from './say'
+import { type Run, outsOf, runName, runsOf, widestThird } from './spread'
+import type { Slot, Studio } from './store'
+import { type CompareAnswer, MAX_LAPS, type Span, partLevel } from './types'
+import type { Row, Usually } from './mostly'
+
+/** `ms`: + where the focus lap loses. `level`: what GPS leaves open there. `of`: the two parts of a corner with its way out. */
+export interface Item { name: string; from: number; to: number; ms: number; level: number; run?: Run; usual?: Row; of?: [Item, Item]; rank: number; tied: boolean }
+export interface Rows { lose: Item[]; gain: Item[]; lists: Losses; runs: Run[]; /** Of the usual ones: not told. */ rest: Item[] }
+
+/** The largest first, and those that GPS cannot tell from the first of a place share it; parts together have no place, as those told by themselves are here too. */
+function ranked(all: Item[], sign: 1 | -1): Item[] {
+  const v = all.filter((x) => sign * x.ms > 0).sort((p, q) => sign * (q.ms - p.ms) || p.from - q.from)
+  let lead: Item | null = null, n = 0
+  for (const x of v) if (!x.run) {
+    n++
+    if (lead && Math.abs(lead.ms - x.ms) < Math.max(lead.level, x.level)) { x.rank = lead.rank; x.tied = lead.tied = true } else { x.rank = n; lead = x }
+  }
+  return v
+}
+const none = { rank: 0, tied: false }
+export function rowsOf(a: CompareAnswer, focus: number, usual: Usually | null = null): Rows {
+  const lists = lossesOf(a, focus), runs = runsOf(a, focus)
+  if (usual) {
+    // Of a row that is told both parts are over what one lap asks for: they keep their figures.
+    const item = (r: Usually['rows'][number]): Item => ({ name: r.name, from: r.from, to: r.to, ms: r.ms, level: r.level, usual: r, ...(r.parts ? { of: r.parts.map((y) => item({ ...y, told: true })) as [Item, Item] } : {}), ...none }), told = usual.rows.filter((r) => r.told).map(item)
+    return { lose: ranked(told, 1), gain: ranked(told, -1), lists, runs: [], rest: usual.rows.filter((r) => !r.told).map(item) }
+  }
+  const one = (r: Loss): Item => ({ name: r.name, from: r.part, to: r.part, ms: r.lossMs, level: partLevel(a.parts[r.part]!, 0, focus), ...none }), outs = outsOf(a, focus)
+  const told = [...lists.lose, ...lists.gain].map(one).filter((x) => !outs.some((o) => x.from >= o.from && x.to <= o.to)), all = [...told, ...outs.map((o): Item => {
+    const of = [o.from, o.to].map((k) => one([...lists.lose, ...lists.gain].find((r) => r.part === k)!)) as [Item, Item]
+    return { name: o.name, from: o.from, to: o.to, ms: o.ms, level: of[0].level, of, ...none }
+  }), ...runs.map((r): Item => ({ name: r.name, from: r.from, to: r.to, ms: r.ms, level: 0, run: r, ...none }))]
+  return { lose: ranked(all, 1), gain: ranked(all, -1), lists, runs, rest: [] }
+}
+
+/** What the ranking puts first, for the list, the headline and the films on arrival: the largest loss; where there is none the largest gain, or the third the gap
+ *  grows in. */
+export function first(a: CompareAnswer, focus: number, usual: Usually | null = null): Item | null {
+  const r = rowsOf(a, focus, usual), wide = usual || r.lose.length || r.gain.length ? null : widestThird(a, focus)
+  return r.lose[0] ?? r.gain[0] ?? (wide && { name: `The ${wide.name} third`, from: 0, to: 1, ms: wide.ms, level: wide.level, run: { from: 0, to: 1, name: wide.name, span: wide.span, ms: wide.ms }, ...none })
+}
+/** The one corner in what is played by itself on arrival; null: none, or several. */
+export const heldCorner = (a: CompareAnswer, h: { from: number; to: number }): number | null => { const v = a.corners.filter((c) => c.part >= h.from && c.part <= h.to); return v.length === 1 ? v[0]!.part : null }
+/** The headline's sentences: they begin with what the list has first. Where the summary would begin with another part, that one alone is said. */
+export function headSays(a: CompareAnswer, who: Who): string {
+  const [, ...said] = summary(a, { ...who, outs: true }), x = first(a, who.focus), all = said.join(' ')
+  if (!x || x.ms <= 0 || !said[0] || /^The /.test(x.name)) return all
+  const way = / to /.test(x.name) && !x.run, name = way ? x.name.replace(/\bline\b/i, 'the line') : x.run || x.of ? runName(x) : x.name, at = said[0].indexOf(name)
+  if (at >= 0 && said[0].search(/\bC\d/) >= at - 1 && !way) return all
+  const me = who.names[who.focus]!
+  return `${me} ${me === 'You' ? 'lose' : 'loses'} the most, ${(x.ms / 1000).toFixed(2)} s, ${way ? 'on the way from' : 'in'} ${name}.`
+}
+
+/** From before anyone brakes for its corner to past the end of it. */
+export const spanOf = (st: Studio, x: Item): Span => (x.run ? x.run.span : [st.stretchOf(x.from)[0], st.stretchOf(x.to)[1]])
+export const isOn = (st: Studio, x: Item): boolean => { const { part, stretch } = st.s; if (x.from === x.to) return part === x.from; const [f, t] = spanOf(st, x); return part === null && stretch[0] === f && stretch[1] === t }
+export const goTo = (st: Studio, x: Item): void => (x.from === x.to ? st.select(x.from) : st.play(spanOf(st, x)))
+/** The list that is shown. */
+export const shown = (st: Studio): Usually | null => (st.s.by === 'usual' ? st.s.usual : null)
+/** The next loss, or the one before; `most`: of so many. */
+export function step(st: Studio, by: 1 | -1, most = Infinity): void {
+  const { answer, focus } = st.s
+  if (!answer || !focus) return
+  const go = rowsOf(answer, focus, shown(st)).lose.slice(0, most), at = go.findIndex((x) => isOn(st, x)), to = go[at < 0 ? (by > 0 ? 0 : go.length - 1) : (at + by + go.length) % go.length]
+  if (to) goTo(st, to)
+}
+/** The slots with this lap among them, and its place; the reference and the lap whose losses are listed stay. */
+export function seated(slots: readonly Slot[], focus: number, x: Slot): { slots: Slot[]; focus: number; at: number } {
+  const own = slots[focus], had = slots.findIndex((y) => y.key === x.key)
+  if (had >= 0) return { slots: [...slots], focus, at: had || focus }   // the reference plays in every pair
+  const all = slots.filter((y, i) => !y.pass || i === 0 || i === focus)
+  while (all.length >= MAX_LAPS) all.splice(all[all.length - 1] === own ? all.length - 2 : all.length - 1, 1)
+  all.push({ ...x, pass: true })
+  return { slots: all, focus: Math.max(1, all.indexOf(own!)), at: all.length - 1 }
+}
