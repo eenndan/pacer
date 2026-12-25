@@ -1,0 +1,25 @@
+// What the server tells while the page is open: which lists changed, which laps are gone, who writes. It comes back by itself after a break.
+import { touch } from '../src/community/store'
+import { tellGone } from '../src/social/gone'
+
+export interface Told { names?: string[]; gone?: { all?: string[]; feed?: string[]; following?: string[] }; writing?: { thread: string; who: string } }
+const heard = new Set<(m: Told) => void>()
+export const onTold = (f: (m: Told) => void): (() => void) => { heard.add(f); return () => void heard.delete(f) }
+
+let ws: WebSocket | null = null, wait = 1000
+export function listen(): void {
+  if (ws || !navigator.onLine) return
+  ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/live`)
+  ws.onopen = () => { wait = 1000 }
+  ws.onmessage = (e: MessageEvent<string>) => {
+    if (e.data === 'pong') return
+    const m = JSON.parse(e.data) as Told
+    if (m.names) touch(...m.names)
+    if (m.gone) { const a = new Set(m.gone.all), f = new Set(m.gone.feed), w = new Set(m.gone.following); tellGone(({ id }, from) => a.has(id) || (!!from && f.has(id)) || (from === 'following' && w.has(id)), false) }
+    for (const g of [...heard]) g(m)
+  }
+  ws.onclose = () => { ws = null; setTimeout(listen, wait); wait = Math.min(wait * 2, 6e4) }
+}
+/** Signed in or out: the old line was another person's. */
+export const again = (): void => { wait = 1000; if (ws) ws.close(); else listen() }
+addEventListener('online', listen)

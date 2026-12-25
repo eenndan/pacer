@@ -1,0 +1,141 @@
+// Me, privacy, sign-in, sessions, taking everything out, closing the account (SRV-2). A code by mail or a passkey signs in; a password there is none.
+import type { SocialPart, Table } from './table'
+import { COMMENTERS, HANDLE_RE, KART_MAX, MESSAGERS, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Commenters, type Messagers, type Privacy, type ProfileDraft, type User, type Visibility } from '../../../web/src/social/contracts'
+import { plainText } from '../../../web/src/social/outside'
+import { lost, need, no, type Ctx } from '../ctx'
+import { USER, userOf, type UserRow } from '../dress'
+import { limit } from '../limit'
+import { isLocal, lastMails, mailer } from '../mail'
+import { WithCookie, begin, cookie, hashOf } from '../session'
+import { sql, Sql } from '../sql'
+import { accountOf, emailOf, sendCode, useCode, whatOf } from './account/codes'
+import { deviceOf } from './account/device'
+import { close, takeOut } from './account/leave'
+import * as passkeys from './account/passkeys'
+
+/** Names that would be taken for the app or its people, or mean something in it. */
+const RESERVED = /^_*(pacer|admin|administrator|moderator|mod|staff|support|help|security|official|system|root|team|owner|api|media|about|settings|you|me|null|undefined|anonymous|deleted|everyone|here|all|driver_.*)_*$/
+const only = (v: unknown, names: readonly string[]): Record<string, unknown> => {
+  if (!v || typeof v !== 'object' || Array.isArray(v) || !Object.keys(v).every((k) => names.includes(k))) throw no('That could not be read.')
+  return v as Record<string, unknown>
+}
+const words = (v: unknown, most: number): string => { if (typeof v !== 'string' || v.length > 2000) throw no('That could not be read.'); return plainText(v.trim().slice(0, most)) }
+
+async function keepProfile(c: Ctx, draft: unknown): Promise<User> {
+  const was = need(c).user, d = only(draft, ['handle', 'name', 'bio', 'avatarSeed', 'homeTrackId', 'vehicleClass', 'kart']) as Partial<ProfileDraft>
+  const handle = typeof d.handle === 'string' ? d.handle.trim().replace(/^@/, '').toLowerCase() : '', name = words(d.name, 40)
+  if (!HANDLE_RE.test(handle)) throw no('A handle is 2 to 20 letters, digits or underscores.')
+  if (!name) throw no('Give yourself a name to show.')
+  const taken = new SocialError('taken', `@${handle} is taken.`)
+  if (handle !== was.handle && RESERVED.test(handle)) throw taken
+  const seed = d.avatarSeed ?? was.avatarSeed, home = d.homeTrackId === undefined ? was.homeTrackId : d.homeTrackId, cls = d.vehicleClass === undefined ? was.vehicleClass ?? null : d.vehicleClass
+  if (!Number.isFinite(seed) || Math.abs(seed) > 2 ** 40 || (cls !== null && !VEHICLE_CLASSES.includes(cls)) || (home !== null && typeof home !== 'string')) throw no("That profile can't be kept.")
+  if (home !== null && home !== was.homeTrackId && !(await c.one(sql`SELECT 1 FROM tracks WHERE id = ${home}`))) throw new SocialError('not-found', "That track isn't here.")
+  await limit(c, 'profile', 60, 36e5)
+  // Only what the draft names is written: two halves changed at once are both kept.
+  const n = await c.run(sql`UPDATE users SET handle = ${handle}, name = ${name}, fresh = 0
+    ${d.bio === undefined ? sql`` : sql`, bio = ${words(d.bio, 160)}`} ${d.kart === undefined ? sql`` : sql`, kart = ${words(d.kart, KART_MAX) || null}`} ${d.avatarSeed === undefined ? sql`` : sql`, avatar_seed = ${Math.trunc(seed)}`}
+    ${d.homeTrackId === undefined ? sql`` : sql`, home_track_id = ${home}`} ${d.vehicleClass === undefined ? sql`` : sql`, vehicle_class = ${cls}`}
+    WHERE id = ${c.who} AND NOT EXISTS (SELECT 1 FROM users o WHERE o.handle = ${handle} AND o.id <> ${c.who})`)
+  if (!n) throw taken
+  return userOf((await c.one<UserRow>(sql`SELECT ${new Sql(USER, [])} FROM users WHERE id = ${c.who}`))!)
+}
+
+async function privacyOf(c: Ctx): Promise<Privacy> {
+  const r = (await c.one<{ v: Visibility; c: Commenters; p: Commenters; m: Messagers }>(sql`SELECT visibility_first AS v, comments_for AS c, compare_for AS p, messages_for AS m FROM users WHERE id = ${need(c).id}`))!
+  return { visibility: r.v, comments: r.c, compare: r.p, messages: r.m }
+}
+
+export const social = {
+  me: async (c) => c.me?.user ?? null,
+  updateMe: keepProfile,
+  // Who asks is known by the code or the passkey; this only says how they are called.
+  signIn: keepProfile,
+  signOut: async (c) => {
+    if (c.session) await leaveLine(c, [c.session])
+    return new WithCookie(null, cookie(c, '', 0)) as unknown as void
+  },
+  privacy: async (c) => (c.me ? privacyOf(c) : { visibility: 'public', comments: 'everyone' }),
+  setPrivacy: async (c, change) => {
+    need(c)
+    const d = only(change, ['visibility', 'comments', 'compare', 'messages']) as Partial<Privacy>
+    const bad = (v: unknown, all: readonly unknown[]) => v !== undefined && !all.includes(v)
+    if (bad(d.visibility, VISIBILITIES) || bad(d.comments, COMMENTERS) || bad(d.compare, COMMENTERS) || bad(d.messages, MESSAGERS)) throw no("That can't be chosen here.")
+    await c.run(sql`UPDATE users SET visibility_first = COALESCE(${d.visibility}, visibility_first), comments_for = COALESCE(${d.comments}, comments_for), compare_for = COALESCE(${d.compare}, compare_for), messages_for = COALESCE(${d.messages}, messages_for) WHERE id = ${c.who}`)
+    return privacyOf(c)
+  },
+} satisfies SocialPart
+
+/** Signs in; the session this browser had before ends with it. */
+async function enter(c: Ctx, id: string, value: unknown): Promise<WithCookie> {
+  const set = await begin(c, id)
+  if (c.session) await leaveLine(c, [c.session])
+  return new WithCookie(value, set)
+}
+/** Ends these sessions of the reader. Open lines are cut; a page that is still signed in comes back by itself. */
+async function leaveLine(c: Ctx, ids: readonly string[]): Promise<void> {
+  if (!ids.length || !c.me) return
+  await c.batch(ids.map((id) => sql`DELETE FROM sessions WHERE id = ${id} AND user_id = ${c.who}`))
+  await c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).end()
+}
+const RECENT = 6e5
+/** For what a stranger at an open computer must not do: this session began not ten minutes ago. A code or a passkey begins a new one. */
+const recent = async (c: Ctx): Promise<boolean> => !!(await c.one(sql`SELECT 1 FROM sessions WHERE id = ${c.session} AND made_at > ${c.now - RECENT}`))
+async function proven(c: Ctx): Promise<void> { need(c); if (!(await recent(c))) throw new SocialError('forbidden', "Show that it's you first: a code or your passkey.") }
+/** What a session is called outside: never what it is kept by. */
+const shown = async (id: string): Promise<string> => (await hashOf(`shown|${id}`)).slice(0, 16)
+
+export const more = {
+  account: {
+    /** Who asks, and what this server is. `local`: a developer may sign in by name. `fresh`: a new account that has no name yet. `proven`: it was shown just now who it is. */
+    state: async (c) => {
+      const r = c.me && (await c.one<{ email: string | null; fresh: number; keys: number }>(sql`SELECT email, fresh, (SELECT COUNT(*) FROM passkeys WHERE user_id = users.id) AS keys FROM users WHERE id = ${c.who}`))
+      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, proven: await recent(c) } : {}) }
+    },
+    /** `what`: 'sign-in', or 'email' for a new address of the account that is signed in. The answer says nothing about the address. */
+    sendCode: async (c, email: unknown, what?: unknown) => { const w = whatOf(what); if (w === 'email') await proven(c); await sendCode(c, emailOf(email), w); return null },
+    enterCode: async (c, email: unknown, code: unknown, what?: unknown) => {
+      const to = emailOf(email), w = whatOf(what)
+      if (w === 'email') await proven(c)
+      await useCode(c, to, code, w)
+      if (w === 'sign-in') { const u = await accountOf(c, to); return enter(c, u.id, { fresh: u.fresh }) }
+      const was = (await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${c.who}`))?.email
+      // The address is proven to be theirs, so it may be said that it has an account.
+      if (!(await c.run(sql`UPDATE users SET email = ${to} WHERE id = ${c.who} AND NOT EXISTS (SELECT 1 FROM users o WHERE o.email = ${to} AND o.id <> ${c.who})`))) throw new SocialError('taken', 'Another account has that address.')
+      if (was && was !== to) c.later(mailer(c).send({ to: was, subject: 'Your Pacer address was changed', text: 'Your account now has another e-mail address: this one no longer signs in. If that was not you, sign in with your passkey and look at your devices in Settings.' }))
+      return { fresh: false }
+    },
+    passkeyOptions: async (c) => { await proven(c); return passkeys.options(c) },
+    addPasskey: async (c, response: unknown, name?: unknown) => { await proven(c); await passkeys.add(c, response, name); return passkeys.mine(c) },
+    passkeyChallenge: async (c) => passkeys.challenge(c),
+    enterPasskey: async (c, response: unknown) => { const id = await passkeys.enter(c, response); return enter(c, id, { fresh: !!(await c.one<{ fresh: number }>(sql`SELECT fresh FROM users WHERE id = ${id}`))?.fresh }) },
+    passkeys: async (c) => passkeys.mine(c),
+    removePasskey: async (c, id: unknown) => { await passkeys.drop(c, id); return passkeys.mine(c) },
+    sessions: async (c) => {
+      const all = await c.all<{ id: string; made_at: number; used_at: number; device: string }>(sql`SELECT id, made_at, used_at, device FROM sessions WHERE user_id = ${need(c).id} AND ends_at > ${c.now} ORDER BY used_at DESC LIMIT 100`)
+      return Promise.all(all.map(async (s) => ({ id: await shown(s.id), device: deviceOf(c, s.device), madeAt: s.made_at, usedAt: s.id === c.session ? c.now : s.used_at, ...(s.id === c.session ? { here: true } : {}) })))
+    },
+    /** `id` as `sessions` says it; 'others': all but this one. */
+    endSession: async (c, id: unknown) => {
+      need(c)
+      const all = await c.all<{ id: string }>(sql`SELECT id FROM sessions WHERE user_id = ${c.who}`)
+      if (id === 'others') { await c.run(sql`DELETE FROM sessions WHERE user_id = ${c.who} AND id <> ${c.session}`); await c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).end(); return null }
+      for (const s of all) if (typeof id === 'string' && (await shown(s.id)) === id) { await leaveLine(c, [s.id]); return s.id === c.session ? new WithCookie(null, cookie(c, '', 0)) : null }
+      throw lost('That device')
+    },
+    takeOut,
+    close: async (c, handle: unknown) => { await proven(c); await close(c, handle); return new WithCookie(null, cookie(c, '', 0)) },
+    /** For trying things out: signs in as anybody there is, or as a new one. On this machine alone, by the setting and by the address both. */
+    local: async (c, handle: unknown) => {
+      if (!isLocal(c) || typeof handle !== 'string' || !/^[a-z0-9_]{2,20}$/.test(handle)) throw lost('That')
+      await c.run(sql`INSERT INTO users (id, handle, name, avatar_seed, created_at) VALUES (${`u-${crypto.randomUUID()}`}, ${handle}, ${handle}, ${c.now % 360}, ${c.now}) ON CONFLICT (handle) DO NOTHING`)
+      const u = (await c.one<{ id: string }>(sql`SELECT id FROM users WHERE handle = ${handle}`))!
+      return new WithCookie(null, await begin(c, u.id))
+    },
+    /** The mails to an address that were not sent: on this machine alone, as `local`. */
+    outbox: async (c, email: unknown) => { if (!isLocal(c)) throw lost('That'); return lastMails(c, emailOf(email)) },
+  },
+} satisfies Record<string, Table>
+
+/** What falls due with time (cron.ts). */
+export const due: ((c: Ctx) => Promise<unknown>)[] = [(c) => c.run(sql`DELETE FROM outbox WHERE at < ${c.now - 864e5}`)]

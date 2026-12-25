@@ -1,0 +1,21 @@
+// The pages' reader: whom I know, laps by the question, never that I was blocked; my own records on every device; Activity.
+import { as, done, ok } from '../client.mjs'
+const nobody = await as(), a = await as('circle_a'), b = await as('circle_b'), R = 'more/circle/reader', AT = 'more/circle/lapsAt'
+const none = await nobody.ask(R), mine = await a.ask(R)
+ok('signed out: some new laps, nobody known', none.me === null && none.posts.length > 0 && none.posts.length <= 100 && !none.follows.length && none.posts.every((p) => !p.trace && none.people.some((u) => u.id === p.author) && none.tracks.some((t) => t.id === p.track)))
+ok('signed in: me and my privacy', mine.me.handle === 'circle_a' && mine.privacy.visibility === 'public' && mine.people.some((u) => u.id === mine.me.id))
+ok('no address in anybody', !JSON.stringify(mine).includes('email'))
+const p = none.posts.find((x) => !x.demo), who = none.people.find((u) => u.id === p.author), board = await a.ask(AT, { track: p.track, vehicleClass: p.vehicleClass })
+ok('a board, that board alone', board.posts.length > 0 && board.posts.every((x) => x.track === p.track && x.vehicleClass === p.vehicleClass))
+const best = await a.ask(AT, { track: p.track, vehicleClass: p.vehicleClass, best: 5 })
+ok("each driver's best", best.posts.length <= 5 && new Set(best.posts.map((x) => x.author)).size === best.posts.length && Math.min(...best.posts.map((x) => x.lapTimeS)) === Math.min(...board.posts.filter((x) => x.visibility === 'public').map((x) => x.lapTimeS)))
+const his = await a.ask(AT, { handle: who.handle })
+ok("one driver's laps", his.posts.length > 0 && his.posts.every((x) => x.author === who.id))
+ok('a driver without a lap is known all the same', (await a.ask(AT, { handle: 'circle_b' })).people.some((u) => u.handle === 'circle_b'))
+ok('words are words', (await a.ask(AT, { text: '%' })).posts.length < 60 && (await a.ask(AT, { text: who.name })).posts.some((x) => x.author === who.id))
+ok('boards', (await a.ask(AT, { boards: 4 })).posts.length > 1)
+const whole = await a.ask('more/circle/lapsOf', [p.id, p.id, 'nothing'])
+ok('laps by id, whole, what is not there left out', whole.length === 1 && whole[0].trace.t.length > 100)
+for (const [what, path, x] of [['a list', AT, []], ['a key too many', AT, { sql: 1 }], ['a class there is not', AT, { vehicleClass: "x' OR 1" }], ['a number of thousands', AT, { best: 5000 }], ['ids that are none', 'more/circle/lapsOf', [1, {}]], ['ids without end', 'more/circle/lapsOf', Array.from({ length: 101 }, (_, i) => `x${i}`)]]) ok(`refused: ${what}`, await a.fails('invalid', path, x))
+ok('badges of nobody', !(await b.ask('more/circle/badges', 'no_such_one')).regularAt.length && Array.isArray((await b.ask('more/circle/badges', who.handle)).regularAt))
+done()

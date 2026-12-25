@@ -1,0 +1,15 @@
+// People to each other: follow, mute, block, rival, report; comments under a lap; lessons.
+import * as comments from './people/comments'
+import * as lessons from './people/lessons'
+import * as reports from './people/reports'
+import * as ties from './people/ties'
+import type { SocialPart, Table } from './table'
+
+export const social = { ...comments.social, ...lessons.social, ...ties.social, ...reports.social } satisfies SocialPart
+
+export const more = {
+  staff: reports.staffTable,
+} satisfies Record<string, Table>
+
+/** What falls due with time (cron.ts). */
+export const due: ((c: import('../ctx').Ctx) => Promise<unknown>)[] = []

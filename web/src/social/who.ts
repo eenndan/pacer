@@ -16,7 +16,7 @@ export async function who(): Promise<Who> {
   for (const p of r.posts) if (p.mine && driven(p)) { const k = `${p.track.id}|${p.vehicleClass}`; best.set(k, [...(best.get(k) ?? []), p]) }
   for (const l of best.values()) l.sort((a, b) => a.lapTimeS - b.lapTimeS)
   return {
-    me: r.me?.id ?? null, follows: (id) => r.follows(r.id, id), sample: (id) => r.sample(id),
+    me: r.me?.id ?? null, follows: (id) => r.follows(r.id, id), sample: (id) => !import.meta.env.VITE_ONLINE && r.sample(id),
     best: (p) => best.get(`${p.track.id}|${p.vehicleClass}`)?.find((q) => q.id !== p.id) ?? null,
   }
 }

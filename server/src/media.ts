@@ -1,0 +1,64 @@
+// Files: taken ahead of the question that uses them (PUT /api/blob), handed out by range to whoever may see what they belong to (GET /media/<key>).
+import { SocialError } from '../../web/src/social/contracts'
+import { Ctx, need, no, lost } from './ctx'
+import { limit } from './limit'
+import { seesLap } from './see'
+import { sql } from './sql'
+
+export const CLIP_MAX = 100e6, ALL_MAX = 5e9
+/** What each kind of file begins with: its name and type say nothing. */
+const kindOf = (b: Uint8Array): 'video/mp4' | 'image/jpeg' | 'audio/mp4' | 'audio/webm' | null => {
+  const at = (i: number, s: string) => [...s].every((ch, k) => b[i + k] === ch.charCodeAt(0))
+  if (at(4, 'ftyp')) return at(8, 'M4A') ? 'audio/mp4' : 'video/mp4'
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
+  return b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 ? 'audio/webm' : null
+}
+/** Keeps the body under a name of its own, `<user>/<random>`; it belongs to nothing until a question names it (`used`). */
+export async function takeBlob(c: Ctx): Promise<{ key: string; size: number; type: string }> {
+  need(c)
+  const size = Number(c.req.headers.get('content-length'))
+  if (!c.req.body || !(size > 0)) throw no('The file is empty.')
+  if (size > CLIP_MAX) throw no('The file is too large: 100 MB at most.')
+  await limit(c, 'blob', 60, 36e5)
+  if (((await c.one<{ n: number }>(sql`SELECT COALESCE(SUM(size), 0) AS n FROM blobs WHERE user_id = ${c.who}`))?.n ?? 0) + size > ALL_MAX) throw new SocialError('unavailable', 'Your 5 GB are full. Delete a video to make room.')
+  const key = `${c.who}/${crypto.randomUUID()}`, kept = await c.env.MEDIA.put(key, c.req.body)
+  const head = new Uint8Array(await (await c.env.MEDIA.get(key, { range: { offset: 0, length: 16 } }))!.arrayBuffer()), type = kindOf(head)
+  if (!type || kept?.size !== size) { await c.env.MEDIA.delete(key); throw no("That file can't be used.") }
+  await c.run(sql`INSERT INTO blobs (key, user_id, size, type, at) VALUES (${key}, ${c.who}, ${size}, ${type}, ${c.now})`)
+  return { key, size, type }
+}
+/** Pieces of a batch: the file belongs to this from now on; and what belonged to something goes (the clean-up takes the bytes). */
+export const used = (key: string, by: string) => sql`UPDATE blobs SET used_by = ${by} WHERE key = ${key}`
+export const unused = (key: string) => sql`UPDATE blobs SET used_by = NULL, at = 0 WHERE key = ${key}`
+
+/** Whether the reader may have this file: their own, or that of a thing they may see. `used_by` is `lap:<id>`, `talk:<kind>:<id>`. */
+async function mayHave(c: Ctx, key: string): Promise<{ size: number; type: string } | null> {
+  const b = await c.one<{ size: number; type: string; user_id: string; used_by: string | null }>(sql`SELECT size, type, user_id, used_by FROM blobs WHERE key = ${key}`)
+  if (!b) return null
+  if (b.user_id === c.who) return b
+  const [kind, what, id] = (b.used_by ?? '').split(':')
+  if (kind === 'lap') return (await c.one(sql`SELECT 1 FROM laps l WHERE l.id = ${what} AND ${seesLap(c)}`)) ? b : null
+  if (kind === 'talk') return (await (await import('./domains/sounds')).mayHear(c, what ?? '', id ?? '')) ? b : null
+  return null
+}
+export async function media(c: Ctx, key: string): Promise<Response> {
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD') return new Response(null, { status: 405 })
+  const b = await mayHave(c, key)
+  if (!b) throw lost('That file')
+  const headers = new Headers({ 'Content-Type': b.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600', ETag: `"${key.slice(-36)}"`, 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin', 'Content-Disposition': 'inline' })
+  const m = /^bytes=(\d*)-(\d*)$/.exec(c.req.headers.get('range') ?? '')
+  let offset = 0, length = b.size, status = 200
+  if (m && (m[1] || m[2])) {
+    offset = m[1] ? +m[1] : Math.max(0, b.size - +m[2]!)
+    const end = m[1] && m[2] ? Math.min(+m[2], b.size - 1) : b.size - 1
+    if (offset > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${b.size}` } })
+    length = end - offset + 1
+    status = 206
+    headers.set('Content-Range', `bytes ${offset}-${end}/${b.size}`)
+  } else if (c.req.headers.get('if-none-match') === headers.get('ETag')) return new Response(null, { status: 304, headers })
+  headers.set('Content-Length', String(length))
+  if (c.req.method === 'HEAD') return new Response(null, { status, headers })
+  const o = await c.env.MEDIA.get(key, { range: { offset, length } })
+  if (!o) throw lost('That file')
+  return new Response(o.body, { status, headers })
+}
