@@ -7,10 +7,11 @@ import { loadCore } from '../core/index'
 import { LAP_LEVELS } from './level'
 import { unusual } from './habit'
 import { ASKS, driversOf, habits } from './habitTruth'
+import { mostlySaid, outsSaid } from './mostlyTruth'
 import { type Change, type Rec, type Seen, type Sum, type Went1, type Whole, changes, measure, picksOf, quantile, recordingOf, rms, since } from './partTruth'
 import { type Receiver, TRACKS, circuitOf } from './truth'
 import { levelBetween } from './sameEdges'
-import { runsOf } from './spread'
+import { OUT_MS, runsOf } from './spread'
 import { SLOW_MS, levelOf, sumLevel } from './types'
 
 const SETS = process.argv.includes('--all') ? 10 : 2
@@ -57,6 +58,22 @@ async function main(): Promise<void> {
     const told = of.flatMap((w) => runs(w, w.shown).map((x) => [x.ms, w.truth.slice(x.from, x.to + 1).reduce((p, q) => p + q, 0)] as const)), wrong = told.filter(([is, was]) => is * was <= 0).length / Math.max(1, told.length)
     if (equal > 0.02 || wrong > 0.02) fail(`clock ${r}: ${(100 * equal).toFixed(1)}% of equal laps have a run of parts, ${(100 * wrong).toFixed(1)}% of the runs go the wrong way`)
     console.log(`truth: clock ${r}, parts together: said of ${(100 * equal).toFixed(1)}% of ${of.length} pairs of equal laps; of ${told.length} said of these drivers ${(100 * wrong).toFixed(1)}% the wrong way, ${(100 * told.filter(([is, was]) => was * Math.sign(is) < Math.abs(is) / 2).length / Math.max(1, told.length)).toFixed(0)}% truly under half as large`)
+  }
+  // A corner and the way out of it in one row (WEB-333): the sum is worth what its limit says, and equal laps seldom have such a row.
+  for (const r of [0, 1, 2, 3]) {
+    const o = outsSaid(wholes, r), two = [o.sums.corner, o.sums.slow].map((v) => 2 * rms(v)), least = [SLOW_MS + 1, SLOW_MS - 1].map((v) => Math.max(OUT_MS[r]!, levelOf(v, r))), pc = (n: number, of: number) => (100 * n / Math.max(1, of)).toFixed(1)
+    if (two.some((v, i) => v > 1.12 * least[i]!)) fail(`clock ${r}, a corner and the way out: 2\u03c3 is ${two.map((v) => v.toFixed(0)).join(' and ')} ms, the limits ${least.join(' and ')}`)
+    if (o.said > 0.03 * o.equal || o.wrong > 0.02 * o.told) fail(`clock ${r}: ${pc(o.said, o.equal)}% of equal laps have a corner with its way out in a row, ${pc(o.wrong, o.told)}% of those told go the wrong way`)
+    console.log(`truth: clock ${r}, a corner and the way out of it: 2\u03c3 ${two[0]!.toFixed(0)} (${least[0]}), slow ${two[1]!.toFixed(0)} (${least[1]}) ms; said of ${pc(o.said, o.equal)}% of ${o.equal} pairs of equal laps; of ${o.told} told ${pc(o.wrong, o.told)}% the wrong way, ${pc(o.half, o.told)}% truly under half as large; 0.2 s and 0.1 s more on the way out: found in ${pc(o.found, o.put)}%`)
+  }
+  // What a driver usually loses (WEB-333), on eight laps and on the four it takes.
+  const many = [clean, { ...clean, gps: 'GPS5' as const }, ...[4, 8, 14].map((noise) => ({ ...clean, noise }))].flatMap((on) => Object.values(TRACKS).flatMap((legs) => Array.from({ length: SETS }, (_, k) => measure(core, legs, 100 * k + 50_007, on, 3, 8).passes)))
+  for (const n of [8, 4]) for (const r of [0, 1, 2, 3]) {
+    const m = mostlySaid(many, r, n), pc = (v: number) => (100 * v / Math.max(1, m.n)).toFixed(1)
+    if (r === 3 ? m.equal + m.by.reduce((s, x) => s + x.usual, 0) : m.equal > 0.02 * m.n) fail(`clock ${r}: ${pc(m.equal)}% of equal drivers are said to usually lose somewhere`)
+    if (m.by.some((x) => x.opens < Math.max(x.lap, x.usual) - 0.01 * m.n)) fail(`clock ${r}: the list the page opens with names a habit less often than another`)
+    if (!r && m.by.some((x) => x.ms === 300 && x.usual < 0.94 * m.n)) fail('a habit of 0.3 s is not the first of what is usual')
+    console.log(`truth: clock ${r}, usual on ${n} laps: a loss said of ${pc(m.equal)}% of ${m.n} pairs of equal drivers (a loss or a gain ${pc(m.either)}%; with laps that wobble a loss ${pc(m.wobble)}%); ${m.by.map((x) => `a habit of ${x.ms / 1000} s${x.slip ? ' and a slip of 0.6 s' : ''} is first in ${pc(x.usual)}% (another ${pc(x.other)}%), in the lap's own list ${pc(x.lap)}%, in the one opened ${pc(x.opens)}%`).join('; ')}`)
   }
   // One pass beside the driver's own others (WEB-306). Laps that were all driven alike show the error alone: a line about them is a false one. Asked of
   // three others and of five, of one recording and of other days; a lap has 6 to 8 corners to go wrong in. Then one corner 0.6 s quicker than it was.

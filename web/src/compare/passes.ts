@@ -6,23 +6,24 @@ import { api } from '../social/api'
 import type { LapPost, LapTelemetry, Track } from '../social/contracts'
 import { breath } from '../social/localApi'
 import { askCompare } from './ask'
-import { LAPS_MOST, type Went, evenly, passIn, sameCorners } from './habit'
+import { LAPS_MOST, SAME_MS, type Went, evenly, passIn, sameCorners } from './habit'
 import { isLevel, lapLevel } from './level'
 import type { Slot } from './store'
 import { fits, fromPost } from './storeLaps'
 import type { CompareAnswer, CornerCard, Part } from './types'
+import type { LapIn } from './mostly'
 
 const FEW = 8
 /** So many drivers, those nearest ahead. */
 export const DRIVERS_MOST = 30
 
-export interface Pass extends Went { post: LapPost; /** m/s at the reference's places. */ speed: readonly number[] }
+export interface Pass extends Went { post: LapPost; /** What an address calls the lap. */ key: string; /** m/s at the reference's places. */ speed: readonly number[] }
 /** `there`: how many there are to look at, those past the most as well. */
-export interface Laid { there: number; at(c: CornerCard, part: Part): Pass[] }
+export interface Laid { there: number; at(c: CornerCard, part: Part): Pass[]; /** Each lap through every part of the table's (WEB-333). */ whole(): LapIn[] }
 export interface Table { slots: readonly Slot[]; answer: CompareAnswer; outline: Track['outline'] }
 
 /** A further lap; `tele`: it was never shared, and is read out of its recording. */
-export interface Further { post: LapPost; tele?: () => LapTelemetry | null }
+export interface Further { post: LapPost; key?: string; tele?: () => LapTelemetry | null }
 const kept = new Map<string, Promise<Laid>>()
 /** `head`: the slots every question has in it: the reference first. `own`: the one of them the laps are asked about. */
 async function laid(t: Table, head: readonly number[], own: number, posts: readonly Further[], there: number): Promise<Laid> {
@@ -37,25 +38,31 @@ async function laid(t: Table, head: readonly number[], own: number, posts: reado
   return had
 }
 async function work(t: Table, head: readonly number[], own: number, posts: readonly Further[], there: number): Promise<Laid> {
-  const on = head.map((i) => t.slots[i]!.tele!), got: { post: LapPost; a: CompareAnswer; i: number }[] = []
-  const ask = async (some: { post: LapPost; tele: LapTelemetry }[]): Promise<void> => {
+  const on = head.map((i) => t.slots[i]!.tele!), got: { post: LapPost; key: string; a: CompareAnswer; i: number }[] = []
+  const ask = async (some: { post: LapPost; key: string; tele: LapTelemetry }[]): Promise<void> => {
     await breath()
     const a = await askCompare({ laps: [...on, ...some.map((x) => x.tele)], ref: 0, outline: t.outline })
     // One lap that does not lie on the track's line moves the corners of all that are asked with it: then each by itself.
     if (some.length > 1 && !sameCorners(a, t.answer, head)) { for (const x of some) await ask([x]); return }
-    some.forEach((x, k) => got.push({ post: x.post, a, i: on.length + k }))
+    some.forEach((x, k) => got.push({ post: x.post, key: x.key, a, i: on.length + k }))
   }
   for (let i = 0; i < posts.length; i += FEW) {
-    const some: { post: LapPost; tele: LapTelemetry }[] = []
-    for (const { post, tele: read } of posts.slice(i, i + FEW)) { await breath(); const tele = read ? read() : await api.telemetry(post.id).catch(() => null); if (tele) some.push({ post, tele }) }
+    const some: { post: LapPost; key: string; tele: LapTelemetry }[] = []
+    for (const { post, key = post.id, tele: read } of posts.slice(i, i + FEW)) { await breath(); const tele = read ? read() : await api.telemetry(post.id).catch(() => null); if (tele) some.push({ post, key, tele }) }
     if (some.length) await ask(some)
   }
-  return { there, at: (c, part) => got.flatMap(({ post, a, i }) => { const p = passIn(a, i, c, part, head, head.indexOf(own)); return p ? [{ ...p, post, speed: a.laps[i]!.lap.speed }] : [] }) }
+  return { there, whole: () => got.flatMap(({ post, a, i }) => wholeOf(t.answer, a, i, head, post.lapTimeS) ?? []), at: (c, part) => got.flatMap(({ post, key, a, i }) => { const p = passIn(a, i, c, part, head, head.indexOf(own)); return p ? [{ ...p, post, key, speed: a.laps[i]!.lap.speed }] : [] }) }
 }
+/** Lap `i` of answer `a` through every part as the table `on` has them cut, seen by the laps that are in both. */
+function wholeOf(on: CompareAnswer, a: CompareAnswer, i: number, head: readonly number[], timeS: number): LapIn | null {
+  if (!a.laps[i]!.real || a.parts.length !== on.parts.length) return null
+  return { timeS, unsteady: a.unsteady[i]!, parts: a.parts.map((p, k) => (head.some((slot, j) => Math.abs(p.ms[j]! - on.parts[k]!.ms[slot]!) > SAME_MS) || a.spans[i]!.holes.some(([f, to]) => f < p.to && to > p.from) ? null : { ms: p.ms[i]!, level: p.level[i]! })) }
+}
+export const wholeOn = (t: Table, i: number): LapIn | null => wholeOf(t.answer, t.answer, i, [], t.slots[i]!.post.lapTimeS)
 /** A lap of the table through one of its corners; null: no GPS there. */
 export function passOf(t: Table, i: number, c: CornerCard): Pass | null {
   const part = t.answer.parts[c.part]!, p = passIn(t.answer, i, c, part, [])
-  return p && { ...p, post: t.slots[i]!.post, speed: t.answer.laps[i]!.lap.speed }
+  return p && { ...p, post: t.slots[i]!.post, key: t.slots[i]!.key, speed: t.answer.laps[i]!.lap.speed }
 }
 const headOf = (...of: number[]): number[] => [...new Set([0, ...of])]
 const alike = (r: Reader, x: LapPost, demo: boolean): LapPost[] => r.posts.filter((p) => p.track.id === x.track.id && p.vehicleClass === x.vehicleClass && p.conditions === x.conditions && !!p.demo === demo).sort((a, b) => a.lapTimeS - b.lapTimeS || a.createdAt - b.createdAt)
