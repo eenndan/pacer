@@ -20,8 +20,8 @@ video posted, found, followed, liked and answered, told as it happens, compared,
 Its recordings are synthetic.
 
 *Not proven, or not there:* no mail is sent (the code is on the screen); nothing ran on a real host, nor with many people at once; laps of
-real recordings were not sent; there is no backup of what an online browser alone keeps. The security review was still going on when
-batch 37 was cut.
+real recordings were not sent; what an online browser alone keeps cannot be saved to a file yet. The security review (#1414, #1421, #1424) was
+in its last part when batch 37 was cut.
 
 ## In one screen
 
