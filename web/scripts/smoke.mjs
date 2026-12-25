@@ -1732,7 +1732,9 @@ const WALKS = {
     expect(first === 's9073' && last.filter((id) => known.includes(id)).join() === known.join(), `day 40 begins with ${first}`)
     await agree(first, 73)
     await day(page, 41)
-    expect((await order(page, [], 6))[0] === first && (await lines(page)).join() === "You're all caught up", `at rest: ${await lines(page)}`)
+    const rest = (await order(page, [], 6))[0]
+    await page.locator('.fd-line').first().waitFor()   // drawn again at the top
+    expect(rest === first && (await lines(page)).join() === "You're all caught up", `at rest: ${rest}, ${await lines(page)}`)
     step('the clock put back')
     await day(page, 0)
     const back = await order(page, last.slice(0, 40))
