@@ -41,9 +41,9 @@ function checked(c: Ctx, v: unknown) {
 export const outlineOf = (t: LapTrace): [number, number][] => t.x.slice(0, -1).map((x, i) => [x, t.y[i]!])
 
 /** Bytes of the server's own making, kept as any file is: named in `blobs` first, so that one whose lap does not come is cleaned away. */
-export async function putTelemetry(c: Ctx, id: string, telemetry: unknown): Promise<string> {
-  const key = `laps/${id}/telemetry.json`, text = JSON.stringify(telemetry)
-  await c.run(sql`INSERT INTO blobs (key, user_id, size, type, at) VALUES (${key}, ${c.who}, ${text.length}, 'application/json', ${c.now}) ON CONFLICT (key) DO UPDATE SET at = excluded.at, size = excluded.size`)
+export async function putTelemetry(c: Ctx, id: string, telemetry: unknown, as = 'telemetry'): Promise<string> {
+  const key = `laps/${id}/${as}.json`, text = JSON.stringify(telemetry)
+  await c.run(sql`INSERT INTO blobs (key, user_id, size, type, at) VALUES (${key}, ${c.who}, ${text.length}, 'application/json', ${c.now})`)
   await c.env.MEDIA.put(key, text)
   return key
 }
