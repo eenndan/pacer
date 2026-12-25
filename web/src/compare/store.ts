@@ -129,7 +129,10 @@ export class Studio {
 
   /** The one way in for laps: whatever cannot be set beside the first is left out, and why is said. Two tracks have no gap between them. */
   setSlots(all: Slot[], focus?: number): void {
-    const why = all.map((x, i) => (i ? fits(all[0]!, x) : null)), slots = all.filter((_, i) => !why[i]), no = why.find(Boolean)
+    const why = all.map((x, i) => (i ? fits(all[0]!, x) : null)), no = why.find(Boolean)
+    // What is known already of a lap on the table stays: the page asks for its telemetry once a lap, and an address that came while the laps were
+    // loading brought the same ones again without it, to be waited for for good (WEB-321).
+    const slots = all.flatMap((x, i) => { const had = x.tele ? null : this.s.slots.find((y) => y.key === x.key); return why[i] ? [] : [had ? { ...had, ...x, tele: had.tele } : x] })
     if (no) toast(no, { bad: true })
     const was = this.s.slots[this.s.focus]?.key, kept = slots.findIndex((x) => x.key === was), mine = slots.findIndex((x, i) => i > 0 && x.post.mine)
     const f = slots.length < 2 ? 0 : focus ?? (kept > 0 ? kept : mine > 0 ? mine : 1)
