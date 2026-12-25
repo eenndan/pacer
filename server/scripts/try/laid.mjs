@@ -66,4 +66,6 @@ await bob.ask('social/setMedia', b.id, { state: 'preparing' })
 ok('by the page itself as well', (await of(x.id)) === null)
 two = await film(b, `x/${run}m`); await amy.ask(put, b.id, a.id, [two, one], good); await amy.ask('social/remove', a.id)
 ok('and with the lap', (await db(`SELECT COUNT(*) FROM laid WHERE on_id = '${a.id}' OR lap_id = '${a.id}'`))[0][0] === 0)
+// Laps of one and the same time are nobody's order: the feeds' own checks run on this store too.
+await Promise.all([amy, bob].map((who) => who.ask('social/removeAll')))
 done()
