@@ -106,6 +106,14 @@ async function main(): Promise<void> {
     if (h.same > Math.max(1, 0.005 * h.laps) || (r < 2 && Math.min(pc(h.good), pc(h.bad)) < 85) || (r < 3 && Math.abs(pc(h.good - h.bad)) > 10) || pc(h.slow, h.slowLaps) > 10 || pc(h.quicker + h.slower) > 0.5) fail(`clock ${r}, beside ${what}: ${h.same} of ${h.laps} equal laps are called unusual, one-offs of 0.6 s are found in ${pc(h.good).toFixed(1)}% (quicker) and ${pc(h.bad).toFixed(1)}% (slower), ${h.slow} lines on ${h.slowLaps} slow laps; ${said}`)
     console.log(`truth: clock ${r}, whole recordings, beside ${what}: said of ${h.same} of ${h.laps} laps driven alike; of ${h.corners} corners a pass 0.6 s quicker is found in ${pc(h.good).toFixed(1)}%, 0.6 s slower in ${pc(h.bad).toFixed(1)}%; of ${h.slowLaps} laps slower as a whole ${h.slow} corners are said; as driven: ${said}`)
   }
+  // One lap beside one lap of another recording, as "Your lap since" on the session card (WEB-334.1): what is told of a corner that did not change, and
+  // missed of one that did by so much, either way. By the limits between two usual passes, as it was, and by those of two laps.
+  const single = (of: Seen[], level: (x: Seen) => number) => ({ false_: of.filter((x) => Math.abs(x.shown - x.truth) >= level(x)).length, missed: [100, 200, 300].map((d) => of.reduce((n, x) => n + [d, -d].filter((t) => { const v = x.shown - x.truth + t; return Math.abs(v) < level(x) || v * t < 0 }).length, 0)) })
+  for (const r of [null, 0, 1, 2, 3]) {
+    const of = seen.filter((x) => !x.same && x.corner && (r === null || x.rough === r)), was = single(of, (x) => 1000 * levelBetween({ slow: x.slow, clock: x.rough })), is = single(of, (x) => x.level), said = (t: typeof is) => `${t.false_} of ${of.length} unchanged are told (${(100 * t.false_ / of.length).toFixed(1)}%), of ${2 * of.length} changes of 0.1, 0.2 and 0.3 s ${t.missed.map((n) => `${n} (${(50 * n / of.length).toFixed(1)}%)`).join(', ')} missed`
+    console.log(`truth: a single lap since, ${r === null ? 'every clock' : `clock ${r}`}: by the limits between sessions ${said(was)}; by those of two laps ${said(is)}`)
+    if (is.false_ > 0.07 * of.length || is.false_ > was.false_) fail(`a single lap since, clock ${r}: ${is.false_} of ${of.length} unchanged corners are told as changed`)
+  }
   for (const r of [0, 1, 2, 3]) {
     const of = seen.filter((x) => !x.same && x.rough === r), err = (v: Seen[]) => v.map((x) => x.shown - x.truth), mine = (v: Sum[]) => v.filter((x) => x[1] === r).map((x) => x[0]), says: string[] = []
     const near = (what: string, v: number[], level: number) => { const is = 2 * rms(v); says.push(`${what} ${is.toFixed(0)} (${level})`); if (is > 1.12 * level || (!r && is < 0.7 * level)) fail(`clock ${r}, ${what}: 2σ is ${is.toFixed(0)} ms, the limit ${level}`) }

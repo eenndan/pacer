@@ -3,20 +3,22 @@
 import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { lapTime } from '../app/format'
+import { gap, lapTime } from '../app/format'
 import { SPREAD } from '../compare/spread'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { TrackArt } from '../kit/TrackArt'
 import { compareHref } from '../compare/href'
 import type { LapPost } from '../social/contracts'
-import { warped } from '../social/maths'
+import { atFraction, warped } from '../social/maths'
 import { PairSync } from '../social/pairSync'
 import { to } from '../social/routes'
 import { Poster, useMedia } from '../social/ui'
 import { Replay, Ticker, comet, duo, turnFor } from '../social/watchHud'
 import { Compare, Send } from './Acts'
+import { pickOf } from './action'
 import { type Two, loadTwo } from './around'
+import { Begun } from './Begun'
 import type { ItemProps } from './Lap'
 import { Panel } from './Panel'
 import { Scrub } from './Scrub'
@@ -55,11 +57,12 @@ export function TwoItem(props: ItemProps & { post: LapPost }) {
 
 function Both(props: ItemProps & { two: Two }) {
   const { two, now, play, rate, sound } = props, { a, b, against } = two, lap = a.trace
-  const tick = useMemo(() => new Ticker(), [])
+  const begin = useMemo(() => pickOf(lap.t, two.compared.rows.map((r) => ({ n: r.n, enter: r.enter, ms: r.dMs, levelMs: r.levelMs, min: r.a.min }))), [two]), from = begin?.f ?? 0
+  const tick = useMemo(() => { const t = new Ticker(); t.at(from); return t }, [])
   const ma = useMedia(a).media, mb = useMedia(b).media, va = ma?.video, vb = mb?.video, films = !!va && !!vb && props.film, [bad, spoilt] = useState(false), [there, come] = useState(false)
   const both = films && !bad, stage = useRef<HTMLDivElement>(null), box = useSize(stage)
   const ea = useRef<HTMLVideoElement>(null), eb = useRef<HTMLVideoElement>(null), trail = useRef<HTMLCanvasElement>(null), figures = useRef<HTMLCanvasElement>(null)
-  const sa = useFilm(both ? va!.url : null, ea), sb = useFilm(both ? vb!.url : null, eb), pa = usePoster(ma && !ma.posterUrl ? a : null, '16:9', 'start'), pb = usePoster(mb && !mb.posterUrl ? b : null, '16:9', 'start')
+  const sa = useFilm(both ? va!.url : null, ea), sb = useFilm(both ? vb!.url : null, eb), pa = usePoster(ma && !ma.posterUrl ? a : null, '16:9', begin?.s ?? 'start'), pb = usePoster(mb && !mb.posterUrl ? b : null, '16:9', begin ? atFraction(b.trace.t, atFraction(two.warp, from)) : 'start')
   const pair = useRef<PairSync | null>(null), replay = useRef<Replay | null>(null)
   useEffect(() => {
     if (!both) return
@@ -68,7 +71,7 @@ function Both(props: ItemProps & { two: Two }) {
     let place = tick.f
     const p = (pair.current = new PairSync(x, y, va!.t, warped(vb!.t, two.warp), va!.fps, (f) => { place = f }, (i, f) => { if (i === 0) tick.at(x.paused ? tick.f : place, f) }, vb!.fps))
     p.refused = () => props.onRefused(false)
-    p.seek(0)
+    p.seek(tick.f)
     const ready = () => { if (x.readyState >= 2 && y.readyState >= 2) come(true) }
     for (const v of [x, y]) v.addEventListener('loadeddata', ready)
     // Round again: a pair has no `loop`, for the two do not end at once.
@@ -85,7 +88,7 @@ function Both(props: ItemProps & { two: Two }) {
   useEffect(() => {
     if (both || !now) return
     const r = (replay.current = new Replay(lap.t, (f) => tick.at(f)))
-    r.seek(0)
+    r.seek(tick.f)
     return () => { r.close(); replay.current = null }
   }, [both, now])
   useEffect(() => {
@@ -98,7 +101,7 @@ function Both(props: ItemProps & { two: Two }) {
   useEffect(() => { if (!both && box && trail.current) return comet(trail.current, tick, lap, { turn, ...room }, against) }, [both, !box, turn, props.wide])
   useEffect(() => (figures.current ? duo(figures.current, tick, lap, against) : undefined), [two])
   const seek = (f: number) => { pair.current?.seek(f); if (replay.current) replay.current.seek(f); else tick.at(f, undefined) }
-  useLayoutEffect(() => { if (now && tick.f) seek(0) }, [now])
+  useLayoutEffect(() => { if (now && tick.f !== from) seek(from) }, [now])
   useLayoutEffect(() => { if (now) props.give({ place: () => tick.f, seek, compare: () => { location.hash = compareHref(b.id, a.id) }, films: () => [ea.current, eb.current].filter((v) => v !== null) }) })
   useEffect(() => { if (now) return () => props.give(null) }, [now])
   const taps = useTaps({ one: props.onToggle, two: () => {}, hold: props.onFast })
@@ -116,6 +119,7 @@ function Both(props: ItemProps & { two: Two }) {
         <div class="w-names">{name(a, 'a')}{name(b, 'b')}</div>
         <canvas ref={figures} class="w-duo" role="img" aria-label="Both speeds and the gap at this place" />
         <div class="w-facts">
+          {begin ? <Begun key={String(now)} tick={tick} t={lap.t} begin={begin} says={begin.ms ? `C${begin.n} · ${gap(begin.ms / 1000)}` : `C${begin.n} · slowest corner`} onStart={() => seek(0)} /> : null}
           <p class="w-says">{saysOf(two)}</p>
           <p class="w-where"><a href={to.track(a.track.id)}>{a.track.name}</a> · {a.vehicleClass}</p>
           <a class="k-btn primary w-go" href={compareHref(b.id, a.id)}><Icon name="square-split-horizontal" size={20} />Compare corner by corner</a>

@@ -9,7 +9,7 @@ const VIEWS: readonly View[] = ['side', 'stack', 'wipe', 'ghost', 'pip'], SHOWS:
 export function hrefOf(st: Studio): string {
   const { s } = st, p = new URLSearchParams(), part = st.partName(), usual = s.slots.findIndex((x, i) => i > 0 && x.post.mine)
   if (part) p.set('p', part)
-  if (st.at > 0.0005) p.set('at', st.at.toFixed(4))
+  if (st.at > 0.0005 && !st.held) p.set('at', st.at.toFixed(4))
   if (s.focus > 0 && s.focus !== (usual > 0 ? usual : 1)) p.set('f', String(s.focus))
   if (!part && s.window !== WHOLE && s.window[1] - s.window[0] < 0.999) p.set('w', s.window.map((x) => x.toFixed(3)).join('-'))
   if (s.sync === 'moment') p.set('sync', 'moment')

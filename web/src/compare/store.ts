@@ -77,6 +77,8 @@ export class Studio {
   /** The player's (ComparePlayer.tsx `sync`). */
   readonly sync: { current: CompareEngine | null } = { current: null }
   get engine(): CompareEngine | null { return this.sync.current }
+  /** The films go round the biggest loss by themselves (Arrive.tsx): nobody chose that place, and no address says it. */
+  held = false
   /** Play once the player has gone to the new stretch. */
   start = false
   /** The reader, or an address, said which list it is: nothing turns it over any more. */

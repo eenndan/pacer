@@ -77,7 +77,7 @@ const Waiting = () => (
     <div class="cs-main"><Skeleton ratio="32 / 9" radius={18} /><Skeleton h={300} radius={12} /></div><div class="cs-side"><Skeleton h={90} /><Skeleton ratio="1.2" radius={18} /></div></div>
 )
 
-const list = () => import('../compare/LossList'), friend = () => import('../friends/StudioHead')
+const list = () => import('../compare/LossList'), arrive = () => import('../compare/Arrive'), friend = () => import('../friends/StudioHead')
 // A phone on its side is one still: the page is not made anew under a lap that plays.
 const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)'), upright = matchMedia('(max-width: 959px)')
 function useMedia(m: MediaQueryList): boolean {
@@ -110,12 +110,14 @@ function Table({ st, q }: { st: Studio; q: string }) {
   useEffect(() => { const w = attachOf(st); if (w?.kind === 'compare') void noteCompared(w.a, w.b).catch(() => {}) }, [ids, focus])
   useAddress(st)
   useKeys(st)
+  // An address that names a place is obeyed; else the films play the biggest loss over and over (WEB-329).
+  const named = useRef(/(^|&)(p|at|w|race|sync|post|talk)\b/.test(q)).current
   // What a tab holds is seen, not only chosen: its row goes right under the pictures that stay (WEB-334).
   const page = useRef<HTMLDivElement>(null), show = (t: Tab) => { turn(t); requestAnimationFrame(() => { const [row, pin] = ['.k-tabs', '.cs-pin, .cs-hold'].map((q) => page.current?.querySelector<HTMLElement>(q)); if (!row || !pin) return; const s = getComputedStyle(pin); scrollTo({ top: scrollY + row.getBoundingClientRect().top - (s.position === 'sticky' ? pin.offsetHeight + (parseFloat(s.top) || 0) : 0), behavior: gently() }) }) }
   // Keyed: a `Later` keeps what it first loaded, and another layout has another of them in its place.
   const both = st.s.pair.every((i) => slots[i] && awaits(slots[i]!.post))
   const map = <QuickMap st={st} race={film && !both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Later key="losses" load={list} with={{ st }} />, under = film ? null : <Later key="tools" quiet load={tools} with={{ st }} />, alone = slots.length < 2
-  const from = slots.some((x) => x.post.source) ? <Later key="friend" quiet load={friend} with={{ st }} /> : null
+  const from = <>{slots.some((x) => x.post.source) ? <Later key="friend" quiet load={friend} with={{ st }} /> : null}{two && !named ? <Later key="arrive" quiet load={arrive} with={{ st }} /> : null}</>
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
     return (
