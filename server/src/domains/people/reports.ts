@@ -5,6 +5,7 @@ import { plainText } from '../../../../web/src/social/outside'
 import { type Ctx, cursorIn, cursorOf, lost, need, newId, no } from '../../ctx'
 import { lapsBy, USER, userOf, type UserRow } from '../../dress'
 import { limit } from '../../limit'
+import { health } from '../../health'
 import { tell } from '../../live'
 import { say, unsay } from '../../news'
 import { unblocked } from '../../see'
@@ -130,6 +131,7 @@ async function asNow(c: Ctx, rows: readonly Pick<Row, 'kind' | 'about_id'>[]): P
 
 const OUTCOMES = ['nothing', 'hide', 'ban'] as const satisfies readonly Outcome[]
 export const staffTable: Table = {
+  health: async (c: Ctx) => { staff(c); return health(c) },
   /** Open ones, or with `done` the settled; the latest first, each thing once with how many said so. */
   reports: async (c: Ctx, cursor?: unknown, done?: unknown): Promise<StaffPage> => {
     staff(c)

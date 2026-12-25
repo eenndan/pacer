@@ -1,6 +1,6 @@
 // What the review (SRV-12) left to be decided and then was: somebody shut out by staff, passkeys, a group that was left, a long leaderboard, five gigabytes.
 import { request } from 'node:http'
-import { BASE, as, asNobody, done, ok } from '../client.mjs'
+import { BASE, as, asNobody, done, ok, cron } from '../client.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api`, uuid = (await (await fetch(`${at}/d1/database`)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql.slice(0, 200)}: ${a.errors[0].message}`); return a.result[0].results.rows }
@@ -44,7 +44,7 @@ ok('nor is it given to another account', await no(cat, 'email') === 'invalid,for
 await db(`UPDATE shut_out SET ends_at = 1 WHERE ends_at = (SELECT MAX(ends_at) FROM shut_out)`)
 const later = await as(), of2 = await later.ask(`${A}sendCode`, mail)
 ok('when the time is over it opens one again', (await later.ask(`${A}enterCode`, mail, /\d{6}/.exec((await later.ask(`${A}outbox`, mail))[0].subject)[0], 'sign-in', of2)).fresh === true)
-await later.go('/__scheduled?cron=*'); await new Promise((r) => setTimeout(r, 1500))
+await cron()
 ok('and is forgotten', !(await rows()).some((x) => x[1] === 1))
 const his = await later.ask('social/me'); await later.ask(`${A}close`, his.handle)
 ok('who closes without having been shut out leaves nothing', (await rows()).length === hashes.length - 1)

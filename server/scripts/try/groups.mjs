@@ -1,5 +1,5 @@
 // Clubs and challenges (SRV-7): the cases of web/scripts/contract/suite.ts for them, on laps laid straight into this machine's store, where a clock can be turned.
-import { BASE, as, done, ok } from '../client.mjs'
+import { BASE, as, done, ok, cron } from '../client.mjs'
 const at = `${BASE}/cdn-cgi/local/explorer/api`, HOUR = 36e5, DAY = 864e5, run = Date.now().toString(36).slice(-6)
 const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${(await (await fetch(`${at}/d1/database`)).json()).result[0].uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${a.errors[0].message}: ${sql}`); return a.result[0].results.rows }
 const same = (what, a, b) => { const is = JSON.stringify(a) === JSON.stringify(b); ok(what, is); if (!is) console.log('     is ', JSON.stringify(a), '\n     not', JSON.stringify(b)) }
@@ -15,7 +15,6 @@ const lap = async (p, s, o = {}) => {
   return id
 }
 const rows = async (p, id) => (await p.ask('social/challenge', id)).standings.map((s) => [s.rank, s.gapS, s.post.id])
-const cron = () => fetch(`${BASE}/__scheduled?cron=*`)
 
 // ---- clubs
 const name = `Kerb ${run}`, draft = { name: `  Kerb   ${run} `, about: ' Hello ', homeTrackId: track, key: `club-${run}-1` }
@@ -91,11 +90,11 @@ const soon = Date.now() + 5
 await new Promise((r) => setTimeout(r, 30))
 await lap(d, 59)
 await db(`UPDATE challenges SET ends_at = ${soon + DAY} WHERE id = '${z.id}'`)
-await cron(); await cron(); await new Promise((r) => setTimeout(r, 1500))
+await cron(); await cron()
 const of = async (p) => (await db(`SELECT kind FROM news WHERE user_id = '${p.me.id}' AND key LIKE '%:${z.id}' ORDER BY at`)).map((r) => r[0])
 same('its last day: to who was in by then, once', [await of(b), await of(d)], [['ending'], []])
 await db(`UPDATE challenges SET ends_at = ${Date.now()} WHERE id = '${z.id}'`)
-await cron(); await new Promise((r) => setTimeout(r, 1500))
+await cron()
 same('its end, to everybody in it', [await of(b), await of(d)], [['ending', 'ended'], ['ended']])
 
 // ---- passed, by laps that are shared as the page does it
