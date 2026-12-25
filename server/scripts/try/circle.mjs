@@ -85,9 +85,9 @@ ok('its last day: where one stands', ending?.challenge.id === cup.id && ending.r
 await turn(cup.id, Date.now())
 const [ended] = await told(d, 'ended'), [won] = await told(e, 'ended')
 ok('its end: where one came', ended?.rank === 2 && won?.rank === 1 && won.challenge.title === cup.title)
-const said = async (kind, open) => (await told(d, kind)).find((i) => i.open?.kind === open && i.who.id === E.id)?.text
+const saidOf = async (kind, open) => (await told(d, kind)).find((i) => i.open?.kind === open && i.who.id === E.id)?.text
 await e.ask('community/analyses/postAnalysis', { a: e1.id, b: d2.id, title: 'Two of us', text: '', notes: [{ atM: 50, text: 'Here' }], visibility: 'public' })
-ok('a comparison with my lap: its title', (await said('analysis', 'analysis')) === 'Two of us')
+ok('a comparison with my lap: its title', (await saidOf('analysis', 'analysis')) === 'Two of us')
 const want = await d.ask('community/reviews/askReview', { postId: d2.id, vs: e1.id, ask: 'Where?', to: { handles: [E.handle] } })
 ok('asked for a review: the question', (await told(e, 'review-asked')).some((i) => i.text === 'Where?' && i.open.id === want.id && i.who.id === D.id))
 done()
