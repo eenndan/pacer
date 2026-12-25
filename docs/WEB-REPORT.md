@@ -58,6 +58,7 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
 - **Two different real recordings against each other**: this Mac has one. Nor a real recording of an older GoPro (GPS5).
 - **The true error of a corner's figure on real laps**: that recording has no official times. What a whole lap calls level now follows its
   clock's noise, 0.07 to 0.50 s, on synthetic truth only (WEB-275.1).
+- **"Same place" in Compare is about 2 m off at the median**, 7 frames, 4.7 m at p90, by the pictures of that recording; it is the GPS (WEB-321).
 - **A real file of another logger**: only synthetic ones, and the CSV layouts of RaceChrono and AiM were not confirmed by any public page.
   With very noisy GPS (14) or one fix a second, corner figures go beyond even the widest limits.
 - **A real helmet camera's or phone's film**, and a second real recording at one track for the session card.
@@ -574,6 +575,28 @@ walk stopped once at "Side by side": between two of the user's own laps, which o
 for a moment and gone before the press. It is no longer drawn then (`social-side-by-side`).
 
 Closing Watch in mid-swipe threw on this walk as well; WEB-132 had fixed it by then, and `watch-closed-gliding` holds it.
+### How near "Same place" is on the real recording (WEB-321)
+
+Where the second lap's film really is level with the first was read from the pictures: nine of each lap fitted into one 3D scene, its size
+taken from the GPS speed. 248 pairs of laps and places were tried; 93 gave an answer that its own cross-checks bore out, and only those count.
+
+| the app against the pictures | median | 90 % within |
+|---|---|---|
+| all 93 | 2.1 m, 7 frames of 59.94 fps | 4.7 m, 18 frames |
+| neighbouring laps (35) | 4 frames | 12 |
+| laps 2 to 13 apart (23) | 8 frames | 17 |
+| laps further apart (35) | 8 frames | 21 |
+
+- **No side is favoured**: the mean is -0.1 m (-0.7 to 0.5, 5 to 95 %). By sixths of the lap the median goes from 4 to 10 frames, on 10 to 20
+  pairs each. In metres it is much the same in slow and fast parts, and it does not follow the difference in speed (r 0.07).
+- **It is the GPS, as far as this can tell.** Level by the GPS places alone is 2.4 m off at the median, and *across* the track, where no clock
+  or matching comes in, the GPS differs from the pictures as much: 2.5 m. The app's stored times add under 0.3 of a frame in 95 % of pairs.
+- **Nothing the app has does clearly better.** At the median: level on the map 2.4 m, on a smoothed map 2.7 or 3.6, by share of the distance
+  2.7, by speed added up from the line 6.6. Lining up the gyro's turns 150 m either way gave 1.7 m, the best of nine settings, 0.4 better (0.2 to
+  0.7). Not built: a small gain on one recording, and lining up turn-in hides who turns in earlier, which Compare is there to show.
+- **How sure the measure is.** On made-up films with a planted offset it kept 26 of 66: 0.09 m off at the median, 19 within 0.25 m, but 5 over
+  0.5 m and one 2.5 m. Not known: the error where the pictures gave no answer (155 of 248), and on any other recording or camera.
+
 ## Open owner decisions
 
 - **Deploy.** WEB-26 waits for him to authorize Cloudflare. The address default is `*.pages.dev`,
