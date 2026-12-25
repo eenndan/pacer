@@ -40,7 +40,8 @@ try {
   /** Runs `f` on the suite's page in a new profile; what the page did wrong meanwhile is a failure. */
   const onPage = async (f, url = local) => {
     const origin = new URL(url).origin
-    const ctx = await browser.newContext()
+    // Less motion: the app then makes no films ahead by itself, whose looks into the store come in the middle of a case (twoClients.ts, `between`).
+    const ctx = await browser.newContext({ reducedMotion: 'reduce' })
     try {
       const page = await ctx.newPage(), wrong = []
       if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
