@@ -2,8 +2,9 @@
 // with it. The figures are SummaryStrip's of before, in one line; what opens from the buttons is a chunk of its own (Menus.tsx).
 
 import type { VNode } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { msText } from '../analysis/ideal'
+import { wanderLevel } from '../analysis/wander'
 import type { Session } from '../contracts'
 import { gap, gapTo, lapTime, seconds } from './format'
 import { Icon, type IconName } from './icons'
@@ -45,6 +46,7 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
   const demo = useStore((x) => !!x.demo), sel = useStore((x) => x.selectedLapN), ref = useStore(pickedRef), cross = useStore((x) => !!x.cross)
   const pair = cross ? 'Comparing' : ref !== null && ref !== sel ? `Lap ${sel} vs ${ref}` : null
   const { picker } = usePanels()
+  const wide = useMemo(() => wanderLevel(s), [s, s.laps]), second = u.gapToSecondS !== null && Math.round(1000 * u.gapToSecondS) < 1000 * wide   // SRV-30: no more is claimed than its GPS can tell
   const prov = s.track.provisional, place = usePlace(s)
   return (
     <header class="head">
@@ -66,11 +68,11 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
         </div>
       </div>
       <div class="head-facts">
-        {ideal ? <Fact class={prov ? 'ideal muted' : 'ideal'} label="Ideal" value={lapTime(ideal.totalS)}
+        {ideal ? <Fact class={prov ? 'ideal muted' : 'ideal'} label="Ideal" value={wide ? `~${lapTime(Math.round(10 * ideal.totalS) / 10).slice(0, -2)}` : lapTime(ideal.totalS)}
           title={`Your quickest time through each corner and each straight, stitched into one lap: a target, ${msText(ideal.gapMs, 2)} s under your fastest (${ideal.laps} clean laps, ${ideal.corners} corners)`} /> : null}
-        <Fact label="To 2nd" value={u.gapToSecondS === null || u.fastestS === null ? gap(null) : gapTo(u.fastestS + u.gapToSecondS, u.fastestS)} title="From the fastest lap to the next-best one" />
-        <Fact label="Clean" value={`${u.cleanCount}/${u.lapCount}`} title="Clean laps of all laps found" />
-        <Fact label="Spread" value={u.spreadS === null ? '—' : seconds(u.spreadS)} title={`Spread of the clean laps${u.sigmaS !== null ? ` · σ ${seconds(u.sigmaS)}` : ''}`} />
+        <Fact label="To 2nd" value={second ? 'level' : u.gapToSecondS === null || u.fastestS === null ? gap(null) : gapTo(u.fastestS + u.gapToSecondS, u.fastestS)} title={second ? `The next-best lap is ${gap(u.gapToSecondS)} s: too near for GPS to tell here` : 'From the fastest lap to the next-best one'} />
+        <Fact label="Clean" value={`${u.cleanCount}/${u.lapCount}`} title="The laps that count towards your best, of all laps found" />
+        <Fact label="Usual lap" value={u.spreadS === null || u.fastestS === null ? '—' : gapTo(u.fastestS + u.spreadS, u.fastestS)} title={`Your middle clean lap against your best${u.sigmaS !== null ? ` · σ ${seconds(u.sigmaS)}` : ''}`} />
       </div>
       <div class="head-acts">
         {timed ? <button type="button" class="act go" aria-label="Compare" aria-haspopup="dialog" aria-expanded={picker} data-cmd="Compare laps…" onMouseDown={(e) => e.preventDefault() /* Space goes on playing */} title="Put another lap beside this one (C: on and off)" onClick={() => setPanels({ picker: !picker })}><Icon n="compare" /><span>{pair ?? 'Compare'}</span></button> : null}

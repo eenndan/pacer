@@ -2,7 +2,7 @@
 .debrief { --pad: clamp(16px, 4vw, 56px); position: fixed; inset: 0; box-sizing: border-box; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; outline: 0;
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); overflow: hidden auto; overscroll-behavior: contain; color: var(--fg); font-size: 15px;
   background: radial-gradient(90% 80% at 68% 34%, #2a1408 0, #14100e 45%, #0b0b0d 78%); display: none; }
-.debrief[open] { display: grid; grid-template: "top top" auto "lead film" auto "lead art" 1fr "laps laps" auto / minmax(0, 5fr) minmax(0, 7fr); animation: db-in .28s cubic-bezier(.2, .8, .2, 1); }
+.debrief[open] { display: grid; grid-template: "top top" auto "lead film" auto "lead art" minmax(min-content, 1fr) "laps laps" auto / minmax(0, 5fr) minmax(0, 7fr); animation: db-in .28s cubic-bezier(.2, .8, .2, 1); }
 .debrief::backdrop { background: #0b0b0d; }
 .debrief p, .debrief h2 { margin: 0; }
 .debrief button { font: inherit; color: inherit; cursor: pointer; }
@@ -41,6 +41,7 @@
 .db-say { font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -.015em; }
 .db-say b { font-weight: 800; } .db-say .loss { color: var(--loss); white-space: nowrap; }
 .db-why { color: #b4b4bd; line-height: 1.45; }
+.db-missed { margin-top: 16px !important; max-width: 520px; line-height: 1.4; }
 .db-find .phase { margin-top: 4px; }
 .db-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: clamp(18px, 3.4vh, 36px); max-width: 560px; }
 .db-acts button { min-height: 48px; padding: 0 20px; border: 0; border-radius: 999px; background: #ffffff1a; font-weight: 650; }

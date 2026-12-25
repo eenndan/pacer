@@ -25,6 +25,9 @@ import { scrubTo } from './marker'
 import { store, useStore } from './store'
 import { sampleAtLapDist } from './WhereTime'
 import { interp } from '../analysis/lag'
+import { plainOuts } from '../analysis/joined'
+import { asGood, goodMoment, rough, secs } from './asGood'
+import { plainWhy } from './plain'
 import { QUICKEST_COLUMNS, quickestView, type QuickestRow } from '../analysis/quickest'
 import { STINT_COLUMNS } from '../analysis/statsStints'
 import { IDEAL_COLUMNS } from '../analysis/statsIdeal'
@@ -177,6 +180,7 @@ export default function StatsPanel(props: { session: Session; part: 'corners' | 
   const lapN = useStore((x) => x.selectedLapN)
   const demo = useStore((x) => !!x.demo)
   const grip = (st?.corners[0]?.cells.length ?? 0) > 7
+  const good = part === 'stats' ? asGood(raw) : null
   const tabs: Tab[] = []
   // WEB-64: SESSION heads the desktop page, above DATA TRUST
   if (st?.tiles) tabs.push({ id: 'session', label: 'Session' })
@@ -322,14 +326,15 @@ export default function StatsPanel(props: { session: Session; part: 'corners' | 
           {on('trust') ? <Card id="trust" title="DATA TRUST" about="What every number on this page is worth: the caveats first, then where the data came from.">
             <dl class="trust" data-hover="trust">
               {st!.trust!.map((r) => {
-                const at = r.words ? r.value.indexOf(r.words, r.lead?.length ?? 0) : -1
+                const value = plainOuts(s, r.value), at = r.words ? value.indexOf(r.words, r.lead?.length ?? 0) : -1
                 return <div key={r.term} class={r.caveat ? 'caveat' : undefined}><dt>{r.term}</dt>
-                  <dd>{at < 0 ? r.value : <>{r.value.slice(0, at)}<strong class={`tone-${r.tone}`}>{r.words}</strong>{r.value.slice(at + r.words!.length)}</>}</dd></div>
+                  <dd>{at < 0 ? value : <>{value.slice(0, at)}<strong class={`tone-${r.tone}`}>{r.words}</strong>{value.slice(at + r.words!.length)}</>}</dd></div>
               })}
             </dl>
           </Card> : null}
           {on('pace') ? <Card id="pace" title={st!.pace!.heading} about="Your lap times over the clean laps (valid; no GPS dropout, not off the line, not timed across a missing chapter). Race pace is your best run of three laps in a row; best rolling is the fastest complete loop from any point on track: a target, not a lap you drove.">
             <Tiles name="Pace" by={id('pace')} of={st!.pace!.rows} />
+            {rough(good) ? <p class="sc-note">GPS was not steady here: laps under {secs(good.levelS)} s apart are level, and Best rolling and the Ideal lap read quicker than you were.</p> : null}
             {charts ? <charts.PaceSpark session={raw} /> : null}
           </Card> : null}
           {on('corners') ? <>
@@ -384,7 +389,7 @@ export default function StatsPanel(props: { session: Session; part: 'corners' | 
             against your best lap's. A row shows the corner feeding that straight on lap {target ?? '—'}.</>}>
             <Grid name="Straights" class="stats-straights" hover="straights" by={id('straights')} heads={STRAIGHT_COLUMNS} rows={st!.straights!.rows.map(place)} />
             {/* WEB-51: the exit-leverage note under the table (StraightsSection._note_text), when it has one */}
-            {st!.straights!.note ? <p class="sc-note" tabIndex={0} data-hover="straightsNote">{st!.straights!.note}</p> : null}
+            {st!.straights!.note ? <p class="sc-note" tabIndex={0} data-hover="straightsNote">{plainWhy(st!.straights!.note)}</p> : null}
           </Card> : null}
           {on('bylap') ? <Card id="bylap" title="CORNERS BY LAP" about={<>Each clean lap's time through each corner, in seconds. ▼ marks a pass well off your usual time for that corner; the shade grows toward it (warm slower, cool quicker). A
             muted cell's edge could not be matched on track, so it is not compared. A time plays that lap's pass; the lap selects it.{st!.byLap!.note ? ` ${paletteNote(st!.byLap!.note, HUE.cb)}` : ''}</>}>
@@ -410,7 +415,7 @@ export default function StatsPanel(props: { session: Session; part: 'corners' | 
           </Card> : null}
           {/* WEB-65: MOMENTS (statsMoments.ts): a row selects its lap (and moves to the corner of the corner moment) */}
           {on('moments') ? <Card id="moments" title="MOMENTS" hover="momentsHead" about={st!.moments!.note}>
-            <Grid name="Moments" class="stats-moments" hover="momentsTable" by={id('moments')} heads={['Moment', 'Where']} rows={st!.moments!.rows.map((r) => ({ key: r.label, onClick: () => jump(r.lapN, r.cid), cells: [r.value],
+            <Grid name="Moments" class="stats-moments" hover="momentsTable" by={id('moments')} heads={['Moment', 'Where']} rows={st!.moments!.rows.map((r) => ({ key: r.label, onClick: () => jump(r.lapN, r.cid), cells: [r.label.startsWith('Best') ? goodMoment(r.value, good, r.label === 'Best lap') : r.value],
               head: <Go off={r.lapN === null} onClick={() => jump(r.lapN, r.cid)} says={`${r.label}: select lap ${r.lapN ?? ''}${r.cid !== null ? `, show C${r.cid}` : ''}`}>{r.label}</Go> }))} />
             {st!.moments!.caveat.map((c) => <p class="sc-note" key={c}>{c}</p>)}
           </Card> : null}
