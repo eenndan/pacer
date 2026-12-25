@@ -14,10 +14,10 @@ const spanOf = (f: Facts): Span | null => {
   const c = [...f.compared.rows].sort((p, q) => Math.abs(q.dMs) - Math.abs(p.dMs))[0], { t } = f.laps[0]!.lap
   return c ? [fractionAt(t, atFraction(t, c.enter) - BEFORE_S), fractionAt(t, atFraction(t, c.exit) + AFTER_S)] : null
 }
-export function StoryDrive(props: { a: LapPost; b: LapPost; turn: number; paused: boolean }) {
+export function StoryDrive(props: { a: LapPost; b: LapPost; turn: number; paused: boolean; /** The story: its author may have had them by their films (SRV-62). */ from: string }) {
   const { a, b } = props, [facts, set] = useState<Facts | null>(null), span = useMemo(() => facts && spanOf(facts), [facts]), stop = useRef(props.paused)
   stop.current = props.paused
-  useEffect(() => { let on = true; factsOf(a, b).then((f) => { if (on) set(f) }, () => {}); return () => { on = false } }, [a.id, b.id])
+  useEffect(() => { let on = true; factsOf(a, b, props.from).then((f) => { if (on) set(f) }, () => {}); return () => { on = false } }, [a.id, b.id, props.from])
   const join = useMemo((): Join => (move) => {
     if (!span) return () => {}
     const { t } = facts!.laps[0]!.lap, from = atFraction(t, span[0]), long = atFraction(t, span[1]) - from

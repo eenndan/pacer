@@ -16,10 +16,12 @@ export async function editPost(c: Ctx, postId: string, d: PostEdit): Promise<Lap
   for (let n = 0; n < 5; n++) {
     const r = await ownLap(c, postId, 'Only its author can change a lap.')
     if (!isObject(d)) throw no('Only the caption, the class, the conditions and the setup of a lap can be changed.')
-    const { caption, vehicleClass, conditions, setup, ...more } = d as PostEdit
-    if (Object.keys(more).length || (caption !== undefined && typeof caption !== 'string') || (vehicleClass !== undefined && !VEHICLE_CLASSES.includes(vehicleClass)) || (conditions !== undefined && !CONDITIONS.includes(conditions))) {
+    const { caption, vehicleClass, conditions, setup, droveOn, ...more } = d as PostEdit
+    if (Object.keys(more).length || (caption !== undefined && typeof caption !== 'string') || (vehicleClass !== undefined && !VEHICLE_CLASSES.includes(vehicleClass)) || (conditions !== undefined && !CONDITIONS.includes(conditions)) || (droveOn !== undefined && droveOn !== null)) {
       throw no('Only the caption, the class, the conditions and the setup of a lap can be changed.')
     }
+    // The day it was driven can be taken back, and nobody is told that it was there.
+    if (droveOn === null) await c.run(sql`UPDATE laps SET drove_on = NULL WHERE id = ${r.id}`)
     const had = setupOf(r), has = setup === undefined ? had : changed(had, setup), said = caption === undefined ? r.caption : typed(caption, CAPTION_MAX), now = { c: vehicleClass ?? r.vehicle_class, on: conditions ?? r.conditions }
     const tagged = now.c !== r.vehicle_class || now.on !== r.conditions
     if (said === r.caption && !tagged && sameSetup(has, had)) return whole(c, r.id)

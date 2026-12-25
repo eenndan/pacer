@@ -39,7 +39,8 @@ export function headline(d: Duel): string {
   if (d.state === 'declined') return 'Declined'
   if (d.state === 'lapsed') return d.startsAt === undefined ? 'Never answered' : 'Nobody won: a lap was missing'
   if (d.state === 'asked') return d.me === 'to' ? `${d.from.user.name} challenges you` : d.me === 'from' ? `Waiting for ${d.to.user.name}` : `${d.from.user.name} asked ${d.to.user.name}`
-  if (!l) { const none = (['from', 'to'] as const).filter((w) => !d[w].lap); return none.length === 1 ? `${nameIn(d, none[0]!)} ${none[0] === d.me ? 'have' : 'has'} no lap yet` : 'No laps yet' }
+  // Not "yet": it may have been there, and be deleted or no longer public. Which of these is its driver's business (SRV-64).
+  if (!l) { const none = (['from', 'to'] as const).filter((w) => !d[w].lap); return none.length === 1 ? `${nameIn(d, none[0]!)} ${none[0] === d.me ? 'have' : 'has'} no lap in it` : 'No laps in it' }
   if (!l.who && l.by) return d.state === 'finished' ? `A draw, ${amount(d, l.by)} s apart` : `Level, ${amount(d, l.by)} s apart`
   if (!l.who) return d.state === 'finished' ? 'A dead heat' : 'Dead level'
   const n = nameIn(d, l.who), you = n === me && !!me

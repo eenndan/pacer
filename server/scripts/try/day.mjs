@@ -5,14 +5,14 @@ const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${(a
 const same = (what, a, b) => { const is = JSON.stringify(a) === JSON.stringify(b); ok(what, is); if (!is) console.log('     is ', JSON.stringify(a), '\n     not', JSON.stringify(b)) }
 const person = async (x) => { const p = await as(`day_${x}${run}`); return Object.assign(p, { me: await p.ask('social/me') }) }
 const [a, b, c, d, e] = await Promise.all(['a', 'b', 'c', 'd', 'e'].map(person)), nobody = await as()
-const [track, other] = ['one', 'two'].map((x) => `day-${run}-${x}`), Q = 'community/days/', now = Date.now(), from = now - 6 * HOUR, date = new Date(from).toISOString().slice(0, 10), starts = [from - DAY, from]
+const [track, other] = ['one', 'two'].map((x) => `day-${run}-${x}`), Q = 'community/days/', now = Date.now(), from = now - 6 * HOUR, date = new Date(from + 12 * HOUR).toISOString().slice(0, 10), starts = [from - DAY, from]
 for (const id of [track, other]) await db(`INSERT INTO tracks (id, name, name_key, length_m, outline, added_at, sample) SELECT '${id}', '${id}', '${id}', length_m, outline, 0, 1 FROM tracks LIMIT 1`)
 const tie = (kind, p, ...to) => db(`INSERT INTO ties (kind, by_id, to_id, at) VALUES ${to.map((q) => `('${kind}', '${p.me.id}', '${q.me.id}', 1)`).join(', ')} ON CONFLICT DO NOTHING`)
 const untie = (kind, p, q) => db(`DELETE FROM ties WHERE kind = '${kind}' AND by_id = '${p.me.id}' AND to_id = '${q.me.id}'`)
 let n = 0
 const lap = async (p, s, o = {}) => {
   const id = `day-${run}-${++n}`, x = { vc: 'Senior', cond: 'Dry', vis: 'public', at: now - HOUR + n, track, ...o }
-  await db(`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, open_at, sectors) VALUES ('${id}', '${p.me.id}', '${x.track}', ${s}, ${x.at}, '${x.vc}', '${x.cond}', '${x.vis}', ${x.vis === 'public' ? x.at : 'NULL'}, '[20,20,20]'); INSERT INTO lap_data (lap_id, trace) SELECT '${id}', trace FROM lap_data LIMIT 1`)
+  await db(`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, open_at, drove_on, sectors) VALUES ('${id}', '${p.me.id}', '${x.track}', ${s}, ${x.at}, '${x.vc}', '${x.cond}', '${x.vis}', ${x.vis === 'public' ? x.at : 'NULL'}, ${x.on ? `'${x.on}'` : 'NULL'}, '[20,20,20]'); INSERT INTO lap_data (lap_id, trace) SELECT '${id}', trace FROM lap_data LIMIT 1`)
   return id
 }
 const ids = (p) => p.bests.map((l) => l.id), who = (p) => p.people.map((u) => u.id), found = `${track}~${from}`
@@ -169,6 +169,27 @@ ok('nobody in it: gone', (await db(`SELECT 1 FROM days WHERE id = '${id}' UNION 
   same('a public one closed: z, who follows nobody, is told that it is gone from the open page', line.heard.flatMap((m) => m.gone?.all ?? []), [x1])
   same('and it is in nobody\'s day but its driver\'s', await Promise.all([z, nobody, y, w, x].map(async (p) => ids(await p.ask(`${Q}day`, day, key)).filter((id) => [x1, quick, fans].includes(id)))), [[], [], [], [], [quick]])
   same('the best of the others stands', ids(await z.ask(`${Q}day`, day)), [w1, y1, z1])
+}
+
+// ---- the day a lap was driven, where its driver said it (SRV-64): posted three days later it is of that day, and of no other
+{
+  const late = `day-${run}-late`, today = Math.floor(now / DAY) * DAY, sat = today - 3 * DAY, iso = (t) => new Date(t).toISOString().slice(0, 10), on = iso(sat), all = [sat - DAY, sat, sat + DAY, sat + 2 * DAY, today, today + DAY], [p, q, r] = await Promise.all(['p', 'q', 'r'].map(person))
+  await db(`INSERT INTO tracks (id, name, name_key, length_m, outline, added_at, sample) SELECT '${late}', '${late}', '${late}', length_m, outline, 0, 1 FROM tracks LIMIT 1`)
+  await tie('follow', p, q); await tie('follow', q, p)
+  const said = await lap(p, 60, { track: late, at: now - 2, on }), there = await lap(q, 61, { track: late, at: sat + 15 * HOUR }), days = async (x) => (await x.ask(`${Q}days`, all)).filter((d) => d.track.id === late).map((d) => [d.id, d.date, d.drivers])
+  same('found: it is in the day it was driven, for its driver and for who was there', await Promise.all([days(p), days(q)]), Array(2).fill([[`${late}~${sat}`, on, 2]]))
+  same('on the day\'s page, and not on that of the day it was posted', [ids(await q.ask(`${Q}day`, `${late}~${sat}`)), await p.fails('not-found', `${Q}day`, `${late}~${today}`)], [[said, there], true])
+  same('and on the lap itself', (await q.ask(`${Q}dayNear`, all, { lap: said }))?.id, `${late}~${sat}`)
+  // Its driver alone is told the date.
+  const post = await p.ask('social/post', said), others = await Promise.all([q, r, nobody].map((x) => x.ask('social/post', said))), lists = JSON.stringify(await Promise.all([q.ask('social/trackLaps', late), q.ask('social/userLaps', p.me.handle), nobody.ask('social/trackLaps', late), q.ask('social/exportPost', said).catch(() => 0)]))
+  same('its driver is told the date, nobody else', [post.droveOn, others.some((x) => 'droveOn' in x), /drove/i.test(lists)], [on, false, false])
+  same('who is no friend finds no day of it', [await days(r), await r.ask(`${Q}dayNear`, all, { lap: said })], [[], null])
+  // One that says nothing goes by its posting, as every lap before.
+  const plain = await lap(p, 62, { track: late, at: now - 1 }), made = await p.ask(`${Q}makeDay`, { trackId: late, from: sat, date: on })
+  same('made: the day has it at once; one without a day could be put in', [ids(made), made.own.map((l) => [l.id, l.within])], [[said], [[plain, false], [said, true]]])
+  const next = await p.ask(`${Q}makeDay`, { trackId: late, from: today, date: iso(today) })
+  ok('the day it was posted has the other alone, and it can not be put in there', ids(next).join() === plain && await p.fails('not-found', `${Q}putInDay`, next.id, said, true))
+  ok('it can be taken back, by its driver alone, and not said anew', await q.fails('forbidden', 'social/editPost', said, { droveOn: null }) && await p.fails('invalid', 'social/editPost', said, { droveOn: on }) && !('droveOn' in await p.ask('social/editPost', said, { droveOn: null })) && !('editedAt' in await q.ask('social/post', said)) && !ids(await p.ask(`${Q}day`, made.id)).includes(said))
 }
 
 // ---- fifty people and five hundred laps

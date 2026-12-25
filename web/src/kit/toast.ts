@@ -13,15 +13,15 @@ function seat(): void {
   box!.showPopover?.()
   if (box!.childElementCount) place()
 }
-/** Where it hides no time (WEB-332): on a phone over the navigation, which is there again in a moment; elsewhere, and on a sheet, the first of its foot,
- *  its right and its top with no figure under it. */
+/** Where it hides no time (WEB-332): the first of the foot, the right and the top with no figure under it. On a phone the foot, which begins above the navigation, and the
+ *  top, with nothing to press or type in under it either; only where neither is free, over the navigation (SRV-64: there it lay over the way to post at every line). */
 function place(): void {
   // An open conversation has its field where a phone's navigation was.
   const over = top(), dock = innerWidth < 768 && !over && !document.querySelector('.ms-say') && document.querySelector('.dock')?.clientHeight
-  for (const at of dock ? ['dock'] : ['', 'right', 'top']) {
+  for (const at of dock ? ['', 'top', 'dock'] : ['', 'right', 'top']) {
     box!.dataset.at = at
     const b = box!.lastElementChild!.getBoundingClientRect()
-    if (![...(over ?? document).querySelectorAll('.k-time, .k-delta, .tnum, .ms-say')].some((e) => { const r = e.getBoundingClientRect(); return r.width && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left })) return
+    if (![...(over ?? document).querySelectorAll(`.k-time, .k-delta, .tnum, .ms-say${dock ? ', .k-btn, form, [class*="-bar"]' : ''}`)].some((e) => { const r = e.getBoundingClientRect(); return r.width && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left })) return
   }
 }
 export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number } = {}): () => void {

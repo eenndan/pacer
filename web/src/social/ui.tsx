@@ -17,7 +17,7 @@ import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, 
 import { type Marks, begin, drawMap } from './draw'
 import { piecesOf } from './mention'
 import { onGone, spared, standing, type Where } from './gone'
-import { patchFeed, without } from './kept'
+import { patchFeed, restood, without } from './kept'
 import { nth } from './maths'
 import { to } from './routes'
 
@@ -468,7 +468,7 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
   useEffect(() => {
     live.current = true
     void load()
-    const heard = onGone((gone) => { without(k, gone, props.from); draw((n) => n + 1); if (!k.items.length) void load() })
+    const heard = onGone((gone) => { without(k, gone, props.from); draw((n) => n + 1); if (!k.items.length) void load(); else void restood(k).then((is) => { if (is && live.current) draw((n) => n + 1) }) })
     return () => { live.current = false; heard() }
   }, [])
   useEffect(() => {

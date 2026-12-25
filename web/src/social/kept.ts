@@ -4,7 +4,7 @@
 import { api } from './api'
 import type { FeedPage, LapPost, UserProfile } from './contracts'
 import type { Beside } from '../community/cards/home'
-import { onGone, type Gone, type Where } from './gone'
+import { onGone, standing, type Gone, type Where } from './gone'
 
 export interface Kept {
   items: LapPost[]
@@ -63,11 +63,34 @@ export function without(k: Pick<Kept, 'items' | 'next' | 'done'>, gone: Gone, fr
   k.items = k.items.filter((p) => !gone(p, from))
   if (n && !k.items.length) Object.assign(k, { next: null, done: false })
 }
+const FEW = 24
+/** What stands on the laps that are left (the record, its driver's best) was measured with the one that is gone, whoever held it: said again as it is now (SRV-64). Of the first few; of the rest nothing
+ *  is said until they are asked for. True: a card has changed. */
+export function restood(k: Pick<Kept, 'items'>): Promise<boolean> {
+  let on = asking.get(k)   // the page and what is kept of it are one list, and hear of it at once
+  if (!on) asking.set(k, (on = again(k).finally(() => asking.delete(k))))
+  return on
+}
+const asking = new WeakMap<object, Promise<boolean>>()
+async function again(k: Pick<Kept, 'items'>): Promise<boolean> {
+  const some = k.items.filter((p) => p.honour || p.toRecordS !== undefined), few = new Set(some.slice(0, FEW).map((p) => p.id))
+  if (!some.length) return false
+  const now = new Map(await Promise.all([...few].map(async (id) => [id, await standing(() => api.post(id)).catch(() => null)] as const)))
+  let moved = false
+  k.items = k.items.map((p) => {
+    if (!some.some((q) => q.id === p.id)) return p
+    const { honour, toRecordS, ...rest } = p, q = now.get(p.id)
+    if (q === null || (q && q.toRecordS === toRecordS && JSON.stringify(q.honour) === JSON.stringify(honour))) return p
+    moved = true
+    return { ...rest, ...(q?.honour ? { honour: q.honour } : {}), ...(q?.toRecordS === undefined ? {} : { toRecordS: q.toRecordS }) }
+  })
+  return moved
+}
 export const whereOf = (address: string | null): Where => (address?.startsWith('#/following') ? 'following' : 'feed')
 onGone((gone) => {
   beside.clear()
-  for (const [address, k] of home) without(k, gone, whereOf(address))
-  if (watched) without(watched, gone, whereOf(watched.home))
+  for (const [address, k] of home) { without(k, gone, whereOf(address)); void restood(k) }
+  if (watched) { without(watched, gone, whereOf(watched.home)); void restood(watched) }
 })
 export function patchFeed(id: string, p: Partial<LapPost>): void {
   for (const k of [...home.values(), ...(watched ? [watched] : [])]) {

@@ -141,7 +141,7 @@ export function Replay(props: { pair: Pair; talk: Talk; /** Null: it is not in t
     <div class="tk" data-theme="dark" role="group" aria-label={`${nameOf(pair.b)} and ${nameOf(pair.a)}, talked over`}>
       <div ref={stage} class="tk-stage an-live">
         <ComparePlayer a={sides[0]} b={sides[1]} level={level} sync={sync} onPlace={(f) => { moved(f); props.onPlace?.(f) }} focus={1} chrome="bare" view={view} look={now.look} lock={now.lock} rate={now.rate} window={now.span} loop show={ink} part={part && { name: part.name, d: (part.ms[1]! - part.ms[0]!) / 1000 }} levelHere={part ? partLevel(part) : stretchLevel(cmp, now.span, 0, 1)} />
-        <button type="button" class="tk-cover" tabIndex={-1} aria-hidden="true" onClick={toggle}>{begun ? null : <span><Icon name="play" size={28} fill />{talk.sound && !silent ? 'Play the talk' : 'Play'}</span>}</button>
+        <button type="button" class="tk-cover" tabIndex={-1} aria-hidden="true" onClick={toggle}>{begun ? null : <span class="tk-go"><Icon name="play" size={28} fill />{talk.sound && !silent ? 'Play the talk' : 'Play'}</span>}</button>
         {chips.length ? <span class="tk-now">{chips.map((c) => <b key={c}>{c}</b>)}</span> : null}
       </div>
       <div class="tk-bar">

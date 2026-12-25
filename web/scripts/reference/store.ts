@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite'
 import type { Write } from '../../src/store/db'
 
 export type { Write }
+export const COUNT_KEY = 'pacer.recent'   // named by store/sessions.ts, which nothing here runs
 interface Row { id: string }
 interface Range { lower?: string; upper: string }
 
