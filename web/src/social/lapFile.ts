@@ -338,8 +338,9 @@ export async function openLapFile(f: File): Promise<Opened | { line: string }> {
     await noteSeed([post, ...beside.filter((p, i): p is LapPost => !!p && sameDriver(letter!.others[i]!, lap))], lap.author.avatarSeed)
     if (letter?.from) for (const [i, p] of beside.entries()) if (p && !sameDriver(letter.others[i]!, lap)) await noteSeed([p], letter.others[i]!.author.avatarSeed)
     const so = letter && await takeTalk(k.ref, lap, letter, [post, ...beside], sounds, heard?.bytes).catch((e) => { console.error(e); return null })
-    // Somebody spoke before, or speaks of others' laps: that is a story, and then it is the reader's turn. A first lap is raced.
-    if (so && (letter?.from || letter?.exchange?.turns.length)) return { ...at, added: added || so.news, hash: to.talk(so.talk) }
+    // Somebody spoke before, or speaks of others' laps, or says something at a place of the lap (WEB-345): that is a story, and then it is the
+    // reader's turn. A lap with a line of words is raced.
+    if (so && (letter?.from || letter?.exchange?.turns.length || k.analysis)) return { ...at, added: added || so.news, hash: to.talk(so.talk) }
     if (letter?.from) {
       const all = [post, ...beside].flatMap((p) => p ?? []), own = all.find((p) => p.mine), rest = all.filter((p) => p !== own)
       return { ...at, hash: to.compare(...[...rest, ...(own ? [own] : [])].map((p) => p.id)) }

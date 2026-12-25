@@ -11,8 +11,9 @@ async function notesOf(laps: readonly LapPost[]): Promise<Note[]> {
   if (!laps.some((p) => p.source && !p.mine)) return []
   const all = await sentLaps(), out: Note[] = []
   for (const p of laps) {
-    // A further lap out of a file has no letter of its own: then the last words of its driver at that track.
-    const f = all.find((x) => x.lap.id === p.id), own = f && [f, ...all.filter((x) => x.lap.author.id === f.lap.author.id && x.lap.track.id === f.lap.track.id).reverse()].find((x) => x.letter?.note && !x.letter.from)
+    // A further lap out of a file has no letter of its own: then the last words of its driver at that track. One that was sent without a word says
+    // nothing: words sent with a later lap are not about it (WEB-345).
+    const f = all.find((x) => x.lap.id === p.id), own = f && [f, ...(f.letter ? [] : all).filter((x) => x.lap.author.id === f.lap.author.id && x.lap.track.id === f.lap.track.id).reverse()].find((x) => x.letter?.note && !x.letter.from)
     if (own && !out.some((n) => n.id === own.lap.id)) out.push({ id: own.lap.id, name: own.lap.author.name, text: own.letter!.note })
   }
   return out

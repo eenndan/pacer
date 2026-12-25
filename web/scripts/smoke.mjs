@@ -2278,7 +2278,8 @@ const WALKS = {
       if (await other.waitFor({ timeout: 5000 }).then(() => true, () => false) && await other.getAttribute('aria-checked') === 'true') await other.click()
       return saved(who)
     }
-    const a = await own(dan, 'Dan', 'open-4/open-3'), b = await own(mia, 'Mia', 'open-4/open-5')
+    // Of two own laps the quicker goes (WEB-345), and one recording is everybody's here: two people need two pairs with another best.
+    const a = await own(dan, 'Dan', 'open-4/open-3'), b = await own(mia, 'Mia', 'open-2/open-5')
     step('the coach opens both')
     await opened(coach, a, b)
     await coach.on('link', 'Compare all').click()
@@ -2328,6 +2329,71 @@ const WALKS = {
     await coach.on('button', /^1 of 3: You$/).click()
     await coach.page.getByText('Brake later here, both of you').first().waitFor()
     return c.said
+  },
+  /** Two friends, the whole way and back (WEB-345): a note at a corner out of a new recording, seen first where it opens; an answer that is known to be one;
+   *  its corner on the card; and the first file once more. Their next lap: `friend-returns`. */
+  'two-friends': async ({ person, step }) => {
+    const wanda = await person(), mika = await person(), next = ({ page }) => page.getByRole('dialog').getByRole('button', { name: 'Next', exact: true })
+    await wanda.page.setViewportSize({ width: 390, height: 844 })
+    for (const { page } of [wanda, mika]) await page.addInitScript(() => { delete window.showOpenFilePicker })
+    await voice(mika.page)
+    const save = async ({ page, on }) => { await on('button', /^Save file/).click(); await on('button', 'Copy words to go with it').waitFor(); const buffer = await savedFile(page); await on('button', 'Done').click(); return { name: 'lap.pacerlap', mimeType: 'application/octet-stream', buffer } }
+    const open = async ({ page, go, on }, file) => { await go('#/friends'); const [pick] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^Open (a friend's file|a file|files)$/).first().click()]); await pick.setFiles(file) }
+    step('Wanda writes at a corner')
+    const { page, go, on } = wanda
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await on('button', 'Open analysis').click({ timeout: 40_000 })
+    await on('group', 'Is this the start line?').getByRole('button', { name: 'Yes' }).click()
+    await on('textbox', 'Track name').fill('Harbour Loop')
+    await on('button', 'Save').click()
+    await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor({ state: 'attached' })
+    await page.evaluate(() => { location.hash = '#/compare/open-2/open-1?p=c6' })
+    await on('button', 'Talk over it').first().click()
+    await on('button', 'Write').click()
+    await on('textbox', 'Your name').fill('Wanda')
+    await on('button', 'Continue').click()
+    await next(wanda).click()
+    await on('textbox', /^Note 1/).fill('I brake too early here')
+    await page.getByRole('main').getByRole('button', { name: 'Save', exact: true }).click()
+    await on('button', /^Send to a friend/).first().click()
+    const first = on('dialog', 'Send to a friend')
+    await first.getByText('0:45.456').first().waitFor()   // the quicker of the two
+    await first.getByText(/^In it/).waitFor()
+    const one = await save(wanda)
+    step('Mika sees what was said, and adds a video')
+    await open(mika, one)
+    await mika.page.waitForURL(/#\/talk\//)
+    await mika.page.getByText(/^Sent you this · Harbour Loop/).waitFor()
+    await mika.page.getByText('I brake too early here').first().waitFor()
+    await mika.page.getByRole('main').getByRole('button', { name: 'Your turn', exact: true }).click()
+    const [asked] = await Promise.all([mika.page.waitForEvent('filechooser'), mika.on('button', 'Add my video').click()])
+    await asked.setFiles(RECORDING)
+    await mika.page.waitForURL(/#\/compare\/f-[^/]+\/open-/, { timeout: 40_000 })
+    step('Mika answers with a talk')
+    await mika.on('button', 'Talk over it').first().click()
+    await mika.on('button', 'Without sound').click()
+    await mika.on('button', 'Stop').waitFor()
+    await mika.page.waitForTimeout(1500)
+    await mika.on('button', 'Stop').click()
+    await mika.on('button', 'Send to Wanda').click()
+    await mika.on('textbox', 'Your name').fill('Mika')
+    await mika.on('button', 'Continue').click()
+    await mika.on('dialog', 'About this lap').getByText('Only you see it here').waitFor()
+    await next(mika).click()
+    await mika.on('dialog', 'Answer Wanda').waitFor()
+    const two = await save(mika)
+    await mika.on('heading', 'Saved for Wanda. Did you send it?').waitFor()
+    step('Wanda takes a corner')
+    await open(wanda, two)
+    await on('heading', 'Mika').waitFor()
+    await on('button', 'Add to card').first().click()
+    await on('button', 'Open card').click()
+    await page.waitForURL(/#\/card/)
+    step('the first file again')
+    await open(mika, one)
+    await mika.page.getByText('This lap was here already.').waitFor()
+    await mika.on('heading', 'Saved for Wanda. Did you send it?').waitFor()
   },
   /** A copied link says where it opens, and a lap of mine is offered as a file instead (WEB-308). */
   'link-says-where': async ({ page, go, on, step, person }) => {

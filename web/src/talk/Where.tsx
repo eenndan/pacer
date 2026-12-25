@@ -41,8 +41,10 @@ export interface WayOut { way: Way; icon: IconName; title: string; line: string 
 /** Where it can go, each a button on the recorder (WEB-334): the last is the one most want. A friend's lap: they read no messages here, and a file reaches
  *  them (WEB-287). */
 export function waysOf(m: Made): WayOut[] {
-  const friends = friendsIn(m.slots.map((x) => x.post)), keep: WayOut = { way: 'keep', icon: 'lock-simple', title: 'Keep it', line: 'Only you see it, among your comparisons' }
+  const laps = m.slots.map((x) => x.post), friends = friendsIn(laps), keep: WayOut = { way: 'keep', icon: 'lock-simple', title: 'Keep it', line: 'Only you see it, among your comparisons' }
   return friends.length ? [keep, { way: 'post', icon: 'chart-line', title: 'Add notes', line: 'Then send it, or keep it' }, { way: 'file', icon: 'file-arrow-up', title: `Send to ${and(friends.map((u) => u.name))}`, line: 'A file, which you send yourself' }]
+    // Two laps of my own (WEB-345): a friend of flesh and blood gets a file, and nobody here is asked to see them for it.
+    : laps.every((p) => p.mine) ? [keep, { way: 'post', icon: 'chart-line', title: 'Add notes', line: 'Then send it, post it or keep it' }, { way: 'file', icon: 'file-arrow-up', title: 'Send to a friend', line: 'A file, which you send yourself' }]
     : [keep, { way: 'post', icon: 'chart-line', title: 'Post it', line: 'With a title and notes' }, { way: 'send', icon: 'paper-plane-tilt', title: 'Send', line: 'In a message, to one driver or several' }]
 }
 /** True: it is where it goes, and the recorder may close. What fails is thrown. */
