@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { clockOf, FILTERS, merged, rowsOf, shown, sorted, type Row } from '../analysis/ownMarks'
+import { plainOut } from '../analysis/joined'
 import { Icon } from '../kit/Icon'
 import { Card } from './statsParts'
 import { line, shortNote, words } from '../video/marksBand'
@@ -18,7 +19,11 @@ export default function Marks({ session: s }: { session: Session }) {
   useEffect(() => { again((n) => n + 1); return subscribe(() => again((n) => n + 1)) }, [])
   const [filter, setFilter] = useState('all'), [search, setSearch] = useState(''), [late, setLate] = useState(true)   // as the desktop's table opens
   const st = now(), derived = s.stats?.marks
-  const all = rowsOf(s.laps, merged(derived?.list ?? [], st.marks, clockOf(s)), words), rows = sorted(shown(all, filter, search), 0, late)
+  // a lap left out says why in a driver's words (SRV-30)
+  const all = rowsOf(s.laps, merged(derived?.list ?? [], st.marks, clockOf(s)), words).map((r): Row => {
+    const [says, why] = r.own || r.lap === null ? [] : r.cells[3]!.split(/^(?:lap left out of the times — )/).slice(1).flatMap((w) => [plainOut(s, r.lap!, w), w])
+    return says ? { ...r, cells: [r.cells[0]!, r.cells[1]!, r.cells[2]!, says[0]!.toUpperCase() + says.slice(1)], tip: r.tip.replace(why!, says) } : r
+  }), rows = sorted(shown(all, filter, search), 0, late)
   const sel = rows.find((r) => r.key === st.picked), own = sel?.own ?? null
   const go = (r: Row) => (r.mark ? goTo(r.mark[1], line(r.mark, true), r.key) : select(r.key))
   return <Card id="marks" title="Marks" about="What you wrote down about a moment, and what Pacer found. A row goes to its moment in the video. Yours stay in this browser: a shared lap never carries them.">
