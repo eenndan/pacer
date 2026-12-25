@@ -2431,7 +2431,7 @@ const WALKS = {
     await finger(60, words.y + words.height / 2, 90, words.y + words.height / 2)   // too short: nothing
     await page.waitForTimeout(400)
     expect(await page.evaluate(() => location.hash) === '#/lap/s1', 'a short swipe went back')
-    // What came of the finger, should it not go back: on GitHub's Linux it did not, on a Mac it always did.
+    // What came of the finger, should it not go back: on Linux Chrome went back by itself as well, and the page was gone.
     await page.evaluate(() => { const log = (window.swiped = []); for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'pointercancel', 'popstate']) addEventListener(t, (e) => log.push([t, Math.round(e.timeStamp), Math.round(e.touches?.[0]?.clientX ?? -1), e.target?.className ?? '']), true) })
     await finger(60, words.y + words.height / 2, 330, words.y + words.height / 2)
     await until(page, () => location.hash === '#/explore', 'a swipe does not go back').catch(async (e) => {
