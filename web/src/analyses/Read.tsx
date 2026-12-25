@@ -57,7 +57,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
     try {
       const mine = await answerWith(x.id), start = (a: string) => { location.hash = composeHref({ a, b: x.b.id, answers: x.id }) }
       if (mine.length === 1) return start(mine[0]!.id)
-      if (!mine.length) return void toast(`Share a lap at ${x.b.track.name} first.`, { action: { label: 'My laps', run: () => { location.hash = '#/library' } } })
+      if (!mine.length) return void toast(`Post a lap at ${x.b.track.name} first.`, { action: { label: 'My laps', run: () => { location.hash = '#/library' } } })
       void openSheet({ title: 'Answer with' }, (close) => <>{mine.slice(0, 12).map((p) => <SheetRow key={p.id} icon={<Icon name="flag-checkered" />} title={lapTime(p.lapTimeS)} line={`${p.vehicleClass}, ${p.conditions.toLowerCase()} · ${day(p.createdAt)}`} onClick={() => { close(); start(p.id) }} />)}</>)
     } catch (e) { toast(failed(e), { bad: true }) }
   }

@@ -1,17 +1,15 @@
 // The sheets of the navigation (WEB-203): what can be added or posted, and what is chosen once.
-import { useState } from 'preact/hooks'
 import { store } from '../app/store'
 import { useCouple } from '../community/couple'
 import { Duo, Shot } from '../community/Shot'
 import { Icon } from '../kit/Icon'
 import { openSheet, SheetRow } from '../kit/Sheet'
-import { Segmented } from '../kit/controls'
-import { setTheme, themeChoice } from '../kit/theme'
 import { toast } from '../kit/toast'
 import { chooseLapFile } from './openFile'
 import './create.css'
 import { Dusk } from './First'
 import { demoHere } from './shareFirst'
+import { to } from './routes'
 import { shareALap } from './shareALap'
 
 const lost = (e: unknown) => { console.error(e); toast("That didn't load. Try again.", { bad: true }) }
@@ -21,7 +19,7 @@ function Make(props: { lap: string; onVideo: () => void; onLap: () => void }) {
   const two = useCouple()
   return (
     <div class="crt" data-theme="dark">
-      <button type="button" class="crt-tile wide" onClick={props.onVideo}><Dusk /><span><b>Add video</b>GoPro, phone or lap timer (VBO, CSV, GPX)</span><i><Icon name="plus" size={28} /></i></button>
+      <button type="button" class="crt-tile wide" onClick={props.onVideo}><Dusk /><span><b>Add video</b>GoPro, phone, or a lap timer's file</span><i><Icon name="plus" size={28} /></i></button>
       <button type="button" class="crt-tile" onClick={props.onLap}><Shot post={two?.[0]} ratio="4:5" /><span><b>Post a lap</b>{props.lap}</span></button>
       <a class="crt-tile" href="#/compare"><Duo a={two?.[0]} b={two?.[1]} ratio="4:5" /><span><b>Compare</b>Two laps, side by side</span></a>
     </div>
@@ -46,25 +44,17 @@ export function openCreate(): void {
   })
 }
 
-function Theme() {
-  const [t, set] = useState(themeChoice)
-  return <Segmented label="Theme" value={t} onChange={(v) => { set(v); setTheme(v) }} options={[{ value: 'dark', label: 'Dark', icon: 'moon' }, { value: 'light', label: 'Light', icon: 'sun' }, { value: 'system', label: 'System' }]} />
-}
-
+/** The one menu: the pages that no tab leads to. What is a tab of Me, or a line of Settings, is not here again. */
 export function openMore(): void {
   void openSheet({ title: 'More' }, (close) => (
     <>
-      <Theme />
-      <div class="nav-more">
-        <SheetRow icon={<Icon name="folder-open" />} title="My recordings" href="#/library" />
-        <SheetRow icon={<Icon name="flag-checkered" />} title="Days" href="#/days" />
-        <SheetRow icon={<Icon name="users" />} title="Friends' laps" href="#/friends" />
-        <SheetRow icon={<Icon name="bookmark-simple" />} title="Saved" href="#/me?saved" />
-        <SheetRow icon={<Icon name="chart-line" />} title="Progress" href="#/me?progress" />
-        <SheetRow icon={<Icon name="gear-six" />} title="Settings" href="#/me?privacy" />
-        <SheetRow icon={<Icon name="info" />} title="About and your data" href="#/about" />
-        {store.get().session ? <SheetRow icon={<Icon name="keyboard" />} title="Shortcuts" onClick={() => { close(); location.hash = '#/analyse'; void import('../app/ShortcutCard').then((m) => m.openCard(document.querySelector<HTMLElement>('#nav .more')!)).catch(lost) }} /> : null}
-      </div>
+      <SheetRow icon={<Icon name="folder-open" />} title="Library" href="#/library" />
+      <SheetRow icon={<Icon name="calendar-blank" />} title="Days" href="#/days" />
+      <SheetRow icon={<Icon name="flag-checkered" />} title="Duels" href={to.duels()} />
+      <SheetRow icon={<Icon name="trophy" />} title="Season" href={to.recap(String(new Date().getFullYear()))} />
+      <SheetRow icon={<Icon name="gear-six" />} title="Settings" href="#/me?privacy" />
+      <SheetRow icon={<Icon name="info" />} title="About and your data" href="#/about" />
+      {store.get().session ? <SheetRow icon={<Icon name="keyboard" />} title="Shortcuts" onClick={() => { close(); location.hash = '#/analyse'; void import('../app/ShortcutCard').then((m) => m.openCard(document.querySelector<HTMLElement>('#nav .more')!)).catch(lost) }} /> : null}
     </>
   ))
 }

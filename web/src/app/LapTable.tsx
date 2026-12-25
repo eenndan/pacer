@@ -29,6 +29,7 @@ const WHY: Record<Why, string> = {
   'off-line': 'You, or GPS, left the line your other laps drive, so its time is in doubt: kept out of the bests',
   'missing-chapter': 'This lap was timed across a missing chapter: kept out of the bests',
 }
+const BY = { film: 'Timed from the film', drift: 'The film was not sure here: estimated from GPS without its drift', gps: 'The film was not sure here: measured by GPS' }
 /** The three dots, and the columns' sliders. */
 const Dots = () => <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="18.500" cy="12" r="1.8" /></svg>
 const failed = (e: unknown): void => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) }
@@ -44,6 +45,7 @@ export function LapTable(props: { session: Session }) {
   useStore((x) => x.sectorsRev)   // WEB-55: the S columns come and go with the lines
   // SRV-35: estimated times, and nothing beside them that goes by the measured ones
   const est = s.estimate, why = (l: Lap): Why => (s.drifted?.includes(l.n) ? 'drifted' : l.excludedBy) ?? (est ? 'found' : 'dropout')
+  const bestDp = s.laps.find((l) => l.n === summary.fastestN)?.dp
   const asked = useLapCols(), cols = est ? { dist: false, entry: false, sectors: false } : asked, S = cols.sectors ? s.stats?.lapS : undefined
   // WEB-90: a slow lap's culprit cue ("▼ C5", LapTable._cue); WEB-96: its hovers, its click and the
   // finder footer are LapNotes.tsx's, and WEB-161's sort, Δbest bars, hovers and left-out laps LapPlus.tsx's: lazy chunks that
@@ -120,7 +122,7 @@ export function LapTable(props: { session: Session }) {
             const cls = [sel && 'sel', sel && !!said(l) && 'has-why', !l.valid && 'invalid', fastest && 'fastest', l.valid && !l.clean && 'out']
               .filter(Boolean)
               .join(' ')
-            const time = about(lapTime(l.timeS), est, '~'), dot = time.indexOf('.'), words = sel ? said(l) : null
+            const time = about(lapTime(l.timeS), l.dp ?? est, l.by && l.by !== 'drift' ? '' : '~'), dot = time.indexOf('.'), words = sel ? said(l) : null
             const i = s.laps.indexOf(l), edges = s.lapEdges
             return [
               <tr
@@ -144,6 +146,7 @@ export function LapTable(props: { session: Session }) {
                   {sure && quick !== null && (fastest || level) ? <span class="star"><span>★<b> {fastest ? 'Best' : 'Level'}</b></span></span> : null}
                   {cue ? <span class="mark cue">{cue}</span> : null}
                   {l.valid && !l.clean ? <span class="mark" title={WHY[why(l)]}>{WORD[why(l)]}</span> : null}
+                  {l.by ? <span class={`mark by-${l.by}`} title={BY[l.by]}>{l.by === 'film' ? 'film' : 'GPS'}</span> : null}
                   {l.valid && !est ? (
                     // The selected lap against itself is refused (the desktop's enter_pair).
                     <button type="button" class="vs" aria-pressed={l.n === ref} disabled={sel && l.n !== ref}
@@ -158,7 +161,7 @@ export function LapTable(props: { session: Session }) {
                 <td class="num time" data-k="time">
                   <span class="t">{dot < 0 ? time : <>{time.slice(0, dot)}<small>{time.slice(dot)}</small></>}</span>
                 </td>
-                <td class="num gap">{l.valid ? about(d, est) : 'invalid'}</td>
+                <td class="num gap">{l.valid ? about(d, l.dp && bestDp && l.dp > bestDp ? bestDp : l.dp ?? est) : 'invalid'}</td>
                 {own ? <td key="own" class="num plain">{ownTime(s, l) ?? '—'}</td> : null}
                 {sCols.map((k) => {
                   const t = S!.byN[l.n]?.[k] ?? '', best = t.endsWith('★')

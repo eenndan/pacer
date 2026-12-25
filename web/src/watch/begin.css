@@ -2,5 +2,5 @@
 .w-at { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px; background: #0b0b0dc7; color: #fff; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .w-at.passing { position: absolute; z-index: 1; left: 12px; top: 48px; pointer-events: none; animation: w-at 4.5s linear forwards; } @keyframes w-at { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
 .w-facts .w-begun { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; text-shadow: none; }
-.w-begun button { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 28px; min-height: 0; padding: 0 11px 0 8px; border: 0; border-radius: 999px; background: #0b0b0dc7; color: #fff; font-size: 13px; font-weight: 650; white-space: nowrap; }
+.w-begun button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 999px; background: #0b0b0dc7; color: #fff; font-size: 13px; font-weight: 650; white-space: nowrap; }
 .w-begun button::after { content: ""; position: absolute; inset: -8px -4px; } @media (hover: hover) { .w-begun button:hover { background: #2a2a2f; } }

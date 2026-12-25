@@ -98,7 +98,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
   const marks = useMemo((): Mark[] => cmp.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })), [cmp])
   const pins = useMemo((): Pin[] => d.notes.map((n, k) => ({ id: String(k), at: spanOf(cmp, n)[0], label: `Note ${k + 1}, ${placeName(cmp, n)}` })), [d.notes])
   const drawings = useMemo(() => d.notes.flatMap((n) => n.drawing ?? []), [d.notes])
-  useEffect(() => { document.title = `${edit ? 'Edit' : 'New'} analysis — Pacer` }, [])
+  useEffect(() => { document.title = `${edit ? 'Edit' : 'New'} comparison — Pacer` }, [])
 
   const post = async (e: Event) => {
     e.preventDefault()
@@ -127,7 +127,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
   return (
     <form class="an-page an-compose" onSubmit={post}>
       <header class="k-top">
-        <h1 class="k-title">{edit ? 'Edit analysis' : answers ? 'Answer with your lap' : 'New analysis'}</h1>
+        <h1 class="k-title">{edit ? 'Edit comparison' : answers ? 'Answer with your lap' : 'New comparison'}</h1>
         <Segmented label="Show" options={[{ value: 'edit', label: 'Edit', icon: 'pencil-simple' }, { value: 'preview', label: 'Preview', icon: 'eye' }]} value={preview ? 'preview' : 'edit'} onChange={(v) => { setTool(null); setPreview(v === 'preview') }} />
       </header>
       {filed ? <Later load={asked} with={{ laps: [b, a] }} quiet /> : null}

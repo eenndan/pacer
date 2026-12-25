@@ -120,6 +120,57 @@ ok('nobody in it: gone', (await db(`SELECT 1 FROM days WHERE id = '${id}' UNION 
   same('each of the two is a day of its own, and made again it is the same', [two.date, ids(two), two.id === one.id, (await make(mon, '2026-03-30')).id === two.id, (await make(sun + HOUR, '2026-03-29')).id === one.id], ['2026-03-30', [next], false, true, true])
 }
 
+// ---- the day of 25 hours, to its last minute. The page says how long a day was: its midnights in Berlin, of the autumn and of the spring; the server is given one of that length.
+{
+  const was = process.env.TZ
+  process.env.TZ = 'Europe/Berlin'
+  const { endOf, starts: all } = await import('../../../web/src/days/when.ts'), hours = (iso) => { const s = all(Date.parse(iso)); return [s.length, ...s.slice(1).map((x, i) => (x - s[i]) / HOUR).filter((h) => h !== 24), (endOf(s.at(-2)) - s.at(-2)) / HOUR] }
+  same('the page: thirty midnights and the next, one of them 25 or 23 hours before its next', ['2025-10-26T20:00Z', '2025-10-28T10:00Z', '2026-03-29T10:00Z', '2026-06-10T10:00Z'].map(hours), [[31, 25, 25], [31, 25, 24], [31, 23, 23], [31, 24]])
+  if (was === undefined) delete process.env.TZ; else process.env.TZ = was
+  const autumn = `day-${run}-autumn`, sun = Math.floor(now / DAY) * DAY - 10 * DAY, mon = sun + 25 * HOUR, [sunday, monday] = [sun, sun + DAY].map((t) => new Date(t).toISOString().slice(0, 10)), its = `${autumn}~${sun}~1500`
+  await db(`INSERT INTO tracks (id, name, name_key, length_m, outline, added_at, sample) SELECT '${autumn}', '${autumn}', '${autumn}', length_m, outline, 0, 1 FROM tracks LIMIT 1`)
+  await lap(b, 60, { track: autumn, at: sun + 14 * HOUR }); const last = await lap(b, 59, { track: autumn, at: mon - 6e4 }), his = await lap(a, 61, { track: autumn, at: mon - 12e4 }), next = await lap(b, 58, { track: autumn, at: mon })
+  const list = async (p) => (await p.ask(`${Q}days`, [sun - DAY, sun, mon, mon + DAY])).filter((x) => x.track.id === autumn).map((x) => [x.id, x.date, x.drivers])
+  same('found: a lap of its last hour is that Sunday\'s, one of midnight is Monday\'s', await list(b), [[`${autumn}~${mon}`, monday, 1], [its, sunday, 2]])
+  same('and so on its page', await b.ask(`${Q}day`, its).then((x) => [ids(x), x.laps, x.to]), [[last, his], 3, mon])
+  same('and on the lap itself', await b.ask(`${Q}dayNear`, [sun, mon], { lap: last }).then((x) => x?.id), its)
+  const d = await b.ask(`${Q}makeDay`, { trackId: autumn, from: sun, to: mon, date: sunday }), after = await b.ask(`${Q}makeDay`, { trackId: autumn, from: mon, date: monday })
+  same('made: the same, and Monday is another', [ids(d), d.own.filter((l) => l.within).length, ids(after), after.id === d.id], [[last], 2, [next], false])
+  ok('no day is longer or shorter than that', await b.fails('invalid', `${Q}makeDay`, { trackId: autumn, from: sun, to: mon + 1, date: sunday }) && await b.fails('invalid', `${Q}makeDay`, { trackId: autumn, from: sun, to: sun + 22 * HOUR, date: sunday }) && await b.fails('not-found', `${Q}day`, `${autumn}~${sun}~1501`) && await b.fails('not-found', `${Q}day`, `${autumn}~${sun}~9999`))
+}
+
+// ---- laps that are not to be seen: whoever may not open one gets, to the letter, what they got before there was one. The corners, who gains on whom and the picture are
+// worked out in the page of these answers and of the laps in them (days/Corners.tsx, recap.ts), so there is nothing else they could tell by.
+{
+  const shy = `day-${run}-shy`, [w, x, y, z] = await Promise.all(['w', 'x', 'y', 'z'].map(person))
+  await db(`INSERT INTO tracks (id, name, name_key, length_m, outline, added_at, sample) SELECT '${shy}', '${shy}', '${shy}', length_m, outline, 0, 1 FROM tracks LIMIT 1`)
+  // w and x follow each other; y follows x alone; z is in it by the link, and v looks at it with the link, signed out.
+  await tie('follow', w, x); await tie('follow', x, w); await tie('follow', y, x)
+  const w1 = await lap(w, 60, { track: shy }), x1 = await lap(x, 61, { track: shy }), y1 = await lap(y, 62, { track: shy }), z1 = await lap(z, 63, { track: shy })
+  const day = (await x.ask(`${Q}makeDay`, { trackId: shy, from, date })).id, { key } = await x.ask(`${Q}dayLink`, day)
+  for (const p of [w, y, z]) await p.ask(`${Q}joinDay`, day, true, key)
+  const all = async (p) => JSON.stringify(await Promise.all([p.ask(`${Q}day`, day, key), ...(p === nobody ? [] : [p.ask(`${Q}days`, starts), p.ask(`${Q}dayNear`, starts, {}), p.ask(`${Q}dayNear`, starts, { track: shy }), p.ask(`${Q}dayNear`, starts, { lap: x1 })])]))
+  const out = [z, nobody], before = await Promise.all(out.map(all)), fan = await all(y), friend = await all(w)
+  const quick = await lap(x, 51.234, { track: shy, vis: 'private' }), fans = await lap(x, 52.345, { track: shy, vis: 'followers' })
+  await x.ask(`${Q}putInDay`, day, quick, true); await x.ask(`${Q}putInDay`, day, fans, true)
+  same('a private and a followers\' lap, put in by hand: to who may open neither, not a letter has changed', await Promise.all(out.map(all)), before)
+  const [ofFan, ofFriend] = [await all(y), await all(w)]
+  same('a follower has the followers\' one, and of the private one nothing', [ofFan, ofFriend].map((s) => [s.includes('52.345'), s.includes('51.234'), s.includes(quick)]), Array(2).fill([true, false, false]))
+  same('its driver has both', (await x.ask(`${Q}day`, day)).own.filter((l) => l.within).length, 3)
+  ok('and the laps themselves, for the corners and the film, are not given out', (await Promise.all([[z, quick], [z, fans], [nobody, quick], [nobody, fans], [y, quick], [w, quick]].map(async ([p, id]) => await p.fails('not-found', 'social/post', id) && await p.fails('not-found', 'social/telemetry', id)))).every(Boolean))
+  // Closed afterwards: as if it had never been there.
+  await x.ask('social/setVisibility', fans, 'private')
+  same('closed for followers too: they have what they had before it', [await all(y), await all(w)], [fan, friend])
+  const listens = (p) => new Promise((done, no) => { const s = new WebSocket(`${BASE.replace(/^http/, 'ws')}/api/live`, { headers: { Cookie: p.cookie(), Origin: BASE } }), heard = []; s.onmessage = (e) => { if (e.data !== 'pong') heard.push(JSON.parse(e.data)) }; s.onopen = () => done({ heard, close: () => s.close() }); s.onerror = () => no(new Error('no line')) })
+  const line = await listens(z)
+  await x.ask('social/setVisibility', x1, 'private')
+  for (let i = 0; i < 30 && !line.heard.some((m) => m.gone); i++) await new Promise((r) => setTimeout(r, 100))
+  line.close()
+  same('a public one closed: z, who follows nobody, is told that it is gone from the open page', line.heard.flatMap((m) => m.gone?.all ?? []), [x1])
+  same('and it is in nobody\'s day but its driver\'s', await Promise.all([z, nobody, y, w, x].map(async (p) => ids(await p.ask(`${Q}day`, day, key)).filter((id) => [x1, quick, fans].includes(id)))), [[], [], [], [], [quick]])
+  same('the best of the others stands', ids(await z.ask(`${Q}day`, day)), [w1, y1, z1])
+}
+
 // ---- fifty people and five hundred laps
 {
   const many = `day-${run}-many`, people = Array.from({ length: 49 }, (_, i) => `u-day${run}${i}`)

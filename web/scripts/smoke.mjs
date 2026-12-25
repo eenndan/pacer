@@ -1496,7 +1496,7 @@ const WALKS = {
   },
   'analysis-post': async ({ page, go, on, step }) => {
     await go('#/compare/s156/s1')
-    await on('button', 'Post analysis').first().click()
+    await on('button', 'Post comparison').first().click()
     step('the composer')
     const title = 'Where the smoke went', main = page.getByRole('main')
     await main.getByRole('textbox', { name: 'Title' }).fill(title)

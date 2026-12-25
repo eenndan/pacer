@@ -10,7 +10,7 @@ import { besides, fits, outlineFor, remember, slotOf, telemetryFor } from '../co
 import { aimAt, openTalk } from '../talk/live'
 import { noteCompared } from '../messages/compared'
 import { attachOf, post } from '../compare/attachOf'
-import { Share, Tray } from '../compare/Tray'
+import { Share, Setups, Tray } from '../compare/Tray'
 import { hrefOf, restore } from '../compare/address'
 import { copyLink } from '../compare/CopyLink'
 import { openRows } from '../compare/Rows'
@@ -67,7 +67,7 @@ export default function ComparePage({ args, q }: PageProps) {
   return state === 'loading' ? <Waiting /> : <Table st={st} q={q} />
 }
 const Waiting = () => (
-  <div class="cs" aria-busy="true" aria-label="Loading the laps"><div class="cs-tray"><Skeleton w={250} h={56} radius={12} /><Skeleton w={250} h={56} radius={12} /></div>
+  <div class="cs" aria-busy="true" aria-label="Loading the laps"><div class="cs-tray wait"><Skeleton h={56} radius={12} /><Skeleton h={56} radius={12} /></div>
     <div class="cs-main"><Skeleton ratio="32 / 9" radius={18} /><Skeleton h={300} radius={12} /></div><div class="cs-side"><Skeleton h={90} /><Skeleton ratio="1.2" radius={18} /></div></div>
 )
 
@@ -95,7 +95,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
     document.title = `${slots.map((x) => nameIn(slots, x, slots[st.s.focus])).join(' v ')} — Pacer`
     return () => { live = false }
   }, [ids])
-  // Another page's "Post analysis" leads here with `?post`.
+  // Another page's "Post comparison" leads here with `?post`.
   const answer = useStudio(st, (s) => s.answer), asked = useRef(/(^|&)post\b/.test(q))
   useEffect(() => { if (asked.current && answer && attachOf(st)) { asked.current = false; post(st, true) } }, [answer])
   const talk = useRef(/(^|&)talk\b/.test(q))
@@ -117,11 +117,12 @@ function Table({ st, q }: { st: Studio; q: string }) {
     return (
       <div ref={page} class="cs cs-phone">
         {from}
-        <Tray st={st} />
+        <Tray st={st} bare />
         <div class="cs-pin">{stage}</div>
         {under}
         {tip}
         {two ? <Headline st={st} /> : null}
+        <Setups st={st} />
         <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={show} />
         <div class="cs-tab">{on === 'losses' ? losses : on === 'map' ? map : on === 'charts' ? <Charts st={st} phone /> : <CornerCards st={st} row />}</div>
         <Share st={st} />

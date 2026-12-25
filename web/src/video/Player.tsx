@@ -241,6 +241,13 @@ export function Player(props: PlayerProps) {
     }
   }, [props.lapN, props.session, props.files])
 
+  // SRV-56: by other times (`view`) the same lap begins elsewhere. A video that stood at its line stands there still: left where the line was, it showed the lap before.
+  const stood = useRef<Session['laps'][number] | undefined>(undefined)
+  useEffect(() => {
+    const sync = syncRef.current, was = stood.current, lap = (stood.current = (props.view ?? props.session).laps.find((l) => l.n === props.lapN))
+    if (sync && was && lap && was.n === lap.n && was.startMediaT !== lap.startMediaT && !sync.playing && Math.abs(sync.aimT - was.startMediaT) < 0.05) sync.showLap(lap)
+  }, [props.view, props.lapN, props.session])
+
   // WEB-83: compare re-ranges the bar to lap A's window (a hair inside its end); off, the session.
   const win = props.window
   useEffect(() => {

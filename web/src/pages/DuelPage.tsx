@@ -93,6 +93,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
   const winLap = lead?.who ? d[lead.who].lap : null, loseLap = lead?.who ? d[otherOf(lead.who)].lap : null
   const share = () => openPicture({ name: 'duel', label: headline(d), story: { kind: 'duel', id: d.id }, words: headline({ ...d, me: undefined }), paint: (c, h) => paintDuel(c, h, d, got?.laps ?? [null, null], got?.cuts ?? []) })
   const rematch = () => openDuelForm(rival ? { handle: rival.handle, trackId: d.track.id, vehicleClass: d.vehicleClass, format: d.format, days: d.days } : { trackId: d.track.id, vehicleClass: d.vehicleClass })
+  const compare = a && b && !lost ? <a class={`k-btn ${done || d.state === 'asked' ? '' : 'primary'}`} href={to.compare(b, a)}><Icon name="square-split-horizontal" size={20} />Compare the laps</a> : null
   return (
     <article class="du-page">
       <header class="k-top du-top">
@@ -111,11 +112,12 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
         </div>
       </div>
       <div class="du-acts">
+        {d.state === 'running' ? compare : null}
         {d.state === 'asked' && d.me === 'to' ? <><button type="button" class="k-btn primary big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, true), "It's on")}>Accept</button><button type="button" class="k-btn big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, false))}>Decline</button><button type="button" class="k-btn big" disabled={busy} onClick={() => void openDuelForm({ handle: d.from.user.handle, trackId: d.track.id, vehicleClass: d.vehicleClass, format: d.format, days: d.days, instead: d.id })}>Suggest other terms</button></>
           : d.state === 'asked' && d.me === 'from' ? <button type="button" class="k-btn" disabled={busy} onClick={() => void act(async () => { await dropDuel(d.id); location.hash = to.duels() }, 'Taken back')}>Take it back</button>
             : done ? <><button type="button" class="k-btn primary" onClick={() => void share()}><Icon name="share-network" size={20} />Share result</button><button type="button" class="k-btn" onClick={() => void rematch()}><Icon name="arrow-counter-clockwise" size={20} />{rival ? 'Rematch' : 'Start your own'}</button></>
               : d.state === 'running' && d.me ? <button type="button" class={`k-btn ${a && b ? '' : 'primary'}`} onClick={shareALap}><Icon name="plus" size={20} />Add my lap</button> : null}
-        {a && b && !lost ? <a class={`k-btn ${done || d.state === 'asked' ? '' : 'primary'}`} href={to.compare(b, a)}><Icon name="square-split-horizontal" size={20} />Compare the laps</a> : null}
+        {d.state === 'running' ? null : compare}
         {done && a && b && !lost ? <button type="button" class="k-btn" onClick={(e) => { const from = e.currentTarget; void import('../cards/DuoClip').then((m) => m.duoOfIds(from, b, a)).catch((x) => toast(lineOf(x), { bad: true })) }}><Icon name="film-slate" size={20} />Save a clip</button> : null}
         {done && winLap && loseLap && !lost && lead?.who !== d.me ? <a class="k-btn" href={to.learn(winLap.id, loseLap.id)}><Icon name="lightning" size={20} />Learn from the winner</a> : null}
       </div>

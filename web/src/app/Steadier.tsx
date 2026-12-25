@@ -1,33 +1,153 @@
 // SRV-35: the switch of the steadier times, at the foot of the laps of a recording whose GPS wanders (analysis/wander.ts), and there alone: on clean GPS they
 // are no better than the measured ones. Off until it is asked for, and kept with the recording. On, the page shows a view of the Session (analysis/steadyLaps.ts)
 // and leaves out all that goes by the measured times. The passes come from the sectors worker, once the page is idle.
+// SRV-48: beside it, on any recording with its film at hand, the lap times off the film (video/film.ts), an experiment that only the driver starts. One of the two
+// is on, or none. What is under way belongs to the recording and not to this part of the page: it goes on while other pages are looked at, and after a reload.
 import { useEffect, useState } from 'preact/hooks'
 import { driftedOf } from '../analysis/drifted'
-import { quickerFound, steadyLaps, type SteadyLaps } from '../analysis/steadyLaps'
+import { type FilmTimes, filmOf, passesOf } from '../analysis/filmLaps'
+import { FILM_S, quickerFound, steadyLaps, type SteadyLaps } from '../analysis/steadyLaps'
 import { wanderLevel } from '../analysis/wander'
 import type { Session } from '../contracts'
-import { storedSteadier } from '../store/sessions'
-import { keep, settle, unsettled } from './steadyNow'
+import { filmId, halfOf, keepHalf, saveFilm, saveSteadier, storedFilm, storedSteadier } from '../store/sessions'
+import type { Begun, Way } from '../video/film'
+import { settle, unsettled } from './steadyNow'
 import { secs } from './asGood'
 import { about, lapTime } from './format'
 import { store, useStore } from './store'
 
-/** The last one made: on, off and on again is the same view. */
-let made: { by: object; is: SteadyLaps | null } | null = null
-const viewOf = (s: Session): SteadyLaps | null => {
-  if (!s.steady) return null
-  if (made?.by !== s.steady) made = { by: s.steady, is: steadyLaps(s) }
-  return made.is
+/** The last ones made: on, off and on again is the same view. */
+const made = new WeakMap<object, SteadyLaps | null>()
+const viewOf = (s: Session, by: 'film' | 'steady' = 'steady'): SteadyLaps | null => {
+  const of = s[by]
+  if (!of) return null
+  if (!made.has(of)) made.set(of, by === 'film' ? steadyLaps(s, s.film) : steadyLaps(s))
+  return made.get(of)!
 }
-function show(s: Session, on: boolean): void {
-  const st = store.get(), view = on ? viewOf(s)?.view ?? null : null, to = view ?? s
+const playing = (): boolean => [...document.querySelectorAll('video')].some((v) => !v.paused && !v.ended)
+/** Shows the laps as they were asked for. */
+function show(s: Session): void {
+  const st = store.get(), view = (s.film?.on ? viewOf(s, 'film') : s.steadier && wanderLevel(s) > 0 ? viewOf(s) : null)?.view ?? null, to = view ?? s
   if (st.session !== s || (st.view ?? null) === view) return
-  const n = to.laps.some((l) => l.n === st.selectedLapN && l.valid) ? st.selectedLapN : to.summary.fastestN
+  // SRV-56: the best is on the page until another lap is picked: by the other times that may be another lap, and the head names it.
+  const best = st.selectedLapN === (st.view ?? s).summary.fastestN && !playing(), n = !best && to.laps.some((l) => l.n === st.selectedLapN && l.valid) ? st.selectedLapN : to.summary.fastestN
   store.set({ view, selectedLapN: n, refLapN: null, cross: false, at: null, lapOrder: undefined })
 }
+const save = async (s: Session): Promise<void> => { const { demo, files } = store.get(); if (!demo) await saveSteadier(s, files).then(() => s.film && saveFilm(s, files)).catch((e) => console.warn('[steadier] not saved:', e)) }
+/** One is on, or none. */
+function pick(s: Session, by: 'film' | 'steady' | null): Promise<void> {
+  s.steadier = by === 'steady'
+  if (s.film) s.film.on = by === 'film'
+  show(s)
+  return save(s)
+}
 
-export function Steadier({ session: s }: { session: Session }) {
-  const late = useStore((x) => x.late), on = useStore((x) => !!x.view), [, again] = useState(0), poor = wanderLevel(s) > 0
+// ---- the film being read
+interface Now { s: Session; id: string; way: Way | null; half: Begun | null; stop: (() => void) | null; failed?: string }
+let now: Now | null = null
+const heard = new Set<() => void>()
+const say = (patch?: Partial<Now>): void => { if (now && patch) now = { ...now, ...patch }; for (const fn of heard) fn() }
+/** Another recording, or another start line: this one goes on when it is opened again. */
+const gone = (n: Now): boolean => { const st = store.get(); return st.session !== n.s || filmId(n.s, st.files) !== n.id }
+store.subscribe(() => { if (now?.stop && gone(now)) { now.stop(); now = null; say() } })
+
+async function start(s: Session, half: Begun | null): Promise<void> {
+  const { files } = store.get(), id = filmId(s, files), mine = (): boolean => now?.id === id && now.s === s
+  now?.stop?.()
+  now = { s, id, way: { share: 0, leftS: NaN, waits: false }, half, stop: () => {} }
+  say()
+  try {
+    await keepHalf<Begun>({ of: id, refs: half?.refs ?? [], curves: half?.curves ?? [] })     // from now on a reload goes on
+    const [{ film }, steady] = await Promise.all([import('../video/film'), unsettled(s) ? settle(s).then((ok) => (ok ? s.steady : undefined)) : s.steady !== undefined ? s.steady : import('./Sectors').then((m) => m.steadied(s))])
+    if (!mine() || !now!.stop) return
+    if (steady === undefined || gone(now!)) { now = null; return say() }
+    const passes = passesOf(s, steady), of = filmOf(s)
+    const job = film(s, files, passes, id, half, (way) => { if (mine() && now!.stop) say({ way }) }, async (b) => { if (mine()) { now!.half = b; if (now!.stop) await keepHalf(b) } })
+    say({ stop: job.stop })
+    const { at, sure } = await job.done
+    if (!mine() || gone(now!)) return
+    now = null
+    s.film = { ...passes, of, at, sure } satisfies FilmTimes
+    const kept = pick(s, viewOf(s, 'film')?.filmed ? 'film' : s.steadier ? 'steady' : null)
+    say()
+    await kept; await keepHalf(null)      // in this order: a page closed in between has the one or the other
+  } catch (e) {
+    if (!mine() || !now!.stop) return   // stopped
+    console.warn('[film]', e)
+    say({ stop: null, way: null, failed: "The film couldn't be read to the end." })
+  }
+}
+function stop(): void {
+  const n = now
+  if (!n?.stop) return
+  const by = n.stop
+  now = { ...n, stop: null, way: null, half: { ...(n.half ?? { of: n.id, refs: [], curves: [] }), stopped: true } }
+  by(); void keepHalf(now.half); say()
+}
+
+/** By the codec's name alone: no worker for a question. */
+const CODEC: Record<string, string> = { hvc1: 'hvc1.1.6.L153.B0', hev1: 'hev1.1.6.L153.B0', avc1: 'avc1.640033' }
+const readable = async (codec = 'avc1'): Promise<boolean> => typeof VideoDecoder !== 'undefined' && !!(await VideoDecoder.isConfigSupported({ codec: CODEC[codec] ?? codec }).catch(() => null))?.supported
+const minutes = (leftS: number): string => (leftS < 45 ? 'under a minute left' : `about ${Math.max(1, Math.round(leftS / 60))} min left`)
+
+function Film({ session: s }: { session: Session }) {
+  const files = useStore((x) => x.files), codec = useStore((x) => x.video?.[0]?.codec), demo = useStore((x) => !!x.demo), [, again] = useState(0), [can, setCan] = useState<boolean | null>(null)
+  const there = !demo && !!files.length && !s.raw.logger && !s.videoOnly, id = there ? filmId(s, files) : ''
+  useEffect(() => { const on = () => again((n) => n + 1); heard.add(on); return () => void heard.delete(on) }, [])
+  useEffect(() => {
+    if (!there) return
+    let live = true
+    void (async () => {
+      if (s.film && s.film.of !== filmOf(s)) delete s.film
+      s.film ??= await storedFilm(s, files)
+      const ok = await readable(codec), half = s.film || !ok || now?.id === id ? null : await halfOf<Begun>(id)
+      if (!live) return
+      if (s.film?.on) show(s)
+      if (half?.stopped) { now = { s, id, way: null, half, stop: null }; say() } else if (half) void start(s, half)
+      setCan(ok)
+    })()
+    return () => { live = false }
+  }, [s, id, codec])
+
+  const f = s.film?.of === filmOf(s) ? s.film : undefined, is = f ? viewOf(s, 'film') : null, passes = s.laps.filter((l) => l.valid).length
+  if (f && is) {
+    const n = is.view.laps.length, rest = n - is.filmed, quick = quickerFound(is)
+    if (!is.filmed) return <div class="steadier"><p>The film can’t tell when the laps began: at the start line its picture differs too much from lap to lap. The times stay as they were.</p></div>
+    return (
+      <div class="steadier">
+        <button type="button" class="switch" role="switch" aria-checked={!!f.on} aria-describedby="film-why" onClick={() => pick(s, f.on ? null : 'film')}><span>Times from the film <small>Experiment</small></span><i /></button>
+        <p id="film-why">{f.on
+          ? <>{is.filmed} of {n} laps timed from the film, good to about {FILM_S} s{rest ? <>; the {rest} marked GPS {rest > 1 ? 'are' : 'is'} not, as the film was not sure</> : null}{quick ? `. Lap ${quick.label ?? quick.n}, about ${about(lapTime(quick.timeS), quick.dp)}, may be your quickest` : ''}. Sectors, corners, gaps, comparing and sharing go by the measured times: switch this off for them.</>
+          : <>Read off the picture at the start line, for {is.filmed} of {n} laps.</>}</p>
+      </div>
+    )
+  }
+  if (!there || passes < 4 || can === null) return null
+  if (!can) return <div class="steadier"><p>This browser can’t read this film’s video{/^h[ve]/.test(codec ?? '') ? ' (HEVC)' : ''}, so the laps can’t be timed from it.</p></div>
+  const on = now?.id === id ? now : null
+  if (on?.stop) {
+    const { share, leftS, waits } = on.way!
+    return (
+      <div class="steadier">
+        <div class="film-go"><b>Timing the laps from the film</b><button type="button" class="act small" onClick={stop}>Stop</button></div>
+        <progress max={1} value={share} aria-label="Timing the laps from the film" />
+        <p>{waits ? 'Waiting while the video plays.' : `${Math.floor(100 * share)} %${Number.isFinite(leftS) ? `, ${minutes(leftS)}` : ''}. You can go on using Pacer.`}</p>
+      </div>
+    )
+  }
+  return (
+    <div class="steadier">
+      <div class="film-go"><b>Time the laps from the film <small>Experiment</small></b><button type="button" class="act small" onClick={() => void start(s, on?.half ? { ...on.half, stopped: false } : null)}>{on?.half ? 'Go on' : 'Start'}</button></div>
+      <p>{on?.failed ? `${on.failed} ` : on?.half ? 'Stopped. ' : ''}Closer than GPS where the picture at the start line can be matched from lap to lap. Takes about {Math.max(1, Math.ceil(passes / 45))} min, on this device alone.</p>
+    </div>
+  )
+}
+
+export function Steadier({ session }: { session: Session }) {
+  return <><Drift session={session} /><Film session={session} /></>
+}
+function Drift({ session: s }: { session: Session }) {
+  const late = useStore((x) => x.late), by = useStore((x) => x.view), on = !!by && !s.film?.on, [, again] = useState(0), poor = wanderLevel(s) > 0
   useEffect(() => {
     if (!poor || !s.stats?.trust) return   // the late message puts figures on the laps: not before
     let live = true
@@ -36,7 +156,7 @@ export function Steadier({ session: s }: { session: Session }) {
       if (unsettled(s) && (!(await settle(s)) || store.get().session !== s)) return
       if (!live) return
       if (s.steady && !s.drifted && s.laps.some((l) => l.excludedBy === 'off-line')) { s.drifted = driftedOf(s); if (s.drifted.length) store.set({ late: (store.get().late ?? 0) + 1 }) }
-      if (s.steadier) show(s, true)
+      if (s.steadier) show(s)
       again((n) => n + 1)
     }
     const at = (window.requestIdleCallback ?? setTimeout)(() => void ready().catch((e) => console.warn('[steadier]', e)), { timeout: 4000 } as IdleRequestOptions & number)
@@ -48,7 +168,7 @@ export function Steadier({ session: s }: { session: Session }) {
   const { found } = is, quick = quickerFound(is)
   return (
     <div class="steadier">
-      <button type="button" class="switch" role="switch" aria-checked={on} aria-describedby="steadier-why" onClick={() => { s.steadier = !on; show(s, !on); keep(s) }}><span>Steadier times</span><i /></button>
+      <button type="button" class="switch" role="switch" aria-checked={on} aria-describedby="steadier-why" onClick={() => pick(s, on ? null : 'steady')}><span>Steadier times</span><i /></button>
       <p id="steadier-why">{on
         ? <>Estimated without the drift of GPS, good to about {is.withinS.toFixed(is.view.estimate)} s{found.size ? `; ${found.size} ${found.size > 1 ? 'laps' : 'lap'} GPS had missed ${found.size > 1 ? 'are' : 'is'} found, less surely` : ''}{quick ? `. Lap ${quick.label ?? quick.n}, about ${about(lapTime(quick.timeS), is.view.estimate)}, may be your quickest` : ''}. Sectors, corners, gaps, comparing and sharing go by the measured times: switch this off for them.</>
         : <>GPS drifted here and cannot tell laps under {secs(wanderLevel(s))} s apart. This estimates the times without the drift{found.size ? ` and finds ${found.size} ${found.size > 1 ? 'laps' : 'lap'} it missed` : ''}.</>}</p>

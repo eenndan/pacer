@@ -18,7 +18,7 @@ export function usePoster(post: LapPost | null | undefined, ratio: Ratio, as?: A
 }
 
 /** A sample track from the air: undefined while it is drawn, null when there is none. */
-export function useTrackPoster(track: Pick<Track, 'id' | 'name' | 'lengthM'>, ratio: Ratio): string | null | undefined {
+export function useTrackPoster(track: Pick<Track, 'id' | 'name'>, ratio: Ratio): string | null | undefined {
   const [url, set] = useState<string | null | undefined>(undefined)
   useEffect(() => {
     let live = true

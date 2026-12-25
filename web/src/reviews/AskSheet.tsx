@@ -24,7 +24,7 @@ type Whom = 'anyone' | 'drivers' | 'club'
 function Laps(props: { onPick: (p: LapPost) => void; close: () => void }) {
   const [laps, set] = useState<LapPost[] | null>(null)
   useEffect(() => { void api.me().then((me) => (me ? api.userLaps(me.handle).then((p) => p.items) : [])).then((all) => set(all.filter((p) => !p.source && !p.demo)), () => set([])) }, [])
-  if (laps && !laps.length) return <Empty title="Share a lap first" line="Then ask a quicker driver about it." icon="path" action={{ label: 'Share a lap', onClick: () => { props.close(); shareALap() } }} />
+  if (laps && !laps.length) return <Empty title="Post a lap first" line="Then ask a quicker driver about it." icon="path" action={{ label: 'Post a lap', onClick: () => { props.close(); shareALap() } }} />
   return <div>{laps ? laps.map((p) => <LapRow key={p.id} post={p} onClick={() => props.onPick(p)} />) : [0, 1, 2].map((i) => <div key={i} class="pp-row lr"><Skeleton w={56} h={56} radius={12} /><Skeleton w="45%" h={16} /></div>)}</div>
 }
 

@@ -103,7 +103,7 @@ function Kept() {
       {room && room.safe !== null ? <Line icon="lock-simple" title={room.safe ? 'Kept until you clear it' : 'Keep it when space runs low'} line={room.safe ? undefined : 'A full browser may clear it by itself'}>{room.safe ? <Icon name="check" size={20} class="st-yes" label="On" /> : <button type="button" class="k-btn small" onClick={hold}>Keep</button>}</Line> : null}
       <Line icon="download-simple" title="Back up" line={last ? `Last ${ago(last)}` : import.meta.env.VITE_ONLINE ? 'None yet. Your recordings here, with marks and notes, in one file' : 'None yet. One file, on your disk'}><button type="button" class="k-btn small" onClick={press('openBackup')}>Back up</button></Line>
       <Line icon="upload-simple" title="Restore" line="From a .pacerbackup file"><button type="button" class="k-btn small" onClick={press('openRestore')}>Restore</button></Line>
-      <a class="st-line" href="#/library"><Icon name="folder-open" size={22} /><span><b>My recordings</b><small>Remove what you no longer need</small></span><Icon name="caret-right" size={18} class="st-go" /></a>
+      <a class="st-line" href="#/library"><Icon name="folder-open" size={22} /><span><b>Library</b><small>Remove what you no longer need</small></span><Icon name="caret-right" size={18} class="st-go" /></a>
     </Group>
   )
 }
