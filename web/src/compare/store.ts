@@ -49,6 +49,7 @@ export interface State {
   /** Of which laps it is settled which list opens; and what plays by itself on arrival, the first of the ranking (Arrive.tsx). */
   ranked: { of: CompareAnswer; focus: number } | null; holds: Holds | null
   sync: Lock
+  /** The films are read to lay the laps by them (SRV-63): said until it is done and shown. */ matching: boolean
   playing: boolean; rate: number; loop: boolean
   /** The chart's rows, top to bottom. */
   channels: Channel[]; axis: Axis
@@ -76,7 +77,7 @@ const NONE = {}
 /** From how much a corner's time that has changed is told of: it shows in the tenths. */
 const TOLD_MS = 50
 export class Studio {
-  s: State = { slots: [], outline: [], answer: null, odd: NONE, usual: null, by: 'lap', ranked: null, holds: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, far: false, pair: [0, 1], race: false }
+  s: State = { slots: [], outline: [], answer: null, odd: NONE, usual: null, by: 'lap', ranked: null, holds: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', matching: false, playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, far: false, pair: [0, 1], race: false }
   at = 0
   /** Where the pointer is while the lap plays: a second, thin line. */
   hover: number | null = null
@@ -189,6 +190,7 @@ export class Studio {
   private async ask(): Promise<void> {
     const { slots, outline } = this.s, turn = ++this.turn
     this.films?.abort()
+    this.set({ matching: false })
     this.late = null
     if (!slots.length || slots.some((x) => !x.tele && !x.failed)) return
     try {
@@ -211,9 +213,11 @@ export class Studio {
     const { signal } = (this.films = new AbortController())
     if (!q.laps.some((_, i) => wandered(q, now, i)) || !this.s.slots.some((x) => x.post.media)) return
     const { filmed } = await import('./filmed')
-    if (!(await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal))) return
-    const answer = await askCompare(q)
-    if (turn !== this.turn) return
+    let answer: CompareAnswer | null = null
+    try {
+      if (await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal, () => { if (turn === this.turn) this.set({ matching: true }) })) answer = await askCompare(q)
+    } finally { if (!answer && turn === this.turn) this.set({ matching: false }) }
+    if (!answer || turn !== this.turn) return
     this.late = answer
     if (!this.s.playing) this.laid()
   }
@@ -227,7 +231,7 @@ export class Studio {
     const { ranked, focus, answer: was } = this.s, gap = (a: CompareAnswer, k: number): number => a.parts[k]!.ms[focus]! - a.parts[k]!.ms[0]!
     // Somebody may be reading the figures: that they are others now is said, not only done (SRV-57).
     if (was?.parts.length === answer.parts.length && answer.parts.some((p, k) => p.corner !== undefined && Math.abs(gap(answer, k) - gap(was, k)) >= TOLD_MS)) void import('../kit/toast').then(({ toast }) => toast('Placed by the two films now: some corner times have changed')).catch(() => {})
-    this.set({ answer, ...(ranked ? { ranked: { ...ranked, of: answer } } : {}) })
+    this.set({ answer, matching: false, ...(ranked ? { ranked: { ...ranked, of: answer } } : {}) })
   }
   /** The part the address names, until there are parts: `c4`, or its place in the list. */
   wanted: string | null = null

@@ -63,7 +63,7 @@ export interface Duo {
   from: number; to: number; slow: readonly [number, number] | null
   /** Where both stop, in the lap's order. */
   holds?: readonly DuoHold[]
-  /** Seconds under which two laps are level: 0 within one recording. */
+  /** Seconds under which two laps are level (compare/level.ts slotLevel): of one recording too (SRV-63), or a clip says "ahead" where Compare says "level". */
   level: number
   gain: string; loss: string
 }

@@ -5,7 +5,7 @@
 import { U, kmh, metres } from '../app/format'
 import type { Stretch } from './clipSync'
 import type { LapTrace } from './contracts'
-import { BRAKE_M, byLoss, type CornerRow, type Learner, type Pass } from './learn'
+import { byLoss, differsIn, type CornerRow, type Learner, type Pass } from './learn'
 import type { Walk } from './lessonWork'
 import { atFraction } from './maths'
 
@@ -53,17 +53,18 @@ export function leadOf(r: CornerRow, timeS: number, me: string | null): string {
 export interface Fact { what: string; text: string }
 /** `timeS`: this lap's, entry to exit. */
 export function factsOf(r: CornerRow, timeS: number, me: string | null): Fact[] {
+  const is = differsIn(r, 'b')
   const speed = (k: 'entry' | 'min' | 'exit'): string => {
     const a = kmh(r.a[k]), b = kmh(r.b[k]), d = +b - +a
-    return `${a} ${U.speed}${me ? `; ${me} ${b}, ${d ? `${Math.abs(d)} ${d > 0 ? 'quicker' : 'slower'}` : 'the same'}` : ''}`
+    return `${a} ${U.speed}${me ? `; ${me} ${b}, ${is[k] ? `${Math.abs(d)} ${d > 0 ? 'quicker' : 'slower'}` : 'level'}` : ''}`
   }
   const where = (p: Pass) => (p.brakeM === null ? null : metres(p.brakeM))
   const brakes = (): string => {
     const a = where(r.a), b = where(r.b), its = a ? `from ${a} before the apex` : 'none found'
     if (!me) return its
     if (!a || !b) return `${its}; ${me}: ${b ? `from ${b} before it` : 'none found'}`
-    const d = r.b.brakeM! - r.a.brakeM!, shown = Math.abs(Math.round(r.b.brakeM! * U.m) - Math.round(r.a.brakeM! * U.m))
-    return `${its}; ${me} from ${b}, ${Math.abs(d) < BRAKE_M ? 'about the same place' : `${shown} ${U.dist} ${d > 0 ? 'earlier' : 'later'}`}`
+    const d = is.brakeM, shown = Math.abs(Math.round(r.b.brakeM! * U.m) - Math.round(r.a.brakeM! * U.m))
+    return `${its}; ${me} from ${b}, ${!d ? 'about the same place' : `${shown} ${U.dist} ${d > 0 ? 'earlier' : 'later'}`}`
   }
   const time = `${timeS.toFixed(3)} s`
   return [{ what: 'Brakes', text: brakes() }, { what: 'Entry', text: speed('entry') }, { what: 'Slowest', text: speed('min') }, { what: 'Exit', text: speed('exit') },
