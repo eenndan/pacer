@@ -59,7 +59,7 @@ function Save(props: { close: () => void; signal: AbortSignal; onDone: () => voi
     step(null)
   }
   if (saved) return <Done close={props.close}><h2>Backed up</h2><p class="bak-name"><b>{saved}</b></p><p role="status">Keep a copy on another disk. “Restore” in the library reads it, in this browser or another.</p></Done>
-  const nothing = here && !here.posts.length && !here.recs.length && !here.recordings.length && !here.community.length
+  const nothing = here && !here.posts.length && !here.recs.length && !here.recordings.length && !here.community.length && !here.marked.length
   return (
     <form class="bak" onSubmit={save}>
       <p class="bak-what">{!here ? (error ? '' : 'Looking at what there is…') : nothing ? 'No library to back up yet: open a recording first.' : <>One file with {counted({ ...here.counts, videos: 0 })}.</>}</p>
@@ -72,7 +72,7 @@ function Save(props: { close: () => void; signal: AbortSignal; onDone: () => voi
           <span>Include the weights typed for the laps <span class="k-meta">On {plural(here.weights, 'lap')}. Without them a restore in another browser brings the laps back without a weight</span></span></label>
       ) : null}
       {here && !nothing ? <p>Size: <b class="tnum" data-size>about {size(here.bytes + (films ? here.filmBytes : 0))}</b></p> : null}
-      {here && !nothing ? <p class="k-meta" data-private>In it: GPS coordinates of where you drove (those of your saved tracks and of the timing lines you set), your recordings' file names, {here.sounds.length ? '' : 'and '}what you wrote in their session records{here.sounds.length ? `, and ${plural(here.sounds.length, 'talk')} with ${here.sounds.length === 1 ? 'its' : 'their'} sound` : ''}.</p> : null}
+      {here && !nothing ? <p class="k-meta" data-private>In it: GPS coordinates of where you drove (those of your saved tracks and of the timing lines you set), your recordings' file names{here.marked.length ? ' and those of the videos you marked' : ''}, {here.sounds.length ? '' : 'and '}what you wrote in their session records{here.sounds.length ? `, and ${plural(here.sounds.length, 'talk')} with ${here.sounds.length === 1 ? 'its' : 'their'} sound` : ''}.</p> : null}
       {here?.mute ? <p class="soc-warn" data-mute>{plural(here.mute, 'talk')} {here.mute === 1 ? 'goes' : 'go'} in without {here.mute === 1 ? 'its' : 'their'} sound: it isn’t in this browser any more.</p> : null}
       {ONLINE ? <>
         {old ? <p class="soc-warn" data-old>{plural(old, 'lap')} from before you had an account {old === 1 ? 'is' : 'are'} not in it. Bring {old === 1 ? 'it' : 'them'} to your account first, in Settings.</p> : null}
@@ -128,7 +128,7 @@ function Load(props: { file: File; close: () => void; signal: AbortSignal; onDon
       <p role="status">{counted(after.counts) ? <>Added: {counted(after.counts)}.</> : 'Everything in it was here already.'}{after.unplayed ? ` ${plural(after.unplayed, 'video')} can't be played in this browser and ${after.unplayed === 1 ? 'was' : 'were'} left out.` : ''}{after.none ? ` The videos were left out: ${after.none}.` : ''}{after.mute ? ` ${plural(after.mute, 'talk')} came without ${after.mute === 1 ? 'its' : 'their'} sound: it is missing in the file, or can't be read.` : ''}</p>
       {after.counts.recordings ? <p class="k-meta">The video files of your recordings are not in a backup: choose them again to open one.</p> : null}</Done>
   }
-  const news = p && counted(p.counts), left = held && p ? held.bad + p.out : 0, idle = !!p && !p.writes.length && !p.settings.length && !p.community.length
+  const news = p && counted(p.counts), left = held && p ? held.bad + p.out : 0, idle = !!p && !p.writes.length && !p.settings.length && !p.marked.length && !p.community.length
   return (
     <form class="bak" onSubmit={put}>
       <p class="bak-name"><b>{file.name}</b>, {size(file.size)}{held?.made ? `, made ${day(held.made)}` : ''}</p>

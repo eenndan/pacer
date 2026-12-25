@@ -75,7 +75,7 @@ async function sync(): Promise<void> {
   if (busy) { once = true; return }
   busy = true
   try { await up(id); await down(id); for (const f of allHere) f(id) } catch (e) {
-    // Signed out, or no line: what is due stays due.
+    // Signed out, or another person signed in, or no line: what is due stays due.
     if (!(e instanceof SocialError)) console.error(e)
     if (!(e instanceof SocialError && e.code === 'signed-out')) soon(AGAIN_MS)
   } finally { busy = false; if (once) { once = false; soon() } }
@@ -98,7 +98,7 @@ async function up(id: string): Promise<void> {
       some.push({ d, r: { c: d.c, id: d.rid, v, at: d.at } })
     }
     if (!some.length || who() !== id) continue
-    try { await ask('more/kept/put', [some.map((x) => x.r)]) } catch (e) {
+    try { await ask('more/kept/put', [some.map((x) => x.r), id]) } catch (e) {
       if (!(e instanceof SocialError) || e.code !== 'invalid') throw e
       // No room, or one it does not take: they stay here, and the others go.
       console.warn(`[store] not kept on the server: ${e.message}`)
@@ -112,7 +112,7 @@ async function down(id: string): Promise<void> {
   const read = readOf(id)
   let at: string | null = (await read.get('from'))?.from ?? null
   for (;;) {
-    const got: { records: KeptRecord[]; next: string | null; from: string | null } = await ask('more/kept/since', [at])
+    const got: { records: KeptRecord[]; next: string | null; from: string | null } = await ask('more/kept/since', [at, id])
     if (who() !== id) return
     const due = new Map((await dueOf(id).list()).map((d) => [d.id, d.at]))
     for (const r of got.records) {
