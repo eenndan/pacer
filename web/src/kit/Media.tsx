@@ -7,13 +7,14 @@ import { Icon } from './Icon'
 import { reducedMotion } from './theme'
 import './Media.css'
 
+export interface Clip { url: string; at: number; live: (box: HTMLElement) => void }
 export interface MediaProps {
   /** Its still; without one, `art` stands in its place. */
   poster?: string
   /** What stands under the video when there is no poster: a <TrackArt>. */
   art?: ComponentChildren
-  /** The video, or the way to ask for it, called when it is about to play. */
-  src?: string | (() => Promise<string | null>)
+  /** The video, or the way to ask for it, called when it is about to play: where it begins, s, and what is done with this box once it plays. */
+  src?: string | (() => Promise<Clip | null>)
   /** Width over height, as css says it: '4 / 5'. */
   ratio?: string
   fit?: 'cover' | 'contain'
@@ -77,7 +78,7 @@ export function Media(props: MediaProps) {
   const [url, setUrl] = useState<string | null>(null), [live, setLive] = useState(false), [paused, setPaused] = useState(false), [sound, hear] = useState(loud)
   const film = useFilm(url, video)
   const auto = props.auto !== false && !!props.src && !calm()
-  const wanted = useRef(false)
+  const wanted = useRef(false), clip = useRef<Clip | null>(null)
   /** A phone that saves its battery starts no video by itself: the sign to press is shown. */
   const refused = (e: DOMException) => { if (e.name === 'NotAllowedError') setPaused(true) }
   const play = () => {
@@ -86,7 +87,7 @@ export function Media(props: MediaProps) {
     const { src } = now.current
     if (video.current?.src) return void video.current.play().catch(refused)
     if (typeof src === 'string') setUrl(src)
-    else void src?.().then((u) => { if (u && wanted.current) setUrl(u) }, () => {})
+    else void src?.().then((u) => { if (u && wanted.current) { clip.current = u; setUrl(u.url) } }, () => {})
   }
   const stop = () => { wanted.current = false; video.current?.pause() }
   useEffect(() => { heard.add(hear); return () => void heard.delete(hear) }, [])
@@ -131,7 +132,7 @@ export function Media(props: MediaProps) {
   return (
     <div ref={box} class={`k-media ${live ? 'live' : ''} ${props.fit === 'contain' ? 'contain' : ''} ${props.class ?? ''}`} data-theme="dark" style={{ aspectRatio: props.ratio }} onClick={click}>
       {props.poster ? <img src={props.poster} alt="" loading="lazy" decoding="async" draggable={false} /> : props.art}
-      {url ? <video disableRemotePlayback ref={video} src={film} muted loop playsInline preload="auto" onPlaying={() => setLive(true)} onTimeUpdate={(e) => props.onTime?.(e.currentTarget.currentTime)} /> : null}
+      {url ? <video disableRemotePlayback ref={video} src={film} muted loop playsInline preload="auto" onLoadedMetadata={(e) => { if (clip.current?.at) e.currentTarget.currentTime = clip.current.at }} onPlaying={() => { if (!live) clip.current?.live(box.current!); setLive(true) }} onTimeUpdate={(e) => props.onTime?.(e.currentTarget.currentTime)} /> : null}
       {props.scrim ? <span class="k-media-scrim" /> : null}
       <button type="button" class="k-media-hit" aria-label={props.label} />
       {props.children ? <div class="k-media-over">{props.children}</div> : null}

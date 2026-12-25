@@ -74,6 +74,8 @@ export interface CompareEngine extends Clip {
   readonly place: number
   rate: number; lock: Lock; sound: 'off' | 'a' | 'b'
   step(n: number): void
+  /** The stretch it goes round, without going to its start. */
+  keep(s: Span | null): void
   look(l: Look): void
   /** The picture on the screen now, of clip 0 or 1; null: there is none (WEB-255). */
   still?(which: 0 | 1): Promise<ImageBitmap | null>
