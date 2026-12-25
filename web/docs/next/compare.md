@@ -451,3 +451,30 @@ The limits were set on 600 pairs of sessions that held these 108. On 210 pairs o
 And a session was refused as another layout where its best lap was more than 2 % longer or shorter. One lap's length is off by up to 4 % where GPS is poor. The limit is the same, but it is the middle clean lap of each session that is asked.
 
 On synthetic truth, before → now: the 108 pairs above, worst 185 → 158 ms (29 / 78 → 28 / 77), told the wrong way with the limits between sessions 1 of 198, unchanged but told 21 of 605; the poorest GPS (noise 14, 20 laps a session, 105 corners): half within 65 → 31 ms, 90 % 135 → 98, worst 188 → 137, refused for the length 15 → 0. `check -- truth` holds it, and that a chicane of 5 % more road is still refused. The real recording: docs/WEB-REPORT.md.
+
+**The road itself, not the length of the lap (WEB-326).** The 2 % refused every corner between the halves of a real recording with poor GPS, and let through each layout that is not 2 % longer. It is gone. `sameRoad.ts` takes the middle lap of each session every 5 m of the line: how far it is to the side (each lap first moved as a whole by its mean offset), which way it heads, how fast it goes. A corner has no figure where, anywhere from 120 m before it to 30 m after it, the two lie over 5 m apart, head over 12° apart (the mean of three places), or one goes over 1.28 times what the other goes within 15 m of there. The way in counts because a chicane before a corner changes the speed it is entered with. What does not work: the length of the stretch, or of the stretch and its way in. It misses 55 to 84 % of such changes at limits that let 98 % of one track's corners through.
+
+Measured by `npx tsx src/compare/roadCheck.ts --all --seed 1` and `--seed 2` (a cut of it is `check -- road`); the limits were set on other drivers. "Without a figure" is for any reason; the errors are of those that have one (half / 90 % / worst, ms), by seed.
+
+| one track, drivers alike | middle laps apart, at most | without a figure, before → now | off, before | off, now | unchanged but told, before → now |
+|---|---|---|---|---|---|
+| good GPS | 3.1 % | 19 → 6 of 540 | 23 / 75 / 160, 23 / 70 / 110 | 23 / 78 / 160, 23 / 70 / 110 | 12 of 521 → 14 of 534 |
+| middling | 3.2 % | 26 → 15 of 550 | 29 / 75 / 214, 29 / 71 / 192 | 30 / 76 / 214, 30 / 71 / 192 | 15 of 524 → 16 of 535 |
+| GPS5 | 3.2 % | 19 → 11 of 551 | 29 / 79 / 184, 27 / 76 / 151 | 30 / 81 / 184, 27 / 76 / 151 | 16 of 532 → 16 of 540 |
+| poorest, both days | 3.4 % | 118 → 120 of 552 | 40 / 104 / 369, 37 / 94 / 273 | 38 / 104 / 273, 38 / 98 / 273 | 1 of 434 → 0 of 432 |
+| poorest, fast drift | 2.8 % | 69 → 102 of 550 | 47 / 149 / 323, 49 / 140 / 350 | 46 / 137 / 323, 52 / 137 / 335 | 6 of 481 → 4 of 448 |
+| one day poor, one poorest | 6.9 % | 498 → 157 of 541 | 57 / 145 / 145, 54 / 130 / 145 | 49 / 124 / 343, 44 / 128 / 343 | 0 of 43 → 2 of 384 |
+| the same, 7 laps a day | 6.7 % | 386 → 187 of 560 | 63 / 200 / 371, 54 / 158 / 413 | 61 / 168 / 376, 58 / 159 / 413 | 6 of 174 → 8 of 373 |
+
+| another layout | changes the road made (0.08 s or more) | told as gained or lost, before | now |
+|---|---|---|---|
+| a chicane, 4 to 14 m to one side | 3,671 | 1,187 | 0 |
+| esses, 4 or 7 m to each side | 2,049 | 726 | 0 |
+| a corner 8 to 25 m sooner or later | 1,350 | 283 | 8 |
+| a corner 4 or 6 m sooner or later | 338 | 194 | 98 |
+| half a lap shared | 746 | 0 | 0 |
+| the other way round | 487 | 0 | 0 |
+
+A start line 20 or 40 m on gives no figure, as before; 8 m on, corners are timed on, none told the wrong way.
+
+**What is left.** A hairpin moved by 4 or 6 m lies within what two drivers' lines differ by, and is told in about three cases of ten. Fast drift on both days costs figures. So does a driver of quite another pace or line: 2 % without one by good GPS, 5 % by middling, 17 to 26 % by the poorest, 45 % with 7 laps a day; and of their unchanged corners about 5 % are told by good GPS, by the old rule as by this. Synthetic only: no real recording was read.

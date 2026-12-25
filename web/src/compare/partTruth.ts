@@ -77,9 +77,9 @@ export const rms = (v: readonly number[]): number => Math.sqrt(v.reduce((a, b) =
 
 // ---- a corner in one session beside the same corner in another (WEB-320) ---------------------------------------------------------------------------
 export interface Rec { s: Session; drive: Driven }
-/** A whole recording. `lineM`: its start line is so far further on than the track's. */
-export function recordingOf(core: Core, c: Circuit, seed: number, on: Receiver, laps: number, lineM = 0): Rec {
-  const r = dice(seed), drive = driveOf(c, seed, { pace: 1 + r.n(0.012), brake: 1 + r.n(0.04), lineM: 1, swingM: 1.5 }, laps)
+/** A whole recording. `lineM`: its start line is so far further on than the track's; `as`: a driver who drives otherwise. */
+export function recordingOf(core: Core, c: Circuit, seed: number, on: Receiver, laps: number, lineM = 0, as: Partial<Driver> = {}): Rec {
+  const r = dice(seed), drive = driveOf(c, seed, { pace: 1 + r.n(0.012), brake: 1 + r.n(0.04), lineM: 1, swingM: 1.5, ...as }, laps)
   return { drive, s: analyzeDetailed(recorded(drive, seed, on), core, { key: `${seed}`, name: '', bytes: 0 }, { gpsLagS: on.lagS, deferG: true, tracks: [seedOf(c, lineM)] }).session }
 }
 const DAY = [Date.UTC(2026, 0, 10, 12), Date.UTC(2026, 1, 10, 12)] as const
@@ -106,7 +106,7 @@ export async function changes(a: Rec, b: Rec): Promise<{ all: Change[]; /** The 
     const truth = usual(b, p, q) - usual(a, p, q), { then, now } = edges[k]!, on = typeof at[k] !== 'string' && !!then && !!now
     const says = (trueS: number, step: number): number => {
       if (!on) return 0
-      const o = verdict([{ ...i, ...then }], ctxOf(b.s, 1), [{ ...now, median: now.median - truth + trueS }], { rec0: DRY, rec1: DRY }, '2026-03-01', true, [{ levelS: step, oneLength: true }]).outcomes[0]!
+      const o = verdict([{ ...i, ...then }], ctxOf(b.s, 1), [{ ...now, median: now.median - truth + trueS }], { rec0: DRY, rec1: DRY }, '2026-03-01', true, [{ levelS: step }]).outcomes[0]!
       return o.kind === 'improved' ? -1 : o.kind === 'slower' ? 1 : 0
     }
     return { says, kind: typeof at[k] === 'string' ? { slow: false, clock: 0 } : what([i.enter, i.exit], at[k]), truth, shares: by(shares[k]?.median), edges: on ? now.median - then.median : null, found: by(own?.median), lost: typeof at[k] === 'string' ? at[k] as Unplaced : '', o: out[k]!, was: was[k]! }

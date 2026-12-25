@@ -51,7 +51,9 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
   slower" on 75 synthetic recordings of 40 laps (118 and 0 before). A planted 0.6 s one-off is found every time with a steady clock, in about
   one of five with the poorest: no line does not mean there is nothing.
 - Two sessions side by side (the card, focus corners, #1354, #1356), on synthetic pairs: half of the corner changes are within 0.028 s of the
-  truth, 90 % within 0.077 s; 21 of 605 unchanged corners are told as changed, and 46 % of true changes of 0.1 s are not told.
+  truth, 90 % within 0.077 s; 21 of 615 unchanged corners are told as changed (21 of 605 before WEB-326), and 46 % of
+  true changes of 0.1 s are not told. Another layout is known by the road itself now (WEB-326.1): of 5,720 changes that a synthetic chicane made
+  none is told as gained or lost (1,913 by the laps' lengths); a corner moved by only 4 or 6 m still is, 98 times of 338.
 - Both, measured again on the one real recording after those changes (WEB-325): 2 of 328 passes get the line, both borne out; between two
   sessions made of its laps the focus corners were mostly refused, or told on a few of the laps, and are repaired. Below, ["Again on the real
   recording"](#again-on-the-real-recording-web-325).
@@ -643,6 +645,9 @@ change shown is from the moved gates; "borne out": the same way and at least hal
 - With the length rule off, the halves are off by 0.02 / 0.09 / 0.14 s, by shares of the lap as before #1354 by 0.28 / 0.51 / 0.54, and none of the 16 is told.
 - **A corner picked in Compare** (the best lap of then against the best of now) was not changed: halves 1 told of 8, quarters 7 of 48, odd and even 0
   of 8, all 8 borne out; 0.04 / 0.17 / 0.23 s off on the quarters.
+
+**Changed since, on synthetic truth alone (WEB-326)**: the 2 % is gone, and the road at the corner and up to it is asked instead
+([compare.md §9.6](../web/docs/next/compare.md)). Whether the halves of this recording get a figure now was not tried. What was said then:
 
 **Not changed, as one recording is no ground for a limit**: the 2 % itself. It guards against another layout, and refuses this track by its own GPS.
 A better question would be whether the stretch between the two edges is of one length, not the lap; a chicane elsewhere would then not matter,
