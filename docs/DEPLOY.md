@@ -8,20 +8,31 @@ The legal points say what has to be settled, not how: that takes somebody who is
 
 ## 0. Conditions of a release
 
-None of these may be missing. The last column is what the server itself does without it, read in the code on 2026-12-25: **it never refuses to start**, and it
-refuses to answer only where that is said. Everything marked "nothing" is held by this list and by people alone.
+These hold by themselves (`server/src/ready.ts`). Outside a developer's machine the Worker answers **503 to everything**, the page and its files too, with one plain
+line, until all of them are there; its cron rests as well. Which one is missing stands in its log alone. `server/scripts/conditions.mjs` starts the server without each
+and sees it refuse, then with all and sees it answer (in CI too).
 
-| condition | what the server does without it |
-|---|---|
-| **The Worker is reached through Cloudflare only**: by its own domain, with `workers_dev` and preview addresses off, and never run on another host or behind another proxy. Limits by address (codes by mail, tries of a code, passkeys, everybody signed out) trust `CF-Connecting-IP`, which Cloudflare writes over whatever was sent | **Nothing.** A header somebody made up is believed, so each request may claim a new address and those limits are void. Without the header all are one address, `nobody`, and share one limit. Limits by e-mail address and by account hold all the same |
-| **A real mail sender** in `server/src/mail.ts` | Refuses: `sendCode` answers "Mail can't be sent yet." and makes no code, so nobody new gets in. A passkey made before still signs in, and so does a session. The rest answers |
-| **Terms, privacy text and a least age**: the owner's to write and decide, with somebody qualified (section 6) | **Nothing.** Nobody is asked for an age or shown a text, and sign-up works |
-| **Secrets in the host's secret storage** (`wrangler secret put`), never in the repo, which is public, nor in `vars` | Nothing to refuse: it has no secret today. The code that brings the first one has to refuse by itself when it is missing |
-| **The local shortcut cannot be on**: `more/account/local` (sign in as anybody by name) and `outbox` (the codes that were mailed) | Refuses, by two locks: `STAGE` must be `local` **and** the request's address localhost or 127.0.0.1. `wrangler.jsonc` says `shut`, `dev.mjs` alone says `local`. Otherwise both answer as if there were no such thing. With `STAGE` set to `local` by mistake only the second lock is left, and it goes by the host the request names |
-| **No sample drivers**: `scripts/seed.ts` never run on the real database | **Nothing.** It has no way of its own to a remote database, but the server would show such rows as people and laps. Look: `SELECT COUNT(*) FROM users WHERE sample = 1` must be 0. Nobody can sign in as one, as they have no e-mail and no passkey |
+| condition | what is looked at | what it cannot see |
+|---|---|---|
+| a mail sender | the binding `EMAIL` (`send_email`) and the address `MAIL_FROM` | whether the domain is taken up, and mails arrive |
+| the secret | `CODE_KEY`, 32 characters or more, by `wrangler secret put CODE_KEY`. The six digits are hashed with it, so that a copy of the database alone does not give them away | whether it is random, and whether somebody wrote it into `vars` or the repo, which is public |
+| terms and privacy text | `TERMS_URL` and `PRIVACY_URL`, https addresses | what is written there |
+| a least age | `LEAST_AGE`, 13 to 21 | what is right in a country. **Nobody is asked for it yet, nor shown the texts**: sign-in has to do both before a release |
+| no sample drivers | no row with `sample = 1` among drivers, tracks, clubs and challenges | invented people somebody made by hand |
+| no local shortcut | `STAGE` "local" at any address but localhost or 127.0.0.1 is a refusal too. `account/local` and `outbox` ask for both by themselves | |
 
-Worth building before a release: a server that answers nothing but an error when `STAGE` is `production` and the sender, a secret or the texts are missing, a request
-comes without `CF-Connecting-IP`, or a sample driver is in the database. That does not exist.
+It is worked out once an isolate: settled for good when all is there, looked at again after a minute when not. **What it costs**: every file of the page now goes through the
+Worker and counts as a request (section 5); before, only `/api/` and `/media/` did.
+
+**Addresses are no condition any more.** Limits by address go by `CF-Connecting-IP`. What Cloudflare's pages say (read 2026-12-25):
+
+- Unless another Worker calls, the header "reflects the client's IP address" ([headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/)).
+- A request that brings the header along is among the causes of [error 1000](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1000/): the edge refuses it. The page does not say that this is so every time, and we have not tried it.
+- `request.cf` is filled in by Cloudflare's network and is no header ([request](https://developers.cloudflare.com/workers/runtime-apis/request/)). That a visitor cannot bring one is our conclusion, not a sentence of theirs.
+
+A Worker on Cloudflare has no other door, so there is no origin to reach around the edge. The server believes the header only where `request.cf` is there; otherwise all are one
+address with one limit. Two things of our own could still spoil it: another Worker in the same zone that calls this one (it may set the address), and the setting
+"Remove visitor IP headers", which takes the header away. If that reaches Workers, which its page does not say, everybody shares one limit: leave it off.
 
 ## 1. Decide first
 
@@ -39,9 +50,9 @@ comes without `CF-Connecting-IP`, or a sample driver is in the database. That do
 - [ ] The bucket: `wrangler r2 bucket create pacer-media --jurisdiction eu`, never public: files are handed out by `/media/`, which asks who may see them.
       The binding then needs `"jurisdiction": "eu"` too. Not changeable later either.
 - [ ] The Durable Object `Live` needs the same thought: `idFromName` is called without a jurisdiction today (it holds connections, no contents).
-- [ ] Mail: the domain taken up in Cloudflare Email Service (SPF, DKIM, DMARC), a `send_email` binding, and a sender in `server/src/mail.ts`. A new account has a
+- [ ] Mail: the domain taken up in Cloudflare Email Service (SPF, DKIM, DMARC), a `send_email` binding named `EMAIL`, and `MAIL_FROM`. A new account has a
       low daily quota that Cloudflare does not publish: ask for more before opening, since without a code nobody gets in.
-- [ ] Secrets: the server has none today (sessions and codes are random and stored as hashes). Turnstile would bring the first: `wrangler secret put`, never in the repo.
+- [ ] Secrets: `CODE_KEY` is the one there is, by `wrangler secret put`. Turnstile would bring another.
 - [ ] A second, separate environment to try releases on, with its own database, bucket and name.
 - [ ] A spending notification in the dashboard, and a token for releases that can do this Worker and nothing else.
 
@@ -51,12 +62,12 @@ comes without `CF-Connecting-IP`, or a sample driver is in the database. That do
 |---|---|---|
 | `server/wrangler.jsonc` `database_id` | zeros, on purpose | the real id, best in an environment of its own (`env.production`) |
 | `server/wrangler.jsonc` `r2_buckets`, `name`, no `routes` | local names | the bucket with its jurisdiction, the domain as a custom domain, `workers_dev` and preview addresses off |
-| `vars.STAGE` | `"shut"`; `scripts/dev.mjs` alone says `local` | it must **never** be `local` outside: that opens sign-in by name and the outbox. `isLocal` also asks for a localhost address |
-| `server/src/mail.ts` | outside of `local` it refuses: "Mail can't be sent yet." | a sender; without one nobody can sign in |
+| `vars.STAGE` | `"shut"`; `scripts/dev.mjs` alone says `local` | anything but `local` (section 0) |
+| `server/src/mail.ts` | sends through the binding `EMAIL`, tried with wrangler's stand-in alone | a mail that arrives, tried on the second environment |
 | `server/scripts/seed.ts` | 210 invented laps and their drivers | not to be run on a real database. Tracks then start empty; the sample's have `sample = 1` |
 | `server/scripts/staff.mjs`, `keep.mjs` | write to a local file | the first staff by `wrangler d1 execute --remote`, by hand; backups as in section 7 |
 | `server/migrations/` | applied at each start | `wrangler d1 migrations apply --remote` before the Worker that needs them; each one must also suit the Worker before it |
-| `server/src/limit.ts` | the address is `cf-connecting-ip` | true behind Cloudflare alone (section 0). Each question writes a row in D1 (sections 5 and 8) |
+| `server/src/limit.ts` | each question writes a row in D1 | something in front of it (sections 5 and 8) |
 | clips up to 100 MB in one request | no limit locally | exactly the most that Cloudflare's Free and Pro plans take in one request: larger ones would need uploads in parts |
 | cron, every quarter of an hour | by hand under `wrangler dev` | runs by itself; somebody has to see when it fails |
 | the page's words | "on this server", the account without mail | read all of it once as a stranger; links to the terms and the privacy text in sign-in and settings |
@@ -70,25 +81,35 @@ values, 2 MB a row, 50 MB an answer. R2: no limit that matters here. Durable Obj
 
 Prices (USD, a month): Workers Paid $5 with 10 M requests (then $0.30 a million) and 30 M ms of CPU (then $0.02 a million). D1 25 billion rows read ($0.001 a
 million), 50 M written ($1.00 a million), 5 GB ($0.75 a GB). R2 $0.0185 a GB after 10 GB, 1 M writes ($4.50 a million), 10 M reads ($0.36 a million), nothing for
-what goes out. Durable Objects 1 M requests ($0.15 a million). Mail 3,000 ($0.35 a thousand). Files of the page and Turnstile (free plan): nothing. Logs have had
+what goes out. Durable Objects 1 M requests ($0.15 a million). Mail 3,000 ($0.35 a thousand). Turnstile (free plan): nothing. Logs have had
 prices of their own since 2026-12-01, not read here. The domain and VAT come on top.
 
 *Estimate*, supposing that each driver, every month, comes 20 times with 150 questions or files a visit, shares 10 laps with a minute's clip (4 Mb/s, about 30 MB),
-signs in twice by mail, and that nothing is deleted. Nobody has measured any of these: real drivers may be ten times off either way.
+signs in twice by mail, that nothing is deleted, and that a new version comes out four times (each brings a browser about 580 files). Nobody has measured any of these: real drivers may be ten times off either way.
 
 | *estimate*, a month | 1,000 drivers | 10,000 drivers |
 |---|---|---|
-| plan, requests (3 M / 30 M), CPU at 5 ms each | $5 | about $13 |
+| plan, requests (5 M / 53 M), CPU at 5 ms a question | $5 | about $20 |
 | D1: rows read (2,000 a question), written, stored | within the plan | about $35 to $70 |
 | Durable Objects, R2 operations, mail | within the plan | about $10 |
 | clips, first month (0.3 TB / 3 TB) | about $5 | about $55 |
 | clips after a year (3.6 TB / 36 TB) | about $65 | about $665 |
-| **in all, first month → after a year** | **about $10 → $70** | **about $115 → $760** |
+| **in all, first month → after a year** | **about $10 → $70** | **about $120 → $770** |
 
-- **The clips are nearly all of it.** A driver may keep 5 GB (`ALL_MAX` in `server/src/media.ts`): full, that is $0.09 a month each, $925 for 10,000. A smaller
-  allowance, a shorter clip or fewer bits is the one lever that counts.
-- **D1's 10 GB would be reached**: a lap is about 5 KB of trace, *estimate* 8 to 10 KB with its indexes, so 1.2 million laps a year at 10,000 drivers is
-  about 10 to 12 GB. Before that the traces have to move to R2, or the laps to several databases.
+- **The clips are nearly all of it**, and what they cost is the owner's choice. Nothing is changed here. *Estimates* for 10,000 drivers after a year, clips alone:
+
+  | setting | today | instead | a month |
+  |---|---|---|---|
+  | none | 4 Mb/s, kept for good | | about $665 |
+  | **bitrate** (`CLIP_BITS_PER_PIXEL` in `web/src/export/export.worker.ts`) | 0.145, 4 Mb/s at 720p30 | half | about $350. How it looks has not been judged |
+  | **how long an unseen clip is kept** | for good | 90 days since last seen | about $165 at the least, more by what is still watched |
+  | both | | | about $90 at the least |
+
+  These two do the most. The second has to be built: nothing records when a clip was last seen, and R2's own rules go by age alone. The lap itself would stay, with its map and figures.
+  Length saves as much as bitrate, but a clip is one lap, and half a lap is little use. What a driver may keep (`ALL_MAX` in `server/src/media.ts`, 5 GB) is the ceiling: full, $925;
+  with 1 GB, about 30 laps, at most $185.
+- **D1's 10 GB would be reached**: a lap is about 5 KB of trace, about 7 KB with its indexes, news and comments (measured on 50,000 invented laps, SRV-17), so 1.2 million laps a year at 10,000 drivers is
+  about 9 GB: the limit within some 14 months. Before that the traces have to move to R2, or the laps to several databases.
 
 ## 6. People: terms, privacy, moderation
 
@@ -125,7 +146,7 @@ signs in twice by mail, and that nothing is deleted. Nobody has measured any of 
 ## 9. On the day
 
 - [ ] All of `npm run try` on a fresh state, and a second time against the second environment with accounts made by mail (sign-in by name must be refused there).
-- [ ] `STAGE`, `POST /api/more/account/local` and `outbox` asked from outside: all must answer that there is no such thing.
+- [ ] The log line `ready` looked for, and `POST /api/more/account/local` and `outbox` asked from outside: all must answer that there is no such thing.
 - [ ] Migrations, then the Worker, then one lap shared, seen, reported, hidden and deleted by two people.
 - [ ] Somebody watches errors, mail that bounces, cost and reports in the first week; how to go back (`wrangler rollback` takes back the Worker, not the database).
 

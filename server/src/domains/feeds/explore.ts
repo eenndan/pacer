@@ -5,8 +5,8 @@ import { laps, refs } from '../../dress'
 import { profilesOf } from '../../profile'
 import { ranks, ranksFor, seesLap, unblocked, unmuted } from '../../see'
 import { list, sql, Sql } from '../../sql'
-import { trackPagesOf } from '../../tracks'
-import { classes, offs, paces } from './pace'
+import { classes, trackPagesOf } from '../../tracks'
+import { offs, paces } from './pace'
 
 const SHORT = 6, RECENT_MS = 30 * 864e5
 const col = (s: string): Sql => new Sql(s, [])

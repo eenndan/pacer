@@ -10,6 +10,7 @@ import type { User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
 import { KeyLine, addPasskey, anew, canPasskey, codeOnScreen, enterCode, enterPasskey, hasPasskey, sendCode, state, type State, type What } from './account'
 import { Shut } from './leave'
+import './first.css'
 import './signin.css'
 
 const line = (e: unknown): string => (e instanceof KeyLine ? e.message : lineOf(e))
@@ -58,13 +59,19 @@ function Code(props: { email: string; of: string; what: What; local: boolean; ba
   )
 }
 
-/** Name and handle of a new account. */
+const other = (): number => Math.floor(Math.random() * 0xffffffff)
+/** Name, handle and helmet of a new account. */
 function Name(props: { user: User; done: () => void }) {
-  const [name, setName] = useState(''), [handle, setHandle] = useState(''), [own, type] = useState(false), [busy, error, run, say] = useDoing(), first = useFirst<HTMLInputElement>()
-  const named = (v: string) => { setName(v); say(null); if (!own) setHandle(v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20)) }
+  const [name, setName] = useState(''), [handle, setHandle] = useState(''), [typed, type] = useState(false), [busy, error, run, say] = useDoing(), first = useFirst<HTMLInputElement>()
+  const own = props.user.avatarSeed, [faces, deal] = useState(() => [other(), other(), other(), other()]), [seed, wear] = useState(own)
+  const named = (v: string) => { setName(v); say(null); if (!typed) setHandle(v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20)) }
   return (
-    <form class="si" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.signIn({ name, handle }); props.done() }) }}>
-      <Avatar user={{ name: name.trim() || '?', avatarSeed: props.user.avatarSeed }} size={88} />
+    <form class="si" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.signIn({ name, handle, ...(seed === own ? {} : { avatarSeed: seed }) }); props.done() }) }}>
+      <Avatar user={{ name: name.trim() || '?', avatarSeed: seed }} size={88} />
+      <div class="si-faces" role="radiogroup" aria-label="Helmet">
+        {[own, ...faces].map((x, i) => <button key={x} type="button" role="radio" aria-checked={x === seed} aria-label={`Helmet ${i + 1}`} onClick={() => wear(x)}><Avatar user={{ name: ' ', avatarSeed: x }} size={36} /></button>)}
+        <button type="button" aria-label="Other helmets" onClick={() => deal(faces.map(other))}><Icon name="arrow-counter-clockwise" size={20} /></button>
+      </div>
       <h3>Who is driving?</h3>
       <label>Name<input ref={first} name="name" autocomplete="name" maxLength={40} required value={name} onInput={(e) => named(e.currentTarget.value)} /></label>
       <label>Handle<span class="si-at"><i aria-hidden="true">@</i><input name="handle" autocomplete="off" autocapitalize="none" spellcheck={false} maxLength={21} required value={handle} onInput={(e) => { type(true); say(null); setHandle(e.currentTarget.value) }} /></span></label>

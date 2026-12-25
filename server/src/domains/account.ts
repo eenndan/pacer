@@ -9,7 +9,7 @@ import { isLocal, lastMails, mailer } from '../mail'
 import { RECENT, WithCookie, begin, cookie, hashOf } from '../session'
 import { sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
-import { accountOf, emailOf, isOut, keyed, sendCode, shutOut, useCode, whatOf } from './account/codes'
+import { accountOf, emailOf, isOut, outOf, sendCode, shutOut, useCode, whatOf } from './account/codes'
 import { deviceOf } from './account/device'
 import { close, takeOut } from './account/leave'
 import * as passkeys from './account/passkeys'
@@ -103,7 +103,7 @@ export const more = {
       await useCode(c, to, code, w, of)
       if (w === 'sign-in') { const u = await accountOf(c, to); return enter(c, u.id, { fresh: u.fresh }) }
       const was = (await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${c.who}`))?.email
-      const out = isOut(c, await keyed(c, to))
+      const out = isOut(c, await outOf(c, to))
       // The address is proven to be theirs, so it may be said that it has an account.
       if (!(await c.run(sql`UPDATE users SET email = ${to} WHERE id = ${c.who} AND NOT ${out} AND NOT EXISTS (SELECT 1 FROM users o WHERE o.email = ${to} AND o.id <> ${c.who})`))) throw (await c.one(sql`SELECT 1 WHERE ${out}`)) ? shutOut() : new SocialError('taken', 'Another account has that address.')
       if (was && was !== to) c.later(mailer(c).send({ to: was, subject: 'Your Pacer address was changed', text: 'Your account now has another e-mail address: this one no longer signs in. If that was not you, sign in with your passkey and look at your devices in Settings.' }))
