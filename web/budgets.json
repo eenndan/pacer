@@ -1,7 +1,7 @@
 {
-  "comment": "size: scripts/size.mjs, gzipped bytes. lighthouse: scripts/lighthouse.mjs, by hand.",
+  "comment": "size: scripts/size.mjs, gzipped bytes. lighthouse: scripts/lighthouse.mjs, by hand. SRV-53: page 85 to 90 KB (the talk page plays its comparison itself), all 1710 to 1800 KB (parts loaded when asked for: the day, other loggers, laps timed from the film); the first load stays at 200.",
   "size": {
-    "limits": {"first": 204800, "page": 87040, "worker": 110592, "wasm": 23552, "all": 1751040},
+    "limits": {"first": 204800, "page": 92160, "worker": 110592, "wasm": 23552, "all": 1843200},
     "home": ["boot", "nav", "SocialApp", "StoryRow", "home"]
   },
   "lighthouse": {"performance": 95, "tbt": 50}

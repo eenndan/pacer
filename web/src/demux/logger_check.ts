@@ -16,8 +16,11 @@ import type { ChapterFile, RawTelemetry } from '../contracts';
 import { loadCore } from '../core/index';
 import { decodeDemo } from '../demo/format';
 import { LoggerError, looksLogged, numberOf, readLogger, rowsOf, telemetryOf, cellsOf, isLogger } from './logger';
+import { bare, bind, byClocks, clipEnd, covers, filmless, filmSpan, lay, movesOff } from '../analysis/beside';
 import { ownTime } from '../analysis/ownLaps';
-import { aimOf, gpxOf, plainOf, raceChrono2Of, raceChronoOf, vboOf, type Track } from './logger_synth';
+import { framesOf } from '../compare/plainFile';
+import { refsOf } from '../store/sessions';
+import { aimOf, filmOf, gpxOf, plainOf, raceChrono2Of, raceChronoOf, vboOf, type Track } from './logger_synth';
 
 const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url)));
 const bin = readFileSync(new URL('../demo/demo.bin', import.meta.url)), demo = decodeDemo(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length) as ArrayBuffer);
@@ -48,6 +51,7 @@ const part = (n: number, step = 1): Track => { const k = Array.from({ length: Ma
 const few = ((p) => ({ ...p, t: p.t.map((v) => v - p.t[0]!) }))(part(600)), vbo = vboOf(few), rc = raceChronoOf(few);
 /** The demo's data rows changed one by one. */
 const rows = (text: string, f: (c: string[], i: number) => string[] | null, sep = ' ') => { const l = lines(text), from = l.indexOf('[data]') + 1; return [...l.slice(0, from), ...l.slice(from).flatMap((x, i) => { if (!x) return [x]; const c = f(x.split(sep), i); return c ? [c.join(sep)] : [] })].join('\r\n') };
+const mss = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, '0')}`;
 const near = (a: ArrayLike<number>, b: ArrayLike<number>, by: number, what: string) => { must(a.length === b.length, `${what}: ${a.length}, not ${b.length}`); for (let i = 0; i < a.length; i++) if (!(Math.abs(a[i]! - b[i]!) <= by)) throw new Error(`${what} ${i}: ${a[i]}, not ${b[i]}`) };
 const is = (r: RawTelemetry, w: Track = few) => { near(r.lat, w.lat, 2e-7, 'latitude'); near(r.lon, w.lon, 2e-7, 'longitude'); near(r.speed, w.speed, 0.002, 'speed'); near(r.t, w.t.map((v) => v - w.t[0]!), 0.0011, 'time') };
 
@@ -103,6 +107,36 @@ const cases: Record<string, () => Promise<unknown> | unknown> = {
     const d = await read(aimOf(few, { marks: [10, 20] }), 'a.csv');
     must(new Date(d.gpsMs![0]!).getHours() === 10 && new Date(d.gpsMs![0]!).getMinutes() === 12 && d.logger!.at === undefined, 'AiM\'s day, by the clock at the track');
     for (const bad of ['5,4,3', 'x,y', '1e400,2', `${'9'.repeat(400)}`]) await read(aimOf(few).replace('"61.2","121.9"', bad), 'a.csv');
+  },
+  async 'a film beside it: its place, the laps it has, the files it is kept by'() {
+    const raw = await read(vboOf(truth, { marks: [] })), s = lapsOf(raw), laps = s.laps.filter((l) => l.valid), zone = () => 60, made = (ms: number) => ms / 1000 + 2_082_844_800;
+    const at = raw.logger!.at!, end = raw.t[raw.t.length - 1]!, len = 400;
+    // Greenwich's or the wall's time, of its beginning or its end; one of another day; one never set; no stamp; no clock in the log.
+    for (const [what, ms] of [['UTC', at + 20_000], ['the wall', at + 20_000 + 3_600_000], ['its end', at + 420_000], ['its end, the wall', at + 420_000 + 3_600_000]] as const) must(Math.abs(byClocks(made(ms), len, at, end, zone)! - 20) < 1e-6, `${what}: ${byClocks(made(ms), len, at, end, zone)}`);
+    for (const ms of [at + 86_400_000, at - 86_400_000 * 300, Date.UTC(1970, 0, 1)]) must(byClocks(made(ms), len, at, end, zone) === null, 'placed by a clock that is wrong');
+    must(byClocks(null, len, at, end, zone) === null && byClocks(made(at), len, undefined, end, zone) === null, 'placed by no clock');
+    const f = await framesOf(new Blob([new Uint8Array(filmOf())])), none = await framesOf(new Blob([new Uint8Array(filmOf(null))]));
+    must(byClocks(f!.made, f!.end, at, end, zone) === -truth.t[0]! && none!.made === null, `the drawn film is at ${byClocks(f!.made, f!.end, at, end, zone)}, not ${-truth.t[0]!}`);
+
+    must(filmless(s) && !covers(s, laps[0]), 'covered by no film');
+    const before = JSON.stringify([s.laps, s.summary, [...s.mediaT.slice(0, 9)]]), table = { ...s.raw };
+    lay(s, laps[1]!.startMediaT - 3, 'hand', [60, 150]);
+    must(!filmless(s) && laps.map((l) => covers(s, l)).join() === laps.map((l) => l.n >= laps[1]!.n && l.endMediaT <= laps[1]!.startMediaT + 207).join() && laps.some((l) => covers(s, l)), 'which laps it has');
+    must(s.raw.chapterMediaStartS[1] === s.raw.chapterMediaStartS[0]! + 60 && clipEnd(s, laps[0]) === Infinity && clipEnd(s, laps[1]) === filmSpan(s)[1] - 0.1, 'its parts');
+    must(JSON.stringify([s.laps, s.summary, [...s.mediaT.slice(0, 9)]]) === before, 'a film changed the laps');
+    const again = lapsOf(s.raw as typeof raw);
+    must(again.laps.every((l, i) => l.startT === s.laps[i]!.startT && l.endMediaT === s.laps[i]!.endMediaT), 'worked out anew, with a film: other laps');
+    must(JSON.stringify([bare(s.raw).chapterDurationS, bare(s.raw).logger]) === JSON.stringify([table.chapterDurationS, table.logger]), 'taken off again');
+    // Kept by the log first; opened again as the film; the film gone: the log alone.
+    const of = (n: string) => ({ file: new File(['x'], n, { lastModified: 5 }), name: n }), files = ['a.vbo', 'b1.mp4', 'b2.mp4'].map(of), bound = bind(files, s);
+    must(bound.map((b) => b.name).join() === 'b1.mp4,b2.mp4' && refsOf(bound).map((b) => b.name).join() === 'a.vbo,b1.mp4,b2.mp4' && bind(bound, s) === bound, 'the files it is kept by');
+    must(bind([files[0]!], s).map((b) => b.name).join() === 'a.vbo' && filmless(s), 'its film is gone');
+
+    // It stood in the paddock; and one that never does.
+    must(movesOff(s) === null, 'it moves from the start');
+    const v = s.speed.slice(), off = laps[0]!.startIdx - 100;
+    v.fill(0.3, 0, off);
+    must(movesOff({ ...s, speed: v } as typeof s) === s.mediaT[off - 1], `moves off at ${movesOff({ ...s, speed: v } as typeof s)}, not ${s.mediaT[off - 1]}`);
   },
   async 'every unit of speed, said or not'() {
     for (const unit of ['km/h', 'mph', 'knots', 'm/s'] as const) {
@@ -175,6 +209,24 @@ const cases: Record<string, () => Promise<unknown> | unknown> = {
     same(await read(rows(all, (c, i) => (i % 89 ? c : ['#', '##', 'no', ...c.slice(3)]))), 60, 'damaged:');
     same(await read(rows(all, (c, i) => (i % 101 === 50 ? [c[0]!, '235959.000', ...c.slice(2)] : c))), 60, 'a time that leaps:');
     same(await read(rows(all, (c, i) => (i < 40 ? ['000', c[1]!, '+00000.00000', '+00000.00000', ...c.slice(4)] : c))), 5, 'before its fix:');
+  },
+  // SRV-52: each of these lost laps, or timed one wrong, and said nothing.
+  async 'a clock that is set as it runs, one damaged number, fast cars, minutes past the hour, dates with no zone'() {
+    const as = (f: (t: number, i: number) => string, w: Track = truth, k = 1, head = 'speed (m/s)') => [`time,lat,lon,${head}`, ...Array.from(w.t, (t, i) => [f(t, i), w.lat[i]!.toFixed(7), w.lon[i]!.toFixed(7), (k * w.speed[i]!).toFixed(3)].join(',')), ''].join('\n');
+    for (const by of [1, -1, 0.35, 30, 3600, -3600, 86_400]) same(await read(as((t, i) => (5000 + t + (i > N / 3 ? by : 0)).toFixed(3)), 'a.csv'), 5, `set by ${by} s:`);
+    // The kart does not go on there as it did: that much time went by.
+    const gap = await read(as((t, i) => (i > N / 3 ? t + 1 : t).toFixed(3), { ...truth, lat: truth.lat.map((v, i) => (i > N / 3 ? v + 2e-4 : v)) }), 'a.csv');
+    must(Math.abs(gap.t.at(-1)! - (truth.t[N - 1]! - truth.t[0]! + 1)) < 0.002, 'a real gap is closed');
+    const at = lines(vboOf(truth)), k = at.indexOf('[data]') + 900;
+    at[k] = at[k]!.replace(/([+-]\d+)\.(\d+)/, '$1$2');
+    same(await read(at.join('\r\n')), 5, 'one latitude without its point:');
+    same(await read(as((t, i) => (i === N - 1 ? '9000000' : t.toFixed(3))), 'a.csv'), 5, 'the last time damaged:');
+    const fast: Track = { ...truth, t: truth.t.map((t) => t / 2.6), speed: truth.speed.map((v) => 2.6 * v) }, secs = (t: number) => t.toFixed(3), said = await read(as(secs, fast), 'a.csv');
+    is(await read(as(secs, fast, 3.6, 'speed'), 'a.csv'), { t: said.t, lat: said.lat, lon: said.lon, alt: said.alt, speed: said.speed });
+    same(await read(as((t) => mss(3300 + t)), 'a.csv'), 5, '61:02.5:');
+    const wall = await read(plainOf(few).replace(/Z,/g, ','), 'a.csv');
+    is(wall);
+    must(wall.gpsMs![0] === new Date(2026, 11, 24, 10).getTime() && wall.logger!.at === undefined, `a date with no zone is ${new Date(wall.gpsMs![0]!)}`);
   },
   async 'cut short in its last line, which is not half read'() {
     const r = await read(vbo.slice(0, vbo.length - 14));

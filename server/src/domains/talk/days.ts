@@ -155,15 +155,16 @@ export const days = {
     return c.me ? listed(c, starts as number[]) : []
   },
   day: (c, id: unknown, key?: unknown): Promise<DayPage> => page(c, idIn(id), key),
-  /** Made of a day the reader has a lap of. Twice it is the same one: at a track one is in one day at a time. */
+  /** Made of a day the reader has a lap of. Twice it is the same one: at a track one is in one day at a time. The next one may begin within it: after
+   *  a night of 23 hours, or where its maker's clock is another (SRV-52). */
   makeDay: async (c, draft: unknown): Promise<DayPage> => {
     const me = need(c), d = obj(draft, 'key', 'trackId', 'from', 'date'), from = Math.round(number(d.from, c.now - 400 * DAY, c.now, 'That is no day.')), date = dateIn(d.date, from), track = idIn(d.trackId), key = keyIn(d.key), id = newId('dy', c, key)
     if (!(await knowsTrack(c, track))) throw lost('That track')
     await limit(c, 'day', 30, DAY)
-    const has = (): Promise<{ id: string } | null> => c.one<{ id: string }>(sql`SELECT d.id FROM day_people p JOIN days d ON d.id = p.day_id WHERE p.user_id = ${me.id} AND p.in_at IS NOT NULL AND d.track_id = ${track} AND d.from_at < ${from + DAY} AND d.to_at > ${from} ORDER BY ABS(d.from_at - ${from}) LIMIT 1`)
+    const has = (): Promise<{ id: string } | null> => c.one<{ id: string }>(sql`SELECT d.id FROM day_people p JOIN days d ON d.id = p.day_id WHERE p.user_id = ${me.id} AND p.in_at IS NOT NULL AND d.track_id = ${track} AND ABS(d.from_at - ${from}) < ${DAY / 2} ORDER BY ABS(d.from_at - ${from}) LIMIT 1`)
     const [n] = await c.batch([
       sql`INSERT INTO days (id, track_id, on_date, from_at, to_at, made_by, made_at) SELECT ${id}, ${track}, ${date}, ${from}, ${from + DAY}, ${me.id}, ${c.now} WHERE EXISTS (SELECT 1 FROM laps l WHERE l.author_id = ${me.id} AND l.track_id = ${track} AND l.created_at >= ${from} AND l.created_at < ${from + DAY} AND ${driven})
-        AND NOT EXISTS (SELECT 1 FROM day_people p JOIN days d ON d.id = p.day_id WHERE p.user_id = ${me.id} AND p.in_at IS NOT NULL AND d.track_id = ${track} AND d.from_at < ${from + DAY} AND d.to_at > ${from}) ON CONFLICT (id) DO NOTHING`,
+        AND NOT EXISTS (SELECT 1 FROM day_people p JOIN days d ON d.id = p.day_id WHERE p.user_id = ${me.id} AND p.in_at IS NOT NULL AND d.track_id = ${track} AND ABS(d.from_at - ${from}) < ${DAY / 2}) ON CONFLICT (id) DO NOTHING`,
       sql`INSERT INTO day_people (day_id, user_id, asked_at, in_at) SELECT id, ${me.id}, ${c.now}, ${c.now} FROM days WHERE id = ${id} AND made_by = ${me.id} ON CONFLICT DO NOTHING`,
     ])
     const is = n ? { id } : await has()

@@ -40,11 +40,11 @@ function Tile({ s, o, kept }: { s: Session; o: Outcome; kept: boolean }) {
     </li>
   )
 }
-export function Focus({ session: s, of, top }: { session: Session; of: Look | null | undefined; top: readonly number[] }) {
+export function Focus({ session: s, of, top, told: said }: { session: Session; of: Look | null | undefined; top: readonly number[]; /** The corners the page says more of already (Worked.tsx): where they begin. */ told?: ReadonlySet<number> }) {
   if (!of) return null
-  const r = of.report, v = r.outcomes, silent = v.filter((o) => o.kind === 'no_verdict'), dry = dryPrompt(r), offer = replaceOffer(r, top)
+  const r = of.report, v = r.outcomes.filter((o) => !said?.has(o.item.enter)), silent = v.filter((o) => o.kind === 'no_verdict'), dry = dryPrompt(r), offer = replaceOffer(r, top)
   const why = !silent.length ? [] : silent.length === v.length ? reportLines(r, 'Session record, under the laps, writes one.') : silent.map((o) => sentence(o))
-  if (!v.length && r.refusal) return null
+  if (!v.length && (r.refusal || said?.size)) return null
   return (
     <section class="focus" aria-label="Focus corners">
       <h3>Focus corners{v.length ? <a href={to.card(s.track.name ?? '')}>Card for next time</a> : <span> Pick up to {MAX_ITEMS} to work on</span>}</h3>
