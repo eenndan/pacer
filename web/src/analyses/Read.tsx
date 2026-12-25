@@ -17,7 +17,7 @@ import { NotHere } from '../social/NotHere'
 import { Failed, WHO, day, failed, lineOf, plural } from '../social/ui'
 import { and, friendsIn } from '../friends/names'
 import { nameOf } from '../compare/names'
-import { composeHref, editHref } from './compose'
+import { againstOf, composeHref, editHref } from './compose'
 import { AnalysisRow } from './List'
 import { ago, inOrder } from './model'
 import { CornerTable, Drivers } from './parts'
@@ -55,7 +55,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   const save = async () => { const on = !saved.data; saved.set(on); try { await saveAnalysis(x.id, on); toast(on ? 'Saved' : 'Not saved any more', on ? { action: { label: 'See all', run: () => { location.hash = '#/analysis' } } } : {}) } catch (e) { saved.set(!on); toast(failed(e), { bad: true }) } }
   const answer = async () => {
     try {
-      const mine = await answerWith(x.id), start = (a: string) => { location.hash = composeHref({ a, b: x.b.id, answers: x.id }) }
+      const mine = await answerWith(x.id), start = (a: string) => { location.hash = composeHref({ a, b: againstOf(x).id, answers: x.id }) }
       if (mine.length === 1) return start(mine[0]!.id)
       if (!mine.length) return void toast(`Post a lap at ${x.b.track.name} first.`, { action: { label: 'My laps', run: () => { location.hash = '#/library' } } })
       void openSheet({ title: 'Answer with' }, (close) => <>{mine.slice(0, 12).map((p) => <SheetRow key={p.id} icon={<Icon name="flag-checkered" />} title={lapTime(p.lapTimeS)} line={`${p.vehicleClass}, ${p.conditions.toLowerCase()} · ${day(p.createdAt)}`} onClick={() => { close(); start(p.id) }} />)}</>)
