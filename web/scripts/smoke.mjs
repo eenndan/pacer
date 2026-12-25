@@ -515,6 +515,7 @@ const WALKS = {
     const one = page.url().match(/open-7\/(open-\d+)/)[1]
     await on('group', 'The laps compared').getByText(t1.slice(0, 5)).first().waitFor()
     await until(page, () => { const v = [...document.querySelectorAll('video')]; return v.length >= 2 && v.some((x) => !x.paused) }, 'the pass does not play')
+    await on('button', new RegExp(`^C5, Lap ${Number(one.slice(5))}: .*Open the corners$`)).waitFor()   // the line under the film is of the lap that plays
     step('the next pass')
     await every()
     const [next] = await third(['0:45.405', t1])

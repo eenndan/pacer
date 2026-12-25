@@ -14,8 +14,9 @@ import './Why.css'
 export const cornerNow = (all: readonly CornerCard[], f: number): number => { const i = all.findIndex((c, k) => !all[k + 1] || f <= (c.exit + all[k + 1]!.enter) / 2); return i }
 
 type Is = 'gain' | 'loss' | 'level'
-export default function Why(props: { st: Studio; open: () => void }) {
-  const { st } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), slots = useStudio(st, (s) => s.slots), all = answer?.corners ?? [], [near, come] = useState(0)
+/** `lap`: the one that is shown beside the reference, which need not be the one whose losses are listed (a pass that is played, WEB-333). */
+export default function Why(props: { st: Studio; lap: number; open: () => void }) {
+  const { st, lap: focus } = props, answer = useStudio(st, (s) => s.answer), part = useStudio(st, (s) => s.part), slots = useStudio(st, (s) => s.slots), all = answer?.corners ?? [], [near, come] = useState(0)
   useCursor(st, () => { const i = cornerNow(all, st.at); if (i >= 0) come(i) }, [answer])
   const blind = useMemo(() => new Set(answer && focus ? lossesOf(answer, focus).blind.map((r) => r.part) : []), [answer, focus])
   if (!answer || !focus || !slots[focus]) return null
