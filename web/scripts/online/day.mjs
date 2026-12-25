@@ -105,7 +105,7 @@ try {
 
   now('Ben closes his lap, and leaves')
   await ben.ask('social/setVisibility', laps[1], 'private')
-  await cem.page.waitForFunction(() => document.querySelectorAll('.dy-bests li').length === 2, null, { timeout: 30_000 }).catch(() => {})
+  await cem.page.waitForFunction(() => document.querySelectorAll('.dy-bests li').length === 2, null, { timeout: 30_000 }).then(() => ok('closed: gone from Cem\'s open page by itself', true), () => ok('closed: gone from Cem\'s open page by itself', false))
   await cem.page.reload()
   await cem.page.locator('.dy-bests li').first().waitFor()
   ok('closed: out of the day for Cem', (await cem.page.locator('.dy-bests li').count()) === 2)
