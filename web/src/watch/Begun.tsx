@@ -9,8 +9,10 @@ const NAMED_S = 4.5
 export function Begun(props: { tick: Ticker; t: readonly number[]; begin: Begin; says: string; onStart: () => void }) {
   const { tick, t, begin } = props, [is, set] = useState(2)   // 2: named · 1: the way back alone · 0: it has been round
   useEffect(() => {
-    let was = 2
+    let was = 2, there = false
     return tick.on((f) => {
+      // Told of the line first where the film is slow to get to its place: that is not a lap gone round (WEB-349).
+      if (!(there ||= f >= begin.f - 0.002)) return
       const now = Math.min(was, f < begin.f - 0.002 ? 0 : atFraction(t, f) < begin.s + NAMED_S ? 2 : 1)
       if (now !== was) set((was = now))
     })
