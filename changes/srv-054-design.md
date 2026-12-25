@@ -9,3 +9,4 @@
 ### Fixed
 
 - Web: a film that is still loading is no longer a black box.
+- Web: in a review, a lap without a film is driven on the map; its half was black.
