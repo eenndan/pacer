@@ -21,7 +21,7 @@ import { chromium, firefox, webkit } from 'playwright'
 
 const web = new URL('..', import.meta.url).pathname, args = process.argv.slice(2)
 const after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args.splice(i, 2)[1] }
-const dist = after('--dist', join(web, 'dist')), jobs = Number(after('--jobs', 3)), throttle = Number(after('--throttle', 1)), engine = after('--browser', 'chrome'), show = args.includes('--show'), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
+const dist = after('--dist', join(web, 'dist')), jobs = Number(after('--jobs', 3)), [part, parts] = after('--shard', '1/1').split('/').map(Number), throttle = Number(after('--throttle', 1)), engine = after('--browser', 'chrome'), show = args.includes('--show'), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
 const RECORDING = ['GX019001.MP4', 'GX029001.MP4'].map((n) => join(web, 'src/demux/fixtures', n))   // two chapters of a made-up GoPro
 const expect = (ok, why) => { if (!ok) throw new Error(why) }
@@ -2475,7 +2475,7 @@ const WALKS = {
   } },
 }
 
-const NAMES = Object.keys(WALKS).filter((n) => !only.length || only.some((o) => n.includes(o)))
+const NAMES = Object.keys(WALKS).filter((n) => !only.length || only.some((o) => n.includes(o))).filter((_, i) => i % parts === part - 1)   // --shard 1/2: every other one
 
 // ---- the run ----------------------------------------------------------------------------------------------
 
