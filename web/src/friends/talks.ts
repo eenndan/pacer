@@ -13,7 +13,8 @@ import { beside, type KeptLetter } from './letters'
 import { mayGo } from './names'
 
 export interface KeptSaid { title: string; text: string; a: string; b: string; notes: AnalysisNote[]; talk?: Talk }
-export interface KeptTurn { id: string; by: number; at: number; note: string; /** A post. */ lap?: string; analysis?: KeptSaid; /** Sent from here. */ mine?: true; more?: string }
+export interface KeptTurn { id: string; by: number; at: number; note: string; /** A post. */ lap?: string; analysis?: KeptSaid; /** Sent from here. */ mine?: true; /** Mine, and what became of its file (went.ts): saved, handed to another app, or sent, by the reader's own word (WEB-308). */ out?: Out; more?: string }
+export type Out = 'saved' | 'shared' | 'sent'
 export interface KeptTalk { id: string; by: string; at: number; talk: string; people: Person[]; turns: KeptTurn[] }
 export const TALKS = 'friend-talks', TURNS_KEPT = 60
 /** Each file may name eight people, and a backup takes no more than 200 of a talk: past so many, those who said nothing go. */
@@ -75,7 +76,7 @@ function only(k: KeptTalk, stays: (p: Person, i: number) => boolean): KeptTalk {
 }
 /** As the reader sees it, answers it and hands it on: without whomever they blocked (WEB-298). The record keeps them, for when they no longer are. */
 const heard = (r: Reader, k: KeptTalk): KeptTalk => only(k, (p, i) => !r.blocked(faceOf(r, p).id) || k.turns.some((t) => t.mine && t.by === i))
-const about = (t: KeptTurn): string[] => [...(t.analysis ? [t.analysis.b, t.analysis.a] : []), ...(t.lap ? [t.lap] : [])]
+export const about = (t: KeptTurn): string[] => [...(t.analysis ? [t.analysis.b, t.analysis.a] : []), ...(t.lap ? [t.lap] : [])]
 const inIt = (k: KeptTalk, lap: string): boolean => k.turns.some((t) => about(t).includes(lap))
 export const talks = async (): Promise<KeptTalk[]> => { const r = await reader(); return (await kept.list()).flatMap((k) => (k.by === r.id ? heard(r, k) : [])).filter((k) => k.turns.length).sort((a, b) => b.at - a.at) }
 export const talk = async (x: string): Promise<KeptTalk | null> => { const r = await reader(), k = await kept.get(`${r.id}|${x}`), is = k && heard(r, k); return is?.turns.length ? is : null }
@@ -155,10 +156,10 @@ export async function dropMine(by: string): Promise<void> {
     await kept.change(k.id, (was) => { const turns = was?.turns.filter((t) => !t.mine) ?? []; return was && turns.length ? { ...was, turns } : undefined })
   }
 }
-const more = collection<{ id: string; by: string; sentMs?: number }>('friend-more')
+const more = collection<{ id: string; by: string; sentMs?: number; out?: Out }>('friend-more')
 /** My lap times beside theirs (letters.ts `More`) go when all that is mine does (WEB-298). */
 export async function forgetSent(by: string): Promise<void> {
-  for (const m of await more.list()) if (m.by === by && m.sentMs !== undefined) await more.change(m.id, (was) => { if (!was) return was; const { sentMs: _, ...rest } = was; return rest })
+  for (const m of await more.list()) if (m.by === by && m.sentMs !== undefined) await more.change(m.id, (was) => { if (!was) return was; const { sentMs: _, out: __, ...rest } = was; return rest })
 }
 
 // ---- what came with a lap, kept beside it (letters.ts reads it; here, so that Home does not carry how it is written) ---------------------------

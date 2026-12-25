@@ -6,5 +6,6 @@ export const atHome = (host: string): boolean => /^(localhost|.*\.(localhost|loc
 export interface Told { /** Whoever sends it. */ by: string; lapTimeS: number; /** 'laps': others' laps, sent back with what is said of them. */ is: 'lap' | 'answer' | 'laps'; /** Something is said over the laps. */ notes?: boolean }
 export function shareWords({ by, lapTimeS, is, notes }: Told, at: Pick<Location, 'hostname' | 'origin' | 'pathname'>): string {
   const what = is === 'laps' ? `${by} ${notes ? 'looked at your laps and has notes for you' : 'sent you two laps to compare'}.` : `${by}, ${lapTime(lapTimeS)}. ${is === 'answer' ? 'Your turn.' : 'Can you beat it?'}`
-  return `${what} ${atHome(at.hostname) ? 'Save the file, then in Pacer choose Create, Open a lap file.' : `Open it in Pacer: ${at.origin}${at.pathname}`}`
+  // For somebody who has never seen Pacer too (WEB-308): what opens it, and where that is, or whom to ask.
+  return `${what} The file opens in Pacer, an app in the browser that compares laps: ${atHome(at.hostname) ? `there choose Create, Open a lap file. If you don't have it, ask ${by}.` : `${at.origin}${at.pathname} (there choose Create, Open a lap file).`}`
 }
