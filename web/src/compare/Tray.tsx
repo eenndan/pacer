@@ -1,59 +1,28 @@
 // The laps on the table (WEB-212): one to four, the reference first. A press opens what can be done with one; dragged onto the first it is the reference.
 import { isLevel, lapLevel } from './level'
 import { gap } from '../app/format'
-import { action, openSend } from '../community/actions'
-import type { Attach } from '../community/types'
+import { openSend } from '../community/send'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
-import { SheetRow, openSheet } from '../kit/Sheet'
+import { soon } from '../kit/soon'
 import { toast } from '../kit/toast'
 import { openTalk } from '../talk/live'
-import { composeHref } from '../analyses/compose'
-import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { useState } from 'preact/hooks'
-import { apart, said } from '../social/setup'
+import { apart, said } from '../social/setupSays'
 import { canLink } from './address'
+import { attachOf, post } from './attachOf'
 import { sendWord } from '../friends/names'
-import { nameIn, nameOf } from './CompareStage'
+import { nameIn, nameOf } from './names'
 import { copyLink } from './CopyLink'
-import { openPicker } from './Picker'
+import { near, openPicker } from './pick'
 import { type Studio, useStudio } from './store'
 import { MAX_LAPS } from './types'
 import './Tray.css'
 
-const act = (st: Studio, id: string, from: HTMLElement): void => { const w = attachOf(st); if (w) void Promise.resolve(action(id)?.run(w, from)).catch((x) => toast(lineOf(x), { bad: true })) }
-function menu(st: Studio, i: number): void {
-  const x = st.s.slots[i]!, { post } = x, name = nameOf(post), icon = (n: Parameters<typeof Icon>[0]['name']) => <Icon name={n} size={22} />
-  void openSheet({ title: `${name}, ${post.track.name}` }, (close) => {
-    const row = (n: Parameters<typeof Icon>[0]['name'], title: string, run: () => void, on = false) => <SheetRow icon={icon(n)} title={title} on={on} onClick={() => { close(); run() }} />
-    return <>
-      {i ? row('push-pin', 'Make it the reference', () => st.refer(i)) : null}
-      {i && i !== st.s.focus ? row('chart-line', 'Losses and video of this lap', () => st.look(i)) : null}
-      {x.local ? null : <SheetRow icon={icon('arrow-right')} title="Open the lap" href={to.lap(post.id)} />}
-      {row('swap', 'Replace it', () => openPicker(st, i))}
-      {i && i === st.s.focus && attachOf(st) && !st.s.slots.some((y) => y.post.source) ? row('lightning', 'Challenge to a duel', () => act(st, 'duel', document.body)) : null}
-      {st.s.slots.length > 1 ? row('trash', 'Take it out', () => st.remove(i)) : null}
-    </>
-  })
-}
-
-/** The comparison as it is sent, posted or asked about; null while one of the two was never shared. */
-export function attachOf(st: Studio): Attach | null {
-  const { slots, focus, part, answer } = st.s, a = slots[focus], b = slots[0], p = part === null ? null : answer?.parts[part]
-  if (!a || !b || !focus || a.local || b.local) return null
-  const m = b.post.trace.lengthM
-  return { kind: 'compare', a: a.key, b: b.key, ...(p ? { at: { atM: Math.round(p.from * m), toM: Math.round(p.to * m) } } : {}) }
-}
-/** To the composer (WEB-222), with the corner that is chosen here. */
-export function post(st: Studio, instead = false): void {
-  const w = attachOf(st)
-  if (w?.kind !== 'compare') return
-  const href = composeHref({ a: w.a, b: w.b, ...w.at })
-  if (instead) location.replace(href)
-  else location.hash = href
-}
+const failed = (x: unknown): void => void toast(lineOf(x), { bad: true }), actions = soon(() => import('../community/actions')), menu = soon(() => import('./TrayMenu'))
+const act = (st: Studio, id: string, from: HTMLElement): void => { const w = attachOf(st); if (w) void actions().then((m) => m.action(id)?.run(w, from)).catch(failed) }
 /** What the reference and the lap in focus were driven with, as their drivers typed it, and what is different (WEB-283). Nothing where neither said anything. */
 function Setups(props: { st: Studio }) {
   const { st } = props, [open, set] = useState(false), slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), ref = slots[0]!, own = focus ? slots[focus] : undefined
@@ -72,7 +41,7 @@ export function Tray(props: { st: Studio }) {
         const d = st.gapOf(i), { post } = x, odd = i && !x.local && post.vehicleClass !== slots[0]!.post.vehicleClass
         return (
           <div key={x.key} class="cs-lap" data-slot={i} data-focus={(i && i === focus) || undefined} draggable={i > 0} onDragStart={(e) => e.dataTransfer?.setData('text/pacer-slot', String(i))} onDragOver={i ? undefined : (e) => e.preventDefault()} onDrop={i ? undefined : drop}>
-            <button type="button" class="cs-lap-go" onClick={() => menu(st, i)}>
+            <button type="button" class="cs-lap-go" {...menu.near} onClick={() => void menu().then((m) => m.menu(st, i, act)).catch(failed)}>
             <span class="cs-face"><Avatar user={post.author} size={36} /><i class="cs-dot" data-slot={i}>{i + 1}</i></span>
             <span class="who"><b>{nameOf(post)}</b><small>{i ? (x.failed ? 'Did not load' : x.local ? post.caption : odd ? post.vehicleClass : post.conditions !== slots[0]!.post.conditions ? post.conditions : 'Lap') : x.local ? `${post.caption}, reference` : 'Reference'}</small></span>
             <span class="fig"><LapTime s={post.lapTimeS} />{i ? <small data-is={isLevel(d, lapLevel(post, slots[0]!.post)) ? 'level' : d < 0 ? 'gain' : 'loss'}>{gap(d)}</small> : null}</span>
@@ -81,7 +50,7 @@ export function Tray(props: { st: Studio }) {
           </div>
         )
       })}
-      {slots.length < MAX_LAPS ? <button type="button" class="cs-add" aria-label="Add a lap" onClick={() => openPicker(st)}><Icon name="plus" size={20} /><span>{slots.length > 1 ? 'Add' : 'Add a lap'}</span></button> : null}
+      {slots.length < MAX_LAPS ? <button type="button" class="cs-add" aria-label="Add a lap" {...near} onClick={() => openPicker(st)}><Icon name="plus" size={20} /><span>{slots.length > 1 ? 'Add' : 'Add a lap'}</span></button> : null}
       {slots.length > 1 && canLink(st) ? <button type="button" class="k-icon-btn cs-link" aria-label="Copy a link to this view" title="Copy a link to this view" onClick={() => void copyLink(st)}><Icon name="link-simple" size={22} /></button> : null}
     </div>
     <Setups st={st} />

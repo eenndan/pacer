@@ -3,14 +3,13 @@
 // poster, the progress, and at the end the clip or one line that says why not. One at a time: two
 // encoders share one piece of hardware. The page stays free: all of the work is in the worker.
 
-import { lapColumnsOf } from '../analysis/delta'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { NOT_WRITTEN, type ExportFromWorker, type LapJob } from '../export/protocol'
 import { api } from './api'
 import { claim, holding, release, tell } from './clipState'
 import { clipFile, removeClip } from './clipStore'
+import { clipTimes } from './clipTimes'
 import { SocialError, type LapPost } from './contracts'
-import { alongLap } from './maths'
 import { lapOf, sourcesOf, tokenOf } from './mine'
 
 /** The most a clip takes: 4 Mb/s of picture (export.worker.ts CLIP_*) and the camera's sound. */
@@ -97,15 +96,6 @@ async function run(id: string, s: Session, files: ChapterFile[], lap: Lap, mine:
     mine.cancel = undefined
     w.terminate()
   }
-}
-
-/** Seconds into the clip at each sample of the trace the post carries (fromSession.ts takes the same
- *  points): the lap's own two crossings and the fixes between them, on the media clock. */
-export function clipTimes(s: Session, lap: Lap, t0: number): number[] {
-  const c = lapColumnsOf(s, lap)
-  const at = c ? Float64Array.of(lap.startMediaT, ...s.mediaT.subarray(lap.startIdx, lap.endIdx), lap.endMediaT) : s.mediaT.subarray(lap.startIdx, lap.endIdx + 1)
-  const dist = c?.dist ?? s.dist.subarray(lap.startIdx, lap.endIdx + 1)
-  return Array.from(alongLap(dist, at), (t) => Math.round(Math.max(0, t - t0) * 1e4) / 1e4)
 }
 
 /** Makes it again, off the recording in the open session; throws the line that says what is missing. */

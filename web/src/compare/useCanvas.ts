@@ -52,3 +52,14 @@ export function useCanvas(paint: Paint, paintOver: Paint | null, deps: readonly 
   useEffect(() => { api.now() }, deps)
   return api
 }
+/** A slot's number on its colour. */
+export function badge(ctx: CanvasRenderingContext2D, ink: Ink, x: number, y: number, slot: number, r = 9): void {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI)
+  ctx.fillStyle = ink.slots[slot] ?? ink.fg
+  ctx.fill()
+  ctx.fillStyle = ink.dark ? '#0b0b0d' : '#ffffff'
+  ctx.font = `800 ${Math.round(r * 1.35)}px ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(String(slot + 1), x, y + 0.5)
+}

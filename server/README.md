@@ -6,3 +6,4 @@ What it is and why: [docs/BACKEND-PLAN.md](../docs/BACKEND-PLAN.md). It runs on 
 - `npm run typecheck`. `npm run try` asks a running server (`PACER_SERVER=http://127.0.0.1:8791`): each part's `scripts/try/<part>.mjs`, and which questions nobody answers yet.
 - As somebody, without a mail: `POST /api/more/account/local` with a handle, on localhost and with `STAGE` "local" only. `scripts/client.mjs` does it.
 - A method: write it in its domain's file under its name in `src/methods.ts`; `(c, ...args)` with the page's arguments. A table more: a new file in `migrations/`, never a change to an old one.
+- What a full store costs: `node scripts/many.mjs` (20,000 laps in `.many`), then the server on it and `node scripts/many.mjs --time`.

@@ -1,8 +1,7 @@
 // A talk over a comparison (WEB-252): what somebody did with the player while they spoke, as a list of events on the sound's own clock, and
 // what the player is to show at any moment of it. The moment is worked out from the list, never by doing again what was done: so a press
 // anywhere on the bar is right at once. Pure: no DOM, no player. A list out of a file may be a stranger's: `readTalk` makes it anew.
-import { drawingOf } from '../friends/letter'
-import { type Drawing, type Shape, full } from '../compare/drawing'
+import { type Drawing, type Shape, drawingOf, full } from '../compare/drawing'
 import type { Lock, Look, Span } from '../compare/types'
 import { atFraction, fractionAt } from '../social/maths'
 import { plainText } from '../social/outside'
