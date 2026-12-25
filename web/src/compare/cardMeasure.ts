@@ -1,7 +1,7 @@
 // What the card for the next session says of its corners (WEB-282): the two laps they were picked from, and once there is a lap of a later recording, that
 // one against mine of then, at those corners and no other (refused: every corner, studio/docs/refused-2026-09.md §38; a word on the whole session, §8).
 // All of it by the comparison's own measure (work.ts, types.ts partLevel); what was picked in the analysis by the focus list's (analysis/focus.ts, WEB-307).
-import { contextOf, dryPrompt, isoDay, samples, sentence, verdict, type Outcome } from '../analysis/focus'
+import { contextOf, dryPrompt, isoDay, sentence, type Outcome } from '../analysis/focus'
 import type { Card, Corner } from '../store/card'
 import { listSessions, loadCached } from '../store/sessions'
 import { atFraction } from '../social/maths'
@@ -11,6 +11,7 @@ import { drivenAt, kept } from '../social/libraryWork'
 import { to } from '../social/routes'
 import { askCompare } from './ask'
 import { nameOf } from './names'
+import { judged } from './sameEdges'
 import { lossesOf, partSays } from './say'
 import type { Slot } from './store'
 import { aheadOf, fits, fromPost, librarySlots, outlineFor, slotOf, telemetryFor } from './storeLaps'
@@ -42,6 +43,7 @@ async function driven(trackId: string | undefined): Promise<Mine[]> {
     ...posts.map((p) => { const token = from.get(p.id) ?? null, r = rec(token); return { x: fromPost(p), at: r ? drivenAt(r) : p.createdAt, token, wet: p.conditions.toLowerCase() } })]
   return all.sort((a, b) => b.at - a.at || a.x.post.lapTimeS - b.x.post.lapTimeS)
 }
+const UNMATCHED = "The two laps don't lie on one another, so no corner of them can be compared."
 const cornerOf = (a: CompareAnswer, c: Corner) => a.corners.find((k) => k.left === c.left && c.pair!.apex >= k.enter && c.pair!.apex <= k.exit)
 async function pairOf(cs: Corner[], mine: Mine[]): Promise<Shown[]> {
   const { vs: v, own: o } = cs[0]!.pair!, [vs, own] = await Promise.all([slotOf(v), slotOf(o)])
@@ -57,11 +59,13 @@ async function pairOf(cs: Corner[], mine: Mine[]): Promise<Shown[]> {
   return cs.map((c) => {
     const k = cornerOf(a, c)
     if (!k) return bare(c, "This corner isn't found on these laps any more.")
+    // By equal distance and not by place, a corner's figure may be of its moved edges alone (WEB-320).
+    if (!a.laps[0]!.real || !a.laps[1]!.real) return bare(c, UNMATCHED)
     const p = a.parts[k.part]!, ms = p.ms[1]! - p.ms[0]!, blind = lost.blind.some((r) => r.part === k.part), hidden = later?.blind.some((r) => r.part === k.part)
     return { c, vs, own, n: k.n, turn: `${k.left ? 'Left' : 'Right'} ${Math.round(Math.abs(k.turnDeg))}°`, from: k.enter, to: k.exit, s: blind ? null : ms / 1000, level: partLevel(p, 0, 1) / 1000,
       // The figure stands above it: what is left is what was measured with it.
       says: blind ? 'No GPS here on one of the laps.' : partSays(a, k.part, { names, focus: 1 }).split('. ').slice(1).join('. '),
-      next: next && next.at > since(c) ? { x: next.x, at: next.at, n: k.n, level: partLevel(p, 1, 2) / 1000, s: hidden || other ? null : (p.ms[2]! - p.ms[1]!) / 1000, why: other || (hidden ? 'No GPS here on one of the laps.' : '') } : null }
+      next: next && next.at > since(c) ? { x: next.x, at: next.at, n: k.n, level: partLevel(p, 1, 2) / 1000, s: hidden || other || !a.laps[2]!.real ? null : (p.ms[2]! - p.ms[1]!) / 1000, why: other || (hidden ? 'No GPS here on one of the laps.' : a.laps[2]!.real ? '' : UNMATCHED) } : null }
   })
 }
 /** By the rules and in the words of the focus list on that recording's own page. */
@@ -70,7 +74,7 @@ async function ownSince(card: Card): Promise<Pick<Measured, 'own' | 'dry'>> {
   if (!cs.length || card.id.startsWith('demo|')) return none
   const recs = await listSessions(), rec = recs.filter((r) => r.track === card.name && r.cached).sort((a, b) => drivenAt(b) - drivenAt(a))[0], s = rec && cs.some((c) => c.base!.fp !== rec.id) ? (await loadCached(rec.id))?.session : null
   if (!rec || !s) return none
-  const items = cs.map((c) => c.base!), r = verdict(items, contextOf(s, rec.id), samples(s, items.map((i) => [i.enter, i.exit])), Object.fromEntries(recs.map((x) => [x.id, x.diary])), isoDay(Date.now())!), ask = dryPrompt(r)
+  const items = cs.map((c) => c.base!), r = await judged(s, contextOf(s, rec.id), items, Object.fromEntries(recs.map((x) => [x.id, x.diary])), isoDay(Date.now())!), ask = dryPrompt(r)
   r.outcomes.forEach((o, i) => { if (o.kind !== 'set_here' && o.block !== 'older') own.set(cs[i]!.id, { at: drivenAt(rec), o, why: o.block === 'no_record' ? `Nothing is noted of the conditions for ${o.detail}.` : sentence(o).replace(/^.*? — (?=.)/, '').replace(/^can't say[:.] /, '').replace(/^./, (x) => x.toUpperCase()) }) })
   return { own, dry: ask && own.size ? { ids: r.unrecorded.map(([id]) => id), ask: ask[0], does: ask[1] } : null }
 }

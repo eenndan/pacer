@@ -1,10 +1,11 @@
 // WEB-210: the corners a driver is working on, kept per track in this browser (studio/focus.json, LibraryController.focus_add, focus_replace,
 // pre_promote_focus). The rules and the words are analysis/focus.ts's. They are kept on the track's card for the next session (WEB-282, card.ts).
 
-import { covered, contextOf, isoDay, itemsOf, MAX_ITEMS, refusal, samples, todayIds, verdict, type Ctx, type Item, type Report } from '../analysis/focus'
+import { covered, contextOf, isoDay, itemsOf, MAX_ITEMS, refusal, todayIds, type Ctx, type Item, type Report } from '../analysis/focus'
 import { tidy } from '../analysis/diary'
 import type { Session } from '../contracts'
 import { store } from '../app/store'
+import { judged } from '../compare/sameEdges'
 import { onKept } from '../community/store'
 import { card, cardId, CARDS, edit as keep, newCorner, type Corner } from './card'
 import { change, getAll } from './db'
@@ -34,7 +35,7 @@ export async function look(s: Session): Promise<Look | null> {
   const w = await who(s)
   if (!w) return null
   const all = (await card(idOf(s.track.name!)))?.corners ?? [], items = based(all)
-  return { ctx: w.ctx, items, loose: all.length - items.length, report: verdict(items, w.ctx, samples(s, items.map((i) => [i.enter, i.exit])), Object.fromEntries(w.all.map((r) => [r.id, r.diary])), isoDay(Date.now())!, !store.get().demo) }
+  return { ctx: w.ctx, items, loose: all.length - items.length, report: await judged(s, w.ctx, items, Object.fromEntries(w.all.map((r) => [r.id, r.diary])), isoDay(Date.now())!, !store.get().demo) }
 }
 
 /** The list as `next` makes it, in one step with the reading of it; what it answers instead of a list is why not. `loose`: the places taken by others. */

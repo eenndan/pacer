@@ -492,6 +492,44 @@ const WALKS = {
     await page.reload()
     await on('heading', 'C3').waitFor()
   },
+  // WEB-320: the corners of a card on a later recording are timed between the edges they were picked with: the same laps a week later have not changed. With
+  // the first recording not kept whole there is no figure, and the card says why.
+  'card-later-recording': async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { delete window.showOpenFilePicker })
+    await go('#/analyse')
+    const pick = page.waitForEvent('filechooser')
+    await page.evaluate(() => dispatchEvent(new Event('pacer:add')))
+    await (await pick).setFiles(RECORDING)
+    await page.locator('dialog.debrief').getByRole('button', { name: 'Check it' }).click({ timeout: 40_000 })
+    await on('group', 'Is this the start line?').getByRole('button', { name: 'Yes' }).click()
+    await on('textbox', 'Track name').fill('Harbour Loop')
+    await on('button', 'Save').click()
+    await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor()
+    await on('tab', 'Coaching').click()
+    await on('button', /^Add C\d+ to your focus corners/).first().click()
+    await on('button', /it is a focus corner|is a focus corner/).first().waitFor()
+    const store = (gone) => page.evaluate((gone) => new Promise((ok, no) => { const q = indexedDB.open('pacer'); q.onerror = no; q.onsuccess = () => {
+      const t = q.result.transaction(['sessions', 'cache'], 'readwrite'), rs = t.objectStore('sessions'), cs = t.objectStore('cache'), week = 7 * 864e5, all = rs.getAll()
+      all.onsuccess = () => { const r = all.result.find((x) => x.id !== 'later'), c = cs.get(r.id); c.onsuccess = () => {
+        if (gone) { cs.delete(r.id); rs.put({ ...r, cached: false }); return }
+        const s = c.result.session, wall = s.stats.report.wall + week, diary = { conditions: 'dry' }
+        rs.put({ ...r, diary })
+        s.stats.report.wall = wall
+        rs.put({ ...r, id: 'later', wall, date: r.date + week, lib: undefined, diary }); cs.put({ ...c.result, id: 'later', session: s })
+      } }
+      t.oncomplete = () => { q.result.close(); ok() }; t.onerror = no
+    } }), gone)
+    step('a week later')
+    await store(false)
+    await go('#/card')
+    await page.reload()
+    await page.getByText(/^Since then, /).waitFor()
+    await page.getByText('No change', { exact: true }).waitFor()
+    step('the first one is not kept whole')
+    await store(true)
+    await page.reload()
+    await page.getByText(/isn't kept whole in this browser any more/).waitFor()
+  },
   // A tablet, upright and on its side (WEB-272): one line of controls, a loss under the pictures plays in them, nothing hangs over the edge.
   'compare-tablet': { as: { viewport: { width: 768, height: 1024 }, hasTouch: true }, walk: async ({ page, go, on, step }) => {
     for (const [width, height] of [[768, 1024], [1024, 768]]) {

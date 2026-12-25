@@ -395,3 +395,21 @@ Of the synthetic drivers' own passes, which differ by some 0.05 s from lap to la
 **One real recording (WEB-315).** Of 328 passes, 6 got the line; every one said "usually quicker", none "usually slower", all on 4 of the slowest laps of 41. Simple gates on the raw fixes gave the same sign wherever they could be read. One recording: no rule was changed on it.
 
 **Not covered.** Beyond that one recording, noise and drivers are synthetic. A driver who sends only their best laps has only those counted, so the line gives the number of laps. It says nothing of why, nor what the next lap will do (refused §3, §8).
+
+### 9.6 A corner in one session beside the same corner in another (WEB-320)
+
+**The fault.** The next-session card and the focus corners keep a corner as shares of the best lap it was picked on. A later session was timed between the same shares of *its* best lap (as the desktop does). Two best laps are not equally long place for place, so the edges lay metres off, and time was told as gained or lost that nobody gained or lost.
+
+**Now** (`sameEdges.ts`): the earlier best lap is laid on today's by place, as two laps in Compare, and today's laps are timed between the edges found there. The figure of the earlier session stays what it was. Nothing new is stored, so older cards are measured this way too, while the earlier recording is kept whole. No figure, and a reason, where: that recording is gone or was timed anew, the laps do not lie on one another, the start line is more than 10 m away, or an edge has no match.
+
+**Measured** (`npm run check -- truth`; 3 tracks, 3 receivers, 108 pairs of sessions of synthetic drivers, 627 corners; the change of the usual pass, shown less true, ms):
+
+| edges | half under | 90 % under | worst | changes told | the wrong way |
+|---|---|---|---|---|---|
+| the same shares of two best laps (before) | 59 | 194 | 443 | 308 | 77 |
+| the same edges (now) | 29 | 78 | 185 | 295 | 4 |
+| the corners each session finds, by number (never used) | 418 | 1,765 | 6,686 | | |
+
+5 of the 627 have no figure now.
+
+**Not covered.** Synthetic drivers and noise only. The step under which nothing is told is still the desktop's 0.07 s and half the corner's spread; what is left of the error is at times more than that.

@@ -157,7 +157,9 @@ export function todayIds(items: readonly Item[], x: Ctx): Item[] {
 export const covered = (items: readonly Item[], corners: Ctx['corners']): Set<number> => new Set(items.flatMap((i) => cornersOver(i, corners) ?? [i.cid]))
 
 // ---- the verdict --------------------------------------------------------------------------------------------------------
-export type Block = '' | 'track' | 'older' | 'unverified' | 'degraded' | 'geometry' | 'layout' | 'no_record' | 'conditions' | 'few_laps'
+export type Block = '' | 'track' | 'older' | 'unverified' | 'degraded' | 'geometry' | 'layout' | 'no_record' | 'conditions' | 'few_laps' | 'place'
+/** Why a stretch has no place on this session's laps (compare/sameEdges.ts, WEB-320; not the desktop's, which takes the same share of the lap). */
+export type Unplaced = '' | 'gone' | 'recut' | 'track' | 'line' | 'corner'
 export interface Outcome {
   item: Item; kind: 'improved' | 'slower' | 'unchanged' | 'no_verdict' | 'set_here'; now: Sample | null
   /** now − then, seconds; null whenever there is no verdict. */
@@ -227,13 +229,15 @@ const thisHeat = (i: Item, x: Ctx): boolean => {
   const a = dayOf(i.date), b = dayOf(x.date)
   return !(a && b && a !== b) && !!x.track && x.listTrack === x.track && !(i.rotation && x.rotation && i.rotation !== x.rotation) && i.startMs > 0 && x.startMs > 0 && Math.abs(i.startMs - x.startMs) <= SAME_HEAT_MS
 }
-/** focus.verdict. `today`: the calendar day (YYYY-MM-DD) the lines call today. */
-export function verdict(items: readonly Item[], x: Ctx, now: readonly (Sample | null)[], records: Records, today: string, kept = true): Report {
+/** focus.verdict. `today`: the calendar day (YYYY-MM-DD) the lines call today. `lost`: of each item, why it could not be measured between the same edges. */
+export function verdict(items: readonly Item[], x: Ctx, now: readonly (Sample | null)[], records: Records, today: string, kept = true, lost: readonly Unplaced[] = []): Report {
   const day = named(x.date, today, THIS), mine = records[x.fp], waits = new Map<string, string>(), dates = new Map<string, string | null>([[x.fp, x.date]])
   const outcomes = items.map((item, k): Outcome => {
     const s = now[k] ?? null, o: Outcome = { item, kind: 'no_verdict', now: s, delta: null, block: '', detail: '', karts: null, sameDay: false, day, then: '', today: null, label: '' }
     if ((item.fp && item.fp === x.fp) || thisHeat(item, x)) return { ...o, kind: 'set_here' }
     const then = records[item.fp], [block, detail] = blocker(item, x, then, mine, today)
+    // Of a start line that moved, today's corners are other shares of the lap: that is why they do not agree.
+    if (lost[k] && (!block || (block === 'layout' && lost[k] === 'line'))) return { ...o, block: 'place', detail: lost[k] }
     if (block) {
       if (block === 'no_record' && item.fp && !then && !waits.has(item.fp)) { waits.set(item.fp, named(item.date, today)); if (!dates.has(item.fp)) dates.set(item.fp, item.date) }
       return { ...o, block, detail, sameDay: block === 'no_record' && !!sameDay(item, x, today) }
@@ -256,7 +260,10 @@ const BLOCKED: Partial<Record<Block, string>> = {
   degraded: "one of the two sessions has ESTIMATED timing, so the clock itself isn't solid enough to difference",
   geometry: 'the two laps measure different lengths', layout: 'the layout looks different today', no_record: 'no session record for',
   conditions: "the two sessions weren't alike", few_laps: 'too few clean laps through it today',
+  place: "it can't be measured between the same two places",
 }
+const PLACE: Record<string, string> = { gone: "the earlier recording isn't kept whole in this browser any more; open it once more", recut: 'the earlier recording has been timed anew since; pick again from it',
+  track: "today's laps don't lie on the earlier one", line: 'the start line is in another place today', corner: "where it began and ended then isn't found on today's best lap" }
 const ONE = { other_way: 'the corner there today turns the other way', no_corner: 'no corner was picked out there today', reversed: "today's laps run the other way round" } as Record<string, string>
 const ALL = { other_way: 'the corners there today turn the other way', no_corner: 'no corners were picked out there today', reversed: "today's laps run the other way round" } as Record<string, string>
 const noRecord = (detail: string, same: boolean, n = 2): string =>
@@ -273,6 +280,7 @@ export function sentence(o: Outcome, kept = true): string {
     case 'conditions': return `${c} — can't say: ${o.detail}.`
     case 'few_laps': return said(`${c} — can't say: ${o.detail} through it today.`, o.day)
     case 'layout': return `${c} — can't say: ${said(ONE[o.detail]!, o.day)} — a different layout?`
+    case 'place': return `${c} — can't say: ${said(PLACE[o.detail]!, o.day)}.`
     default: return `${c} — can't say: ${said(BLOCKED[o.block] ?? 'not comparable', o.day)}${o.block === 'geometry' && o.detail ? ` (${o.detail})` : ''}.`
   }
   const s = o.now!, d = Math.abs(o.delta!), step = o.kind === 'unchanged' && d >= SPREAD_MARGIN * spreadOf(o)
@@ -310,7 +318,8 @@ export function reportLines(r: Report, how = 'File ▸ Session record… writes 
     }
     if (a.block === 'conditions') return [`${who} — can't say: ${a.detail}.`]
     if (a.block === 'layout') return [`${who} — can't say: ${one((o) => o.detail) ? said(ALL[a.detail]!, r.day) : mixedLayout(new Set(v.map((o) => o.detail)), r.day)} — a different layout of the track?`]
-    return [`${who} — can't say: ${said(BLOCKED[a.block] ?? 'not comparable', r.day)}.`]
+    if (a.block === 'place' && !one((o) => o.detail)) return v.map((o) => sentence(o, r.kept))
+    return [`${who} — can't say: ${said((a.block === 'place' ? PLACE[a.detail] : BLOCKED[a.block]) ?? 'not comparable', r.day)}.`]
   }
   if (v.length > 1 && one((o) => o.kind) && a.kind === 'set_here') {
     const t = (o: Outcome): string => `${pyFixed(o.item.median, 2)} s`, measured = one((o) => count(o.item)) ? `${v.map(t).join(', ')} over ${count(a.item)}` : v.map((o) => `${t(o)} over ${count(o.item)}`).join(', ')

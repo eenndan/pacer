@@ -17,7 +17,7 @@ import OwnProgress from './OwnRecordings'
 import { Empty } from '../kit/controls'
 import { hasRecordings } from './hasRecordings'
 import { shareALap } from './shareALap'
-import { type Climb, bestThen, climbOf, partsBetween } from './strive'
+import { type Climb, bestThen, climbOf, lapAlone, partsBetween } from './strive'
 import { Canvas, Failed, day, plural, useAsync } from './ui'
 
 const FIRST = 4, ROWS = 40, L = 66 * TEXT, R = 12, T = 14 * TEXT, B = 26 * TEXT
@@ -102,7 +102,8 @@ function Between(props: { t: TrackProgress; c: Climb }) {
   const { t, c } = props
   const parts = useAsync(async () => {
     const [a, b, page] = await Promise.all([api.telemetry(c.best.id), api.telemetry(c.first.id), api.track(t.track.id)])
-    return partsBetween((await askCorners({ a, b, outline: page.track.outline })).compared!)
+    const { compared, b: laid } = await askCorners({ a, b, outline: page.track.outline })
+    return partsBetween(laid!.real ? compared! : lapAlone(compared!))
   }, [c.best.id, c.first.id], 'still')
   const most = Math.max(1, ...(parts.data ?? []).map((p) => Math.abs(p.ms)))
   const row = (name: string, ms: number, bar: boolean) => (
