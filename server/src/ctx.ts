@@ -25,13 +25,16 @@ export class Ctx {
   constructor(readonly env: Env, readonly me: Me | null, readonly req: Request, private readonly exec: Pick<ExecutionContext, 'waitUntil'>, readonly session: string | null = null) {}
   /** The reader's id; '' signed out, which is nobody's. */
   get who(): string { return this.me?.id ?? '' }
+  /** What each statement read, wrote and took, with how it begins (never what was asked with); on a developer's machine alone (index.ts, scripts/cost.mjs). */
+  readonly cost: [read: number, wrote: number, ms: number, text: string][] = []
   private at = (q: Sql): D1PreparedStatement => this.env.DB.prepare(q.text).bind(...q.args)
-  async all<T>(q: Sql): Promise<T[]> { return (await this.at(q).all<T>()).results }
+  private took<R extends D1Result>(q: Sql, r: R): R { if (this.env.STAGE === 'local') this.cost.push([r.meta.rows_read, r.meta.rows_written, r.meta.duration, q.text]); return r }
+  async all<T>(q: Sql): Promise<T[]> { return this.took(q, await this.at(q).all<T>()).results }
   async one<T>(q: Sql): Promise<T | null> { return (await this.all<T>(q))[0] ?? null }
   /** Rows changed. */
-  async run(q: Sql): Promise<number> { return (await this.at(q).run()).meta.changes }
+  async run(q: Sql): Promise<number> { return this.took(q, await this.at(q).run()).meta.changes }
   /** All or nothing, in this order: whatever belongs together goes through here. Answers with the rows changed by each. */
-  async batch(qs: readonly Sql[]): Promise<number[]> { return qs.length ? (await this.env.DB.batch(qs.map(this.at))).map((r) => r.meta.changes) : [] }
+  async batch(qs: readonly Sql[]): Promise<number[]> { return qs.length ? (await this.env.DB.batch(qs.map(this.at))).map((r, i) => this.took(qs[i]!, r).meta.changes) : [] }
   /** After the answer is out. What fails there is logged. */
   later(p: Promise<unknown>): void { this.exec.waitUntil(p.catch((e) => console.error(JSON.stringify({ at: 'later', ...told(e) })))) }
 }

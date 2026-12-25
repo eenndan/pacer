@@ -12,6 +12,9 @@ import * as library from '../../src/social/libraryWork'
 import { getAll, write } from '../../src/store/db'
 import * as pbs from '../../src/store/pbs'
 import * as sessions from '../../src/store/sessions'
+import { api as online } from '../../online/api'
+import { again } from '../../online/live'
+import { ask as askServer } from '../../online/wire'
 import { httpApi } from '../reference/httpApi'
 import { PATH, inPlace, pack, placed, unpack } from '../reference/wire'
 import { draftOf, lapsOf } from './suite'
@@ -27,6 +30,8 @@ export interface Target {
   othersReact?(): Promise<void>
   /** A lap they beat one of mine with is made up for it, and goes when mine does (reactions.ts). Not of a target whose others are people. */
   answersGo?: true
+  /** A file is opened for somebody who is signed in: the copy is kept on the server, and has to be someone's. */
+  needsAccount?: true
   /** The names of the files storage holds for a lap. */
   filesOf?(postId: string): Promise<string[]>
   /** Puts in storage what the first version wrote of a lap like `like`, a comment, a like and a follow (of the
@@ -186,6 +191,18 @@ const overJson = (target: Target): Target => {
   return { ...target, clip: async (_, bytes) => new Blob([bytes], { type: 'video/mp4' }), open: () => far(target.open()), ...(target.as ? { as: (handle: string) => far(target.as!(handle)) } : {}) }
 }
 
+/** Where nobody is made up: they come and do it, each a client of their own. */
+async function peopleReact(client: (as?: string) => SocialApi): Promise<void> {
+  const laps = await lapsOf(client()), me = (await client().me())!, others = [...new Map(laps.filter((p) => p.author.id !== me.id).map((p) => [p.author.id, p.author])).values()].map((u) => client(u.handle))
+  for (const [i, p] of laps.filter((q) => q.author.id === me.id).reverse().entries()) {
+    const who = (k: number) => others[(i + k) % others.length]!
+    for (const k of [0, 1, 2]) await who(k).like(p.id)
+    await who(3).comment(p.id, `Tidy lap, number ${i}.`)
+    await who(4).follow(me.handle)
+    if (p.honour?.kind === 'record' && p.honour.stands) await who(5).share(await draftOf(client(), p, Math.round(p.lapTimeS * 996) / 1000))
+  }
+}
+
 /** The reference server over HTTP (WEB-146), one for each case, started with --test. What the hooks ask of it goes one after the other,
  *  and before the next call of any client. The other stores of this browser (`own`) and what older builds wrote in it are no server's. */
 const reference = (): Target => {
@@ -197,17 +214,7 @@ const reference = (): Target => {
     open: () => client(),
     as: client,
     clip: async (_, bytes) => new Blob([bytes], { type: 'video/mp4' }),
-    // Nobody is made up here: they come and do it, each a client of their own.
-    async othersReact() {
-      const laps = await lapsOf(client()), me = (await client().me())!, others = [...new Map(laps.filter((p) => p.author.id !== me.id).map((p) => [p.author.id, p.author])).values()].map((u) => client(u.handle))
-      for (const [i, p] of laps.filter((q) => q.author.id === me.id).reverse().entries()) {
-        const who = (k: number) => others[(i + k) % others.length]!
-        for (const k of [0, 1, 2]) await who(k).like(p.id)
-        await who(3).comment(p.id, `Tidy lap, number ${i}.`)
-        await who(4).follow(me.handle)
-        if (p.honour?.kind === 'record' && p.honour.stands) await who(5).share(await draftOf(client(), p, Math.round(p.lapTimeS * 996) / 1000))
-      }
-    },
+    othersReact: () => peopleReact(client),
     later(ms) {
       const now = Date.now
       Date.now = () => now() + ms
@@ -232,8 +239,70 @@ const reference = (): Target => {
   }
 }
 
+/** The backend (SRV-13, server/), one for each case, asked through the online build's own client (online/api.ts). It is started as server/scripts/contract.ts,
+ *  which has the hooks, and keeps the cookies of the others (`?jar=`): a page has one. Who signs in does it by name, as a developer may (`more/account/local`). */
+const server = (): Target => {
+  let handle_ = 'you_there'   // what I am called now: signed out, it is how I come back
+  let before: Promise<unknown> = Promise.resolve(), begun: Promise<unknown> | null = null
+  const hook = (name: string, a: object = {}): Promise<any> => {
+    const p = before.then(async () => ((await (await fetch(`/api/test/${name}`, { method: 'POST', body: JSON.stringify(a) })).json()) as { value: unknown }).value)
+    before = p.catch(() => {})
+    return p
+  }
+  const local = (jar = '', handle = handle_): Promise<unknown> => askServer(`more/account/local${jar}`, [handle])
+  type Any = (...a: unknown[]) => Promise<unknown>
+  const each = (f: (name: keyof SocialApi) => Any): SocialApi => new Proxy({} as SocialApi, { get: (_, name) => (typeof name === 'string' && name !== 'then' ? async (...args: unknown[]) => { await before; return f(name as keyof SocialApi)(...args) } : undefined) })
+  const mine = each((name) => async (...args) => {
+    await (begun ??= local().then(again))
+    // The page would begin anew here (online/api.ts `clean`), and the case with it.
+    if (name === 'signOut') { await askServer('social/signOut'); return }
+    // The page's own puts a video on its way and answers before it is there (online/send.ts): what the server says to it is asked here.
+    if (name === 'setMedia') return askServer('social/setMedia', args)
+    if (name === 'signIn' && !(await online.me())) await local()
+    const v = await (online[name] as Any)(...args)
+    if (name === 'signIn' || name === 'updateMe') handle_ = (v as { handle: string }).handle
+    return v
+  })
+  const others = new Map<string, { api: SocialApi; there: Promise<unknown> | null }>()
+  const other = (handle: string): SocialApi => {
+    const had = others.get(handle)
+    if (had) return had.api
+    const jar = `?jar=${handle}`, answer = async (r: Response): Promise<any> => { const a = await r.json() as { value: unknown; error?: { code: SocialErrorCode; message: string } }; if (a.error) throw new SocialError(a.error.code, a.error.message); return a.value }
+    const sent = async (v: unknown): Promise<unknown> => (v instanceof Blob ? { $blob: (await answer(await fetch(`/api/blob${jar}`, { method: 'PUT', body: v }))).key } : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(await Promise.all(Object.entries(v).map(async ([k, x]) => [k, await sent(x)]))) : v)
+    const it = { there: null as Promise<unknown> | null, api: each((name) => async (...args) => {
+      await (it.there ??= local(jar, handle))
+      const v = await askServer(`social/${name}${jar}`, await Promise.all(args.map(sent)))
+      if (name !== 'exportPost') return v
+      const files = v as { lap: unknown; clip?: string; poster?: string }, file = async (url?: string) => (url ? (await fetch(`${url}${jar}`)).blob() : undefined)
+      return { lap: files.lap, ...(files.clip ? { clip: await file(files.clip) } : {}), ...(files.poster ? { poster: await file(files.poster) } : {}) }
+    }) }
+    others.set(handle, it)
+    return it.api
+  }
+  return {
+    open() {
+      // Somebody signed out who does something is asked to sign in first (online/wire.ts), if they ever touched the page; here nobody is there to answer.
+      Object.defineProperty(navigator, 'userActivation', { value: { hasBeenActive: false }, configurable: true })
+      return mine
+    },
+    as: other,
+    needsAccount: true,
+    clip: async (_, bytes) => new Blob([bytes], { type: 'video/mp4' }),
+    othersReact: () => peopleReact((as) => (as ? other(as) : mine)),
+    later(ms) {
+      const now = Date.now
+      Date.now = () => now() + ms
+      void hook('later', { ms })
+    },
+    filesOf: (id) => hook('files', { id }),
+    holds: (text) => hook('holds', { text }),
+    breakStorage: () => void hook('break'),
+  }
+}
+
 export const targets: Record<string, Target> = {
   local,
   'local-over-json': overJson(local),
   reference: reference(),
+  server: server(),
 }

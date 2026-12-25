@@ -2,6 +2,7 @@
 // when it is asked; nothing of a result is kept. That a club nobody is in is gone, the store sees to itself (migration 0007).
 import { LEVEL_S } from '../../../web/src/compare/types'
 import {
+  type ActivityItem,
   ABOUT_MAX, CHALLENGE_MAX_MS, CHALLENGE_MIN_MS, CLUB_NAME_MAX, CONDITIONS, ENDING_MS, KEY_RE, SocialError, TITLE_MAX, VEHICLE_CLASSES,
   type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type ChallengeState, type Club, type ClubDraft, type ClubPage, type Conditions, type VehicleClass,
 } from '../../../web/src/social/contracts'
@@ -321,6 +322,13 @@ async function whereAt(c: Ctx, x: Record<string, unknown>): Promise<{ track: str
 
 export const more = {
   clubs: {
+    /** The first few of each of these clubs, by its id: what a list of clubs shows of them. */
+    faces: async (c, ids: unknown) => {
+      if (!Array.isArray(ids) || ids.length > 300 || !ids.every((x) => typeof x === 'string' && x.length <= 120)) throw no('That could not be read.')
+      const rows = await c.all<{ id: string; them: string }>(sql`SELECT k.id, (SELECT json_group_array(user_id) FROM (SELECT m.user_id FROM club_members m WHERE ${known(c, of('k.id'))} ORDER BY m.joined_at, m.user_id LIMIT 5)) AS them FROM clubs k WHERE k.id IN ${list(ids as string[])} AND ${seesClub(c)}`)
+      const all = rows.map((r) => ({ id: r.id, them: JSON.parse(r.them) as string[] })), people = await peopleOf(c, all.flatMap((r) => r.them))
+      return Object.fromEntries(all.map((r) => [r.id, r.them.flatMap((id) => people.get(id) ?? [])]))
+    },
     days: (c, id: unknown) => thingsOf(c, id, 'day', byKnown(c), 200),
     planDay: async (c, id: unknown, x: unknown) => {
       const k = await mayWrite(c, id), d = fields<{ day: 1; title: 1 }>(x), m = typeof d.day === 'string' && d.day.length < 300 ? meetOf(d.day) : null, title = plainText(typeof d.title === 'string' ? d.title.slice(0, 400) : '').slice(0, 80).trim()
@@ -363,9 +371,15 @@ export async function groupAt(c: Ctx, kind: 'club' | 'challenge', id: unknown): 
 }
 /** For Activity: of the challenges in the reader's news ('ending', 'ended', 'passed': data.challenge) those that are theirs to hear of, with where they stand now.
  *  One that is not in the answer says nothing: it is gone or hidden, or the reader has no lap in it any more. */
-export async function standingsIn(c: Ctx, ids: Iterable<string>): Promise<Map<string, { title: string; rank: number; of: number; lapId: string }>> {
+export async function standingsIn(c: Ctx, ids: Iterable<string>): Promise<Map<string, { title: string; rank: number; of: number; lap: NonNullable<ActivityItem['lap']> }>> {
   const rows = await rowsOf(c, and(sql`x.id IN ${list(new Set(ids))}`, keptIn(c))), at = await places(c, rows.map((r) => r.id), sql`author_id = ${c.who}`, c.now)
-  return new Map(at.map((p) => [p.cid, { title: rows.find((r) => r.id === p.cid)!.title, rank: p.rank, of: p.of, lapId: p.id }]))
+  return new Map(at.map((p) => { const r = rows.find((x) => x.id === p.cid)!; return [p.cid, { title: r.title, rank: p.rank, of: p.of, lap: { id: p.id, trackName: r.t_name, vehicleClass: r.vehicle_class as VehicleClass, lapTimeS: p.lap_time_s } }] }))
+}
+
+/** Of these pairs of a challenge and a lap, those where the lap counts now, as `<challenge> <lap>`: whoever left the club has passed nobody in its challenge. */
+export async function countedIn(c: Ctx, pairs: readonly (readonly [string, string])[]): Promise<Set<string>> {
+  if (!pairs.length) return new Set()
+  return new Set((await c.all<{ k: string }>(sql`SELECT x.id || ' ' || l.id AS k FROM json_each(${JSON.stringify(pairs)}) j CROSS JOIN challenges x ON x.id = j.value ->> 0 CROSS JOIN laps l ON l.id = j.value ->> 1 WHERE ${counts('l', c.now)}`)).map((r) => r.k))
 }
 
 /** After a lap came, went, was opened or changed (moved.ts), in that batch: tells each driver whose best in a running challenge it gets ahead of, by the laps there

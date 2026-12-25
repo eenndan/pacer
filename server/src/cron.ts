@@ -1,4 +1,5 @@
 // Every quarter of an hour: what is over is taken away, and what falls due is told. Each step alone: one that fails holds up no other.
+import { UNDO_S } from '../../web/src/social/contracts'
 import { Ctx, type Env } from './ctx'
 import { due } from './domains'
 import { tell } from './live'
@@ -9,7 +10,7 @@ export async function clean(env: Env, exec: Pick<ExecutionContext, 'waitUntil'>)
   const c = new Ctx(env, null, new Request('https://cron.invalid/'), exec), at = c.now
   const steps: [string, () => Promise<unknown>][] = [
     ['short lived', () => c.batch([sql`DELETE FROM sessions WHERE ends_at < ${at}`, sql`DELETE FROM codes WHERE ends_at < ${at - 864e5}`, sql`DELETE FROM limits WHERE ends_at < ${at}`, sql`DELETE FROM news WHERE at < ${at - 180 * 864e5}`])],
-    ['deleted', () => c.batch([sql`DELETE FROM comments WHERE gone_at < ${at - 3e5}`, sql`DELETE FROM reviews WHERE gone_at < ${at - 3e5}`])],
+    ['deleted', () => c.batch([sql`DELETE FROM comments WHERE gone_at < ${at - UNDO_S * 1000}`, sql`DELETE FROM reviews WHERE gone_at < ${at - 3e5}`])],
     ['files', async () => {
       const dead = await c.all<{ key: string }>(sql`SELECT key FROM blobs WHERE used_by IS NULL AND at < ${at - 36e5} LIMIT 500`)
       if (!dead.length) return

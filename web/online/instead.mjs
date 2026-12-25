@@ -36,6 +36,17 @@ export const WORDS = [
   ['social/OwnRecordings.tsx', 'In this browser alone: nobody sees them until you share a lap', 'On this device alone: nobody sees them until you share a lap'],
   ['social/OwnRecordings.tsx', 'In your recordings, in this browser alone', 'In your recordings, on this device alone'],
   ['app/Marks.tsx', `Yours stay in ${HERE}: a shared lap never carries them.`, 'Yours stay on this device: a shared lap never carries them.'],
+  // ---- what a list asks once and not a card each (gather.ts)
+  ['social/ChallengeList.tsx', 'api.club(props.club.id).then((c) => on && set(c.people)', 'facesOf(props.club.id).then((p) => on && set(p)'],
+  ['social/ChallengeList.tsx', "import { useArt } from '../boards/lines'", "import { useArt } from '../boards/lines'\nimport { facesOf } from '../../online/gather'"],
+  // Somebody who has been to many tracks: the eight they were on last, not a leaderboard each.
+  ['compare/CompareStart.tsx', 'const mine = flat(await Promise.all(pages.map(async (t): Promise<Pair | null> => {', 'const last8 = new Set((await Promise.all(pages.map((t) => api.myLaps(t.track.id, { limit: 1 }).catch(() => [])))).flat().sort((a, b) => b.createdAt - a.createdAt).slice(0, 8).map((p) => p.track.id))\n  const mine = flat(await Promise.all(pages.filter((t) => last8.has(t.track.id)).map(async (t): Promise<Pair | null> => {'],
+  // The laps of the records come with their cards, as those come near.
+  ['boards/RecordsTab.tsx', "import { useArt } from './lines'", "import { useArt } from './lines'\nimport { ownBests } from '../../online/gather'\nimport { useNear } from '../../online/near'"],
+  ['boards/RecordsTab.tsx', 'for (const t of book) for (const p of (await api.myLaps(t.track.id, { ranked: true })).reverse()) mine.set(`${t.track.id} ${p.vehicleClass}`, p.id)', 'for (const p of await ownBests()) mine.set(`${p.track} ${p.vehicleClass}`, p.id)'],
+  ['boards/RecordsTab.tsx', 'posts: await lapsOf(book.flatMap((t) => t.classes.map((r) => r.lap.id)))', 'posts: new Map<string, LapPost>()'],
+  ['boards/RecordsTab.tsx', '{ of: { track }, r, me, post, lead } = props', '{ of: { track }, r, me, lead } = props, [box, post] = useNear(r.lap.id)'],
+  ['boards/RecordsTab.tsx', "<li class={`rcd ${lead ? 'lead' : ''}`} data-theme", "<li ref={box} class={`rcd ${lead ? 'lead' : ''}`} data-theme"],
   // ---- there are only people here
   ['social/Explore.tsx', '<p class="ex-note"><span class="k-chip tag">Sample drivers</span></p>', ''],
   ['social/Search.tsx', 'Suggested for you <span class="k-chip tag">Sample drivers</span>', 'Suggested for you'],

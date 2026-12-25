@@ -66,9 +66,23 @@ export async function ask<T>(path: string, args: readonly unknown[] = []): Promi
     return done
   }
 }
+/** What was asked and is not answered yet: a page's parts ask the same at the same moment, and it is one question. Not across a write. */
+const going = new Map<string, Promise<string | null>>()
+const isRead = (path: string): boolean => { const [kind = '', a = '', b] = path.split('/'); return (b === undefined ? ALL[kind]?.['']?.[a] : ALL[kind]?.[a]?.[b]) === 'reads' }
+async function send(path: string, body: string): Promise<Answer | null> {
+  const read = isRead(path), key = `${path} ${body}`
+  let is = read ? going.get(key) : undefined
+  if (!is) {
+    is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json' } }).then((r) => r.text()).catch(() => null)
+    if (read) { going.set(key, is); void is.then(() => { if (going.get(key) === is) going.delete(key) }) } else { going.clear(); void is.then(() => going.clear()) }
+  }
+  const text = await is
+  // Each has its own: a page may change what it was given.
+  try { return text === null ? null : JSON.parse(text) as Answer } catch { return null }
+}
 async function once<T>(path: string, args: readonly unknown[]): Promise<T> {
   const body = JSON.stringify(Object.fromEntries((await Promise.all(args.map(packed))).flatMap((v, i) => (v === undefined ? [] : [[i, v]])))), by = who()
-  const a = await fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json' } }).then((r) => r.json() as Promise<Answer>, () => null).catch(() => null)
+  const a = await send(path, body)
   if (!a) { const was = await last(path, body); if (was) { reached(false); return was.v as T } }
   const v = told(a) as T
   // Three answers say who reads; signing out is api.ts `clean`.
