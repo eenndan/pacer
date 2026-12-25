@@ -35,7 +35,9 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   const v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(c, ...(await argsOf(c, c.req)))
   if (v instanceof Response) return v   // an answer too long to be held at once (account/leave.ts)
   if (c.told.size) tell(c, c.told, { names: ['activity'] })
-  return v instanceof WithCookie ? json({ value: v.value }, 200, { 'Set-Cookie': v.cookie }) : json({ value: v })
+  // For scripts/cost.mjs: what each statement cost. There is none but on a developer's machine (ctx.ts).
+  const cost: Record<string, string> = c.cost.length ? { 'X-Cost': JSON.stringify(c.cost.slice(0, 60).map(([r, w, t, q]) => [r, w, t, q.replace(/[^ -~]+/g, ' ').slice(0, 90)])) } : {}
+  return v instanceof WithCookie ? json({ value: v.value }, 200, { ...cost, 'Set-Cookie': v.cookie }) : json({ value: v }, 200, cost)
 }
 
 export default {
