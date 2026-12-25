@@ -4,6 +4,7 @@
 import { SocialError, type Conditions, type LapPost, type VehicleClass } from '../../social/contracts'
 import { gainLevel, isLevel, lapLevel, levelFor } from '../../compare/level'
 import { driven, ranked } from '../../social/maths'
+import { isLater, readKept } from '../../social/sampleEpoch'
 import { rng } from '../../social/synthetic'
 import { lapsOf, lost, mayReach, reader, signedIn, visible, type Reader } from '../reader'
 import { collection, newId, touch } from '../store'
@@ -158,7 +159,7 @@ function between(r: Reader, w: number, now: number): KeptDuel[] {
 function withMe(r: Reader, now: number): KeptDuel[] {
   if (!r.me) return []
   const half = Math.floor((now - 9 * 3600e3) / (WEEK / 2)), at = half * (WEEK / 2) + 9 * 3600e3, d = rng(97 + 31 * half), out: KeptDuel[] = [], met = new Set<string>()
-  const mine = r.posts.filter((p) => p.author.id === r.id && ranked(p)).sort(quickest), bests = r.posts.filter((p) => ranked(p) && r.sample(p.author.id) && p.author.id !== r.id).sort(quickest)
+  const mine = r.posts.filter((p) => p.author.id === r.id && ranked(p)).sort(quickest), bests = r.posts.filter((p) => ranked(p) && r.sample(p.author.id) && p.author.id !== r.id && !(isLater(p.id) && p.createdAt >= at)).sort(quickest)   // as this half week began: who asks stays who asked
   const add = (kind: string, p: LapPost, format: DuelFormat, more: Partial<KeptDuel> & Pick<KeptDuel, 'askedAt'>): void => {
     met.add(p.author.id)
     out.push({ id: `dm-${half}-${kind}`, by: p.author.id, to: r.id, trackId: p.track.id, vehicleClass: p.vehicleClass, format, days: 7, ...more })
@@ -182,7 +183,8 @@ function withMe(r: Reader, now: number): KeptDuel[] {
   if (second && !met.has(second.author.id)) add('askb', second, near.length ? 'corners' : 'best', { askedAt: at - 5 * 3600e3, days: 3 })
   return out
 }
-const seeds = (r: Reader, now: number): KeptDuel[] => { const w = weekOf(now); return [...withMe(r, now), ...[w, w - 1, w - 2].flatMap((v) => between(r, v, now))] }
+/** Those between sample drivers: of this week and the two before, and further back to where this browser's days began, so that none seen here goes (WEB-331). */
+const seeds = (r: Reader, now: number): KeptDuel[] => { const w = weekOf(now), back = Math.min(8, Math.max(0, w - weekOf(readKept()?.from ?? now))); return [...withMe(r, now), ...Array.from({ length: 3 + back }, (_, i) => between(r, w - i, now)).flat()] }
 
 const shown = (r: Reader, where: 'list' | 'page') => (k: KeptDuel): boolean => visible(r, { by: k.by, with: [k.to] }, where)
 const ORDER: Record<Duel['state'], number> = { asked: 1, running: 2, finished: 3, lapsed: 4, declined: 5 }

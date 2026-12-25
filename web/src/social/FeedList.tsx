@@ -14,6 +14,7 @@ import type { FeedPage, LapPost } from './contracts'
 import { onGone, standing, type Where } from './gone'
 import { keepWatching, without, type Kept } from './kept'
 import { lineOf, onMore, plural } from './ui'
+import { newSince, sinceLast } from './visit'
 import type { Who } from './who'
 
 /** Between two cards, and how far past the window's edges cards are kept, px. */
@@ -34,6 +35,15 @@ export function rowsOf(k: Pick<Kept, 'items' | 'beside' | 'done'>): Row[] {
   if (k.done && k.items.length) for (; o[i]; i++) out.push({ id: o[i]!.id, item: o[i]! })
   if (out.length) for (const x of own) out.splice(x.row, 0, { id: x.id, item: x })
   return out
+}
+
+/** Which rows a line stands over (WEB-331): the first that is new since the last visit, and the first after all of those. */
+function linesOf(rows: readonly Row[], since: number | null | undefined, waits: boolean): Record<number, string> {
+  if (!since) return {}
+  const fresh = rows.map((r) => !r.post?.mine && (r.post?.createdAt ?? (r.item as { at?: number }).at ?? 0) > since), a = fresh.indexOf(true), last = fresh.lastIndexOf(true) + 1
+  let b = last
+  while (rows[b]?.item?.kind === 'own') b++   // not over the day's puzzle: that is still to do
+  return { ...(a < 0 ? {} : { [a]: newSince(since) }), ...(b || !waits ? { [b]: "You're all caught up" } : {}) }
 }
 
 /** What Home's header asks of the list. */
@@ -58,7 +68,7 @@ function cardAt(tops: number[], y: number): number {
   return lo
 }
 
-export function FeedList(props: { kept: Kept; where: Where; load: (cursor: string | null) => Promise<FeedPage>; handle: FeedHandle; newest: boolean; who: Who | null; /** What is no lap, asked for once the first laps are there. */ besides?: () => Promise<Kept['beside']>; onRefresh: () => void; empty: ComponentChildren; end: ComponentChildren }) {
+export function FeedList(props: { kept: Kept; where: Where; load: (cursor: string | null) => Promise<FeedPage>; handle: FeedHandle; newest: boolean; /** Of everything, so that new and seen can be told apart. */ whole: boolean; who: Who | null; /** What is no lap, asked for once the first laps are there. */ besides?: (until: number) => Promise<Kept['beside']>; onRefresh: () => void; empty: ComponentChildren; end: ComponentChildren }) {
   const k = props.kept
   const [, draw] = useState(0)
   const again = () => draw((n) => n + 1)
@@ -113,6 +123,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       k.items = [...k.items, ...p.items.filter((q) => !seen.has(q.id))]
       k.next = p.next
       k.done = p.next === null
+      if (!n) k.since = sinceLast()
       // The row under the list is another one from here, not the same one pushed down; but for the button with the focus.
       if (!document.activeElement?.closest('.soc-more')) rows.current++
       again()
@@ -129,17 +140,20 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
   const [Card, draws] = useState<FunctionComponent<Parameters<typeof BesideCard>[0]> | null>(null)
   const asking = useRef(false)
   const ask2 = async () => {
-    if (asking.current || !props.besides || (k.beside && Card)) return
+    if (asking.current || !props.besides) return
+    const tail = () => (k.done ? -Infinity : k.items.at(-1)?.createdAt ?? Infinity), until = tail(), was = k.beside
+    let gone = false
     asking.current = true
     try {
-      const [m, b] = await Promise.all([import('../community/cards/home'), k.beside ?? props.besides()])
-      if (!live.current) return
+      const [m, b] = await Promise.all([import('../community/cards/home'), was ? was.more?.(until).then((others) => (others ? { ...was, others } : was)) ?? was : props.besides(until)])
+      gone = k.beside !== was   // a lap went meanwhile (`without`)
+      if (!live.current || gone || (Card && b === was)) return
       const el = list.current, t = now.current.tops, top = el?.getBoundingClientRect().top ?? 52, i = cardAt(t, 52 - top)
-      if (!k.beside && top < 52 && now.current.items[i]) hold.current = { id: now.current.items[i].id, y: top + t[i]! }
+      if (b !== was && top < 52 && now.current.items[i]) hold.current = { id: now.current.items[i].id, y: top + t[i]! }
       k.beside = b
       draws(() => m.BesideCard)
       again()
-    } catch (e) { console.error(e) } finally { asking.current = false }
+    } catch (e) { console.error(e) } finally { asking.current = false; if (live.current && (gone || tail() < until)) void ask2() }
   }
 
   // ---- where the list is in the window ----------------------------------------------------------
@@ -254,6 +268,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
   /** Asks for the first page without showing it: laps shared since wait behind a button, nothing moves. */
   const ask = async () => {
     if (!props.newest || busy.current || document.hidden || !k.items.length) return
+    k.since = sinceLast()
     const page = await standing(() => props.load(null)).catch(() => null)
     if (!page || !live.current || busy.current) return
     const had = new Set(k.items.map((p) => p.id)), first = k.items[0]!.createdAt
@@ -275,7 +290,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     const top = list.current?.getBoundingClientRect().top ?? 0
     if (top < 52) scrollBy(0, top - 52 - GAP)
   }
-  const start = (p: FeedPage) => Object.assign(k, { items: p.items, next: p.next, done: p.next === null, gen: k.gen + 1, beside: null })
+  const start = (p: FeedPage) => Object.assign(k, { items: p.items, next: p.next, done: p.next === null, gen: k.gen + 1, beside: null, since: sinceLast() })
   const takeFresh = () => {
     if (!fresh) return
     const { page, news } = fresh
@@ -378,6 +393,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
   const places = Array.from({ length: Math.max(0, Math.min(b, n) - a) }, (_, i) => a + i)
   if (f >= 0) for (const i of [f - 1, f, f + 1]) if (i >= 0 && i < n && (i < a || i >= b)) places.push(i)
   places.sort((x, y) => x - y)
+  const lines = props.whole ? linesOf(all, k.since, !!fresh) : {}
   const size = k.done ? n : -1
   {   // a block: the observers made at the first drawing would keep its cards otherwise
     const cards = new Map<string, { of: unknown[]; card: VNode }>()
@@ -403,7 +419,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
           onBlurCapture={(e) => { if (document.hasFocus() && !list.current?.contains(e.relatedTarget as Node | null)) focus.current = null }}>
           {places.map((i) => {
             const p = all[i]!
-            return <div key={`${k.gen}:${p.id}`} class="soc-slot" data-id={p.id} style={{ top: `${tops[i]}px` }}>{made.current.get(p.id)!.card}</div>
+            return <div key={`${k.gen}:${p.id}`} class="soc-slot" data-id={p.id} style={{ top: `${tops[i]}px` }}>{lines[i] ? <p class="fd-line">{lines[i]}</p> : null}{made.current.get(p.id)!.card}</div>
           })}
         </div>
       ) : error ? null : <div class="soc-list" aria-busy="true" aria-label="Loading laps"><CardSkeleton /><CardSkeleton /></div>}

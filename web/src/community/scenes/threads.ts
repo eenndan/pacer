@@ -4,7 +4,7 @@
 import type { Comment, LapPost, LapTrace, User } from '../../social/contracts'
 import { rng } from '../../social/synthetic'
 
-const MIN = 60_000, SEC = 1000
+const MIN = 60_000
 export const seedOf = (s: string): number => {
   let h = 2166136261
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
@@ -13,11 +13,11 @@ export const seedOf = (s: string): number => {
 
 // ---- figures ---------------------------------------------------------------------------------------------
 
-const kmh = (v: number) => Math.round(v * 3.6)
+export const kmh = (v: number) => Math.round(v * 3.6)
 /** Two laps are never quite at one fraction at one corner: the slowest within so many metres of it is compared. */
 const NEAR_M = 40
 const stepOf = (t: LapTrace) => t.lengthM / (t.speed.length - 1)
-function slowest(t: LapTrace, i: number): number {
+export function slowest(t: LapTrace, i: number): number {
   const w = Math.round(NEAR_M / stepOf(t)), to = Math.min(t.speed.length - 1, i + w)
   let at = Math.max(0, i - w)
   for (let k = at; k <= to; k++) if (t.speed[k]! < t.speed[at]!) at = k
@@ -34,7 +34,7 @@ export function slowPoints(t: LapTrace): number[] {
   return out.sort((a, b) => t.speed[a]! - t.speed[b]!)
 }
 /** How far before `i` the speed was last at its peak: from there on it falls, but for less than a GPS can tell. */
-function lift(t: LapTrace, i: number): number {
+export function lift(t: LapTrace, i: number): number {
   let top = i
   for (let k = i - 1; k >= 0; k--) {
     if (t.speed[k]! > t.speed[top]!) top = k
@@ -50,13 +50,13 @@ const metresOf = (t: LapTrace, i: number) => Math.round(i * stepOf(t) * 10) / 10
 const NEWEST = 6
 const made = new WeakMap<readonly LapPost[], Comment[]>()
 /** Two or three pinned threads on the laps Home opens with and on each track's quickest, which has a video. The first question of each is answered by its driver. */
-export function threadsOn(sample: readonly LapPost[]): Comment[] {
-  const had = made.get(sample)
+/** `on`: on these alone, asked by whoever of `sample` has driven there; `laps`: which of the ways to say it comes next (WEB-331). */
+export function threadsOn(sample: readonly LapPost[], on?: readonly LapPost[], laps = 0): Comment[] {
+  const had = !on && made.get(sample)
   if (had) return had
   const out: Comment[] = [], quickest = new Map<string, LapPost>()
   for (const p of sample) { const was = quickest.get(p.track.id); if (!was || p.lapTimeS < was.lapTimeS) quickest.set(p.track.id, p) }
-  let laps = 0
-  for (const p of new Set([...[...sample].sort((a, b) => b.createdAt - a.createdAt).slice(0, NEWEST), ...quickest.values()])) {
+  for (const p of on ?? new Set([...[...sample].sort((a, b) => b.createdAt - a.createdAt).slice(0, NEWEST), ...quickest.values()])) {
     const { trace: t, author: driver } = p, corners = slowPoints(t), r = rng(seedOf(`places ${p.id}`))
     if (corners.length < 2) continue
     // Whoever asks has driven here: their own quickest lap of the class, else of any.
@@ -86,41 +86,6 @@ export function threadsOn(sample: readonly LapPost[]): Comment[] {
       say(third.author, [`One movement all the way: in at ${kmh(t.speed[a]!)}, ${kmh(t.speed[j]!)} at the slowest, out at ${kmh(t.speed[b]!)}. Lovely.`, `Look at this bit. ${kmh(t.speed[a]!)} in, ${kmh(t.speed[j]!)} at the slowest and ${kmh(t.speed[b]!)} on the way out.`][laps % 2]!, 150 + 200 * r(), { atM: metresOf(t, a), toM: metresOf(t, b) })
     }
   }
-  made.set(sample, out)
+  if (!on) made.set(sample, out)
   return out
-}
-
-// ---- answers to what the reader wrote ----------------------------------------------------------------------
-
-export interface Wrote { id: string; postId: string; text: string; createdAt: number; atM?: number; replyTo?: string }
-const ASKS = /\?|\b(why|how|where|what|when)\b/i
-
-/** A sample driver answers what `me` wrote, 20 to 120 s after it: the lap's driver, whoever is named or was answered; once a comment, and twice a thread at most. */
-export function answersTo(wrote: readonly Wrote[], laps: ReadonlyMap<string, LapPost>, before: readonly Comment[], sample: readonly LapPost[], users: readonly User[]): Comment[] {
-  const out: Comment[] = [], said = new Map(before.map((c) => [c.id, c])), inThread = new Map<string, number>()
-  for (const c of [...wrote].sort((a, b) => a.createdAt - b.createdAt)) {
-    const p = laps.get(c.postId)
-    if (!p) continue
-    const top = c.replyTo ?? c.id, r = rng(seedOf(`answer ${c.id}`)), n = inThread.get(top) ?? 0
-    if (n >= 2) continue
-    const named = users.find((u) => new RegExp(`(^|[^\\w@.])@${u.handle}(?!\\w)`, 'i').test(c.text)), theirs = users.some((u) => u.id === p.author.id)
-    const there = sample.filter((q) => q.track.id === p.track.id), other = there.length ? there[Math.floor(r() * there.length)]!.author : users[Math.floor(r() * users.length)]
-    const thread = c.replyTo ? said.get(c.replyTo)?.author : undefined, who = named ?? (thread && users.find((u) => u.id === thread.id)) ?? (c.replyTo ? undefined : theirs ? p.author : other)
-    if (!who) continue
-    inThread.set(top, n + 1)
-    out.push({ id: `~a.${c.id}`, postId: c.postId, author: who, createdAt: c.createdAt + Math.round((20 + 100 * r()) * SEC), replyTo: top, text: answer(c, said.get(top)?.atM ?? c.atM, p, who, there, r) })
-  }
-  return out
-}
-function answer(c: Wrote, atM: number | undefined, p: LapPost, who: User, there: readonly LapPost[], r: () => number): string {
-  const pick = (all: string[]) => all[Math.floor(r() * all.length)]!
-  // The answerer's own quickest lap there: what they can speak of.
-  const own = p.author.id === who.id ? p : there.filter((q) => q.author.id === who.id).sort((a, b) => a.lapTimeS - b.lapTimeS)[0]
-  if (atM === undefined || !own?.trace) return ASKS.test(c.text) ? pick(['Good question. Pin it to a corner and I can be more exact.', own ? `I have a ${own.lapTimeS.toFixed(3)} here. Which corner do you mean?` : 'Which corner do you mean?'])
-    : pick(['Thanks! See you out there.', 'Cheers. Still time left in it.', 'Appreciated. Yours next?'])
-  const t = own.trace, f = Math.min(1, atM / p.track.lengthM), at = Math.round(f * (t.speed.length - 1)), i = slowest(t, at), mine = p.id === own.id ? '' : 'On my lap '
-  const v = kmh(t.speed[i]!), d = lift(t, i), low = (s: string) => (mine ? mine + s : s[0]!.toUpperCase() + s.slice(1))
-  return ASKS.test(c.text)
-    ? d >= 8 ? pick([low(`the speed falls for ${d} m before this, down to ${v} km/h. After that it is all patience.`), low(`it is ${v} km/h at the slowest around here, and I start to slow ${d} m earlier.`)]) : low(`it never drops under ${v} km/h around here. I try not to lift at all.`)
-    : pick([`Thanks. ${low(`it is ${v} km/h at the slowest around here.`)}`, `You noticed! ${low(`it is ${v} km/h at the slowest around here, and it felt slower.`)}`])
 }

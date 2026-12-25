@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { loadCore } from '../core/index'
 import { type Cut, type Let, cuts, lets } from './insideTruth'
 import { quantile, rms } from './partTruth'
+import { releaseM, slowingOf } from './release'
 import { type Receiver, TRACKS } from './truth'
 import { hundredths, told } from './within'
 
@@ -47,6 +48,13 @@ async function main(): Promise<void> {
   if (alike > 0.01 * same.length) fail(`${alike} of ${same.length} pairs of equal drivers: one is said to brake longer`)
   const wrong = longer.filter((x) => x.told * x.truth <= 0).length
   if (wrong > 0.02 * longer.length) fail(`${wrong} of ${longer.length} that brake longer brake shorter`)
+  // The end is that of the braking that was found, not of another that comes after it (WEB-344): from 40 m, 60 m before the apex, by g every metre.
+  for (const [what, by, want] of [['one braking', (m: number) => (m < 70 ? 0.6 : 0.05), 30], ['a light one let go, and a slowing at the apex', (m: number) => (m < 52 ? 0.22 : m < 86 ? 0 : 0.6), null]] as const) {
+    const v = [24], elapsed = [0]
+    for (let m = 1; m <= 110; m++) { v.push(Math.sqrt(v[m - 1]! ** 2 - 2 * 9.80665 * (m <= 40 || m > 100 ? 0 : by(m)))); elapsed.push(elapsed[m - 1]! + 2 / (v[m]! + v[m - 1]!)) }
+    const lap = { d: Float64Array.from(v, (_, m) => m), v: Float64Array.from(v), elapsed: Float64Array.from(elapsed) }, off = releaseM(lap, slowingOf(lap), 40, 100)
+    if (want === null ? off !== null : off === null || Math.abs(off - want) > 4) fail(`${what}: its end is read ${off} m before the apex, not ${want}`)
+  }
   // What is printed adds up to what is printed of the corner.
   for (const [ms, want] of [[[4, 4, 4], [0, 1, 0]], [[14, 104, 24], [1, 11, 2]], [[-4, 206, -7], [0, 20, 0]], [[-120, 60, -60], [-12, 6, -6]]] as const) if (`${hundredths(ms).map((v) => v || 0)}` !== `${want}`) fail(`${ms} ms are printed ${hundredths(ms)}`)
 }
