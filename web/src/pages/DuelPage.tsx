@@ -4,6 +4,7 @@ import { openSend } from '../community/send'
 import { answerDuel, dropDuel, duel, duelLaps, duels, duelTalk, recordOf, sayInDuel } from '../community/api/duels'
 import type { Duel } from '../community/types'
 import { useLive } from '../community/use'
+import { GoesBy } from '../compare/GoesBy'
 import { SPREAD } from '../compare/spread'
 import { Arena } from '../duels/Arena'
 import { burst } from '../duels/burst'
@@ -68,7 +69,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
     void (async () => {
       const laps = await duelLaps(d), [x, y] = left === 'from' ? laps : [laps[1], laps[0]]
       if (!x || !y) { if (live) lose(true); return }
-      const face = await faceOff(x.id, y.id, d.track.id)
+      const face = await faceOff(x.id, y.id, d.track.id, d.id)
       if (live) set({ face, cuts: cutsOf(face.answer), laps: [x, y] })
     })().catch((e) => { console.error(e); if (live) lose(true) })
     return () => void (live = false)
@@ -93,7 +94,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
   const winLap = lead?.who ? d[lead.who].lap : null, loseLap = lead?.who ? d[otherOf(lead.who)].lap : null
   const share = () => openPicture({ name: 'duel', label: headline(d), story: { kind: 'duel', id: d.id }, words: headline({ ...d, me: undefined }), paint: (c, h) => paintDuel(c, h, d, got?.laps ?? [null, null], got?.cuts ?? []) })
   const rematch = () => openDuelForm(rival ? { handle: rival.handle, trackId: d.track.id, vehicleClass: d.vehicleClass, format: d.format, days: d.days } : { trackId: d.track.id, vehicleClass: d.vehicleClass })
-  const compare = a && b && !lost ? <a class={`k-btn ${done || d.state === 'asked' ? '' : 'primary'}`} href={to.compare(b, a)}><Icon name="square-split-horizontal" size={20} />Compare the laps</a> : null
+  const compare = a && b && !lost ? <a class={`k-btn ${done || d.state === 'asked' ? '' : 'primary'}`} href={`${to.compare(b, a)}?of=${d.id}`}><Icon name="square-split-horizontal" size={20} />Compare the laps</a> : null
   return (
     <article class="du-page">
       <header class="k-top du-top">
@@ -126,6 +127,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
           {lost ? <p class="du-gone k-meta">One of the laps is gone. The result stays.</p> : got ? (
             <>
               <CornerStrip cuts={got.cuts} names={names} on={part} pick={pick} />
+              <GoesBy laps={got.face.answer.laps} />
               <RaceMap face={got.face} users={[d[left].user, d[right].user]} names={names} part={part} window={cut ? [Math.max(0, cut.from - 0.01), Math.min(1, cut.to + 0.015)] : null} auto />
               {cut ? <p class="du-cut"><b>C{cut.corner}</b> {cut.by === null ? 'Level here' : <><span class={`s${cut.by}`}>{names[cut.by]}</span> {names[cut.by] === 'You' ? 'take' : 'takes'} <span class="tnum">{(Math.abs(cut.ms) / 1000).toFixed(2)} s</span></>}<button type="button" class="k-btn small" onClick={() => pick(null)}>Whole lap</button></p> : null}
             </>

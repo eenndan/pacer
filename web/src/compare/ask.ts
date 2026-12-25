@@ -4,6 +4,8 @@
 import { interp } from '../analysis/lag'
 import type { LapTelemetry, Track } from '../social/contracts'
 import type { Asked, Said } from './compare.worker'
+import { laid } from './laid'
+import { type Laid, type Placed, unpack } from './lay'
 import type { Aligned, CompareAnswer, CompareAsk } from './types'
 
 const KEPT = 16, IDLE_MS = 20_000
@@ -24,7 +26,7 @@ const lapKey = (l: LapTelemetry) => named(l, () => hash([l.lengthM, l.t.length, 
 const lineKey = (o: Track['outline']) => named(o, () => hash(o.flat()))
 
 export function askCompare(q: CompareAsk): Promise<CompareAnswer> {
-  const key = `${q.ref}${q.one ? ' one' : ''} ${lineKey(q.outline)} ${q.laps.map(lapKey).join(' ')}`, had = answers.get(key)
+  const key = `${q.ref}${q.one ? ' one' : ''} ${lineKey(q.outline)} ${q.laps.map(lapKey).join(' ')}${q.lent ? ` ${Object.values(q.lent).join(' ')}` : ''}`, had = answers.get(key)
   answers.delete(key)
   const p = had ?? run(q).then((a) => byFilm(q, a))
   answers.set(key, p)   // the last asked is the last to go
@@ -41,10 +43,10 @@ export const placeId = (on: LapTelemetry, lap: LapTelemetry): string => `~place:
 /** Only where the GPS wandered (SRV-40), or the two laps show that it did (SRV-59): what the films are better than was measured there. */
 export const wandered = (q: CompareAsk, a: CompareAnswer, i: number): boolean => i !== q.ref && !!(q.laps[i]!.drift ?? q.laps[q.ref]!.drift ?? a.laps[i]!.roamM)
 export interface KeptPlace { id: string; at: number; /** Which films these were (filmed.ts): the first lap's, the other's. */ of: [string, string]
-  /** At each of the first lap's samples, cm along the other; none: the films told nothing of most of the lap, and GPS stands. */ cm: number[]; /** And how well that is known, cm, 1 sigma. */ sd: number[] }
+  /** At each of the first lap's samples, cm along the other; none: the films told nothing of most of the lap, and GPS stands. */ cm: number[]; /** And how well that is known, cm, 1 sigma. */ sd: number[]; /** SRV-62: the same, as it goes with a post (lay.ts). */ small?: string }
 const kept = async (on: LapTelemetry, lap: LapTelemetry): Promise<KeptPlace | null> => { const x = await import('../store/db').then(({ get }) => get<KeptPlace>('social', placeId(on, lap))).catch(() => undefined); return x?.cm.length ? x : null }
 /** What the films add to this laying of the lap, at each of the reference's samples. One pair has one answer, whichever of the two a page puts first (SRV-57). */
-export async function filmOn(on: LapTelemetry, lap: LapTelemetry, warp: readonly number[], find = kept): Promise<{ cm: number[]; sd: number[] } | null> {
+export async function filmOn(on: LapTelemetry, lap: LapTelemetry, warp: readonly number[], find: (on: LapTelemetry, lap: LapTelemetry) => Promise<Placed | null> = kept): Promise<{ cm: number[]; sd: number[] } | null> {
   const n = warp.length, put = (at: ArrayLike<number>, sd: readonly number[]) => ({ cm: Array.from(at, (cm, k) => Math.round(cm - warp[k]! * lap.lengthM * 100)), sd: [...sd] }), is = await find(on, lap)
   if (is?.cm.length === n) return put(is.cm, is.sd)
   const back = await find(lap, on)
@@ -53,11 +55,34 @@ export async function filmOn(on: LapTelemetry, lap: LapTelemetry, warp: readonly
   const last = back.cm.length - 1, there = back.cm.map((cm) => (most = Math.max(most + 0.01, cm))), at = interp(Array.from({ length: n }, (_, k) => (k / (n - 1)) * on.lengthM * 100), there, back.cm.map((_, j) => j))
   return put(Array.from(at, (j) => (j / last) * lap.lengthM * 100), Array.from(at, (j) => back.sd[Math.round(j)]!))
 }
+/** cm: further than this from where GPS has it the films are not even searched (filmPlace.ts): a placement out of another browser that says so is none. */
+const FAR = 950
+/** SRV-62: as whoever posted the two had them, where that is said and can be. Swapped, the same. */
+export async function lentOn({ laps, ref, lent }: CompareAsk, i: number, warp: readonly number[]): Promise<Placed | null> {
+  if (!lent || ![lent.on, lent.lap].includes(ref) || ![lent.on, lent.lap].includes(i)) return null
+  const on = laps[lent.on]!, lap = laps[lent.lap]!, is = unpack(lent.at, on.t.length, lap.lengthM), by = is && await filmOn(laps[ref]!, laps[i]!, warp, async (x) => (x === on ? is : null))
+  return by?.cm.every((cm) => Math.abs(cm) <= FAR) ? by : null
+}
+/** The question with what a post says of its two laps. `ids`: whose telemetry `q.laps` is. */
+export function lentTo(q: CompareAsk, ids: readonly string[], l: Laid | null | undefined): CompareAsk {
+  const on = l ? ids.indexOf(l.on) : -1, lap = l ? ids.indexOf(l.lap) : -1
+  return on < 0 || lap < 0 || on === lap ? q : { ...q, lent: { on, lap, at: l!.at, ...(l!.by ? { by: l!.by } : {}) } }
+}
+/** Two laps as a post has them (`of`: its id): by the films as its author saw them, and at once. Asked for only where GPS wandered. */
+export async function askAs(of: string | undefined, q: CompareAsk, ids: readonly string[]): Promise<CompareAnswer> {
+  const a = await askCompare(q)
+  if (!of || !q.laps.some((_, i) => a.laps[i]!.filmed || wandered(q, a, i))) return a
+  const l = await laid(of).catch(() => null), as = lentTo(q, ids, l)
+  return as === q ? a : askCompare(as)
+}
 async function byFilm(q: CompareAsk, a: CompareAnswer): Promise<CompareAnswer> {
   if (q.film) return a
   // Not asked whether it wandered: two short laps may show that the one way round and just not the other, and what is kept holds for both.
-  const by = await Promise.all(q.laps.map((l, i) => (i !== q.ref && a.laps[i]!.real ? filmOn(q.laps[q.ref]!, l, a.laps[i]!.warp) : null)))
-  return by.some(Boolean) ? run({ ...q, film: by.map((x) => x?.cm ?? null), unsure: by.map((x) => x?.sd ?? null) }) : a
+  const own = q.laps.map((_, i) => i !== q.ref && a.laps[i]!.real), lent = await Promise.all(q.laps.map((_, i) => (own[i] ? lentOn(q, i, a.laps[i]!.warp) : null)))
+  const by = await Promise.all(q.laps.map((l, i) => lent[i] ?? (own[i] ? filmOn(q.laps[q.ref]!, l, a.laps[i]!.warp) : null)))
+  if (!by.some(Boolean)) return a
+  const w = await run({ ...q, film: by.map((x) => x?.cm ?? null), unsure: by.map((x) => x?.sd ?? null) })
+  return { ...w, laps: w.laps.map((l, i) => (lent[i] ? { ...l, lent: q.lent!.by ? { by: q.lent!.by } : {} } : l)) }
 }
 /** The laps as they are laid without films. */
 export const plainAnswer = (q: CompareAsk): Promise<CompareAnswer> => run(q)

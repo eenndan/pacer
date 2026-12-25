@@ -29,6 +29,8 @@ await did('community/stories/addStory', { attach: { kind: 'lap', postId: mine.id
 for (const to of [[`gn_bob_${run}`], [`gn_bob_${run}`, `gn_cat_${run}`]]) { const t = await did('community/messages/startThread', to); await did('community/messages/send', t?.id, { text: WORD, attach: { kind: 'lap', postId: mine.id } }); await bob.raw('community/messages/send', t?.id, { text: 'Yes' }) }
 await did('community/duels/askDuel', { handle: `gn_bob_${run}`, trackId: track, vehicleClass: 'Senior', format: 'best', days: 7 })
 await did('social/report', 'lap', his.id, 'Spam'); await bob.raw('social/report', 'lap', mine.id, 'Spam'); await bob.raw('social/report', 'driver', h, 'Spam')
+// Where the films place one lap on the other (SRV-62). Only here do they have one of the same track and a film.
+const near = await share(me, 'Near', { track: { id: his.track.id } }); await db(`UPDATE laps SET clip_key = id WHERE id IN ('${near.id}', '${his.id}')`); await did('more/laid/put', near.id, his.id, [near.id, his.id], 'gAAF'.repeat(60))
 const { lap } = await me.ask('social/exportPost', mine.id); await bob.raw('social/importPost', { ...lap })
 
 const tables = (await db(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf%' ESCAPE '\\' AND name NOT LIKE 'd1_%'`)).map((r) => r[0])

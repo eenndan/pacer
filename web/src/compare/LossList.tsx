@@ -12,7 +12,7 @@ import { LAPS_MOST } from './habit'
 import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, lapMs, signed, slower } from './say'
 import { SPREAD, inRun, restOf } from './spread'
 import { type Studio, useStudio } from './store'
-import { type CompareAnswer, LEVEL_MS, partLevel } from './types'
+import { type CompareAnswer, partLevel, speedLevel } from './types'
 import { type Item, first, goTo, isOn, rowsOf, step } from './walk'
 
 const FEW = 5
@@ -25,7 +25,7 @@ function why(a: CompareAnswer, r: Loss, own: number, who: string, ref: string, b
   const other = back.lose.find((x) => x.part === r.part)?.reason
   if (other) return says(ref, other)
   const c = r.corner ? null : a.corners.find((x) => x.part === r.part - 1), d = c ? c.laps[0]!.exit - c.laps[own]!.exit : 0
-  return c && Math.abs(d) >= LEVEL_MS && d > 0 === r.lossMs > 0 ? says(who, `${slower(c.laps[own]!.exit, c.laps[0]!.exit)} ${U.speed} ${d > 0 ? 'slower' : 'quicker'} out of C${c.n}`) : ''
+  return c && Math.abs(d) >= speedLevel(a, own) && d > 0 === r.lossMs > 0 ? says(who, `${slower(c.laps[own]!.exit, c.laps[0]!.exit)} ${U.speed} ${d > 0 ? 'slower' : 'quicker'} out of C${c.n}`) : ''
 }
 
 /** The gap through one part, as a small line. */

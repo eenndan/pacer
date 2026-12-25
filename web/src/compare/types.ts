@@ -18,9 +18,16 @@ export const levelOf = (min: number | undefined, unsteady: number): number => LE
 export const partLevel = (p: Pick<Part, 'level'>, i = 0, j = 1): number => Math.max(p.level[i] ?? 0, p.level[j] ?? 0)
 /** The same for many parts taken together. */
 export const sumLevel = (a: Pick<CompareAnswer, 'unsteady'>, of: 'ways' | 'third', i = 0, j = 1): number => LEVELS[of][Math.max(a.unsteady[i] ?? 0, a.unsteady[j] ?? 0)]!
-/** 1.8 km/h, in m/s: under this two speeds are level. */
-export const LEVEL_MS = 0.5
-/** Two brake points nearer than this are about the same place: 1.5 fixes of a 10 Hz GPS at the speed they begin at. One nearer than this to the apex is none. */
+/** Under this two speeds in one place are level, m/s: 1.8 km/h, and by how unsteady the laps' clocks are (steady.ts) up to 6.8. On a real recording two laps' speeds in a corner were
+ *  off by 2.5 to 3.5 km/h (1 sigma) against the films' own clock (SRV-63); "3 km/h more at the slowest point" was told of a corner where they were alike. */
+export const LEVEL_MS = [0.5, 1.5, 1.7, 1.9] as const
+type Clocks = Pick<CompareAnswer, 'unsteady'>
+const clockOf = (a: Clocks, i: number, j: number): number => Math.max(a.unsteady[i] ?? 0, a.unsteady[j] ?? 0)
+export const speedLevel = (a: Clocks, i = 0, j = 1): number => LEVEL_MS[clockOf(a, i, j)]!
+/** Two brake points nearer than this are about the same place: so long at the speed there, and no less than so many metres. */
+const BRAKES = [[0.15, 3], [0.5, 6], [0.5, 6], [0.5, 9]] as const
+export const brakeLevel = (a: Clocks, speed: number, i = 0, j = 1): number => { const [s, m] = BRAKES[clockOf(a, i, j)]!; return Math.max(m, s * speed) }
+/** 1.5 fixes of a 10 Hz GPS at the speed karts brake at. A brake point nearer than this to the apex is none. */
 export const BRAKE_M = 3
 
 /** A lap resampled so that its sample i is the same place on the track as the reference's sample i. */
@@ -32,10 +39,14 @@ export interface Aligned {
   real: boolean
   /** SRV-40: laid without the drift of GPS that came with it (align.ts driftless). */
   driftless?: true
+  /** SRV-62: laid as GPS had it, which had drifted: the laps lay no nearer together without what is known of that. */
+  drifts?: true
   /** SRV-59: nothing said that GPS wandered, a recording of a few laps cannot tell; but it lies so many metres off the reference, now here, now there. */
   roamM?: number
   /** SRV-51: laid by the two films (filmPlace.ts), with GPS only to say where to look. */
   filmed?: true
+  /** SRV-62: by the films as another browser had read them, whose post this is. */
+  lent?: { /** Whose, where the post does not say it. */ by?: string }
 }
 /** A corner, or the way between two. from, to: fractions 0..1 of the reference. */
 export interface Part { name: string; corner?: number; from: number; to: number; /** Each lap's, slot order. */ ms: number[]; /** What each lap asks for (levelOf): read by partLevel. */ level: number[] }
@@ -45,7 +56,7 @@ export interface CornerCard { n: number; left: boolean; turnDeg: number; enter: 
 export type Third = readonly [entry: number, apex: number, exit: number]
 export type Span = readonly [from: number, to: number]
 export interface Spans { brake: Span[]; coast: Span[]; /** No GPS here. */ holes: Span[] }
-export interface CompareAsk { laps: LapTelemetry[]; ref: number; outline: Track['outline']; /** SRV-40: all of one recording: without the drift, GPS then tells more of their corners. */ one?: boolean; /** SRV-51: by lap, cm further along it than it is laid without this, at each of the reference's samples; null: no films. */ film?: (readonly number[] | null)[]; /** And how well that is known there, cm, 1 sigma. */ unsure?: (readonly number[] | null)[] }
+export interface CompareAsk { laps: LapTelemetry[]; ref: number; outline: Track['outline']; /** SRV-40: all of one recording: without the drift, GPS then tells more of their corners. */ one?: boolean; /** SRV-51: by lap, cm further along it than it is laid without this, at each of the reference's samples; null: no films. */ film?: (readonly number[] | null)[]; /** And how well that is known there, cm, 1 sigma. */ unsure?: (readonly number[] | null)[]; /** SRV-62: how a post has one of the laps on another of them, by their places in `laps` (lay.ts). */ lent?: { on: number; lap: number; at: string; by?: string } }
 export interface CompareAnswer { laps: Aligned[]; parts: Part[]; corners: CornerCard[]; spans: Spans[]; /** Each lap's: how far its clock and its speed are from agreeing, 0 to 3 (steady.ts): the further, the more is level. */ unsteady: number[]; /** Under how many seconds each lap's TIME is level with another's (level.ts slotLevel). */ asks: number[] }
 
 /** `diff`: the speed difference to the reference. */

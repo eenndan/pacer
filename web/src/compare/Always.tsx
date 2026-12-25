@@ -8,13 +8,13 @@ import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { to } from '../social/routes'
 import { type Pass, type Table, DRIVERS_MOST, passOf, quickerLaps, theirLaps } from './passes'
-import { AGREE, LAPS_MOST, byMin, spreadOf, tally, unusual, unusualSays } from './habit'
+import { AGREE, LAPS_MOST, byMin, minLevel, spreadOf, tally, unusual, unusualSays } from './habit'
 import { compareHref } from './href'
 import { nameOf } from './names'
 import { filmed, playPass } from './playPass'
 import { slower } from './say'
 import { type Slot, type Studio, useStudio } from './store'
-import { type CornerCard, LEVEL_MS, partLevel } from './types'
+import { type CornerCard, partLevel } from './types'
 import './Always.css'
 
 /** Whose passes are shown, each beside the other's lap: both drivers', the reference first; of two laps of one driver theirs once. */
@@ -29,11 +29,13 @@ function ahead(slots: readonly Slot[], focus: number): number | null {
 }
 
 /** What the grey is. */
-const NEAR = (): string => ` · Grey: level, nearer than ${kmh(LEVEL_MS, 1)} ${U.speed}`
+const NEAR = (passes: readonly Pass[], base: Pass): string => `Grey: level, nearer than ${kmh(levelAmong(passes, base), 1)} ${U.speed}`
+/** What the least known of them asks for. */
+const levelAmong = (passes: readonly Pass[], base: Pass): number => Math.max(...passes.map((p) => minLevel(p, base)))
 const pct = (v: number): string => `${(100 * v).toFixed(2)}%`
 /** The slowest point of each pass on one scale of speed. The grey is what GPS cannot tell from the lap they are held against. */
 function Strip(props: { passes: readonly Pass[]; on?: Pass | null; ink?: number; base: Pass | null; baseInk: number; baseName: string; /** A press plays the pass nearest to it. */ play?: (p: Pass) => void }) {
-  const { passes, base } = props, v = [...passes, ...(base ? [base] : [])].map((p) => p.min), mid = (Math.min(...v) + Math.max(...v)) / 2, half = Math.max(1.5, (Math.max(...v) - Math.min(...v)) / 2) * 1.15
+  const { passes, base } = props, level = base ? levelAmong(passes, base) : 0, v = [...passes, ...(base ? [base] : [])].map((p) => p.min), mid = (Math.min(...v) + Math.max(...v)) / 2, half = Math.max(1.5, (Math.max(...v) - Math.min(...v)) / 2) * 1.15
   const at = (x: number) => (x - mid + half) / (2 * half), last: number[] = [], rows = [...passes].sort((a, b) => a.min - b.min).map((p) => {
     // Beside one another where they would lie on one another.
     let row = 0
@@ -49,7 +51,7 @@ function Strip(props: { passes: readonly Pass[]; on?: Pass | null; ink?: number;
   return (
     <div class="hb-strip" data-slot={props.ink} role="img" aria-label={`Slowest point: ${rows.map(({ p }) => kmh(p.min)).join(', ')} ${U.speed}${base ? `; ${props.baseName}: ${kmh(base.min)}` : ''}`}>
       <div class={props.play ? 'hb-dots go' : 'hb-dots'} onClick={props.play && near} style={{ height: `${high * 16 + 8}px` }}>
-        {base ? <><i class="hb-band" style={{ left: pct(Math.max(0, at(base.min - LEVEL_MS))), right: pct(Math.max(0, 1 - at(base.min + LEVEL_MS))) }} /><i class="hb-base" data-slot={props.baseInk} style={{ left: pct(at(base.min)) }} /></> : null}
+        {base ? <><i class="hb-band" style={{ left: pct(Math.max(0, at(base.min - level))), right: pct(Math.max(0, 1 - at(base.min + level))) }} /><i class="hb-base" data-slot={props.baseInk} style={{ left: pct(at(base.min)) }} /></> : null}
         {rows.map(({ p, row }) => <i key={p.post.id} class={p === props.on ? 'hb-dot on' : 'hb-dot'} style={{ left: pct(at(p.min)), bottom: `${row * 16 + 4}px` }} />)}
       </div>
       <p class="hb-scale tnum"><span>{kmh(mid - half)}</span>{base ? <b data-slot={props.baseInk} style={{ left: pct(Math.min(0.8, Math.max(0.2, at(base.min)))) }}>{props.baseName} {kmh(base.min)}</b> : null}<span>{kmh(mid + half)} {U.speed}</span></p>
@@ -107,7 +109,7 @@ function Theirs(props: { t: Table; st: Studio; c: CornerCard; them: number; base
         <Traces st={props.st} c={c} passes={passes} on={on} ink={them} base={own} baseInk={base ?? 0} />
         <Strip passes={passes} on={on} ink={them} base={own} baseInk={base ?? 0} baseName={than} play={play} />
         {says ? <><Count n={says.faster} of={n}>{`faster than ${than === 'You' ? 'you' : than} at the slowest point`}</Count><Count n={says.quicker} of={n}>quicker through the corner</Count></> : null}
-        <p class="k-meta">{s.level ? `About ${kmh((s.lo + s.hi) / 2)} ${U.speed} at the slowest point each time` : `${kmh(s.lo)} to ${kmh(s.hi)} ${U.speed} at the slowest point`}{own ? NEAR() : ''}</p>
+        <p class="k-meta">{s.level ? `About ${kmh((s.lo + s.hi) / 2)} ${U.speed} at the slowest point each time` : `${kmh(s.lo)} to ${kmh(s.hi)} ${U.speed} at the slowest point`}{own ? ` · ${NEAR(passes, own)}` : ''}</p>
         <Passes passes={passes} on={on} ref_={passOf(t, 0, c)} name={name} play={play} />
       </>}
     </section>
@@ -124,7 +126,7 @@ function Quicker(props: { t: Table; c: CornerCard; i: number }) {
       <header><h3>Quicker laps</h3><span class="k-meta">{x.post.vehicleClass}, {x.post.conditions.toLowerCase()}, one lap per driver{d.there > DRIVERS_MOST ? `, the ${of} nearest` : ''}</span></header>
       <Count n={n} of={of}>{`faster than ${name === 'You' ? 'yours' : `${name}'s`} at the slowest point`}</Count>
       <Strip passes={all} base={own} baseInk={i} baseName={name} />
-      <p class="k-meta">{NEAR().slice(3)}</p>
+      <p class="k-meta">{NEAR(all, own)}</p>
       <ul class="hb-list">{all.slice(0, open ? of : FIRST).map((p) => {
         const by = byMin(p, own)
         return (

@@ -12,6 +12,7 @@ import { noteCompared } from '../messages/compared'
 import { attachOf, post } from '../compare/attachOf'
 import { Share, Setups, Tray } from '../compare/Tray'
 import { hrefOf, restore } from '../compare/address'
+import { laid } from '../compare/laid'
 import { copyLink } from '../compare/CopyLink'
 import { openRows } from '../compare/Rows'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
@@ -42,7 +43,7 @@ export default function ComparePage({ args, q }: PageProps) {
       return
     }
     let live = true
-    const p = new URLSearchParams(q)
+    const p = new URLSearchParams(q), of = p.get('of') ?? ''
     void (async () => {
       const got = await Promise.all(args.map(slotOf)), here = got.flatMap((x) => x ?? [])
       if (!live) return
@@ -51,10 +52,12 @@ export default function ComparePage({ args, q }: PageProps) {
       // Two laps that are no comparison are not shown as one, and nobody else's lap is put in the place of either.
       const why = here.slice(1).map((x) => fits(here[0]!, x))
       if (why.length && why.every(Boolean)) return refuse(why[0]!)
-      const slots = args.length === 1 || here.length === 1 ? await besides(here[0]!) : here, outline = await outlineFor(slots)
+      const slots = args.length === 1 || here.length === 1 ? await besides(here[0]!) : here, [outline, l] = await Promise.all([outlineFor(slots), of ? laid(of).catch(() => null) : null])
       if (!live) return
       const focus = Number(p.get('f'))
       st.wanted = p.get('p')
+      st.of = of
+      st.posted = l
       st.set({ outline })
       st.setSlots(slots, focus > 0 && focus < slots.length ? focus : undefined)
       restore(st, p)

@@ -39,7 +39,7 @@ function Live(props: { pair: Pair; x: Analysis }) {
   return <ComparePlayer a={sides[0]} b={sides[1]} level={level} sync={sync} onPlace={moved} focus={1} chrome="bare" view="stack" window={window} loop />
 }
 function Awake(props: { x: Analysis }) {
-  const { pair } = usePair(props.x.a.id, props.x.b.id)
+  const { pair } = usePair(props.x.a.id, props.x.b.id, undefined, props.x.id)
   return pair ? <div class="an-live"><Live pair={pair} x={props.x} /></div> : null
 }
 const Half = (props: { p: LapPost; slot: 0 | 1; still?: boolean }) => {
@@ -52,7 +52,7 @@ export function useFinding(x: Analysis): string {
   const [finding, find] = useState('')
   useEffect(() => {
     let off = false
-    compared(x.a, x.b).then(({ cmp }) => { const l = lossesOf(cmp, LAP, REF), top = l.lose.find((r) => r.corner) ?? (runsOf(cmp, LAP, REF).some((r) => r.ms > 0) ? undefined : l.lose[0] ?? l.gain[0]); const who = { names: [nameOf(x.b), nameOf(x.a)], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; if (!off) find(top ? partSays(cmp, top.part, who) : summary(cmp, who)[1] ?? '') }, console.error)
+    compared(x.a, x.b, x.id).then(({ cmp }) => { const l = lossesOf(cmp, LAP, REF), top = l.lose.find((r) => r.corner) ?? (runsOf(cmp, LAP, REF).some((r) => r.ms > 0) ? undefined : l.lose[0] ?? l.gain[0]); const who = { names: [nameOf(x.b), nameOf(x.a)], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; if (!off) find(top ? partSays(cmp, top.part, who) : summary(cmp, who)[1] ?? '') }, console.error)
     return () => { off = true }
   }, [x.a.id, x.b.id])
   return finding
