@@ -613,6 +613,32 @@ const WALKS = {
     await until(page, () => /c8-braking\.png$/.test(window.__saved ?? ''), 'the picture is not saved')
     return `${first} and ${second} m before the apex`
   },
+  // Where in a corner the time goes, and who brakes longer (WEB-335): the thirds add up to the corner's figure, and what GPS can't tell is grey.
+  'compare-inside-corner': async ({ page, go, on, step }) => {
+    const panel = (n) => on('region', `C${n} in full`), bar = (n) => panel(n).getByRole('img', { name: /^By thirds of the corner/ })
+    const adds = async (n) => {
+      const [said, was, is] = [await bar(n).getAttribute('aria-label'), await panel(n).locator('header .k-delta').innerText(), await bar(n).locator('span').evaluateAll((v) => v.map((x) => x.dataset.is))]
+      const v = [...said.matchAll(/(−|\+)?(\d\.\d\d) s/g)].map((m) => Math.round(100 * Number(m[2])) * (m[1] === '−' ? -1 : 1)), sum = v.reduce((a, b) => a + b, 0), all = /(−|\+)?(\d\.\d+)/.exec(was)
+      expect(v.length === 3 && (!all || Math.abs(sum - (all[1] === '−' ? -100 : 100) * Number(all[2])) < 0.6), `C${n}: ${said}; the corner is ${was}`)
+      return is.join(' ')
+    }
+    await go('#/compare/s156/s1?p=c2')
+    await panel(2).getByText('Apex Otter brakes ~12 m longer.').waitFor()
+    expect(await adds(2) === 'level loss loss', 'the thirds of C2 are other ones')
+    step('a level corner')
+    await on('button', 'Next corner').click()
+    await bar(3).waitFor()
+    expect(await adds(3) === 'level level level', 'a level corner has a third that is not')
+    expect(!(await panel(3).getByText('longer').count()), 'somebody is said to brake longer where nobody does')
+    step('the other way round, on a phone')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await go('#/compare/s1/s156?p=c2')
+    await on('radio', 'Corners').click()
+    await panel(2).getByText('Apex Otter brakes ~12 m longer.').waitFor()
+    expect(await adds(2) === 'level gain gain', 'the other way round C2 has other thirds')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page is wider than the phone')
+    return 'C2: +0.03, +0.16, +0.16 s; ~12 m longer'
+  },
   // What a view is made of is in its address: opened by somebody else, it is the same view.
   'compare-link-same-view': async ({ page, ctx, go, on, step }) => {
     await go('#/compare/s156/s1/s50')
