@@ -20,6 +20,7 @@ const CHECKS = {
   plain: [tsx, 'src/compare/plain_check.ts'],
   says: [tsx, 'src/app/says_check.ts'],
   wander: [tsx, 'src/analysis/wander_check.ts'],
+  steady: [tsx, 'src/analysis/steady_check.ts'],
   demux: [tsx, 'src/demux/check.ts'],
   hostile: [tsx, 'src/demux/hostile.ts'],
   logger: [tsx, 'src/demux/logger_check.ts'],

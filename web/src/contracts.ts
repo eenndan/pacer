@@ -170,6 +170,13 @@ export interface Session {
   timing?: TimingQuality
   /** WEB-68: with no valid lap, the Stats page's prose under its banner (no_laps_body_for). */
   noLaps?: string
+  /** SRV-35: every pass of the start line with the receiver's drift taken out (analysis/steady.ts), an estimate beside the laps, never in place of them.
+   *  Asked for by the page alone, where GPS wanders (app/Steadier.tsx); null: it could not be had; absent: not asked for. */
+  steady?: import('./analysis/steady').Steady | null
+  /** SRV-35: the reader has asked for those times in this recording; kept with it, as lineMode is. */
+  steadier?: boolean
+  /** SRV-35: only on analysis/steadyLaps.ts's view of a Session: its times are estimates, good to so many decimals. */
+  estimate?: 1 | 2
   /** WEB-41: no lap can be timed (no GPS, or the kart never moved): the view shows the video
    *  and the notice only. */
   videoOnly?: boolean

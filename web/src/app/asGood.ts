@@ -8,9 +8,9 @@ import { LEVEL_S } from '../compare/types'
 import { traceOfLap } from '../social/fromSession'
 
 export interface AsGood { laps: number[]; levelS: number }
-const known = new WeakMap<Session['laps'], AsGood | null>(), MOST_S = LAP_LEVELS.at(-1)!
+const known = new WeakMap<object, AsGood | null>(), MOST_S = LAP_LEVELS.at(-1)!
 export function asGood(s: Session): AsGood | null {
-  const had = known.get(s.laps)
+  const by = s.steady ?? s.laps, had = known.get(by)   // SRV-35: the limit is another once the drift is known
   if (had !== undefined) return had
   const best = s.laps.find((l) => l.n === s.summary.fastestN), trace = best && !s.track.provisional ? traceOfLap(s, best) : null
   let is: AsGood | null = null
@@ -21,7 +21,7 @@ export function asGood(s: Session): AsGood | null {
     const levelS = Math.max(far, near.length ? median(near.map((l) => lapLevel({ trace }, { trace: traceOfLap(s, l) ?? undefined }))) : lapLevel({ trace }))
     is = { levelS, laps: near.filter((l) => isLevel(l.timeS - best.timeS, levelS)).map((l) => l.n) }
   }
-  known.set(s.laps, is)
+  known.set(by, is)
   return is
 }
 /** Whether its clock is worse than what the desktop's step of 0.07 s was measured on. */
