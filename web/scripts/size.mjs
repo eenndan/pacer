@@ -2,12 +2,12 @@
 //   first   JS and CSS before Home's first picture: what index.html names, and with it every chunk of `home` and all those need
 //   page    the most any one later step brings on top of that: a page opened, a sheet, a panel
 //   worker  the largest worker · wasm  the core · all  every JS and CSS file there is, for a jump nobody meant
-// `npm run size -- --all` lists every file.
+// `npm run size -- --all` lists every file. `-- --of dist-online` weighs the app of a server (online/build.mjs), which has no limits yet.
 import { readFileSync, readdirSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { join } from 'node:path'
 
-const web = new URL('..', import.meta.url).pathname, dist = join(web, 'dist'), { limits, home } = JSON.parse(readFileSync(join(web, 'budgets.json'), 'utf8')).size
+const web = new URL('..', import.meta.url).pathname, of = process.argv.includes('--of') ? process.argv[process.argv.indexOf('--of') + 1] : 'dist', free = of !== 'dist', dist = join(web, of), { limits, home } = JSON.parse(readFileSync(join(web, 'budgets.json'), 'utf8')).size
 const kb = (n) => `${(n / 1024).toFixed(1)} KB`, plain = (f) => f.replace(/-[\w-]{8}(\.\w+)$/, '$1')   // boot-DvKoCDMl.css → boot.css
 const assets = readdirSync(join(dist, 'assets')).filter((f) => /\.(js|css)$/.test(f)), text = new Map(assets.map((f) => [f, readFileSync(join(dist, 'assets', f), 'utf8')]))
 const gz = new Map(assets.map((f) => [f, gzipSync(text.get(f), { level: 9 }).length])), sum = (set) => [...set].reduce((n, f) => n + (gz.get(f) ?? 0), 0)
@@ -31,8 +31,8 @@ const workers = assets.filter((f) => f.includes('.worker-')).map((f) => [f, gz.g
 
 if (process.argv.includes('--all')) for (const f of [...assets].sort((a, b) => gz.get(b) - gz.get(a))) console.log(`${first.has(f) ? 'first' : '     '}  ${kb(gz.get(f)).padStart(9)}  ${plain(f)}`)
 const row = (key, what, n) => {
-  console.log(`${n > limits[key] ? 'OVER' : 'ok  '}  ${what.padEnd(56)}${kb(n).padStart(10)}  ≤ ${kb(limits[key])}`)
-  if (n > limits[key]) failures.push(`${what}: ${kb(n)} > ${kb(limits[key])}`)
+  console.log(`${free ? '    ' : n > limits[key] ? 'OVER' : 'ok  '}  ${what.padEnd(56)}${kb(n).padStart(10)}  ${free ? `(${kb(limits[key])} is the limit of dist)` : `≤ ${kb(limits[key])}`}`)
+  if (!free && n > limits[key]) failures.push(`${what}: ${kb(n)} > ${kb(limits[key])}`)
 }
 row('first', `first load, ${first.size} files`, sum(first) + gzipSync(html, { level: 9 }).length)
 row('page', `the largest later step: ${plain(later[0][0])}`, later[0][1])
