@@ -122,9 +122,11 @@ export function lets(core: Core, legs: readonly Leg[], seed: number, on: Receive
   }), all = recs.flat()
   // Where each corner's apex is said to be: by the time a lap is there.
   const gate = all[0]!.a.corners.map((_, k) => quantile(all.flatMap((x) => { const p = x.a.corners[k]; return p ? [placeAt(x.l.drive, x.l.startT + x.l.lap.t[Math.round(p.apex * (x.l.lap.t.length - 1))]!) - x.base] : [] }), 0.5))
+  /** From where a corner's apex is said to be to its slowest place, metres. */
+  const from = (k: number, q: number) => ((apexes[q]! * DS - (gate[k] ?? NaN) + 1.5 * c.length) % c.length) - c.length / 2
   /** The end of the longest braking on the way to a corner, metres before its apex. */
   const end = (x: (typeof all)[number], k: number, q: number): number => {
-    const at = Math.round((x.base + gate[k]!) / DS), back = at - ((apexes[q]! - apexes[(q + apexes.length - 1) % apexes.length]! + n) % n) + 6
+    const at = Math.round((x.base + gate[k]!) / DS), back = at + Math.round(from(k, q) / DS) - ((apexes[q]! - apexes[(q + apexes.length - 1) % apexes.length]! + n) % n) + 6
     let best = 0, off = NaN
     for (let i = at; i > back && i > 0; i--) if (x.decel[i]! >= 0.3) { const e = i; while (i > back && x.decel[i]! >= 0.3) i--; if (e - i > best) { best = e - i; off = (at - e - 1) * DS } }
     return off
@@ -132,7 +134,7 @@ export function lets(core: Core, legs: readonly Leg[], seed: number, on: Receive
   return all.flatMap((x, i) => all.slice(i + 1).filter((y) => y.l.rec !== x.l.rec).flatMap((y) => {
     const a = compareMany({ laps: [x.l.lap, y.l.lap], ref: 0, outline })
     return a.corners.flatMap((card, k): Let[] => {
-      const q = apexes.findIndex((p) => Math.abs(((p * DS - (gate[k] ?? NaN) + 1.5 * c.length) % c.length) - c.length / 2) < 15), [f, g] = [card.laps[0]!, card.laps[1]!], truth = q < 0 ? NaN : end(x, k, q) - end(y, k, q)
+      const q = apexes.findIndex((_, p) => Math.abs(from(k, p)) < 15), [f, g] = [card.laps[0]!, card.laps[1]!], truth = q < 0 ? NaN : end(x, k, q) - end(y, k, q)
       if (!Number.isFinite(truth) || f.brakeM === null || g.brakeM === null) return []
       return [{ rough: Math.max(...a.unsteady), same: x.l.rec >> 1 === y.l.rec >> 1, ways: [feet[x.l.rec]![q]!.way, feet[y.l.rec]![q]!.way].sort().join(' / '), place: !differsAt(a, card, 1).brakeM, told: longerM(a, card, 1), read: f.offM === null || g.offM === null ? null : f.offM - g.offM, truth }]
     })

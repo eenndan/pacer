@@ -5,7 +5,7 @@ import { loadCore } from '../core/index'
 import { type Cut, type Let, cuts, lets } from './insideTruth'
 import { quantile, rms } from './partTruth'
 import { type Receiver, TRACKS } from './truth'
-import { hundredths } from './within'
+import { hundredths, told } from './within'
 
 const all = process.argv.includes('--all'), SETS = all ? 8 : 1, SEED = Number(process.argv[process.argv.indexOf('--seed') + 1]) || 31
 let failed = 0
@@ -24,25 +24,25 @@ async function main(): Promise<void> {
   }
   // Which third. Where one is named at all it is the wrong one in fewer than one case of twenty, and two equal laps seldom have one that stands out.
   for (const r of [0, 1, 2, 3]) for (const slow of [false, true]) {
-    const v = cut.filter((x) => x.rough === r && x.slow === slow), level = v.find((x) => x.lost)?.lost!.level, named = v.filter((x) => x.lost && x.lost.most !== null), wrong = named.filter((x) => x.lost!.most !== x.planted).length, two = [0, 1, 2].map((q) => 2 * rms(v.map((x) => x.err[q]!)))
-    const lit = v.filter((x) => x.equal?.ms.some((ms) => Math.abs(ms) >= x.equal!.level)).length, what = `clock ${r}, ${slow ? 'a slow corner' : 'a corner'}`
-    console.log(`inside: ${what}, thirds: 2σ ${two.map((x) => x.toFixed(0)).join(' / ')} ms of ${v.length}; ${level ? `the limit ${level}: 0.2 s lost in one is named in ${pc(named.length, v.length)}, of them ${pc(wrong, named.length)} another third; ${pc(lit, v.length)} of equal laps have a third past it` : 'nothing is told'}`)
-    if (!!level !== r < 2) fail(`${what}: thirds are ${level ? '' : 'not '}told`)
+    const v = cut.filter((x) => x.rough === r && x.slow === slow), level = v.find((x) => x.lost)?.lost!.level, named = v.filter((x) => x.lost && told(x.lost).length), wrong = named.filter((x) => told(x.lost!).some((i) => i !== x.planted)).length, two = [0, 1, 2].map((q) => 2 * rms(v.map((x) => x.err[q]!)))
+    const lit = v.filter((x) => x.equal && told(x.equal).length).length, what = `clock ${r}, ${slow ? 'a slow corner' : 'a corner'}`
+    console.log(`inside: ${what}, thirds: 2σ ${two.map((x) => x.toFixed(0)).join(' / ')} ms of ${v.length}; ${level ? `the limit ${level}: 0.2 s lost in one is told in ${pc(named.length, v.length)}, of them ${pc(wrong, named.length)} in another third, alone or besides; ${pc(lit, v.length)} of equal laps have a third past it` : 'nothing is told'}`)
+    if (!!level !== (r === 0 || (r === 1 && !slow))) fail(`${what}: thirds are ${level ? '' : 'not '}told`)
     if (level && (wrong > 0.05 * named.length || lit > 0.05 * v.length || Math.max(...two) > level)) fail(`${what}: the limit of a third is too low`)
   }
   if (uncut > 0.02 * cut.length) fail(`${uncut} corners could not be cut in three`)
   // Who brakes longer, of those who begin at one place.
   const asked = let_.filter((x) => x.place)
   for (const r of [0, 1, 2, 3]) {
-    const v = asked.filter((x) => x.rough === r), told = v.filter((x) => x.told), same = v.filter((x) => x.same), big = v.filter((x) => Math.abs(x.truth) >= 12 && !x.ways.includes('dab'))
-    console.log(`inside: clock ${r}, brakes longer: of ${v.length} passes that begin to brake at one place ${told.length} are told, off by (half / 90 / all of 100) ${off(told.map((x) => Math.abs(x.told - x.truth)))} m; ${same.filter((x) => x.told).length} of ${same.length} of equal drivers; 12 m or more, each braking once, found in ${pc(big.filter((x) => x.told).length, big.length)} of ${big.length}`)
-    if (r === 3 && told.length) fail('by the poorest clock it is told who brakes longer')
+    const v = asked.filter((x) => x.rough === r), says = v.filter((x) => x.told), same = v.filter((x) => x.same), big = v.filter((x) => Math.abs(x.truth) >= 12 && !x.ways.includes('dab'))
+    console.log(`inside: clock ${r}, brakes longer: of ${v.length} passes that begin to brake at one place ${says.length} are told, off by (half / 90 / all of 100) ${off(says.map((x) => Math.abs(x.told - x.truth)))} m; ${same.filter((x) => x.told).length} of ${same.length} of equal drivers; 12 m or more, each braking once, found in ${pc(big.filter((x) => x.told).length, big.length)} of ${big.length}`)
+    if (r === 3 && says.length) fail('by the poorest clock it is told who brakes longer')
   }
-  const told = asked.filter((x) => x.told), same = asked.filter((x) => x.same && x.rough < 3), alike = same.filter((x) => x.told).length
-  if (told.length < 3 || quantile(told.map((x) => Math.abs(x.told - x.truth)), 0.9) > 8) fail('how much longer a lap brakes is off by more than 8 m in one case of ten')
+  const longer = asked.filter((x) => x.told), same = asked.filter((x) => x.same && x.rough < 3), alike = same.filter((x) => x.told).length
+  if (longer.length < 3 || quantile(longer.map((x) => Math.abs(x.told - x.truth)), 0.9) > 8) fail('how much longer a lap brakes is off by more than 8 m in one case of ten')
   if (alike > 0.01 * same.length) fail(`${alike} of ${same.length} pairs of equal drivers: one is said to brake longer`)
-  const wrong = told.filter((x) => x.told * x.truth <= 0).length
-  if (wrong > 0.02 * told.length) fail(`${wrong} of ${told.length} that brake longer brake shorter`)
+  const wrong = longer.filter((x) => x.told * x.truth <= 0).length
+  if (wrong > 0.02 * longer.length) fail(`${wrong} of ${longer.length} that brake longer brake shorter`)
   // What is printed adds up to what is printed of the corner.
   for (const [ms, want] of [[[4, 4, 4], [0, 1, 0]], [[14, 104, 24], [1, 11, 2]], [[-4, 206, -7], [0, 20, 0]], [[-120, 60, -60], [-12, 6, -6]]] as const) if (`${hundredths(ms).map((v) => v || 0)}` !== `${want}`) fail(`${ms} ms are printed ${hundredths(ms)}`)
 }

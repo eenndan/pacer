@@ -4,7 +4,7 @@ import { U } from '../app/format'
 import { nameIn } from './names'
 import { type Studio, useStudio } from './store'
 import type { CornerCard } from './types'
-import { hundredths, insideOf, longerM } from './within'
+import { hundredths, insideOf, longerM, told } from './within'
 import './Inside.css'
 
 const NAMES = ['Entry', 'Apex', 'Exit'] as const
@@ -13,11 +13,11 @@ const said = (v: number): string => `${v > 0 ? '+' : v < 0 ? '−' : ''}${(Math.
 export default function Inside({ st, corner: c }: { st: Studio; corner: CornerCard }) {
   const answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), slots = useStudio(st, (s) => s.slots)
   if (!answer || !focus || !slots[focus] || !answer.corners.includes(c)) return null
-  const by = longerM(answer, c, focus), own = by > 0 ? focus : 0, who = nameIn(slots, slots[own]!), x = insideOf(answer, c, focus), of = x && hundredths(x.ms)
+  const by = longerM(answer, c, focus), own = by > 0 ? focus : 0, who = nameIn(slots, slots[own]!), x = insideOf(answer, c, focus), of = x && hundredths(x.ms), lit = x ? told(x) : []
   return (<>
     {by ? <p class="cs-longer"><b class="cs-who"><i class="cs-dot" data-slot={own} aria-hidden="true">{own + 1}</i>{who}</b> brake{who === 'You' ? '' : 's'} <b class="tnum">~{Math.round(Math.abs(by) * U.m)} {U.dist}</b> longer.</p> : null}
-    {x && of ? <div class="cs-in" role="img" aria-label={`By thirds of the corner: ${of.map((v, i) => `${NAMES[i]} ${said(v)} s${Math.abs(x.ms[i]!) < x.level ? ', level' : ''}`).join('; ')}`}>
-      {of.map((v, i) => <span key={i} data-is={Math.abs(x.ms[i]!) < x.level ? 'level' : v > 0 ? 'loss' : 'gain'} data-most={x.most === i || undefined}><i /><b>{NAMES[i]}</b><em class="tnum">{said(v)}</em></span>)}
+    {x && of ? <div class="cs-in" role="img" aria-label={`By thirds of the corner: ${of.map((v, i) => `${NAMES[i]} ${said(v)} s${lit.includes(i) ? '' : ', level'}`).join('; ')}`}>
+      {of.map((v, i) => <span key={i} data-is={!lit.includes(i) ? 'level' : v > 0 ? 'loss' : 'gain'}><i /><b>{NAMES[i]}</b><em class="tnum">{said(v)}</em></span>)}
     </div> : null}
   </>)
 }
