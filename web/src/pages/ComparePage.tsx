@@ -1,11 +1,9 @@
 // The Compare studio (WEB-212; docs/next/compare.md §3-§7): `#/compare` the way in, `#/compare/<reference>/<lap>…` one to four laps on the table.
-import { runsOf } from '../compare/spread'
-import { partLevel } from '../compare/types'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Charts } from '../compare/Charts'
 import { CompareStage, awaits, nameIn } from '../compare/CompareStage'
 import { CornerCards } from '../compare/CornerCards'
-import { Headline, Losses } from '../compare/Losses'
+import { Headline } from '../compare/Losses'
 import { QuickMap } from '../compare/QuickMap'
 import { Studio, useStudio } from '../compare/store'
 import { besides, fits, outlineFor, remember, slotOf, telemetryFor } from '../compare/storeLaps'
@@ -78,7 +76,7 @@ const Waiting = () => (
     <div class="cs-main"><Skeleton ratio="32 / 9" radius={18} /><Skeleton h={300} radius={12} /></div><div class="cs-side"><Skeleton h={90} /><Skeleton ratio="1.2" radius={18} /></div></div>
 )
 
-const friend = () => import('../friends/StudioHead')
+const list = () => import('../compare/LossList'), friend = () => import('../friends/StudioHead')
 // A phone on its side is one still: the page is not made anew under a lap that plays.
 const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)'), upright = matchMedia('(max-width: 959px)')
 function useMedia(m: MediaQueryList): boolean {
@@ -98,7 +96,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
     for (const x of slots) if (!x.tele && !x.failed) void telemetryFor(x).then((tele) => { if (live) st.update(x.key, { tele }) }, () => { if (live) st.update(x.key, { failed: 'no telemetry' }) })
     // A list has a lap without its film's address.
     for (const x of slots) if (!x.local && !x.whole) void api.post(x.key).then((p) => { if (live) st.update(x.key, { post: p, whole: true }) }, () => {})
-    remember(slots.map((x) => x.key))
+    remember(slots.flatMap((x) => (x.pass ? [] : [x.key])))
     document.title = `${slots.map((x) => nameIn(slots, x, slots[st.s.focus])).join(' v ')} — Pacer`
     return () => { live = false }
   }, [ids])
@@ -111,7 +109,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
   useEffect(() => { const w = attachOf(st); if (w?.kind === 'compare') void noteCompared(w.a, w.b).catch(() => {}) }, [ids, focus])
   useAddress(st)
   useKeys(st)
-  const map = <QuickMap st={st} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} />, losses = <Losses st={st} />, under = film ? null : <Later quiet load={tools} with={{ st }} />, alone = slots.length < 2
+  const map = <QuickMap st={st} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} />, losses = <Later load={list} with={{ st }} />, under = film ? null : <Later quiet load={tools} with={{ st }} />, alone = slots.length < 2
   const from = slots.some((x) => x.post.source) ? <Later quiet load={friend} with={{ st }} /> : null
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
@@ -187,11 +185,7 @@ function useKeys(st: Studio): void {
     const on = (e: KeyboardEvent): void => {
       const el = e.target as HTMLElement
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || el.matches?.('input:not([type=range]), textarea, select, [contenteditable]')) return
-      const loss = (by: 1 | -1): void => {
-        const { answer, focus, part, stretch } = st.s, go = [...st.byLoss().filter((i) => st.lossMs(i) >= partLevel(answer!.parts[i]!, 0, focus)).map((i) => ({ ms: st.lossMs(i), on: part === i, to: () => st.select(i) })),
-          ...(answer ? runsOf(answer, focus).filter((r) => r.ms > 0) : []).map((r) => ({ ms: r.ms, on: part === null && stretch[0] === r.span[0] && stretch[1] === r.span[1], to: () => st.play(r.span) }))].sort((p, q) => q.ms - p.ms), at = go.findIndex((x) => x.on)
-        go[at < 0 ? (by > 0 ? 0 : go.length - 1) : (at + by + go.length) % go.length]?.to()
-      }
+      const loss = (by: 1 | -1) => void import('../compare/walk').then((m) => m.step(st, by), console.error)
       const run = ({ ArrowDown: () => (e.shiftKey ? st.corner(1) : loss(1)), ArrowUp: () => (e.shiftKey ? st.corner(-1) : loss(-1)), n: () => loss(1), p: () => loss(-1), t: () => st.lookNext(), h: () => st.along(st.s.axis === 'm' ? 's' : 'm'), i: () => openRows(st), y: () => void copyLink(st), r: () => { if (e.shiftKey) st.refer(st.s.focus); else if (st.s.slots.length > 1) st.runRace(!st.s.race) }, Escape: () => (st.s.race ? st.runRace(false) : st.whole()),
         '?': () => void openSheet({ title: 'Keys' }, () => <dl class="cs-keys">{KEYS.map(([k, what]) => <div key={k}><dt>{k}</dt><dd>{what}</dd></div>)}</dl>) } as Record<string, () => void>)[e.key.length === 1 ? e.key.toLowerCase() : e.key]
       if (!run || (e.key.startsWith('Arrow') && el.closest?.('[role=radiogroup], input'))) return

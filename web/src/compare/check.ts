@@ -13,7 +13,9 @@ import { gap } from '../app/format'
 import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
-import { restOf, runsOf, widestThird } from './spread'
+import { outsOf, restOf, runsOf, widestThird } from './spread'
+import { type LapIn, middle, opens, usually, usuallySays } from './mostly'
+import { rowsOf } from './walk'
 import { driveOf } from './drive'
 import { type DriveLook, followIn, frameIn, seenAt, toBox, whereIs } from './driveDraw'
 import { byMin, evenly, paceOf, passIn, sameCorners, spreadOf, tally, unusual, unusualSays } from './habit'
@@ -188,6 +190,25 @@ eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice
   eq('...by the clock, and with no GPS', [run(far, { unsteady: [0, 1] }), run(far, { unsteady: [3, 0] }), run(far, { spans: [{ brake: [], coast: [], holes: [] }, { brake: [], coast: [], holes: [[0.3, 0.4]] }] })], [[], [], []])
   eq('...in words', [summary(typed([none, [10, 95, 65, 95, -10, 90, 69]]), you).slice(1), summary(typed([none, [0, -95, -65, -95, 0, 0, 0]]), you).slice(1)], [['0.26 s of it is in C1 to C2 together, the rest spread over the lap.'], ['0.26 s of it is in C1 to C2 together.']])
   eq('...and the rest', restOf(typed([none, [10, 95, 65, 95, -10, 90, 69]]), 1), 159)
+}
+{ // A corner and the way out of it (WEB-333): one row where both are told and go one way, and the headline, the list and the parts told together agree.
+  const outs = (ms: number[], more: Partial<CompareAnswer> = {}) => outsOf({ ...typed([none, ms]), ...more }, 1).map((x) => [x.name, x.ms, x.from, x.to]), slow = [0, 358, 84, 0, 0, 0, 0], list = (ms: number[]) => rowsOf(typed([none, ms]), 1).lose.map((x) => [x.name, x.ms, `${x.rank}${x.tied ? '=' : ''}`, x.of?.map((y) => [y.name, y.ms])])
+  eq('a corner and out of it', [outs(slow), outs(slow.map((v) => -v)), outs([0, 358, 60, 0, 0, 0, 0]), outs([0, 90, 84, 0, 0, 0, 0]), outs([0, 358, -84, 0, 0, 0, 0]), outs([84, 358, 0, 0, 0, 0, 0])], [[['C1 and out of it', 442, 1, 2]], [['C1 and out of it', -442, 1, 2]], [], [], [], []])
+  eq('...by the clock, and with no GPS', [outs(slow, { unsteady: [0, 3] }), outs([0, 340, 84, 0, 0, 0, 0], { unsteady: [3, 0] }).length + outs([0, 300, 84, 0, 0, 0, 0], { unsteady: [3, 0] }).length, outs(slow, { spans: [{ brake: [], coast: [], holes: [] }, { brake: [], coast: [], holes: [[0.3, 0.4]] }] })], [[['C1 and out of it', 442, 1, 2]], 1, []])
+  eq('...in the list', list([0, 358, 84, 120, 0, 0, 0]), [['C1 and out of it', 442, '1', [['C1', 358], ['way 1', 84]]], ['C2', 120, '2', undefined]])
+  eq('...in words, beside such a list alone', [true, false].map((outs) => summary(typed([none, slow]), { ...you, outs })[1]), ['0.44 s of it is in C1 with the way out.', '0.36 s of it is in C1.'])
+  eq('...neither told by itself: parts together, by the same name', [list([0, 95, 66, 0, 0, 0, 0]), runsOf(typed([none, [0, 99, 69, 0, 0, 0, 0]]), 1).length, runsOf(typed([none, [0, 99, 69, 40, 0, 0, 0]]), 1).map((x) => x.name)], [[], 0, ['C1 to C2']])
+  // Parts told together with a corner and its way out among them: both rows, the whole lap once.
+  eq('...among parts together', list([0, 105, 72, 95, 65, 95, 0]).map((x) => x.slice(0, 2)), [['C1 to C3', 432], ['C1 and out of it', 177]])
+}
+{ // What is usual (WEB-333): the middle of the clean laps, this one too, on three laps of four, from four on, none by the poorest clock.
+  const lapIn = (ms: (number | null)[], unsteady = 0): LapIn => ({ timeS: 40 + sum(ms.map((v) => v ?? 0)) / 1000, unsteady, parts: ms.map((v, k) => (v === null ? null : { ms: 5000 + v, level: levelOf(k % 2 ? 20 : undefined, unsteady) })) }), a = typed([none, [0, 0, 0, 600, 0, 0, 0]])
+  const habit = [none.map((_, k) => (k === 3 ? 600 : 0)), ...[240, 260, 250, 230, 270].map((v) => [0, v, 0, 0, 0, 0, 0])], says = (v: (number | null)[][], clock = 0) => usually(a, v.map((x) => lapIn(x, clock)))?.rows.filter((x) => x.told).map((x) => [x.name, x.ms, x.n, x.of]) ?? null, u = usually(a, habit.map((x) => lapIn(x)))!
+  eq('the middle', [middle([3, 1, 2]), middle([4, 1, 2, 3])], [2, 2.5])
+  eq('a habit, and a slip elsewhere', [says(habit), rowsOf(a, 1).lose[0]!.name, rowsOf(a, 1, u).lose.map((x) => x.name), opens(u), usuallySays(u, 'You')], [[['C1', 245, 5, 6]], 'C2', ['C1'], 'usual', 'Usually you lose 0.25 s in C1 on 5 of 6 laps.'])
+  eq('too few laps, half of them, too little, the poorest clock', [says(habit.slice(0, 3)), says([...habit.slice(1, 4), none, none, none]), says(habit.map((x) => x.map((v) => v / 2))), says(habit, 3)], [null, [], [], null])
+  eq('laps with no GPS there are not counted', [says(habit.map((x, i) => (i > 3 ? [0, null, 0, 0, 0, 0, 0] : x))), usually(a, habit.map((x, i) => lapIn(i > 2 ? [0, null, 0, 0, 0, 0, 0] : x)))!.rows.some((x) => x.name === 'C1')], [[['C1', 245, 3, 4]], false])
+  eq('usually, a corner and out of it; and quicker', [says([1, 2, 3, 4].map((v) => [0, 200 + v, 90, 0, 0, -300, 0])), opens(usually(a, [1, 2, 3, 4].map(() => lapIn([0, -300, 0, 0, 0, 0, 0])))), opens(null)], [[['C1 and out of it', 293, 4, 4], ['C3', -300, 4, 4]], 'lap', 'lap'])
 }
 eq('...of a quicker lap', summary(typed([none, [0, 0, -10, -20, 0, -90, -60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
 eq('...one way', summary(typed([none, [0, 60, 0, 50, 0, 40, 80]]), you).slice(1), ['0.08 s of it is on the way from way 3, the rest spread over the lap.'])

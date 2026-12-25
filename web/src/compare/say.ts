@@ -5,7 +5,7 @@
 
 import { U, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
-import { SPREAD, inRun, runName, runsOf, thirdOf } from './spread'
+import { SPREAD, inRun, outsOf, runName, runsOf, thirdOf } from './spread'
 import { slotLevel } from './level'
 import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_MS as LEVEL_SPEED, LEVEL_S, type Span, partLevel, sumLevel } from './types'
 
@@ -17,7 +17,7 @@ const BRAKE_S = 0.15
 const SHARE = 0.6, MOST = 3      // the fewest corners that hold this much of what the corners lose, no more than three
 
 /** One name to a slot; a slot called "You" gets its verbs. `alike`: same class and conditions, so that a difference may be called lost. */
-export interface Who { names: readonly string[]; focus: number; ref?: number; alike?: boolean }
+export interface Who { names: readonly string[]; focus: number; ref?: number; alike?: boolean; /** Beside a list that has a corner and the way out of it in one row (WEB-333). */ outs?: boolean }
 
 const isYou = (name: string) => name.toLowerCase() === 'you'
 const is = (name: string) => (isYou(name) ? 'are' : 'is')
@@ -113,7 +113,7 @@ function shared(a: CompareAnswer, cs: readonly CornerCard[], q: number, s: numbe
 }
 
 /** The focus lap against the reference in at most three sentences. */
-export function summary(a: CompareAnswer, { names, focus, ref = 0 }: Who): string[] {
+export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired }: Who): string[] {
   if (focus === ref) return []
   const LEVEL = lapMs(a, focus, ref)
   const me = names[focus]!, them = names[ref]!, gap = gapOf(a, focus, ref), out: string[] = []
@@ -124,15 +124,16 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0 }: Who): strin
   else out.push(`${cap(me)} ${is(me)} ${s3(gap)} ${gap > 0 ? 'slower' : 'quicker'} than ${mid(them)}.`)
 
   // Several parts together, where none has it alone (WEB-290): said beside the corners, and a corner in one is not said twice.
-  const runs = runsOf(a, focus, ref).filter((r) => r.ms > 0), alone = corners.filter((r) => !runs.some((x) => inRun(x, r.part))), all: { name: string; lossMs: number }[] = [...alone, ...runs.map((r) => ({ name: runName(r), lossMs: r.ms }))].sort((p, q) => q.lossMs - p.lossMs)
-  const told = all.reduce((s, r) => s + r.lossMs, 0), top: typeof all = []
+  const runs = runsOf(a, focus, ref).filter((r) => r.ms > 0), alone = corners.filter((r) => !runs.some((x) => inRun(x, r.part))), outs = paired ? outsOf(a, focus, ref) : []
+  const all: { name: string; lossMs: number; of?: Loss }[] = [...alone.map((of) => { const o = outs.find((x) => x.from === of.part); return { name: o ? runName(o) : of.name, lossMs: o?.ms ?? of.lossMs, of } }), ...runs.map((r) => ({ name: runName(r), lossMs: r.ms }))].sort((p, q) => q.lossMs - p.lossMs)
+  const told = all.reduce((s, r) => s + r.lossMs, 0), inCorners = told - outs.reduce((s, o) => s + (all.some((r) => r.of?.part === o.from) ? lossAt(a, o.to, focus, ref) : 0), 0), top: typeof all = []
   let ms = 0
   for (const r of all) if (top.length < MOST && ms < SHARE * told) { top.push(r); ms += r.lossMs }
   const where = list(top.map((r) => r.name)), behind = gap >= LEVEL
   const rest = behind && runs.length && ms < 0.7 * gap && top.length === all.length ? ', the rest spread over the lap' : ''
-  let named = top.some((r) => !corners.includes(r as Loss)) ? [] : corners.filter((r) => top.includes(r))
+  let named = top.some((r) => !r.of) ? [] : corners.filter((r) => top.some((x) => x.of === r))
   const together = sumLevel(a, 'ways', focus, ref), straights = (by: number, of: number) => `${by >= of ? 'All' : by > of / 2 ? 'Most' : s2(by)} of it is on the straights, the braking included.`
-  if (behind && ways > told && ways >= together) {
+  if (behind && ways > inCorners && ways >= together) {
     out.push(a.corners.length ? straights(ways, gap) : '')
     named = []
   } else if (top.length && behind) out.push(ms <= gap ? `${s2(ms)} of it is in ${where}${rest}.` : `${cap(me)} ${does(me, 'lose')} ${s2(ms)} in ${where}, and ${does(me, 'win')} ${s2(ms - gap)} back elsewhere.`)
