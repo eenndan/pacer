@@ -1,5 +1,5 @@
 // What the page relies on when it is not alone (SRV-11, web/online): what a visitor reads, the codes it goes by, a lap that is brought, a video on its way.
-import { BASE, as, done, ok } from '../client.mjs'
+import { BASE, as, done, ok, sampleLap } from '../client.mjs'
 
 const run = Date.now().toString(36), nobody = await as(), [amy, bob] = await Promise.all([`online_${run}`, `onlin2_${run}`].map((h) => as(h)))
 const feed = await nobody.ask('social/feed'), given = feed.items.find((p) => !p.trace.logger)
@@ -13,6 +13,9 @@ const lap = await amy.ask('social/share', old), again = await amy.ask('social/sh
 ok('brought twice, it is there once', again.id === lap.id && (await amy.ask('social/myLaps', lap.track.id)).length === 1)
 ok('the same key of another person is another lap', its.id !== lap.id && its.mine)
 ok('it is of the day it was brought', Math.abs(lap.createdAt - Date.now()) < 6e4)
+// Another circuit under a name that amy keeps hidden: the name alone is refused, by a code that the page answers with the next one (SRV-28).
+const far = (await Promise.all([1, 2, 3, 4, 5, 6].map((n) => sampleLap(n)))).find((p) => !p.trace.logger && Math.abs(p.track.lengthM / given.track.lengthM - 1) > 0.05), other = far && { ...old, key: `bring-v-${run}`, lapTimeS: far.lapTimeS, trace: far.trace, video: false }
+ok('a name that a hidden track has is taken, and the next is free', !!far && (await bob.fails('taken', 'social/share', other)) && !!(await bob.ask('social/share', { ...other, track: { name: `Online ${run} 2` } })).id)
 ok('and nobody else sees it', (await bob.fails('not-found', 'social/post', lap.id)) && (await nobody.fails('not-found', 'social/post', lap.id)))
 
 const line = 'You stopped the video.', state = async () => (await amy.ask('social/post', lap.id)).media

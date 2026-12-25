@@ -1,7 +1,7 @@
 // A lap comes in: checked as a stranger's, its thirds and the grade of its clock worked out here, and kept with everything that follows from it in one batch.
 import { asked } from '../../../../web/src/compare/level'
 import { ms, sessionOf, traceHolds } from '../../../../web/src/social/checks'
-import { CAPTION_MAX, CONDITIONS, KEY_RE, VEHICLE_CLASSES, VISIBILITIES, type LapPost, type LapTrace, type ShareDraft } from '../../../../web/src/social/contracts'
+import { CAPTION_MAX, CONDITIONS, KEY_RE, SocialError, VEHICLE_CLASSES, VISIBILITIES, type LapPost, type LapTrace, type ShareDraft } from '../../../../web/src/social/contracts'
 import { checkLap } from '../../../../web/src/social/lapCheck'
 import { plain } from '../../../../web/src/social/maths'
 import { astray } from '../../../../web/src/social/layouts'
@@ -67,7 +67,8 @@ export async function share(c: Ctx, draft: ShareDraft): Promise<LapPost> {
   if (track.id !== undefined && !(known && (await knowsTrack(c, track.id)))) throw lost('That track')
   // A lap stands among those of its track: it has to be one of it, as far apart as two GPS may draw one circuit (layouts.ts, by sameTrack.ts).
   const way = known && astray(trackOf(known), lap.trace)
-  if (way) throw no(way === 'turned' ? `This lap goes round ${known.name} the other way: it needs a track of its own.` : track.id === undefined ? `There is another track called ${known.name}. Give this one its own name.` : `This lap was not driven on ${known.name}.`)
+  // By a name, it is the name that is not to be had: whoever brings a lap tries the next one, for a hidden track is not told of (SRV-28).
+  if (way) throw new SocialError(track.id === undefined ? 'taken' : 'invalid', way === 'turned' ? `This lap goes round ${known.name} the other way: it needs a track of its own.` : track.id === undefined ? `There is another track called ${known.name}. Give this one its own name.` : `This lap was not driven on ${known.name}.`)
   await limit(c, 'share', 200, 36e5)
   const id = `u-${crypto.randomUUID()}`, tele = lap.telemetry ? await putTelemetry(c, id, lap.telemetry) : null, named = await names(c, caption)
   // The demo is nobody's lap: it is shared with nobody (WEB-310).

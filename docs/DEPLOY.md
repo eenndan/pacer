@@ -15,7 +15,7 @@ and sees it refuse, then with all and sees it answer (in CI too).
 | condition | what is looked at | what it cannot see |
 |---|---|---|
 | a mail sender | the binding `EMAIL` (`send_email`) and the address `MAIL_FROM` | whether the domain is taken up, and mails arrive |
-| the secret | `CODE_KEY`, 32 characters or more, by `wrangler secret put CODE_KEY`. The six digits are hashed with it, so that a copy of the database alone does not give them away | whether it is random, and whether somebody wrote it into `vars` or the repo, which is public |
+| the secret | `CODE_KEY`, 32 characters or more, by `wrangler secret put CODE_KEY`. The six digits are hashed with it, so that a copy of the database alone does not give them away. So are the addresses of closed accounts that were shut out: with another key they are forgotten, and may sign up again | whether it is random, and whether somebody wrote it into `vars` or the repo, which is public |
 | terms and privacy text | `TERMS_URL` and `PRIVACY_URL`, https addresses | what is written there |
 | which wording that is | `TEXTS_VERSION`, any short name | that it was changed with the texts, or with the least age: that is what asks everybody again |
 | a least age | `LEAST_AGE`, 13 to 21 | what is right in a country, and whether somebody's tick is true |
