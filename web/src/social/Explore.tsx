@@ -105,6 +105,7 @@ export default function Explore() {
     <div class="ex">
       <Heading title="Explore" class="soc-sr" />
       <a class="ex-search" href="#/search"><Icon name="magnifying-glass" size={20} />Search drivers, tracks and laps</a>
+      {drivers ? null : <a class="ex-puzzle" href={to.puzzle()}><span class="ex-two-laps" aria-hidden="true"><i>1</i><i>2</i></span><span><b>Where is the time?</b><span class="k-meta">Guess the quicker of two laps</span></span><Icon name="caret-right" size={20} /></a>}
       {drivers ? <Drivers key="d" /> : <Laps key="l" />}
     </div>
   )

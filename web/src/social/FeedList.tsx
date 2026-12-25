@@ -21,17 +21,18 @@ const GAP = matchMedia('(max-width: 767px)').matches ? 20 : 32, OVER = 700
 const PULL = 72, ASK_EVERY = 60_000
 
 type Row = { id: string; post: LapPost; item?: undefined } | { id: string; item: Beside; post?: undefined }
-/** The laps, with what is no lap among them: an analysis or a duel by its time, a row of another kind after the second lap and then every
- *  fourth. The first is always a lap, so nothing that comes later moves it. */
+/** The laps, with what is no lap among them: an analysis or a duel by its time, a row of another kind after the fourth lap and then every
+ *  fourth, and what has a row of its own (cards/fixed.tsx) there. The first is always a lap, so nothing that comes later moves it. */
 export function rowsOf(k: Pick<Kept, 'items' | 'beside' | 'done'>): Row[] {
-  const out: Row[] = [], o = k.beside?.others ?? [], b = k.beside?.between ?? []
+  const out: Row[] = [], o = k.beside?.others ?? [], own = (k.beside?.between ?? []).filter((x) => x.kind === 'own'), b = (k.beside?.between ?? []).filter((x) => x.kind !== 'own')
   let i = 0, j = 0
   k.items.forEach((post, n) => {
     while (n && o[i] && (o[i] as { at: number }).at > post.createdAt) { out.push({ id: o[i]!.id, item: o[i]! }); i++ }
     out.push({ id: post.id, post })
-    if (n % 4 === 1 && b[j]) { out.push({ id: b[j]!.id, item: b[j]! }); j++ }
+    if (n % 4 === 3 && b[j]) { out.push({ id: b[j]!.id, item: b[j]! }); j++ }
   })
   if (k.done && k.items.length) for (; o[i]; i++) out.push({ id: o[i]!.id, item: o[i]! })
+  if (out.length) for (const x of own) out.splice(x.row, 0, { id: x.id, item: x })
   return out
 }
 
@@ -79,8 +80,8 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
   if (!of_.every((v, i) => v === made_.current.of[i])) made_.current = { of: of_, rows: rowsOf(k) }
   const all = made_.current.rows, tops = placesOf(k, all)
   /** The latest places and their cards, for what runs between two renders. */
-  const now = useRef({ tops, items: all })
-  now.current = { tops, items: all }
+  const now = useRef({ tops, items: all, again })
+  now.current = { tops, items: all, again }
 
   /** Put back at its place, the list begins with the cards in sight; those past the window's edges come a moment later (WEB-135). */
   const over = useRef(k.items.length && k.y ? 0 : OVER)
@@ -385,7 +386,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       // The same card again is not gone through: a scroll makes the one that comes, and nothing else.
       const of = [p.post ?? p.item, i, size, props.who, Card], was = made.current.get(p.id), leave = leaving(k, p.id)
       cards.set(p.id, was && was.of.every((v, j) => v === of[j]) ? was
-        : { of, card: p.post ? <LapCard post={p.post} i={i} n={size} who={props.who} leave={leave} /> : Card ? <Card item={p.item} i={i} n={size} who={props.who} leave={leave} /> : <CardSkeleton /> })
+        : { of, card: p.post ? <LapCard post={p.post} i={i} n={size} who={props.who} leave={leave} /> : Card ? <Card item={p.item} i={i} n={size} who={props.who} leave={leave} drop={dropping(k, p.id, now)} /> : <CardSkeleton /> })
     }
     made.current = cards
   }
@@ -418,6 +419,8 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
 
 /** Made out here: a card is kept from one drawing to the next, and a function made in there kept every drawing before it, cards and all (WEB-228). */
 const leaving = (k: { left: string | null }, id: string) => () => { k.left = id }
+/** A row of its own is waved away. */
+const dropping = (k: Kept, id: string, now: { current: { again: () => void } }) => () => { if (k.beside) k.beside = { ...k.beside, between: k.beside.between.filter((x) => x.id !== id) }; now.current.again() }
 
 /** A kart on a ring, pulled down from the top of the page. */
 const Pull = (props: { at: Ref<HTMLDivElement> }) => <div class="fd-pull" ref={props.at} aria-hidden="true"><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="11" /></svg><i /></div>
