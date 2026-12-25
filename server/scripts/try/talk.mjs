@@ -1,8 +1,8 @@
 // Messages, places, stories, duels (SRV-9).
-import { as, done, ok } from '../client.mjs'
+import { as, done, ok, sampleLap } from '../client.mjs'
 const run = Date.now().toString(36), nobody = await as(), C = 'community/'
 const names = ['ann', 'bob', 'cat', 'dan', 'eve'], [ann, bob, cat, dan, eve] = await Promise.all(names.map((n) => as(`talk${run}_${n}`.slice(0, 20))))
-const h = names.map((n) => `talk${run}_${n}`.slice(0, 20)), feed = (await nobody.ask('social/feed')).items, lap = feed[0], id = async (x) => (await x.ask('social/me')).id
+const h = names.map((n) => `talk${run}_${n}`.slice(0, 20)), feed = await Promise.all([48, 49].map(sampleLap)), lap = feed[0], id = async (x) => (await x.ask('social/me')).id
 // SRV-6 may not have follow and block yet: then the checks that need them say so.
 const can = async (x, m, ...a) => { const r = await x.raw(`social/${m}`, ...a); if (r.error) console.log(`skip ${m}: ${r.error.message}`); return !r.error }
 const follow = (await can(bob, 'follow', h[0], true)) && (await can(ann, 'follow', h[1], true))

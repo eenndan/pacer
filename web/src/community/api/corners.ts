@@ -59,7 +59,7 @@ async function noted(id: string, of: string, by: string, work: () => Promise<Tim
   return made
 }
 async function work(track: Pick<Track, 'id' | 'outline'>, laps: LapPost[], behind: boolean): Promise<Times> {
-  const [first, ...rest] = await (behind ? oneByOne(laps) : Promise.all(laps.map((p) => api.telemetry(p.id)))), step = behind ? FEW : AT_ONCE, ms: number[][] = [], level: number[][] = [], on: string[] = []
+  const [first, ...rest] = await (behind && !import.meta.env.VITE_ONLINE ? oneByOne(laps) : Promise.all(laps.map((p) => api.telemetry(p.id)))), step = behind ? FEW : AT_ONCE, ms: number[][] = [], level: number[][] = [], on: string[] = []
   let corners: TrackCorner[] = []
   // The record lap is in every question, so all of them are measured on the same corners; where most do not lie on it, the first they do lie on.
   let ref = first!
@@ -127,8 +127,11 @@ export async function cornersHeld(handle: string): Promise<{ trackId: string; tr
   return all.flat()
 }
 /** Where, and in which classes, somebody has a lap that ranks. */
-const placesOf = (r: Reader, id: string): [string, VehicleClass][] =>
-  [...new Map(r.posts.filter((p) => p.author.id === id && ranked(p)).map((p) => [`${p.track.id} ${p.vehicleClass}`, [p.track.id, p.vehicleClass] as [string, VehicleClass]])).values()]
+const placesOf = (r: Reader, id: string): [string, VehicleClass][] => {
+  const all = [...new Map(r.posts.filter((p) => p.author.id === id && ranked(p)).map((p) => [`${p.track.id} ${p.vehicleClass}`, [p.track.id, p.vehicleClass] as [string, VehicleClass]])).values()]
+  // Each asks the server for thirty laps and their telemetry: only where they shared last.
+  return import.meta.env.VITE_ONLINE ? all.slice(0, 4) : all
+}
 
 // ---- a corner lost ------------------------------------------------------------------------------------
 
