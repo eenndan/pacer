@@ -22,7 +22,7 @@ export interface TrueLap { rec: number; startT: number; lap: LapTelemetry; drive
 export function lapsOf(core: Core, c: Circuit, rec: number, seed: number, on: Receiver, laps: number, as: Partial<Driver> = {}): TrueLap[] {
   const r = dice(seed), drive = driveOf(c, seed, { pace: 1 + r.n(0.012), brake: 1 + r.n(0.04), lineM: 1, swingM: 1.5, ...as }, laps)   // the laps of two drivers are 1 to 6 m apart
   const { session: s } = analyzeDetailed(recorded(drive, seed, on), core, { key: `${seed}`, name: '', bytes: 0 }, { gpsLagS: on.lagS, deferG: true, tracks: [seedOf(c)] })
-  return s.laps.flatMap((l) => { const lap = l.clean ? telemetryOfLap(s, l) : null; return lap ? [{ rec, startT: l.startT, lap, drive }] : [] })
+  return s.laps.flatMap((l) => { const lap = l.clean ? telemetryOfLap(s, l) : null; return lap ? [{ rec, startT: l.startT, lap: on.openMs ? { ...lap, openMs: on.openMs } : lap, drive }] : [] })
 }
 
 /** Every part of one pair of two recordings, in the lap's order: what is shown and what is true, ms, the second lap against the first. */

@@ -1,7 +1,7 @@
 // A challenge (WEB-126): a track, a class and a time; who is where in it, the podium once it has ended, "beat this lap" into my goals
 // (WEB-119). Its list, and the form that makes one. What counts is groups.ts's to say; a lap goes by when it was shared, and the page says so.
 
-import { isLevel, lapLevel } from '../compare/level'
+import { isLevel, placeLevel } from '../compare/level'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import './groups.css'
 import { gap, lapTime } from '../app/format'
@@ -46,7 +46,7 @@ function OneChallenge(props: { id: string }) {
   useEffect(() => { if (c && state !== c.state) again() }, [state])
   if (d.error) return <Failed line={d.error} retry={d.code === 'not-found' ? undefined : d.retry} />
   if (!c || !state) return <div aria-busy="true" aria-label="Loading the challenge"><div class="soc-skel head" /><div class="soc-skel card" /></div>
-  const { me, last } = d.data!, others = c.standings.some((r) => r.post.author.id !== me?.id), line = art?.get(c.track.id), won = state === 'finished' ? c.standings.filter((r) => r.rank === 1 || isLevel(r.gapS, lapLevel(r.post, c.standings[0]!.post))) : [], done = (100 * (Math.min(now, c.endsAt) - c.startsAt)) / (c.endsAt - c.startsAt)
+  const { me, last } = d.data!, others = c.standings.some((r) => r.post.author.id !== me?.id), line = art?.get(c.track.id), won = state === 'finished' ? c.standings.filter((r) => r.rank === 1 || isLevel(r.gapS, placeLevel(r.post, c.standings[0]!.post))) : [], done = (100 * (Math.min(now, c.endsAt) - c.startsAt)) / (c.endsAt - c.startsAt)
   // What can still be undone for everyone is deleted; what others drove in ends, and its result stays (WEB-173).
   const end = async () => {
     if (!sure) return setSure(true)

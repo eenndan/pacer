@@ -290,7 +290,7 @@ export const LapMap = (props: { trace: LapTrace; class: string; at?: number | nu
 function Honours(props: { post: LapPost }) {
   const h = props.post.honour
   if (!h || (!h.stands && (h.kind === 'best' || h.byS === null))) return null
-  return <span class={h.stands ? 'soc-tag own' : 'soc-tag'} title={h.byS === null ? undefined : h.kind === 'record' && isLevel(h.byS, h.levelS) ? `Level with the one before, ${h.byS.toFixed(3)} s apart` : `By ${h.byS.toFixed(3)} s when it was shared`}>{h.kind === 'best' ? 'Personal best' : h.stands ? 'Class record' : 'Former record'}</span>
+  return <span class={h.stands ? 'soc-tag own' : 'soc-tag'} title={h.byS === null ? undefined : isLevel(h.byS, h.levelS) ? `Level with the one before, ${h.byS.toFixed(3)} s apart` : `By ${h.byS.toFixed(3)} s when it was shared`}>{h.kind === 'best' ? 'Personal best' : h.stands ? 'Class record' : 'Former record'}</span>
 }
 
 export function Tags(props: { post: LapPost }) {

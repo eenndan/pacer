@@ -1,5 +1,6 @@
 // Rows into what the pages know: people and laps. Every domain answers through these, so a lap says the same everywhere (honours, distance to the record, who
 // may comment). What a query picks is its own business; that the reader may see it is `seesLap`'s (see.ts), asked here again: what is not theirs is left out.
+import { placeFor, type Kept } from '../../web/src/compare/level'
 import type { ClipFigures, Honour, LapMedia, LapPost, LapRef, LapSetup, LapTrace, Mention, Page, SessionLaps, Track, User, VehicleClass, Visibility } from '../../web/src/social/contracts'
 import { Ctx, cursorIn, cursorOf, wordIn } from './ctx'
 import { seesLap, ranks, ranksFor, unblocked } from './see'
@@ -31,10 +32,12 @@ export const trackOf = (r: TrackRow): Track => ({ id: r.id, name: r.name, countr
 
 interface LapRow extends Record<string, unknown> {
   id: string; author_id: string; track_id: string; lap_time_s: number; created_at: number; edited_at: number | null; vehicle_class: string; conditions: string; visibility: string; caption: string; mentions: string | null
-  setup: string | null; weight_kg: number | null; weight_for: string; sectors: string; session: string | null; level_s: number | null; demo: number; media_state: string | null; media_line: string | null; poster_key: string | null; clip_key: string | null
+  setup: string | null; weight_kg: number | null; weight_for: string; sectors: string; session: string | null; level_s: number | null; open_ms: number | null; demo: number; media_state: string | null; media_line: string | null; poster_key: string | null; clip_key: string | null
   clip: string | null; likes: number; comments: number; unseen: number; kept_by: string | null; said_by: string | null; t_name: string; t_country: string; t_length: number; comments_for: string; follows: number; liked: number; saved: number; goal: string | null
-  stood: string | null; own_was: number | null; own_best: number | null; record: number | null; ranks: number; trace: string; clip_t?: string | null
+  stood: string | null; own_was: string | null; own_best: number | null; record: number | null; ranks: number; trace: string; clip_t?: string | null
 }
+/** What a lap keeps of how far its time is known. */
+export const keptIn = (r: { level_s: number | null; open_ms: number | null }): Kept => ({ ...(r.level_s ? { levelS: r.level_s } : {}), ...(r.open_ms ? { openMs: r.open_ms } : {}) })
 const parse = <T>(s: string | null | undefined): T | undefined => (s ? JSON.parse(s) as T : undefined)
 const ms = (s: number): number => Math.round(s * 1000) / 1000
 /** Whether `e` was shared before the lap `l`. */
@@ -54,8 +57,8 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
     EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = l.author_id) AS follows,
     EXISTS (SELECT 1 FROM marks WHERE what = 'lap-like' AND of_id = l.id AND by_id = ${c.who}) AS liked, EXISTS (SELECT 1 FROM marks WHERE what = 'lap-save' AND of_id = l.id AND by_id = ${c.who}) AS saved,
     (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1) AS goal, ${ranks('l')} AS ranks,
-    (SELECT json_array(e.lap_time_s, e.level_s) FROM laps e WHERE ${same} AND ${before} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS stood,
-    (SELECT e.lap_time_s FROM laps e WHERE ${same} AND e.author_id = l.author_id AND ${before} ORDER BY e.lap_time_s LIMIT 1) AS own_was,
+    (SELECT json_array(e.lap_time_s, e.level_s, e.open_ms) FROM laps e WHERE ${same} AND ${before} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS stood,
+    (SELECT json_array(e.lap_time_s, e.level_s, e.open_ms) FROM laps e WHERE ${same} AND e.author_id = l.author_id AND ${before} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS own_was,
     (SELECT e.lap_time_s FROM laps e WHERE ${same} AND e.author_id = l.author_id ORDER BY e.lap_time_s LIMIT 1) AS own_best,
     (SELECT e.lap_time_s FROM laps e WHERE ${same} ORDER BY e.lap_time_s LIMIT 1) AS record
     FROM laps l JOIN tracks t ON t.id = l.track_id JOIN lap_data d ON d.lap_id = l.id JOIN users u ON u.id = l.author_id WHERE l.id IN ${list(all)} AND ${seesLap(c)}`)
@@ -70,7 +73,7 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
       id: r.id, author, ...(mine ? { mine: true } : {}), track: { id: r.track_id, name: r.t_name, country: r.t_country, lengthM: r.t_length }, lapTimeS: r.lap_time_s, createdAt: r.created_at,
       vehicleClass: r.vehicle_class as VehicleClass, conditions: r.conditions as LapPost['conditions'], ...(setup ? { setup } : {}), caption: r.caption, visibility: r.visibility as Visibility, sectorsS: JSON.parse(r.sectors) as number[],
       ...(bare ? {} as { trace: LapTrace } : { trace: JSON.parse(r.trace) as LapTrace }), ...(media ? { media } : {}), likeCount: r.likes, commentCount: r.comments - r.unseen, likedByMe: !!r.liked, ...(r.saved ? { savedByMe: true } : {}), ...(r.goal ? { goal: r.goal } : {}), ...(honour ? { honour } : {}),
-      ...(r.level_s ? { levelS: r.level_s } : {}), ...(r.record !== null && !r.kept_by && !r.demo && (r.ranks || r.lap_time_s >= r.record) ? { toRecordS: ms(r.lap_time_s - r.record) } : {}), ...(r.session ? { session: JSON.parse(r.session) as SessionLaps } : {}),
+      ...keptIn(r), ...(r.record !== null && !r.kept_by && !r.demo && (r.ranks || r.lap_time_s >= r.record) ? { toRecordS: ms(r.lap_time_s - r.record) } : {}), ...(r.session ? { session: JSON.parse(r.session) as SessionLaps } : {}),
       ...(closed ? { commentsFor: closed } : {}), ...(r.kept_by ? { source: 'file' as const } : {}), ...(r.demo ? { demo: true as const } : {}), ...(mentions.length ? { mentions } : {}), ...(r.edited_at ? { editedAt: r.edited_at } : {}),
     })
   }
@@ -83,10 +86,12 @@ function setupOf(r: LapRow, mine: boolean): LapSetup | undefined {
 }
 /** As maths.ts `honoursOf` has them, one lap at a time. It was quicker than all before it, so whatever is quicker now came since. Each figure is the first row of an index (0004_feeds.sql). */
 function honourOf(r: LapRow): Honour | undefined {
+  type Was = [number, number | null, number | null]
+  const than = ([s, level_s, open_ms]: Was): Pick<Honour, 'byS' | 'levelS'> => ({ byS: ms(s - r.lap_time_s), ...placeFor({ lapTimeS: r.lap_time_s, ...keptIn(r) }, { lapTimeS: s, ...keptIn({ level_s, open_ms }) }) })
   if (!r.ranks) return undefined
-  const [was, level] = parse<[number, number | null]>(r.stood) ?? [null, null]
-  if (was === null || r.lap_time_s < was) { const l = Math.max(r.level_s ?? 0, level ?? 0); return { kind: 'record', byS: was === null ? null : ms(was - r.lap_time_s), stands: !(r.record! < r.lap_time_s), ...(was !== null && l ? { levelS: l } : {}) } }
-  return r.own_was !== null && r.lap_time_s < r.own_was ? { kind: 'best', byS: ms(r.own_was - r.lap_time_s), stands: !(r.own_best! < r.lap_time_s) } : undefined
+  const was = parse<Was>(r.stood), own = parse<Was>(r.own_was)
+  if (!was || r.lap_time_s < was[0]) return { kind: 'record', stands: !(r.record! < r.lap_time_s), ...(was ? than(was) : { byS: null }) }
+  return own && r.lap_time_s < own[0] ? { kind: 'best', stands: !(r.own_best! < r.lap_time_s), ...than(own) } : undefined
 }
 export const mediaUrl = (key: string): string => `/media/${key}`
 function mediaOf(r: LapRow, whole: boolean): LapMedia | undefined {
@@ -99,9 +104,9 @@ export const laps = async (c: Ctx, ids: readonly string[], whole = false): Promi
 
 /** Laps with only their facts, out of any query of `laps l`. */
 export async function refs(c: Ctx, ids: Iterable<string>): Promise<Map<string, LapRef>> {
-  const rows = await c.all<{ id: string; author_id: string; lap_time_s: number; created_at: number; level_s: number | null; said_by: string | null }>(sql`SELECT l.id, l.author_id, l.lap_time_s, l.created_at, l.level_s, l.said_by FROM laps l WHERE l.id IN ${list(new Set(ids))} AND ${seesLap(c)}`)
+  const rows = await c.all<{ id: string; author_id: string; lap_time_s: number; created_at: number; level_s: number | null; open_ms: number | null; said_by: string | null }>(sql`SELECT l.id, l.author_id, l.lap_time_s, l.created_at, l.level_s, l.open_ms, l.said_by FROM laps l WHERE l.id IN ${list(new Set(ids))} AND ${seesLap(c)}`)
   const people = await peopleOf(c, rows.map((r) => r.author_id))
-  return new Map(rows.flatMap((r) => { const author = r.said_by ? filedOf(r.said_by) : people.get(r.author_id); return author ? [[r.id, { id: r.id, author, lapTimeS: r.lap_time_s, createdAt: r.created_at, ...(r.level_s ? { levelS: r.level_s } : {}) }] as const] : [] }))
+  return new Map(rows.flatMap((r) => { const author = r.said_by ? filedOf(r.said_by) : people.get(r.author_id); return author ? [[r.id, { id: r.id, author, lapTimeS: r.lap_time_s, createdAt: r.created_at, ...keptIn(r) }] as const] : [] }))
 }
 /** A page of laps, newest first: `where` is about `laps l`. The usual list; another order writes its own. */
 export async function lapPage(c: Ctx, where: Sql, cursor?: string | null, size = 8): Promise<Page<LapPost>> {

@@ -110,6 +110,8 @@ export interface Receiver {
   wanderS?: number
   /** SRV-34: all fixes are off by so much more, σ in metres east and north, that comes and goes over `driftS`: a receiver that calls every fix good and is not. */
   roamM?: number
+  /** And what its page says of that with each lap (LapTrace.openMs). */
+  openMs?: number
   /** WEB-285: another logger's, that many fixes a second; and what its file makes of them (demux/logger_check.ts). */
   hz?: number
   through?: (raw: RawTelemetry & RawExtras) => RawTelemetry & RawExtras
