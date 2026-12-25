@@ -1,6 +1,8 @@
 /* A talk over a comparison (WEB-252): given again, and the recorder in the studio. */
 .tk { display: grid; min-width: 0; background: var(--sf1); color: var(--fg); border-radius: var(--r-l); overflow: hidden; }
 .tk-stage { position: relative; min-width: 0; background: #000; --c-h: 60vh; }
+/* A card of the feed styles .an-live too, and its sheet may come after this one: the talk was then a black page over its own (WEB-345). */
+.tk-stage.an-live { position: relative; inset: auto; z-index: auto; pointer-events: auto; animation: none; } .tk-stage.an-live .cmp-stage { --c-h: inherit; }
 .tk-stage .cmp-big { display: none; }
 .tk-cover { position: absolute; z-index: 5; inset: 0; display: grid; place-items: center; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: var(--on-flame); } .tk .tk-cover:hover:hover { background: none; }
 .tk-cover > span { display: inline-flex; align-items: center; gap: var(--s2); min-height: 56px; padding: 0 var(--s5) 0 var(--s4); border-radius: 999px; background: var(--g-heat); font-size: 17px; font-weight: 750; box-shadow: var(--e2); transition: transform var(--d-2) var(--spring); } .tk-cover:hover > span { transform: scale(1.04); }

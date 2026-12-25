@@ -3,6 +3,8 @@
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { attachOf, post } from '../compare/attachOf'
+import { composeHref } from '../analyses/compose'
+import { mayGo } from '../friends/names'
 import type { Slot, Studio } from '../compare/store'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
@@ -119,7 +121,8 @@ function Bar(props: { st: Studio; close: () => void }) {
     hold(true)
     noRoom(false)
     try {
-      const m = await shared(what, way !== 'keep')
+      const m = await shared(what, way === null || way === 'send' || (way === 'post' && what.slots.some((x) => !mayGo(x.post))))   // a file, and notes on laps that go in one, show them to nobody here (WEB-345)
+     
       if (!m) return
       // Asked once: whatever comes next, they are laps of one's own now.
       if (alive.current) keep(m)
@@ -130,6 +133,19 @@ function Bar(props: { st: Studio; close: () => void }) {
       if (aim || (await goWay(way!, m, from))) close()
     } catch (e) { if (e instanceof NoRoom && alive.current) noRoom(true); else toast(e instanceof Error && e.constructor === Error ? e.message : lineOf(e), { bad: true }) } finally { if (alive.current) hold(false) }
   }
+  /** Words at a corner instead: laps that are in no post yet are asked about first, as for a talk (WEB-345). */
+  const write = async () => {
+    const what = pairOf(st), { at } = st, { part, answer } = st.s, p = part === null ? null : answer?.parts[part]
+    if (aim) { close(); location.hash = backTo(aim); return }
+    if (attachOf(st) || !what) { close(); return post(st) }
+    hold(true)
+    try {
+      const got = await import('../friends/SendFriend').then((f) => f.keepSlots(what, false)), m = what[1].post.trace.lengthM
+      if (!got) return
+      close()
+      location.hash = composeHref({ a: got[0]!.id, b: got[1]!.id, ...(p ? { atM: Math.round(p.from * m), toM: Math.round(p.to * m) } : at > 0.01 ? { atM: Math.round(at * m) } : {}) })
+    } catch (e) { toast(lineOf(e), { bad: true }) } finally { if (alive.current) hold(false) }
+  }
   return (
     <section class="tk-rec" data-is={phase} aria-label="Talk over it" onKeyDown={(e) => e.stopPropagation()}>
       {phase === 'ask' || phase === 'opening' ? (
@@ -138,7 +154,7 @@ function Bar(props: { st: Studio; close: () => void }) {
           <div class="tk-do">
             {no && !canRecord() ? null : <button ref={no ? undefined : first} type="button" class={`k-btn ${no ? '' : 'primary'}`} disabled={phase === 'opening'} onClick={() => void start(true)}><Icon name="microphone" size={20} fill />{phase === 'opening' ? 'Allow the microphone' : no ? 'Try again' : 'Record'}</button>}
             <button ref={no ? first : undefined} type="button" class={`k-btn ${no ? 'primary' : ''}`} onClick={() => void start(false)}>Without sound</button>
-            {no && (aim || attachOf(st)) ? <button type="button" class="k-btn" onClick={() => { close(); if (aim) location.hash = backTo(aim); else post(st) }}>Write</button> : null}
+            {(no && aim) || (!aim && (no || pairOf(st)?.some((x) => x.post.mine))) ? <button type="button" class="k-btn" disabled={busy} onClick={() => void write()}>Write</button> : null}
           </div>
         </>
       ) : phase === 'count' ? <p class="tk-count" role="status">{n}</p>

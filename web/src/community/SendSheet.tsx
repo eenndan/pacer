@@ -37,8 +37,8 @@ function Body({ what, from, close }: { what: Attach; from: HTMLElement; close: (
     hold(null)
   }
   const laps = of && !of.gone ? of.laps : [], acts = laps.length || (of && !of.gone) ? actionsFor(what, laps) : []
-  // A friend's lap: what reaches them is a file, so that comes before those who are invented (WEB-287).
-  const first = friendsIn(laps).length ? acts.find((a) => a.id === 'file') : undefined
+  // A friend's lap, or laps of my own (WEB-345): what reaches somebody real is a file, so that comes before those who are invented (WEB-287).
+  const first = friendsIn(laps).length || (laps.length && laps.every((p) => p.mine)) ? acts.find((a) => a.id === 'file') : undefined
   const row = (a: Action) => <SheetRow key={a.id} icon={<Icon name={a.icon} />} title={a.name?.(laps) ?? a.label} line={a === first ? 'A file, which you send yourself' : undefined} onClick={() => {
     close()
     // The sheet leaves first: an action may open one of its own.

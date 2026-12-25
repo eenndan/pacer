@@ -143,8 +143,9 @@ function Send(props: ToSend & { me: User; /** They have these laps. */ had: read
   }
   // First of all, while the click still counts as one; 'documents', never where the footage is.
   const save = () => out(async () => { const f = file!, to = await window.showSaveFilePicker?.({ suggestedName: name, startIn: 'documents', types: [{ description: 'Pacer lap', accept: { [TYPE]: ['.pacerlap'] } }] }); await keep(f, name, to ?? null); return to?.name ?? name })
+  const words = () => shareWords({ by: me.name, lapTimeS: post.lapTimeS, is: coach ? 'laps' : reply ? 'answer' : 'lap', notes: said_ }, location)
   const share = () => out(async () => {
-    const said = { title: name, text: shareWords({ by: me.name, lapTimeS: post.lapTimeS, is: coach ? 'laps' : reply ? 'answer' : 'lap', notes: said_ }, location) }, takes = (d: ShareData) => { try { return navigator.canShare(d) } catch { return false } }
+    const said = { title: name, text: words() }, takes = (d: ShareData) => { try { return navigator.canShare(d) } catch { return false } }
     // The most the system takes: with a picture, with words, or the file alone.
     await navigator.share([...(picture ? [{ ...said, files: [file!, picture] }] : []), { ...said, files: [file!] }].find(takes) ?? { files: [file!] })
     return null
@@ -154,12 +155,13 @@ function Send(props: ToSend & { me: User; /** They have these laps. */ had: read
       <span class="save-ok"><Icon name="check" size={32} /></span>
       <div role="status"><h3 class="save-h save-name">{saved ? `File saved. Send it to ${it} yourself` : 'Handed to the app you chose'}</h3></div>
       {saved ? <p class="save-name"><b>{saved}</b></p> : null}
-      <p>{saved ? 'By mail or any messenger. It is dropped on Pacer to open it, or opened from Create.' : `Once it is sent there, ${it} can open it in Pacer.`}</p>
+      <p>{saved ? 'By mail or any messenger. In Pacer it is opened with Create (Add video on a phone), then Open a lap file.' : `Once it is sent there, ${it} can open it in Pacer.`}</p>
+      {saved ? <button type="button" class="k-btn big wide" onClick={() => void navigator.clipboard.writeText(words()).then(() => toast('Copied. Paste it beside the file.'), (e) => toast(lineOf(e), { bad: true }))}><Icon name="chat-circle" size={20} />Copy words to go with it</button> : null}
       <button type="button" class="k-btn primary big wide" ref={(b) => b?.focus()} onClick={close}>Done</button>
     </div>
   )
   // It goes with the talk, whatever its own switch says.
-  const withOther = beside_, inTalk = theirs.some((p) => p.id === vs?.id)
+  const alone = !!x && !x.notes.length && !x.text, withOther = beside_, inTalk = theirs.some((p) => p.id === vs?.id)
   return (
     <form class="save" onSubmit={(e) => { e.preventDefault(); void (can ? share() : save()) }}>
       <div class="save-lap"><span class="save-art" data-theme="dark"><TrackArt line={post.trace} foot={0} /></span>
@@ -168,8 +170,8 @@ function Send(props: ToSend & { me: User; /** They have these laps. */ had: read
       <label class="save-note"><span class="soc-sr">A note</span><textarea rows={2} maxLength={NOTE_MAX} placeholder={whom ? `Say something to ${whom}` : 'Say something'} value={note} onInput={(e) => write(e.currentTarget.value)} /></label>
       <div class="save-rows">
         {media && !coach && media.state !== 'still' ? <Switch icon="film-slate" title="Video" line={film ? `${mb(media.video?.bytes ?? 0)}${props.had.includes(post.id) ? ', they have this lap' : ''}` : media.state === 'preparing' ? preparing(fraction) : 'There is none on this lap'} on={film && video} off={!film} set={setVideo} /> : null}
-        {notes ? <Switch icon="pencil-simple" title="Notes and drawings" line={x!.title} on={said} set={setSaid} /> : null}
-        {notes && talks_ && said ? <Switch icon={voice ? 'microphone' : 'play'} title={voice ? 'Your voice' : 'Your talk'} line={`${clockOf(x!.talk!.ms)}${voice ? `, ${mb(voice.size)}` : ''}`} on={spoken} set={setSpoken} /> : null}
+        {notes && (!talks_ || x!.notes.length || x!.text) ? <Switch icon="pencil-simple" title="Notes and drawings" line={x!.title} on={said} set={setSaid} /> : null}
+        {notes && talks_ && (said || alone) ? <Switch icon={voice ? 'microphone' : 'play'} title={voice ? 'Your voice' : 'Your talk'} line={`${clockOf(x!.talk!.ms)}${voice ? `, ${mb(voice.size)}` : ''}`} on={said && spoken} set={(v) => { setSpoken(v); if (alone) setSaid(v) }} /> : null}
         {other ? <Switch icon="square-split-horizontal" title={vs!.mine ? 'My other lap' : `${vs!.author.name}'s lap`} line={said ? 'The notes are about it' : inTalk ? 'The talk is about it' : vs!.mine || coach ? lapTime(vs!.lapTimeS) : back ? 'They sent it to you' : `Only ${vs!.author.name}, or who has it, can open it`} on={withOther || inTalk} off={said || inTalk} set={setBoth} /> : null}
         {withOther && vs?.mine && its && its.state !== 'still' ? <Switch icon="film-slate" title="Video of my other lap" line={film2 ? `${mb(its.video?.bytes ?? 0)}${props.had.includes(vs.id) ? ', they have this lap' : ''}` : its.state === 'preparing' ? preparing(part2) : 'There is none on this lap'} on={film2 && video2} off={!film2} set={setVideo2} /> : null}
         {kgs.length ? <Switch icon="lock-simple" title="My weight" line={`${[...new Set(kgs)].join(' and ')} kg with the kart`} on={weight} set={setWeight} /> : null}
@@ -197,8 +199,11 @@ function Send(props: ToSend & { me: User; /** They have these laps. */ had: read
 function About(props: { slot: Slot; /** Others are to see it (WEB-268). */ others?: boolean; done: (is: { vehicleClass: VehicleClass; conditions: Conditions; visibility: Visibility }) => Promise<void> }) {
   const [who, setWho] = useState<Visibility>(props.others ? 'public' : 'private'), [cls, setCls] = useState<VehicleClass>(props.slot.post.vehicleClass), [sky, setSky] = useState<Conditions>('Dry'), [busy, hold] = useState(false), [error, say] = useState<string | null>(null)
   useEffect(() => { const id = props.slot.post.track.id; if (id) void api.myLaps(id).then((l) => { if (l[0]) setCls(l[0].vehicleClass) }, () => {}) }, [])
+  // The class it has may be past the edge of a phone: brought into sight, or none seems chosen (WEB-345).
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => { for (const b of form.current?.querySelectorAll<HTMLElement>('.k-chips [aria-pressed=true]') ?? []) { const row = b.parentElement!, over = b.getBoundingClientRect().right - row.getBoundingClientRect().right; if (over > 0) row.scrollLeft += over + 24 } }, [cls])
   return (
-    <form class="save" onSubmit={(e) => { e.preventDefault(); hold(true); props.done({ vehicleClass: cls, conditions: sky, visibility: who }).catch((x: Error) => { say(x instanceof DOMException ? 'That did not work. Try again.' : x.message); hold(false) }) }}>
+    <form class="save" ref={form} onSubmit={(e) => { e.preventDefault(); hold(true); props.done({ vehicleClass: cls, conditions: sky, visibility: who }).catch((x: Error) => { say(x instanceof DOMException ? 'That did not work. Try again.' : x.message); hold(false) }) }}>
       <div class="save-lap"><span class="save-art" data-theme="dark"><TrackArt line={props.slot.post.trace} foot={0} /></span><div><LapTime s={props.slot.post.lapTimeS} size="l" /><p class="k-meta">{props.slot.post.track.name}</p></div></div>
       <div><h3 class="save-h">Class</h3><div class="k-chips">{VEHICLE_CLASSES.map((c) => <Chip key={c} on={c === cls} onClick={() => setCls(c)}>{c}</Chip>)}</div></div>
       <div><h3 class="save-h">Track was</h3><div class="k-chips">{CONDITIONS.map((c) => <Chip key={c} on={c === sky} onClick={() => setSky(c)}>{c}</Chip>)}</div></div>
@@ -234,10 +239,12 @@ export async function openSendFriend(from: HTMLElement | null, what: ToSend): Pr
   })
   return done
 }
+const quickest = <T extends { post: LapPost }>(all: readonly T[]): T | undefined => [...all].sort((a, b) => a.post.lapTimeS - b.post.lapTimeS)[0]
 const sendTitle = ({ post, vs }: ToSend): string => { const who = post.mine ? [] : friendsIn(vs ? [post, vs] : [post]); return who.length ? `Send to ${and(who.map((u) => u.name))}` : 'Send to a friend' }
 /** Out of the studio: the lap in focus if it is mine, else another of mine, and the one it is compared with. */
 export async function sendSlots(from: HTMLElement | null, slots: readonly Slot[], focus: number, reply?: LapPost | null, talk?: KeptTalk | null): Promise<void> {
-  const own = slots[focus]?.post.mine ? slots[focus]! : slots.find((x) => x.post.mine)
+  // Two of my own laps: a friend races the quicker one, whichever is looked at here (WEB-345).
+  const own = slots.every((x) => x.post.mine) ? quickest(slots) : slots[focus]?.post.mine ? slots[focus]! : slots.find((x) => x.post.mine)
   if (!own) {
     const [post, vs] = [slots[focus], ...slots.filter((_, i) => i !== focus)].flatMap((x) => (x && !x.local && mayGo(x.post) ? x.post : []))
     if (post) await openSendFriend(from, { post, vs, ...(talk ? { talk } : {}) })
@@ -253,9 +260,10 @@ export async function sendSlots(from: HTMLElement | null, slots: readonly Slot[]
 /** From the send sheet, on a lap, a comparison or an analysis. `more`: whom it is for, words for its note, and a talk over the two laps. */
 export async function sendWhat(from: HTMLElement | null, w: Attach, more: Pick<ToSend, 'to' | 'note'> & { talk?: Talk; sound?: Blob } = {}): Promise<boolean> {
   const x = w.kind === 'analysis' ? await analysis(w.id) : undefined, ids = x ? [x.a.id, x.b.id] : w.kind === 'lap' ? [w.postId] : w.kind === 'compare' ? [w.a, w.b] : []
-  const laps = await Promise.all(ids.map((id) => api.post(id))), post = laps.find((p) => p.mine) ?? laps.find((p) => mayGo(p)), { talk, sound, ...rest } = more
-  const told: Told | null | undefined = talk && w.kind === 'compare' ? { title: `${laps[0]!.author.name} and ${laps[1]!.author.name}`.slice(0, 80), text: '', notes: [], talk, a: laps[0]!, b: laps[1]!, ...(sound ? { bytes: sound } : {}) } : x && (x.mine ? x : null)
-  return !!post && openSendFriend(from, { ...rest, post, vs: laps.find((p) => p !== post) ?? null, ...(told === undefined ? {} : { analysis: told }) })
+  const laps = await Promise.all(ids.map((id) => api.post(id))), post = quickest(laps.filter((p) => p.mine).map((post) => ({ post })))?.post ?? laps.find((p) => mayGo(p)), { talk, sound, ...rest } = more
+  const told: Told | null | undefined = talk && w.kind === 'compare' ? { title: laps.every((p) => p.mine) ? `${lapTime(laps[0]!.lapTimeS)} and ${lapTime(laps[1]!.lapTimeS)}` : `${laps[0]!.author.name} and ${laps[1]!.author.name}`.slice(0, 80), text: '', notes: [], talk, a: laps[0]!, b: laps[1]!, ...(sound ? { bytes: sound } : {}) } : x && (x.mine ? x : null)
+  const vs = laps.find((p) => p !== post) ?? null, reply = post?.mine && vs && !vs.mine && mayGo(vs) && (!rest.to || rest.to.includes(vs.author.name)) ? vs : null   // mine beside a friend's, to that friend: it answers theirs, whichever button it left by (WEB-345)
+  return !!post && openSendFriend(from, { ...rest, post, vs, reply, ...(told === undefined ? {} : { analysis: told }) })
 }
 /** My best lap to somebody who came here in a file, against theirs. */
 export async function sendMine(from: HTMLElement | null, them: User): Promise<void> {
