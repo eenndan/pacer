@@ -24,12 +24,13 @@ export function steadyLaps(s: Session): SteadyLaps | null {
   const own = new Map<number, Lap>()
   for (const l of s.laps) { const a = passAt(st, l.startT); if (a >= 0 && passAt(st, l.endT) === a + 1 && stint[a] === stint[a + 1]) own.set(a, l) }
   const taken = new Set([...own.values()].map((l) => l.n)), parts = new Map<number, number>()
-  const media = (t: number): number => { const i = Math.min(s.t.length - 1, Math.max(1, after(s.t, t))), a = s.t[i - 1]!, b = s.t[i]!; return s.mediaT[i - 1]! + ((s.mediaT[i]! - s.mediaT[i - 1]!) * (t - a)) / (b - a || 1) }
+  /** Between the fixes either side of `t`. */
+  const at = (of: Float64Array | Float32Array, t: number): number => { const i = Math.min(s.t.length - 1, Math.max(1, after(s.t, t))), a = s.t[i - 1]!, b = s.t[i]!; return of[i - 1]! + ((of[i]! - of[i - 1]!) * (t - a)) / (b - a || 1) }
   for (let i = 0; i + 1 < times.length; i++) {
     if (stint[i] !== stint[i + 1]) continue
     const was = own.get(i), startT = times[i]!, endT = times[i + 1]!, mid = (startT + endT) / 2, startIdx = after(s.t, startT), endIdx = after(s.t, endT)
     // to the thousandth and no further: the table's gaps are of the times as printed
-    const is = { startT, endT, timeS: +(endT - startT).toFixed(estimate), startMediaT: media(startT), endMediaT: media(endT), startIdx, endIdx, distanceM: s.dist[Math.min(s.dist.length - 1, endIdx)]! - s.dist[startIdx]!, valid: true }
+    const is = { startT, endT, timeS: +(endT - startT).toFixed(estimate), startMediaT: at(s.mediaT, startT), endMediaT: at(s.mediaT, endT), startIdx, endIdx, distanceM: at(s.dist, endT) - at(s.dist, startT), valid: true }
     // The checks of the laps are the positions' (a dropout, another line driven): they stand. One they had wrong as a lap is found here.
     if (was?.valid) { laps.push({ ...is, n: was.n, clean: was.clean, ...(was.excludedBy ? { excludedBy: was.excludedBy } : {}), ...(was.offLine ? { offLine: true } : {}) }); continue }
     const piece = was ?? s.laps.find((l) => l.startT <= mid && mid < l.endT) ?? s.laps.at(-1)
@@ -41,6 +42,7 @@ export function steadyLaps(s: Session): SteadyLaps | null {
   }
   if (!laps.length) return null
   const as = <T>(value: T) => ({ value, enumerable: true })
-  // No Δ without the edges (./delta.ts), and no ideal: both are of the measured laps.
-  return { view: Object.create(s, { laps: as(laps), summary: as(summarize(laps)), estimate: as(estimate), lapEdges: as(undefined), ideal: as(undefined) }) as Session, found, withinS }
+  // The ends of each, as the core gives them for the measured laps (Session.lapEdges); no gap along the lap comes of them (./delta.ts), and no ideal lap.
+  const edges = Float64Array.from(laps.flatMap((l) => [s.dist[l.startIdx]! - at(s.dist, l.startT), at(s.dist, l.endT) - s.dist[l.endIdx - 1]!, at(s.speed, l.startT), at(s.speed, l.endT)]))
+  return { view: Object.create(s, { laps: as(laps), summary: as(summarize(laps)), estimate: as(estimate), lapEdges: as(edges), ideal: as(undefined) }) as Session, found, withinS }
 }

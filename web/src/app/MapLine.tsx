@@ -25,7 +25,7 @@ import { saveLineMode, storedLineMode } from '../store/sessions'
 import { mapSectors } from './marker'
 import { HUE, U } from './format'
 import { heatOf, inkOf } from './ink'
-import { refLapOf, store, useStore } from './store'
+import { refLapOf, shown, store, useStore } from './store'
 import { registerLine, type Colourer } from './trackMapView'
 
 /** map_view._RAINBOW_ORDER and _RAINBOW_COMBO_LABELS, the modes the browser can colour. */
@@ -92,7 +92,9 @@ export default function MapLine(props: { session: Session }) {
   const s = props.session
   // WEB-168: the brake points, the gain shading and the ideal line, over the chart and the map once both are up.
   useEffect(() => void import('./chartInk').then((m) => m.dress()).catch(() => {}), [])
-  const [mode, setMode] = useState<LineMode>(() => modeOf(s))
+  const [picked, setMode] = useState<LineMode>(() => modeOf(s))
+  // SRV-35: beside steadier times no gap of the measured ones
+  const page = useStore(shown), modes = page?.estimate ? MODES.filter(([m]) => m !== 'delta' && m !== 'delta_rate') : MODES, mode = modes.some(([m]) => m === picked) ? picked : 'speed'
   const [colour, setColour] = useState<LineColour | null>(() => mapSectors.current?.colour ?? null)
   const refN = useStore(refLapOf)
   const late = useStore((x) => x.late)
@@ -122,7 +124,7 @@ export default function MapLine(props: { session: Session }) {
     view.setColourer(colourer(mode, refN))
     setColour(view.colour)
     return () => { if (view.onPaint === setColour) view.onPaint = null }
-  }, [s, mode, refN, late, units])
+  }, [s, page, mode, refN, late, units])
 
   // What the map shows, in words, and where its figures are (WEB-149). On the element: TrackMap.tsx is in the boot chunk.
   const lapN = useStore((x) => x.selectedLapN), cs = s.corners?.list ?? []
@@ -168,7 +170,7 @@ export default function MapLine(props: { session: Session }) {
   return (
     <div class="line-ctl">
       <div class="chip-row" role="radiogroup" aria-label="Colour the lap's line by" title={TIP}>
-        {MODES.map(([m, label], k) => {
+        {modes.map(([m, label], k) => {
           const why = unready(m, s)
           return (
             <button key={m} type="button" class="tool-chip" role="radio" data-mode={m} aria-checked={m === mode} aria-disabled={!!why || undefined}
@@ -179,8 +181,8 @@ export default function MapLine(props: { session: Session }) {
                 if (!way) return
                 e.preventDefault()
                 e.stopPropagation()
-                for (let i = k + way; MODES[i]; i += way) if (!unready(MODES[i]![0], s)) {
-                  pick(MODES[i]![0])
+                for (let i = k + way; modes[i]; i += way) if (!unready(modes[i]![0], s)) {
+                  pick(modes[i]![0])
                   return ((e.currentTarget as HTMLElement).parentElement!.children[i] as HTMLElement).focus()
                 }
               }}>

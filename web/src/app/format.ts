@@ -25,6 +25,9 @@ export function gapTo(s: number, best: number): string {
   return ms ? gap(ms / 1000) : '0.000'
 }
 
+/** SRV-35: a time or a gap that is an estimate, to the decimals it is good for. */
+export const about = (text: string, to?: 1 | 2, mark = ''): string => (to && /\d$/.test(text) ? mark + text.slice(0, to - 3) : text)
+
 /** Seconds as a plain figure with 3 decimals: 0.4321 → "0.432 s". */
 export function seconds(s: number | null | undefined): string {
   if (s == null || !Number.isFinite(s)) return DASH

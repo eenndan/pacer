@@ -3,7 +3,7 @@
 // screen with the video: WEB-155, app/fullscreen.ts), `c` toggles a compare (WEB-35, the
 // desktop's C). Keys typed into a field are left alone.
 
-import { lapRows, pickedRef, setRef, store } from './store'
+import { lapRows, pickedRef, setRef, shown, store } from './store'
 
 type LapClick = (lapN: number, clip?: [number, number]) => void
 /** WEB-185: the row pressed last while the player's chunk was on its way. */
@@ -64,7 +64,7 @@ export function moveSelection(step: number): void {
   const laps = s.session ? lapRows(s) : []
   if (!laps.length) return
   const i = laps.findIndex((l) => l.n === s.selectedLapN)
-  const from = i < 0 ? Math.max(0, laps.findIndex((l) => l.n === s.session!.summary.fastestN)) : i + step
+  const from = i < 0 ? Math.max(0, laps.findIndex((l) => l.n === shown(s)!.summary.fastestN)) : i + step
   const next = laps[Math.min(laps.length - 1, Math.max(0, from))]!
   if (next.n !== s.selectedLapN) store.set({ selectedLapN: next.n })
 }
@@ -75,7 +75,7 @@ export function moveSelection(step: number): void {
 export function toggleCompare(): void {
   const s = store.get()
   const sess = s.session
-  if (!sess) return
+  if (!sess || s.view) return
   if (pickedRef(s) !== null) return setRef(null)
   const a = s.selectedLapN ?? sess.summary.fastestN
   const best = sess.summary.fastestN
@@ -103,7 +103,7 @@ function onKey(e: KeyboardEvent): void {
     case 'f':
     case 'F': {
       if (!e.shiftKey) return
-      const n = store.get().session?.summary.fastestN ?? null
+      const n = shown(store.get())?.summary.fastestN ?? null
       if (n !== null) store.set({ selectedLapN: n })
       break
     }

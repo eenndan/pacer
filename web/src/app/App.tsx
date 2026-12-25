@@ -90,15 +90,16 @@ function Splitter({ k, flow, label }: { k: keyof Sizes; flow: 'x' | 'y'; label: 
     title="Drag to resize; double-click for the first size" onPointerDown={drag} onKeyDown={key} onDblClick={() => put()} />
 }
 
-function Side({ session }: { session: Session }) {
+function Side({ session, view }: { session: Session; view?: Session | null | undefined }) {
   const { tab: asked, max } = usePanels()
   const [narrow, setNarrow] = useState(phone.matches)
   useEffect(() => { phone.onchange = () => setNarrow(phone.matches) }, [])
-  const tab: Tab = asked === 'track' && !narrow ? 'laps' : asked
+  const tab: Tab = (asked === 'track' && !narrow) || (view && asked !== 'track') ? 'laps' : asked
   // a tab once opened stays as it was left
   const [seen, see] = useState<Tab[]>([tab])
   useEffect(() => { if (!seen.includes(tab)) see([...seen, tab]) }, [tab])
-  const list = TABS.filter(([t]) => (t !== 'track' || narrow) && (t !== 'coach' || session.coaching) && (t === 'laps' || t === 'track' || session.laps.length))
+  // SRV-35: the other tabs are of the measured laps
+  const list = TABS.filter(([t]) => (t !== 'track' || narrow) && (!view || t === 'track' || t === 'laps') && (t !== 'coach' || session.coaching) && (t === 'laps' || t === 'track' || session.laps.length))
   const key = (e: KeyboardEvent): void => {
     const i = list.findIndex(([t]) => t === tab), n = list.length
     const to = { ArrowRight: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key]
@@ -125,7 +126,7 @@ function Side({ session }: { session: Session }) {
         <MaxButton area="side" name="tabs" />
       </div>
       <div class="side-body" data-max={max === 'side' ? '' : undefined}>
-        {pane('laps', <LapTable session={session} />)}
+        {pane('laps', <LapTable session={view ?? session} />)}
         {pane('corners', live('corners') ? <LazyStats session={session} part="corners" shown={tab === 'corners'} /> : null)}
         {pane('coach', live('coach') ? <LazyWhere session={session} /> : null)}
         {pane('stats', live('stats') ? <LazyStats session={session} part="stats" shown={tab === 'stats'} /> : null)}
@@ -135,7 +136,7 @@ function Side({ session }: { session: Session }) {
   )
 }
 
-function Main(props: AppProps & { session: Session }) {
+function Main(props: AppProps & { session: Session; view?: Session | null | undefined }) {
   const { tab, max } = usePanels(), box = useRef<HTMLDivElement>(null), [narrow, setNarrow] = useState(phone.matches)
   useEffect(() => {
     const turn = (): void => setNarrow(phone.matches)
@@ -175,20 +176,20 @@ function Main(props: AppProps & { session: Session }) {
     return () => removeEventListener('keydown', esc, true)
   }, [])
   // Tab goes as the eye does (WEB-251): the column at the right after what is left of it, a phone's tabs before what they open.
-  const side = <Side key="side" session={props.session} />
+  const side = <Side key="side" session={props.session} view={props.view} />
   return (
     <div class="main" ref={box} data-tab={tab} data-max={max ?? undefined}>
       <div key="video" class="pane pane-video"><Slot area="video" child={props.videoSlot} /></div>
       {narrow ? side : null}
       <div key="map" class="pane pane-map">
         <PaneHead area="map" title="Track map">
-          <button type="button" class="act small" data-cmd="Lap race" aria-keyshortcuts="R" title="Every clean lap leaves the line together on the map (R)" onClick={() => dispatchEvent(new Event('pacer:race'))}><Icon n="race" /><span>Race laps</span></button>
+          {props.view ? null : <button type="button" class="act small" data-cmd="Lap race" aria-keyshortcuts="R" title="Every clean lap leaves the line together on the map (R)" onClick={() => dispatchEvent(new Event('pacer:race'))}><Icon n="race" /><span>Race laps</span></button>}
         </PaneHead>
         <Slot area="map" child={props.mapSlot} />
       </div>
       <div key="chart" class="pane pane-chart">
-        <PaneHead area="chart" title="Speed and gap">
-          <button type="button" class="act small" aria-keyshortcuts="N" title="Zoom to the next place this lap lost time (N)" onClick={() => void import('./pass').then((m) => m.nextLoss())}><Icon n="next" /><span>Next loss</span></button>
+        <PaneHead area="chart" title={props.view ? 'Speed' : 'Speed and gap'}>
+          {props.view ? null : <button type="button" class="act small" aria-keyshortcuts="N" title="Zoom to the next place this lap lost time (N)" onClick={() => void import('./pass').then((m) => m.nextLoss())}><Icon n="next" /><span>Next loss</span></button>}
         </PaneHead>
         <Slot area="chart" child={props.chartSlot} />
       </div>
@@ -202,7 +203,7 @@ function Main(props: AppProps & { session: Session }) {
 }
 
 export function App(props: AppProps) {
-  const session = useStore((s) => s.session)
+  const session = useStore((s) => s.session), view = useStore((s) => s.view)
   const error = useStore((s) => s.error)
   const aside = useStore((s) => s.aside)
   useStore((s) => s.late)   // WEB-36: the late g-meter (and, rarely, coaching) re-renders the panels
@@ -259,9 +260,9 @@ export function App(props: AppProps) {
         </div>
       ) : session ? (
         <>
-          <Head session={session} exportSlot={props.exportSlot} heading={heading} />
+          <Head session={view ?? session} exportSlot={props.exportSlot} heading={heading} />
           <PickerHost session={session} />
-          <Main session={session} {...props} />
+          <Main session={session} view={view} {...props} />
           <LazyShortcuts />
         </>
       ) : error ? null : (

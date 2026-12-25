@@ -15,6 +15,8 @@ import { VideoSync } from './videoSync'
 
 export interface PlayerProps {
   session: Session
+  /** SRV-35: whose laps the clock and the ruler go by, where they are not `session`'s. */
+  view?: Session | null | undefined
   files: ChapterFile[]
   lapN: number | null
   onFrame?: (sampleIdx: number, mediaT: number) => void
@@ -184,7 +186,7 @@ export function Player(props: PlayerProps) {
       bar.el.insertBefore(ruler.cv, bar.el.children[1] ?? null)
       ruler.layout(...bar.range, bar.travel)
       ruler.at(sync.currentT)
-      ruler.setLaps(propsRef.current.window ? null : m.rulerLaps(propsRef.current.session))
+      ruler.setLaps(propsRef.current.window ? null : m.rulerLaps(propsRef.current.view ?? propsRef.current.session))
       rulerRef.current = { r: ruler, laps: m.rulerLaps }
       window.__pacerRuler = ruler
       window.__pacerRulerX = m.xFor
@@ -196,7 +198,7 @@ export function Player(props: PlayerProps) {
       p.onFrame?.(idx, t)
       bar.set(t)
       ruler?.at(t)
-      const lap = p.lapN === null ? undefined : p.session.laps.find((l) => l.n === p.lapN)
+      const lap = p.lapN === null ? undefined : (p.view ?? p.session).laps.find((l) => l.n === p.lapN)
       const el = clockRef.current
       // Clamped at 0: a lap's first frame can start a few ms before the lap does (the seek lands
       // 10 ms in, and the frame covering that time began up to a frame earlier).
@@ -231,7 +233,7 @@ export function Player(props: PlayerProps) {
   useEffect(() => {
     const sync = syncRef.current
     if (!sync || props.lapN === null) return
-    const lap = props.session.laps.find((l) => l.n === props.lapN)
+    const lap = (props.view ?? props.session).laps.find((l) => l.n === props.lapN)
     // Skip a lap the caller already started through apiRef (playLap): re-showing would pause it.
     if (lap && sync.lapN !== lap.n) {
       sync.showLap(lap)
@@ -248,8 +250,8 @@ export function Player(props: PlayerProps) {
     // WEB-85: a compare clears the ruler (the bar spans lap A) and says so; off, the session's laps
     // (re-pushed when the late message brings the slow-lap notes' ▼, WEB-90)
     const lr = rulerRef.current
-    lr?.r.setLaps(win ? null : lr.laps(props.session))
-  }, [win?.[0], win?.[1], props.session, props.files, props.session.stats?.slow, props.session.laps])
+    lr?.r.setLaps(win ? null : lr.laps(props.view ?? props.session))
+  }, [props.view, win?.[0], win?.[1], props.session, props.files, props.session.stats?.slow, props.session.laps])
 
   // WEB-82: the strip arrives with the late message: drawn once then (and on every resize).
   useEffect(() => qRedraw.current?.(), [props.quality])

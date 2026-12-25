@@ -9,6 +9,8 @@ import type { PbView } from '../store/pbs'
 
 export interface AppState {
   session: Session | null
+  /** SRV-35: with steadier times on, the same recording by them (analysis/steadyLaps.ts), to be looked at: what is posted, saved or exported is `session`'s. */
+  view?: Session | null
   files: ChapterFile[]
   selectedLapN: number | null // 1-based lap number, null = none
   scan: { done: number; total: number } | null
@@ -62,7 +64,7 @@ export const store: {
   get: () => state,
   set(patch) {
     // A new session drops the old one's reference (its lap numbers name other laps).
-    if ('session' in patch && patch.session !== state.session) patch = { refLapN: null, lapOrder: undefined, ...patch }
+    if ('session' in patch && patch.session !== state.session) patch = { refLapN: null, lapOrder: undefined, view: null, ...patch }
     state = { ...state, ...patch }
     for (const fn of [...subs]) fn(state)
   },
@@ -84,15 +86,17 @@ export function useStore<T>(select: (s: AppState) => T): T {
   return value
 }
 
+/** The Session whose laps are on the page. */
+export const shown = (s: AppState): Session | null => s.view ?? s.session
+
 /** The lap table's rows, top to bottom, which ↑/↓ walk: the timed laps, or every lap found where none is. */
 export function lapRows(s: AppState): Lap[] {
-  const laps = s.session!.laps, ok = laps.filter((l) => l.valid)
+  const laps = shown(s)!.laps, ok = laps.filter((l) => l.valid)
   return s.lapOrder ?? (ok.length ? ok : laps)
 }
 
 export function selectedLap(s: AppState): Lap | null {
-  if (!s.session || s.selectedLapN === null) return null
-  return s.session.laps.find((l) => l.n === s.selectedLapN) ?? null
+  return shown(s)?.laps.find((l) => l.n === s.selectedLapN) ?? null
 }
 
 /** WEB-35: the lap the selected lap's Δ, second trace and map ghost are against — the picked
@@ -100,7 +104,7 @@ export function selectedLap(s: AppState): Lap | null {
 export function refLapOf(s: AppState): number | null {
   const r = s.refLapN
   if (r != null && s.session?.laps.some((l) => l.n === r && l.valid)) return r
-  return s.session?.summary.fastestN ?? null
+  return shown(s)?.summary.fastestN ?? null
 }
 
 /** WEB-35: a reference the user picked (the fastest lap included, when picked), else null. */
@@ -113,7 +117,7 @@ export function pickedRef(s: AppState): number | null {
  *  against itself and a lap outside the valid set (CompareController.enter_pair). */
 export function setRef(n: number | null): void {
   const s = store.get()
-  const lap = n === null ? null : s.session?.laps.find((l) => l.n === n)
+  const lap = n === null || s.view ? null : s.session?.laps.find((l) => l.n === n)
   const ok = lap?.valid && n !== s.selectedLapN && n !== pickedRef(s)
   store.set({ refLapN: ok ? n : null })
 }

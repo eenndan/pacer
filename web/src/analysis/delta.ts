@@ -95,6 +95,7 @@ export function warpOf(session: Session, lap: Lap, ref: Lap): Lap['warpToBest'] 
  *  through the corner warp where the desktop uses one, unless `plain` asks for the fraction.
  *  Null when either lap is missing or degenerate (fewer than 2 points, zero distance). */
 export function lapDelta(session: Session, lapN: number, refLapN: number, plain = false): LapDelta | null {
+  if (session.estimate) return null   // SRV-35: its laps are known to a tenth or two, not along the way
   const lap = session.laps.find((l) => l.n === lapN)
   const ref = session.laps.find((l) => l.n === refLapN)
   if (!lap || !ref) return null

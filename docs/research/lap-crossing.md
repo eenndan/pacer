@@ -1,6 +1,8 @@
 # Lap times under a poor sky: where the error is, and a crossing that takes most of it out
 
-SRV-33, December 2026. **Nothing in the app uses this.** The prototype is
+SRV-33, December 2026. **No validated time comes of this.** Since SRV-35 the web app offers it as
+"Steadier times", an estimate the reader switches on, on a recording whose GPS wanders (docs/DECISIONS.md SRV-35.1, .2;
+`web/src/analysis/steady.ts`). The desktop app does not use it. The prototype is
 [`studio/dev/lap_crossing.py`](../../studio/dev/lap_crossing.py), its tests
 `tests/test_lap_crossing.py`, its synthetic study `studio/dev/probes/lap_crossing.py`. Lap times are
 validated numbers; whether and how this goes in is a separate decision.

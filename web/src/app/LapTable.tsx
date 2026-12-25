@@ -13,15 +13,16 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
 import type { Lap, Session } from '../contracts'
 import './lapTable.css'
-import { gapTo, kmh, lapTime, U } from './format'
+import { about, gapTo, kmh, lapTime, U } from './format'
 import { useLapCols } from './lapColumns'
 import { lapRows, pickedRef, setRef, store, useStore } from './store'
 import { LazyLapPlus } from './lazySlots'
 
 // Why a valid lap is not clean, in a word (the row) and a sentence (its hover) — WEB-30.
 type Why = NonNullable<Lap['excludedBy']>
-const WORD: Record<Why, string> = { dropout: 'dropout', 'off-line': 'off line', 'missing-chapter': 'chapter gap' }
-const WHY: Record<Why, string> = {
+const WORD: Record<Why | 'found', string> = { found: 'found', dropout: 'dropout', 'off-line': 'off line', 'missing-chapter': 'chapter gap' }
+const WHY: Record<Why | 'found', string> = {
+  found: 'GPS missed a pass of the start line here and ran two laps into one: this one is found again by the estimate, and kept out of the bests',
   dropout: 'GPS dropped out in this lap, so its time is in doubt: kept out of the bests',
   'off-line': 'You, or GPS, left the line your other laps drive, so its time is in doubt: kept out of the bests',
   'missing-chapter': 'This lap was timed across a missing chapter: kept out of the bests',
@@ -39,13 +40,15 @@ export function LapTable(props: { session: Session }) {
   const ref = useStore(pickedRef)
   useStore((x) => x.lapOrder)   // WEB-161: the table's sort (LapPlus.tsx)
   useStore((x) => x.sectorsRev)   // WEB-55: the S columns come and go with the lines
-  const cols = useLapCols(), S = cols.sectors ? s.stats?.lapS : undefined
+  // SRV-35: estimated times, and nothing beside them that goes by the measured ones
+  const est = s.estimate, why = (l: Lap) => l.excludedBy ?? (est ? 'found' : 'dropout')
+  const asked = useLapCols(), cols = est ? { dist: false, entry: false, sectors: false } : asked, S = cols.sectors ? s.stats?.lapS : undefined
   // WEB-90: a slow lap's culprit cue ("▼ C5", LapTable._cue); WEB-96: its hovers, its click and the
   // finder footer are LapNotes.tsx's, and WEB-161's sort, Δbest bars, hovers and left-out laps LapPlus.tsx's: lazy chunks that
   // set them on this table's cells
-  const slow = s.stats?.slow, notes = new Map(slow?.notes.map((n) => [n[0], n]))
+  const slow = est ? undefined : s.stats?.slow, notes = new Map(slow?.notes.map((n) => [n[0], n]))
   const sCols = S ? Array.from({ length: S.cols }, (_, i) => i) : []
-  const wide = 5 + sCols.length + +cols.dist + +cols.entry
+  const wide = (est ? 3 : 5) + sCols.length + +cols.dist + +cols.entry
   const body = useRef<HTMLTableSectionElement>(null)
   const boxRef = useRef<HTMLElement>(null)
 
@@ -63,6 +66,7 @@ export function LapTable(props: { session: Session }) {
   }, [selected])
 
   const menu = (l: Lap, e: MouseEvent): void => {
+    if (est) return
     const cell = (e.target as Element).closest('td'), col = cell?.dataset.k
     e.preventDefault()
     e.stopPropagation()
@@ -77,7 +81,7 @@ export function LapTable(props: { session: Session }) {
   /** The selected lap in words: where its time went, or why it does not count. */
   const said = (l: Lap): ComponentChildren => {
     const note = notes.get(l.n)
-    if (l.valid && !l.clean) return <p>{WHY[l.excludedBy ?? 'dropout']}.</p>
+    if (l.valid && !l.clean) return <p>{WHY[why(l)]}.</p>
     if (!note) return null
     const cid = Number(/\d+/.exec(note[1])?.[0])
     return <>
@@ -91,7 +95,7 @@ export function LapTable(props: { session: Session }) {
     // WEB-149: a grid, so ↑/↓ (which select rows from anywhere) have a screen reader say the row they reach.
     // WEB-154: provisional timing has no best (lap_table._fill_delta): no ★; the styles mute the rest.
     <section class={(sCols.length ? 'laps has-s' : 'laps') + (wide > 5 ? ' many' : '') + (track.provisional ? ' prov' : '')} ref={boxRef}>
-      <table role="grid" aria-label="Laps" tabIndex={0} aria-activedescendant={`lap${selected}`}>
+      <table key={est ?? 0 /* its lazy parts set their marks on the cells of the one before */} role="grid" aria-label="Laps" tabIndex={0} aria-activedescendant={`lap${selected}`}>
         <thead>
           <tr>
             <th scope="col" data-col="0">Lap</th>
@@ -100,9 +104,9 @@ export function LapTable(props: { session: Session }) {
             {sCols.map((i) => <th scope="col" class="s" key={`s${i}`} data-col={3 + i}>S{i + 1}</th>)}
             {cols.dist ? <th scope="col" key="dist" data-col="100">Dist {U.dist}</th> : null}
             {cols.entry ? <th scope="col" key="entry" data-col="101">Entry</th> : null}
-            <th scope="col" key="chart" class="on-chart" title="The laps drawn on the chart: + lays a lap over the selected one, up to six">Chart</th>
+            {est ? null : [<th scope="col" key="chart" class="on-chart" title="The laps drawn on the chart: + lays a lap over the selected one, up to six">Chart</th>,
             <th scope="col" key="more" class="more-col"><button type="button" class="dots" aria-label="Columns" title="Columns" onClick={columns}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M18 8h2M4 16h2M11 16h9M15.500 10.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400ZM8.500 18.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400Z" /></svg></button></th>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M18 8h2M4 16h2M11 16h9M15.500 10.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400ZM8.500 18.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400Z" /></svg></button></th>]}
           </tr>
         </thead>
         <tbody ref={body}>
@@ -112,7 +116,7 @@ export function LapTable(props: { session: Session }) {
             const cls = [sel && 'sel', !l.valid && 'invalid', fastest && 'fastest', l.valid && !l.clean && 'out']
               .filter(Boolean)
               .join(' ')
-            const time = lapTime(l.timeS), dot = time.indexOf('.'), words = sel ? said(l) : null
+            const time = about(lapTime(l.timeS), est, '~'), dot = time.indexOf('.'), words = sel ? said(l) : null
             const i = s.laps.indexOf(l), edges = s.lapEdges
             return [
               <tr
@@ -132,11 +136,11 @@ export function LapTable(props: { session: Session }) {
                 }}
               >
                 <td>
-                  <span class="n">{l.n}</span>
+                  <span class="n">{l.label ?? l.n}</span>
                   {sure && quick !== null && (fastest || level) ? <span class="star"><span>★<b> {fastest ? 'Best' : 'Level'}</b></span></span> : null}
                   {cue ? <span class="mark cue">{cue}</span> : null}
-                  {l.valid && !l.clean ? <span class="mark" title={WHY[l.excludedBy ?? 'dropout']}>{WORD[l.excludedBy ?? 'dropout']}</span> : null}
-                  {l.valid ? (
+                  {l.valid && !l.clean ? <span class="mark" title={WHY[why(l)]}>{WORD[why(l)]}</span> : null}
+                  {l.valid && !est ? (
                     // The selected lap against itself is refused (the desktop's enter_pair).
                     <button type="button" class="vs" aria-pressed={l.n === ref} disabled={sel && l.n !== ref}
                       title={l.n === ref ? 'Compare with the fastest lap again' : `Compare the selected lap with lap ${l.n} (Shift+click)`}
@@ -150,15 +154,15 @@ export function LapTable(props: { session: Session }) {
                 <td class="num time" data-k="time">
                   <span class="t">{dot < 0 ? time : <>{time.slice(0, dot)}<small>{time.slice(dot)}</small></>}</span>
                 </td>
-                <td class="num gap">{l.valid ? d : 'invalid'}</td>
+                <td class="num gap">{l.valid ? about(d, est) : 'invalid'}</td>
                 {sCols.map((k) => {
                   const t = S!.byN[l.n]?.[k] ?? '', best = t.endsWith('★')
                   return <td key={`s${k}`} class={best ? 'num s sbest' : 'num s'} data-k={`s${k}`}>{t ? <span>{t}</span> : null}</td>
                 })}
                 {cols.dist ? <td key="dist" class="num plain">{(l.distanceM * U.m).toFixed(0)}</td> : null}
                 {cols.entry ? <td key="entry" class="num plain">{edges && i >= 0 ? kmh(edges[4 * i + 2], 1) : '—'}</td> : null}
-                <td key="chart" class="on-chart" onClick={(e) => e.stopPropagation()}>{sel ? <i title="The selected lap is on the chart" /> : null}</td>
-                <td key="more" class="more-col"><button type="button" class="dots" aria-haspopup="menu" aria-label={`Lap ${l.n}: more`} title="More" onClick={(e) => menu(l, e)}><Dots /></button></td>
+                {est ? null : [<td key="chart" class="on-chart" onClick={(e) => e.stopPropagation()}>{sel ? <i title="The selected lap is on the chart" /> : null}</td>,
+                <td key="more" class="more-col"><button type="button" class="dots" aria-haspopup="menu" aria-label={`Lap ${l.n}: more`} title="More" onClick={(e) => menu(l, e)}><Dots /></button></td>]}
               </tr>,
               words ? <tr key="why" class="why" role="row"><td role="gridcell" colSpan={wide}><div>{words}</div></td></tr> : null,
             ]
