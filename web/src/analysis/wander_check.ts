@@ -15,12 +15,15 @@ async function main(): Promise<void> {
   /** Of each recording: what is said, and what 95 % of its pairs of laps are truly off by less than. */
   const look = (on: Receiver, roadM: number, laps: number) => Object.values(TRACKS).flatMap((legs) => Array.from({ length: SEEDS }, (_, k) => {
     const c = circuitOf(legs), drive = driveOf(c, 100 + k, { pace: 1, brake: 1, lineM: 1, swingM: 1.5, roadM }, laps), line = (n: number) => timeAt(drive, n * c.length + 170)
-    const { session: s } = analyzeDetailed(recorded(drive, 100 + k, on), core, { key: `${k}`, name: '', bytes: 0 }, { gpsLagS: on.lagS, deferG: true, tracks: [seedOf(c)] })
+    const { session: s, analysis } = analyzeDetailed(recorded(drive, 100 + k, on), core, { key: `${k}`, name: '', bytes: 0 }, { gpsLagS: on.lagS, deferG: true, tracks: [seedOf(c)] })
     const off = s.laps.filter((l) => l.clean).map((l) => { const n = Math.round((placeAt(drive, l.startT) - 170) / c.length); return l.timeS - line(n + 1) + line(n) })
     const pairs = off.flatMap((a, i) => off.slice(i + 1).map((b) => Math.abs(a - b))).sort((a, b) => a - b)
-    return { said: wanderLevel(s), is: pairs[Math.floor(0.95 * pairs.length)]! }
+    const said = wanderLevel(s)
+    if (said) s.steady = analysis.steady()   // SRV-35: what the page then says, once it has the crossings without the drift; and for a lap by those around it
+    const own = s.laps.filter((l) => l.clean).map((l, i) => wanderLevel(s, l.n) >= Math.abs(off[i]!))
+    return { said, then: wanderLevel(s), covers: own.filter(Boolean).length / own.length, is: pairs[Math.floor(0.95 * pairs.length)]! }
   }))
-  const told = (r: { said: number }[]) => r.filter((x) => x.said > 0).length
+  const told = (r: { said: number; then: number }[]) => r.filter((x) => x.said > 0 || x.then > 0).length, far = (r: { is: number }[], v: (x: never) => number) => median(r.map((x) => Math.abs(Math.log(v(x as never) / x.is))))
   for (const roadM of [0.25, 1]) for (const laps of [12, 40]) {
     holds(!told(look(GOOD, roadM, laps)), `a good receiver is said to wander, the driver ${roadM} m off his line, ${laps} laps`)
     holds(!told(look({ ...GOOD, gps: 'GPS5' }, roadM, laps)), `an older camera is said to wander, the driver ${roadM} m off his line, ${laps} laps`)
@@ -29,7 +32,10 @@ async function main(): Promise<void> {
   holds(told(wide) <= 1 && wide.every((x) => x.said < 0.25), `a driver 2 m off his line is a poor receiver: ${wide.map((x) => x.said).join(' ')}`)
   for (const [on, name] of [[{ ...GOOD, roamM: 4 }, 'slowly'], [{ ...GOOD, roamM: 4, driftS: 30 }, 'quickly']] as const) for (const roadM of [0.25, 1]) {
     const r = look(on, roadM, 40), of = median(r.map((x) => x.said / x.is))
-    holds(told(r) === r.length, `4 m of wander, ${name}, are not told ${r.length - told(r)} times`)
+    holds(r.every((x) => x.said > 0 && x.then > 0), `4 m of wander, ${name}, are not told ${r.length - told(r)} times`)
+    const [before, now] = [far(r, (x: { said: number }) => x.said), far(r, (x: { then: number }) => x.then)]
+    holds(now < 0.2 && now < before + 0.03, `of 4 m of wander, ${name}, the drift taken out tells the size no better: off by ${now.toFixed(2)}, before by ${before.toFixed(2)}`)
+    holds(median(r.map((x) => x.covers)) > 0.9, `of 4 m of wander, ${name}, a lap's own limit holds for ${median(r.map((x) => x.covers)).toFixed(2)} of them`)
     holds(of > 0.7 && of < 1.3, `of 4 m of wander, ${name}, ${of.toFixed(2)} of what it does to the times is told`)
   }
   holds(!told(look({ ...GOOD, roamM: 4 }, 1, 5)), 'five laps tell nothing')
