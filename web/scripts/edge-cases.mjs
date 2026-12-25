@@ -1753,10 +1753,23 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
         let id
         for (const end = Date.now() + 20000; !id; await p.waitForTimeout(100)) { id = (await stored(p)).keys.find((k) => k.startsWith('post:f-')); expect(id || Date.now() < end, 'it is not kept') }
         await hash(p, `#/lap/${id.slice(5)}`)
-        await p.getByText('a < b, <3 & &lt;b&gt;').first().waitFor()
+        await p.getByText('a < b, <3 & &lt;b&gt;').first().waitFor().catch(async (e) => { throw new Error(`${e.message.split('\n')[0]} The page is at ${await p.evaluate(() => location.hash)} and says: ${(await p.evaluate(() => document.querySelector('main')?.innerText ?? 'nothing')).slice(0, 200)}`) })
         await p.locator('main video').first().waitFor()   // the very clip that is refused above with another's figures or a wrong poster
         const s = await stored(p, true)
         expect(!/weather|"lat"|ghost|later/.test(s.text), 'what this version does not know is kept')
+      })
+      await step('another page opened while it is read', async () => {
+        const path = join(dir, 'late.pacerlap')
+        writeFileSync(path, good)
+        await hash(p, '#/library')
+        // The moment the line says it is being opened, the reader goes on to Tracks: they stay there, and the lap is a press away (WEB-323).
+        await p.evaluate(() => { new MutationObserver((_, o) => { if (document.getElementById('lapnote')) { o.disconnect(); location.hash = '#/tracks' } }).observe(document.body, { childList: true }) })
+        await drop(p, [path])
+        const see = p.getByRole('button', { name: 'See lap' })
+        await see.waitFor()
+        expect(await p.evaluate(() => location.hash) === '#/tracks', `taken away to ${await p.evaluate(() => location.hash)}`)
+        await see.evaluate((e) => e.click())
+        await p.waitForFunction(() => /^#\/(compare|lap)\//.test(location.hash), null, { polling: 100 })
       })
       expect(!p.errors.length, p.errors.join(' | '))
       expect(!out.length && !out2.length, `requests beyond the origin: ${[...out, ...out2].join(' ')}`)
