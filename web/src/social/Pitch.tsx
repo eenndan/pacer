@@ -9,12 +9,26 @@ import { start, two } from './taste'
 /** Whether this browser has a recording, or the card was waved away (index.html). */
 export const begun = (): boolean => document.documentElement.dataset.mine !== undefined
 
+/** Nor is it for somebody who has shared a lap, on a browser that is new to them (SRV-32). */
+export async function sharedBefore(): Promise<boolean> {
+  if (begun()) return true
+  const r = await import('../community/reader').then((m) => m.reader()), own = r.posts.some((p) => p.mine)
+  if (own) seen()
+  return own
+}
+const seen = () => {
+  document.documentElement.dataset.mine = ''
+  try { localStorage.setItem('pacer.hi', '1') } catch { /* no storage: until the page is left */ }
+}
+
 export function Pitch(props: { /** Among the laps: lower. */ slim?: boolean; leave?: () => void; drop?: () => void }) {
   const box = useRef<HTMLDivElement>(null), [here, set] = useState(() => !begun()), [see, lead] = useState('#/compare')
   useEffect(() => {
     if (!here) return void props.drop?.()   // begun since the list was made
     let on = true, stop = () => {}
-    void two().then(async (got) => {
+    void sharedBefore().then(async (was) => {
+      if (was) { if (on) { set(false); props.drop?.() } return }
+      const got = await two()
       if (!got || !on) return
       const [ref, own] = got
       lead(to.compare(ref.id, own.id))
@@ -24,8 +38,7 @@ export function Pitch(props: { /** Among the laps: lower. */ slim?: boolean; lea
     return () => { on = false; stop() }
   }, [])
   const hide = () => {
-    document.documentElement.dataset.mine = ''
-    try { localStorage.setItem('pacer.hi', '1') } catch { /* no storage: until the page is left */ }
+    seen()
     set(false)
     props.drop?.()
   }

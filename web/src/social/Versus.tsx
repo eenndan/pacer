@@ -47,7 +47,7 @@ function Shared(props: { s: SharedTrack; a: User; b: User; me: string | null }) 
             <p>{[x ? `${props.a.name} gains most in C${x.n}, ${(Math.abs(x.dMs) / 1000).toFixed(2)} s` : '', y ? `${props.b.name} in C${y.n}, ${(Math.abs(y.dMs) / 1000).toFixed(2)} s` : ''].filter(Boolean).join('; ') || (Math.abs(work.data!.lapMs) < level ? 'Level in every corner' : work.data!.run ? `${work.data!.lapMs < 0 ? props.a.name : props.b.name} gains ${(work.data!.run.ms / 1000).toFixed(2)} s in ${work.data!.run.name}` : SPREAD)}.</p></>
             : work.data ? <p>No corner stands out on this track.</p> : <Skeleton h={28} />}
         </div>
-        <div class="vs2-does"><CompareButton post={page} vs={other.id} look="button" label="Compare the two laps" />
+        <div class="vs2-does"><CompareButton post={page} {...(props.me === other.author.id ? { own: other.id } : { vs: other.id })} look="button" label="Compare the two laps" />
           {props.me && [a, b].some((p) => p.author.id === props.me) && mayShow(a, props.me) && mayShow(b, props.me) ? <ToPicture post={a} vs={b} first="pair" /> : null}</div>
       </div>
     </li>
