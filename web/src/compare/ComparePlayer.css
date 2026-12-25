@@ -192,3 +192,4 @@ html:has(.cmp[data-full=fixed]) :is(#nav, #topbar) { visibility: hidden; }
 
 
 @media (prefers-reduced-motion: reduce) { .cmp *, .cmp *::before { transition: none !important; animation: none !important; } }
+.cmp:not([data-phone]) .cmp-stage[data-n="2"][data-view=side]:not([data-grid]) .cmp-chip { max-width: calc(100% - 72px); }   /* the gap stands between two long names */

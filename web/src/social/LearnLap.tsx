@@ -72,7 +72,7 @@ function Round(props: { post: LapPost; other: LapPost | undefined; w: Work; row:
   }, [row.n, film, a])
   return (
     <div class="lrn-stage" data-theme="dark">
-      {film ? <ComparePlayer a={one} b={two} at={row.part[0]} onPlace={props.onAt} onPlaying={setPlaying} sync={engine} window={row.part} levelHere={row.levelMs} loop rate={rate} onRate={setRate} chrome="bare" view={near ? 'stack' : 'side'} hotkeys={false}
+      {film ? <ComparePlayer a={one} b={two} at={row.part[0]} onPlace={props.onAt} onPlaying={setPlaying} sync={engine} window={row.part} levelHere={row.levelMs} part={{ name: `C${row.n}`, d: -row.dMs / 1000 }} loop rate={rate} onRate={setRate} chrome="bare" focus={1} view={near ? 'stack' : 'side'} hotkeys={false}
         fallback={<span />} />
         : <button type="button" class="lrn-lines" aria-label={playing ? 'Pause' : 'Play'} onClick={() => clip.current?.toggle()}>
           <Canvas class="lrn-c" deps={[w, row, props.at, props.notes.length]} label={`C${row.n}: ${b ? 'both lines' : 'the line'} through it`}
