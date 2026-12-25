@@ -43,6 +43,7 @@ export const WORDS = [
   ['messages/People.tsx', "${r.sample(user.id) ? ' · Sample' : ''}", ''],
   ['social/LapPage.tsx', "{!isMine && !post.source && !post.demo ? ' · Sample' : ''}", ''],
   ['watch/Lap.tsx', '{post.mine || post.source ? null : <span class="w-tag">{post.demo ? \'Demo\' : \'Sample\'}</span>}', '{post.demo && !post.mine ? <span class="w-tag">Demo</span> : null}'],
+  ['pages/AboutPage.tsx', 'line="Back up, restore, remove"', 'line="Open them, or make room"'],
   ['community/cards/PuzzleCard.tsx', ' <span class="k-chip tag">Sample</span>', ''],
   ['pages/PuzzlePage.tsx', ' · <span class="k-tag">Sample drivers</span>', ' drivers'],
   ['community/cards/home.tsx', 'Rivals to follow <span class="k-chip tag">Sample</span>', 'Drivers to follow'],
