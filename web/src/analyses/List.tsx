@@ -1,4 +1,4 @@
-// Comparisons in a list (WEB-222): on a lap's page, a driver's, a track's. <AnalysesOf lapId={…} title="Analyses of this lap" />.
+// Comparisons in a list (WEB-222): on a lap's page, a driver's, a track's. <AnalysesOf lapId={…} title="Comparisons with this lap" />.
 import { lapLevel } from '../compare/level'
 import { ANALYSES, analyses } from '../community/api/analyses'
 import { useLive } from '../community/use'
@@ -29,7 +29,7 @@ export function AnalysesOf(props: AnalysisQuery & { title?: string; most?: numbe
   const got = useLive(() => analyses({ ...(lapId ? { lapId } : {}), ...(handle ? { handle } : {}), ...(trackId ? { trackId } : {}) }), [lapId, handle, trackId], ANALYSES)
   if (!got.data?.items.length) return got.data && props.empty ? <>{props.empty}</> : null
   return (
-    <section class="an-list" aria-label={props.title ?? 'Analyses'}>
+    <section class="an-list" aria-label={props.title ?? 'Comparisons'}>
       {props.title ? <h2 class="k-head">{props.title}</h2> : null}
       {got.data.items.slice(0, most).map((x) => <AnalysisRow key={x.id} of={x} />)}
     </section>

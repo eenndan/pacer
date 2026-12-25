@@ -152,7 +152,7 @@ function Holder(props: { r: ClassRecord; post: LapPost; mine: LapPost | null }) 
           <RankChip rank="record">{r.vehicleClass} record</RankChip>
           <LapTime s={post.lapTimeS} size="l" />
           <span class="tp-holder-row"><a href={to.user(post.author.handle)}><Avatar user={post.author} size={28} /><span><b>{own ? 'You' : post.author.name}</b><small>Held {held(post.createdAt)}</small></span></a>
-            {own ? null : <a class="k-btn small" href={compareHref(mine?.id ?? post.id, mine ? post.id : null)}><Icon name="square-split-horizontal" size={18} />Compare</a>}</span>
+            {own ? null : <a class="k-btn small" href={compareHref(mine?.id ?? post.id, mine ? post.id : null)}><Icon name="square-split-horizontal" two size={18} />Compare</a>}</span>
         </span>
       </Media>
     </section>

@@ -1,5 +1,5 @@
 /* A club (WEB-256): its cover, the days driven together, the week's corner and the notes at corners. */
-.cb-cover { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 44%); align-items: end; min-height: 300px; border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; color: #f5f5f7; } .cb-art { grid-area: 1 / 2; position: relative; width: 100%; height: 300px; }
+.cb-cover { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 44%); align-items: end; min-height: 300px; border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; color: #f5f5f7; } .cb-art { grid-area: 1 / 2; position: relative; width: 100%; height: 300px; } @media (min-width: 768px) { .cb-art { mask-image: linear-gradient(90deg, #0000, #000 45%); -webkit-mask-image: linear-gradient(90deg, #0000, #000 45%); } }
 .cb-id { grid-area: 1 / 1; display: flex; flex-direction: column; gap: var(--s2); min-width: 0; padding: var(--s5); } .soc .bd .cb-id h1 { color: #fff; font-size: var(--t-name); line-height: 1.1; font-weight: 800; } .cb-id p { color: #d6d6dc; }
 .cb-id .bd-faces .k-meta { color: #d6d6dc; } .soc .cb-cover > .cb-pic { position: absolute; z-index: 2; right: var(--s3); top: var(--s3); }
 
