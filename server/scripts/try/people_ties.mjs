@@ -12,7 +12,8 @@ await Promise.all(names.slice(1).map((n) => amy.ask('social/rival', n, false)))
 ok('muted is told to the one who mutes alone', (await amy.ask('social/mute', 'ties_cid')).muted && (await amy.ask('social/hidden')).muted[0].handle === 'ties_cid' && !(await u(cid, 'ties_amy')).muted && !(await cid.ask('social/hidden')).muted.length)
 await amy.ask('social/mute', 'ties_cid', false)
 
-const lap = (await nobody.ask('social/feed')).items[5], id = lap.id, said = await amy.ask('social/comment', id, `mine ${run}`), answer = await ben.ask('social/comment', id, `his ${run}`)
+// Not the newest, which others say things under meanwhile: comments are counted here.
+const id = 's43', lap = await nobody.ask('social/post', id), said = await amy.ask('social/comment', id, `mine ${run}`), answer = await ben.ask('social/comment', id, `his ${run}`)
 await Promise.all([ben.ask('social/likeComment', said.id), cid.ask('social/likeComment', said.id), ben.ask('social/follow', 'ties_amy'), ben.ask('social/rival', 'ties_amy')])
 ok('blocked', (await amy.ask('social/block', 'ties_ben')).blocked)
 const sees = async (who) => (await who.ask('social/comments', id)).map((c) => c.id)
@@ -31,7 +32,7 @@ ok('nobody else reads it; own, no reason, not there', !(await amy.ask('social/re
 for (const m of ['reports', 'decide', 'hide', 'ban']) ok(`staff's ${m} is not there for others`, await ben.fails('not-found', `more/staff/${m}`, 'comment', said.id) && await nobody.fails('not-found', `more/staff/${m}`))
 
 const boss = await as('ties_staff')
-if (await boss.fails('not-found', 'more/staff/reports')) console.log('skip staff: `UPDATE users SET staff = 1 WHERE handle = \'ties_staff\'` in this store first')
+if (await boss.fails('not-found', 'more/staff/reports')) ok('ties_staff is staff (npm run try sees to it; one file by itself: scripts/staff.mjs)', false)
 else {
   const count = async () => (await nobody.ask('social/post', id)).commentCount, n = await count(), r = (await boss.ask('more/staff/reports')).items.find((x) => x.aboutId === said.id)
   ok('staff read it', r.times === 1 && r.by === 'ties_ben' && r.reasons[0] === 'Rude or hateful')
