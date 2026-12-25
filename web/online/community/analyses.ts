@@ -1,4 +1,5 @@
 // Stands in for src/community/api/analyses.ts in the online build: what the server answers is asked of it, the rest is the page's own.
+import { answersOf } from '../../src/analyses/compose'
 import { ANALYSES } from '../../src/community/api/analyses'
 import type * as own from '../../src/community/api/analyses'
 import { touch } from '../../src/community/store'
@@ -25,4 +26,4 @@ export const wroteOf: typeof own.wroteOf = async () => {
   for (let c: string | null = null, n = 0; me && n < 6; n++) { const p = await analyses({ handle: me.handle }, c); for (const x of p.items) out.add(x.a.id).add(x.b.id); if (!(c = p.next)) break }
   return out
 }
-export const answerWith: typeof own.answerWith = async (id) => { const x = await analysis(id); return (await api.myLaps(x.a.track.id)).filter((p) => p.id !== x.a.id && p.id !== x.b.id) }
+export const answerWith: typeof own.answerWith = async (id) => { const x = await analysis(id); return answersOf(x, await api.myLaps(x.a.track.id)) }

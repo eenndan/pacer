@@ -1,4 +1,5 @@
 // 2 Analysis posts (community.md §4.2). Collections: `analyses`, `analysis-likes`, `analysis-talk`.
+import { answersOf } from '../../analyses/compose'
 import { readDrawing } from '../../compare/drawing'
 import { api } from '../../social/api'
 import { SocialError, type LapPost, type User, type Visibility } from '../../social/contracts'
@@ -141,4 +142,4 @@ export async function commentAnalysis(id: string, text: string, atM?: number, ke
   return { id: cid, analysisId: id, author: me, text: t, at, ...(atM === undefined ? {} : { atM }), mine: true }
 }
 /** The laps of the reader that could answer: of the same track, quickest first. */
-export const answerWith = async (id: string): Promise<LapPost[]> => { const x = await analysis(id); return (await api.myLaps(x.a.track.id)).filter((p) => p.id !== x.a.id && p.id !== x.b.id) }
+export const answerWith = async (id: string): Promise<LapPost[]> => { const x = await analysis(id); return answersOf(x, await api.myLaps(x.a.track.id)) }
