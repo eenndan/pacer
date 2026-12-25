@@ -1,5 +1,5 @@
-// Laps recorded by something other than a GoPro (WEB-285): Racelogic's VBO text and the CSV that RaceChrono, AiM Race Studio and others
-// export, read into the same RawTelemetry a GoPro's GPS comes as. Runs in the scan worker and in Node.
+// Laps recorded by something other than a GoPro (WEB-285): Racelogic's VBO text, GPX (SRV-41, gpx.ts) and the CSV that RaceChrono, AiM Race Studio
+// and others export, read into the same RawTelemetry a GoPro's GPS comes as. Runs in the scan worker and in Node.
 //
 // Written from public descriptions of the formats, never from anybody's file: VBO, Racelogic's own page of its structure (sections, units,
 // "longitude: reversed hemispheres", so west is positive); the CSVs, what is said of their columns in public. So a file is not
@@ -9,14 +9,16 @@
 // with one plain sentence. Rpm, pedals and the rest of the columns are not looked at (studio/docs/refused-2026-09.md §11, §12).
 
 import type { LoggerG } from '../analysis/loggerG';
+import type { OwnLaps } from '../analysis/ownLaps';
 import type { ChapterFile, RawTelemetry } from '../contracts';
+import { gpxReader } from './gpx';
 
 export class LoggerError extends Error { override name = 'LoggerError' }
 /** What the page says of a file by that name that did not open. */
 export const refusal = (file: string, why: string): LoggerError => new LoggerError(`${file} can't be opened: ${why}.`)
 const refuse = (line: string): never => { throw new LoggerError(line) };
 
-export const isLogger = (name: string): boolean => /\.(vbo|csv)$/i.test(name);
+export const isLogger = (name: string): boolean => /\.(vbo|csv|gpx)$/i.test(name);
 
 const MB = 1e6;
 /** Two hours at 100 Hz with forty columns are some 200 MB. */
@@ -35,7 +37,7 @@ class Col {
 }
 
 export interface Rows {
-  format: 'VBO' | 'CSV';
+  format: 'VBO' | 'CSV' | 'GPX';
   /** Seconds, on whatever clock the file has; `clock`: a time of day, which begins again at midnight. */
   t: Float64Array; clock: boolean;
   /** Degrees, north and east positive; m/s; metres; degrees, NaN: not said. */
@@ -46,6 +48,12 @@ export interface Rows {
   g: LoggerG;
   /** Midnight of its first day, ms since the epoch (0 with `t` since the epoch); null: not said. */
   day: number | null;
+  /** That day and `t` are Greenwich's; otherwise whatever the instrument's own clock was set to. */
+  utc: boolean;
+  /** The laps its own timer had, on the file's own times. */
+  own: OwnLaps | null;
+  /** It has no speed: worked out of its places. */
+  derived?: true;
   /** Lines that were to be a sample and are none. */
   bad: number;
 }
@@ -65,13 +73,20 @@ function encodingOf(b: Uint8Array): string {
   return 'utf-8';
 }
 
-/** Every line, without its end. A last one with no end is left out: the number it stops in may be half of one. */
-async function eachLine(file: Blob, on: (line: string) => void, onProgress?: (done: number, total: number) => void): Promise<void> {
+/** The file's text, piece by piece. */
+async function eachPiece(file: Blob, on: (text: string) => void, onProgress?: (done: number, total: number) => void): Promise<void> {
   if (file.size > MAX_BYTES) refuse(`it is larger than ${MAX_BYTES / MB} MB. Export one session at a time`);
   const first = new Uint8Array(await file.slice(0, 65536).arrayBuffer()), decoder = new TextDecoder(encodingOf(first));
-  let rest = '';
   for (let at = 0; at < file.size; at += PIECE) {
-    const text = rest + decoder.decode(await file.slice(at, Math.min(file.size, at + PIECE)).arrayBuffer(), { stream: true });
+    on(decoder.decode(await file.slice(at, Math.min(file.size, at + PIECE)).arrayBuffer(), { stream: true }));
+    onProgress?.(Math.min(file.size, at + PIECE), file.size);
+  }
+}
+/** Every line, without its end. A last one with no end is left out: the number it stops in may be half of one. */
+async function eachLine(file: Blob, on: (line: string) => void, onProgress?: (done: number, total: number) => void): Promise<void> {
+  let rest = '';
+  await eachPiece(file, (piece) => {
+    const text = rest + piece;
     let from = 0;
     for (let i = 0; i < text.length; i++) {
       const c = text.charCodeAt(i);
@@ -81,8 +96,7 @@ async function eachLine(file: Blob, on: (line: string) => void, onProgress?: (do
       from = i + 1;
     }
     rest = text.slice(from);
-    onProgress?.(Math.min(file.size, at + PIECE), file.size);
-  }
+  }, onProgress);
 }
 
 /** A number as people's computers write it: 12.5, 12,5, +012.50, 1.234,5, 1e3; NaN for anything else. */
@@ -112,8 +126,8 @@ class Table {
   g(t: number, across: number): void {
     if (this.gt.n < MAX_ROWS && Number.isFinite(t) && Number.isFinite(across)) { this.gt.push(t); this.across.push(across) }
   }
-  rows(format: Rows['format'], clock: boolean, unitSaid: boolean, day: number | null): Rows {
-    return { format, clock, unitSaid, day, bad: this.bad, t: this.t.done(), lat: this.lat.done(), lon: this.lon.done(), speed: this.speed.done(), alt: this.alt.done(), heading: this.heading.done(),
+  rows(format: Rows['format'], clock: boolean, unitSaid: boolean, day: number | null, utc = true, own: OwnLaps | null = null): Rows {
+    return { format, clock, unitSaid, day, utc, own, bad: this.bad, t: this.t.done(), lat: this.lat.done(), lon: this.lon.done(), speed: this.speed.done(), alt: this.alt.done(), heading: this.heading.done(),
       g: { t: this.gt.done(), across: this.across.done() } };
   }
 }
@@ -133,7 +147,7 @@ const VBO_COLUMNS: Record<string, RegExp> = {
 
 function vboReader(): Reader {
   const table = new Table(), header: string[] = [];
-  let section = '', short: string[] = [], at: Record<string, number> | null = null, day: number | null = null, unit = KMH, high = 1, unitSaid = false, lines = 0;
+  let section = '', short: string[] = [], at: Record<string, number> | null = null, day: number | null = null, unit = KMH, high = 1, unitSaid = false, lines = 0, best: number | null = null;
   const begin = (fields: number): void => {
     // The long names, one to a line, are the ones that say a unit; the short ones where a program wrote only those, or left some out.
     const names = (header.length === fields || !short.length ? header : short).map((s) => s.toLowerCase().replaceAll('_', ' ').trim());
@@ -155,6 +169,9 @@ function vboReader(): Reader {
         if (++lines > HEAD_LINES) refuse('it has no samples in it');
         const d = /created on (\d{1,2})\/(\d{1,2})\/(\d{4})/i.exec(s);
         if (d && !section) { const ms = Date.UTC(+d[3]!, +d[2]! - 1, +d[1]!); if (+d[2]! <= 12 && +d[3]! >= 1990 && +d[3]! < 2100) day = ms }
+        // "fastest 1m 50.04s": the one lap time the format has a place for.
+        const f = section === 'session data' && /^fastest\s+(?:(\d{1,2})m\s*)?(\d{1,3}(?:[.,]\d{1,3})?)s?$/i.exec(s);
+        if (f) best = 60 * +(f[1] ?? 0) + numberOf(f[2]);
         if (section === 'header') { if (header.push(s) > MAX_COLUMNS) refuse('it has too many columns') }
         if (section === 'column names') short = [...short, ...s.split(/\s+/)].slice(0, MAX_COLUMNS);
         return;
@@ -171,7 +188,7 @@ function vboReader(): Reader {
     },
     done() {
       if (!at) refuse(section === 'data' ? 'it has no samples in it' : header.length ? 'it is cut short before its first sample' : 'it is not a VBO file: it has no list of columns');
-      const r = table.rows('VBO', true, unitSaid, day);
+      const r = table.rows('VBO', true, unitSaid, day, true, best ? { laps: [], best, dp: 2 } : null);
       // Some programs leave the point out of the minutes: Racelogic's page has them × 100 000.
       let most = 0;
       for (const v of r.lat) most = Math.max(most, Math.abs(v));
@@ -206,6 +223,7 @@ const CSV_COLUMNS = {
   speed: ['gps speed', 'speed gps', 'speed', 'velocity', 'gps velocity', 'ground speed'],
   alt: ['altitude', 'gps altitude', 'alt', 'height', 'elevation'],
   heading: ['bearing', 'heading', 'gps heading', 'course'],
+  lap: ['lap number', 'lap #', 'lap no', 'lap'],
   // A receiver's own ("GPS LatAcc") is worked out of the places, as ours is: nothing measured is added by it.
   across: ['lateral acceleration', 'lateral acc', 'lateralacc', 'lat acc', 'latacc', 'lateral g', 'acc lateral'],
 } as const;
@@ -216,14 +234,17 @@ const nameOf = (cell: string): { name: string; unit: string } => {
   let name = cell.replace(/[([][^)\]]*[)\]]?/g, ' ').toLowerCase().replace(/[_\-.\s\ufeff*]+/g, ' ').trim(), unit = m?.[1] ?? '';
   const tail = /^(.*speed|velocity) (kmh|km\/h|kph|mph|knots|kts|ms|m\/s|mps)$/.exec(name);
   if (tail && !unit) { name = tail[1]!; unit = tail[2] === 'ms' ? 'm/s' : tail[2]! }
+  if (!unit && unitOf(name) !== null) { unit = name; name = 'speed' }   // a column called "MPH"
   return { name, unit };
 };
 
 const SEPARATORS = [',', ';', '\t', '|'] as const;
 type Clock = 'seconds' | 'ms' | 'day' | 'epoch' | 'epoch-ms' | 'date';
-const DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2}):(\d{2}(?:[.,]\d+)?)(Z|[+-]\d{2}:?\d{2})?$/i, HMS = /^(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2}(?:[.,]\d+)?)$/;
+const DATE = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[T ](\d{1,2}):(\d{2}):(\d{2}(?:[.,]\d+)?)(Z|[+-]\d{2}:?\d{2})?$/i, HMS = /^(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2}(?:[.,]\d+)?)$/;
+/** 24/12/2026 10:00:00 and 12/24/2026 10:00:00 are written alike: the time of day is taken, and no day said. */
+const undated = (s: string): string => s.trim().replace(/^\d{1,2}[./-]\d{1,2}[./-]\d{4}[ T]+/, '');
 function timeOf(s: string, how: Clock): number {
-  const v = s.trim();
+  const v = how === 'day' ? undated(s) : s.trim();
   if (how === 'date') {
     const m = DATE.exec(v);
     if (!m) return NaN;
@@ -237,16 +258,31 @@ function timeOf(s: string, how: Clock): number {
 const clockIn = (s: string, unit: string): Clock => {
   const v = s.trim();
   if (DATE.test(v)) return 'date';
-  if (HMS.test(v)) return 'day';
+  if (HMS.test(undated(v))) return 'day';
   const n = numberOf(v);
   return n > 1e11 ? 'epoch-ms' : n > 1e8 ? 'epoch' : /^(ms|msec|milliseconds)$/i.test(unit.trim()) ? 'ms' : 'seconds';
 };
+
+/** m:ss.mmm, h:mm:ss.mmm or seconds. */
+const lastS = (s: string): number => (HMS.test(s.trim()) ? timeOf(s, 'day') : numberOf(s));
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** AiM's "Thursday, December 24, 2026" and "10:12 AM", by this browser's own zone, as the clock at the track is told; null: written in some other way. */
+function startOf(date = '', time = ''): number | null {
+  const d = /([a-z]{3})[a-z]*\.? (\d{1,2}),? (\d{4})\s*$/i.exec(date), t = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?\s*$/i.exec(time), month = MONTHS.indexOf(d?.[1]!.toLowerCase() ?? '');
+  if (!d || !t || month < 0 || +t[1]! > 23) return null;
+  return new Date(+d[3]!, month, +d[2]!, t[4] ? (+t[1]! % 12) + (/p/i.test(t[4]) ? 12 : 0) : +t[1]!, +t[2]!, +(t[3] ?? 0)).getTime();
+}
+/** The lines above AiM's table that say something of its laps. */
+const AIM = /^\W*(date|time|beacon markers|segment times)\b/i, MAX_LAPS = 2000;
 
 function csvReader(): Reader {
   const table = new Table();
   let lines = 0, sep = ',', at: Record<CsvKey, number> | null = null, units: Record<string, string> = {}, cells = 0, how: Clock | null = null, unit = 1, high = 1, unitSaid = false, extra = 0, seen = 0;
   /** Of columns by one name (RaceChrono has a speed of the GPS, and one worked out): all of them until the row that says where each is from. */
   let twins: Partial<Record<CsvKey, number[]>> = {}, missing = '';
+  /** What is said above the table; where its column of laps changes. */
+  const above: Record<string, string[]> = {}, turns: [number, number][] = [];
+  let lapN = NaN, lastT = NaN, step = Infinity;
   const header = (line: string): boolean => {
     for (const s of SEPARATORS) {
       const names = cellsOf(line, s).map(nameOf);
@@ -270,6 +306,14 @@ function csvReader(): Reader {
     }
     return false;
   };
+  const own = (): OwnLaps | null => {
+    // AiM's: each marker is the end of a lap, in seconds of the table's own time, and under it that lap's time.
+    const list = (k: string): string[] => (above[k] ?? []).flatMap((c) => c.trim().split(/\s+/)).filter(Boolean).slice(0, MAX_LAPS), ends = list('beacon markers').map(numberOf), said = list('segment times').map(lastS);
+    if (ends.length && ends.every((v, i) => v > (ends[i - 1] ?? 0))) return { laps: ends.map((b, i) => { const a = ends[i - 1] ?? 0, s = said.length === ends.length ? said[i]! : NaN; return [a, b, Math.abs(s - (b - a)) < 0.5 ? s : b - a] }), best: null, dp: 3 };
+    // RaceChrono's: every row has the number of its lap, so a lap is known to a row. The last one has no end.
+    const laps = turns.flatMap(([n, a], i): OwnLaps['laps'] => (Number.isFinite(n) && turns[i + 1] ? [[a, turns[i + 1]![1], turns[i + 1]![1] - a]] : []));
+    return laps.length ? { laps, best: null, dp: step < 0.05 ? 2 : 1 } : null;
+  };
   const start = (f: string[]): void => {
     how = clockIn(f[at!.time]!, units.time ?? '');
     const said = unitOf(units.speed ?? '');
@@ -280,6 +324,7 @@ function csvReader(): Reader {
   return {
     line(raw) {
       if (!raw.trim()) return;
+      if (!at && AIM.test(raw)) for (const s of SEPARATORS) { const c = cellsOf(raw, s); if (c.length > 1) { above[c[0]!.trim().toLowerCase()] ??= c.slice(1); break } }
       if (!at) { if (!header(raw) && ++lines > HEAD_LINES) refuse(missing ? `it has no ${missing} in it` : 'it has no table with latitude, longitude, speed and time'); return }
       const f = cellsOf(raw, sep), lat = numberOf(f[at.lat]);
       if (how === null && !Number.isFinite(lat)) {
@@ -301,6 +346,12 @@ function csvReader(): Reader {
       if (how === null) start(f);
       const t = time.trim() ? timeOf(time, how!) : NaN, get = (k: CsvKey): number => (at![k] < 0 ? NaN : numberOf(f[at![k]]));
       table.g(t, get('across'));
+      if (at.lap >= 0 && Number.isFinite(t)) {
+        const n = get('lap');
+        if (n !== lapN && (Number.isFinite(n) || Number.isFinite(lapN)) && turns.length < MAX_LAPS) { turns.push([n, t]); lapN = n }
+        if (t > lastT) step = Math.min(step, t - lastT);
+        lastT = t;
+      }
       // Rows of other instruments leave the GPS's cells empty: those are no fault.
       const own = [f[at.lat], f[at.lon], f[at.speed]].filter((c) => c?.trim());
       if (!own.length && Number.isFinite(t)) return;
@@ -311,9 +362,43 @@ function csvReader(): Reader {
     done() {
       if (!at) refuse(missing ? `it has no ${missing} in it` : 'it has no table with latitude, longitude, speed and time');
       const since = how === 'epoch' || how === 'epoch-ms' || how === 'date';
-      return table.rows('CSV', how === 'day', unitSaid, since ? 0 : null);
+      const begun = since || how === 'day' ? null : startOf(above.date?.join(', '), above.time?.[0]);
+      return table.rows('CSV', how === 'day', unitSaid, since ? 0 : begun, since, own());
     },
   };
+}
+
+// ---- GPX -----------------------------------------------------------------------------------------
+
+async function gpxRows(file: Blob, onProgress?: (done: number, total: number) => void): Promise<Rows> {
+  const table = new Table();
+  let untimed = 0;
+  const r = gpxReader((p) => {
+    const t = timeOf(p.time, 'date'), lat = numberOf(p.lat), lon = numberOf(p.lon);
+    if (!p.time) return void untimed++;
+    if (![t, lat, lon].every(Number.isFinite)) return void table.bad++;
+    table.row(t, lat, lon, numberOf(p.speed), numberOf(p.ele), numberOf(p.course));
+  }, () => refuse('it has a tag too long for a log'));
+  await eachPiece(file, (s) => r.text(s), onProgress);
+  if (!r.seen.gpx) refuse('it is not a GPX file');
+  if (!r.seen.point) refuse(r.seen.route ? 'it has places in it and no track that was driven' : 'it has no track in it');
+  if (untimed > table.t.n) refuse('its points have no times, so no lap can be timed');
+  const rows = table.rows('GPX', false, true, 0);
+  let none = 0;
+  for (const v of rows.speed) if (!Number.isFinite(v)) none++;
+  if (none > rows.speed.length / 2) { rows.speed = speedOf(rows); rows.derived = true }
+  return rows;
+}
+/** Of the places alone: the way over about a second round each; where they are a second apart, along the two steps beside it. */
+function speedOf({ t, lat, lon }: Rows): Float64Array {
+  const way = (i: number, j: number): number => EARTH * RAD * Math.hypot(lat[j]! - lat[i]!, (lon[j]! - lon[i]!) * Math.cos(lat[i]! * RAD)), n = t.length;
+  let a = 0, b = 0;
+  return Float64Array.from(t, (at, i) => {
+    while (a < i && t[a]! < at - 0.55) a++;
+    while (b < n - 1 && (b < i || t[b + 1]! <= at + 0.55)) b++;
+    const dense = b - a > 2, lo = dense ? a : Math.max(0, i - 1), hi = dense ? b : Math.min(n - 1, i + 1), dt = t[hi]! - t[lo]!;
+    return dt > 0 && dt < 5 ? (dense ? way(lo, hi) : way(lo, i) + way(i, hi)) / dt : 0;
+  });
 }
 
 // ---- from a file's rows to telemetry ----------------------------------------------------------------
@@ -460,15 +545,17 @@ export function telemetryOf(r: Rows): LoggerTelemetry {
   const first = r.day === null ? NaN : r.day + 1000 * from, gpsMs = first > Date.UTC(1990, 0) && first < Date.UTC(2100, 0) ? e.t.map((v) => r.day! + 1000 * v) : undefined;
   // The same clock over the same midnight.
   const g = { across: r.g.across, t: r.g.t.map((v) => (r.clock && v < from - DAY_S / 2 ? v + DAY_S : v) - from) };
+  const own = r.own && { ...r.own, laps: r.own.laps.map(([a, b, s]): [number, number, number] => { const day = r.clock && a < from - DAY_S / 2 ? DAY_S : 0; return [a + day - from, b + (r.clock && b < from - DAY_S / 2 ? DAY_S : 0) - from, s] }) };
   return {
     t, mediaT: t.slice(), lat: e.lat, lon: e.lon, alt, speed: e.speed, speed3d: e.speed.slice(), ...(gpsMs ? { gpsMs } : {}),
     dop: new Float32Array(n).fill(-1), fix: new Uint8Array(n).fill(255), chapterFirstIdx: Uint32Array.of(0), chapterMediaStartS: Float64Array.of(0), chapterDurationS: Float64Array.of(t[n - 1]!),
-    camera: '', gps: 'GPS9', video: [], logger: { format: r.format, hz: Math.round(10 / period) / 10 }, ...(g.t.length > 100 ? { loggerG: g } : {}),
+    camera: '', gps: 'GPS9', video: [], logger: { format: r.format, hz: Math.round(10 / period) / 10, ...(gpsMs && r.utc ? { at: gpsMs[0]! } : {}), ...(r.derived ? { derived: true } : {}), ...(own ? { own } : {}) }, ...(g.t.length > 100 ? { loggerG: g } : {}),
   };
 }
 
 /** The rows of a file, whatever is in it. */
 export async function rowsOf(file: Blob, name: string, onProgress?: (done: number, total: number) => void): Promise<Rows> {
+  if (/\.gpx$/i.test(name)) return gpxRows(file, onProgress);
   const r = /\.vbo$/i.test(name) ? vboReader() : csvReader();
   await eachLine(file, (s) => r.line(s), onProgress);
   return r.done();
@@ -489,6 +576,7 @@ export async function readLogger(c: ChapterFile, onProgress?: (done: number, tot
 export async function looksLogged(c: ChapterFile): Promise<boolean> {
   try {
     const b = new Uint8Array(await c.file.slice(0, 65536).arrayBuffer()), s = new TextDecoder(encodingOf(b)).decode(b);
+    if (/\.gpx$/i.test(c.name)) return /<(\w+:)?gpx[\s>]/i.test(s);
     return /\.vbo$/i.test(c.name) ? /\[header\]/i.test(s) : s.split(/\r\n?|\n/).some((l) => l.length < MAX_LINE && SEPARATORS.some((sep) => {
       const names = new Set(cellsOf(l, sep).map((x) => nameOf(x).name));
       return NEEDED.every(([k]) => CSV_COLUMNS[k].some((n) => names.has(n)));
