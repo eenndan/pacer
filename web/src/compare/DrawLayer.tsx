@@ -3,7 +3,8 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Ico } from './ComparePlayerIcons'
-import { type Ink, type Pt, type Shape, type Tool, describe, full, paintShapes, shapeOf } from './drawing'
+import { type Ink, type Pt, type Shape, type Tool, full } from './drawing'
+import { describe, paintShapes, shapeOf } from './ink'
 import './DrawLayer.css'
 
 export interface Pen { tool: Tool; ink: Ink }

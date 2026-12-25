@@ -2,7 +2,7 @@
 // row along (`unsay`). Both are pieces of the batch that does the thing. The words are made when read (domains/activity.ts).
 import type { ActivityItem } from '../../web/src/social/contracts'
 import type { Ctx } from './ctx'
-import { TRUE, sql, type Sql } from './sql'
+import { TRUE, list, sql, type Sql } from './sql'
 
 /** What stands in `data`, by kind: ids, and figures as they were. Names, times and texts are looked up when read, and what the reader may not see then is left out:
  *  a row here does not say that its lap is still theirs to see. `lap` and `by` are always ids of LAPS (deleting one takes its rows along, by an index on both). */
@@ -35,5 +35,5 @@ export const say = (c: Ctx, n: Say): Sql => { c.told.add(n.to); return sql`INSER
   WHERE (${n.to} <> ${n.who ?? c.who} OR ${n.who !== undefined}) AND NOT EXISTS (SELECT 1 FROM ties WHERE (kind = 'block' AND by_id = ${n.who ?? c.who} AND to_id = ${n.to}) OR (kind IN ('block', 'mute') AND by_id = ${n.to} AND to_id = ${n.who ?? c.who})) AND ${n.on ?? TRUE}
   ON CONFLICT (user_id, key) DO NOTHING` }
 export const unsay = (key: string, to?: string): Sql => (to ? sql`DELETE FROM news WHERE key = ${key} AND user_id = ${to}` : sql`DELETE FROM news WHERE key = ${key}`)
-/** All that is told of a lap, by whomever, whichever lap of it it is. */
-export const unsayLap = (id: string): Sql => sql`DELETE FROM news WHERE json_extract(data, '$.lap') = ${id} OR json_extract(data, '$.by') = ${id}`
+/** All that is told of these laps, by whomever, whichever lap of it they are. */
+export const unsayLap = (ids: readonly string[]): Sql => sql`DELETE FROM news WHERE json_extract(data, '$.lap') IN ${list(ids)} OR json_extract(data, '$.by') IN ${list(ids)}`

@@ -1,6 +1,7 @@
 // The dot on the navigation's Activity (WEB-105), set from the pages' chunk: the navigation itself knows nothing
 // of it, and it is asked for once a page is up and nothing else is waiting.
 
+import { rested } from '../kit/soon'
 import { onKept } from '../community/store'
 import { api } from './api'
 import type { ActivityItem } from './contracts'
@@ -35,6 +36,7 @@ export function askUnread(): void {
   asked = true
   idle(() => void api.unread().then(async (n) => {
     showUnread(n)
+    await rested()
     void askMessages()
     const [{ seenAt }, { news }] = await Promise.all([api.activity(null), import('../community/news')])
     await new Promise((ok) => setTimeout(ok, 1500))

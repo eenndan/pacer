@@ -2,7 +2,8 @@
 // with Send and Story one tap away. Under two seconds; any touch or key ends it. With reduced motion only what is left of it is there, at once.
 import { render } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { action, openSend } from '../community/actions'
+import { action } from '../community/actions'
+import { openSend } from '../community/send'
 import type { Attach } from '../community/types'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'

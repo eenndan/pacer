@@ -1,6 +1,6 @@
 // Which of the page's own records are kept here for a person (domains/circle.ts, web/online/store.ts). Plain data and no import: the page has it too.
 /** Collections that have a table: what stands in them is asked for by its own questions, never kept as a record. */
-const TABLES = new Set(['analyses', 'analysis-likes', 'analysis-talk', 'sets', 'set-items', 'duels', 'duel-talk', 'threads', 'messages', 'thread-marks', 'place-reactions', 'comment-more', 'reactions', 'guesses', 'review-asks', 'reviews', 'review-marks', 'stories', 'votes', 'highlights'])
+const TABLES = new Set(['analyses', 'analysis-likes', 'analysis-talk', 'sets', 'set-items', 'duels', 'duel-talk', 'threads', 'messages', 'thread-marks', 'place-reactions', 'comment-more', 'reactions', 'guesses', 'review-asks', 'reviews', 'review-marks', 'stories', 'votes', 'highlights', 'club-days', 'club-corners', 'club-notes', 'club-covers'])
 /** A name that begins with `~` is one browser's own note, and stays there. */
 export const isKept = (name: string): boolean => /^[a-z][a-z0-9-]{0,39}$/.test(name) && !TABLES.has(name)
 /** Bytes of one record; of all a person's; how many records; how many go in one question, and their bytes. */

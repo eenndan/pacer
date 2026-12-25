@@ -34,7 +34,7 @@ await a.ask('more/kept/put', [{ ...card(t), at: Date.now() + 9e9 }])
 ok('a clock that runs ahead is held', (await xOf(a)).at <= Date.now() + 2000)
 for (const [what, x] of [['a table of the server', [{ ...card(1), c: 'messages' }]], ["a browser's own", [{ ...card(1), c: '~drafts' }]], ['another id inside', [{ ...card(1), id: 'other' }]], ['too large', [card(1, 'x'.repeat(300000))]], ['too many', Array(51).fill(card(1))], ['no list', 'x']]) ok(`not kept: ${what}`, await a.fails('invalid', 'more/kept/put', x))
 ok('signed out: none', await nobody.fails('signed-out', 'more/kept/since') && await nobody.fails('signed-out', 'more/kept/put', []))
-const full = await as('circle_full'), big = (i, n = 240000) => ({ c: 'club-days', id: `d${i}`, v: { id: `d${i}`, t: 'x'.repeat(n) }, at: Date.now() })
+const full = await as('circle_full'), big = (i, n = 240000) => ({ c: 'friend-letters', id: `d${i}`, v: { id: `d${i}`, t: 'x'.repeat(n) }, at: Date.now() })
 let said = 0
 for (let i = 0; i < 24; i += 4) if ((await full.raw('more/kept/put', [0, 1, 2, 3].map((k) => big(i + k)))).error?.code === 'invalid') said++
 ok('five megabytes a person', said > 0 && (await now(full)).all.filter((r) => r.v).length <= 21)

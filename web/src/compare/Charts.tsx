@@ -3,8 +3,8 @@ import { useEffect, useMemo, useRef } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
 import { Chip, Segmented } from '../kit/controls'
 import { type ChartLayout, type ChartModel, chartHands, chartHeight, drawCharts, drawCursor, layoutChart, snapped, spoken, zoomed } from './chartDraw'
-import { nameIn } from './CompareStage'
-import { AXES, LABEL, SHORT, openRows, rowsFor } from './Rows'
+import { nameIn } from './names'
+import { AXES, LABEL, SHORT, nearRows, openRows, rowsFor } from './Rows'
 import { type Studio, useCursor, useStudio } from './store'
 import { useCanvas } from './useCanvas'
 import './Charts.css'
@@ -36,7 +36,7 @@ export function Charts(props: { st: Studio; phone?: boolean; /** Little room bes
         </div>
         {phone || tight ? null : <Segmented label="Along the bottom" options={AXES} value={axis} onChange={(a) => st.along(a)} />}
         <span class="cs-zoom">
-          <button type="button" class="k-icon-btn rows" aria-label="Chart rows" title="Chart rows" onClick={() => openRows(st)}><Icon name="sliders-horizontal" size={20} /></button>
+          <button type="button" class="k-icon-btn rows" aria-label="Chart rows" title="Chart rows" {...nearRows} onClick={() => openRows(st)}><Icon name="sliders-horizontal" size={20} /></button>
           <button type="button" class="k-icon-btn" aria-label="Zoom out" disabled={whole} onClick={() => zoomBy(1.6)}><Icon name="arrows-in" size={20} /></button>
           <button type="button" class="k-icon-btn" aria-label="Zoom in" onClick={() => zoomBy(1 / 1.6)}><Icon name="arrows-out" size={20} /></button>
         </span>

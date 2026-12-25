@@ -4,22 +4,18 @@ import { timesOf, type CornerTimes, type TrackCorner } from '../community/api/co
 import { cornerLine, factsOf } from '../community/facts'
 import { lapsOf, reader, signedIn, visible, type Reader } from '../community/reader'
 import { dice, HOUR } from '../community/scenes'
-import { collection, newId } from '../community/store'
+import { collection } from '../community/store'
 import { CLUB_NOTE_MAX } from '../community/types'
 import { isFriend, letters, LETTERS } from '../friends/letters'
 import { api } from '../social/api'
 import { SocialError, type ClubPage, type LapPost, type Track, type User, type VehicleClass } from '../social/contracts'
 import { ranked } from '../social/maths'
 import { plainText } from '../social/outside'
+import * as kept from './records'
 import { bestIn, groundOf, holders, isoOf, keyOf, meetOf, meetsOf, standing, weekOf, weekStart, type DayLap, type Meet, type Place } from './rules'
 
-interface Base { id: string; by: string; at: number }
-interface KeptDay extends Base { club: string; day: string; title?: string }
-interface KeptCorner extends Base { club: string; week: number; track: string; vehicleClass: VehicleClass; corner: number }
-interface KeptNote extends Base { club: string; track: string; vehicleClass: VehicleClass; corner: number; text: string }
-interface KeptGuest extends Base { club: string; user: string }
-interface KeptCover extends Base { track: string }
-const days = collection<KeptDay>('club-days'), corners = collection<KeptCorner>('club-corners'), notes = collection<KeptNote>('club-notes'), guests = collection<KeptGuest>('club-guests'), covers = collection<KeptCover>('club-covers')
+interface KeptGuest { id: string; by: string; at: number; club: string; user: string }
+const guests = collection<KeptGuest>('club-guests')
 export const CLUBS = ['club-days', 'club-corners', 'club-notes', 'club-guests', 'club-covers', LETTERS] as const
 
 // ---- who, and which laps ---------------------------------------------------------------------------------
@@ -27,7 +23,7 @@ export const CLUBS = ['club-days', 'club-corners', 'club-notes', 'club-guests', 
 export interface Lap extends DayLap { post: LapPost }
 export interface Here { r: Reader; club: ClubPage; /** Friends the reader added; they are in it in this browser alone. */ friends: User[]; people: User[]; laps: Lap[] }
 /** Online only: the tracks a day is planned at, which may be nobody's yet. */
-const plannedAt = async (club: string): Promise<string[]> => [...new Set((await days.list()).flatMap((d) => (d.club === club ? meetOf(d.day)?.track ?? [] : [])))].slice(0, 50)
+const plannedAt = async (club: string): Promise<string[]> => [...new Set((await kept.daysIn(club)).flatMap((d) => meetOf(d.day)?.track ?? []))].slice(0, 50)
 export async function hereOf(id: string, r?: Reader): Promise<Here> {
   const from = import.meta.env.VITE_ONLINE ? await reader({ club: id, tracks: await plannedAt(id) }) : r ?? (await reader()), [club, asked, came] = await Promise.all([api.club(id), guests.list(), letters(from)])
   const friends = asked.filter((g) => g.club === id && g.by === from.id).flatMap((g) => { const u = from.person(g.user); return u && isFriend(from, u) && !from.blocked(u.id) ? [u] : [] })
@@ -58,10 +54,10 @@ export async function addFriend(club: string, user: string, on: boolean): Promis
 
 // ---- the cover --------------------------------------------------------------------------------------------
 
-export const coverOf = async (club: string): Promise<string | null> => (await covers.get(club))?.track ?? null
+export const coverOf = (club: string): Promise<string | null> => kept.coverIn(club)
 export async function setCover(club: string, track: string): Promise<void> {
   const h = await hereOf(club), me = mayRun(h)
-  await covers.put({ id: club, by: me.id, at: Date.now(), track })
+  await kept.putCover(club, me.id, track)
 }
 
 // ---- telemetry days ---------------------------------------------------------------------------------------
@@ -70,17 +66,17 @@ export interface Day extends Meet { key: string; trackName: string; laps: Lap[];
 const dressed = (h: Here, m: Meet): Day => ({ ...m, key: keyOf(m), trackName: h.r.track(m.track)?.name ?? '', laps: bestIn(h.laps, m) })
 /** Those that were planned, and those that simply happened, the newest first. */
 export async function daysOf(h: Here): Promise<Day[]> {
-  const planned = (await days.list()).filter((d) => d.club === h.club.id && visible(h.r, { by: d.by })).flatMap((d): Day[] => { const m = meetOf(d.day); return m && h.r.track(m.track) ? [{ ...dressed(h, m), ...(d.title ? { title: d.title } : {}), ...(d.by === h.r.id ? { id: d.id } : {}) }] : [] })
+  const planned = (await kept.daysIn(h.club.id)).filter((d) => visible(h.r, { by: d.by })).flatMap((d): Day[] => { const m = meetOf(d.day); return m && h.r.track(m.track) ? [{ ...dressed(h, m), ...(d.title ? { title: d.title } : {}), ...(d.by === h.r.id ? { id: d.id } : {}) }] : [] })
   const had = new Set(planned.map((d) => d.key)), found = meetsOf(h.laps).filter((m) => !had.has(keyOf(m)) && h.r.track(m.track)).map((m) => dressed(h, m))
   return [...planned, ...found].sort((a, b) => (a.to < b.to ? 1 : a.to > b.to ? -1 : b.laps.length - a.laps.length))
 }
 export async function planDay(club: string, m: Meet, title: string): Promise<string> {
   const h = await hereOf(club), me = mayWrite(h), key = keyOf(m), t = plainText(title).trim().slice(0, 80)
   if (!meetOf(key)) throw new SocialError('invalid', 'The last day comes before the first.')
-  await days.put({ id: newId('cd'), by: me.id, at: Date.now(), club, day: key, ...(t ? { title: t } : {}) })
+  await kept.putDay({ by: me.id, club, day: key, ...(t ? { title: t } : {}) })
   return key
 }
-export const dropDay = (id: string): Promise<void> => days.remove(id)
+export const dropDay = (id: string): Promise<void> => kept.dropDay(id)
 
 const trackOf = (h: Here, id: string): Track => { const t = h.r.track(id); if (!t) throw new SocialError('not-found', "That track isn't here any more."); return t }
 const whole = async (h: Here, laps: readonly LapPost[]): Promise<LapPost[]> => { const all = await lapsOf(laps.map((p) => p.id), h.r); return laps.flatMap((p) => all.get(p.id) ?? []) }
@@ -122,7 +118,7 @@ async function measured(h: Here, track: string, vehicleClass: string): Promise<C
 export interface Row extends Place { post: LapPost }
 export interface Week { week: number; endsAt: number; over: boolean; track: string; trackName: string; vehicleClass: VehicleClass; corner: number; /** Where it is on `line`. */ from: number; to: number; line: LapPost; rows: Row[]; best: Row[]; chosen: boolean }
 export async function weekAt(h: Here, week: number): Promise<Week | null> {
-  const own = await corners.get(`${h.club.id}|${week}`), from = weekStart(week)
+  const own = await kept.cornerIn(h.club.id, week), from = weekStart(week)
   // Chosen by nobody, the corner follows from the week and the laps there were before it, so it stays what it is until Monday.
   const places = groundsOf(h, from).filter((w) => w.drivers > 1), d = dice(`corner ${h.club.id} ${week}`), where = own ?? (places.length ? places[((week % places.length) + places.length) % places.length]! : null)
   if (!where || !h.r.track(where.track)) return null
@@ -138,9 +134,8 @@ export async function weekAt(h: Here, week: number): Promise<Week | null> {
 }
 export const weeksOf = async (h: Here): Promise<{ now: Week | null; last: Week | null }> => { const w = weekOf(Date.now()), [now, last] = await Promise.all([weekAt(h, w), weekAt(h, w - 1)]); return { now, last: last?.rows.length ? last : null } }
 export async function chooseCorner(club: string, x: { track: string; vehicleClass: VehicleClass; corner: number } | null): Promise<void> {
-  const h = await hereOf(club), me = mayRun(h), week = weekOf(Date.now()), id = `${club}|${week}`
-  if (x) await corners.put({ id, by: me.id, at: Date.now(), club, week, track: x.track, vehicleClass: x.vehicleClass, corner: x.corner })
-  else await corners.remove(id)
+  const h = await hereOf(club), me = mayRun(h), week = weekOf(Date.now())
+  await kept.putCorner(club, week, x && { by: me.id, track: x.track, vehicleClass: x.vehicleClass, corner: x.corner })
 }
 
 // ---- coaching notes at corners ----------------------------------------------------------------------------
@@ -155,7 +150,7 @@ export async function benchOf(h: Here, w: Where): Promise<Bench | null> {
     const rows = standing(t.laps.map((p, i) => ({ id: p.id, who: p.author.id, at: 0, ms: t.ms[i]![2 * k + 1]!, level: t.level[i]![2 * k + 1]! })), 1), post = (p: Place) => t.laps.find((x) => x.id === p.id)!, tops = holders(rows), mine = rows.find((p) => p.who === h.r.id)
     return [c.n, { by: post(rows[0]!), others: rows[1] ? post(rows[1]) : null, ms: rows[1]?.gapMs ?? 0, level: tops.length > 1, mine: mine ? { post: post(mine), ms: mine.gapMs, level: tops.includes(mine) } : null }]
   }))
-  const own = (await notes.list()).filter((n) => n.club === h.club.id && n.track === w.track && n.vehicleClass === w.vehicleClass && t.corners.some((c) => c.n === n.corner) && visible(h.r, { by: n.by }))
+  const own = (await kept.notesIn(h.club.id)).filter((n) => n.track === w.track && n.vehicleClass === w.vehicleClass && t.corners.some((c) => c.n === n.corner) && visible(h.r, { by: n.by }))
     .flatMap((n): Note[] => { const author = h.r.person(n.by); return author ? [{ id: n.id, author, at: n.at, corner: n.corner, text: n.text, mine: n.by === h.r.id, sample: h.r.sample(n.by) }] : [] })
   const [line] = await whole(h, [t.laps[0]!])
   return line ? { where: w, corners: t.corners, line, notes: [...own, ...(h.club.sample ? await sampleNotes(h, t) : [])].sort((a, b) => a.corner - b.corner || a.at - b.at), quick } : null
@@ -172,14 +167,14 @@ async function sampleNotes(h: Here, t: CornerTimes): Promise<Note[]> {
 export async function pinNote(club: string, x: { track: string; vehicleClass: VehicleClass; corner: number; text: string }): Promise<void> {
   const h = await hereOf(club), me = mayWrite(h), text = plainText(x.text).trim()
   if (!text || text.length > CLUB_NOTE_MAX) throw new SocialError('invalid', `A note has up to ${CLUB_NOTE_MAX} letters.`)
-  await notes.put({ id: newId('cn'), by: me.id, at: Date.now(), club, track: x.track, vehicleClass: x.vehicleClass, corner: x.corner, text })
+  await kept.putNote({ by: me.id, club, track: x.track, vehicleClass: x.vehicleClass, corner: x.corner, text })
 }
-export const dropNote = (id: string): Promise<void> => notes.remove(id)
+export const dropNote = (id: string): Promise<void> => kept.dropNote(id)
 /** For who picks a corner of a track. */
 export const cornersAt = async (h: Here, w: Where): Promise<number[]> => (await measured(h, w.track, w.vehicleClass)).corners.map((c) => c.n)
 
 /** What the reader kept of a club that is closed. */
 export async function dropClub(club: string): Promise<void> {
-  const { id } = await reader(), of = <T extends Base & { club: string }>(all: T[]) => all.filter((x) => x.club === club && x.by === id).map((x) => x.id)
-  await Promise.all([days.list().then((l) => days.remove(...of(l))), corners.list().then((l) => corners.remove(...of(l))), notes.list().then((l) => notes.remove(...of(l))), guests.list().then((l) => guests.remove(...of(l))), covers.remove(club)])
+  const { id } = await reader(), mine = (await guests.list()).filter((g) => g.club === club && g.by === id)
+  await Promise.all([kept.dropAll(club, id), guests.remove(...mine.map((g) => g.id))])
 }
