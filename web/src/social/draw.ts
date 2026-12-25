@@ -5,10 +5,10 @@ import { TEXT } from '../kit/textSize'
 import { type CanvasSize, THEME, context2d, niceStep, strokePolyline } from '../app/canvas'
 import { U, gap, kmh, metres } from '../app/format'
 import { BOLD, FONT, fillDelta, figures, glow, heatOf, inkOf } from '../app/ink'
-import { RAINBOW_N, bucketize, segValues } from '../analysis/mapLine'
+import { RAINBOW_N, bucketize, segValues } from '../analysis/ramp'
 import type { LapTrace, SessionLaps, Track } from './contracts'
 import { atFraction, deltaTo } from './maths'
-import { rangeOf } from './sessionLaps'
+import { rangeOf } from './counted'
 
 /** Where local metres land on a w × h canvas: the whole line inside, its proportions kept. */
 function fit(xs: readonly number[], ys: readonly number[], { w, h }: Pick<CanvasSize, 'w' | 'h'>, width: number) {

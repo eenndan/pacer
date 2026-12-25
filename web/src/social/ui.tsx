@@ -22,8 +22,6 @@ import { nth } from './maths'
 import { to } from './routes'
 
 // The chunk every social page and the sheet share is named by this module.
-export { telemetryOfLap, traceOfLap } from './fromSession'
-export { lapsOfSession } from './sessionLaps'
 
 let days: Intl.DateTimeFormat | null = null
 /** The first one takes the browser milliseconds, so SocialApp.tsx has it made between two tasks (WEB-138). */

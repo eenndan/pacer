@@ -10,6 +10,9 @@
 
 export type StoreName = 'sessions' | 'cache' | 'pbs' | 'social'
 
+/** localStorage mirror of the Recent list's length: index.html reserves the list's rows before paint. Here, as the navigation asks for it and for nothing else of sessions.ts. */
+export const COUNT_KEY = 'pacer.recent'
+
 const NAME = 'pacer'
 /** Raised whenever a tab of an earlier build must write no more (WEB-142): what a record says changed, say, not only for a new store.
  *  The browser itself then closes the store to every such tab, in the middle of nothing: a write under way ends first. */

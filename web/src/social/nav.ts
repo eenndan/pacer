@@ -12,9 +12,9 @@ import type { Lap, Session } from '../contracts'
 import { store } from '../app/store'
 import { Avatar } from '../kit/Avatar'
 import { iconEl, type IconName } from '../kit/Icon'
-import { COUNT_KEY } from '../store/sessions'
+import { COUNT_KEY } from '../store/db'
 import { onShared, trackOf } from './mine'
-import './openFile'
+import './dropped'
 import { parseRoute, to } from './routes'
 
 const app = document.getElementById('app')!
