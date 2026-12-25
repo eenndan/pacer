@@ -14,6 +14,7 @@ import { limit } from '../limit'
 import { tell } from '../live'
 import { ranks, seesLap, unblocked, unmuted } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
+import { knowsTrack } from '../tracks'
 import type { SocialPart, Table } from './table'
 
 const of = (name: string): Sql => new Sql(name, [])
@@ -72,7 +73,7 @@ const words = (v: unknown, max: number, line: string, empty = false): string => 
 }
 const nameOf = (v: unknown): string => words(typeof v === 'string' ? v.replace(/\s+/g, ' ') : v, CLUB_NAME_MAX, `Give the club a name, ${CLUB_NAME_MAX} letters at most.`).replace(/\s+/g, ' ')
 const aboutOf = (v: unknown): string => words(v, ABOUT_MAX, `Say it in ${ABOUT_MAX} letters at most.`, true)
-const trackThere = async (c: Ctx, id: unknown): Promise<string> => { if (typeof id !== 'string' || !(await c.one(sql`SELECT 1 FROM tracks WHERE id = ${id}`))) throw new SocialError('not-found', "That track isn't here."); return id }
+const trackThere = async (c: Ctx, id: unknown): Promise<string> => { if (typeof id !== 'string' || !(await knowsTrack(c, id))) throw new SocialError('not-found', "That track isn't here."); return id }
 const keyOf = (name: string): string => name.normalize('NFC').toLowerCase()
 const taken = (name: string): SocialError => new SocialError('taken', `There is a club called ${name} already.`)
 const fields = <T extends object>(d: unknown): Partial<Record<keyof T, unknown>> => { if (!d || typeof d !== 'object' || Array.isArray(d)) throw no('That could not be read.'); return d }

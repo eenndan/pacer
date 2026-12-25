@@ -8,6 +8,7 @@ import { limit } from '../limit'
 import { isLocal, lastMails, mailer } from '../mail'
 import { WithCookie, begin, cookie, hashOf } from '../session'
 import { sql, Sql } from '../sql'
+import { knowsTrack } from '../tracks'
 import { accountOf, emailOf, sendCode, useCode, whatOf } from './account/codes'
 import { deviceOf } from './account/device'
 import { close, takeOut } from './account/leave'
@@ -30,7 +31,7 @@ async function keepProfile(c: Ctx, draft: unknown): Promise<User> {
   if (handle !== was.handle && RESERVED.test(handle)) throw taken
   const seed = d.avatarSeed ?? was.avatarSeed, home = d.homeTrackId === undefined ? was.homeTrackId : d.homeTrackId, cls = d.vehicleClass === undefined ? was.vehicleClass ?? null : d.vehicleClass
   if (!Number.isFinite(seed) || Math.abs(seed) > 2 ** 40 || (cls !== null && !VEHICLE_CLASSES.includes(cls)) || (home !== null && typeof home !== 'string')) throw no("That profile can't be kept.")
-  if (home !== null && home !== was.homeTrackId && !(await c.one(sql`SELECT 1 FROM tracks WHERE id = ${home}`))) throw new SocialError('not-found', "That track isn't here.")
+  if (home !== null && home !== was.homeTrackId && !(await knowsTrack(c, home))) throw new SocialError('not-found', "That track isn't here.")
   await limit(c, 'profile', 60, 36e5)
   // Only what the draft names is written: two halves changed at once are both kept.
   const n = await c.run(sql`UPDATE users SET handle = ${handle}, name = ${name}, fresh = 0

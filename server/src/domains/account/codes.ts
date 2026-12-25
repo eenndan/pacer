@@ -1,7 +1,7 @@
 // Codes by mail: to sign in (or to prove once more that it is you), and to change the address. Whether an address is known is never told before its code is right.
 import { SocialError } from '../../../../web/src/social/contracts'
 import { need, no, type Ctx } from '../../ctx'
-import { limit } from '../../limit'
+import { addressOf, limit } from '../../limit'
 import { mailer } from '../../mail'
 import { hashOf } from '../../session'
 import { sql } from '../../sql'
@@ -32,7 +32,7 @@ const hash = (id: string, email: string, code: string): Promise<string> => hashO
 
 export async function sendCode(c: Ctx, email: string, what: What): Promise<void> {
   const by = what === 'email' ? need(c).id : null, to = await hashOf(email)
-  await limit(c, 'code-ip', 60, 36e5, c.req.headers.get('cf-connecting-ip') ?? 'nobody')
+  await limit(c, 'code-ip', 60, 36e5, addressOf(c))
   await limit(c, 'code-to', 6, 9e5, to)
   await limit(c, 'code-day', 20, 864e5, to)
   const id = crypto.randomUUID(), code = digits(), post = mailer(c)
@@ -47,7 +47,7 @@ export async function sendCode(c: Ctx, email: string, what: What): Promise<void>
 export async function useCode(c: Ctx, email: string, code: unknown, what: What): Promise<void> {
   const by = what === 'email' ? need(c).id : null
   const wrong = no("That code isn't right, or it is too old."), typed = typeof code === 'string' && code.length < 40 ? code.replace(/[\s-]/g, '') : ''
-  await limit(c, 'try-ip', 120, 36e5, c.req.headers.get('cf-connecting-ip') ?? 'nobody')
+  await limit(c, 'try-ip', 120, 36e5, addressOf(c))
   if (!/^\d{6}$/.test(typed)) throw wrong
   // The try is counted before it is looked at, so that many at once get no more than five.
   const r = await c.one<{ id: string; hash: string }>(sql`UPDATE codes SET tries = tries + 1 WHERE email = ${email} AND purpose = ${what} AND user_id IS ${by} AND ends_at > ${c.now} AND tries < ${TRIES} RETURNING id, hash`)
