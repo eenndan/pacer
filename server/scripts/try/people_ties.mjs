@@ -1,5 +1,5 @@
 // Following, muting, blocking, rivals, reports, staff (SRV-6).
-import { as, done, ok } from '../client.mjs'
+import { as, done, ok, sampleLap } from '../client.mjs'
 const run = Date.now().toString(36), nobody = await as(), names = ['amy', 'ben', 'cid', 'rob', 'sue', 'tom', 'una'].map((n) => `ties_${n}`)
 const [amy, ben, cid] = await Promise.all(names.map((n) => as(n))), u = (who, h) => who.ask('social/user', h)
 await Promise.all([amy.ask('social/block', 'ties_ben', false), ben.ask('social/block', 'ties_amy', false), amy.ask('social/follow', 'ties_ben', false), ben.ask('social/mute', 'ties_amy', false), ...names.slice(1).map((n) => amy.ask('social/rival', n, false))])
@@ -13,7 +13,7 @@ ok('muted is told to the one who mutes alone', (await amy.ask('social/mute', 'ti
 await amy.ask('social/mute', 'ties_cid', false)
 
 // Not the newest, which others say things under meanwhile: comments are counted here.
-const id = 's43', lap = await nobody.ask('social/post', id), said = await amy.ask('social/comment', id, `mine ${run}`), answer = await ben.ask('social/comment', id, `his ${run}`)
+const lap = await sampleLap(43), id = lap.id, said = await amy.ask('social/comment', id, `mine ${run}`), answer = await ben.ask('social/comment', id, `his ${run}`)
 await Promise.all([ben.ask('social/likeComment', said.id), cid.ask('social/likeComment', said.id), ben.ask('social/follow', 'ties_amy'), ben.ask('social/rival', 'ties_amy')])
 ok('blocked', (await amy.ask('social/block', 'ties_ben')).blocked)
 const sees = async (who) => (await who.ask('social/comments', id)).map((c) => c.id)

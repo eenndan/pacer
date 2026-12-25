@@ -6,6 +6,23 @@
 Prices and limits were read on developers.cloudflare.com on **2026-12-25** and change; read them again before deciding. What is marked *estimate* is ours.
 The legal points say what has to be settled, not how: that takes somebody who is qualified for the country concerned.
 
+## 0. Conditions of a release
+
+None of these may be missing. The last column is what the server itself does without it, read in the code on 2026-12-25: **it never refuses to start**, and it
+refuses to answer only where that is said. Everything marked "nothing" is held by this list and by people alone.
+
+| condition | what the server does without it |
+|---|---|
+| **The Worker is reached through Cloudflare only**: by its own domain, with `workers_dev` and preview addresses off, and never run on another host or behind another proxy. Limits by address (codes by mail, tries of a code, passkeys, everybody signed out) trust `CF-Connecting-IP`, which Cloudflare writes over whatever was sent | **Nothing.** A header somebody made up is believed, so each request may claim a new address and those limits are void. Without the header all are one address, `nobody`, and share one limit. Limits by e-mail address and by account hold all the same |
+| **A real mail sender** in `server/src/mail.ts` | Refuses: `sendCode` answers "Mail can't be sent yet." and makes no code, so nobody new gets in. A passkey made before still signs in, and so does a session. The rest answers |
+| **Terms, privacy text and a least age**: the owner's to write and decide, with somebody qualified (section 6) | **Nothing.** Nobody is asked for an age or shown a text, and sign-up works |
+| **Secrets in the host's secret storage** (`wrangler secret put`), never in the repo, which is public, nor in `vars` | Nothing to refuse: it has no secret today. The code that brings the first one has to refuse by itself when it is missing |
+| **The local shortcut cannot be on**: `more/account/local` (sign in as anybody by name) and `outbox` (the codes that were mailed) | Refuses, by two locks: `STAGE` must be `local` **and** the request's address localhost or 127.0.0.1. `wrangler.jsonc` says `shut`, `dev.mjs` alone says `local`. Otherwise both answer as if there were no such thing. With `STAGE` set to `local` by mistake only the second lock is left, and it goes by the host the request names |
+| **No sample drivers**: `scripts/seed.ts` never run on the real database | **Nothing.** It has no way of its own to a remote database, but the server would show such rows as people and laps. Look: `SELECT COUNT(*) FROM users WHERE sample = 1` must be 0. Nobody can sign in as one, as they have no e-mail and no passkey |
+
+Worth building before a release: a server that answers nothing but an error when `STAGE` is `production` and the sender, a secret or the texts are missing, a request
+comes without `CF-Connecting-IP`, or a sample driver is in the database. That does not exist.
+
 ## 1. Decide first
 
 - [ ] Whether to do it at all, for whom (friends by invitation, or anybody), and in which countries.
@@ -39,7 +56,7 @@ The legal points say what has to be settled, not how: that takes somebody who is
 | `server/scripts/seed.ts` | 210 invented laps and their drivers | not to be run on a real database. Tracks then start empty; the sample's have `sample = 1` |
 | `server/scripts/staff.mjs`, `keep.mjs` | write to a local file | the first staff by `wrangler d1 execute --remote`, by hand; backups as in section 7 |
 | `server/migrations/` | applied at each start | `wrangler d1 migrations apply --remote` before the Worker that needs them; each one must also suit the Worker before it |
-| `server/src/limit.ts` | the address is `cf-connecting-ip` | true behind Cloudflare. Each question writes a row in D1 (sections 5 and 8) |
+| `server/src/limit.ts` | the address is `cf-connecting-ip` | true behind Cloudflare alone (section 0). Each question writes a row in D1 (sections 5 and 8) |
 | clips up to 100 MB in one request | no limit locally | exactly the most that Cloudflare's Free and Pro plans take in one request: larger ones would need uploads in parts |
 | cron, every quarter of an hour | by hand under `wrangler dev` | runs by itself; somebody has to see when it fails |
 | the page's words | "on this server", the account without mail | read all of it once as a stranger; links to the terms and the privacy text in sign-in and settings |
