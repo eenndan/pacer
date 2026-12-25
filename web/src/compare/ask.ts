@@ -1,6 +1,7 @@
 // Laps compared, off the page's thread (WEB-205). Every page asks here, so one pair has one set of figures. The same question
 // is answered once: the key is what the laps hold, not which object holds it, as each page reads its own.
 
+import { interp } from '../analysis/lag'
 import type { LapTelemetry, Track } from '../social/contracts'
 import type { Asked, Said } from './compare.worker'
 import type { Aligned, CompareAnswer, CompareAsk } from './types'
@@ -35,16 +36,27 @@ export function askCompare(q: CompareAsk): Promise<CompareAnswer> {
 export const askAligned = (on: LapTelemetry, lap: LapTelemetry, outline: Track['outline']): Promise<Aligned> => askCompare({ laps: [on, lap], ref: 0, outline }).then((a) => a.laps[1]!)
 
 // ---- SRV-51: where the films of two laps have shown that they are at the same place (filmed.ts): every page has it so from then on
-/** What the films add to is this very laying of these laps on each other: another has another name. `4`: the way it is worked out (filmPlace.ts). */
-export const placeId = (q: CompareAsk, a: CompareAnswer, i: number): string => `~place:4 ${lapKey(q.laps[q.ref]!)} ${lapKey(q.laps[i]!)} ${hash(a.laps[i]!.warp)}`
+/** By what the two laps hold, whoever asks and however GPS laid them. `5`: the way it is worked out (filmPlace.ts). */
+export const placeId = (on: LapTelemetry, lap: LapTelemetry): string => `~place:5 ${lapKey(on)} ${lapKey(lap)}`
 /** Only where the GPS wandered (SRV-40): what the films are better than was measured there. */
 export const wandered = (q: CompareAsk, i: number): boolean => i !== q.ref && !!(q.laps[i]!.drift ?? q.laps[q.ref]!.drift)
-export interface KeptPlace { id: string; at: number; /** CompareAsk.film's. */ cm: number[] }
-const kept = async (id: string): Promise<number[] | null> => (await import('../store/db').then(({ get }) => get<KeptPlace>('social', id)).catch(() => undefined))?.cm ?? null
+export interface KeptPlace { id: string; at: number; /** Which films these were (filmed.ts): the first lap's, the other's. */ of: [string, string]
+  /** At each of the first lap's samples, cm along the other; none: the films told nothing of most of the lap, and GPS stands. */ cm: number[]; /** And how well that is known, cm, 1 sigma. */ sd: number[] }
+const kept = async (on: LapTelemetry, lap: LapTelemetry): Promise<KeptPlace | null> => { const x = await import('../store/db').then(({ get }) => get<KeptPlace>('social', placeId(on, lap))).catch(() => undefined); return x?.cm.length ? x : null }
+/** What the films add to this laying of the lap, at each of the reference's samples. One pair has one answer, whichever of the two a page puts first (SRV-57). */
+export async function filmOn(on: LapTelemetry, lap: LapTelemetry, warp: readonly number[], find = kept): Promise<{ cm: number[]; sd: number[] } | null> {
+  const n = warp.length, put = (at: ArrayLike<number>, sd: readonly number[]) => ({ cm: Array.from(at, (cm, k) => Math.round(cm - warp[k]! * lap.lengthM * 100)), sd: [...sd] }), is = await find(on, lap)
+  if (is?.cm.length === n) return put(is.cm, is.sd)
+  const back = await find(lap, on)
+  if (!back) return null
+  let most = -Infinity
+  const last = back.cm.length - 1, there = back.cm.map((cm) => (most = Math.max(most + 0.01, cm))), at = interp(Array.from({ length: n }, (_, k) => (k / (n - 1)) * on.lengthM * 100), there, back.cm.map((_, j) => j))
+  return put(Array.from(at, (j) => (j / last) * lap.lengthM * 100), Array.from(at, (j) => back.sd[Math.round(j)]!))
+}
 async function byFilm(q: CompareAsk, a: CompareAnswer): Promise<CompareAnswer> {
   if (q.film) return a
-  const film = await Promise.all(q.laps.map((_, i) => (wandered(q, i) && a.laps[i]!.real ? kept(placeId(q, a, i)) : null)))
-  return film.some(Boolean) ? run({ ...q, film }) : a
+  const by = await Promise.all(q.laps.map((l, i) => (wandered(q, i) && a.laps[i]!.real ? filmOn(q.laps[q.ref]!, l, a.laps[i]!.warp) : null)))
+  return by.some(Boolean) ? run({ ...q, film: by.map((x) => x?.cm ?? null), unsure: by.map((x) => x?.sd ?? null) }) : a
 }
 /** The laps as they are laid without films. */
 export const plainAnswer = (q: CompareAsk): Promise<CompareAnswer> => run(q)

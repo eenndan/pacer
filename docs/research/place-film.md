@@ -83,8 +83,12 @@ recording of one track is what is wanting.
 - After Compare has its answer, a worker reads both laps (the small copy where there is one) and matches them. On a busy Mac, 4K files of 60 frames a second: some 13 s to read a
   lap and 10 s to match two. Small copies of posted laps: 2 s to read one.
 - While films play it reads some 30 frames and then waits 0.6 s. Frames dropped by the two players over 30 s, second film: 58 of 1838 with nothing beside them, 66 of 1958 with it.
-- The answer is put in when the films pause or go round, never in the middle, and what was found for a pair is kept in the browser (3 KB; the last 200 pairs). Every page that compares those two laps then
-  says the same.
+- The answer is put in when the films pause or go round, never in the middle, and what was found for a pair is kept in the browser (6 KB; the last 200 pairs). Every page that compares those two laps then
+  says the same, whichever of the two it puts first; where a corner's time changed by 0.05 s or more under a reader, a line says so.
+- A corner is told as won or lost only past 2 sigma of the place at its two ends (SRV-57). Where GPS stands in for the films, that is by as much as they last found GPS to be off: with GPS 6 m
+  off and the films gone from the ninth second on, 12 made-up stretches of 3 s were off by more than the 0.2 s they were level under, and none is off by more than is said now.
+- Films that tell of less than half a lap, as with a cover on the lens, place nothing, and Compare does not say that they did. Another film for a lap, or the same one put right
+  against it, is matched anew.
 - Only for laps whose GPS wandered (the test of SRV-34 and SRV-40): with a steady GPS "Same place" is good to 0.3 to 0.6 m on made-up laps, and the films were not measured against that.
 - Not on a connection that saves data or is a phone's, where a clip would have to be fetched; nor where the browser has no WebCodecs.
 - What the films say of the line itself is not used for lap times. It lies in the stretch before the first corner and after the last, as with the drift, and nothing is

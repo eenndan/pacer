@@ -72,6 +72,8 @@ const channelsKept = (): Channel[] => {
 }
 
 const NONE = {}
+/** From how much a corner's time that has changed is told of: it shows in the tenths. */
+const TOLD_MS = 50
 export class Studio {
   s: State = { slots: [], outline: [], answer: null, odd: NONE, usual: null, by: 'lap', ranked: null, holds: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, far: false, pair: [0, 1], race: false }
   at = 0
@@ -216,7 +218,9 @@ export class Studio {
     const answer = this.late
     if (!answer) return
     this.late = null
-    const { ranked } = this.s
+    const { ranked, focus, answer: was } = this.s, gap = (a: CompareAnswer, k: number): number => a.parts[k]!.ms[focus]! - a.parts[k]!.ms[0]!
+    // Somebody may be reading the figures: that they are others now is said, not only done (SRV-57).
+    if (was?.parts.length === answer.parts.length && answer.parts.some((p, k) => p.corner !== undefined && Math.abs(gap(answer, k) - gap(was, k)) >= TOLD_MS)) void import('../kit/toast').then(({ toast }) => toast('Placed by the two films now: some corner times have changed')).catch(() => {})
     this.set({ answer, ...(ranked ? { ranked: { ...ranked, of: answer } } : {}) })
   }
   /** The part the address names, until there are parts: `c4`, or its place in the list. */
