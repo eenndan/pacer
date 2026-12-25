@@ -2,7 +2,7 @@
 // Without a line it answers with what was read last (SRV-11, seen.ts).
 import { COMMUNITY, MORE, SOCIAL } from '../../server/src/methods'
 import { SocialError, type SocialErrorCode } from '../src/social/contracts'
-import { reached } from './offline'
+import { fromHere, reached, waiting } from './offline'
 import { keep, keeps, last, setWho, who } from './seen'
 
 /** Nobody answered: the same may be asked again later. */
@@ -57,7 +57,7 @@ export async function ask<T>(path: string, args: readonly unknown[] = []): Promi
   try { return await once<T>(path, args) } catch (e) {
     if (!(e instanceof SocialError) || e.code !== 'signed-out' || !acts(path)) throw e
     // Not 'signed-out' again: the pages would leave for one's own page, and the person has just said no.
-    if (!(await (await import('./signin')).signInFirst())) throw new SocialError('forbidden', 'Sign in to do that.')
+    if (!(await (await import('./signin')).signInFirst(!!was))) throw new SocialError('forbidden', 'Sign in to do that.')
     // What one person meant to do is not done in the name of another who signed in instead.
     if (was && who() !== was) throw new SocialError('forbidden', 'Somebody else is signed in now: nothing was done.')
     const done = await once<T>(path, args)
@@ -73,7 +73,9 @@ async function send(path: string, body: string): Promise<Answer | null> {
   const read = isRead(path), key = `${path} ${body}`
   let is = read ? going.get(key) : undefined
   if (!is) {
-    is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json' } }).then((r) => r.text()).catch(() => null)
+    // A line that is dead without saying so has an end; what is written may be large, and the pages send it again under the same key.
+    const over = waiting(), stop = new AbortController(), end = setTimeout(() => stop.abort(), read ? 40_000 : 120_000)
+    is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json' }, signal: stop.signal }).then((r) => r.text()).catch(() => null).finally(() => { clearTimeout(end); over() })
     if (read) { going.set(key, is); void is.then(() => { if (going.get(key) === is) going.delete(key) }) } else { going.clear(); void is.then(() => going.clear()) }
   }
   const text = await is
@@ -83,7 +85,7 @@ async function send(path: string, body: string): Promise<Answer | null> {
 async function once<T>(path: string, args: readonly unknown[]): Promise<T> {
   const body = JSON.stringify(Object.fromEntries((await Promise.all(args.map(packed))).flatMap((v, i) => (v === undefined ? [] : [[i, v]])))), by = who()
   const a = await send(path, body)
-  if (!a) { const was = await last(path, body); if (was) { reached(false); return was.v as T } }
+  if (!a) { const was = await last(path, body); if (was) { reached(false); fromHere(); return was.v as T } }
   const v = told(a) as T
   // Three answers say who reads; signing out is api.ts `clean`.
   const says = path === 'social/me' || path === 'more/account/state' || path === 'more/circle/reader'

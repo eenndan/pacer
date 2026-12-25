@@ -7,7 +7,7 @@ import type { Compared, Corner } from '../social/learn'
 import { type Ref, type Refs, loadRefs, telemetryOf } from '../social/refs'
 import type { Against, Rival } from '../social/watchHud'
 
-export interface Around { id: string; refs: Refs; who: UserProfile; rival: Rival; corners: readonly Corner[] }
+export interface Around { id: string; refs: Refs; who: UserProfile | null; rival: Rival; corners: readonly Corner[] }
 
 /** The reader's best of its class there, else the record; 'own': it is the record, and they have none. */
 function rivalOf(r: Refs): { ref: Ref; name: string; short: string } | 'own' | null {

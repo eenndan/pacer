@@ -1,5 +1,7 @@
 // Asks a running server as somebody, for trying things: `const a = await as('amy_test'); await a.ask('social/feed', null, { trackId })`.
 // `a.fails('invalid', 'social/share', {})` answers whether it was refused so. `a.put(bytes)` sends a file ahead: give its answer as an argument.
+import { readFileSync } from 'node:fs'
+
 export const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787'
 /** An address of its own for every run, as Cloudflare would name it: limits by address then do not add up over runs. */
 const from = `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}`
@@ -22,6 +24,19 @@ export async function as(handle) {
 }
 /** A lap of the sample's (scripts/seed.ts), for what is said and counted on one: the newest in the feed is another part's, who may take it away meanwhile. */
 export const sampleLap = async (n) => (await as()).ask('social/post', `s${n}`)
+/** What somebody shut out, or who refused the texts, may still ask. */
+const NARROW = new Set(['takeOut', 'close', 'sendCode', 'enterCode', 'enterPasskey', 'passkeyChallenge', 'accept', 'refuse', 'local', 'outbox', 'state'].map((m) => `more/account/${m}`).concat('social/signOut'))
+/** Every other question there is (src/methods.ts), asked with `arg` by `who` and by somebody signed out: `odd` are those answered differently. */
+export async function asNobody(who, arg) {
+  const src = readFileSync(new URL('../src/methods.ts', import.meta.url), 'utf8').replace(/ as const/g, '').replace(/export const (\w+)/g, 'out.$1'), out = {}
+  new Function('out', src)(out)
+  const all = [...Object.keys(out.SOCIAL).map((m) => `social/${m}`), ...[['community', out.COMMUNITY], ['more', out.MORE]].flatMap(([k, g]) => Object.entries(g).flatMap(([a, t]) => Object.keys(t).map((m) => `${k}/${a}/${m}`)))].filter((p) => !NARROW.has(p)), nobody = await as(), odd = []
+  // Others write meanwhile, so an answer may move between the two that ask: one that is really another stays so, however often it is asked for.
+  const alike = async (p) => { for (let n = 0; n < 4; n++) { const [x, y] = await Promise.all([who.raw(p, arg), nobody.raw(p, arg)]); if (JSON.stringify(x) === JSON.stringify(y)) return true } return false }
+  for (const p of all) if (!(await alike(p))) odd.push(p)
+  if (odd.length) console.log(`     ${odd.join(' ')}`)
+  return { odd, of: all.length }
+}
 let bad = 0
 export const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 export const done = () => process.exit(bad ? 1 : 0)

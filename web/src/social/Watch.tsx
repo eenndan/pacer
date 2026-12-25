@@ -295,7 +295,7 @@ export default function Watch(props: { id: string | null }) {
             </div>
           )
           return r.kind === 'two' ? <TwoItem key={r.key} post={r.post} {...item(j)} />
-            : <LapItem key={r.key} post={r.post} {...item(j)} around={j === i ? here : null} talking={talk && j === i} onTalk={() => setTalk(!talk)} onWho={(who) => know((a) => (a?.who.user.id === who.user.id ? { ...a, who } : a))} onHidden={onHidden} drawn={again} />
+            : <LapItem key={r.key} post={r.post} {...item(j)} around={j === i ? here : null} talking={talk && j === i} onTalk={() => setTalk(!talk)} onWho={(who) => know((a) => (a?.who?.user.id === who.user.id ? { ...a, who } : a))} onHidden={onHidden} drawn={again} />
         })}
       </div>
       <div class="w-step">

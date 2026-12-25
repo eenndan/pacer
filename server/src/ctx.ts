@@ -17,6 +17,8 @@ export interface Env {
   CODE_KEY?: string
   TERMS_URL?: string
   PRIVACY_URL?: string
+  /** Which wording that is: with another one everybody is asked again as they sign in. */
+  TEXTS_VERSION?: string
   LEAST_AGE?: string
 }
 export interface Me { id: string; user: User; /** Staff may see reports and hide things. */ staff: boolean }
@@ -24,7 +26,7 @@ export interface Me { id: string; user: User; /** Staff may see reports and hide
 export class Ctx {
   /** One moment for the whole request, epoch ms. */
   readonly now = Date.now()
-  /** Somebody staff has shut out, who showed just now who they are: signed in for nothing but taking everything out and closing (domains/account.ts). */
+  /** Somebody staff has shut out, or who did not accept a new version of the texts, and who showed just now who they are: signed in for nothing but taking everything out and closing (domains/account.ts). */
   shut: Ctx | null = null
   /** Whose Activity something was laid into (news.ts `say`). */
   readonly told = new Set<string>()

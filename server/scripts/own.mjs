@@ -1,0 +1,37 @@
+// A server of a script's own, with settings of its own (conditions.mjs, texts.mjs): the real wrangler.jsonc with these beside it, an empty database in a temporary
+// folder, a free port of this machine. No mail leaves: wrangler keeps it in a file. `end` stops it and takes the folder away.
+import { spawn, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { experimental_readRawConfig } from 'wrangler'
+
+/** All that a release needs (src/ready.ts), made up; the secret anew for each run. */
+export const RELEASE = { MAIL_FROM: 'pacer@example.test', CODE_KEY: randomBytes(32).toString('hex'), TERMS_URL: 'https://example.test/terms', PRIVACY_URL: 'https://example.test/privacy', TEXTS_VERSION: 'v1', LEAST_AGE: '16' }
+export async function own() {
+  const here = new URL('..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-own-')), state = join(dir, 'state'), config = join(dir, 'wrangler.json'), wrangler = join(here, 'node_modules/.bin/wrangler')
+  const port = await new Promise((yes) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => yes(p)) }) }), env = { ...process.env, WRANGLER_SEND_METRICS: 'false', DO_NOT_TRACK: '1', CI: '1' }
+  const { rawConfig: { $schema: _, ...base } } = experimental_readRawConfig({ config: join(here, 'wrangler.jsonc') })
+  const write = ({ mail = true, ...vars }) => writeFileSync(config, JSON.stringify({ ...base, main: join(here, 'src/index.ts'), assets: { ...base.assets, directory: join(here, '../web/dist-online') }, d1_databases: base.d1_databases.map((d) => ({ ...d, migrations_dir: join(here, 'migrations') })),
+    vars: { ...base.vars, ...Object.fromEntries(Object.entries(vars).filter(([, v]) => v !== undefined)) }, ...(mail ? { send_email: [{ name: 'EMAIL' }] } : {}) }))
+  const ask = (path, { method = 'GET', body = '', ...headers } = {}) => new Promise((yes) => { const r = request({ host: '127.0.0.1', port, path, method, headers: { Origin: `http://127.0.0.1:${port}`, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers } }, (x) => { let s = ''; x.on('data', (b) => (s += b)); x.on('end', () => yes({ status: x.statusCode, text: s })) }); r.on('error', () => yes({ status: 0, text: '' })); r.end(body) })
+  let log = '', server = null
+  const stop = () => new Promise((yes) => { if (!server || server.exitCode !== null) return yes(); server.once('exit', yes); server.kill('SIGTERM') })
+  /** Started anew each time: what an isolate knows is kept as long as it lives. */
+  async function start(settings) {
+    await stop()
+    write(settings)
+    log = ''
+    server = spawn(wrangler, ['dev', '--config', config, '--ip', '127.0.0.1', '--port', String(port), '--persist-to', state, '--show-interactive-dev-session=false'], { cwd: here, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    for (const s of [server.stdout, server.stderr]) s.on('data', (b) => (log += b))
+    for (let i = 0; i < 240 && !(await ask('/')).status; i++) await new Promise((r) => setTimeout(r, 250))
+  }
+  const end = async () => { await stop(); rmSync(dir, { recursive: true, force: true }) }
+  write({})
+  const made = spawnSync(wrangler, ['d1', 'migrations', 'apply', 'pacer', '--local', '--config', config, '--persist-to', state], { cwd: here, env, encoding: 'utf8' })
+  if (made.status) { await end(); throw new Error(made.stderr) }
+  return { port, state, start, ask, log: () => log, end }
+}

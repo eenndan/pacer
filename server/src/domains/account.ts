@@ -9,10 +9,11 @@ import { isLocal, lastMails, mailer } from '../mail'
 import { RECENT, WithCookie, begin, cookie, hashOf } from '../session'
 import { sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
-import { accountOf, emailOf, sendCode, useCode, whatOf } from './account/codes'
+import { accountOf, knownAt, emailOf, sendCode, useCode, whatOf } from './account/codes'
 import { deviceOf } from './account/device'
 import { close, takeOut } from './account/leave'
 import * as passkeys from './account/passkeys'
+import { accepted, keepAccepted, lacking, refused } from './account/texts'
 
 /** Names that would be taken for the app or its people, or mean something in it. */
 const RESERVED = /^_*(pacer|admin|administrator|moderator|mod|staff|support|help|security|official|system|root|team|owner|api|media|about|settings|you|me|null|undefined|anonymous|deleted|everyone|here|all|driver_.*)_*$/
@@ -69,18 +70,19 @@ export const social = {
 } satisfies SocialPart
 
 /** Signs in; the session this browser had before ends with it. */
-async function enter(c: Ctx, id: string, value: unknown): Promise<WithCookie> {
-  const set = await begin(c, id)
+async function enter(c: Ctx, id: string, value: unknown, how?: { at: number; narrow?: boolean }): Promise<WithCookie> {
+  const set = await begin(c, id, how)
   if (c.session) await leaveLine(c, [c.session])
   return new WithCookie(value, set)
 }
+const freshOf = async (c: Ctx, id: string): Promise<{ fresh: boolean }> => ({ fresh: !!(await c.one<{ fresh: number }>(sql`SELECT fresh FROM users WHERE id = ${id}`))?.fresh })
 /** Ends these sessions of the reader. Open lines are cut; a page that is still signed in comes back by itself. */
 async function leaveLine(c: Ctx, ids: readonly string[]): Promise<void> {
   if (!ids.length || !c.me) return
   await c.batch(ids.map((id) => sql`DELETE FROM sessions WHERE id = ${id} AND user_id = ${c.who}`))
   await c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).end()
 }
-/** Also somebody shut out by staff, where that is no matter. */
+/** Also somebody shut out by staff, or who refused the texts, where that is no matter. */
 const them = (c: Ctx): Ctx => c.shut ?? c
 /** For what a stranger at an open computer must not do: this session began not ten minutes ago. A code or a passkey begins a new one. */
 const recent = async (c: Ctx): Promise<boolean> => !!(await c.one(sql`SELECT 1 FROM sessions WHERE id = ${c.session} AND made_at > ${c.now - RECENT}`))
@@ -90,10 +92,10 @@ const shown = async (id: string): Promise<string> => (await hashOf(`shown|${id}`
 
 export const more = {
   account: {
-    /** Who asks, and what this server is. `local`: a developer may sign in by name. `fresh`: a new account that has no name yet. `proven`: it was shown just now who it is. `shut`: who asks is shut out by staff, and may take everything out or close the account. */
+    /** Who asks, and what this server is. `local`: a developer may sign in by name. `fresh`: a new account that has no name yet. `proven`: it was shown just now who it is. `shut`: who asks is shut out by staff, or `refused` a new version of the texts, and may take everything out or close the account. */
     state: async (c) => {
       const r = c.me && (await c.one<{ email: string | null; fresh: number; keys: number }>(sql`SELECT email, fresh, (SELECT COUNT(*) FROM passkeys WHERE user_id = users.id) AS keys FROM users WHERE id = ${c.who}`))
-      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(c.shut ? { shut: c.shut.me!.user } : {}), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, proven: await recent(c) } : {}) }
+      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(c.shut ? { shut: c.shut.me!.user, ...((await c.one(sql`SELECT 1 FROM users WHERE id = ${c.shut.who} AND banned_at IS NULL`)) ? { refused: true } : {}) } : {}), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, proven: await recent(c) } : {}) }
     },
     /** The answer goes along with the code. `what`: 'sign-in', or 'email' for a new address of the account that is signed in. It says nothing about the address. */
     sendCode: async (c, email: unknown, what?: unknown) => { const w = whatOf(what); if (w === 'email') await proven(c); return sendCode(c, emailOf(email), w) },
@@ -101,7 +103,8 @@ export const more = {
       const to = emailOf(email), w = whatOf(what)
       if (w === 'email') await proven(c)
       await useCode(c, to, code, w, of)
-      if (w === 'sign-in') { const u = await accountOf(c, to); return enter(c, u.id, { fresh: u.fresh }) }
+      // Where texts are to be accepted first, no account is made and nobody is signed in: `accept` does that.
+      if (w === 'sign-in') { const ask = await lacking(c, await knownAt(c, to), to); if (ask) return ask; const u = await accountOf(c, to); return enter(c, u.id, { fresh: u.fresh }) }
       const was = (await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${c.who}`))?.email
       // The address is proven to be theirs, so it may be said that it has an account.
       if (!(await c.run(sql`UPDATE users SET email = ${to} WHERE id = ${c.who} AND NOT EXISTS (SELECT 1 FROM users o WHERE o.email = ${to} AND o.id <> ${c.who})`))) throw new SocialError('taken', 'Another account has that address.')
@@ -111,7 +114,15 @@ export const more = {
     passkeyOptions: async (c) => { await proven(c); return passkeys.options(c) },
     addPasskey: async (c, response: unknown, name?: unknown) => { await proven(c); await passkeys.add(c, response, name); return passkeys.mine(c) },
     passkeyChallenge: async (c) => passkeys.challenge(c),
-    enterPasskey: async (c, response: unknown) => { const id = await passkeys.enter(c, response); return enter(c, id, { fresh: !!(await c.one<{ fresh: number }>(sql`SELECT fresh FROM users WHERE id = ${id}`))?.fresh }) },
+    enterPasskey: async (c, response: unknown) => { const id = await passkeys.enter(c, response); return (await lacking(c, id)) ?? enter(c, id, await freshOf(c, id)) },
+    /** The rest of signing in, where `enterCode` or `enterPasskey` answered with texts: `version` and `age` as they were shown. */
+    accept: async (c, ticket: unknown, version: unknown, age: unknown) => {
+      const by = await accepted(c, ticket, version, age), id = by.id ?? (await accountOf(c, by.email)).id
+      await keepAccepted(c, id)
+      return enter(c, id, await freshOf(c, id), { at: by.at })
+    },
+    /** Not accepted: signed in as somebody shut out is, for taking everything out or closing the account. */
+    refuse: async (c, ticket: unknown) => { const by = await refused(c, ticket); return enter(c, by.id, { fresh: false }, { at: by.at, narrow: true }) },
     passkeys: async (c) => passkeys.mine(c),
     removePasskey: async (c, id: unknown) => { await proven(c); await passkeys.drop(c, id); return passkeys.mine(c) },
     sessions: async (c) => {
