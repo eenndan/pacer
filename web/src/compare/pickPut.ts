@@ -1,0 +1,25 @@
+// A corner put on the card for the next session (WEB-282): what the button of PickCorner.tsx does, which comes with the first press.
+import { store as app } from '../app/store'
+import { reader } from '../community/reader'
+import { toast } from '../kit/toast'
+import { atFraction } from '../social/maths'
+import { to } from '../social/routes'
+import { cardId, edit, joined, newCorner, type Corner } from '../store/card'
+import { cornerIn, sourceFor } from './mine'
+import type { Slot } from './store'
+import type { CompareAnswer, CornerCard } from './types'
+
+const NAMELESS = 'Name this track in the analysis first: a card is kept by its track'
+/** `me`, `it`: the laps of `own` and `vs` in the comparison. `isAt`: whether a corner of the card is `k`. */
+export async function put({ own, vs, me, it, k, isAt }: { own: Slot; vs: Slot; me: CompareAnswer['laps'][number]; it: CompareAnswer['laps'][number]; k: CornerCard; isAt: (c: Corner) => boolean }): Promise<void> {
+  const src = await sourceFor(own), demo = own.key.startsWith('open-') && !!app.get().demo, name = src?.s.track.name ?? own.post.track.name, by = (await reader()).id
+  // A card is kept by its track: a recording of a field nobody named yet has none.
+  if (!src?.s.track.name && !own.post.track.id) throw new Error(NAMELESS)
+  const cid = src && cornerIn(src.s, me, k), f = cid !== null && src && (demo || !app.get().demo) ? await import('../store/focus') : null, base = f && cid !== null ? await f.baseOf(src!.s, cid).catch(() => null) : null
+  // The open recording's lap by the name it keeps once another is open.
+  const key = own.key.startsWith('open-') && !demo && src ? `rec:${(await import('../social/mine')).tokenOf(src.s)}.${src.lap.n}` : own.key
+  const here = atFraction(me.warp, k.apex), apex = atFraction(it.warp, k.apex)
+  const c = newCorner({ n: k.n, left: k.left, pair: { vs: vs.key, own: key, apex, here }, ...(base ? { base } : {}) })
+  await edit({ id: cardId(by, name, demo), by, name, ...(own.post.track.id ? { trackId: own.post.track.id } : {}) }, (was) => joined(was, c, (x) => x.left === k.left && (x.pair ? isAt(x) || Math.abs(x.pair.here - here) < 0.01 : here >= x.base!.enter && here <= x.base!.exit)))
+  toast(`C${k.n} is on your card`, { action: { label: 'Open card', run: () => { location.hash = to.card(name) } } })
+}
