@@ -86,3 +86,5 @@
   .debrief { scroll-padding-bottom: 140px; }
   .db-laps { position: sticky; bottom: 0; z-index: 2; padding-top: 24px; height: 148px; margin-top: -16px; background: linear-gradient(#0b0b0d00, #0b0b0df2 22px); pointer-events: none; } .db-laps li { pointer-events: auto; }
 }
+/* SRV-37 */
+.debrief .db-why .db-steady { position: relative; display: inline; min-height: 0; height: auto; padding: 0; border: 0; background: none; color: var(--flame-t, var(--acc)); font: inherit; font-weight: 650; cursor: pointer; } .db-steady::after { content: ""; position: absolute; inset: -12px -6px; }

@@ -46,3 +46,11 @@ export function steadyLaps(s: Session): SteadyLaps | null {
   const edges = Float64Array.from(laps.flatMap((l) => [s.dist[l.startIdx]! - at(s.dist, l.startT), at(s.dist, l.endT) - s.dist[l.endIdx - 1]!, at(s.speed, l.startT), at(s.speed, l.endT)]))
   return { view: Object.create(s, { laps: as(laps), summary: as(summarize(laps)), estimate: as(estimate), lapEdges: as(edges), ideal: as(undefined) }) as Session, found, withinS }
 }
+
+/** SRV-37: the quickest of the laps found, where its time is before the best's by what is printed: it is never the best, as it is known less surely, and said. */
+export function quickerFound({ view, found }: SteadyLaps): Lap | null {
+  const best = view.summary.fastestS, d = view.estimate ?? 1
+  if (best === null) return null
+  const l = view.laps.filter((x) => found.has(x.n)).sort((a, b) => a.timeS - b.timeS)[0]
+  return l && Number(l.timeS.toFixed(d)) < Number(best.toFixed(d)) ? l : null
+}

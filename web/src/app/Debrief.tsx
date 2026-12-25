@@ -22,7 +22,7 @@ import { Focus, useFocus } from './Focus'
 import { gapTo, lapTime, U } from './format'
 import { PhaseBar, phasesOf } from './PhaseBar'
 import { store, usePlace, useStore } from './store'
-import { phone, showTab } from './panels'
+import { phone, showTab, toSteadier } from './panels'
 import { plainWhy } from './plain'
 import { goToCorner, rowsOf, topOf } from './WhereBody'
 import { openWhere } from './WhereTime'
@@ -127,6 +127,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : first && toSecond(first[3]) ? 'Your best lap is level with that pass.' : ''
   const weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? 'GPS was weak here: times are less certain' : 'Estimated timing') : ''
   const good = asGood(s), [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
+  const steady = rough(good) && !!s.steady
   const level = good && goodSays(good), missed = joinedSays(joinedOf(s.laps), best.timeS, lapTime)
   const speeds = (() => { let lo = Infinity, hi = 0; for (let i = best.startIdx; i <= best.endIdx; i++) { lo = Math.min(lo, s.speed[i]!); hi = Math.max(hi, s.speed[i]!) } return [lo, hi].map((v) => Math.round(v * U.kmh)) })()
   const share = () => close(() => void import('../social/ShareSheet').then((m) => m.openShareSheet(document.querySelector<HTMLElement>('.track-name') ?? document.body)).catch((e) => { console.error(e); store.set({ error: "The share sheet didn't load. Try again." }) }))
@@ -155,7 +156,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         {chip ? <p class={`db-chip ${stood!.kind}`}><span>{chip}</span></p> : <p class="db-label">Best lap</p>}
         <Time s={best.timeS} />
         <p class="db-stood">{words || `Lap ${best.n} of ${s.laps.length}`}</p>
-        {level ? <p class="db-why">{level}</p> : null}
+        {level ? <p class="db-why">{level}{steady ? <> <button type="button" class="db-steady" onClick={() => close(toSteadier)}>Steadier times</button></> : null}</p> : null}
         {weak ? <p class="db-weak">{weak}</p> : null}
         {s.track.provisional ? <p class="db-weak db-line">Pacer guessed the start line. <button type="button" onClick={line}>Check it</button></p> : null}
         {first ? (

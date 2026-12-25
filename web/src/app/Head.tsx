@@ -9,7 +9,7 @@ import type { Session } from '../contracts'
 import { about, gap, gapTo, lapTime, seconds } from './format'
 import { Icon, type IconName } from './icons'
 import { LazyConditions } from './lazySlots'
-import { setPanels, usePanels } from './panels'
+import { setPanels, toSteadier, usePanels } from './panels'
 import { pickedRef, store, usePlace, useStore } from './store'
 
 /** A time with its thousandths smaller. */
@@ -63,7 +63,8 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
         <div class="head-time" title={timed ? `Fastest lap: lap ${best} of ${laps.length}` : undefined}>{timed ? <Time s={u.fastestS} to={est} /> : 'No timed lap'}</div>
         <div class="head-of">
           <span>{timed ? `Lap ${best} of ${laps.length}` : u.lapCount ? `${u.lapCount} found, none passed the checks` : 'No lap found'}</span>
-          {est ? <span class="chip" title="GPS drifted here: the times are estimated without the drift">Steadier times</span> : <Pb />}
+          {est || (wide && s.steady) ? <button type="button" class="chip drifted" title={est ? 'GPS drifted here: the times are estimated without the drift' : 'How far the times can be trusted here, and steadier ones'} onClick={toSteadier}>{est ? 'Steadier times' : 'GPS drifted'}</button> : null}
+          {est ? null : <Pb />}
           {timed && !est ? <button type="button" class="chip debrief-btn" title="The session in one page: the best lap, what to work on, every lap" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon n="race" /><span>Debrief</span></button> : null}
         </div>
       </div>

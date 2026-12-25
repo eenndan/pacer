@@ -7,7 +7,7 @@ import { traceHolds } from '../social/checks'
 import { traceOfLap } from '../social/fromSession'
 import { analyzeDetailed } from './index'
 import { steady } from './steady'
-import { steadyLaps } from './steadyLaps'
+import { quickerFound, steadyLaps } from './steadyLaps'
 import { wanderLevel } from './wander'
 
 let failed = 0, held = 0
@@ -45,6 +45,9 @@ async function main(): Promise<void> {
   holds(got.every((l) => !l.clean && l.valid) && !two.found.has(two.view.summary.fastestN!), 'a lap found is a best')
   holds(Math.abs(got[0]!.startMediaT - kill.startMediaT) < 1.5 && Math.abs(got[0]!.endMediaT - kill.endMediaT) < 1.5 && got[1]!.startMediaT === got[0]!.endMediaT, 'a lap found has another place in the film')
   holds(new Set(two.view.laps.map((l) => l.n)).size === two.view.laps.length, 'two laps have one number')
+  // SRV-37: one quicker than the best by what is printed is told of; one that prints as the best is not.
+  const made = (by: number) => quickerFound({ ...two, view: { ...two.view, summary: two.view.summary, laps: two.view.laps.map((l) => (two.found.has(l.n) ? { ...l, timeS: two.view.summary.fastestS! - by } : l)) } as typeof s })
+  holds(two.found.has(made(0.3)?.n ?? -1) && !made(0) && !quickerFound(is), 'the quicker lap found is not told of, or a level one is')
   // nearer the truth than the measured, as printed
   const err = (laps: typeof s.laps) => rms(laps.filter((l) => l.clean).map((l) => { const n = Array.from({ length: 40 }, (_, i) => i).reduce((a, b) => (Math.abs(line(b) - l.startT) < Math.abs(line(a) - l.startT) ? b : a)); return l.timeS - line(n + 1) + line(n) }))
   holds(err(is.view.laps) < 0.75 * err(s.laps), `the estimate is off by ${err(is.view.laps).toFixed(3)} s, the measured by ${err(s.laps).toFixed(3)}`)

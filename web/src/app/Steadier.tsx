@@ -2,11 +2,12 @@
 // are no better than the measured ones. Off until it is asked for, and kept with the recording. On, the page shows a view of the Session (analysis/steadyLaps.ts)
 // and leaves out all that goes by the measured times. The passes come from the sectors worker, once the page is idle.
 import { useEffect, useState } from 'preact/hooks'
-import { steadyLaps, type SteadyLaps } from '../analysis/steadyLaps'
+import { quickerFound, steadyLaps, type SteadyLaps } from '../analysis/steadyLaps'
 import { wanderLevel } from '../analysis/wander'
 import type { Session } from '../contracts'
 import { saveSteadier, storedSteadier } from '../store/sessions'
 import { secs } from './asGood'
+import { about, lapTime } from './format'
 import { store, useStore } from './store'
 
 /** The last one made: on, off and on again is the same view. */
@@ -48,12 +49,12 @@ export function Steadier({ session: s }: { session: Session }) {
 
   const is = poor ? viewOf(s) : null
   if (!is) return null
-  const { found } = is
+  const { found } = is, quick = quickerFound(is)
   return (
     <div class="steadier">
       <button type="button" class="switch" role="switch" aria-checked={on} aria-describedby="steadier-why" onClick={() => { s.steadier = !on; show(s, !on); keep(s) }}><span>Steadier times</span><i /></button>
       <p id="steadier-why">{on
-        ? <>Estimated without the drift of GPS, good to about {is.withinS.toFixed(is.view.estimate)} s{found.size ? `; ${found.size} ${found.size > 1 ? 'laps' : 'lap'} GPS had missed ${found.size > 1 ? 'are' : 'is'} found, less surely` : ''}. Sectors, corners, gaps, comparing and sharing go by the measured times: switch this off for them.</>
+        ? <>Estimated without the drift of GPS, good to about {is.withinS.toFixed(is.view.estimate)} s{found.size ? `; ${found.size} ${found.size > 1 ? 'laps' : 'lap'} GPS had missed ${found.size > 1 ? 'are' : 'is'} found, less surely` : ''}{quick ? `. Lap ${quick.label ?? quick.n}, about ${about(lapTime(quick.timeS), is.view.estimate)}, may be your quickest` : ''}. Sectors, corners, gaps, comparing and sharing go by the measured times: switch this off for them.</>
         : <>GPS drifted here and cannot tell laps under {secs(wanderLevel(s))} s apart. This estimates the times without the drift{found.size ? ` and finds ${found.size} ${found.size > 1 ? 'laps' : 'lap'} it missed` : ''}.</>}</p>
     </div>
   )
