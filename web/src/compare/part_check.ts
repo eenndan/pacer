@@ -8,11 +8,13 @@ import { LAP_LEVELS } from './level'
 import { unusual } from './habit'
 import { ASKS, driversOf, habits } from './habitTruth'
 import { mostlySaid, outsSaid } from './mostlyTruth'
-import { type Change, type Rec, type Seen, type Sum, type Went1, type Whole, changes, measure, picksOf, quantile, recordingOf, rms, since } from './partTruth'
-import { type Receiver, TRACKS, circuitOf } from './truth'
+import { type Change, type Rec, type Seen, type Sum, type Went1, type Whole, changes, lapsOf, lineThrough, measure, picksOf, quantile, recordingOf, rms, since } from './partTruth'
+import { unsteady } from './steady'
+import { type Receiver, TRACKS, circuitOf, placeAt } from './truth'
 import { levelBetween } from './sameEdges'
 import { OUT_MS, runsOf } from './spread'
 import { SLOW_MS, levelOf, sumLevel } from './types'
+import { compareMany } from './work'
 
 const SETS = process.argv.includes('--all') ? 10 : 2
 let failed = 0
@@ -22,6 +24,7 @@ async function main(): Promise<void> {
   const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url)))
   const clean: Receiver = { gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46 }
   await sessions(core, clean)
+  late(core, clean)
   const seen: Seen[] = [], ways: Sum[] = [], thirds: Sum[] = [], laps: Sum[] = [], wholes: Whole[] = [], drivers: Went1[][] = []
   const look = (on: Receiver, many = 4) => {
     const lapErr: number[] = [], rough: number[] = [], byLine: number[] = []
@@ -133,6 +136,20 @@ async function main(): Promise<void> {
     if ((r < 2 && wrong > 0.05) || called > 0.07) fail(`clock ${r}: ${(100 * wrong).toFixed(1)}% of the corners shown go the wrong way, ${(100 * called).toFixed(1)}% of the even ones are shown`)
     console.log(`truth: clock ${r}, 2σ of a difference (the limit), ms: ${says.join(', ')}; ${corners.length} corners, ${(100 * shown.length / Math.max(1, corners.length)).toFixed(0)}% shown, of them ${(100 * wrong).toFixed(1)}% the wrong way; of those within 30 ms ${(100 * called).toFixed(1)}% are shown`)
   }
+}
+/** The speed filed after the place (WEB-354): no time changes, the clock is no worse than 1 for it, and a corner's speeds are those the kart had there. */
+function late(core: Awaited<ReturnType<typeof loadCore>>, clean: Receiver): void {
+  const c = circuitOf(TRACKS.club), line = lineThrough(lapsOf(core, c, -1, 1007, clean, 2)[0]!.lap), off: number[] = []
+  const [was, ...now] = [0, 0.2, 0.45, 0.6].map((lateS) => lapsOf(core, c, 0, 7, { ...clean, lateS, wanderS: lateS ? 0.05 : 0 }, 6)) as [ReturnType<typeof lapsOf>, ...ReturnType<typeof lapsOf>[]]
+  for (const laps of now) laps.forEach((l, i) => {
+    if (`${l.lap.t}` !== `${was[i]!.lap.t}`) fail('a speed that comes late changes a time')
+    if (unsteady(was[i]!.lap) !== 0 || unsteady(l.lap) !== 1) fail(`a speed that comes late: clock ${unsteady(l.lap)}, ${unsteady(was[i]!.lap)} without`)
+    const a = compareMany({ laps: [l.lap], ref: 0, outline: line })
+    let t = l.startT - clean.lagS
+    a.parts.forEach((p, k) => { t += p.ms[0]! / 1000; if (p.corner) { const h = 0.05, v = (placeAt(l.drive, t + h) - placeAt(l.drive, t - h)) / (2 * h); off.push(Math.abs(a.corners[k >> 1]!.laps[0]!.exit - v)) } })
+  })
+  console.log(`truth: speeds 0.2 to 0.6 s late: on leaving a corner off by ${(3.6 * quantile(off, 0.5)).toFixed(1)} / ${(3.6 * quantile(off, 0.9)).toFixed(1)} km/h (half / 90 of 100)`)
+  if (quantile(off, 0.9) > 0.8) fail('a speed that comes late is shown where the kart no longer had it')
 }
 /** A corner in one session beside the same corner in the next (WEB-320): what the card for the next session and the focus corners say has changed. */
 async function sessions(core: Awaited<ReturnType<typeof loadCore>>, clean: Receiver): Promise<void> {

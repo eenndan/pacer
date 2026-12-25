@@ -105,6 +105,9 @@ export interface Receiver {
   driftS: number
   /** Fixes are filed this late against the picture: the same for a whole recording, so in no time of a lap. */
   lagS: number
+  /** WEB-354: the speed of a fix is of so long before its place, and that comes and goes by `wanderS` (σ, over a minute), as on a real recording. */
+  lateS?: number
+  wanderS?: number
   /** WEB-285: another logger's, that many fixes a second; and what its file makes of them (demux/logger_check.ts). */
   hz?: number
   through?: (raw: RawTelemetry & RawExtras) => RawTelemetry & RawExtras
@@ -118,15 +121,18 @@ export const seedOf = (c: Circuit, onM = 0): TrackSeed => {
   return { name: 'Truth', centroid: degrees(mid(c.x), mid(c.y)), start: [at(-12), at(12)] }
 }
 
-export function recorded(d: Driven, seed: number, { gps, noise, driftS, lagS, hz = gps === 'GPS9' ? 10 : 18.2, through = (raw) => raw }: Receiver): RawTelemetry & RawExtras {
+export function recorded(d: Driven, seed: number, { gps, noise, driftS, lagS, lateS = 0, wanderS = 0, hz = gps === 'GPS9' ? 10 : 18.2, through = (raw) => raw }: Receiver): RawTelemetry & RawExtras {
   const r = dice(seed ^ 0x5bd1e995), n = Math.floor((d.t[d.t.length - 1]! - 0.1) * hz), c = d.circuit, m = c.bend.length
   const rho = Math.exp(-1 / hz / driftS), slow = (sd: number) => { let v = r.n(sd); return () => (v = rho * v + r.n(sd * Math.sqrt(1 - rho * rho))) }
   const dx = slow(0.35), dy = slow(0.35), dd = slow(0.12), col = () => new Float64Array(n)
   const t = col(), lat = col(), lon = col(), alt = col().fill(31), speed = col(), speed3d = col(), gpsMs = col(), dop = new Float32Array(n), fix = new Uint8Array(n)
+  const r2 = dice(seed ^ 0x354), keep = Math.exp(-1 / hz / 60)
+  let late = r2.n(wanderS)
   for (let k = 0; k < n; k++) {
+    late = keep * late + r2.n(wanderS * Math.sqrt(1 - keep * keep))
     const at = 0.037 + k / hz, s = placeAt(d, at) / DS, i = Math.floor(s), f = s - i, j = i % m, off = d.off[i]! + (d.off[i + 1]! - d.off[i]!) * f
     const px = c.x[j]! + (c.x[j + 1]! - c.x[j]!) * f, py = c.y[j]! + (c.y[j + 1]! - c.y[j]!) * f, h = c.head[j]! + (c.head[j + 1]! - c.head[j]!) * f
-    const q = Math.min(2.5, Math.max(0.8, 1.1 + dd())), by = (noise * q) / 1.1, v = d.v[i]! + (d.v[i + 1]! - d.v[i]!) * f
+    const q = Math.min(2.5, Math.max(0.8, 1.1 + dd())), by = (noise * q) / 1.1, was = lateS || wanderS ? placeAt(d, Math.max(0, at - Math.max(0, lateS + late))) / DS : s, w = Math.floor(was), v = d.v[w]! + (d.v[w + 1]! - d.v[w]!) * (was - w)
     const [la, lo] = degrees(px - Math.sin(h) * off + (dx() + r.n(0.3)) * by, py + Math.cos(h) * off + (dy() + r.n(0.3)) * by)
     t[k] = at; lat[k] = Math.round(la * 1e7) / 1e7; lon[k] = Math.round(lo * 1e7) / 1e7
     speed[k] = Math.max(0, v + r.n(0.06 * noise)); speed3d[k] = Math.max(0, v + r.n(0.08 * noise)); dop[k] = q; fix[k] = 3
