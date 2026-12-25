@@ -57,6 +57,7 @@ export const WORDS = [
   ['pages/RecapPage.tsx', "{t.sample || t.near ? <span class=\"k-chip tag\">Sample{t.mine ? ' rival' : ''}</span> : null}", ''],
   ['recap/picture.ts', 'if (t.sample || t.near?.post)', 'if (t.sample)'],
   ['cards/duoFilm.ts', 'await read(isSample(x.post) ? sampleFile(x.key) : x.key)', 'await fetch(v.url).then((r) => (r.ok ? r.blob() : undefined), () => undefined)'],   // a shared lap's clip is the server's
+  ['messages/Chat.tsx', 'line="It is back when somebody writes in it"', "line={one ? 'It is back when somebody writes in it' : 'You get nothing more of it. To come back, somebody has to begin a new one with you'}"],
   // ---- a video on its way up (send.ts)
   ['social/ui.tsx', 'isMaking(post.id)) void look() }, 3000)', 'isMaking(post.id)) void look() }, 10_000)'],
   ['social/ui.tsx', "import { fractionOf, isMaking, onClip } from './clipState'", "import { fractionOf, isMaking, onClip } from './clipState'\nimport { sayOf } from '../../online/sends'"],
