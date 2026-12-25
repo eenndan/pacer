@@ -6,8 +6,8 @@ const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api`, 
 const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(a.errors[0].message); return a.result[0].results.rows }
 const name = (x) => `rts_${x}_${run}`, [author, other, follower, blocked, banned, boss] = await Promise.all(['author', 'other', 'fan', 'shut', 'banned', 'boss'].map((x) => as(name(x)))), stranger = await as()
 await db(`UPDATE users SET staff = 1 WHERE handle = '${name('boss')}'`)
-const given = (await stranger.ask('social/feed')).items.find((p) => !p.trace.logger), jpeg = new Uint8Array(900)
-jpeg.set([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 1, 104, 2, 128, 3])
+const given = (await stranger.ask('social/feed')).items.find((p) => !p.trace.logger), seg = (kind, b) => [0xff, kind, (b.length + 2) >> 8, (b.length + 2) & 255, ...b]
+const jpeg = new Uint8Array([0xff, 0xd8, ...seg(0xdb, Array(65).fill(0)), ...seg(0xc0, [8, 1, 104, 2, 128, 1, 1, 0x11, 0]), ...seg(0xda, [1, 1, 0, 0, 63, 0]), ...Array(300).fill(5), 0xff, 0xd9])
 const place = `Rights ${run}`
 const share = (who, caption, visibility, k, more = {}) => { const s = Math.round((given.lapTimeS + k) * 1e3) / 1e3, f = s / given.trace.t.at(-1), speed = given.trace.speed.map((v) => v / f)
   const trace = { ...given.trace, t: given.trace.t.map((t, i, a) => (i === a.length - 1 ? s : Math.round(t * f * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) }
