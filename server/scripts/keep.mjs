@@ -41,7 +41,9 @@ function settle(dir) {
     if (r.busy) stop(`${f} is in use. Is a server still running on it?`)
   }
 }
-const same = (a, b, line) => { if (JSON.stringify(a) !== JSON.stringify(b)) stop(line) }
+const same = (a, b, line) => { if (JSON.stringify(a) !== JSON.stringify(b)) stop(`${line}\n${[...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).slice(0, 5).join('\n')}`) }
+/** Said in the state itself, for #/staff?health (src/health.ts). One from before that has no place for it. */
+const mark = (dir, k, v, at = Date.now()) => { const db = open(databaseAt(dir)); try { db.prepare('INSERT INTO upkeep (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at').run(k, JSON.stringify(v), at) } catch (e) { if (!/no such table/.test(String(e))) throw e } finally { db.close() } }
 const read = (dir) => { try { return JSON.parse(readFileSync(join(dir, LIST), 'utf8')) } catch { return stop(`${dir} is no copy made by this: it has no ${LIST} that can be read.`) } }
 const said = (l) => `${Object.keys(l.files).length} files, ${(Object.values(l.files).reduce((n, f) => n + f.bytes, 0) / 1e6).toFixed(1)} MB, ${l.rows.users} drivers, ${l.rows.laps} laps`
 const empty = (dir) => !existsSync(dir) || !readdirSync(dir).length
@@ -59,6 +61,7 @@ if (what === 'save') {
   const files = listOf(kept)
   same(files, listOf(state, 'v3'), 'The copy is not the same as the state: it is no good.')
   writeFileSync(join(kept, LIST), JSON.stringify({ at: new Date().toISOString(), rows, files }, null, 1))
+  mark(state, 'backup', {})
   console.log(`Saved to ${kept}: ${said({ files, rows })}. Checked.`)
 } else {
   const l = read(kept)
@@ -74,5 +77,7 @@ if (what === 'save') {
   if (existsSync(state)) renameSync(state, last)
   renameSync(next, state)
   rmSync(last, { recursive: true, force: true })
+  mark(state, 'restored', { of: Date.parse(l.at) })
+  mark(state, 'backup', {}, Date.parse(l.at))
   console.log(`Restored to ${state}, as it was at ${l.at}: ${said(l)}. Checked.`)
 }

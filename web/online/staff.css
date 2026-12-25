@@ -12,3 +12,10 @@
 .stf-was a { color: var(--link); } .stf .danger { color: var(--err); } .stf-more { align-self: center; }
 .stf-sure { display: grid; gap: var(--s4); } .stf-sure p { margin: 0; } .stf-sure .danger { color: var(--err); }
 @media (max-width: 767px) { .stf-one > .stf-do { grid-column: 1 / -1; } .stf-do > .k-btn { flex: 1 1 auto; } }
+/* How the server is: what is wrong first, then figures in lines. */
+.stf-well { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; } .stf-well svg { color: var(--ok, var(--fg)); }
+.stf-says { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; font-size: 15px; line-height: 21px; } .stf-says li { display: flex; gap: var(--s2); color: var(--fg-2); }
+.stf-says .bad { color: var(--fg); font-weight: 600; } .stf-dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 5px; background: var(--err); }
+.stf-facts h2 { margin: 0 0 var(--s2); font-size: 17px; line-height: 24px; } .stf-facts p { margin: 0; } .stf-facts dl { display: grid; gap: var(--s3); margin: 0; }
+.stf-facts dl > div { display: flex; justify-content: space-between; gap: var(--s3); font-size: 15px; line-height: 21px; } .stf-facts dt { min-width: 0; overflow-wrap: anywhere; }
+.stf-facts dt span { display: block; color: var(--fg-3); font-size: 13px; line-height: 18px; } .stf-facts dd { flex: none; margin: 0; font-weight: 600; }

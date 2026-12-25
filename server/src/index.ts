@@ -6,7 +6,7 @@ import { Ctx, type Env } from './ctx'
 import { community, more, social } from './domains'
 import { limit } from './limit'
 import { tell } from './live'
-import { told } from './log'
+import { nameOf } from './log'
 import { media, takeBlob } from './media'
 import { shutHere } from './ready'
 import { WithCookie, whoAsks } from './session'
@@ -15,6 +15,8 @@ import { argsOf } from './wire'
 export { Live } from './live'
 
 const STATUS: Record<SocialErrorCode, number> = { 'not-found': 404, 'signed-out': 401, invalid: 400, taken: 409, forbidden: 403, unavailable: 503 }
+/** From here on staff see that a question was slow. */
+const SLOW_MS = 1000
 const json = (v: unknown, status = 200, headers: Record<string, string> = {}): Response => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } })
 const own = <T extends object>(o: T, k: string | undefined): T[keyof T] | undefined => (k !== undefined && Object.hasOwn(o, k) ? o[k as keyof T] : undefined)
 
@@ -33,7 +35,8 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   const f = kind === 'social' && b === undefined ? own(social, a) : kind === 'community' ? own(own(community, a) ?? {}, b) : kind === 'more' ? own(own(more, a) ?? {}, b) : undefined
   if (typeof f !== 'function') throw new SocialError('not-found', 'There is no such question.')
   await limit(c, 'ask', c.me ? 1200 : 600, 6e4)
-  const v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(c, ...(await argsOf(c, c.req)))
+  const args = await argsOf(c, c.req), from = Date.now(), v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(c, ...args), took = Date.now() - from
+  if (took > SLOW_MS) c.count('slow', nameOf(url.pathname), took)
   if (v instanceof Response) return v   // an answer too long to be held at once (account/leave.ts)
   if (c.told.size) tell(c, c.told, { names: ['activity'] })
   // For scripts/cost.mjs: what each statement cost. There is none but on a developer's machine (ctx.ts).
@@ -47,12 +50,13 @@ export default {
     if (shut) return shut
     const url = new URL(req.url)
     if (!/^\/(api|media)\//.test(url.pathname)) return env.ASSETS.fetch(req)
+    let c = new Ctx(env, null, req, exec)
     try {
-      const c = await whoAsks(env, req, exec)
+      c = await whoAsks(env, req, exec)
       return url.pathname.startsWith('/media/') ? await media(c, url.pathname.slice(7)) : await answer(c, url)
     } catch (e) {
       if (e instanceof SocialError) return json({ error: { code: e.code, message: e.message } }, STATUS[e.code])
-      console.error(JSON.stringify({ at: url.pathname.slice(0, 200), ...told(e) }))
+      c.failed(nameOf(url.pathname), e)
       return json({ error: { code: 'unavailable', message: "That didn't work. Try again in a moment." } }, 500)
     }
   },

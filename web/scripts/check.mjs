@@ -23,6 +23,7 @@ const CHECKS = {
   wander: [tsx, 'src/analysis/wander_check.ts'],
   open: [tsx, 'src/compare/open_check.ts'],
   steady: [tsx, 'src/analysis/steady_check.ts'],
+  film: [tsx, 'src/analysis/film_check.ts'],
   demux: [tsx, 'src/demux/check.ts'],
   hostile: [tsx, 'src/demux/hostile.ts'],
   logger: [tsx, 'src/demux/logger_check.ts'],
