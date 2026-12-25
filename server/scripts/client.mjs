@@ -20,6 +20,8 @@ export async function as(handle) {
   if (handle) await ask('more/account/local', handle)
   return me
 }
+/** A lap of the sample's (scripts/seed.ts), for what is said and counted on one: the newest in the feed is another part's, who may take it away meanwhile. */
+export const sampleLap = async (n) => (await as()).ask('social/post', `s${n}`)
 let bad = 0
 export const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 export const done = () => process.exit(bad ? 1 : 0)

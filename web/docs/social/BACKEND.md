@@ -297,6 +297,24 @@ best times, the recordings), one of the laps the first version wrote, and one is
 
 Not tried: a slow or lost connection in the pages, many readers at once, two servers over one store, the installed app without a network, Safari.
 
+## The backend (SRV-13)
+
+`server/` (what it is: [BACKEND-PLAN.md](../../../docs/BACKEND-PLAN.md)) is held to the same suite: `npm run contract -- --target server`, after `npm install` in `server/`. Each case has a server of its own on 127.0.0.1,
+over a store seeded with the sample's drivers, their laps and comments, two clubs and four challenges (`server/scripts/seed.ts`), asked by the online build's own client (`web/online/api.ts`). The hooks are in `server/scripts/contract.ts`, which
+no deploy takes. Without `--target` it is not run.
+
+Where it differs on purpose:
+
+- *Nobody is invented*: no driver answers, likes or shares by themselves, and nothing it says is marked `sample`.
+- *A lap out of a file needs somebody signed in* (`importPost`: `signed-out`), as the copy is kept on the server and has to be someone's. Signed out it is `not-found`.
+- *Whom a file names is not a person here*: the name stands on the copy, for its keeper alone, and has no page, cannot be found, followed, muted, blocked or reported, and its handle is not kept from anybody. The link on that name says that the driver is not there.
+- *A video is looked into*: `setMedia` takes an MP4 in H.264 with the size and length it says, and a real JPEG, and nothing else. What such a file says of where, when or on what it was made is blanked in place: it is as long as it was, not the same byte for byte.
+- *The page sends a video behind itself* (`web/online/send.ts`): its `setMedia` is settled once the file is written down in the browser. The suite asks the server's.
+- *A clock ends with its lap*: the last sample of `trace` and `telemetry` is the lap time, to the millisecond.
+- *A report of a lap has its caption* (`text`), as it was then: staff read it.
+- *Deleted words* cannot be brought back after `UNDO_S`, and leave the store with the next clean-up, which is every quarter of an hour.
+- *Lists have an end*: leaderboards, `clubs`, the members of a club and finished challenges are cut at a number where the page asks for all.
+
 ## What only the owner can decide
 
 None of these is answered here, and no default is applied. An agent may not take them.

@@ -13,7 +13,7 @@ import { trackRows } from '../tracks'
 import type { Table } from './table'
 
 /** So many people of each kind, laps of one's own, laps of others, laps of one question, ids in one question. */
-const PEOPLE = 2000, OWN = 500, NEW = 100, LAPS = 600, IDS = 100
+const PEOPLE = 2000, OWN = 500, NEW = 100, LAPS = 600, IDS = 100, TELEMETRIES = 20, TRACKS = 1000
 /** A search reads no further back than this. */
 const BACK = 3000
 
@@ -86,6 +86,19 @@ async function badges(c: Ctx, handle: unknown) {
   return { regularAt: at.map((x) => x.t), noted: noted?.n ?? 0, tried: tried.map((t) => ({ lap: t.lap, at: t.at, corners: JSON.parse(t.corners) as unknown })) }
 }
 
+/** `social/telemetry` of several laps, by id; what is not there or not theirs is left out. 30 KB each, so they go through as the text they are kept as. */
+async function telemetries(c: Ctx, ids: unknown): Promise<Response> {
+  const rows = await c.all<{ id: string; tele_key: string | null; trace: string }>(sql`SELECT l.id, l.tele_key, d.trace FROM laps l JOIN lap_data d ON d.lap_id = l.id WHERE l.id IN ${list(idsIn(ids, TELEMETRIES))} AND ${seesLap(c)}`)
+  const all = await Promise.all(rows.map(async (r) => `${JSON.stringify(r.id)}:${(r.tele_key && await (await c.env.MEDIA.get(r.tele_key))?.text()) || r.trace}`))
+  return new Response(`{"value":{${all.join()}}}`, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
+}
+/** The reader's best at each of these tracks: `social/myLaps` with a limit of one, for all of them at once. */
+async function bests(c: Ctx, tracks: unknown) {
+  const at = idsIn(tracks, TRACKS)
+  if (!c.me) return []
+  return [...(await lapsBy(c, (await c.all<{ id: string }>(sql`SELECT id FROM (SELECT l.id, ROW_NUMBER() OVER (PARTITION BY l.track_id ORDER BY l.lap_time_s, l.created_at, l.id) AS n FROM laps l WHERE l.author_id = ${c.who} AND l.kept_by IS NULL AND l.gone_at IS NULL AND +l.track_id IN ${list(at)}) WHERE n = 1`)).map((r) => r.id))).values()]
+}
+
 // ---- the page's own records, on every device ----------------------------------------------------------------------
 
 /** Those that came at or after a place in time, oldest first; `next` while there are more, then `from`: where to ask on from later. A little is told twice, for
@@ -129,7 +142,9 @@ const size = (s: string): number => new TextEncoder().encode(s).length
 
 export const more = {
   circle: {
-    reader, lapsAt, badges,
+    reader, lapsAt, badges, telemetries, bests,
+    /** Which of the reader's laps is their best of those that rank, of each class at each track. */
+    ownBests: async (c) => c.all(sql`SELECT track_id AS track, vehicle_class AS vehicleClass, id FROM (SELECT l.track_id, l.vehicle_class, l.id, ROW_NUMBER() OVER (PARTITION BY l.track_id, l.vehicle_class ORDER BY l.lap_time_s, l.created_at, l.id) AS n FROM laps l WHERE l.author_id = ${c.who} AND ${ranks()}) WHERE n = 1`),
     /** Laps by id, whole; what is not there or not theirs is left out. */
     lapsOf: async (c, ids: unknown) => [...(await lapsBy(c, idsIn(ids, IDS))).values()],
   },

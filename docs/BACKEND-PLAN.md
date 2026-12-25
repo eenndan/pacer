@@ -40,6 +40,7 @@ Start it: `cd server && npm install && npm run dev`, then http://localhost:8787.
 | SRV-9 | `domains/talk.ts` | messages, places and reactions, stories, duels |
 | SRV-10 | `domains/activity.ts`, `domains/circle.ts`, `web/online/{reader,store}.ts` | Activity, unread, the page's reader, its records on every device |
 | SRV-11 | `web/online/`, wording in `web/src` | what the online app says and hides, bringing local laps along, being offline |
+| SRV-14 | `server/scripts/{staff,keep}.mjs`, `web/online/staff*`, CI | staff's page, copies of the state, the job `server`, [DEPLOY.md](DEPLOY.md) |
 | SRV-12 | everything | two people in two browsers, the contract suite, security review, what a deploy would take |
 | SRV-18 | `web/online/{home,swap,mine,whose}.ts`, `src/follows.ts` | what only a browser has: each person's own, backed up as a file; settings and drafts that follow the account |
 

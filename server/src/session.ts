@@ -8,6 +8,11 @@ export const DAYS = 90
 export const RECENT = 6e5
 const COOKIE = 'pacer_session'
 export const hashOf = async (s: string): Promise<string> => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+/** The same with the host's key: for what is short enough to be tried out by whoever has the database. */
+export async function keyed(c: Ctx, s: string): Promise<string> {
+  const e = new TextEncoder(), key = await crypto.subtle.importKey('raw', e.encode(c.env.CODE_KEY ?? 'a developer\'s machine'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC', key, e.encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
 export const secret = (bytes = 32): string => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes)))).replace(/[+/=]/g, (x) => ({ '+': '-', '/': '_', '=': '' })[x]!)
 
 const inCookie = (req: Request): string | null => new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]{20,100})`).exec(req.headers.get('cookie') ?? '')?.[1] ?? null
@@ -17,6 +22,7 @@ export async function whoAsks(env: Env, req: Request, exec: Pick<ExecutionContex
   const id = await hashOf(token), r = await out.one<UserRow & { staff: number; used_at: number; made_at: number; banned_at: number | null }>(sql`SELECT ${new Sql(USER.split(', ').map((x) => `u.${x}`).join(', '), [])}, u.staff, u.banned_at, s.made_at, s.used_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ${id} AND s.ends_at > ${out.now}`)
   if (!r) return out
   const me: Me = { id: r.id, user: userOf(r), staff: !!r.staff }, c = new Ctx(env, me, req, exec, id)
+  c.cost.push(...out.cost)
   // Nobody everywhere but where `shut` is asked for.
   if (r.banned_at !== null) { if (r.made_at > c.now - RECENT) out.shut = c; return out }
   if (c.now - r.used_at > 36e5) c.later(c.run(sql`UPDATE sessions SET used_at = ${c.now}, ends_at = ${c.now + DAYS * 864e5} WHERE id = ${id}`))

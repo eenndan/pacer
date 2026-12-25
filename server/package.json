@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "typecheck": "tsc --noEmit",
-    "try": "node scripts/try.mjs"
+    "try": "node scripts/try.mjs",
+    "conditions": "node scripts/conditions.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251201.0",
