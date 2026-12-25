@@ -340,6 +340,8 @@ async function preview(outDir) {
 async function until(page, fn, what, timeout = 30000) {
   for (const end = Date.now() + timeout; !(await page.evaluate(fn)); await new Promise((ok) => setTimeout(ok, 50))) if (Date.now() > end) throw new Error(what)
 }
+/** Where each version stands, for a case that waited for one in vain. */
+const versionsOf = (page) => page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return ['installing', 'waiting', 'active'].map((k) => `${k} ${r[k]?.state ?? 'none'}`).join(', ') + '; kept: ' + (await caches.keys()).join(' ') })
 let deploys = 0
 /** The site at an address of its own, to deploy anew under an open page: each deploy takes every hashed file of the one before off the
  *  server, and has another core.wasm. */
@@ -359,21 +361,28 @@ async function deployed() {
       const n = JSON.parse((await (await fetch('./sw.js', { cache: 'no-store' })).text()).match(/const MANIFEST = (\[.*?\])\n/)[1]).length
       return (await (await caches.open((await caches.keys()).find((k) => k.startsWith('pacer-')))).keys()).length >= n
     }, 'the first version was not kept'),
-    async deploy(page, n) {
+    /** `busy`: how the page is at it as the versions change places: 'before', as any page is; 'then' too, in the very moment (WEB-337). */
+    async deploy(page, n, busy = 'before') {
       for (const f of [...assets, ...film]) rmSync(join(copy, f), { force: true })
       writeFileSync(join(copy, 'core.wasm'), `core ${n}`)
       const next = manifest.filter((e) => !assets.includes(e.url)).map((e) => (e.url === core ? { ...e, url: `core.wasm?v=0000000${n}` } : e))
       writeFileSync(join(copy, 'sw.js'), sw.replace(/const MANIFEST = \[.*?\]\n/, `const MANIFEST = ${JSON.stringify(next)}\n`).replace(/"pacer-[0-9a-f]{12}"/, `"pacer-deploy0000${n}"`))
       // The page goes on asking for its files meanwhile, as one still at its later chunks does (WEB-174): after a change of versions in the
       // middle of that, Chrome sent its requests past the service worker.
-      await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => {
-        const mine = document.querySelector('script[src]').src, until = performance.now() + 1500
+      await page.evaluate((then) => navigator.serviceWorker.getRegistration().then((r) => {
+        const mine = document.querySelector('script[src]').src
+        let until = performance.now() + 1500
         const ask = () => { if (performance.now() < until) { void fetch(mine).then((x) => x.text()).catch(() => {}); setTimeout(ask, 7) } }
         window.__was = r.active
         ask()
+        if (then) r.addEventListener('updatefound', () => {
+          const next = r.installing
+          next.addEventListener('statechange', () => { if (next.state === 'installed') { window.__held = r.active === window.__was; until = performance.now() + 400; ask() } })
+        }, { once: true })
         return r.update()
-      }).then(() => {}))
+      }).then(() => {}), busy === 'then')
       await until(page, async () => { const r = await navigator.serviceWorker.getRegistration(); return r.active !== window.__was && r.active.state === 'activated' && navigator.serviceWorker.controller === r.active && !r.installing && !r.waiting }, `deploy ${n} did not take over`, 90000)   // sw.js itself waits a minute for a rest in the page's requests (WEB-316)
+        .catch(async (e) => { throw new Error(`${e.message}: ${await versionsOf(page)}`) })
     } }
 }
 
@@ -860,6 +869,33 @@ const cases = {
     }
   },
 
+  // WEB-337. The page asks for something in the very moment the versions change places, three deploys running: Chrome started the old version anew
+  // for it, let it stay until nobody had asked for anything for 30 s, and then the page's requests went past every version to the server, which
+  // has its files no more. The new version is in charge within seconds of that, and the page has its own files still, with no reload.
+  async 'sw-asked-in-the-change'() {
+    const own = await deployed(), page = await newPage(own.url), took = []
+    let held = 0
+    try {
+      await page.goto(own.url)
+      await own.kept(page)
+      await page.evaluate(() => { window.__same = true })
+      for (const n of [1, 2, 3]) {
+        const from = Date.now()
+        await own.deploy(page, n, 'then')
+        took.push(((Date.now() - from) / 1000).toFixed(1))
+        held += await page.evaluate(() => Number(window.__held))
+        const wrong = await page.evaluate(async (urls) => (await Promise.all(urls.map(async (u) => (/html/.test((await fetch(u)).headers.get('content-type')) ? u : null)))).filter(Boolean), own.assets.filter((f) => f.endsWith('.js')))
+        expect(!wrong.length, `after deploy ${n}, ${wrong.length} of the page's own files came from the server: ${wrong.slice(0, 3).join(' ')}`)
+      }
+      expect(await page.evaluate(() => window.__same === true), 'the page was loaded anew')
+      expect(held > 0, 'no request came in the change: this proves nothing')
+      return `asked in the middle of ${held} changes of three, the new versions were in charge after ${took.join(', ')} s; the page's own files still come`
+    } finally {
+      await page.context().close()
+      own.server.kill()
+    }
+  },
+
   // WEB-187. A tab closed while a new version waits for its moment (WEB-174): the version is there at the next visit all the same, whole.
   async 'sw-closed-while-waiting'() {
     const own = await deployed(), page = await newPage(own.url), context = page.context()
@@ -886,7 +922,7 @@ const cases = {
         const last = await context.newPage()
         await next.close()
         await last.goto(own.url)
-        await inCharge(last).catch(async (e) => { throw new Error(`${e.message}: ${await last.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return ['installing', 'waiting', 'active'].map((k) => `${k} ${r[k]?.state ?? 'none'}`).join(', ') + '; kept: ' + (await caches.keys()).join(' ') })}`) })
+        await inCharge(last).catch(async (e) => { throw new Error(`${e.message}: ${await versionsOf(last)}`) })
       })
       return `closed while it waited, the new version is in charge ${((Date.now() - from) / 1000).toFixed(1)} s after the start of the next visit, in ${visit}`
     } finally {
