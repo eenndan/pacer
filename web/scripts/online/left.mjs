@@ -114,7 +114,8 @@ try {
   const key = await ann.page.evaluate(async () => { const s = new Uint8Array(5000); s.set([0x1a, 0x45, 0xdf, 0xa3]); return (await (await fetch('/api/blob', { method: 'PUT', body: s })).json()).value.key })
   const v = await ann.tell('community/analyses/postAnalysis', { a: b.id, b: a.id, title: 'Here', text: '', notes: [], visibility: 'public', talk: { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound: 'audio/webm' }, sound: { $blob: key } })
   await ben.go(`#/analysis/${v.value?.id}`, 6000)
-  const lies = await ben.page.evaluate(() => { const [p, d] = ['.tk-go', '.tk .cmp-delta'].map((x) => document.querySelector(x)?.getBoundingClientRect()); return !p || !d ? 'not there' : p.top < d.bottom && p.bottom > d.top && p.left < d.right && p.right > d.left ? `the button from ${Math.round(p.top)}, the gap to ${Math.round(d.bottom)}` : '' })
+  // Its sound is of nothing, so the button says "Play": with one that can be heard it is wider.
+  const lies = await ben.page.evaluate(() => { const b = document.querySelector('.tk-cover > span'); if (b) b.lastChild.textContent = 'Play the talk'; const [p, d] = ['.tk-cover > span', '.tk .cmp-delta'].map((x) => document.querySelector(x)?.getBoundingClientRect()); return !p || !d ? 'not there' : p.top < d.bottom && p.bottom > d.top && p.left < d.right && p.right > d.left ? `the button from ${Math.round(p.top)}, the gap to ${Math.round(d.bottom)}` : '' })
   await ben.shot('talk')
   ok('the button to play it is not over the gap', !lies, `${lies} ${JSON.stringify(v).slice(0, 200)}`)
 
