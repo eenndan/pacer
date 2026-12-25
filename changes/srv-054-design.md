@@ -4,7 +4,7 @@
 - Web: on a phone, a film on Home shows with what can be done with it on one screen.
 - Web: your page and a driver's come to the laps sooner; their tracks are filters over the laps.
 - Web: Compare has one sign, in the two laps' colours; clubs and challenges show their track.
-- Web: one menu for what has no tab: library, days, duels, season, settings. Watch has fewer buttons.
+- Web: one menu for what has no tab: library, days, duels, season. Watch has fewer buttons.
 
 ### Fixed
 
