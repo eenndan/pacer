@@ -120,7 +120,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   const traces = useMemo(() => new Map(laps.map((l) => [l.n, traceOfLap(session, l)])), [session]), trace = traces.get(n) ?? null
   const [tracks, setTracks] = useState<Track[] | null>(null), named = session.track.name ?? ''
   const [track, setTrack] = useState(NEW), [name, setName] = useState(''), [caption, setCaption] = useState('')
-  const [start, setStart] = useState(last), [own, setOwn] = useState<Partial<Answers>>({}), v = { ...start, ...own }   // `own`: picked by hand here
+  const [start, setStart] = useState(last), [own, setOwn] = useState<Partial<Answers>>({}), v: Answers = { ...start, ...own, ...(demo ? { visibility: 'private' } : {}) }   // `own`: picked by hand here. A lap of the demo is nobody's: only the reader sees it (WEB-310)
   const [mine, setMine] = useState<Mine | null>(null), [byLine, told] = useState(false), [diary, setDiary] = useState<Diary | undefined>(undefined)
   const [error, say] = useState<string | null>(null), [busy, setBusy] = useState(false), [ownSetup, setSetup] = useState<LapSetup | null>(null)
   const key = useRef(requestKey()).current   // a retry makes no second lap
@@ -230,7 +230,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       // What the fields say; or, pressed before the tracks were in, what they are about to.
       const is = await look()
       const [there, called] = tracks ? [track, name.trim() || is.name] : [is.track, is.name]
-      const all = { ...startAt(mine && mine.track === there ? mine : there === is.track ? is.mine : await mineAt(there), is.start, noted), ...own }
+      const all = { ...startAt(mine && mine.track === there ? mine : there === is.track ? is.mine : await mineAt(there), is.start, noted), ...own, ...(demo ? { visibility: 'private' as const } : {}) }
       const { video, ...rest } = all, clip = film && video, day = whole ? lapsOfSession(session, lap) : null
       const p0 = screen?.picture, art = view.current?.querySelector<HTMLCanvasElement>('.k-art canvas')
       const poster = noFiles ? null : cover === 'video' && p0?.w ? await jpeg(still(p0.src, p0.w, p0.h, 1280)) : cover === 'picture' && photo ? await jpeg(photo) : clip && art ? await jpeg(still(art, art.width, art.height)) : null
@@ -245,7 +245,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       close()
       const party = !!p.honour && !demo
       void land(ghost, p.id, party)
-      toast(demo ? 'Demo lap posted. It counts for no record' : party ? honour(p) : safe === false ? 'Posted. This browser may delete it: save a copy as a file' : 'Posted', {
+      toast(demo ? 'Demo lap kept. Only you see it' : party ? honour(p) : safe === false ? 'Posted. This browser may delete it: save a copy as a file' : 'Posted', {
         ms: 7000, action: { label: demo ? 'See it' : 'What it says', run: () => { if (demo) location.hash = to.lap(p.id); else void openSheet({ title: 'Your lap' }, (shut) => <Posted post={p} close={shut} />) } } })
       return
     } catch (err) {
@@ -306,7 +306,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
         {row('steering-wheel', 'Class', v.vehicleClass, 'class')}
         {row('sun', 'Conditions', v.conditions, 'sky')}
         {row('gauge', 'Kart and weight', said(setup).join(' · ') + (setup.weightKg === undefined ? '' : ` (${WHO[setup.weightFor ?? 'private'].toLowerCase()})`) || 'Add', 'setup')}
-        {row(v.visibility === 'private' ? 'lock-simple' : 'eye', 'Who can see it', WHO[v.visibility], 'who')}
+        {demo ? null : row(v.visibility === 'private' ? 'lock-simple' : 'eye', 'Who can see it', WHO[v.visibility], 'who')}
       </div>
       {aged && !ownSetup ? <p class="k-meta mk-from"><span>Tyre age from your session record</span><button type="button" class="k-btn small" onClick={() => { const { tyres: _, ...rest } = offered; setSetup(rest) }}>Leave it out</button></p> : null}
       {byLine ? <p class="k-meta">Track known by the line of the lap.</p> : null}

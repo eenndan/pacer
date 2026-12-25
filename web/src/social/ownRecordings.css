@@ -4,7 +4,9 @@
 .own-art { flex: none; width: 84px; height: 84px; display: grid; place-items: center; border-radius: var(--r-m); background: #0b0b0d; color: #b4b4bd; overflow: hidden; } .own-art > * { max-width: 100%; max-height: 100%; }
 .own-what { flex: 1; min-width: 0; } .own-what h2 { margin: 0; font-size: 14px; line-height: 18px; font-weight: 650; } .own-what h2 a { color: inherit; text-decoration: none; } .own-time { margin: 2px 0; } .own-what .k-meta { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .own-only { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg-2); white-space: nowrap; }
-.own-last > .k-btn { flex: none; min-height: 44px; }
+.own-last > .k-btn { flex: none; min-height: 44px; } .own-last > .k-btn > svg:last-child { display: none; }
+/* A friend's lap waits under it, with the page's one filled button (WEB-310): this one is the way on of its row then. */
+.fd-main:has(.wt) .own-last > .k-btn { gap: 2px; padding: 0 0 0 var(--s2); background: none; color: var(--fg); font-weight: 650; } .fd-main:has(.wt) .own-last > .k-btn > svg { display: none; } .fd-main:has(.wt) .own-last > .k-btn > svg:last-child { display: block; }
 .own-recs { margin-bottom: var(--s5); } .own-recs > .k-head { display: flex; align-items: center; gap: var(--s3); margin: 0; } .own-recs > .k-head > .k-btn { margin-left: auto; } .own-recs > .k-meta { margin: var(--s1) 0 var(--s3); }
 .own-recs > ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
 .own-track { margin-top: var(--s5); } .own-track h3 { margin: 0 0 var(--s2); font-size: 17px; line-height: 22px; font-weight: 650; }
@@ -12,6 +14,6 @@
 .own-rows li > :is(.k-btn, .own-best) { flex: none; width: 96px; box-sizing: border-box; text-align: center; } .own-rows .k-btn { min-height: 44px; } .own-best { font-weight: 650; color: var(--rank-pb); }
 .own-open { display: flex; align-items: center; gap: var(--s4); margin: var(--s4) 0 0; color: var(--fg-2); font-size: 14px; } .own-open > span { flex: 1; } .own-open > .k-btn { flex: none; min-height: 44px; }
 .own-driven > dt { white-space: nowrap; } .own-driven > dt > .k-icon { display: inline-block; margin-right: 3px; vertical-align: -1px; }
-@media (max-width: 767px) { .fd-own { margin: 0 var(--s4); } .own-last { gap: var(--s3); } .own-last > .k-btn > svg { display: none; } .own-what h2 { white-space: nowrap; } .own-recs > ul { display: flex; overflow-x: auto; scrollbar-width: none; } .own-recs > ul > li { flex: 0 0 132px; } }
+@media (max-width: 767px) { .fd-own { margin: 0 var(--s4); } .own-last { gap: var(--s3); } .own-last > .k-btn > svg:first-child { display: none; } .own-what h2 { white-space: nowrap; } .own-recs > ul { display: flex; overflow-x: auto; scrollbar-width: none; } .own-recs > ul > li { flex: 0 0 132px; } }
 :root[data-big] :is(.own-last, .own-recs > .k-head, .own-rows li, .own-open) { flex-wrap: wrap; } :root[data-big] .own-rows li > :is(.k-btn, .own-best) { width: auto; }
 @media (max-width: 767px) { .own-what .k-meta { white-space: normal; text-wrap: balance; } .fd-own { min-height: 128px; } .own-last { min-height: 120px; } }

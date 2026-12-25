@@ -38,7 +38,7 @@ function Day({ d }: { d: DayPage }) {
   const remove = () => void dropDay(day.id!).then(() => { location.hash = back; toast('Day taken away') }, (e) => toast(failed(e), { bad: true }))
   return (
     <div class="bd">
-      <header class="cd-head">
+      <header class="k-top cd-head">
         <a class="k-icon-btn" href={back} aria-label={`Back to ${h.club.name}`}><Icon name="caret-left" /></a>
         <div><Heading title={day.title ?? day.trackName} /><p class="k-meta"><a class="bd-by" href={back}>{h.club.name}</a> · {[day.title ? day.trackName : null, ever ? 'Best laps of all time' : daysText(day.from, day.to), day.vehicleClass, day.conditions].filter(Boolean).join(' · ')}</p></div>
         {h.club.sample ? <span class="k-chip tag">Sample</span> : null}

@@ -26,7 +26,7 @@ export function Poster({ rec, foot = 0.34, titled }: { rec: SessionRecord; foot?
   return (
     <span class="lib-art" data-theme="dark">
       {art ? <TrackArt line={art} foot={foot} /> : <span class="lib-noart"><Icon name="flag-checkered" size={32} /></span>}
-      <span class="lib-over"><LapTime s={rec.fastestS} size="m" class={unsure(rec) ? 'prov' : ''} /><span>{rec.track ?? (titled ? 'Unknown track' : nameOf(rec))}</span></span>
+      <span class="lib-over"><LapTime s={rec.fastestS} size="m" class={unsure(rec) ? 'prov' : ''} /><span>{rec.track ?? (titled ? 'My track' : nameOf(rec))}</span></span>
     </span>
   )
 }

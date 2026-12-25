@@ -3,7 +3,7 @@
 .soc :is(.du-page, .du-list, .du-feed) a:hover { text-decoration: none; }
 :is(.du-page, .du-list, .du-feed, .du-race, .du-arena, .du-stage) .s0 { --side: var(--me); } :is(.du-page, .du-list, .du-feed, .du-race, .du-arena, .du-stage) .s1 { --side: var(--rival); }
 .du-page { max-width: 1080px; margin: 0 auto; }
-.du-top { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s3); } .du-top h1 { flex: 1; min-width: 0; } .du-top h1 small { display: block; }
+.du-top { margin-bottom: var(--s3); }
 
 /* The two halves, cut on the kerb's slant. */
 .du-stage { position: relative; border-radius: var(--r-xl); overflow: hidden; background: #0b0b0d; }
@@ -45,7 +45,7 @@
 .du-say { display: flex; align-items: center; border-radius: 999px; background: var(--sf2); } .soc .du-say input { flex: 1; min-width: 0; min-height: 48px; padding: 0 var(--s4); border: 0; border-radius: 999px; background: none; font-size: 16px; } .du-say .k-icon-btn { color: var(--flame-t); }
 
 /* All of them. */
-.du-list { max-width: 1080px; margin: 0 auto; } .du-list-top { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); } .du-list-top .k-btn { margin-left: auto; }
+.du-list { max-width: 1080px; margin: 0 auto; } .du-list > .k-top { margin-bottom: var(--s4); }
 .du-record { display: flex; gap: var(--s4); margin: 0 0 var(--s5); padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; } .du-record a { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 88px; text-align: center; } .du-record b { font-size: 20px; font-weight: 800; } .du-record small { font-size: 12px; line-height: 15px; color: var(--fg-2); }
 .du-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--s5); margin: var(--s4) 0; padding: 0; list-style: none; }
 .du-rows { margin: 0; padding: 0; list-style: none; } .soc .du-rows a { display: flex; align-items: center; gap: var(--s3); min-height: 72px; color: var(--fg); border-radius: var(--r-m); } .du-rows .two { position: relative; flex: none; width: 66px; height: 40px; } .du-rows .two > .k-av { position: absolute; top: 0; left: 0; border-radius: 50%; } .du-rows .two > .k-av + .k-av { left: 26px; box-shadow: 0 0 0 3px var(--bg); } .du-rows .what { flex: 1; min-width: 0; font-size: 15px; } .du-rows .what > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .du-rows .crown { flex: none; color: #ffb21e; } .du-rows .none b { font-weight: 500; color: var(--fg-2); }

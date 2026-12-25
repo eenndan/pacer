@@ -66,7 +66,7 @@ export async function openSlots(only?: number): Promise<{ slots: Slot[]; trackId
   const { session: s } = app.get()
   if (!s || s.videoOnly) return { slots: [], trackId: null }
   const [me, id, films] = await Promise.all([api.me(), trackOf(s), filmsOf()])
-  const track = { id: id ?? '', name: s.track.name ?? 'Open recording', country: '', lengthM: 0 }
+  const track = { id: id ?? '', name: s.track.name ?? 'My track', country: '', lengthM: 0 }
   const rank = (l: Lap): number => (l.n === s.summary.fastestN ? 0 : l.clean ? 1 : 2)
   const slots = await placed(s.laps.filter((l) => l.valid && (!only || l.n === only)).sort((a, b) => rank(a) - rank(b) || a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now(), filmOf(s, l, films)) ?? []))
   return { trackId: id ?? (slots[0]?.post.track.id || null), slots }
@@ -100,7 +100,7 @@ export async function librarySlots(): Promise<Slot[]> {
       void change(['sessions', 'social'], [['sessions', id]], (r?: SessionRecord) => (r && stampOf(r) === of ? [{ store: 'social', put: made }] : [])).catch(() => {})
     }
     const { lap, tele, trace } = best
-    if (tele && trace) out.push(clothed(`rec:${k.token}.${lap.n}`, lap, tele, trace, me, { id: '', name: k.rec.track ?? 'My recording', country: '', lengthM: 0 }, drivenAt(k.rec), filmIfOpen(k.token, lap)))
+    if (tele && trace) out.push(clothed(`rec:${k.token}.${lap.n}`, lap, tele, trace, me, { id: '', name: k.rec.track ?? 'My track', country: '', lengthM: 0 }, drivenAt(k.rec), filmIfOpen(k.token, lap)))
   }
   return placed(out)
 }
@@ -133,7 +133,7 @@ export async function myBestBeside(x: Slot): Promise<Slot | null> {
 async function libraryLap(key: string): Promise<Slot | null> {
   const [token, n] = key.slice(4).split('.'), [{ kept, bestOf, drivenAt }, me] = await Promise.all([import('../social/libraryWork'), api.me()])
   const k = (await kept()).find((x) => x.token === token), s = k && (await sessionOf(k.rec)), lap = s && (s.laps.find((l) => l.n === Number(n) && l.valid) ?? bestOf(s))
-  return k && s && lap ? dressed(key, s, lap, me, { id: '', name: k.rec.track ?? 'My recording', country: '', lengthM: 0 }, drivenAt(k.rec), filmIfOpen(k.token, lap)) : null
+  return k && s && lap ? dressed(key, s, lap, me, { id: '', name: k.rec.track ?? 'My track', country: '', lengthM: 0 }, drivenAt(k.rec), filmIfOpen(k.token, lap)) : null
 }
 
 /** One lap by its name in the address, without its full telemetry yet. null: it is not here for this reader. */

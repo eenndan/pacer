@@ -2,7 +2,7 @@
 .ms { position: fixed; z-index: 5; inset: var(--bar-t) 0 var(--bar-b) var(--rail); display: grid; grid-template-columns: 380px minmax(0, 1fr); background: var(--bg); color: var(--fg); }
 .ms a { text-decoration: none; }
 .ms-list { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--hair); }
-.ms-head { display: flex; align-items: center; justify-content: space-between; min-height: 72px; padding: 0 var(--s3) 0 var(--s5); } .ms-seg { padding: 0 var(--s4) var(--s3); }
+.ms-head { margin: 0; padding: var(--s4) var(--s3) var(--s3) var(--s5); } .ms-seg { padding: 0 var(--s4) var(--s3); }
 .ms-rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s2) var(--s4); }
 .ms .ms-row { display: flex; align-items: center; gap: var(--s3); min-height: 76px; padding: 0 var(--s4); border-radius: var(--r-m); color: var(--fg); }
 @media (hover: hover) { a.ms-row:hover { background: var(--sf1); } } .ms-row[aria-current] { background: var(--sf2); }
@@ -74,7 +74,7 @@ a.ms-face { position: relative; z-index: 1; } a.ms-face::after { content: ""; po
 
 @media (max-width: 1263px) { .ms { grid-template-columns: 320px minmax(0, 1fr); } }
 @media (max-width: 767px) {
-  .ms { display: block; } .ms-list { height: 100%; border: 0; } .ms-head { min-height: 56px; padding: 0 var(--s2) 0 var(--s4); } .ms-rows { padding: 0 0 var(--s4); } .st-to.st-strip { margin-inline: 0; padding-inline: var(--s4); } .ms .ms-row { border-radius: 0; }
+  .ms { display: block; } .ms-list { height: 100%; border: 0; } .ms-head { padding: var(--s2) var(--s2) var(--s1) var(--s4); } .ms-rows { padding: 0 0 var(--s4); } .st-to.st-strip { margin-inline: 0; padding-inline: var(--s4); } .ms .ms-row { border-radius: 0; }
   .ms-chat.none { display: none; }
   /* An open conversation has the whole window, over the bar; and what the keyboard leaves of it. */
   .ms.open { z-index: 20; inset: 0; } body:has(.ms.open) #nav.dock { visibility: hidden; } .ms.open > .ms-list { display: none; } .ms.open > .ms-chat { height: 100%; } .ms.open.kb { inset: var(--vt, 0px) 0 auto; height: var(--vh); }

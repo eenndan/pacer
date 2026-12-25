@@ -1,0 +1,15 @@
+/* The player's sheet of options (WEB-206, WEB-310): comes with it. */
+.cmp-sheet { width: 100%; max-width: 520px; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; margin: auto auto 0; padding: 0; border: 0; border-radius: 28px 28px 0 0; background: var(--sf1, #141417); color: var(--c-fg); } .cmp-sheet::backdrop { background: #0009; }
+.cmp-sheet[open] { animation: cmp-up .32s cubic-bezier(.2,.9,.2,1); } @keyframes cmp-up { from { translate: 0 100%; } }
+.cmp-sheet > div { padding: 8px 20px max(20px, env(safe-area-inset-bottom)); } .cmp-grab { display: block; width: 38px; height: 4px; margin: 0 auto 10px; border-radius: 2px; background: var(--c-line); }
+.cmp .cmp-sheet h2 { margin: 0 0 14px; font-size: 17px; font-weight: 650; letter-spacing: -.01em; text-transform: none; color: var(--c-fg); }
+.cmp-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 12px; }
+.cmp .cmp-tiles button { display: flex; flex-direction: column; align-items: center; gap: 7px; min-height: 44px; padding: 0 0 6px; border: 0; background: none; color: var(--c-2f); font-size: 13px; font-weight: 600; }
+.cmp .cmp-tiles button[aria-pressed=true] { color: var(--c-fg); } .cmp-tiles [aria-pressed=true] .cmp-tile { box-shadow: 0 0 0 2px var(--c-fg); }
+.cmp-tile { position: relative; width: 100%; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: var(--c-2); }
+.cmp-tile i { position: absolute; inset: 0; background: linear-gradient(135deg, #ff9a4d, #a83e00); } .cmp-tile i + i { background: linear-gradient(135deg, #7adcff, #0a6c97); }
+.cmp-tile[data-view=side] i + i, .cmp-tile[data-view=wipe] i + i { left: 50%; } .cmp-tile[data-view=stack] i + i { top: 50%; } .cmp-tile[data-view=ghost] i + i { opacity: .55; inset: 18% 0 0 18%; border-radius: 8px; } .cmp-tile[data-view=pip] i + i { inset: 56% 8% 8% 50%; border-radius: 4px; }
+.cmp-tile[data-view=wipe]::after { content: ''; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; translate: -50% -50%; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #0004, 0 -40px 0 -6px #fff, 0 40px 0 -6px #fff; } .cmp-tile[data-view=side]::after, .cmp-tile[data-view=stack]::after { content: ''; position: absolute; inset: 0 calc(50% - 1px); background: var(--sf1, #141417); } .cmp-tile[data-view=stack]::after { inset: calc(50% - 1px) 0; }
+.cmp-do { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; } .cmp .cmp-do .cmp-t { justify-content: flex-start; padding: 6px 12px; font-size: 14px; line-height: 18px; text-align: left; white-space: normal; } .cmp-do .cmp-i { flex: none; }
+.cmp-line { gap: 12px; } .cmp-line > .cmp-seg { min-width: 0; } .cmp .cmp-line .cmp-seg button { min-width: 44px; overflow: hidden; text-overflow: ellipsis; }
+.cmp-line small { display: block; margin-top: 1px; color: var(--c-2f); font-size: 13px; font-weight: 500; } .cmp-line { display: flex; align-items: center; justify-content: space-between; min-height: 56px; font-weight: 600; }

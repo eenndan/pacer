@@ -43,7 +43,7 @@ function One(props: { q: ReviewRequest; me: string }) {
   const whom = [...(q.to.users ?? []).map((u) => u.name), ...(q.to.club ? [q.to.club.name] : []), ...(q.to.anyone ? ['anyone'] : [])].join(', ')
   return (
     <div class="k-page rv">
-      <header class="rv-top">
+      <header class="k-top rv-top">
         <a class="k-icon-btn" href={to.reviews()} aria-label="All reviews"><Icon name="caret-left" /></a>
         <a href={to.user(q.lap.author.handle)} class="rv-face"><Avatar user={q.lap.author} size={48} /></a>
         <div class="rv-ask"><Heading title={q.ask} class="k-title" /><p class="k-meta">{q.mine ? `You asked ${whom || 'nobody'}` : q.lap.author.name}{q.sample ? ' · Sample' : ''} · <a href={to.track(q.lap.track.id)}>{q.lap.track.name}</a> · {q.lap.vehicleClass} · {q.lap.conditions} · <time title={full(q.at)}>{ago(q.at)}</time></p></div>

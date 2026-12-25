@@ -104,7 +104,7 @@ function NewChallenge(props: { q?: string }) {
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   return (
     <div class="bd soc-group">
-      <header class="bd-top"><Heading title="New challenge" /><p class="k-meta">Kept in this browser</p></header>
+      <header class="k-top"><Heading title="New challenge" /><p class="k-meta">Kept in this browser</p></header>
       {d.data ? <Form {...d.data} club={asked.get('club') ?? ''} track={asked.get('track')} /> : <div class="soc-skel card" aria-busy="true" aria-label="Loading" />}
     </div>
   )
@@ -113,7 +113,7 @@ function Editing(props: { c: ChallengePage; others: boolean; me: User | null; on
   const d = useAsync(() => api.tracks(), []), { c } = props
   return (
     <div class="bd soc-group">
-      <header class="bd-top"><Heading title={`Edit ${c.title}`} />{props.others ? <p class="note">Somebody else has a lap in it, so what counts and when it ends stay as they are.</p> : null}</header>
+      <header class="k-top"><Heading title={`Edit ${c.title}`} />{props.others ? <p class="note">Somebody else has a lap in it, so what counts and when it ends stay as they are.</p> : null}</header>
       {d.error ? <Failed line={d.error} retry={d.retry} /> : d.data ? <Form tracks={d.data} clubs={[]} me={props.me} club="" track={null} edit={c} locked={props.others} onDone={props.onDone} /> : <div class="soc-skel card" aria-busy="true" aria-label="Loading" />}
     </div>
   )
@@ -175,7 +175,7 @@ export function Challenges() {
   const of = (s: ChallengeState) => seen(all.data?.filter((c) => c.state === s) ?? []), at = picked ?? (['running', 'upcoming', 'finished'] as const).find((s) => of(s).length) ?? 'running', list = of(at)
   return (
     <div class="bd soc-group">
-      <header class="bd-top"><Heading title="Challenges" /><div class="bd-acts"><a class="k-btn primary" href={to.challenge('new')}>New challenge</a></div></header>
+      <header class="k-top"><Heading title="Challenges" /><div class="bd-acts"><a class="k-btn primary" href={to.challenge('new')}>New challenge</a></div></header>
       <Segmented label="Challenges" class="bd-seg" value={at} onChange={pick} options={(['running', 'upcoming', 'finished'] as const).map((s) => ({ value: s, label: STATE[s] }))} />
       {all.error ? <Failed line={all.error} retry={all.retry} /> : !all.data ? <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>
         : list.length ? <ChallengeList list={list} state /> : <Empty icon="flag-checkered" title={NONE[at]} line="Pick a track, a class and an end." />}

@@ -26,7 +26,7 @@ export default function AboutPage() {
   const persist = () => void navigator.storage.persist().then((ok) => { setLasting(ok); toast(ok ? 'Kept until you clear it' : 'The browser decides for itself. Keep a backup', { bad: !ok }) })
   return (
     <div class="about">
-      <Heading title="About Pacer" class="k-title" />
+      <header class="k-top"><Heading title="About Pacer" class="k-title" /></header>
       <section class="about-mine" data-theme="dark" aria-label="Your data">
         <p class="about-big"><b class="tnum">{used ? size(used) : '—'}</b><span>in this browser{n === null ? '' : `, ${plural(n, 'recording')}`}</span></p>
         <p class="about-say">Your videos never leave this device.</p>

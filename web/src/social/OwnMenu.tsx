@@ -48,7 +48,7 @@ export default function OwnMenu(props: { post: LapPost; onChange: () => void; vs
   const { post, onChange, whole } = props
   return (
     <div class="soc-own" role="group" aria-label={whole ? 'Your session' : 'Your lap'}>
-      <div class="soc-acts"><Edit post={post} onChange={onChange} /><Audience post={post} onChange={onChange} /></div>
+      <div class="soc-acts"><Edit post={post} onChange={onChange} />{post.demo ? null : <Audience post={post} onChange={onChange} />}</div>
       <div class="soc-acts"><ToPicture row post={post} vs={props.vs} first={whole ? 'session' : undefined} />{whole ? null : <ToClip post={post} />}<ToFile post={post} />{post.savedByMe ? <SaveButton post={post} /> : null}</div>
       <div class="soc-acts"><Remove row post={post} /></div>
     </div>

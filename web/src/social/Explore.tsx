@@ -16,6 +16,7 @@ import { suggest, type Suggested } from './discover'
 import './explore.css'
 import { standing } from './gone'
 import { More } from './grow'
+import { byFile } from '../friends/names'
 import { follow } from './kept'
 import { to } from './routes'
 import { Grid, Pic, Tile, Waiting } from './Tile'
@@ -77,7 +78,7 @@ export function DriverCard(props: { of: Suggested & { lap?: LapPost } }) {
 }
 export async function suggested(): Promise<(Suggested & { lap?: LapPost })[]> {
   const [r, found] = await Promise.all([reader(), api.search('')])
-  return suggest({ posts: r.posts, me: r.me?.id ?? null, home: r.me?.homeTrackId ?? null, drivers: found.drivers, now: Date.now() }).map((s) => ({ ...s, lap: r.posts.find((p) => p.author.id === s.profile.user.id && p.trace) }))
+  return suggest({ posts: r.posts, me: r.me?.id ?? null, home: r.me?.homeTrackId ?? null, drivers: found.drivers.filter((d) => !byFile(d.user)), now: Date.now() }).map((s) => ({ ...s, lap: r.posts.find((p) => p.author.id === s.profile.user.id && p.trace) }))
 }
 /** Two that are running, one to come and the last that ended (WEB-126). */
 const some = (all: Challenge[]): Challenge[] => seen(([['running', 2], ['upcoming', 1], ['finished', 1]] as const).flatMap(([s, n]) => all.filter((c) => c.state === s).slice(0, n)))
