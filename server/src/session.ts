@@ -17,6 +17,7 @@ export async function whoAsks(env: Env, req: Request, exec: Pick<ExecutionContex
   const id = await hashOf(token), r = await out.one<UserRow & { staff: number; used_at: number; made_at: number; banned_at: number | null }>(sql`SELECT ${new Sql(USER.split(', ').map((x) => `u.${x}`).join(', '), [])}, u.staff, u.banned_at, s.made_at, s.used_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ${id} AND s.ends_at > ${out.now}`)
   if (!r) return out
   const me: Me = { id: r.id, user: userOf(r), staff: !!r.staff }, c = new Ctx(env, me, req, exec, id)
+  c.cost.push(...out.cost)
   // Nobody everywhere but where `shut` is asked for.
   if (r.banned_at !== null) { if (r.made_at > c.now - RECENT) out.shut = c; return out }
   if (c.now - r.used_at > 36e5) c.later(c.run(sql`UPDATE sessions SET used_at = ${c.now}, ends_at = ${c.now + DAYS * 864e5} WHERE id = ${id}`))
