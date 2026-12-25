@@ -42,7 +42,7 @@ function Strip(props: { passes: readonly Pass[]; on?: Pass | null; ink?: number;
   return (
     <div class="hb-strip" data-slot={props.ink} role="img" aria-label={`Slowest point: ${rows.map(({ p }) => kmh(p.min)).join(', ')} ${U.speed}${base ? `; ${props.baseName}: ${kmh(base.min)}` : ''}`}>
       <div class="hb-dots" style={{ height: `${high * 16 + 8}px` }}>
-        {base ? <><i class="hb-band" style={{ left: pct(at(base.min - LEVEL_MS)), width: pct(LEVEL_MS / half) }} /><i class="hb-base" data-slot={props.baseInk} style={{ left: pct(at(base.min)) }} /></> : null}
+        {base ? <><i class="hb-band" style={{ left: pct(Math.max(0, at(base.min - LEVEL_MS))), right: pct(Math.max(0, 1 - at(base.min + LEVEL_MS))) }} /><i class="hb-base" data-slot={props.baseInk} style={{ left: pct(at(base.min)) }} /></> : null}
         {rows.map(({ p, row }) => <i key={p.post.id} class={p === props.on ? 'hb-dot on' : 'hb-dot'} style={{ left: pct(at(p.min)), bottom: `${row * 16 + 4}px` }} />)}
       </div>
       <p class="hb-scale tnum"><span>{kmh(mid - half)}</span>{base ? <b data-slot={props.baseInk} style={{ left: pct(Math.min(0.8, Math.max(0.2, at(base.min)))) }}>{props.baseName} {kmh(base.min)}</b> : null}<span>{kmh(mid + half)} {U.speed}</span></p>

@@ -57,7 +57,7 @@ async function main(): Promise<void> {
   // One pass beside the driver's own others (WEB-306). Laps that were all driven alike show the error alone: a line about them is a false one. Asked of
   // three others and of five, of one recording and of other days; a lap has 6 to 8 corners to go wrong in. Then one corner 0.6 s quicker than it was.
   for (const r of [0, 1, 2, 3]) {
-    let laps = 0, equal = 0, corners = 0, found = 0
+    let laps = 0, equal = 0, corners = 0, found = 0, passes = 0
     const off: number[] = [], told = [0, 0, 0]   // said of these drivers; the wrong way; truly under half as large
     for (const all of drivers) for (const x of all) if (x.rough === r) for (const day of [true, false]) for (const n of [3, 5]) {
       const from = all.filter((y) => y !== x && (y.rec === x.rec) === day), step = Math.max(1, Math.floor(from.length / n)), others = from.filter((_, i) => i % step === 0).slice(0, n)
@@ -68,12 +68,13 @@ async function main(): Promise<void> {
       x.shown.forEach((_, q) => {
         const e = err(x, q), once = unusual({ ...e, ms: e.ms - 600 }, others.map((y) => err(y, q))), is = day ? unusual(as(x, q), others.map((y) => as(y, q))) : null
         corners++
+        if (day) passes++
         if (once) { found++; off.push(Math.abs(once.byMs - 600)) }
         if (is) { const was = quantile(others.map((y) => y.truth[q]! - x.truth[q]!), 0.5) * Math.sign(is.byMs); told[0]!++; if (was <= 0) told[1]!++; if (was < Math.abs(is.byMs) / 2) told[2]!++ }
       })
     }
     if (equal / laps > 0.005 || (r < 2 && found / corners < 0.9) || told[1]) fail(`clock ${r}: ${(100 * equal / laps).toFixed(2)}% of laps driven as all the others are called unusual, ${(100 * found / corners).toFixed(1)}% of one-offs of 0.6 s are found, ${told[1]} go the wrong way`)
-    console.log(`truth: clock ${r}, unlike the driver's other laps: said of ${equal} of ${laps} laps driven as all the others (${(100 * equal / laps).toFixed(2)}%); a one-off of 0.6 s is found in ${(100 * found / corners).toFixed(1)}% of ${corners} corners, told within ${quantile(off, 0.95).toFixed(0)} ms in 95 of 100; of ${corners} passes of these drivers ${told[0]} are said, ${told[1]} the wrong way, ${told[2]} truly under half as large`)
+    console.log(`truth: clock ${r}, unlike the driver's other laps: said of ${equal} of ${laps} laps driven as all the others (${(100 * equal / laps).toFixed(2)}%); a one-off of 0.6 s is found in ${(100 * found / corners).toFixed(1)}% of ${corners} corners, told within ${quantile(off, 0.95).toFixed(0)} ms in 95 of 100; of ${passes} passes of these drivers ${told[0]} are said, ${told[1]} the wrong way, ${told[2]} truly under half as large`)
   }
   for (const r of [0, 1, 2, 3]) {
     const of = seen.filter((x) => !x.same && x.rough === r), err = (v: Seen[]) => v.map((x) => x.shown - x.truth), mine = (v: Sum[]) => v.filter((x) => x[1] === r).map((x) => x[0]), says: string[] = []

@@ -390,6 +390,6 @@ They are driven on the track (`compare/drive.ts` makes it, `driveDraw.ts` paints
 | 2 | 1 of 2,034 (0.05 %) | 75 % | 180 ms |
 | 3 | 7 of 1,797 (0.39 %) | 27 % | 445 ms |
 
-Of the synthetic drivers' own passes, which differ by some 0.05 s from lap to lap, 5 of 61,391 got a line, none the wrong way.
+Of the synthetic drivers' own passes, which differ by some 0.05 s from lap to lap, 5 of 23,581 got a line, none the wrong way.
 
 **Not covered.** Synthetic noise and drivers; no real recording was tried. A driver who sends only their best laps has only those counted, so the line gives the number of laps. It says nothing of why, nor what the next lap will do (refused §3, §8).
