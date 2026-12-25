@@ -1,5 +1,5 @@
 // Did it work? (SRV-43) Said by itself on the debrief of the next recording at a track: of the corners on the card, and no other (refused: every corner,
-// studio/docs/refused-2026-09.md §38), my best lap now beside mine of then, what is different in it, and how far the other driver is still. All of it is
+// studio/docs/refused-2026-09.md §38), my best lap now beside the one the corner was picked from, what is different in it, and how far the other driver is still. All of it is
 // the card's own measure (compare/cardMeasure.ts). Then the one who showed it is thanked in a press.
 import { useState } from 'preact/hooks'
 import type { Session } from '../contracts'
@@ -72,7 +72,7 @@ export function Worked({ all, close }: { all: Tried[]; close: (then?: () => void
         )
       })}</ul>
       {thanks ? <Thank of={thanks} /> : null}
-      <p class="wk-foot">Your best lap here against your best lap then. The track and the weather may have changed too.</p>
+      <p class="wk-foot">Your best lap here against the lap you picked it from. The track and the weather may have changed too.</p>
     </section>
   )
 }
