@@ -1,0 +1,14 @@
+/* The moment a lap is posted (WEB-332): the line, the time, what is said. `--from`: when the post's picture has arrived. */
+.won { position: absolute; z-index: 4; inset: 0 0 auto; overflow: hidden; background: #0b0b0d; color: #fff; }
+.won > * { position: absolute; } .won > :is(.won-art, svg) { inset: 0; width: 100%; height: 100%; }
+.won path { fill: none; stroke: var(--flame); stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 1; animation: won-line .7s var(--from) cubic-bezier(.5,0,.2,1) both; } .won .glow { opacity: .22; }
+.won-art { animation: won-in .2s calc(var(--from) + .62s) both; }
+.won-t { line-height: 1; white-space: nowrap; transform-origin: 0 100%; animation: won-lands .22s calc(var(--from) + .58s) cubic-bezier(.3,0,.2,1) both; } .won-t .k-time { font-size: inherit; text-shadow: 0 2px 16px #0009; }
+.won.end { opacity: 0; transition: opacity .15s; } .won.end * { animation-duration: 1ms; animation-delay: 0s; }
+@keyframes won-line { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } } @keyframes won-in { from { opacity: 0; } }
+@keyframes won-lands { from { opacity: 0; transform: scale(1.9); } 70% { opacity: 1; transform: scale(.97); } to { transform: none; } }
+.won-bar { display: grid; gap: var(--s2); padding: var(--s3) 0 var(--s2); }
+.soc .won-bar > p { margin: 0; } .soc .won-bar > p[role=status] { min-height: 22px; font-size: 16px; line-height: 22px; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
+.won-bar > div { display: flex; gap: var(--s2); } .won-bar .quiet { background: none; color: var(--fg-2); padding-inline: var(--s2); } .won-bar [aria-disabled=true] { color: var(--fg-2); }
+.won-bar.comes > * { animation: won-says .24s calc(var(--from) + .85s) var(--out, ease-out) both; } @keyframes won-says { from { opacity: 0; transform: translateY(8px); } }
+@media (max-width: 767px) { .won-bar { padding-inline: var(--s4); } }

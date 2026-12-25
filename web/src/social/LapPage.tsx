@@ -27,12 +27,13 @@ import type { Clip } from './clipSync'
 import type { Comment, LapPost } from './contracts'
 import { Driven } from './Driven'
 import { Follow } from './Follow'
-import { GoalButton } from './GoalButton'
+import { GoalButton, GoalRows } from './GoalButton'
 import { standing } from './gone'
 import { patchFeed, refreshFeed } from './kept'
 import { cursorOf } from './lapCursor'
 import LapMore, { Section, Sectors } from './LapMore'
 import './lapPage.css'
+import { LapPeek } from './LapPeek'
 import { LapStage } from './LapStage'
 import { LapTraces } from './LapTraces'
 import type { Corner, Learner } from './learn'
@@ -85,10 +86,12 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // Drawn on the paused picture (WEB-238): the glass is out; what is to go with the next comment; what was pressed; whether there is a picture.
   const [pen, takePen] = useState(false), [drawing, setDrawing] = useState<Drawing | null>(null), [drawn, showDrawn] = useState<Drawing | null>(null), [film, setFilm] = useState(false)
   const talk = useThread(props.id), drawings = useMemo(() => drawingsOf(talk.data), [talk.data])
-  const [sheet, open] = useState<'comments' | 'own' | 'laps' | null>(null)
+  const [sheet, open] = useState<'comments' | 'own' | 'laps' | 'more' | null>(null), dots = useRef<HTMLButtonElement>(null)
+  // On a phone the emoji and the telemetry are folded (WEB-332): one press from open, and open where the address asks for them.
+  const [reacting, setReacting] = useState(false), [unfolded, unfold] = useState(false), full = wide || !!props.deep || !!props.vs || unfolded, fold = useRef<HTMLDivElement>(null)
   // How many the thread says there are: it counts one that is still being kept.
   const [told, tell] = useState<number | null>(null), reread = () => { api.comments(props.id).then(said.set, () => {}) }
-  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null) }, [props.id])
+  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null); unfold(false) }, [props.id])
 
   // What is under the picture is drawn once that has arrived: with it, it was one frame of 100 ms, 250 on a slower phone (WEB-242).
   const [rest, setRest] = useState(() => !!props.deep || cameBackDown())
@@ -148,11 +151,23 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
 
   const driver = (
     <div class="lp-driver">
-      <a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{name}</b><Handle of={post} /></span></a>
+      <a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{name}</b><span class="note"><Handle of={post} />{!isMine && !post.source && !post.demo ? ' · Sample' : ''}</span></span></a>
       <time class="k-meta" dateTime={new Date(post.createdAt).toISOString()} title={day(post.createdAt)}>{ago(post.createdAt)}<Edited at={post.editedAt} /></time>
       {d.who ? <Follow lap profile={d.who} set={(w) => page.set((was) => ({ ...was, who: w }))} /> : null}
     </div>
   )
+  const learn = isMine ? 'Notes by corner' : 'Learn this lap'
+  /** What a wide page has in its row of chips. */
+  const rows = wide ? null : (
+    <>
+      <SheetRow icon={<Icon name="steering-wheel" size={22} />} title={learn} href={to.learn(post.id, pick.picked?.id)} />
+      {beat ? <GoalRows key={post.id + post.vehicleClass} post={post} /> : null}
+      {post.session ? <SheetRow icon={<Icon name="images" size={22} />} title={`${plural(post.session.laps.length, 'lap')} that day`} href={to.session(post.id)} /> : null}
+    </>
+  )
+  const moderate = () => { open(null); void import('./Moderate').then((m) => m.openModeration(dots.current!, { user: post.author, post }, onHidden), (e) => toast(failed(e), { bad: true })) }
+  // The focus goes with the fold: the button that was pressed is no longer there.
+  const turn = (on: boolean) => { unfold(on); requestAnimationFrame(() => fold.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus({ preventScroll: on })) }
   return (
     <article ref={root} class="lp">
       <h1 class="soc-sr" tabIndex={-1}>{lapTime(post.lapTimeS)} at {post.track.name}, {name}</h1>
@@ -160,27 +175,31 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
         <LapStage key={post.id} post={post} isMine={isMine} cursor={cursor} sync={clip} corners={corners} place={ranks} looping={loop} onLoop={loopOn} onLike={() => marks.like(true)} onPlaying={() => {}} onSaid={(c) => openAt(c)}
           still={linked !== null} drawings={drawings} drawn={drawn} drawing={pen} onDrew={drew} onFilm={setFilm} />
         <div class="lp-places"><PlaceStrip post={post} corners={corners} onPick={(f, c) => { openAt(c); scrub(f) }} /></div>
+        {wide ? null : driver}
         <div class="lp-acts">
           <CompareButton post={{ ...post, mine: isMine }} label={isMine || mine[0] ? undefined : 'Compare'} vs={isMine ? null : mine[0]?.id} look="primary" class="lp-go" />
           <div>
             <button type="button" class="lp-act like" aria-pressed={post.likedByMe} aria-label={`Like, ${plural(post.likeCount, 'like')}`} onClick={() => marks.like(!post.likedByMe)}><Icon name="heart" fill={post.likedByMe} /><span>{post.likeCount}</span></button>
             <button type="button" class="lp-act" aria-label={plural(count, 'comment')} onClick={() => (wide ? commentAt(cursor.at) : open('comments'))}><Icon name="chat-circle" /><span>{count}</span></button>
+            {wide ? null : <button type="button" class="lp-act" aria-label="React" aria-expanded={reacting} aria-controls="lp-react" onClick={() => setReacting(!reacting)}><Icon name="smiley" fill={reacting} /></button>}
             <button type="button" class="lp-act" aria-label="Send" onClick={(e) => void openSend({ kind: 'lap', postId: post.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
             <button type="button" class="lp-act" aria-label="Save" aria-pressed={!!post.savedByMe} onClick={marks.save}><Icon name="bookmark-simple" fill={!!post.savedByMe} /></button>
-            {isMine ? <button type="button" class="lp-act" aria-label="More" aria-haspopup="dialog" onClick={() => open('own')}><Icon name="dots-three" /></button> : <More about={{ user: post.author, post }} onHidden={onHidden} />}
+            {wide && !isMine ? <More about={{ user: post.author, post }} onHidden={onHidden} /> : <button ref={dots} type="button" class="lp-act" aria-label="More" aria-haspopup="dialog" onClick={() => open(isMine ? 'own' : 'more')}><Icon name="dots-three" /></button>}
           </div>
         </div>
-        <div class="lp-more"><ReactionBar post={post} place={place} corners={corners} onComment={commentAt} />
-        <div class="k-chips lp-chips">
-          <Chip icon="steering-wheel" href={to.learn(post.id, pick.picked?.id)}>{isMine ? 'Notes by corner' : 'Learn this lap'}</Chip>
+        {/* Folded it still hears the key C. */}
+        <div class="lp-more" id="lp-react" hidden={!wide && !reacting}><ReactionBar post={post} place={place} corners={corners} onComment={commentAt} />
+        {wide ? <div class="k-chips lp-chips">
+          <Chip icon="steering-wheel" href={to.learn(post.id, pick.picked?.id)}>{learn}</Chip>
           {beat ? <GoalButton key={post.id + post.vehicleClass} post={post} /> : null}
           {post.session ? <Chip icon="images" href={to.session(post.id)}>{plural(post.session.laps.length, 'lap')} that day</Chip> : null}
           {!isMine && post.source ? <Remove post={post} /> : null}
-        </div></div>
-        {wide ? null : <div class="lp-phone">{driver}<About post={post} beside={beside} counts={d.counts} first={d.first} />
+        </div> : null}</div>
+        {wide ? null : <div class="lp-phone"><About post={post} beside={beside} counts={d.counts} first={d.first} />
           <button type="button" class="lp-said" onClick={() => open('comments')}>{count ? `View ${plural(count, 'comment')}` : 'Add a comment'}</button><Sectors post={post} /></div>}
 
-        <Section id="telemetry" title="Telemetry">
+        <div ref={fold} class="lp-fold"><Section id="telemetry" title="Telemetry" end={unfolded && !wide && !props.deep && !props.vs ? <button type="button" class="k-btn small" aria-expanded onClick={() => turn(false)}>Show less</button> : undefined}>
+          {full ? <>
           <div class="k-chips lp-beside" role="group" aria-label="Laid over it">
             <Chip on={!vs} onClick={() => address(null)}>This lap</Chip>
             {record && record.id !== post.id ? <Chip on={vs?.id === record.id} onClick={() => address(record.id)}>Record {lapTime(record.lapTimeS)}</Chip> : null}
@@ -193,7 +212,8 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
           {tele.error ? <Failed line={tele.error} retry={tele.retry} /> : answer && rest ? (
             <LapTraces answer={answer} names={[isMine ? 'This lap' : name, vsName ?? undefined]} cursor={cursor} onAt={scrub} playing={playing} onToggle={toggle} window={window_} onWindow={setWindow} pins={pins} deep={props.deep} />
           ) : <Skeleton h={360} radius="var(--r-m)" />}
-        </Section>
+          </> : <LapPeek trace={post.trace} cursor={cursor} onOpen={() => turn(true)} />}
+        </Section></div>
         {isMine && board.data && !board.data.some((e) => e.post.author.id !== post.author.id) ? <Section title="Compare it with"><Later quiet load={choices} with={{ of: post.id }} /></Section> : null}
         {answer && rest ? <Section title="How it was driven"><Driven answer={answer} other={both ? vsName : null} who={who} looping={loop?.n ?? null} now={at} onLoop={loopOn} onComment={(c) => commentAt(c.apex)} /></Section> : null}
         {post.demo || !rest ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Analyses of this lap' }} />}
@@ -202,7 +222,11 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
       {wide ? <aside class="lp-side">{driver}<About post={post} beside={beside} counts={d.counts} first={d.first} /><Sectors post={post} />{comments}</aside> : null}
 
       <Sheet open={sheet === 'comments' && !wide} title={plural(count, 'comment')} tall={0.72} onClose={() => { open(null); setAsk(null) }} class="lp-sheet">{comments}</Sheet>
-      <Sheet open={sheet === 'own'} title="Your lap" onClose={() => open(null)} class="lp-own soc"><Later load={menu} with={{ post, onChange: again, vs: vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined }} /></Sheet>
+      <Sheet open={sheet === 'own'} title="Your lap" onClose={() => open(null)} class="lp-own soc">{rows}<Later load={menu} with={{ post, onChange: again, vs: vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined }} /></Sheet>
+      <Sheet open={sheet === 'more' && !wide} title="More" onClose={() => open(null)} class="lp-own soc">
+        {rows}{post.source ? <Remove row post={post} /> : null}
+        <SheetRow icon={<Icon name="eye-slash" size={22} />} title="Mute, block or report" onClick={moderate} />
+      </Sheet>
       <Sheet open={sheet === 'laps'} title="My laps here" onClose={() => open(null)}>
         {own.map((l) => <SheetRow key={l.id} icon={<Icon name={l.open ? 'folder-open' : 'clock'} size={20} />} title={lapTime(l.lapTimeS)} line={l.open ? `${l.label}, open recording` : l.label} on={vs?.id === l.id} onClick={() => { open(null); address(l.id) }} />)}
       </Sheet>

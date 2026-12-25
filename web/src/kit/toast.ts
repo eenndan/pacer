@@ -11,6 +11,17 @@ function seat(): void {
   if (box!.parentElement !== host) host.append(box!)
   over?.addEventListener('close', () => { if (box!.parentElement === over && box!.childElementCount) seat() }, { once: true })
   box!.showPopover?.()
+  if (box!.childElementCount) place()
+}
+/** Where it hides no time (WEB-332): on a phone over the navigation, which is there again in a moment; elsewhere, and on a sheet, the first of its foot,
+ *  its right and its top with no figure under it. */
+function place(): void {
+  const over = top(), dock = innerWidth < 768 && !over && document.querySelector('.dock')?.clientHeight
+  for (const at of dock ? ['dock'] : ['', 'right', 'top']) {
+    box!.dataset.at = at
+    const b = box!.lastElementChild!.getBoundingClientRect()
+    if (![...(over ?? document).querySelectorAll('.k-time, .k-delta, .tnum')].some((e) => { const r = e.getBoundingClientRect(); return r.width && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left })) return
+  }
 }
 export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number } = {}): () => void {
   if (!box) {
@@ -32,11 +43,13 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     b.onclick = () => { end(); run() }
     t.append(b)
   }
+  t.onclick = (e) => { if (e.target !== t.lastChild || !o.action) end() }   // away at a touch
   const wait = () => { timer = window.setTimeout(() => (t.matches(':hover, :focus-within') ? wait() : end()), o.ms ?? (o.action ? 6000 : 4000)) }
   const show = () => {
     if (mine !== turn) return
-    seat()
+    seat()                    // open before the line is in it: only so is it said
     box!.replaceChildren(t)
+    place()
     clearTimeout(timer)
     wait()
   }

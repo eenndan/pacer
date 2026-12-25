@@ -1,12 +1,11 @@
-// The picture a lap's page opens with (WEB-215): its video from edge to edge, or its line under floodlights, with the time, the driver and
-// the lap's standing on it. A tap plays and stops, two like. What moves at each frame is written straight into the page.
+// The picture a lap's page opens with (WEB-215): its video from edge to edge, or its line under floodlights, with the time and the
+// lap's standing on it; its driver is in the page's own row (WEB-332). A tap plays and stops, two like. What moves at each frame is written straight into the page.
 
 import { isLevel } from '../compare/level'
 import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRef } from 'preact/hooks'
 import { U, kmh, lapTime } from '../app/format'
-import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import type { Drawing } from '../compare/drawing'
 import { PlaceLayer } from '../place/PlaceLayer'
@@ -142,11 +141,10 @@ export function LapStage(props: Props) {
       {making ? <div class="ls-making"><Waiting post={post} isMine={props.isMine} fraction={fraction} /></div> : null}
       {bad ? <p class="ls-bad" role="alert">This browser can't play this video.</p> : null}
       <div class="ls-foot">
-        <div class="ls-by"><a class="ls-who" href={to.user(post.author.handle)}><Avatar user={post.author} size={32} /><b>{post.author.name}</b></a>{!props.isMine && !post.source && !post.demo ? <span class="ls-sample">Sample</span> : null}</div>
         <LapTime s={post.lapTimeS} size="xl" />
         <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass} · {post.conditions}</span>
       </div>
-      <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={near ? 64 : 214} />
+      <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={near ? 64 : 166} />
       {props.drawing || near ? <Later quiet load={glass} with={{ post, video: el, cursor, shown: props.drawing ? null : near, onDone: props.onDrew }} /> : null}
       <div class="ls-bar">
         <button type="button" class="k-icon-btn" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} fill size={22} /></button>

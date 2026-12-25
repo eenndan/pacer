@@ -148,6 +148,13 @@ function shotOf(p: TrackArtProps, w: number, h: number, dpr: number): Shot {
 /** The art alone, at a size, for a picture that is saved (cards/paint.ts). */
 export const artCanvas = (p: TrackArtProps, w: number, h: number): HTMLCanvasElement => shotOf(p, w, h, 1).from
 
+/** The track turned so that it fills an upright picture. */
+export function turnOf(l: { x: readonly number[]; y: readonly number[] }): number {
+  let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity
+  for (let i = 0; i < l.x.length; i++) { a = Math.min(a, l.x[i]!); b = Math.max(b, l.x[i]!); c = Math.min(c, l.y[i]!); d = Math.max(d, l.y[i]!) }
+  return b - a > 1.1 * (d - c) ? 90 : 0
+}
+
 const LAPS = 3
 /** One observer for all: what is in view runs. */
 const seen = new Map<Element, (on: boolean) => void>()
