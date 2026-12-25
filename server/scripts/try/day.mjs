@@ -110,7 +110,9 @@ ok('nobody in it: gone', (await db(`SELECT 1 FROM days WHERE id = '${id}' UNION 
   const day = (await a.ask(`${Q}makeDay`, { trackId: many, from, date })).id
   await db(`INSERT INTO users (id, handle, name, created_at) SELECT value, 'day_m${run}' || key, 'Driver ' || key, 1 FROM json_each('${JSON.stringify(people)}')`)
   await db(`INSERT INTO day_people (day_id, user_id, asked_at, in_at) SELECT '${day}', value, 1, 1 FROM json_each('${JSON.stringify(people)}')`)
-  await db(`WITH RECURSIVE k(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM k WHERE i < 9) INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, open_at, sectors) SELECT 'day-${run}-m' || key || '-' || i, value, '${many}', 60 + key * 0.05 + i, ${now - HOUR} + key, 'Senior', 'Dry', 'public', 1, '[20,20,20]' FROM json_each('${JSON.stringify(people)}'), k`)
+  await db(`WITH RECURSIVE k(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM k WHERE i < 9) INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, open_at, sectors) SELECT 'day-${run}-m' || key || '-' || i, value, '${many}', 60 + key * 0.05 + i, ${now - HOUR} + key, 'Senior', 'Dry', 'followers', NULL, '[20,20,20]' FROM json_each('${JSON.stringify(people)}'), k`)
+  // Followers' laps, so that they fill nobody's feed: other parts look for the sample's there at the same time.
+  await db(`INSERT INTO ties (kind, by_id, to_id, at) SELECT 'follow', '${a.me.id}', value, 1 FROM json_each('${JSON.stringify(people)}')`)
   await db(`INSERT INTO lap_data (lap_id, trace) SELECT id, (SELECT trace FROM lap_data LIMIT 1) FROM laps WHERE track_id = '${many}' AND id LIKE 'day-${run}-m%'`)
   const t = performance.now(), p = await a.ask(`${Q}day`, day), ms = performance.now() - t
   same('fifty people, 491 laps', [p.drivers, p.laps, p.bests.length], [50, 491, 50])
