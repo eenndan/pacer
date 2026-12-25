@@ -2,6 +2,7 @@
 // row along (`unsay`). Both are pieces of the batch that does the thing. The words are made when read (domains/activity.ts).
 import type { ActivityItem } from '../../web/src/social/contracts'
 import type { Ctx } from './ctx'
+import type { NoticeData } from './domains/people/reports'
 import { TRUE, list, sql, type Sql } from './sql'
 
 /** What stands in `data`, by kind: ids, and figures as they were. Names, times and texts are looked up when read, and what the reader may not see then is left out:
@@ -27,6 +28,7 @@ export interface NewsData {
   ending: { challenge: string }                            // ending:<challenge>, who: the reader
   ended: { challenge: string }                             // ended:<challenge>, who: the reader
   passed: { challenge: string; lap: string; by: string }   // passed:<challenge>:<by>
+  notice: NoticeData                                       // notice:<kind>:<id>, who: the reader. Staff hid something of theirs, or put it back; `noticeOf` (people/reports.ts) has the words
 }
 export interface Say { to: string; kind: ActivityItem['kind']; key: string; at?: number; who?: string; /** Ids alone: lap, by, comment, club, challenge, analysis ... */ data?: Record<string, unknown>; /** Only where this holds, in the same batch. */ on?: Sql }
 /** Never to oneself, unless `who` is given; never where one of the two blocked or `to` muted the other. Their open pages are told by themselves, once the question

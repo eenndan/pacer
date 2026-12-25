@@ -5,7 +5,7 @@ import type { Collection, Dump, Kept } from '../src/community/store'
 import * as own from '../src/community/store'
 import { SocialError } from '../src/social/contracts'
 import { BATCH, BATCH_BYTES, RECORD_MOST, isKept, type KeptRecord } from '../../server/src/keeps'
-import { onWho, who } from './who'
+import { onWho, who } from './seen'
 import { ask } from './wire'
 
 export { newId } from '../src/community/store'

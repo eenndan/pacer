@@ -4,9 +4,11 @@ import { ms, sessionOf, traceHolds } from '../../../../web/src/social/checks'
 import { CAPTION_MAX, CONDITIONS, KEY_RE, VEHICLE_CLASSES, VISIBILITIES, type LapPost, type LapTrace, type ShareDraft } from '../../../../web/src/social/contracts'
 import { checkLap } from '../../../../web/src/social/lapCheck'
 import { plain } from '../../../../web/src/social/maths'
+import { astray } from '../../../../web/src/social/layouts'
 import { changed } from '../../../../web/src/social/setup'
 import { keepClock } from '../../clocks'
 import { lost, need, no, type Ctx } from '../../ctx'
+import { trackOf, type TrackRow } from '../../dress'
 import { limit } from '../../limit'
 import { tell } from '../../live'
 import { used } from '../../media'
@@ -58,7 +60,11 @@ export async function share(c: Ctx, draft: ShareDraft): Promise<LapPost> {
   need(c)
   const { lap, session, setup, key, track, caption, video, demo } = checked(c, draft), was = key ? await made(c, key) : null
   if (was) return was
-  if (track.id !== undefined && !(await c.one(sql`SELECT 1 FROM tracks WHERE id = ${track.id}`))) throw lost('That track')
+  const known = await c.one<TrackRow>(sql`SELECT * FROM tracks WHERE ${track.id === undefined ? sql`name_key = ${plain(track.name)}` : sql`id = ${track.id}`}`)
+  if (track.id !== undefined && !known) throw lost('That track')
+  // A lap stands among those of its track: it has to be one of it, as far apart as two GPS may draw one circuit (layouts.ts, by sameTrack.ts).
+  const way = known && astray(trackOf(known), lap.trace)
+  if (way) throw no(way === 'turned' ? `This lap goes round ${known.name} the other way: it needs a track of its own.` : track.id === undefined ? `There is another track called ${known.name}. Give this one its own name.` : `This lap was not driven on ${known.name}.`)
   await limit(c, 'share', 200, 36e5)
   const id = `u-${crypto.randomUUID()}`, tele = lap.telemetry ? await putTelemetry(c, id, lap.telemetry) : null, named = await names(c, caption)
   // The demo is nobody's lap: it is shared with nobody (WEB-310).

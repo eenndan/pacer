@@ -6,7 +6,7 @@ import { SocialError } from '../src/social/contracts'
 import type { Reader, Scope, Seen } from '../src/community/reader'
 import { onKept } from '../src/community/store'
 import { onGone } from '../src/social/gone'
-import { onWho } from './who'
+import { onWho } from './seen'
 import { ask, onAsked } from './wire'
 
 export type { Reader, Scope, Seen }

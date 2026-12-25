@@ -5,7 +5,7 @@ import type { LapPost, User } from '../social/contracts'
 /** Somebody out of a lap file (lapFile.ts `driverOf` makes the id): what is written here never reaches them by itself. */
 export const byFile = (u: { id: string }): boolean => u.id.startsWith('f:')
 /** A lap of the sample: nobody drove it. */
-export const invented = (p: Pick<LapPost, 'mine' | 'source'>): boolean => !import.meta.env.VITE_ONLINE && !p.mine && !p.source
+export const invented = (p: Pick<LapPost, 'mine' | 'source'>): boolean => !p.mine && !p.source
 /** `Dan`, `Dan and Mia`, `Dan, Mia and Carl`. */
 export const and = (names: readonly string[]): string => (names.length < 2 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 /** The friends whose laps these are, each once. */

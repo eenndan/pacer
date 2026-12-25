@@ -48,7 +48,7 @@ function Body({ what, from, close }: { what: Attach; from: HTMLElement; close: (
     <div class="sd">
       {of ? <CompareCard of={of} look="row" onOpen={() => {}} /> : <div class="k-skel sd-wait" />}
       {first ? row(first) : null}
-      <h3 class="k-meta sd-h">{import.meta.env.VITE_ONLINE ? 'Drivers' : 'Sample drivers'}</h3>
+      <h3 class="k-meta sd-h">Sample drivers</h3>
       <ul class="sd-people" aria-label="Send to">
         {people.map((u) => (
           <li key={u.id}><button type="button" disabled={busy !== null} onClick={() => void sendTo(u)} aria-label={sent.has(u.id) ? `Sent to ${u.name}` : `Send to ${u.name}`}>

@@ -1,0 +1,54 @@
+// What was read last, for when there is no line (SRV-11): the answers of Home, of laps and of people, in this browser, for the one person who is signed in.
+// Read only when the server cannot be reached. Gone when somebody else signs in, when they sign out, and what they may see no more with it.
+import { onGone, spared, type Gone } from '../src/social/gone'
+import { shelf, type Row } from './db'
+
+/** Messages are not among them: a device is lent more easily than a password. */
+const KEPT = /^(social\/(feed|post|telemetry|track|tracks|trackPages|trackLaps|records|recordBook|standing|lapClocks|regulars|leaderboard|me|user|userLaps|myLaps|comments|saved|privacy|rivals|goals)|community\/analyses\/(analysis|analyses)|more\/(circle|reader)\/\w+)$/
+const MOST = 160, OLD_MS = 7 * 864e5, BIG = 1.5e6
+interface Answer extends Row { at: number; v: unknown; who: string }
+
+const WHO = 'pacer.online.who'
+const read = (): string => { try { return localStorage.getItem(WHO) ?? '' } catch { return '' } }
+/** The id of who is signed in, as last heard; '' for nobody. */
+export const who = (): string => read()
+const turned = new Set<(id: string, was: string) => void>()
+export const onWho = (f: (id: string, was: string) => void): void => void turned.add(f)
+export function setWho(id: string): void {
+  const was = read()
+  if (was === id) return
+  try { if (id) localStorage.setItem(WHO, id); else localStorage.removeItem(WHO) } catch { /* storage off: then nothing is kept either */ }
+  void clear()
+  for (const f of turned) f(id, was)
+}
+addEventListener('storage', (e) => { if (e.key === WHO) for (const f of turned) f(e.newValue ?? '', e.oldValue ?? '') })
+
+export const clear = (): Promise<unknown> => shelf('answers', (s) => s.clear(), true).catch(() => {})
+export const keeps = (path: string): boolean => KEPT.test(path)
+let n = 0
+export async function keep(path: string, body: string, v: unknown, by: string): Promise<void> {
+  if (by !== who() || JSON.stringify(v).length > BIG) return
+  await shelf('answers', (s) => s.put({ id: `${path} ${body}`, at: Date.now(), v, who: by } satisfies Answer), true).catch(() => {})
+  if (++n % 40 === 0) await tidy().catch(() => {})
+}
+export async function last(path: string, body: string): Promise<{ v: unknown } | null> {
+  const a = keeps(path) ? await shelf<Answer | undefined>('answers', (s) => s.get(`${path} ${body}`)).catch(() => undefined) : undefined
+  return a && a.who === who() && Date.now() - a.at < OLD_MS ? { v: a.v } : null
+}
+async function tidy(): Promise<void> {
+  const all = (await shelf<Answer[]>('answers', (s) => s.getAll())).sort((a, b) => b.at - a.at), go = all.filter((a, i) => i >= MOST || Date.now() - a.at > OLD_MS)
+  if (go.length) await shelf('answers', (s) => { for (const a of go) s.delete(a.id) }, true)
+}
+/** What a reader may see no more is not kept for them either. */
+async function forget(gone: Gone): Promise<void> {
+  const all = await shelf<Answer[]>('answers', (s) => s.getAll())
+  await shelf('answers', (s) => {
+    for (const a of all) {
+      const [path = '', body = ''] = a.id.split(' '), of = /^social\/(post|telemetry|comments)$/.test(path) ? (JSON.parse(body || '{}') as { 0?: string })[0] : undefined
+      const v = of && gone({ id: of }) ? undefined : spared(a.v, gone)
+      if (v === undefined && a.v !== undefined) s.delete(a.id)
+      else if (v !== a.v) s.put({ ...a, v })
+    }
+  }, true)
+}
+onGone((gone) => void forget(gone).catch(() => {}))

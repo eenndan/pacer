@@ -1,6 +1,5 @@
 // Stands in for src/social/inOut.ts in the online build: laps and their files are the server's (`importPost`, `remove`). Here is only what a page asks of a file.
 import type { LapPost, SharedLap } from '../src/social/contracts'
-import { sweepTalks } from '../src/talk/keep'
 import { api } from './api'
 import { lapsOf, reader } from './reader'
 
@@ -11,5 +10,5 @@ export async function known(_: unknown, lap: SharedLap): Promise<LapPost | null>
   const same = like.filter((p) => whole.get(p.id)?.trace.t.join() === lap.trace.t.join()), it = same.find((p) => p.author.id === r.id) ?? same[0]
   return it ? api.post(it.id) : null
 }
-/** Of what a closed page left in this browser there is only what was recorded and never sent. */
-export async function sweep(): Promise<number> { await sweepTalks().catch((e: unknown) => console.warn('[talk]', e)); return 0 }
+/** What a closed page left in this browser: files of no lap and talks never sent. It leaves alone what is still on its way up (send.ts). */
+export { sweep } from '../src/social/inOut'

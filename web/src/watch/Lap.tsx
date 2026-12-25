@@ -170,7 +170,7 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
         <div class="w-facts">
           {now ? <Said post={post} tick={tick} along={along} on={props.said && !props.talking} onOpen={props.onTalk} /> : null}
           {begin && !props.talking ? <Begun key={String(now)} tick={tick} t={lap.t} begin={begin} says={begin.says} onStart={() => seek(0)} /> : null}
-          <p class="w-name"><a href={to.user(post.author.handle)}>{post.author.name}</a>{post.mine || post.source || (import.meta.env.VITE_ONLINE && !post.demo) ? null : <span class="w-tag">{post.demo ? 'Demo' : 'Sample'}</span>}</p>
+          <p class="w-name"><a href={to.user(post.author.handle)}>{post.author.name}</a>{post.mine || post.source ? null : <span class="w-tag">{post.demo ? 'Demo' : 'Sample'}</span>}</p>
           <p class="w-time"><a href={to.lap(post.id)}><LapTime s={post.lapTimeS} size="l" /></a>{record ? <RankChip rank="record" /> : post.honour?.kind === 'best' && post.honour.stands ? <RankChip rank="pb" /> : null}</p>
           <p class="w-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass}{media?.state === 'preparing' ? <span class="w-making"> · {preparing(fraction)}</span> : null}</p>
           {post.caption ? <p class={full ? 'w-cap full' : 'w-cap'} onClick={(e) => { if (!(e.target as Element).closest('a')) unfold(!full) }}><Words text={post.caption} mentions={post.mentions} /></p> : null}

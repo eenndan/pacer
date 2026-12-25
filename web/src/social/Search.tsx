@@ -44,7 +44,7 @@ const Line = ({ of }: { of: Track }) => <span class="sch-pic"><TrackPic track={o
 
 function People() {
   const who = useAsync(suggested, [], 'still')
-  return !who.data ? <Skeleton h={236} radius={18} /> : who.data.length ? <section aria-labelledby="sch-who"><h2 id="sch-who">Suggested for you {import.meta.env.VITE_ONLINE ? null : <span class="k-chip tag">Sample drivers</span>}</h2><ul class="dcs">{who.data.slice(0, 12).map((s) => <DriverCard key={s.profile.user.id} of={s} />)}</ul></section> : null
+  return !who.data ? <Skeleton h={236} radius={18} /> : who.data.length ? <section aria-labelledby="sch-who"><h2 id="sch-who">Suggested for you <span class="k-chip tag">Sample drivers</span></h2><ul class="dcs">{who.data.slice(0, 12).map((s) => <DriverCard key={s.profile.user.id} of={s} />)}</ul></section> : null
 }
 function Before() {
   const old = useLive(() => recent.list().then((all) => all.sort((a, b) => b.at - a.at)), [], ['~recent'])
