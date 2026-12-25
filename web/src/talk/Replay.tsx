@@ -4,7 +4,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { Pair } from '../analyses/usePair'
 import { useSides } from '../analyses/useSides'
 import ComparePlayer from '../compare/ComparePlayer'
-import type { CompareEngine } from '../compare/types'
+import { nameOf } from '../compare/names'
+import { stretchLevel } from '../compare/say'
+import { type CompareEngine, partLevel } from '../compare/types'
 import { Icon } from '../kit/Icon'
 import { atFraction } from '../social/maths'
 import { clockOf, drawnAt, inkAt, momentAt, type Moment, type Talk } from './clock'
@@ -131,12 +133,14 @@ export function Replay(props: { pair: Pair; talk: Talk; /** Null: it is not in t
   const [narrow, tight] = useState(false)
   useLayoutEffect(() => tight((stage.current?.clientWidth ?? 999) < 480), [])
   const view = now.look.view === 'side' || now.look.view === 'stack' ? (phone.matches || narrow ? 'stack' : 'side') : now.look.view
-  const corner = now.span[1] - now.span[0] < 0.999 ? cmp.corners.find((c) => c.apex >= now.span[0] && c.apex <= now.span[1]) : undefined
+  const inside = now.span[1] - now.span[0] < 0.999 ? cmp.corners.filter((c) => c.apex >= now.span[0] && c.apex <= now.span[1]) : [], corner = inside[0]
+  // One corner in the stretch: what is said is the corner's own time, as in the notes and the table; the stretch begins before it, at the brakes (WEB-306).
+  const part = inside.length === 1 ? cmp.parts[corner!.part]! : null
   const chips = [corner ? `C${corner.n}` : '', now.rate < 1 ? (now.rate === 0.5 ? '½×' : now.rate === 0.25 ? '¼×' : `${now.rate}×`) : ''].filter(Boolean)
   return (
-    <div class="tk" data-theme="dark" role="group" aria-label={`${pair.b.author.name} and ${pair.a.author.name}, talked over`}>
+    <div class="tk" data-theme="dark" role="group" aria-label={`${nameOf(pair.b)} and ${nameOf(pair.a)}, talked over`}>
       <div ref={stage} class="tk-stage an-live">
-        <ComparePlayer a={sides[0]} b={sides[1]} sync={sync} onPlace={(f) => { moved(f); props.onPlace?.(f) }} focus={1} chrome="bare" view={view} look={now.look} lock={now.lock} rate={now.rate} window={now.span} loop show={ink} />
+        <ComparePlayer a={sides[0]} b={sides[1]} sync={sync} onPlace={(f) => { moved(f); props.onPlace?.(f) }} focus={1} chrome="bare" view={view} look={now.look} lock={now.lock} rate={now.rate} window={now.span} loop show={ink} part={part && { name: part.name, d: (part.ms[1]! - part.ms[0]!) / 1000 }} levelHere={part ? partLevel(part) : stretchLevel(cmp, now.span, 0, 1)} />
         <button type="button" class="tk-cover" tabIndex={-1} aria-hidden="true" onClick={toggle}>{begun ? null : <span><Icon name="play" size={28} fill />{talk.sound && !silent ? 'Play the talk' : 'Play'}</span>}</button>
         {chips.length ? <span class="tk-now">{chips.map((c) => <b key={c}>{c}</b>)}</span> : null}
       </div>

@@ -374,3 +374,22 @@ By the poorest clock nothing is told together: what would be shown is mostly cha
 ### 9.4 Laps without a film (WEB-290)
 
 They are driven on the track (`compare/drive.ts` makes it, `driveDraw.ts` paints it, on the page and in a clip). At the line the whole lap is shown; in motion a camera goes along: 36 m from top to foot where the lap is slowest, 95 where it is quickest, smoothed. The second kart is where its own clock says, so the metres between the two are the gap. What the camera shows is a function of the reference's place alone while something is drawn, and it is drawn within a 16:9, so a drawing lies on the same metres on every screen (`compare/check.ts` holds both).
+
+### 9.5 A pass that is not the usual one (WEB-306)
+
+**The question.** Two best laps are level in C5, and one of the drivers loses 0.6 s there on nearly every other lap. "Level" is true of the two laps and tells the driver nothing. When may one pass be called unlike the driver's others?
+
+**The rule** (`habit.ts` `unusual`): three further laps or more; three quarters of them off the same way by more than GPS can tell; and the middle of them off by at least twice that. The noise of the pass itself is in every one of the differences, so counting alone does not do: with the middle held to once the limit, up to 2.7 % of laps driven exactly alike got a line.
+
+**Measured** on synthetic truth (`npm run check -- truth`; 3 tracks, 10 seeds, five receivers; against 3 and 5 other laps, of the same recording and of other days). A check is one lap with all its 6 to 8 corners:
+
+| clock | laps driven as all the others, with a line | a corner made 0.6 s quicker once, found | told within (95 of 100) |
+|---|---|---|---|
+| 0 | 1 of 4,013 (0.02 %) | 100 % | 81 ms |
+| 1 | 0 of 2,683 | 97 % | 125 ms |
+| 2 | 1 of 2,034 (0.05 %) | 75 % | 180 ms |
+| 3 | 7 of 1,797 (0.39 %) | 27 % | 445 ms |
+
+Of the synthetic drivers' own passes, which differ by some 0.05 s from lap to lap, 5 of 61,391 got a line, none the wrong way.
+
+**Not covered.** Synthetic noise and drivers; no real recording was tried. A driver who sends only their best laps has only those counted, so the line gives the number of laps. It says nothing of why, nor what the next lap will do (refused §3, §8).

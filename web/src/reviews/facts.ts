@@ -4,7 +4,7 @@ import { BRAKE_M, type CornerRow } from '../social/learn'
 
 export interface Fact { text: string; tone: 'loss' | 'gain' | 'even' }
 export function factsIn(r: CornerRow): Fact[] {
-  const out: Fact[] = [{ text: Math.abs(r.dMs) < r.levelMs ? 'Level' : `${r.dMs > 0 ? '+' : '−'}${(Math.abs(r.dMs) / 1000).toFixed(2)} s`, tone: Math.abs(r.dMs) < r.levelMs ? 'even' : r.dMs > 0 ? 'loss' : 'gain' }]
+  const out: Fact[] = [{ text: Math.abs(r.dMs) < r.levelMs ? 'Level' : `${r.dMs > 0 ? '+' : '−'}${(Math.round(Math.abs(r.dMs) / 10) / 100).toFixed(2)} s`, tone: Math.abs(r.dMs) < r.levelMs ? 'even' : r.dMs > 0 ? 'loss' : 'gain' }]
   const { a, b } = r
   if (a.brakeM !== null && b.brakeM !== null && Math.abs(a.brakeM - b.brakeM) >= BRAKE_M) out.push({ text: `Brakes ${Math.round(Math.abs(a.brakeM - b.brakeM) * U.m)} ${U.dist} ${a.brakeM > b.brakeM ? 'earlier' : 'later'}`, tone: 'even' })
   for (const [k, where] of [['min', 'at the slowest point'], ['exit', 'on the way out']] as const) {

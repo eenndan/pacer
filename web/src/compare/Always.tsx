@@ -1,5 +1,6 @@
-// Under a corner in full (WEB-284): how the other driver goes through it on every lap they share here, and how the quicker drivers do, one lap each.
-// A chunk of its own; the figures: passes.ts, habit.ts.
+// Under a corner in full (WEB-284, WEB-306), and in a sheet of its own: how both drivers go through it on every lap there is of them here, and how the
+// quicker drivers do, one lap each.
+// In the chunk of Usual.tsx; the figures: passes.ts, habit.ts.
 import { useState } from 'preact/hooks'
 import { U, kmh } from '../app/format'
 import { useLive } from '../community/use'
@@ -7,19 +8,17 @@ import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { to } from '../social/routes'
 import { type Pass, type Table, DRIVERS_MOST, LAPS_MOST, passOf, quickerLaps, theirLaps } from './passes'
-import { AGREE, byMin, spreadOf, tally } from './habit'
+import { AGREE, byMin, spreadOf, tally, unusual, unusualSays } from './habit'
 import { compareHref } from './href'
 import { nameOf } from './names'
 import { type Slot, type Studio, useStudio } from './store'
 import { type CornerCard, LEVEL_MS } from './types'
 import './Always.css'
 
-/** Whose passes are shown, and beside whose: of the reference and the lap in focus the one that is not mine; of two strangers the quicker. */
-function who(slots: readonly Slot[], focus: number): { them: number; base: number | null } | null {
-  const [a, b] = [slots[0]!, slots[focus]!]
-  if (a.post.mine && b.post.mine) return null
-  const them = a.post.mine ? focus : b.post.mine || a.post.lapTimeS <= b.post.lapTimeS ? 0 : focus, base = them ? 0 : focus
-  return { them, base: base === them || slots[base]!.post.author.id === slots[them]!.post.author.id ? null : base }
+/** Whose passes are shown, each beside the other's lap: both drivers', the reference first; of two laps of one driver theirs once. */
+function whose(slots: readonly Slot[], focus: number): { them: number; base: number | null }[] {
+  const one = !focus || slots[0]!.post.author.id === slots[focus]!.post.author.id || (slots[0]!.post.mine && slots[focus]!.post.mine)
+  return one ? [{ them: focus, base: null }] : [{ them: 0, base: focus }, { them: focus, base: 0 }]
 }
 /** Whose quicker drivers are looked for: my lap, where its class and conditions are known; with none of mine here, the slower of the two. */
 function ahead(slots: readonly Slot[], focus: number): number | null {
@@ -73,11 +72,12 @@ function Theirs(props: { t: Table; st: Studio; c: CornerCard; them: number; base
   const { t, c, them, base } = props, d = useLive(() => theirLaps(t, them, base ?? them), [t.answer, them, base]).data
   const on = passOf(t, them, c), own = base === null ? null : passOf(t, base, c)
   if (!d || !on) return null
-  const post = t.slots[them]!.post, name = nameOf(post), passes = [on, ...d.at(c, t.answer.parts[c.part]!)], n = passes.length, than = base === null ? '' : nameOf(t.slots[base]!.post), says = own && tally(passes, own), s = spreadOf(passes)
+  const post = t.slots[them]!.post, name = nameOf(post), passes = [on, ...d.at(c, t.answer.parts[c.part]!)], n = passes.length, than = base === null ? '' : nameOf(t.slots[base]!.post), says = own && tally(passes, own), s = spreadOf(passes), odd = unusual(on, passes.slice(1))
   return (
     <section class="hb-part" aria-label={`${name}'s laps in C${c.n}`}>
       <header><Avatar user={post.author} size={28} /><h3>{name}</h3><span class="k-meta">{n === 1 ? '1 lap here' : d.there > LAPS_MOST ? `${n} quickest of ${d.there} laps` : `${n} laps here`}</span></header>
       {n === 1 ? <p class="hb-one">One pass: no telling whether it is a habit.</p> : <>
+        {odd ? <p class="hb-odd">{unusualSays(name, odd)}.</p> : null}
         <Traces st={props.st} c={c} passes={passes} on={on} ink={them} base={own} baseInk={base ?? 0} />
         <Strip passes={passes} on={on} ink={them} base={own} baseInk={base ?? 0} baseName={than} />
         {says ? <><Count n={says.faster} of={n}>{`faster than ${than === 'You' ? 'you' : than} at the slowest point`}</Count><Count n={says.quicker} of={n}>quicker through the corner</Count></> : null}
@@ -114,9 +114,9 @@ function Quicker(props: { t: Table; c: CornerCard; i: number }) {
   )
 }
 
-export default function Always(props: { st: Studio; corner: CornerCard }) {
-  const { st, corner: c } = props, slots = useStudio(st, (s) => s.slots), answer = useStudio(st, (s) => s.answer)!, outline = useStudio(st, (s) => s.outline), focus = useStudio(st, (s) => s.focus)
-  if (answer.laps.length !== slots.length || slots.some((x) => !x.tele)) return null
-  const t = { slots, answer, outline }, w = who(slots, focus), i = ahead(slots, focus)
-  return <div class="hb">{w ? <Theirs t={t} st={st} c={c} them={w.them} base={w.base} /> : null}{i === null ? null : <Quicker t={t} c={c} i={i} />}</div>
+export default function Always(props: { st: Studio; corner: CornerCard; /** Its title is another's: a sheet's. */ bare?: boolean }) {
+  const { st, corner: c } = props, slots = useStudio(st, (s) => s.slots), answer = useStudio(st, (s) => s.answer), outline = useStudio(st, (s) => s.outline), focus = useStudio(st, (s) => s.focus)
+  if (!answer || answer.laps.length !== slots.length || slots.some((x) => !x.tele)) return null
+  const t = { slots, answer, outline }, i = ahead(slots, focus)
+  return <div class="hb">{props.bare ? null : <h3 class="hb-top">Every lap through C{c.n}</h3>}{whose(slots, focus).map((w) => <Theirs key={slots[w.them]!.key} t={t} st={st} c={c} them={w.them} base={w.base} />)}{i === null ? null : <Quicker t={t} c={c} i={i} />}</div>
 }
