@@ -12,7 +12,6 @@ import { openSheet } from '../kit/Sheet'
 import { TrackArt } from '../kit/TrackArt'
 import { usePoster } from '../world/WorldPoster'
 import type { Ratio } from '../world/poster'
-import { api } from './api'
 import type { LapPost } from './contracts'
 import { patchFeed } from './kept'
 import { to } from './routes'
@@ -37,7 +36,7 @@ export function Pic(props: { post: LapPost; ratio?: Ratio; run?: boolean }) {
   return url ? <Poster url={url} /> : <LapArt post={post} run={props.run} />
 }
 /** The way to its video, asked for when it is about to play. */
-export const filmOf = (p: LapPost) => (p.media?.state === 'ready' ? () => api.post(p.id).then((q) => q.media?.video?.url ?? null) : undefined)
+export const filmOf = (p: LapPost) => (p.media?.state === 'ready' ? () => import('../watch/begin').then((m) => m.filmOf(p)) : undefined)
 const record = (p: LapPost) => p.honour?.kind === 'record' && p.honour.stands
 const best = (p: LapPost) => p.honour?.kind === 'best' && p.honour.stands
 export const openOf = (p: LapPost): string => (p.session ? to.session(p.id) : to.lap(p.id))

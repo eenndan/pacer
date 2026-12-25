@@ -16,9 +16,11 @@ import { lossesOf, partSays } from './say'
 import type { Slot } from './store'
 import { aheadOf, fits, fromPost, librarySlots, outlineFor, slotOf, telemetryFor } from './storeLaps'
 import type { CompareAnswer } from './types'
+import { sinceAt } from './cardSay'
 import { partLevel } from './types'
 
-export interface Since { x: Slot; at: number; n: number; /** Seconds, above 0: slower than then; null: not known, and `why`. */ s: number | null; level: number; why: string }
+export interface Since { x: Slot; at: number; n: number; /** Seconds, above 0: slower than then; null: not known, and `why`. */ s: number | null; level: number; why: string;
+  /** That lap less the other driver's there, and under what the two are level; null: not known. */ left: number | null; leftLevel: number }
 export interface Shown {
   c: Corner; vs: Slot | null; own: Slot | null
   /** The corner as the other lap has it now. */
@@ -54,18 +56,20 @@ async function pairOf(cs: Corner[], mine: Mine[]): Promise<Shown[]> {
   // (WEB-307). A minute apart they are two cameras of one. Where nothing says when that was: after the corners were picked.
   const since = (c: Corner): number => (was ? was.at + 60_000 : c.at), next = mine.find((m) => m.x.key !== o && (!token || m.token !== token) && cs.some((c) => m.at > since(c)) && fits(vs, m.x) === null)
   const slots = [vs, own, ...(next ? [next.x] : [])], [laps, outline] = await Promise.all([Promise.all(slots.map(telemetryFor)), outlineFor(slots)])
-  const a = await askCompare({ laps, ref: 0, outline }), names = [vs.post.mine ? 'Your other lap' : nameOf(vs.post), 'You'], lost = lossesOf(a, 1), later = next ? lossesOf(a, 2, 1) : null
+  const a = await askCompare({ laps, ref: 0, outline }), names = [vs.post.mine ? 'Your other lap' : nameOf(vs.post), 'You'], lost = lossesOf(a, 1), two = next && !outline.length ? await askCompare({ laps: laps.slice(1), ref: 0, outline }) : null, later = two ? lossesOf(two, 1) : next ? lossesOf(a, 2, 1) : null, now = next ? lossesOf(a, 2) : null
   const wetThen = was?.wet ?? (own.local ? null : own.post.conditions.toLowerCase()), other = next?.wet && wetThen && next.wet !== wetThen ? `It was ${wetThen} then and ${next.wet} now.` : ''
   return cs.map((c) => {
     const k = cornerOf(a, c)
     if (!k) return bare(c, "This corner isn't found on these laps any more.")
     // By equal distance and not by place, a corner's figure may be of its moved edges alone (WEB-320).
     if (!a.laps[0]!.real || !a.laps[1]!.real) return bare(c, UNMATCHED)
-    const p = a.parts[k.part]!, ms = p.ms[1]! - p.ms[0]!, blind = lost.blind.some((r) => r.part === k.part), hidden = later?.blind.some((r) => r.part === k.part)
+    const p = a.parts[k.part]!, ms = p.ms[1]! - p.ms[0]!, blind = lost.blind.some((r) => r.part === k.part), blindNow = now?.blind.some((r) => r.part === k.part)
+    const at = next ? sinceAt(a, k, two, a.laps[1]!.warp) : null
+    const hidden = later?.blind.some((r) => r.part === at?.part), lies = !!at && a.laps[2]!.real
     return { c, vs, own, n: k.n, turn: `${k.left ? 'Left' : 'Right'} ${Math.round(Math.abs(k.turnDeg))}°`, from: k.enter, to: k.exit, s: blind ? null : ms / 1000, level: partLevel(p, 0, 1) / 1000,
       // The figure stands above it: what is left is what was measured with it.
       says: blind ? 'No GPS here on one of the laps.' : partSays(a, k.part, { names, focus: 1 }).split('. ').slice(1).join('. '),
-      next: next && next.at > since(c) ? { x: next.x, at: next.at, n: k.n, level: partLevel(p, 1, 2) / 1000, s: hidden || other || !a.laps[2]!.real ? null : (p.ms[2]! - p.ms[1]!) / 1000, why: other || (hidden ? 'No GPS here on one of the laps.' : a.laps[2]!.real ? '' : UNMATCHED) } : null }
+      next: next && next.at > since(c) ? { x: next.x, at: next.at, n: k.n, level: at?.level ?? 0, s: hidden || other || !lies ? null : at.s, left: blindNow || !lies ? null : at.left, leftLevel: at?.leftLevel ?? 0, why: other || (hidden ? 'No GPS here on one of the laps.' : lies ? '' : UNMATCHED) } : null }
   })
 }
 /** By the rules and in the words of the focus list on that recording's own page. */

@@ -154,7 +154,8 @@ function Plain(props: { slot: Slot; tele: LapTelemetry; outline: Track['outline'
     setReady(base)
     pump()
   }
-  useEffect(() => { if (length && mode === 'mark') { if (here || marks.length) goTo(spot); else seek(0) } }, [length, mode, !!known])
+  // Before the slider can be used, not a moment after: a drag made in between was thrown back to the start (WEB-343).
+  useLayoutEffect(() => { if (length && mode === 'mark') { if (here || marks.length) goTo(spot); else seek(0) } }, [length, mode, !!known])
   useEffect(() => {
     const v = vb.current
     if (!v || mode !== 'mark') return

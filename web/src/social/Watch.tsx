@@ -9,6 +9,7 @@ import { lapTime } from '../app/format'
 import { Empty } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
+import { atRest, ready } from '../watch/begin'
 import { type Around, loadAround, rowsOf, forYou } from '../watch/around'
 import { type Ctl, type ItemProps, LapItem } from '../watch/Lap'
 import { usePrefs } from '../watch/prefs'
@@ -69,10 +70,13 @@ export default function Watch(props: { id: string | null }) {
     say(null)
     try {
       const first = !k.items.length && props.id && scope === 'everyone' ? await standing(() => api.post(props.id!)).catch(() => { toast("That lap isn't here any more"); return null }) : null
-      if (first && live.current) { k.items = [first]; again() }
+      if (first && live.current) { await ready([first], again).catch(() => {}); k.items = [first]; again() }
       const p = await standing(() => k.load(k.next)), seen = new Set(k.items.map((q) => q.id))
       if (!live.current) return
-      k.items = [...k.items, ...p.items.filter((q) => !seen.has(q.id))]
+      const come = p.items.filter((q) => !seen.has(q.id))
+      await ready(come, again).catch(() => {})   // each begins at its action (WEB-329)
+      if (!live.current) return
+      k.items = [...k.items, ...come]
       k.next = p.next
       k.done = p.next === null
       again()
@@ -92,6 +96,7 @@ export default function Watch(props: { id: string | null }) {
     take(f)
   }
 
+  useEffect(() => atRest(settled), [settled])
   // At rest on one: its address, what the reader has to do with it, and the film of the one ahead.
   useEffect(() => {
     if (!settled || !row) return
@@ -247,7 +252,7 @@ export default function Watch(props: { id: string | null }) {
     const ranged = el.matches('input[type=range]')
     const does: Record<string, () => void> = {
       Escape: back, ArrowDown: () => go(i + 1), PageDown: () => go(i + 1), j: () => go(i + 1), ArrowUp: () => go(i - 1), PageUp: () => go(i - 1), k: () => go(i - 1),
-      l: () => ctl.current?.like?.(), c: () => { if (post) setTalk(!talk) }, v: () => ctl.current?.compare(), m: listen, h: () => put({ hud: !prefs.hud }), f: () => put({ fit: !prefs.fit }),
+      l: () => ctl.current?.like?.(), c: () => { if (post) setTalk(!talk) }, v: () => ctl.current?.compare(), m: listen, h: () => put({ hud: !prefs.hud }), f: () => put({ fit: !prefs.fit }), 0: () => ctl.current?.seek(0),
       ...(ranged ? {} : { ArrowLeft: () => step(-0.02), ArrowRight: () => step(0.02) }), ...(el.closest('button, a') ? {} : { ' ': toggle }),
     }
     const act = does[e.key.length === 1 ? e.key.toLowerCase() : e.key]
@@ -279,8 +284,9 @@ export default function Watch(props: { id: string | null }) {
         <i style={{ height: `${100 * (n + 1)}%` }} aria-hidden="true" />
         {slots.map((j) => {
           const r = rows[j]
+          // Not the same element once there are laps: moved down, it took the scroll along, and a link to a lap showed the one after it (WEB-329).
           if (!r) return (
-            <div key="end" class="w-item w-end" style={{ top: `${100 * j}%` }} inert={j !== i} aria-busy={!k.done && !error}>
+            <div key={n ? 'end' : 'wait'} class="w-item w-end" style={{ top: `${100 * j}%` }} inert={j !== i} aria-busy={!k.done && !error}>
               {error ? <Empty icon="warning-circle" title="These laps didn't load" line={error} action={{ label: 'Try again', onClick: () => void load() }} />
                 : !k.done ? <span class="k-skel w-load" aria-label="Loading laps" />
                   : n ? <Empty title="You're all caught up" action={{ label: 'Back to the first', onClick: () => { settle(true); setI(0) } }} />

@@ -35,7 +35,7 @@ function item(tag: 'a' | 'button', icon: IconName, text: string, href: string, c
 const link = (icon: IconName, text: string, href: string, cls = '') => item('a', icon, text, href, cls) as HTMLAnchorElement
 const button = (icon: IconName, text: string, cls: string, on: (b: HTMLElement) => void) => { const b = item('button', icon, text, '', cls); b.onclick = () => on(b); return b }
 const lost = (e: unknown) => { console.error(e); void import('../kit/toast').then((m) => m.toast("That didn't load. Try again.", { bad: true }), () => {}) }
-const create = () => button('plus-square', 'Create', 'create', () => void import('./Create').then((m) => m.openCreate(), lost))
+const create = (word: string) => button('plus-square', word, 'create', () => void import('./Create').then((m) => m.openCreate(), lost))
 const more = () => button('list', 'More', 'more', () => void import('./Create').then((m) => m.openMore(), lost))
 const activityLink = () => link('bell', 'Activity', '#/activity', 'activity')
 const messagesLink = () => link('chat-circle', 'Messages', '#/messages', 'messages')
@@ -65,12 +65,12 @@ const home = link('house', 'Home', '#/'), watch = link('film-slate', 'Watch', '#
 const activity = activityLink(), messages = messagesLink(), me = link('user-circle', 'Me', '#/me', 'me')
 /** The open recording, while there is one: the way back to it. */
 const analyse = link('gauge', 'Recording', '#/analyse', 'analyse'), rest = more()
-nav.append(brand(), home, watch, compare, explore, activity, messages, create(), me, analyse, rest)
+nav.append(brand(), home, watch, compare, explore, activity, messages, create('Create'), me, analyse, rest)
 
 const top = document.createElement('header')
 top.id = 'topbar'
 const topMore = more()
-top.append(create(), brand(), activityLink(), messagesLink(), topMore)
+top.append(create('Add video'), brand(), activityLink(), messagesLink(), topMore)
 
 // What is done with the open recording stands in its own header line (App.tsx): sharing, and its track's page.
 const acts = document.createElement('span')

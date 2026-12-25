@@ -9,7 +9,7 @@ const VIEWS: readonly View[] = ['side', 'stack', 'wipe', 'ghost', 'pip'], SHOWS:
 export function hrefOf(st: Studio): string {
   const { s } = st, p = new URLSearchParams(), part = st.partName(), usual = s.slots.findIndex((x, i) => i > 0 && x.post.mine)
   if (part) p.set('p', part)
-  if (st.at > 0.0005) p.set('at', st.at.toFixed(4))
+  if (st.at > 0.0005 && !st.held) p.set('at', st.at.toFixed(4))
   if (s.focus > 0 && s.focus !== (usual > 0 ? usual : 1)) p.set('f', String(s.focus))
   if (!part && s.window !== WHOLE && s.window[1] - s.window[0] < 0.999) p.set('w', s.window.map((x) => x.toFixed(3)).join('-'))
   if (s.sync === 'moment') p.set('sync', 'moment')
@@ -17,6 +17,7 @@ export function hrefOf(st: Studio): string {
   if (!s.loop && !s.race) p.set('loop', '0')
   if (s.race) p.set('race', '1')
   if (s.view) p.set('v', s.view)
+  if (st.chose) p.set('by', s.by)
   if (s.shows) p.set('m', s.shows)
   if (s.axis === 's') p.set('x', 's')
   p.set('ch', s.channels.join('.'))
@@ -30,6 +31,8 @@ export function restore(st: Studio, p: URLSearchParams): void {
   const span = !part && w?.length === 2 && w.every(Number.isFinite) ? held([w[0]!, w[1]!]) : null
   st.set({ sync: race || p.get('sync') === 'moment' ? 'moment' : 'place', race, loop: !race && p.get('loop') !== '0', shows: SHOWS.find((v) => v === p.get('m')) ?? null, ...(span ? { window: span, stretch: span } : {}),
     ...(ch.length ? { channels: ch } : {}), ...(p.has('ch') ? { axis: p.get('x') === 's' ? 's' as const : 'm' as const } : {}), ...(RATES.includes(r) ? { rate: r } : {}), ...(view ? { view } : {}) })
+  const by = p.get('by')
+  if (by === 'lap' || by === 'usual') { st.chose = true; st.set({ by }) }
   if (at > 0) st.moveTo(at > 1 ? at / m : at)
 }
 /** Can another person open it: laps of this browser are nowhere else. */

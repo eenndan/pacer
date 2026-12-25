@@ -65,6 +65,7 @@ function swingOf(c: Circuit, seed: number, swingM: number): Float64Array {
   for (let q = 0; q < c.corners && swingM; q++) {
     let turn = 0, mid = 0, long = 0
     for (let i = 0; i < n; i++) if (c.near[i] === q && Math.abs(c.bend[i]!) > 0.005) { turn += c.bend[i]!; mid += i; long++ }
+    if (!long) continue   // a corner that another layout does without (layoutTruth.ts)
     const amp = Math.sign(turn) * Math.max(0, swingM * (1 + r.n(0.6))), at = mid / long + r.n(6 / DS), w = long / 2 + 8 / DS
     for (let i = 0; i < n; i++) { const u = (((i - at) % n) + 1.5 * n) % n - n / 2; out[i]! += amp * (1.8 * Math.exp(-((u / w) ** 2)) - 0.9 * Math.exp(-((u / (2.2 * w)) ** 2))) }
   }

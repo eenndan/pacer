@@ -18,6 +18,7 @@ import { type Marks, begin, drawMap } from './draw'
 import { piecesOf } from './mention'
 import { onGone, spared, standing, type Where } from './gone'
 import { patchFeed, without } from './kept'
+import { nth } from './maths'
 import { to } from './routes'
 
 // The chunk every social page and the sheet share is named by this module.
@@ -124,7 +125,7 @@ export const WHO: Record<Visibility, string> = { public: 'Public', followers: 'F
 export function Counts(props: { in: LapStanding[]; onGo?: () => void }) {
   return <>{props.in.map(({ challenge: c, rank, of }) => <p key={c.id} class="soc-counts">Counts in <a class="soc-link" href={to.challenge(c.id)} onClick={props.onGo}>{c.title}</a>{c.state === 'finished' ? ' (finished)' : ''}: {rank === null ? 'a quicker lap of the same driver stands there' : `${nth(rank)} of ${of}`}.</p>)}</>
 }
-export const nth = (n: number): string => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
+export { nth }
 
 /** What is to be muted, blocked or reported: a driver, their lap, or what they said (WEB-111). */
 export interface About { user: User; post?: LapPost; comment?: Comment }
@@ -160,7 +161,7 @@ const TITLE = document.title
 let turned = false
 addEventListener('hashchange', () => (turned = true), { once: true })
 /** A page's heading: focused when the page opens, so a keyboard or a screen reader starts there. An empty
- *  `title` is Home's, where the drop screen over it has the page's one h1 (WEB-137). */
+ *  `title` is Home's. */
 export function Heading(props: { title: string; class?: string; children?: ComponentChildren }) {
   const ref = useRef<HTMLHeadingElement>(null)
   // With the page, not a frame after it: by then the reader may have put the focus elsewhere (WEB-135), and what they type goes nowhere (WEB-137).
@@ -168,8 +169,7 @@ export function Heading(props: { title: string; class?: string; children?: Compo
     document.title = props.title ? `${props.title} — Pacer` : TITLE
   }, [props.title])
   useLayoutEffect(() => { if (props.title || turned) ref.current?.focus({ preventScroll: true }) }, [])
-  const H = props.title ? 'h1' : 'h2'
-  return <H class={props.class} tabIndex={-1} ref={ref}>{props.children ?? props.title}</H>
+  return <h1 class={props.class} tabIndex={-1} ref={ref}>{props.children ?? props.title}</h1>
 }
 
 /** The page is being left. A picture asked for from now on is sent as a ping, which the policy's connect-src refuses for a blob:, and

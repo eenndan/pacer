@@ -15,6 +15,8 @@ import { Poster, Words, preparing, useMedia } from '../social/ui'
 import { Replay, Ticker, against, comet, hud, turnFor } from '../social/watchHud'
 import { Acts, useLike } from './Acts'
 import type { Around } from './around'
+import { beginNow } from './begin'
+import { Begun } from './Begun'
 import { Panel } from './Panel'
 import { Said, useAlong } from './Said'
 import { Scrub } from './Scrub'
@@ -68,12 +70,14 @@ export function Blur({ url }: { url: string }) {
 }
 
 export function LapItem(props: ItemProps & { post: LapPost; around: Around | null; talking: boolean; onWho: (p: UserProfile) => void; onTalk: () => void; onHidden: () => void; drawn: () => void }) {
-  const { post, now, play, sound, around, rate } = props, lap = post.trace
-  const tick = useMemo(() => new Ticker(), [])
+  const { post, now, play, sound, around, rate } = props, lap = post.trace, held = useRef(beginNow(post))
+  if (!now) held.current = beginNow(post)   // what is learnt of the lap in sight waits until it comes again
+  const begin = held.current, from = begin?.f ?? 0
+  const tick = useMemo(() => { const t = new Ticker(); t.at(from); return t }, [])
   const { media, fraction } = useMedia(post)
   const [bad, spoilt] = useState(false), [shown, show] = useState<string | null>(null)
   const video = bad ? null : media?.video ?? null, url = props.film ? video?.url : undefined, live = !!url && shown === url
-  const first = usePoster(media && !media.posterUrl ? post : null, '16:9', 'start'), still = !bad ? media?.posterUrl ?? first : null, soon = media?.state === 'ready' && !bad
+  const first = usePoster(media && !media.posterUrl ? post : null, '16:9', begin?.s ?? 'start'), still = !bad ? media?.posterUrl ?? first : null, soon = media?.state === 'ready' && !bad
   const film = useRef<HTMLVideoElement>(null), src = useFilm(url, film), figures = useRef<HTMLCanvasElement>(null), trail = useRef<HTMLCanvasElement>(null), pic = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null)
   const clip = useRef<ClipSync | null>(null), replay = useRef<Replay | null>(null), latest = useRef({ now, live })
   latest.current = { now, live }
@@ -120,8 +124,9 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
     v.play().catch((e: DOMException) => { if (e.name === 'NotAllowedError' && latest.current.now) props.onRefused(!v.muted) })
   }, [url, now, play, sound])
   const seek = (f: number) => { clip.current?.seek(f); if (replay.current) replay.current.seek(f); else tick.at(f, live ? undefined : f) }
-  // A lap that comes into sight starts at its line.
-  useLayoutEffect(() => { if (now && tick.f) seek(0) }, [now])
+  // A lap that comes into sight starts at its action (WEB-329), and stands there already as the next one.
+  useLayoutEffect(() => { if (now && tick.f !== from) seek(from) }, [now])
+  useEffect(() => { if (!now && tick.f !== from) seek(from) }, [from])
 
   // ---- what is drawn --------------------------------------------------------------------------------
   const show_ = props.hud && !props.talking, art = !live && !still
@@ -164,6 +169,7 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
         {show_ ? <canvas ref={figures} class="w-hud" role="img" aria-label="Lap clock, gap, place on the track and speed" /> : null}
         <div class="w-facts">
           {now ? <Said post={post} tick={tick} along={along} on={props.said && !props.talking} onOpen={props.onTalk} /> : null}
+          {begin && !props.talking ? <Begun key={String(now)} tick={tick} t={lap.t} begin={begin} says={begin.says} onStart={() => seek(0)} /> : null}
           <p class="w-name"><a href={to.user(post.author.handle)}>{post.author.name}</a>{post.mine || post.source ? null : <span class="w-tag">{post.demo ? 'Demo' : 'Sample'}</span>}</p>
           <p class="w-time"><a href={to.lap(post.id)}><LapTime s={post.lapTimeS} size="l" /></a>{record ? <RankChip rank="record" /> : post.honour?.kind === 'best' && post.honour.stands ? <RankChip rank="pb" /> : null}</p>
           <p class="w-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass}{media?.state === 'preparing' ? <span class="w-making"> · {preparing(fraction)}</span> : null}</p>

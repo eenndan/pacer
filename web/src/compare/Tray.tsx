@@ -12,6 +12,7 @@ import { openTalk } from '../talk/live'
 import { composeHref } from '../analyses/compose'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
+import { useState } from 'preact/hooks'
 import { apart, said } from '../social/setup'
 import { canLink } from './address'
 import { sendWord } from '../friends/names'
@@ -22,6 +23,7 @@ import { type Studio, useStudio } from './store'
 import { MAX_LAPS } from './types'
 import './Tray.css'
 
+const act = (st: Studio, id: string, from: HTMLElement): void => { const w = attachOf(st); if (w) void Promise.resolve(action(id)?.run(w, from)).catch((x) => toast(lineOf(x), { bad: true })) }
 function menu(st: Studio, i: number): void {
   const x = st.s.slots[i]!, { post } = x, name = nameOf(post), icon = (n: Parameters<typeof Icon>[0]['name']) => <Icon name={n} size={22} />
   void openSheet({ title: `${name}, ${post.track.name}` }, (close) => {
@@ -31,6 +33,7 @@ function menu(st: Studio, i: number): void {
       {i && i !== st.s.focus ? row('chart-line', 'Losses and video of this lap', () => st.look(i)) : null}
       {x.local ? null : <SheetRow icon={icon('arrow-right')} title="Open the lap" href={to.lap(post.id)} />}
       {row('swap', 'Replace it', () => openPicker(st, i))}
+      {i && i === st.s.focus && attachOf(st) && !st.s.slots.some((y) => y.post.source) ? row('lightning', 'Challenge to a duel', () => act(st, 'duel', document.body)) : null}
       {st.s.slots.length > 1 ? row('trash', 'Take it out', () => st.remove(i)) : null}
     </>
   })
@@ -53,11 +56,11 @@ export function post(st: Studio, instead = false): void {
 }
 /** What the reference and the lap in focus were driven with, as their drivers typed it, and what is different (WEB-283). Nothing where neither said anything. */
 function Setups(props: { st: Studio }) {
-  const { st } = props, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), ref = slots[0]!, own = focus ? slots[focus] : undefined
+  const { st } = props, [open, set] = useState(false), slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), ref = slots[0]!, own = focus ? slots[focus] : undefined
   if (![ref, own].some((x) => x && said(x.post.setup).length)) return null
   const what = (i: number) => { const x = slots[i]!, all = said(x.post.setup); return <span class="cs-with" role="group" aria-label={nameIn(slots, x, own)}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i><span>{all.length ? all.join(' · ') : 'Setup not said'}</span></span> }
   const far = own ? apart(own.post.setup, ref.post.setup) : []
-  return <div class="cs-setup" role="group" aria-label="What they were driven with">{what(0)}{own ? what(focus) : null}{far.length ? <span class="cs-far" role="group" aria-label="Beside the reference">{far.map((x) => <b key={x}>{x}</b>)}</span> : null}</div>
+  return <div class="cs-setup" role="group" aria-label="What they were driven with" data-open={open || undefined}><button type="button" class="k-chip cs-kit" aria-expanded={open} onClick={() => set(!open)}>Kart, tyres, weight<Icon name={open ? 'caret-up' : 'caret-down'} size={14} /></button>{what(0)}{own ? what(focus) : null}{far.length ? <span class="cs-far" role="group" aria-label="Beside the reference">{far.map((x) => <b key={x}>{x}</b>)}</span> : null}</div>
 }
 export function Tray(props: { st: Studio }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus)
@@ -105,15 +108,13 @@ export function Share(props: { st: Studio }) {
   if (!what) return slots.some((x) => x.post.mine) && !file ? <div class="cs-share"><button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />Send to a friend</button>{talk}{clip}</div> : <div class="cs-share">{talk}{clip}</div>
   // Friends' laps and none of mine: what is said of them goes back to them (WEB-287).
   const back = file && !slots.some((x) => x.post.mine)
-  const go = (id: string) => (e: MouseEvent) => { const w = attachOf(st); if (w) void Promise.resolve(action(id)?.run(w, e.currentTarget as HTMLElement)).catch((x) => toast(lineOf(x), { bad: true })) }
   return (
     <div class="cs-share">
       {back ? null : <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />{file ? 'Write notes' : 'Post analysis'}</button>}
       {back ? <button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />{sendWord(slots.map((x) => x.post))}</button> : <button type="button" class="k-btn" title="Send" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>}
       {talk}
       {clip}
-      {file ? null : <button type="button" class="k-icon-btn" aria-label="Duel" title="Duel" onClick={go('duel')}><Icon name="lightning" size={22} /></button>}
-      {own?.post.mine ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={go('review')}><Icon name="chat-circle-dots" size={22} /></button> : null}
+      {own?.post.mine ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={(e) => act(st, 'review', e.currentTarget)}><Icon name="chat-circle-dots" size={22} /></button> : null}
     </div>
   )
 }

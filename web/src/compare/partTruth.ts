@@ -32,7 +32,7 @@ export type Sum = readonly [ms: number, rough: number]
 /** One part of one pair: ms, the second lap against the first. `partS`: how long it takes. */
 export interface Seen { same: boolean; corner: boolean; /** Under this it is called level, and `slow`: a slow corner. */ level: number; /** The worse lap's (steady.ts). */ rough: number; slow: boolean; name: string; partS: number; shown: number; truth: number }
 /** One lap through every corner (WEB-306): what is shown and what is true, ms, what it asks for, and whose recording it is. */
-export interface Went1 { rec: number; rough: number; lapS: number; shown: number[]; truth: number[]; level: number[] }
+export interface Went1 { rec: number; rough: number; lapS: number; shown: number[]; truth: number[]; level: number[]; /** The same of every part, the ways between them too (WEB-333), and which corners are slow in this lap. */ parts: { shown: number[]; truth: number[]; level: number[] }; slow: boolean[] }
 export function measure(core: Core, legs: readonly Leg[], seed: number, on: Receiver, days: number, laps: number, ): { seen: Seen[]; /** How far every edge of every lap is from its place, by the clock, ms. */ edges: number[]; lapErr: number[]; /** All the straights of a pair together, and each third of the lap: shown less true, ms, and the worse lap's clock. Of two recordings. */ ways: Sum[]; thirds: Sum[]; /** Two lap times' difference, shown less true, ms, and the worse lap's clock by its trace (level.ts). Of two recordings. */ laps: Sum[]; /** Of the laps, how unsteady each is (steady.ts). */ rough: number[]; /** A corner's figure of two recordings on this track's line less that on another lap's, ms. */ byLine: number[]; wholes: Whole[]; passes: Went1[]; recs: TrueLap[][]; outline: Track['outline']; unmatched: number } {
   const c = circuitOf(legs), outline = lineThrough(lapsOf(core, c, -1, seed + 1000, on, 3)[0]!.lap)
   const recs = Array.from({ length: days }, (_, k) => lapsOf(core, c, k, seed + k, on, laps)), all = recs.flat(), seen: Seen[] = [], edges: number[] = [], lapErr: number[] = [], ways: Sum[] = [], thirds: Sum[] = [], pairs: Sum[] = [], byLine: number[] = [], wholes: Whole[] = []
@@ -49,7 +49,7 @@ export function measure(core: Core, legs: readonly Leg[], seed: number, on: Rece
   const really = all.map((l, i) => gate.map((g) => timeAt(l.drive, base[i]! + g)))
   all.forEach((_, i) => gate.forEach((_, k) => edges.push(1000 * (said[i]!.at[k]! - really[i]![k]!))))
   all.forEach((l, i) => lapErr.push(1000 * (l.lap.t[l.lap.t.length - 1]! - (really[i]![gate.length - 1]! - really[i]![0]!))))
-  const passes = all.flatMap((l, i): Went1[] => { const { parts, unsteady } = said[i]!.a, odd = <T>(v: readonly T[]) => v.filter((_, k) => k % 2); return parts.length !== names.length ? [] : [{ rec: l.rec, rough: unsteady[0]!, lapS: l.lap.t[l.lap.t.length - 1]!, shown: odd(parts.map((p) => p.ms[0]!)), truth: odd(parts.map((_, k) => 1000 * (really[i]![k + 1]! - really[i]![k]!))), level: odd(parts.map((p) => p.level[0]!)) }] })
+  const passes = all.flatMap((l, i): Went1[] => { const { parts, unsteady } = said[i]!.a, odd = <T>(v: readonly T[]) => v.filter((_, k) => k % 2); return parts.length !== names.length ? [] : [{ rec: l.rec, rough: unsteady[0]!, lapS: l.lap.t[l.lap.t.length - 1]!, shown: odd(parts.map((p) => p.ms[0]!)), truth: odd(parts.map((_, k) => 1000 * (really[i]![k + 1]! - really[i]![k]!))), level: odd(parts.map((p) => p.level[0]!)), parts: { shown: parts.map((p) => p.ms[0]!), truth: parts.map((_, k) => 1000 * (really[i]![k + 1]! - really[i]![k]!)), level: parts.map((p) => p.level[0]!) }, slow: said[i]!.a.corners.map((c) => c.laps[0]!.min < SLOW_MS) }] })
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
     // The page measures a lap against the outline alone, so a pair's parts are the two laps' own (compare/check.ts holds that).
     const [p, q] = [said[i]!.a.parts, said[j]!.a.parts], same = all[i]!.rec === all[j]!.rec, rough = Math.max(said[i]!.a.unsteady[0]!, said[j]!.a.unsteady[0]!), [p2, q2] = [again[i]!, again[j]!]
@@ -77,9 +77,9 @@ export const rms = (v: readonly number[]): number => Math.sqrt(v.reduce((a, b) =
 
 // ---- a corner in one session beside the same corner in another (WEB-320) ---------------------------------------------------------------------------
 export interface Rec { s: Session; drive: Driven }
-/** A whole recording. `lineM`: its start line is so far further on than the track's. */
-export function recordingOf(core: Core, c: Circuit, seed: number, on: Receiver, laps: number, lineM = 0): Rec {
-  const r = dice(seed), drive = driveOf(c, seed, { pace: 1 + r.n(0.012), brake: 1 + r.n(0.04), lineM: 1, swingM: 1.5 }, laps)
+/** A whole recording. `lineM`: its start line is so far further on than the track's; `as`: a driver who drives otherwise. */
+export function recordingOf(core: Core, c: Circuit, seed: number, on: Receiver, laps: number, lineM = 0, as: Partial<Driver> = {}): Rec {
+  const r = dice(seed), drive = driveOf(c, seed, { pace: 1 + r.n(0.012), brake: 1 + r.n(0.04), lineM: 1, swingM: 1.5, ...as }, laps)
   return { drive, s: analyzeDetailed(recorded(drive, seed, on), core, { key: `${seed}`, name: '', bytes: 0 }, { gpsLagS: on.lagS, deferG: true, tracks: [seedOf(c, lineM)] }).session }
 }
 const DAY = [Date.UTC(2026, 0, 10, 12), Date.UTC(2026, 1, 10, 12)] as const
@@ -92,7 +92,8 @@ const DRY = { conditions: 'dry' } as Parameters<typeof judged>[3][string]
 export interface Change { truth: number; shares: number | null; edges: number | null; found: number | null; lost: Unplaced; o: Outcome; /** What the shares had told. */ was: Outcome; /** What is told, for a true change of so many seconds, with this step. */ kind: Class; says: (trueS: number, step: number) => number }
 export async function changes(a: Rec, b: Rec): Promise<{ all: Change[]; /** The two found another number of corners. */ apart: boolean }> {
   const items = picksOf(a), theirs = picksOf(b), out = await since(a, b, items), at = placed(a.s, b.s, items), { length } = a.drive.circuit
-  const shares = samples(b.s, items.map((i) => [i.enter, i.exit])), edges = usualOf(a.s, b.s, items)
+  // Where every corner has a figure, what was measured is in the outcomes already.
+  const shares = samples(b.s, items.map((i) => [i.enter, i.exit])), edges = out.every((o) => o.delta !== null) ? out.map((o) => ({ then: o.item, now: o.now })) : usualOf(a.s, b.s, items)
   const what = classes(a.s, b.s), was = verdict(items, ctxOf(b.s, 1), shares, { rec0: DRY, rec1: DRY }, '2026-03-01').outcomes
   const clean = (r: Rec) => r.s.laps.filter((l) => l.valid && l.clean), lapAt = (r: Rec, t: number) => Math.round((placeAt(r.drive, t) - 170) / length) * length   // the metres driven before this lap
   // Where the kart truly was at the first session's edges, by the clocks of its laps: the middle one of them all is the place.
@@ -106,7 +107,7 @@ export async function changes(a: Rec, b: Rec): Promise<{ all: Change[]; /** The 
     const truth = usual(b, p, q) - usual(a, p, q), { then, now } = edges[k]!, on = typeof at[k] !== 'string' && !!then && !!now
     const says = (trueS: number, step: number): number => {
       if (!on) return 0
-      const o = verdict([{ ...i, ...then }], ctxOf(b.s, 1), [{ ...now, median: now.median - truth + trueS }], { rec0: DRY, rec1: DRY }, '2026-03-01', true, [{ levelS: step, oneLength: true }]).outcomes[0]!
+      const o = verdict([{ ...i, ...then }], ctxOf(b.s, 1), [{ ...now, median: now.median - truth + trueS }], { rec0: DRY, rec1: DRY }, '2026-03-01', true, [{ levelS: step }]).outcomes[0]!
       return o.kind === 'improved' ? -1 : o.kind === 'slower' ? 1 : 0
     }
     return { says, kind: typeof at[k] === 'string' ? { slow: false, clock: 0 } : what([i.enter, i.exit], at[k]), truth, shares: by(shares[k]?.median), edges: on ? now.median - then.median : null, found: by(own?.median), lost: typeof at[k] === 'string' ? at[k] as Unplaced : '', o: out[k]!, was: was[k]! }

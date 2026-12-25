@@ -41,10 +41,13 @@ The research, one file a subject, is the spec: [design](../web/docs/next/design.
 A package runs type checking, the build and the calculation check, and looks at its own screens. The 242 browser cases
 describe the old pages; a small smoke set replaces them after wave 2. Budgets are measured by the merger, not by packages.
 
-## Where it stands (2026-12-25, after WEB-323)
+## Where it stands (2026-12-25, after WEB-346)
 
 Waves 1 to 3 are built. A review of the app as a racer, a friend and a coach then found that comparing with the sample drivers worked and
 the path between two real people broke; WEB-281 to 323 are about that path and about what drivers of other tools ask for.
+Two more reviews, of the app beside today's social apps and of Compare beside other telemetry tools, led to WEB-329 to 346: content before
+the pitch, films that start at the action, a posted lap as a win, the usual loss first, and where inside a corner the time goes. Sample laps that
+go on from day to day (WEB-331) are being built.
 
 Open, in order of worth:
 

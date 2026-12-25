@@ -9,6 +9,7 @@ import type { LapPost, LapTelemetry, Track } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { askCompare } from './ask'
 import { WHOLE, held } from './chartDraw'
+import type { Usually } from './mostly'
 import { type Axis, type Channel, type CompareAnswer, type CompareEngine, type Lock, MAX_LAPS, type MapShows, type Part, type Span, type View } from './types'
 
 /** A lap in the tray. */
@@ -26,7 +27,10 @@ export interface Slot {
   drivenOn?: string
   /** The post itself, not as a list has it: with its film. */
   whole?: boolean
+  /** Put here to play one pass of a corner (WEB-333): the next one takes its place. */
+  pass?: boolean
 }
+export interface Holds { name: string; from: number; to: number; span: Span }
 export interface State {
   slots: Slot[]
   outline: Track['outline']
@@ -39,6 +43,10 @@ export interface State {
   part: number | null
   /** By a part's index: where one of the two passes is not what its driver mostly does there (Usual.tsx, WEB-306). */
   odd: Record<number, string>
+  /** What the driver in focus mostly loses here (Usual.tsx, WEB-333); null: not known, or too few laps. `by`: what the list and the headline are of. */
+  usual: Usually | null; by: 'lap' | 'usual'
+  /** Of which laps it is settled which list opens; and what plays by itself on arrival, the first of the ranking (Arrive.tsx). */
+  ranked: { of: CompareAnswer; focus: number } | null; holds: Holds | null
   sync: Lock
   playing: boolean; rate: number; loop: boolean
   /** The chart's rows, top to bottom. */
@@ -65,15 +73,19 @@ const channelsKept = (): Channel[] => {
 
 const NONE = {}
 export class Studio {
-  s: State = { slots: [], outline: [], answer: null, odd: NONE, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, far: false, pair: [0, 1], race: false }
+  s: State = { slots: [], outline: [], answer: null, odd: NONE, usual: null, by: 'lap', ranked: null, holds: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, far: false, pair: [0, 1], race: false }
   at = 0
   /** Where the pointer is while the lap plays: a second, thin line. */
   hover: number | null = null
   /** The player's (ComparePlayer.tsx `sync`). */
   readonly sync: { current: CompareEngine | null } = { current: null }
   get engine(): CompareEngine | null { return this.sync.current }
+  /** The films go round the biggest loss by themselves (Arrive.tsx): nobody chose that place, and no address says it. */
+  held = false
   /** Play once the player has gone to the new stretch. */
   start = false
+  /** The reader, or an address, said which list it is: nothing turns it over any more. */
+  chose = false
   private readonly heard = new Set<Hear>()
   private readonly moved = new Set<Hear>()
   private turn = 0
@@ -140,11 +152,11 @@ export class Studio {
     if (this.s.slots.length) this.wanted = this.partName()
     const keep = this.s.slots.length > 0 && slots.length > 1
     // The two on video: the reference and the focus lap.
-    this.set({ slots, answer: null, odd: NONE, focus: f, part: null, window: keep ? this.s.window : WHOLE, stretch: keep ? this.s.stretch : WHOLE, race: false, sync: 'place', pair: [0, f || Math.min(1, slots.length - 1)] })
+    this.set({ slots, answer: null, odd: NONE, usual: null, focus: f, part: null, window: keep ? this.s.window : WHOLE, stretch: keep ? this.s.stretch : WHOLE, race: false, sync: 'place', pair: [0, f || Math.min(1, slots.length - 1)] })
     void this.ask()
   }
   /** Whose losses are listed, and whose video plays beside the reference's. */
-  look(i: number): void { if (i && this.s.slots[i]) this.set({ focus: i, odd: NONE, pair: [0, i] }) }
+  look(i: number): void { if (i && this.s.slots[i]) this.set({ focus: i, odd: NONE, usual: null, pair: [0, i] }) }
   /** The next lap's losses, round the table. */
   lookNext(): void { const n = this.s.slots.length; if (n > 2) this.look((this.s.focus % (n - 1)) + 1) }
   update(key: string, p: Partial<Slot>): void {
@@ -245,8 +257,6 @@ export class Studio {
 
   /** Whole milliseconds the focus lap loses (+) in a part. */
   lossMs(i: number, of = this.s.focus): number { const p = this.s.answer?.parts[i]; return p ? p.ms[of]! - p.ms[0]! : 0 }
-  /** Parts by what the focus lap loses there, the most first. */
-  byLoss(): number[] { return (this.s.answer?.parts ?? []).map((_, i) => i).sort((a, b) => this.lossMs(b) - this.lossMs(a) || a - b) }
 
   /** Where lap i is when the reference is at the cursor: the same place, or, from the line at once, as far as it has come by then. */
   placeOf(i: number, at = this.at): number {

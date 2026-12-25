@@ -7,10 +7,11 @@ import { loadCore } from '../core/index'
 import { LAP_LEVELS } from './level'
 import { unusual } from './habit'
 import { ASKS, driversOf, habits } from './habitTruth'
+import { mostlySaid, outsSaid } from './mostlyTruth'
 import { type Change, type Rec, type Seen, type Sum, type Went1, type Whole, changes, measure, picksOf, quantile, recordingOf, rms, since } from './partTruth'
 import { type Receiver, TRACKS, circuitOf } from './truth'
 import { levelBetween } from './sameEdges'
-import { runsOf } from './spread'
+import { OUT_MS, runsOf } from './spread'
 import { SLOW_MS, levelOf, sumLevel } from './types'
 
 const SETS = process.argv.includes('--all') ? 10 : 2
@@ -58,6 +59,22 @@ async function main(): Promise<void> {
     if (equal > 0.02 || wrong > 0.02) fail(`clock ${r}: ${(100 * equal).toFixed(1)}% of equal laps have a run of parts, ${(100 * wrong).toFixed(1)}% of the runs go the wrong way`)
     console.log(`truth: clock ${r}, parts together: said of ${(100 * equal).toFixed(1)}% of ${of.length} pairs of equal laps; of ${told.length} said of these drivers ${(100 * wrong).toFixed(1)}% the wrong way, ${(100 * told.filter(([is, was]) => was * Math.sign(is) < Math.abs(is) / 2).length / Math.max(1, told.length)).toFixed(0)}% truly under half as large`)
   }
+  // A corner and the way out of it in one row (WEB-333): the sum is worth what its limit says, and equal laps seldom have such a row.
+  for (const r of [0, 1, 2, 3]) {
+    const o = outsSaid(wholes, r), two = [o.sums.corner, o.sums.slow].map((v) => 2 * rms(v)), least = [SLOW_MS + 1, SLOW_MS - 1].map((v) => Math.max(OUT_MS[r]!, levelOf(v, r))), pc = (n: number, of: number) => (100 * n / Math.max(1, of)).toFixed(1)
+    if (two.some((v, i) => v > 1.12 * least[i]!)) fail(`clock ${r}, a corner and the way out: 2\u03c3 is ${two.map((v) => v.toFixed(0)).join(' and ')} ms, the limits ${least.join(' and ')}`)
+    if (o.said > 0.03 * o.equal || o.wrong > 0.02 * o.told) fail(`clock ${r}: ${pc(o.said, o.equal)}% of equal laps have a corner with its way out in a row, ${pc(o.wrong, o.told)}% of those told go the wrong way`)
+    console.log(`truth: clock ${r}, a corner and the way out of it: 2\u03c3 ${two[0]!.toFixed(0)} (${least[0]}), slow ${two[1]!.toFixed(0)} (${least[1]}) ms; said of ${pc(o.said, o.equal)}% of ${o.equal} pairs of equal laps; of ${o.told} told ${pc(o.wrong, o.told)}% the wrong way, ${pc(o.half, o.told)}% truly under half as large; 0.2 s and 0.1 s more on the way out: found in ${pc(o.found, o.put)}%`)
+  }
+  // What a driver usually loses (WEB-333), on eight laps and on the four it takes.
+  const many = [clean, { ...clean, gps: 'GPS5' as const }, ...[4, 8, 14].map((noise) => ({ ...clean, noise }))].flatMap((on) => Object.values(TRACKS).flatMap((legs) => Array.from({ length: SETS }, (_, k) => measure(core, legs, 100 * k + 50_007, on, 3, 8).passes)))
+  for (const n of [8, 4]) for (const r of [0, 1, 2, 3]) {
+    const m = mostlySaid(many, r, n), pc = (v: number) => (100 * v / Math.max(1, m.n)).toFixed(1)
+    if (r === 3 ? m.equal + m.by.reduce((s, x) => s + x.usual, 0) : m.equal > 0.02 * m.n) fail(`clock ${r}: ${pc(m.equal)}% of equal drivers are said to usually lose somewhere`)
+    if (m.by.some((x) => x.opens < Math.max(x.lap, x.usual) - 0.01 * m.n)) fail(`clock ${r}: the list the page opens with names a habit less often than another`)
+    if (!r && m.by.some((x) => x.ms === 300 && x.usual < 0.94 * m.n)) fail('a habit of 0.3 s is not the first of what is usual')
+    console.log(`truth: clock ${r}, usual on ${n} laps: a loss said of ${pc(m.equal)}% of ${m.n} pairs of equal drivers (a loss or a gain ${pc(m.either)}%; with laps that wobble a loss ${pc(m.wobble)}%); ${m.by.map((x) => `a habit of ${x.ms / 1000} s${x.slip ? ' and a slip of 0.6 s' : ''} is first in ${pc(x.usual)}% (another ${pc(x.other)}%), in the lap's own list ${pc(x.lap)}%, in the one opened ${pc(x.opens)}%`).join('; ')}`)
+  }
   // One pass beside the driver's own others (WEB-306). Laps that were all driven alike show the error alone: a line about them is a false one. Asked of
   // three others and of five, of one recording and of other days; a lap has 6 to 8 corners to go wrong in. Then one corner 0.6 s quicker than it was.
   for (const r of [0, 1, 2, 3]) {
@@ -88,6 +105,14 @@ async function main(): Promise<void> {
     const h = habits(whole, r, asks), pc = (n: number, of = h.corners) => 100 * n / of, said = `${h.quicker} usually quicker, ${h.slower} usually slower, ${h.whole} of them only the lap's pace`
     if (h.same > Math.max(1, 0.005 * h.laps) || (r < 2 && Math.min(pc(h.good), pc(h.bad)) < 85) || (r < 3 && Math.abs(pc(h.good - h.bad)) > 10) || pc(h.slow, h.slowLaps) > 10 || pc(h.quicker + h.slower) > 0.5) fail(`clock ${r}, beside ${what}: ${h.same} of ${h.laps} equal laps are called unusual, one-offs of 0.6 s are found in ${pc(h.good).toFixed(1)}% (quicker) and ${pc(h.bad).toFixed(1)}% (slower), ${h.slow} lines on ${h.slowLaps} slow laps; ${said}`)
     console.log(`truth: clock ${r}, whole recordings, beside ${what}: said of ${h.same} of ${h.laps} laps driven alike; of ${h.corners} corners a pass 0.6 s quicker is found in ${pc(h.good).toFixed(1)}%, 0.6 s slower in ${pc(h.bad).toFixed(1)}%; of ${h.slowLaps} laps slower as a whole ${h.slow} corners are said; as driven: ${said}`)
+  }
+  // One lap beside one lap of another recording, as "Your lap since" on the session card (WEB-334.1): what is told of a corner that did not change, and
+  // missed of one that did by so much, either way. By the limits between two usual passes, as it was, and by those of two laps.
+  const single = (of: Seen[], level: (x: Seen) => number) => ({ false_: of.filter((x) => Math.abs(x.shown - x.truth) >= level(x)).length, missed: [100, 200, 300].map((d) => of.reduce((n, x) => n + [d, -d].filter((t) => { const v = x.shown - x.truth + t; return Math.abs(v) < level(x) || v * t < 0 }).length, 0)) })
+  for (const r of [null, 0, 1, 2, 3]) {
+    const of = seen.filter((x) => !x.same && x.corner && (r === null || x.rough === r)), was = single(of, (x) => 1000 * levelBetween({ slow: x.slow, clock: x.rough })), is = single(of, (x) => x.level), said = (t: typeof is) => `${t.false_} of ${of.length} unchanged are told (${(100 * t.false_ / of.length).toFixed(1)}%), of ${2 * of.length} changes of 0.1, 0.2 and 0.3 s ${t.missed.map((n) => `${n} (${(50 * n / of.length).toFixed(1)}%)`).join(', ')} missed`
+    console.log(`truth: a single lap since, ${r === null ? 'every clock' : `clock ${r}`}: by the limits between sessions ${said(was)}; by those of two laps ${said(is)}`)
+    if (is.false_ > 0.07 * of.length || is.false_ > was.false_) fail(`a single lap since, clock ${r}: ${is.false_} of ${of.length} unchanged corners are told as changed`)
   }
   for (const r of [0, 1, 2, 3]) {
     const of = seen.filter((x) => !x.same && x.rough === r), err = (v: Seen[]) => v.map((x) => x.shown - x.truth), mine = (v: Sum[]) => v.filter((x) => x[1] === r).map((x) => x[0]), says: string[] = []
@@ -138,13 +163,13 @@ async function sessions(core: Awaited<ReturnType<typeof loadCore>>, clean: Recei
     if (v.length > 40) console.log(`truth: between sessions, clock ${clock}, ${slow ? 'a slow corner' : 'a corner'}: 2σ ${is.toFixed(0)} ms of ${v.length} (${level.toFixed(0)})`)
     if (v.length > 40 && (is > 1.25 * level || is < 0.6 * level)) fail(`between sessions, clock ${clock}, slow ${slow}: 2σ is ${is.toFixed(0)} ms, the limit ${level.toFixed(0)}`)
   }
-  // By a poor sky, which is what a real recording had (WEB-325): a best lap is up to 4 % longer than the next session's on one track, and the analysis finds
+  // By a poor sky, which is what a real recording had (WEB-325; more of it: roadCheck.ts): a best lap is up to 4 % longer than the next session's on one track, and the analysis finds
   // three laps of four at an edge, or fewer. Neither is a reason for no figure, or for one made of the few laps found.
   const poor: Change[] = []
   for (const legs of Object.values(TRACKS)) for (let k = 0; k < 6; k++) { const q = circuitOf(legs), [x, y] = [11, 12].map((n) => recordingOf(core, q, 100 * k + n, { ...clean, noise: 14 }, 20)) as [Rec, Rec]; poor.push(...(await changes(x, y)).all) }
-  const long = poor.filter((x) => x.o.block === 'geometry').length, wide = poor.flatMap((x) => (x.edges === null ? [] : [x.edges - x.truth]))
-  console.log(`truth: between sessions by a poor sky, off by (half / 90 / all of 100), ms: ${ms(wide)}; of ${poor.length} corners ${long} are refused for the length of a lap`)
-  if (long > 0.03 * poor.length) fail(`${long} of ${poor.length} corners of one track are refused as of two layouts`)
+  const long = poor.filter((x) => x.o.detail === 'road').length, wide = poor.flatMap((x) => (x.edges === null ? [] : [x.edges - x.truth]))
+  console.log(`truth: between sessions by a poor sky, off by (half / 90 / all of 100), ms: ${ms(wide)}; of ${poor.length} corners ${long} are refused as on another road`)
+  if (long > 0.06 * poor.length) fail(`${long} of ${poor.length} corners of one track are refused as of two layouts`)
   if (quantile(wide.map(Math.abs), 0.9) > 0.115) fail('by a poor sky a corner is timed on the few laps that were found, not on them all')
   // Where it can't be done, no figure, and why.
   const c = circuitOf(TRACKS.club), a = recordingOf(core, c, 11, clean, 8), items = picksOf(a), says = async (what: string, detail: string, got: Promise<Outcome[]>) => {

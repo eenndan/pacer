@@ -58,6 +58,13 @@ const savedFile = async (page) => {
 }
 const PICTURES = 'article canvas, article img, article video'
 const until = async (page, f, why, arg, ms = 20_000) => { await page.waitForFunction(f, arg, { timeout: ms, polling: 100 }).catch((e) => { throw new Error(`${why} (${e.message.split('\n')[0]})`) }) }
+/** Down Home to where its own rows stand, once what is no lap has come: on a slow machine a scroll would be past them by then. */
+const rowsOfHome = async (page) => {
+  await page.getByRole('article').first().waitFor()
+  await until(page, () => { const l = document.querySelector('.soc-list'); if (!l) return; scrollTo(0, 900); return [...l.querySelectorAll('a')].some((a) => a.textContent === 'See where') }, 'no comparison comes among the laps')
+  await page.evaluate(() => scrollTo(0, innerWidth < 768 ? 1100 : 2000))
+  await page.waitForTimeout(500)
+}
 const lapPicture = async (page) => {
   const end = Date.now() + 15_000
   let n = 0
@@ -183,6 +190,88 @@ const WALKS = {
     await go('#/')
     return lapPicture(page)
   },
+  // Home begins with laps, not with what Pacer is (WEB-330): the first film runs without a scroll, and what to do for somebody new is in the bar.
+  'home-film-first': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { delete window.showOpenFilePicker })
+    await go('#/')
+    await until(page, () => [...document.querySelectorAll('article video')].some((v) => !v.paused && v.currentTime > 0.05), 'the first film stands still', null, 15_000)
+    expect(await page.evaluate(() => scrollY) === 0, 'Home was scrolled')
+    await page.locator('#topbar').getByRole('button', { name: 'Add video' }).waitFor()
+    step('what Pacer is, after two posts')
+    const card = page.getByRole('article', { name: 'What Pacer does' })
+    await rowsOfHome(page)
+    const at = await card.getAttribute('aria-posinset')
+    expect(at === '3', `it is row ${at}`)
+    await card.locator('.taste.on').waitFor()   // the list has come to rest under it
+    const pick = page.waitForEvent('filechooser')
+    await card.getByRole('button', { name: 'Add your video' }).click()
+    await pick
+    await card.getByRole('button', { name: 'Hide this' }).click()
+    await card.waitFor({ state: 'detached' })
+    await page.reload()
+    await rowsOfHome(page)
+    expect(!(await card.count()), 'waved away, it is back')
+    step('a video, from the bar')
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()
+    const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('dialog', 'Create').getByRole('button', { name: /^Add video/ }).tap()])
+    await asked.setFiles(RECORDING)
+    await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
+  } },
+  // Two laps to guess about, on Home: one tap, the answer in the same room, and not asked again (WEB-330).
+  'home-puzzle': async ({ page, go, on, step }) => {
+    const card = page.getByRole('article', { name: /^Where is the time/ })
+    await go('#/')
+    await rowsOfHome(page)
+    await until(page, () => document.querySelector('.pzc-laps button:not(:disabled)'), 'there is nothing to guess about')
+    const tall = (await card.boundingBox()).height
+    await card.getByRole('button', { name: 'Lap 1' }).click()
+    const says = await card.getByRole('heading', { name: /^(Right|Not this time): lap [12], by \d/ }).innerText()
+    expect(Math.abs((await card.boundingBox()).height - tall) < 1, 'the answer moves what is below it')
+    step('sent')
+    await card.getByRole('button', { name: 'Send' }).click()
+    await page.getByRole('dialog').waitFor()
+    await page.keyboard.press('Escape')
+    step('where')
+    await card.getByRole('link', { name: 'See where' }).click()
+    await until(page, () => /^#\/compare\/.+p=c\d/.test(location.hash), 'See where leads elsewhere')
+    step('not asked again')
+    await go('#/explore')
+    await on('link', /^Where is the time/).or(page.getByRole('link', { name: /Where is the time/ })).first().click()
+    await page.getByRole('status').filter({ hasText: /^(Right|Not this time)/ }).waitFor()
+    await page.reload()
+    await go('#/')
+    await page.reload()
+    await rowsOfHome(page)
+    expect(!(await card.count()), 'it is asked again')
+    return says
+  },
+  // One comment of a post on its card: a tap opens the thread at it, and nobody blocked speaks there (WEB-330).
+  'home-comment': async ({ page, go, on, step }) => {
+    await go('#/')
+    const post = page.getByRole('article').first(), line = post.locator('.fd-said').getByRole('button')
+    const tall = await post.locator('.fd-said').evaluate((e) => e.getBoundingClientRect().height)
+    await line.waitFor()
+    expect(await post.locator('.fd-said').evaluate((e) => e.getBoundingClientRect().height) === tall, 'the comment moves the page')
+    const [, who, said] = /^(.+?)(?: about corner \d+)?: (.+)$/s.exec(await line.getAttribute('aria-label'))
+    await line.click()
+    await page.getByRole('dialog').locator('li.lit').getByText(said.slice(0, 30)).first().waitFor()
+    await page.keyboard.press('Escape')
+    await post.getByRole('button', { name: /^View all \d+ comments$/ }).waitFor()
+    step(`without ${who}`)
+    await go(`#/search?q=${encodeURIComponent(who)}`)
+    await page.getByRole('link', { name: who }).first().click()
+    await on('button', `More about ${who}`).click()
+    await page.getByRole('button', { name: /^Mute, block or report/ }).click()
+    await on('button', `Block ${who}`).click()
+    await on('button', `Block ${who} for sure?`).click()
+    await page.getByText(/blocked/i).first().waitFor()
+    await go('#/')
+    await page.reload()
+    await line.waitFor()
+    expect(!(await line.getAttribute('aria-label')).startsWith(who), 'a blocked one speaks on Home')
+    return who
+  },
   stories: async ({ page, go, on }) => {
     await go('#/')
     await on('list', 'Hot laps').getByRole('link').first().click()
@@ -209,13 +298,86 @@ const WALKS = {
     await on('button', 'Next lap').click()
     await until(page, (at) => location.href !== at, 'Next lap leads nowhere', at)
   },
+  // WEB-329: each lap of the feed begins 2 s before its corner, which is named on it; the line is one tap away; nothing plays in a tab nobody looks at.
+  'watch-at-the-action': { as: PHONE, walk: async ({ page, go, step }) => {
+    await go('#/watch')
+    const seen = [], now = () => page.evaluate(() => { const a = document.querySelector('.w-item:not([inert])'), v = a?.querySelector('video.seen'); return { id: a?.dataset.id, says: a?.querySelector('.w-at')?.textContent ?? '', t: v?.currentTime ?? 0, on: !!v && !v.paused } })
+    for (let i = 0; i < 4; i++) {
+      step(`lap ${i + 1}`)
+      if (i) await page.keyboard.press('ArrowDown')
+      await until(page, (ids) => { const a = document.querySelector('.w-item:not([inert])'), v = a?.querySelector('video.seen'); return a && !ids.includes(a.dataset.id) && v && !v.paused && v.currentTime > 0.5 }, 'its film does not play', seen.map((x) => x.id), 100_000)
+      seen.push(await now())
+      await new Promise((ok) => setTimeout(ok, 700))
+    }
+    expect(seen.every((x) => /^C\d+ · ([+−]\d\.\d{3} to (the record|your best)|slowest corner)$/.test(x.says)), `not named: ${JSON.stringify(seen)}`)
+    expect(new Set(seen.map((x) => `${x.says} ${x.t.toFixed(0)}`)).size === 4, `the same place again: ${JSON.stringify(seen)}`)
+    step('a hidden tab')
+    const hide = (on) => page.evaluate((on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')) }, on)
+    await hide(true)
+    await until(page, () => [...document.querySelectorAll('video')].every((v) => v.paused), 'a film plays in a hidden tab')
+    await hide(false)
+    step('from the start')
+    await page.locator('.w-item:not([inert])').getByRole('button', { name: 'From the start' }).click()
+    await until(page, () => { const v = document.querySelector('.w-item:not([inert]) video.seen'); return v && !v.paused && v.currentTime > 0 && v.currentTime < 3 }, 'it does not begin at the line', null, 60_000)
+    step('a link to a lap')
+    await page.goto('about:blank')
+    await go('#/watch/s20')
+    await page.locator('.w-item[data-id=s20] video.seen').waitFor()
+    await new Promise((ok) => setTimeout(ok, 800))
+    expect((await now()).id === 's20', `the link shows ${(await now()).id}`)
+    return seen.map((x) => x.says).join(', ')
+  } },
+  // WEB-329: a comparison that is come to plays its biggest loss over and over and says which; a touch lets go; an address that names a corner is obeyed.
+  'compare-plays-on-arrival': { as: PHONE, walk: async ({ page, ctx, go, on, step, url }) => {
+    const films = (p) => p.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((v) => ({ on: !v.paused, t: v.currentTime, loud: !v.muted })))
+    await go('#/')
+    await page.getByRole('article').first().getByRole('link', { name: 'Compare', exact: true }).click()
+    const line = page.locator('.cs-most')
+    await line.getByText(/^C\d+/).first().waitFor()
+    await plays(page, 2)
+    step('over and over')
+    const [lo, hi] = await page.evaluate(async () => { const v = document.querySelector('.cmp-stage video'); let was = v.currentTime, lo = was, hi = was; for (const end = performance.now() + 40_000; performance.now() < end;) { await new Promise((ok) => setTimeout(ok, 40)); const t = v.currentTime; if (t < was - 0.5) return [t, hi]; was = t; hi = Math.max(hi, t) } return [0, 0] })
+    expect(lo > 1 && hi > lo + 0.5, `it does not go round: ${lo}, ${hi}`)
+    expect((await films(page)).every((f) => !f.loud), 'it sounds by itself')
+    expect(!/[?&](p|at|w)=/.test(page.url()), `the address names a place nobody chose: ${page.url()}`)
+    step('the fold')
+    const kit = on('button', 'Kart, tyres, weight')
+    expect(!(await page.locator('.cs-with').first().isVisible()), 'what they drove is not folded')
+    await kit.click()
+    await page.locator('.cs-with').first().waitFor()
+    step('the whole lap')
+    await line.getByRole('button', { name: 'Whole lap' }).click()
+    await line.waitFor({ state: 'detached' })
+    await plays(page, 2)
+    step('a touch lets go')
+    const other = await ctx.newPage()
+    await other.goto(`${url}#/compare/s156/s1`)
+    await other.locator('.cs-most').waitFor()
+    await plays(other, 2)
+    await new Promise((ok) => setTimeout(ok, 9000))   // twice round, and nobody has touched it
+    expect(await other.locator('.cs-most').count() === 1 && (await films(other)).every((f) => f.on && f.t < 13), `it lets go by itself: ${JSON.stringify(await films(other))}`)
+    await other.getByRole('button', { name: 'Pause', exact: true }).click()
+    await other.locator('.cs-most').waitFor({ state: 'detached' })
+    await until(other, () => [...document.querySelectorAll('.cmp-stage video')].every((v) => v.paused), 'it plays on')
+    await other.close()
+    step('a named corner, and less motion')
+    for (const [to, calm] of [['#/compare/s156/s1?p=c5', false], ['#/compare/s156/s1', true]]) {
+      const p = await ctx.newPage()
+      if (calm) await p.emulateMedia({ reducedMotion: 'reduce' })
+      await p.goto(url + to)
+      await until(p, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 2 && v.every((x) => x.readyState >= 2) }, 'no two films', null, 100_000)
+      await new Promise((ok) => setTimeout(ok, 1500))
+      expect((await films(p)).every((f) => !f.on) && !(await p.locator('.cs-most').count()), `${to}${calm ? ', less motion' : ''}: it plays by itself`)
+      await p.close()
+    }
+  } },
   'compare-loss-loops-both': async ({ page, go, on, step }) => {
     await go('#/')
     await page.getByRole('article').first().getByRole('link', { name: 'Compare', exact: true }).click()   // the first click
     step('the two films')
     await until(page, () => { const v = [...document.querySelectorAll('video')]; return v.length === 2 && v.every((x) => x.readyState >= 3) }, 'no two films to compare', null, 100_000)   // drawn and encoded here first: minutes of a processor without a graphics chip
     step('a corner')   // lost, won or level
-    const lost = on('button', /^C\d+: .*Play it$/).first(), name = await lost.getAttribute('aria-label')
+    const lost = on('button', /^C\d+( and out of it)?: .*Play it$/).first(), name = await lost.getAttribute('aria-label')
     await lost.click()
     // Both play a part of the lap and start it again: seen by their clocks going back.
     const seen = await page.evaluate(async () => {
@@ -248,7 +410,9 @@ const WALKS = {
       await page.locator('.cmp-play').click()
       await page.waitForTimeout(1500)
       expect(await sum() !== was, 'nothing moves')
-      await on('button', 'Race').first().click()
+      await on('heading', /loses time$/).waitFor()   // the list stays the list when the page is laid out anew (WEB-333)
+      expect((await on('button', 'Race').count()) === 1, 'Race is there twice, or not at all')
+      await on('button', 'Race').click()
       await page.locator('.cs-ladder').waitFor()
       const over = await page.evaluate(() => { const d = document.querySelector('.dm').getBoundingClientRect(); return [...document.querySelectorAll('.cs-ladder, .cs-race-rate')].some((e) => { const r = e.getBoundingClientRect(); return r.top < d.bottom - 1 && r.bottom > d.top + 1 }) })
       expect(!over, 'the ranking lies over the map')
@@ -364,6 +528,11 @@ const WALKS = {
       await go(`#/compare/${a}/${b}`)
       // Both orders say the same, and the page before is there for a frame: the new one has settled when its address tells what it shows (WEB-315).
       await page.waitForURL((u) => u.hash.startsWith(`#/compare/${a}/${b}?`))
+      // Dan has eight laps here, so his list opens with what he usually loses, and that is C5; Mia's four are all alike.
+      if (b === dan) {
+        await on('button', /^C5( and out of it)?: 0\.\d\d s lost\. on 6 of 8 laps/).waitFor()
+        await on('radio', 'This lap').click()
+      }
       await page.getByText(`C5 ${says}.`).waitFor()
       await on('heading', 'Level here, not usually').waitFor()
       await on('button', /^C5: level/).getByText(says).waitFor()
@@ -376,6 +545,8 @@ const WALKS = {
     const sheet = on('dialog', 'Every lap through C5')
     await sheet.getByRole('region', { name: "Dan's laps in C5" }).getByText('8 laps here').waitFor()
     await sheet.getByRole('region', { name: "Mia's laps in C5" }).getByText('4 laps here').waitFor()
+    // Files of laps, with no film in them: each says so (WEB-333).
+    await sheet.getByRole('region', { name: "Dan's laps in C5" }).getByText('No film here').first().waitFor()
     await page.keyboard.press('Escape')
     step("two of Dan's, by the day they were driven")
     await go(`#/compare/${ids[1]}/${dan}`)
@@ -386,22 +557,83 @@ const WALKS = {
     await on('group', 'Mia wrote').waitFor()
     return says
   },
+  // WEB-333: the demo's laps 7 and 4 are level in C1, where six of the eight lose time: the list opens with that, the headline goes with it, a corner and the
+  // way out of it open to both, and a pass is played beside the reference; its lap has a place on the table until the next one is played.
+  'compare-usual': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await demo({ go, on })
+    await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
+    const usual = on('button', /^C1 and out of it: 0\.\d\d s lost\. on 6 of 8 laps/)
+    await usual.waitFor()
+    const said = await usual.getAttribute('aria-label')
+    await page.getByText(/^Usually you lose 0\.\d\d.s in C1 with the way out on 6 of 8 laps\.$/).waitFor()
+    await page.getByText('You, usually, behind Lap 4').waitFor()
+    step('it opens to both')
+    await usual.click()
+    for (const name of [/^C1: 0\.\d\d s lost/, /^C1 to C2: 0\.\d\d s lost/]) await on('button', name).waitFor()
+    step('this lap')
+    await on('radio', 'This lap').click()
+    await on('button', /^C5: 0\.\d\d s lost/).waitFor()
+    await page.getByText('Lap 7 behind Lap 4').waitFor()
+    expect(!(await usual.count()), 'the usual list is still there')
+    await page.waitForURL(/[?&]by=lap(&|$)/)
+    step('a pass')
+    await on('button', /^C5: 0\.\d\d s lost/).click()
+    const every = () => on('button', 'Every lap through C5').click()
+    await every()
+    const sheet = on('dialog', 'Every lap through C5'), plays = sheet.getByRole('button', { name: /^Play the pass of the / })
+    await plays.first().waitFor()
+    const third = async (not) => { await plays.nth(2).waitFor(); for (const b of await plays.all()) { const t = (await b.getAttribute('aria-label')).match(/\d:\d\d\.\d{3}/)[0]; if (!not.includes(t)) return [b, t] } }, [first, t1] = await third(['0:45.405'])
+    await first.click()
+    await page.waitForURL(/#\/compare\/open-4\/open-7\/open-\d+\?/)
+    const one = page.url().match(/open-7\/(open-\d+)/)[1]
+    await on('group', 'The laps compared').getByText(t1.slice(0, 5)).first().waitFor()
+    await until(page, () => { const v = [...document.querySelectorAll('video')]; return v.length >= 2 && v.some((x) => !x.paused) }, 'the pass does not play')
+    await on('button', new RegExp(`^C5, Lap ${Number(one.slice(5))}: .*Open the corners$`)).waitFor()   // the line under the film is of the lap that plays
+    step('the next pass')
+    await every()
+    const [next] = await third(['0:45.405', t1])
+    await next.click()
+    await page.waitForURL((u) => new RegExp(`#/compare/open-4/open-7/open-\\d+\\?`).test(u.href) && !u.href.includes(`${one}?`))
+    step('the best')
+    await every()
+    await sheet.getByRole('button', { name: 'Your best here' }).click()
+    await sheet.waitFor({ state: 'hidden' })
+    return said
+  } },
+  // WEB-333: on arrival the film, the row under it, the headline and the first of the list speak of one part, be it a straight; its time is said once.
+  'compare-one-answer': { as: PHONE, walk: async ({ page, go, step }) => {
+    const out = []
+    for (const at of ['s1/s3', 's156/s1', 's10/s44']) {
+      step(at)
+      await go('#/')
+      await go(`#/compare/${at}`)
+      await page.locator('.cs-most').waitFor({ timeout: 60_000 })
+      const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b'), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), head: t('.cs-head .cs-say'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
+      const corner = told.film.match(/C\d+/)?.[0], all = JSON.stringify(told)
+      expect(corner && told.list === told.film, `the list begins with another: ${all}`)
+      expect(told.row === told.film || (/out of it$/.test(told.film) && told.row === corner), `the row is of another: ${all}`)
+      expect(told.head.match(/C\d+/)?.[0] === corner, `the headline begins with another: ${all}`)
+      expect(!/Lost|Won/.test(told.cells) && told.first.includes(told.ms.replace('usually ', '')), `the time is said twice, or is another: ${all}`)
+      out.push(`${told.film} ${told.ms}`)
+    }
+    return out.join('; ')
+  } },
   // Four laps in one file (WEB-284): the friend, in another browser, sees four passes of a corner.
   'friend-several-laps': async ({ page, ctx, go, on, step }) => {
-    // Compare gives the demo's film four seconds (storeLaps.ts): later than that, on a slow machine, both laps go without it for good and the sheet
-    // rightly says "3 more of your laps" (WEB-327).
-    const film = page.waitForResponse(/\/demo-[^/]*\.mp4$/, { timeout: 60_000 }).then((r) => r.finished())
+    // Without the demo's film: with it the sheet first makes two videos (9 s on a Mac, 27 s with no encoder in hardware), and which of its lines this
+    // walk met was luck: "2 more" also stands there for a moment between the two presses (WEB-338). Laps with film: the walks on sending one.
+    await page.addInitScript(() => { const can = HTMLMediaElement.prototype.canPlayType; HTMLMediaElement.prototype.canPlayType = function (t) { return /avc1\.64001f/.test(t) ? '' : can.call(this, t) } })
     await demo({ go, on })
-    await film
     await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
     step('the file')
     await on('button', 'Send to a friend').click()
+    await on('dialog', 'About this lap').waitFor().catch(async () => { throw new Error(`no sheet after the press; the page: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300)}`) })   // once in 28, under load (WEB-338)
     await on('dialog', 'About this lap').getByRole('button', { name: 'Next' }).click()
     await on('textbox', 'Your name').fill('Wanda')
     await on('button', 'Continue').click()
     const sheet = on('dialog', 'Send to a friend')
     for (const lap of ['0:45.420', '0:45.632']) await sheet.getByRole('button', { name: lap, exact: true }).click()
-    await sheet.getByText('2 more of your laps, without video').waitFor()
+    await sheet.getByText('3 more of your laps, without video').waitFor()
     const save = sheet.getByRole('button', { name: /^Save file\s*\d+ [KM]B$/ })
     await save.click({ timeout: 40_000 })
     await sheet.getByText(/\.pacerlap, \d+/).waitFor()
@@ -450,6 +682,32 @@ const WALKS = {
     await until(page, () => /c8-braking\.png$/.test(window.__saved ?? ''), 'the picture is not saved')
     return `${first} and ${second} m before the apex`
   },
+  // Where in a corner the time goes, and who brakes longer (WEB-335): the thirds add up to the corner's figure, and what GPS can't tell is grey.
+  'compare-inside-corner': async ({ page, go, on, step }) => {
+    const panel = (n) => on('region', `C${n} in full`), bar = (n) => panel(n).getByRole('img', { name: /^By thirds of the corner/ })
+    const adds = async (n) => {
+      const [said, was, is] = [await bar(n).getAttribute('aria-label'), await panel(n).locator('header .k-delta').innerText(), await bar(n).locator('span').evaluateAll((v) => v.map((x) => x.dataset.is))]
+      const v = [...said.matchAll(/(−|\+)?(\d\.\d\d) s/g)].map((m) => Math.round(100 * Number(m[2])) * (m[1] === '−' ? -1 : 1)), sum = v.reduce((a, b) => a + b, 0), all = /(−|\+)?(\d\.\d+)/.exec(was)
+      expect(v.length === 3 && (!all || Math.abs(sum - (all[1] === '−' ? -100 : 100) * Number(all[2])) < 0.6), `C${n}: ${said}; the corner is ${was}`)
+      return is.join(' ')
+    }
+    await go('#/compare/s156/s1?p=c2')
+    await panel(2).getByText('Apex Otter brakes ~12 m longer.').waitFor()
+    expect(await adds(2) === 'level loss loss', 'the thirds of C2 are other ones')
+    step('a level corner')
+    await on('button', 'Next corner').click()
+    await bar(3).waitFor()
+    expect(await adds(3) === 'level level level', 'a level corner has a third that is not')
+    expect(!(await panel(3).getByText('longer').count()), 'somebody is said to brake longer where nobody does')
+    step('the other way round, on a phone')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await go('#/compare/s1/s156?p=c2')
+    await on('radio', 'Corners').click()
+    await panel(2).getByText('Apex Otter brakes ~12 m longer.').waitFor()
+    expect(await adds(2) === 'level gain gain', 'the other way round C2 has other thirds')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page is wider than the phone')
+    return 'C2: +0.03, +0.16, +0.16 s; ~12 m longer'
+  },
   // What a view is made of is in its address: opened by somebody else, it is the same view.
   'compare-link-same-view': async ({ page, ctx, go, on, step }) => {
     await go('#/compare/s156/s1/s50')
@@ -471,6 +729,49 @@ const WALKS = {
     expect(await other.getByRole('radio', { name: 'Time', exact: true }).getAttribute('aria-checked') === 'true', 'the axis is another')
     expect(await other.getByRole('button', { name: 'Speed difference', exact: true }).getAttribute('aria-pressed') === 'true', 'the rows are others')
     expect(await other.evaluate(() => localStorage.getItem('pacer.compare.channels')) === '["speed"]', "the reader's own rows are written over")
+  },
+  // WEB-334: under a phone's film stands what differs in the corner that is shown, by the table's own figures; and a tab shows what it holds.
+  'compare-phone-line': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('#/compare/s156/s1?p=c2')
+    const line = on('button', /Open the corners$/)
+    await line.waitFor()
+    const told = (await line.innerText()).replace(/\s+/g, ' ')
+    expect((await line.boundingBox()).y + 44 < 844 - 56, 'the line is not in sight')
+    await line.click()
+    step('the table')
+    const row = async (name) => (await page.getByRole('region', { name: 'C2 in full' }).getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) }).locator('td').nth(1).locator('small').innerText()).trim()
+    await page.getByRole('region', { name: 'C2 in full' }).waitFor()
+    for (const [here, there] of [['Lost', 'Time, s'], ['Slowest', 'Slowest'], ['Exit', 'Exit']]) { const v = await row(there); expect(told.includes(`${here} ${v}`), `${there}: ${v} in the table, "${told}" under the film`) }
+    for (const t of ['Losses', 'Charts', 'Corners', 'Map']) {
+      step(t)
+      await on('tab', t).or(on('radio', t)).first().click()
+      await until(page, () => { const a = document.querySelector('.k-tabs').getBoundingClientRect(), b = document.querySelector('.cs-pin').getBoundingClientRect(); return Math.abs(a.top - b.bottom) < 16 }, `${t} is chosen and stays out of sight`, null, 5000)
+    }
+    return told
+  } },
+  // WEB-334: one of each on a wide page, and nothing out of reach: the corner that is open is not a card as well, a duel is with the lap it is for.
+  'compare-one-of-each': async ({ page, go, on, step }) => {
+    await go('#/compare/s156/s1?p=c4')
+    await on('region', 'C4 in full').waitFor()
+    expect((await on('button', 'Whole lap').count()) === 1, `${await on('button', 'Whole lap').count()} buttons for the whole lap`)
+    expect((await page.getByRole('radio', { name: 'Race', exact: true }).or(on('button', 'Race')).count()) === 1, 'Race is there twice, or not at all')
+    const card = (n) => page.locator('.cs-cards').getByRole('button', { name: new RegExp(`^C${n}\\b`) })
+    expect(!(await card(4).count()) && await card(5).count(), 'the open corner is a card as well')
+    step('by keys to another corner')
+    await card(5).focus()
+    await page.keyboard.press('Enter')
+    await until(page, () => document.activeElement?.getAttribute('aria-label') === 'C5 in full', 'the keys are lost with the card that was pressed', null, 5000)
+    expect((await card(4).count()) === 1, 'the corner that was open is no card again')
+    step('a race')
+    await on('button', 'Whole lap').click()
+    await page.getByRole('radio', { name: 'Race', exact: true }).or(on('button', 'Race')).click()
+    await page.locator('.cs-ladder').waitFor()
+    await page.getByRole('radio', { name: 'Same place', exact: true }).or(on('button', 'Same place')).click()
+    await page.locator('.cs-ladder').waitFor({ state: 'detached' })
+    step('a duel')
+    await page.getByRole('group', { name: 'The laps compared' }).getByRole('button', { name: /^2 ?Apex Otter|Apex Otter/ }).first().click()
+    await on('button', 'Challenge to a duel').click()
+    await page.getByRole('dialog', { name: /duel/i }).waitFor()
   },
   // WEB-282: corners out of a comparison onto the card, in one's own words, on one sheet; and of a later lap those corners alone.
   'card-next-session': { as: PHONE, walk: async ({ page, go, on, step }) => {
@@ -494,6 +795,8 @@ const WALKS = {
     step('a later lap')   // driven after the one the corners were picked from, whenever that was (WEB-307)
     await on('link', /^Your lap since/).first().waitFor()
     expect((await on('link', /^Your lap since/).count()) === 2, 'not the two corners that were picked')
+    // WEB-334: what the driver changed, then how far the other one is still: "Level" alone read as level with them. A figure needs one behind it.
+    for (const t of await on('link', /^Your lap since/).allInnerTexts()) expect(/You: (no change|\d\.\d\d s (quicker|slower))\s+(Still \d\.\d\d s to Mika|\d\.\d\d s (to|ahead of) Mika|Level with Mika)/.test(t) || /You: not measured/.test(t), `the later lap is told as "${t}"`)
     await on('button', 'Take C2 off the card').click()
     await words.waitFor({ state: 'detached' })
     await on('button', 'Undo').click()
@@ -549,8 +852,8 @@ const WALKS = {
     await store(false)
     await go('#/card')
     await page.reload()
-    await page.getByText(/^Since then, /).waitFor()
-    await page.getByText('No change', { exact: true }).waitFor()
+    await page.getByText(/^Your usual pass since, /).waitFor()
+    await page.getByText('Usually: no change', { exact: true }).waitFor()
     step('the first one is not kept whole')
     await store(true)
     await page.reload()
@@ -737,6 +1040,100 @@ const WALKS = {
     await sheet.getByRole('button', { name: 'Play both' }).tap()
     await sheet.getByText('Lined up by you').waitFor()
     return said.match(/Start to C1.*/)?.[0]
+  } },
+  'post-a-win': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    // What is said of a lap as it is posted (WEB-332): the first, a quicker, a slower one; once, under two seconds, over at a touch, its time hidden by nothing.
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await on('button', 'Open analysis').click({ timeout: 40_000 })
+    await on('group', 'Is this the start line?').getByRole('button', { name: 'Yes' }).click()
+    await on('textbox', 'Track name').fill('Harbour Loop')
+    await on('button', 'Save').click()
+    await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor({ state: 'attached' })
+    await page.evaluate(() => {
+      window.__said = []
+      new MutationObserver(() => {
+        const s = document.querySelector('.won-bar [role=status]')?.textContent ?? '', over = document.querySelector('.won:not(.end)')
+        if (s && window.__said.at(-1) !== s) window.__said.push(s)
+        if (over) window.__from ??= performance.now()
+        else if (window.__from && !window.__took) window.__took = performance.now() - window.__from
+      }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true })
+    })
+    const bar = on('group', 'Your new post')
+    const post = async (i) => {
+      await page.evaluate(() => { location.hash = '#/analyse' })
+      await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().click()
+      await on('menuitem', /^Post lap/).click()
+      const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
+      await sheet.getByRole('radiogroup', { name: 'Lap', exact: true }).getByRole('radio').nth(i).click()
+      for (const _ of [1, 2]) await sheet.getByRole('button', { name: 'Next' }).click()
+      await page.evaluate(() => { window.__said.length = 0; delete window.__from; delete window.__took })
+      await sheet.getByRole('button', { name: 'Post', exact: true }).click()
+      await page.locator('.won').waitFor()
+      expect(await bar.count() === 1, 'an earlier post is still told of')
+    }
+    const says = async (line, praise) => {
+      await until(page, () => window.__took && window.__said.length, 'the moment does not end, or says nothing')
+      const { said, took, hid } = await page.evaluate(() => {
+        const t = document.querySelector('article:has(.won-bar) .k-time').getBoundingClientRect(), at = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2)
+        return { said: window.__said, took: window.__took, hid: !!at?.closest('.k-toasts, #nav') || t.top < 0 || t.bottom > innerHeight }
+      })
+      expect(said.length === 1 && said[0] === `Posted. ${line}`, `said: ${said.join(' | ')}`)
+      expect(!hid, 'the time is covered')
+      expect(praise === undefined || await page.locator('.mk-sparks').count() === 0, 'sparks for a lap that won nothing')
+      return Math.round(took)
+    }
+    step('the first')
+    await post(1)
+    const took = await says('Your first Rental lap at Harbour Loop')
+    step('a quicker one, cut short')
+    await post(2)
+    await page.touchscreen.tap(200, 300)
+    const cut = await says('0.188 s quicker than your best here')
+    expect(cut < took, `a touch does not end it: ${cut} of ${took} ms`)
+    expect((await page.evaluate(() => location.hash)) === '#/', 'the touch that ended it opened the lap')
+    step('a slower one')
+    await post(0)
+    await says('One more lap to learn from, 0.176 s off your best here', false)
+    step('one tap')
+    await bar.getByRole('button', { name: 'Story' }).click()
+    await bar.getByRole('button', { name: 'In your story' }).waitFor()
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => { const t = document.querySelector('article:has(.won-bar) .k-time').getBoundingClientRect(), b = document.querySelector('.k-toast')?.getBoundingClientRect(); return !!b && b.top >= t.bottom }), 'the line in passing is not there, or on the time')
+    await bar.getByRole('button', { name: 'Send' }).click()
+    await on('dialog', 'Send').waitFor()
+    return `${took} ms, cut short ${cut} ms`
+  } },
+  'lap-page-phone': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    // The lap's page in one screen (WEB-332), and all that was folded, by the keyboard.
+    await go('#/lap/s1')
+    const main = page.getByRole('main'), press = async (b) => { await b.focus(); await page.keyboard.press('Enter') }
+    await main.getByRole('button', { name: 'React', exact: true }).waitFor()
+    const at = await page.evaluate(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(); return { acts: b('.lp-acts').bottom, dock: b('#nav').top, drivers: [...document.querySelectorAll('.lp-main a[href^="#/u/"]')].filter((a) => a.getClientRects().length && /Apex Otter/.test(a.textContent)).length } })
+    expect(at.acts <= at.dock, `the actions end at ${at.acts}, the navigation begins at ${at.dock}`)
+    expect(at.drivers === 1, `the driver ${at.drivers} times`)
+    step('the emoji')
+    const react = main.getByRole('button', { name: 'React', exact: true })
+    expect(!(await page.locator('#lp-react').isVisible()), 'the emoji are not folded')
+    await press(react)
+    await page.locator('#lp-react').waitFor()
+    expect(await react.getAttribute('aria-expanded') === 'true', 'not said to be open')
+    step('the menu')
+    await press(main.getByRole('button', { name: 'More', exact: true }))
+    const menu = on('dialog', 'More')
+    await menu.getByRole('link', { name: 'Learn this lap' }).waitFor()
+    await press(menu.getByRole('button', { name: /^Beat this lap/ }))
+    await menu.getByRole('button', { name: 'Goal set' }).waitFor()
+    await press(menu.getByRole('button', { name: 'Mute, block or report' }))
+    await page.getByRole('dialog').getByText(/Report/).first().waitFor()
+    await page.keyboard.press('Escape')
+    await until(page, () => !document.querySelector('dialog:modal'), 'the sheet stays')
+    step('the telemetry')
+    await press(main.getByRole('button', { name: 'Open the telemetry' }))
+    await main.getByRole('button', { name: 'Brake', exact: true }).waitFor()
+    await until(page, () => document.activeElement?.textContent === 'Show less', 'the focus is lost')
+    await page.keyboard.press('Enter')
+    await until(page, () => document.activeElement?.getAttribute('aria-label') === 'Open the telemetry', 'the focus is lost on the way back')
   } },
   'share-demo-to-feed': async ({ page, go, on, step }) => {
     await demo({ go, on })
@@ -925,7 +1322,7 @@ const WALKS = {
   review: async ({ page, go, on }) => {
     await go('#/reviews')
     await on('link', /What am I doing wrong here/).click()
-    const note = page.getByRole('textbox', { name: /^Note at C/ }), said = 'Wait for the kart to turn'
+    const note = page.getByRole('textbox', { name: /^Note at C/ }), said = 'Get on the throttle sooner on the way out.'   // a starter until WEB-334: what was saved with it is shown as it was
     await note.fill(said)
     await on('button', /^Add note at C/).click()
     await page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click()
@@ -962,8 +1359,7 @@ const WALKS = {
     await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-7]$/).waitFor()
     await on('button', 'Stop').click()
     await on('button', 'Listen').waitFor()
-    await on('button', 'Use it').click()
-    await on('button', /^Post it/).click()
+    await on('button', 'Post it').click()
     step('the composer')
     await on('textbox', 'What is said').fill('Later on the brakes')
     await page.getByRole('main').getByRole('button', { name: 'Post', exact: true }).click()
@@ -982,6 +1378,62 @@ const WALKS = {
     expect(inTalk && Math.abs(inTalk - inTable) < 0.006, `C2 is ${inTalk} s in the talk and ${inTable} s in the table`)
     return `C2: ${inTalk} and ${inTable} s`
   },
+  // WEB-334: the pencil is on the recorder; the lap runs until the pen touches; what was drawn comes back when it was drawn; and it is sent with one press.
+  'talk-draw': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await voice(page)
+    await go('#/compare/s156/s1?p=c2')
+    await on('button', 'Talk over it').first().click()
+    // By the page's own clock: from when it says that it records to when the pen is lifted.
+    await page.evaluate(() => {
+      window.__drew = []
+      let from = 0
+      new MutationObserver(() => { if (!from && document.querySelector('.tk-rec[data-is=on]')) from = performance.now() }).observe(document.body, { subtree: true, childList: true, attributes: true })
+      addEventListener('pointerup', (e) => { if (e.target.closest?.('.cmp-glass')) window.__drew.push(Math.round(performance.now() - from)) }, true)
+    })
+    await on('button', /^(Record|Without sound)$/).first().click()
+    await on('button', 'Stop').waitFor()
+    if (await page.locator('.cmp-play[aria-label="Play"]').count()) await page.locator('.cmp-play').click()
+    await page.locator('.cmp-play[aria-label="Pause"]').waitFor()
+    step('the pen')
+    await on('button', 'Draw').click()
+    await on('group', 'Tool').waitFor()
+    const place = () => page.evaluate(() => document.querySelector('.cmp-bar .soc-scrub').value), p0 = await place()
+    await page.waitForTimeout(700)
+    expect(await place() !== p0 && await on('button', 'Pause').count(), 'the lap stops before the pen touches')
+    const drawn = page.getByRole('img', { name: /'s picture: / }).first(), b = await drawn.boundingBox(), at = (x, y) => [b.x + x * b.width, b.y + y * b.height]
+    const stroke = async () => { await page.mouse.move(...at(0.3, 0.6)); await page.mouse.down(); await page.mouse.move(...at(0.5, 0.45)); await page.mouse.move(...at(0.6, 0.6)); await page.mouse.up() }
+    await stroke()
+    await page.waitForTimeout(600)
+    expect(await page.locator('.cmp-draw').getByRole('button', { name: 'Undo' }).isEnabled(), 'a quick stroke is gone as the lap comes to a stop')
+    step('on, and another')
+    await page.locator('.cmp-draw').getByRole('button', { name: 'Play' }).click()
+    await page.waitForTimeout(900)
+    expect(await page.locator('.cmp-draw').getByRole('button', { name: 'Undo' }).isDisabled(), 'the line stays as the lap goes on')
+    await stroke()
+    await page.waitForTimeout(500)
+    await on('button', 'Stop').click()
+    await on('button', 'Listen').or(on('button', 'Watch')).waitFor()
+    expect(!(await page.locator('.cmp-draw').count()), 'the pen is still out')
+    step('one press')
+    await on('button', 'Send').last().click()
+    await on('dialog', /Send/).waitFor()
+    await page.keyboard.press('Escape')
+    await on('button', 'Keep it').click()
+    const [first, second] = await page.evaluate(() => window.__drew)
+    await on('button', 'Open').click()
+    step('kept')
+    const bar = on('slider', /^Place in the talk/)
+    await bar.waitFor()
+    const all = await page.evaluate(async () => {
+      const out = [], look = (x, d) => { if (!x || typeof x !== 'object' || d > 9 || x instanceof Blob || ArrayBuffer.isView(x)) return; if (Array.isArray(x.events) && x.ink) out.push(x.events.filter((e) => e.ink?.length).map((e) => e.at)); else for (const v of Object.values(x)) look(v, d + 1) }
+      const ask = (q) => new Promise((ok, no) => { q.onerror = no; q.onsuccess = () => ok(q.result) })
+      for (const { name } of await indexedDB.databases()) { const db = await ask(indexedDB.open(name)); for (const s of db.objectStoreNames) look(await ask(db.transaction(s).objectStore(s).getAll()), 0); db.close() }
+      return out
+    })
+    const got = all[0] ?? []
+    expect(got.length === 2 && Math.abs(got[0] - first) < 150 && Math.abs(got[1] - second) < 150, `drawn at ${first} and ${second} ms, comes back at ${JSON.stringify(all)}`)
+    return `drawn at ${first} and ${second} ms, back at ${got.join(' and ')}`
+  } },
   'talk-message': async ({ page, go, on, step }) => {
     await voice(page)
     await go('#/messages/th-rival')
@@ -1059,8 +1511,7 @@ const WALKS = {
     await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
     await on('button', 'Talk over it').click()
     await spoken(page, on, 'Record')
-    await on('button', 'Use it').click()
-    await on('button', /^Keep it/).click()
+    await on('button', 'Keep it').click()
     step('whose')
     await on('textbox', 'Your name').fill('Dana')
     await on('button', 'Continue').click()
@@ -1618,7 +2069,7 @@ const WALKS = {
       await say('touchEnd')
     }
     await go('#/')
-    await page.locator('#topbar').getByRole('button', { name: 'Create' }).tap()
+    await page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()
     await on('dialog', 'Create').waitFor()
     await page.waitForTimeout(400)
     await finger((await on('dialog', 'Create').boundingBox()).y + 120, 800)
@@ -1741,7 +2192,7 @@ const WALKS = {
     await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
-    await page.getByRole('article').filter({ hasText: words }).getByRole('button', { name: 'Send', exact: true }).click()
+    await page.getByRole('article').filter({ hasText: words }).getByRole('button', { name: 'Send', exact: true }).first().click()
     await on('button', 'Copy link').click()
     await page.getByText('Link copied. It opens in this browser only.').waitFor()
     step('as a file instead')
@@ -1826,12 +2277,14 @@ async function run(name) {
     p.setDefaultTimeout(20_000)
     p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || wrong.push(`page error: ${e.message}`))
     // Firefox says this of every file a reload cut off. Said at any other time, the file did not come: that stays a fault.
+    // WebKit says its own of the kept pictures (world/poster.ts) a reload cut off (WEB-341).
     let moved = -Infinity
     p.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === p.mainFrame()) moved = Date.now() })
     p.on('console', (m) => {
       if (m.type() !== 'error') return
       const said = `console: ${m.text()} (${p.url().split('#')[1] ?? ''})`, now = Date.now()
-      if (engine !== 'firefox' || !/A ServiceWorker intercepted the request/.test(said)) return void wrong.push(said)
+      const cut = { firefox: /A ServiceWorker intercepted the request/, webkit: /Cache API operation failed: Context is stopped/ }[engine]
+      if (!cut?.test(said)) return void wrong.push(said)
       waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) wrong.push(said); ok() }, 1000)))
     })
   }

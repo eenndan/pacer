@@ -451,3 +451,124 @@ The limits were set on 600 pairs of sessions that held these 108. On 210 pairs o
 And a session was refused as another layout where its best lap was more than 2 % longer or shorter. One lap's length is off by up to 4 % where GPS is poor. The limit is the same, but it is the middle clean lap of each session that is asked.
 
 On synthetic truth, before → now: the 108 pairs above, worst 185 → 158 ms (29 / 78 → 28 / 77), told the wrong way with the limits between sessions 1 of 198, unchanged but told 21 of 605; the poorest GPS (noise 14, 20 laps a session, 105 corners): half within 65 → 31 ms, 90 % 135 → 98, worst 188 → 137, refused for the length 15 → 0. `check -- truth` holds it, and that a chicane of 5 % more road is still refused. The real recording: docs/WEB-REPORT.md.
+
+**The road itself, not the length of the lap (WEB-326).** The 2 % refused every corner between the halves of a real recording with poor GPS, and let through each layout that is not 2 % longer. It is gone. `sameRoad.ts` takes the middle lap of each session every 5 m of the line: how far it is to the side (each lap first moved as a whole by its mean offset), which way it heads, how fast it goes. A corner has no figure where, anywhere from 120 m before it to 30 m after it, the two lie over 5 m apart, head over 12° apart (the mean of three places), or one goes over 1.28 times what the other goes within 15 m of there. The way in counts because a chicane before a corner changes the speed it is entered with. What does not work: the length of the stretch, or of the stretch and its way in. It misses 55 to 84 % of such changes at limits that let 98 % of one track's corners through.
+
+Measured by `npx tsx src/compare/roadCheck.ts --all --seed 1` and `--seed 2` (a cut of it is `check -- road`, under 10 s since WEB-328: each kind of case, a third of the edits, each under one sky); the limits were set on other drivers. "Without a figure" is for any reason; the errors are of those that have one (half / 90 % / worst, ms), by seed.
+
+| one track, drivers alike | middle laps apart, at most | without a figure, before → now | off, before | off, now | unchanged but told, before → now |
+|---|---|---|---|---|---|
+| good GPS | 3.1 % | 19 → 6 of 540 | 23 / 75 / 160, 23 / 70 / 110 | 23 / 78 / 160, 23 / 70 / 110 | 12 of 521 → 14 of 534 |
+| middling | 3.2 % | 26 → 15 of 550 | 29 / 75 / 214, 29 / 71 / 192 | 30 / 76 / 214, 30 / 71 / 192 | 15 of 524 → 16 of 535 |
+| GPS5 | 3.2 % | 19 → 11 of 551 | 29 / 79 / 184, 27 / 76 / 151 | 30 / 81 / 184, 27 / 76 / 151 | 16 of 532 → 16 of 540 |
+| poorest, both days | 3.4 % | 118 → 120 of 552 | 40 / 104 / 369, 37 / 94 / 273 | 38 / 104 / 273, 38 / 98 / 273 | 1 of 434 → 0 of 432 |
+| poorest, fast drift | 2.8 % | 69 → 102 of 550 | 47 / 149 / 323, 49 / 140 / 350 | 46 / 137 / 323, 52 / 137 / 335 | 6 of 481 → 4 of 448 |
+| one day poor, one poorest | 6.9 % | 498 → 157 of 541 | 57 / 145 / 145, 54 / 130 / 145 | 49 / 124 / 343, 44 / 128 / 343 | 0 of 43 → 2 of 384 |
+| the same, 7 laps a day | 6.7 % | 386 → 187 of 560 | 63 / 200 / 371, 54 / 158 / 413 | 61 / 168 / 376, 58 / 159 / 413 | 6 of 174 → 8 of 373 |
+
+| another layout | changes the road made (0.08 s or more) | told as gained or lost, before | now |
+|---|---|---|---|
+| a chicane, 4 to 14 m to one side | 3,671 | 1,187 | 0 |
+| esses, 4 or 7 m to each side | 2,049 | 726 | 0 |
+| a corner 8 to 25 m sooner or later | 1,350 | 283 | 8 |
+| a corner 4 or 6 m sooner or later | 338 | 194 | 98 |
+| half a lap shared | 746 | 0 | 0 |
+| the other way round | 487 | 0 | 0 |
+
+A start line 20 or 40 m on gives no figure, as before; 8 m on, corners are timed on, none told the wrong way.
+
+**What is left.** A hairpin moved by 4 or 6 m lies within what two drivers' lines differ by, and is told in about three cases of ten. Fast drift on both days costs figures. So does a driver of quite another pace or line: 2 % without one by good GPS, 5 % by middling, 17 to 26 % by the poorest, 45 % with 7 laps a day; and of their unchanged corners about 5 % are told by good GPS, by the old rule as by this. On the one real recording (WEB-328, docs/WEB-REPORT.md): 20 of 96 corners between its quarters are refused as another road, all wrongly, most for a speed just past 1.28; none between its halves.
+
+### 9.7 The inside of a corner (WEB-335)
+
+Two questions, both measured before anything was built, by `npx tsx src/compare/inside_check.ts --all --seed 7` and `--seed 57` (a cut of it is `check -- inside`): 3 tracks, 8 sets of 4 drivers each, five receivers, the page's whole way. No real recording was read. The figures below are of the two seeds.
+
+**Which third the time goes in.** A corner is cut at two places of the track's line, a third and two thirds of the way between its edges, and each lap is timed where it crosses the road there, as at the edges (`align.ts`). Interpolating between the edges does worse (2σ in slow corners 149 against 118 ms). The three are steps of the same whole milliseconds, so they add up to the corner's own figure, and so do the hundredths that are printed. One driver then loses 0.2 s in one third of every corner: driven so, by a slower kart, not added to the result.
+
+| corner, clock | 2σ of a third, the widest, ms | limit | 0.2 s is told | of them in another third, alone or besides | equal laps with a third past the limit |
+|---|---|---|---|---|---|
+| quicker, 0 | 85, 86 | 110 | 97.1, 96.8 % | 0.7, 0.7 % | 1.2, 1.5 % |
+| quicker, 1 | 113, 114 | 150 | 58.1, 60.4 % | 1.5, 1.4 % | 1.5, 1.6 % |
+| slow, 0 | 123, 142 | dropped (180 tried) | 34.1, 31.5 % | 2.5, **5.9** % | 1.3, 2.9 % |
+| slow, 1 | 154, 161 | dropped (210 tried) | 19.1, 20.1 % | **7.6, 8.4** % | 2.3, 2.7 % |
+| quicker, 2 | 156, 153 | dropped (190 tried, other seeds) | 22 % | **5.1** % | 2.5 % |
+| slow, 2, and clock 3 | 213 to 362 | dropped | | | |
+
+The rule was: not where another third is told in over 5 %. So the bar stands only in a corner that both laps take at 58 km/h or more and only by the two steadier clocks (`within.ts`). Everywhere else there is no bar, not a grey one. In a slow corner a metre is more time than in a quick one, and the two inner places are where the road turns most. About a fifth of what is lost in a third is read in the one beside it, as the fixes are smoothed: a figure is a little too small, and its neighbour's a little too large.
+
+**Who brakes longer.** Where braking ends is the place from which a lap slows by less than 0.3 g, over 0.4 s (`release.ts`). Of 0.2, 0.3, 0.4 and 0.5 s, and of the page's own band and brake events, that one told best. It is said only where both laps begin to brake at about one place, each brakes once, the clock is not the poorest, and the two ends are 10 m apart or more. It says one length against the other: neither the gap between lifting and braking (refused §9) nor how hard anybody brakes (refused §12). Planted: brakes let go at once, fading out over 10 to 28 m, let go 8 to 22 m early and rolling at 0.04 to 0.2 g, and a second dab.
+
+| clock | asked | told | off, half / 90 of 100 / worst, m | equal drivers, told | 12 m or more, each braking once, found |
+|---|---|---|---|---|---|
+| 0 | 537, 499 | 41, 69 | 2.0 / 3.8 / 4.5, 1.6 / 4.4 / 6.0 | 0 of 212, 0 of 194 | 61, 79 % |
+| 1 | 1,197, 1,398 | 133, 230 | 1.7 / 3.6 / 4.7, 1.5 / 4.2 / 15.5 | 0 of 448, 0 of 508 | 79, 87 % |
+| 2 | 872, 814 | 83, 100 | 2.4 / 3.7 / 4.9, 1.7 / 4.5 / 6.0 | 0 of 337, 0 of 298 | 59, 65 % |
+| 3 | 292, 255 | none | | | |
+
+The bounds were 8 m in 90 of 100 and 1 % of equal drivers. Where somebody dabs a second time there is no one end, and mostly nothing is said.
+
+**Not covered.** Synthetic drivers only. A kart that scrubs off more than 0.3 g in the turn with the brakes let go would be read as braking on. In the sample laps C2 of `s156` and `s1` reads "~12 m longer", as its strips show.
+
+**Seen on the way.** `partTruth.ts` takes a lap's start by the picture's clock, 0.46 s after the kart was there, so its true places lie some metres on. With that taken off, the 2σ behind the limits of a corner, a way and a third of the lap change by 7 ms at most, all the ways together by 11. No limit was moved, and that file is as it was.
+
+### 9.8 What a driver usually loses, and a corner with its way out (WEB-333)
+
+**The question.** The list ranks one lap. On the demo, lap 7 against lap 4, C5 was first and C1 level, while six of the eight laps lose 0.3 s in C1. So the list has a switch, This lap / Usual, where four clean laps of the driver or more are here.
+
+**The rule** (`mostly.ts`): of each part, the middle of the driver's clean laps less the reference's one pass, this lap counted too. It is told where three laps of four are off that way by more than GPS can tell of one lap, and the middle is over a limit of its own, ms:
+
+| clock | corner | slow corner | way | corner and way out | the same, slow |
+|---|---|---|---|---|---|
+| 0 | 170 | 190 | 200 | 190 | 200 |
+| 1 | 190 | 310 | 270 | 250 | 330 |
+| 2 | 300 | 550 | 490 | 440 | 620 |
+
+By the poorest clock (3) there is no switch. The limits are wide because the error of the reference's one pass is in every difference and no number of laps takes it out: 2σ of the middle less that pass is still 0.7 to 0.9 of the limit for one lap.
+
+**Measured** (`mostlyTruth.ts`; 3 tracks, 12 seeds, five receivers; other seeds than the limits were set on; 8 laps of the driver, in brackets 4). A habit of 0.2, 0.25 or 0.3 s is put into one corner of every lap; the slip is 0.6 s in another corner of the lap that is looked at. Shares where the habit is the first row:
+
+| clock | pairs | equal drivers: a usual loss told by the error alone | habit and slip, Usual, 0.2 / 0.25 / 0.3 s | the same, This lap | something else first |
+|---|---|---|---|---|---|
+| 0 | 808 (806) | 1.1 % (1.0) | 68 / 88 / 95 % (68 / 89 / 96) | under 1 % | 0.7 to 2.1 % |
+| 1 | 880 (847) | 0.3 % (1.2) | 33 / 57 / 74 % (41 / 63 / 76) | 1 to 3 % | 0.9 % |
+| 2 | 876 (884) | 0.2 % (0.3) | 6 / 15 / 29 % (7 / 18 / 33) | 3 to 6 % | 0.2 % |
+| 3 | 616 (697) | none is ever told | none | 6 to 11 % | none |
+
+All clocks together 0.4 % (0.6) of equal drivers. A gain is told as well: a loss or a gain in 2.2 / 0.8 / 0.5 %. Where equal drivers' laps differ from lap to lap by some 0.05 s, a loss in 2.7 / 1.3 / 0.2 %; the reference's pass then truly was a little better than usual.
+
+**What was asked and is not reached:** a habit of 0.2 to 0.3 s first in 95 %. By the best clock that holds for 0.3 s alone. With the limits of one lap it would be 94 to 96 % over the three sizes by the best clock, and there one pair of equal drivers in four would be told a loss or a gain. What is missed stands under "more, level", with its figure in grey.
+
+**Which list is first.** Usual where it names a loss, else This lap. Without a slip This lap names the habit more often than Usual (81 / 92 / 98 % to 68 / 88 / 95 by clock 0, 62 / 77 / 89 to 33 / 57 / 74 by clock 1); with one, almost never. Opened by this rule: 68 / 88 / 95 % with a slip and 85 / 94 / 98 % without by clock 0; 34 / 58 / 74 and 64 / 81 / 91 by clock 1; at no clock less often than either list alone. A list somebody chose, or was sent (`by=`), stays.
+
+**A corner and the way out of it** (`spread.ts` `outsOf`) are one row where each is told by itself and both go the same way; the headline counts them so too. 2σ of the sum, ms, in brackets the limit (no less than the corner's own):
+
+| clock | a corner | a slow one | equal laps with such a row | told, the wrong way | truly under half as large | 0.2 s in the corner and 0.1 s on the way out, found |
+|---|---|---|---|---|---|---|
+| 0 | 90 (110) | 128 (150) | 14 of 10,759 | 0 of 6,707 | 1 % | 80 % |
+| 1 | 131 (150) | 172 (200) | 10 of 11,675 | 0 of 2,621 | 2 % | 18 % |
+| 2 | 191 (210) | 256 (300) | 11 of 11,713 | 2 of 696 | 12 % | 2 % |
+| 3 | 361 (400) | 495 (500) | 16 of 9,126 | 3 of 87 | 75 % | 0.3 % |
+
+What is not found stands as before, the corner by itself. Neither by itself but together over §9.3's limits is still told there, a corner with its way out by the same name. Nothing is said of why.
+
+**One answer on arrival.** The film that plays by itself, its line, the row under a phone's film, the headline and the first of the list are of one part, `first` in `walk.ts`, by the list that is open. The films wait up to 2.5 s for what is usual; begun without it, the list stays This lap. The row leaves out the time while the film's line says it; of a straight it has the speeds at its start, at the most and at its end.
+
+**Not covered.** Synthetic drivers and noise only; no real recording was read.
+
+## 10. What stands where (WEB-334)
+
+- **Under a phone's film, one line** (`Why.tsx`): the chosen corner, or on the whole lap the one the laps are at: time, slowest, exit, brake point, each less the reference's and by the same functions as the corner table. A press opens that table. A tab, once chosen, goes right under the pinned pictures.
+- **One of each.** Race is the player's (on the whole lap it runs the race with its ranking, in a corner it locks the moment); the map's own is there only where one of the two has no film, and the drive tools' where neither has. "Whole lap" is the player's too. The open corner is not a card as well on a wide page; focus goes to its panel. A duel is in the menu of the lap in focus, and in Send.
+- **While a talk is recorded** the pencil is on the recorder. The lap runs until the pen touches a picture; the lines go as it runs on, the pencil stays. `npm run smoke -- talk-draw` holds a stroke's time in the talk to 150 ms of when the pen was lifted.
+- **The session card** says what the driver changed ("You: no change"), then the way to the other driver. Both are one lap beside one lap, so both go by the limits of two laps (§9.2, WEB-334.1), and the usual pass under them by those between sessions (§9.6). The card calls no change what Compare calls level for the same two laps, nor the other way round: `npm run check -- compare` holds it over the sample laps. On a track with no line of its own the two are asked by themselves, the earlier one first, as the edges are then the first lap's: by the other driver's, 559 of 10,860 corners were told otherwise than in Compare.
+
+A single lap since, measured (`npm run check -- truth`; pairs of laps of two synthetic recordings, 31,602 corners, five receivers; a true change of 0, and of 0.1, 0.2 and 0.3 s either way, put on each corner's own error):
+
+| limits | unchanged, told as changed | 0.1 s missed | 0.2 s missed | 0.3 s missed |
+|---|---|---|---|---|
+| between sessions (before) | 4,341 (13.7 %) | 35,913 of 63,204 (57 %) | 13,973 (22 %) | 6,175 (10 %) |
+| of two laps (now) | 1,177 (3.7 %) | 50,277 (80 %) | 27,285 (43 %) | 14,255 (23 %) |
+| before, steady clock only | 770 of 10,676 (7.2 %) | 8,988 of 21,352 (42 %) | 1,054 (4.9 %) | 37 (0.2 %) |
+| now, steady clock only | 360 (3.4 %) | 12,909 (60 %) | 2,033 (9.5 %) | 114 (0.5 %) |
+
+So by a poor GPS a single lap rarely shows a change under 0.3 s; the usual pass is what tells it. Synthetic laps only.

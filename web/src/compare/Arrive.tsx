@@ -1,0 +1,89 @@
+// What the comparison does when it is come to (WEB-329): both films play the part where the most is lost, muted, over and over, and one line over them says which.
+// The lap is not narrowed to it: any touch of the controls ends the hold, and the films go on through the lap. An address that names a place has none of this.
+import { render } from 'preact'
+import { useEffect } from 'preact/hooks'
+import { gap } from '../app/format'
+import { reducedMotion } from '../kit/theme'
+import { Icon } from '../kit/Icon'
+import type { Holds, Studio } from './store'
+import { first, shown, spanOf } from './walk'
+import './Arrive.css'
+
+interface Most extends Holds { says: string }
+/** What the ranking puts first, by the list that is open (walk.ts `first`): the film, its line, the row under it, the headline and the list name one part.
+ *  null: level in every part. */
+function mostOf(st: Studio): Most | null {
+  const { answer, focus } = st.s, usual = shown(st), x = answer && focus ? first(answer, focus, usual) : null
+  return x && { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), says: `${usual ? 'usually ' : ''}${gap(x.ms / 1000)}`, span: spanOf(st, x), from: x.from, to: x.to }
+}
+/** ms the films wait for what is usual; begun without it, the list stays the one it was (Usual.tsx). */
+const RANKING = 2500
+const saves = (): boolean => !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData
+
+export default function Arrive({ st }: { st: Studio }) {
+  useEffect(() => {
+    if (reducedMotion() || saves()) return
+    const off = new AbortController(), on = { capture: true, signal: off.signal }, line = document.createElement('div'), leave: (() => void)[] = []
+    line.className = 'cs-most'
+    let most: Most | null = null, mine: unknown = null, begun = false, slept = false, timer = 0, was = st.s, since = 0
+    /** `on`: the films go on, through the lap. */
+    const end = () => {
+      if (off.signal.aborted) return
+      off.abort()
+      st.held = false
+      st.set({ holds: null })
+      clearInterval(timer)
+      for (const f of leave) f()
+      render(null, line)
+      line.remove()
+      // Another stretch was chosen: the player keeps to that one.
+      if (begun && st.s.stretch === was.stretch) st.engine?.keep(st.s.loop ? [0, 1] : null)
+    }
+    const whole = () => { const e = st.engine; end(); st.seek(0); if (e && !e.playing) e.toggle() }
+    /** The engine is made anew as each film comes. */
+    const hold = () => { const e = st.engine; if (e && e !== mine) { mine = e; if (most) e.keep(most.span) } }
+    const start = () => {
+      const { answer, slots, pair } = st.s, stage = document.querySelector('.cmp-stage'), films = stage?.querySelectorAll('video') ?? []
+      if (begun || !answer || !st.engine || !stage || document.hidden) return
+      since ||= performance.now()
+      if (!most && !(st.s.ranked?.of === answer && st.s.ranked.focus === st.s.focus) && performance.now() - since < RANKING) return
+      if (!most && (most = mostOf(st))) {
+        const m = most
+        was = st.s
+        st.set({ holds: m })
+        stage.append(line)
+        render(<><span><b>{m.name}</b> <span class="tnum">{m.says}</span></span><button type="button" aria-label="Whole lap" title="Whole lap" onClick={whole}><Icon name="path" size={16} /><span>Whole lap</span></button></>, line)
+      }
+      // A film that is on its way is waited for, not the map in its place.
+      if (pair.some((i) => { const m = slots[i]?.post.media; return m && m.state !== 'failed' && !m.video }) || [...films].some((v) => v.readyState < 1)) return
+      begun = st.held = true
+      clearInterval(timer)
+      was = st.s
+      hold()
+      st.seek(most ? most.span[0] : 0)
+      if (!st.engine.playing) st.engine.toggle()
+      // Not allowed to play by itself: the sign to press, as ever.
+      setTimeout(() => { if (!off.signal.aborted && !document.hidden && !st.engine?.playing) { end(); st.seek(0) } }, 1500)
+    }
+    leave.push(st.on(() => {
+      hold()
+      if (most && (st.s.by !== was.by || st.s.focus !== was.focus)) return end()   // another list, another first
+      if (begun && (st.s.stretch !== was.stretch || st.s.slots !== was.slots && st.s.slots.map((x) => x.key).join() !== was.slots.map((x) => x.key).join() || st.s.race || st.s.focus !== was.focus)) end()
+    }), st.onCursor(() => {
+      if (!begun || !most) return
+      if (st.at < most.span[0] - 0.02 || st.at > most.span[1] + 0.02) end()
+      else st.engine?.keep(most.span)   // said again: a new player sets its own stretch a moment after it is there
+    }))
+    addEventListener('pointerup', (e) => { const t = e.target as Element; if (t.closest?.('.cmp, .cs-share, .cs canvas, .cs svg') && !t.closest('.cs-most button')) end() }, on)
+    addEventListener('keydown', (e) => { if (!/^(Tab|Shift|Control|Alt|Meta|Escape)$/.test(e.key) && !line.contains(e.target as Node)) end() }, on)
+    document.addEventListener('visibilitychange', () => {
+      const e = st.engine
+      if (!begun) return start()
+      if (document.hidden ? e?.playing : slept) { slept = document.hidden; e?.toggle() }
+    }, on)
+    timer = window.setInterval(start, 60)
+    start()
+    return end
+  }, [st])
+  return null
+}

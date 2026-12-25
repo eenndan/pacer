@@ -1,11 +1,11 @@
 # Pacer on the web — the status report
 
-As of 2026-12-25, `web/main` at 0a79f8a3. What the browser app (`web/`, owner ruling WEB-1 in
+As of 2026-12-25, `web/main` at 370de743. What the browser app (`web/`, owner ruling WEB-1 in
 [DECISIONS.md](DECISIONS.md)) does, what of it is proven, and what is not. Each figure names its pull
 request, file or run. Figures from the owner's recording are counts, differences and timings only.
 
 **Which parts are of today.** This first section, "The checks today" and "Long use and smoothness" (2026-12-25) describe the app after the redesign of
-2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 323). Everything from "Budgets" on was measured
+2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 346). Everything from "Budgets" on was measured
 before it, on the builds it names, and has not been measured again.
 
 ## In one screen
@@ -19,7 +19,9 @@ short clip with pauses at corners (#1253, #1304), or talked over: the voice and 
 Two to four films play together (#1304); each can stand where its own driver starts braking (#1315); laps without film are driven on a
 large map (#1323); a film without telemetry is lined up by hand and gives times only (#1320). A corner shows whether the other driver
 always does that (#1317) and says so where the lap compared was a one-off there (#1341), and up to three corners go on a card for the
-next session (#1325), with the driver's usual and best time (#1345). Clubs have telemetry
+next session (#1325), with the driver's usual and best time (#1345). Since batch 36 it opens on the biggest loss, playing (#1370), ranks by what is usually lost where
+four laps or more tell it (#1372), shows in which third of a corner the time goes and who brakes longer (#1374), and has its reasons under a
+phone's film (#1366). Home begins with laps and a daily puzzle (#1364); a posted lap is shown as a win, with one true fact (#1367). Clubs have telemetry
 days (#1283). Friends exchange laps as files (`#/friends`): an answer carries the talk so far (#1331), and the app says a file was made, never that
 it was sent (#1322); what a file holds is read back from what was packed (#1343). Of the 27 desktop functions once missing and 26 hidden, all are
 there, an overlay alone only as pictures (#1281). The other drivers are invented
@@ -35,7 +37,7 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
 
 **Proven on this build**
 
-- The calculations: `npm run check`, 20 parts, passes. On one real recording, SD_12_12, 58 of 58 laps agree with the desktop
+- The calculations: `npm run check`, 23 parts, passes. On one real recording, SD_12_12, 58 of 58 laps agree with the desktop
   app, the largest difference in a lap time 4.5e-13 s (WEB-233).
 - Compare refused 328 of that recording's 1,176 valid pairs of laps; it takes them since #1254.
 - The redesigned app walked with SD_12_12 from opening to deleting (#1289): first laps in about 1.9 s, two clips of a pair saved, whole,
@@ -44,18 +46,25 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
   moved by 0.44 s at p90 on that recording; it moves by 0.11 s since #1298.
 - A cancelled export lets go of its file in 10 ms, also with a stuck worker (7.0 s before #1293).
 - With a season of synthetic data, at 4x CPU slowdown: Me opens in 398 ms (1,019 before), the lap picker in 370 (505) (#1290).
-- 60 walks through the pages in Chrome (`npm run smoke`), with no request beyond the page's own address.
+- 73 walks through the pages in Chrome (`npm run smoke`), with no request beyond the page's own address.
 - Neighbouring parts told together: under 1 % of 53,509 synthetic pairs of equal laps get one (WEB-290.1). Its size is less sure: truly under
   half of what is told in 4 to 6 % of cases with a good clock, 16 to 25 % with a poor one.
 - A pass told to be unusual for its driver (WEB-306.1, #1355): asked of all clean laps, so both ways: 5 "usually quicker" and 3 "usually
   slower" on 75 synthetic recordings of 40 laps (118 and 0 before). A planted 0.6 s one-off is found every time with a steady clock, in about
   one of five with the poorest: no line does not mean there is nothing.
 - Two sessions side by side (the card, focus corners, #1354, #1356), on synthetic pairs: half of the corner changes are within 0.028 s of the
-  truth, 90 % within 0.077 s; 21 of 605 unchanged corners are told as changed, and 46 % of true changes of 0.1 s are not told.
+  truth, 90 % within 0.077 s; 21 of 615 unchanged corners are told as changed (21 of 605 before WEB-326), and 46 % of
+  true changes of 0.1 s are not told. Another layout is known by the road itself now (WEB-326.1): of 5,720 changes that a synthetic chicane made
+  none is told as gained or lost (1,913 by the laps' lengths); a corner moved by only 4 or 6 m still is, 98 times of 338.
 - Both, measured again on the one real recording after those changes (WEB-325): 2 of 328 passes get the line, both borne out; between two
-  sessions made of its laps the focus corners were mostly refused, or told on a few of the laps, and are repaired. Below, ["Again on the real
-  recording"](#again-on-the-real-recording-web-325).
-- Sizes: first load 229.4 of 230 KB, the largest later step 94.6 of 96 (#1345): little room in either. All code together may be 1640 KB (#1342).
+  sessions made of its laps the focus corners were mostly refused, or told on a few of the laps, and are repaired. By the road's
+  rule the two halves have all 16 figures (none before), the quarters 76 of 96 (64 before); every change told is borne out, none is false (WEB-328).
+- Told on synthetic truth only: the usual loss (WEB-333.1: equal drivers told one 0.4 %; a 0.3 s habit is ranked first in 95 % on the best clock,
+  29 % on the third), the third of a corner (WEB-335.1) and the end of braking (WEB-335.2, within 4.5 m in 90 %).
+- The card's single lap goes by Compare's limits (WEB-334.1): 3.7 % of unchanged corners are told as changed, 80 % of true 0.1 s changes are not told.
+- A new version of the app takes over also when a tab asks for something in that moment, where Chrome 159 forgot it (#1377).
+  Below, ["Again on the real recording"](#again-on-the-real-recording-web-325).
+- Sizes: first load 228.2 of 230 KB, the largest later step 95.8 of 96 (#1380): little room in either. All code together may be 1640 KB (#1342).
 - Long use: 15 mixed rounds with a recording open end at 2,535 page nodes, as they were at round 4 (#1271).
 
 **Not proven**
@@ -644,9 +653,23 @@ change shown is from the moved gates; "borne out": the same way and at least hal
 - **A corner picked in Compare** (the best lap of then against the best of now) was not changed: halves 1 told of 8, quarters 7 of 48, odd and even 0
   of 8, all 8 borne out; 0.04 / 0.17 / 0.23 s off on the quarters.
 
-**Not changed, as one recording is no ground for a limit**: the 2 % itself. It guards against another layout, and refuses this track by its own GPS.
-A better question would be whether the stretch between the two edges is of one length, not the lap; a chicane elsewhere would then not matter,
-and one inside still would. That needs its own measurement, as some synthetic chicanes added no more in one place than poor GPS does.
+**Asked again with the road's rule (WEB-328).** WEB-326 took the 2 % away and asks the road at the corner and up to it instead
+([compare.md §9.6](../web/docs/next/compare.md)). The same recording, the same splits and moved gates, both rules by one new probe. By the old rule it refuses
+and tells what the table above has, but for other draws of the random halves; its errors differ from that table's by up to 0.05 s, as the gates' code is written anew.
+
+| the laps split | corners | no figure, before → now | off: half / 90 % / worst, before | now | told and borne out, before → now | told where the gates say level |
+|---|---|---|---|---|---|---|
+| first and second half, either way | 16 | 16 → 0 | none | 0.02 / 0.10 / 0.15 | none → 0 of 0 | 0 |
+| quarters, each against each | 96 | 32 → 20 | 0.02 / 0.05 / 0.17 | 0.02 / 0.08 / 0.17 | 15 of 15 → 15 of 15 | 0 |
+| odd and even, either way | 16 | 0 → 0 | 0.03 / 0.10 / 0.11 | the same | 0 of 0 → 0 of 0 | 0 |
+| 40 random halves | 320 | 6 → 6 | 0.02 / 0.06 / 0.15 | the same | 0 of 0 → 0 of 0 | 0 |
+
+- **Why there is none**: before, all 48 for the length; now all 20 for the road; the 6 of the random halves are an edge without a match, either way.
+- **The 20**: 14 for the speed alone, 3 for the heading alone, 3 for both, none for how far to the side. Each time one or two places of the 5 m steps are past a limit:
+  the speed by just over 1.28 to 1.38 times (limit 1.28), the heading by 12.7 to 13.3° (12). It is one road, so all 20 are refused wrongly.
+- **What that costs**: 15 of the 20 lie between quarters where the gates see a change past the limit. With a figure, 12 would be past it, 11 of them borne out; the 20 would be off by
+  0.05 / 0.11 / 0.17 s. In the 76 that have a figure the gates see 22 such changes, and 15 are told.
+- 14 corners of the quarters have a figure that had none, 2 lost theirs. No limit was moved for it: it is one recording, and the same limits keep other layouts out.
 
 **Unknown**: a true second session on another day; any other track, camera or sky; the true time of a corner.
 

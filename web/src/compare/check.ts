@@ -13,7 +13,9 @@ import { gap } from '../app/format'
 import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
-import { restOf, runsOf, widestThird } from './spread'
+import { outsOf, restOf, runsOf, widestThird } from './spread'
+import { type LapIn, middle, opens, usually, usuallySays } from './mostly'
+import { first, headSays, rowsOf, seated } from './walk'
 import { driveOf } from './drive'
 import { type DriveLook, followIn, frameIn, seenAt, toBox, whereIs } from './driveDraw'
 import { byMin, evenly, paceOf, passIn, sameCorners, spreadOf, tally, unusual, unusualSays } from './habit'
@@ -22,6 +24,9 @@ import { fracAt, xOf } from './axis'
 import { ownBrake } from './ownBrake'
 import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, speedsAt, stretchSays, summary } from './say'
 import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
+import { change, sinceAt, toGo } from './cardSay'
+import { starters } from '../reviews/facts'
+import type { CornerRow } from '../social/learn'
 import { matchTo, traceOf } from './align'
 import { compareMany, lineOfOutline } from './work'
 
@@ -165,9 +170,17 @@ const typed = (laps: number[][], through: Partial<Through>[][] = []): CompareAns
   }
   const parts = laps[0]!.map((_, k) => ({ name: k % 2 ? `C${(k + 1) / 2}` : `way ${k / 2}`, ...(k % 2 ? { corner: (k + 1) / 2 } : {}), from: k / n, to: (k + 1) / n, ms: all.map((m) => m[k]!), level: all.map(() => levelOf(k % 2 ? 20 : undefined, 0)) }))
   return { unsteady: laps.map(() => 0), asks: laps.map(() => 0.07), laps: laps.map((_, k) => ({ lap: lap(k), warp: [], real: true })), parts, spans: laps.map(() => ({ brake: [], coast: [], holes: [] })),
-    corners: parts.flatMap((p, k) => (p.corner ? [{ n: p.corner, left: true, turnDeg: 90, enter: p.from, apex: (p.from + p.to) / 2, exit: p.to, part: k, laps: laps.map((_, i) => ({ entry: 20, min: 12, exit: 18, brakeM: 20, ...through[i]?.[p.corner! - 1] })) }] : [])) }
+    corners: parts.flatMap((p, k) => (p.corner ? [{ n: p.corner, left: true, turnDeg: 90, enter: p.from, apex: (p.from + p.to) / 2, exit: p.to, part: k, laps: laps.map((_, i) => ({ entry: 20, min: 12, exit: 18, brakeM: 20, offM: 4, ...through[i]?.[p.corner! - 1] })), thirds: laps.map(() => null) }] : [])) }
 }
 const none = [0, 0, 0, 0, 0, 0, 0], you = { names: ['Owl', 'You'], focus: 1 }
+// The headline begins with what the list has first (WEB-333), a straight too, and says nothing that would be read of it.
+{
+  const way = typed([none, [900, 300, 0, 280, 0, 0, 0]]), corner = typed([none, [0, 420, -80, 0, 0, 0, 0]])
+  eq('first', [first(way, 1)?.from, first(corner, 1)?.from], [0, 1])
+  way.parts[0]!.name = 'Line to C1'
+  eq('a straight first', headSays(way, you), 'You lose the most, 0.90 s, on the way from the line to C1.')
+  eq('a corner first, as ever', headSays(corner, you), 'You lose 0.42 s in C1, and win 0.08 s back elsewhere.')
+}
 eq('level', summary(typed([none, [0, 20, 0, 10, 0, 4, 0]]), you), ['The two laps are level: 0.034 s apart.'])
 eq('equal', summary(typed([none, none]), you), ['The two laps are equally quick.'])
 const lost = typed([none, [0, 180, 0, 0, 10, 150, 4]], [[], [{ min: 9, brakeM: 29 }, {}, { min: 8.7, brakeM: 31 }]])
@@ -188,6 +201,25 @@ eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice
   eq('...by the clock, and with no GPS', [run(far, { unsteady: [0, 1] }), run(far, { unsteady: [3, 0] }), run(far, { spans: [{ brake: [], coast: [], holes: [] }, { brake: [], coast: [], holes: [[0.3, 0.4]] }] })], [[], [], []])
   eq('...in words', [summary(typed([none, [10, 95, 65, 95, -10, 90, 69]]), you).slice(1), summary(typed([none, [0, -95, -65, -95, 0, 0, 0]]), you).slice(1)], [['0.26 s of it is in C1 to C2 together, the rest spread over the lap.'], ['0.26 s of it is in C1 to C2 together.']])
   eq('...and the rest', restOf(typed([none, [10, 95, 65, 95, -10, 90, 69]]), 1), 159)
+}
+{ // A corner and the way out of it (WEB-333): one row where both are told and go one way, and the headline, the list and the parts told together agree.
+  const outs = (ms: number[], more: Partial<CompareAnswer> = {}) => outsOf({ ...typed([none, ms]), ...more }, 1).map((x) => [x.name, x.ms, x.from, x.to]), slow = [0, 358, 84, 0, 0, 0, 0], list = (ms: number[]) => rowsOf(typed([none, ms]), 1).lose.map((x) => [x.name, x.ms, `${x.rank}${x.tied ? '=' : ''}`, x.of?.map((y) => [y.name, y.ms])])
+  eq('a corner and out of it', [outs(slow), outs(slow.map((v) => -v)), outs([0, 358, 60, 0, 0, 0, 0]), outs([0, 90, 84, 0, 0, 0, 0]), outs([0, 358, -84, 0, 0, 0, 0]), outs([84, 358, 0, 0, 0, 0, 0])], [[['C1 and out of it', 442, 1, 2]], [['C1 and out of it', -442, 1, 2]], [], [], [], []])
+  eq('...by the clock, and with no GPS', [outs(slow, { unsteady: [0, 3] }), outs([0, 340, 84, 0, 0, 0, 0], { unsteady: [3, 0] }).length + outs([0, 300, 84, 0, 0, 0, 0], { unsteady: [3, 0] }).length, outs(slow, { spans: [{ brake: [], coast: [], holes: [] }, { brake: [], coast: [], holes: [[0.3, 0.4]] }] })], [[['C1 and out of it', 442, 1, 2]], 1, []])
+  eq('...in the list', list([0, 358, 84, 120, 0, 0, 0]), [['C1 and out of it', 442, '1', [['C1', 358], ['way 1', 84]]], ['C2', 120, '2', undefined]])
+  eq('...in words, beside such a list alone', [true, false].map((outs) => summary(typed([none, slow]), { ...you, outs })[1]), ['0.44 s of it is in C1 with the way out.', '0.36 s of it is in C1.'])
+  eq('...neither told by itself: parts together, by the same name', [list([0, 95, 66, 0, 0, 0, 0]), runsOf(typed([none, [0, 99, 69, 0, 0, 0, 0]]), 1).length, runsOf(typed([none, [0, 99, 69, 40, 0, 0, 0]]), 1).map((x) => x.name)], [[], 0, ['C1 to C2']])
+  // Parts told together with a corner and its way out among them: both rows, the whole lap once.
+  eq('...among parts together', list([0, 105, 72, 95, 65, 95, 0]).map((x) => x.slice(0, 2)), [['C1 to C3', 432], ['C1 and out of it', 177]])
+}
+{ // What is usual (WEB-333): the middle of the clean laps, this one too, on three laps of four, from four on, none by the poorest clock.
+  const lapIn = (ms: (number | null)[], unsteady = 0): LapIn => ({ timeS: 40 + sum(ms.map((v) => v ?? 0)) / 1000, unsteady, parts: ms.map((v, k) => (v === null ? null : { ms: 5000 + v, level: levelOf(k % 2 ? 20 : undefined, unsteady) })) }), a = typed([none, [0, 0, 0, 600, 0, 0, 0]])
+  const habit = [none.map((_, k) => (k === 3 ? 600 : 0)), ...[240, 260, 250, 230, 270].map((v) => [0, v, 0, 0, 0, 0, 0])], says = (v: (number | null)[][], clock = 0) => usually(a, v.map((x) => lapIn(x, clock)))?.rows.filter((x) => x.told).map((x) => [x.name, x.ms, x.n, x.of]) ?? null, u = usually(a, habit.map((x) => lapIn(x)))!
+  eq('the middle', [middle([3, 1, 2]), middle([4, 1, 2, 3])], [2, 2.5])
+  eq('a habit, and a slip elsewhere', [says(habit), rowsOf(a, 1).lose[0]!.name, rowsOf(a, 1, u).lose.map((x) => x.name), opens(u), usuallySays(u, 'You')], [[['C1', 245, 5, 6]], 'C2', ['C1'], 'usual', 'Usually you lose 0.25 s in C1 on 5 of 6 laps.'])
+  eq('too few laps, half of them, too little, the poorest clock', [says(habit.slice(0, 3)), says([...habit.slice(1, 4), none, none, none]), says(habit.map((x) => x.map((v) => v / 2))), says(habit, 3)], [null, [], [], null])
+  eq('laps with no GPS there are not counted', [says(habit.map((x, i) => (i > 3 ? [0, null, 0, 0, 0, 0, 0] : x))), usually(a, habit.map((x, i) => lapIn(i > 2 ? [0, null, 0, 0, 0, 0, 0] : x)))!.rows.some((x) => x.name === 'C1')], [[['C1', 245, 3, 4]], false])
+  eq('usually, a corner and out of it; and quicker', [says([1, 2, 3, 4].map((v) => [0, 200 + v, 90, 0, 0, -300, 0])), opens(usually(a, [1, 2, 3, 4].map(() => lapIn([0, -300, 0, 0, 0, 0, 0])))), opens(null)], [[['C1 and out of it', 293, 4, 4], ['C3', -300, 4, 4]], 'lap', 'lap'])
 }
 eq('...of a quicker lap', summary(typed([none, [0, 0, -10, -20, 0, -90, -60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
 eq('...one way', summary(typed([none, [0, 60, 0, 50, 0, 40, 80]]), you).slice(1), ['0.08 s of it is on the way from way 3, the rest spread over the lap.'])
@@ -409,6 +441,10 @@ for (const t of w.tracks) {
   eq('a pace is the middle of the parts, but for the one asked about', [paceOf([{ ms: [10, 20] }, { ms: [10, 11] }, { ms: [10, 11] }, { ms: [10, 11] }], 0, 1, 1), paceOf([{ ms: [10, 11] }, { ms: [10, 30] }], 0, 1, 1)], [1.1, 1.1])
   eq('of many laps, evenly', [evenly([1, 2, 3], 3), evenly([1, 2, 3, 4, 5, 6, 7, 8, 9], 5)], [[1, 2, 3], [1, 3, 5, 7, 9]])
   eq('and it says of which', [unusualSays('Dan', { byMs: 600, n: 6, of: 7, once: false }, 8), unusualSays('You', { byMs: -300, n: 59, of: 59, once: true }, 119)], ["Dan's pass is unusual: usually 0.60 s slower, on 6 of 7 other laps", 'Your pass is a one-off: usually 0.30 s quicker, on 59 of 59 other laps, taken evenly from 118'])
+  // WEB-333: a pass played takes a place, the one played before gives its own up; the reference and the lap whose losses are listed stay.
+  const slot = (key: string, pass = false) => ({ key, ...(pass ? { pass } : {}) }) as never as Parameters<typeof seated>[2], sat = (keys: string[], focus: number, x: string, was = '') => { const r = seated(keys.map((k) => slot(k, k === was)), focus, slot(x)); return [r.slots.map((y) => y.key).join(' '), r.focus, r.at] }
+  eq('a pass is seated', [sat(['r', 'a'], 1, 'p'), sat(['r', 'a', 'p'], 1, 'q', 'p'), sat(['r', 'a', 'b', 'c'], 3, 'p'), sat(['r', 'a', 'b', 'c'], 1, 'p'), sat(['r', 'a'], 1, 'a'), sat(['r', 'a'], 1, 'r'), sat(['r', 'p'], 1, 'q', 'p')],
+    [['r a p', 1, 2], ['r a q', 1, 2], ['r a c p', 2, 3], ['r a b p', 1, 3], ['r a', 1, 1], ['r a', 1, 1], ['r p q', 1, 2]])
   // Asked with other laps, a pass has the figures the table prints.
   const table = compareMany({ laps: [lapOf('s50'), lapOf('s1')], ref: 0, outline: w.tracks.find((t) => t.id === 'quillmere')!.outline }), more = compareMany({ laps: [lapOf('s50'), lapOf('s1'), lapOf('s39'), lapOf('s91')], ref: 0, outline: w.tracks.find((t) => t.id === 'quillmere')!.outline })
   if (!table.corners.length || !sameCorners(more, table, [0, 1])) fail('two more laps moved the corners')
@@ -420,6 +456,41 @@ for (const t of w.tracks) {
     const blind = { ...more, spans: more.spans.map((x, i) => (i === 2 ? { ...x, holes: [[c.enter, c.exit] as const] } : x)) }
     if (passIn(blind, 2, c, table.parts[c.part]!, [0, 1])) fail(`C${c.n}: a pass with no GPS in it is counted`)
   }
+}
+
+// ---- the session card never calls a change what Compare calls level for the same two laps (WEB-334.1), nor the other way round
+{
+  const off = { track: [0, 0, 0, 0], none: [0, 0, 0, 0] }
+  for (const t of w.tracks) {
+    const laps = w.posts.filter((p) => p.track.id === t.id).slice(0, 9).map((p) => lapOf(p.id))
+    for (let i = 1; i < laps.length; i++) for (let j = 1; j < laps.length; j++) if (i !== j) for (const { key, outline } of [{ key: 'track', outline: t.outline }, { key: 'none', outline: [] }] as { key: 'track' | 'none'; outline: [number, number][] }[]) {
+      const card = compareMany({ laps: [laps[0]!, laps[i]!, laps[j]!], ref: 0, outline }), two = compareMany({ laps: [laps[i]!, laps[j]!], ref: 0, outline }), says = lossesOf(two, 1)
+      for (const c of card.corners) {
+        const x = sinceAt(card, c, key === 'none' ? two : null, card.laps[1]!.warp), told = !!x && Math.abs(x.s) >= x.level
+        if (!x || says.blind.some((r) => r.part === x.part)) { off[key][3]!++; continue }
+        off[key][0]!++
+        if (told) off[key][1]!++
+        if (told === says.level.some((r) => r.part === x.part)) off[key][2]!++
+      }
+    }
+  }
+  console.log(`compare: the card beside Compare, corners / told as changed / not as Compare says / no figure: on the track's line ${off.track.join(' / ')}, on no line ${off.none.join(' / ')}`)
+  for (const v of [off.track, off.none]) if (!v[1] || v[2]) fail(`the card and Compare disagree on ${v[2]} of ${v[0]} corners of the same two laps`)
+}
+// ---- the session card's words, both ways (WEB-334)
+eq('no change, still behind', [change(0.04, true), toGo(0.352, 0.1, 'Mika', true)], ['no change', 'Still 0.35 s to Mika'])
+eq('quicker, nearer', [change(-0.21, false), toGo(0.15, 0.1, 'Mika', true)], ['0.21 s quicker', 'Still 0.15 s to Mika'])
+eq('slower, behind now', [change(0.21, false), toGo(0.21, 0.1, 'Mika', false)], ['0.21 s slower', '0.21 s to Mika'])
+eq('level, and ahead', [toGo(-0.05, 0.1, 'Mika', true), toGo(0.09, 0.1, 'Mika', true), toGo(-0.35, 0.1, 'Mika', true)], ['Level with Mika', 'Level with Mika', '0.35 s ahead of Mika'])
+// ---- a review's first words are of what GPS measured, and of that corner (WEB-334)
+{
+  const pass = (v: number, brakeM = 30) => ({ entry: v + 5, min: v, exit: v + 3, brakeM }), row = (a: number, b: number, dMs: number): CornerRow => ({ n: 1, enter: 0.1, apex: 0.15, exit: 0.2, left: true, turnDeg: 90, dMs, levelMs: 100, a: pass(a), b: pass(b) })
+  for (const [r, kind] of [[row(15, 18, 300), 'try'], [row(18, 15, -300), 'keep'], [row(15, 15, 0), 'try'], [row(15, 15, 0), 'keep']] as const) {
+    const all = starters(r, kind)
+    if (all.some((x) => /throttle|turn in|steer|use all|brake (sooner|earlier)/i.test(x))) fail(`a review begins with what GPS can't tell: ${all.join(' ')}`)
+    if (r.dMs === 0 && all.some((x) => /speed|exit|quicker/i.test(x))) fail(`nothing differs, and a review begins with: ${all.join(' ')}`)
+  }
+  if (!starters(row(15, 18, 300), 'try').some((x) => /slowest point/.test(x))) fail('11 km/h at the slowest point, and no word on it')
 }
 
 if (failed) process.exit(1)
