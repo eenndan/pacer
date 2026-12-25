@@ -2,7 +2,7 @@
 // line when a new personal best came in without the debrief to say it (LibraryController's pb_moment). Fetched when asked for.
 import type { Session } from '../contracts'
 import { toast } from '../kit/toast'
-import { recordingOf, standing, type Standing } from '../store/pbMark'
+import { recordingOf, standing, unsure, type Standing } from '../store/pbMark'
 import type { SessionRecord } from '../store/sessions'
 import { lapTime } from './format'
 import { setPanels } from './panels'
@@ -38,7 +38,7 @@ export function moment(s: Session): void {
     asked = true
     queueMicrotask(off)
     void before(s).then((b) => {
-      if (b?.stood.kind === 'new') toast(`New personal best: ${lapTime(s.summary.fastestS)}, ${Math.abs(b.stood.gapS).toFixed(2)} s quicker`, { ms: 8000, ...(b.rec ? { action: { label: 'Compare', run: () => beside(b.rec!) } } : {}) })
+      if (b?.stood.kind === 'new') toast(`New personal best: ${lapTime(s.summary.fastestS)}${unsure(b.stood) ? '' : `, ${Math.abs(b.stood.gapS).toFixed(2)} s quicker`}`, { ms: 8000, ...(b.rec ? { action: { label: 'Compare', run: () => beside(b.rec!) } } : {}) })
     }).catch((e) => console.warn('[best]', e))
   }
   const off = store.subscribe(say)

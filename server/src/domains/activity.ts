@@ -1,9 +1,9 @@
 // Activity: what is told, how much is unread. A row of `news` holds ids (src/news.ts); here it becomes what a page shows, by what the reader may see NOW: whose
 // lap, words, duel or person is gone, shut or blocked is left out. Everything a page of it needs is asked for at once, a question a kind.
 import type { ActivityItem, ActivityPage, VehicleClass } from '../../../web/src/social/contracts'
-import { levelFor } from '../../../web/src/compare/level'
+import { placeFor } from '../../../web/src/compare/level'
 import { type Ctx, cursorIn, cursorOf, need, no } from '../ctx'
-import { peopleOf } from '../dress'
+import { keptIn, peopleOf } from '../dress'
 import { tell } from '../live'
 import { open, seesLap, unblocked, unmuted } from '../see'
 import { and, list, sql, Sql } from '../sql'
@@ -28,7 +28,7 @@ async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
   const some = async <T extends { id: string }>(named: string[], q: (l: Sql) => Sql): Promise<Map<string, T>> => new Map((named.length ? await c.all<T>(q(list(named))) : []).map((x) => [x.id, x]))
   const [people, laps, comments, analyses, duels, asks, reviews, challenges, passed] = await Promise.all([
     peopleOf(c, all.flatMap(({ r }) => r.who_id ?? [])),
-    some<{ id: string; t: string; k: string; s: number; level: number | null; caption: string }>([...ids('lap'), ...ids('by')], (l) => sql`SELECT l.id, t.name AS t, l.vehicle_class AS k, l.lap_time_s AS s, l.level_s AS level, l.caption FROM laps l JOIN tracks t ON t.id = l.track_id WHERE l.id IN ${l} AND ${seesLap(c)}`),
+    some<{ id: string; t: string; k: string; s: number; level_s: number | null; open_ms: number | null; caption: string }>([...ids('lap'), ...ids('by')], (l) => sql`SELECT l.id, t.name AS t, l.vehicle_class AS k, l.lap_time_s AS s, l.level_s, l.open_ms, l.caption FROM laps l JOIN tracks t ON t.id = l.track_id WHERE l.id IN ${l} AND ${seesLap(c)}`),
     some<{ id: string; text: string }>(ids('comment'), (l) => sql`SELECT id, text FROM comments WHERE id IN ${l} AND gone_at IS NULL AND hidden_at IS NULL`),
     some<{ id: string; title: string }>(ids('analysis'), (l) => sql`SELECT x.id, x.title FROM analyses x WHERE x.id IN ${l} AND x.hidden_at IS NULL AND ${open(c, of('x.author_id'), of('x.visibility'))}
       AND EXISTS (SELECT 1 FROM laps l WHERE l.id = x.a_id AND ${seesLap(c)}) AND EXISTS (SELECT 1 FROM laps l WHERE l.id = x.b_id AND ${seesLap(c)})`),
@@ -40,7 +40,7 @@ async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
   ])
   const lap = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, trackName: l.t, vehicleClass: l.k as VehicleClass, lapTimeS: l.s } }
   const by = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, lapTimeS: l.s } }
-  const level = (d: Data) => levelFor(...[d.lap, d.by].map((id) => { const l = laps.get(id ?? ''); return l?.level ? { levelS: l.level } : null }))
+  const level = (d: Data) => { const [a, b] = [d.lap, d.by].map((id) => { const l = laps.get(id ?? ''); return l && { lapTimeS: l.s, ...keptIn(l) } }); return a && b ? placeFor(a, b) : {} }
   /** What the kind adds; null: its thing is not there, or not theirs. */
   const more = (kind: Row['kind'], d: Data): Partial<ActivityItem> | null => {
     const mine = lap(d.lap), theirs = by(d.by), duel = duels.get(d.duel ?? ''), ch = challenges.get(d.challenge ?? '')

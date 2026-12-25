@@ -21,7 +21,7 @@ export function sliceOf(l: LapTrace, [from, to]: Stretch): LapTrace {
   const n = Math.max(2, Math.ceil((to - from) * (l.t.length - 1)) + 1)
   const cut = (v: number[]) => Array.from({ length: n }, (_, i) => atFraction(v, from + ((to - from) * i) / (n - 1)))
   const t = cut(l.t), speed = cut(l.speed)
-  return { lengthM: (to - from) * l.lengthM, t: t.map((v) => v - t[0]!), speed, x: cut(l.x), y: cut(l.y), minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed), ...(l.logger ? { logger: l.logger } : {}) }
+  return { lengthM: (to - from) * l.lengthM, t: t.map((v) => v - t[0]!), speed, x: cut(l.x), y: cut(l.y), minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed), ...(l.logger ? { logger: l.logger } : {}), ...(l.openMs ? { openMs: l.openMs } : {}) }
 }
 
 /** The corners one of the two laps has no GPS in, its braking included. */

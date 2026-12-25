@@ -48,7 +48,7 @@ export function toSession(key: string, name: string, track: string, laps: readon
     // The samples end on the two crossings: nothing before the first, one step to the last (analysis/delta.ts).
     edges.set([0, step, tele.speed[0]!, tele.speed[n - 1]!], 4 * k)
     out.push({ n: k + 1, label, startT: t0, endT: t0 + timeS, timeS, startMediaT: t0, endMediaT: t0 + timeS,
-      startIdx: at, endIdx: at + n - 1, distanceM: tele.lengthM, valid: true, clean: true })
+      startIdx: at, endIdx: at + n - 1, distanceM: tele.lengthM, openMs: tele.openMs ?? 0, valid: true, clean: true })
     t0 += timeS + 1   // a second between them: no sample belongs to both
     d0 += tele.lengthM
   })

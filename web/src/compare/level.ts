@@ -1,5 +1,7 @@
 // Under what difference two people's LAP TIMES are level (WEB-275). The time itself is shown as it was measured and orders every list; only what is
 // claimed of two of them (who won, who is ahead, a record beaten) asks here. A part of the lap asks types.ts partLevel. Pure, no DOM, light.
+// Two things leave a time open: how unsteady the lap's clock is, which its trace shows to anybody (WEB-275), and how far the GPS wandered over the start line, which only
+// the whole recording shows and its page says (openMs, SRV-34). The larger counts, of both laps.
 import type { LapTrace } from '../social/contracts'
 import { unsteady } from './steady'
 import { LEVEL_S } from './types'
@@ -7,7 +9,7 @@ import { LEVEL_S } from './types'
 /** Seconds, by how unsteady the lap's clock is (steady.ts), 0 to 3: twice the σ of the difference of two lap times, measured on laps whose truth is
  *  known (partTruth.ts; web/docs/next/compare.md §9.2). The first is docs/ACCURACY.md's, of a real recording that was timed. */
 export const LAP_LEVELS = [LEVEL_S, 0.17, 0.25, 0.5] as const
-type Line = Pick<LapTrace, 't' | 'speed' | 'lengthM' | 'logger'>
+type Line = Pick<LapTrace, 't' | 'speed' | 'lengthM' | 'logger' | 'openMs'>
 const STEPS = 200          // of a post's trace: a lap has one answer, whether its trace is asked or its telemetry, which has four times as many samples
 const known = new WeakMap<Line, number>()
 /** How unsteady the clock of a lap is, by the samples its post has. */
@@ -19,19 +21,37 @@ export function clockOf(l: Line): number {
   known.set(l, is)
   return is
 }
-export const asksOf = (l: Line): number => LAP_LEVELS[clockOf(l)]!
+const graded = (l: Line): number => LAP_LEVELS[clockOf(l)]!
+export const asksOf = (l: Line): number => Math.max(graded(l), (l.openMs ?? 0) / 1000)
+/** The wander is told to a quarter: so much over a clock's figure is that clock's. */
+const NEAR = 1.25
+/** For what is said of its parts (SRV-34): its clock, or as poor a one as leaves its time as open as its page says. Where the GPS wandered so do the edges of its corners: part_check.ts. */
+export const roughOf = (l: Line): number => { const at = LAP_LEVELS.findIndex((s) => 1000 * NEAR * s >= (l.openMs ?? 0)); return Math.max(clockOf(l), at < 0 ? LAP_LEVELS.length - 1 : at) }
+/** And past the poorest clock there are figures for, how many times as much. */
+export const beyond = (l: Line): number => Math.max(1, (l.openMs ?? 0) / (1000 * LAP_LEVELS.at(-1)!))
 /** What is kept with a lap that is told of without its trace: nothing where it asks for no more than any lap does. */
-export const asked = (l: Line): { levelS?: number } => over(asksOf(l))
+export const asked = (l: Line): Kept => ({ ...over(graded(l)), ...(l.openMs ? { openMs: l.openMs } : {}) })
+export interface Kept { levelS?: number; openMs?: number }
 const over = (s: number): { levelS?: number } => (s > LEVEL_S ? { levelS: s } : {})
 
 /** A lap, or what is told of one. */
-export interface Timed { levelS?: number; trace?: Line }
+export interface Timed extends Kept { trace?: Line }
+type Some = Timed | null | undefined
+const clock = (l: Some): number => l?.levelS ?? (l?.trace ? graded(l.trace) : 0), open = (l: Some): number => (l?.openMs ?? l?.trace?.openMs ?? 0) / 1000
 /** Under this many seconds the laps are level: the worst of them decides, so that both sides read the same. */
-export const lapLevel = (...laps: readonly (Timed | null | undefined)[]): number => Math.max(LEVEL_S, ...laps.map((l) => l?.levelS ?? (l?.trace ? asksOf(l.trace) : 0)))
-/** Of two gains, each a lap against the driver's own one before: four times are in it, two pairs of them. */
-export const gainLevel = (a: readonly [Timed | null | undefined, Timed | null | undefined], b: readonly [Timed | null | undefined, Timed | null | undefined]): number => Math.hypot(lapLevel(...a), lapLevel(...b))
+export const lapLevel = (...laps: readonly Some[]): number => Math.max(LEVEL_S, ...laps.map(clock), ...laps.map(open))
+/** Where laps have places: a board, a record, a challenge, a duel, what Activity tells of them. What a lap's own page says of it (openMs) may take from its lead, never lift it
+ *  to a quicker one: so of two only the quicker lap's counts, and to say it brings nobody anything. */
+export const placeLevel = (a: Some & { lapTimeS: number }, b: Some & { lapTimeS: number }): number => Math.max(LEVEL_S, clock(a), clock(b), open(b.lapTimeS < a.lapTimeS ? b : a))
+/** Of two gains, each a lap against the driver's own one before: four times are in it, two pairs of them. The first pair is that of the larger gain: as `placeLevel`, only it is held to what its page says. */
+export const gainLevel = (a: readonly [Some, Some], b: readonly [Some, Some]): number => Math.hypot(lapLevel(...a), Math.max(LEVEL_S, ...b.map(clock)))
 /** The same as a field, absent where it is LEVEL_S. */
-export const levelFor = (...laps: readonly (Timed | null | undefined)[]): { levelS?: number } => over(lapLevel(...laps))
+export const levelFor = (...laps: readonly Some[]): { levelS?: number } => over(lapLevel(...laps))
+/** Of two laps of one driver's one recording: the clock is the same for both and the times are read as they are, but where the line was crossed is as open as ever. */
+export const ownLevel = (...laps: readonly Some[]): number => Math.max(0, ...laps.map(open))
+export const placeFor = (...two: Parameters<typeof placeLevel>): { levelS?: number } => over(placeLevel(...two))
+/** Of a lap that is told of: what is kept with it, whether that stands beside its trace or not. */
+export const keptOf = (l: Timed): Kept => ({ ...over(clock(l)), ...(open(l) ? { openMs: Math.round(1000 * open(l)) } : {}) })
 /** The figures are whole milliseconds, and are held against the limit as such. */
 export const isLevel = (byS: number, levelS: number = LEVEL_S): boolean => Math.round(1000 * Math.abs(byS)) < Math.round(1000 * levelS)
 /** Of two laps of an answer, by their slots. */

@@ -57,6 +57,8 @@ export interface Lap {
   startMediaT: number; endMediaT: number
   startIdx: number; endIdx: number
   distanceM: number
+  /** SRV-34: how far its time is known, ms (analysis/open.ts), where that came with the lap: a shared one's (social/toSession.ts). */
+  openMs?: number
   valid: boolean; clean: boolean
   /** Why a valid lap is not clean (WEB-30): a GPS dropout its time can feel, or it left the line
    *  the other laps drive (the corridor test); absent on a clean or invalid lap. */
