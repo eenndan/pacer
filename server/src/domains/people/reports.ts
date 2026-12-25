@@ -9,6 +9,7 @@ import { tell } from '../../live'
 import { say, unsay } from '../../news'
 import { unblocked } from '../../see'
 import { list, sql, Sql } from '../../sql'
+import type { AsNow, Outcome, StaffPage } from '../../staff'
 import type { SocialPart, Table } from '../table'
 import { atOf, type OwnRow } from '../laps/own'
 import { firsts, told } from '../laps/told'
@@ -77,6 +78,8 @@ async function hide(c: Ctx, kind: unknown, id: unknown, on: boolean, reason?: st
   const k = kind as HiddenKind, [table, by] = HIDES[k], of = text(id), it = await c.one<{ by: string | null; hidden_at: number | null }>(sql`SELECT ${new Sql(`${by} AS "by", hidden_at FROM ${table}`, [])} WHERE id = ${of}`)
   if (!it) throw lost(THING[k])
   if (!!it.hidden_at === on) return
+  // Put back now it would be in sight while its author is shut out, and hidden by nothing that a return of theirs takes away.
+  if (!on && it.by && await c.one(sql`SELECT 1 FROM users WHERE id = ${it.by} AND banned_at IS NOT NULL`)) throw no('Their account is shut. Let them in again first.')
   const key = `notice:${k}:${of}`, data: NoticeData = { hid: k, id: of, ...(on ? reason ? { reason } : {} : { back: true }) }
   const lap = k === 'lap' ? await c.one<OwnRow>(sql`SELECT * FROM laps WHERE id = ${of} AND kept_by IS NULL`) : null
   await c.batch([sql`UPDATE ${new Sql(table, [])} SET hidden_at = ${on ? c.now : null} WHERE id = ${of}`, ...(lap ? told(c, atOf(lap)) : []),
@@ -109,16 +112,32 @@ async function ban(c: Ctx, id: string, on: boolean): Promise<void> {
   if (on) { c.later(c.env.LIVE.get(c.env.LIVE.idFromName(id)).end()); tell(c, near.map((n) => n.by_id), { names: ['activity', 'stories', 'messages', 'analyses', 'reviews', 'sets'], gone: { all: laps.map((l) => l.id) } }) }
 }
 
-const OUTCOMES = ['nothing', 'hide', 'ban'] as const
+/** What was reported as it is by now, by `<kind>:<id>`; what is not in it is deleted. One question a kind. */
+async function asNow(c: Ctx, rows: readonly Pick<Row, 'kind' | 'about_id'>[]): Promise<Map<string, AsNow>> {
+  const of = (kind: Row['kind']) => list(rows.filter((r) => r.kind === kind).map((r) => r.about_id)), out = new Map<string, AsNow>(), some = (kind: Row['kind']) => rows.some((r) => r.kind === kind)
+  type Now = Partial<UserRow> & { id: string; what: string | null; label: string | null; hidden_at: number | null; closed: number; banned_at: number | null }
+  const ask = async (kind: Row['kind'], q: Sql) => { if (some(kind)) for (const r of await c.all<Now>(q)) out.set(`${kind}:${r.id}`, { ...(r.hidden_at ? { hidden: true } : {}), ...(r.banned_at ? { shut: true } : {}), ...(r.closed ? { closed: true } : { ...(r.what ? { text: r.what } : {}), ...(r.label ? { name: r.label } : {}) }), ...(kind === 'driver' ? { who: userOf(r as unknown as UserRow) } : {}) }) }
+  await Promise.all([
+    ask('lap', sql`SELECT l.id, l.caption AS what, NULL AS label, l.hidden_at, l.visibility = 'private' AS closed, u.banned_at FROM laps l JOIN users u ON u.id = l.author_id WHERE l.id IN ${of('lap')} AND l.gone_at IS NULL`),
+    ask('comment', sql`SELECT k.id, k.text AS what, NULL AS label, k.hidden_at, l.visibility = 'private' AS closed, u.banned_at FROM comments k JOIN laps l ON l.id = k.lap_id JOIN users u ON u.id = k.author_id WHERE k.id IN ${of('comment')} AND k.gone_at IS NULL AND l.gone_at IS NULL`),
+    ask('club', sql`SELECT g.id, g.about AS what, g.name AS label, g.hidden_at, 0 AS closed, u.banned_at FROM clubs g LEFT JOIN users u ON u.id = g.made_by WHERE g.id IN ${of('club')}`),
+    ask('challenge', sql`SELECT g.id, NULL AS what, g.title AS label, g.hidden_at, 0 AS closed, u.banned_at FROM challenges g LEFT JOIN users u ON u.id = g.made_by WHERE g.id IN ${of('challenge')}`),
+    ask('driver', sql`SELECT ${new Sql(USER, [])}, bio AS what, NULL AS label, NULL AS hidden_at, 0 AS closed, banned_at FROM users WHERE id IN ${of('driver')}`),
+  ])
+  return out
+}
+
+const OUTCOMES = ['nothing', 'hide', 'ban'] as const satisfies readonly Outcome[]
 export const staffTable: Table = {
-  /** Open ones, or with `done` the settled; newest first, each thing once with how many said so. */
-  reports: async (c: Ctx, cursor?: unknown, done?: unknown) => {
+  /** Open ones, or with `done` the settled; the latest first, each thing once with how many said so. */
+  reports: async (c: Ctx, cursor?: unknown, done?: unknown): Promise<StaffPage> => {
     staff(c)
-    const at = cursorIn(cursor as string | null, 2), size = 30
-    const rows = await c.all<Row & { n: number; last: number; reasons: string; by_handle: string | null; now_hidden: number }>(sql`SELECT r.*, MAX(r.at) AS last, COUNT(*) AS n, json_group_array(DISTINCT r.reason) AS reasons, u.handle AS by_handle FROM reports r LEFT JOIN users u ON u.id = r.by_id
-      WHERE ${done === true ? sql`r.done_at IS NOT NULL` : sql`r.done_at IS NULL`} GROUP BY r.kind, r.about_id ${at ? sql`HAVING MAX(r.at) < ${at[0]} OR (MAX(r.at) = ${at[0]} AND r.about_id < ${at[1]})` : sql``} ORDER BY last DESC, r.about_id DESC LIMIT ${size + 1}`)
-    const on = rows.slice(0, size), end = on.at(-1)
-    return { items: on.map((r) => ({ ...reportOf(r), key: r.id, aboutId: r.about_id, times: r.n, reasons: JSON.parse(r.reasons) as string[], ...(r.by_handle ? { by: r.by_handle } : {}), ...(r.done_at ? { doneAt: r.done_at, outcome: r.outcome } : {}) })), next: rows.length > size && end ? cursorOf(end.last, end.about_id) : null }
+    const at = cursorIn(cursor as string | null, 2), size = 30, by = done === true ? new Sql('r.done_at', []) : new Sql('r.at', [])
+    const rows = await c.all<Row & { n: number; last: number; reasons: string; by_handle: string | null; done_handle: string | null }>(sql`SELECT r.*, MAX(${by}) AS last, COUNT(*) AS n, json_group_array(DISTINCT r.reason) AS reasons, u.handle AS by_handle, d.handle AS done_handle FROM reports r LEFT JOIN users u ON u.id = r.by_id LEFT JOIN users d ON d.id = r.done_by
+      WHERE ${done === true ? sql`r.done_at IS NOT NULL` : sql`r.done_at IS NULL`} GROUP BY r.kind, r.about_id ${at ? sql`HAVING MAX(${by}) < ${at[0]} OR (MAX(${by}) = ${at[0]} AND r.about_id < ${at[1]})` : sql``} ORDER BY last DESC, r.about_id DESC LIMIT ${size + 1}`)
+    const on = rows.slice(0, size), end = on.at(-1), now = await asNow(c, on)
+    return { items: on.map((r) => ({ ...reportOf(r), key: r.id, aboutId: r.about_id, times: r.n, reasons: JSON.parse(r.reasons) as string[], now: now.get(`${r.kind}:${r.about_id}`) ?? { gone: true }, ...(r.by_handle ? { by: r.by_handle } : {}),
+      ...(r.done_at ? { doneAt: r.done_at, outcome: r.outcome as Outcome, ...(r.done_handle ? { doneBy: r.done_handle } : {}) } : {}) })), next: rows.length > size && end ? cursorOf(end.last, end.about_id) : null }
   },
   /** Settles every open report about the same thing: nothing is wrong with it, it is hidden, or whoever made it is shut out. `key`: a report's, as `reports` has it. */
   decide: async (c: Ctx, key: unknown, outcome: unknown) => {
@@ -130,6 +149,16 @@ export const staffTable: Table = {
     if (what === 'hide') { if (r.kind === 'driver') throw no('A driver cannot be hidden: shut the account, or leave it.'); await hide(c, r.kind, r.about_id, true, r.reason).catch(gone) }
     if (what === 'ban') { const who = (JSON.parse(r.was) as { who?: User }).who; if (!who) throw no('Nobody is known to have made it.'); await ban(c, who.id, true).catch(gone) }
     await c.run(sql`UPDATE reports SET done_at = ${c.now}, done_by = ${me}, outcome = ${what} WHERE kind = ${r.kind} AND about_id = ${r.about_id} AND done_at IS NULL`)
+  },
+  /** Takes a decision back, and what it did: the reports it settled are open again. Whom somebody shut out followed and what they liked stays gone. */
+  undo: async (c: Ctx, key: unknown) => {
+    staff(c)
+    const r = await c.one<Row>(sql`SELECT * FROM reports WHERE id = ${text(key)}`)
+    if (!r) throw lost('That report')
+    if (!r.done_at) throw no('Nothing was decided about that yet.')
+    if (r.outcome === 'hide') await hide(c, r.kind, r.about_id, false).catch(gone)
+    if (r.outcome === 'ban') { const who = (JSON.parse(r.was) as Was).who; if (who) await ban(c, who.id, false).catch(gone) }
+    await c.run(sql`UPDATE reports SET done_at = NULL, done_by = NULL, outcome = NULL WHERE kind = ${r.kind} AND about_id = ${r.about_id} AND done_at = ${r.done_at}`)
   },
   hide: async (c: Ctx, kind: unknown, id: unknown, on: unknown = true, reason?: unknown) => { staff(c); await hide(c, kind, id, on !== false, reason === undefined || reason === null ? undefined : plainText(text(reason)).slice(0, 200)) },
   /** By handle, which a person shut out still has. */

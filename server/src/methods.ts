@@ -25,5 +25,5 @@ export const MORE = {
   clubs: { faces: 'reads', days: 'reads', planDay: 'writes', notes: 'reads', pinNote: 'writes', drop: 'writes', corner: 'reads', chooseCorner: 'writes', cover: 'reads', setCover: 'writes' },
   kept: { since: 'reads', put: 'writes' },
   undo: { unsend: 'writes', resend: 'writes', removeReview: 'writes', restoreReview: 'writes' },
-  staff: { reports: 'reads', decide: 'writes', hide: 'writes', ban: 'writes' },
+  staff: { reports: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', ban: 'writes' },
 } as const
