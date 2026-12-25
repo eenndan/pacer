@@ -13,14 +13,14 @@ import { makeTrace } from '../social/maths'
 import { lineOf } from './align'
 import { type Class, classes, judged, placed } from './sameEdges'
 import { clockOf } from './level'
-import { type Circuit, type Driven, type Leg, type Receiver, circuitOf, dice, driveOf, placeAt, recorded, seedOf, timeAt } from './truth'
+import { type Circuit, type Driven, type Driver, type Leg, type Receiver, circuitOf, dice, driveOf, placeAt, recorded, seedOf, timeAt } from './truth'
 import { SLOW_MS } from './types'
 import { compareMany } from './work'
 
 export interface TrueLap { rec: number; startT: number; lap: LapTelemetry; drive: Driven }
 /** The clean laps of one recording, as the page would share them. */
-export function lapsOf(core: Core, c: Circuit, rec: number, seed: number, on: Receiver, laps: number): TrueLap[] {
-  const r = dice(seed), drive = driveOf(c, seed, { pace: 1 + r.n(0.012), brake: 1 + r.n(0.04), lineM: 1, swingM: 1.5 }, laps)   // the laps of two drivers are 1 to 6 m apart
+export function lapsOf(core: Core, c: Circuit, rec: number, seed: number, on: Receiver, laps: number, as: Partial<Driver> = {}): TrueLap[] {
+  const r = dice(seed), drive = driveOf(c, seed, { pace: 1 + r.n(0.012), brake: 1 + r.n(0.04), lineM: 1, swingM: 1.5, ...as }, laps)   // the laps of two drivers are 1 to 6 m apart
   const { session: s } = analyzeDetailed(recorded(drive, seed, on), core, { key: `${seed}`, name: '', bytes: 0 }, { gpsLagS: on.lagS, deferG: true, tracks: [seedOf(c)] })
   return s.laps.flatMap((l) => { const lap = l.clean ? telemetryOfLap(s, l) : null; return lap ? [{ rec, startT: l.startT, lap, drive }] : [] })
 }
@@ -34,13 +34,13 @@ export interface Seen { same: boolean; corner: boolean; /** Under this it is cal
 /** One lap through every corner (WEB-306): what is shown and what is true, ms, what it asks for, and whose recording it is. */
 export interface Went1 { rec: number; rough: number; lapS: number; shown: number[]; truth: number[]; level: number[] }
 export function measure(core: Core, legs: readonly Leg[], seed: number, on: Receiver, days: number, laps: number, ): { seen: Seen[]; /** How far every edge of every lap is from its place, by the clock, ms. */ edges: number[]; lapErr: number[]; /** All the straights of a pair together, and each third of the lap: shown less true, ms, and the worse lap's clock. Of two recordings. */ ways: Sum[]; thirds: Sum[]; /** Two lap times' difference, shown less true, ms, and the worse lap's clock by its trace (level.ts). Of two recordings. */ laps: Sum[]; /** Of the laps, how unsteady each is (steady.ts). */ rough: number[]; /** A corner's figure of two recordings on this track's line less that on another lap's, ms. */ byLine: number[]; wholes: Whole[]; passes: Went1[]; recs: TrueLap[][]; outline: Track['outline']; unmatched: number } {
-  const c = circuitOf(legs), outline = lineOf(makeTraceOf(lapsOf(core, c, -1, seed + 1000, on, 3)[0]!.lap))
+  const c = circuitOf(legs), outline = lineThrough(lapsOf(core, c, -1, seed + 1000, on, 3)[0]!.lap)
   const recs = Array.from({ length: days }, (_, k) => lapsOf(core, c, k, seed + k, on, laps)), all = recs.flat(), seen: Seen[] = [], edges: number[] = [], lapErr: number[] = [], ways: Sum[] = [], thirds: Sum[] = [], pairs: Sum[] = [], byLine: number[] = [], wholes: Whole[] = []
   let unmatched = 0
   // Where each lap's edges are said to be, by its own clock and so by the kart's true place then.
   const said = all.map((l) => { const a = compareMany({ laps: [l.lap], ref: 0, outline }); if (!a.laps[0]!.real) unmatched++; let t = l.startT; return { a, at: [t, ...a.parts.map((p) => (t += p.ms[0]! / 1000))] } })
   // The same laps on the line of another driver's lap: where that has the same corners, each should come to the same.
-  const line2 = lineOf(makeTraceOf(lapsOf(core, c, -2, seed + 2000, on, 3)[0]!.lap)), again = all.map((l) => compareMany({ laps: [l.lap], ref: 0, outline: line2 }).parts)
+  const line2 = lineThrough(lapsOf(core, c, -2, seed + 2000, on, 3)[0]!.lap), again = all.map((l) => compareMany({ laps: [l.lap], ref: 0, outline: line2 }).parts)
   const names = said[0]!.a.parts.map((p) => p.name), L = c.length
   const places = said.map((q, i) => q.at.map((t) => placeAt(all[i]!.drive, t)))
   const base = places.map((p) => Math.floor((p[1]! - 1) / L) * L)
@@ -68,6 +68,8 @@ export function measure(core: Core, legs: readonly Leg[], seed: number, on: Rece
   }
   return { seen, edges, lapErr, ways, thirds, laps: pairs, rough: said.map((s) => s.a.unsteady[0]!), byLine, wholes, passes, recs, outline, unmatched }
 }
+/** The track's line, taken from one lap. */
+export const lineThrough = (l: LapTelemetry): Track['outline'] => lineOf(makeTraceOf(l))
 const makeTraceOf = (l: LapTelemetry) => { const n = l.t.length; return makeTrace({ dist: Float64Array.from({ length: n }, (_, i) => (l.lengthM * i) / (n - 1)), t: l.t, speed: l.speed, x: l.x, y: l.y }, l.t[n - 1]!)! }
 
 export const quantile = (v: readonly number[], q: number): number => { const s = [...v].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(q * s.length))]! }

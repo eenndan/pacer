@@ -1,5 +1,6 @@
 // More of my laps to go in the file with one (WEB-284), so that a friend sees what I always do and what I did once: those of its recording, shared or
 // not, where this browser has it, and those I shared at the track in the same class and conditions. No lap becomes a post by it.
+import { evenly } from '../compare/habit'
 import { sourceFor } from '../compare/mine'
 import { fromPost } from '../compare/storeLaps'
 import { api } from '../social/api'
@@ -18,7 +19,7 @@ export const plain = async (p: LapPost, sharedAt: number, weight: boolean): Prom
   const [whole, telemetry, { track }] = await Promise.all([api.post(p.id), api.telemetry(p.id), api.track(p.track.id)])
   return checkLap({ ...whole, setup: handed(whole, weight), media: undefined, session: undefined, track, telemetry, sharedAt, visibility: 'private' })
 }
-/** Quickest first. `not`: laps that are in the file already. */
+/** Quickest first; of many some evenly from quick to slow, so that what I always do is not only my best (WEB-319). `not`: laps that are in the file already. */
 export async function moreLaps(post: LapPost, not: readonly LapPost[]): Promise<MyLap[]> {
   const [from, shared] = await Promise.all([sourceFor(fromPost(post)).catch(() => null), api.myLaps(post.track.id).catch(() => [])]), took = new Set([post, ...not].map((p) => ms(p.lapTimeS))), out: MyLap[] = []
   const add = (l: MyLap): void => { if (!took.has(l.ms)) { took.add(l.ms); out.push(l) } }
@@ -29,5 +30,5 @@ export async function moreLaps(post: LapPost, not: readonly LapPost[]): Promise<
     if (!trace || !telemetry) throw new Error('This lap has no line that can be compared.')
     return checkLap({ ...whole, setup: handed(whole, weight), media: undefined, session: undefined, caption: '', lapTimeS: trace.t.at(-1), sectorsS: sectorsOf(trace), trace, telemetry, track, sharedAt, visibility: 'private' })
   } })
-  return out.sort((a, b) => a.ms - b.ms).slice(0, SHOWN)
+  return evenly(out.sort((a, b) => a.ms - b.ms), SHOWN)
 }

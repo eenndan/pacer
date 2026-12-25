@@ -30,10 +30,10 @@ export function cornerIn(s: Session, on: Aligned, c: CornerCard): number | null 
   return k < 0 ? null : s.corners!.list[k]!.n
 }
 
-/** The other clean laps of its recording, each in the clothes of this one (passes.ts). */
-export async function cleanLaps(x: Slot): Promise<{ post: Slot['post']; tele: LapTelemetry }[]> {
+/** The other clean laps of its recording, all of them, each in the clothes of this one (passes.ts). */
+export async function cleanLaps(x: Slot): Promise<{ post: Slot['post']; tele: () => LapTelemetry | null }[]> {
   const from = await sourceFor(x)
-  return (from?.s.laps ?? []).filter((l) => l.clean && l.n !== from!.lap.n).sort((a, b) => a.timeS - b.timeS).slice(0, MOST).flatMap((l) => { const tele = telemetryOfLap(from!.s, l); return tele ? [{ post: { ...x.post, id: `${x.key}/${l.n}`, lapTimeS: l.timeS }, tele }] : [] })
+  return (from?.s.laps ?? []).filter((l) => l.clean && l.n !== from!.lap.n).map((l) => ({ post: { ...x.post, id: `${x.key}/${l.n}`, lapTimeS: l.timeS }, tele: () => telemetryOfLap(from!.s, l) }))
 }
 
 export interface Pass { n: number; ms: number }

@@ -57,7 +57,7 @@ export function circuitOf(legs: readonly Leg[]): Circuit {
 
 /** One recording's true motion: where the kart was along the circuit (metres since the line of the circuit's own start) and when. */
 export interface Driven { circuit: Circuit; t: Float64Array; v: Float64Array; off: Float64Array; laps: number }
-export interface Driver { pace: number; brake: number; lineM: number; /** How far, about, this driver goes out before a corner and in at its apex, each corner by a figure of its own (WEB-269): 0, not at all. */ swingM?: number }
+export interface Driver { pace: number; brake: number; lineM: number; /** How far, about, this driver goes out before a corner and in at its apex, each corner by a figure of its own (WEB-269): 0, not at all. */ swingM?: number; /** Of each lap, the lap before the first one too, how quick it is as a whole (WEB-319): 1, as the driver is. */ laps?: readonly number[]; /** And how quick through its corners alone, on its tyres: 1. */ tyres?: readonly number[]; /** How far a corner differs from lap to lap: 1, by some 0.05 s. */ wobble?: number }
 const smoothLoop = (r: Dice, terms: number) => { const w = Array.from({ length: terms }, () => [r.n(), r.u() * 2 * Math.PI] as const), s = Math.sqrt(terms / 2); return (f: number) => w.reduce((a, [k, p], i) => a + k * Math.sin(2 * Math.PI * (i + 1) * f + p), 0) / s }
 /** Out, in, out: each corner taken with a swing and an apex of this driver's own, metres to the left of the circuit's line. */
 function swingOf(c: Circuit, seed: number, swingM: number): Float64Array {
@@ -70,21 +70,21 @@ function swingOf(c: Circuit, seed: number, swingM: number): Float64Array {
   }
   return out
 }
-export function driveOf(c: Circuit, seed: number, { pace, brake, lineM, swingM = 0 }: Driver, laps: number): Driven {
+export function driveOf(c: Circuit, seed: number, { pace: usual, brake, lineM, swingM = 0, laps: whole = [], tyres = [], wobble = 1 }: Driver, laps: number): Driven {
   const r = dice(seed), n = c.bend.length, all = n * (laps + 2), swing = swingOf(c, seed, swingM), own = smoothLoop(r, 7), feel = Array.from({ length: c.corners }, () => r.n(0.02))
   const v = new Float64Array(all + 1), off = new Float64Array(all + 1), stop = new Float64Array(all + 1), step = new Float64Array(all)
   for (let k = 0; k < laps + 2; k++) {
     // A lap differs from the last by its grip and braking in each corner, and by a quarter of a metre of line.
-    const wob = smoothLoop(r, 5), grip = feel.map((f) => 1 + f + r.n(0.025)), firm = feel.map(() => Math.min(1.1, Math.max(0.85, 1 + r.n(0.06)))), form = 1 + r.n(0.004)
+    const wob = smoothLoop(r, 5), pace = usual * (whole[k] ?? 1), grip = feel.map((f) => 1 + f + r.n(0.025 * wobble)), firm = feel.map(() => Math.min(1.1, Math.max(0.85, 1 + r.n(0.06)))), form = 1 + r.n(0.004)
     for (let i = 0; i < n; i++) {
       const j = k * n + i, q = c.near[i]!, fade = Math.min(1, i / 40, (n - i) / 40)   // the laps' lines meet, so that a kart does not jump
       off[j] = Math.max(-3, Math.min(3, lineM * own(i / n) + swing[i]! + fade * 0.25 * wob(i / n)))
-      v[j] = Math.min(27.8 * pace, Math.sqrt((1.6 * G * grip[q]! * form * pace ** 2) / Math.max(1e-9, Math.abs(c.bend[i]!) / (1 - c.bend[i]! * off[j]!))))
+      v[j] = Math.min(27.8 * pace, Math.sqrt((1.6 * G * grip[q]! * form * (pace * (tyres[k] ?? 1)) ** 2) / Math.max(1e-9, Math.abs(c.bend[i]!) / (1 - c.bend[i]! * off[j]!))))
       stop[j] = 1.15 * G * firm[q]! * brake
     }
   }
   off[all] = off[all - 1]!; v[all] = v[all - 1]!
-  for (let i = 0; i < all; i++) { step[i] = Math.hypot((1 - c.bend[i % n]! * off[i]!) * DS, off[i + 1]! - off[i]!); v[i + 1] = Math.min(v[i + 1]!, Math.sqrt(v[i]! ** 2 + 2 * 4.4 * pace * Math.max(0, 1 - (v[i]! / (28.5 * pace)) ** 2) * step[i]!)) }
+  for (let i = 0; i < all; i++) { const pace = usual * (whole[Math.floor(i / n)] ?? 1); step[i] = Math.hypot((1 - c.bend[i % n]! * off[i]!) * DS, off[i + 1]! - off[i]!); v[i + 1] = Math.min(v[i + 1]!, Math.sqrt(v[i]! ** 2 + 2 * 4.4 * pace * Math.max(0, 1 - (v[i]! / (28.5 * pace)) ** 2) * step[i]!)) }
   for (let i = all - 1; i >= 0; i--) v[i] = Math.min(v[i]!, Math.sqrt(v[i + 1]! ** 2 + 2 * stop[i]! * step[i]!))
   const t = new Float64Array(all + 1)
   for (let i = 0; i < all; i++) t[i + 1] = t[i]! + (2 * step[i]!) / (v[i]! + v[i + 1]!)
