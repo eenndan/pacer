@@ -9,14 +9,12 @@ import type { ChapterFile, Session } from '../contracts'
 import type { ChapterVideo } from '../demux/index'
 import { hasMph } from '../analysis/mph'
 import { U } from '../app/format'
-import { change, get, getAll, type Write } from './db'
+import { change, COUNT_KEY, get, getAll, type Write } from './db'
 
 export const MAX_RECENT = 20
 /** WEB-127: every recording's record stays, for the library; so many of the newest keep their computed Session too (a few
  *  MB each). One that lost it opens from its files. */
 const MAX_CACHED = 60
-/** localStorage mirror of the list's length: index.html reserves the list's rows before paint. */
-export const COUNT_KEY = 'pacer.recent'
 
 export interface ChapterRef {
   name: string

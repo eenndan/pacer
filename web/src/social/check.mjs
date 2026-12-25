@@ -317,7 +317,7 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
     if (Math.abs(n - shut) > 1) fail(`social: ${p.id}'s line, ${gapM} m open, has ${n} corners, shut ${shut}`)
   }
   // WEB-109: a session's figures are the analysis app's own; the sample ones hold together
-  const SL = await import('../social/sessionLaps.ts'), NP = await import('../analysis/np.ts')
+  const SL = await import('../social/counted.ts'), NP = await import('../analysis/np.ts')
   const daysOf = w.posts.filter((p) => p.session)
   eq('sample sessions', daysOf.map((p) => p.id), ['s2', 's6', 's11', 's18'])
   for (const p of daysOf) {

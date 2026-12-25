@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { Session } from '../contracts'
 import { deltaCells, excludedStrip, headTip, LAP, PROVISIONAL_TIP, sorted, starTip } from '../analysis/lapTable'
 import { joinedNote, joinedOf, plainOut } from '../analysis/joined'
+import { clock } from '../analysis/ownLaps'
 import { degraded, detail } from '../analysis/timing'
 import type { Hands } from './chartHands'
 import { useLapCols } from './lapColumns'
@@ -150,6 +151,7 @@ function Plus({ session: s }: { session: Session }) {
       ) : null}
       <Steadier session={s} />
       {ref ? <p class="lap-ref">“To best” is against your own best lap, not the reference.</p> : null}
+      {s.raw.logger?.own?.best ? <p class="lap-ref">The logger’s own quickest lap: {clock(s.raw.logger.own.best, s.raw.logger.own.dp)}, at its own line. Everything here goes by Pacer’s times.</p> : null}
       <div class={room ? 'slow-room kept' : 'slow-room'}>{s.stats?.slow ? <SlowNotes session={s} /> : null}</div>
       {x ? (
         <div class={x.warn ? 'lap-out warn' : 'lap-out'} title={x.tip}>

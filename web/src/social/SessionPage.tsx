@@ -20,7 +20,7 @@ import './lapPage.css'
 import { FromFile, Own, Remove } from './OwnPost'
 import { to } from './routes'
 import './session.css'
-import { countLaps, rangeOf } from './sessionLaps'
+import { countLaps, rangeOf } from './counted'
 import { Counts, Failed, Handle, Later, LikeButton, More, SaveButton, Words, day, plural, useAsync } from './ui'
 
 const thread = () => import('./Comments')
