@@ -9,7 +9,6 @@ import { gap, gapTo, lapTime, seconds } from './format'
 import { Icon, type IconName } from './icons'
 import { LazyConditions } from './lazySlots'
 import { setPanels, usePanels } from './panels'
-import { findPlace } from '../friends/awaited'
 import { pickedRef, store, usePlace, useStore } from './store'
 
 /** A time with its thousandths smaller. */
@@ -47,8 +46,6 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
   const pair = cross ? 'Comparing' : ref !== null && ref !== sel ? `Lap ${sel} vs ${ref}` : null
   const { picker } = usePanels()
   const prov = s.track.provisional, place = usePlace(s)
-  // Now, and on coming back: a file that names the track may have been opened meanwhile.
-  useEffect(() => { const find = () => void (location.hash === '#/analyse' && findPlace(s).catch(console.warn)); find(); addEventListener('hashchange', find); return () => removeEventListener('hashchange', find) }, [s])
   return (
     <header class="head">
       <div class="head-where">

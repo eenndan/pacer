@@ -212,3 +212,6 @@ export function land(s: Session): void {
   if (landsHere()) openDebrief()
   void prefill(s, topOf(s)).catch((e) => console.warn('[focus]', e))
 }
+
+/** An unnamed track is looked for among those here (WEB-308); asked from here, for boot.ts has this one already. */
+export const place = (s: Session): void => { if (!s.track.name && !s.videoOnly) void import('./findPlace').then((m) => m.findPlace(s)).catch(console.warn) }

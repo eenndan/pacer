@@ -3,9 +3,9 @@
 import { reader } from '../community/reader'
 import { collection } from '../community/store'
 import { beside } from './letters'
-import { TALKS, about, type KeptTalk, type Out } from './talks'
+import { about, type KeptTalk, type Out } from './talks'
 
-const kept = collection<KeptTalk>(TALKS)
+const kept = collection<KeptTalk>('friend-talks')
 /** Over a lap that went into a file, or what was said in one. */
 export const wentWords = (name: string, out?: Out): string => (out === 'sent' ? `You sent ${name} your lap` : `${out ? `${out === 'saved' ? 'Saved' : 'Shared'} for ${name}. Did you send it?` : `Did you send it to ${name}?`}`)
 /** Yes, of all that was said so far in these talks, and of my lap beside these friends' laps. */

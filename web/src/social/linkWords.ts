@@ -14,3 +14,8 @@ export function copied(alone: boolean, what?: Attach): void {
 }
 export const copiedLaps = (laps: readonly LapPost[], what: Attach = laps[1] ? { kind: 'compare', a: laps[1].id, b: laps[0]!.id } : { kind: 'lap', postId: laps[0]!.id }, alone = laps.some((p) => !invented(p))): void => copied(alone, laps.some(mayGo) ? what : undefined)
 export const copiedUser = (u: User): void => copied(byFile(u))
+/** `done`: false = the browser refused; undefined = these laps have no link. */
+export function copiedView(laps: readonly LapPost[], done?: boolean): void {
+  if (done) copiedLaps(laps)
+  else toast(done === undefined ? 'These laps are in this browser only, so they have no link. Send them as a file' : 'Could not copy: the browser refused', { bad: true })
+}

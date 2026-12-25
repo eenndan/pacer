@@ -62,7 +62,7 @@ export async function sentLaps(trackId?: string, r?: Reader): Promise<FriendLap[
   const called = (who: string, name: string): string => { const l = names.get(name) ?? []; if (!l.includes(who)) names.set(name, [...l, who]); const i = names.get(name)!.indexOf(who); return i ? `${name} (${i + 1})` : name }
   const out = sent.map(({ p, k, m, x, at, when }, i) => {
     const raw = rawOf(x), who = whoOf(raw, said), doubt = doubtOf(x, sent.slice(0, i).map((o) => o.x), said)
-    return { p, when, author: { ...p.author, id: who, name: called(who, p.author.name), avatarSeed: x.seed ?? p.author.avatarSeed }, is: { raw, at, ...(k ? { letter: k } : {}), ...(m?.sentMs === undefined ? {} : { sentMs: m.sentMs, ...(m.out ? { out: m.out } : {}) }), ...(m?.seen === undefined ? {} : { seen: m.seen }), ...(doubt ? { doubt } : {}) } }
+    return { p, when, author: { ...p.author, id: who, name: called(who, p.author.name), avatarSeed: x.seed ?? p.author.avatarSeed }, is: { raw, at, ...(k ? { letter: k } : {}), ...(m?.sentMs === undefined ? {} : { sentMs: m.sentMs, out: m.out }), ...(m?.seen === undefined ? {} : { seen: m.seen }), ...(doubt ? { doubt } : {}) } }
   }).filter((o) => !trackId || o.p.track.id === trackId).sort((a, b) => earlier(a.when, b.when))
   const whole = await lapsOf(out.map((o) => o.p.id), from)
   return out.flatMap(({ p, author, is }) => { const lap = whole.get(p.id); return lap ? [{ lap: { ...lap, author }, ...is }] : [] })

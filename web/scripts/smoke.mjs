@@ -521,7 +521,7 @@ const WALKS = {
       await form.locator('.k-chips button').first().click()
       expect(await mine.getAttribute('aria-checked') === 'false', 'the weight goes in a file unasked')
       if (weight) await mine.click()
-      await form.getByText(weight ? /your weight with the kart/ : /1 more of your laps/).waitFor()
+      await form.getByText(weight ? /your weight with the kart/ : /your other lap/).waitFor()
       await page.waitForTimeout(500)
       await form.getByRole('button', { name: /^Save file/ }).click()
       await page.getByRole('button', { name: 'Done' }).click()
