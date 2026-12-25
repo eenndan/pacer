@@ -89,6 +89,7 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
   )
 }
 
+export const openVideo = (slot: Slot, file: File): void => void import('./PlainSheet').then((m) => m.openPlain(slot, file), (e) => { console.error(e); toast("This didn't load. Check the connection and try again.", { bad: true }) })
 /** A video that has no telemetry, beside this lap (WEB-286): its sheet is a chunk of its own, and comes with the file. */
 function VideoRow(props: { slot: Slot; onFile: () => void }) {
   const { slot } = props, was = keptFor(lapId(slot.post))[0]
@@ -96,7 +97,7 @@ function VideoRow(props: { slot: Slot; onFile: () => void }) {
     const i = document.createElement('input')
     i.type = 'file'
     i.accept = 'video/*,.mp4,.mov,.m4v,.insv,.mkv,.webm'
-    i.onchange = () => { const file = i.files?.[0]; if (file) { props.onFile(); import('./PlainSheet').then((m) => m.openPlain(slot, file), (e) => { console.error(e); toast("This didn't load. Check the connection and try again.", { bad: true }) }) } }
+    i.onchange = () => { const file = i.files?.[0]; if (file) { props.onFile(); openVideo(slot, file) } }
     i.click()
   }
   return <SheetRow icon={<Icon name="video-camera" size={20} />} title="A video without telemetry" line={was ? `${was.name} has your marks: choose it again` : `Helmet camera, phone. Lined up by hand with ${slot.post.mine ? 'your' : `${nameOf(slot.post)}’s`} ${lapTime(slot.post.lapTimeS)}`} onClick={ask} />
@@ -126,18 +127,19 @@ function Locals(props: { first: Slot; taken: (key: string) => boolean; onPick: (
 export const openPicker = (st: Studio, at?: number): void => void openSheet({ title: at === undefined ? 'Add laps' : 'Another lap instead', tall: 0.88 }, (close) => <InStudio st={st} at={at} close={close} />)
 
 /** From nothing: first where, then whose. */
-function Start(props: { close: () => void; onPair: (a: Slot, b: Slot) => void }) {
+function Start(props: { close: () => void; onPair: (a: Slot, b: Slot) => void; /** One is enough. */ onOne?: (x: Slot) => void }) {
   const tracks = useAsync(async () => { const all = await api.trackPages(), mine = await Promise.all(all.map((t) => api.myLaps(t.track.id, { limit: 1 }).catch(() => []))), friends = new Set((await friendLaps().catch(() => [])).map((p) => p.track.id)); return all.map((t, i) => ({ t, mine: mine[i]!.length > 0, friend: friends.has(t.track.id) })).filter((x) => x.t.laps > 1 || x.mine || x.friend).sort((a, b) => Number(b.friend) - Number(a.friend) || Number(b.mine) - Number(a.mine) || b.t.laps - a.t.laps) }, [], 'still')
   const recs = useAsync(async () => [...(await openSlots()).slots.slice(0, 12), ...(await librarySlots())], [], 'still').data ?? []
   const [at, go] = useState<TrackPage | 'mine' | null>(null), [one, take] = useState<Slot | null>(null)
-  const pick = (x: Slot): void => { if (!one) take(x); else if (one.key === x.key) take(null); else { const why = fits(one, x); if (why) toast(why, { bad: true }); else { props.close(); props.onPair(one, x) } } }
-  if (!at) return <div class="cp-tracks">{tracks.data && recs.length > 1 ? <button type="button" onClick={() => go('mine')}><span class="art"><TrackArt line={recs[0]!.post.trace} /></span><b>My recordings</b><small>{recs.length} laps</small></button> : null}{tracks.data ? tracks.data.map(({ t, mine, friend }) => (
+  const pick = (x: Slot): void => { if (props.onOne) { props.close(); props.onOne(x) } else if (!one) take(x); else if (one.key === x.key) take(null); else { const why = fits(one, x); if (why) toast(why, { bad: true }); else { props.close(); props.onPair(one, x) } } }
+  if (!at) return <div class="cp-tracks">{tracks.data && recs.length > (props.onOne ? 0 : 1) ? <button type="button" onClick={() => go('mine')}><span class="art"><TrackArt line={recs[0]!.post.trace} /></span><b>My recordings</b><small>{recs.length} laps</small></button> : null}{tracks.data ? tracks.data.map(({ t, mine, friend }) => (
     <button key={t.track.id} type="button" onClick={() => go(t)}><span class="art"><TrackArt line={{ x: t.track.outline.map((p) => p[0]), y: t.track.outline.map((p) => p[1]) }} /></span><b>{t.track.name}</b><small>{friend ? "Friends' laps" : mine ? 'You drive here' : `${t.drivers} drivers`}</small></button>)) : [0, 1, 2, 3].map((i) => <Skeleton key={i} ratio="1" radius={18} />)}</div>
   return <>
-    <div class="cp-pair"><button type="button" class="k-btn small" onClick={() => { go(null); take(null) }}><Icon name="caret-left" size={18} />{at === 'mine' ? 'My recordings' : at.track.name}</button><span class="k-meta">{one ? `${nameOf(one.post)}, and?` : 'Pick the first lap'}</span></div>
+    <div class="cp-pair"><button type="button" class="k-btn small" onClick={() => { go(null); take(null) }}><Icon name="caret-left" size={18} />{at === 'mine' ? 'My recordings' : at.track.name}</button><span class="k-meta">{one ? `${nameOf(one.post)}, and?` : props.onOne ? 'Pick a lap' : 'Pick the first lap'}</span></div>
     {one ? <VideoRow slot={one} onFile={props.close} /> : null}
     {at === 'mine' ? <div class="cp">{recs.map((x) => <LapRow key={x.key} slot={x} beside={one?.post.lapTimeS ?? null} on={one?.key === x.key} onPick={() => pick(x)} />)}</div>
       : <LapsOf trackId={at.track.id} focus={one?.post ?? null} ref_={one} taken={(k) => one?.key === k} onPick={pick} />}
   </>
 }
 export const openTwo = (onPair: (a: Slot, b: Slot) => void): void => void openSheet({ title: 'Pick two laps', tall: 0.88 }, (close) => <Start close={close} onPair={onPair} />)
+export const openOne = (onOne: (x: Slot) => void): void => void openSheet({ title: 'Beside which lap?', tall: 0.88 }, (close) => <Start close={close} onPair={() => {}} onOne={onOne} />)

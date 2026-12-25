@@ -47,7 +47,7 @@ const spoke: Of = (v) => { const o = v as Obj, on = o.attach as Obj | undefined;
 const answered: Of = (v) => { const o = v as Obj; return (o.talk === undefined) !== (o.a === undefined) || (o.a === undefined) !== (o.b === undefined) || (o.a !== undefined && o.a === o.b) ? no() : o }
 /** WEB-282: a corner of the card for the next session, and what it measured on a recording (analysis/focus.ts). */
 const F = num(0, 1), flag = one(true, false), few = int(0, 1e6)
-const base = of({ cid: corner, direction: int(-1, 1), enter: F, exit: F, median: S, iqr: S, n: few, of: few, fp: text(300, 1), date: or((v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) ? v : no()), null), startMs: num(0, 1e13), lapTotal: num(1, 1e5), rotation: int(-1, 1), verified: flag, degraded: flag })
+const base = of({ cid: corner, direction: int(-1, 1), enter: F, exit: F, median: S, 'best?': S, iqr: S, n: few, of: few, fp: text(300, 1), date: or((v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) ? v : no()), null), startMs: num(0, 1e13), lapTotal: num(1, 1e5), rotation: int(-1, 1), verified: flag, degraded: flag })
 const picked: Of = (v) => { const c = of({ id, n: corner, left: flag, at, 'auto?': yes, 'words?': text(140, 1), 'pair?': of({ vs: id, own: id, apex: F, here: F }), 'base?': base })(v) as Obj; return c.pair || c.base ? c : no() }
 export const SHAPES: Record<string, Of> = {
   'session-cards': (v) => { const c = of({ ...said, name: text(150, 1), 'trackId?': id, corners: list(picked, 3) })(v) as Obj; return (c.corners as unknown[]).length ? c : no() },

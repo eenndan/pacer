@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { reader } from '../community/reader'
 import { useLive } from '../community/use'
-import { measured, momentOf, type Shown, type Since } from '../compare/cardMeasure'
+import { measured, momentOf, type Measured, type Own, type Shown, type Since } from '../compare/cardMeasure'
 import { nameOf } from '../compare/names'
 import { Avatar } from '../kit/Avatar'
 import { Empty, Skeleton } from '../kit/controls'
@@ -42,11 +42,22 @@ function Picture({ x }: { x: Shown }) {
 /** Of the lap that came after, as after a review (reviews/Answer.tsx). */
 const After = ({ of, vs }: { of: Since; vs: string }) => (
   <a class="nc-next" href={`${to.compare(vs, of.x.key)}?p=c${of.n}`}>
-    <span>The next lap, {day(of.at)}</span>
+    <span>Your lap since, {day(of.at)}</span>
     <b class={of.s === null ? 'even' : Math.abs(of.s) < of.level ? 'even' : of.s < 0 ? 'gain' : 'loss'}>{of.s === null ? 'Not measured' : Math.abs(of.s) < of.level ? 'Level' : `${of.s < 0 ? '▲ −' : '▼ +'}${Math.abs(of.s).toFixed(2)} s`}</b>
     {of.why ? <small>{of.why}</small> : null}
   </a>
 )
+/** Of my usual pass there, on a later recording. */
+function Usual({ of: { at, o, why } }: { of: Own }) {
+  const moved = o.kind === 'improved' || o.kind === 'slower', now = o.now
+  return (
+    <div class="nc-next">
+      <span>Since then, {day(at)}</span>
+      <b class={o.kind === 'improved' ? 'gain' : o.kind === 'slower' ? 'loss' : 'even'}>{moved ? `${o.delta! < 0 ? '▲ −' : '▼ +'}${Math.abs(o.delta!).toFixed(2)} s` : o.kind === 'unchanged' ? 'No change' : "Can't say"}</b>
+      <small>{o.delta !== null && now ? `Your usual ${o.item.median.toFixed(2)} → ${now.median.toFixed(2)} s${now.best === undefined ? '' : `, best ${now.best.toFixed(2)} s`}` : why}</small>
+    </div>
+  )
+}
 /** What is typed and not yet kept: a reload in the middle of a word loses none of it. Of this tab. */
 const DRAFT = 'pacer.card.'
 const draft = (id: string): string | null => { try { return sessionStorage.getItem(DRAFT + id) } catch { return null } }
@@ -59,19 +70,22 @@ function Words({ card, x }: { card: Card; x: Shown }) {
   useEffect(() => { const hide = () => { if (document.hidden) save() }; document.addEventListener('visibilitychange', hide); return () => { document.removeEventListener('visibilitychange', hide); save() } }, [])
   return <><textarea class="nc-words" rows={2} maxLength={WORDS} value={text} placeholder="In your own words" aria-label={`C${x.n} in your own words`} onInput={(e) => { hold(x.c.id, e.currentTarget.value); set(e.currentTarget.value) }} onBlur={save} /><p class="nc-said" aria-hidden="true">{text}</p></>
 }
-function One({ card, x }: { card: Card; x: Shown }) {
-  const { c } = x, base = c.base, off = () => void drop(card, c.id).then(() => toast(`C${x.n} is off your card`, { action: { label: 'Undo', run: () => void putBack(card, c).catch(oops) } }), oops)
+function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {
+  const { c } = x, base = c.base, own = of.own.get(c.id), rival = of.rival.get(c.id), [busy, wait] = useState(false), usual = base ? <>Your usual <b class="tnum">{base.median.toFixed(2)} s</b>{base.best === undefined ? '' : <>, best <b class="tnum">{base.best.toFixed(2)} s</b></>}</> : null, off = () => void drop(card, c.id).then(() => toast(`C${x.n} is off your card`, { action: { label: 'Undo', run: () => void putBack(card, c).catch(oops) } }), oops)
   return (
     <li class={`nc-one ${x.vs ? '' : 'alone'}`} aria-label={`C${x.n}`}>
       {x.vs ? <Picture x={x} /> : null}
       <div class="nc-in">
         <header><h2>C{x.n}</h2><span>{x.turn}</span>
-          {x.s !== null ? <DeltaPill s={x.s} level={x.level} size="l" class="nc-by" /> : base && !x.vs ? <span class="nc-beat"><b class="tnum">{base.median.toFixed(2)} s</b> to beat</span> : null}</header>
+          {x.s !== null ? <DeltaPill s={x.s} level={x.level} size="l" class="nc-by" /> : null}</header>
+        {usual ? <p class="nc-beat">{usual}</p> : null}
         {x.says ? <p class="nc-says">{x.says}</p> : null}
         <Words card={card} x={x} />
         {x.next && x.vs ? <After of={x.next} vs={x.vs.key} /> : null}
+        {own && !x.next ? <Usual of={own} /> : null}
         <div class="nc-foot">{x.vs && x.own ? <a class="k-btn nc-go" href={`${to.compare(x.vs.key, x.own.key)}?p=c${x.n}`}><Icon name="square-split-horizontal" size={20} />Both laps here</a>
-          : !c.pair ? <a class="k-btn nc-go" href={to.compare()}><Icon name="square-split-horizontal" size={20} />Compare with a quicker lap</a> : null}
+          : rival ? <button type="button" class="k-btn nc-go" disabled={busy} onClick={() => { wait(true); rival.go(c).then((h) => { location.hash = h }, (e) => { wait(false); oops(e) }) }}><Icon name="square-split-horizontal" size={20} />Compare with {rival.name}</button>
+          : !c.pair ? <a class="k-btn nc-go" href={to.compare()}><Icon name="square-split-horizontal" size={20} />Compare laps</a> : null}
           <button type="button" class="k-icon-btn nc-off" aria-label={`Take C${x.n} off the card`} title="Take it off" onClick={off}><Icon name="x" size={20} /></button></div>
       </div>
     </li>
@@ -82,23 +96,24 @@ export default function CardPage({ args }: PageProps) {
   const asked = args[0]?.toLowerCase(), list = useRef<HTMLOListElement>(null), [at, turn] = useState(0)
   const live = useLive(async () => {
     const all = await allCards((await reader()).id), card = (asked ? all.find((c) => c.name.toLowerCase() === asked) : null) ?? all[0]
-    return { all, card, shown: card ? await measured(card) : [] }
+    return { all, card, of: card ? await measured(card) : null }
   }, [asked], [CARDS]), d = live.data, card = d?.card
   useEffect(() => { document.title = `${card ? `${card.name}: next session` : 'Next session'} — Pacer` }, [card?.name])
   if (live.error) return <Empty icon="steering-wheel" title="Your card can't be read" line={live.error} action={{ label: 'Try again', onClick: live.retry }} />
   if (!d) return <div class="k-page nc" aria-busy="true"><Skeleton w={240} h={34} /><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={120} radius={12} /></div>
-  if (!card) return <Empty icon="steering-wheel" title="Nothing on your card yet" line="Compare your lap with a quicker one and add up to three corners." action={{ label: 'Compare laps', href: to.compare() }} />
-  const n = d.shown.length, go = (i: number) => { const el = list.current?.children[i] as HTMLElement | undefined; if (el) list.current!.scrollTo({ left: el.offsetLeft - list.current!.offsetLeft, behavior: gently() }) }
-  const names = [...new Set(d.shown.flatMap((x) => (x.vs && !x.vs.post.mine ? nameOf(x.vs.post) : [])))]
+  if (!card || !d.of) return <Empty icon="steering-wheel" title="Nothing on your card yet" line="Compare your lap with a quicker one and add up to three corners." action={{ label: 'Compare laps', href: to.compare() }} />
+  const { shown, dry } = d.of, n = shown.length, go = (i: number) => { const el = list.current?.children[i] as HTMLElement | undefined; if (el) list.current!.scrollTo({ left: el.offsetLeft - list.current!.offsetLeft, behavior: gently() }) }
+  const names = [...new Set(shown.flatMap((x) => (x.vs && !x.vs.post.mine ? nameOf(x.vs.post) : [])))]
   return (
     <div class="k-page nc">
       <header class="nc-top"><div><h1 class="k-title" tabIndex={-1}>Next session</h1><p class="k-meta">{card.name}{names.length ? `, against ${names.join(' and ')}` : ''}</p></div>
         <button type="button" class="k-btn" onClick={() => print()}>Print</button></header>
       {d.all.length > 1 ? <nav class="k-chips nc-tracks" aria-label="Tracks">{d.all.map((c) => <a key={c.id} class={`k-chip ${c === card ? 'on' : ''}`} aria-current={c === card ? 'page' : undefined} href={to.card(c.name)}>{c.name}</a>)}</nav> : null}
-      <ol class="nc-list" data-n={n} ref={list} onScroll={(e) => { const l = e.currentTarget; turn(Math.min(n - 1, Math.round(l.scrollLeft / Math.max(1, l.clientWidth)))) }}>{d.shown.map((x) => <One key={x.c.id} card={card} x={x} />)}</ol>
+      <ol class="nc-list" data-n={n} ref={list} onScroll={(e) => { const l = e.currentTarget; turn(Math.min(n - 1, Math.round(l.scrollLeft / Math.max(1, l.clientWidth)))) }}>{shown.map((x) => <One key={x.c.id} card={card} x={x} of={d.of!} />)}</ol>
+      {dry ? <p class="nc-dry"><span>{dry.ask}</span><button type="button" class="k-btn small" onClick={() => void import('../store/focus').then((m) => m.markDry(dry.ids)).then(live.retry).catch(oops)}>{dry.does}</button></p> : null}
       {n > 1 ? <nav class="nc-turn" aria-label="Corners">
         <button type="button" class="k-icon-btn" aria-label="Corner before" disabled={!at} onClick={() => go(at - 1)}><Icon name="caret-left" size={24} /></button>
-        {d.shown.map((x, i) => <button key={x.c.id} type="button" class="nc-dot" aria-current={i === at ? 'true' : undefined} onClick={() => go(i)}>C{x.n}</button>)}
+        {shown.map((x, i) => <button key={x.c.id} type="button" class="nc-dot" aria-current={i === at ? 'true' : undefined} onClick={() => go(i)}>C{x.n}</button>)}
         <button type="button" class="k-icon-btn" aria-label="Next corner" disabled={at >= n - 1} onClick={() => go(at + 1)}><Icon name="caret-right" size={24} /></button>
       </nav> : null}
     </div>

@@ -240,6 +240,7 @@ export function App(props: AppProps) {
       {session?.videoOnly ? (
         <div class="notice video-only-line">
           <span>{session.notice}</span>
+          <a class="act" href="#/compare?video">Line it up with a lap</a>
           <button type="button" class="again" onClick={() => location.reload()}>
             Choose another file
           </button>

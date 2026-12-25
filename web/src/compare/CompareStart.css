@@ -16,7 +16,7 @@
 .cv-gap { position: absolute; left: 50%; top: 50%; translate: -50% -50%; background: #0b0b0de6 !important; box-shadow: 0 6px 24px #000a; }
 .cv-foot { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); padding: var(--s2) 2px 0; } .cv-foot b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 650; } .cv-foot small { color: var(--fg-2); font-size: 13px; }
 @media (max-width: 767px) {
-  .cv { gap: var(--s5); padding-top: var(--s4); } .big > .cv-pic { aspect-ratio: 5 / 4; min-height: 0; } .cv-hero .cv-card, .cv-hero .cv-pic { border-radius: 0; } .cv-hero > .cv-card { margin-inline: calc(-1 * var(--gutter)); } .cv-hero .cv-foot { padding-inline: var(--gutter); }
+  .cv { gap: var(--s5); padding-top: var(--s4); } .cv-top:has(.cv-do > a) { flex-wrap: wrap; } .cv-do:has(> a) { flex: 1 0 100%; justify-content: flex-start; } .big > .cv-pic { aspect-ratio: 5 / 4; min-height: 0; } .cv-hero .cv-card, .cv-hero .cv-pic { border-radius: 0; } .cv-hero > .cv-card { margin-inline: calc(-1 * var(--gutter)); } .cv-hero .cv-foot { padding-inline: var(--gutter); }
   .cv-strip { display: flex; gap: var(--s3); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); } .cv-strip > .cv-card { flex: 0 0 78%; scroll-snap-align: start; }
 }
 @media (prefers-reduced-motion: reduce) { .cv-half > *, .cv-pic { transition: none; } }
