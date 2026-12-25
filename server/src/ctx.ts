@@ -16,6 +16,8 @@ export interface Me { id: string; user: User; /** Staff may see reports and hide
 export class Ctx {
   /** One moment for the whole request, epoch ms. */
   readonly now = Date.now()
+  /** Whose Activity something was laid into (news.ts `say`). */
+  readonly told = new Set<string>()
   constructor(readonly env: Env, readonly me: Me | null, readonly req: Request, private readonly exec: Pick<ExecutionContext, 'waitUntil'>, readonly session: string | null = null) {}
   /** The reader's id; '' signed out, which is nobody's. */
   get who(): string { return this.me?.id ?? '' }

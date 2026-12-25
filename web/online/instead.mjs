@@ -15,7 +15,6 @@ export const WORDS = [
   ['social/Settings.tsx', 'Your profile and laps stay here', 'Your laps stay on the server, your recordings on this device'],
   ['social/Settings.tsx', "name: 'Laps, telemetry and messages'", "name: 'Recordings and their telemetry'"],
   ['social/Settings.tsx', "name: 'Lap videos'", "name: 'Videos made here'"],
-  ['social/Settings.tsx', 'title="Back up" line={last ? `Last ${ago(last)}` : \'None yet. One file, on your disk\'}', "title=\"Back up this browser\" line={last ? `Last ${ago(last)}` : 'Your recordings\\u2019 laps and notes. What you shared is on the server'}"],
   ['social/Settings.tsx', "import { InstallEntry } from './Install'", "import { InstallEntry } from './Install'\nimport { BringLine } from '../../online/BringLine'"],
   ['social/Settings.tsx', '      <a class="st-line" href="#/library">', '      <BringLine />\n      <a class="st-line" href="#/library">'],
   ['social/Privacy.tsx', 'They stay in this browser: nobody else reads them.', 'We read them. Whoever it is about is not told by whom.'],
@@ -33,7 +32,6 @@ export const WORDS = [
   ['social/Clubs.tsx', '<p class="k-meta">Kept in this browser</p>', '<p class="k-meta">Everyone can see it and join</p>'],
   ['social/OwnRecordings.tsx', 'In this browser alone: nobody sees them until you share a lap', 'On this device alone: nobody sees them until you share a lap'],
   ['social/OwnRecordings.tsx', 'In your recordings, in this browser alone', 'In your recordings, on this device alone'],
-  ['social/BackupSheets.tsx', '(opening one reads it again) and the sample laps.', '(opening one reads it again) and what you shared: that is on the server.'],
   ['app/Marks.tsx', `Yours stay in ${HERE}: a shared lap never carries them.`, 'Yours stay on this device: a shared lap never carries them.'],
   // ---- there are only people here
   ['social/Explore.tsx', '<p class="ex-note"><span class="k-chip tag">Sample drivers</span></p>', ''],
@@ -51,6 +49,7 @@ export const WORDS = [
   ['social/Aside.tsx', "{byFile(v.b.user) ? '' : ' · Sample'}", ''],
   ['social/Activity.tsx', 'Drivers to follow <span class="k-chip tag">Sample</span>', 'Drivers to follow'],
   ['social/First.tsx', '<span class="k-chip tag fst-tag">Sample</span>', ''],
+  ['social/Profile.tsx', '<span class="k-chip tag fst-tag">Sample</span>', ''],
   ['social/SessionPage.tsx', '{!isMine && !post.source ? <> <span class="k-chip tag">Sample</span></> : null}', ''],
   ['pages/RecapPage.tsx', "{t.sample || t.near ? <span class=\"k-chip tag\">Sample{t.mine ? ' rival' : ''}</span> : null}", ''],
   ['recap/picture.ts', 'if (t.sample || t.near?.post)', 'if (t.sample)'],

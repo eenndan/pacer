@@ -6,6 +6,7 @@ import { SocialError } from '../src/social/contracts'
 import type { Reader, Scope, Seen } from '../src/community/reader'
 import { onKept } from '../src/community/store'
 import { onGone } from '../src/social/gone'
+import { onWho } from './seen'
 import { ask, onAsked } from './wire'
 
 export type { Reader, Scope, Seen }
@@ -30,6 +31,7 @@ export function anew(all = false): void {
   if (all) { people.clear(); tracks.clear(); facts.clear() }
 }
 onGone(() => anew(true))
+onWho(() => anew(true))
 onKept((names) => { if (names.some((n) => /^(people|laps|circle|privacy)$/.test(n))) anew() })
 onAsked((path) => { if (/^social\/(signIn|signOut|block|mute)$|^more\/account\/(?!state)/.test(path)) anew(true); else if (/^social\/(updateMe|setPrivacy|follow|share|setMedia|editPost|setVisibility|importPost|remove|removeAll|like|save|comment|deleteComment|restoreComment|renameTrack|unweigh|setGoal|dropGoal)$/.test(path)) anew() })
 

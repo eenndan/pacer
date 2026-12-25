@@ -121,7 +121,7 @@ export function warm(home: boolean): void {
   void import('../community/cards/home').catch(() => {})
   // The laps are read and made while the navigation is still coming in, and the first picture with them (WEB-267).
   warmPosters()
-  ;(api as LocalApi).first = firstLap
+  if (!import.meta.env.VITE_ONLINE) (api as LocalApi).first = firstLap
   void api.me().catch(() => {})
 }
 let mounted = false
