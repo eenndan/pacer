@@ -26,5 +26,5 @@ export const MORE = {
   kept: { since: 'reads', put: 'writes' },
   requests: { fresh: 'reads', looked: 'writes' },
   undo: { unsend: 'writes', resend: 'writes', removeReview: 'writes', restoreReview: 'writes' },
-  staff: { reports: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', ban: 'writes' },
+  staff: { reports: 'reads', health: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', ban: 'writes' },
 } as const
