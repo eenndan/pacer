@@ -2,7 +2,10 @@
 // first bytes are what they were; the browser's offer to install, kept for the one entry on Me and never shown by itself; and
 // what the system opens with Pacer (`file_handlers`, a shortcut into a window that is there already).
 
+import { store } from '../app/store'
+import { exporting } from '../exporting'
 import { openLapFiles } from './openFile'
+import { parseRoute } from './routes'
 
 interface Offer extends Event { prompt: () => Promise<unknown>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 interface Launch { files?: readonly FileSystemHandle[]; targetURL?: string }
@@ -46,3 +49,47 @@ addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offer = e a
 link('manifest', 'manifest.webmanifest')
 link('apple-touch-icon', 'icons/icon-180.png')
 window.launchQueue?.setConsumer((l) => void launched(l).catch((e) => console.error(e)))
+
+// ---- a new version (SRV-45) ----------------------------------------------------------------------------------
+// The browser looks for one when a page is opened. An app on a phone is not opened, only come back to, for weeks. So it is asked for on coming
+// back; and once it is in charge, the page is opened anew by it: on coming back after a while, never under somebody's hands, and never over what
+// was typed, a recording that is open, a sheet, or a page where something is in the making. What cannot be now is at a later coming back.
+const ASK_MS = 30 * 60_000, AWAY_MS = 5 * 60_000
+/** Pages that are looked at, not worked on. */
+const CALM = /^(home|explore|watch|lap|user|me|activity|records|track|tracks|clubs|club|challenges|challenge|search|lost)$/
+let asked = performance.now(), left = Infinity, newer = false
+const typed = (): boolean => [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file], [type=hidden])')].some((e) => e.value !== '' && e.value !== e.defaultValue)
+const calm = (): boolean => CALM.test(parseRoute(location.hash).page) && !store.get().session && !store.get().scan && !exporting() && !document.querySelector('dialog[open], [contenteditable]:focus') && !typed()
+export function cameBack(away: number, reload = (): void => location.reload()): void {
+  if (newer && away >= AWAY_MS && calm()) return reload()
+  if (performance.now() - asked < ASK_MS) return
+  asked = performance.now()
+  void navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {})   // no line: at a later one
+}
+if ('serviceWorker' in navigator) {
+  // The first one of all to take charge is this version's own.
+  let had = !!navigator.serviceWorker.controller
+  navigator.serviceWorker.addEventListener('controllerchange', () => { newer = had; had = true })
+  document.addEventListener('visibilitychange', () => { if (document.hidden) left = Date.now(); else cameBack(Date.now() - left) })
+}
+
+// ---- the first picture as it opens, on an iPhone (SRV-45) ----------------------------------------------------------------------
+// Android makes one of the manifest's colour and icon. An iPhone shows white, unless the page names a picture of just this screen's size: drawn here
+// for the one screen it is on, both ways up.
+function splash(): void {
+  const { width: a, height: b } = screen, k = devicePixelRatio, w = Math.min(a, b), h = Math.max(a, b)
+  const icon = new Image()
+  icon.onload = () => {
+    for (const [x, y, way] of [[w, h, 'portrait'], [h, w, 'landscape']] as const) {
+      const c = document.createElement('canvas'), ctx = c.getContext('2d')!, side = 128 * k
+      c.width = x * k; c.height = y * k
+      ctx.fillStyle = '#0b0b0d'
+      ctx.fillRect(0, 0, c.width, c.height)
+      ctx.drawImage(icon, (c.width - side) / 2, (c.height - side) / 2, side, side)
+      link('apple-touch-startup-image', c.toDataURL('image/png'))
+      ;(document.head.lastElementChild as HTMLLinkElement).media = `screen and (orientation: ${way})`
+    }
+  }
+  icon.src = new URL('icons/icon-512.png', document.baseURI).href
+}
+if ('standalone' in navigator && navigator.maxTouchPoints && !installed()) setTimeout(splash, 4000)

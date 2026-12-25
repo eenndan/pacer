@@ -113,7 +113,7 @@ export function LapTable(props: { session: Session }) {
           {lapRows(store.get()).map((l) => {
             const fastest = l.n === summary.fastestN, d = quick === null || fastest || !l.valid ? '—' : gapTo(l.timeS, quick)
             const level = !fastest && l.clean && d === '0.000', cue = notes.get(l.n)?.[1], sel = l.n === selected
-            const cls = [sel && 'sel', !l.valid && 'invalid', fastest && 'fastest', l.valid && !l.clean && 'out']
+            const cls = [sel && 'sel', sel && !!said(l) && 'has-why', !l.valid && 'invalid', fastest && 'fastest', l.valid && !l.clean && 'out']
               .filter(Boolean)
               .join(' ')
             const time = about(lapTime(l.timeS), est, '~'), dot = time.indexOf('.'), words = sel ? said(l) : null

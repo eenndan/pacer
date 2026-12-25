@@ -238,3 +238,5 @@ locate()
 // The app as something installed, and what the system opens with it (WEB-127).
 void import('./installed').catch(() => {})
 void import('./keepPlace').catch(() => {})
+// What a finger does everywhere (SRV-45).
+if (matchMedia('(any-pointer: coarse)').matches) void import('./touch').catch(() => {})
