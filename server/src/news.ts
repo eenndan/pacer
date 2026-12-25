@@ -28,6 +28,7 @@ export interface NewsData {
   ending: { challenge: string }                            // ending:<challenge>, who: the reader
   ended: { challenge: string }                             // ended:<challenge>, who: the reader
   passed: { challenge: string; lap: string; by: string }   // passed:<challenge>:<by>
+  day: { day: string; text?: 'in' | 'over' }                // day:<day>, to the one asked; day-in:<day>:<who>, to who asked them; day-over:<day>, who: the reader
   notice: NoticeData                                       // notice:<kind>:<id>, who: the reader. Staff hid something of theirs, or put it back; `noticeOf` (people/reports.ts) has the words
 }
 export interface Say { to: string; kind: ActivityItem['kind']; key: string; at?: number; who?: string; /** Ids alone: lap, by, comment, club, challenge, analysis ... */ data?: Record<string, unknown>; /** Only where this holds, in the same batch. */ on?: Sql }
