@@ -29,7 +29,7 @@ function lapsAt(r: Reader, trackId: string, cls: VehicleClass): LapPost[] {
 }
 /** Each of them through every part of the track. `behind`: nobody waits for it, so it takes the page's thread for a moment at a time (WEB-257). */
 export async function cornerTimes(track: Pick<Track, 'id' | 'outline'>, vehicleClass: VehicleClass, r?: Reader, behind = false): Promise<CornerTimes> {
-  const from = r ?? (await reader())
+  const from = import.meta.env.VITE_ONLINE ? await reader({ track: track.id, vehicleClass, best: 30 }) : r ?? (await reader())
   return timesOf(track, lapsAt(from, track.id, vehicleClass), vehicleClass, from.id, behind)
 }
 /** The same for these laps, the quickest first: the first says where the corners are. All of one track. `by`: whose note it is kept in; without, in none. */
@@ -113,7 +113,7 @@ export async function cornerBoards(trackId: string, f: CornerFilters): Promise<C
 
 /** The corners a driver holds, at every track in the class they drive there. */
 export async function cornersHeld(handle: string): Promise<{ trackId: string; trackName: string; vehicleClass: VehicleClass; corner: number; entry: CornerEntry }[]> {
-  const r = await reader(), who = r.byHandle(handle)
+  const r = import.meta.env.VITE_ONLINE ? await reader({ handle }) : await reader(), who = r.byHandle(handle)
   if (!who || r.blocked(who.id)) return []
   const all = await Promise.all(placesOf(r, who.id).map(async ([trackId, cls]) => {
     const track = r.track(trackId)

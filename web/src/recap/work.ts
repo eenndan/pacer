@@ -38,6 +38,7 @@ const ms = (s: number): number => Math.round(s * 1000)
 
 async function nearOf(r: Reader, p: LapPost): Promise<Near | undefined> {
   const theirs = new Map<string, LapPost>()
+  if (import.meta.env.VITE_ONLINE) r = await reader({ track: p.track.id, vehicleClass: p.vehicleClass })
   for (const q of r.posts) if (q.track.id === p.track.id && q.vehicleClass === p.vehicleClass && ranked(q) && q.author.id !== p.author.id && !r.muted(q.author.id) && ms(q.lapTimeS) < ms(theirs.get(q.author.id)?.lapTimeS ?? p.lapTimeS)) theirs.set(q.author.id, q)
   const next = [...theirs.values()].sort((a, b) => b.lapTimeS - a.lapTimeS || a.createdAt - b.createdAt)[0], post = next && (await lapsOf([next.id], r)).get(next.id)
   if (!post) return undefined
@@ -46,7 +47,7 @@ async function nearOf(r: Reader, p: LapPost): Promise<Near | undefined> {
 }
 /** The corner that costs most against the other lap; none that is level. */
 const nextOf = (near?: Near): Cut | undefined => near?.face ? cutsOf(near.face.answer).filter((c) => c.by === 1).sort((a, b) => a.ms - b.ms)[0] : undefined
-const placeOf = (r: Reader, p: LapPost): Tale['place'] => { const s = standingOf(p, r.posts); return s.rank === null ? undefined : { rank: s.rank, drivers: s.drivers, byS: p.toRecordS ?? null } }
+const placeOf = async (r: Reader, p: LapPost): Promise<Tale['place']> => { if (import.meta.env.VITE_ONLINE) r = await reader({ track: p.track.id, vehicleClass: p.vehicleClass });  const s = standingOf(p, r.posts); return s.rank === null ? undefined : { rank: s.rank, drivers: s.drivers, byS: p.toRecordS ?? null } }
 
 /** The first clean lap beside the best one, out of the recording itself. */
 async function gainIn(s: Session, best: Lap, outline: Track['outline']): Promise<Tale['gain']> {
@@ -84,10 +85,10 @@ export async function taleOfSession(id: string): Promise<Tale> {
   if (!p) throw lost('This session')
   const from = p.mine ? (await sourcesOf([id])).get(id) : undefined, rec = from ? await recordingOf(from).catch(() => null) : null, best = rec && bestLap(rec), track = await api.track(p.track.id)
   const clean = p.session?.laps.filter((l) => !l.off).length ?? 0
-  const near = await nearOf(r, p), next = nextOf(near), place = placeOf(r, p)
+  const near = await nearOf(r, p), next = nextOf(near), place = await placeOf(r, p)
   const gain = clean < 3 ? undefined : (rec && best && ms(best.timeS) === ms(p.lapTimeS) ? await gainIn(rec, best, track.track.outline) : undefined) ?? (p.session && gainOf(p.session))
   return finish({ session: id }, {
-    title: p.track.name, sub: [p.vehicleClass, p.conditions].join(' · '), who: p.author, mine: !!p.mine, sample: r.sample(p.author.id), best: { timeS: p.lapTimeS, line: p.trace, post: p, ...(p.session ? { n: p.session.bestN } : {}) },
+    title: p.track.name, sub: [p.vehicleClass, p.conditions].join(' · '), who: p.author, mine: !!p.mine, sample: !import.meta.env.VITE_ONLINE && r.sample(p.author.id), best: { timeS: p.lapTimeS, line: p.trace, post: p, ...(p.session ? { n: p.session.bestN } : {}) },
     ...(place ? { place } : {}), ...(p.session ? { session: p.session } : {}), ...(gain ? { gain } : {}), ...(near ? { near } : {}), ...(next ? { next } : {}),
   }, p.session?.laps.length ?? 1, 1)
 }
@@ -98,6 +99,7 @@ async function taleOfRecording(s: Session, r: Reader): Promise<Tale> {
   const valid = s.laps.filter((l) => l.valid), laps = valid.map((l) => ({ n: l.n, timeS: ms(l.timeS) / 1000, ...(l.clean ? {} : { off: true }) })), gain = valid.filter((l) => l.clean).length < 3 ? undefined : await gainIn(s, best, at?.outline ?? outline)
   // Nearest quicker, by the shape of the track: a public lap of one's own class where it is known.
   let near: Near | undefined
+  if (import.meta.env.VITE_ONLINE && at) r = await reader({ track: at.id, ...(me.vehicleClass ? { vehicleClass: me.vehicleClass } : {}) })
   const quicker = at && !demo ? r.posts.filter((p) => p.track.id === at.id && ranked(p) && p.author.id !== r.id && !r.muted(p.author.id) && (!me.vehicleClass || p.vehicleClass === me.vehicleClass) && ms(p.lapTimeS) < ms(best.timeS)).sort((a, b) => b.lapTimeS - a.lapTimeS)[0] : undefined
   if (at && quicker) near = { user: quicker.author, timeS: quicker.lapTimeS, byS: (ms(best.timeS) - ms(quicker.lapTimeS)) / 1000, level: isLevel((ms(best.timeS) - ms(quicker.lapTimeS)) / 1000, lapLevel({ trace: tele }, quicker)), vehicleClass: quicker.vehicleClass, post: (await lapsOf([quicker.id], r)).get(quicker.id) ?? quicker, face: await api.telemetry(quicker.id).then((t) => faceOf(tele, t, at.outline)).catch(() => null) }
   const next = nextOf(near)
@@ -113,7 +115,7 @@ function finish(of: Recap['of'], t: Omit<Tale, 'recap'>, laps: number, tracks: n
 
 const YEAR = 300 * 864e5
 export async function taleOfTime(from: number, to: number, handle?: string): Promise<Tale> {
-  const r = await reader(), who = handle === undefined ? r.me : r.byHandle(handle)
+  const r = import.meta.env.VITE_ONLINE ? await reader({ handle: handle ?? (await reader()).me?.handle }) : await reader(), who = handle === undefined ? r.me : r.byHandle(handle)
   if (!who) throw lost(handle === undefined ? 'Your profile' : 'That driver')
   const all = r.posts.filter((p) => p.author.id === who.id && driven(p) && p.createdAt < to), laps = all.filter((p) => p.createdAt >= from), title = new Date((from + to) / 2).toLocaleDateString(undefined, to - from > YEAR ? { year: 'numeric' } : { month: 'long' })
   const by = new Map<string, LapPost[]>()
@@ -125,9 +127,9 @@ export async function taleOfTime(from: number, to: number, handle?: string): Pro
     return { name: best.track.name, id: best.track.id, vehicleClass: best.vehicleClass, bestS: best.lapTimeS, gainS: Math.max(0, (ms(first.lapTimeS) - ms(best.lapTimeS)) / 1000), laps: l.length, line: whole.get(best.id)!.trace }
   }).sort((a, b) => b.gainS - a.gainS || b.laps - a.laps)
   // The one that stands nearest to its record.
-  const top = [...bests].sort((a, b) => (a.toRecordS ?? Infinity) / a.lapTimeS - (b.toRecordS ?? Infinity) / b.lapTimeS)[0], best = top && whole.get(top.id), near = best && await nearOf(r, best), next = nextOf(near), place = best && placeOf(r, best)
+  const top = [...bests].sort((a, b) => (a.toRecordS ?? Infinity) / a.lapTimeS - (b.toRecordS ?? Infinity) / b.lapTimeS)[0], best = top && whole.get(top.id), near = best && await nearOf(r, best), next = nextOf(near), place = best && (await placeOf(r, best))
   const met = who.id === r.id ? recordOf((await duels(who.handle)).filter((d) => d.endsAt >= from && d.endsAt < to)) : []
-  const t = finish({ from, to }, { title, sub: who.name, who, mine: who.id === r.id, sample: r.sample(who.id), best: best ? { timeS: best.lapTimeS, line: best.trace, post: best } : null, ...(place ? { place } : {}), ...(near ? { near } : {}), ...(next ? { next } : {}),
+  const t = finish({ from, to }, { title, sub: who.name, who, mine: who.id === r.id, sample: !import.meta.env.VITE_ONLINE && r.sample(who.id), best: best ? { timeS: best.lapTimeS, line: best.trace, post: best } : null, ...(place ? { place } : {}), ...(near ? { near } : {}), ...(next ? { next } : {}),
     time: { timed: laps.reduce((n, p) => n + (p.session?.laps.length ?? 1), 0), days: new Set(laps.map((p) => new Date(p.createdAt).toDateString())).size, records: laps.filter((p) => p.honour?.kind === 'record' && p.honour.stands).length, duels: { won: met.reduce((n, m) => n + m.won, 0), lost: met.reduce((n, m) => n + m.lost, 0) }, grounds } }, laps.length, new Set(laps.map((p) => p.track.id)).size)
   return t
 }
