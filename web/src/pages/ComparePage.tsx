@@ -78,6 +78,7 @@ const Waiting = () => (
     <div class="cs-main"><Skeleton ratio="32 / 9" radius={18} /><Skeleton h={300} radius={12} /></div><div class="cs-side"><Skeleton h={90} /><Skeleton ratio="1.2" radius={18} /></div></div>
 )
 
+const arrive = () => import('../compare/Arrive')
 const friend = () => import('../friends/StudioHead')
 // A phone on its side is one still: the page is not made anew under a lap that plays.
 const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)'), upright = matchMedia('(max-width: 959px)')
@@ -111,8 +112,10 @@ function Table({ st, q }: { st: Studio; q: string }) {
   useEffect(() => { const w = attachOf(st); if (w?.kind === 'compare') void noteCompared(w.a, w.b).catch(() => {}) }, [ids, focus])
   useAddress(st)
   useKeys(st)
+  // An address that names a place is obeyed; else the films play the biggest loss over and over (WEB-329).
+  const named = useRef(/(^|&)(p|at|w|race|sync|post|talk)\b/.test(q)).current
   const map = <QuickMap st={st} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} />, losses = <Losses st={st} />, under = film ? null : <Later quiet load={tools} with={{ st }} />, alone = slots.length < 2
-  const from = slots.some((x) => x.post.source) ? <Later quiet load={friend} with={{ st }} /> : null
+  const from = <>{slots.some((x) => x.post.source) ? <Later quiet load={friend} with={{ st }} /> : null}{two && !named ? <Later quiet load={arrive} with={{ st }} /> : null}</>
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
     return (

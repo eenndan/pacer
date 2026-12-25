@@ -94,10 +94,13 @@ export function useFilm(url: string | null | undefined, el: RefObject<HTMLVideoE
     const v = el.current
     if (!mine) return
     const there = () => { const t = v!.currentTime, b = v!.buffered; for (let i = 0; i < b.length; i++) if (t >= b.start(i) && t < b.end(i) - 0.05) return true; return t >= mine.r.durationS - 0.1 }
-    const seeking = () => { if (!there() && !mine.hole()) mine.r.aim(v!.currentTime) }, waiting = () => { if (!there()) mine.hole() }
+    const seeking = () => { if (!there() && !mine.hole()) mine.r.aim(v!.currentTime) }, waiting = () => { if (!there() && !mine.hole()) mine.r.aim(v!.currentTime) }
     v?.addEventListener('seeking', seeking)
+    // It may be drawn from another place on (WEB-329): the one this <video> stands at once it is asked to stand somewhere.
+    const known = () => void setTimeout(() => { if (v!.readyState && !v!.seeking) mine.r.aim(v!.currentTime) })
     v?.addEventListener('waiting', waiting)
-    return () => { v?.removeEventListener('seeking', seeking); v?.removeEventListener('waiting', waiting); mine.close() }
+    v?.addEventListener('loadedmetadata', known)
+    return () => { v?.removeEventListener('seeking', seeking); v?.removeEventListener('waiting', waiting); v?.removeEventListener('loadedmetadata', known); mine.close() }
   }, [mine])
   return mine?.url ?? url ?? undefined
 }

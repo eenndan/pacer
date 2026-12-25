@@ -12,13 +12,13 @@ import { Stage } from './stage'
 
 export type ClipAsk =
   | { ask: 'warm'; lap: Lap }
-  | { ask: 'make'; id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: boolean }
+  | { ask: 'make'; id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: boolean; /** The second it is drawn from first: where a feed begins it (WEB-329). */ from: number }
   | { ask: 'watched'; id: string; on: boolean }
   | { ask: 'aim'; id: string; s: number }
 export type ClipTold = { id: string; part?: Uint8Array<ArrayBuffer>; fraction?: number; /** With all of it. */ done?: Blob; kept?: boolean; line?: string }
 
 const BITRATE = 1.1e6, GOP = FPS
-interface Job { id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: number; aim: number | null; total: number; chunks: (EncodedPacket | null)[]; next: number; made: number; film: Film | null; config?: VideoDecoderConfig }
+interface Job { id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: number; aim: number | null; /** Where it goes on after its first second, which the lap's own page begins with. */ from: number | null; /** The second being drawn now. */ now: number; total: number; chunks: (EncodedPacket | null)[]; next: number; made: number; film: Film | null; config?: VideoDecoderConfig }
 
 const jobs: Job[] = []
 let stage: Stage | null | undefined, busy = false, turn = 0
@@ -82,12 +82,14 @@ async function run(j: Job): Promise<void> {
   })
   enc.configure(conf)
   try {
-    const from = k
+    const from = j.now = k
     for (; k < j.total; k++) {
       if (k % GOP === 0 && k > from) {
         await new Promise((ok) => setTimeout(ok))   // what the page has said meanwhile
         j.next = k
+        if (j.from !== null) { if (!gopHas(j, j.from)) j.aim ??= j.from; j.from = null }
         if (gopHas(j, k) || j.aim !== null || (pick() !== j && k - from >= GOP * 2) || (!j.watched && pick()?.watched)) break
+        j.now = k
       }
       while (enc.encodeQueueSize >= 4 && !err) await new Promise((ok) => enc.addEventListener('dequeue', ok, { once: true }))
       if (err) throw err
@@ -102,7 +104,7 @@ async function run(j: Job): Promise<void> {
     await chain
     if (err) throw err
     await out.finalize()
-  } finally { if (enc.state !== 'closed') enc.close() }
+  } finally { j.now = -1; if (enc.state !== 'closed') enc.close() }
   if (mine === turn) tell({ id: j.id, fraction: j.made / j.total })
 }
 
@@ -146,11 +148,17 @@ export function asked(m: ClipAsk): void {
   if (m.ask === 'warm') { void encoder().catch(() => {}); const st = stageNow(); if (st && !busy) new Film(st, m.lap).draw(1, W, H, 'onboard', { taps: 7 }); return }
   if (m.ask === 'make') {
     const total = sampleFrames(m.lap.t[m.lap.t.length - 1]!)
-    jobs.push({ ...m, watched: m.watched ? 1 : 0, aim: null, total, chunks: Array<null>(total).fill(null), next: 0, made: 0, film: null })
+    jobs.push({ ...m, watched: m.watched ? 1 : 0, aim: null, from: Math.min(total - 1, Math.floor(m.from) * GOP), now: -1, total, chunks: Array<null>(total).fill(null), next: 0, made: 0, film: null })
     return void go()
   }
   const j = jobs.find((x) => x.id === m.id)
   if (!j) return
   if (m.ask === 'watched') j.watched = m.on ? 1 : 0
-  else { const k = Math.min(j.total - 1, Math.max(0, Math.floor(m.s) * GOP)); if (!gopHas(j, k)) j.aim = k }
+  else {
+    // The second it stands in, or the one after that where it has it: a <video> at the end of what there is waits for more (WEB-329).
+    let k = Math.min(j.total - 1, Math.max(0, Math.floor(m.s) * GOP))
+    if (gopHas(j, k)) k += GOP
+    j.from = null
+    if (k < j.total && k !== j.now && !gopHas(j, k)) j.aim = k
+  }
 }
