@@ -36,6 +36,15 @@ for (const [who, some] of [[blocked, ['public', 'hidden', 'deleted']], [follower
 }
 const club = await author.ask('social/makeClub', { name: `Rights ${run}`, homeTrackId: laps.public.track.id }), challenge = await author.ask('social/makeChallenge', { title: `Rights ${run}`, trackId: laps.public.track.id, vehicleClass: 'Senior', endsAt: Date.now() + 864e5 })
 for (const kind of ['public', 'followers', 'private']) await author.raw('community/stories/addStory', { attach: { kind: 'lap', postId: laps[kind].id }, words: word(kind) })
+// The same said to somebody by name, and by voice: neither their Activity, nor a poll, nor a sound says more than the lap does.
+const look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }, voices = {}
+const talk = { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound: 'audio/webm' }, sound = new Uint8Array(5000)
+sound.set([0x1a, 0x45, 0xdf, 0xa3])
+for (const kind of ['public', 'followers', 'private', 'hidden', 'deleted']) await author.ask('social/comment', laps[kind].id, `@${name('other')} @${name('fan')} @${name('shut')} ${word(kind)}`, 20)
+for (const kind of ['followers', 'private', 'hidden', 'deleted']) {
+  voices[kind] = (await author.ask('community/analyses/postAnalysis', { a: laps[kind].id, b: laps.public.id, title: beside(kind), text: '', notes: [], visibility: 'public', talk: { ...talk, words: beside(kind) }, sound: await author.put(sound) })).id
+  await author.ask('community/stories/addStory', { poll: { ask: beside(kind), a: { kind: 'lap', postId: laps.public.id }, b: { kind: 'lap', postId: laps[kind].id } } })
+}
 const thread = await author.ask('community/messages/startThread', [name('other')])
 for (const kind of ['public', 'followers', 'private', 'hidden', 'deleted']) await author.ask('community/messages/send', thread.id, { text: 'Look', attach: { kind: 'lap', postId: laps[kind].id } })
 for (const kind of ['public', 'hidden', 'deleted']) asks.push((await author.ask('community/reviews/askReview', { postId: laps[kind].id, ask: `${word(kind)} asked`, to: { anyone: true } })).id)
@@ -84,6 +93,13 @@ if (leaks.length) console.log([...new Set(leaks)].join('\n'))
 ok(`nothing shows in ${asked} answers to five readers`, !leaks.length)
 if (silent.size) console.log(`     (nobody answers yet: ${[...silent].join(' ')})`)
 
+const news = async (p) => JSON.stringify(await p.ask('social/activity')), told = await news(other)
+ok('Activity has what one may see, and counts no more', told.includes(word('public')) && await other.ask('social/unread') === (await other.ask('social/activity')).items.length && (await news(follower)).includes(word('followers')))
+const heard = []
+for (const [who, p] of Object.entries(people)) for (const [kind, id] of Object.entries(voices)) for (const w of [{}, { method: 'HEAD' }, { headers: { Range: 'bytes=0-9' } }]) { const r = await p.go(`/media/talk/analysis/${id}`, w); await r.arrayBuffer(); if (r.ok !== (kind !== 'deleted' && may(kind, who))) heard.push(`${who} ${kind} ${r.status}`) }
+if (heard.length) console.log(heard.join('\n'))
+ok('a voice is heard by who may see both laps', !heard.length)
+
 // ---- by id: what is there and not theirs is the same as what never was
 const same = [], text = async (p, path, id) => JSON.stringify(await p.raw(path, id))
 for (const [who, p] of Object.entries(people)) for (const kind of Object.keys(laps)) for (const path of ['social/post', 'social/telemetry', 'social/comments', 'social/exportPost', 'social/standing', 'social/remove', 'social/like', 'social/setVisibility', 'social/editPost', 'community/places/placeReactions']) if (!may(kind, who)) {
@@ -116,4 +132,8 @@ async function draftOf(id) { return { track: { id }, lapTimeS: given.lapTimeS, t
 // ---- Undo is for who deleted it
 const said = (await follower.ask('social/comments', laps.public.id)).find((x) => x.author.handle === name('fan'))
 ok('a comment nobody deleted is not brought back, nor told again', await other.fails('not-found', 'social/restoreComment', said.id))
+// ---- a club staff has hidden: who is in it does not show by their laps
+const inClub = async () => (await other.ask('more/circle/lapsAt', { club: club.id }).then((r) => JSON.stringify(r), () => '')).includes(laps.public.id), before = await inClub()
+await boss.ask('more/staff/hide', 'club', club.id, true)
+ok('the laps of a hidden club are not asked for by it', before && !(await inClub()))
 done()
