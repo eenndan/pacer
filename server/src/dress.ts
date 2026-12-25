@@ -25,7 +25,7 @@ export const trackOf = (r: TrackRow): Track => ({ id: r.id, name: r.name, countr
 interface LapRow extends Record<string, unknown> {
   id: string; author_id: string; track_id: string; lap_time_s: number; created_at: number; edited_at: number | null; vehicle_class: string; conditions: string; visibility: string; caption: string; mentions: string | null
   setup: string | null; weight_kg: number | null; weight_for: string; sectors: string; session: string | null; level_s: number | null; demo: number; media_state: string | null; media_line: string | null; poster_key: string | null; clip_key: string | null
-  clip: string | null; likes: number; comments: number; kept_by: string | null; said_by: string | null; t_name: string; t_country: string; t_length: number; comments_for: string; follows: number; liked: number; saved: number; goal: string | null
+  clip: string | null; likes: number; comments: number; unseen: number; kept_by: string | null; said_by: string | null; t_name: string; t_country: string; t_length: number; comments_for: string; follows: number; liked: number; saved: number; goal: string | null
   stood: string | null; own_was: number | null; own_best: number | null; record: number | null; ranks: number; trace: string; clip_t?: string | null
 }
 const parse = <T>(s: string | null | undefined): T | undefined => (s ? JSON.parse(s) as T : undefined)
@@ -39,7 +39,11 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
   if (!all.length) return new Map()
   // What it is measured by are the laps this reader finds: a record of somebody they do not see is none to them, as in the record book.
   const same = sql`e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND ${ranksFor(c, 'e')}`
-  const rows = await c.all<LapRow>(sql`SELECT l.*, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, ${new Sql(bare ? "'null' AS trace" : 'd.trace', [])}, ${new Sql(whole ? 'd.clip_t' : 'NULL AS clip_t', [])}, u.comments_for,
+  // The thread leaves out whoever the reader blocked, or was blocked by, and the answers to them: so does the count. For somebody without a block it is no work.
+  const cut = sql`(SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
+  const unseen = sql`CASE WHEN l.comments > 0 AND EXISTS ${cut} THEN (SELECT COUNT(*) FROM comments x LEFT JOIN comments o ON o.id = x.reply_to WHERE x.lap_id = l.id AND x.gone_at IS NULL AND x.hidden_at IS NULL AND (x.reply_to IS NULL OR (o.gone_at IS NULL AND o.hidden_at IS NULL))
+    AND (x.author_id IN ${cut} OR o.author_id IN ${cut})) ELSE 0 END`
+  const rows = await c.all<LapRow>(sql`SELECT l.*, ${unseen} AS unseen, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, ${new Sql(bare ? "'null' AS trace" : 'd.trace', [])}, ${new Sql(whole ? 'd.clip_t' : 'NULL AS clip_t', [])}, u.comments_for,
     EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = l.author_id) AS follows,
     EXISTS (SELECT 1 FROM marks WHERE what = 'lap-like' AND of_id = l.id AND by_id = ${c.who}) AS liked, EXISTS (SELECT 1 FROM marks WHERE what = 'lap-save' AND of_id = l.id AND by_id = ${c.who}) AS saved,
     (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1) AS goal, ${ranks('l')} AS ranks,
@@ -58,7 +62,7 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
     out.set(r.id, {
       id: r.id, author, ...(mine ? { mine: true } : {}), track: { id: r.track_id, name: r.t_name, country: r.t_country, lengthM: r.t_length }, lapTimeS: r.lap_time_s, createdAt: r.created_at,
       vehicleClass: r.vehicle_class as VehicleClass, conditions: r.conditions as LapPost['conditions'], ...(setup ? { setup } : {}), caption: r.caption, visibility: r.visibility as Visibility, sectorsS: JSON.parse(r.sectors) as number[],
-      ...(bare ? {} as { trace: LapTrace } : { trace: JSON.parse(r.trace) as LapTrace }), ...(media ? { media } : {}), likeCount: r.likes, commentCount: r.comments, likedByMe: !!r.liked, ...(r.saved ? { savedByMe: true } : {}), ...(r.goal ? { goal: r.goal } : {}), ...(honour ? { honour } : {}),
+      ...(bare ? {} as { trace: LapTrace } : { trace: JSON.parse(r.trace) as LapTrace }), ...(media ? { media } : {}), likeCount: r.likes, commentCount: r.comments - r.unseen, likedByMe: !!r.liked, ...(r.saved ? { savedByMe: true } : {}), ...(r.goal ? { goal: r.goal } : {}), ...(honour ? { honour } : {}),
       ...(r.level_s ? { levelS: r.level_s } : {}), ...(r.record !== null && !r.kept_by && !r.demo && (r.ranks || r.lap_time_s >= r.record) ? { toRecordS: ms(r.lap_time_s - r.record) } : {}), ...(r.session ? { session: JSON.parse(r.session) as SessionLaps } : {}),
       ...(closed ? { commentsFor: closed } : {}), ...(r.kept_by ? { source: 'file' as const } : {}), ...(r.demo ? { demo: true as const } : {}), ...(mentions.length ? { mentions } : {}), ...(r.edited_at ? { editedAt: r.edited_at } : {}),
     })
