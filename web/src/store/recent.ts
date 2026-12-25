@@ -8,7 +8,7 @@ import type { ChapterFile } from '../contracts'
 import { lapTime } from '../app/format'
 import { mark } from '../perf'
 import type { BootOptions } from './keep'
-import { MAX_RECENT, hasHandles, listSessions, nameOf, setCount, type SessionRecord, unsure } from './sessions'
+import { MAX_RECENT, hasHandles, listSessions, nameOf, trackAt, setCount, type SessionRecord, unsure } from './sessions'
 
 type Open = (files: ChapterFile[], opts: BootOptions) => void
 
@@ -120,7 +120,7 @@ export async function mountRecent(box: HTMLElement, say: (line: string) => void,
       if (unsure(rec)) best.append(el('small', '', 'provisional'))
       b.append(
         el('span', 'r-name', name),
-        el('span', 'r-track', rec.track ?? 'My track'),
+        el('span', 'r-track', trackAt(rec) ?? 'My track'),
         el('span', 'r-date', dateOf(rec.date)),
         el('span', 'r-laps', `${rec.lapCount} lap${rec.lapCount === 1 ? '' : 's'}`),
         best,

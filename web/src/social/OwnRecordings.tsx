@@ -10,7 +10,7 @@ import { TrackArt } from '../kit/TrackArt'
 import { toast } from '../kit/toast'
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
-import { nameOf, type SessionRecord, unsure } from '../store/sessions'
+import { nameOf, trackAt, type SessionRecord, unsure } from '../store/sessions'
 import { usePlace, useStore } from '../app/store'
 import { ago } from '../kit/time'
 import './ownRecordings.css'
@@ -41,7 +41,7 @@ export function LastSession(props: { none: ComponentChildren }) {
   // Its line is read off the recording once, after the card is there.
   useAsync(async () => { if (k && !artOf(k.rec)) { await look(k.rec); return true } return false }, [k?.rec.id, k?.rec.savedAt], 'still')
   if (!k || (up && !open)) return <>{data ? props.none : null}</>   // one that is open and not kept has the way back to it
-  const { rec } = k, at = rec.track ?? (open ? place : 'My track'), href = open ? '#/analyse' : '#/library', art = artOf(rec), go = () => { hold(true); void against(k).then((h) => (location.hash = h), (e) => toast(lineOf(e), { bad: true })).finally(() => hold(false)) }
+  const { rec } = k, at = trackAt(rec) ?? (open ? place : 'My track'), href = open ? '#/analyse' : '#/library', art = artOf(rec), go = () => { hold(true); void against(k).then((h) => (location.hash = h), (e) => toast(lineOf(e), { bad: true })).finally(() => hold(false)) }
   return (
     <section class="own-last" aria-labelledby="own-last">
       <a class="own-art" data-theme="dark" href={href} tabIndex={-1} aria-hidden="true">{art ? <TrackArt line={art} /> : <Icon name="flag-checkered" size={28} />}</a>

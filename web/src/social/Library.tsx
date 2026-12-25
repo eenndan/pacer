@@ -13,7 +13,7 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { openSheet, SheetRow } from '../kit/Sheet'
 import { toast } from '../kit/toast'
-import { canKeep, type SessionRecord, homeOf, nameOf, refsOf, unsure } from '../store/sessions'
+import { canKeep, type SessionRecord, homeOf, nameOf, trackAt, refsOf, unsure } from '../store/sessions'
 import { opener, reopen } from '../store/recent'
 import { First } from './First'
 import { More } from './grow'
@@ -43,7 +43,7 @@ const ORDERS = {
 } as const
 type Order = keyof typeof ORDERS
 
-const trackOf = (r: SessionRecord): string => r.track ?? UNKNOWN
+const trackOf = (r: SessionRecord): string => trackAt(r) ?? UNKNOWN
 export const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e7 ? `${Math.round(n / 1e6)} MB` : n >= 1e5 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`)
 
 // As it was left, for as long as the page is open: Back from a recording leads to the same list.
@@ -241,10 +241,10 @@ export default function Library() {
   const rows = (all ?? []).filter((k) => (!track || trackOf(k.rec) === track) && (!v.sky || (v.sky === NO_RECORD ? !k.rec.diary : k.rec.diary?.conditions === v.sky)) && has(k)).sort(ORDERS[v.order][1])
   // One track's best laps are ranked among those of one layout and one way round, and only by those that count (WEB-172: the desktop's rule,
   // analysis/pbChart.ts); an unnamed track is many, so its laps are held to nothing.
-  const named = track && track !== UNKNOWN ? track : '', here = named ? (all ?? []).filter((k) => k.rec.track === named) : [], pbs = here.map((k) => pbOf(k.rec))
+  const named = track && track !== UNKNOWN ? track : '', here = named ? (all ?? []).filter((k) => trackOf(k.rec) === named) : [], pbs = here.map((k) => pbOf(k.rec))
   const bestFor = (r: SessionRecord): SessionRecord | undefined => { const id = bestOne(oneWay(pbs, named, pbOf(r).way)[0])?.id; return here.find((k) => k.rec.id === id)?.rec }
   const behind = ({ rec: r }: Kept): string => {
-    const first = named && r.track === named && !pbOf(r).trust && r.fastestS !== null && here.length > 1 ? bestFor(r) : undefined
+    const first = named && trackOf(r) === named && !pbOf(r).trust && r.fastestS !== null && here.length > 1 ? bestFor(r) : undefined
     if (!first) return ''
     if (r.id === first.id) return bothWays(pbs, named) && pbOf(r).way ? 'best this way' : 'best here'
     const s = known(r) ? r.lib!.shape : null, form = known(first) ? first.lib!.shape : null
@@ -292,7 +292,7 @@ export default function Library() {
         <First title="Your track days" line={off ? 'This browser keeps nothing: its storage is off or full. A video you add still opens.' : 'Every video you add, lap by lap.'} />
       ) : (
         <>
-          {shown ? <div class="lib-chart"><Later key={shown} load={logbook} with={{ what: 'chart' as const, recs: all.filter((k) => k.rec.track === shown).map((k) => k.rec), track: shown, onDone: again }} /></div> : null}
+          {shown ? <div class="lib-chart"><Later key={shown} load={logbook} with={{ what: 'chart' as const, recs: all.filter((k) => trackOf(k.rec) === shown).map((k) => k.rec), track: shown, onDone: again }} /></div> : null}
           <div class="lib-find">
             <label class="lib-search"><Icon name="magnifying-glass" size={20} /><input type="search" aria-label="Search recordings" placeholder="Track, day, name" value={v.text} onInput={(e) => pick({ text: e.currentTarget.value })} /></label>
             <div class="k-chips" role="group" aria-label="Filters">
