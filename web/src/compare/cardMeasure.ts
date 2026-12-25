@@ -16,7 +16,8 @@ import { lossesOf, partSays } from './say'
 import type { Slot } from './store'
 import { aheadOf, fits, fromPost, librarySlots, outlineFor, slotOf, telemetryFor } from './storeLaps'
 import type { CompareAnswer } from './types'
-import { partLevel } from './types'
+import { levelBetween } from './sameEdges'
+import { SLOW_MS, partLevel } from './types'
 
 export interface Since { x: Slot; at: number; n: number; /** Seconds, above 0: slower than then; null: not known, and `why`. */ s: number | null; level: number; why: string;
   /** That lap less the other driver's there, and under what the two are level; null: not known. */ left: number | null; leftLevel: number }
@@ -66,7 +67,7 @@ async function pairOf(cs: Corner[], mine: Mine[]): Promise<Shown[]> {
     return { c, vs, own, n: k.n, turn: `${k.left ? 'Left' : 'Right'} ${Math.round(Math.abs(k.turnDeg))}°`, from: k.enter, to: k.exit, s: blind ? null : ms / 1000, level: partLevel(p, 0, 1) / 1000,
       // The figure stands above it: what is left is what was measured with it.
       says: blind ? 'No GPS here on one of the laps.' : partSays(a, k.part, { names, focus: 1 }).split('. ').slice(1).join('. '),
-      next: next && next.at > since(c) ? { x: next.x, at: next.at, n: k.n, level: partLevel(p, 1, 2) / 1000, s: hidden || other || !a.laps[2]!.real ? null : (p.ms[2]! - p.ms[1]!) / 1000, left: blindNow || !a.laps[2]!.real ? null : (p.ms[2]! - p.ms[0]!) / 1000, leftLevel: partLevel(p, 0, 2) / 1000, why: other || (hidden ? 'No GPS here on one of the laps.' : a.laps[2]!.real ? '' : UNMATCHED) } : null }
+      next: next && next.at > since(c) ? { x: next.x, at: next.at, n: k.n, level: levelBetween({ slow: Math.min(k.laps[1]!.min, k.laps[2]!.min) < SLOW_MS, clock: Math.max(a.unsteady[1] ?? 0, a.unsteady[2] ?? 0) }), s: hidden || other || !a.laps[2]!.real ? null : (p.ms[2]! - p.ms[1]!) / 1000, left: blindNow || !a.laps[2]!.real ? null : (p.ms[2]! - p.ms[0]!) / 1000, leftLevel: partLevel(p, 0, 2) / 1000, why: other || (hidden ? 'No GPS here on one of the laps.' : a.laps[2]!.real ? '' : UNMATCHED) } : null }
   })
 }
 /** By the rules and in the words of the focus list on that recording's own page. */

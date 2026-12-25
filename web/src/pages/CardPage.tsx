@@ -9,6 +9,7 @@ import { Avatar } from '../kit/Avatar'
 import { Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { DeltaPill, LapTime } from '../kit/marks'
+import { change, toGo } from '../compare/cardSay'
 import { gently } from '../kit/theme'
 import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
@@ -39,12 +40,9 @@ function Picture({ x }: { x: Shown }) {
     </figure>
   )
 }
-/** What changed at a corner, in a sentence that says of what: "+0.358" above and "Level" under it read as level with the other driver (WEB-334). */
-const change = (s: number, even: boolean): string => (even ? 'no change' : `${Math.abs(s).toFixed(2)} s ${s < 0 ? 'quicker' : 'slower'}`), tone = (s: number, even: boolean) => (even ? 'even' : s < 0 ? 'gain' : 'loss')
-/** How that lap stands to the other driver's. `was`: theirs was quicker by more than GPS error then too. */
-const toGo = (s: number, level: number, name: string, was: boolean): string => (Math.abs(s) < level ? `Level with ${name}` : s < 0 ? `${(-s).toFixed(2)} s ahead of ${name}` : `${was ? 'Still ' : ''}${s.toFixed(2)} s to ${name}`)
-/** Of the lap that came after, as after a review (reviews/Answer.tsx). A lap beside a lap: from what GPS can tell of two laps, which is more than between two
- *  usual passes (docs/DECISIONS.md WEB-322.1; part_check.ts measures both). */
+const tone = (s: number, even: boolean) => (even ? 'even' : s < 0 ? 'gain' : 'loss')
+/** Of the lap that came after, as after a review (reviews/Answer.tsx). A change is told from the limits between sessions (docs/DECISIONS.md WEB-322.1),
+ *  the way to the other driver from those of two laps, as the figure above it. */
 const After = ({ of, vs, name, was }: { of: Since; vs: string; name: string; was: boolean }) => (
   <a class="nc-next" href={`${to.compare(vs, of.x.key)}?p=c${of.n}`}>
     <span>Your lap since, {day(of.at)}</span>
@@ -87,7 +85,7 @@ function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {
         {usual ? <p class="nc-beat">{usual}</p> : null}
         {x.says ? <p class="nc-says">{x.says}</p> : null}
         <Words card={card} x={x} />
-        {x.next && x.vs ? <After of={x.next} vs={x.vs.key} name={nameFor(x.vs).replace(/^Your/, 'your')} was={x.s !== null && x.s >= x.level} /> : null}
+        {x.next && x.vs ? <After of={x.next} vs={x.vs.key} name={x.vs.post.mine ? nameFor(x.vs).replace(/^Your/, 'your') : nameFor(x.vs).split(' ')[0]!} was={x.s !== null && x.s >= x.level} /> : null}
         {own ? <Usual of={own} /> : null}
         <div class="nc-foot">{x.vs && x.own ? <a class="k-btn nc-go" href={`${to.compare(x.vs.key, x.own.key)}?p=c${x.n}`}><Icon name="square-split-horizontal" size={20} />Both laps here</a>
           : rival ? <button type="button" class="k-btn nc-go" disabled={busy} onClick={() => { wait(true); rival.go(c).then((h) => { location.hash = h }, (e) => { wait(false); oops(e) }) }}><Icon name="square-split-horizontal" size={20} />Compare with {rival.name}</button>
