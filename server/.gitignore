@@ -2,3 +2,4 @@ node_modules/
 .wrangler/
 .state/
 .dev.vars
+.many/

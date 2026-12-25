@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { feedOf, matches } from '../../../../web/src/social/maths'
-import type { FeedQuery, LapPost, Track, UserProfile } from '../../../../web/src/social/contracts'
+import { exploreOf } from '../../../../web/src/social/discover'
+import type { FeedQuery, LapPost, Track, TrackPage, UserProfile } from '../../../../web/src/social/contracts'
 // @ts-expect-error plain JavaScript
 import { as, done, ok } from '../../client.mjs'
 
@@ -50,5 +51,14 @@ for (const text of [u.name.slice(0, 3), last.toUpperCase(), u.name.slice(1, 4), 
 }
 const me = everybody.find((d) => d.user.id === u.id)!, theirs = laps.filter((p) => p.author.id === u.id)
 same('the counts of a driver', me.stats, { laps: theirs.length, tracks: new Set(theirs.map((p) => p.track.id)).size, records: theirs.filter((p) => p.honour?.kind === 'record' && p.honour.stands).length })
+
+// ---- Explore: of the laps there are now, so once more
+const now = await all(amy), page = await amy.ask('social/explore'), pages: TrackPage[] = await amy.ask('social/trackPages'), people: UserProfile[] = (await amy.ask('social/search', '')).drivers
+const told = exploreOf({ posts: now, comments: [], now: Date.now(), saves: () => 0, tracks: pages, drivers: people, hides: () => false })
+same('Explore: the records', page.records, told.records)
+same('Explore: near a record', ids(page.near), ids(told.near))
+same('Explore: the drivers', page.drivers, told.drivers)
+ok('Explore: the tracks', page.tracks.length === Math.min(6, pages.filter((p) => p.laps).length) && page.tracks.every((t: { page: TrackPage; recent: number }) => isDeepStrictEqual(t.page, pages.find((p) => p.track.id === t.page.track.id))))
+ok('Explore: never who saves, nor under three', page.studied.every((x: { saves: number }) => x.saves >= 3) && (await nobody.ask('social/explore')).near.length > 0)
 ok('a text too long is refused', await amy.fails('invalid', 'social/search', 'x'.repeat(201)) && await amy.fails('invalid', 'social/search', { a: 1 }))
 done()
