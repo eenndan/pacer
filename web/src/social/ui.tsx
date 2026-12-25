@@ -161,7 +161,7 @@ const TITLE = document.title
 let turned = false
 addEventListener('hashchange', () => (turned = true), { once: true })
 /** A page's heading: focused when the page opens, so a keyboard or a screen reader starts there. An empty
- *  `title` is Home's, where the drop screen over it has the page's one h1 (WEB-137). */
+ *  `title` is Home's. */
 export function Heading(props: { title: string; class?: string; children?: ComponentChildren }) {
   const ref = useRef<HTMLHeadingElement>(null)
   // With the page, not a frame after it: by then the reader may have put the focus elsewhere (WEB-135), and what they type goes nowhere (WEB-137).
@@ -169,8 +169,7 @@ export function Heading(props: { title: string; class?: string; children?: Compo
     document.title = props.title ? `${props.title} — Pacer` : TITLE
   }, [props.title])
   useLayoutEffect(() => { if (props.title || turned) ref.current?.focus({ preventScroll: true }) }, [])
-  const H = props.title ? 'h1' : 'h2'
-  return <H class={props.class} tabIndex={-1} ref={ref}>{props.children ?? props.title}</H>
+  return <h1 class={props.class} tabIndex={-1} ref={ref}>{props.children ?? props.title}</h1>
 }
 
 /** The page is being left. A picture asked for from now on is sent as a ping, which the policy's connect-src refuses for a blob:, and

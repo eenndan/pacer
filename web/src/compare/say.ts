@@ -9,6 +9,9 @@ import { SPREAD, inRun, runName, runsOf, thirdOf } from './spread'
 import { slotLevel } from './level'
 import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_MS as LEVEL_SPEED, LEVEL_S, type Span, partLevel, sumLevel } from './types'
 
+/** Hundredths with their sign; none on nothing. */
+export const signed = (ms: number): string => { const v = (Math.round(Math.abs(ms) / 10) / 100).toFixed(2); return v === '0.00' ? v : `${ms < 0 ? '−' : '+'}${v}` }
+
 export const LEVEL = Math.round(1000 * LEVEL_S)   // ms: no two laps are told apart under it
 /** Under this many ms the two lap times are level. */
 export const lapMs = (a: Pick<CompareAnswer, 'asks'>, i = 0, j = 1): number => Math.round(1000 * slotLevel(a, i, j))

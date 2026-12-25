@@ -20,6 +20,8 @@
 @keyframes tk-in { from { opacity: 0; transform: translateY(16px); } }
 .tk-what { min-width: 0; margin: 0; } .tk-what > * { margin: 0; } .tk-what > p { color: var(--fg-2); font-size: 14px; line-height: 19px; }
 .tk-do { display: flex; flex: none; gap: var(--s2); } .tk-rec .k-btn { white-space: nowrap; } .tk-rec .k-btn:not(.primary) { background: var(--sf3); }
+/* Where it goes: one press, on the bar itself (WEB-334). */
+.tk-rec[data-is=done] { flex-wrap: wrap; } .tk-rec[data-is=done] .tk-what { flex: 1 1 auto; } .tk-rec .tk-ways { flex: 1 1 100%; order: 3; } .tk-rec .tk-ways > .k-btn { flex: 1 1 auto; min-width: 0; } .tk-ways span { overflow: hidden; text-overflow: ellipsis; } .tk-rec .tk-pen[aria-pressed=true] { background: var(--fg); color: var(--bg); }
 .tk-x { margin-left: calc(-1 * var(--s2)); }
 .tk-count { width: 220px; margin: 0; text-align: center; font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .tk-live { display: inline-flex; align-items: center; gap: var(--s2); font-weight: 700; } .tk-live > i { width: 12px; height: 12px; border-radius: 50%; background: var(--loss); animation: tk-beat 1.6s ease-in-out infinite; } @keyframes tk-beat { 50% { opacity: .35; } }
@@ -37,4 +39,5 @@
   .tk-rec:is([data-is=ask], [data-is=opening], [data-is=done]) { flex-wrap: wrap; gap: var(--s3); } .tk-rec .tk-what { flex: 1 1 calc(100% - 52px); } .tk-rec .tk-x { order: 1; margin: 0; align-self: flex-start; } .tk-rec .tk-what { flex-basis: 70%; }
   .tk-rec .tk-do { order: 2; flex: 1 1 100%; } .tk-rec .tk-do > .k-btn { flex: 1; padding-inline: var(--s2); } .tk-rec[data-is=on] { justify-content: space-between; } .tk-level { flex: 1; width: auto; } .tk-count { width: 100%; }
 }
+@media (max-width: 767px) { .tk-rec[data-is=on] { gap: var(--s2); padding-inline: var(--s3); } .tk-rec[data-is=on] .k-btn { padding-inline: 12px; } .tk-rec[data-is=on] .tk-left { min-width: 40px; font-size: 17px; } .tk-rec[data-is=on] .tk-live { gap: 0; font-size: 0; } .tk-rec[data-is=on] .tk-mute { white-space: nowrap; } .tk-ways > .k-btn > svg { display: none; } }
 @media (prefers-reduced-motion: reduce) { .tk-rec, .tk-live > i { animation: none; } .tk-cover > span { transition: none; } }
