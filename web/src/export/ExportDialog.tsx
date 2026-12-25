@@ -57,7 +57,7 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
   const [png, setPng] = useState(false)
   const [picked, setB] = useState(refN)
   // against the lap picked, else the best one, else the next best
-  const bN = picked !== null && picked !== lapN ? picked : best.n !== lapN ? best.n : [...laps].sort((a, b) => a.timeS - b.timeS).find((l) => l.n !== lapN)?.n ?? lapN
+  const bN = picked !== null && picked !== lapN ? picked : best.n !== lapN ? best.n : [...laps].sort((a, b) => Number(b.clean) - Number(a.clean) || a.timeS - b.timeS).find((l) => l.n !== lapN)?.n ?? lapN
   const [whole, setWhole] = useState(false)
   const [time, setTime] = useState<Clock>({ at: 0, length: 0, playing: false })
   const [text, setText] = useState('')
