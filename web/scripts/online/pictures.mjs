@@ -1,5 +1,5 @@
 // A lap without its line gets no picture and breaks the page that asks for one (SRV-12): the pages that show laps, opened by somebody new and by a driver with laps,
-// with nothing thrown. PACER_SERVER=http://localhost:8787 node scripts/online/pictures.mjs
+// with nothing thrown. Best on a new store (`npm run dev -- --fresh`), where the newest laps are the sample's: only those have a picture drawn. PACER_SERVER=http://localhost:8787 node scripts/online/pictures.mjs
 import { chromium } from 'playwright'
 
 const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', salt = Math.random().toString(36).slice(2, 8)
@@ -10,7 +10,7 @@ const page = await browser.newPage({ viewport: { width: 390, height: 844 }, extr
 page.on('pageerror', (e) => errors.push(`${new URL(page.url()).hash} ${e.stack}`.split('\n').slice(0, 5).join(' ')))
 const ask = (path, ...args) => page.evaluate(async ([p, a]) => (await (await fetch(`/api/${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(a.map((v, i) => [i, v]))) })).json()).value, [path, args])
 await page.goto(`${BASE}/#/`)
-const lap = (await ask('social/feed')).items.find((p) => /^s\d+$/.test(p.id)), who = lap.author.handle, month = new Date().toISOString().slice(0, 7)
+const who = 'lift_n_coast', lap = (await ask('social/userLaps', who)).items[0], month = new Date().toISOString().slice(0, 7)
 for (const [name, handle] of [['somebody new', `pic_${salt}`], ['a driver with laps', who]]) {
   await ask('more/account/local', handle)
   const pages = ['#/', '#/me', '#/me?videos', '#/me?progress', '#/me?goals', '#/me?saved', '#/explore', '#/tracks', '#/records', `#/track/${lap.track.id}`, `#/user/${who}`, `#/lap/${lap.id}`, '#/watch', '#/compare', '#/activity', '#/clubs', '#/challenges', '#/duels', '#/reviews', '#/collections', '#/puzzle', '#/messages', `#/search?q=${encodeURIComponent(lap.track.name)}`, `#/recap/${month}`], was = errors.length

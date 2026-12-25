@@ -80,7 +80,8 @@ const people = { stranger, other, fan: follower, shut: blocked, author }, leaks 
 let asked = 0
 for (const [who, p] of Object.entries(people)) {
   const all = reads.flatMap((path) => (byLap.has(path) ? Object.values(laps).map((l) => [path, [l.id]]) : (known[path] ?? [[], [name('author')], [track]]).map((a) => [path, a])))
-  all.push(['more/circle/lapsOf', [Object.values(laps).map((l) => l.id)]])
+  for (const m of ['lapsOf', 'telemetries']) all.push([`more/circle/${m}`, [Object.values(laps).map((l) => l.id)]])
+  all.push(['more/circle/bests', [Object.values(laps).map((l) => l.track.id)]], ['more/clubs/faces', [[club.id]]])
   for (let i = 0; i < all.length; i += 12) await Promise.all(all.slice(i, i + 12).map(async ([path, a]) => {
     const r = await p.go(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(a.map((v, n) => [n, v]))) }), text = await r.text()
     asked++

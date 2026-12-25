@@ -65,7 +65,7 @@ try {
   ok('and, brought by one, not to the other', !(await offered()))
   await into('b')
   // While one brings laps somebody else signs in, in another tab: nothing goes up in the other's name.
-  const some = (await ask('social/feed')).value.items[0], shared = [], hold = {}, notMine = async () => (await ask('social/myLaps', some.track.id)).value.length
+  const some = (await ask('social/feed')).value.items[0], shared = [], hold = {}, notMine = async () => (await ask('social/userLaps', (await ask('social/me')).value.handle)).value.items.length
   await page.evaluate((p) => new Promise((yes, no) => { localStorage.removeItem(`pacer.online.brought:${localStorage.getItem('pacer.online.who')}`); localStorage.removeItem('pacer.online.offered'); const q = indexedDB.open('pacer'); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction('social', 'readwrite'), s = t.objectStore('social'), { trace, lapTimeS, vehicleClass, conditions } = p; for (const id of ['old1', 'old2']) s.put({ id: `post:${id}`, post: { id, createdAt: 1, caption: id, trackId: p.track.id, trace, lapTimeS, vehicleClass, conditions } }); t.oncomplete = () => { q.result.close(); yes() }; t.onerror = no } }), some)
   page.on('request', (r) => { if (r.url().endsWith('/api/social/share')) shared.push(r.url()) })
   await into('b')
@@ -84,6 +84,7 @@ try {
   hold.free()
   await page.waitForTimeout(3000)
   const marks = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('pacer.online.brought:'))))
+  if (!oneWent || Object.values(marks).join() !== '["old1"]') console.log(`     ${shared.length} asked, ${JSON.stringify(marks)}, ${await sheet.textContent().catch(() => '')}`)
   ok('somebody else signs in while laps are brought: none goes up as theirs', oneWent && shared.length === 1 && (await notMine()) === 0 && Object.values(marks).join() === '["old1"]')
   await page.unroute('**/api/social/tracks')
   // Signed out in one tab, what was being typed is gone from both.
