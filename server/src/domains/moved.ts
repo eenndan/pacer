@@ -4,7 +4,9 @@ import type { Ctx } from '../ctx'
 import type { Sql } from '../sql'
 import { onLap } from './groups'
 import type { LapAt } from './laps/told'
+import { turns } from './talk/duels'
 
 export const moved: ((c: Ctx, lap: LapAt) => Sql[])[] = [
   (c, lap) => onLap(c, lap.id),
+  turns,
 ]
