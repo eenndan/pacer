@@ -2431,8 +2431,13 @@ const WALKS = {
     await finger(60, words.y + words.height / 2, 90, words.y + words.height / 2)   // too short: nothing
     await page.waitForTimeout(400)
     expect(await page.evaluate(() => location.hash) === '#/lap/s1', 'a short swipe went back')
+    // What came of the finger, should it not go back: on GitHub's Linux it did not, on a Mac it always did.
+    await page.evaluate(() => { const log = (window.swiped = []); for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'pointercancel', 'popstate']) addEventListener(t, (e) => log.push([t, Math.round(e.timeStamp), Math.round(e.touches?.[0]?.clientX ?? -1), e.target?.className ?? '']), true) })
     await finger(60, words.y + words.height / 2, 330, words.y + words.height / 2)
-    await until(page, () => location.hash === '#/explore', 'a swipe does not go back')
+    await until(page, () => location.hash === '#/explore', 'a swipe does not go back').catch(async (e) => {
+      const seen = await page.evaluate(([x, y]) => ({ log: window.swiped, at: [location.hash, window.navigation?.currentEntry?.index, history.length, scrollY], under: (() => { const o = []; for (let e = document.elementFromPoint(x, y); e; e = e.parentElement) { const c = getComputedStyle(e); o.push([e.tagName, String(e.className), c.touchAction, e.scrollWidth, e.clientWidth, c.overflowX]) } return o })(), chip: document.querySelector('.fngr')?.className, dialog: !!document.querySelector('dialog[open]') }), [60, words.y + words.height / 2])
+      throw new Error(`${e.message} ${JSON.stringify({ words, ...seen })}`)
+    })
     step('a list pulled down')
     await page.locator('main a.pt').nth(4).waitFor()
     await until(page, () => scrollY === 0 && !document.documentElement.classList.contains('to-lap'), 'Explore is not at its top')   // while a picture flies back no finger is heard
