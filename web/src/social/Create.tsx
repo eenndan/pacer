@@ -21,7 +21,7 @@ function Make(props: { lap: string; onVideo: () => void; onLap: () => void }) {
   const two = useCouple()
   return (
     <div class="crt" data-theme="dark">
-      <button type="button" class="crt-tile wide" onClick={props.onVideo}><Dusk /><span><b>Add video</b>GoPro, phone, .vbo or .csv</span><i><Icon name="plus" size={28} /></i></button>
+      <button type="button" class="crt-tile wide" onClick={props.onVideo}><Dusk /><span><b>Add video</b>GoPro, phone or lap timer (VBO, CSV, GPX)</span><i><Icon name="plus" size={28} /></i></button>
       <button type="button" class="crt-tile" onClick={props.onLap}><Shot post={two?.[0]} ratio="4:5" /><span><b>Post a lap</b>{props.lap}</span></button>
       <a class="crt-tile" href="#/compare"><Duo a={two?.[0]} b={two?.[1]} ratio="4:5" /><span><b>Compare</b>Two laps, side by side</span></a>
     </div>
@@ -57,6 +57,7 @@ export function openMore(): void {
       <Theme />
       <div class="nav-more">
         <SheetRow icon={<Icon name="folder-open" />} title="My recordings" href="#/library" />
+        <SheetRow icon={<Icon name="flag-checkered" />} title="Days" href="#/days" />
         <SheetRow icon={<Icon name="users" />} title="Friends' laps" href="#/friends" />
         <SheetRow icon={<Icon name="bookmark-simple" />} title="Saved" href="#/me?saved" />
         <SheetRow icon={<Icon name="chart-line" />} title="Progress" href="#/me?progress" />

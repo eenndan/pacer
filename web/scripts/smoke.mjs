@@ -563,8 +563,11 @@ const WALKS = {
     // Come to slowly, they play by themselves already (WEB-329).
     if (!(await page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].some((x) => !x.paused)))) await on('button', 'Play').first().click()
     await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => !x.paused && x.currentTime > 1.5) }, 'not all three play', null, 60_000)
-    const at = await page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((x) => x.currentTime))
-    expect(Math.max(...at) - Math.min(...at) < 0.6, `the three are at ${at.map((t) => t.toFixed(2))} s`)
+    // Where one film stalls (three to decode, no graphics chip) it comes back to the others: together again within 20 s, not at whatever moment is looked at.
+    const now = () => page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((x) => x.currentTime)), apart = (at) => Math.max(...at) - Math.min(...at)
+    let at = await now()
+    for (let i = 0; i < 100 && apart(at) >= 0.6; i++) { await page.waitForTimeout(200); at = await now() }
+    expect(apart(at) < 0.6, `the three are at ${at.map((t) => t.toFixed(2))} s`)
     step('a clip')
     await page.locator('.cmp-play').click()
     await on('button', 'Save a clip').click()

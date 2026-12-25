@@ -9,7 +9,7 @@ import { shapeOf } from './layouts'
 import { type From, tokenOf } from './mine'
 import type { PbSession } from '../analysis/pbChart'
 import { figuresOf } from '../store/figures'
-import { traceOfLap } from './ui'
+import { traceOfLap } from './fromSession'
 
 type Lib = NonNullable<SessionRecord['lib']>
 

@@ -181,6 +181,24 @@ export async function besides(x: Slot): Promise<[Slot, Slot] | [Slot]> {
 
 /** The recording a lap that was never shared is of. */
 const recordingOf = (x: Slot): string | null => { const s = app.get().session; return x.key.startsWith('rec:') ? x.key.slice(4).split('.')[0]! : x.key.startsWith('open-') && s ? tokenOf(s) : null }
+/** SRV-40: those of the open recording once more, with the drift of its GPS, which may not have been worked out when they were taken; null: they have what there is. */
+export async function settled(slots: Slot[]): Promise<Slot[] | null> {
+  const s = app.get().session
+  if (!s || !slots.some((x) => x.key.startsWith('open-') && !x.tele?.drift)) return null
+  const { settle, unsettled } = await import('../app/steadyNow')
+  if (unsettled(s)) await settle(s).catch(() => false)
+  if (!s.steady || app.get().session !== s) return null
+  let more = false
+  const out = slots.map((x) => {
+    const lap = x.key.startsWith('open-') && !x.tele?.drift && s.laps.find((l) => l.n === Number(x.key.slice(5))), tele = lap && telemetryOfLap(s, lap), trace = lap && traceOfLap(s, lap)
+    if (!tele || !tele.drift || !trace) return x
+    more = true
+    return { ...x, tele, post: { ...x.post, trace } }
+  })
+  return more ? out : null
+}
+/** SRV-40: all are laps of one recording, by their names. */
+export const ofOne = (slots: readonly Slot[]): boolean => slots.length > 1 && !!recordingOf(slots[0]!) && slots.every((x) => recordingOf(x) === recordingOf(slots[0]!))
 /** Why a lap cannot be set beside another, in words; null: it can. */
 export function fits(ref: Slot, x: Slot): string | null {
   if (ref.key === x.key) return null

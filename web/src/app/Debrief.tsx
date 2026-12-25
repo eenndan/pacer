@@ -76,7 +76,7 @@ function Strip({ session: s, pick }: { session: Session; pick: (n: number) => vo
 }
 
 function Page({ session: s, close }: { session: Session; close: (then?: () => void) => void }) {
-  useStore((x) => x.late)
+  const late = useStore((x) => x.late)
   const pb = useStore((x) => x.pb), demo = useStore((x) => !!x.demo)
   const [stood, setStood] = useState<Standing | null>(null), [prev, setPrev] = useState<SessionRecord | null>(null)
   useEffect(() => {
@@ -89,7 +89,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
       if (live) setPrev(rec)
     }).catch((e) => console.warn('[debrief]', e))
     return () => void (live = false)
-  }, [pb, s])
+  }, [pb, s, late])
 
   const best = s.laps.find((l) => l.n === s.summary.fastestN)!, rows = rowsOf(s), first = rows.find((r) => r[4]), look = useFocus(s)
   const mine = look?.items.flatMap((i) => cornersOver(i, look.ctx.corners) ?? []) ?? [], ringed = mine.length ? [...new Set(mine)] : topOf(s)   // those in focus, else those to start with

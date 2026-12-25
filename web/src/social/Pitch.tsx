@@ -47,7 +47,7 @@ export function Pitch(props: { /** Among the laps: lower. */ slim?: boolean; lea
       <div class="taste" ref={box} aria-hidden="true" />
       <div class="pitch-in">
         <h2>See where the time goes</h2>
-        <p>Add your GoPro video, then put any two laps side by side.</p>
+        <p>Add your GoPro video or your lap timer’s file, then put any two laps side by side.</p>
         <div class="pitch-do"><button type="button" class="k-btn primary" onClick={() => dispatchEvent(new Event('pacer:add'))}>Add your video</button>{props.slim ? null : <a class="k-btn" href={see}>See one</a>}</div>
       </div>
       <button type="button" class="k-icon-btn pitch-x" aria-label="Hide this" onClick={hide}>×</button>

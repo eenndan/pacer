@@ -1,5 +1,6 @@
 // What a club works out of its laps (WEB-256; community.md §4.12): which days it drove together, and who holds the week's corner. Pure.
 import { partLevel } from '../compare/types'
+import type { VehicleClass } from '../social/contracts'
 
 const DAY = 864e5
 /** Laps that may be laid over each other: one track, one class, the same weather. */
@@ -71,3 +72,30 @@ export function standing(passes: readonly Pass[], w: number): Place[] {
 }
 /** Who has it: more than one, when GPS cannot tell them apart. */
 export const holders = (rows: readonly Place[]): Place[] => rows.filter((r, i) => !i || r.gapMs < partLevel({ level: [rows[0]!.level, r.level] }))
+
+// ---- grounds: where the club drives, and where a week's corner is looked for -------------------------------
+
+type Shared = DayLap & { post: { createdAt: number; track: { name: string }; vehicleClass: VehicleClass } }
+export interface Where<L> { track: string; trackName: string; vehicleClass: VehicleClass; drivers: number; laps: L[] }
+interface Driving<L> { club: { homeTrack?: { id: string } | null }; laps: readonly L[] }
+/** The tracks and classes with the most of its drivers in the dry, home first among equals; `before`: by the laps there were by then. */
+export function groundsOf<L extends Shared>(h: Driving<L>, before = Infinity): Where<L>[] {
+  const by = new Map<string, Where<L>>()
+  for (const l of h.laps) {
+    if (l.conditions !== 'Dry' || l.post.createdAt >= before) continue
+    const k = groundOf(l), w = by.get(k) ?? { track: l.track, trackName: l.post.track.name, vehicleClass: l.post.vehicleClass, drivers: 0, laps: [] }
+    w.laps.push(l)
+    w.drivers = new Set(w.laps.map((x) => x.who)).size
+    by.set(k, w)
+  }
+  const home = h.club.homeTrack?.id
+  return [...by.values()].sort((a, b) => b.drivers - a.drivers || Number(b.track === home) - Number(a.track === home) || (a.trackName < b.trackName ? -1 : a.trackName > b.trackName ? 1 : a.vehicleClass < b.vehicleClass ? -1 : 1))
+}
+/** Where two of them had met before the week. A club that had met nowhere by then: where two first did in the week itself, which nobody who comes later
+ *  changes, and which is the same once the week is over. */
+export function placesIn<L extends Shared>(h: Driving<L>, week: number): Where<L>[] {
+  const met = (to: number) => groundsOf(h, to).filter((w) => w.drivers > 1), old = met(weekStart(week))
+  if (old.length) return old
+  const second = (w: Where<L>) => { const first = new Map<string, number>(); for (const l of w.laps) first.set(l.who, Math.min(first.get(l.who) ?? Infinity, l.post.createdAt)); return [...first.values()].sort((a, b) => a - b)[1]! }
+  return met(weekStart(week + 1)).sort((a, b) => second(a) - second(b)).slice(0, 1)
+}

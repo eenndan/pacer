@@ -446,7 +446,7 @@ export function attach(session: Session, files: ChapterFile[], paneTo: (p: Cross
   mine = files
   setPane = paneTo
   lines = lineKey(session)
-  input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: '.mp4,.MP4,video/mp4,.vbo,.csv', hidden: true, onchange: chosen })
+  input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: '.mp4,.MP4,video/mp4,.vbo,.csv,.gpx', hidden: true, onchange: chosen })
   input.setAttribute('aria-label', 'The reference recording')
   document.body.append(input)
   tick()
