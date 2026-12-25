@@ -121,7 +121,18 @@ if (only.includes('lap')) {
 if (only.includes('compare')) {
   const { ctx, page, cdp } = await open()
   await page.goto(`${url}#/compare`); await settle(page)
-  await go(page, await page.evaluate(() => [...document.querySelectorAll('main a[href^="#/compare/"]')].find((a) => a.getAttribute('href').split('/').length > 3)?.getAttribute('href'))); await page.waitForTimeout(6000)
+  const pairOf = () => page.evaluate(() => [...document.querySelectorAll('main a[href^="#/compare/"]')].find((a) => a.getAttribute('href').split('/').length > 3)?.getAttribute('href'))
+  let pair = await pairOf()
+  // Nobody is compared yet: two laps of one track.
+  if (!pair) {
+    await go(page, '#/tracks'); await settle(page)
+    for (const t of (await page.evaluate(() => [...new Set([...document.querySelectorAll('main a[href^="#/track/"]')].map((a) => a.getAttribute('href').split('?')[0]))])).slice(0, 6)) {
+      await go(page, t); await settle(page)
+      const ids = await page.evaluate(() => [...new Set([...document.querySelectorAll('main a[href^="#/lap/"]')].map((a) => a.getAttribute('href').split('/')[2].split('?')[0]))])
+      if (ids.length > 1) { pair = `#/compare/${ids[0]}/${ids[1]}`; break }
+    }
+  }
+  await go(page, pair); await page.waitForTimeout(6000)
   await tap(page, 'tap Compare: play or stop', first(page, '.cmp-play, .cmp button[aria-label=Play], .cmp button[aria-label=Pause], .cmp button[aria-label=Stop]'))
   const bar = await page.locator('.cmp-scrub, input.soc-scrub').first().boundingBox().catch(() => null)
   if (!bar) row('compare', 'no bar')
