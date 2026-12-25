@@ -13,7 +13,7 @@ import { gap } from '../app/format'
 import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
-import { outsOf, restOf, runsOf, widestThird } from './spread'
+import { lineOf, outsOf, restOf, runsOf, widestThird } from './spread'
 import { type LapIn, middle, opens, usually, usuallySays } from './mostly'
 import { first, headSays, rowsOf, seated } from './walk'
 import { driveOf } from './drive'
@@ -250,6 +250,18 @@ eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind
   // SRV-63: by a poor clock the speeds and the brake points are known less well too: 4 km/h and 8 m are told of two good laps, and of no other; 11 km/h and 15 m of all.
   const by = (unsteady: number[], theirs: Partial<Through>, mine: Partial<Through>) => { const a = { ...typed([none, [0, 600, 0, 0, 0, 0, 0]], [[theirs], [mine]]), unsteady }; return [tryAt(a, corner(a), 1, 0), didAt(a, corner(a), 0, 1), lossesOf(a, 1).lose[0]!.reason].map(Boolean) }
   eq('a speed and a brake point are told by how well they are known', ([[{ min: 12.2 }, { min: 11.1 }], [{ min: 12.2 }, { min: 9.1 }], [{}, { brakeM: 28 }], [{}, { brakeM: 35 }]] as const).map(([theirs, mine]) => [[0, 0], [0, 1], [3, 0]].map((u) => by(u, theirs, mine).filter(Boolean).length)), [[3, 0, 0], [3, 3, 3], [3, 0, 0], [3, 3, 3]])
+  { // SRV-63: level before the line, and yet most of a second: neither spread over the lap nor left out.
+    const a = typed([none, [-150, 210, 0, 60, 0, 0, 420]]), b = typed([none, [-150, 90, 0, 60, 0, 0, 720]])
+    for (const x of [a, b]) x.parts = x.parts.map((p, k) => ({ ...p, level: p.corner ? [200, 200] : k === 6 ? [900, 900] : [400, 400] }))
+    eq('at the line', [summary({ ...a, unsteady: [3, 3] }, you).slice(1), summary({ ...b, unsteady: [3, 3] }, you).slice(1), lineOf(a, 1), lineOf(typed([none, [0, 210, 0, 60, 0, 0, 60]]), 1)], [['0.21 s of it is in C1. Another 0.42 s shows between C3 and the line, too little for GPS to be sure there.'], ['0.72 s of it shows between C3 and the line, too little for GPS to be sure there.'], { ms: 420, name: 'between C3 and the line' }, null])
+  }
+  { // SRV-63: the one that brakes 14 m later has slowed 30 m before that: it is not told as braking later, but by the speed it came in with.
+    const a = typed([none, [0, 380, 0, 0, 0, 0, 0]], [[{ brakeM: 39, entry: 18 }], [{ brakeM: 25, entry: 16 }]]), c = corner(a), i = Math.round((c.apex - 39 / a.laps[0]!.lap.lengthM) * (a.laps[1]!.lap.speed.length - 1)), v = [...a.laps[1]!.lap.speed]
+    const was = partSays(a, 1, you).includes('brakes ~14 m earlier')
+    for (let k = i - 1; k <= i + 1; k++) v[k] = v[k]! - 3
+    a.laps[1] = { ...a.laps[1]!, lap: { ...a.laps[1]!.lap, speed: v } }
+    eq('a later braking after a lift is none', [was, tryAt(a, c, 1, 0), lossesOf(a, 1).lose[0]!.reason, partSays(a, 1, you).includes('brake')], [true, 'Come in with 7 km/h more: 65 km/h.', '7 km/h slower on the way in', false])
+  }
   eq('where to begin', [startAt(lost, 1, 0)?.c.n, startAt(lost, 1, 0, (c) => c.n === 3)?.c.n, startAt(lost, 1, 0, (c) => c.n === 2)?.c.n, startAt(lost, 0, 1)], [1, 3, 1, null])
 }
 

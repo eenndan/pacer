@@ -646,14 +646,16 @@ from 0.4 s before a sample to 0.4 s after it. Beside the camera's accelerometer 
 
 | 1 sigma | the receiver's speed, moved | by places |
 |---|---|---|
-| agrees with the accelerometer (correlation, the middle lap) | 0.52 | 0.67 |
-| slowest speed of one lap, beside the sideways force, km/h | 4.5 | 2.6 |
+| agrees with the accelerometer (correlation, the middle lap) | 0.73 | 0.83 |
+| slowest speed of one lap, beside the sideways force, km/h | 4.7 | 2.7 |
 | difference of two laps by the films: slowest / entry / exit, km/h | 3.5 to 5.9 / 3.3 to 4.1 / 2.7 to 3.5 | 2.7 to 3.2 / 2.5 to 2.8 / 2.8 to 3.0 |
-| brake point of one lap, m | 4.9 | 4.1 |
+| brake point of one lap, beside the accelerometer's, m | 4.5 | 3.5 |
 
 Made laps show its price: the slowest speed reads some 2 km/h low on every lap alike, as smoothed places cut a corner. So two speeds are level under 1.8 km/h on a steady clock and
 under 5.4, 6.1 and 6.8 on clocks 1 to 3; two brake points under 0.15 s at the speed there, 3 m at the least, and on the other clocks under 0.5 s, 6 or 9 m at the least
-(`types.ts` speedLevel, brakeLevel). Of 312 passes beside the best lap 236 were told as faster or slower at the slowest point, and now 29.
+(`types.ts` speedLevel, brakeLevel). A lap that has slowed already does not "brake later": beside a lap that lifted 60 m before a corner, the best one read
+"brakes ~14 m earlier", and what differed was 7 km/h on the way in. Such a pair is told by the speed it came in with. Where much of the gap shows before the line or after it, which GPS places no
+better than 0.5 to 1.2 s there, that is said too, and no longer "spread over the lap". Of 312 passes beside the best lap 236 were told as faster or slower at the slowest point, and now 29.
 
 ## 10. What stands where (WEB-334)
 
