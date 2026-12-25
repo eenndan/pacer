@@ -93,13 +93,13 @@ export function figuresAt(s: Session, media: number, mph: boolean, rest = false,
   // the fix nearest in time, the later of two as near (timeline.nearest_sample)
   const k = Math.min(g.j + 1, s.t.length - 1), i = t - s.t[g.j]! < s.t[k]! - t ? g.j : k
   const kmh = s.speed[i]! * 3.6
-  const head = { lap: `LAP ${lap.n}   ${clock(into)}`, dim, tail: rest ? 'whole lap' : `${pyFixed(mph ? kmh * 0.621371 : kmh, 0)} ${unit}` }
+  const head = { lap: `LAP ${lap.label ?? lap.n}   ${clock(into)}`, dim, tail: rest ? 'whole lap' : `${pyFixed(mph ? kmh * 0.621371 : kmh, 0)} ${unit}` }
 
   const at = rest ? time : into, flag = at >= time - END_INSIDE_S
   if (!b.laps.has(lap.n)) b.laps.set(lap.n, lapColumnsOf(s, lap))
   const c = b.laps.get(lap.n), { best, bc } = b
   let d: number | null = null
-  if (c && bc && best && c.dist[c.dist.length - 1]! > 0) {
+  if (!s.estimate && c && bc && best && c.dist[c.dist.length - 1]! > 0) {
     const w = lap === best || (lap.warpToBest?.best.length ?? 0) <= 2 ? null : lap.warpToBest!
     const dist = interpAt(at, c.elapsed, c.dist, { j: 0 }), total = c.dist[c.dist.length - 1]!, bt = bc.dist[bc.dist.length - 1]!
     const place = w ? interpAt(dist, w.lap, w.best, { j: 0 }) : null // on the best lap's odometer

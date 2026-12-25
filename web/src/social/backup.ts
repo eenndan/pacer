@@ -343,6 +343,7 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
     if (r.title && r.title !== was.title && (!was.title || other('the name of a recording'))) set.title = r.title
     const moved = !!(r.sectorFrame || r.earth) && lines(r) !== lines(was) && (!(was.sectorFrame || was.earth) || other('the lines of a recording'))
     if (r.lineMode && !was.lineMode) set.lineMode = r.lineMode
+    if (r.steadier && was.steadier === undefined) set.steadier = true
     const wrote = (d: SessionRecord['diary']) => JSON.stringify(d && Object.entries(d).filter(([k]) => k !== 'updated').map(([k, v]) => [k, typeof v === 'string' ? shown(v) : v]).sort())
     if (r.diary && wrote(r.diary) !== wrote(was.diary) && (!was.diary || other('the session record of a recording'))) set.diary = r.diary
     if (r.marks?.length) {
