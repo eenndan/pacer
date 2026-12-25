@@ -24,13 +24,19 @@ function Form(props: DuelStart & { close: () => void }) {
   const [places, setPlaces] = useState<Ground[] | null>(null), [at, setAt] = useState(0), [format, setFormat] = useState<DuelFormat>(props.format ?? 'best'), [days, setDays] = useState(String(props.days ?? 7))
   const [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null), [out, setOut] = useState(false), key = useMemo(() => crypto.randomUUID(), [])
   useEffect(() => {
-    void reader().then((r) => {
+    void (import.meta.env.VITE_ONLINE && props.handle ? reader({ handle: props.handle }) : reader()).then((r) => {
       setOut(!r.me)
       const at = new Set(r.posts.filter((p) => p.author.id === r.id).map((p) => `${p.track.id}${p.vehicleClass}`)), met = (u: User) => r.posts.filter((p) => p.author.id === u.id && at.has(`${p.track.id}${p.vehicleClass}`)).length
       setWho(r.people.filter((u) => u.id !== r.id && r.sample(u.id) && !r.blocked(u.id)).map((user) => ({ user, n: met(user), f: r.follows(r.id, user.id) })).sort((a, b) => +b.f - +a.f || b.n - a.n)
         .map(({ user, n, f }) => ({ user, line: [user.vehicleClass, f ? 'following' : n ? 'drives where you do' : ''].filter(Boolean).join(' · ') })))
     })
   }, [])
+  // Online there are more people than the page knows.
+  if (import.meta.env.VITE_ONLINE) useEffect(() => {
+    let off: (() => void) | undefined, on = true
+    void import('../../online/find').then((m) => { if (on) off = m.finding(text, (more) => setWho((was) => [...was ?? [], ...more.filter((u) => !was?.some((x) => x.user.id === u.id)).map((user) => ({ user, line: user.vehicleClass ?? '' }))])) }, () => {})
+    return () => { on = false; off?.() }
+  }, [text, !who])
   useEffect(() => {
     if (!handle) return
     setPlaces(null)
