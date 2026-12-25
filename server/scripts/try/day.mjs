@@ -5,7 +5,7 @@ const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${(a
 const same = (what, a, b) => { const is = JSON.stringify(a) === JSON.stringify(b); ok(what, is); if (!is) console.log('     is ', JSON.stringify(a), '\n     not', JSON.stringify(b)) }
 const person = async (x) => { const p = await as(`day_${x}${run}`); return Object.assign(p, { me: await p.ask('social/me') }) }
 const [a, b, c, d, e] = await Promise.all(['a', 'b', 'c', 'd', 'e'].map(person)), nobody = await as()
-const [track, other] = ['one', 'two'].map((x) => `day-${run}-${x}`), Q = 'community/days/', now = Date.now(), from = now - 6 * HOUR, date = new Date(from).toISOString().slice(0, 10), starts = [from - DAY, from]
+const [track, other] = ['one', 'two'].map((x) => `day-${run}-${x}`), Q = 'community/days/', now = Date.now(), from = now - 6 * HOUR, date = new Date(from + 12 * HOUR).toISOString().slice(0, 10), starts = [from - DAY, from]
 for (const id of [track, other]) await db(`INSERT INTO tracks (id, name, name_key, length_m, outline, added_at, sample) SELECT '${id}', '${id}', '${id}', length_m, outline, 0, 1 FROM tracks LIMIT 1`)
 const tie = (kind, p, ...to) => db(`INSERT INTO ties (kind, by_id, to_id, at) VALUES ${to.map((q) => `('${kind}', '${p.me.id}', '${q.me.id}', 1)`).join(', ')} ON CONFLICT DO NOTHING`)
 const untie = (kind, p, q) => db(`DELETE FROM ties WHERE kind = '${kind}' AND by_id = '${p.me.id}' AND to_id = '${q.me.id}'`)

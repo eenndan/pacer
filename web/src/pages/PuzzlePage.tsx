@@ -11,8 +11,10 @@ import type { Puzzle, PuzzleGuess } from '../community/types'
 import { useLive } from '../community/use'
 import { type ChartLayout, type ChartModel, WHOLE, chartHands, drawCharts, drawCursor } from '../compare/chartDraw'
 import { compareHref } from '../compare/href'
+import { clockOf } from '../compare/level'
 import { type LineModel, drawLines, lineView, offsetTo } from '../compare/lineDraw'
 import { type MapAt, across, drawDots, drawQuickMap, viewOf } from '../compare/mapDraw'
+import { brakeLevel, speedLevel } from '../compare/types'
 import { still, useCanvas } from '../compare/useCanvas'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Skeleton } from '../kit/controls'
@@ -29,7 +31,7 @@ function Stage(props: { p: Puzzle; corner: number | null; pick: (n: number) => v
   const { p } = props, told = !!p.answer, laps = [p.a, p.b] as const, [playing, play] = useState(() => !still())
   const lines = useMemo((): LineModel => ({ laps: laps.map((lap, slot) => ({ lap, slot, offset: slot ? offsetTo(p.b, p.a) : [0, 0] as const })), focus: 0, window: WHOLE }), [p.a, p.b])
   const lit = p.corners.find((c) => c.n === props.corner)
-  const chart = useMemo((): ChartModel => ({ laps: laps.map((lap, slot) => ({ lap, slot, name: `Lap ${slot + 1}` })), focus: told ? 1 : 0, window: WHOLE, channels: told ? ['delta', 'speed'] : ['speed'], corners: p.corners, quiet: !told,
+  const chart = useMemo((): ChartModel => ({ laps: laps.map((lap, slot) => ({ lap, slot, name: `Lap ${slot + 1}`, clock: clockOf(lap) })), focus: told ? 1 : 0, window: WHOLE, channels: told ? ['delta', 'speed'] : ['speed'], corners: p.corners, quiet: !told,
     lit: lit ? { from: lit.enter, to: lit.exit } : null }), [p, told, lit])
   // The clock: before the guess the mean of the two, and one place for both; after it, each lap's own.
   const clock = useMemo(() => p.a.t.map((t, i) => (t + p.b.t[i]!) / 2), [p.a, p.b]), end = told ? Math.max(p.a.t.at(-1)!, p.b.t.at(-1)!) : clock.at(-1)!
@@ -124,6 +126,9 @@ function Ask(props: { p: Puzzle; g: Partial<PuzzleGuess>; set: (g: Partial<Puzzl
 function Told(props: { p: Puzzle }) {
   const { p } = props, a = p.answer!, mine = p.mine!, q = a.quicker === 'a' ? 0 : 1, lap = mine.quicker === a.quicker, corner = mine.corner === a.corner, all = lap && (corner || !mine.corner), most = Math.max(...a.gains!.map((g) => Math.abs(g.ms)))
   const [quick, slow] = [a.laps[q]!, a.laps[1 - q]!], [tq, ts] = [a.through![q]!, a.through![1 - q]!], href = `${compareHref(slow.id, quick.id)}?p=c${a.corner}`
+  // As Compare: what GPS can tell of two laps with clocks like these (SRV-64).
+  const [lq, ls] = q ? [p.b, p.a] : [p.a, p.b], clocks = { unsteady: [clockOf(lq), clockOf(ls)] }, sure = speedLevel(clocks), apex = p.corners.find((c) => c.n === a.corner)?.apex ?? 0
+  const brakes = brakeLevel(clocks, atFraction(lq.speed, Math.max(0, apex - (tq.brakeM ?? 0) / lq.lengthM)))
   const line = (name: string, x: string, y: string, better: boolean) => <tr key={name}><th scope="row">{name}</th><td>{better ? <b>{x}</b> : x}</td><td>{y}</td></tr>
   return (
     <div class="pz-side">
@@ -139,8 +144,8 @@ function Told(props: { p: Puzzle }) {
         <table class="pz-table">
           <thead><tr><th scope="col">{U.speed}</th><th scope="col">Lap {q + 1}</th><th scope="col">Lap {2 - q}</th></tr></thead>
           <tbody>
-            {line('Entry', kmh(tq.entry), kmh(ts.entry), tq.entry - ts.entry >= 0.5)}{line('Slowest', kmh(tq.min), kmh(ts.min), tq.min - ts.min >= 0.5)}{line('Exit', kmh(tq.exit), kmh(ts.exit), tq.exit - ts.exit >= 0.5)}
-            {tq.brakeM === null || ts.brakeM === null ? null : line('Brakes before the apex', `~${Math.round(tq.brakeM * U.m)} ${U.dist}`, `~${Math.round(ts.brakeM * U.m)} ${U.dist}`, ts.brakeM - tq.brakeM >= 3)}
+            {line('Entry', kmh(tq.entry), kmh(ts.entry), tq.entry - ts.entry >= sure)}{line('Slowest', kmh(tq.min), kmh(ts.min), tq.min - ts.min >= sure)}{line('Exit', kmh(tq.exit), kmh(ts.exit), tq.exit - ts.exit >= sure)}
+            {tq.brakeM === null || ts.brakeM === null ? null : line('Brakes before the apex', `~${Math.round(tq.brakeM * U.m)} ${U.dist}`, `~${Math.round(ts.brakeM * U.m)} ${U.dist}`, ts.brakeM - tq.brakeM >= brakes)}
           </tbody>
         </table>
       </section>
