@@ -7,3 +7,5 @@
   their films too: a corner was told as 0.35 s lost where it was 0.04.
 - Web: a comparison, a talk over one, a lesson and a review colour a gap only where Compare does:
   laps that GPS cannot tell apart were shown green and red there.
+- Web: whoever is learned from in a comparison can answer it with that very lap; it said to post one
+  first. A spoken answer stays an answer.
