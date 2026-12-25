@@ -18,7 +18,7 @@ export interface Dragged {
 }
 
 /** Whether something between `from` and the sheet scrolls and is not at its top, or takes the finger itself. */
-function busy(from: Element, sheet: HTMLElement): boolean {
+export function busy(from: Element, sheet: HTMLElement): boolean {
   for (let e: Element | null = from; e; e = e.parentElement) {
     if (e.matches(OWN) || getComputedStyle(e).touchAction === 'none') return true
     if (e.scrollTop > 0 && e.scrollHeight > e.clientHeight) return true
