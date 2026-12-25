@@ -8,7 +8,7 @@ import { FPS } from '../social/clipSync'
 import { warped } from '../social/maths'
 import { useMedia } from '../social/ui'
 import { usePoster } from '../world/WorldPoster'
-import { saw, useHands } from '../talk/live'
+import { pencil, saw, useHands } from '../talk/live'
 import ComparePlayer, { type Mark, type PlayerSide } from './ComparePlayer'
 import { Later } from '../social/ui'
 import { attachOf, post } from './Tray'
@@ -33,9 +33,10 @@ export function useSide(st: Studio, i: number): (PlayerSide & { film: boolean })
 export const awaits = (p: LapPost): boolean => !!p.media && p.media.state !== 'failed'
 const EMPTY = { id: '' }
 
+const why = () => import('./Why')
 const drive = () => import('./DriveStage')
 const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)')
-export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide' }) {
+export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide'; /** To the corners, from the line on the one that is shown. */ onCorners?: () => void }) {
   const { st } = props, pair = useStudio(st, (s) => s.pair), answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), chosen = useStudio(st, (s) => s.part)
   const [stretch, lock, rate, loop] = [useStudio(st, (s) => s.stretch), useStudio(st, (s) => s.sync), useStudio(st, (s) => s.rate), useStudio(st, (s) => s.loop)]
   const view = useStudio(st, (s) => s.view) ?? (phone.matches ? 'pip' : undefined)
@@ -72,9 +73,9 @@ export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide' }) {
     <div class="cs-stage" data-a={pair[0]} data-b={pair[1]} data-film={bare ? 0 : 1}>
       <ComparePlayer compact={props.compact} numbers={[pair[0] + 1, pair[1] + 1]} a={sideA} b={sideB} sync={st.sync} at={st.at}
         more={many ? { laps: others.length + 2, turn, panes: all && grid ? <grid.Panes st={st} slots={others} level={(i) => (bothMine(st) ? 0 : lapLevel(slots[0]?.post, slots[i]?.post))} /> : null } : undefined} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
-        window={stretch} onWindow={onWindow} marks={marks} lock={lock} onLock={(sync) => st.set({ sync, race: false })} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
+        window={stretch} onWindow={onWindow} marks={marks} lock={lock} onLock={(sync) => (sync === 'moment' && chosen === null && stretch[0] <= 0 && stretch[1] >= 1 ? st.runRace(true) : st.s.race ? st.runRace(false) : st.set({ sync }))} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
         view={view} onView={(v) => st.set({ view: v })} focus={focus ? 1 : 0} level={bothMine(st) ? 0 : lapLevel(slots[pair[0]]?.post, slots[pair[1]]?.post)} levelHere={!answer ? undefined : part ? partLevel(part, pair[0], pair[1]) : stretchLevel(answer, stretch, pair[0], pair[1])}
-        part={part && { name: part.name, d: (part.ms[pair[1]]! - part.ms[pair[0]]!) / 1000 }} hotkeys picture={picture} own={own} sameCamera={bothMine(st)} onLook={saw} onDrawing={talk?.drawing} show={talk?.show ?? undefined} onSave={talk ? talk.drew : answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
+        part={part && { name: part.name, d: (part.ms[pair[1]]! - part.ms[pair[0]]!) / 1000 }} hotkeys picture={picture} own={own} sameCamera={bothMine(st)} why={props.onCorners && !alone ? <div class="cs-why"><Later quiet load={why} with={{ st, open: props.onCorners }} /></div> : undefined} pencil={pencil} onPen={talk?.pen} onLook={saw} onDrawing={talk?.drawing} show={talk?.show ?? undefined} onSave={talk ? talk.drew : answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
     </div>
   )
 }
