@@ -3,5 +3,6 @@
 import type { Ctx } from '../ctx'
 import type { Sql } from '../sql'
 import type { LapAt } from './laps/told'
+import { turns } from './talk/duels'
 
-export const moved: ((c: Ctx, lap: LapAt) => Sql[])[] = []
+export const moved: ((c: Ctx, lap: LapAt) => Sql[])[] = [turns]
