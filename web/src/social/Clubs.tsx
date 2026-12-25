@@ -15,7 +15,7 @@ import { useLive } from '../community/use'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { Chip, Empty, Skeleton } from '../kit/controls'
-import { TrackArt } from '../kit/TrackArt'
+import { TrackPic } from '../boards/TrackPic'
 import { Pick } from '../boards/Pick'
 import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, type ClubDraft, type ClubPage, type Track, type User } from './contracts'
 import { standing } from './gone'
@@ -51,7 +51,7 @@ function OneClub(props: { id: string; q?: string }) {
   const cover = useLive(() => coverOf(props.id), [props.id], CLUBS), sent = useLive(async () => (await hereOf(props.id)).friends, [props.id], CLUBS).data ?? []
   if (d.error) return <Failed line={d.error} retry={d.code === 'not-found' ? undefined : d.retry} />
   if (!d.data) return <div aria-busy="true" aria-label="Loading the club"><div class="soc-skel head" /><div class="soc-skel card" /></div>
-  const { club, challenges, me, home } = d.data, line = art?.get(cover.data ?? home?.id ?? ''), ended = (c: Challenge) => stateAt(c, Date.now()) === 'finished', on = challenges.filter((c) => !ended(c)), over = challenges.filter(ended), last = club.member && club.members === 1 && !club.sample
+  const { club, challenges, me, home } = d.data, at = [home, ...club.boards.map((b) => b.track)].find((t) => t && (!cover.data || t.id === cover.data)) ?? home, line = art?.get(at?.id ?? ''), ended = (c: Challenge) => stateAt(c, Date.now()) === 'finished', on = challenges.filter((c) => !ended(c)), over = challenges.filter(ended), last = club.member && club.members === 1 && !club.sample
   const again = async (more?: () => void) => {
     const [now, theirs] = await standing(() => Promise.all([api.club(club.id), api.challenges(club.id)]))
     const track = !now.homeTrack ? null : now.homeTrack.id === home?.id ? home : (await api.track(now.homeTrack.id)).track
@@ -81,7 +81,7 @@ function OneClub(props: { id: string; q?: string }) {
   return (
     <div class="bd soc-group">
       <header class="cb-cover" data-theme="dark">
-        {line ? <TrackArt line={line} turn={20} bare /> : null}
+        {at ? <span class="cb-art"><TrackPic track={at} line={line ?? null} ratio="16:9" /></span> : null}
         <div class="cb-id">
           <Heading title={club.name} />
           {club.about ? <p>{club.about}</p> : null}
@@ -116,7 +116,7 @@ function OneClub(props: { id: string; q?: string }) {
       </section>
       <section aria-labelledby="cl-laps">
         <h2 id="cl-laps">Laps of its drivers</h2>
-        <LapList key={turn} grid by="both" from="feed" load={(c) => api.feed(c, { clubId: club.id })} empty={<><p>No laps here yet.</p>{club.member ? <p><button type="button" onClick={shareALap}>Share a lap…</button></p> : null}</>} />
+        <LapList key={turn} grid by="both" from="feed" load={(c) => api.feed(c, { clubId: club.id })} empty={<><p>No laps here yet.</p>{club.member ? <p><button type="button" onClick={shareALap}>Post a lap…</button></p> : null}</>} />
       </section>
     </div>
   )
@@ -172,7 +172,7 @@ export function Clubs() {
   const all = useAsync(() => api.clubs(), [])
   return (
     <div class="bd soc-group">
-      <header class="k-top"><Heading title="Clubs" /><div class="bd-acts"><a class="k-btn primary" href={to.club('new')}>New club</a></div></header>
+      <header class="k-top"><Heading title="Clubs" /><div class="bd-acts"><a class="k-btn" href={to.club('new')}><Icon name="plus" size={20} />New club</a></div></header>
       {all.error ? <Failed line={all.error} retry={all.retry} /> : all.data ? all.data.length ? <ClubList list={[...all.data].sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || Number(b.member) - Number(a.member))} /> : <Empty icon="users" title="No club yet" line="Make one for the people you drive with." /> : <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>}
     </div>
   )

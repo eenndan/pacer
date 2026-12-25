@@ -148,7 +148,7 @@ export default function Chat(props: { id: string }) {
     </section>
   )
 }
-const Back = () => <a class="k-icon-btn ms-back" href={to.messages()} aria-label="All conversations"><Icon name="caret-left" /></a>
+const Back = () => <a class="k-icon-btn ms-back" href={to.messages()} aria-label="All conversations"><Icon name="arrow-left" /></a>
 /** The driver against me: their page of two drivers. */
 function Against(props: { with: User }) {
   const [me, set] = useState<User | null>(null)

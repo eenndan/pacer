@@ -181,19 +181,38 @@ export async function besides(x: Slot): Promise<[Slot, Slot] | [Slot]> {
 
 /** The recording a lap that was never shared is of. */
 const recordingOf = (x: Slot): string | null => { const s = app.get().session; return x.key.startsWith('rec:') ? x.key.slice(4).split('.')[0]! : x.key.startsWith('open-') && s ? tokenOf(s) : null }
+/** SRV-40: those of the open recording once more, with the drift of its GPS, which may not have been worked out when they were taken; null: they have what there is. */
+export async function settled(slots: Slot[]): Promise<Slot[] | null> {
+  const s = app.get().session
+  if (!s || !slots.some((x) => x.key.startsWith('open-') && !x.tele?.drift)) return null
+  const { settle, unsettled } = await import('../app/steadyNow')
+  if (unsettled(s)) await settle(s).catch(() => false)
+  if (!s.steady || app.get().session !== s) return null
+  let more = false
+  const out = slots.map((x) => {
+    const lap = x.key.startsWith('open-') && !x.tele?.drift && s.laps.find((l) => l.n === Number(x.key.slice(5))), tele = lap && telemetryOfLap(s, lap), trace = lap && traceOfLap(s, lap)
+    if (!tele || !tele.drift || !trace) return x
+    more = true
+    return { ...x, tele, post: { ...x.post, trace } }
+  })
+  return more ? out : null
+}
+/** SRV-40: all are laps of one recording, by their names. */
+export const ofOne = (slots: readonly Slot[]): boolean => slots.length > 1 && !!recordingOf(slots[0]!) && slots.every((x) => recordingOf(x) === recordingOf(slots[0]!))
 /** Why a lap cannot be set beside another, in words; null: it can. */
 export function fits(ref: Slot, x: Slot): string | null {
   if (ref.key === x.key) return null
-  // One recording's laps are of one track and one line, whatever their shapes: of a real one's 1176 pairs the shape alone refused 328 (WEB-233).
-  const of = recordingOf(ref), one = !!of && of === recordingOf(x)
-  if (one && ref.key.slice(0, 4) === x.key.slice(0, 4)) return null
-  const how = layouts(shapeOf(ref.post.trace), shapeOf(x.post.trace)), named = !!ref.post.track.id && ref.post.track.id === x.post.track.id
+  // One recording's laps are of one track and one line: of a real one's 1326 pairs the shapes alone once refused 385. Only a kart that went somewhere else is
+  // another matter: across the infield, down the pit lane (SRV-55).
+  const of = recordingOf(ref), one = !!of && of === recordingOf(x), [a, b] = [shapeOf(ref.post.trace), shapeOf(x.post.trace)], named = !!ref.post.track.id && ref.post.track.id === x.post.track.id
+  if (one) { const way = layouts(a, b, 'one'); return way === 'same' || way === 'line' ? null : way === 'turned' ? BACK : 'The kart took another road in that lap: a cut, or the pits.' }
+  const how = layouts(a, b)
   // Two shared laps of one track are of one track, however the GPS drew them; driven the other way round they are still no comparison. A lap that was never
   // shared, on a track known by its name, is held to the wider rule: its line may have been moved since. Any other has only its shape to go by.
-  if (named && !ref.local && !x.local && how !== 'turned') return null
-  if ((named || one) && how !== 'turned' && !astray(shapeOf(ref.post.trace), x.post.trace)) return null
-  return how === 'same' ? null : how === 'turned' ? 'That lap goes round the other way.' : how === 'line' ? 'That lap starts from another timing line.' : 'That lap is on another track or layout.'
+  if (named && how !== 'turned' && (!(ref.local || x.local) || !astray(a, x.post.trace))) return null
+  return how === 'same' ? null : how === 'turned' ? BACK : how === 'line' ? 'That lap starts from another timing line.' : 'That lap is on another track or layout.'
 }
+const BACK = 'That lap goes round the other way.'
 export async function outlineFor(slots: readonly Slot[]): Promise<Track['outline']> {
   const id = slots.find((x) => x.post.track.id)?.post.track.id
   return id ? (await api.track(id).catch(() => null))?.track.outline ?? [] : []
@@ -216,14 +235,16 @@ export function idIn(text: string): string | null {
   try { return m ? decodeURIComponent(m[1]!) : /^[\w-]{4,80}$/.test(text.trim()) ? text.trim() : null } catch { return null }
 }
 
-/** The nearest driver truly ahead of this lap of mine whose own fits beside it: a friend who sent a lap is no line of the board, and comes before anybody
- *  on it; then one of my class; then the nearest, whom there is most to learn from. */
-export async function aheadOf(mine: Slot): Promise<{ post: LapPost; byS: number } | null> {
-  const { post } = mine, { id } = post.track, by = (l: LapPost): number => post.lapTimeS - l.lapTimeS
-  if (!id) return null
+/** The other drivers' laps that fit beside this one of mine, whom to look at first in front: a friend who sent a lap is no line of the board, and comes before
+ *  anybody on it; then my class; of either the nearest first, whom there is most to learn from. Those not ahead over the lap come last: they may be quicker in a corner. `byS`: ahead by. */
+export async function othersBeside(mine: Slot): Promise<{ post: LapPost; byS: number }[]> {
+  const { post } = mine, { id } = post.track, by = (l: LapPost): number => { const d = post.lapTimeS - l.lapTimeS; return d > 0 && isLevel(d, lapLevel(l, post)) ? 0 : d }
+  if (!id) return []
   const [board, friends] = await Promise.all([api.leaderboard(id).catch(() => []), friendLaps(id).catch(() => [])]), rank = (p: LapPost): number => (friends.some((f) => f.id === p.id) ? 0 : 2) + (p.vehicleClass === post.vehicleClass ? 0 : 1)
-  const one = [...friends, ...board.map((e) => e.post)].filter((p) => !p.mine && by(p) > 0 && !isLevel(by(p), lapLevel(p, post)) && fits(mine, fromPost(p)) === null).sort((a, b) => rank(a) - rank(b) || by(a) - by(b))[0]
-  return one ? { post: one, byS: by(one) } : null
+  return [...friends, ...board.map((e) => e.post)].filter((p) => !p.mine && fits(mine, fromPost(p)) === null).map((p) => ({ post: p, byS: by(p) }))
+    .sort((a, b) => Number(b.byS > 0) - Number(a.byS > 0) || rank(a.post) - rank(b.post) || Math.abs(post.lapTimeS - a.post.lapTimeS) - Math.abs(post.lapTimeS - b.post.lapTimeS))
 }
+/** The first of them that is truly ahead. */
+export const aheadOf = async (mine: Slot): Promise<{ post: LapPost; byS: number } | null> => (await othersBeside(mine)).find((x) => x.byS > 0) ?? null
 /** A sample driver's lap, or the demo's. */
 export const sampleLap = (x: Slot): boolean => isSample(x.post) || !!x.post.demo || (x.key.startsWith('open-') && !!app.get().demo)

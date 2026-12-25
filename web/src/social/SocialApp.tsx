@@ -1,6 +1,6 @@
 // The social pages' root (WEB-98): the hash decides which one; under Analyse it renders nothing.
 
-import { render } from 'preact'
+import { Fragment, render } from 'preact'
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { Feed } from './Feed'
 import { api } from './api'
@@ -65,11 +65,15 @@ let landing: MutationObserver | undefined, landed: ReturnType<typeof setTimeout>
 function land(): void {
   landing?.disconnect()
   clearTimeout(landed)   // it holds the page left
-  const find = () => [...document.querySelectorAll<HTMLElement>('main.soc h1')].find((h) => h.checkVisibility()), at = location.hash, from = document.activeElement, old = find()
+  // Whether one is in sight is asked only when there is another heading than before: each asking lays the page out, and a page coming in is written to a hundred times (SRV-45).
+  let all: HTMLElement[] = []
+  const heads = () => [...document.querySelectorAll<HTMLElement>('main.soc h1')], find = () => (all = heads()).find((h) => h.checkVisibility()), at = location.hash, from = document.activeElement, old = find()
   let ours: Element | null = null
   const seek = (): void => {
     const now = document.activeElement
     if (location.hash !== at || (now && now !== document.body && now !== from && now !== ours)) return void landing?.disconnect()
+    const is = heads()
+    if (ours && is.length === all.length && is.every((h, i) => h === all[i])) return
     const h = find()
     if (!h || h === old || h === now) return      // still watched: a page may draw its head again with its data
     if (!h.hasAttribute('tabindex')) h.tabIndex = -1
@@ -83,6 +87,9 @@ function land(): void {
 
 function SocialApp() {
   const [hash, set] = useState(location.hash)
+  /** Pulled down at its top (touch.ts): the page is made anew, and asks again. */
+  const [turn, more] = useState(0)
+  useEffect(() => { const on = () => more((n) => n + 1); addEventListener('pacer:again', on); return () => removeEventListener('pacer:again', on) }, [])
   // Before the page's own effects: an address it gives itself as it opens (Watch, by replaceState) is not another page (WEB-135).
   useLayoutEffect(() => {
     const on = () => {
@@ -111,7 +118,7 @@ function SocialApp() {
   }, [hash])
   const p = page(parseRoute(hash))
   const { page: on } = parseRoute(hash), at = on === 'explore' && hash.endsWith('?drivers') ? 'explore?drivers' : on
-  return p && <main class="soc" onClick={onLapLink}>{at in EXPLORE ? <Segmented look="tabs" class="soc-tabs" label="Explore" value={at} options={TABS} /> : null}{p}</main>
+  return p && <main class="soc" onClick={onLapLink}>{at in EXPLORE ? <Segmented look="tabs" class="soc-tabs" label="Explore" value={at} options={TABS} /> : null}<Fragment key={turn}>{p}</Fragment></main>
 }
 
 /** Before the navigation asks for the page: what Home's first screen will want, in one go. */

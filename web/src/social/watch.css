@@ -4,7 +4,7 @@
 .w-item { position: absolute; left: 0; right: 0; height: 100%; overflow: hidden; scroll-snap-align: start; scroll-snap-stop: always; contain: strict; }
 .w-top { position: absolute; z-index: 4; left: 0; right: 0; top: 0; display: flex; align-items: center; height: calc(52px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 4px 0 var(--s4); pointer-events: none; } .w-top > * { pointer-events: auto; } .w-gap { flex: 1; }
 .w-top > .k-icon-btn { color: #fff; } .w-top > .k-icon-btn:first-child { margin-left: -12px; } .w-top .k-icon { filter: drop-shadow(0 1px 3px #000a); }
-.w-tabs { display: flex; gap: 24px; } .w-tabs button { position: relative; min-height: 44px; padding: 0; border: 0; border-radius: 4px; background: none; color: #ffffffc2; font-size: 17px; font-weight: 700; text-shadow: 0 1px 4px #000a; } .w-tabs button[aria-pressed=true] { color: #fff; }
+.w-tabs { display: flex; gap: 24px; } .w-tabs button { position: relative; min-height: 44px; padding: 0; border: 0; border-radius: 4px; background: none; color: #ffffffe6; font-size: 17px; font-weight: 700; text-shadow: 0 1px 4px #000a; } .w-tabs button[aria-pressed=true] { color: #fff; }
 .w-tabs button[aria-pressed=true]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 5px; height: 3px; background: var(--flame); transform: skewX(-12deg); }
 .w-fast { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: #0b0b0db3; color: #fff; font-size: 14px; font-weight: 700; }
 .w-step { display: none; }

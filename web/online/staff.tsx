@@ -1,8 +1,10 @@
-// #/staff (SRV-14): what was reported, what it is by now, and what is done about it. To everybody who is not staff there is no such page: the server says so.
-import { useState } from 'preact/hooks'
-import type { Outcome, StaffPage, StaffReport } from '../../server/src/staff'
+// #/staff (SRV-14): what was reported, what it is by now, and what is done about it; and how the server is (SRV-44). To everybody who is not staff there is no such page: the server says so.
+import type { ComponentChildren } from 'preact'
+import { useEffect, useState } from 'preact/hooks'
+import type { Health, Outcome, StaffPage, StaffReport } from '../../server/src/staff'
 import { Avatar } from '../src/kit/Avatar'
 import { Empty, Segmented, Skeleton } from '../src/kit/controls'
+import { Icon } from '../src/kit/Icon'
 import { LapTime } from '../src/kit/marks'
 import { openSheet } from '../src/kit/Sheet'
 import { ago, when } from '../src/kit/time'
@@ -16,11 +18,13 @@ import { ask } from './wire'
 
 const KIND = { driver: 'Driver', lap: 'Lap', comment: 'Comment', club: 'Club', challenge: 'Challenge' } as const
 const DONE: Record<Outcome, string> = { nothing: 'Nothing wrong', hide: 'Hidden', ban: 'Account shut' }
+const Tabs = ({ at }: { at: 'open' | 'settled' | 'health' }) => <Segmented look="tabs" label="What staff look after" value={at} options={[{ value: 'open', label: 'Open', href: '#/staff' }, { value: 'settled', label: 'Settled', href: '#/staff?settled' }, { value: 'health', label: 'Server', href: '#/staff?health' }]} />
 const read = (cursor: string | null, settled: boolean) => ask<StaffPage>('more/staff/reports', [cursor, settled])
 const since = (at: number): string => { const a = ago(at); return a === 'now' ? 'just now' : /^\d+ (min|h|d)$/.test(a) ? `${a} ago` : a }
 
 export default function Staff({ q }: PageProps) {
   const settled = q === 'settled'
+  if (q === 'health') return <Server />
   return <List key={String(settled)} settled={settled} />
 }
 function List({ settled }: { settled: boolean }) {
@@ -29,7 +33,7 @@ function List({ settled }: { settled: boolean }) {
   const head = (
     <>
       <div class="k-top"><Heading title="Reports" /></div>
-      <Segmented look="tabs" label="Which reports" value={settled ? 'settled' : 'open'} options={[{ value: 'open', label: 'Open', href: '#/staff' }, { value: 'settled', label: 'Settled', href: '#/staff?settled' }]} />
+      <Tabs at={settled ? 'settled' : 'open'} />
     </>
   )
   if (page.error) return <div class="stf">{head}<Failed line={page.error} retry={page.retry} /></div>
@@ -106,3 +110,42 @@ async function sure(r: StaffReport): Promise<boolean> {
   ))
   return yes
 }
+
+const size = (b: number): string => (b >= 1e12 ? `${(b / 1e12).toFixed(2)} TB` : b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB`)
+const FILES: Record<string, string> = { 'video/mp4': 'Videos', 'image/jpeg': 'Pictures', 'application/json': 'Telemetry' }
+const At = ({ ms }: { ms: number }) => <span title={when(ms)}>{since(ms)}</span>
+/** How the server is (server/src/health.ts): first what needs looking at, then the figures. Read again by itself every half a minute. */
+function Server() {
+  const page = useAsync(() => ask<Health>('more/staff/health', []), [], 'still'), h = page.data
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) void ask<Health>('more/staff/health', []).then((x) => page.set(() => x), () => {}) }, 30_000); return () => clearInterval(t) }, [])
+  if (page.code === 'not-found') return <NotHere title="This page isn't here" label="Back to Home" href="#/" />
+  const head = <><div class="k-top"><Heading title="Server" /></div><Tabs at="health" /></>
+  if (page.error) return <div class="stf">{head}<Failed line={page.error} retry={page.retry} /></div>
+  if (!h) return <div class="stf" aria-busy="true">{head}<Skeleton h={64} /><Skeleton h={180} /></div>
+  const { films, storage, sweep, cron } = h, all = storage?.files.reduce((n, f) => n + f.bytes, 0) ?? 0
+  return (
+    <div class="stf">
+      {head}
+      {h.says.some((s) => s.bad) ? null : <p class="stf-well"><Icon name="check" fill size={24} />All is well</p>}
+      {h.says.length ? <ul class="stf-says" aria-label="What needs looking at">{h.says.map((s) => <li key={s.line} class={s.bad ? 'bad' : ''}>{s.bad ? <span class="stf-dot" aria-label="Look at this" /> : null}<span>{s.line}{s.since ? <> · {since(s.since)}</> : null}</span></li>)}</ul> : null}
+      <Facts title="Errors, 24 hours" none="None" rows={h.errors.map((e) => [e.what, `${e.kind} · ${since(e.last)}`, String(e.n)])} />
+      <Facts title="Slower than a second, 24 hours" none="None" rows={h.slow.map((e) => [e.what, `slowest ${(e.worst / 1000).toFixed(1)} s · ${since(e.last)}`, String(e.n)])} />
+      <Facts title="Storage" rows={[
+        ['Database', `of ${size(h.database.most)} at most`, size(h.database.bytes)],
+        ...(storage?.files.map((f): Row => [FILES[f.type] ?? 'Sound', plural(f.n, 'file'), size(f.bytes)]) ?? []),
+        ...(storage ? [['All files', `${plural(storage.drivers, 'driver')}, ${plural(storage.laps, 'lap')} · counted ${since(storage.at)}`, size(all)] as Row] : []),
+      ]} />
+      <Facts title="Videos on their way" rows={[['Being made or sent', films.oldest ? `the oldest since ${when(films.oldest)}` : 'by the pages of who shares them', String(films.making)], ['To be deleted', 'by the next clean-up', String(films.going)],
+        ['Told to go, unwatched', films.small || films.cover ? [films.small ? `small after ${films.small} days` : '', films.cover ? `cover alone after ${films.cover} days` : ''].filter(Boolean).join(', ') : 'not set: every video is kept', String(films.told)]]} />
+      <Facts title="Upkeep" rows={[
+        ['Clean-up', cron ? <>took {cron.ms} ms</> : 'every quarter of an hour', cron ? <At ms={cron.at} /> : 'never'],
+        ['Backup', h.restored ? `put back ${since(h.restored.at)}, as it was ${when(h.restored.of)}` : '', h.backup ? <At ms={h.backup} /> : 'never'],
+        ['Look for lost files', sweep ? `${plural(sweep.looked, 'file')} looked at, ${sweep.lost} missing, ${sweep.stray} without a lap deleted, ${sweep.young} kept for a month` : 'once a day', sweep?.at ? <At ms={sweep.at} /> : sweep ? 'under way' : 'never'],
+      ]} />
+    </div>
+  )
+}
+type Row = [name: string, more: ComponentChildren, value: ComponentChildren]
+const Facts = (p: { title: string; rows: Row[]; none?: string }) => (
+  <section class="stf-facts"><h2>{p.title}</h2>{p.rows.length ? <dl>{p.rows.map(([name, more, value]) => <div key={name}><dt>{name}<span>{more}</span></dt><dd class="tnum">{value}</dd></div>)}</dl> : <p class="k-meta">{p.none}</p>}</section>
+)

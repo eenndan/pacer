@@ -85,7 +85,7 @@ export default function Activity() {
         {groups.length ? null : <p class="ac-none k-meta">Nothing here yet</p>}
         {near.length && !next ? <section class="ac-near" aria-labelledby="ac-near"><h2 class="k-head" id="ac-near">Drivers to follow <span class="k-chip tag">Sample</span></h2><People people={near} /></section> : null}
         {next ? <button type="button" class="k-btn ac-more" onClick={() => void more(next)}>Show more</button> : null}
-      </> : all ? <Empty icon="bell" title="Nothing yet" line="Share a lap, and what others make of it shows here." action={{ label: 'Find drivers', href: '#/explore' }} />
+      </> : all ? <Empty icon="bell" title="Nothing yet" line="Post a lap, and what others make of it shows here." action={{ label: 'Find drivers', href: '#/explore' }} />
         : error ? null : <div aria-busy="true" aria-label="Loading">{[0, 1, 2, 3, 4].map((i) => <div key={i} class="ac-wait"><Skeleton w={44} h={44} radius={22} /><div><Skeleton w="70%" h={14} /><Skeleton w="35%" h={12} /></div></div>)}</div>}
     </div>
   )
@@ -105,7 +105,7 @@ function One(props: { row: Row; now: number; made: boolean; fresh: boolean; lap?
         <span class={`ac-badge ${look.tone}`} aria-hidden="true"><Icon name={look.icon} size={11} fill /></span>
       </a>
       <a class="ac-what" href={hrefFor(row)}>
-        <span><b>{look.own ? 'You' : i.who.name}</b>{who.length === 2 ? <> and <b>{who[1]!.name}</b></> : two ? <> and <b>{who.length - 1} others</b></> : null}{row.kind === 'rival' ? '' : ' '}{look.text(row)}</span>
+        <span><b>{look.own || (row.kind === 'day' && i.text === 'over') ? 'You' : i.who.name}</b>{who.length === 2 ? <> and <b>{who[1]!.name}</b></> : two ? <> and <b>{who.length - 1} others</b></> : null}{row.kind === 'rival' ? '' : ' '}{look.text(row)}</span>
         <time dateTime={new Date(row.at).toISOString()} title={when(row.at)}>{ago(row.at, props.now)}{props.made ? ' · Sample' : ''}</time>
       </a>
       {row.kind === 'follow' ? <button type="button" class={`k-btn small ${props.followed ? '' : 'ac-strong'}`} aria-pressed={props.followed} aria-label={`Follow ${i.who.name}`} onClick={press}>{props.followed ? 'Following' : 'Follow'}</button>

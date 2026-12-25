@@ -62,7 +62,7 @@ function clause(asides: Aside[], failed: Set<Recording>): string {
   const by = new Map<string, string[]>()
   for (const [rec, codes] of asides) {
     const names = rec.chapters.map((c) => c.name)
-    const w = codes && /\.(vbo|csv)$/i.test(names[0]!) ? 'no laps in it' : codes ? lib.WHY_SHORT[new Set(codes).size > 1 ? 'unreadable' : codes[0]!] : failed.has(rec) ? "couldn't be opened" : 'another recording — open it separately'
+    const w = codes && /\.(vbo|csv|gpx)$/i.test(names[0]!) ? 'no laps in it' : codes ? lib.WHY_SHORT[new Set(codes).size > 1 ? 'unreadable' : codes[0]!] : failed.has(rec) ? "couldn't be opened" : 'another recording — open it separately'
     by.set(w, [...(by.get(w) ?? []), names.length > 1 ? label(names) : names[0]!])
   }
   return [...by].map(([w, names]) => `${lib.shown(names)} (${w})`).join('; ')

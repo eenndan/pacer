@@ -3,12 +3,12 @@
 // WEB-102: and as its telemetry in full, from the same columns, with the g-meter's two channels.
 
 import { OWN_G } from '../analysis/loggerG'
-import { openMsOf } from '../analysis/open'
+import { driftOf, openMsOf } from '../analysis/open'
 import { interp } from '../analysis/lag'
 import { type LapLine, lapLine } from '../analysis/mapLine'
 import type { Lap, Session } from '../contracts'
 import type { LapTelemetry, LapTrace } from './contracts'
-import { TELEMETRY_N, alongLap, makeTrace } from './maths'
+import { TELEMETRY_N, alongLap, atFraction, makeTrace } from './maths'
 
 function lineOfLap(s: Session, lap: Lap): LapLine {
   const l = lapLine(s, lap)
@@ -18,10 +18,10 @@ function lineOfLap(s: Session, lap: Lap): LapLine {
   return { dist: cut(s.dist), t: cut(s.t).map((v) => v - s.t[lap.startIdx]!), speed: cut(s.speed), x: cut(s.x), y: cut(s.y) }
 }
 
-/** WEB-285: a lap of another logger says so wherever it goes. SRV-34: and any lap how far its time is known. */
+/** WEB-285: a lap of another logger says so wherever it goes. SRV-34: and any lap how far its time is known. SRV-40: and how far its places had drifted. */
 function from<T extends LapTrace>(s: Session, lap: Lap, l: T | null): T | null {
-  const openMs = l ? openMsOf(s, lap) : 0
-  return l && (s.raw.logger || openMs) ? { ...l, ...(s.raw.logger ? { logger: true } : {}), ...(openMs ? { openMs } : {}) } : l
+  const openMs = l ? openMsOf(s, lap) : 0, drift = l && driftOf(s, lap, (part) => atFraction(l.t, part))
+  return l && (s.raw.logger || openMs || drift) ? { ...l, ...(s.raw.logger ? { logger: true } : {}), ...(openMs ? { openMs } : {}), ...(drift ? { drift } : {}) } : l
 }
 export const traceOfLap = (s: Session, lap: Lap): LapTrace | null => from(s, lap, makeTrace(lineOfLap(s, lap), lap.timeS))
 

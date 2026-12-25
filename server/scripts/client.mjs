@@ -37,6 +37,13 @@ export async function asNobody(who, arg) {
   if (odd.length) console.log(`     ${odd.join(' ')}`)
   return { odd, of: all.length }
 }
+/** The clean-up (src/cron.ts), and its end, however busy the machine is: it says so last of all. */
+export async function cron() {
+  const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, from = Date.now()
+  await fetch(`${BASE}/__scheduled?cron=*`)
+  const ended = async () => (await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: `SELECT 1 FROM upkeep WHERE k = 'cron' AND at >= ${from}` }) })).json()).result[0].results.rows.length > 0
+  for (let i = 0; i < 300 && !(await ended()); i++) await new Promise((r) => setTimeout(r, 200))
+}
 let bad = 0
 export const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 export const done = () => process.exit(bad ? 1 : 0)

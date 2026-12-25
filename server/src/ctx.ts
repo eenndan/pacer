@@ -1,7 +1,7 @@
 // What a request has: who asks, when, and the way to the database. Passed on, never kept in a module: an isolate answers many at once.
 import { SocialError, type User } from '../../web/src/social/contracts'
-import { told } from './log'
-import { Sql } from './sql'
+import { kindOf, told } from './log'
+import { Sql, sql } from './sql'
 
 export interface Env {
   DB: D1Database
@@ -20,6 +20,9 @@ export interface Env {
   /** Which wording that is: with another one everybody is asked again as they sign in. */
   TEXTS_VERSION?: string
   LEAST_AGE?: string
+  /** Days without a view after which only the small film stays, or only the cover; not set: never (domains/laps/films.ts). */
+  FILMS_SMALL_AFTER?: string
+  FILMS_COVER_AFTER?: string
 }
 export interface Me { id: string; user: User; /** Staff may see reports and hide things. */ staff: boolean }
 
@@ -44,7 +47,16 @@ export class Ctx {
   /** All or nothing, in this order: whatever belongs together goes through here. Answers with the rows changed by each. */
   async batch(qs: readonly Sql[]): Promise<number[]> { return qs.length ? (await this.env.DB.batch(qs.map(this.at))).map((r, i) => this.took(qs[i]!, r).meta.changes) : [] }
   /** After the answer is out. What fails there is logged. */
-  later(p: Promise<unknown>): void { this.exec.waitUntil(p.catch((e) => console.error(JSON.stringify({ at: 'later', ...told(e) })))) }
+  later(p: Promise<unknown>): void { this.exec.waitUntil(p.catch((e) => this.failed('later', e))) }
+  /** Counted for staff, by the hour (health.ts). `what`: a name of ours (log.ts `nameOf`). Where that itself fails there is the log. */
+  count(kind: 'error' | 'slow', what: string, ms = 0): void {
+    this.exec.waitUntil(this.run(sql`INSERT INTO health (hour, kind, what, n, worst, last_at) VALUES (${Math.floor(this.now / 36e5)}, ${kind}, ${what}, 1, ${Math.round(ms)}, ${this.now}) ON CONFLICT DO UPDATE SET n = n + 1, worst = MAX(worst, excluded.worst), last_at = excluded.last_at`).catch(() => {}))
+  }
+  /** Into the log, and counted. */
+  failed(at: string, e: unknown, more: Record<string, string> = {}): void {
+    console.error(JSON.stringify({ at, ...more, ...told(e) }))
+    this.count('error', `${kindOf(e)} | ${more.step ? `${at}: ${more.step}` : at}`)
+  }
 }
 export const need = (c: Ctx): Me => { if (!c.me) throw new SocialError('signed-out', 'Sign in first.'); return c.me }
 export const lost = (what = 'That'): SocialError => new SocialError('not-found', `${what} isn't here any more.`)

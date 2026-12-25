@@ -43,7 +43,7 @@ async function friendOf(c: Ctx, a: SharedLap['author']): Promise<User> {
 }
 /** The circuit it was driven on, by its shape; else a new one, under a name nobody has. */
 async function trackFor(c: Ctx, t: SharedLap['track']): Promise<{ id: string; add?: Sql }> {
-  const key = plain(t.name), near = await c.all<TrackRow>(sql`SELECT * FROM tracks t WHERE length_m > ${t.lengthM * 0.97} AND length_m < ${t.lengthM * 1.031} AND ${seesTrack(c)} ORDER BY name_key = ${key} DESC, ABS(length_m - ${t.lengthM}) LIMIT 200`), is = trackLike<Track>({ ...t }, near.map(trackOf))
+  const key = plain(t.name), near = await c.all<TrackRow>(sql`SELECT * FROM tracks t WHERE length_m > ${t.lengthM * 0.88} AND length_m < ${t.lengthM * 1.12} AND ${seesTrack(c)} ORDER BY name_key = ${key} DESC, ABS(length_m - ${t.lengthM}) LIMIT 200`), is = trackLike<Track>({ ...t }, near.map(trackOf))
   if (is) return { id: is.id }
   const name = /^My track( \d+)?$/.test(t.name) ? 'Unnamed track' : t.name, some: string[] = []
   free(name, TRACK_NAME_MAX, ' ', (n) => some.push(n) < 100)   // the names it may have, in their order

@@ -8,11 +8,11 @@
 import { BRAKE_MATCH_LEAD_M, brakeOnsetRows } from '../analysis/brakePoints'
 import { type LapChannels, cornerWindows, lapChannels, projectOnLap, sessionTheta } from '../analysis/channels'
 import { type Alignment, type CornerAnalysis, type LapArrays, type Trace, analyzeCorners, lapCornerStats } from '../analysis/corners'
-import type { LapTrace, Track } from '../social/contracts'
+import type { LapTelemetry, LapTrace, Track } from '../social/contracts'
 import { interp } from '../analysis/lag'
 import { fractionAt } from '../social/maths'
-import { lineOf, matchTo, resampled, traceOf, turned, warpBetween } from './align'
-import { asksOf, beyond, roughOf } from './level'
+import { driftless, lineOf, matchTo, resampled, strayM, traceOf, turned, warpBetween } from './align'
+import { asksOf, beyond, roughLess, roughOf } from './level'
 import { releaseM, slowingOf } from './release'
 import { speedInPlace } from './steady'
 import { BRAKE_M, type CompareAnswer, type CompareAsk, type CornerCard, type Part, type Span, type Spans, type Third, type Through, levelOf } from './types'
@@ -82,40 +82,65 @@ const nameOf = (corners: readonly number[], k: number): string => {
 }
 
 /** The corners, the line they are on in metres, and where each lap is on it: null, at the same fraction. */
-interface Frame { total: number; list: CornerAnalysis['list']; on: Alignment[]; real: boolean[]; /** Two places a corner that cut it in three, metres of each lap. */ cuts: (number[] | null)[] }
+interface Frame { total: number; list: CornerAnalysis['list']; on: Alignment[]; real: boolean[]; /** Two places a corner that cut it in three, metres of each lap. */ cuts: (number[] | null)[]; /** The laps as they were laid: with the drift of GPS, or without it. */ laps: LapTelemetry[] }
 /** A corner in three, of equal length on the line. */
 const cutsOf = (list: CornerAnalysis['list']) => list.flatMap((c) => [1, 2].map((k) => c.enter + (k * (c.exit - c.enter)) / 3))
 
 function frameOf({ laps, ref, outline }: CompareAsk): Frame | null {
-  const first = laps[ref]!, traces = laps.map(traceOf), own = traces[ref]!, m = own.d[own.d.length - 1]!
+  const first = laps[ref]!, less = laps.map(driftless), drifted = less.some((l, i) => l !== laps[i])
   // The track's outline, unless it goes round the other way than the reference: its corners would be named backwards.
   const line = outline.length > 7 && !turned(lineOf(first), outline) ? lineOfOutline(outline) : null, ca = line && cornersOn(line)
   if (line && ca) {
+    // SRV-40: without the drift of GPS a lap is laid where it lies nearer the line so: worked out of few laps of a very poor GPS, the drift is itself off by metres.
+    const put = laps.map((l, i) => { const o = less[i]!; return o !== l && strayM(line, traceOf(o)) < strayM(line, traceOf(l)) ? o : l }), traces = put.map(traceOf), m = traces[ref]!.d.at(-1)!
     const edges = ca.list.flatMap((c) => [c.enter, c.exit]), cuts: Frame['cuts'] = traces.map(() => null), at = cutsOf(ca.list), on = traces.map((t, i) => matchTo(line, t, edges, { at, put: (v) => { cuts[i] = v } }))
-    if (on.every((w) => w)) return { total: ca.totalRef, list: ca.list, on, real: on.map(() => true), cuts }
+    if (on.every((w) => w)) return { laps: put, total: ca.totalRef, list: ca.list, on, real: on.map(() => true), cuts }
     // Not all of them lie on it: its corners, where the reference has them, and the others on the reference's own line.
     const list = ca.list.map((c) => { const [enter, apex, exit] = projectOnLap([c.enter, c.apex, c.exit], ca.totalRef, m, on[ref]!); return { ...c, enter: enter!, apex: apex!, exit: exit! } })
-    const by = onRef(list)
+    const by = onRef(together(), list)
     // Two that do not lie on one another either are paired by distance, each corner at the track's own fraction of both: the same
     // figures whichever of them is the reference.
-    return laps.length > 2 || by.real.every((r) => r) ? by : { total: ca.totalRef, list: ca.list, on: laps.map(() => null), real: laps.map((_, i) => i === ref), cuts: laps.map(() => null) }
+    return laps.length > 2 || by.real.every((r) => r) ? by : { laps, total: ca.totalRef, list: ca.list, on: laps.map(() => null), real: laps.map((_, i) => i === ref), cuts: laps.map(() => null) }
   }
-  const mine = cornersOn(own)
-  return mine && onRef(mine.list)
+  const put = together(), mine = cornersOn(traceOf(put[ref]!))
+  return mine && onRef(put, mine.list)
 
-  function onRef(list: CornerAnalysis['list']): Frame {
-    const edges = list.flatMap((c) => [c.enter, c.exit]), same: Alignment = [Float64Array.of(0, m), Float64Array.of(0, m)]
-    const at = cutsOf(list), cuts: Frame['cuts'] = traces.map((_, i) => (i === ref ? at : null)), on = traces.map((t, i) => (i === ref ? same : matchTo(own, t, edges, { at, put: (v) => { cuts[i] = v } })))
-    return { total: m, list, on, real: on.map((w) => !!w), cuts }
+  /** With no line but their own, all of them without the drift, or none: whichever lies nearer together. */
+  function together(): LapTelemetry[] {
+    const apart = (v: readonly LapTelemetry[]) => { const on = traceOf(v[ref]!); return v.reduce((a, l, i) => a + (i === ref ? 0 : strayM(on, traceOf(l))), 0) }
+    return drifted && laps.length > 1 && apart(less) < apart(laps) ? less : laps
   }
+  function onRef(put: LapTelemetry[], list: CornerAnalysis['list']): Frame {
+    const traces = put.map(traceOf), own = traces[ref]!, m = own.d.at(-1)!, edges = list.flatMap((c) => [c.enter, c.exit]), same: Alignment = [Float64Array.of(0, m), Float64Array.of(0, m)]
+    const at = cutsOf(list), cuts: Frame['cuts'] = traces.map((_, i) => (i === ref ? at : null)), on = traces.map((t, i) => (i === ref ? same : matchTo(own, t, edges, { at, put: (v) => { cuts[i] = v } })))
+    return { laps: put, total: m, list, on, real: on.map((w) => !!w), cuts }
+  }
+}
+
+/** SRV-51: each lap laid where its film has the place (filmPlace.ts). The laps begin and end where they were timed: up to the first corner, and from the last one on,
+ *  what the films say of the line itself comes in by and by, as with the drift. */
+function byFilm(f: Frame | null, { film, ref }: CompareAsk): Frame | null {
+  const own = f?.on[ref], first = f?.laps[ref]
+  if (!f || !film || !own || !first) return f
+  const n = first.t.length, line = interp(Array.from({ length: n }, (_, k) => (k / (n - 1)) * first.lengthM), own[1], own[0]), from = f.list[0]!.enter, to = f.total - f.list[f.list.length - 1]!.exit
+  const moved = f.on.map((w, i): Alignment => {
+    const by = film[i], end = f.laps[i]!.lengthM
+    if (!w || !by || by.length !== n || i === ref) return w
+    const at = interp(line, w[0], w[1])
+    // No place comes before the one before it, nor after the end.
+    for (let k = 1; k < n - 1; k++) at[k] = Math.max(at[k - 1]!, Math.min(end, at[k]! + (by[k]! / 100) * Math.min(1, line[k]! / (from || 1), (f.total - line[k]!) / (to || 1))))
+    return [line, at]
+  })
+  const cuts = f.cuts.map((c, i) => { const [w, m] = [f.on[i], moved[i]], at = cutsOf(f.list); return c && w && m && m !== w ? c.map((x, k) => x + interp([at[k]!], m[0], m[1])[0]! - interp([at[k]!], w[0], w[1])[0]!) : c })
+  return { ...f, on: moved, cuts }
 }
 
 const FAR_M = 120
 export function compareMany(q: CompareAsk): CompareAnswer {
   // The clock and the holes are read from what the receiver wrote; every speed that is shown is put where the kart had it (WEB-354).
-  const { ref } = q, wrote = q.laps, laps = wrote.map(speedInPlace), f = frameOf(q), first = laps[ref]!, n = first.t.length, none = (): Spans => ({ brake: [], coast: [], holes: [] })
+  const { ref } = q, wrote = q.laps, f = byFilm(frameOf(q), q), laps = (f?.laps ?? wrote).map(speedInPlace), first = laps[ref]!, n = first.t.length, none = (): Spans => ({ brake: [], coast: [], holes: [] })
   const of = laps.map((l): LapArrays => ({ d: traceOf(l).d, v: Float64Array.from(l.speed), elapsed: Float64Array.from(l.t) }))
-  const aligned = laps.map((l, i) => resampled(l, warpBetween(n, i === ref ? null : f?.on[ref] ?? null, first.lengthM, f?.on[i] ?? null, l.lengthM), i === ref || !!f?.real[i], first.lengthM))
+  const aligned = laps.map((l, i) => resampled(l, warpBetween(n, i === ref ? null : f?.on[ref] ?? null, first.lengthM, f?.on[i] ?? null, l.lengthM), i === ref || !!f?.real[i], first.lengthM)).map((a, i) => ({ ...a, ...(laps[i]!.drift || !wrote[i]!.drift ? {} : { driftless: true as const }), ...(i !== ref && q.film?.[i]?.length === n && f?.on[i] && f.on[ref] ? { filmed: true as const } : {}) }))
   /** From a place on a lap to that on the reference. */
   const back = (i: number, [a, b]: readonly [number, number]): Span => [fractionAt(aligned[i]!.warp, a), fractionAt(aligned[i]!.warp, b)]
   const spans = wrote.map((l, i): Spans => ({ ...none(), holes: holesOf(l).map((h) => back(i, h)) }))
@@ -168,8 +193,12 @@ export function compareMany(q: CompareAsk): CompareAnswer {
     const [u, w] = Array.from(interp([a, b], of[i]!.d, of[i]!.elapsed), (t) => Math.round(1000 * t) - from) as [number, number]
     return [u, w - u, ms[i]![2 * k + 1]! - w]
   }
+  // SRV-40: between two places, neither of them the line. What the line is off by lies in the first and the last part, as the laps begin and end where they were timed.
+  const known = !!q.one && aligned.every((a) => a.driftless)
+  // SRV-51: and laid by the films, all that the lap time itself is off by.
+  const placed = aligned.some((a) => a.filmed)
   const cids = f.list.map((c) => c.cid), edges = [0, ...places[ref]!.flatMap((p) => [p.enter / first.lengthM, p.exit / first.lengthM]), 1]
-  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => Math.round(by[i]! * levelOf(k % 2 ? passes[k >> 1]![i]!.min : undefined, rough[i]!))) }))
+  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => { const min = k % 2 ? passes[k >> 1]![i]!.min : undefined, is = Math.round(by[i]! * levelOf(min, rough[i]!)); return known && k && k < 2 * f.list.length ? Math.min(is, levelOf(min, roughLess(wrote[i]!))) : placed && (!k || k === 2 * f.list.length) ? Math.max(is, Math.round(1000 * asks[i]!)) : is }) }))
   const corners = f.list.map((c, k): CornerCard => ({ n: c.cid, left: c.direction > 0, turnDeg: c.turnDeg, enter: edges[2 * k + 1]!, apex: places[ref]![k]!.apex / first.lengthM, exit: edges[2 * k + 2]!, part: 2 * k + 1, laps: passes[k]!, thirds: ids.map((i) => inside(i, k)) }))
   ids.forEach((i) => {
     const c = channels.get(i), last = laps[i]!.t.length - 1

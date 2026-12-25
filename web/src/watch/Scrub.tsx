@@ -35,7 +35,7 @@ export function Scrub(props: { tick: Ticker; lap: LapTrace; rival: Rival; corner
       <div class="w-line"><i ref={fill} /></div>
       {corners.map((c) => <i key={c.n} class="w-tick" style={{ left: `${100 * c.apex}%` }} />)}
       {props.pins.map((f, i) => <i key={i} class="w-pin" style={{ left: `${100 * f}%` }} />)}
-      <div class="w-run"><i ref={thumb}><b /><span ref={bubble} class="w-bubble" /></i></div>
+      <div class="w-run"><i ref={thumb}><b class="w-knob" /><span ref={bubble} class="w-bubble" /></i></div>
       <input ref={range} type="range" min={0} max={1000} step={1} aria-label="Position on the lap" onInput={(e) => props.onSeek(Number(e.currentTarget.value) / 1000)}
         onPointerDown={() => hold(true)} onPointerUp={() => hold(false)} onPointerCancel={() => hold(false)} onBlur={() => hold(false)} />
     </div>

@@ -12,6 +12,7 @@ import { lapClicked, refHint } from './keys'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
 import type { Lap, Session } from '../contracts'
+import { ownTime } from '../analysis/ownLaps'
 import './lapTable.css'
 import { about, gapTo, kmh, lapTime, U } from './format'
 import { useLapCols } from './lapColumns'
@@ -19,14 +20,16 @@ import { lapRows, pickedRef, setRef, store, useStore } from './store'
 import { LazyLapPlus } from './lazySlots'
 
 // Why a valid lap is not clean, in a word (the row) and a sentence (its hover) — WEB-30.
-type Why = NonNullable<Lap['excludedBy']>
-const WORD: Record<Why | 'found', string> = { found: 'found', dropout: 'dropout', 'off-line': 'off line', 'missing-chapter': 'chapter gap' }
-const WHY: Record<Why | 'found', string> = {
+type Why = NonNullable<Lap['excludedBy']> | 'found' | 'drifted'
+const WORD: Record<Why, string> = { found: 'found', drifted: 'GPS drift', dropout: 'dropout', 'off-line': 'off line', 'missing-chapter': 'chapter gap' }
+const WHY: Record<Why, string> = {
+  drifted: 'GPS drifted in this lap: you drove the same road as in the others, but its time is in doubt, so it is kept out of the bests',
   found: 'GPS missed a pass of the start line here and ran two laps into one: this one is found again by the estimate, and kept out of the bests',
   dropout: 'GPS dropped out in this lap, so its time is in doubt: kept out of the bests',
   'off-line': 'You, or GPS, left the line your other laps drive, so its time is in doubt: kept out of the bests',
   'missing-chapter': 'This lap was timed across a missing chapter: kept out of the bests',
 }
+const BY = { film: 'Timed from the film', drift: 'The film was not sure here: estimated from GPS without its drift', gps: 'The film was not sure here: measured by GPS' }
 /** The three dots, and the columns' sliders. */
 const Dots = () => <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="18.500" cy="12" r="1.8" /></svg>
 const failed = (e: unknown): void => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) }
@@ -41,14 +44,16 @@ export function LapTable(props: { session: Session }) {
   useStore((x) => x.lapOrder)   // WEB-161: the table's sort (LapPlus.tsx)
   useStore((x) => x.sectorsRev)   // WEB-55: the S columns come and go with the lines
   // SRV-35: estimated times, and nothing beside them that goes by the measured ones
-  const est = s.estimate, why = (l: Lap) => l.excludedBy ?? (est ? 'found' : 'dropout')
+  const est = s.estimate, why = (l: Lap): Why => (s.drifted?.includes(l.n) ? 'drifted' : l.excludedBy) ?? (est ? 'found' : 'dropout')
+  const bestDp = s.laps.find((l) => l.n === summary.fastestN)?.dp
   const asked = useLapCols(), cols = est ? { dist: false, entry: false, sectors: false } : asked, S = cols.sectors ? s.stats?.lapS : undefined
   // WEB-90: a slow lap's culprit cue ("▼ C5", LapTable._cue); WEB-96: its hovers, its click and the
   // finder footer are LapNotes.tsx's, and WEB-161's sort, Δbest bars, hovers and left-out laps LapPlus.tsx's: lazy chunks that
   // set them on this table's cells
   const slow = est ? undefined : s.stats?.slow, notes = new Map(slow?.notes.map((n) => [n[0], n]))
   const sCols = S ? Array.from({ length: S.cols }, (_, i) => i) : []
-  const wide = (est ? 3 : 5) + sCols.length + +cols.dist + +cols.entry
+  const own = !est && !!s.raw.logger?.own?.laps.length   // SRV-41: the logger's own timer had laps too
+  const wide = (est ? 3 : 5) + +own + sCols.length + +cols.dist + +cols.entry
   const body = useRef<HTMLTableSectionElement>(null)
   const boxRef = useRef<HTMLElement>(null)
 
@@ -101,6 +106,7 @@ export function LapTable(props: { session: Session }) {
             <th scope="col" data-col="0">Lap</th>
             <th scope="col" data-col="1">Time</th>
             <th scope="col" data-col="2">To best</th>
+            {own ? <th scope="col" key="own" title="What the logger's own timer made of this lap, at its own line. Bests, gaps and Compare go by Pacer's times">Logger's</th> : null}
             {sCols.map((i) => <th scope="col" class="s" key={`s${i}`} data-col={3 + i}>S{i + 1}</th>)}
             {cols.dist ? <th scope="col" key="dist" data-col="100">Dist {U.dist}</th> : null}
             {cols.entry ? <th scope="col" key="entry" data-col="101">Entry</th> : null}
@@ -113,10 +119,10 @@ export function LapTable(props: { session: Session }) {
           {lapRows(store.get()).map((l) => {
             const fastest = l.n === summary.fastestN, d = quick === null || fastest || !l.valid ? '—' : gapTo(l.timeS, quick)
             const level = !fastest && l.clean && d === '0.000', cue = notes.get(l.n)?.[1], sel = l.n === selected
-            const cls = [sel && 'sel', !l.valid && 'invalid', fastest && 'fastest', l.valid && !l.clean && 'out']
+            const cls = [sel && 'sel', sel && !!said(l) && 'has-why', !l.valid && 'invalid', fastest && 'fastest', l.valid && !l.clean && 'out']
               .filter(Boolean)
               .join(' ')
-            const time = about(lapTime(l.timeS), est, '~'), dot = time.indexOf('.'), words = sel ? said(l) : null
+            const time = about(lapTime(l.timeS), l.dp ?? est, l.by && l.by !== 'drift' ? '' : '~'), dot = time.indexOf('.'), words = sel ? said(l) : null
             const i = s.laps.indexOf(l), edges = s.lapEdges
             return [
               <tr
@@ -140,6 +146,7 @@ export function LapTable(props: { session: Session }) {
                   {sure && quick !== null && (fastest || level) ? <span class="star"><span>★<b> {fastest ? 'Best' : 'Level'}</b></span></span> : null}
                   {cue ? <span class="mark cue">{cue}</span> : null}
                   {l.valid && !l.clean ? <span class="mark" title={WHY[why(l)]}>{WORD[why(l)]}</span> : null}
+                  {l.by ? <span class={`mark by-${l.by}`} title={BY[l.by]}>{l.by === 'film' ? 'film' : 'GPS'}</span> : null}
                   {l.valid && !est ? (
                     // The selected lap against itself is refused (the desktop's enter_pair).
                     <button type="button" class="vs" aria-pressed={l.n === ref} disabled={sel && l.n !== ref}
@@ -154,7 +161,8 @@ export function LapTable(props: { session: Session }) {
                 <td class="num time" data-k="time">
                   <span class="t">{dot < 0 ? time : <>{time.slice(0, dot)}<small>{time.slice(dot)}</small></>}</span>
                 </td>
-                <td class="num gap">{l.valid ? about(d, est) : 'invalid'}</td>
+                <td class="num gap">{l.valid ? about(d, l.dp && bestDp && l.dp > bestDp ? bestDp : l.dp ?? est) : 'invalid'}</td>
+                {own ? <td key="own" class="num plain">{ownTime(s, l) ?? '—'}</td> : null}
                 {sCols.map((k) => {
                   const t = S!.byN[l.n]?.[k] ?? '', best = t.endsWith('★')
                   return <td key={`s${k}`} class={best ? 'num s sbest' : 'num s'} data-k={`s${k}`}>{t ? <span>{t}</span> : null}</td>

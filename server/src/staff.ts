@@ -7,3 +7,23 @@ export interface AsNow { gone?: true; closed?: true; /** Out of sight, by staff.
 /** Everything said about one thing, as one: `key` names it in `decide` and `undo`; the rest is the latest report's. */
 export interface StaffReport extends Report { key: string; aboutId: string; times: number; reasons: string[]; now: AsNow; /** Who reported it last. */ by?: string; doneAt?: number; outcome?: Outcome; doneBy?: string }
 export interface StaffPage { items: StaffReport[]; next: string | null }
+
+/** How the server itself is (health.ts). No name and no id is in it. */
+export interface Health {
+  at: number
+  /** What needs looking at, the worst first; none: all is well. `since`: from when on. */
+  says: { bad: boolean; line: string; since?: number }[]
+  cron: { at: number; ms: number; failed: string[] } | null
+  backup: number | null
+  restored: { at: number; /** When what was put back had been saved. */ of: number } | null
+  /** Of the last 24 hours, the most often first. `hour`: in this hour and the last. */
+  errors: { kind: string; what: string; n: number; hour: number; last: number }[]
+  slow: { what: string; n: number; hour: number; worst: number; last: number }[]
+  storage: { at: number; files: { type: string; n: number; bytes: number }[]; laps: number; drivers: number } | null
+  /** Bytes, and the most there may be. */
+  database: { bytes: number; most: number }
+  films: { /** Being made or sent by somebody's page. */ making: number; oldest: number | null; /** Files let go of, whose bytes go next. */ going: number; goingSince: number | null; /** After how many days without a view a film is made small, or put away; null: never. */ small: number | null; cover: number | null; /** Whose driver was told. */ told: number }
+  sweep: Swept | null
+}
+/** One look through all files (sweep.ts). `at`: when it was through; until then `after` is how far it is. */
+export interface Swept { begun: number; at?: number; after: string; looked: number; /** Files nobody has a row for: taken away, and those too young for it. */ stray: number; strayBytes: number; young: number; /** Rows whose file is not there. */ lost: number; /** Too many of either at one place to be believed: left as they are. */ held: number }

@@ -11,6 +11,7 @@ import { interp } from '../analysis/lag'
 import type { LapTelemetry, LapTrace, Track } from '../social/contracts'
 import { warped } from '../social/maths'
 import { apart } from '../social/sameTrack'
+export { driftless } from '../social/sameTrack'
 import type { Aligned } from './types'
 
 export const traceOf = (l: LapTrace): Trace => {
@@ -52,7 +53,7 @@ const step = ({ xx, xy, yy, ox, oy }: Sums): [number, number] => { const det = x
  *  count wide places for less, or to fit the lengths between the corners, as was done before, lets the driver's line move the GPS. As it is a plain
  *  sum, the line's own faults move two laps alike. The GPS drifts within a lap too: near one place the lap may be moved a little otherwise.
  *  null: it stays too far off to be the same way round the same track. */
-function laidOn(line: Trace, lap: Trace): ((at: number) => [number, number]) | null {
+function laidOn(line: Trace, lap: Trace): { shift: (at: number) => [number, number]; /** How far it still lies from the line, m. */ leftM: number } | null {
   const n = lap.d.length, m = line.d.length, reach = Math.ceil(REACH * m), [lx, ly] = headings(line), [hx, hy] = headings(lap)
   let tx = mean(line.x) - mean(lap.x), ty = mean(line.y) - mean(lap.y), sides: { at: number; nx: number; ny: number; side: number }[] = [], off = 0
   for (let round = 0; round < ROUNDS; round++) {
@@ -78,7 +79,7 @@ function laidOn(line: Trace, lap: Trace): ((at: number) => [number, number]) | n
     if (Math.hypot(mx, my) < 0.005) break
   }
   if (sides.length < MATCHED * (n / STRIDE) || Math.sqrt(off / sides.length) > NEAR_M) return null
-  return (at) => {
+  return { leftM: Math.sqrt(off / sides.length), shift: (at) => {
     const s: Sums = { xx: LOCAL_HOLD, xy: 0, yy: LOCAL_HOLD, ox: 0, oy: 0 }
     for (const r of sides) {
       const w = Math.exp(-(((r.at - at) / LOCAL_M) ** 2) / 2)
@@ -86,8 +87,10 @@ function laidOn(line: Trace, lap: Trace): ((at: number) => [number, number]) | n
     }
     const [dx, dy] = step(s)
     return [tx + dx, ty + dy]
-  }
+  } }
 }
+/** How well a lap lies on a line, m; Infinity: it does not. */
+export const strayM = (line: Trace, lap: Trace): number => laidOn(line, lap)?.leftM ?? Infinity
 
 const EVERY_M = 30
 /** The places and more between them: a wide corner is put right soon after it, however far the next one is. */
@@ -124,7 +127,7 @@ function crossings(places: readonly number[], line: Trace, lap: Trace, shift: (a
 export function matchTo(line: Trace, lap: Trace, edges: readonly number[], more?: { at: readonly number[]; put: (on: number[]) => void }): Alignment {
   const total = line.d[line.d.length - 1]!, end = lap.d[lap.d.length - 1]!
   if (!edges.length || !(total > 0) || !(end > 0)) return null
-  const places = denser(edges, total), shift = laidOn(line, lap)
+  const places = denser(edges, total), { shift } = laidOn(line, lap) ?? {}
   if (!shift) return null
   const at = crossings(places, line, lap, shift), a = [0], b = [0], fits = (p: number, q: number) => q >= SLOPE_MIN * p && q <= SLOPE_MAX * p
   if (at.filter(Number.isFinite).length < MATCHED * places.length) return null

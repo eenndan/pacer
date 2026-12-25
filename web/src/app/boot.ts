@@ -1,18 +1,18 @@
-// The lazy entry of the session view (WEB-PLAN §3.1). While the scan runs, the ack screen of
+// The lazy entry of the session view (WEB-PLAN §3.1): the scan and what comes of it. What shows it is View.tsx, a chunk of its own asked for at once
+// (SRV-38), so that the scan does not wait for it to come over the line. While the scan runs, the ack screen of
 // index.html stays up (it is already painted and costs no script), driven by `store.scan`;
 // when a session arrives — `onSessionReady`, called by the scan wiring (WEB-18), or at once
 // under `?fixture` — Preact takes over #app and the fastest lap is selected.
 
-import { h, render } from 'preact'
+import { render } from 'preact'
 import type { ChapterFile, Session } from '../contracts'
 import { hideAck, setProgress } from '../ack'
 import { mark } from '../perf'
 import type { ScanRequest, ScanWorkerMessage } from '../worker/scan.worker'
-import { App, type AppProps } from './App'
 import { store } from './store'
-import { ChartView, MapView } from './Views'
-import { LazyExport, LazyVideo, loadExport, loadMapLine, loadSectors, loadVideo } from './lazySlots'
+import { loadExport, loadMapLine, loadSectors, loadVideo } from './slotChunks'
 import { homeOf, listSessions, refsOf, storedSectors } from '../store/sessions'
+import { bind } from '../analysis/beside'
 import { cachedFor, keep, type BootOptions } from '../store/keep'
 import { claim, forget } from '../friends/awaited'
 // The bundled worker's URL (an ES module, vite.config's worker.format): spawned below and
@@ -23,20 +23,22 @@ let root: HTMLElement | null = null
 let mounted = false
 let unwatchScan: (() => void) | null = null
 
-/** The session view's four slots; video and export are lazy chunks (lazySlots.tsx). */
-export const slots: AppProps = {
-  mapSlot: h(MapView, {}),
-  chartSlot: h(ChartView, {}),
-  videoSlot: h(LazyVideo, {}),
-  exportSlot: h(LazyExport, {}),
-}
+type View = typeof import('./View')
+let view: View | null = null, coming: Promise<View> | null = null
+const loadView = (): Promise<View> => (coming ??= import('./View').then((m) => (view = m), (e) => { coming = null; throw e }))
+void loadView().catch(() => {})   // boot() asks again, and says so if that fails too
+/** Once the view is there; at once where it is. In the order they were asked. */
+const there = (fn: () => void): void => { if (view) fn(); else void loadView().then(fn).catch(console.error) }
 
 /** Fetches the video and export chunks (idle prefetch from main.ts; again at session ready). */
 export function prefetchPanels(): void {
-  void loadVideo().catch(() => {})
-  void loadExport().catch(() => {})
-  void loadSectors().catch(() => {})
-  void loadMapLine().catch(() => {})   // WEB-59: the map line's colouring (registers on load)
+  // After the view, whose style sheet theirs go by.
+  there(() => {
+    void loadVideo().catch(() => {})
+    void loadExport().catch(() => {})
+    void loadSectors().catch(() => {})
+    void loadMapLine().catch(() => {})   // WEB-59: the map line's colouring (registers on load)
+  })
   // WEB-98: the navigation and the hash routes, on load. WEB-100: index.html hid the drop screen for a social
   // address; without this chunk nobody else brings it back.
   void import('../social/nav').catch(() => {
@@ -51,14 +53,14 @@ export function prefetchPanels(): void {
 }
 
 function mount(): void {
-  if (mounted || !root) return
+  if (mounted || !root || !view) return
   mounted = true
   unwatchScan?.()
   root.textContent = '' // drop the static drop/ack markup; Preact owns #app from here
-  render(h(App, slots), root)
+  view.show(root)
 }
 
-/** A session has arrived: show it and select the fastest lap. */
+/** A session has arrived, and the view is there: show it and select the fastest lap. */
 export function onSessionReady(session: Session): void {
   store.set({ session, selectedLapN: session.summary.fastestN, scan: null, error: null })
   hideAck()
@@ -102,6 +104,9 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       store.set({ scan: { done: m.done, total: m.total } })
       return
     }
+    there(() => { if (worker === w) take(m) })
+  }
+  const take = (m: Exclude<ScanWorkerMessage, { type: 'progress' }>): void => {
     if (m.type === 'late') {
       // WEB-36: the g-meter, after the session is shown: onto the SAME Session object (a new one
       // would rebuild the player and the views), then `late` bumped for the panels that read it.
@@ -129,6 +134,9 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       // WEB-210: a recording this browser did not have opens on its debrief. Asked before it is kept. The demo does so from its button, not from an address.
       const had = demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : listSessions().then((all) => !!homeOf(all, m.session.key, refsOf(chapters)))
       onSessionReady(m.session)
+      // SRV-41: a video that came with another logger's file is that file's film.
+      const films = m.session.raw.logger ? files.filter((f) => !TABLE.test(f.name)) : []
+      if (films.length) void loadFilm().then((x) => x.bring(m.session, films)).catch(lostFilm)
       // WEB-288: one read for a friend's lap goes to it, and lands on no page of its own before.
       void Promise.all([import('./Debrief'), had, toFriend(m.session, !!demo)]).then(([d, is, friend]) => { d.place(m.session); if (friend === true) return; if (!is) d.land(m.session); if (friend) friend() }).catch((e) => console.warn('[debrief]', e))
       // WEB-54: lines this recording was given before (its Recent record): drawn, then timed.
@@ -166,6 +174,13 @@ function toFriend(s: Session, demo = false): ReturnType<typeof claim> {
   return claim(s).catch((e) => { console.warn('[friend]', e); return false })
 }
 
+/** Another logger's file, by its name (demux/logger.ts isLogger). */
+const TABLE = /\.(vbo|csv|gpx)$/i
+const loadFilm = () => import('./filmBeside')
+const lostFilm = (e: unknown): void => { console.error(e); store.set({ error: "The video didn't load beside the laps — reload the page and add it again." }) }
+/** What was changed on the open recording, kept as an opening keeps it. */
+export const keepNow = (s: Session): void => keep(s, bootOpts)
+
 let bootOpts: BootOptions = {}
 let bootedOnce = false
 
@@ -181,13 +196,16 @@ export function say(line: string): void {
 /** WEB-41: a drop on an open session — the old view torn down (its player revokes its URLs), the
  *  store cleared, the new recording scanned as a first drop would be. */
 export async function reboot(files: ChapterFile[], opts = bootOpts): Promise<void> {
+  // SRV-41: a video without telemetry of its own, dropped on laps that have none, is their film.
+  const open = store.get().session
+  if (open?.raw.logger && !open.raw.logger.film && files.length && !files.some((f) => TABLE.test(f.name)) && await loadFilm().then((m) => m.takes(open, files), () => false)) return
   worker?.terminate()
   worker = null
   if (root && mounted) render(null, root)
   mounted = false
   store.set({ session: null, selectedLapN: null, scan: null, error: null, video: undefined,
     otherRecordings: undefined, aside: undefined, plain: undefined, pb: null, demo: false })
-  if (root) mount() // the view's own scanning state: the ack markup is gone
+  there(mount) // the view's own scanning state: the ack markup is gone
   await boot(files, root!, opts)
 }
 
@@ -198,13 +216,15 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
   store.set({ files })
   const fixture = window.__fixtureSession
   if (fixture) {
+    await loadView()
     onSessionReady(fixture)
     return
   }
   // A reopen from the Recent list whose files are unchanged: the stored Session, at once.
   const cached = await cachedFor(opts)
   if (cached) {
-    store.set({ video: cached.video, otherRecordings: cached.otherRecordings })
+    await loadView()
+    store.set({ files: bind(files, cached.session), video: cached.video, otherRecordings: cached.otherRecordings })
     onSessionReady(cached.session)
     void toFriend(cached.session).then((friend) => { if (typeof friend === 'function') friend() })
     keep(cached.session, opts)
@@ -215,7 +235,10 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
     if (s.scan) setProgress(s.scan.done, s.scan.total)
   })
   startScan(files)
+  await shown()
 }
+/** Without the view there is nothing to scan for: main.ts says so. */
+const shown = (): Promise<unknown> => loadView().catch((e) => { worker?.terminate(); worker = null; throw e })
 
 /** The demo (WEB-22): its packed telemetry, fetched at the click, through the real scan worker. */
 export async function bootDemo(el: HTMLElement, data: Promise<ArrayBuffer>): Promise<void> {
@@ -224,10 +247,10 @@ export async function bootDemo(el: HTMLElement, data: Promise<ArrayBuffer>): Pro
   bootOpts = {}
   store.set({ files: [], demo: true })
   startScan([], await data)
+  await shown()
 }
 
 /** Shows the view without a session (its own scanning state, and any error line). */
 export function showView(): void {
-  hideAck()
-  mount()
+  there(() => { hideAck(); mount() })
 }

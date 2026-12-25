@@ -60,7 +60,7 @@ const logbook = () => import('./Logbook'), friends = () => import('../friends/Sh
 /** The recording that is open, if all of it is: one chapter alone is not the recording in the list (WEB-172). */
 const openOne = (all: SessionRecord[]): string => {
   const { session: s, files } = store.get(), r = s && files[0] ? homeOf(all, s.key, refsOf(files)) : undefined
-  return r?.chapters.length === files.length ? r.id : ''
+  return r?.chapters.length === refsOf(files).length ? r.id : ''
 }
 
 /** Opens it as the drop screen's Recent list does; over an open session as a drop does. */

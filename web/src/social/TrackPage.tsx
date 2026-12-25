@@ -23,6 +23,7 @@ import { Media } from '../kit/Media'
 import { TEXT } from '../kit/textSize'
 import { FONT, colours } from '../kit/theme'
 import { api } from './api'
+import type { DayNear } from '../community/types'
 import { BestOfEveryone } from './BestOf'
 import { CONDITIONS, type ClassRecord, type LapPost, type Regular, type Track, type TrackPage as Page, type User, type VehicleClass } from './contracts'
 import { refreshFeed } from './kept'
@@ -35,7 +36,7 @@ import { type BoardFilters, type BoardTab, PERIODS, boardQuery, readBoard, write
 import { Canvas, Failed, Heading, LapList, Later, day, failed, plural, useAsync } from './ui'
 
 export { TracksTab }
-const analyses = () => import('../analyses/List')
+const analyses = () => import('../analyses/List'), aDay = () => import('../days/Line')
 
 /** One row of choices for the leaderboard and the corners: a class, then what the laps must be. */
 function Filters(props: { f: BoardFilters; cls: VehicleClass | 'all' | null; classes: VehicleClass[]; all: boolean; go: (patch: BoardFilters) => void }) {
@@ -56,11 +57,11 @@ function Leaderboard(props: { track: Track; f: BoardFilters; cls: VehicleClass |
   if (rows.error) return <Failed line={rows.error} retry={rows.retry} />
   if (!rows.data) return <div aria-busy="true" aria-label="Loading the leaderboard"><Skeleton h={210} radius={18} />{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={44} radius={12} class="bd-skel" />)}</div>
   if (!rows.data.length) return f.cond || f.when ? <Empty art={outlineArt(track)} title="No lap like that here" action={{ label: 'Show all laps', onClick: props.clear }} />
-    : <Empty art={outlineArt(track)} title="The podium is empty" line="A public lap takes the first place." action={{ label: 'Share a lap', onClick: shareALap }} />
+    : <Empty art={outlineArt(track)} title="The podium is empty" line="A public lap takes the first place." action={{ label: 'Post a lap', onClick: shareALap }} />
   return (
     <>
       <Board rows={rows.data} me={me} label={`Leaderboard, ${cls === 'all' ? 'all classes' : cls}`} />
-      {rows.data.some((r) => r.post.author.id === me?.id) ? null : <p class="tp-join"><button type="button" class="k-btn" onClick={shareALap}>Share a lap here</button></p>}
+      {rows.data.some((r) => r.post.author.id === me?.id) ? null : <p class="tp-join"><button type="button" class="k-btn" onClick={shareALap}>Post a lap here</button></p>}
     </>
   )
 }
@@ -152,7 +153,7 @@ function Holder(props: { r: ClassRecord; post: LapPost; mine: LapPost | null }) 
           <RankChip rank="record">{r.vehicleClass} record</RankChip>
           <LapTime s={post.lapTimeS} size="l" />
           <span class="tp-holder-row"><a href={to.user(post.author.handle)}><Avatar user={post.author} size={28} /><span><b>{own ? 'You' : post.author.name}</b><small>Held {held(post.createdAt)}</small></span></a>
-            {own ? null : <a class="k-btn small" href={compareHref(mine?.id ?? post.id, mine ? post.id : null)}><Icon name="square-split-horizontal" size={18} />Compare</a>}</span>
+            {own ? null : <a class="k-btn small" href={compareHref(mine?.id ?? post.id, mine ? post.id : null)}><Icon name="square-split-horizontal" two size={18} />Compare</a>}</span>
         </span>
       </Media>
     </section>
@@ -168,15 +169,15 @@ function Newest(props: { id: string; go: () => void }) {
   )
 }
 
-interface Loaded { page: Page; me: User | null; mine: VehicleClass | null; regulars: Regular[]; records: ClassRecord[]; held: Map<string, LapPost>; own: LapPost[] }
+interface Loaded { page: Page; me: User | null; mine: VehicleClass | null; regulars: Regular[]; records: ClassRecord[]; held: Map<string, LapPost>; own: LapPost[]; day: DayNear | null }
 const TABS: { value: BoardTab | 'board'; label: string }[] = [{ value: 'board', label: 'Leaderboard' }, { value: 'corners', label: 'Corners' }, { value: 'laps', label: 'Laps' }, { value: 'about', label: 'About' }]
 
 export default function TrackView(props: { id: string; q?: string }) {
   const { id } = props, f = readBoard(props.q)
   const t = useAsync(async (): Promise<Loaded> => {
-    const [page, me, mine, regulars, book] = await Promise.all([api.track(id), api.me(), api.myLaps(id, { ranked: true, limit: 1 }), api.regulars(id), api.recordBook(id)])
+    const [page, me, mine, regulars, book, day] = await Promise.all([api.track(id), api.me(), api.myLaps(id, { ranked: true, limit: 1 }), api.regulars(id), api.recordBook(id), import('../community/api/days').then((m) => m.dayNear({ track: id })).catch(() => null)])
     const records = book[0]?.classes ?? []
-    return { held: await lapsOf(records.map((r) => r.lap.id)), own: mine, page, me, mine: mine.find(ranked)?.vehicleClass ?? null, regulars, records }
+    return { held: await lapsOf(records.map((r) => r.lap.id)), own: mine, day, page, me, mine: mine.find(ranked)?.vehicleClass ?? null, regulars, records }
   }, [id])
   const [corner, open] = useState<number | null>(f.c ?? null)
   const wide = useWide()
@@ -203,6 +204,7 @@ export default function TrackView(props: { id: string; q?: string }) {
       </header>
       {wide && top ? <Holder key={top.id} r={holds!} post={top} mine={t.data.own.find((p) => p.vehicleClass === cls) ?? null} /> : null}
       </div>
+      {t.data.day ? <Later quiet load={aDay} with={{ track: id, first: t.data.day }} /> : null}
       <Segmented look="tabs" label="Parts of the page" class="tp-tabs" value={tab} options={TABS} onChange={(v) => { open(null); go({ tab: v === 'board' ? undefined : v, c: undefined }) }} />
       {tab === 'board' ? (
         <div class={wide ? 'tp-two' : 'tp-one'}><div class="tp-main">
@@ -215,10 +217,10 @@ export default function TrackView(props: { id: string; q?: string }) {
           <Kings trackId={id} line={line} me={me} at={corner} onAt={pick} filters={{ vehicleClass: cls, conditions: f.cond, since: boardQuery(f, Date.now()).since }} />
           <BestOfEveryone track={track} cls={cls} chosen me={me} onCorners={() => {}} />
         </>
-      ) : <Empty icon="crown" title="No corners to hold here yet" action={{ label: 'Share a lap', onClick: shareALap }} />) : tab === 'laps' ? (
+      ) : <Empty icon="crown" title="No corners to hold here yet" action={{ label: 'Post a lap', onClick: shareALap }} />) : tab === 'laps' ? (
         <>
           <Later quiet load={analyses} with={{ trackId: id, title: 'Comparisons' }} />
-          <LapList grid by load={(c) => api.trackLaps(id, c)} empty={<Empty art={outlineArt(track)} title="No laps here yet" action={{ label: 'Share a lap', onClick: shareALap }} />} />
+          <LapList grid by load={(c) => api.trackLaps(id, c)} empty={<Empty art={outlineArt(track)} title="No laps here yet" action={{ label: 'Post a lap', onClick: shareALap }} />} />
         </>
       ) : (
         <div class="tp-about">

@@ -19,8 +19,9 @@ import { type CrossRef, crossPlace, crossRef, deltaToRef, deltaToRefShown, gapNe
 import type { LapDelta } from '../analysis/delta'
 import { interpAt } from '../analysis/lag'
 import type { ChapterFile, Lap, Session } from '../contracts'
+import { bind, covers, filmless } from '../analysis/beside'
 import { reacquire } from '../store/recent'
-import { type ChapterRef, hasHandles, listSessions, loadCached, nameOf, type SessionRecord, storedSectors } from '../store/sessions'
+import { type ChapterRef, hasHandles, listSessions, loadCached, nameOf, refsOf, type SessionRecord, storedSectors } from '../store/sessions'
 import type { ScanRequest, ScanWorkerMessage, SectorsWorkerMessage } from '../worker/scan.worker'
 import scanWorkerUrl from '../worker/scan.worker?worker&url'
 import { coreUrl } from './boot'
@@ -228,7 +229,7 @@ async function picture(g: Got): Promise<ChapterFile[] | null> {
   }
   try {
     const files = await reacquire(g.rec)
-    if (fits(files, g.chapters)) return (g.files = files)
+    if (fits(files, g.chapters)) return (g.files = bind(files, g.x.ref))
     say(`${first} has changed since it was read, so it can't be played beside this one. Press Compare again to choose it.`)
   } catch {
     say(`Can't read ${first}. Press Compare again to choose it.`)
@@ -240,7 +241,7 @@ const fits = (files: ChapterFile[], want: ChapterRef[]): boolean =>
   files.length === want.length && files.every((f, i) => f.name === want[i]!.name && f.file.size === want[i]!.size && f.file.lastModified === want[i]!.lastModified)
 
 /** WEB-285: a recording of another logger has a file, and no film in it. */
-const filmed = (g: Got): boolean => !g.x.ref.raw.logger && !s?.raw.logger
+const filmed = (g: Got): boolean => !filmless(g.x.ref) && !!s && !filmless(s)
 async function enter(): Promise<void> {
   const g = got, at = s
   if (!g || !at || on) return
@@ -250,6 +251,7 @@ async function enter(): Promise<void> {
   if (!files || got !== g || s !== at) return
   const st = store.get(), laps = at.laps, a = laps.find((l) => l.n === st.selectedLapN && l.valid) ?? laps.find((l) => l.n === at.summary.fastestN) ?? laps.find((l) => l.valid)
   if (!a) return say(UNAVAILABLE)
+  if (!covers(at, a) || !covers(g.x.ref, g.x.adopted)) return say('The video of one of the two does not have that lap. The chart and the map compare them.')
   on = prefer = true
   bN = g.x.adopted.n // it opens on the lap every Δ is against
   tB = null
@@ -312,7 +314,7 @@ async function load(get: (my: number) => Promise<{ session: Session; chapters: C
   if (my !== token) return
   if (s !== at) return say(OVERTAKEN)
   if (typeof r === 'string') return say(r && `Reference not loaded — ${r} ${keeping()}`)
-  const ids = mine.map(({ name, file }) => ({ name, size: file.size, lastModified: file.lastModified }))
+  const ids = refsOf(mine)
   const got1 = crossRef(at, r.session, { sameFiles: sharesChapters(ids, r.chapters), keptLabel: got?.x.label ?? null, fileLabel: r.rec ? nameOf(r.rec) : r.session.name })
   if (!got1.ok) return say(`Reference not loaded — ${got1.reason}`)
   leave()
@@ -325,7 +327,7 @@ async function load(get: (my: number) => Promise<{ session: Session; chapters: C
 
 const fromFiles = (files: ChapterFile[]): Promise<void> => load(async (my) => {
   const r = await read(files, my)
-  return typeof r === 'string' ? r : { ...r, chapters: r.files.map(({ name, file }) => ({ name, size: file.size, lastModified: file.lastModified })), rec: null }
+  return typeof r === 'string' ? r : { ...r, chapters: refsOf(r.files), rec: null }
 })
 
 function use(rec: SessionRecord): void | Promise<void> {
@@ -341,7 +343,7 @@ function use(rec: SessionRecord): void | Promise<void> {
     let files: ChapterFile[]
     try { files = await reacquire(rec) } catch { return `can't read ${first}: choose it with Load reference recording….` }
     const r = await read(files, my)
-    return typeof r === 'string' ? r : { ...r, chapters: r.files.map(({ name, file }) => ({ name, size: file.size, lastModified: file.lastModified })), rec }
+    return typeof r === 'string' ? r : { ...r, chapters: refsOf(r.files), rec }
   })
 }
 
@@ -373,7 +375,7 @@ function chosen(): void {
   if (!got) return
   const want = got.chapters, found = want.map((c) => files.find((f) => fits([f], [c]))).filter((f) => !!f)
   if (found.length < want.length) return say(`That is not the recording the reference was read from: it is ${want.map((c) => c.name).join(', ')}.`)
-  got.files = found
+  got.files = bind(found, got.x.ref)
   void enter()
 }
 
@@ -446,7 +448,7 @@ export function attach(session: Session, files: ChapterFile[], paneTo: (p: Cross
   mine = files
   setPane = paneTo
   lines = lineKey(session)
-  input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: '.mp4,.MP4,video/mp4,.vbo,.csv', hidden: true, onchange: chosen })
+  input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: '.mp4,.MP4,video/mp4,.vbo,.csv,.gpx', hidden: true, onchange: chosen })
   input.setAttribute('aria-label', 'The reference recording')
   document.body.append(input)
   tick()

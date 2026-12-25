@@ -57,6 +57,8 @@ const CLIP_SHORT = 720
 const CLIP_FPS = 30
 const CLIP_BITS_PER_PIXEL = 0.145
 const CLIP_KEY_S = 1
+// SRV-44, its small version, for a phone in a list: a quarter of the bytes. Of no use without a server, so the other build has nothing of it.
+const SMALL = { long: 640, short: 360, bits: 0.13 }
 const POSTER_LONG = 640
 // WEB-128, an upright clip: every frame up to 60 a second, 0.13 bit a pixel, at most 12 Mb/s: the apps it goes to code it again.
 const VERTICAL_FPS = 60
@@ -481,24 +483,25 @@ async function overlay(job: LapJob, segs: Seg[]) {
   const first = segs[0]
   const stats = await first.vt.computePacketStats(200)
   // a clip takes every 2nd frame of a 60 fps source, every 4th of 120 (never a rate in between)
+  const small = import.meta.env.VITE_ONLINE && job.clip === 'small' ? SMALL : null
   const every = job.clip ? Math.max(1, Math.round(stats.averagePacketRate / CLIP_FPS)) : 1
   const fps = stats.averagePacketRate / every
   const srcW = await first.vt.getDisplayWidth(), srcH = await first.vt.getDisplayHeight()
   // at most 1920x1080 (or 1080x1920), aspect kept, even sizes
-  const scale = Math.min(1, (job.clip ? CLIP_LONG : MAX_LONG) / Math.max(srcW, srcH), (job.clip ? CLIP_SHORT : MAX_SHORT) / Math.min(srcW, srcH))
+  const scale = Math.min(1, (small ? small.long : job.clip ? CLIP_LONG : MAX_LONG) / Math.max(srcW, srcH), (small ? small.short : job.clip ? CLIP_SHORT : MAX_SHORT) / Math.min(srcW, srcH))
   // WEB-208: or the shape and size asked for
   const own = job.frame ? frameOf(srcW, srcH, job.frame) : null
   const W = own?.W ?? Math.round((srcW * scale) / 2) * 2, H = own?.H ?? Math.round((srcH * scale) / 2) * 2
   const pic = own ?? { x: 0, y: 0, w: W, h: H }, clear = clearOf(H, job.frame?.shape ?? 'source')
   if (job.png) return pngFrames({ W, H, clear, job, fps, from: T0, to: T1, check, progress: makeProgress })
   const telemetry = job.clip ? null : makeTelemetry(job, fps)
-  const bitrate = job.clip ? Math.round(W * H * fps * CLIP_BITS_PER_PIXEL) : own ? bitsOf(W, H, job.frame!.quality) : ASKED
+  const bitrate = job.clip ? Math.round(W * H * fps * (small ? small.bits : CLIP_BITS_PER_PIXEL)) : own ? bitsOf(W, H, job.frame!.quality) : ASKED
   let inLap = 0, start = NaN
   let poster: Promise<void> | null = null
   const sink = await openSink({ W, H, fps, bitrate, keyS: job.clip && CLIP_KEY_S, durS: T1 - T0, total: Math.max(1, Math.round((T1 - T0) * fps)), segs, to: T1, out: job.out })
   const handle = (f: VideoFrame, t: number) => {
     if (t < T0 - EPS || t >= T1 - EPS || inLap++ % every) return
-    if (job.clip && !poster) {
+    if (job.clip && !small && !poster) {
       start = t
       poster = makePoster(f)
     }

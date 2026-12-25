@@ -13,8 +13,8 @@ import { setPanels, toSteadier, usePanels } from './panels'
 import { pickedRef, store, usePlace, useStore } from './store'
 
 /** A time with its thousandths smaller. */
-export function Time({ s, to }: { s: number | null; to?: 1 | 2 | undefined }) {
-  const [a, b] = about(lapTime(s), to, '~').split('.')
+export function Time({ s, to, sure }: { s: number | null; to?: 1 | 2 | undefined; sure?: boolean }) {
+  const [a, b] = about(lapTime(s), to, sure ? '' : '~').split('.')
   return b ? <>{a}<small>.{b}</small></> : <>{a}</>
 }
 
@@ -35,14 +35,16 @@ function Fact(props: { label: string; value: string; title: string; class?: stri
   return <div class={`fact ${props.class ?? ''}`} title={props.title}><span>{props.label}</span><b>{props.value}</b></div>
 }
 
+/** SRV-56: what is compared, posted and exported goes by the measured times: with others on the page the press puts those back first, and says so. */
+const byMeasured = async (): Promise<void> => { if (store.get().view) await (await import('./Steadier')).measured() }
 type Menu = 'share' | 'gear'
 const open = (what: Menu) => (e: MouseEvent): void => {
   const from = e.currentTarget as HTMLElement
-  void import('./Menus').then((m) => m.openMenu(what, from)).catch((x) => { console.error(x); store.set({ error: "A part of this page didn't load — reload it." }) })
+  void Promise.all([import('./Menus'), what === 'share' && byMeasured()]).then(([m]) => m).then((m) => m.openMenu(what, from)).catch((x) => { console.error(x); store.set({ error: "A part of this page didn't load — reload it." }) })
 }
 
 export function Head(props: { session: Session; exportSlot: VNode; heading: { current: HTMLHeadingElement | null } }) {
-  const s = props.session, { summary: u, laps, ideal } = s, timed = u.fastestN !== null, est = s.estimate, best = laps.find((l) => l.n === u.fastestN)?.label ?? u.fastestN
+  const s = props.session, { summary: u, laps, ideal } = s, timed = u.fastestN !== null, est = s.estimate, top = laps.find((l) => l.n === u.fastestN), best = top?.label ?? u.fastestN, film = !!top?.by
   const demo = useStore((x) => !!x.demo), sel = useStore((x) => x.selectedLapN), ref = useStore(pickedRef), cross = useStore((x) => !!x.cross)
   const pair = cross ? 'Comparing' : ref !== null && ref !== sel ? `Lap ${sel} vs ${ref}` : null
   const { picker } = usePanels()
@@ -60,10 +62,10 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
       </div>
       <div class="head-best" aria-label="Session summary" role="group">
         <div class="head-line">{place}{timed ? ` · lap ${best} of ${laps.length}` : ''}</div>
-        <div class="head-time" title={timed ? `Fastest lap: lap ${best} of ${laps.length}` : undefined}>{timed ? <Time s={u.fastestS} to={est} /> : 'No timed lap'}</div>
-        <div class="head-of">
+        <div class="head-time" title={timed ? `Fastest lap: lap ${best} of ${laps.length}` : undefined}>{timed ? <Time s={u.fastestS} to={top?.dp ?? est} sure={film && top?.by !== 'drift'} /> : 'No timed lap'}</div>
+        <div class={timed && !est ? 'head-of has-debrief' : 'head-of'}>
           <span>{timed ? `Lap ${best} of ${laps.length}` : u.lapCount ? `${u.lapCount} found, none passed the checks` : 'No lap found'}</span>
-          {est || (wide && s.steady) ? <button type="button" class="chip drifted" title={est ? 'GPS drifted here: the times are estimated without the drift' : 'How far the times can be trusted here, and steadier ones'} onClick={toSteadier}>{est ? 'Steadier times' : 'GPS drifted'}</button> : null}
+          {est || (wide && s.steady) ? <button type="button" class="chip drifted" title={film ? 'The times are read off the film where it is sure' : est ? 'GPS drifted here: the times are estimated without the drift' : 'How far the times can be trusted here, and steadier ones'} onClick={toSteadier}>{film ? 'Times from the film' : est ? 'Steadier times' : 'GPS drifted'}</button> : null}
           {est ? null : <Pb />}
           {timed && !est ? <button type="button" class="chip debrief-btn" title="The session in one page: the best lap, what to work on, every lap" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon n="race" /><span>Debrief</span></button> : null}
         </div>
@@ -76,8 +78,8 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
         <Fact label="Usual lap" value={u.spreadS === null || u.fastestS === null ? '—' : about(gapTo(u.fastestS + u.spreadS, u.fastestS), est)} title={`Your middle clean lap against your best${u.sigmaS !== null && !est ? ` · σ ${seconds(u.sigmaS)}` : ''}`} />
       </div>
       <div class="head-acts">
-        {timed && !est ? <button type="button" class="act go" aria-label="Compare" aria-haspopup="dialog" aria-expanded={picker} data-cmd="Compare laps…" onMouseDown={(e) => e.preventDefault() /* Space goes on playing */} title="Put another lap beside this one (C: on and off)" onClick={() => setPanels({ picker: !picker })}><Icon n="compare" /><span>{pair ?? 'Compare'}</span></button> : null}
-        {timed && !est ? <button type="button" class="act" aria-label="Share" aria-haspopup="menu" onClick={open('share')}><Icon n="share" /><span>Share</span></button> : null}
+        {timed ? <button type="button" class="act go" aria-label="Compare" aria-haspopup="dialog" aria-expanded={picker} data-cmd="Compare laps…" onMouseDown={(e) => e.preventDefault() /* Space goes on playing */} title="Put another lap beside this one (C: on and off)" onClick={() => void byMeasured().then(() => setPanels({ picker: !picker }))}><Icon n="compare" /><span>{pair ?? 'Compare'}</span></button> : null}
+        {timed ? <button type="button" class="act" aria-label="Share" aria-haspopup="menu" onClick={open('share')}><Icon n="share" /><span>Share</span></button> : null}
         {/* No timed lap, nothing to export (WEB-41) */}
         <div class="strip-action">{timed && !est ? props.exportSlot : null}</div>
         <IconButton n="search" class="find" label="Find a command (⌘K)" keys="Meta+K" onClick={() => dispatchEvent(new Event('pacer:commands'))} />

@@ -1,7 +1,7 @@
 // Where the time goes (WEB-212), the page's first answer: the parts of the lap by what the focus lap loses there, or by what its driver usually does (WEB-333).
 // A tap is the product: both videos go to the corner and loop, and every chart and map goes with them. A chunk of its own; its rows: walk.ts.
 import { useMemo, useState } from 'preact/hooks'
-import { U, gap, kmh } from '../app/format'
+import { U, gap } from '../app/format'
 import { Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { DeltaPill } from '../kit/marks'
@@ -9,7 +9,7 @@ import { atFraction } from '../social/maths'
 import { deltaOf } from './deltaOf'
 import { nameIn, nameOf } from './names'
 import { LAPS_MOST } from './habit'
-import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, lapMs, signed } from './say'
+import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, lapMs, signed, slower } from './say'
 import { SPREAD, inRun, restOf } from './spread'
 import { type Studio, useStudio } from './store'
 import { type CompareAnswer, LEVEL_MS, partLevel } from './types'
@@ -25,7 +25,7 @@ function why(a: CompareAnswer, r: Loss, own: number, who: string, ref: string, b
   const other = back.lose.find((x) => x.part === r.part)?.reason
   if (other) return says(ref, other)
   const c = r.corner ? null : a.corners.find((x) => x.part === r.part - 1), d = c ? c.laps[0]!.exit - c.laps[own]!.exit : 0
-  return c && Math.abs(d) >= LEVEL_MS && d > 0 === r.lossMs > 0 ? says(who, `${kmh(Math.abs(d))} ${U.speed} ${d > 0 ? 'slower' : 'quicker'} out of C${c.n}`) : ''
+  return c && Math.abs(d) >= LEVEL_MS && d > 0 === r.lossMs > 0 ? says(who, `${slower(c.laps[own]!.exit, c.laps[0]!.exit)} ${U.speed} ${d > 0 ? 'slower' : 'quicker'} out of C${c.n}`) : ''
 }
 
 /** The gap through one part, as a small line. */
@@ -85,7 +85,7 @@ export default function Losses(props: { st: Studio }) {
   const place = (x: Item) => (x.run ? '' : `${x.rank}${x.tied ? '=' : ''}`), least = usual ? (corner: boolean) => { const v = usual.rows.filter((r) => !!answer.parts[r.from]!.corner === corner && !r.parts).map((r) => r.limit / 1000), [lo, hi] = [Math.min(...v), Math.max(...v)]; return !v.length ? '' : lo === hi ? `${lo.toFixed(2)} s` : `${lo.toFixed(2)} to ${hi.toFixed(2)} s` } : null
   return (
     <div class="cs-loss">
-      <div class="cs-loss-top"><h2 class="k-head">Where {you ? 'you' : driver} {usual ? 'usually ' : ''}{you ? 'lose' : 'loses'} time</h2>
+      <div class="cs-loss-top"><h2 class="k-head">{`Where ${you ? 'you' : driver} ${usual ? 'usually ' : ''}${you ? 'lose' : 'loses'} time`}</h2>
         {lose.length > 1 ? <button type="button" class="k-btn small" onClick={() => step(st, 1, 3)}><Icon name="skip-forward" size={18} />Next</button> : null}</div>
       {known ? <Segmented label="Whose losses are listed" options={[{ value: 'lap', label: 'This lap' }, { value: 'usual', label: 'Usual' }]} value={usual ? 'usual' : 'lap'} onChange={(by) => { st.chose = true; st.set({ by }) }} /> : null}
       {lose.length ? <><ol>{lose.slice(0, few).map((x) => row(x, place(x)))}</ol>{few < lose.length ? <button type="button" class="cs-more" aria-expanded={false} onClick={() => open(true)}>All {lose.length} places<Icon name="caret-down" size={16} /></button> : null}</> : <p class="k-meta cs-none">{usual ? 'Nowhere by more than GPS can tell.' : only ? (Math.abs(gapOf(answer, focus)) < lapMs(answer, 0, focus) ? 'Level in every part.' : `${SPREAD}, each part within GPS error.`) : 'Nowhere by more than GPS can tell.'}</p>}

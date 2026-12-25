@@ -2,7 +2,7 @@
 //   set(…)     what a component draws again for (laps, focus, window, part, speed …);
 //   cursor(f)  the place on the lap, which moves every frame: subscribers paint, nothing is rendered.
 import { toast } from '../kit/toast'
-import { fits } from './storeLaps'
+import { fits, ofOne, settled } from './storeLaps'
 import { useEffect, useReducer, useRef } from 'preact/hooks'
 import { reducedMotion } from '../kit/theme'
 import type { LapPost, LapTelemetry, Track } from '../social/contracts'
@@ -10,7 +10,7 @@ import { atFraction } from '../social/maths'
 import { askCompare } from './ask'
 import { WHOLE, held } from './axis'
 import type { Usually } from './mostly'
-import { type Axis, type Channel, type CompareAnswer, type CompareEngine, type Lock, MAX_LAPS, type MapShows, type Part, type Span, type View } from './types'
+import { type Axis, type Channel, type CompareAnswer, type CompareAsk, type CompareEngine, type Lock, MAX_LAPS, type MapShows, type Part, type Span, type View } from './types'
 
 /** A lap in the tray. */
 export interface Slot {
@@ -94,6 +94,7 @@ export class Studio {
     if (Object.entries(p).every(([k, v]) => this.s[k as keyof State] === v)) return
     this.s = { ...this.s, ...p }
     for (const f of [...this.heard]) f()
+    if (p.playing === false && this.late) this.laid()
   }
   /** The reader's own choice of rows and axis is kept; that of a link somebody sent is not (`set`). */
   rows(channels: Channel[]): void { if (channels.length) { this.set({ channels }); try { localStorage.setItem(CHANNELS_KEY, JSON.stringify(channels)) } catch { /* until the page is left */ } } }
@@ -105,13 +106,15 @@ export class Studio {
     const at = Math.max(-1, ...was.map((c, i) => (ALL.indexOf(c) < ALL.indexOf(ch) ? i : -1)))
     this.rows([...was.slice(0, at + 1), ch, ...was.slice(at + 1)])
   }
-  on(f: Hear): () => void { this.heard.add(f); return () => void this.heard.delete(f) }
+  on(f: Hear): () => void { this.heard.add(f); return () => { this.heard.delete(f); if (!this.heard.size) this.films?.abort() } }
   onCursor(f: Hear): () => void { this.moved.add(f); return () => void this.moved.delete(f) }
 
   // ---- the cursor ----
   /** The place shown; told by the engine as it plays. */
   moveTo(f: number): void {
+    const round = f < this.at - 0.01 && this.s.playing
     this.at = Math.min(1, Math.max(0, f))
+    if (round && this.late) this.laid()
     for (const g of this.moved) g()
   }
   /** The reader puts it there: the pictures follow. */
@@ -179,15 +182,42 @@ export class Studio {
   }
   private async ask(): Promise<void> {
     const { slots, outline } = this.s, turn = ++this.turn
+    this.films?.abort()
+    this.late = null
     if (!slots.length || slots.some((x) => !x.tele && !x.failed)) return
     try {
-      const answer = await askCompare({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline })
+      const now = await settled(slots)
+      if (turn !== this.turn) return
+      if (now) { this.set({ slots: now }); return void this.ask() }
+      const q: CompareAsk = { laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline, ...(ofOne(slots) ? { one: true } : {}) }, answer = await askCompare(q)
       if (turn !== this.turn) return
       const lost = this.wanted !== null && this.partNamed(this.wanted, answer.parts) === null
       this.set({ answer, part: this.wanted === null ? this.s.part : this.partNamed(this.wanted, answer.parts), ...(lost ? { window: WHOLE, stretch: WHOLE } : {}) })
       this.wanted = null
       if (this.s.part !== null) { const w = this.stretchOf(this.s.part), { at } = this; this.set({ window: w, stretch: w }); if (at < w[0] || at > w[1]) this.moveTo(w[0]) }
+      void this.byFilm(q, turn).catch((e) => console.warn('[films]', e))
     } catch (e) { console.warn('[compare]', e) }
+  }
+  private films: AbortController | null = null
+  private late: CompareAnswer | null = null
+  /** SRV-51: the same laps laid by their films, once these have been read. */
+  private async byFilm(q: CompareAsk, turn: number): Promise<void> {
+    const { signal } = (this.films = new AbortController())
+    if (!q.laps.some((l) => l.drift) || !this.s.slots.some((x) => x.post.media)) return
+    const { filmed } = await import('./filmed')
+    if (!(await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal))) return
+    const answer = await askCompare(q)
+    if (turn !== this.turn) return
+    this.late = answer
+    if (!this.s.playing) this.laid()
+  }
+  /** A film that plays is left alone: at its next pause, or as it goes round. */
+  private laid(): void {
+    const answer = this.late
+    if (!answer) return
+    this.late = null
+    const { ranked } = this.s
+    this.set({ answer, ...(ranked ? { ranked: { ...ranked, of: answer } } : {}) })
   }
   /** The part the address names, until there are parts: `c4`, or its place in the list. */
   wanted: string | null = null

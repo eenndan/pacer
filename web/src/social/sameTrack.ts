@@ -2,6 +2,7 @@
 // lapFile.ts's chunk, on its own so that check.mjs can hold it to every sample track.
 
 import type { LapTrace, Track } from './contracts'
+import { type Walked, walk } from './oneRoad'
 
 const POINTS = 64
 type Shape = Pick<Track, 'name' | 'lengthM' | 'outline'>
@@ -18,12 +19,40 @@ export function apart(a: Shape, b: Shape): number {
   const p = line(a), q = line(b)
   return Math.sqrt(p.reduce((t, v, i) => t + (v[0] - q[i]![0]) ** 2 + (v[1] - q[i]![1]) ** 2, 0) / POINTS)
 }
+/** SRV-40: the lap where the kart was, less the drift that came with it (LapTrace.drift). */
+export function driftless<T extends Pick<LapTrace, 'x' | 'y' | 'drift'>>(l: T): T {
+  const { drift: d } = l
+  if (!d) return l
+  const last = l.x.length - 1, m = d.length / 2 - 1, less = (v: readonly number[], c: 0 | 1) => v.map((p, i) => { const u = (i * m) / last, k = Math.min(m - 1, Math.floor(u)), a = d[2 * k + c]!; return p - (a + (u - k) * (d[2 * k + 2 + c]! - a)) / 10 })
+  return { ...l, x: less(l.x, 0), y: less(l.y, 1), drift: undefined }
+}
+
+/** SRV-55: how far the road of two laps may seem to part, m, and a metre more for each that the receiver roamed between them. Of made-up laps of one road
+ *  none was past the first, by a drift of up to 16 m, and a chicane of 14 m to the side was. `said`: the lap is said to be of this track. `one`: both are of
+ *  one recording, and there a wrong yes with a word is better than a wrong no: past it the kart was somewhere else. */
+const APART = { shape: 6, said: 9, one: 18 } as const
+export type Known = keyof typeof APART
+/** No receiver roams further, m: of the real recording's 1326 pairs none by over 11, by 16 m of drift made up none by over 18; and of that so much counts for the road. */
+const ROAM_M = 24, COUNTS_M = 17
+/** Where a lap begins is a place on the track within so many metres, and what the receiver roamed. */
+const LINE_M = 26
+/** No two laps of one road are further from each other than this in length, or at equal shares of it: 7 % and 27 m, of 1326 real pairs. */
+const near = (a: Shape, b: Shape): boolean => Math.abs(a.lengthM / b.lengthM - 1) < 0.12 && apart(a, b) < 40 + 0.01 * a.lengthM
+export const parts = (w: Walked, known: Known): boolean => w.roamM > ROAM_M || w.roadM > APART[known] + Math.min(COUNTS_M, w.roamM)
+/** The two walked together, where they are of one road from one line; null: they are not. */
+export function together(a: Shape, b: Shape, known: Known = 'shape'): Walked | null {
+  if (!near(a, b)) return null
+  const w = walk(a, b)
+  return parts(w, known) || w.lagM > LINE_M + w.roamM ? null : w
+}
 /** The track here that is the same circuit from the same line, whatever it is called: two people's "My track" are two
- *  tracks, and one circuit is one, or a friend's lap could not be held against one's own. */
+ *  tracks, and one circuit is one, or a friend's lap could not be held against one's own. Of several, the one of that name, else the nearest. */
 export function trackLike<T extends Shape>(t: Shape, all: readonly T[]): T | undefined {
-  const same = all.filter((k) => Math.abs(k.lengthM / t.lengthM - 1) < 0.03 && apart(k, t) < 10 + 0.003 * t.lengthM)
-  return same.find((k) => k.name.toLowerCase() === t.name.toLowerCase()) ?? same[0]
+  const same = all.flatMap((k) => { const w = together(k, t); return w ? [{ k, by: Math.hypot(w.leftM, w.roamM) }] : [] }).sort((p, q) => p.by - q.by)
+  return (same.find(({ k }) => k.name.toLowerCase() === t.name.toLowerCase()) ?? same[0])?.k
 }
 /** The track that has this lap's line, from the same start and the same way round, whatever it is called. */
-export const trackOfLine = (t: LapTrace, all: readonly Track[]): Track | undefined =>
-  trackLike({ name: '', lengthM: t.lengthM, outline: t.x.slice(0, -1).map((x, i) => [x, t.y[i]!]) }, all)
+export const trackOfLine = (t: LapTrace, all: readonly Track[]): Track | undefined => {
+  const { x, y } = driftless(t)
+  return trackLike({ name: '', lengthM: t.lengthM, outline: x.slice(0, -1).map((v, i) => [v, y[i]!]) }, all)
+}

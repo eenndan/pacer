@@ -30,6 +30,10 @@ export interface Aligned {
   warp: number[]
   /** False: matched by distance, not by corner. The page says so. */
   real: boolean
+  /** SRV-40: laid without the drift of GPS that came with it (align.ts driftless). */
+  driftless?: true
+  /** SRV-51: laid by the two films (filmPlace.ts), with GPS only to say where to look. */
+  filmed?: true
 }
 /** A corner, or the way between two. from, to: fractions 0..1 of the reference. */
 export interface Part { name: string; corner?: number; from: number; to: number; /** Each lap's, slot order. */ ms: number[]; /** What each lap asks for (levelOf): read by partLevel. */ level: number[] }
@@ -39,7 +43,7 @@ export interface CornerCard { n: number; left: boolean; turnDeg: number; enter: 
 export type Third = readonly [entry: number, apex: number, exit: number]
 export type Span = readonly [from: number, to: number]
 export interface Spans { brake: Span[]; coast: Span[]; /** No GPS here. */ holes: Span[] }
-export interface CompareAsk { laps: LapTelemetry[]; ref: number; outline: Track['outline'] }
+export interface CompareAsk { laps: LapTelemetry[]; ref: number; outline: Track['outline']; /** SRV-40: all of one recording: without the drift, GPS then tells more of their corners. */ one?: boolean; /** SRV-51: by lap, cm further along it than it is laid without this, at each of the reference's samples; null: no films. */ film?: (readonly number[] | null)[] }
 export interface CompareAnswer { laps: Aligned[]; parts: Part[]; corners: CornerCard[]; spans: Spans[]; /** Each lap's: how far its clock and its speed are from agreeing, 0 to 3 (steady.ts): the further, the more is level. */ unsteady: number[]; /** Under how many seconds each lap's TIME is level with another's (level.ts slotLevel). */ asks: number[] }
 
 /** `diff`: the speed difference to the reference. */

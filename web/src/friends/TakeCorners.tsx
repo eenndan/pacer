@@ -5,6 +5,7 @@ import { reader } from '../community/reader'
 import { useLive } from '../community/use'
 import { put } from '../compare/pickPut'
 import { fromPost } from '../compare/storeLaps'
+import { tryAt } from '../compare/toTry'
 import type { CompareAnswer } from '../compare/types'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
@@ -35,7 +36,7 @@ export default function TakeCorners({ pair, said }: { pair: Pair; said: KeptSaid
   const own = a.mine ? { p: a, l: cmp.laps[1]! } : { p: b, l: cmp.laps[0]! }, vs = a.mine ? { p: b, l: cmp.laps[0]! } : { p: a, l: cmp.laps[1]! }
   const one = (n: number) => {
     const k = cmp.corners.find((c) => c.n === n)!, isAt = (c: Corner): boolean => !!c.pair && c.left === k.left && [own, vs].some(({ p, l }) => { const f = c.pair!.vs === p.id ? c.pair!.apex : c.pair!.own === p.id ? c.pair!.here : null; return f !== null && f >= atFraction(l.warp, k.enter) && f <= atFraction(l.warp, k.exit) }), on = cards.find((c) => c.corners.some(isAt))
-    const add = () => { wait(true); void put({ own: fromPost(own.p), vs: fromPost(vs.p), me: own.l, it: vs.l, k, isAt }).catch((e: Error) => { const full = e.message === FULL; toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true, ...(full ? { action: { label: 'Open card', run: () => { location.hash = to.card(own.p.track.name) } } } : {}) }) }).finally(() => wait(false)) }
+    const add = () => { wait(true); void put({ own: fromPost(own.p), vs: fromPost(vs.p), me: own.l, it: vs.l, k, tip: a.mine ? tryAt(cmp, k, 1, 0) : tryAt(cmp, k, 0, 1), isAt }).catch((e: Error) => { const full = e.message === FULL; toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true, ...(full ? { action: { label: 'Open card', run: () => { location.hash = to.card(own.p.track.name) } } } : {}) }) }).finally(() => wait(false)) }
     return <span key={n}><b>C{n}</b>{on ? <a class="k-btn small" href={to.card(on.name)}><Icon name="check" size={18} />On your card</a> : <button type="button" class="k-btn small" disabled={busy} title="Corners to work on in your next session, three at most" onClick={add}><Icon name="steering-wheel" size={18} />Add to card</button>}</span>
   }
   return <div class="ft-take" role="group" aria-label="For my next session"><span class="k-meta">For my next session</span>{ns.map(one)}</div>

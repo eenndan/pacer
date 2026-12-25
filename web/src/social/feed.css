@@ -31,11 +31,11 @@
 .fd-follow::after { content: ""; position: absolute; inset: -6px 0; } .fd-follow.on { color: var(--fg-2); } .fd-follow:active { transform: scale(.96); }
 .fd-head > .k-icon-btn { margin-right: -10px; color: var(--fg-2); }
 .fd-media { position: relative; border-radius: var(--r-m); overflow: hidden; background: #0b0b0d; }
-.fd-media .k-media { height: min(700px, 100dvh - 200px); min-height: 440px; view-transition-class: lap; }
+.fd-media .k-media { height: min(700px, 100dvh - 340px); min-height: 440px; view-transition-class: lap; }
 .fd-post { min-width: 0; }
 @media (max-width: 767px) {
   .fd-post > :is(.fd-head, .fd-caption, .fd-comments, .fd-said), .fd-post > .fd-acts { margin-inline: var(--s4); }
-  .fd-media { border-radius: 0; } .fd-media .k-media { height: auto; min-height: 0; aspect-ratio: 4 / 5; max-height: calc(100dvh - 150px); }
+  .fd-media { border-radius: 0; } .fd-media .k-media { height: auto; min-height: 0; aspect-ratio: 5 / 6; max-height: calc(100dvh - 150px); }   /* what can be done with it is on the first screen (SRV-54) */
 }
 
 /* On the picture. */
@@ -43,7 +43,7 @@
 .fd-glass { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; background: #0b0b0da6; color: #fff; font-size: 12px; font-weight: 650; white-space: nowrap; }
 .fd-foot { position: absolute; left: var(--s4); right: var(--s4); bottom: var(--s3); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--s2) var(--s3); color: #fff; }
 .fd-facts { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); } .fd-facts > .k-time { text-shadow: 0 2px 16px #0009; font-size: 44px; }
-.fd-place { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 20px; color: #ffffffd9; } .fd-place b { color: #fff; font-weight: 650; }
+.fd-place { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 20px; color: #ffffffd9; } .fd-gap { font-size: 14px; line-height: 20px; color: #ffffffd9; } .fd-gap b { color: #fff; font-weight: 700; } .fd-place b { color: #fff; font-weight: 650; }
 .fd-mini { width: 84px; height: 84px; } .fd-speed { grid-column: 1 / -1; display: block; width: 100%; height: 28px; overflow: visible; }
 .fd-speed path { fill: none; stroke: #fff; stroke-opacity: .72; stroke-width: 1.75; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 
@@ -55,7 +55,7 @@
 .fd-like.pop > svg { animation: fd-pop var(--d-4) var(--spring); }
 @keyframes fd-pop { from { transform: scale(.7); } } @keyframes fd-roll { from { transform: translateY(6px); opacity: 0; } }
 .fd-compare { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px 0 12px; border-radius: 999px; background: var(--sf2); color: var(--fg); font-size: 14px; font-weight: 650; position: relative; white-space: nowrap; transition: background var(--d-2), transform var(--d-2) var(--out); }
-.fd-compare::after { content: ""; position: absolute; inset: -4px 0; } .fd-compare > svg { color: var(--rival); } .fd-compare > span { color: var(--fg-2); font-weight: 600; } .fd-compare:active { transform: scale(.97); }
+.fd-compare::after { content: ""; position: absolute; inset: -4px 0; } .fd-compare > span { color: var(--fg-2); font-weight: 600; } .fd-compare:active { transform: scale(.97); }
 .fd-save { margin-right: -10px; } .fd-save.on > svg { animation: fd-drop var(--d-3) var(--spring); } @keyframes fd-drop { from { transform: translateY(-5px); } }
 .soc .fd .fd-caption { position: relative; margin-top: 0; margin-bottom: 0; font-size: 15px; line-height: 21px; overflow-wrap: anywhere; }
 .fd-caption > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .fd-caption.open > span { display: block; } .fd-caption b { font-weight: 650; }
@@ -123,3 +123,5 @@ body.home, body.social { overscroll-behavior-y: contain; }   /* the browser's ow
 @media (min-width: 1700px) { .fd { grid-template-columns: 680px 380px; column-gap: 64px; } .fd-media .k-media { height: min(850px, 100dvh - 200px); } .fd-beat { height: 360px; } }
 @media (max-width: 767px) { .fd-media { border-radius: 0; } }
 @media (prefers-reduced-motion: reduce) { .fd-like.pop.on::after, .fd-follow.on { animation: none; } .fd-beat > img { transition: none; } }
+/* A picture that is held (touch.ts) is not the browser's to select or to save. */
+@media (pointer: coarse) { .fd-media { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } }

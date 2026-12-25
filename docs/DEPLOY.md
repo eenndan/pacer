@@ -75,7 +75,7 @@ address with one limit. Two things of our own could still spoil it: another Work
 | `server/migrations/` | applied at each start | `wrangler d1 migrations apply --remote` before the Worker that needs them; each one must also suit the Worker before it |
 | `server/src/limit.ts` | each question writes a row in D1 | something in front of it (sections 5 and 8) |
 | clips up to 100 MB in one request | no limit locally | exactly the most that Cloudflare's Free and Pro plans take in one request: larger ones would need uploads in parts |
-| cron, every quarter of an hour | by hand under `wrangler dev` | runs by itself; somebody has to see when it fails |
+| cron, every quarter of an hour | by hand under `wrangler dev` | runs by itself; `#/staff?health` says when it has stopped or a step of it failed, but somebody has to look: nothing calls anybody |
 | the page's words | "on this server", the account without mail | read all of it once as a stranger; links to the terms and the privacy text in settings (sign-in has them) |
 
 ## 4. Limits of the plan
@@ -108,8 +108,7 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
   |---|---|---|---|
   | none | 4 Mb/s, kept for good | | about $665 |
   | **bitrate** (`CLIP_BITS_PER_PIXEL` in `web/src/export/export.worker.ts`) | 0.145, 4 Mb/s at 720p30 | 3 Mb/s, or half | about $505, or $350. Looked at below |
-  | **how long an unseen clip is kept** | for good | 90 days since last seen | about $165 at the least, more by what is still watched |
-  | both | | | about $90 at the least |
+  | **how long an unseen clip is kept** | for good | see "Films nobody looks at" below | about $210 to $340 at the least, more by what is still watched |
 
   **How a lower bitrate looks** (SRV-31: 12 s of a real kart film, 4K60 made 720p30, by Chrome's own H.264 on a Mac; the figure is XPSNR, brightness):
 
@@ -121,7 +120,46 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
   same look for less: HEVC at 2 is no better (26.3), software H.264 worse (24.1), a key frame every 2 s gains 0.1, and 1024 or 960 wide is level at the same rate. So it stays at 4;
   3 would be the one to take if money decides. A lap of 47 s is 26 MB now.
 
-  These two do the most. The second has to be built: nothing records when a clip was last seen, and R2's own rules go by age alone. The lap itself would stay, with its map and figures.
+  **A film in two sizes** (SRV-44). Beside the large one goes a small one, 640x360 at 0.9 Mb/s with the same sound: about a quarter more to keep, so about $175 more a month than the table above
+  has in that year ($840 instead of $665 with nothing else set). Only a browser can make it: the page that sends a film makes it of the finished clip, frame for frame, before both go up; where
+  that fails the large one goes alone. Laps shared before have none. A phone plays the small one in lists, in Watch and in stories, and so does any screen whose line would not carry the
+  large one; a lap's own page has the large one (`web/online/fit.ts`). How it looks (12 s of a real kart film, XPSNR brightness against 720p30, small ones drawn up to it; 4 Mb/s gives 26.6 here):
+
+  | Mb/s | 0.5 | 0.7 | 0.9 | 1.2 | 1.5 |
+  |---|---|---|---|---|---|
+  | 640x360, dB | 21.4 | 22.2 | 22.6 | 23.1 | 23.4 |
+  | 854x480, dB | 21.4 | 22.0 | 22.6 | 23.2 | 23.6 |
+
+  Below 1 Mb/s more points give nothing. At 0.9 a dashboard's figures can no longer be read when it is drawn large; the kart, the line and the kerbs can.
+
+  What it does for a phone (390x844, films of 40 s, 21.3 MB and 5.6 MB; Chrome on a busy Mac against the local server, once each for Watch; MB are of films alone):
+
+  | Watch | large alone: first picture | a minute | with a small one: first picture | a minute |
+  |---|---|---|---|---|
+  | one lap | 1.5 s, 4.5 MB by then | 21.3 MB | 0.9 s, 0.2 MB by then | 5.6 MB |
+  | the next every 10 s, three films | 0.7 s, 1.4 MB | 40.2 MB | 0.8 s, 1.1 MB | 11.2 MB |
+  | the same on a line of 5 Mb/s | 2.2 s, 0.3 MB | 25.1 MB | 1.9 s, 0.2 MB | 10.5 MB |
+
+  Home, scrolled to three films in a minute: 38.7 MB, the first picture after 2.5 s and 8.1 MB; with small ones 16.7 MB, after 3.0 s and 3.7 MB (a second pair was alike for the large, and
+  met two films with the small: 9.3 MB). So on a phone a minute takes a quarter to less than a half of the bytes; the first picture comes no sooner that these few runs could tell.
+
+  **Films nobody looks at** (SRV-44, `server/src/domains/laps/films.ts`): **the owner decides; it is off.** Two settings beside the others in `wrangler.jsonc`, in days without a view, 30 at the least:
+  `FILMS_SMALL_AFTER`, after which only the small film stays, and `FILMS_COVER_AFTER`, after which only the cover does. Its driver is told in Activity and on the lap two weeks before; one
+  view by anybody, or "Keep the video", and it stays. Afterwards the lap says to its driver alone what happened, and "Make the video again" makes it from the recording, if they still have it.
+  Records, laps in a highlight, laps their driver keeps, and laps that came in with a file are never touched, nor is a lap itself. *Estimates*, 10,000 drivers after a year, films alone, if
+  nothing old is ever watched (what is watched comes on top):
+
+  | `FILMS_SMALL_AFTER` | `FILMS_COVER_AFTER` | kept | a month | and after that year |
+  |---|---|---|---|---|
+  | not set | not set | 45 TB | about $840 | $70 more every month |
+  | 90 | not set | 18 TB | about $340 | $15 more every month |
+  | 30 | not set | 12 TB | about $230 | $15 more every month |
+  | 30 | 365 | 12 TB | about $230 | stays there |
+  | not set | 90 | 11 TB | about $210 | stays there |
+
+  The fourth is the one to take if money decides: nobody loses a film they still look at, and the cost stops growing. To say so in the terms before the first driver is easier than after. When a film
+  was last seen is written once a day at most, per lap and without by whom, also while nothing is set, so the rule can start with what is known. `npm run films` in server/ proves the rules.
+
   Length saves as much as bitrate, but a clip is one lap, and half a lap is little use. What a driver may keep (`ALL_MAX` in `server/src/media.ts`, 5 GB) is the ceiling: full, $925;
   with 1 GB, about 30 laps, at most $185.
 - **D1's 10 GB would be reached**: a lap is about 5 KB of trace, about 7 KB with its indexes, news and comments (measured on 50,000 invented laps, SRV-17), so 1.2 million laps a year at 10,000 drivers is
@@ -147,8 +185,17 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 - [ ] D1 can be taken back to any minute of the last 30 days (Time Travel, Workers Paid). It overwrites the database in place: try it on the second environment first.
 - [ ] Time Travel lies in the same account. A `wrangler d1 export` on a schedule to somewhere else, encrypted, deleted after a set time.
 - [ ] **R2 has no such thing**: a clip deleted by a mistake of ours is gone. Decide on a second bucket or bucket locks, or accept it in writing.
-- [ ] After a restore the two may not match: rows of files that are gone, and files without a row. The clean-up takes the latter away for good, so stop the cron first.
-- [ ] A restore carried out once, timed, and written down, before the first real user.
+- [ ] After a restore the two may not match. A look through all files once a day puts that right (`server/src/sweep.ts`; 5,000 files a quarter of an hour, so 4.8 million take ten days):
+      a lap whose film is gone says so, and its driver can make it again; a file without a row is kept for 30 days, as long as the database can still be taken to a day on which it had one,
+      and then deleted. Where most of a stretch does not match, it is the wrong bucket or database: nothing is touched, and staff are told.
+- [ ] What saves must say so, or `#/staff?health` says that there is no copy of the data: after each export
+      `INSERT INTO upkeep (k, v, at) VALUES ('backup', '{}', unixepoch() * 1000) ON CONFLICT (k) DO UPDATE SET at = excluded.at` (`keep.mjs` does it here).
+- [ ] A restore carried out once on the second environment, timed, and written down, before the first real user.
+
+**Proved on this machine** (`npm run recover` in server/, 2026-12-25): 428 people, 4,228 laps and 156,618 rows saved in about 2 s, deleted, back in about 1 s, with every row, 87 answers and
+every film as before and everybody still signed in. The server struck down (SIGKILL) in the middle of an upload, after a deletion before its files went, at six moments of closing an account, and in the
+middle of a migration: nothing was half done, and what was left over went with the next clean-up. A copy from before a migration comes back under the newer server. This is the simulator's
+SQLite and files: it proves our order of writing and our clean-up, not Cloudflare's Time Travel, which only a second environment can.
 
 ## 8. Abuse
 

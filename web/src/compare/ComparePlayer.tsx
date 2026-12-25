@@ -128,7 +128,8 @@ function useOwn<T>(given: T | undefined, first: T | (() => T), tell?: (v: T) => 
   const [own, set] = useState<T>(first)
   return [given === undefined ? own : given, (v) => { set(() => v); tell?.(v) }]
 }
-const say = (el: Element | null | undefined, s: string) => { if (el && el.textContent !== s) el.textContent = s }
+/** Into the text that is there: with `textContent` a new one came each frame, and the page looked through its styles for it (SRV-45). */
+const say = (el: Element | null | undefined, s: string) => { const t = el?.firstChild; if (t && t === el!.lastChild && t.nodeType === 3) { if ((t as Text).data !== s) (t as Text).data = s } else if (el && el.textContent !== s) el.textContent = s }
 const keptView = (): View | null => { try { const v = localStorage.getItem(KEPT); return VIEWS.some(([k]) => k === v) ? (v as View) : null } catch { return null } }
 
 /** One <video>, or two for a lap that runs over into the next file; they let go of the decoder and the file as they leave the page. */

@@ -19,13 +19,15 @@ export const took = (x: number | null, s: Session, rate?: number | null, asked =
 
 export const size = (b: number): string => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`)
 export const long = (s: number): string => (s < 90 ? `${Math.max(1, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`)
+/** Where its film begins, on the laps' clock: 0, but for one put beside another logger's file (SRV-41). */
+export const filmFrom = (s: Session): number => s.raw.chapterMediaStartS[0] ?? 0
 /** The recording's length: its last chapter's end. */
 export const footageS = (s: Session): number => {
   const { chapterMediaStartS: st, chapterDurationS: d } = s.raw, k = st.length - 1
   return (st[k] ?? 0) + (d[k] ?? 0)
 }
 /** Whether a recording's own files (`source` bytes) hold so little that its export may come out smaller. */
-const isThin = (s: Session, source: number): boolean => 8 * source < THIN * footageS(s)
+const isThin = (s: Session, source: number): boolean => 8 * source < THIN * (footageS(s) - filmFrom(s))
 
 /** How many times real time this visit's exports of a lap have run, or the usual. */
 export const pace = (): number => timed ?? USUAL

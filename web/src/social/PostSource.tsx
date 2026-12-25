@@ -7,6 +7,7 @@ import { toast } from '../kit/toast'
 import { loadCached } from '../store/sessions'
 import { Poster } from './LibraryCard'
 import { type Kept, drivenAt, filesOf, kept, look } from './libraryWork'
+import { bind } from '../analysis/beside'
 import { reacquire } from '../store/recent'
 import { demoHere, fromDemo, fromFile } from './shareFirst'
 import './shareSheet.css'
@@ -16,7 +17,7 @@ export async function postKept(k: Kept, lapN?: number): Promise<void> {
   try {
     const [m, had] = await Promise.all([import('./ShareSheet'), loadCached(k.rec.id)])
     if (!had) return void toast('Its laps are no longer kept here: open the recording once', { bad: true })
-    const files = (await filesOf(k.rec)) === 'here' ? await reacquire(k.rec).catch(() => []) : []
+    const files = (await filesOf(k.rec)) === 'here' ? await reacquire(k.rec).then((f) => bind(f, had.session)).catch(() => []) : []
     m.openComposer({ session: had.session, files, rec: k.rec, lapN })
   } catch (e) {
     console.error(e)
@@ -31,7 +32,7 @@ function Source({ close }: { close: () => void }) {
   return (
     <div class="make">
       {all.length ? <div class="make-row">{all.map((k) => <button key={k.rec.id} type="button" class="lib-poster" onClick={() => { close(); void postKept(k) }}><Poster rec={k.rec} /></button>)}</div> : null}
-      <SheetRow icon={<Icon name="video-camera" size={22} />} title="Choose a recording" line="GoPro .mp4, or .vbo or .csv of another logger" onClick={() => { fromFile(); close() }} />
+      <SheetRow icon={<Icon name="video-camera" size={22} />} title="Choose a recording" line="A GoPro’s .mp4, or a logger’s .vbo, .csv or .gpx" onClick={() => { fromFile(); close() }} />
       {demoHere() ? <SheetRow icon={<Icon name="flag-checkered" size={22} />} title="Try with the demo" line="A made-up session" onClick={() => { close(); fromDemo() }} /> : null}
     </div>
   )

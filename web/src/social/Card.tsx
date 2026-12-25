@@ -5,7 +5,7 @@ import { gently } from '../kit/theme'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './feed.css'
-import { lapTime } from '../app/format'
+import { lapTime, gap } from '../app/format'
 import { openSend } from '../community/send'
 import { againstMine } from '../compare/href'
 import { isLevel, lapLevel } from '../compare/level'
@@ -22,7 +22,7 @@ import type { LapPost, LapTrace, SessionLaps, User } from './contracts'
 import { follow, patchFeed, playOnOpen, refreshFeed } from './kept'
 import { openWith } from './openLap'
 import { to } from './routes'
-import { countLaps } from './sessionLaps'
+import { countLaps } from './counted'
 import { failed, Later, plural, preparing, useMedia, Words } from './ui'
 import type { Who } from './who'
 import { reducedMotion } from '../kit/theme'
@@ -107,10 +107,11 @@ function Over(props: { post: LapPost; film: boolean; note?: string }) {
       <span class="fd-foot">
         <span class="fd-facts">
           <LapTime s={post.lapTimeS} size="l" />
-          <a class="fd-place" href={to.track(post.track.id)}><b>{post.track.name}</b> · {post.vehicleClass} · {post.conditions}</a>
+          <a class="fd-place" href={to.track(post.track.id)}><b>{post.track.name}</b> · {post.vehicleClass}{post.conditions === 'Dry' ? '' : ` · ${post.conditions}`}</a>
+          {post.toRecordS ? <span class="fd-gap tnum"><b>{gap(post.toRecordS)}</b> to the record</span> : null}
         </span>
         {props.film ? <span class="fd-mini"><TrackArt line={post.trace} bare width={3} /></span> : null}
-        <SpeedLine trace={post.trace} />
+        {props.film ? null : <SpeedLine trace={post.trace} />}
       </span>
     </>
   )
@@ -235,7 +236,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
         <button type="button" class="fd-act" aria-label={plural(post.commentCount, 'comment')} aria-haspopup="dialog" onClick={() => comments()}><Icon name="chat-circle" /><span class="tnum">{count(post.commentCount)}</span></button>
         <button type="button" class="fd-act" aria-label="Send" aria-haspopup="dialog" onClick={(e) => void openSend({ kind: 'lap', postId: post.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
         <a class="fd-compare" href={againstMine(post, best?.id)} onClick={props.leave} title={off === null ? 'Compare this lap' : isLevel(off, lapLevel(post, best)) ? 'Level with your best here' : `${Math.abs(off).toFixed(3)} s ${off < 0 ? 'quicker' : 'slower'} than your best here`}>
-          <Icon name="square-split-horizontal" size={20} />Compare{off === null ? null : <span class="tnum">{isLevel(off, lapLevel(post, best)) ? 'level' : `${off < 0 ? '−' : '+'}${Math.abs(off).toFixed(3)}`}</span>}
+          <Icon name="square-split-horizontal" two size={20} />Compare{off === null ? null : <span class="tnum">{isLevel(off, lapLevel(post, best)) ? 'level' : `${off < 0 ? '−' : '+'}${Math.abs(off).toFixed(3)}`}</span>}
         </a>
         <button type="button" class={`fd-act fd-save ${saved ? 'on' : ''}`} aria-pressed={saved} aria-label="Save" onClick={save}><Icon name="bookmark-simple" fill={saved} /></button>
       </div>

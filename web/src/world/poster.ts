@@ -112,7 +112,7 @@ export function posterFor(post: Posted, ratio: Ratio, as?: As): Promise<string |
 export const posterNow = (post: Posted, ratio: Ratio, as?: As): string | null => urls.get(keyOf(post, ratio, as)) ?? null
 
 /** A sample track from the air. */
-export const trackPoster = (track: Pick<Track, 'id' | 'name' | 'lengthM'>, ratio: Ratio): Promise<string | null> => {
+export const trackPoster = (track: Pick<Track, 'id' | 'name'>, ratio: Ratio): Promise<string | null> => {
   const middle = middleOf(track.id)
   if (!middle || ROOFED.has(track.id)) return Promise.resolve(null)
   return picture(`t-${track.id}-${ratio.replace(':', 'x')}`, () => {

@@ -897,6 +897,43 @@ const cases = {
     }
   },
 
+  // SRV-45. An app on a phone is only come back to, never opened: after a while away it is the new version's, but for a page something is typed on.
+  async 'sw-app-comes-back'() {
+    const own = await deployed(), page = await newPage(own.url)
+    try {
+      // Away for so many minutes: hidden, the clock put on, there again.
+      const away = (min) => page.evaluate((min) => {
+        const now = Date.now, hide = (on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')) }
+        hide(true)
+        Date.now = () => now() + min * 60_000
+        hide(false)
+      }, min)
+      const same = () => page.evaluate(() => window.__same === true)
+      await page.goto(own.url + '#/search')
+      await own.kept(page)
+      await page.waitForSelector('main input[type=search]')
+      await page.evaluate(() => { window.__same = true })
+      await away(20)
+      await page.waitForTimeout(500)
+      expect(await same(), 'with no new version the page was opened anew')
+      await own.deploy(page, 1)
+      await page.fill('main input[type=search]', 'half a wor')
+      await away(40)
+      await page.waitForTimeout(500)
+      expect(await same() && await page.inputValue('main input[type=search]') === 'half a wor', 'what was typed went with the old version')
+      await page.fill('main input[type=search]', '')
+      await away(1)
+      await page.waitForTimeout(500)
+      expect(await same(), 'opened anew after a minute away')
+      await away(19)
+      await page.waitForFunction(() => window.__same !== true && document.querySelector('main input[type=search]'), null, { timeout: 45000 }).catch(() => { throw new Error('after a while away the page is still the old version') })
+      return 'kept while something was typed and after a minute away, opened anew after nineteen'
+    } finally {
+      await page.context().close()
+      own.server.kill()
+    }
+  },
+
   // WEB-187. A tab closed while a new version waits for its moment (WEB-174): the version is there at the next visit all the same, whole.
   async 'sw-closed-while-waiting'() {
     const own = await deployed(), page = await newPage(own.url), context = page.context()
@@ -1207,7 +1244,7 @@ const cases = {
     expect(!desk || Object.keys(KEPT).every((k) => desk[k] === KEPT[k]), `the desktop now says ${JSON.stringify(desk)}: update KEPT`)
     await page.goto(page.base + '?perf')
     await drop(page, o.photo)
-    await page.waitForFunction(() => document.getElementById('msg').textContent === 'No video in what you chose (GOPR0001.JPG) — drop the GoPro video or its folder, or a .vbo or .csv of another logger.', null, { timeout: 5000 })
+    await page.waitForFunction(() => document.getElementById('msg').textContent === 'No video in what you chose (GOPR0001.JPG) — drop the GoPro video or its folder, or a .vbo, .csv or .gpx of another logger.', null, { timeout: 5000 })
     let slow = [0, '']
     for (const [name, want] of Object.entries(KEPT)) await step(name, async () => {
       const got = await dropped(page, () => drop(page, o[name])), file = basename(o[name][0])
@@ -1235,7 +1272,7 @@ const cases = {
       const make = (n, ...kind) => { execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'src/demux/logger_synth.ts'), at(n), ...kind], { stdio: 'pipe' }); return at(n) }
       const put = (n, body) => { writeFileSync(at(n), body); return at(n) }
       const vbo = make('whole.vbo'), text = readFileSync(vbo, 'latin1'), head = text.slice(0, text.indexOf('[data]'))
-      const good = { vbo, 'RaceChrono CSV': make('chrono.csv', 'racechrono'), 'AiM CSV': make('aim.csv', 'aim') }
+      const good = { vbo, 'RaceChrono CSV': make('chrono.csv', 'racechrono'), 'AiM CSV': make('aim.csv', 'aim'), 'RaceChrono v2': make('chrono2.csv', 'racechrono2'), 'a plain CSV': make('plain.csv', 'plain'), GPX: make('watch.gpx') }
       const cut = put('cut.vbo', text.slice(0, Math.floor(text.length * 0.6) - 9))
       const bad = {
         'empty.vbo': ['', 'it is empty (0 bytes)'],
@@ -1243,6 +1280,7 @@ const cases = {
         'shopping.csv': ['item,price\nmilk,1.20\nbread,2.10\n', 'it has no table with latitude, longitude, speed and time'],
         'noplace.csv': ['time,speed\n' + Array.from({ length: 500 }, (_, i) => `${i / 10},${40 + (i % 9)}`).join('\n'), ''],
         'headonly.vbo': [head, ''],
+        'untimed.gpx': [`<gpx>${'<trkpt lat="47.1" lon="8.2"/>'.repeat(500)}</gpx>`, 'its points have no times, so no lap can be timed'],
         'oneline.csv': ['a'.repeat(3e6), 'it has a line too long for a log'],
         '<img src=x onerror=alert(1)>.csv': ['x,y\n1,2\n', ''],
       }
@@ -1258,6 +1296,12 @@ const cases = {
         await page.getByText(/^No video: another logger's/).waitFor({ timeout: 5000 })
         expect(!(await page.locator('.session video').count()), 'a video element for a file with none')
       })
+      await step('a GoPro that knows no place, and a log beside it', async () => {
+        const got = await dropped(page, () => drop(page, [...still(), vbo]))
+        expect(got.laps === 8 && !got.error, `not the log's eight laps: ${JSON.stringify(got)}`)
+        await page.locator('.lu, .session video').first().waitFor({ timeout: 10000 })   // its film: placed, or asked about
+        if (await page.locator('.lu').count()) await page.getByRole('button', { name: 'Close' }).click()
+      })
       await step('cut short', async () => {
         const got = await dropped(page, () => drop(page, [cut]))
         expect(got.laps >= 3 && got.laps < 8 && !got.error, `the laps before the cut: ${JSON.stringify(got)}`)
@@ -1269,7 +1313,7 @@ const cases = {
         slow = Math.max(slow, got.ms)
       })
       expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-      return `3 formats, 8 laps each; ${Object.keys(bad).length} refused in a line, the slowest in ${slow} ms; 0 foreign requests`
+      return `${Object.keys(good).length} formats, 8 laps each; ${Object.keys(bad).length} refused in a line, the slowest in ${slow} ms; 0 foreign requests`
     } finally { rmSync(dir, { recursive: true, force: true }) }
   },
 

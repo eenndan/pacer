@@ -7,10 +7,11 @@ import { list, sql, Sql } from '../../sql'
 import { atOf, ownLap, type OwnRow } from './own'
 import { told } from './told'
 
-/** Whose pages may show the lap: who follows its author, and who did something about it. Asked before it goes. `closed`: only those who may not see it once it is for followers. */
+/** Whose pages may show the lap: who follows its author, who did something about it, and, of a public one, who is in a day with its author at that track. Asked before it goes. `closed`: only those who may not see it once it is for followers. */
 export async function shownTo(c: Ctx, id: string, closed = false): Promise<string[]> {
   const rows = await c.all<{ who: string }>(sql`SELECT DISTINCT who FROM (SELECT by_id AS who FROM marks WHERE what IN ('lap-like', 'lap-save') AND of_id = ${id} UNION ALL SELECT author_id FROM comments WHERE lap_id = ${id}
-    UNION ALL SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who}) ${closed ? sql`WHERE who NOT IN (SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who})` : sql``} LIMIT 200`)
+    UNION ALL SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who}
+    UNION ALL SELECT p.user_id FROM day_people i JOIN days d ON d.id = i.day_id JOIN day_people p ON p.day_id = d.id JOIN laps l ON l.id = ${id} WHERE i.user_id = ${c.who} AND i.in_at IS NOT NULL AND p.no_at IS NULL AND l.track_id = d.track_id AND l.visibility = 'public') ${closed ? sql`WHERE who NOT IN (SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who})` : sql``} LIMIT 200`)
   return [...rows.map((r) => r.who), c.who]
 }
 const gone = (what: string, of: Sql): Sql => sql`DELETE FROM marks WHERE what = ${what} AND of_id IN (${of})`
@@ -21,7 +22,7 @@ export function without(ids: readonly string[]): Sql[] {
   const looked = sql`SELECT v.id FROM reviews v JOIN review_asks k ON k.id = v.ask_id WHERE k.lap_id IN ${laps}`
   return [
     quiet(sql`SELECT value FROM laps l, json_each(json_array(l.clip_key, l.poster_key, l.tele_key)) WHERE l.id IN ${laps} AND value IS NOT NULL
-      UNION SELECT sound_key FROM analyses WHERE sound_key IS NOT NULL AND id IN (${compared}) UNION SELECT sound_key FROM reviews WHERE sound_key IS NOT NULL AND id IN (${looked})`),
+      UNION SELECT small_key FROM films WHERE small_key IS NOT NULL AND lap_id IN ${laps} UNION SELECT sound_key FROM analyses WHERE sound_key IS NOT NULL AND id IN (${compared}) UNION SELECT sound_key FROM reviews WHERE sound_key IS NOT NULL AND id IN (${looked})`),
     gone('lap-like', laps), gone('lap-save', laps), gone('comment-like', said), gone('analysis-like', compared), gone('review-helped', looked),
     sql`DELETE FROM reactions WHERE of_id IN (SELECT 'comment:' || id FROM comments WHERE lap_id IN ${laps})`,
     sql`DELETE FROM reactions WHERE (of_id, by_id) IN (SELECT r.of_id, r.by_id FROM json_each(${JSON.stringify(ids)}) j CROSS JOIN reactions r ON r.of_id >= 'place:' || j.value || ':' AND r.of_id < 'place:' || j.value || ';')`,
@@ -66,7 +67,7 @@ export async function removeAll(c: Ctx): Promise<{ laps: number; comments: numbe
     sql`UPDATE analyses SET comments = (SELECT COUNT(*) FROM analysis_comments x WHERE x.analysis_id = analyses.id) WHERE id IN ${list(on.map((x) => x.id))}`,
     sql`DELETE FROM analyses WHERE author_id = ${me}`, sql`DELETE FROM review_asks WHERE by_id = ${me}`, sql`DELETE FROM reviews WHERE by_id = ${me}`,
     sql`DELETE FROM stories WHERE by_id = ${me}`, sql`DELETE FROM highlights WHERE by_id = ${me}`, sql`DELETE FROM collections WHERE owner_id = ${me}`,
-    sql`DELETE FROM duels WHERE from_id = ${me}`, sql`DELETE FROM duel_words WHERE by_id = ${me}`, sql`DELETE FROM messages WHERE by_id = ${me}`,
+    sql`DELETE FROM duels WHERE from_id = ${me}`, sql`DELETE FROM duel_words WHERE by_id = ${me}`, sql`DELETE FROM day_words WHERE by_id = ${me}`, sql`DELETE FROM day_links WHERE by_id = ${me}`, sql`DELETE FROM day_people WHERE user_id = ${me}`, sql`DELETE FROM messages WHERE by_id = ${me}`,
     // What others were told of all this; who follows and who likes stays so.
     sql`DELETE FROM news WHERE who_id = ${me} AND user_id <> ${me} AND kind NOT IN ('follow', 'like')`,
     ...[...first.values()].flatMap((r) => told(c, atOf(r))),

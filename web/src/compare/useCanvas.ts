@@ -54,6 +54,22 @@ export function useCanvas(paint: Paint, paintOver: Paint | null, deps: readonly 
 }
 /** A slot's number on its colour. */
 export function badge(ctx: CanvasRenderingContext2D, ink: Ink, x: number, y: number, slot: number, r = 9): void {
+  // Drawn once, then put there: to set a font in a canvas of the page makes the browser finish the page's styles first, for each number of each frame (SRV-45).
+  const k = ctx.getTransform().a, key = `${ink.slots[slot] ?? ink.fg}${ink.dark}${slot} ${r} ${k}`, half = Math.ceil(r) + 1
+  let pic = badges.get(key)
+  if (!pic) {
+    pic = document.createElement('canvas')
+    pic.width = pic.height = Math.ceil(2 * half * k)
+    const c = pic.getContext('2d')!
+    c.setTransform(k, 0, 0, k, 0, 0)
+    number(c, ink, half, half, slot, r)
+    if (badges.size > 60) badges.clear()
+    badges.set(key, pic)
+  }
+  ctx.drawImage(pic, x - half, y - half, pic.width / k, pic.height / k)
+}
+const badges = new Map<string, HTMLCanvasElement>()
+function number(ctx: CanvasRenderingContext2D, ink: Ink, x: number, y: number, slot: number, r: number): void {
   ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI)
   ctx.fillStyle = ink.slots[slot] ?? ink.fg
   ctx.fill()
