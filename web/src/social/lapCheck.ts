@@ -2,6 +2,7 @@
 // server holds a lap to the very same ones (SRV-3). Pure, no DOM.
 
 import { CAPTION_MAX, CONDITIONS, HANDLE_RE, SESSION_LAPS_MAX, SocialError, VEHICLE_CLASSES, VISIBILITIES, type ClipFigures, type LapTelemetry, type LapTrace, type SharedLap, type User } from './contracts'
+import { isOpen } from './checks'
 import { astray } from './layouts'
 import { atFraction, sectorsOf } from './maths'
 import { plainText } from './outside'
@@ -49,7 +50,7 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
     if (t[0] !== 0 || t[n - 1] !== lapTimeS || !rising(t)) bad(`${what} is not of its lap time`)
     const lengthM = num(c.lengthM, 1, FAR_M) ? c.lengthM : bad(`${what} is out of range`), x = list(c.x, n, -FAR_M, FAR_M, is), y = list(c.y, n, -FAR_M, FAR_M, is)
     if (!goes(x, y, lengthM)) bad(`${what} is longer than its lap`)
-    return { lengthM, t, speed, x, y, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed), ...(c.logger === true ? { logger: true as const } : {}) }
+    return { lengthM, t, speed, x, y, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed), ...(c.logger === true ? { logger: true as const } : {}), ...(c.openMs === undefined ? {} : { openMs: isOpen(c.openMs) ? c.openMs : bad(`${what} is out of range`) }) }
   }
   const trace = columns(o.trace, TRACE_MAX, 'its line'), n = trace.t.length
   let telemetry: LapTelemetry | undefined
@@ -60,6 +61,8 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
     if (!Number.isInteger(step) || !near(0.002, trace.t, f.t) || !near(0.02, trace.speed, f.speed) || !near(0.5, trace.x, f.x) || !near(0.5, trace.y, f.y)) bad('its telemetry is of another lap')
     telemetry = f
     if (trace.logger || f.logger) trace.logger = f.logger = true   // one lap, one logger: said of either, it is so of both (WEB-298)
+    const openMs = Math.max(trace.openMs ?? 0, f.openMs ?? 0)   // and one time, known as far as it is
+    if (openMs) trace.openMs = f.openMs = openMs
     if (g !== undefined) {
       const c = obj(g, 'its g-meter is')
       telemetry.g = { across: list(c.across, m, -50, 50, 'its g-meter is'), along: list(c.along, m, -50, 50, 'its g-meter is'), source: one(c.source, ['accl', 'gps'], "its g-meter's source is") }

@@ -45,11 +45,11 @@ const counts = (l: string, now: number): Sql => {
 }
 
 interface Place { cid: string; id: string; author_id: string; lap_time_s: number; rank: number; n: number; of: number; best: number; level: number }
-/** Each driver's best in these challenges, as the reader sees them; `which` of the rows. As maths.ts `rankLaps`. */
+/** Each driver's best in these challenges, as the reader sees them; `which` of the rows. As maths.ts `rankLaps`; level by level.ts `placeLevel`: what a page says of its lap counts of the first alone. */
 const places = (c: Ctx, ids: readonly string[], which: Sql, now: number): Promise<Place[]> => (ids.length ? c.all<Place>(sql`
-  WITH r AS (SELECT x.id AS cid, l.id, l.author_id, l.lap_time_s, l.created_at, COALESCE(l.level_s, 0) AS lv, ROW_NUMBER() OVER (PARTITION BY x.id, l.author_id ORDER BY l.lap_time_s, l.created_at, l.id) AS nth
+  WITH r AS (SELECT x.id AS cid, l.id, l.author_id, l.lap_time_s, l.created_at, COALESCE(l.level_s, 0) AS lv, COALESCE(l.open_ms, 0) / 1000.0 AS open_s, ROW_NUMBER() OVER (PARTITION BY x.id, l.author_id ORDER BY l.lap_time_s, l.created_at, l.id) AS nth
       FROM challenges x CROSS JOIN laps l WHERE x.id IN ${list(ids)} AND ${counts('l', now)} AND ${unblocked(c, of('l.author_id'))}),
-    p AS (SELECT *, RANK() OVER (PARTITION BY cid ORDER BY lap_time_s) AS rank, ROW_NUMBER() OVER o AS n, COUNT(*) OVER (PARTITION BY cid) AS of, FIRST_VALUE(lap_time_s) OVER o AS best, FIRST_VALUE(lv) OVER o AS first_lv
+    p AS (SELECT *, RANK() OVER (PARTITION BY cid ORDER BY lap_time_s) AS rank, ROW_NUMBER() OVER o AS n, COUNT(*) OVER (PARTITION BY cid) AS of, FIRST_VALUE(lap_time_s) OVER o AS best, MAX(FIRST_VALUE(lv) OVER o, FIRST_VALUE(open_s) OVER o) AS first_lv
       FROM r WHERE nth = 1 WINDOW o AS (PARTITION BY cid ORDER BY lap_time_s, created_at, id)),
     q AS (SELECT *, SUM(n > 1 AND ROUND(1000 * (lap_time_s - best)) < ROUND(1000 * MAX(${LEVEL_S}, first_lv, lv))) OVER (PARTITION BY cid) AS level FROM p)
   SELECT cid, id, author_id, lap_time_s, rank, n, of, best, level FROM q WHERE ${which} ORDER BY cid, n`) : Promise.resolve([]))

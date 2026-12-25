@@ -1,7 +1,7 @@
 // SRV-30: the laps that are as good as the best, as far as this recording's GPS can tell. The limit is the one two laps of it are compared by
-// (compare/level.ts), or what its GPS wanders over the start line (analysis/wander.ts) where that is more.
+// (compare/level.ts), of which how far each lap's time is known (analysis/open.ts) is a part, as it goes with a lap that is posted.
 import { median } from '../analysis/np'
-import { wanderLevel } from '../analysis/wander'
+import { openMsOf } from '../analysis/open'
 import type { Session } from '../contracts'
 import { isLevel, LAP_LEVELS, lapLevel } from '../compare/level'
 import { LEVEL_S } from '../compare/types'
@@ -15,10 +15,9 @@ export function asGood(s: Session): AsGood | null {
   const best = s.laps.find((l) => l.n === s.summary.fastestN), trace = best && !s.track.provisional ? traceOfLap(s, best) : null
   let is: AsGood | null = null
   if (best && trace) {
-    const far = wanderLevel(s)
     // one limit for the page: what this lap and those near it ask for as a pair, the middle of them
-    const near = s.laps.filter((l) => l !== best && l.clean && isLevel(l.timeS - best.timeS, Math.max(MOST_S, far)))
-    const levelS = Math.max(far, near.length ? median(near.map((l) => lapLevel({ trace }, { trace: traceOfLap(s, l) ?? undefined }))) : lapLevel({ trace }))
+    const near = s.laps.filter((l) => l !== best && l.clean && isLevel(l.timeS - best.timeS, Math.max(MOST_S, openMsOf(s, best) / 1000, openMsOf(s, l) / 1000)))
+    const levelS = near.length ? median(near.map((l) => lapLevel({ trace }, { trace: traceOfLap(s, l) ?? undefined }))) : lapLevel({ trace })
     is = { levelS, laps: near.filter((l) => isLevel(l.timeS - best.timeS, levelS)).map((l) => l.n) }
   }
   known.set(s.laps, is)

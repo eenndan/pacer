@@ -130,4 +130,27 @@ const alone = await share(amy, base, { track: { name: `${name} alone` } }), coun
 ok('everything I shared', counted.laps >= 5 && !(await amy.ask('social/myLaps', track)).length && (await bob.fails('not-found', 'social/post', film.id)))
 ok('with the tracks nobody else drove', await bob.fails('not-found', 'social/share', draft(base, { track: { id: alone.track.id } })))
 ok('and what others have stays', (await cat.ask('social/post', all[0].post.id)).source === 'file' && (await bob.ask('social/post', both[1].id)).toRecordS === 0)
+// ---- how far a time is known (SRV-34): said with the lap, bounded, and no gain to whoever says it
+{
+  const on = { track: { name: `Laps ${run} open` } }, said = (s, openMs, more = {}) => ({ ...on, trace: { ...paced(given.trace, s), openMs }, ...more }), told = (id) => bob.ask('social/post', id)
+  for (const v of [0, -1, 1.5, 2001, '400', null, [400], true, { a: 1 }]) ok(`refused: ${JSON.stringify(v)} ms`, await amy.fails('invalid', 'social/share', draft(base, said(base, v))))
+  const lead = await share(amy, base, on), t = lead.track.id
+  await pause()
+  const slow = await share(cat, base + 0.3, said(base + 0.3, 2000, { track: { id: t } }))
+  ok('an old lap says nothing', !('openMs' in lead) && !('openMs' in lead.trace) && !('levelS' in lead))
+  ok('it is told with the lap, the same to all', slow.trace.openMs === 2000 && slow.openMs === 2000 && (await told(slow.id)).openMs === 2000)
+  ok('a slower lap gains nothing by it', !slow.honour && slow.toRecordS === 0.3)
+  const book = async () => (await nobody.ask('social/recordBook')).find((r) => r.track.id === t).classes.find((r) => r.vehicleClass === 'Senior')
+  let r = await book()
+  ok('nor beside the record', r.lap.id === lead.id && r.marginS === 0.3 && !('levelS' in r))
+  await pause()
+  const quick = await share(bob, base - 0.2, said(base - 0.2, 400, { track: { id: t } }))
+  r = await book()
+  ok('the quickest holds the record, and it is said to be level', quick.honour.kind === 'record' && quick.honour.stands && quick.honour.levelS === 0.4 && r.lap.id === quick.id && r.levelS === 0.4 && r.history[0].levelS === 0.4)
+  await pause()
+  const mine = await share(bob, base - 1, said(base - 1, 400, { track: { id: t } }))
+  ok('far enough: beaten, by so much', mine.honour.byS === 0.8 && mine.honour.levelS === 0.4)
+  const full = { ...paced(given.trace, base + 3), openMs: 300 }
+  ok('its telemetry says the same', (await bob.ask('social/telemetry', (await share(dan, base + 3, { track: { id: t }, telemetry: full })).id)).openMs === 300)
+}
 done()

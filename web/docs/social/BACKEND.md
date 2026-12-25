@@ -144,6 +144,8 @@ What that does **not** promise:
 - The outline is true to scale and not turned, and the user types the track's name. Whoever knows the
   circuit can recognise it.
 - The clip shows what the camera saw, with its sound: places, faces, voices.
+- **`trace.openMs`** (SRV-34): how far the lap's time is known, whole ms, 1 to 2000; refused outside that, absent on older laps. The server cannot check it, so where laps have places it counts
+  only against its own lap (`compare/level.ts` `placeLevel`); the lap and its refs carry it as `openMs` too.
 - `localApi` refuses a trace or telemetry with a field the contract does not name, and leaves unnamed fields of a session out
   (WEB-111). The free texts (caption, track name, comments) are whatever was typed.
 

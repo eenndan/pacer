@@ -5,6 +5,7 @@
 // reads its "NEW PB" from (pbMark.ts). A chunk of its own, fetched when a session has been kept.
 
 import type { Session } from '../contracts'
+import { openMsOf } from '../analysis/open'
 import { degraded } from '../analysis/timing'
 import { change, get, getAll } from './db'
 import type { CachedSession, SessionRecord } from './sessions'
@@ -20,6 +21,8 @@ export interface PbRow {
   laps: number
   /** WEB-165: the files it was timed from, where they are known. */
   files?: string[]
+  /** SRV-34: how far that time is known, ms (analysis/open.ts); absent: no more than any clock leaves open, or an older build's row. */
+  openMs?: number
 }
 
 export interface PbRecord {
@@ -45,8 +48,9 @@ export function cleanBest(session: Session): number | null {
 export function rowOf(s: Session): PbRow | null {
   const timeS = cleanBest(s)
   if (timeS === null || !s.track.name || s.track.provisional || !s.timing || degraded(s.timing)) return null
+  const best = s.laps.find((l) => l.clean && l.valid && l.timeS === timeS), openMs = best ? openMsOf(s, best) : 0
   const turn = (s.corners?.list ?? []).reduce((a, c) => a + (c.direction === 'left' ? c.turnDeg : -c.turnDeg), 0)
-  return { key: s.key, timeS, startMs: s.stats?.report?.wall ?? 0, way: Math.abs(turn) < 180 ? 0 : Math.sign(turn), laps: s.laps.filter((l) => l.valid).length, ...(s.raw?.chapterNames ? { files: s.raw?.chapterNames } : {}) }
+  return { key: s.key, timeS, startMs: s.stats?.report?.wall ?? 0, way: Math.abs(turn) < 180 ? 0 : Math.sign(turn), laps: s.laps.filter((l) => l.valid).length, ...(s.raw?.chapterNames ? { files: s.raw?.chapterNames } : {}), ...(openMs ? { openMs } : {}) }
 }
 
 /** Two rows of one recording: the same GoPro number, started within 6 h (another chapter of it opened

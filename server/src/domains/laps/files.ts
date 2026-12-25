@@ -74,8 +74,8 @@ export async function importPost(c: Ctx, given: SharedLap, bytes: { clip?: unkno
       // Its keeper is its author here, so that no count or rank of anybody's has it (see.ts `ranks`, `kept_by`); whose it is, the file says. Its weight was put in to be read.
       await c.batch([
         ...(track.add ? [track.add] : []),
-        sql`INSERT INTO laps (id, author_id, kept_by, said_by, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, caption, setup, weight_kg, weight_for, sectors, session, level_s, demo, tele_key) VALUES (${id}, ${c.who}, ${c.who}, ${JSON.stringify(author)}, ${track.id}, ${lap.lapTimeS}, ${Math.min(lap.sharedAt, c.now)},
-          ${lap.vehicleClass}, ${lap.conditions}, ${lap.visibility}, ${lap.caption}, ${Object.keys(drove).length ? JSON.stringify(drove) : null}, ${weightKg}, 'public', ${JSON.stringify(lap.sectorsS)}, ${session ? JSON.stringify(session) : null}, ${asked(lap.trace).levelS}, ${!!lap.demo}, ${tele})`,
+        sql`INSERT INTO laps (id, author_id, kept_by, said_by, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, caption, setup, weight_kg, weight_for, sectors, session, level_s, open_ms, demo, tele_key) VALUES (${id}, ${c.who}, ${c.who}, ${JSON.stringify(author)}, ${track.id}, ${lap.lapTimeS}, ${Math.min(lap.sharedAt, c.now)},
+          ${lap.vehicleClass}, ${lap.conditions}, ${lap.visibility}, ${lap.caption}, ${Object.keys(drove).length ? JSON.stringify(drove) : null}, ${weightKg}, 'public', ${JSON.stringify(lap.sectorsS)}, ${session ? JSON.stringify(session) : null}, ${asked(lap.trace).levelS}, ${asked(lap.trace).openMs}, ${!!lap.demo}, ${tele})`,
         sql`INSERT INTO lap_data (lap_id, trace) VALUES (${id}, ${JSON.stringify(lap.trace)})`,
         ...(tele ? [used(tele, `lap:${id}`)] : []),
         ...pictures,
