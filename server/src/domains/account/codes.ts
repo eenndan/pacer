@@ -39,7 +39,7 @@ export async function sendCode(c: Ctx, email: string, what: What): Promise<strin
   const id = crypto.randomUUID(), code = digits(), post = mailer(c)
   // The ones there are stay good: a stranger's asking takes nobody's away.
   if (!(await c.run(sql`INSERT INTO codes (id, email, hash, made_at, ends_at, purpose, user_id) SELECT ${id}, ${email}, ${await hash(c, id, email, code)}, ${c.now}, ${c.now + LASTS}, ${what}, ${by}
-    WHERE (SELECT COUNT(*) FROM codes WHERE email = ${email} AND ends_at > ${c.now} AND tries < ${TRIES}) < ${ALIVE}`))) throw new SocialError('unavailable', 'Three codes are on their way there. Use the last one, or try again in 10 minutes.')
+    WHERE (SELECT COUNT(*) FROM codes WHERE email = ${email} AND purpose <> 'texts' AND ends_at > ${c.now} AND tries < ${TRIES}) < ${ALIVE}`))) throw new SocialError('unavailable', 'Three codes are on their way there. Use the last one, or try again in 10 minutes.')
   await post.send({ to: email, subject: `${code} is your Pacer code`, text: `${code}\n\n${what === 'email' ? 'Type it in Pacer to use this address for your account.' : 'Type it in Pacer to sign in.'} It holds for 10 minutes. If you didn't ask for it, do nothing: nobody gets in without it.` })
   return id
 }
@@ -62,7 +62,8 @@ export const outOf = (c: Ctx, email: string): Promise<string> => keyed(c, `shut|
 export const isOut = (c: Ctx, hash: string): Sql => sql`EXISTS (SELECT 1 FROM shut_out WHERE hash = ${hash} AND ends_at > ${c.now})`
 /** Told only to who has proven that the address is theirs. */
 export const shutOut = (): SocialError => new SocialError('forbidden', 'The account with this address was shut by our staff. It cannot be used for another one.')
-
+/** The account an address has, if any. */
+export const knownAt = async (c: Ctx, email: string): Promise<string | null> => (await c.one<{ id: string }>(sql`SELECT id FROM users WHERE email = ${email}`))?.id ?? null
 /** The account of a proven address, or a new one with a made-up name. */
 export async function accountOf(c: Ctx, email: string): Promise<{ id: string; fresh: boolean }> {
   const at = () => c.one<{ id: string; fresh: number }>(sql`SELECT id, fresh FROM users WHERE email = ${email}`)

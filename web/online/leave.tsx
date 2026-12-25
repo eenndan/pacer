@@ -4,6 +4,8 @@ import type { User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
 import { close as closeIt, takeOut } from './account'
 import { clean } from './api'
+import { forget } from './home'
+import { owner } from './seen'
 import './signin.css'
 
 export async function save(handle: string): Promise<string> {
@@ -17,10 +19,10 @@ export async function save(handle: string): Promise<string> {
 
 export function Close(props: { me: User; shut: () => void; /** Staff had shut it. */ banned?: boolean }) {
   const [typed, write] = useState(''), [busy, set] = useState(false), [error, say] = useState<string | null>(null), [closed, over] = useState(false), { handle } = props.me
-  const gone = useRef(false)
+  const gone = useRef(false), [whose] = useState(owner)
   gone.current = closed
   // However the sheet is left then, the page begins anew.
-  useEffect(() => () => { if (gone.current) void clean('#/') }, [])
+  useEffect(() => { const id = props.me.id; return () => { if (gone.current) void clean('#/', async () => { if (id === whose) await forget(id) }) } }, [])
   const go = async (e: Event) => {
     e.preventDefault()
     set(true)
@@ -35,6 +37,7 @@ export function Close(props: { me: User; shut: () => void; /** Staff had shut it
     <form class="si si-end" onSubmit={(e) => void go(e)}>
       <p>Your laps, videos, comments, messages and stories go at once, for everybody. Nobody can bring them back.</p>
       {props.banned ? <p class="k-meta">Your e-mail address opens no new account for 180 days. To know it again we keep a code made from it, not the address, and nothing else of you.</p> : null}
+      <p>Your list of recordings in this browser, with your marks and notes, goes too. To keep it, first make a backup in Settings. The video files stay where they are.</p>
       <label>Type @{handle} to go on<input autofocus autocomplete="off" autocapitalize="none" spellcheck={false} value={typed} onInput={(e) => { write(e.currentTarget.value); say(null) }} /></label>
       {error ? <p class="si-err" role="alert">{error}</p> : null}
       <button type="submit" class="k-btn big wide danger" disabled={busy || typed.trim().replace(/^@/, '').toLowerCase() !== handle}>Close the account for good</button>

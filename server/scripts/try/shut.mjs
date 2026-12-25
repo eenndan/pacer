@@ -29,7 +29,9 @@ const src = (await import('node:fs')).readFileSync(new URL('../../src/methods.ts
 new Function('out', src)(out)
 const all = [...Object.entries(out.SOCIAL).map(([m, k]) => [`social/${m}`, k]), ...[['community', out.COMMUNITY], ['more', out.MORE]].flatMap(([k, g]) => Object.entries(g).flatMap(([a, t]) => Object.entries(t).map(([m, how]) => [`${k}/${a}/${m}`, how])))]
 const MAY = new Set(['takeOut', 'close', 'sendCode', 'enterCode', 'enterPasskey', 'passkeyChallenge', 'local', 'outbox', 'state'].map((m) => A + m).concat('social/signOut')), nobody = await as(), odd = []
-for (const [p] of all) if (!MAY.has(p)) { const [x, y] = [await back.raw(p, lap.id), await nobody.raw(p, lap.id)]; if (JSON.stringify(x) !== JSON.stringify(y) && !/puzzle|explore|suggested|trackPages/i.test(p)) odd.push(p) }
+// Others write meanwhile, so an answer may move between the two that ask: one that is really another stays so, however often it is asked for.
+const alike = async (p) => { for (let n = 0; n < 4; n++) { const [x, y] = await Promise.all([back.raw(p, lap.id), nobody.raw(p, lap.id)]); if (JSON.stringify(x) === JSON.stringify(y)) return true } return false }
+for (const [p] of all) if (!MAY.has(p) && !(await alike(p))) odd.push(p)
 if (odd.length) console.log(`     ${odd.join(' ')}`)
 ok(`every other question (${all.length - MAY.size}) is answered as to somebody signed out`, !odd.length)
 const line = (who) => new Promise((yes, no) => { const r = request(`${BASE}/api/live`, { headers: { Origin: BASE, Cookie: who.cookie(), Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version': '13' } }, (x) => { x.resume(); yes(x.statusCode) }); r.on('upgrade', (x, on) => { on.destroy(); yes(101) }); r.on('error', no); r.end() })

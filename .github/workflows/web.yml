@@ -79,6 +79,8 @@ jobs:
           NODE_NO_WARNINGS=1 npm run try
       # Outside a developer's machine: shut while a condition of a release is missing (server/src/ready.ts). Nothing is deployed for it.
       - run: NODE_NO_WARNINGS=1 npm run conditions --prefix server
+      # The owner's texts and the least age in signing in, with made-up ones (SRV-22).
+      - run: NODE_NO_WARNINGS=1 npm run texts --prefix server
       - run: tail -200 "$RUNNER_TEMP/server.log"
         if: failure()
 
