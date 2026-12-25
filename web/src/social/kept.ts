@@ -22,7 +22,9 @@ export interface Kept {
   /** The card a link was followed from: Back gives it the focus again. */
   left: string | null
   /** What is no lap (WEB-213): analyses and duels by their time, and what stands every few laps. Null: not asked for yet. */
-  beside: { others: Beside[]; between: Beside[] } | null
+  beside: { others: Beside[]; between: Beside[]; more?: (until: number) => Promise<Beside[] | null> } | null
+  /** What came after this is new to the reader (visit.ts). */
+  since?: number | null
 }
 const nothing = (): Kept => ({ items: [], next: null, done: false, y: 0, top: 0, h: new Map(), est: 700, w: 0, gen: 0, left: null, beside: null })
 

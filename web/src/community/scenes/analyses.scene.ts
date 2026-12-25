@@ -1,5 +1,5 @@
 // Comparisons the sample drivers published: of their own laps with a quicker one, two of them answers, and one with the user's lap.
-import { DAY, HOUR, MIN, boards, dice, pairs, type Moment, type Scene } from '../scenes'
+import { DAY, HOUR, MIN, aheadOf, boards, dice, lapsBy, pairs, type Moment, type Scene } from '../scenes'
 
 /** What a sample comparison is of; its title and notes are made of the two laps' figures (api/analyses.ts). */
 export interface SampleAnalysis { a: string; b: string; answers?: string }
@@ -19,8 +19,13 @@ export const analysesScene: Scene<SampleAnalysis> = (w) => {
     const a = w.laps.find((p) => p.id === m.it.a)!, b = w.laps.find((p) => p.id === m.it.b)!, other = boards(w.laps).get(`${b.track.id}|${b.vehicleClass}`)?.find((p) => p.author.id !== a.author.id && p.lapTimeS > b.lapTimeS && !out.some((x) => x.it.a === p.id && x.it.b === b.id))
     if (other) out.push({ id: `an-${other.id}-${b.id}-re`, by: other.author.id, at: m.at + d.int(3, 9) * HOUR, laps: [other.id, b.id], with: [b.author.id], it: { a: other.id, b: b.id, answers: m.id } })
   }
+  // Now and then one about a lap that came out since (WEB-331): its driver holds it against whoever was next quicker there then.
+  for (const a of w.later) if (Number(a.id.slice(1)) % 4 === 1) {
+    const b = boards(lapsBy(w, a.createdAt)).get(`${a.track.id}|${a.vehicleClass}`)?.filter((p) => p.author.id !== a.author.id && p.conditions === a.conditions && a.lapTimeS - p.lapTimeS >= 0.15 && a.lapTimeS - p.lapTimeS <= 2.5).pop()
+    if (b) out.push({ id: `an-${a.id}-${b.id}`, by: a.author.id, at: a.createdAt + dice(`an ${a.id}`).int(40, 150) * MIN, laps: [a.id, b.id], with: [b.author.id], it: { a: a.id, b: b.id } })
+  }
   // The user's last lap, by whoever is next quicker there.
-  const mine = w.mine[0], next = mine && boards(w.laps).get(`${mine.track.id}|${mine.vehicleClass}`)?.filter((p) => p.lapTimeS < mine.lapTimeS).pop()
+  const mine = w.mine[0], next = mine && aheadOf(w, mine)
   if (mine && next) out.push({ id: `an-${mine.id}-${next.id}`, by: next.author.id, at: mine.createdAt + 4 * MIN, laps: [mine.id, next.id], it: { a: mine.id, b: next.id } })
   return out
 }

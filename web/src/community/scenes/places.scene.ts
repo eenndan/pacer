@@ -15,7 +15,7 @@ const spots = (p: LapPost): { atM: number; slow: boolean }[] => {
 }
 /** On one lap, a sample driver's or the user's own: those come within the first hours. */
 export const placesScene: Scene<Placed, LapPost> = (w, p) => {
-  const mine = !w.laps.some((q) => q.id === p.id)
+  const mine = ![...w.later, ...w.laps].some((q) => q.id === p.id)
   if (mine && !w.mine.some((q) => q.id === p.id)) return []
   const d = dice(`places ${p.id}`), at = spots(p), who = d.some(w.people.filter((u) => u.id !== p.author.id), mine ? 5 : d.int(6, 11))
   if (!at.length) return []

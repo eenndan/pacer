@@ -84,6 +84,7 @@
 .fd-side-who { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; white-space: nowrap; font-size: 14px; font-weight: 600; } .fd-side-who > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .fd-foot.pair { gap: var(--s2); } .fd-pair-delta { background: #0b0b0dbf; }
 
 /* ---- new laps, pull to refresh, the end ---- */
+.fd-line { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s4); color: var(--fg-2); font-size: 14px; font-weight: 600; } .fd-line::before, .fd-line::after { content: ""; flex: 1; height: 1px; background: var(--hair-2); }
 .fd-fresh { position: sticky; z-index: 6; top: calc(var(--bar-t) + var(--s3)); height: 0; display: flex; justify-content: center; }
 .fd-fresh > button { flex: none; gap: var(--s2); display: inline-flex; align-items: center; min-height: 40px; height: 40px; padding: 0 var(--s4); border: 0; border-radius: 999px; background: var(--g-heat); color: var(--on-flame); font-size: 14px; font-weight: 750; box-shadow: var(--e2); animation: fd-in var(--d-4) var(--spring); } .fd-fresh .fd-two > * { box-shadow: none; }
 @keyframes fd-in { from { transform: translateY(-24px); opacity: 0; } }

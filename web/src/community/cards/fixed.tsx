@@ -7,8 +7,11 @@ import { PuzzleCard } from './PuzzleCard'
 
 const Slim = (props: OwnProps) => <article class="fd-card fd-row" tabIndex={-1} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label="What Pacer does"><Pitch slim leave={props.leave} drop={props.drop} /></article>
 
+/** The day's, also after midnight: an answer is not taken away by the next day's question (WEB-331). */
+const puzzleOf = (day: number) => (props: OwnProps) => <PuzzleCard {...props} day={day} />
+
 /** From the last row to the first: each is put in where it then stands. Beside a wide window's laps there is room for the first. */
 export async function fixed(): Promise<Between[]> {
   const day = today(), ask = await waiting(day)
-  return [...(ask ? [{ kind: 'own' as const, id: `puzzle ${day}`, row: 3, Card: PuzzleCard }] : []), ...(begun() || matchMedia('(min-width: 1264px)').matches ? [] : [{ kind: 'own' as const, id: 'pitch', row: 2, Card: Slim }])]
+  return [...(ask ? [{ kind: 'own' as const, id: `puzzle ${day}`, row: 3, Card: puzzleOf(day) }] : []), ...(begun() || matchMedia('(min-width: 1264px)').matches ? [] : [{ kind: 'own' as const, id: 'pitch', row: 2, Card: Slim }])]
 }

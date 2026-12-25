@@ -72,8 +72,8 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
         {q && !pairs ? <InUse f={f} scope={scope} /> : null}
         {pairs ? <Later key="pairs" load={compared} with={{ who }} /> : (
           <section class="fd-feed" aria-label="Laps">
-            <FeedList key={`${here} ${follows}`} kept={kept} where={scope === 'following' ? scope : 'feed'} handle={list.current} newest={f.sort !== 'pace'} who={who} onRefresh={() => setTurn((n) => n + 1)}
-              besides={f.sort === 'pace' || f.video ? undefined : () => import('../community/cards/home').then((m) => m.besides({ ...queryOf(f, Date.now()), scope }, !q && scope === 'everyone'))}
+            <FeedList key={`${here} ${follows}`} kept={kept} where={scope === 'following' ? scope : 'feed'} handle={list.current} newest={f.sort !== 'pace'} whole={!q} who={who} onRefresh={() => setTurn((n) => n + 1)}
+              besides={f.sort === 'pace' || f.video ? undefined : (until) => import('../community/cards/home').then((m) => m.besides({ ...queryOf(f, Date.now()), scope }, !q && scope === 'everyone', until))}
               load={async (c) => { if (scope === 'following') await followed(); return api.feed(c, { ...queryOf(f, Date.now()), scope }) }}
               empty={q ? <Empty title="No laps like that" icon="sliders-horizontal" action={{ label: 'Clear the filters', href: to.home(scope) }} />
                 : scope === 'following' ? <Later key={went} load={nobody} with={{ onFollow: () => setFollows((n) => n + 1) }} />
