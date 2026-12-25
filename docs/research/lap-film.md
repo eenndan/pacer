@@ -172,6 +172,11 @@ gives is what belongs here for each further recording. Rules: `web/src/analysis/
 - **A made-up recording through the page** (`web/scripts/official-times.mjs`, GPS wandering 5 m, 14 laps), median
   and σ: GPS 0.146 and 0.253 s, drift taken out 0.055 and 0.084, film 0.009 and 0.010. It shows that the check
   measures what it should. It is no evidence for the film, whose pictures are drawn.
+- **The recording above through the page**, the 37 times read off its timer as the sheet, numbered as a timer
+  counts: all 37 found, none laid wrong; median 0.118 s for GPS, 0.043 with drift taken out, 0.025 for the film (34
+  laps). It proves the matching on a real recording, and says nothing new of the film: the same laps as above.
+  Numbered by Pacer's own count the sheet is refused, rightly: a lap that GPS joined to the next is one number here
+  and two on a sheet. Without numbers the 26 laps after the stop, which lack some, are refused too.
 - **What it cannot tell.** The loop of the timing may lie elsewhere than the driver's line; then the two time
   different laps. Far off it is found and nothing is compared; a few metres off is not, and is in all three figures.
   The place that fits best is in the saved text. Laps more than 2 s off by every way are left out as slips, and counted.
