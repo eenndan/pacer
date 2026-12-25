@@ -41,6 +41,31 @@ try {
   await page.waitForFunction(() => document.querySelector('.fd-like')?.getAttribute('aria-pressed') === 'true')
   ok('as oneself it is done', (await liked()) === 1)
 
+  // Two people at one browser: what one compared, and began to write, is not the other's.
+  const two = (await ask('social/feed')).value.items, first = two[0], next = two.find((p) => p.id !== first.id && p.track.id === first.track.id) ?? two[1]
+  const last = page.getByRole('heading', { name: 'Your last comparisons' }), started = async () => { await page.goto(`${BASE}/#/compare`); await page.reload(); await page.locator('.cv-card:not(:has(.k-skel))').first().waitFor(); await page.waitForTimeout(1500); return last.count() }
+  const into = async (n) => { await ask('more/account/local', `an_${n}_${salt}`); await page.goto(`${BASE}/#/`); await page.reload(); await page.waitForFunction(async (h) => { const r = await (await fetch('/api/social/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json(); return r.value?.handle === h && localStorage.getItem('pacer.online.who') === r.value.id }, `an_${n}_${salt}`) }
+  await page.goto(`${BASE}/#/compare/${first.id}/${next.id}`)
+  await page.waitForFunction(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.compare.recent')))
+  await page.evaluate(() => sessionStorage.setItem('pacer.typed.x', '{"text":"of b"}'))
+  const drafts = () => page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('pacer.typed.')).length)
+  ok('what one compared is there again', (await started()) === 1 && (await drafts()) === 1)
+  await into('a')
+  ok('and not for somebody else at this browser, nor what was being typed', (await started()) === 0 && (await drafts()) === 0)
+  await shot('3-compare')
+  await into('b')
+  ok('back again it is there', (await started()) === 1)
+  // A lap from before there was a server: whoever brings it first has it.
+  const offered = () => page.getByText('A lap is in this browser from before').waitFor({ timeout: 8000 }).then(() => true, () => false)
+  await page.evaluate(() => new Promise((yes, no) => { const q = indexedDB.open('pacer'); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction('social', 'readwrite'); t.objectStore('social').put({ id: 'post:old1', post: { id: 'old1', createdAt: 1, caption: 'Old' } }); t.oncomplete = () => { q.result.close(); yes() }; t.onerror = no } }))
+  await into('b')
+  ok('a lap from before is offered', await offered())
+  await page.evaluate(() => localStorage.setItem(`pacer.online.brought:${localStorage.getItem('pacer.online.who')}`, '["old1"]'))
+  await into('a')
+  ok('and, brought by one, not to the other', !(await offered()))
+  await into('b')
+  await page.goto(`${BASE}/#/`)
+
   await db(`UPDATE users SET banned_at = 1 WHERE handle = 'an_a_${salt}'`)
   await page.context().clearCookies()
   await page.reload()

@@ -65,7 +65,7 @@ async function lapsAt(c: Ctx, q: unknown) {
     return with_(await few(sql`SELECT x.id FROM (SELECT l.id, l.caption, l.track_id, l.author_id, l.vehicle_class, l.conditions, l.created_at FROM laps l WHERE ${and(at, seesLap(c), unmuted(c, them))} ORDER BY l.created_at DESC LIMIT ${BACK}) x JOIN tracks t ON t.id = x.track_id JOIN users u ON u.id = x.author_id
       WHERE ${has('x.caption')} OR ${has('t.name')} OR ${has('u.name')} OR ${has('x.vehicle_class')} OR ${has('x.conditions')} ORDER BY x.created_at DESC LIMIT 60`))
   }
-  const about = and(at, seesLap(c), author !== undefined && sql`l.author_id = ${author}`, club !== undefined && sql`(l.author_id IN (SELECT user_id FROM club_members WHERE club_id = ${club} AND left_at IS NULL) OR l.kept_by = ${c.who})`)
+  const about = and(at, seesLap(c), author !== undefined && sql`l.author_id = ${author}`, club !== undefined && sql`(l.author_id IN (SELECT user_id FROM club_members WHERE club_id = ${club} AND left_at IS NULL AND EXISTS (SELECT 1 FROM clubs WHERE id = ${club} AND hidden_at IS NULL)) OR l.kept_by = ${c.who})`)
   // Of a board the quickest, of anything else the newest.
   return with_(await few(sql`SELECT l.id FROM laps l WHERE ${about} ORDER BY ${new Sql(track && cls && !author ? 'l.lap_time_s, l.created_at' : 'l.created_at DESC', [])} LIMIT ${LAPS}`))
 }
@@ -100,7 +100,7 @@ async function since(c: Ctx, cursor: unknown): Promise<{ records: KeptRecord[]; 
   return { records: on.map((r) => ({ c: r.c, id: r.id, v: r.v === null ? null : JSON.parse(r.v) as unknown, at: r.at })), next: left ? cursorOf(last!.got_at, last!.c, last!.id) : null, from: left ? null : cursorOf(c.now - 10_000, '', '') }
 }
 
-/** The later of two wins, by when it was written; a clock that runs ahead is held to now. All of them, or none when there is no room. */
+/** What was never here is not noted as taken away: such notes take no room, and there would be no end to them. The later of two wins, by when it was written; a clock that runs ahead is held to now. All of them, or none when there is no room. */
 async function put(c: Ctx, all: unknown): Promise<void> {
   const { id } = need(c)
   if (!Array.isArray(all) || all.length > BATCH) throw no('That could not be read.')
@@ -119,7 +119,8 @@ async function put(c: Ctx, all: unknown): Promise<void> {
   if (size(asked) > 1_900_000) throw no('That is too much at once.')
   const bytes = [...rows.values()].reduce((n, r) => n + (r.v === null ? 0 : size(r.v)), 0), them = sql`(SELECT value ->> 'c' AS c, value ->> 'id' AS id, value ->> 'v' AS v, value ->> 'at' AS at FROM json_each(${asked}))`
   const room = sql`(SELECT COALESCE(SUM(LENGTH(CAST(k.v AS BLOB))), 0) <= ${PERSON_MOST - bytes} AND COUNT(*) <= ${RECORDS_MOST - rows.size} FROM kept k WHERE k.user_id = ${id} AND NOT EXISTS (SELECT 1 FROM ${them} t WHERE t.c = k.c AND t.id = k.id))`
-  const n = await c.run(sql`INSERT INTO kept (user_id, c, id, v, at, got_at) SELECT ${id}, x.c, x.id, x.v, x.at, ${c.now} FROM ${them} x WHERE ${bytes ? room : sql`1`} ON CONFLICT (user_id, c, id) DO UPDATE SET v = excluded.v, at = excluded.at, got_at = excluded.got_at WHERE excluded.at > kept.at`)
+  const n = await c.run(sql`INSERT INTO kept (user_id, c, id, v, at, got_at) SELECT ${id}, x.c, x.id, x.v, x.at, ${c.now} FROM ${them} x WHERE ${bytes ? room : sql`1`}
+    AND (x.v IS NOT NULL OR EXISTS (SELECT 1 FROM kept k WHERE k.user_id = ${id} AND k.c = x.c AND k.id = x.id)) ON CONFLICT (user_id, c, id) DO UPDATE SET v = excluded.v, at = excluded.at, got_at = excluded.got_at WHERE excluded.at > kept.at`)
   if (n) tell(c, [id], { names: ['kept'] })
   else if (bytes && !(await c.one<{ is: number }>(sql`SELECT ${room} AS "is"`))?.is) throw no('There is no more room for your notes here.')
 }
