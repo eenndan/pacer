@@ -1,13 +1,12 @@
-// What this place is, in one look (WEB-228): in the first visitor's card two of the sample's laps are driven, seen from above, with the difference
+// What this place is, in one look (WEB-228): in the first visitor's card (cards/fixed.tsx) two of the sample's laps are driven, seen from above, with the difference
 // where they are. The laps and the figure are the ones the studio opens on. Two rounds, then it stands still until it is pointed at.
-import { clearest, factsOf, type Facts } from '../community/facts'
+import { clearest, type Facts } from '../community/facts'
 import { lapsOf, reader } from '../community/reader'
 import { inkOf } from '../app/ink'
 import { drawDots, toPx } from '../compare/mapDraw'
 import { onTheme, reducedMotion } from '../kit/theme'
 import type { LapPost } from './contracts'
 import { atFraction, fractionAt, rankLaps, ranked } from './maths'
-import { to } from './routes'
 import './taste.css'
 
 const RATE = 2, ROUNDS = 2, GAP_S = 1.4, ACROSS_M = 130   // times as fast as driven; a gap one can see
@@ -28,7 +27,8 @@ export async function two(): Promise<[LapPost, LapPost] | null> {
 }
 
 type Lap = Facts['laps'][0]['lap']
-function start(box: HTMLElement, f: Facts): void {
+/** In `box`. Answers with the way to stop: the theme's listeners would keep the page it was on. */
+export function start(box: HTMLElement, f: Facts): () => void {
   // Slot 0 is the reference, the quicker; `laps` are laid on the places of the first given, the slower.
   const [own, ref] = f.laps.map((l) => l.lap) as [Lap, Lap]
   const road = document.createElement('canvas'), gap = document.createElement('b')
@@ -62,29 +62,19 @@ function start(box: HTMLElement, f: Facts): void {
     raf = left > 0 && seen ? requestAnimationFrame(step) : 0
   }
   const go = () => { if (!raf && seen && left > 0 && !reducedMotion() && box.isConnected) { last = 0; raf = requestAnimationFrame(step) } }
-  new ResizeObserver(([e]) => {
+  const sized = new ResizeObserver(([e]) => {
     size = { w: e!.contentRect.width, h: e!.contentRect.height }
     if (!size.w) return
     road.width = size.w * devicePixelRatio
     road.height = size.h * devicePixelRatio
     draw()
-  }).observe(box)
-  new IntersectionObserver((all) => { seen = all.at(-1)!.isIntersecting; go() }).observe(box)
-  onTheme(() => { ink = inkOf(box); draw() })
-  box.closest('.target')!.addEventListener('pointerenter', () => { if (left <= 0) { left = 1; t = 0; go() } })
+  })
+  sized.observe(box)
+  const io = new IntersectionObserver((all) => { seen = all.at(-1)!.isIntersecting; go() })
+  io.observe(box)
+  const off = onTheme(() => { ink = inkOf(box); draw() })
+  box.parentElement!.addEventListener('pointerenter', () => { if (left <= 0) { left = 1; t = 0; go() } })
   t = reducedMotion() ? 0.7 * end : 0
   requestAnimationFrame(() => box.classList.add('on'))
-}
-
-let done = false
-/** Once, for the card in index.html while it is shown. */
-export async function taste(): Promise<void> {
-  const box = document.getElementById('taste'), see = document.getElementById('see') as HTMLAnchorElement | null
-  if (done || !box?.offsetWidth || !see) return
-  done = true
-  const got = await two()
-  if (!got) return void see.remove()
-  const [ref, own] = got
-  see.href = to.compare(ref.id, own.id)
-  start(box, await factsOf(own, ref))
+  return () => { off(); sized.disconnect(); io.disconnect(); cancelAnimationFrame(raf) }
 }

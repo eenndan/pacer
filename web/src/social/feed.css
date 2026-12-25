@@ -34,7 +34,7 @@
 .fd-media .k-media { height: min(700px, 100dvh - 200px); min-height: 440px; view-transition-class: lap; }
 .fd-post { min-width: 0; }
 @media (max-width: 767px) {
-  .fd-post > :is(.fd-head, .fd-caption, .fd-comments), .fd-post > .fd-acts { margin-inline: var(--s4); }
+  .fd-post > :is(.fd-head, .fd-caption, .fd-comments, .fd-said), .fd-post > .fd-acts { margin-inline: var(--s4); }
   .fd-media { border-radius: 0; } .fd-media .k-media { height: auto; min-height: 0; aspect-ratio: 4 / 5; max-height: calc(100dvh - 150px); }
 }
 
@@ -60,6 +60,8 @@
 .soc .fd .fd-caption { position: relative; margin-top: 0; margin-bottom: 0; font-size: 15px; line-height: 21px; overflow-wrap: anywhere; }
 .fd-caption > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .fd-caption.open > span { display: block; } .fd-caption b { font-weight: 650; }
 .fd-caption > button { min-height: 0; padding: 0; border: 0; background: none; color: var(--fg-2); font-size: 15px; line-height: 21px; }
+/* One comment (TopComment.tsx): its room is there before it is. */
+.fd-said { height: 32px; } .fd-said:has(> [hidden]) { display: none; }
 .fd-comments { display: block; min-height: 32px; padding: 0; border: 0; background: none; color: var(--fg-2); font-size: 14px; }
 @media (hover: hover) { button.fd-act:hover { background: none; opacity: .7; } .fd-compare:hover, button.fd-follow:hover { background: var(--sf3); } button.fd-comments:hover, .fd-caption > button:hover { background: none; color: var(--fg); } }
 

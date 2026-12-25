@@ -1,6 +1,7 @@
 // The Compare studio (WEB-212; docs/next/compare.md §3-§7): `#/compare` the way in, `#/compare/<reference>/<lap>…` one to four laps on the table.
 import { runsOf } from '../compare/spread'
 import { partLevel } from '../compare/types'
+import { gently } from '../kit/theme'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Charts } from '../compare/Charts'
 import { CompareStage, awaits, nameIn } from '../compare/CompareStage'
@@ -114,19 +115,22 @@ function Table({ st, q }: { st: Studio; q: string }) {
   useKeys(st)
   // An address that names a place is obeyed; else the films play the biggest loss over and over (WEB-329).
   const named = useRef(/(^|&)(p|at|w|race|sync|post|talk)\b/.test(q)).current
-  const map = <QuickMap st={st} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} />, losses = <Losses st={st} />, under = film ? null : <Later quiet load={tools} with={{ st }} />, alone = slots.length < 2
+  // What a tab holds is seen, not only chosen: its row goes right under the pictures that stay (WEB-334).
+  const page = useRef<HTMLDivElement>(null), show = (t: Tab) => { turn(t); requestAnimationFrame(() => { const [row, pin] = ['.k-tabs', '.cs-pin, .cs-hold'].map((q) => page.current?.querySelector<HTMLElement>(q)); if (!row || !pin) return; const s = getComputedStyle(pin); scrollTo({ top: scrollY + row.getBoundingClientRect().top - (s.position === 'sticky' ? pin.offsetHeight + (parseFloat(s.top) || 0) : 0), behavior: gently() }) }) }
+  const both = st.s.pair.every((i) => slots[i] && awaits(slots[i]!.post))
+  const map = <QuickMap st={st} race={film && !both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Losses st={st} />, under = film ? null : <Later quiet load={tools} with={{ st }} />, alone = slots.length < 2
   const from = <>{slots.some((x) => x.post.source) ? <Later quiet load={friend} with={{ st }} /> : null}{two && !named ? <Later quiet load={arrive} with={{ st }} /> : null}</>
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
     return (
-      <div class="cs cs-phone">
+      <div ref={page} class="cs cs-phone">
         {from}
         <Tray st={st} />
         <div class="cs-pin">{stage}</div>
         {under}
         {two ? <Headline st={st} /> : null}
-        <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={turn} />
-        <div class="cs-tab">{on === 'losses' ? losses : on === 'map' ? map : on === 'charts' ? <Charts st={st} phone /> : <CornerCards st={st} />}</div>
+        <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={show} />
+        <div class="cs-tab">{on === 'losses' ? losses : on === 'map' ? map : on === 'charts' ? <Charts st={st} phone /> : <CornerCards st={st} row />}</div>
         <Share st={st} />
       </div>
     )
@@ -136,12 +140,12 @@ function Table({ st, q }: { st: Studio; q: string }) {
   if (isSmall && isTall) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
     return (
-      <div class="cs cs-mid cs-tall">
+      <div ref={page} class="cs cs-mid cs-tall">
         {from}
         <div class="cs-bar"><Tray st={st} /></div>
         <div class="cs-hold">{stage}</div>{under}
         {two ? <div class="cs-tell"><Headline st={st} /><Share st={st} /></div> : null}
-        <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={turn} />
+        <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={show} />
         <div class="cs-tab">{on === 'losses' ? <div class={film ? 'cs-pair' : ''}>{losses}{film ? <div class="cs-side">{map}</div> : null}</div> : on === 'map' ? map : on === 'charts' ? <Charts st={st} tight /> : <CornerCards st={st} />}</div>
       </div>
     )
