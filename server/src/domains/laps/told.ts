@@ -42,5 +42,8 @@ export function told(c: Ctx, p: LapAt): Sql[] {
     ...moved.flatMap((f) => f(c, p)),
   ]
 }
+/** Of each class at each track where this person has a lap their first one: when all of them come or go at once, the records' histories are told anew from there on. */
+export const firsts = async (c: Ctx, author: string): Promise<LapAt[]> => (await c.all<{ id: string; track_id: string; vehicle_class: string; at: number }>(sql`SELECT id, track_id, vehicle_class, MIN(created_at) AS at FROM laps WHERE author_id = ${author} AND kept_by IS NULL GROUP BY track_id, vehicle_class`))
+  .map((r) => ({ id: r.id, author, track: r.track_id, vehicleClass: r.vehicle_class, at: r.at }))
 /** Who has something about this lap in their Activity. */
 export const hears = async (c: Ctx, id: string): Promise<string[]> => (await c.all<{ user_id: string }>(sql`SELECT DISTINCT user_id FROM news WHERE json_extract(data, '$.lap') = ${id} OR json_extract(data, '$.by') = ${id} LIMIT 200`)).map((r) => r.user_id)

@@ -1,0 +1,55 @@
+// The account as the pages ask for it (server/src/domains/account.ts), and what happens in the page when another person reads.
+import type { User } from '../src/social/contracts'
+import { tellGone } from '../src/social/gone'
+import { refreshFeed } from '../src/social/kept'
+import { touch } from '../src/community/store'
+import { again } from './live'
+import { ask } from './wire'
+
+/** `fresh`: a new account that has no name of its own yet. `proven`: they showed who they are not ten minutes ago. */
+export interface State { me: User | null; staff: boolean; local: boolean; email?: string | null; fresh?: boolean; passkeys?: number; proven?: boolean }
+export interface Passkey { id: string; name: string; madeAt: number; usedAt: number | null }
+export interface Device { id: string; device: string; madeAt: number; usedAt: number; here?: true }
+export type What = 'sign-in' | 'email'
+const q = <A extends unknown[], R>(name: string) => (...args: A): Promise<R> => ask<R>(`more/account/${name}`, args)
+export const state = q<[], State>('state'), sendCode = q<[email: string, what: What], null>('sendCode'), passkeys = q<[], Passkey[]>('passkeys'), removePasskey = q<[id: string], Passkey[]>('removePasskey')
+export const sessions = q<[], Device[]>('sessions'), endSession = q<[id: string], null>('endSession'), takeOut = q<[], unknown>('takeOut'), close = q<[handle: string], null>('close')
+export const enterCode = q<[email: string, code: string, what: What], { fresh: boolean }>('enterCode')
+const outbox = q<[email: string], { subject: string }[]>('outbox')
+/** On a developer's own server, which sends no mail: the code that would have been in it. */
+export const codeOnScreen = async (email: string): Promise<string | null> => /\d{6}/.exec((await outbox(email).catch(() => []))[0]?.subject ?? '')?.[0] ?? null
+
+/** The browser can keep a passkey, and the address has a name to keep it for. */
+export const canPasskey = (): boolean => 'PublicKeyCredential' in window && !/^[\d.]+$|^\[/.test(location.hostname)
+const KEY = 'pacer.passkey'
+/** One was used in this browser: it is offered first. */
+export const hasPasskey = (): boolean => { try { return canPasskey() && localStorage.getItem(KEY) === '1' } catch { return false } }
+const remember = (): void => { try { localStorage.setItem(KEY, '1') } catch { /* offered second, then */ } }
+export class KeyLine extends Error {}
+/** What the browser itself refused, or the person did, in a line. */
+const inWords = (e: unknown): never => {
+  const { name } = e as { name?: string }
+  if (name === 'NotAllowedError' || name === 'AbortError') throw new KeyLine('No passkey was used.')
+  if (name === 'InvalidStateError') throw new KeyLine('This device has a passkey for you already.')
+  throw e
+}
+export async function addPasskey(): Promise<Passkey[]> {
+  const [{ startRegistration }, optionsJSON] = await Promise.all([import('@simplewebauthn/browser'), ask<never>('more/account/passkeyOptions')])
+  const all = await ask<Passkey[]>('more/account/addPasskey', [await startRegistration({ optionsJSON }).catch(inWords)])
+  remember()
+  return all
+}
+export async function enterPasskey(): Promise<{ fresh: boolean }> {
+  const [{ startAuthentication }, optionsJSON] = await Promise.all([import('@simplewebauthn/browser'), ask<never>('more/account/passkeyChallenge')])
+  const r = await ask<{ fresh: boolean }>('more/account/enterPasskey', [await startAuthentication({ optionsJSON }).catch(inWords)])
+  remember()
+  return r
+}
+/** What the pages keep is asked for again. */
+export function reread(): void {
+  tellGone((_lap, from) => !!from, true)
+  refreshFeed()
+  touch('~scenes')
+}
+/** Somebody else reads from now on: the line to the server is theirs too. */
+export const anew = (): void => { again(); reread() }
