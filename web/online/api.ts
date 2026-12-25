@@ -22,7 +22,14 @@ export const api = new Proxy({} as SocialApi, {
     const v = await ask(`social/${name}`, args)
     if (name === 'remove') tellGone((lap) => lap.id === args[0], true)
     else if (ANEW.test(name)) tellGone((_lap, from) => !!from, true)
+    if (name === 'signOut') return clean('#/me')
     return v
   } : undefined),
 })
+/** Nobody is signed in any more: the page begins anew, so that nothing it held of that person is left in it. It never answers. */
+export function clean(hash: string): Promise<never> {
+  location.hash = hash
+  location.reload()
+  return new Promise(() => {})
+}
 listen()
