@@ -305,8 +305,9 @@ async function trustOnPage(page) {
 async function videoPlays(page) {
   await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 2, null, { timeout: 60000 })
   const t0 = await page.evaluate(() => { const v = document.querySelector('video'); v.muted = true; v.play().catch((e) => { window.__noPlay = String(e) }); return v.currentTime })
-  // GitHub's machine decodes in software, three cases at once: 10 s were too few there twice.
-  await page.waitForFunction((a) => !document.querySelector('video').seeking && document.querySelector('video').currentTime > a + 0.3, t0, { timeout: 30000 }).catch(async (e) => {
+  // GitHub's machine decodes in software, three cases at once: 10 s were too few there twice. By the clock: once it had played on for 30 s and the
+  // page drew no frame in which to be asked (WEB-316).
+  await page.waitForFunction((a) => !document.querySelector('video').seeking && document.querySelector('video').currentTime > a + 0.3, t0, { timeout: 30000, polling: 200 }).catch(async (e) => {
     throw new Error(`${e.message.split('\n')[0]} The video: ${await page.evaluate(() => { const v = document.querySelector('video'); return JSON.stringify({ at: v?.currentTime, paused: v?.paused, seeking: v?.seeking, ready: v?.readyState, error: v?.error?.message, play: window.__noPlay }) })}, from ${t0}`)
   })
   return page.evaluate(() => document.querySelector('video').currentTime)
@@ -372,7 +373,7 @@ async function deployed() {
         ask()
         return r.update()
       }).then(() => {}))
-      await until(page, async () => { const r = await navigator.serviceWorker.getRegistration(); return r.active !== window.__was && r.active.state === 'activated' && navigator.serviceWorker.controller === r.active && !r.installing && !r.waiting }, `deploy ${n} did not take over`)
+      await until(page, async () => { const r = await navigator.serviceWorker.getRegistration(); return r.active !== window.__was && r.active.state === 'activated' && navigator.serviceWorker.controller === r.active && !r.installing && !r.waiting }, `deploy ${n} did not take over`, 90000)   // sw.js itself waits a minute for a rest in the page's requests (WEB-316)
     } }
 }
 
