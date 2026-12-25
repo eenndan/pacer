@@ -40,6 +40,8 @@ export interface SessionRecord {
   date: number
   bytes: number
   track: string | null
+  /** SRV-59: what the track is called by a shared lap that lies on it (app/findPlace.ts), of a recording that is not timed by a saved track's line. A name for lists; nothing is measured by it. */
+  at?: string
   lapCount: number
   fastestS: number | null
   fastestN: number | null
@@ -103,6 +105,16 @@ export const homeOf = (all: SessionRecord[], key: string, files: ChapterRef[]): 
 /** WEB-165: its lap times are provisional (library.trust_label): the line is the loader's guess at a circuit it does not know. An older build's
  *  record says so by having neither a track nor a line that was confirmed. */
 export const unsure = (r: SessionRecord): boolean => r.fastestS !== null && (r.provisional ?? (!r.track && !r.startLine?.[4]))
+
+/** What a list calls the track; null: nobody knows. */
+export const trackAt = (r: Pick<SessionRecord, 'track' | 'at'>): string | null => r.track ?? r.at ?? null
+/** False: the recording is not kept (yet). */
+export async function savePlace(session: Session, chapters: ChapterFile[], at: string): Promise<boolean> {
+  let is = false
+  await change(['sessions'], [['sessions', null]], (all: SessionRecord[]) => { const was = homeOf(all, session.key, refsOf(chapters)); is = !!was; return was && was.at !== at ? [{ store: 'sessions', put: { ...was, at } }] : [] })
+  if (is) dispatchEvent(new Event('pacer-kept'))
+  return is
+}
 
 /** WEB-127: what a list calls the recording. */
 export const nameOf = (r: SessionRecord): string => r.title ?? r.name
@@ -203,7 +215,7 @@ export async function remember(
     // WEB-165: until its own line has cut the laps again, the record has those it cut before.
     // WEB-172: what was timed at a known line stays where this scan knows none, its track deleted since (library._verified_row_outlives).
     const laps = prev && (uncut(session, prev) || (prev.track && prev.fastestS !== null && !unsure(prev) && !session.track.name && !session.track.confirmed)) ? (({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }) => ({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }))(prev) : {}
-    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(byFilm ? { byFilm } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}) }
+    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, ...(prev?.at ? { at: prev.at } : {}), ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(byFilm ? { byFilm } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}) }
   }
   /** WEB-172: one chapter alone leaves the fuller row, and its Session, as they were (it was opened just now, no more); and all of them opened
    *  together take the place of what was kept of some, with what the user had said of it. */

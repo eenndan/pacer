@@ -9,3 +9,5 @@
   laps that GPS cannot tell apart were shown green and red there.
 - Web: whoever is learned from in a comparison can answer it with that very lap; it said to post one
   first. A spoken answer stays an answer.
+- Web: a recording keeps the name of the track it was found to be at: in the library and on Home it
+  was "My track" once a lap of it was shared.
