@@ -22,7 +22,8 @@ export function tryAt(a: CompareAnswer, c: CornerCard, me: number, them: number)
   // Earlier is no gain by itself: only with the speed that came of it.
   if (d.brakeM > 0 && (slowest || out)) return `Brake ~${shownM(d.brakeM)} ${U.dist} earlier: ${at}. Then ${slowest || out}.`
   if (slowest) return `Carry ${slowest}: ${kmh(r.min)} ${U.speed}.`
-  return out ? `Carry ${out}: ${kmh(r.exit)} ${U.speed}.` : ''
+  if (out) return `Carry ${out}: ${kmh(r.exit)} ${U.speed}.`
+  return d.entry > 0 ? `Come in with ${by(r.entry, f.entry)} ${U.speed} more: ${kmh(r.entry)} ${U.speed}.` : ''
 }
 /** What my later lap does otherwise there than my earlier one, of the same things; '': nothing that GPS can tell. */
 export function didAt(a: CompareAnswer, c: CornerCard, now: number, then: number): string {
@@ -31,6 +32,7 @@ export function didAt(a: CompareAnswer, c: CornerCard, now: number, then: number
   if (d.brakeM) said.push(`brake ~${shownM(d.brakeM)} ${U.dist} ${d.brakeM < 0 ? 'later' : 'earlier'}`)
   if (d.min) said.push(`carry ${by(n.min, w.min)} ${U.speed} ${d.min > 0 ? 'more' : 'less'} at the slowest point`)
   else if (d.exit) said.push(`carry ${by(n.exit, w.exit)} ${U.speed} ${d.exit > 0 ? 'more' : 'less'} at the exit`)
+  else if (d.entry && !d.brakeM) said.push(`come in with ${by(n.entry, w.entry)} ${U.speed} ${d.entry > 0 ? 'more' : 'less'}`)
   return said.length ? `You now ${said.join(' and ')}.` : ''
 }
 /** The corner to begin with: `wanted` where time is lost there, else the one that costs the most. */

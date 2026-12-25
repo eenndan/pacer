@@ -5,7 +5,7 @@
 
 import { U, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
-import { SPREAD, inRun, outsOf, runName, runsOf, thirdOf } from './spread'
+import { SPREAD, inRun, lineOf, outsOf, runName, runsOf, thirdOf } from './spread'
 import { slotLevel } from './level'
 import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_S, type Span, brakeLevel, partLevel, speedLevel, sumLevel } from './types'
 
@@ -47,8 +47,9 @@ export function differsAt(a: CompareAnswer, c: CornerCard, focus: number, ref = 
   let brakeM = 0
   // A dip in the speed at the apex itself is no braking for the corner: set against a real brake point it read "35 m earlier" (WEB-272).
   if (f.brakeM !== null && r.brakeM !== null && Math.min(f.brakeM, r.brakeM) >= BRAKE_M) {
-    const d = f.brakeM - r.brakeM
-    if (Math.abs(d) >= brakeLimit(a, c, Math.max(f.brakeM, r.brakeM), focus, ref)) brakeM = d
+    const d = f.brakeM - r.brakeM, first = Math.max(f.brakeM, r.brakeM), at = c.apex - first / a.laps[0]!.lap.lengthM, [early, late] = d > 0 ? [focus, ref] : [ref, focus]
+    // Later by a kart that has slowed already is no later braking (SRV-63): it lifted, or braked for the corner twice, and "earlier" was said of the one that stayed on it.
+    if (Math.abs(d) >= brakeLimit(a, c, first, focus, ref) && atFraction(a.laps[late]!.lap.speed, at) > atFraction(a.laps[early]!.lap.speed, at) - level) brakeM = d
   }
   return { brakeM, entry: told(f.entry - r.entry), min: told(f.min - r.min), exit: told(f.exit - r.exit) }
 }
@@ -100,6 +101,7 @@ function reasonAt(a: CompareAnswer, part: number, focus: number, ref: number): s
   if (d.brakeM > 0) return `brakes ~${shownM(d.brakeM)} ${U.dist} earlier`
   if (d.min < 0) return `${slower(f.min, r.min)} ${U.speed} slower at the slowest point`
   if (d.exit < 0) return `${slower(f.exit, r.exit)} ${U.speed} slower on exit`
+  if (d.entry < 0) return `${slower(f.entry, r.entry)} ${U.speed} slower on the way in`
   return ''
 }
 
@@ -112,6 +114,7 @@ function shared(a: CompareAnswer, cs: readonly CornerCard[], q: number, s: numbe
   const min = d.every((x) => x.min > 0), exit = d.every((x) => x.exit > 0)
   if (min) said.push(`${is(name)} ${span(cs.map((c) => slower(c.laps[q]!.min, c.laps[s]!.min)))} ${U.speed} quicker at the slowest point`)
   if (said.length < 2 && exit) { const by = span(cs.map((c) => slower(c.laps[q]!.exit, c.laps[s]!.exit))); said.push(min ? `${by} on exit` : `${is(name)} ${by} ${U.speed} quicker on exit`) }
+  if (!said.length && d.every((x) => x.entry > 0)) said.push(`${is(name)} ${span(cs.map((c) => slower(c.laps[q]!.entry, c.laps[s]!.entry)))} ${U.speed} quicker on the way in`)
   return said
 }
 
@@ -132,8 +135,8 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
   const told = all.reduce((s, r) => s + r.lossMs, 0), inCorners = told - outs.reduce((s, o) => s + (all.some((r) => r.of?.part === o.from) ? lossAt(a, o.to, focus, ref) : 0), 0), top: typeof all = []
   let ms = 0
   for (const r of all) if (top.length < MOST && ms < SHARE * told) { top.push(r); ms += r.lossMs }
-  const where = list(top.map((r) => r.name)), behind = gap >= LEVEL
-  const rest = behind && runs.length && ms < 0.7 * gap && top.length === all.length ? ', the rest spread over the lap' : ''
+  const where = list(top.map((r) => r.name)), behind = gap >= LEVEL, line = Math.abs(gap) >= LEVEL ? lineOf(a, focus, ref) : null
+  const rest = behind && runs.length && ms < 0.7 * gap && !line && top.length === all.length ? ', the rest spread over the lap' : ''
   let named = top.some((r) => !r.of) ? [] : corners.filter((r) => top.some((x) => x.of === r))
   const together = sumLevel(a, 'ways', focus, ref), straights = (by: number, of: number) => `${by >= of ? 'All' : by > of / 2 ? 'Most' : s2(by)} of it is on the straights, the braking included.`
   if (behind && ways > inCorners && ways >= together) {
@@ -145,13 +148,16 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
     // Level in every corner, and not over the lap: it adds up.
     const way = (behind ? lose : gain)[0], run = behind ? undefined : runsOf(a, focus, ref).filter((r) => r.ms < 0).sort((p, q) => p.ms - q.ms)[0], third = thirdOf(a, focus, ref)
     out.push(-ways >= together && !behind ? straights(-ways, -gap) : run && -run.ms <= -gap ? `${s2(run.ms)} of it is in ${runName(run)}${run.ms > 0.7 * gap ? ', the rest spread over the lap' : ''}.` : way ? `${s2(way.lossMs)} of it is on the way from ${way.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the')}${Math.abs(way.lossMs) < 0.7 * Math.abs(gap) ? ', the rest spread over the lap' : ''}.`
-      : third ? `Most of it is in the ${third} third of the lap.` : `${SPREAD}.`)
+      : third ? `Most of it is in the ${third} third of the lap.` : line ? '' : `${SPREAD}.`)
   }
 
   const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them), best = gain.filter((r) => r.corner).slice(0, 2)
   if (what.length) out.push(`There ${mid(them)} ${what.join(' and ')}.`)
   else if (best.length) out.push(`${cap(me)} ${is(me)} quicker in ${list(best.map((r) => `${r.name} (${s2(r.lossMs)})`))}.`)
-  return out.filter(Boolean).slice(0, 3)
+  const said = out.filter(Boolean).slice(0, 3)
+  // On the way to the line or from it, level there and yet much of the gap: not left out, and not told as lost.
+  if (line && !said.some((x) => x.includes('on the straights'))) said.push(`${said.length > 1 ? `${said.pop()} ` : ''}${top.length ? 'Another ' : ''}${s2(line.ms)} ${top.length ? '' : 'of it '}shows ${line.name}, too little for GPS to be sure there.`)
+  return said
 }
 
 /** One part in a line or two, for its card, a caption, or the text of what is shared about it. */

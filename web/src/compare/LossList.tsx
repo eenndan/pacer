@@ -10,7 +10,7 @@ import { deltaOf } from './deltaOf'
 import { nameIn, nameOf } from './names'
 import { LAPS_MOST } from './habit'
 import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, lapMs, signed, slower } from './say'
-import { SPREAD, inRun, restOf } from './spread'
+import { SPREAD, inRun, lineOf, restOf } from './spread'
 import { type Studio, useStudio } from './store'
 import { type CompareAnswer, partLevel, speedLevel } from './types'
 import { type Item, first, goTo, isOn, rowsOf, step } from './walk'
@@ -78,7 +78,7 @@ export default function Losses(props: { st: Studio }) {
       </li>
     )
   }
-  const third = !lose.length && !gain.length ? first(answer, focus, usual) : null, wide = third && { name: third.run!.name, span: third.run!.span, ms: third.ms, level: third.level }, only = !lose.length && !gain.length, there = !!third && isOn(st, third), rest = usual ? 0 : restOf(answer, focus, 0, runs)
+  const third = !lose.length && !gain.length ? first(answer, focus, usual) : null, wide = third && { name: third.run!.name, span: third.run!.span, ms: third.ms, level: third.level }, only = !lose.length && !gain.length, there = !!third && isOn(st, third), rest = usual ? 0 : restOf(answer, focus, 0, runs), line = usual ? null : lineOf(answer, focus)
   const more = usual ? rows.rest.map((x) => () => row(x)) : level.map((r) => () => row(plain(r), '', lists.blind.includes(r)))
   // The first five; all of them once asked for, or while one further down is played.
   const few = every || lose.length <= FEW + 1 || lose.slice(FEW).some((x) => isOn(st, x)) ? lose.length : FEW
@@ -88,14 +88,14 @@ export default function Losses(props: { st: Studio }) {
       <div class="cs-loss-top"><h2 class="k-head">{`Where ${you ? 'you' : driver} ${usual ? 'usually ' : ''}${you ? 'lose' : 'loses'} time`}</h2>
         {lose.length > 1 ? <button type="button" class="k-btn small" onClick={() => step(st, 1, 3)}><Icon name="skip-forward" size={18} />Next</button> : null}</div>
       {known ? <Segmented label="Whose losses are listed" options={[{ value: 'lap', label: 'This lap' }, { value: 'usual', label: 'Usual' }]} value={usual ? 'usual' : 'lap'} onChange={(by) => { st.chose = true; st.set({ by }) }} /> : null}
-      {lose.length ? <><ol>{lose.slice(0, few).map((x) => row(x, place(x)))}</ol>{few < lose.length ? <button type="button" class="cs-more" aria-expanded={false} onClick={() => open(true)}>All {lose.length} places<Icon name="caret-down" size={16} /></button> : null}</> : <p class="k-meta cs-none">{usual ? 'Nowhere by more than GPS can tell.' : only ? (Math.abs(gapOf(answer, focus)) < lapMs(answer, 0, focus) ? 'Level in every part.' : `${SPREAD}, each part within GPS error.`) : 'Nowhere by more than GPS can tell.'}</p>}
+      {lose.length ? <><ol>{lose.slice(0, few).map((x) => row(x, place(x)))}</ol>{few < lose.length ? <button type="button" class="cs-more" aria-expanded={false} onClick={() => open(true)}>All {lose.length} places<Icon name="caret-down" size={16} /></button> : null}</> : <p class="k-meta cs-none">{usual ? 'Nowhere by more than GPS can tell.' : only ? (Math.abs(gapOf(answer, focus)) < lapMs(answer, 0, focus) ? 'Level in every part.' : `${line ? `${(Math.abs(line.ms) / 1000).toFixed(2)} s shows ${line.name}` : SPREAD}, each part within GPS error.`) : 'Nowhere by more than GPS can tell.'}</p>}
       {/* Nothing stands out by itself: the third in which the gap grows, where GPS can tell that much. */}
       {wide && third ? <ol class="cs-third"><li><button type="button" class="cs-row" aria-pressed={there} aria-label={`${wide.name} third of the lap: ${Math.abs(wide.ms / 1000).toFixed(2)} s ${wide.ms > 0 ? 'lost' : 'won'}. ${there && playing ? 'Pause' : 'Play it'}`} onClick={() => (there ? st.toggle() : goTo(st, third))}>
         <span class="n" /><span class="what"><b>{third.name}</b><small>{wide.ms > 0 ? 'Where the gap grows most' : `Where ${you ? 'you gain' : `${who} gains`} most`}</small></span><Spark d={d} from={wide.span[0]} to={wide.span[1]} />
         <span class="ls-ms"><DeltaPill s={wide.ms / 1000} level={wide.level / 1000} bare size="m" /></span><span class="go"><Icon name={there && playing ? 'pause' : 'play'} fill size={18} /></span></button></li></ol> : null}
       {gain.length ? <><h2 class="k-head">Where {you ? 'you are' : `${driver} is`} {usual ? 'usually ' : ''}quicker</h2><ol>{gain.map((x) => row(x))}</ol></> : null}
       {lucky.length ? <><h2 class="k-head">Level here, not usually</h2><ol>{lucky.map((r) => row(plain(r)))}</ol></> : null}
-      {!only && Math.abs(rest) >= lapMs(answer, 0, focus) ? <p class="k-meta cs-rest"><b class="tnum">{signed(rest)}</b> {SPREAD.toLowerCase()}</p> : null}
+      {!only && Math.abs(rest) >= lapMs(answer, 0, focus) ? <>{Math.abs(rest - (line?.ms ?? 0)) >= 10 ? <p class="k-meta cs-rest"><b class="tnum">{signed(rest - (line?.ms ?? 0))}</b> {SPREAD.toLowerCase()}</p> : null}{line ? <p class="k-meta cs-rest"><b class="tnum">{signed(line.ms)}</b> {line.name}: GPS is not sure there</p> : null}</> : null}
       {more.length ? <><button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{only && !usual ? `All ${more.length} parts, level` : `${more.length} more, level`}<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>{all ? <ol>{more.map((f) => f())}</ol> : null}</> : null}
       <p class="cs-foot">{usual && least ? `The middle one of ${usual.laps} clean laps${usual.there > LAPS_MOST ? `, taken evenly from ${usual.there}` : ''}. Told from ${[least(true) && `${least(true)} in a corner`, `${least(false)} elsewhere`].filter(Boolean).join(', ')}, on three laps of four.` : `Level by GPS: ${levelSays(answer, 0, focus)}.`}{[0, focus].some((i) => answer.laps[i]!.lap.logger) ? ' Another logger\u2019s lap: its error was never measured.' : ''}</p>
     </div>
