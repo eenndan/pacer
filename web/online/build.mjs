@@ -22,6 +22,15 @@ const INSTEAD = {
   'social/linkOf.ts': 'linkOf.ts',
   'friends/names.ts': 'names.ts',
   'clubs/records.ts': 'clubs.ts',
+  'store/card.ts': 'card.ts',
+  // The store of one browser and its sample.
+  'social/localApi.ts': 'localApi.ts',
+  'community/scenes.ts': 'scenes.ts',
+  'social/sampleEpoch.ts': 'sampleEpoch.ts',
+  'duels/drive.ts': 'drive.ts',
+  'social/inOut.ts': 'inOut.ts',
+  'social/backup.ts': 'backup.ts',
+  'social/BackupSheets.tsx': 'backup.ts',
   ...Object.fromEntries(FILES.map((f) => [`community/api/${f}.ts`, `community/${f}.ts`])),
 }
 const to = new Map(Object.entries(INSTEAD).filter(([, b]) => existsSync(join(here, b))).map(([a, b]) => [join(web, 'src', a), join(here, b)]))

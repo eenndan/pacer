@@ -71,8 +71,10 @@ async function once<T>(path: string, args: readonly unknown[]): Promise<T> {
   const a = await fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json' } }).then((r) => r.json() as Promise<Answer>, () => null).catch(() => null)
   if (!a) { const was = await last(path, body); if (was) { reached(false); return was.v as T } }
   const v = told(a) as T
-  if (path === 'social/me' || path === 'more/account/state') setWho((path === 'social/me' ? v as { id: string } | null : (v as { me: { id: string } | null }).me)?.id ?? '')
-  if (keeps(path)) void keep(path, body, v, path === 'social/me' || path === 'more/account/state' ? who() : by)
+  // Three answers say who reads; signing out is api.ts `clean`.
+  const says = path === 'social/me' || path === 'more/account/state' || path === 'more/circle/reader'
+  if (says) setWho((path === 'social/me' ? v as { id: string } | null : (v as { me: { id: string } | null }).me)?.id ?? '')
+  if (keeps(path)) void keep(path, body, v, says ? who() : by)
   for (const f of asked) f(path)
   return v
 }

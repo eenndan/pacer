@@ -18,6 +18,8 @@ export class Ctx {
   readonly now = Date.now()
   /** Somebody staff has shut out, who showed just now who they are: signed in for nothing but taking everything out and closing (domains/account.ts). */
   shut: Ctx | null = null
+  /** Whose Activity something was laid into (news.ts `say`). */
+  readonly told = new Set<string>()
   constructor(readonly env: Env, readonly me: Me | null, readonly req: Request, private readonly exec: Pick<ExecutionContext, 'waitUntil'>, readonly session: string | null = null) {}
   /** The reader's id; '' signed out, which is nobody's. */
   get who(): string { return this.me?.id ?? '' }
