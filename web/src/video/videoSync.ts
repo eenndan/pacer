@@ -10,6 +10,7 @@
 // is on screen. A whole-chapter proxy beats a lap file, which beats the original.
 
 import type { ChapterFile, Lap, Session } from '../contracts'
+import type { DemuxedRecording } from '../demux/index'
 import { mark } from '../perf'
 import { type ChapterTable, chainedT, chapterAt, chapterEnd, sampleIdxAt } from './mediaClock'
 import type { ProxySource } from './proxy.protocol'
@@ -29,6 +30,10 @@ export const SWITCH_SEEK_INTO_FRAME_S = 0.001
  * requestVideoFrameCallback before the landing is reported from `currentTime` instead. Far past
  * rVFC's own latency (a frame or two; ~100 ms on a CPU throttled 6×), so it only ever stands in. */
 export const SEEK_FRAME_FALLBACK_MS = 250
+
+/** A drag that outruns the decoder goes from key frame to key frame, and to its own frame once it has rested this long. On 4K60 HEVC with
+ *  a key frame a second, a picture takes 26 ms at a key frame and 115 to 215 further in: 8 pictures a second of a drag, not 25. */
+const REST_MS = 60
 
 export type FrameListener = (sampleIdx: number, chainedT: number) => void
 
@@ -56,6 +61,10 @@ export class VideoSync {
   private alts: ProxySource[] = []
   private loading = false // a source switch is in flight: seeks wait for loadedmetadata
   private fromStart = false // WEB-174: a new source, its seek's picture not seen yet (frame())
+  private sentLocal = 0 // where in the chapter the last seek sent goes
+  private hurry = false // the seek about to go out had been waiting for the one before it
+  private rest: { chapter: number; localT: number; alt: ProxySource | null } | null = null // a key frame stands in for it
+  private restTimer = 0
   private seekBusy = false // a currentTime seek is in flight: the next one waits for `seeked`
   private pending: { chapter: number; localT: number; alt: ProxySource | null } | null = null
   private wantPlay = false // play once the pending seek lands (a lap seek, or a chapter roll)
@@ -189,7 +198,8 @@ export class VideoSync {
     if (this.destroyed || this.chapter < 0) return
     const failed = this.unsupportedSent
     this.unsupportedSent = false
-    const local = this.lastT - chainedT(this.table, this.chapter, 0)
+    const local = (this.rest ? this.aimT : this.lastT) - chainedT(this.table, this.chapter, 0)
+    this.rest = null
     const want = this.pick(this.chapter, local)
     if (want === this.alt && !failed) return
     if (!failed && this.alt && alts.includes(this.alt) && this.covers(this.alt, local)) return
@@ -212,6 +222,7 @@ export class VideoSync {
    * the latest target is kept, and issued once the previous `seeked` fires (scrub coalescing). */
   seek(t: number): void {
     this.fsHeading = this.stopAtT = null
+    this.rest = null
     const pos = chapterAt(this.table, t)
     const chapter = Math.min(pos.chapter, Math.max(0, this.files.length - 1))
     this.pending = { chapter, localT: pos.localT, alt: this.pick(chapter, pos.localT) }
@@ -293,6 +304,7 @@ export class VideoSync {
   play(): void {
     this.fsHeading = this.stopAtT = null
     this.wantPlay = true
+    this.settle()
     this.pump()
     this.onDrive?.(true)
   }
@@ -332,6 +344,7 @@ export class VideoSync {
     clearInterval(this.roughTimer)
     clearTimeout(this.seekFallback)
     clearTimeout(this.deferTimer)
+    clearTimeout(this.restTimer)
     cancelAnimationFrame(this.deferRaf)
     v.removeEventListener('seeked', this.onSeeked)
     v.removeEventListener('loadedmetadata', this.onLoadedMetadata)
@@ -394,6 +407,7 @@ export class VideoSync {
         this.chapter = p.chapter
         this.alt = p.alt
         this.loading = this.fromStart = true
+        this.sentLocal = p.localT
         this.roughWin = []
         this.seenPrev = null
         this.heldFrame = null
@@ -401,7 +415,11 @@ export class VideoSync {
         return
       }
       this.pending = null
-      const to = Math.max(0, p.localT - (this.alt?.startLocal ?? 0))
+      const key = this.hurry ? this.keyNear(p) : null
+      this.hurry = false
+      if (key !== null) this.rest = p
+      this.sentLocal = key ?? p.localT
+      const to = Math.max(0, this.sentLocal - (this.alt?.startLocal ?? 0))
       // WEB-42: the frame asked for is already the one on screen (a click on the lap whose first
       // frame the selection showed): no seek — a seek re-decodes from the keyframe before it,
       // ~70 ms in WebKit. Within a millisecond, so only the same target ever matches.
@@ -416,6 +434,22 @@ export class VideoSync {
       }
     }
     if (this.wantPlay && v.paused) this.startPlay()
+  }
+
+  /** The key frame to show for `p` meanwhile; null: its own frame is as near, or nobody knows where they are. */
+  private keyNear(p: { chapter: number; localT: number }): number | null {
+    const every = (this.session.raw as Partial<DemuxedRecording>).video?.[p.chapter]?.keyS
+    if (!every || this.alt || !this.video.paused || Math.abs(p.localT - this.sentLocal) < every) return null
+    const last = Math.floor(((this.table.durations[p.chapter] ?? Infinity) - 0.05) / every)
+    return Math.min(Math.round(p.localT / every), last) * every + SWITCH_SEEK_INTO_FRAME_S
+  }
+
+  /** From the key frame on to the frame that was asked for. */
+  private settle(): void {
+    clearTimeout(this.restTimer)
+    if (!this.rest) return
+    this.pending ??= this.rest
+    this.rest = null
   }
 
   private startPlay(): void {
@@ -443,7 +477,9 @@ export class VideoSync {
       const go = (): void => {
         cancelAnimationFrame(this.deferRaf)
         clearTimeout(this.deferTimer)
+        this.hurry = true
         if (this.seekBusy) this.landed()
+        this.hurry = false
       }
       this.deferRaf = requestAnimationFrame(go)
       this.deferTimer = window.setTimeout(go, 50)
@@ -456,6 +492,8 @@ export class VideoSync {
   private landed(): void {
     this.seekBusy = false
     this.pump()
+    clearTimeout(this.restTimer)
+    if (this.rest && !this.seekBusy) this.restTimer = window.setTimeout(() => { this.settle(); this.pump() }, REST_MS)
     // WEB-49: the seek's frame came through rVFC before its `seeked` and was turned away by its
     // stamp (frame()): now that the seek has landed, a frame covering currentTime is the one shown.
     const held = this.heldFrame
@@ -561,7 +599,7 @@ export class VideoSync {
     const aim = this.firstFrameAim
     // WEB-174: a new file shows its start until its seek lands, long enough to be told of where decoding is slow. Nobody went there: the
     // marker would jump to the chapter's start, and a pass being watched as its lighter copy came would be over.
-    if (this.fromStart && aim && aim.chapter === this.chapter && localT < aim.localT - this.frameDt - 1e-3) return
+    if (this.fromStart && aim && aim.chapter === this.chapter && localT < this.sentLocal - this.frameDt - 1e-3) return
     this.fromStart = false
     const t = chainedT(this.table, this.chapter, localT)
     const now = performance.now()
@@ -591,7 +629,7 @@ export class VideoSync {
     // WEB-197: playing on, WebKit stamps the seek's own frame before the seek too, and the next can come 0.3 s of film later: outside a
     // fixed window, so the seek never had its frame and a looped pass played on past its end. Landed, the window is what play can have covered.
     const ran = v.paused || v.seeking || this.seekBusy ? 0 : (v.playbackRate * (now - this.seekIssuedAt)) / 1000
-    if (this.firstFrameT0 && aim && fresh && aim.chapter === this.chapter && off > -this.frameDt - 1e-3 && off < 0.25 + ran) {
+    if (this.firstFrameT0 && aim && !this.rest && fresh && aim.chapter === this.chapter && off > -this.frameDt - 1e-3 && off < 0.25 + ran) {
       this.firstFrameAim = null
       this.lastSeekMs = now - this.firstFrameT0
       this.firstFrameT0 = 0

@@ -4,6 +4,7 @@
 import { LOCK, tell } from '../src/social/clipState'
 import { clipFile, removeClip } from '../src/social/clipStore'
 import { SocialError, type ClipFigures, type LapPost, type MediaUpdate } from '../src/social/contracts'
+import { write } from '../src/store/db'
 import { shelf, type Row } from './db'
 import { isOut, whenBack } from './offline'
 import { onWho, who } from './seen'
@@ -155,6 +156,7 @@ export async function again(id: string): Promise<boolean> {
 }
 /** Its lap was deleted; null: all of them. */
 export async function gone(id: string | null): Promise<void> {
+  if (id) await write([{ store: 'social', del: `from:${id}` }]).catch(() => {})   // which recording it was of (src/social/mine.ts)
   for (const x of await all()) if ((id === null && x.who === who()) || x.id === id) { stops.get(x.id)?.abort('gone'); await forget(x) }
 }
 /** After a reload: what was not sent goes on, and a video that was being made then is said to have stopped. */

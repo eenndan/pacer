@@ -8,11 +8,14 @@
 // Measured (wander_check.ts, on laps whose truth is known): GPS that is good stays under LEAST_S with a driver who is 2 m (σ) off his line, where the
 // width of the crossings alone, which this was before, had said 0.15 to 0.4 s; GPS that wanders by 4 m is told, by as much as it makes the times wrong, give or take a third. On the one
 // real recording with a timer of its own in the picture it says 0.6 s, as before. One recording: no proof for others.
+// SRV-35: once the page has the crossings without the drift (Session.steady), the size is theirs: nearer the truth where GPS wanders (off by 5 to 12 % at the
+// median, this by 8 to 17 %). Whether it wanders is not: they too take a driver 2 m off his line for a poor receiver, in 9 recordings of 12.
 import type { Session } from '../contracts'
 import { lapLine, type LapLine } from './mapLine'
 import { median } from './np'
+import type { Steady } from './steady'
 
-const LEAST = 8, PLACES = 160, REACH = 0.3, OWN = 1.2, FAR_M = 25, LEAST_S = 0.17, SHORT = 1.2, STEP_S = 0.1, LOW_S = 0.25
+const LEAST = 8, PLACES = 160, REACH = 0.3, OWN = 1.2, FAR_M = 25, LEAST_S = 0.17, SHORT = 1.2, STEP_S = 0.1, LOW_S = 0.25, SAME_S = 3, AROUND = 4
 type Offset = readonly [nx: number, ny: number, off: number]
 const spread = (v: readonly number[]): number => 1.4826 * median(v.map(Math.abs))
 
@@ -52,15 +55,33 @@ function shiftOf(all: readonly Offset[]): { x: number; y: number; left: number }
   return is
 }
 
+/** Which of the steadied passes of the line is the one the positions had at `t`; -1: none is near. */
+export function passAt({ times }: Steady, t: number): number {
+  let is = -1, by = SAME_S
+  for (let i = 0; i < times.length; i++) if (Math.abs(times[i]! - t) < by) { by = Math.abs(times[i]! - t); is = i }
+  return is
+}
+/** SRV-35: how much of each clean lap's time the drift is, s, by lap number. */
+const moves = (s: Session, st: Steady): [number, number][] => s.laps.flatMap((l): [number, number][] => {
+  const a = l.clean ? passAt(st, l.startT) : -1, b = a < 0 ? -1 : passAt(st, l.endT)
+  return b === a + 1 && a >= 0 && st.stint[a] === st.stint[b] ? [[l.n, l.timeS - (st.times[b]! - st.times[a]!)]] : []
+})
+const tenth = (v: number): number => (v < LOW_S ? Math.round(100 * v) / 100 : Math.round(v / STEP_S) / (1 / STEP_S))
+
 const known = new WeakMap<Session['laps'], number>()
 /** Under this many seconds two laps' order is not known, by the wander; 0 where it is no more than any clock leaves open, or cannot be told. A line that is only guessed is
- *  crossed as any other: the times over it are as well known. */
-export function wanderLevel(s: Session): number {
-  const had = known.get(s.laps)
-  if (had !== undefined) return had
-  const is = measured(s)
-  known.set(s.laps, is)
-  return is
+ *  crossed as any other: the times over it are as well known. `n`: for that lap, by the laps around it, as a receiver is poor for a part of a session. */
+export function wanderLevel(s: Session, n?: number): number {
+  let is = known.get(s.laps)
+  if (is === undefined) known.set(s.laps, (is = measured(s)))
+  const by = is && s.steady ? moves(s, s.steady) : []
+  if (by.length < LEAST) return is
+  // SRV-35: that it wanders is told as before; by how much, by how far the laps move once the drift is taken out.
+  const at = n === undefined ? -1 : by.findIndex(([k]) => k === n)
+  if (at < 0) { const v = by.map(([, m]) => m), p = v.flatMap((a, i) => v.slice(i + 1).map((b) => Math.abs(a - b))).sort((a, b) => a - b); return Math.max(LEAST_S, tenth(p[Math.floor(0.95 * p.length)]!)) }
+  const near = by.slice(Math.max(0, at - AROUND), at + AROUND + 1)
+  const own = 2 * Math.SQRT2 * Math.sqrt(near.reduce((a, [, m]) => a + m * m, 0) / near.length)
+  return own < LEAST_S ? 0 : tenth(own)
 }
 function measured(s: Session): number {
   const laps = s.laps.filter((l) => l.clean), of = laps.flatMap((l) => { const line = lapLine(s, l); return line && line.dist.length > 2 ? [{ n: l.n, line }] : [] })
@@ -75,5 +96,5 @@ function measured(s: Session): number {
   if (byS.length < LEAST || !(v > 1)) return 0
   const pairs = byS.flatMap((a, i) => byS.slice(i + 1).map((b) => Math.abs(a - b))).sort((a, b) => a - b), told = pairs[Math.floor(0.95 * pairs.length)]!, own = (2 * Math.SQRT2 * OWN * median(fits)) / v
   const net = Math.sqrt(Math.max(0, told ** 2 - own ** 2)), by = SHORT * net
-  return net < LEAST_S ? 0 : by < LOW_S ? Math.round(100 * by) / 100 : Math.round(by / STEP_S) / (1 / STEP_S)
+  return net < LEAST_S ? 0 : tenth(by)
 }

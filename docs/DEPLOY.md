@@ -107,9 +107,19 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
   | setting | today | instead | a month |
   |---|---|---|---|
   | none | 4 Mb/s, kept for good | | about $665 |
-  | **bitrate** (`CLIP_BITS_PER_PIXEL` in `web/src/export/export.worker.ts`) | 0.145, 4 Mb/s at 720p30 | half | about $350. How it looks has not been judged |
+  | **bitrate** (`CLIP_BITS_PER_PIXEL` in `web/src/export/export.worker.ts`) | 0.145, 4 Mb/s at 720p30 | 3 Mb/s, or half | about $505, or $350. Looked at below |
   | **how long an unseen clip is kept** | for good | 90 days since last seen | about $165 at the least, more by what is still watched |
   | both | | | about $90 at the least |
+
+  **How a lower bitrate looks** (SRV-31: 12 s of a real kart film, 4K60 made 720p30, by Chrome's own H.264 on a Mac; the figure is XPSNR, brightness):
+
+  | Mb/s | 4 | 3 | 2.5 | 2 | 1.5 |
+  |---|---|---|---|---|---|
+  | dB | 29.0 | 28.1 | 27.4 | 26.5 | 25.3 |
+
+  Asphalt and grass are already a little soft at 4. At 3 they are softer beside it, and hard to tell alone; at 2.5 the asphalt gets patches, at 2 anybody sees them. Nothing gave the
+  same look for less: HEVC at 2 is no better (26.3), software H.264 worse (24.1), a key frame every 2 s gains 0.1, and 1024 or 960 wide is level at the same rate. So it stays at 4;
+  3 would be the one to take if money decides. A lap of 47 s is 26 MB now.
 
   These two do the most. The second has to be built: nothing records when a clip was last seen, and R2's own rules go by age alone. The lap itself would stay, with its map and figures.
   Length saves as much as bitrate, but a clip is one lap, and half a lap is little use. What a driver may keep (`ALL_MAX` in `server/src/media.ts`, 5 GB) is the ceiling: full, $925;

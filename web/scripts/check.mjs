@@ -21,6 +21,7 @@ const CHECKS = {
   says: [tsx, 'src/app/says_check.ts'],
   wander: [tsx, 'src/analysis/wander_check.ts'],
   open: [tsx, 'src/compare/open_check.ts'],
+  steady: [tsx, 'src/analysis/steady_check.ts'],
   demux: [tsx, 'src/demux/check.ts'],
   hostile: [tsx, 'src/demux/hostile.ts'],
   logger: [tsx, 'src/demux/logger_check.ts'],
@@ -32,6 +33,7 @@ const CHECKS = {
   begin: [tsx, 'src/watch/begin_check.ts'],
   films: [tsx, 'src/world/turns_check.ts'],
   pair: [tsx, 'src/social/pair_check.ts'],
+  scrub: [tsx, 'src/video/scrub_check.ts'],
   backup: [tsx, 'scripts/contract/backup_check.ts'],
 }
 const asked = process.argv.slice(2), names = Object.keys(CHECKS).filter((n) => !asked.length || asked.some((a) => n.includes(a)))

@@ -92,10 +92,10 @@ export class ElementEngine implements CompareEngine {
   constructor(private readonly p: EngineParts, private readonly on: EngineEvents) {
     const { a, b, va, vb } = p, moved = (f: number) => { this.place = f; on.moved(f) }
     for (const v of [va, vb]) if (v) v.muted = true   // the attribute alone does not mute a <video> a script made
-    if (a && b && va && vb) this.inner = this.pair = new PairSync(va, vb, a.t, b.t, a.fps, moved, on.shown, b.fps)
+    if (a && b && va && vb) this.inner = this.pair = new PairSync(va, vb, a.t, b.t, a.fps, moved, on.shown, b.fps, [a.keyS, b.keyS])
     else if ((a && va) || (b && vb)) {
       const which = a && va ? 0 : 1, c = (which ? b : a)!, v = (which ? vb : va)!
-      this.inner = new ClipSync(v, c.t, moved, (f) => { on.shown(0, f); on.shown(1, f) }, c.fps)
+      this.inner = new ClipSync(v, c.t, moved, (f) => { on.shown(0, f); on.shown(1, f) }, c.fps, c.keyS)
     } else this.inner = new Clock(p.ta, (f) => { moved(f); this.both(f) }, on.playing)
     if (this.pair) this.pair.beside = this.beside
     const lead = va && a ? va : vb && b ? vb : null

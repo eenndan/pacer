@@ -10,6 +10,12 @@ import { atFraction, fractionAt } from './maths'
 const INTO_FRAME_S = 0.001
 /** Clips made before they said their rate are GoPro's. */
 export const FPS = 30000 / 1001
+/** A drag over a camera's own file that outruns the decoder shows key frames, and its own frame once it has rested this long (videoSync.ts). */
+export const REST_MS = 60
+/** The key frame nearest `t`, in a film of `end` seconds with one every `every`; null: `t` is no further than that from `from`, or they are not known. */
+export function keyNear(t: number, from: number, every: number | undefined, end: number): number | null {
+  return !every || !(Math.abs(t - from) >= every) ? null : Math.min(Math.round(t / every), Math.floor((end - 0.05) / every)) * every
+}
 
 /** What the page's cursor is tied to: one clip, or two side by side (pairSync.ts). */
 export interface Clip {
@@ -34,6 +40,8 @@ export class ClipSync implements Clip {
   /** The place last sought, its time, and whether its picture has been told of. */
   private aim: { f: number; t: number; told: boolean } | null = null
   private busy = false
+  /** A key frame stands in for the place `wanted` until the drag rests. */
+  private rest: ReturnType<typeof setTimeout> | 0 = 0
   private raf = 0
   /** Where `once` stops; null: it is not at it. */
   private until: number | null = null
@@ -46,13 +54,13 @@ export class ClipSync implements Clip {
   /** `moved`: the picture has moved the lap's cursor by itself (it is playing, or has just stopped).
    *  `shown`: the picture on the screen is that of the place `f`, whoever brought it there: what a clock beside it says (WEB-141). */
   constructor(private readonly video: Film, private readonly t: readonly number[], private readonly moved: (f: number) => void,
-    private readonly shown: (f: number) => void = () => {}, private readonly fps = FPS) {
+    private readonly shown: (f: number) => void = () => {}, private readonly fps = FPS, private readonly keyS?: number) {
     const on = (type: string, f: () => void) => video.addEventListener(type, f, { signal: this.off.signal })
     on('seeked', () => {
       this.busy = false
       this.landed()
       // The next one after this frame has been painted, or a fast drag would show none of them.
-      if (this.want !== null) this.raf = requestAnimationFrame(() => this.pump())
+      if (this.want !== null) this.raf = requestAnimationFrame(() => this.pump(true))
     })
     on('loadedmetadata', () => this.pump())
     on('ended', () => {
@@ -71,6 +79,8 @@ export class ClipSync implements Clip {
     this.left()
     this.wanted = f
     this.want = atFraction(this.t, f)
+    clearTimeout(this.rest)
+    this.rest = 0
     this.pump()
   }
   get playing(): boolean {
@@ -78,10 +88,11 @@ export class ClipSync implements Clip {
   }
   /** No seek is on its way, nor one waiting for it. */
   get settled(): boolean {
-    return !this.busy && this.want === null
+    return !this.busy && this.want === null && !this.rest
   }
   toggle(): void {
     if (!this.video.paused) return this.video.pause()
+    if (this.rest) this.seek(this.wanted)
     // From the end of a stretch it plays the stretch again; from a lap's in a longer film, the lap.
     if (!this.part && this.longer && this.want === null && this.video.currentTime >= this.t[this.t.length - 1]!) this.seek(0)
     if (this.part && this.want === null && fractionAt(this.t, this.video.currentTime) >= this.part[1] - 5e-4) this.seek(this.part[0])
@@ -121,13 +132,17 @@ export class ClipSync implements Clip {
   close(): void {
     this.off.abort()
     cancelAnimationFrame(this.raf)
+    clearTimeout(this.rest)
   }
 
-  private pump(): void {
+  /** `late`: it has waited for the seek before it. */
+  private pump(late = false): void {
     const v = this.video
     if (this.want === null || this.busy || !(v.duration > 0)) return
-    const t = Math.min(this.want + INTO_FRAME_S, v.duration - INTO_FRAME_S)
-    this.aim = { f: this.wanted, t, told: false }
+    const key = late && v.paused ? keyNear(this.want, this.aim?.t ?? NaN, this.keyS, v.duration) : null
+    const t = Math.min((key ?? this.want) + INTO_FRAME_S, v.duration - INTO_FRAME_S), to = this.want
+    this.aim = { f: key === null ? this.wanted : fractionAt(this.t, key), t, told: false }
+    if (key !== null) this.rest = setTimeout(() => { this.rest = 0; this.want ??= to; this.pump() }, REST_MS)
     this.want = null
     this.busy = true
     v.currentTime = t
