@@ -5,7 +5,7 @@ import type { Lap, Session } from '../contracts'
 import { median } from './np'
 import { summarize } from './stats'
 import type { Steady } from './steady'
-import { passAt } from './wander'
+import { passAt, wanderLevel } from './wander'
 
 /** The first sample at or after `t`. */
 function after(a: Float64Array, t: number): number {
@@ -13,14 +13,15 @@ function after(a: Float64Array, t: number): number {
   while (lo < hi) { const m = (lo + hi) >> 1; if (a[m]! < t) lo = m + 1; else hi = m }
   return lo
 }
-/** What a time is off by, s, 19 times of 20: the model's sigma doubled, as it proved too small by half (docs/research/lap-crossing.md), and that twice. */
-export const within = ({ sigma, stint }: Steady): number => 4 * median(Array.from(stint).flatMap((r, i) => (stint[i + 1] === r ? [Math.hypot(sigma[i]!, sigma[i + 1]!)] : [])))
+/** What a time is off by, s, 19 times of 20: the model's sigma doubled, as it proved too small by half (docs/research/lap-crossing.md), and that twice. The model does not
+ *  know how fast the GPS drifts, and where that is fast it says too little (at 5 m within 20 s it held 13 times of 20: SRV-42): so never under half of what is open without it. */
+export const within = (s: Session, { sigma, stint }: Steady): number => Math.max(wanderLevel(s) / 2, 4 * median(Array.from(stint).flatMap((r, i) => (stint[i + 1] === r ? [Math.hypot(sigma[i]!, sigma[i + 1]!)] : []))))
 
 export interface SteadyLaps { view: Session; /** The laps the positions had missed, by number. */ found: ReadonlySet<number>; withinS: number }
 export function steadyLaps(s: Session): SteadyLaps | null {
   const st = s.steady
   if (!st) return null
-  const { times, stint } = st, found = new Set<number>(), withinS = within(st), estimate = withinS < 0.1 ? 2 : 1, laps: Lap[] = []
+  const { times, stint } = st, found = new Set<number>(), withinS = within(s, st), estimate = withinS < 0.1 ? 2 : 1, laps: Lap[] = []
   const own = new Map<number, Lap>()
   for (const l of s.laps) { const a = passAt(st, l.startT); if (a >= 0 && passAt(st, l.endT) === a + 1 && stint[a] === stint[a + 1]) own.set(a, l) }
   const taken = new Set([...own.values()].map((l) => l.n)), parts = new Map<number, number>()
