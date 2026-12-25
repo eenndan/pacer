@@ -81,11 +81,11 @@ export const social = {
   trackLaps: async (c, id, cursor) => lapPage(c, sql`l.track_id = ${wordIn(id)}`, cursor),
   userLaps: async (c, handle, cursor, size: number = SIZE) => {
     if (!Number.isInteger(size) || size < 1) throw no('That many laps cannot be told.')
-    const id = await idAt(c, handle)
+    const h = wordIn(handle), filed = h.startsWith('~'), id = filed ? null : await idAt(c, h)
     if (id) return lapPage(c, sql`l.author_id = ${id} AND l.kept_by IS NULL`, cursor, Math.min(100, size))
-    // Somebody who is here only as the driver in a lap file the reader opened.
-    const theirs = sql`l.kept_by = ${c.who} AND l.said_by ->> 'handle' = ${wordIn(handle)}`
-    if (!c.me || !(await c.one(sql`SELECT 1 FROM laps l WHERE ${theirs} AND ${seesLap(c)} LIMIT 1`))) throw lost('That driver')
+    // Somebody only a lap file names (dress.ts `filedOf`): the copies the reader keeps.
+    const theirs = sql`l.kept_by = ${c.who} AND l.said_by ->> 'handle' = ${h.slice(1)}`
+    if (!filed || !c.me || !(await c.one(sql`SELECT 1 FROM laps l WHERE ${theirs} AND ${seesLap(c)} LIMIT 1`))) throw lost('That driver')
     return lapPage(c, theirs, cursor, Math.min(100, size))
   },
 
