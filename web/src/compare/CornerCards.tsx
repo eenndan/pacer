@@ -7,13 +7,11 @@ import { nameIn, nameOf } from './CompareStage'
 import { CornerPanel } from './CornerPanel'
 import { CardLink, useOnCard } from './PickCorner'
 import { Icon } from '../kit/Icon'
-import { differsAt, speedsAt } from './say'
+import { differsAt, signed, speedsAt } from './say'
 import { type Studio, useStudio } from './store'
 import { type CornerCard, LEVEL_MS, partLevel } from './types'
 import './CornerCards.css'
 
-/** Hundredths with their sign; none on nothing. */
-export const signed = (ms: number): string => { const v = (Math.round(Math.abs(ms) / 10) / 100).toFixed(2); return v === '0.00' ? v : `${ms < 0 ? '−' : '+'}${v}` }
 /** The table of a corner, a column a lap: in the order it is driven. What differs from the reference by more than GPS can tell stands beside it. */
 export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
   const { st, c, full } = props, answer = useStudio(st, (s) => s.answer)!, slots = useStudio(st, (s) => s.slots), part = answer.parts[c.part]!, at = slots.map((_, i) => speedsAt(answer, c, i))
@@ -45,14 +43,16 @@ export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
   )
 }
 
-export function CornerCards(props: { st: Studio }) {
-  const { st } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part)
-  const box = useRef<HTMLDivElement>(null), picked = useOnCard(st)
+export function CornerCards(props: { st: Studio; /** One row that is swiped, the chosen one in its place; elsewhere that one is above the others and not among them. */ row?: boolean }) {
+  const { st, row } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part)
+  const box = useRef<HTMLDivElement>(null), all = useRef<HTMLElement>(null), pressed = useRef(false), picked = useOnCard(st)
   // The chosen one into sight, sideways only: the page stays where it is.
   useEffect(() => {
     const b = box.current, el = b?.querySelector<HTMLElement>('[data-on]')
     if (b && el) b.scrollTo({ left: el.offsetLeft - (b.clientWidth - el.clientWidth) / 2, behavior: gently() })
   }, [part])
+  // The card that was pressed is the panel now: who came by keys goes on from there.
+  useEffect(() => { if (!pressed.current) return; pressed.current = false; all.current?.querySelector<HTMLElement>('.cs-panel')?.focus({ preventScroll: true }) }, [part])
   if (!answer) return <div class="cs-cards" aria-busy="true">{[0, 1, 2, 3, 4].map((i) => <span key={i} class="k-skel cs-card" />)}</div>
   if (!answer.corners.length) return null
   const chosen = answer.corners.find((c) => c.part === part)
@@ -60,7 +60,7 @@ export function CornerCards(props: { st: Studio }) {
     const on = c.part === part || c.part === (part ?? -9) - 1, d = st.lossMs(c.part) / 1000, after = answer.parts[c.part + 1], next = after && focus ? st.lossMs(c.part + 1) / 1000 : 0
     return (
       <article key={c.n} class="cs-card" data-on={on || undefined}>
-        <button type="button" class="cs-card-top" aria-pressed={c.part === part} onClick={() => (c.part === part ? st.whole() : st.select(c.part))} aria-label={`C${c.n}, ${c.left ? 'left' : 'right'} ${Math.round(Math.abs(c.turnDeg))} degrees`}>
+        <button type="button" class="cs-card-top" aria-pressed={c.part === part} onClick={() => { pressed.current = !row; if (c.part === part) st.whole(); else st.select(c.part) }} aria-label={`C${c.n}, ${c.left ? 'left' : 'right'} ${Math.round(Math.abs(c.turnDeg))} degrees`}>
           <b>C{c.n}</b><span>{c.left ? 'Left' : 'Right'} {Math.round(Math.abs(c.turnDeg))}°</span>{picked.has(c.n) ? <i class="cs-picked" title="On your card for the next session"><Icon name="steering-wheel" size={18} label="On your card" /></i> : null}{focus ? <DeltaPill s={d} level={partLevel(answer.parts[c.part]!, 0, focus) / 1000} size="s" /> : null}
         </button>
         <Cells st={st} c={c} />
@@ -69,10 +69,10 @@ export function CornerCards(props: { st: Studio }) {
     )
   }
   return (
-    <section class="cs-corners" aria-label="Corner by corner">
+    <section ref={all} class="cs-corners" aria-label="Corner by corner">
       <h2 class="k-head">Corner by corner</h2><CardLink st={st} />
       {chosen ? <CornerPanel st={st} corner={chosen} /> : null}
-      <div ref={box} class="cs-cards">{answer.corners.map(card)}</div>
+      <div ref={box} class="cs-cards">{answer.corners.filter((c) => row || c !== chosen).map(card)}</div>
     </section>
   )
 }
