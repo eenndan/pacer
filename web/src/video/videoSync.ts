@@ -436,10 +436,10 @@ export class VideoSync {
     if (this.wantPlay && v.paused) this.startPlay()
   }
 
-  /** The key frame to show for `p` meanwhile; null: its own frame is as near, or nobody knows where they are. */
+  /** The key frame to show for `p` meanwhile; null: its own frame is as near, it is to be played from, or nobody knows where they are. */
   private keyNear(p: { chapter: number; localT: number }): number | null {
     const every = (this.session.raw as Partial<DemuxedRecording>).video?.[p.chapter]?.keyS
-    if (!every || this.alt || !this.video.paused || Math.abs(p.localT - this.sentLocal) < every) return null
+    if (!every || this.alt || this.wantPlay || !this.video.paused || Math.abs(p.localT - this.sentLocal) < every) return null
     const last = Math.floor(((this.table.durations[p.chapter] ?? Infinity) - 0.05) / every)
     return Math.min(Math.round(p.localT / every), last) * every + SWITCH_SEEK_INTO_FRAME_S
   }
