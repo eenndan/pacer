@@ -58,6 +58,13 @@ const savedFile = async (page) => {
 }
 const PICTURES = 'article canvas, article img, article video'
 const until = async (page, f, why, arg, ms = 20_000) => { await page.waitForFunction(f, arg, { timeout: ms, polling: 100 }).catch((e) => { throw new Error(`${why} (${e.message.split('\n')[0]})`) }) }
+/** Down Home to where its own rows stand, once what is no lap has come: on a slow machine a scroll would be past them by then. */
+const rowsOfHome = async (page) => {
+  await page.getByRole('article').first().waitFor()
+  await until(page, () => { const l = document.querySelector('.soc-list'); if (!l) return; scrollTo(0, 900); return [...l.querySelectorAll('a')].some((a) => a.textContent === 'See where') }, 'no comparison comes among the laps')
+  await page.evaluate(() => scrollTo(0, innerWidth < 768 ? 1100 : 2000))
+  await page.waitForTimeout(500)
+}
 const lapPicture = async (page) => {
   const end = Date.now() + 15_000
   let n = 0
@@ -182,6 +189,137 @@ const WALKS = {
     await page.addInitScript(() => { window.requestAnimationFrame = () => 0 })
     await go('#/')
     return lapPicture(page)
+  },
+  // Home begins with laps, not with what Pacer is (WEB-330): the first film runs without a scroll, and what to do for somebody new is in the bar.
+  'home-film-first': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { delete window.showOpenFilePicker })
+    await go('#/')
+    await until(page, () => [...document.querySelectorAll('article video')].some((v) => !v.paused && v.currentTime > 0.05), 'the first film stands still', null, 15_000)
+    expect(await page.evaluate(() => scrollY) === 0, 'Home was scrolled')
+    await page.locator('#topbar').getByRole('button', { name: 'Add video' }).waitFor()
+    step('what Pacer is, after two posts')
+    const card = page.getByRole('article', { name: 'What Pacer does' })
+    await rowsOfHome(page)
+    const at = await card.getAttribute('aria-posinset')
+    expect(at === '3', `it is row ${at}`)
+    await card.locator('.taste.on').waitFor()   // the list has come to rest under it
+    const pick = page.waitForEvent('filechooser')
+    await card.getByRole('button', { name: 'Add your video' }).click()
+    await pick
+    await card.getByRole('button', { name: 'Hide this' }).click()
+    await card.waitFor({ state: 'detached' })
+    await page.reload()
+    await rowsOfHome(page)
+    expect(!(await card.count()), 'waved away, it is back')
+    step('a video, from the bar')
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()
+    const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('dialog', 'Create').getByRole('button', { name: /^Add video/ }).tap()])
+    await asked.setFiles(RECORDING)
+    await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
+  } },
+  // Two laps to guess about, on Home: one tap, the answer in the same room, and not asked again (WEB-330).
+  'home-puzzle': async ({ page, go, on, step }) => {
+    const card = page.getByRole('article', { name: /^Where is the time/ })
+    await go('#/')
+    await rowsOfHome(page)
+    await until(page, () => document.querySelector('.pzc-laps button:not(:disabled)'), 'there is nothing to guess about')
+    const tall = (await card.boundingBox()).height
+    await card.getByRole('button', { name: 'Lap 1' }).click()
+    const says = await card.getByRole('heading', { name: /^(Right|Not this time): lap [12], by \d/ }).innerText()
+    expect(Math.abs((await card.boundingBox()).height - tall) < 1, 'the answer moves what is below it')
+    step('sent')
+    await card.getByRole('button', { name: 'Send' }).click()
+    await page.getByRole('dialog').waitFor()
+    await page.keyboard.press('Escape')
+    step('where')
+    await card.getByRole('link', { name: 'See where' }).click()
+    await until(page, () => /^#\/compare\/.+p=c\d/.test(location.hash), 'See where leads elsewhere')
+    step('not asked again')
+    await go('#/explore')
+    await on('link', /^Where is the time/).or(page.getByRole('link', { name: /Where is the time/ })).first().click()
+    await page.getByRole('status').filter({ hasText: /^(Right|Not this time)/ }).waitFor()
+    await page.reload()
+    await go('#/')
+    await page.reload()
+    await rowsOfHome(page)
+    expect(!(await card.count()), 'it is asked again')
+    return says
+  },
+  // The day's puzzle as the sample's days go on (WEB-331): the same two laps from the day's first minutes to its last, others the next day, and an answer
+  // given over midnight stays. The page's clock is moved, the machine's is not.
+  'puzzle-by-day': async ({ page, ctx, step, url }) => {
+    const HOUR = 36e5, midnight = Math.ceil(Date.now() / 864e5) * 864e5 - Date.now()
+    const moved = (first) => { const D = Date, by = () => Number(sessionStorage.getItem('walk.by') ?? first); window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + by()])) } static now() { return D.now() + by() } } }
+    /** The third row or so: scrolled to, wherever the day's posts put it. */
+    const ready = (p, why) => until(p, () => {
+      if (document.querySelector('.pzc-laps button:not(:disabled)')) return true
+      if (document.querySelector('.pzc')) return false
+      scrollTo(0, scrollY > 3500 ? 0 : scrollY + 400)
+      return false
+    }, why)
+    const at = (d, h) => midnight + (d * 24 + h) * HOUR
+    const open = async (by, storageState, run) => {
+      const c = await ctx.browser().newContext({ locale: 'en-GB', ...(storageState ? { storageState } : {}) })
+      try { const p = await c.newPage(); p.setDefaultTimeout(30_000); await p.addInitScript(moved, by); return await run(p, c) } finally { await c.close() }
+    }
+    const begun = await open(at(0, 0.1), null, async (p, c) => { await p.goto(`${url}#/`); await p.locator('.soc-slot').first().waitFor(); return c.storageState() })
+    const pairAt = (d, h) => open(at(d, h), begun, async (p) => {
+      await p.goto(`${url}#/`)
+      const card = p.getByRole('article', { name: /^Where is the time/ })
+      await ready(p, `day ${d}, ${h} h: there is nothing to guess about`)
+      await card.getByRole('button', { name: 'Lap 1' }).click()
+      const href = await card.getByRole('link', { name: 'See where' }).getAttribute('href')
+      return href.match(/s\d+/g).slice(0, 2).sort().join(' ')
+    })
+    const pairs = []
+    for (const d of [0, 1, 6, 20]) {
+      step(`day ${d}`)
+      const early = await pairAt(d, 0.2), late = await pairAt(d, 23.7)
+      expect(early === late, `day ${d} begins with ${early} and ends with ${late}`)
+      pairs.push(early)
+    }
+    expect(new Set(pairs).size > 1, `the same puzzle every day: ${pairs[0]}`)
+    step('over midnight')
+    await open(at(2, 23.9), begun, async (p) => {
+      await p.goto(`${url}#/`)
+      const card = p.getByRole('article', { name: /^Where is the time/ }), told = card.getByRole('heading', { name: /^(Right|Not this time)/ })
+      await ready(p, 'there is nothing to guess about')
+      await p.evaluate((by) => sessionStorage.setItem('walk.by', by), at(3, 0.3))
+      await card.getByRole('button', { name: 'Lap 1' }).click()
+      await told.waitFor()
+      await p.waitForTimeout(1500)
+      expect(await told.count() === 1, "the next day's question took the answer away")
+      await p.reload()
+      await ready(p, 'the new day has no puzzle of its own')
+    })
+    return pairs.join(', ')
+  },
+  // One comment of a post on its card: a tap opens the thread at it, and nobody blocked speaks there (WEB-330).
+  'home-comment': async ({ page, go, on, step }) => {
+    await go('#/')
+    const post = page.getByRole('article').first(), line = post.locator('.fd-said').getByRole('button')
+    const tall = await post.locator('.fd-said').evaluate((e) => e.getBoundingClientRect().height)
+    await line.waitFor()
+    expect(await post.locator('.fd-said').evaluate((e) => e.getBoundingClientRect().height) === tall, 'the comment moves the page')
+    const [, who, said] = /^(.+?)(?: about corner \d+)?: (.+)$/s.exec(await line.getAttribute('aria-label'))
+    await line.click()
+    await page.getByRole('dialog').locator('li.lit').getByText(said.slice(0, 30)).first().waitFor()
+    await page.keyboard.press('Escape')
+    await post.getByRole('button', { name: /^View all \d+ comments$/ }).waitFor()
+    step(`without ${who}`)
+    await go(`#/search?q=${encodeURIComponent(who)}`)
+    await page.getByRole('link', { name: who }).first().click()
+    await on('button', `More about ${who}`).click()
+    await page.getByRole('button', { name: /^Mute, block or report/ }).click()
+    await on('button', `Block ${who}`).click()
+    await on('button', `Block ${who} for sure?`).click()
+    await page.getByText(/blocked/i).first().waitFor()
+    await go('#/')
+    await page.reload()
+    await line.waitFor()
+    expect(!(await line.getAttribute('aria-label')).startsWith(who), 'a blocked one speaks on Home')
+    return who
   },
   stories: async ({ page, go, on }) => {
     await go('#/')
@@ -1720,7 +1858,7 @@ const WALKS = {
       await say('touchEnd')
     }
     await go('#/')
-    await page.locator('#topbar').getByRole('button', { name: 'Create' }).tap()
+    await page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()
     await on('dialog', 'Create').waitFor()
     await page.waitForTimeout(400)
     await finger((await on('dialog', 'Create').boundingBox()).y + 120, 800)

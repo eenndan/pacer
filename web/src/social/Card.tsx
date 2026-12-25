@@ -23,12 +23,13 @@ import { follow, patchFeed, playOnOpen, refreshFeed } from './kept'
 import { openWith } from './openLap'
 import { to } from './routes'
 import { countLaps } from './sessionLaps'
-import { failed, plural, preparing, useMedia, Words } from './ui'
+import { failed, Later, plural, preparing, useMedia, Words } from './ui'
 import type { Who } from './who'
 import { reducedMotion } from '../kit/theme'
 import { isSample } from '../world/poster'
 import { usePoster } from '../world/WorldPoster'
 
+const said1 = () => import('./TopComment')
 /** The track turned so that it fills an upright picture. */
 export function turnOf(l: { x: readonly number[]; y: readonly number[] }): number {
   let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity
@@ -208,7 +209,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
     openWith(box.current!.querySelector<HTMLElement>('.k-media'), href)
   }
   const more = (from: HTMLElement) => void (post.mine ? import('./FeedMore').then((m) => m.openMine(post)) : import('./FeedMore').then((m) => m.openMore(post, from)))
-  const comments = () => void import('./Comments').then((m) => m.openComments(post, { onHidden: (blocked) => { if (blocked) refreshFeed() } }))
+  const comments = (id?: string) => void import('./Comments').then((m) => m.openComments(post, { onHidden: (blocked) => { if (blocked) refreshFeed() }, ...(id ? { show: { id } } : {}) }))
   const best = who?.best(post) ?? null, off = best ? Math.round((post.lapTimeS - best.lapTimeS) * 1000) / 1000 : null
   const still = usePoster(media?.posterUrl ? null : post, '4:5')
   const said = `${lapTime(post.lapTimeS)} at ${post.track.name}`, film = media?.posterUrl ?? still ?? undefined, ready = media?.state === 'ready' && media.video
@@ -236,7 +237,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
           if (!liked.on) { const b = box.current!.querySelector('.fd-like')!; b.classList.remove('pop'); void (b as HTMLElement).offsetWidth; b.classList.add('pop') }
           void like(!liked.on)
         }} />
-        <button type="button" class="fd-act" aria-label={plural(post.commentCount, 'comment')} aria-haspopup="dialog" onClick={comments}><Icon name="chat-circle" /><span class="tnum">{count(post.commentCount)}</span></button>
+        <button type="button" class="fd-act" aria-label={plural(post.commentCount, 'comment')} aria-haspopup="dialog" onClick={() => comments()}><Icon name="chat-circle" /><span class="tnum">{count(post.commentCount)}</span></button>
         <button type="button" class="fd-act" aria-label="Send" aria-haspopup="dialog" onClick={(e) => void openSend({ kind: 'lap', postId: post.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
         <a class="fd-compare" href={compareHref(post.id, best?.id)} onClick={props.leave} title={off === null ? 'Compare this lap' : isLevel(off, lapLevel(post, best)) ? 'Level with your best here' : `${Math.abs(off).toFixed(3)} s ${off < 0 ? 'quicker' : 'slower'} than your best here`}>
           <Icon name="square-split-horizontal" size={20} />Compare{off === null ? null : <span class="tnum">{isLevel(off, lapLevel(post, best)) ? 'level' : `${off < 0 ? '−' : '+'}${Math.abs(off).toFixed(3)}`}</span>}
@@ -244,7 +245,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
         <button type="button" class={`fd-act fd-save ${saved ? 'on' : ''}`} aria-pressed={saved} aria-label="Save" onClick={save}><Icon name="bookmark-simple" fill={saved} /></button>
       </div>
       {post.caption ? <Caption by={post.mine ? 'You' : post.author.name} long={post.caption.length > 90}><Words text={post.caption} mentions={post.mentions} /></Caption> : null}
-      {post.commentCount ? <button type="button" class="fd-comments" aria-haspopup="dialog" onClick={comments}>{post.commentCount === 1 ? 'View 1 comment' : `View all ${post.commentCount} comments`}</button> : null}
+      {post.commentCount ? <><div class="fd-said"><Later quiet load={said1} with={{ post, open: comments }} /></div><button type="button" class="fd-comments" aria-haspopup="dialog" onClick={() => comments()}>{post.commentCount === 1 ? 'View 1 comment' : `View all ${post.commentCount} comments`}</button></> : null}
     </article>
   )
 }

@@ -6,7 +6,7 @@ import '../boards/puzzle.css'
 import { TEXT } from '../kit/textSize'
 import { gap, kmh, lapTime, U } from '../app/format'
 import { openSend } from '../community/actions'
-import { guess, puzzle, puzzleWeeks, thisWeek, weekFrom } from '../community/api/puzzle'
+import { dayFrom, guess, puzzle, puzzleDays, today } from '../community/api/puzzle'
 import type { Puzzle, PuzzleGuess } from '../community/types'
 import { useLive } from '../community/use'
 import { type ChartLayout, type ChartModel, WHOLE, chartHands, drawCharts, drawCursor } from '../compare/chartDraw'
@@ -122,12 +122,12 @@ function Ask(props: { p: Puzzle; g: Partial<PuzzleGuess>; set: (g: Partial<Puzzl
 }
 
 function Told(props: { p: Puzzle }) {
-  const { p } = props, a = p.answer!, mine = p.mine!, q = a.quicker === 'a' ? 0 : 1, lap = mine.quicker === a.quicker, corner = mine.corner === a.corner, most = Math.max(...a.gains!.map((g) => Math.abs(g.ms)))
+  const { p } = props, a = p.answer!, mine = p.mine!, q = a.quicker === 'a' ? 0 : 1, lap = mine.quicker === a.quicker, corner = mine.corner === a.corner, all = lap && (corner || !mine.corner), most = Math.max(...a.gains!.map((g) => Math.abs(g.ms)))
   const [quick, slow] = [a.laps[q]!, a.laps[1 - q]!], [tq, ts] = [a.through![q]!, a.through![1 - q]!], href = `${compareHref(slow.id, quick.id)}?p=c${a.corner}`
   const line = (name: string, x: string, y: string, better: boolean) => <tr key={name}><th scope="row">{name}</th><td>{better ? <b>{x}</b> : x}</td><td>{y}</td></tr>
   return (
     <div class="pz-side">
-      <div class={lap && corner ? 'pz-verdict right' : 'pz-verdict'} role="status"><Icon name={lap && corner ? 'check' : lap || corner ? 'medal' : 'x'} size={24} /><div><b>{lap && corner ? 'Both right' : lap ? `Right lap, but it is C${a.corner}` : corner ? 'Right corner, wrong lap' : `Lap ${q + 1}, and C${a.corner}`}</b><p class="k-meta">{p.guesses!.right} of {p.guesses!.of} got both · <span class="k-tag">Sample drivers</span></p></div></div>
+      <div class={all ? 'pz-verdict right' : 'pz-verdict'} role="status"><Icon name={all ? 'check' : lap || corner ? 'medal' : 'x'} size={24} /><div><b>{!mine.corner ? `${lap ? 'Right' : 'Not this time'}: lap ${q + 1}` : lap && corner ? 'Both right' : lap ? `Right lap, but it is C${a.corner}` : corner ? 'Right corner, wrong lap' : `Lap ${q + 1}, and C${a.corner}`}</b><p class="k-meta">{mine.corner ? p.guesses!.right : p.guesses!.quicker} of {p.guesses!.of} {mine.corner ? 'got both' : `said lap ${q + 1}`} · <span class="k-tag">Sample drivers</span></p></div></div>
       <section aria-label="The answer">
         <h2>Lap {q + 1} is {(a.totalMs! / 1000).toFixed(3)} s quicker</h2>
         <ul class="pz-gains">
@@ -152,13 +152,14 @@ function Told(props: { p: Puzzle }) {
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })
 export default function PuzzlePage(props: PageProps) {
-  const week = props.args[0] === undefined ? thisWeek() : Number(props.args[0]), d = useLive(() => puzzle(week), [week], ['guesses']), weeks = useLive(puzzleWeeks, [], ['guesses'])
+  const [day] = useState(() => today())   // also after midnight: an answer is not taken away by the next day's question (WEB-331)
+  const at = props.args[0] === undefined ? day : Number(props.args[0]), d = useLive(() => puzzle(at), [at], ['guesses']), days = useLive(puzzleDays, [], ['guesses'])
   const [g, set] = useState<Partial<PuzzleGuess>>({}), [busy, wait] = useState(false), p = d.data
   const send = () => { wait(true); guess(p!.id, g as PuzzleGuess).then(d.set, (e) => toast(lineOf(e), { bad: true })).finally(() => wait(false)) }
   return (
     <div class="bd">
       <header class="k-top pz-top"><div><Heading title="Where is the time?" />{p ? <p class="k-meta">{p.track.name} · {p.vehicleClass}</p> : null}</div>
-        {weeks.data && weeks.data.length > 1 ? <nav class="k-chips" aria-label="Weeks">{weeks.data.map((w) => <Chip key={w.week} on={w.week === week} icon={w.done ? 'check' : undefined} href={`${to.puzzle()}/${w.week}`}>{w.week === thisWeek() ? 'This week' : DAY.format(weekFrom(w.week))}</Chip>)}</nav> : null}</header>
+        {days.data && days.data.length > 1 ? <nav class="k-chips" aria-label="Days">{days.data.map((x) => <Chip key={x.day} on={x.day === at} icon={x.done ? 'check' : undefined} href={x.day === day ? to.puzzle() : `${to.puzzle()}/${x.day}`}>{x.day === today() ? 'Today' : DAY.format(dayFrom(x.day))}</Chip>)}</nav> : null}</header>
       {d.error ? <Failed line={d.error} retry={d.retry} /> : !p ? <div class="pz" aria-busy="true" aria-label="Loading the puzzle"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={260} radius={18} /></div> : (
         <div class="pz">
           <Stage p={p} corner={p.answer ? p.answer.corner : g.corner ?? null} pick={(corner) => set({ ...g, corner })} />
