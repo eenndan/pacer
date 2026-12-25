@@ -97,6 +97,7 @@ export const WORDS = [
   ['social/FeedMore.tsx', '<SheetRow icon={<Icon name="eye-slash" />}', '{post.source ? null : <SheetRow icon={<Icon name="eye-slash" />}'],
   ['social/FeedMore.tsx', 'post }, refreshFeed)), 220)\n  }} /></>', 'post }, refreshFeed)), 220)\n  }} />}</>'],
   ['watch/Acts.tsx', '{mine ? null : <Act icon="dots-three"', '{mine || post.source ? null : <Act icon="dots-three"'],
+  ['social/Watch.tsx', '(a?.who.user.id === who.user.id', '(a?.who?.user.id === who.user.id'],
   ['watch/around.ts', 'who: UserProfile;', 'who: UserProfile | null;'],
   ['watch/around.ts', 'api.user(post.author.handle)])', 'post.source ? null : api.user(post.author.handle)])'],
   // ---- two people at one browser
