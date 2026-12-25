@@ -9,6 +9,7 @@ const FILES = ['analyses', 'collections', 'days', 'duels', 'messages', 'places',
 /** Modules of src/, by what stands in their place here. One that is not written yet leaves the page's own. */
 const INSTEAD = {
   'social/api.ts': 'api.ts',
+  'compare/laid.ts': 'laid.ts',
   'pages/index.ts': 'pages.ts',
   'community/reader.ts': 'reader.ts',
   'community/store.ts': 'store.ts',

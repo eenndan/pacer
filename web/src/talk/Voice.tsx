@@ -17,7 +17,7 @@ export function Voice(props: { /** Whose it is, as its sound is kept: a message'
   // A list that is read again has the same talk in another object: it goes on.
   const { id, a, b } = props, key = JSON.stringify(props.talk), talk = useMemo(() => props.talk, [key]), [on, set] = useState(false)
   useEffect(() => { const f = () => set(now === id); heard.add(f); return () => { heard.delete(f); if (now === id) now = null } }, [id])
-  if (on) return <div class="tv on"><Later load={listen} with={{ a, b, talk, sound: () => soundOf(id), auto: true, onClose: () => open(null) }} /></div>
+  if (on) return <div class="tv on"><Later load={listen} with={{ a, b, of: id, talk, sound: () => soundOf(id), auto: true, onClose: () => open(null) }} /></div>
   return (
     <div class="tv">
       {props.children}

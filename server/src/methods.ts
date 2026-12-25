@@ -26,6 +26,7 @@ export const MORE = {
   clubs: { faces: 'reads', days: 'reads', planDay: 'writes', notes: 'reads', pinNote: 'writes', drop: 'writes', corner: 'reads', chooseCorner: 'writes', cover: 'reads', setCover: 'writes' },
   films: { keep: 'writes' },
   kept: { since: 'reads', put: 'writes' },
+  laid: { of: 'reads', put: 'writes' },
   requests: { fresh: 'reads', looked: 'writes' },
   undo: { unsend: 'writes', resend: 'writes', removeReview: 'writes', restoreReview: 'writes' },
   staff: { reports: 'reads', health: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', ban: 'writes' },

@@ -5,7 +5,8 @@ import { between, madeRoad, shot } from '../analysis/madeFilm'
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { type Guess, HIGH, type LapFilm, WIDE, filmPlace, filmOf, isOf, toKeep } from './filmPlace'
-import { filmOn, type KeptPlace, placeId } from './ask'
+import { filmOn, type KeptPlace, lentOn, lentTo, placeId } from './ask'
+import { isLaid, pack, unpack } from './lay'
 import type { CompareAsk } from './types'
 import { compareMany } from './work'
 
@@ -94,11 +95,30 @@ holds(moved.laps[1]!.warp.every((w, i, all) => !i || w >= all[i - 1]!), 'a lap g
 }
 {
   // SRV-57: what is kept is of these two films. Another film for a lap, or other seconds of the same one, is matched anew; the pair the other way round is not.
-  const A = filmOf({ clip: [1, 2, 45] }), B = filmOf({ clip: [50, 51, 95] }), C = filmOf({ clip: [50.4, 51.4, 95.4] }), row = { of: [A, B] as [string, string] }
-  holds(isOf([A, B], row, undefined) && isOf([B, A], undefined, row) && !isOf([A, C], row, undefined) && !isOf([C, A], undefined, row) && !isOf([A, B], undefined, undefined), 'a kept place is used for another film')
+  const A = filmOf({ clip: [1, 2, 45], file: '7' }), B = filmOf({ clip: [50, 51, 95], file: 'a/b' }), C = filmOf({ clip: [50.4, 51.4, 95.4], file: 'a/b' }), D = filmOf({ clip: [50, 51, 95], file: 'a/c' }), row = { of: [A, B] as [string, string] }
+  holds(isOf([A, B], row, undefined) && isOf([B, A], undefined, row) && !isOf([A, C], row, undefined) && !isOf([A, D], row, undefined) && !isOf([D, A], undefined, row) && !isOf([C, A], undefined, row) && !isOf([A, B], undefined, undefined), 'a kept place is used for another film')
   // And a cover on the lens tells nothing: nothing is kept to say "Placed by the two films" with.
   const dark = filmPlace(filmed(one, 0.2, [0, 99]), filmed(two, -0.3), guess), seen = filmPlace(film, filmed(two, -0.3), guess), w = a.map((_, k) => k / (a.length - 1))
   holds(toKeep(dark, a, w, 800).cm.length === 0 && toKeep(seen, a, w, 800).cm.length === a.length, 'films of nothing place a lap')
+}
+{
+  // SRV-62: a placement as it goes with a post: a few hundred letters, and a corner the same to within what is seen of it; whoever opens the post has to the millisecond what its author has.
+  const cm = plain.laps[1]!.warp.map((w, k) => Math.round(w * 80000 + by[k]!)), sd = by.map((_, k) => 20 + (k % 40)), s = laps[0]!.t.at(-1)!, small = pack({ cm, sd }, s, 800)!, is = unpack(small, N, 800)!
+  const err = Math.max(...is.cm.map((x, k) => Math.abs(x - cm[k]!)))
+  holds(small.length < 600 && err < 15 && is.sd.every((x, k) => Math.abs(x - sd[k]!) < 40), `packed into ${small.length} letters a place is ${err} cm off`)
+  const own = toKeep(filmPlace(film, filmed(two, -0.3), guess), a, a.map((_, k) => k / (a.length - 1)), 800), read = unpack(own.small ?? '', a.length, 800)
+  holds(!!read && read.cm.join() === own.cm.join() && read.sd.join() === own.sd.join(), 'who reads a post has other places than its author')
+  const [one, two_] = laps as [LapTelemetry, LapTelemetry], l = { on: 'x', lap: 'y', at: small }, turned: CompareAsk = { laps: [two_, one], ref: 0, outline: [] }, bare = compareMany(turned)
+  const forth = await lentOn(lentTo(q, ['x', 'y'], l), 1, plain.laps[1]!.warp), back = await lentOn(lentTo(turned, ['y', 'x'], l), 1, bare.laps[1]!.warp)
+  const x = compareMany({ ...q, film: [null, forth?.cm ?? null] }), y = compareMany({ ...turned, film: [null, back?.cm ?? null] }), gap = (z: typeof plain, k: number) => z.parts[k]!.ms[1]! - z.parts[k]!.ms[0]!, off = Math.max(...x.parts.slice(1, -1).map((_, k) => Math.abs(gap(x, k + 1) + gap(y, k + 1))))
+  holds(!!forth && !!back && off < 30, `the pair of a post, swapped, has a corner ${off} ms another`)
+  holds(lentTo(q, ['x', 'z'], l) === q && lentTo(q, ['x', 'x'], l) === q && lentTo(q, ['x', 'y'], null) === q, 'a placement is used for other laps')
+  // From a stranger: another's word may not be nonsense, nor further from GPS than the films are searched.
+  const far = pack({ cm: cm.map((v, k) => v + 1400 * Math.sin((Math.PI * k) / (N - 1))), sd }, s, 800)
+  holds(!!far && isLaid(far, 800) && !(await lentOn(lentTo(q, ['x', 'y'], { ...l, at: far }), 1, plain.laps[1]!.warp)), 'a placement 14 m from where GPS has the lap is believed')
+  const bad: unknown[] = [null, 7, [small], {}, '', 'AAAA', small.slice(0, 80), small.slice(1), `${small.slice(4)}$$$$`, `${small.slice(4)}\n\n\n\n`, small.repeat(9), '_'.repeat(small.length), 'A'.repeat(small.length), `${small.slice(0, 200)}AAAA${small.slice(204)}`]
+  holds(bad.every((v) => !isLaid(v, 800)) && !isLaid(small, NaN) && !isLaid(small, 0) && isLaid(small, 800), `taken for a placement: ${bad.findIndex((v) => isLaid(v, 800))}`)
+  holds(pack({ cm: [0, NaN, 9], sd: [1, 1, 1] }, 40, 800) === null && pack({ cm: [], sd: [] }, 40, 800) === null, 'nothing is packed')
 }
 holds(JSON.stringify(compareMany({ ...q, film: [null, null] })) === JSON.stringify(plain), 'without films something is new')
 console.log(failed ? `place: ${failed} of ${held} failed` : `place: ${held} hold; ${quantile(was, 0.5).toFixed(2)} / ${quantile(was, 0.9).toFixed(2)} m by GPS, ${quantile(err, 0.5).toFixed(2)} / ${quantile(err, 0.9).toFixed(2)} by the films, in ${(took / 1000).toFixed(1)} s`)

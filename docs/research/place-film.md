@@ -98,4 +98,24 @@ recording of one track is what is wanting.
   told of those two under what the lap time itself is open by.
 - The limits under which a corner is called level are unchanged: 2 sigma between two seams was 237 ms by the films (371 before), with the truth's own error in it.
 
+## With a post
+
+- A comparison, a message with one, a take by voice and a duel give their reader the placement the author's browser had (SRV-62, `web/src/compare/lay.ts`): a point each half second, how far past an
+  even share of the way it lies in cm, and how well that is known; some 500 letters for a minute's lap. The author's browser keeps what these letters say and no more, so both have the same corner times.
+- The server takes it from the person who posts, for laps they may see, on one track, with the files the laps have at that moment; it must lie on the lap and never go back. It
+  goes with the first other film for either lap, and is told only with that person's posts, to whoever may read them.
+- The reader's browser uses it only where GPS had wandered, and only if it lies within 9.5 m of GPS all along: the films are searched no further.
+- Checked with two browsers and made-up films (`web/scripts/online/laid.mjs`): posted before the films were read, both saw GPS and were told so; seconds later both had the same corner times.
+
+## For everybody: not built
+
+One placement of two public laps could serve all who compare them. It would save each of them 40 to 170 s of work, in the background, once. Against that:
+
+- The only cheap check a reader has is GPS, and these are the laps where GPS is off by 1.3 m at the median and 3.1 m at nine places of ten, up to 9 m. Whatever passes it may be metres wrong. At
+  70 km/h a metre is 51 ms; two metres at each end of a corner, the opposite way, are 0.2 s: enough to turn who won it.
+- Two or three browsers that agree prove nothing where one person can have several accounts. The server cannot read films, and a reader who reads them to check has saved nothing.
+- With a post it is another matter: it is its author's word about two laps, beside the author's name, as the text is.
+
+It would be worth another look if the server read the films itself.
+
 `npm run check -- place` holds the method on made-up film of a road whose every metre is known.
