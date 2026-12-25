@@ -12,6 +12,7 @@ import type { ChapterFile, Session } from '../contracts'
 import { chaptersOf } from '../export/run'
 import { cropped } from '../export/vertical'
 import type { Film } from '../cards/reel'
+import { coverAt } from '../cards/cover'
 import { Screen } from '../cards/screen'
 import { Strip } from '../cards/Strip'
 import { Chip, Segmented } from '../kit/controls'
@@ -132,6 +133,14 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     setScreen(s)
     return () => { s.close(); reel.close(); setScreen(null) }
   }, [reel])
+  const held = useRef(false)   // picked by hand, or posted: the cover is not changed after that
+  useEffect(() => {
+    if (!reel) return
+    let off = false
+    held.current = false
+    void coverAt(reel, lap.startMediaT, lap.endMediaT, () => off || held.current).then((x) => { if (x !== null) setFrame(x) }, console.error)
+    return () => { off = true }
+  }, [reel])
   const at = lap.startMediaT + frame * (lap.endMediaT - lap.startMediaT)
   useEffect(() => { if (cover === 'video') screen?.at(at) }, [screen, at, cover])
   const blind = cover === 'video' && !!screen?.bad
@@ -217,6 +226,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     if (busy || !trace) return
     const with_ = ownSetup ?? (stood.current === JSON.stringify(offered) ? offered : {})
     setBusy(true)
+    held.current = true
     say(null)
     // Safari deletes what a site kept once it has not been opened for a week, others when the disk is short (WEB-123).
     const lasting = navigator.storage?.persist?.().catch(() => false)
@@ -278,7 +288,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
         {(Object.keys(COVERS) as Cover[]).filter((c) => c !== 'video' || reel).map((c) => <Chip key={c} icon={COVERS[c][1]} on={cover === c} onClick={() => chooseCover(c)}>{COVERS[c][0]}</Chip>)}
         {!files.length && rec && !session.raw.logger && hasHandles(rec) ? <Chip icon="video-camera" onClick={() => void addVideo()}>Add its video</Chip> : null}
       </div>
-      {cover === 'video' && reel && trace ? <Strip film={reel} from={lap.startMediaT} to={lap.endMediaT} trace={trace} at={frame} onAt={setFrame} say={(x) => `${(x * lap.timeS).toFixed(1)} s`} /> : null}
+      {cover === 'video' && reel && trace ? <Strip film={reel} from={lap.startMediaT} to={lap.endMediaT} trace={trace} at={frame} onAt={(x) => { held.current = true; setFrame(x) }} say={(x) => `${(x * lap.timeS).toFixed(1)} s`} /> : null}
       {cover === 'picture' ? <button type="button" class="k-btn" onClick={() => pick.current?.click()}><Icon name="images" size={20} />Another picture</button> : null}
       {film ? <button type="button" class="mk-row" role="switch" aria-checked={v.video} onClick={() => setOwn({ ...own, video: !v.video })}><Icon name="film-slate" size={20} /><span>Post the video with it</span><i class="mk-switch" /></button>
         : noFiles ? <p class="k-meta">{noFiles[0]!.toUpperCase() + noFiles.slice(1)}. The lap goes up as its track art.</p> : null}
@@ -286,7 +296,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   ) : (
     <>
       <div class="mk-say">
-        <MentionInput label="Caption" placeholder="Say something about it" value={caption} max={CAPTION_MAX} onValue={setCaption} />
+        <MentionInput long label="Caption" placeholder="Say something about it" value={caption} max={CAPTION_MAX} onValue={setCaption} />
         <div class="mk-offers">
           {offer && !caption.includes(offer) && add(offer).length <= CAPTION_MAX ? <button type="button" class="mk-offer" aria-label={`Use the suggested caption: ${offer}`} onClick={() => { used.current = offer; setCaption(add(offer)) }}><span>{offer}</span><b>Use</b></button> : null}
           {wrote && !caption.includes(wrote) && add(wrote).length <= CAPTION_MAX ? <button type="button" class="mk-offer" aria-label={`Add from your session record: ${wrote}`} onClick={() => setCaption(add(wrote))}><Icon name="lock-simple" size={16} /><span>{wrote}</span><b>Add</b></button> : null}

@@ -10,6 +10,7 @@ import type { ComponentType } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { deltaCells, excludedStrip, headTip, LAP, PROVISIONAL_TIP, sorted, starTip } from '../analysis/lapTable'
+import { joinedNote, joinedOf, plainOut } from '../analysis/joined'
 import { degraded, detail } from '../analysis/timing'
 import type { Hands } from './chartHands'
 import { useLapCols } from './lapColumns'
@@ -134,8 +135,8 @@ export default function LapPlus({ session: s }: { session: Session }) {
   }, [s])
   useLayoutEffect(() => hands.current?.marks(), [s, rev, late, order, selected, cols])
 
-  const x = excludedStrip(s)
-  const words = x && <>{x.head ? <b>{x.head}</b> : null}{x.note ? <span>{x.note}</span> : null}</>
+  const x = excludedStrip(s), joined = joinedNote(joinedOf(s.laps)), why = s.stats?.lapsTbl?.excl
+  const words = x && <>{x.head ? <b>{x.head}</b> : null}{joined ? <span>{joined}</span> : null}{x.note ? <span>{x.note}</span> : null}</>
   return (
     <div class="lap-foot" ref={foot}>
       {s.timing && degraded(s.timing) ? (
@@ -154,7 +155,7 @@ export default function LapPlus({ session: s }: { session: Session }) {
               <svg viewBox="0 0 16 16" aria-hidden="true" class="caret"><path d="M6 3.5L10.5 8 6 12.5" /></svg>
             </button>
           ) : <p>{words}</p>}
-          {open && x.laps.length ? <ul tabIndex={0} aria-label="Laps left out">{x.laps.map((l) => <li key={l}>{l}</li>)}</ul> : null}
+          {open && x.laps.length ? <ul tabIndex={0} aria-label="Laps left out">{x.laps.map((l, i) => { const e = why?.[i]; return <li key={l}>{e?.[3] ? l.slice(0, -e[3].length) + plainOut(s, e[0], e[3]) : l}</li> })}</ul> : null}
         </div>
       ) : null}
       {store.get().demo ? null : <Diary session={s} />}

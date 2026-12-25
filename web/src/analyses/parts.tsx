@@ -20,7 +20,7 @@ export const Slot = (props: { slot: 0 | 1 }) => <i class={`an-slot s${props.slot
 export function Drivers(props: { a: LapPost; b: LapPost }) {
   const { a, b } = props, one = (p: LapPost, slot: 0 | 1) => (
     <a class="an-driver" href={to.lap(p.id)} aria-label={`${p.author.name}'s lap`}>
-      <Avatar user={p.author} size={40} /><span><b><Slot slot={slot} />{nameOf(p)}</b><LapTime s={p.lapTimeS} size="m" /></span>
+      <Avatar user={p.author} size={40} /><span><b><Slot slot={slot} /><span>{nameOf(p)}</span></b><LapTime s={p.lapTimeS} size="m" /></span>
     </a>
   )
   const apart = [a.vehicleClass === b.vehicleClass ? '' : `${b.vehicleClass} and ${a.vehicleClass}`, a.conditions === b.conditions ? '' : `${b.conditions} and ${a.conditions.toLowerCase()}`].filter(Boolean)

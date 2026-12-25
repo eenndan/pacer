@@ -7,3 +7,6 @@
 .cmp[data-phone]:not([data-full]) .cs-most > span { display: grid; min-width: 0; } .cmp[data-phone]:not([data-full]) .cs-most b { font-size: 13px; line-height: 16px; }
 .cmp[data-phone]:not([data-full]) .cs-most button { flex: none; margin-left: 0; padding: 0 8px; } .cmp[data-phone]:not([data-full]) .cs-most button span { display: none; }
 .cmp[data-phone]:not([data-full]) [data-view=pip][data-corner=bl] .cs-most { left: auto; right: 8px; }
+.cmp-stage:has(> .cs-most) > .cmp-note { display: none; }   /* they stood on each other */
+/* Side by side on a phone the pictures are 108 px high: the figure is under them. */
+.cmp[data-phone]:not([data-full]) [data-view=side] > .cs-most { bottom: 4px; padding: 0 2px 0 10px; } .cmp[data-phone]:not([data-full]) [data-view=side] > .cs-most > span > .tnum { display: none; } .cmp[data-phone]:not([data-full]) [data-view=side] > .cs-most button { height: 28px; }

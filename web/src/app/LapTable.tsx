@@ -23,7 +23,7 @@ type Why = NonNullable<Lap['excludedBy']>
 const WORD: Record<Why, string> = { dropout: 'dropout', 'off-line': 'off line', 'missing-chapter': 'chapter gap' }
 const WHY: Record<Why, string> = {
   dropout: 'GPS dropped out in this lap, so its time is in doubt: kept out of the bests',
-  'off-line': 'This lap left the line your other laps drive: kept out of the bests',
+  'off-line': 'You, or GPS, left the line your other laps drive, so its time is in doubt: kept out of the bests',
   'missing-chapter': 'This lap was timed across a missing chapter: kept out of the bests',
 }
 /** The three dots, and the columns' sliders. */

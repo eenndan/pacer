@@ -18,6 +18,8 @@ const CHECKS = {
   road: [tsx, 'src/compare/roadCheck.ts'],
   strays: [tsx, 'src/compare/stray_check.ts'],
   plain: [tsx, 'src/compare/plain_check.ts'],
+  says: [tsx, 'src/app/says_check.ts'],
+  wander: [tsx, 'src/analysis/wander_check.ts'],
   demux: [tsx, 'src/demux/check.ts'],
   hostile: [tsx, 'src/demux/hostile.ts'],
   logger: [tsx, 'src/demux/logger_check.ts'],

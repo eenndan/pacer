@@ -501,4 +501,18 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   told('nothing known', lap(45280), null, 'Posted', false)
 }
 
+// The cover of a lap (SRV-32): of made-up pictures, the one with the most to see above the wheel.
+{
+  const { COVER_W: W, COVER_H: H, seen } = await import('../cards/coverSeen.ts')
+  /** Sky, then road to the wheel, then the driver; `on` paints over it. */
+  const made = (on = () => null, road = 105) => { const px = new Uint8ClampedArray(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) px.set([...(on(x, y) ?? (y < 14 ? [205, 208, 212] : y < 48 ? [road, road, road] : [30, 32, 38])), 255], (y * W + x) * 4); return px }
+  const kerb = (x, y) => (y >= 18 && y < 30 && x < 30 ? (((x >> 2) + (y >> 2)) % 2 ? [190, 50, 45] : [215, 215, 215]) : null), grass = (x, y) => (y >= 14 && y < 22 ? [70, 120, 55] : null)
+  const bare = seen(made()), more = (what, a, b) => { if (!(a > b)) fail(`cover: ${what}: ${a.toFixed(3)} is not over ${b.toFixed(3)}`) }
+  more('a kerb over bare road', seen(made(kerb)), bare)
+  more('grass over bare road', seen(made(grass)), bare)
+  more('bare road over nothing but the driver', bare, seen(made((x, y) => (y < 48 ? [35, 36, 42] : null))))
+  more('bare road over nothing but the sky', bare, seen(made((x, y) => (y < 48 ? [205, 208, 212] : null))))
+  if (seen(made((x, y) => (y >= 48 ? [220, 40, 40] : null))) !== bare) fail('cover: what lies under the words counts')
+}
+
 process.exit(failures ? 1 : 0)

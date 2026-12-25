@@ -83,8 +83,8 @@ async function said(c: Ctx, p: Row): Promise<Puzzle> {
 }
 
 export const puzzle = {
-  /** Whether that day's is still to be guessed. */
-  waiting: async (c, day: unknown = today(c.now)): Promise<boolean> => !(await c.one(sql`SELECT 1 FROM guesses g JOIN puzzles p ON p.day = g.day WHERE g.day = ${typeof day === 'number' ? day : -1} AND g.user_id = ${c.who} AND ${STANDS}`)),
+  /** Whether that day has one, and it is still to be guessed. */
+  waiting: async (c, day: unknown = today(c.now)): Promise<boolean> => (await rowOf(c, day).then(() => true, () => false)) && !(await c.one(sql`SELECT 1 FROM guesses g JOIN puzzles p ON p.day = g.day WHERE g.day = ${typeof day === 'number' ? day : -1} AND g.user_id = ${c.who} AND ${STANDS}`)),
   puzzle: async (c, day: unknown = today(c.now)): Promise<Puzzle> => said(c, await rowOf(c, day)),
   /** The first guess stands. */
   guess: async (c, id: unknown, v: unknown): Promise<Puzzle> => {
