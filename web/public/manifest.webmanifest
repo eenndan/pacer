@@ -17,7 +17,7 @@
   ],
   "launch_handler": { "client_mode": "focus-existing" },
   "file_handlers": [
-    { "action": "./#/analyse", "accept": { "video/mp4": [".mp4"] } },
+    { "action": "./#/analyse", "accept": { "video/mp4": [".mp4"], "video/quicktime": [".mov"], "video/x-m4v": [".m4v"] } },
     { "action": "./", "accept": { "application/x-pacerlap": [".pacerlap"] } }
   ],
   "shortcuts": [
