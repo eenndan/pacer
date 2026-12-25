@@ -117,7 +117,7 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
         <ComparePlayer a={sides[0]} b={sides[1]} sync={sync} onPlace={onPlace} onPlaying={onPlaying} focus={1} chrome={free ? 'full' : 'bare'} view={free ? undefined : phone ? 'stack' : 'side'} rate={rate} onRate={setRate}
           loop={free ? undefined : false} window={window} onWindow={setWindow} drawings={drawings} marks={free ? marks : undefined} pins={free ? pins : undefined} onPin={(p) => { s.i = Number(p.id); setI(s.i) }} hotkeys={free && props.hotkeys} />
         {phase === 'hold' ? <span class="an-reading"><Icon name="pause" size={16} fill />Held</span> : phase === 'run' && rate < 1 ? <span class="an-reading">½×</span> : null}
-        {big ? <button type="button" class="an-start" onClick={() => run(0)}><span><Icon name="play" size={28} fill />Play the story</span></button> : null}
+        {big ? <button type="button" class="an-start" onClick={() => run(0)}><span class="an-go"><Icon name="play" size={28} fill />Play the story</span></button> : null}
       </div>
       <div class="an-bar">
         {free ? <span class="an-gap" /> : (
