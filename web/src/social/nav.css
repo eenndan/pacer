@@ -36,7 +36,7 @@ body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=
   body:is([data-page=home], [data-page=me]):not(.acked) #topbar { position: fixed; z-index: 10; inset: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; height: var(--bar-t); padding: env(safe-area-inset-top) 6px 0; background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); transition: transform var(--d-3) var(--glide); }
   #topbar.away:not(:focus-within) { transform: translateY(-100%); }
   #topbar > .nav-i { justify-content: center; flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0; color: var(--fg); } #topbar > .nav-i > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #topbar > .create { margin-right: auto; }
-  #topbar > .nav-brand { position: absolute; left: 50%; transform: translateX(-50%); font-size: 20px; } #topbar > .nav-brand svg { width: 26px; height: 26px; }
+  #topbar > .nav-brand { position: absolute; left: 50%; transform: translateX(-50%); min-height: 44px; font-size: 20px; } #topbar > .nav-brand svg { width: 26px; height: 26px; }
   #topbar :is(.activity, .messages).new::before { left: 22px; top: 4px; }
   /* To somebody new the plus says its word and the name what this is (WEB-330): in the bar's own height, so the laps stay where they are. */
   html:not([data-mine]) [data-page=home] #topbar > .create { gap: 4px; width: auto; height: 34px; min-height: 34px; margin-left: 6px; padding: 0 11px 0 7px; border-radius: 10px; background: var(--g-heat); color: var(--on-flame); font-size: 13px; font-weight: 700; } html:not([data-mine]) [data-page=home] #topbar > .create::before { content: ""; position: absolute; inset: -5px 0; }

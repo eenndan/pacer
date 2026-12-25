@@ -21,7 +21,7 @@ import { LapTime } from '../kit/marks'
 import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
 import { api } from '../social/api'
-import type { LapPost } from '../social/contracts'
+import type { LapPost, User } from '../social/contracts'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareALap'
 import { Failed, Heading, Later, failed, plural, useAsync } from '../social/ui'
@@ -47,8 +47,9 @@ function One({ d, link, set }: { d: Day; link?: string; set: (d: Day) => void })
   }).catch(oops)
   const make = (e: MouseEvent) => go(e, async () => { const now = await makeDay(d.track.id, d.from); location.replace(to.day(now.id)) })
   const ask = () => void import('../days/Sheets').then((m) => m.openAsk(d, set)).catch(oops)
+  const pick = () => void import('../days/Sheets').then((m) => m.openLaps(d, set)).catch(oops)
   const join = (e: MouseEvent, yes: boolean) => go(e, async () => { const now = await joinDay(d.id, yes, link); if (now) { set(now); if (link) history.replaceState(history.state, '', to.day(d.id)) } else location.hash = to.days() })
-  const isIn = d.me === 'in', art = laps[0]?.trace ?? d.bests[0]?.trace, out = d.made && !isIn && !d.sample
+  const isIn = d.me === 'in', /** In it without a lap of theirs: what comes first is theirs. */ bare = isIn && !d.own.some((l) => l.within), art = laps[0]?.trace ?? d.bests[0]?.trace, out = d.made && !isIn && !d.sample
   return (
     <div class="bd dy">
       <header class="dy-top" data-theme="dark">
@@ -59,13 +60,14 @@ function One({ d, link, set }: { d: Day; link?: string; set: (d: Day) => void })
           <p class="dy-who"><span class="bd-faces">{d.people.slice(0, 6).map((u) => <Avatar key={u.id} user={u} size={36} />)}</span><span>{d.drivers === 1 && isIn ? 'Only you so far' : d.people.length ? `${names([...d.people].sort((a, b) => Number(b.id === me) - Number(a.id === me)).map((u) => called(u, me)))}${d.more ? ' and others' : ''}` : ''}</span></p>
         </div>
       </header>
-      {out ? <Invited d={d} join={join} /> : (
+      {out ? <Invited d={d} me={who.data} join={join} /> : (
         <div class="bd-acts">
           {!d.made ? <button type="button" class="k-btn primary" onClick={make}><Icon name="plus" size={18} />Make it a day</button> : null}
-          {isIn && d.state === 'open' ? <button type="button" class="k-btn primary" onClick={ask}><Icon name="users" size={18} />Who was there too?</button> : null}
-          {laps.length ? <button type="button" class={`k-btn ${d.state === 'over' && d.made ? 'primary' : ''}`} onClick={share}><Icon name="images" size={18} />{d.state === 'over' ? 'The day in a picture' : 'Picture'}</button> : null}
-          {isIn && d.state === 'over' ? <button type="button" class="k-btn" onClick={ask}><Icon name="users" size={18} />Somebody missing?</button> : null}
-          {isIn && d.own.length ? <button type="button" class="k-btn" onClick={() => void import('../days/Sheets').then((m) => m.openLaps(d, set)).catch(oops)}><Icon name="rows" size={18} />My laps</button> : null}
+          {bare ? <button type="button" class="k-btn primary" onClick={d.own.length ? pick : shareALap}><Icon name="plus" size={18} />{d.own.length ? 'Put your lap in' : 'Add your lap'}</button> : null}
+          {isIn && d.state === 'open' ? <button type="button" class={`k-btn ${bare ? '' : 'primary'}`} onClick={ask}><Icon name="users" size={18} />Who was there too?</button> : null}
+          {laps.length ? <button type="button" class={`k-btn ${d.state === 'over' && d.made && !bare && d.drivers > 1 ? 'primary' : ''}`} onClick={share}><Icon name="images" size={18} />{d.state === 'over' ? 'The day in a picture' : 'Picture'}</button> : null}
+          {isIn && d.state === 'over' ? <button type="button" class={`k-btn ${d.drivers > 1 || bare ? '' : 'primary'}`} onClick={ask}><Icon name="users" size={18} />Somebody missing?</button> : null}
+          {isIn && d.own.length && !bare ? <button type="button" class="k-btn" onClick={pick}><Icon name="rows" size={18} />My laps</button> : null}
           {d.sample ? <a class="k-btn" href={to.days()}>All days</a> : null}
         </div>
       )}
@@ -74,23 +76,24 @@ function One({ d, link, set }: { d: Day; link?: string; set: (d: Day) => void })
       {groups.length > 1 ? <div class="k-chips" role="group" aria-label="Class and weather">{groups.map(([k, g]) => <Chip key={k} on={k === at?.[0]} onClick={() => choose(k)}>{g[0]!.vehicleClass}{g[0]!.conditions === 'Dry' ? '' : `, ${g[0]!.conditions.toLowerCase()}`} {g.length}</Chip>)}</div> : null}
       {laps.length ? (
         <div class="dy-two">
-          <div class="dy-side"><Bests d={d} laps={laps} me={me} />{laps.length < 2 && isIn ? <p class="dy-alone"><b>One lap makes no day.</b> Ask who was there: their laps come beside yours, corner by corner.</p> : null}{isIn || d.sample ? <Talk d={d} /> : null}</div>
+          <div class="dy-side"><Bests d={d} laps={laps} me={me} />{laps.length < 2 && isIn ? <p class="dy-alone"><b>One lap makes no day.</b> {bare ? 'Add yours, and they stand side by side, corner by corner.' : 'Ask who was there: their laps come beside yours, corner by corner.'}</p> : null}{isIn || d.sample ? <Talk d={d} /> : null}</div>
           <div class="dy-main">
             {laps.length > 1 ? <Four key={laps.slice(0, MAX_LAPS).map((p) => p.id).join(' ')} laps={laps.slice(0, MAX_LAPS)} /> : null}
             {laps.length > 1 ? <Corners laps={laps} me={me} t={corners.t} error={corners.error} all={all} more={() => every(true)} /> : null}
           </div>
         </div>
-      ) : <><Empty icon="flag-checkered" title={out ? 'You will see their laps once you are in' : 'No lap of this day yet'} line={out ? 'Those that they share with you.' : 'What was in it was taken back, or is not shared with you.'} action={isIn ? { label: 'Post a lap', onClick: shareALap } : undefined} />{isIn ? <Talk d={d} /> : null}</>}
+      ) : <><Empty icon="flag-checkered" title={out ? 'You will see their laps once you are in' : 'No lap of this day yet'} line={out ? 'Those that they share with you.' : 'What was in it was taken back, or is not shared with you.'} action={isIn && !bare ? { label: 'Post a lap', onClick: shareALap } : undefined} />{isIn ? <Talk d={d} /> : null}</>}
       {isIn ? <Leave d={d} /> : null}
     </div>
   )
 }
 
-function Invited({ d, join }: { d: Day; join: (e: MouseEvent, yes: boolean) => void }) {
+/** All that whoever is asked needs in one screen, without an account too: who asks, what comes of a yes, and who learns of it. */
+function Invited({ d, me, join }: { d: Day; me: User | null; join: (e: MouseEvent, yes: boolean) => void }) {
   return (
     <section class="dy-ask-me" aria-label="Were you there too?">
-      {d.by ? <Avatar user={d.by} size={56} /> : null}
-      <div><h2>{d.me === 'left' ? 'Back to this day?' : 'Were you there too?'}</h2><p>{d.by ? `${d.by.name} made a place for everybody's laps of that day. ` : ''}Say yes, and those in it see that you were there. Your laps stay shared with whom you chose, and nobody else.</p>
+      <header>{d.by ? <Avatar user={d.by} size={48} /> : null}<h2>{d.me === 'left' ? 'Back to this day?' : d.by ? `${d.by.name} asks: were you there too?` : 'Were you there too?'}</h2></header>
+      <div><p>Say yes and add your lap: it stands beside theirs, corner by corner.</p><p class="k-meta">Those in it see that you were there. Who sees your laps, you choose.{me ? '' : ' Your name and e-mail are enough, no password.'}</p>
         <div class="bd-acts"><button type="button" class="k-btn primary big" onClick={(e) => join(e, true)}>I was there</button>{d.me === 'asked' ? <button type="button" class="k-btn big" onClick={(e) => join(e, false)}>No</button> : null}</div></div>
     </section>
   )
@@ -102,7 +105,7 @@ function Leave({ d }: { d: Day }) {
 }
 
 function Bests({ d, laps, me }: { d: Day; laps: LapPost[]; me: string }) {
-  const [all, more] = useState(false), first = laps[0]!, level = (p: LapPost) => isLevel(p.lapTimeS - first.lapTimeS, placeLevel(p, first)), absent = d.people.filter((u) => !d.bests.some((p) => p.author.id === u.id))
+  const [all, more] = useState(false), first = laps[0]!, level = (p: LapPost) => isLevel(p.lapTimeS - first.lapTimeS, placeLevel(p, first)), absent = d.people.filter((u) => u.id !== me && !d.bests.some((p) => p.author.id === u.id))
   // The reader's own is in sight, however far down it stands.
   const shown = all ? laps : laps.filter((p, i) => i < 8 || p.author.id === me), even = laps.length > 1 && level(laps[1]!)
   return (
@@ -118,7 +121,7 @@ function Bests({ d, laps, me }: { d: Day; laps: LapPost[]; me: string }) {
         ) })}
       </ol>
       {laps.length > shown.length ? <button type="button" class="k-btn small" onClick={() => more(true)}>Show all {laps.length}</button> : null}
-      {absent.length && d.me === 'in' ? <p class="k-meta">{names(absent.map((u) => called(u, me)))} {absent.length === 1 && absent[0]!.id !== me ? 'was' : 'were'} there too: no lap in it that you can see.</p> : null}
+      {absent.length && d.me === 'in' ? <p class="k-meta">{names(absent.map((u) => called(u, me)))} {absent.length === 1 ? 'was' : 'were'} there too: no lap in it that you can see.</p> : null}
     </section>
   )
 }

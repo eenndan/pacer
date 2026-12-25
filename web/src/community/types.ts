@@ -175,6 +175,8 @@ export interface DayCard {
   /** In it, as far as the reader may know, the first few; and how many. */
   people: User[]; drivers: number; sample?: boolean
 }
+/** The one day that has to do with where the reader is. `fits`: their own lap is not in it, and could be put in. */
+export interface DayNear extends DayCard { fits?: true }
 export interface DayPage extends DayCard {
   /** Only for who is not in it: there are more than those. */
   more?: true

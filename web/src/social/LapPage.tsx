@@ -45,7 +45,7 @@ import { to } from './routes'
 import { SetupLine } from './SetupLine'
 import { Counts, Edited, Failed, Handle, Later, More, Words, day, failed, nth, plural, useAsync } from './ui'
 
-const thread = () => import('./Comments'), menu = () => import('./OwnMenu'), analyses = () => import('../analyses/List'), choices = () => import('../friends/Choices')
+const thread = () => import('./Comments'), menu = () => import('./OwnMenu'), analyses = () => import('../analyses/List'), choices = () => import('../friends/Choices'), aDay = () => import('../days/Line')
 const WIDE = matchMedia('(min-width: 1100px)')
 function useWide(): boolean {
   const [on, set] = useState(WIDE.matches)
@@ -199,6 +199,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
         {wide ? null : <div class="lp-phone"><About post={post} beside={beside} counts={d.counts} first={d.first} />
           <button type="button" class="lp-said" onClick={() => open('comments')}>{first ? <><Avatar user={first.author} size={24} /><span><b>{first.author.name}</b> {first.text}</span></> : 'Add a comment'}</button><Sectors post={post} /></div>}
 
+        {d.me && rest && !post.demo && !post.source ? <Later quiet load={aDay} with={{ lap: post.id }} /> : null}
         <div ref={fold} class="lp-fold"><Section id="telemetry" title="Telemetry" end={unfolded && !wide && !props.deep && !props.vs ? <button type="button" class="k-btn small" aria-expanded onClick={() => turn(false)}>Show less</button> : undefined}>
           {full ? <>
           <div class="k-chips lp-beside" role="group" aria-label="Laid over it">

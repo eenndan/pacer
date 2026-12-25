@@ -23,6 +23,7 @@ import { Media } from '../kit/Media'
 import { TEXT } from '../kit/textSize'
 import { FONT, colours } from '../kit/theme'
 import { api } from './api'
+import type { DayNear } from '../community/types'
 import { BestOfEveryone } from './BestOf'
 import { CONDITIONS, type ClassRecord, type LapPost, type Regular, type Track, type TrackPage as Page, type User, type VehicleClass } from './contracts'
 import { refreshFeed } from './kept'
@@ -35,7 +36,7 @@ import { type BoardFilters, type BoardTab, PERIODS, boardQuery, readBoard, write
 import { Canvas, Failed, Heading, LapList, Later, day, failed, plural, useAsync } from './ui'
 
 export { TracksTab }
-const analyses = () => import('../analyses/List')
+const analyses = () => import('../analyses/List'), aDay = () => import('../days/Line')
 
 /** One row of choices for the leaderboard and the corners: a class, then what the laps must be. */
 function Filters(props: { f: BoardFilters; cls: VehicleClass | 'all' | null; classes: VehicleClass[]; all: boolean; go: (patch: BoardFilters) => void }) {
@@ -168,15 +169,15 @@ function Newest(props: { id: string; go: () => void }) {
   )
 }
 
-interface Loaded { page: Page; me: User | null; mine: VehicleClass | null; regulars: Regular[]; records: ClassRecord[]; held: Map<string, LapPost>; own: LapPost[] }
+interface Loaded { page: Page; me: User | null; mine: VehicleClass | null; regulars: Regular[]; records: ClassRecord[]; held: Map<string, LapPost>; own: LapPost[]; day: DayNear | null }
 const TABS: { value: BoardTab | 'board'; label: string }[] = [{ value: 'board', label: 'Leaderboard' }, { value: 'corners', label: 'Corners' }, { value: 'laps', label: 'Laps' }, { value: 'about', label: 'About' }]
 
 export default function TrackView(props: { id: string; q?: string }) {
   const { id } = props, f = readBoard(props.q)
   const t = useAsync(async (): Promise<Loaded> => {
-    const [page, me, mine, regulars, book] = await Promise.all([api.track(id), api.me(), api.myLaps(id, { ranked: true, limit: 1 }), api.regulars(id), api.recordBook(id)])
+    const [page, me, mine, regulars, book, day] = await Promise.all([api.track(id), api.me(), api.myLaps(id, { ranked: true, limit: 1 }), api.regulars(id), api.recordBook(id), import('../community/api/days').then((m) => m.dayNear({ track: id })).catch(() => null)])
     const records = book[0]?.classes ?? []
-    return { held: await lapsOf(records.map((r) => r.lap.id)), own: mine, page, me, mine: mine.find(ranked)?.vehicleClass ?? null, regulars, records }
+    return { held: await lapsOf(records.map((r) => r.lap.id)), own: mine, day, page, me, mine: mine.find(ranked)?.vehicleClass ?? null, regulars, records }
   }, [id])
   const [corner, open] = useState<number | null>(f.c ?? null)
   const wide = useWide()
@@ -203,6 +204,7 @@ export default function TrackView(props: { id: string; q?: string }) {
       </header>
       {wide && top ? <Holder key={top.id} r={holds!} post={top} mine={t.data.own.find((p) => p.vehicleClass === cls) ?? null} /> : null}
       </div>
+      {t.data.day ? <Later quiet load={aDay} with={{ track: id, first: t.data.day }} /> : null}
       <Segmented look="tabs" label="Parts of the page" class="tp-tabs" value={tab} options={TABS} onChange={(v) => { open(null); go({ tab: v === 'board' ? undefined : v, c: undefined }) }} />
       {tab === 'board' ? (
         <div class={wide ? 'tp-two' : 'tp-one'}><div class="tp-main">
