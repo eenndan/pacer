@@ -29,7 +29,7 @@ for (const [who, some] of [[blocked, ['public', 'hidden', 'deleted']], [follower
   const id = laps[kind].id
   for (const [m, ...a] of [['like', id], ['save', id], ['comment', id, `Seen by ${name('x')}`, 10], ['tryCorner', id, 1, 5]]) await who.ask(`social/${m}`, ...a)
   await who.raw('social/setGoal', { postId: id })
-  await who.raw('community/places/reactAt', id, 20, 'fast')
+  await who.raw('community/places/reactAt', id, 20, 'fire')
   await who.raw('community/stories/addStory', { attach: { kind: 'lap', postId: id } })
   await who.ask('community/collections/collect', shelf[await who.ask('social/me').then((u) => u.handle)] ??= (await who.ask('community/collections/putCollection', { title: `Shelf ${run}`, about: '', visibility: 'public' })).id, id, true, 'kept')
   if (kind !== 'public') compared.push((await who.ask('community/analyses/postAnalysis', { a: id, b: laps.public.id, title: beside(kind), text: '', notes: [{ atM: 10, text: beside(kind) }], visibility: 'public' })).id)
