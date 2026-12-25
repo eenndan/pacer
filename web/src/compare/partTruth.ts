@@ -92,7 +92,8 @@ const DRY = { conditions: 'dry' } as Parameters<typeof judged>[3][string]
 export interface Change { truth: number; shares: number | null; edges: number | null; found: number | null; lost: Unplaced; o: Outcome; /** What the shares had told. */ was: Outcome; /** What is told, for a true change of so many seconds, with this step. */ kind: Class; says: (trueS: number, step: number) => number }
 export async function changes(a: Rec, b: Rec): Promise<{ all: Change[]; /** The two found another number of corners. */ apart: boolean }> {
   const items = picksOf(a), theirs = picksOf(b), out = await since(a, b, items), at = placed(a.s, b.s, items), { length } = a.drive.circuit
-  const shares = samples(b.s, items.map((i) => [i.enter, i.exit])), edges = usualOf(a.s, b.s, items)
+  // Where every corner has a figure, what was measured is in the outcomes already.
+  const shares = samples(b.s, items.map((i) => [i.enter, i.exit])), edges = out.every((o) => o.delta !== null) ? out.map((o) => ({ then: o.item, now: o.now })) : usualOf(a.s, b.s, items)
   const what = classes(a.s, b.s), was = verdict(items, ctxOf(b.s, 1), shares, { rec0: DRY, rec1: DRY }, '2026-03-01').outcomes
   const clean = (r: Rec) => r.s.laps.filter((l) => l.valid && l.clean), lapAt = (r: Rec, t: number) => Math.round((placeAt(r.drive, t) - 170) / length) * length   // the metres driven before this lap
   // Where the kart truly was at the first session's edges, by the clocks of its laps: the middle one of them all is the place.
