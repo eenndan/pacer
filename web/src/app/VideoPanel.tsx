@@ -163,7 +163,7 @@ export default function VideoPanel() {
     })
   }, [lapN])
 
-  const cantPlay = `This browser can't play this video (${codecName(codec)}). Laps, map and chart still work — Chrome or Safari can play it.`
+  const cantPlay = session?.videoOnly ? `This browser can’t show ${codecName(codec)} video. Another browser may, or save it as H.264 MP4 first.` : `This browser can't play this video (${codecName(codec)}). Laps, map and chart still work — Chrome or Safari can play it.`
 
   /** Make the proxy if it can be made; if not, and the original can't play, the one line. */
   const wantProxy = (why: string): void => {

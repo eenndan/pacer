@@ -89,7 +89,7 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
   )
 }
 
-export const openVideo = (slot: Slot, file: File): void => void import('./PlainSheet').then((m) => m.openPlain(slot, file), (e) => { console.error(e); toast("This didn't load. Check the connection and try again.", { bad: true }) })
+export const openVideo = (slot: Slot, files: readonly File[]): void => void import('./PlainSheet').then((m) => m.openPlain(slot, files), (e) => { console.error(e); toast("This didn't load. Check the connection and try again.", { bad: true }) })
 /** A video that has no telemetry, beside this lap (WEB-286): its sheet is a chunk of its own, and comes with the file. */
 function VideoRow(props: { slot: Slot; onFile: () => void }) {
   const { slot } = props, was = keptFor(lapId(slot.post))[0]
@@ -97,7 +97,8 @@ function VideoRow(props: { slot: Slot; onFile: () => void }) {
     const i = document.createElement('input')
     i.type = 'file'
     i.accept = 'video/*,.mp4,.mov,.m4v,.insv,.mkv,.webm'
-    i.onchange = () => { const file = i.files?.[0]; if (file) { props.onFile(); openVideo(slot, file) } }
+    i.multiple = true   // a helmet camera's parts
+    i.onchange = () => { const files = [...i.files ?? []]; if (files.length) { props.onFile(); openVideo(slot, files) } }
     i.click()
   }
   return <SheetRow icon={<Icon name="video-camera" size={20} />} title="A video without telemetry" line={was ? `${was.name} has your marks: choose it again` : `Helmet camera, phone. Lined up by hand with ${slot.post.mine ? 'your' : `${nameOf(slot.post)}’s`} ${lapTime(slot.post.lapTimeS)}`} onClick={ask} />

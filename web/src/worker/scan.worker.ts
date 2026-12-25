@@ -72,6 +72,8 @@ export type ScanWorkerMessage =
       chapters: number[]
       /** WEB-151: with several recordings handed over, which one opened and what was set aside, and why. */
       aside?: string
+      /** WEB-313: the videos without telemetry that came with one that was opened as such, by names like its own (as `chapters`). */
+      plain?: number[]
       /** Keys of the other recordings in the drop, not opened (WEB-7: open the newest). */
       otherRecordings: string[]
     }
@@ -118,8 +120,16 @@ async function pick(recs: Recording[]): Promise<Recording | undefined> {
   if (recs.length < 2) return recs[0]
   for (const r of recs) if (!logged(r) && await hasGpmfTrack(r)) return r
   for (const r of recs) if (logged(r) && await isLog(r)) return r
-  for (const r of recs) if ((await refusalOf(r.chapters[0]!.file)) === 'no_telemetry') return r
+  // WEB-313: of a helmet camera's parts the first, not the newest.
+  for (const r of recs) if (await plain(r)) return [r, ...await others(r, recs)].sort((a, b) => a.chapters[0]!.name.localeCompare(b.chapters[0]!.name, 'en', { numeric: true }))[0]
   return undefined
+}
+
+const plain = async (r: Recording): Promise<boolean> => !logged(r) && (await refusalOf(r.chapters[0]!.file)) === 'no_telemetry'
+/** The other whole videos without telemetry whose names are as this one's but for their numbers. */
+const others = async (rec: Recording, recs: Recording[]): Promise<Recording[]> => {
+  const like = (r: Recording) => r.chapters[0]!.name.toLowerCase().replace(/\d+/g, '#'), all = recs.filter((r) => r !== rec && like(r) === like(rec)), is = await Promise.all(all.map(async (r) => await plain(r) && !(await hasGpmfTrack(r))))
+  return all.filter((_, i) => is[i])
 }
 
 /** WEB-151: what is said of files that did not open: a chunk of its own, that a good recording alone never fetches. */
@@ -172,7 +182,8 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
 async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], core: ReturnType<typeof loadCore>, failed: Set<Recording>, tracks: Promise<TrackSeed[]>): Promise<void> {
   const first = rec.chapters[0]!
   // Looked into while the telemetry is read. The desktop's listing is of the folder: here, of what came from the same one.
-  const others = recs.length > 1 ? Promise.all(recs.filter((r) => r !== rec).map((r, k): Aside | Promise<Aside> => k < ASIDES ? aside(r) : [r, null])) : null
+  const more = recs.length > 1 && !logged(rec) && !(await hasGpmfTrack(rec)) ? await others(rec, recs) : []
+  const rest = recs.length > 1 ? Promise.all(recs.filter((r) => r !== rec && !more.includes(r)).map((r, k): Aside | Promise<Aside> => k < ASIDES ? aside(r) : [r, null])) : null
 
   let last = 0
   const onProgress = (done: number, total: number): void => {
@@ -198,9 +209,9 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
       // Neither a time nor a picture: with no GoPro track either, the file is what is wrong, not the app.
       throw !raw.video.some((v) => v.hasGpmf) ? new UnreadError(rec.chapters.map((c) => [c, 'no_telemetry']))
         : !(err instanceof AnalysisError) && nowhere(raw) ? new UnreadError(rec.chapters.map((c) => [c, 'incomplete'])) : err
-    session = videoOnly(raw, meta, err.code === 'no-gps' ? (await words()).noGps(first.name, raw) : err.message)
+    session = videoOnly(raw, meta, err.code === 'no-gps' ? (await words()).noGps(first.name, raw, more.length) : err.message)
   }
-  const said = others && (await words()).opened(names, await others, failed)
+  const said = rest && (await words()).opened(names, await rest, failed)
   // No gpsLagS: analyze measures it from raw.imu as the desktop does (studio/session.py
   // `_install_gps_lag`), and keeps the pure two-clock map where that measurement refuses.
   post(
@@ -212,6 +223,7 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
       // WEB-74: the chained chapters only — the video's clock skips an unread one as the laps do
       chapters: rec.chapters.flatMap((c) => names.includes(c.name) ? [files.indexOf(c)] : []),
       ...(said ? { aside: said } : {}),
+      ...(more.length ? { plain: more.flatMap((r) => r.chapters.map((c) => files.indexOf(c))) } : {}),
       otherRecordings: recs.filter((r) => r !== rec).map((r) => r.key),
     },
     buffersOf(session, session.raw, raw.video),

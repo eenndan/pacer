@@ -21,7 +21,7 @@ function Make(props: { lap: string; onVideo: () => void; onLap: () => void }) {
   const two = useCouple()
   return (
     <div class="crt" data-theme="dark">
-      <button type="button" class="crt-tile wide" onClick={props.onVideo}><Dusk /><span><b>Add video</b>GoPro .mp4, .vbo or .csv</span><i><Icon name="plus" size={28} /></i></button>
+      <button type="button" class="crt-tile wide" onClick={props.onVideo}><Dusk /><span><b>Add video</b>GoPro, phone, .vbo or .csv</span><i><Icon name="plus" size={28} /></i></button>
       <button type="button" class="crt-tile" onClick={props.onLap}><Shot post={two?.[0]} ratio="4:5" /><span><b>Post a lap</b>{props.lap}</span></button>
       <a class="crt-tile" href="#/compare"><Duo a={two?.[0]} b={two?.[1]} ratio="4:5" /><span><b>Compare</b>Two laps, side by side</span></a>
     </div>
