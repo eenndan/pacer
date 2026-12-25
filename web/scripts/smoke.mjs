@@ -490,7 +490,8 @@ const WALKS = {
     await on('button', 'Continue').click()
     const sheet = on('dialog', 'Send to a friend')
     for (const lap of ['0:45.420', '0:45.632']) await sheet.getByRole('button', { name: lap, exact: true }).click()
-    await sheet.getByText('2 more of your laps, without video').waitFor()
+    // "2 more" once the other lap's film is made too, after this lap's: 9 s on a Mac, 27 s where there is no video encoder in hardware (WEB-336).
+    await sheet.getByText('2 more of your laps, without video').waitFor({ timeout: 90_000 })
     const save = sheet.getByRole('button', { name: /^Save file\s*\d+ [KM]B$/ })
     await save.click({ timeout: 40_000 })
     await sheet.getByText(/\.pacerlap, \d+/).waitFor()
