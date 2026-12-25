@@ -27,8 +27,9 @@ import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, slower, speedsA
 import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
 import { change, sinceAt, toGo } from './cardSay'
 import { didAt, startAt, tryAt } from './toTry'
-import { starters } from '../reviews/facts'
-import type { CornerRow } from '../social/learn'
+import { factsIn, starters } from '../reviews/facts'
+import { type CornerRow, comparedOf } from '../social/learn'
+import { factsOf } from '../social/lesson'
 import { matchTo, traceOf } from './align'
 import { compareMany, lineOfOutline } from './work'
 
@@ -516,12 +517,15 @@ eq('slower, behind now', [change(0.21, false), toGo(0.21, 0.1, 'Mika', false)], 
 eq('level, and ahead', [toGo(-0.05, 0.1, 'Mika', true), toGo(0.09, 0.1, 'Mika', true), toGo(-0.35, 0.1, 'Mika', true)], ['Level with Mika', 'Level with Mika', '0.35 s ahead of Mika'])
 // ---- a review's first words are of what GPS measured, and of that corner (WEB-334)
 {
-  const pass = (v: number, brakeM = 30) => ({ entry: v + 5, min: v, exit: v + 3, brakeM }), row = (a: number, b: number, dMs: number): CornerRow => ({ n: 1, enter: 0.1, apex: 0.15, exit: 0.2, left: true, turnDeg: 90, dMs, levelMs: 100, a: pass(a), b: pass(b) })
+  const pass = (v: number, brakeM = 30) => ({ entry: v + 5, min: v, exit: v + 3, brakeM }), row = (a: number, b: number, dMs: number): CornerRow => ({ n: 1, enter: 0.1, apex: 0.15, exit: 0.2, left: true, turnDeg: 90, dMs, levelMs: 100, a: pass(a), b: pass(b), is: { brakeM: 0, entry: a - b, min: a - b, exit: a - b } })
   for (const [r, kind] of [[row(15, 18, 300), 'try'], [row(18, 15, -300), 'keep'], [row(15, 15, 0), 'try'], [row(15, 15, 0), 'keep']] as const) {
     const all = starters(r, kind)
     if (all.some((x) => /throttle|turn in|steer|use all|brake (sooner|earlier)/i.test(x))) fail(`a review begins with what GPS can't tell: ${all.join(' ')}`)
     if (r.dMs === 0 && all.some((x) => /speed|exit|quicker/i.test(x))) fail(`nothing differs, and a review begins with: ${all.join(' ')}`)
   }
+  // SRV-63: nor with one that GPS cannot tell by that lap's clock: 4 km/h and 8 m are news of two good laps only, on every page that has the table.
+  const on = (unsteady: number[]) => { const w = { ...typed([none, [0, -400, 0, 0, 0, 0, 0]], [[{ min: 11.1, brakeM: 28 }], [{ min: 12.2 }]]), unsteady }, r = comparedOf(w, 1).compared.rows[0]!; return [factsIn(r).length, starters(r, 'try').filter((x) => /slowest|later/.test(x)).length, factsOf(r, 5, 'you').filter((f) => /level|same place/.test(f.text)).length] }
+  eq('the pages beside Compare', [on([0, 0]), on([0, 3])], [[3, 2, 2], [1, 0, 4]])
   if (!starters(row(15, 18, 300), 'try').some((x) => /slowest point/.test(x))) fail('11 km/h at the slowest point, and no word on it')
 }
 
