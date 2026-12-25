@@ -1,8 +1,10 @@
 // Everything about me, to take along; and the way out, which leaves nothing behind.
+import type { User } from '../../../../web/src/social/contracts'
 import { need, no, type Ctx } from '../../ctx'
 import { limit } from '../../limit'
 import { tell } from '../../live'
 import { sql, Sql } from '../../sql'
+import { recountComments } from '../people/comments'
 
 /** The columns that hold JSON; what a person typed stays the text it is. */
 const JSONS = new Set(['mentions', 'drawing', 'setup', 'sectors', 'session', 'clip', 'clip_t', 'said_by', 'trace', 'corners', 'notes', 'talk', 'attach', 'body', 'data', 'was', 'result', 'stories', 'transports', 'v', 'vs'])
@@ -84,6 +86,9 @@ export async function takeOut(c: Ctx): Promise<Response> {
 }
 const telemetryKey = (lap: string): string => `laps/${lap}/telemetry.json`
 
+/** Who stands in a report about somebody who has left. */
+const NOBODY: User = { id: 'gone', handle: 'gone', name: 'A closed account', avatarSeed: 0, homeTrackId: null, bio: '' }
+
 /** The account and all it did, in one go: either everything is gone, or nothing is. `typed`: the handle once more. */
 export async function close(c: Ctx, typed: unknown): Promise<void> {
   const me = need(c), id = me.id
@@ -99,7 +104,8 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
     sql`UPDATE comments SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'comment-like' AND of_id = comments.id AND by_id <> ${id}) WHERE id IN ${marked('comment-like')}`,
     sql`UPDATE analyses SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'analysis-like' AND of_id = analyses.id AND by_id <> ${id}) WHERE id IN ${marked('analysis-like')}`,
     sql`UPDATE analyses SET comments = (SELECT COUNT(*) FROM analysis_comments k WHERE k.analysis_id = analyses.id AND k.author_id <> ${id}) WHERE id IN (SELECT analysis_id FROM analysis_comments WHERE author_id = ${id})`,
-    sql`UPDATE laps SET comments = (SELECT COUNT(*) FROM comments k WHERE k.lap_id = laps.id AND k.gone_at IS NULL AND k.hidden_at IS NULL AND k.author_id <> ${id} AND (k.reply_to IS NULL OR k.reply_to NOT IN ${comments})) WHERE id IN (SELECT lap_id FROM comments WHERE author_id = ${id})`,
+sql`UPDATE comments SET gone_at = ${c.now} WHERE author_id = ${id} AND gone_at IS NULL`,
+    recountComments(sql`id IN (SELECT lap_id FROM comments WHERE author_id = ${id})`),
     // Files: the clean-up takes the bytes; a lap's telemetry has no row of its own.
     sql`INSERT INTO blobs (key, user_id, size, type, at) SELECT 'laps/' || id || '/telemetry.json', ${id}, 0, 'application/json', 0 FROM laps WHERE id IN ${laps} ON CONFLICT (key) DO NOTHING`,
     sql`UPDATE blobs SET used_by = NULL, at = 0 WHERE user_id = ${id}`,
@@ -112,7 +118,8 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
     sql`DELETE FROM lap_keys WHERE user_id = ${id}`,
     sql`DELETE FROM threads WHERE id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) AND NOT EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = threads.id AND p.user_id <> ${id})`,
     // Reports by this person lose their name with the row (SET NULL); one about them is settled, and keeps nothing of what they wrote.
-    sql`UPDATE reports SET was = '{}', done_at = COALESCE(done_at, ${c.now}), outcome = COALESCE(outcome, 'gone') WHERE about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN (SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id})`,
+    sql`UPDATE reports SET was = ${JSON.stringify({ who: NOBODY })}, done_at = COALESCE(done_at, ${c.now}), outcome = COALESCE(outcome, 'gone') WHERE about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN (SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id})`,
+    sql`UPDATE reports SET was = json_set(was, '$.who', json(${JSON.stringify(NOBODY)})) WHERE (kind = 'club' AND about_id IN (SELECT id FROM clubs WHERE made_by = ${id})) OR (kind = 'challenge' AND about_id IN (SELECT id FROM challenges WHERE made_by = ${id}))`,
     sql`DELETE FROM codes WHERE email = (SELECT email FROM users WHERE id = ${id})`,
     sql`DELETE FROM outbox WHERE to_email = (SELECT email FROM users WHERE id = ${id})`,
     sql`DELETE FROM users WHERE id = ${id}`,
