@@ -40,13 +40,16 @@ export async function reacquire(rec: SessionRecord): Promise<ChapterFile[]> {
   for (const c of rec.chapters) {
     let handle: FileSystemFileHandle | undefined
     try {
-      handle = rec.dir ? await rec.dir.getFileHandle(c.name) : c.handle
+      // A film put beside a log came from anywhere.
+      const own = !rec.dir || (c !== rec.chapters[0] && !!rec.film && !!c.handle)
+      handle = own ? c.handle : await rec.dir!.getFileHandle(c.name)
       if (!handle) throw new Error('no handle')
-      if (!rec.dir && !(await granted(handle))) {
+      if (own && !(await granted(handle))) {
         throw new Unreachable(`No permission to read ${c.name} — drop it again to reopen.`)
       }
       out.push({ file: await handle.getFile(), name: c.name, handle })
     } catch (e) {
+      if (rec.film && out.length) break   // the laps are in the log: they open without it
       if (e instanceof Unreachable) throw e
       throw new Unreachable(`Can't find ${c.name} — drop it again to reopen.`)
     }

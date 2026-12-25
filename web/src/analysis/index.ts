@@ -11,6 +11,7 @@
 // stays on raw.mediaT. Session.mediaT and startMediaT/endMediaT map that axis to the picture through
 // the fitted affine media clock (media_clock.fit), minus the GPS lag when the caller passes one.
 
+import { bare } from './beside'
 import { measuredG, OWN_G, type LoggerG } from './loggerG'
 import { desyncedChapters, desyncNotice, skippedNotice } from './unread'
 import { brakeTimeOn, sessionChannels, type SessionChannels } from './channels'
@@ -199,6 +200,7 @@ function fixesOf(raw: RawTelemetry & RawExtras): Fixes {
 export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   meta: { key: string; name: string; bytes: number }, opts: AnalyzeOptions = {}):
   { session: Session; analysis: Analysis } {
+  raw = bare(raw)   // SRV-41: a film beside another logger's file changes none of its laps
   if (raw.gps === 'none' || raw.lat.length === 0) throw noGps(raw)
   const fr = fixesOf(raw)
   // WEB-68: the gate's census of the moving raw fixes, before it drops them (load_recording's)

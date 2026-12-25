@@ -9,6 +9,7 @@
 //   * a video that leaves its clip ends the pass, not the comparison: the badges count from the start line again.
 // Leaving (C, Esc, a lap pick, a moved line) is app/pass.ts's, which also frames the pass, rings it and has its keys.
 
+import { clipEnd, covers } from '../analysis/beside'
 import { interpAt } from '../analysis/lag'
 import { label, mediaAt } from '../analysis/pass'
 import { LEVEL_S } from '../analysis/quickest'
@@ -60,16 +61,11 @@ export interface AtPass {
   drive(h: PairHost): { stop(): void; still(): void }
 }
 
-const mediaEnd = (s: Session): number => {
-  const { chapterMediaStartS: st, chapterDurationS: d } = s.raw
-  return (st[st.length - 1] ?? 0) + (d[d.length - 1] ?? Infinity) - 0.1 // short of the last frame, as a played pass
-}
-
 function enter(s: Session, key: number, laps: [number, number], times: [number, number], levelS: number, caption: string, say: string, rolling: boolean, name: string): void {
   const ea = stretchOf(s, laps[0], key), eb = stretchOf(s, laps[1], key)
   if (!ea || !eb) return tell(`Lap ${laps[ea ? 1 : 0]}'s pass has no clip`, true)
-  const anchor = new Anchor(s, laps, key, ea, eb, ...times, levelS), end = mediaEnd(s)
-  const clip = [ea, eb].map((e) => [mediaAt(s, e[2]), Math.min(mediaAt(s, e[3]), end)] as const)
+  const anchor = new Anchor(s, laps, key, ea, eb, ...times, levelS), of = laps.map((n) => s.laps.find((l) => l.n === n))
+  const clip = [ea, eb].map((e, i) => [mediaAt(s, e[2]), Math.min(mediaAt(s, e[3]), clipEnd(s, of[i]))] as const)
   const first = [ea, eb].map((e, i) => (rolling ? clip[i]![0] : mediaAt(s, e[0])))
   const tel = (t: number): number => interpAt(t, s.mediaT, s.t, { j: 0 })
   let go: ((to: number[], playing: boolean) => void) | null = null
@@ -213,7 +209,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
       }
     },
   }
-  const alone = !store.get().files.length || !!s.raw.logger
+  const alone = !store.get().files.length || !of.every((l) => covers(s, l))
   stage(s, at, { key, lapN: laps[0], from: clip[0]![0], to: clip[0]![1], text: say }, rolling, first[0]!, alone)
 }
 

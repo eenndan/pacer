@@ -7,6 +7,7 @@ import { limit } from '../../limit'
 import { used } from '../../media'
 import { blanked, readMp4 } from '../../mp4'
 import { sql, type Sql } from '../../sql'
+import { filmed } from './films'
 import { isObject, ownLap, typed, whole } from './own'
 
 const POSTER_MAX = 4e6, POSTER_PX = 2048, NOT = "That video isn't of this lap."
@@ -40,6 +41,13 @@ export async function clipOf(c: Ctx, v: unknown, f: ClipFigures, samples: number
   }
   return { clip, figures: { bytes, width, height, durationS, ...(fps === undefined ? {} : { fps }) }, t }
 }
+/** The same film in fewer bytes, made by the same page (web/online/small.ts): as long, of the same shape, and held against its file as the other is. */
+async function smallOf(c: Ctx, v: unknown, of: Awaited<ReturnType<typeof clipOf>>, samples: number): Promise<{ key: string; figures: string }> {
+  if (!isObject(v) || !only(v, ['video', 'bytes', 'width', 'height']) || !num(v.width, 2, of.figures.width - 1) || !num(v.height, 2, of.figures.height - 1) || !num(v.bytes, 1, of.figures.bytes - 1) ||
+    Math.abs(v.width / v.height / (of.figures.width / of.figures.height) - 1) > 0.02 || sent(v.video).key === of.clip.key) throw no(NOT)
+  const { width, height, bytes } = v as unknown as ClipFigures, is = await clipOf(c, v.video, { ...of.figures, t: of.t, width, height, bytes }, samples)
+  return { key: is.clip.key, figures: JSON.stringify({ bytes, width, height }) }
+}
 /** Pieces of the batch that gives a lap other files: `undefined` leaves the one there is, null lets it go. The files it had belong to nothing from then on. */
 export function files(lap: string, now: { clip?: string | null; poster?: string | null }): { before: Sql[]; after: Sql[] } {
   const all = [['clip_key', now.clip], ['poster_key', now.poster]] as const, on = all.filter(([, k]) => k !== undefined)
@@ -54,12 +62,15 @@ export async function setMedia(c: Ctx, postId: string, u: MediaUpdate): Promise<
   const { id } = await ownLap(c, postId, 'Only its author can give a lap a video.')
   if (!isObject(u as unknown)) throw no(NOT)
   await limit(c, 'media', 600, 36e5)
-  let poster: Sent | undefined, clip: Awaited<ReturnType<typeof clipOf>> | undefined, line: string | null = null
+  // The way back from a film that was put away: until the new one is here, what is left stays.
+  if ((u.state === 'preparing' || u.state === 'failed') && await c.one(sql`SELECT 1 FROM films WHERE lap_id = ${id} AND less IS NOT NULL`)) return whole(c, id)
+  let small: { key: string; figures: string } | undefined, poster: Sent | undefined, clip: Awaited<ReturnType<typeof clipOf>> | undefined, line: string | null = null
   if (u.state === 'ready') {
-    const { state: _, video, ...f } = u
+    const { state: _, video, small: less, ...f } = u as typeof u & { small?: unknown }
     if (!only(f, ['bytes', 'width', 'height', 'durationS', 'fps', 't'])) throw no(NOT)
     const d = await c.one<{ n: number }>(sql`SELECT json_array_length(trace, '$.t') AS n FROM lap_data WHERE lap_id = ${id}`)
     clip = await clipOf(c, video, f as ClipFigures, d?.n ?? 0)
+    if (less !== undefined) small = await smallOf(c, less, clip, d?.n ?? 0)
   } else if (u.state === 'failed') {
     if (!only(u, ['state', 'line']) || typeof u.line !== 'string') throw no('Say what went wrong.')
     line = typed(u.line, 200) || "The video couldn't be made."
@@ -67,14 +78,14 @@ export async function setMedia(c: Ctx, postId: string, u: MediaUpdate): Promise<
     if (!only(u, ['state', 'poster'])) throw no(NOT)
     if (u.state === 'still' || u.poster !== undefined) poster = await posterOf(c, u.poster)
   } else throw no("That can't be chosen here.")
-  const f = files(id, { clip: clip?.clip.key ?? null, ...(poster ? { poster: poster.key } : {}) })
+  const f = files(id, { clip: clip?.clip.key ?? null, ...(poster ? { poster: poster.key } : {}) }), its = filmed(c, id, !!clip, small)
   const done = await c.batch([
-    ...f.before,
+    ...f.before, ...its.before,
     sql`UPDATE laps SET media_state = ${u.state}, media_line = ${line}, media_at = ${c.now}, clip_key = ${clip?.clip.key}, clip = ${clip ? JSON.stringify(clip.figures) : null}, poster_key = ${poster ? sql`${poster.key}` : sql`poster_key`} WHERE id = ${id} AND gone_at IS NULL`,
     sql`UPDATE lap_data SET clip_t = ${clip ? JSON.stringify(clip.t) : null} WHERE lap_id = ${id}`,
-    ...f.after,
+    ...f.after, ...its.after,
   ])
-  if (!done[f.before.length]) throw lost('That lap')
+  if (!done[f.before.length + its.before.length]) throw lost('That lap')
   return whole(c, id)
 }
 /** One whose page was closed half-way: nobody makes it any more. */

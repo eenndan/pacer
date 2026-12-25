@@ -56,8 +56,9 @@ export interface LapJob {
   out: Out
   /** WEB-100: the clip of a shared lap, for the lap page's player: no overlay (the page draws the
    *  telemetry), at most 1280x720 at ~30 fps, a key frame a second; the first frame also comes back
-   *  as a small JPEG, and `done` says where on the media clock the clip starts. */
-  clip?: true
+   *  as a small JPEG, and `done` says where on the media clock the clip starts.
+   *  'small' (the online build alone): a clip made of a clip, 640x360 at 0.9 Mb/s, frame for frame. */
+  clip?: true | 'small'
   /** WEB-208: the frame's shape, size and bits; absent: as filmed, at most 1080p, 15 Mb/s. */
   frame?: FrameChoice
   /** WEB-208: the look and what it is given besides; absent: Classic with none. */

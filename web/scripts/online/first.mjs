@@ -224,6 +224,12 @@ try {
   await ben.page.locator('.st-wait .off-still').first().waitFor()
   await ben.page.locator('.st-wait').first().scrollIntoViewIfNeeded()
   await ben.shot('away-home')
+  // Back for one question only: what asks again then, and fails again, asks once more when the line is there (SRV-42).
+  const probe = '**/api/more/account/state', once = ben.page.waitForResponse(probe, { timeout: 90_000 })
+  await ben.ctx.route(probe, (r) => r.continue())
+  await once
+  await ben.page.waitForTimeout(1500)
+  await ben.ctx.unroute(probe)
   await back(ben)
   await bar(ben).waitFor({ state: 'detached', timeout: 90_000 })
   ok('back, the page fills by itself', await ben.page.locator('.st-wait').first().waitFor({ state: 'detached' }).then(() => true, () => false) && !(await ben.on('button', 'Try again').count()))

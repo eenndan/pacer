@@ -1,7 +1,8 @@
 /// <reference types="node" />
 // Files of other loggers made of a recording whose truth is known (WEB-285): for the checks, the edge cases and the smoke walk. Not on any page.
 //
-//   npx tsx src/demux/logger_synth.ts <out.vbo | out.csv | out.gpx> [racechrono | racechrono2 | aim | plain | sample <its id>]      of the demo's session, or of laps of a sample track
+//   npx tsx src/demux/logger_synth.ts <out.vbo | out.csv | out.gpx> [racechrono | racechrono2 | aim | plain | sample <its id>]
+//   npx tsx src/demux/logger_synth.ts <out.mp4> [no]: the demo's drawn film as a camera without GPS would have it, stamped when it began ('no': not)      of the demo's session, or of laps of a sample track
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -106,10 +107,20 @@ export async function drivenOnSample(id: string, laps = 5): Promise<Track> {
   return out;
 }
 
+/** The demo's film (scripts/make_demo_video.py) by a camera whose clock says `at` seconds of the day when it begins; null: it has none. Its first picture is
+ *  the demo's media second 0, which is `r.t[0]` before the log's first line. */
+export function filmOf(at: number | null = 36_000): Buffer {
+  const b = Buffer.from(readFileSync(new URL('../demo/demo.mp4', import.meta.url))), i = b.indexOf('mvhd'), s = at === null ? 0 : Date.UTC(2026, 11, 24) / 1000 + at + 2_082_844_800;
+  if (i < 0 || b[i + 4] !== 0) throw new Error('not the film it was');
+  b.writeUInt32BE(s, i + 8);
+  b.writeUInt32BE(s, i + 12);
+  return b;
+}
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { decodeDemo } = await import('../demo/format'), b = readFileSync(new URL('../demo/demo.bin', import.meta.url)), [out, kind, which] = process.argv.slice(2);
   const raw = decodeDemo(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer), keep = Array.from(raw.t.keys()).filter((i) => Number.isFinite(raw.t[i]) && raw.fix[i] === 3);
   const pick = (a: Float64Array) => Float64Array.from(keep, (i) => a[i]!), r = kind === 'sample' ? await drivenOnSample(which!) : { t: pick(raw.t), lat: pick(raw.lat), lon: pick(raw.lon), alt: pick(raw.alt), speed: pick(raw.speed) };
+  if (/\.mp4$/i.test(out!)) { writeFileSync(out!, filmOf(kind === 'no' ? null : undefined)); process.exit(0) }
   // Its own timer's line is 30 m or so after ours.
   const { loadCore } = await import('../core/index'), { analyzeDetailed } = await import('../analysis/index'), { telemetryOf } = await import('./logger'), n = r.t.length, none = new Float64Array(0);
   const s = analyzeDetailed(telemetryOf({ format: 'CSV', t: r.t, clock: false, lat: r.lat, lon: r.lon, speed: r.speed, alt: r.alt, heading: new Float64Array(n).fill(NaN), unitSaid: true, g: { t: none, across: none }, day: null, utc: true, own: null, bad: 0 }), await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url))), { key: 'k', name: 'n', bytes: 1 }, { gpsLagS: 0 }).session;

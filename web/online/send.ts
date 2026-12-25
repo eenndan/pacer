@@ -9,6 +9,7 @@ import { shelf, type Row } from './db'
 import { isOut, whenBack } from './offline'
 import { onWho, who } from './seen'
 import { on, sayOf, sending } from './sends'
+import { makeSmall, type Small } from './small'
 import { NoAnswer, ask, putBytes } from './wire'
 
 export { sayOf, sending }
@@ -34,7 +35,7 @@ const drop = (id: string): Promise<unknown> => shelf('sends', (s) => s.delete(id
 /** The laps whose files are still needed: the clean-up of the pages leaves them alone. */
 export const toSend = async (): Promise<Set<string>> => new Set((await all()).flatMap((x) => [x.id, x.file]))
 
-const media = (id: string, u: MediaUpdate | ({ state: 'ready'; video: { $blob: string } } & ClipFigures)): Promise<LapPost> => ask<LapPost>('social/setMedia', [id, u])
+const media = (id: string, u: MediaUpdate | ({ state: 'ready'; video: { $blob: string }; small?: Omit<Small, 'blob'> & { video: { $blob: string } } } & ClipFigures)): Promise<LapPost> => ask<LapPost>('social/setMedia', [id, u])
 const say = (id: string, words: string, fraction: number | null = null): void => { on.set(id, { words, fraction }); tell(id) }
 const over = (id: string): void => { on.delete(id); tell(id) }
 const stops = new Map<string, AbortController>()
@@ -105,6 +106,8 @@ async function up(x: Send, signal: AbortSignal): Promise<void> {
   const file = x.still ? null : await clipFile(x.file, 'mp4').then((h) => h.getFile(), () => null)
   if (!x.still && (!file?.size || !x.figures)) throw new SocialError('invalid', "It isn't in this browser any more.")
   if (file && file.size > MOST) throw new SocialError('invalid', `It is ${Math.round(file.size / 1e6)} MB, and 100 MB is the most.`)
+  /** Made here, of the file that goes up: nobody but a browser can. Without it the film goes alone. */
+  let small: Small | null | undefined
   for (let n = 0, refused = 0; ; n++) {
     try {
       signal.throwIfAborted()
@@ -115,9 +118,12 @@ async function up(x: Send, signal: AbortSignal): Promise<void> {
         await put((x = { ...x, poster: undefined }))
       }
       if (!file) break
+      if (small === undefined) { say(x.id, 'Preparing to send the video'); small = await makeSmall(file, x.figures!, signal) }
+      signal.throwIfAborted()
+      const all = file.size + (small?.bytes ?? 0), part = (from: number, of: number) => (f: number) => say(x.id, 'Sending video', (from + f * of) / all)
       say(x.id, 'Sending video', 0)
-      const $blob = await putBytes(file, (f) => say(x.id, 'Sending video', f), signal)
-      await media(x.id, { state: 'ready', video: { $blob }, ...x.figures! })
+      const $blob = await putBytes(file, part(0, file.size), signal), $small = small && await putBytes(small.blob, part(file.size, small.bytes), signal)
+      await media(x.id, { state: 'ready', video: { $blob }, ...($small ? { small: { video: { $blob: $small }, bytes: small!.bytes, width: small!.width, height: small!.height } } : {}), ...x.figures! })
       break
     } catch (e) {
       signal.throwIfAborted()

@@ -12,6 +12,7 @@ import type { ScanRequest, ScanWorkerMessage } from '../worker/scan.worker'
 import { store } from './store'
 import { loadExport, loadMapLine, loadSectors, loadVideo } from './slotChunks'
 import { homeOf, listSessions, refsOf, storedSectors } from '../store/sessions'
+import { bind } from '../analysis/beside'
 import { cachedFor, keep, type BootOptions } from '../store/keep'
 import { claim, forget } from '../friends/awaited'
 // The bundled worker's URL (an ES module, vite.config's worker.format): spawned below and
@@ -133,6 +134,9 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       // WEB-210: a recording this browser did not have opens on its debrief. Asked before it is kept. The demo does so from its button, not from an address.
       const had = demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : listSessions().then((all) => !!homeOf(all, m.session.key, refsOf(chapters)))
       onSessionReady(m.session)
+      // SRV-41: a video that came with another logger's file is that file's film.
+      const films = m.session.raw.logger ? files.filter((f) => !TABLE.test(f.name)) : []
+      if (films.length) void loadFilm().then((x) => x.bring(m.session, films)).catch(lostFilm)
       // WEB-288: one read for a friend's lap goes to it, and lands on no page of its own before.
       void Promise.all([import('./Debrief'), had, toFriend(m.session, !!demo)]).then(([d, is, friend]) => { d.place(m.session); if (friend === true) return; if (!is) d.land(m.session); if (friend) friend() }).catch((e) => console.warn('[debrief]', e))
       // WEB-54: lines this recording was given before (its Recent record): drawn, then timed.
@@ -170,6 +174,13 @@ function toFriend(s: Session, demo = false): ReturnType<typeof claim> {
   return claim(s).catch((e) => { console.warn('[friend]', e); return false })
 }
 
+/** Another logger's file, by its name (demux/logger.ts isLogger). */
+const TABLE = /\.(vbo|csv|gpx)$/i
+const loadFilm = () => import('./filmBeside')
+const lostFilm = (e: unknown): void => { console.error(e); store.set({ error: "The video didn't load beside the laps — reload the page and add it again." }) }
+/** What was changed on the open recording, kept as an opening keeps it. */
+export const keepNow = (s: Session): void => keep(s, bootOpts)
+
 let bootOpts: BootOptions = {}
 let bootedOnce = false
 
@@ -185,6 +196,9 @@ export function say(line: string): void {
 /** WEB-41: a drop on an open session — the old view torn down (its player revokes its URLs), the
  *  store cleared, the new recording scanned as a first drop would be. */
 export async function reboot(files: ChapterFile[], opts = bootOpts): Promise<void> {
+  // SRV-41: a video without telemetry of its own, dropped on laps that have none, is their film.
+  const open = store.get().session
+  if (open?.raw.logger && !open.raw.logger.film && files.length && !files.some((f) => TABLE.test(f.name)) && await loadFilm().then((m) => m.takes(open, files), () => false)) return
   worker?.terminate()
   worker = null
   if (root && mounted) render(null, root)
@@ -210,7 +224,7 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
   const cached = await cachedFor(opts)
   if (cached) {
     await loadView()
-    store.set({ video: cached.video, otherRecordings: cached.otherRecordings })
+    store.set({ files: bind(files, cached.session), video: cached.video, otherRecordings: cached.otherRecordings })
     onSessionReady(cached.session)
     void toFriend(cached.session).then((friend) => { if (typeof friend === 'function') friend() })
     keep(cached.session, opts)

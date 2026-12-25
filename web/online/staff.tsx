@@ -135,7 +135,8 @@ function Server() {
         ...(storage?.files.map((f): Row => [FILES[f.type] ?? 'Sound', plural(f.n, 'file'), size(f.bytes)]) ?? []),
         ...(storage ? [['All files', `${plural(storage.drivers, 'driver')}, ${plural(storage.laps, 'lap')} · counted ${since(storage.at)}`, size(all)] as Row] : []),
       ]} />
-      <Facts title="Videos on their way" rows={[['Being made or sent', films.oldest ? `the oldest since ${when(films.oldest)}` : 'by the pages of who shares them', String(films.making)], ['To be deleted', 'by the next clean-up', String(films.going)]]} />
+      <Facts title="Videos on their way" rows={[['Being made or sent', films.oldest ? `the oldest since ${when(films.oldest)}` : 'by the pages of who shares them', String(films.making)], ['To be deleted', 'by the next clean-up', String(films.going)],
+        ['Told to go, unwatched', films.small || films.cover ? [films.small ? `small after ${films.small} days` : '', films.cover ? `cover alone after ${films.cover} days` : ''].filter(Boolean).join(', ') : 'not set: every video is kept', String(films.told)]]} />
       <Facts title="Upkeep" rows={[
         ['Clean-up', cron ? <>took {cron.ms} ms</> : 'every quarter of an hour', cron ? <At ms={cron.at} /> : 'never'],
         ['Backup', h.restored ? `put back ${since(h.restored.at)}, as it was ${when(h.restored.of)}` : '', h.backup ? <At ms={h.backup} /> : 'never'],

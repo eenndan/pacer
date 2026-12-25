@@ -1,0 +1,8 @@
+/* What answers the finger (touch.ts): an arrow that comes from the left as the page is swiped back, a ring from above as it is pulled down. */
+.fngr { position: fixed; z-index: 11; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--sf3); color: var(--fg); box-shadow: var(--e2); opacity: 0; pointer-events: none; transition: opacity var(--d-2), transform var(--d-2) var(--out), background var(--d-1); }
+.fngr.on { opacity: 1; transition: background var(--d-1); } .fngr.far { background: var(--flame); color: var(--on-flame); }
+.fngr[data-what=back] { left: 0; top: calc(50% - 22px); transform: translateX(calc(-44px + 60px * var(--f, 0))); }
+.fngr[data-what=pull] { left: calc(50% - 22px); top: env(safe-area-inset-top); transform: translateY(calc(-44px + 64px * var(--f, 0))) rotate(calc(-180deg + 180deg * var(--f, 0))); }
+.fngr.going > svg { animation: fngr-turn .8s linear infinite; }
+@keyframes fngr-turn { to { transform: rotate(-360deg); } }
+@media (prefers-reduced-motion: reduce) { .fngr.going > svg { animation-duration: 2.4s; } }

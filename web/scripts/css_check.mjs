@@ -2,7 +2,10 @@
 // is one's rule on the other's elements, but only after a certain order of visits (WEB-268, WEB-276). So a name belongs to one sheet:
 //   1. `.x { }`, with no other sheet's class before it, stands in one component's sheet;
 //   2. a plain word (no hyphen) that is one sheet's `.x { }` is no other sheet's `.its-own.x { }`;
-//   3. a keyframe name is one sheet's.
+//   3. a keyframe name is one sheet's;
+//   4. what a `:has()` elsewhere in a selector styles is named by a class, never by its tag or "anything but": the browser keeps one list of
+//      what all such rules may change, and one `div` or `:not(.x)` in it had every element of the page looked at again whenever one came or
+//      went, a lap of Home as it scrolled in (SRV-45: 5 ms each on this Mac, 0.3 without; a phone four to six times that).
 // The kit and index.html are there for everybody, and app.css is that to the studio's other sheets. Another web folder may be named.
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -27,8 +30,8 @@ function read(css) {
     else if (c === '}') { open.pop(); from = i + 1 } else if (c === '{') {
       const head = css.slice(from, i).trim(), inside = open.at(-1), name = /^@(?:-webkit-)?keyframes\s+(\S+)/.exec(head)?.[1]
       if (name) frames.push([name, line])
-      else if (head[0] !== '@' && inside !== 'frames') for (const s of cut(head, /,/)) selectors.push([s, line])
-      open.push(name ? 'frames' : inside ?? '')
+      else if (head[0] !== '@' && inside !== 'frames') for (const s of cut(head, /,/)) selectors.push([s, line, inside === 'print'])
+      open.push(name ? 'frames' : /^@media print\b/.test(head) ? 'print' : inside ?? '')
       from = i + 1
     }
   }
@@ -61,13 +64,17 @@ const sheets = readdirSync(join(web, 'src'), { recursive: true }).filter((f) => 
 const html = readFileSync(join(web, 'index.html'), 'utf8'), style = /<style>([\s\S]*?)<\/style>/.exec(html)
 sheets.push(['index.html', html.slice(0, style.index).replace(/[^\n]/g, '') + style[1]])
 
+const wide = []   // rule 4
+/** The page itself, and the tags there is one of at most. */
+const FEW = /^(html|body|header|figcaption)\b/
 const bare = new Map(), second = new Map(), frames = new Map()     // name → sheet → line
 const put = (map, name, file, line) => { const of = map.get(name) ?? map.set(name, new Map()).get(name); if (!of.has(file)) of.set(file, line) }
 for (const [file, css] of sheets) {
   const all = read(css)
   for (const [name, line] of all.frames) put(frames, name, file, line)
-  for (const [s, line] of all.selectors) {
+  for (const [s, line, print] of all.selectors) {
     const parts = cut(s, /[\s>+~]/), last = parts.pop()
+    if (!print && s.includes(':has(')) for (const one of each(last)) if (!FEW.test(one) && !/[.#[]/.test(one.replace(HAS, '').replace(NOT, ''))) wide.push(`${file}:${line}  ${s}`)
     if (/^(body|html)\b/.test(last)) continue
     const scoped = parts.some(place) || held(last)
     for (const one of each(last)) {
@@ -78,6 +85,11 @@ for (const [file, css] of sheets) {
   }
 }
 
+if (wide.length) {
+  console.error(wide.map((w) => `FAIL  ${w}`).join('\n'))
+  console.error(`${wide.length} rules with a :has() style something by its tag or by what it is not: give it a class, or a custom property set where the :has() is (rule 4 above)`)
+  process.exit(1)
+}
 const wrong = [], at = ([file, line]) => `${file}:${line}`
 const studios = (name, a, b) => dirname(a) === dirname(STUDIO) && dirname(b) === dirname(STUDIO) && !!bare.get(name)?.has(STUDIO)
 const clash = (name, a, b) => !FOR_ALL(a) && !FOR_ALL(b) && !studios(name, a, b) && !ONE.some((all) => all.includes(a) && all.includes(b))
