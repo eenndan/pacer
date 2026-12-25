@@ -41,11 +41,20 @@ const clockPlace = (s: Session, parts: Part[]): number | null =>
 
 /** The log that is open, whether or not a film is beside it already. */
 const logOf = (): ChapterFile | undefined => wholeOf(store.get().files)[0]
-function put(s: Session, parts: Part[], at: number, by: 'hand' | 'clocks', rest = 0): void {
+function put(s: Session, parts: Part[], at: number, by: 'hand' | 'clocks', rest = 0, mark?: number): void {
   const log = logOf()
   if (!log || store.get().session !== s) return
-  lay(s, at, by, parts.map((p) => p.len))
+  lay(s, at, by, parts.map((p) => p.len), mark)
   store.set({ files: parts.map((p) => ({ ...p.file, of: log })), video: parts.map((p) => p.video), otherRecordings: [], aside: rest ? `One video goes with the laps: ${parts[0]!.file.name}. The ${rest > 1 ? `other ${rest} were` : 'other was'} left out.` : undefined })
+  keepNow(s)
+}
+/** SRV-56: the film's own crossings tell how far the place set by hand is off: it is laid there. The page's files are as they were. */
+export function shift(s: Session, by: number): void {
+  lay(s, s.raw.logger!.film!.at + by, 'hand', s.raw.chapterDurationS)
+}
+/** The players take the new place with the files. */
+export function shifted(s: Session): void {
+  store.set({ files: store.get().files.map((f) => ({ ...f })) })
   keepNow(s)
 }
 function takeOff(s: Session): void {
@@ -80,7 +89,7 @@ export async function bring(s: Session, files: ChapterFile[]): Promise<void> {
   const log = logOf(), rest = files.length - parts.length
   if (!log || store.get().session !== s) return
   const refs = refsOf([log, ...parts.map((p) => p.file)]), was = homeOf(await listSessions(), s.key, refs)
-  if (was?.film && refs.length === was.chapters.length && refs.every((r, i) => r.name === was.chapters[i]!.name && r.size === was.chapters[i]!.size)) return put(s, parts, was.film.at, was.film.by, rest)
+  if (was?.film && refs.length === was.chapters.length && refs.every((r, i) => r.name === was.chapters[i]!.name && r.size === was.chapters[i]!.size)) return put(s, parts, was.film.at, was.film.by, rest, was.film.mark)
   const at = clockPlace(s, parts)
   if (at === null) return void sheet(s, parts, null)
   put(s, parts, at, 'clocks', rest)
@@ -179,7 +188,7 @@ function LineUp({ s, parts, at, close }: { s: Session; parts: Part[]; at: number
       <p class={word.startsWith('No') ? 'lu-word warn' : 'lu-word'} aria-live="polite">{word}</p>
       <div class="lu-end">
         {s.raw.logger?.film ? <button type="button" class="k-btn" onClick={() => { takeOff(s); close() }}>Remove video</button> : null}
-        <button type="button" class="k-btn primary" disabled={!!bad || !(video.current || t >= 0)} onClick={() => { put(s, parts, moment - t, 'hand'); close() }}>This is the moment</button>
+        <button type="button" class="k-btn primary" disabled={!!bad || !(video.current || t >= 0)} onClick={() => { put(s, parts, moment - t, 'hand', 0, by === 'line' ? moment : undefined); close() }}>This is the moment</button>
       </div>
     </>
   )

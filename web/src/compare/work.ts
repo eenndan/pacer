@@ -205,10 +205,15 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   const known = !!q.one && aligned.every((a) => a.driftless)
   // SRV-51: and laid by the films, all that the lap time itself is off by.
   const placed = aligned.some((a) => a.filmed)
+  /** And no nearer than the films knew both ends of it, 2 sigma, in ms: where they were not sure, or GPS had to stand in for them, a part is told less of (SRV-57). */
+  const open = (i: number, from: number, to: number): number => {
+    const sd = q.unsure?.[i], end = (at: number): number => { const k = Math.round(at * (n - 1)); return at <= 0 || at >= 1 ? 0 : sd![k]! / 100 / Math.max(4, aligned[i]!.lap.speed[k]!) }
+    return sd?.length === n && aligned[i]!.filmed ? Math.round(2000 * Math.hypot(end(from), end(to))) : 0
+  }
   // SRV-59: two recordings may have been timed at lines some metres apart: that much of the road beside the line is nobody's loss.
   const ends = 2 * f.list.length, road = (i: number, k: number) => (k ? laps[i]!.lengthM - places[i]!.at(-1)!.exit : places[i]![0]!.enter), aside = (i: number, k: number) => (k && k < ends ? 0 : (ms[ref]![k]! * Math.abs(road(i, k) - road(ref, k))) / (road(ref, k) || 1))
   const cids = f.list.map((c) => c.cid), edges = [0, ...places[ref]!.flatMap((p) => [p.enter / first.lengthM, p.exit / first.lengthM]), 1]
-  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => { const min = k % 2 ? passes[k >> 1]![i]!.min : undefined, is = Math.round(Math.max(by[i]! * levelOf(min, rough[i]!), (levelOf(min, 3) * roams[i]!) / POOR_M) + aside(i, k)); return known && k && k < 2 * f.list.length ? Math.min(is, levelOf(min, roughLess(wrote[i]!))) : placed && (!k || k === 2 * f.list.length) ? Math.max(is, Math.round(1000 * asks[i]!)) : is }) }))
+  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => { const min = k % 2 ? passes[k >> 1]![i]!.min : undefined, is = Math.round(Math.max(by[i]! * levelOf(min, rough[i]!), (levelOf(min, 3) * roams[i]!) / POOR_M) + aside(i, k)); return Math.max(open(i, edges[k]!, edges[k + 1]!), known && k && k < 2 * f.list.length ? Math.min(is, levelOf(min, roughLess(wrote[i]!))) : placed && (!k || k === 2 * f.list.length) ? Math.max(is, Math.round(1000 * asks[i]!)) : is) }) }))
   const corners = f.list.map((c, k): CornerCard => ({ n: c.cid, left: c.direction > 0, turnDeg: c.turnDeg, enter: edges[2 * k + 1]!, apex: places[ref]![k]!.apex / first.lengthM, exit: edges[2 * k + 2]!, part: 2 * k + 1, laps: passes[k]!, thirds: ids.map((i) => inside(i, k)) }))
   ids.forEach((i) => {
     const c = channels.get(i), last = laps[i]!.t.length - 1

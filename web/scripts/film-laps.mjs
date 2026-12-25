@@ -1,16 +1,17 @@
 // By hand (SRV-48): the laps timed from the film, as a driver does it, on made-up recordings whose truth is known.
-//   <pixi python> scripts/make_line_film.py <dir>/good ; ... <dir>/poor --drift 5 --laps 14 ; ... <dir>/dull --dull
+//   <pixi python> scripts/make_line_film.py <dir>/good ; ... <dir>/poor --drift 5 --laps 14 ; ... <dir>/dull --dull ; ... <dir>/beside --log --chapters 1 --laps 12
 //   node scripts/film-laps.mjs <address of the page> <dir> <folder for pictures>
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
 const [BASE, dir, shots] = process.argv.slice(2)
 if (!shots) { console.error('usage: node scripts/film-laps.mjs <address> <recordings> <folder for pictures>'); process.exit(2) }
 let bad = 0
+const btnOf = (page, n) => page.getByRole('button', { name: n, exact: true })
 const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] }), errors = []
 
-for (const [kind, phone] of (process.env.ONLY?.split(',').map((k) => [k, false]) ?? [['good', false], ['poor', true], ['dull', true], ['poor', false], ['full', false]])) {
+for (const [kind, phone] of (process.env.ONLY?.split(',').filter((k) => k !== 'beside').map((k) => [k, false]) ?? [['good', false], ['poor', true], ['dull', true], ['poor', false], ['full', false]])) {
   const name = `${kind}-${phone ? 390 : 1440}`, of = `${dir}/${kind === 'full' ? 'good' : kind}`, files = readdirSync(of).filter((f) => f.endsWith('.MP4')).map((f) => `${of}/${f}`)
   const page = await (await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 } })).newPage()
   page.setDefaultTimeout(60_000)
@@ -120,6 +121,46 @@ for (const [kind, phone] of (process.env.ONLY?.split(',').map((k) => [k, false])
   } catch (e) { ok(`${name}: ${String(e).split('\n').slice(0, 3).join(' ')}`, false); await page.screenshot({ path: `${shots}/${name}-fail.png` }) }
   await page.context().close()
 }
+if (existsSync(`${dir}/beside/log.vbo`)) { // SRV-56: a film beside another logger's laps, laid by hand at one crossing that GPS has some metres off. LOG_FROM of make_line_film.py: 6 s.
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(), film = readdirSync(`${dir}/beside`).filter((f) => f.endsWith('.MP4')).map((f) => `${dir}/beside/${f}`)[0]
+  page.setDefaultTimeout(60_000); page.on('pageerror', (e) => errors.push(`beside ${e.message}`))
+  await page.addInitScript(() => { delete window.showOpenFilePicker })
+  const { length, step, ppm, along } = JSON.parse(readFileSync(`${dir}/beside/truth.json`, 'utf8')), place = (m) => { const x = m / (1 + ppm * 1e-6) / step, i = Math.floor(x); return along[i] + (along[i + 1] - along[i]) * (x - i) }
+  const kept = () => page.evaluate(() => new Promise((res) => { const q = indexedDB.open('pacer'); q.onsuccess = () => { const a = q.result.transaction('sessions').objectStore('sessions').getAll(); a.onsuccess = () => { q.result.close(); res(a.result.map((r) => ({ film: r.film, by: r.byFilm, laps: r.lapTimes }))) } } }))
+  const at = 'made up, beside'
+  try {
+    await page.goto(`${BASE}/#/analyse`)
+    await page.locator('input[type=file]').first().setInputFiles([`${dir}/beside/log.vbo`])
+    await page.getByRole('button', { name: 'Open analysis' }).click()
+    ok(`${at}: no film, nothing offered`, !(await page.locator('.film-go').count()))
+    const chosen = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: 'Add video' }).click()
+    await (await chosen).setFiles(film)
+    const sheet = page.getByRole('dialog').filter({ hasText: 'Line up the video' })
+    await sheet.getByRole('button', { name: 'it crosses the line' }).click()
+    await sheet.getByRole('combobox').selectOption({ index: 3 })
+    // As a driver would: the picture at the same place of the track on that lap as where the log's laps begin in the middle, to a frame. The log's own clock tells where that is.
+    const lap = Number(await sheet.getByRole('combobox').inputValue()), starts = await page.evaluate(async () => { for (let k = 0; k < 100; k++) { const l = await new Promise((res) => { const q = indexedDB.open('pacer'); q.onsuccess = () => { const a = q.result.transaction('cache').objectStore('cache').getAll(); a.onsuccess = () => { q.result.close(); res(a.result.map((r) => r.session?.laps).find(Boolean)) } } }); if (l) return l.filter((x) => x.valid).map((x) => [x.n, x.startT]); await new Promise((ok) => setTimeout(ok, 100)) } return null })
+    if (!starts) throw new Error('no laps were kept')
+    const where = starts.map(([, t]) => place(t + 6) % length).sort((a, b) => a - b)[starts.length >> 1], from = starts.find(([n]) => n === lap)[1] + 6
+    let truth = from - 1.5
+    while (((place(truth) % length) - where + length * 1.5) % length - length / 2 < 0) truth += 0.002
+    const frame = Math.round(truth * 30000 / 1001) * 1001 / 30000
+    await sheet.getByRole('slider').fill(String(frame))
+    await sheet.getByRole('button', { name: 'This is the moment' }).click()
+    await btnOf(page, 'Start').click()
+    const before = (await kept())[0].film.at
+    await page.locator('.mark.by-film').first().waitFor({ timeout: 300_000 })
+    await page.waitForTimeout(1500)
+    const [{ film: after, by }] = await kept()
+    ok(`${at}: ${by.sure.filter(Boolean).length} of ${by.at.length} passes sure`, by.sure.filter(Boolean).length > 0.7 * by.at.length)
+    ok(`${at}: laid by hand it was off by ${(1000 * (before + 6)).toFixed(0)} ms, now by ${(1000 * (after.at + 6)).toFixed(0)}`, Math.abs(after.at + 6) < 0.05 && Math.abs(after.at + 6) < Math.abs(before + 6) && after.mark === undefined)
+    const t = by.at.filter((_, i) => by.sure[i]).map((m) => m - after.at), z = t.map((m) => place(m) % length), mid = [...z].sort((a, b) => a - b)[z.length >> 1], most = Math.max(...z.map((x, i) => Math.abs(x - mid) / (place(t[i] + 0.5) - place(t[i] - 0.5))))
+    ok(`${at}: the crossings are at one place, off by ${(1000 * most).toFixed(0)} ms at most`, most < 0.05)
+    await page.screenshot({ path: `${shots}/beside.png` })
+  } catch (e) { ok(`${at}: ${String(e).split('\n').slice(0, 3).join(' ')}`, false); await page.screenshot({ path: `${shots}/beside-fail.png` }) }
+  await page.context().close()
+}
 { // A browser that has no decoder for it: nothing is offered.
   const page = await browser.newPage(), files = readdirSync(`${dir}/dull`).filter((f) => f.endsWith('.MP4')).map((f) => `${dir}/dull/${f}`)
   await page.addInitScript(() => { VideoDecoder.isConfigSupported = async (config) => ({ supported: false, config }) })
@@ -128,6 +169,24 @@ for (const [kind, phone] of (process.env.ONLY?.split(',').map((k) => [k, false])
   await page.getByRole('button', { name: 'Open analysis' }).click()
   await page.getByText('This browser can’t read this film’s video').waitFor()
   ok('no decoder: it says so and offers nothing', !(await page.getByRole('button', { name: 'Start', exact: true }).count()))
+}
+// SRV-56: a device that is too slow, or that breaks at the first big picture, says so before anything is begun. The trial's answer is made up; the rest is the page's own.
+for (const [what, answer, says] of [['too slow', { ok: 60 }, /too slow for this film: it would take about \d+ min\. Nothing was started/], ['too large', { failed: 'no room' }, /can’t read a film this large\. Nothing was started/]]) {
+  const page = await (await browser.newContext()).newPage(), files = readdirSync(`${dir}/dull`).filter((f) => f.endsWith('.MP4')).map((f) => `${dir}/dull/${f}`)
+  await page.addInitScript((data) => {
+    const post = Worker.prototype.postMessage
+    window.__asked = []
+    Worker.prototype.postMessage = function (m, ...rest) { if (m?.do) __asked.push(m.do); return m?.do === 'try' ? void setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data }))) : post.call(this, m, ...rest) }
+  }, answer)
+  await page.goto(`${BASE}/#/analyse`)
+  await page.locator('input[type=file]').first().setInputFiles(files)
+  await page.getByRole('button', { name: 'Open analysis' }).click()
+  await btnOf(page, 'Start').click()
+  const told = await page.getByText(says).waitFor({ timeout: 30_000 }).then(() => true, () => false)
+  ok(`${what}: it says so, and has read nothing`, told && !(await page.evaluate(() => __asked.includes('strip'))))
+  await page.reload(); await page.waitForTimeout(4000)
+  ok(`${what}: nor does it begin after a reload`, !(await page.evaluate(() => __asked.includes('strip'))))
+  await page.context().close()
 }
 ok(`no error${errors.length ? `: ${[...new Set(errors)].slice(0, 6).join('\n       ')}` : ''}`, !errors.length)
 await browser.close()
