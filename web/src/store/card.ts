@@ -14,6 +14,8 @@ export interface Corner {
   /** The app's own suggestion of a first opening: it makes room for a corner that is picked. */
   auto?: true
   words?: string; pair?: Pair
+  /** What to try there, as it was measured when the corner was picked (compare/toTry.ts): the card has it where there is no line, at the track. */
+  tip?: string
   /** What it measured over the laps of one recording (analysis/focus.ts). */
   base?: Item
 }

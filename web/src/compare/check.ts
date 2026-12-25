@@ -25,6 +25,7 @@ import { ownBrake } from './ownBrake'
 import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, speedsAt, stretchSays, summary } from './say'
 import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
 import { change, sinceAt, toGo } from './cardSay'
+import { didAt, startAt, tryAt } from './toTry'
 import { starters } from '../reviews/facts'
 import type { CornerRow } from '../social/learn'
 import { matchTo, traceOf } from './align'
@@ -235,6 +236,16 @@ eq('a corner', [partSays(lost, 1, you), partSays(lost, 3, you), partSays(lost, 1
 const gone = structuredClone(lost)
 gone.spans[1]!.holes.push([0.2, 0.25])
 eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind.map((l) => l.name), partSays(gone, 1, you)], [['C3'], ['C1'], 'C1: no GPS here on one of the laps, so its time is not known.'])
+
+{ // The one thing to try (SRV-43): of the quicker lap, with its place; earlier only with the speed that came of it; nothing under what GPS can tell.
+  const corner = (a: CompareAnswer, i = 0) => a.corners[i]!
+  const tip = (ms: number, theirs: Partial<Through>, mine: Partial<Through>) => { const a = typed([none, [0, ms, 0, 0, 0, 0, 0]], [[theirs], [mine]]); return tryAt(a, corner(a), 1, 0) }
+  eq('to try', [tip(180, {}, { min: 9, brakeM: 29 }), tip(180, { brakeM: 29 }, { min: 9 }), tip(180, {}, { min: 9 }), tip(180, {}, { exit: 16 })], ['Brake ~9 m later: ~20 m before the apex, at 72 km/h.', 'Brake ~9 m earlier: ~29 m before the apex. Then 11 km/h more at the slowest point.', 'Carry 11 km/h more at the slowest point: 43 km/h.', 'Carry 7 km/h more at the exit: 65 km/h.'])
+  eq('nothing to try: earlier alone, too near, no loss, ahead', [tip(180, { brakeM: 29 }, {}), tip(180, { brakeM: 21 }, {}), tip(60, {}, { brakeM: 29 }), tip(-180, {}, { brakeM: 29 })], ['', '', '', ''])
+  eq('nor where GPS is out, by a poor clock, or on laps that do not lie on one another', [tryAt(gone, corner(gone), 1, 0), tryAt({ ...lost, parts: lost.parts.map((p) => ({ ...p, level: [0, 500] })) }, corner(lost), 1, 0), tryAt({ ...lost, laps: [lost.laps[0]!, { ...lost.laps[1]!, real: false }] }, corner(lost), 1, 0)], ['', '', ''])
+  eq('what is done otherwise', [didAt(lost, corner(lost), 0, 1), didAt(lost, corner(lost, 1), 0, 1), didAt(lost, corner(lost), 1, 0)], ['You now brake ~9 m later and carry 11 km/h more at the slowest point.', '', 'You now brake ~9 m earlier and carry 11 km/h less at the slowest point.'])
+  eq('where to begin', [startAt(lost, 1, 0)?.c.n, startAt(lost, 1, 0, (c) => c.n === 3)?.c.n, startAt(lost, 1, 0, (c) => c.n === 2)?.c.n, startAt(lost, 0, 1)], [1, 3, 1, null])
+}
 
 const map = dominance(typed([[0, 100, 0, 0, 0, 0, 0], [0, 0, 69, 0, 0, 0, 0], [0, 200, 200, 200, 200, -100, 200]]))
 eq('who is quickest', map.map((s: Stretch) => s.winner), [null, 1, null, null, null, 2, null])
