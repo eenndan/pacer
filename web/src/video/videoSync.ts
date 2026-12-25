@@ -13,7 +13,7 @@ import type { ChapterFile, Lap, Session } from '../contracts'
 import { mark } from '../perf'
 import { type ChapterTable, chainedT, chapterAt, chapterEnd, sampleIdxAt } from './mediaClock'
 import type { ProxySource } from './proxy.protocol'
-import { frameAt } from './shownFrame'
+import { frameReader } from './shownFrame'
 
 /** The desktop's LAP_SEEK_NUDGE_S: a lap seek lands 10 ms past the lap start so the frame shown
  * (and the sample it looks up) is already inside the lap, not the last frame of the one before. */
@@ -526,6 +526,7 @@ export class VideoSync {
     const v = this.video as VideoWithRVFC
     if (typeof v.requestVideoFrameCallback === 'function') {
       this.seen = { total: 0, dropped: 0 } // quality() counts from rVFC from the start, never mixed
+      const frameAt = frameReader()
       const cb = (_now: number, meta: FrameMeta): void => {
         if (this.destroyed) return
         if (frameAt(v, meta.mediaTime, this.frameDt) !== null) {
