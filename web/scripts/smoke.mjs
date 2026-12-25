@@ -318,6 +318,8 @@ const WALKS = {
     for (const [a, b] of [[mia, dan], [dan, mia]]) {
       step(`${a === mia ? 'Mia' : 'Dan'} is the reference`)
       await go(`#/compare/${a}/${b}`)
+      // Both orders say the same, and the page before is there for a frame: the new one has settled when its address tells what it shows (WEB-315).
+      await page.waitForURL((u) => u.hash.startsWith(`#/compare/${a}/${b}?`))
       await page.getByText(`C5 ${says}.`).waitFor()
       await on('heading', 'Level here, not usually').waitFor()
       await on('button', /^C5: level/).getByText(says).waitFor()
