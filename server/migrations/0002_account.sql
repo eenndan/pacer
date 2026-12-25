@@ -6,8 +6,7 @@ CREATE INDEX codes_hash ON codes(hash);
 -- Mail that was not sent: on a developer's machine alone (src/mail.ts), and the last of it.
 CREATE TABLE outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, to_email TEXT NOT NULL, subject TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX outbox_to ON outbox(to_email, id);
--- What goes when a person goes (and what `takeOut` reads): without these every row deleted reads the whole of these tables.
-CREATE INDEX IF NOT EXISTS comments_reply ON comments(reply_to);
+-- What goes when a person goes (and what `takeOut` reads): without these every row deleted reads the whole of these tables. Those on comments.reply_to and reports.about_id are in 0006.
 CREATE INDEX IF NOT EXISTS tried_lap ON tried(lap_id);
 CREATE INDEX IF NOT EXISTS goals_lap ON goals(lap_id);
 CREATE INDEX IF NOT EXISTS reactions_by ON reactions(by_id);
@@ -15,7 +14,6 @@ CREATE INDEX IF NOT EXISTS tracks_by ON tracks(added_by);
 CREATE INDEX IF NOT EXISTS clubs_by ON clubs(made_by);
 CREATE INDEX IF NOT EXISTS challenges_by ON challenges(made_by);
 CREATE INDEX IF NOT EXISTS challenges_club ON challenges(club_id);
-CREATE INDEX IF NOT EXISTS reports_about ON reports(kind, about_id);
 CREATE INDEX IF NOT EXISTS analysis_comments_by ON analysis_comments(author_id);
 CREATE INDEX IF NOT EXISTS threads_by ON threads(by_id);
 CREATE INDEX IF NOT EXISTS messages_by ON messages(by_id);
