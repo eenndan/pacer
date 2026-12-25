@@ -36,11 +36,10 @@ async function twin(c: Ctx, id: string, lap: SharedLap): Promise<Here | undefine
 }
 const by = (h: Here): User | null => (h.said_by ? JSON.parse(h.said_by) as User : null)
 
-/** Whom the file names, as somebody the keeper knows: never one who is here (lapFile.ts `driverOf`). */
+/** Whom the file names, as somebody the keeper knows. Nobody looks among the accounts: they are none (dress.ts `filedOf`). */
 async function friendOf(c: Ctx, a: SharedLap['author']): Promise<User> {
-  const from = a.handle === 'you' ? 'friend' : a.handle.slice(0, 16)
-  const [kept, near] = await Promise.all([c.all<{ said_by: string }>(sql`SELECT DISTINCT said_by FROM laps WHERE kept_by = ${c.who} AND said_by IS NOT NULL LIMIT 2000`), c.all<{ handle: string }>(sql`SELECT handle FROM users WHERE handle >= ${from} AND handle < ${`${from}{`} LIMIT 2000`)])
-  return driverOf(a, kept.map((k) => JSON.parse(k.said_by) as User), near.map((u) => u as User))
+  const kept = await c.all<{ said_by: string }>(sql`SELECT DISTINCT said_by FROM laps WHERE kept_by = ${c.who} AND said_by IS NOT NULL LIMIT 2000`)
+  return driverOf(a, kept.map((k) => JSON.parse(k.said_by) as User), [])
 }
 /** The circuit it was driven on, by its shape; else a new one, under a name nobody has. */
 async function trackFor(c: Ctx, t: SharedLap['track']): Promise<{ id: string; add?: Sql }> {

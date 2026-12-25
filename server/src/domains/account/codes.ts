@@ -3,7 +3,7 @@ import { SocialError } from '../../../../web/src/social/contracts'
 import { need, no, wordIn, type Ctx } from '../../ctx'
 import { addressOf, limit } from '../../limit'
 import { mailer } from '../../mail'
-import { hashOf } from '../../session'
+import { keyed } from '../../session'
 import { sql } from '../../sql'
 
 export const LASTS = 6e5
@@ -28,18 +28,18 @@ export function digits(): string {
   return String(a[0]! % 1e6).padStart(6, '0')
 }
 const same = (a: string, b: string): boolean => { const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b); return x.length === y.length && (crypto.subtle as unknown as { timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean }).timingSafeEqual(x, y) }
-const hash = (id: string, email: string, code: string): Promise<string> => hashOf(`${id}|${email}|${code}`)
+const hash = (c: Ctx, id: string, email: string, code: string): Promise<string> => keyed(c, `${id}|${email}|${code}`)
 
 /** The answer is what this code is entered with, besides itself: whoever did not ask for it can neither try it nor use up its tries. It is in no mail. */
 export async function sendCode(c: Ctx, email: string, what: What): Promise<string> {
-  const by = what === 'email' ? need(c).id : null, to = await hashOf(email)
+  const by = what === 'email' ? need(c).id : null, to = await keyed(c, email)
   await limit(c, 'code-ip', 60, 36e5, addressOf(c))
   await limit(c, 'code-to', 6, 9e5, to)
   await limit(c, 'code-day', 20, 864e5, to)
   const id = crypto.randomUUID(), code = digits(), post = mailer(c)
   // The ones there are stay good: a stranger's asking takes nobody's away.
-  if (!(await c.run(sql`INSERT INTO codes (id, email, hash, made_at, ends_at, purpose, user_id) SELECT ${id}, ${email}, ${await hash(id, email, code)}, ${c.now}, ${c.now + LASTS}, ${what}, ${by}
-    WHERE (SELECT COUNT(*) FROM codes WHERE email = ${email} AND ends_at > ${c.now} AND tries < ${TRIES}) < ${ALIVE}`))) throw new SocialError('unavailable', 'Three codes are on their way there. Use the last one, or try again in 10 minutes.')
+  if (!(await c.run(sql`INSERT INTO codes (id, email, hash, made_at, ends_at, purpose, user_id) SELECT ${id}, ${email}, ${await hash(c, id, email, code)}, ${c.now}, ${c.now + LASTS}, ${what}, ${by}
+    WHERE (SELECT COUNT(*) FROM codes WHERE email = ${email} AND purpose <> 'texts' AND ends_at > ${c.now} AND tries < ${TRIES}) < ${ALIVE}`))) throw new SocialError('unavailable', 'Three codes are on their way there. Use the last one, or try again in 10 minutes.')
   await post.send({ to: email, subject: `${code} is your Pacer code`, text: `${code}\n\n${what === 'email' ? 'Type it in Pacer to use this address for your account.' : 'Type it in Pacer to sign in.'} It holds for 10 minutes. If you didn't ask for it, do nothing: nobody gets in without it.` })
   return id
 }
@@ -52,10 +52,12 @@ export async function useCode(c: Ctx, email: string, code: unknown, what: What, 
   if (!/^\d{6}$/.test(typed)) throw wrong
   // The try is counted before it is looked at, so that many at once get no more than five.
   const r = await c.one<{ id: string; hash: string }>(sql`UPDATE codes SET tries = tries + 1 WHERE id = ${wordIn(of)} AND email = ${email} AND purpose = ${what} AND user_id IS ${by} AND ends_at > ${c.now} AND tries < ${TRIES} RETURNING id, hash`)
-  if (!r || !same(await hash(r.id, email, typed), r.hash)) throw wrong
+  if (!r || !same(await hash(c, r.id, email, typed), r.hash)) throw wrong
   if (!(await c.run(sql`DELETE FROM codes WHERE id = ${r.id}`))) throw wrong
 }
 
+/** The account an address has, if any. */
+export const knownAt = async (c: Ctx, email: string): Promise<string | null> => (await c.one<{ id: string }>(sql`SELECT id FROM users WHERE email = ${email}`))?.id ?? null
 /** The account of a proven address, or a new one with a made-up name. */
 export async function accountOf(c: Ctx, email: string): Promise<{ id: string; fresh: boolean }> {
   const at = () => c.one<{ id: string; fresh: number }>(sql`SELECT id, fresh FROM users WHERE email = ${email}`)

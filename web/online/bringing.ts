@@ -8,6 +8,7 @@ import { refreshFeed } from '../src/social/kept'
 import type { KeptPost } from '../src/social/localApi'
 import { trackOfLine } from '../src/social/prefill'
 import { get, getAll } from '../src/store/db'
+import { claim, unclaimed } from './home'
 import { who } from './seen'
 import { NoAnswer } from './wire'
 
@@ -19,8 +20,8 @@ const BROUGHT = 'pacer.online.brought:', DONE = (id = who()) => BROUGHT + id, OF
 const theirs = (): boolean => { try { return Object.keys(localStorage).some((k) => k.startsWith(BROUGHT) && k !== DONE() && flag(k).length > 0) } catch { return false } }
 /** Mine, driven, and not brought yet: neither a friend's out of a file, nor one of the demo. */
 export async function waiting(): Promise<KeptPost[]> {
-  if (theirs()) return []
-  const had = new Set(flag(DONE())), all = await getAll<{ post: KeptPost }>('social', IDBKeyRange.bound('post:', 'post;')).catch(() => [])
+  const had = new Set(flag(DONE())), range = IDBKeyRange.bound('post:', 'post;'), [mine, old] = await Promise.all([getAll<{ post: KeptPost }>('social', range).catch(() => []), theirs() ? [] : unclaimed<{ post: KeptPost }>(range).catch(() => [])])
+  const all = [...mine, ...old.filter((r) => !mine.some((m) => m.post.id === r.post.id))]
   return all.map((r) => r.post).filter((p) => !p.source && !p.demo && !p.by && !had.has(p.id)).sort((a, b) => a.createdAt - b.createdAt)
 }
 export interface Bringing { of: number; done: number; /** Refused, with why. */ out: string[]; on: boolean; words?: string }
@@ -39,6 +40,7 @@ export async function bring(visibility: Visibility, films: boolean): Promise<voi
   if (now?.on) return
   const all = await waiting(), { signal } = (stop = new AbortController()), id = who()
   if (!all.length || !id) return
+  await claim()
   let is: Bringing = { of: all.length, done: 0, out: [], on: true }
   set(is)
   for (let i = 0, tries = 0; i < all.length && !signal.aborted && who() === id;) {

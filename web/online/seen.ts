@@ -2,6 +2,7 @@
 // Read only when the server cannot be reached. Gone when somebody else signs in, when they sign out, and what they may see no more with it.
 import { onGone, spared, type Gone } from '../src/social/gone'
 import { shelf, type Row } from './db'
+import { swap } from './swap'
 
 /** Messages are not among them: a device is lent more easily than a password. */
 const KEPT = /^(social\/(feed|post|telemetry|track|tracks|trackPages|trackLaps|records|recordBook|standing|lapClocks|regulars|leaderboard|me|user|userLaps|myLaps|comments|saved|privacy|rivals|goals)|community\/analyses\/(analysis|analyses)|more\/(circle|reader)\/\w+)$/
@@ -16,25 +17,51 @@ const turned = new Set<(id: string, was: string) => void>()
 export const onWho = (f: (id: string, was: string) => void): void => void turned.add(f)
 /** Drafts lie in the tab (sessionStorage), for whoever types there. Somebody else who signs in at the same tab does not get them; who signs in again does. */
 const LAST = 'pacer.online.last'
+let clearing = false
+/** What is written or goes now is turned over from one person to the next, not said by anybody (mine.ts). */
+export const isClearing = (): boolean => clearing
 function tabOf(id: string): void {
   if (!id) return
   try {
     const last = sessionStorage.getItem(LAST)
     if (last === id) return
+    clearing = true
     if (last) for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacer.')) sessionStorage.removeItem(k)
     sessionStorage.setItem(LAST, id)
-  } catch { /* storage off: there are no drafts */ }
+  } catch { /* storage off: there are no drafts */ } finally { clearing = false }
 }
 tabOf(read())
+/** Whose this page is (SRV-18): what is kept on the device alone goes by this. A session that ran out leaves it as it is, so that nothing open is lost; another
+ *  person begins with a page of their own. '': nobody's yet. */
+let own = read()
+export const owner = (): string => own
+/** Whether the page goes on: one that shows somebody's recording does not, for somebody else, and any other begins anew with the next page. */
+function begins(id: string): boolean {
+  if (!id || id === own) return true
+  const was = own
+  own = id
+  clearing = true
+  try { swap(id) } catch (e) { console.warn('[who]', e) } finally { clearing = false }
+  if (!was) return true
+  if (location.hash.startsWith('#/analyse')) { location.reload(); return false }
+  addEventListener('hashchange', () => location.reload(), { once: true })
+  return true
+}
 export function setWho(id: string): void {
   const was = read()
   tabOf(id)
   if (was === id) return
   try { if (id) localStorage.setItem(WHO, id); else localStorage.removeItem(WHO) } catch { /* storage off: then nothing is kept either */ }
   void clear()
-  for (const f of turned) f(id, was)
+  if (begins(id)) for (const f of turned) f(id, was)
 }
-addEventListener('storage', (e) => { if (e.key !== WHO) return; tabOf(e.newValue ?? ''); for (const f of turned) f(e.newValue ?? '', e.oldValue ?? '') })
+addEventListener('storage', (e) => {
+  // Signed out in another tab: what this one shows is no longer anybody's to see.
+  if (e.key === 'pacer.online.open' && own && e.newValue !== own) return location.reload()
+  if (e.key !== WHO) return
+  tabOf(e.newValue ?? '')
+  if (begins(e.newValue ?? '')) for (const f of turned) f(e.newValue ?? '', e.oldValue ?? '')
+})
 
 export const clear = (): Promise<unknown> => shelf('answers', (s) => s.clear(), true).catch(() => {})
 export const keeps = (path: string): boolean => KEPT.test(path)

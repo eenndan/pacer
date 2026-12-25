@@ -3,6 +3,7 @@
 import { CONDITIONS, VEHICLE_CLASSES, type Privacy, type Track, type User } from '../../../web/src/social/contracts'
 import { type Ctx, cursorIn, cursorOf, need, no } from '../ctx'
 import { lapsBy, peopleOf, personAt, trackOf } from '../dress'
+import { fits } from '../follows'
 import { BATCH, PERSON_MOST, RECORDS_MOST, RECORD_MOST, isKept, type KeptRecord } from '../keeps'
 import { limit } from '../limit'
 import { tell } from '../live'
@@ -123,7 +124,7 @@ async function put(c: Ctx, all: unknown): Promise<void> {
   for (const r of all as (Partial<KeptRecord> | null)[]) {
     if (!r || typeof r !== 'object' || typeof r.c !== 'string' || !isKept(r.c) || typeof r.id !== 'string' || !r.id || r.id.length > 400 || typeof r.at !== 'number' || !Number.isFinite(r.at) || r.at < 0) throw no('That is no record.')
     const gone = r.v === null || r.v === undefined
-    if (!gone && (typeof r.v !== 'object' || (r.v as { id?: unknown }).id !== r.id)) throw no('That is no record.')
+    if (!gone && (typeof r.v !== 'object' || (r.v as { id?: unknown }).id !== r.id || fits(r.c, r.v) === false)) throw no('That is no record.')
     const v = gone ? null : JSON.stringify(r.v), key = `${r.c} ${r.id}`, was = rows.get(key)
     if (v !== null && size(v) > RECORD_MOST) throw no('That is too large to be kept.')
     if (!was || was.at < r.at) rows.set(key, { c: r.c, id: r.id, v, at: Math.min(Math.round(r.at), c.now) })

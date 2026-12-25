@@ -1,0 +1,101 @@
+// `node scripts/texts.mjs`: the owner's texts and the least age in signing in (SRV-22), on a server of its own that has them set; then with another version, then with
+// none. `--walk <folder>`: the same with real clicks as well, by passkey too, with pictures (needs Chrome and web/node_modules).
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+import { RELEASE, own } from './own.mjs'
+import { databaseAt, open } from './state.mjs'
+
+const { port, state, start, log, end } = await own(), SET = { ...RELEASE, STAGE: 'local' }, NONE = { STAGE: 'local' }
+process.env.PACER_SERVER = `http://127.0.0.1:${port}`
+const { as, done, ok } = await import('./client.mjs'), db = open(databaseAt(state)), one = (q, ...a) => db.prepare(q).get(...a)
+const code = async (w, to) => /\d{6}/.exec((await w.ask('more/account/outbox', to))[0].subject)[0]
+const enter = async (w, to) => { const of = await w.ask('more/account/sendCode', to); return w.ask('more/account/enterCode', to, await code(w, to), 'sign-in', of) }
+const mail = (n) => `${n}@example.test`, folder = process.argv.includes('--walk') ? process.argv[process.argv.indexOf('--walk') + 1] : null
+let walk = null
+try {
+  await start(SET)
+  const amy = await as(), asked = await enter(amy, mail('amy'))
+  ok('a new address is shown both texts, the version and the age', JSON.stringify(asked.texts) === JSON.stringify({ terms: SET.TERMS_URL, privacy: SET.PRIVACY_URL, version: 'v1', age: 16 }))
+  ok('and nothing is made or opened before', one('SELECT COUNT(*) AS n FROM users').n === 0 && one('SELECT COUNT(*) AS n FROM sessions').n === 0 && !amy.cookie())
+  const no = (...a) => amy.fails('invalid', 'more/account/accept', ...a), t = asked.ticket
+  ok('refused without the age, with another, with another version, with a made-up ticket', (await no(t, 'v1')) && (await no(t, 'v1', 15)) && (await no(t, 'v1', true)) && (await no(t, 'v0', 16)) && (await no('x'.repeat(43), 'v1', 16)) && (await no(null, 'v1', 16)) && (await no([t], 'v1', 16)) && one('SELECT COUNT(*) AS n FROM users').n === 0)
+  ok('the ticket is kept as a hash', !JSON.stringify(db.prepare('SELECT * FROM codes').all()).includes(t))
+  const twice = await Promise.all([amy, await as()].map((w) => w.raw('more/account/accept', t, 'v1', 16)))
+  ok('accepted, the account is there; a ticket is good once, for two at once too', twice.filter((r) => !r.error).length === 1 && twice.find((r) => !r.error).value.fresh === true && one('SELECT COUNT(*) AS n FROM users').n === 1)
+  const kept = one('SELECT * FROM users WHERE email = ?', mail('amy'))
+  ok('when, which version and which age is kept', Math.abs(Date.now() - kept.texts_at) < 6e4 && kept.texts_version === 'v1' && kept.texts_age === 16)
+  const b = await as()
+  ok('signing in again asks nothing', (await enter(b, mail('amy'))).fresh === true && !!b.cookie())
+  const out = (await b.ask('more/account/takeOut')).account[0]
+  ok('it is in what is taken out', out.texts_at === kept.texts_at && out.texts_version === 'v1' && out.texts_age === 16)
+  const of = await b.ask('more/account/sendCode', mail('amy2'), 'email')
+  ok('a new address asks nothing', JSON.stringify(await b.ask('more/account/enterCode', mail('amy2'), await code(b, mail('amy2')), 'email', of)) === '{"fresh":false}' && one('SELECT texts_at AS at FROM users').at === kept.texts_at)
+  const bob = await as()
+  for (let i = 0; i < 3; i++) await enter(bob, mail('bob'))
+  ok('tickets do not count as codes on their way', !(await bob.raw('more/account/sendCode', mail('bob'))).error)
+  if (folder) walk = await walker(folder)
+  await walk?.first()
+
+  await start({ ...SET, TEXTS_VERSION: 'v2' })
+  ok('who is signed in stays so with another version', (await b.ask('social/me')).id === kept.id)
+  const d = await as(), again = await enter(d, mail('amy2'))
+  ok('another version is asked for as one signs in', again.texts?.version === 'v2' && (await d.ask('social/me')) === null)
+  await d.ask('more/account/accept', again.ticket, 'v2', 16)
+  ok('and then no more', (await d.ask('social/me')).id === kept.id && one('SELECT texts_version AS v FROM users WHERE id = ?', kept.id).v === 'v2' && !(await enter(await as(), mail('amy2'))).texts)
+  db.prepare("UPDATE users SET banned_at = 1, texts_version = 'v1' WHERE id = ?").run(kept.id)
+  ok('whom staff shut out is not asked: they may still take everything out', !(await enter(await as(), mail('amy2'))).texts)
+  await walk?.second()
+
+  await start(NONE)
+  const eve = await as(), plain = await enter(eve, mail('eve'))
+  ok('nothing set: nothing asked, nothing kept', JSON.stringify(plain) === '{"fresh":true}' && one('SELECT texts_at AS at FROM users WHERE email = ?', mail('eve')).at === null && await eve.fails('invalid', 'more/account/accept', t, 'v1', 16))
+} catch (e) { await walk?.shot('failed'); ok(String(e.stack).split('\n').slice(0, 5).join(' '), false); console.log(log().slice(-1000)) } finally {
+  db.close()
+  await walk?.close()
+  await end()
+}
+done()
+
+async function walker(to) {
+  const { chromium } = createRequire(new URL('../../web/package.json', import.meta.url))('playwright'), browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost'] })
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } }), errors = [], cdp = await page.context().newCDPSession(page)
+  page.setDefaultTimeout(20_000)
+  page.on('pageerror', (e) => errors.push(String(e)))
+  await cdp.send('WebAuthn.enable')
+  await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } })
+  const button = (name) => page.getByRole('button', { name, exact: true }), tick = page.getByRole('checkbox')
+  const both = async (name) => { for (const [w, h] of [[390, 844], [1440, 900]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(450); await page.screenshot({ path: join(to, `${name}-${w}.png`) }) } await page.setViewportSize({ width: 390, height: 844 }) }
+  const first = async () => {
+    await page.goto(`http://localhost:${port}/#/me`)
+    await page.locator('.si-mail').fill(mail('walk'))
+    await button('Send me a code').click()
+    await button('Fill in').click()
+    await tick.waitFor()
+    ok('walk: shown after the code, and it goes on with the tick alone', await button('Continue').isDisabled())
+    ok('walk: both links open beside the page', JSON.stringify(await page.locator('.si-tick a').evaluateAll((a) => a.map((x) => [x.href, x.target]))) === JSON.stringify([[SET.TERMS_URL, '_blank'], [SET.PRIVACY_URL, '_blank']]))
+    await both('texts')
+    await tick.check()
+    await both('texts-ticked')
+    await button('Continue').click()
+    await page.getByLabel('Name').fill('Walker')
+    await button('Continue').click()
+    await button('Add a passkey').click()
+    await page.waitForFunction(() => !document.querySelector('.si'))
+    ok('walk: then the name and the passkey, as ever', true)
+  }
+  const second = async () => {
+    await page.goto(`http://localhost:${port}/#/me?privacy`)
+    // The server was away between: only the part behind the # is new, so nothing was loaded by that.
+    await page.reload()
+    await page.getByRole('button', { name: /^Sign out/ }).last().click()
+    await button('Use a passkey').click()
+    await tick.waitFor()
+    ok('walk: by passkey another version is asked for too', true)
+    await tick.check()
+    await button('Continue').click()
+    await page.getByText('@walker').first().waitFor()
+    ok('walk: and then one is in', one('SELECT texts_version AS v FROM users WHERE email = ?', mail('walk')).v === 'v2')
+    ok(`walk: no error in the page ${errors.join(' | ')}`, !errors.length)
+  }
+  return { first, second, shot: (name) => page.screenshot({ path: join(to, `${name}.png`) }), close: () => browser.close() }
+}

@@ -31,6 +31,12 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
   useEffect(() => { if (re.current && props.said) { const m = props.said(re.current); if (m) { re.current = undefined; answer(m) } } })
   useLayoutEffect(() => { const r = to?.id ?? re.current; type(props.thread, { text, ...(ref ? { ref } : {}), ...(r ? { re: r } : {}) }) }, [text, ref, to])
   if (import.meta.env.VITE_ONLINE) useEffect(() => { if (text && text !== was?.text) void import('../../online/typing').then((m) => m.typing(props.thread), () => {}) }, [text])
+  // Typed, or sent, on another device meanwhile (SRV-18); not under the hand of who types here.
+  if (import.meta.env.VITE_ONLINE) useEffect(() => {
+    const on = (e: Event) => { if ((e as CustomEvent<string>).detail !== props.thread || document.activeElement === field.current) return; const t = typedIn(props.thread); re.current = t?.re; if (!t?.re) answer(null); write(t?.text ?? ''); attach(t?.ref ?? null) }
+    addEventListener('pacer-typed', on)
+    return () => removeEventListener('pacer-typed', on)
+  }, [props.thread])
   // What is attached, as it will be seen; its corners once they are known.
   useEffect(() => {
     if (!ref) { see(null); setSpots([]); return }

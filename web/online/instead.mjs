@@ -6,6 +6,16 @@ import { join, relative, sep } from 'node:path'
 
 const HERE = 'this browser'
 export const WORDS = [
+  // ---- each person's own things on this device (home.ts)
+  ['store/db.ts', "const NAME = 'pacer'", "import { home, settle } from '../../online/home'\nlet NAME = home()"],
+  ['store/db.ts', '  if (opening) return opening\n', '  if (opening && NAME === home()) return opening\n  NAME = home()\n'],
+  ['store/db.ts', '      resolve(db)\n', '      void settle(db).then(() => resolve(db))\n'],
+  ['app/boot.ts', "new Worker(scanWorkerUrl, { type: 'module' })", "new Worker(scanWorkerUrl, { type: 'module', name: home() })"],
+  ['app/boot.ts', 'import scanWorkerUrl from', "import { home } from '../../online/home'\nimport scanWorkerUrl from"],
+  ['app/reference.tsx', "new Worker(scanWorkerUrl, { type: 'module' })", "new Worker(scanWorkerUrl, { type: 'module', name: home() })"],
+  ['app/reference.tsx', 'import scanWorkerUrl from', "import { home } from '../../online/home'\nimport scanWorkerUrl from"],
+  ['app/Sectors.tsx', "new Worker(scanWorkerUrl, { type: 'module' })", "new Worker(scanWorkerUrl, { type: 'module', name: home() })"],
+  ['app/Sectors.tsx', 'import scanWorkerUrl from', "import { home } from '../../online/home'\nimport scanWorkerUrl from"],
   // ---- what goes where
   ['social/ShareSheet.tsx', "import './shareSheet.css'", "import './shareSheet.css'\nimport { Goes } from '../../online/Goes'"],
   ['social/ShareSheet.tsx', '{panel ? null : <div class="mk-foot">', "{panel ? null : <Goes video={film && v.video} picture={cover === 'picture'} whole={whole} busy={busy} />}\n        {panel ? null : <div class=\"mk-foot\">"],
@@ -14,7 +24,7 @@ export const WORDS = [
   // A new track has its name for everybody: none is made up, and Post opens where it is given (SRV-15).
   ['social/ShareSheet.tsx', 'name: named || unnamed(all),', 'name: named,'],
   ['social/ShareSheet.tsx', 'const all = { ...startAt(mine &&', "if (there === NEW && !called) { setBusy(false); return show('track') }\n      const all = { ...startAt(mine &&"],
-  ['social/Settings.tsx', 'title="Everything stays in this browser" line="No server and no upload. The other drivers are invented, their laps simulated"', 'title="What you share is on the server" line="Your laps, their telemetry, your words, and a video if you add it. Recordings stay on this device"'],
+  ['social/Settings.tsx', 'title="Everything stays in this browser" line="No server and no upload. The other drivers are invented, their laps simulated"', 'title="What you share is on the server" line="Your laps, their telemetry, your words, your settings, and a video if you add it. Recordings stay on this device"'],
   ['social/Settings.tsx', 'Your profile and laps stay here', 'Your laps stay on the server, your recordings on this device'],
   ['social/Settings.tsx', "name: 'Laps, telemetry and messages'", "name: 'Recordings and their telemetry'"],
   ['social/Settings.tsx', "name: 'Lap videos'", "name: 'Videos made here'"],
@@ -54,7 +64,7 @@ export const WORDS = [
   ['messages/SendTo.tsx', "A sample driver\\'s lap goes in no file", 'Only your own laps go in a file'],
   ['messages/People.tsx', "${r.sample(user.id) ? ' · Sample' : ''}", ''],
   ['social/LapPage.tsx', "{!isMine && !post.source && !post.demo ? ' · Sample' : ''}", ''],
-  ['watch/Lap.tsx', '{post.mine || post.source ? null : <span class="w-tag">{post.demo ? \'Demo\' : \'Sample\'}</span>}', '{post.demo && !post.mine ? <span class="w-tag">Demo</span> : null}'],
+  ['watch/Lap.tsx', '{post.mine || post.source ? null : <span class="w-tag">{post.demo ? \'Demo\' : \'Sample\'}</span>}', '{post.source ? <span class="w-tag">From a file</span> : post.demo && !post.mine ? <span class="w-tag">Demo</span> : null}'],
   ['pages/AboutPage.tsx', 'line="Back up, restore, remove"', 'line="Open them, or make room"'],
   ['community/cards/PuzzleCard.tsx', ' <span class="k-chip tag">Sample</span>', ''],
   ['pages/PuzzlePage.tsx', ' · <span class="k-tag">Sample drivers</span>', ' drivers'],
@@ -68,6 +78,26 @@ export const WORDS = [
   ['pages/RecapPage.tsx', "{t.sample || t.near ? <span class=\"k-chip tag\">Sample{t.mine ? ' rival' : ''}</span> : null}", ''],
   ['recap/picture.ts', 'if (t.sample || t.near?.post)', 'if (t.sample)'],
   ['cards/duoFilm.ts', 'await read(isSample(x.post) ? sampleFile(x.key) : x.key)', 'await fetch(v.url).then((r) => (r.ok ? r.blob() : undefined), () => undefined)'],   // a shared lap's clip is the server's
+  // ---- whoever only a lap file names is no account (SRV-20): their handle begins with ~, and no address leads to them. An <a> without one is no link.
+  ['social/routes.ts', 'user: (handle: string) => `', "user: (handle: string) => handle[0] === '~' ? undefined! : `"],
+  ['social/routes.ts', 'versus: (a: string, b: string) => `', "versus: (a: string, b: string) => a[0] === '~' || b[0] === '~' ? undefined! : `"],
+  ['social/routes.ts', "stories: (handle: string) => at('stories', handle)", "stories: (handle: string) => handle[0] === '~' ? undefined! : at('stories', handle)"],
+  ['social/ui.tsx', '@{author.handle}</span>', "{author.byFile ? 'From a file' : `@${author.handle}`}</span>"],
+  ['social/Card.tsx', '{props.line ? <>{props.line} · </> : null}<When', "{user.byFile ? 'From a file · ' : null}{props.line ? <>{props.line} · </> : null}<When"],
+  ['social/Card.tsx', '        {post.source ? <span class="fd-glass"><Icon name="file-arrow-up" size={14} />From a file</span> : null}\n', ''],
+  ['social/LapPage.tsx', 'post.demo || post.source || post.trace.logger', 'post.demo || post.trace.logger'],
+  ['social/LapPage.tsx', '<FromFile post={post} />', ''],
+  ['social/SessionPage.tsx', ' <FromFile post={post} /></p>', '</p>'],
+  ['social/Tile.tsx', '<b>{whose(post)}</b><span class="k-meta">{post.track.name}', "<b>{whose(post)}</b><span class=\"k-meta\">{post.source ? 'From a file · ' : ''}{post.track.name}"],
+  ['social/LapMore.tsx', 'end={<a class="k-btn small" href={to.user(post.author.handle)}>All laps</a>}', 'end={post.source ? undefined : <a class="k-btn small" href={to.user(post.author.handle)}>All laps</a>}'],
+  // Nor can they be written to, muted or reported; the copy is deleted on its page.
+  ['messages/People.tsx', 'r.people.filter((u) => u.id !== r.id &&', 'r.people.filter((u) => u.id !== r.id && !byFile(u) &&'],
+  ['social/LapPage.tsx', '<More about={{ user: post.author, post }} onHidden={onHidden} />', '(post.source ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />)'],
+  ['social/LapPage.tsx', '<SheetRow icon={<Icon name="eye-slash" size={22} />} title="Mute, block or report" onClick={moderate} />', '{post.source ? null : <SheetRow icon={<Icon name="eye-slash" size={22} />} title="Mute, block or report" onClick={moderate} />}'],
+  ['social/FeedMore.tsx', '<SheetRow icon={<Icon name="eye-slash" />}', '{post.source ? null : <SheetRow icon={<Icon name="eye-slash" />}'],
+  ['social/FeedMore.tsx', 'post }, refreshFeed)), 220)\n  }} /></>', 'post }, refreshFeed)), 220)\n  }} />}</>'],
+  ['watch/Acts.tsx', '{mine ? null : <Act icon="dots-three"', '{mine || post.source ? null : <Act icon="dots-three"'],
+  ['watch/around.ts', 'api.user(post.author.handle)])', 'post.source ? null : api.user(post.author.handle)])'],
   // ---- two people at one browser
   ['compare/storeLaps.ts', "const KEY = 'pacer.compare.recent', KEPT = 12", "const KEY = () => `pacer.compare.recent:${who()}`, KEPT = 12"],
   ['compare/storeLaps.ts', 'localStorage.getItem(KEY)', 'localStorage.getItem(KEY())'],
@@ -151,8 +181,8 @@ export const WORDS = [
   ['social/LapVideo.tsx', "type PairView = typeof import('./SideBySide').default", "import { again as sendAgain, cancel as stopSending, sending } from '../../online/send'\ntype PairView = typeof import('./SideBySide').default"],
   ['social/LapVideo.tsx', "import('./clips').then((m) => m.retryClip(post, session, files))", "sendAgain(post.id).then((went) => went ? undefined : import('./clips').then((m) => m.retryClip(post, session, files)))"],
   ['social/LapVideo.tsx', '{error ? <span class="soc-err" role="alert">{error}</span> : null}\n      </div>', '{making && sending(post.id) ? <button type="button" onClick={() => void stopSending(post.id)}>Stop</button> : null}\n        {error ? <span class="soc-err" role="alert">{error}</span> : null}\n      </div>'],
-  ['social/inOut.ts', "import { LOCK, holding, release } from './clipState'", "import { LOCK, holding, release } from './clipState'\nimport { toSend } from '../../online/send'"],
-  ['social/inOut.ts', '  for (const [id, names] of by) {\n    if (!(await strays(id, names)).length) continue', '  const going = await toSend()\n  for (const [id, names] of by) {\n    if (going.has(id) || !(await strays(id, names)).length) continue'],
+  ['social/inOut.ts', "import { LOCK, holding, release } from './clipState'", "import { LOCK, holding, release } from './clipState'\nimport { elsewhere } from '../../online/home'\nimport { toSend } from '../../online/send'"],
+  ['social/inOut.ts', '  for (const [id, names] of by) {\n    if (!(await strays(id, names)).length) continue', '  const sent = await toSend(), others = await elsewhere(), going = { has: (id: string) => !others || others.has(id) || sent.has(id) }\n  for (const [id, names] of by) {\n    if (going.has(id) || !(await strays(id, names)).length) continue'],
   // ---- signed out: the sheet comes to the page (wire.ts), nobody is led away from it
   ['social/ui.tsx', "  if (e instanceof SocialError && e.code === 'signed-out') location.hash = '#/me'\n", ''],
   ['social/Card.tsx', "{ label: 'Set up', run:", "{ label: 'Sign in', run:"],
@@ -160,6 +190,19 @@ export const WORDS = [
 /** A label that src/ leaves out by itself when VITE_ONLINE is set (SRV-10) needs nothing here: these may be gone. */
 const GONE = /ample/
 const HEAD = 'Your video never leaves this device.', HEAD_HERE = 'Your recordings stay on your device.'
+
+/** A worker is a build of its own: the saved tracks it reads are those of whoever opened the recording (home.ts). @returns {import('vite').Plugin} */
+export const inWorkers = () => ({
+  name: 'pacer-online-workers', enforce: 'pre',
+  transform(code, id) {
+    if (!/\/worker\/saved\.ts$/.test(id)) return null
+    const s = code.replace("indexedDB.open('pacer')", "indexedDB.open(self.name || 'pacer')")
+    if (s === code) this.error('online/instead.mjs: worker/saved.ts opens its store otherwise now')
+    return { code: s, map: null }
+  },
+})
+/** First of all in the page, after the one line that has to be within its first KB: what lies open is its reader's (swap.js). */
+const FIRST = `<script>!function(){${readFileSync(new URL('./swap.js', import.meta.url), 'utf8').replace(/^ *\/\/.*\n/gm, '').replace('export ', '')}try{swap(localStorage.getItem('pacer.online.who')||'')}catch(e){}}()</script>`
 
 /** @returns {import('vite').Plugin} */
 export function words(web) {
@@ -181,7 +224,7 @@ export function words(web) {
       return { code: s, map: null }
     },
     buildEnd() { if (missing.length) this.error(`online/instead.mjs has words that are not there any more, or more than once:\n  ${missing.join('\n  ')}`) },
-    transformIndexHtml: (html) => html.replace(HEAD, HEAD_HERE),
+    transformIndexHtml: (html) => html.replace(HEAD, HEAD_HERE).replace('<meta charset="utf-8">', (m) => `${m}\n${FIRST}`),
     writeBundle() { const f = join(out, 'manifest.webmanifest'); writeFileSync(f, readFileSync(f, 'utf8').replace(HEAD, HEAD_HERE)) },
   }
 }
