@@ -12,6 +12,7 @@ import { TrackArt } from '../kit/TrackArt'
 import { useState } from 'preact/hooks'
 import { api } from './api'
 import { TrackPic } from '../boards/TrackPic'
+import { Pitch } from './Pitch'
 import { byFile, invented } from '../friends/names'
 import { signIn } from './Card'
 import { Pic } from './Tile'
@@ -50,6 +51,7 @@ export default function Aside(props: { turn: number }) {
   const { me, target } = d
   return (
     <aside class="fd-aside" aria-label="For you">
+      <Pitch />
       <a class="fd-me" href="#/me">{me ? <><Avatar user={me} size={44} /><span class="fd-name"><b>{me.name}</b><span class="k-meta">@{me.handle}</span></span></>
         : <><span class="fd-me-new"><Icon name="user-circle" size={28} /></span><span class="fd-name"><b>Make your profile</b><span class="k-meta">A name is enough</span></span></>}<Icon name="caret-right" size={16} /></a>
       <Later quiet load={choices} with={{ lone: true, few: 2, head: () => <h2 class="k-head">Your last lap</h2> }} />

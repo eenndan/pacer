@@ -55,8 +55,9 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
   true changes of 0.1 s are not told. Another layout is known by the road itself now (WEB-326.1): of 5,720 changes that a synthetic chicane made
   none is told as gained or lost (1,913 by the laps' lengths); a corner moved by only 4 or 6 m still is, 98 times of 338.
 - Both, measured again on the one real recording after those changes (WEB-325): 2 of 328 passes get the line, both borne out; between two
-  sessions made of its laps the focus corners were mostly refused, or told on a few of the laps, and are repaired. Below, ["Again on the real
-  recording"](#again-on-the-real-recording-web-325).
+  sessions made of its laps the focus corners were mostly refused, or told on a few of the laps, and are repaired. By the road's
+  rule the two halves have all 16 figures (none before), the quarters 76 of 96 (64 before); every change told is borne out, none is false (WEB-328).
+  Below, ["Again on the real recording"](#again-on-the-real-recording-web-325).
 - Sizes: first load 229.4 of 230 KB, the largest later step 94.6 of 96 (#1345): little room in either. All code together may be 1640 KB (#1342).
 - Long use: 15 mixed rounds with a recording open end at 2,535 page nodes, as they were at round 4 (#1271).
 
@@ -646,12 +647,23 @@ change shown is from the moved gates; "borne out": the same way and at least hal
 - **A corner picked in Compare** (the best lap of then against the best of now) was not changed: halves 1 told of 8, quarters 7 of 48, odd and even 0
   of 8, all 8 borne out; 0.04 / 0.17 / 0.23 s off on the quarters.
 
-**Changed since, on synthetic truth alone (WEB-326)**: the 2 % is gone, and the road at the corner and up to it is asked instead
-([compare.md §9.6](../web/docs/next/compare.md)). Whether the halves of this recording get a figure now was not tried. What was said then:
+**Asked again with the road's rule (WEB-328).** WEB-326 took the 2 % away and asks the road at the corner and up to it instead
+([compare.md §9.6](../web/docs/next/compare.md)). The same recording, the same splits and moved gates, both rules by one new probe. By the old rule it refuses
+and tells what the table above has, but for other draws of the random halves; its errors differ from that table's by up to 0.05 s, as the gates' code is written anew.
 
-**Not changed, as one recording is no ground for a limit**: the 2 % itself. It guards against another layout, and refuses this track by its own GPS.
-A better question would be whether the stretch between the two edges is of one length, not the lap; a chicane elsewhere would then not matter,
-and one inside still would. That needs its own measurement, as some synthetic chicanes added no more in one place than poor GPS does.
+| the laps split | corners | no figure, before → now | off: half / 90 % / worst, before | now | told and borne out, before → now | told where the gates say level |
+|---|---|---|---|---|---|---|
+| first and second half, either way | 16 | 16 → 0 | none | 0.02 / 0.10 / 0.15 | none → 0 of 0 | 0 |
+| quarters, each against each | 96 | 32 → 20 | 0.02 / 0.05 / 0.17 | 0.02 / 0.08 / 0.17 | 15 of 15 → 15 of 15 | 0 |
+| odd and even, either way | 16 | 0 → 0 | 0.03 / 0.10 / 0.11 | the same | 0 of 0 → 0 of 0 | 0 |
+| 40 random halves | 320 | 6 → 6 | 0.02 / 0.06 / 0.15 | the same | 0 of 0 → 0 of 0 | 0 |
+
+- **Why there is none**: before, all 48 for the length; now all 20 for the road; the 6 of the random halves are an edge without a match, either way.
+- **The 20**: 14 for the speed alone, 3 for the heading alone, 3 for both, none for how far to the side. Each time one or two places of the 5 m steps are past a limit:
+  the speed by just over 1.28 to 1.38 times (limit 1.28), the heading by 12.7 to 13.3° (12). It is one road, so all 20 are refused wrongly.
+- **What that costs**: 15 of the 20 lie between quarters where the gates see a change past the limit. With a figure, 12 would be past it, 11 of them borne out; the 20 would be off by
+  0.05 / 0.11 / 0.17 s. In the 76 that have a figure the gates see 22 such changes, and 15 are told.
+- 14 corners of the quarters have a figure that had none, 2 lost theirs. No limit was moved for it: it is one recording, and the same limits keep other layouts out.
 
 **Unknown**: a true second session on another day; any other track, camera or sky; the true time of a corner.
 

@@ -133,12 +133,13 @@ export interface Highlight { id: string; title: string; stories: Story[]; mine?:
 export interface StoryDraft { key?: string; attach?: Attach; words?: string; poll?: { ask: string; a: Attach; b: Attach } }
 export const STORY_MS = 864e5
 
-// ---- 9 the weekly puzzle ---------------------------------------------------------------------------------
+// ---- 9 the day's puzzle ----------------------------------------------------------------------------------
 
-export interface PuzzleGuess { quicker: 'a' | 'b'; corner: number }
+/** `corner`: absent where only the lap was asked, as on Home (WEB-330). */
+export interface PuzzleGuess { quicker: 'a' | 'b'; corner?: number }
 export interface Puzzle {
-  id: string; week: number; track: LapPost['track']; vehicleClass: VehicleClass; a: LapTrace; b: LapTrace; corners: { n: number; enter: number; apex: number; exit: number }[]
-  guesses?: { right: number; of: number; byCorner: Record<number, number> }; mine?: PuzzleGuess
+  id: string; /** Since 30 November 2026, UTC. */ day: number; track: LapPost['track']; vehicleClass: VehicleClass; a: LapTrace; b: LapTrace; corners: { n: number; enter: number; apex: number; exit: number }[]
+  guesses?: { /** Who named both, and who the lap. */ right: number; quicker: number; of: number; byCorner: Record<number, number> }; mine?: PuzzleGuess
   /** Absent until guessed. */
   answer?: { quicker: 'a' | 'b'; corner: number; ms: number; laps: [LapRef, LapRef] /* a's, b's */
     /** What the quicker lap gains in each corner, ms; below 0: it loses there. And both through the corner, m/s and metres. */

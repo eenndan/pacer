@@ -1,0 +1,8 @@
+/* The first visitor's card (Pitch.tsx). */
+.pitch { position: relative; flex: none; display: flex; flex-direction: column; border-radius: var(--r-l); overflow: hidden; background: radial-gradient(120% 90% at 80% 0, #ff5a1f2e, #0000 70%), var(--sf1); }
+.pitch > .taste { position: relative; flex: none; height: 132px; }
+.pitch-in { display: flex; flex-direction: column; padding: var(--s4); } .soc .pitch h2 { margin: 0; color: var(--fg); font-size: 20px; line-height: 24px; font-weight: 750; letter-spacing: -.02em; text-wrap: balance; } .soc .pitch p { margin: 4px 0 0; color: var(--fg-2); font-size: 14px; line-height: 20px; }
+.pitch-do { display: flex; gap: var(--s2); margin-top: var(--s3); } .pitch-do > .k-btn { white-space: nowrap; } .pitch-do > .primary { flex: 1; }
+.pitch > .pitch-x { position: absolute; z-index: 1; top: 0; right: 0; color: var(--fg-2); font-size: 20px; line-height: 1; }
+.pitch.slim { display: grid; grid-template-columns: minmax(0, 1fr) 128px; min-height: 148px; } .pitch.slim > .taste { grid-area: 1 / 2; height: auto; } .pitch.slim > .pitch-in { grid-area: 1 / 1; justify-content: center; padding-right: 0; } .soc .pitch.slim h2 { font-size: 18px; line-height: 22px; } .soc .pitch.slim p { font-size: 13px; line-height: 18px; } .pitch.slim .primary { flex: none; }
+@media (max-width: 767px) { .pitch.slim { margin-inline: var(--s4); } }
