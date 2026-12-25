@@ -24,6 +24,7 @@ const CHECKS = {
   open: [tsx, 'src/compare/open_check.ts'],
   drift: [tsx, 'src/compare/drift_check.ts'],
   steady: [tsx, 'src/analysis/steady_check.ts'],
+  film: [tsx, 'src/analysis/film_check.ts'],
   demux: [tsx, 'src/demux/check.ts'],
   hostile: [tsx, 'src/demux/hostile.ts'],
   logger: [tsx, 'src/demux/logger_check.ts'],

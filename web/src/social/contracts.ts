@@ -654,6 +654,8 @@ export interface ActivityItem {
     | 'friend'
     // SRV-6, from a server alone: staff took something of the reader's out of sight, or put it back; `text` says what.
     | 'notice'
+    // SRV-46: `who` asks whether the reader was there too; `text` 'answered', 'in' (they are in the reader's day) or 'over' (`who` the reader); `trackName`, `href`.
+    | 'day'
   wasS?: number
   trackName?: string
   waits?: true
