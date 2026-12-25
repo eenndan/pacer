@@ -43,7 +43,7 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
     EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = l.author_id) AS follows,
     EXISTS (SELECT 1 FROM marks WHERE what = 'lap-like' AND of_id = l.id AND by_id = ${c.who}) AS liked, EXISTS (SELECT 1 FROM marks WHERE what = 'lap-save' AND of_id = l.id AND by_id = ${c.who}) AS saved,
     (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1) AS goal, ${ranks('l')} AS ranks,
-    (SELECT json_array(e.lap_time_s, e.level_s) FROM laps e WHERE ${same} AND ${before} ORDER BY e.lap_time_s, e.created_at LIMIT 1) AS stood,
+    (SELECT json_array(e.lap_time_s, e.level_s) FROM laps e WHERE ${same} AND ${before} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS stood,
     (SELECT e.lap_time_s FROM laps e WHERE ${same} AND e.author_id = l.author_id AND ${before} ORDER BY e.lap_time_s LIMIT 1) AS own_was,
     (SELECT e.lap_time_s FROM laps e WHERE ${same} AND e.author_id = l.author_id ORDER BY e.lap_time_s LIMIT 1) AS own_best,
     (SELECT e.lap_time_s FROM laps e WHERE ${same} ORDER BY e.lap_time_s LIMIT 1) AS record
