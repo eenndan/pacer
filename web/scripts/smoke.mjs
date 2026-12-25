@@ -337,6 +337,7 @@ const WALKS = {
       await page.locator('.cmp-play').click()
       await page.waitForTimeout(1500)
       expect(await sum() !== was, 'nothing moves')
+      await on('heading', /loses time$/).waitFor()   // the list stays the list when the page is laid out anew (WEB-333)
       expect((await on('button', 'Race').count()) === 1, 'Race is there twice, or not at all')
       await on('button', 'Race').click()
       await page.locator('.cs-ladder').waitFor()
