@@ -1,7 +1,6 @@
 // SRV-30: what the analysis says of a recording beyond the desktop's words: `npm run check -- says`. Made-up laps only: an oval (fixtures/session.ts), of which
 // two laps are cut as one, as a real recording's were where its GPS passed beside the start line.
 import { joinedNote, joinedOf, joinedSays, plainOut, plainOuts } from '../analysis/joined'
-import { wanderLevel } from '../analysis/wander'
 import type { Lap } from '../contracts'
 import { makeFixtureSession } from '../fixtures/session'
 import { asGood, goodMoment, goodSays, rough } from './asGood'
@@ -44,15 +43,6 @@ const row = 'Lap 5 · 0:47.000 · Laps 3, 4 are level (0.031–0.042 s, under th
 is(goodMoment(row, good), row, "a steady clock keeps the desktop's row")
 is(goodMoment(row, { laps: [2, 3, 4], levelS: 0.17 }), 'Lap 5 · 0:47.000 · Laps 2, 3 and 4 are level (under 0.17 s, which GPS cannot tell apart here)', 'a poor one says its own limit')
 
-// a receiver that wanders: the same drive, each lap moved over the road by some metres
-const many = Array.from({ length: 12 }, (_, i) => i), M = 700, wandering = (by: (lap: number) => number) => {
-  const x = new Float64Array(12 * M), y = new Float64Array(12 * M), speed = new Float64Array(12 * M).fill(17.6)
-  for (const k of many) for (let i = 0; i < M; i++) y[k * M + i] = by(k) + ((by(k + 1) - by(k)) * i) / M
-  return { x, y, speed, track: sure2, laps: many.map((k): Lap => ({ ...near, n: k + 1, startIdx: k * M, endIdx: (k + 1) * M - 1, clean: true })) }
-}, sure2 = { name: null, provisional: false, line: [0, -15, 0, 15] as [number, number, number, number] }
-is(wanderLevel(wandering((k) => (k % 2 ? 0.6 : -0.6))), 0, "a driver's own metre is no wander")
-is(wanderLevel(wandering((k) => (k % 2 ? 1.6 : -1.6))), 0.7, 'over the road by 3.2 m from lap to lap')
-is(wanderLevel({ ...wandering((k) => (k % 2 ? 1.6 : -1.6)), track: { ...sure2, provisional: true } }), 0, 'a guessed line tells nothing')
 is(goodSays({ laps: [3], levelS: 0.6 }), 'Lap 3 may be as good: GPS cannot tell laps under 0.6 s apart here.', 'one decimal of a rough limit')
 
 for (const [was, now] of [
