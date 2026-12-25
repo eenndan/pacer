@@ -2,13 +2,13 @@
 // people are the sample drivers: they answer when asked, and bring the laps they have there. Nothing of a day is kept but who was asked and which laps are in or out.
 import type { LapPost, User } from '../../social/contracts'
 import { SocialError } from '../../social/contracts'
-import { isoOf, midnight, starts } from '../../days/when'
+import { forHome, forTrack, isoOf, midnight, starts } from '../../days/when'
 import { SAMPLE_DAY, sampleDay } from '../../days/sample'
 import { lapsOf, lost, reader, signedIn, visible, type Reader } from '../reader'
 import { dice, soonest, worldOf } from '../scenes'
 import { collection, newId } from '../store'
 import { no, words } from '../text'
-import { DAY_CLOSES_MS, DAY_LATE_MS, DAY_WORDS_MAX, foundDay, type DayCard, type DayPage, type DayWord } from '../types'
+import { DAY_CLOSES_MS, DAY_LATE_MS, DAY_WORDS_MAX, foundDay, type DayCard, type DayNear, type DayPage, type DayWord } from '../types'
 
 const DAY = 864e5, SEC = 1000, FACES = 5, ASKABLE = 24
 interface KeptDay { id: string; by: string; at: number; trackId: string; from: number }
@@ -63,6 +63,19 @@ export async function days(): Promise<DayCard[]> {
   const s = await sample(r)
   if (s) out.push(card(SAMPLE_DAY, true, trackOf(s.laps[0]!), s.from, peopleIn(s.laps), { sample: true }))
   return out.sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || b.from - a.from)
+}
+/** The one to tell of on a lap, at a track, or on Home. */
+export async function dayNear(at: { lap?: string; track?: string } = {}): Promise<DayNear | null> {
+  const all = (await days()).filter((d) => !d.sample)
+  if (at.lap === undefined) return at.track === undefined ? forHome(all) : forTrack(all.filter((d) => d.track.id === at.track))
+  const r = await reader(), p = r.lap(at.lap), here = all.filter((d) => d.track.id === p?.track.id)
+  if (!p || p.source || p.demo) return null
+  for (const d of here) if (d.made) {
+    const { laps } = await seen(r, (await kept.get(d.id))!)
+    if (laps.some((x) => x.id === p.id)) return d
+    if (own(r, p) && !laps.some((x) => own(r, x)) && p.createdAt >= d.to && p.createdAt < d.to + DAY_LATE_MS && !(await within.get(`${d.id} ${p.id}`))) return { ...d, fits: true }
+  }
+  return here.find((d) => !d.made && d.drivers > 1 && foundLaps(r, d.track.id, d.from).some((x) => x.id === p.id)) ?? null
 }
 async function sample(r: Reader): Promise<ReturnType<typeof sampleDay>> {
   const s = sampleDay(await worldOf(r))

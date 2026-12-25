@@ -22,7 +22,7 @@ import { Heading, Later, useAsync } from './ui'
 import { who as askWho, type Who } from './who'
 
 const wide = matchMedia('(min-width: 1264px)')
-const aside = () => import('./Aside'), waits = () => import('../friends/Waiting'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), own = () => import('./OwnRecordings').then((m) => ({ default: m.LastSession })), hot = () => import('../stories/StoryRow')
+const aside = () => import('./Aside'), aDay = () => import('../days/Line'), waits = () => import('../friends/Waiting'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), own = () => import('./OwnRecordings').then((m) => ({ default: m.LastSession })), hot = () => import('../stories/StoryRow')
 
 /** A friend's lap that waits. Without a letter of theirs none does, and most have none: what it takes to say so is not fetched then (SRV-38). */
 const LETTERS = 'friend-letters'   // friends/letters.ts, which is part of that
@@ -72,6 +72,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
         <div class="fd-hot"><Later quiet load={hot} with={{}} /></div>
         {hasRecordings() ? <div class="fd-own"><Later quiet load={own} with={{ none: <Open /> }} /></div> : <Open />}
         <Waits />
+        {who?.me ? <Later quiet load={aDay} with={{ home: true }} /> : null}
         <div class="fd-bar" onClick={(e) => { if ((e.target as Element).closest('.k-tabs [aria-current]')) { scrollTo({ top: 0, behavior: gently() }); list.current.refresh?.() } }}>
           <Segmented look="tabs" label="What to show" value={tab} options={[
             { value: 'everyone', label: 'For you', href: to.home('everyone', q) }, { value: 'following', label: 'Following', href: to.home('following', q) }, { value: 'pairs', label: 'Comparisons', href: '#/?show=compared' }]} />

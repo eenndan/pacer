@@ -31,6 +31,11 @@ same('b sees of d nothing: they do not know each other', ids(await b.ask(`${Q}da
 ok('without a lap there, and signed out, there is none', await e.fails('not-found', `${Q}day`, found) && await nobody.fails('signed-out', `${Q}day`, found) && (await nobody.ask(`${Q}days`, starts)).length === 0)
 ok('nobody was told, nothing is kept', (await db(`SELECT 1 FROM news WHERE kind = 'day' AND user_id IN ('${a.me.id}', '${b.me.id}', '${d.me.id}')`)).length === 0 && (await db(`SELECT 1 FROM days WHERE track_id = '${track}'`)).length === 0)
 
+const near = (p, at = {}) => p.ask(`${Q}dayNear`, starts, at), brief = (d) => d && [d.id, d.me ?? 'found', d.drivers, d.fits ?? false]
+same('where one is: Home, the track, one\'s own lap and a friend\'s tell of the found one', await Promise.all([near(a), near(a, { track }), near(a, { lap: a1 }), near(a, { lap: b1 })]).then((x) => x.map(brief)), Array(4).fill([found, 'found', 3, false]))
+same('not of c\'s lap, whom a does not follow; nor to c, who was alone; nor to e and nobody', await Promise.all([near(a, { lap: c1 }), near(c), near(c, { lap: a1 }), near(e, { lap: a1 }), near(nobody), near(nobody, { lap: a1 })]), Array(6).fill(null))
+ok('nor of a lap that is not to be seen, and nothing hostile', (await near(a, { lap: hid })) === null && await a.fails('invalid', `${Q}dayNear`, starts, { lap: { x: 1 } }) && await a.fails('invalid', `${Q}dayNear`, starts, { more: 1 }) && await a.fails('invalid', `${Q}dayNear`, 'x', {}) && await nobody.fails('invalid', `${Q}dayNear`, starts, { track: 1 }))
+
 // ---- made
 const draft = { trackId: track, from, date, key: `day-${run}-1` }
 const [m, twice] = await Promise.all([a.ask(`${Q}makeDay`, draft), a.ask(`${Q}makeDay`, { ...draft, key: `day-${run}-2` })]), id = m.id
@@ -45,6 +50,8 @@ const news = async (p) => (await p.ask('social/activity', null)).items.filter((i
 same('asked twice, told once', await news(b), [[a.me.id, '', track]])
 same('it is in b\'s list, first', await mine(b).then(([x]) => [x.id, x.me, x.by.id, x.drivers]), [id, 'asked', a.me.id, 1])
 const pre = await b.ask(`${Q}day`, id)
+same('b is told of it on Home, at the track and on both laps', await Promise.all([near(b), near(b, { track }), near(b, { lap: b1 }), near(b, { lap: a1 })]).then((x) => x.map(brief)), Array(4).fill([id, 'asked', 1, false]))
+ok('a, that only a is in it: b\'s lap is in none yet', (await near(a, { lap: b1 })) === null && (await near(a, { lap: a1 })).id === id)
 same('before the yes: who asked, and the laps there that b sees anyway', [pre.me, who(pre), ids(pre), pre.own.length, pre.askable.length, pre.waiting.length], ['asked', [a.me.id], [a1], 0, 0, 0])
 ok('and nothing said in it, or put in', await b.fails('forbidden', `${Q}dayTalk`, id) && await b.fails('forbidden', `${Q}putInDay`, id, b1, true) && await b.fails('forbidden', `${Q}dayLink`, id) && await b.fails('forbidden', `${Q}askToDay`, id, [a.me.handle]))
 await Promise.all([b.ask(`${Q}joinDay`, id, true), b.ask(`${Q}joinDay`, id, true)])
@@ -91,6 +98,8 @@ const overs = async (p) => (await news(p)).filter((x) => x[1] === 'over')
 for (let i = 0; i < 20 && !(await overs(c)).length; i++) { await cron(); await new Promise((r) => setTimeout(r, 300)) }
 await cron()
 same('over: everybody in it hears it once', [await overs(a), await overs(c), (await a.ask(`${Q}day`, id)).state], [[[a.me.id, 'over', track]], [[c.me.id, 'over', track]], 'over'])
+ok('over: Home tells of it no more', (await near(a))?.id !== id)
+same('a lap shared later fits, and says so to its driver alone', [brief(await near(b, { lap: b1 })), (await near(c, { lap: b1 }))?.id === id], [[id, 'in', 4, true], false])
 same('a lap shared later comes in by its driver\'s hand alone', [ids(await a.ask(`${Q}day`, id)), ids(await a.ask(`${Q}putInDay`, id, a1, true))], [[a1], [a1]])
 await b.ask(`${Q}joinDay`, id, false)
 ok('b leaves: with the words, and the link is worth nothing', (await a.ask(`${Q}day`, id)).drivers === 3 && (await a.ask(`${Q}dayTalk`, id)).length === 0 && await nobody.fails('not-found', `${Q}day`, ...L) && await e.fails('not-found', `${Q}joinDay`, id, true, key))
@@ -101,6 +110,15 @@ const out = await (await a.go('/api/more/account/takeOut', { method: 'POST', hea
 ok('it is in "Take everything out"', out.value.days.some((x) => x.id === id && x.made_by_me) && out.value.dayLaps.length === 1)
 for (const p of [a, b, d]) await p.ask(`${Q}joinDay`, id, false)
 ok('nobody in it: gone', (await db(`SELECT 1 FROM days WHERE id = '${id}' UNION SELECT 1 FROM day_people WHERE day_id = '${id}'`)).length === 0)
+
+// ---- the day after a night of 23 hours, which begins within the one before
+{
+  const spring = `day-${run}-spring`, sun = Date.parse('2026-03-29T00:00:00+01:00'), mon = Date.parse('2026-03-30T00:00:00+02:00')
+  await db(`INSERT INTO tracks (id, name, name_key, length_m, outline, added_at, sample) SELECT '${spring}', '${spring}', '${spring}', length_m, outline, 0, 1 FROM tracks LIMIT 1`)
+  await lap(a, 60, { track: spring, at: sun + 14 * HOUR }); const next = await lap(a, 61, { track: spring, at: mon + 14 * HOUR })
+  const make = (at, day) => a.ask(`${Q}makeDay`, { trackId: spring, from: at, date: day }), one = await make(sun, '2026-03-29'), two = await make(mon, '2026-03-30')
+  same('each of the two is a day of its own, and made again it is the same', [two.date, ids(two), two.id === one.id, (await make(mon, '2026-03-30')).id === two.id, (await make(sun + HOUR, '2026-03-29')).id === one.id], ['2026-03-30', [next], false, true, true])
+}
 
 // ---- fifty people and five hundred laps
 {
