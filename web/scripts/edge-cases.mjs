@@ -517,7 +517,8 @@ function expect(cond, what) {
 async function exportDialog(page, what) {
   if (!(await page.$('dialog.xp[open]'))) await page.click('.xp-open')
   await page.waitForSelector('[data-export-go]')
-  if (what) await page.click(`[data-chip="${what}"]`)
+  // Pressed in the page: a click from here waits for two drawn frames, and GitHub's machine twice drew none for 30 s (WEB-317).
+  if (what) await page.locator(`[data-chip="${what}"]:enabled`).evaluate((e) => e.click())
 }
 async function exportStart(page, what = 'lap') {
   await exportDialog(page, what)
