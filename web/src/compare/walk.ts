@@ -1,6 +1,6 @@
 // The rows of "Where … loses time" (WEB-333), for the list, for Next and for the keys: one order, by one lap or by what is usual. A corner and the way out
 // of it are one row where both are told and go the same way (spread.ts outsOf); parts told together (runsOf) are rows beside them. Pure but for `goTo`.
-import { type Loss, type Losses, type Who, lossesOf, summary } from './say'
+import { type Loss, type Losses, type Who, gapOf, lossesOf, summary } from './say'
 import { type Run, outsOf, runName, runsOf, widestThird } from './spread'
 import type { Slot, Studio } from './store'
 import { type CompareAnswer, MAX_LAPS, type Span, partLevel } from './types'
@@ -50,8 +50,14 @@ export function headSays(a: CompareAnswer, who: Who): string {
   if (!x || x.ms <= 0 || !said[0] || /^The /.test(x.name)) return all
   const way = / to /.test(x.name) && !x.run, name = way ? x.name.replace(/\bline\b/i, 'the line') : x.run || x.of ? runName(x) : x.name, at = said[0].indexOf(name)
   if (at >= 0 && said[0].search(/\bC\d/) >= at - 1 && !way) return all
-  const me = who.names[who.focus]!
-  return `${me} ${me === 'You' ? 'lose' : 'loses'} the most, ${(x.ms / 1000).toFixed(2)} s, ${way ? 'on the way from' : 'in'} ${name}.`
+  const me = who.names[who.focus]!, s = me === 'You' ? '' : 's', of = (ms: number) => (Math.abs(ms) / 1000).toFixed(2), place = `${way ? 'on the way from' : 'in'} ${name}`
+  // Of a lap that is ahead: what put it there comes first (SRV-29: 2.6 s ahead, and the one sentence was of 0.15 s lost).
+  const [best, more] = rowsOf(a, who.focus).gain.filter((g) => !g.run && !/ to /.test(g.name)), by = -gapOf(a, who.focus, who.ref)
+  if (best && by >= 70 && -best.ms > x.ms) {
+    const say = (g: Item) => `${g.of ? runName(g) : g.name} (${of(g.ms)} s)`
+    return `${me} ${me === 'You' ? 'are' : 'is'} quicker in ${say(best)}${more && more.ms < best.ms / 2 ? ` and ${say(more)}` : ''}, and still lose${s} ${of(x.ms)} s ${place}.`
+  }
+  return `${me} lose${s} the most, ${of(x.ms)} s, ${place}.`
 }
 
 /** From before anyone brakes for its corner to past the end of it. */
