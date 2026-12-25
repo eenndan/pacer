@@ -1,5 +1,5 @@
 // Accounts (SRV-2): codes, sessions, profile, privacy, take out, close. Passkeys need a browser: web/scripts/online/signin.mjs.
-import { BASE, as, done, ok, sampleLap } from '../client.mjs'
+import { BASE, as, done, ok } from '../client.mjs'
 const salt = Math.random().toString(36).slice(2, 9), mail = (n) => `account_${n}_${salt}@example.test`
 const codeFor = async (who, to) => /\d{6}/.exec((await who.ask('more/account/outbox', to))[0].subject)[0]
 const other = (code) => String((+code + 1) % 1e6).padStart(6, '0')
@@ -69,16 +69,17 @@ const jpeg = new Uint8Array(3000); jpeg.set([0xff, 0xd8, 0xff, 0xe0])
 const file = await amy.put(jpeg), out = await amy.ask('more/account/takeOut')
 ok('everything to take along', out.account[0].handle === handle && out.files[0].address === `/media/${file.$blob}` && Array.isArray(out.laps) && out.sessions.length === 1 && !JSON.stringify(out).includes('public_key'))
 ok('signed out there is nothing to take or close', (await (await as()).fails('signed-out', 'more/account/takeOut')) && (await (await as()).fails('signed-out', 'more/account/close', handle)))
+const like = (await bob.ask('social/feed')).items.find((p) => !p.trace.logger), k = like.lapTimeS
+const paced = (l, t) => { const f = t / l.t.at(-1), speed = l.speed.map((v) => v / f); return { ...l, t: l.t.map((x, i) => (i === l.t.length - 1 ? t : Math.round(x * f * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) } }
+const drive = (who, t) => who.ask('social/share', { track: { name: `Account ${salt}` }, lapTimeS: t, trace: paced(like.trace, t), telemetry: paced(like.trace, t), vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
 // What others see counted, before this person came and after they left; bob's answer goes with the comment it answers.
-const lap = (await sampleLap(44)).id, counted = async () => { const p = await bob.ask('social/post', lap); return [p.likeCount, p.commentCount] }
+// On a lap of bob's own: the first of the feed may be another try's, and gone in the middle.
+const lap = (await drive(bob, k * 1.2)).id, counted = async () => { const p = await bob.ask('social/post', lap); return [p.likeCount, p.commentCount] }
 const was = await counted(), word = await amy.ask('social/comment', lap, 'Quick')
 await amy.ask('social/like', lap, true)
 await bob.ask('social/comment', lap, 'Is it?', undefined, undefined, word.id)
 const between = await counted()
 // A record of bob's that amy beat, on a track of this run: with her gone nobody has.
-const like = (await bob.ask('social/feed')).items.find((p) => !p.trace.logger), k = like.lapTimeS
-const paced = (l, t) => { const f = t / l.t.at(-1), speed = l.speed.map((v) => v / f); return { ...l, t: l.t.map((x, i) => (i === l.t.length - 1 ? t : Math.round(x * f * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) } }
-const drive = (who, t) => who.ask('social/share', { track: { name: `Account ${salt}` }, lapTimeS: t, trace: paced(like.trace, t), telemetry: paced(like.trace, t), vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
 const held = await drive(bob, k)
 await new Promise((r) => setTimeout(r, 5))
 const quick = await drive(amy, k - 1), beaten = async () => (await bob.ask('more/account/takeOut')).activity.filter((n) => n.kind === 'beaten').map((n) => n.data.by)

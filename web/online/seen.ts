@@ -14,14 +14,27 @@ const read = (): string => { try { return localStorage.getItem(WHO) ?? '' } catc
 export const who = (): string => read()
 const turned = new Set<(id: string, was: string) => void>()
 export const onWho = (f: (id: string, was: string) => void): void => void turned.add(f)
+/** Drafts lie in the tab (sessionStorage), for whoever types there. Somebody else who signs in at the same tab does not get them; who signs in again does. */
+const LAST = 'pacer.online.last'
+function tabOf(id: string): void {
+  if (!id) return
+  try {
+    const last = sessionStorage.getItem(LAST)
+    if (last === id) return
+    if (last) for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacer.')) sessionStorage.removeItem(k)
+    sessionStorage.setItem(LAST, id)
+  } catch { /* storage off: there are no drafts */ }
+}
+tabOf(read())
 export function setWho(id: string): void {
   const was = read()
+  tabOf(id)
   if (was === id) return
   try { if (id) localStorage.setItem(WHO, id); else localStorage.removeItem(WHO) } catch { /* storage off: then nothing is kept either */ }
   void clear()
   for (const f of turned) f(id, was)
 }
-addEventListener('storage', (e) => { if (e.key === WHO) for (const f of turned) f(e.newValue ?? '', e.oldValue ?? '') })
+addEventListener('storage', (e) => { if (e.key !== WHO) return; tabOf(e.newValue ?? ''); for (const f of turned) f(e.newValue ?? '', e.oldValue ?? '') })
 
 export const clear = (): Promise<unknown> => shelf('answers', (s) => s.clear(), true).catch(() => {})
 export const keeps = (path: string): boolean => KEPT.test(path)
