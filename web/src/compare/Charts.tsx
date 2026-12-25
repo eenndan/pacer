@@ -39,7 +39,6 @@ export function Charts(props: { st: Studio; phone?: boolean; /** Little room bes
           <button type="button" class="k-icon-btn rows" aria-label="Chart rows" title="Chart rows" onClick={() => openRows(st)}><Icon name="sliders-horizontal" size={20} /></button>
           <button type="button" class="k-icon-btn" aria-label="Zoom out" disabled={whole} onClick={() => zoomBy(1.6)}><Icon name="arrows-in" size={20} /></button>
           <button type="button" class="k-icon-btn" aria-label="Zoom in" onClick={() => zoomBy(1 / 1.6)}><Icon name="arrows-out" size={20} /></button>
-          {whole ? null : <button type="button" class="k-btn small" onClick={() => st.whole()}>Whole lap</button>}
         </span>
       </div>
       <div ref={box} class="cs-chart" style={{ height: `${chartHeight(model.channels, slots.length, phone)}px` }} role="slider" tabIndex={0} aria-label="Place on the lap" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(st.at * 100)}>

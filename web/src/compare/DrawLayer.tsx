@@ -1,5 +1,6 @@
 // Drawing on the paused pictures (WEB-206): a sheet of glass over each of the two, and the tools. A chunk of its own, loaded with
 // the first press on the pencil or the first drawing there is to show. Shapes and the painter: drawing.ts.
+import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Ico } from './ComparePlayerIcons'
 import { type Ink, type Pt, type Shape, type Tool, describe, full, paintShapes, shapeOf } from './drawing'
@@ -8,7 +9,7 @@ import './DrawLayer.css'
 export interface Pen { tool: Tool; ink: Ink }
 
 /** One picture's glass. `box`: the picture inside its pane, fractions. With a `pen` it takes the pointer; without, it only shows. */
-export function Glass(props: { shapes: readonly Shape[]; pen: Pen | null; box: { x: number; y: number; w: number; h: number }; name: string; onShape?: (s: Shape) => void }) {
+export function Glass(props: { shapes: readonly Shape[]; pen: Pen | null; box: { x: number; y: number; w: number; h: number }; name: string; /** The pen touches. */ onDown?: () => void; onShape?: (s: Shape) => void }) {
   const { shapes, pen, box } = props
   const el = useRef<HTMLCanvasElement>(null), live = useRef<Pt[] | null>(null)
   const [at, write] = useState<Pt | null>(null)
@@ -40,6 +41,7 @@ export function Glass(props: { shapes: readonly Shape[]; pen: Pen | null; box: {
     if (!pen || e.button || full(shapes)) return
     e.stopPropagation()
     e.preventDefault()
+    props.onDown?.()
     if (pen.tool === 'text') return write(place(e))
     el.current!.setPointerCapture(e.pointerId)
     live.current = [place(e)]
@@ -74,7 +76,7 @@ export function Glass(props: { shapes: readonly Shape[]; pen: Pen | null; box: {
 
 const TOOLS = [['pen', 'Pen'], ['arrow', 'Arrow'], ['line', 'Line'], ['circle', 'Circle'], ['text', 'Text']] as const
 /** `names`: whose colours the first two are; without, they are colours. `quiet`: what is said is typed elsewhere (a comment, WEB-238). */
-export function DrawTools(props: { pen: Pen; onPen: (p: Pen) => void; names?: readonly [string, string]; quiet?: boolean; count: number; onUndo: () => void; onClear: () => void; onCancel: () => void; onSave: (text: string) => void }) {
+export function DrawTools(props: { pen: Pen; onPen: (p: Pen) => void; names?: readonly [string, string]; quiet?: boolean; /** In a talk (WEB-334): the button that lets the lap go on, where Cancel is. What is drawn is in the talk already. */ play?: ComponentChildren; count: number; onUndo: () => void; onClear: () => void; onCancel: () => void; onSave: (text: string) => void }) {
   const { pen, count } = props, [text, say] = useState('')
   const back = (
     <>
@@ -83,7 +85,7 @@ export function DrawTools(props: { pen: Pen; onPen: (p: Pen) => void; names?: re
     </>
   )
   return (
-    <form class="cmp-draw" onSubmit={(e) => { e.preventDefault(); if (count) props.onSave(text.trim()) }}>
+    <form class="cmp-draw" onSubmit={(e) => { e.preventDefault(); if (count || props.play) props.onSave(text.trim()) }}>
       <div class="cmp-row">
         <div class="cmp-seg" role="group" aria-label="Tool">
           {TOOLS.map(([k, name]) => <button key={k} type="button" aria-pressed={pen.tool === k} aria-label={name} title={name} onClick={() => props.onPen({ ...pen, tool: k })}><Ico is={k} /></button>)}
@@ -95,8 +97,8 @@ export function DrawTools(props: { pen: Pen; onPen: (p: Pen) => void; names?: re
       </div>
       <div class="cmp-row">
         {props.quiet ? <>{back}<span class="cmp-gap" /></> : <input class="cmp-say" value={text} maxLength={500} placeholder="Say what you see" aria-label="Say what you see" onInput={(e) => say(e.currentTarget.value)} onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation() }} />}
-        <button type="button" class="cmp-t" onClick={props.onCancel}>Cancel</button>
-        <button type="submit" class="cmp-t go" disabled={!count}>{props.quiet ? 'Done' : 'Save'}</button>
+        {props.play ?? <button type="button" class="cmp-t" onClick={props.onCancel}>Cancel</button>}
+        <button type="submit" class="cmp-t go" disabled={!count && !props.play}>{props.quiet ? 'Done' : 'Save'}</button>
       </div>
     </form>
   )

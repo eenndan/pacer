@@ -9,6 +9,7 @@ import { Avatar } from '../kit/Avatar'
 import { Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { DeltaPill, LapTime } from '../kit/marks'
+import { change, toGo } from '../compare/cardSay'
 import { gently } from '../kit/theme'
 import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
@@ -39,11 +40,14 @@ function Picture({ x }: { x: Shown }) {
     </figure>
   )
 }
-/** Of the lap that came after, as after a review (reviews/Answer.tsx). */
-const After = ({ of, vs }: { of: Since; vs: string }) => (
+const tone = (s: number, even: boolean) => (even ? 'even' : s < 0 ? 'gain' : 'loss')
+/** Of the lap that came after, as after a review (reviews/Answer.tsx). Both figures are of one lap beside one lap and level by the
+ *  limits of two laps, as in Compare (docs/DECISIONS.md WEB-334.1); the usual pass has its own (WEB-322.1). */
+const After = ({ of, vs, name, was }: { of: Since; vs: string; name: string; was: boolean }) => (
   <a class="nc-next" href={`${to.compare(vs, of.x.key)}?p=c${of.n}`}>
     <span>Your lap since, {day(of.at)}</span>
-    <b class={of.s === null ? 'even' : Math.abs(of.s) < of.level ? 'even' : of.s < 0 ? 'gain' : 'loss'}>{of.s === null ? 'Not measured' : Math.abs(of.s) < of.level ? 'Level' : `${of.s < 0 ? '▲ −' : '▼ +'}${Math.abs(of.s).toFixed(2)} s`}</b>
+    <b class={of.s === null ? 'even' : tone(of.s, Math.abs(of.s) < of.level)}>{of.s === null ? 'You: not measured' : `You: ${change(of.s, Math.abs(of.s) < of.level)}`}</b>
+    {of.left === null || of.s === null ? null : <span class="nc-left">{toGo(of.left, of.leftLevel, name, was)}</span>}
     {of.why ? <small>{of.why}</small> : null}
   </a>
 )
@@ -52,9 +56,9 @@ function Usual({ of: { at, o, why } }: { of: Own }) {
   const moved = o.kind === 'improved' || o.kind === 'slower', now = o.now
   return (
     <div class="nc-next">
-      <span>Since then, {day(at)}</span>
-      <b class={o.kind === 'improved' ? 'gain' : o.kind === 'slower' ? 'loss' : 'even'}>{moved ? `${o.delta! < 0 ? '▲ −' : '▼ +'}${Math.abs(o.delta!).toFixed(2)} s` : o.kind === 'unchanged' ? 'No change' : "Can't say"}</b>
-      <small>{o.delta !== null && now ? `Your usual ${o.item.median.toFixed(2)} → ${now.median.toFixed(2)} s${now.best === undefined ? '' : `, best ${now.best.toFixed(2)} s`}` : why}</small>
+      <span>Your usual pass since, {day(at)}</span>
+      <b class={o.kind === 'improved' ? 'gain' : o.kind === 'slower' ? 'loss' : 'even'}>{moved || o.kind === 'unchanged' ? `Usually: ${change(o.delta ?? 0, !moved)}` : "Can't say"}</b>
+      <small>{o.delta !== null && now ? `${o.item.median.toFixed(2)} → ${now.median.toFixed(2)} s${now.best === undefined ? '' : `, best ${now.best.toFixed(2)} s`}` : why}</small>
     </div>
   )
 }
@@ -71,7 +75,7 @@ function Words({ card, x }: { card: Card; x: Shown }) {
   return <><textarea class="nc-words" rows={2} maxLength={WORDS} value={text} placeholder="In your own words" aria-label={`C${x.n} in your own words`} onInput={(e) => { hold(x.c.id, e.currentTarget.value); set(e.currentTarget.value) }} onBlur={save} /><p class="nc-said" aria-hidden="true">{text}</p></>
 }
 function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {
-  const { c } = x, own = of.own.get(c.id), base = own && own.o.delta !== null && !x.next ? own.o.item : c.base, rival = of.rival.get(c.id), [busy, wait] = useState(false), usual = base ? <>Your usual <b class="tnum">{base.median.toFixed(2)} s</b>{base.best === undefined ? '' : <>, best <b class="tnum">{base.best.toFixed(2)} s</b></>}</> : null, off = () => void drop(card, c.id).then(() => toast(`C${x.n} is off your card`, { action: { label: 'Undo', run: () => void putBack(card, c).catch(oops) } }), oops)
+  const { c } = x, own = of.own.get(c.id), base = own && own.o.delta !== null ? own.o.item : c.base, rival = of.rival.get(c.id), [busy, wait] = useState(false), usual = base ? <>Your usual <b class="tnum">{base.median.toFixed(2)} s</b>{base.best === undefined ? '' : <>, best <b class="tnum">{base.best.toFixed(2)} s</b></>}</> : null, off = () => void drop(card, c.id).then(() => toast(`C${x.n} is off your card`, { action: { label: 'Undo', run: () => void putBack(card, c).catch(oops) } }), oops)
   return (
     <li class={`nc-one ${x.vs ? '' : 'alone'}`} aria-label={`C${x.n}`}>
       {x.vs ? <Picture x={x} /> : null}
@@ -81,8 +85,8 @@ function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {
         {usual ? <p class="nc-beat">{usual}</p> : null}
         {x.says ? <p class="nc-says">{x.says}</p> : null}
         <Words card={card} x={x} />
-        {x.next && x.vs ? <After of={x.next} vs={x.vs.key} /> : null}
-        {own && !x.next ? <Usual of={own} /> : null}
+        {x.next && x.vs ? <After of={x.next} vs={x.vs.key} name={x.vs.post.mine ? nameFor(x.vs).replace(/^Your/, 'your') : nameFor(x.vs).split(' ')[0]!} was={x.s !== null && x.s >= x.level} /> : null}
+        {own ? <Usual of={own} /> : null}
         <div class="nc-foot">{x.vs && x.own ? <a class="k-btn nc-go" href={`${to.compare(x.vs.key, x.own.key)}?p=c${x.n}`}><Icon name="square-split-horizontal" size={20} />Both laps here</a>
           : rival ? <button type="button" class="k-btn nc-go" disabled={busy} onClick={() => { wait(true); rival.go(c).then((h) => { location.hash = h }, (e) => { wait(false); oops(e) }) }}><Icon name="square-split-horizontal" size={20} />Compare with {rival.name}</button>
           : !c.pair ? <a class="k-btn nc-go" href={to.compare()}><Icon name="square-split-horizontal" size={20} />Compare laps</a> : null}

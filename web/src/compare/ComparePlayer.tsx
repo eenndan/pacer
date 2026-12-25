@@ -89,6 +89,10 @@ export interface ComparePlayerProps {
   drawings?: readonly Drawing[]; onSave?: (d: Drawing, text: string) => void
   look?: Partial<Look>; onLook?: (l: Look) => void; show?: Drawing | null; onDrawing?: (d: Drawing | null) => void
   actions?: ComponentChildren
+  /** On a phone, right under the bar: one line on the corner that is shown (Why.tsx, WEB-334). */
+  why?: ComponentChildren
+  /** The pencil for whoever records a talk: called, it is taken up or put down; onPen: which of the two. */
+  pencil?: MutableRef<(() => void) | null>; onPen?: (on: boolean) => void
   /** The marks at which every lap can be seen at its own brake point (OwnBrakes.tsx), and what opens that. */
   own?: { at: readonly string[]; open: (mark: string) => void }
   picture?: { track: string; sample: readonly [boolean, boolean] }
@@ -265,7 +269,9 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const again = useRef(false)
   /** Where both stand at a corner's brake point, until they leave it. */
   const brakes = useRef<number | null>(null), [braking, setBraking] = useState<number | null>(null)
-  const left = (f: number) => { if (brakes.current !== null && Math.abs(f - brakes.current) > 1e-3) { brakes.current = null; setBraking(null) } }
+  /** While a talk is recorded, where the lines on the pictures were drawn: they go as the lap moves on. */
+  const inkedAt = useRef<number | null>(null)
+  const left = (f: number) => { if (inkedAt.current !== null && Math.abs(f - inkedAt.current) > 1e-5) { inkedAt.current = null; setDrawing((d) => d && { ...d, shapes: [] }) } if (brakes.current !== null && Math.abs(f - brakes.current) > 1e-3) { brakes.current = null; setBraking(null) } }
   useLayoutEffect(() => {
     const e = new ElementEngine({ stage: stage.current!, a: a.clip, b: b?.clip ?? null, va: va.current, vb: vb.current, ta: a.t, tb: b?.t ?? a.t }, {
       moved: (f) => { const was = now.aim; now.aim = f; left(f); painter.current(); now.props.onPlace?.(f); passing.current(was, f) },
@@ -380,7 +386,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     if (keep && !LAID.includes(view)) setView('ghost')
   }
   // A talk keeps the look a listener's player can show again: not the line-up at work, nor two zooms.
-  useLayoutEffect(() => { if (!talking) return; endLining(false); if (own) unlink() }, [talking])
+  useLayoutEffect(() => { setDrawing(null); if (!talking) return; endLining(false); if (own) unlink() }, [talking])
   const blink = (on: boolean) => { const s = stage.current; if (s) s.dataset.blink = on && OVER.includes(shownView) && films ? '1' : '' }
   const swap = () => { if (two && !grid && view !== 'wipe' && view !== 'ghost') put({ pip: { ...look.pip, big: look.pip.big ? 0 : 1 } }) }
 
@@ -530,9 +536,11 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const layer = () => (Layer ? Promise.resolve() : import('./DrawLayer').then((m) => setLayer(m)))
   useEffect(() => { if (drawings.length || props.show) void layer().catch(console.error) }, [drawings.length > 0 || !!props.show])
   const pencil = () => {
-    if (!props.onSave || drawing || lining) return
+    if (!props.onSave || lining) return
+    if (drawing) { if (talking) save(''); return }
     release()
-    if (engine.current?.playing) engine.current.toggle()
+    // In a talk the lap goes on until the pen touches a picture (WEB-334).
+    if (engine.current?.playing && !talking) engine.current.toggle()
     layer().then(() => setDrawing({ pen: { tool: 'pen', ink: 'white' }, shapes: [] }), console.error)
   }
   const inked = (): Drawing | null => {
@@ -550,18 +558,23 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     if (d) props.onSave?.(d, text)
   }
   useEffect(() => { props.onDrawing?.(inked()) }, [drawing?.shapes])
+  const touch = () => { if (engine.current?.playing) engine.current.toggle() }
+  const inks_ = (i: 0 | 1) => (s: Shape) => { if (talking) inkedAt.current = now.aim; setDrawing((d) => d && { ...d, shapes: [...d.shapes, { on: i, s }] }) }
   const glass = (i: 0 | 1, s: PlayerSide) => {
     const id = s.clip?.id ?? s.map?.id
     if (!Layer || !id) return null
     const mine = drawing?.shapes.filter((x) => x.on === i).map((x) => x.s) ?? [], theirs = (props.show === undefined ? shownDrawing : props.show)?.layers.filter((l) => l.postId === id).flatMap((l) => l.shapes)
     if (!drawing && !theirs?.length) return null
-    if (!s.clip) return <div class="cmp-frame" data-pen={drawing ? 1 : undefined}><Layer.Glass shapes={drawing ? mine : theirs!} pen={drawing?.pen ?? null} name={s.name} box={{ x: 0, y: 0, w: 1, h: 1 }} onShape={(x) => setDrawing((d) => d && { ...d, shapes: [...d.shapes, { on: i, s: x }] })} /></div>
+    if (!s.clip) return <div class="cmp-frame" data-pen={drawing ? 1 : undefined}><Layer.Glass shapes={drawing ? mine : theirs!} pen={drawing?.pen ?? null} name={s.name} box={{ x: 0, y: 0, w: 1, h: 1 }} onDown={touch} onShape={inks_(i)} /></div>
     const pane = a.clip ? a.clip.width / a.clip.height : s.clip.width / s.clip.height, own = s.clip.width / s.clip.height, w = Math.min(1, own / pane), h = Math.min(1, pane / own)
-    return <Layer.Glass shapes={drawing ? mine : theirs!} pen={drawing?.pen ?? null} name={s.name} box={{ x: (1 - w) / 2, y: (1 - h) / 2, w, h }} onShape={(x) => setDrawing((d) => d && { ...d, shapes: [...d.shapes, { on: i, s: x }] })} />
+    return <Layer.Glass shapes={drawing ? mine : theirs!} pen={drawing?.pen ?? null} name={s.name} box={{ x: (1 - w) / 2, y: (1 - h) / 2, w, h }} onDown={touch} onShape={inks_(i)} />
   }
 
   const mapped = !!((a.map && !a.clip) || (b?.map && !b.clip)), inks = !!(a.clip || b?.clip) || mapped, still = !!drawing || !!shownDrawing || !!props.show
   useLayoutEffect(() => { for (const s of [a, b]) s?.map?.held(still) }, [still, a.map, b?.map])
+
+  useEffect(() => { const to = props.pencil; if (to) to.current = props.onSave && inks ? pencil : null; return () => { if (to) to.current = null } })
+  useEffect(() => { props.onPen?.(!!drawing) }, [!!drawing])
 
   // ---- keys ----
   const wholeSpan = span[0] <= 0 && span[1] >= 1
@@ -697,7 +710,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   ) : view !== 'wipe' && view !== 'ghost' && !phone ? <div class="cmp-tune">{compact ? button('swap', 'Swap', swap) : <button type="button" class="cmp-t" title="Key V" onClick={swap}><Ico is="swap" />Swap</button>}</div> : null
   const zooms = (
     <div class="cmp-zoom" role="group" aria-label={apart ? `Zoom of ${names[hot.current]}'s picture` : 'Zoom'}>
-      {two && films && !grid && !LAID.includes(view) ? button('chain', 'Zoom both as one', unlink, { pressed: !own, disabled: talking }) : null}
+      {two && films && !grid && !LAID.includes(view) ? button('both', 'Zoom both as one', unlink, { pressed: !own, disabled: talking }) : null}
       {button('minus', 'Zoom out', () => zoomBy(1 / 1.5), { disabled: k <= 1 })}
       <button type="button" class="cmp-t" aria-label={`Zoom ${k.toFixed(1)} times; back to 1`} disabled={k <= 1} onClick={() => zoom(LOOK.zoom)}>{k.toFixed(1)}×</button>
       {button('plus', 'Zoom in', () => zoomBy(1.5), { disabled: k >= 4 })}
@@ -713,7 +726,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   ) : null
   const halts = stops.length ? <div class="cmp-seg cmp-stops" role="group" aria-label={`Stop in ${marks[here]!.name}`}>{stops.map((s) => <button key={s.name} type="button" title={[`Stop both here`, ...s.says.flatMap((x, i) => (x ? [`${names[i]}: ${x}`] : []))].join('\n')} onClick={() => stopAt(s)}>{s.name}</button>)}</div> : null
   /** On a phone under the bar; elsewhere on the pictures, once both stand at the first one's brake point: the bar has no room for one more. */
-  const each = here >= 0 && props.own?.at.includes(marks[here]!.name) && !drawing && !lining && (phone || braking !== null) ? <button type="button" class={phone ? 'cmp-t cmp-own' : 'cmp-note'} onClick={() => props.own!.open(marks[here]!.name)}>{phone ? <Ico is="own" /> : null}See each at their own brake point</button> : null
+  const each = here >= 0 && props.own?.at.includes(marks[here]!.name) && !drawing && !lining && (phone || braking !== null) ? <button type="button" class={phone ? 'cmp-t cmp-own' : 'cmp-note'} aria-label="See each at their own brake point" title="See each at their own brake point" onClick={() => props.own!.open(marks[here]!.name)}>{phone ? <><Ico is="own" />Own brakes</> : 'See each at their own brake point'}</button> : null
   const film = !!(a.clip || b?.clip)
   const shoots = !!props.picture && film, shot = shoots ? button('camera', 'Save a picture', () => void take()) : null
   const heard = names[sound === 'a' ? 0 : 1]
@@ -742,9 +755,10 @@ export default function ComparePlayer(props: ComparePlayerProps) {
         <div class="cmp-bar">
           <Scrubber root={bar} input={range} span={span} marks={marks} pins={allPins} ta={focus && b ? b.t : a.t} tb={b ? (focus ? a.t : b.t) : null} level={level} disabled={false} films={bare ? null : [a.clip, b?.clip ?? null]}
             label={b ? 'Place on the lap, both videos' : 'Place on the lap'} onAt={go} onPin={(p) => { go(p.at); if (p.kind !== 'drawing') props.onPin?.(p) }} />
+          {phone && !full && !drawing && !lining ? props.why : null}
           {drawing && Layer ? (
             <Layer.DrawTools pen={drawing.pen} onPen={(pen) => setDrawing({ ...drawing, pen })} names={[names[0], names[1] || '2']} count={drawing.shapes.length} onUndo={() => setDrawing({ ...drawing, shapes: drawing.shapes.slice(0, -1) })}
-              onClear={() => setDrawing({ ...drawing, shapes: [] })} onCancel={() => setDrawing(null)} onSave={save} />
+              onClear={() => setDrawing({ ...drawing, shapes: [] })} onCancel={() => setDrawing(null)} onSave={save} quiet={talking} play={talking ? button(on ? 'pause' : 'play', on ? 'Pause' : 'Play', toggle) : undefined} />
           ) : lining && Panel ? (
             <Panel.LineUp names={[names[0], names[1]]} align={look.align} how={lining.how} points={lining.points} onHow={(how) => setLining({ ...lining, how })} onNudge={nudge} onPoints={points} onReset={() => align(PLAIN)} onCancel={() => endLining(false)} onDone={() => endLining(true)} />
           ) : (

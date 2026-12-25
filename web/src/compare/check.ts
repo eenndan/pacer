@@ -22,6 +22,9 @@ import { fracAt, xOf } from './axis'
 import { ownBrake } from './ownBrake'
 import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, speedsAt, stretchSays, summary } from './say'
 import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
+import { change, sinceAt, toGo } from './cardSay'
+import { starters } from '../reviews/facts'
+import type { CornerRow } from '../social/learn'
 import { matchTo, traceOf } from './align'
 import { compareMany, lineOfOutline } from './work'
 
@@ -420,6 +423,41 @@ for (const t of w.tracks) {
     const blind = { ...more, spans: more.spans.map((x, i) => (i === 2 ? { ...x, holes: [[c.enter, c.exit] as const] } : x)) }
     if (passIn(blind, 2, c, table.parts[c.part]!, [0, 1])) fail(`C${c.n}: a pass with no GPS in it is counted`)
   }
+}
+
+// ---- the session card never calls a change what Compare calls level for the same two laps (WEB-334.1), nor the other way round
+{
+  const off = { track: [0, 0, 0, 0], none: [0, 0, 0, 0] }
+  for (const t of w.tracks) {
+    const laps = w.posts.filter((p) => p.track.id === t.id).slice(0, 9).map((p) => lapOf(p.id))
+    for (let i = 1; i < laps.length; i++) for (let j = 1; j < laps.length; j++) if (i !== j) for (const { key, outline } of [{ key: 'track', outline: t.outline }, { key: 'none', outline: [] }] as { key: 'track' | 'none'; outline: [number, number][] }[]) {
+      const card = compareMany({ laps: [laps[0]!, laps[i]!, laps[j]!], ref: 0, outline }), two = compareMany({ laps: [laps[i]!, laps[j]!], ref: 0, outline }), says = lossesOf(two, 1)
+      for (const c of card.corners) {
+        const x = sinceAt(card, c, key === 'none' ? two : null, card.laps[1]!.warp), told = !!x && Math.abs(x.s) >= x.level
+        if (!x || says.blind.some((r) => r.part === x.part)) { off[key][3]!++; continue }
+        off[key][0]!++
+        if (told) off[key][1]!++
+        if (told === says.level.some((r) => r.part === x.part)) off[key][2]!++
+      }
+    }
+  }
+  console.log(`compare: the card beside Compare, corners / told as changed / not as Compare says / no figure: on the track's line ${off.track.join(' / ')}, on no line ${off.none.join(' / ')}`)
+  for (const v of [off.track, off.none]) if (!v[1] || v[2]) fail(`the card and Compare disagree on ${v[2]} of ${v[0]} corners of the same two laps`)
+}
+// ---- the session card's words, both ways (WEB-334)
+eq('no change, still behind', [change(0.04, true), toGo(0.352, 0.1, 'Mika', true)], ['no change', 'Still 0.35 s to Mika'])
+eq('quicker, nearer', [change(-0.21, false), toGo(0.15, 0.1, 'Mika', true)], ['0.21 s quicker', 'Still 0.15 s to Mika'])
+eq('slower, behind now', [change(0.21, false), toGo(0.21, 0.1, 'Mika', false)], ['0.21 s slower', '0.21 s to Mika'])
+eq('level, and ahead', [toGo(-0.05, 0.1, 'Mika', true), toGo(0.09, 0.1, 'Mika', true), toGo(-0.35, 0.1, 'Mika', true)], ['Level with Mika', 'Level with Mika', '0.35 s ahead of Mika'])
+// ---- a review's first words are of what GPS measured, and of that corner (WEB-334)
+{
+  const pass = (v: number, brakeM = 30) => ({ entry: v + 5, min: v, exit: v + 3, brakeM }), row = (a: number, b: number, dMs: number): CornerRow => ({ n: 1, enter: 0.1, apex: 0.15, exit: 0.2, left: true, turnDeg: 90, dMs, levelMs: 100, a: pass(a), b: pass(b) })
+  for (const [r, kind] of [[row(15, 18, 300), 'try'], [row(18, 15, -300), 'keep'], [row(15, 15, 0), 'try'], [row(15, 15, 0), 'keep']] as const) {
+    const all = starters(r, kind)
+    if (all.some((x) => /throttle|turn in|steer|use all|brake (sooner|earlier)/i.test(x))) fail(`a review begins with what GPS can't tell: ${all.join(' ')}`)
+    if (r.dMs === 0 && all.some((x) => /speed|exit|quicker/i.test(x))) fail(`nothing differs, and a review begins with: ${all.join(' ')}`)
+  }
+  if (!starters(row(15, 18, 300), 'try').some((x) => /slowest point/.test(x))) fail('11 km/h at the slowest point, and no word on it')
 }
 
 if (failed) process.exit(1)
