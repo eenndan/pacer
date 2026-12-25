@@ -75,7 +75,7 @@ export interface SessionRecord {
   /** WEB-127: the user's own name for it; absent: the files'. */
   title?: string
   /** SRV-41: where the film beside another logger's file lies on its clock; the files after the first are that film's. */
-  film?: { at: number; by: 'hand' | 'clocks' }
+  film?: { at: number; by: 'hand' | 'clocks'; mark?: number }
   /** WEB-172: what the driver wrote down of the day (analysis/diary.ts). Private, as the marks are. */
   diary?: import('../analysis/diary').Diary
   /** WEB-127: when it was driven by the GPS's clock, ms; absent on an older build's record, or 0 with no clock. */
@@ -350,11 +350,11 @@ export async function storedSteadier(session: Session, chapters: ChapterFile[]):
 export const saveFilm = async (session: Session, chapters: ChapterFile[]): Promise<void> => void (await saveSet(session, chapters, () => ({ byFilm: session.film })))
 /** What the film told of these files, at the line their laps are cut by now. */
 export async function storedFilm(session: Session, chapters: ChapterFile[]): Promise<FilmTimes | undefined> {
-  const first = chapters[0]?.file, film = first && (await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined))?.byFilm
+  const first = wholeOf(chapters)[0]?.file, film = first && (await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined))?.byFilm
   return film?.of === filmOf(session) ? film : undefined
 }
 /** The film that is being read, or was stopped: one at a time, in a row of its own that goes when it is done. No picture is in it. */
 const HALF = '~film'
-export const filmId = (s: Session, chapters: ChapterFile[]): string => `${chapters[0] ? sessionId(s.key, chapters[0].file) : s.key} ${filmOf(s)}`
+export const filmId = (s: Session, chapters: ChapterFile[]): string => `${chapters[0] ? sessionId(s.key, wholeOf(chapters)[0]!.file) : s.key} ${filmOf(s)}`
 export const keepHalf = <T extends { of: string }>(half: T | null): Promise<void> => change(['cache'], [], () => [half ? { store: 'cache', put: { ...half, id: HALF } } : { store: 'cache', del: HALF }]).catch(() => {})
 export const halfOf = async <T extends { of: string }>(of: string): Promise<T | null> => { const h = await get<T>('cache', HALF).catch(() => undefined); return h?.of === of ? h : null }
