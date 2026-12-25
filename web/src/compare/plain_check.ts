@@ -4,6 +4,7 @@ import type { LapTelemetry } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type PlainMark, type Spot, HAND, frameOf, offSays, paired, refuse, strange, timeAt, times } from './plain'
+import { type Told, orderOf } from './plainParts'
 import { compareMany } from './work'
 
 let failed = 0
@@ -52,5 +53,27 @@ hold(q(off['every corner']!.s, 0.95) < 0.2, 'with every corner marked the place 
   hold(offSays(0.1333) === '± 0.14' && offSays(0.14) === '± 0.14', 'an uncertainty is rounded down')
   const frames = [0, 0.03, 0.1, 0.11]
   hold([0, 0.029, 0.03, 0.09, 0.1, 5].map((t) => frameOf(frames, t)).join('') === '001123', 'another frame is on the screen')
+}
+
+// Which files are one film, and in which order (WEB-313): said only where they leave no doubt.
+{
+  const f = (name: string, len: number, made: number | null = null, like = 'avc1 1'): Told => ({ name, len, made, like }), is = (all: Told[], want: string | null, what: string) => { const got = orderOf(all)?.join('') ?? null; hold(got === want, `${what}: ${got}, not ${want}`) }
+  is([f('HELM0043.MP4', 61), f('HELM0041.MP4', 180), f('HELM0042.MP4', 180.1)], '120', 'three parts by number and length')
+  is([f('HELM0041.MP4', 180), f('HELM0042.MP4', 61)], null, 'two by number alone may be two films')
+  is([f('HELM0041.MP4', 180, 1000), f('HELM0042.MP4', 61, 1180)], '01', 'two, the second begun as the first ended')
+  is([f('HELM0042.MP4', 61, 1241), f('HELM0041.MP4', 180, 1180)], '10', 'two, by when each was done')
+  is([f('HELM0041.MP4', 180, 1000), f('HELM0042.MP4', 180, 1185), f('HELM0043.MP4', 61, 1365)], null, 'five seconds between two parts')
+  is([f('HELM0041.MP4', 100, 1000), f('HELM0042.MP4', 100, 1101), f('HELM0043.MP4', 100, 1202), f('HELM0044.MP4', 9, 1303)], null, 'a second lost at every seam')
+  is([f('HELM0041.MP4', 180), f('HELM0042.MP4', 122), f('HELM0043.MP4', 61)], null, 'parts of any length')
+  is([f('HELM0041.MP4', 180), f('HELM0043.MP4', 180), f('HELM0044.MP4', 61)], null, 'a part is missing')
+  is([f('HELM0041.MP4', 180), f('HELM0042.MP4', 180, null, 'hvc1 1'), f('HELM0043.MP4', 61)], null, 'another picture in the middle')
+  is([f('IMG_0041.MOV', 180), f('HELM0042.MP4', 180), f('HELM0043.MP4', 61)], null, 'names of two kinds')
+  is([f('DJI_20260502100300_0002_D.MP4', 40, 1180), f('DJI_20260502100000_0001_D.MP4', 180, 1000)], '10', 'a time in the name')
+  is([f('20260502_100300.mp4', 180, 1180), f('20260502_100000.mp4', 180, 1000), f('20260502_100600.mp4', 9, 1360)], '102', 'only a time in the name')
+  is([f('GX020042.MP4', 50), f('GX010042.MP4', 500)], '10', 'a GoPro\u2019s chapters')
+  is([f('GX030042.MP4', 50), f('GX010042.MP4', 500)], null, 'a GoPro\u2019s chapter is missing')
+  is([f('GX010042.MP4', 50), f('GX010043.MP4', 500)], null, 'two GoPro recordings')
+  is([f('HELM9.MP4', 180), f('HELM10.MP4', 180), f('HELM11.MP4', 6)], '012', 'nine comes before ten')
+  is([f('a.mp4', 5)], null, 'one file')
 }
 process.exit(failed ? 1 : 0)

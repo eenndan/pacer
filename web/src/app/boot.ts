@@ -125,7 +125,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
     if (m.type === 'session') {
       // Keep only the opened recording's files, in chapter order (the video plays these).
       const chapters = m.chapters.map((k) => files[k]!)
-      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside })
+      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside, plain: m.plain?.map((k) => files[k]!) })
       // WEB-210: a recording this browser did not have opens on its debrief. Asked before it is kept. The demo does so from its button, not from an address.
       const had = demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : listSessions().then((all) => !!homeOf(all, m.session.key, refsOf(chapters)))
       onSessionReady(m.session)
@@ -186,7 +186,7 @@ export async function reboot(files: ChapterFile[], opts = bootOpts): Promise<voi
   if (root && mounted) render(null, root)
   mounted = false
   store.set({ session: null, selectedLapN: null, scan: null, error: null, video: undefined,
-    otherRecordings: undefined, aside: undefined, pb: null, demo: false })
+    otherRecordings: undefined, aside: undefined, plain: undefined, pb: null, demo: false })
   if (root) mount() // the view's own scanning state: the ack markup is gone
   await boot(files, root!, opts)
 }

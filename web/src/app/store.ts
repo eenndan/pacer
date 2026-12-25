@@ -20,6 +20,8 @@ export interface AppState {
   /** WEB-151: which recording of a drop opened, and what was set aside and why (worker/refusals.ts). Of this drop, so
    *  never kept with the Session. */
   aside?: string
+  /** WEB-313: more videos without telemetry that came with this one, by names like its own: a helmet camera's parts, it may be. */
+  plain?: ChapterFile[]
   /** The track's personal best against this session (WEB-20); null on an unnamed track. */
   pb?: PbView | null
   /** The synthetic demo (WEB-22): nothing kept. Its `files` are none, then its film (WEB-176, demo/film.ts). */

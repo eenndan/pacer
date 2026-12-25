@@ -30,11 +30,13 @@ export function guessCodecString(v: ChapterVideo): string {
   return c
 }
 
-/** "HEVC", "H.264", or the 4cc. */
+/** "HEVC", "H.264", what else a phone writes (WEB-313), or the 4cc. */
 export function codecName(fourcc: string | undefined): string {
   const c = (fourcc ?? '').toLowerCase()
   if (c === 'hvc1' || c === 'hev1') return 'HEVC'
   if (c === 'avc1' || c === 'avc3') return 'H.264'
+  if (/^dv[ha][1e]$/.test(c)) return 'Dolby Vision'
+  if (/^ap(c[hnso]|4[hx])$/.test(c)) return 'ProRes'
   return fourcc || 'unknown codec'
 }
 
