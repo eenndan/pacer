@@ -12,7 +12,7 @@ import { SocialError, type ClubPage, type LapPost, type Track, type User, type V
 import { ranked } from '../social/maths'
 import { plainText } from '../social/outside'
 import * as kept from './records'
-import { bestIn, groundOf, holders, isoOf, keyOf, meetOf, meetsOf, standing, weekOf, weekStart, type DayLap, type Meet, type Place } from './rules'
+import { bestIn, groundsOf, holders, isoOf, keyOf, meetOf, meetsOf, placesIn, standing, weekOf, weekStart, type DayLap, type Meet, type Place, type Where as WhereOf } from './rules'
 
 interface KeptGuest { id: string; by: string; at: number; club: string; user: string }
 const guests = collection<KeptGuest>('club-guests')
@@ -93,20 +93,8 @@ export async function dayPage(club: string, key: string): Promise<DayPage> {
 
 // ---- grounds: where the club drives -----------------------------------------------------------------------
 
-export interface Where { track: string; trackName: string; vehicleClass: VehicleClass; drivers: number; laps: Lap[] }
-/** The tracks and classes with the most of its drivers in the dry, home first among equals; `before`: by the laps there were by then. */
-export function groundsOf(h: Here, before = Infinity): Where[] {
-  const by = new Map<string, Where>()
-  for (const l of h.laps) {
-    if (l.conditions !== 'Dry' || l.post.createdAt >= before) continue
-    const k = groundOf(l), w = by.get(k) ?? { track: l.track, trackName: l.post.track.name, vehicleClass: l.post.vehicleClass, drivers: 0, laps: [] }
-    w.laps.push(l)
-    w.drivers = new Set(w.laps.map((x) => x.who)).size
-    by.set(k, w)
-  }
-  const home = h.club.homeTrack?.id
-  return [...by.values()].sort((a, b) => b.drivers - a.drivers || Number(b.track === home) - Number(a.track === home) || (a.trackName < b.trackName ? -1 : a.trackName > b.trackName ? 1 : a.vehicleClass < b.vehicleClass ? -1 : 1))
-}
+export type Where = WhereOf<Lap>
+export { groundsOf }
 /** Every dry lap there, measured on one set of corners. A driver with very many: their quickest. */
 async function measured(h: Here, track: string, vehicleClass: string): Promise<CornerTimes> {
   const n = new Map<string, number>(), all = h.laps.filter((l) => l.track === track && l.vehicleClass === vehicleClass && l.conditions === 'Dry').sort((a, b) => a.s - b.s || (a.id < b.id ? -1 : 1))
@@ -118,10 +106,10 @@ async function measured(h: Here, track: string, vehicleClass: string): Promise<C
 export interface Row extends Place { post: LapPost }
 export interface Week { week: number; endsAt: number; over: boolean; track: string; trackName: string; vehicleClass: VehicleClass; corner: number; /** Where it is on `line`. */ from: number; to: number; line: LapPost; rows: Row[]; best: Row[]; chosen: boolean }
 export async function weekAt(h: Here, week: number): Promise<Week | null> {
-  const own = await kept.cornerIn(h.club.id, week), from = weekStart(week)
+  const own = await kept.cornerIn(h.club.id, week)
   // Chosen by nobody, the corner follows from the week and the laps there were before it, so it stays what it is until Monday.
   // A club whose first laps came this week has one all the same.
-  const met = (l: ReturnType<typeof groundsOf>) => l.filter((w) => w.drivers > 1), old = met(groundsOf(h, from)), places = old.length ? old : week === weekOf(Date.now()) ? met(groundsOf(h)).slice(0, 1) : [], d = dice(`corner ${h.club.id} ${week}`), where = own ?? (places.length ? places[((week % places.length) + places.length) % places.length]! : null)
+  const places = placesIn(h, week), d = dice(`corner ${h.club.id} ${week}`), where = own ?? (places.length ? places[((week % places.length) + places.length) % places.length]! : null)
   if (!where || !h.r.track(where.track)) return null
   const t = await measured(h, where.track, where.vehicleClass)
   const passes = (k: number) => t.laps.map((p, i) => ({ id: p.id, who: p.author.id, at: p.createdAt, ms: t.ms[i]![2 * k + 1]!, level: t.level[i]![2 * k + 1]! }))
