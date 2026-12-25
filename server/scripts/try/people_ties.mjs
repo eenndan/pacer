@@ -12,7 +12,8 @@ await Promise.all(names.slice(1).map((n) => amy.ask('social/rival', n, false)))
 ok('muted is told to the one who mutes alone', (await amy.ask('social/mute', 'ties_cid')).muted && (await amy.ask('social/hidden')).muted[0].handle === 'ties_cid' && !(await u(cid, 'ties_amy')).muted && !(await cid.ask('social/hidden')).muted.length)
 await amy.ask('social/mute', 'ties_cid', false)
 
-const lap = (await nobody.ask('social/feed')).items[5], id = lap.id, said = await amy.ask('social/comment', id, `mine ${run}`), answer = await ben.ask('social/comment', id, `his ${run}`)
+// Not the newest, which others say things under meanwhile: comments are counted here.
+const id = 's43', lap = await nobody.ask('social/post', id), said = await amy.ask('social/comment', id, `mine ${run}`), answer = await ben.ask('social/comment', id, `his ${run}`)
 await Promise.all([ben.ask('social/likeComment', said.id), cid.ask('social/likeComment', said.id), ben.ask('social/follow', 'ties_amy'), ben.ask('social/rival', 'ties_amy')])
 ok('blocked', (await amy.ask('social/block', 'ties_ben')).blocked)
 const sees = async (who) => (await who.ask('social/comments', id)).map((c) => c.id)
