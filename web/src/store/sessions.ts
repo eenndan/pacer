@@ -9,14 +9,12 @@ import type { ChapterFile, Session } from '../contracts'
 import type { ChapterVideo } from '../demux/index'
 import { hasMph } from '../analysis/mph'
 import { U } from '../app/format'
-import { change, get, getAll, type Write } from './db'
+import { change, COUNT_KEY, get, getAll, write, type Write } from './db'
 
 export const MAX_RECENT = 20
 /** WEB-127: every recording's record stays, for the library; so many of the newest keep their computed Session too (a few
  *  MB each). One that lost it opens from its files. */
 const MAX_CACHED = 60
-/** localStorage mirror of the list's length: index.html reserves the list's rows before paint. */
-export const COUNT_KEY = 'pacer.recent'
 
 export interface ChapterRef {
   name: string
@@ -326,7 +324,10 @@ export async function storedLineMode(session: Session, chapters: ChapterFile[]):
 }
 
 /** SRV-35: after the switch of the steadier times, and once they are there: the kept Session has them. */
-export const saveSteadier = async (session: Session, chapters: ChapterFile[]): Promise<void> => void (await saveSet(session, chapters, (was) => ({ steadier: session.steadier ?? was.steadier })))
+export const saveSteadier = async (session: Session, chapters: ChapterFile[]): Promise<void> => {
+  const is = await saveSet(session, chapters, (was) => ({ steadier: session.steadier ?? was.steadier }))
+  if (is) await write([{ store: 'social', del: `~lib:${is.id}` }])   // SRV-40: its best lap as Compare has it (storeLaps.ts) is of before the drift was known
+}
 /** What a fresh scan of these files was last looked at by. */
 export async function storedSteadier(session: Session, chapters: ChapterFile[]): Promise<boolean> {
   const first = chapters[0]?.file

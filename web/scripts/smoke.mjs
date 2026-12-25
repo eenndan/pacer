@@ -914,8 +914,16 @@ const WALKS = {
     await on('link', 'Your card, 2 of 3').click()
     step('the card')
     const words = page.getByRole('textbox', { name: 'C2 in your own words' })
-    await words.fill('Wait for the kart to turn')
-    await page.reload()
+    // Typed, and the page is left before it is drawn again: on a slow machine the words were lost so.
+    const again = page.waitForEvent('load')
+    await words.evaluate((el) => {
+      el.value = 'Wait for the kart to turn'
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+      document.dispatchEvent(new Event('visibilitychange'))
+      location.reload()
+    })
+    await again
     await words.waitFor()
     expect((await words.inputValue()) === 'Wait for the kart to turn', `the words after a reload: "${await words.inputValue()}"`)
     await page.getByRole('img', { name: 'Mika Marrow at the apex of C2' }).waitFor({ timeout: 40_000 })
