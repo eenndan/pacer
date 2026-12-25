@@ -35,10 +35,12 @@ function Fact(props: { label: string; value: string; title: string; class?: stri
   return <div class={`fact ${props.class ?? ''}`} title={props.title}><span>{props.label}</span><b>{props.value}</b></div>
 }
 
+/** SRV-56: what is compared, posted and exported goes by the measured times: with others on the page the press puts those back first, and says so. */
+const byMeasured = async (): Promise<void> => { if (store.get().view) await (await import('./Steadier')).measured() }
 type Menu = 'share' | 'gear'
 const open = (what: Menu) => (e: MouseEvent): void => {
   const from = e.currentTarget as HTMLElement
-  void import('./Menus').then((m) => m.openMenu(what, from)).catch((x) => { console.error(x); store.set({ error: "A part of this page didn't load — reload it." }) })
+  void Promise.all([import('./Menus'), what === 'share' && byMeasured()]).then(([m]) => m).then((m) => m.openMenu(what, from)).catch((x) => { console.error(x); store.set({ error: "A part of this page didn't load — reload it." }) })
 }
 
 export function Head(props: { session: Session; exportSlot: VNode; heading: { current: HTMLHeadingElement | null } }) {
@@ -76,8 +78,8 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
         <Fact label="Usual lap" value={u.spreadS === null || u.fastestS === null ? '—' : about(gapTo(u.fastestS + u.spreadS, u.fastestS), est)} title={`Your middle clean lap against your best${u.sigmaS !== null && !est ? ` · σ ${seconds(u.sigmaS)}` : ''}`} />
       </div>
       <div class="head-acts">
-        {timed && !est ? <button type="button" class="act go" aria-label="Compare" aria-haspopup="dialog" aria-expanded={picker} data-cmd="Compare laps…" onMouseDown={(e) => e.preventDefault() /* Space goes on playing */} title="Put another lap beside this one (C: on and off)" onClick={() => setPanels({ picker: !picker })}><Icon n="compare" /><span>{pair ?? 'Compare'}</span></button> : null}
-        {timed && !est ? <button type="button" class="act" aria-label="Share" aria-haspopup="menu" onClick={open('share')}><Icon n="share" /><span>Share</span></button> : null}
+        {timed ? <button type="button" class="act go" aria-label="Compare" aria-haspopup="dialog" aria-expanded={picker} data-cmd="Compare laps…" onMouseDown={(e) => e.preventDefault() /* Space goes on playing */} title="Put another lap beside this one (C: on and off)" onClick={() => void byMeasured().then(() => setPanels({ picker: !picker }))}><Icon n="compare" /><span>{pair ?? 'Compare'}</span></button> : null}
+        {timed ? <button type="button" class="act" aria-label="Share" aria-haspopup="menu" onClick={open('share')}><Icon n="share" /><span>Share</span></button> : null}
         {/* No timed lap, nothing to export (WEB-41) */}
         <div class="strip-action">{timed && !est ? props.exportSlot : null}</div>
         <IconButton n="search" class="find" label="Find a command (⌘K)" keys="Meta+K" onClick={() => dispatchEvent(new Event('pacer:commands'))} />

@@ -11,6 +11,7 @@ import { wanderLevel } from '../analysis/wander'
 import type { Session } from '../contracts'
 import { filmId, halfOf, keepHalf, saveFilm, saveSteadier, storedFilm, storedSteadier } from '../store/sessions'
 import type { Begun, Way } from '../video/film'
+import { toast } from '../kit/toast'
 import { settle, unsettled } from './steadyNow'
 import { secs } from './asGood'
 import { about, lapTime } from './format'
@@ -42,6 +43,9 @@ function pick(s: Session, by: 'film' | 'steady' | null): Promise<boolean> {
   show(s)
   return save(s)
 }
+
+/** Share and Compare: by the measured times, whatever is on the page. */
+export function measured(): void { const s = store.get().session; if (s && store.get().view) { void pick(s, null); toast('By the measured times') } }
 
 // ---- the film being read
 interface Now { s: Session; id: string; way: Way | null; half: Begun | null; stop: (() => void) | null; failed?: string }
@@ -118,7 +122,7 @@ function Film({ session: s }: { session: Session }) {
       <div class="steadier">
         <button type="button" class="switch" role="switch" aria-checked={!!f.on} aria-describedby="film-why" onClick={() => pick(s, f.on ? null : 'film')}><span>Times from the film <small>Experiment</small></span><i /></button>
         <p id="film-why">{f.on
-          ? <>{is.filmed} of {n} laps timed from the film, good to about {FILM_S} s{rest ? <>; the {rest} marked GPS {rest > 1 ? 'are' : 'is'} not, as the film was not sure</> : null}{quick ? `. Lap ${quick.label ?? quick.n}, about ${about(lapTime(quick.timeS), quick.dp)}, may be your quickest` : ''}. Sectors, corners, gaps, comparing and sharing go by the measured times: switch this off for them.</>
+          ? <>{is.filmed} of {n} laps timed from the film, good to about {FILM_S} s{rest ? <>; the {rest} marked GPS {rest > 1 ? 'are' : 'is'} not, as the film was not sure</> : null}{quick ? `. Lap ${quick.label ?? quick.n}, about ${about(lapTime(quick.timeS), quick.dp)}, may be your quickest` : ''}. Sectors, corners and gaps go by the measured times: switch this off for them. So do Share and Compare, which switch it off themselves.</>
           : <>Read off the picture at the start line, for {is.filmed} of {n} laps.</>}</p>
       </div>
     )
@@ -171,7 +175,7 @@ function Drift({ session: s }: { session: Session }) {
     <div class="steadier">
       <button type="button" class="switch" role="switch" aria-checked={on} aria-describedby="steadier-why" onClick={() => pick(s, on ? null : 'steady')}><span>Steadier times</span><i /></button>
       <p id="steadier-why">{on
-        ? <>Estimated without the drift of GPS, good to about {is.withinS.toFixed(is.view.estimate)} s{found.size ? `; ${found.size} ${found.size > 1 ? 'laps' : 'lap'} GPS had missed ${found.size > 1 ? 'are' : 'is'} found, less surely` : ''}{quick ? `. Lap ${quick.label ?? quick.n}, about ${about(lapTime(quick.timeS), is.view.estimate)}, may be your quickest` : ''}. Sectors, corners, gaps, comparing and sharing go by the measured times: switch this off for them.</>
+        ? <>Estimated without the drift of GPS, good to about {is.withinS.toFixed(is.view.estimate)} s{found.size ? `; ${found.size} ${found.size > 1 ? 'laps' : 'lap'} GPS had missed ${found.size > 1 ? 'are' : 'is'} found, less surely` : ''}{quick ? `. Lap ${quick.label ?? quick.n}, about ${about(lapTime(quick.timeS), is.view.estimate)}, may be your quickest` : ''}. Sectors, corners and gaps go by the measured times: switch this off for them. So do Share and Compare, which switch it off themselves.</>
         : <>GPS drifted here and cannot tell laps under {secs(wanderLevel(s))} s apart. This estimates the times without the drift{found.size ? ` and finds ${found.size} ${found.size > 1 ? 'laps' : 'lap'} it missed` : ''}.</>}</p>
     </div>
   )

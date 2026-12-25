@@ -102,6 +102,7 @@ function denser(places: readonly number[], total: number): number[] {
 /** How far to the side a lap may pass a place and still be matched there. A kart track is 8 to 12 m wide: at the analysis app's 3 m, the laps of a real
  *  recording had no match through two hairpins on end wherever one was driven wide, and the gap there was read up to 0.8 s off (WEB-262). */
 const REACH_M = 10
+const ENDS = 5   // places, some 100 m of road
 const GATE_M = 10, SEARCH = 0.05   // the line's direction at a gate is taken over so much to either side; how far along the lap it is looked for, of the lap
 /** Where the lap crosses the gates that stand across the line at `places`, in its own metres; NaN: nowhere near. One gate is one place on the
  *  track for every lap, whatever line it drives; the nearest point of a lap to a point of the line is square to that lap instead. */
@@ -131,7 +132,11 @@ export function matchTo(line: Trace, lap: Trace, edges: readonly number[], more?
   if (!shift) return null
   const at = crossings(places, line, lap, shift), a = [0], b = [0], fits = (p: number, q: number) => q >= SLOPE_MIN * p && q <= SLOPE_MAX * p
   if (at.filter(Number.isFinite).length < MATCHED * places.length) return null
-  places.forEach((p, i) => { if (fits(p - a[a.length - 1]!, at[i]! - b[b.length - 1]!) && p > a[a.length - 1]! && fits(total - p, end - at[i]!)) { a.push(p); b.push(at[i]!) } })
+  // SRV-59: two recordings may have been timed at lines some metres apart. Against so little road as lies between the line and a first corner that looked like
+  // a slip of the GPS, the place was left out, and the corner was told as the time between the two lines. What the first and the last places agree on is that.
+  const aside = (v: number[]) => { const s = v.filter(Number.isFinite).sort((x, y) => x - y); return s[s.length >> 1] ?? 0 }, lead = aside(places.slice(0, ENDS).map((p, i) => at[i]! - p)), left = aside(places.slice(-ENDS).map((p, i) => end - at.slice(-ENDS)[i]! - (total - p)))
+  const start = (p: number, q: number) => a.length === 1 && q > 0 && fits(p, q - lead), finish = (p: number, q: number) => end - q > 0 && fits(total - p, end - q - left)
+  places.forEach((p, i) => { const q = at[i]!, k = a.length - 1; if (p > a[k]! && (fits(p - a[k]!, q - b[k]!) || start(p, q)) && (fits(total - p, end - q) || finish(p, q))) { a.push(p); b.push(q) } })
   if (more && a.length > 1) more.put(crossings(more.at, line, lap, shift))
   return a.length === 1 ? null : [Float64Array.of(...a, total), Float64Array.of(...b, end)]
 }
