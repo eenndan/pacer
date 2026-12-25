@@ -13,7 +13,7 @@ import { type CornerCard, LEVEL_MS, partLevel } from './types'
 import './CornerCards.css'
 
 /** Hundredths with their sign; none on nothing. */
-export const signed = (ms: number): string => { const v = Math.abs(ms / 1000).toFixed(2); return v === '0.00' ? v : `${ms < 0 ? '−' : '+'}${v}` }
+export const signed = (ms: number): string => { const v = (Math.round(Math.abs(ms) / 10) / 100).toFixed(2); return v === '0.00' ? v : `${ms < 0 ? '−' : '+'}${v}` }
 /** The table of a corner, a column a lap: in the order it is driven. What differs from the reference by more than GPS can tell stands beside it. */
 export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
   const { st, c, full } = props, answer = useStudio(st, (s) => s.answer)!, slots = useStudio(st, (s) => s.slots), part = answer.parts[c.part]!, at = slots.map((_, i) => speedsAt(answer, c, i))
