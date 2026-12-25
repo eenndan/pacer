@@ -1,5 +1,7 @@
 // Lists of laps and finding: Home, search, Explore, the shelf, likes.
 import { CONDITIONS, VEHICLE_CLASSES, type FeedPage, type FeedQuery, type LapPost } from '../../../web/src/social/contracts'
+import { explore } from './feeds/explore'
+import { offs, paces } from './feeds/pace'
 import type { SocialPart } from './table'
 import { cursorIn, cursorOf, lost, need, no, type Ctx } from '../ctx'
 import { laps, lapPage } from '../dress'
@@ -8,11 +10,11 @@ import { limit } from '../limit'
 import { tell } from '../live'
 import { say, unsay } from '../news'
 import { idAt, profilesOf } from '../profile'
-import { ranksFor, seesLap, unblocked, unmuted } from '../see'
+import { away, seesLap, unblocked, unmuted } from '../see'
 import { and, sql, Sql } from '../sql'
 import { seesTrack, trackPagesOf } from '../tracks'
 
-const SIZE = 8, NO_RECORD = 1e9, FOUND_MAX = 100
+const SIZE = 8, FOUND_MAX = 100
 const col = (s: string): Sql => new Sql(s, [])
 type Place = { id: string; created_at: number }
 
@@ -48,21 +50,6 @@ async function feed(c: Ctx, cursor: string | null | undefined, asked: unknown): 
 }
 const paged = <R>(rows: readonly R[], size: number, items: LapPost[], at: (r: R) => (string | number)[]): FeedPage => ({ items, next: rows.length > size ? cursorOf(...at(rows[size - 1]!)) : null })
 
-/** Every class at every track with its record's time (null: none that ranks): a row of an index each. */
-const classes = (c: Ctx, track?: string, cls?: string): Sql => sql`SELECT t.id AS track_id, k.value AS cls, (SELECT e.lap_time_s FROM laps e WHERE e.track_id = t.id AND e.vehicle_class = k.value AND ${ranksFor(c, 'e')} ORDER BY e.lap_time_s LIMIT 1) AS best
-  FROM tracks t CROSS JOIN json_each(${JSON.stringify(cls ? [cls] : VEHICLE_CLASSES)}) k ${track === undefined ? sql`` : sql`WHERE t.id = ${track}`}`
-type Paced = Place & { off: number }
-/** Laps by how near the record they are: within a class that is the order of their times, so the first few of each are enough. Those of a class without a record come last, the newest first. */
-async function paces(c: Ctx, on: Sql, at: (string | number)[] | null, n: number, track?: string, cls?: string): Promise<Paced[]> {
-  const out: Paced[] = [], [off, day, id] = at ?? []
-  const some = async (which: Sql, ratio: Sql, near: Sql, order: Sql) => out.push(...await c.all<Paced>(sql`WITH g AS MATERIALIZED (${classes(c, track, cls)}) SELECT l.id, l.created_at, ${ratio} AS off FROM g CROSS JOIN laps l ON l.id IN (SELECT l.id FROM laps l WHERE l.track_id = g.track_id AND l.vehicle_class = g.cls AND ${on}
-    ${at ? sql`AND ${near} AND (${ratio} > ${off} OR (${ratio} = ${off} AND (l.created_at < ${day} OR (l.created_at = ${day} AND l.id < ${id}))))` : sql``} ORDER BY ${order} l.created_at DESC, l.id DESC LIMIT ${n - out.length}) WHERE ${which} ORDER BY off, l.created_at DESC, l.id DESC LIMIT ${n - out.length}`))
-  if (off !== NO_RECORD) await some(sql`g.best IS NOT NULL`, sql`l.lap_time_s / g.best`, sql`l.lap_time_s >= g.best * ${typeof off === 'number' ? off * (1 - 1e-9) : 0}`, sql`l.lap_time_s,`)
-  if (out.length < n) await some(sql`g.best IS NULL`, sql`${NO_RECORD} + 0`, sql`1`, sql``)
-  return out
-}
-/** With `offRecord`, but where the class has no record. */
-const offs = async (c: Ctx, rows: readonly Paced[]): Promise<LapPost[]> => { const off = new Map(rows.map((r) => [r.id, r.off])); return (await laps(c, rows.map((r) => r.id))).map((p) => { const o = off.get(p.id)!; return o === NO_RECORD ? p : { ...p, offRecord: Math.round((o - 1) * 1e6) / 1e6 } }) }
 async function byPace(c: Ctx, cursor: string | null | undefined, q: FeedQuery, on: Sql): Promise<FeedPage> {
   const at = cursorIn(cursor, 3), rows = await paces(c, on, at, SIZE + 1, q.trackId, q.vehicleClass)
   return paged(rows, SIZE, await offs(c, rows.slice(0, SIZE)), (r) => [r.off, r.created_at, r.id])
@@ -123,10 +110,11 @@ export const social = {
   /** A hundred of each at most: an empty text has everybody, by name. */
   search: async (c, text) => {
     if (typeof text !== 'string' || text.length > 200) throw no('Look for something shorter.')
-    const ids = await find(c, 'user', text, sql`EXISTS (SELECT 1 FROM users u WHERE u.id = x.id AND u.banned_at IS NULL) AND ${unblocked(c, col('x.id'))}`, FOUND_MAX), who = await profilesOf(c, ids)
+    const ids = await find(c, 'user', text, sql`x.id NOT IN ${away(c)}`, FOUND_MAX), who = await profilesOf(c, ids)
     const there = await trackPagesOf(c, await find(c, 'track', text, sql`EXISTS (SELECT 1 FROM tracks t WHERE t.id = x.id AND ${seesTrack(c)})`, FOUND_MAX))
     return { drivers: ids.flatMap((id) => who.get(id) ?? []), tracks: there }
   },
+  explore,
 } satisfies SocialPart
 
 /** What falls due with time (cron.ts). */

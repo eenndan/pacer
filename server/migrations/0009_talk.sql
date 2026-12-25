@@ -1,6 +1,6 @@
 -- SRV-9: messages, stories, duels.
 CREATE INDEX messages_gone ON messages(gone_at) WHERE gone_at IS NOT NULL AND (text <> '' OR attach IS NOT NULL);
-CREATE INDEX IF NOT EXISTS highlights_when ON highlights(by_id, at);
+CREATE INDEX highlights_by_at ON highlights(by_id, at);
 CREATE INDEX duels_new ON duels(asked_at DESC);
 CREATE INDEX duels_due ON duels(ends_at) WHERE result IS NULL AND yes = 1;
 -- Corners one lap has over another. The telemetry of a lap never changes, so it is counted once.
