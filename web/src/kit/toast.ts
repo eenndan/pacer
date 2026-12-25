@@ -16,11 +16,12 @@ function seat(): void {
 /** Where it hides no time (WEB-332): on a phone over the navigation, which is there again in a moment; elsewhere, and on a sheet, the first of its foot,
  *  its right and its top with no figure under it. */
 function place(): void {
-  const over = top(), dock = innerWidth < 768 && !over && document.querySelector('.dock')?.clientHeight
+  // An open conversation has its field where a phone's navigation was.
+  const over = top(), dock = innerWidth < 768 && !over && !document.querySelector('.ms-say') && document.querySelector('.dock')?.clientHeight
   for (const at of dock ? ['dock'] : ['', 'right', 'top']) {
     box!.dataset.at = at
     const b = box!.lastElementChild!.getBoundingClientRect()
-    if (![...(over ?? document).querySelectorAll('.k-time, .k-delta, .tnum')].some((e) => { const r = e.getBoundingClientRect(); return r.width && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left })) return
+    if (![...(over ?? document).querySelectorAll('.k-time, .k-delta, .tnum, .ms-say')].some((e) => { const r = e.getBoundingClientRect(); return r.width && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left })) return
   }
 }
 export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number } = {}): () => void {
