@@ -5,9 +5,9 @@ import { levelFor } from '../../../web/src/compare/level'
 import { type Ctx, cursorIn, cursorOf, need, no } from '../ctx'
 import { peopleOf } from '../dress'
 import { tell } from '../live'
-import type { NewsData } from '../news'
 import { open, seesLap, unblocked, unmuted } from '../see'
 import { and, list, sql, Sql } from '../sql'
+import * as groups from './groups'
 import { type NoticeData, noticeOf } from './people/reports'
 import type { SocialPart } from './table'
 
@@ -22,6 +22,10 @@ const of = (s: string): Sql => new Sql(s, [])
 /** Theirs to hear of: by nobody blocked or shut out; by a muted one only what they did with the reader's own (as the page has it: likes, comments, records). */
 const heard = (c: Ctx): Sql => and(sql`n.user_id = ${c.who}`, sql`(n.who_id IS NULL OR n.who_id = ${c.who} OR (${unblocked(c, of('n.who_id'))} AND (n.kind IN ('like', 'comment', 'follow', 'beaten', 'duel-ended') OR ${unmuted(c, of('n.who_id'))})))`)
 
+/** Where the reader stands in these challenges now (SRV-7, domains/groups.ts); one that is not theirs to hear of is not there. */
+type Standings = Map<string, { title: string; rank: number; of: number }>
+const standingsIn = async (c: Ctx, ids: string[]): Promise<Standings> => (ids.length ? await (groups as { standingsIn?: (c: Ctx, ids: string[]) => Promise<Standings> }).standingsIn?.(c, ids) : undefined) ?? new Map()
+
 async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
   const all = rows.map((r) => ({ r, d: JSON.parse(r.data) as Data })), ids = (k: keyof Data): string[] => [...new Set(all.flatMap(({ d }) => (typeof d[k] === 'string' ? d[k] as string : [])))]
   /** Nothing is asked where nothing is named. */
@@ -35,7 +39,7 @@ async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
     some<{ id: string; answered: number }>(ids('duel'), (l) => sql`SELECT id, (yes IS NOT NULL OR ends_at <= ${c.now}) AS answered FROM duels WHERE id IN ${l} AND (from_id = ${c.who} OR to_id = ${c.who})`),
     some<{ id: string; ask: string }>(ids('ask'), (l) => sql`SELECT x.id, x.ask FROM review_asks x JOIN laps l ON l.id = x.lap_id WHERE x.id IN ${l} AND ${seesLap(c)}`),
     some<{ id: string; summary: string }>(ids('review'), (l) => sql`SELECT id, summary FROM reviews WHERE id IN ${l} AND gone_at IS NULL`),
-    standings(c, ids('challenge')),
+    standingsIn(c, ids('challenge')),
   ])
   const lap = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, trackName: l.t, vehicleClass: l.k as VehicleClass, lapTimeS: l.s } }
   const by = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, lapTimeS: l.s } }

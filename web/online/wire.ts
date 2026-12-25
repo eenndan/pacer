@@ -1,5 +1,6 @@
 // The page's way to the server (SRV-1): its own origin and no other; there is no address here to set. Only `node online/build.mjs` puts this into an app.
 import { SocialError, type SocialErrorCode } from '../src/social/contracts'
+import { setWho } from './who'
 
 /** Bytes go up first, by themselves, and are then named in the question. */
 async function ahead(b: Blob): Promise<{ $blob: string }> {
@@ -26,6 +27,10 @@ export async function ask<T>(path: string, args: readonly unknown[] = []): Promi
   const body = JSON.stringify(Object.fromEntries((await Promise.all(args.map(packed))).flatMap((v, i) => (v === undefined ? [] : [[i, v]]))))
   const a = await fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json' } }).then((r) => r.json() as Promise<Answer>, () => null)
   const v = told(a) as T
+  if (path === 'social/me') setWho((v as { id: string } | null)?.id ?? '')
+  else if (path === 'more/account/state') setWho((v as { me: { id: string } | null }).me?.id ?? '')
+  else if (path === 'more/circle/reader') setWho((v as { me: { id: string } | null }).me?.id ?? '')
+  else if (path === 'social/signOut') setWho('')
   for (const f of asked) f(path)
   return v
 }

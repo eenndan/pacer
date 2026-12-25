@@ -1,8 +1,11 @@
 // What the pages work with themselves (web/online/reader.ts): the reader, whom they know, and laps by the question a page has. Never everything there is: each
 // answer has an end. Whom the reader blocked is told to them; that somebody blocked the reader is told to nobody, those people are only not there.
 import { CONDITIONS, VEHICLE_CLASSES, type Privacy, type Track, type User } from '../../../web/src/social/contracts'
-import { type Ctx, no } from '../ctx'
+import { type Ctx, cursorIn, cursorOf, need, no } from '../ctx'
 import { type TrackRow, lapsBy, peopleOf, personAt, trackOf } from '../dress'
+import { BATCH, PERSON_MOST, RECORDS_MOST, RECORD_MOST, isKept, type KeptRecord } from '../keeps'
+import { limit } from '../limit'
+import { tell } from '../live'
 import { ranks, seesLap, unblocked, unmuted } from '../see'
 import { and, list, sql, Sql } from '../sql'
 import type { Table } from './table'
@@ -80,14 +83,57 @@ async function badges(c: Ctx, handle: unknown) {
   return { regularAt: at.map((x) => x.t), noted: noted?.n ?? 0, tried: tried.map((t) => ({ lap: t.lap, at: t.at, corners: JSON.parse(t.corners) as unknown })) }
 }
 
+// ---- the page's own records, on every device ----------------------------------------------------------------------
+
+/** Those that came at or after a place in time, oldest first; `next` while there are more, then `from`: where to ask on from later. A little is told twice, for
+ *  two that come at once may be written in the other order; the page takes the later of two all the same. */
+async function since(c: Ctx, cursor: unknown): Promise<{ records: KeptRecord[]; next: string | null; from: string | null }> {
+  const { id } = need(c)
+  if (cursor !== undefined && cursor !== null && typeof cursor !== 'string') throw no('That page is not there.')
+  const at = cursorIn(cursor as string | null, 3) ?? [0, '', '']
+  // By size: a page of them fits in an answer however long they are.
+  const rows = await c.all<{ c: string; id: string; v: string | null; at: number; got_at: number }>(sql`SELECT * FROM (SELECT c, id, v, at, got_at, SUM(COALESCE(LENGTH(v), 0) + 100) OVER (ORDER BY got_at, c, id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS had FROM
+    (SELECT * FROM kept WHERE user_id = ${id} AND (got_at, c, id) > (${at[0]}, ${at[1]}, ${at[2]}) ORDER BY got_at, c, id LIMIT 201)) WHERE COALESCE(had, 0) < 1500000 LIMIT 201`)
+  const on = rows.slice(0, 200), last = on.at(-1), left = !!last && !!(await c.one(sql`SELECT 1 FROM kept WHERE user_id = ${id} AND (got_at, c, id) > (${last.got_at}, ${last.c}, ${last.id}) LIMIT 1`))
+  return { records: on.map((r) => ({ c: r.c, id: r.id, v: r.v === null ? null : JSON.parse(r.v) as unknown, at: r.at })), next: left ? cursorOf(last!.got_at, last!.c, last!.id) : null, from: left ? null : cursorOf(c.now - 10_000, '', '') }
+}
+
+/** The later of two wins, by when it was written; a clock that runs ahead is held to now. All of them, or none when there is no room. */
+async function put(c: Ctx, all: unknown): Promise<void> {
+  const { id } = need(c)
+  if (!Array.isArray(all) || all.length > BATCH) throw no('That could not be read.')
+  if (!all.length) return
+  await limit(c, 'kept', 240, 6e4)
+  const rows = new Map<string, { c: string; id: string; v: string | null; at: number }>()
+  for (const r of all as (Partial<KeptRecord> | null)[]) {
+    if (!r || typeof r !== 'object' || typeof r.c !== 'string' || !isKept(r.c) || typeof r.id !== 'string' || !r.id || r.id.length > 400 || typeof r.at !== 'number' || !Number.isFinite(r.at) || r.at < 0) throw no('That is no record.')
+    const gone = r.v === null || r.v === undefined
+    if (!gone && (typeof r.v !== 'object' || (r.v as { id?: unknown }).id !== r.id)) throw no('That is no record.')
+    const v = gone ? null : JSON.stringify(r.v), key = `${r.c} ${r.id}`, was = rows.get(key)
+    if (v !== null && size(v) > RECORD_MOST) throw no('That is too large to be kept.')
+    if (!was || was.at < r.at) rows.set(key, { c: r.c, id: r.id, v, at: Math.min(Math.round(r.at), c.now) })
+  }
+  const asked = JSON.stringify([...rows.values()])
+  if (size(asked) > 1_900_000) throw no('That is too much at once.')
+  const bytes = [...rows.values()].reduce((n, r) => n + (r.v === null ? 0 : size(r.v)), 0), them = sql`(SELECT value ->> 'c' AS c, value ->> 'id' AS id, value ->> 'v' AS v, value ->> 'at' AS at FROM json_each(${asked}))`
+  const room = sql`(SELECT COALESCE(SUM(LENGTH(CAST(k.v AS BLOB))), 0) <= ${PERSON_MOST - bytes} AND COUNT(*) <= ${RECORDS_MOST - rows.size} FROM kept k WHERE k.user_id = ${id} AND NOT EXISTS (SELECT 1 FROM ${them} t WHERE t.c = k.c AND t.id = k.id))`
+  const n = await c.run(sql`INSERT INTO kept (user_id, c, id, v, at, got_at) SELECT ${id}, x.c, x.id, x.v, x.at, ${c.now} FROM ${them} x WHERE ${bytes ? room : sql`1`} ON CONFLICT (user_id, c, id) DO UPDATE SET v = excluded.v, at = excluded.at, got_at = excluded.got_at WHERE excluded.at > kept.at`)
+  if (n) tell(c, [id], { names: ['kept'] })
+  else if (bytes && !(await c.one<{ is: number }>(sql`SELECT ${room} AS "is"`))?.is) throw no('There is no more room for your notes here.')
+}
+const size = (s: string): number => new TextEncoder().encode(s).length
+
 export const more = {
   circle: {
     reader, lapsAt, badges,
     /** Laps by id, whole; what is not there or not theirs is left out. */
     lapsOf: async (c, ids: unknown) => [...(await lapsBy(c, idsIn(ids, IDS))).values()],
   },
-  kept: {},
+  kept: { since, put },
 } satisfies Record<string, Table>
 
 /** What falls due with time (cron.ts). */
-export const due: ((c: Ctx) => Promise<unknown>)[] = []
+export const due: ((c: Ctx) => Promise<unknown>)[] = [
+  // Whoever was away for longer than this brings back what was taken away meanwhile.
+  (c) => c.run(sql`DELETE FROM kept WHERE v IS NULL AND got_at < ${c.now - 365 * 864e5}`),
+]
