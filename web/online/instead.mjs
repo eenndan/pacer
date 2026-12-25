@@ -130,6 +130,14 @@ export const WORDS = [
   ['social/openHero.tsx', '</Duo>\n  ) : null', '</Duo>\n  ) : <Road />'],
   ['social/openHero.tsx', '<span class="k-chip tag oh-tag">Sample</span>', ''],
   ['social/openHero.tsx', "import './openHero.css'", "import './openHero.css'\nimport { Road } from '../../online/first'"],
+  // ---- the line was away: what did not load comes by itself once it is back
+  ['social/ui.tsx', '  const box = useRef<HTMLParagraphElement>(null)\n  // In place of', '  const box = useRef<HTMLParagraphElement>(null)\n  useBack(props.retry)\n  // In place of'],
+  ['social/ui.tsx', "import { fractionOf,", "import { useBack } from '../../online/offline'\nimport { fractionOf,"],
+  ['kit/controls.tsx', '  const { action: a } = props\n', "  const { action: a } = props\n  useBack(a?.label === 'Try again' && a.onClick ? () => a.onClick!(new MouseEvent('click')) : undefined)\n"],
+  ['kit/controls.tsx', "import { Icon", "import { useBack } from '../../online/offline'\nimport { Icon"],
+  // Nor over what is being typed: an open conversation has its field where the navigation was.
+  ['kit/toast.ts', ".querySelectorAll('.k-time, .k-delta, .tnum')", ".querySelectorAll('.k-time, .k-delta, .tnum, .ms-say')"],
+  ['kit/toast.ts', "!over && document.querySelector('.dock')?.clientHeight", "!over && !document.querySelector('.ms-say') && document.querySelector('.dock')?.clientHeight"],
   // ---- a video on its way up (send.ts)
   ['social/ui.tsx', 'isMaking(post.id)) void look() }, 3000)', 'isMaking(post.id)) void look() }, 10_000)'],
   ['social/ui.tsx', "import { fractionOf, isMaking, onClip } from './clipState'", "import { fractionOf, isMaking, onClip } from './clipState'\nimport { sayOf } from '../../online/sends'"],
