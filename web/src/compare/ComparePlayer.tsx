@@ -667,7 +667,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const numbers = props.numbers ?? [1, 2]
   const chip = (i: 0 | 1, s: PlayerSide, ref: MutableRef<HTMLDivElement | null>) => (
     <div ref={ref} class="cmp-chip">
-      <b><i aria-hidden="true">{numbers[i]}</i>{s.name}</b>
+      <b><i aria-hidden="true">{numbers[i]}</i><span>{s.name}</span></b>
       <span class="now" />
       {s.speed ? <span class="cmp-v"><span class="v" /> {U.speed}</span> : null}
       {quicker === i ? <span class="cmp-won"><Ico is="check" />{Math.abs(through).toFixed(3)} s<em>quicker {props.part ? `${/ to /.test(props.part.name) ? '' : 'in '}${props.part.name}` : 'here'}</em></span> : null}

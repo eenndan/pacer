@@ -13,6 +13,7 @@ const CHECKS = {
   analysis: ['node', 'src/analysis/check.mjs'],
   social: ['node', 'src/social/check.mjs'],
   compare: [tsx, 'src/compare/check.ts'],
+  names: [tsx, 'src/compare/names_check.ts'],
   truth: [tsx, 'src/compare/part_check.ts'],
   inside: [tsx, 'src/compare/inside_check.ts'],
   road: [tsx, 'src/compare/roadCheck.ts'],

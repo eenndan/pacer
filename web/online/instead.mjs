@@ -18,6 +18,9 @@ export const WORDS = [
   ['app/Sectors.tsx', 'import scanWorkerUrl from', "import { home } from '../../online/home'\nimport scanWorkerUrl from"],
   // The laps are not in this store, so none is missed there: with that question nothing was ever noted, and a clip that broke off could not be made again (SRV-31).
   ['social/mine.ts', '(post?: unknown) => (post ? [{', '() => (postId ? [{'],
+  // Nor does the library find them there: it asks the server (SRV-36).
+  ['social/libraryWork.ts', "gets<{ post: Pick<LapPost, 'session'> }>('social', some.map((f) => `post:${f.id.slice(5)}`))", 'mineThere(some.map((f) => f.id.slice(5)))'],
+  ['social/libraryWork.ts', "import { shapeOf } from './layouts'", "import { shapeOf } from './layouts'\nimport { mineThere } from '../../online/mineThere'"],
   // ---- what goes where
   ['social/ShareSheet.tsx', "import './shareSheet.css'", "import './shareSheet.css'\nimport { Goes } from '../../online/Goes'"],
   ['social/ShareSheet.tsx', '<div class="mk-body">{body}</div>', "<div class=\"mk-body\">{body}{panel ? null : <Goes video={film && v.video} picture={cover === 'picture'} whole={whole} busy={busy} last={step === 2} />}</div>"],

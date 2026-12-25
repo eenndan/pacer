@@ -81,3 +81,8 @@
   .db-find { max-width: none; margin-top: 20px; } .db-laps { overflow-x: auto; } .db-laps em { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .debrief, .debrief * { animation: none !important; transition: none !important; } }
+/* SRV-36: the laps stay in sight at the foot however much there is to say over them (all notes, the focus and a film are more than 900 px); what is under them is scrolled to. */
+@media (min-width: 768px) and (min-height: 600px) {
+  .debrief { scroll-padding-bottom: 140px; }
+  .db-laps { position: sticky; bottom: 0; z-index: 2; padding-top: 24px; height: 148px; margin-top: -16px; background: linear-gradient(#0b0b0d00, #0b0b0df2 22px); pointer-events: none; } .db-laps li { pointer-events: auto; }
+}
