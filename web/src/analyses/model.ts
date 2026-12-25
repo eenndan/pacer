@@ -38,7 +38,8 @@ const speeds = (what: Fact['what'], lap: number, ref: number, told: number): Fac
   const d = Number(kmh(lap)) - Number(kmh(ref))
   return { what, lap: kmh(lap), ref: kmh(ref), says: told && d ? `${Math.abs(d)} ${U.speed} ${d < 0 ? 'slower' : 'quicker'}` : 'level', tone: tone(-told, !told || !d) }
 }
-const seconds = (ms: number) => (ms / 1000).toFixed(2)
+/** Rounded as the comparison's sentences are (say.ts): 345 ms is 0.35 in both, which `toFixed` alone makes 0.34 (WEB-306). */
+const seconds = (ms: number) => (Math.round(ms / 10) / 100).toFixed(2)
 const time = (lapMs: number, refMs: number, under: number): Fact => { const d = lapMs - refMs, level = Math.abs(d) < under; return { what: 'Time', lap: seconds(lapMs), ref: seconds(refMs), says: level ? 'level' : `${d > 0 ? '+' : '−'}${seconds(Math.abs(d))} s`, tone: tone(d, level) } }
 export function cornerFacts(cmp: CompareAnswer, c: CornerCard): Fact[] {
   const d = differsAt(cmp, c, LAP, REF), a = c.laps[LAP]!, b = c.laps[REF]!, p = cmp.parts[c.part]!, out = [time(p.ms[LAP]!, p.ms[REF]!, partLevel(p, LAP, REF))]
@@ -56,7 +57,7 @@ export function factsAt(cmp: CompareAnswer, n: Placed): Fact[] {
   return [time(through(ta.t), through(tb.t), stretchLevel(cmp, [from!, to!], LAP, REF)), speeds('Speed', va, vb, Math.abs(va - vb) >= 0.5 ? va - vb : 0)]
 }
 
-const s2 = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(2)} s`
+const s2 = (ms: number) => `${seconds(Math.abs(ms))} s`
 /** What a comparison is called until its author says otherwise. */
 export function titleOf(cmp: CompareAnswer, track: string): string {
   const top = lossesOf(cmp, LAP, REF).lose.filter((r) => r.corner).slice(0, 2), gap = cmp.parts.reduce((s, _, k) => s + lossAt(cmp, k, LAP, REF), 0)

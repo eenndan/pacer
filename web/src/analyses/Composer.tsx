@@ -28,6 +28,7 @@ import { NoRoom, draftOf, dropDraft, keepDraft as putBack, mute, soundOf, type D
 import type { Talk } from '../talk/clock'
 import './composer.css'
 
+const asked = () => import('../friends/Asked')
 const talkBox = () => import('../talk/Kept')
 
 const TEXT_MAX = 280, TITLE_MAX = 80
@@ -130,6 +131,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
         <h1 class="k-title">{edit ? 'Edit analysis' : answers ? 'Answer with your lap' : 'New analysis'}</h1>
         <Segmented label="Show" options={[{ value: 'edit', label: 'Edit', icon: 'pencil-simple' }, { value: 'preview', label: 'Preview', icon: 'eye' }]} value={preview ? 'preview' : 'edit'} onChange={(v) => { setTool(null); setPreview(v === 'preview') }} />
       </header>
+      {filed ? <Later load={asked} with={{ laps: [b, a] }} quiet /> : null}
       <div class="an-cols">
         <div class="an-left">
           {preview ? <Story pair={pair} notes={d.notes} /> : (
@@ -160,7 +162,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
                   {n.drawing ? <Chip icon="pencil-simple" label="Remove the drawing on the video" onClick={() => put(d.notes.map((x) => (x.id === n.id ? { ...x, drawing: undefined } : x)), n.id)}>Drawing <Icon name="x" size={14} /></Chip> : null}
                   <button type="button" class="k-icon-btn" aria-label={`Remove note ${i + 1}`} onClick={() => { const gone = d.notes; put(d.notes.filter((x) => x.id !== n.id)); pick(Math.max(0, i - 1)); toast('Note removed', { action: { label: 'Undo', run: () => change({ notes: gone }) } }) }}><Icon name="trash" size={20} /></button>
                 </div>
-                <Facts cmp={cmp} note={n} name={a.author.name} />
+                <Facts cmp={cmp} note={n} laps={[b, a]} />
                 {answers?.notes.find((o) => o.atM === n.atM)?.text ? <p class="an-quote"><b>{answers.author.name}</b> {answers.notes.find((o) => o.atM === n.atM)!.text}</p> : null}
                 <textarea rows={2} maxLength={TEXT_MAX} value={n.text} aria-label={`Note ${i + 1}, ${placeName(cmp, n)}`} placeholder={answers ? 'And on your lap?' : 'What do you see here?'} onInput={(e) => { const { value } = e.currentTarget; change({ notes: d.notes.map((x) => (x.id === n.id ? { ...x, text: value } : x)) }) }} />
               </li>

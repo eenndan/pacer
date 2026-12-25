@@ -3,7 +3,7 @@
 import { todayCorners } from '../analysis/focus'
 import type { Lap, Session } from '../contracts'
 import { store as app } from '../app/store'
-import type { Track } from '../social/contracts'
+import type { LapTelemetry, Track } from '../social/contracts'
 import { telemetryOfLap } from '../social/fromSession'
 import { atFraction } from '../social/maths'
 import { lapOf } from '../social/mine'
@@ -28,6 +28,12 @@ export async function sourceFor(x: Slot): Promise<Source | null> {
 export function cornerIn(s: Session, on: Aligned, c: CornerCard): number | null {
   const at = atFraction(on.warp, c.apex), all = todayCorners(s) ?? [], k = all.findIndex(([a, b, way]) => way > 0 === c.left && at >= a - 0.01 && at <= b + 0.01)
   return k < 0 ? null : s.corners!.list[k]!.n
+}
+
+/** The other clean laps of its recording, each in the clothes of this one (passes.ts). */
+export async function cleanLaps(x: Slot): Promise<{ post: Slot['post']; tele: LapTelemetry }[]> {
+  const from = await sourceFor(x)
+  return (from?.s.laps ?? []).filter((l) => l.clean && l.n !== from!.lap.n).sort((a, b) => a.timeS - b.timeS).slice(0, MOST).flatMap((l) => { const tele = telemetryOfLap(from!.s, l); return tele ? [{ post: { ...x.post, id: `${x.key}/${l.n}`, lapTimeS: l.timeS }, tele }] : [] })
 }
 
 export interface Pass { n: number; ms: number }

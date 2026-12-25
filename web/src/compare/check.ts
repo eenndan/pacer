@@ -16,7 +16,7 @@ import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
 import { restOf, runsOf, widestThird } from './spread'
 import { driveOf } from './drive'
 import { type DriveLook, followIn, frameIn, seenAt, toBox, whereIs } from './driveDraw'
-import { byMin, passIn, sameCorners, spreadOf, tally } from './habit'
+import { byMin, passIn, sameCorners, spreadOf, tally, unusual } from './habit'
 import { decidedIn, raceAt, raceLength } from './race'
 import { fracAt, xOf } from './axis'
 import { ownBrake } from './ownBrake'
@@ -196,7 +196,7 @@ const ranks = lossesOf(typed([none, [0, 300, 200, 180, 90, 110, -200]], [[], [{ 
 eq('ranks', ranks.lose.map((l) => [l.name, l.rank, l.reason]), [['C1', 1, '7 km/h slower on exit'], ['way 1', 2, ''], ['C2', 2, ''], ['C3', 2, ''], ['way 2', 5, '']])
 eq('the other groups', [ranks.level.map((l) => l.name), ranks.gain.map((l) => [l.name, l.rank])], [['way 0'], [['way 3', 1]]])
 eq('a corner', [partSays(lost, 1, you), partSays(lost, 3, you), partSays(lost, 1, { ...you, alike: false }), partSays(lost, 1, { ...you, focus: 0, ref: 1 })], [
-  'C1: 0.18 s lost. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.', 'C2: level, 0.00 s apart.', 'C1: Owl is 0.18 s quicker. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.', 'C1: Owl is 0.18 s quicker. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.'])
+  'C1: you lose 0.18 s. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.', 'C2: level, 0.00 s apart.', 'C1: Owl is 0.18 s quicker. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.', 'C1: Owl is 0.18 s quicker. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.'])
 const gone = structuredClone(lost)
 gone.spans[1]!.holes.push([0.2, 0.25])
 eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind.map((l) => l.name), partSays(gone, 1, you)], [['C3'], ['C1'], 'C1: no GPS here on one of the laps, so its time is not known.'])
@@ -384,6 +384,12 @@ for (const t of w.tracks) {
   eq('faster by more than 1.8 km/h, and no less', [19.4, 19.51, 20, 20.49, 20.5].map((v) => Math.sign(byMin(went(v, 0), base))), [-1, 0, 0, 0, 1])
   eq('counted', tally([went(20.6, 2900), went(20.4, 2901), went(22, 2700), went(21, 2850, 200)], base), { of: 4, faster: 3, quicker: 2 })
   eq('the spread of them', [spreadOf([went(20, 0), went(20.4, 0)]).level, spreadOf([went(20, 0), went(21, 0)]).level], [true, false])
+  // WEB-306: one pass beside the driver's own others.
+  const own = went(20, 3000), at = (...ms: number[]) => ms.map((v) => went(20, v))
+  eq('a one-off: all the others slower', unusual(own, at(3600, 3580, 3650, 3610, 3590, 3700, 3400)), { byMs: 600, n: 7, of: 7, once: true })
+  eq('one other lap did it too', unusual(own, at(3600, 3580, 3650, 3010)), { byMs: 590, n: 3, of: 4, once: false })
+  eq('usually quicker', unusual(own, at(2700, 2690, 2750)), { byMs: -300, n: 3, of: 3, once: true })
+  eq('nothing of two laps, of half of them, within twice the noise, or by a poorer clock', [unusual(own, at(3600, 3600)), unusual(own, at(3600, 3600, 3010, 3000)), unusual(own, at(3199, 3199, 3199)), unusual(own, [went(20, 3500, 300), went(20, 3500, 300), went(20, 3500, 300)])], [null, null, null, null])
   // Asked with other laps, a pass has the figures the table prints.
   const table = compareMany({ laps: [lapOf('s50'), lapOf('s1')], ref: 0, outline: w.tracks.find((t) => t.id === 'quillmere')!.outline }), more = compareMany({ laps: [lapOf('s50'), lapOf('s1'), lapOf('s39'), lapOf('s91')], ref: 0, outline: w.tracks.find((t) => t.id === 'quillmere')!.outline })
   if (!table.corners.length || !sameCorners(more, table, [0, 1])) fail('two more laps moved the corners')

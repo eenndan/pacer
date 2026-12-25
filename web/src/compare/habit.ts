@@ -20,6 +20,24 @@ export const spreadOf = (passes: readonly Pick<Went, 'min'>[]): { lo: number; hi
   return { lo, hi, level: hi - lo < LEVEL_MS }
 }
 
+/** The fewest further laps of a driver against which one of theirs is called unusual (WEB-306), and by how many times what GPS can tell. */
+export const USUAL = { laps: 3, share: 0.75, times: 2 } as const
+/** What a driver's other laps do in a corner beside this one: `byMs` is the middle of them less this one (above 0: usually slower), `n` of `of` are off
+ *  that way by more than GPS can tell; `once`: all of them. */
+export interface Unusual { byMs: number; n: number; of: number; once: boolean }
+/** null: too few laps, or this one is as they mostly are. It counts what was driven, and says neither why nor what comes next. */
+export function unusual(own: Pick<Went, 'ms' | 'level'>, others: readonly Pick<Went, 'ms' | 'level'>[], ask: { laps: number; share: number; times: number } = USUAL): Unusual | null {
+  const of = others.length, mid = (v: readonly number[]): number => { const s = [...v].sort((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k]! : (s[k - 1]! + s[k]!) / 2 }
+  if (of < ask.laps) return null
+  const byMs = Math.round(mid(others.map((p) => p.ms - own.ms))), way = Math.sign(byMs), n = others.filter((p) => way * (p.ms - own.ms) >= partLevel({ level: [p.level, own.level] })).length
+  return n >= ask.share * of && Math.abs(byMs) >= ask.times * partLevel({ level: [mid(others.map((p) => p.level)), own.level] }) ? { byMs, n, of, once: n === of } : null
+}
+/** "Your pass is a one-off: usually 0.62 s slower, on 7 of 7 other laps". `name`: as the table calls the lap. */
+export function unusualSays(name: string, u: Unusual): string {
+  const whose = name === 'You' ? 'Your' : `${name}'s`
+  return `${whose} pass is ${u.once ? 'a one-off' : 'unusual'}: usually ${(Math.abs(u.byMs) / 1000).toFixed(2)} s ${u.byMs > 0 ? 'slower' : 'quicker'}, on ${u.n} of ${u.of} other laps`
+}
+
 const SAME_MS = 5
 /** Whether the answer has corner `c` cut where the table has it, by the laps that are in both (`head`: their slots, in the answer's first places). */
 const cutAlike = (a: CompareAnswer, c: CornerCard, part: Part, head: readonly number[]): boolean => {

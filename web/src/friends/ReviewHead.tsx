@@ -11,6 +11,7 @@ import { toast } from '../kit/toast'
 import type { User } from '../social/contracts'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
+import Asked from './Asked'
 import { dayOf } from './bits'
 import { LETTERS, letterOf, writerOf, type KeptLetter } from './letters'
 import { and, friendsIn } from './names'
@@ -49,6 +50,7 @@ export default function ReviewHead({ st, got }: { st: Studio; got: Said | null }
       <div class="fh-says">
         <h1>{got ? `${got.by.name} ${k!.analysis ? 'reviewed' : 'sent you'} these laps` : `${and(friends.map((u) => u.name))} sent you their laps`}</h1>
         {k?.note ? <p class="fh-note">{k.note}</p> : null}
+        <Asked laps={slots.map((x) => x.post)} />
         <p class="k-meta">{got ? 'From a file' : 'From files'}{whom ? ` · for ${whom}` : ''}{k?.drivenOn ? ` · driven ${dayOf(k.drivenOn)}` : ''}</p>
       </div>
       <div class="fh-do">
