@@ -54,9 +54,9 @@ let tour: { of: unknown; k: number } | null = null
 let dropRing: (() => void) | null = null
 let followed: number | null = null // the lap the playhead was last in
 let dropScale: (() => void) | null = null
-let picked: [Session | null, number | null, number | null | undefined, number | undefined] = [null, null, null, 0]
+let picked: [Session | null, number | null, number | null | undefined, Session['sectorLines']] = [null, null, null, undefined]
 
-const mark = (s: AppState): typeof picked => [s.session, s.selectedLapN, s.refLapN ?? null, s.sectorsRev]
+const mark = (s: AppState): typeof picked => [s.session, s.selectedLapN, s.refLapN ?? null, s.session?.sectorLines]
 const chart = (): SpeedChartView | undefined => document.querySelector<HTMLCanvasElement & { __view?: SpeedChartView }>('.slot-chart canvas')?.__view
 export const quietly = (f: () => void): void => { mine++; try { f() } finally { mine-- } }
 
@@ -525,7 +525,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   const unsub = store.subscribe((st) => {
     const { at } = st
     // a lap pick or a moved line leaves a compare at a pass, as C does; another "vs" is a compare of its own
-    if (at && (st.selectedLapN !== at.a || pickedRef(st) !== at.b || st.cross || st.session?.laps !== at.laps || st.sectorsRev !== at.rev)) {
+    if (at && (st.selectedLapN !== at.a || pickedRef(st) !== at.b || st.cross || st.session?.laps !== at.laps || st.session?.sectorLines !== at.lines)) {
       return store.set({ at: null, ...(st.refLapN === at.b ? { refLapN: null } : {}) })
     }
     if (had && !at) { if (slowWas !== null) setRate(slowWas); tell('') }
