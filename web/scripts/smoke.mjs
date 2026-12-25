@@ -299,6 +299,28 @@ const WALKS = {
     expect(!(await quicker.count()), 'two drivers are said to agree')
     return `${said.replace(/\s+/g, ' ')}; ${of.replace(/\s+/g, ' ')}`
   },
+  // WEB-315: a link followed while the page is about to write its state in the address, on a slow machine: the new laps come, not the old address back.
+  'compare-link-on-a-slow-machine': async ({ page, go, on, step }) => {
+    await go('#/compare/s156/s1')
+    await page.waitForURL((u) => u.hash.startsWith('#/compare/s156/s1?'))
+    // It answers a press and writes it down: from here on the next press is written too, however long the page took to get here.
+    await on('button', 'C2').first().click()
+    await page.waitForURL(/[?&]p=c2(&|$)/)
+    step('the write is due before the page hears of the link')
+    // Seen at a fifteenth of the speed; here the page's own write is held, and let go between the two.
+    const [writes, heard] = await on('button', 'C1').first().evaluate((c1) => new Promise((done) => {
+      const later = window.setTimeout, held = []
+      window.setTimeout = (f, ms, ...more) => (ms === 300 ? (held.push(f), 0) : later(f, ms, ...more))
+      c1.click()
+      window.setTimeout = later
+      addEventListener('hashchange', () => done([held.length, location.hash]), { once: true })
+      location.hash = '#/compare/s156/s50'
+      for (const f of held) f()
+    }))
+    expect(writes > 0, 'the page had nothing to write: this walk shows nothing')
+    expect(heard === '#/compare/s156/s50', `the link is lost: ${heard}`)
+    await page.waitForURL((u) => u.hash.startsWith('#/compare/s156/s50?'))
+  },
   // WEB-306: two friends' laps, level in C5, where Dan's was unlike six of his seven others: said in the headline, the list and at the corner, whichever
   // is the reference; every lap of both; and what each of them wrote, in the studio and where the review is written.
   'compare-one-off': async ({ page, go, on, step }) => {
@@ -318,6 +340,8 @@ const WALKS = {
     for (const [a, b] of [[mia, dan], [dan, mia]]) {
       step(`${a === mia ? 'Mia' : 'Dan'} is the reference`)
       await go(`#/compare/${a}/${b}`)
+      // Both orders say the same, and the page before is there for a frame: the new one has settled when its address tells what it shows (WEB-315).
+      await page.waitForURL((u) => u.hash.startsWith(`#/compare/${a}/${b}?`))
       await page.getByText(`C5 ${says}.`).waitFor()
       await on('heading', 'Level here, not usually').waitFor()
       await on('button', /^C5: level/).getByText(says).waitFor()

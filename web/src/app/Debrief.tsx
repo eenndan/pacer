@@ -150,7 +150,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         {s.track.provisional ? <p class="db-weak db-line">Pacer guessed the start line. <button type="button" onClick={line}>Check it</button></p> : null}
         {first ? (
           <section class="db-find" aria-label="Where to start">
-            <p class="db-say"><b>C{first[0]}</b> costs you <b class="loss">{first[1].replace('+', '')}</b> a lap against your {toSecond(first[3]) ? 'second-quickest pass' : 'best'}.</p>
+            <p class="db-say"><b>C{first[0]}</b> costs you <b class="loss">{first[1].replace('+', '')}</b> a lap against your {toSecond(first[3]) ? 'second-quickest pass' : 'best lap'}.</p>
             {why ? <p class="db-why">{why[0]!.toUpperCase() + why.slice(1)}{/[.!?]$/.test(why) ? '' : '.'}</p> : null}
             {offBest ? <p class="db-why">{offBest}</p> : null}
             {bar ? <PhaseBar of={bar} said /> : null}

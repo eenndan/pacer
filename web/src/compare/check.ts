@@ -329,6 +329,18 @@ for (const t of w.tracks) {
     eq('...the pictures round one', own[1]!.frames.map((x) => [x.off, Math.round((c.apex - x.f) * long)]), [[-6, 37], [-3, 34], [0, 31], [3, 28], [6, 25]])
     const b = typed([none, none], [[{ brakeM: 2 }], [{ brakeM: c.apex * long - 1 }]])
     eq('...a dip is none; none before the line', [ownBrake(b, b.corners[0]!, 0), ownBrake(b, b.corners[0]!, 1)!.frames.map((x) => x.off)], [null, [0, 3, 6]]) }
+  // ...and so it is for every reader of the answer (WEB-315): a lap that rolls to the corner and dips where it is slowest was told to brake "~1 m" before it.
+  { const t = w.tracks[0]!, l = lapOf(w.posts.find((x) => x.track.id === t.id)!.id), n = l.t.length - 1, m = l.lengthM / n, on = (x: LapTelemetry) => compareMany({ laps: [l, x], ref: 0, outline: t.outline }).corners
+    const c = on(l).find((k) => k.laps[0]!.brakeM! > 15)!, at = Math.round(c.apex * n), v = l.speed[at]!
+    const dips = (from: number): LapTelemetry => {
+      const speed = l.speed.map((x, i) => { const d = (i - at) * m; return d < -120 || d > 40 ? x : d <= from ? v + 6 : d <= from + 12 ? v + 6 - (d - from) / 2 : v + Math.max(0, d - from - 12) * 0.1 }), t = [0]
+      for (let i = 1; i <= n; i++) t.push(t[i - 1]! + (2 * m) / (speed[i]! + speed[i - 1]!))
+      return { ...l, speed, t, g: undefined }
+    }
+    const told = (from: number) => on(dips(from)).find((k) => k.n === c.n)!.laps[1]!.brakeM
+    const far = told(-20)
+    if (far === null || Math.abs(far - 20) > 4) fail(`braking 20 m before the apex is told as ${far}`)
+    for (const d of [0, 1, 2]) { const is = told(-d); if (is !== null) fail(`a dip that begins ${d} m before the apex is told as braking ${is.toFixed(1)} m before it`) } }
   const p = w.posts.filter((x) => x.track.id === w.tracks[0]!.id).slice(0, 2).map((x) => lapOf(x.id)), r = compareMany({ laps: p, ref: 0, outline: w.tracks[0]!.outline })
   for (const along of ['m', 's'] as const) for (const window of [[0, 1], [0.31, 0.44]] as const) {
     const l = { x0: 40, x1: 988, top: 0, bottom: 0, rows: [], window, ...(along === 's' ? { clock: r.laps[0]!.lap.t } : {}) }

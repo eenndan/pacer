@@ -13,7 +13,7 @@ import { fractionAt } from '../social/maths'
 import { lineOf, matchTo, resampled, traceOf, turned, warpBetween } from './align'
 import { asksOf } from './level'
 import { unsteady } from './steady'
-import { type CompareAnswer, type CompareAsk, type CornerCard, type Part, type Span, type Spans, type Through, levelOf } from './types'
+import { BRAKE_M, type CompareAnswer, type CompareAsk, type CornerCard, type Part, type Span, type Spans, type Through, levelOf } from './types'
 
 const NOWHERE: Trace = { x: new Float64Array(0), y: new Float64Array(0), d: new Float64Array(0) }
 const LINE = 0
@@ -137,17 +137,19 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   const through = (i: number, k: number): Through => {
     const s = ca.stats.get(i)![k]!, at = places[i]!, c = at[k]!, onset = brakes.get(i)?.get(f.list[k]!.cid)
     let from = onset === undefined ? undefined : (onset * laps[i]!.lengthM) / f.total
+    // A dip in the speed at the apex itself is no braking for the corner (WEB-272): none is told, as "Brakes ~0 m", or set against another lap's.
+    const near = c.apex - BRAKE_M
     // The app's onset is the last one in the corner. In a double corner that can be past the apex, and what is asked
     // here is the braking for it: the last before it.
-    if (from !== undefined && from >= c.apex) {
+    if (from !== undefined && from > near) {
       const after = Math.max(c.enter - BRAKE_MATCH_LEAD_M, at[k - 1]?.apex ?? -Infinity)
-      from = channels.get(i)!.events.map((e) => e.onsetDist).filter((x) => x > after && x < c.apex).pop()
+      from = channels.get(i)!.events.map((e) => e.onsetDist).filter((x) => x > after && x <= near).pop()
     }
     // It looks 30 m ahead of the corner; at the end of a long straight a kart brakes before that. On the way there from the
     // corner before, braking is for this one.
-    from ??= channels.get(i)?.events.map((e) => e.onsetDist).filter((x) => x > Math.max(k ? at[k - 1]!.exit : 0, c.apex - FAR_M) && x < c.apex).pop()
+    from ??= channels.get(i)?.events.map((e) => e.onsetDist).filter((x) => x > Math.max(k ? at[k - 1]!.exit : 0, c.apex - FAR_M) && x <= near).pop()
     // The slowest sample, or an edge read between two of them, whichever is slower.
-    return { entry: s.entrySpeed, min: Math.min(s.minSpeed, s.entrySpeed, s.exitSpeed), exit: s.exitSpeed, brakeM: from !== undefined && c.apex > from ? c.apex - from : null }
+    return { entry: s.entrySpeed, min: Math.min(s.minSpeed, s.entrySpeed, s.exitSpeed), exit: s.exitSpeed, brakeM: from === undefined ? null : c.apex - from }
   }
   // Each lap's own clock at every edge, in whole milliseconds: a part is the step between two, so the parts are the lap.
   const ms = ids.map((i) => { let t = 0, was = 0; return Array.from(ca.segs.get(i)!.times, (s) => { const at = Math.round((t += s) * 1000), step = at - was; was = at; return step }) })
