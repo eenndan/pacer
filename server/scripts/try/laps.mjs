@@ -29,7 +29,7 @@ for (const [what, more] of Object.entries(bad)) ok(`refused: ${what}`, await amy
 ok('refused: no draft', (await amy.fails('invalid', 'social/share')) && (await amy.fails('invalid', 'social/share', [])))
 ok('a track that is not there', await amy.fails('not-found', 'social/share', draft(base, { track: { id: 'x' } })))
 const elsewhere = (await nobody.ask('social/tracks')).find((x) => x.id !== given.track.id && x.id.length < 20 && !x.name.startsWith('Laps ')), around = (l) => Object.fromEntries(Object.entries(l).map(([k, v]) => [k, k === 't' || k === 'd' ? [...v].reverse().map((x) => v.at(-1) - x) : Array.isArray(v) && v.length === l.t.length ? [...v].reverse() : v]))
-ok('refused: a lap of another track, by its number and by its name', (await amy.fails('invalid', 'social/share', draft(base, { track: { id: elsewhere.id } }))) && (await amy.fails('invalid', 'social/share', draft(base, { track: { name: elsewhere.name } }))))
+ok('refused: a lap of another track, by its number and by its name', (await amy.fails('invalid', 'social/share', draft(base, { track: { id: elsewhere.id } }))) && (await amy.fails('taken', 'social/share', draft(base, { track: { name: elsewhere.name } }))))
 const back = around(draft(base).trace)
 ok('refused: the other way round; on a track of its own it is one', (await amy.raw('social/share', draft(base, { trace: back }))).error?.message.includes('the other way') && (await share(cat, base, { trace: back, track: { name: `${name} back` } })).id)
 const whole = await share(amy, base + 3, { telemetry: { ...paced(given.trace, base + 3), g: { across: given.trace.t.map(() => 0.5), along: given.trace.t.map(() => 0), source: 'accl' } } })

@@ -3,7 +3,7 @@
 import { toast } from '../src/kit/toast'
 import { api } from '../src/social/api'
 import { clipFile } from '../src/social/clipStore'
-import { SocialError, type LapTelemetry, type LapTrace, type ShareDraft, type Track, type Visibility } from '../src/social/contracts'
+import { SocialError, type LapPost, type LapTelemetry, type LapTrace, type ShareDraft, type Track, type Visibility } from '../src/social/contracts'
 import { refreshFeed } from '../src/social/kept'
 import type { KeptPost } from '../src/social/localApi'
 import { trackOfLine } from '../src/social/prefill'
@@ -74,14 +74,17 @@ async function one(p: KeptPost, visibility: Visibility, films: boolean, id: stri
   if (!trace) throw new SocialError('invalid', 'its line is not here any more.')
   const same = trackOfLine(trace, there), taken = new Set(there.map((t) => t.name.toLowerCase()))
   const base = (at?.track.name ?? p.trackId.replace(/(^|-)(\w)/g, (_, a: string, c: string) => (a ? ' ' : '') + c.toUpperCase())).slice(0, 54)   // of the sample's tracks there is no record: their ids are their names
-  let name = base
-  for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${base} ${i}`
+  let name = base, n = 1
+  const next = (): string => { do name = `${base} ${++n}`; while (taken.has(name.toLowerCase())); return name }
+  if (taken.has(name.toLowerCase())) next()
   const file = (ext: 'mp4' | 'jpg') => clipFile(p.id, ext).then((h) => h.getFile(), () => null), kept = p.media
   const video = films && kept?.state === 'ready' && kept.video ? await file('mp4') : null, poster = kept?.poster ? await file('jpg') : null
   const draft: ShareDraft = { key: `bring-${p.id}`, track: same ? { id: same.id } : { name }, lapTimeS: p.lapTimeS, trace, telemetry: whole?.telemetry, vehicleClass: p.vehicleClass, conditions: p.conditions, caption: p.caption, visibility,
     ...(p.setup ? { setup: p.setup } : {}), ...(p.session ? { session: p.session } : {}), ...(video || poster ? { video: true } : {}) }
   if (who() !== id) throw new SocialError('signed-out', 'Somebody else is signed in now.')
-  const post = await api.share(draft)
+  // A name can be that of a track somebody keeps hidden: the list has it not, and the server says so.
+  const share = async (d: ShareDraft): Promise<LapPost> => { try { return await api.share(d) } catch (e) { if (same || n > 50 || !(e instanceof SocialError) || e.code !== 'taken') throw e; return share({ ...d, track: { name: next() } }) } }
+  const post = await share(draft)
   if (post.media?.state === 'ready' || (!video && !poster)) return
   const { sendFile, sent } = await import('./send')
   if (!video) return void await api.setMedia(post.id, { state: 'still', poster: poster! })
