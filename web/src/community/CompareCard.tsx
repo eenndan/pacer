@@ -18,6 +18,8 @@ import './CompareCard.css'
 
 export interface CompareCardProps {
   of: Attached
+  /** The message it is in: its author may have had the two by their films (SRV-62). */
+  from?: string
   /** Instead of going to the page. */
   onOpen?: () => void
   /** 'row': beside words, in a message or a list; 'tile': over the whole width, in a feed or a story. */
@@ -71,7 +73,8 @@ function PairMap(props: { small: boolean; f: Facts | null; a: LapPost; playing: 
 }
 
 export function CompareCard(props: CompareCardProps) {
-  const { of, look = 'tile' } = props, [a, b] = of.gone ? [] : of.laps
+  const { of, look = 'tile' } = props, [a, b] = of.gone ? [] : of.laps, post = of.ref.kind === 'compare' ? props.from : of.ref.kind === 'analysis' || of.ref.kind === 'duel' ? of.ref.id : undefined
+  const href = hrefOf(of.ref) + (post && of.ref.kind === 'compare' ? `${of.ref.at ? '&' : '?'}of=${post}` : '')
   const [f, set] = useState<Facts | null>(null), [failed, fail] = useState(false), [playing, play] = useState(false), box = useRef<HTMLDivElement>(null)
   // Worked out once it is nearly in view: a long feed asks for no more than what is looked at.
   useEffect(() => {
@@ -83,14 +86,14 @@ export function CompareCard(props: CompareCardProps) {
     const io = new IntersectionObserver((all) => {
       if (!all.some((e) => e.isIntersecting)) return
       io.disconnect()
-      factsOf(a, b).then((x) => { if (on) set(x) }, () => { if (on) fail(true) })
+      factsOf(a, b, post).then((x) => { if (on) set(x) }, () => { if (on) fail(true) })
     }, { rootMargin: '300px' })
     io.observe(box.current!)
     return () => { on = false; io.disconnect() }
   }, [a?.id, b?.id])
   if (of.gone) return <div class={`cc ${look} gone ${props.class ?? ''}`}><Icon name="link-simple" size={20} /><span class="k-meta">No longer available</span></div>
   const open = (e: MouseEvent) => { if (props.onOpen) { e.preventDefault(); props.onOpen() } }
-  if (!a) return <div class={`cc ${look} bare ${props.class ?? ''}`}><a class="cc-open" href={hrefOf(of.ref)} onClick={open}><b>{of.title}</b><Icon name="caret-right" size={18} /></a></div>
+  if (!a) return <div class={`cc ${look} bare ${props.class ?? ''}`}><a class="cc-open" href={href} onClick={open}><b>{of.title}</b><Icon name="caret-right" size={18} /></a></div>
   const delta = b ? <DeltaPill s={a.lapTimeS - b.lapTimeS} size={look === 'row' ? 's' : 'm'} bare={look === 'row'} level={a.author.id === b.author.id ? ownLevel(a, b) || undefined : lapLevel(a, b)} title={`${a.author.name} to ${b.author.name}`} /> : null
   const key = f && !f.level ? keyCorner(f) : null
   return (
@@ -100,7 +103,7 @@ export function CompareCard(props: CompareCardProps) {
         {b ? <button type="button" class="k-icon-btn on-media cc-play" disabled={!f} aria-label={playing ? 'Stop' : 'Play both laps on the map'} onClick={() => play(!playing)}><Icon name={playing ? 'pause' : 'play'} fill size={20} /></button> : null}
         {b && look === 'tile' ? <span class="cc-delta">{delta}</span> : null}
       </div>
-      <a class="cc-open" href={hrefOf(of.ref)} onClick={open} aria-label={b ? `Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
+      <a class="cc-open" href={href} onClick={open} aria-label={b ? `Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
         <span class="cc-sides">{b ? <><Side p={b} slot={0} /><Side p={a} slot={1} /></> : <Side p={a} time={look === 'row'} />}</span>
         {b || look === 'row' ? <span class="cc-line k-meta">{look === 'row' ? delta : null}{b ? (failed ? a.track.name : f ? key ?? (f.level ? 'Level' : SPREAD) : ' ') : `${a.track.name} · ${a.vehicleClass}`}</span> : null}
       </a>

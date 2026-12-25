@@ -4,6 +4,7 @@ import { ANALYSES } from '../../src/community/api/analyses'
 import type * as own from '../../src/community/api/analyses'
 import { touch } from '../../src/community/store'
 import { api } from '../../src/social/api'
+import { lend } from '../laid'
 import { ask } from '../wire'
 
 export * from '../../src/community/api/analyses'
@@ -13,7 +14,8 @@ const w = <K extends keyof typeof own>(name: K) => ((...args: unknown[]) => ask(
 export const analysis = q('analysis')
 /** `keep` is a function, which cannot be sent. One caller has one (news/analyses.news.ts), and means by it others' comparisons with a lap of the reader's. */
 export const analyses: typeof own.analyses = ({ keep, ...of } = {}, cursor) => ask('community/analyses/analyses', [keep ? { ...of, aboutMe: true } : of, cursor])
-export const postAnalysis = w('postAnalysis')
+const post = w('postAnalysis')
+export const postAnalysis: typeof own.postAnalysis = async (d) => { const x = await post(d); lend(d.b, d.a); return x }
 export const editAnalysis = w('editAnalysis')
 export const removeAnalysis = w('removeAnalysis')
 export const likeAnalysis = w('likeAnalysis')

@@ -1,5 +1,6 @@
 // Stands in for src/community/api/messages.ts in the online build: what the server answers is asked of it, the rest is the page's own.
 import type * as own from '../../src/community/api/messages'
+import { lend } from '../laid'
 import { ask } from '../wire'
 
 export * from '../../src/community/api/messages'
@@ -8,7 +9,8 @@ export const threads = q('threads')
 export const thread = q('thread')
 export const messages = q('messages')
 export const startThread = q('startThread')
-export const send = q('send')
+const say = q('send')
+export const send: typeof own.send = async (id, d) => { const m = await say(id, d); if (d.attach?.kind === 'compare') lend(d.attach.b, d.attach.a); return m }
 export const reactToMessage = q('reactToMessage')
 export const readThread = q('readThread')
 export const muteThread = q('muteThread')

@@ -1,10 +1,10 @@
 // SRV-51: the laps on the table laid on each other by their films, in the background: a worker of its own reads them small and matches them (filmPlace.worker.ts),
 // and what comes of a pair is kept in this browser, so that it is worked out once. Only where the GPS wandered, and only what both laps have a film for.
 import { api } from '../social/api'
-import type { LapMedia, LapTelemetry } from '../social/contracts'
+import type { ClipVideo, LapMedia, LapTelemetry } from '../social/contracts'
 import type { PlaceAsk, PlaceSaid, Shot } from './filmPlace.worker'
 import type { KeptPlace } from './ask'
-import { forget, placeId, plainAnswer, wandered } from './ask'
+import { askCompare, forget, placeId, plainAnswer, wandered } from './ask'
 import { filmOf, isOf, toKeep } from './filmPlace'
 import type { Slot } from './store'
 import { fileAt } from './storeLaps'
@@ -14,25 +14,33 @@ const MOST = 200       // pairs kept, some 6 KB each
 /** No film is fetched a second time where that is paid for. */
 const thrift = (): boolean => { const c = (navigator as { connection?: { saveData?: boolean; type?: string } }).connection; return !!c?.saveData || c?.type === 'cellular' }
 
-async function shotOf(x: Slot, tele: LapTelemetry): Promise<Shot | null> {
+/** The file's own mark: the server's name for it, or its size, for of a file that was only opened no more is known everywhere. */
+export const fileOf = (v: ClipVideo): string => /^(?:https?:\/\/[^/]+)?\/media\/([\w/-]+)$/.exec(v.url.split('#')[0]!)?.[1] ?? [v.bytes, ...(v.next ? [fileAt(v.next.url)?.size ?? 0] : [])].join('+')
+async function shotOf(x: Slot, tele: LapTelemetry): Promise<Shot & { file: string; own: boolean } | null> {
   const media: LapMedia | undefined = x.post.media?.video || x.local || !x.post.media ? x.post.media : (await api.post(x.key)).media, v = media?.video
   // The film's times are those of the lap's trace, which has fewer samples than its telemetry.
   const lap = [x.post.trace, tele].find((l) => l.t.length === v?.t.length)?.t
   if (!v || !lap) return null
-  const at = (url: string): File | string => fileAt(url) ?? new URL(url.split('#')[0]!, location.href).href, own = !!fileAt(v.url)
-  if (!own && thrift()) return null
-  return { source: at(v.small?.url ?? v.url), ...(v.next ? { next: { source: at(v.next.url), at: v.next.at } } : {}), clip: v.t, lap }
+  const at = (url: string): File | string => fileAt(url) ?? new URL(url.split('#')[0]!, location.href).href
+  return { source: at(v.small?.url ?? v.url), ...(v.next ? { next: { source: at(v.next.url), at: v.next.at } } : {}), clip: v.t, lap, file: fileOf(v), own: !!fileAt(v.url) }
+}
+const rowsOf = (q: CompareAsk, i: number) => import('../store/db').then(({ get }) => Promise.all([get<KeptPlace>('social', placeId(q.laps[q.ref]!, q.laps[i]!)), get<KeptPlace>('social', placeId(q.laps[i]!, q.laps[q.ref]!))]))
+/** SRV-62: what is kept here of the films lap `i` and the reference have now. `turned`: with the reference on it. */
+export async function knownOf(slots: readonly Slot[], q: CompareAsk, i: number): Promise<{ row: KeptPlace; turned: boolean } | null> {
+  const [[is, back], one, two] = await Promise.all([rowsOf(q, i), shotOf(slots[q.ref]!, q.laps[q.ref]!), shotOf(slots[i]!, q.laps[i]!)]), of: [string, string] | null = one && two && [filmOf(one), filmOf(two)]
+  return of && is && isOf(of, is, undefined) ? { row: is, turned: false } : of && back && isOf(of, undefined, back) ? { row: back, turned: true } : null
 }
 
 /** Works out what is not known yet of these laps, the one in focus first. True: there is more to be said now, by asking anew. `off` ends it. */
 export async function filmed(slots: readonly Slot[], q: CompareAsk, focus: number, playing: () => boolean, off: AbortSignal): Promise<boolean> {
   if (typeof VideoDecoder === 'undefined' || typeof OffscreenCanvas === 'undefined') return false
-  const base = await plainAnswer(q), { get, write } = await import('../store/db'), todo: { i: number; was: (KeptPlace | undefined)[] }[] = [], on = q.laps[q.ref]!
-  for (const i of [...new Set([focus, ...slots.keys()])]) if (wandered(q, base, i) && base.laps[i]!.real && slots[i]!.post.media) todo.push({ i, was: await Promise.all([get<KeptPlace>('social', placeId(on, q.laps[i]!)), get<KeptPlace>('social', placeId(q.laps[i]!, on))]) })
+  const [base, now] = await Promise.all([plainAnswer(q), askCompare(q)]), { write } = await import('../store/db'), todo: { i: number; was: (KeptPlace | undefined)[] }[] = [], on = q.laps[q.ref]!
+  for (const i of [...new Set([focus, ...slots.keys()])]) if (wandered(q, base, i) && base.laps[i]!.real && slots[i]!.post.media && !now.laps[i]!.lent) todo.push({ i, was: await rowsOf(q, i) })
   const one = todo.length && slots[q.ref]!.post.media ? await shotOf(slots[q.ref]!, q.laps[q.ref]!) : null
-  if (!one || off.aborted) return false
-  const films = (two: Shot): [string, string] => [filmOf(one), filmOf(two)], shots = new Map<number, Shot>()
-  for (const { i, was: [is, back] } of todo) { const two = await shotOf(slots[i]!, q.laps[i]!); if (two && !isOf(films(two), is, back)) shots.set(i, two) }
+  if (!one || (!one.own && thrift()) || off.aborted) return false
+  type Its = NonNullable<Awaited<ReturnType<typeof shotOf>>>
+  const films = (two: Its): [string, string] => [filmOf(one), filmOf(two)], shots = new Map<number, Its>()
+  for (const { i, was: [is, back] } of todo) { const two = await shotOf(slots[i]!, q.laps[i]!); if (two && (two.own || !thrift()) && !isOf(films(two), is, back)) shots.set(i, two) }
   if (!shots.size || off.aborted) return false
   const worker = new Worker(new URL('../export/media.worker.ts', import.meta.url), { type: 'module', name: 'place' }), tell = (m: PlaceAsk) => worker.postMessage(m)
   let was = playing(), more = false

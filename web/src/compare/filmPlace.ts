@@ -10,6 +10,7 @@ import { interp } from '../analysis/lag'
 import { median } from '../analysis/np'
 import { PW, type Spectrum, WIDE, looker } from '../analysis/pictures'
 import type { KeptPlace } from './ask'
+import { pack, unpack } from './lay'
 
 export { WIDE }
 /** Of a picture made 120 x 68 the upper rows: the road ahead with them, which the lap times (film.ts) do without. The wheel is there on every lap, and says nothing. */
@@ -143,14 +144,19 @@ export function follow(f: Fits, guess: Guess, T = TUNE): FilmPlace {
 export const filmPlace = (one: LapFilm, two: LapFilm, guess: Guess, tell?: (share: number) => void): FilmPlace => follow(fitsOf(one, two, guess, tell), guess)
 
 // ---- what is kept of it (filmed.ts)
-/** Which film it is, and at which seconds of it the lap lies: another film, or the same one put right against its laps, is matched anew. */
-export const filmOf = ({ clip }: { clip: readonly number[] }): string => `${clip.length} ${clip[0]!.toFixed(2)} ${clip[clip.length - 1]!.toFixed(2)}`
+/** Which film it is, and at which seconds of it the lap lies: another film, or the same one put right against its laps, is matched anew. `file`: the file's own mark, for
+ *  two films may have a lap at the same seconds (SRV-62). */
+export const filmOf = ({ clip, file }: { clip: readonly number[]; file: string }): string => `${clip.length} ${clip[0]!.toFixed(2)} ${clip[clip.length - 1]!.toFixed(2)} ${file}`
 
 type Row = Pick<KeptPlace, 'of'> | undefined
 /** Whether what is kept of a pair, this way round or the other, is of these two films. */
 export const isOf = (films: readonly [string, string], is: Row, back: Row): boolean => is?.of.join() === films.join() || back?.of.join() === [...films].reverse().join()
-/** What is kept of a match: cm along the lap at the reference's times, and how well known; nothing where the films told of under half the lap. */
-export function toKeep({ a, off, sd }: FilmPlace, times: readonly number[], warp: readonly number[], lengthM: number): Pick<KeptPlace, 'cm' | 'sd'> {
+/** What is kept of a match: cm along the lap at the reference's times, and how well known; nothing where the films told of under half the lap. It is kept as it goes with a post (lay.ts),
+ *  so that who reads one has to the millisecond what its author has. */
+export function toKeep({ a, off, sd }: FilmPlace, times: readonly number[], warp: readonly number[], lengthM: number): Pick<KeptPlace, 'cm' | 'sd' | 'small'> {
   const cms = (v: Float64Array) => Array.from(interp(times, a, v), (m) => Math.round(m * 100))
-  return sd.filter((m) => m < TUNE.lost).length > sd.length / 2 ? { cm: cms(off).map((cm, k) => cm + Math.round(warp[k]! * lengthM * 100)), sd: cms(sd) } : { cm: [], sd: [] }
+  if (sd.filter((m) => m < TUNE.lost).length <= sd.length / 2) return { cm: [], sd: [] }
+  const is = { cm: cms(off).map((cm, k) => cm + Math.round(warp[k]! * lengthM * 100)), sd: cms(sd) }, small = pack(is, times[times.length - 1]! - times[0]!, lengthM)
+  const as = small && unpack(small, times.length, lengthM)
+  return as ? { ...as, small: small! } : is
 }

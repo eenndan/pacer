@@ -72,6 +72,11 @@ async function said(c: Ctx, id: unknown): Promise<{ m: Said; t: Row }> {
 }
 /** For domains/sounds.ts: the voice of a message. */
 export const hears = (c: Ctx, id: string): Promise<boolean> => said(c, id).then(({ t }) => !t.request, () => false)
+/** For study/laid.ts: whose message it is, and the two laps it brings. */
+export async function pairIn(c: Ctx, id: string): Promise<{ by: string[]; on: string; lap: string } | null> {
+  const is = await said(c, id).catch(() => null), a = is?.m.attach ? JSON.parse(is.m.attach) as Attach : null
+  return a?.kind === 'compare' ? { by: [is!.m.by_id], on: a.b, lap: a.a } : null
+}
 async function mark(c: Ctx, id: unknown, set: Sql): Promise<void> {
   need(c)
   if (!(await c.run(sql`UPDATE thread_people SET ${set} WHERE thread_id = ${idIn(id)} AND user_id = ${c.who}`))) throw lost(THREAD)

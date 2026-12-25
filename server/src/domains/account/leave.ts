@@ -61,6 +61,7 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['activity', sql`SELECT id, kind, who_id, ${handle('who_id')} AS handle, at, data FROM news WHERE user_id = ${me}`],
     ['records', sql`SELECT c, id, v, at FROM kept WHERE user_id = ${me}`],
     ['films', sql`SELECT f.lap_id, f.seen_at, f.keep, f.less, f.small FROM films f JOIN laps l ON l.id = f.lap_id WHERE l.author_id = ${me}`],
+    ['laid', sql`SELECT * FROM laid WHERE by_id = ${me}`],
     ['files', sql`SELECT '/media/' || key AS address, size, type, at, used_by FROM blobs WHERE user_id = ${me}`],
   ]
   async function* text(): AsyncGenerator<string> {
