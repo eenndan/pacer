@@ -24,3 +24,13 @@ export async function reach(c: Ctx, whom: string, rule: 'comments' | 'compare' |
   const may = r === 'everyone' || (r === 'followers' && (await ties(c, c.who, whom))) || (r === 'following' && (await ties(c, whom, c.who)))
   if (!may) throw new SocialError('forbidden', 'They do not take this from everybody.')
 }
+
+const col = (x: string): Sql => new Sql(x, [])
+/** Comparisons the reader may see: `FROM ${ANALYSES} WHERE ${seesAnalysis(c)}`, no wider than either of its laps. One hidden by staff is its author's alone. */
+export const ANALYSES = col('analyses x JOIN laps a ON a.id = x.a_id JOIN laps b ON b.id = x.b_id')
+export const seesAnalysis = (c: Ctx): Sql => and(seesLap(c, 'a'), seesLap(c, 'b'), sql`x.author_id = ${c.who} OR (x.hidden_at IS NULL AND 'private' NOT IN (x.visibility, a.visibility, b.visibility) AND a.kept_by IS NULL AND b.kept_by IS NULL
+  AND ('followers' NOT IN (x.visibility, a.visibility, b.visibility) OR ${followed(c, col('x.author_id'))}) AND ${unblocked(c, col('x.author_id'))})`)
+/** Requests for a review: one's own, those to oneself, to a club one is in, to anyone; and only with the lap they are about. */
+export const ASKS = col('review_asks k JOIN laps l ON l.id = k.lap_id')
+export const seesAsk = (c: Ctx): Sql => and(seesLap(c), sql`k.by_id = ${c.who} OR k.anyone = 1 OR EXISTS (SELECT 1 FROM review_people WHERE ask_id = k.id AND user_id = ${c.who})
+  OR EXISTS (SELECT 1 FROM club_members WHERE club_id = k.club_id AND user_id = ${c.who} AND left_at IS NULL)`, unblocked(c, col('k.by_id')))
