@@ -279,7 +279,7 @@ const WALKS = {
       await page.addInitScript(() => { delete window.showOpenFilePicker })
       for (const f of files) {
         await go('#/friends')
-        const [pick] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^Open a (friend's )?file$/).first().click()])
+        const [pick] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^Open (a friend's file|a file|files)$/).first().click()])
         await pick.setFiles(f)
         await page.waitForURL(/#\/compare\//)
         ids.push(/#\/compare\/([^?]*)/.exec(page.url())[1].split('/').filter((x) => x.startsWith('f-') && !ids.includes(x))[0])
