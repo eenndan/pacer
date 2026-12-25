@@ -2,7 +2,8 @@
 // its end: then the result is kept as it was. Seeds are never kept: they follow from the week and the sample laps, so a reload tells the same story. One
 // that the reader answers is kept from then on. What a sample opponent does by itself (accept, drive, talk) has its moment; nothing is there before it.
 import { SocialError, type Conditions, type LapPost, type VehicleClass } from '../../social/contracts'
-import { gainLevel, isLevel, lapLevel, levelFor } from '../../compare/level'
+import { levelFor } from '../../compare/level'
+import { ASK_MS, aheadOf, isEven, levelIn, scoresOf } from '../../duels/score'
 import { driven, ranked } from '../../social/maths'
 import { isLater, readKept } from '../../social/sampleEpoch'
 import { rng } from '../../social/synthetic'
@@ -11,8 +12,6 @@ import { collection, newId, touch } from '../store'
 import { DUELS_MAX, type Duel, type DuelDraft, type DuelFormat, type DuelSide, type DuelWord } from '../types'
 
 const SEC = 1000, MIN = 60 * SEC, DAY = 864e5, WEEK = 7 * DAY
-/** An ask nobody answers is over after this. */
-const ASK_MS = 7 * DAY
 /** After it starts, a sample opponent's first lap; their second is halfway through. */
 const FIRST_MS = 3 * MIN
 
@@ -91,7 +90,6 @@ const counts = (k: KeptDuel) => (p: LapPost): boolean => ranked(p) && p.track.id
 /** A driver's quickest that counts, of [from, to). */
 const bestIn = (r: Reader, k: KeptDuel, who: string, to: number, from = 0): LapPost | undefined => r.posts.filter((p) => p.author.id === who && p.createdAt >= from && p.createdAt < to && counts(k)(p)).sort(quickest)[0]
 
-const isEven = (f: DuelFormat, x: number, y: number, levelS = 0): boolean => ms(x) === ms(y) || (f !== 'corners' && isLevel(x - y, levelS))
 async function look(r: Reader, k: KeptDuel, now: number): Promise<Duel | null> {
   const from = r.person(k.by), to = r.person(k.to), track = r.track(k.trackId)
   if (!from || !to || !track) return null
@@ -112,21 +110,18 @@ async function look(r: Reader, k: KeptDuel, now: number): Promise<Duel | null> {
   const before = [k.by, k.to].map((who) => bestIn(r, k, who, began)), starts = before.map((p) => p?.lapTimeS ?? null) as Result['starts']
   const laps = [k.by, k.to].map((who) => (k.format === 'improved' && startsAt !== undefined ? bestIn(r, k, who, cut, startsAt) : bestIn(r, k, who, cut)) ?? null) as [LapPost | null, LapPost | null]
   const keep = laps.map((p) => p && { id: p.id, at: p.createdAt, s: p.lapTimeS }) as [KeptSide | null, KeptSide | null]
-  let scores: Result['scores'] = [null, null], corners: Duel['corners']
-  if (k.format === 'best') scores = laps.map((p) => p?.lapTimeS ?? null) as Result['scores']
-  else if (k.format === 'improved') scores = laps.map((p, i) => (p && startsAt !== undefined && starts[i] !== null ? Math.max(0, (ms(starts[i]!) - ms(p.lapTimeS)) / 1000) : null)) as Result['scores']
-  else if (laps[0] && laps[1]) {
+  let scores: Result['scores'] = scoresOf(k.format, laps, starts, startsAt !== undefined), corners: Duel['corners']
+  if (k.format === 'corners' && laps[0] && laps[1]) {
     corners = await (await import('../../duels/faceOff')).cornerScore(laps[0].id, laps[1].id, k.trackId).catch(() => undefined)
     if (corners) scores = [corners.from, corners.to]
   }
   const [x, y] = scores
-  // Too near for GPS is a draw (WEB-275). A gain is the difference of two laps, so of two gains both count.
   let levelS: number | undefined
   if (k.format !== 'corners' && x !== null && y !== null) {
     const whole = await lapsOf([...laps, ...before].flatMap((p) => p?.id ?? []), r), of = (p: LapPost | null | undefined) => p && (whole.get(p.id) ?? p)
-    levelS = k.format === 'best' ? lapLevel(of(laps[0]), of(laps[1])) : gainLevel([of(laps[0]), of(before[0])], [of(laps[1]), of(before[1])])
+    levelS = levelIn(k.format, [of(laps[0]), of(laps[1])], [of(before[0]), of(before[1])])
   }
-  const ahead = x === null || y === null ? undefined : isEven(k.format, x, y, levelS) ? 'level' : (k.format === 'best' ? x < y : x > y) ? 'from' : 'to'
+  const ahead = aheadOf(k.format, scores, levelS)
   const over = state === 'finished', none = over && !(laps[0] && laps[1])
   if (over && !isSeed(k.id) && (none || ahead)) void kept.change(k.id, (was) => was && (was.result ? was : { ...was, result: { from: keep[0], to: keep[1], scores, starts, ...(none ? {} : { winner: ahead }), ...(corners ? { corners } : {}) } })).catch(() => {})
   return { ...base, state: none ? 'lapsed' : state, from: side(from, keep[0], x, starts[0]), to: side(to, keep[1], y, starts[1]), ...(over && !none && ahead ? { winner: ahead, decidedAt: endsAt } : {}), ...(corners ? { corners } : {}), ...(levelS === undefined ? {} : { levelS }) }
