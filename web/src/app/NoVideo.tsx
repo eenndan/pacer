@@ -81,7 +81,7 @@ export default function NoVideo(props: DemoPlayerProps) {
       <canvas ref={canvas} class="player-pic" onClick={toggle} role="img" aria-label="The lap's line and where the kart is on it" />
       <div class="player-row">
         <button type="button" class="player-btn" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>{playing ? PAUSE : PLAY}</button>
-        <span class="player-note">No video: another logger's {from.format}, {from.hz} Hz{from.derived ? ', speed from its places' : ''}</span>
+        <span class="player-note">{from.film ? 'The video does not have this lap' : `No video: another logger's ${from.format}, ${from.hz} Hz`}{from.derived ? ', speed from its places' : ''}</span>
         <span ref={clock} class="player-clock" aria-label="lap time">0:00.000</span>
       </div>
     </div>

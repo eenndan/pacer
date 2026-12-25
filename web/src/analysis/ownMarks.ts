@@ -51,7 +51,8 @@ export function newMark(chapter: string, t: number, type = 'note'): OwnMark {
 /** The chapters open, on the bar's clock (`ChapterMap`). */
 export interface Clock { stems: string[]; starts: ArrayLike<number>; durs: ArrayLike<number> }
 export const clockOf = ({ raw, name }: Session): Clock =>
-  ({ stems: (raw.chapterNames ?? [name]).map((n) => n.replace(/\.[^.]*$/, '')), starts: raw.chapterMediaStartS, durs: raw.chapterDurationS })
+  raw.logger ? { stems: [name.replace(/\.[^.]*$/, '')], starts: [0], durs: [raw.t[raw.t.length - 1] ?? 0] }   // by the log, film or none
+    : ({ stems: (raw.chapterNames ?? [name]).map((n) => n.replace(/\.[^.]*$/, '')), starts: raw.chapterMediaStartS, durs: raw.chapterDurationS })
 /** `anchor_from_global`. */
 export function anchor({ stems, starts, durs }: Clock, t: number): [string, number] {
   let k = stems.length - 1

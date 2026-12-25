@@ -1296,6 +1296,12 @@ const cases = {
         await page.getByText(/^No video: another logger's/).waitFor({ timeout: 5000 })
         expect(!(await page.locator('.session video').count()), 'a video element for a file with none')
       })
+      await step('a GoPro that knows no place, and a log beside it', async () => {
+        const got = await dropped(page, () => drop(page, [...still(), vbo]))
+        expect(got.laps === 8 && !got.error, `not the log's eight laps: ${JSON.stringify(got)}`)
+        await page.locator('.lu, .session video').first().waitFor({ timeout: 10000 })   // its film: placed, or asked about
+        if (await page.locator('.lu').count()) await page.getByRole('button', { name: 'Close' }).click()
+      })
       await step('cut short', async () => {
         const got = await dropped(page, () => drop(page, [cut]))
         expect(got.laps >= 3 && got.laps < 8 && !got.error, `the laps before the cut: ${JSON.stringify(got)}`)
