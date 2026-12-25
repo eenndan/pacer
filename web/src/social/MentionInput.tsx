@@ -12,8 +12,8 @@ import { Avatar } from '../kit/Avatar'
 /** Each list has an id of its own. (Preact's `useId` would be one more thing in the first chunk of all.) */
 let made = 0
 
-/** `up`: the list opens above the line, for one at the end of a page. */
-export function MentionInput(props: { value: string; onValue: (v: string) => void; max: number; label?: string; placeholder?: string; up?: boolean; field?: MutableRef<HTMLInputElement | null> }) {
+/** `up`: the list opens above the line, for one at the end of a page. `long`: it grows with its words; Enter makes no new line. */
+export function MentionInput(props: { value: string; onValue: (v: string) => void; max: number; label?: string; placeholder?: string; up?: boolean; long?: boolean; field?: MutableRef<HTMLInputElement | null> }) {
   const { value, onValue } = props, [id] = useState(() => `soc-names-${++made}`)
   const own = useRef<HTMLInputElement>(null), field = props.field ?? own
   const [offer, set] = useState<User[]>([]), [on, setOn] = useState(0)
@@ -39,6 +39,7 @@ export function MentionInput(props: { value: string; onValue: (v: string) => voi
     caret.current = null
   }, [value])
   const key = (e: KeyboardEvent) => {
+    if (props.long && e.key === 'Enter' && !e.isComposing) e.preventDefault()
     if (!offer.length || e.isComposing) return
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     if (step) setOn((on + step + offer.length) % offer.length)
@@ -50,17 +51,24 @@ export function MentionInput(props: { value: string; onValue: (v: string) => voi
     e.stopPropagation()
   }
   const open = offer.length > 0
+  useLayoutEffect(() => {
+    const e = props.long ? field.current : null
+    if (!e) return
+    e.style.height = 'auto'
+    e.style.height = `${e.scrollHeight}px`
+  }, [value])
   // In a dialog Chrome asks to close it before, or without, telling of the key; so from the frame the names are in.
   useLayoutEffect(() => {
     const box = open ? field.current?.closest('dialog') : null, stay = (e: Event) => { e.preventDefault(); close() }
     box?.addEventListener('cancel', stay)
     return () => box?.removeEventListener('cancel', stay)
   }, [open])
+  const Field = (props.long ? 'textarea' : 'input') as 'input'   // both have what is asked of it here
   return (
     <span class="soc-naming">
-      <input type="text" ref={field} aria-label={props.label} placeholder={props.placeholder} maxLength={props.max} value={value} autocomplete="off"
+      <Field {...(props.long ? { rows: 1 } : { type: 'text' })} ref={field} aria-label={props.label} placeholder={props.placeholder} maxLength={props.max} value={value} autocomplete="off"
         role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id} aria-activedescendant={open ? `${id}-${on}` : undefined}
-        onInput={(e) => { onValue(e.currentTarget.value); look() }} onClick={look} onKeyDown={key} onBlur={close} />
+        onInput={(e: { currentTarget: HTMLInputElement }) => { onValue(props.long ? e.currentTarget.value.replace(/\s*\n\s*/g, ' ') : e.currentTarget.value); look() }} onClick={look} onKeyDown={key} onBlur={close} />
       <ul id={id} role="listbox" aria-label="Drivers" class={props.up ? 'up' : undefined} hidden={!open}>
         {offer.map((u, i) => (
           <li key={u.id} id={`${id}-${i}`} role="option" aria-selected={i === on} onPointerDown={(e) => e.preventDefault()} onClick={(e) => { e.preventDefault(); take(u) }}>

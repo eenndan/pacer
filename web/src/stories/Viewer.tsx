@@ -5,7 +5,7 @@ import { openSend } from '../community/send'
 import { reactToStory, removeStory, seenStory, vote } from '../community/api/stories'
 import { hrefOf } from '../community/attach'
 import { REACTIONS, REACTION_WORD, type Reaction, type Story, type StoryRing } from '../community/types'
-import { compareHref } from '../compare/href'
+import { againstMine, compareHref } from '../compare/href'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { SheetRow, openSheet } from '../kit/Sheet'
@@ -33,7 +33,7 @@ function wayOf(s: Story, who: Who | null): { href: string; label: string } | nul
   if (s.body.attach.gone) return null
   if (laps[1]) return { href: hrefOf(s.body.attach.ref), label: 'See where' }
   const best = who?.best(a)
-  return { href: compareHref(a.id, best?.id), label: a.mine || !best ? 'Compare' : 'Compare with mine' }
+  return { href: againstMine(a, best?.id), label: a.mine || !best ? 'Compare' : 'Compare with mine' }
 }
 
 /** A driver beside the one that is on, small and dim. */
