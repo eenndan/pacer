@@ -109,6 +109,11 @@ jobs:
     needs: what
     if: ${{ needs.what.outputs.web == 'true' }}
     runs-on: ubuntu-latest
+    # Two machines (WEB-356): on one, a slow day reached the ten minutes.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     timeout-minutes: 10
     defaults:
       run:
@@ -122,15 +127,15 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: npm run smoke -- --plain
+      - run: npm run smoke -- --plain --shard ${{ matrix.part }}/2
         env:
           SMOKE_PICTURES: ${{ runner.temp }}
       - run: npm run contract -- --target local
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: smoke-pictures
+          name: smoke-pictures-${{ matrix.part }}
           path: ${{ runner.temp }}/*.png
           if-no-files-found: ignore
           retention-days: 7

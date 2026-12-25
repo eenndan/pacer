@@ -21,6 +21,12 @@ async function everyone(): Promise<{ user: User; line: string }[]> {
 export function People(props: { picked: readonly string[]; onPick: (handles: string[]) => void; max: number; only?: (u: User) => string | null; class?: string }) {
   const [all, set] = useState<{ user: User; line: string }[] | null>(null), [q, ask] = useState('')
   useEffect(() => { void everyone().then(set, () => set([])) }, [])
+  // Online there are more people than the page knows.
+  if (import.meta.env.VITE_ONLINE) useEffect(() => {
+    let off: (() => void) | undefined, on = true
+    void import('../../online/find').then((m) => { if (on) off = m.finding(q, (more) => set((was) => [...was ?? [], ...more.filter((u) => !was?.some((x) => x.user.id === u.id)).map((user) => ({ user, line: `@${user.handle}${user.vehicleClass ? ` · ${user.vehicleClass}` : ''}` }))])) }, () => {})
+    return () => { on = false; off?.() }
+  }, [q, !all])
   const { picked, max } = props
   const shown = useMemo(() => (all ?? []).filter(({ user: u }) => !q.trim() || matches(u.name, q) >= 0 || matches(u.handle, q) >= 0), [all, q])
   const toggle = (h: string) => props.onPick(picked.includes(h) ? picked.filter((x) => x !== h) : max === 1 ? [h] : [...picked, h].slice(0, max))
