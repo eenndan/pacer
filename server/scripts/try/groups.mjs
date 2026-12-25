@@ -14,7 +14,6 @@ const lap = async (p, s, o = {}) => {
     INSERT INTO lap_data (lap_id, trace) SELECT '${id}', trace FROM lap_data LIMIT 1`)
   return id
 }
-const set = (id, what) => db(`UPDATE laps SET ${what} WHERE id = '${id}'`)
 const rows = async (p, id) => (await p.ask('social/challenge', id)).standings.map((s) => [s.rank, s.gapS, s.post.id])
 const cron = () => fetch(`${BASE}/__scheduled?cron=*`)
 
@@ -61,11 +60,11 @@ const priv = await lap(b, 58, { vis: 'private' }), kind = await lap(c, 58, { vc:
 await a.ask('social/closeChallenge', x.id).then((q) => same('closed: its result stays', [q.state, q.drivers, q.standings[0].post.id], ['finished', 3, mine]))
 await a.ask('social/closeChallenge', y.id)
 await new Promise((r) => setTimeout(r, 30))
-await set(priv, `visibility = 'public', open_at = ${Date.now()}`); await set(kind, `vehicle_class = '${cls}', tags = '[[${Date.now()}, "Junior", "Dry"]]'`); await lap(d, 40)
+await b.ask('social/setVisibility', priv, 'public'); await c.ask('social/editPost', kind, { vehicleClass: cls }); await lap(d, 40)
 same('opened, put into the class, or shared after the end', await rows(d, x.id), all)
-await set(mine, `visibility = 'followers'`); same('hidden after the end: out', (await rows(d, x.id))[0], [1, 0, level])
-await set(mine, `visibility = 'public'`); same('and back, as it was public before', await rows(d, x.id), all)
-await set(near, `conditions = 'Wet'`); const out = await rows(d, x.id); await set(near, `conditions = 'Dry'`)
+await a.ask('social/setVisibility', mine, 'followers'); same('hidden after the end: out', (await rows(d, x.id))[0], [1, 0, level])
+await a.ask('social/setVisibility', mine, 'public'); same('and back, as it was public before', await rows(d, x.id), all)
+await c.ask('social/editPost', near, { conditions: 'Wet' }); const out = await rows(d, x.id); await c.ask('social/editPost', near, { conditions: 'Dry' })
 same('edited out, and back', [out.length, await rows(d, x.id)], [2, all])
 await b.ask('social/joinClub', id, false); await c.ask('social/joinClub', id)
 same('of a club: who was in it when it ended', await rows(d, y.id), all.slice(0, 2))
@@ -100,8 +99,12 @@ same('behind me, and level: nothing is told', await passed(a), [])
 await db(`INSERT INTO ties (kind, by_id, to_id, at) VALUES ('mute', '${b.me.id}', '${c.me.id}', 1)`)
 const b1 = await shared(b, T - 0.2); await shared(b, T - 0.3); const c1 = await shared(c, T - 0.5)
 same('ahead of me: told once a driver; not of one who is muted', [await passed(a), await passed(b), await passed(c)], [[[a1.id, b1.id], [a1.id, c1.id]], [], []])
+await c.ask('social/setVisibility', c1.id, 'private')
+const shut = await passed(a)
+await c.ask('social/setVisibility', c1.id, 'public')
+const open = await passed(a)
 await c.ask('social/remove', c1.id)
-same('taken back with the lap', await passed(a), [[a1.id, b1.id]])
+same('taken back when the lap is hidden or deleted, told when it is opened', [shut, open, await passed(a)], [[[a1.id, b1.id]], [[a1.id, b1.id], [a1.id, c1.id]], [[a1.id, b1.id]]])
 
 // ---- hidden, by the reader alone
 await d.ask('social/hideGroup', 'club', id); await d.ask('social/hideGroup', 'challenge', x.id); await d.ask('social/hideGroup', 'challenge', x.id)

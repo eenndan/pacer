@@ -1,7 +1,4 @@
 -- Clubs and challenges (SRV-7).
--- The laps of a track and a class by when they were shared: what a challenge reads.
-CREATE INDEX laps_shared ON laps(track_id, vehicle_class, created_at) WHERE gone_at IS NULL;
-
 -- club_members has a person's last stay; those before it are here, for the challenges that ended meanwhile.
 CREATE TABLE club_was (club_id TEXT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, joined_at INTEGER NOT NULL, left_at INTEGER NOT NULL, PRIMARY KEY (club_id, user_id, joined_at)) WITHOUT ROWID;
 -- How many are in it, and a club nobody is in is gone: in the statement that changes it, so that nobody can come in between. Also when an account is closed.
