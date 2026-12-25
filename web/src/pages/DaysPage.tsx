@@ -35,11 +35,11 @@ export default function DaysPage() {
   const all = useLive(() => days(), [], DAYS), who = useAsync(() => api.me(), []), me = who.data?.id ?? '', list = all.data ?? [], made = list.filter((d) => d.made && !d.sample), found = list.filter((d) => !d.made && d.drivers > 1), alone = list.filter((d) => !d.made && d.drivers < 2)
   return (
     <div class="bd dy">
-      <header class="k-top"><div><Heading title="Days" /><p class="k-meta">Everybody's laps of one track on one day, on one page.</p></div></header>
+      <header class="k-top"><Heading title="Days" /></header>
       {all.error ? <Failed line={all.error} retry={all.retry} /> : !all.data ? <Skeleton h={220} radius={18} /> : <>
         <Shelf title="Yours" list={made} me={me} />
-        <Shelf title="Were these together?" line="Found by laps you can see, of people you follow who follow you. Nobody was told." list={found} me={me} />
-        <Shelf title="Only you so far" line="Open one, and ask who was there too." list={alone} me={me} />
+        <Shelf title="Were these together?" line="Nobody was told." list={found} me={me} />
+        <Shelf title="Only you so far" list={alone} me={me} />
         {made.length + found.length + alone.length ? null : <Empty icon="flag-checkered" title="A day begins with a lap" line="Share one, then ask who was there too." action={{ label: 'Post a lap', onClick: shareALap }} />}
         <Shelf title="How one looks" list={list.filter((d) => d.sample)} me={me} />
       </>}
