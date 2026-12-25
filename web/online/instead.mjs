@@ -6,6 +6,16 @@ import { join, relative, sep } from 'node:path'
 
 const HERE = 'this browser'
 export const WORDS = [
+  // ---- each person's own things on this device (home.ts)
+  ['store/db.ts', "const NAME = 'pacer'", "import { home, settle } from '../../online/home'\nlet NAME = home()"],
+  ['store/db.ts', '  if (opening) return opening\n', '  if (opening && NAME === home()) return opening\n  NAME = home()\n'],
+  ['store/db.ts', '      resolve(db)\n', '      void settle(db).then(() => resolve(db))\n'],
+  ['app/boot.ts', "new Worker(scanWorkerUrl, { type: 'module' })", "new Worker(scanWorkerUrl, { type: 'module', name: home() })"],
+  ['app/boot.ts', 'import scanWorkerUrl from', "import { home } from '../../online/home'\nimport scanWorkerUrl from"],
+  ['app/reference.tsx', "new Worker(scanWorkerUrl, { type: 'module' })", "new Worker(scanWorkerUrl, { type: 'module', name: home() })"],
+  ['app/reference.tsx', 'import scanWorkerUrl from', "import { home } from '../../online/home'\nimport scanWorkerUrl from"],
+  ['app/Sectors.tsx', "new Worker(scanWorkerUrl, { type: 'module' })", "new Worker(scanWorkerUrl, { type: 'module', name: home() })"],
+  ['app/Sectors.tsx', 'import scanWorkerUrl from', "import { home } from '../../online/home'\nimport scanWorkerUrl from"],
   // ---- what goes where
   ['social/ShareSheet.tsx', "import './shareSheet.css'", "import './shareSheet.css'\nimport { Goes } from '../../online/Goes'"],
   ['social/ShareSheet.tsx', '{panel ? null : <div class="mk-foot">', "{panel ? null : <Goes video={film && v.video} picture={cover === 'picture'} whole={whole} busy={busy} />}\n        {panel ? null : <div class=\"mk-foot\">"],
@@ -14,7 +24,7 @@ export const WORDS = [
   // A new track has its name for everybody: none is made up, and Post opens where it is given (SRV-15).
   ['social/ShareSheet.tsx', 'name: named || unnamed(all),', 'name: named,'],
   ['social/ShareSheet.tsx', 'const all = { ...startAt(mine &&', "if (there === NEW && !called) { setBusy(false); return show('track') }\n      const all = { ...startAt(mine &&"],
-  ['social/Settings.tsx', 'title="Everything stays in this browser" line="No server and no upload. The other drivers are invented, their laps simulated"', 'title="What you share is on the server" line="Your laps, their telemetry, your words, and a video if you add it. Recordings stay on this device"'],
+  ['social/Settings.tsx', 'title="Everything stays in this browser" line="No server and no upload. The other drivers are invented, their laps simulated"', 'title="What you share is on the server" line="Your laps, their telemetry, your words, your settings, and a video if you add it. Recordings stay on this device"'],
   ['social/Settings.tsx', 'Your profile and laps stay here', 'Your laps stay on the server, your recordings on this device'],
   ['social/Settings.tsx', "name: 'Laps, telemetry and messages'", "name: 'Recordings and their telemetry'"],
   ['social/Settings.tsx', "name: 'Lap videos'", "name: 'Videos made here'"],
@@ -36,6 +46,17 @@ export const WORDS = [
   ['social/OwnRecordings.tsx', 'In this browser alone: nobody sees them until you share a lap', 'On this device alone: nobody sees them until you share a lap'],
   ['social/OwnRecordings.tsx', 'In your recordings, in this browser alone', 'In your recordings, on this device alone'],
   ['app/Marks.tsx', `Yours stay in ${HERE}: a shared lap never carries them.`, 'Yours stay on this device: a shared lap never carries them.'],
+  // ---- what a list asks once and not a card each (gather.ts)
+  ['social/ChallengeList.tsx', 'api.club(props.club.id).then((c) => on && set(c.people)', 'facesOf(props.club.id).then((p) => on && set(p)'],
+  ['social/ChallengeList.tsx', "import { useArt } from '../boards/lines'", "import { useArt } from '../boards/lines'\nimport { facesOf } from '../../online/gather'"],
+  // Somebody who has been to many tracks: the eight they were on last, not a leaderboard each.
+  ['compare/CompareStart.tsx', 'const mine = flat(await Promise.all(pages.map(async (t): Promise<Pair | null> => {', 'const last8 = new Set((await Promise.all(pages.map((t) => api.myLaps(t.track.id, { limit: 1 }).catch(() => [])))).flat().sort((a, b) => b.createdAt - a.createdAt).slice(0, 8).map((p) => p.track.id))\n  const mine = flat(await Promise.all(pages.filter((t) => last8.has(t.track.id)).map(async (t): Promise<Pair | null> => {'],
+  // The laps of the records come with their cards, as those come near.
+  ['boards/RecordsTab.tsx', "import { useArt } from './lines'", "import { useArt } from './lines'\nimport { ownBests } from '../../online/gather'\nimport { useNear } from '../../online/near'"],
+  ['boards/RecordsTab.tsx', 'for (const t of book) for (const p of (await api.myLaps(t.track.id, { ranked: true })).reverse()) mine.set(`${t.track.id} ${p.vehicleClass}`, p.id)', 'for (const p of await ownBests()) mine.set(`${p.track} ${p.vehicleClass}`, p.id)'],
+  ['boards/RecordsTab.tsx', 'posts: await lapsOf(book.flatMap((t) => t.classes.map((r) => r.lap.id)))', 'posts: new Map<string, LapPost>()'],
+  ['boards/RecordsTab.tsx', '{ of: { track }, r, me, post, lead } = props', '{ of: { track }, r, me, lead } = props, [box, post] = useNear(r.lap.id)'],
+  ['boards/RecordsTab.tsx', "<li class={`rcd ${lead ? 'lead' : ''}`} data-theme", "<li ref={box} class={`rcd ${lead ? 'lead' : ''}`} data-theme"],
   // ---- there are only people here
   ['social/Explore.tsx', '<p class="ex-note"><span class="k-chip tag">Sample drivers</span></p>', ''],
   ['social/Search.tsx', 'Suggested for you <span class="k-chip tag">Sample drivers</span>', 'Suggested for you'],
@@ -43,7 +64,7 @@ export const WORDS = [
   ['messages/SendTo.tsx', "A sample driver\\'s lap goes in no file", 'Only your own laps go in a file'],
   ['messages/People.tsx', "${r.sample(user.id) ? ' · Sample' : ''}", ''],
   ['social/LapPage.tsx', "{!isMine && !post.source && !post.demo ? ' · Sample' : ''}", ''],
-  ['watch/Lap.tsx', '{post.mine || post.source ? null : <span class="w-tag">{post.demo ? \'Demo\' : \'Sample\'}</span>}', '{post.demo && !post.mine ? <span class="w-tag">Demo</span> : null}'],
+  ['watch/Lap.tsx', '{post.mine || post.source ? null : <span class="w-tag">{post.demo ? \'Demo\' : \'Sample\'}</span>}', '{post.source ? <span class="w-tag">From a file</span> : post.demo && !post.mine ? <span class="w-tag">Demo</span> : null}'],
   ['pages/AboutPage.tsx', 'line="Back up, restore, remove"', 'line="Open them, or make room"'],
   ['community/cards/PuzzleCard.tsx', ' <span class="k-chip tag">Sample</span>', ''],
   ['pages/PuzzlePage.tsx', ' · <span class="k-tag">Sample drivers</span>', ' drivers'],
@@ -57,12 +78,105 @@ export const WORDS = [
   ['pages/RecapPage.tsx', "{t.sample || t.near ? <span class=\"k-chip tag\">Sample{t.mine ? ' rival' : ''}</span> : null}", ''],
   ['recap/picture.ts', 'if (t.sample || t.near?.post)', 'if (t.sample)'],
   ['cards/duoFilm.ts', 'await read(isSample(x.post) ? sampleFile(x.key) : x.key)', 'await fetch(v.url).then((r) => (r.ok ? r.blob() : undefined), () => undefined)'],   // a shared lap's clip is the server's
+  // ---- whoever only a lap file names is no account (SRV-20): their handle begins with ~, and no address leads to them. An <a> without one is no link.
+  ['social/routes.ts', 'user: (handle: string) => `', "user: (handle: string) => handle[0] === '~' ? undefined! : `"],
+  ['social/routes.ts', 'versus: (a: string, b: string) => `', "versus: (a: string, b: string) => a[0] === '~' || b[0] === '~' ? undefined! : `"],
+  ['social/routes.ts', "stories: (handle: string) => at('stories', handle)", "stories: (handle: string) => handle[0] === '~' ? undefined! : at('stories', handle)"],
+  ['social/ui.tsx', '@{author.handle}</span>', "{author.byFile ? 'From a file' : `@${author.handle}`}</span>"],
+  ['social/Card.tsx', '{props.line ? <>{props.line} · </> : null}<When', "{user.byFile ? 'From a file · ' : null}{props.line ? <>{props.line} · </> : null}<When"],
+  ['social/Card.tsx', '        {post.source ? <span class="fd-glass"><Icon name="file-arrow-up" size={14} />From a file</span> : null}\n', ''],
+  ['social/LapPage.tsx', 'post.demo || post.source || post.trace.logger', 'post.demo || post.trace.logger'],
+  ['social/LapPage.tsx', '<FromFile post={post} />', ''],
+  ['social/SessionPage.tsx', ' <FromFile post={post} /></p>', '</p>'],
+  ['social/Tile.tsx', '<b>{whose(post)}</b><span class="k-meta">{post.track.name}', "<b>{whose(post)}</b><span class=\"k-meta\">{post.source ? 'From a file · ' : ''}{post.track.name}"],
+  ['social/LapMore.tsx', 'end={<a class="k-btn small" href={to.user(post.author.handle)}>All laps</a>}', 'end={post.source ? undefined : <a class="k-btn small" href={to.user(post.author.handle)}>All laps</a>}'],
+  // Nor can they be written to, muted or reported; the copy is deleted on its page.
+  ['messages/People.tsx', 'r.people.filter((u) => u.id !== r.id &&', 'r.people.filter((u) => u.id !== r.id && !byFile(u) &&'],
+  ['social/LapPage.tsx', '<More about={{ user: post.author, post }} onHidden={onHidden} />', '(post.source ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />)'],
+  ['social/LapPage.tsx', '<SheetRow icon={<Icon name="eye-slash" size={22} />} title="Mute, block or report" onClick={moderate} />', '{post.source ? null : <SheetRow icon={<Icon name="eye-slash" size={22} />} title="Mute, block or report" onClick={moderate} />}'],
+  ['social/FeedMore.tsx', '<SheetRow icon={<Icon name="eye-slash" />}', '{post.source ? null : <SheetRow icon={<Icon name="eye-slash" />}'],
+  ['social/FeedMore.tsx', 'post }, refreshFeed)), 220)\n  }} /></>', 'post }, refreshFeed)), 220)\n  }} />}</>'],
+  ['watch/Acts.tsx', '{mine ? null : <Act icon="dots-three"', '{mine || post.source ? null : <Act icon="dots-three"'],
+  ['watch/around.ts', 'api.user(post.author.handle)])', 'post.source ? null : api.user(post.author.handle)])'],
   // ---- two people at one browser
   ['compare/storeLaps.ts', "const KEY = 'pacer.compare.recent', KEPT = 12", "const KEY = () => `pacer.compare.recent:${who()}`, KEPT = 12"],
   ['compare/storeLaps.ts', 'localStorage.getItem(KEY)', 'localStorage.getItem(KEY())'],
   ['compare/storeLaps.ts', 'localStorage.setItem(KEY,', 'localStorage.setItem(KEY(),'],
   ['compare/storeLaps.ts', "import { api } from '../social/api'", "import { api } from '../social/api'\nimport { who } from '../../online/seen'"],
   ['messages/Chat.tsx', 'line="It is back when somebody writes in it"', "line={one ? 'It is back when somebody writes in it' : 'You get nothing more of it. To come back, somebody has to begin a new one with you'}"],
+  // ---- nobody and nothing here yet (SRV-16): each empty page says what to do and offers it
+  ['social/Feed.tsx', 'line="The first lap here can be your own." action={{ label: \'Share a lap\', onClick: shareALap }} />', 'line="The first lap here can be your own." action={{ label: \'Share a lap\', onClick: shareALap }}><Invite /></Empty>'],
+  ['social/Feed.tsx', "import { shareALap } from './shareALap'", "import { shareALap } from './shareALap'\nimport { Invite } from '../../online/first'"],
+  ['social/NobodyYet.tsx', "import { useAsync } from './ui'", "import { useAsync } from './ui'\nimport { Invite } from '../../online/first'"],
+  ['social/NobodyYet.tsx', 'onFollow={props.onFollow} /> : null}</Empty>', 'onFollow={props.onFollow} /> : null}{r.data || r.error ? <Invite main={!r.data?.length} /> : null}</Empty>'],
+  ['social/Watch.tsx', 'line="Laps of the drivers you follow play here." action={{ label: \'Find drivers\', href: \'#/explore\' }}', 'line="Laps of the drivers you follow play here." action={{ label: \'Find drivers\', href: \'#/explore?drivers\' }}'],
+  ['social/Watch.tsx', "import { Later, lineOf } from './ui'", "import { Later, lineOf } from './ui'\nimport { shareALap } from './shareALap'"],
+  ['boards/RecordsTab.tsx', "import { to } from '../social/routes'", "import { to } from '../social/routes'\nimport { shareALap } from '../social/shareALap'"],
+  ['social/Watch.tsx', '<Empty title="No laps here yet" action={{ label: \'Go to Home\', href: \'#/\' }} />', '<Empty title="No laps here yet" line="Yours can be the first to play." action={{ label: \'Share a lap\', onClick: shareALap }} />'],
+  ['social/Explore.tsx', "import { standing } from './gone'", "import { standing } from './gone'\nimport { Invite } from '../../online/first'\nimport { shareALap } from './shareALap'"],
+  ['social/Explore.tsx', '!laps.length ? <Empty icon="flag-checkered" title="No laps like that yet"', '!laps.length ? sort === \'new\' ? <Empty icon="flag-checkered" title="No laps here yet" line="Yours can be the first." action={{ label: \'Share a lap\', onClick: shareALap }} /> : <Empty icon="flag-checkered" title="No laps like that yet"'],
+  ['social/Explore.tsx', '<Empty icon="users" title="You follow everyone here" action={{ label: \'See their laps\', href: \'#/following\' }} />', '<Empty icon="users" title="Nobody new here yet" line="Bring the people you drive with."><Invite main /></Empty>'],
+  ['social/Explore.tsx', '/></section>\n        <section aria-labelledby="ex-chal">', '/>{clubs.length ? null : <p class="k-meta">None yet. <a class="on-first" href={to.club(\'new\')}>Make the first</a></p>}</section>\n        <section aria-labelledby="ex-chal">'],
+  ['social/Explore.tsx', '<ChallengeList list={some(challenges)} />', '<ChallengeList list={some(challenges)} />{challenges.length ? null : <p class="k-meta">None yet. <a class="on-first" href={to.challenge(\'new\')}>Make the first</a></p>}'],
+  ['social/Search.tsx', "import { onGone, ", "import { Invite } from '../../online/first'\nimport { onGone, "],
+  ['social/Search.tsx', '</ul></section> : null\n}', '</ul></section> : <div class="on-nobody"><p class="k-meta">Your friends aren\'t here yet?</p><Invite /></div>\n}'],
+  ['social/Activity.tsx', "import { Failed", "import { Invite } from '../../online/first'\nimport { Failed"],
+  ['social/Activity.tsx', 'line="Share a lap, and what others make of it shows here." action={{ label: \'Find drivers\', href: \'#/explore\' }} />', 'line="Likes, comments and new followers show here." action={{ label: \'Find drivers\', href: \'#/explore?drivers\' }}><Invite /></Empty>'],
+  ['boards/TracksTab.tsx', "import { plain } from '../social/maths'", "import { plain } from '../social/maths'\nimport { shareALap } from '../social/shareALap'"],
+  ['boards/TracksTab.tsx', 'line="Share a lap there and it is added." />', 'line="Share a lap there and it is added." action={{ label: \'Share a lap\', onClick: shareALap }} />'],
+  ['boards/RecordsTab.tsx', 'line="The first public lap at a track is one." />', 'line="The first public lap at a track is one." action={{ label: \'Share a lap\', onClick: shareALap }} />'],
+  ['social/Clubs.tsx', 'line="Make one for the people you drive with." />', 'line="Make one for the people you drive with." action={{ label: \'New club\', href: to.club(\'new\') }} />'],
+  ['social/Clubs.tsx', "onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name=\"plus\" size={18} />Add a friend", "onClick={() => invite({ id: club.id, name: club.name })}><Icon name=\"plus\" size={18} />Invite a friend"],
+  ['social/Clubs.tsx', "import { openCover, openFriends } from '../clubs/Forms'", "import { openCover } from '../clubs/Forms'\nimport { invite } from '../../online/first'"],
+  ['social/Challenges.tsx', 'line="Pick a track, a class and an end." />', 'line="Pick a track, a class and an end." action={{ label: \'New challenge\', href: to.challenge(\'new\') }} />'],
+  ['social/Challenges.tsx', '{d.data ? <Form {...d.data} club=', '{d.data && !d.data.tracks.length ? <Empty icon="map-trifold" title="It needs a track" line="Share a lap, and its track is here." action={{ label: \'Share a lap\', onClick: shareALap }} /> : d.data ? <Form {...d.data} club='],
+  ['duels/DuelForm.tsx', "import Choices from '../friends/Choices'", "import Choices from '../friends/Choices'\nimport { Nobody } from '../../online/first'"],
+  ['duels/DuelForm.tsx', '<p class="k-meta">No driver by that name.</p>', '<Nobody asked={text} />'],
+  ['duels/DuelForm.tsx', "line: [user.vehicleClass, f ?", "line: [`@${user.handle}`, user.vehicleClass, f ?"],
+  ['duels/DuelForm.tsx', "line: user.vehicleClass ?? ''", "line: [`@${user.handle}`, user.vehicleClass].filter(Boolean).join(' · ')"],
+  ['duels/DuelForm.tsx', 'Make a profile first', 'Sign in first'],
+  ['messages/People.tsx', "import './people.css'", "import { Nobody } from '../../online/first'\nimport './people.css'"],
+  ['messages/People.tsx', '<p class="k-meta pp-none">Nobody by that name.</p>', '<Nobody asked={q} class="pp-none" />'],
+  // Somebody new has asked, and nobody else wrote: that is what is shown.
+  ['messages/Threads.tsx', "useState<'all' | 'asks'>(() => 'all'), shown = box === 'asks' && asks.length ? asks : rest", "useState<'all' | 'asks' | null>(null), shown = asks.length && (box ?? (rest.length ? 'all' : 'asks')) === 'asks' ? asks : rest"],
+  ['messages/Threads.tsx', "label: 'Make a profile'", "label: 'Sign in'"],
+  ['social/Aside.tsx', '<b>Make your profile</b><span class="k-meta">A name is enough</span>', '<b>Sign in or join</b><span class="k-meta">No password needed</span>'],
+  ['pages/PuzzlePage.tsx', "import type { PageProps } from './index'", "import type { PageProps } from './index'\nimport { Empty } from '../kit/controls'\nimport { shareALap } from '../social/shareALap'"],
+  ['pages/PuzzlePage.tsx', '{d.error ? <Failed', '{d.error?.startsWith(\'No two laps\') ? <Empty icon="path" title="No puzzle yet" line="It takes laps of two drivers at one track." action={{ label: \'Share a lap\', onClick: shareALap }} /> : d.error ? <Failed'],
+  ['friends/Choices.tsx', 'Send yours as a file. They drop it on Pacer and send theirs back.', 'Bring them here, or send yours as a file.'],
+  ['friends/Choices.tsx', "import './choices.css'", "import './choices.css'\nimport { Invite } from '../../online/first'"],
+  ['friends/Choices.tsx', "</p>\n      <div>{props.of ?", "</p>\n      <div><Invite small />{props.of ?"],
+  ['social/Create.tsx', "import { shareALap } from './shareALap'", "import { shareALap } from './shareALap'\nimport { invite } from '../../online/first'"],
+  ['social/Create.tsx', '<SheetRow icon={<Icon name="users" />} title="Friends\' laps" href="#/friends" />', '<SheetRow icon={<Icon name="users" />} title="Invite a friend" onClick={() => { close(); invite() }} />\n        <SheetRow icon={<Icon name="folder-open" />} title="Friends\' laps, from files" href="#/friends" />'],
+  ['social/Pitch.tsx', "import { start, two } from './taste'", "import { start, two } from './taste'\nimport { Demo, Road } from '../../online/first'"],
+  ['social/Pitch.tsx', 'if (!got || !on) return\n', "if (!got && on) lead('')\n      if (!got || !on) return\n"],
+  ['social/Pitch.tsx', '<a class="k-btn" href={see}>See one</a>', '(see ? <a class="k-btn" href={see}>See one</a> : <Demo />)'],
+  ['social/First.tsx', "import './first.css'", "import './first.css'\nimport { Demo, Road } from '../../online/first'"],
+  ['social/First.tsx', 'if (!props.also) void import(', 'void import('],
+  ['social/Pitch.tsx', '<div class="taste" ref={box} aria-hidden="true" />', '<div class="taste" ref={box} aria-hidden="true">{see ? null : <Road />}</div>'],
+  ['social/First.tsx', 'if (p) set(to.compare(p[0].id, p[1].id))', "set(p ? to.compare(p[0].id, p[1].id) : '')"],
+  ['social/First.tsx', ': <a class="k-btn" href={see}>See a comparison</a>', ': see ? <a class="k-btn" href={see}>See a comparison</a> : <Demo />'],
+  ['social/First.tsx', '{props.duo ? <Two /> : <Dusk />}', '{props.duo && see ? <Two /> : see ? <Dusk /> : <Road />}'],
+  ['social/openHero.tsx', '</Duo>\n  ) : null', '</Duo>\n  ) : <Road />'],
+  ['social/openHero.tsx', '<span class="k-chip tag oh-tag">Sample</span>', ''],
+  ['social/openHero.tsx', "import './openHero.css'", "import './openHero.css'\nimport { Road } from '../../online/first'"],
+  // ---- the line was away: what did not load comes by itself once it is back
+  ['social/ui.tsx', '  const box = useRef<HTMLParagraphElement>(null)\n  // In place of', '  const box = useRef<HTMLParagraphElement>(null)\n  useBack(props.retry)\n  // In place of'],
+  ['social/ui.tsx', "import { fractionOf,", "import { useBack } from '../../online/offline'\nimport { fractionOf,"],
+  ['kit/controls.tsx', '  const { action: a } = props\n', "  const { action: a } = props\n  useBack(a?.label === 'Try again' && a.onClick ? () => a.onClick!(new MouseEvent('click')) : undefined)\n"],
+  ['kit/controls.tsx', "import { Icon", "import { useBack } from '../../online/offline'\nimport { Icon"],
+  ['stories/StoryRow.tsx', '{ data } = useLive(stories, [], STORIES)', '{ data, error, retry } = useLive(stories, [], STORIES)'],
+  ['stories/StoryRow.tsx', '  useEffect(() => { void reader()', '  useBack(error ? retry : undefined)\n  useEffect(() => { void reader()'],
+  ['stories/StoryRow.tsx', 'aria-busy={!data}', 'aria-busy={!data && !error}'],
+  ['stories/StoryRow.tsx', '<i class="k-skel" />', "<i class={error ? 'k-skel off-still' : 'k-skel'} />"],
+  ['stories/StoryRow.tsx', "import './stories.css'", "import { useBack } from '../../online/offline'\nimport './stories.css'"],
+  // ---- at the top of Home and on Messages (top.ts, requests.ts)
+  ['social/nav.ts', 'activityLink(), messagesLink(), topMore)', "button('user-circle', 'Sign in', 'sign-in', () => void import('../../online/signin').then((m) => m.signInFirst(), lost)), activityLink(), messagesLink(), topMore)"],
+  ['social/nav.ts', "import './nav.css'", "import './nav.css'\nimport '../../online/top'"],
+  ['social/unread.ts', '.then(showMessages, () => {})', '.then((n) => { showMessages(n); return dot(n) }).catch(() => {})'],
+  ['social/unread.ts', "import { isLater }", "import { dot } from '../../online/requests'\nimport { isLater }"],
+  ['messages/Threads.tsx', '  return (\n    <section class="ms-list"', '  useLooked(shown === asks ? asks : [], open)\n  return (\n    <section class="ms-list"'],
+  ['messages/Threads.tsx', "import { Starters }", "import { useLooked } from '../../online/requests'\nimport { Starters }"],
   // ---- a video on its way up (send.ts)
   ['social/ui.tsx', 'isMaking(post.id)) void look() }, 3000)', 'isMaking(post.id)) void look() }, 10_000)'],
   ['social/ui.tsx', "import { fractionOf, isMaking, onClip } from './clipState'", "import { fractionOf, isMaking, onClip } from './clipState'\nimport { sayOf } from '../../online/sends'"],
@@ -74,10 +188,10 @@ export const WORDS = [
   ['watch/Lap.tsx', '{preparing(fraction)}', '{says ?? preparing(fraction)}'],
   ['social/LapVideo.tsx', '{making ? preparing(null) : media.line}', '{making ? sending(post.id)?.words ?? preparing(null) : media.line}'],
   ['social/LapVideo.tsx', "type PairView = typeof import('./SideBySide').default", "import { again as sendAgain, cancel as stopSending, sending } from '../../online/send'\ntype PairView = typeof import('./SideBySide').default"],
-  ['social/LapVideo.tsx', "import('./clips').then((m) => m.retryClip(post, session, files))", "sendAgain(post.id).then((went) => went || import('./clips').then((m) => m.retryClip(post, session, files)))"],
+  ['social/LapVideo.tsx', "import('./clips').then((m) => m.retryClip(post, session, files))", "sendAgain(post.id).then((went) => went ? undefined : import('./clips').then((m) => m.retryClip(post, session, files)))"],
   ['social/LapVideo.tsx', '{error ? <span class="soc-err" role="alert">{error}</span> : null}\n      </div>', '{making && sending(post.id) ? <button type="button" onClick={() => void stopSending(post.id)}>Stop</button> : null}\n        {error ? <span class="soc-err" role="alert">{error}</span> : null}\n      </div>'],
-  ['social/inOut.ts', "import { LOCK, holding, release } from './clipState'", "import { LOCK, holding, release } from './clipState'\nimport { toSend } from '../../online/send'"],
-  ['social/inOut.ts', '  for (const [id, names] of by) {\n    if (!(await strays(id, names)).length) continue', '  const going = await toSend()\n  for (const [id, names] of by) {\n    if (going.has(id) || !(await strays(id, names)).length) continue'],
+  ['social/inOut.ts', "import { LOCK, holding, release } from './clipState'", "import { LOCK, holding, release } from './clipState'\nimport { elsewhere } from '../../online/home'\nimport { toSend } from '../../online/send'"],
+  ['social/inOut.ts', '  for (const [id, names] of by) {\n    if (!(await strays(id, names)).length) continue', '  const sent = await toSend(), others = await elsewhere(), going = { has: (id: string) => !others || others.has(id) || sent.has(id) }\n  for (const [id, names] of by) {\n    if (going.has(id) || !(await strays(id, names)).length) continue'],
   // ---- signed out: the sheet comes to the page (wire.ts), nobody is led away from it
   ['social/ui.tsx', "  if (e instanceof SocialError && e.code === 'signed-out') location.hash = '#/me'\n", ''],
   ['social/Card.tsx', "{ label: 'Set up', run:", "{ label: 'Sign in', run:"],
@@ -85,6 +199,19 @@ export const WORDS = [
 /** A label that src/ leaves out by itself when VITE_ONLINE is set (SRV-10) needs nothing here: these may be gone. */
 const GONE = /ample/
 const HEAD = 'Your video never leaves this device.', HEAD_HERE = 'Your recordings stay on your device.'
+
+/** A worker is a build of its own: the saved tracks it reads are those of whoever opened the recording (home.ts). @returns {import('vite').Plugin} */
+export const inWorkers = () => ({
+  name: 'pacer-online-workers', enforce: 'pre',
+  transform(code, id) {
+    if (!/\/worker\/saved\.ts$/.test(id)) return null
+    const s = code.replace("indexedDB.open('pacer')", "indexedDB.open(self.name || 'pacer')")
+    if (s === code) this.error('online/instead.mjs: worker/saved.ts opens its store otherwise now')
+    return { code: s, map: null }
+  },
+})
+/** First of all in the page, after the one line that has to be within its first KB: what lies open is its reader's (swap.js). */
+const FIRST = `<script>!function(){${readFileSync(new URL('./swap.js', import.meta.url), 'utf8').replace(/^ *\/\/.*\n/gm, '').replace('export ', '')}try{swap(localStorage.getItem('pacer.online.who')||'')}catch(e){}}()</script>`
 
 /** @returns {import('vite').Plugin} */
 export function words(web) {
@@ -106,7 +233,7 @@ export function words(web) {
       return { code: s, map: null }
     },
     buildEnd() { if (missing.length) this.error(`online/instead.mjs has words that are not there any more, or more than once:\n  ${missing.join('\n  ')}`) },
-    transformIndexHtml: (html) => html.replace(HEAD, HEAD_HERE),
+    transformIndexHtml: (html) => html.replace(HEAD, HEAD_HERE).replace('<meta charset="utf-8">', (m) => `${m}\n${FIRST}`),
     writeBundle() { const f = join(out, 'manifest.webmanifest'); writeFileSync(f, readFileSync(f, 'utf8').replace(HEAD, HEAD_HERE)) },
   }
 }

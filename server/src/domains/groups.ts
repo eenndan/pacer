@@ -13,7 +13,7 @@ import { lost, mayNot, need, newId, no, type Ctx } from '../ctx'
 import { laps, peopleOf, refs } from '../dress'
 import { limit } from '../limit'
 import { tell } from '../live'
-import { ranks, seesLap, unblocked, unmuted } from '../see'
+import { away, ranks, seesLap, unblocked, unmuted } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
 import type { SocialPart, Table } from './table'
@@ -58,7 +58,7 @@ const gap = (p: Place): number => Math.round((p.lap_time_s - p.best) * 1000) / 1
 // ---- clubs --------------------------------------------------------------------------------------------------
 
 interface ClubRow { id: string; name: string; about: string; home_track_id: string | null; made_by: string | null; t_name: string | null; members: number; member: number; hid: number }
-const clubRows = (c: Ctx, where: Sql, more = NONE): Promise<ClubRow[]> => c.all<ClubRow>(sql`SELECT k.id, k.name, k.about, k.home_track_id, k.made_by, t.name AS t_name, (SELECT COUNT(*) FROM club_members m WHERE ${known(c, of('k.id'))}) AS members,
+const clubRows = (c: Ctx, where: Sql, more = NONE): Promise<ClubRow[]> => c.all<ClubRow>(sql`SELECT k.id, k.name, k.about, k.home_track_id, k.made_by, t.name AS t_name, k.members - (SELECT COUNT(*) FROM club_members m WHERE m.club_id = k.id AND m.left_at IS NULL AND m.user_id IN ${away(c)}) AS members,
   ${isIn(of('k.id'), sql`${c.who}`)} AS member, ${hid(c, 'club', of('k.id'))} AS hid FROM clubs k LEFT JOIN tracks t ON t.id = k.home_track_id WHERE ${and(where, seesClub(c))} ${more}`)
 const clubOf = (c: Ctx, r: ClubRow): Club => ({ id: r.id, name: r.name, about: r.about, homeTrack: r.home_track_id && r.t_name !== null ? { id: r.home_track_id, name: r.t_name } : null, members: r.members, member: !!r.member, ...(c.me && r.made_by === c.who ? { mine: true } : {}), ...(r.hid ? { hidden: true } : {}) })
 /** The club as the reader may see it, or 'not-found'. */
@@ -322,6 +322,13 @@ async function whereAt(c: Ctx, x: Record<string, unknown>): Promise<{ track: str
 
 export const more = {
   clubs: {
+    /** The first few of each of these clubs, by its id: what a list of clubs shows of them. */
+    faces: async (c, ids: unknown) => {
+      if (!Array.isArray(ids) || ids.length > 300 || !ids.every((x) => typeof x === 'string' && x.length <= 120)) throw no('That could not be read.')
+      const rows = await c.all<{ id: string; them: string }>(sql`SELECT k.id, (SELECT json_group_array(user_id) FROM (SELECT m.user_id FROM club_members m WHERE ${known(c, of('k.id'))} ORDER BY m.joined_at, m.user_id LIMIT 5)) AS them FROM clubs k WHERE k.id IN ${list(ids as string[])} AND ${seesClub(c)}`)
+      const all = rows.map((r) => ({ id: r.id, them: JSON.parse(r.them) as string[] })), people = await peopleOf(c, all.flatMap((r) => r.them))
+      return Object.fromEntries(all.map((r) => [r.id, r.them.flatMap((id) => people.get(id) ?? [])]))
+    },
     days: (c, id: unknown) => thingsOf(c, id, 'day', byKnown(c), 200),
     planDay: async (c, id: unknown, x: unknown) => {
       const k = await mayWrite(c, id), d = fields<{ day: 1; title: 1 }>(x), m = typeof d.day === 'string' && d.day.length < 300 ? meetOf(d.day) : null, title = plainText(typeof d.title === 'string' ? d.title.slice(0, 400) : '').slice(0, 80).trim()

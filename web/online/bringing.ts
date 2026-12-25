@@ -3,11 +3,12 @@
 import { toast } from '../src/kit/toast'
 import { api } from '../src/social/api'
 import { clipFile } from '../src/social/clipStore'
-import { SocialError, type LapTelemetry, type LapTrace, type ShareDraft, type Track, type Visibility } from '../src/social/contracts'
+import { SocialError, type LapPost, type LapTelemetry, type LapTrace, type ShareDraft, type Track, type Visibility } from '../src/social/contracts'
 import { refreshFeed } from '../src/social/kept'
 import type { KeptPost } from '../src/social/localApi'
 import { trackOfLine } from '../src/social/prefill'
 import { get, getAll } from '../src/store/db'
+import { claim, unclaimed } from './home'
 import { who } from './seen'
 import { NoAnswer } from './wire'
 
@@ -19,8 +20,8 @@ const BROUGHT = 'pacer.online.brought:', DONE = (id = who()) => BROUGHT + id, OF
 const theirs = (): boolean => { try { return Object.keys(localStorage).some((k) => k.startsWith(BROUGHT) && k !== DONE() && flag(k).length > 0) } catch { return false } }
 /** Mine, driven, and not brought yet: neither a friend's out of a file, nor one of the demo. */
 export async function waiting(): Promise<KeptPost[]> {
-  if (theirs()) return []
-  const had = new Set(flag(DONE())), all = await getAll<{ post: KeptPost }>('social', IDBKeyRange.bound('post:', 'post;')).catch(() => [])
+  const had = new Set(flag(DONE())), range = IDBKeyRange.bound('post:', 'post;'), [mine, old] = await Promise.all([getAll<{ post: KeptPost }>('social', range).catch(() => []), theirs() ? [] : unclaimed<{ post: KeptPost }>(range).catch(() => [])])
+  const all = [...mine, ...old.filter((r) => !mine.some((m) => m.post.id === r.post.id))]
   return all.map((r) => r.post).filter((p) => !p.source && !p.demo && !p.by && !had.has(p.id)).sort((a, b) => a.createdAt - b.createdAt)
 }
 export interface Bringing { of: number; done: number; /** Refused, with why. */ out: string[]; on: boolean; words?: string }
@@ -39,6 +40,7 @@ export async function bring(visibility: Visibility, films: boolean): Promise<voi
   if (now?.on) return
   const all = await waiting(), { signal } = (stop = new AbortController()), id = who()
   if (!all.length || !id) return
+  await claim()
   let is: Bringing = { of: all.length, done: 0, out: [], on: true }
   set(is)
   for (let i = 0, tries = 0; i < all.length && !signal.aborted && who() === id;) {
@@ -72,14 +74,17 @@ async function one(p: KeptPost, visibility: Visibility, films: boolean, id: stri
   if (!trace) throw new SocialError('invalid', 'its line is not here any more.')
   const same = trackOfLine(trace, there), taken = new Set(there.map((t) => t.name.toLowerCase()))
   const base = (at?.track.name ?? p.trackId.replace(/(^|-)(\w)/g, (_, a: string, c: string) => (a ? ' ' : '') + c.toUpperCase())).slice(0, 54)   // of the sample's tracks there is no record: their ids are their names
-  let name = base
-  for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${base} ${i}`
+  let name = base, n = 1
+  const next = (): string => { do name = `${base} ${++n}`; while (taken.has(name.toLowerCase())); return name }
+  if (taken.has(name.toLowerCase())) next()
   const file = (ext: 'mp4' | 'jpg') => clipFile(p.id, ext).then((h) => h.getFile(), () => null), kept = p.media
   const video = films && kept?.state === 'ready' && kept.video ? await file('mp4') : null, poster = kept?.poster ? await file('jpg') : null
   const draft: ShareDraft = { key: `bring-${p.id}`, track: same ? { id: same.id } : { name }, lapTimeS: p.lapTimeS, trace, telemetry: whole?.telemetry, vehicleClass: p.vehicleClass, conditions: p.conditions, caption: p.caption, visibility,
     ...(p.setup ? { setup: p.setup } : {}), ...(p.session ? { session: p.session } : {}), ...(video || poster ? { video: true } : {}) }
   if (who() !== id) throw new SocialError('signed-out', 'Somebody else is signed in now.')
-  const post = await api.share(draft)
+  // A name can be that of a track somebody keeps hidden: the list has it not, and the server says so.
+  const share = async (d: ShareDraft): Promise<LapPost> => { try { return await api.share(d) } catch (e) { if (same || n > 50 || !(e instanceof SocialError) || e.code !== 'taken') throw e; return share({ ...d, track: { name: next() } }) } }
+  const post = await share(draft)
   if (post.media?.state === 'ready' || (!video && !poster)) return
   const { sendFile, sent } = await import('./send')
   if (!video) return void await api.setMedia(post.id, { state: 'still', poster: poster! })

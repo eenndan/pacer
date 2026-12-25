@@ -1,14 +1,11 @@
 // Laps by how near they are to the record of their class at their track, whatever the track (Home by pace, Explore).
-import { VEHICLE_CLASSES, type LapPost } from '../../../../web/src/social/contracts'
+import type { LapPost } from '../../../../web/src/social/contracts'
 import type { Ctx } from '../../ctx'
 import { laps } from '../../dress'
-import { ranksFor } from '../../see'
 import { sql, Sql } from '../../sql'
+import { classes } from '../../tracks'
 
 const NO_RECORD = 1e9
-/** Every class at every track with its record, which lap `holds` it and its time `best` (null: none that ranks): a row of an index each. */
-export const classes = (c: Ctx, track?: string, cls?: string): Sql => sql`SELECT t.id AS track_id, k.value AS cls, (SELECT e.lap_time_s FROM laps e WHERE e.track_id = t.id AND e.vehicle_class = k.value AND ${ranksFor(c, 'e')} ORDER BY e.lap_time_s LIMIT 1) AS best,
-  (SELECT e.id FROM laps e WHERE e.track_id = t.id AND e.vehicle_class = k.value AND ${ranksFor(c, 'e')} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS holds FROM tracks t CROSS JOIN json_each(${JSON.stringify(cls ? [cls] : VEHICLE_CLASSES)}) k ${track === undefined ? sql`` : sql`WHERE t.id = ${track}`}`
 export interface Paced { id: string; created_at: number; off: number }
 /** Laps by how near the record they are: within a class that is the order of their times, so the first few of each are enough. Those of a class without a record come last, the newest first. */
 export async function paces(c: Ctx, on: Sql, at: (string | number)[] | null, n: number, track?: string, cls?: string): Promise<Paced[]> {

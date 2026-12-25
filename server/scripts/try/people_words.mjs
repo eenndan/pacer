@@ -1,8 +1,8 @@
 // Comments and lessons (SRV-6).
-import { as, done, ok } from '../client.mjs'
+import { as, done, ok, sampleLap } from '../client.mjs'
 const run = Date.now().toString(36), nobody = await as()
 const [ann, bob, cat] = await Promise.all(['ann', 'bob', 'cat'].map((n) => as(`words_${n}`)))
-const lap = (await nobody.ask('social/feed')).items[3].id, at = async (who = ann) => who.ask('social/comments', lap), count = async () => (await nobody.ask('social/post', lap)).commentCount
+const lap = (await sampleLap(45)).id, at = async (who = ann) => who.ask('social/comments', lap), count = async () => (await nobody.ask('social/post', lap)).commentCount
 const was = await count(), key = `key-${run}-1`
 const two = await Promise.all([1, 2, 3].map(() => ann.ask('social/comment', lap, `  first ${run} @words_bob @nobody_at_all  `, 12.34, key)))
 ok('the same key at once makes one', new Set(two.map((c) => c.id)).size === 1 && (await count()) === was + 1)

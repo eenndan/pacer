@@ -1,0 +1,8 @@
+#topbar > .sign-in { display: none; }
+@media (max-width: 767px) {
+  html[data-out] #topbar > :is(.activity, .messages) { display: none; }
+  html[data-out] [data-page=home] #topbar > .sign-in { display: flex; width: auto; padding: 0 10px; } html[data-out] [data-page=home] #topbar > .sign-in > svg { display: none; }
+  html[data-out] #topbar > .sign-in > span { position: static; width: auto; height: auto; clip-path: none; font-size: 14px; font-weight: 600; }
+}
+:is(#nav, #topbar) .messages.asked:not(.new)::before { content: ""; position: absolute; left: 30px; top: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--fg-2); box-shadow: 0 0 0 2px var(--bg); }
+@media (max-width: 767px) { #topbar .messages.asked:not(.new)::before { left: 26px; top: 8px; } }

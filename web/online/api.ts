@@ -2,8 +2,11 @@
 import { SocialError, type LapFiles, type SharedLap, type SocialApi } from '../src/social/contracts'
 import { tellGone } from '../src/social/gone'
 import { listen } from './live'
-import { onWho, setWho } from './seen'
+import './mine'
+import { left, onWho } from './seen'
+import { swap } from './swap'
 import { ask } from './wire'
+import { bestAt, telemetry } from './gather'
 
 /** After these another person reads, or the same one sees less: what the pages keep is asked for again. */
 const ANEW = /^(signIn|signOut|updateMe|mute|block|follow|setVisibility|remove|removeAll)$/
@@ -21,6 +24,8 @@ async function exportPost(...args: Parameters<SocialApi['exportPost']>): Promise
 }
 export const api = new Proxy({} as SocialApi, {
   get: (_, name) => (name === 'exportPost' ? exportPost : typeof name === 'string' && name !== 'then' ? async (...args: unknown[]) => {
+    if (name === 'telemetry') return telemetry(args[0] as string)
+    if (name === 'myLaps' && args[1] && JSON.stringify(args[1]) === '{"limit":1}') return bestAt(args[0] as string)
     if (name === 'setMedia') return (await send()).setMedia(...args as Parameters<SocialApi['setMedia']>)
     const v = await ask(`social/${name}`, args)
     if (name === 'remove' || name === 'removeAll') void send().then((m) => m.gone(name === 'remove' ? args[0] as string : null))
@@ -31,8 +36,10 @@ export const api = new Proxy({} as SocialApi, {
   } : undefined),
 })
 /** Nobody is signed in any more: the page begins anew, so that nothing it held of that person is left in it. It never answers. */
-export function clean(hash: string): Promise<never> {
-  setWho('')
+export async function clean(hash: string, then?: () => Promise<void>): Promise<never> {
+  left()
+  try { swap('') } catch { /* storage off */ }
+  await then?.().catch((e: unknown) => console.warn('[clean]', e))
   location.hash = hash
   location.reload()
   return new Promise(() => {})

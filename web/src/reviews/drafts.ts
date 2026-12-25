@@ -1,6 +1,6 @@
 // A review not sent yet (WEB-220): it outlives a reload, and is this browser's alone.
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { collection } from '../community/store'
+import { collection, onKept } from '../community/store'
 import type { NoteKind } from '../community/types'
 
 export interface NoteDraft { key: string; kind: NoteKind; atM: number; corner: number | null; text: string }
@@ -16,6 +16,8 @@ export const drafted = async (): Promise<Set<string>> => new Set((await kept.lis
 export function useDraft(id: string): [Draft, (change: Partial<Draft>) => void] {
   const [d, set] = useState<Draft>(NONE), now = useRef(d)
   useEffect(() => { let on = true; void kept.get(id).then((k) => { if (on && k) { now.current = k; set(k) } }); return () => { on = false } }, [id])
+  // Written on another device meanwhile (SRV-18); not under the hand of who writes here.
+  if (import.meta.env.VITE_ONLINE) useEffect(() => onKept((names) => { if (names.includes('my-reviews') && !timers.has(id)) void kept.get(id).then((k) => { if (!timers.has(id) && JSON.stringify(k ?? NONE) !== JSON.stringify(now.current)) { now.current = k ?? NONE; set(now.current) } }) }), [id])
   return [d, (change) => {
     now.current = { ...now.current, ...change }
     set(now.current)

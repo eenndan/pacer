@@ -33,6 +33,17 @@ ok('asked again from there', (await a.ask('more/kept/since', upTo)).records.leng
 await a.ask('more/kept/put', [{ ...card(t), at: Date.now() + 9e9 }])
 ok('a clock that runs ahead is held', (await xOf(a)).at <= Date.now() + 2000)
 for (const [what, x] of [['a table of the server', [{ ...card(1), c: 'messages' }]], ["a browser's own", [{ ...card(1), c: '~drafts' }]], ['another id inside', [{ ...card(1), id: 'other' }]], ['too large', [card(1, 'x'.repeat(300000))]], ['too many', Array(51).fill(card(1))], ['no list', 'x']]) ok(`not kept: ${what}`, await a.fails('invalid', 'more/kept/put', x))
+// What follows a person from device to device (src/follows.ts): each field by itself, and nothing that is not named there.
+const field = (c, id, v, at = Date.now(), ver = 1) => ({ c, id, v: { id, ver, v }, at }), look = async (id) => (await now(a)).all.filter((r) => r.c === 'my-look' && r.id === id).at(-1)?.v?.v
+await Promise.all([a.ask('more/kept/put', [field('my-look', 'units', 'mph')]), a.ask('more/kept/put', [field('my-look', 'theme', 'light')])])
+await a.ask('more/kept/put', [field('my-look', 'units', 'kmh', t - 9e6)])
+ok('two settings from two devices at once both stand, an older one of either does not', (await look('units')) === 'mph' && (await look('theme')) === 'light')
+ok('a draft is kept', await a.ask('more/kept/put', [field('my-drafts', 'typed.th-1', JSON.stringify({ text: 'Same line', ref: { kind: 'lap', postId: 'p1', at: { atM: 120 } } }))]).then(() => true))
+for (const [what, x] of [['a setting nobody knows', field('my-look', 'layout', '{}')], ['a value it cannot have', field('my-look', 'units', 'GX010001.MP4')], ['another kind', field('my-films', 'units', 'mph')], ['another version', field('my-look', 'units', 'mph', t, 2)], ['more than a text', { ...field('my-look', 'units', 'mph'), v: { id: 'units', ver: 1, v: 'mph', lat: 1 } }],
+  ['telemetry in a draft', field('my-drafts', 'typed.th-1', '{"text":"x","trace":[1,2]}')], ['a place on Earth in one', field('my-drafts', 'analysis-draft', '{"key":"a b","d":{"notes":[{"lat":51.1,"lon":4.2}]}}')], ['a draft that is a book', field('my-drafts', 'typed.th-1', JSON.stringify({ text: 'x'.repeat(5000) }))], ['a review with a file in it', { c: 'my-reviews', id: 'ra-1', v: { id: 'ra-1', notes: [], file: 'GX' }, at: t }]]) ok(`not kept: ${what}`, await a.fails('invalid', 'more/kept/put', [x]))
+const [ida, idb] = [(await a.ask('social/me')).id, (await b.ask('social/me')).id]
+ok('said to be another person\'s: none, and none taken', await a.fails('signed-out', 'more/kept/since', null, idb) && await a.fails('signed-out', 'more/kept/put', [field('my-look', 'cues', 'cb')], idb) && !(await now(a)).all.some((r) => r.id === 'cues'))
+ok('said to be one\'s own: as ever', Array.isArray((await a.ask('more/kept/since', null, ida)).records))
 ok('signed out: none', await nobody.fails('signed-out', 'more/kept/since') && await nobody.fails('signed-out', 'more/kept/put', []))
 const full = await as('circle_full'), big = (i, n = 240000) => ({ c: 'friend-letters', id: `d${i}`, v: { id: `d${i}`, t: 'x'.repeat(n) }, at: Date.now() })
 let said = 0

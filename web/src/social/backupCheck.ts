@@ -3,6 +3,7 @@
 // counted. Laps and tracks go through the very check a lap file does (lapFile.ts), every text through `plainText` (outside.ts).
 
 import { asked } from '../compare/level'
+import type { Kept } from '../compare/plainKept'
 import { INTS, NOTES_MAX, NUMS, TAGS, TEXT_MAX, TEXTS, UNITS, tidy, type Diary } from '../analysis/diary'
 import { MAX_ITEMS, type Item } from '../analysis/focus'
 import { COLOURS, type OwnMark, TYPES } from '../analysis/ownMarks'
@@ -158,6 +159,7 @@ export const FIELDS: Record<string, string> = {
   lap: 'across along at avatarSeed bestN bio by byS bytes caption commentsFor conditions createdAt demo durationS editedAt first fps g goal handle height holder homeTrackId honour id kart kartType kind lapTimeS laps lengthM levelS line logger maxSpeed media mentions minSpeed n name of off offRecord open post poster savedByMe sectorsS session setup source speed stands state t tags telemetry timeS toRecordS trace trackId tyres vehicleClass video visibility weightFor weightKg width x y',
   recording: 'air_temp_c at axle by bytes cached chapter chapters chassis cold_front cold_rear colour conditions created date diary dir earth fastestN fastestS handle heat hot_front hot_rear humidity_pct id idealS kart_no key kind lapCount lapTimes lastModified lengthM lib lineMode marks name note notes outline pressure_unit provisional savedAt seat sectorFrame sectorLines sectors shape size sprocket_front sprocket_rear start startLine sum sure t t_end title track track_temp_c trust type tyre_laps tyre_set updated v wall way x y',
   best: 'date files key laps rows sessionId startMs timeS track way',
+  film: 'at frame id lap marks name size t turn',
   profile: 'avatarSeed bio handle homeTrackId id kart name user vehicleClass',
   privacy: 'comments compare id messages privacy since visibility',
   seen: 'at id',
@@ -234,3 +236,11 @@ export const best = (v: unknown): PbRecord | null => held(() => {
 export const SETTINGS: Record<string, RegExp> = { 'pacer.units': /^(mph|kmh)$/, 'pacer.cues': /^(cb|standard)$/, 'pacer.previews': /^off$/, 'pacer.land': /^analysis$/, 'pacer.theme': /^(dark|light|system)$/, 'pacer.own-kart': /^[01]$/, 'pacer.follow': /^[01]$/, 'pacer.small-video': /^[01]$/, 'pacer.compare-export': /^\d( \d){0,9}$/, 'pacer.export': /^\d [01] [01]$/, 'pacer.laps.cols': /^\{("(sectors|dist|entry)":(true|false),?){1,3}\}$/, 'pacer.layout': /^\{("(a|top|side|map)":\d{1,4}(\.\d{1,20})?,?){1,4}\}$/, 'pacer.compare.view': /^[a-z]{1,12}$/, 'pacer.compare.align': /^\{("[^"\\]{3,600}":\[-?[\de.-]{1,12}(,-?[\de.-]{1,12}){3}\],?){0,60}\}$/, 'pacer.chart': /^\{("(ideal|brakes|band)":(true|false),?){1,3}\}$/ }
 export const setting = (v: unknown): [string, string] | null =>
   (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && Object.hasOwn(SETTINGS, v[0]) && typeof v[1] === 'string' && SETTINGS[v[0]]!.test(v[1]) ? [v[0], v[1]] : null)
+/** The marks on a video without telemetry (compare/plainKept.ts). The file's name stays as it is, or the file would not be known by it again: one with signs
+ *  that turn a line about is refused. A mark further round the lap is later in the video. */
+export const film = (v: unknown): Kept | null => held(() => {
+  const k = obj(v), marks = list(k.marks, 200, (x) => { const m = obj(x); return { id: key(m.id, /^[\w-]{1,20}$/), at: num(m.at, 0, 1), t: num(m.t, 0, FAR_M), frame: num(m.frame, 0, 60) } })
+  const inOrder = [...marks].sort((a, b) => a.at - b.at)
+  if (!marks.length || new Set(marks.map((m) => m.id)).size < marks.length || inOrder.some((m, i) => i && m.t < inOrder[i - 1]!.t)) no()
+  return { lap: key(k.lap, /^\d{1,6}\.\d{3} \d{1,6}$/), name: key(k.name, /^[^\p{Cc}\p{Zl}\p{Zp}\u200e\u200f\u202a-\u202e\u2066-\u2069]{1,400}$/u), size: int(k.size, 0, 1e14), turn: int(k.turn, 0, 3) as 0 | 1 | 2 | 3, marks }
+})

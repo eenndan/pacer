@@ -4,16 +4,17 @@
 // `npm run contract`, which puts every record its cases left in the store through `lostOf` (page.ts).
 
 import { COLOURS, TYPES } from '../../src/analysis/ownMarks'
+import type { Kept } from '../../src/compare/plainKept'
 import type { SessionRecord } from '../../src/store/sessions'
 import type { PbRecord } from '../../src/store/pbs'
 import type { FocusRec } from '../../src/store/focus'
 import type { Circuit } from '../../src/store/tracks'
 import type { LapTelemetry, LapTrace, SessionLap, User } from '../../src/social/contracts'
-import { best, kindOf, lap, record, recording } from '../../src/social/backupCheck'
+import { best, film, kindOf, lap, record, recording } from '../../src/social/backupCheck'
 import { ME, invented, type KeptChallenge, type KeptClub, type KeptComment, type KeptGoal, type KeptMedia, type KeptPost, type Rec, type Span } from '../../src/social/localApi'
 
 /** All of `T`, whatever may be absent or null in it. */
-export type Full<T> = T extends FileSystemHandle ? object : T extends readonly unknown[] ? { [K in keyof T]: Full<T[K]> } : T extends object ? { [K in keyof T]-?: Full<NonNullable<T[K]>> } : T
+export type Full<T> = T extends FileSystemHandle ? object : T extends readonly unknown[] ? { [K in keyof T]: Full<T[K]> } : T extends object ? { [K in keyof T as K extends 'byFile' ? never : K]-?: Full<NonNullable<T[K]>> } : T
 /** A field that a member of the union `Rec` has, for each: a new shape of record has a new one. */
 type Field<R = Rec> = R extends unknown ? keyof R : never
 
@@ -49,7 +50,8 @@ const drive: Full<SessionRecord> = { id: 'GX010001:9:5', key: 'GX010001', name: 
   sectorLines: [[1, 2, 3, 4]], sectorFrame: [50, 14, 0], startLine: [5, 6, 7, 8, 1], earth: { by: [50, 14, 1], start: [[50, 14], [50.0001, 14]], sure: 1, sectors: [[[50, 14.001], [50.0001, 14.001]]] }, sum: { idealS: S - 1, trust: 'estimated', way: 1 }, lineMode: 'accel', title: 'Tuesday', wall: AT, marks: [{ id: 'm1', kind: 'manual', chapter: 'GX010001.MP4', t: 5, t_end: 6, type: TYPES[0]!, colour: COLOURS[0]!, note: 'Late', created: '2026-06-01T10:00:00' }], lib: { at: AT, bytes: 9, wall: AT, shape: { lengthM: 9, outline: [[0, 0], [1, 1]] }, heat: { x: [0, 1], y: [0, 1], v: [9, 9] }, idealS: S - 1, trust: 'estimated', way: -1 },
   diary: { conditions: 'mixed', kart_no: '12', air_temp_c: 24.5, track_temp_c: 38, humidity_pct: 41, tyre_set: 'MG Yellow #3', tyre_laps: 42, pressure_unit: 'bar', cold_front: 0.7, cold_rear: 0.75, hot_front: 1, hot_rear: 1.05, chassis: 'OTK 401R', sprocket_front: 11, sprocket_rear: 82, axle: 'H', seat: '5 mm back', notes: 'Late into C3', updated: AT } }
 const pb: Full<PbRecord> = { track: 'Bowl', timeS: S, date: AT, sessionId: drive.id, rows: [{ key: 'GX010001', timeS: S, startMs: AT, way: 1, laps: 2, files: ['GX010001.MP4'] }] }
-export const SAMPLES: Record<string, object> = { lap: { post, telemetry }, recording: drive, best: pb, ...SOCIAL }
+const marked: Full<Kept> = { lap: '50.000 900', name: 'Bo\u202fon board.mov', size: 9, turn: 1, marks: [{ id: 'start', at: 0, t: 1.5, frame: 0.04 }, { id: 'c3', at: 0.4, t: 21.5, frame: 0.04 }] }
+export const SAMPLES: Record<string, object> = { lap: { post, telemetry }, recording: drive, best: pb, film: marked, ...SOCIAL }
 
 const OF_READER = 'made for whoever reads it, never kept', SAMPLE = "a sample driver's, of `?social-as=`", MINE = 'whose is not said in the file: the user\'s'
 /** The fields that are left out, by their path in a record of the kind. */
@@ -62,8 +64,10 @@ export const LEFT: Record<string, Record<string, string>> = {
 }
 /** The kinds that are in no backup, by the start of the id. */
 export const LEFT_KINDS: Record<string, string> = { rev: 'the mark of the last change, of this browser alone', key: 'which request was answered already', by: SAMPLE, '~restoring': 'what a restore has put down so far', '~clock': 'a copy of a column of its telemetry, made again when it is asked for (WEB-195)', '~tele': 'with its lap', '~trace': 'with its lap' }
+/** The names in localStorage that are in a backup as records of a kind, and not as a setting. */
+export const AS_RECORDS: Record<string, string> = { 'pacer.compare.films': 'film' }
 /** The names in localStorage that are in no backup. */
-export const LEFT_SETTINGS: Record<string, string> = { 'pacer.compare.films': 'marks put by hand on a video without telemetry: they name a file of this device, which no backup has', 'pacer.hi': 'that the first-visit card was seen here: another browser may show it once more', 'pacer.pictures': 'which two pictures Home opened with, to have them ready: found again at the next visit', 'pacer.watch': 'how Watch is looked at: of this device', 'pacer.places': "whether others' comments come up over a playing lap here: this browser's own view", 'pacer.compare.view': 'how two videos stand: chosen again in a press', 'pacer.compare.channels': "Compare's charts: chosen again in a press", 'pacer.compare.axis': "Compare's charts by distance or time: chosen again in a press", 'pacer.compare.recent': 'the last comparisons, a list of links', 'pacer.sampleWorld': "how far the sample's days have come: in the file as a row of its own ('sample'), joined with what is here (later.ts joinClock)", 'pacer.visit': 'when Home was last looked at here: another browser has its own last visit', 'pacer.recent': 'how many recordings there are: counted anew', 'pacer.export-studio': "the Export dialog's last choices: made again in a press", 'pacer.backup': 'when the last backup was made: the file says when it was', 'pacer.analysis-draft': 'a comparison not posted yet: of this tab' }
+export const LEFT_SETTINGS: Record<string, string> = { 'pacer.hi': 'that the first-visit card was seen here: another browser may show it once more', 'pacer.pictures': 'which two pictures Home opened with, to have them ready: found again at the next visit', 'pacer.watch': 'how Watch is looked at: of this device', 'pacer.places': "whether others' comments come up over a playing lap here: this browser's own view", 'pacer.compare.view': 'how two videos stand: chosen again in a press', 'pacer.compare.channels': "Compare's charts: chosen again in a press", 'pacer.compare.axis': "Compare's charts by distance or time: chosen again in a press", 'pacer.compare.recent': 'the last comparisons, a list of links', 'pacer.sampleWorld': "how far the sample's days have come: in the file as a row of its own ('sample'), joined with what is here (later.ts joinClock)", 'pacer.visit': 'when Home was last looked at here: another browser has its own last visit', 'pacer.recent': 'how many recordings there are: counted anew', 'pacer.export-studio': "the Export dialog's last choices: made again in a press", 'pacer.backup': 'when the last backup was made: the file says when it was', 'pacer.analysis-draft': 'a comparison not posted yet: of this tab' }
 /** Here only to be held against the types: every field of `Rec`. */
 export const ALL: Record<Field, 1> = { id: 1, user: 1, post: 1, track: 1, by: 1, comment: 1, gone: 1, at: 1, telemetry: 1, trace: 1, clock: 1, key: 1, of: 1, report: 1, privacy: 1, since: 1, savedAt: 1, goal: 1, club: 1, spans: 1, challenge: 1, on: 1, rev: 1, log: 1, circuit: 1 }
 
@@ -73,7 +77,7 @@ export function paths(v: unknown, up = '', out = new Set<string>()): Set<string>
   else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (x !== undefined && x !== null) { out.add(up + k); paths(x, `${up}${k}.`, out) }
   return out
 }
-const RESTORED: Record<string, (v: unknown) => object | null> = { lap: (v) => { const l = lap(v); return l && { ...l, telemetry: l.telemetry, post: l.post } }, recording, best }
+const RESTORED: Record<string, (v: unknown) => object | null> = { lap: (v) => { const l = lap(v); return l && { ...l, telemetry: l.telemetry, post: l.post } }, recording, best, film }
 /** What of `v`, a record of the kind, a restore would lose and `LEFT` says nothing of; '' alone: all of it. */
 export function lostIn(kind: string, v: object): string[] {
   const got = (RESTORED[kind] ?? record)(v), left = Object.keys(LEFT[kind] ?? {})

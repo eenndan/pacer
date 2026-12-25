@@ -46,8 +46,8 @@ ok("the shelf is one's own", !(await nobody.ask('social/saved')).items.length &&
 const tracks: Track[] = await amy.ask('social/tracks'), u = lap.author, byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
 const everybody: UserProfile[] = (await amy.ask('social/search', '')).drivers
 ok('an empty text finds everybody', everybody.length >= 10 && (await amy.ask('social/search', '  ')).tracks.length === Math.min(100, tracks.length))
-const last = u.name.split(' ').at(-1)!
-for (const text of [u.name.slice(0, 3), last.toUpperCase(), u.name.slice(1, 4), tracks[0]!.name.slice(0, 4), tracks[0]!.country, u.handle.slice(0, 4), 'zzzz', "a'%_"]) {
+const last = u.name.split(' ').at(-1)!, first = tracks.find((t) => ours.some((p) => p.track.id === t.id))!   // one of the sample's: what others name theirs is theirs
+for (const text of [u.name.slice(0, 3), last.toUpperCase(), u.name.slice(1, 4), first.name.slice(0, 4), first.country, u.handle.slice(0, 4), 'zzzz', "a'%_"]) {
   const r = await amy.ask('social/search', text), rank = (...w: string[]) => Math.max(...w.map((x) => matches(x, text)))
   same(`search ${text}: tracks`, r.tracks.filter((t: { track: Track }) => tracks.some((x) => x.id === t.track.id)).map((t: { track: Track }) => t.track.name), tracks.map((t) => [t, rank(t.name, t.country)] as const).filter((x) => x[1]).sort((a, b) => b[1] - a[1] || byName(a[0], b[0])).map((x) => x[0].name))
   same(`search ${text}: drivers`, r.drivers.filter((d: UserProfile) => everybody.some((x) => x.user.id === d.user.id)).map((d: UserProfile) => d.user.name), everybody.map((d) => [d.user, rank(d.user.name, d.user.handle)] as const).filter((x) => x[1]).sort((a, b) => b[1] - a[1] || byName(a[0], b[0])).map((x) => x[0].name))
@@ -58,7 +58,10 @@ same('the counts of a driver', me.stats, { laps: theirs.length, tracks: new Set(
 // ---- Explore: of the laps there are now, so once more
 const seen = async (who: Me, posts: () => Promise<LapPost[]>, quiet: (id: string) => boolean, pick: (e: Explore) => unknown): Promise<[unknown, unknown]> => {
   const [is, now, tracks, found] = await Promise.all([who.ask('social/explore'), posts(), who.ask('social/trackPages'), who.ask('social/search', '')])
-  return [pick(is), pick(exploreOf({ posts: now, comments: [], now: Date.now(), saves: () => 0, tracks, drivers: found.drivers, hides: quiet }))]
+  // The list of everybody ends at a hundred, and a store that was tried on often has more: whoever has a lap and is not in it is asked for by name.
+  const listed = new Set(found.drivers.map((d: UserProfile) => d.user.id)), others = [...new Map(now.filter((p) => !p.author.byFile && !listed.has(p.author.id)).map((p) => [p.author.id, p.author.handle])).values()]
+  const drivers: UserProfile[] = [...found.drivers, ...(await Promise.all(others.map((h) => who.ask('social/user', h).catch(() => null)))).filter(Boolean)]
+  return [pick(is), pick(exploreOf({ posts: now, comments: [], now: Date.now(), saves: () => 0, tracks, drivers, hides: quiet }))]
 }
 const PARTS: [string, (e: Explore) => unknown][] = [['the records', (e) => e.records], ['near a record', (e) => ids(e.near)], ['the drivers', (e) => e.drivers]]
 for (const [what, pick] of PARTS) await settles(`Explore: ${what}`, () => seen(amy, () => every(amy), () => false, pick))

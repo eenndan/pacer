@@ -1,0 +1,14 @@
+/* What was reported, for staff: rows with space between them, no boxes. */
+.stf { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s5); }
+.stf-list { display: flex; flex-direction: column; gap: var(--s6); margin: 0; padding: 0; list-style: none; }
+.stf-one { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--s2) var(--s3); }
+.stf-one > div { grid-column: 2; min-width: 0; } .stf-one > .stf-who { display: flex; flex-direction: column; }
+.stf-one > .stf-av { grid-column: 1; grid-row: 1; }
+.stf-who b { overflow-wrap: anywhere; } .stf-who a { color: var(--fg); text-decoration: none; } .stf-who p { margin: 0; }
+.stf-why, .stf-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.stf-why span { padding: 4px 10px; border-radius: var(--r-full); background: var(--sf2); font-size: 13px; line-height: 18px; font-weight: 600; }
+.stf-was { display: grid; gap: var(--s2); margin: 0; } .stf-was > div { display: grid; gap: 2px; } .stf-was dt { color: var(--fg-3); font-size: 13px; line-height: 18px; }
+.stf-was dd { margin: 0; font-size: 15px; line-height: 21px; overflow-wrap: anywhere; white-space: pre-line; } .stf-was dd.is { color: var(--fg-2); }
+.stf-was a { color: var(--link); } .stf .danger { color: var(--err); } .stf-more { align-self: center; }
+.stf-sure { display: grid; gap: var(--s4); } .stf-sure p { margin: 0; } .stf-sure .danger { color: var(--err); }
+@media (max-width: 767px) { .stf-one > .stf-do { grid-column: 1 / -1; } .stf-do > .k-btn { flex: 1 1 auto; } }

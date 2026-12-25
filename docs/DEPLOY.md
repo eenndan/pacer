@@ -1,0 +1,161 @@
+# What a real release of the online app would take
+
+**Nothing here is deployed, and nobody has carried out any of this.** There is no account, no domain, no cost and no real user: the server runs on one Mac
+([server/README.md](../server/README.md)). Whether that ever changes, and when, is the owner's decision alone. This is a checklist to decide with.
+
+Prices and limits were read on developers.cloudflare.com on **2026-12-25** and change; read them again before deciding. What is marked *estimate* is ours.
+The legal points say what has to be settled, not how: that takes somebody who is qualified for the country concerned.
+
+## 0. Conditions of a release
+
+These hold by themselves (`server/src/ready.ts`). Outside a developer's machine the Worker answers **503 to everything**, the page and its files too, with one plain
+line, until all of them are there; its cron rests as well. Which one is missing stands in its log alone. `server/scripts/conditions.mjs` starts the server without each
+and sees it refuse, then with all and sees it answer (in CI too).
+
+| condition | what is looked at | what it cannot see |
+|---|---|---|
+| a mail sender | the binding `EMAIL` (`send_email`) and the address `MAIL_FROM` | whether the domain is taken up, and mails arrive |
+| the secret | `CODE_KEY`, 32 characters or more, by `wrangler secret put CODE_KEY`. The six digits are hashed with it, so that a copy of the database alone does not give them away. So are the addresses of closed accounts that were shut out: with another key they are forgotten, and may sign up again | whether it is random, and whether somebody wrote it into `vars` or the repo, which is public |
+| terms and privacy text | `TERMS_URL` and `PRIVACY_URL`, https addresses | what is written there |
+| which wording that is | `TEXTS_VERSION`, any short name | that it was changed with the texts, or with the least age: that is what asks everybody again |
+| a least age | `LEAST_AGE`, 13 to 21 | what is right in a country, and whether somebody's tick is true |
+| no sample drivers | no row with `sample = 1` among drivers, tracks, clubs and challenges | invented people somebody made by hand |
+| no local shortcut | `STAGE` "local" at any address but localhost or 127.0.0.1 is a refusal too. `account/local` and `outbox` ask for both by themselves | |
+
+A new account is made only after one tick for the terms, the privacy text and the age; a known one is asked again as it signs in, once, when the version is another. When, which
+version and which age is kept with the account and is in "take everything out". Who is signed in already is not interrupted: a session lasts 90 days from its last use. Whoever does
+not accept a new version ("Not now") is let in for ten minutes as somebody staff has shut out is: to take everything out or to close the account, and for all else as nobody.
+Unless they close it, the account and what they shared stay as they are.
+
+It is worked out once an isolate: settled for good when all is there, looked at again after a minute when not. **What it costs**: every file of the page now goes through the
+Worker and counts as a request (section 5); before, only `/api/` and `/media/` did.
+
+**Addresses are no condition any more.** Limits by address go by `CF-Connecting-IP`. What Cloudflare's pages say (read 2026-12-25):
+
+- Unless another Worker calls, the header "reflects the client's IP address" ([headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/)).
+- A request that brings the header along is among the causes of [error 1000](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1000/): the edge refuses it. The page does not say that this is so every time, and we have not tried it.
+- `request.cf` is filled in by Cloudflare's network and is no header ([request](https://developers.cloudflare.com/workers/runtime-apis/request/)). That a visitor cannot bring one is our conclusion, not a sentence of theirs.
+
+A Worker on Cloudflare has no other door, so there is no origin to reach around the edge. The server believes the header only where `request.cf` is there; otherwise all are one
+address with one limit. Two things of our own could still spoil it: another Worker in the same zone that calls this one (it may set the address), and the setting
+"Remove visitor IP headers", which takes the header away. If that reaches Workers, which its page does not say, everybody shares one limit: leave it off.
+
+## 1. Decide first
+
+- [ ] Whether to do it at all, for whom (friends by invitation, or anybody), and in which countries.
+- [ ] **Who answers for the data**: a named person or company, with an address, who is the controller of e-mails, videos and locations of real people.
+- [ ] Who reads reports, how soon, and who stands in for them (section 6).
+- [ ] What it may cost a month (section 5), who pays, and what happens when that is passed.
+
+## 2. Cloudflare
+
+- [ ] An account that belongs to whoever answers for the data, with two-factor sign-in and a second person who can get in.
+- [ ] **Workers Paid** ($5 a month at least). The free plan does not do: 10 ms of CPU a request, a database of 500 MB, and mail only to addresses verified beforehand.
+- [ ] A domain, on Cloudflare. **Choose it once**: passkeys belong to the host name, and on another one every passkey is void.
+- [ ] The database: `wrangler d1 create pacer --jurisdiction eu` if the data is to stay in the EU. A jurisdiction **cannot be changed later**.
+- [ ] The bucket: `wrangler r2 bucket create pacer-media --jurisdiction eu`, never public: files are handed out by `/media/`, which asks who may see them.
+      The binding then needs `"jurisdiction": "eu"` too. Not changeable later either.
+- [ ] The Durable Object `Live` needs the same thought: `idFromName` is called without a jurisdiction today (it holds connections, no contents).
+- [ ] Mail: the domain taken up in Cloudflare Email Service (SPF, DKIM, DMARC), a `send_email` binding named `EMAIL`, and `MAIL_FROM`. A new account has a
+      low daily quota that Cloudflare does not publish: ask for more before opening, since without a code nobody gets in.
+- [ ] Secrets: `CODE_KEY` is the one there is, by `wrangler secret put`. Turnstile would bring another.
+- [ ] A second, separate environment to try releases on, with its own database, bucket and name.
+- [ ] A spending notification in the dashboard, and a token for releases that can do this Worker and nothing else.
+
+## 3. What in the code still assumes this machine
+
+| where | today | needed |
+|---|---|---|
+| `server/wrangler.jsonc` `database_id` | zeros, on purpose | the real id, best in an environment of its own (`env.production`) |
+| `server/wrangler.jsonc` `r2_buckets`, `name`, no `routes` | local names | the bucket with its jurisdiction, the domain as a custom domain, `workers_dev` and preview addresses off |
+| `vars.STAGE` | `"shut"`; `scripts/dev.mjs` alone says `local` | anything but `local` (section 0) |
+| `server/src/mail.ts` | sends through the binding `EMAIL`, tried with wrangler's stand-in alone | a mail that arrives, tried on the second environment |
+| `server/scripts/seed.ts` | 210 invented laps and their drivers | not to be run on a real database. Tracks then start empty; the sample's have `sample = 1` |
+| `server/scripts/staff.mjs`, `keep.mjs` | write to a local file | the first staff by `wrangler d1 execute --remote`, by hand; backups as in section 7 |
+| `server/migrations/` | applied at each start | `wrangler d1 migrations apply --remote` before the Worker that needs them; each one must also suit the Worker before it |
+| `server/src/limit.ts` | each question writes a row in D1 | something in front of it (sections 5 and 8) |
+| clips up to 100 MB in one request | no limit locally | exactly the most that Cloudflare's Free and Pro plans take in one request: larger ones would need uploads in parts |
+| cron, every quarter of an hour | by hand under `wrangler dev` | runs by itself; somebody has to see when it fails |
+| the page's words | "on this server", the account without mail | read all of it once as a stranger; links to the terms and the privacy text in settings (sign-in has them) |
+
+## 4. Limits of the plan
+
+Workers Paid: 128 MB of memory, 30 s of CPU a request by default. D1: **10 GB a database, which cannot be raised**, one query at a time a database, 100 bound
+values, 2 MB a row, 50 MB an answer. R2: no limit that matters here. Durable Objects: one a person who has a page open, asleep while nothing is said.
+
+## 5. What it would cost
+
+Prices (USD, a month): Workers Paid $5 with 10 M requests (then $0.30 a million) and 30 M ms of CPU (then $0.02 a million). D1 25 billion rows read ($0.001 a
+million), 50 M written ($1.00 a million), 5 GB ($0.75 a GB). R2 $0.0185 a GB after 10 GB, 1 M writes ($4.50 a million), 10 M reads ($0.36 a million), nothing for
+what goes out. Durable Objects 1 M requests ($0.15 a million). Mail 3,000 ($0.35 a thousand). Turnstile (free plan): nothing. Logs have had
+prices of their own since 2026-12-01, not read here. The domain and VAT come on top.
+
+*Estimate*, supposing that each driver, every month, comes 20 times with 150 questions or files a visit, shares 10 laps with a minute's clip (4 Mb/s, about 30 MB),
+signs in twice by mail, that nothing is deleted, and that a new version comes out four times (each brings a browser about 580 files). Nobody has measured any of these: real drivers may be ten times off either way.
+
+| *estimate*, a month | 1,000 drivers | 10,000 drivers |
+|---|---|---|
+| plan, requests (5 M / 53 M), CPU at 5 ms a question | $5 | about $20 |
+| D1: rows read (2,000 a question), written, stored | within the plan | about $35 to $70 |
+| Durable Objects, R2 operations, mail | within the plan | about $10 |
+| clips, first month (0.3 TB / 3 TB) | about $5 | about $55 |
+| clips after a year (3.6 TB / 36 TB) | about $65 | about $665 |
+| **in all, first month → after a year** | **about $10 → $70** | **about $120 → $770** |
+
+- **The clips are nearly all of it**, and what they cost is the owner's choice. Nothing is changed here. *Estimates* for 10,000 drivers after a year, clips alone:
+
+  | setting | today | instead | a month |
+  |---|---|---|---|
+  | none | 4 Mb/s, kept for good | | about $665 |
+  | **bitrate** (`CLIP_BITS_PER_PIXEL` in `web/src/export/export.worker.ts`) | 0.145, 4 Mb/s at 720p30 | half | about $350. How it looks has not been judged |
+  | **how long an unseen clip is kept** | for good | 90 days since last seen | about $165 at the least, more by what is still watched |
+  | both | | | about $90 at the least |
+
+  These two do the most. The second has to be built: nothing records when a clip was last seen, and R2's own rules go by age alone. The lap itself would stay, with its map and figures.
+  Length saves as much as bitrate, but a clip is one lap, and half a lap is little use. What a driver may keep (`ALL_MAX` in `server/src/media.ts`, 5 GB) is the ceiling: full, $925;
+  with 1 GB, about 30 laps, at most $185.
+- **D1's 10 GB would be reached**: a lap is about 5 KB of trace, about 7 KB with its indexes, news and comments (measured on 50,000 invented laps, SRV-17), so 1.2 million laps a year at 10,000 drivers is
+  about 9 GB: the limit within some 14 months. Before that the traces have to move to R2, or the laps to several databases.
+
+## 6. People: terms, privacy, moderation
+
+- [ ] **Terms**: what may be shared, that who shares a film may do so, what is taken away, how an account is shut and how to object.
+- [ ] **Privacy text**: e-mail, videos (faces, number plates, voices), GPS traces and times, messages, whom one follows, addresses and devices in the logs; why, how
+      long, who else handles it (Cloudflare, with its data processing agreement), where it lies, and whom to ask. A record of processing; whether an impact
+      assessment is needed.
+- [ ] **A least age.** Karting is full of children, there are junior classes, and a trace says where a child was and when. Sign-in asks for a tick, once an age is set (section 0); nobody has chosen one.
+      Settle the age and the parents' consent (in the EU 13 to 16, by country), and private by default for the young. **Do not open without this.**
+- [ ] Other people in the film: "Shows someone who did not agree to it" is a reason to report; decide how fast that is acted on.
+- [ ] What people may ask for: "Take everything out" and "Close the account" are built. Backups keep the deleted up to 30 days (section 7): say so.
+- [ ] **Moderation**: `#/staff` shows reports, hides, shuts accounts and takes it back; the author is told that something was hidden. Missing: a way to object for
+      somebody whose account is shut, reports about messages, stories and comparisons, a log of what staff did outside of a report, and a note of new reports.
+- [ ] Duties of a host in the countries concerned (in the EU the Digital Services Act: a contact, reasons given, notices from outside): a public address for complaints.
+- [ ] Unlawful content: what is kept, who is told, and by whom.
+
+## 7. Backups
+
+- [ ] D1 can be taken back to any minute of the last 30 days (Time Travel, Workers Paid). It overwrites the database in place: try it on the second environment first.
+- [ ] Time Travel lies in the same account. A `wrangler d1 export` on a schedule to somewhere else, encrypted, deleted after a set time.
+- [ ] **R2 has no such thing**: a clip deleted by a mistake of ours is gone. Decide on a second bucket or bucket locks, or accept it in writing.
+- [ ] After a restore the two may not match: rows of files that are gone, and files without a row. The clean-up takes the latter away for good, so stop the cron first.
+- [ ] A restore carried out once, timed, and written down, before the first real user.
+
+## 8. Abuse
+
+- [ ] Limits by person and by address are in D1 (`limit`). They hold, but each costs a row written, also for an attack: put Cloudflare's rate limiting rules or its
+      rate limiting binding in front of `/api/`, for the coarse part.
+- [ ] Turnstile in front of `sendCode` (each code is a mail that somebody pays for and somebody else may not want) and of new accounts, checked on the server.
+      The page's policy (`Content-Security-Policy`, own origin only) must then let `challenges.cloudflare.com` in: that is a change to a promise.
+- [ ] New accounts: fewer messages, reports and uploads in the first days.
+- [ ] An outside look at sign-in, visibility and files before opening to strangers.
+
+## 9. On the day
+
+- [ ] All of `npm run try` on a fresh state, and a second time against the second environment with accounts made by mail (sign-in by name must be refused there).
+- [ ] The log line `ready` looked for, and `POST /api/more/account/local` and `outbox` asked from outside: all must answer that there is no such thing.
+- [ ] Migrations, then the Worker, then one lap shared, seen, reported, hidden and deleted by two people.
+- [ ] Somebody watches errors, mail that bounces, cost and reports in the first week; how to go back (`wrangler rollback` takes back the Worker, not the database).
+
+Sources: Cloudflare's pages on pricing and limits of [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [D1](https://developers.cloudflare.com/d1/platform/pricing/)
+([limits](https://developers.cloudflare.com/d1/platform/limits/), [location](https://developers.cloudflare.com/d1/configuration/data-location/)), [R2](https://developers.cloudflare.com/r2/pricing/),
+[Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/), [Email Service](https://developers.cloudflare.com/email-service/platform/pricing/) and [Turnstile](https://developers.cloudflare.com/turnstile/plans/).
