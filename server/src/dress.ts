@@ -26,7 +26,7 @@ interface LapRow extends Record<string, unknown> {
   id: string; author_id: string; track_id: string; lap_time_s: number; created_at: number; edited_at: number | null; vehicle_class: string; conditions: string; visibility: string; caption: string; mentions: string | null
   setup: string | null; weight_kg: number | null; weight_for: string; sectors: string; session: string | null; level_s: number | null; demo: number; media_state: string | null; media_line: string | null; poster_key: string | null; clip_key: string | null
   clip: string | null; likes: number; comments: number; kept_by: string | null; said_by: string | null; t_name: string; t_country: string; t_length: number; comments_for: string; follows: number; liked: number; saved: number; goal: string | null
-  stood: string | null; own_was: number | null; own_since: number; quicker_since: number; record: number | null; ranks: number; trace: string; clip_t?: string | null
+  stood: string | null; own_was: number | null; own_best: number | null; record: number | null; ranks: number; trace: string; clip_t?: string | null
 }
 const parse = <T>(s: string | null | undefined): T | undefined => (s ? JSON.parse(s) as T : undefined)
 const ms = (s: number): number => Math.round(s * 1000) / 1000
@@ -41,12 +41,11 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false): Prom
   const rows = await c.all<LapRow>(sql`SELECT l.*, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, d.trace, ${new Sql(whole ? 'd.clip_t' : 'NULL AS clip_t', [])}, u.comments_for,
     EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = l.author_id) AS follows,
     EXISTS (SELECT 1 FROM marks WHERE what = 'lap-like' AND of_id = l.id AND by_id = ${c.who}) AS liked, EXISTS (SELECT 1 FROM marks WHERE what = 'lap-save' AND of_id = l.id AND by_id = ${c.who}) AS saved,
-    (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id LIMIT 1) AS goal, ${ranks('l')} AS ranks,
+    (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1) AS goal, ${ranks('l')} AS ranks,
     ${new Sql(`(SELECT json_array(e.lap_time_s, e.level_s) FROM laps e WHERE ${same('e')} AND ${before('e')} ORDER BY e.lap_time_s, e.created_at LIMIT 1) AS stood,
-    (SELECT MIN(e.lap_time_s) FROM laps e WHERE ${same('e')} AND e.author_id = l.author_id AND ${before('e')}) AS own_was,
-    EXISTS (SELECT 1 FROM laps e WHERE ${same('e')} AND e.author_id = l.author_id AND e.lap_time_s < l.lap_time_s AND e.id <> l.id AND NOT ${before('e')}) AS own_since,
-    EXISTS (SELECT 1 FROM laps e WHERE ${same('e')} AND e.lap_time_s < l.lap_time_s AND e.id <> l.id AND NOT ${before('e')}) AS quicker_since,
-    (SELECT MIN(e.lap_time_s) FROM laps e WHERE ${same('e')}) AS record`, [])}
+    (SELECT e.lap_time_s FROM laps e WHERE ${same('e')} AND e.author_id = l.author_id AND ${before('e')} ORDER BY e.lap_time_s LIMIT 1) AS own_was,
+    (SELECT e.lap_time_s FROM laps e WHERE ${same('e')} AND e.author_id = l.author_id ORDER BY e.lap_time_s LIMIT 1) AS own_best,
+    (SELECT e.lap_time_s FROM laps e WHERE ${same('e')} ORDER BY e.lap_time_s LIMIT 1) AS record`, [])}
     FROM laps l JOIN tracks t ON t.id = l.track_id JOIN lap_data d ON d.lap_id = l.id JOIN users u ON u.id = l.author_id WHERE l.id IN ${list(all)} AND ${seesLap(c)}`)
   const people = await peopleOf(c, rows.map((r) => r.author_id)), named = await peopleOf(c, rows.flatMap((r) => (parse<Mention[]>(r.mentions) ?? []).map((m) => m.user.id)))
   const out = new Map<string, LapPost>()
@@ -70,12 +69,12 @@ function setupOf(r: LapRow, mine: boolean): LapSetup | undefined {
   if (r.weight_kg !== null && (mine || r.weight_for === 'public' || (r.weight_for === 'followers' && r.follows))) { s.weightKg = r.weight_kg; if (mine) s.weightFor = r.weight_for as Visibility }
   return Object.keys(s).length ? s : undefined
 }
-/** As maths.ts `honoursOf` has them, one lap at a time. */
+/** As maths.ts `honoursOf` has them, one lap at a time. It was quicker than all before it, so whatever is quicker now came since. Each figure is the first row of an index (0004_feeds.sql). */
 function honourOf(r: LapRow): Honour | undefined {
   if (!r.ranks) return undefined
   const [was, level] = parse<[number, number | null]>(r.stood) ?? [null, null]
-  if (was === null || r.lap_time_s < was) { const l = Math.max(r.level_s ?? 0, level ?? 0); return { kind: 'record', byS: was === null ? null : ms(was - r.lap_time_s), stands: !r.quicker_since, ...(was !== null && l ? { levelS: l } : {}) } }
-  return r.own_was !== null && r.lap_time_s < r.own_was ? { kind: 'best', byS: ms(r.own_was - r.lap_time_s), stands: !r.own_since } : undefined
+  if (was === null || r.lap_time_s < was) { const l = Math.max(r.level_s ?? 0, level ?? 0); return { kind: 'record', byS: was === null ? null : ms(was - r.lap_time_s), stands: !(r.record! < r.lap_time_s), ...(was !== null && l ? { levelS: l } : {}) } }
+  return r.own_was !== null && r.lap_time_s < r.own_was ? { kind: 'best', byS: ms(r.own_was - r.lap_time_s), stands: !(r.own_best! < r.lap_time_s) } : undefined
 }
 export const mediaUrl = (key: string): string => `/media/${key}`
 function mediaOf(r: LapRow, whole: boolean): LapMedia | undefined {
@@ -95,7 +94,7 @@ export async function refs(c: Ctx, ids: Iterable<string>): Promise<Map<string, L
 /** A page of laps, newest first: `where` is about `laps l`. The usual list; another order writes its own. */
 export async function lapPage(c: Ctx, where: Sql, cursor?: string | null, size = 8): Promise<Page<LapPost>> {
   const at = cursorIn(cursor, 2)
-  const rows = await c.all<{ id: string; created_at: number }>(sql`SELECT l.id, l.created_at FROM laps l WHERE ${and(where, seesLap(c), at && sql`(l.created_at < ${at[0]} OR (l.created_at = ${at[0]} AND l.id < ${at[1]}))`)} ORDER BY l.created_at DESC, l.id DESC LIMIT ${size + 1}`)
+  const rows = await c.all<{ id: string; created_at: number }>(sql`SELECT l.id, l.created_at FROM laps l WHERE ${and(where, seesLap(c), at && sql`l.created_at <= ${at[0]} AND (l.created_at < ${at[0]} OR (l.created_at = ${at[0]} AND l.id < ${at[1]}))`)} ORDER BY l.created_at DESC, l.id DESC LIMIT ${size + 1}`)
   const on = rows.slice(0, size), last = on.at(-1)
   return { items: await laps(c, on.map((r) => r.id)), next: rows.length > size && last ? cursorOf(last.created_at, last.id) : null }
 }

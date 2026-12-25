@@ -13,6 +13,12 @@ export const open = (c: Ctx, by: Sql, visibility: Sql): Sql => sql`(${by} = ${c.
 export const seesLap = (c: Ctx, l = 'l'): Sql => { const t = (x: string) => new Sql(`${l}.${x}`, []); return and(sql`${t('gone_at')} IS NULL`, sql`(${t('kept_by')} IS NULL OR ${t('kept_by')} = ${c.who})`, sql`(${t('hidden_at')} IS NULL OR ${t('author_id')} = ${c.who})`, sql`(${t('kept_by')} = ${c.who} OR ${open(c, t('author_id'), t('visibility'))})`) }
 /** Laps that are ranked, the same for every reader: public, there, not out of a file, not of the demo, not hidden. */
 export const ranks = (l = 'l'): Sql => new Sql(`(${l}.visibility = 'public' AND ${l}.gone_at IS NULL AND ${l}.kept_by IS NULL AND ${l}.demo = 0 AND ${l}.hidden_at IS NULL)`, [])
+/** Whose laps count for nothing for this reader: blocked either way, or banned. For a question about many laps: read once, where `unblocked` asks at each row. */
+const away = (c: Ctx): Sql => sql`(SELECT id FROM users WHERE banned_at IS NOT NULL UNION ALL SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
+/** The laps that rank, as this reader finds them: `ranks` without those of whom they do not see. */
+export const ranksFor = (c: Ctx, l = 'l'): Sql => sql`${ranks(l)} AND ${new Sql(`${l}.author_id`, [])} NOT IN ${away(c)}`
+/** `seesLap` of the laps that do NOT rank, for counting many: with `ranksFor` it is all a reader sees. */
+export const apartFor = (c: Ctx, l = 'l'): Sql => { const t = (x: string) => new Sql(`${l}.${x}`, []); return sql`(${t('visibility')} <> 'public' OR ${t('kept_by')} IS NOT NULL OR ${t('demo')} <> 0 OR ${t('hidden_at')} IS NOT NULL) AND ${seesLap(c, l)} AND (${t('kept_by')} IS NOT NULL OR ${t('author_id')} NOT IN ${away(c)})` }
 
 export const isBlocked = async (c: Ctx, whom: string): Promise<boolean> => whom !== c.who && !!(await c.one(sql`SELECT 1 FROM ties WHERE kind = 'block' AND ((by_id = ${c.who} AND to_id = ${whom}) OR (by_id = ${whom} AND to_id = ${c.who})) LIMIT 1`))
 const ties = async (c: Ctx, by: string, to: string): Promise<boolean> => !!(await c.one(sql`SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${by} AND to_id = ${to}`))
