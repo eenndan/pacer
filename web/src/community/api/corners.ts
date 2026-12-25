@@ -1,7 +1,7 @@
 // 3 Corner kings (community.md §4.3): who is quickest through each corner of a track, in a class. Nothing is kept but what was lost
 // (`~corner-lost`): all of it is worked out from the laps, matched to the track corner by corner as the comparison does it (compare/work.ts),
 // so a corner's time here is the one a comparison of the two laps prints.
-import { askCompare } from '../../compare/ask'
+import { together } from '../../compare/together'
 import { partLevel } from '../../compare/types'
 import { api } from '../../social/api'
 import type { ActivityItem, LapPost, LapTelemetry, Track, VehicleClass } from '../../social/contracts'
@@ -44,7 +44,7 @@ export async function timesOf(track: Pick<Track, 'id' | 'outline'>, laps: LapPos
     if (kept.size > 12) kept.delete(kept.keys().next().value!)
   }
   const { corners, ms, level, on } = await p
-  return { corners, ms, level, laps: laps.filter((l) => on.includes(l.id)) }
+  return { corners, ms, level, laps: on.map((id) => laps.find((l) => l.id === id)!) }
 }
 /** What was worked out last, in this browser's own notes (WEB-257): with a season of laps each page worked all of it out again. Good for the very laps, and for
  *  this build: the address of this file has its hash, and with it that of all it is made with, the sample's laps and the worker's sums. */
@@ -61,15 +61,16 @@ async function noted(id: string, of: string, by: string, work: () => Promise<Tim
 async function work(track: Pick<Track, 'id' | 'outline'>, laps: LapPost[], behind: boolean): Promise<Times> {
   const [first, ...rest] = await (behind ? oneByOne(laps) : Promise.all(laps.map((p) => api.telemetry(p.id)))), step = behind ? FEW : AT_ONCE, ms: number[][] = [], level: number[][] = [], on: string[] = []
   let corners: TrackCorner[] = []
-  // The record lap is in every question, so all of them are measured on the same corners.
+  // The record lap is in every question, so all of them are measured on the same corners; where most do not lie on it, the first they do lie on.
+  let ref = first!
   for (let i = 0; i === 0 || i < rest.length; i += step) {
     if (behind) await breath()
-    const all = [first!, ...rest.slice(i, i + step)], ids = [laps[0]!, ...laps.slice(1 + i, 1 + i + step)].map((p) => p.id), ask = (which: number[]) => askCompare({ laps: which.map((k) => all[k]!), ref: 0, outline: track.outline })
-    // One that lies on none of the others would have its corners by distance, and those it is asked with theirs on another line: without it, then (WEB-320).
-    let in_ = all.map((_, k) => k), w = await ask(in_)
-    if (w.laps.some((l) => !l.real)) { in_ = in_.filter((k) => w.laps[k]!.real); w = await ask(in_) }
-    if (!i) corners = w.corners.map(({ n, enter, apex, exit, left, turnDeg }) => ({ n, enter, apex, exit, left, turnDeg }))
-    for (let k = i ? 1 : 0; k < w.laps.length; k++) { if (!w.laps[k]!.real) continue; on.push(ids[in_[k]!]!); ms.push(w.parts.map((x) => x.ms[k]!)); level.push(w.parts.map((x) => x.level[k]!)) }
+    const got = await together([ref, ...rest.slice(i, i + step)], track.outline, i > 0), ids = [null, ...laps.slice(1 + i, 1 + i + step)].map((p) => p?.id)
+    if (!i) ids[0] = laps[0]!.id
+    if (!got) break
+    const { w } = got
+    if (!i) { corners = w.corners.map(({ n, enter, apex, exit, left, turnDeg }) => ({ n, enter, apex, exit, left, turnDeg })); ref = [first!, ...rest][got.on[0]!]! }
+    got.on.forEach((at, k) => { if (i && !k) return; on.push(ids[at]!); ms.push(w.parts.map((x) => x.ms[k]!)); level.push(w.parts.map((x) => x.level[k]!)) })
   }
   return { corners, ms: corners.length ? ms : [], level, on }
 }

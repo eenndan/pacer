@@ -2,12 +2,13 @@
 // from a receiver's fixes to the parts, by how steady a lap's clock is. npm run check -- truth. With --all, run by itself, more laps of each.
 
 import { readFileSync } from 'node:fs'
-import type { Outcome } from '../analysis/focus'
+import { LEVEL_STEP_S, type Outcome } from '../analysis/focus'
 import { loadCore } from '../core/index'
 import { LAP_LEVELS } from './level'
 import { unusual } from './habit'
 import { type Change, type Seen, type Sum, type Went1, type Whole, changes, measure, picksOf, quantile, recordingOf, rms, since } from './partTruth'
 import { type Receiver, TRACKS, circuitOf } from './truth'
+import { levelBetween } from './sameEdges'
 import { runsOf } from './spread'
 import { SLOW_MS, levelOf, sumLevel } from './types'
 
@@ -114,6 +115,19 @@ async function sessions(core: Awaited<ReturnType<typeof loadCore>>, clean: Recei
   if (quantile(edges.map(Math.abs), 0.9) > 0.11 || edges.length < 0.97 * all.length) fail('a corner beside itself in another session: the edges are not the same')
   if (wrong > 0.04 * told.length) fail(`${wrong} of ${told.length} changes of a corner go the wrong way`)
   if (told.some((x) => x.o.delta !== x.edges)) fail('what is told of a corner is not what its edges say')
+  const measured = all.filter((x) => x.edges !== null && x.o.delta !== null)
+  // What is told of a corner that did not change, and of one that did by so much, either way: by this error, with this spread, at a step.
+  const tells = (step: (x: Change) => number) => ({ false_: measured.filter((x) => x.says(0, step(x))).length, missed: [0.1, 0.2, 0.3].map((d) => measured.reduce((n, x) => n + [d, -d].filter((t) => x.says(t, step(x)) !== Math.sign(t)).length, 0)) })
+  const said_ = (what: string, t: ReturnType<typeof tells>) => `${what} ${t.false_} of ${measured.length} unchanged corners are told, and of ${2 * measured.length} changes of 0.1, 0.2 and 0.3 s ${t.missed.join(', ')} missed`
+  const desk = tells(() => LEVEL_STEP_S), own = tells((x) => levelBetween(x.kind)), laps = tells((x) => levelOf(x.kind.slow ? SLOW_MS - 1 : SLOW_MS + 1, x.kind.clock) / 1000)
+  console.log(`truth: between sessions, ${said_('by 0.07 s', desk)}; ${said_('by the limits between sessions', own)}; ${said_("by those of two laps", laps)}`)
+  if (measured.some((x) => x.o.level !== levelBetween(x.kind))) fail('the verdict asks another limit than the one between sessions')
+  if (own.false_ > 0.06 * measured.length || own.missed[1]! > 0.05 * 2 * measured.length || own.missed[2]! > 0.01 * 2 * measured.length) fail('between sessions the limits tell too much or too little')
+  for (const slow of [false, true]) for (const clock of [0, 1, 2, 3]) {
+    const v = measured.filter((x) => x.kind.slow === slow && x.kind.clock === clock).map((x) => 1000 * (x.edges! - x.truth)), is = 2 * rms(v), level = 1000 * levelBetween({ slow, clock })
+    if (v.length > 40) console.log(`truth: between sessions, clock ${clock}, ${slow ? 'a slow corner' : 'a corner'}: 2σ ${is.toFixed(0)} ms of ${v.length} (${level.toFixed(0)})`)
+    if (v.length > 40 && (is > 1.25 * level || is < 0.6 * level)) fail(`between sessions, clock ${clock}, slow ${slow}: 2σ is ${is.toFixed(0)} ms, the limit ${level.toFixed(0)}`)
+  }
   // Where it can't be done, no figure, and why.
   const c = circuitOf(TRACKS.club), a = recordingOf(core, c, 11, clean, 8), items = picksOf(a), says = async (what: string, detail: string, got: Promise<Outcome[]>) => {
     for (const o of await got) if (o.kind !== 'no_verdict' || o.delta !== null || o.now || o.block !== 'place' || o.detail !== detail) fail(`${what}: C${o.item.cid} is ${o.kind}, ${o.block} ${o.detail}, ${o.delta}`)

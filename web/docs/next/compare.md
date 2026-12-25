@@ -412,4 +412,21 @@ Of the synthetic drivers' own passes, which differ by some 0.05 s from lap to la
 
 5 of the 627 have no figure now.
 
-**Not covered.** Synthetic drivers and noise only. The step under which nothing is told is still the desktop's 0.07 s and half the corner's spread; what is left of the error is at times more than that.
+**From what difference a change is told (WEB-322).** The desktop's 0.07 s is under that error, so changes were told that were none. Between two sessions a corner has a limit of its own (`sameEdges.ts` `BETWEEN`): twice the σ of the change, by the worse of the two sessions' clocks (`steady.ts`, the middle clean lap) and by whether the corner is slow. Half the corner's spread is still asked as well. Within one session the desktop's 0.07 s stays.
+
+| clock | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| a corner, s | 0.08 | 0.09 | 0.11 | 0.20 |
+| a slow corner, s | 0.12 | 0.13 | 0.16 | 0.28 |
+
+The limits of two single laps (§9.2) were measured too and are wider than is needed, as a usual pass is the middle of about eight. A true change of 0, and of 0.1, 0.2 and 0.3 s either way, put on each corner's own error and spread:
+
+| 601 corners, clocks 0 and 1 almost only | unchanged, told as changed | 0.1 s missed | 0.2 s missed | 0.3 s missed |
+|---|---|---|---|---|
+| 0.07 s (before) | 76 (12.6 %) | 293 of 1,202 (24 %) | 6 (0.5 %) | 0 |
+| the limits between sessions (now) | 18 (3.0 %) | 557 (46 %) | 52 (4.3 %) | 1 (0.1 %) |
+| the limits of two laps | 2 (0.3 %) | 942 (78 %) | 243 (20 %) | 30 (2.5 %) |
+
+The limits were set on 600 pairs of sessions that held these 108. On 210 pairs of other seeds, two poor receivers of five among them (1,092 corners): unchanged but told 202 → 54; missed of 2,184: 635 → 1,277, 106 → 335, 32 → 108.
+
+**Not covered.** Synthetic drivers and noise only. About half of all changes of 0.1 s are not told.
