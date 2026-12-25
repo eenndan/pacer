@@ -34,8 +34,9 @@ export interface Aligned {
 /** A corner, or the way between two. from, to: fractions 0..1 of the reference. */
 export interface Part { name: string; corner?: number; from: number; to: number; /** Each lap's, slot order. */ ms: number[]; /** What each lap asks for (levelOf): read by partLevel. */ level: number[] }
 /** One lap through one corner. Speeds m/s; brakeM: metres before the apex, BRAKE_M or more; null when none was found. */
-export interface Through { entry: number; min: number; exit: number; brakeM: number | null }
-export interface CornerCard { n: number; left: boolean; turnDeg: number; enter: number; apex: number; exit: number; part: number; laps: Through[] }
+export interface Through { entry: number; min: number; exit: number; brakeM: number | null; /** Metres before the apex where that braking ends (release.ts); null: none was found, or it is braked for twice. */ offM: number | null }
+export interface CornerCard { n: number; left: boolean; turnDeg: number; enter: number; apex: number; exit: number; part: number; laps: Through[]; /** Each lap's, its entry, apex and exit third, ms, by the same two places on the track: they add up to the part's own. null: it was not found there (WEB-335). */ thirds: (Third | null)[] }
+export type Third = readonly [entry: number, apex: number, exit: number]
 export type Span = readonly [from: number, to: number]
 export interface Spans { brake: Span[]; coast: Span[]; /** No GPS here. */ holes: Span[] }
 export interface CompareAsk { laps: LapTelemetry[]; ref: number; outline: Track['outline'] }

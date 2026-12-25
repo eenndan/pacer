@@ -119,8 +119,9 @@ function crossings(places: readonly number[], line: Trace, lap: Trace, shift: (a
   })
 }
 
-/** Metres of the line → metres of the lap, by the corners' edges (metres of the line) and more where the two were matched. null: they were not. */
-export function matchTo(line: Trace, lap: Trace, edges: readonly number[]): Alignment {
+/** Metres of the line → metres of the lap, by the corners' edges (metres of the line) and more where the two were matched. null: they were not.
+ *  `more`: further places of the line, and what is told where the lap passes those (WEB-335): they move none of the match itself. */
+export function matchTo(line: Trace, lap: Trace, edges: readonly number[], more?: { at: readonly number[]; put: (on: number[]) => void }): Alignment {
   const total = line.d[line.d.length - 1]!, end = lap.d[lap.d.length - 1]!
   if (!edges.length || !(total > 0) || !(end > 0)) return null
   const places = denser(edges, total), shift = laidOn(line, lap)
@@ -128,6 +129,7 @@ export function matchTo(line: Trace, lap: Trace, edges: readonly number[]): Alig
   const at = crossings(places, line, lap, shift), a = [0], b = [0], fits = (p: number, q: number) => q >= SLOPE_MIN * p && q <= SLOPE_MAX * p
   if (at.filter(Number.isFinite).length < MATCHED * places.length) return null
   places.forEach((p, i) => { if (fits(p - a[a.length - 1]!, at[i]! - b[b.length - 1]!) && p > a[a.length - 1]! && fits(total - p, end - at[i]!)) { a.push(p); b.push(at[i]!) } })
+  if (more && a.length > 1) more.put(crossings(more.at, line, lap, shift))
   return a.length === 1 ? null : [Float64Array.of(...a, total), Float64Array.of(...b, end)]
 }
 
