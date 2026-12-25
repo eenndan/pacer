@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { toSecond } from '../analysis/typical'
 import { degraded, lowGps } from '../analysis/timing'
 import type { Session } from '../contracts'
-import { recordingOf, standing, type Standing } from '../store/pbMark'
+import { recordingOf, standing, unsure, type Standing } from '../store/pbMark'
 import type { SessionRecord } from '../store/sessions'
 import { joinedOf, joinedSays } from '../analysis/joined'
 import { cornersOver } from '../analysis/focus'
@@ -29,8 +29,14 @@ import { openWhere } from './WhereTime'
 
 
 /** One best to say, never more than was measured: closer than 0.07 s two times are level. */
-function stands(p: Standing): [chip: string, words: string] {
+function stands(p: Standing, levelS: number): [chip: string, words: string] {
   const s = Math.abs(p.gapS).toFixed(2), on = p.day ? ` from ${p.day}` : ''
+  // Too near for its GPS (SRV-34): a new best is one, but by how much is not known; a slower lap is level.
+  if (unsure(p, levelS)) {
+    if (p.kind === 'new') return ['New personal best', `Quicker than your best${on}: too close for GPS to say by how much`]
+    if (p.kind === 'best') return ['Personal best', 'Your quickest here, by less than GPS can tell']
+    if (p.kind === 'behind') return stands({ ...p, kind: 'level' }, 0)
+  }
   switch (p.kind) {
     case 'new': return ['New personal best', `${s} s quicker than your best${on}`]
     case 'first': return ['', 'Your first time on this track: the one to beat']
@@ -120,7 +126,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   // The thirds are against the best lap; where the loss is not, what lies between the two is said as well (coaching.one_off_clause).
   const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : first && toSecond(first[3]) ? 'Your best lap is level with that pass.' : ''
   const weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? 'GPS was weak here: times are less certain' : 'Estimated timing') : ''
-  const good = asGood(s), [chip, words] = !stood ? ['', ''] : stands((stood.kind === 'new' || stood.kind === 'behind') && rough(good) && Math.abs(stood.gapS) < good.levelS ? { ...stood, kind: 'level' } : stood)
+  const good = asGood(s), [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
   const level = good && goodSays(good), missed = joinedSays(joinedOf(s.laps), best.timeS, lapTime)
   const speeds = (() => { let lo = Infinity, hi = 0; for (let i = best.startIdx; i <= best.endIdx; i++) { lo = Math.min(lo, s.speed[i]!); hi = Math.max(hi, s.speed[i]!) } return [lo, hi].map((v) => Math.round(v * U.kmh)) })()
   const share = () => close(() => void import('../social/ShareSheet').then((m) => m.openShareSheet(document.querySelector<HTMLElement>('.track-name') ?? document.body)).catch((e) => { console.error(e); store.set({ error: "The share sheet didn't load. Try again." }) }))

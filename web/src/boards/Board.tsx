@@ -1,6 +1,6 @@
 // Who is where (WEB-217): a podium of three, then rows of 60 px, for a track, a challenge and a club. A press on a row sets that lap beside the
 // reader's own, which stays in sight; with no lap here, beside the leader's. Being behind is no loss, so no gap is red.
-import { isLevel, lapLevel } from '../compare/level'
+import { isLevel, placeLevel } from '../compare/level'
 import { useState } from 'preact/hooks'
 import './board.css'
 import { gap } from '../app/format'
@@ -24,8 +24,12 @@ export function Board(props: { rows: LeaderboardEntry[]; me: User | null; label:
     if (mine) return { href: compareHref(mine.post.id, e.post.id), what: `${t}: compare with my lap` }
     return e === lead ? { href: to.lap(e.post.id), what: `${t}: open the lap` } : { href: compareHref(e.post.id, lead.post.id), what: `${t}: compare with the leader` }
   }
-  /** With the first, by GPS: the order is of the times as they were measured. */
-  const near = (e: LeaderboardEntry): string => (isLevel(e.gapS, lapLevel(e.post, lead.post)) ? ', level' : '')
+  /** By GPS level with the first, or else with the place above: the order is of the times as they were measured. */
+  const near = (e: LeaderboardEntry): string => {
+    if (isLevel(e.gapS, placeLevel(lead.post, e.post))) return ', level'
+    const above = rows[rows.indexOf(e) - 1]
+    return above && isLevel(e.post.lapTimeS - above.post.lapTimeS, placeLevel(above.post, e.post)) ? `, level with ${nth(above.rank)}` : ''
+  }
   const name = (e: LeaderboardEntry) => (e === mine ? 'You' : e.post.author.name)
   const row = (e: LeaderboardEntry, i: number) => {
     const { post, rank, gapS } = e, next = rows.slice(0, i).filter((r) => r.rank < rank).at(-1), g = go(e)

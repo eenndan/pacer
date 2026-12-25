@@ -3,6 +3,7 @@
 // WEB-102: and as its telemetry in full, from the same columns, with the g-meter's two channels.
 
 import { OWN_G } from '../analysis/loggerG'
+import { openMsOf } from '../analysis/open'
 import { interp } from '../analysis/lag'
 import { type LapLine, lapLine } from '../analysis/mapLine'
 import type { Lap, Session } from '../contracts'
@@ -17,12 +18,15 @@ function lineOfLap(s: Session, lap: Lap): LapLine {
   return { dist: cut(s.dist), t: cut(s.t).map((v) => v - s.t[lap.startIdx]!), speed: cut(s.speed), x: cut(s.x), y: cut(s.y) }
 }
 
-/** WEB-285: a lap of another logger says so wherever it goes. */
-const from = <T extends LapTrace>(s: Session, l: T | null): T | null => (l && s.raw.logger ? { ...l, logger: true } : l)
-export const traceOfLap = (s: Session, lap: Lap): LapTrace | null => from(s, makeTrace(lineOfLap(s, lap), lap.timeS))
+/** WEB-285: a lap of another logger says so wherever it goes. SRV-34: and any lap how far its time is known. */
+function from<T extends LapTrace>(s: Session, lap: Lap, l: T | null): T | null {
+  const openMs = l ? openMsOf(s, lap) : 0
+  return l && (s.raw.logger || openMs) ? { ...l, ...(s.raw.logger ? { logger: true } : {}), ...(openMs ? { openMs } : {}) } : l
+}
+export const traceOfLap = (s: Session, lap: Lap): LapTrace | null => from(s, lap, makeTrace(lineOfLap(s, lap), lap.timeS))
 
 export function telemetryOfLap(s: Session, lap: Lap): LapTelemetry | null {
-  const l = lineOfLap(s, lap), whole = from<LapTelemetry>(s, makeTrace(l, lap.timeS, TELEMETRY_N)), g = s.g
+  const l = lineOfLap(s, lap), whole = from<LapTelemetry>(s, lap, makeTrace(l, lap.timeS, TELEMETRY_N)), g = s.g
   if (!whole || !g?.t.length) return whole
   // The clocks are the g-meter's own (app/GMeter.tsx): an accelerometer's lateral is read at the camera's
   // time without the GPS lag, everything else at the GPS's.

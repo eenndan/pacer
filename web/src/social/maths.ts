@@ -1,7 +1,7 @@
 // The arithmetic behind the social views (WEB-98), pure and free of the DOM so check.mjs can hold
 // it: a lap resampled to its shareable trace, its thirds, the Δ between two traces, a leaderboard.
 
-import { levelFor } from '../compare/level'
+import { keptOf, placeFor } from '../compare/level'
 import { VEHICLE_CLASSES, type FeedQuery, type Honour, type LapPost, type LapRef, type LapTrace, type LeaderboardEntry, type RecordStep, type TrackRecords, type VehicleClass } from './contracts'
 
 /** Samples per shared lap: ~5 m apart on a 1 km track, ~4 KB as JSON. */
@@ -164,7 +164,7 @@ export function pageOf(rows: readonly LapPost[], cursor: string | null | undefin
 /** 1st, 2nd, 11th. */
 export const nth = (n: number): string => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 /** A lap where only its facts are wanted. */
-export const refOf = (p: LapPost): LapRef => ({ id: p.id, author: p.author, lapTimeS: p.lapTimeS, createdAt: p.createdAt, ...levelFor(p) })
+export const refOf = (p: LapPost): LapRef => ({ id: p.id, author: p.author, lapTimeS: p.lapTimeS, createdAt: p.createdAt, ...keptOf(p) })
 const quicker = (than: number, s: number) => round(than - s, 1000)
 
 /** Every public lap's Honour, and every record's history, in one pass over the laps as they were shared. */
@@ -181,10 +181,10 @@ export function honoursOf(posts: readonly LapPost[]): { honours: Map<string, Hon
         stood.until = p.createdAt
         honours.get(stood.lap.id)!.stands = false
       }
-      const lap = refOf(p), level = stood ? levelFor(lap, stood.lap) : {}
+      const lap = refOf(p), level = stood ? placeFor(lap, stood.lap) : {}
       book.set(key, [{ lap, byS, until: null, ...level }, ...steps])
       honours.set(p.id, { kind: 'record', byS, stands: true, ...level })
-    } else if (best && pb) honours.set(p.id, { kind: 'best', byS: quicker(best.lapTimeS, p.lapTimeS), stands: true })
+    } else if (best && pb) honours.set(p.id, { kind: 'best', byS: quicker(best.lapTimeS, p.lapTimeS), stands: true, ...placeFor(p, best) })
     const was = best && pb ? honours.get(best.id) : undefined
     if (was?.kind === 'best') was.stands = false
   }
@@ -200,7 +200,7 @@ export function recordBook(posts: readonly LapPost[]): TrackRecords[] {
       const history = book.get(`${track.id}|${vehicleClass}`)
       if (!history) return []
       const second = rankLaps(here, vehicleClass)[1]
-      return [{ vehicleClass, lap: history[0]!.lap, marginS: second?.gapS ?? null, ...(second ? levelFor(history[0]!.lap, second.post) : {}), second: second?.post.author ?? null, history }]
+      return [{ vehicleClass, lap: history[0]!.lap, marginS: second?.gapS ?? null, ...(second ? placeFor(history[0]!.lap, second.post) : {}), second: second?.post.author ?? null, history }]
     }) }
   })
 }

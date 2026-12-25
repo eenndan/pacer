@@ -19,7 +19,7 @@ export type Full<T> = T extends FileSystemHandle ? object : T extends readonly u
 type Field<R = Rec> = R extends unknown ? keyof R : never
 
 const AT = Date.UTC(2026, 5, 1), N = 101, S = 50, R = 100, at = (f: (q: number) => number) => Array.from({ length: N }, (_, i) => f(i / (N - 1)))
-const line: Full<LapTrace> = { lengthM: 2 * Math.PI * R, t: at((q) => q * S), speed: at(() => 12), x: at((q) => R * Math.cos(2 * Math.PI * q)), y: at((q) => R * Math.sin(2 * Math.PI * q)), minSpeed: 12, maxSpeed: 12, logger: true }
+const line: Full<LapTrace> = { lengthM: 2 * Math.PI * R, t: at((q) => q * S), speed: at(() => 12), x: at((q) => R * Math.cos(2 * Math.PI * q)), y: at((q) => R * Math.sin(2 * Math.PI * q)), minSpeed: 12, maxSpeed: 12, logger: true, openMs: 400 }
 const telemetry: Full<LapTelemetry> = { ...line, g: { across: at(() => 0.5), along: at(() => 0.1), source: 'gps' } }
 const user = (id: string): Full<User> => ({ id, handle: 'anna_oz', name: 'Anna', avatarSeed: 7, homeTrackId: 'u-track', bio: 'Karts', vehicleClass: 'Junior', kart: 'Blue' })
 const mentions = [{ handle: 'bo', id: 's-1', at: AT }]
@@ -28,7 +28,7 @@ const media: Full<KeptMedia> = { state: 'ready', line: 'It said this.', poster: 
 /** `by` and `source`: of a lap out of a file. */
 const post: Full<KeptPost> = { id: 'f-1', trackId: 'u-track', lapTimeS: S, createdAt: AT, vehicleClass: 'Junior', conditions: 'Dry', setup: { kartType: 'Gearbox', tyres: { n: 3, of: 'sessions' }, weightKg: 162.5, weightFor: 'followers' }, caption: 'Late', visibility: 'public', sectorsS: [S / 3, S / 3, S / 3], trace: line, media, session: { bestN: 2, laps },
   mentions, editedAt: AT, first: 'Senior', tags: [[AT, 'Senior', 'Wet']], source: 'file', demo: true, by: user('f:bo:1'), holder: 's-1', open: [AT, AT],
-  savedByMe: true, goal: 'x', honour: { kind: 'best', byS: 1, stands: true, levelS: 1 }, levelS: 1, toRecordS: 1, commentsFor: 'nobody', offRecord: 1 }
+  savedByMe: true, goal: 'x', honour: { kind: 'best', byS: 1, stands: true, levelS: 1 }, levelS: 1, openMs: 400, toRecordS: 1, commentsFor: 'nobody', offRecord: 1 }
 const comment: Full<KeptComment> = { id: '3f2b8c1e-aaaa', postId: 'f-1', text: 'Brake', createdAt: AT, atM: 5, replyTo: 'c', mentions, editedAt: AT, sample: true }
 const goal: Full<KeptGoal> = { id: 'time-u-track-Junior-45000', trackId: 'u-track', vehicleClass: 'Junior', targetS: 45, setAt: AT, lap: 'f-1' }
 const club: Full<KeptClub> = { name: 'Club', about: 'On Sundays', homeTrackId: 'u-track', createdAt: AT, by: ME }, spans: Full<Span>[] = [[AT, AT]]
@@ -49,14 +49,14 @@ const SOCIAL = {
 const drive: Full<SessionRecord> = { id: 'GX010001:9:5', key: 'GX010001', name: 'GX010001.MP4', date: AT, bytes: 9, track: 'Bowl', lapCount: 1, fastestS: S, fastestN: 1, lapTimes: [S], provisional: false, chapters: [{ name: 'GX010001.MP4', size: 9, lastModified: 5, handle: {} }], dir: {}, savedAt: AT, cached: true,
   sectorLines: [[1, 2, 3, 4]], sectorFrame: [50, 14, 0], startLine: [5, 6, 7, 8, 1], earth: { by: [50, 14, 1], start: [[50, 14], [50.0001, 14]], sure: 1, sectors: [[[50, 14.001], [50.0001, 14.001]]] }, sum: { idealS: S - 1, trust: 'estimated', way: 1 }, lineMode: 'accel', title: 'Tuesday', wall: AT, marks: [{ id: 'm1', kind: 'manual', chapter: 'GX010001.MP4', t: 5, t_end: 6, type: TYPES[0]!, colour: COLOURS[0]!, note: 'Late', created: '2026-06-01T10:00:00' }], lib: { at: AT, bytes: 9, wall: AT, shape: { lengthM: 9, outline: [[0, 0], [1, 1]] }, heat: { x: [0, 1], y: [0, 1], v: [9, 9] }, idealS: S - 1, trust: 'estimated', way: -1 },
   diary: { conditions: 'mixed', kart_no: '12', air_temp_c: 24.5, track_temp_c: 38, humidity_pct: 41, tyre_set: 'MG Yellow #3', tyre_laps: 42, pressure_unit: 'bar', cold_front: 0.7, cold_rear: 0.75, hot_front: 1, hot_rear: 1.05, chassis: 'OTK 401R', sprocket_front: 11, sprocket_rear: 82, axle: 'H', seat: '5 mm back', notes: 'Late into C3', updated: AT } }
-const pb: Full<PbRecord> = { track: 'Bowl', timeS: S, date: AT, sessionId: drive.id, rows: [{ key: 'GX010001', timeS: S, startMs: AT, way: 1, laps: 2, files: ['GX010001.MP4'] }] }
+const pb: Full<PbRecord> = { track: 'Bowl', timeS: S, date: AT, sessionId: drive.id, rows: [{ key: 'GX010001', timeS: S, startMs: AT, way: 1, laps: 2, files: ['GX010001.MP4'], openMs: 400 }] }
 const marked: Full<Kept> = { lap: '50.000 900', name: 'Bo\u202fon board.mov', size: 9, turn: 1, marks: [{ id: 'start', at: 0, t: 1.5, frame: 0.04 }, { id: 'c3', at: 0.4, t: 21.5, frame: 0.04 }] }
 export const SAMPLES: Record<string, object> = { lap: { post, telemetry }, recording: drive, best: pb, film: marked, ...SOCIAL }
 
 const OF_READER = 'made for whoever reads it, never kept', SAMPLE = "a sample driver's, of `?social-as=`", MINE = 'whose is not said in the file: the user\'s'
 /** The fields that are left out, by their path in a record of the kind. */
 export const LEFT: Record<string, Record<string, string>> = {
-  lap: { 'post.setup.weightFor': 'of a lap out of a file: whom its driver shows the weight to is not told (WEB-283)', 'post.levelS': 'worked out again from its trace, not believed from a file', 'post.media.video': 'comes back as `clip`, and is kept once the video is there and plays', 'post.holder': SAMPLE, 'post.savedByMe': OF_READER, 'post.goal': OF_READER, 'post.honour': OF_READER, 'post.toRecordS': OF_READER, 'post.commentsFor': OF_READER, 'post.offRecord': OF_READER,
+  lap: { 'post.setup.weightFor': 'of a lap out of a file: whom its driver shows the weight to is not told (WEB-283)', 'post.levelS': 'worked out again from its trace, not believed from a file', 'post.openMs': 'goes with its trace', 'post.media.video': 'comes back as `clip`, and is kept once the video is there and plays', 'post.holder': SAMPLE, 'post.savedByMe': OF_READER, 'post.goal': OF_READER, 'post.honour': OF_READER, 'post.toRecordS': OF_READER, 'post.commentsFor': OF_READER, 'post.offRecord': OF_READER,
     'post.by.vehicleClass': 'a lap file has none of its driver', 'post.by.kart': 'a lap file has none of its driver', 'post.by.homeTrackId': 'a lap file has none of its driver' },
   recording: { 'chapters.handle': 'no file can hold a way to another', dir: 'no file can hold a way to another' },
   comment: { 'comment.sample': OF_READER, by: MINE }, track: { by: MINE },

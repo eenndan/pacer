@@ -80,9 +80,9 @@ export async function share(c: Ctx, draft: ShareDraft): Promise<LapPost> {
     // Whoever has the key makes the lap; the other one of two at once makes nothing, neither track nor lap.
     ...(key ? [sql`INSERT INTO lap_keys (user_id, key, lap_id) VALUES (${c.who}, ${key}, ${id}) ON CONFLICT DO NOTHING`] : []),
     ...(track.name === undefined ? [] : [sql`INSERT INTO tracks (id, name, name_key, length_m, outline, added_by, added_at) SELECT ${`u-${crypto.randomUUID()}`}, ${track.name}, ${nameKey}, ${Math.round(lap.trace.lengthM)}, ${JSON.stringify(outlineOf(lap.trace))}, ${c.who}, ${c.now} WHERE ${mine} ON CONFLICT (name_key) DO NOTHING`]),
-    sql`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, caption, mentions, setup, weight_kg, weight_for, sectors, session, level_s, demo, media_state, media_at, tele_key, open_at)
+    sql`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, caption, mentions, setup, weight_kg, weight_for, sectors, session, level_s, open_ms, demo, media_state, media_at, tele_key, open_at)
       SELECT ${id}, ${c.who}, tracks.id, ${lap.lapTimeS}, ${c.now}, ${lap.vehicleClass}, ${lap.conditions}, ${visibility}, ${caption}, ${named.length ? JSON.stringify(named) : null}, ${Object.keys(drove).length ? JSON.stringify(drove) : null}, ${weightKg}, ${weightFor ?? 'private'},
-      ${JSON.stringify(lap.sectorsS)}, ${session ? JSON.stringify(session) : null}, ${asked(lap.trace).levelS}, ${demo}, ${video ? 'preparing' : null}, ${video ? c.now : null}, ${tele}, ${visibility === 'public' ? c.now : null} FROM tracks WHERE ${where} AND ${mine}`,
+      ${JSON.stringify(lap.sectorsS)}, ${session ? JSON.stringify(session) : null}, ${asked(lap.trace).levelS}, ${asked(lap.trace).openMs}, ${demo}, ${video ? 'preparing' : null}, ${video ? c.now : null}, ${tele}, ${visibility === 'public' ? c.now : null} FROM tracks WHERE ${where} AND ${mine}`,
     sql`INSERT INTO lap_data (lap_id, trace) SELECT ${id}, ${JSON.stringify(lap.trace)} WHERE ${there}`,
     ...(clock ? [clock] : []),
     ...(tele ? [sql`${used(tele, `lap:${id}`)} AND ${there}`] : []),

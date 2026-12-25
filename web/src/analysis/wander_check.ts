@@ -3,8 +3,12 @@
 import { readFileSync } from 'node:fs'
 import { circuitOf, driveOf, placeAt, recorded, type Receiver, seedOf, timeAt, TRACKS } from '../compare/truth'
 import { loadCore } from '../core/index'
+import { recordingOf } from '../compare/partTruth'
+import { telemetryOfLap, traceOfLap } from '../social/fromSession'
 import { analyzeDetailed } from './index'
 import { median } from './np'
+import { openMsOf } from './open'
+import { rowOf } from '../store/pbs'
 import { wanderLevel } from './wander'
 
 let failed = 0, held = 0
@@ -39,6 +43,14 @@ async function main(): Promise<void> {
     holds(of > 0.7 && of < 1.3, `of 4 m of wander, ${name}, ${of.toFixed(2)} of what it does to the times is told`)
   }
   holds(!told(look({ ...GOOD, roamM: 4 }, 1, 5)), 'five laps tell nothing')
+  // It goes with a lap that is posted, and with a best that is kept; a good recording's say nothing, as laps did before (SRV-34).
+  for (const roamM of [0, 4]) {
+    const { s } = recordingOf(core, circuitOf(Object.values(TRACKS)[0]!), 3, { ...GOOD, roamM }, 20), l = s.laps.find((x) => x.valid && x.clean)!, ms = Math.round(1000 * wanderLevel(s, l.n)), as = roamM ? ms : undefined
+    holds(!!ms === !!roamM && openMsOf(s, l) === ms && openMsOf(s, { n: l.n, openMs: 120 }) === 120, `${roamM} m: the one figure`)
+    holds(traceOfLap(s, l)?.openMs === as && telemetryOfLap(s, l)?.openMs === as, `${roamM} m: with the lap`)
+    const row = rowOf({ ...s, track: { ...s.track, name: 'Bowl', provisional: false } })
+    holds(!!row && row.openMs === as, `${roamM} m: with the best`)
+  }
 }
 await main()
 console.log(failed ? `wander: ${failed} of ${held} failed` : `wander: ${held} hold`)

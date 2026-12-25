@@ -25,6 +25,7 @@ async function main(): Promise<void> {
   const clean: Receiver = { gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46 }
   await sessions(core, clean)
   late(core, clean)
+  roams(core, clean)
   const seen: Seen[] = [], ways: Sum[] = [], thirds: Sum[] = [], laps: Sum[] = [], wholes: Whole[] = [], drivers: Went1[][] = []
   const look = (on: Receiver, many = 4) => {
     const lapErr: number[] = [], rough: number[] = [], byLine: number[] = []
@@ -135,6 +136,21 @@ async function main(): Promise<void> {
     const even = corners.filter((x) => Math.abs(x.truth) < 30), called = even.filter((x) => Math.abs(x.shown) >= x.level).length / Math.max(1, even.length)
     if ((r < 2 && wrong > 0.05) || called > 0.07) fail(`clock ${r}: ${(100 * wrong).toFixed(1)}% of the corners shown go the wrong way, ${(100 * called).toFixed(1)}% of the even ones are shown`)
     console.log(`truth: clock ${r}, 2σ of a difference (the limit), ms: ${says.join(', ')}; ${corners.length} corners, ${(100 * shown.length / Math.max(1, corners.length)).toFixed(0)}% shown, of them ${(100 * wrong).toFixed(1)}% the wrong way; of those within 30 ms ${(100 * called).toFixed(1)}% are shown`)
+  }
+}
+/** SRV-34: a receiver that wanders with every fix good. The edges of a corner are put in place by it, so its figure is as open as the lap's: with what the laps' page says of that
+ *  (openMs, about 2σ of their lap times) what is told of a part must be as true as with a steady one; without it, it was the wrong way round in every fifth corner told. */
+function roams(core: Parameters<typeof measure>[0], clean: Receiver): void {
+  for (const [roamM, driftS, openMs] of [[2, 90, 220], [4, 90, 400], [4, 30, 600], [6, 30, 800]] as const) {
+    const tell = (says?: number) => {
+      const on: Receiver = { ...clean, roamM, driftS, ...(says ? { openMs: says } : {}) }, m = Object.values(TRACKS).flatMap((legs) => [7, 107].slice(0, SETS).map((seed) => measure(core, legs, seed, on, 4, 4)))
+      const of = m.flatMap((x) => x.seen.filter((v) => !v.same)), at = of.filter((v) => v.corner), told = at.filter((v) => Math.abs(v.shown) >= v.level), share = (v: Seen[], f: (s: Seen) => boolean) => (100 * v.filter(f).length) / Math.max(1, v.length)
+      return { over: share(of, (v) => Math.abs(v.shown - v.truth) >= v.level), told: share(at, (v) => Math.abs(v.shown) >= v.level), wrong: share(told, (v) => v.shown * v.truth < 0) }
+    }
+    const was = tell(), now = tell(openMs), f = (x: typeof was) => `${x.told.toFixed(0)}% of the corners told, ${x.wrong.toFixed(1)}% of them the wrong way, ${x.over.toFixed(1)}% of the parts off by more than their limit`
+    console.log(`truth: ${roamM} m of wander over ${driftS} s, not said: ${f(was)}; said, ${openMs} ms: ${f(now)}`)
+    if (now.over > 8) fail(`${roamM} m of wander over ${driftS} s: ${now.over.toFixed(1)}% of the parts are off by more than their limit`)
+    if ((now.wrong / 100) * now.told > 3) fail(`${roamM} m of wander over ${driftS} s: ${((now.wrong / 100) * now.told).toFixed(1)}% of all corners are told the wrong way`)
   }
 }
 /** The speed filed after the place (WEB-354): no time changes, the clock is no worse than 1 for it, and a corner's speeds are those the kart had there. */
