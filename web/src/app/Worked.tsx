@@ -38,13 +38,13 @@ const thanked = (): string[] => { try { const v: unknown = JSON.parse(localStora
 const quicker = ({ next: n }: Tried): boolean => n.s !== null && n.s <= -n.level
 
 function Thank({ of }: { of: Tried }) {
-  const vs = of.x.vs!, { author, track } = vs.post, name = author.name.split(' ')[0]!, id = `${of.c.id}.${of.next.token}`, [is, set] = useState<'' | 'busy' | 'done'>(() => (thanked().includes(id) ? 'done' : ''))
+  const vs = of.x.vs!, { author, track } = vs.post, name = author.name.split(' ')[0]!, id = `${of.c.id}-${of.next.token}`, [is, set] = useState<'' | 'busy' | 'done'>(() => (thanked().includes(id) ? 'done' : ''))
   const words = `Thanks for your lap. I tried your C${of.x.n} at ${track.name}: ${Math.abs(of.next.s!).toFixed(2)} s quicker there.`
   const send = async (): Promise<void> => {
     set('busy')
     try {
       const m = await import('../community/api/messages'), t = await m.startThread([author.handle])
-      await m.send(t.id, { key: `thanks-${id}`.slice(0, 60), text: words, attach: { kind: 'lap', postId: vs.key } })
+      await m.send(t.id, { key: `thanks-${id}`, text: words, attach: { kind: 'lap', postId: vs.key } })
       try { localStorage.setItem(KEY, JSON.stringify([id, ...thanked()].slice(0, 50))) } catch { /* until this page closes */ }
       set('done')
       toast(`Sent to ${name}`, { action: { label: 'Open', run: () => { location.hash = to.messages(t.id) } } })
@@ -64,7 +64,7 @@ export function Worked({ all, close }: { all: Tried[]; close: (then?: () => void
         const even = n.s !== null && Math.abs(n.s) < n.level, vs = x.vs!, name = vs.post.mine ? 'your other lap' : nameOf(vs.post).split(' ')[0]!
         return (
           <li key={c.id}>
-            <p class="wk-is"><b>C{x.n}</b><strong class={n.s === null ? 'even' : even ? 'even' : n.s < 0 ? 'gain' : 'loss'}>{n.s === null ? "Can't say" : even ? 'No change GPS can tell' : `${n.s < 0 ? 'Yes' : 'Not yet'}: ${change(n.s, false)}`}</strong></p>
+            <p class="wk-is"><b>C{x.n}</b><strong class={n.s === null ? 'even' : even ? 'even' : n.s < 0 ? 'gain' : 'loss'}>{n.s === null ? "Can't say" : even ? 'Too close for GPS to tell' : `${n.s < 0 ? 'Yes' : 'Not yet'}: ${change(n.s, false)}`}</strong></p>
             {c.tip ? <p class="wk-tip">You set out to: {c.tip[0]!.toLowerCase() + c.tip.slice(1)}</p> : null}
             {n.did || n.why ? <p>{n.did || n.why}</p> : null}
             {n.s !== null ? <button type="button" class="wk-go" onClick={() => close(() => { location.hash = `${to.compare(vs.key, n.x.key)}?p=c${n.n}` })}>{n.left === null ? `See it beside ${name}` : toGo(n.left, n.leftLevel, name, x.s !== null && x.s >= x.level)}<Icon name="caret-right" size={16} /></button> : null}

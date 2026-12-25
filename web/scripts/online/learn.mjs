@@ -1,4 +1,5 @@
 // From one's own recording to being quicker, and back (SRV-43): PACER_SERVER=http://localhost:8787 PACER_PYTHON=<python with numpy> PACER_FFMPEG=<ffmpeg> node scripts/online/learn.mjs [folder for pictures]
+// On a server with nothing on it yet: the made-up track is always the same one, and an earlier walk's Ann would be the one to learn from.
 // Ann posts a clean lap. Ben, who brakes too early for the first corner, opens a recording: to her lap at that corner, what to try there, and onto the card.
 // A week later he opens another, on which he brakes later, and is told whether it worked; he thanks her. By a phone and by a computer; taps are counted.
 import { execFileSync } from 'node:child_process'
@@ -13,11 +14,13 @@ from studio.dev import synth_gopro as sg
 H = sg.Habit
 for name, seed, day, habit in (('ann', 11, 0, None), ('then', 12, 1, (H(1, grip=.90, brake=.80), H(4, grip=.95, brake=.95))), ('now', 13, 8, (H(1, grip=.98, brake=.95), H(4, grip=.95, brake=.95)))):
     sg.START_UTC = dt.datetime(2026, 6, 1, 10, tzinfo=dt.UTC) + dt.timedelta(days=day)
-    sg.generate(f'{sys.argv[2]}/{name}', seed=seed, laps=6, chapters=1, ffmpeg=sys.argv[3] or None, habit=habit)`
+    sg.generate(f'{sys.argv[2]}/{name}', seed=seed, laps=6 if name == 'ann' else 7, chapters=1, ffmpeg=sys.argv[3] or None, habit=habit)`
 const film = (name) => [join(dir, name, 'GX019001.MP4')]
 let bad = 0
 const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }, errors = []
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] })
+// Whatever hangs, the browser does not stay.
+setTimeout(() => { console.log('FAIL stopped after 10 minutes'); void browser.close().finally(() => process.exit(2)) }, 600_000).unref()
 async function person(name, viewport) {
   const ctx = await browser.newContext({ locale: 'en-GB', viewport, extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } }), page = await ctx.newPage(), handle = `${name}_${salt}`
   page.setDefaultTimeout(40_000)
@@ -48,7 +51,7 @@ try {
     await ben.open(film('then'))
     const go = page.locator('.db-acts .go:not(.wait)')
     await go.waitFor()
-    ok(`${who}: the debrief names who is quicker at C1: "${(await go.innerText()).replace(/\n/g, ', ')}"`, /^See ann_\w+ in C1\n0\.\d\d s quicker there/.test(await go.innerText()))
+    ok(`${who}: the debrief names who is quicker at C1: "${(await go.innerText()).replace(/\n/g, ', ')}"`, (await go.innerText()).startsWith(`See ${ann.handle} in C1\n0.`))
     await ben.shot('1-debrief')
     await ben.tap(go)
     const box = page.getByRole('region', { name: 'To try in C1' })
