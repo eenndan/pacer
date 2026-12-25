@@ -70,10 +70,20 @@ const was = await counted(), word = await amy.ask('social/comment', lap, 'Quick'
 await amy.ask('social/like', lap, true)
 await bob.ask('social/comment', lap, 'Is it?', undefined, undefined, word.id)
 const between = await counted()
+// A record of bob's that amy beat, on a track of this run: with her gone nobody has.
+const like = (await bob.ask('social/feed')).items.find((p) => !p.trace.logger), k = like.lapTimeS
+const paced = (l, t) => { const f = t / l.t.at(-1), speed = l.speed.map((v) => v / f); return { ...l, t: l.t.map((x, i) => (i === l.t.length - 1 ? t : Math.round(x * f * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) } }
+const drive = (who, t) => who.ask('social/share', { track: { name: `Account ${salt}` }, lapTimeS: t, trace: paced(like.trace, t), telemetry: paced(like.trace, t), vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
+const held = await drive(bob, k)
+await new Promise((r) => setTimeout(r, 5))
+const quick = await drive(amy, k - 1), beaten = async () => (await bob.ask('more/account/takeOut')).activity.filter((n) => n.kind === 'beaten').map((n) => n.data.by)
+ok('a record is beaten, and told', (await beaten()).includes(quick.id))
+ok('her lap is taken out whole', (await amy.ask('more/account/takeOut')).laps.some((l) => l.id === quick.id && l.telemetry?.t.length === like.trace.t.length && l.trace.t))
 ok('closing needs the handle', await amy.fails('invalid', 'more/account/close', 'somebody'))
 await amy.ask('more/account/close', `@${handle}`)
 ok('closed: signed out, file gone, handle free', (await amy.ask('social/me')) === null && (await amy.go(`/media/${file.$blob}`)).status === 404 && !(await bob.raw('social/updateMe', { handle, name: 'B' })).error)
 ok("others' laps count right again", between[0] === was[0] + 1 && between[1] === was[1] + 2 && JSON.stringify(await counted()) === JSON.stringify(was))
+ok('nobody beat it any more', !(await beaten()).length && (await bob.ask('social/post', held.id)).honour.stands && (await bob.fails('not-found', 'social/post', quick.id)))
 const again = await as()
 ok('the same address begins anew', (await enter(again, next)).fresh)
 const before = again.cookie(), gone = await again.go('/api/social/signOut', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })

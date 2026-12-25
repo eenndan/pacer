@@ -16,7 +16,7 @@ export async function shownTo(c: Ctx, id: string, closed = false): Promise<strin
 const gone = (what: string, of: Sql): Sql => sql`DELETE FROM marks WHERE what = ${what} AND of_id IN (${of})`
 const quiet = (of: Sql): Sql => sql`UPDATE blobs SET used_by = NULL, at = 0 WHERE key IN (${of})`
 /** All that no foreign key takes along, for the laps `ids`; then the laps, and with them their data, comments, comparisons and requests for a review. */
-function without(ids: readonly string[]): Sql[] {
+export function without(ids: readonly string[]): Sql[] {
   const laps = list(ids), said = sql`SELECT id FROM comments WHERE lap_id IN ${laps}`, compared = sql`SELECT id FROM analyses WHERE a_id IN ${laps} UNION SELECT id FROM analyses WHERE b_id IN ${laps}`
   const looked = sql`SELECT v.id FROM reviews v JOIN review_asks k ON k.id = v.ask_id WHERE k.lap_id IN ${laps}`
   return [

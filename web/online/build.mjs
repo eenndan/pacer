@@ -6,7 +6,19 @@ import { build } from 'vite'
 const web = new URL('..', import.meta.url).pathname, here = join(web, 'online')
 const FILES = ['analyses', 'collections', 'duels', 'messages', 'places', 'puzzle', 'reviews', 'stories']
 /** Modules of src/, by what stands in their place here. One that is not written yet leaves the page's own. */
-const INSTEAD = { 'social/api.ts': 'api.ts', 'community/reader.ts': 'reader.ts', 'community/store.ts': 'store.ts', 'community/news.ts': 'news.ts', 'badges/load.ts': 'badges.ts', 'clubs/records.ts': 'clubs.ts', ...Object.fromEntries(FILES.map((f) => [`community/api/${f}.ts`, `community/${f}.ts`])) }
+const INSTEAD = {
+  'social/api.ts': 'api.ts',
+  'community/reader.ts': 'reader.ts',
+  'community/store.ts': 'store.ts',
+  'talk/keep.ts': 'talk.ts',
+  'community/asMe.tsx': 'asMe.tsx',
+  'social/EditProfile.tsx': 'editProfile.tsx',
+  'social/Privacy.tsx': 'privacy.tsx',
+  'community/news.ts': 'news.ts',
+  'badges/load.ts': 'badges.ts',
+  'clubs/records.ts': 'clubs.ts',
+  ...Object.fromEntries(FILES.map((f) => [`community/api/${f}.ts`, `community/${f}.ts`])),
+}
 const to = new Map(Object.entries(INSTEAD).filter(([, b]) => existsSync(join(here, b))).map(([a, b]) => [join(web, 'src', a), join(here, b)]))
 const instead = {
   name: 'pacer-online', enforce: 'pre',
