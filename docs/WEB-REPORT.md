@@ -50,9 +50,11 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
 - A pass told to be unusual for its driver (WEB-306.1, #1355): asked of all clean laps, so both ways: 5 "usually quicker" and 3 "usually
   slower" on 75 synthetic recordings of 40 laps (118 and 0 before). A planted 0.6 s one-off is found every time with a steady clock, in about
   one of five with the poorest: no line does not mean there is nothing.
-- Two sessions side by side (the card, focus corners, #1354, #1356), on synthetic pairs: half of the corner changes are within 0.029 s of the
-  truth, 90 % within 0.078 s; 18 of 601 unchanged corners are told as changed, and 46 % of true changes of 0.1 s are not told.
-- A walk of all this with one real recording, its laps split in two for a second session (#1353), before the two lines above were changed.
+- Two sessions side by side (the card, focus corners, #1354, #1356), on synthetic pairs: half of the corner changes are within 0.028 s of the
+  truth, 90 % within 0.077 s; 21 of 605 unchanged corners are told as changed, and 46 % of true changes of 0.1 s are not told.
+- Both, measured again on the one real recording after those changes (WEB-325): 2 of 328 passes get the line, both borne out; between two
+  sessions made of its laps the focus corners were mostly refused, or told on a few of the laps, and are repaired. Below, ["Again on the real
+  recording"](#again-on-the-real-recording-web-325).
 - Sizes: first load 229.4 of 230 KB, the largest later step 94.6 of 96 (#1345): little room in either. All code together may be 1640 KB (#1342).
 - Long use: 15 mixed rounds with a recording open end at 2,535 page nodes, as they were at round 4 (#1271).
 
@@ -600,6 +602,53 @@ taken from the GPS speed. 248 pairs of laps and places were tried; 93 gave an an
   0.7). Not built: a small gain on one recording, and lining up turn-in hides who turns in earlier, which Compare is there to show.
 - **How sure the measure is.** On made-up films with a planted offset it kept 26 of 66: 0.09 m off at the median, 19 within 0.25 m, but 5 over
   0.5 m and one 2.5 m. Not known: the error where the pictures gave no answer (155 of 248), and on any other recording or camera.
+
+### Again on the real recording (WEB-325)
+
+One recording, 41 clean laps, 8 corners; its clock is poor: 0, 10, 9 and 22 laps of clock 0 to 3. The yardstick is gates fixed on the map and
+crossed by the receiver's raw fixes, in code of its own. The laps lie 2.2 m apart at the median and up to 7.6 m, so each lap is first moved as a
+whole onto the best one; gates without that are 0.57 s off the app at p90, with it 0.12 s. The gates share the app's GPS: they are a second
+reading, no truth.
+
+**The line for an unusual pass** (WEB-306, #1355)
+
+| | passes with a line, of 328 | usually quicker | usually slower | on laps |
+|---|---|---|---|---|
+| the 19 quickest others (before #1355) | 6 | 6 | 0 | 4 |
+| all others, at this lap's pace (now) | 2 | 2 | 0 | 2 |
+
+- Both are borne out by the moved gates, within 0.1 s; by the gates as they lie the way is the same, one of them much smaller.
+- Of the 6 laps more than 2 % slower than the middle one, 4 are silent and 2 have one line each, not one in every corner.
+- "Usually slower" never came. Here the limits are mostly 0.6 to 1.0 s: of passes set 0.6 s off the usual none is found, of 1.0 s 43 % (quicker)
+  and 9 % (slower), of 1.5 s 97 and 100 %.
+
+**A corner between two sessions made of its laps** (focus corners, the card's "Since then", the debrief: one calculation). Seconds are how far the
+change shown is from the moved gates; "borne out": the same way and at least half as large.
+
+| the laps split | corners | no figure, before → now | off: half / 90 % / worst, before | now | told and borne out, before | now |
+|---|---|---|---|---|---|---|
+| first and second half, either way | 16 | 16 → 16 | none | none | 0 | 0 |
+| quarters, each against each | 96 | 48 → 32 | 0.09 / 0.36 / 0.74 | 0.02 / 0.08 / 0.22 | 13 of 25 | 15 of 15 |
+| odd and even, either way | 16 | 16 → 0 | none | 0.03 / 0.06 / 0.06 | 0 | 0 |
+| 40 random halves | 320 | 176 → 16 | 0.06 / 0.16 / 0.32 | 0.03 / 0.06 / 0.12 | 0 of 3 | 0 of 0 |
+
+- **False alarms**: odd against even laps tell none in 16; 40 random halves none in 304 (3 of 144 before). The 40 share their laps, so they are
+  not 40 independent trials.
+- **Two faults, both shown on synthetic truth and repaired.** A usual pass was the middle of the laps the analysis finds within 3 m of its best
+  lap, here at times 3 of 9; now every lap is laid on the earlier best lap as Compare does it. And two sessions were taken for two layouts where
+  their *best* laps differed by over 2 % in length; one lap's length is off by up to 4 % by poor GPS, so the middle clean lap is asked now, with
+  the same 2 %. Synthetic, poorest GPS, 105 corners: refused 15 → 0, 90 % within 0.135 → 0.098 s.
+- **Still no figure**: all 16 of the halves and 32 of the quarters' for the length (the middle laps of the halves are 2.2 % apart, of one track);
+  of the random halves 8 for that and 8 because the edge has no match on the later best lap.
+- With the length rule off, the halves are off by 0.02 / 0.09 / 0.14 s, by shares of the lap as before #1354 by 0.28 / 0.51 / 0.54, and none of the 16 is told.
+- **A corner picked in Compare** (the best lap of then against the best of now) was not changed: halves 1 told of 8, quarters 7 of 48, odd and even 0
+  of 8, all 8 borne out; 0.04 / 0.17 / 0.23 s off on the quarters.
+
+**Not changed, as one recording is no ground for a limit**: the 2 % itself. It guards against another layout, and refuses this track by its own GPS.
+A better question would be whether the stretch between the two edges is of one length, not the lap; a chicane elsewhere would then not matter,
+and one inside still would. That needs its own measurement, as some synthetic chicanes added no more in one place than poor GPS does.
+
+**Unknown**: a true second session on another day; any other track, camera or sky; the true time of a corner.
 
 ## Open owner decisions
 
