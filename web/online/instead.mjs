@@ -36,6 +36,17 @@ export const WORDS = [
   ['social/OwnRecordings.tsx', 'In this browser alone: nobody sees them until you share a lap', 'On this device alone: nobody sees them until you share a lap'],
   ['social/OwnRecordings.tsx', 'In your recordings, in this browser alone', 'In your recordings, on this device alone'],
   ['app/Marks.tsx', `Yours stay in ${HERE}: a shared lap never carries them.`, 'Yours stay on this device: a shared lap never carries them.'],
+  // ---- what a list asks once and not a card each (gather.ts)
+  ['social/ChallengeList.tsx', 'api.club(props.club.id).then((c) => on && set(c.people)', 'facesOf(props.club.id).then((p) => on && set(p)'],
+  ['social/ChallengeList.tsx', "import { useArt } from '../boards/lines'", "import { useArt } from '../boards/lines'\nimport { facesOf } from '../../online/gather'"],
+  // Somebody who has been to many tracks: the eight they were on last, not a leaderboard each.
+  ['compare/CompareStart.tsx', 'const mine = flat(await Promise.all(pages.map(async (t): Promise<Pair | null> => {', 'const last8 = new Set((await Promise.all(pages.map((t) => api.myLaps(t.track.id, { limit: 1 }).catch(() => [])))).flat().sort((a, b) => b.createdAt - a.createdAt).slice(0, 8).map((p) => p.track.id))\n  const mine = flat(await Promise.all(pages.filter((t) => last8.has(t.track.id)).map(async (t): Promise<Pair | null> => {'],
+  // The laps of the records come with their cards, as those come near.
+  ['boards/RecordsTab.tsx', "import { useArt } from './lines'", "import { useArt } from './lines'\nimport { ownBests } from '../../online/gather'\nimport { useNear } from '../../online/near'"],
+  ['boards/RecordsTab.tsx', 'for (const t of book) for (const p of (await api.myLaps(t.track.id, { ranked: true })).reverse()) mine.set(`${t.track.id} ${p.vehicleClass}`, p.id)', 'for (const p of await ownBests()) mine.set(`${p.track} ${p.vehicleClass}`, p.id)'],
+  ['boards/RecordsTab.tsx', 'posts: await lapsOf(book.flatMap((t) => t.classes.map((r) => r.lap.id)))', 'posts: new Map<string, LapPost>()'],
+  ['boards/RecordsTab.tsx', '{ of: { track }, r, me, post, lead } = props', '{ of: { track }, r, me, lead } = props, [box, post] = useNear(r.lap.id)'],
+  ['boards/RecordsTab.tsx', "<li class={`rcd ${lead ? 'lead' : ''}`} data-theme", "<li ref={box} class={`rcd ${lead ? 'lead' : ''}`} data-theme"],
   // ---- there are only people here
   ['social/Explore.tsx', '<p class="ex-note"><span class="k-chip tag">Sample drivers</span></p>', ''],
   ['social/Search.tsx', 'Suggested for you <span class="k-chip tag">Sample drivers</span>', 'Suggested for you'],
@@ -57,6 +68,11 @@ export const WORDS = [
   ['pages/RecapPage.tsx', "{t.sample || t.near ? <span class=\"k-chip tag\">Sample{t.mine ? ' rival' : ''}</span> : null}", ''],
   ['recap/picture.ts', 'if (t.sample || t.near?.post)', 'if (t.sample)'],
   ['cards/duoFilm.ts', 'await read(isSample(x.post) ? sampleFile(x.key) : x.key)', 'await fetch(v.url).then((r) => (r.ok ? r.blob() : undefined), () => undefined)'],   // a shared lap's clip is the server's
+  // ---- two people at one browser
+  ['compare/storeLaps.ts', "const KEY = 'pacer.compare.recent', KEPT = 12", "const KEY = () => `pacer.compare.recent:${who()}`, KEPT = 12"],
+  ['compare/storeLaps.ts', 'localStorage.getItem(KEY)', 'localStorage.getItem(KEY())'],
+  ['compare/storeLaps.ts', 'localStorage.setItem(KEY,', 'localStorage.setItem(KEY(),'],
+  ['compare/storeLaps.ts', "import { api } from '../social/api'", "import { api } from '../social/api'\nimport { who } from '../../online/seen'"],
   ['messages/Chat.tsx', 'line="It is back when somebody writes in it"', "line={one ? 'It is back when somebody writes in it' : 'You get nothing more of it. To come back, somebody has to begin a new one with you'}"],
   // ---- nobody and nothing here yet (SRV-16): each empty page says what to do and offers it
   ['social/Feed.tsx', 'line="The first lap here can be your own." action={{ label: \'Share a lap\', onClick: shareALap }} />', 'line="The first lap here can be your own." action={{ label: \'Share a lap\', onClick: shareALap }}><Invite /></Empty>'],

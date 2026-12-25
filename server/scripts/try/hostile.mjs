@@ -1,12 +1,12 @@
 // What no page would send (SRV-12): every question with arguments of the wrong kind, and requests that are none. Never an answer of 500: a refusal is a line.
 import { request } from 'node:http'
-import { BASE, as, done, ok } from '../client.mjs'
+import { BASE, as, done, ok, sampleLap } from '../client.mjs'
 
 const run = Date.now().toString(36), at = new URL(BASE), me = await as(`hostile_${run}`), nobody = await as()
 const src = (await import('node:fs')).readFileSync(new URL('../../src/methods.ts', import.meta.url), 'utf8').replace(/ as const/g, '').replace(/export const (\w+)/g, 'out.$1'), out = {}
 new Function('out', src)(out)
 const NOT = new Set(['social/signOut', 'more/account/close', 'more/account/local', 'more/account/takeOut']), paths = [...Object.keys(out.SOCIAL).map((m) => `social/${m}`), ...[['community', out.COMMUNITY], ['more', out.MORE]].flatMap(([k, g]) => Object.entries(g).flatMap(([a, t]) => Object.keys(t).map((m) => `${k}/${a}/${m}`)))].filter((p) => !NOT.has(p))
-const lap = (await nobody.ask('social/feed')).items[0], odd = [null, true, -1, 0.5, 1e308, '', ' ', '%', '_%\\', "' OR 1=1 --", '\ud800', 'a\u0000b', '\u202eabc\u2066', 'x'.repeat(5000), 'é'.repeat(70), [], {}, [[]], [null], [1e9], { a: 1 }, { constructor: 1, toString: 2 }, { length: 5 }, Array(3000).fill('x'), Array(300).fill({}), lap.id, lap.track.id, lap.author.id, lap.author.handle, 'WyJhIiwiYiJd', 'WzEsMl0', 'W251bGwsbnVsbF0']
+const lap = await sampleLap(47), odd = [null, true, -1, 0.5, 1e308, '', ' ', '%', '_%\\', "' OR 1=1 --", '\ud800', 'a\u0000b', '\u202eabc\u2066', 'x'.repeat(5000), 'é'.repeat(70), [], {}, [[]], [null], [1e9], { a: 1 }, { constructor: 1, toString: 2 }, { length: 5 }, Array(3000).fill('x'), Array(300).fill({}), lap.id, lap.track.id, lap.author.id, lap.author.handle, 'WyJhIiwiYiJd', 'WzEsMl0', 'W251bGwsbnVsbF0']
 const fails = [], ask = async (who, path, ...args) => { const r = await who.go(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(args.flatMap((v, i) => (v === undefined ? [] : [[i, v]])))) }), t = await r.text(); if (r.status === 500) fails.push(`${path} ${JSON.stringify(args).slice(0, 90)}`); return t }
 // The same value in every place, then in one after a good first one; and as the fields of a draft.
 const FIELDS = ['id', 'key', 'title', 'text', 'name', 'handle', 'trackId', 'vehicleClass', 'conditions', 'limit', 'since', 'postId', 'attach', 'items', 'storyIds', 'setup', 'caption', 'visibility', 'endsAt', 'startsAt', 'state', 'video', 'poster', 'track', 'corner', 'day', 'notes', 'a', 'b', 'clip']
@@ -18,7 +18,7 @@ if (fails.length) console.log([...new Set(fails)].slice(0, 80).join('\n'))
 ok(`${n} questions of nonsense: none breaks`, !fails.length)
 
 // ---- requests, as somebody writes them who has no browser
-const raw = (path, { method = 'POST', body = '{}', ...headers } = {}) => new Promise((yes, no) => { const r = request({ host: at.hostname, port: at.port, path, method, headers: { Host: at.host, Origin: BASE, 'Content-Type': 'application/json', ...headers } }, (x) => { let s = ''; x.on('data', (b) => (s += b)); x.on('end', () => yes({ status: x.statusCode, text: s, headers: x.headers })) }); r.on('upgrade', (x, line) => { line.destroy(); yes({ status: x.statusCode, text: '', headers: x.headers }) }); r.on('error', no); if (Array.isArray(body)) { for (const b of body) r.write(b); r.end() } else r.end(body) })
+const raw = (path, { method = 'POST', body = '{}', ...headers } = {}) => new Promise((yes, no) => { const r = request({ host: at.hostname, port: at.port, path, method, headers: { Host: at.host, 'CF-Connecting-IP': '10.8.8.8', Origin: BASE, 'Content-Type': 'application/json', ...headers } }, (x) => { let s = ''; x.on('data', (b) => (s += b)); x.on('end', () => yes({ status: x.statusCode, text: s, headers: x.headers })) }); r.on('upgrade', (x, line) => { line.destroy(); yes({ status: x.statusCode, text: '', headers: x.headers }) }); r.on('error', no); if (Array.isArray(body)) { for (const b of body) r.write(b); r.end() } else r.end(body) })
 const took = async (p) => { const t = performance.now(), r = await p; return [r, performance.now() - t] }
 const [many, ms] = await took(raw('/api/social/search', { body: JSON.stringify({ 0: Array(4000).fill(0).map((_, i) => ({ $blob: `x${i}` })) }) }))
 ok('thousands of files in one question are looked up never', many.status === 400 && ms < 2000)
