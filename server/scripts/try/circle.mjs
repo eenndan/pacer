@@ -42,7 +42,7 @@ await full.ask('more/kept/put', Array.from({ length: 24 }, (_, i) => ({ ...big(i
 ok('and room again after', (await full.raw('more/kept/put', [{ ...big(0, 10), at: Date.now() + 1 }])).error === undefined)
 
 // ---- Activity
-const act = 'social/activity', A = (await a.ask('social/me')), un = async () => a.ask('social/unread')
+const act = 'social/activity' /* circle_a and circle_b share no lap: other tries like the newest ones */, A = (await a.ask('social/me')), un = async () => a.ask('social/unread')
 await b.ask('social/block', 'circle_a', false); await a.ask('social/mute', 'circle_b', false); await a.ask('social/block', 'circle_b', false)
 await b.ask('social/follow', 'circle_a', false); await a.ask('social/seen', Date.now())
 ok('all read', (await un()) === 0)
@@ -61,7 +61,7 @@ await a.ask('social/block', 'circle_b', false)
 ok('signed out: none', (await nobody.ask(act)).items.length === 0 && (await nobody.ask('social/unread')) === 0 && await nobody.fails('signed-out', 'social/seen', 5))
 ok('refused: a time that is none', await a.fails('invalid', 'social/seen', 'now') && await a.fails('invalid', act, 'x'))
 // ---- laps, goals and challenges in Activity, between two people of this run
-const run = Date.now().toString(36).slice(-6), DAY = 864e5, [d, e] = await Promise.all(['d', 'e'].map((x) => as(`circle_${x}${run}`))), [D, E] = await Promise.all([d, e].map((w) => w.ask('social/me')))
+const run = Date.now().toString(36).slice(-6), DAY = 864e5, [d, e, f] = await Promise.all(['d', 'e', 'f'].map((x) => as(`circle_${x}${run}`))), [D, E] = await Promise.all([d, e].map((w) => w.ask('social/me')))
 const local = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, turn = async (id, at) => { const { result } = await (await fetch(local)).json(); await fetch(`${local}/${result[0].uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: `UPDATE challenges SET ends_at = ${at} WHERE id = '${id}'` }) }); await fetch(`${BASE}/__scheduled?cron=*`); await new Promise((r) => setTimeout(r, 1500)) }
 const from = (await nobody.ask('social/feed')).items.find((x) => !x.trace.logger), T = from.lapTimeS + 1
 const paced = (l, s) => { const k = s / l.t.at(-1), speed = l.speed.map((v) => v / k); return { ...l, t: l.t.map((x, i) => (i === l.t.length - 1 ? s : Math.round(x * k * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) } }
@@ -75,7 +75,7 @@ await shares(e, T + 1)
 const e1 = await shares(e, T - 1), pair = (i) => i?.lap?.id === d2.id && i.by?.id === e1.id && i.who.id === E.id
 const [beaten, rival, passed, goal] = [await told(d, 'beaten'), await told(d, 'rival'), await told(d, 'passed'), await told(e, 'goal')]
 ok('a record beaten, and passed in a challenge, with both laps; a record is not told twice', beaten.some(pair) && !rival.length && passed.some((i) => pair(i) && i.challenge.id === cup.id && i.challenge.title === cup.title))
-const j = await shares(d, T, 'Junior'); await shares(a, T - 3, 'Junior'); const ahead = await shares(e, T - 1, 'Junior'), theRival = async () => (await told(d, 'rival')).some((i) => i.lap.id === j.id && i.by.id === ahead.id && i.who.id === E.id)
+const j = await shares(d, T, 'Junior'); await shares(f, T - 3, 'Junior'); const ahead = await shares(e, T - 1, 'Junior'), theRival = async () => (await told(d, 'rival')).some((i) => i.lap.id === j.id && i.by.id === ahead.id && i.who.id === E.id)
 ok('a rival ahead, the record another’s', await theRival())
 ok('a goal reached: to its driver', goal.length === 1 && goal[0].lap.id === e1.id && goal[0].who.id === E.id && !(await told(d, 'goal')).length)
 await e.ask('social/setVisibility', e1.id, 'private'); await e.ask('social/setVisibility', ahead.id, 'private')
