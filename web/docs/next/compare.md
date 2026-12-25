@@ -369,7 +369,7 @@ Nothing is dropped: a level part keeps its figure in the list, in grey, and the 
 | 2, 500 | 0.3 / 0.7 % | 0.0 / 0.5 % | 25 / 16 % | 46 → 41 / 46 → 39 % |
 | 3, 1000 | 0.6 / 0.5 % | 18 / 9 % | 96 / 68 % | 46 → 46 / 46 → 45 % |
 
-By the poorest clock nothing is told together: what would be shown is mostly chance. For comparison, with single parts at 2σ about a third of equal pairs have some part over its limit; a run is held to more, as it is picked. These drivers are near each other; no real recording was tried. `npm run check -- truth` holds the first two columns under 2 %.
+By the poorest clock nothing is told together: what would be shown is mostly chance. For comparison, with single parts at 2σ about a third of equal pairs have some part over its limit; a run is held to more, as it is picked. These drivers are near each other. In one real recording (WEB-315) corners were told together in 1 to 2 of 77 pairs of laps. `npm run check -- truth` holds the first two columns under 2 %.
 
 ### 9.4 Laps without a film (WEB-290)
 
@@ -392,4 +392,6 @@ They are driven on the track (`compare/drive.ts` makes it, `driveDraw.ts` paints
 
 Of the synthetic drivers' own passes, which differ by some 0.05 s from lap to lap, 5 of 23,581 got a line, none the wrong way.
 
-**Not covered.** Synthetic noise and drivers; no real recording was tried. A driver who sends only their best laps has only those counted, so the line gives the number of laps. It says nothing of why, nor what the next lap will do (refused §3, §8).
+**One real recording (WEB-315).** Of 328 passes, 6 got the line; every one said "usually quicker", none "usually slower", all on 4 of the slowest laps of 41. Simple gates on the raw fixes gave the same sign wherever they could be read. One recording: no rule was changed on it.
+
+**Not covered.** Beyond that one recording, noise and drivers are synthetic. A driver who sends only their best laps has only those counted, so the line gives the number of laps. It says nothing of why, nor what the next lap will do (refused §3, §8).

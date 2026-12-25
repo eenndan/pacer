@@ -20,6 +20,8 @@ export const partLevel = (p: Pick<Part, 'level'>, i = 0, j = 1): number => Math.
 export const sumLevel = (a: Pick<CompareAnswer, 'unsteady'>, of: 'ways' | 'third', i = 0, j = 1): number => LEVELS[of][Math.max(a.unsteady[i] ?? 0, a.unsteady[j] ?? 0)]!
 /** 1.8 km/h, in m/s: under this two speeds are level. */
 export const LEVEL_MS = 0.5
+/** Two brake points nearer than this are about the same place: 1.5 fixes of a 10 Hz GPS at the speed they begin at. One nearer than this to the apex is none. */
+export const BRAKE_M = 3
 
 /** A lap resampled so that its sample i is the same place on the track as the reference's sample i. */
 export interface Aligned {
@@ -31,7 +33,7 @@ export interface Aligned {
 }
 /** A corner, or the way between two. from, to: fractions 0..1 of the reference. */
 export interface Part { name: string; corner?: number; from: number; to: number; /** Each lap's, slot order. */ ms: number[]; /** What each lap asks for (levelOf): read by partLevel. */ level: number[] }
-/** One lap through one corner. Speeds m/s; brakeM: metres before the apex, null when not known. */
+/** One lap through one corner. Speeds m/s; brakeM: metres before the apex, BRAKE_M or more; null when none was found. */
 export interface Through { entry: number; min: number; exit: number; brakeM: number | null }
 export interface CornerCard { n: number; left: boolean; turnDeg: number; enter: number; apex: number; exit: number; part: number; laps: Through[] }
 export type Span = readonly [from: number, to: number]
