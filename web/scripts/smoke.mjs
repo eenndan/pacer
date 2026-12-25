@@ -192,7 +192,7 @@ const WALKS = {
     await page.locator('#topbar').getByRole('button', { name: 'Add video' }).waitFor()
     step('what Pacer is, after two posts')
     const card = page.getByRole('article', { name: 'What Pacer does' })
-    for (let i = 0; i < 40 && !(await card.count()); i++) { await page.mouse.wheel(0, 250); await new Promise((ok) => setTimeout(ok, 100)) }
+    for (let i = 0; i < 40 && !(await card.count()); i++) { await page.evaluate(() => scrollBy(0, 250)); await new Promise((ok) => setTimeout(ok, 100)) }
     const at = await card.getAttribute('aria-posinset')
     expect(at === '3', `it is row ${at}`)
     await card.locator('.taste.on').waitFor()   // the list has come to rest under it
@@ -203,7 +203,7 @@ const WALKS = {
     await card.waitFor({ state: 'detached' })
     await page.reload()
     await page.getByRole('article').first().waitFor()
-    for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, 300); await new Promise((ok) => setTimeout(ok, 100)) }
+    for (let i = 0; i < 12; i++) { await page.evaluate(() => scrollBy(0, 300)); await new Promise((ok) => setTimeout(ok, 100)) }
     expect(!(await card.count()), 'waved away, it is back')
     step('a video, from the bar')
     await page.evaluate(() => scrollTo(0, 0))
