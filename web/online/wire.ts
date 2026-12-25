@@ -49,6 +49,9 @@ export const signInWith = (open: () => Promise<boolean>): void => void (sheet = 
 /** One sheet for however many asked. */
 export const signIn = (): Promise<boolean> => (opened ??= (sheet?.() ?? Promise.resolve(false)).finally(() => (opened = null)))
 
+const asked = new Set<(path: string) => void>()
+/** `f` hears each question that was answered, by its path: what is kept here may be old then (reader.ts). */
+export const onAsked = (f: (path: string) => void): void => void asked.add(f)
 /** `path`: `social/feed`, `community/messages/send`, `more/account/state`. Arguments by their place: JSON has no `undefined`. */
 export async function ask<T>(path: string, args: readonly unknown[] = []): Promise<T> {
   try { return await once<T>(path, args) } catch (e) {
@@ -63,5 +66,6 @@ async function once<T>(path: string, args: readonly unknown[]): Promise<T> {
   const v = told(a) as T
   if (path === 'social/me' || path === 'more/account/state') setWho((path === 'social/me' ? v as { id: string } | null : (v as { me: { id: string } | null }).me)?.id ?? '')
   if (keeps(path)) void keep(path, body, v, path === 'social/me' || path === 'more/account/state' ? who() : by)
+  for (const f of asked) f(path)
   return v
 }

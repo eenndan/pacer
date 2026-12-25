@@ -636,6 +636,8 @@ export interface ActivityItem {
     | 'analysis' | 'duel' | 'duel-turn' | 'duel-ended' | 'review-asked' | 'reviewed' | 'message' | 'corner-lost' | 'reaction' | 'badge'
     // WEB-288, a lap that came as a file: `by` is it, `text` 'answered', 'back' (then `wasS` is the same driver's lap before) or ''; `waits`: nothing was done about it yet.
     | 'friend'
+    // SRV-6, from a server alone: staff took something of the reader's out of sight, or put it back; `text` says what.
+    | 'notice'
   wasS?: number
   trackName?: string
   waits?: true

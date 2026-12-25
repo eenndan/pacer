@@ -1,7 +1,7 @@
 // Who reads, and what they may see (WEB-204). EVERY feature asks `visible` before it shows a record, and `mayReach` before it makes one for
 // somebody: blocks, mutes and visibility are decided here and nowhere else. A server would answer the same by the session.
 import { api } from '../social/api'
-import { SocialError, type Commenters, type LapPost, type Messagers, type Privacy, type Track, type User, type Visibility } from '../social/contracts'
+import { SocialError, type Commenters, type Conditions, type LapPost, type Messagers, type Privacy, type Track, type User, type VehicleClass, type Visibility } from '../social/contracts'
 import { ME, has, type LocalApi } from '../social/localApi'
 
 export interface Reader {
@@ -25,6 +25,26 @@ export interface Reader {
   privacy: Privacy
 }
 
+/** What a page will look for in `posts`, `person`, `byHandle` and `track`, said beforehand. Here all of it is there and nobody asks; online (`VITE_ONLINE`)
+ *  `posts` are one's own, some new ones and these: web/online/reader.ts. */
+export interface Scope {
+  track?: string
+  vehicleClass?: VehicleClass
+  conditions?: Conditions
+  /** By id, or by handle: that person is known then, whether they have a lap or not. */
+  author?: string
+  handle?: string
+  /** Its members' laps, and those that came as files. */
+  club?: string
+  /** What a caption, a driver, a track, a class has in it. */
+  text?: string
+  tracks?: readonly string[]
+  /** With `track` and `vehicleClass`: each driver's best alone, so many. */
+  best?: number
+  /** Every driver's best on so many boards, those last driven on. */
+  boards?: number
+}
+export function reader(about?: Scope): Promise<Reader>
 export async function reader(): Promise<Reader> {
   const s = await (api as LocalApi).state(), id = (api as LocalApi).reader
   const people = new Map(s.people.map((u) => [u.id, u])), laps = new Map(s.posts.map((p) => [p.id, p])), friends = new Set(s.friends.map((u) => u.id))
