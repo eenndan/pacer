@@ -68,7 +68,8 @@ export default function Arrive({ st }: { st: Studio }) {
     leave.push(st.on(() => {
       hold()
       if (most && (st.s.by !== was.by || st.s.focus !== was.focus)) return end()   // another list, another first
-      if (begun && (st.s.stretch !== was.stretch || st.s.slots !== was.slots && st.s.slots.map((x) => x.key).join() !== was.slots.map((x) => x.key).join() || st.s.race || st.s.focus !== was.focus)) end()
+      // Laid anew by the films (SRV-51): what was lost there is another figure now.
+      if (begun && (st.s.answer !== was.answer || st.s.stretch !== was.stretch || st.s.slots !== was.slots && st.s.slots.map((x) => x.key).join() !== was.slots.map((x) => x.key).join() || st.s.race || st.s.focus !== was.focus)) end()
     }), st.onCursor(() => {
       if (!begun || !most) return
       if (st.at < most.span[0] - 0.02 || st.at > most.span[1] + 0.02) end()
