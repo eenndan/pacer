@@ -2,7 +2,8 @@
 // `2026-12`, `2026`; `?of=<handle>`: another driver's month.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
-import { action, openSend } from '../community/actions'
+import { action } from '../community/actions'
+import { openSend } from '../community/send'
 import { useLive } from '../community/use'
 import { SPREAD } from '../compare/spread'
 import { openDuelForm } from '../duels/DuelForm'

@@ -2,7 +2,8 @@
 // picture is kept with the comment, only the shapes. Without a video here: the shapes alone.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Drawing, describe, paintShapes } from '../compare/drawing'
+import type { Drawing } from '../compare/drawing'
+import { describe, paintShapes } from '../compare/ink'
 import type { LapPost } from '../social/contracts'
 import { useMedia } from '../social/ui'
 import { pictured } from '../video/pictured'

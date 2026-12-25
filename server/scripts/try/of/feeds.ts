@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { feedOf, matches } from '../../../../web/src/social/maths'
+import { feedOf, honoursOf, matches, ranked } from '../../../../web/src/social/maths'
 import { exploreOf } from '../../../../web/src/social/discover'
 import type { Explore, FeedQuery, LapPost, Track, TrackPage, UserProfile } from '../../../../web/src/social/contracts'
 // @ts-expect-error plain JavaScript
@@ -76,6 +76,10 @@ for (const q of [{}, { sort: 'pace' }, { conditions: 'Dry' }] as FeedQuery[]) {
   same(`without them, by ${JSON.stringify(q)}`, ids(await all(eve, 'social/feed', q)), ids(is))
   same('and of whom one follows', ids(await all(eve, 'social/feed', { ...q, scope: 'following' })), ids(is.filter(friend)))
 }
+await settles('honours and the distance to the record are of the laps she finds', async () => {
+  const them = await there(), { honours, book } = honoursOf(them), told = them.filter(ranked)
+  return [told.map((p) => [p.id, p.honour, p.toRecordS]), told.map((p) => [p.id, honours.get(p.id), Math.round((p.lapTimeS - book.get(`${p.track.id}|${p.vehicleClass}`)![0]!.lap.lapTimeS) * 1000) / 1000])]
+})
 for (const [what, pick] of PARTS) await settles(`Explore without them: ${what}`, () => seen(eve, there, quiet, pick))
 ok('found by nobody who is blocked', !(await eve.ask('social/search', blocked.handle)).drivers.some((d: UserProfile) => d.user.id === blocked.id) && !(await all(eve, 'social/userLaps', blocked.handle)).length)
 for (const [what, whom] of [['follow', liked], ['mute', muted], ['block', blocked]] as const) await eve.ask(`social/${what}`, whom.handle, false)

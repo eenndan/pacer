@@ -2,7 +2,7 @@
 // may comment). What a query picks is its own business; that the reader may see it is `seesLap`'s (see.ts), asked here again: what is not theirs is left out.
 import type { ClipFigures, Honour, LapMedia, LapPost, LapRef, LapSetup, LapTrace, Mention, Page, SessionLaps, Track, User, VehicleClass, Visibility } from '../../web/src/social/contracts'
 import { Ctx, cursorIn, cursorOf } from './ctx'
-import { seesLap, ranks, unblocked } from './see'
+import { seesLap, ranks, ranksFor, unblocked } from './see'
 import { and, list, sql, Sql } from './sql'
 
 export interface UserRow { id: string; handle: string; name: string; avatar_seed: number; bio: string; home_track_id: string | null; vehicle_class: string | null; kart: string | null }
@@ -30,22 +30,23 @@ interface LapRow extends Record<string, unknown> {
 }
 const parse = <T>(s: string | null | undefined): T | undefined => (s ? JSON.parse(s) as T : undefined)
 const ms = (s: number): number => Math.round(s * 1000) / 1000
-/** Whether `x` was shared before the lap `l`. */
-const before = (x: string): string => `(${x}.created_at < l.created_at OR (${x}.created_at = l.created_at AND ${x}.id < l.id))`
-const same = (x: string): string => `${x}.track_id = l.track_id AND ${x}.vehicle_class = l.vehicle_class AND ${ranks(x).text}`
+/** Whether `e` was shared before the lap `l`. */
+const before = sql`(e.created_at < l.created_at OR (e.created_at = l.created_at AND e.id < l.id))`
 
 /** Laps by id, those the reader may see. `whole`: with the clip's address and clock, which a list leaves out. `bare`: facts alone, no trace (domains/circle.ts). */
 export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare = false): Promise<Map<string, LapPost>> {
   const all = [...new Set(ids)]
   if (!all.length) return new Map()
+  // What it is measured by are the laps this reader finds: a record of somebody they do not see is none to them, as in the record book.
+  const same = sql`e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND ${ranksFor(c, 'e')}`
   const rows = await c.all<LapRow>(sql`SELECT l.*, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, ${new Sql(bare ? "'null' AS trace" : 'd.trace', [])}, ${new Sql(whole ? 'd.clip_t' : 'NULL AS clip_t', [])}, u.comments_for,
     EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = l.author_id) AS follows,
     EXISTS (SELECT 1 FROM marks WHERE what = 'lap-like' AND of_id = l.id AND by_id = ${c.who}) AS liked, EXISTS (SELECT 1 FROM marks WHERE what = 'lap-save' AND of_id = l.id AND by_id = ${c.who}) AS saved,
     (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1) AS goal, ${ranks('l')} AS ranks,
-    ${new Sql(`(SELECT json_array(e.lap_time_s, e.level_s) FROM laps e WHERE ${same('e')} AND ${before('e')} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS stood,
-    (SELECT e.lap_time_s FROM laps e WHERE ${same('e')} AND e.author_id = l.author_id AND ${before('e')} ORDER BY e.lap_time_s LIMIT 1) AS own_was,
-    (SELECT e.lap_time_s FROM laps e WHERE ${same('e')} AND e.author_id = l.author_id ORDER BY e.lap_time_s LIMIT 1) AS own_best,
-    (SELECT e.lap_time_s FROM laps e WHERE ${same('e')} ORDER BY e.lap_time_s LIMIT 1) AS record`, [])}
+    (SELECT json_array(e.lap_time_s, e.level_s) FROM laps e WHERE ${same} AND ${before} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS stood,
+    (SELECT e.lap_time_s FROM laps e WHERE ${same} AND e.author_id = l.author_id AND ${before} ORDER BY e.lap_time_s LIMIT 1) AS own_was,
+    (SELECT e.lap_time_s FROM laps e WHERE ${same} AND e.author_id = l.author_id ORDER BY e.lap_time_s LIMIT 1) AS own_best,
+    (SELECT e.lap_time_s FROM laps e WHERE ${same} ORDER BY e.lap_time_s LIMIT 1) AS record
     FROM laps l JOIN tracks t ON t.id = l.track_id JOIN lap_data d ON d.lap_id = l.id JOIN users u ON u.id = l.author_id WHERE l.id IN ${list(all)} AND ${seesLap(c)}`)
   const people = await peopleOf(c, rows.map((r) => r.author_id)), named = await peopleOf(c, rows.flatMap((r) => (parse<Mention[]>(r.mentions) ?? []).map((m) => m.user.id)))
   const out = new Map<string, LapPost>()

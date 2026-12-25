@@ -8,11 +8,11 @@ import { as } from './client.mjs'
 const args = process.argv.slice(2), of = (a, d) => (args.includes(a) ? args[args.indexOf(a) + 1] : d)
 if (args.includes('--time')) {
   const me = await as('many_7'), nobody = await as(), one = (await me.ask('social/feed')).items[0], book = await me.ask('social/recordBook'), full = book.map((t) => t.track.id).find((id) => id === 'many-1') ?? one.track.id
-  const page = async (n, ...a) => { let at = null; for (let i = 0; i < n; i++) at = (await me.ask('social/feed', at, ...a)).next; return at }, deep = await page(30), far = await page(10, { sort: 'pace' })
+  const big = (await me.ask('social/trackPages')).sort((a, b) => b.drivers - a.drivers)[0].track.id, page = async (n, ...a) => { let at = null; for (let i = 0; i < n; i++) at = (await me.ask('social/feed', at, ...a)).next; return at }, deep = await page(30), far = await page(10, { sort: 'pace' })
   const asked = { 'feed': ['feed'], 'feed, page 31': ['feed', deep], 'feed, signed out': [nobody, 'feed'], 'feed of whom I follow': ['feed', null, { scope: 'following' }], 'feed by pace': ['feed', null, { sort: 'pace' }], 'feed by pace, page 11': ['feed', far, { sort: 'pace' }],
     'feed by pace, whom I follow': ['feed', null, { sort: 'pace', scope: 'following' }], 'feed of a track, class, wet': ['feed', null, { trackId: full, vehicleClass: 'Other', conditions: 'Wet' }], 'feed, wet, with video': ['feed', null, { conditions: 'Wet', video: true }], 'feed of a club': ['feed', null, { clubId: 'many-club' }],
     'trackLaps': ['trackLaps', full], 'userLaps, 100': ['userLaps', one.author.handle, null, 100], 'saved': ['saved'], 'search, empty': ['search', ''], 'search "d"': ['search', 'd'], 'search, inside a word': ['search', 'ive'], 'search, nothing': ['search', 'zzzz'],
-    'explore': ['explore'], 'post': ['post', one.id], 'like': ['like', one.id], 'records': ['records'], 'recordBook': ['recordBook'], 'trackPages': ['trackPages'], 'track': ['track', full] }
+    'explore': ['explore'], 'post': ['post', one.id], 'like': ['like', one.id], 'leaderboard, all classes': ['leaderboard', big], 'records': ['records'], 'recordBook': ['recordBook'], 'trackPages': ['trackPages'], 'track': ['track', full] }
   for (const [what, [who, ...a]] of Object.entries(asked).map(([k, a]) => [k, typeof a[0] === 'string' ? [me, ...a] : a])) {
     const took = []
     for (let i = 0; i < 12; i++) { const at = performance.now(); await who.raw(`social/${a[0]}`, ...a.slice(1)); took.push(performance.now() - at) }

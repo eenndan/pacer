@@ -7,10 +7,12 @@ import { U, gap, kmh, metres } from '../app/format'
 import { fillDelta, glow, plate } from '../app/ink'
 import { TEXT } from '../kit/textSize'
 import type { LapTelemetry } from '../social/contracts'
-import { atFraction, deltaTo, fractionAt } from '../social/maths'
-import { fracAt, xOf } from './axis'
+import { atFraction, fractionAt } from '../social/maths'
+import { WHOLE, fracAt, held, xOf } from './axis'
 import { type Axis as Along, type Channel, LEVEL_MS, type Part, SLOTS, type Span, type Spans } from './types'
-import { BOLD, FONT, type Ink, faint, figures } from './useCanvas'
+import { PLOT, STRIP, STRIP_GAP, WANT, pedalsH } from './chartSize'
+import { deltaOf } from './deltaOf'
+import { BOLD, FONT, type Ink, badge, faint, figures } from './useCanvas'
 
 export interface ChartLap { lap: LapTelemetry; /** 0..3: colour, dash and number. */ slot: number; name: string; spans?: Spans }
 export interface ChartCorner { n: number; enter: number; apex: number; exit: number }
@@ -27,14 +29,6 @@ export interface ChartRow { ch: Channel; y: number; h: number }
 /** Where everything is, CSS px: what a pointer and the cursor need. */
 export interface ChartLayout { x0: number; x1: number; top: number; bottom: number; rows: ChartRow[]; window: Span; /** By seconds: the reference's clock at its samples. */ clock?: readonly number[] }
 
-export const PLOT = { l: 40 * TEXT, r: 12, t: 48 * TEXT, b: 22 * TEXT, gap: 14 }
-const WANT: Record<Channel, number> = { delta: 80, speed: 158, diff: 70, across: 70, along: 70, pedals: 0 }, STRIP = 12 * TEXT, STRIP_GAP = 4
-const pedalsH = (laps: number): number => laps * STRIP + (laps - 1) * STRIP_GAP
-/** The height at which the rows have their own sizes; a phone's are lower. */
-export function chartHeight(channels: readonly Channel[], laps: number, phone = false): number {
-  const rows = channels.reduce((a, c) => a + (c === 'pedals' ? pedalsH(laps) : WANT[c] * (phone ? 0.88 : 1)), 0)
-  return Math.round(PLOT.t + PLOT.b + rows + PLOT.gap * Math.max(0, channels.length - 1))
-}
 export function layoutChart({ w, h }: Pick<CanvasSize, 'w' | 'h'>, m: Pick<ChartModel, 'channels' | 'laps' | 'window' | 'along'>): ChartLayout {
   const top = PLOT.t, bottom = h - PLOT.b, fixed = m.channels.includes('pedals') ? pedalsH(m.laps.length) : 0
   const free = bottom - top - PLOT.gap * Math.max(0, m.channels.length - 1) - fixed, want = m.channels.reduce((a, c) => a + WANT[c], 0) || 1
@@ -42,15 +36,10 @@ export function layoutChart({ w, h }: Pick<CanvasSize, 'w' | 'h'>, m: Pick<Chart
   const rows = m.channels.map((ch) => { const rh = ch === 'pedals' ? fixed : Math.max(10, (free * WANT[ch]) / want), row = { ch, y, h: rh }; y += rh + PLOT.gap; return row })
   return { x0: PLOT.l, x1: w - PLOT.r, top, bottom, rows, window: m.window, ...(m.along === 's' && m.laps[0] ? { clock: m.laps[0].lap.t } : {}) }
 }
-export { fracAt, xOf }
+export { WHOLE, fracAt, held, xOf }
+export { PLOT, chartHeight } from './chartSize'
 
 // ---- the window ---------------------------------------------------------------------------------------------------------
-export const WHOLE: Span = [0, 1]
-/** `w` kept inside the lap and at least `least` wide. */
-export function held([a, b]: Span, least = 0.02): Span {
-  const span = Math.min(1, Math.max(least, b - a)), mid = (a + b) / 2, lo = Math.min(1 - span, Math.max(0, b - a === span ? a : mid - span / 2))
-  return span >= 0.999 ? WHOLE : [lo, lo + span]
-}
 /** `k` < 1 is closer, about the place `at`. */
 export const zoomed = ([a, b]: Span, k: number, at: number, least?: number): Span => {
   const span = Math.min(1, Math.max(least ?? 0.02, (b - a) * k)), u = (at - a) / (b - a || 1)
@@ -61,15 +50,6 @@ export const panned = ([a, b]: Span, by: number): Span => { const d = Math.min(1
 
 // ---- the figures --------------------------------------------------------------------------------------------------------
 const series = (l: LapTelemetry, ch: Channel, ref: LapTelemetry): readonly number[] | null => (ch === 'diff' ? diffOf(l, ref) : ch === 'speed' ? l.speed : ch === 'across' ? l.g?.across ?? null : ch === 'along' ? l.g?.along ?? null : null)
-const memo = new WeakMap<LapTelemetry, WeakMap<LapTelemetry, number[]>>()
-/** A lap's Δ to the reference, worked out once. */
-export function deltaOf(lap: LapTelemetry, ref: LapTelemetry): number[] {
-  let of = memo.get(ref)
-  if (!of) memo.set(ref, (of = new WeakMap()))
-  let d = of.get(lap)
-  if (!d) of.set(lap, (d = deltaTo(lap, ref)))
-  return d
-}
 const diffs = new WeakMap<LapTelemetry, WeakMap<LapTelemetry, number[]>>()
 /** A lap's speed less the reference's at the same place, m/s, worked out once. */
 export function diffOf(lap: LapTelemetry, ref: LapTelemetry): number[] {
@@ -354,18 +334,6 @@ function reading(ctx: CanvasRenderingContext2D, ink: Ink, m: ChartModel, l: Char
     figures(ctx, tight ? `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}` : gap(v), at + 6, y)
   })
 }
-/** A slot's number on its colour. */
-export function badge(ctx: CanvasRenderingContext2D, ink: Ink, x: number, y: number, slot: number, r = 9): void {
-  ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI)
-  ctx.fillStyle = ink.slots[slot] ?? ink.fg
-  ctx.fill()
-  ctx.fillStyle = ink.dark ? '#0b0b0d' : '#ffffff'
-  ctx.font = `800 ${Math.round(r * 1.35)}px ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(String(slot + 1), x, y + 0.5)
-}
-
 /** Within `reach` px of an apex or the start of a braking, that place. */
 export function snapped(m: ChartModel, l: ChartLayout, at: number, reach = 6): number {
   const px = xOf(l, at)

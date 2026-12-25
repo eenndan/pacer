@@ -105,12 +105,12 @@ export function Failed(props: { line: string; retry?: () => void; label?: string
 /** The parts that were opened before: at once this time, without the frame that says "Loading" (WEB-135). */
 const parts = new WeakMap<() => Promise<unknown>, unknown>()
 /** A page, or a part of one, in a chunk of its own, fetched when it is opened. */
-export function Later<P extends object>(props: { load: () => Promise<{ default: ComponentType<P> }>; with: P; /** Nothing holds its place: for the end of a page, where what is above it still comes in. */ quiet?: boolean }) {
+export function Later<P extends object>(props: { load: () => Promise<{ default: ComponentType<P> }>; with: P; /** Nothing holds its place: for the end of a page, where what is above it still comes in. */ quiet?: boolean; /** What holds its place meanwhile, as tall as it will be. */ hold?: ComponentChildren }) {
   const [P, set] = useState(() => (parts.get(props.load) as ComponentType<P> | undefined) ?? null)
   const [error, say] = useState(false)
   useLayoutEffect(() => { if (!P) props.load().then((m) => { parts.set(props.load, m.default); set(() => m.default) }, (e) => { console.error(e); say(true) }) }, [])
   if (error) return <Failed line="This page didn't load — check the connection and try again." />
-  return P ? <P {...props.with} /> : props.quiet ? null : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
+  return P ? <P {...props.with} /> : props.hold ?? (props.quiet ? null : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />)
 }
 
 /** A button that shows what comes after it in its row, on a line of its own, and stays where it is (WEB-145). */
