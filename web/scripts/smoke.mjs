@@ -1028,7 +1028,7 @@ const WALKS = {
     await on('button', /^Add C\d+ to your focus corners/).first().click()
     await on('button', /it is a focus corner|is a focus corner/).first().waitFor()
     step('the pair outlasts the notice of the saved line')
-    await on('button', 'Next corner').click()
+    await page.keyboard.press('Alt+ArrowRight')
     await page.waitForTimeout(300)
     await page.keyboard.press('c')
     await page.locator('.cmp-seam').waitFor()
