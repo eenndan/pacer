@@ -1,10 +1,12 @@
 // Asks a running server as somebody, for trying things: `const a = await as('amy_test'); await a.ask('social/feed', null, { trackId })`.
 // `a.fails('invalid', 'social/share', {})` answers whether it was refused so. `a.put(bytes)` sends a file ahead: give its answer as an argument.
 export const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787'
+/** An address of its own for every run, as Cloudflare would name it: limits by address then do not add up over runs. */
+const from = `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}`
 export async function as(handle) {
   let cookie = ''
   const go = async (path, init) => {
-    const r = await fetch(BASE + path, { ...init, headers: { Origin: BASE, ...(cookie ? { Cookie: cookie } : {}), ...init?.headers } })
+    const r = await fetch(BASE + path, { ...init, headers: { Origin: BASE, 'CF-Connecting-IP': from, ...(cookie ? { Cookie: cookie } : {}), ...init?.headers } })
     const c = r.headers.get('set-cookie')
     if (c) cookie = c.split(';')[0]
     return r

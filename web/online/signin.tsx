@@ -1,0 +1,163 @@
+// Signing in (SRV-2): a passkey or a code by mail; a new account then says its name, and may keep a passkey. Its own chunk, opened by whatever needs somebody.
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { Avatar } from '../src/kit/Avatar'
+import { Skeleton } from '../src/kit/controls'
+import { Icon } from '../src/kit/Icon'
+import { openSheet } from '../src/kit/Sheet'
+import { toast } from '../src/kit/toast'
+import { api } from '../src/social/api'
+import type { User } from '../src/social/contracts'
+import { lineOf } from '../src/social/ui'
+import { KeyLine, addPasskey, anew, canPasskey, codeOnScreen, enterCode, enterPasskey, hasPasskey, sendCode, state, type State, type What } from './account'
+import './signin.css'
+
+const line = (e: unknown): string => (e instanceof KeyLine ? e.message : lineOf(e))
+const Wrong = (props: { line: string | null }) => (props.line ? <p class="si-err" role="alert">{props.line}</p> : null)
+/** One thing at a time: whether it is being done, and what went wrong. */
+function useDoing(): [busy: boolean, error: string | null, run: (f: () => Promise<unknown>) => Promise<void>, say: (s: string | null) => void] {
+  const [busy, set] = useState(false), [error, say] = useState<string | null>(null), on = useRef(false)
+  const run = async (f: () => Promise<unknown>) => {
+    if (on.current) return
+    on.current = true
+    set(true)
+    say(null)
+    try { await f() } catch (e) { say(line(e)) } finally { on.current = false; set(false) }
+  }
+  return [busy, error, run, say]
+}
+/** The first field of a step, once it is there: a sheet looks for one only as it opens. */
+const useFirst = <T extends HTMLElement>() => { const r = useRef<T>(null); useEffect(() => r.current?.focus({ preventScroll: true }), []); return r }
+
+const AGAIN = 30
+/** The code that came by mail. */
+function Code(props: { email: string; what: What; local: boolean; back?: () => void; done: (r: { fresh: boolean }) => unknown }) {
+  const { email, what, local } = props, box = useFirst<HTMLInputElement>()
+  const [code, write] = useState(''), [left, count] = useState(AGAIN), [shown, show] = useState<string | null>(null), [busy, error, run, say] = useDoing()
+  const look = () => { if (local) void codeOnScreen(email).then(show) }
+  useEffect(look, [])
+  useEffect(() => { if (!left) return; const t = setTimeout(() => count(left - 1), 1000); return () => clearTimeout(t) }, [left])
+  const go = (v: string) => run(async () => {
+    try { await props.done(await enterCode(email, v, what)) } catch (e) { write(''); setTimeout(() => box.current?.focus()); throw e }
+  })
+  const typed = (v: string) => { const c = v.replace(/\D/g, '').slice(0, 6); write(c); if (error) say(null); if (c.length === 6 && c !== code) void go(c) }
+  const resend = () => run(async () => { await sendCode(email, what); count(AGAIN); write(''); look(); toast('A new code is on its way') })
+  return (
+    <form class="si" onSubmit={(e) => { e.preventDefault(); if (code.length === 6) void go(code) }}>
+      <h3>Type the code</h3>
+      <p class="k-meta">Sent to <b>{email}</b>. It holds for 10 minutes.</p>
+      <input ref={box} class="si-code tnum" inputMode="numeric" autocomplete="one-time-code" aria-label="The six digits" aria-invalid={!!error} placeholder="000000" value={code} readOnly={busy}
+        onInput={(e) => { const v = e.currentTarget.value; e.currentTarget.value = v.replace(/\D/g, '').slice(0, 6); typed(v) }} />
+      <Wrong line={error} />
+      {shown ? <p class="si-local"><span><b>Test server</b>No mail is sent from here. The code is {shown}</span><button type="button" class="k-btn small" onClick={() => typed(shown)}>Fill in</button></p> : null}
+      <div class="si-foot">
+        {props.back ? <button type="button" class="k-btn small" onClick={props.back}>Another address</button> : null}
+        <button type="button" class="k-btn small tnum" disabled={left > 0 || busy} onClick={() => void resend()}>{left ? `Send again in ${left} s` : 'Send again'}</button>
+      </div>
+    </form>
+  )
+}
+
+/** Name and handle of a new account. */
+function Name(props: { user: User; done: () => void }) {
+  const [name, setName] = useState(''), [handle, setHandle] = useState(''), [own, type] = useState(false), [busy, error, run, say] = useDoing(), first = useFirst<HTMLInputElement>()
+  const named = (v: string) => { setName(v); say(null); if (!own) setHandle(v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20)) }
+  return (
+    <form class="si" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.signIn({ name, handle }); props.done() }) }}>
+      <Avatar user={{ name: name.trim() || '?', avatarSeed: props.user.avatarSeed }} size={88} />
+      <h3>Who is driving?</h3>
+      <label>Name<input ref={first} name="name" autocomplete="name" maxLength={40} required value={name} onInput={(e) => named(e.currentTarget.value)} /></label>
+      <label>Handle<span class="si-at"><i aria-hidden="true">@</i><input name="handle" autocomplete="off" autocapitalize="none" spellcheck={false} maxLength={21} required value={handle} onInput={(e) => { type(true); say(null); setHandle(e.currentTarget.value) }} /></span></label>
+      <Wrong line={error} />
+      <button type="submit" class="k-btn primary big wide" disabled={busy || !name.trim() || !handle.trim()}>Continue</button>
+    </form>
+  )
+}
+
+function Offer(props: { done: () => void }) {
+  const [busy, error, run] = useDoing(), first = useFirst<HTMLButtonElement>()
+  return (
+    <div class="si">
+      <span class="si-pic"><Icon name="lock-simple" size={36} /></span>
+      <h3>Next time without a code</h3>
+      <p class="k-meta">A passkey signs you in with your fingerprint, your face or this device's lock.</p>
+      <Wrong line={error} />
+      <button ref={first} type="button" class="k-btn primary big wide" disabled={busy} onClick={() => void run(async () => { await addPasskey(); props.done() })}>Add a passkey</button>
+      <button type="button" class="k-btn big wide" onClick={props.done}>Not now</button>
+    </div>
+  )
+}
+
+/** The whole way in. `prove`: to the account that is signed in, once more. */
+export function SignIn(props: { done: () => void; prove?: State }) {
+  const { prove } = props
+  const [st, know] = useState<State | null>(prove ?? null), [step, go] = useState<'start' | 'code' | 'name' | 'offer'>('start'), [email, write] = useState(prove?.email ?? ''), [busy, error, run, say] = useDoing()
+  const look = () => void run(async () => { const s = await state(); if (s.fresh) go('name'); know(s) })
+  useEffect(() => { if (!prove) look() }, [])
+  const entered = async ({ fresh }: { fresh: boolean }) => {
+    const s = await state()
+    if (prove && s.me?.id !== prove.me?.id) { anew(); location.hash = '#/me'; toast(`You are signed in as ${s.me!.name} now`); return }
+    if (prove) return props.done()
+    know(s)
+    anew()
+    if (fresh) go('name')
+    else { toast(`Welcome back, ${s.me!.name}`); props.done() }
+  }
+  const welcome = () => { toast('Welcome'); props.done() }
+  const mail = (e: Event) => { e.preventDefault(); void run(async () => { await sendCode(email.trim(), 'sign-in'); go('code') }) }
+  if (!st) return <div class="si">{error ? <><Wrong line={error} /><button type="button" class="k-btn" onClick={look}>Try again</button></> : <><Skeleton h={52} radius={12} /><Skeleton h={52} radius={12} /></>}</div>
+  if (step === 'name') return <Name user={st.me!} done={() => { anew(); if (canPasskey() && !st.passkeys) go('offer'); else welcome() }} />
+  if (step === 'offer') return <Offer done={welcome} />
+  if (step === 'code') return <Code email={email.trim()} what="sign-in" local={st.local} back={prove ? undefined : () => { say(null); go('start') }} done={entered} />
+  const keyed = canPasskey() && (!prove || !!prove.passkeys), first = keyed && (!!prove || hasPasskey())
+  const byKey = keyed ? <button type="button" class={`k-btn big wide ${first ? 'primary' : ''}`} disabled={busy} onClick={() => void run(async () => entered(await enterPasskey()))}><Icon name="lock-simple" size={20} />Use a passkey</button> : null
+  const send = <button type="submit" class={`k-btn big wide ${first ? '' : 'primary'}`} disabled={busy || !email.trim()}>{prove ? `Send a code to ${prove.email}` : 'Send me a code'}</button>
+  const byMail = !prove ? <><input type="email" name="email" class="si-mail" inputMode="email" autocomplete="email" autocapitalize="none" spellcheck={false} maxLength={254} placeholder="E-mail" aria-label="E-mail" value={email} onInput={(e) => { write(e.currentTarget.value); say(null) }} />{send}</> : prove.email ? send : null
+  return (
+    <form class="si" onSubmit={mail} noValidate>
+      <p class="k-meta">{prove ? 'You signed in a while ago, and this is about your account.' : 'No password: a code comes by mail. New here? This makes your account.'}</p>
+      {first ? byKey : byMail}
+      <Wrong line={error} />
+      {byKey && byMail ? <p class="si-or k-meta">or</p> : null}
+      {first ? byMail : byKey}
+      {!byKey && !byMail ? <p>Sign out, then in again.</p> : null}
+    </form>
+  )
+}
+
+let open: Promise<boolean> | null = null
+/** Opens the way in, unless somebody is signed in and has a name. Whether there is somebody at the end; one sheet, however many ask. */
+export const signInFirst = (): Promise<boolean> => (open ??= way().finally(() => { open = null }))
+async function way(): Promise<boolean> {
+  const s = await state()
+  if (s.me && !s.fresh) return true
+  let there = false
+  await openSheet({ title: s.fresh ? 'Your profile' : 'Sign in' }, (close) => <SignIn done={() => { there = true; close() }} />)
+  return there
+}
+/** Before what a stranger at an open computer must not do. */
+export async function prove(): Promise<boolean> {
+  const s = await state()
+  if (!s.me || s.proven) return !!s.me
+  let there = false
+  await openSheet({ title: 'Is it you?' }, (close) => <SignIn prove={s} done={() => { there = true; close() }} />)
+  return there
+}
+/** A new address for the account: whether it was changed. */
+export async function changeEmail(): Promise<boolean> {
+  if (!(await prove())) return false
+  const { local, email } = await state()
+  let there = false
+  await openSheet({ title: email ? 'Change your e-mail' : 'Add an e-mail' }, (close) => <NewEmail local={local} done={() => { there = true; close() }} />)
+  return there
+}
+function NewEmail(props: { local: boolean; done: () => void }) {
+  const [email, write] = useState(''), [sent, set] = useState(false), [busy, error, run, say] = useDoing(), first = useFirst<HTMLInputElement>()
+  if (sent) return <Code email={email.trim()} what="email" local={props.local} back={() => set(false)} done={props.done} />
+  return (
+    <form class="si" noValidate onSubmit={(e) => { e.preventDefault(); void run(async () => { await sendCode(email.trim(), 'email'); set(true) }) }}>
+      <input ref={first} type="email" class="si-mail" inputMode="email" autocomplete="email" autocapitalize="none" spellcheck={false} maxLength={254} placeholder="New e-mail" aria-label="New e-mail" value={email} onInput={(e) => { write(e.currentTarget.value); say(null) }} />
+      <Wrong line={error} />
+      <button type="submit" class="k-btn primary big wide" disabled={busy || !email.trim()}>Send a code there</button>
+    </form>
+  )
+}
