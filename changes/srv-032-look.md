@@ -7,3 +7,4 @@
 ### Fixed
 
 - Web: in Compare on a phone, the gap and the corner no longer lie on names and speeds.
+- Web: learning a lap says one figure for a corner, and is green where you are ahead.
