@@ -115,7 +115,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
   // What a tab holds is seen, not only chosen: its row goes right under the pictures that stay (WEB-334).
   const page = useRef<HTMLDivElement>(null), show = (t: Tab) => { turn(t); requestAnimationFrame(() => { const [row, pin] = ['.k-tabs', '.cs-pin, .cs-hold'].map((q) => page.current?.querySelector<HTMLElement>(q)); if (!row || !pin) return; const s = getComputedStyle(pin); scrollTo({ top: scrollY + row.getBoundingClientRect().top - (s.position === 'sticky' ? pin.offsetHeight + (parseFloat(s.top) || 0) : 0), behavior: gently() }) }) }
   const both = st.s.pair.every((i) => slots[i] && awaits(slots[i]!.post))
-  const map = <QuickMap st={st} race={!both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Losses st={st} />, under = film ? null : <Later quiet load={tools} with={{ st }} />, alone = slots.length < 2
+  const map = <QuickMap st={st} race={film && !both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Losses st={st} />, under = film ? null : <Later quiet load={tools} with={{ st }} />, alone = slots.length < 2
   const from = slots.some((x) => x.post.source) ? <Later quiet load={friend} with={{ st }} /> : null
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value

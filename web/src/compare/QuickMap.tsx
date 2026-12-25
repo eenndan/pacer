@@ -19,7 +19,7 @@ type Mode = MapMode | 'lines'
 const MODES = [{ value: 'quicker', label: 'Quicker' }, { value: 'gain', label: 'Gain' }, { value: 'speed', label: 'Speed' }, { value: 'lines', label: 'Lines' }] as const
 const TAIL = 7
 
-/** `race`: the player has no button for it, as one of the two has no film. */
+/** `race`: nothing else has a button for it, as only one of the two has a film. */
 export function QuickMap(props: { st: Studio; race?: boolean }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), window = useStudio(st, (s) => s.window)
   const race = useStudio(st, (s) => s.race), sync = useStudio(st, (s) => s.sync)
