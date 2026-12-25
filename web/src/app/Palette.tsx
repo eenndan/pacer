@@ -60,7 +60,7 @@ const REPORTS = [['copy', 'Copy stats summary'], ['save', 'Save session report�
 function own(): Entry[] {
   const st = store.get(), s = st.session!, from = document.querySelector<HTMLElement>('.head-acts button')!
   const e = (group: string, title: string, run: () => void, off?: string): Entry => ({ title, group, key: '', off, run })
-  const timed = s.summary.fastestN !== null, many = s.laps.filter((l) => l.valid).length > 1
+  const est = !!st.view, timed = !est && s.summary.fastestN !== null, many = s.laps.filter((l) => l.valid).length > 1
   return [
     ...(timed ? [e('Compare', 'Compare laps…', () => setPanels({ picker: true }))] : []),
     ...(timed ? s.laps.filter((l) => l.valid && l.n !== st.selectedLapN && l.n !== pickedRef(st)).map((l) => e('Compare', `Compare with lap ${l.n} · ${lapTime(l.timeS)}`, () => store.set({ refLapN: l.n, cross: false }))) : []),
@@ -69,9 +69,9 @@ function own(): Entry[] {
     ...(timed ? SHARE.filter((x) => many || !x[3]).map(([, name, run]) => e('Share', name(), () => run(from))) : []),
     ...(phone.matches ? [] : ['video', 'map', 'chart', 'side'] as const).map((a) => e('Layout', `${{ video: 'Video', map: 'Track map', chart: 'Chart', side: 'Tabs' }[a]}: fill the page, or back`, () => toggleMax(a))),
     ...(phone.matches ? [] : [e('Layout', 'First panel sizes', resetSizes)]),
-    ...CORNER_VIEWS.map(([id, name]) => e('Corners', `Corners: ${name.toLowerCase()}`, () => showTab('corners', id))),
-    ...GROUPS.flatMap((g) => g[2]).filter((id) => id === 'gmeter' ? s.g : (id !== 'sectors' && id !== 'splits') || s.stats?.sectors?.length).map((id) => e('Stats', `Stats: ${SECTION[id]}`, () => showTab('stats', id))),
-    ...(s.stats?.idealSegs ? REPORTS.map(([id, name]) => e('Export', name, () => { showTab('stats', 'session'); then(`button[data-report=${id}]`) })) : []),
+    ...(est ? [] : CORNER_VIEWS).map(([id, name]) => e('Corners', `Corners: ${name.toLowerCase()}`, () => showTab('corners', id))),
+    ...(est ? [] : GROUPS).flatMap((g) => g[2]).filter((id) => id === 'gmeter' ? s.g : (id !== 'sectors' && id !== 'splits') || s.stats?.sectors?.length).map((id) => e('Stats', `Stats: ${SECTION[id]}`, () => showTab('stats', id))),
+    ...(!est && s.stats?.idealSegs ? REPORTS.map(([id, name]) => e('Export', name, () => { showTab('stats', 'session'); then(`button[data-report=${id}]`) })) : []),
     e('Settings', U.mph ? 'Speeds in km/h' : 'Speeds in mph', () => pickUnits(!U.mph)),
     e('Settings', `Colour-blind colours: turn ${HUE.cb ? 'off' : 'on'}`, () => pickCues(!HUE.cb)),
     e('Go to', st.demo ? 'Use your own file' : 'Open another recording', () => { location.href = location.pathname }),
@@ -80,7 +80,7 @@ function own(): Entry[] {
 
 /** StudioWindow.quickest_pass_commands: a row for each corner with a quickest pass, played as its row in Stats plays it. */
 function passes(): Entry[] {
-  const s = store.get().session, rows = s?.stats?.quickest?.corners?.rows ?? []
+  const st = store.get(), s = st.view ? null : st.session, rows = s?.stats?.quickest?.corners?.rows ?? []
   return rows.filter((r) => r.laps.length && r.clips).map((r) => ({ title: `Quickest ${r.cells[0]} — lap ${r.laps[0]}`, group: 'Corners', key: '', run: () => playQuickest(s!, r, 0) }))
 }
 

@@ -18,7 +18,7 @@ import { deltaRoll } from './deltaRoll'
 import './fullscreen.css'
 import { U } from './format'
 import { type PassSync, subject } from './pass'
-import { pickedRef, store } from './store'
+import { pickedRef, shown as onPage, store } from './store'
 
 const TIP_ON = 'Make the video fill the screen (F, or double-click the video)'
 const TIP_OFF = 'Exit fullscreen video (F, Esc, or double-click the video)'
@@ -263,7 +263,7 @@ export function attach(sync: PassSync): () => void {
   const put = (el: HTMLElement, text: string): void => { if (el.textContent !== text) el.textContent = text }
   const paint = (t = shown): void => {
     glowing()
-    const s = store.get().session
+    const s = onPage(store.get())
     if (!s) return
     const st = store.get(), ref = pickedRef(st), two = (ref !== null && ref !== st.selectedLapN) || !!st.cross // the lap against itself has no second pane
     plate.hidden = !readout || two
@@ -284,6 +284,7 @@ export function attach(sync: PassSync): () => void {
         put(unit, figure === '—' ? '' : arrow ? `s ${arrow}` : 's')
         big.className = `fs-big ${g.tone}`
       })
+      big.style.display = lead.style.display = s.estimate ? 'none' : ''   // SRV-35: no gap beside steadier times
       const of = words.exec(l.delta)?.[1] ?? 'best'
       put(tail, l.tail)
       put(lead, `vs ${of === 'ref' ? 'reference' : of}`)

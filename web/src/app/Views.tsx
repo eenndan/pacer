@@ -3,14 +3,14 @@
 
 import { useEffect } from 'preact/hooks'
 import { SpeedChart } from './SpeedChart'
-import { pickedRef, refLapOf, setRef, store, useStore } from './store'
+import { pickedRef, refLapOf, setRef, shown, store, useStore } from './store'
 import { TrackMap } from './TrackMap'
 import { chartMarker, mapMarker, mapSectors, scrubTo, setMarker } from './marker'
 import { LazyChartTools, LazyMapLine, LazySectors } from './lazySlots'
 import './chartInk.css'
 
 function useLapStartMarker(): void {
-  const session = useStore((s) => s.session)
+  const session = useStore(shown)
   const lapN = useStore((s) => s.selectedLapN)
   useEffect(() => {
     const lap = session?.laps.find((l) => l.n === lapN)
@@ -55,7 +55,7 @@ function RefChip() {
 }
 
 export function MapView() {
-  const session = useStore((s) => s.session)
+  const session = useStore((s) => s.session), view = useStore(shown)
   const lapN = useStore((s) => s.selectedLapN)
   const best = useBestBeside()
   const picked = useStore(pickedRef) !== null
@@ -64,7 +64,7 @@ export function MapView() {
   useSectorRedraw()
   return session ? (
     <>
-      <TrackMap session={session} lapN={lapN} secondaryLapN={best} ghost={picked} markerRef={mapMarker} sectorsRef={mapSectors}
+      <TrackMap session={view!} lapN={lapN} secondaryLapN={best} ghost={picked} markerRef={mapMarker} sectorsRef={mapSectors}
         sectors={session.sectorLines} sectorsRev={rev} />
       {!session.videoOnly ? <LazySectors session={session} /> : null}
       {session.laps.length && !session.videoOnly ? <LazyMapLine session={session} /> : null}
@@ -73,7 +73,7 @@ export function MapView() {
 }
 
 export function ChartView() {
-  const session = useStore((s) => s.session)
+  const session = useStore(shown)
   const lapN = useStore((s) => s.selectedLapN)
   const best = useBestBeside()
   const picked = useStore(pickedRef) !== null
@@ -83,7 +83,7 @@ export function ChartView() {
       <SpeedChart session={session} lapN={lapN} secondaryLapN={best} compare={picked} markerRef={chartMarker} onScrub={scrubTo} />
       <div class="chart-tools chip-row" role="group" aria-label="Chart">
         <RefChip />
-        {session.laps.length ? <LazyChartTools session={session} /> : null}
+        {session.laps.length && !session.estimate ? <LazyChartTools session={session} /> : null}
       </div>
     </>
   ) : null

@@ -173,7 +173,7 @@ function fmtTime(sec: number): string {
 export function rulerLaps(s: Session): RulerLap[] {
   const valid = s.laps.filter((l) => l.valid)
   // LapTable.ruler_marks: each slow lap's culprit cue, the ★ over it; the hover's note is row_text
-  const slow = new Map((s.stats?.slow?.notes ?? []).filter((n) => n[1]).map((n) => [n[0], n]))
+  const slow = new Map(((!s.estimate && s.stats?.slow?.notes) || []).filter((n) => n[1]).map((n) => [n[0], n]))
   const verified = !s.track.provisional
   const best = verified ? s.summary.fastestN : null
   const starred = new Set<number>()
@@ -187,7 +187,7 @@ export function rulerLaps(s: Session): RulerLap[] {
     const star = starred.has(l.n), cue = star ? undefined : slow.get(l.n)
     const head = star ? ` · ★ ${l.n === best ? 'session best' : BEST_LAP_TIE_WORDS(best!)}` : cue ? ' · ▼ slow lap' : ''
     return [Math.round(l.startMediaT * 1000), Math.round(l.endMediaT * 1000), star ? '★' : cue ? cue[1] : '',
-      `Lap ${l.n} · ${fmtTime(l.timeS)}${head}${verified ? '' : ' · provisional timing'}${cue ? `\n${cue[2]}` : ''}`]
+      `Lap ${l.label ?? l.n} · ${s.estimate ? `~${fmtTime(l.timeS).slice(0, s.estimate - 3)}` : fmtTime(l.timeS)}${head}${verified ? '' : ' · provisional timing'}${cue ? `\n${cue[2]}` : ''}`]
   })
 }
 
