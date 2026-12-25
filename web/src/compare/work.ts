@@ -117,12 +117,13 @@ function frameOf({ laps, ref, outline }: CompareAsk): Frame | null {
   }
 }
 
-/** SRV-51: each lap laid where its film has the place (filmPlace.ts). The laps begin and end where they were timed: up to the first corner, and from the last one on,
- *  what the films say of the line itself comes in by and by, as with the drift. */
+/** SRV-51: each lap laid where its film has the place (filmPlace.ts). The laps begin and end where they were timed: within PINNED_M of the line, or up to the corner nearest
+ *  to it, what the films say of the line itself comes in by and by. Over all the road to the last corner it held the place back on that whole straight (SRV-59). */
+const PINNED_M = 30
 function byFilm(f: Frame | null, { film, ref }: CompareAsk): Frame | null {
   const own = f?.on[ref], first = f?.laps[ref]
   if (!f || !film || !own || !first) return f
-  const n = first.t.length, line = interp(Array.from({ length: n }, (_, k) => (k / (n - 1)) * first.lengthM), own[1], own[0]), from = f.list[0]!.enter, to = f.total - f.list[f.list.length - 1]!.exit
+  const n = first.t.length, line = interp(Array.from({ length: n }, (_, k) => (k / (n - 1)) * first.lengthM), own[1], own[0]), from = Math.min(PINNED_M, f.list[0]!.enter), to = Math.min(PINNED_M, f.total - f.list[f.list.length - 1]!.exit)
   const moved = f.on.map((w, i): Alignment => {
     const by = film[i], end = f.laps[i]!.lengthM
     if (!w || !by || by.length !== n || i === ref) return w
@@ -197,8 +198,10 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   const known = !!q.one && aligned.every((a) => a.driftless)
   // SRV-51: and laid by the films, all that the lap time itself is off by.
   const placed = aligned.some((a) => a.filmed)
+  // SRV-59: two recordings may have been timed at lines some metres apart: that much of the road beside the line is nobody's loss.
+  const ends = 2 * f.list.length, road = (i: number, k: number) => (k ? laps[i]!.lengthM - places[i]!.at(-1)!.exit : places[i]![0]!.enter), aside = (i: number, k: number) => (k && k < ends ? 0 : (ms[ref]![k]! * Math.abs(road(i, k) - road(ref, k))) / (road(ref, k) || 1))
   const cids = f.list.map((c) => c.cid), edges = [0, ...places[ref]!.flatMap((p) => [p.enter / first.lengthM, p.exit / first.lengthM]), 1]
-  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => { const min = k % 2 ? passes[k >> 1]![i]!.min : undefined, is = Math.round(by[i]! * levelOf(min, rough[i]!)); return known && k && k < 2 * f.list.length ? Math.min(is, levelOf(min, roughLess(wrote[i]!))) : placed && (!k || k === 2 * f.list.length) ? Math.max(is, Math.round(1000 * asks[i]!)) : is }) }))
+  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => { const min = k % 2 ? passes[k >> 1]![i]!.min : undefined, is = Math.round(by[i]! * levelOf(min, rough[i]!) + aside(i, k)); return known && k && k < 2 * f.list.length ? Math.min(is, levelOf(min, roughLess(wrote[i]!))) : placed && (!k || k === 2 * f.list.length) ? Math.max(is, Math.round(1000 * asks[i]!)) : is }) }))
   const corners = f.list.map((c, k): CornerCard => ({ n: c.cid, left: c.direction > 0, turnDeg: c.turnDeg, enter: edges[2 * k + 1]!, apex: places[ref]![k]!.apex / first.lengthM, exit: edges[2 * k + 2]!, part: 2 * k + 1, laps: passes[k]!, thirds: ids.map((i) => inside(i, k)) }))
   ids.forEach((i) => {
     const c = channels.get(i), last = laps[i]!.t.length - 1
