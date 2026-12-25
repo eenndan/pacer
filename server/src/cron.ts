@@ -1,6 +1,7 @@
 // Every quarter of an hour: what is over is taken away, and what falls due is told. Each step alone: one that fails holds up no other.
 import { Ctx, type Env } from './ctx'
 import { due } from './domains'
+import { told } from './log'
 import { list, sql } from './sql'
 
 export async function clean(env: Env, exec: Pick<ExecutionContext, 'waitUntil'>): Promise<void> {
@@ -16,5 +17,5 @@ export async function clean(env: Env, exec: Pick<ExecutionContext, 'waitUntil'>)
     }],
     ...due.map((f, i): [string, () => Promise<unknown>] => [`due ${i}`, () => f(c)]),
   ]
-  for (const [name, f] of steps) try { await f() } catch (e) { console.error(JSON.stringify({ at: 'cron', step: name, error: String(e) })) }
+  for (const [name, f] of steps) try { await f() } catch (e) { console.error(JSON.stringify({ at: 'cron', step: name, ...told(e) })) }
 }

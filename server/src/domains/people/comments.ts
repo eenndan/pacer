@@ -15,7 +15,7 @@ import { and, list, sql, Sql } from '../../sql'
 import type { SocialPart } from '../table'
 
 interface Named { handle: string; user: Pick<User, 'id' | 'handle' | 'name'> }
-interface Row { id: string; lap_id: string; author_id: string; text: string; created_at: number; edited_at: number | null; at_m: number | null; to_m: number | null; vs: string | null; drawing: string | null; reply_to: string | null; mentions: string | null; answered: number; likes: number; hidden_at: number | null; liked: number; lap_by: string }
+interface Row { id: string; lap_id: string; author_id: string; text: string; created_at: number; edited_at: number | null; at_m: number | null; to_m: number | null; vs: string | null; drawing: string | null; reply_to: string | null; mentions: string | null; answered: number; likes: number; hidden_at: number | null; gone_with: string | null; liked: number; lap_by: string }
 export const text = (v: unknown, line = 'That could not be read.'): string => { if (typeof v !== 'string' || v.length > 8000) throw no(line); return v }
 /** There for everybody: not deleted, not hidden, and what it answers neither. */
 const THERE = (x: string): string => `${x}.gone_at IS NULL AND ${x}.hidden_at IS NULL AND (${x}.reply_to IS NULL OR EXISTS (SELECT 1 FROM comments o WHERE o.id = ${x}.reply_to AND o.gone_at IS NULL AND o.hidden_at IS NULL))`
@@ -157,7 +157,8 @@ export const social = {
     const me = need(c).id, of = text(id), line = lost('That comment')
     const back = await c.all<Row>(sql`SELECT x.*, l.author_id AS lap_by, 0 AS liked FROM comments x JOIN laps l ON l.id = x.lap_id WHERE (x.id = ${of} OR (x.reply_to = ${of} AND x.gone_at IS NULL)) AND x.hidden_at IS NULL AND ${seesLap(c)} ORDER BY x.reply_to IS NOT NULL, x.created_at DESC LIMIT 60`)
     const was = back.find((x) => x.id === of)
-    if (!was) throw line
+    // Not deleted by the reader: nothing is told of it anew.
+    if (!was || was.gone_with !== me) throw line
     const top = was.reply_to ? (await c.one<{ author_id: string }>(sql`SELECT author_id FROM comments WHERE id = ${was.reply_to}`))?.author_id ?? null : null
     const [n] = await c.batch([
       sql`UPDATE comments SET gone_at = NULL, gone_with = NULL WHERE id = ${of} AND gone_with = ${me} AND gone_at >= ${c.now - UNDO_S * 1000} AND (reply_to IS NULL OR EXISTS (SELECT 1 FROM comments o WHERE o.id = comments.reply_to AND o.gone_at IS NULL))`,
@@ -180,9 +181,9 @@ export const social = {
   /** Out of those the reader follows, and whose handle or name begins so: never out of everybody. */
   mentionable: async (c, words) => {
     if (!c.me) return []
-    const q = plain(text(words)).slice(0, 60), begins = `${q.replace(/[\\%_]/g, '\\$&')}%`, may = and(sql`banned_at IS NULL`, sql`id <> ${c.who}`, unblocked(c, new Sql('users.id', [])), unmuted(c, new Sql('users.id', [])))
+    const q = plain(text(words)).slice(0, 60), may = and(sql`banned_at IS NULL`, sql`id <> ${c.who}`, unblocked(c, new Sql('users.id', [])), unmuted(c, new Sql('users.id', [])))
     const follow = sql`id IN (SELECT to_id FROM ties WHERE kind = 'follow' AND by_id = ${c.who})`
-    const [mine, handles, names] = await Promise.all([sql`${follow} AND ${may} LIMIT 2000`, sql`handle >= ${q} AND handle < ${`${q}~`} AND ${may} ORDER BY handle LIMIT 40`, sql`name LIKE ${begins} ESCAPE '\\' AND ${may} ORDER BY name COLLATE NOCASE LIMIT 40`]
+    const [mine, handles, names] = await Promise.all([sql`${follow} AND ${may} LIMIT 2000`, sql`handle >= ${q} AND handle < ${`${q}~`} AND ${may} ORDER BY handle LIMIT 40`, sql`name >= ${q} COLLATE NOCASE AND name < ${`${q}\u{10ffff}`} COLLATE NOCASE AND ${may} ORDER BY name COLLATE NOCASE LIMIT 40`]
       .map((w) => c.all<UserRow>(sql`SELECT ${new Sql(USER, [])} FROM users WHERE ${w}`)))
     const mineIds = new Set(mine!.map((u) => u.id)), all = new Map([...mine!, ...handles!, ...names!].map((u) => [u.id, u]))
     return [...all.values()].flatMap((u) => { const m = Math.max(matches(u.handle, q), matches(u.name, q)); return m ? [{ u, m }] : [] })

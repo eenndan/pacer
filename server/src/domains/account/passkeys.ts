@@ -3,7 +3,7 @@ import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthe
 import { SocialError } from '../../../../web/src/social/contracts'
 import { plainText } from '../../../../web/src/social/outside'
 import { lost, need, no, type Ctx } from '../../ctx'
-import { limit } from '../../limit'
+import { addressOf, limit } from '../../limit'
 import { hashOf } from '../../session'
 import { sql } from '../../sql'
 import { deviceOf } from './device'
@@ -63,7 +63,7 @@ export async function add(c: Ctx, v: unknown, name: unknown): Promise<void> {
 }
 export async function challenge(c: Ctx): Promise<unknown> {
   const { rpID } = here(c)
-  await limit(c, 'passkey-ask', 120, 36e5, c.req.headers.get('cf-connecting-ip') ?? 'nobody')
+  await limit(c, 'passkey-ask', 120, 36e5, addressOf(c))
   const o = await generateAuthenticationOptions({ rpID, userVerification: 'preferred', timeout: LASTS })
   await keep(c, o.challenge, 'passkey-enter', null)
   return o
