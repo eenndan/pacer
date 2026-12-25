@@ -1,6 +1,7 @@
 // SRV-39, SRV-48: lap times read off the film (film.ts), on made-up film (film_made.ts): `npm run check -- film`. A camera on a head that turns and nods passes a row
 // of posts, boards and marks; and the film of days that the one real recording had not: sun and its shadows, rain on the lens, dusk, other lenses, a camera on the
-// kart, a place with nothing to go by, a fence that is the same every few metres. There it may be sure or not, and never sure and wrong.
+// kart, a place with nothing to go by, a fence that is the same every few metres. There it may be sure or not, and never sure and wrong. Five of them go with every
+// check, those that were wrong once among them; all of them, two minutes: `npx tsx src/analysis/film_check.ts all`.
 import { filmTimes, joined, placesOf } from './film'
 import { LINE, type Look, type Made, type Odd, world } from './film_made'
 
@@ -34,8 +35,10 @@ const DAYS: [string, Look, boolean?, number?, Odd[]?][] = [
   ['nearly nothing beside the road', { place: 'bare', sun: { wanders: 4, seen: true } }], ['the same post every 3 m', { place: 3 }, false], ['every 6 m, GPS far off', { place: 6 }, false, 9], ['every 10 m, GPS far off', { place: 10 }, false, 9],
   ['karts all round', {}, true, 4, all({ traffic: true })], ['a picture that stands still', {}, false, 4, all({ stuck: true })], ['slow laps', {}, undefined, 4, [{}, { slow: 0.5 }, {}, {}, { slow: 0.4 }, {}, { slow: 0.7 }, {}]],
 ]
+const EACH = ['the sun in the picture', 'a narrow one', 'a lens full of them', 'night', 'every 6 m, GPS far off']
 let told = 0, asked = 0
 for (const [i, [what, look, must, spread, odd]] of DAYS.entries()) {
+  if (process.argv[2] !== 'all' && !EACH.includes(what)) continue
   const d = world(100 + 7919 * i, look, spread), m = Array.from({ length: N }, (_, k) => d.pass(k, odd?.[k])), f = filmTimes(m.map((x) => x.pass))!, sure = f.sure.filter(Boolean).length, worst = Math.max(0, ...offs(m, f).off.filter((_, k) => f.sure[k]))
   told += sure; asked += N
   holds(worst < 0.08, `${what}: sure, and wrong by ${worst.toFixed(2)} s`)

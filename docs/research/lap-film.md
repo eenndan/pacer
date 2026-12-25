@@ -117,13 +117,13 @@ hardware decoder. The film is decoded in up to four workers, half the cores, two
 
 | | time | sure, of 64 | sure laps of the 43: σ | median | most |
 |---|---|---|---|---|---|
-| four workers | 36 s, 75 s on a busy Mac | 56 | 0.035 s (37 laps) | 0.024 | 0.095 |
+| four workers | 37 s, 75 s on a busy Mac | 56 | 0.035 s (37 laps) | 0.024 | 0.095 |
 | two workers, a phone's viewport | 48 s, 76 s busy | 56 | the same | | |
 | every 8th frame, not every 4th | no quicker | 52 | 0.033 s (32 laps) | 0.022 | 0.096 |
 | every 2nd (by the first rule) | a tenth slower | 57, every 4th: 58 | no better | | |
 
 Every 4th stays: the decoder has to go through all frames anyway. All of Chrome's processes together
-held up to 2.7 GB; what of it is the open film and what the reading was not told apart.
+held 2.1 to 2.7 GB; what of it is the open film and what the reading was not told apart.
 
 **What a driver sees**, the film where sure and the drift taken out elsewhere: σ 0.050 s on the 43 laps, most
 0.215 (drift alone 0.116 and 0.513). Of the 13 laps GPS missed, 9 are timed by the film: median 0.018 s, σ
