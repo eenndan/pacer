@@ -113,7 +113,7 @@ export default function Goals(props: { me: User }) {
             <>
               <ul class="soc-rivals">{rivals.data.map((v) => <Rival key={v.b.user.id} v={v} onUnpin={async () => { await api.rival(v.b.user.handle, false); rivals.set(await standing(() => api.rivals())) }} />)}</ul>
                           </>
-          ) : <div class="soc-empty"><p>No rival yet. Pin a driver on their page, and Activity says when they beat you. </p><a class="k-btn small" href="#/explore">Find a driver</a></div>}
+          ) : <div class="soc-empty"><p>No rival yet. Pin a driver on their page, and Activity says when they beat you.</p><a class="k-btn small" href="#/explore">Find a driver</a></div>}
       </section>
     </div>
   )

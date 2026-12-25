@@ -10,6 +10,6 @@ export default {
     try {
       await navigator.clipboard.writeText(new URL(hrefOf(what), location.href).href)
     } catch { return void toast("This browser didn't let the link be copied.", { bad: true }) }
-    await (await import('../../social/linkWords')).copiedOf(what)
+    await (await import('../../social/linkOf')).copiedOf(what)
   },
 } satisfies Action

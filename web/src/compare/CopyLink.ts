@@ -4,7 +4,7 @@ import { canLink, hrefOf } from './address'
 import type { Studio } from './store'
 
 export async function copyLink(st: Studio): Promise<void> {
-  if (!canLink(st)) return void toast('These laps are in this browser only, so they have no link. Send them as a file', { bad: true })
+  if (!canLink(st)) return void toast('These laps are in this browser only. Send them as a file', { bad: true })
   try { await navigator.clipboard.writeText(location.href.split('#')[0] + hrefOf(st)) } catch { return void toast('Could not copy: the browser refused', { bad: true }) }
   ;(await import('../social/linkWords')).copiedLaps(st.s.slots.map((x) => x.post))
 }

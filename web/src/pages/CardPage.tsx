@@ -87,7 +87,7 @@ export default function CardPage({ args }: PageProps) {
   useEffect(() => { document.title = `${card ? `${card.name}: next session` : 'Next session'} — Pacer` }, [card?.name])
   if (live.error) return <Empty icon="steering-wheel" title="Your card can't be read" line={live.error} action={{ label: 'Try again', onClick: live.retry }} />
   if (!d) return <div class="k-page nc" aria-busy="true"><Skeleton w={240} h={34} /><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={120} radius={12} /></div>
-  if (!card) return <Empty icon="steering-wheel" title="Nothing on your card yet" line="Compare your lap with a quicker one and add up to three corners." action={{ label: 'Compare laps', href: to.compare() }} />
+  if (!card) return <div class="k-page nc"><h1 class="k-title" tabIndex={-1}>Next session</h1><Empty icon="steering-wheel" title="Nothing on your card yet" line="Compare your lap with a quicker one and add up to three corners." action={{ label: 'Compare laps', href: to.compare() }} /></div>
   const n = d.shown.length, go = (i: number) => { const el = list.current?.children[i] as HTMLElement | undefined; if (el) list.current!.scrollTo({ left: el.offsetLeft - list.current!.offsetLeft, behavior: gently() }) }
   const names = [...new Set(d.shown.flatMap((x) => (x.vs && !x.vs.post.mine ? nameOf(x.vs.post) : [])))]
   return (

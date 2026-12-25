@@ -7,7 +7,7 @@ import type { LapPost } from './contracts'
 import { refreshFeed } from './kept'
 import { to } from './routes'
 
-const copy = (id: string) => navigator.clipboard.writeText(new URL(to.lap(id), location.href).href).then(() => import('./linkWords').then((m) => m.copiedOf({ kind: 'lap', postId: id })), () => toast("The link couldn't be copied.", { bad: true }))
+const copy = (id: string) => navigator.clipboard.writeText(new URL(to.lap(id), location.href).href).then(() => import('./linkOf').then((m) => m.copiedOf({ kind: 'lap', postId: id })), () => toast("The link couldn't be copied.", { bad: true }))
 const Rows = ({ post, close }: { post: LapPost; close: () => void }) => (
   <>
     <SheetRow icon={<Icon name="film-slate" />} title="Watch from this lap" href={to.watch(post.id)} />

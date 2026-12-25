@@ -64,7 +64,7 @@ function Theme() {
   )
 }
 
-const size = (b: number): string => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`)
+const size = (b: number): string => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`)
 /** What takes the room, as the browser itself counts it; one that does not say more has a single part. */
 interface Room { used: number; of: number; parts: { key: string; name: string; bytes: number }[]; /** Kept until the person clears it; null: the browser has no such promise. */ safe: boolean | null }
 async function roomOf(): Promise<Room | null> {

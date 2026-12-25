@@ -83,7 +83,7 @@ export default function Activity() {
           </section>
         ))}
         {groups.length ? null : <p class="ac-none k-meta">Nothing here yet</p>}
-        {near.length && !next ? <section class="ac-near" aria-labelledby="ac-near"><h2 class="k-head" id="ac-near">Drivers to follow <span class="k-chip tag">Sample drivers</span></h2><People people={near} /></section> : null}
+        {near.length && !next ? <section class="ac-near" aria-labelledby="ac-near"><h2 class="k-head" id="ac-near">Drivers to follow <span class="k-chip tag">Sample</span></h2><People people={near} /></section> : null}
         {next ? <button type="button" class="k-btn ac-more" onClick={() => void more(next)}>Show more</button> : null}
       </> : all ? <Empty icon="bell" title="Nothing yet" line="Share a lap, and what others make of it shows here." action={{ label: 'Find drivers', href: '#/explore' }} />
         : error ? null : <div aria-busy="true" aria-label="Loading">{[0, 1, 2, 3, 4].map((i) => <div key={i} class="ac-wait"><Skeleton w={44} h={44} radius={22} /><div><Skeleton w="70%" h={14} /><Skeleton w="35%" h={12} /></div></div>)}</div>}
@@ -134,7 +134,7 @@ function Week(props: { items: readonly ActivityItem[]; now: number; laps: Readon
   if (week.length < 3 || facts.length < 2) return null
   return (
     <section class="ac-week" aria-label="Your week">
-      {week.some(props.made) ? <span class="k-chip tag">{week.some((i) => byFile(i.who)) ? 'With sample drivers' : 'Sample drivers'}</span> : null}
+      {week.some(props.made) ? <span class="k-chip tag">{week.some((i) => byFile(i.who)) ? 'Partly sample' : 'Sample'}</span> : null}
       <div class="ac-facts">{facts.map(([n, what]) => <p key={what}><b class="tnum">{n}</b><span>{n === 1 ? what.replace(/s(?= |$)/, '') : what}</span></p>)}</div>
       {chase ? <div class="ac-chase"><Avatar user={chase.who} size={44} ring="record" /><p><b>{chase.who.name}</b><span>{chase.kind === 'corner-lost' ? `quicker in C${chase.corner!.n}` : <><span class="tnum">{lapTime(chase.by!.lapTimeS)}</span> to your <span class="tnum">{lapTime(chase.lap!.lapTimeS)}</span></>} at {chase.lap!.trackName}</span></p><a class="k-btn primary" href={compareHref(chase.by!.id, chase.lap!.id)}>Beat it</a></div> : null}
       {open.length ? <a class="ac-open" href={to.lap(open[0]!.lap!.id)}><Icon name="chat-circle-dots" size={20} /><span>{plural(open.length, 'question')} waiting for your answer</span><Icon name="caret-right" size={16} /></a> : null}

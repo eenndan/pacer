@@ -37,7 +37,7 @@ export function TracksTab() {
   if (all.error) return <Failed line={all.error} retry={all.retry} />
   return (
     <section aria-label="Tracks">
-      {!all.data || all.data.length > 6 || q ? <input type="search" aria-label="Search tracks by name" placeholder="Search tracks" value={q} onInput={(e) => setQ(e.currentTarget.value)} /> : null}
+      {!all.data || all.data.length > 6 || q ? <label class="trk-find"><Icon name="magnifying-glass" size={20} /><input type="search" aria-label="Search tracks by name" placeholder="Search tracks" value={q} onInput={(e) => setQ(e.currentTarget.value)} /></label> : null}
       <ul class="trks" aria-busy={!shown}>{shown?.map(({ p, best }) => <Card key={p.track.id} p={p} best={best} />) ?? [0, 1, 2, 3, 4, 5].map((i) => <li key={i} class="trk"><Skeleton h="100%" radius="inherit" /></li>)}</ul>
       {shown && !shown.length ? <Empty icon="map-trifold" title={q ? `No track called “${q.trim()}”` : 'No tracks yet'} line="Share a lap there and it is added." /> : null}
     </section>

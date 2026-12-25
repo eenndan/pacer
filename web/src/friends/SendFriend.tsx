@@ -114,7 +114,7 @@ function Send(props: ToSend & { me: User; /** They have these laps. */ had: read
         const other_ = letter.clip ? { other: { clip: itsFilm!.clip, poster: itsFilm!.poster } } : {}
         const what: Parameters<typeof writeLapFile>[0] = { ...(video && clip && got.clip ? { lap: { ...lap, clip }, ...got } : { lap }), letter, ...other_, ...sound, voices: packed.voices }, blob = await writeLapFile(what)
         // Said of what was packed, and of nothing else (WEB-308).
-        const films = [{ p: post, went: !!what.clip }, ...(beside.length ? [{ p: vs!, went: !!what.other?.clip }] : []), ...theirs.map((p) => ({ p, went: false }))].filter(({ p }) => p.media?.state === 'ready').map(({ p, went }) => ({ mine: !!p.mine, went }))
+        const films = [{ p: post, went: !!what.clip }, ...(beside.length ? [{ p: vs!, went: !!what.other?.clip }] : []), ...theirs.map((p) => ({ p, went: false }))].filter(({ p }) => /^(ready|preparing)$/.test(p.media?.state ?? '')).map(({ p, went }) => ({ mine: !!p.mine, went }))
         const inside = await insideOf(what, me, heard), stays = staysOf(what, { films, weight: kgs.length > 0, day: !!day })
         ref.current = await idOf(lap)
         if (now !== turn.current) return
