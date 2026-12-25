@@ -5,7 +5,7 @@ import { build } from 'vite'
 import { inWorkers, words } from './instead.mjs'
 
 const web = new URL('..', import.meta.url).pathname, here = join(web, 'online')
-const FILES = ['analyses', 'collections', 'duels', 'messages', 'places', 'puzzle', 'reviews', 'stories']
+const FILES = ['analyses', 'collections', 'days', 'duels', 'messages', 'places', 'puzzle', 'reviews', 'stories']
 /** Modules of src/, by what stands in their place here. One that is not written yet leaves the page's own. */
 const INSTEAD = {
   'social/api.ts': 'api.ts',

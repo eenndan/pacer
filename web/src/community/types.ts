@@ -1,6 +1,6 @@
 // The community's shapes (WEB-204; docs/next/community.md §3-§4), frozen before the features are built so that they can be built at once.
 // Plain JSON, as everything in social/contracts.ts; additive changes only. Times are epoch ms unless the name says seconds.
-import type { Club, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, Teacher, User, VehicleClass, Visibility } from '../social/contracts'
+import type { Club, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, Teacher, Track, User, VehicleClass, Visibility } from '../social/contracts'
 import type { Drawing } from '../compare/drawing'
 import type { Talk } from '../talk/clock'
 
@@ -155,6 +155,40 @@ export const COLLECTION_MAX = 100
 // ---- 12 clubs (WEB-256; what a club is: social/contracts.ts) ----------------------------------------------
 
 export const CLUB_NOTE_MAX = 280
+
+// ---- 13 a day at a track (SRV-46; docs/BACKEND-PLAN.md) ----------------------------------------------------
+
+export const DAY_PEOPLE_MAX = 50, DAY_WORDS_MAX = 300, DAY_CLOSES_MS = 2 * 864e5, DAY_LATE_MS = 30 * 864e5
+/** `<track>~<midnight, ms>` of one that is only found. */
+export const foundDay = (trackId: string, from: number): string => `${trackId}~${from}`
+export interface DayCard {
+  /** 'dy-…' once somebody made it, else as `foundDay` has it: a view of the reader's alone. */
+  id: string; made: boolean; track: Pick<Track, 'id' | 'name' | 'country' | 'lengthM'>
+  /** 'YYYY-MM-DD', by the clock of whoever made it. */
+  date: string; from: number; to: number
+  /** 'over': DAY_CLOSES_MS after its midnight. */
+  state: 'open' | 'over'
+  /** 'left': they were in it, or said no. Absent: found, or here by a link. */
+  me?: 'in' | 'asked' | 'left'
+  /** Who asked the reader, or whose link it is. */
+  by?: User
+  /** In it, as far as the reader may know, the first few; and how many. */
+  people: User[]; drivers: number; sample?: boolean
+}
+export interface DayPage extends DayCard {
+  /** Only for who is not in it: there are more than those. */
+  more?: true
+  laps: number
+  /** Each driver's quickest in each class and weather, the quickest first. */
+  bests: LapPost[]
+  /** The reader's own laps at the track: of the day, or shared since and fit to be put in. */
+  own: { id: string; lapTimeS: number; at: number; vehicleClass: VehicleClass; within: boolean; visibility: Visibility }[]
+  /** Whom the reader may ask; those with a lap there that the reader may see come first. */
+  askable: { user: User; there: boolean }[]
+  /** Asked, and not answered yet. */
+  waiting: User[]
+}
+export interface DayWord { id: string; author: User; text: string; at: number; mine?: boolean; sample?: boolean }
 
 /** Who may publish comparisons with my laps, and who may write to me (contracts.ts Privacy.compare, .messages). */
 export type Compares = Commenters

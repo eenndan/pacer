@@ -1,5 +1,5 @@
 // The pages' reader: whom I know, laps by the question, never that I was blocked; my own records on every device; Activity.
-import { BASE, as, done, ok } from '../client.mjs'
+import { BASE, as, cron, done, ok } from '../client.mjs'
 const nobody = await as(), a = await as('circle_a'), b = await as('circle_b'), R = 'more/circle/reader', AT = 'more/circle/lapsAt'
 const none = await nobody.ask(R), mine = await a.ask(R)
 ok('signed out: some new laps, nobody known', none.me === null && none.posts.length > 0 && none.posts.length <= 100 && !none.follows.length && none.posts.every((p) => !p.trace && none.people.some((u) => u.id === p.author) && none.tracks.some((t) => t.id === p.track)))
@@ -73,7 +73,7 @@ ok('signed out: none', (await nobody.ask(act)).items.length === 0 && (await nobo
 ok('refused: a time that is none', await a.fails('invalid', 'social/seen', 'now') && await a.fails('invalid', act, 'x'))
 // ---- laps, goals and challenges in Activity, between two people of this run
 const run = Date.now().toString(36).slice(-6), DAY = 864e5, [d, e, f] = await Promise.all(['d', 'e', 'f'].map((x) => as(`circle_${x}${run}`))), [D, E] = await Promise.all([d, e].map((w) => w.ask('social/me')))
-const local = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, turn = async (id, at) => { const { result } = await (await fetch(local)).json(); await fetch(`${local}/${result[0].uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: `UPDATE challenges SET ends_at = ${at} WHERE id = '${id}'` }) }); await fetch(`${BASE}/__scheduled?cron=*`); await new Promise((r) => setTimeout(r, 1500)) }
+const local = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, turn = async (id, at) => { const { result } = await (await fetch(local)).json(); await fetch(`${local}/${result[0].uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: `UPDATE challenges SET ends_at = ${at} WHERE id = '${id}'` }) }); await cron() }
 const from = (await nobody.ask('social/feed')).items.find((x) => !x.trace.logger), T = from.lapTimeS + 1
 const paced = (l, s) => { const k = s / l.t.at(-1), speed = l.speed.map((v) => v / k); return { ...l, t: l.t.map((x, i) => (i === l.t.length - 1 ? s : Math.round(x * k * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) } }
 const shares = (w, at, vehicleClass = 'Senior') => { const s = Math.round(at * 1000) / 1000; return w.ask('social/share', { track: { name: `Circle ${run}` }, lapTimeS: s, trace: paced(from.trace, s), vehicleClass, conditions: 'Dry', caption: '', visibility: 'public' }) }

@@ -1,0 +1,30 @@
+// A day's dates and words (SRV-46). A made day is called what its maker's calendar called it; one that is only found goes by the reader's own.
+import type { DayCard } from '../community/types'
+import type { User } from '../social/contracts'
+
+const DAY = 864e5, LOOK = 30
+/** The midnight before, here. */
+export const midnight = (at: number): number => new Date(at).setHours(0, 0, 0, 0)
+export const isoOf = (from: number): string => { const d = new Date(from), two = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}` }
+/** The last thirty midnights, the first first: noon less so many days, so that a night with 23 or 25 hours is one night. */
+export const starts = (now = Date.now()): number[] => { const noon = midnight(now) + DAY / 2; return Array.from({ length: LOOK }, (_, i) => midnight(noon - (LOOK - 1 - i) * DAY)) }
+
+const short = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), long = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+export function dayText(iso: string): string {
+  const at = new Date(`${iso}T12:00:00`)
+  return iso === isoOf(Date.now()) ? 'Today' : iso === isoOf(midnight(Date.now()) - DAY / 2) ? 'Yesterday' : (at.getFullYear() === new Date().getFullYear() ? short : long).format(at)
+}
+export const secs = (ms: number): string => `${(ms / 1000).toFixed(2)} s`
+export const called = (u: User, me: string): string => (u.id === me ? 'You' : u.name)
+/** "Ada", "Ada and Bo", "Ada, Bo and 2 others". */
+export function names(all: readonly string[], most = 3): string {
+  if (all.length < 2) return all[0] ?? ''
+  if (all.length <= most) return `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`
+  return `${all.slice(0, most - 1).join(', ')} and ${all.length - most + 1} others`
+}
+/** Who was there, in a line. */
+export function whoText(d: DayCard, me: string): string {
+  if (d.me === 'asked') return `${d.by?.name ?? 'Somebody'} asks: were you there too?`
+  const first = [...d.people].sort((a, b) => Number(b.id === me) - Number(a.id === me)).slice(0, 2).map((u) => called(u, me)), more = d.drivers - first.length
+  return d.drivers === 1 && first[0] === 'You' ? 'Only you so far' : more > 0 ? `${first.join(', ')} and ${more === 1 ? '1 other' : `${more} others`}` : names(first)
+}

@@ -6,7 +6,11 @@ on:
   push:
     branches: [main]
     tags: ['v*']          # a release tag re-runs every job, the soak and slow tiers included (the release step)
+  # Not for the web app's small PRs into `web/main`: ten a day each queued five Macs that a batch into
+  # `main` then waited for. All of them come to `main` in a batch, whose PR runs everything here, and
+  # the web's own checks (web.yml) run on each.
   pull_request:
+    branches-ignore: [web/main]
   workflow_dispatch:      # a manual run carries the soak, the lock notice and next-runner below
   # WEEKLY, ON MAIN (Mondays 05:23 UTC). A showcase is read months after its last push, and a lock,
   # a runner image or a download can rot with no commit at all, so every job below re-runs in full
