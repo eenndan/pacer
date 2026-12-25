@@ -1,6 +1,7 @@
 // The comparison's figures (WEB-205), held without a browser: npm run check -- compare. The sample laps stand in for real ones; the
 // one with a wide corner is made here, so that what is true of it is known.
 
+import { LOOK, seenOf } from './cssCompositor'
 import type { Duel } from '../community/types'
 import { headline } from '../duels/words'
 import type { LapPost, LapTelemetry, LapTrace } from '../social/contracts'
@@ -27,8 +28,9 @@ import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, slower, speedsA
 import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
 import { change, sinceAt, toGo } from './cardSay'
 import { didAt, startAt, tryAt } from './toTry'
-import { starters } from '../reviews/facts'
-import type { CornerRow } from '../social/learn'
+import { factsIn, starters } from '../reviews/facts'
+import { type CornerRow, comparedOf } from '../social/learn'
+import { factsOf } from '../social/lesson'
 import { matchTo, traceOf } from './align'
 import { compareMany, lineOfOutline } from './work'
 
@@ -185,6 +187,13 @@ const none = [0, 0, 0, 0, 0, 0, 0], you = { names: ['Owl', 'You'], focus: 1 }
   ahead.parts[0]!.name = 'Line to C1'
   eq('ahead by far, and a little lost on a straight', headSays(ahead, { names: ['Owl', 'Newt'], focus: 1 }), 'Newt is quicker in C2 (0.67 s) and C3 (0.66 s), and still loses 0.15 s on the way from the line to C1.')
   eq('a corner first, as ever', headSays(corner, you), 'You lose 0.42 s in C1, and win 0.08 s back elsewhere.')
+}
+// A clip calls two laps level as Compare does, those of one recording too: it said "Lap 37 ahead" at 0.06 s (SRV-63).
+if (!/level: slotLevel\(answer, ra, rb\)/.test(readFileSync(new URL('../cards/DuoClip.tsx', import.meta.url), 'utf8'))) fail('a clip has a limit of its own for what is level')
+// A picture that is saved is what was zoomed to (SRV-63), each side by its own; and whole where the two were lined up by hand.
+{
+  const z = { ...LOOK, zoom: { k: 2, x: 0.25, y: 0.5 } }
+  eq('what is seen', [seenOf(LOOK, 0, 1920, 1080), seenOf(z, 1, 1920, 1080), seenOf({ ...z, zoomB: { k: 4, x: 0, y: 0.75 } }, 1, 1920, 1080), seenOf({ ...z, view: 'ghost', align: { dx: 0.1, dy: 0, scale: 1, rot: 0 } }, 0, 1920, 1080)], [null, [480, 540, 960, 540], [0, 810, 480, 270], null])
 }
 eq('level', summary(typed([none, [0, 20, 0, 10, 0, 4, 0]]), you), ['The two laps are level: 0.034 s apart.'])
 eq('equal', summary(typed([none, none]), you), ['The two laps are equally quick.'])
@@ -516,12 +525,15 @@ eq('slower, behind now', [change(0.21, false), toGo(0.21, 0.1, 'Mika', false)], 
 eq('level, and ahead', [toGo(-0.05, 0.1, 'Mika', true), toGo(0.09, 0.1, 'Mika', true), toGo(-0.35, 0.1, 'Mika', true)], ['Level with Mika', 'Level with Mika', '0.35 s ahead of Mika'])
 // ---- a review's first words are of what GPS measured, and of that corner (WEB-334)
 {
-  const pass = (v: number, brakeM = 30) => ({ entry: v + 5, min: v, exit: v + 3, brakeM }), row = (a: number, b: number, dMs: number): CornerRow => ({ n: 1, enter: 0.1, apex: 0.15, exit: 0.2, left: true, turnDeg: 90, dMs, levelMs: 100, a: pass(a), b: pass(b) })
+  const pass = (v: number, brakeM = 30) => ({ entry: v + 5, min: v, exit: v + 3, brakeM }), row = (a: number, b: number, dMs: number): CornerRow => ({ n: 1, enter: 0.1, apex: 0.15, exit: 0.2, left: true, turnDeg: 90, dMs, levelMs: 100, a: pass(a), b: pass(b), is: { brakeM: 0, entry: a - b, min: a - b, exit: a - b } })
   for (const [r, kind] of [[row(15, 18, 300), 'try'], [row(18, 15, -300), 'keep'], [row(15, 15, 0), 'try'], [row(15, 15, 0), 'keep']] as const) {
     const all = starters(r, kind)
     if (all.some((x) => /throttle|turn in|steer|use all|brake (sooner|earlier)/i.test(x))) fail(`a review begins with what GPS can't tell: ${all.join(' ')}`)
     if (r.dMs === 0 && all.some((x) => /speed|exit|quicker/i.test(x))) fail(`nothing differs, and a review begins with: ${all.join(' ')}`)
   }
+  // SRV-63: nor with one that GPS cannot tell by that lap's clock: 4 km/h and 8 m are news of two good laps only, on every page that has the table.
+  const on = (unsteady: number[]) => { const w = { ...typed([none, [0, -400, 0, 0, 0, 0, 0]], [[{ min: 11.1, brakeM: 28 }], [{ min: 12.2 }]]), unsteady }, r = comparedOf(w, 1).compared.rows[0]!; return [factsIn(r).length, starters(r, 'try').filter((x) => /slowest|later/.test(x)).length, factsOf(r, 5, 'you').filter((f) => /level|same place/.test(f.text)).length] }
+  eq('the pages beside Compare', [on([0, 0]), on([0, 3])], [[3, 2, 2], [1, 0, 4]])
   if (!starters(row(15, 18, 300), 'try').some((x) => /slowest point/.test(x))) fail('11 km/h at the slowest point, and no word on it')
 }
 

@@ -60,6 +60,8 @@ try {
   }
   const a = await share(amy, lap(1, 4), 'one', { name: `Laid Ring ${salt}` }), b = await share(bob, lap(1.03, -3), 'two', { id: a.track.id })
   await amy.go(`#/compare/${b.id}/${a.id}`)
+  await amy.page.getByText('The films are being matched').waitFor()
+  ok('while the films are read the page says so: its figures may still change (SRV-63)', true)
   await amy.page.getByRole('button', { name: 'Post comparison' }).click()
   await amy.page.getByLabel('Title').fill(`Where ${salt}`)
   await amy.page.getByRole('button', { name: 'Post', exact: true }).click()
@@ -73,6 +75,7 @@ try {
   const from = Date.now()
   await amy.page.getByText('Placed by the two films now').waitFor({ timeout: 240_000 })
   console.log(`     her browser took ${((Date.now() - from) / 1000).toFixed(0)} s`)
+  ok('and no longer once they are', !(await amy.page.getByText('The films are being matched').count()))
   await amy.page.reload(); await bob.page.reload()
   await Promise.all([amy, bob].map((p) => p.page.getByText(BY).waitFor()))
   const [hers, his] = [await corners(amy), await corners(bob)]
