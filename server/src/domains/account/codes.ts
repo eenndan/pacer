@@ -4,7 +4,7 @@ import { need, no, wordIn, type Ctx } from '../../ctx'
 import { addressOf, limit } from '../../limit'
 import { mailer } from '../../mail'
 import { keyed } from '../../session'
-import { sql } from '../../sql'
+import { sql, type Sql } from '../../sql'
 
 export const LASTS = 6e5
 const TRIES = 5, ALIVE = 3
@@ -56,17 +56,25 @@ export async function useCode(c: Ctx, email: string, code: unknown, what: What, 
   if (!(await c.run(sql`DELETE FROM codes WHERE id = ${r.id}`))) throw wrong
 }
 
+/** How an address is written down that may have no new account: with the host's key, and not as anywhere else. */
+export const outOf = (c: Ctx, email: string): Promise<string> => keyed(c, `shut|${email}`)
+/** Whether this address is one of those. */
+export const isOut = (c: Ctx, hash: string): Sql => sql`EXISTS (SELECT 1 FROM shut_out WHERE hash = ${hash} AND ends_at > ${c.now})`
+/** Told only to who has proven that the address is theirs. */
+export const shutOut = (): SocialError => new SocialError('forbidden', 'The account with this address was shut by our staff. It cannot be used for another one.')
 /** The account an address has, if any. */
 export const knownAt = async (c: Ctx, email: string): Promise<string | null> => (await c.one<{ id: string }>(sql`SELECT id FROM users WHERE email = ${email}`))?.id ?? null
 /** The account of a proven address, or a new one with a made-up name. */
 export async function accountOf(c: Ctx, email: string): Promise<{ id: string; fresh: boolean }> {
   const at = () => c.one<{ id: string; fresh: number }>(sql`SELECT id, fresh FROM users WHERE email = ${email}`)
   let u = await at()
+  const hash = u ? '' : await outOf(c, email)
   for (let n = 0; !u && n < 3; n++) {
     const handle = `driver_${[...crypto.getRandomValues(new Uint8Array(8))].map((b) => 'abcdefghjkmnpqrstuvwxyz23456789_'[b % 32]!).join('')}`
-    await c.run(sql`INSERT INTO users (id, handle, name, avatar_seed, email, created_at, fresh) VALUES (${`u-${crypto.randomUUID()}`}, ${handle}, 'New driver', ${crypto.getRandomValues(new Uint32Array(1))[0]!}, ${email}, ${c.now}, 1) ON CONFLICT DO NOTHING`)
+    await c.run(sql`INSERT INTO users (id, handle, name, avatar_seed, email, created_at, fresh) SELECT ${`u-${crypto.randomUUID()}`}, ${handle}, 'New driver', ${crypto.getRandomValues(new Uint32Array(1))[0]!}, ${email}, ${c.now}, 1 WHERE NOT ${isOut(c, hash)} ON CONFLICT DO NOTHING`)
     u = await at()
   }
+  if (!u && (await c.one(sql`SELECT 1 WHERE ${isOut(c, hash)}`))) throw shutOut()
   if (!u) throw new SocialError('unavailable', "That didn't work. Try again in a moment.")
   return { id: u.id, fresh: !!u.fresh }
 }

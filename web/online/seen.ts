@@ -15,20 +15,24 @@ const read = (): string => { try { return localStorage.getItem(WHO) ?? '' } catc
 export const who = (): string => read()
 const turned = new Set<(id: string, was: string) => void>()
 export const onWho = (f: (id: string, was: string) => void): void => void turned.add(f)
-/** Drafts lie in the tab (sessionStorage), for whoever types there. Somebody else who signs in at the same tab does not get them; who signs in again does. */
-const LAST = 'pacer.online.last'
+/** Drafts lie in the tab (sessionStorage), for whoever types there. Signing out ends them, in every tab; where a session only ran out they wait for the same person, and somebody else
+ *  who signs in does not get them. */
+const LAST = 'pacer.online.last', LEFT = 'pacer.online.left'
 let clearing = false
 /** What is written or goes now is turned over from one person to the next, not said by anybody (mine.ts). */
 export const isClearing = (): boolean => clearing
+function drop(): void {
+  clearing = true
+  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacer.')) sessionStorage.removeItem(k) } catch { /* storage off: there are none */ } finally { clearing = false }
+}
 function tabOf(id: string): void {
   if (!id) return
   try {
     const last = sessionStorage.getItem(LAST)
     if (last === id) return
-    clearing = true
-    if (last) for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacer.')) sessionStorage.removeItem(k)
+    if (last) drop()
     sessionStorage.setItem(LAST, id)
-  } catch { /* storage off: there are no drafts */ } finally { clearing = false }
+  } catch { /* storage off: there are no drafts */ }
 }
 tabOf(read())
 /** Whose this page is (SRV-18): what is kept on the device alone goes by this. A session that ran out leaves it as it is, so that nothing open is lost; another
@@ -55,7 +59,14 @@ export function setWho(id: string): void {
   void clear()
   if (begins(id)) for (const f of turned) f(id, was)
 }
+/** Somebody signs out, or has closed their account. The other tabs hear it, and begin anew as this one does (api.ts `clean`): nobody is signed in by then. */
+export function left(): void {
+  drop()
+  setWho('')
+  try { localStorage.setItem(LEFT, String(Date.now())) } catch { /* storage off: they find out by themselves */ }
+}
 addEventListener('storage', (e) => {
+  if (e.key === LEFT) { drop(); return location.reload() }
   // Signed out in another tab: what this one shows is no longer anybody's to see.
   if (e.key === 'pacer.online.open' && own && e.newValue !== own) return location.reload()
   if (e.key !== WHO) return

@@ -6,6 +6,7 @@ import { tell } from '../../live'
 import { sql } from '../../sql'
 import { atOf, isObject, mentioned, names, ownLap, typed, whole, type Named, type OwnRow } from './own'
 import { shownTo } from './remove'
+import { NAMELESS } from './share'
 import { hears, told } from './told'
 
 const setupOf = (r: OwnRow): LapSetup | undefined => { const s = { ...(r.setup ? JSON.parse(r.setup) as LapSetup : {}), ...(r.weight_kg === null ? {} : { weightKg: r.weight_kg, weightFor: r.weight_for as Visibility }) }; return Object.keys(s).length ? s : undefined }
@@ -44,6 +45,8 @@ export async function setVisibility(c: Ctx, postId: string, visibility: Visibili
   if (!VISIBILITIES.includes(visibility)) throw no("That can't be chosen here.")
   if (r.demo && visibility !== 'private') throw no('A lap of the demo is nobody’s: it stays with you.')
   if (visibility === r.visibility) return whole(c, r.id)
+  // Brought as one's own under a made-up name: whoever added the track names it before others see it.
+  if (r.visibility === 'private') { const t = await c.one<{ name: string }>(sql`SELECT name FROM tracks WHERE id = ${r.track_id} AND added_by = ${c.who}`); if (t && NAMELESS.test(t.name)) throw no(`Give ${t.name} its own name first, on the page of the track.`) }
   const closes = VISIBILITIES.indexOf(visibility) > VISIBILITIES.indexOf(r.visibility as Visibility), who = closes ? await shownTo(c, r.id, visibility === 'followers') : []
   await c.batch([
     sql`UPDATE laps SET open_at = ${visibility === 'public' ? sql`COALESCE(open_at, CASE visibility WHEN 'public' THEN created_at END, ${c.now})` : sql`COALESCE(open_at, CASE visibility WHEN 'public' THEN created_at END)`}, visibility = ${visibility} WHERE id = ${r.id}`,

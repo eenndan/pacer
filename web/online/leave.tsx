@@ -17,7 +17,7 @@ export async function save(handle: string): Promise<string> {
   return 'Saved to your downloads'
 }
 
-export function Close(props: { me: User; shut: () => void }) {
+export function Close(props: { me: User; shut: () => void; /** Staff had shut it. */ banned?: boolean }) {
   const [typed, write] = useState(''), [busy, set] = useState(false), [error, say] = useState<string | null>(null), [closed, over] = useState(false), { handle } = props.me
   const gone = useRef(false), [whose] = useState(owner)
   gone.current = closed
@@ -36,6 +36,7 @@ export function Close(props: { me: User; shut: () => void }) {
   return (
     <form class="si si-end" onSubmit={(e) => void go(e)}>
       <p>Your laps, videos, comments, messages and stories go at once, for everybody. Nobody can bring them back.</p>
+      {props.banned ? <p class="k-meta">Your e-mail address opens no new account for 180 days. To know it again we keep a code made from it, not the address, and nothing else of you.</p> : null}
       <p>Your list of recordings in this browser, with your marks and notes, goes too. To keep it, first make a backup in Settings. The video files stay where they are.</p>
       <label>Type @{handle} to go on<input autofocus autocomplete="off" autocapitalize="none" spellcheck={false} value={typed} onInput={(e) => { write(e.currentTarget.value); say(null) }} /></label>
       {error ? <p class="si-err" role="alert">{error}</p> : null}
@@ -47,7 +48,7 @@ export function Close(props: { me: User; shut: () => void }) {
 /** Who has just shown that a shut account is theirs. `again`: it is shut only for not accepting the texts, and this leads back to them. */
 export function Shut(props: { user: User; again?: (() => Promise<void>) | false }) {
   const { user, again } = props, [closing, go] = useState(false), [busy, set] = useState(false), [said, say] = useState<string | null>(null), [error, wrong] = useState<string | null>(null)
-  if (closing) return <Close me={user} shut={() => void clean('#/')} />
+  if (closing) return <Close me={user} banned={!again} shut={() => void clean('#/')} />
   const take = async () => { set(true); wrong(null); try { say(await save(user.handle)) } catch (e) { wrong(lineOf(e)) } finally { set(false) } }
   return (
     <div class="si">

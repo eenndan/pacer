@@ -93,18 +93,19 @@ async function hide(c: Ctx, kind: unknown, id: unknown, on: boolean, reason?: st
 /** Shut out: nowhere to be seen and signed out everywhere. What they made is hidden with the very moment of the ban, so that taking it back brings back that and
  *  nothing staff hid for itself; whom they followed and what they liked is gone for good. */
 async function ban(c: Ctx, id: string, on: boolean): Promise<void> {
+  // Two of staff at once shut it at one moment, the first's: with two, what was hidden at the other would never come back.
   const u = await c.one<{ staff: number; banned_at: number | null }>(sql`SELECT staff, banned_at FROM users WHERE id = ${id}`)
   if (!u) throw lost('That driver')
   if (u.staff) throw no('Staff cannot be shut out here.')
   if (!!u.banned_at === on) return
   const was = u.banned_at ?? 0, made = Object.entries(HIDES).filter(([k]) => k !== 'club' && k !== 'challenge').map(([, [table, by]]) => (on
-    ? sql`UPDATE ${new Sql(table, [])} SET hidden_at = ${c.now} WHERE ${new Sql(by, [])} = ${id} AND hidden_at IS NULL`
+    ? sql`UPDATE ${new Sql(table, [])} SET hidden_at = (SELECT banned_at FROM users WHERE id = ${id}) WHERE ${new Sql(by, [])} = ${id} AND hidden_at IS NULL`
     : sql`UPDATE ${new Sql(table, [])} SET hidden_at = NULL WHERE ${new Sql(by, [])} = ${id} AND hidden_at = ${was}`))
   const liked = on ? await c.all<{ what: string; of_id: string }>(sql`SELECT what, of_id FROM marks WHERE what IN ('lap-like', 'comment-like', 'analysis-like') AND by_id = ${id}`) : [], of = (what: string) => list(liked.filter((m) => m.what === what).map((m) => m.of_id))
   const on_ = await c.all<{ lap_id: string }>(sql`SELECT DISTINCT lap_id FROM comments WHERE author_id = ${id}`), laps = on ? await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} AND visibility <> 'private' AND kept_by IS NULL ORDER BY created_at DESC LIMIT 1000`) : []
   const near = await c.all<{ by_id: string }>(sql`SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${id} LIMIT 200`)
   const boards = await firsts(c, id)
-  await c.batch([sql`UPDATE users SET banned_at = ${on ? c.now : null} WHERE id = ${id}`, ...made, recountComments(sql`id IN ${list(on_.map((l) => l.lap_id))}`), recountAnalyses(sql`id IN (SELECT analysis_id FROM analysis_comments WHERE author_id = ${id})`), ...(on ? [
+  await c.batch([sql`UPDATE users SET banned_at = ${on ? sql`COALESCE(banned_at, ${c.now})` : null} WHERE id = ${id}`, ...made, recountComments(sql`id IN ${list(on_.map((l) => l.lap_id))}`), recountAnalyses(sql`id IN (SELECT analysis_id FROM analysis_comments WHERE author_id = ${id})`), ...(on ? [
     sql`DELETE FROM sessions WHERE user_id = ${id}`, sql`DELETE FROM news WHERE who_id = ${id} AND user_id <> ${id}`, sql`DELETE FROM ties WHERE kind IN ('follow', 'rival') AND by_id = ${id}`, sql`DELETE FROM reactions WHERE by_id = ${id}`,
     sql`DELETE FROM marks WHERE by_id = ${id} AND what IN ('lap-like', 'comment-like', 'analysis-like')`,
     ...([['laps', 'lap-like'], ['comments', 'comment-like'], ['analyses', 'analysis-like']] as const).map(([table, what]) => sql`UPDATE ${new Sql(table, [])} SET likes = (SELECT COUNT(*) FROM marks WHERE what = ${what} AND of_id = ${new Sql(table, [])}.id) WHERE id IN ${of(what)}`)] : []),
