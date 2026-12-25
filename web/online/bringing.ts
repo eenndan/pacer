@@ -3,7 +3,7 @@
 import { toast } from '../src/kit/toast'
 import { api } from '../src/social/api'
 import { clipFile } from '../src/social/clipStore'
-import { SocialError, type LapPost, type LapTelemetry, type ShareDraft, type Track, type Visibility } from '../src/social/contracts'
+import { SocialError, type LapTelemetry, type LapTrace, type ShareDraft, type Track, type Visibility } from '../src/social/contracts'
 import { refreshFeed } from '../src/social/kept'
 import type { KeptPost } from '../src/social/localApi'
 import { trackOfLine } from '../src/social/prefill'
@@ -37,12 +37,10 @@ export async function bring(visibility: Visibility, films: boolean): Promise<voi
   if (!all.length || !id) return
   let is: Bringing = { of: all.length, done: 0, out: [], on: true }
   set(is)
-  const { LocalApi } = await import('../src/social/localApi'), here = new LocalApi(0, undefined, null, false), mine = new Map((await here.state()).own.map((p) => [p.id, p])), tracks = await here.tracks().catch(() => [] as Track[])
   for (let i = 0; i < all.length && !signal.aborted && who() === id;) {
     const p = all[i]!
     try {
-      const lap = mine.get(p.id)
-      if (lap) await one((await here.dress([lap]))[0]!, tracks, visibility, films)
+      await one(p, visibility, films)
       mark(DONE(), [...flag(DONE()), p.id])
       set((is = { ...is, done: is.done + 1, words: undefined }))
       i++
@@ -60,15 +58,18 @@ export async function bring(visibility: Visibility, films: boolean): Promise<voi
   refreshFeed()
   set({ ...is, on: false, words: signal.aborted ? 'Stopped. The rest is still here.' : undefined })
 }
-async function one(p: LapPost, tracks: Track[], visibility: Visibility, films: boolean): Promise<void> {
-  const there = await api.tracks(), from = tracks.find((t) => t.id === p.track.id), same = trackOfLine(p.trace, there), taken = new Set(there.map((t) => t.name.toLowerCase()))
-  const base = (from?.name ?? p.track.name).slice(0, 54)
+/** Read as that app wrote it (src/social/localApi.ts), without its code: a lap, its line, its telemetry and its track are records of their own. */
+async function one(p: KeptPost, visibility: Visibility, films: boolean): Promise<void> {
+  const rec = <T>(id: string) => get<T>('social', id)
+  const [line, whole, at, there] = await Promise.all([rec<{ trace: LapTrace }>(`~trace:${p.id}`), rec<{ telemetry: LapTelemetry }>(`~tele:${p.id}`), rec<{ track: Track }>(`track:${p.trackId}`), api.tracks()]), trace = p.trace ?? line?.trace
+  if (!trace) throw new SocialError('invalid', 'its line is not here any more.')
+  const same = trackOfLine(trace, there), taken = new Set(there.map((t) => t.name.toLowerCase()))
+  const base = (at?.track.name ?? p.trackId.replace(/(^|-)(\w)/g, (_, a: string, c: string) => (a ? ' ' : '') + c.toUpperCase())).slice(0, 54)   // of the sample's tracks there is no record: their ids are their names
   let name = base
   for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${base} ${i}`
-  const file = (ext: 'mp4' | 'jpg') => clipFile(p.id, ext).then((h) => h.getFile(), () => null), kept = (await get<{ post: KeptPost }>('social', `post:${p.id}`))?.post.media
+  const file = (ext: 'mp4' | 'jpg') => clipFile(p.id, ext).then((h) => h.getFile(), () => null), kept = p.media
   const video = films && kept?.state === 'ready' && kept.video ? await file('mp4') : null, poster = kept?.poster ? await file('jpg') : null
-  const { telemetry } = (await get<{ telemetry: LapTelemetry }>('social', `~tele:${p.id}`)) ?? {}
-  const draft: ShareDraft = { key: `bring-${p.id}`, track: same ? { id: same.id } : { name }, lapTimeS: p.lapTimeS, trace: p.trace, telemetry, vehicleClass: p.vehicleClass, conditions: p.conditions, caption: p.caption, visibility,
+  const draft: ShareDraft = { key: `bring-${p.id}`, track: same ? { id: same.id } : { name }, lapTimeS: p.lapTimeS, trace, telemetry: whole?.telemetry, vehicleClass: p.vehicleClass, conditions: p.conditions, caption: p.caption, visibility,
     ...(p.setup ? { setup: p.setup } : {}), ...(p.session ? { session: p.session } : {}), ...(video || poster ? { video: true } : {}) }
   const post = await api.share(draft)
   if (post.media?.state === 'ready' || (!video && !poster)) return

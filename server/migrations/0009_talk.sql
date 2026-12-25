@@ -1,7 +1,6 @@
 -- SRV-9: messages, stories, duels.
 CREATE INDEX messages_gone ON messages(gone_at) WHERE gone_at IS NOT NULL AND (text <> '' OR attach IS NOT NULL);
-DROP INDEX IF EXISTS highlights_by;   -- 0002 makes a narrower one of the name: a fresh store has both files
-CREATE INDEX highlights_by ON highlights(by_id, at);
+CREATE INDEX highlights_by_at ON highlights(by_id, at);
 CREATE INDEX duels_new ON duels(asked_at DESC);
 CREATE INDEX duels_due ON duels(ends_at) WHERE result IS NULL AND yes = 1;
 -- Corners one lap has over another. The telemetry of a lap never changes, so it is counted once.

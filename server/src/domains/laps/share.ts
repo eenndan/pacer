@@ -5,6 +5,7 @@ import { CAPTION_MAX, CONDITIONS, KEY_RE, VEHICLE_CLASSES, VISIBILITIES, type La
 import { checkLap } from '../../../../web/src/social/lapCheck'
 import { plain } from '../../../../web/src/social/maths'
 import { changed } from '../../../../web/src/social/setup'
+import { keepClock } from '../../clocks'
 import { lost, need, no, type Ctx } from '../../ctx'
 import { limit } from '../../limit'
 import { tell } from '../../live'
@@ -41,9 +42,9 @@ function checked(c: Ctx, v: unknown) {
 export const outlineOf = (t: LapTrace): [number, number][] => t.x.slice(0, -1).map((x, i) => [x, t.y[i]!])
 
 /** Bytes of the server's own making, kept as any file is: named in `blobs` first, so that one whose lap does not come is cleaned away. */
-export async function putTelemetry(c: Ctx, id: string, telemetry: unknown): Promise<string> {
-  const key = `laps/${id}/telemetry.json`, text = JSON.stringify(telemetry)
-  await c.run(sql`INSERT INTO blobs (key, user_id, size, type, at) VALUES (${key}, ${c.who}, ${text.length}, 'application/json', ${c.now}) ON CONFLICT (key) DO UPDATE SET at = excluded.at, size = excluded.size`)
+export async function putTelemetry(c: Ctx, id: string, telemetry: unknown, as = 'telemetry'): Promise<string> {
+  const key = `laps/${id}/${as}.json`, text = JSON.stringify(telemetry)
+  await c.run(sql`INSERT INTO blobs (key, user_id, size, type, at) VALUES (${key}, ${c.who}, ${text.length}, 'application/json', ${c.now})`)
   await c.env.MEDIA.put(key, text)
   return key
 }
@@ -64,6 +65,7 @@ export async function share(c: Ctx, draft: ShareDraft): Promise<LapPost> {
   const visibility = demo ? 'private' : lap.visibility, { weightKg, weightFor, ...drove } = setup ?? {}, nameKey = track.name === undefined ? '' : plain(track.name)
   const where = track.id === undefined ? sql`name_key = ${nameKey}` : sql`id = ${track.id}`, mine = key ? sql`EXISTS (SELECT 1 FROM lap_keys WHERE user_id = ${c.who} AND key = ${key} AND lap_id = ${id})` : sql`1`
   const there: Sql = sql`EXISTS (SELECT 1 FROM laps WHERE id = ${id})`
+  const clock = keepClock(id, (lap.telemetry ?? lap.trace).t, lap.lapTimeS)
   await c.batch([
     // Whoever has the key makes the lap; the other one of two at once makes nothing, neither track nor lap.
     ...(key ? [sql`INSERT INTO lap_keys (user_id, key, lap_id) VALUES (${c.who}, ${key}, ${id}) ON CONFLICT DO NOTHING`] : []),
@@ -72,6 +74,7 @@ export async function share(c: Ctx, draft: ShareDraft): Promise<LapPost> {
       SELECT ${id}, ${c.who}, tracks.id, ${lap.lapTimeS}, ${c.now}, ${lap.vehicleClass}, ${lap.conditions}, ${visibility}, ${caption}, ${named.length ? JSON.stringify(named) : null}, ${Object.keys(drove).length ? JSON.stringify(drove) : null}, ${weightKg}, ${weightFor ?? 'private'},
       ${JSON.stringify(lap.sectorsS)}, ${session ? JSON.stringify(session) : null}, ${asked(lap.trace).levelS}, ${demo}, ${video ? 'preparing' : null}, ${video ? c.now : null}, ${tele}, ${visibility === 'public' ? c.now : null} FROM tracks WHERE ${where} AND ${mine}`,
     sql`INSERT INTO lap_data (lap_id, trace) SELECT ${id}, ${JSON.stringify(lap.trace)} WHERE ${there}`,
+    ...(clock ? [clock] : []),
     ...(tele ? [sql`${used(tele, `lap:${id}`)} AND ${there}`] : []),
     ...mentioned(c, id, named),
     ...told(c, { id, author: c.who, track: sql`(SELECT id FROM tracks WHERE ${where})`, vehicleClass: lap.vehicleClass, at: c.now }),
