@@ -32,7 +32,7 @@ const nothing = (): Kept => ({ items: [], next: null, done: false, y: 0, top: 0,
 const home = new Map<string, Kept>()
 const KEEP = 6
 export function homeList(address: string): Kept {
-  const k = home.get(address) ?? nothing()
+  const had = home.get(address), k = had?.items.length ? had : nothing()   // an empty one has nothing to come back to: whoever has posted since is seen
   home.delete(address)
   home.set(address, k)
   if (home.size > KEEP) home.delete(home.keys().next().value!)
