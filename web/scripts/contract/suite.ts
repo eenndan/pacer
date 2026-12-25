@@ -106,7 +106,8 @@ function ranked(laps: readonly LapPost[]): [number, number, string][] {
 }
 
 /** Every derived figure there is, held to the laps of the feed. */
-export async function agree(api: SocialApi, when: string): Promise<LapPost[]> {
+/** `friends`: whether the driver a file names has a page of their own. */
+export async function agree(api: SocialApi, when: string, friends = true): Promise<LapPost[]> {
   const laps = await lapsOf(api), { honour, steps } = told(laps), at = (t: string) => laps.filter((p) => p.track.id === t)
   for (const p of laps) {
     same(p.honour, honour.get(p.id), `${when}: the honour of ${p.id}`)
@@ -140,7 +141,7 @@ export async function agree(api: SocialApi, when: string): Promise<LapPost[]> {
       for (const h of c.history) { const p = laps.find((q) => q.id === h.lap.id)!; same(h.lap, { id: p.id, author: p.author, lapTimeS: p.lapTimeS, createdAt: p.createdAt }, `${what}, a step`) }
     }
   }
-  for (const u of new Map(laps.map((p) => [p.author.id, p.author])).values()) {
+  for (const u of new Map(laps.filter((p) => friends || !p.source).map((p) => [p.author.id, p.author])).values()) {
     const own = laps.filter((p) => p.author.id === u.id), prof = await api.user(u.handle)
     same(prof.user, u, `${when}: user(${u.handle})`)
     same(prof.stats, { laps: own.length, tracks: new Set(own.map((p) => p.track.id)).size, records: own.filter((p) => honour.get(p.id)?.kind === 'record' && honour.get(p.id)!.stands).length }, `${when}: the counts of ${u.handle}`)
@@ -2017,15 +2018,23 @@ const suite: Record<string, Run> = {
     const { url, ...video } = p.media!.video!
     same([video, await bytesOf(await (await fetch(url)).blob()), await bytesOf(await (await fetch(p.media!.posterUrl!)).blob())], [figures, film().join(), still().join()], 'its clip, byte for byte')
     // Its driver is somebody here now, and not me, though the handle was mine.
-    const who = await api.user(author.handle)
-    same([author.name, author.avatarSeed, author.handle === 'anna', author.bio, who.isMe, who.stats.laps], ['Anna Ek', 200, false, '', false, 1], 'its driver')
-    ok((await api.search('anna')).drivers.some((d) => d.user.id === author.id) && (await api.follow(author.handle)).following, 'its driver is not found, or not followed')
-    same(ids(await lapsOf(api, { scope: 'following' })), [id], 'the laps of whom I follow')
-    await refused(api.updateMe({ handle: author.handle, name: 'Me' }), 'taken', "a handle that is a friend's")
+    same([author.name, author.avatarSeed, author.handle === 'anna', author.bio], ['Anna Ek', 200, false, ''], 'its driver')
+    // Where people have accounts a name in a file is none: no page, nobody to follow, mute or block (BACKEND.md, SRV-13).
+    const friends = !target.needsAccount
+    if (friends) {
+      const who = await api.user(author.handle)
+      same([who.isMe, who.stats.laps], [false, 1], 'the page of its driver')
+      ok((await api.search('anna')).drivers.some((d) => d.user.id === author.id) && (await api.follow(author.handle)).following, 'its driver is not found, or not followed')
+      same(ids(await lapsOf(api, { scope: 'following' })), [id], 'the laps of whom I follow')
+      await refused(api.updateMe({ handle: author.handle, name: 'Me' }), 'taken', "a handle that is a friend's")
+    } else {
+      for (const f of [() => api.user(author.handle), () => api.follow(author.handle), () => api.block(author.handle)]) await refused(f(), 'not-found', 'somebody only a file names')
+      ok(!(await api.search('anna')).drivers.some((d) => d.user.id === author.id), 'somebody only a file names is found')
+    }
     await refused(api.exportPost(id), 'forbidden', 'a lap from a file, as a file')
     await refused(api.setMedia(id, { state: 'failed', line: 'x' }), 'forbidden', 'a clip for a lap from a file')
     await api.like(id); await api.save(id); await api.comment(id, 'how?', 12)
-    await agree(api, 'with a lap from a file')
+    await agree(api, 'with a lap from a file', friends)
 
     // Another lap of the same friend; one of another circuit of the same name; one by somebody nobody has named.
     // By its line and clock a lap is one, whatever day it was sent (WEB-229): another lap has a clock of its own.
@@ -2041,8 +2050,8 @@ const suite: Record<string, Run> = {
     // WEB-111: a copy of this reader's alone, public or not, and it ranks nowhere; its driver is muted, reported and blocked as any other.
     const other = (await lapsOf(api)).find((x) => !x.source && x.author.id !== author.id)!, copy = (await api.importPost({ ...another(3), visibility: 'public' })).post
     ok(ids(await every((c) => api.trackLaps(track.id, c), 'trackLaps')).includes(copy.id) && (await api.track(track.id)).laps > 1, 'a lap from a file is not on its track\'s page')
-    for (const [where, l] of Object.entries(await rankedAt(api, copy, author.handle, other.author.handle))) ok(!l.includes(copy.id), `${where} has a lap from a file`)
-    same([copy.honour, await api.regulars(track.id), (await api.track(track.id)).record, (await api.user(author.handle)).stats.records], [undefined, [], null, 0], 'what a lap from a file holds')
+    for (const [where, l] of Object.entries(await rankedAt(api, copy, friends ? author.handle : (await api.me())!.handle, other.author.handle))) ok(!l.includes(copy.id), `${where} has a lap from a file`)
+    same([copy.honour, await api.regulars(track.id), (await api.track(track.id)).record, friends ? (await api.user(author.handle)).stats.records : 0], [undefined, [], null, 0], 'what a lap from a file holds')
     await refused(api.setVisibility(copy.id, 'private'), 'forbidden', 'who sees a lap from a file')
     const reader = target.as?.(other.author.handle)
     if (reader) {
@@ -2050,16 +2059,18 @@ const suite: Record<string, Run> = {
       await refused(reader.user(author.handle), 'not-found', 'the driver of my copy, to another reader')
       ok(!(await agree(reader, 'to another reader')).some((x) => x.source) && !(await reader.search('')).drivers.some((d) => d.user.id === author.id), 'my copy of a lap is in another reader\'s lists')
     }
-    same([(await api.report('driver', author.handle, 'Spam')).who?.id, (await api.report('lap', copy.id, 'Spam')).lap?.id], [author.id, copy.id], 'its driver and the lap, reported')
-    await api.mute(author.handle)
-    ok(!(await lapsOf(api)).some((x) => x.author.id === author.id) && (await api.post(copy.id)).id === copy.id, 'a friend muted')
-    await api.mute(author.handle, false)
-    same((await api.block(author.handle)).stats.laps, 0, 'a friend blocked')
-    await refused(api.post(copy.id), 'not-found', 'a lap of a friend blocked')
-    await refused(api.importPost(another(4)), 'forbidden', 'a lap by somebody blocked')
-    same([ids((await api.hidden()).blocked), (await api.search('anna')).drivers.some((d) => d.user.id === author.id)], [[author.id], false], 'a friend blocked, in the lists')
-    await api.block(author.handle, false)
-    await api.follow(author.handle)
+    if (friends) {
+      same([(await api.report('driver', author.handle, 'Spam')).who?.id, (await api.report('lap', copy.id, 'Spam')).lap?.id], [author.id, copy.id], 'its driver and the lap, reported')
+      await api.mute(author.handle)
+      ok(!(await lapsOf(api)).some((x) => x.author.id === author.id) && (await api.post(copy.id)).id === copy.id, 'a friend muted')
+      await api.mute(author.handle, false)
+      same((await api.block(author.handle)).stats.laps, 0, 'a friend blocked')
+      await refused(api.post(copy.id), 'not-found', 'a lap of a friend blocked')
+      await refused(api.importPost(another(4)), 'forbidden', 'a lap by somebody blocked')
+      same([ids((await api.hidden()).blocked), (await api.search('anna')).drivers.some((d) => d.user.id === author.id)], [[author.id], false], 'a friend blocked, in the lists')
+      await api.block(author.handle, false)
+      await api.follow(author.handle)
+    }
     same([(await api.removeAll()).laps, (await api.post(copy.id)).id], [0, copy.id], 'everything I shared, deleted: a copy is not mine')
     await api.remove(copy.id)
 

@@ -7,7 +7,7 @@ import { peopleOf } from '../dress'
 import { tell } from '../live'
 import { open, seesLap, unblocked, unmuted } from '../see'
 import { and, list, sql, Sql } from '../sql'
-import { standingsIn } from './groups'
+import { countedIn, standingsIn } from './groups'
 import { type NoticeData, noticeOf } from './people/reports'
 import type { SocialPart } from './table'
 
@@ -26,7 +26,7 @@ async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
   const all = rows.map((r) => ({ r, d: JSON.parse(r.data) as Data })), ids = (k: keyof Data): string[] => [...new Set(all.flatMap(({ d }) => (typeof d[k] === 'string' ? d[k] as string : [])))]
   /** Nothing is asked where nothing is named. */
   const some = async <T extends { id: string }>(named: string[], q: (l: Sql) => Sql): Promise<Map<string, T>> => new Map((named.length ? await c.all<T>(q(list(named))) : []).map((x) => [x.id, x]))
-  const [people, laps, comments, analyses, duels, asks, reviews, challenges] = await Promise.all([
+  const [people, laps, comments, analyses, duels, asks, reviews, challenges, passed] = await Promise.all([
     peopleOf(c, all.flatMap(({ r }) => r.who_id ?? [])),
     some<{ id: string; t: string; k: string; s: number; level: number | null; caption: string }>([...ids('lap'), ...ids('by')], (l) => sql`SELECT l.id, t.name AS t, l.vehicle_class AS k, l.lap_time_s AS s, l.level_s AS level, l.caption FROM laps l JOIN tracks t ON t.id = l.track_id WHERE l.id IN ${l} AND ${seesLap(c)}`),
     some<{ id: string; text: string }>(ids('comment'), (l) => sql`SELECT id, text FROM comments WHERE id IN ${l} AND gone_at IS NULL AND hidden_at IS NULL`),
@@ -36,6 +36,7 @@ async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
     some<{ id: string; ask: string }>(ids('ask'), (l) => sql`SELECT x.id, x.ask FROM review_asks x JOIN laps l ON l.id = x.lap_id WHERE x.id IN ${l} AND ${seesLap(c)}`),
     some<{ id: string; summary: string }>(ids('review'), (l) => sql`SELECT id, summary FROM reviews WHERE id IN ${l} AND gone_at IS NULL`),
     ids('challenge').length ? standingsIn(c, ids('challenge')) : new Map<string, never>(),
+    countedIn(c, all.flatMap(({ r, d }) => (r.kind === 'passed' && d.challenge && d.by ? [[d.challenge, d.by] as const] : []))),
   ])
   const lap = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, trackName: l.t, vehicleClass: l.k as VehicleClass, lapTimeS: l.s } }
   const by = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, lapTimeS: l.s } }
@@ -57,8 +58,8 @@ async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
       case 'duel': { const text = d.text ?? (duel?.answered ? 'answered' : undefined); return duel ? { open: { kind: 'duel', id: duel.id }, ...(text ? { text } : {}) } : null }
       case 'duel-turn': return duel && theirs ? { open: { kind: 'duel', id: duel.id }, by: theirs } : null
       case 'duel-ended': return duel && d.text ? { open: { kind: 'duel', id: duel.id }, text: d.text } : null
-      case 'ending': case 'ended': return ch ? { challenge: { id: d.challenge!, title: ch.title }, rank: ch.rank, of: ch.of } : null
-      case 'passed': return ch && mine && theirs ? { challenge: { id: d.challenge!, title: ch.title }, lap: mine, by: theirs, ...level(d) } : null
+      case 'ending': case 'ended': return ch ? { challenge: { id: d.challenge!, title: ch.title }, lap: ch.lap, rank: ch.rank, of: ch.of } : null
+      case 'passed': return ch && mine && theirs && passed.has(`${d.challenge} ${theirs.id}`) ? { challenge: { id: d.challenge!, title: ch.title }, lap: mine, by: theirs, ...level(d) } : null
       case 'notice': return { text: noticeOf(d as unknown as NoticeData) }
       default: return null
     }

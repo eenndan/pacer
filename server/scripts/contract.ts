@@ -15,7 +15,8 @@ Date.now = () => real() + ahead
 const readOnly = (env: Env): Env => ({ ...env, DB: new Proxy(env.DB, { get: (db, k) => (k === 'prepare' ? (q: string) => { if (/^\s*(INSERT|UPDATE|DELETE)/i.test(q) && !/INTO limits/.test(q)) throw new Error('no writes'); return db.prepare(q) } : (db[k as keyof D1Database] as (...a: unknown[]) => unknown).bind(db)) }) })
 
 async function test(env: Env, exec: ExecutionContext, hook: string, a: { ms: number; id: string; text: string }): Promise<unknown> {
-  if (hook === 'later') ahead += a.ms
+  // Time that passes takes the clean-up with it, which tells what fell due meanwhile.
+  if (hook === 'later') { ahead += a.ms; await clean(env, exec) }
   if (hook === 'break') off = true
   // Its telemetry is a file here, of which the suite says nothing while the lap is there.
   if (hook === 'files') return (await env.DB.prepare("SELECT key FROM blobs WHERE used_by = ?1 AND (type <> 'application/json' OR NOT EXISTS (SELECT 1 FROM laps WHERE id = ?2))").bind(`lap:${a.id}`, a.id).all<{ key: string }>()).results.map((r) => r.key)

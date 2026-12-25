@@ -256,6 +256,8 @@ const server = (): Target => {
     await (begun ??= local().then(again))
     // The page would begin anew here (online/api.ts `clean`), and the case with it.
     if (name === 'signOut') { await askServer('social/signOut'); return }
+    // The page's own puts a video on its way and answers before it is there (online/send.ts): what the server says to it is asked here.
+    if (name === 'setMedia') return askServer('social/setMedia', args)
     if (name === 'signIn' && !(await online.me())) await local()
     const v = await (online[name] as Any)(...args)
     if (name === 'signIn' || name === 'updateMe') handle_ = (v as { handle: string }).handle
