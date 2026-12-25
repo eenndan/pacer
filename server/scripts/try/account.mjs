@@ -32,7 +32,7 @@ const eves = await Promise.all([1, 2, 3].map(async () => { const w = await as();
 ok('a code works once, for three at once too', eves.reduce((a, b) => a + b) === 1)
 ok('hostile arguments', (await Promise.all([['more/account/sendCode', 'a@b.cc\r\nBcc: x@y.zz'], ['more/account/sendCode', { a: 1 }], ['more/account/sendCode', to, 'staff'], ['more/account/enterCode', to, ['1']], ['more/account/enterPasskey', { id: '../x' }], ['more/account/enterPasskey', null]].map(([p, ...a]) => eve.fails('invalid', p, ...a)))).every(Boolean))
 const flood = mail('flood'), sent = []
-for (let i = 0; i < 8; i++) sent.push(!(await eve.raw('more/account/sendCode', flood)).error)
+for (let i = 0; i < 8; i++) sent.push(!(await eve.once('more/account/sendCode', flood)).error)
 ok('an address gets only so many mails', sent.filter(Boolean).length <= 6 && !sent.at(-1))
 
 const bob = await as(`account_b${salt}`)
