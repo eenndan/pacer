@@ -34,7 +34,7 @@ const EMPTY = { id: '' }
 const why = () => import('./Why')
 const drive = () => import('./DriveStage')
 const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)')
-export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide'; /** To the corners, from the line on the one that is shown. */ onCorners?: () => void }) {
+export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide'; /** All of them at once from the start, where there are more than two. */ all?: boolean; /** To the corners, from the line on the one that is shown. */ onCorners?: () => void }) {
   const { st } = props, pair = useStudio(st, (s) => s.pair), answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), chosen = useStudio(st, (s) => s.part)
   const [stretch, lock, rate, loop] = [useStudio(st, (s) => s.stretch), useStudio(st, (s) => s.sync), useStudio(st, (s) => s.rate), useStudio(st, (s) => s.loop)]
   const view = useStudio(st, (s) => s.view) ?? (phone.matches ? 'pip' : undefined)
@@ -61,6 +61,8 @@ export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide'; /**
   // All the laps on the stage, where there are more than the two.
   const others = slots.map((_, i) => i).filter((i) => !pair.includes(i) && slots[i]!.tele), [all, showAll] = useState(false), [grid, load] = useState<typeof import('./Grid') | null>(null), many = !talk && !alone && others.length > 0 && !!b?.film
   const turn = () => { showAll(!all); st.set({ sync: 'place', race: false }); if (!grid) import('./Grid').then((m) => load(m), console.error) }
+  const first = useRef(props.all)
+  useEffect(() => { if (first.current && many && !all) { first.current = false; turn() } }, [many])
   const hold = useRef((_: boolean) => {}), held = useRef((on: boolean) => hold.current(on)).current
   if (!a) return null
   const part = answer && chosen !== null ? answer.parts[chosen] ?? null : null

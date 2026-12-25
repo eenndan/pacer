@@ -57,6 +57,7 @@ export function openMore(): void {
       <Theme />
       <div class="nav-more">
         <SheetRow icon={<Icon name="folder-open" />} title="My recordings" href="#/library" />
+        <SheetRow icon={<Icon name="flag-checkered" />} title="Days" href="#/days" />
         <SheetRow icon={<Icon name="users" />} title="Friends' laps" href="#/friends" />
         <SheetRow icon={<Icon name="bookmark-simple" />} title="Saved" href="#/me?saved" />
         <SheetRow icon={<Icon name="chart-line" />} title="Progress" href="#/me?progress" />
