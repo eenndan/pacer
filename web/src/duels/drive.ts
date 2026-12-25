@@ -41,6 +41,6 @@ export async function driveFor(k: KeptDuel, rival: string, n: number): Promise<L
   // The first is a warm-up more often than not; the one halfway is meant.
   const lapTimeS = Math.round(base.lapTimeS * (n ? 0.991 + 0.008 * d() : 0.997 + 0.012 * d()) * 1000) / 1000, lap = again(await api.telemetry(base.id), lapTimeS, d)
   if (!lap) return null
-  const key = `${k.id}-lap${n}`, as = new LocalApi(0, undefined, them.handle)
+  const key = `${k.id}-lap${n}`, as = new LocalApi(0, undefined, them.handle, false)
   return as.share({ key: key.length < 8 ? `${key}-duel` : key, track: { id: k.trackId }, lapTimeS, ...lap, vehicleClass: k.vehicleClass, conditions: base.conditions, caption: n ? 'One more for the duel.' : 'Out for the duel.', visibility: 'public' })
 }
