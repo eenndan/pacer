@@ -1,7 +1,7 @@
 // The column at the right (WEB-214): the driver, and what can be done with the lap.
 import type { ComponentChildren } from 'preact'
 import { useRef, useState } from 'preact/hooks'
-import { openSend } from '../community/actions'
+import { openSend } from '../community/send'
 import type { Attach } from '../community/types'
 import { compareHref } from '../compare/href'
 import { Avatar } from '../kit/Avatar'

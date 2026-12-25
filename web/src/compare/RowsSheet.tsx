@@ -1,15 +1,10 @@
-// Which rows the charts have, and in what order (WEB-253). Every move is a button: no dragging is asked of anybody.
+// Which rows the charts have, and in what order (WEB-253). Every move is a button: no dragging is asked of anybody. Behind a press (Rows.tsx).
 import { Icon } from '../kit/Icon'
 import { Segmented } from '../kit/controls'
 import { openSheet } from '../kit/Sheet'
-import { ALL, type Studio, useStudio } from './store'
-import type { Axis, Channel } from './types'
-
-export const LABEL: Record<Channel, string> = { delta: 'Gap', speed: 'Speed', diff: 'Speed difference', across: 'Across g', along: 'Along g', pedals: 'Brake and coast' }
-/** On a chip: the beginning of its name. */
-export const SHORT: Partial<Record<Channel, string>> = { diff: 'Speed diff', pedals: 'Brake' }
-export const AXES: readonly { value: Axis; label: string }[] = [{ value: 'm', label: 'Distance' }, { value: 's', label: 'Time' }]
-export const rowsFor = (slots: number): readonly Channel[] => ALL.filter((ch) => slots > 1 || (ch !== 'delta' && ch !== 'diff'))
+import { AXES, LABEL, rowsFor } from './Rows'
+import { type Studio, useStudio } from './store'
+import type { Channel } from './types'
 
 function List({ st }: { st: Studio }) {
   const channels = useStudio(st, (s) => s.channels), axis = useStudio(st, (s) => s.axis), slots = useStudio(st, (s) => s.slots), can = rowsFor(slots.length), shown = channels.filter((c) => can.includes(c))

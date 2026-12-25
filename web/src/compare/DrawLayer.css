@@ -11,3 +11,4 @@
 .cmp-inks [aria-pressed=true] i { outline: 2px solid var(--c-fg); outline-offset: 3px; }
 .cmp input.cmp-say { flex: 1; min-width: 0; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--c-2); color: var(--c-fg); font-size: 16px; }
 @keyframes cmp-in { from { opacity: 0; } }
+.cmp[data-phone] .cmp-draw { padding-inline: 12px; } .cmp[data-phone] .cmp-draw .cmp-row { flex-wrap: wrap; } .cmp[data-phone] .cmp-draw .cmp-seg button { padding: 0 9px; min-width: 38px; }

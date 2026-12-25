@@ -1,6 +1,6 @@
 // One duel (WEB-221): the two of them, who leads and for how long still, corner by corner, both laps racing, the talk; at the end who won and why.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { openSend } from '../community/actions'
+import { openSend } from '../community/send'
 import { answerDuel, dropDuel, duel, duelLaps, duels, duelTalk, recordOf, sayInDuel } from '../community/api/duels'
 import type { Duel } from '../community/types'
 import { useLive } from '../community/use'

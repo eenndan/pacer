@@ -2,7 +2,7 @@
 // with: every press on it, on the charts and on the lists is written down on the sound's clock (clock.ts). Nothing of the screen is recorded.
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { attachOf, post } from '../compare/Tray'
+import { attachOf, post } from '../compare/attachOf'
 import { composeHref } from '../analyses/compose'
 import { mayGo } from '../friends/names'
 import type { Slot, Studio } from '../compare/store'
@@ -10,14 +10,16 @@ import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { to } from '../social/routes'
-import { lineOf } from '../social/ui'
+import { Later, lineOf } from '../social/ui'
 import { TALK_MAX_MS, Tape, WORDS_MAX, clockOf, type Moment, type Talk } from './clock'
 import { NoRoom, mute, putDraft } from './keep'
-import Listen from './Listen'
+import { soon } from '../kit/soon'
 import { aimOf, lookNow, pencil, take, type Aim, type Hands } from './live'
 import { Mic, NoMic, canRecord } from './mic'
 import { givenOf, goWay, idsOf, shared, waysOf, type Made, type Way } from './Where'
 import './talk.css'
+
+const player = soon(() => import('./Listen'))
 
 type Phase = 'ask' | 'opening' | 'count' | 'on' | 'ending' | 'done'
 const FEW_MS = 1000
@@ -111,7 +113,7 @@ function Bar(props: { st: Studio; close: () => void }) {
     look()
   }
   useEffect(() => { if (back) { const m = back; back = null; keep(m); be('done') } }, [])
-  const listen = () => { if (st.s.playing) st.toggle(); void openSheet({ title: 'Your talk', kind: 'wide', class: 'tk-sheet' }, () => <Listen {...idsOf(made!)} talk={made!.talk} sound={async () => made!.sound ?? null} given={givenOf(made!)} />) }
+  const listen = () => { if (st.s.playing) st.toggle(); void openSheet({ title: 'Your talk', kind: 'wide', class: 'tk-sheet' }, () => <Later load={player} with={{ ...idsOf(made!), talk: made!.talk, sound: async () => made!.sound ?? null, given: givenOf(made!) }} hold={<div class="tk-wait" role="status" aria-label="Loading the laps" />} />) }
   const use = async (from: HTMLElement, way: Way | null, what = made!) => {
     if (busy) return
     last.current = way
@@ -168,7 +170,7 @@ function Bar(props: { st: Studio; close: () => void }) {
           <>
             <div class="tk-what"><h2 class="k-head">Your talk, {clockOf(made.talk.ms)}</h2>{full ? <p role="alert">This browser has no room for the sound. Free some space and try again, or go on without it.</p> : heard ? <p role="alert">{heard}</p> : null}</div>
             <div class="tk-do">
-              <button type="button" class="k-btn" onClick={listen}><Icon name="play" size={18} fill />{made.sound ? 'Listen' : 'Watch'}</button>
+              <button type="button" class="k-btn" {...player.near} onClick={listen}><Icon name="play" size={18} fill />{made.sound ? 'Listen' : 'Watch'}</button>
               {full ? <button type="button" class="k-btn" disabled={busy} onClick={(e) => { const { sound: _, ...m } = made, quiet = { ...m, talk: mute(m.talk) }; keep(quiet); void use(e.currentTarget, last.current, quiet) }}>Without sound</button>
                 : <button type="button" class="k-btn" disabled={busy} onClick={() => void start(!!made.sound)}><Icon name="arrow-counter-clockwise" size={18} />Redo</button>}
               {full || aim ? <button ref={first} type="button" class="k-btn primary" disabled={busy} onClick={(e) => void use(e.currentTarget, last.current)}>{full ? 'Try again' : <><Icon name="check" size={18} />{aim!.to === 'thread' ? 'To the message' : 'To the review'}</>}</button> : null}
