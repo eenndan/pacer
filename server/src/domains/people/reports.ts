@@ -9,6 +9,8 @@ import { say, unsay } from '../../news'
 import { unblocked } from '../../see'
 import { list, sql, Sql } from '../../sql'
 import type { SocialPart, Table } from '../table'
+import { atOf, type OwnRow } from '../laps/own'
+import { firsts, told } from '../laps/told'
 import { commentAt, recountComments, text } from './comments'
 import { someone } from './ties'
 
@@ -75,7 +77,8 @@ async function hide(c: Ctx, kind: unknown, id: unknown, on: boolean, reason?: st
   if (!it) throw lost(THING[k])
   if (!!it.hidden_at === on) return
   const key = `notice:${k}:${of}`, data: NoticeData = { hid: k, id: of, ...(on ? reason ? { reason } : {} : { back: true }) }
-  await c.batch([sql`UPDATE ${new Sql(table, [])} SET hidden_at = ${on ? c.now : null} WHERE id = ${of}`,
+  const lap = k === 'lap' ? await c.one<OwnRow>(sql`SELECT * FROM laps WHERE id = ${of} AND kept_by IS NULL`) : null
+  await c.batch([sql`UPDATE ${new Sql(table, [])} SET hidden_at = ${on ? c.now : null} WHERE id = ${of}`, ...(lap ? told(c, atOf(lap)) : []),
     ...(k === 'comment' ? [recountComments(sql`id = (SELECT lap_id FROM comments WHERE id = ${of})`), ...(on ? [sql`DELETE FROM news WHERE key IN (SELECT 'comment:' || id FROM comments WHERE id = ${of} OR reply_to = ${of})`] : [])] : []),
     unsay(key), ...(it.by ? [say(c, { to: it.by, who: it.by, kind: 'notice', key, data: { ...data } })] : [])])
   const near = it.by ? (await c.all<{ by_id: string }>(sql`SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${it.by} LIMIT 190`)).map((r) => r.by_id) : []
@@ -96,10 +99,12 @@ async function ban(c: Ctx, id: string, on: boolean): Promise<void> {
   const liked = on ? await c.all<{ what: string; of_id: string }>(sql`SELECT what, of_id FROM marks WHERE what IN ('lap-like', 'comment-like', 'analysis-like') AND by_id = ${id}`) : [], of = (what: string) => list(liked.filter((m) => m.what === what).map((m) => m.of_id))
   const on_ = await c.all<{ lap_id: string }>(sql`SELECT DISTINCT lap_id FROM comments WHERE author_id = ${id}`), laps = on ? await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} AND visibility <> 'private' AND kept_by IS NULL ORDER BY created_at DESC LIMIT 1000`) : []
   const near = await c.all<{ by_id: string }>(sql`SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${id} LIMIT 200`)
+  const boards = await firsts(c, id)
   await c.batch([sql`UPDATE users SET banned_at = ${on ? c.now : null} WHERE id = ${id}`, ...made, recountComments(sql`id IN ${list(on_.map((l) => l.lap_id))}`), ...(on ? [
     sql`DELETE FROM sessions WHERE user_id = ${id}`, sql`DELETE FROM news WHERE who_id = ${id} AND user_id <> ${id}`, sql`DELETE FROM ties WHERE kind IN ('follow', 'rival') AND by_id = ${id}`, sql`DELETE FROM reactions WHERE by_id = ${id}`,
     sql`DELETE FROM marks WHERE by_id = ${id} AND what IN ('lap-like', 'comment-like', 'analysis-like')`,
-    ...([['laps', 'lap-like'], ['comments', 'comment-like'], ['analyses', 'analysis-like']] as const).map(([table, what]) => sql`UPDATE ${new Sql(table, [])} SET likes = (SELECT COUNT(*) FROM marks WHERE what = ${what} AND of_id = ${new Sql(table, [])}.id) WHERE id IN ${of(what)}`)] : [])])
+    ...([['laps', 'lap-like'], ['comments', 'comment-like'], ['analyses', 'analysis-like']] as const).map(([table, what]) => sql`UPDATE ${new Sql(table, [])} SET likes = (SELECT COUNT(*) FROM marks WHERE what = ${what} AND of_id = ${new Sql(table, [])}.id) WHERE id IN ${of(what)}`)] : []),
+    ...boards.flatMap((b) => told(c, b))])
   if (on) { c.later(c.env.LIVE.get(c.env.LIVE.idFromName(id)).end()); tell(c, near.map((n) => n.by_id), { names: ['activity', 'stories', 'messages'], gone: { all: laps.map((l) => l.id) } }) }
 }
 

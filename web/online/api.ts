@@ -1,7 +1,7 @@
 // Stands in for src/social/api.ts in the online build: `SocialApi` asked of the server.
 import { SocialError, type LapFiles, type SharedLap, type SocialApi } from '../src/social/contracts'
 import { tellGone } from '../src/social/gone'
-import { again, listen } from './live'
+import { listen } from './live'
 import { ask } from './wire'
 
 /** After these another person reads, or the same one sees less: what the pages keep is asked for again. */
@@ -22,8 +22,14 @@ export const api = new Proxy({} as SocialApi, {
     const v = await ask(`social/${name}`, args)
     if (name === 'remove') tellGone((lap) => lap.id === args[0], true)
     else if (ANEW.test(name)) tellGone((_lap, from) => !!from, true)
-    if (name === 'signOut') again()   // the line was that person's
+    if (name === 'signOut') return clean('#/me')
     return v
   } : undefined),
 })
+/** Nobody is signed in any more: the page begins anew, so that nothing it held of that person is left in it. It never answers. */
+export function clean(hash: string): Promise<never> {
+  location.hash = hash
+  location.reload()
+  return new Promise(() => {})
+}
 listen()

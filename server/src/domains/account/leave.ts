@@ -3,7 +3,9 @@ import type { User } from '../../../../web/src/social/contracts'
 import { need, no, type Ctx } from '../../ctx'
 import { limit } from '../../limit'
 import { tell } from '../../live'
-import { sql, Sql } from '../../sql'
+import { list, sql, Sql } from '../../sql'
+import { without } from '../laps/remove'
+import { firsts, told } from '../laps/told'
 import { recountComments } from '../people/comments'
 
 /** The columns that hold JSON; what a person typed stays the text it is. */
@@ -69,7 +71,7 @@ export async function takeOut(c: Ctx): Promise<Response> {
     for (let last = '', some = false; ;) {
       const l = await c.one<Record<string, unknown> & { id: string }>(sql`SELECT l.*, d.trace, d.clip_t, d.corners FROM laps l LEFT JOIN lap_data d ON d.lap_id = l.id WHERE l.id > ${last} AND l.id IN (SELECT id FROM laps WHERE author_id = ${me} UNION SELECT id FROM laps WHERE kept_by = ${me}) ORDER BY l.id LIMIT 1`)
       if (!l) break
-      const whole = await (await c.env.MEDIA.get(typeof l.tele_key === 'string' ? l.tele_key : telemetryKey(l.id)))?.text().then((s) => JSON.parse(s) as unknown).catch(() => null)
+      const whole = typeof l.tele_key !== 'string' ? null : await (await c.env.MEDIA.get(l.tele_key))?.text().then((s) => JSON.parse(s) as unknown).catch(() => null)
       yield (some ? ',' : '') + JSON.stringify({ ...row(l), ...(whole ? { telemetry: whole } : {}) })
       last = l.id
       some = true
@@ -84,7 +86,6 @@ export async function takeOut(c: Ctx): Promise<Response> {
   })
   return new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
 }
-const telemetryKey = (lap: string): string => `laps/${lap}/telemetry.json`
 
 /** Who stands in a report about somebody who has left. */
 const NOBODY: User = { id: 'gone', handle: 'gone', name: 'A closed account', avatarSeed: 0, homeTrackId: null, bio: '' }
@@ -93,9 +94,9 @@ const NOBODY: User = { id: 'gone', handle: 'gone', name: 'A closed account', ava
 export async function close(c: Ctx, typed: unknown): Promise<void> {
   const me = need(c), id = me.id
   if (typeof typed !== 'string' || typed.trim().replace(/^@/, '').toLowerCase() !== me.user.handle) throw no(`Type @${me.user.handle} to close the account.`)
-  const gone = (await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} AND kept_by IS NULL ORDER BY created_at DESC LIMIT 500`)).map((r) => r.id)
+  const own = (await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} OR kept_by = ${id} ORDER BY created_at DESC`)).map((r) => r.id), boards = await firsts(c, id)
   const near = (await c.all<{ id: string }>(sql`SELECT by_id AS id FROM ties WHERE kind = 'follow' AND to_id = ${id} UNION SELECT p.user_id FROM thread_people p WHERE p.thread_id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) LIMIT 200`)).map((r) => r.id).filter((x) => x !== id)
-  const laps = sql`(SELECT id FROM laps WHERE author_id = ${id} UNION SELECT id FROM laps WHERE kept_by = ${id})`, comments = sql`(SELECT id FROM comments WHERE author_id = ${id})`, analyses = sql`(SELECT id FROM analyses WHERE author_id = ${id})`
+  const laps = list(own), comments = sql`(SELECT id FROM comments WHERE author_id = ${id})`, analyses = sql`(SELECT id FROM analyses WHERE author_id = ${id})`
   const marked = (what: string): Sql => sql`(SELECT of_id FROM marks WHERE what = ${what} AND by_id = ${id})`
   await c.batch([
     // What others see counted, as it will be without this person. An answer goes with the comment it answers.
@@ -104,26 +105,26 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
     sql`UPDATE comments SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'comment-like' AND of_id = comments.id AND by_id <> ${id}) WHERE id IN ${marked('comment-like')}`,
     sql`UPDATE analyses SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'analysis-like' AND of_id = analyses.id AND by_id <> ${id}) WHERE id IN ${marked('analysis-like')}`,
     sql`UPDATE analyses SET comments = (SELECT COUNT(*) FROM analysis_comments k WHERE k.analysis_id = analyses.id AND k.author_id <> ${id}) WHERE id IN (SELECT analysis_id FROM analysis_comments WHERE author_id = ${id})`,
-sql`UPDATE comments SET gone_at = ${c.now} WHERE author_id = ${id} AND gone_at IS NULL`,
+    sql`UPDATE comments SET gone_at = ${c.now} WHERE author_id = ${id} AND gone_at IS NULL`,
     recountComments(sql`id IN (SELECT lap_id FROM comments WHERE author_id = ${id})`),
-    // Files: the clean-up takes the bytes; a lap's telemetry has no row of its own.
-    sql`INSERT INTO blobs (key, user_id, size, type, at) SELECT 'laps/' || id || '/telemetry.json', ${id}, 0, 'application/json', 0 FROM laps WHERE id IN ${laps} ON CONFLICT (key) DO NOTHING`,
-    sql`UPDATE blobs SET used_by = NULL, at = 0 WHERE user_id = ${id}`,
-    // What names these things without the database knowing.
-    sql`DELETE FROM marks WHERE (what IN ('lap-like', 'lap-save') AND of_id IN ${laps}) OR (what = 'comment-like' AND of_id IN ${comments}) OR (what = 'analysis-like' AND of_id IN ${analyses})`,
-    sql`DELETE FROM reactions WHERE of_id IN (SELECT 'comment:' || id FROM comments WHERE author_id = ${id} UNION ALL SELECT 'message:' || id FROM messages WHERE by_id = ${id} UNION ALL SELECT 'story:' || id FROM stories WHERE by_id = ${id})`,
-    sql`DELETE FROM reactions WHERE of_id IN (SELECT r.of_id FROM laps l JOIN reactions r ON r.of_id > 'place:' || l.id || ':' AND r.of_id < 'place:' || l.id || ';' WHERE l.author_id = ${id})`,
-    sql`UPDATE goals SET lap_id = NULL WHERE lap_id IN ${laps}`,
-    sql`UPDATE review_asks SET vs_id = NULL WHERE vs_id IN ${laps}`,
-    sql`DELETE FROM lap_keys WHERE user_id = ${id}`,
-    sql`DELETE FROM threads WHERE id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) AND NOT EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = threads.id AND p.user_id <> ${id})`,
     // Reports by this person lose their name with the row (SET NULL); one about them is settled, and keeps nothing of what they wrote.
     sql`UPDATE reports SET was = ${JSON.stringify({ who: NOBODY })}, done_at = COALESCE(done_at, ${c.now}), outcome = COALESCE(outcome, 'gone') WHERE about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN (SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id})`,
     sql`UPDATE reports SET was = json_set(was, '$.who', json(${JSON.stringify(NOBODY)})) WHERE (kind = 'club' AND about_id IN (SELECT id FROM clubs WHERE made_by = ${id})) OR (kind = 'challenge' AND about_id IN (SELECT id FROM challenges WHERE made_by = ${id}))`,
+    // The laps, with all that hangs on them; then what others were told of them.
+    ...without(own),
+    sql`DELETE FROM news WHERE who_id = ${id}`,
+    ...boards.flatMap((b) => told(c, b)),
+    // Files: the clean-up takes the bytes.
+    sql`UPDATE blobs SET used_by = NULL, at = 0 WHERE user_id = ${id}`,
+    // What names these things without the database knowing.
+    sql`DELETE FROM marks WHERE (what = 'comment-like' AND of_id IN ${comments}) OR (what = 'analysis-like' AND of_id IN ${analyses})`,
+    sql`DELETE FROM reactions WHERE of_id IN (SELECT 'comment:' || id FROM comments WHERE author_id = ${id} UNION ALL SELECT 'message:' || id FROM messages WHERE by_id = ${id} UNION ALL SELECT 'story:' || id FROM stories WHERE by_id = ${id})`,
+    sql`DELETE FROM lap_keys WHERE user_id = ${id}`,
+    sql`DELETE FROM threads WHERE id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) AND NOT EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = threads.id AND p.user_id <> ${id})`,
     sql`DELETE FROM codes WHERE email = (SELECT email FROM users WHERE id = ${id})`,
     sql`DELETE FROM outbox WHERE to_email = (SELECT email FROM users WHERE id = ${id})`,
     sql`DELETE FROM users WHERE id = ${id}`,
   ])
-  tell(c, near, { names: ['messages', 'stories', 'activity', 'duels', 'reviews', 'analyses'], ...(gone.length ? { gone: { all: gone } } : {}) })
+  tell(c, near, { names: ['messages', 'stories', 'activity', 'duels', 'reviews', 'analyses'], ...(own.length ? { gone: { all: own.slice(0, 2000) } } : {}) })
   c.later(c.env.LIVE.get(c.env.LIVE.idFromName(id)).end())
 }

@@ -1,5 +1,5 @@
 // Stands in for src/social/Privacy.tsx in the online build: the account, above who sees what.
-import { useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { Skeleton } from '../src/kit/controls'
 import { Icon } from '../src/kit/Icon'
 import { openSheet } from '../src/kit/Sheet'
@@ -9,7 +9,8 @@ import Own from '../src/social/Privacy'
 import type { User } from '../src/social/contracts'
 import { Group, Line } from '../src/social/settingsParts'
 import { Failed, lineOf, useAsync } from '../src/social/ui'
-import { KeyLine, addPasskey, anew, canPasskey, close as closeIt, endSession, passkeys, removePasskey, sessions, state, takeOut } from './account'
+import { KeyLine, addPasskey, canPasskey, close as closeIt, endSession, passkeys, removePasskey, sessions, state, takeOut } from './account'
+import { clean } from './api'
 import { changeEmail, prove } from './signin'
 
 export default function Privacy(props: { onGone: () => void }) {
@@ -56,18 +57,20 @@ function Account() {
 }
 
 function Close(props: { me: User; shut: () => void }) {
-  const [typed, write] = useState(''), [busy, set] = useState(false), [error, say] = useState<string | null>(null), { handle } = props.me
+  const [typed, write] = useState(''), [busy, set] = useState(false), [error, say] = useState<string | null>(null), [closed, over] = useState(false), { handle } = props.me
+  const gone = useRef(false)
+  gone.current = closed
+  // However the sheet is left then, the page begins anew.
+  useEffect(() => () => { if (gone.current) void clean('#/') }, [])
   const go = async (e: Event) => {
     e.preventDefault()
     set(true)
     try {
       await closeIt(typed)
-      props.shut()
-      anew()
-      location.hash = '#/'
-      toast('Your account is closed')
+      over(true)
     } catch (err) { say(lineOf(err)); set(false) }
   }
+  if (closed) return <div class="si"><h3>Your account is closed</h3><p class="k-meta">Everything you shared is gone.</p><button type="button" class="k-btn primary big wide" onClick={props.shut}>Done</button></div>
   return (
     <form class="si si-end" onSubmit={(e) => void go(e)}>
       <p>Your laps, videos, comments, messages and stories go at once, for everybody. Nobody can bring them back.</p>
