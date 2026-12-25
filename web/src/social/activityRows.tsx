@@ -69,6 +69,7 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   friend: { icon: 'file-arrow-up', tone: 'race', shelf: 'race', act: (i) => (i.waits ? { label: i.text === 'answered' ? 'See it' : i.text ? 'Compare' : 'Answer', href: opened(i), strong: true } : { label: 'Compare', href: opened(i) }),
     text: ({ items: [i] }) => { const d = i!.wasS === undefined ? 0 : i!.by!.lapTimeS - i!.wasS, at = <>{T(i!.by!.lapTimeS)} at {i!.trackName}</>; return i!.text === 'answered' ? <>answered your lap: {at}</> : i!.text ? <>is back: {at}, {isLevel(d, i!.levelS) ? 'level with' : <><b class="tnum">{Math.abs(d).toFixed(2)} s</b> {d < 0 ? 'quicker than' : 'slower than'}</>} their last lap</> : <>sent you a lap: {at}</> } },
   badge: { icon: 'medal', tone: 'win', shelf: 'race', own: true, text: ({ items: [i] }) => <>earned a badge: {i!.text}</> },
+  ...(import.meta.env.VITE_ONLINE ? { notice: { icon: 'info', tone: 'plain', shelf: 'who', own: true, text: ({ items: [i] }) => <>have a note: {i!.text}</> } satisfies Look } : {}),
 }
 export const hrefFor = (r: Row): string => { const i = r.items[0]!, h = LOOKS[r.kind]!.href; return (h ? h(i) : opened(i)) ?? to.user(i.who.handle) }
 
