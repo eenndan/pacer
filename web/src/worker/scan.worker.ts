@@ -205,6 +205,8 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
     ;({ session, analysis: { late } } = analyzeDetailed(raw, await core, meta, { deferG: true, tracks: await tracks }))
   } catch (err) {
     if (log && err instanceof AnalysisError) throw log.refusal(first.name, err.code === 'never-moved' ? 'the kart never moves in it' : 'it has no position that can be used')
+    // SRV-41: a camera without GPS, and another logger's file beside it: the laps are in that one, and this is their film (app/filmBeside.tsx).
+    if (err instanceof AnalysisError) for (const r of recs) if (logged(r) && !failed.has(r) && await isLog(r)) throw new UnreadError(rec.chapters.map((c) => [c, 'no_telemetry']))
     // Nothing to time, but the picture is there: the video-only view (only when there is video).
     const plays = raw.video.length > 0 && raw.chapterDurationS.some((d) => d > 0)
     if (!(err instanceof AnalysisError) || !(err.code === 'no-gps' || err.code === 'never-moved') || !plays)

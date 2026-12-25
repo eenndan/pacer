@@ -10,7 +10,8 @@ import { subject } from '../app/pass'
 import { pickedRef, store, useStore } from '../app/store'
 import { chaptersOf } from './chapters'
 import { expectPair, pairExport, passPair, type Pair } from './compareOptions'
-import { costOf, footageS, roomLine, roomNow } from './estimate'
+import { covers, filmless } from '../analysis/beside'
+import { costOf, filmFrom, footageS, roomLine, roomNow } from './estimate'
 import { noGhost } from './extras'
 import { startExport } from './index'
 import { cancelJob, clearJob, failed, left, startJob, useJob } from './job'
@@ -48,9 +49,9 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
   const dlg = useRef<HTMLDialogElement>(null), canvas = useRef<HTMLCanvasElement>(null), view = useRef<Preview | null>(null), tiles = useRef<(HTMLCanvasElement | null)[]>([])
   const demo = useStore((x) => !!x.demo), video = useStore((x) => x.video), ref = useStore((x) => x.reference) ?? null
   const other = useStore((x) => (x.cross && x.reference?.pair) || null), refN = useStore(pickedRef)
-  const laps = useMemo(() => s.laps.filter((l) => l.valid), [s]), best = laps.find((l) => l.n === s.summary.fastestN) ?? laps[0]!
+  const laps = useMemo(() => { const all = s.laps.filter((l) => l.valid), has = filmless(s) ? all : all.filter((l) => covers(s, l)); return has.length ? has : all }, [s, s.raw]), best = laps.find((l) => l.n === s.summary.fastestN) ?? laps[0]!
   const now = useMemo(() => open.pass ?? subject(), [])
-  const [c, setC] = useState<Choices>(() => ({ ...kept(), ...(open.what ? { what: open.what } : now && passOf(s, now) ? { what: 'pass' as const } : refN !== null || other ? { what: 'compare' as const } : {}), ...(s.raw.logger ? { what: 'data' as const } : {}) }))
+  const [c, setC] = useState<Choices>(() => ({ ...kept(), ...(open.what ? { what: open.what } : now && passOf(s, now) ? { what: 'pass' as const } : refN !== null || other ? { what: 'compare' as const } : {}), ...(filmless(s) ? { what: 'data' as const } : {}) }))
   const [lapN, setLapN] = useState(() => { const n = open.lap ?? now?.lapN ?? store.get().selectedLapN; return laps.some((l) => l.n === n) ? n! : best.n })
   const keys = useMemo(() => [...(s.corners?.list.map((k) => k.n) ?? []), ...(s.stats?.sectorGuides?.d.length ? Array.from({ length: s.stats.sectorGuides.d.length + 1 }, (_, i) => -i - 1) : [])], [s])
   const [key, setKey] = useState(() => now?.key ?? keys[0] ?? 0)
@@ -65,7 +66,7 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
   const [room, setRoom] = useState<number | null>(window.showSaveFilePicker ? null : Infinity)
   const job = useJob()
 
-  const set = (p: Partial<Choices>): void => { clearJob(); setSaid(''); setC((x) => { const n = { ...x, ...p }; if (!s.raw.logger) keep(n); return n }) }
+  const set = (p: Partial<Choices>): void => { clearJob(); setSaid(''); setC((x) => { const n = { ...x, ...p }; if (!filmless(s)) keep(n); return n }) }
   const pick = (f: () => void): void => { clearJob(); setSaid(''); f() }
 
   useEffect(() => {
@@ -95,7 +96,7 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
   useEffect(() => {
     if (!looks || (c.what === 'pass' && !pass)) return
     const t = telemetryOf(s, what, { ...opts, extras: opts.extrasOf!(what) }), from = t.cut?.from ?? t.lap.startMediaT, to = t.cut?.to ?? t.lap.endMediaT
-    view.current?.show({ kind: 'lap', job: t, from, to, chapters: chaptersOf(s, files, from, to), frame: opts.frame, alone: frames }, c.what === 'session' && best ? (best.startMediaT + 5) / footageS(s) : c.what === 'pass' ? 0.6 : undefined)
+    view.current?.show({ kind: 'lap', job: t, from, to, chapters: chaptersOf(s, files, from, to), frame: opts.frame, alone: frames }, c.what === 'session' && best ? (best.startMediaT + 5 - filmFrom(s)) / (footageS(s) - filmFrom(s)) : c.what === 'pass' ? 0.6 : undefined)
     view.current?.setTiles(LOOKS.slice(0, 3).flatMap(([l], i) => (tiles.current[i] ? [[tiles.current[i]!, tileExtras(t.extras, l, s.corners?.list)] as [HTMLCanvasElement, ReturnType<typeof tileExtras>]] : [])))
   }, [looks, opts, what && 'key' in what ? `${what.lapN} ${what.key}` : what?.n, c.what])
   const pairKey = pair && [pair.a, pair.b, pair.pass ? 1 : 0, c.layout].join(' ')
@@ -213,7 +214,7 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
         </div>
         <div class="xp-side">
           <Row name="What">
-            <div class="xp-wrap">{WHATS.map(([w, t]) => <Chip key={w} name={w} on={c.what === w} no={w !== 'data' && s.raw.logger ? 'No video in this recording' : w === 'pass' && !keys.length ? 'No corners were found' : w === 'compare' && !other && laps.length < 2 ? 'Needs two laps' : ''} onClick={() => set({ what: w })}>{t}</Chip>)}</div>
+            <div class="xp-wrap">{WHATS.map(([w, t]) => <Chip key={w} name={w} on={c.what === w} no={w !== 'data' && filmless(s) ? 'No video in this recording' : w === 'pass' && !keys.length ? 'No corners were found' : w === 'compare' && !other && laps.length < 2 ? 'Needs two laps' : ''} onClick={() => set({ what: w })}>{t}</Chip>)}</div>
             {c.what === 'pass' && <div class="xp-strip" ref={once(inSight)}>{keys.map((k) => <Chip key={k} on={k === key} name={label(k)} onClick={() => pick(() => setKey(k))}>{label(k)}</Chip>)}</div>}
             {(c.what === 'lap' || c.what === 'pass' || still || (c.what === 'data' && c.data === 'channels')) && lapChips(lap.n, setLapN)}
             {c.what === 'compare' && <><div class="xp-ab"><span class="a">A</span>{lapChips(lap.n, setLapN, other ? undefined : bN)}</div>

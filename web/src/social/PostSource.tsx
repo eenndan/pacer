@@ -7,6 +7,7 @@ import { toast } from '../kit/toast'
 import { loadCached } from '../store/sessions'
 import { Poster } from './LibraryCard'
 import { type Kept, drivenAt, filesOf, kept, look } from './libraryWork'
+import { bind } from '../analysis/beside'
 import { reacquire } from '../store/recent'
 import { demoHere, fromDemo, fromFile } from './shareFirst'
 import './shareSheet.css'
@@ -16,7 +17,7 @@ export async function postKept(k: Kept, lapN?: number): Promise<void> {
   try {
     const [m, had] = await Promise.all([import('./ShareSheet'), loadCached(k.rec.id)])
     if (!had) return void toast('Its laps are no longer kept here: open the recording once', { bad: true })
-    const files = (await filesOf(k.rec)) === 'here' ? await reacquire(k.rec).catch(() => []) : []
+    const files = (await filesOf(k.rec)) === 'here' ? await reacquire(k.rec).then((f) => bind(f, had.session)).catch(() => []) : []
     m.openComposer({ session: had.session, files, rec: k.rec, lapN })
   } catch (e) {
     console.error(e)

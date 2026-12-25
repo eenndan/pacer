@@ -3,7 +3,8 @@
 // two options. DOM-free: scopesRun.ts starts it, ExportScopes.tsx shows it, check.mjs holds it to the desktop (dump_export_scopes.py).
 import type { Lap, Session } from '../contracts'
 import { deltaAlongLap, refAlongLap, type RefGap } from './deltaAlong'
-import { costOf, footageS } from './estimate'
+import { covers } from '../analysis/beside'
+import { costOf, filmFrom, footageS } from './estimate'
 import { label, mediaAt } from '../analysis/pass'
 import { stretchOf } from '../analysis/typical'
 import type { FrameChoice } from './frameShape'
@@ -34,9 +35,9 @@ export function passOf(s: Session, { lapN, key }: Pass): { cut: { from: number; 
   const e = stretchOf(s, lapN, key), lap = s.laps.find((l) => l.n === lapN)
   const timeS = key > 0 ? lap?.corners?.[s.corners!.list.findIndex((c) => c.n === key)]?.timeS
     : s.stats?.splits?.rows.some((r) => r.n === lapN) ? s.stats.lapS?.raw?.[lapN]?.[-key - 1] : null
-  if (!e || timeS == null || !Number.isFinite(timeS)) return null
+  if (!covers(s, lap) || !e || timeS == null || !Number.isFinite(timeS)) return null
   const [entry, exit, a, b] = e.map((t) => mediaAt(s, t)) as [number, number, number, number]
-  const from = Math.min(entry, Math.max(0, a)), to = Math.max(exit, Math.min(b, footageS(s)))
+  const from = Math.min(entry, Math.max(filmFrom(s), a)), to = Math.max(exit, Math.min(b, footageS(s)))
   return from <= entry && entry < exit && exit <= to ? { cut: { from, to }, pass: { label: label(key), timeS, entry, exit } } : null
 }
 function span(s: Session, lap: Lap, ref?: RefGap | null): LapSpan {
@@ -55,7 +56,7 @@ export function telemetryOf(s: Session, what: Lap | Pass | null, o: Options): Te
   if (what && 'key' in what && !p) throw new Error(`Lap ${what.lapN} has no timed pass through ${label(what.key)} to export.`)
   const laps = all ? s.laps.filter((l) => l.valid).map((l) => span(s, l, o.ref)) : undefined
   // the run-up and the run-off, as much of them as there is (export_video.lap_window_for_export)
-  const cut = lap && !p && o.lead ? { from: Math.min(lap.startMediaT, Math.max(0, lap.startMediaT - o.lead)), to: Math.max(lap.endMediaT, Math.min(lap.endMediaT + o.lead, footageS(s))) } : null
+  const cut = lap && !p && o.lead ? { from: Math.min(lap.startMediaT, Math.max(filmFrom(s), lap.startMediaT - o.lead)), to: Math.max(lap.endMediaT, Math.min(lap.endMediaT + o.lead, footageS(s))) } : null
   // the lap's samples plus one either side, and the pass's run-up and run-off where they reach out of the lap
   let i0 = all ? 0 : Math.max(0, lap!.startIdx - 1), i1 = all ? s.mediaT.length : Math.min(s.mediaT.length, lap!.endIdx + 2)
   const own = [i0, i1] as const, reach = p?.cut ?? cut
@@ -64,8 +65,8 @@ export function telemetryOf(s: Session, what: Lap | Pass | null, o: Options): Te
     while (i1 < s.mediaT.length && s.mediaT[i1 - 1]! < reach.to) i1++
   }
   return {
-    lap: lap ? span(s, lap, o.ref) : { n: 0, timeS: 0, startMediaT: 0, endMediaT: footageS(s), isBest: false },
-    ...(all ? { cut: { from: 0, to: footageS(s) }, laps } : p ?? {}),
+    lap: lap ? span(s, lap, o.ref) : { n: 0, timeS: 0, startMediaT: filmFrom(s), endMediaT: footageS(s), isBest: false },
+    ...(all ? { cut: { from: filmFrom(s), to: footageS(s) }, laps } : p ?? {}),
     ...(cut ? { cut, line: { x: Float32Array.from(s.x.subarray(...own)), y: Float32Array.from(s.y.subarray(...own)) } } : {}),
     ...(o.frame ? { frame: o.frame } : {}), ...(o.extras ? { extras: o.extras } : {}),
     mediaT: s.mediaT.slice(i0, i1), x: Float32Array.from(s.x.subarray(i0, i1)), y: Float32Array.from(s.y.subarray(i0, i1)), speed: Float32Array.from(s.speed.subarray(i0, i1)),
@@ -74,13 +75,13 @@ export function telemetryOf(s: Session, what: Lap | Pass | null, o: Options): Te
 }
 
 /** The laps a scope makes a file of; none for the pass and the whole recording. */
-export const lapsOf = (s: Session, scope: Scope, lap: Lap): Lap[] => scope === 'laps' ? s.laps.filter((l) => l.valid)
+export const lapsOf = (s: Session, scope: Scope, lap: Lap): Lap[] => scope === 'laps' ? s.laps.filter((l) => l.valid && covers(s, l))
   : scope === 'best' ? s.laps.filter((l) => l.n === s.summary.fastestN) : scope === 'lap' ? [lap] : []
 
 /** What to expect: [what it renders, its size and how long it takes, its bytes]. `source`: the bytes of the recording's files; null: the demo. */
 export function expect(s: Session, scope: Scope, lap: Lap, pass: Pass | null, source: number | null = Infinity): [string, string, number] {
   const laps = lapsOf(s, scope, lap), p = scope === 'pass' && pass ? passOf(s, pass) : null
-  const seconds = scope === 'session' ? footageS(s) : p ? p.cut.to - p.cut.from : laps.reduce((a, l) => a + l.endMediaT - l.startMediaT, 0)
+  const seconds = scope === 'session' ? footageS(s) - filmFrom(s) : p ? p.cut.to - p.cut.from : laps.reduce((a, l) => a + l.endMediaT - l.startMediaT, 0)
   const out = laps.filter((l) => !l.clean).length
   const what = p ? `Lap ${pass!.lapN}'s pass through ${p.pass.label}, from its lead-in to 1 s after the exit, with ${p.pass.label}'s time and no lap clock.`
     : scope === 'session' ? 'The whole recording; the overlay follows the laps.'

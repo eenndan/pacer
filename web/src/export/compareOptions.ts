@@ -84,6 +84,6 @@ export function passPair(s: Session, at: { a: number; b: number; key: number; ti
   if (!edges || !edges[0] || !edges[1]) return null
   const { chapterMediaStartS: st, chapterDurationS: d } = s.raw, end = (st[st.length - 1] ?? 0) + (d[d.length - 1] ?? Infinity)
   const clip = ([entry, exit, a, b]: readonly number[]): [number, number] =>
-    [Math.min(mediaAt(s, entry!), Math.max(0, mediaAt(s, a!))), Math.max(mediaAt(s, exit!), Math.min(mediaAt(s, b!), end))]
+    [Math.min(mediaAt(s, entry!), Math.max(st[0] ?? 0, mediaAt(s, a!))), Math.max(mediaAt(s, exit!), Math.min(mediaAt(s, b!), end))]
   return { key: at.key, edges: edges as PassPair['edges'], clips: [clip(edges[0]), clip(edges[1])], times: at.times, levelS: at.levelS }
 }

@@ -13,6 +13,8 @@
 
 import type { ComponentType } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import type { ChapterFile, Session } from '../contracts'
+import { covers, filmless } from '../analysis/beside'
 import { mark } from '../perf'
 import { sampleIdxAt } from '../video/mediaClock'
 import { Player } from '../video/Player'
@@ -62,6 +64,13 @@ function DemoSlot(props: DemoPlayerProps & { there: () => void }) {
   return P ? <P {...props} /> : <div class="player" />
 }
 
+/** SRV-41: the way to a film beside another logger's laps, and to where it lies on them. */
+function FilmChip({ session, files }: { session: Session; files: ChapterFile[] }) {
+  const film = session.raw.logger!.film, pair = useStore((s) => pickedRef(s) !== null || !!s.at)
+  const go = () => void import('./filmBeside').then((m) => (film ? m.lineUp(session, files) : m.choose(session))).catch((e) => { console.error(e); store.set({ error: "That didn't load. Try again." }) })
+  return pair && film ? null : <button type="button" class="film-chip" onClick={go} title={film ? 'Where the video lies on these laps' : 'A video of these laps, from any camera'}>{film ? (film.by === 'clocks' ? 'Check the line-up' : 'Line up') : 'Add video'}</button>
+}
+
 export default function VideoPanel() {
   const session = useStore((s) => s.session)
   const files = useStore((s) => s.files), view = useStore(shown)
@@ -81,7 +90,11 @@ export default function VideoPanel() {
   })
   const demo = useStore((s) => !!s.demo)
   // WEB-176: the demo without its film, and what the film's player goes on from.
-  const logger = !!session?.raw.logger, drawn = (demo && !files.length) || logger
+  // SRV-41: a film beside another logger's file has some of its laps, maybe not this one: that is drawn, as all are without one.
+  const logger = !!session?.raw.logger, has = (n: number | null): boolean => !!session && covers(session, session.laps.find((l) => l.n === n))
+  const drawn = (demo && !files.length) || (logger && (filmless(session!) || (lapN !== null && !has(lapN))))
+  const isDrawn = useRef(drawn)
+  isDrawn.current = drawn
   const carry = useRef<((to: SyncApi) => void) | null>(null)
   const noFilm = useRef(false)
   useStore((s) => s.late) // WEB-82: the late message carries the quality strip (stats.qbar)
@@ -111,7 +124,9 @@ export default function VideoPanel() {
       const sync = api.current
       const lap = lapOf(n)
       if (!lap) return
-      if (!sync) return void (wanted.current = [n, clip])
+      const s = store.get().session
+      // The other view is on its way for this lap: that one plays it.
+      if (!sync || (s?.raw.logger?.film && isDrawn.current === covers(s, lap))) return void (wanted.current = [n, clip])
       mark('play')
       played.current = lap.n
       sync.playLap(lap, clip)
@@ -141,7 +156,7 @@ export default function VideoPanel() {
     // WEB-58: a "vs" hint makes pane B ready ahead of the pick (ComparePane's hint).
     setRefHintHandler((n) => void loadCompare().then((m) => {
       const st = store.get()
-      if (st.session && !st.session.raw.logger && st.files.length) m.hint(n, st.session, st.files, altRef.current, st.selectedLapN, api)
+      if (st.session && covers(st.session, st.session.laps.find((l) => l.n === n)) && st.files.length) m.hint(n, st.session, st.files, altRef.current, st.selectedLapN, api)
     }))
     return () => {
       setRefHintHandler(null)
@@ -224,7 +239,7 @@ export default function VideoPanel() {
     setFailLine(null)
     const info = video?.[0]
     // The demo's film (WEB-176) is what every browser that plays H.264 plays: nothing to probe, no proxy.
-    if (demo || logger || !session || !files.length || !info) return
+    if (demo || !session || filmless(session) || !files.length || !info) return
     let live = true
     const dbg = debug()
     dbg.events = [{ what: 'probe-start', at: performance.now() }]
@@ -245,6 +260,8 @@ export default function VideoPanel() {
     }
   }, [session, files, video, demo])
 
+  // The film's player in the drawn one's place, or the other way round: what was pressed for it plays now.
+  useEffect(() => { if (logger && !drawn) there() }, [drawn, files])
   // After every render, until the film's player is there: a lap clicked meanwhile renders this again, and then its effects come before
   // the new player's own. What had been attached to the drawn view's clock by then is attached anew (`over`).
   const [over, setOver] = useState(0)
@@ -256,17 +273,17 @@ export default function VideoPanel() {
   })
   const [passes, setPasses] = useState<PassMod | null>(null)
   // After the player's own effects (children run first): the sync it has just made is in `api`.
-  useEffect(() => (passes && api.current ? passes.attach(api.current, (n) => { if (api.current?.playing) played.current = n }) : undefined), [passes, session, files, demo, over])
+  useEffect(() => (passes && api.current ? passes.attach(api.current, (n) => { if (api.current?.playing) played.current = n }) : undefined), [passes, session, files, demo, over, drawn])
   const paired = useStore((s) => !!s.at || pickedRef(s) !== null)
   useEffect(() => { if (paired) withPasses() }, [paired])
   const [full, setFull] = useState<FullMod | null>(null)
-  useEffect(() => (full && api.current ? full.attach(api.current) : undefined), [full, session, files, demo, over])
+  useEffect(() => (full && api.current ? full.attach(api.current) : undefined), [full, session, files, demo, over, drawn])
   const [refs, setRefs] = useState<RefMod | null>(null)
   const [cross, setCross] = useState<CrossPane | null>(null)
   useEffect(() => (refs && session && !demo && !session.videoOnly ? refs.attach(session, files, setCross) : undefined), [refs, session, files, demo])
   // WEB-161: B, and the driver's own marks.
   const [mine, setMine] = useState<typeof import('./myMarks') | null>(null)
-  useEffect(() => (mine && api.current ? mine.attach(api.current) : undefined), [mine, session, files, demo, over])
+  useEffect(() => (mine && api.current ? mine.attach(api.current) : undefined), [mine, session, files, demo, over, drawn])
   /** Once, when the page is idle after the first frame: compare's chunk (WEB-58), the passes' and the marks'. */
   const idle = (): void => {
     if (idled.current) return
@@ -292,7 +309,8 @@ export default function VideoPanel() {
   const lapA = (cross || refN !== null) && lapN !== null ? session.laps.find((l) => l.n === lapN) : undefined
   const compareWin: [number, number] | null = lapA ? [lapA.startMediaT, lapA.endMediaT] : null
   // WEB-197: back where the film failed, this player comes from its chunk after the controls looked for one: they look again.
-  if (drawn) return <DemoSlot there={() => { there(); setOver((n) => n + 1) }} session={session} lapN={lapN} noFilm={noFilm.current} carry={(go) => (carry.current = go)} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i, t) => { setMarker(i, t); idle() }} />
+  const beside = logger ? <FilmChip session={session} files={files} /> : null
+  if (drawn) return <><DemoSlot key="drawn" there={() => { there(); setOver((n) => n + 1) }} session={session} lapN={lapN} noFilm={noFilm.current} carry={(go) => (carry.current = go)} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i, t) => { setMarker(i, t); idle() }} />{beside}</>
   return (
     <>
       <Player
@@ -326,9 +344,10 @@ export default function VideoPanel() {
           wantRef.current('dropped frames')
         }}
       />
+      {beside}
       {cross && lapN !== null ? (
         <CompareSlot key="cross" session={session} files={files} alternates={NONE} aN={lapN} bN={cross.bN} syncA={api} cross={cross} />
-      ) : refN !== null && lapN !== null && (
+      ) : refN !== null && lapN !== null && has(refN) && (
         <CompareSlot key="own" session={session} files={files} alternates={alternates} aN={lapN} bN={refN} syncA={api} />
       )}
     </>

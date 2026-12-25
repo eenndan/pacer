@@ -4,13 +4,15 @@ import './offline.css'
 
 let out = false, bar: HTMLElement | null = null, timer = 0, wait = 0
 const heard = new Set<() => void>()
+/** What stands on the page not loaded: asked at every return until it is, for the line may be gone again before it answers (SRV-42). */
+const missing = new Set<() => void>()
 /** Runs `f` once the server answers again. */
 export function whenBack(f: () => void): void { if (out) heard.add(f); else setTimeout(f, 0) }
 /** What did not load for want of a line is asked for again by itself (instead.mjs: Failed, Empty). A refusal by the server is not. */
 export function useBack(f: (() => void) | undefined): void {
   const now = useRef(f)
   now.current = f
-  useEffect(() => { if (!out || !f) return; const again = () => now.current?.(); heard.add(again); return () => void heard.delete(again) }, [!f])
+  useEffect(() => { if (!out || !f) return; const again = () => now.current?.(); missing.add(again); return () => void missing.delete(again) }, [!f])
 }
 export const isOut = (): boolean => out
 
@@ -38,7 +40,7 @@ export function reached(yes: boolean): void {
   out = !yes
   if (yes) { old = false; pictures() }
   draw()
-  if (yes) { clearTimeout(timer); const run = [...heard]; heard.clear(); for (const f of run) f() } else { wait = 4000; look() }
+  if (yes) { clearTimeout(timer); const run = [...heard, ...missing]; heard.clear(); for (const f of run) f() } else { wait = 4000; look() }
 }
 function look(): void {
   clearTimeout(timer)

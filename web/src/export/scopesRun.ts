@@ -6,7 +6,7 @@ import type { ExportHandle } from './index'
 import type { ExportProgress } from './protocol'
 import { chaptersOf, runExport, type Done } from './run'
 import { overlayName, stemOf } from './saveTo'
-import { footageS, took } from './estimate'
+import { filmFrom, footageS, took } from './estimate'
 import { lapsOf, passOf, telemetryOf, type Options, type Pass, type Scope } from './scopes'
 
 type DirPicker = (o?: { id?: string; mode?: 'readwrite'; startIn?: string }) => Promise<FileSystemDirectoryHandle>
@@ -45,7 +45,7 @@ export function startScope(s: Session, files: ChapterFile[], scope: Scope, lap: 
       for (let k = 2; await dir.getDirectoryHandle(name).then(() => true, () => false); k++) name = `${base} (${k})`
       frames = await dir.getDirectoryHandle(name, { create: true })
       if (off) throw new DOMException('The export was cancelled.', 'AbortError')
-      run = one(name, p ? pass : l, p ? p.cut.to - p.cut.from : l ? l.endMediaT - l.startMediaT + tail : footageS(s), () => Promise.resolve(null), onProgress)
+      run = one(name, p ? pass : l, p ? p.cut.to - p.cut.from : l ? l.endMediaT - l.startMediaT + tail : footageS(s) - filmFrom(s), () => Promise.resolve(null), onProgress)
       try { await run.done } catch (e) { await dir.removeEntry(name, { recursive: true }).catch(() => {}); throw e }
       said(`Saved in ${dir.name}/${name}`)
     })()
@@ -55,7 +55,7 @@ export function startScope(s: Session, files: ChapterFile[], scope: Scope, lap: 
     const p = scope === 'pass' ? passOf(s, pass!) : null, l = lapsOf(s, scope, lap)[0] ?? null
     if (scope === 'pass' && !p) throw new Error(`Lap ${pass!.lapN} has no timed pass through ${label(pass!.key)} to export.`)
     const run = one(named(scope === 'session' ? null : p ? pass!.lapN : l!.n, p?.pass.label), p ? pass : l,
-      p ? p.cut.to - p.cut.from : l ? l.endMediaT - l.startMediaT + tail : footageS(s), undefined, onProgress)
+      p ? p.cut.to - p.cut.from : l ? l.endMediaT - l.startMediaT + tail : footageS(s) - filmFrom(s), undefined, onProgress)
     return { done: run.done.then(() => {}), cancel: run.cancel }
   }
 
