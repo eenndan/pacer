@@ -14,8 +14,13 @@ export type What = 'sign-in' | 'email'
 const q = <A extends unknown[], R>(name: string) => (...args: A): Promise<R> => ask<R>(`more/account/${name}`, args)
 export const state = q<[], State>('state'), sendCode = q<[email: string, what: What], string>('sendCode'), passkeys = q<[], Passkey[]>('passkeys'), removePasskey = q<[id: string], Passkey[]>('removePasskey')
 export const sessions = q<[], Device[]>('sessions'), endSession = q<[id: string], null>('endSession'), takeOut = q<[], unknown>('takeOut'), close = q<[handle: string], null>('close')
+/** The owner's texts, to be accepted before a new account is made, or once more when they have changed; `ticket` goes back with the answer. */
+export interface Texts { terms: string; privacy: string; version: string; age: number }
+export interface Asked { texts: Texts; ticket: string }
+export type Entered = { fresh: boolean } | Asked
+export const accept = q<[ticket: string, version: string, age: number], { fresh: boolean }>('accept')
 /** `of`: what `sendCode` answered. It is in no mail. */
-export const enterCode = q<[email: string, code: string, what: What, of: string], { fresh: boolean }>('enterCode')
+export const enterCode = q<[email: string, code: string, what: What, of: string], Entered>('enterCode')
 const outbox = q<[email: string], { subject: string }[]>('outbox')
 /** On a developer's own server, which sends no mail: the code that would have been in it. */
 export const codeOnScreen = async (email: string): Promise<string | null> => /\d{6}/.exec((await outbox(email).catch(() => []))[0]?.subject ?? '')?.[0] ?? null
@@ -40,9 +45,9 @@ export async function addPasskey(): Promise<Passkey[]> {
   remember()
   return all
 }
-export async function enterPasskey(): Promise<{ fresh: boolean }> {
+export async function enterPasskey(): Promise<Entered> {
   const [{ startAuthentication }, optionsJSON] = await Promise.all([import('@simplewebauthn/browser'), ask<never>('more/account/passkeyChallenge')])
-  const r = await ask<{ fresh: boolean }>('more/account/enterPasskey', [await startAuthentication({ optionsJSON }).catch(inWords)])
+  const r = await ask<Entered>('more/account/enterPasskey', [await startAuthentication({ optionsJSON }).catch(inWords)])
   remember()
   return r
 }

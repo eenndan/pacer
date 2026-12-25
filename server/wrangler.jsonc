@@ -14,7 +14,7 @@
   "triggers": { "crons": ["*/15 * * * *"] },
   // "local" is said by scripts/dev.mjs alone: whatever else starts this has no sign-in by name and no mail to be read.
   // Anywhere else it answers 503 to everything until what src/ready.ts asks for is there: EMAIL, MAIL_FROM, CODE_KEY (a secret, never here), TERMS_URL, PRIVACY_URL,
-  // LEAST_AGE, and no sample rows. The page goes through the Worker for that too.
+  // TEXTS_VERSION, LEAST_AGE, and no sample rows. The page goes through the Worker for that too.
   "vars": { "STAGE": "shut" },
   "observability": { "enabled": true, "traces": { "enabled": true } },
   "dev": { "ip": "127.0.0.1", "port": 8787 }

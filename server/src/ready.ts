@@ -7,15 +7,24 @@ import { told } from './log'
 export const localAt = (env: Env, req: Request): boolean => env.STAGE === 'local' && /^(localhost|127\.0\.0\.1)$/.test(new URL(req.url).hostname)
 
 const web = (v: unknown): boolean => { try { return typeof v === 'string' && new URL(v).protocol === 'https:' } catch { return false } }
+const worded = (v: unknown): v is string => typeof v === 'string' && /^[\w.-]{1,40}$/.test(v)
+const years = (v: unknown): number | null => { const n = Number(v); return Number.isInteger(n) && n >= 13 && n <= 21 ? n : null }
+export interface Texts { terms: string; privacy: string; version: string; age: number }
+/** What a new account accepts, where all of it is set; on a developer's machine it usually is not. */
+export function textsOf(env: Env): Texts | null {
+  const age = years(env.LEAST_AGE)
+  return web(env.TERMS_URL) && web(env.PRIVACY_URL) && worded(env.TEXTS_VERSION) && age ? { terms: env.TERMS_URL!, privacy: env.PRIVACY_URL!, version: env.TEXTS_VERSION, age } : null
+}
 const SAMPLE = ['users', 'tracks', 'clubs', 'challenges'] as const
 async function missing(env: Env): Promise<string[]> {
-  const age = Number(env.LEAST_AGE), out = [
+  const out = [
     env.STAGE === 'local' && 'STAGE is "local", and this is no developer\'s machine',
     !(typeof env.EMAIL?.send === 'function' && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(env.MAIL_FROM ?? '')) && 'a mail sender: the binding EMAIL and the address MAIL_FROM',
     !(typeof env.CODE_KEY === 'string' && env.CODE_KEY.length >= 32) && 'the secret CODE_KEY, of 32 characters or more',
     !web(env.TERMS_URL) && 'TERMS_URL, the https address of the terms',
     !web(env.PRIVACY_URL) && 'PRIVACY_URL, the https address of the privacy text',
-    !(Number.isInteger(age) && age >= 13 && age <= 21) && 'LEAST_AGE, a whole number of years from 13 to 21',
+    !worded(env.TEXTS_VERSION) && 'TEXTS_VERSION, which wording of them it is',
+    !years(env.LEAST_AGE) && 'LEAST_AGE, a whole number of years from 13 to 21',
   ].filter((x) => x !== false)
   const some = await env.DB.prepare(`SELECT ${SAMPLE.map((t) => `EXISTS (SELECT 1 FROM ${t} WHERE sample = 1) AS ${t}`).join(', ')}`).first<Record<string, number>>()
   const invented = SAMPLE.filter((t) => some?.[t])
