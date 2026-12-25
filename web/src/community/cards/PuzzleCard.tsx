@@ -75,6 +75,7 @@ function Told({ p, leave }: { p: Puzzle; leave?: () => void }) {
 
 export function PuzzleCard(props: OwnProps & { day: number }) {
   const d = useLive(() => puzzle(props.day), [props.day], ['guesses']), p = d.data, [busy, wait] = useState(false)
+  useEffect(() => { if (d.error && !p) props.drop?.() }, [d.error])   // no pair today: a hole among the laps says nothing
   const say = (quicker: 'a' | 'b') => { wait(true); guess(p!.id, { quicker }).then(d.set, (e) => toast(lineOf(e), { bad: true })).finally(() => wait(false)) }
   return (
     <article class="fd-card fd-row pzc" tabIndex={-1} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label="Where is the time? Two laps to guess about" aria-busy={!p && !d.error}>

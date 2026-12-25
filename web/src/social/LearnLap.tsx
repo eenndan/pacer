@@ -72,7 +72,7 @@ function Round(props: { post: LapPost; other: LapPost | undefined; w: Work; row:
   }, [row.n, film, a])
   return (
     <div class="lrn-stage" data-theme="dark">
-      {film ? <ComparePlayer a={one} b={two} at={row.part[0]} onPlace={props.onAt} onPlaying={setPlaying} sync={engine} window={row.part} levelHere={row.levelMs} loop rate={rate} onRate={setRate} chrome="bare" view={near ? 'stack' : 'side'} hotkeys={false}
+      {film ? <ComparePlayer a={one} b={two} at={row.part[0]} onPlace={props.onAt} onPlaying={setPlaying} sync={engine} window={row.part} levelHere={row.levelMs} part={{ name: `C${row.n}`, d: -row.dMs / 1000 }} loop rate={rate} onRate={setRate} chrome="bare" focus={1} view={near ? 'stack' : 'side'} hotkeys={false}
         fallback={<span />} />
         : <button type="button" class="lrn-lines" aria-label={playing ? 'Pause' : 'Play'} onClick={() => clip.current?.toggle()}>
           <Canvas class="lrn-c" deps={[w, row, props.at, props.notes.length]} label={`C${row.n}: ${b ? 'both lines' : 'the line'} through it`}
@@ -325,7 +325,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
           <h2>{refs.isMine ? 'That is every corner' : marked.length === rows.length ? 'You tried them all' : 'That is the lap'}</h2>
           {held && mine && !refs.isMine ? <p class="k-body">{lapTime(held.lapTimeS)} against {lapTime(post.lapTimeS)}: {Math.abs(held.lapTimeS - post.lapTimeS).toFixed(3)} s {held.lapTimeS > post.lapTimeS ? 'to find' : 'ahead'}.</p> : null}
           <div class="lrn-does">
-            {refs.isMine ? null : <CompareButton post={post} label={mine?.post ? undefined : 'Compare'} vs={mine?.post?.id} look="primary" class="big wide" />}
+            {refs.isMine ? null : <CompareButton post={post} label={mine?.post ? undefined : 'Compare'} own={mine?.post?.id} look="primary" class="big wide" />}
             {!refs.isMine && (post.goal || !mine || mine.lapTimeS > post.lapTimeS) ? <GoalButton post={post} /> : null}
             <button type="button" class="k-btn" onClick={() => open(rows[0]!.n)}>Go through it again</button>
             <a class="k-btn" href={to.lap(post.id)}>Back to the lap</a>

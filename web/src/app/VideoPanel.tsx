@@ -22,7 +22,7 @@ import type { VideoSync } from '../video/videoSync'
 import type { DemoPlayerProps } from '../demo/DemoPlayer'
 import { setPlayer, setRefHintHandler } from './keys'
 import { setMarker, setScrubHandler } from './marker'
-import { pickedRef, selectedLap, store, useStore } from './store'
+import { pickedRef, selectedLap, shown, store, useStore } from './store'
 import type { ComparePaneProps, CrossPane } from './ComparePane'
 
 // WEB-37: compare's second pane, its own chunk. WEB-58: fetched when the page is idle after pane A's
@@ -64,7 +64,7 @@ function DemoSlot(props: DemoPlayerProps & { there: () => void }) {
 
 export default function VideoPanel() {
   const session = useStore((s) => s.session)
-  const files = useStore((s) => s.files)
+  const files = useStore((s) => s.files), view = useStore(shown)
   const lapN = useStore((s) => s.selectedLapN)
   const codec = useStore((s) => s.video?.[0]?.codec)
   const video = useStore((s) => s.video)
@@ -106,7 +106,7 @@ export default function VideoPanel() {
   const idled = useRef(false)
 
   useEffect(() => {
-    const lapOf = (n: number | null) => store.get().session?.laps.find((l) => l.n === n) ?? null
+    const lapOf = (n: number | null) => shown(store.get())?.laps.find((l) => l.n === n) ?? null
     const playFromStart = (n: number, clip?: [number, number]): void => {
       const sync = api.current
       const lap = lapOf(n)
@@ -297,6 +297,7 @@ export default function VideoPanel() {
     <>
       <Player
         session={session}
+        view={view}
         files={files}
         lapN={lapN}
         codec={codec}

@@ -37,6 +37,7 @@ import { censusOf, degraded as timingDegraded, detail as timingDetail, judge, no
 import { bestRollingLap, exclusionSummary, paceTable, trustRows, trustTips } from './statsPace'
 import { statsTiles } from './statsTiles'
 import { bestCandidates, summarize } from './stats'
+import { steady, type Steady } from './steady'
 import { sectorTables, suggestSectors, type SectorLine, type SectorTables } from './sectors'
 import { quickestCorners, withClips } from './quickest'
 import { stintTable } from './statsStints'
@@ -124,6 +125,9 @@ export interface Analysis {
   /** WEB-154: Session.set_timing_lines — the laps cut by this start/finish line instead, and all that comes of them, on the
    *  same fixes, clock and measurements (`confirmed`: the user placed it). For a held analysis: it frees nothing. */
   recut: (line: Line, confirmed: boolean) => { session: Session; analysis: Analysis }
+  /** SRV-35: the crossings with the receiver's drift taken out (./steady.ts); null: too few laps. About a
+   *  second for an hour, so asked for once the page can be used. */
+  steady: () => Steady | null
   /** WEB-172: these lines as a track to be known by (track_db.make_entry over Session.track_location and timing_lines_latlon). */
   asTrack: (start: Line, sectors: readonly Line[]) => Omit<TrackSeed, 'name'>
   /** WEB-179: the way back (Session.apply_timing_lines_latlon). */
@@ -217,7 +221,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   let clock = withGpsLag(fitted, opts.gpsLagS)
   let lag: LagMeasure | null = null
   let rotIn: RotationInputs | null = null   // WEB-73: kept for the rotation cross-check (late)
-  const keptNaive = f.naive
+  const keptNaive = f.naive, asFiled = f
   f = smoothTrack(f, times)
 
   // The IMU columns stay in the worker: the Session carries the raw GPS only.
@@ -598,6 +602,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       !provisional, { expected: expectedLaps, estimated })
     // The full trace only as the no-best-lap fallback: kept as a reference, never copied.
     const fullXY = { x: session.x, y: session.y }
+    const steadied = () => { const p = core.csLocal(origin, asFiled.lat, asFiled.lon, asFiled.alt); return steady(times, p.x, p.y, asFiled.speed2d, info.map((l) => l.startT), line) }
     const suggest = (count: number) => suggestSectors(sc, count, fullXY)
     const keep = (gm: GMeter | null): Kept => {
       const yr = rotIn?.yr ?? (raw.imu && yawRateSeries(raw.imu))
@@ -608,7 +613,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       if (kept.g) session.g = kept.g
       session.stats = perLap(kept.g, d.channels, session.stats, i?.cross ?? null, i?.coverage, i?.axis)
       disposeLaps = false
-      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, sectors, suggestSectors: suggest, rotation, recut: again, asTrack, toLocal } }
+      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, sectors, suggestSectors: suggest, steady: steadied, rotation, recut: again, asTrack, toLocal } }
     }
     if (!opts.deferG) {
       const gmeter = gmeterOf(raw, cols.t, cols.x, cols.y, cols.fullSpeed, strip)
@@ -618,7 +623,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const d = derive(gmeter?.source === 'accl', session)
       const st = perLap(g, d.channels, session.stats, gmeter?.cross ?? null, gmeter?.coverage, gmeter?.axis)
       if (st) session.stats = st
-      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d, sectors, suggestSectors: suggest, rotation, recut: again, asTrack, toLocal } }
+      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d, sectors, suggestSectors: suggest, steady: steadied, rotation, recut: again, asTrack, toLocal } }
     }
     const early = provisionalAccl(raw)
     const d = derive(early, session)
@@ -649,7 +654,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         laps.dispose()
       }
     }
-    return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, late, sectors, suggestSectors: suggest, rotation, recut: again, asTrack, toLocal } }
+    return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, late, sectors, suggestSectors: suggest, steady: steadied, rotation, recut: again, asTrack, toLocal } }
     }
   } finally {
     if (disposeLaps) laps.dispose()

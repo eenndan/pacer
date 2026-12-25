@@ -28,6 +28,7 @@ function twinsOf(me: PbRow, others: readonly PbRow[]): PbRow[] {
   return heats.find((h) => h.includes(me))!.filter((r) => r !== me)
 }
 
+const openOf = (...rows: PbRow[]): number => Math.max(...rows.map((r) => r.openMs ?? 0))
 /** The mark for `me` among the track's rows; '' for none. */
 export function judge(rows: readonly PbRow[], me: PbRow): string {
   if (rows.some((r) => sameRecording(r, me) && r.laps > me.laps)) return '' // part of a recording
@@ -42,14 +43,15 @@ export function judge(rows: readonly PbRow[], me: PbRow): string {
   const best = prior.reduce((a, b) => (b.timeS < a.timeS || (b.timeS === a.timeS && b.startMs < a.startMs) ? b : a))
   const gap = printedMs(best.timeS) - printedMs(me.timeS)
   if (!(gap >= PB_PRECISION_MS)) return ''
-  return `NEW PB · −${msText(gap, 2)} s vs ${dayOf(best.startMs)}`
+  // SRV-34: nearer than GPS knows these two times it is a best all the same, but not by so much.
+  return gap < openOf(me, best) ? `NEW PB vs ${dayOf(best.startMs)}` : `NEW PB · −${msText(gap, 2)} s vs ${dayOf(best.startMs)}`
 }
 /** The LOCAL day, as the desktop's session_date. */
 const dayOf = (ms: number): string => { const d = new Date(ms); return `${d.getDate()} ${MONTHS[d.getMonth()]}` }
 
 /** WEB-210: where the session's best lap stands at its track, for its debrief. `new`: judge()'s own answer, and no other; `level`: closer
  *  than two times can be told apart. `prev`: the row of the best driven before this one, whichever way it went. */
-export interface Standing { kind: 'new' | 'first' | 'best' | 'level' | 'behind'; gapS: number; bestS: number; day: string; prev: PbRow | null }
+export interface Standing { kind: 'new' | 'first' | 'best' | 'level' | 'behind'; gapS: number; bestS: number; day: string; prev: PbRow | null; /** Under this many ms the two are too near for what GPS knows of either (SRV-34). */ openMs?: number }
 export function stand(rows: readonly PbRow[], me: PbRow): Standing | null {
   if (rows.some((r) => sameRecording(r, me) && r.laps > me.laps)) return null // part of a recording
   const near = rows.filter((r) => !sameRecording(r, me) && !otherWay(r, me)), twins = me.startMs ? twinsOf(me, near) : []
@@ -58,8 +60,11 @@ export function stand(rows: readonly PbRow[], me: PbRow): Standing | null {
   const least = (l: PbRow[]) => l.reduce<PbRow | null>((a, b) => (!a || b.timeS < a.timeS ? b : a), null)
   const prev = least(others.filter((r) => !r.startMs || !me.startMs || r.startMs <= me.startMs)), isNew = !!judge(rows, me)
   const best = isNew ? prev! : least(others)!, ms = printedMs(me.timeS) - printedMs(best.timeS)
-  return { kind: isNew ? 'new' : Math.abs(ms) < PB_PRECISION_MS ? 'level' : ms > 0 ? 'behind' : 'best', gapS: ms / 1000, bestS: best.timeS, day: best.startMs ? dayOf(best.startMs) : '', prev }
+  const openMs = openOf(me, best)
+  return { ...(openMs ? { openMs } : {}), kind: isNew ? 'new' : Math.abs(ms) < Math.max(PB_PRECISION_MS, ms > 0 ? openMs : 0) ? 'level' : ms > 0 ? 'behind' : 'best', gapS: ms / 1000, bestS: best.timeS, day: best.startMs ? dayOf(best.startMs) : '', prev }
 }
+/** A best that may be told, but not by how much. */
+export const unsure = (p: Standing, levelS = 0): boolean => Math.abs(p.gapS) < Math.max(levelS, (p.openMs ?? 0) / 1000)
 export async function standing(s: Session): Promise<Standing | null> {
   const me = rowOf(s)
   if (!me || me.timeS !== s.summary.fastestS || s.raw.unreadChapters?.length) return null

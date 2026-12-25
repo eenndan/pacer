@@ -87,7 +87,7 @@ export class PairSync implements Clip {
   private waits = false
   constructor(private readonly va: Film, private readonly vb: Film, private readonly ta: readonly number[],
     private readonly tb: readonly number[], private readonly fps = FPS, private readonly moved: (f: number) => void = () => {},
-    shown: (clip: 0 | 1, f: number) => void = () => {}, fpsB = FPS) {
+    shown: (clip: 0 | 1, f: number) => void = () => {}, fpsB = FPS, keys: readonly [number?, number?] = []) {
     this.ca = new ClipSync(va, ta, (f) => {
       this.place = f
       moved(f)
@@ -98,8 +98,8 @@ export class PairSync implements Clip {
         this.go(this.part[0])
         if (va.paused) void this.start()
       }
-    }, (f) => shown(0, f), fps)
-    this.cb = new ClipSync(vb, tb, () => {}, (f) => shown(1, f), fpsB)
+    }, (f) => shown(0, f), fps, keys[0])
+    this.cb = new ClipSync(vb, tb, () => {}, (f) => shown(1, f), fpsB, keys[1])
     this.watch(va, fps, (s) => { this.a = va.seeking ? null : heard(this.a, s, rateOf(va)); this.steer() })
     this.watch(vb, fpsB, (s) => { this.b = vb.seeking ? null : heard(this.b, s, rateOf(vb)); this.steer() })
     // Paused from anywhere (the end, a media key): the other with it, then both on one place.

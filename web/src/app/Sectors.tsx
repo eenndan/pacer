@@ -91,7 +91,7 @@ function persist(s: Session, cut = false, at?: Omit<TrackSeed, 'name'>): void {
 type Track = Session['track']
 /** A start line on its way to the worker: what was there, whether one that leaves no lap is refused, and what then follows. */
 let cutting: { s: Session; was: Track; guard: boolean; done?: ((ok: boolean) => void) | undefined; seq?: number; req?: Lines } | null = null
-type Lines = { lines?: Line4[]; suggest?: number; keep?: Line4[]; asTrack?: boolean; local?: Earth['sectors']; /** Not one for lines to draw: its answer's own number, below 0. */ at?: number }
+type Lines = { lines?: Line4[]; suggest?: number; keep?: Line4[]; asTrack?: boolean; steady?: boolean; local?: Earth['sectors']; /** Not one for lines to draw: its answer's own number, below 0. */ at?: number }
 /** One that may be refused is still being answered: nothing else is done with the lines. Another recording's holds nobody up (WEB-162). */
 const busy = (s: Session): boolean => cutting?.s === s && cutting.guard
 
@@ -168,6 +168,11 @@ export const placeOf = async (s: Session): Promise<Omit<TrackSeed, 'name'>> => {
   if (!circuit) throw new Error('no place')
   return circuit
 }
+/** SRV-35: the passes of the line, the drift taken out; undefined: the laps were cut by another line meanwhile. */
+export const steadied = async (s: Session): Promise<Session['steady']> => {
+  const { laps } = s, { steady = null } = await inquire(s, { steady: true })
+  return s.laps === laps ? steady : undefined
+}
 /** WEB-179: the lines set on this recording when other chapters of it were open (Session.restore_saved_timing_lines), kept Session or new. */
 async function fromEarth(s: Session): Promise<void> {
   const st = store.get(), e = st.demo || s.videoOnly || !hasLap(s) ? null : await earthOf(s, st.files), untouched = (): boolean => store.get().session === s && cutting?.s !== s && !history(s).length
@@ -215,6 +220,8 @@ function take(s: Session, cut: Cut, tables: Tables | null): void {
   const was = s.laps, { name } = s.track, i = markerIdx(), st = store.get(), into = s as unknown as Record<string, unknown>
   for (const [k, v] of Object.entries(cut)) if (v === undefined) delete into[k]; else into[k] = v
   s.track = { ...s.track, name }   // WEB-184: the worker has the one from before the track was renamed (social/Logbook.tsx)
+  delete s.steady   // SRV-35: of the line before
+  if (st.view) store.set({ view: null })
   setTables(s, tables)
   // CentralView._rebuild_keeping_pick: the lap picked stays when no lap moved; else the one the playhead is in, or the best
   const at = i === null ? undefined : s.laps.find((l) => l.valid && i >= l.startIdx && i < l.endIdx)

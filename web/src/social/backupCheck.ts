@@ -15,6 +15,7 @@ import { sessionOf } from './checks'
 import {
   ABOUT_MAX, CAPTION_MAX, CLUB_NAME_MAX, COMMENTERS, MESSAGERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, MENTIONS_MAX, REPORT_REASONS, TITLE_MAX, VEHICLE_CLASSES, VISIBILITIES,
   type ClipFigures, type LapTelemetry, type Report, type SharedLap, type User,
+  OPEN_MOST_MS,
 } from './contracts'
 import { checkLap } from './lapFile'
 import { ME, TRACK_NAME_MAX, invented, type KeptChallenge, type KeptClub, type KeptComment, type KeptGoal, type KeptPost, type Named, type Rec, type Span } from './localApi'
@@ -156,9 +157,9 @@ const ALONE = ['profile', 'privacy', 'seen']
 /** The names of all fields that a record of each kind may have, at any depth, those left out on purpose too: any other is of a newer build. Held to
  *  the types by scripts/contract/backup_check.ts, which prints what belongs here. */
 export const FIELDS: Record<string, string> = {
-  lap: 'across along at avatarSeed bestN bio by byS bytes caption commentsFor conditions createdAt demo durationS editedAt first fps g goal handle height holder homeTrackId honour id kart kartType kind lapTimeS laps lengthM levelS line logger maxSpeed media mentions minSpeed n name of off offRecord open post poster savedByMe sectorsS session setup source speed stands state t tags telemetry timeS toRecordS trace trackId tyres vehicleClass video visibility weightFor weightKg width x y',
-  recording: 'air_temp_c at axle by bytes cached chapter chapters chassis cold_front cold_rear colour conditions created date diary dir earth fastestN fastestS handle heat hot_front hot_rear humidity_pct id idealS kart_no key kind lapCount lapTimes lastModified lengthM lib lineMode marks name note notes outline pressure_unit provisional savedAt seat sectorFrame sectorLines sectors shape size sprocket_front sprocket_rear start startLine sum sure t t_end title track track_temp_c trust type tyre_laps tyre_set updated v wall way x y',
-  best: 'date files key laps rows sessionId startMs timeS track way',
+  lap: 'across along at avatarSeed bestN bio by byS bytes caption commentsFor conditions createdAt demo durationS editedAt first fps g goal handle height holder homeTrackId honour id kart kartType kind lapTimeS laps lengthM levelS line logger maxSpeed media mentions minSpeed n name of off offRecord open openMs post poster savedByMe sectorsS session setup source speed stands state t tags telemetry timeS toRecordS trace trackId tyres vehicleClass video visibility weightFor weightKg width x y',
+  recording: 'air_temp_c at axle by bytes cached chapter chapters chassis cold_front cold_rear colour conditions created date diary dir earth fastestN fastestS handle heat hot_front hot_rear humidity_pct id idealS kart_no key kind lapCount lapTimes lastModified lengthM lib lineMode marks name note notes outline pressure_unit provisional savedAt seat sectorFrame sectorLines sectors shape size sprocket_front sprocket_rear start startLine steadier sum sure t t_end title track track_temp_c trust type tyre_laps tyre_set updated v wall way x y',
+  best: 'date files key laps openMs rows sessionId startMs timeS track way',
   film: 'at frame id lap marks name size t turn',
   profile: 'avatarSeed bio handle homeTrackId id kart name user vehicleClass',
   privacy: 'comments compare id messages privacy since visibility',
@@ -218,7 +219,7 @@ export const recording = (v: unknown): SessionRecord | null => held(() => {
   return { id: sessionId(k, chapters[0] ?? no()) === r.id ? r.id : no(), key: k, name: text(r.name, 255, 1), date: num(r.date, -FAR_MS, FAR_MS), bytes: int(r.bytes, 0, 1e15), track: r.track === null ? null : text(r.track, 120, 1),
     lapCount: n(r.lapCount), fastestS: r.fastestS === null ? null : timeS(r.fastestS), fastestN: r.fastestN === null ? null : n(r.fastestN), lapTimes: list(r.lapTimes, 5000, timeS), chapters, savedAt, cached: false,
     ...(frame.length === 3 ? { sectorFrame: frame as [number, number, number], ...maybe('sectorLines', r.sectorLines, (l) => list(l, 50, line)), ...maybe('startLine', r.startLine, (l) => { const [a, b, c, d, sure] = list(l, 5, (y) => num(y, -1e7, 1e7)); return sure === 0 || sure === 1 ? [a!, b!, c!, d!, sure] as [number, number, number, number, 0 | 1] : no() }) } : {}),
-    ...(typeof r.provisional === 'boolean' ? { provisional: r.provisional } : {}), ...maybe('lineMode', r.lineMode, (m) => key(m, /^[\w-]{1,24}$/)), ...maybe('title', r.title, (t) => name(t, 60)), ...maybe('marks', r.marks, (l) => list(l, 10_000, mark).filter((m) => m !== null)), ...maybe('wall', r.wall, (w) => num(w, 0, FAR_MS)), ...maybe('diary', r.diary, diary),
+    ...(typeof r.provisional === 'boolean' ? { provisional: r.provisional } : {}), ...(typeof r.steadier === 'boolean' ? { steadier: r.steadier } : {}), ...maybe('lineMode', r.lineMode, (m) => key(m, /^[\w-]{1,24}$/)), ...maybe('title', r.title, (t) => name(t, 60)), ...maybe('marks', r.marks, (l) => list(l, 10_000, mark).filter((m) => m !== null)), ...maybe('wall', r.wall, (w) => num(w, 0, FAR_MS)), ...maybe('diary', r.diary, diary),
     ...maybe('sum', r.sum, (v) => { const x = obj(v); return { idealS: x.idealS === null ? null : timeS(x.idealS), trust: one(x.trust, ['', 'estimated', 'dropout']), way: int(x.way, -1, 1) } }),
     ...maybe('earth', r.earth, (v) => { const x = obj(v), by = list(x.by, 3, (y) => num(y, -1e9, 1e9)); return { by: by.length === 3 ? by as [number, number, number] : no(), sure: x.sure === 0 || x.sure === 1 ? x.sure : no(), ...maybe('start', x.start, across), sectors: list(x.sectors, 50, across) } }),
     // Its shape is laid over others point by point: as few as layouts.ts makes.
@@ -228,7 +229,7 @@ export const recording = (v: unknown): SessionRecord | null => held(() => {
 })
 
 export const best = (v: unknown): PbRecord | null => held(() => {
-  const p = obj(v), row = (x: unknown): PbRow => { const r = obj(x); return { key: text(r.key, 200, 1), timeS: num(r.timeS, 0.001, DAY_S), startMs: num(r.startMs, 0, FAR_MS), way: int(r.way, -1, 1), laps: int(r.laps, 0, 1e6), ...maybe('files', r.files, (l) => list(l, 1000, (f) => text(f, 255, 1))) } }
+  const p = obj(v), row = (x: unknown): PbRow => { const r = obj(x); return { key: text(r.key, 200, 1), timeS: num(r.timeS, 0.001, DAY_S), startMs: num(r.startMs, 0, FAR_MS), way: int(r.way, -1, 1), laps: int(r.laps, 0, 1e6), ...maybe('files', r.files, (l) => list(l, 1000, (f) => text(f, 255, 1))), ...maybe('openMs', r.openMs, (o) => int(o, 1, OPEN_MOST_MS)) } }
   return { track: text(p.track, 120, 1), timeS: num(p.timeS, 0.001, DAY_S), date: num(p.date, -FAR_MS, FAR_MS), sessionId: text(p.sessionId, 300, 1), ...maybe('rows', p.rows, (r) => list(r, 20_000, row)) }
 })
 

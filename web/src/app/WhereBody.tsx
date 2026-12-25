@@ -55,7 +55,7 @@ function Corner({ s, row: [n, lost, done, why, ranked], look }: { s: Session; ro
       <button type="button" class="co-go" disabled={!c} onClick={() => goToCorner(s, c!.startDist)} title={`Show C${n} on your fastest lap`}>
         <b>C{n}</b>
         <span class="co-lost">{lost}</span>
-        <span class="co-done">{done === 'level' ? 'level with your best' : `matched on ${done}`}</span>
+        <span class="co-done">{done === 'level' ? 'level with your best' : `as quick on ${done}`}</span>
       </button>
       {of ? <PhaseBar of={of} /> : null}
       {why ? <p class="co-why">{why.split('\n').map(plainWhy).map((t) => <span key={t}>{t[0]?.toUpperCase()}{t.slice(1)}</span>)}</p> : null}
@@ -90,7 +90,7 @@ export default function WhereBody({ session: s }: { session: Session }) {
     <div class="where-body coach">
       {c.empty ? <p>{c.empty.body}</p> : null}
       {c.sentence ? <p class="co-say">{plainWhy(c.sentence).replace(/(every one of )?these corners/, new Intl.ListFormat('en-GB').format(topOf(s).map((n) => `C${n}`)) || '$&')}</p> : null}
-      {c.cause || c.start ? <p class="co-more">{[c.cause && plainWhy(c.cause), c.start].filter(Boolean).join(' ')}</p> : null}
+      {c.cause || c.start ? <p class="co-more">{[c.cause && plainWhy(c.cause), c.start && plainWhy(c.start)].filter(Boolean).join(' ')}</p> : null}
       <Focus session={s} of={look} top={topOf(s)} />
       {s.summary.fastestN !== null ? <div class="co-acts co-brief"><button type="button" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon name="flag-checkered" size={16} />Debrief</button></div> : null}
       {rows.length ? <ul class="co-rows" aria-label="Corners by the time lost against your best lap">{rows.map((r) => <Corner key={r[0]} s={s} row={r} look={look} />)}</ul> : null}

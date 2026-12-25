@@ -18,7 +18,7 @@
 //   level        Under this many seconds the gap is grey and nobody is ahead: LEVEL_S between people, 0 within one recording.
 //   chrome       'full', or 'bare': pictures, names and gap alone, for a story or a card. A tap still plays.
 //   hotkeys      True: the keys work anywhere on the page (one player to a page), else with the focus in the player.
-//   sameCamera   False: Wipe and Ghost say that the cameras differ.
+//   sameCamera   False: Wipe and Ghost offer to line the pictures up; on a phone the button under them does.
 //   drawings     Shown at their place, for `holdS` while it plays. onSave: turns the pencil on; gets the drawing and the words typed.
 //   actions      Your own buttons, at the end of the row of views.
 //   picture      Turns "Save a picture" on: the track's name, and whose lap is a sample driver's. A mark's `stops` are the places of a corner to
@@ -667,7 +667,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const numbers = props.numbers ?? [1, 2]
   const chip = (i: 0 | 1, s: PlayerSide, ref: MutableRef<HTMLDivElement | null>) => (
     <div ref={ref} class="cmp-chip">
-      <b><i aria-hidden="true">{numbers[i]}</i>{s.name}</b>
+      <b><i aria-hidden="true">{numbers[i]}</i><span>{s.name}</span></b>
       <span class="now" />
       {s.speed ? <span class="cmp-v"><span class="v" /> {U.speed}</span> : null}
       {quicker === i ? <span class="cmp-won"><Ico is="check" />{Math.abs(through).toFixed(3)} s<em>quicker {props.part ? `${/ to /.test(props.part.name) ? '' : 'in '}${props.part.name}` : 'here'}</em></span> : null}
@@ -745,7 +745,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
           {grid ? props.more!.panes : null}
           {b ? <div ref={pill} class="cmp-delta"><i aria-hidden="true" /><b /><small /></div> : null}
           {!phone && each ? each : lining || held || !films ? null : lock === 'moment' ? <span class="cmp-note">Race: same clock</span>
-            : props.sameCamera === false && LAID.includes(view) && isPlain(look.align) ? (bare ? <span class="cmp-note">Different cameras</span> : <button type="button" class="cmp-note" disabled={talking} onClick={startLining}>Different cameras: line up</button>) : null}
+            : props.sameCamera === false && !bare && !phone && LAID.includes(view) && isPlain(look.align) ? <button type="button" class="cmp-note" disabled={talking} onClick={startLining}>Line the pictures up</button> : null}
           {phone || bare || lining ? null : pads}
           {held ? <span class="cmp-held"><Ico is="pause" />Held</span> : null}
           {on || drawing || lining || (!phone && !bare) ? null : <span class="cmp-big" aria-hidden="true"><Ico is="play" /></span>}

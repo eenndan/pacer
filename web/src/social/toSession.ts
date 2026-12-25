@@ -48,7 +48,7 @@ export function toSession(key: string, name: string, track: string, laps: readon
     // The samples end on the two crossings: nothing before the first, one step to the last (analysis/delta.ts).
     edges.set([0, step, tele.speed[0]!, tele.speed[n - 1]!], 4 * k)
     out.push({ n: k + 1, label, startT: t0, endT: t0 + timeS, timeS, startMediaT: t0, endMediaT: t0 + timeS,
-      startIdx: at, endIdx: at + n - 1, distanceM: tele.lengthM, valid: true, clean: true })
+      startIdx: at, endIdx: at + n - 1, distanceM: tele.lengthM, openMs: tele.openMs ?? 0, valid: true, clean: true })
     t0 += timeS + 1   // a second between them: no sample belongs to both
     d0 += tele.lengthM
   })
@@ -65,12 +65,7 @@ export function toSession(key: string, name: string, track: string, laps: readon
   }
   if (corners.length) {
     const m = first.lengthM
-    // Its name on the inside of the turn, as on the lap's own page (draw.ts).
-    const name = ({ apex, left }: Corner): { dx: number; dy: number } => {
-      const go = (v: number[]) => atFraction(v, apex + 0.004) - atFraction(v, apex - 0.004), x = go(first.x), y = go(first.y), l = (Math.hypot(x, y) || 1) * (left ? 1 : -1)
-      return { dx: (-15 * y) / l, dy: (-15 * x) / l }
-    }
-    s.corners = { refLapN: 1, refDistM: m, list: corners.map((c) => ({ ...name(c), n: c.n, startDist: c.enter * m, apexDist: c.apex * m, endDist: c.exit * m,
+    s.corners = { refLapN: 1, refDistM: m, list: corners.map((c) => ({ n: c.n, startDist: c.enter * m, apexDist: c.apex * m, endDist: c.exit * m,
       direction: c.left ? 'left' : 'right', turnDeg: c.turnDeg, x: atFraction(first.x, c.apex), y: atFraction(first.y, c.apex) })) }
   }
   const g = first.g

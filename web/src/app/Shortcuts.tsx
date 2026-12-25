@@ -45,7 +45,7 @@ const openPalette = async (): Promise<void> => {
   typed = null
   removeEventListener('keydown', taken, true)
 }
-const race = (): Promise<void> => open(async () => (await import('./Race')).toggleRace())
+const race = async (): Promise<void> => { if (!store.get().view) await open(async () => (await import('./Race')).toggleRace()) }
 async function open(it: () => Promise<void>): Promise<void> {
   try {
     await it()

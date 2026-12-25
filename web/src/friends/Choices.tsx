@@ -1,5 +1,5 @@
 // What to compare a lap with, wherever nobody else has one (WEB-229): real laps, each one press from the studio, and the way to get a friend in.
-import { lapLevel } from '../compare/level'
+import { lapLevel, ownLevel } from '../compare/level'
 import type { ComponentChildren } from 'preact'
 import type { Slot } from '../compare/store'
 import { slotOf } from '../compare/storeLaps'
@@ -32,7 +32,7 @@ export function Rows(props: { of: Slot; all: Choice[]; onGo?: () => void }) {
       <li key={c.slot.key}><a href={hrefTo(props.of, c.slot)} onClick={props.onGo}>
         <span class="fc-pic">{c.kind === 'friend' ? <Avatar user={c.slot.post.author} size={40} /> : <Icon name={ICON[c.kind]} size={22} />}</span>
         <span class="fc-what"><b>{c.title}</b><small>{c.line}</small></span>
-        <span class="fc-fig"><LapTime s={c.slot.post.lapTimeS} /><DeltaPill s={props.of.post.lapTimeS - c.slot.post.lapTimeS} level={c.kind === 'friend' ? lapLevel(props.of.post, c.slot.post) : undefined} size="s" title="This lap against it" /></span>
+        <span class="fc-fig"><LapTime s={c.slot.post.lapTimeS} /><DeltaPill s={props.of.post.lapTimeS - c.slot.post.lapTimeS} level={c.kind === 'friend' ? lapLevel(props.of.post, c.slot.post) : ownLevel(props.of.post, c.slot.post) || undefined} size="s" title="This lap against it" /></span>
         <Icon name="caret-right" size={18} />
       </a></li>
     ))}</ul>

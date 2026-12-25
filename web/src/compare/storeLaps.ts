@@ -39,7 +39,7 @@ function filmOf(s: Session, lap: Lap, { files, video }: Films): LapMedia | undef
   if (over && (!after || !w || w.width !== v.width || w.height !== v.height || lap.endMediaT > starts[k + 1]! + durs[k + 1]!)) return undefined
   const at = (f: File): string => { if (!urls.has(f)) { const url = URL.createObjectURL(f); urls.set(f, url); byUrl.set(url, f) } return urls.get(f)! }
   const t = clipTimes(s, lap, starts[k]!)
-  return { state: 'ready', posterUrl: null, video: { url: `${at(file)}#t=${t[0]}`, ...(over ? { next: { url: at(after!), at: starts[k + 1]! - starts[k]! } } : {}), bytes: file.size, width: v.width, height: v.height, durationS: durs[k]!, fps: v.fps, t } }
+  return { state: 'ready', posterUrl: null, video: { url: `${at(file)}#t=${t[0]}`, ...(over ? { next: { url: at(after!), at: starts[k + 1]! - starts[k]! } } : {}), bytes: file.size, width: v.width, height: v.height, durationS: durs[k]!, fps: v.fps, keyS: v.keyS, t } }
 }
 
 /** A lap that was never shared, in a post's clothes: what every part of the studio reads. */
@@ -126,7 +126,7 @@ export async function sourceOf(key: string): Promise<{ s: Session; lap: Lap } | 
 /** My quickest lap that can stand beside this one, shared or not; of its class where there is one. The same lap shared is the shared one. */
 export async function myBestBeside(x: Slot): Promise<Slot | null> {
   const [mine, open, library] = await Promise.all([x.post.track.id ? api.myLaps(x.post.track.id).catch(() => []) : [], openSlots().then((o) => o.slots, () => []), librarySlots().catch(() => [])])
-  const all = [...mine.map(fromPost), ...open, ...library].filter((s) => s.key !== x.key && !(x.post.mine && s.local !== x.local && Math.abs(s.post.lapTimeS - x.post.lapTimeS) < 0.0005) && fits(x, s) === null)   // nor this very lap, out of its recording
+  const all = [...mine.map(fromPost), ...open, ...library].filter((s) => s.key !== x.key && !(x.post.mine && Math.abs(s.post.lapTimeS - x.post.lapTimeS) < 0.0005) && fits(x, s) === null)   // nor this very lap: shared, or the open recording's as the library has it
     .sort((a, b) => Number(!!a.unclean) - Number(!!b.unclean) || a.post.lapTimeS - b.post.lapTimeS)
   return all.find((s) => !s.local && s.post.vehicleClass === x.post.vehicleClass && s.post.lapTimeS - all[0]!.post.lapTimeS < 0.0005) ?? all[0] ?? null
 }

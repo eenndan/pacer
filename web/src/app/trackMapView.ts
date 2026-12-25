@@ -12,6 +12,7 @@ import type { Lap, Session } from '../contracts'
 import { refSampleAt } from '../analysis/compare'
 import type { LapLine, LineColour } from '../analysis/mapLine'
 import { type CanvasSize, context2d, makeLayer, observeCanvasSize } from './canvas'
+import { type Room, beside, thin } from '../kit/beside'
 import { TEXT } from '../kit/textSize'
 import { FONT, type Ink, faint, inkOf, onTheme } from './ink'
 
@@ -388,15 +389,18 @@ export class TrackMapView {
       ctx.lineWidth = 3
       ctx.strokeStyle = ink.sf1
       ctx.fillStyle = ink.fg2
+      const road = this.primary ?? s.laps.find((l) => l.n === s.corners!.refLapN), room: Room = { w, h, line: road ? thin((i) => this.toPx(s.x[road.startIdx + i]!, s.y[road.startIdx + i]!), road.endIdx - road.startIdx + 1, w, h) : [], clear: 9, taken: [] }
       for (const c of s.corners.list) {
         const [ax, ay] = this.toPx(c.x, c.y)
         if (ax < 0 || ax > w || ay < 0 || ay > h) continue   // WEB-254: zoomed, one out of sight is not named at the edge
-        const [ux, uy] = c.dx === undefined && c.dy === undefined ? this.outside(s, c) : [0, 0]
-        const px = Math.min(w - 12 * TEXT, Math.max(12 * TEXT, ox + k * c.x + (c.dx ?? 0) + 20 * TEXT * ux))
-        const py = Math.min(h - 8 * TEXT, Math.max(8 * TEXT, oy - k * c.y + (c.dy ?? 0) - 17 * TEXT * uy))
+        // SRV-36: clear of the road, of each other and of the edges; on a map too small for that, where they hide least of it.
+        const text = `C${c.n}`, [ux, uy] = this.outside(s, c), box = beside(room, [ax, ay], [ux, -uy], ctx.measureText(text).width + 2, 13 * TEXT, true)
+        if (!box) continue
+        room.taken.push(box)
+        const px = (box[0] + box[2]) / 2, py = (box[1] + box[3]) / 2
         this.names.set(c.n, [px, py])
-        ctx.strokeText(`C${c.n}`, px, py)
-        ctx.fillText(`C${c.n}`, px, py)
+        ctx.strokeText(text, px, py)
+        ctx.fillText(text, px, py)
       }
     }
 

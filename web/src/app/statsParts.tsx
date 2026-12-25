@@ -31,10 +31,10 @@ export function Tiles(props: { of: { caption: string; value: string }[]; name: s
   return (
     <dl class={props.soft ? 'tiles soft' : 'tiles'} aria-label={props.name} aria-describedby={props.by}>
       {props.of.map((t) => {
-        const cut = t.caption.indexOf(' · '), m = /^([+−-]?\d[\d.:]*(?![\d.:]))\s*([^\d–].*)$/.exec(t.value), up = t.caption[0]!.toUpperCase() + t.caption.slice(1)
+        const name = t.caption.replace(/^σ lap/, 'Lap-to-lap σ'), cut = name.indexOf(' · '), m = /^([+−-]?\d[\d.:]*(?![\d.:]))\s*([^\d–].*)$/.exec(t.value), up = name[0]!.toUpperCase() + name.slice(1)   // a capital σ is a sum
         return (
           <div key={t.caption} data-hover={`tile:${t.caption}`} tabIndex={0}>
-            <dt>{cut < 0 ? up : up.slice(0, cut)}{cut < 0 ? null : <small>{t.caption.slice(cut + 3)}</small>}</dt>
+            <dt>{cut < 0 ? up : up.slice(0, cut)}{cut < 0 ? null : <small>{name.slice(cut + 3)}</small>}</dt>
             <dd class={t.value.length > 14 ? 'long' : undefined}>{m ? <>{m[1]}<small> {m[2]}</small></> : t.value}</dd>
           </div>
         )

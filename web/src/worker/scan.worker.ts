@@ -46,6 +46,8 @@ export interface SectorsRequest {
   asTrack?: boolean
   /** WEB-179: answer with these lines on the Earth in the session's own metres. */
   local?: TrackSeed['start'][]
+  /** SRV-35: answer with its passes of the start line, the receiver's drift taken out. */
+  steady?: boolean
   /** WEB-154: answer with the Session as that line cuts it, too. */
   retime?: boolean
   lines?: SectorLine[]
@@ -85,7 +87,7 @@ export type ScanWorkerMessage =
 export type Cut = Pick<Session, (typeof CUT)[number]>
 const CUT = ['laps', 'track', 'summary', 'lapEdges', 'timing', 'noLaps', 'corners', 'ideal', 'coaching', 'brake', 'coast', 'stats'] as const
 export type SectorsWorkerMessage =
-  | { type: 'sectors'; seq: number; key: string; lines: SectorLine[]; tables: SectorStats | null; ms: number; cut?: Cut; circuit?: Omit<TrackSeed, 'name'>; local?: Line[] }
+  | { type: 'sectors'; seq: number; key: string; lines: SectorLine[]; tables: SectorStats | null; ms: number; cut?: Cut; circuit?: Omit<TrackSeed, 'name'>; local?: Line[]; steady?: Session['steady'] }
   | { type: 'sectors'; seq: number; key: string; needRaw: true }
 
 // The DOM lib's Worker has the same postMessage/onmessage shape as the worker scope (whose
@@ -268,6 +270,7 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
   }
   if (r.start && at !== held.at) held = { key: r.key, at, ...held.analysis.recut(r.start, !!r.confirmed) }
   const a = held.analysis
+  if (r.steady) return postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: [], tables: null, ms: performance.now() - t0, steady: a.steady() })
   const sug = r.suggest !== undefined ? (a.suggestSectors?.(r.suggest) ?? []) : null
   const lines = sug ? (r.keep ? [...r.keep, ...sug.slice(-1)] : sug) : (r.lines ?? [])
   let tables: SectorStats | null = null

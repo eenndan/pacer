@@ -2,18 +2,19 @@
 // with it. The figures are SummaryStrip's of before, in one line; what opens from the buttons is a chunk of its own (Menus.tsx).
 
 import type { VNode } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { msText } from '../analysis/ideal'
+import { wanderLevel } from '../analysis/wander'
 import type { Session } from '../contracts'
-import { gap, gapTo, lapTime, seconds } from './format'
+import { about, gap, gapTo, lapTime, seconds } from './format'
 import { Icon, type IconName } from './icons'
 import { LazyConditions } from './lazySlots'
-import { setPanels, usePanels } from './panels'
+import { setPanels, toSteadier, usePanels } from './panels'
 import { pickedRef, store, usePlace, useStore } from './store'
 
 /** A time with its thousandths smaller. */
-export function Time({ s }: { s: number | null }) {
-  const [a, b] = lapTime(s).split('.')
+export function Time({ s, to }: { s: number | null; to?: 1 | 2 | undefined }) {
+  const [a, b] = about(lapTime(s), to, '~').split('.')
   return b ? <>{a}<small>.{b}</small></> : <>{a}</>
 }
 
@@ -41,10 +42,11 @@ const open = (what: Menu) => (e: MouseEvent): void => {
 }
 
 export function Head(props: { session: Session; exportSlot: VNode; heading: { current: HTMLHeadingElement | null } }) {
-  const s = props.session, { summary: u, laps, ideal } = s, timed = u.fastestN !== null
+  const s = props.session, { summary: u, laps, ideal } = s, timed = u.fastestN !== null, est = s.estimate, best = laps.find((l) => l.n === u.fastestN)?.label ?? u.fastestN
   const demo = useStore((x) => !!x.demo), sel = useStore((x) => x.selectedLapN), ref = useStore(pickedRef), cross = useStore((x) => !!x.cross)
   const pair = cross ? 'Comparing' : ref !== null && ref !== sel ? `Lap ${sel} vs ${ref}` : null
   const { picker } = usePanels()
+  const wide = useMemo(() => (est ? 0 : wanderLevel(s)), [s, s.laps, useStore((x) => x.late)]), second = u.gapToSecondS !== null && Math.round(1000 * u.gapToSecondS) < 1000 * wide   // SRV-30: no more is claimed than its GPS can tell
   const prov = s.track.provisional, place = usePlace(s)
   return (
     <header class="head">
@@ -57,26 +59,27 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
         </div>
       </div>
       <div class="head-best" aria-label="Session summary" role="group">
-        <div class="head-line">{place}{timed ? ` · lap ${u.fastestN} of ${laps.length}` : ''}</div>
-        <div class="head-time" title={timed ? `Fastest lap: lap ${u.fastestN} of ${laps.length}` : undefined}>{timed ? <Time s={u.fastestS} /> : 'No timed lap'}</div>
+        <div class="head-line">{place}{timed ? ` · lap ${best} of ${laps.length}` : ''}</div>
+        <div class="head-time" title={timed ? `Fastest lap: lap ${best} of ${laps.length}` : undefined}>{timed ? <Time s={u.fastestS} to={est} /> : 'No timed lap'}</div>
         <div class="head-of">
-          <span>{timed ? `Lap ${u.fastestN} of ${laps.length}` : u.lapCount ? `${u.lapCount} found, none passed the checks` : 'No lap found'}</span>
-          <Pb />
-          {timed ? <button type="button" class="chip debrief-btn" title="The session in one page: the best lap, what to work on, every lap" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon n="race" /><span>Debrief</span></button> : null}
+          <span>{timed ? `Lap ${best} of ${laps.length}` : u.lapCount ? `${u.lapCount} found, none passed the checks` : 'No lap found'}</span>
+          {est || (wide && s.steady) ? <button type="button" class="chip drifted" title={est ? 'GPS drifted here: the times are estimated without the drift' : 'How far the times can be trusted here, and steadier ones'} onClick={toSteadier}>{est ? 'Steadier times' : 'GPS drifted'}</button> : null}
+          {est ? null : <Pb />}
+          {timed && !est ? <button type="button" class="chip debrief-btn" title="The session in one page: the best lap, what to work on, every lap" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon n="race" /><span>Debrief</span></button> : null}
         </div>
       </div>
       <div class="head-facts">
-        {ideal ? <Fact class={prov ? 'ideal muted' : 'ideal'} label="Ideal" value={lapTime(ideal.totalS)}
+        {ideal ? <Fact class={prov ? 'ideal muted' : 'ideal'} label="Ideal" value={wide ? `~${lapTime(Math.round(10 * ideal.totalS) / 10).slice(0, -2)}` : lapTime(ideal.totalS)}
           title={`Your quickest time through each corner and each straight, stitched into one lap: a target, ${msText(ideal.gapMs, 2)} s under your fastest (${ideal.laps} clean laps, ${ideal.corners} corners)`} /> : null}
-        <Fact label="To 2nd" value={u.gapToSecondS === null || u.fastestS === null ? gap(null) : gapTo(u.fastestS + u.gapToSecondS, u.fastestS)} title="From the fastest lap to the next-best one" />
-        <Fact label="Clean" value={`${u.cleanCount}/${u.lapCount}`} title="Clean laps of all laps found" />
-        <Fact label="Spread" value={u.spreadS === null ? '—' : seconds(u.spreadS)} title={`Spread of the clean laps${u.sigmaS !== null ? ` · σ ${seconds(u.sigmaS)}` : ''}`} />
+        <Fact label="To 2nd" value={second || (est && u.gapToSecondS === 0) ? 'level' : u.gapToSecondS === null || u.fastestS === null ? gap(null) : about(gapTo(u.fastestS + u.gapToSecondS, u.fastestS), est)} title={second ? `The next-best lap is ${gap(u.gapToSecondS)} s: too near for GPS to tell here` : 'From the fastest lap to the next-best one'} />
+        <Fact label="Clean" value={`${u.cleanCount}/${u.lapCount}`} title="The laps that count towards your best, of all laps found" />
+        <Fact label="Usual lap" value={u.spreadS === null || u.fastestS === null ? '—' : about(gapTo(u.fastestS + u.spreadS, u.fastestS), est)} title={`Your middle clean lap against your best${u.sigmaS !== null && !est ? ` · σ ${seconds(u.sigmaS)}` : ''}`} />
       </div>
       <div class="head-acts">
-        {timed ? <button type="button" class="act go" aria-label="Compare" aria-haspopup="dialog" aria-expanded={picker} data-cmd="Compare laps…" onMouseDown={(e) => e.preventDefault() /* Space goes on playing */} title="Put another lap beside this one (C: on and off)" onClick={() => setPanels({ picker: !picker })}><Icon n="compare" /><span>{pair ?? 'Compare'}</span></button> : null}
-        {timed ? <button type="button" class="act" aria-label="Share" aria-haspopup="menu" onClick={open('share')}><Icon n="share" /><span>Share</span></button> : null}
+        {timed && !est ? <button type="button" class="act go" aria-label="Compare" aria-haspopup="dialog" aria-expanded={picker} data-cmd="Compare laps…" onMouseDown={(e) => e.preventDefault() /* Space goes on playing */} title="Put another lap beside this one (C: on and off)" onClick={() => setPanels({ picker: !picker })}><Icon n="compare" /><span>{pair ?? 'Compare'}</span></button> : null}
+        {timed && !est ? <button type="button" class="act" aria-label="Share" aria-haspopup="menu" onClick={open('share')}><Icon n="share" /><span>Share</span></button> : null}
         {/* No timed lap, nothing to export (WEB-41) */}
-        <div class="strip-action">{timed ? props.exportSlot : null}</div>
+        <div class="strip-action">{timed && !est ? props.exportSlot : null}</div>
         <IconButton n="search" class="find" label="Find a command (⌘K)" keys="Meta+K" onClick={() => dispatchEvent(new Event('pacer:commands'))} />
         <IconButton n="gear" label="Settings" onClick={open('gear')} />
         <a class="act round" href={location.pathname} title={demo ? 'Use your own file' : 'Open another recording'} aria-label={demo ? 'Use your own file' : 'Open another recording'}><Icon n="open" /></a>

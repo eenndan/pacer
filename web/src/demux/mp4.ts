@@ -109,6 +109,8 @@ export interface Trak {
   format: string            // the first stsd entry's fourcc
   width: number; height: number         // from the visual sample entry (0 if not video)
   sttsCount: Uint32Array; sttsDelta: Uint32Array
+  /** Frames from one key frame to the next, where that is the same all through (every GoPro); else 0. */
+  keyEvery: number
   sizes: Uint32Array        // stsz, per sample; empty but on a metadata track, the one that is read
   offsets: Float64Array     // per-sample file offsets (stsc + stco/co64); likewise
   /** Edit-list offset in movie-timescale units, as gpmf-parser accumulates it for this trak. */
@@ -147,6 +149,11 @@ function parseTrak(dv: DataView, trak: Box, movieTimescale: number): Trak {
     sttsCount[e] = dv.getUint32(stts!.start + 8 + 8 * e);
     sttsDelta[e] = dv.getUint32(stts!.start + 12 + 8 * e);
   }
+  // stss: 1-based numbers of the key frames; the last one tells whether the first step held.
+  const stss = handler === 'vide' ? child(dv, stbl, 'stss') : null, keys = stss ? count(stss, 4, 4) : 0;
+  const key = (i: number): number => dv.getUint32(stss!.start + 8 + 4 * i);
+  const step = keys > 1 ? key(1) - key(0) : 0;
+  const keyEvery = step > 0 && key(0) === 1 && key(keys - 1) === 1 + (keys - 1) * step ? step : 0;
   // stsz
   // WEB-151: only the metadata track's samples are read: plain sound (PCM) has one per moment, 29 million in ten minutes.
   const stsz = handler === 'meta' ? child(dv, stbl, 'stsz') : null;
@@ -194,7 +201,7 @@ function parseTrak(dv: DataView, trak: Box, movieTimescale: number): Trak {
       else if (i === 0) editOffset = (editOffset - Math.trunc(segMediaTime / timescale * movieTimescale)) | 0;
     }
   }
-  return { handler, timescale, duration, format, width, height, sttsCount, sttsDelta, sizes, offsets, editOffset };
+  return { handler, timescale, duration, format, width, height, sttsCount, sttsDelta, keyEvery, sizes, offsets, editOffset };
 }
 
 export function parseMoov(dv: DataView): Moov {
@@ -219,6 +226,8 @@ export interface VideoInfo {
   durationS: number         // frames * first stts delta / timescale (GPMFSource::GetVideoDuration)
   fps: number; codec: string; width: number; height: number
   hasAudio: boolean
+  /** Seconds between key frames; absent where they come unevenly. */
+  keyS?: number
 }
 
 export function gpmfTable(moov: Moov): GpmfTable | null {
@@ -264,5 +273,6 @@ export function videoInfo(moov: Moov, fallbackS: number): VideoInfo {
     durationS: frames * delta / v.timescale,
     fps: v.timescale / delta,
     codec: v.format, width: v.width, height: v.height, hasAudio,
+    ...(v.keyEvery && v.sttsDelta.length === 1 ? { keyS: v.keyEvery * delta / v.timescale } : {}),
   };
 }

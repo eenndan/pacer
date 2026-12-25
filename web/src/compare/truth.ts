@@ -57,7 +57,7 @@ export function circuitOf(legs: readonly Leg[]): Circuit {
 
 /** One recording's true motion: where the kart was along the circuit (metres since the line of the circuit's own start) and when. */
 export interface Driven { circuit: Circuit; t: Float64Array; v: Float64Array; off: Float64Array; laps: number }
-export interface Driver { pace: number; brake: number; lineM: number; /** How far, about, this driver goes out before a corner and in at its apex, each corner by a figure of its own (WEB-269): 0, not at all. */ swingM?: number; /** Of each lap, the lap before the first one too, how quick it is as a whole (WEB-319): 1, as the driver is. */ laps?: readonly number[]; /** And how quick through its corners alone, on its tyres: 1. */ tyres?: readonly number[]; /** How far a corner differs from lap to lap: 1, by some 0.05 s. */ wobble?: number }
+export interface Driver { pace: number; brake: number; lineM: number; /** How far, about, this driver goes out before a corner and in at its apex, each corner by a figure of its own (WEB-269): 0, not at all. */ swingM?: number; /** Of each lap, the lap before the first one too, how quick it is as a whole (WEB-319): 1, as the driver is. */ laps?: readonly number[]; /** And how quick through its corners alone, on its tyres: 1. */ tyres?: readonly number[]; /** How far a corner differs from lap to lap: 1, by some 0.05 s. */ wobble?: number; /** How far the line itself does, σ in metres (SRV-34): 0.25. */ roadM?: number }
 const smoothLoop = (r: Dice, terms: number) => { const w = Array.from({ length: terms }, () => [r.n(), r.u() * 2 * Math.PI] as const), s = Math.sqrt(terms / 2); return (f: number) => w.reduce((a, [k, p], i) => a + k * Math.sin(2 * Math.PI * (i + 1) * f + p), 0) / s }
 /** Out, in, out: each corner taken with a swing and an apex of this driver's own, metres to the left of the circuit's line. */
 function swingOf(c: Circuit, seed: number, swingM: number): Float64Array {
@@ -71,15 +71,15 @@ function swingOf(c: Circuit, seed: number, swingM: number): Float64Array {
   }
   return out
 }
-export function driveOf(c: Circuit, seed: number, { pace: usual, brake, lineM, swingM = 0, laps: whole = [], tyres = [], wobble = 1 }: Driver, laps: number): Driven {
+export function driveOf(c: Circuit, seed: number, { pace: usual, brake, lineM, swingM = 0, laps: whole = [], tyres = [], wobble = 1, roadM = 0.25 }: Driver, laps: number): Driven {
   const r = dice(seed), n = c.bend.length, all = n * (laps + 2), swing = swingOf(c, seed, swingM), own = smoothLoop(r, 7), feel = Array.from({ length: c.corners }, () => r.n(0.02))
-  const v = new Float64Array(all + 1), off = new Float64Array(all + 1), stop = new Float64Array(all + 1), step = new Float64Array(all)
+  const out = Math.min(5, Math.max(3, 3 * roadM)), v = new Float64Array(all + 1), off = new Float64Array(all + 1), stop = new Float64Array(all + 1), step = new Float64Array(all)
   for (let k = 0; k < laps + 2; k++) {
-    // A lap differs from the last by its grip and braking in each corner, and by a quarter of a metre of line.
+    // A lap differs from the last by its grip and braking in each corner, and by a quarter of a metre of line, or as much as is asked.
     const wob = smoothLoop(r, 5), pace = usual * (whole[k] ?? 1), grip = feel.map((f) => 1 + f + r.n(0.025 * wobble)), firm = feel.map(() => Math.min(1.1, Math.max(0.85, 1 + r.n(0.06)))), form = 1 + r.n(0.004)
     for (let i = 0; i < n; i++) {
       const j = k * n + i, q = c.near[i]!, fade = Math.min(1, i / 40, (n - i) / 40)   // the laps' lines meet, so that a kart does not jump
-      off[j] = Math.max(-3, Math.min(3, lineM * own(i / n) + swing[i]! + fade * 0.25 * wob(i / n)))
+      off[j] = Math.max(-out, Math.min(out, lineM * own(i / n) + swing[i]! + fade * roadM * wob(i / n)))
       v[j] = Math.min(27.8 * pace, Math.sqrt((1.6 * G * grip[q]! * form * (pace * (tyres[k] ?? 1)) ** 2) / Math.max(1e-9, Math.abs(c.bend[i]!) / (1 - c.bend[i]! * off[j]!))))
       stop[j] = 1.15 * G * firm[q]! * brake
     }
@@ -108,6 +108,10 @@ export interface Receiver {
   /** WEB-354: the speed of a fix is of so long before its place, and that comes and goes by `wanderS` (σ, over a minute), as on a real recording. */
   lateS?: number
   wanderS?: number
+  /** SRV-34: all fixes are off by so much more, σ in metres east and north, that comes and goes over `driftS`: a receiver that calls every fix good and is not. */
+  roamM?: number
+  /** And what its page says of that with each lap (LapTrace.openMs). */
+  openMs?: number
   /** WEB-285: another logger's, that many fixes a second; and what its file makes of them (demux/logger_check.ts). */
   hz?: number
   through?: (raw: RawTelemetry & RawExtras) => RawTelemetry & RawExtras
@@ -121,19 +125,20 @@ export const seedOf = (c: Circuit, onM = 0): TrackSeed => {
   return { name: 'Truth', centroid: degrees(mid(c.x), mid(c.y)), start: [at(-12), at(12)] }
 }
 
-export function recorded(d: Driven, seed: number, { gps, noise, driftS, lagS, lateS = 0, wanderS = 0, hz = gps === 'GPS9' ? 10 : 18.2, through = (raw) => raw }: Receiver): RawTelemetry & RawExtras {
+export function recorded(d: Driven, seed: number, { gps, noise, driftS, lagS, lateS = 0, wanderS = 0, roamM = 0, hz = gps === 'GPS9' ? 10 : 18.2, through = (raw) => raw }: Receiver): RawTelemetry & RawExtras {
   const r = dice(seed ^ 0x5bd1e995), n = Math.floor((d.t[d.t.length - 1]! - 0.1) * hz), c = d.circuit, m = c.bend.length
   const rho = Math.exp(-1 / hz / driftS), slow = (sd: number) => { let v = r.n(sd); return () => (v = rho * v + r.n(sd * Math.sqrt(1 - rho * rho))) }
   const dx = slow(0.35), dy = slow(0.35), dd = slow(0.12), col = () => new Float64Array(n)
   const t = col(), lat = col(), lon = col(), alt = col().fill(31), speed = col(), speed3d = col(), gpsMs = col(), dop = new Float32Array(n), fix = new Uint8Array(n)
-  const r2 = dice(seed ^ 0x354), keep = Math.exp(-1 / hz / 60)
+  const r2 = dice(seed ^ 0x354), keep = Math.exp(-1 / hz / 60), r3 = dice(seed ^ 0x34), roam = [r3.n(roamM), r3.n(roamM)]
   let late = r2.n(wanderS)
   for (let k = 0; k < n; k++) {
     late = keep * late + r2.n(wanderS * Math.sqrt(1 - keep * keep))
     const at = 0.037 + k / hz, s = placeAt(d, at) / DS, i = Math.floor(s), f = s - i, j = i % m, off = d.off[i]! + (d.off[i + 1]! - d.off[i]!) * f
     const px = c.x[j]! + (c.x[j + 1]! - c.x[j]!) * f, py = c.y[j]! + (c.y[j + 1]! - c.y[j]!) * f, h = c.head[j]! + (c.head[j + 1]! - c.head[j]!) * f
     const q = Math.min(2.5, Math.max(0.8, 1.1 + dd())), by = (noise * q) / 1.1, was = lateS || wanderS ? placeAt(d, Math.max(0, at - Math.max(0, lateS + late))) / DS : s, w = Math.floor(was), v = d.v[w]! + (d.v[w + 1]! - d.v[w]!) * (was - w)
-    const [la, lo] = degrees(px - Math.sin(h) * off + (dx() + r.n(0.3)) * by, py + Math.cos(h) * off + (dy() + r.n(0.3)) * by)
+    if (roamM) for (const a of [0, 1]) roam[a] = rho * roam[a]! + r3.n(roamM * Math.sqrt(1 - rho * rho))
+    const [la, lo] = degrees(px - Math.sin(h) * off + (dx() + r.n(0.3)) * by + roam[0]!, py + Math.cos(h) * off + (dy() + r.n(0.3)) * by + roam[1]!)
     t[k] = at; lat[k] = Math.round(la * 1e7) / 1e7; lon[k] = Math.round(lo * 1e7) / 1e7
     speed[k] = Math.max(0, v + r.n(0.06 * noise)); speed3d[k] = Math.max(0, v + r.n(0.08 * noise)); dop[k] = q; fix[k] = 3
     gpsMs[k] = Math.round(1.8e12 + 1000 * (at - 0.037))

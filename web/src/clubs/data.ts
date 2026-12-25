@@ -120,7 +120,8 @@ export interface Week { week: number; endsAt: number; over: boolean; track: stri
 export async function weekAt(h: Here, week: number): Promise<Week | null> {
   const own = await kept.cornerIn(h.club.id, week), from = weekStart(week)
   // Chosen by nobody, the corner follows from the week and the laps there were before it, so it stays what it is until Monday.
-  const places = groundsOf(h, from).filter((w) => w.drivers > 1), d = dice(`corner ${h.club.id} ${week}`), where = own ?? (places.length ? places[((week % places.length) + places.length) % places.length]! : null)
+  // A club whose first laps came this week has one all the same.
+  const met = (l: ReturnType<typeof groundsOf>) => l.filter((w) => w.drivers > 1), old = met(groundsOf(h, from)), places = old.length ? old : week === weekOf(Date.now()) ? met(groundsOf(h)).slice(0, 1) : [], d = dice(`corner ${h.club.id} ${week}`), where = own ?? (places.length ? places[((week % places.length) + places.length) % places.length]! : null)
   if (!where || !h.r.track(where.track)) return null
   const t = await measured(h, where.track, where.vehicleClass)
   const passes = (k: number) => t.laps.map((p, i) => ({ id: p.id, who: p.author.id, at: p.createdAt, ms: t.ms[i]![2 * k + 1]!, level: t.level[i]![2 * k + 1]! }))

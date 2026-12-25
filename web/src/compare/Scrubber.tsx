@@ -56,9 +56,12 @@ export function Scrubber(props: Props) {
   // The small pictures: there from the first time a mouse points at the bar, gone a while after it has left.
   const [Small, load] = useState<typeof import('./Thumbs') | null>(null), [near, setNear] = useState(false), peek = useRef<Peek | null>(null), away = useRef<ReturnType<typeof setTimeout> | undefined>(undefined), { films } = props
   useEffect(() => () => clearTimeout(away.current), [])
+  const hide = () => { const box = props.root.current?.querySelector<HTMLElement>('.cmp-thumbs'); if (box) box.dataset.on = '' }
   const hover = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse' || !films || !(films[0] || films[1])) return
     clearTimeout(away.current)
+    // Pressed, the large pictures are where the pointer is, and need the decoder for themselves.
+    if (e.buttons) return hide()
     if (!near) { setNear(true); if (!Small) import('./Thumbs').then(load, console.error) }
     const r = props.root.current!.getBoundingClientRect(), share = clamp((e.clientX - r.left) / r.width, 0, 1), f = from + share * room, on = props.marks.find((m) => f >= m.from && f <= m.to)
     // ta is whose gap it is, tb the other's.
@@ -66,8 +69,7 @@ export function Scrubber(props: Props) {
     peek.current?.(f, share, [on?.name, g ? `${g.text} s` : null].filter(Boolean).join(' · '), g?.is ?? 'level')
   }
   const leave = () => {
-    const box = props.root.current?.querySelector<HTMLElement>('.cmp-thumbs')
-    if (box) box.dataset.on = ''
+    hide()
     clearTimeout(away.current)
     away.current = setTimeout(() => setNear(false), 8000)
   }

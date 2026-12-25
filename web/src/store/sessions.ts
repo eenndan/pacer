@@ -67,6 +67,8 @@ export interface SessionRecord {
   earth?: Earth & { by: [number, number, number] }
   /** WEB-59: the map line's colouring mode last picked for this recording (Session.lineMode). */
   lineMode?: string
+  /** SRV-35: its laps are looked at by the steadier times (Session.steadier). */
+  steadier?: boolean
   /** WEB-161: the driver's own marks (app/myMarks.ts), in the desktop's fields. Private: nothing that is shared is made from a record. */
   marks?: import('../analysis/ownMarks').OwnMark[]
   /** WEB-127: the user's own name for it; absent: the files'. */
@@ -191,11 +193,11 @@ export async function remember(
   // WEB-54: a Session that never touched its lines keeps the record's (a re-scan, before restore); WEB-59: likewise the line's
   // mode; WEB-127: and its name; WEB-161: and its marks. WEB-134: as they stand when this is written, whatever another tab did since it was opened.
   const over = (r: SessionRecord, prev?: SessionRecord): SessionRecord => {
-    const lineMode = session.lineMode ?? prev?.lineMode
+    const lineMode = session.lineMode ?? prev?.lineMode, steadier = session.steadier ?? prev?.steadier
     // WEB-165: until its own line has cut the laps again, the record has those it cut before.
     // WEB-172: what was timed at a known line stays where this scan knows none, its track deleted since (library._verified_row_outlives).
     const laps = prev && (uncut(session, prev) || (prev.track && prev.fastestS !== null && !unsure(prev) && !session.track.name && !session.track.confirmed)) ? (({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }) => ({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }))(prev) : {}
-    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}) }
+    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}) }
   }
   /** WEB-172: one chapter alone leaves the fuller row, and its Session, as they were (it was opened just now, no more); and all of them opened
    *  together take the place of what was kept of some, with what the user had said of it. */
@@ -321,4 +323,12 @@ export async function storedLineMode(session: Session, chapters: ChapterFile[]):
   if (!first || session.lineMode) return null
   const rec = await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined)
   return rec?.lineMode ?? null
+}
+
+/** SRV-35: after the switch of the steadier times, and once they are there: the kept Session has them. */
+export const saveSteadier = async (session: Session, chapters: ChapterFile[]): Promise<void> => void (await saveSet(session, chapters, (was) => ({ steadier: session.steadier ?? was.steadier })))
+/** What a fresh scan of these files was last looked at by. */
+export async function storedSteadier(session: Session, chapters: ChapterFile[]): Promise<boolean> {
+  const first = chapters[0]?.file
+  return !!first && !!(await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined))?.steadier
 }

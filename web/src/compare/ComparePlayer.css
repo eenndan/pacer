@@ -70,7 +70,7 @@
 
 /* ---- on the pictures ---- */
 .cmp-chip { position: absolute; z-index: 2; top: 12px; left: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: calc(100% - 28px); padding: 5px 10px 6px; margin: -5px -8px 0; border-radius: 12px; background: #0b0b0d99; pointer-events: none; transition: opacity .18s; font-variant-numeric: tabular-nums; }
-.cmp-chip b { display: flex; align-items: center; gap: 7px; max-width: 100%; font-size: 13px; line-height: 18px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-chip b { display: flex; align-items: center; gap: 7px; max-width: 100%; font-size: 13px; line-height: 18px; font-weight: 650; white-space: nowrap; } .cmp-chip b > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cmp-chip b i { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--edge); color: #0b0b0d; font: 800 11px/1 inherit; font-style: normal; }
 .cmp .cmp-chip .now { margin: 0; font-size: 24px; line-height: 27px; font-weight: 750; letter-spacing: -.02em; }
 .cmp-chip .cmp-v { font-size: 13px; line-height: 17px; color: #e3e3e8; } .cmp-chip .cmp-v .v { font-weight: 700; color: #fff; }
@@ -155,7 +155,9 @@ button.cmp-note::before { content: ''; position: absolute; inset: -10px 0; } but
 .cmp[data-phone] .cmp-top:not(:has(> :not(.cmp-gap))) { display: none; }
 .cmp[data-phone] .cmp-controls { justify-content: space-between; padding: 0 8px; gap: 0; } @media (max-width: 359px) { .cmp[data-phone]:not([data-full]) .cmp-controls { padding: 0 2px; } }
 /* The small film's name has two lines there, and is whole. */
-.cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip]:is([data-big="0"]) .b .cmp-chip b, .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip][data-big="1"] .a .cmp-chip b { white-space: normal; overflow-wrap: anywhere; font-size: 12px; line-height: 14px; } .cmp[data-phone] .cmp-controls .cmp-gap { display: none; }
+.cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip]:is([data-big="0"]) .b .cmp-chip b, .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip][data-big="1"] .a .cmp-chip b { white-space: normal; overflow-wrap: anywhere; font-size: 12px; line-height: 14px; }
+.cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip][data-big="0"] .b .cmp-chip b > span, .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip][data-big="1"] .a .cmp-chip b > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+ .cmp[data-phone] .cmp-controls .cmp-gap { display: none; }
 .cmp[data-phone] .cmp-tune { flex: 1; } .cmp[data-phone] .cmp-tune label { flex: 1; } .cmp[data-phone] .cmp-tune input { flex: 1; }
 .cmp[data-phone] .cmp-controls, .cmp[data-phone] .cmp-top, .cmp[data-full] .cmp-bar, .cmp[data-full] .cmp-top { transition: opacity .28s; }
 .cmp[data-phone] .cmp-controls > * { transition: opacity .28s; }
@@ -171,7 +173,7 @@ button.cmp-note::before { content: ''; position: absolute; inset: -10px 0; } but
 /* On its side all is one row, but for the ghost's and the wipe's own. */
 .cmp[data-full][data-phone] .cmp-bar { display: flex; flex-wrap: wrap; align-items: center; } .cmp[data-full][data-phone] .cmp-bar > :is(.cmp-scrub, .cmp-line-up, .cmp-draw) { flex: 1 0 100%; margin-inline: 0; } .cmp[data-full][data-phone] .cmp-controls { flex: 1 1 352px; flex-wrap: nowrap; padding: 0; } .cmp[data-full][data-phone] .cmp-under { flex: 0 1 auto; padding: 0; } .cmp[data-full][data-phone] .cmp-under:has(.cmp-tune) { flex: 1 0 100%; }
 .cmp[data-phone]:not([data-full]) .cmp-won em { display: none; } .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=stack] .cmp-won em { display: inline; }
-.cmp[data-phone]:not([data-full]) .cmp-stage:is([data-view=ghost], [data-view=wipe]) .cmp-delta { padding: 4px 7px 5px; } .cmp[data-phone]:not([data-full]) .cmp-stage:is([data-view=ghost], [data-view=wipe]) .cmp-delta b { font-size: 18px; line-height: 20px; } .cmp[data-phone]:not([data-full]) .cmp-stage:is([data-view=ghost], [data-view=wipe]) .cmp-delta small { max-width: 112px; }
+.cmp[data-phone]:not([data-full]) .cmp-stage:is([data-view=ghost], [data-view=wipe]) .cmp-delta { top: auto; bottom: 9px; padding: 4px 7px 5px; } .cmp[data-phone]:not([data-full]) .cmp-stage:is([data-view=ghost], [data-view=wipe]) .cmp-delta b { font-size: 18px; line-height: 20px; } .cmp[data-phone]:not([data-full]) .cmp-stage:is([data-view=ghost], [data-view=wipe]) .cmp-delta small { max-width: 112px; }
 .cmp[data-full] .cmp-stage:not([data-view=side]) .cmp-note { bottom: calc(var(--low, 14px) - 6px); } .cmp[data-full][data-phone]:not([data-idle]) .cmp-stage[data-view=side] .cmp-note { bottom: 46px; }
 .cmp[data-phone] .cmp-tune .cmp-t { padding: 0 12px; } .cmp[data-phone] .cmp-tune label span { display: none; }
 
@@ -192,3 +194,7 @@ html:has(.cmp[data-full=fixed]) :is(#nav, #topbar) { visibility: hidden; }
 
 
 @media (prefers-reduced-motion: reduce) { .cmp *, .cmp *::before { transition: none !important; animation: none !important; } }
+.cmp:not([data-phone]) .cmp-stage[data-n="2"][data-view=side]:not([data-grid]) .cmp-chip { max-width: calc(100% - 72px); }   /* the gap stands between two long names */
+/* A long name ends before what stands beside it in the picture (SRV-36): the gap, or the other name. */
+.cmp-stage[data-n="2"]:is([data-view=ghost], [data-view=diff], [data-view=wipe][data-axis=x]) .cmp-chip { max-width: calc(50% - 90px); } .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"]:is([data-view=ghost], [data-view=diff], [data-view=wipe][data-axis=x]) .cmp-chip { max-width: calc(50% - 14px); }
+.cmp-stage[data-n="2"][data-view=pip][data-big="0"]:not([data-grid]) .a .cmp-chip, .cmp-stage[data-n="2"][data-view=pip][data-big="1"]:not([data-grid]) .b .cmp-chip { max-width: calc(50% - 90px); } .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip][data-big="0"]:not([data-grid]) .a .cmp-chip, .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip][data-big="1"]:not([data-grid]) .b .cmp-chip { max-width: calc(100% - 168px); } .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=pip] .cmp-delta small { max-width: 112px; }

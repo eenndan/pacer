@@ -47,6 +47,16 @@ const all = [[1, 0, mine], [1, 0, level], [3, 0.05, near]]
 same('of the track, the class, the weather and the time, public ones', await rows(d, x.id), all)
 same("a club's: its people's", await rows(d, y.id), all.slice(0, 2))
 same('in the list: drivers, level ones, my place', (({ drivers, level: l, leader, me }) => [drivers, l, leader.id, me])((await c.ask('social/challenges')).find((q) => q.id === x.id)), [3, 2, mine, { rank: 3, gapS: 0.05, postId: near }])
+// SRV-34: what its page says of a lap (open_ms) makes others level with the first, and only the first's own does.
+{
+  const many = async () => (await c.ask('social/challenges')).find((q) => q.id === x.id).level, far = await lap(d, 60.4, { at: Date.now() + 3 }), was = await many()
+  await db(`UPDATE laps SET open_ms = 2000 WHERE id = '${far}'`)
+  const his = await many()
+  await db(`UPDATE laps SET open_ms = 500 WHERE id = '${mine}'`)
+  same('how far a time is known: the slower lap\'s own brings it nothing, the first\'s own counts', [was, his, await many()], [2, 2, 3])
+  ok('the order is of the times all the same', (await rows(d, x.id)).map((r) => r[2]).join() === [mine, level, near, far].join())
+  await db(`UPDATE laps SET open_ms = NULL WHERE id = '${mine}'; DELETE FROM lap_data WHERE lap_id = '${far}'; DELETE FROM laps WHERE id = '${far}'`)
+}
 same('where a lap counts; a slower one of the same driver', (await a.ask('social/challengesOf', slow)).map((q) => [q.challenge.id, q.rank, q.of]), [[x.id, null, 3], [y.id, null, 2]])
 same('one shared before the start', (await a.ask('social/challengesOf', early)).filter((q) => [x.id, y.id].includes(q.challenge.id)), [])
 ok('of a lap I may not see', await d.fails('not-found', 'social/challengesOf', followers))

@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact'
 import { useRef, useState } from 'preact/hooks'
 import { openSend } from '../community/send'
 import type { Attach } from '../community/types'
-import { compareHref } from '../compare/href'
+import { againstMine, compareHref } from '../compare/href'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import type { IconName } from '../kit/icons'
@@ -24,8 +24,8 @@ export function Act(props: { icon: IconName; label: string; under?: ComponentChi
     </button>
   )
 }
-export const Compare = (props: { id: string; vs?: string | null; label: string }) => (
-  <a class="w-act" href={compareHref(props.id, props.vs)} aria-label={props.label} title={props.label}><Icon name="square-split-horizontal" size={28} /><span>Compare</span></a>
+export const Compare = (props: { id: string; vs?: string | null; /** Against this one of the reader's. */ own?: string | null; label: string }) => (
+  <a class="w-act" href={props.own ? againstMine(props, props.own) : compareHref(props.id, props.vs)} aria-label={props.label} title={props.label}><Icon name="square-split-horizontal" size={28} /><span>Compare</span></a>
 )
 export const Send = (props: { what: Attach }) => <Act icon="paper-plane-tilt" label="Send" onClick={(e) => void openSend(props.what, e.currentTarget as HTMLElement).catch((err) => toast(failed(err), { bad: true }))} />
 
@@ -76,7 +76,7 @@ export function Acts(props: { post: LapPost; who: UserProfile | null; mine: bool
       <Driver user={post.author} who={props.who} mine={mine} onWho={props.onWho} />
       <Act like icon="heart" on={post.likedByMe} label={`Like, ${plural(post.likeCount, 'like')}`} under={short(post.likeCount)} onClick={() => props.onLike()} />
       <Act icon="chat-circle" class="w-say" expanded={props.talking} label={plural(post.commentCount, 'comment')} under={short(post.commentCount)} onClick={props.onTalk} />
-      <Compare id={post.id} vs={props.vs} label={props.vs ? 'Compare with my best' : 'Compare'} />
+      <Compare id={post.id} own={props.vs} label={props.vs ? 'Compare with my best' : 'Compare'} />
       <Act icon="bookmark-simple" on={!!post.savedByMe} label="Save" onClick={save} />
       <Send what={{ kind: 'lap', postId: post.id }} />
       {mine ? null : <Act icon="dots-three" label="Mute, block or report" class="w-more" onClick={more} />}

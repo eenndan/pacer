@@ -138,6 +138,8 @@ export interface TrackPage {
   mine?: boolean
 }
 
+/** No lap's time is left open by more than this: past it, it is none (LapTrace.openMs). */
+export const OPEN_MOST_MS = 2000
 /** One lap's telemetry, downsampled: `t.length` samples at equal steps of the lap's distance, from
  *  the start line (0) to the finish (lengthM). All five arrays have the same length (≥ 2). */
 export interface LapTrace {
@@ -151,6 +153,9 @@ export interface LapTrace {
   maxSpeed: number
   /** WEB-285: recorded by another logger, not a GoPro: its clock is taken for the least steady there is (compare/steady.ts). */
   logger?: true
+  /** SRV-34: how far the lap's time is known, whole ms, 1 to 2000 (analysis/open.ts): nearer to it than this another lap is level. Said by the page that measured it, from
+   *  the whole recording, and by nothing in the lap; so on a board it counts only against its own lap (compare/level.ts `placeLevel`). Absent: not said, or no more than any clock's. */
+  openMs?: number
 }
 
 /** A lap's telemetry as the analysis views need it (WEB-102): the trace's own columns, four samples for
@@ -171,7 +176,7 @@ export interface Honour {
   byS: number | null
   /** Nothing quicker has been shared since. */
   stands: boolean
-  /** Of a record: under this many seconds it is level with what stood (LapPost.levelS). Absent: 0.07. */
+  /** Under this many seconds it is level with what stood (compare/level.ts `placeLevel`). Absent: 0.07. */
   levelS?: number
 }
 
@@ -222,6 +227,8 @@ export interface LapPost {
   /** The id of the reader's goal to beat this very lap (WEB-119); absent: none. Nobody else is told. */
   goal?: string
   honour?: Honour
+  /** As its trace's (LapTrace.openMs), for where a lap is told of without it. */
+  openMs?: number
   /** Under this many seconds its time is level with another lap's, by how unsteady its clock is (WEB-275, compare/level.ts): from its trace when it was
    *  shared, never from what a file says. Absent: 0.07. Beside another lap the larger of the two counts. */
   levelS?: number
@@ -321,6 +328,8 @@ export interface ClipVideo extends ClipFigures {
   url: string
   /** An unshared lap of the open recording that runs over into its next file: that file, and where in this one's seconds it begins. */
   next?: { url: string; at: number }
+  /** Of the same: seconds between its key frames, which a quick drag goes by (clipSync.ts). */
+  keyS?: number
 }
 /** What the author's page reports. The bytes go up once, with 'ready'; a poster may come before. */
 export type MediaUpdate =
@@ -381,7 +390,7 @@ export interface LeaderboardFilters {
 }
 
 /** A lap where only its facts are wanted: no trace, no counts. */
-export type LapRef = Pick<LapPost, 'id' | 'author' | 'lapTimeS' | 'createdAt' | 'levelS'>
+export type LapRef = Pick<LapPost, 'id' | 'author' | 'lapTimeS' | 'createdAt' | 'levelS' | 'openMs'>
 /** One turn of a record: who set it, by how much, and until when it stood (null: it stands). */
 export interface RecordStep { lap: LapRef; byS: number | null; until: number | null; /** As Honour.levelS. */ levelS?: number }
 export interface ClassRecord {
