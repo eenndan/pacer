@@ -10,6 +10,7 @@ import { reach, seesLap, unblocked } from '../../see'
 import { sql } from '../../sql'
 import type { Table } from '../table'
 import { idIn, number, on, reaction } from './given'
+import { commentsOf, writeComment, type At } from '../people/comments'
 import { react, reactedTo } from './reacted'
 
 async function along(c: Ctx, lap: string): Promise<PlaceReaction[]> {
@@ -39,6 +40,8 @@ export const places = {
     tell(c, [c.who, l.author_id], { names: ['place-reactions', 'activity'] })
     return along(c, l.id)
   },
+  commentsAt: async (c, lap: unknown) => commentsOf(c, lap),
+  commentAt: async (c, lap: unknown, words: unknown, at?: At | null, key?: unknown, replyTo?: unknown) => writeComment(c, lap, words, at ?? {}, key, replyTo),
   reactToComment: async (c, id: unknown, what: unknown): Promise<Reacted> => {
     need(c)
     const w = reaction(what), here = sql`SELECT m.id, m.lap_id, m.author_id FROM comments m JOIN laps l ON l.id = m.lap_id WHERE m.id = ${idIn(id)} AND m.gone_at IS NULL AND (m.hidden_at IS NULL OR m.author_id = ${c.who}) AND ${unblocked(c, sql`m.author_id`)} AND ${seesLap(c)}`
