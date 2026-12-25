@@ -202,16 +202,17 @@ export const ofOne = (slots: readonly Slot[]): boolean => slots.length > 1 && !!
 /** Why a lap cannot be set beside another, in words; null: it can. */
 export function fits(ref: Slot, x: Slot): string | null {
   if (ref.key === x.key) return null
-  // One recording's laps are of one track and one line, whatever their shapes: of a real one's 1176 pairs the shape alone refused 328 (WEB-233).
-  const of = recordingOf(ref), one = !!of && of === recordingOf(x)
-  if (one && ref.key.slice(0, 4) === x.key.slice(0, 4)) return null
-  const how = layouts(shapeOf(ref.post.trace), shapeOf(x.post.trace)), named = !!ref.post.track.id && ref.post.track.id === x.post.track.id
+  // One recording's laps are of one track and one line: of a real one's 1326 pairs the shapes alone once refused 385. Only a kart that went somewhere else is
+  // another matter: across the infield, down the pit lane (SRV-55).
+  const of = recordingOf(ref), one = !!of && of === recordingOf(x), [a, b] = [shapeOf(ref.post.trace), shapeOf(x.post.trace)], named = !!ref.post.track.id && ref.post.track.id === x.post.track.id
+  if (one) { const way = layouts(a, b, 'one'); return way === 'same' || way === 'line' ? null : way === 'turned' ? BACK : 'The kart took another road in that lap: a cut, or the pits.' }
+  const how = layouts(a, b)
   // Two shared laps of one track are of one track, however the GPS drew them; driven the other way round they are still no comparison. A lap that was never
   // shared, on a track known by its name, is held to the wider rule: its line may have been moved since. Any other has only its shape to go by.
-  if (named && !ref.local && !x.local && how !== 'turned') return null
-  if ((named || one) && how !== 'turned' && !astray(shapeOf(ref.post.trace), x.post.trace)) return null
-  return how === 'same' ? null : how === 'turned' ? 'That lap goes round the other way.' : how === 'line' ? 'That lap starts from another timing line.' : 'That lap is on another track or layout.'
+  if (named && how !== 'turned' && (!(ref.local || x.local) || !astray(a, x.post.trace))) return null
+  return how === 'same' ? null : how === 'turned' ? BACK : how === 'line' ? 'That lap starts from another timing line.' : 'That lap is on another track or layout.'
 }
+const BACK = 'That lap goes round the other way.'
 export async function outlineFor(slots: readonly Slot[]): Promise<Track['outline']> {
   const id = slots.find((x) => x.post.track.id)?.post.track.id
   return id ? (await api.track(id).catch(() => null))?.track.outline ?? [] : []

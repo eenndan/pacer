@@ -1,7 +1,7 @@
 // Where the time goes (WEB-212), the page's first answer: the parts of the lap by what the focus lap loses there, or by what its driver usually does (WEB-333).
 // A tap is the product: both videos go to the corner and loop, and every chart and map goes with them. A chunk of its own; its rows: walk.ts.
 import { useMemo, useState } from 'preact/hooks'
-import { U, gap, kmh } from '../app/format'
+import { U, gap } from '../app/format'
 import { Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { DeltaPill } from '../kit/marks'
@@ -9,7 +9,7 @@ import { atFraction } from '../social/maths'
 import { deltaOf } from './deltaOf'
 import { nameIn, nameOf } from './names'
 import { LAPS_MOST } from './habit'
-import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, lapMs, signed } from './say'
+import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, lapMs, signed, slower } from './say'
 import { SPREAD, inRun, restOf } from './spread'
 import { type Studio, useStudio } from './store'
 import { type CompareAnswer, LEVEL_MS, partLevel } from './types'
@@ -25,7 +25,7 @@ function why(a: CompareAnswer, r: Loss, own: number, who: string, ref: string, b
   const other = back.lose.find((x) => x.part === r.part)?.reason
   if (other) return says(ref, other)
   const c = r.corner ? null : a.corners.find((x) => x.part === r.part - 1), d = c ? c.laps[0]!.exit - c.laps[own]!.exit : 0
-  return c && Math.abs(d) >= LEVEL_MS && d > 0 === r.lossMs > 0 ? says(who, `${kmh(Math.abs(d))} ${U.speed} ${d > 0 ? 'slower' : 'quicker'} out of C${c.n}`) : ''
+  return c && Math.abs(d) >= LEVEL_MS && d > 0 === r.lossMs > 0 ? says(who, `${slower(c.laps[own]!.exit, c.laps[0]!.exit)} ${U.speed} ${d > 0 ? 'slower' : 'quicker'} out of C${c.n}`) : ''
 }
 
 /** The gap through one part, as a small line. */

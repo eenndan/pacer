@@ -12,6 +12,7 @@ import { AGREE, LAPS_MOST, byMin, spreadOf, tally, unusual, unusualSays } from '
 import { compareHref } from './href'
 import { nameOf } from './names'
 import { filmed, playPass } from './playPass'
+import { slower } from './say'
 import { type Slot, type Studio, useStudio } from './store'
 import { type CornerCard, LEVEL_MS, partLevel } from './types'
 import './Always.css'
@@ -129,7 +130,7 @@ function Quicker(props: { t: Table; c: CornerCard; i: number }) {
         return (
           <li key={p.post.id}>
             <a href={to.user(p.post.author.handle)} aria-label={`${p.post.author.name}'s profile`}><Avatar user={p.post.author} size={32} /></a>
-            <b>{p.post.author.name}</b><span class="tnum" data-is={by ? (by > 0 ? 'gain' : 'loss') : 'level'}>{by ? `${by > 0 ? '+' : '−'}${kmh(Math.abs(by))} ${U.speed}` : 'Level'}</span>
+            <b>{p.post.author.name}</b><span class="tnum" data-is={by ? (by > 0 ? 'gain' : 'loss') : 'level'}>{by ? `${by > 0 ? '+' : '−'}${slower(p.min, own.min)} ${U.speed}` : 'Level'}</span>
             <a class="k-btn small" href={`${compareHref(x.key, p.post.id)}?p=c${c.n}`} aria-label={`Watch both in C${c.n}: ${p.post.author.name}`}><Icon name="play" fill size={16} />Watch</a>
           </li>
         )

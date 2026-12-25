@@ -4,6 +4,7 @@
 // SRV-48: beside it, on any recording with its film at hand, the lap times off the film (video/film.ts), an experiment that only the driver starts. One of the two
 // is on, or none. What is under way belongs to the recording and not to this part of the page: it goes on while other pages are looked at, and after a reload.
 import { useEffect, useState } from 'preact/hooks'
+import { driftedOf } from '../analysis/drifted'
 import { type FilmTimes, filmOf, passesOf } from '../analysis/filmLaps'
 import { FILM_S, quickerFound, steadyLaps, type SteadyLaps } from '../analysis/steadyLaps'
 import { wanderLevel } from '../analysis/wander'
@@ -158,6 +159,7 @@ function Drift({ session: s }: { session: Session }) {
       if (s.steadier === undefined && !store.get().demo) s.steadier = (await storedSteadier(s, store.get().files)) || undefined
       if (unsettled(s) && (!(await settle(s)) || store.get().session !== s)) return
       if (!live) return
+      if (s.steady && !s.drifted && s.laps.some((l) => l.excludedBy === 'off-line')) { s.drifted = driftedOf(s); if (s.drifted.length) store.set({ late: (store.get().late ?? 0) + 1 }) }
       if (s.steadier) show(s)
       again((n) => n + 1)
     }
