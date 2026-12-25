@@ -454,7 +454,7 @@ On synthetic truth, before → now: the 108 pairs above, worst 185 → 158 ms (2
 
 **The road itself, not the length of the lap (WEB-326).** The 2 % refused every corner between the halves of a real recording with poor GPS, and let through each layout that is not 2 % longer. It is gone. `sameRoad.ts` takes the middle lap of each session every 5 m of the line: how far it is to the side (each lap first moved as a whole by its mean offset), which way it heads, how fast it goes. A corner has no figure where, anywhere from 120 m before it to 30 m after it, the two lie over 5 m apart, head over 12° apart (the mean of three places), or one goes over 1.28 times what the other goes within 15 m of there. The way in counts because a chicane before a corner changes the speed it is entered with. What does not work: the length of the stretch, or of the stretch and its way in. It misses 55 to 84 % of such changes at limits that let 98 % of one track's corners through.
 
-Measured by `npx tsx src/compare/roadCheck.ts --all --seed 1` and `--seed 2` (a cut of it is `check -- road`); the limits were set on other drivers. "Without a figure" is for any reason; the errors are of those that have one (half / 90 % / worst, ms), by seed.
+Measured by `npx tsx src/compare/roadCheck.ts --all --seed 1` and `--seed 2` (a cut of it is `check -- road`, under 10 s since WEB-328: each kind of case, a third of the edits, each under one sky); the limits were set on other drivers. "Without a figure" is for any reason; the errors are of those that have one (half / 90 % / worst, ms), by seed.
 
 | one track, drivers alike | middle laps apart, at most | without a figure, before → now | off, before | off, now | unchanged but told, before → now |
 |---|---|---|---|---|---|
@@ -477,7 +477,7 @@ Measured by `npx tsx src/compare/roadCheck.ts --all --seed 1` and `--seed 2` (a 
 
 A start line 20 or 40 m on gives no figure, as before; 8 m on, corners are timed on, none told the wrong way.
 
-**What is left.** A hairpin moved by 4 or 6 m lies within what two drivers' lines differ by, and is told in about three cases of ten. Fast drift on both days costs figures. So does a driver of quite another pace or line: 2 % without one by good GPS, 5 % by middling, 17 to 26 % by the poorest, 45 % with 7 laps a day; and of their unchanged corners about 5 % are told by good GPS, by the old rule as by this. Synthetic only: no real recording was read.
+**What is left.** A hairpin moved by 4 or 6 m lies within what two drivers' lines differ by, and is told in about three cases of ten. Fast drift on both days costs figures. So does a driver of quite another pace or line: 2 % without one by good GPS, 5 % by middling, 17 to 26 % by the poorest, 45 % with 7 laps a day; and of their unchanged corners about 5 % are told by good GPS, by the old rule as by this. On the one real recording (WEB-328, docs/WEB-REPORT.md): 20 of 96 corners between its quarters are refused as another road, all wrongly, most for a speed just past 1.28; none between its halves.
 
 ## 10. What stands where (WEB-334)
 
@@ -485,4 +485,3 @@ A start line 20 or 40 m on gives no figure, as before; 8 m on, corners are timed
 - **One of each.** Race is the player's (on the whole lap it runs the race with its ranking, in a corner it locks the moment); the map's own is there only where one of the two has no film, and the drive tools' where neither has. "Whole lap" is the player's too. The open corner is not a card as well on a wide page; focus goes to its panel. A duel is in the menu of the lap in focus, and in Send.
 - **While a talk is recorded** the pencil is on the recorder. The lap runs until the pen touches a picture; the lines go as it runs on, the pencil stays. `npm run smoke -- talk-draw` holds a stroke's time in the talk to 150 ms of when the pen was lifted.
 - **The session card** says what the driver changed ("You: no change"), by the limits between sessions (§9.6), then the way to the other driver, by those of two laps (§9.2). **Not settled:** the limits of §9.6 were measured on usual passes, the middle of about eight laps. This line is one lap beside one lap, whose 2σ is wider (§9.2: 0.10, 0.15, 0.20, 0.30 s). So a change just over the limit may be GPS error more often than §9.6 says.
-
