@@ -19,6 +19,8 @@ import type { SocialPart } from './table'
 const TRACK_NAME_MAX = 60, GOALS_MAX = 100
 /** Laps whose clocks are answered at once: 6 KB each. The quickest, and the reader's own. */
 const CLOCKS = 400
+/** The places of a leaderboard that are answered; the reader's own is, wherever it is. */
+const BOARD = 500
 const word = (v: unknown): string => (typeof v === 'string' && v.length <= 200 ? v : '')
 const oneOf = <T extends string>(all: readonly T[], v: unknown, line: string): T | undefined => { if (v === undefined || v === null) return undefined; if (!all.includes(v as T)) throw no(line); return v as T }
 const classOf = (v: unknown): VehicleClass | undefined => oneOf(VEHICLE_CLASSES, v, 'There is no such class.')
@@ -67,12 +69,11 @@ export const social = {
     if (f.since !== undefined && f.since !== null && !Number.isFinite(f.since)) throw no('That is not a date.')
     const club = f.clubId === undefined || f.clubId === null ? null : word(f.clubId)
     if (club !== null && !(await c.one(sql`SELECT 1 FROM clubs WHERE id = ${club} AND hidden_at IS NULL`))) throw lost('That club')
-    const rows = await c.all<{ id: string }>(sql`SELECT id FROM (SELECT l.id, l.lap_time_s, l.created_at, ROW_NUMBER() OVER (PARTITION BY l.author_id ORDER BY ${BY_TIME}) AS own FROM laps l WHERE ${and(
+    const rows = await c.all<{ id: string; rank: number; first: number }>(sql`SELECT id, rank, first FROM (SELECT id, author_id, lap_time_s, RANK() OVER (ORDER BY lap_time_s) AS rank, MIN(lap_time_s) OVER () AS first, ROW_NUMBER() OVER (ORDER BY lap_time_s, created_at, id) AS n FROM (SELECT l.id, l.author_id, l.lap_time_s, l.created_at, ROW_NUMBER() OVER (PARTITION BY l.author_id ORDER BY ${BY_TIME}) AS own FROM laps l WHERE ${and(
       sql`l.track_id = ${word(trackId)}`, ranksFor(c), vehicleClass && sql`l.vehicle_class = ${vehicleClass}`, conditions && sql`l.conditions = ${conditions}`, !!f.since && sql`l.created_at >= ${f.since}`,
-      club !== null && sql`l.author_id IN (SELECT user_id FROM club_members WHERE club_id = ${club} AND joined_at <= ${c.now} AND (left_at IS NULL OR left_at > ${c.now}))`)}) WHERE own = 1 ORDER BY lap_time_s, created_at, id`)
-    const posts = await laps(c, rows.map((r) => r.id))
-    let rank = 0
-    return posts.map((post, i) => { if (!i || post.lapTimeS !== posts[i - 1]!.lapTimeS) rank = i + 1; return { rank, gapS: less(post.lapTimeS, posts[0]!.lapTimeS), post } })
+      club !== null && sql`l.author_id IN (SELECT user_id FROM club_members WHERE club_id = ${club} AND joined_at <= ${c.now} AND (left_at IS NULL OR left_at > ${c.now}))`)}) WHERE own = 1) WHERE n <= ${BOARD} OR author_id = ${c.who} ORDER BY n`)
+    const at = new Map(rows.map((r) => [r.id, r]))
+    return (await laps(c, rows.map((r) => r.id))).map((post) => { const { rank, first } = at.get(post.id)!; return { rank, gapS: less(post.lapTimeS, first), post } })
   },
   async regulars(c, trackId) {
     const rows = await c.all<{ author_id: string; n: number; lap_time_s: number }>(sql`SELECT author_id, n, lap_time_s FROM (SELECT l.author_id, l.lap_time_s, l.created_at, l.id, COUNT(*) OVER (PARTITION BY l.author_id) AS n, ROW_NUMBER() OVER (PARTITION BY l.author_id ORDER BY ${BY_TIME}) AS own

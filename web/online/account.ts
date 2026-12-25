@@ -7,14 +7,15 @@ import { again } from './live'
 import { ask } from './wire'
 
 /** `fresh`: a new account that has no name of its own yet. `proven`: they showed who they are not ten minutes ago. */
-export interface State { me: User | null; staff: boolean; local: boolean; email?: string | null; fresh?: boolean; passkeys?: number; proven?: boolean }
+export interface State { me: User | null; staff: boolean; local: boolean; email?: string | null; fresh?: boolean; passkeys?: number; proven?: boolean; /** Staff has shut the account of whoever just signed in: they may take everything out or close it. */ shut?: User }
 export interface Passkey { id: string; name: string; madeAt: number; usedAt: number | null }
 export interface Device { id: string; device: string; madeAt: number; usedAt: number; here?: true }
 export type What = 'sign-in' | 'email'
 const q = <A extends unknown[], R>(name: string) => (...args: A): Promise<R> => ask<R>(`more/account/${name}`, args)
-export const state = q<[], State>('state'), sendCode = q<[email: string, what: What], null>('sendCode'), passkeys = q<[], Passkey[]>('passkeys'), removePasskey = q<[id: string], Passkey[]>('removePasskey')
+export const state = q<[], State>('state'), sendCode = q<[email: string, what: What], string>('sendCode'), passkeys = q<[], Passkey[]>('passkeys'), removePasskey = q<[id: string], Passkey[]>('removePasskey')
 export const sessions = q<[], Device[]>('sessions'), endSession = q<[id: string], null>('endSession'), takeOut = q<[], unknown>('takeOut'), close = q<[handle: string], null>('close')
-export const enterCode = q<[email: string, code: string, what: What], { fresh: boolean }>('enterCode')
+/** `of`: what `sendCode` answered. It is in no mail. */
+export const enterCode = q<[email: string, code: string, what: What, of: string], { fresh: boolean }>('enterCode')
 const outbox = q<[email: string], { subject: string }[]>('outbox')
 /** On a developer's own server, which sends no mail: the code that would have been in it. */
 export const codeOnScreen = async (email: string): Promise<string | null> => /\d{6}/.exec((await outbox(email).catch(() => []))[0]?.subject ?? '')?.[0] ?? null

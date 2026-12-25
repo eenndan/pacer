@@ -7,8 +7,8 @@ const h = `gn_me_${run}`, WORD = `words${run}`, mail = `${h}@example.test`, [me,
 const given = (await bob.ask('social/feed')).items.find((p) => !p.trace.logger), seg = (kind, b) => [0xff, kind, (b.length + 2) >> 8, (b.length + 2) & 255, ...b], jpeg = new Uint8Array([0xff, 0xd8, ...seg(0xdb, Array(65).fill(0)), ...seg(0xc0, [8, 1, 104, 2, 128, 1, 1, 0x11, 0]), ...seg(0xda, [1, 1, 0, 0, 63, 0]), ...Array(300).fill(5), 0xff, 0xd9])
 const share = (who, caption, more = {}) => who.ask('social/share', { key: crypto.randomUUID(), track: { name: `Gone ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption, visibility: 'public', ...more })
 await me.ask('social/updateMe', { handle: h, name: WORD, bio: WORD })
-await me.ask('more/account/sendCode', mail, 'email')
-await me.ask('more/account/enterCode', mail, /^\d{6}/m.exec((await me.ask('more/account/outbox', mail))[0].text)[0], 'email')
+const of = await me.ask('more/account/sendCode', mail, 'email')
+await me.ask('more/account/enterCode', mail, /^\d{6}/m.exec((await me.ask('more/account/outbox', mail))[0].text)[0], 'email', of)
 const mine = await share(me, WORD), his = await share(bob, 'His'), track = mine.track.id
 await me.ask('social/setMedia', mine.id, { state: 'still', poster: await me.put(jpeg) })
 const file = (await db(`SELECT key FROM blobs WHERE user_id = '${id}'`)).map((r) => r[0])
