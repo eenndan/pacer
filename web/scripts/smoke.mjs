@@ -914,8 +914,16 @@ const WALKS = {
     await on('link', 'Your card, 2 of 3').click()
     step('the card')
     const words = page.getByRole('textbox', { name: 'C2 in your own words' })
-    await words.fill('Wait for the kart to turn')
-    await page.reload()
+    // Typed, and the page is left before it is drawn again: on a slow machine the words were lost so.
+    const again = page.waitForEvent('load')
+    await words.evaluate((el) => {
+      el.value = 'Wait for the kart to turn'
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+      document.dispatchEvent(new Event('visibilitychange'))
+      location.reload()
+    })
+    await again
     await words.waitFor()
     expect((await words.inputValue()) === 'Wait for the kart to turn', `the words after a reload: "${await words.inputValue()}"`)
     await page.getByRole('img', { name: 'Mika Marrow at the apex of C2' }).waitFor({ timeout: 40_000 })
@@ -2401,6 +2409,56 @@ const WALKS = {
     await at(2)
     await page.locator('#nav').getByRole('link', { name: 'Watch' }).tap()
     await at(1)
+  } },
+  /** The other hands of a phone (SRV-45): back by a swipe, a list pulled down, a picture held, two taps. */
+  'phone-gestures': { as: PHONE, walk: async ({ page, ctx, go, step }) => {
+    const c = await ctx.newCDPSession(page), say = (type, x, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
+    const finger = async (x, y, x2, y2) => {
+      await say('touchStart', x, y)
+      for (let i = 1; i <= 12; i++) { await say('touchMove', x + ((x2 - x) * i) / 12, y + ((y2 - y) * i) / 12); await page.waitForTimeout(14) }
+      await say('touchEnd')
+    }
+    const touches = () => until(page, () => performance.getEntriesByType('resource').some((e) => /\/touch-/.test(e.name)), 'the gestures are not there')
+    step('back by a swipe')
+    await go('#/explore')
+    await page.locator('main a.pt').nth(4).waitFor()
+    await page.evaluate(() => { location.hash = '#/lap/s1' })
+    await page.waitForFunction(() => document.querySelector('main h1')?.textContent && scrollY === 0 && document.querySelector('[data-lap-media]'))
+    await touches()
+    const words = await page.locator('main .soc-lap-head, main h1, main .lp-by').filter({ visible: true }).last().boundingBox()
+    await finger(60, words.y + words.height / 2, 90, words.y + words.height / 2)   // too short: nothing
+    await page.waitForTimeout(400)
+    expect(await page.evaluate(() => location.hash) === '#/lap/s1', 'a short swipe went back')
+    await finger(60, words.y + words.height / 2, 330, words.y + words.height / 2)
+    await until(page, () => location.hash === '#/explore', 'a swipe does not go back')
+    step('a list pulled down')
+    await page.locator('main a.pt').nth(4).waitFor()
+    await until(page, () => scrollY === 0 && !document.documentElement.classList.contains('to-lap'), 'Explore is not at its top')   // while a picture flies back no finger is heard
+    await page.evaluate(() => { document.querySelector('main h1').dataset.was = '1' })
+    await finger(190, 180, 190, 520)
+    await until(page, () => document.querySelector('main h1') && !document.querySelector('main h1[data-was]'), 'pulled down, Explore is not asked for again')
+    await until(page, () => !document.querySelector('.fngr.on'), 'the ring stays')
+    step('two taps like, one opens')
+    await go('#/')
+    await touches()
+    const card = page.locator('article.fd-post').first(), pic = card.locator('.fd-media .k-media-hit').first()
+    await pic.waitFor()
+    await page.waitForTimeout(800)
+    const b = await pic.boundingBox(), x = b.x + b.width / 2, y = b.y + Math.min(b.height / 2, 200)
+    await page.touchscreen.tap(x, y); await page.touchscreen.tap(x, y)
+    await until(page, () => document.querySelector('article.fd-post .fd-like')?.getAttribute('aria-pressed') === 'true', 'two taps do not like')
+    expect(await page.evaluate(() => !location.hash || location.hash === '#/'), 'two taps opened the lap')
+    step('a picture held')
+    await say('touchStart', x, y)
+    const sheet = page.locator('dialog[open]')
+    await sheet.waitFor()
+    await say('touchEnd')
+    await page.waitForTimeout(700)
+    expect(await sheet.count() === 1 && await page.evaluate(() => !location.hash || location.hash === '#/'), 'let go of, the menu closed or the lap opened')
+    await page.keyboard.press('Escape')
+    await sheet.waitFor({ state: 'detached' })
+    await page.touchscreen.tap(x, y)
+    await until(page, () => location.hash.startsWith('#/lap/'), 'one tap does not open the lap')
   } },
   /** Three people, each with a browser of their own (WEB-287): two laps go to a coach as files, and what the coach says of them comes back as one. */
   'three-people': async ({ person, step }) => {

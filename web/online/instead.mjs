@@ -62,6 +62,26 @@ export const WORDS = [
   ['boards/RecordsTab.tsx', 'posts: await lapsOf(book.flatMap((t) => t.classes.map((r) => r.lap.id)))', 'posts: new Map<string, LapPost>()'],
   ['boards/RecordsTab.tsx', '{ of: { track }, r, me, post, lead } = props', '{ of: { track }, r, me, lead } = props, [box, post] = useNear(r.lap.id)'],
   ['boards/RecordsTab.tsx', "<li class={`rcd ${lead ? 'lead' : ''}`} data-theme", "<li ref={box} class={`rcd ${lead ? 'lead' : ''}`} data-theme"],
+  // ---- the small film where the picture is small or the line is slow (fit.ts, SRV-44)
+  ['watch/Lap.tsx', "import { useFilm } from '../video/reels'", "import { useFilm } from '../video/reels'\nimport { fit } from '../../online/fit'"],
+  ['watch/Lap.tsx', 'url = props.film ? video?.url : undefined', 'url = props.film ? fit(video) : undefined'],
+  ['watch/Two.tsx', "import { useFilm } from '../video/reels'", "import { useFilm } from '../video/reels'\nimport { fit } from '../../online/fit'"],
+  ['watch/Two.tsx', 'useFilm(both ? va!.url : null, ea)', 'useFilm(both ? fit(va) : null, ea)'],
+  ['watch/Two.tsx', 'useFilm(both ? vb!.url : null, eb)', 'useFilm(both ? fit(vb) : null, eb)'],
+  ['watch/begin.ts', 'return v ? { url: v.url,', 'return v ? { url: fit(v)!,'],
+  ['watch/begin.ts', "import { gap } from '../app/format'", "import { gap } from '../app/format'\nimport { fit } from '../../online/fit'"],
+  ['stories/StoryScene.tsx', "import { useFilm } from '../video/reels'", "import { useFilm } from '../video/reels'\nimport { fit } from '../../online/fit'"],
+  ['stories/StoryScene.tsx', "=== 'ready' ? media.video?.url", "=== 'ready' ? fit(media.video)"],
+  ['social/SideBySide.tsx', 'url: v.url, poster', 'url: fit(v)!, poster'],
+  ['social/SideBySide.tsx', "import { lapLevel, ownLevel } from '../compare/level'", "import { lapLevel, ownLevel } from '../compare/level'\nimport { fit } from '../../online/fit'"],
+  ['compare/CompareStage.tsx', 'url: v.url, next', 'url: fit(v)!, next'],
+  ['compare/CompareStage.tsx', "import { lapLevel, ownLevel } from './level'", "import { lapLevel, ownLevel } from './level'\nimport { fit } from '../../online/fit'"],
+  // The lap's own page is for looking closely: small only where the line would not carry the other. Its driver is told what became of a film put away, and can have it back.
+  ['social/LapStage.tsx', "import { useFilm } from '../video/reels'", "import { useFilm } from '../video/reels'\nimport { fit } from '../../online/fit'"],
+  ['social/LapStage.tsx', 'src = useFilm(film?.url, el)', 'src = useFilm(fit(film, true), el)'],
+  ['social/LapPage.tsx', "import { LapStage } from './LapStage'", "import { LapStage } from './LapStage'\nimport { Less } from '../../online/less'"],
+  // Its driver is told what becomes of a film nobody looks at, and can keep it or have it back.
+  ['social/LapPage.tsx', '<div class="lp-acts">', '{isMine && (post.media?.less || post.media?.leaves) ? <Less key={post.id} post={post} /> : null}\n        <div class="lp-acts">'],
   // ---- there are only people here
   ['social/Explore.tsx', '<p class="ex-note"><span class="k-chip tag">Sample drivers</span></p>', ''],
   ['social/Search.tsx', 'Suggested for you <span class="k-chip tag">Sample drivers</span>', 'Suggested for you'],

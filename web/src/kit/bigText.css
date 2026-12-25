@@ -32,7 +32,7 @@
 :root[data-big] .an-media:not(.still) > .an-tag { top: auto; bottom: var(--s3); } :root[data-big] .an-media:not(.still) > .k-delta { top: auto; bottom: calc(50% + 6px); translate: none; transform: none; }
 
 /* At the foot of the lower picture: in its middle it lay on that lap's speed (WEB-292). */
-:root[data-big] .an-stage:has(.cmp-stage[data-n="2"][data-view=stack]) > .an-start > span { align-self: end; min-height: 44px; margin-bottom: 8px; }
+:root[data-big] .an-stage:has(.cmp-stage[data-n="2"][data-view=stack]) > .an-start > .an-go { align-self: end; min-height: 44px; margin-bottom: 8px; }
 
 /* ---- rows and tables ---- */
 :root[data-big] :is(.bd-line, .rt-by, .an-drivers, .pf-acts, .pf-stats, .cs-lap-go, .ms-row, .vs2-duel) { flex-wrap: wrap; }

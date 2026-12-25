@@ -22,7 +22,7 @@ export interface Health {
   storage: { at: number; files: { type: string; n: number; bytes: number }[]; laps: number; drivers: number } | null
   /** Bytes, and the most there may be. */
   database: { bytes: number; most: number }
-  films: { /** Being made or sent by somebody's page. */ making: number; oldest: number | null; /** Files let go of, whose bytes go next. */ going: number; goingSince: number | null }
+  films: { /** Being made or sent by somebody's page. */ making: number; oldest: number | null; /** Files let go of, whose bytes go next. */ going: number; goingSince: number | null; /** After how many days without a view a film is made small, or put away; null: never. */ small: number | null; cover: number | null; /** Whose driver was told. */ told: number }
   sweep: Swept | null
 }
 /** One look through all files (sweep.ts). `at`: when it was through; until then `after` is how far it is. */

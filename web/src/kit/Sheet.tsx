@@ -23,6 +23,8 @@ export interface SheetProps {
 }
 
 const phone = matchMedia('(max-width: 767px)')
+/** Where a keyboard on the screen takes half of it: a phone also lying on its side (SRV-45). */
+const small = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)')
 const EXIT = 190
 
 export function Sheet(props: SheetProps & { open?: boolean }) {
@@ -48,7 +50,7 @@ function Opened(props: SheetProps) {
     addEventListener('hashchange', turned)
     // A phone's keyboard covers the page's foot and moves nothing: the sheet stands on it, and is no higher than what is left (WEB-234).
     const v = visualViewport, fit = () => {
-      const kb = phone.matches && v!.scale < 1.05 && innerHeight - v!.height > 120
+      const kb = small.matches && v!.scale < 1.05 && innerHeight - v!.height > 120
       d.style.bottom = kb ? `${Math.max(0, innerHeight - v!.height - v!.offsetTop)}px` : ''
       d.style.maxHeight = kb ? `${v!.height - 8}px` : ''
     }

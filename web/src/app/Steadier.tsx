@@ -5,7 +5,8 @@ import { useEffect, useState } from 'preact/hooks'
 import { quickerFound, steadyLaps, type SteadyLaps } from '../analysis/steadyLaps'
 import { wanderLevel } from '../analysis/wander'
 import type { Session } from '../contracts'
-import { saveSteadier, storedSteadier } from '../store/sessions'
+import { storedSteadier } from '../store/sessions'
+import { keep, settle, unsettled } from './steadyNow'
 import { secs } from './asGood'
 import { about, lapTime } from './format'
 import { store, useStore } from './store'
@@ -23,7 +24,6 @@ function show(s: Session, on: boolean): void {
   const n = to.laps.some((l) => l.n === st.selectedLapN && l.valid) ? st.selectedLapN : to.summary.fastestN
   store.set({ view, selectedLapN: n, refLapN: null, cross: false, at: null, lapOrder: undefined })
 }
-const keep = (s: Session): void => { const { demo, files } = store.get(); if (!demo) void saveSteadier(s, files).catch((e) => console.warn('[steadier] not saved:', e)) }
 
 export function Steadier({ session: s }: { session: Session }) {
   const late = useStore((x) => x.late), on = useStore((x) => !!x.view), [, again] = useState(0), poor = wanderLevel(s) > 0
@@ -32,15 +32,7 @@ export function Steadier({ session: s }: { session: Session }) {
     let live = true
     const ready = async (): Promise<void> => {
       if (s.steadier === undefined && !store.get().demo) s.steadier = (await storedSteadier(s, store.get().files)) || undefined
-      if (s.steady === undefined) {
-        const is = await (await import('./Sectors')).steadied(s)
-        if (is === undefined || store.get().session !== s) return
-        s.steady = is
-        keep(s)
-        if (is && !store.get().demo) await import('../store/pbs').then((m) => m.updateOpen(s)).catch((e) => console.warn('[pb] not brought up to date:', e))
-        if (store.get().session !== s) return
-        store.set({ late: (store.get().late ?? 0) + 1 })   // how far GPS wanders is known better now
-      }
+      if (unsettled(s) && (!(await settle(s)) || store.get().session !== s)) return
       if (!live) return
       if (s.steadier) show(s, true)
       again((n) => n + 1)

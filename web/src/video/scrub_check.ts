@@ -1,6 +1,7 @@
 // A drag over a recording whose decoder is slower than the hand (SRV-31): a made-up <video>, 60 frames a second, a key frame a second, that takes
 // 25 ms at a key frame and 3 ms for each frame after it. Held: many pictures while it moves, each told to the marker, and at rest the very frame.
 import type { ChapterFile, Session } from '../contracts'
+import { madeTime } from './madeTime'
 
 const F = 1001 / 60000, KEY = 60 * F, DUR = 1000
 class Video extends EventTarget {
@@ -8,11 +9,13 @@ class Video extends EventTarget {
   duration = DUR; loop = false; error = null; sent: number[] = []
   /** Where the film stood each time it was set going, and what a key frame takes, ms. */
   went: number[] = []; slow = 25
+  /** From when to when each picture was on its way, ms; and the decoder it shares with other films, which serves one after another: free from then on. */
+  way: [from: number, to: number][] = []; by = { free: 0 }
   private t = 0; private cb: ((now: number, m: object) => void) | null = null; private n = 0; private s = ''
   get src() { return this.s }
   set src(v: string) { this.s = v; this.t = 0; setTimeout(() => { this.dispatchEvent(new Event('loadedmetadata')); this.show(0) }, 5) }
   get currentTime() { return this.t }
-  set currentTime(v: number) { this.t = v; this.seeking = true; this.sent.push(v); const k = Math.floor(v / F + 1e-6); setTimeout(() => { this.show(k * F); this.seeking = false; this.dispatchEvent(new Event('seeked')) }, this.slow + 3 * (k % 60)) }
+  set currentTime(v: number) { this.t = v; this.seeking = true; this.sent.push(v); const k = Math.floor(v / F + 1e-6), now = performance.now(); this.by.free = Math.max(now, this.by.free) + this.slow + 3 * (k % 60); this.way.push([now, this.by.free]); setTimeout(() => { this.show(k * F); this.seeking = false; this.dispatchEvent(new Event('seeked')) }, this.by.free - now) }
   private show(mediaTime: number) { const f = this.cb; this.cb = null; f?.(performance.now(), { mediaTime, presentationTime: performance.now(), presentedFrames: ++this.n }) }
   requestVideoFrameCallback(f: (now: number, m: object) => void) { this.cb = f; return 1 }
   cancelVideoFrameCallback() {}
@@ -23,10 +26,8 @@ class Video extends EventTarget {
 const g = globalThis as Record<string, unknown>
 g.window = globalThis
 g.location = new URL('http://localhost/')
-g.requestAnimationFrame = (f: (t: number) => void) => setTimeout(() => f(performance.now()), 8)
-g.cancelAnimationFrame = clearTimeout
 const { VideoSync } = await import('./videoSync')
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const wait = madeTime()
 let bad = 0
 const hold = (is: boolean, what: string) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 
@@ -79,11 +80,38 @@ async function pair(keyS: number | undefined) {
   p.close()
   return { moving, off, still }
 }
-let both = await pair(KEY), slow = await pair(undefined)
-// The one is held against the other, and a busy machine may take its time from one of them only: up to three goes.
-for (let go = 1; go < 3 && both.moving <= 1.5 * slow.moving; go++) { both = await pair(KEY); slow = await pair(undefined) }
+const both = await pair(KEY), slow = await pair(undefined)
 hold(both.moving > 1.5 * slow.moving, `two laps: ${both.moving} pictures of each in a second (${slow.moving} without the key frames)`)
 hold(both.off <= F && both.still && slow.off <= F, 'two laps: at rest the frames asked for')
+
+// Three and four laps (compare/follow.ts), all of one decoder: while the bar is dragged the films beside the two in front take turns, which leaves the
+// decoder to those in front (SRV-38). How much sooner their pictures come is Chrome's to say; held here is that the turns are kept and that nobody is left out.
+{
+  const { follow, turns } = await import('../compare/follow')
+  /** `hangs`: a third of the way on the third film's decoder answers no more. */
+  const laps = async (n: number, turn: ReturnType<typeof turns>, hangs = false) => {
+    const by = { free: 0 }, v = Array.from({ length: n }, () => Object.assign(new Video(), { by })), at = v.map((_, i) => Array.from({ length: 201 }, (_, k) => 100 * (i + 1) + k / 4)), as = v as unknown as HTMLVideoElement[]
+    const p = new PairSync(as[0]!, as[1]!, at[0]!, at[1]!, 1 / F, undefined, undefined, 1 / F, [KEY, KEY]), more = as.slice(2).map((x, i) => follow(x, at[i + 2]!, 1 / F, () => ({ playing: false, f: p.place, t: at[0]!, rate: 1 }), KEY, turn))
+    p.seek(0)
+    await wait(800)
+    // The first step is a jump like any other, its own frame at once; the turns are of what follows it.
+    for (let i = 0; i <= 150; i++) { if (i === 3) for (const x of v) x.way = []; if (hangs && i === 50) Object.assign(v[2]!, { by: { free: 0 }, slow: 1e9 }); p.seek(0.9 * (0.5 - 0.5 * Math.cos(i / 25))); await wait(16) }
+    const others = v.slice(2).map((x) => x.way.length), ways = v.slice(2).flatMap((x) => x.way).sort((a, b) => a[0] - b[0]), next = ways.slice(1).map((w, i) => [w[0] - ways[i]![0], w[0] - ways[i]![1]] as const)
+    await wait(1500)
+    const still = v.every((x, i) => !x.seeking && Math.abs(x.currentTime - at[i]![0]! - 50 * p.place) <= F) && more.every((m) => m.ready())
+    p.close()
+    for (const m of more) m.stop()
+    return { others, apart: Math.min(...next.map((x) => x[0])), alone: next.every((x) => x[1] >= 0), still }
+  }
+  for (const n of [3, 4]) {
+    const r = await laps(n, turns())
+    hold(r.alone && r.apart >= 100 && Math.min(...r.others) >= 5 && Math.max(...r.others) - Math.min(...r.others) <= 1, `${n} laps: the others ask one at a time, ${r.apart.toFixed(0)} ms apart at the least, ${r.others.join(' and ')} times`)
+    hold(r.still, `${n} laps: at rest the frames asked for`)
+  }
+  const free = await laps(4, () => true), hung = await laps(4, turns(), true)
+  hold(!free.alone && free.apart < 100, 'without the turns they do ask at once')
+  hold(hung.others[1]! > hung.others[0]! + 3, `one that hangs does not hold up the other (${hung.others.join(' and ')} times)`)
+}
 
 // A decoder that takes longer than a rest, at the last frames of a film that ends just after a key frame would come (SRV-42).
 {

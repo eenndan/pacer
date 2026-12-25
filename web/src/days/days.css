@@ -14,7 +14,7 @@
 /* The two at the right stand at the outer edge, clear of the button. */
 .dy-four:not(.n3) > span:nth-of-type(even) :is(b, .k-time), .dy-four.n3 > span:nth-of-type(3) :is(b, .k-time) { left: auto; right: 12px; }
 .dy-four > i { position: absolute; z-index: 2; inset: 0; margin: auto; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: #000a; color: #fff; backdrop-filter: blur(8px); } .dy-main .dy-four + .k-meta { margin-top: var(--s2); }
-.dy-stage.cs { display: block; padding: 0; }
+.dy .dy-stage { display: block; padding: 0; }
 .dy-learn li a { display: flex; align-items: center; gap: var(--s3); min-height: 60px; padding: var(--s1) var(--s3); border-radius: var(--r-m); background: var(--sf1); color: var(--fg); text-decoration: none; font-size: 16px; line-height: 21px; } .dy-learn li a > span:not(.k-av) { flex: 1; min-width: 0; } .dy-learn li + li { margin-top: var(--s2); } .dy-learn .tnum { white-space: nowrap; } .dy-learn > .k-btn { margin: var(--s2) 0; }
 .dy .dy-kings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s6); align-items: start; } .dy .dy-kings .kg-row { grid-template-columns: 38px 36px minmax(0, 1fr) auto 20px; }
 .dy-in { padding: 0 0 var(--s3) 50px; } .dy-in ol { margin-bottom: var(--s2); } .dy-in li { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-height: 30px; font-size: 15px; } .dy-in li b { font-weight: 600; }

@@ -2,7 +2,7 @@
 //   set(…)     what a component draws again for (laps, focus, window, part, speed …);
 //   cursor(f)  the place on the lap, which moves every frame: subscribers paint, nothing is rendered.
 import { toast } from '../kit/toast'
-import { fits } from './storeLaps'
+import { fits, ofOne, settled } from './storeLaps'
 import { useEffect, useReducer, useRef } from 'preact/hooks'
 import { reducedMotion } from '../kit/theme'
 import type { LapPost, LapTelemetry, Track } from '../social/contracts'
@@ -181,7 +181,10 @@ export class Studio {
     const { slots, outline } = this.s, turn = ++this.turn
     if (!slots.length || slots.some((x) => !x.tele && !x.failed)) return
     try {
-      const answer = await askCompare({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline })
+      const now = await settled(slots)
+      if (turn !== this.turn) return
+      if (now) { this.set({ slots: now }); return void this.ask() }
+      const answer = await askCompare({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline, ...(ofOne(slots) ? { one: true } : {}) })
       if (turn !== this.turn) return
       const lost = this.wanted !== null && this.partNamed(this.wanted, answer.parts) === null
       this.set({ answer, part: this.wanted === null ? this.s.part : this.partNamed(this.wanted, answer.parts), ...(lost ? { window: WHOLE, stretch: WHOLE } : {}) })

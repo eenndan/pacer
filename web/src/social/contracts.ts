@@ -156,7 +156,12 @@ export interface LapTrace {
   /** SRV-34: how far the lap's time is known, whole ms, 1 to 2000 (analysis/open.ts): nearer to it than this another lap is level. Said by the page that measured it, from
    *  the whole recording, and by nothing in the lap; so on a board it counts only against its own lap (compare/level.ts `placeLevel`). Absent: not said, or no more than any clock's. */
   openMs?: number
+  /** SRV-40: how far GPS had drifted at DRIFT_AT places an equal part of the lap's distance apart, both ends too: east, north, east, north ..., decimetres. x and y are as they
+   *  were measured; less this they are where the kart was. Only of a recording whose GPS wanders, worked out of all its laps (analysis/steady.ts), which a lap alone can't show. */
+  drift?: number[]
 }
+/** Every second or two of a lap: the drift changes within 15 to 30 s. And no receiver that is off by more has timed a lap. */
+export const DRIFT_AT = 33, DRIFT_MOST_DM = 1000
 
 /** A lap's telemetry as the analysis views need it (WEB-102): the trace's own columns, four samples for
  *  each of its steps (maths.ts TELEMETRY_N), so both give the same time at the trace's samples. */
@@ -308,6 +313,11 @@ export interface LapMedia {
   posterUrl: string | null
   /** Set when ready, and only then, by `post(id)`; a list may leave it out (null), and need not make it. */
   video: ClipVideo | null
+  /** Its driver's own, on a server that puts films away that nobody looks at (SRV-44): only the small one is left, or the cover. */
+  less?: 'small' | 'cover'
+  /** The same: what it comes to, and when, unless somebody watches it; and that its driver said it stays. */
+  leaves?: { to: 'small' | 'cover'; at: number }
+  kept?: true
 }
 export interface ClipFigures {
   bytes: number
@@ -330,7 +340,10 @@ export interface ClipVideo extends ClipFigures {
   next?: { url: string; at: number }
   /** Of the same: seconds between its key frames, which a quick drag goes by (clipSync.ts). */
   keyS?: number
+  /** The same film in few bytes, frame for frame (SRV-44, online/fit.ts); absent: there is none. */
+  small?: SmallFilm
 }
+export interface SmallFilm { url: string; bytes: number; width: number; height: number }
 /** What the author's page reports. The bytes go up once, with 'ready'; a poster may come before. */
 export type MediaUpdate =
   | { state: 'preparing'; poster?: Blob }

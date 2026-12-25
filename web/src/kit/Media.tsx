@@ -70,6 +70,8 @@ document.addEventListener('visibilitychange', choose)
 let loud = false
 const heard = new Set<(on: boolean) => void>()
 const setLoud = (v: boolean) => { loud = v; for (const f of heard) f(v) }
+/** From a finger let go to the next one down. */
+const TWICE_MS = 200
 const calm = () => reducedMotion() || !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData
 
 export function Media(props: MediaProps) {
@@ -107,7 +109,9 @@ export function Media(props: MediaProps) {
   }, [url])
   useEffect(() => { if (video.current) video.current.muted = !sound }, [sound, url])
 
-  const last = useRef({ t: 0, timer: 0 })
+  /** The second tap is known by its finger coming down, not by its going up: the first waits for no more than that (SRV-45). A quick pair of slow taps opened the lap. */
+  const last = useRef({ timer: 0, two: false })
+  const down = () => { const l = last.current; l.two = !!l.timer; clearTimeout(l.timer); l.timer = 0 }
   const tap = () => {
     if (now.current.onOpen) return now.current.onOpen()
     if (!now.current.src) return
@@ -118,19 +122,17 @@ export function Media(props: MediaProps) {
     if ((e.target as HTMLElement).closest('button:not(.k-media-hit), a')) return
     const { onLike } = now.current, l = last.current
     if (!onLike || !e.detail) return tap()   // a key's press has no second one
-    clearTimeout(l.timer)
-    if (e.timeStamp - l.t < 280) {
-      l.t = 0
+    if (l.two) {
+      l.two = false
       onLike()
       return burst(box.current!, e.clientX, e.clientY)
     }
-    l.t = e.timeStamp
-    l.timer = window.setTimeout(tap, 250)
+    l.timer = window.setTimeout(() => { l.timer = 0; tap() }, TWICE_MS)
   }
   useEffect(() => () => clearTimeout(last.current.timer), [])
   const button = !!props.src && !live && !auto
   return (
-    <div ref={box} class={`k-media ${live ? 'live' : ''} ${props.fit === 'contain' ? 'contain' : ''} ${props.class ?? ''}`} data-theme="dark" style={{ aspectRatio: props.ratio }} onClick={click}>
+    <div ref={box} class={`k-media ${live ? 'live' : ''} ${props.fit === 'contain' ? 'contain' : ''} ${props.class ?? ''}`} data-theme="dark" style={{ aspectRatio: props.ratio }} onClick={click} onPointerDown={down}>
       {props.poster ? <img src={props.poster} alt="" loading="lazy" decoding="async" draggable={false} /> : props.art}
       {url ? <video disableRemotePlayback ref={video} src={film} muted loop playsInline preload="auto" onLoadedMetadata={(e) => { if (clip.current?.at) e.currentTarget.currentTime = clip.current.at }} onPlaying={() => { if (!live) clip.current?.live(box.current!); setLive(true) }} onTimeUpdate={(e) => props.onTime?.(e.currentTarget.currentTime)} /> : null}
       {props.scrim ? <span class="k-media-scrim" /> : null}
