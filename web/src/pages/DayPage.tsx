@@ -43,7 +43,7 @@ function One({ d, link, set }: { d: Day; link?: string; set: (d: Day) => void })
   const go = (e: MouseEvent, act: () => Promise<unknown>) => void asMe(e.currentTarget as HTMLElement, () => act().catch(oops))
   const share = () => void Promise.all([import('../duels/PictureSheet'), import('../days/recap')]).then(([p, r]) => {
     const own = laps.find((x) => x.mine && x.visibility === 'public')
-    return p.openPicture({ name: 'day', label: `${d.track.name}, ${dayText(d.date)}`, paint: (c, h) => r.paintDay(c, h, d, laps, corners.t, me), ...(own ? { story: { kind: 'lap' as const, postId: own.id }, words: `Our day at ${d.track.name}` } : {}) })
+    return p.openPicture({ name: 'day', label: `${d.track.name}, ${dayText(d.date)}`, paint: (c, h) => r.paintDay(c, h, d, laps, corners.t), ...(own ? { story: { kind: 'lap' as const, postId: own.id }, words: `Our day at ${d.track.name}` } : {}) })
   }).catch(oops)
   const make = (e: MouseEvent) => go(e, async () => { const now = await makeDay(d.track.id, d.from); location.replace(to.day(now.id)) })
   const ask = () => void import('../days/Sheets').then((m) => m.openAsk(d, set)).catch(oops)

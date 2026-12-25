@@ -13,12 +13,12 @@ const INKS = ['#ff7a1a', '#35c8ff', '#c6f24e', '#ff5fa2', '#b4b4bd', '#b4b4bd', 
 /** Fit to go out of here. */
 export const mayGoOut = (laps: readonly LapPost[]): LapPost[] => laps.filter((p) => p.mine || p.visibility === 'public')
 /** "Ben 4 corners, Ana 3, level in 2", if every lap that was laid beside the others may be told of. */
-export function cornerLine(t: CornerTimes | null, me: string): string {
+export function cornerLine(t: CornerTimes | null): string {
   if (!t?.ms.length || t.laps.length < 2 || mayGoOut(t.laps).length < t.laps.length) return ''
-  const kings = kingsIn(t), won = t.laps.map((p, i) => ({ name: p.author.id === me ? p.author.name : p.author.name, n: kings.filter((k) => k.by.length === 1 && k.by[0] === i).length })).filter((x) => x.n).sort((a, b) => b.n - a.n), even = kings.filter((k) => k.by.length > 1).length
+  const kings = kingsIn(t), won = t.laps.map((p, i) => ({ name: p.author.name, n: kings.filter((k) => k.by.length === 1 && k.by[0] === i).length })).filter((x) => x.n).sort((a, b) => b.n - a.n), even = kings.filter((k) => k.by.length > 1).length
   return [...won.slice(0, 3).map((x, i) => `${x.name} ${x.n}${i ? '' : x.n === 1 ? ' corner' : ' corners'}`), ...(even ? [`level in ${even}`] : [])].join(' · ')
 }
-export function paintDay(c: Ctx, h: number, d: DayPage, laps: readonly LapPost[], t: CornerTimes | null, me: string): void {
+export function paintDay(c: Ctx, h: number, d: DayPage, laps: readonly LapPost[], t: CornerTimes | null): void {
   const all = mayGoOut(laps), first = all[0], tall = h > 1500, rows = all.slice(0, tall ? 7 : 5), rowH = tall ? 104 : 96, foot = h - 96, list = foot - 90 - rows.length * rowH
   floodlight(c, h, tall ? 620 : 420)
   say(c, d.track.name, 72, tall ? 230 : 150, { px: 92, weight: 820, most: W - 144 })
@@ -36,7 +36,7 @@ export function paintDay(c: Ctx, h: number, d: DayPage, laps: readonly LapPost[]
     if (level) chip(c, 'LEVEL', 640, y + 22, '#2b2b31', FG, 26)
     time(c, lapTime(p.lapTimeS), W - 72, y + 66, { px: 60, align: 'right', ink: i ? FG : INKS[0] })
   })
-  const line = cornerLine(t, me)
+  const line = cornerLine(t)
   if (line) say(c, line, 72, foot - 40, { px: 34, weight: 600, ink: FG2, most: W - 144 })
   mark(c, 72, foot + 48)
   say(c, d.sample ? 'Sample drivers' : all.length > rows.length ? `and ${all.length - rows.length} more` : '', W - 72, foot + 48, { px: 34, weight: 600, ink: FG2, align: 'right' })

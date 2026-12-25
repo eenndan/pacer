@@ -76,7 +76,7 @@ export function Corners(props: { laps: readonly LapPost[]; me: string; t: Corner
               <li key={k.n}>
                 <div class={`kg-row ${open === k.n ? 'on' : ''} ${even ? 'even' : ''}`}>
                   <span class="kg-c">C{k.n}</span>{even ? <span class="bd-faces">{k.by.slice(0, 2).map((i) => <Avatar key={i} user={t.laps[i]!.author} size={22} />)}</span> : <Avatar user={who} size={36} />}
-                  <span class="bd-who"><b>{even ? 'Level' : called(who, me)}</b><span class="k-meta">{even ? names(k.by.map((i) => called(t.laps[i]!.author, me))) : k.ms ? `by ${secs(k.ms)}` : ''}</span></span>
+                  <span class="bd-who"><b>{even ? 'Level' : called(who, me)}</b><span class="k-meta">{even ? names([...k.by].sort((a, b) => Number(t.laps[b]!.author.id === me) - Number(t.laps[a]!.author.id === me)).map((i) => called(t.laps[i]!.author, me))) : k.ms ? `by ${secs(k.ms)}` : ''}</span></span>
                   <span class="kg-t">{(rows[0]!.ms / 1000).toFixed(2)} <small>s</small></span>
                   <button type="button" class="bd-go" aria-expanded={open === k.n} aria-label={`C${k.n}: everybody's time`} onClick={() => show(open === k.n ? null : k.n)}><Icon name={open === k.n ? 'caret-up' : 'caret-down'} size={20} /></button>
                 </div>
