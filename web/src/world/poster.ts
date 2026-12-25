@@ -9,7 +9,7 @@ import { hash } from './livery'
 
 export type Ratio = '4:5' | '3:4' | '16:9' | '9:16' | '1:1' | '3:1'
 export const POSTER_SIZE: Record<Ratio, readonly [w: number, h: number]> = { '4:5': [1080, 1350], '3:4': [720, 960], '16:9': [1280, 720], '9:16': [900, 1600], '1:1': [720, 720], '3:1': [1440, 480] }
-export interface PosterJob { key: string; lap: Lap; w: number; h: number; cam: Cam; corner: number; dice: number }
+export interface PosterJob { key: string; lap: Lap; w: number; h: number; cam: Cam; corner: number; dice: number; /** So many seconds into the lap, not at a corner. */ s?: number }
 export interface PosterDone { key: string; blob?: Blob; line?: string }
 type Posted = Pick<LapPost, 'id' | 'track' | 'trace' | 'conditions'> & { author: Pick<LapPost['author'], 'avatarSeed'> }
 
@@ -92,20 +92,20 @@ function picture(key: string, job: () => Omit<PosterJob, 'key'>): Promise<string
   })()))
   return p
 }
-/** 'start': the first frame of the lap's video, which stands there until that plays. */
-export type As = 'start' | undefined
-const keyOf = (p: Posted, ratio: Ratio, as?: As) => `${hash(`${p.id}|${p.track.id}|${p.author.avatarSeed}|${p.conditions}|${p.trace.t.at(-1)}`).toString(36)}-${ratio.replace(':', 'x')}${as ? '-start' : ''}`
+/** 'start': the first frame of the lap's video, which stands there until that plays; a number: the frame so many seconds on. */
+export type As = 'start' | number | undefined
+const keyOf = (p: Posted, ratio: Ratio, as?: As) => `${hash(`${p.id}|${p.track.id}|${p.author.avatarSeed}|${p.conditions}|${p.trace.t.at(-1)}`).toString(36)}-${ratio.replace(':', 'x')}${as === undefined ? '' : `-${typeof as === 'number' ? as.toFixed(1) : as}`}`
 
 /** The still of this lap in this shape. */
 export function posterFor(post: Posted, ratio: Ratio, as?: As): Promise<string | null> {
   const key = keyOf(post, ratio, as)
-  if (opening && opening.length < 2 && ratio === '4:5' && !as && !opening.includes(key)) {
+  if (opening && opening.length < 2 && ratio === '4:5' && as === undefined && !opening.includes(key)) {
     opening.push(key)
     try { localStorage.setItem(FIRST, opening.join(' ')) } catch { /* not kept: read when the card is there */ }
   }
   return picture(key, () => {
     const [w, h] = POSTER_SIZE[ratio], { t, x, y } = post.trace
-    return { w, h, ...shotOf(post), ...(ratio === '3:1' ? { cam: 'track' as const } : {}), ...(as ? { cam: 'onboard' as const, corner: -1 } : {}), lap: { t, x, y, trackId: post.track.id, trackName: post.track.name, conditions: post.conditions, seed: post.author.avatarSeed, middle: middleOf(post.track.id) ?? undefined } }
+    return { w, h, ...shotOf(post), ...(ratio === '3:1' ? { cam: 'track' as const } : {}), ...(as === undefined ? {} : { cam: 'onboard' as const, corner: -1, s: Number(as) || 0 }), lap: { t, x, y, trackId: post.track.id, trackName: post.track.name, conditions: post.conditions, seed: post.author.avatarSeed, middle: middleOf(post.track.id) ?? undefined } }
   })
 }
 /** The same if it is there already, for a first render that does not blink. */

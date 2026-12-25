@@ -298,6 +298,79 @@ const WALKS = {
     await on('button', 'Next lap').click()
     await until(page, (at) => location.href !== at, 'Next lap leads nowhere', at)
   },
+  // WEB-329: each lap of the feed begins 2 s before its corner, which is named on it; the line is one tap away; nothing plays in a tab nobody looks at.
+  'watch-at-the-action': { as: PHONE, walk: async ({ page, go, step }) => {
+    await go('#/watch')
+    const seen = [], now = () => page.evaluate(() => { const a = document.querySelector('.w-item:not([inert])'), v = a?.querySelector('video.seen'); return { id: a?.dataset.id, says: a?.querySelector('.w-at')?.textContent ?? '', t: v?.currentTime ?? 0, on: !!v && !v.paused } })
+    for (let i = 0; i < 4; i++) {
+      step(`lap ${i + 1}`)
+      if (i) await page.keyboard.press('ArrowDown')
+      await until(page, (ids) => { const a = document.querySelector('.w-item:not([inert])'), v = a?.querySelector('video.seen'); return a && !ids.includes(a.dataset.id) && v && !v.paused && v.currentTime > 0.5 }, 'its film does not play', seen.map((x) => x.id), 100_000)
+      seen.push(await now())
+      await new Promise((ok) => setTimeout(ok, 700))
+    }
+    expect(seen.every((x) => /^C\d+ · ([+−]\d\.\d{3} to (the record|your best)|slowest corner)$/.test(x.says)), `not named: ${JSON.stringify(seen)}`)
+    expect(new Set(seen.map((x) => `${x.says} ${x.t.toFixed(0)}`)).size === 4, `the same place again: ${JSON.stringify(seen)}`)
+    step('a hidden tab')
+    const hide = (on) => page.evaluate((on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')) }, on)
+    await hide(true)
+    await until(page, () => [...document.querySelectorAll('video')].every((v) => v.paused), 'a film plays in a hidden tab')
+    await hide(false)
+    step('from the start')
+    await page.locator('.w-item:not([inert])').getByRole('button', { name: 'From the start' }).click()
+    await until(page, () => { const v = document.querySelector('.w-item:not([inert]) video.seen'); return v && !v.paused && v.currentTime > 0 && v.currentTime < 3 }, 'it does not begin at the line', null, 60_000)
+    step('a link to a lap')
+    await page.goto('about:blank')
+    await go('#/watch/s20')
+    await page.locator('.w-item[data-id=s20] video.seen').waitFor()
+    await new Promise((ok) => setTimeout(ok, 800))
+    expect((await now()).id === 's20', `the link shows ${(await now()).id}`)
+    return seen.map((x) => x.says).join(', ')
+  } },
+  // WEB-329: a comparison that is come to plays its biggest loss over and over and says which; a touch lets go; an address that names a corner is obeyed.
+  'compare-plays-on-arrival': { as: PHONE, walk: async ({ page, ctx, go, on, step, url }) => {
+    const films = (p) => p.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((v) => ({ on: !v.paused, t: v.currentTime, loud: !v.muted })))
+    await go('#/')
+    await page.getByRole('article').first().getByRole('link', { name: 'Compare', exact: true }).click()
+    const line = page.locator('.cs-most')
+    await line.getByText(/^C\d+/).first().waitFor()
+    await plays(page, 2)
+    step('over and over')
+    const [lo, hi] = await page.evaluate(async () => { const v = document.querySelector('.cmp-stage video'); let was = v.currentTime, lo = was, hi = was; for (const end = performance.now() + 40_000; performance.now() < end;) { await new Promise((ok) => setTimeout(ok, 40)); const t = v.currentTime; if (t < was - 0.5) return [t, hi]; was = t; hi = Math.max(hi, t) } return [0, 0] })
+    expect(lo > 1 && hi > lo + 0.5, `it does not go round: ${lo}, ${hi}`)
+    expect((await films(page)).every((f) => !f.loud), 'it sounds by itself')
+    expect(!/[?&](p|at|w)=/.test(page.url()), `the address names a place nobody chose: ${page.url()}`)
+    step('the fold')
+    const kit = on('button', 'Kart, tyres, weight')
+    expect(!(await page.locator('.cs-with').first().isVisible()), 'what they drove is not folded')
+    await kit.click()
+    await page.locator('.cs-with').first().waitFor()
+    step('the whole lap')
+    await line.getByRole('button', { name: 'Whole lap' }).click()
+    await line.waitFor({ state: 'detached' })
+    await plays(page, 2)
+    step('a touch lets go')
+    const other = await ctx.newPage()
+    await other.goto(`${url}#/compare/s156/s1`)
+    await other.locator('.cs-most').waitFor()
+    await plays(other, 2)
+    await new Promise((ok) => setTimeout(ok, 9000))   // twice round, and nobody has touched it
+    expect(await other.locator('.cs-most').count() === 1 && (await films(other)).every((f) => f.on && f.t < 13), `it lets go by itself: ${JSON.stringify(await films(other))}`)
+    await other.getByRole('button', { name: 'Pause', exact: true }).click()
+    await other.locator('.cs-most').waitFor({ state: 'detached' })
+    await until(other, () => [...document.querySelectorAll('.cmp-stage video')].every((v) => v.paused), 'it plays on')
+    await other.close()
+    step('a named corner, and less motion')
+    for (const [to, calm] of [['#/compare/s156/s1?p=c5', false], ['#/compare/s156/s1', true]]) {
+      const p = await ctx.newPage()
+      if (calm) await p.emulateMedia({ reducedMotion: 'reduce' })
+      await p.goto(url + to)
+      await until(p, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 2 && v.every((x) => x.readyState >= 2) }, 'no two films', null, 100_000)
+      await new Promise((ok) => setTimeout(ok, 1500))
+      expect((await films(p)).every((f) => !f.on) && !(await p.locator('.cs-most').count()), `${to}${calm ? ', less motion' : ''}: it plays by itself`)
+      await p.close()
+    }
+  } },
   'compare-loss-loops-both': async ({ page, go, on, step }) => {
     await go('#/')
     await page.getByRole('article').first().getByRole('link', { name: 'Compare', exact: true }).click()   // the first click
@@ -539,6 +612,32 @@ const WALKS = {
     await on('dialog', 'Picture').getByRole('button', { name: 'Save', exact: true }).click()
     await until(page, () => /c8-braking\.png$/.test(window.__saved ?? ''), 'the picture is not saved')
     return `${first} and ${second} m before the apex`
+  },
+  // Where in a corner the time goes, and who brakes longer (WEB-335): the thirds add up to the corner's figure, and what GPS can't tell is grey.
+  'compare-inside-corner': async ({ page, go, on, step }) => {
+    const panel = (n) => on('region', `C${n} in full`), bar = (n) => panel(n).getByRole('img', { name: /^By thirds of the corner/ })
+    const adds = async (n) => {
+      const [said, was, is] = [await bar(n).getAttribute('aria-label'), await panel(n).locator('header .k-delta').innerText(), await bar(n).locator('span').evaluateAll((v) => v.map((x) => x.dataset.is))]
+      const v = [...said.matchAll(/(−|\+)?(\d\.\d\d) s/g)].map((m) => Math.round(100 * Number(m[2])) * (m[1] === '−' ? -1 : 1)), sum = v.reduce((a, b) => a + b, 0), all = /(−|\+)?(\d\.\d+)/.exec(was)
+      expect(v.length === 3 && (!all || Math.abs(sum - (all[1] === '−' ? -100 : 100) * Number(all[2])) < 0.6), `C${n}: ${said}; the corner is ${was}`)
+      return is.join(' ')
+    }
+    await go('#/compare/s156/s1?p=c2')
+    await panel(2).getByText('Apex Otter brakes ~12 m longer.').waitFor()
+    expect(await adds(2) === 'level loss loss', 'the thirds of C2 are other ones')
+    step('a level corner')
+    await on('button', 'Next corner').click()
+    await bar(3).waitFor()
+    expect(await adds(3) === 'level level level', 'a level corner has a third that is not')
+    expect(!(await panel(3).getByText('longer').count()), 'somebody is said to brake longer where nobody does')
+    step('the other way round, on a phone')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await go('#/compare/s1/s156?p=c2')
+    await on('radio', 'Corners').click()
+    await panel(2).getByText('Apex Otter brakes ~12 m longer.').waitFor()
+    expect(await adds(2) === 'level gain gain', 'the other way round C2 has other thirds')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page is wider than the phone')
+    return 'C2: +0.03, +0.16, +0.16 s; ~12 m longer'
   },
   // What a view is made of is in its address: opened by somebody else, it is the same view.
   'compare-link-same-view': async ({ page, ctx, go, on, step }) => {
@@ -2015,12 +2114,14 @@ async function run(name) {
     p.setDefaultTimeout(20_000)
     p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || wrong.push(`page error: ${e.message}`))
     // Firefox says this of every file a reload cut off. Said at any other time, the file did not come: that stays a fault.
+    // WebKit says its own of the kept pictures (world/poster.ts) a reload cut off (WEB-341).
     let moved = -Infinity
     p.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === p.mainFrame()) moved = Date.now() })
     p.on('console', (m) => {
       if (m.type() !== 'error') return
       const said = `console: ${m.text()} (${p.url().split('#')[1] ?? ''})`, now = Date.now()
-      if (engine !== 'firefox' || !/A ServiceWorker intercepted the request/.test(said)) return void wrong.push(said)
+      const cut = { firefox: /A ServiceWorker intercepted the request/, webkit: /Cache API operation failed: Context is stopped/ }[engine]
+      if (!cut?.test(said)) return void wrong.push(said)
       waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) wrong.push(said); ok() }, 1000)))
     })
   }

@@ -29,3 +29,5 @@
 .cs-setup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s5); margin-top: var(--s2); color: var(--fg-2); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; } .cs-with { display: inline-flex; align-items: baseline; gap: var(--s2); min-width: 0; } .cs-with > .cs-dot { align-self: center; }
 .cs-far { display: inline-flex; flex-wrap: wrap; gap: 0 var(--s3); color: var(--fg); } .cs-far > b { font-weight: 650; } .cs-far > b:first-child::first-letter { text-transform: uppercase; } .cs-far > b { display: inline-block; } .cs-far > b + b::before { content: "·"; margin-right: var(--s3); color: var(--fg-2); }
 .cs-phone > .cs-setup { gap: 0 var(--s4); margin-top: calc(-1 * var(--s1)); } .cs[aria-busy] > .cs-setup { grid-column: 1 / -1; margin-top: 0; }
+/* On a phone what they were driven with is one chip that opens it; what is different between the two stays in sight (WEB-329). */
+.cs-kit { display: none; } .cs-phone > .cs-setup > .cs-kit { display: inline-flex; gap: 6px; color: var(--fg-2); } .cs-phone > .cs-setup:not([data-open]) > .cs-with { display: none; }

@@ -14,6 +14,7 @@ const CHECKS = {
   social: ['node', 'src/social/check.mjs'],
   compare: [tsx, 'src/compare/check.ts'],
   truth: [tsx, 'src/compare/part_check.ts'],
+  inside: [tsx, 'src/compare/inside_check.ts'],
   road: [tsx, 'src/compare/roadCheck.ts'],
   strays: [tsx, 'src/compare/stray_check.ts'],
   plain: [tsx, 'src/compare/plain_check.ts'],
@@ -25,6 +26,7 @@ const CHECKS = {
   clubs: [tsx, 'src/clubs/check.ts'],
   talk: [tsx, 'src/talk/check.ts'],
   outside: [tsx, 'src/social/hostile.ts'],
+  begin: [tsx, 'src/watch/begin_check.ts'],
   pair: [tsx, 'src/social/pair_check.ts'],
   backup: [tsx, 'scripts/contract/backup_check.ts'],
 }

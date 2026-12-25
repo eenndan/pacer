@@ -2,11 +2,13 @@
 // then kept where a shared lap's clip is kept. Asked for by the local api when such a lap is read; a server would simply have the file.
 
 import { Reel, canStream, reelUrl, reels } from '../video/reels'
+import { sampleRow } from '../watch/beginSample'
 import type { ClipAsk, ClipTold } from '../world/clip.worker'
 import type { Lap } from '../world/film'
 import { claim, tell } from './clipState'
 import { SAMPLE_FPS, clipFile, clipNames, isSampleFile, removeClip, sampleFile, sampleFrames } from './clipStore'
 import type { LapPost, LapTrace } from './contracts'
+import { atFraction } from './maths'
 import { middleOf } from './synthetic'
 
 type Of = Pick<LapPost, 'id' | 'track' | 'author' | 'conditions'>
@@ -74,7 +76,7 @@ export function makeSample(p: Of, trace: LapTrace): { url: string; made: Promise
       watched: (on) => { m.watched = on; if (m.hand) m.hand.w.postMessage({ ask: 'watched', id, on } satisfies ClipAsk); else if (on) give(m, freest()) },
       aim: (s) => m.hand?.w.postMessage({ ask: 'aim', id, s } satisfies ClipAsk),
     })
-    m = { id, ask: { ask: 'make', id, lap: lapOf(p, trace), lengthM: trace.lengthM, file: sampleFile(id), strip: strip(), watched: false }, reel, watched: !canStream(), hand: null, ok, no }
+    m = { id, ask: { ask: 'make', id, lap: lapOf(p, trace), lengthM: trace.lengthM, file: sampleFile(id), strip: strip(), watched: false, from: atFraction(trace.t, sampleRow(id)?.f ?? 0) }, reel, watched: !canStream(), hand: null, ok, no }
     reels.set(id, reel)
   })
   waiting.push(m!)

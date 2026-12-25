@@ -9,11 +9,13 @@ import { BRAKE_MATCH_LEAD_M, brakeOnsetRows } from '../analysis/brakePoints'
 import { type LapChannels, cornerWindows, lapChannels, projectOnLap, sessionTheta } from '../analysis/channels'
 import { type Alignment, type CornerAnalysis, type LapArrays, type Trace, analyzeCorners, lapCornerStats } from '../analysis/corners'
 import type { LapTrace, Track } from '../social/contracts'
+import { interp } from '../analysis/lag'
 import { fractionAt } from '../social/maths'
 import { lineOf, matchTo, resampled, traceOf, turned, warpBetween } from './align'
 import { asksOf } from './level'
+import { releaseM, slowingOf } from './release'
 import { unsteady } from './steady'
-import { BRAKE_M, type CompareAnswer, type CompareAsk, type CornerCard, type Part, type Span, type Spans, type Through, levelOf } from './types'
+import { BRAKE_M, type CompareAnswer, type CompareAsk, type CornerCard, type Part, type Span, type Spans, type Third, type Through, levelOf } from './types'
 
 const NOWHERE: Trace = { x: new Float64Array(0), y: new Float64Array(0), d: new Float64Array(0) }
 const LINE = 0
@@ -80,29 +82,31 @@ const nameOf = (corners: readonly number[], k: number): string => {
 }
 
 /** The corners, the line they are on in metres, and where each lap is on it: null, at the same fraction. */
-interface Frame { total: number; list: CornerAnalysis['list']; on: Alignment[]; real: boolean[] }
+interface Frame { total: number; list: CornerAnalysis['list']; on: Alignment[]; real: boolean[]; /** Two places a corner that cut it in three, metres of each lap. */ cuts: (number[] | null)[] }
+/** A corner in three, of equal length on the line. */
+const cutsOf = (list: CornerAnalysis['list']) => list.flatMap((c) => [1, 2].map((k) => c.enter + (k * (c.exit - c.enter)) / 3))
 
 function frameOf({ laps, ref, outline }: CompareAsk): Frame | null {
   const first = laps[ref]!, traces = laps.map(traceOf), own = traces[ref]!, m = own.d[own.d.length - 1]!
   // The track's outline, unless it goes round the other way than the reference: its corners would be named backwards.
   const line = outline.length > 7 && !turned(lineOf(first), outline) ? lineOfOutline(outline) : null, ca = line && cornersOn(line)
   if (line && ca) {
-    const edges = ca.list.flatMap((c) => [c.enter, c.exit]), on = traces.map((t) => matchTo(line, t, edges))
-    if (on.every((w) => w)) return { total: ca.totalRef, list: ca.list, on, real: on.map(() => true) }
+    const edges = ca.list.flatMap((c) => [c.enter, c.exit]), cuts: Frame['cuts'] = traces.map(() => null), at = cutsOf(ca.list), on = traces.map((t, i) => matchTo(line, t, edges, { at, put: (v) => { cuts[i] = v } }))
+    if (on.every((w) => w)) return { total: ca.totalRef, list: ca.list, on, real: on.map(() => true), cuts }
     // Not all of them lie on it: its corners, where the reference has them, and the others on the reference's own line.
     const list = ca.list.map((c) => { const [enter, apex, exit] = projectOnLap([c.enter, c.apex, c.exit], ca.totalRef, m, on[ref]!); return { ...c, enter: enter!, apex: apex!, exit: exit! } })
     const by = onRef(list)
     // Two that do not lie on one another either are paired by distance, each corner at the track's own fraction of both: the same
     // figures whichever of them is the reference.
-    return laps.length > 2 || by.real.every((r) => r) ? by : { total: ca.totalRef, list: ca.list, on: laps.map(() => null), real: laps.map((_, i) => i === ref) }
+    return laps.length > 2 || by.real.every((r) => r) ? by : { total: ca.totalRef, list: ca.list, on: laps.map(() => null), real: laps.map((_, i) => i === ref), cuts: laps.map(() => null) }
   }
   const mine = cornersOn(own)
   return mine && onRef(mine.list)
 
   function onRef(list: CornerAnalysis['list']): Frame {
     const edges = list.flatMap((c) => [c.enter, c.exit]), same: Alignment = [Float64Array.of(0, m), Float64Array.of(0, m)]
-    const on = traces.map((t, i) => (i === ref ? same : matchTo(own, t, edges)))
-    return { total: m, list, on, real: on.map((w) => !!w) }
+    const at = cutsOf(list), cuts: Frame['cuts'] = traces.map((_, i) => (i === ref ? at : null)), on = traces.map((t, i) => (i === ref ? same : matchTo(own, t, edges, { at, put: (v) => { cuts[i] = v } })))
+    return { total: m, list, on, real: on.map((w) => !!w), cuts }
   }
 }
 
@@ -134,6 +138,7 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   const brakes = new Map(brakeOnsetRows({ dropout: new Set(), offLine: new Map(), best: ref, corners: ca, clean: ids, arrays: (i) => of[i]!,
     cols: () => { throw new Error('no columns') } }, { thetaB: theta, laps: channels }))
   const places = laps.map((l, i) => { const p = projectOnLap(f.list.flatMap((c) => [c.enter, c.apex, c.exit]), f.total, l.lengthM, f.on[i]!); return f.list.map((_, k) => ({ enter: p[3 * k]!, apex: p[3 * k + 1]!, exit: p[3 * k + 2]! })) })
+  const slows = new Map<number, Float64Array>(), slowing = (i: number) => slows.get(i) ?? slows.set(i, slowingOf(of[i]!)).get(i)!
   const through = (i: number, k: number): Through => {
     const s = ca.stats.get(i)![k]!, at = places[i]!, c = at[k]!, onset = brakes.get(i)?.get(f.list[k]!.cid)
     let from = onset === undefined ? undefined : (onset * laps[i]!.lengthM) / f.total
@@ -149,14 +154,22 @@ export function compareMany(q: CompareAsk): CompareAnswer {
     // corner before, braking is for this one.
     from ??= channels.get(i)?.events.map((e) => e.onsetDist).filter((x) => x > Math.max(k ? at[k - 1]!.exit : 0, c.apex - FAR_M) && x <= near).pop()
     // The slowest sample, or an edge read between two of them, whichever is slower.
-    return { entry: s.entrySpeed, min: Math.min(s.minSpeed, s.entrySpeed, s.exitSpeed), exit: s.exitSpeed, brakeM: from === undefined ? null : c.apex - from }
+    return { entry: s.entrySpeed, min: Math.min(s.minSpeed, s.entrySpeed, s.exitSpeed), exit: s.exitSpeed, brakeM: from === undefined ? null : c.apex - from, offM: from === undefined ? null : releaseM(of[i]!, slowing(i), from, c.apex) }
   }
   // Each lap's own clock at every edge, in whole milliseconds: a part is the step between two, so the parts are the lap.
   const ms = ids.map((i) => { let t = 0, was = 0; return Array.from(ca.segs.get(i)!.times, (s) => { const at = Math.round((t += s) * 1000), step = at - was; was = at; return step }) })
   const passes = f.list.map((_, k) => ids.map((i) => through(i, k)))
+  // Those of a corner on each lap's clock, from the same whole milliseconds, so that they are the part's own.
+  const upTo = ms.map((v) => { let t = 0; return v.map((x) => (t += x) - x) })
+  const inside = (i: number, k: number): Third | null => {
+    const p = places[i]![k]!, [a, b] = [f.cuts[i]?.[2 * k] ?? NaN, f.cuts[i]?.[2 * k + 1] ?? NaN], from = upTo[i]![2 * k + 1]!
+    if (!(p.enter < a && a < b && b < p.exit)) return null
+    const [u, w] = Array.from(interp([a, b], of[i]!.d, of[i]!.elapsed), (t) => Math.round(1000 * t) - from) as [number, number]
+    return [u, w - u, ms[i]![2 * k + 1]! - w]
+  }
   const cids = f.list.map((c) => c.cid), edges = [0, ...places[ref]!.flatMap((p) => [p.enter / first.lengthM, p.exit / first.lengthM]), 1]
   const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => levelOf(k % 2 ? passes[k >> 1]![i]!.min : undefined, rough[i]!)) }))
-  const corners = f.list.map((c, k): CornerCard => ({ n: c.cid, left: c.direction > 0, turnDeg: c.turnDeg, enter: edges[2 * k + 1]!, apex: places[ref]![k]!.apex / first.lengthM, exit: edges[2 * k + 2]!, part: 2 * k + 1, laps: passes[k]! }))
+  const corners = f.list.map((c, k): CornerCard => ({ n: c.cid, left: c.direction > 0, turnDeg: c.turnDeg, enter: edges[2 * k + 1]!, apex: places[ref]![k]!.apex / first.lengthM, exit: edges[2 * k + 2]!, part: 2 * k + 1, laps: passes[k]!, thirds: ids.map((i) => inside(i, k)) }))
   ids.forEach((i) => {
     const c = channels.get(i), last = laps[i]!.t.length - 1
     if (!c) return
