@@ -10,7 +10,7 @@
 :is(#nav, #topbar) :is(.activity, .messages).new::before { content: attr(data-n); position: absolute; left: 26px; top: 7px; box-sizing: border-box; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--like); color: #fff; box-shadow: 0 0 0 2px var(--bg); font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }
 [data-theme=dark] :is(#nav, #topbar) :is(.activity, .messages).new::before { color: #1a0008; }
 
-#nav.rail { position: fixed; z-index: 10; inset: 0 auto 0 0; width: var(--rail); display: flex; flex-direction: column; gap: 2px; padding: 0 var(--s3) var(--s3) calc(var(--s3) + env(safe-area-inset-left)); border-right: 1px solid var(--hair); background: var(--bg); }
+#nav.rail { position: fixed; z-index: 10; inset: 0 auto 0 0; width: var(--rail); display: flex; flex-direction: column; gap: 2px; padding: 0 var(--s3) max(var(--s3), env(safe-area-inset-bottom)) calc(var(--s3) + env(safe-area-inset-left)); border-right: 1px solid var(--hair); background: var(--bg); }
 #nav.rail > .nav-brand { flex: none; height: 72px; padding: 0 var(--s2); }
 #nav.rail > .nav-i { min-height: 48px; flex: 0 1 48px; padding: 0 11px; border-radius: var(--r-m); text-align: left; }
 #nav.rail > .more { margin-top: auto; }
@@ -23,7 +23,7 @@
 body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages]) #nav.rail > :is(.nav-i, .nav-brand) > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages]) #nav.rail > .nav-i:is(:hover, :focus-visible)::after { content: attr(data-tip); }
 #nav.rail > .nav-i:is(:hover, :focus-visible)::after { position: absolute; left: calc(100% + 14px); top: 50%; width: max-content; padding: 6px 10px; border-radius: var(--r-s); background: var(--fg); color: var(--bg); box-shadow: var(--e2); font-size: 13px; line-height: 18px; font-weight: 600; transform: translateY(-50%); pointer-events: none; }
-@media (max-height: 620px) { #nav.rail > .nav-brand { height: 52px; } #nav.rail > .nav-i { min-height: 40px; } }
+@media (max-height: 620px) { #nav.rail > .nav-brand { height: 52px; } #nav.rail > .nav-i { min-height: 40px; } } @media (max-height: 420px) { #nav.rail { gap: 0; } #nav.rail > .nav-brand { height: 44px; } #nav.rail > .nav-i { min-height: 36px; } }
 
 #nav.dock { position: fixed; z-index: 10; inset: auto 0 0; display: flex; justify-content: space-around; align-items: center; height: var(--bar-b); padding: 0 var(--s1) env(safe-area-inset-bottom); border-top: 1px solid var(--hair); background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 #nav.dock > :is(.nav-brand, .activity, .messages, .create, .more, .analyse) { display: none; }
