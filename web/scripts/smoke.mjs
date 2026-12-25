@@ -916,7 +916,8 @@ const WALKS = {
       execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'src/demux/logger_synth.ts'), file, 'sample', 's2'], { stdio: 'pipe' })
       await go('#/analyse')
       await page.locator('input[type=file]').first().setInputFiles(file)
-      await on('grid', 'Laps').waitFor({ timeout: 40_000 })
+      await on('button', 'Open analysis').click({ timeout: 40_000 })   // it opens on its debrief too (WEB-307)
+      await on('grid', 'Laps').waitFor()
     } finally { rmSync(dir, { recursive: true, force: true }) }
     step('no video, and it goes')
     await page.getByText("No video: another logger's VBO, 10 Hz").waitFor()
