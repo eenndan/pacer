@@ -1,26 +1,29 @@
 import { isDeepStrictEqual } from 'node:util'
-import { regularsOf, sharedTracks } from '../../../../web/src/social/discover'
-import { feedOf, rankLaps, ranked, recordBook } from '../../../../web/src/social/maths'
+import { regularsOf as regulars, sharedTracks } from '../../../../web/src/social/discover'
+import { feedOf, rankLaps as rank, ranked, recordBook as book } from '../../../../web/src/social/maths'
 import { learnFromOf, standingOf } from '../../../../web/src/social/standing'
 import { goalsOf, progressOf } from '../../../../web/src/social/strive'
-import { VEHICLE_CLASSES, type Goal, type LapClock, type LapPost, type LeaderboardFilters, type Track, type TrackPage, type User, type UserProfile } from '../../../../web/src/social/contracts'
+import { VEHICLE_CLASSES, type Goal, type LapClock, type LapPost, type LeaderboardFilters, type Track, type TrackPage, type User, type UserProfile, type VehicleClass } from '../../../../web/src/social/contracts'
 // @ts-expect-error plain JavaScript
 import { as, done, ok } from '../../client.mjs'
 
 const amy = await as('tracks_amy'), nobody = await as()
-const all = async (who: typeof amy): Promise<LapPost[]> => { const out: LapPost[] = []; let at: string | null = null; do { const p = await who.ask('social/feed', at); out.push(...p.items); at = p.next } while (at); return out }   // whole, as the reader sees them
+const all = async (who: typeof amy): Promise<LapPost[]> => { const out: LapPost[] = []; let at: string | null = null; do { const p = await who.ask('social/feed', at); out.push(...p.items); at = p.next } while (at); const here = new Set(out.flatMap((p) => (/^s\d+$/.test(p.id) ? [p.track.id] : []))); return out.filter((p) => here.has(p.track.id)) }
+// As the reader sees them, on the sample's tracks: on others other parts try, at the same moment.
+/** rankLaps leaves two laps level in time and in the moment as they were given; the server has them by id, as honoursOf has: so given oldest first. */
+const old = (l: readonly LapPost[]): LapPost[] => [...l].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)), rankLaps = (l: readonly LapPost[], v?: VehicleClass) => rank(old(l), v), recordBook = (l: readonly LapPost[]) => book(old(l)), regularsOf = (l: readonly LapPost[]) => regulars(old(l))
 /** The same, but for what is another part's or moves while others try: likes, comments. */
 const bare = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (['likeCount', 'commentCount', 'likedByMe', 'goal'].includes(k) ? undefined : x)))
 const same = (what: string, a: unknown, b: unknown): void => { const is = isDeepStrictEqual(bare(a), bare(b)); ok(what, is); if (!is) console.log(JSON.stringify(bare(a)).slice(0, 600), '\n', JSON.stringify(bare(b)).slice(0, 600)) }
 
-const laps = await all(amy), at = (id: string) => laps.filter((p) => p.track.id === id), tracks: Track[] = await amy.ask('social/tracks'), one = tracks.find((t) => at(t.id).length > 9)!
-same('the record book', await amy.ask('social/recordBook'), recordBook(laps))
+const laps = await all(amy), at = (id: string) => laps.filter((p) => p.track.id === id), sample = new Set(laps.map((p) => p.track.id)), ours = <T extends { track: { id: string } }>(l: T[]): T[] => l.filter((x) => sample.has(x.track.id)), tracks = ((await amy.ask('social/tracks')) as Track[]).filter((t) => sample.has(t.id)), one = tracks.find((t) => at(t.id).length)!
+same('the record book', ours(await amy.ask('social/recordBook')), recordBook(laps))
 same('the record book of a track', await amy.ask('social/recordBook', one.id), recordBook(at(one.id)))
-same('the records', await amy.ask('social/records'), tracks.flatMap((t) => rankLaps(at(t.id))[0]?.post ?? []))
-const pages: TrackPage[] = await amy.ask('social/trackPages')
+same('the records', ours(await amy.ask('social/records')), tracks.flatMap((t) => rankLaps(at(t.id))[0]?.post ?? []))
+const pages: TrackPage[] = ours(await amy.ask('social/trackPages'))
 same('the pages of the tracks', pages.map(({ mine: _, ...p }) => p), tracks.map((track) => ({ track, record: rankLaps(at(track.id))[0]?.post ?? null, laps: at(track.id).length, drivers: new Set(at(track.id).map((p) => p.author.id)).size, classes: VEHICLE_CLASSES.filter((v) => at(track.id).some((p) => p.vehicleClass === v)) })))
 same('one page of them', await amy.ask('social/track', one.id), pages.find((p) => p.track.id === one.id))
-same('a stranger has the same book', await nobody.ask('social/recordBook'), recordBook(await all(nobody)))
+same('a stranger has the same book', ours(await nobody.ask('social/recordBook')), recordBook(await all(nobody)))
 ok('no such track', await amy.fails('not-found', 'social/track', 'nowhere') && await amy.fails('not-found', 'social/track', { a: 1 }) && !(await amy.ask('social/recordBook', 'nowhere')).length)
 // ---- a track's table, its drivers, its clocks
 const v = at(one.id)[0]!.vehicleClass, c = at(one.id)[0]!.conditions, table = (posts: LapPost[], f: LeaderboardFilters) => rankLaps(feedOf(posts, { trackId: one.id, ...f }), f.vehicleClass)
@@ -94,7 +97,7 @@ if ((await amy.raw('social/block')).error?.message !== 'There is no such questio
   const holder = rankLaps(at(one.id), v)[0]!.post.author
   await amy.ask('social/block', holder.handle, true)
   const now = await all(amy)
-  same('whom I blocked holds no record for me', [await amy.ask('social/recordBook'), await amy.ask('social/regulars', one.id), await amy.ask('social/progress', holder.handle), (await amy.ask('social/versus', holder.handle, me.handle)).tracks], [recordBook(now), regularsOf(now.filter((p) => p.track.id === one.id)), [], []])
+  same('whom I blocked holds no record for me', [ours(await amy.ask('social/recordBook')), await amy.ask('social/regulars', one.id), await amy.ask('social/progress', holder.handle), (await amy.ask('social/versus', holder.handle, me.handle)).tracks], [recordBook(now), regularsOf(now.filter((p) => p.track.id === one.id)), [], []])
   await amy.ask('social/block', holder.handle, false)
 } else console.log('--   block is not answered yet')
 for (const g of await goals()) await amy.ask('social/dropGoal', g.id)

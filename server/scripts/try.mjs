@@ -1,4 +1,4 @@
-// `npm run try`: against a running server (PACER_SERVER), every scripts/try/<part>.mjs, most of them at once, and which questions nobody answers yet.
+// `npm run try`: against a running server (PACER_SERVER), every scripts/try/<part>.mjs at once, and which questions nobody answers yet.
 import { readdirSync, readFileSync } from 'node:fs'
 import { spawn, spawnSync } from 'node:child_process'
 import { as, BASE } from './client.mjs'
@@ -16,8 +16,4 @@ const made = spawnSync(process.execPath, [`${here}staff.mjs`, 'ties_staff', '--s
 if (made.status) { console.error(`${made.stderr}Which state is the server at ${BASE} on? PACER_STATE=<folder>`); process.exit(1) }
 const files = readdirSync(`${here}try`).filter((f) => f.endsWith('.mjs') && (!asked.length || asked.some((a) => f.includes(a))))
 const run = (f) => new Promise((ok) => { const p = spawn(process.execPath, [`${here}try/${f}`], { stdio: ['ignore', 'pipe', 'pipe'] }); let o = ''; p.stdout.on('data', (b) => (o += b)); p.stderr.on('data', (b) => (o += b)); p.on('exit', (c) => { console.log(c ? `== ${f} FAILED\n${o}` : `ok ${f} (${o.split('\n').filter((l) => l.startsWith('ok')).length} checks)`); ok(c) }) })
-// These two hold the whole store against the page's own functions, so nobody may share a lap meanwhile: by themselves, first.
-const alone = files.filter((f) => /^(tracks|feeds)\.mjs$/.test(f)), bad = []
-for (const f of alone) bad.push(await run(f))
-bad.push(...await Promise.all(files.filter((f) => !alone.includes(f)).map(run)))
-process.exit(bad.some(Boolean) ? 1 : 0)
+process.exit((await Promise.all(files.map(run))).some(Boolean) ? 1 : 0)

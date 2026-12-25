@@ -1,10 +1,11 @@
 // The video of a lap: what the author's page says of it is held against the file itself.
 import type { ClipFigures, LapPost, MediaUpdate } from '../../../../web/src/social/contracts'
 import { jpegSize } from '../../../../web/src/social/outside'
-import { lost, no, sent, type Ctx, type Sent } from '../../ctx'
+import { Sent, lost, no, sent, type Ctx } from '../../ctx'
+import { cleanJpeg } from '../../jpeg'
 import { limit } from '../../limit'
 import { used } from '../../media'
-import { readMp4 } from '../../mp4'
+import { blanked, readMp4 } from '../../mp4'
 import { sql, type Sql } from '../../sql'
 import { isObject, ownLap, typed, whole } from './own'
 
@@ -12,12 +13,16 @@ const POSTER_MAX = 4e6, POSTER_PX = 2048, NOT = "That video isn't of this lap."
 const only = (o: object, names: readonly string[]): boolean => Object.keys(o).every((k) => names.includes(k))
 const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && v >= lo && v <= hi
 
+/** A picture as it may be shown: what the camera wrote into it is gone from the kept bytes, before anything points to them. */
 export async function posterOf(c: Ctx, v: unknown): Promise<Sent> {
   const p = sent(v)
   if (p.type !== 'image/jpeg' || p.size > POSTER_MAX) throw no("That picture can't be used.")
-  const px = jpegSize(new Uint8Array(await (await c.env.MEDIA.get(p.key))!.arrayBuffer()))
-  if (!px?.every((n) => n > 0 && n <= POSTER_PX)) throw no("That picture can't be used.")
-  return p
+  const was = new Uint8Array(await (await c.env.MEDIA.get(p.key))!.arrayBuffer()), px = jpegSize(was), is = px?.every((n) => n > 0 && n <= POSTER_PX) ? cleanJpeg(was) : null
+  if (!is) throw no("That picture can't be used.")
+  if (is.length === was.length) return p
+  await c.env.MEDIA.put(p.key, is)
+  await c.run(sql`UPDATE blobs SET size = ${is.length} WHERE key = ${p.key}`)
+  return new Sent(p.key, is.length, p.type)
 }
 /** The clip, once its figures are the file's own: a picture in H.264, at most a sound, and nothing else (a camera's own file has its GPS beside them). `samples`: of the lap's trace. */
 export async function clipOf(c: Ctx, v: unknown, f: ClipFigures, samples: number): Promise<{ clip: Sent; figures: Omit<ClipFigures, 't'>; t: number[] }> {
@@ -28,6 +33,11 @@ export async function clipOf(c: Ctx, v: unknown, f: ClipFigures, samples: number
   if (!is || !/^avc[13]$/.test(is.codec)) throw no("That video can't be played: it has to be an MP4 in H.264.")
   if (is.kinds.some((k) => k !== 'vide' && k !== 'soun') || is.kinds.filter((k) => k === 'vide').length !== 1 || is.kinds.length > 2) throw no('That video has more in it than picture and sound.')
   if (is.width !== width || is.height !== height || Math.abs(is.durationS - durationS) > 1) throw no(NOT)
+  // Where and when it was filmed goes, in the kept bytes, before anything points to them. As long as it was.
+  if (is.blank.length) {
+    const whole = new FixedLengthStream(clip.size)
+    await Promise.all([(await c.env.MEDIA.get(clip.key))!.body.pipeThrough(blanked(is.blank)).pipeTo(whole.writable), c.env.MEDIA.put(clip.key, whole.readable)])
+  }
   return { clip, figures: { bytes, width, height, durationS, ...(fps === undefined ? {} : { fps }) }, t }
 }
 /** Pieces of the batch that gives a lap other files: `undefined` leaves the one there is, null lets it go. The files it had belong to nothing from then on. */
