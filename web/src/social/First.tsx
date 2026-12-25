@@ -1,7 +1,7 @@
 // A place of one's own with nothing in it yet (WEB-228): a picture of what will be there, a line, and the two ways on that Home's card has.
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
-import { reader } from '../community/reader'
+import { lapsOf, reader } from '../community/reader'
 import { useCouple } from '../community/couple'
 import { Duo } from '../community/Shot'
 import { usePoster } from '../world/WorldPoster'
@@ -12,7 +12,7 @@ import { to } from './routes'
 /** The sample's track at sundown. */
 export function Dusk() {
   const [post, set] = useState<LapPost | null>(null), url = usePoster(post, '16:9')
-  useEffect(() => { void reader().then((r) => set(r.posts.find((p) => p.track.id === 'marrow-bay' && !p.mine) ?? null)).catch(() => {}) }, [])
+  useEffect(() => { void reader().then(async (r) => { const p = r.posts.find((p) => p.track.id === 'marrow-bay' && !p.mine); if (p) set((await lapsOf([p.id], r)).get(p.id) ?? null) }).catch(() => {}) }, [])
   return <img class={`fst-dusk ${url ? 'on' : ''}`} src={url ?? undefined} alt="" width={1280} height={720} draggable={false} />
 }
 
