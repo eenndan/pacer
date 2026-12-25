@@ -18,7 +18,7 @@ export type ClipAsk =
 export type ClipTold = { id: string; part?: Uint8Array<ArrayBuffer>; fraction?: number; /** With all of it. */ done?: Blob; kept?: boolean; line?: string }
 
 const BITRATE = 1.1e6, GOP = FPS
-interface Job { id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: number; aim: number | null; /** Where it goes on after its first second, which the lap's own page begins with. */ from: number | null; /** The second being drawn now. */ now: number; total: number; chunks: (EncodedPacket | null)[]; next: number; made: number; film: Film | null; config?: VideoDecoderConfig }
+interface Job { id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: number; /** The seconds asked for first: a lap may stand in two <video>s, each at its own place. */ aims: number[]; /** Where it goes on after its first second, which the lap's own page begins with. */ from: number | null; /** The second being drawn now. */ now: number; total: number; chunks: (EncodedPacket | null)[]; next: number; made: number; film: Film | null; config?: VideoDecoderConfig }
 
 const jobs: Job[] = []
 let stage: Stage | null | undefined, busy = false, turn = 0
@@ -59,8 +59,7 @@ function paint(j: Job, k: number): void {
 async function run(j: Job): Promise<void> {
   const { conf, frame } = await encoder(), st = stageNow(), mine = ++turn
   if (st) { if (j.film) j.film.use(); else j.film = new Film(st, j.lap) }
-  let k = j.aim ?? j.next
-  j.aim = null
+  let k = j.aims.shift() ?? j.next
   if (gopHas(j, k)) k = j.chunks.findIndex((c, i) => !c && i % GOP === 0 && i >= j.next)
   if (k < 0) k = j.chunks.findIndex((c, i) => !c && i % GOP === 0)
   if (k < 0) return
@@ -87,8 +86,10 @@ async function run(j: Job): Promise<void> {
       if (k % GOP === 0 && k > from) {
         await new Promise((ok) => setTimeout(ok))   // what the page has said meanwhile
         j.next = k
-        if (j.from !== null) { if (!gopHas(j, j.from)) j.aim ??= j.from; j.from = null }
-        if (gopHas(j, k) || j.aim !== null || (pick() !== j && k - from >= GOP * 2) || (!j.watched && pick()?.watched)) break
+        if (j.from !== null) { if (!gopHas(j, j.from)) j.aims.push(j.from); j.from = null }
+        const asked = j.aims[0] === k
+        if (gopHas(j, k) || (j.aims.length && !asked) || (pick() !== j && k - from >= GOP * 2) || (!j.watched && pick()?.watched)) break
+        if (asked) j.aims.shift()   // only what is drawn next leaves the list
         j.now = k
       }
       while (enc.encodeQueueSize >= 4 && !err) await new Promise((ok) => enc.addEventListener('dequeue', ok, { once: true }))
@@ -148,17 +149,16 @@ export function asked(m: ClipAsk): void {
   if (m.ask === 'warm') { void encoder().catch(() => {}); const st = stageNow(); if (st && !busy) new Film(st, m.lap).draw(1, W, H, 'onboard', { taps: 7 }); return }
   if (m.ask === 'make') {
     const total = sampleFrames(m.lap.t[m.lap.t.length - 1]!)
-    jobs.push({ ...m, watched: m.watched ? 1 : 0, aim: null, from: Math.min(total - 1, Math.floor(m.from) * GOP), now: -1, total, chunks: Array<null>(total).fill(null), next: 0, made: 0, film: null })
+    jobs.push({ ...m, watched: m.watched ? 1 : 0, aims: [], from: Math.min(total - 1, Math.floor(m.from) * GOP), now: -1, total, chunks: Array<null>(total).fill(null), next: 0, made: 0, film: null })
     return void go()
   }
   const j = jobs.find((x) => x.id === m.id)
   if (!j) return
   if (m.ask === 'watched') j.watched = m.on ? 1 : 0
   else {
-    // The second it stands in, or the one after that where it has it: a <video> at the end of what there is waits for more (WEB-329).
-    let k = Math.min(j.total - 1, Math.max(0, Math.floor(m.s) * GOP))
-    if (gopHas(j, k)) k += GOP
+    // The second it stands in, and the one after: a <video> at the end of what there is waits for more (WEB-329).
+    const k = Math.min(j.total - 1, Math.max(0, Math.floor(m.s) * GOP))
     j.from = null
-    if (k < j.total && k !== j.now && !gopHas(j, k)) j.aim = k
+    for (const q of [k, k + GOP]) if (q < j.total && q !== j.now && !gopHas(j, q) && !j.aims.includes(q)) j.aims.push(q)
   }
 }
