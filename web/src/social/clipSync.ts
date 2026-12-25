@@ -12,9 +12,10 @@ const INTO_FRAME_S = 0.001
 export const FPS = 30000 / 1001
 /** A drag over a camera's own file that outruns the decoder shows key frames, and its own frame once it has rested this long (videoSync.ts). */
 export const REST_MS = 60
-/** The key frame nearest `t`, in a film of `end` seconds with one every `every`; null: `t` is no further than that from `from`, or they are not known. */
+/** The key frame nearest `t`, in a film of `end` seconds with one every `every`; null: `t` is no further than that from `from`, it is where `from` is already, or they are not known. */
 export function keyNear(t: number, from: number, every: number | undefined, end: number): number | null {
-  return !every || !(Math.abs(t - from) >= every) ? null : Math.min(Math.round(t / every), Math.floor((end - 0.05) / every)) * every
+  const key = every && Math.abs(t - from) >= every ? Math.min(Math.round(t / every), Math.floor((end - 0.05) / every)) * every : null
+  return key === null || Math.abs(key - from) < 0.01 ? null : key
 }
 
 /** What the page's cursor is tied to: one clip, or two side by side (pairSync.ts). */

@@ -1,13 +1,8 @@
-// A lap file dropped anywhere, or chosen from Home (WEB-115): in the navigation's chunk, so the drop is answered at once; the
-// reading is lapFile.ts, fetched then. A drop with a lap file and no recording is taken here before it gets to main.ts, on the
-// critical path, which only keeps one that came before this chunk did (WEB-116); any other is left alone.
-
-import { store } from '../app/store'
+// A lap file dropped anywhere, or chosen from Home (WEB-115). dropped.ts takes the drop, in the navigation's chunk; this one is there on idle
+// (installed.ts), and the reading is lapFile.ts, fetched then.
 import type { Opened } from './lapFile'
 import { plainText } from './outside'
 import { to } from './routes'
-
-const isLap = (f: File) => /\.pacerlap$/i.test(f.name)
 
 let note: HTMLElement | null = null
 const hush = (): void => { note?.remove(); note = null }
@@ -74,18 +69,7 @@ export function chooseLapFile(): void {
   i.click()
 }
 
-addEventListener('drop', (e) => {
-  const all = [...(e.dataTransfer?.files ?? [])], laps = all.filter(isLap), backup = all.find((f) => /\.pacerbackup$/i.test(f.name))
-  if (!(laps.length || backup) || all.some((f) => /\.(mp4|vbo|csv|gpx)$/i.test(f.name))) return
-  e.preventDefault()
-  e.stopImmediatePropagation()
-  dispatchEvent(new DragEvent('dragleave'))   // main.ts counts the drags over the window: this one is over
-  if (laps.length) return void openLapFiles(laps)
-  // WEB-164: Restore's first sheet, in the library. One that is open stays.
-  import('./BackupSheets').then((m) => go('#/library').then(() => m.restoreFrom(backup!, document.body, () => dispatchEvent(new Event('pacer-restored')))), (err) => { console.error(err); say("This didn't load — check the connection and try again.", true) })
-}, true)
-// Dropped before this chunk was there (WEB-116): main.ts kept them. Not over a recording dropped since.
-if (window.__laps && !document.body.classList.contains('acked') && !store.get().session) {
-  document.getElementById('msg')!.textContent = ''
-  void openLapFiles(window.__laps)
+/** WEB-164: Restore's first sheet, in the library. One that is open stays. */
+export function openBackup(backup: File): void {
+  import('./BackupSheets').then((m) => go('#/library').then(() => m.restoreFrom(backup, document.body, () => dispatchEvent(new Event('pacer-restored')))), (err) => { console.error(err); say("This didn't load — check the connection and try again.", true) })
 }
