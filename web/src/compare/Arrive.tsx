@@ -52,7 +52,7 @@ export default function Arrive({ st }: { st: Studio }) {
         was = st.s
         st.set({ holds: m })
         stage.append(line)
-        render(<><b>{m.name}</b> <span class="tnum">{m.says}</span><button type="button" onClick={whole}><Icon name="path" size={16} />Whole lap</button></>, line)
+        render(<><span><b>{m.name}</b> <span class="tnum">{m.says}</span></span><button type="button" aria-label="Whole lap" title="Whole lap" onClick={whole}><Icon name="path" size={16} /><span>Whole lap</span></button></>, line)
       }
       // A film that is on its way is waited for, not the map in its place.
       if (pair.some((i) => { const m = slots[i]?.post.media; return m && m.state !== 'failed' && !m.video }) || [...films].some((v) => v.readyState < 1)) return
