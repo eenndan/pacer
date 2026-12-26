@@ -3,6 +3,7 @@ import { type CompareAnswer, partLevel } from '../../../../web/src/compare/types
 import { compareMany } from '../../compare.js'
 import type { LapTelemetry, Track } from '../../../../web/src/social/contracts'
 import { Ctx, lost } from '../../ctx'
+import { traceIn } from '../../short'
 import { list, sql } from '../../sql'
 
 /** `ref` is the first. Whether the reader may see them was asked before. */
@@ -12,7 +13,7 @@ export async function comparedHere(c: Ctx, a: string, b: string): Promise<Compar
     const r = rows.find((x) => x.lap_id === id)
     if (!r) throw lost('One of the laps')
     const o = r.tele_key ? await c.env.MEDIA.get(r.tele_key) : null
-    return o ? await o.json<LapTelemetry>() : JSON.parse(r.trace) as LapTelemetry
+    return o ? await o.json<LapTelemetry>() : traceIn<LapTelemetry>(r.trace)
   }
   const laps = await Promise.all([of(a), of(b)])
   return compareMany({ laps, ref: 0, outline: JSON.parse(rows[0]!.outline) as Track['outline'] })
