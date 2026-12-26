@@ -821,6 +821,7 @@ const WALKS = {
     await sheet.waitFor({ state: 'detached' })
     await page.setViewportSize({ width: 390, height: 844 })
     await go('#/compare/s1/s28?p=c8')
+    await on('group', 'Stop in C8').waitFor()   // the page before it has the same button (SRV-68)
     await on('button', 'See each at their own brake point').click()
     const none = on('dialog', 'C8: where each one brakes')
     await none.getByText('No braking found here').waitFor()
@@ -2776,6 +2777,8 @@ async function run(name) {
     p.on('console', (m) => {
       if (m.type() !== 'error') return
       const said = `console: ${m.text()} (${p.url().split('#')[1] ?? ''})`, now = Date.now()
+      // WebKit says so of a <video> let go while it was reading its file (SRV-68). A picture that is missing is a walk's to see.
+      if (engine === 'webkit' && /WebKitBlobResource error 1\./.test(said)) return
       const cut = { firefox: /A ServiceWorker intercepted the request/, webkit: /Cache API operation failed: Context is stopped/ }[engine]
       if (!cut?.test(said)) return void wrong.push(said)
       waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) wrong.push(said); ok() }, 1000)))
@@ -2811,7 +2814,7 @@ async function run(name) {
     if (!known) bad++
     const lines = String(e.message).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim() && !/Call log/.test(l)), line = /smoke\.mjs:(\d+)/.exec(e.stack ?? '')?.[1]
     console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${at && `[${at}] `}${line ? `line ${line}: ` : ''}${lines.slice(0, 7).join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
-    if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}.png`) }).catch(() => {})
+    if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}.png`) }).catch(() => {})
   } finally { for (const c of all) await c.close() }
 }
 const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }

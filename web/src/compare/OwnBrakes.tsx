@@ -69,7 +69,7 @@ function Pic(props: { of: ImageBitmap | undefined; label?: string }) {
 
 type Told = Frozen['sides'][number] & { moved: boolean }
 function Lap(props: { st: Studio; c: CornerCard; slot: number; tell: (slot: number, side: Told) => void }) {
-  const { st, c, slot } = props, answer = useRef(st.s.answer!).current, side = useSide(st, slot), at = ownBrake(answer, c, slot), lap = answer.laps[slot]!.lap, sample = useRef(sampleLap(st.s.slots[slot]!)).current   // as it was opened: the studio has no answer while the sheet closes over another comparison
+  const { st, c, slot } = props, answer = useRef(st.s.answer!).current, side = useSide(st, slot), at = ownBrake(answer, c, slot), lap = answer.laps[slot]!.lap, [sample] = useState(() => sampleLap(st.s.slots[slot]!))   // as it was opened: the studio has no answer while the sheet closes over another comparison
   const [pics, put] = useState<Pics>({}), [off, pick] = useState(0), [state, set] = useState<'taking' | 'done' | 'bad'>('taking')
   const name = side?.name ?? '', clip = side?.clip ?? null, f = at?.frames.find((x) => x.off === off)?.f ?? 0, speed = atFraction(lap.speed, f), brakes = at ? `Brakes ${placeSays(at.m)}` : 'No braking found'
   useEffect(() => props.tell(slot, { name, moved: off !== 0, n: slot + 1, ink: colours('dark')[INKS[slot]!], sample, pic: pics[off] ?? null, s: at ? atFraction(lap.t, f) : null, speed: at ? speed : null, says: !at ? brakes : off ? `${offSays(off)[0]!.toUpperCase()}${offSays(off).slice(1)}` : `Brakes ~${dist(at.m)} ${U.dist} before apex` }))
