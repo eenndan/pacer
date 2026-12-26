@@ -1,4 +1,6 @@
 ### Fixed
 - Web: on a wide screen Explore's tabs, and on a phone the cards of Compare's first page, stay where
   they are while the page comes in; a press on one could miss it.
+- Web: Home: a card you reached with the keyboard stays in sight when another comes in above it.
+- Web: a screen reader no longer reads the slider of a lap out in the middle of the lap.
 - Web: with text of twice the size, long names on Compare's cards and in a club's week stay whole.
