@@ -107,16 +107,16 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
   const me = need(c), id = me.id
   if (typeof typed !== 'string' || typed.trim().replace(/^@/, '').toLowerCase() !== me.user.handle) throw no(`Type @${me.user.handle} to close the account.`)
   const own = (await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} OR kept_by = ${id} ORDER BY created_at DESC`)).map((r) => r.id), boards = await firsts(c, id)
-  const near = (await c.all<{ id: string }>(sql`SELECT by_id AS id FROM ties WHERE kind = 'follow' AND to_id = ${id} UNION SELECT p.user_id FROM thread_people p WHERE p.thread_id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) UNION SELECT p.user_id FROM day_people p WHERE p.in_at IS NOT NULL AND p.day_id IN (SELECT day_id FROM day_people WHERE user_id = ${id}) LIMIT 200`)).map((r) => r.id).filter((x) => x !== id)
+  const near = (await c.all<{ id: string }>(sql`SELECT DISTINCT id FROM (SELECT by_id AS id FROM ties WHERE kind = 'follow' AND to_id = ${id} UNION ALL SELECT p.user_id FROM thread_people p WHERE p.thread_id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) UNION ALL SELECT p.user_id FROM day_people p WHERE p.in_at IS NOT NULL AND p.day_id IN (SELECT day_id FROM day_people WHERE user_id = ${id})) LIMIT 200`)).map((r) => r.id).filter((x) => x !== id)
   const email = (await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${id}`))?.email, hash = email ? await outOf(c, email) : ''
   const laps = list(own), comments = sql`(SELECT id FROM comments WHERE author_id = ${id})`, analyses = sql`(SELECT id FROM analyses WHERE author_id = ${id})`
   const marked = (what: string): Sql => sql`(SELECT of_id FROM marks WHERE what = ${what} AND by_id = ${id})`
   await c.batch([
     // What others see counted, as it will be without this person. An answer goes with the comment it answers.
-    sql`UPDATE laps SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'lap-like' AND of_id = laps.id AND by_id <> ${id}) WHERE id IN ${marked('lap-like')}`,
-    sql`UPDATE laps SET saves = (SELECT COUNT(*) FROM marks WHERE what = 'lap-save' AND of_id = laps.id AND by_id <> ${id}) WHERE id IN ${marked('lap-save')}`,
-    sql`UPDATE comments SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'comment-like' AND of_id = comments.id AND by_id <> ${id}) WHERE id IN ${marked('comment-like')}`,
-    sql`UPDATE analyses SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'analysis-like' AND of_id = analyses.id AND by_id <> ${id}) WHERE id IN ${marked('analysis-like')}`,
+    sql`UPDATE laps SET likes = likes - 1 WHERE id IN ${marked('lap-like')}`,
+    sql`UPDATE laps SET saves = saves - 1 WHERE id IN ${marked('lap-save')}`,
+    sql`UPDATE comments SET likes = likes - 1 WHERE id IN ${marked('comment-like')}`,
+    sql`UPDATE analyses SET likes = likes - 1 WHERE id IN ${marked('analysis-like')}`,
     sql`UPDATE analyses SET comments = (SELECT COUNT(*) FROM analysis_comments k WHERE k.analysis_id = analyses.id AND k.author_id <> ${id} AND k.author_id NOT IN (SELECT id FROM users WHERE banned_at IS NOT NULL)) WHERE id IN (SELECT analysis_id FROM analysis_comments WHERE author_id = ${id})`,
     sql`UPDATE comments SET gone_at = ${c.now} WHERE author_id = ${id} AND gone_at IS NULL`,
     recountComments(sql`id IN (SELECT lap_id FROM comments WHERE author_id = ${id})`),

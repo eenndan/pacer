@@ -1,9 +1,11 @@
 // What a full store costs: `node scripts/many.mjs` fills a state folder of its own (.many, or --state <folder>) with 20,000 laps of 1,000 drivers at 60 tracks,
-// beside the sample's (`--town`: 50,000 of 5,000 at 500, with follows, words, messages, stories, duels ...; about 700 MB, delete it afterwards; scripts/cost.mjs asks it); then `npm run dev -- --no-build --port 8804 --state .many`, and `PACER_SERVER=http://127.0.0.1:8804 node scripts/many.mjs --time` says how long the lists take.
+// beside the sample's (`--town`: 50,000 of 5,000 at 500, with follows, words, messages, stories, duels ...; about 700 MB, delete it afterwards; scripts/cost.mjs asks it. `--city`: 200,000 of 20,000
+// at 1,500 with a million likes, comments and reactions, a few known to very many; about 2.5 GB); then `npm run dev -- --no-build --port 8804 --state .many`, and `PACER_SERVER=http://127.0.0.1:8804 node scripts/many.mjs --time` says how long the lists take.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { as } from './client.mjs'
+import { databaseAt, open } from './state.mjs'
 
 const args = process.argv.slice(2), of = (a, d) => (args.includes(a) ? args[args.indexOf(a) + 1] : d)
 if (args.includes('--time')) {
@@ -21,8 +23,9 @@ if (args.includes('--time')) {
   }
   process.exit()
 }
-const here = new URL('..', import.meta.url).pathname, state = resolve(of('--state', join(here, '.many'))), town = args.includes('--town'), laps = +of('--laps', town ? 50000 : 20000), people = +of('--people', town ? 5000 : 1000), tracks = +of('--tracks', town ? 500 : 60), now = Date.now()
+const here = new URL('..', import.meta.url).pathname, state = resolve(of('--state', join(here, '.many'))), city = args.includes('--city'), town = city || args.includes('--town'), laps = +of('--laps', city ? 200000 : town ? 50000 : 20000), people = +of('--people', city ? 20000 : town ? 5000 : 1000), tracks = +of('--tracks', city ? 1500 : town ? 500 : 60), S = city ? 4 : 1, now = Date.now()
 if (existsSync(state)) { console.error(`${state} is there already.`); process.exit(1) }
+if (city && statfsSync(here).bavail * statfsSync(here).bsize < 8e9) { console.error('That takes 3 GB, and twice as much for a while: the disk has less than 8 free.'); process.exit(1) }
 mkdirSync(state, { recursive: true })
 const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', DO_NOT_TRACK: '1', CI: '1', WRANGLER_HIDE_BANNER: 'true' }, run = (cmd, a) => { const r = spawnSync(cmd, a, { cwd: here, env, stdio: ['ignore', 'ignore', 'inherit'] }); if (r.status) process.exit(r.status) }
 const wrangler = join(here, 'node_modules/.bin/wrangler'), d1 = (file) => run(wrangler, ['d1', 'execute', 'pacer', '--local', '--persist-to', state, '--file', file])
@@ -30,46 +33,53 @@ run(wrangler, ['d1', 'migrations', 'apply', 'pacer', '--local', '--persist-to', 
 run(join(here, '../web/node_modules/.bin/tsx'), ['scripts/seed.ts', join(state, 'seed.sql')])
 d1(join(state, 'seed.sql'))
 // The same every time: `h(k)` is a number from 0 to 9999 made of the row's own; `low(k, n)` one from 0 to n - 1, the lower the likelier: some are known to many.
-const h = (k, n = 'n') => `((${n} * ${7919 + k * 104} + ${k * 31337}) * 48271 % 2147483647 % 10000)`, low = (k, n) => `(${h(k)} * ${h(k + 1)} * ${n} / 100000000)`, rows = (n) => `WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < ${n})`
+const wide = (k, n = 'n') => `((${n} * ${7919 + k * 104} + ${k * 31337}) * 48271 % 2147483647)`, h = (k, n = 'n') => `(${wide(k, n)} % 10000)`, low = (k, n) => (city ? `(${h(k)} * ${h(k + 1)} * ${h(k + 60)} / 10000 * ${n} / 100000000)` : `(${h(k)} * ${h(k + 1)} * ${n} / 100000000)`), rows = (n) => `WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < ${n})`
 /** What else people do: many follow the first, the seventh (whom cost.mjs asks as) follows many and is told much. Ids of a lap's other: the next to be shared on its track. */
-const user = (k) => `'many-' || (${h(k)} % ${people} + 1)`, lap = (k) => `'many-' || (${low(k, laps)} + 1)`
+const user = (k) => `'many-' || (${wide(k)} % ${people} + 1)`, lap = (k) => `'many-' || (${low(k, laps)} + 1)`
 const more = () => `
-${rows(3000)} INSERT OR IGNORE INTO ties (kind, by_id, to_id, at) SELECT 'follow', 'many-' || (n + 10), 'many-1', ${now} - n * 1000 FROM r;
+${rows(city ? 14000 : 3000)} INSERT OR IGNORE INTO ties (kind, by_id, to_id, at) SELECT 'follow', 'many-' || (n + 10), 'many-1', ${now} - n * 1000 FROM r;
 ${rows(400)} INSERT OR IGNORE INTO ties (kind, by_id, to_id, at) SELECT 'follow', 'many-7', 'many-' || (n * 3), ${now} - n FROM r;
 INSERT OR IGNORE INTO ties (kind, by_id, to_id, at) SELECT 'follow', to_id, by_id, at FROM ties WHERE kind = 'follow' AND by_id = 'many-7';
 ${rows(5)} INSERT OR IGNORE INTO ties (kind, by_id, to_id, at) SELECT 'rival', 'many-7', 'many-' || n, ${now} - n FROM r;
 INSERT OR IGNORE INTO news (user_id, kind, who_id, at, key, data) SELECT l.author_id, 'like', m.by_id, m.at, 'like:' || l.id || ':' || m.by_id, json_object('lap', l.id) FROM marks m JOIN laps l ON l.id = m.of_id WHERE m.what = 'lap-like' AND m.by_id <> l.author_id;
 INSERT OR IGNORE INTO news (user_id, kind, who_id, at, key, data) SELECT l.author_id, 'comment', m.author_id, m.created_at, 'comment:' || m.id, json_object('lap', l.id, 'comment', m.id) FROM comments m JOIN laps l ON l.id = m.lap_id WHERE m.author_id <> l.author_id;
 INSERT OR IGNORE INTO news (user_id, kind, who_id, at, key, data) SELECT to_id, 'follow', by_id, at, 'follow:' || by_id, '{}' FROM ties WHERE kind = 'follow';
-CREATE TABLE duo AS SELECT a, b, at, by, ROW_NUMBER() OVER (ORDER BY at DESC, a) AS n FROM (SELECT id AS a, author_id AS by, created_at AS at, LEAD(id) OVER (PARTITION BY track_id, vehicle_class ORDER BY created_at, id) AS b FROM laps WHERE visibility = 'public' AND id LIKE 'many-%') WHERE b IS NOT NULL; CREATE INDEX duo_n ON duo(n);
-INSERT INTO analyses (id, author_id, title, a_id, b_id, notes, visibility, created_at) SELECT 'many-' || n, by, 'Compared ' || n, a, b, '[{"id":"n1","atM":100,"text":"Brakes later here"}]', CASE WHEN n % 10 THEN 'public' ELSE 'followers' END, at + 60000 FROM duo WHERE n % 8 = 0 LIMIT 5000;
-${rows(8000)} INSERT INTO analysis_comments (id, analysis_id, author_id, text, at) SELECT 'many-' || n, id, ${user(30)}, 'Said ' || n, ${now} - ${h(31)} * 3000000 FROM r JOIN analyses ON id = 'many-' || (${h(32)} * 4 / 8 * 8 + 8);
+${city ? `DELETE FROM news WHERE at < ${now - 180 * 864e5};
+` : ''}CREATE TABLE duo AS SELECT a, b, at, by, ROW_NUMBER() OVER (ORDER BY at DESC, a) AS n FROM (SELECT id AS a, author_id AS by, created_at AS at, LEAD(id) OVER (PARTITION BY track_id, vehicle_class ORDER BY created_at, id) AS b FROM laps WHERE visibility = 'public' AND id LIKE 'many-%') WHERE b IS NOT NULL; CREATE INDEX duo_n ON duo(n);
+INSERT INTO analyses (id, author_id, title, a_id, b_id, notes, visibility, created_at) SELECT 'many-' || n, by, 'Compared ' || n, a, b, '[{"id":"n1","atM":100,"text":"Brakes later here"}]', CASE WHEN n % 10 THEN 'public' ELSE 'followers' END, at + 60000 FROM duo WHERE n % 8 = 0 LIMIT ${5000 * S};
+${rows(8000 * S)} INSERT INTO analysis_comments (id, analysis_id, author_id, text, at) SELECT 'many-' || n, id, ${user(30)}, 'Said ' || n, ${now} - ${h(31)} * 3000000 FROM r JOIN analyses ON id = 'many-' || (${h(32)} * 4 / 8 * 8 + 8);
 UPDATE analyses SET comments = (SELECT COUNT(*) FROM analysis_comments WHERE analysis_id = analyses.id);
-${rows(5000)} INSERT OR IGNORE INTO threads (id, by_id, pair, made_at, last_at) SELECT 'many-' || n, MIN(a, b), MIN(a, b) || '|' || MAX(a, b), ${now} - 5e9, ${now} - ${h(33)} * 100000 - n FROM (SELECT n, CASE WHEN n <= 150 THEN 'many-7' ELSE ${user(34)} END AS a, CASE WHEN n <= 150 THEN 'many-' || (n * 2 + 8) ELSE ${user(35)} END AS b FROM r) WHERE a <> b;
+${rows(5000 * S)} INSERT OR IGNORE INTO threads (id, by_id, pair, made_at, last_at) SELECT 'many-' || n, MIN(a, b), MIN(a, b) || '|' || MAX(a, b), ${now} - 5e9, ${now} - ${h(33)} * 100000 - n FROM (SELECT n, CASE WHEN n <= 150 THEN 'many-7' ELSE ${user(34)} END AS a, CASE WHEN n <= 150 THEN 'many-' || (n * 2 + 8) ELSE ${user(35)} END AS b FROM r) WHERE a <> b;
 INSERT INTO thread_people (thread_id, user_id, seen_at) SELECT id, substr(pair, 1, instr(pair, '|') - 1), last_at - 1 FROM threads UNION ALL SELECT id, substr(pair, instr(pair, '|') + 1), last_at - LENGTH(id) % 2 FROM threads;
-${rows(50000)} INSERT INTO messages (id, thread_id, by_id, at, text) SELECT 'many-' || n, t.id, CASE WHEN n / 5000 % 2 THEN substr(pair, 1, instr(pair, '|') - 1) ELSE substr(pair, instr(pair, '|') + 1) END, t.last_at - (n / 5000) * 3600000, 'Message ' || n FROM r JOIN threads t ON t.id = 'many-' || (n % 5000 + 1);
+${rows(50000 * S)} INSERT INTO messages (id, thread_id, by_id, at, text) SELECT 'many-' || n, t.id, CASE WHEN n / ${5000 * S} % 2 THEN substr(pair, 1, instr(pair, '|') - 1) ELSE substr(pair, instr(pair, '|') + 1) END, t.last_at - (n / ${5000 * S}) * 3600000, 'Message ' || n FROM r JOIN threads t ON t.id = 'many-' || (n % ${5000 * S} + 1);
 ${rows(2000)} INSERT INTO messages (id, thread_id, by_id, at, text) SELECT 'many-long-' || n, t.id, CASE WHEN n % 2 THEN substr(pair, 1, instr(pair, '|') - 1) ELSE substr(pair, instr(pair, '|') + 1) END, t.last_at - 4e8 - n * 60000, 'Long ago ' || n FROM r JOIN threads t ON t.id = 'many-1';
-${rows(6000)} INSERT INTO stories (id, by_id, at, until, body) SELECT 'many-' || n, by, at, at + 864e5, json_object('attach', json_object('kind', 'lap', 'postId', a), 'words', 'Look') FROM (SELECT r.n, d.by, d.a, ${now} - r.n * 60000 AS at FROM r JOIN duo d ON d.n = r.n);
-${rows(20000)} INSERT OR IGNORE INTO story_seen (story_id, user_id, at) SELECT 'many-' || (${low(36, 6000)} + 1), ${user(37)}, ${now} - n FROM r;
+${rows(6000 * S)} INSERT INTO stories (id, by_id, at, until, body) SELECT 'many-' || n, by, at, at + 864e5, json_object('attach', json_object('kind', 'lap', 'postId', a), 'words', 'Look') FROM (SELECT r.n, d.by, d.a, ${now} - r.n * ${60000 / S} AS at FROM r JOIN duo d ON d.n = r.n);
+${rows(20000 * S)} INSERT OR IGNORE INTO story_seen (story_id, user_id, at) SELECT 'many-' || (${low(36, 6000 * S)} + 1), ${user(37)}, ${now} - n FROM r;
 UPDATE stories SET views = (SELECT COUNT(*) FROM story_seen WHERE story_id = stories.id);
-${rows(3000)} INSERT INTO duels (id, from_id, to_id, track_id, vehicle_class, format, days, asked_at, answered_at, yes, ends_at) SELECT 'many-' || n, CASE WHEN n <= 20 THEN 'many-7' ELSE x.author_id END, y.author_id, x.track_id, x.vehicle_class, 'best', 14, ${now} - n * 400000, ${now} - n * 390000, 1, ${now} - n * 390000 + 14 * 864e5
+${rows(3000 * S)} INSERT INTO duels (id, from_id, to_id, track_id, vehicle_class, format, days, asked_at, answered_at, yes, ends_at) SELECT 'many-' || n, CASE WHEN n <= 20 THEN 'many-7' ELSE x.author_id END, y.author_id, x.track_id, x.vehicle_class, 'best', 14, ${now} - n * 400000, ${now} - n * 390000, 1, ${now} - n * 390000 + 14 * 864e5
   FROM r JOIN (SELECT n AS k, a, b FROM duo) d ON d.k = n * 9 JOIN laps x ON x.id = d.a JOIN laps y ON y.id = d.b WHERE x.author_id <> y.author_id AND y.author_id <> 'many-7';
-${rows(1500)} INSERT INTO review_asks (id, by_id, lap_id, ask, corners, anyone, at) SELECT 'many-' || n, l.author_id, l.id, 'Where do I lose it?', '[]', 1, ${now} - n * 1800000 FROM r JOIN laps l ON l.id = ${lap(38)} AND l.visibility = 'public';
-${rows(3000)} INSERT INTO reviews (id, ask_id, by_id, at, notes, first, summary) SELECT 'many-' || n, k.id, ${user(39)}, k.at + 1000, '[]', 1, 'Brake later' FROM r JOIN review_asks k ON k.id = 'many-' || (n % 1500 + 1);
-${rows(250)} INSERT INTO clubs (id, name, name_key, home_track_id, made_by, made_at) SELECT 'many-club-' || n, 'Club ' || n, 'club ' || n, 'many-' || n, ${user(40)}, ${now} - 4e9 FROM r;
-${rows(8000)} INSERT OR IGNORE INTO club_members (club_id, user_id, joined_at) SELECT 'many-club-' || (${low(41, 250)} + 1), ${user(43)}, ${now} - 4e9 FROM r;
+${rows(1500 * S)} INSERT INTO review_asks (id, by_id, lap_id, ask, corners, anyone, at) SELECT 'many-' || n, l.author_id, l.id, 'Where do I lose it?', '[]', 1, ${now} - n * 1800000 FROM r JOIN laps l ON l.id = ${lap(38)} AND l.visibility = 'public';
+${rows(3000 * S)} INSERT INTO reviews (id, ask_id, by_id, at, notes, first, summary) SELECT 'many-' || n, k.id, ${user(39)}, k.at + 1000, '[]', 1, 'Brake later' FROM r JOIN review_asks k ON k.id = 'many-' || (n % ${1500 * S} + 1);
+${rows(250 * S)} INSERT INTO clubs (id, name, name_key, home_track_id, made_by, made_at) SELECT 'many-club-' || n, 'Club ' || n, 'club ' || n, 'many-' || n, ${user(40)}, ${now} - 4e9 FROM r;
+${rows(8000 * S)} INSERT OR IGNORE INTO club_members (club_id, user_id, joined_at) SELECT 'many-club-' || (${low(41, 250 * S)} + 1), ${user(43)}, ${now} - 4e9 FROM r;
 INSERT OR IGNORE INTO club_members (club_id, user_id, joined_at) SELECT 'many-club-1', 'many-7', ${now} - 4e9;
-${rows(300)} INSERT INTO challenges (id, title, track_id, vehicle_class, club_id, made_by, made_at, starts_at, ends_at) SELECT 'many-' || n, 'Challenge ' || n, 'many-' || (n % 60 + 1), CASE n % 2 WHEN 0 THEN 'Rental' ELSE 'Senior' END, CASE WHEN n % 3 = 0 THEN 'many-club-' || (n % 50 + 1) END, ${user(44)}, ${now} - 4e9, ${now} - 3e9, ${now} + (n - 200) * 864e5 / 4 FROM r;
-${rows(1000)} INSERT INTO collections (id, owner_id, title, visibility, at) SELECT 'many-' || n, CASE WHEN n <= 10 THEN 'many-7' ELSE ${user(45)} END, 'Kept ' || n, 'public', ${now} - n * 1000 FROM r;
-${rows(6000)} INSERT OR IGNORE INTO collection_items (collection_id, lap_id, at) SELECT 'many-' || (n % 1000 + 1), ${lap(46)}, ${now} - n FROM r;
-${rows(20000)} INSERT OR IGNORE INTO reactions (of_id, by_id, what, at_m, at) SELECT 'place:' || ${lap(48)} || ':' || (n % 9), ${user(50)}, 'fire', n % 900, ${now} - n FROM r;
+${rows(300 * S)} INSERT INTO challenges (id, title, track_id, vehicle_class, club_id, made_by, made_at, starts_at, ends_at) SELECT 'many-' || n, 'Challenge ' || n, 'many-' || (n % 60 + 1), CASE n % 2 WHEN 0 THEN 'Rental' ELSE 'Senior' END, CASE WHEN n % 3 = 0 THEN 'many-club-' || (n % 50 + 1) END, ${user(44)}, ${now} - 4e9, ${now} - 3e9, ${now} + (n - ${200 * S}) * 864e5 / ${4 * S} FROM r;
+${rows(1000 * S)} INSERT INTO collections (id, owner_id, title, visibility, at) SELECT 'many-' || n, CASE WHEN n <= 10 THEN 'many-7' ELSE ${user(45)} END, 'Kept ' || n, 'public', ${now} - n * 1000 FROM r;
+${rows(6000 * S)} INSERT OR IGNORE INTO collection_items (collection_id, lap_id, at) SELECT 'many-' || (n % ${1000 * S} + 1), ${lap(46)}, ${now} - n FROM r;
+${rows(city ? 120000 : 20000)} INSERT OR IGNORE INTO reactions (of_id, by_id, what, at_m, at) SELECT 'place:' || ${lap(48)} || ':' || (n % 9), ${user(50)}, 'fire', n % 900, ${now} - n FROM r;
 ${rows(20)} INSERT INTO goals (id, user_id, track_id, vehicle_class, target_s, set_at) SELECT 'many-' || n, 'many-7', 'many-' || n, 'Rental', 45, ${now} - 1e9 FROM r;
 ${rows(300)} INSERT INTO kept (user_id, c, id, v, at, got_at) SELECT 'many-7', 'drafts', 'k' || n, json_object('id', 'k' || n, 'text', 'Something'), ${now} - n, ${now} - n FROM r;
 DROP TABLE duo;
 `
+/** One lap everybody has seen, and its thread. */
+const popular = () => `${rows(9000)} INSERT OR IGNORE INTO marks (what, of_id, by_id, at) SELECT 'lap-like', 'many-1', 'many-' || (n * 2), ${now} - n * 1000 FROM r;
+${rows(4000)} INSERT INTO comments (id, lap_id, author_id, text, created_at, reply_to) SELECT 'many-one-' || n, 'many-1', ${user(52)}, 'Said here ' || n, ${now} - 5e8 + n * 1000, CASE WHEN n % 3 = 0 THEN 'many-one-' || (n - 1) END FROM r;
+${rows(40000)} INSERT OR IGNORE INTO marks (what, of_id, by_id, at) SELECT 'comment-like', 'many-one-' || (${low(54, 4000)} + 1), ${user(56)}, ${now} - n * 1000 FROM r;
+UPDATE comments SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'comment-like' AND of_id = comments.id) WHERE lap_id = 'many-1';
+`
 writeFileSync(join(state, 'many.sql'), `
 ${rows(people)} INSERT INTO users (id, handle, name, avatar_seed, home_track_id, created_at) SELECT 'many-' || n, 'many_' || n, 'Driver ' || char(65 + ${h(1)} % 26) || char(97 + ${h(2)} % 26) || 'v' || n, n % 360, 'many-' || (n % ${tracks} + 1), ${now} - 4e10 FROM r;
-${rows(tracks)} INSERT INTO tracks (id, name, name_key, country, length_m, outline, added_at) SELECT 'many-' || n, 'Circuit ' || n, 'circuit ' || n, 'Land ' || (n % 9), 600 + n * 20, (SELECT outline FROM tracks WHERE sample = 1 LIMIT 1), ${now} - 4e10 FROM r;
+${rows(tracks)} INSERT INTO tracks (id, name, name_key, country, length_m, outline, added_at) SELECT 'many-' || n, 'Circuit ' || n, 'circuit ' || n, 'Land ' || (n % 9), CASE WHEN n = 1 THEN (SELECT length_m FROM tracks WHERE sample = 1 LIMIT 1) ELSE 600 + n * 20 END, (SELECT outline FROM tracks WHERE sample = 1 LIMIT 1), ${now} - 4e10 FROM r;
 CREATE TABLE pick AS SELECT ROW_NUMBER() OVER (ORDER BY id) - 1 AS k, id, sectors FROM laps; CREATE INDEX pick_k ON pick(k);
 ${rows(laps)} INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, sectors, media_state, demo)
   SELECT 'many-' || n, 'many-' || (${low(3, people)} + 1), 'many-' || (${low(5, tracks)} + 1), 0, ${now} - ${h(7)} * 6300000 - n, json_extract('["Rental","Rental","Junior","Senior","Shifter","Car","Other"]', '$[' || (${h(8)} % 7) || ']'),
@@ -77,15 +87,19 @@ ${rows(laps)} INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at,
 UPDATE laps SET lap_time_s = ROUND(40 + (rowid * 7919 % 10007) / 700.0 + LENGTH(vehicle_class), 3) WHERE id LIKE 'many-%';
 INSERT INTO lap_data (lap_id, trace) SELECT l.id, (SELECT trace FROM lap_data WHERE lap_id = (SELECT id FROM pick WHERE k = l.rowid % (SELECT COUNT(*) FROM pick))) FROM laps l WHERE l.id LIKE 'many-%';
 DROP TABLE pick;
-${rows(town ? 60000 : 30000)} INSERT OR IGNORE INTO ties (kind, by_id, to_id, at) SELECT 'follow', 'many-' || (${h(12)} % ${people} + 1), 'many-' || (${low(13, people)} + 1), ${now} - n FROM r;
-${rows(300)} INSERT OR IGNORE INTO ties (kind, by_id, to_id, at) SELECT CASE n % 2 WHEN 0 THEN 'mute' ELSE 'block' END, 'many-' || (n % 30), 'many-' || (${h(14)} % ${people} + 1), ${now} - n FROM r WHERE n % 30 > 0;
-${rows(town ? 100000 : 80000)} INSERT OR IGNORE INTO marks (what, of_id, by_id, at) SELECT CASE WHEN n % 5 THEN 'lap-like' ELSE 'lap-save' END, 'many-' || (${low(15, laps)} + 1), 'many-' || (${h(17)} % ${people} + 1), ${now} - n FROM r;
-DELETE FROM marks WHERE what LIKE 'lap-%' AND of_id NOT IN (SELECT id FROM laps);
+${rows(city ? 300000 : town ? 60000 : 30000)} INSERT OR IGNORE INTO ties (kind, by_id, to_id, at) SELECT 'follow', ${user(12)}, 'many-' || (${low(13, people)} + 1), ${now} - n FROM r;
+${rows(300)} INSERT OR IGNORE INTO ties (kind, by_id, to_id, at) SELECT CASE n % 2 WHEN 0 THEN 'mute' ELSE 'block' END, 'many-' || (n % 30), ${user(14)}, ${now} - n FROM r WHERE n % 30 > 0;
+${rows(city ? 760000 : town ? 100000 : 80000)} INSERT OR IGNORE INTO marks (what, of_id, by_id, at) SELECT CASE WHEN n % 5 THEN 'lap-like' ELSE 'lap-save' END, 'many-' || (${low(15, laps)} + 1), ${user(17)}, ${now} - n${city ? ' * 40000' : ''} FROM r;
+${city ? popular() : ''}DELETE FROM marks WHERE what LIKE 'lap-%' AND of_id NOT IN (SELECT id FROM laps);
 UPDATE laps SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'lap-like' AND of_id = laps.id), saves = (SELECT COUNT(*) FROM marks WHERE what = 'lap-save' AND of_id = laps.id);
-${rows(40000)} INSERT INTO comments (id, lap_id, author_id, text, created_at) SELECT 'many-' || n, 'many-' || (${low(18, laps)} + 1), 'many-' || (${h(20)} % ${people} + 1), 'Said ' || n, ${now} - ${h(21)} * 3000000 FROM r;
+${rows(city ? 220000 : 40000)} INSERT INTO comments (id, lap_id, author_id, text, created_at) SELECT 'many-' || n, 'many-' || (${low(18, laps)} + 1), ${user(20)}, 'Said ' || n, ${now} - ${h(21)} * 3000000 FROM r;
 UPDATE laps SET comments = (SELECT COUNT(*) FROM comments WHERE lap_id = laps.id);
 INSERT INTO clubs (id, name, name_key, made_at) VALUES ('many-club', 'Many', 'many', ${now});
 ${rows(80)} INSERT INTO club_members (club_id, user_id, joined_at) SELECT 'many-club', 'many-' || n, ${now} FROM r;
 ${town ? more() : ''}`)
-d1(join(state, 'many.sql'))
+// Straight into the file, as no server is on it: the simulator gives up on a statement after half a minute.
+const db = open(databaseAt(state))
+db.exec(`PRAGMA synchronous = OFF; ${readFileSync(join(state, 'many.sql'), 'utf8')} PRAGMA wal_checkpoint(TRUNCATE)`)
+db.close()
+rmSync(join(state, 'many.sql'))
 console.log(`${laps} laps in ${state}`)
