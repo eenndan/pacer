@@ -42,7 +42,7 @@ export default function Saved(props: { handle: string }) {
       <section aria-labelledby="sv-a"><h2 class="k-head" id="sv-a">All saved</h2>
         {!laps.data || !(sets.data || sets.error) ? <Waiting n={6} /> : laps.data.items.length ? <><Grid label="Saved laps">{laps.data.items.map((p) => <Tile key={p.id} post={p} by />)}</Grid>{laps.data.next ? <More more={more} /> : null}</>
           : <Empty icon="bookmark-simple" title="Nothing saved yet" action={{ label: 'Find laps', href: '#/explore' }} />}</section>
-      {sets.data && !sets.data.length ? albums : null}
+      {(sets.data || sets.error) && !sets.data?.length ? albums : null}
     </div>
   )
 }

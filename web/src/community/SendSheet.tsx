@@ -1,5 +1,5 @@
 // What can be done with a lap or a comparison (WEB-204), one sheet from everywhere: whom to send it to, then the actions (actions/*.action.ts).
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { SheetRow, openSheet } from '../kit/Sheet'
@@ -26,8 +26,8 @@ async function whom(): Promise<User[]> {
 function Body({ what, from, close }: { what: Attach; from: HTMLElement; close: () => void }) {
   const [of, set] = useState<Attached | null>(null), [people, some] = useState<User[] | null>(null)
   useEffect(() => { void resolve(what).then(set); void whom().then(some, () => some([])) }, [])
-  // The sheet leaves first: what is pressed may open one of its own.
-  const then = (f: () => void | Promise<void>) => { close(); setTimeout(() => void Promise.resolve(f()).catch((e: unknown) => toast(lineOf(e), { bad: true })), 220) }
+  // The sheet leaves first: what is pressed may open one of its own. Once: a second press on its way out opened two, and what they send goes twice.
+  const gone = useRef(false), then = (f: () => void | Promise<void>) => { if (gone.current) return; gone.current = true; close(); setTimeout(() => void Promise.resolve(f()).catch((e: unknown) => toast(lineOf(e), { bad: true })), 220) }
   const laps = of && !of.gone ? of.laps : [], acts = laps.length || (of && !of.gone) ? actionsFor(what, laps) : []
   // A friend's lap, or laps of my own (WEB-345): what reaches somebody real is a file, so that comes before those who are invented (WEB-287).
   const first = friendsIn(laps).length || (laps.length && laps.every((p) => p.mine)) ? acts.find((a) => a.id === 'file') : undefined

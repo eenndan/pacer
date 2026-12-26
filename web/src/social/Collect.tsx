@@ -71,12 +71,13 @@ function Pick(props: { postId: string; handle: string; close: () => void }) {
 /** The laps I saved, each in this collection or not (SRV-101): each had to be opened, and put in from under Send, six presses a lap. */
 function Laps(props: { of: Collection }) {
   const [all, set] = useState<readonly LapPost[] | null>(null), [next, go] = useState<string | null>(null), [error, say] = useState<string | null>(null), [had, put] = useState<ReadonlySet<string>>(new Set(props.of.items.map((i) => i.post.id)))
-  const more = (at?: string) => void api.saved(at).then((p) => { set((was) => [...was ?? [], ...p.items.filter((x) => !was?.some((y) => y.id === x.id))]); go(p.next) }, (e) => say(failed(e)))
+  const more = (at?: string) => void api.saved(at).then((p) => { set((was) => [...was ?? [], ...p.items.filter((x) => !was?.some((y) => y.id === x.id))]); go(p.next) }, (e) => (at ? void toast(failed(e), { bad: true }) : say(failed(e))))
   useEffect(() => more(), [])
   const flip = (id: string) => {
     const on = !had.has(id), to = (on: boolean) => put((was) => { const now = new Set(was); if (on) now.add(id); else now.delete(id); return now })
     to(on)
-    collect(props.of.id, id, on).catch((e) => { to(!on); toast(failed(e), { bad: true }) })
+    // Put back after a slip it has its note again.
+    collect(props.of.id, id, on, on ? props.of.items.find((i) => i.post.id === id)?.note : undefined).catch((e) => { to(!on); toast(failed(e), { bad: true }) })
   }
   if (error) return <p class="soc-err" role="alert">{error}</p>
   if (all && !all.length) return <Empty icon="bookmark-simple" title="Nothing saved yet" action={{ label: 'Find laps', href: '#/explore' }} />

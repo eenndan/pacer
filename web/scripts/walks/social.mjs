@@ -42,6 +42,24 @@ export default {
     await sheet.getByText('Hairpins to learn from').waitFor()
     await sheet.getByText('Collection · 2 laps').waitFor()
   } },
+  // A name typed left everybody in the list, so whoever was meant was far below; and an address of a page here was words (SRV-101).
+  'found-by-name-and-written-to': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/messages')
+    await on('button', 'New message').click()
+    const sheet = on('dialog', 'New message'), rows = sheet.getByRole('group', { name: 'Drivers' }).getByRole('button'), find = sheet.getByRole('searchbox', { name: 'Search drivers' })
+    await rows.nth(5).waitFor()
+    await find.fill('kerb her')
+    expect((await rows.count()) === 1 && /Kerb Heron/.test(await rows.first().innerText()), `searched for, there are ${await rows.count()}`)
+    await rows.first().click()
+    expect(!(await find.inputValue()) && (await rows.count()) > 5, 'the name stays in the way of the next one')
+    await sheet.getByRole('button', { name: 'Chat', exact: true }).click()
+    step('an address')
+    const chat = page.getByRole('region', { name: 'Kerb Heron' }), href = new URL('#/lap/s3', page.url()).href
+    await chat.getByRole('textbox').fill(`This one: ${href}.`)
+    await chat.getByRole('button', { name: 'Send', exact: true }).click()
+    await chat.getByRole('link', { name: href }).click()
+    await page.waitForURL(/#\/lap\/s3$/)
+  } },
   // Another's lap: its link is at hand, its picture has its driver on it, and a story is looked at before it is up, and says who drove (SRV-101).
   'anothers-lap-passed-on': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await go('?social-as=apex_otter#/lap/s3')
