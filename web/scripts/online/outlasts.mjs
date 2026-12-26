@@ -1,6 +1,6 @@
 // What comes of itself does not take the place of the line with Undo (SRV-86, SRV-89), with real clicks and films that are read: PACER_SERVER=http://localhost:8787 PACER_FFMPEG=<ffmpeg> npx tsx scripts/online/outlasts.mjs
 // The three lines that only a server's app says, or that need two films: the pair placed by its films, on Compare and for a comparison that was posted, and laps from before.
-// As in the walk `undo-outlasts-news` (smoke.mjs), the code of each is held back until Undo is up, so that it comes then always.
+// As in the walk `undo-outlasts-news` (walks/cards.mjs), the code of each is held back until Undo is up, so that it comes then always.
 import { chromium } from 'playwright'
 import { lap, share } from './drifted.mjs'
 
