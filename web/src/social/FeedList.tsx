@@ -19,6 +19,8 @@ import type { Who } from './who'
 
 /** Between two cards, and how far past the window's edges cards are kept, px. */
 const GAP = matchMedia('(max-width: 767px)').matches ? 20 : 32, OVER = 700
+/** Cards out of the window stay until it has rested so long, ms, or there are more of them than this. */
+const REST = 250, EXTRA = 3
 const PULL = 72, ASK_EVERY = 60_000
 
 type Row = { id: string; post: LapPost; item?: undefined } | { id: string; item: Beside; post?: undefined }
@@ -160,13 +162,37 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
 
   const placeOf = (id: string | null) => (id === null ? -1 : id === END ? now.current.items.length : now.current.items.findIndex((p) => p.id === id))
   const widen = () => { over.current = OVER; look() }
+  /** The cards to be in the page now. A card is some 100 ms of a slow phone's thread, and one that goes half of that (SRV-96): so what is in sight comes at once, what is only near it one a frame,
+   *  and what is left behind goes when the scroll rests. */
+  const pace = useRef({ frame: 0, rest: 0 as ReturnType<typeof setTimeout> | 0, tidy: false })
+  const nextRange = (top: number): [number, number] => {
+    const [a, b] = windowOf(top), [p, q] = range.current, s = pace.current, t = now.current.tops, n = now.current.items.length
+    if (!n || a >= q || b <= p) return [a, b]   // somewhere else altogether
+    let lo = Math.min(a, p), hi = Math.min(n, Math.max(b, q))
+    if (a < p || b > q) {
+      const from = cardAt(t, -top), to = Math.min(n, cardAt(t, innerHeight - top) + 1)
+      // One more a frame, below first: that is where most go.
+      const more = s.frame ? 0 : 1
+      hi = b > q ? Math.max(to, Math.min(b, q + more)) : q
+      lo = a < p ? Math.min(from, b > q ? p : p - more) : p
+      if ((hi < b || lo > a) && !s.frame) s.frame = requestAnimationFrame(() => { s.frame = 0; look() })
+    }
+    if (a > lo || b < hi) {
+      if (s.tidy) { lo = Math.max(lo, a); hi = Math.min(hi, b) } else {
+        lo = Math.max(lo, a - EXTRA); hi = Math.min(hi, b + EXTRA)
+        clearTimeout(s.rest)
+        s.rest = setTimeout(() => { s.tidy = true; look(); s.tidy = false }, REST)
+      }
+    }
+    return [lo, hi]
+  }
   const look = () => {
     const el = list.current
     if (!el || !live.current || !/social|home/.test(document.body.className)) return
     const top = el.getBoundingClientRect().top
     k.y = scrollY
     k.top = top + scrollY
-    const [a, b] = windowOf(top)
+    const [a, b] = nextRange(top)
     if (a !== range.current[0] || b !== range.current[1]) { range.current = [a, b]; again() }
     // Two pages of the window ahead; a page that failed is asked for by its button, and so is each while that has the focus.
     if (!failed.current && !onMore() && top + now.current.tops.at(-1)! < 2.5 * innerHeight + OVER) void load()
@@ -248,6 +274,8 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     return () => {
       live.current = false
       clearTimeout(wider)
+      clearTimeout(pace.current.rest)
+      cancelAnimationFrame(pace.current.frame)
       clearInterval(every)
       removeEventListener('scroll', look)
       removeEventListener('resize', settle)

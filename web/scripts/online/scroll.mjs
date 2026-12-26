@@ -2,7 +2,7 @@
 // slow Chrome as there (a page thread `--cpu` times slower, NOT a phone). Beside the app's pages two that hold nothing of ours, as tall: `plain` (grey boxes) and `pictures` (the same with stills).
 //   PACER_SERVER=before=http://127.0.0.1:8801,after=http://127.0.0.1:8800 npx tsx scripts/online/scroll.mjs [--only explore,lap,home,plain,pictures] [--times 3] [--cpu 6] [--again] [--no-gl] [--trace <folder>] [--detail]
 //   --check: instead, whether a lap scrolled away from its film is at rest, and a finger that scrolls loads no page (fails where not)
-//   --again: a browser that was here before. --no-gl: the made-up laps' stills cannot be drawn (their lines stand there). --detail: the events of each thread, longest first.
+//   --again: a browser that was here before. --no-gl: the made-up laps' stills cannot be drawn (their lines stand there). --detail: the events of each thread, longest first. --profile: the scripts' own stacks in the traces too.
 // The server is one that quick.mjs has filled. The line is not slowed: what is asked here is what drawing costs.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -51,11 +51,13 @@ function keep() {
   }
 }
 
+/** With `--again` one browser for all of its times: it is made ready once. */
+const warmed = new Map()
 async function look(server, name, k) {
   const flags = ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required']
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: flags })
+  const key = `${server.name} ${name}`, was = warmed.get(key), browser = was?.browser ?? await chromium.launch({ channel: 'chrome', headless: true, args: flags })
   try {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'en-GB' })
+    const ctx = was?.ctx ?? await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'en-GB' })
     await ctx.request.post(`${server.url}/api/more/account/local`, { data: { 0: 'quick_me' }, headers: { Origin: server.url } })
     const lap = async () => { const r = await ctx.request.post(`${server.url}/api/social/userLaps`, { data: { 0: 'quick_1' }, headers: { Origin: server.url } }); return (await r.json()).value.items[0].id }
     const hash = { explore: '#/explore', home: '#/', lap: name === 'lap' ? `#/lap/${await lap()}` : '' }[name], ours = hash !== undefined
@@ -70,7 +72,7 @@ async function look(server, name, k) {
       else await page.locator({ explore: '.pt', lap: '.ls-foot', home: 'article .fd-facts' }[name]).first().waitFor()
       return { page, cdp }
     }
-    if (has('--again') && ours) { const p = await open(); await wait(6000); for (let i = 0; i < 8; i++) { await p.page.mouse.wheel(0, 700); await wait(400) }
+    if (has('--again') && ours && !was) { warmed.set(key, { browser, ctx }); const p = await open(); await wait(6000); for (let i = 0; i < 8; i++) { await p.page.mouse.wheel(0, 700); await wait(400) }
       // Until the painter has nothing left to draw: what is on the way would be drawn while it is measured.
       for (let was = -1, n = 0; n !== was; await wait(2500)) { was = n; n = await p.page.evaluate(async () => (await (await caches.open('world-pictures')).keys()).length) }
       await p.page.close() }
@@ -79,7 +81,7 @@ async function look(server, name, k) {
     const events = []
     cdp.on('Tracing.dataCollected', (e) => events.push(...e.value))
     const done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok))
-    await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: CATS, excludedCategories: ['*'] } })
+    await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: has('--profile') ? [...CATS, 'disabled-by-default-v8.cpu_profiler'] : CATS, excludedCategories: ['*'] } })
     await page.evaluate(() => { const s = (window.__s = { gaps: [], on: true, last: 0 }), f = (t) => { if (s.last) s.gaps.push(t - s.last); s.last = t; if (s.on) requestAnimationFrame(f) }; requestAnimationFrame(f); console.timeStamp('from') })
     const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) })
     for (let i = 0; i < 6; i++) { await touch('touchStart', [195, 640]); for (let j = 1; j <= 10; j++) { await touch('touchMove', [195, 640 - 42 * j]); await wait(8) } await touch('touchEnd'); await wait(600) }
@@ -87,8 +89,9 @@ async function look(server, name, k) {
     await cdp.send('Tracing.end'); await done
     if (folder) { mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, `${name}-${server.name}-${k}.json`), JSON.stringify({ traceEvents: events })) }
     const lost = gaps.reduce((s, g) => s + Math.max(0, Math.round(g / 16.67) - 1), 0)
+    await page.close()
     return { lost: (100 * lost) / (gaps.length + lost), worst: Math.max(...gaps), y, high, ...read(events) }
-  } finally { await browser.close() }
+  } finally { if (!warmed.has(key) || k === times - 1) await browser.close() }
 }
 
 /** Of a trace: the frames Chrome showed, showed in part (the page's thread was late: what moved is there, what changed is not) and did not show; each thread's own time by event, ms. */
@@ -127,9 +130,10 @@ async function check(server) {
     await lap.page.waitForFunction((f) => document.querySelector(f)?.currentTime > 0.3, film)
     await lap.cdp.send('Performance.enable')
     const laid = async () => { const n = async () => (await lap.cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'LayoutCount').value, a = await n(), t = await now(); await wait(2000); return [(await n()) - a, (await now()) - t] }
-    await lap.page.evaluate(() => scrollTo(0, 1500)); await wait(2500)
+    // The page grows as its parts come: only once it is long enough is it at 1500 px, with nothing that follows the film in sight.
+    await lap.page.waitForFunction(() => { scrollTo(0, 1500); return scrollY > 1490 }, null, { polling: 200 }); await wait(2500)
     const old = await hud(), [n, ran] = await laid()
-    said.push([ran > 1 && n < 15, `a lap scrolled 1500 px away from its film: laid out ${n} times while the film ran ${ran.toFixed(1)} s`])
+    said.push([ran > 1 && n < 15 && (await lap.page.evaluate(() => scrollY)) > 1490, `a lap scrolled 1500 px away from its film: laid out ${n} times while the film ran ${ran.toFixed(1)} s`])
     await lap.page.evaluate(() => scrollTo(0, 0)); await wait(400)
     said.push([(await hud()) !== old, `back at the film its clock goes on: ${old}, then ${await hud()}`])
     const asked = [], ex = await open('#/explore'), at = async () => { const b = await ex.page.locator('a.pt[href^="#/lap/"]').nth(4).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2] }
