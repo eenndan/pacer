@@ -2,7 +2,8 @@
 // to follow them. The tabs over it are SocialApp.tsx's; tracks and records are pages of their own.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { puzzle } from '../community/api/puzzle'
-import { withLaps } from '../community/reader'
+import { lapsOf, withLaps } from '../community/reader'
+import { knownLines, showLine } from '../compare/apart'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -11,8 +12,8 @@ import { drivers } from '../boards/few'
 import { api } from './api'
 import { ChallengeList, ClubList } from './ChallengeList'
 import { Shelf } from './CollectionList'
-import { SocialError, type FeedPage, type FeedQuery, type LapPost } from './contracts'
-import { suggest, type Suggested } from './discover'
+import { SocialError, type FeedPage, type FeedQuery, type LapPost, type UserProfile } from './contracts'
+import { NEAR_S, nearest, sharedTracks, suggest, type Suggested } from './discover'
 import './explore.css'
 import { standing } from './gone'
 import { More } from './grow'
@@ -76,9 +77,16 @@ export function DriverCard(props: { of: Suggested & { lap?: LapPost } }) {
     </li>
   )
 }
+/** Who is near the reader is told so by what both lines say (SRV-97.1), and a server sends laps of others without them. */
+async function withLines(w: { posts: readonly LapPost[]; me: string | null; drivers: readonly UserProfile[] }): Promise<void> {
+  const open = !w.me ? [] : w.drivers.flatMap((d) => { const n = nearest(sharedTracks(w.posts, w.me!, d.user.id)); return n && !n.level && Math.abs(n.byS) < NEAR_S && !knownLines(n.a, n.b) ? [n.a.id, n.b.id] : [] })
+  if (open.length) for (const p of (await lapsOf(open)).values()) showLine(p.id, p.trace)
+}
 export async function suggested(): Promise<(Suggested & { lap?: LapPost })[]> {
   const [r, found] = await Promise.all([withLaps(), drivers('')])
-  return suggest({ posts: r.posts, me: r.me?.id ?? null, home: r.me?.homeTrackId ?? null, drivers: found.filter((d) => !byFile(d.user)), now: Date.now() }).map((s) => ({ ...s, lap: r.posts.find((p) => p.author.id === s.profile.user.id && p.trace) }))
+  const w = { posts: r.posts, me: r.me?.id ?? null, home: r.me?.homeTrackId ?? null, drivers: found.filter((d) => !byFile(d.user)), now: Date.now() }
+  await withLines(w)
+  return suggest(w).map((s) => ({ ...s, lap: r.posts.find((p) => p.author.id === s.profile.user.id && p.trace) }))
 }
 function Drivers() {
   const all = useAsync(async () => { const [who, clubs, challenges] = await Promise.all([suggested(), clubsPage('', null), fewChallenges()]); return { who, clubs: clubs.items.slice(0, 4), challenges: seen(challenges) } }, [], 'still')

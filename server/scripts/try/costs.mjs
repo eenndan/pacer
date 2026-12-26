@@ -1,4 +1,5 @@
 // What an account of its first days may have, and what one person and one line may cost in a day (SRV-98, src/limit.ts). The days are filled in this machine's own store; what a flood costs in truth: scripts/flood.mjs.
+import { request } from 'node:http'
 import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, DAY = 864e5, today = Math.floor(Date.now() / DAY), M = 1e6
@@ -70,6 +71,19 @@ await years(zid, 8)
 const weekOld = (await note(3)).error === undefined; await years(zid, 0); await fill(`stored|${zid}`, 0); await fill(`stored-new|${far}.3`, 60 * M)
 ok('after a week there is more; and what a line’s new accounts lay in together has an end', weekOld && (await note(4)).error?.code === 'forbidden')
 
+// Let in on their first bytes and held open until the day is over: what they bring is taken before it is laid in.
+await fill(`stored-new|${far}.3`, 0); await fill(`stored|${zid}`, 0)
+const slow = (n) => { let end; const body = JSON.stringify({ 0: [{ c: 'drafts', id: `h${n}`, v: { id: `h${n}`, x: 'z'.repeat(200_000) }, at: Date.now() }] }), done = new Promise((yes, no) => { const r = request(`${BASE}/api/more/kept/put`, { method: 'POST', headers: { Origin: BASE, Cookie: young2.cookie(), 'CF-Connecting-IP': `${far}.3`, 'Content-Type': 'application/json', 'Content-Length': body.length } }, (x) => { x.resume(); yes(x.statusCode) }); r.on('error', no); r.write(body.slice(0, 1000)); end = () => r.end(body.slice(1000)) }); return { done, end } }
+const heldOpen = Array.from({ length: 6 }, (_, i) => slow(i))
+await new Promise((r) => setTimeout(r, 1500)); await fill(`stored|${zid}`, 10 * M - 450_000)
+for (const h of heldOpen) h.end()
+const ends = await Promise.all(heldOpen.map((h) => h.done))
+ok('six questions held open get no more in than there is room for', ends.filter((x) => x === 200).length === 2 && ends.filter((x) => x === 403).length === 4)
+await fill(`stored|${zid}`, 0)
+await young2.once('more/kept/put', [{ c: 'drafts', id: 'long', v: { id: 'long', x: '\u4e2d'.repeat(50_000) }, at: Date.now() }]); await new Promise((r) => setTimeout(r, 300))
+const wide = await has(`stored|${zid}`)
+ok(`letters of three bytes count as three (${wide})`, wide > 150_000 && wide < 170_000)
+
 // ---- all who are on one line
 const guest = await there(), old = await there('cost_o'), oid = (await old.ask('social/me')).id, young = await there('cost_y'), yid = (await young.ask('social/me')).id
 await years(oid, 30); await fill(`cost-new|${ip}`, 600 * M)
@@ -80,7 +94,7 @@ ok('a small one', (await say()) === 'forbidden,forbidden,ok')
 await fill(`cost-all|${ip}`, 2000 * M)
 const kept = await say(); await fill(`cost|${oid}`, 20 * M)
 ok('and for all together there is an end as well, with a part for each who was there before', kept === 'forbidden,forbidden,ok' && (await say()) === 'forbidden,forbidden,forbidden')
-const lines = async () => (await db(`SELECT COUNT(*), COALESCE(SUM(n), 0) FROM limits WHERE key LIKE 'ask|%' OR key LIKE 'free%'`))[0].join(), then = await lines()
+const lines = async () => (await db(`SELECT COUNT(*), COALESCE(SUM(n), 0) FROM limits WHERE key LIKE 'ask|${ip}|%' OR key LIKE 'free%|${ip}|%'`))[0].join(), then = await lines()
 for (let i = 0; i < 5; i++) await guest.once('social/feed')
 ok('what is refused then writes nothing', (await lines()) === then)
 const shot = await old.put(jpeg).then(() => 'ok', (e) => e.message)
@@ -114,5 +128,9 @@ ok('nor makes accounts without end', full.error?.code === 'unavailable' && /new 
 await fill('cost-new|2001:db8:7', 600 * M)
 const six1 = await as(undefined, '', '2001:db8:7:1::1'), one = await code(six1, 'social/feed'); await fill('cost-new|2001:db8:7', 1800 * M)
 ok('an IPv6 host with many networks is one line', one === 'ok' && (await code(await as(undefined, '', '2001:db8:7:ffff::9'), 'social/feed')) === 'forbidden')
+const min = Math.floor(Date.now() / 6e4), of6 = async () => (await db(`SELECT COUNT(*) FROM limits WHERE key LIKE 'free|2001:db8:7:%'`))[0][0]
+await db(`INSERT INTO limits (key, n, ends_at) VALUES ('free-line|2001:db8:7|${min}', 300, ${Date.now() + 1e5}), ('free-line|2001:db8:7|${min + 1}', 300, ${Date.now() + 1e5})`)
+const nets = await Promise.all(['a', 'b', 'c'].map(async (x) => code(await as(undefined, '', `2001:db8:7:${x}::1`), 'more/account/state')))
+ok('and leaves no row for each of them once it is refused', nets.every((x) => x === 'unavailable') && (await of6()) === 0)
 await db(`DELETE FROM limits WHERE key LIKE '%2001:db8:7|%'`)
 done()

@@ -17,6 +17,8 @@ export interface BubbleProps {
   head: boolean; tail: boolean; group: boolean; open: boolean
   onOpen: (on: boolean) => void; onReact: (what: Reaction | null) => void; onAnswer: () => void; onHere: () => void; onTalk: () => void; onUnsend: () => void; onGo: (id: string) => void
 }
+/** An address of a page here is a way there (SRV-101); any other stays words: where it leads is not ours to say. */
+const linked = (text: string) => text.split(/(https?:\/\/[^\s<>"]+)/).map((x, i) => { if (!(i % 2)) return x; const [, url, end] = /^(.*?)([.,;:!?)]*)$/.exec(x)!; try { return new URL(url!).origin === location.origin ? <><a href={url}>{url}</a>{end}</> : x } catch { return x } })
 /** "At C4": once the corners of the laps are known. */
 function At(props: { m: Message }) {
   const [n, set] = useState<string | null>(null), { attach } = props.m, at = placeOf(attach)
@@ -39,7 +41,7 @@ export function Bubble(props: BubbleProps) {
         <div class="ms-line">
           <div class="ms-body" title={full(m.at)}>
             {m.talk && m.attach?.ref.kind === 'compare' ? <Voice id={m.id} a={m.attach.ref.a} b={m.attach.ref.b} talk={m.talk}><CompareCard of={m.attach} from={m.id} class="ms-card" /></Voice> : m.attach ? <CompareCard of={m.attach} from={m.id} class="ms-card" /> : null}
-            {m.deleted ? <p class="ms-text gone">Message deleted</p> : m.text ? <p class="ms-text" onClick={pressed}>{m.text}</p> : null}
+            {m.deleted ? <p class="ms-text gone">Message deleted</p> : m.text ? <p class="ms-text" onClick={pressed}>{linked(m.text)}</p> : null}
           </div>
           {m.deleted ? null : <span class="ms-do">
             <button type="button" class="k-icon-btn" aria-label="React" aria-expanded={open} onClick={() => props.onOpen(!open)}><Icon name="smiley" size={20} /></button>
@@ -47,7 +49,7 @@ export function Bubble(props: BubbleProps) {
           </span>}
         </div>
         {does.length ? <button type="button" class="ms-does" aria-label={`Reactions: ${does.map((k) => `${REACTION_WORD[k]} ${m.reacted!.counts[k]}`).join(', ')}`} onClick={() => props.onOpen(!open)}>{does.map((k) => <Icon key={k} name={MARKS[k]} size={16} fill class={m.reacted!.mine === k ? 'mine' : ''} />)}{does.reduce((n, k) => n + m.reacted!.counts[k]!, 0) > 1 ? <b>{does.reduce((n, k) => n + m.reacted!.counts[k]!, 0)}</b> : null}</button> : null}
-        {pinned && !m.deleted ? <span class="ms-under"><At m={m} /><button type="button" class="ms-here" onClick={props.onHere}>Reply at this place</button>{m.attach?.ref.kind === 'compare' ? <button type="button" class="ms-here" onClick={props.onTalk}>Talk over it</button> : null}</span> : null}
+        {pinned && !m.deleted ? <span class="ms-under"><At m={m} />{m.mine ? null : <button type="button" class="ms-here" onClick={props.onHere}>{placeOf(m.attach) ? 'Reply at this place' : 'Reply about a corner'}</button>}{m.attach?.ref.kind === 'compare' ? <button type="button" class="ms-here" onClick={props.onTalk}>Talk over it</button> : null}</span> : null}
         {open ? (
           <div class="ms-pop" role="group" aria-label="React or answer">
             {REACTIONS.map((k) => <button key={k} type="button" aria-label={REACTION_WORD[k]} title={REACTION_WORD[k]} aria-pressed={m.reacted?.mine === k} onClick={() => props.onReact(m.reacted?.mine === k ? null : k)}><Icon name={MARKS[k]} size={24} fill={m.reacted?.mine === k} /><small>{REACTION_WORD[k]}</small></button>)}
