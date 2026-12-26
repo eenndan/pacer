@@ -14,6 +14,7 @@ import { Chip, Segmented, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
 import { SocialError, VISIBILITIES, type Visibility } from '../social/contracts'
+import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { Failed, WHO, lineOf, useAsync } from '../social/ui'
 import { carried, speakAnswer } from './compose'
@@ -58,7 +59,7 @@ const fresh = (n: Omit<AnalysisNote, 'id'>): AnalysisNote => ({ ...n, id: `new-$
 
 function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | null; atM: number | null; toM: number | null; talkId: string | null }) {
   const { pair, edit, answers } = props, { a, b, cmp } = pair, { sides, moved, level } = useSides(pair)
-  const key = draftKey(a.id, b.id, edit?.id ?? answers?.id ?? ''), first = useMemo(() => titleOf(cmp, b.track.name), [cmp])
+  const key = draftKey(a.id, b.id, edit?.id ?? answers?.id ?? ''), again = useMemo(() => requestKey(`analysis ${key}`), [key]), first = useMemo(() => titleOf(cmp, b.track.name), [cmp])
   const [d, setD] = useState<Draft>(() => readDraft(key) ?? {
     title: edit?.title ?? null, text: edit?.text ?? '', visibility: edit?.visibility ?? null,
     notes: edit ? edit.notes : answers ? answers.notes.map(({ drawing: _, text: __, ...n }) => fresh({ ...n, text: '' }))
@@ -107,9 +108,10 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     say(null)
     try {
       const notes = d.notes.map(({ id: _, ...n }) => n), body = { title: title.trim() || first, text: d.text, notes, visibility }, bytes = !edit && talk ? await sound.current() : null
-      const x = edit ? await editAnalysis(edit.id, { ...body, ...(edit.talk ? { talk } : {}) }) : await postAnalysis({ ...body, a: a.id, b: b.id, ...(answers ? { answers: answers.id } : {}), ...(talk ? { talk } : {}), ...(bytes ? { sound: bytes } : {}) })
+      const x = edit ? await editAnalysis(edit.id, { ...body, ...(edit.talk ? { talk } : {}) }) : await postAnalysis({ key: again.of([body, talk]), ...body, a: a.id, b: b.id, ...(answers ? { answers: answers.id } : {}), ...(talk ? { talk } : {}), ...(bytes ? { sound: bytes } : {}) })
       if (props.talkId) await dropDraft(props.talkId).catch(() => {})
       keepDraft(key, null)
+      again.forget()
       toast(edit ? 'Saved' : only ? 'Kept. Only you see it.' : 'Posted', !edit && only && [a, b].some(mayGo) ? { ms: 8000, action: { label: sendWord([a, b]), run: () => void sendIt(x.id) } } : {})
       location.replace(to.analysis(x.id))
     } catch (err) {

@@ -152,9 +152,9 @@ export async function dayTalk(id: string): Promise<DayWord[]> {
   const now = Date.now(), all = (await asks.list()).filter((a) => a.day === id && yesAt(a) + 4 * SEC <= now && visible(r, { by: a.user })), own = (await said.list()).filter((w) => w.day === id)
   return [...all.map((a): DayWord => ({ id: `dw-${a.id}`, author: r.person(a.user)!, text: dice(`word ${a.id}`).pick(YES), at: yesAt(a) + 4 * SEC, sample: true })), ...own.map((w): DayWord => ({ id: w.id, author: r.me!, text: w.text, at: w.at, mine: true }))].sort((a, b) => a.at - b.at)
 }
-export async function sayInDay(id: string, text: string): Promise<void> {
+export async function sayInDay(id: string, text: string, key?: string): Promise<void> {
   const { r } = await mine(id)
-  await said.put({ id: newId('dw'), by: r.id, at: Date.now(), day: id, text: words(text, DAY_WORDS_MAX, 'Write something first.') })
+  await said.put({ id: newId('dw', key), by: r.id, at: Date.now(), day: id, text: words(text, DAY_WORDS_MAX, 'Write something first.') })
 }
 export const unsayInDay = (word: string): Promise<void> => said.remove(word)
 
