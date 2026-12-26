@@ -2,7 +2,8 @@
 // It says what the whole answers say (`versus`, `search`, `rivals`, `regulars`), which stay for the contract; scripts/try/light.mjs holds the two together.
 import { SocialError, VEHICLE_CLASSES, type Regular, type SharedTrack, type User, type UserProfile, type VehicleClass } from '../../web/src/social/contracts'
 import { score } from '../../web/src/social/score'
-import type { Found, Gaps, VersusPage } from '../../web/src/boards/rows'
+import type { Found, GapLap, Gaps, VersusPage } from '../../web/src/boards/rows'
+import { besides } from './between'
 import { cursorIn, cursorOf, no, type Ctx } from './ctx'
 import { keptIn, lapsBy, peopleOf } from './dress'
 import { find } from './finds'
@@ -57,22 +58,27 @@ export async function pairsOf(c: Ctx, pairs: readonly (readonly [string, string]
 }
 export async function dressed(c: Ctx, plan: readonly (readonly Pair[])[], bare = false): Promise<SharedTrack[][]> {
   const by = await lapsBy(c, plan.flat().flatMap((p) => [p.x.id, p.y.id]), false, bare)
-  return plan.map((all) => all.flatMap(({ v, x, y }) => { const a = by.get(x.id), b = by.get(y.id); return a && b ? [{ track: a.track, vehicleClass: v, a, b }] : [] }))
+  const out = plan.map((all) => all.flatMap(({ v, x, y }) => { const a = by.get(x.id), b = by.get(y.id); return a && b ? [{ track: a.track, vehicleClass: v, a, b }] : [] }))
+  await besides(c, out.flat().map((t) => [t.a, t.b]))
+  return out
 }
-const side = (r: Best) => ({ id: r.id, vehicleClass: r.vehicle_class, lapTimeS: r.lap_time_s, ...keptIn(r) })
+const side = (r: Best): GapLap => ({ id: r.id, vehicleClass: r.vehicle_class, lapTimeS: r.lap_time_s, ...keptIn(r) })
 
 /** Two drivers, so many of the tracks they share at a time; the score is of all of them. */
 export async function versusPage(c: Ctx, handleA: unknown, handleB: unknown, cursor: unknown): Promise<VersusPage> {
   const at = Number(cursorIn(cursor as string, 1)?.[0] ?? 0), [a, b] = await Promise.all([person(c, handleA), person(c, handleB)])
   if (!Number.isInteger(at) || at < 0) throw no('That could not be read.')
   if (a === b) throw no('Pick two different drivers.')
-  const [who, plan] = await Promise.all([profilesOf(c, [a, b]), pairsOf(c, [[a, b]])]), all = plan[0]!
-  return { a: who.get(a)!, b: who.get(b)!, total: all.length, won: score(all.map((p) => ({ a: side(p.x), b: side(p.y) }))), items: (await dressed(c, [all.slice(at, at + PAIRS)]))[0]!, next: at + PAIRS < all.length ? cursorOf(at + PAIRS) : null }
+  const [who, plan] = await Promise.all([profilesOf(c, [a, b]), pairsOf(c, [[a, b]])]), all = plan[0]!, sides = all.map((p) => ({ a: side(p.x), b: side(p.y) }))
+  await besides(c, sides.map((t) => [t.a, t.b]))
+  return { a: who.get(a)!, b: who.get(b)!, total: all.length, won: score(sides), items: (await dressed(c, [all.slice(at, at + PAIRS)]))[0]!, next: at + PAIRS < all.length ? cursorOf(at + PAIRS) : null }
 }
 /** The reader and each they pinned, as a table of times: of a lap only what a row says. `most`, `each`: so many of them, at so many tracks. */
 export async function gapsOf(c: Ctx, most?: number, each = Infinity): Promise<Gaps[]> {
   const pairs = await pinnedBy(c, most), [people, plan] = await Promise.all([peopleOf(c, pairs.flat()), pairsOf(c, pairs, each)])
-  return pairs.flatMap(([x, y], i) => { const a = people.get(x), b = people.get(y); return a && b ? [{ a: { user: a }, b: { user: b }, tracks: plan[i]!.map((p) => ({ track: p.track, vehicleClass: p.v, a: side(p.x), b: side(p.y) })) }] : [] })
+  const all = pairs.flatMap(([x, y], i) => { const a = people.get(x), b = people.get(y); return a && b ? [{ a: { user: a }, b: { user: b }, tracks: plan[i]!.map((p) => ({ track: p.track, vehicleClass: p.v, a: side(p.x), b: side(p.y) })) }] : [] })
+  await besides(c, all.flatMap((v) => v.tracks.map((t) => [t.a, t.b] as const)))
+  return all
 }
 
 const text = (v: unknown): string => { if (typeof v !== 'string' || v.length > 200) throw no('Look for something shorter.'); return v }

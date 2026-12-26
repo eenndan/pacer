@@ -2,7 +2,7 @@
 // (LossList.tsx, WEB-333). The gap is that of the two laps on the page, by "Usual" too (SRV-69): only the sentence is then of the driver's clean laps (mostly.ts).
 import type { ComponentChildren } from 'preact'
 import { useMemo } from 'preact/hooks'
-import { isLevel, lapLevel, slotLevel } from './level'
+import { clockLevel, isLevel, lapLevel, slotLevel } from './level'
 import { Icon } from '../kit/Icon'
 import { Later } from '../social/ui'
 import { isSample } from '../world/poster'
@@ -21,7 +21,7 @@ export function Headline(props: { st: Studio; children?: ComponentChildren }) {
   const { st } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), matching = useStudio(st, (s) => s.matching), slots = useStudio(st, (s) => s.slots), mostly = useStudio(st, (s) => (s.by === 'usual' ? s.usual : null))
   const [one, two] = [slots[0]?.post.trace, focus ? slots[focus]?.post.trace : undefined], unsure = useMemo(() => !!one && !!two && roadUnsure(shapeOf(one), shapeOf(two)), [one, two])
   if (!focus || !slots[focus]) return null
-  const mine = slots[focus]!, own = mine.post, ref = slots[0]!.post, name = nameIn(slots, mine), other = nameIn(slots, slots[0]!, mine), d = own.lapTimeS - ref.lapTimeS, limit = Math.max(lapLevel(own, ref), answer ? slotLevel(answer, 0, focus) : 0), level = isLevel(d, limit)
+  const mine = slots[focus]!, own = mine.post, ref = slots[0]!.post, name = nameIn(slots, mine), other = nameIn(slots, slots[0]!, mine), d = own.lapTimeS - ref.lapTimeS, limit = answer ? Math.max(clockLevel(own, ref), slotLevel(answer, 0, focus)) : lapLevel(own, ref), level = isLevel(d, limit)
   const apart = [own.vehicleClass !== ref.vehicleClass && !slots.some((x) => x.local) ? `${own.vehicleClass} v ${ref.vehicleClass}` : null, own.conditions !== ref.conditions ? `${own.conditions} v ${ref.conditions}` : null].filter(Boolean)
   const line = answer ? headSays(answer, { names: slots.map((x) => nameIn(slots, x, mine).replace(/^Your other/, 'your other')), focus }).replace(/(\d) (?=(?:s|m|km\/h|mph)\b)/g, '$1\u00a0') : null   // a figure keeps its unit on its line
   return (
