@@ -7,6 +7,7 @@ import { fits } from '../follows'
 import { BATCH, PERSON_MOST, RECORDS_MOST, RECORD_MOST, isKept, type KeptRecord } from '../keeps'
 import { limit } from '../limit'
 import { tell } from '../live'
+import { answered } from '../marked'
 import { away, ranks, seesLap, unblocked, unmuted } from '../see'
 import { and, list, sql, Sql } from '../sql'
 import { trackRows } from '../tracks'
@@ -41,8 +42,6 @@ const PARTS = {
   /** The last ones of others. */
   fresh: async (c: Ctx) => { const { posts, ...f } = await found(c, await freshLaps(c)); return { ...f, posts: posts.map(({ likeCount: _, commentCount: _c, ...p }) => p) } },
 } satisfies Record<string, (c: Ctx) => Promise<unknown>>
-/** So much of a digest tells one answer from another of the same person's. */
-const markOf = async (v: unknown): Promise<string> => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(v)))).subarray(0, 9)].map((b) => b.toString(16).padStart(2, '0')).join('')
 const tied = async (c: Ctx, kind: 'follow' | 'mute', back = false): Promise<string[]> => {
   const [of, to] = back ? [new Sql('t.to_id', []), new Sql('t.by_id', [])] : [new Sql('t.by_id', []), new Sql('t.to_id', [])]
   return c.me ? (await c.all<{ id: string }>(sql`SELECT ${to} AS id FROM ties t WHERE t.kind = ${kind} AND ${of} = ${c.who} AND ${to} NOT IN ${away(c)} ORDER BY t.at DESC, ${to} LIMIT ${PEOPLE}`)).map((x) => x.id) : []
@@ -52,7 +51,7 @@ const freshLaps = async (c: Ctx): Promise<string[]> => (await c.all<{ id: string
 async function known(c: Ctx, had: unknown = {}) {
   if (!had || typeof had !== 'object' || Array.isArray(had) || Object.entries(had).some(([k, v]) => !Object.hasOwn(PARTS, k) || typeof v !== 'string' || v.length > 40)) throw no('That could not be read.')
   const [muted, blocked, p, parts] = await Promise.all([tied(c, 'mute'), c.me ? c.all<{ id: string }>(sql`SELECT to_id AS id FROM ties WHERE kind = 'block' AND by_id = ${c.who} ORDER BY at DESC LIMIT ${PEOPLE}`) : [], privacyOf(c),
-    Promise.all((Object.entries(had) as [keyof typeof PARTS, string][]).map(async ([k, was]) => { const is = await PARTS[k](c), v = await markOf(is); return [k, v === was ? { v } : { v, is }] as const }))])
+    Promise.all((Object.entries(had) as [keyof typeof PARTS, string][]).map(async ([k, was]) => [k, await answered<unknown>(c, k, was, () => PARTS[k](c))] as const))])
   return { me: c.me?.user ?? null, privacy: p, muted, blocked: blocked.map((x) => x.id), ...Object.fromEntries(parts) as { [K in keyof typeof PARTS]?: { v: string; is?: Awaited<ReturnType<(typeof PARTS)[K]>> } } }
 }
 const privacyOf = async (c: Ctx): Promise<Privacy | null> => { const p = c.me && await c.one<{ v: string; c: string; x: string; m: string }>(sql`SELECT visibility_first AS v, comments_for AS c, compare_for AS x, messages_for AS m FROM users WHERE id = ${c.who}`); return p ? { visibility: p.v, comments: p.c, compare: p.x, messages: p.m } as Privacy : null }
