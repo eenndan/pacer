@@ -76,7 +76,7 @@ export const WORDS = [
   ['social/Aside.tsx', "import { Pitch } from './Pitch'", "import { Pitch } from './Pitch'\nimport { front, pinned } from '../../online/gather'"],
   ['social/Aside.tsx', 'api.rivals()', 'pinned()'],
   ['social/Goals.tsx', "import { api } from './api'", "import { api } from './api'\nimport { rivalsBare } from '../../online/gather'"],
-  ['social/Goals.tsx', 'rivals = useAsync(() => api.rivals(), [])', 'rivals = useAsync(() => rivalsBare(), [])'],
+  ['social/Goals.tsx', '(): Promise<Gaps[]> => api.rivals()', '() => rivalsBare()'],
   ['social/Goals.tsx', 'standing(() => api.rivals())', 'standing(() => rivalsBare())'],
   ['social/Aside.tsx', 'api.records()', 'front()'],
   // ---- the small film where the picture is small or the line is slow (fit.ts, SRV-44)

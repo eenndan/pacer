@@ -25,6 +25,7 @@ const INSTEAD = {
   'friends/names.ts': 'names.ts',
   'clubs/records.ts': 'clubs.ts',
   'boards/pages.ts': 'boardPages.ts',
+  'boards/few.ts': 'boardFew.ts',
   'boards/places.ts': 'boardPlaces.ts',
   'boards/names.ts': 'boardNames.ts',
   'store/card.ts': 'card.ts',

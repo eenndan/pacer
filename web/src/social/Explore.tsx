@@ -9,6 +9,7 @@ import { Avatar } from '../kit/Avatar'
 import { Chip, Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
+import { drivers } from '../boards/few'
 import { api } from './api'
 import { ChallengeList, ClubList, seen } from './ChallengeList'
 import { CollectionCard } from './CollectionList'
@@ -78,8 +79,8 @@ export function DriverCard(props: { of: Suggested & { lap?: LapPost } }) {
   )
 }
 export async function suggested(): Promise<(Suggested & { lap?: LapPost })[]> {
-  const [r, found] = await Promise.all([reader(), api.search('')])
-  return suggest({ posts: r.posts, me: r.me?.id ?? null, home: r.me?.homeTrackId ?? null, drivers: found.drivers.filter((d) => !byFile(d.user)), now: Date.now() }).map((s) => ({ ...s, lap: r.posts.find((p) => p.author.id === s.profile.user.id && p.trace) }))
+  const [r, found] = await Promise.all([reader(), drivers('')])
+  return suggest({ posts: r.posts, me: r.me?.id ?? null, home: r.me?.homeTrackId ?? null, drivers: found.filter((d) => !byFile(d.user)), now: Date.now() }).map((s) => ({ ...s, lap: r.posts.find((p) => p.author.id === s.profile.user.id && p.trace) }))
 }
 /** Two that are running, one to come and the last that ended (WEB-126). */
 const some = (all: Challenge[]): Challenge[] => seen(([['running', 2], ['upcoming', 1], ['finished', 1]] as const).flatMap(([s, n]) => all.filter((c) => c.state === s).slice(0, n)))

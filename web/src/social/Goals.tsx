@@ -8,7 +8,8 @@ import { gap, lapTime } from '../app/format'
 import { Chip } from '../kit/controls'
 import { api } from './api'
 import { askCorners } from './askCorners'
-import { VEHICLE_CLASSES, type Goal, type User, type VehicleClass, type Versus } from './contracts'
+import { VEHICLE_CLASSES, type Goal, type User, type VehicleClass } from './contracts'
+import type { Gaps } from '../boards/rows'
 import { standing } from './gone'
 import { takeaway } from './learn'
 import { to } from './routes'
@@ -74,7 +75,7 @@ function NewGoal(props: { me: User; tracks: Named[]; onSet: () => void }) {
   )
 }
 
-function Rival(props: { v: Versus; onUnpin: () => Promise<void> }) {
+function Rival(props: { v: Gaps; onUnpin: () => Promise<void> }) {
   const { v } = props, u = v.b.user, [error, say] = useState<string | null>(null)
   return (
     <li class="soc-panel">
@@ -96,7 +97,7 @@ function Rival(props: { v: Versus; onUnpin: () => Promise<void> }) {
 }
 
 export default function Goals(props: { me: User }) {
-  const goals = useAsync(() => api.goals(), []), rivals = useAsync(() => api.rivals(), []), [tracks, setTracks] = useState<Named[]>([])
+  const goals = useAsync(() => api.goals(), []), rivals = useAsync((): Promise<Gaps[]> => api.rivals(), []), [tracks, setTracks] = useState<Named[]>([])
   useEffect(() => { trackNames().then(setTracks, () => {}) }, [])     // without them the goals there are still read
   const again = async () => goals.set(await standing(() => api.goals()))
   return (
