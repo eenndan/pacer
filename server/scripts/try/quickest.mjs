@@ -10,6 +10,10 @@ const his = await share(bob, 55), again = await share(bob, 55), hers = await sha
 await share(cat, 49, { visibility: 'private' })
 const of = async (who, best, more = { vehicleClass: 'Senior' }) => (await who.ask('more/circle/lapsAt', { track, best, ...more })).posts.map((p) => p.id).sort().join(), is = (...l) => l.map((x) => x.id).sort().join()
 ok('one driver with fourteen laps before anybody else is one of them, and the others follow', await of(nobody, 1) === is(first) && await of(nobody, 2) === is(first, wet) && await of(nobody, 3) === is(first, wet, his) && await of(nobody, 30) === is(first, wet, his))
+const long = []
+for (let i = 0; i < 33; i++) long.push(await share(amy, 60 + i / 100, { vehicleClass: 'Shifter' }))
+const behind = await share(bob, 70, { vehicleClass: 'Shifter' }), last = await share(cat, 71, { vehicleClass: 'Shifter' }), shifter = { vehicleClass: 'Shifter' }
+ok('one with more laps than are walked through: whoever is behind them all is found all the same', await of(nobody, 1, shifter) === is(long[0]) && await of(nobody, 2, shifter) === is(long[0], behind) && await of(nobody, 3, shifter) === is(long[0], behind, last))
 ok('of two level laps the first', !(await of(amy, 30)).includes(again.id))
 ok('in the dry alone, and whatever the class', await of(nobody, 3, { vehicleClass: 'Senior', conditions: 'Dry' }) === is(first, his, hers) && await of(nobody, 3, {}) === is(first, his, other))
 ok('a private one is not among them, for its driver neither', await of(cat, 30) === is(first, wet, his))
