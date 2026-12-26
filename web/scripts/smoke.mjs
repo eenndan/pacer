@@ -1863,7 +1863,8 @@ const WALKS = {
     await page.getByText('Lap 5 behind Lap 4').waitFor()
     await plays(page, 2)
     step('back, and by C')
-    await page.goBack()
+    if (as) await on('link', 'Back to the recording').click()   // SRV-74: a phone's bar has no way there
+    else await page.goBack()
     await on('group', 'Session summary').waitFor()
     await page.keyboard.press('c')
     await page.waitForURL(/#\/compare\/open-4\/open-\d/)
@@ -1885,11 +1886,39 @@ const WALKS = {
     await on('tab', 'Coaching').click()
     await page.locator('button[aria-label^="Compare at C"][aria-disabled=false]').first().click()
     await page.locator('.cmp-seam').waitFor()
-    await page.waitForTimeout(1500)
+    await plays(page, 2)   // SRV-74: by themselves, and over and over
+    const turns = await page.evaluate(async () => { const v = [...document.querySelectorAll('video')].filter((x) => x.getClientRects().length), was = v.map((x) => x.currentTime), n = v.map(() => 0); for (const end = performance.now() + 15_000; performance.now() < end && n.some((k) => k < 1);) { await new Promise((ok) => setTimeout(ok, 40)); v.forEach((x, i) => { if (x.currentTime < was[i] - 0.5) n[i]++; was[i] = x.currentTime }) } return n })
+    expect(turns.length === 2 && turns.every(Boolean), `the corner does not go round in both: ${turns}`)
     expect(await page.locator('.cmp-seam').count(), 'the pair closed by itself')
     await page.keyboard.press('c')
     await page.locator('.cmp-seam').waitFor({ state: 'detached' })
     return said.replace(/\s+/g, ' ')
+  } }])),
+  // SRV-74: two laps of one's own that GPS cannot tell apart: one line leads to a lap that was quicker than both in a corner, both films in it, and the page finds that much there too.
+  ...Object.fromEntries([['own-laps-level'], ['own-laps-level-phone', PHONE]].map(([name, as]) => [name, { as, walk: async ({ page, go, on, step }) => {
+    await demo({ go, on })
+    step('nothing of it where something is told already')
+    await go('#/compare/open-4/open-7')
+    await on('heading', 'Where you usually lose time').waitFor()
+    await page.waitForTimeout(1500)
+    expect(!(await on('button', /quicker in C\d+ than/).count()), 'a second thing to do')
+    step('one line')
+    await go('#/compare/open-3/open-8')
+    const line = on('button', /^Lap \d+ was 0\.\d\ss quicker in C\d+ than Lap 8$/)
+    await line.waitFor()
+    expect((await line.count()) === 1 && (await page.getByText('Spread over the lap, each part within GPS error.').count()), 'not one line, or not beside level laps')
+    const said = await line.innerText(), [, lap, s, corner] = /Lap (\d+) was ([\d.]+)\ss quicker in C(\d+)/.exec(said)
+    step('one tap')
+    await line.click()
+    await page.waitForURL(new RegExp(`#/compare/open-${lap}/open-8`))
+    await page.getByText(`Lap 8 behind Lap ${lap}`).waitFor()
+    await plays(page, 2)
+    const what = page.locator('.ti').filter({ hasText: `Try in C${corner}` })
+    await what.getByRole('button', { name: 'Add to card' }).waitFor()
+    const there = Number(/\+(\d+\.\d+)/.exec(await what.innerText())?.[1])
+    expect(Math.abs(there - Number(s)) < 0.1, `the line says ${s}, the page ${there}`)
+    expect(!(await line.count()), 'the line stays where a part is told')
+    return `${said.replace(/\s+/g, ' ')}; there +${there}`
   } }])),
   // SRV-41: a film from a camera without GPS beside it: by the clocks, by hand, kept, and only for the laps it has.
   'logger-film': async ({ page, go, on, step }) => {

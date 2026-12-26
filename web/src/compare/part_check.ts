@@ -6,7 +6,7 @@ import { LEVEL_STEP_S, type Outcome } from '../analysis/focus'
 import { loadCore } from '../core/index'
 import { LAP_LEVELS } from './level'
 import { unusual } from './habit'
-import { ASKS, driversOf, habits } from './habitTruth'
+import { ASKS, driversOf, habits, named } from './habitTruth'
 import { mostlySaid, outsSaid } from './mostlyTruth'
 import { type Change, type Rec, type Seen, type Sum, type Went1, type Whole, changes, lapsOf, lineThrough, measure, picksOf, quantile, recordingOf, rms, since } from './partTruth'
 import { unsteady } from './steady'
@@ -110,6 +110,10 @@ async function main(): Promise<void> {
     if (h.same > Math.max(1, 0.005 * h.laps) || (r < 2 && Math.min(pc(h.good), pc(h.bad)) < 85) || (r < 3 && Math.abs(pc(h.good - h.bad)) > 10) || pc(h.slow, h.slowLaps) > 10 || pc(h.quicker + h.slower) > 0.5) fail(`clock ${r}, beside ${what}: ${h.same} of ${h.laps} equal laps are called unusual, one-offs of 0.6 s are found in ${pc(h.good).toFixed(1)}% (quicker) and ${pc(h.bad).toFixed(1)}% (slower), ${h.slow} lines on ${h.slowLaps} slow laps; ${said}`)
     console.log(`truth: clock ${r}, whole recordings, beside ${what}: said of ${h.same} of ${h.laps} laps driven alike; of ${h.corners} corners a pass 0.6 s quicker is found in ${pc(h.good).toFixed(1)}%, 0.6 s slower in ${pc(h.bad).toFixed(1)}%; of ${h.slowLaps} laps slower as a whole ${h.slow} corners are said; as driven: ${said}`)
   }
+  // Beside two level laps another of that recording is named as quicker in a corner than both (SRV-74): never where all were driven alike, never one that was not, and seldom by less than half of what is said.
+  const nm = named(whole), told = `named beside ${nm.equal} of ${nm.pairs} pairs of laps driven alike; as driven ${nm.said} times, ${nm.wrong} of them not quicker there, ${nm.half} by less than half`
+  if (!nm.said || nm.equal > 0.001 * nm.pairs || nm.wrong || nm.half > 0.1 * nm.said) fail(`a lap quicker than two level ones: ${told}`)
+  console.log(`truth: a lap quicker than two level ones: ${told}`)
   // One lap beside one lap of another recording, as "Your lap since" on the session card (WEB-334.1): what is told of a corner that did not change, and
   // missed of one that did by so much, either way. By the limits between two usual passes, as it was, and by those of two laps.
   const single = (of: Seen[], level: (x: Seen) => number) => ({ false_: of.filter((x) => Math.abs(x.shown - x.truth) >= level(x)).length, missed: [100, 200, 300].map((d) => of.reduce((n, x) => n + [d, -d].filter((t) => { const v = x.shown - x.truth + t; return Math.abs(v) < level(x) || v * t < 0 }).length, 0)) })

@@ -15,6 +15,7 @@ import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
 import { lineOf, outsOf, restOf, runsOf, widestThird } from './spread'
+import { better } from './better'
 import { type LapIn, middle, opens, usually, usuallySays } from './mostly'
 import { first, headSays, rowsOf, seated } from './walk'
 import { driveOf } from './drive'
@@ -233,6 +234,10 @@ eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice
   eq('a habit, and a slip elsewhere', [says(habit), rowsOf(a, 1).lose[0]!.name, rowsOf(a, 1, u).lose.map((x) => x.name), opens(u), usuallySays(u, 'You')], [[['C1', 245, 5, 6]], 'C2', ['C1'], 'usual', 'Usually you lose 0.25 s in C1 on 5 of 6 laps.'])
   eq('too few laps, half of them, too little, the poorest clock', [says(habit.slice(0, 3)), says([...habit.slice(1, 4), none, none, none]), says(habit.map((x) => x.map((v) => v / 2))), says(habit, 3)], [null, [], [], null])
   eq('laps with no GPS there are not counted', [says(habit.map((x, i) => (i > 3 ? [0, null, 0, 0, 0, 0, 0] : x))), usually(a, habit.map((x, i) => lapIn(i > 2 ? [0, null, 0, 0, 0, 0, 0] : x)))!.rows.some((x) => x.name === 'C1')], [[['C1', 245, 3, 4]], false])
+  // Beside two level laps (SRV-74): the lap quicker than both in a corner, by twice what a pair is asked for, kept on the way out, and by a steady clock.
+  const named = (v: (number | null)[][], two = [none, none], clock = 0) => { const b = better(a.parts, two.map((x) => lapIn(x)), v.map((x, i) => ({ ...lapIn(x, clock), key: `open-${i + 3}` }))); return b && [b.key, b.n, b.by] }
+  eq('a lap quicker than both', [named([[0, -340, 0, 0, 0, 0, 0], [0, 0, 0, -400, 0, 0, 0]]), named([[0, -340, 0, 0, 0, 0, 0]], [none, [0, 40, 0, 0, 0, 0, 0]])], [['open-4', 2, [400, 400]], ['open-3', 1, [340, 380]]])
+  eq('...not by little, than one of them, lost again on the way out, on the way, by another clock, with no GPS', [named([[0, -150, 0, 0, 0, 0, 0]]), named([[0, -340, 0, 0, 0, 0, 0]], [none, [0, -300, 0, 0, 0, 0, 0]]), named([[0, -340, 300, 0, 0, 0, 0]]), named([[0, 0, -340, 0, 0, 0, 0]]), named([[0, -340, 0, 0, 0, 0, 0]], undefined, 1), named([[0, null, 0, 0, 0, 0, 0]])], [null, null, null, null, null, null])
   eq('usually, a corner and out of it; and quicker', [says([1, 2, 3, 4].map((v) => [0, 200 + v, 90, 0, 0, -300, 0])), opens(usually(a, [1, 2, 3, 4].map(() => lapIn([0, -300, 0, 0, 0, 0, 0])))), opens(null)], [[['C1 and out of it', 293, 4, 4], ['C3', -300, 4, 4]], 'lap', 'lap'])
 }
 eq('...of a quicker lap', summary(typed([none, [0, 0, -10, -20, 0, -90, -60]]), you).slice(1), ['Most of it is in the last third of the lap.'])

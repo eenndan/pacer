@@ -1,7 +1,8 @@
 // WEB-155: comparing two laps AT ONE PASS (CentralView.compare_at_corner, compare_pass_with_typical, and
 // CompareController's transport for a pair at a pass) — a lazy chunk, fetched at the click or once a pass plays. Which laps,
 // the refusals, the words and the readout are analysis/typical.ts's; this puts them on the two videos:
-//   * a corner's typical pass beside the best lap's (Where the time is ▸ Compare): both paused at their own entry;
+//   * a corner's typical pass beside the best lap's (Coaching ▸ Compare): both go through it, over and over, as a corner does on Compare's own page (SRV-74;
+//     the desktop has them paused at their own entry, as somebody who asked for less motion has them here);
 //   * the pass being studied beside the typical one ("vs typical" by Loop and Slow): both play from their own lead-in;
 //   * each video stops at its OWN clip's end. Space is the pair's: either playing, both pause; paused, both go on but the one
 //     parked at its end; both parked, the pass again from both starts. Loop does that each time both are parked;
@@ -15,6 +16,7 @@ import { label, mediaAt } from '../analysis/pass'
 import { LEVEL_S } from '../analysis/quickest'
 import { Anchor, anchorTip, coachCaption, coachPass, coachStatus, coachTip, refusal, toSecond, stretchOf, versus, versusCaption, versusStatus, versusTip } from '../analysis/typical'
 import type { Lap, Session } from '../contracts'
+import { reducedMotion } from '../kit/theme'
 import type { VideoSync } from '../video/videoSync'
 import { quietly, stage, tell } from './pass'
 import { store } from './store'
@@ -61,7 +63,7 @@ export interface AtPass {
   drive(h: PairHost): { stop(): void; still(): void }
 }
 
-function enter(s: Session, key: number, laps: [number, number], times: [number, number], levelS: number, caption: string, say: string, rolling: boolean, name: string): void {
+function enter(s: Session, key: number, laps: [number, number], times: [number, number], levelS: number, caption: string, say: string, rolling: boolean, name: string, looping = false): void {
   const ea = stretchOf(s, laps[0], key), eb = stretchOf(s, laps[1], key)
   if (!ea || !eb) return tell(`Lap ${laps[ea ? 1 : 0]}'s pass has no clip`, true)
   const anchor = new Anchor(s, laps, key, ea, eb, ...times, levelS), of = laps.map((n) => s.laps.find((l) => l.n === n))
@@ -71,7 +73,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
   let go: ((to: number[], playing: boolean) => void) | null = null
   let toggle: (() => void) | null = null, stop = (): void => {}, busy = (): boolean => false, jumped = false
   const at: AtPass = {
-    a: laps[0], b: laps[1], key, times, levelS, laps: s.laps, lines: s.sectorLines, caption, tip: anchorTip(anchor), name, stretch: label(key), driven: false, looping: false,
+    a: laps[0], b: laps[1], key, times, levelS, laps: s.laps, lines: s.sectorLines, caption, tip: anchorTip(anchor), name, stretch: label(key), driven: false, looping,
     loop(on) {
       at.looping = on
       if (on && !busy()) toggle?.()
@@ -217,7 +219,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
 export function compareCorner(s: Session, cid: number, lost: string, why: string, ranked: boolean): void {
   const p = ranked ? coachPass(s, cid) : null
   if (!p) return tell(coachTip(cid, p, ranked), true)
-  enter(s, cid, [p.lapN, p.bestN], [p.passS, p.bestS], LEVEL_S, coachCaption(p), coachStatus(p, lost, toSecond(why)), false, 'Δbest')
+  enter(s, cid, [p.lapN, p.bestN], [p.passS, p.bestS], LEVEL_S, coachCaption(p), coachStatus(p, lost, toSecond(why)), !reducedMotion(), 'Δbest', !reducedMotion())
 }
 /** "Compare with my typical pass": lap `lapN`'s through `key`, a corner or (below 0) a sector. */
 export function compareTypical(s: Session, lapN: number, key: number): void {

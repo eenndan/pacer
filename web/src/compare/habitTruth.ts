@@ -2,9 +2,11 @@
 // (WEB-319): a first lap or two to learn, tyres, one lap in eight behind somebody, and four laps 3 to 6 % slower from line to line. Every lap is asked
 // about beside all the others, and beside the three that a friend's file holds. Read by part_check.ts; web/docs/next/compare.md §9.5 tells what it found.
 import type { Core } from '../core/index'
+import { better } from './better'
 import { LAPS_MOST, type Went, evenly, paceOf, unusual } from './habit'
 import { lapsOf, lineThrough, quantile } from './partTruth'
 import { type Receiver, TRACKS, circuitOf, dice, placeAt, timeAt } from './truth'
+import { partLevel } from './types'
 import { compareMany } from './work'
 
 const LAPS = 40, ODD = 4
@@ -66,4 +68,26 @@ export function habits(drivers: readonly Lap[][], rough: number, asks: Asks, pac
     }
   }
   return h
+}
+
+/** Of pairs of a recording's laps, no part of which GPS can tell apart: how often another of its laps is named as quicker in a corner than both (better.ts). `equal`: where all laps are
+ *  driven the same, so by the error alone; `said`: as they were driven; of these `wrong` were not quicker there than both, `half` by less than half of what is said. */
+export interface Named { pairs: number; equal: number; said: number; wrong: number; half: number }
+export function named(drivers: readonly Lap[][]): Named {
+  const o: Named = { pairs: 0, equal: 0, said: 0, wrong: 0, half: 0 }, level = (a: Lap, b: Lap) => a.ms.every((v, q) => Math.abs(v - b.ms[q]!) < partLevel({ level: [a.level[q]!, b.level[q]!] }))
+  for (const all of drivers) {
+    const usual = all[0]!.truth.map((_, q) => mid(all.map((y) => y.truth[q]!))), as = (y: Lap): Lap => ({ ...y, ms: y.ms.map((v, q) => v - y.truth[q]! + usual[q]!) }), parts = usual.map((_, q) => (q % 2 ? { corner: q } : {}))
+    const ask = (v: readonly Lap[], i: number, j: number) => { const into = (x: Lap) => ({ timeS: 1, unsteady: x.rough, key: `${v.indexOf(x)}`, parts: x.ms.map((ms, q) => ({ ms, level: x.level[q]! })) }); return better(parts, [v[i]!, v[j]!].map(into), v.filter((_, k) => k !== i && k !== j).map(into)) }
+    const same = all.map(as)
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      if (level(same[i]!, same[j]!) && ++o.pairs && ask(same, i, j)) o.equal++
+      const x = level(all[i]!, all[j]!) ? ask(all, i, j) : null
+      if (!x) continue
+      const by = Math.min(...[i, j].map((k) => all[k]!.truth[x.n]!)) - all[Number(x.key)]!.truth[x.n]!
+      o.said++
+      if (by <= 0) o.wrong++
+      if (by < x.ms / 2) o.half++
+    }
+  }
+  return o
 }
