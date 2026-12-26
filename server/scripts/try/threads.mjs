@@ -42,7 +42,10 @@ const last = (await walk(nobody, 'top')).items.filter((c) => !c.replyTo).at(-1),
 ok('one that is asked for is on the first page, with its thread', withIt.items.some((c) => c.id === last.id) && [under.id, under.replyTo].every((id) => byAnswer.items.some((c) => c.id === id)))
 const gist = await b.ask('community/places/gistAt', post.id)
 ok('what a lap shows of them: a part, the best and those of places, the oldest first, and how many there are', gist.items.length < 200 && gist.total === 239 && gist.items.some((c) => c.id === tops[20].id) && gist.items.some((c) => c.atM !== undefined) && gist.items.every((c, i, l) => !i || l[i - 1].createdAt <= c.createdAt))
-await b.ask('social/restoreComment', anAnswer.id)
+// Another, deleted and at once brought back: there is a minute for it, and all that was asked since the first went takes a busy machine longer.
+const again = all0.find((c) => c.replyTo && c.author.handle === `threads_b${run}` && c.id !== anAnswer.id)
+await b.ask('social/deleteComment', again.id); await b.ask('social/restoreComment', again.id)
+ok('brought back, it is there', (await nobody.ask('community/places/commentsAt', post.id)).some((c) => c.id === again.id))
 await check('everybody', nobody)
 await b.ask('social/block', `threads_d${run}`, true)
 await check('who blocked one', b)

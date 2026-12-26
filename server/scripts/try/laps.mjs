@@ -1,9 +1,9 @@
 // One lap (SRV-3). Its driver is new each time (an hour's files are counted). Each run makes tracks of its own, so it holds on a store that has seen it before.
-import { as, done, ok } from '../client.mjs'
+import { as, done, ok, sampleDrive } from '../client.mjs'
 import { holds, jpeg, mp4 as mp4Of } from '../files.mjs'
 
 const run = Date.now().toString(36), her = `laps_${run}`, nobody = await as(), [amy, bob, cat, dan] = await Promise.all([her, 'laps_bob', 'laps_cat', 'laps_dan'].map((h) => as(h)))
-const given = (await nobody.ask('social/feed')).items.find((p) => !p.trace.logger), name = `Laps ${run}`
+const given = await sampleDrive(), name = `Laps ${run}`
 delete given.trace.openMs   // whoever shared the newest one may have said it, and its drift
 delete given.trace.drift
 /** The sample's lap driven in another time. */

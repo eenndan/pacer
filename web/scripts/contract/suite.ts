@@ -502,7 +502,9 @@ const suite: Record<string, Run> = {
       if (i % 2 === 0) said.push(...ids(await Promise.all([0, 1].map((k) => api.comment(own.id, `number ${i}.${k}`, undefined, `answers-${i}-${k}-key`)))))
       const seen: string[] = []
       for (let cursor: string | null | undefined; cursor !== null;) { const p = await api.activity(cursor); seen.push(...ids(p.items)); cursor = p.next; target.later(1500) }   // time goes on between two pages of it
-      const [list, post, second] = [await api.comments(own.id), await api.post(own.id), await target.open().comments(own.id)]
+      // One look is one moment: an answer that falls due between its questions is in the second list and not in the first, and the look is made again (SRV-77).
+      let list = await api.comments(own.id), post, second, after = list
+      do { list = after; post = await api.post(own.id); second = await target.open().comments(own.id); after = await api.comments(own.id) } while (after.length !== list.length)
       for (const [what, l] of Object.entries({ 'my activity': seen, 'the comments': ids(list), 'the comments, to a second client': ids(second) })) same(l.length, new Set(l).size, `${what} at look ${i}: something twice`)
       same([post.commentCount, ids(second), said.filter((id) => !list.some((c) => c.id === id))], [list.length, ids(list), []], `the comments at look ${i}`)
       most = Math.max(most, list.length)

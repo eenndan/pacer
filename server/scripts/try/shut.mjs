@@ -1,12 +1,12 @@
 // What the review (SRV-12) left to be decided and then was: somebody shut out by staff, passkeys, a group that was left, a long leaderboard, five gigabytes.
 import { request } from 'node:http'
-import { BASE, as, asNobody, done, ok, cron } from '../client.mjs'
+import { BASE, as, asNobody, done, ok, cron, sampleDrive } from '../client.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api`, uuid = (await (await fetch(`${at}/d1/database`)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql.slice(0, 200)}: ${a.errors[0].message}`); return a.result[0].results.rows }
 const A = 'more/account/', M = 'community/messages/', h = ['bad', 'boss', 'bob', 'cat'].map((x) => `sh_${x}_${run}`), [bad, boss, bob, cat] = await Promise.all(h.map((x) => as(x))), id = (await bad.ask('social/me')).id
 await db(`UPDATE users SET staff = 1 WHERE handle = '${h[1]}'`)
-const given = (await bob.ask('social/feed')).items.find((p) => !p.trace.logger), mail = `sh_${run}@example.test`
+const given = await sampleDrive(), mail = `sh_${run}@example.test`
 const enter = async (who) => { const of = await who.ask(`${A}sendCode`, mail); return who.ask(`${A}enterCode`, mail, /\d{6}/.exec((await who.ask(`${A}outbox`, mail))[0].subject)[0], 'sign-in', of) }
 await db(`UPDATE users SET email = '${mail}' WHERE id = '${id}'`)
 const lap = await bad.ask('social/share', { track: { name: `Shut ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: `words${run}`, visibility: 'public' })

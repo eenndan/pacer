@@ -1,8 +1,8 @@
 // A posted comparison has its two laps where its author's browser had them by their films (SRV-62): told to whoever may read the post, and gone with either film.
-import { BASE, as, done, ok } from '../client.mjs'
+import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
 
 const run = Date.now().toString(36), names = ['amy', 'bob', 'cat', 'eve'].map((h) => `ld_${h}_${run}`), nobody = await as(), [amy, bob, cat, eve] = await Promise.all(names.map((h) => as(h)))
-const given = (await nobody.ask('social/feed')).items.find((p) => !p.trace.logger), of = (id, who = nobody) => who.ask('more/laid/of', id), put = 'more/laid/put'
+const given = await sampleDrive(), of = (id, who = nobody) => who.ask('more/laid/of', id), put = 'more/laid/put'
 const share = (who, more = {}) => who.ask('social/share', { key: crypto.randomUUID(), track: { name: `Laid ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
 const a = await share(amy), track = { id: a.track.id }, b = await share(bob, { track }), other = await share(bob, { track: { name: `Elsewhere ${run}` } })
 // A film of nothing: the server reads its boxes alone.
