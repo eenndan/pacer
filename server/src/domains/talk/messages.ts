@@ -7,6 +7,7 @@ import { GROUP_MAX, MESSAGE_MAX, type Attach, type Message, type Reacted, type T
 import { Ctx, cursorIn, cursorOf, lost, need, newId, no, sent } from '../../ctx'
 import { peopleOf } from '../../dress'
 import { limit } from '../../limit'
+import { giving } from '../../media'
 import { tell } from '../../live'
 import { unblocked, unmuted } from '../../see'
 import { and, list, sql, type Sql } from '../../sql'
@@ -138,7 +139,7 @@ export const messages = {
       const talk = d.talk !== undefined && ref?.kind === 'compare' ? readTalk(d.talk, (p) => p === ref.a || p === ref.b) : null, sound = d.sound === undefined || d.sound === null ? null : sent(d.sound)
       if ((d.talk !== undefined && !talk) || !talk?.sound !== !sound || (sound && (sound.size > SOUND_MAX || !/^(audio|video)\//.test(sound.type)))) throw no('That talk can’t be sent. Record it again.')
       const none = sql`NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = ${t.id})`
-      const [, put] = await c.batch([
+      const [, put] = await giving(c, `talk:message:${id}`, sound ? [sound.key] : [], [
         // Who may write to them is what they say when the first word comes, not when the thread was opened.
         sql`UPDATE thread_people SET request = (SELECT ${asks(c)} FROM users u WHERE u.id = thread_people.user_id) WHERE thread_id = ${t.id} AND user_id <> ${me.id} AND ${none}`,
         sql`INSERT INTO messages (id, thread_id, by_id, at, text, attach, talk, sound_key, reply_to) SELECT ${id}, t.id, ${me.id}, MAX(${c.now}, t.last_at + 1), ${words}, ${ref && JSON.stringify(ref)}, ${talk && JSON.stringify(talk)}, ${sound?.key ?? null}, (SELECT id FROM messages WHERE id = ${re} AND thread_id = t.id)
