@@ -26,7 +26,7 @@ async function one(on: string, lap: string, work: boolean, by: string): Promise<
   if (!wandered(q, base, 1) || !base.laps[1]!.real) return
   let is = await knownOf(slots, q, 1), read = false
   if (!is && work) {
-    toast('Corner times go by GPS until your browser has read the two films')
+    toast('Corner times go by GPS until your browser has read the two films', { news: () => who() === by && !read })
     // As on Compare: whatever plays on the page comes first.
     await filmed(slots, q, 1, () => [...document.querySelectorAll('video')].some((v) => !v.paused), new AbortController().signal)
     is = await knownOf(slots, q, 1)
@@ -35,5 +35,5 @@ async function one(on: string, lap: string, work: boolean, by: string): Promise<
   if (!is?.row.cm.length || who() !== by) return
   const [x, y] = is.turned ? [1, 0] as const : [0, 1] as const, small = is.row.small ?? pack(is.row, laps[x]!.t.at(-1)! - laps[x]!.t[0]!, laps[y]!.lengthM), files = [x, y].map((i) => posts[i]!.media?.video && fileOf(posts[i]!.media!.video!))
   if (small) await ask('more/laid/put', [posts[x]!.id, posts[y]!.id, files, small])
-  if (read) toast('Placed by the two films now: whoever opens your comparison has the same corner times')
+  if (read) toast('Placed by the two films now: whoever opens your comparison has the same corner times', { news: () => who() === by })
 }
