@@ -14,7 +14,7 @@ export const COMMUNITY = {
   days: { days: 'reads', day: 'reads', dayNear: 'reads', makeDay: 'writes', joinDay: 'writes', askToDay: 'writes', dayLink: 'writes', putInDay: 'writes', dayTalk: 'reads', sayInDay: 'writes', unsayInDay: 'writes' },
   duels: { duels: 'reads', duel: 'reads', askDuel: 'writes', answerDuel: 'writes', dropDuel: 'writes', grounds: 'reads', duelTalk: 'reads', sayInDuel: 'writes' },
   messages: { threads: 'reads', thread: 'reads', messages: 'reads', startThread: 'writes', send: 'writes', reactToMessage: 'writes', readThread: 'writes', muteThread: 'writes', leaveThread: 'writes', answerRequest: 'writes', unreadThreads: 'reads', writing: 'reads', typing: 'writes' },
-  places: { placeReactions: 'reads', reactAt: 'writes', commentsAt: 'reads', commentAt: 'writes', reactToComment: 'writes', markAnswered: 'writes' },
+  places: { placeReactions: 'reads', reactAt: 'writes', commentsAt: 'reads', threadAt: 'reads', gist: 'reads', commentAt: 'writes', reactToComment: 'writes', markAnswered: 'writes' },
   puzzle: { waiting: 'reads', puzzle: 'reads', guess: 'writes', puzzleDays: 'reads' },
   reviews: { reviews: 'reads', reviewRequest: 'reads', askReview: 'writes', closeReview: 'writes', sendReview: 'writes', noteDone: 'writes', markHelped: 'writes', helped: 'reads' },
   stories: { stories: 'reads', story: 'reads', addStory: 'writes', removeStory: 'writes', seenStory: 'writes', reactToStory: 'writes', vote: 'writes', highlights: 'reads', putHighlight: 'writes', removeHighlight: 'writes' },
@@ -22,7 +22,7 @@ export const COMMUNITY = {
 /** What the pages had no question for: accounts, the reader's circle, records on every device, files, staff. */
 export const MORE = {
   account: { state: 'reads', sendCode: 'writes', enterCode: 'writes', passkeyOptions: 'writes', addPasskey: 'writes', passkeyChallenge: 'writes', enterPasskey: 'writes', passkeys: 'reads', removePasskey: 'writes', sessions: 'reads', endSession: 'writes', takeOut: 'reads', close: 'writes' },
-  boards: { front: 'reads', pinned: 'reads', pages: 'reads', close: 'reads', top: 'reads', mine: 'reads', records: 'reads', tracks: 'reads', where: 'reads', art: 'reads' },
+  boards: { front: 'reads', pinned: 'reads', pages: 'reads', close: 'reads', top: 'reads', mine: 'reads', board: 'reads', near: 'reads', records: 'reads', tracks: 'reads', where: 'reads', art: 'reads' },
   circle: { reader: 'reads', lapsOf: 'reads', lapsAt: 'reads', badges: 'reads', telemetries: 'reads', bests: 'reads', ownBests: 'reads' },
   clubs: { faces: 'reads', days: 'reads', planDay: 'writes', notes: 'reads', pinNote: 'writes', drop: 'writes', corner: 'reads', chooseCorner: 'writes', cover: 'reads', setCover: 'writes' },
   films: { keep: 'writes' },

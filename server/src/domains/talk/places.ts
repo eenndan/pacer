@@ -10,7 +10,7 @@ import { reach, seesLap, unblocked } from '../../see'
 import { sql } from '../../sql'
 import type { Table } from '../table'
 import { idIn, number, on, reaction } from './given'
-import { commentsOf, writeComment, type At } from '../people/comments'
+import { commentsOf, gistOf, threadOf, writeComment, type At } from '../people/comments'
 import { react, reactedTo } from './reacted'
 
 async function along(c: Ctx, lap: string): Promise<PlaceReaction[]> {
@@ -41,6 +41,8 @@ export const places = {
     return along(c, l.id)
   },
   commentsAt: async (c, lap: unknown) => commentsOf(c, lap),
+  threadAt: async (c, lap: unknown, order?: unknown, cursor?: unknown, also?: unknown) => threadOf(c, lap, order, cursor, also),
+  gist: async (c, lap: unknown) => gistOf(c, lap),
   commentAt: async (c, lap: unknown, words: unknown, at?: At | null, key?: unknown, replyTo?: unknown) => writeComment(c, lap, words, at ?? {}, key, replyTo),
   reactToComment: async (c, id: unknown, what: unknown): Promise<Reacted> => {
     need(c)
