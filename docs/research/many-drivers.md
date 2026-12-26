@@ -120,8 +120,9 @@ answer, the middle of three to five tries; only where they differ much do they m
 
 ## Who the reader is, and their own page
 
-SRV-85. The same store on one shared Linux machine, as the driver with the most ties; the middle of 15 tries, the
-servers asked in turn (`timed.mjs`). "Before" is the page after SRV-81. KB are before any compression.
+SRV-85. The same store on one shared Linux machine, as a driver who knows many and has shared 332 laps. "Before" is
+the page after SRV-81. The middle of 15 tries, the servers asked in turn (`timed.mjs`); of the last two rows, of nine.
+KB are before any compression.
 
 | | rows | KB | ms |
 |---|---|---|---|
@@ -130,8 +131,8 @@ servers asked in turn (`timed.mjs`). "Before" is the page after SRV-81. KB are b
 | With their ties and own laps, none there yet | 14,737 | 95 | 42 |
 | All of it, none there yet | 28,630 | 222 | 68 |
 | Their laps, 100 a page and page after page to the end, before | 2,322 | 513 | 47 |
-| Now, a page of 30 | 759 | 42 | 28 |
-| Best lap, cover and tracks | 6,641 | 14 | 26 |
+| Now, a page of 30 | 759 | 42 | 18 |
+| Best lap, cover and tracks | 6,641 | 14 | 22 |
 
 - **Each part has a mark**, and is sent only to a page that looks into it and has another one. It is worked out all
   the same: the rows are read, the sending is spared. All parts at once read more rows than the one answer did.
@@ -141,9 +142,18 @@ servers asked in turn (`timed.mjs`). "Before" is the page after SRV-81. KB are b
 - **A driver's page** no longer brings all their laps to find the best and the tracks: that is a question of its own.
   A track, or the laps with a film, are looked for on the server.
 
-A visit of ten pages by somebody who was here before (`web/scripts/online/visit.mjs`, VISITS):
+A visit of ten pages by somebody who was here before (`web/scripts/online/visit.mjs`, three times each on both builds,
+both at the same time):
 
-VISITTABLE
+| | before | the reader in parts | and the driver's page |
+|---|---|---|---|
+| Questions | 190 to 192 | 163 to 169 | 155 to 162 |
+| KB | 10,546 | 9,191 to 9,198 | 2,339 to 2,346 |
+| of it who the reader is | 478 | 90 | 89 |
+| laps of two drivers' pages | 4,835 | 4,835 | 105, and 33 for the best |
+
+The middle column was taken on another run, beside a "before" of 10,462 to 10,550 KB. What a visit brings most of now
+are the measured lines of the laps on Home, 522 KB of `more/circle/telemetries`: those are not in the short form.
 
 ## What is done
 
@@ -193,5 +203,6 @@ and indexes, and the code before them does not mind.
    nothing changed and nothing is sent. A mark kept with the ties as they change would spare that.
 3. **A driver's page** looks through all their laps for the best one, 5,000 at most, and says so many rows.
 4. **A row of stories** still reads 14,000 rows to know which there are, whatever is sent.
-5. **Closing an account** goes through all laps once, for those kept out of a file: an index would lead other
+5. **The measured lines of laps on Home** (`telemetries`), 522 KB in a visit, are sent as numbers in full.
+6. **Closing an account** goes through all laps once, for those kept out of a file: an index would lead other
    questions astray. Taking everything out turns a long list over from its start for each 200 rows.
