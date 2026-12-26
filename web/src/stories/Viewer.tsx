@@ -1,6 +1,7 @@
 // The stories over the whole screen (WEB-213). A tap on the right goes on, on the left goes back, held it stands still; sideways is the next
 // driver, down closes, up opens the lap. Every one of these is a button or a key too: arrows, space, Escape.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { modal } from '../kit/modal'
 import { openSend } from '../community/send'
 import { reactToStory, removeStory, seenStory, vote } from '../community/api/stories'
 import { hrefOf } from '../community/attach'
@@ -69,7 +70,7 @@ export function Viewer(props: { from: string; rings: StoryRing[]; at: number; wh
   useLayoutEffect(() => {
     left = null
     const d = dlg.current!, seen = () => setAway(document.hidden)
-    d.showModal()
+    modal(d)
     document.addEventListener('visibilitychange', seen)
     return () => { document.removeEventListener('visibilitychange', seen); d.close() }
   }, [])
