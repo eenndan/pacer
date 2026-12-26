@@ -39,7 +39,7 @@ export const askAligned = (on: LapTelemetry, lap: LapTelemetry, outline: Track['
 
 // ---- SRV-51: where the films of two laps have shown that they are at the same place (filmed.ts): every page has it so from then on
 /** By what the two laps hold, whoever asks and however GPS laid them. `5`: the way it is worked out (filmPlace.ts). */
-export const placeId = (on: LapTelemetry, lap: LapTelemetry): string => `~place:5 ${lapKey(on)} ${lapKey(lap)}`
+export const placeId = (on: LapTelemetry, lap: LapTelemetry): string => `~place:6 ${lapKey(on)} ${lapKey(lap)}`
 /** Only where the GPS wandered (SRV-40), or the two laps show that it did (SRV-59): what the films are better than was measured there. */
 export const wandered = (q: CompareAsk, a: CompareAnswer, i: number): boolean => i !== q.ref && !!(q.laps[i]!.drift ?? q.laps[q.ref]!.drift ?? a.laps[i]!.roamM)
 export interface KeptPlace { id: string; at: number; /** Which films these were (filmed.ts): the first lap's, the other's. */ of: [string, string]
