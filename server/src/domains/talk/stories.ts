@@ -60,14 +60,23 @@ async function shelves(c: Ctx, by: string): Promise<Highlight[]> {
 /** Followers with a page open. */
 const announce = async (c: Ctx): Promise<void> => tell(c, [c.who, ...(await c.all<{ by_id: string }>(sql`SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who} ORDER BY at DESC LIMIT 199`)).map((r) => r.by_id)], { names: ['stories'] })
 const saw = (c: Ctx, id: string, vote: 0 | 1 | null): Sql[] => [
+  // By one, the first time somebody else looks: not from all who did.
+  sql`UPDATE stories AS s SET views = s.views + 1 WHERE s.id = ${id} AND ${seen(c)} AND s.by_id <> ${c.who} AND NOT EXISTS (SELECT 1 FROM story_seen WHERE story_id = s.id AND user_id = ${c.who})`,
   sql`INSERT INTO story_seen (story_id, user_id, at, vote) SELECT s.id, ${c.who}, ${c.now}, ${vote} FROM stories s WHERE s.id = ${id} AND ${seen(c)} AND (${vote !== null} OR s.by_id <> ${c.who}) ON CONFLICT (story_id, user_id) DO UPDATE SET vote = COALESCE(vote, excluded.vote)`,
-  sql`UPDATE stories SET views = (SELECT COUNT(*) FROM story_seen WHERE story_id = stories.id AND user_id <> stories.by_id) WHERE id = ${id}`,
 ]
 
 export const stories = {
   /** The reader's own first, then those with something unseen, then the last posted; in a ring the oldest is first. There is room for so many: of those they follow before others. */
   stories: async (c): Promise<StoryRing[]> => {
-    const who = await c.all<{ by_id: string }>(sql`SELECT s.by_id FROM stories s WHERE s.until > ${c.now} AND ${there(c)} AND ${unmuted(c, sql`s.by_id`)} GROUP BY s.by_id ORDER BY s.by_id = ${c.who} DESC, ${followed(c, sql`s.by_id`)} DESC, MAX(s.at) DESC LIMIT ${RINGS}`)
+    // Of those they follow by who they are; of the others the newest, a stretch at a time and only while there is room.
+    const on = sql`s.until > ${c.now} AND ${there(c)} AND ${unmuted(c, sql`s.by_id`)}`, who = c.me ? await c.all<{ by_id: string }>(sql`SELECT s.by_id FROM (SELECT ${c.who} AS id UNION ALL SELECT to_id FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id <> ${c.who}) p CROSS JOIN stories s ON s.by_id = p.id
+      WHERE ${on} GROUP BY s.by_id ORDER BY s.by_id = ${c.who} DESC, MAX(s.at) DESC LIMIT ${RINGS}`) : []
+    for (let last: { at: number; id: string } | undefined, had = new Set(who.map((w) => w.by_id)); who.length < RINGS;) {
+      const next = await c.all<{ id: string; by_id: string; at: number; y: number }>(sql`SELECT s.id, s.by_id, s.at, ${on} AS y FROM stories s INDEXED BY stories_new WHERE s.at > ${c.now - STORY_MS} ${last ? sql`AND s.at <= ${last.at} AND (s.at < ${last.at} OR s.id < ${last.id})` : sql``} ORDER BY s.at DESC, s.id DESC LIMIT ${SHOWN}`)
+      for (const s of next) if (s.y && who.length < RINGS && !had.has(s.by_id)) { had.add(s.by_id); who.push(s) }
+      if (next.length < SHOWN) break
+      last = next.at(-1)
+    }
     const rows = await c.all<Row>(sql`SELECT * FROM stories s WHERE s.by_id IN ${list(who.map((w) => w.by_id))} AND s.until > ${c.now} AND ${there(c)} ORDER BY s.at DESC LIMIT ${SHOWN}`), by = new Map<string, Story[]>()
     for (const s of await dressed(c, rows.reverse())) by.set(s.author.id, [...(by.get(s.author.id) ?? []), s])
     return [...by.values()].map((all): StoryRing => ({ author: all[0]!.author, stories: all, unseen: all.filter((s) => !s.seen).length }))
@@ -99,7 +108,7 @@ export const stories = {
   },
   seenStory: async (c, id: unknown): Promise<void> => {
     if (!c.me) return
-    const [n] = await c.batch(saw(c, idIn(id), null))
+    const [, n] = await c.batch(saw(c, idIn(id), null))
     if (n) tell(c, [c.who], { names: ['~story-seen'] })
   },
   reactToStory: async (c, id: unknown, what: unknown): Promise<Reacted> => {

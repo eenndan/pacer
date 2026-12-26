@@ -1,6 +1,7 @@
 // What a lap does to others' Activity: a record or a best that was beaten, a goal reached (strive.ts, items.ts have the rules). Laid down when the lap comes, and
 // set right when it goes, is opened, closed, hidden or put into another class.
 import type { Ctx } from '../../ctx'
+import { rework } from '../../held'
 import { ranks } from '../../see'
 import { sql, Sql } from '../../sql'
 import { moved } from '../moved'
@@ -17,8 +18,9 @@ export function told(c: Ctx, p: LapAt): Sql[] {
   const its = sql`user_id = ${p.author} AND track_id = ${p.track} AND vehicle_class = ${p.vehicleClass}`
   return [
     sql`DELETE FROM news WHERE kind IN ('beaten', 'rival') AND (json_extract(data, '$.lap') = ${p.id} OR json_extract(data, '$.by') = ${p.id})`,
-    // The record's history from this lap on: the lap that stood before it, and those since.
-    sql`DELETE FROM news WHERE kind = 'beaten' AND json_extract(data, '$.lap') IN (SELECT l.id FROM laps l WHERE ${there('l')} AND l.created_at >= ${p.at} AND l.id <> ${p.id})`,
+    // The record's history from this lap on: the lap that stood before it, and those since. The plus takes the column's type off, or the index on what JSON says is not used and all that
+    // was ever told is read.
+    sql`DELETE FROM news WHERE kind = 'beaten' AND json_extract(data, '$.lap') IN (SELECT +l.id FROM laps l WHERE ${there('l')} AND l.created_at >= ${p.at} AND l.id <> ${p.id})`,
     sql`WITH here AS (
         SELECT l.id, l.author_id, l.lap_time_s, l.created_at FROM laps l WHERE ${there('l')} AND l.created_at >= ${p.at} AND NOT (l.created_at = ${p.at} AND l.id < ${p.id})
         UNION ALL SELECT * FROM (SELECT l.id, l.author_id, l.lap_time_s, l.created_at FROM laps l WHERE ${there('l')} AND (l.created_at < ${p.at} OR (l.created_at = ${p.at} AND l.id < ${p.id})) ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1)),
@@ -39,6 +41,7 @@ export function told(c: Ctx, p: LapAt): Sql[] {
     sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT g.user_id, 'goal', g.user_id, p.created_at, 'goal:' || g.id, json_object('lap', p.id, 'goal', g.id, 'targetS', g.target_s)
       FROM (SELECT * FROM goals WHERE ${its}) g JOIN laps p ON p.id = (SELECT e.id FROM laps e WHERE e.author_id = g.user_id AND e.track_id = g.track_id AND e.vehicle_class = g.vehicle_class
         AND e.kept_by IS NULL AND e.demo = 0 AND e.gone_at IS NULL AND e.created_at >= g.set_at AND ROUND(e.lap_time_s * 1000) < ROUND(g.target_s * 1000) ORDER BY e.created_at, e.id LIMIT 1) WHERE 1 ON CONFLICT (user_id, key) DO NOTHING`,
+    ...rework(sql`track_id = ${p.track} AND vehicle_class = ${p.vehicleClass}`),
     ...moved.flatMap((f) => f(c, p)),
   ]
 }

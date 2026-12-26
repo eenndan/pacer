@@ -1,5 +1,5 @@
 // Tracks, records, leaderboards, goals, learning from others, progress. What other domains need of it is in ../tracks.ts, ../goals.ts and ../clocks.ts.
-import { CONDITIONS, SocialError, VEHICLE_CLASSES, type LapPost, type LapRef, type SharedTrack, type TrackProgress, type VehicleClass, type Versus } from '../../../web/src/social/contracts'
+import { CONDITIONS, SocialError, VEHICLE_CLASSES, type LeaderboardEntry, type LapPost, type LapRef, type SharedTrack, type TrackProgress, type VehicleClass, type Versus } from '../../../web/src/social/contracts'
 import { plainText } from '../../../web/src/social/outside'
 import { plain } from '../../../web/src/social/maths'
 import { NEAR, OFFERED } from '../../../web/src/social/standing'
@@ -7,14 +7,15 @@ import { clocksOf } from '../clocks'
 import { lost, mayNot, need, no, type Ctx } from '../ctx'
 import { laps, lapsBy, peopleOf, refs, trackOf } from '../dress'
 import { goalsOf, ownLaps } from '../goals'
+import { heldDue, unsure } from '../held'
 import { limit } from '../limit'
 import { tell } from '../live'
 import { unsay } from '../news'
 import { idAt, known, profilesOf } from '../profile'
-import { ranks, ranksFor, seesLap, unmuted } from '../see'
+import { away, ranks, ranksFor, seesLap, unmuted } from '../see'
 import { and, list, sql } from '../sql'
 import { byName, less, recordsNow, trackPagesOf, trackRows } from '../tracks'
-import type { SocialPart } from './table'
+import type { SocialPart, Table } from './table'
 
 const TRACK_NAME_MAX = 60, GOALS_MAX = 100
 /** Laps whose clocks are answered at once: 6 KB each. The quickest, and the reader's own. */
@@ -30,6 +31,7 @@ function only<K extends string>(v: unknown, ...keys: K[]): Partial<Record<K, unk
   return v
 }
 const BY_TIME = sql`l.lap_time_s, l.created_at, l.id`
+const first = (a: [number, number, string], b: [number, number, string]): number => a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : 1)
 
 /** One the reader blocked too (their page is left to undo it), never one who blocked the reader. */
 async function person(c: Ctx, handle: unknown): Promise<string> {
@@ -64,22 +66,17 @@ export const social = {
     return trackOf({ ...row, name })
   },
 
-  async leaderboard(c, trackId, filters) {
-    const f = only(filters ?? {}, 'vehicleClass', 'conditions', 'since', 'clubId'), vehicleClass = classOf(f.vehicleClass), conditions = oneOf(CONDITIONS, f.conditions, 'There are no such conditions.')
-    if (f.since !== undefined && f.since !== null && !Number.isFinite(f.since)) throw no('That is not a date.')
-    const club = f.clubId === undefined || f.clubId === null ? null : word(f.clubId)
-    if (club !== null && !(await c.one(sql`SELECT 1 FROM clubs WHERE id = ${club} AND hidden_at IS NULL`))) throw lost('That club')
-    const rows = await c.all<{ id: string; rank: number; first: number }>(sql`SELECT id, rank, first FROM (SELECT id, author_id, lap_time_s, RANK() OVER (ORDER BY lap_time_s) AS rank, MIN(lap_time_s) OVER () AS first, ROW_NUMBER() OVER (ORDER BY lap_time_s, created_at, id) AS n FROM (SELECT l.id, l.author_id, l.lap_time_s, l.created_at, ROW_NUMBER() OVER (PARTITION BY l.author_id ORDER BY ${BY_TIME}) AS own FROM laps l WHERE ${and(
-      sql`l.track_id = ${word(trackId)}`, ranksFor(c), vehicleClass && sql`l.vehicle_class = ${vehicleClass}`, conditions && sql`l.conditions = ${conditions}`, !!f.since && sql`l.created_at >= ${f.since}`,
-      club !== null && sql`l.author_id IN (SELECT user_id FROM club_members WHERE club_id = ${club} AND joined_at <= ${c.now} AND (left_at IS NULL OR left_at > ${c.now}))`)}) WHERE own = 1) WHERE n <= ${BOARD} OR author_id = ${c.who} ORDER BY n`)
-    const at = new Map(rows.map((r) => [r.id, r]))
-    return (await laps(c, rows.map((r) => r.id))).map((post) => { const { rank, first } = at.get(post.id)!; return { rank, gapS: less(post.lapTimeS, first), post } })
-  },
+  leaderboard: (c, trackId, filters) => boardOf(c, trackId, filters, BOARD),
   async regulars(c, trackId) {
-    const rows = await c.all<{ author_id: string; n: number; lap_time_s: number }>(sql`SELECT author_id, n, lap_time_s FROM (SELECT l.author_id, l.lap_time_s, l.created_at, l.id, COUNT(*) OVER (PARTITION BY l.author_id) AS n, ROW_NUMBER() OVER (PARTITION BY l.author_id ORDER BY ${BY_TIME}) AS own
-      FROM laps l WHERE l.track_id = ${word(trackId)} AND ${ranksFor(c)}) WHERE own = 1 ORDER BY n DESC, lap_time_s, created_at, id`)
-    const people = await peopleOf(c, rows.map((r) => r.author_id))
-    return rows.flatMap((r) => { const user = people.get(r.author_id); return user ? [{ user, laps: r.n, bestS: r.lap_time_s }] : [] })
+    // As they are counted (migrations/0022_many.sql), with the first of each one's laps of a class.
+    const by = new Map<string, { n: number; best: [s: number, at: number, id: string] }>()
+    for (const r of await c.all<{ author_id: string; n: number; best: string }>(sql`SELECT d.author_id, d.n, (SELECT json_array(l.lap_time_s, l.created_at, l.id) FROM laps l WHERE l.track_id = d.track_id AND l.vehicle_class = d.vehicle_class AND l.author_id = d.author_id AND ${ranks()} ORDER BY ${BY_TIME} LIMIT 1) AS best
+      FROM drove d WHERE d.track_id = ${word(trackId)} AND d.author_id NOT IN ${away(c)}`)) {
+      const best = JSON.parse(r.best) as [number, number, string], had = by.get(r.author_id)
+      by.set(r.author_id, { n: r.n + (had?.n ?? 0), best: had && first(had.best, best) < 0 ? had.best : best })
+    }
+    const people = await peopleOf(c, by.keys())
+    return [...by].sort(([, a], [, b]) => b.n - a.n || first(a.best, b.best)).flatMap(([id, r]) => { const user = people.get(id); return user ? [{ user, laps: r.n, bestS: r.best[0] }] : [] })
   },
   async lapClocks(c, trackId, vehicleClass) {
     const v = classOf(vehicleClass), there = sql`l.track_id = ${word(trackId)} AND l.vehicle_class = ${v ?? ''} AND ${ranksFor(c)}`
@@ -171,12 +168,35 @@ export const social = {
   },
 } satisfies SocialPart
 
-async function versusOf(c: Ctx, pairs: readonly (readonly [string, string])[]): Promise<Versus[]> {
-  const [people, shared] = await Promise.all([profilesOf(c, pairs.flat()), sharedOf(c, pairs)])
+/** The first `most` drivers, each with their best, and the reader's own wherever it is. */
+async function boardOf(c: Ctx, trackId: unknown, filters: unknown, most: number): Promise<LeaderboardEntry[]> {
+  const f = only(filters ?? {}, 'vehicleClass', 'conditions', 'since', 'clubId'), vehicleClass = classOf(f.vehicleClass), conditions = oneOf(CONDITIONS, f.conditions, 'There are no such conditions.')
+  if (f.since !== undefined && f.since !== null && !Number.isFinite(f.since)) throw no('That is not a date.')
+  const club = f.clubId === undefined || f.clubId === null ? null : word(f.clubId)
+  if (club !== null && !(await c.one(sql`SELECT 1 FROM clubs WHERE id = ${club} AND hidden_at IS NULL`))) throw lost('That club')
+  const on = and(sql`l.track_id = ${word(trackId)}`, ranksFor(c), vehicleClass && sql`l.vehicle_class = ${vehicleClass}`, conditions && sql`l.conditions = ${conditions}`, !!f.since && sql`l.created_at >= ${f.since}`,
+    club !== null && sql`l.author_id IN (SELECT user_id FROM club_members WHERE club_id = ${club} AND joined_at <= ${c.now} AND (left_at IS NULL OR left_at > ${c.now}))`)
+  // From the quickest on, a stretch at a time, until there are so many drivers: of a board where thousands drove the rest is not read.
+  interface At { id: string; author_id: string; lap_time_s: number; created_at: number }
+  const best = new Map<string, At>()
+  for (let step = 2 * most, last: At | undefined; best.size < most; step *= 4) {
+    const rows = await c.all<At>(sql`SELECT l.id, l.author_id, l.lap_time_s, l.created_at FROM laps l WHERE ${and(on, last && sql`l.lap_time_s >= ${last.lap_time_s} AND (l.lap_time_s, l.created_at, l.id) > (${last.lap_time_s}, ${last.created_at}, ${last.id})`)} ORDER BY ${BY_TIME} LIMIT ${step}`)
+    for (const r of rows) if (best.size < most && !best.has(r.author_id)) best.set(r.author_id, r)
+    last = rows.at(-1)
+    if (rows.length < step) break
+  }
+  const rows = [...best.values()], first = rows[0]?.lap_time_s ?? 0, rank = new Map<string, number>()
+  rows.forEach((r, i) => rank.set(r.id, r.lap_time_s === rows[i - 1]?.lap_time_s ? rank.get(rows[i - 1]!.id)! : i + 1))
+  const own = c.who && rows.length === most && !best.has(c.who) ? await c.one<At>(sql`SELECT l.id, l.author_id, l.lap_time_s, l.created_at FROM laps l WHERE ${and(on, sql`l.author_id = ${c.who}`)} ORDER BY ${BY_TIME} LIMIT 1`) : null
+  if (own) { rows.push(own); rank.set(own.id, 1 + (await c.one<{ n: number }>(sql`SELECT COUNT(DISTINCT l.author_id) AS n FROM laps l WHERE ${and(on, sql`l.lap_time_s < ${own.lap_time_s}`)}`))!.n) }
+  return (await laps(c, rows.map((r) => r.id))).map((post) => ({ rank: rank.get(post.id)!, gapS: less(post.lapTimeS, first), post }))
+}
+async function versusOf(c: Ctx, pairs: readonly (readonly [string, string])[], bare = false): Promise<Versus[]> {
+  const [people, shared] = await Promise.all([profilesOf(c, pairs.flat()), sharedOf(c, pairs, bare)])
   return pairs.flatMap(([x, y], i) => { const a = people.get(x), b = people.get(y); return a && b ? [{ a, b, tracks: shared[i]! }] : [] })
 }
 /** Two drivers at every track both have a ranked lap at (discover.ts `sharedTracks`): once for each class both have driven there, else their best of any. */
-export async function sharedOf(c: Ctx, pairs: readonly (readonly [string, string])[]): Promise<SharedTrack[][]> {
+export async function sharedOf(c: Ctx, pairs: readonly (readonly [string, string])[], bare = false): Promise<SharedTrack[][]> {
   if (!pairs.length) return []
   const rows = await c.all<{ id: string; author_id: string; track_id: string; vehicle_class: VehicleClass }>(sql`SELECT id, author_id, track_id, vehicle_class FROM (SELECT l.id, l.author_id, l.track_id, l.vehicle_class, l.lap_time_s, l.created_at,
     ROW_NUMBER() OVER (PARTITION BY l.author_id, l.track_id, l.vehicle_class ORDER BY ${BY_TIME}) AS own FROM laps l WHERE l.author_id IN ${list(new Set(pairs.flat()))} AND ${ranksFor(c)}) WHERE own = 1 ORDER BY lap_time_s, created_at, id`)
@@ -186,9 +206,48 @@ export async function sharedOf(c: Ctx, pairs: readonly (readonly [string, string
     const pair = (v: VehicleClass | null) => { const x = best(a, t, v), y = best(b, t, v); return x && y ? [{ v, x, y }] : [] }, same = VEHICLE_CLASSES.flatMap(pair)
     return same.length ? same : pair(null)
   }))
-  const by = await lapsBy(c, plan.flat().flatMap((p) => [p.x, p.y]))
+  const by = await lapsBy(c, plan.flat().flatMap((p) => [p.x, p.y]), false, bare)
   return plan.map((all) => all.flatMap(({ v, x, y }): SharedTrack[] => { const a = by.get(x), b = by.get(y); return a && b ? [{ track: a.track, vehicleClass: v, a, b }] : [] }).sort((p, q) => byName(p.track, q.track)))
 }
 
+/** What a page shows a few of, or without their lines (SRV-70): all records with their traces are 7 MB where there are 1,500 tracks, and Home has five of them. */
+const PINNED = 4, FRONT = 5, CLOSE = 7, LINES = 60
+export const more = {
+  boards: {
+    /** The records Home has beside the feed: at the reader's own track, then by name. */
+    async front(c) {
+      const all = (await c.all<{ id: string; name: string }>(sql`SELECT id, name FROM tracks`)).sort(byName), home = c.me?.user.homeTrackId, out: LapPost[] = []
+      if (home) all.sort((a, b) => +(b.id === home) - +(a.id === home))
+      for (let i = 0; i < all.length && out.length < FRONT; i += 50) {
+        const some = all.slice(i, i + 50).map((t) => t.id), rows = await c.all<{ id: string; lap: string | null }>(sql`SELECT t.id, (SELECT l.id FROM laps l WHERE l.track_id = t.id AND ${ranksFor(c)} ORDER BY ${BY_TIME} LIMIT 1) AS lap FROM tracks t WHERE t.id IN ${list(some)}`), lap = new Map(rows.map((r) => [r.id, r.lap]))
+        out.push(...await laps(c, some.flatMap((id) => lap.get(id) ?? []).slice(0, FRONT - out.length)))
+      }
+      return out
+    },
+    /** The first few pinned, each at the first track they share, without traces. */
+    async pinned(c) {
+      if (!c.who) return []
+      const them = await c.all<{ to_id: string }>(sql`SELECT to_id FROM ties WHERE kind = 'rival' AND by_id = ${c.who} AND ${known(c, sql`to_id`)} ORDER BY at, to_id LIMIT ${PINNED}`)
+      return (await versusOf(c, them.map((r) => [c.who, r.to_id] as const), true)).map((v) => ({ ...v, tracks: v.tracks.slice(0, 1) }))
+    },
+    /** `social/trackPages`; where there are many tracks a card asks for its lap itself when it is nearly to be seen. */
+    pages: (c) => trackPagesOf(c, undefined, LINES),
+    /** The closest records there are, but not those that are level. */
+    async close(c) {
+      const [rows, open] = await Promise.all([
+        c.all<{ track: string; vehicleClass: string; marginS: number }>(sql`SELECT track_id AS track, vehicle_class AS vehicleClass, ROUND(second_s * 1000 - best_s * 1000) / 1000 AS marginS FROM held WHERE second_s IS NOT NULL AND (track_id, vehicle_class) NOT IN (${unsure(c)}) AND ROUND(second_s * 1000 - best_s * 1000) >= 150 ORDER BY second_s * 1000 - best_s * 1000 LIMIT ${CLOSE}`),
+        c.all<{ track_id: string }>(sql`SELECT DISTINCT track_id FROM (${unsure(c)}) LIMIT 50`)])
+      // What is not kept for this reader is worked out, by track.
+      const others = (await Promise.all(open.map((t) => recordsNow(c, t.track_id)))).flat().flatMap((t) => t.classes.flatMap((r) => (r.marginS !== null && r.marginS >= 0.15 ? [{ track: t.track.id, vehicleClass: r.vehicleClass as string, marginS: r.marginS }] : [])))
+      const by = new Map([...rows, ...others].map((r) => [`${r.track} ${r.vehicleClass}`, r]))
+      return [...by.values()].sort((a, b) => a.marginS - b.marginS).slice(0, CLOSE)
+    },
+    /** The first two of a leaderboard: whom to be compared with. */
+    top: (c, trackId: unknown, filters: unknown) => boardOf(c, trackId, filters, 2),
+    /** The tracks where the reader has a lap. */
+    mine: (c) => (c.me ? c.all<{ id: string }>(sql`SELECT DISTINCT l.track_id AS id FROM laps l WHERE l.author_id = ${c.who} AND l.kept_by IS NULL AND l.gone_at IS NULL`) : Promise.resolve([])),
+  },
+} satisfies Record<string, Table>
+
 /** What falls due with time (cron.ts). */
-export const due: ((c: Ctx) => Promise<unknown>)[] = []
+export const due: ((c: Ctx) => Promise<unknown>)[] = [heldDue]

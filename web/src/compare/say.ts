@@ -64,7 +64,7 @@ export function brakeSpread(a: CompareAnswer, c: CornerCard): { early: number; l
   const all = c.laps.flatMap((l, i) => (l.brakeM === null ? [] : [{ i, m: l.brakeM }])).sort((p, q) => q.m - p.m), [first] = all, last = all[all.length - 1]
   if (!first || !last || all.length < 2) return null
   const limit = brakeLimit(a, c, first.m, first.i, last.i)
-  return { early: first.i, late: last.i, apart: shownM(first.m - last.m), limit: Math.ceil(limit * U.m), told: first.m - last.m >= limit }
+  return { early: first.i, late: last.i, apart: nearer(first.m, last.m), limit: Math.ceil(limit * U.m), told: first.m - last.m >= limit }
 }
 
 export interface Loss { part: number; name: string; corner?: number; lossMs: number; /** Its place; those that GPS cannot tell from the first of a place share it. 0: not ranked. */ rank: number; tied: boolean
@@ -92,13 +92,15 @@ export function lossesOf(a: CompareAnswer, focus: number, ref = 0): Losses {
 }
 
 const shownM = (m: number) => Math.round(Math.abs(m) * U.m)
+/** The same of two brake points, metres before the apex: 29 and 37 are 8 apart, though 8.6 were measured (SRV-69). */
+export const nearer = (f: number | null, r: number | null): number => Math.abs(shownM(f ?? 0) - shownM(r ?? 0))
 /** How far apart two speeds are, of the figures as they are shown (SRV-55): one difference is one number wherever it stands on the page. */
 export const slower = (f: number, r: number): number => Math.abs(Number(kmh(f)) - Number(kmh(r)))
 function reasonAt(a: CompareAnswer, part: number, focus: number, ref: number): string {
   const c = a.corners.find((k) => k.part === part)
   if (!c) return ''
   const d = differsAt(a, c, focus, ref), f = c.laps[focus]!, r = c.laps[ref]!
-  if (d.brakeM > 0) return `brakes ~${shownM(d.brakeM)} ${U.dist} earlier`
+  if (d.brakeM > 0) return `brakes ~${nearer(f.brakeM, r.brakeM)} ${U.dist} earlier`
   if (d.min < 0) return `${slower(f.min, r.min)} ${U.speed} slower at the slowest point`
   if (d.exit < 0) return `${slower(f.exit, r.exit)} ${U.speed} slower on exit`
   if (d.entry < 0) return `${slower(f.entry, r.entry)} ${U.speed} slower on the way in`
@@ -110,7 +112,7 @@ function shared(a: CompareAnswer, cs: readonly CornerCard[], q: number, s: numbe
   const span = (v: number[]) => { const lo = Math.min(...v), hi = Math.max(...v); return lo === hi ? `${lo}` : `${lo}–${hi}` }
   const d = cs.map((c) => differsAt(a, c, q, s)), said: string[] = []
   if (!cs.length) return said
-  for (const [sign, word] of [[-1, 'later'], [1, 'earlier']] as const) if (d.every((x) => sign * x.brakeM > 0)) said.push(`${does(name, 'brake')} ~${span(d.map((x) => shownM(x.brakeM)))} ${U.dist} ${word}`)
+  for (const [sign, word] of [[-1, 'later'], [1, 'earlier']] as const) if (d.every((x) => sign * x.brakeM > 0)) said.push(`${does(name, 'brake')} ~${span(cs.map((c) => nearer(c.laps[q]!.brakeM, c.laps[s]!.brakeM)))} ${U.dist} ${word}`)
   const min = d.every((x) => x.min > 0), exit = d.every((x) => x.exit > 0)
   if (min) said.push(`${is(name)} ${span(cs.map((c) => slower(c.laps[q]!.min, c.laps[s]!.min)))} ${U.speed} quicker at the slowest point`)
   if (said.length < 2 && exit) { const by = span(cs.map((c) => slower(c.laps[q]!.exit, c.laps[s]!.exit))); said.push(min ? `${by} on exit` : `${is(name)} ${by} ${U.speed} quicker on exit`) }

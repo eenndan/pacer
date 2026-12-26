@@ -26,6 +26,8 @@ export const api = new Proxy({} as SocialApi, {
   get: (_, name) => (name === 'exportPost' ? exportPost : typeof name === 'string' && name !== 'then' ? async (...args: unknown[]) => {
     if (name === 'telemetry') return telemetry(args[0] as string)
     if (name === 'myLaps' && args[1] && JSON.stringify(args[1]) === '{"limit":1}') return bestAt(args[0] as string)
+    // Of many tracks without the lines of their records: a card asks for its own (near.ts).
+    if (name === 'trackPages') return ask('more/boards/pages')
     if (name === 'setMedia') return (await send()).setMedia(...args as Parameters<SocialApi['setMedia']>)
     const v = await ask(`social/${name}`, args)
     if (name === 'remove' || name === 'removeAll') void send().then((m) => m.gone(name === 'remove' ? args[0] as string : null))

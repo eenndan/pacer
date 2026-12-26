@@ -1,6 +1,7 @@
 // Lists of laps and finding: Home, search, Explore, the shelf, likes.
 import { CONDITIONS, VEHICLE_CLASSES, type FeedPage, type FeedQuery, type LapPost } from '../../../web/src/social/contracts'
 import { explore } from './feeds/explore'
+import { later } from './feeds/lately'
 import { offs, paces } from './feeds/pace'
 import type { SocialPart } from './table'
 import { cursorIn, cursorOf, lost, need, no, wordIn, type Ctx } from '../ctx'
@@ -64,10 +65,11 @@ async function byPace(c: Ctx, cursor: string | null | undefined, q: FeedQuery, o
 }
 
 // ---- likes, the shelf ---------------------------------------------------------------------------------------
-/** Sets a mark and its count on the lap together. The lap is looked at in the statement too: it may go meanwhile. */
+/** Sets a mark and its count on the lap together. The lap is looked at in the statement too: it may go meanwhile. The count goes first and by one, only where the
+ *  mark is about to come or go: a lap that 9,000 like is not counted anew for each. */
 const mark = (c: Ctx, what: 'lap-like' | 'lap-save', count: 'likes' | 'saves', id: string, on: boolean): Sql[] => [
+  sql`UPDATE laps AS l SET ${col(count)} = l.${col(count)} + ${on ? 1 : -1} WHERE l.id = ${id} AND ${on ? sql`${seesLap(c)} AND NOT` : sql``} EXISTS (SELECT 1 FROM marks WHERE what = ${what} AND of_id = ${id} AND by_id = ${c.who})`,
   on ? sql`INSERT INTO marks (what, of_id, by_id, at) SELECT ${what}, l.id, ${c.who}, ${c.now} FROM laps l WHERE l.id = ${id} AND ${seesLap(c)} ON CONFLICT DO NOTHING` : sql`DELETE FROM marks WHERE what = ${what} AND of_id = ${id} AND by_id = ${c.who}`,
-  sql`UPDATE laps SET ${col(count)} = (SELECT COUNT(*) FROM marks WHERE what = ${what} AND of_id = ${id}) WHERE id = ${id}`,
 ]
 async function marked(c: Ctx, id: unknown, on: unknown): Promise<{ id: string; author: string; kept: boolean }> {
   if (typeof on !== 'boolean') throw no('On or off.')
@@ -126,4 +128,4 @@ export const social = {
 } satisfies SocialPart
 
 /** What falls due with time (cron.ts). */
-export const due: ((c: Ctx) => Promise<unknown>)[] = [fold]
+export const due: ((c: Ctx) => Promise<unknown>)[] = [fold, later]

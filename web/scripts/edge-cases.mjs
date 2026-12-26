@@ -16,7 +16,8 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, u
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { chromium, firefox, webkit } from 'playwright'
+import { chromium } from 'playwright'
+import { firefox, webkit } from './quiet.mjs'
 import { options, runAll, serve, shared } from './edge-runner.mjs'
 import { guardWaits } from './wait-guard.mjs'
 
@@ -1940,7 +1941,9 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect(!asked.some((u) => /\/inOut-/.test(u)) && await files() === 'u-nobody.jpg,u-nobody.mp4', `it began before Home had long been there; the files: ${await files()}`)
     await page.waitForFunction(() => !document.querySelector('#social [aria-busy=true]')).catch(() => { throw new Error('Home still loads something after 30 s') })
     await page.clock.runFor(12_000)
-    for (let i = 0; i < 100 && await files(); i++) await new Promise((ok) => setTimeout(ok, 100))
+    // Home comes in part by part, and between two of them nothing says it loads: where one began in that moment, the page counts its 10 s from when that
+    // one was there (SRV-71: the files were left once, for the 10 s waited here were the same 10). So its clock goes on until they are gone.
+    for (let i = 0; i < 40 && await files(); i++) { await new Promise((ok) => setTimeout(ok, 250)); await page.clock.runFor(1000) }
     expect(!await files(), `left: ${await files()}`)
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return 'two files of no lap gone 10 s after Home was there, none fetched for it before; 0 foreign requests'

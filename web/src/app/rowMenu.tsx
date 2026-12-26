@@ -16,7 +16,7 @@ import { lapCols, setLapCols, useLapCols } from './lapColumns'
 import { compareTypical } from './atPass'
 import { playLapPass } from './pass'
 import { phone } from './panels'
-import { pickedRef, setRef, store } from './store'
+import { besideLap, store } from './store'
 import './rowMenu.css'
 
 type From = HTMLElement | readonly [number, number]
@@ -82,14 +82,14 @@ const exported = (detail: { lap: number; pass?: { lapN: number; key: number } })
 
 /** `col`: the cell under the pointer: "time", or a sector's "s0". */
 export function lapMenu(s: Session, l: Lap, from: From, col?: string): void {
-  const st = store.get(), sel = st.selectedLapN, ref = pickedRef(st), on = laid.current?.on().includes(l.n), k = col?.[0] === 's' ? Number(col.slice(1)) : -1
+  const st = store.get(), sel = st.selectedLapN, on = laid.current?.on().includes(l.n), k = col?.[0] === 's' ? Number(col.slice(1)) : -1
   const corners = l.valid ? s.corners?.list ?? [] : []
   const split = k >= 0 ? splitOf(s, l, k) : null, made = split ?? (l.valid ? lapTimeOf(s, l, lapTime) : null)
   const pick = (): void => { store.set({ selectedLapN: l.n }) }
   openAt(from, <>Lap {l.n}<b>{lapTime(l.timeS)}</b></>, `Lap ${l.n}`, (close) => <>
     <List close={close} items={[
       { icon: 'play', text: 'Play this lap', run: () => { pick(); lapClicked(l.n) } },
-      !l.valid || l.n === sel ? null : { icon: 'square-split-horizontal', text: ref === l.n ? 'Back to the fastest lap' : `Compare lap ${sel} with it`, run: () => setRef(l.n) },
+      !l.valid || l.n === sel ? null : { icon: 'square-split-horizontal', text: `Compare lap ${sel} with it`, run: () => besideLap(l.n) },
       !l.valid || l.n === sel || !laid.current ? null : { icon: 'chart-line', text: on ? 'Take it off the chart' : 'Lay it on the chart', run: () => laid.current?.toggle(l.n), no: laid.current.why() },
     ]} />
     {corners.length ? <div class="rowm-corners" role="group" aria-label="Against my typical pass">

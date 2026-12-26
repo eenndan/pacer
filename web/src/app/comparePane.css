@@ -14,16 +14,14 @@
 .cmp-seam-of { color: var(--mut); overflow: hidden; text-overflow: ellipsis; }
 .cmp-seam-d { display: flex; align-items: baseline; gap: 8px; font-size: 28px; font-weight: 800; letter-spacing: -.035em; } .cmp-seam small { font-size: 12.5px; font-weight: 500; letter-spacing: 0; color: var(--mut); }
 .cmp-seam .ahead { color: var(--faster); } .cmp-seam .behind { color: var(--slower); }
-.cmp-who { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--mut); font-size: 13px; } .cmp-who > * { flex: none; } .cmp-who b { color: var(--fg); font-weight: 700; font-size: 14px; } .cmp-who > .dot-a, .cmp-who > .dot-b { width: 9px; height: 9px; }
-button.cmp-who { min-height: 32px; padding: 0 6px 0 10px; border: 0; border-radius: 99px; background: var(--p2); font-variant-numeric: inherit; } button.cmp-who:hover { background: var(--p3); } button.cmp-who .ic { width: 14px; height: 14px; transform: rotate(90deg); }
-.cmp-acts { justify-self: end; display: flex; align-items: center; gap: 2px; min-width: 0; } .fs .cmp-acts > :not(.cmp-who) { display: none; }
-.fs:has(> .cmp-seam) { --seam: 68px; } .fs .cmp-seam-d { font-size: 42px; } .fs .cmp-who b { font-size: 17px; }
+.cmp-acts { justify-self: end; display: flex; align-items: center; gap: 2px; min-width: 0; } .fs .cmp-acts { display: none; }
+.fs:has(> .cmp-seam) { --seam: 68px; } .fs .cmp-seam-d { font-size: 42px; }
 .slot-video .cmp-badge { display: none; } /* the gap between the two says it */
 .slot-video:has(> .cmp-seam) .pass-say { bottom: calc(100% + var(--row) + var(--seam) + 8px); max-width: calc(50% - 16px); }
-/* A narrow pane (a tablet, a dragged splitter): the lap times and the export button go, the gap stays whole. */
+/* A narrow pane (a tablet, a dragged splitter): the export button goes, the gap stays whole. */
 .cmp-seam { container: seam / inline-size; }
-@container seam (max-width: 640px) { .cmp-who > span, .cmp-seam .cmp-out { display: none; } .cmp-seam-d { font-size: 24px; } }
+@container seam (max-width: 640px) { .cmp-seam .cmp-out { display: none; } .cmp-seam-d { font-size: 24px; } }
 @media (orientation: portrait) and (max-width: 700px) { .slot-video.fs:has(> .cmp-seam) { grid-template: minmax(0, 1fr) var(--seam) minmax(0, 1fr) var(--row) var(--tools) / minmax(0, 1fr); }
   .slot-video.fs:has(> .cmp-seam) > .cmp-pane { grid-area: 3 / 1; border: 0; } .slot-video.fs:has(> .cmp-seam) > .player:not(.cmp-pane) > .player-row { grid-area: 4 / 1; } }
-@media (max-width: 700px) { .session:has(.cmp-seam) { --vid: calc(50vw * 9 / 16 + 44px + 52px + 48px); } .slot-video:not(.fs):has(> .cmp-seam) { --seam: 44px; } .cmp-seam { padding: 0 4px 0 12px; gap: 6px; } .cmp-seam-d { font-size: 20px; gap: 5px; } .cmp-who > span, .cmp-seam-d small, .cmp-seam .cmp-out, .cmp-seam .cmp-swap { display: none; } .cmp-seam .act.small.round { width: 36px; }
+@media (max-width: 700px) { .session:has(.cmp-seam) { --vid: calc(50vw * 9 / 16 + 44px + 52px + 48px); } .slot-video:not(.fs):has(> .cmp-seam) { --seam: 44px; } .cmp-seam { padding: 0 4px 0 12px; gap: 6px; } .cmp-seam-d { font-size: 20px; gap: 5px; } .cmp-seam-d small, .cmp-seam .cmp-out { display: none; } .cmp-seam .act.small.round { width: 36px; }
   .slot-video:not(.fs) > .cmp-pane > .player-row { left: 4px; bottom: 4px; height: 24px; padding: 0 8px; font-size: 11px; max-width: calc(100% - 8px); } .slot-video:not(.fs) .cmp-pane .player-clock { display: none; } }

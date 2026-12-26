@@ -11,7 +11,7 @@ import { pickCues } from './Cues'
 import { HUE, lapTime, U } from './format'
 import { pickUnits, SHARE } from './Menus'
 import { CORNER_VIEWS, GROUPS, phone, resetSizes, setPanels, showTab, toggleMax } from './panels'
-import { pickedRef, store } from './store'
+import { besideLap, pickedRef, store } from './store'
 import { FINDER_NONE, matches, type Named } from './paletteRank'
 import { forKeys, MAC, ROWS, runs, WALK } from './shortcutRows'
 
@@ -63,7 +63,7 @@ function own(): Entry[] {
   const est = !!st.view, timed = !est && s.summary.fastestN !== null, many = s.laps.filter((l) => l.valid).length > 1
   return [
     ...(timed ? [e('Compare', 'Compare laps…', () => setPanels({ picker: true }))] : []),
-    ...(timed ? s.laps.filter((l) => l.valid && l.n !== st.selectedLapN && l.n !== pickedRef(st)).map((l) => e('Compare', `Compare with lap ${l.n} · ${lapTime(l.timeS)}`, () => store.set({ refLapN: l.n, cross: false }))) : []),
+    ...(timed ? s.laps.filter((l) => l.valid && l.n !== st.selectedLapN).map((l) => e('Compare', `Compare with lap ${l.n} · ${lapTime(l.timeS)}`, () => besideLap(l.n))) : []),
     ...(timed ? [e('Laps', 'Session debrief', () => void import('./Debrief').then((m) => m.openDebrief(document.querySelector<HTMLElement>('.debrief-btn'))))] : []),
     ...(st.cross || pickedRef(st) !== null ? [e('Compare', 'Stop comparing', () => store.set({ refLapN: null, cross: false }))] : []),
     ...(timed ? SHARE.filter((x) => many || !x[3]).map(([, name, run]) => e('Share', name(), () => run(from))) : []),

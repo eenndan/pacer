@@ -20,3 +20,4 @@ What it is and why: [docs/BACKEND-PLAN.md](../docs/BACKEND-PLAN.md). It runs on 
 - A method: write it in its domain's file under its name in `src/methods.ts`; `(c, ...args)` with the page's arguments. A table more: a new file in `migrations/`, never a change to an old one.
 - What a full store costs: `node scripts/many.mjs` (20,000 laps in `.many`), then the server on it and `node scripts/many.mjs --time`.
   `--town` makes 5,000 people and 50,000 laps (700 MB); `PACER_SERVER=... node scripts/cost.mjs` says what each question reads, `crowd.mjs 250` asks many at once. Not on a state you want to keep.
+  `--city` makes 20,000 people and 200,000 laps (1.5 GB); `writes.mjs` says what each change costs, `cost.mjs --sweep` what the clean-up reads, and with `--plans` either one names the tables gone through whole.

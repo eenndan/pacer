@@ -1,9 +1,9 @@
 // The session view's keyboard: ↑/↓ move the lap selection, Space is whatever the video
 // package registers (play/pause), Shift+F jumps to the fastest lap (F, the desktop's key, fills the
-// screen with the video: WEB-155, app/fullscreen.ts), `c` toggles a compare (WEB-35, the
+// screen with the video: WEB-155, app/fullscreen.ts), `c` compares two laps (WEB-35, the
 // desktop's C). Keys typed into a field are left alone.
 
-import { lapRows, pickedRef, setRef, shown, store } from './store'
+import { besideLap, lapRows, pickedRef, shown, store } from './store'
 
 type LapClick = (lapN: number, clip?: [number, number]) => void
 /** WEB-185: the row pressed last while the player's chunk was on its way. */
@@ -22,14 +22,6 @@ export function setPlayer(lap: LapClick, toggle: () => void): typeof early {
   space = toggle
   return early
 }
-
-let refHintHandler: ((lapN: number | null) => void) | null = null
-/** WEB-58: compare's pane B registers here; LapTable calls it while the pointer (or focus) is on a
- * row's "vs", null once it leaves, so the pane can be made ready ahead of the pick. */
-export function setRefHintHandler(fn: ((lapN: number | null) => void) | null): void {
-  refHintHandler = fn
-}
-export const refHint = (lapN: number | null): void => refHintHandler?.(lapN)
 
 function typing(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null
@@ -69,21 +61,20 @@ export function moveSelection(step: number): void {
   if (next.n !== s.selectedLapN) store.set({ selectedLapN: next.n })
 }
 
-/** WEB-35, the desktop's C (CompareController.enter): with a reference picked, back to the
- *  fastest lap; else compare the selected lap with the fastest, or — the selected lap being the
+/** WEB-35, the desktop's C (CompareController.enter): a pass that is compared is left; else compare the selected lap with the fastest, or — the selected lap being the
  *  fastest — with the next quickest lap kept in the bests (else any other valid lap). */
 export function toggleCompare(): void {
   const s = store.get()
   const sess = s.session
   if (!sess || s.view) return
-  if (pickedRef(s) !== null) return setRef(null)
+  if (pickedRef(s) !== null) return store.set({ refLapN: null })
   const a = s.selectedLapN ?? sess.summary.fastestN
   const best = sess.summary.fastestN
   if (a === null) return
-  if (best !== null && best !== a) return store.set({ selectedLapN: a, refLapN: best })
+  if (best !== null && best !== a) return besideLap(best)
   const others = sess.laps.filter((l) => l.valid && l.n !== a)
     .sort((x, y) => Number(!x.clean) - Number(!y.clean) || x.timeS - y.timeS)
-  if (others.length) store.set({ selectedLapN: a, refLapN: others[0]!.n })
+  if (others.length) besideLap(others[0]!.n)
 }
 
 function onKey(e: KeyboardEvent): void {

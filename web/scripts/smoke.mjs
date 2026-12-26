@@ -17,7 +17,8 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium, firefox, webkit } from 'playwright'
+import { chromium } from 'playwright'
+import { firefox, webkit } from './quiet.mjs'
 
 const web = new URL('..', import.meta.url).pathname, args = process.argv.slice(2)
 const after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args.splice(i, 2)[1] }
@@ -473,7 +474,7 @@ const WALKS = {
     await line.getByRole('button', { name: 'Whole lap' }).click()
     await line.waitFor({ state: 'detached' })
     await plays(page, 2)
-    step('a touch lets go')
+    step('a pause keeps the corner')   // SRV-69: it let go of it, and the films ran on through the lap
     const other = await ctx.newPage()
     await other.goto(`${url}#/compare/s156/s1`)
     await other.locator('.cs-most').waitFor()
@@ -481,8 +482,17 @@ const WALKS = {
     await new Promise((ok) => setTimeout(ok, 9000))   // twice round, and nobody has touched it
     expect(await other.locator('.cs-most').count() === 1 && (await films(other)).every((f) => f.on && f.t < 13), `it lets go by itself: ${JSON.stringify(await films(other))}`)
     await other.getByRole('button', { name: 'Pause', exact: true }).click()
-    await other.locator('.cs-most').waitFor({ state: 'detached' })
     await until(other, () => [...document.querySelectorAll('.cmp-stage video')].every((v) => v.paused), 'it plays on')
+    const nav = other.getByRole('group', { name: 'Corner', exact: true }).getByRole('button', { name: /^C\d+; back to the whole lap$/ })
+    await nav.waitFor()
+    await other.getByRole('button', { name: 'Play', exact: true }).click()
+    await plays(other, 2)
+    await new Promise((ok) => setTimeout(ok, 9000))
+    expect(await other.locator('.cs-most').count() === 1 && (await films(other)).every((f) => f.on && f.t < 13), `after a pause it leaves the corner: ${JSON.stringify(await films(other))}`)
+    step('the whole lap, by its button')
+    await nav.click()
+    await other.locator('.cs-most').waitFor({ state: 'detached' })
+    await plays(other, 2)
     await other.close()
     step('a named corner, and less motion')
     for (const [to, calm] of [['#/compare/s156/s1?p=c5', false], ['#/compare/s156/s1', true]]) {
@@ -503,6 +513,12 @@ const WALKS = {
     step('a corner')   // lost, won or level
     const lost = on('button', /^C\d+( and out of it)?: .*Play it$/).first(), name = await lost.getAttribute('aria-label')
     await lost.click()
+    // Space means the films, though the row that was clicked has the focus (SRV-69).
+    await plays(page, 2)
+    await page.keyboard.press('Space')
+    await until(page, () => [...document.querySelectorAll('video')].every((v) => v.paused), 'Space does not stop them')
+    await page.keyboard.press('Space')
+    await plays(page, 2)
     // Both play a part of the lap and start it again: seen by their clocks going back.
     const seen = await page.evaluate(async () => {
       const v = [...document.querySelectorAll('video')], runs = v.map(() => ({ back: [], lo: Infinity, hi: 0, was: null }))
@@ -673,13 +689,13 @@ const WALKS = {
     }
     step('every lap')
     await go(`#/compare/${mia}/${dan}?p=c5`)
-    await on('button', 'Every lap through C5').click()
-    const sheet = on('dialog', 'Every lap through C5')
+    // On a wide page they stand under the open corner, and nothing opens them once more (SRV-73).
+    const sheet = on('region', 'C5 in full')
     await sheet.getByRole('region', { name: "Dan's laps in C5" }).getByText('8 laps here').waitFor()
     await sheet.getByRole('region', { name: "Mia's laps in C5" }).getByText('4 laps here').waitFor()
     // Files of laps, with no film in them: each says so (WEB-333).
     await sheet.getByRole('region', { name: "Dan's laps in C5" }).getByText('No film here').first().waitFor()
-    await page.keyboard.press('Escape')
+    expect(!(await on('button', 'Every lap through C5').count()), 'the open corner is offered in a sheet as well')
     step("two of Dan's, by the day they were driven")
     await go(`#/compare/${ids[1]}/${dan}`)
     await page.getByText(/^Dan \((19 Dec|Dec 19)\) ahead of Dan \((18 Dec|Dec 18)\)$/).waitFor()
@@ -698,7 +714,7 @@ const WALKS = {
     await usual.waitFor()
     const said = await usual.getAttribute('aria-label')
     await page.getByText(/^Usually you lose 0\.\d\d.s in C1 with the way out on 6 of 8 laps\.$/).waitFor()
-    await page.getByText('You, usually, behind Lap 4').waitFor()
+    await page.getByText('Lap 7 behind Lap 4').waitFor()   // the gap is that of the two laps, by either list (SRV-69)
     step('it opens to both')
     await usual.click()
     for (const name of [/^C1: 0\.\d\d s lost/, /^C1 to C2: 0\.\d\d s lost/]) await on('button', name).waitFor()
@@ -738,8 +754,13 @@ const WALKS = {
     for (const at of ['s1/s3', 's156/s1', 's10/s44']) {
       step(at)
       await go('#/')
-      await go(`#/compare/${at}`)
+      await go(`${at === 's156/s1' ? '?social-as=apex_otter' : ''}#/compare/${at}`)
       await page.locator('.cs-most').waitFor({ timeout: 60_000 })
+      // What to try, on a lap of the reader's own: the figure of what plays is on the film, and the corner's alone was taken for the same (SRV-73).
+      if (at === 's156/s1') {
+        await page.getByRole('region', { name: 'To try in C2' }).waitFor()
+        expect(!(await page.locator('.ti header .k-delta').count()), 'a second figure under what plays by itself')
+      }
       const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b'), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), head: t('.cs-head .cs-say'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
       const corner = told.film.match(/C\d+/)?.[0], all = JSON.stringify(told)
       expect(corner && told.list === told.film, `the list begins with another: ${all}`)
@@ -805,6 +826,7 @@ const WALKS = {
     await sheet.waitFor({ state: 'detached' })
     await page.setViewportSize({ width: 390, height: 844 })
     await go('#/compare/s1/s28?p=c8')
+    await on('group', 'Stop in C8').waitFor()   // the page before it has the same button (SRV-68)
     await on('button', 'See each at their own brake point').click()
     const none = on('dialog', 'C8: where each one brakes')
     await none.getByText('No braking found here').waitFor()
@@ -1749,12 +1771,55 @@ const WALKS = {
     // The player's clock, not a <video>: on a busy computer the corner is over on the drawn view before the demo's film is there (WEB-263)
     await until(page, () => { const t = document.querySelector('.slot-video .player-clock')?.textContent, was = window.__clock; window.__clock = t; return was && t !== was }, 'the clock stands still')
   },
-  'demo-compare': async ({ page, go, on }) => {
+  // SRV-73: two laps of one's own from the analysis page: one press, and it is Compare as with anybody else: the picker gone, the answer, both films moving on
+  // the part that costs the most; another lap is one press away, and Back is the recording.
+  ...Object.fromEntries([['own-laps'], ['own-laps-phone', PHONE]].map(([name, as]) => [name, { as, walk: async ({ page, go, on, step }) => {
     await demo({ go, on })
+    const picker = on('dialog', 'Compare laps')
     await page.getByRole('main').getByRole('button', { name: 'Compare', exact: true }).first().click()
-    await on('dialog', 'Compare laps').getByRole('button', { name: /^Lap 7/ }).click()
-    await until(page, () => [...document.querySelectorAll('video')].filter((v) => v.getClientRects().length && v.readyState >= 2).length === 2, 'the second film is not there')
-  },
+    await picker.getByRole('button', { name: /^Lap 7/ }).click()
+    await page.waitForURL(/#\/compare\/open-4\/open-7/)
+    expect(!(await picker.count()), 'the picker stays over the page')
+    await page.getByText('Lap 7 behind Lap 4').waitFor()
+    await plays(page, 2)
+    const said = await page.locator('.cs-most').innerText()
+    step('another lap')
+    await on('group', 'The laps compared').getByRole('button', { name: /Lap 7/ }).first().click()
+    const sheet = on('dialog', 'Another lap instead')
+    await sheet.getByRole('button', { name: /Lap 5/ }).first().click()
+    await sheet.waitFor({ state: 'hidden' })
+    await page.waitForURL(/#\/compare\/open-4\/open-5/)
+    await page.getByText('Lap 5 behind Lap 4').waitFor()
+    await plays(page, 2)
+    step('back, and by C')
+    await page.goBack()
+    await on('group', 'Session summary').waitFor()
+    await page.keyboard.press('c')
+    await page.waitForURL(/#\/compare\/open-4\/open-\d/)
+    if (as) {
+      step('on its side: what plays is named clear of the small picture, and under no control')
+      await page.setViewportSize({ width: 844, height: 390 })
+      const lies = () => page.evaluate(() => { const l = document.querySelector('.cs-most')?.getBoundingClientRect(), s = document.querySelector('.cmp-stage'), v = s?.querySelector(s.dataset.big === '1' ? '.a' : '.b')?.getBoundingClientRect(), b = document.querySelector('.cs-most button')?.getBoundingClientRect(); return l && v && document.querySelector('.cmp[data-full]') ? { over: l.right > v.left && l.left < v.right && l.bottom > v.top && l.top < v.bottom, top: !!document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('.cs-most') } : null })
+      await page.locator('.cmp[data-full] .cs-most').waitFor()
+      for (const tap of [false, true]) {
+        if (tap) await page.touchscreen.tap(420, 150)
+        await page.waitForTimeout(600)
+        const at = await lies()
+        expect(at && !at.over && at.top, `${tap ? 'with' : 'without'} the controls: ${JSON.stringify(at)}`)
+      }
+      return said.replace(/\s+/g, ' ')
+    }
+    step('one pass beside the best, on the page itself')
+    await page.goBack()
+    await on('tab', 'Coaching').click()
+    await page.locator('button[aria-label^="Compare at C"][aria-disabled=false]').first().click()
+    await page.locator('.cmp-seam').waitFor()
+    await page.waitForTimeout(1500)
+    expect(await page.locator('.cmp-seam').count(), 'the pair closed by itself')
+    await page.keyboard.press('c')
+    await page.locator('.cmp-seam').waitFor({ state: 'detached' })
+    return said.replace(/\s+/g, ' ')
+  } }])),
   // SRV-41: a film from a camera without GPS beside it: by the clocks, by hand, kept, and only for the laps it has.
   'logger-film': async ({ page, go, on, step }) => {
     const dir = mkdtempSync(join(tmpdir(), 'pacer-film-')), log = join(dir, 'friday.vbo'), film = join(dir, 'helmet.mp4'), blank = join(dir, 'blank.mp4')
@@ -1921,13 +1986,16 @@ const WALKS = {
     await on('tab', 'Coaching').click()
     await on('button', /^Add C\d+ to your focus corners/).first().click()
     await on('button', /it is a focus corner|is a focus corner/).first().waitFor()
-    step('the pair outlasts the notice of the saved line')
-    await page.keyboard.press('Alt+ArrowRight')
-    await page.waitForTimeout(300)
+    step('another lap in its place: each once, though the library has the best of them too')
     await page.keyboard.press('c')
-    await page.locator('.cmp-seam').waitFor()
-    await page.waitForTimeout(6500)
-    expect(await page.locator('.cmp-seam').count(), 'the pair closed by itself')
+    await page.waitForURL(/#\/compare\/open-\d\/open-\d/)
+    await on('group', 'The laps compared').getByRole('button', { name: /Lap \d/ }).first().click()
+    const rows = on('dialog', 'Another lap instead').locator('.cp-row')
+    await rows.first().waitFor()
+    const times = await rows.locator('.k-time').allInnerTexts()
+    expect(times.length > 1 && new Set(times).size === times.length, `a lap is listed twice: ${times}`)
+    await page.keyboard.press('Escape')
+    await page.locator('dialog.k-sheet').waitFor({ state: 'detached' })   // it is modal to its last frame: what is typed until then goes nowhere
     step('the card')
     await page.evaluate(() => { location.hash = '#/card' })
     await page.getByText(/^Your usual \d+\.\d\d s, best \d+\.\d\d s$/).waitFor()
@@ -2062,8 +2130,10 @@ const WALKS = {
   // Tomorrow has something new (WEB-331): the sample's held laps come out day by day; what was seen stays, in its order; every page speaks of the same laps;
   // then they are all out, and Home says so. The page's clock is moved, the machine's is not.
   'days-go-by': async ({ page, ctx, go, on, step }) => {
-    const moved = () => { const D = Date, by = () => Number(sessionStorage.getItem('walk.days') ?? 0) * 864e5; window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + by()])) } static now() { return D.now() + by() } } }
-    await page.addInitScript(moved)
+    // Its first day is one Sunday noon, whatever today is (SRV-71): the sample's duels end from Monday to Friday, and one that did overnight is rightly new.
+    const ahead = Date.UTC(2027, 0, 3, 12) - Date.now()
+    const moved = (ahead) => { const D = Date, by = () => ahead + Number(sessionStorage.getItem('walk.days') ?? 0) * 864e5; window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + by()])) } static now() { return D.now() + by() } } }
+    await page.addInitScript(moved, ahead)
     const day = async (p, n) => { await p.evaluate((n) => { sessionStorage.setItem('walk.days', n) }, n); await p.evaluate(() => { location.hash = '#/' }); await p.reload(); await p.locator('.soc-slot').first().waitFor() }
     const LATER = /s9\d{3}/g, lines = (p) => p.locator('.fd-line').allTextContents()
     /** Home from its top, laps and comparisons, until it has shown all of `known`, or so many. */
@@ -2140,7 +2210,7 @@ const WALKS = {
       p.setDefaultTimeout(20_000)
       // Day 7 is its first: a page already up by a reload had begun on day 0, and seven days of held laps were rightly out.
       await p.addInitScript(() => { if (sessionStorage.getItem('walk.days') === null) sessionStorage.setItem('walk.days', '7') })
-      await p.addInitScript(moved)
+      await p.addInitScript(moved, ahead)
       await p.goto(page.url().replace(/#.*/, '#/'))
       await p.locator('.soc-slot').first().waitFor()
       expect(!out(await order(p, [], 8)).length, 'a new browser begins with held laps')
@@ -2163,6 +2233,11 @@ const WALKS = {
     const rest = (await order(page, [], 6))[0]
     await page.locator('.fd-line').first().waitFor()   // drawn again at the top
     expect(rest === first && (await lines(page)).join() === "You're all caught up", `at rest: ${rest}, ${await lines(page)}`)
+    step('day 45: a duel has ended')
+    await day(page, 45)
+    const top = (await order(page, [], 6))[0], line = page.locator('.soc-slot').filter({ has: page.locator('.fd-line', { hasText: 'New since your last visit' }) })   // there once the duels are
+    await line.waitFor()
+    expect(top === first && /^ds-/.test(await line.getAttribute('data-id')), `with a duel that ended: ${top} first, and new is ${await line.getAttribute('data-id')}`)
     step('the clock put back')
     await day(page, 0)
     const back = await order(page, last.slice(0, 40))
@@ -2721,7 +2796,22 @@ const { url, server } = await preview()
 // No name leads anywhere but to this machine: what a page asked of another place would fail, and be seen, and not go out.
 const browser = engine === 'chrome'
   ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', ...(args.includes('--plain') ? ['--disable-gpu', '--disable-software-rasterizer'] : [])] })
-  : await { webkit, firefox }[engine].launch({ headless: !show })
+  : engine === 'webkit' ? await ownProfiles() : await firefox.launch({ headless: !show })
+/** Contexts of WebKit, each with a folder of its own: Playwright's usual ones are private windows, which keep no files (SRV-68). */
+async function ownProfiles() {
+  let plain   // what another has kept can be given to such a one alone
+  const dirs = [], b = {
+    newContext: async (o) => {
+      if (o?.storageState) return (plain ??= await webkit.launch({ headless: !show })).newContext(o)
+      const dir = mkdtempSync(join(tmpdir(), 'pacer-smoke-')), ctx = await webkit.launchPersistentContext(dir, { headless: !show, viewport: { width: 1280, height: 720 }, ...o })
+      dirs.push(dir)
+      ctx.browser = () => b
+      return ctx
+    },
+    close: async () => { await plain?.close(); for (const d of dirs) rmSync(d, { recursive: true, force: true }) },
+  }
+  return b
+}
 let bad = 0, asked = 0
 const abroad = new Set()
 
@@ -2738,6 +2828,8 @@ async function run(name) {
     p.on('console', (m) => {
       if (m.type() !== 'error') return
       const said = `console: ${m.text()} (${p.url().split('#')[1] ?? ''})`, now = Date.now()
+      // WebKit says so of a <video> let go while it was reading its file (SRV-68). A picture that is missing is a walk's to see.
+      if (engine === 'webkit' && /WebKitBlobResource error 1\./.test(said)) return
       const cut = { firefox: /A ServiceWorker intercepted the request/, webkit: /Cache API operation failed: Context is stopped/ }[engine]
       if (!cut?.test(said)) return void wrong.push(said)
       waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) wrong.push(said); ok() }, 1000)))
@@ -2773,7 +2865,7 @@ async function run(name) {
     if (!known) bad++
     const lines = String(e.message).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim() && !/Call log/.test(l)), line = /smoke\.mjs:(\d+)/.exec(e.stack ?? '')?.[1]
     console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${at && `[${at}] `}${line ? `line ${line}: ` : ''}${lines.slice(0, 7).join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
-    if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}.png`) }).catch(() => {})
+    if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}.png`) }).catch(() => {})
   } finally { for (const c of all) await c.close() }
 }
 const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }
