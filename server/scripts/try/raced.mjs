@@ -50,8 +50,7 @@ for (const [what, [write, back]] of Object.entries(WRITES)) {
   }
   ok(`${what}, at any moment of the question: nothing old is kept (${of} times)`, !bad && of > 100)
 }
-// That somebody else at the track blocked them is not to be seen by the mark, though one who held the record does not see them either.
-tie('block', 'b', 'a')
+// That somebody who never held a record at the track blocked them is not to be seen by the mark.
 lap('e2', 'e', 70, 9)
 const v = (await known('a', { own: '' })).own.v
 tie('block', 'e', 'a')
