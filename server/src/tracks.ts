@@ -44,8 +44,8 @@ async function countsOf(c: Ctx, at?: Sql): Promise<Map<string, { laps: number; d
   }
   return new Map([...out].map(([id, t]) => [id, { laps: t.laps, drivers: t.drivers, classes: new Set([...t.classes].flatMap(([k, n]) => (n > 0 ? [k] : []))) }]))
 }
-/** In the order of the ids, those the reader knows of; without ids, all of them by name. */
-export async function trackPagesOf(c: Ctx, ids?: Iterable<string>): Promise<TrackPage[]> {
+/** In the order of the ids, those the reader knows of; without ids, all of them by name. Of more than `most` the records come without their traces. */
+export async function trackPagesOf(c: Ctx, ids?: Iterable<string>, most = Infinity): Promise<TrackPage[]> {
   const asked = ids && [...new Set(ids)]
   if (asked && !asked.length) return []
   const [rows, n, best] = await Promise.all([
@@ -53,7 +53,7 @@ export async function trackPagesOf(c: Ctx, ids?: Iterable<string>): Promise<Trac
     countsOf(c, asked && list(asked)),
     c.all<{ id: string; lap: string }>(sql`SELECT t.id, (SELECT l.id FROM laps l WHERE l.track_id = t.id AND ${ranksFor(c)} ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1) AS lap FROM tracks t WHERE ${and(asked && sql`t.id IN ${list(asked)}`)}`),
   ])
-  const held = new Map(best.map((r) => [r.id, r.lap])), laps = await lapsBy(c, [...held.values()].filter(Boolean))
+  const held = new Map(best.map((r) => [r.id, r.lap])), laps = await lapsBy(c, [...held.values()].filter(Boolean), false, held.size > most)
   const pages = new Map(rows.map((r) => {
     const of = n.get(r.id)
     return [r.id, { track: trackOf(r), record: laps.get(held.get(r.id) ?? '') ?? null, laps: of?.laps ?? 0, drivers: of?.drivers ?? 0, classes: VEHICLE_CLASSES.filter((v) => of?.classes.has(v)), mine: !!c.who && r.added_by === c.who }]
