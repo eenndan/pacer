@@ -732,7 +732,8 @@ export class LocalApi implements SocialApi {
 
   async recordBook(trackId?: string): Promise<TrackRecords[]> {
     const { posts } = await this.state()
-    return recordBook(trackId === undefined ? posts : posts.filter((p) => p.track.id === trackId))
+    const [{ lined }, { between }] = await Promise.all([import('../boards/lined'), import('../boards/between')])
+    return lined((by) => recordBook(trackId === undefined ? posts : posts.filter((p) => p.track.id === trackId), by), between)
   }
 
   async tracks(): Promise<Track[]> {

@@ -1,6 +1,7 @@
 // The arithmetic behind the social views (WEB-98), pure and free of the DOM so check.mjs can hold
 // it: a lap resampled to its shareable trace, its thirds, the Δ between two traces, a leaderboard.
 
+import { type Between, NONE } from '../boards/lined'
 import { keptOf, placeFor } from '../compare/level'
 import { VEHICLE_CLASSES, type FeedQuery, type Honour, type LapPost, type LapRef, type LapTrace, type LeaderboardEntry, type RecordStep, type TrackRecords, type VehicleClass } from './contracts'
 
@@ -171,7 +172,7 @@ export const refOf = (p: LapPost): LapRef => ({ id: p.id, author: p.author, lapT
 const quicker = (than: number, s: number) => round(than - s, 1000)
 
 /** Every public lap's Honour, and every record's history, in one pass over the laps as they were shared. */
-export function honoursOf(posts: readonly LapPost[]): { honours: Map<string, Honour>; book: Map<string, RecordStep[]> } {
+export function honoursOf(posts: readonly LapPost[], by: Between = NONE): { honours: Map<string, Honour>; book: Map<string, RecordStep[]> } {
   const honours = new Map<string, Honour>(), book = new Map<string, RecordStep[]>(), own = new Map<string, LapPost>()
   for (const p of ranks(posts).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))) {
     const key = `${p.track.id}|${p.vehicleClass}`, mine = `${key}|${p.author.id}`
@@ -184,7 +185,7 @@ export function honoursOf(posts: readonly LapPost[]): { honours: Map<string, Hon
         stood.until = p.createdAt
         honours.get(stood.lap.id)!.stands = false
       }
-      const lap = refOf(p), level = stood ? placeFor(lap, stood.lap) : {}
+      const lap = refOf(p), level = stood ? placeFor(lap, stood.lap, by(lap, stood.lap)) : {}
       book.set(key, [{ lap, byS, until: null, ...level }, ...steps])
       honours.set(p.id, { kind: 'record', byS, stands: true, ...level })
     } else if (best && pb) honours.set(p.id, { kind: 'best', byS: quicker(best.lapTimeS, p.lapTimeS), stands: true, ...placeFor(p, best) })
@@ -194,8 +195,9 @@ export function honoursOf(posts: readonly LapPost[]): { honours: Map<string, Hon
   return { honours, book }
 }
 
-export function recordBook(posts: readonly LapPost[]): TrackRecords[] {
-  const { book } = honoursOf(posts)
+/** `by`: what their lines say of two (boards/lined.ts). */
+export function recordBook(posts: readonly LapPost[], by: Between = NONE): TrackRecords[] {
+  const { book } = honoursOf(posts, by)
   const tracks = [...new Map(ranks(posts).map((p) => [p.track.id, p.track])).values()].sort((a, b) => a.name.localeCompare(b.name))
   return tracks.map((track) => {
     const here = posts.filter((p) => p.track.id === track.id)
@@ -203,7 +205,7 @@ export function recordBook(posts: readonly LapPost[]): TrackRecords[] {
       const history = book.get(`${track.id}|${vehicleClass}`)
       if (!history) return []
       const second = rankLaps(here, vehicleClass)[1]
-      return [{ vehicleClass, lap: history[0]!.lap, marginS: second?.gapS ?? null, ...(second ? placeFor(history[0]!.lap, second.post) : {}), second: second?.post.author ?? null, history }]
+      return [{ vehicleClass, lap: history[0]!.lap, marginS: second?.gapS ?? null, ...(second ? placeFor(history[0]!.lap, second.post, by(history[0]!.lap, second.post)) : {}), second: second?.post.author ?? null, history }]
     }) }
   })
 }

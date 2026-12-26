@@ -1,10 +1,12 @@
 // Duels (community.md §4.5). A duel keeps who, where and how; who leads is worked out from the laps there are, until its end: then the result is kept as
 // figures, and no lap shared or deleted later changes it. Only public laps count, so both sides and everybody else read the same.
+import { type Lap, lined } from '../../../../web/src/boards/lined'
 import { placeFor } from '../../../../web/src/compare/level'
 import type { LapRef, LapTelemetry, Track, User } from '../../../../web/src/social/contracts'
 import { CONDITIONS, SocialError, VEHICLE_CLASSES, type Conditions, type VehicleClass } from '../../../../web/src/social/contracts'
 import { ASK_MS, aheadOf, levelIn, scoresOf, type Two } from '../../../../web/src/duels/score'
 import { DUEL_DAYS, DUEL_FORMATS, DUELS_MAX, type Duel, type DuelFormat, type DuelSide, type DuelWord } from '../../../../web/src/community/types'
+import { between } from '../../between'
 import { lost, mayNot, need, newId, no, type Ctx } from '../../ctx'
 import { keptIn, peopleOf, personAt } from '../../dress'
 import { limit } from '../../limit'
@@ -65,6 +67,8 @@ async function dressed(c: Ctx, rows: readonly Row[]): Promise<Duel[]> {
   ])
   const read = (s: string | null): Best | null => (s ? JSON.parse(s) as Best : null), stand = new Map(laps.map((l) => [l.id, { before: [read(l.a0), read(l.b0)] as const, laps: [read(l.a), read(l.b)] as const }]))
   const won = await cornersOf(c, rows.flatMap((d) => { const s = stand.get(d.id), [a, b] = s?.laps ?? []; return d.format === 'corners' && a && b ? [{ a: a.id, b: b.id, track: d.track_id }] : [] })), settled: Sql[] = [], heard: string[] = []
+  // A result is kept for good, so all of the lines are asked.
+  const as = (b: Best | null) => b && { id: b.id, lapTimeS: b.s, ...keptIn(b) }, by = await lined((ask) => { for (const d of rows) { const s = stand.get(d.id); if (s && d.format !== 'corners') levelIn(d.format, [as(s.laps[0]), as(s.laps[1])], [as(s.before[0]), as(s.before[1])], ask) } return ask }, between(c, Infinity))
   const out = rows.flatMap((d): Duel[] => {
     const f = people.get(d.from_id), t = people.get(d.to_id), track = tracks.find((x) => x.id === d.track_id)
     if (!f || !t || !track) return []
@@ -77,9 +81,9 @@ async function dressed(c: Ctx, rows: readonly Row[]): Promise<Duel[]> {
     if (d.result) return [told(JSON.parse(d.result) as Result)]
     const s = stand.get(d.id)
     if (!s) return []
-    const as = (b: Best | null) => b && { lapTimeS: b.s, ...keptIn(b) }, two = [as(s.laps[0]), as(s.laps[1])] as const, was = [as(s.before[0]), as(s.before[1])] as const, starts: Two = [was[0]?.lapTimeS ?? null, was[1]?.lapTimeS ?? null]
+    const two = [as(s.laps[0]), as(s.laps[1])] as const, was = [as(s.before[0]), as(s.before[1])] as const, starts: Two = [was[0]?.lapTimeS ?? null, was[1]?.lapTimeS ?? null]
     const corners = d.format === 'corners' && s.laps[0] && s.laps[1] ? won.get(`${s.laps[0].id}|${s.laps[1].id}`) : undefined, scores: Two = corners ? [corners.from, corners.to] : scoresOf(d.format, two, starts, startsAt !== undefined)
-    const levelS = d.format !== 'corners' && scores[0] !== null && scores[1] !== null ? levelIn(d.format, two, was) : undefined, winner = aheadOf(d.format, scores, levelS), none = !two[0] || !two[1]
+    const levelS = d.format !== 'corners' && scores[0] !== null && scores[1] !== null ? levelIn(d.format, two, was, by) : undefined, winner = aheadOf(d.format, scores, levelS), none = !two[0] || !two[1]
     if (state === 'finished' && (none || winner)) {
       const kept = (b: Best | null): Kept | null => b && { id: b.id, at: b.at, s: b.s }, q: Result = { from: kept(s.laps[0]), to: kept(s.laps[1]), scores, starts, ...(none ? {} : { winner }), ...(corners ? { corners } : {}) }
       const news = (to: string, who: string, me: 'from' | 'to'): Sql => say(c, { to, who, kind: 'duel-ended', key: `duel-ended:${d.id}`, at: d.ends_at, data: { duel: d.id, text: none ? 'lapsed' : winner === 'level' ? 'level' : winner === me ? 'won' : 'lost' } })
@@ -163,12 +167,12 @@ export const duels = {
   /** Where a duel can be held: the tracks and classes with a lap, those the two share first. */
   grounds: async (c, handle: unknown) => {
     const them = await personAt(c, idIn(handle))
-    const rows = await c.all<{ track_id: string; name: string; vehicle_class: VehicleClass; author_id: string; s: number; level_s: number | null; open_ms: number | null }>(sql`SELECT * FROM (SELECT l.track_id, t.name, l.vehicle_class, l.author_id, l.lap_time_s AS s, l.level_s, l.open_ms, ROW_NUMBER() OVER (PARTITION BY l.track_id, l.vehicle_class, l.author_id ORDER BY l.lap_time_s, l.created_at) AS n
+    const rows = await c.all<{ id: string; track_id: string; name: string; vehicle_class: VehicleClass; author_id: string; s: number; level_s: number | null; open_ms: number | null }>(sql`SELECT * FROM (SELECT l.id, l.track_id, t.name, l.vehicle_class, l.author_id, l.lap_time_s AS s, l.level_s, l.open_ms, ROW_NUMBER() OVER (PARTITION BY l.track_id, l.vehicle_class, l.author_id ORDER BY l.lap_time_s, l.created_at) AS n
       FROM laps l JOIN tracks t ON t.id = l.track_id WHERE l.author_id IN ${list([c.who, them?.id ?? ''])} AND ${ranks('l')}) WHERE n = 1`)
     const by = new Map<string, { a?: (typeof rows)[number]; b?: (typeof rows)[number] }>()
     for (const r of rows) { const k = `${r.track_id}|${r.vehicle_class}`, g = by.get(k) ?? {}; if (r.author_id === c.who) g.a = r; if (r.author_id === them?.id) g.b = r; by.set(k, g) }
     const worth = (g: { mineS: number | null; theirsS: number | null }): number => (g.mineS !== null ? 2 : 0) + (g.theirsS !== null ? 1 : 0)
-    return [...by.values()].map(({ a, b }) => ({ trackId: (a ?? b)!.track_id, trackName: (a ?? b)!.name, vehicleClass: (a ?? b)!.vehicle_class, mineS: a?.s ?? null, theirsS: b?.s ?? null, ...(a && b ? placeFor({ lapTimeS: a.s, ...keptIn(a) }, { lapTimeS: b.s, ...keptIn(b) }) : {}) })).sort((x, y) => worth(y) - worth(x) || x.trackName.localeCompare(y.trackName))
+    return (await lined((lines) => [...by.values()].map(({ a, b }) => ({ trackId: (a ?? b)!.track_id, trackName: (a ?? b)!.name, vehicleClass: (a ?? b)!.vehicle_class, mineS: a?.s ?? null, theirsS: b?.s ?? null, ...(a && b ? ((x: Lap, y: Lap) => placeFor(x, y, lines(x, y)))({ id: a.id, lapTimeS: a.s, ...keptIn(a) }, { id: b.id, lapTimeS: b.s, ...keptIn(b) }) : {}) })), between(c))).sort((x, y) => worth(y) - worth(x) || x.trackName.localeCompare(y.trackName))
   },
   /** The last few hundred words, the oldest first. */
   duelTalk: async (c, id: unknown): Promise<DuelWord[]> => {
