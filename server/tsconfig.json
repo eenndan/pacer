@@ -4,5 +4,5 @@
     "strict": true, "noUncheckedIndexedAccess": true, "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true, "isolatedModules": true,
     "jsx": "react-jsx", "jsxImportSource": "preact"
   },
-  "include": ["src", "scripts/contract.ts"]
+  "include": ["src", "scripts/contract.ts", "scripts/cuts.ts"]
 }

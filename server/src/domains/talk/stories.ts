@@ -150,12 +150,12 @@ export const stories = {
   },
   highlights: async (c, handle: unknown): Promise<Highlight[]> => { const u = await personAt(c, idIn(handle)); return u ? shelves(c, u.id) : [] },
   putHighlight: async (c, draft: unknown): Promise<Highlight> => {
-    const me = need(c), d = obj(draft, 'id', 'title', 'storyIds'), title = text(d.title, 30, 'Give it a name.'), had = d.id === undefined ? null : idIn(d.id), id = had ?? newId('hl')
+    const me = need(c), d = obj(draft, 'key', 'id', 'title', 'storyIds'), key = keyIn(d.key), title = text(d.title, 30, 'Give it a name.'), had = d.id === undefined ? null : idIn(d.id), id = had ?? newId('hl', c, key), there = () => c.one(sql`SELECT 1 FROM highlights WHERE id = ${id} AND by_id = ${me.id}`)
     if (!Array.isArray(d.storyIds) || d.storyIds.length > KEPT) throw no(`A highlight holds ${KEPT} stories at most.`)
     const asked = [...new Set(d.storyIds.map(idIn))], mine = new Set((await c.all<{ id: string }>(sql`SELECT id FROM stories WHERE by_id = ${me.id} AND id IN ${list(asked)}`)).map((s) => s.id)), stories = JSON.stringify(asked.filter((s) => mine.has(s)))
     if (had) {
       if (!(await c.run(sql`UPDATE highlights SET title = ${title}, stories = ${stories} WHERE id = ${id} AND by_id = ${me.id}`))) throw lost('That highlight')
-    } else if (!(await c.run(sql`INSERT INTO highlights (id, by_id, title, stories, at) SELECT ${id}, ${me.id}, ${title}, ${stories}, ${c.now} WHERE (SELECT COUNT(*) FROM highlights WHERE by_id = ${me.id}) < ${SHELVES}`))) throw no(`You have ${SHELVES} highlights. Remove one first.`)
+    } else if (!(key && await there()) && !(await c.run(sql`INSERT INTO highlights (id, by_id, title, stories, at) SELECT ${id}, ${me.id}, ${title}, ${stories}, ${c.now} WHERE (SELECT COUNT(*) FROM highlights WHERE by_id = ${me.id}) < ${SHELVES} ON CONFLICT (id) DO NOTHING`)) && !(await there())) throw no(`You have ${SHELVES} highlights. Remove one first.`)
     tell(c, [me.id], { names: ['highlights'] })
     return (await shelves(c, me.id)).find((h) => h.id === id)!
   },

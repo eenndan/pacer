@@ -205,8 +205,11 @@ export const social = {
   },
   restoreComment: async (c, id) => {
     const me = need(c).id, of = text(id), line = lost('That comment')
-    const back = await c.all<Row>(sql`SELECT x.*, l.author_id AS lap_by, 0 AS liked FROM comments x JOIN laps l ON l.id = x.lap_id WHERE (x.id = ${of} OR (x.reply_to = ${of} AND x.gone_at IS NULL)) AND x.hidden_at IS NULL AND ${seesLap(c)} ORDER BY x.reply_to IS NOT NULL, x.created_at DESC LIMIT 60`)
+    const back = await c.all<Row & { gone_at: number | null }>(sql`SELECT x.*, l.author_id AS lap_by, 0 AS liked FROM comments x JOIN laps l ON l.id = x.lap_id WHERE (x.id = ${of} OR (x.reply_to = ${of} AND x.gone_at IS NULL)) AND x.hidden_at IS NULL AND ${seesLap(c)} ORDER BY x.reply_to IS NOT NULL, x.created_at DESC LIMIT 60`)
     const was = back.find((x) => x.id === of)
+    // Asked again, for the answer was lost: it is back already.
+    const isBack = (x: { gone_at: number | null } | null | undefined): boolean => !!x && x.gone_at === null && !!was && (was.author_id === me || was.lap_by === me)
+    if (isBack(was)) return commentAt(c, of)
     // Not deleted by the reader: nothing is told of it anew.
     if (!was || was.gone_with !== me) throw line
     const top = was.reply_to ? (await c.one<{ author_id: string }>(sql`SELECT author_id FROM comments WHERE id = ${was.reply_to}`))?.author_id ?? null : null
@@ -216,7 +219,7 @@ export const social = {
       // What it told, and its answers told, is told again as of then.
       ...back.flatMap((x) => tellOf(c, x, heard(x, x.id === of ? top : was.author_id, x.mentions ? JSON.parse(x.mentions) as Named[] : []), x.created_at)),
       sql`DELETE FROM news WHERE key IN (SELECT 'comment:' || x.id FROM comments x WHERE (x.id = ${of} OR x.reply_to = ${of}) AND EXISTS (SELECT 1 FROM comments o WHERE o.id = ${of} AND o.gone_at IS NOT NULL))`])
-    if (!n) throw line
+    if (!n) { if (isBack(await c.one<{ gone_at: number | null }>(sql`SELECT gone_at FROM comments WHERE id = ${of}`))) return commentAt(c, of); throw line }
     tell(c, [me, was.lap_by, was.author_id], { names: ['comments', 'activity'] })
     return commentAt(c, of)
   },
