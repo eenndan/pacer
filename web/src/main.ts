@@ -5,6 +5,7 @@ import type { ChapterFile, Session } from './contracts'
 import { mark, markInteractive } from './perf'
 import { hideAck, showAck } from './ack'
 import type { BootOptions } from './store/keep'
+import { LOST } from './demux/lost'
 import { afterExport, exporting } from './exporting'
 import demoUrl from './demo/demo.bin?url'
 
@@ -53,8 +54,8 @@ type Collected = { files: ChapterFile[] } & BootOptions
 // ---- collecting files ------------------------------------------------------------------
 
 /** WEB-151: a file that cannot be had (deleted, the card pulled out) goes on by its name, for the scan to say so and
- *  open the others: no bytes, and a date no file has (demux/mp4.ts refusalOf). */
-const lost = (name: string) => () => new File([], name, { lastModified: -1 })
+ *  open the others: no bytes, and a type no file has (demux/lost.ts). */
+const lost = (name: string) => () => new File([], name, { type: LOST })
 
 /** `dir`: the folder path the handle was found under ('' at the top of the pick or drop). */
 async function fromHandle(h: FileSystemHandle, out: ChapterFile[], dir = ''): Promise<void> {
