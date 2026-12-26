@@ -1,7 +1,8 @@
 // The first ten minutes of somebody who has never seen Pacer (SRV-79), by real clicks on a phone and in a wide window: node ../server/scripts/dev.mjs --port 8879 --state <folder>, then
 // PACER_SERVER=http://localhost:8879 PACER_PYTHON=<python with numpy> PACER_FFMPEG=<ffmpeg> node scripts/online/newcomer.mjs [folder for pictures]
 // Arrives, joins, adds a first video, sees what costs the most and who is quicker there, posts that lap with its film, follows them, asks, and is answered. It counts the presses of each
-// step, and holds what was taken away: a second "Add video", a passkey at the door, a sheet of three steps for a lap already named, figures that GPS cannot tell apart. Two minutes.
+// step, and holds what was taken away: a second "Add video", a passkey at the door, a sheet of three steps for a lap already named, figures that GPS cannot tell apart. And (SRV-82) that Compare opens on the gain that
+// was promised, that the lap is posted from there, and that what few need of a recording's page is behind "More tools", by keyboard too. Three minutes.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -35,10 +36,9 @@ async function person(name, phone) {
     shot: async (what) => { if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: `${shots}/${String(++n).padStart(2, '0')}-${what}-${phone ? 390 : 1440}.png` }) } } }
   return p
 }
-/** From the page of the recording: its best lap, with words. */
+/** The best lap, with words: from the page of its recording, or from Compare. */
 async function post(p, words, track) {
-  await p.press(p.main.getByRole('button', { name: 'Share', exact: true }))
-  await p.press(p.on(/^Post lap/, 'menuitem'))
+  if (track) { await p.press(p.main.getByRole('button', { name: 'Share', exact: true })); await p.press(p.on(/^Post lap/, 'menuitem')) } else await p.press(p.on(/^Post lap/))
   await p.page.getByRole('combobox', { name: 'Caption' }).fill(words)
   await p.shot('post')
   const said = await p.says(p.sheet)
@@ -69,6 +69,8 @@ try {
     const step = (s) => { if (at.startsWith(p.name)) took.push([at.slice(p.name.length + 1), p.clicks - had, (Date.now() - from) / 1000]); at = `${p.name} ${s}`; from = Date.now(); had = p.clicks }
     step('looks around')
     await page.getByRole('article').first().waitFor()
+    await page.locator('.st-row[aria-busy=false]').waitFor()
+    ok('no story of theirs is spoken of to somebody signed out', !(await page.getByText('Your story').count()))
     await press(page.getByRole('navigation').getByRole('link', { name: 'Compare', exact: true }))
     await on(/^Open a file/).waitFor()
     ok('Compare offers nothing that needs a lap one has not', !(await page.getByRole('button', { name: /^(My best before|Send my lap)/ }).count()))
@@ -97,9 +99,15 @@ try {
     step('compares with a quicker driver')
     await press(rival)
     await page.getByText(/behind quick/).first().waitFor()
+    const promised = /See quick\S* in (C\d+) (0\.\d\d) s quicker/.exec(said), told = page.locator('.cmp-delta[data-part]'), stands = () => page.evaluate(() => { const [, part] = /[?&]p=(c\d+)/.exec(location.hash) ?? []; return { part, still: [...document.querySelectorAll('.cmp-stage video')].every((v) => v.paused && v.readyState > 1) } })
+    const pair = new URL(page.url()).hash.split('?')[0]
+    await told.waitFor()
+    await page.waitForFunction(() => [...document.querySelectorAll('.cmp-stage video')].every((v) => v.readyState > 1))
+    const seen = (await told.innerText()).replace(/\s+/g, ' '), now = await stands()
+    ok(`Compare stands before the corner with the gain that was promised (${seen})`, !!promised && now.still && now.part === promised[1].toLowerCase() && seen.endsWith(`in ${promised[1]}`) && Math.abs(Number(/\+(\d\.\d+)/.exec(seen)?.[1]) - Number(promised[2])) < 0.006, `${promised?.[0]} | ${JSON.stringify(now)}`)
     await p.shot('compared')
+    ok('and says what the way back and the way on are', await page.getByRole('link', { name: 'Back to the recording' }).isVisible() && await on('Keep for next session').isVisible() && (phone || /Recording/.test(await page.getByRole('link', { name: 'Back to the recording' }).innerText())) && !/\bcard\b/i.test(await p.says(p.main)))
     step('posts the lap with its film')
-    await press(phone ? on('Back to the recording', 'link') : page.getByRole('navigation').getByRole('link', { name: 'Recording', exact: true }))
     const words = `First one ${me}`, sheet = await post(p, words)
     ok('the sheet begins with the words, for the lap was named', !/Lap 1 0:/.test(sheet) && /Who can see it Public/.test(sheet), sheet)
     ok('says what is sent, and leaves the rest folded', /the video of this lap/.test(sheet) && /More details/.test(sheet) && !/Conditions|Kart and weight|Count it on/.test(sheet), sheet)
@@ -117,6 +125,7 @@ try {
     for (let i = 0; i < 40 && !(await his.count()); i++) { await page.mouse.wheel(0, 500); await page.waitForTimeout(150) }   // the list holds only what is near
     await his.scrollIntoViewIfNeeded()
     await press(his.getByRole('button', { name: /^Follow/ }))
+    ok('that one follows is said, with the way back', await page.getByRole('status').filter({ hasText: 'You follow quick' }).getByRole('button', { name: 'Undo' }).waitFor({ timeout: 5000 }).then(() => true, () => false))
     await press(his.getByRole('button', { name: /comments?$/ }).or(his.getByRole('link', { name: /comments?$/ })).first())
     await page.getByLabel('Add a comment').fill(`How late into C1? ${me}`)
     await press(p.sheet.getByRole('button', { name: 'Send', exact: true }))
@@ -133,7 +142,32 @@ try {
     await p.shot('answered')
     step('')
     console.log(`     ${phone ? 390 : 1440}: ${p.clicks} presses in all; ${took.map(([s, c, t]) => `${s} ${c} (${t.toFixed(1)} s)`).join(', ')}`)
-    ok(`no more presses than it takes (${p.clicks})`, p.clicks <= (phone ? 18 : 17))
+    ok(`no more presses than it takes (${p.clicks})`, p.clicks <= (phone ? 17 : 16))
+    at = `${p.name} at another corner`
+    await page.evaluate((h) => { location.hash = h }, `${pair}?p=c5`)
+    await told.filter({ hasText: 'C5' }).waitFor()
+    ok('another corner opens just before it, with its own figure', await page.waitForFunction(() => { const [a] = document.querySelectorAll('.cmp-stage .now'); return /^0:(1[5-9]|2\d)\./.test(a?.textContent ?? '') }, null, { timeout: 10_000 }).then(() => true, () => false), await p.says(page.locator('.cmp-stage')))
+    at = `${p.name} looks for the rest of the tools`
+    await page.evaluate(() => { location.hash = '#/analyse' })
+    if (phone) await on('Laps', 'tab').click()
+    const more = on('More tools'), official = on('Check against official times'), rare = phone ? [official, on('Start')] : [official, on('Start'), on('One frame on'), on('Measure'), on('Grip', 'radio'), on('Add a mark here'), on(/^Find a command/)]
+    await more.waitFor()
+    await page.waitForTimeout(1500)   // the last of the page's parts are there
+    const shown = () => page.evaluate(() => [...document.querySelectorAll('main.session :is(a, button, input, select, [role=separator])')].filter((e) => e.getClientRects().length).length), few = await shown()
+    ok(`what few need is not in the way (${few} controls)`, !(await Promise.all(rare.map((x) => x.isVisible()))).includes(true) && (phone || few <= 45))
+    await p.shot('recording')
+    await more.focus(); await page.keyboard.press('Enter')
+    ok(`and all of it is there at one press of a key (${await shown()})`, await Promise.all(rare.map((x) => x.waitFor({ timeout: 5000 }))).then(() => true, () => false))
+    await p.shot('recording-tools')
+    await official.focus(); await page.keyboard.press('Enter')
+    ok('the check against official times too', await page.getByRole('textbox', { name: /Paste the lap times/ }).waitFor({ timeout: 10_000 }).then(() => true, () => false))
+    await page.keyboard.press('Escape')
+    await page.locator('dialog[open]').waitFor({ state: 'detached' })
+    await on('Fewer tools').click()
+    await official.waitFor({ state: 'hidden' })
+    await on('Coaching', 'tab').click()
+    const coach = await p.says(page.locator('.where-body'))
+    ok('what GPS cannot tell is said once', (coach.match(/GPS (cannot|to) tell/g) ?? []).length === 1, coach)
     await p.ctx.close()
   }
   at = 'nina comes back on another device'

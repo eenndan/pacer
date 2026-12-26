@@ -25,8 +25,12 @@ export interface Panels {
   max: Area | null
   /** The Compare picker, asked for by the button, ⌘K or another panel. */
   picker: boolean
+  /** What few need is in its place too (SRV-82). */
+  tools: boolean
 }
-let now: Panels = { tab: phone.matches ? 'track' : 'laps', open: { stats: 'session', corners: 'lapcorners' }, max: null, picker: false }
+const TOOLS = 'pacer.tools'
+const asked = (): boolean => { try { return localStorage.getItem(TOOLS) === '1' } catch { return false } }
+let now: Panels = { tab: phone.matches ? 'track' : 'laps', open: { stats: 'session', corners: 'lapcorners' }, max: null, picker: false, tools: asked() }
 const subs = new Set<() => void>()
 export const panels = (): Panels => now
 export function setPanels(patch: Partial<Panels>): void {
@@ -42,6 +46,11 @@ export function usePanels(): Panels {
     return () => void subs.delete(f)
   }, [])
   return v
+}
+
+export function showTools(tools: boolean): void {
+  setPanels({ tools })
+  try { localStorage.setItem(TOOLS, tools ? '1' : '0') } catch { /* until this page closes */ }
 }
 
 let rest: [number, number] | null = null

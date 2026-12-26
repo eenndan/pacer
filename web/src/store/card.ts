@@ -21,7 +21,7 @@ export interface Corner {
 }
 export interface Card { id: string; by: string; at: number; name: string; trackId?: string; corners: Corner[] }
 export const CARDS = 'session-cards', WORDS = 140
-export const FULL = 'Three is the most: take one off your card first'
+export const FULL = 'Three is the most: take one off your next session first'
 
 const cards = collection<Card>('session-cards'), DEMO = 'demo|', held = new Map<string, Card>()
 /** `by`: the reader. A track is known here by its name, as a recording knows it. */

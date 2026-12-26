@@ -390,9 +390,9 @@ export function openComposer(o: PostOf): boolean {
   ))
   return true
 }
-/** Of the open recording: the selected lap, or all of it. */
-export function openShareSheet(from: HTMLElement, whole = false): void {
+/** Of the open recording: the selected lap or lap `n`, or all of it. */
+export function openShareSheet(from: HTMLElement, whole = false, n?: number): void {
   const { session, view, files, selectedLapN, demo } = store.get()
   // Its chunk may come late: a button no longer in sight was pressed on a page that was left meanwhile (WEB-185).
-  if (session && from.getClientRects().length) openComposer({ session, files, lapN: selectedLapN, whole, named: true, demo: !!demo, shows: session.film ? 'film' : view || session.steadier !== undefined ? 'steady' : false })
+  if (session && from.getClientRects().length) openComposer({ session, files, lapN: n ?? selectedLapN, whole, named: true, demo: !!demo, shows: session.film ? 'film' : view || session.steadier !== undefined ? 'steady' : false })
 }
