@@ -79,6 +79,8 @@ A backup says whose it is. Somebody else's is asked about, a restore posts nothi
 
 ## With many people (SRV-17)
 
+SRV-70 went on from here with 20,000 people and 200,000 laps: [what it found, and what gives way next](research/many-drivers.md). What follows is as it was before that.
+
 Measured on one Mac, on 5,000 invented people, 50,000 laps, 510 tracks and 200,000 follows, likes and comments, as a driver who has been to sixty tracks: more than most. The answers are the same as before.
 
 | a question, rows read | before | after | | a page, requests / rows read | before | after |
