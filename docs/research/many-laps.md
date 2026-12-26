@@ -49,7 +49,13 @@ By 8 m in 15 s it is 1 of 2,730 by GPS alone and 0 of 2,677 with films. The two 
 | 8 m in 15 s, by GPS alone | 0 % | 1 % | 9 % |
 | with films | 1 % | 14 % | 21 % |
 
-How often the lap is named, of the level pairs that both have the loss. With films, of some 2,600 named not one was not quicker there, and 1 in 120 was so by less than half of what was said.
+How often the lap is named, of the level pairs that both have the loss. With films, of some 2,600 named not one was not quicker there, and 1 in 130 was so by less than half of what was said.
+
+**On recordings it was not chosen by.** The two figures of the last row, 0.75 and once, are the best of four pairs tried on the recordings of these tables, so the tables flatter it a little. On
+fresh ones (18 to a sky, other drives and other errors), with films: none named beside 10,451 pairs driven alike; none of some 2,700 named was not quicker there, 11 were by less than half; 0.3 s
+found in 60 %, 17 % and 14 % by the three skies. By GPS alone: none beside the 10,451 either, but **under 8 m in 15 s it says too much**. Beside laps as they are driven it named 9 in 2,522 pairs,
+all 9 by less than half of what was said and 2 not quicker at all; of 112 named beside laps with a loss, 25 were by less than half. So without films, under the poorest GPS, the seconds
+of that line are not to be relied on. It was left so: it is rare (1 pair in 280), and a limit tuned on these recordings would be proved by none.
 
 - **The film has the last word because it errs elsewhere.** The candidate was picked where GPS says most, so GPS cannot confirm it. The films were given the errors they were found to have on the real
   recording: 0.3 m (1 sigma) at 55 % of the places, 1 m at 39 %, 3 m at 6 %, and what they say of themselves there.
@@ -60,9 +66,9 @@ How often the lap is named, of the level pairs that both have the loss. With fil
 
 | Asked of all the laps | Laps driven alike | |
 |---|---|---|
-| "Your quickest quarter through C5 is 0.2 s quicker than these two", the spread less what GPS makes of it | 0 % at the usual sky; **2 to 50 %** once GPS errs two or three times as much | refused |
+| "Your quickest quarter through C5 is 0.2 s quicker than these two", the spread less what GPS makes of it | 0 % where GPS errs as modelled; **0 to 49 %** once it errs twice as much, **4 to 92 %** at three times | refused |
 | the same, with the GPS's share read off from the corner's neighbours, as an edge that is off gives to one what it takes from the other | the share came out as 0 at the median | refused |
-| the same, held against the recording's own steadiest corners | 40 % at twice the error of 5 m in 15 s | refused |
+| the same, held against the recording's own steadiest corners | 2 to 40 % at twice the error | refused |
 | "Your quick laps gain it in C5": the quickest third by lap time beside the rest, 3.5 sigma and 0.1 s | 0 of 180 recordings by 4 m in 30 s, **17 of 108** by 8 m in 15 s | refused: under a very poor sky the error of a corner and that of the lap's time go together. And of habits of 0.3 s in half the laps it found 0 of 30 |
 
 The first is the tempting one. A corner's spread is what the driver varies and what GPS errs, added up, and forty laps measure that sum better, not its parts. "You vary most in C5" may only say that GPS is
