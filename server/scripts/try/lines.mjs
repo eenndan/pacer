@@ -23,6 +23,13 @@ for (const [path, ...args] of [['social/telemetry', own.id], ['social/telemetry'
 }
 ok('with its g, and only laps that are there', eq((await me.ask('more/circle/telemetries', ids))[own.id].g, g) && Object.keys(answerIn(JSON.parse(await text('more/circle/telemetries', [ids], { [ASKS_LINES]: READS_WHOLE }))).value).length === 3)
 ok('nobody else has it in either form', !(await (await as()).ask('more/circle/telemetries', [own.id]))[own.id] && (await (await as()).fails('not-found', 'social/telemetry', own.id)))
+// The clocks of a board, which are the largest answer a lap's page asks for.
+{
+  let plain, old, short, same = false
+  for (let n = 0; n < 8 && !same; n++) { [plain, old, short] = await Promise.all([{}, { [ASKS_LINES]: '1' }, { [ASKS_LINES]: READS_WHOLE }].map((h) => text('social/lapClocks', [given.track.id, given.vehicleClass], h))); same = eq(answerIn(JSON.parse(short)), { ...JSON.parse(plain), whole: 'clocks' }) && old === plain }
+  ok(`the clocks of a board: the very numbers in ${Math.round((100 * short.length) / plain.length)} % of the room, and to a page from before as ever`, same && JSON.parse(plain).value.length > 0 && short.length < plain.length * 0.5)
+}
+ok('a clock that cannot be said so goes as it is', eq(answerIn(JSON.parse(wholeAnswer('[{"id":"x","t":[0,0.00012]},{"id":"y","t":"3 0abc"}]', 'clocks'))).value[0].t, [0, 0.00012]))
 const again = (t) => answerIn(JSON.parse(wholeAnswer(JSON.stringify(packedWhole(t)), 'one'))).value
 for (const [what, of] of [['g with more digits', { ...g, across: g.across.map((v) => v + 0.001234) }], ['g of two lengths', { ...g, along: g.along.slice(1) }], ['g of nothing', { across: [], along: [], source: 'gps' }], ['a line in the g', { ...g, line: '3 0abc' }], ['a g that is none', { ...g, along: 'x' }], ['no g', undefined], ['g of the wildest', { ...g, across: g.across.map((_, i) => (i % 2 ? 900 : -900)) }]]) {
   const t = JSON.parse(JSON.stringify({ ...given.trace, g: of }))

@@ -109,11 +109,14 @@ function unpackedWhole(v: { line?: unknown; t?: unknown; g?: Forces }): object {
   const [across, i] = columnIn(line, line.indexOf(' ') + 1, n, G_STEP), [along] = columnIn(line, i, n, G_STEP)
   return { ...out, g: { ...rest, across, along } }
 }
-/** `whole`: the value is one telemetry; 'each': by id. As text, `{"value":...}`. */
-export const wholeAnswer = (value: string, whole: 'one' | 'each'): string => `{"value":${value},"whole":"${whole}"}`
+/** A telemetry's clock by itself, in ms (`social/lapClocks`: three hundred of them, 2 MB as numbers, for one figure of a lap's page). Null: not exactly. */
+export const clockOf = (t: readonly number[]): string | null => columnOf(t, STEPS.t)
+/** `whole`: the value is one telemetry; 'each': by id; 'clocks': a list, and the `t` of each is such a clock. As text, `{"value":...}`. */
+export const wholeAnswer = (value: string, whole: 'one' | 'each' | 'clocks'): string => `{"value":${value},"whole":"${whole}"}`
 /** An answer as it came, all lines in it as they were. */
 export function answerIn<T extends { value?: unknown; whole?: unknown }>(a: T): T {
   const v = a.value as Record<string, object>
+  if (a.whole === 'clocks') { for (const x of a.value as { t: unknown }[]) if (typeof x.t === 'string') x.t = columnFrom(x.t, STEPS.t); return a }
   if (a.whole === 'one') a.value = unpackedWhole(v)
   else if (a.whole === 'each') for (const k in v) v[k] = unpackedWhole(v[k]!)
   return unpackedIn(a)
