@@ -44,12 +44,14 @@ export function askUnread(): void {
   }).catch(() => {}).finally(() => (asked = false)))
 }
 const LINE: Partial<Record<ActivityItem['kind'], string>> = { reply: 'replied to you', comment: 'commented on your lap', mention: 'mentioned you', beaten: 'took your record', follow: 'follows you now' }
-/** Something just happened: said once, at most every ten seconds, and not where it is to be seen already. */
+/** Not where it is to be seen already. */
+const news = (): boolean => !document.hidden && location.hash !== '#/activity' && !document.querySelector('.cm, dialog[open]')
+/** Something just happened: said once, at most every ten seconds. */
 async function speak(): Promise<void> {
-  if (document.hidden || Date.now() - told < 10_000 || location.hash === '#/activity' || document.querySelector('.cm, dialog[open]')) return
+  if (Date.now() - told < 10_000 || !news()) return
   const i = (await api.activity(null)).items.find((x) => LINE[x.kind] && !isLater(x.by?.id))
   if (!i || i.at <= told || Date.now() - i.at > 30_000) return
   told = Date.now()
   const { toast } = await import('../kit/toast')
-  toast(`${i.who.name} ${LINE[i.kind]}`, { action: { label: 'View', run: () => { location.hash = i.lap ? `#/lap/${encodeURIComponent(i.lap.id)}` : '#/activity' } } })
+  toast(`${i.who.name} ${LINE[i.kind]}`, { news, action: { label: 'View', run: () => { location.hash = i.lap ? `#/lap/${encodeURIComponent(i.lap.id)}` : '#/activity' } } })
 }
