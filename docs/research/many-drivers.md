@@ -7,8 +7,8 @@ at a time, so rows are what counts here; the times are of one shared Mac and mov
 **In short.** On 20,000 invented drivers, 200,000 laps and a million likes, comments, follows and
 reactions, the clean-up read 2.1 million rows every 15 minutes, a shared lap up to 2.3 million, a closed
 account 3.3 million, the record book 0.9 million. These are now 32,000, 3,500, 384,000 and 73,000. The
-answers are the same. SRV-75 then took the long lists in pages: no page a driver opens every day is sent more
-than 0.3 MB in one answer. What is left is at the end.
+answers are the same. SRV-75 then took the long lists in pages: where a page was sent 2 to 9 MB in one
+answer it is now at most half a one. What is left is at the end.
 
 ## How it was measured
 
