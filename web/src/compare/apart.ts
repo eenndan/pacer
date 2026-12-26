@@ -51,15 +51,19 @@ export function showLine(id: string, trace: object | undefined): void {
 const drawn = (l: One): Lap | undefined => { const t = (l.trace ?? (l.id === undefined ? undefined : shown.get(l.id))) as Partial<Lap> | undefined; return t?.x?.length && t.y?.length && t.t && t.speed ? t as Lap : undefined }
 /** Whether what their lines say of two laps can be said at once. */
 export const knownLines = (a: One, b: One): boolean => told(a, b) !== undefined || !!(drawn(a) && drawn(b))
-const told = (a: One, b: One): number | undefined => (a.id !== undefined && b.id !== undefined ? a.beside?.[b.id] ?? b.beside?.[a.id] ?? byIds.get(twoOf(a.id, b.id)) : undefined)
+/** A lap that nobody posted is called by its recording and number (storeLaps.ts), and the next recording that is opened has the same names: its line is what it is known by. */
+const own = (id: string | undefined): boolean => id === undefined || /^(open-|~|rec:)/.test(id)
+/** Of one recording, so of one receiver: what two lines show of two says nothing of them, and Compare has another rule. */
+const ofOne = (a: One, b: One): boolean => { const of = (id = ''): string => (id.startsWith('open-') ? 'open' : id.startsWith('rec:') ? id.split('.')[0]! : ''); return !!of(a.id) && of(a.id) === of(b.id) }
+const told = (a: One, b: One): number | undefined => (!own(a.id) && !own(b.id) ? a.beside?.[b.id!] ?? b.beside?.[a.id!] ?? byIds.get(twoOf(a.id!, b.id!)) : undefined)
 /** s: under it two laps are level by their lines, wherever they stand beside each other (SRV-97.1); 0: these say nothing, or are not at hand. Worked out once a pair, some 2 ms. */
 export function linesOf(a: One, b: One): number {
   const was = told(a, b)
   if (was !== undefined) return was
   const [p, q] = [drawn(a), drawn(b)]
-  if (!p || !q || p === q || (a.id !== undefined && a.id === b.id) || Math.abs((a.lapTimeS ?? p.t.at(-1)!) - (b.lapTimeS ?? q.t.at(-1)!)) >= FAR_S) return 0
+  if (!p || !q || p === q || (a.id !== undefined && a.id === b.id) || ofOne(a, b) || Math.abs((a.lapTimeS ?? p.t.at(-1)!) - (b.lapTimeS ?? q.t.at(-1)!)) >= FAR_S) return 0
   // In one order, as the server has them, so that both say one thing.
-  if (a.id !== undefined && b.id !== undefined) return keepLines(a.id, b.id, a.id < b.id ? linesS(p, q) : linesS(q, p))
+  if (!own(a.id) && !own(b.id)) return keepLines(a.id!, b.id!, a.id! < b.id! ? linesS(p, q) : linesS(q, p))
   const had = byLines.get(p)?.get(q) ?? byLines.get(q)?.get(p)
   if (had !== undefined) return had
   const s = linesS(p, q)

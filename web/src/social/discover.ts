@@ -61,20 +61,20 @@ export function exploreOf(w: { posts: readonly LapPost[]; comments: readonly Com
 export interface Apart { track: LapPost['track']; vehicleClass: SharedTrack['vehicleClass']; a: LapPost; b: LapPost; byS: number; level: boolean }
 /** Where they are nearest to each other: there is most to learn. In one class if there is one, else nothing is compared. */
 export function nearest(shared: readonly SharedTrack[]): Apart | null {
-  const all = shared.filter((t) => t.vehicleClass).map(({ track, vehicleClass, a, b }): Apart => {
-    const byS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000
-    return { track, vehicleClass, a, b, byS, level: isLevel(byS, lapLevel(a, b)) }
-  })
-  return all.sort((p, q) => Math.abs(p.byS) - Math.abs(q.byS) || p.track.name.localeCompare(q.track.name))[0] ?? null
+  const by = (t: SharedTrack): number => Math.round((t.a.lapTimeS - t.b.lapTimeS) * 1000) / 1000
+  const t = shared.filter((x) => x.vehicleClass).sort((p, q) => Math.abs(by(p)) - Math.abs(by(q)) || p.track.name.localeCompare(q.track.name))[0]
+  return t ? { ...t, byS: by(t), level: isLevel(by(t), lapLevel(t.a, t.b)) } : null
 }
 export interface Suggested { profile: UserProfile; why: string }
+/** Whoever is this near is told so, by how much. */
+export const NEAR_S = 2
 /** Everyone with a lap whom the reader does not follow, each with one reason that is a fact of the laps there are; the most telling first. */
 export function suggest(w: { posts: readonly LapPost[]; me: string | null; home: string | null; drivers: readonly UserProfile[]; now: number }): Suggested[] {
   const { posts, me } = w
   return w.drivers.filter((d) => !d.isMe && !d.following && !d.muted && !d.blocked && d.stats.laps).map((profile) => {
     const { user, stats, homeTrack } = profile, near = me ? nearest(sharedTracks(posts, me, user.id)) : null
     const late = posts.filter((p) => p.author.id === user.id && p.createdAt >= w.now - RECENT_MS).length
-    const [rank, why] = near && Math.abs(near.byS) < 2 ? [Math.abs(near.byS), near.level ? `Level with you at ${near.track.name}` : `${Math.abs(near.byS).toFixed(2)} s ${near.byS > 0 ? 'ahead of' : 'behind'} you at ${near.track.name}`]
+    const [rank, why] = near && Math.abs(near.byS) < NEAR_S ? [Math.abs(near.byS), near.level ? `Level with you at ${near.track.name}` : `${Math.abs(near.byS).toFixed(2)} s ${near.byS > 0 ? 'ahead of' : 'behind'} you at ${near.track.name}`]
       : stats.records ? [10 - stats.records, `Holds ${stats.records} ${stats.records === 1 ? 'record' : 'records'}`]
       : homeTrack && homeTrack.id === w.home ? [11, `Drives at ${homeTrack.name}, as you do`]
       : late ? [20 - Math.min(9, late), `${late} ${late === 1 ? 'lap' : 'laps'} in 30 days`]

@@ -104,7 +104,8 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
     FROM laps l LEFT JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class JOIN tracks t ON t.id = l.track_id JOIN lap_data d ON d.lap_id = l.id JOIN users u ON u.id = l.author_id ${new Sql(whole ? 'LEFT JOIN films f ON f.lap_id = l.id' : '', [])} WHERE l.id IN ${list(all)} AND ${seesLap(c)}`), goneFor(c)])
   await stoodAt(c, rows, gone, same)
   const people = await peopleOf(c, rows.map((r) => r.author_id)), named = await peopleOf(c, rows.flatMap((r) => (parse<Mention[]>(r.mentions) ?? []).map((m) => m.user.id)))
-  const honours = await lined((by) => new Map(rows.map((r) => [r.id, honourOf(r, by)])), between(c)), out = new Map<string, LapPost>()
+  // A long list of facts takes what is known already: whoever posted or opened such a lap has had it worked out.
+  const honours = await lined((by) => new Map(rows.map((r) => [r.id, honourOf(r, by)])), between(c, bare ? 0 : undefined)), out = new Map<string, LapPost>()
   for (const r of rows) {
     const mine = r.author_id === c.who && !r.kept_by, author = r.said_by ? filedOf(r.said_by) : people.get(r.author_id)
     if (!author) continue

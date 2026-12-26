@@ -5,13 +5,14 @@ import { type Between, type Two, lined, twoOf } from '../../web/src/boards/lined
 import type { Ctx } from './ctx'
 import { list, sql } from './sql'
 
-/** So many new ones at once: of a long leaderboard that nobody opened before the next look has the rest. */
-const MOST = 60
+/** So many new ones a question, however often it asks: of a long leaderboard that nobody opened before the next look has the rest. */
+const MOST = 60, spent = new WeakMap<Ctx, number>()
 /** `most`: for what is decided for good, all of them. */
 export const between = (c: Ctx, most = MOST) => async (all: readonly Two[]): Promise<Between> => {
   const ids = all.map(([{ id: a }, { id: b }]) => (a < b ? [a, b] : [b, a]) as [string, string]), key = JSON.stringify(ids)
   const known = new Map((await c.all<{ a_id: string; b_id: string; ms: number }>(sql`SELECT s.* FROM json_each(${key}) j CROSS JOIN laps_between s ON s.a_id = j.value ->> 0 AND s.b_id = j.value ->> 1`)).map((r) => [twoOf(r.a_id, r.b_id), r.ms / 1000]))
-  const todo = ids.filter(([a, b]) => !known.has(twoOf(a, b))).slice(0, most)
+  const todo = ids.filter(([a, b]) => !known.has(twoOf(a, b))).slice(0, Math.max(0, most - (spent.get(c) ?? 0)))
+  spent.set(c, (spent.get(c) ?? 0) + todo.length)
   if (todo.length) {
     const lines = new Map((await c.all<{ id: string; trace: string }>(sql`SELECT lap_id AS id, trace FROM lap_data WHERE lap_id IN ${list(new Set(todo.flat()))}`)).map((r) => [r.id, JSON.parse(r.trace) as LapTrace])), made: [string, string, number][] = []
     for (const [a, b] of todo) { const [p, q] = [lines.get(a), lines.get(b)]; if (p && q) { const s = linesS(p, q); known.set(twoOf(a, b), s); made.push([a, b, Math.round(1000 * s)]) } }

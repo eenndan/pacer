@@ -98,6 +98,14 @@ for (const f of quiet) holds(f in LET, `${f} holds two lap times against each ot
 for (const f of Object.keys(LET)) holds(two.includes(f), `${f} is let off in level_check.ts, but holds no two lap times against each other any more`)
 // A gap is coloured by its sign unless it is told under what it is level.
 for (const f of files) for (const [tag] of readFileSync(src + f, 'utf8').matchAll(/<DeltaPill\b[^\n]*?\/>/g)) if (TWO.test(tag)) holds(/\blevel=/.test(tag), `${f}: a gap of two laps without \`level\`: ${tag.slice(0, 90)}`)
+// And whatever says so in words says close by when they are level: a claim may rest on a figure that came from elsewhere (`byS`, `leader`).
+const CLAIM = /\bleads\b(?! to)|\bs (quicker|slower|ahead|behind)\b|ahead of you|\bis quicker\b|Won by/, OR = /level|\beven\b|less than GPS/i
+/** Said of something else: file, and words of the line. */
+const SAID: [string, string][] = [['social/Goals.tsx', 'Reached on'], ['recap/words.ts', 'than on lap'], ['stories/StoryScene.tsx', 'of the votes'],
+  ['pages/PuzzlePage.tsx', 'a.totalMs'], ['recap/picture.ts', 'quicker there'], ['social/Challenges.tsx', 'won.length > 1'], ['social/Challenges.tsx', '<Board rows'], ['social/Goals.tsx', 'none to look for'], ['social/Goals.tsx', 'than that already'], ['social/Versus.tsx', 'd.won[0]'], ['social/localApi.ts', 'is quicker already']]
+const words = files.filter((f) => !/^(analysis|app|compare|video|export)\//.test(f)).flatMap((f) => { const l = readFileSync(src + f, 'utf8').split('\n'); return l.flatMap((x, i) => (!/^\s*(\/?\*|\/\/)/.test(x) && CLAIM.test(x.replace(/\/\/ .*|\/\*.*?\*\/|(who|which lap) is quicker/gi, '')) && !OR.test(l.slice(Math.max(0, i - 4), i + 1).join('\n')) ? [[f, x.trim()] as const] : [])) })
+for (const [f, x] of words) holds(SAID.some(([g, w]) => g === f && x.includes(w)), `${f} says who is quicker, and nothing close by of when they are level: ${x.slice(0, 160)}`)
+for (const [g, w] of SAID) holds(words.some(([f, x]) => f === g && x.includes(w)), `${g} ("${w}") is let off in level_check.ts and says no such thing any more`)
 console.log(`level: ${two.length} files hold two lap times against each other, ${two.length - quiet.length} of them ask how level they are, ${quiet.length} say of nobody that they are quicker`)
 console.log(failed ? `level: ${failed} of ${held} failed` : `level: ${held} hold`)
 process.exit(failed ? 1 : 0)
