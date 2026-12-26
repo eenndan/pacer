@@ -22,6 +22,7 @@ export const COMMUNITY = {
 /** What the pages had no question for: accounts, the reader's circle, records on every device, files, staff. */
 export const MORE = {
   account: { state: 'reads', sendCode: 'writes', enterCode: 'writes', passkeyOptions: 'writes', addPasskey: 'writes', passkeyChallenge: 'writes', enterPasskey: 'writes', passkeys: 'reads', removePasskey: 'writes', sessions: 'reads', endSession: 'writes', takeOut: 'reads', close: 'writes' },
+  boards: { front: 'reads', pinned: 'reads', pages: 'reads', close: 'reads', top: 'reads', mine: 'reads' },
   circle: { reader: 'reads', lapsOf: 'reads', lapsAt: 'reads', badges: 'reads', telemetries: 'reads', bests: 'reads', ownBests: 'reads' },
   clubs: { faces: 'reads', days: 'reads', planDay: 'writes', notes: 'reads', pinNote: 'writes', drop: 'writes', corner: 'reads', chooseCorner: 'writes', cover: 'reads', setCover: 'writes' },
   films: { keep: 'writes' },

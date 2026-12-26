@@ -39,4 +39,7 @@ await right('and it adds up, after a block too')
 await host.ask('social/removeAll')
 await Promise.all(people.slice(0, 19).map((p, i) => p.ask('more/account/close', `counted_${run}${i}`)))
 await right('and once all of them are gone')
+// Who leaves is looked for in every column that names them: without an index that begins with it that is the whole table (migrations/0073_by_whom.sql). Two are let be: all laps once, and codes of ten minutes.
+const bare = (await db(`SELECT m.name || '.' || f."from" FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND f."table" = 'users' AND NOT EXISTS (SELECT 1 FROM pragma_index_list(m.name) i JOIN pragma_index_info(i.name) k WHERE i.partial = 0 AND k.seqno = 0 AND k.name = f."from") AND NOT EXISTS (SELECT 1 FROM pragma_table_info(m.name) c WHERE c.pk = 1 AND c.name = f."from") ORDER BY 1`)).flat()
+ok(`every column that names a driver is found by an index (${bare.join(', ')} aside)`, bare.join() === 'codes.user_id,laps.kept_by')
 done()

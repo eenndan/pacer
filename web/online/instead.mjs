@@ -66,6 +66,20 @@ export const WORDS = [
   ['social/ChallengeList.tsx', "import { useArt } from '../boards/lines'", "import { useArt } from '../boards/lines'\nimport { facesOf } from '../../online/gather'"],
   // Somebody who has been to many tracks: the eight they were on last, not a leaderboard each.
   ['compare/CompareStart.tsx', 'const mine = flat(await Promise.all(pages.map(async (t): Promise<Pair | null> => {', 'const last8 = new Set((await Promise.all(pages.map((t) => api.myLaps(t.track.id, { limit: 1 }).catch(() => [])))).flat().sort((a, b) => b.createdAt - a.createdAt).slice(0, 8).map((p) => p.track.id))\n  const mine = flat(await Promise.all(pages.filter((t) => last8.has(t.track.id)).map(async (t): Promise<Pair | null> => {'],
+  // Nor every track, every record and whole leaderboards for it (SRV-70).
+  ['compare/CompareStart.tsx', "import { soon } from '../kit/soon'", "import { soon } from '../kit/soon'\nimport { beenAt, closest, topTwo } from '../../online/gather'"],
+  ['compare/CompareStart.tsx', 'me ? api.trackPages() : Promise.resolve([]), api.recordBook()', 'me ? beenAt().then((all) => all.map((track) => ({ track }))) : Promise.resolve([]), closest()'],
+  ['compare/CompareStart.tsx', 'const tight = book.flatMap((t) => t.classes.flatMap((c) => (c.marginS !== null && c.marginS >= 0.15 ? [{ id: t.track.id, c }] : []))).sort((a, b) => a.c.marginS! - b.c.marginS!).slice(0, 7)', 'const tight = book.map((c) => ({ id: c.track, c }))'],
+  ['compare/CompareStart.tsx', 'const [a, b] = await api.leaderboard(id', 'const [a, b] = await topTwo(id'],
+  ['compare/CompareStart.tsx', 'const board = await api.leaderboard(t.track.id', 'const board = await topTwo(t.track.id'],
+  ['social/Aside.tsx', "import { Pitch } from './Pitch'", "import { Pitch } from './Pitch'\nimport { front, pinned } from '../../online/gather'"],
+  ['social/Aside.tsx', 'api.rivals()', 'pinned()'],
+  ['social/Aside.tsx', 'api.records()', 'front()'],
+  // Of many tracks they come without the lines of their records: a card asks for its own as it comes near.
+  ['boards/TracksTab.tsx', "import { pageArt } from './lines'", "import { lapArt, pageArt } from './lines'\nimport { useNear } from '../../online/near'"],
+  ['boards/TracksTab.tsx', 'const { track, record, laps, drivers } = props.p, { best } = props', "const { track, record: had, laps, drivers } = props.p, { best } = props, [box, near] = useNear(had && !lapArt(had) ? had.id : ''), record = near ?? had"],
+  ['boards/TracksTab.tsx', '<li class="trk" data-theme="dark">', '<li ref={box} class="trk" data-theme="dark">'],
+  ['boards/TracksTab.tsx', 'lap={record} line={pageArt(props.p)}', 'lap={lapArt(record) ? record : null} line={lapArt(record) ?? pageArt(props.p)}'],
   // The laps of the records come with their cards, as those come near.
   ['boards/RecordsTab.tsx', "import { useArt } from './lines'", "import { useArt } from './lines'\nimport { ownBests } from '../../online/gather'\nimport { useNear } from '../../online/near'"],
   ['boards/RecordsTab.tsx', 'for (const t of book) for (const p of (await api.myLaps(t.track.id, { ranked: true })).reverse()) mine.set(`${t.track.id} ${p.vehicleClass}`, p.id)', 'for (const p of await ownBests()) mine.set(`${p.track} ${p.vehicleClass}`, p.id)'],
