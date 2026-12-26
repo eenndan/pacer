@@ -1,5 +1,5 @@
 // Clubs and challenges (SRV-7): the cases of web/scripts/contract/suite.ts for them, on laps laid straight into this machine's store, where a clock can be turned.
-import { BASE, as, done, ok, cron } from '../client.mjs'
+import { BASE, as, done, ok, cron, sampleDrive } from '../client.mjs'
 const at = `${BASE}/cdn-cgi/local/explorer/api`, HOUR = 36e5, DAY = 864e5, run = Date.now().toString(36).slice(-6)
 const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${(await (await fetch(`${at}/d1/database`)).json()).result[0].uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${a.errors[0].message}: ${sql}`); return a.result[0].results.rows }
 const same = (what, a, b) => { const is = JSON.stringify(a) === JSON.stringify(b); ok(what, is); if (!is) console.log('     is ', JSON.stringify(a), '\n     not', JSON.stringify(b)) }
@@ -98,7 +98,7 @@ await cron()
 same('its end, to everybody in it', [await of(b), await of(d)], [['ending', 'ended'], ['ended']])
 
 // ---- passed, by laps that are shared as the page does it
-const some = (await nobody.ask('social/feed')).items.find((p) => !p.trace.logger), T = some.lapTimeS + 1
+const some = await sampleDrive(), T = some.lapTimeS + 1
 const paced = (l, s) => { const k = s / l.t.at(-1), speed = l.speed.map((v) => v / k); return { ...l, t: l.t.map((t, i) => (i === l.t.length - 1 ? s : Math.round(t * k * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) } }
 const shared = (p, at) => { const s = Math.round(at * 1000) / 1000; return p.ask('social/share', { track: { name: `Groups ${run}` }, lapTimeS: s, trace: paced(some.trace, s), vehicleClass: 'Rental', conditions: 'Dry', caption: '', visibility: 'public' }) }
 const ring = (await shared(d, T - 5)).track.id, v = await make(a, { title: 'Passing', trackId: ring, conditions: undefined, vehicleClass: 'Rental' })

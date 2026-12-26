@@ -3,7 +3,7 @@ import { as, done, ok } from '../client.mjs'
 
 const run = Date.now().toString(36), M = 'community/messages/', T = 'community/stories/', K = 'more/kept/', h = ['ann', 'bob', 'cat', 'dan', 'eve'].map((x) => `vc_${x}_${run}`), [ann, bob, cat, dan, eve] = await Promise.all(h.map((x) => as(x))), nobody = await as()
 const feed = [], look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }
-for (let at = null, n = 0; n < 12; n++) { const p = await nobody.ask('social/feed', at); feed.push(...p.items); if (!(at = p.next)) break }
+for (let at = null, n = 0; n < 60; n++) { const p = await nobody.ask('social/feed', at); feed.push(...p.items); if (!(at = p.next)) break }
 const [a, b] = feed.flatMap((x) => feed.filter((y) => x.track.id === y.track.id && x.id !== y.id).map((y) => [x, y]))[0], sound = new Uint8Array(5000)
 sound.set([0x1a, 0x45, 0xdf, 0xa3])
 const spoken = async (who) => ({ text: 'Listen', attach: { kind: 'compare', a: a.id, b: b.id }, talk: { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Secret words', sound: 'audio/webm' }, sound: await who.put(sound) })

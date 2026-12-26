@@ -1,5 +1,5 @@
 // Messages, places, stories, duels (SRV-9).
-import { as, done, ok, sampleLap } from '../client.mjs'
+import { as, done, ok, sampleLap, samplePair } from '../client.mjs'
 const run = Date.now().toString(36), nobody = await as(), C = 'community/', F = 'more/requests/fresh'
 const names = ['ann', 'bob', 'cat', 'dan', 'eve'], [ann, bob, cat, dan, eve] = await Promise.all(names.map((n) => as(`talk${run}_${n}`.slice(0, 20))))
 const h = names.map((n) => `talk${run}_${n}`.slice(0, 20)), feed = await Promise.all([48, 49].map(sampleLap)), lap = feed[0], id = async (x) => (await x.ask('social/me')).id
@@ -114,10 +114,7 @@ ok('five open at most, also at once', many.filter((x) => x.value).length === 4 &
 const mine = many.find((x) => x.value).value
 await ann.ask(`${C}duels/dropDuel`, mine.id)
 ok('taken back', await ann.fails('not-found', `${C}duels/duel`, mine.id))
-// Two of the sample's own (not laps of another part's checks, which have no real drive in them), who have laps on one track in one class.
-// Asked for by number: in the feed of a store that was checked often they are far down.
-const all = (await Promise.all(Array.from({ length: 60 }, (_, i) => sampleLap(i + 1).catch(() => null)))).filter((l) => l?.track)
-const pair = all.flatMap((a) => all.flatMap((b) => (a.author.id !== b.author.id && a.track.id === b.track.id && a.vehicleClass === b.vehicleClass ? [[a, b]] : [])))[0]
+const pair = await samplePair(1)      // study.mjs has the first two
 const [x, y] = await Promise.all(pair.map((p) => as(p.author.handle))), lbs = await x.ask(`${C}duels/grounds`, pair[1].author.handle)
 ok('grounds: the shared first', lbs[0].mineS !== null && lbs[0].theirsS !== null)
 const asked2 = await x.raw(`${C}duels/askDuel`, { handle: pair[1].author.handle, trackId: pair[0].track.id, vehicleClass: pair[0].vehicleClass, format: 'corners', days: 3 })

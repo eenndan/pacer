@@ -1,12 +1,12 @@
 // Who sees what (SRV-12): a lap of every kind against every question that is read, for five readers. What a reader may not see is in no answer: neither its id nor its
 // caption, whatever is asked, by id or in a list. New on every run, and staff is made in this machine's own store.
-import { BASE, as, done, ok } from '../client.mjs'
+import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api`, uuid = (await (await fetch(`${at}/d1/database`)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(a.errors[0].message); return a.result[0].results.rows }
 const name = (x) => `rts_${x}_${run}`, [author, other, follower, blocked, banned, boss] = await Promise.all(['author', 'other', 'fan', 'shut', 'banned', 'boss'].map((x) => as(name(x)))), stranger = await as()
 await db(`UPDATE users SET staff = 1 WHERE handle = '${name('boss')}'`)
-const given = (await stranger.ask('social/feed')).items.find((p) => !p.trace.logger), seg = (kind, b) => [0xff, kind, (b.length + 2) >> 8, (b.length + 2) & 255, ...b]
+const given = await sampleDrive(), seg = (kind, b) => [0xff, kind, (b.length + 2) >> 8, (b.length + 2) & 255, ...b]
 const jpeg = new Uint8Array([0xff, 0xd8, ...seg(0xdb, Array(65).fill(0)), ...seg(0xc0, [8, 1, 104, 2, 128, 1, 1, 0x11, 0]), ...seg(0xda, [1, 1, 0, 0, 63, 0]), ...Array(300).fill(5), 0xff, 0xd9])
 const place = `Rights ${run}`
 const share = (who, caption, visibility, k, more = {}) => { const s = Math.round((given.lapTimeS + k) * 1e3) / 1e3, f = s / given.trace.t.at(-1), speed = given.trace.speed.map((v) => v / f)

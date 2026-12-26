@@ -1,10 +1,10 @@
 // What is left of somebody who has closed their account (SRV-12): in no table, whichever migration made it, and in no file. New tables are looked through as they come.
-import { BASE, as, done, ok } from '../client.mjs'
+import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api`, uuid = (await (await fetch(`${at}/d1/database`)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql}: ${a.errors[0].message}`); return a.result[0].results.rows }
 const h = `gn_me_${run}`, WORD = `words${run}`, mail = `${h}@example.test`, [me, bob, cat] = await Promise.all([h, `gn_bob_${run}`, `gn_cat_${run}`].map((x) => as(x))), id = (await me.ask('social/me')).id
-const given = (await bob.ask('social/feed')).items.find((p) => !p.trace.logger), seg = (kind, b) => [0xff, kind, (b.length + 2) >> 8, (b.length + 2) & 255, ...b], jpeg = new Uint8Array([0xff, 0xd8, ...seg(0xdb, Array(65).fill(0)), ...seg(0xc0, [8, 1, 104, 2, 128, 1, 1, 0x11, 0]), ...seg(0xda, [1, 1, 0, 0, 63, 0]), ...Array(300).fill(5), 0xff, 0xd9])
+const given = await sampleDrive(), seg = (kind, b) => [0xff, kind, (b.length + 2) >> 8, (b.length + 2) & 255, ...b], jpeg = new Uint8Array([0xff, 0xd8, ...seg(0xdb, Array(65).fill(0)), ...seg(0xc0, [8, 1, 104, 2, 128, 1, 1, 0x11, 0]), ...seg(0xda, [1, 1, 0, 0, 63, 0]), ...Array(300).fill(5), 0xff, 0xd9])
 const share = (who, caption, more = {}) => who.ask('social/share', { key: crypto.randomUUID(), track: { name: `Gone ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption, visibility: 'public', ...more })
 await me.ask('social/updateMe', { handle: h, name: WORD, bio: WORD })
 const of = await me.ask('more/account/sendCode', mail, 'email')

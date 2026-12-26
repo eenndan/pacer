@@ -250,14 +250,17 @@ const WALKS = {
     expect(!(await card.count()), 'waved away, it is back')
     // Its text comes late on a slow machine: the card grew over the next one, which went from under the finger at a press (SRV-77).
     step('a card that grows takes the next ones along')
-    const hole = await page.evaluate(async () => {
-      const all = () => [...document.querySelectorAll('.soc-slot')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top)), at = all().findIndex((e) => e.getBoundingClientRect().bottom > 100), id = all()[at].dataset.id
-      const gap = () => { const l = all(), i = l.findIndex((e) => e.dataset.id === id); return l[i + 1].getBoundingClientRect().top - l[i].getBoundingClientRect().bottom }, was = gap()
-      all()[at].querySelector('article').append(Object.assign(document.createElement('p'), { style: 'height: 42px; margin: 0; flex: none' }))
-      for (let i = 0; i < 50; i++) { await new Promise((ok) => setTimeout(ok, 60)); if (Math.abs(gap() - was) < 1 && i > 5) break }
-      return gap() - was
+    // All stand alike under one another, before and after: not as they stood at one moment, which can be one a card has just grown in.
+    const apart = await page.evaluate(async () => {
+      const all = () => [...document.querySelectorAll('.soc-slot')].map((e) => ({ e, r: e.getBoundingClientRect() })).sort((a, b) => a.r.top - b.r.top)
+      const gaps = () => all().map(({ r }, i, l) => (i ? Math.round(10 * (r.top - l[i - 1].r.bottom)) / 10 : null)).slice(1), alike = (g) => g.length > 1 && Math.max(...g) - Math.min(...g) < 1
+      const rest = async () => { let g, n = 0; for (let i = 0; i < 60 && n < 4; i++) { await new Promise((ok) => setTimeout(ok, 60)); n = alike(g = gaps()) ? n + 1 : 0 } return g }
+      const before = await rest(), slot = all().find(({ r }) => r.bottom > 100).e, more = Object.assign(document.createElement('p'), { style: 'height: 42px; margin: 0; flex: none' }), was = slot.getBoundingClientRect().height
+      slot.querySelector('article').append(more)
+      const grew = slot.getBoundingClientRect().height - was, after = await rest()
+      return { ok: alike(before) && alike(after) && Math.abs(before[0] - after[0]) < 1 && grew > 41, before, after, grew }
     })
-    expect(Math.abs(hole) < 1, `the next card stands ${hole} px off its place`)
+    expect(apart.ok, `the cards do not stand alike: ${JSON.stringify(apart)}`)
     step('a video, from the bar')
     await page.evaluate(() => scrollTo(0, 0))
     await page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()

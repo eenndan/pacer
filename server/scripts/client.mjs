@@ -17,13 +17,27 @@ export async function as(handle) {
   // Everybody signed out here has one address, and its questions a minute are counted (src/index.ts): told so, the next minute is waited for, once.
   const raw = async (path, ...args) => { const a = await once(path, ...args); if (a.error?.code !== 'unavailable' || !a.error.message.startsWith('That was a lot at once')) return a; await new Promise((r) => setTimeout(r, 6e4 - (Date.now() % 6e4) + 500)); return once(path, ...args) }
   const ask = async (path, ...args) => { const a = await raw(path, ...args); if (a.error) throw Object.assign(new Error(`${path}: ${a.error.code}: ${a.error.message}`), { code: a.error.code }); return a.value }
-  const me = { ask, raw, once, go, cookie: () => cookie, fails: async (code, path, ...args) => (await raw(path, ...args)).error?.code === code,
+  const me = { ask, raw, once, go, cookie: () => cookie, fails: async (code, path, ...args) => { const is = (await raw(path, ...args)).error; if (is?.code !== code) console.log(`     ${path} was to be ${code}: ${is ? `${is.code}, ${is.message}` : 'answered'}`); return is?.code === code },
     put: async (bytes) => { const a = await (await go('/api/blob', { method: 'PUT', body: bytes })).json(); if (a.error) throw new Error(a.error.message); return { $blob: a.value.key } } }
   if (handle) await ask('more/account/local', handle)
   return me
 }
 /** A lap of the sample's (scripts/seed.ts), for what is said and counted on one: the newest in the feed is another part's, who may take it away meanwhile. */
 export const sampleLap = async (n) => (await as()).ask('social/post', `s${n}`)
+/** A lap of the sample's with a drive in it that another can be shared from. The newest in the feed is not that: while all parts run it may be one another part laid into the
+ *  store by itself, with a time that is not its drive's, on a track of its own, whose tables then have a lap nobody there knows of (SRV-77). */
+export const sampleDrive = async () => { for (let n = 1; ; n++) { const l = await sampleLap(n); if (!l.trace.logger) return l } }
+/** Two of the sample's laps, the slower first, by two drivers at one track in one class. Who asks for another `n` has other drivers: one part's block one another for a while, and
+ *  to a part with the same two that looked like a fault (SRV-77). Asked for by number: in the feed of a store that was checked often they are far down. */
+export async function samplePair(n = 0) {
+  const all = (await Promise.all(Array.from({ length: 60 }, (_, i) => sampleLap(i + 1).catch(() => null)))).filter((l) => l?.track), used = new Set()
+  for (const a of all) {
+    const b = !used.has(a.author.id) && all.find((x) => x.track.id === a.track.id && x.vehicleClass === a.vehicleClass && x.author.id !== a.author.id && !used.has(x.author.id) && x.lapTimeS < a.lapTimeS)
+    if (b && n-- === 0) return [a, b]
+    if (b) used.add(a.author.id).add(b.author.id)
+  }
+  throw new Error('The sample has no such two laps.')
+}
 /** What somebody shut out, or who refused the texts, may still ask. */
 const NARROW = new Set(['takeOut', 'close', 'sendCode', 'enterCode', 'enterPasskey', 'passkeyChallenge', 'accept', 'refuse', 'local', 'outbox', 'state'].map((m) => `more/account/${m}`).concat('social/signOut'))
 /** Every other question there is (src/methods.ts), asked with `arg` by `who` and by somebody signed out: `odd` are those answered differently. */

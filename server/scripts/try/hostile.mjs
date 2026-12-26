@@ -1,6 +1,6 @@
 // What no page would send (SRV-12): every question with arguments of the wrong kind, and requests that are none. Never an answer of 500: a refusal is a line.
 import { request } from 'node:http'
-import { BASE, as, done, ok, sampleLap } from '../client.mjs'
+import { BASE, as, done, ok, sampleLap, sampleDrive } from '../client.mjs'
 
 const run = Date.now().toString(36), at = new URL(BASE), me = await as(`hostile_${run}`), nobody = await as()
 const src = (await import('node:fs')).readFileSync(new URL('../../src/methods.ts', import.meta.url), 'utf8').replace(/ as const/g, '').replace(/export const (\w+)/g, 'out.$1'), out = {}
@@ -43,7 +43,7 @@ ok('a file is its sender’s alone', (await nobody.go(`/media/${f.$blob}`)).stat
 ok('a file that is none leaves nothing', await me.put(new Uint8Array(50)).then(() => false, () => true))
 // ---- two at once: what there is room for once is there once
 const many8 = (f) => Promise.all(Array.from({ length: 8 }, (_, i) => f(i))), good = (all) => all.filter((r) => !r.error).length, uuid = () => crypto.randomUUID(), pair = await Promise.all([0, 1].map((i) => as(`hst${i}_${run}`)))
-const whole = (await nobody.ask('social/feed')).items.find((x) => !x.trace.logger), key = uuid(), draft = { key, track: { id: whole.track.id }, lapTimeS: whole.lapTimeS, trace: whole.trace, vehicleClass: whole.vehicleClass, conditions: 'Dry', caption: '', visibility: 'private' }
+const whole = await sampleDrive(), key = uuid(), draft = { key, track: { id: whole.track.id }, lapTimeS: whole.lapTimeS, trace: whole.trace, vehicleClass: whole.vehicleClass, conditions: 'Dry', caption: '', visibility: 'private' }
 const shared = await many8(() => me.raw('social/share', draft))
 ok('one key, eight at once: one lap', new Set(shared.flatMap((r) => r.value?.id ?? [])).size === 1 && (await me.ask('social/userLaps', `hostile_${run}`, null, 100)).items.length === 1)
 const named = await Promise.all([...pair, me].map((p) => p.raw('social/updateMe', { handle: `one_${run}`, name: 'One' })))

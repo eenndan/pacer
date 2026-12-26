@@ -1,9 +1,8 @@
 // Comparisons, collections, reviews, the puzzle (SRV-8), by the sample's drivers, whose laps are there from the start. What needs `social/block` and
 // `social/setVisibility` is tried once somebody answers those.
-import { as, done, ok } from '../client.mjs'
-const run = Date.now().toString(36), nobody = await as(), eve = await as('study_eve'), all = []
-for (let at = null, n = 0; n < 12; n++) { const p = await nobody.ask('social/feed', at); all.push(...p.items); if (!(at = p.next)) break }
-const pair = all.flatMap((a) => all.filter((b) => a.track.id === b.track.id && a.vehicleClass === b.vehicleClass && a.author.id !== b.author.id && a.lapTimeS > b.lapTimeS).map((b) => [a, b]))[0], [a, b] = pair, far = all.find((p) => p.track.id !== a.track.id)
+import { as, done, ok, sampleLap, samplePair } from '../client.mjs'
+const run = Date.now().toString(36), nobody = await as(), eve = await as('study_eve')
+const pair = await samplePair(), [a, b] = pair, far = (await Promise.all(Array.from({ length: 12 }, (_, i) => sampleLap(i + 1)))).find((p) => p.track.id !== a.track.id)
 const amy = await as(a.author.handle), bob = await as(b.author.handle), has = async (m) => (await nobody.raw(m)).error?.message !== 'There is no such question.'
 const S = (n) => `community/analyses/${n}`, R = (n) => `community/reviews/${n}`, C = (n) => `community/collections/${n}`, P = (n) => `community/puzzle/${n}`
 
@@ -72,6 +71,8 @@ const fresh = await as(`study_${run}`), [p, o] = await Promise.all([fresh.ask(P(
 ok('one for everybody', p.id === o.id && JSON.stringify(p.a) === JSON.stringify(o.a))
 const half = Math.ceil(p.a.t.length * 0.55), g = (l) => l.t.at(-1) - l.t[half]
 ok('no hint: no names, no answer, and the clocks do not say it', !p.answer && !p.guesses && !JSON.stringify({ ...p, a: 0, b: 0 }).match(/author|handle|lapTime/) && Math.abs(g(p.a) - g(p.b)) < 0.001)
+const week = await Promise.all((await nobody.ask(P('puzzleDays'))).map(({ day }) => nobody.raw(P('puzzle'), day)))
+ok('each of the last days has one', week.every((x) => !x.error))
 ok('refused', await nobody.fails('signed-out', P('guess'), p.id, { quicker: 'a' }) && await fresh.fails('invalid', P('guess'), p.id, { quicker: 'c' }) && await fresh.fails('invalid', P('guess'), p.id, { quicker: 'a', corner: 99 }) && await fresh.fails('not-found', P('puzzle'), p.day + 1) && await fresh.fails('not-found', P('guess'), 'x', { quicker: 'a' }))
 const corner = p.corners[0].n, told = await Promise.all(['a', 'b'].map((quicker) => fresh.ask(P('guess'), p.id, { quicker, corner })))
 ok('the first guess stands, and is told', told[0].mine.quicker === told[1].mine.quicker && told[0].answer.laps[0].author.handle && told[0].guesses.of >= 1 && told[0].guesses.byCorner[corner] >= 1)
