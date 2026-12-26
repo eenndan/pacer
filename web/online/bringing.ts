@@ -105,5 +105,5 @@ export async function offer(): Promise<void> {
   const n = (await waiting()).length
   if (!n || who() !== id) return
   mark(OFFERED, [...said, id])
-  toast(n > 1 ? `${n} laps are in this browser from before` : 'A lap is in this browser from before', { ms: 15_000, action: { label: n > 1 ? `Bring your ${n} laps` : 'Bring your lap', run: openBring } })
+  toast(n > 1 ? `${n} laps are in this browser from before` : 'A lap is in this browser from before', { news: () => who() === id && !now?.on, ms: 15_000, action: { label: n > 1 ? `Bring your ${n} laps` : 'Bring your lap', run: openBring } })
 }
