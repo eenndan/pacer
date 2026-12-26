@@ -10,9 +10,9 @@ CREATE INDEX finds_named ON finds(kind, text, id) WHERE whole = 1;
 CREATE INDEX laps_apart_at ON laps(track_id, visibility, author_id) WHERE (visibility <> 'public' OR kept_by IS NOT NULL OR demo <> 0 OR hidden_at IS NOT NULL);
 DROP INDEX laps_kept;
 CREATE INDEX laps_kept ON laps(kept_by, track_id) WHERE kept_by IS NOT NULL;
--- How many records each driver holds in the book as it is kept (`held`, its boards that are worked out), moved by one as those come and go. Explore counted all 13,600 boards for its six drivers.
+-- How many records each driver holds in the book as it is kept (`held`, its boards that are worked out), moved by one as those come and go. Explore counted all 13,600 boards for its six drivers. Once a day the clean-up counts them all anew
+-- (src/domains/feeds/holders.ts).
 CREATE TABLE holders (author_id TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID;
-INSERT INTO holders SELECT author_id, COUNT(*) FROM held WHERE steps IS NOT NULL GROUP BY author_id;
 CREATE INDEX holders_most ON holders(n DESC, author_id);
 CREATE TRIGGER holders_in AFTER INSERT ON held WHEN new.steps IS NOT NULL BEGIN INSERT INTO holders VALUES (new.author_id, 1) ON CONFLICT DO UPDATE SET n = n + 1; END;
 CREATE TRIGGER holders_out AFTER DELETE ON held WHEN old.steps IS NOT NULL BEGIN
@@ -24,3 +24,6 @@ CREATE TRIGGER holders_turned AFTER UPDATE OF steps, author_id ON held WHEN (new
   UPDATE holders SET n = n - 1 WHERE author_id = old.author_id AND old.steps IS NOT NULL;
   DELETE FROM holders WHERE author_id = old.author_id AND n = 0;
 END;
+-- What is there already, after the triggers and not before them, so that it is right whether or not this file is run in one piece: what comes and goes meanwhile they count, and this takes the place of what they had. Before it they
+-- have less than there is and never more, for nobody has less than none: so no row stays of somebody who holds nothing.
+INSERT INTO holders SELECT author_id, COUNT(*) FROM held WHERE steps IS NOT NULL GROUP BY author_id ON CONFLICT DO UPDATE SET n = excluded.n;

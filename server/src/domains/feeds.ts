@@ -1,6 +1,7 @@
 // Lists of laps and finding: Home, search, Explore, the shelf, likes.
 import { CONDITIONS, VEHICLE_CLASSES, type FeedPage, type FeedQuery, type LapPost, type UserLapsQuery } from '../../../web/src/social/contracts'
 import { explore } from './feeds/explore'
+import { recount } from './feeds/holders'
 import { later } from './feeds/lately'
 import { offs, paces } from './feeds/pace'
 import type { SocialPart } from './table'
@@ -146,4 +147,4 @@ export const social = {
 } satisfies SocialPart
 
 /** What falls due with time (cron.ts). */
-export const due: ((c: Ctx) => Promise<unknown>)[] = [fold, later]
+export const due: ((c: Ctx) => Promise<unknown>)[] = [fold, later, recount]
