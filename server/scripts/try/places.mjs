@@ -1,8 +1,8 @@
 // A long leaderboard a page at a time, and the places around a lap (SRV-75, `more/boards/{board,near}`) against `social/leaderboard`: 104 drivers on a track of their own.
-import { as, done, ok } from '../client.mjs'
+import { as, done, ok, sampleLap } from '../client.mjs'
 const run = Date.now().toString(36).slice(-6), N = 104, nobody = await as(), all = []
 for (let i = 0; i < N; i += 8) all.push(...await Promise.all(Array.from({ length: Math.min(8, N - i) }, (_, k) => as(`places_${i + k}x${run}`))))
-const given = (await nobody.ask('social/feed')).items.find((p) => !p.trace.logger), laps = [], { trace } = given
+const given = await sampleLap(1), laps = [], { trace } = given
 const share = (p, n, i, track, more) => p.ask('social/share', { key: `places-${n}-${run}`, track, lapTimeS: Math.round((trace.t.at(-1) + i * 0.01) * 1000) / 1000, trace: { ...trace, t: trace.t.map((t, k, l) => (k === l.length - 1 ? Math.round((t + i * 0.01) * 1000) / 1000 : t)) }, vehicleClass: i % 2 ? 'Rental' : 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
 laps.push(await share(all[0], 0, 0, { name: `Places ${run}` }))
 const track = laps[0].track.id

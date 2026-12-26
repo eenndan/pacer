@@ -1,8 +1,8 @@
 // The comments of a lap where there are very many (SRV-75, community/places/{threadAt,gistAt}): walked to the end, in every order, they are `commentsAt`, each thread whole and none twice;
 // and what a comment is worth in "Top" is kept through likes, answers, reactions, and their going.
-import { as, done, ok } from '../client.mjs'
+import { as, done, ok, sampleLap } from '../client.mjs'
 const run = Date.now().toString(36).slice(-6), [a, b, d] = await Promise.all(['a', 'b', 'd'].map((x) => as(`threads_${x}${run}`))), nobody = await as()
-const given = (await a.ask('social/feed')).items.find((p) => !p.trace.logger), key = (n) => `threads-${n}-${run}`
+const given = await sampleLap(1), key = (n) => `threads-${n}-${run}`
 const share = (n) => a.ask('social/share', { key: key(n), track: { id: given.track.id }, lapTimeS: Math.round(given.trace.t.at(-1) * 1000) / 1000, trace: given.trace, vehicleClass: given.vehicleClass, conditions: 'Dry', caption: '', visibility: 'public' })
 const refused = async (f) => { try { await f(); return null } catch (e) { return e.code ?? String(e) } }
 const post = await share('lap'), at = (await share('few')).id, L = post.trace.lengthM, made = []
