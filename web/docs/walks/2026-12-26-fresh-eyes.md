@@ -62,3 +62,43 @@ Order: how many met it times what it cost them. "Whose": the stream whose files 
 
 ## Words not understood
 Handle, PB, S1, C1, Level, Gain, Telemetry day, Corner of the week, Debrief, vs ideal, Late braker, Clean, How it went, Count it on, Make it a day, Setup not said, Vertical clip, 1 month.
+
+# The second round (the same day, after #1595 and #1600)
+
+Six new agents, the same words, the same made-up world made anew. The page was SRV-101's branch at b025b488 with `web/main` in it.
+
+| | done, half, failed: first | second | presses: first | second | halts: first | second |
+|---|---|---|---|---|---|---|
+| T | 5, 0, 0 | 5, 0, 0 | 51 | 50 | 19 | 20 |
+| F | 3, 2, 0 | 3, 2, 0 | 53 | 49 | 21 | 20 |
+| O | 2, 2, 1 | 4, 0, 1 | 83 | 72 | 28 | 23 |
+| C | 5, 0, 0 | 5, 0, 0 | 94 | 80 | 30 | 28 |
+| L | 5, 0, 0 | 4, 1, 0 | 30 | 28 | 16 | 17 |
+| G | 4, 1, 0 | 3, 2, 0 | 100 | 88 | 30 | 35 |
+| **all** | **24, 5, 1** | **24, 5, 1** | **411** | **367** | **144** | **143** |
+
+What that says, and what it does not:
+- **A tenth fewer presses, no fewer halts.** Whoever is no longer stopped by one thing sees the next. Two that were "done" were judged harder the second time on pages that had not changed there: L's "who may write to me", and G's name of 51 letters.
+- **What was mended went**: a picture of another's lap (failed after 15 presses, now 7), a group and its answer (half after 21, now done after 16), four laps in a collection (44, now 31), a comment in a slit of one line, a story that called another's lap one's own, "nobody is here" to a club of 30, the hole in Send. None of these was met again.
+- **What is dearest is where it was**: nothing says Post when a film is in (T F G), a club cannot be told anything (O), who drove cannot be said (F).
+- The organiser and the coach had to be sent anew: the tool they walk with fell over and had signed them out. Those first tries are not counted. A single walk each is a small number: a few presses more or less are chance.
+
+## Found in the second round, and mended after it
+| What | Who | Now |
+|---|---|---|
+| A story showed a film's first picture and never the film, for everybody, always: the list says that there is a film and not where | T | it plays |
+| Four laps in a collection, one by one | C | found by driver or track inside the collection, and ticked |
+| Chosen names pushed the list down, so the next press took the last one out; a group is full at 8 without a word | O | the row is there from the start and says "Up to 7 drivers"; then "7 at most" |
+| That a field ends was learned at its last letter | G | "30 letters left" before that |
+| Fourteen strangers' laps around the one's own under "Add to your story", and no way there from Create | T G | one's own first; in Create |
+| A comparison sent with a corner said "Spread over the lap" | C | the corner |
+| A ready question, pressed, moved "Drivers" from under the hand | C | nothing moves |
+| "Followers" and "Delete" said nothing | F | said |
+| One lap in a collection filled a wide window | G | a tile |
+| Who is in the comparison was far down in Send to | O | first |
+
+## Left
+1. **Post after a film** (SRV-100), **telling a club** (SRV-97), **the head of a page sent by a friend** (SRV-96), the figures of Compare that speak of "level" in three ways (SRV-95, 97), one track drawn three ways round (SRV-96).
+2. **Who drove**: a father's film makes him the driver, holder of a record too. It needs a field on the server and a word on whose record it is: the owner's to decide.
+3. **A group's name, and adding somebody**: a column on the server; this stream had no migration.
+4. A long German word is broken without a hyphen: the browser has the rules of the page's language alone, which is English.

@@ -23,24 +23,28 @@ export default {
     await on('button', 'New collection').click()
     await page.getByRole('textbox', { name: 'Name' }).fill('Hairpins to learn from')
     await on('button', 'Create').click()
-    await on('button', 'Add saved laps').click()
-    const rows = on('dialog', 'Your saved laps').locator('button[aria-pressed]')
+    await page.getByRole('main').getByRole('button', { name: 'Add laps' }).last().click()
+    const rows = on('dialog', 'Add laps').locator('button[aria-pressed]')
     await rows.nth(1).waitFor()
     for (const i of [0, 1]) await rows.nth(i).click()
     expect((await rows.evaluateAll((l) => l.filter((e) => e.getAttribute('aria-pressed') === 'true').length)) === 2, 'not two chosen')
+    // And one nobody saved, by its driver.
+    await on('dialog', 'Add laps').getByRole('searchbox', { name: 'Find a lap' }).fill('mika')
+    const found = on('dialog', 'Add laps').getByRole('button', { name: /Mika Marrow/ }).first()
+    await found.click()
     await page.keyboard.press('Escape')
-    await page.getByText(/^2 laps/).waitFor()
+    await page.getByText(/^3 laps/).waitFor()
     step('sent, it is a collection')
     // Nobody but its owner sees it as it was made: sent so, it was nothing to whoever got it.
     await on('button', 'Send').click()
     await on('button', 'Let others see it').click()
     await on('radio', 'Public').click()
     await on('dialog', 'Edit collection').getByRole('button', { name: 'Save' }).click()
-    await page.getByText(/^2 laps · Public/).waitFor()
+    await page.getByText(/^3 laps · Public/).waitFor()
     await on('button', 'Send').click()
     const sheet = on('dialog', 'Send')
     await sheet.getByText('Hairpins to learn from').waitFor()
-    await sheet.getByText('Collection · 2 laps').waitFor()
+    await sheet.getByText('Collection · 3 laps').waitFor()
   } },
   // A name typed left everybody in the list, so whoever was meant was far below; and an address of a page here was words (SRV-101).
   'found-by-name-and-written-to': { as: PHONE, walk: async ({ page, go, on, step }) => {

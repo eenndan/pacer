@@ -45,7 +45,8 @@ function Body({ what, close }: { what?: Attach; close: () => void }) {
   }, [])
   const two = picked.length === 2, poll = two && look === 'poll'
   // After the first lap: those of the same track, which it can be held against, its own class first.
-  const shown = all?.filter((p) => !picked[0] || p.track.id === picked[0].track.id).sort((a, b) => (picked[0] ? +(b.vehicleClass === picked[0].vehicleClass) - +(a.vehicleClass === picked[0].vehicleClass) : 0)) ?? []
+  // At first one's own alone, where there are any (SRV-101): fourteen strangers' laps stood around the one. Another's goes there from its Send.
+  const own = all?.some((p) => p.mine), shown = all?.filter((p) => (picked[0] ? p.track.id === picked[0].track.id : !own || p.mine)).sort((a, b) => (picked[0] ? +(b.vehicleClass === picked[0].vehicleClass) - +(a.vehicleClass === picked[0].vehicleClass) : 0)) ?? []
   const press = (p: LapPost) => pick(picked.includes(p) ? picked.filter((x) => x !== p) : [...picked.slice(0, 1), p])
   const share = async () => {
     const [a, b] = picked, lap = (p: LapPost): Attach => ({ kind: 'lap', postId: p.id })
@@ -66,7 +67,7 @@ function Body({ what, close }: { what?: Attach; close: () => void }) {
       {what || picked.length ? (
         <div class="st-end">
           {two ? <Segmented label="Show the two as" value={look} onChange={setLook} options={[{ value: 'compare', label: 'Comparison' }, { value: 'poll', label: 'Poll' }]} /> : null}
-          <input class="st-input" value={words} maxLength={poll ? 80 : 140} onInput={(e) => say(e.currentTarget.value)} placeholder={poll ? 'Who is quicker here?' : 'Say something'} aria-label={poll ? 'Your question' : 'Your words'} />
+          <textarea class="st-input" rows={2} value={words} maxLength={poll ? 80 : 140} onInput={(e) => say(e.currentTarget.value.replace(/\s*\n\s*/g, ' '))} placeholder={poll ? 'Who is quicker here?' : 'Say something'} aria-label={poll ? 'Your question' : 'Your words'} />
           <button type="button" class="k-btn primary big" disabled={busy} onClick={() => void share()}><Icon name="plus-circle" size={20} />Add to story</button>
         </div>
       ) : null}

@@ -86,7 +86,7 @@ export default function CollectionPage({ args }: PageProps) {
             )
           })}
         </Grid>
-      ) : <Empty icon="bookmark-simple" title="No laps in it yet" action={c.mine ? { label: 'Add saved laps', onClick: () => openCollectionLaps(c) } : undefined} />}
+      ) : <Empty icon="bookmark-simple" title="No laps in it yet" action={c.mine ? { label: 'Add laps', onClick: () => openCollectionLaps(c) } : undefined} />}
       {picked ? (
         <div class="cln-bar">{picked.length < 2 ? <span class="k-btn big wide" aria-disabled="true">Pick {2 - picked.length} more</span>
           : <a class="k-btn primary big wide" href={to.compare(...picked)}>Compare {picked.length} laps</a>}</div>

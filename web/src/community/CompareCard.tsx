@@ -97,10 +97,12 @@ export function CompareCard(props: CompareCardProps) {
   // A collection is not its first two laps (SRV-101): those stood there, compared, and its name nowhere.
   if (of.ref.kind === 'collection') return <div class={`cc ${look} set ${props.class ?? ''}`}><div class="cc-media"><Shot post={a} ratio="16:9" /></div><a class="cc-open" href={href} onClick={open}><b>{of.title}</b><span class="k-meta">{of.laps.length < 6 ? `Collection · ${of.laps.length} ${of.laps.length === 1 ? 'lap' : 'laps'}` : 'Collection' /* a message brings six of them at most (server, talk/attach.ts) */}</span></a></div>
   const delta = b ? <DeltaPill s={a.lapTimeS - b.lapTimeS} size={look === 'row' ? 's' : 'm'} bare={look === 'row'} level={a.author.id === b.author.id ? ownLevel(a, b) || undefined : lapLevel(a, b)} title={`${a.author.name} to ${b.author.name}`} /> : null
-  const key = f && !f.level ? keyCorner(f) : null
+  // Sent with a place it says that place: "Spread over the lap" stood under a corner that was meant.
+  const at = of.ref.kind === 'compare' ? of.ref.at?.atM : undefined, meant = at === undefined ? undefined : f?.compared.rows.find((r) => at >= r.enter * a.trace.lengthM - 5 && at <= r.exit * a.trace.lengthM + 5)
+  const key = meant ? `C${meant.n}` : f && !f.level ? keyCorner(f) : null
   return (
     <div ref={box} class={`cc ${look} ${b ? '' : 'one'} ${props.class ?? ''}`}>
-      <div class="cc-media">
+      <div class="cc-media" onClick={b ? undefined : () => box.current!.querySelector<HTMLElement>('.cc-open')!.click()}>
         {b ? <PairMap small={look === 'row'} f={f} a={a} playing={playing} onEnd={() => play(false)} /> : <><Shot post={a} ratio="16:9" />{look === 'tile' ? <LapTime s={a.lapTimeS} size="l" class="cc-time" /> : null}</>}
         {b ? <button type="button" class="k-icon-btn on-media cc-play" disabled={!f} aria-label={playing ? 'Stop' : 'Play both laps on the map'} onClick={() => play(!playing)}><Icon name={playing ? 'pause' : 'play'} fill size={20} /></button> : null}
         {b && look === 'tile' ? <span class="cc-delta">{delta}</span> : null}
