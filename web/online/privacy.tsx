@@ -40,9 +40,10 @@ function Account() {
       <details class="st-fold"><summary><Icon name="users" size={22} /><span>Signed in on</span><em class="tnum">{on.length === 1 ? 'This device' : `${on.length} devices`}</em><Icon name="caret-right" size={18} class="st-go" /></summary>
         <div class="st-in st-hidden"><ul class="soc-people">{on.map((d) => <li key={d.id}><p><b>{d.device}</b><br /><span class="note" title={when(d.madeAt)}>{d.here ? 'This one' : `Last here ${said(d.usedAt)}`}</span></p>
           {d.here ? null : button('Sign out', `Sign out ${d.device}`, 'out', async () => { await endSession(d.id); return 'Signed out there' })}</li>)}</ul>
-          {on.length > 2 ? button('Sign out everywhere else', 'Sign out everywhere else', 'out', async () => { await endSession('others'); return 'Signed out everywhere else' }) : null}</div></details>
+          {on.length > 1 || s.others ? <p class="note">That also forgets browsers you signed out of: a mail tells you when one signs in again.</p> : null}
+          {on.length > 1 || s.others ? button('Sign out everywhere else', 'Sign out everywhere else', 'out', async () => { await endSession('others'); return 'Signed out everywhere else' }) : null}</div></details>
       {s.staff ? <a class="st-line" href="#/staff"><Icon name="eye" size={22} /><span><b>Reports</b><small>For staff</small></span><Icon name="caret-right" size={18} class="st-go" /></a> : null}
-      <Line icon="download-simple" title="Take everything out" line="All you did here, with your laps' telemetry, in one JSON file">{button(busy === 'take' ? 'Getting it…' : 'Save', 'Take everything out', 'take', () => save(s.me!.handle))}</Line>
+      <Line icon="download-simple" title="Take everything out" line="All you did here, with your laps' telemetry, in one JSON file">{button(busy === 'take' ? 'Getting it…' : 'Save', 'Take everything out', 'take', async () => ((await prove()) ? save(s.me!.handle) : null))}</Line>
       <Line icon="trash" title="Close the account" line="Deletes it and everything you shared, for good">{button('Close…', 'Close the account', 'close', async () => { if (await prove()) await openSheet({ title: 'Close the account' }, (shut) => <Close me={s.me!} shut={shut} />); return null }, true)}</Line>
     </Group>
   )
