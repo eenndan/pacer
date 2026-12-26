@@ -112,7 +112,9 @@ async function up(x: Send, signal: AbortSignal): Promise<void> {
     try {
       signal.throwIfAborted()
       // The answer to the last try may be all that was lost.
-      if (n && (await ask<LapPost>('social/post', [x.id])).media?.state === 'ready') break
+      // Of a film that was put away the lap says 'ready' as well, by the small one that is left: then it is this one only by its bytes.
+      const there = n ? (await ask<LapPost>('social/post', [x.id])).media : undefined
+      if (there?.state === 'ready' && (x.still || there.video?.bytes === x.figures?.bytes)) break
       if (x.poster) {
         await media(x.id, x.still ? { state: 'still', poster: x.poster } : { state: 'preparing', poster: x.poster })
         await put((x = { ...x, poster: undefined }))
