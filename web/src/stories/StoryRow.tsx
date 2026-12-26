@@ -13,14 +13,14 @@ const NOBODY = { name: 'You', avatarSeed: 210 }
 export const openAdd = () => void import('./AddStory').then((m) => m.openAddStory())
 
 export default function StoryRow() {
-  const { data } = useLive(rings, [], STORIES), [me, set] = useState<User | null>(null)
+  const { data } = useLive(rings, [], STORIES), [me, set] = useState<User | null | undefined>(undefined)   // null: signed out, with nothing of one's own to show or add (SRV-82)
   useEffect(() => { void reader().then((r) => set(r.me), () => {}) }, [])
   const own = data?.find((r) => r.mine), rest = data?.filter((r) => r !== own)
   return (
     <ul class="st-row" aria-label="Hot laps" aria-busy={!data}>
-      <li>{own ? (
+      {me === null ? null : <li>{own ? (
         <a href={to.stories(own.author.handle)} aria-label="Your story"><Avatar user={own.author} size={60} ring="seen" /><span>Your story</span></a>
-      ) : <button type="button" onClick={openAdd} aria-label="Add to your story" aria-haspopup="dialog"><span class="st-own"><Avatar user={me ?? NOBODY} size={60} plus /></span><span>Your story</span></button>}</li>
+      ) : <button type="button" onClick={openAdd} aria-label="Add to your story" aria-haspopup="dialog"><span class="st-own"><Avatar user={me ?? NOBODY} size={60} plus /></span><span>Your story</span></button>}</li>}
       {rest ? rest.map((r) => (
         <li key={r.author.id}><a href={to.stories(r.author.handle)} aria-label={`${r.author.name}, ${r.unseen ? `${r.unseen} new` : `${plural(r.count, 'story', 'stories')}, seen`}`}>
           <Avatar user={r.author} size={60} ring={r.unseen ? (r.record ? 'record' : 'new') : 'seen'} /><span>{r.author.name}</span>

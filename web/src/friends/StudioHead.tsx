@@ -2,7 +2,6 @@
 // lap, and the one thing that comes next: the reader's own video, an answer, a better answer, or what to tell them.
 import { useEffect } from 'preact/hooks'
 import { lapTime } from '../app/format'
-import { store as app } from '../app/store'
 import { useLive } from '../community/use'
 import { isLevel, lapLevel } from '../compare/level'
 import type { Slot, Studio } from '../compare/store'
@@ -42,7 +41,7 @@ export default function StudioHead({ st }: { st: Studio }) {
   return talked ? <ReviewHead st={st} got={talked.got} /> : <FriendHead st={st} />
 }
 function FriendHead({ st }: { st: Studio }) {
-  const slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), open = app.get().session
+  const slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus)
   const got = useLive(() => headOf(slots, focus), [slots.map((x) => x.key).join(' '), focus], FRIENDS).data, key = got?.f.lap.id, own = slots.find((x) => x.post.mine), wanted = key && !own && !got!.best ? key : null
   // A video dropped here is for this lap, as one that is chosen is.
   useEffect(() => {
@@ -84,7 +83,6 @@ function FriendHead({ st }: { st: Studio }) {
       </div>
       <div class="fh-do">
         {k?.analysis ? <a class="k-btn" href={to.analysis(`file-${f.lap.id}`)}><Icon name={k.analysis.talk ? 'microphone' : 'chart-line'} size={20} />{name}'s {k.analysis.talk ? 'talk' : 'notes'}</a> : null}
-        {own?.key.startsWith('open-') && open ? <a class="k-btn" href="#/analyse"><Icon name="gauge" size={20} />My analysis</a> : null}
         <TalkLink st={st} />
         {next}
       </div>

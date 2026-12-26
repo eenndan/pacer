@@ -47,7 +47,7 @@ export function Focus({ session: s, of, top, told: said }: { session: Session; o
   if (!v.length && (r.refusal || said?.size)) return null
   return (
     <section class="focus" aria-label="Focus corners">
-      <h3>Focus corners{v.length ? <a href={to.card(s.track.name ?? '')}>Card for next time</a> : <span> Pick up to {MAX_ITEMS} to work on</span>}</h3>
+      <h3>Focus corners{v.length ? <a href={to.card(s.track.name ?? '')}>Next session</a> : <span> Pick up to {MAX_ITEMS} to work on</span>}</h3>
       {v.length ? <ul>{v.map((o) => <Tile key={o.item.enter} s={s} o={o} kept={r.kept} />)}</ul> : null}
       {why.map((t) => <p key={t}>{t}</p>)}
       {dry || offer ? (

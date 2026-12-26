@@ -8,6 +8,8 @@ const [BASE, dir, shots] = process.argv.slice(2)
 if (!shots) { console.error('usage: node scripts/film-laps.mjs <address> <recordings> <folder for pictures>'); process.exit(2) }
 let bad = 0
 const btnOf = (page, n) => page.getByRole('button', { name: n, exact: true })
+/** What few need is behind this (SRV-82), and stays there for this browser once it is pressed. */
+const more = (page) => page.getByRole('button', { name: 'More tools', exact: true }).filter({ visible: true }).click({ timeout: 5000 }).catch(() => {})
 const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] }), errors = []
 
@@ -26,6 +28,7 @@ for (const [kind, phone] of (process.env.ONLY?.split(',').filter((k) => k !== 'b
     if (again) await laps.waitFor()
     await first.waitFor({ timeout: again ? 4000 : 60_000 }).then(() => first.click(), () => {})      // a recording's first page comes once
     if (phone) await laps.click()
+    if (!again) await more(page)
   }
   const btn = (n) => page.getByRole('button', { name: n, exact: true }), shot = async (n) => { await page.locator('.steadier').last().scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({ path: `${shots}/${name}-${n}.png` }) }
   /** What is kept with the recording. */
@@ -148,6 +151,7 @@ if (existsSync(`${dir}/beside/log.vbo`)) { // SRV-56: a film beside another logg
     const frame = Math.round(truth * 30000 / 1001) * 1001 / 30000
     await sheet.getByRole('slider').fill(String(frame))
     await sheet.getByRole('button', { name: 'This is the moment' }).click()
+    await more(page)
     await btnOf(page, 'Start').click()
     const before = (await kept())[0].film.at
     await page.locator('.mark.by-film').first().waitFor({ timeout: 300_000 })
@@ -167,6 +171,7 @@ if (existsSync(`${dir}/beside/log.vbo`)) { // SRV-56: a film beside another logg
   await page.goto(`${BASE}/#/analyse`)
   await page.locator('input[type=file]').first().setInputFiles(files)
   await page.getByRole('button', { name: 'Open analysis' }).click()
+  await more(page)
   await page.getByText('This browser can’t read this film’s video').waitFor()
   ok('no decoder: it says so and offers nothing', !(await page.getByRole('button', { name: 'Start', exact: true }).count()))
 }
