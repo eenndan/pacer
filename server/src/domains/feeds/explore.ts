@@ -54,11 +54,15 @@ export async function explore(c: Ctx): Promise<Explore> {
   const kept = sql`steps IS NOT NULL AND author_id NOT IN ${away(c)}`, holds = new Map<string, number>()
   const [top, counts, others, at] = await Promise.all([
     c.all<Held>(sql`SELECT lap_id AS id, author_id, at AS created_at FROM held WHERE ${kept} ORDER BY at DESC, lap_id DESC LIMIT ${SHORT}`),
-    c.all<{ author_id: string; n: number }>(sql`SELECT author_id, COUNT(*) AS n FROM held INDEXED BY held_by WHERE ${kept} GROUP BY author_id`),
+    // Of who holds how many (migrations/0088_order.sql) those who may be among `drivers`: as many as the sixth of whom the reader does not follow yet, or all where there are fewer.
+    c.all<{ author_id: string; n: number }>(sql`SELECT author_id, n FROM holders WHERE n >= COALESCE((SELECT n FROM holders WHERE author_id <> ${c.who} AND author_id NOT IN (SELECT to_id FROM ties WHERE kind IN ('follow', 'mute') AND by_id = ${c.who}) AND author_id NOT IN ${away(c)} ORDER BY n DESC LIMIT 1 OFFSET ${SHORT - 1}), 0) AND author_id NOT IN ${away(c)}`),
     c.all<Held>(sql`SELECT x.* FROM (SELECT holds AS id, holder AS author_id, at AS created_at FROM (${classes(c, undefined, undefined, sql`SELECT track_id, vehicle_class FROM held WHERE steps IS NULL UNION ALL SELECT track_id, vehicle_class FROM held WHERE steps IS NOT NULL AND author_id IN ${away(c)}`)}) WHERE holds IS NOT NULL) x`),
     lately(c),
   ])
   for (const r of counts) holds.set(r.author_id, r.n)
+  // Whoever has one more besides may have been just under those.
+  const more = new Set(others.flatMap((r) => (holds.has(r.author_id) ? [] : r.author_id)))
+  if (more.size) for (const r of await c.all<{ author_id: string; n: number }>(sql`SELECT author_id, n FROM holders WHERE author_id IN ${list(more)}`)) holds.set(r.author_id, r.n)
   for (const r of others) holds.set(r.author_id, (holds.get(r.author_id) ?? 0) + 1)
   const [a, b, d, e, f] = await Promise.all([records(c, [...top, ...others]), near(c), studied(c), tracksOf(c, at), drivers(c, holds)])
   return { records: a, near: b, studied: d, tracks: e, drivers: f }

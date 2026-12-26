@@ -29,6 +29,9 @@ async function right(all) {
     const is = await kept(t), has = await book(t)
     for (const v of CLS) { const k = is[v]; if (k ? !same({ steps: k.steps, second: k.second, level: k.level }, has[v]) || k.top !== k.steps.at(-1) : (all || k === undefined) && has[v]) { console.log('    ', t, v, JSON.stringify(k), JSON.stringify(has[v])); return false } }
   }
+  // Who holds how many (SRV-99, migrations/0088_order.sql): Explore has it from there.
+  const wrong = await db('SELECT author_id, SUM(n) FROM (SELECT author_id, COUNT(*) AS n FROM held WHERE steps IS NOT NULL GROUP BY author_id UNION ALL SELECT author_id, -n FROM holders) GROUP BY author_id HAVING SUM(n) <> 0 UNION ALL SELECT author_id, n FROM holders WHERE n < 1')
+  if (wrong.length) { console.log('     records held', JSON.stringify(wrong)); return false }
   return true
 }
 let n = 0, good = true

@@ -5,3 +5,17 @@ DROP INDEX finds_of;
 CREATE INDEX finds_of ON finds(kind, id, whole);
 -- Everybody by name, where nothing is looked for yet, without the words in between.
 CREATE INDEX finds_named ON finds(kind, text, id) WHERE whole = 1;
+-- How many records each driver holds in the book as it is kept (`held`, its boards that are worked out), moved by one as those come and go. Explore counted all 13,600 boards for its six drivers.
+CREATE TABLE holders (author_id TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID;
+INSERT INTO holders SELECT author_id, COUNT(*) FROM held WHERE steps IS NOT NULL GROUP BY author_id;
+CREATE INDEX holders_most ON holders(n DESC, author_id);
+CREATE TRIGGER holders_in AFTER INSERT ON held WHEN new.steps IS NOT NULL BEGIN INSERT INTO holders VALUES (new.author_id, 1) ON CONFLICT DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER holders_out AFTER DELETE ON held WHEN old.steps IS NOT NULL BEGIN
+  UPDATE holders SET n = n - 1 WHERE author_id = old.author_id;
+  DELETE FROM holders WHERE author_id = old.author_id AND n = 0;
+END;
+CREATE TRIGGER holders_turned AFTER UPDATE OF steps, author_id ON held WHEN (new.steps IS NULL) <> (old.steps IS NULL) OR new.author_id IS NOT old.author_id BEGIN
+  INSERT INTO holders SELECT new.author_id, 1 WHERE new.steps IS NOT NULL ON CONFLICT DO UPDATE SET n = n + 1;
+  UPDATE holders SET n = n - 1 WHERE author_id = old.author_id AND old.steps IS NOT NULL;
+  DELETE FROM holders WHERE author_id = old.author_id AND n = 0;
+END;
