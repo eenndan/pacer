@@ -113,7 +113,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
   const page = useRef<HTMLDivElement>(null), show = (t: Tab) => { turn(t); requestAnimationFrame(() => { const [row, pin] = ['.k-tabs', '.cs-pin, .cs-hold'].map((q) => page.current?.querySelector<HTMLElement>(q)); if (!row || !pin) return; const s = getComputedStyle(pin); scrollTo({ top: scrollY + row.getBoundingClientRect().top - (s.position === 'sticky' ? pin.offsetHeight + (parseFloat(s.top) || 0) : 0), behavior: gently() }) }) }
   // Keyed: a `Later` keeps what it first loaded, and another layout has another of them in its place.
   const both = st.s.pair.every((i) => slots[i] && awaits(slots[i]!.post))
-  const map = <QuickMap st={st} race={film && !both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Later key="losses" load={list} with={{ st }} />, under = film ? null : <Later key="tools" quiet load={tools} with={{ st }} />, alone = slots.length < 2, tip = two ? <Later key="try" quiet load={aim} with={{ st }} /> : null
+  const map = <QuickMap st={st} race={film && !both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Later key="losses" load={list} with={{ st }} />, under = film ? null : <Later key="tools" hold={<div style={{ height: isPhone ? 96 : 44 }} />} load={tools} with={{ st }} />, alone = slots.length < 2, tip = two ? <Later key="try" quiet load={aim} with={{ st }} /> : null
   const from = <>{slots.some((x) => x.post.source) ? <Later key="friend" quiet load={friend} with={{ st }} /> : null}{two && !named ? <Later key="arrive" quiet load={arrive} with={{ st }} /> : null}</>
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
@@ -139,7 +139,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
       <div ref={page} class="cs cs-mid cs-tall">
         {from}
         <div class="cs-bar"><Tray st={st} /></div>
-        <div class="cs-hold">{stage}</div>{under}
+        <div class="cs-hold" style={answer ? undefined : { paddingBottom: 64 }}>{stage}</div>{under}
         {two ? <div class="cs-tell"><Headline st={st} /><Share st={st} /></div> : null}{tip}
         <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={show} />
         <div class="cs-tab">{on === 'losses' ? <div class={film ? 'cs-pair' : ''}>{losses}{film ? <div class="cs-side">{map}</div> : null}</div> : on === 'map' ? map : on === 'charts' ? <Charts st={st} tight /> : <CornerCards st={st} />}</div>

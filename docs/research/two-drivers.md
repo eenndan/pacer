@@ -79,6 +79,9 @@ little are not "tried anyway": a camera on the nose of the kart said 0.04 to 0.0
 **Not known.** Real cameras differ in more: bent edges of the picture, stabilisation, another kart in view, rain. What a real pair says must be seen on one. The search for the lens reads each pair some
 six times more roughly, which takes about as long again as the match itself, in the background, once a pair. What browsers kept of pairs before is read once more; what went with posts stays.
 
+**The way in, 26 December.** On two laps whose gap turns from "behind" to "Level" as the answer comes, Send and Post still went down: by 12 px on a phone, for "Level" has a line more, and without films by
+108 px there and 114 on an upright tablet, for buttons and corners that came in over them. All of that has its room from the start now, and they stand to the pixel.
+
 ## Decisions, defaults applied 2026-12-26
 
 | | question | applied |

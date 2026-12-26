@@ -1553,6 +1553,22 @@ const WALKS = {
       const at = await page.evaluate(() => window.__stood)
       expect(at.length > 5 && Math.max(...at) - Math.min(...at) <= 22, `"Post comparison" stood at ${[...new Set(at)]}`)   // half its height: a press on its middle is one on it still
     }
+    // Two recordings: once their lines are laid on each other the gap can turn from "behind" to "Level", which says more (SRV-83). And without films there are the map's own buttons over it.
+    await ctx.addInitScript(() => { delete window.VideoEncoder })
+    for (const [width, height] of [[390, 844], [800, 1000], [1440, 900]]) {
+      step(`${width} wide, no film`)
+      await page.setViewportSize({ width, height })
+      await page.goto('about:blank')
+      await page.goto(`${url}#/compare/s156/s1`)
+      await page.locator('.cs-loss li').first().waitFor()
+      await page.waitForTimeout(500)
+      const at = await page.evaluate(async () => {
+        document.querySelector('.cs-gap > span').innerHTML = 'Level<small>GPS can’t tell under 0.92\u00a0s</small>'
+        await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        return window.__stood
+      })
+      expect(at.length > 5 && Math.max(...at) - Math.min(...at) <= 2, `"Post comparison" stood at ${[...new Set(at)]}`)
+    }
   },
   duel: async ({ page, go, on }) => {
     await go('#/duels')
