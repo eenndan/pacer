@@ -17,8 +17,9 @@ export function told(c: Ctx, p: LapAt): Sql[] {
   const its = sql`user_id = ${p.author} AND track_id = ${p.track} AND vehicle_class = ${p.vehicleClass}`
   return [
     sql`DELETE FROM news WHERE kind IN ('beaten', 'rival') AND (json_extract(data, '$.lap') = ${p.id} OR json_extract(data, '$.by') = ${p.id})`,
-    // The record's history from this lap on: the lap that stood before it, and those since.
-    sql`DELETE FROM news WHERE kind = 'beaten' AND json_extract(data, '$.lap') IN (SELECT l.id FROM laps l WHERE ${there('l')} AND l.created_at >= ${p.at} AND l.id <> ${p.id})`,
+    // The record's history from this lap on: the lap that stood before it, and those since. The plus takes the column's type off, or the index on what JSON says is not used and all that
+    // was ever told is read.
+    sql`DELETE FROM news WHERE kind = 'beaten' AND json_extract(data, '$.lap') IN (SELECT +l.id FROM laps l WHERE ${there('l')} AND l.created_at >= ${p.at} AND l.id <> ${p.id})`,
     sql`WITH here AS (
         SELECT l.id, l.author_id, l.lap_time_s, l.created_at FROM laps l WHERE ${there('l')} AND l.created_at >= ${p.at} AND NOT (l.created_at = ${p.at} AND l.id < ${p.id})
         UNION ALL SELECT * FROM (SELECT l.id, l.author_id, l.lap_time_s, l.created_at FROM laps l WHERE ${there('l')} AND (l.created_at < ${p.at} OR (l.created_at = ${p.at} AND l.id < ${p.id})) ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1)),

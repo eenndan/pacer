@@ -52,7 +52,7 @@ try {
       const profile = mkdtempSync(join(tmpdir(), 'pacer-lh-'))
       const chrome = await chromeLauncher.launch({
         userDataDir: profile,
-        chromeFlags: ['--headless=new', '--no-first-run', '--disable-background-networking', '--disable-component-update',
+        chromeFlags: ['--headless=new', '--mute-audio', '--no-first-run', '--disable-background-networking', '--disable-component-update',
           '--disable-sync', '--disable-default-apps', '--metrics-recording-only', '--disable-domain-reliability',
           '--no-default-browser-check', '--disable-client-side-phishing-detection'],
       })

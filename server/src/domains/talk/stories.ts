@@ -60,8 +60,9 @@ async function shelves(c: Ctx, by: string): Promise<Highlight[]> {
 /** Followers with a page open. */
 const announce = async (c: Ctx): Promise<void> => tell(c, [c.who, ...(await c.all<{ by_id: string }>(sql`SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who} ORDER BY at DESC LIMIT 199`)).map((r) => r.by_id)], { names: ['stories'] })
 const saw = (c: Ctx, id: string, vote: 0 | 1 | null): Sql[] => [
+  // By one, the first time somebody else looks: not from all who did.
+  sql`UPDATE stories AS s SET views = s.views + 1 WHERE s.id = ${id} AND ${seen(c)} AND s.by_id <> ${c.who} AND NOT EXISTS (SELECT 1 FROM story_seen WHERE story_id = s.id AND user_id = ${c.who})`,
   sql`INSERT INTO story_seen (story_id, user_id, at, vote) SELECT s.id, ${c.who}, ${c.now}, ${vote} FROM stories s WHERE s.id = ${id} AND ${seen(c)} AND (${vote !== null} OR s.by_id <> ${c.who}) ON CONFLICT (story_id, user_id) DO UPDATE SET vote = COALESCE(vote, excluded.vote)`,
-  sql`UPDATE stories SET views = (SELECT COUNT(*) FROM story_seen WHERE story_id = stories.id AND user_id <> stories.by_id) WHERE id = ${id}`,
 ]
 
 export const stories = {
@@ -99,7 +100,7 @@ export const stories = {
   },
   seenStory: async (c, id: unknown): Promise<void> => {
     if (!c.me) return
-    const [n] = await c.batch(saw(c, idIn(id), null))
+    const [, n] = await c.batch(saw(c, idIn(id), null))
     if (n) tell(c, [c.who], { names: ['~story-seen'] })
   },
   reactToStory: async (c, id: unknown, what: unknown): Promise<Reacted> => {

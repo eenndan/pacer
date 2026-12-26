@@ -17,7 +17,8 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium, firefox, webkit } from 'playwright'
+import { chromium } from 'playwright'
+import { firefox, webkit } from './quiet.mjs'
 
 const web = new URL('..', import.meta.url).pathname, args = process.argv.slice(2)
 const after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args.splice(i, 2)[1] }
@@ -2077,8 +2078,10 @@ const WALKS = {
   // Tomorrow has something new (WEB-331): the sample's held laps come out day by day; what was seen stays, in its order; every page speaks of the same laps;
   // then they are all out, and Home says so. The page's clock is moved, the machine's is not.
   'days-go-by': async ({ page, ctx, go, on, step }) => {
-    const moved = () => { const D = Date, by = () => Number(sessionStorage.getItem('walk.days') ?? 0) * 864e5; window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + by()])) } static now() { return D.now() + by() } } }
-    await page.addInitScript(moved)
+    // Its first day is one Sunday noon, whatever today is (SRV-71): the sample's duels end from Monday to Friday, and one that did overnight is rightly new.
+    const ahead = Date.UTC(2027, 0, 3, 12) - Date.now()
+    const moved = (ahead) => { const D = Date, by = () => ahead + Number(sessionStorage.getItem('walk.days') ?? 0) * 864e5; window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + by()])) } static now() { return D.now() + by() } } }
+    await page.addInitScript(moved, ahead)
     const day = async (p, n) => { await p.evaluate((n) => { sessionStorage.setItem('walk.days', n) }, n); await p.evaluate(() => { location.hash = '#/' }); await p.reload(); await p.locator('.soc-slot').first().waitFor() }
     const LATER = /s9\d{3}/g, lines = (p) => p.locator('.fd-line').allTextContents()
     /** Home from its top, laps and comparisons, until it has shown all of `known`, or so many. */
@@ -2155,7 +2158,7 @@ const WALKS = {
       p.setDefaultTimeout(20_000)
       // Day 7 is its first: a page already up by a reload had begun on day 0, and seven days of held laps were rightly out.
       await p.addInitScript(() => { if (sessionStorage.getItem('walk.days') === null) sessionStorage.setItem('walk.days', '7') })
-      await p.addInitScript(moved)
+      await p.addInitScript(moved, ahead)
       await p.goto(page.url().replace(/#.*/, '#/'))
       await p.locator('.soc-slot').first().waitFor()
       expect(!out(await order(p, [], 8)).length, 'a new browser begins with held laps')
@@ -2178,6 +2181,11 @@ const WALKS = {
     const rest = (await order(page, [], 6))[0]
     await page.locator('.fd-line').first().waitFor()   // drawn again at the top
     expect(rest === first && (await lines(page)).join() === "You're all caught up", `at rest: ${rest}, ${await lines(page)}`)
+    step('day 45: a duel has ended')
+    await day(page, 45)
+    const top = (await order(page, [], 6))[0], line = page.locator('.soc-slot').filter({ has: page.locator('.fd-line', { hasText: 'New since your last visit' }) })   // there once the duels are
+    await line.waitFor()
+    expect(top === first && /^ds-/.test(await line.getAttribute('data-id')), `with a duel that ended: ${top} first, and new is ${await line.getAttribute('data-id')}`)
     step('the clock put back')
     await day(page, 0)
     const back = await order(page, last.slice(0, 40))

@@ -116,10 +116,13 @@ export async function writeComment(c: Ctx, lapId: unknown, words: unknown, at: A
   await limit(c, 'comment', 120, 36e5)
   const names = await namesIn(c, s), m1 = (m: number | undefined) => (m === undefined ? null : Math.round(m * 10) / 10), x = { id, lap_id: lap.id, lap_by: lap.author_id, author_id: me }
   const topBy = top === null ? null : top === to!.id ? to!.author_id : (await c.one<{ author_id: string }>(sql`SELECT author_id FROM comments WHERE id = ${top}`))?.author_id ?? null, to_ = heard(x, topBy, names)
+  // Counted by one where it is about to come (THERE), not from all that were said there.
+  const free = sql`${seesLap(c)} AND (${top} IS NULL OR EXISTS (SELECT 1 FROM comments WHERE id = ${top} AND gone_at IS NULL))`
   await c.batch([
+    sql`UPDATE laps AS l SET comments = l.comments + 1 WHERE l.id = ${lap.id} AND ${free} AND NOT EXISTS (SELECT 1 FROM comments WHERE id = ${id} OR (id = ${top} AND hidden_at IS NOT NULL))`,
     sql`INSERT INTO comments (id, lap_id, author_id, text, created_at, at_m, to_m, vs, drawing, reply_to, mentions) SELECT ${id}, l.id, ${me}, ${s}, ${c.now}, ${m1(atM)}, ${m1(toM)}, ${vs ?? null}, ${drawing && JSON.stringify(drawing)}, ${top}, ${names.length ? JSON.stringify(names) : null}
-      FROM laps l WHERE l.id = ${lap.id} AND ${seesLap(c)} AND (${top} IS NULL OR EXISTS (SELECT 1 FROM comments WHERE id = ${top} AND gone_at IS NULL)) ON CONFLICT (id) DO NOTHING`,
-    recountComments(sql`id = ${lap.id}`), ...tellOf(c, x, to_, c.now), orNot(id)])
+      FROM laps l WHERE l.id = ${lap.id} AND ${free} ON CONFLICT (id) DO NOTHING`,
+    ...tellOf(c, x, to_, c.now), orNot(id)])
   tell(c, to_.map(([, u]) => u), { names: ['comments', 'activity'] })
   tell(c, [me], { names: ['comments'] })
   return commentAt(c, id)
@@ -149,7 +152,9 @@ export const social = {
   deleteComment: async (c, id) => {
     const me = need(c).id, was = await row(c, id)
     if (was.author_id !== me && was.lap_by !== me) throw mayNot("Only its writer, or the lap's author, can delete a comment.")
-    await c.batch([sql`UPDATE comments SET gone_at = ${c.now}, gone_with = ${me} WHERE id = ${was.id} AND gone_at IS NULL`, recountComments(sql`id = ${was.lap_id}`),
+    // Less itself and its answers, as many as are there yet.
+    await c.batch([sql`UPDATE laps SET comments = comments - (SELECT COUNT(*) FROM comments x WHERE (x.id = ${was.id} OR x.reply_to = ${was.id}) AND ${new Sql(THERE('x'), [])}) WHERE id = ${was.lap_id}`,
+      sql`UPDATE comments SET gone_at = ${c.now}, gone_with = ${me} WHERE id = ${was.id} AND gone_at IS NULL`,
       sql`DELETE FROM news WHERE key IN (SELECT 'comment:' || id FROM comments WHERE id = ${was.id} OR reply_to = ${was.id})`])
     tell(c, [me, was.lap_by, was.author_id], { names: ['comments', 'activity'] })
   },
@@ -173,8 +178,9 @@ export const social = {
   likeComment: async (c, id, on = true) => {
     const me = need(c).id, was = await row(c, id)
     if (on) await limit(c, 'like', 600, 36e5)
-    await c.batch([on ? sql`INSERT INTO marks (what, of_id, by_id, at) SELECT 'comment-like', id, ${me}, ${c.now} FROM comments WHERE id = ${was.id} AND gone_at IS NULL ON CONFLICT DO NOTHING` : sql`DELETE FROM marks WHERE what = 'comment-like' AND of_id = ${was.id} AND by_id = ${me}`,
-      sql`UPDATE comments SET likes = (SELECT COUNT(*) FROM marks WHERE what = 'comment-like' AND of_id = comments.id) WHERE id = ${was.id}`])
+    const is = sql`EXISTS (SELECT 1 FROM marks WHERE what = 'comment-like' AND of_id = ${was.id} AND by_id = ${me})`
+    await c.batch([sql`UPDATE comments SET likes = likes + ${on ? 1 : -1} WHERE id = ${was.id} AND ${on ? sql`gone_at IS NULL AND NOT ${is}` : is}`,
+      on ? sql`INSERT INTO marks (what, of_id, by_id, at) SELECT 'comment-like', id, ${me}, ${c.now} FROM comments WHERE id = ${was.id} AND gone_at IS NULL ON CONFLICT DO NOTHING` : sql`DELETE FROM marks WHERE what = 'comment-like' AND of_id = ${was.id} AND by_id = ${me}`])
     const r = await c.one<{ likes: number }>(sql`SELECT likes FROM comments WHERE id = ${was.id}`)
     return { likedByMe: !!on, likeCount: r?.likes ?? 0 }
   },
