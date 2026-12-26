@@ -505,6 +505,60 @@ const WALKS = {
       await p.close()
     }
   } },
+  // SRV-74: on a slow machine the films are long on their way and few of their pictures are told of. The corner still goes round, and the button says what a press does.
+  'compare-slow-machine': async ({ page, go, on, step }) => {
+    await page.addInitScript(() => {
+      const P = HTMLMediaElement.prototype, d = Object.getOwnPropertyDescriptor(P, 'readyState')
+      window.__late = true
+      Object.defineProperty(P, 'readyState', { ...d, get() { const r = d.get.call(this); return window.__late && this.closest('.cmp-stage') ? Math.min(r, 2) : r } })
+    })
+    const films = () => page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((v) => ({ on: !v.paused, t: v.currentTime }))), line = page.locator('.cs-most'), late = (is) => page.evaluate((is) => { window.__late = is }, is)
+    step('long on their way')
+    await go('#/compare/s156/s1')
+    await line.waitFor()
+    await on('button', 'Pause').waitFor()
+    await page.waitForTimeout(2500)
+    expect((await films()).every((f) => !f.on), 'they play before they are ready')
+    expect(await line.count(), 'the corner is let go of before they play')
+    await late(false)
+    await plays(page, 2)
+    const from = (await films())[0].t
+    expect(from > 1, `it starts at ${from} s, not at the corner`)
+    step('no picture told of as the corner ends')
+    for (let i = 0; i < 2; i++) {
+      const [end, back] = await page.evaluate(async () => {
+        const v = document.querySelector('.cmp-stage video'), next = () => new Promise((ok) => setTimeout(ok, 20))
+        let end = v.currentTime
+        for (const to = performance.now() + 20_000; performance.now() < to; end = v.currentTime) { await next(); if (v.currentTime < end - 0.5) break }
+        window.__end ??= end   // where it goes back, the first time round
+        while (v.currentTime < window.__end - 0.3) await next()
+        const told = new Promise((ok) => v.requestVideoFrameCallback((_, m) => ok(m.mediaTime)))
+        await next()
+        const seen = new Promise((ok) => v.requestVideoFrameCallback((_, m) => ok(m.mediaTime)))
+        for (const to = performance.now() + 1500; performance.now() < to;);
+        const far = Math.max(await told, await seen)
+        await new Promise((ok) => setTimeout(ok, 1500))
+        return [far - window.__end, v.currentTime]
+      })
+      expect(end > 0.7, `the page did not stand: ${end}`)
+      expect(await line.count() && back < from + 3, `past the end by ${end.toFixed(2)} s it does not go round: ${back}`)
+    }
+    step('a press while they are on their way')
+    await late(true)
+    await page.goto('about:blank')
+    await go('#/compare/s156/s1')
+    await line.waitFor()
+    await on('button', 'Pause').waitFor()
+    await page.waitForTimeout(600)   // sooner, it is a press of the "Play" that stood there
+    await on('button', 'Pause').click()
+    await on('button', 'Play').waitFor()
+    await late(false)
+    await page.waitForTimeout(800)
+    expect((await films()).every((f) => !f.on), 'stopped, they start')
+    await on('button', 'Play').click()
+    await plays(page, 2)
+    expect(await line.count(), 'the corner is let go of by a pause')
+  },
   'compare-loss-loops-both': async ({ page, go, on, step }) => {
     await go('#/')
     await page.getByRole('article').first().getByRole('link', { name: 'Compare', exact: true }).click()   // the first click
@@ -580,8 +634,7 @@ const WALKS = {
     await on('button', /^All 3/).click()
     step('three films')
     await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => x.readyState >= 3) }, 'no three films', null, 150_000)
-    // Come to slowly, they play by themselves already (WEB-329).
-    if (!(await page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].some((x) => !x.paused)))) await on('button', 'Play').first().click()
+    // They play by themselves (WEB-329); a press of "Play" as they began stopped them for good (SRV-74).
     await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => !x.paused && x.currentTime > 1.5) }, 'not all three play', null, 60_000)
     // Where one film stalls (three to decode, no graphics chip) it comes back to the others: together again within 20 s, not at whatever moment is looked at.
     const now = () => page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((x) => x.currentTime)), apart = (at) => Math.max(...at) - Math.min(...at)
