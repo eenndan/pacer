@@ -36,7 +36,7 @@ export function Driver(props: { user: User; who?: UserProfile | null; mine?: boo
   const press = () => {
     if (busy.current) return
     busy.current = true
-    follow(user.handle, true).then((p) => { mark(true); setTimeout(() => { mark(false); props.onWho?.(p) }, 900) }, (e) => toast(failed(e), { bad: true })).finally(() => { busy.current = false })
+    follow(user.handle, true, props.onWho).then((p) => { mark(true); setTimeout(() => { mark(false); props.onWho?.(p) }, 900) }, (e) => toast(failed(e), { bad: true })).finally(() => { busy.current = false })
   }
   return (
     <div class="w-driver">

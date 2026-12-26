@@ -1,8 +1,8 @@
 // Whoever only a lap file names is no account (SRV-20): then somebody takes that very handle, and nothing of the lap changes, nor is any of it theirs. New on every run.
-import { as, done, ok } from '../client.mjs'
+import { as, done, ok, sampleDrive } from '../client.mjs'
 
 const run = Date.now().toString(36).slice(-7), named = `fd_${run}`, [keeper, rival, other] = await Promise.all([`fk_${run}`, `fr_${run}`, 'fd_other'].map((h) => as(h)))
-const given = (await other.ask('social/feed')).items.find((p) => !p.trace.logger), S = (m) => `social/${m}`, F = (m, ...a) => keeper.ask(S(m), ...a)
+const given = await sampleDrive(), S = (m) => `social/${m}`, F = (m, ...a) => keeper.ask(S(m), ...a)
 const paced = (s) => { const l = given.trace, k = s / l.t.at(-1), speed = l.speed.map((v) => v / k); return { ...l, t: l.t.map((t, i) => (i === l.t.length - 1 ? s : Math.round(t * k * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) } }
 const lap = (s, more = {}) => ({ track: { name: `Filed ${run}` }, lapTimeS: s, trace: paced(s), vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
 const own = await F('share', lap(50)), page = (await F('track', own.track.id)).track, third = Math.round(49000 / 3) / 1000

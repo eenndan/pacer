@@ -447,7 +447,7 @@ async function newPage(base = site.url, ctxOpts = {}) {
   page.on('pageerror', (e) => noError(e) || page.errors.push(`page error: ${e.message} ${(e.stack ?? '').split('\n')[1]?.trim() ?? ''}`))
   page.on('console', (m) => isError(m) && page.errors.push(`console error: ${m.text()} @ ${m.location().url}:${m.location().lineNumber}`))
   // These cases are about the analysis itself: the choice of a driver who has it open first (WEB-289); smoke's `first-recording` is about the debrief.
-  await page.addInitScript(() => { try { localStorage.setItem('pacer.land', 'analysis') } catch { /* a page without storage */ } })
+  await page.addInitScript(() => { try { localStorage.setItem('pacer.land', 'analysis'); if (localStorage.getItem('pacer.tools') === null) localStorage.setItem('pacer.tools', '1') } catch { /* a page without storage */ } })
   await page.addInitScript(() => {
     window.__csp = []
     // What the browser answered to each removal of a file, for a case that finds one left.
@@ -652,7 +652,6 @@ async function lapToSave(page, files, { caption = '' } = {}) {
   await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
   await page.getByRole('menuitem', { name: /^Post lap/ }).click()
   const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-  for (const _ of [1, 2]) await sheet.getByRole('button', { name: 'Next' }).click()
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(caption)
   await sheet.getByRole('button', { name: 'Post', exact: true }).click()
   await page.getByRole('article').filter({ hasText: caption }).first().waitFor()

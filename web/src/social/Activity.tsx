@@ -97,7 +97,7 @@ function One(props: { row: Row; now: number; made: boolean; fresh: boolean; lap?
   const press = () => {
     const on = !props.followed
     props.onFollow(i.who.id, on)
-    follow(i.who.handle, on).catch((e) => { props.onFollow(i.who.id, !on); toast(failed(e), { bad: true }) })
+    follow(i.who.handle, on, () => props.onFollow(i.who.id, false)).catch((e) => { props.onFollow(i.who.id, !on); toast(failed(e), { bad: true }) })
   }
   return (
     <li>
@@ -111,7 +111,7 @@ function One(props: { row: Row; now: number; made: boolean; fresh: boolean; lap?
       </a>
       {row.kind === 'follow' ? <button type="button" class={`k-btn small ${props.followed ? '' : 'ac-strong'}`} aria-pressed={props.followed} aria-label={`Follow ${i.who.name}`} onClick={press}>{props.followed ? 'Following' : 'Follow'}</button>
         : act ? <a class={`k-btn small ${act.strong ? 'ac-strong' : ''}`} href={act.href}>{act.label}</a>
-          : lap ? <a class="ac-lap" href={to.lap(lap.id)} aria-label={`Your ${lapTime(lap.lapTimeS)} at ${lap.track.name}`}><Shot post={lap} ratio="3:4" /></a> : null}
+          : lap ? <a class="ac-lap" href={to.lap(lap.id)} aria-label={`${lap.mine ? 'Your' : `${lap.author.name}'s`} ${lapTime(lap.lapTimeS)} at ${lap.track.name}`}><Shot post={lap} ratio="3:4" /></a> : null}
       {props.fresh ? <i class="ac-dot" role="img" aria-label="New" /> : null}
     </li>
   )

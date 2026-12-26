@@ -31,6 +31,6 @@ export function PhaseBar({ of, said }: { of: Phases; said?: boolean }) {
         )
       })}
     </div>
-    {said ? <p class="phase-of" aria-hidden="true">Your usual pass against your best lap, third by third</p> : null}
+    {said ? <p class="phase-of" aria-hidden="true">Your usual lap against your best lap</p> : null}
   </>)
 }

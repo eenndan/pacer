@@ -47,6 +47,9 @@ export const rowsOf = (s: Session): Row[] => {
 /** The corners to start with, ranked (Coaching's shortlist). */
 export const topOf = (s: Session): number[] => s.coaching?.page?.top ?? s.coaching?.rows.map((r) => r.n) ?? []
 
+/** GPS cannot tell the usual pass from the best lap there: said once for all of them (SRV-82). */
+const same = (r: Row): boolean => !r[4] && r[2] === 'level' && /GPS cannot tell/.test(plainWhy(r[3].split('\n')[0]!))
+
 function Corner({ s, row: [n, lost, done, why, ranked], look }: { s: Session; row: Row; look: Look | null | undefined }) {
   const on = !!look && covered(look.items, look.ctx.corners).has(n), full = !!look && look.items.length + look.loose >= MAX_ITEMS
   const c = s.corners?.list.find((x) => x.n === n), pass = ranked ? coachPass(s, n) : null, of = phasesOf(s, n), best = s.corners?.refLapN ?? s.summary.fastestN
@@ -85,7 +88,7 @@ export default function WhereBody({ session: s }: { session: Session }) {
   const look = useFocus(s)
   const c = s.coaching
   if (!c) return null
-  const rows = rowsOf(s)
+  const rows = rowsOf(s), level = rows.filter(same), few = level.length < 2 ? [] : level, one = (r: Row) => <Corner key={r[0]} s={s} row={r} look={look} />
   return (
     <div class="where-body coach">
       {c.empty ? <p>{c.empty.body}</p> : null}
@@ -93,7 +96,8 @@ export default function WhereBody({ session: s }: { session: Session }) {
       {c.cause || c.start ? <p class="co-more">{[c.cause && plainWhy(c.cause), c.start && plainWhy(c.start)].filter(Boolean).join(' ')}</p> : null}
       <Focus session={s} of={look} top={topOf(s)} />
       {s.summary.fastestN !== null ? <div class="co-acts co-brief"><button type="button" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon name="flag-checkered" size={16} />Debrief</button></div> : null}
-      {rows.length ? <ul class="co-rows" aria-label="Corners by the time lost against your best lap">{rows.map((r) => <Corner key={r[0]} s={s} row={r} look={look} />)}</ul> : null}
+      {rows.length ? <ul class="co-rows" aria-label="Corners by the time lost against your best lap">{rows.filter((r) => !few.includes(r)).map(one)}</ul> : null}
+      {few.length ? <details class="co-same"><summary>{new Intl.ListFormat('en-GB').format(few.map((r) => r[0]).sort((a, b) => a - b).map((n) => `C${n}`))}: as quick as on your best lap, or too near for GPS to tell</summary><ul class="co-rows">{few.map((r) => one([r[0], r[1], r[2], r[3].split('\n').slice(1).join('\n'), r[4]]))}</ul></details> : null}
     </div>
   )
 }

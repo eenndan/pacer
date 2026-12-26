@@ -232,7 +232,8 @@ const WALKS = {
     await go('#/')
     await until(page, () => [...document.querySelectorAll('article video')].some((v) => !v.paused && v.currentTime > 0.05), 'the first film stands still', null, 15_000)
     expect(await page.evaluate(() => scrollY) === 0, 'Home was scrolled')
-    await page.locator('#topbar').getByRole('button', { name: 'Add video' }).waitFor()
+    // In words while there is nothing yet, and then it asks for the video at once; once the card below is waved away it is a sign, with a sheet of all there is to make (SRV-79).
+    await Promise.all([page.waitForEvent('filechooser'), page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()])
     step('what Pacer is, after two posts')
     const card = page.getByRole('article', { name: 'What Pacer does' })
     await rowsOfHome(page)
@@ -249,14 +250,17 @@ const WALKS = {
     expect(!(await card.count()), 'waved away, it is back')
     // Its text comes late on a slow machine: the card grew over the next one, which went from under the finger at a press (SRV-77).
     step('a card that grows takes the next ones along')
-    const hole = await page.evaluate(async () => {
-      const all = () => [...document.querySelectorAll('.soc-slot')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top)), at = all().findIndex((e) => e.getBoundingClientRect().bottom > 100), id = all()[at].dataset.id
-      const gap = () => { const l = all(), i = l.findIndex((e) => e.dataset.id === id); return l[i + 1].getBoundingClientRect().top - l[i].getBoundingClientRect().bottom }, was = gap()
-      all()[at].querySelector('article').append(Object.assign(document.createElement('p'), { style: 'height: 42px; margin: 0; flex: none' }))
-      for (let i = 0; i < 50; i++) { await new Promise((ok) => setTimeout(ok, 60)); if (Math.abs(gap() - was) < 1 && i > 5) break }
-      return gap() - was
+    // All stand alike under one another, before and after: not as they stood at one moment, which can be one a card has just grown in.
+    const apart = await page.evaluate(async () => {
+      const all = () => [...document.querySelectorAll('.soc-slot')].map((e) => ({ e, r: e.getBoundingClientRect() })).sort((a, b) => a.r.top - b.r.top)
+      const gaps = () => all().map(({ r }, i, l) => (i ? Math.round(10 * (r.top - l[i - 1].r.bottom)) / 10 : null)).slice(1), alike = (g) => g.length > 1 && Math.max(...g) - Math.min(...g) < 1
+      const rest = async () => { let g, n = 0; for (let i = 0; i < 60 && n < 4; i++) { await new Promise((ok) => setTimeout(ok, 60)); n = alike(g = gaps()) ? n + 1 : 0 } return g }
+      const before = await rest(), slot = all().find(({ r }) => r.bottom > 100).e, more = Object.assign(document.createElement('p'), { style: 'height: 42px; margin: 0; flex: none' }), was = slot.getBoundingClientRect().height
+      slot.querySelector('article').append(more)
+      const grew = slot.getBoundingClientRect().height - was, after = await rest()
+      return { ok: alike(before) && alike(after) && Math.abs(before[0] - after[0]) < 1 && grew > 41, before, after, grew }
     })
-    expect(Math.abs(hole) < 1, `the next card stands ${hole} px off its place`)
+    expect(apart.ok, `the cards do not stand alike: ${JSON.stringify(apart)}`)
     step('a video, from the bar')
     await page.evaluate(() => scrollTo(0, 0))
     await page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()
@@ -439,7 +443,7 @@ const WALKS = {
       for (let i = 0; i < 12; i++) { const p = document.createElement('p'); p.className = 'db-why'; p.textContent = 'A note about this recording, long enough for a line and a half of what is said here beside the track.'; from.after(p) }
       const d = document.querySelector('dialog.debrief'), foot = document.querySelector('.db-laps').getBoundingClientRect().bottom, longer = d.scrollHeight - d.clientHeight
       d.scrollTop = 1e6
-      return { longer, foot, h: innerHeight, last: document.querySelector('.db-keep').getBoundingClientRect().bottom, laps: document.querySelector('.db-laps li').getBoundingClientRect().top }
+      return { longer, foot, h: innerHeight, last: document.querySelector('.db-acts').getBoundingClientRect().bottom, laps: document.querySelector('.db-laps li').getBoundingClientRect().top }
     })
     expect(at.longer > 50 && at.foot <= at.h && at.last <= at.laps, `the laps are not at the foot of what is longer than the window: ${JSON.stringify(at)}`)
     step('the first line of Coaching')
@@ -1016,11 +1020,11 @@ const WALKS = {
     const press = async (name) => { const b = on('button', name).first(); await b.evaluate((el) => scrollBy({ top: el.getBoundingClientRect().top - innerHeight * 0.65, behavior: 'instant' })); await b.click() }
     await go('?social-as=apex_otter#/compare/s156/s91?p=c2')
     await on('tab', 'Corners').or(on('radio', 'Corners')).first().click()
-    await press('Add to card')
-    await on('button', 'On your card').waitFor()
+    await press('Keep for next session')
+    await on('button', 'Kept for next session').waitFor()
     await press('Next corner')
-    await press('Add to card')
-    await on('link', 'Your card, 2 of 3').click()
+    await press('Keep for next session')
+    await on('link', 'Next session, 2 of 3').click()
     step('the card')
     const words = page.getByRole('textbox', { name: 'C2 in your own words' })
     // Typed, and the page is left before it is drawn again: on a slow machine the words were lost so.
@@ -1042,7 +1046,7 @@ const WALKS = {
     expect((await on('link', /^Your lap since/).count()) === 2, 'not the two corners that were picked')
     // WEB-334: what the driver changed, then how far the other one is still: "Level" alone read as level with them. A figure needs one behind it.
     for (const t of await on('link', /^Your lap since/).allInnerTexts()) expect(/You: (no change|\d\.\d\d s (quicker|slower))\s+(Still \d\.\d\d s to Mika|\d\.\d\d s (to|ahead of) Mika|Level with Mika)/.test(t) || /You: not measured/.test(t), `the later lap is told as "${t}"`)
-    await on('button', 'Take C2 off the card').click()
+    await on('button', 'Take C2 off').click()
     await words.waitFor({ state: 'detached' })
     await on('button', 'Undo').click()
     await words.waitFor()
@@ -1297,7 +1301,6 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().click()
     await on('menuitem', /^Post lap/).click()
     const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    for (const _ of [1, 2]) await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     await page.locator('.won').waitFor()
     step('the best lap, alone')
@@ -1332,8 +1335,8 @@ const WALKS = {
       await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().click()
       await on('menuitem', /^Post lap/).click()
       const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
+      await sheet.getByRole('button', { name: 'Lap', exact: true }).click()
       await sheet.getByRole('radiogroup', { name: 'Lap', exact: true }).getByRole('radio').nth(i).click()
-      for (const _ of [1, 2]) await sheet.getByRole('button', { name: 'Next' }).click()
       await page.evaluate(() => { window.__said.length = 0; delete window.__from; delete window.__took })
       await sheet.getByRole('button', { name: 'Post', exact: true }).click()
       await page.locator('.won').waitFor()
@@ -1407,8 +1410,6 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
     await on('menuitem', /^Post lap/).click()
     const words = 'A smoke lap, in no hurry', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    await sheet.getByRole('button', { name: 'Next' }).click()
-    await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     step('on Home')
@@ -1422,10 +1423,9 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
     await on('menuitem', /^Post lap/).click()
     const words = 'Weighed in', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    await sheet.getByRole('button', { name: 'Next' }).click()
-    await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
     step('its setup')
+    await sheet.getByRole('button', { name: 'More details' }).click()
     await sheet.getByRole('button', { name: /^Kart and weight Add/ }).click()
     const panel = page.locator('.mk-panel')
     await panel.getByRole('button', { name: 'Two-stroke' }).click()
@@ -1926,11 +1926,33 @@ const WALKS = {
     await page.locator('button[aria-label^="Compare at C"][aria-disabled=false]').first().click()
     await page.locator('.cmp-seam').waitFor()
     await plays(page, 2)   // SRV-74: by themselves, and over and over
-    const turns = await page.evaluate(async () => { const v = [...document.querySelectorAll('video')].filter((x) => x.getClientRects().length), was = v.map((x) => x.currentTime), n = v.map(() => 0); for (const end = performance.now() + 15_000; performance.now() < end && n.some((k) => k < 1);) { await new Promise((ok) => setTimeout(ok, 40)); v.forEach((x, i) => { if (x.currentTime < was[i] - 0.5) n[i]++; was[i] = x.currentTime }) } return n })
-    expect(turns.length === 2 && turns.every(Boolean), `the corner does not go round in both: ${turns}`)
+    const round = async () => { const v = [...document.querySelectorAll('video')].filter((x) => x.getClientRects().length), was = v.map((x) => x.currentTime), n = v.map(() => 0); for (const end = performance.now() + 15_000; performance.now() < end && n.some((k) => k < 1);) { await new Promise((ok) => setTimeout(ok, 40)); v.forEach((x, i) => { if (x.currentTime < was[i] - 0.5) n[i]++; was[i] = x.currentTime }) } return Object.assign({ n }, { films: v.map((x) => ({ t: x.currentTime, on: !x.paused, ready: x.readyState, seeking: x.seeking, rate: x.playbackRate, there: x.isConnected })) }) }
+    const goesRound = async (of) => { const turns = await page.evaluate(round); expect(turns.n.length === 2 && turns.n.every(Boolean), `${of}the corner does not go round in both: ${JSON.stringify(turns)}`) }
+    await goesRound('')
     expect(await page.locator('.cmp-seam').count(), 'the pair closed by itself')
     await page.keyboard.press('c')
     await page.locator('.cmp-seam').waitFor({ state: 'detached' })
+    // SRV-77: a busy page hears late of the first film's pictures, and later still that its seek is over: what waited to play was taken for what had stopped, played on past the corner
+    // and closed the pair.
+    step('the same where the page hears late that a film is there')
+    await page.locator('video').first().evaluate((v) => {
+      const real = v.requestVideoFrameCallback.bind(v), seen = []
+      let want = null
+      const tell = () => { if (want && seen.length) { const f = want; want = null; f(...seen.shift()) } }, each = (...of) => { setTimeout(() => { seen.push(of); tell() }, 300); real(each) }
+      real(each)
+      v.requestVideoFrameCallback = (f) => { want = f; setTimeout(tell); return 1 }
+      v.parentElement.addEventListener('seeked', (e) => { if (e.target !== v || !e.isTrusted || !v.seeks++) return; e.stopImmediatePropagation(); setTimeout(() => v.dispatchEvent(new Event('seeked')), 600) }, true)
+    })
+    const corners = page.locator('button[aria-label^="Compare at C"][aria-disabled=false]'), many = await corners.count()
+    for (let i = 1; i <= 2; i++) {      // another corner each time, so that the film has a way to go
+      await page.locator('video').first().evaluate((v) => { v.seeks = 0 })      // the first goes to the corner, the second to where the two start: of that one it hears late
+      await corners.nth(i % many).click()
+      await page.locator('.cmp-seam').waitFor()
+      await goesRound(`heard late, ${i}: `)
+      expect(await page.locator('.cmp-seam').count(), `heard late, ${i}: the pair closed by itself`)
+      await page.keyboard.press('c')
+      await page.locator('.cmp-seam').waitFor({ state: 'detached' })
+    }
     return said.replace(/\s+/g, ' ')
   } }])),
   // SRV-74: two laps of one's own that GPS cannot tell apart: one line leads to a lap that was quicker than both in a corner, both films in it, and the page finds that much there too.
@@ -1953,7 +1975,7 @@ const WALKS = {
     await page.getByText(`Lap 8 behind Lap ${lap}`).waitFor()
     await plays(page, 2)
     const what = page.locator('.ti').filter({ hasText: `Try in C${corner}` })
-    await what.getByRole('button', { name: 'Add to card' }).waitFor()
+    await what.getByRole('button', { name: 'Keep for next session' }).waitFor()
     const there = Number(/\+(\d+\.\d+)/.exec(await what.innerText())?.[1])
     expect(Math.abs(there - Number(s)) < 0.1, `the line says ${s}, the page ${there}`)
     expect(!(await line.count()), 'the line stays where a part is told')
@@ -2024,7 +2046,7 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
     await on('menuitem', /^Post lap/).click()
     const words = 'Friday, by another logger', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    await sheet.getByRole('button', { name: 'Next' }).click()
+    await sheet.getByRole('button', { name: 'Cover', exact: true }).click()
     expect(!(await sheet.getByRole('button', { name: 'Video', exact: true }).count()), 'a cover out of a video it has not')
     await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByText('Dustbowl Nine').first().waitFor()   // known by the line of the lap
@@ -2076,6 +2098,7 @@ const WALKS = {
     await db.waitFor({ timeout: 40_000 })
     await db.getByRole('button', { name: /^(Compare with|Send my lap)/ }).waitFor()
     expect(await db.locator('.go').count() === 1, 'one main action')
+    await db.getByRole('button', { name: 'More', exact: true }).click()
     await db.getByRole('switch', { name: 'New recordings open here' }).waitFor()
     step('another address closes it')
     await page.evaluate(() => { location.hash = '#/library' })
@@ -2344,8 +2367,6 @@ const WALKS = {
         await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
         await on('menuitem', /^Post lap/).click()
         const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-        await sheet.getByRole('button', { name: 'Next' }).click()
-        await sheet.getByRole('button', { name: 'Next' }).click()
         await sheet.getByRole('button', { name: 'Post', exact: true }).click()
         await sheet.waitFor({ state: 'detached' })
       }
@@ -2404,7 +2425,9 @@ const WALKS = {
     await page.addInitScript(() => { delete window.showOpenFilePicker })
     await go('#/')
     await page.waitForFunction(() => document.querySelector('main')?.textContent.trim())
-    await take(page, files[0], 'one.pacerlap')
+    // Chosen where a video is: what somebody new presses with the file he was sent (SRV-79).
+    const [sent] = await Promise.all([page.waitForEvent('filechooser'), on('button', 'Add your video').click()])
+    await sent.setFiles({ name: 'one.pacerlap', mimeType: 'application/octet-stream', buffer: Buffer.from(files[0]) })
     await on('heading', 'Dan sent you this lap').waitFor()
     await go('#/')
     await page.reload()
@@ -2415,7 +2438,7 @@ const WALKS = {
     await page.waitForURL(/#\/compare\/f-[^/]+\/open-/, { timeout: 40_000 })
     await on('button', 'Answer with my lap').waitFor()
     step('my recording is at the track his file names')
-    await on('link', 'My analysis').click()
+    await on('link', 'Back to the recording').click()
     await until(page, () => document.querySelector('.track-name')?.textContent === 'Harbour Loop', 'my analysis does not know the track', undefined, 8000)
     await page.goBack()
     await on('button', 'Answer with my lap').waitFor()
@@ -2615,7 +2638,7 @@ const WALKS = {
   /** A phone by its fingers (WEB-258): a sheet dragged closed by what is in it, Back to the same place, laps swiped, and the bar's Watch back to the first. */
   'phone-hands': { as: PHONE, walk: async ({ page, ctx, go, on }) => {
     const { finger } = await hand(page, ctx)
-    await go('#/')
+    await go('#/me')
     await page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()
     await on('dialog', 'Create').waitFor()
     await page.waitForTimeout(400)
@@ -2942,8 +2965,8 @@ const WALKS = {
     step('Wanda takes a corner')
     await open(wanda, two)
     await on('heading', 'Mika').waitFor()
-    await on('button', 'Add to card').first().click()
-    await on('button', 'Open card').click()
+    await on('button', 'Keep').first().click()
+    await on('button', 'See it').click()
     await page.waitForURL(/#\/card/)
     step('the first file again')
     await open(mika, one)
@@ -2964,8 +2987,6 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
     await on('menuitem', /^Post lap/).click()
     const words = 'To be linked', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    await sheet.getByRole('button', { name: 'Next' }).click()
-    await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     await page.getByRole('article').filter({ hasText: words }).getByRole('button', { name: 'Send', exact: true }).first().click()

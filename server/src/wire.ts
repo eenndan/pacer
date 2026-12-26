@@ -15,9 +15,10 @@ async function textOf(req: Request, most: number): Promise<string> {
   let out = '', n = 0
   if (req.body) for await (const part of req.body as unknown as AsyncIterable<Uint8Array>) {
     n += part.byteLength
-    if (n > most) throw no('That is too large.')
-    out += utf8.decode(part, { stream: true })
+    // Read on for a while and keep nothing: refused with half of it still on its way, the connection broke, and with it the next question on it (SRV-77).
+    if (n > most) { out = ''; if (n > most + LONG) break } else out += utf8.decode(part, { stream: true })
   }
+  if (n > most) throw no('That is too large.')
   return out + utf8.decode()
 }
 export async function argsOf(c: Ctx, req: Request): Promise<unknown[]> {

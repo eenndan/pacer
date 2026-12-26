@@ -25,7 +25,8 @@ export const WORDS = [
   ['social/ShareSheet.tsx', "import './shareSheet.css'", "import './shareSheet.css'\nimport { Goes } from '../../online/Goes'\nimport { Drove, dayOf, said as daySaid } from '../../online/Drove'"],
   // The day it was driven, where that is not today and its driver says so (SRV-64).
   ['social/ShareSheet.tsx', 'const key = useRef(requestKey()).current', 'const driven_ = useMemo(() => (demo ? null : dayOf(session, lap)), [session, lap]), [tells, setTells] = useState(daySaid), droveOn = tells ? driven_ : null\n  const key = useRef(requestKey()).current'],
-  ['social/ShareSheet.tsx', "WHO[v.visibility], 'who')}\n", "WHO[v.visibility], 'who')}\n        {driven_ ? <Drove day={driven_} on={tells} set={setTells} /> : null}\n"],
+  ['social/ShareSheet.tsx', "'Add', 'setup')}</>", "'Add', 'setup')}\n        {driven_ ? <Drove day={driven_} on={tells} set={(x) => { unfold(true); setTells(x) }} /> : null}</>"],
+  ['social/ShareSheet.tsx', '|| !!noted\n', '|| !!noted || !!droveOn\n'],
   ['social/ShareSheet.tsx', '...(day ? { session: day } : {}) }', '...(day ? { session: day } : {}), ...(droveOn ? { droveOn } : {}) }'],
   ['social/ShareSheet.tsx', 'key.of([n, whole,', 'key.of([droveOn, n, whole,'],
   ['social/EditPost.tsx', "import { failed } from './ui'", "import { failed } from './ui'\nimport { dayText } from '../../online/Drove'"],

@@ -41,7 +41,7 @@ async function person(name, viewport, touch) {
 }
 /** From the open sheet on to the post; `track`: what it is called, where nobody has been. */
 async function post(p, words, track) {
-  await p.on('Next').click(); await p.on('Next').click(); await p.wait(1200)
+  await p.wait(1200)
   await p.page.getByRole('combobox', { name: 'Caption' }).fill(words)
   await p.on('Post').click()
   if (track) { const f = p.page.locator('dialog[open]').last(); await f.getByLabel("New track's name").fill(track); await p.page.keyboard.press('Enter'); await p.on('Post').click() }
@@ -52,12 +52,13 @@ try {
   execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', MAKE, join(web, '..'), dir, process.env.PACER_FFMPEG ?? '', DROVE], { stdio: ['ignore', 'ignore', 'inherit'] })
   const ann = await person('ann', { width: 1440, height: 900 }, false), ben = await person('ben', { width: 390, height: 844 }, true)
   const lapOf = async (p, who) => { for (let i = 0; i < 40; i++) { const l = (await p.ask('social/userLaps', who))?.items ?? []; if (l.length) return l[0]; await p.wait(500) } throw new Error(`${who} has no lap`) }
-  const share = async (p) => { await p.main.getByRole('button', { name: 'Share', exact: true }).click(); const it = p.on(/^Post lap/, 'menuitem'), says = await it.innerText(); await it.click(); await p.on('Next').waitFor(); return says }
+  const share = async (p) => { await p.main.getByRole('button', { name: 'Share', exact: true }).click(); const it = p.on(/^Post lap/, 'menuitem'), says = await it.innerText(); await it.click(); await p.page.getByRole('combobox', { name: 'Caption' }).waitFor(); return says }
 
   now('Ann times her laps from the film, and posts one')
   await ann.open()
   const times = async () => (await ann.main.locator('table').first().locator('tbody tr').allInnerTexts()).map((r) => r.match(/\d:\d\d\.\d+/)?.[0])
   const gps = await times()
+  await ann.on('More tools').click()
   await ann.on('Start').click()
   const sw = ann.page.getByRole('switch', { name: /Times from the film/ })
   await sw.waitFor({ timeout: 180_000 })
@@ -70,7 +71,7 @@ try {
   const sheet = (await ann.page.locator('dialog[open]').last().innerText()).replace(/\s+/g, ' ')
   await ann.shot('share')
   ok('the sheet says which time is posted', /Times from the film stay on your page: a lap is posted with the time GPS measured/.test(sheet), sheet)
-  await ann.on('Next').click(); await ann.on('Next').click(); await ann.wait(800)
+  await ann.on('More details').click()
   const day = ann.page.getByRole('switch', { name: /Count it on/ })
   ok('it offers the day it was driven, and has not chosen it', (await day.innerText()).includes(SAID) && await day.getAttribute('aria-checked') === 'false')
   await day.click(); await ann.shot('day')
@@ -82,7 +83,8 @@ try {
   ok('she reads the day of it, he does not', (await ann.ask('social/post', a.id)).droveOn === DROVE && !('droveOn' in await ben.ask('social/post', a.id)))
 
   now('Ben posts his, and says the day as well')
-  await ben.open(); await share(ben); await ben.on('Next').click(); await ben.on('Next').click(); await ben.wait(800)
+  await ben.open(); await share(ben); await ben.wait(800)
+  if (await ben.on('More details').count()) await ben.on('More details').click()
   await ben.page.getByRole('switch', { name: /Count it on/ }).click(); await ben.shot('day')
   await ben.page.getByRole('combobox', { name: 'Caption' }).fill('Afternoon run'); await ben.on('Post').click()
   const b = await lapOf(ann, 'ben')

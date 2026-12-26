@@ -61,8 +61,6 @@ function unnamed(tracks: readonly Track[]): string {
 }
 interface Known {
   tracks: Track[]; track: string; name: string
-  /** The track was told by the lap's line alone. */
-  byLine: boolean
   mine: Mine
   /** What a track without a lap of mine starts from. */
   start: Answers
@@ -102,6 +100,8 @@ function still(src: CanvasImageSource, w: number, h: number, most = 1600): HTMLC
 }
 
 export interface PostOf {
+  /** What was pressed said which lap, or all of them: the sheet opens on its words, and the lap and the cover are a tap away (SRV-79). */
+  named?: boolean
   session: Session; files: ChapterFile[]
   /** Kept in the library, and not open. */
   rec?: SessionRecord
@@ -111,11 +111,11 @@ export interface PostOf {
 }
 
 const NONE: ChapterFile[] = []
-function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean; close: () => void }) {
+function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean; named?: boolean; close: () => void }) {
   const { session, close, demo, rec } = props
   const [given, setFiles] = useState(filmless(session) ? NONE : props.files), [noFiles, setNoFiles] = useState<string | null>(null)
   const laps = useMemo(() => session.laps.filter((l) => l.valid), [session])
-  const [step, go] = useState(0), [panel, show] = useState<Panel>(null)
+  const [step, go] = useState(props.named ? 2 : 0), [all, unfold] = useState(false), [panel, show] = useState<Panel>(null)
   const [picked, setN] = useState(props.lapN), [whole, setWhole] = useState(props.whole)
   const n = whole ? props.bestN : picked, lap = laps.find((l) => l.n === n)!
   const files = covers(session, lap) ? given : NONE, film = files.length > 0 && canClip() && !noFiles   // SRV-41: a film beside a log may not have every lap
@@ -123,7 +123,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   const [tracks, setTracks] = useState<Track[] | null>(null), named = session.track.name ?? ''
   const [track, setTrack] = useState(NEW), [name, setName] = useState(''), [caption, setCaption] = useState('')
   const [start, setStart] = useState(last), [own, setOwn] = useState<Partial<Answers>>({}), v: Answers = { ...start, ...own, ...(demo ? { visibility: 'private' } : {}) }   // `own`: picked by hand here. A lap of the demo is nobody's: only the reader sees it (WEB-310)
-  const [mine, setMine] = useState<Mine | null>(null), [byLine, told] = useState(false), [diary, setDiary] = useState<Diary | undefined>(undefined)
+  const [mine, setMine] = useState<Mine | null>(null), [diary, setDiary] = useState<Diary | undefined>(undefined)
   const [error, say] = useState<string | null>(null), [busy, setBusy] = useState(false), [ownSetup, setSetup] = useState<LapSetup | null>(null)
   const key = useRef(requestKey()).current   // a retry makes no second lap
 
@@ -186,12 +186,11 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     const best = traces.get(props.bestN)
     const same = all.find((t) => t.id === before) ?? (named ? all.find((t) => t.name.toLowerCase() === named.toLowerCase()) : undefined), like = same ?? (best ? trackOfLine(best, all) : undefined)
     const [there, latest] = await Promise.all([mineAt(like?.id ?? NEW), me ? api.userLaps(me.handle) : null])
-    const is: Known = { tracks: all, track: there.track, name: named || unnamed(all), byLine: !same && !!like, mine: there,
+    const is: Known = { tracks: all, track: there.track, name: named || unnamed(all), mine: there,
       start: { ...last, vehicleClass: chosen ? last.vehicleClass : me?.vehicleClass ?? last.vehicleClass, visibility: audience(who, latest?.items.find(driven)?.visibility) } }
     setTracks(all)
     setTrack(is.track)
     setName(is.name)
-    told(is.byLine)
     setMine(there)
     setDiary(written)
     setStart(startAt(there, is.start, DAY[written?.conditions ?? '']))
@@ -201,7 +200,6 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   /** Another track, by hand: its last class and conditions. */
   const move = (to: string) => {
     setTrack(to)
-    told(false)
     aim.current = to
     void Promise.all([look(), mineAt(to)]).then(([is, m]) => { if (aim.current === to) { setMine(m); setStart(startAt(m, is.start, noted)) } }).catch(() => {})   // Post asks again, and says it
   }
@@ -255,7 +253,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       refreshFeed()
       const [safe, at] = await Promise.all([Promise.race([lasting, new Promise((ok) => setTimeout(ok, 100, true))]), demo ? null : api.standing(p.id).catch(() => null)]), unsafe = !demo && safe === false, ghost = ghostOf(view.current)
       close()
-      void celebrate(ghost, { post: p, told: toldOf(p, at), unsafe, more: demo ? { label: 'See it', run: () => { location.hash = to.lap(p.id) } } : { label: 'What it says', run: () => void openSheet({ title: 'Your lap' }, (shut) => <Posted post={p} unsafe={unsafe} close={shut} />) } })
+      void celebrate(ghost, { post: p, told: toldOf(p, at), unsafe, more: demo ? { label: 'See it', run: () => { location.hash = to.lap(p.id) } } : { label: 'How it went', run: () => void openSheet({ title: 'Your lap' }, (shut) => <Posted post={p} unsafe={unsafe} close={shut} />) } })
       return
     } catch (err) {
       say(lineOf(err))
@@ -277,7 +275,13 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     setup: ['Kart and weight', () => <SetupFields value={setup} set={setSetup} last={off ? undefined : before?.weightKg} onOff={() => setOff(true)} />],
     who: ['Who can see it', () => <>{choices('eye', ['public', 'followers', 'private'] as const, v.visibility, (visibility) => setOwn({ ...own, visibility }), WHO)}<p class="k-meta">Only public laps count for records.</p></>],
   }
-  const back = () => (panel ? show(null) : step ? go(step - 1) : close()), title = panel ? PANELS[panel][0] : whole ? 'Post a session' : 'Post a lap'
+  // Folded until it is asked for, or has something in it that would go along (SRV-79): who posts a first lap has a caption to write.
+  const more = all || Object.keys(setup).length > 0 || !!noted
+  const about = <>
+    {session.track.provisional ? <p class="k-meta">Pacer guessed the start line, so the time may be a little off.</p> : null}
+    {props.shows ? <p class="k-meta">{props.shows === 'film' ? 'Times from the film' : 'The steadier times'} stay on your page: a lap is posted with the time GPS measured.</p> : null}
+  </>
+  const back = () => (panel ? show(null) : step && !(props.named && step === 2) ? go(step - 1) : close()), first = !panel && (!step || (props.named && step === 2)), title = panel ? PANELS[panel][0] : whole ? 'Post a session' : 'Post a lap'
   const body = panel ? <div class="mk-panel">{PANELS[panel][1]()}</div> : step === 0 ? (
     <>
       {laps.length > 1 ? <Segmented label="What to post" options={[{ value: 'lap', label: 'One lap' }, { value: 'all', label: `Whole session` }]} value={whole ? 'all' : 'lap'} onChange={(x) => setWhole(x === 'all')} /> : null}
@@ -288,8 +292,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
             <span class="mk-tile-n">Lap {l.n}{best ? <Icon name="star" fill size={14} label="Best" /> : l.clean ? null : <small> · not clean</small>}</span><LapTime s={l.timeS} />
           </button>) })}
       </div>
-      {session.track.provisional ? <p class="k-meta">Provisional timing: the start/finish line isn't confirmed.</p> : null}
-      {props.shows ? <p class="k-meta">{props.shows === 'film' ? 'Times from the film' : 'The steadier times'} stay on your page: a lap is posted with the time GPS measured.</p> : null}
+      {props.named ? null : about}
     </>
   ) : step === 1 ? (
     <>
@@ -314,21 +317,22 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       <div class="mk-rows">
         {row('map-pin', 'Track', where, 'track')}
         {row('steering-wheel', 'Class', v.vehicleClass, 'class')}
-        {row('sun', 'Conditions', v.conditions, 'sky')}
-        {row('gauge', 'Kart and weight', said(setup).join(' · ') + (setup.weightKg === undefined ? '' : ` (${WHO[setup.weightFor ?? 'private'].toLowerCase()})`) || 'Add', 'setup')}
         {demo ? null : row(v.visibility === 'private' ? 'lock-simple' : 'eye', 'Who can see it', WHO[v.visibility], 'who')}
+        {more ? <>{row('sun', 'Conditions', v.conditions, 'sky')}
+        {row('gauge', 'Kart and weight', said(setup).join(' · ') + (setup.weightKg === undefined ? '' : ` (${WHO[setup.weightFor ?? 'private'].toLowerCase()})`) || 'Add', 'setup')}</>
+          : <button type="button" class="mk-row" aria-expanded="false" onClick={() => unfold(true)}><Icon name="dots-three" size={20} /><span>More details</span><Icon name="caret-down" size={16} /></button>}
       </div>
       {aged && !ownSetup ? <p class="k-meta mk-from"><span>Tyre age from your session record</span><button type="button" class="k-btn small" onClick={() => { const { tyres: _, ...rest } = offered; setSetup(rest) }}>Leave it out</button></p> : null}
-      {byLine ? <p class="k-meta">Track known by the line of the lap.</p> : null}
+      {props.named ? about : null}
     </>
   )
   const post = <button key="post" type="button" class={`k-btn big ${step === 2 ? 'primary wide' : ''}`} disabled={busy || !trace} onClick={() => void submit()}>{busy ? 'Posting…' : 'Post'}</button>
   return (
     <div class="mk" data-step={step} onKeyDown={(e) => { if (e.key === 'Escape' && panel) { e.preventDefault(); e.stopPropagation(); show(null) } }}>
       <header class="mk-top">
-        <button type="button" class="k-icon-btn" aria-label={panel || step ? 'Back' : 'Close'} onClick={back}><Icon name={panel || step ? 'arrow-left' : 'x'} size={22} /></button>
+        <button type="button" class="k-icon-btn" aria-label={first ? 'Close' : 'Back'} onClick={back}><Icon name={first ? 'x' : 'arrow-left'} size={22} /></button>
         <h2 class="k-head">{title}</h2>{demo ? <span class="k-chip tag">Demo</span> : null}
-        {panel || step ? <button type="button" class="k-icon-btn mk-x" aria-label="Close" onClick={close}><Icon name="x" size={20} /></button> : null}
+        {first ? null : <button type="button" class="k-icon-btn mk-x" aria-label="Close" onClick={close}><Icon name="x" size={20} /></button>}
       </header>
       <div class="mk-view" ref={view} data-theme="dark">
         {cover === 'art' || !(cover === 'video' ? screen?.picture : photo) ? trace ? <TrackArt line={trace} foot={0.2} run={cover === 'art'} /> : null : null}
@@ -382,13 +386,13 @@ export function openComposer(o: PostOf): boolean {
   const best = valid.find((l) => l.n === o.session.summary.fastestN) ?? valid.reduce((a, b) => (b.timeS < a.timeS ? b : a))
   // As its laps are cut now: a start line still being put back would change them under the sheet (WEB-162).
   void openSheet({ title: 'Post a lap', kind: 'wide', bare: true, tall: 1, class: 'mk-dialog' }, (close) => (
-    <Composer {...o} session={{ ...o.session }} lapN={(valid.find((l) => l.n === o.lapN) ?? best).n} bestN={best.n} whole={!!o.whole && valid.length > 1} close={close} />
+    <Composer {...o} session={{ ...o.session }} lapN={(valid.find((l) => l.n === o.lapN) ?? best).n} bestN={best.n} whole={!!o.whole && valid.length > 1} named={o.named} close={close} />
   ))
   return true
 }
-/** Of the open recording: the selected lap, or all of it. */
-export function openShareSheet(from: HTMLElement, whole = false): void {
+/** Of the open recording: the selected lap or lap `n`, or all of it. */
+export function openShareSheet(from: HTMLElement, whole = false, n?: number): void {
   const { session, view, files, selectedLapN, demo } = store.get()
   // Its chunk may come late: a button no longer in sight was pressed on a page that was left meanwhile (WEB-185).
-  if (session && from.getClientRects().length) openComposer({ session, files, lapN: selectedLapN, whole, demo: !!demo, shows: session.film ? 'film' : view || session.steadier !== undefined ? 'steady' : false })
+  if (session && from.getClientRects().length) openComposer({ session, files, lapN: n ?? selectedLapN, whole, named: true, demo: !!demo, shows: session.film ? 'film' : view || session.steadier !== undefined ? 'steady' : false })
 }

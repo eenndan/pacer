@@ -142,7 +142,7 @@
         <button id="choose-dir" type="button" hidden>Choose a folder</button>
       </div>
     </div>
-    <input id="file" type="file" multiple accept="video/*,.mp4,.mov,.m4v,.vbo,.csv,.gpx" hidden>
+    <input id="file" type="file" multiple accept="video/*,.mp4,.mov,.m4v,.vbo,.csv,.gpx,.pacerlap,application/octet-stream" hidden>
     <section id="recent" aria-label="Recent sessions" hidden></section>
     <script>if(document.body.dataset.page=='analyse')document.getElementById('drop').dataset.theme='dark';document.getElementById('choose-dir').hidden=!window.showDirectoryPicker;try{var n=+localStorage.getItem('pacer.recent')||0,r=document.getElementById('recent');if(n>0){r.hidden=false;r.style.minHeight=30+Math.min(n,6)*48+'px'}}catch(e){}</script>
   </section>

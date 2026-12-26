@@ -1,6 +1,7 @@
 // Home's lists, kept outside the views (WEB-98): Back finds it, and its scroll, as it was left; a
 // share, a delete or a rename starts it over; a like, a comment or a finished video changes one card in place.
 
+import { toast } from '../kit/toast'
 import { api } from './api'
 import type { FeedPage, LapPost, UserProfile } from './contracts'
 import type { Beside } from '../community/cards/home'
@@ -48,11 +49,13 @@ export const watching = (): Watching | null => watched
 export const keepWatching = (w: Watching): void => void (watched = w)
 export const refreshFeed = (): void => { home.clear(); beside.clear(); watched = null }
 let asked: Promise<unknown> = Promise.resolve()
-/** Follows someone, or no longer. The lists that change start over; one opened before the answer waits for it (WEB-165). */
-export function follow(handle: string, on: boolean): Promise<UserProfile> {
+/** Follows someone, or no longer. The lists that change start over; one opened before the answer waits for it (WEB-165). That it is done is said, with the way back: the button
+ *  it was goes from most places (SRV-82). `undone`: the way back was taken. */
+export function follow(handle: string, on: boolean, undone?: (p: UserProfile) => void): Promise<UserProfile> {
   for (const a of [...home.keys()]) if (a.startsWith('#/following')) home.delete(a)
   const now = api.follow(handle, on)
   asked = Promise.allSettled([asked, now])
+  if (on) void now.then((p) => toast(`You follow ${p.user.name} now`, { action: { label: 'Undo', run: () => void follow(handle, false).then(undone, () => toast("That wasn't undone. Try again.", { bad: true })) } }), () => {})
   return now
 }
 export const followed = (): Promise<unknown> => asked

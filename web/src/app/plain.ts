@@ -19,6 +19,7 @@ const PLAIN: readonly (readonly [RegExp, string])[] = [
   [/^(C|c)onsistency(?=$| —|,)/, 'your passes here differ from lap to lap'],
   [/^back to throttle sooner \(~([\d.]+ s) longer coasting\)/, 'get back on the throttle sooner (~$1 longer off both pedals)'],
   [/^brake later \/ shorter \(~([\d.]+ s) longer on the brakes\)/, 'brake later, or for less long: you are on the brakes ~$1 longer than on your best lap'],
+  [/^no one habit explains it: your passes here are level with each other \(middle half spans [^)]*\)/, 'you lose it a little everywhere: no one thing in this corner stands out'],
   // where to start (startLine)
   [/^Start with (.+) or (C\d+): .*, so either is the same call\.$/, '$1 and $2 cost you about the same: start with either.'],
   [/^Start with (.+) or (C\d+): .*, so this cannot rank them\.$/, '$1 and $2 cost you about the same: start with any of them.'],
@@ -31,6 +32,7 @@ const PLAIN: readonly (readonly [RegExp, string])[] = [
   [/^Not ranked: only (.+?) could be matched on track through this corner — too few to call\.$/, 'Only $1 could be followed through this corner: too few to say anything.'],
   [/^Not ranked: the ([\d.]+ s) on offer is inside your own lap-to-lap spread here — the middle half of your laps spans ([\d.]+ s)\.$/, 'Your own laps differ by more than the $1 to be found here: the middle half of them are spread over $2.'],
   [/^Not ranked: your typical pass here is level with your best lap — ([\d.]+ s), within timing precision \(under ([\d.]+ s)\)\.$/, 'You are as quick here as on your best lap: $1 apart, and under $2 GPS cannot tell.'],
+  [/^Not ranked: only your best lap has been this quick here, .*$/, 'You were this quick here only once, on your best lap. Your other laps are all about as quick as each other.'],
   [/\(middle half spans /, '(the middle half of them within '],
 ]
 export const plainWhy = (t: string): string => PLAIN.reduce((s, [was, now]) => s.replace(was, now), t)

@@ -205,7 +205,7 @@ function Main(props: AppProps & { session: Session; view?: Session | null | unde
 export function App(props: AppProps) {
   const session = useStore((s) => s.session), view = useStore((s) => s.view)
   const error = useStore((s) => s.error)
-  const aside = useStore((s) => s.aside)
+  const aside = useStore((s) => s.aside), { tools } = usePanels()
   useStore((s) => s.late)   // WEB-36: the late g-meter (and, rarely, coaching) re-renders the panels
   useStore((s) => s.sectorsRev)   // WEB-54: the Sectors / Splits tabs come and go with the lines
 
@@ -223,7 +223,7 @@ export function App(props: AppProps) {
   }, [session])
 
   return (
-    <main class="session">
+    <main class="session" data-tools={tools || undefined}>
       {/* WEB-42: the one live region of the view — the error line and the session's notice are
           announced from here, politely; it is always in the DOM so a change is heard. */}
       <div class="app-live" aria-live="polite">

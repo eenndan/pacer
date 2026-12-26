@@ -213,11 +213,14 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       if (s.speed) say(el.current.querySelector('.v'), kmh(atFraction(s.speed, f)))
     }
     if (!b) return
-    const { d, is, text, first } = gapTold(a.t, b.t, fa, focus, level), p = pill.current
+    const { d, is, text, first } = gapTold(a.t, b.t, fa, focus, level), p = pill.current, { part } = now.props
     if (p) {
-      p.dataset.is = is
-      say(p.querySelector('b'), text)
-      say(p.querySelector('small'), first === null ? 'level' : `${first ? b.name : a.name} ahead`)
+      // Before the part that was chosen, and not played yet: what it comes to. The gap there is nothing so far, and was read as "no difference" (SRV-82).
+      const all = part && !now.playing && Math.abs(aim - span[0]) < 1e-3 ? (focus ? part.d : -part.d) : null, even = all !== null && 1000 * Math.abs(all) < (now.props.levelHere ?? 150)
+      p.toggleAttribute('data-part', all !== null)
+      p.dataset.is = all === null ? is : even ? 'level' : all < 0 ? 'ahead' : 'behind'
+      say(p.querySelector('b'), all === null ? text : gap(all))
+      say(p.querySelector('small'), all !== null ? `${even ? 'level ' : ''}${/ to /.test(part!.name) ? '' : 'in '}${part!.name}` : first === null ? 'level' : `${first ? b.name : a.name} ahead`)
     }
     // Read out when it is asked for: the bar's own words.
     r?.setAttribute('aria-valuetext', `${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)

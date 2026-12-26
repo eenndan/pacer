@@ -9,7 +9,7 @@ import { cornerIn, sourceFor } from './mine'
 import type { Slot } from './store'
 import type { CompareAnswer, CornerCard } from './types'
 
-const NAMELESS = 'Name this track in the analysis first: a card is kept by its track'
+const NAMELESS = 'Name this track in the analysis first: corners are kept by their track'
 /** `me`, `it`: the laps of `own` and `vs` in the comparison. `isAt`: whether a corner of the card is `k`. */
 export async function put({ own, vs, me, it, k, tip, isAt }: { own: Slot; vs: Slot; me: CompareAnswer['laps'][number]; it: CompareAnswer['laps'][number]; k: CornerCard; /** What to try there (toTry.ts). */ tip: string; isAt: (c: Corner) => boolean }): Promise<void> {
   const src = await sourceFor(own), demo = own.key.startsWith('open-') && !!app.get().demo, name = src?.s.track.name ?? own.post.track.name, by = (await reader()).id
@@ -21,5 +21,5 @@ export async function put({ own, vs, me, it, k, tip, isAt }: { own: Slot; vs: Sl
   const here = atFraction(me.warp, k.apex), apex = atFraction(it.warp, k.apex)
   const c = newCorner({ n: k.n, left: k.left, pair: { vs: vs.key, own: key, apex, here }, ...(tip ? { tip } : {}), ...(base ? { base } : {}) })
   await edit({ id: cardId(by, name, demo), by, name, ...(own.post.track.id ? { trackId: own.post.track.id } : {}) }, (was) => joined(was, c, (x) => x.left === k.left && (x.pair ? isAt(x) || Math.abs(x.pair.here - here) < 0.01 : here >= x.base!.enter && here <= x.base!.exit)))
-  toast(`C${k.n} is on your card`, { action: { label: 'Open card', run: () => { location.hash = to.card(name) } } })
+  toast(`C${k.n} is kept for your next session`, { action: { label: 'See it', run: () => { location.hash = to.card(name) } } })
 }
