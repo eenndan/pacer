@@ -75,10 +75,13 @@ export async function admit(c: Ctx, free: boolean): Promise<void> {
 const DEAR: Readonly<Record<string, number>> = {
   'social/explore': 19, 'more/boards/found': 10, 'social/trackPages': 9, 'social/search': 9, 'more/boards/records': 7, 'social/records': 5, 'more/boards/people': 5, 'more/boards/drivers': 5, 'social/rivals': 5, 'social/challenges': 5,
 }
-const DEAR_A_MINUTE = 600
+const DEAR_A_MINUTE = 600, DEAR_A_LINE = 1200
 export async function dear(c: Ctx, path: string, args: readonly unknown[]): Promise<void> {
   const by = path === 'social/recordBook' ? (args[0] ? 0 : 94) : path === 'social/feed' ? ((args[1] as { sort?: unknown } | null | undefined)?.sort === 'pace' ? 13 : 0) : Object.hasOwn(DEAR, path) ? DEAR[path]! : 0
-  if (by) await limit(c, 'dear', DEAR_A_MINUTE, 6e4, undefined, { by })
+  if (!by) return
+  await limit(c, 'dear', DEAR_A_MINUTE, 6e4, undefined, { by })
+  // Accounts cost nothing to make: with eight of them one had eight times as much. Who was there before a week ago is not held up by them.
+  if (isNew(c)) { const { key, times } = lineOf(c); await limit(c, 'dear-line', DEAR_A_LINE * times, 6e4, key, { by }) }
 }
 /** After each, however it ended: what it cost, to whoever asked and to the line they are on. */
 export function charge(c: Ctx): void {
