@@ -17,7 +17,7 @@ await fan.ask(S('follow'), me.h, true)
 const CLASSES = ['Senior', 'Junior', 'Rental'], KINDS = [['public', 0, 'NULL'], ['public', 0, 'NULL'], ['public', 0, 'NULL'], ['followers', 0, 'NULL'], ['private', 0, 'NULL'], ['public', 1, 'NULL'], ['public', 0, '5']]
 let seed = 7
 const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n, rows = [], put = async (rows) => { await db(`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, sectors, demo, hidden_at, media_state) VALUES ${rows.join()}`); await db(`INSERT INTO lap_data (lap_id, trace) SELECT id, '${JSON.stringify(l)}' FROM laps WHERE id LIKE 'fr${run}%' AND id NOT IN (SELECT lap_id FROM lap_data)`) }
-for (let i = 0; i < 240; i++) { const [v, demo, hid] = KINDS[rnd(KINDS.length)], t = first[rnd(4)].track.id; rows.push(`('fr${run}-${i}', '${me.id}', '${t}', ${(58000 + 250 * rnd(24)) / 1000}, ${now - DAY * rnd(40) - 1000}, '${CLASSES[rnd(3)]}', 'Dry', '${v}', '[20,20,20]', ${demo}, ${hid}, ${rnd(5) ? 'NULL' : "'ready'"})`) }
+for (let i = 0; i < 240; i++) { const [v, demo, hid] = KINDS[rnd(KINDS.length)], t = first[rnd(4)].track.id; rows.push(`('fr${run}-${i}', '${me.id}', '${t}', ${rnd(15) ? (58000 + 250 * rnd(24)) / 1000 : 900 + 100 * rnd(40)}, ${now - DAY * rnd(40) - 1000}, '${CLASSES[rnd(3)]}', 'Dry', '${v}', '[20,20,20]', ${demo}, ${hid}, ${rnd(5) ? 'NULL' : "'ready'"})`) }
 await put(rows)
 
 const flat = (v) => JSON.stringify(v), near = (all) => [...all].sort((a, b) => (a.toRecordS ?? 1e3) / a.lapTimeS - (b.toRecordS ?? 1e3) / b.lapTimeS || b.createdAt - a.createdAt)[0], places = (all) => [...new Map(all.map((p) => [p.track.id, { id: p.track.id, name: p.track.name }])).values()]
@@ -41,6 +41,15 @@ await same('who blocked them', foe)
 await db(`UPDATE laps SET visibility = 'private' WHERE author_id = '${me.id}' AND track_id = '${first[3].track.id}'`)
 await db(`UPDATE laps SET lap_time_s = 56.5 WHERE id = 'fr${run}-3'`)
 await everybody('changed, ')
+// However many there are of any kind, a few of each are read.
+await db(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 3999) INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, sectors, media_state)
+  SELECT 'fr${run}-many' || i, '${me.id}', '${first[0].track.id}', 61 + i % 900 / 1000.0, ${now} - i * 1000, 'Senior', 'Dry', CASE i % 4 WHEN 0 THEN 'public' WHEN 1 THEN 'followers' ELSE 'private' END, '[20,20,20]', CASE i % 2 WHEN 0 THEN 'ready' END FROM n`)
+await put([`('fr${run}-last', '${me.id}', '${first[0].track.id}', 61, 1, 'Senior', 'Dry', 'public', '[20,20,20]', 0, NULL, NULL)`])
+await everybody('with 4,000 more, ')
+for (const [who, p] of [['themselves', me], ['a follower', fan], ['another', other]]) {
+  const rows = JSON.parse((await p.go(`/api/${S('userFront')}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: me.h }) })).headers.get('x-cost')).reduce((n, x) => n + x[0], 0)
+  ok(`${who}: ${rows} rows are read of 4,245 laps`, rows < 1000)
+}
 ok('somebody who drove nowhere', flat(await me.ask(S('userFront'), other.h)) === flat({ best: null, cover: null, tracks: [], filmed: [] }))
 
 // ---- where they are a regular

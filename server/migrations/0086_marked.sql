@@ -2,9 +2,8 @@
 -- store put back from a copy never has a figure again that a page knows for something else. The database does it, whoever writes. No answer has these in it, and the code before does not mind them.
 ALTER TABLE users ADD COLUMN ties_turn INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN own_turn INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE boards ADD COLUMN turn INTEGER NOT NULL DEFAULT 0;
 UPDATE users SET ties_turn = random(), own_turn = random();
-UPDATE boards SET turn = random();
+-- INSERT OR REPLACE passes the triggers of a deletion by: a row of ties, laps, marks or goals is never written so (or not without ON CONFLICT DO UPDATE in its place).
 -- An UPDATE and no more: whoever is being deleted, and with them their ties and laps, has no row any more.
 CREATE TRIGGER turn_tied AFTER INSERT ON ties WHEN new.kind IN ('follow', 'mute') BEGIN UPDATE users SET ties_turn = random() WHERE id IN (new.by_id, new.to_id); END;
 CREATE TRIGGER turn_retied AFTER UPDATE ON ties BEGIN UPDATE users SET ties_turn = random() WHERE id IN (old.by_id, old.to_id, new.by_id, new.to_id); END;
@@ -21,19 +20,14 @@ CREATE TRIGGER turn_unmarked AFTER DELETE ON marks WHEN old.what IN ('lap-like',
 CREATE TRIGGER turn_goal AFTER INSERT ON goals BEGIN UPDATE users SET own_turn = random() WHERE id = new.user_id; END;
 CREATE TRIGGER turn_regoal AFTER UPDATE ON goals BEGIN UPDATE users SET own_turn = random() WHERE id IN (old.user_id, new.user_id); END;
 CREATE TRIGGER turn_ungoal AFTER DELETE ON goals BEGIN UPDATE users SET own_turn = random() WHERE id = old.user_id; END;
--- A board: any lap that ranks there came, went or is another. For whom the record book as it is kept does not do (src/held.ts). As `ranks` of src/see.ts has it, word for word.
-CREATE TRIGGER turn_board AFTER INSERT ON laps WHEN new.visibility = 'public' AND new.gone_at IS NULL AND new.kept_by IS NULL AND new.demo = 0 AND new.hidden_at IS NULL BEGIN
-  INSERT INTO boards (track_id, vehicle_class, turn) VALUES (new.track_id, new.vehicle_class, random()) ON CONFLICT DO UPDATE SET turn = excluded.turn; END;
-CREATE TRIGGER turn_unboard AFTER DELETE ON laps WHEN old.visibility = 'public' AND old.gone_at IS NULL AND old.kept_by IS NULL AND old.demo = 0 AND old.hidden_at IS NULL BEGIN
-  UPDATE boards SET turn = random() WHERE track_id = old.track_id AND vehicle_class = old.vehicle_class; END;
-CREATE TRIGGER turn_reboard AFTER UPDATE OF id, track_id, author_id, vehicle_class, visibility, gone_at, kept_by, demo, hidden_at, lap_time_s, created_at, level_s, open_ms ON laps BEGIN
-  INSERT INTO boards (track_id, vehicle_class, turn) VALUES (new.track_id, new.vehicle_class, random()) ON CONFLICT DO UPDATE SET turn = excluded.turn;
-  UPDATE boards SET turn = random() WHERE track_id = old.track_id AND vehicle_class = old.vehicle_class; END;
 -- What a track is called: for all at once, it is seldom another.
 CREATE TRIGGER turn_track AFTER UPDATE OF id, name, country, length_m ON tracks BEGIN INSERT INTO upkeep (k, v, at) VALUES ('tracks', CAST(random() AS TEXT), 0) ON CONFLICT DO UPDATE SET v = excluded.v; END;
 -- Whom one's captions name is looked up each time, and mostly it is nobody.
 CREATE INDEX laps_naming ON laps(author_id) WHERE mentions IS NOT NULL;
 
--- What a driver's page begins with (src/front.ts): of each track they were at their last lap there, and their films, without going through all their laps.
-CREATE INDEX laps_there ON laps(author_id, track_id, created_at, id, visibility, hidden_at) WHERE gone_at IS NULL AND kept_by IS NULL;
-CREATE INDEX laps_filmed ON laps(author_id, created_at, id) WHERE media_state = 'ready' AND gone_at IS NULL AND kept_by IS NULL;
+-- What a driver's page begins with (src/front.ts), without going through all their laps: of each track they were at their last lap there, the same of their films, and the nearest to the record among
+-- the films and among the laps that do not rank. The last three hold only such laps.
+CREATE INDEX laps_there ON laps(author_id, track_id, visibility, created_at, id, hidden_at) WHERE gone_at IS NULL AND kept_by IS NULL;
+CREATE INDEX laps_filmed_there ON laps(author_id, track_id, visibility, created_at, id, hidden_at) WHERE media_state = 'ready' AND gone_at IS NULL AND kept_by IS NULL;
+CREATE INDEX laps_filmed ON laps(author_id, visibility, demo, track_id, vehicle_class, lap_time_s, created_at, id, hidden_at) WHERE media_state = 'ready' AND gone_at IS NULL AND kept_by IS NULL;
+CREATE INDEX laps_near ON laps(author_id, visibility, demo, track_id, vehicle_class, lap_time_s, created_at, id, hidden_at) WHERE gone_at IS NULL AND kept_by IS NULL AND (visibility <> 'public' OR demo <> 0 OR hidden_at IS NOT NULL);
