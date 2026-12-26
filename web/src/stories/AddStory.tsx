@@ -67,7 +67,7 @@ function Body({ what, close }: { what?: Attach; close: () => void }) {
       {what || picked.length ? (
         <div class="st-end">
           {two ? <Segmented label="Show the two as" value={look} onChange={setLook} options={[{ value: 'compare', label: 'Comparison' }, { value: 'poll', label: 'Poll' }]} /> : null}
-          <textarea class="st-input" rows={2} value={words} maxLength={poll ? 80 : 140} onInput={(e) => say(e.currentTarget.value.replace(/\s*\n\s*/g, ' '))} placeholder={poll ? 'Who is quicker here?' : 'Say something'} aria-label={poll ? 'Your question' : 'Your words'} />
+          <textarea class="st-input" rows={2} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} value={words} maxLength={poll ? 80 : 140} onInput={(e) => say(e.currentTarget.value.replace(/\s*\n\s*/g, ' '))} placeholder={poll ? 'Who is quicker here?' : 'Say something'} aria-label={poll ? 'Your question' : 'Your words'} />
           <button type="button" class="k-btn primary big" disabled={busy} onClick={() => void share()}><Icon name="plus-circle" size={20} />Add to story</button>
         </div>
       ) : null}

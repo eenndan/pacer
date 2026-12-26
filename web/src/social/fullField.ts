@@ -8,8 +8,11 @@ export function sayWhenFull(): void {
   // And before it is: five texts were written twice by one who learned of it at the last letter.
   addEventListener('input', (e) => {
     const f = e.target as HTMLInputElement, left = f.maxLength - f.value?.length
-    if (!(f.maxLength >= 60)) return
-    if (left > f.maxLength * 0.3) { if (near === f) near = null } else if (left > 0 && left <= f.maxLength * 0.2 && near !== f) { near = f; toast(`${left} letters left`) }
+    if (!(f.maxLength >= 60) || !(e as InputEvent).inputType?.startsWith('insert')) return
+    if (left > f.maxLength * 0.3) { if (near === f) near = null } else if (left > 0 && left <= f.maxLength * 0.2 && near !== f) {
+      near = f
+      toast(`${left} ${left === 1 ? 'letter' : 'letters'} left`, { news: () => document.activeElement === f })   // after a line with Undo, not in its place
+    }
   })
   addEventListener('beforeinput', (e) => {
     const f = e.target as HTMLInputElement, more = e.data ?? e.dataTransfer?.getData('text')

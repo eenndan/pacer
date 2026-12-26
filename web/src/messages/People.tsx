@@ -34,6 +34,7 @@ export function People(props: { picked: readonly string[]; onPick: (handles: str
   // Those of my clubs come after those I know, and are left out where they are among them; `more`: whoever is not there yet.
   const add = (more: readonly One[]) => set((was) => { const got = new Map(more.map((x) => [x.user.id, x])), had = (was ?? []).map((x) => (x.of || !got.get(x.user.id)?.of ? x : { ...x, of: got.get(x.user.id)!.of })), ids = new Set(had.map((x) => x.user.id)); return [...had, ...more.filter((x) => !ids.has(x.user.id))] })
   useEffect(() => { void Promise.all([everyone().catch(() => []), mates().catch(() => [])]).then(([known, club]) => withCircle().then((r) => { set(known); add(club.filter(({ user: u }) => u.id !== r.id && !r.blocked(u.id))) })) }, [])
+  useEffect(() => { if (all && props.near?.length) add(props.near.map((user) => ({ user, line: lineFor(user) }))) }, [props.near, !all])
   // Online there are more people than the page knows.
   if (import.meta.env.VITE_ONLINE) useEffect(() => {
     let off: (() => void) | undefined, on = true

@@ -84,19 +84,21 @@ function Laps(props: { of: Collection }) {
   const [q, find] = useState(''), [hits, hit] = useState<readonly LapPost[] | null>(null)
   useEffect(() => {
     const w = q.trim()
-    if (w.length < 2) return hit(null)
+    hit(null)   // not the last words' laps under these
+    if (w.length < 2) return
     let on = true
     const t = setTimeout(() => void (async () => {
       const r = import.meta.env.VITE_ONLINE ? await reader({ text: w.slice(0, 80) }) : await withLaps(), of = r.posts.filter((p) => !r.muted(p.author.id) && [p.author.name, p.author.handle, p.track.name, p.caption].some((x) => matches(x, w))).sort((a, b) => b.createdAt - a.createdAt).slice(0, 30), whole = await lapsOf(of.map((p) => p.id), r)
       if (on) hit(of.flatMap((p) => whole.get(p.id) ?? []))
-    })().catch((e) => { if (on) toast(failed(e), { bad: true }) }), 250)
+    })().catch((e) => { if (on) { hit([]); toast(failed(e), { bad: true }) } }), 250)
     return () => { on = false; clearTimeout(t) }
   }, [q])
   if (error) return <p class="soc-err" role="alert">{error}</p>
-  return <div aria-busy={!all}>
+  const asks = q.trim().length > 1
+  return <div aria-busy={asks ? !hits : !all}>
     <label class="pp-find"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Driver or track" aria-label="Find a lap" autocomplete="off" value={q} onInput={(e) => find(e.currentTarget.value)} /></label>
-    {hits ? hits.length ? null : <p class="k-meta col-none">No lap like that</p> : all?.length ? <p class="k-meta col-none">Saved</p> : null}
-    {(hits ?? all)?.map((p) => <LapRow key={p.id} post={p} who on={had.has(p.id)} onClick={() => flip(p.id)} />)}{next && !hits ? <button type="button" class="k-btn wide" onClick={() => more(next)}>Show more</button> : null}</div>
+    <p class="k-meta col-none" role="status">{asks ? hits && !hits.length ? 'No lap like that' : hits ? '' : 'Looking…' : all?.length ? 'Saved' : ''}</p>
+    {(asks ? hits : all)?.map((p) => <LapRow key={p.id} post={p} who on={had.has(p.id)} onClick={() => flip(p.id)} />)}{next && !asks ? <button type="button" class="k-btn wide" onClick={() => more(next)}>Show more</button> : null}</div>
 }
 export const openCollectionLaps = (of: Collection): void => void openSheet({ title: 'Add laps', tall: 0.86 }, () => <Laps of={of} />)
 /** Which of my collections a lap is in. */
