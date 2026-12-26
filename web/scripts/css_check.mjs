@@ -5,14 +5,22 @@
 //   3. a keyframe name is one sheet's;
 //   4. what a `:has()` elsewhere in a selector styles is named by a class, never by its tag or "anything but": the browser keeps one list of
 //      what all such rules may change, and one `div` or `:not(.x)` in it had every element of the page looked at again whenever one came or
-//      went, a lap of Home as it scrolled in (SRV-45: 5 ms each on this Mac, 0.3 without; a phone four to six times that).
+//      went, a lap of Home as it scrolled in (SRV-45: 5 ms each on this Mac, 0.3 without; a phone four to six times that);
+//   5. as built (hover-plugin.mjs) no `:hover` stands outside `@media (hover: hover)`, and what comes in sight by a hover alone is in TOUCH below, with
+//      how a finger gets to it (SRV-76).
 // The kit and index.html are there for everybody, and app.css is that to the studio's other sheets. Another web folder may be named.
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { hoverCss, parts as rules } from './hover-plugin.mjs'
 
 const web = process.argv[2] ?? new URL('..', import.meta.url).pathname
 const FOR_ALL = (file) => file === 'index.html' || file.startsWith('src/kit/')
 const STUDIO = 'src/app/app.css'
+/** Rule 5: what a hover brings in sight, by the last class of what is hidden without it. */
+const TOUCH = {
+  split: 'half in sight (hover: none)', 'sector-h': 'in sight (hover: none)', vs: "'Compare' in the lap's menu", 'pass-say': 'a tap: .all', 'duo-play': 'a tap on the film pauses it',
+  'ms-do': 'a message held', 'nav-i': 'the word stands under it (hover: none)', 'pt-hover': "the lap's page, which a tap opens", 'w-scrub': 'held: .held',
+}
 /** One component in several sheets, which always come together: Watch places the lap and its buttons, Lap.css lays them out in it; the comparison's
  *  player and its grid of three and four. */
 const ONE = [['src/compare/ComparePlayer.css', 'src/compare/Grid.css'], ['src/social/watch.css', 'src/watch/Lap.css', 'src/watch/Acts.css']]
@@ -88,6 +96,25 @@ for (const [file, css] of sheets) {
 if (wide.length) {
   console.error(wide.map((w) => `FAIL  ${w}`).join('\n'))
   console.error(`${wide.length} rules with a :has() style something by its tag or by what it is not: give it a class, or a custom property set where the :has() is (rule 4 above)`)
+  process.exit(1)
+}
+const lit = []   // rule 5
+const shows = /(?<![\w-])(?:opacity:\s*1|display:\s*(?!none)|visibility:\s*visible|content:\s*attr|-webkit-line-clamp:\s*none|scale:\s*1|transform:\s*scale\(1\))/
+const mouse = (file, css, on = false) => {
+  for (const [head, body] of rules(css)) {
+    if (body === undefined) continue
+    if (head[0] === '@') { if (!/^@(?:-webkit-)?keyframes/.test(head)) mouse(file, body, on || /^@media[^{]*\(hover:\s*hover\)/.test(head)) } else if (head.includes(':hover')) {
+      if (!on) lit.push(`${file}  ${head}: not in @media (hover: hover)`)
+      if (shows.test(body)) for (const s of cut(head, /,/)) if (!classes(s).some((c) => TOUCH[c])) lit.push(`${file}  ${s}: seen by a mouse only? Say in TOUCH how a finger gets to it`)
+    }
+  }
+}
+const online = readdirSync(join(web, 'online')).filter((f) => f.endsWith('.css')).map((f) => [`online/${f}`, readFileSync(join(web, 'online', f), 'utf8')])
+for (const [file, css] of [...sheets, ...online]) try { mouse(file, hoverCss(css)) } catch (e) { lit.push(`${file}  ${e.message}`) }
+if (!/plugins:.*\bhoverPlugin\(\)/.test(readFileSync(join(web, 'vite.config.ts'), 'utf8'))) lit.push('vite.config.ts  hoverPlugin() is not among the plugins')
+if (lit.length) {
+  console.error(lit.map((w) => `FAIL  ${w}`).join('\n'))
+  console.error(`${lit.length} rules for a mouse that a finger would leave lit, or never see (rule 5 above)`)
   process.exit(1)
 }
 const wrong = [], at = ([file, line]) => `${file}:${line}`
