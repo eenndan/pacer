@@ -4,4 +4,4 @@
 .ed-form .k-chips { flex-wrap: wrap; } .ed-at { position: relative; } .ed-at i { position: absolute; left: 13px; top: 12px; font: 16px/24px var(--font); color: var(--fg-3); } .ed-form .ed-at input:not([type=radio]) { padding-left: 32px; }
 .ed-face { display: flex; align-items: center; gap: var(--s4); } .ed-face > div { display: flex; flex-wrap: wrap; } .ed-face button { min-height: 44px; width: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; } .ed-face [aria-checked=true] .k-av { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 50%; }
 /* In reach from wherever something was changed (SRV-101): it was below every track there is. */
-.ed-save.k-btn { position: sticky; bottom: 0; z-index: 1; flex: none; box-shadow: 0 0 0 var(--s2) var(--sf1), 0 var(--s5) 0 var(--s2) var(--sf1); }
+.ed-save { position: sticky; bottom: 0; z-index: 1; background: var(--sf1); box-shadow: 0 0 0 var(--s2) var(--sf1), 0 var(--s5) 0 var(--s2) var(--sf1); }

@@ -355,16 +355,22 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
 
 /** One field: what is typed finds a track, or names a new one. */
 function TrackPanel(props: { tracks: Track[]; on: string; name: string; due: boolean; pick: (id: string, called?: string) => void }) {
-  const [text, find] = useState(props.on === NEW ? props.name : ''), called = text.trim(), words = called.toLowerCase()
-  const list = props.tracks.filter((t) => `${t.name} ${t.country}`.toLowerCase().includes(words)), same = list.find((t) => t.name.toLowerCase() === words)
-  const fresh = called && !same ? <SheetRow key="new" icon={<Icon name="plus" size={20} />} title={called} line="A new track" on={props.on === NEW && called === props.name} onClick={() => props.pick(NEW, called)} /> : null
+  const [text, find] = useState(''), words = text.trim().toLowerCase(), called = text.trim() || (props.on === NEW ? props.name.trim() : ''), form = useRef<HTMLFormElement>(null), since = useRef(performance.now())
+  // The button pressed is gone: the keyboard goes on here, and Escape leads back, not out of the sheet.
+  useEffect(() => { (props.due ? form.current!.querySelector('input')! : form.current!).focus({ preventScroll: true }) }, [])
+  // The second of two quick presses on Post is no answer.
+  const pick = (id: string, called?: string) => { if (performance.now() - since.current > 350) props.pick(id, called) }
+  const list = props.tracks.filter((t) => `${t.name} ${t.country}`.toLowerCase().includes(words)), same = props.tracks.find((t) => t.name.toLowerCase() === called.toLowerCase())
+  const fresh = called && !same ? <SheetRow key="new" icon={<Icon name="plus" size={20} />} title={called} line="A new track" on={props.on === NEW && called === props.name} onClick={() => pick(NEW, called)} /> : null
+  /** Enter takes what is meant beyond doubt: that name, the only track found, or a new one where none was. */
+  const enter = (e: Event) => { e.preventDefault(); const one = words ? same ?? (list.length === 1 ? list[0] : undefined) : undefined; if (one) pick(one.id); else if (words && !list.length) pick(NEW, called) }
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (same) props.pick(same.id); else if (called) props.pick(NEW, called) }}>
-      {props.due ? <p class="k-meta mk-due">Choose it, or type its name. Then your lap is posted.</p> : null}
-      <label class="mk-find"><Icon name="magnifying-glass" size={18} /><input type="text" aria-label="Track's name" placeholder="Find a track, or name a new one" maxLength={60} autocomplete="off" enterkeyhint="done" value={text} onInput={(e) => find(e.currentTarget.value)} /></label>
-      {list.length ? null : fresh}
-      {list.map((t) => <SheetRow key={t.id} icon={<TrackArt line={{ x: t.outline.map((p) => p[0]), y: t.outline.map((p) => p[1]) }} bare width={2} />} title={t.name} line={[t.country, `${Math.round(t.lengthM)} m`].filter(Boolean).join(' · ')} on={t.id === props.on} onClick={() => props.pick(t.id)} />)}
-      {list.length ? fresh : null}
+    <form ref={form} tabIndex={-1} class="mk-tracks" aria-label="Which track" onSubmit={enter}>
+      {props.due ? <p class="k-meta mk-due" id="mk-due">Choose it, or type its name. Then your lap is posted.</p> : null}
+      <label class="mk-find"><Icon name="magnifying-glass" size={18} /><input type="text" aria-label="Track's name" aria-describedby={props.due ? 'mk-due' : undefined} placeholder="Find a track, or name a new one" maxLength={60} autocomplete="off" enterkeyhint="done" value={text} onInput={(e) => find(e.currentTarget.value)} /></label>
+      {list.length && words ? null : fresh}
+      {list.map((t) => <SheetRow key={t.id} icon={<TrackArt line={{ x: t.outline.map((p) => p[0]), y: t.outline.map((p) => p[1]) }} bare width={2} />} title={t.name} line={[t.country, `${Math.round(t.lengthM)} m`].filter(Boolean).join(' · ')} on={t.id === props.on} onClick={() => pick(t.id)} />)}
+      {list.length && words ? fresh : null}
     </form>
   )
 }

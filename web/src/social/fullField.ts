@@ -3,13 +3,18 @@ import { toast } from '../kit/toast'
 
 let last: EventTarget | null = null, at = 0
 export function sayWhenFull(): void {
+  // While a word is put together (a phone's keyboard does so with every one) the field holds it already: it is looked at once it stands.
+  addEventListener('compositionend', (e) => { const f = e.target as HTMLInputElement; if (f.value?.length >= f.maxLength) say(f) })
   addEventListener('beforeinput', (e) => {
-    const f = e.target as HTMLInputElement | HTMLTextAreaElement, more = e.data ?? e.dataTransfer?.getData('text')
-    // A code of six figures is not a text cut short.
-    if (!more || !(f.maxLength > 0) || f.inputMode === 'numeric' || f.value.length - ((f.selectionEnd ?? 0) - (f.selectionStart ?? 0)) + more.length <= f.maxLength) return
-    if (f === last && Date.now() - at < 5000) return
-    last = f
-    at = Date.now()
-    toast(`Full: ${f.maxLength} letters at most`, { bad: true })
+  const f = e.target as HTMLInputElement, more = e.data ?? e.dataTransfer?.getData('text')
+  if (more && !e.isComposing && f.value?.length - ((f.selectionEnd ?? 0) - (f.selectionStart ?? 0)) + more.length > f.maxLength) say(f)
   })
+}
+function say(f: HTMLInputElement): void {
+  // A code of six figures is not a text cut short.
+  if (!(f.maxLength > 0) || f.inputMode === 'numeric') return
+  if (f === last && Date.now() - at < 5000) return
+  last = f
+  at = Date.now()
+  toast(`Full: ${f.maxLength} letters at most`, { bad: true })
 }

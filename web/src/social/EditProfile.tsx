@@ -48,8 +48,8 @@ export function ProfileForm(props: { user: User | null; onDone: () => void }) {
       <label>Kart and engine<input name="kart" maxLength={KART_MAX} value={kart} onInput={(e) => setKart(e.currentTarget.value)} autocomplete="off" /></label>
       <fieldset><legend>Class</legend><div class="k-chips">{VEHICLE_CLASSES.map((c) => <Chip key={c} on={cls === c} onClick={() => setCls(cls === c ? null : c)}>{c}</Chip>)}</div></fieldset>
       <fieldset><legend>Home track</legend><div class="k-chips">{tracks.map((t) => <Chip key={t.id} on={home === t.id} onClick={() => setHome(home === t.id ? null : t.id)}>{t.name}</Chip>)}</div></fieldset>
-      {error ? <p class="soc-err" role="alert">{error}</p> : null}
-      <button type="submit" class="k-btn primary big wide ed-save" disabled={busy}>{user ? 'Save' : 'Start'}</button>
+      <div class="ed-save">{error ? <p class="soc-err" role="alert">{error}</p> : null}
+        <button type="submit" class="k-btn primary big wide" disabled={busy}>{user ? 'Save' : 'Start'}</button></div>
     </form>
   )
 }

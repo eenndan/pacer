@@ -38,7 +38,7 @@ export default function Workspace(props: WorkspaceProps) {
   }
   const text = d.writing ?? '', row = here !== null ? cornerAt(laps, here) : laps.rows.find((r) => r.n === lit), corner = row?.n ?? null
   const place = here !== null ? here : row?.apex ?? 0, said = corner !== null ? `C${corner}` : `${Math.round(place * laps.lengthM)} m`
-  const hints = useMemo(() => (row ? starters(row, kind) : []), [row, kind])
+  const hints = useMemo(() => (row ? starters(row, kind).filter((s) => q.vs || !/^Watch both/.test(s)) : []), [row, kind])   // both are there only for who asked with a second one
   const pick = (n: number) => { setHere(null); props.stage.current?.play(n) }
   const add = () => {
     if (!text.trim()) return field.current?.focus()

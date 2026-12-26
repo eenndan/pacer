@@ -39,7 +39,7 @@ export function MentionInput(props: { value: string; onValue: (v: string) => voi
     caret.current = null
   }, [value])
   const key = (e: KeyboardEvent) => {
-    const enter = props.long && e.key === 'Enter' && !e.isComposing
+    const enter = props.long && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229   // 229: Safari's, for the one that ends a word put together
     if (enter) e.preventDefault()
     if (!offer.length || e.isComposing) return void (enter && field.current?.form?.requestSubmit())
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
@@ -55,8 +55,12 @@ export function MentionInput(props: { value: string; onValue: (v: string) => voi
   useLayoutEffect(() => {
     const e = props.long ? field.current : null
     if (!e) return
-    e.style.height = 'auto'
-    e.style.height = `${e.scrollHeight}px`
+    const fit = () => { e.style.height = 'auto'; e.style.height = `${e.scrollHeight}px` }
+    // With words kept from before it is there before its sheet is, and has no height yet.
+    if (e.scrollHeight) return fit()
+    e.style.height = ''
+    const later = requestAnimationFrame(fit)
+    return () => cancelAnimationFrame(later)
   }, [value])
   // In a dialog Chrome asks to close it before, or without, telling of the key; so from the frame the names are in.
   useLayoutEffect(() => {

@@ -36,10 +36,10 @@ export default function ReviewPage({ args }: PageProps) {
 
 function One(props: { q: ReviewRequest; me: string }) {
   // Asked without a lap to hold it against, nothing said where the time goes, and an answer was a guess (SRV-101): it stands beside one's own then.
-  const { q, me } = props, [beside, put] = useState<string | null | undefined>(q.vs?.id ?? (q.mine ? null : undefined))
+  const { q, me } = props, own = q.reviews.some((v) => v.by.id === me), may = !q.mine && q.state !== 'closed' && !own
+  const [beside, put] = useState<string | null | undefined>(q.vs?.id ?? (may ? undefined : null))
   useEffect(() => { if (beside === undefined) void myBest(q.lap).then((p) => put(p?.id ?? null), () => put(null)) }, [])
   const { laps, error } = useLaps(q.lap.id, beside), vs = q.vs ?? laps?.vs
-  const own = q.reviews.some((v) => v.by.id === me), may = !q.mine && q.state !== 'closed' && !own
   const [mode, go] = useState<'write' | 'read'>(may && !q.reviews.length ? 'write' : 'read'), [lit, light] = useState<number | null>(null), [window_, zoom] = useState<Span>([0, 1]), [draft, setDraft] = useState<Draft | null>(null), stage = useRef<StageHandle>(null)
   // With the laps, not after them.
   useEffect(() => { if (may) void write().catch(() => {}) }, [may])
@@ -54,7 +54,7 @@ function One(props: { q: ReviewRequest; me: string }) {
         <a class="k-icon-btn" href={to.reviews()} aria-label="All reviews"><Icon name="arrow-left" /></a>
         <a href={to.user(q.lap.author.handle)} class="rv-face" aria-label={q.lap.author.name}><Avatar user={q.lap.author} size={48} /></a>
         <div class="rv-ask"><Heading title={q.ask} class="k-title" /><p class="k-meta">{q.mine ? `You asked ${whom || 'nobody'}` : q.lap.author.name}{q.sample ? ' · Sample' : ''} · <a href={to.track(q.lap.track.id)}>{q.lap.track.name}</a> · {q.lap.vehicleClass} · {q.lap.conditions} · <time title={full(q.at)}>{ago(q.at).replace(' ', '\u00a0')}</time></p></div>
-        <div class="rv-times"><span class="a"><i /> <LapTime s={q.lap.lapTimeS} size="m" /></span>{vs ? <><span class="b"><i /><LapTime s={vs.lapTimeS} size="m" /></span><DeltaPill s={q.lap.lapTimeS - vs.lapTimeS} level={lapLevel(q.lap, vs)} /></> : null}</div>
+        <div class="rv-times"><span class="a"><i /> <LapTime s={q.lap.lapTimeS} size="m" /></span>{vs ? <><span class="b"><i />{q.vs ? null : <span class="k-meta">You</span>}<LapTime s={vs.lapTimeS} size="m" /></span><DeltaPill s={q.lap.lapTimeS - vs.lapTimeS} level={lapLevel(q.lap, vs)} /></> : null}</div>
         <button type="button" class="k-icon-btn" aria-label="Send to" title="Send to" onClick={(e) => void openSend({ kind: 'review', id: q.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
         {q.mine ? <button type="button" class="k-icon-btn" aria-label="More" onClick={() => void menu(q)}><Icon name="dots-three" /></button> : null}
       </header>
