@@ -32,34 +32,49 @@ function written(v: readonly number[], step: number, smooth: boolean): string | 
   }
   return out
 }
-type Numbers = Partial<Record<Column, unknown>> & { line?: unknown }
-/** With `line` in place of the four columns; the same again where that says it no shorter or not exactly. */
-export function packed<T extends object>(trace: T): T | object {
-  const { t, speed, x, y, ...rest } = trace as Numbers, all = { t, speed, x, y } as Record<Column, number[]>, parts: string[] = []
-  if ('line' in rest || !COLUMNS.every((c) => Array.isArray(all[c]) && all[c].length === all.t.length && all[c].every((v) => typeof v === 'number'))) return trace
-  for (const c of COLUMNS) {
-    const two = [false, true].map((smooth) => written(all[c], STEPS[c], smooth))
-    if (two[0] === null || two[1] === null) return trace
-    parts.push(two[1]!.length < two[0]!.length ? `1${two[1]}` : `0${two[0]}`)
+/** The shorter of the two ways, which its first sign names; null: not exactly. */
+function column(v: readonly number[], step: number): string | null {
+  const [level, smooth] = [written(v, step, false), written(v, step, true)]
+  return level === null || smooth === null ? null : smooth.length < level.length ? `1${smooth}` : `0${level}`
+}
+/** `n` numbers from the sign at `i` on, and where the next begin. */
+function columnIn(line: string, i: number, n: number, step: number): [number[], number] {
+  const next = (): number => VALUE.get(line.charCodeAt(i++))!, smooth = next() === VALUE.get(49), v = new Array<number>(n)
+  for (let k = 0, a = 0, b = 0; k < n; k++) {
+    const s = next(), m = s < ONE ? s : s < N - 1 ? ONE + (s - ONE) * N + next() : (next() * N + next()) * N + next(), w = (smooth ? 2 * b - a : b) + (m % 2 ? -(m + 1) / 2 : m / 2)
+    v[k] = w / step
+    a = b
+    b = w
   }
-  return { ...rest, line: [all.t.length, ...parts.map((p) => p.length)].join(' ') + ' ' + parts.join('') }
+  return [v, i]
+}
+/** One column by itself, as a row of the store keeps it (short.ts): how many, and the signs. Null: not exactly. */
+export function columnOf(v: readonly unknown[], step: number): string | null { const s = v.every((x) => typeof x === 'number') ? column(v as number[], step) : null; return s === null ? null : `${v.length} ${s}` }
+export function columnFrom(s: string, step: number): number[] { const n = Number.parseInt(s, 10); return columnIn(s, `${n} `.length, n, step)[0] }
+
+type Numbers = Partial<Record<Column, unknown>> & { line?: unknown }
+/** With `line` where the four columns stood; the same again where that says it no shorter or not exactly. */
+export function packed<T extends object>(trace: T): T | object {
+  const all = trace as unknown as Record<Column, number[]>, parts: string[] = []
+  if ('line' in (trace as Numbers) || !COLUMNS.every((c) => Array.isArray(all[c]) && all[c].length === all.t.length && all[c].every((v) => typeof v === 'number'))) return trace
+  for (const c of COLUMNS) {
+    const s = column(all[c], STEPS[c])
+    if (s === null) return trace
+    parts.push(s)
+  }
+  const line = [all.t.length, ...parts.map((p) => p.length)].join(' ') + ' ' + parts.join('')
+  return Object.fromEntries(Object.entries(trace).flatMap(([k, v]) => (k === 't' ? [['line', line]] : k in STEPS ? [] : [[k, v]])))
 }
 export function unpacked(trace: { line: string }): object {
-  const { line, ...rest } = trace, head = /^(\d+) (\d+) (\d+) (\d+) (\d+) /.exec(line)
+  const { line } = trace, head = /^(\d+) (\d+) (\d+) (\d+) (\d+) /.exec(line)
   if (!head) throw new Error('A line that cannot be read.')
   let i = head[0].length
-  const next = (): number => VALUE.get(line.charCodeAt(i++))!, n = Number(head[1]), out: Partial<Record<Column, number[]>> = {}
-  for (const c of COLUMNS) {
-    const smooth = next() === VALUE.get(49), v = new Array<number>(n)
-    for (let k = 0, a = 0, b = 0; k < n; k++) {
-      const s = next(), m = s < ONE ? s : s < N - 1 ? ONE + (s - ONE) * N + next() : (next() * N + next()) * N + next(), w = (smooth ? 2 * b - a : b) + (m % 2 ? -(m + 1) / 2 : m / 2)
-      v[k] = w / STEPS[c]
-      a = b
-      b = w
-    }
-    out[c] = v
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(trace)) {
+    if (k !== 'line') out[k] = v
+    else for (const c of COLUMNS) [out[c], i] = columnIn(line, i, Number(head[1]), STEPS[c])
   }
-  return { ...rest, ...out }
+  return out
 }
 /** In an answer about to be written. JSON.stringify asks this of every value, and goes into what it is given: so not into the columns. */
 export const packing = (key: string, v: unknown): unknown => (key === 'trace' && v && typeof v === 'object' ? packed(v) : v)

@@ -11,6 +11,7 @@ import { mediaUrl, trackOf, type TrackRow } from '../../dress'
 import { limit } from '../../limit'
 import { giving, used } from '../../media'
 import { hashOf } from '../../session'
+import { traceIn } from '../../short'
 import { list, sql, type Sql } from '../../sql'
 import { seesTrack } from '../../tracks'
 import { clipOf, files, posterOf } from './media'
@@ -31,7 +32,7 @@ interface Here { id: string; kept_by: string | null; said_by: string | null; med
 async function twin(c: Ctx, id: string, lap: SharedLap): Promise<Here | undefined> {
   const all = await c.all<Here>(sql`SELECT l.id, l.kept_by, l.said_by, l.media_state, d.trace FROM laps l JOIN lap_data d ON d.lap_id = l.id WHERE l.author_id = ${c.who} AND l.gone_at IS NULL AND (l.lap_time_s = ${lap.lapTimeS} OR l.id = ${id}) LIMIT 50`), at = all.find((x) => x.id === id)
   if (at && by(at)?.id !== driver(lap)) refuse(`it is here already, from ${by(at)?.name}`)
-  const t = lap.trace.t.join(), same = all.filter((x) => (JSON.parse(x.trace) as LapPost['trace']).t.join() === t)
+  const t = lap.trace.t.join(), same = all.filter((x) => traceIn(x.trace).t.join() === t)
   return at ?? same.find((x) => !x.kept_by) ?? same.find((x) => by(x)?.id === driver(lap))
 }
 const by = (h: Here): User | null => (h.said_by ? JSON.parse(h.said_by) as User : null)
