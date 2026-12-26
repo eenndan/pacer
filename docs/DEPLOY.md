@@ -212,10 +212,11 @@ What was looked at, found and left open: [SAFETY.md](SAFETY.md) (SRV-91).
 Done in code (SRV-98): what one person and one line may cost, by rows read, bytes written and films sent; less of all of it in an account's first week; codes that nobody can use up for somebody else. What an attack costs in spite of
 it is in SAFETY.md. Now Cloudflare's part, which is **built and off** until it is set up. Its pages were read through a search on 2026-12-26, and it was tried against a stand-in alone: read them again, and try it on the second environment.
 
-- [ ] **Turnstile** (free): a widget for the domain in the dashboard, mode "managed". `TURNSTILE_SITE_KEY` among the vars, `wrangler secret put TURNSTILE_SECRET`. From then on who asks for a code in a browser that was never in the account, or
-      reports something without one, shows first that a person asks. It is a small window at `/check`, with a policy of its own: the page itself lets no other host in, as before, and what Cloudflare's script does there can reach neither our server nor
-      any other. (It could not stand in the page: that is cut off from other hosts by `Cross-Origin-Embedder-Policy`, and Turnstile was reported not to load so.) If Cloudflare does not answer, strangers get no code; passkeys and known browsers go on.
-      *To try there*: an iPhone, the app put on the Home Screen, a browser that keeps new windows shut.
+- [ ] **Turnstile** (free). First a second custom domain for the same Worker, `check.` before the page's own (`check.pacer.example`), which answers the check and nothing else; then a widget **for that host** in the dashboard, mode
+      "managed"; `TURNSTILE_SITE_KEY` among the vars, `wrangler secret put TURNSTILE_SECRET`. From then on whoever asks for a code and is not signed in, or reports something without an account, shows first that a person asks, in a small window.
+      The page lets no other host in, as before. Why a host of its own: the page is cut off from others by `Cross-Origin-Embedder-Policy`, and Turnstile was reported not to load so; and a script of somebody else's at the page's own address
+      could write into what it keeps in the browser, and be the page at the next visit (a second reader did just that to the first form of this). If Cloudflare does not answer, or the secret is not right, nobody gets a code who is not signed
+      in, and staff see `check` among the errors; passkeys go on. *To try there*: an iPhone, the app put on the Home Screen, a browser that keeps new windows shut.
 - [ ] **The rate limiting binding**, in front of the database: in `wrangler.jsonc` `"ratelimits": [{ "name": "RATE", "namespace_id": "1001", "simple": { "limit": 3000, "period": 60 } }, { "name": "RATE_MEDIA", "namespace_id": "1002", "simple":
       { "limit": 6000, "period": 60 } }]`. By address and minute, counted at each of Cloudflare's places by itself; a request it stops costs no row, but still a request.
 - [ ] **A rate limiting rule or WAF rule in the zone** (dashboard) for `/api/` and `/media/`, a little above that: only what is stopped there is no request of ours, and costs nothing.
