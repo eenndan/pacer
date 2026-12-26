@@ -715,10 +715,6 @@ const WALKS = {
     const said = await usual.getAttribute('aria-label')
     await page.getByText(/^Usually you lose 0\.\d\d.s in C1 with the way out on 6 of 8 laps\.$/).waitFor()
     await page.getByText('Lap 7 behind Lap 4').waitFor()   // the gap is that of the two laps, by either list (SRV-69)
-    // The figure of what plays is on the film; that of the corner alone beside it was taken for the same (SRV-73).
-    await page.locator('.cs-most .tnum').waitFor()
-    await on('region', /^To try in C\d+$/).waitFor()
-    expect(!(await page.locator('.ti header .k-delta').count()), 'a second figure under what plays by itself')
     step('it opens to both')
     await usual.click()
     for (const name of [/^C1: 0\.\d\d s lost/, /^C1 to C2: 0\.\d\d s lost/]) await on('button', name).waitFor()
@@ -758,8 +754,13 @@ const WALKS = {
     for (const at of ['s1/s3', 's156/s1', 's10/s44']) {
       step(at)
       await go('#/')
-      await go(`#/compare/${at}`)
+      await go(`${at === 's156/s1' ? '?social-as=apex_otter' : ''}#/compare/${at}`)
       await page.locator('.cs-most').waitFor({ timeout: 60_000 })
+      // What to try, on a lap of the reader's own: the figure of what plays is on the film, and the corner's alone was taken for the same (SRV-73).
+      if (at === 's156/s1') {
+        await page.getByRole('region', { name: 'To try in C2' }).waitFor()
+        expect(!(await page.locator('.ti header .k-delta').count()), 'a second figure under what plays by itself')
+      }
       const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b'), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), head: t('.cs-head .cs-say'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
       const corner = told.film.match(/C\d+/)?.[0], all = JSON.stringify(told)
       expect(corner && told.list === told.film, `the list begins with another: ${all}`)
