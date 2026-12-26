@@ -48,11 +48,14 @@ export async function ready(posts: readonly LapPost[], done: () => void = () => 
   const had = await (kept ??= notes.list().then((all) => new Map(all.map((n) => [n.id, n])))), at = new Map<string, Promise<LapPost[]>>()
   const mineAt = (id: string) => { let m = at.get(id); if (!m) at.set(id, (m = api.myLaps(id))); return m }
   await Promise.all(posts.map(async (p) => {
-    const own = (await mineAt(p.track.id)).filter((q) => q.id !== p.id && q.vehicleClass === p.vehicleClass).sort((a, b) => a.lapTimeS - b.lapTimeS)[0], row = sampleRow(p.id)
+    const row = sampleRow(p.id)
     // The figures of the table are of the record that stood when it was made.
     const same = !!row && p.toRecordS != null && Math.round(1000 * p.toRecordS) === row.toMs, there = row && told({ ...row, s: atFraction(p.trace.t, row.f) }, 'the record')
+    // Both at once where both are likely wanted: the film waits for this (SRV-92).
+    const [laps, first] = await Promise.all([mineAt(p.track.id), same ? null : api.recordBook(p.track.id)])
+    const own = laps.filter((q) => q.id !== p.id && q.vehicleClass === p.vehicleClass).sort((a, b) => a.lapTimeS - b.lapTimeS)[0]
     if (same && !own) return void known.set(p.id, { of: '', at: there })
-    const rival = own ?? (await api.recordBook(p.track.id))[0]?.classes.find((c) => c.vehicleClass === p.vehicleClass)?.lap ?? null, vs = rival?.id === p.id ? null : rival
+    const rival = own ?? first?.[0]?.classes.find((c) => c.vehicleClass === p.vehicleClass)?.lap ?? null, vs = rival?.id === p.id ? null : rival
     const of = `${BUILD} ${p.lapTimeS} ${vs?.id} ${vs?.lapTimeS}`, was = known.get(p.id), note = had.get(p.id)
     if (was?.of === of) return
     if (note?.of === of && !import.meta.env.DEV) return void known.set(p.id, { of, at: note.at })

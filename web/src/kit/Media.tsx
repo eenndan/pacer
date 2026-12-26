@@ -89,7 +89,12 @@ export function Media(props: MediaProps) {
     const { src } = now.current
     if (video.current?.src) return void video.current.play().catch(refused)
     if (typeof src === 'string') setUrl(src)
-    else void src?.().then((u) => { if (u && wanted.current) { clip.current = u; setUrl(u.url) } }, () => {})
+    else if (src) {
+      // What is fetched for later waits for it (later.ts).
+      const b = box.current!
+      b.dataset.coming = ''
+      void src().then((u) => { if (u && wanted.current) { clip.current = u; setUrl(u.url) } }, () => {}).then(() => { delete b.dataset.coming })
+    }
   }
   const stop = () => { wanted.current = false; video.current?.pause() }
   useEffect(() => { heard.add(hear); return () => void heard.delete(hear) }, [])
