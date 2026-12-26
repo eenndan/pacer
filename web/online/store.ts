@@ -19,9 +19,9 @@ const REVIEWS = 'my-reviews', AS: Record<string, string> = { '~review-drafts': R
 /** `~name` stays with the browser, whoever it is; so the sign stands first here too. */
 const shelfOf = (name: string, id: string): string => (name.startsWith('~') ? `~${id}|${name.slice(1)}` : `${id}|${name}`)
 /** The name as the pages know it; null: another person's, or this file's own. */
-function nameOf(shelf: string): string | null {
+function nameOf(shelf: string, id = who()): string | null {
   const m = /^(~?)([^|]*)\|(.+)$/.exec(shelf)
-  return !m || m[2] !== who() || m[3]!.startsWith('%') ? null : m[1]! + m[3]!
+  return !m || m[2] !== id || m[3]!.startsWith('%') ? null : m[1]! + m[3]!
 }
 const names = new Set<string>()
 export const onKept: typeof own.onKept = (f) => own.onKept((all) => {
@@ -31,33 +31,32 @@ export const onKept: typeof own.onKept = (f) => own.onKept((all) => {
 })
 export const touch = own.touch
 
-/** What is still to go up, and how far down was read: under names no page can have. */
-interface Due { id: string; c: string; rid: string; at: number }
+/** What is still to go up, and how far down was read: under names no page can have. `no`: when the server would not take it. */
+interface Due { id: string; c: string; rid: string; at: number; no?: number }
 const dueOf = (id: string): Collection<Due> => own.collection<Due>(`~${id}|%due`), readOf = (id: string): Collection<{ id: string; from: string }> => own.collection(`~${id}|%read`)
-async function changed(id: string, c: string, ids: readonly string[]): Promise<void> {
-  if (!id || !ids.length || !isKept(c)) return
-  const at = Date.now()
-  await dueOf(id).put(...ids.map((rid) => ({ id: `${c}|${rid}`, c, rid, at })))
-  soon()
+/** That a record is due is written with the record itself: a tab that closed between the two left one that never went up (SRV-87). */
+const dueWith = (id: string): own.Beside => (shelf, ids) => {
+  const c = nameOf(shelf, id), at = Date.now()
+  return !id || !c || !isKept(c) ? [] : ids.map((rid) => ({ c: `~${id}|%due`, v: { id: `${c}|${rid}`, c, rid, at } satisfies Due }))
 }
 
 export function collection<T extends Kept>(called: string): Collection<T> {
   const name = AS[called] ?? called
   names.add(name)
-  const on = (id = who()): Collection<T> => own.collection<T>(shelfOf(name, id))
+  const on = (id = who()): Collection<T> => own.collection<T>(shelfOf(name, id), dueWith(id)), go = () => { if (who() && isKept(name)) soon() }
   return {
     name: called,
     get: (id) => on().get(id), list: () => on().list(),
-    async put(...them) { const id = who(); await on(id).put(...them); await changed(id, name, them.map((v) => v.id)) },
-    async change(rid, f) { const id = who(), is = await on(id).change(rid, f); await changed(id, name, [rid]); return is },
-    async remove(...ids) { const id = who(); await on(id).remove(...ids); await changed(id, name, ids) },
+    async put(...them) { await on().put(...them); go() },
+    async change(rid, f) { const is = await on().change(rid, f); go(); return is },
+    async remove(...ids) { await on().remove(...ids); go() },
   }
 }
 
 export const dump = async (): Promise<Dump> => (await own.dump()).flatMap(({ c, v }) => { const name = nameOf(c); return name === null ? [] : [{ c: name, v }] })
 export async function restore(all: Dump): Promise<Dump> {
-  const id = who(), fresh = (await own.restore(all.map(({ c, v }) => ({ c: shelfOf(c, id), v })))).map(({ c, v }) => ({ c: nameOf(c)!, v }))
-  for (const { c, v } of fresh) await changed(id, c, [v.id])
+  const id = who(), fresh = (await own.restore(all.map(({ c, v }) => ({ c: shelfOf(c, id), v })), dueWith(id))).map(({ c, v }) => ({ c: nameOf(c)!, v }))
+  if (id && fresh.length) soon()
   return fresh
 }
 export async function takeBack(all: Dump): Promise<void> { for (const { c, v } of all) await collection(c).remove(v.id) }
@@ -65,7 +64,7 @@ export async function wipe(by: string, but: readonly string[] = []): Promise<voi
 
 // ---- up and down -------------------------------------------------------------------------------------------------------
 
-const WAIT_MS = 800, AGAIN_MS = 60_000
+const WAIT_MS = 800, AGAIN_MS = 60_000, REFUSED_MS = 864e5
 let timer = 0, busy = false, once = false
 function soon(ms = WAIT_MS): void { clearTimeout(timer); timer = window.setTimeout(() => void sync(), ms) }
 /** One at a time in this page; two tabs at once say the same thing twice, which changes nothing. */
@@ -85,8 +84,22 @@ const bare = (c: string, v: Kept | null): Kept | null => { if (c !== REVIEWS || 
 const allHere = new Set<(id: string) => void>()
 /** `f` hears that all the server has of this person is here. */
 export const onDown = (f: (id: string) => void): void => void allHere.add(f)
+/** Up with them. One that the server does not take, or has no room for, holds up no other: they go by halves until it stands alone, and it is asked about again when it is written again, or a day later. */
+async function send(id: string, due: Collection<Due>, some: readonly { d: Due; r: KeptRecord }[]): Promise<void> {
+  if (who() !== id) return
+  try { await ask('more/kept/put', [some.map((x) => x.r), id]) } catch (e) {
+    if (!(e instanceof SocialError) || e.code !== 'invalid') throw e
+    const half = some.length >> 1
+    if (half) { await send(id, due, some.slice(0, half)); return send(id, due, some.slice(half)) }
+    const { d } = some[0]!
+    console.warn(`[store] ${d.c}: not kept on the server: ${e.message}`)
+    await due.change(d.id, (now) => (now && now.at === d.at ? { ...now, no: Date.now() } : now))
+    return
+  }
+  await done(due, some.map((x) => x.d))
+}
 async function up(id: string): Promise<void> {
-  const due = dueOf(id), all = (await due.list()).sort((a, b) => a.at - b.at)
+  const due = dueOf(id), all = (await due.list()).filter((d) => !d.no || Math.abs(Date.now() - d.no) > REFUSED_MS).sort((a, b) => a.at - b.at)
   for (let i = 0; i < all.length && who() === id;) {
     const some: { d: Due; r: KeptRecord }[] = []
     let bytes = 0
@@ -98,12 +111,7 @@ async function up(id: string): Promise<void> {
       some.push({ d, r: { c: d.c, id: d.rid, v, at: d.at } })
     }
     if (!some.length || who() !== id) continue
-    try { await ask('more/kept/put', [some.map((x) => x.r), id]) } catch (e) {
-      if (!(e instanceof SocialError) || e.code !== 'invalid') throw e
-      // No room, or one it does not take: they stay here, and the others go.
-      console.warn(`[store] not kept on the server: ${e.message}`)
-    }
-    await done(due, some.map((x) => x.d))
+    await send(id, due, some)
   }
 }
 /** What was written again meanwhile is still due. */
@@ -118,7 +126,10 @@ async function down(id: string): Promise<void> {
     for (const r of got.records) {
       if (!isKept(r.c) || (due.get(`${r.c}|${r.id}`) ?? -1) >= r.at) continue
       const on = own.collection(shelfOf(r.c, id)), was = await on.get(r.id)
-      if (r.v === null) { if (was) await on.remove(r.id) } else if (JSON.stringify(bare(r.c, was ?? null)) !== JSON.stringify(r.v)) await on.put({ ...r.v as Kept, ...(r.c === REVIEWS && (was as { talk?: true } | undefined)?.talk ? { talk: true } : {}) })
+      if (r.v === null ? !was : JSON.stringify(bare(r.c, was ?? null)) === JSON.stringify(r.v)) continue
+      // Written on this page since it was looked at: that is the later one, and goes up.
+      const as = JSON.stringify(was), is = r.v === null ? undefined : { ...r.v as Kept, ...(r.c === REVIEWS && (was as { talk?: true } | undefined)?.talk ? { talk: true } : {}) }
+      if ((await dueOf(id).get(`${r.c}|${r.id}`))?.at === due.get(`${r.c}|${r.id}`)) await on.change(r.id, (now) => (JSON.stringify(now) === as ? is : now))
     }
     at = got.next ?? got.from
     if (at) await read.put({ id: 'from', from: at })
