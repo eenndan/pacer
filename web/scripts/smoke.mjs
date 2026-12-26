@@ -1017,14 +1017,15 @@ const WALKS = {
   // WEB-282: corners out of a comparison onto the card, in one's own words, on one sheet; and of a later lap those corners alone.
   'card-next-session': { as: PHONE, walk: async ({ page, go, on, step }) => {
     // The pinned film holds the top half of a phone, a toast and the bar its foot: a button is brought between them, as a thumb would, then pressed.
-    const press = async (name) => { const b = on('button', name).first(); await b.evaluate((el) => scrollBy({ top: el.getBoundingClientRect().top - innerHeight * 0.65, behavior: 'instant' })); await b.click() }
+    // The link to the card too (SRV-86): where it lay under the film, Playwright's own scrolling did not bring it out in 20 s.
+    const press = async (name, role = 'button') => { const b = on(role, name).first(); await b.evaluate((el) => scrollBy({ top: el.getBoundingClientRect().top - innerHeight * 0.65, behavior: 'instant' })); await b.click() }
     await go('?social-as=apex_otter#/compare/s156/s91?p=c2')
     await on('tab', 'Corners').or(on('radio', 'Corners')).first().click()
     await press('Keep for next session')
     await on('button', 'Kept for next session').waitFor()
     await press('Next corner')
     await press('Keep for next session')
-    await on('link', 'Next session, 2 of 3').click()
+    await press('Next session, 2 of 3', 'link')
     step('the card')
     const words = page.getByRole('textbox', { name: 'C2 in your own words' })
     // Typed, and the page is left before it is drawn again: on a slow machine the words were lost so.
@@ -1067,10 +1068,11 @@ const WALKS = {
     await page.route(/\/assets\/drive-[^/]*\.js$/, async (r) => { await held; await r.continue() })
     await go('?social-as=apex_otter#/compare/s156/s91?p=c2')
     await on('tab', 'Corners').or(on('radio', 'Corners')).first().click()
-    const keep = on('button', 'Keep for next session').first()
-    await keep.evaluate((el) => scrollBy({ top: el.getBoundingClientRect().top - innerHeight * 0.65, behavior: 'instant' }))
-    await keep.click()
-    await on('link', 'Next session, 1 of 3').click()
+    // Clear of the pinned film first, as in `card-next-session`.
+    for (const b of [on('button', 'Keep for next session').first(), on('link', 'Next session, 1 of 3')]) {
+      await b.evaluate((el) => scrollBy({ top: el.getBoundingClientRect().top - innerHeight * 0.65, behavior: 'instant' }))
+      await b.click()
+    }
     const words = page.getByRole('textbox', { name: 'C2 in your own words' }), undo = on('button', 'Undo'), news = page.getByRole('status').getByText(/ in your duel$/)
     const asked = page.waitForRequest(/\/assets\/drive-[^/]*\.js$/, { timeout: 40_000 })
     await page.reload()
