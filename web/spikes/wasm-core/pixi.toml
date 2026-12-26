@@ -1,0 +1,13 @@
+# Spike (a): a throwaway tool env, kept apart from the root pyproject.toml / pixi.lock.
+# Emscripten itself comes from emsdk (see build.sh): conda-forge's emscripten 4.0.9 pulls
+# binaryen 117 (the newest there is 121) while 4.0.9 expects 123, and its wasm-opt step fails.
+[workspace]
+name = "wasm-core-spike"
+channels = ["conda-forge"]
+platforms = ["osx-arm64"]
+
+[dependencies]
+nodejs = ">=20"
+cmake = ">=3.28"
+ninja = "*"
+brotli = "*"
