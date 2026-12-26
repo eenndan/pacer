@@ -371,8 +371,9 @@ const suite: Record<string, Run> = {
     short(x.records.length, book.length)
     same(x.records.map((r) => r.lap.createdAt), book.map((r) => r.lap.createdAt).sort((a, b) => b - a).slice(0, x.records.length), 'explore(): the last records set')
     for (const r of x.records) same(r, book.find((q) => q.lap.id === r.lap.id), 'explore(): a record')
-    const pace = await lapsOf(api, { sort: 'pace' }), who = (p: LapPost) => `${p.track.id}|${p.vehicleClass}|${p.author.id}`
-    same(x.near.map((p) => [p.id, p.offRecord]), pace.filter((p, i) => !held.has(p.id) && pace.findIndex((q) => who(q) === who(p)) === i).slice(0, x.near.length).map((p) => [p.id, p.offRecord]), 'explore(): nearest a record')
+    const pace = open(await lapsOf(api, { sort: 'pace' })), before = (p: LapPost, q: LapPost) => p.lapTimeS - q.lapTimeS || p.createdAt - q.createdAt || (p.id < q.id ? -1 : 1), who = (p: LapPost) => `${p.track.id}|${p.vehicleClass}|${p.author.id}`
+    const off = (p: LapPost) => p.lapTimeS / book.find((r) => r.track.id === p.track.id && r.vehicleClass === p.vehicleClass)!.lap.lapTimeS
+    same(x.near.map((p) => [p.id, p.offRecord]), pace.filter((p) => !held.has(p.id) && !pace.some((q) => who(q) === who(p) && before(q, p) < 0)).sort((p, q) => off(p) - off(q) || q.createdAt - p.createdAt || (p.id < q.id ? 1 : -1)).slice(0, x.near.length).map((p) => [p.id, p.offRecord]), 'explore(): nearest a record')
     ok(x.studied.every((s, i) => s.saves >= SAVES_TOLD && (!i || s.saves <= x.studied[i - 1]!.saves)), 'explore(): the most saved, and none told under the least there may be')
     const saidAt = new Map(await Promise.all(laps.map(async (p) => [p.id, (await api.comments(p.id)).map((c) => c.createdAt)] as const))), lately = (at: number) => at >= Date.now() - 30 * day
     same(x.tracks.map((t) => [t.page, t.recent]), tracks.map(({ id }) => { const here = laps.filter((p) => p.track.id === id); return [id, here.filter((p) => lately(p.createdAt)).length + here.flatMap((p) => saidAt.get(p.id)!).filter(lately).length] as const })
