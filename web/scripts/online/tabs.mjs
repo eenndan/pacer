@@ -38,9 +38,10 @@ try {
   const says = async (f) => { for (let i = 0; i < 40; i++) { if (two.known.some((k) => k && f(k))) return true; await two.page.waitForTimeout(50) } return false }
   // Looked at before, so that there is something old to go by.
   ok('somebody not followed is not offered', !(await offers()))
-  const n = two.known.length
-  await offers()
-  ok('nothing changed: the second tab does not ask who it is again', two.known.length === n)
+  // An answer stands for 20 s until the line to the server is open (online/reader.ts), and a slow machine may take as long for one look: then it is right to ask.
+  let quiet = false
+  for (let i = 0; i < 3 && !quiet; i++) { const n = two.known.length; await offers(); quiet = two.known.length === n }
+  ok('nothing changed: the second tab does not ask who it is again', quiet)
   const does = async (f) => { two.known.length = 0; await f(); await two.page.waitForTimeout(300) }
   const moderate = async (name) => {
     await one.page.getByRole('button', { name: `More about ${b.name}` }).click()
