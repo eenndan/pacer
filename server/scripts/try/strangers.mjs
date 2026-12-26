@@ -66,6 +66,11 @@ ok('and once', (await until(2)) === 1)
 const club = await from(50), mal = `mal_${run}@example.test`, set = async (w, m) => { const of = await w.ask(`${A}sendCode`, m), r = await w.go(`/api/${A}enterCode`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: m, 1: await code(w, m), 2: 'sign-in', 3: of }) }); return /pacer_known=([\w-]+)/.exec(r.headers.get('set-cookie'))[1] }, rowsOf = async (t) => (await db(`SELECT u.email FROM known k JOIN users u ON u.id = k.user_id WHERE k.hash = '${[...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, '0')).join('')}' ORDER BY 1`)).join()
 const copied = await set(club, mal), after = await set(club, to)
 ok('a secret copied at a shared computer is worth nothing after the next one signed in there', copied !== after && (await rowsOf(copied)) === '' && (await rowsOf(after)) === [mal, to].sort().join())
+await db(`DELETE FROM limits WHERE key LIKE 'code-%'`)
+let took = 0
+for (let i = 0; i < 8; i++) { await db(`UPDATE codes SET ends_at = 1 WHERE email = '${to}'`); for (let k = 0; k < 3; k++) if (!(await club.once(`${A}sendCode`, to)).error) took++; await db(`DELETE FROM limits WHERE key LIKE 'code-from|%'`); await db(`UPDATE codes SET ends_at = 1 WHERE email = '${mal}'`); if (i < 7) await enter(club, mal) }
+ok('who signs in there again and again has no more of the other one’s codes for it, and the owner has theirs at home', took === 8 && !(await home.once(`${A}sendCode`, to)).error)
+await db(`DELETE FROM limits WHERE key LIKE 'code-%'`)
 await home.ask(`${A}endSession`, 'others'); await enter(phone, to)
 const known = async () => (await db(`SELECT COUNT(*) FROM known k JOIN users u ON u.id = k.user_id WHERE u.email = '${to}'`))[0][0], there = await known()
 await home.ask(`${A}endSession`, (await home.ask(`${A}sessions`)).find((s) => !s.here).id)

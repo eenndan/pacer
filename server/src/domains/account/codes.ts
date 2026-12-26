@@ -31,10 +31,10 @@ export function digits(n = 6): string {
 const same = (a: string, b: string): boolean => { const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b); return x.length === y.length && (crypto.subtle as unknown as { timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean }).timingSafeEqual(x, y) }
 const hash = (c: Ctx, id: string, email: string, code: string): Promise<string> => keyed(c, `${id}|${email}|${code}`)
 
-/** How whoever asks was in this account before: 'browser', by the secret it was given; 'session', signed in now; null, a stranger. Told to nobody else, and it changes no answer. */
-async function wasThere(c: Ctx, email: string, browser: string | null): Promise<'browser' | 'session' | null> {
-  const r = await c.one<{ id: string; known: number }>(sql`SELECT u.id, EXISTS (SELECT 1 FROM known k WHERE k.hash = ${browser} AND k.user_id = u.id) AS known FROM users u WHERE u.email = ${email}`)
-  return r?.known ? 'browser' : r && r.id === (c.shut ?? c).who ? 'session' : null
+/** How whoever asks was in this account before: by the browser, which is named so that it stays the same whoever signs in there; 'session', signed in now; null, a stranger. Told to nobody else, and it changes no answer. */
+async function wasThere(c: Ctx, email: string, browser: string | null): Promise<string | null> {
+  const r = await c.one<{ id: string; known: string | null }>(sql`SELECT u.id, (SELECT k.id FROM known k WHERE k.hash = ${browser} AND k.user_id = u.id) AS known FROM users u WHERE u.email = ${email}`)
+  return r?.known ?? (r && r.id === (c.shut ?? c).who ? 'session' : null)
 }
 /** Of all strangers together in a day, and apart from them of all who were in the account: codes of six digits. Then of twelve, for both. */
 const SHORT = 20, LONG = 40
@@ -42,9 +42,9 @@ const SHORT = 20, LONG = 40
  *  Whoever asks has a share of their own (SRV-98), so that a stranger cannot use up what the owner needs: 8 mails a day from one network, and what a browser has that was in the account before is counted apart
  *  from all of them. How many guesses are open to strangers in a day hangs on the codes of six digits, and there are 20 of those, as before. After them a code is too long to be guessed, and not refused. */
 export async function sendCode(c: Ctx, email: string, what: What): Promise<string> {
-  const by = what === 'email' ? need(c).id : null, to = await keyed(c, email), browser = await browserOf(c), own = what === 'sign-in' ? await wasThere(c, email, browser) : null
+  const by = what === 'email' ? need(c).id : null, to = await keyed(c, email), own = what === 'sign-in' ? await wasThere(c, email, await browserOf(c)) : null
   // Only a browser that was given its secret here has a share by it: with one made up for each time there would be no end.
-  const asker = await keyed(c, `asks|${own === 'browser' ? browser : own ?? networkOf(c)}|${email}`), enough = 'No more codes go to that address from here today. A passkey still works, or a browser you signed in with before.'
+  const asker = await keyed(c, `asks|${own ?? networkOf(c)}|${email}`), enough = 'No more codes go to that address from here today. A passkey still works, or a browser you signed in with before.'
   const alive = sql`(SELECT COUNT(*) FROM codes WHERE email = ${email} AND asker = ${asker} AND purpose <> 'texts' AND ends_at > ${c.now} AND tries < ${TRIES}) < ${ALIVE}`, wait = new SocialError('unavailable', 'Three codes are on their way there. Use the last one, or try again in 10 minutes.')
   // Before it is counted: what sends no mail takes nothing of the share.
   if (!(await c.one(sql`SELECT 1 WHERE ${alive}`))) throw wait
@@ -55,7 +55,7 @@ export async function sendCode(c: Ctx, email: string, what: What): Promise<strin
   try { await limit(c, own ? 'code-own-day' : 'code-day', SHORT, DAY, to) } catch (e) {
     if (!(e instanceof SocialError)) throw e
     long = true
-    await limit(c, 'code-long-day', LONG, DAY, to, enough)
+    await limit(c, own ? 'code-own-long' : 'code-long-day', LONG, DAY, to, enough)
   }
   const id = `${long ? 'long-' : ''}${crypto.randomUUID()}`, code = digits(long ? 12 : 6), post = mailer(c), shown = long ? code.replace(/(\d{4})(?=\d)/g, '$1 ') : code
   // The ones there are stay good: a stranger's asking takes nobody's away, nor the room for another.

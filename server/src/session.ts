@@ -52,7 +52,7 @@ export async function browserOf(c: Ctx): Promise<string | null> { const t = inCo
 export async function know(c: Ctx, userId: string): Promise<{ hash: string; had: boolean; cookie: string }> {
   const given = inCookie(c.req, knownName(c.req)), of = given && await hashOf(given), rows = of ? await c.all<{ user_id: string; at: number }>(sql`SELECT user_id, at FROM known WHERE hash = ${of} AND at > ${c.now - KNOWN}`) : []
   const token = secret(), hash = await hashOf(token)
-  await c.batch([...(rows.length ? [sql`UPDATE known SET hash = ${hash} WHERE hash = ${of}`, sql`UPDATE sessions SET known = ${hash} WHERE known = ${of}`] : []), sql`INSERT INTO known (hash, user_id, at) VALUES (${hash}, ${userId}, ${c.now}) ON CONFLICT DO UPDATE SET at = excluded.at`,
+  await c.batch([...(rows.length ? [sql`UPDATE known SET hash = ${hash} WHERE hash = ${of}`, sql`UPDATE sessions SET known = ${hash} WHERE known = ${of}`] : []), sql`INSERT INTO known (id, hash, user_id, at) VALUES (${crypto.randomUUID()}, ${hash}, ${userId}, ${c.now}) ON CONFLICT DO UPDATE SET at = excluded.at`,
     sql`DELETE FROM known WHERE user_id = ${userId} AND at < (SELECT at FROM known WHERE user_id = ${userId} ORDER BY at DESC LIMIT 1 OFFSET ${KNOWN_MOST})`])
   return { hash, had: rows.some((r) => r.user_id === userId), cookie: cookie(c, token, KNOWN / 1000, knownName(c.req)) }
 }
