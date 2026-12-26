@@ -19,15 +19,15 @@ export const canWriteFiles = (): boolean => typeof FileSystemFileHandle !== 'und
 export const whyNoFiles = async (): Promise<string | null> => (import.meta.env.VITE_ONLINE ? null : folder().then(() => null, (e: Error) => e.message))
 
 /** Safari before 26 and its private windows: in memory, on its way to the server; `clips.ts` and `online/send.ts` read and write it as they do a file. */
-const held = import.meta.env.VITE_ONLINE ? new Map<string, Blob>() : null
+const held = new Map<string, Blob>()   // asked for the build where it is used alone: the checks load this file with no build at all
 function inMemory(name: string, create: boolean): FileSystemFileHandle {
-  if (!create && !held!.has(name)) throw new DOMException('no such file', 'NotFoundError')
-  return { kind: 'file', name, getFile: async () => new File([held!.get(name) ?? ''], name),
-    createWritable: async () => { const all: BlobPart[] = []; return new WritableStream<BlobPart>({ write: (b) => void all.push(b), close: () => void held!.set(name, new Blob(all)) }) } } as unknown as FileSystemFileHandle
+  if (!create && !held.has(name)) throw new DOMException('no such file', 'NotFoundError')
+  return { kind: 'file', name, getFile: async () => new File([held.get(name) ?? ''], name),
+    createWritable: async () => { const all: BlobPart[] = []; return new WritableStream<BlobPart>({ write: (b) => void all.push(b), close: () => void held.set(name, new Blob(all)) }) } } as unknown as FileSystemFileHandle
 }
 
 export async function clipFile(id: string, ext: 'mp4' | 'jpg', create = false): Promise<FileSystemFileHandle> {
-  const name = `${id}.${ext}`, dir = await folder().catch((e) => { if (held) return null; throw e })
+  const name = `${id}.${ext}`, dir = await folder().catch((e) => { if (import.meta.env.VITE_ONLINE) return null; throw e })
   return dir ? dir.getFileHandle(name, { create }) : inMemory(name, create)
 }
 
@@ -40,7 +40,7 @@ export async function clipNames(): Promise<string[]> {
 
 /** Every file of a post, or those of kind `ext`; an unfinished one included. */
 export async function removeClip(id: string, ext = ''): Promise<void> {
-  if (held) for (const n of [...held.keys()]) if (n.startsWith(`${id}.${ext}`)) held.delete(n)
+  for (const n of [...held.keys()]) if (n.startsWith(`${id}.${ext}`)) held.delete(n)
   try {
     const dir = await folder()
     for (const n of await clipNames()) if (n.startsWith(`${id}.${ext}`)) await dir.removeEntry(n).catch(() => {})
