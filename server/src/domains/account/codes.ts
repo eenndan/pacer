@@ -1,13 +1,13 @@
 // Codes by mail: to sign in (or to prove once more that it is you), and to change the address. Whether an address is known is never told before its code is right.
 import { SocialError } from '../../../../web/src/social/contracts'
 import { need, no, wordIn, type Ctx } from '../../ctx'
-import { addressOf, limit } from '../../limit'
+import { addressOf, limit, networkOf } from '../../limit'
 import { mailer } from '../../mail'
-import { keyed } from '../../session'
+import { browserOf, keyed } from '../../session'
 import { sql, type Sql } from '../../sql'
 
 export const LASTS = 6e5
-const TRIES = 5, ALIVE = 3
+const TRIES = 5, ALIVE = 3, DAY = 864e5
 export type What = 'sign-in' | 'email'
 
 export function emailOf(v: unknown): string {
@@ -30,16 +30,25 @@ export function digits(): string {
 const same = (a: string, b: string): boolean => { const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b); return x.length === y.length && (crypto.subtle as unknown as { timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean }).timingSafeEqual(x, y) }
 const hash = (c: Ctx, id: string, email: string, code: string): Promise<string> => keyed(c, `${id}|${email}|${code}`)
 
-/** The answer is what this code is entered with, besides itself: whoever did not ask for it can neither try it nor use up its tries. It is in no mail. */
+/** Whether whoever asks was in this account before: by a session, or with this browser. Told to nobody else, and it changes no answer. */
+const wasThere = async (c: Ctx, email: string, browser: string | null): Promise<boolean> =>
+  !!(await c.one(sql`SELECT 1 FROM users u WHERE u.email = ${email} AND (u.id = ${(c.shut ?? c).who} OR EXISTS (SELECT 1 FROM known k WHERE k.hash = ${browser} AND k.user_id = u.id))`))
+/** The answer is what this code is entered with, besides itself: whoever did not ask for it can neither try it nor use up its tries. It is in no mail.
+ *  Whoever asks has a share of their own (SRV-98): strangers have 20 mails a day to an address among them all, and 8 from one network, so that one stranger cannot use up what its owner needs.
+ *  A browser that was in the account before is counted apart from them, and none of them can lock it out. More codes than before are open to nobody who is a stranger, so none is easier to guess. */
 export async function sendCode(c: Ctx, email: string, what: What): Promise<string> {
-  const by = what === 'email' ? need(c).id : null, to = await keyed(c, email)
-  await limit(c, 'code-ip', 60, 36e5, addressOf(c))
-  await limit(c, 'code-to', 6, 9e5, to)
-  await limit(c, 'code-day', 20, 864e5, to)
+  const by = what === 'email' ? need(c).id : null, to = await keyed(c, email), browser = await browserOf(c), own = what === 'sign-in' && await wasThere(c, email, browser)
+  const asker = await keyed(c, own ? `asks|${browser ?? c.session}|${email}` : `asks|${networkOf(c)}|${email}`), enough = 'No more codes go to that address from here today. A passkey still works, or a browser you signed in with before.'
+  const alive = sql`(SELECT COUNT(*) FROM codes WHERE email = ${email} AND asker = ${asker} AND purpose <> 'texts' AND ends_at > ${c.now} AND tries < ${TRIES}) < ${ALIVE}`, wait = new SocialError('unavailable', 'Three codes are on their way there. Use the last one, or try again in 10 minutes.')
+  // Before it is counted: what sends no mail takes nothing of the share.
+  if (!(await c.one(sql`SELECT 1 WHERE ${alive}`))) throw wait
+  if (!own) { await limit(c, 'code-ip', 60, 36e5, addressOf(c)); await limit(c, 'code-ip-day', 300, DAY, addressOf(c)) }
+  await limit(c, 'code-from', 6, 9e5, asker)
+  await limit(c, 'code-from-day', own ? 20 : 8, DAY, asker, enough)
+  if (!own) await limit(c, 'code-day', 20, DAY, to, enough)
   const id = crypto.randomUUID(), code = digits(), post = mailer(c)
-  // The ones there are stay good: a stranger's asking takes nobody's away.
-  if (!(await c.run(sql`INSERT INTO codes (id, email, hash, made_at, ends_at, purpose, user_id) SELECT ${id}, ${email}, ${await hash(c, id, email, code)}, ${c.now}, ${c.now + LASTS}, ${what}, ${by}
-    WHERE (SELECT COUNT(*) FROM codes WHERE email = ${email} AND purpose <> 'texts' AND ends_at > ${c.now} AND tries < ${TRIES}) < ${ALIVE}`))) throw new SocialError('unavailable', 'Three codes are on their way there. Use the last one, or try again in 10 minutes.')
+  // The ones there are stay good: a stranger's asking takes nobody's away, nor the room for another.
+  if (!(await c.run(sql`INSERT INTO codes (id, email, hash, made_at, ends_at, purpose, user_id, asker) SELECT ${id}, ${email}, ${await hash(c, id, email, code)}, ${c.now}, ${c.now + LASTS}, ${what}, ${by}, ${asker} WHERE ${alive}`))) throw wait
   await post.send({ to: email, subject: `${code} is your Pacer code`, text: `${code}\n\n${what === 'email' ? 'Type it in Pacer to use this address for your account.' : 'Type it in Pacer to sign in.'} It holds for 10 minutes. If you didn't ask for it, do nothing: nobody gets in without it.` })
   return id
 }

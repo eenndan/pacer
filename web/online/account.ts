@@ -25,7 +25,7 @@ export const accept = q<[ticket: string, version: string, age: number], { fresh:
 export const enterCode = q<[email: string, code: string, what: What, of: string], Entered>('enterCode')
 const outbox = q<[email: string], { subject: string }[]>('outbox')
 /** On a developer's own server, which sends no mail: the code that would have been in it. */
-export const codeOnScreen = async (email: string): Promise<string | null> => /\d{6}/.exec((await outbox(email).catch(() => []))[0]?.subject ?? '')?.[0] ?? null
+export const codeOnScreen = async (email: string): Promise<string | null> => /\d{6}/.exec((await outbox(email).catch(() => [])).find((m) => /^\d{6} /.test(m.subject))?.subject ?? '')?.[0] ?? null
 
 /** The browser can keep a passkey, and the address has a name to keep it for. */
 export const canPasskey = (): boolean => 'PublicKeyCredential' in window && !/^[\d.]+$|^\[/.test(location.hostname)

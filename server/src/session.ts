@@ -18,7 +18,7 @@ export async function keyed(c: Ctx, s: string): Promise<string> {
 }
 export const secret = (bytes = 32): string => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes)))).replace(/[+/=]/g, (x) => ({ '+': '-', '/': '_', '=': '' })[x]!)
 
-const inCookie = (req: Request): string | null => new RegExp(`(?:^|;\\s*)${nameFor(req)}=([\\w-]{20,100})`).exec(req.headers.get('cookie') ?? '')?.[1] ?? null
+const inCookie = (req: Request, name = nameFor(req)): string | null => new RegExp(`(?:^|;\\s*)${name}=([\\w-]{20,100})`).exec(req.headers.get('cookie') ?? '')?.[1] ?? null
 export async function whoAsks(env: Env, req: Request, exec: Pick<ExecutionContext, 'waitUntil'>): Promise<Ctx> {
   const token = inCookie(req), out = new Ctx(env, null, req, exec)
   if (!token) return out
@@ -32,11 +32,28 @@ export async function whoAsks(env: Env, req: Request, exec: Pick<ExecutionContex
   return c
 }
 /** Signs `userId` in: the header for the answer. `at`: when they showed who they are, if that was not just now. `narrow`: for nothing but taking everything out and closing. */
-export async function begin(c: Ctx, userId: string, { at = c.now, narrow = false } = {}): Promise<string> {
+export async function begin(c: Ctx, userId: string, { at = c.now, narrow = false, known = null as string | null } = {}): Promise<string> {
   const token = secret(), lasts = narrow ? RECENT : DAYS * 864e5
-  await c.run(sql`INSERT INTO sessions (id, user_id, made_at, used_at, ends_at, device, narrow) VALUES (${await hashOf(token)}, ${userId}, ${at}, ${c.now}, ${c.now + lasts}, ${(c.req.headers.get('user-agent') ?? '').slice(0, 200)}, ${narrow ? 1 : 0})`)
+  await c.run(sql`INSERT INTO sessions (id, user_id, made_at, used_at, ends_at, device, narrow, known) VALUES (${await hashOf(token)}, ${userId}, ${at}, ${c.now}, ${c.now + lasts}, ${(c.req.headers.get('user-agent') ?? '').slice(0, 200)}, ${narrow ? 1 : 0}, ${known})`)
   return cookie(c, token, lasts / 1000)
 }
-export const cookie = (c: Ctx, token: string, maxAge: number): string => `${nameFor(c.req)}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secured(c.req) ? '; Secure' : ''}`
-/** A method that signs in or out answers with this: its value, and the cookie beside it. */
-export class WithCookie { constructor(readonly value: unknown, readonly cookie: string) {} }
+export const cookie = (c: Ctx, token: string, maxAge: number, name = nameFor(c.req)): string => `${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secured(c.req) ? '; Secure' : ''}`
+/** A method that signs in or out answers with this: its value, and the cookies beside it. */
+export class WithCookie { readonly cookies: string[]; constructor(readonly value: unknown, ...cookies: string[]) { this.cookies = cookies } }
+
+// ---- browsers an account was signed in with (SRV-98)
+/** As long as a browser keeps a cookie at the most. */
+export const KNOWN = 400 * 864e5
+const KNOWN_MOST = 50
+const knownName = (req: Request): string => (secured(req) ? '__Host-pacer_known' : 'pacer_known')
+/** This browser, as `known` has it; null: it was never signed in, or its cookie is gone. */
+export async function browserOf(c: Ctx): Promise<string | null> { const t = inCookie(c.req, knownName(c.req)); return t && hashOf(t) }
+/** Notes that `userId` signed in with this browser. `had`: it was known for this account. A secret that nobody here gave out is not taken on: somebody else may have laid it there. */
+export async function know(c: Ctx, userId: string): Promise<{ hash: string; had: boolean; cookie: string }> {
+  const given = inCookie(c.req, knownName(c.req)), of = given && await hashOf(given), rows = of ? await c.all<{ user_id: string; at: number }>(sql`SELECT user_id, at FROM known WHERE hash = ${of} AND at > ${c.now - KNOWN}`) : []
+  const token = rows.length ? given! : secret(), hash = rows.length ? of! : await hashOf(token)
+  await c.batch([sql`INSERT INTO known (hash, user_id, at) VALUES (${hash}, ${userId}, ${c.now}) ON CONFLICT DO UPDATE SET at = excluded.at`,
+    sql`DELETE FROM known WHERE user_id = ${userId} AND at < (SELECT at FROM known WHERE user_id = ${userId} ORDER BY at DESC LIMIT 1 OFFSET ${KNOWN_MOST})`])
+  return { hash, had: rows.some((r) => r.user_id === userId), cookie: cookie(c, token, KNOWN / 1000, knownName(c.req)) }
+}
+export const forgetOld = (c: Ctx): Sql => sql`DELETE FROM known WHERE at < ${c.now - KNOWN}`
