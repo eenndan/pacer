@@ -20,13 +20,13 @@ import {
   type ActivityItem, type ActivityPage,
   CAPTION_MAX, COMMENTERS, MESSAGERS, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
   type ClipFigures, type Commenters, type Hidden, type LapMedia, type LapPost, type LapTelemetry, type LapTrace, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type Mention, type PostEdit, type Privacy, type ProfileDraft, type Report, type ReportKind, type ReportReason,
-  type SearchResults, type ShareDraft, type SocialApi, type Track, type TrackPage, type TrackRecords, type User, type UserProfile, type Visibility,
+  type SearchResults, type ShareDraft, type SocialApi, type Track, type TrackPage, type TrackRecords, type User, type UserProfile, type UserFront, type UserLapsQuery, type Visibility,
   RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type LapSetup, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
   type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type Club, type ClubDraft, type ClubEdit, type ClubPage, type HiddenGroups, type LapStanding, type LapPlace, type LearnFrom,
 } from './contracts'
 import { type Gone, type Where, tellGone } from './gone'
 import { trickle, type Followed, type Liked, type NamedIn } from './reactions'
-import { driven, feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
+import { driven, feedOf, finest, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
 import { FIRST, holdEpoch, isLater, sampleClock, sampleNow, type Clock } from './sampleEpoch'
 import type { Later } from './later'
 import type { answersTo } from '../community/scenes/answers'
@@ -840,9 +840,17 @@ export class LocalApi implements SocialApi {
     return { ...(await standing()).standingOf(p, s.posts), goals: (await this.goalsOf(s)).filter((g) => g.reached?.id === postId) }
   }
 
-  async userLaps(handle: string, cursor?: string | null, limit = PAGE): Promise<FeedPage> {
+  async userLaps(handle: string, cursor?: string | null, limit = PAGE, only: UserLapsQuery = {}): Promise<FeedPage> {
     const s = await this.state(), u = this.userOf(s, handle)
-    return pageOf(s.posts.filter((p) => p.author.id === u.id), cursor, Math.min(100, limit))
+    if (only.video) await this.checkFilms(s)
+    return pageOf(feedOf(s.posts.filter((p) => p.author.id === u.id), only), cursor, Math.min(100, limit))
+  }
+  async userFront(handle: string): Promise<UserFront> {
+    const s = await this.state(), u = this.userOf(s, handle)
+    await this.checkFilms(s)
+    const all = s.posts.filter((p) => p.author.id === u.id), films = feedOf(all, { video: true }), best = finest(all) ?? null
+    const at = (l: readonly LapPost[]) => [...new Map(l.map(({ track: { id, name } }) => [id, { id, name }])).values()]
+    return { best, cover: finest(films) ?? best, tracks: at(all), filmed: at(films) }
   }
 
   async myLaps(trackId: string, only: { ranked?: boolean; limit?: number } = {}): Promise<LapPost[]> {
@@ -1266,7 +1274,7 @@ for (const name of ['follow', 'mute', 'block', 'rival', 'setGoal', 'seen', 'repo
   } as never
 }
 /** Every answer with laps in it is dressed on its way out (WEB-148); one with a lap that went meanwhile is asked for again, but for what changed something. */
-for (const name of ['feed', 'search', 'records', 'track', 'trackPages', 'trackLaps', 'leaderboard', 'versus', 'explore', 'rivals', 'learnFrom', 'userLaps', 'myLaps', 'saved', 'lessons', 'post', 'challenge', 'share', 'setMedia', 'editPost', 'setVisibility'] as const) {
+for (const name of ['feed', 'search', 'records', 'track', 'trackPages', 'trackLaps', 'leaderboard', 'versus', 'explore', 'rivals', 'learnFrom', 'userLaps', 'userFront', 'myLaps', 'saved', 'lessons', 'post', 'challenge', 'share', 'setMedia', 'editPost', 'setVisibility'] as const) {
   const f = LocalApi.prototype[name] as (...a: unknown[]) => Promise<unknown>, once = /^(share|set|edit)/.test(name)
   LocalApi.prototype[name] = async function (this: LocalApi, ...a: unknown[]) {
     for (let left = once ? 0 : 5; ; left--) {

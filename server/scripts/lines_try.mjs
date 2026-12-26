@@ -1,4 +1,4 @@
-// lines.ts on a full store: each line comes out as the very numbers that went in; how large and how long (SRV-85, not wired in yet).
+// lines.ts on a full store: each line comes out as the very numbers that went in; how large and how long (SRV-85). try/lines.mjs has the rules; this has the figures.
 //   PACER_SERVER=http://127.0.0.1:<port> node scripts/lines_try.mjs
 import { isDeepStrictEqual as eq } from 'node:util'
 import { as } from './client.mjs'

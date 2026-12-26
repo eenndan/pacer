@@ -2,7 +2,7 @@
 import { recountAnalyses } from '../study/counted'
 import { RIVALS_MAX, type User, type UserProfile } from '../../../../web/src/social/contracts'
 import { type Ctx, lost, mayNot, need, no } from '../../ctx'
-import { peopleOf, USER, userOf, type UserRow } from '../../dress'
+import { peopleOf, userFor, userOf, type UserRow } from '../../dress'
 import { limit } from '../../limit'
 import { tell } from '../../live'
 import { say, unsay } from '../../news'
@@ -14,7 +14,7 @@ import { recountComments, text } from './comments'
 type Kind = 'follow' | 'mute' | 'block' | 'rival'
 /** By handle. One the reader blocked is still found, to be unblocked; for whom somebody blocked, they are not there. */
 export async function someone(c: Ctx, handle: unknown): Promise<User> {
-  const r = await c.one<UserRow>(sql`SELECT ${new Sql(USER, [])} FROM users WHERE handle = ${text(handle).trim().replace(/^@/, '').toLowerCase()} AND banned_at IS NULL AND NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'block' AND by_id = users.id AND to_id = ${c.who})`)
+  const r = await c.one<UserRow>(sql`SELECT ${userFor(c)} FROM users WHERE handle = ${text(handle).trim().replace(/^@/, '').toLowerCase()} AND banned_at IS NULL AND NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'block' AND by_id = users.id AND to_id = ${c.who})`)
   if (!r) throw lost('That driver')
   return userOf(r)
 }
@@ -80,7 +80,7 @@ export const social = {
   block: (c, handle, on) => set(c, 'block', handle, on, "You can't block yourself."),
   rival: (c, handle, on) => set(c, 'rival', handle, on, "You can't be your own rival."),
   hidden: async (c) => {
-    const of = async (kind: Kind): Promise<User[]> => (c.me ? (await c.all<UserRow>(sql`SELECT ${new Sql(USER.split(', ').map((x) => `u.${x}`).join(', '), [])} FROM ties t JOIN users u ON u.id = t.to_id WHERE t.kind = ${kind} AND t.by_id = ${c.who} AND u.banned_at IS NULL ORDER BY t.at DESC`)).map(userOf) : [])
+    const of = async (kind: Kind): Promise<User[]> => (c.me ? (await c.all<UserRow>(sql`SELECT ${userFor(c, 'u')} FROM ties t JOIN users u ON u.id = t.to_id WHERE t.kind = ${kind} AND t.by_id = ${c.who} AND u.banned_at IS NULL ORDER BY t.at DESC`)).map(userOf) : [])
     const [muted, blocked] = await Promise.all([of('mute'), of('block')]), still = await peopleOf(c, muted.map((u) => u.id)), mine = new Set(blocked.map((u) => u.id))
     // One who blocked the reader is not there; one the reader both muted and blocked is in both.
     return { muted: muted.filter((u) => still.has(u.id) || mine.has(u.id)), blocked }
