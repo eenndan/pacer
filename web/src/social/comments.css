@@ -52,6 +52,8 @@
 .cm-sheet { --cm-bg: var(--sf1); --cm-foot: 0px; } .cm-sheet .k-sheet-body { display: flex; flex-direction: column; padding-bottom: 0; overflow: hidden; }
 :is(.cm-sheet, .cm-side) .cm { flex: 1; min-height: 0; } :is(.cm-sheet, .cm-side) .cm-list { overflow-y: auto; overscroll-behavior: contain; margin-inline: calc(-1 * var(--s2)); padding-inline: var(--s2); } .cm-sheet .cm-form { padding-bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
 :is(.cm-sheet, .cm-side) :is(.cm-does, .cm-line, .cm-form) button { outline-offset: -2px; }
+/* A phone on its side (SRV-68): what is chosen about the words took all the room of what others said. The keyboard has faces of its own. */
+@media (max-height: 500px) and (pointer: coarse) { .k-sheet .cm-quick { display: none; } .k-sheet .cm-where { flex-flow: row wrap; align-items: center; } .k-sheet .cm-form.cm-form { gap: 6px; padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); } }
 /* The media stays to be seen over it. */
 .cm-sheet::backdrop { background: #0006; }
 .cm-side { --cm-bg: var(--sf1); --cm-foot: 0px; position: fixed; z-index: 15; inset: 0 0 0 auto; display: flex; flex-direction: column; width: 400px; padding: 0 var(--s5) 0; background: var(--sf1); color: var(--fg); box-shadow: var(--e3); animation: cm-in var(--d-3) var(--glide); } .cm-side:focus { outline: none; }
