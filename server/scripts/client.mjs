@@ -5,13 +5,13 @@ import { readFileSync } from 'node:fs'
 export const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787'
 /** An address of its own for every run, as Cloudflare would name it: limits by address then do not add up over runs. */
 const from = `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}`
-/** `had`: a cookie from before, as a browser has it that was not told of anything. */
-export async function as(handle, had = '') {
+/** `had`: a cookie from before, as a browser has it that was not told of anything. `at`: another address on the net than this run's. */
+export async function as(handle, had = '', at = from) {
   let cookie = had
+  const beside = new Map()   // what it keeps besides the session: that it was here before (src/session.ts `know`)
   const go = async (path, init) => {
-    const r = await fetch(BASE + path, { ...init, headers: { Origin: BASE, 'CF-Connecting-IP': from, ...(cookie ? { Cookie: cookie } : {}), ...init?.headers } })
-    const c = r.headers.get('set-cookie')
-    if (c) cookie = c.split(';')[0]
+    const r = await fetch(BASE + path, { ...init, headers: { Origin: BASE, 'CF-Connecting-IP': at, ...(cookie || beside.size ? { Cookie: [cookie, ...beside.values()].filter(Boolean).join('; ') } : {}), ...init?.headers } })
+    for (const c of r.headers.getSetCookie()) { const pair = c.split(';')[0]; if (/pacer_session=/.test(pair)) cookie = pair; else beside.set(pair.split('=')[0], pair) }
     return r
   }
   const once = async (path, ...args) => (await go(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(args.flatMap((v, i) => (v === undefined ? [] : [[i, v]])))) })).json()

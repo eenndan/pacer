@@ -1,7 +1,7 @@
 // Accounts (SRV-2): codes, sessions, profile, privacy, take out, close. Passkeys need a browser: web/scripts/online/signin.mjs.
 import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
 const salt = Math.random().toString(36).slice(2, 9), mail = (n) => `account_${n}_${salt}@example.test`
-const codeFor = async (who, to) => /\d{6}/.exec((await who.ask('more/account/outbox', to))[0].subject)[0]
+const codeFor = async (who, to) => /\d{6}/.exec((await who.ask('more/account/outbox', to)).find((m) => /^\d{6} /.test(m.subject)).subject)[0]
 const other = (code) => String((+code + 1) % 1e6).padStart(6, '0')
 const enter = async (who, to) => { const of = await who.ask('more/account/sendCode', to); return who.ask('more/account/enterCode', to, await codeFor(who, to), 'sign-in', of) }
 
