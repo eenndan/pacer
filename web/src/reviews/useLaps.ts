@@ -23,16 +23,20 @@ async function load(id: string, vsId: string | null): Promise<Laps> {
   return { lap, vs, answer, a: sideOf(lap, answer.laps[0]!), b: vs ? sideOf(vs, answer.laps[1]!) : null, rows: comparedOf(answer, vs ? 1 : 0).compared.rows, lengthM: lap.trace.lengthM,
     marks: answer.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })) }
 }
-export function useLaps(id: string, vsId: string | null): { laps: Laps | null; error: string | null } {
+/** `vsId` undefined: it is still looked for which one. */
+export function useLaps(id: string, vsId: string | null | undefined): { laps: Laps | null; error: string | null } {
   const [s, set] = useState<{ laps: Laps | null; error: string | null }>({ laps: null, error: null })
   useEffect(() => {
     let on = true
     set({ laps: null, error: null })
+    if (vsId === undefined) return
     load(id, vsId).then((laps) => { if (on) set({ laps, error: null }) }, (e) => { if (on) set({ laps: null, error: lineOf(e) }) })
     return () => { on = false }
   }, [id, vsId])
   return s
 }
+/** My quickest lap there that others may see, of the class asked about first: what an answer is measured by where no other lap was given. */
+export const myBest = async (lap: LapPost): Promise<LapPost | null> => (await api.myLaps(lap.track.id)).filter((p) => p.id !== lap.id && p.visibility !== 'private').sort((a, b) => Number(b.vehicleClass === lap.vehicleClass) - Number(a.vehicleClass === lap.vehicleClass) || a.lapTimeS - b.lapTimeS)[0] ?? null
 export const whoOf = (l: Laps): string => (l.vs ? againstOf(l.lap, l.vs) : '')
 /** The corner a place is in, or the nearest before or after it. */
 export const cornerAt = (l: Laps, f: number): CornerRow | undefined => l.rows.find((r) => f >= r.enter && f <= r.exit)

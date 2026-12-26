@@ -72,7 +72,7 @@ function Picture(props: { all: Facts[]; first: Facts['kind']; laps: LapPost[]; s
         {all.length > 1 ? <Segmented label="What is on it" value={String(i)} onChange={(v) => pick(Number(v))} options={all.map((x, k) => ({ value: String(k), label: KIND[x.kind].replace('The ', '').replace(/^./, (c) => c.toUpperCase()) }))} /> : null}
         {only ? null : <>
           <Segmented label="Shape" value={shape} onChange={setShape} options={(['4:5', '1:1', '9:16'] as const).map((s) => ({ value: s, label: SHAPE_SAID[s] }))} />
-          <Shows label="Shown" of={partsOf(f).filter(optional(f)).map((p: Part) => ({ key: p, label: PARTS[p], on: show[p], set: (on) => setShow({ ...show, [p]: on }) }))} />
+          <Shows label="Shown" of={partsOf(f).filter((p) => optional(f)(p) && (p !== 'driver' || (f.kind === 'pair' ? props.laps : props.laps.slice(0, 1)).every((x) => x.mine))).map((p: Part) => ({ key: p, label: PARTS[p], on: show[p], set: (on) => setShow({ ...show, [p]: on }) }))} />
         </>}
         <div class="card-acts">
           <Act main icon="download-simple" label="Save" off={busy} onClick={() => void save()} />

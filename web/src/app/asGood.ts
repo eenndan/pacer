@@ -3,7 +3,7 @@
 import { median } from '../analysis/np'
 import { openMsOf } from '../analysis/open'
 import type { Session } from '../contracts'
-import { isLevel, LAP_LEVELS, lapLevel } from '../compare/level'
+import { clockLevel, isLevel, LAP_LEVELS } from '../compare/level'
 import { LEVEL_S } from '../compare/types'
 import { traceOfLap } from '../social/fromSession'
 
@@ -18,7 +18,7 @@ export function asGood(s: Session, guessed = false): AsGood | null {
   if (best && trace) {
     // one limit for the page: what this lap and those near it ask for as a pair, the middle of them
     const near = s.laps.filter((l) => l !== best && l.clean && isLevel(l.timeS - best.timeS, Math.max(MOST_S, openMsOf(s, best) / 1000, openMsOf(s, l) / 1000)))
-    const levelS = near.length ? median(near.map((l) => lapLevel({ trace }, { trace: traceOfLap(s, l) ?? undefined }))) : lapLevel({ trace })
+    const levelS = near.length ? median(near.map((l) => clockLevel({ trace }, { trace: traceOfLap(s, l) ?? undefined }))) : clockLevel({ trace })
     is = { levelS, laps: near.filter((l) => isLevel(l.timeS - best.timeS, levelS)).map((l) => l.n) }
   }
   kept.set(by, is)

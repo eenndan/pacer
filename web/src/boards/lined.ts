@@ -1,19 +1,18 @@
 // What the lines of two laps say of their two receivers (compare/apart.ts), wherever laps have places (SRV-83.5): leaderboards, records and duels then call level what Compare does. The lines are asked
 // for only where they can change what is said. Pure: the page's own store (between.ts) and the server (server/src/between.ts) decide by the same rules, each with its own way to the lines.
+import { FAR_S, twoOf } from '../compare/apart'
 import { isLevel, placeLevel, type Timed } from '../compare/level'
 
 export type Lap = Timed & { id: string; lapTimeS: number }
 /** s: under it the two are level by their lines; 0: these say nothing. */
 export type Between = (a: Lap, b: Lap) => number
 export type Two = readonly [Lap, Lap]
-/** s: two laps further apart than this are not asked: no receiver that is one leaves so much open. */
-const FAR_S = 3
 export const NONE: Between = () => 0
-export const twoOf = (a: string, b: string): string => (a < b ? `${a} ${b}` : `${b} ${a}`)
+export { twoOf }
 
 /** `work` once without the lines, to see which pairs it asks for, and again with them. */
 export async function lined<T>(work: (by: Between) => T, ask: (two: readonly Two[]) => Promise<Between>): Promise<T> {
-  const two = new Map<string, Two>(), is = work((a, b) => { const by = a.lapTimeS - b.lapTimeS; if (a.id !== b.id && Math.abs(by) < FAR_S && !isLevel(by, placeLevel(a, b))) two.set(twoOf(a.id, b.id), [a, b]); return 0 })
+  const two = new Map<string, Two>(), is = work((a, b) => { const by = a.lapTimeS - b.lapTimeS; if (a.id !== b.id && Math.abs(by) < FAR_S && !isLevel(by, placeLevel(a, b, 0))) two.set(twoOf(a.id, b.id), [a, b]); return 0 })
   return two.size ? work(await ask([...two.values()])) : is
 }
 /** Rows of a leaderboard, one after another, each with what its line says beside the first's and beside that of the place above. `above`: whose place is before the first of these. */

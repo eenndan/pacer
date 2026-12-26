@@ -125,7 +125,10 @@ export default function Comments(props: CommentsProps) {
   const reach = (id: string) => requestAnimationFrame(() => {
     const li = box.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
     if (!li) return
-    li.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    // Clear of the field at the foot, which lies over what is scrolled: an answer went under it (SRV-101). The field changes its height as the words leave it, so once more when it is at rest.
+    const go = (behavior: ScrollBehavior) => { li.style.scrollMarginBlock = `60px ${(box.current?.querySelector<HTMLElement>('.cm-form')?.offsetHeight ?? 0) + 24}px`; li.scrollIntoView({ block: 'nearest', behavior }) }, calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+    go(calm ? 'auto' : 'smooth')
+    setTimeout(() => { if (li.isConnected) go('auto') }, 600)
     li.classList.remove('lit')
     void li.offsetWidth
     li.classList.add('lit')
@@ -154,6 +157,7 @@ export default function Comments(props: CommentsProps) {
       key.forget()
       wait(c)
       thread.put((was) => { const left = was.items.filter((x) => x.id !== c.id); return { ...was, items: [...left, c], total: was.total + left.length + 1 - was.items.length } })
+      reach(c.id)   // stored before the next frame, the one that waited is not there any more
       hold(false)
       props.onSent?.()
     } catch (err) {
@@ -286,7 +290,7 @@ export default function Comments(props: CommentsProps) {
           <div class="cm-quick" role="group" aria-label="Add to your comment">{QUICK.map((s) => <button key={s} type="button" aria-label={`Add ${s}`} onClick={() => insert(s)}>{s}</button>)}</div>
           <div class="cm-line" onFocusIn={() => hold(true)} onFocusOut={() => { if (!text) hold(false) }}>
             {me ? <Avatar user={me} size={28} /> : null}
-            <MentionInput field={field} up label={answered ? `Reply to ${answered.author.name}` : 'Add a comment'} placeholder={answered ? `Reply to ${answered.author.name}` : at ? 'Say it about this place' : 'Add a comment'} max={COMMENT_MAX} value={text} onValue={setText} />
+            <MentionInput field={field} up long label={answered ? `Reply to ${answered.author.name}` : 'Add a comment'} placeholder={answered ? `Reply to ${answered.author.name}` : at ? 'Say it about this place' : 'Add a comment'} max={COMMENT_MAX} value={text} onValue={setText} />
             {text.trim() || (drawn && !answered) ? <button type="submit" class="cm-send" disabled={!!waiting && waiting.id === PENDING}>{post.source ? 'Keep' : 'Send'}</button> : null}
           </div>
         </form>
