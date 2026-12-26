@@ -59,10 +59,10 @@ export async function explore(c: Ctx): Promise<Explore> {
     c.all<Held>(sql`SELECT x.* FROM (SELECT holds AS id, holder AS author_id, at AS created_at FROM (${classes(c, undefined, undefined, sql`SELECT track_id, vehicle_class FROM held WHERE steps IS NULL UNION ALL SELECT track_id, vehicle_class FROM held WHERE steps IS NOT NULL AND author_id IN ${away(c)}`)}) WHERE holds IS NOT NULL) x`),
     lately(c),
   ])
-  for (const r of counts) holds.set(r.author_id, r.n)
-  // Whoever has one more besides may have been just under those.
-  const more = new Set(others.flatMap((r) => (holds.has(r.author_id) ? [] : r.author_id)))
-  if (more.size) for (const r of await c.all<{ author_id: string; n: number }>(sql`SELECT author_id, n FROM holders WHERE author_id IN ${list(more)}`)) holds.set(r.author_id, r.n)
+  // Whoever has one more besides may have been just under those. In the order of their ids: of more than sixty that are level the first are looked at.
+  const had = new Set(counts.map((r) => r.author_id)), more = new Set(others.flatMap((r) => (had.has(r.author_id) ? [] : r.author_id)))
+  if (more.size) counts.push(...await c.all<{ author_id: string; n: number }>(sql`SELECT author_id, n FROM holders WHERE author_id IN ${list(more)}`))
+  for (const r of counts.sort((a, b) => (a.author_id < b.author_id ? -1 : 1))) holds.set(r.author_id, r.n)
   for (const r of others) holds.set(r.author_id, (holds.get(r.author_id) ?? 0) + 1)
   const [a, b, d, e, f] = await Promise.all([records(c, [...top, ...others]), near(c), studied(c), tracksOf(c, at), drivers(c, holds)])
   return { records: a, near: b, studied: d, tracks: e, drivers: f }
