@@ -61,6 +61,16 @@ ok('for one who blocked a driver, and for that driver', await answers(a, [b.me.i
 // What each lap says of itself: the record when it came, and by how much.
 const honours = async (p, not) => { const laps = (await p.ask('social/trackLaps', track, null, 50)).items, has = await book(track, not); return laps.length > 5 && laps.filter((l) => l.visibility === 'public' && !not.includes(l.author.id)).every((l) => (l.honour?.kind === 'record') === !!has[l.vehicleClass]?.steps.includes(l.id)) }
 ok('and each lap that ever held one says so', await honours(nobody, []) && await honours(a, [b.me.id]))
+// By pace among a few, with one board after another not worked out: its slower laps once filled the first page, and what other boards have between them was left out.
+const byPace = async (filters) => { const out = []; for (let at = null; ;) { const p = await d.ask('social/feed', at, { sort: 'pace', ...filters }); out.push(...p.items); if (!(at = p.next)) return out } }
+const d = people[3], few = people.filter((p) => p !== d).map((p) => p.me.id)
+for (let i = 0; i < 80; i++) { const x = `held-${run}-more-${i}`; await db(`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, sectors) VALUES ('${x}', '${few[any(4)]}', '${[track, other][any(2)]}', ${52 + any(300) / 100}, ${now - any(40) * DAY}, '${CLS[any(2)]}', 'Dry', 'public', '[20,20,20]'); INSERT INTO lap_data (lap_id, trace) SELECT '${x}', trace FROM lap_data LIMIT 1`) }
+await cron()
+for (const p of people) if (p !== d) await d.ask('social/follow', p.me.handle, true)
+const facts = (l) => l.map((p) => [p.id, p.offRecord]), its = facts((await byPace({})).filter((p) => few.includes(p.author.id)))
+let paced = its.length > 60
+for (const [t, v] of [track, other].flatMap((x) => CLS.map((y) => [x, y]))) { await db(`UPDATE held SET steps = NULL WHERE track_id = '${t}' AND vehicle_class = '${v}'`); const is = facts(await byPace({ scope: 'following' })), odd = its.findIndex((x, i) => !same(x, is[i])); if (odd >= 0 || is.length !== its.length) { paced = false; console.log('    ', t, v, is.length, its.length, odd, JSON.stringify(is.slice(odd, odd + 3)), JSON.stringify(its.slice(odd, odd + 3))) } await cron() }
+ok('by pace among a few: every lap once and in order, whichever board is not worked out', paced)
 // Through the server it is right at once, not with the next sweep.
 const given = (await a.ask('social/feed')).items.find((p) => !p.trace.logger), share = (p, name, key) => p.ask('social/share', { key: `held-${run}-${key}`, track: { name }, lapTimeS: Math.round(given.trace.t.at(-1) * 1000) / 1000, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
 const mine = await share(a, `Held ${run}`, 'x'), now_ = async () => (await db(`SELECT steps IS NOT NULL, lap_id, second_by FROM held WHERE track_id = '${mine.track.id}'`))

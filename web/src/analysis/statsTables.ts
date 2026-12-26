@@ -25,7 +25,6 @@ import { pyFixed, type SegmentBests } from './ideal'
 import { MPH, speedCells, type Mph } from './mph'
 
 export const CORNER_COLUMNS = ['Corner', 'Best', 'Median', 'σ (s)', 'Med loss', 'Apex best', 'Apex med'] as const
-export const CORNERS_HEADING = 'CORNERS · speeds in km/h'
 const MIN_SPREAD_LAPS = 3
 const MIN_MIDDLE_HALF_N = 5
 const MARK_MIN_MIDDLE_HALF_S = 0.07   // library.PB_PRECISION_S
@@ -653,7 +652,6 @@ export function coastRows(sc: SessionCorners, ch: SessionChannels | null | undef
 // whose window matched at both edges, printed as a whole %. Reads Session.g: the LATE message.
 
 const GRIP_ENV_PCT = 98.0, GRIP_ENV_FLOOR = 0.3, CORNER_GRIP_CLIP = 1.1
-export const CORNERS_GRIP_HEADING = 'CORNERS · speeds in km/h · grip %'
 
 export function gripCells(sc: SessionCorners, g: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps' } | null,
   traceT: Float64Array, traceKmh: Float64Array): string[] | null {

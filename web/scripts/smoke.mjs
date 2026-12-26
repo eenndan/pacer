@@ -689,13 +689,13 @@ const WALKS = {
     }
     step('every lap')
     await go(`#/compare/${mia}/${dan}?p=c5`)
-    await on('button', 'Every lap through C5').click()
-    const sheet = on('dialog', 'Every lap through C5')
+    // On a wide page they stand under the open corner, and nothing opens them once more (SRV-73).
+    const sheet = on('region', 'C5 in full')
     await sheet.getByRole('region', { name: "Dan's laps in C5" }).getByText('8 laps here').waitFor()
     await sheet.getByRole('region', { name: "Mia's laps in C5" }).getByText('4 laps here').waitFor()
     // Files of laps, with no film in them: each says so (WEB-333).
     await sheet.getByRole('region', { name: "Dan's laps in C5" }).getByText('No film here').first().waitFor()
-    await page.keyboard.press('Escape')
+    expect(!(await on('button', 'Every lap through C5').count()), 'the open corner is offered in a sheet as well')
     step("two of Dan's, by the day they were driven")
     await go(`#/compare/${ids[1]}/${dan}`)
     await page.getByText(/^Dan \((19 Dec|Dec 19)\) ahead of Dan \((18 Dec|Dec 18)\)$/).waitFor()
@@ -754,8 +754,13 @@ const WALKS = {
     for (const at of ['s1/s3', 's156/s1', 's10/s44']) {
       step(at)
       await go('#/')
-      await go(`#/compare/${at}`)
+      await go(`${at === 's156/s1' ? '?social-as=apex_otter' : ''}#/compare/${at}`)
       await page.locator('.cs-most').waitFor({ timeout: 60_000 })
+      // What to try, on a lap of the reader's own: the figure of what plays is on the film, and the corner's alone was taken for the same (SRV-73).
+      if (at === 's156/s1') {
+        await page.getByRole('region', { name: 'To try in C2' }).waitFor()
+        expect(!(await page.locator('.ti header .k-delta').count()), 'a second figure under what plays by itself')
+      }
       const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b'), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), head: t('.cs-head .cs-say'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
       const corner = told.film.match(/C\d+/)?.[0], all = JSON.stringify(told)
       expect(corner && told.list === told.film, `the list begins with another: ${all}`)
@@ -821,6 +826,7 @@ const WALKS = {
     await sheet.waitFor({ state: 'detached' })
     await page.setViewportSize({ width: 390, height: 844 })
     await go('#/compare/s1/s28?p=c8')
+    await on('group', 'Stop in C8').waitFor()   // the page before it has the same button (SRV-68)
     await on('button', 'See each at their own brake point').click()
     const none = on('dialog', 'C8: where each one brakes')
     await none.getByText('No braking found here').waitFor()
@@ -2776,6 +2782,8 @@ async function run(name) {
     p.on('console', (m) => {
       if (m.type() !== 'error') return
       const said = `console: ${m.text()} (${p.url().split('#')[1] ?? ''})`, now = Date.now()
+      // WebKit says so of a <video> let go while it was reading its file (SRV-68). A picture that is missing is a walk's to see.
+      if (engine === 'webkit' && /WebKitBlobResource error 1\./.test(said)) return
       const cut = { firefox: /A ServiceWorker intercepted the request/, webkit: /Cache API operation failed: Context is stopped/ }[engine]
       if (!cut?.test(said)) return void wrong.push(said)
       waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) wrong.push(said); ok() }, 1000)))
@@ -2811,7 +2819,7 @@ async function run(name) {
     if (!known) bad++
     const lines = String(e.message).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim() && !/Call log/.test(l)), line = /smoke\.mjs:(\d+)/.exec(e.stack ?? '')?.[1]
     console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${at && `[${at}] `}${line ? `line ${line}: ` : ''}${lines.slice(0, 7).join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
-    if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}.png`) }).catch(() => {})
+    if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}.png`) }).catch(() => {})
   } finally { for (const c of all) await c.close() }
 }
 const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }

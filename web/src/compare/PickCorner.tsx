@@ -45,6 +45,6 @@ export function PickCorner(props: { st: Studio; corner: CornerCard; main?: boole
   const put = () => import('./pickPut').then((m) => m.put({ own, vs, me: answer.laps[who.own]!, it: answer.laps[who.vs]!, k, tip: tryAt(answer, k, who.own, who.vs), isAt: (c) => isAt(c, k, answer, slots) }))
   const off = async ([c, x]: [Card, Corner]) => { await drop(c, x.id); toast(`C${k.n} is off your card`, { action: { label: 'Undo', run: () => void putBack(c, x).catch(oops) } }) }
   if (props.main) return on ? <a class="k-btn" href={to.card(on[0].name)}><Icon name="check" size={20} />On your card</a>
-    : <button type="button" class="k-btn primary" disabled={busy} onClick={() => { wait(true); void put().catch(oops).finally(() => wait(false)) }}><Icon name="steering-wheel" size={20} />Take it to the track</button>
+    : <button type="button" class="k-btn primary" disabled={busy} onClick={() => { wait(true); void put().catch(oops).finally(() => wait(false)) }}><Icon name="steering-wheel" size={20} />Add to card</button>
   return <button type="button" class="k-btn small" aria-pressed={!!on} disabled={busy} title="Corners to work on in your next session, three at most" onClick={() => { wait(true); void (on ? off(on) : put()).catch(oops).finally(() => wait(false)) }}><Icon name={on ? 'check' : 'steering-wheel'} size={18} />{on ? 'On your card' : 'Add to card'}</button>
 }
