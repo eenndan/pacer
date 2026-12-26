@@ -11,10 +11,10 @@ import { type Alignment, type CornerAnalysis, type LapArrays, type Trace, analyz
 import type { LapTelemetry, LapTrace, Track } from '../social/contracts'
 import { interp } from '../analysis/lag'
 import { shapeOf } from '../social/layouts'
-import { fractionAt } from '../social/maths'
+import { atFraction, fractionAt } from '../social/maths'
 import { walk } from '../social/oneRoad'
 import { driftless, lineOf, matchTo, resampled, strayM, traceOf, turned, warpBetween } from './align'
-import { asksOf, besideLine, beyond, roughLess, roughOf } from './level'
+import { apartMs, asksOf, besideLine, beyond, offBy, roughLess, roughOf } from './level'
 import { releaseM, slowingOf } from './release'
 import { speedInPlace } from './steady'
 import { BRAKE_M, type CompareAnswer, type CompareAsk, type CornerCard, type Part, type Span, type Spans, type Third, type Through, levelOf } from './types'
@@ -147,12 +147,14 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   // The clock and the holes are read from what the receiver wrote; every speed that is shown is put where the kart had it (WEB-354).
   const { ref } = q, wrote = q.laps, f = byFilm(frameOf(q), q), laps = (f?.laps ?? wrote).map(speedInPlace), first = laps[ref]!, n = first.t.length, none = (): Spans => ({ brake: [], coast: [], holes: [] })
   const of = laps.map((l): LapArrays => ({ d: traceOf(l).d, v: Float64Array.from(l.speed), elapsed: Float64Array.from(l.t) }))
-  const roams = laps.map((l, i) => { const m = i === ref || q.one || q.film?.[i] || !f?.real[i] || l.drift || wrote.some((w, k) => (k === i || k === ref) && w.drift) ? 0 : walk(shapeOf(first), shapeOf(l)).roamM; return m > STEADY_M ? m : 0 })
+  // SRV-83: and what the two lie apart by says how far they can be trusted, whether a recording knows of its drift or not. Of the lap's time that is so with films too.
+  const drifted = (i: number): boolean => !!(wrote[i]!.drift ?? wrote[ref]!.drift), walks = laps.map((l, i) => (i === ref || q.one || !f?.real[i] ? null : walk(shapeOf(first), shapeOf(l)))), seen = (i: number): boolean => !!q.film?.[i]
+  const roams = walks.map((w, i) => (w && !seen(i) && !drifted(i) && w.roamM > STEADY_M ? w.roamM : 0)), offs = walks.map((w, i) => (w ? offBy(w, drifted(i)) : null))
   const aligned = laps.map((l, i) => resampled(l, warpBetween(n, i === ref ? null : f?.on[ref] ?? null, first.lengthM, f?.on[i] ?? null, l.lengthM), i === ref || !!f?.real[i], first.lengthM)).map((a, i) => ({ ...a, ...(roams[i] ? { roamM: roams[i]! } : {}), ...(laps[i]!.drift || !wrote[i]!.drift ? {} : { driftless: true as const }), ...(laps[i]!.drift || roams[i] ? { drifts: true as const } : {}), ...(i !== ref && q.film?.[i]?.length === n && f?.on[i] && f.on[ref] ? { filmed: true as const } : {}) }))
   /** From a place on a lap to that on the reference. */
   const back = (i: number, [a, b]: readonly [number, number]): Span => [fractionAt(aligned[i]!.warp, a), fractionAt(aligned[i]!.warp, b)]
   const spans = wrote.map((l, i): Spans => ({ ...none(), holes: holesOf(l).map((h) => back(i, h)) }))
-  const rough = wrote.map((l, i) => (roams[i] ? 3 : roughOf(l))), by = wrote.map(beyond), asks = wrote.map(asksOf)
+  const rough = wrote.map((l, i) => (roams[i] ? 3 : roughOf(l))), by = wrote.map(beyond), asks = wrote.map((l, i) => { const x = offs[i]; return Math.max(asksOf(l), x ? (4 * x.lineM) / Math.max(8, laps[i]!.speed[0]! + first.speed[0]!) : 0) })
   if (!f) return { laps: aligned, parts: [{ name: 'Lap', from: 0, to: 1, ms: laps.map((l) => Math.round(l.t[l.t.length - 1]! * 1000)), level: rough.map((r, i) => Math.round(by[i]! * levelOf(undefined, r))) }], corners: [], spans, unsteady: rough, asks }
 
   const ids = laps.map((_, i) => i)
@@ -215,7 +217,9 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   const cids = f.list.map((c) => c.cid), edges = [0, ...places[ref]!.flatMap((p) => [p.enter / first.lengthM, p.exit / first.lengthM]), 1]
   /** SRV-78: a corner that has the line in it, as good as. */
   const byLine = (k: number): boolean => k % 2 === 1 && besideLine(edges[k]!, edges[k + 1]!, first.lengthM)
-  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => { const min = k % 2 ? passes[k >> 1]![i]!.min : undefined, is = Math.round(Math.max(by[i]! * levelOf(min, rough[i]!), (levelOf(min, 3) * roams[i]!) / POOR_M) + aside(i, k)); return Math.max(open(i, edges[k]!, edges[k + 1]!), known && k && k < ends && !byLine(k) ? Math.min(is, levelOf(min, roughLess(wrote[i]!))) : (placed && (!k || k === ends)) || (known && byLine(k)) ? Math.max(is, Math.round(1000 * asks[i]!)) : is) }) }))
+  /** SRV-83: what two recordings ask for between two places, where no films were read: they say for themselves how sure they are (open). */
+  const two = (i: number, k: number): number => { const x = offs[i], v = (f: number) => Math.min(...[ref, i].map((j) => atFraction(aligned[j]!.lap.speed, f))); return x && !seen(i) ? apartMs(x.placeM, v(edges[k]!), v(edges[k + 1]!)) : 0 }
+  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => { const min = k % 2 ? passes[k >> 1]![i]!.min : undefined, is = Math.round(Math.max(by[i]! * levelOf(min, rough[i]!), (levelOf(min, 3) * roams[i]!) / POOR_M, two(i, k)) + aside(i, k)); return Math.max(open(i, edges[k]!, edges[k + 1]!), known && k && k < ends && !byLine(k) ? Math.min(is, levelOf(min, roughLess(wrote[i]!))) : (placed && (!k || k === ends)) || byLine(k) ? Math.max(is, Math.round(1000 * asks[i]!)) : is) }) }))
   const corners = f.list.map((c, k): CornerCard => ({ n: c.cid, left: c.direction > 0, turnDeg: c.turnDeg, enter: edges[2 * k + 1]!, apex: places[ref]![k]!.apex / first.lengthM, exit: edges[2 * k + 2]!, part: 2 * k + 1, laps: passes[k]!, thirds: ids.map((i) => inside(i, k)) }))
   ids.forEach((i) => {
     const c = channels.get(i), last = laps[i]!.t.length - 1

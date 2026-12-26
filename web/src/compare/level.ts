@@ -41,6 +41,19 @@ export function lessAt(a: Pick<CompareAnswer, 'laps' | 'parts' | 'corners'>, i: 
   const p = a.parts[k]!, c = p.corner === undefined ? undefined : a.corners.find((x) => x.part === k), on = a.laps[i]!
   return !c || !l.drift || !on.driftless || besideLine(p.from, p.to, on.lap.lengthM) ? undefined : Math.max(on.filmed ? p.level[i]! : 0, levelOf(c.laps[i]!.min, roughLess(l)))
 }
+/** SRV-83: two recordings have each a receiver of its own, and what the two lines show of it once laid on each other says how far a place of the one is off on the other: how the distance
+ *  between them comes and goes (roamM), and what is left of it (leftM). Set on made-up pairs of drivers (docs/research/two-drivers.md). `placeM`: between two places on the lap; `lineM`: a whole
+ *  lap later, at the line; m, 1 sigma. Nothing where they lie as two by steady receivers do, whose limits are LEVELS'. `known`: one of the two recordings says that its own wandered. */
+export function offBy({ roamM, leftM }: { roamM: number; leftM: number }, known: boolean): { placeM: number; lineM: number } {
+  const share = known ? 1 : Math.min(1, Math.max(0, (roamM - 1) / 0.5)), more = Math.max(0, roamM ** 2 - 1), left = leftM ** 2
+  return { placeM: share * Math.sqrt(0.4 * more + 1.4 * left), lineM: share * Math.sqrt(6 * more + 4 * left) }
+}
+/** What a part between two such places asks for, ms; `v`, `w`: how fast the slower of the two went at its ends, m/s. Twice sigma up to 0.2 s. By 0.4 s it is four times: drivers differ by some
+ *  0.15 s in a corner, so by such a receiver most of what is past two is the receiver, and what is told should be there. */
+export function apartMs(placeM: number, v: number, w: number): number {
+  const two = 2000 * placeM * Math.hypot(1 / Math.max(4, v), 1 / Math.max(4, w))
+  return Math.round(two * Math.min(2, Math.max(1, two / 200)))
+}
 /** And past the poorest clock there are figures for, how many times as much. */
 export const beyond = (l: Line): number => Math.max(1, (l.openMs ?? 0) / (1000 * LAP_LEVELS.at(-1)!))
 /** What is kept with a lap that is told of without its trace: nothing where it asks for no more than any lap does. */

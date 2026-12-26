@@ -1,6 +1,6 @@
 // The laps on the table (WEB-212): one to four, the reference first. A press opens what can be done with one, and of two the other laps at once where it is one of
 // a recording here (SRV-73); dragged onto the first it is the reference.
-import { isLevel, lapLevel } from './level'
+import { isLevel, lapLevel, slotLevel } from './level'
 import { gap } from '../app/format'
 import { openSend } from '../community/send'
 import { Avatar } from '../kit/Avatar'
@@ -33,7 +33,7 @@ export function Setups(props: { st: Studio }) {
   return <div class="cs-setup" role="group" aria-label="What they were driven with" data-open={open || undefined}><button type="button" class="k-chip cs-kit" aria-expanded={open} onClick={() => set(!open)}>Kart, tyres, weight<Icon name={open ? 'caret-up' : 'caret-down'} size={14} /></button>{what(0)}{own ? what(focus) : null}{far.length ? <span class="cs-far" role="group" aria-label="Beside the reference">{far.map((x) => <b key={x}>{x}</b>)}</span> : null}</div>
 }
 export function Tray(props: { st: Studio; /** A phone's: the setups stand elsewhere. */ bare?: boolean }) {
-  const { st } = props, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus)
+  const { st } = props, answer = useStudio(st, (s) => s.answer), slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus)
   const drop = (e: DragEvent) => { e.preventDefault(); const i = Number(e.dataTransfer?.getData('text/pacer-slot')); if (i) st.refer(i) }
   return (<>
     <div class="cs-tray" data-n={slots.length} role="group" aria-label="The laps compared">
@@ -46,7 +46,7 @@ export function Tray(props: { st: Studio; /** A phone's: the setups stand elsewh
             <button type="button" class="cs-lap-go" {...(x.local && slots.length < 3 ? near : menu.near)} onClick={() => (x.local && slots.length < 3 ? openPicker(st, i) : void menu().then((m) => m.menu(st, i, act)).catch(failed))}>
             <span class="cs-face"><Avatar user={post.author} size={36} /><i class="cs-dot" data-slot={i}>{i + 1}</i></span>
             <span class="who"><b>{name}</b><small>{i ? (x.failed ? 'Did not load' : x.local ? (name === 'You' ? post.caption : 'Your lap') : odd ? post.vehicleClass : post.conditions !== slots[0]!.post.conditions ? post.conditions : 'Lap') : x.local && name === 'You' ? `${post.caption}, reference` : 'Reference'}</small></span>
-            <span class="fig"><LapTime s={post.lapTimeS} />{i ? <small data-is={isLevel(d, lapLevel(post, slots[0]!.post)) ? 'level' : d < 0 ? 'gain' : 'loss'}>{gap(d)}</small> : null}</span>
+            <span class="fig"><LapTime s={post.lapTimeS} />{i ? <small data-is={isLevel(d, Math.max(lapLevel(post, slots[0]!.post), answer ? slotLevel(answer, 0, i) : 0)) ? 'level' : d < 0 ? 'gain' : 'loss'}>{gap(d)}</small> : null}</span>
             </button>
             {i ? <button type="button" class="cs-ref" aria-label={`Make ${name} the reference`} title="Make it the reference" onClick={() => st.refer(i)}><Icon name="push-pin" size={18} /></button> : null}
           </div>

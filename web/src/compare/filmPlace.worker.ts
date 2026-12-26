@@ -1,11 +1,11 @@
 // SRV-51: two laps' films read as small grey pictures (video/frames.ts), and the place of one on the other by them (filmPlace.ts). The page's side is filmed.ts;
 // export/media.worker.ts brings this in, by its name.
 import { greyFrames } from '../video/frames'
-import { type FilmPlace, type Guess, HIGH, type LapFilm, WIDE, filmPlace } from './filmPlace'
+import { type FilmPlace, type Guess, HIGH, type LapFilm, WIDE, filmPlace, filmsApart } from './filmPlace'
 
 /** A lap's film: a file, or an address, and the seconds of it at those of the lap. */
 export interface Shot { source: File | string; /** The lap runs on into another file, which begins `at` seconds into this one. */ next?: { source: File | string; at: number }; clip: number[]; lap: number[] }
-export type PlaceAsk = { one: Shot; two: Shot; guess: Guess } | { playing: boolean }
+export type PlaceAsk = { one: Shot; two: Shot; guess: Guess; /** SRV-83: of two recordings. */ apart: boolean } | { playing: boolean }
 export type PlaceSaid = { place: FilmPlace } | { error: string }
 
 const EVERY_S = 1 / 30, ROUND_S = 1      // s: from picture to picture; and what is read before the lap and after it, where there is any
@@ -37,9 +37,9 @@ let first: { of: string; film: Promise<LapFilm> } | null = null
 self.onmessage = async ({ data }: MessageEvent<PlaceAsk>) => {
   if ('playing' in data) { playing = data.playing; return }
   try {
-    const { one, two, guess } = data, of = JSON.stringify([typeof one.source === 'string' ? one.source : [one.source.name, one.source.size], one.clip[0]])
+    const { one, two, guess, apart } = data, of = JSON.stringify([typeof one.source === 'string' ? one.source : [one.source.name, one.source.size], one.clip[0]])
     if (first?.of !== of) first = { of, film: read(one) }
     const a = await first.film, b = await read(two)
-    postMessage({ place: filmPlace(a, b, guess) } satisfies PlaceSaid)
+    postMessage({ place: (apart ? filmsApart : filmPlace)(a, b, guess) } satisfies PlaceSaid)
   } catch (e) { first = null; postMessage({ error: e instanceof Error ? e.message : String(e) } satisfies PlaceSaid) }
 }
