@@ -18,9 +18,12 @@ and sees it refuse, then with all and sees it answer (in CI too).
 | the secret | `CODE_KEY`, 32 characters or more, by `wrangler secret put CODE_KEY`. The six digits are hashed with it, so that a copy of the database alone does not give them away. So are the addresses of closed accounts that were shut out: with another key they are forgotten, and may sign up again | whether it is random, and whether somebody wrote it into `vars` or the repo, which is public |
 | terms and privacy text | `TERMS_URL` and `PRIVACY_URL`, https addresses | what is written there |
 | which wording that is | `TEXTS_VERSION`, any short name | that it was changed with the texts, or with the least age: that is what asks everybody again |
+| Turnstile whole or not at all | `TURNSTILE_SITE_KEY` with the secret `TURNSTILE_SECRET`, and no `TURNSTILE_AT` | whether the two belong together |
 | a least age | `LEAST_AGE`, 13 to 21 | what is right in a country, and whether somebody's tick is true |
 | no sample drivers | no row with `sample = 1` among drivers, tracks, clubs and challenges | invented people somebody made by hand |
 | no local shortcut | `STAGE` "local" at any address but localhost or 127.0.0.1 is a refusal too. `account/local` and `outbox` ask for both by themselves | |
+
+**What it can do without, for friends alone**: Turnstile, the rate limits and an address to write to (`CONTACT_MAIL`). The server is open without them; its log says once what is missing for strangers, and `#/staff?health` goes on saying it.
 
 A new account is made only after one tick for the terms, the privacy text and the age; a known one is asked again as it signs in, once, when the version is another. When, which
 version and which age is kept with the account and is in "take everything out". Who is signed in already is not interrupted: a session lasts 90 days from its last use. Whoever does
@@ -62,7 +65,7 @@ address with one limit. Two things of our own could still spoil it: another Work
 - [ ] The Durable Object `Live` needs the same thought: `idFromName` is called without a jurisdiction today (it holds connections, no contents).
 - [ ] Mail: the domain taken up in Cloudflare Email Service (SPF, DKIM, DMARC), a `send_email` binding named `EMAIL`, and `MAIL_FROM`. A new account has a
       low daily quota that Cloudflare does not publish: ask for more before opening, since without a code nobody gets in.
-- [ ] Secrets: `CODE_KEY` is the one there is, by `wrangler secret put`. Turnstile would bring another.
+- [ ] Secrets: `CODE_KEY`, by `wrangler secret put`; with Turnstile `TURNSTILE_SECRET` too (section 8).
 - [ ] A second, separate environment to try releases on, with its own database, bucket and name.
 - [ ] A spending notification in the dashboard, and a token for releases that can do this Worker and nothing else.
 
@@ -179,9 +182,10 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
       Settle the age and the parents' consent (in the EU 13 to 16, by country), and private by default for the young. **Do not open without this.**
 - [ ] Other people in the film: "Shows someone who did not agree to it" is a reason to report; decide how fast that is acted on.
 - [ ] What people may ask for: "Take everything out" and "Close the account" are built. Backups keep the deleted up to 30 days (section 7): say so.
-- [ ] **Moderation**: `#/staff` shows reports, hides, shuts accounts and takes it back; the author is told that something was hidden. Missing: a way to object for
-      somebody whose account is shut, reports about messages, stories and comparisons, a log of what staff did outside of a report, and a note of new reports.
-- [ ] Duties of a host in the countries concerned (in the EU the Digital Services Act: a contact, reasons given, notices from outside): a public address for complaints.
+- [ ] **Moderation**: `#/staff` shows reports and objections, hides, shuts accounts and takes it back, with a reason that whoever it is about reads, and a log of all of it. Staff are told of new ones by mail, so each of them needs an
+      address. Missing: the people, and by when.
+- [ ] Duties of a host in the countries concerned (in the EU the Digital Services Act). Built: notices from outside (`#/notice`), a number and an answer, reasons given, an objection. **For somebody qualified**: whether that is enough,
+      a representative, a contact for authorities, crimes against life and safety ([OWNER-CHOICES.md](OWNER-CHOICES.md)). `CONTACT_MAIL`, a public address for complaints, among the vars: it stands on that page.
 - [ ] Unlawful content: what is kept, who is told, and by whom.
 
 ## 7. Backups
@@ -205,11 +209,17 @@ SQLite and files: it proves our order of writing and our clean-up, not Cloudflar
 
 What was looked at, found and left open: [SAFETY.md](SAFETY.md) (SRV-91).
 
-- [ ] Limits by person and by address are in D1 (`limit`). They hold, but each costs a row written, also for an attack: put Cloudflare's rate limiting rules or its
-      rate limiting binding in front of `/api/`, for the coarse part.
-- [ ] Turnstile in front of `sendCode` (each code is a mail that somebody pays for and somebody else may not want) and of new accounts, checked on the server.
-      The page's policy (`Content-Security-Policy`, own origin only) must then let `challenges.cloudflare.com` in: that is a change to a promise.
-- [ ] New accounts: fewer messages, reports and uploads in the first days.
+Done in code (SRV-98): what one person and one line may cost, by rows read, bytes written and films sent; less of all of it in an account's first week; codes that nobody can use up for somebody else. What an attack costs in spite of
+it is in SAFETY.md. Now Cloudflare's part, which is **built and off** until it is set up. Its pages were read through a search on 2026-12-26, and it was tried against a stand-in alone: read them again, and try it on the second environment.
+
+- [ ] **Turnstile** (free): a widget for the domain in the dashboard, mode "managed". `TURNSTILE_SITE_KEY` among the vars, `wrangler secret put TURNSTILE_SECRET`. From then on who asks for a code in a browser that was never in the account, or
+      reports something without one, shows first that a person asks. It is a small window at `/check`, with a policy of its own: the page itself lets no other host in, as before, and what Cloudflare's script does there can reach neither our server nor
+      any other. (It could not stand in the page: that is cut off from other hosts by `Cross-Origin-Embedder-Policy`, and Turnstile was reported not to load so.) If Cloudflare does not answer, strangers get no code; passkeys and known browsers go on.
+      *To try there*: an iPhone, the app put on the Home Screen, a browser that keeps new windows shut.
+- [ ] **The rate limiting binding**, in front of the database: in `wrangler.jsonc` `"ratelimits": [{ "name": "RATE", "namespace_id": "1001", "simple": { "limit": 3000, "period": 60 } }, { "name": "RATE_MEDIA", "namespace_id": "1002", "simple":
+      { "limit": 6000, "period": 60 } }]`. By address and minute, counted at each of Cloudflare's places by itself; a request it stops costs no row, but still a request.
+- [ ] **A rate limiting rule or WAF rule in the zone** (dashboard) for `/api/` and `/media/`, a little above that: only what is stopped there is no request of ours, and costs nothing.
+- [ ] A spending notification (section 2), and who gets it.
 - [ ] An outside look at sign-in, visibility and files before opening to strangers.
 
 ## 9. On the day

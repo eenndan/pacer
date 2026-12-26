@@ -5,11 +5,11 @@ other people's words), and the repository with its history. By scripts against s
 person from outside has looked: both are still to do before strangers come in (below).
 
 In short: no way was found into somebody else's account, and none to a private or followers-only lap, film, message or note. Seven smaller things were found and mended. What is left is mostly about
-many accounts and much noise, which needs a decision and Cloudflare's own tools, not code alone.
+many accounts and much noise, which needs a decision and Cloudflare's own tools, not code alone. SRV-98 did what code alone can (below).
 
 ## Who may see what
 
-Everything is asked by a list of questions (`server/src/methods.ts`, 240 of them, 131 that read) and files under `/media/`. Who may see is decided in one place (`server/src/see.ts`) and never
+Everything is asked by a list of questions (`server/src/methods.ts`, some 245 of them) and files under `/media/`. Who may see is decided in one place (`server/src/see.ts`) and never
 by the page. Whatever is not theirs is answered as what never was, in the same words.
 
 | | signed out | signed in | follows | blocked | left the club, group or day | account closed |
@@ -77,14 +77,40 @@ Each with a test that failed before. None was used by anybody: the app has never
 
 ## Open before it may be public, the worst first
 
-1. **Many accounts cost nothing to make.** One address on the net can ask for 60 codes an hour, and each new account may keep 5 GB and ask 1,200 questions a minute. The dearest questions read some 75,000 rows
-   ([many-drivers.md](research/many-drivers.md)): one person asking nothing else all day would cost in the order of $100 of database a day, at the prices in [DEPLOY.md](DEPLOY.md). Needed: Cloudflare's rate limiting in front of
-   `/api/` and `/media/`, Turnstile before a code is sent, a spending alert, and less room for new accounts (DEPLOY.md, section 8).
-2. **Codes to somebody who did not ask.** Mended in SRV-98 as far as code goes: one network has 8 mails a day sent to an address, all together 60, and the owner is not locked out by that. A browser that was in the account before
-   has a share of its own; after the first 20 of strangers a code has twelve digits, so no more guesses are open than before (100 a day in a million). What is left: the nuisance, and whoever has eight networks or more can still
-   use up the 60, and then a device that is new gets none until the next day. Turnstile is the remedy for most of it.
-3. **Nobody from outside has looked**, and nothing was tried on Cloudflare's network: that the address of a visitor cannot be made up there is concluded from its pages, not seen.
-4. **Reports need people.** A lap or a comment stays until staff act on a report. There is no rota, no hour by which it is done, and no address for somebody without an account.
+As it stands after SRV-98 (2026-12-26). What only the owner can choose is in [OWNER-CHOICES.md](OWNER-CHOICES.md).
+
+| # | what | stands | waits for |
+|---|---|---|---|
+| 1 | Many accounts cost nothing to make | **half**: what one line can cost is bounded; requests themselves, and many lines together, are not | the owner: Turnstile, the rate limit, a spending alert (DEPLOY.md, section 8) |
+| 2 | Codes to somebody who did not ask | **closed** against one stranger, **half** against somebody with eight networks or more | the owner: Turnstile |
+| 3 | Nobody from outside has looked | **open** | somebody from outside, and a second copy on Cloudflare |
+| 4 | Reports need people | **half**: all that code can do is there | the owner: two people, hours, an address; somebody qualified for the law |
+| 5 | What a film shows is not looked at | **open**, and said where a film is shared | the owner, with the terms |
+| 6 | A voice is kept as the browser made it | **open**, small: of whoever sends a file of their own past the page | nobody; to be done |
+| 7 | Times and places | **as it is meant**, and it is there | the privacy text |
+
+1. **Many accounts.** The dearest question reads 938,550 rows with 20,000 drivers in the store, and holds the database for half a second, which answers one at a time: more than the 75,000 this page said. One visitor without an
+   account kept it busy for half of every second. What one line (an IPv4 address, or a /48 of IPv6) can cost now, at the prices in DEPLOY.md (`server/scripts/flood.mjs`; a day is reckoned from half a minute, as fast as this machine goes):
+
+   | one line, a day | before | now |
+   |---|---|---|
+   | rows read | 91,000 million, about $91 | 600 million for guests and new accounts together, $0.60; 2,000 million for all, $2 |
+   | the database busy | half of the time | a fifth at most, in any minute; then the day's end |
+   | somebody else's shortest question meanwhile, eight new accounts flooding | 251 ms | FLOOD_MS |
+   | bytes laid into the database (it holds 10 GB) | no end: full within days | 60 MB for new accounts, 300 MB for all |
+   | films kept | 5 GB an account, at once | 1 GB an account on its first day, all 5 after a week; 10 GB a line, and 250 MB for each person beside |
+   | accounts made | 1,440 | 200 |
+   | codes sent | 1,440 | 300 |
+
+   A person has 60 million rows on their first day and 150 million after a week; every page there is, once each, reads 2.6 million. Where others used up what a line has, whoever is signed in keeps a part. In the first days there are fewer
+   messages (300 a day, then 3,000), comments (80, 600), conversations (15, 100), follows (100, 1,000), reports (10, 100), laps (100, 1,000) and clubs (3, 20); it grows by itself. Five laps with films on the first day are far below all of it
+   (`server/scripts/try/costs.mjs`). *Left*: a request that is refused still costs what Cloudflare asks for a request, $0.30 a million, and only its own rules in front of the server stop that; and an attacker with a hundred lines has a hundred times as much.
+2. **Codes to somebody who did not ask.** One network has 8 mails a day sent to an address, all together 60, and the owner is not locked out by that. A browser that was in the account before has a share of its own; after the first 20 of strangers a code
+   has twelve digits, so no more guesses are open than before (100 a day in a million). Whoever has eight networks or more can still use up the 60, and then a device that is new gets none until the next day. With Turnstile, whoever
+   does not show that they are a person uses up nothing.
+3. **Nobody from outside has looked**, and nothing was tried on Cloudflare's network: that the address of a visitor cannot be made up there is concluded from its pages, not seen. Turnstile and the rate limit were tried against stand-ins alone.
+4. **Reports.** They can be made about messages, stories and comparisons too, and at `#/notice` by somebody without an account, with a link, a reason, a name and an address, and that it is said in good faith. A number comes at once, and an answer once
+   staff decided. Staff get a mail within a quarter of an hour (once an hour at most), write why, and all they do is in a log. Whose account is shut gets the reason by mail and can object once signed in. *Left*: people.
 5. **What a film shows is not looked at**: faces, number plates, voices, and a place in the picture itself. Nor is text inside the coded picture, which some encoders write there. The page should go on saying so where a film is shared.
 6. **A voice is kept as the browser made it.** Browsers write no place into one. Somebody who sends a file of their own past the page could leave one in, of themselves.
 7. **Times and places.** A lap says when it was shared, and its line is in metres without a place on earth. The track's name says where it is, though, and a day says who was there on which date. It is for those who may see it, but it is there.
@@ -98,12 +124,12 @@ What holds until then is what is there now.
 | May anybody follow, and so see followers' laps? | yes, at once; one can be blocked afterwards | "Followers" sounds like a circle one has chosen. To ask first is the usual way where people expect that |
 | Are clubs open to be read by all? | yes: people, days, notes and laps, signed out too | a planned day says where people will be |
 | Is a new lap public? | yes, and it can be set otherwise beforehand | private first is safer for whoever does not look, and emptier for the rest |
-| What may one person send in a day? | 3,000 messages, 600 comments, 100 new conversations, 1,000 follows (default applied 2026-12-26) | lower for accounts of the first days |
+| What may one person send in a day? | 3,000 messages, 600 comments, 100 new conversations, 1,000 follows (default applied 2026-12-26) | in the first days it is less already |
 | How long is a session good? | 90 days from its last use; a mail goes out when a new device signs in (default applied 2026-12-26) | 30 days |
 | Does "take everything out" ask for proof first, as closing does? | yes (default applied 2026-12-26) | one step more for its owner |
-| How long are settled reports kept, with what was reported? | without end, but for closed accounts | a period has to be named in the privacy text |
+| How long are settled reports kept, with what was reported? | without end, but for closed accounts; the name and address of whoever reported for 180 days after (default applied 2026-12-26); what staff did without end | a period has to be named in the privacy text |
 | May other hosts under the domain be reached by http? | not decided: https is asked of this one host, for a year | all of the domain, and the browsers' own list, once nothing else on it needs http |
 | Who is told, and how fast, if something does go wrong? | nothing is written down | the law sets short times for this in many countries |
 
-What the privacy text has to say, from what is kept: the address, name of the browser and times of each session; the address on the net for as long as a limit counts it (a day at most, then up to a quarter of an hour); what one
+What the privacy text has to say, from what is kept: the address, name of the browser and times of each session; the address on the net for as long as a limit counts it (a day at most, then up to a quarter of an hour); a mark in a browser that was signed in, for 400 days, by which it is known again; name, address and words of whoever reports something; what one
 shares, writes and reads as seen; and that copies people have saved stay with them.
