@@ -8,7 +8,7 @@ import { limit } from './limit'
 import { tell } from './live'
 import { nameOf } from './log'
 import { media, takeBlob } from './media'
-import { shutHere } from './ready'
+import { inTheClear, shutHere } from './ready'
 import { WithCookie, whoAsks } from './session'
 import { argsOf } from './wire'
 
@@ -50,7 +50,7 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
 
 export default {
   async fetch(req, env, exec): Promise<Response> {
-    const shut = await shutHere(env, req)
+    const shut = (await shutHere(env, req)) ?? inTheClear(req)
     if (shut) return shut
     const url = new URL(req.url)
     if (!/^\/(api|media)\//.test(url.pathname)) return env.ASSETS.fetch(req)
