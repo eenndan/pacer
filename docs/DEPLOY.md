@@ -166,8 +166,8 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 
   Length saves as much as bitrate, but a clip is one lap, and half a lap is little use. What a driver may keep (`ALL_MAX` in `server/src/media.ts`, 5 GB) is the ceiling: full, $925;
   with 1 GB, about 30 laps, at most $185.
-- **D1's 10 GB would be reached**: a lap is about 5 KB of trace, about 7 KB with its indexes, news and comments (measured on 50,000 invented laps, SRV-17), so 1.2 million laps a year at 10,000 drivers is
-  about 9 GB: the limit within some 14 months. Before that the traces have to move to R2, or the laps to several databases.
+- **D1's 10 GB would be reached** by 10,000 drivers after some 18 to 21 months (*estimate*; a lap is about 5.8 KB with its indexes, news and comments, 13.3 before its long columns were written short: SRV-99,
+  [many-drivers.md](research/many-drivers.md)). After that the laps have to go to several databases.
 
 ## 6. People: terms, privacy, moderation
 
@@ -217,7 +217,7 @@ What was looked at, found and left open: [SAFETY.md](SAFETY.md) (SRV-91).
 - [ ] All of `npm run try` on a fresh state, and a second time against the second environment with accounts made by mail (sign-in by name must be refused there).
 - [ ] The log line `ready` looked for, and `POST /api/more/account/local` and `outbox` asked from outside: all must answer that there is no such thing.
 - [ ] Migrations, then the Worker, then one lap shared, seen, reported, hidden and deleted by two people.
-- [ ] Somebody watches errors, mail that bounces, cost and reports in the first week; how to go back (`wrangler rollback` takes back the Worker, not the database).
+- [ ] Somebody watches errors, mail that bounces, cost and reports in the first week; how to go back (`wrangler rollback` takes back the Worker, not the database; no further back than SRV-99 once that has been out for a week, as laps are written short from then on).
 
 Sources: Cloudflare's pages on pricing and limits of [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [D1](https://developers.cloudflare.com/d1/platform/pricing/)
 ([limits](https://developers.cloudflare.com/d1/platform/limits/), [location](https://developers.cloudflare.com/d1/configuration/data-location/)), [R2](https://developers.cloudflare.com/r2/pricing/),

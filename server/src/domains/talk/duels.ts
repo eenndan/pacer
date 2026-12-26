@@ -14,6 +14,7 @@ import { tell } from '../../live'
 import { told } from '../../log'
 import { say, unsay } from '../../news'
 import { isBlocked, ranks, unblocked, unmuted } from '../../see'
+import { traceIn } from '../../short'
 import { and, list, sql, Sql } from '../../sql'
 import { knowsTrack } from '../../tracks'
 import type { Table } from '../table'
@@ -55,7 +56,7 @@ async function lineOf(c: Ctx, lap: string): Promise<LapTelemetry | null> {
   const o = await c.env.MEDIA.get(`laps/${lap}/telemetry.json`)
   if (o) return o.json<LapTelemetry>()
   const d = await c.one<{ trace: string }>(sql`SELECT trace FROM lap_data WHERE lap_id = ${lap}`)
-  return d && (JSON.parse(d.trace) as LapTelemetry)
+  return d && traceIn<LapTelemetry>(d.trace)
 }
 
 /** Duels as they stand now, those whose two the reader may know of. One that has just ended is settled here, so that nobody reads it otherwise later. */

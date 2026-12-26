@@ -15,6 +15,7 @@ import { Icon } from '../kit/Icon'
 import { LapTime, RankChip } from '../kit/marks'
 import { Media, burst } from '../kit/Media'
 import { toast } from '../kit/toast'
+import { savedSays } from './savedSays'
 import { TrackArt, turnOf } from '../kit/TrackArt'
 import { ago, when as onDate } from '../kit/time'
 import { api } from './api'
@@ -196,7 +197,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
     api.save(post.id, on).then((r) => {
       Object.assign(post, r)
       patchFeed(post.id, r)
-      if (on) toast('Saved', { action: { label: 'See all', run: () => (location.hash = '#/me?saved') } })
+      savedSays(post.id, on)
     }, (e) => { setSaved(!on); toast(failed(e), { bad: true, ...signIn(e) }) })
   }
   const open = () => {
