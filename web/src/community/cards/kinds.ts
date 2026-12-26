@@ -55,7 +55,7 @@ export async function pairs(n: number, q: FeedQuery = {}): Promise<Pair[]> {
     let best: (typeof found)[0] | null = null
     for (let i = 0; i + 1 < rows.length; i++) {
       const a = rows[i]!, b = rows[i + 1]!, gap = b.lapTimeS - a.lapTimeS
-      if (!isLevel(gap, lapLevel(a, b)) && gap < 0.02 * a.lapTimeS && (!best || gap < best.b.lapTimeS - best.a.lapTimeS)) best = { a, b, at: Math.max(a.createdAt, b.createdAt) }
+      if (gap < 0.02 * a.lapTimeS && (!best || gap < best.b.lapTimeS - best.a.lapTimeS) && !isLevel(gap, lapLevel(a, b))) best = { a, b, at: Math.max(a.createdAt, b.createdAt) }
     }
     if (best) found.push(best)
   }
