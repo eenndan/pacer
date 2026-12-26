@@ -318,11 +318,14 @@ async function mayWrite(c: Ctx, id: unknown, runs = false): Promise<ClubRow> {
 }
 /** So many of a kind a club holds. */
 const HOLDS = 1000
-async function keep(c: Ctx, k: ClubRow, kind: Kind, key: string | null, v: object): Promise<void> {
-  const n = await c.run(sql`INSERT INTO club_things (id, club_id, kind, key, by_id, at, v) SELECT ${`ct-${crypto.randomUUID()}`}, ${k.id}, ${kind}, ${key}, ${c.who}, ${c.now}, ${JSON.stringify(v)}
+/** `asked`: the request's own key; the same asked again keeps nothing twice. */
+async function keep(c: Ctx, k: ClubRow, kind: Kind, key: string | null, v: object, asked?: unknown): Promise<void> {
+  const its = keyed(asked ?? undefined), id = newId('ct', c, its), there = async () => !!its && !!(await c.one(sql`SELECT 1 FROM club_things WHERE id = ${id}`))
+  if (await there()) return
+  const n = await c.run(sql`INSERT INTO club_things (id, club_id, kind, key, by_id, at, v) SELECT ${id}, ${k.id}, ${kind}, ${key}, ${c.who}, ${c.now}, ${JSON.stringify(v)}
     WHERE EXISTS (SELECT 1 FROM clubs WHERE id = ${k.id} AND (${kind === 'day' || kind === 'note'} OR made_by = ${c.who})) AND (${key !== null} OR ${isIn(sql`${k.id}`, sql`${c.who}`)}) AND (SELECT COUNT(*) FROM club_things WHERE club_id = ${k.id} AND kind = ${kind}) < ${HOLDS}
-    ON CONFLICT (club_id, kind, key) DO UPDATE SET by_id = excluded.by_id, at = excluded.at, v = excluded.v`)
-  if (!n) { await clubRow(c, k.id); throw no('This club has no room for more of these.') }
+    ON CONFLICT (id) DO NOTHING ON CONFLICT (club_id, kind, key) DO UPDATE SET by_id = excluded.by_id, at = excluded.at, v = excluded.v`)
+  if (!n) { if (await there()) return; await clubRow(c, k.id); throw no('This club has no room for more of these.') }
   tell(c, await membersOf(c, k.id), { names: [LISTS[kind]] })
 }
 async function whereAt(c: Ctx, x: Record<string, unknown>): Promise<{ track: string; vehicleClass: string; corner: number }> {
@@ -375,16 +378,16 @@ export const more = {
       return Object.fromEntries(all.map((r) => [r.id, r.them.flatMap((id) => people.get(id) ?? [])]))
     },
     days: (c, id: unknown) => thingsOf(c, id, 'day', byKnown(c), 200),
-    planDay: async (c, id: unknown, x: unknown) => {
+    planDay: async (c, id: unknown, x: unknown, key?: unknown) => {
       const k = await mayWrite(c, id), d = fields<{ day: 1; title: 1 }>(x), m = typeof d.day === 'string' && d.day.length < 300 ? meetOf(d.day) : null, title = plainText(typeof d.title === 'string' ? d.title.slice(0, 400) : '').slice(0, 80).trim()
       if (!m) throw no('The last day comes before the first.')
       await whatOf(c, { trackId: m.track, vehicleClass: m.vehicleClass, conditions: m.conditions })
-      await keep(c, k, 'day', null, { day: d.day, ...(title ? { title } : {}) })
+      await keep(c, k, 'day', null, { day: d.day, ...(title ? { title } : {}) }, key)
     },
     notes: (c, id: unknown) => thingsOf(c, id, 'note', byKnown(c), 500),
-    pinNote: async (c, id: unknown, x: unknown) => {
+    pinNote: async (c, id: unknown, x: unknown, key?: unknown) => {
       const k = await mayWrite(c, id), d = fields<{ track: 1; vehicleClass: 1; corner: 1; text: 1 }>(x), text = words(d.text, CLUB_NOTE_MAX, `A note has up to ${CLUB_NOTE_MAX} letters.`)
-      await keep(c, k, 'note', null, { ...(await whereAt(c, d)), text })
+      await keep(c, k, 'note', null, { ...(await whereAt(c, d)), text }, key)
     },
     /** A day or a note of one's own. One that is not there is no error. */
     drop: async (c, thing: unknown) => {

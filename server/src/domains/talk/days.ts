@@ -1,6 +1,6 @@
 // A day (SRV-46): everybody's laps of one track on one date (docs/BACKEND-PLAN.md, "A day"). Two kinds: a FOUND one is a view, worked out for this reader from laps they
 // may see anyway, kept nowhere and told to nobody; a MADE one has the people who said yes themselves, and no others. Neither opens a lap: every lap goes through `seesLap`.
-import type { Track, User, VehicleClass, Visibility } from '../../../../web/src/social/contracts'
+import { SocialError, Track, User, VehicleClass, Visibility } from '../../../../web/src/social/contracts'
 import { DAY_CLOSES_MS, DAY_LATE_MS, DAY_PEOPLE_MAX, DAY_WORDS_MAX, foundDay, type DayCard, type DayNear, type DayPage, type DayWord } from '../../../../web/src/community/types'
 import { forHome, forTrack } from '../../../../web/src/days/when'
 import { type Ctx, lost, mayNot, need, newId, no } from '../../ctx'
@@ -214,7 +214,11 @@ export const days = {
   },
   /** One's own yes, or no; no is also how one leaves. `key`: out of a link. */
   joinDay: async (c, id: unknown, yes: unknown = true, key?: unknown): Promise<DayPage | null> => {
-    const me = need(c), is = on(yes), day = idIn(id), hash = await keyHash(key), { d, me: was, by } = await open(c, day, key)
+    const me = need(c), is = on(yes), day = idIn(id), hash = await keyHash(key)
+    // A no asked again: whoever has left sees the day no more, nor whether there is one.
+    const at = await open(c, day, key).catch((e: unknown) => { if (!is && e instanceof SocialError && e.code === 'not-found') return null; throw e })
+    if (!at) return null
+    const { d, me: was, by } = at
     if (is) {
       if (was?.in_at) return made(c, d.id)
       await limit(c, 'day-in', 60, DAY)
@@ -280,10 +284,12 @@ export const days = {
     const d = await inside(c, id), rows = await c.all<{ id: string; by_id: string; text: string; at: number }>(sql`SELECT w.id, w.by_id, w.text, w.at FROM day_words w WHERE w.day_id = ${d.id} AND ${unmuted(c, of('w.by_id'))} ORDER BY w.at DESC, w.id LIMIT 300`), people = await peopleOf(c, rows.map((r) => r.by_id))
     return rows.reverse().flatMap((w) => { const author = people.get(w.by_id); return author ? [{ id: w.id, author, text: w.text, at: w.at, ...(w.by_id === c.who ? { mine: true } : {}) }] : [] })
   },
-  sayInDay: async (c, id: unknown, said: unknown): Promise<void> => {
-    const d = await inside(c, id), line = text(said, DAY_WORDS_MAX, 'Write something first.')
+  /** `key`: the same words asked again are said once. */
+  sayInDay: async (c, id: unknown, said: unknown, key?: unknown): Promise<void> => {
+    const d = await inside(c, id), line = text(said, DAY_WORDS_MAX, 'Write something first.'), its = keyIn(key), word = newId('dw', c, its)
+    if (its && await c.one(sql`SELECT 1 FROM day_words WHERE id = ${word}`)) return
     await limit(c, 'message', 60, 6e4)
-    await c.run(sql`INSERT INTO day_words (id, day_id, by_id, text, at) SELECT ${newId('dw')}, ${d.id}, ${c.who}, ${line}, ${c.now} WHERE ${isIn(sql`${d.id}`, sql`${c.who}`)}`)
+    await c.run(sql`INSERT INTO day_words (id, day_id, by_id, text, at) SELECT ${word}, ${d.id}, ${c.who}, ${line}, ${c.now} WHERE ${isIn(sql`${d.id}`, sql`${c.who}`)} ON CONFLICT (id) DO NOTHING`)
     await told(c, d.id)
   },
   /** One's own words alone. */
