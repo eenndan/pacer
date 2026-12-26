@@ -127,7 +127,7 @@ places called 41 of them quicker (21.7 % of all), and none now. The server answe
 
 The pairs of a leaderboard of more than 30 drivers are worked out by the clean-up, 600 every quarter of an hour, wherever a lap came, went or turned; a shorter one has no more than 60, which its first look has the time for. On
 the store of `server/scripts/many.mjs` (20,000 laps, 1,000 drivers, 60 tracks), 24 leaderboards nobody had opened: 1,321 pairs open at the first look, 51 of them told by the table alone, 137 ms; after the clean-up none, 27 ms.
-A clean-up takes some 1.3 s and reads 7,000 to 10,000 rows, the first one after the change 128,000. The whole backlog of such a store is some 25 of them, the largest boards first.
+A clean-up takes some 1.3 s and reads 7,000 to 10,000 rows, the first one after the change 128,000. The largest boards come first: after 14 of them 90 of 236 were done.
 
 ### A line made to wander on purpose (SRV-97.3)
 
@@ -135,13 +135,13 @@ How much a lap can leave open beside a steady one, by what the server takes for 
 
 | the line | honest: median, 99 % | made to wander: median, most | refused as another track |
 | --- | --- | --- | --- |
-| 4 m | 0.45, 0.95 s | 0.62, 0.90 s | 0 of 20 |
-| 8 m | 0.78, 1.82 s | 1.21, 1.79 s | 2 of 20 |
-| 15 m | | 2.25, 3.47 s | 9 of 20 |
-| 20 m | | 3.07, 4.74 s | 14 of 20 |
+| 4 m | 0.45, 0.95 s | 0.62, 0.90 s | 0 of 30 |
+| 8 m | 0.78, 1.82 s | 1.21, 1.79 s | 2 of 30 |
+| 15 m | | 2.25, 3.47 s | 9 of 30 |
+| 20 m | | 3.07, 4.74 s | 14 of 30 |
 
 **Held off:** past 2 s. No two lines leave more than that open any more, here or in Compare. Of 316 honest pairs with both receivers under a poor sky the times were truly off by more than 2 s in one (2.05).
 
 **Left, on these figures:** up to 2 s. A line that is made to wander by 4 to 8 m is what an honest one looks like under a poor sky, so no rule tells the two apart. To count only the quicker lap's line would do it, but under such a sky
-the difference of two times is off by 0.21 s in the median and by 0.55 to 1.00 s in a tenth of the pairs: an honest driver under trees would lose duels that nobody can say were lost. And it buys little: whoever makes up a line can
+the difference of two times is off by 0.21 to 0.44 s in the median and by more than 0.55 to 1.00 s in a tenth of the pairs: an honest driver under trees would lose duels that nobody can say were lost. And it buys little: whoever makes up a line can
 make up a quicker time in the same file, and win. What it can do is a draw of a duel lost by less than 2 s; it moves no time, no place and no record.
