@@ -6,5 +6,3 @@
 html .k-chip:is([aria-pressed=true], [aria-current]):focus-visible { outline-color: var(--bg); outline-offset: -4px; }
 /* At 400 %: what is done on a page goes under a title it leaves no room for. */
 @media (max-width: 340px) { html .k-top { flex-wrap: wrap; } html .k-top > :is(h1, div:not([class])) { flex: 1 1 auto; max-width: 100%; } html .k-top > .k-icon-btn:first-child + * { max-width: calc(100% - 48px); } }
-/* 24 px to press, beside another. */
-html .fd-place { padding-block: 2px; margin-block: -2px; }
