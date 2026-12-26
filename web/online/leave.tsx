@@ -1,6 +1,6 @@
 // Taking everything out and closing the account: in Settings, and for somebody staff has shut out or who did not accept a new version of the texts, who may do these two and nothing else.
 import { useEffect, useRef, useState } from 'preact/hooks'
-import type { User } from '../src/social/contracts'
+import { SocialError, type User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
 import { close as closeIt, object, takeOut } from './account'
 import { clean } from './api'
@@ -48,7 +48,7 @@ export function Close(props: { me: User; shut: () => void; /** Staff had shut it
 export function Shut(props: { user: User; objected?: true; again?: (() => Promise<void>) | false }) {
   const { user, again } = props, [closing, go] = useState(false), [busy, set] = useState(false), [said, say] = useState<string | null>(null), [error, wrong] = useState<string | null>(null)
   const [writing, write] = useState(false), [text, put] = useState(''), [objected, did] = useState(!!props.objected)
-  const send = async (e: Event) => { e.preventDefault(); set(true); wrong(null); try { await object(text); did(true); write(false) } catch (x) { wrong(lineOf(x)) } finally { set(false) } }
+  const send = async (e: Event) => { e.preventDefault(); set(true); wrong(null); try { await object(text); did(true); write(false) } catch (x) { wrong(x instanceof SocialError && x.code === 'signed-out' ? 'That took more than ten minutes. Copy your words, then sign in again with a new code.' : lineOf(x)) } finally { set(false) } }
   if (closing) return <Close me={user} banned={!again} shut={() => void clean('#/')} />
   const take = async () => { set(true); wrong(null); try { say(await save(user.handle)) } catch (e) { wrong(lineOf(e)) } finally { set(false) } }
   return (

@@ -1,6 +1,5 @@
 // A problem in somebody's own words, also from who has no account (SRV-98), and an objection of somebody shut out. What a host has to take in is held to here as far as code can: the place, the reason, whom to answer
 // and that it is said in good faith; a number at once, and an answer once a person looked (reports.ts `tellReporters`). Whether that is enough is for somebody qualified (docs/OWNER-CHOICES.md).
-import type { ReportKind } from '../../../../web/src/social/contracts'
 import { plainText } from '../../../../web/src/social/outside'
 import { checks, passed } from '../../check'
 import type { CheckFirst } from '../../checked'
@@ -11,15 +10,9 @@ import { keyed } from '../../session'
 import { sql } from '../../sql'
 import type { Table } from '../table'
 import { emailOf } from '../account/codes'
-import { thing } from './reports'
+import { leadsTo, thing } from './reports'
 
 const DAY = 864e5
-const KINDS: Readonly<Record<string, ReportKind>> = { lap: 'lap', watch: 'lap', u: 'driver', club: 'club', challenge: 'challenge', analysis: 'analysis' }
-/** What a link of ours leads to; null: nothing known, and it stands as it was written. */
-export function leadsTo(where: string): { kind: ReportKind; id: string } | null {
-  const m = /#\/([a-z]+)\/([^/?#\s]{1,200})/.exec(where), kind = m && Object.hasOwn(KINDS, m[1]!) ? KINDS[m[1]!]! : null
-  try { return kind && { kind, id: decodeURIComponent(m![2]!) } } catch { return null }
-}
 const words = (v: unknown, most: number): string => { if (typeof v !== 'string' || v.length > 20_000) throw no('That could not be read.'); return plainText(v.trim()).slice(0, most).trim() }
 
 export const notices: Table = {

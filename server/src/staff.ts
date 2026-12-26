@@ -1,7 +1,10 @@
 // What staff are shown of a report (domains/people/reports.ts), for the server and the page both (web/online/staff.tsx): types alone.
 import type { Report, User } from '../../web/src/social/contracts'
 
-export type Outcome = 'nothing' | 'hide' | 'ban'
+/** `done`: something else was done about it, as with one told in words alone. */
+export type Outcome = 'nothing' | 'hide' | 'ban' | 'done'
+/** What whoever reported it hears: it may have gone by itself. */
+export type Became = Outcome | 'gone'
 /** What staff did: settled a report so, or by themselves hid, put back, shut or opened; took a decision back; left an account shut after an objection. */
 export type Did = Outcome | 'show' | 'unban' | 'undo' | 'stays'
 export interface LogPage { items: { id: number; at: number; did: Did; kind: string; aboutId: string; /** Of staff. */ by?: string; /** Whose it was. */ who?: string; why?: string }[]; next: string | null }
