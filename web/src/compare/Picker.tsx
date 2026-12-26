@@ -1,6 +1,6 @@
 // Which lap to put on the table (WEB-212): mine, those I follow, the record and the next quicker, the leaderboard, the open recording, my
 // library, or a pasted link. Only laps of this track; the sheet stays open until there are four.
-import { useMemo, useState } from 'preact/hooks'
+import { useMemo, useRef, useState } from 'preact/hooks'
 import { gap, lapTime } from '../app/format'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -10,10 +10,13 @@ import { TrackArt } from '../kit/TrackArt'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
-import type { LapPost, TrackPage, VehicleClass } from '../social/contracts'
+import type { LapPost, VehicleClass } from '../social/contracts'
 import { matches } from '../social/maths'
+import { Rest, usePages } from '../social/pages'
 import { mostAlike } from '../social/setupSays'
 import { useAsync } from '../social/ui'
+import { wherePage } from '../boards/pages'
+import type { WhereRow } from '../boards/rows'
 import { bestOfEach, friendLaps } from '../friends/letters'
 import { nameOf } from './names'
 import { type Slot, type Studio, useStudio } from './store'
@@ -133,12 +136,13 @@ export const openPicker = (st: Studio, at?: number): void => void openSheet({ ti
 
 /** From nothing: first where, then whose. */
 function Start(props: { close: () => void; onPair: (a: Slot, b: Slot) => void; /** One is enough. */ onOne?: (x: Slot) => void }) {
-  const tracks = useAsync(async () => { const all = await api.trackPages(), mine = await Promise.all(all.map((t) => api.myLaps(t.track.id, { limit: 1 }).catch(() => []))), friends = new Set((await friendLaps().catch(() => [])).map((p) => p.track.id)); return all.map((t, i) => ({ t, mine: mine[i]!.length > 0, friend: friends.has(t.track.id) })).filter((x) => x.t.laps > 1 || x.mine || x.friend).sort((a, b) => Number(b.friend) - Number(a.friend) || Number(b.mine) - Number(a.mine) || b.t.laps - a.t.laps) }, [], 'still')
+  const [q, find] = useState(''), tracks = usePages(`where ${q}`, async (at) => wherePage(q, [...new Set((await friendLaps().catch(() => [])).map((p) => p.track.id))].slice(0, 200), at), (x: WhereRow) => x.track.id), many = useRef(false)
+  if (tracks.data?.next) many.current = true
   const recs = useAsync(async () => { const { slots } = await openSlots(); return [...slots.slice(0, 12), ...others(await librarySlots(), slots)] }, [], 'still').data ?? []
-  const [at, go] = useState<TrackPage | 'mine' | null>(null), [one, take] = useState<Slot | null>(null)
+  const [at, go] = useState<WhereRow | 'mine' | null>(null), [one, take] = useState<Slot | null>(null)
   const pick = (x: Slot): void => { if (props.onOne) { props.close(); props.onOne(x) } else if (!one) take(x); else if (one.key === x.key) take(null); else { const why = fits(one, x); if (why) toast(why, { bad: true }); else { props.close(); props.onPair(one, x) } } }
-  if (!at) return <div class="cp-tracks">{tracks.data && recs.length > (props.onOne ? 0 : 1) ? <button type="button" onClick={() => go('mine')}><span class="art"><TrackArt line={recs[0]!.post.trace} /></span><b>My recordings</b><small>{recs.length} laps</small></button> : null}{tracks.data ? tracks.data.map(({ t, mine, friend }) => (
-    <button key={t.track.id} type="button" onClick={() => go(t)}><span class="art"><TrackArt line={{ x: t.track.outline.map((p) => p[0]), y: t.track.outline.map((p) => p[1]) }} /></span><b>{t.track.name}</b><small>{friend ? "Friends' laps" : mine ? 'You drive here' : `${t.drivers} drivers`}</small></button>)) : [0, 1, 2, 3].map((i) => <Skeleton key={i} ratio="1" radius={18} />)}</div>
+  if (!at) return <>{many.current ? <label class="cp-search"><Icon name="magnifying-glass" size={20} /><input type="search" aria-label="Search tracks by name" placeholder="Search tracks" value={q} onInput={(e) => find(e.currentTarget.value)} /></label> : null}<div class="cp-tracks">{tracks.data && recs.length > (props.onOne ? 0 : 1) ? <button type="button" onClick={() => go('mine')}><span class="art"><TrackArt line={recs[0]!.post.trace} /></span><b>My recordings</b><small>{recs.length} laps</small></button> : null}{tracks.data ? tracks.data.items.map((t) => (
+    <button key={t.track.id} type="button" onClick={() => go(t)}><span class="art"><TrackArt line={{ x: t.track.outline.map((p) => p[0]), y: t.track.outline.map((p) => p[1]) }} /></span><b>{t.track.name}</b><small>{t.friend ? "Friends' laps" : t.mine ? 'You drive here' : `${t.drivers} drivers`}</small></button>)) : [0, 1, 2, 3].map((i) => <Skeleton key={i} ratio="1" radius={18} />)}</div><Rest of={tracks} /></>
   return <>
     <div class="cp-pair"><button type="button" class="k-btn small" onClick={() => { go(null); take(null) }}><Icon name="caret-left" size={18} />{at === 'mine' ? 'My recordings' : at.track.name}</button><span class="k-meta">{one ? `${nameOf(one.post)}, and?` : props.onOne ? 'Pick a lap' : 'Pick the first lap'}</span></div>
     {one ? <VideoRow slot={one} onFile={props.close} /> : null}

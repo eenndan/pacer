@@ -40,7 +40,7 @@ function OneChallenge(props: { id: string }) {
     const all = c.drivers ? [] : await api.challenges(c.club?.id).catch(() => [])
     return { c, me, last: all.find((x) => x.leader && x.state === 'finished' && x.track.id === c.track.id && x.vehicleClass === c.vehicleClass && x.conditions === c.conditions) }
   }, [props.id])
-  const art = useArt(), c = d.data?.c, now = useNow(c ? [c.startsAt, c.endsAt] : []), state = c && stateAt(c, now), [error, say] = useState<string | null>(null), [sure, setSure] = useState(false), [editing, edit] = useState(false)
+  const c = d.data?.c, art = useArt([c?.track.id]), now = useNow(c ? [c.startsAt, c.endsAt] : []), state = c && stateAt(c, now), [error, say] = useState<string | null>(null), [sure, setSure] = useState(false), [editing, edit] = useState(false)
   const again = () => { if (d.data) settled(() => api.challenge(props.id)).then((x) => d.set((was) => ({ ...was, c: x })), (e) => say(lineOf(e))) }
   // It started, or ended, while it was looked at.
   useEffect(() => { if (c && state !== c.state) again() }, [state])

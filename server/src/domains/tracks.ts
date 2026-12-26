@@ -12,6 +12,7 @@ import { limit } from '../limit'
 import { tell } from '../live'
 import { unsay } from '../news'
 import { idAt, known, profilesOf } from '../profile'
+import { artOf, recordsPage, tracksPage, wherePage } from '../pages'
 import { away, ranks, ranksFor, seesLap, unmuted } from '../see'
 import { and, list, sql } from '../sql'
 import { byName, less, recordsNow, trackPagesOf, trackRows } from '../tracks'
@@ -244,6 +245,8 @@ export const more = {
     },
     /** The first two of a leaderboard: whom to be compared with. */
     top: (c, trackId: unknown, filters: unknown) => boardOf(c, trackId, filters, 2),
+    // The long lists a page at a time (pages.ts, SRV-75), and the lines of a few tracks where every track was asked for.
+    records: recordsPage, tracks: tracksPage, where: wherePage, art: artOf,
     /** The tracks where the reader has a lap. */
     mine: (c) => (c.me ? c.all<{ id: string }>(sql`SELECT DISTINCT l.track_id AS id FROM laps l WHERE l.author_id = ${c.who} AND l.kept_by IS NULL AND l.gone_at IS NULL`) : Promise.resolve([])),
   },
