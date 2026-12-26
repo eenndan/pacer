@@ -52,6 +52,8 @@ export class TrackMapView {
   ink!: Ink
   size: CanvasSize = { w: 0, h: 0, dpr: 1 }
   private layer: HTMLCanvasElement | null = null
+  /** SRV-100: the whole session's trace, by itself: an hour of it took half a second to draw on a slow phone, and it was drawn with every lap, colour and line. */
+  private road: { key: string; s: Session; of: HTMLCanvasElement } | null = null
   private session: Session | null = null
   private primary: Lap | null = null
   private secondary: Lap | null = null
@@ -209,7 +211,7 @@ export class TrackMapView {
     this.stopTheme()
     this.stopObserving()
     views.delete(this)
-    this.layer = null
+    this.layer = this.road = null
     this.session = null
   }
 
@@ -261,6 +263,35 @@ export class TrackMapView {
   /** WEB-168: what lies over the laps' lines, under the timing lines and the labels: app/chartInk.ts's, once it is in. */
   marks(_ctx: CanvasRenderingContext2D): void {}
 
+  /** The whole trace of the session where the map is now. */
+  private outline(s: Session): HTMLCanvasElement {
+    const of = makeLayer(this.size), ctx = context2d(of, this.size.dpr), { w, h } = this.size, { k, ox, oy } = this
+    ctx.lineJoin = ctx.lineCap = 'round'
+    // The whole session, faint: the track outline. Skip points closer than half a pixel.
+    // WEB-197: drawn solid, then thinned: WebKit strokes a long path in pieces, and where a see-through one's
+    // meet or cross they add up: a road twice as bright, the laps laid under it washed out.
+    ctx.strokeStyle = '#8a9099'
+    ctx.lineWidth = 9
+    ctx.beginPath()
+    let lx = ox + k * s.x[0]!
+    let ly = oy - k * s.y[0]!
+    ctx.moveTo(lx, ly)
+    for (let i = 1; i < s.x.length; i++) {
+      const px = ox + k * s.x[i]!
+      const py = oy - k * s.y[i]!
+      if (Math.abs(px - lx) + Math.abs(py - ly) < 0.5) continue
+      ctx.lineTo(px, py)
+      lx = px
+      ly = py
+    }
+    ctx.stroke()
+    ctx.globalCompositeOperation = 'destination-in'
+    ctx.fillStyle = '#00000047'
+    ctx.fillRect(0, 0, w, h)
+    ctx.globalCompositeOperation = 'source-over'
+    return of
+  }
+
   rebuild(): void {
     const s = this.session
     const { w, h, dpr } = this.size
@@ -284,28 +315,9 @@ export class TrackMapView {
       ctx.stroke()
     }
 
-    // The whole session, faint: the track outline. Skip points closer than half a pixel.
-    // WEB-197: drawn solid, then thinned: WebKit strokes a long path in pieces, and where a see-through one's
-    // meet or cross they add up: a road twice as bright, the laps laid under it washed out.
-    ctx.strokeStyle = '#8a9099'
-    ctx.lineWidth = 9
-    ctx.beginPath()
-    let lx = ox + k * s.x[0]!
-    let ly = oy - k * s.y[0]!
-    ctx.moveTo(lx, ly)
-    for (let i = 1; i < s.x.length; i++) {
-      const px = ox + k * s.x[i]!
-      const py = oy - k * s.y[i]!
-      if (Math.abs(px - lx) + Math.abs(py - ly) < 0.5) continue
-      ctx.lineTo(px, py)
-      lx = px
-      ly = py
-    }
-    ctx.stroke()
-    ctx.globalCompositeOperation = 'destination-in'
-    ctx.fillStyle = '#00000047'
-    ctx.fillRect(0, 0, w, h)
-    ctx.globalCompositeOperation = 'source-over'
+    const key = [w, h, dpr, k, ox, oy].join()
+    if (this.road?.key !== key || this.road.s !== s) this.road = { key, s, of: this.outline(s) }
+    ctx.drawImage(this.road.of, 0, 0, w, h)
 
     if (this.secondary) {
       const l = this.secondary

@@ -15,6 +15,7 @@ import { joinedOf, joinedSays } from '../analysis/joined'
 import { cornersOver } from '../analysis/focus'
 import { Icon } from '../kit/Icon'
 import { prefill } from '../store/focus'
+import { unseen } from '../analysis/unseen'
 import { asGood, goodSays, rough } from './asGood'
 import './debrief.css'
 import { lapArt } from './debriefArt'
@@ -54,20 +55,22 @@ function Time({ s }: { s: number }) {
 }
 
 /** Every timed lap: the taller, the quicker. A press opens the analysis on it. */
+/** Many laps do not fit a phone: the best is in sight. */
+const toBest = (el: HTMLElement | null): void => { const b = el?.querySelector<HTMLElement>('.top')?.parentElement; if (el && b && el.scrollWidth > el.clientWidth) el.scrollLeft = b.offsetLeft - el.offsetLeft - el.clientWidth / 2 }
 function Strip({ session: s, pick }: { session: Session; pick: (n: number) => void }) {
   const laps = s.laps.filter((l) => l.valid), best = s.summary.fastestS!
   const clean = laps.filter((l) => l.clean).map((l) => l.timeS).sort((a, b) => a - b), slow = Math.max(best + 0.3, clean[Math.floor((clean.length - 1) * 0.9)] ?? best)
   return (
-    <ol class="db-laps" aria-label="Laps" style={{ '--n': laps.length }}>
+    <ol class={`db-laps${laps.length > 30 ? ' many' : ''}`} aria-label="Laps" style={{ '--n': laps.length }} ref={toBest}>
       {laps.map((l) => {
-        const f = Math.max(0, Math.min(1, (slow - l.timeS) / (slow - best))), top = l.n === s.summary.fastestN
+        const f = Math.max(0, Math.min(l.clean ? 1 : 0.3, (slow - l.timeS) / (slow - best))), top = l.n === s.summary.fastestN
         return (
           <li key={l.n}>
             <button type="button" class={top ? 'top' : l.clean ? undefined : 'off'} title={`Lap ${l.n} · ${lapTime(l.timeS)} · ${top ? 'best' : gapTo(l.timeS, best)}${l.clean ? '' : ' · not counted'}`}
               aria-label={`Lap ${l.n}, ${lapTime(l.timeS)}${top ? ', your best' : l.clean ? '' : ', not counted'}`} onClick={() => pick(l.n)}>
               {laps.length <= 14 ? <em>{top ? lapTime(l.timeS) : gapTo(l.timeS, best)}</em> : null}
               <i style={{ height: `${Math.round(12 + 60 * f)}%` }} />
-              <span>{l.n}</span>
+              <span>{laps.length > 30 && !top && l.n % 5 ? '' : l.n}</span>
             </button>
           </li>
         )
@@ -135,7 +138,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   // The thirds are against the best lap; where the loss is not, what lies between the two is said as well (coaching.one_off_clause).
   const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : ''
   const weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? 'GPS was weak here: times are less certain' : 'Estimated timing') : ''
-  const good = asGood(s), [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
+  const good = asGood(s, true), gone = unseen(s.raw, s.laps), [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
   const steady = rough(good) && !!s.steady
   const level = good && goodSays(good), missed = joinedSays(joinedOf(s.laps), best.timeS, lapTime)
   const speeds = (() => { let lo = Infinity, hi = 0; for (let i = best.startIdx; i <= best.endIdx; i++) { lo = Math.min(lo, s.speed[i]!); hi = Math.max(hi, s.speed[i]!) } return [lo, hi].map((v) => Math.round(v * U.kmh)) })()
@@ -167,6 +170,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         <p class="db-stood">{words || `Lap ${best.n} of ${s.laps.length}`}</p>
         {level ? <p class="db-why">{level}{steady ? <> <button type="button" class="db-steady" onClick={() => close(toSteadier)}>Steadier times</button></> : null}</p> : null}
         {weak ? <p class="db-weak">{weak}</p> : null}
+        {gone.map((t) => <p key={t} class="db-weak db-gone">{t}</p>)}
         {s.track.provisional ? <p class="db-weak db-line">Pacer guessed the start line. <button type="button" onClick={line}>Check it</button></p> : null}
         {worked ? <worked.View all={worked.all} close={close} /> : null}
         {fades ? <p class="db-why db-fades">Your laps got slower towards the end, each by about {fades}.</p> : null}
@@ -235,8 +239,8 @@ export function land(s: Session): void {
   const social = document.body.classList.contains('social')
   if (!social && landsHere()) openDebrief()
   else void import('./best').then((m) => m.moment(s)).catch((e) => console.warn('[best]', e))
-  // No corner to keep in focus over a guess, a weak clock or a part of the laps.
-  if (social || s.track.provisional || !s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length || !s.coaching?.rows.length) return
+  // No corner to keep in focus over a guess, a weak clock, a sky under which other corners seem to cost the most, or a part of the laps.
+  if (social || s.track.provisional || !s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length || !s.coaching?.rows.length || rough(asGood(s))) return
   void prefill(s, topOf(s)).catch((e) => console.warn('[focus]', e))
 }
 

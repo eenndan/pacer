@@ -5,6 +5,8 @@
   and says when the laps got slower towards the end.
 - Web: where no corner stands out from the luck of one lap, the first page says so and names none.
 - Web: Coaching begins with where to start and says it in plainer words.
+- Web: the page says where GPS was lost or a file copied only in part, and which laps do not count.
+- Web: an hour's recording opens with shorter stalls, and its laps can be read on a phone.
 
 ### Fixed
 

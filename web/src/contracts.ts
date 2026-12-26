@@ -47,6 +47,8 @@ export interface RawTelemetry {
   /** WEB-74: the dropped chapters the scan could not chain, [name, studio/chapters.py SKIP_* code],
    *  in chapter order (Session.skipped_chapters / skip_reasons). Absent when none was skipped. */
   unreadChapters?: [string, 'not_video' | 'incomplete' | 'no_telemetry' | 'no_permission' | 'gone' | 'unreadable'][]
+  /** SRV-100: the chapters of whose telemetry a part is not in the file: a copy that stopped, whose index was there. Absent when all is. */
+  cutChapters?: string[]
   /** WEB-285: read from another logger's file (demux/logger.ts): which kind, and how many positions a second it had. No video. */
   logger?: { format: 'VBO' | 'CSV' | 'GPX'; hz: number
     /** SRV-41: the first position's time, ms since the epoch, where its clock is Greenwich's; that its speeds were worked out of its places; and the

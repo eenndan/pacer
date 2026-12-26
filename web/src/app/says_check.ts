@@ -1,7 +1,8 @@
 // SRV-30: what the analysis says of a recording beyond the desktop's words: `npm run check -- says`. Made-up laps only: an oval (fixtures/session.ts), of which
 // two laps are cut as one, as a real recording's were where its GPS passed beside the start line.
 import { joinedNote, joinedOf, joinedSays, plainOut, plainOuts } from '../analysis/joined'
-import type { Lap } from '../contracts'
+import { unseen } from '../analysis/unseen'
+import type { Lap, RawTelemetry } from '../contracts'
 import { makeFixtureSession } from '../fixtures/session'
 import { asGood, goodMoment, goodSays, rough } from './asGood'
 import { lapTime } from './format'
@@ -44,6 +45,19 @@ is(goodMoment(row, good), row, "a steady clock keeps the desktop's row")
 is(goodMoment(row, { laps: [2, 3, 4], levelS: 0.17 }), 'Lap 5 · 0:47.000 · Laps 2, 3 and 4 are level (under 0.17 s, which GPS cannot tell apart here)', 'a poor one says its own limit')
 
 is(goodSays({ laps: [3], levelS: 0.6 }), 'Lap 3 may be as good: GPS cannot tell laps under 0.6 s apart here.', 'one decimal of a rough limit')
+
+// SRV-100: what gave no laps is said, and nothing of a whole recording
+const sky = (fix: (t: number) => number, more: Partial<RawTelemetry> = {}): RawTelemetry => { const mediaT = Float64Array.from({ length: 3600 }, (_, i) => i); return { mediaT, fix: Uint8Array.from(mediaT, fix), chapterMediaStartS: Float64Array.of(0, 1800), chapterDurationS: Float64Array.of(1800, 1800), ...more } as RawTelemetry }
+is(unseen(sky((t) => (t < 40 ? 0 : 3)), []), [], 'forty seconds to find the sky')
+is(unseen(sky((t) => (t < 2520 ? 3 : 0)), []), ['No GPS in the last 18 minutes: any laps driven there are missing.'], 'the end without a sky')
+is(unseen(sky(() => 3, { mediaT: Float64Array.from({ length: 3600 }, (_, i) => i / 2) }), []), ['No GPS in the last 30 minutes: any laps driven there are missing.'], 'nor a row of it')
+is(unseen(sky((t) => (t < 180 || (t > 1000 && t < 1070) ? 0 : 3)), []), ['No GPS in the first 3 minutes: any laps driven there are missing.', 'No GPS for a minute in the middle: any laps driven there are missing.'], 'the start and the middle')
+is(unseen(sky((t) => (t < 2520 ? 3 : 0), { cutChapters: ['GX029001.MP4'] }), []), ['GX029001.MP4 was not copied whole, so laps are missing. Copy it from the card again.'], 'a copy that stopped, once')
+is(unseen(sky(() => 3, { logger: { format: 'VBO', hz: 10 } }), []), [], "another logger's file")
+const flawed = (n: number, excludedBy?: Lap['excludedBy']) => ({ n, valid: true, ...(excludedBy ? { excludedBy } : {}) })
+is(unseen(sky(() => 3), [flawed(1), flawed(15, 'dropout'), flawed(23, 'missing-chapter'), flawed(35, 'dropout'), flawed(40, 'off-line')]), ['Laps 15 and 35 are not counted: GPS dropped out.', 'Lap 23 is not counted: a part of the recording is missing there.'], 'laps left out, and why')
+is(unseen(sky(() => 3), [1, 2, 3, 4, 5].map((n) => flawed(n, 'dropout'))), ['5 laps are not counted: GPS dropped out.'], 'many')
+is([asGood({ ...shut, laps: [...shut.laps], track: { ...s.track, provisional: true } }, true)?.laps], [[near.n]], 'how far GPS can be trusted is known over a guessed line too')
 
 for (const [was, now] of [
   ['Start with C6 or C2: +0.38 s and +0.36 s sit closer together than your own lap-to-lap spread, so either is the same call.', 'C6 and C2 cost you about the same: start with either.'],

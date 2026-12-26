@@ -389,6 +389,8 @@ export interface ChapterGps {
   fixes: Fixes
   kind: GpsKind
   camera: string
+  /** SRV-100: the payloads the index names and the file does not have: past its end, or nothing but noughts. */
+  hollow: number
   /** The requested IMU streams, on the CHAPTER's own clock (the caller adds its start). */
   imu?: ImuSink
 }
@@ -417,10 +419,11 @@ export async function readGpmf(
   await Promise.all(Array.from({ length: Math.min(parallel, n) }, lane));
   const fixes = new Fixes();
   let kind: GpsKind = 'none', camera = '';
-  let imu: ImuSink | undefined;
+  let imu: ImuSink | undefined, hollow = 0;
   if (imuKeys.length) { imu = {}; for (const k of imuKeys) imu[k] = k === 'CORI' ? new Quats() : new Vec3s() }
   for (let i = 0; i < n; i++) {
     const dv = views[i]!;
+    if (table.sizes[i] && (dv.byteLength < table.sizes[i] || (dv.byteLength >= 4 && !dv.getUint32(0)))) hollow++;
     // The table's spans carry `mediaOffsetS` for the GPS; the IMU is stamped on the chapter's own
     // span and shifted afterwards, in the desktop's order of operations.
     if (imu) decodeImu(dv, table.spanIn[i], table.spanOut[i], imu);
@@ -429,5 +432,5 @@ export async function readGpmf(
     if (k === 'GPS9' || (k === 'GPS5' && kind === 'none')) kind = k;
     views[i] = null;
   }
-  return { fixes, kind, camera, imu };
+  return { fixes, kind, camera, hollow, imu };
 }

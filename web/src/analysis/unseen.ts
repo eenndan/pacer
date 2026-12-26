@@ -1,0 +1,37 @@
+// SRV-100: what of a recording gave no laps, and why, for the reader to know what is missing. A made-up hour whose GPS was lost for its last 18 minutes, and one whose last
+// file had come only in part, showed 45 and 59 of 68 laps and not a word of the rest. Not the desktop's, which has only its quality strip for it.
+import type { Lap, RawTelemetry } from '../contracts'
+
+/** Shorter than this no lap is missed for it: a receiver takes half a minute to find the sky. */
+export const LONG_S = 60
+type Where = 'start' | 'middle' | 'end'
+/** The stretches without a position that can be used, s: before the first, between two, after the last. */
+export function noSky(raw: RawTelemetry): [Where, number][] {
+  const n = raw.mediaT.length, k = raw.chapterMediaStartS.length, end = k ? raw.chapterMediaStartS[k - 1]! + raw.chapterDurationS[k - 1]! : 0, out: [Where, number][] = []
+  if (raw.logger || !n || !end) return out   // another logger's file has no fix, and no film to be longer than it
+  let last = 0, any = false
+  for (let i = 0; i < n; i++) {
+    const t = raw.mediaT[i]!
+    if (raw.fix[i]! < 2 || !Number.isFinite(t)) continue
+    if (t - last >= LONG_S) out.push([any ? 'middle' : 'start', t - last])
+    last = Math.max(last, t)
+    any = true
+  }
+  if (any && end - last >= LONG_S) out.push(['end', end - last])
+  return out
+}
+const minutes = (s: number): string => { const m = Math.max(1, Math.round(s / 60)); return m === 1 ? 'minute' : `${m} minutes` }
+const list = (n: readonly (number | string)[]): string => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : `${n[0]}`)
+
+/** A line of each thing that is missing; none, as a rule. */
+export function unseen(raw: RawTelemetry, laps: readonly Pick<Lap, 'n' | 'valid' | 'excludedBy'>[]): string[] {
+  const out: string[] = [], cut = raw.cutChapters ?? [], sky = noSky(raw)
+  if (cut.length) out.push(`${list(cut)} ${cut.length > 1 ? 'were' : 'was'} not copied whole, so laps are missing. Copy ${cut.length > 1 ? 'them' : 'it'} from the card again.`)
+  // A part that was not copied has no sky either: that is said already.
+  else for (const [at, s] of sky) out.push(at === 'middle' ? `No GPS for ${minutes(s) === 'minute' ? 'a minute' : minutes(s)} in the middle: any laps driven there are missing.` : `No GPS in the ${at === 'end' ? 'last' : 'first'} ${minutes(s)}: any laps driven there are missing.`)
+  for (const [by, why] of [['dropout', 'GPS dropped out'], ['missing-chapter', 'a part of the recording is missing there']] as const) {
+    const of = laps.filter((l) => l.valid && l.excludedBy === by).map((l) => l.n)
+    if (of.length) out.push(`${of.length > 4 ? `${of.length} laps` : `${of.length > 1 ? 'Laps' : 'Lap'} ${list(of)}`} ${of.length > 1 ? 'are' : 'is'} not counted: ${why}.`)
+  }
+  return out
+}
