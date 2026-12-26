@@ -28,6 +28,8 @@
 /* A small phone, and one lying down. */
 @media (max-height: 740px) { .w-item > .w-acts { gap: 0; bottom: 76px; } .w-item > .w-acts .w-act { min-height: 44px; } .w-item > .w-acts .w-act .k-icon { width: 26px; height: 26px; } }
 @media (max-height: 520px) { .w-item > .w-acts { flex-flow: row; align-items: center; gap: 2px; right: 68px; bottom: max(22px, 8px + env(safe-area-inset-bottom)); } .w-cap { display: none; } .w-time { gap: 6px; } .w-time .k-time { font-size: 34px; } }   /* one row along the foot: a column runs into the dial */
+/* A page at 400 % (SRV-93): the lap keeps the height it needs, and the page is scrolled to its other half. */
+@media (max-height: 400px) and (max-width: 560px) { .w { overflow-y: auto; } .w-laps { position: relative; inset: auto; height: 460px; } .w-item > .w-acts { flex-flow: column; right: 8px; bottom: 76px; } .w-time .k-time { font-size: 40px; } }
 /* A computer: the picture whole, the column beside it, the speed over the lap under it. */
 @media (min-width: 768px) and (min-height: 521px) and (min-aspect-ratio: 1/1) {
   .w-item:not(.w-end) { display: grid; grid-template-columns: min(1100px, 100cqw - 24px - 172px, (100cqh - 64px - 20px - 132px) * 16 / 9) 64px; justify-content: center; align-content: center; gap: 12px 16px; padding: 64px 88px 20px 24px; }

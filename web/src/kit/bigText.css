@@ -11,7 +11,10 @@
 :root[data-big][data-theme=light] .k-seg:not([data-theme=dark] *) > :is([aria-checked=true], [aria-current]) { background: #fff; }
 :root[data-big] :is(#nav, #topbar) :is(.activity, .messages).new::before { height: auto; min-width: calc(16px + var(--up)); border-radius: 99px; font-size: 9px; line-height: 13px; }
 
+:root[data-big] .k-top { flex-wrap: wrap; } :root[data-big] .k-top > :is(h1, div:not([class])) { flex: 1 1 auto; } :root[data-big] .k-top > .k-icon-btn:first-child + * { flex: 1 1 60%; }
+
 /* ---- Home, stories ---- */
+:root[data-big] .tc { height: auto; } :root[data-big] .ms-last { flex-wrap: wrap; white-space: normal; } :root[data-big] .cs .cs-share { flex-wrap: wrap; } :root[data-big] .cs .cs-share > .primary { flex: 1 1 60%; }
 :root[data-big] :is(.fd-hot, .st-row, .st-kept) { height: auto; } :root[data-big] .fd-hot { min-height: 108px; } :root[data-big] .st-row { padding-bottom: 4px; } :root[data-big] .st-kept { min-height: 104px; } :root[data-big] .st-beside-in { padding: 0 var(--s2); text-align: center; } :root[data-big] .st-row > li { width: calc(76px + var(--up) * 1.5); }
 :root[data-big] #taste > b { contain: none; width: auto; left: auto; right: 12px; padding-inline: 10px; }
 :root[data-big] .st-head { grid-template-columns: minmax(0, 1fr) auto auto; } :root[data-big] .st-who { flex-wrap: wrap; row-gap: 0; }

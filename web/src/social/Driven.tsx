@@ -33,6 +33,7 @@ export function Driven(props: {
   const own = (r: CornerRow) => Math.abs(r.dMs), order = lost && b ? [...c.rows].sort((p, q) => own(q) - own(p)) : c.rows
   const rows = all || order.length <= FIRST + 2 ? order : order.slice(0, FIRST)
   const timeOf = (r: Corner) => atFraction(a.t, r.exit) - atFraction(a.t, r.enter)
+  const said = (r: CornerRow) => (Math.abs(r.dMs) < r.levelMs ? `${other} level` : `${other} ${(Math.abs(r.dMs) / 1000).toFixed(2)} s ${r.dMs > 0 ? 'quicker' : 'slower'}`)
   if (!c.rows.length) return <p class="k-meta">No corner stands out on this line.</p>
   return (
     <div class="dr">
@@ -43,7 +44,7 @@ export function Driven(props: {
           const loop = props.looping === r.n
           return (
             <li key={r.n} class={`${loop ? 'loop' : ''} ${props.now === r.n ? 'now' : ''}`}>
-              <button type="button" class="dr-go" aria-pressed={loop} aria-label={`${loop ? 'Stop' : 'Loop'} C${r.n}`} onClick={() => props.onLoop(r)}>
+              <button type="button" class="dr-go" aria-pressed={loop} aria-label={`C${r.n} ${r.left ? 'left' : 'right'}: ${timeOf(r).toFixed(2)} s${b ? `, ${said(r)}` : ''}. ${kmh(r.a.entry)} in, slowest ${kmh(r.a.min)}, ${kmh(r.a.exit)} out ${U.speed}, ${r.a.brakeM === null ? 'no braking' : `brakes ${metres(r.a.brakeM)} before apex`}. ${loop ? 'Stop' : 'Loop'} it`} onClick={() => props.onLoop(r)}>
                 <span class="dr-play"><Icon name={loop ? 'pause' : 'play'} fill size={18} /></span>
                 <span class="dr-name"><b>C{r.n}</b><span>{r.left ? 'Left' : 'Right'} {Math.round(Math.abs(r.turnDeg) / 5) * 5}°</span></span>
                 <Speeds a={a} b={b} row={r} />

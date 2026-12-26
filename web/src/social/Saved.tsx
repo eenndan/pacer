@@ -24,10 +24,10 @@ export default function Saved(props: { handle: string }) {
   if (laps.error) return <Failed line={laps.error} retry={laps.retry} />
   return (
     <div class="sv">
-      <section aria-labelledby="sv-c"><h3 class="k-head" id="sv-c">Collections</h3>
+      <section aria-labelledby="sv-c"><h2 class="k-head" id="sv-c">Collections</h2>
         <div class="col-list"><NewCollection />{sets.data?.map((c) => <CollectionCard key={c.id} of={c} />)}</div></section>
       {study.data?.items.length ? (
-        <section aria-labelledby="sv-s"><h3 class="k-head" id="sv-s">Studying</h3>
+        <section aria-labelledby="sv-s"><h2 class="k-head" id="sv-s">Studying</h2>
           <div class="sv-study">
             {study.data.items.map(({ post, tried, of }) => (
               <a key={post.id} href={to.learn(post.id)}><span class="sv-art"><Pic post={post} ratio="1:1" /></span><LapTime s={post.lapTimeS} size="m" /><span class="k-meta">{post.author.name}</span>
@@ -35,7 +35,7 @@ export default function Saved(props: { handle: string }) {
             ))}
           </div></section>
       ) : null}
-      <section aria-labelledby="sv-a"><h3 class="k-head" id="sv-a">All saved</h3>
+      <section aria-labelledby="sv-a"><h2 class="k-head" id="sv-a">All saved</h2>
         {!laps.data ? <Waiting n={6} /> : laps.data.items.length ? <><Grid label="Saved laps">{laps.data.items.map((p) => <Tile key={p.id} post={p} by />)}</Grid>{laps.data.next ? <More more={more} /> : null}</>
           : <Empty icon="bookmark-simple" title="Nothing saved yet" action={{ label: 'Find laps', href: '#/explore' }} />}</section>
     </div>

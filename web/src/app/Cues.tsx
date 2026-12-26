@@ -36,6 +36,17 @@ export function SmallVideo() {
   )
 }
 
+/** SRV-93: whether a letter alone does something (social/keepPlace.ts asks at each press). */
+export function LetterKeys() {
+  const read = () => localStorage.getItem('pacer.keys') !== '0', [on, set] = useState(read)
+  return (
+    <label class="cues" style={ROW}>
+      <input type="checkbox" checked={on} onChange={(e) => { localStorage.setItem('pacer.keys', e.currentTarget.checked ? '1' : '0'); set(read()) }} />
+      <span>Letter keys, such as C to compare</span>
+    </label>
+  )
+}
+
 export function Cues() {
   const [on, set] = useState(HUE.cb)
   useEffect(() => {

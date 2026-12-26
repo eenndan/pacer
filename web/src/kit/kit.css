@@ -5,6 +5,8 @@
 .k-title { margin: 0; font-size: 24px; line-height: 28px; font-weight: 750; letter-spacing: -.02em; }
 /* The first line of every page (WEB-310): what leads back, its title, what is done there. The title stands at one height, whatever is beside it. */
 .k-top { display: flex; align-items: center; gap: var(--s3); min-height: var(--tap); margin-top: -8px; } .k-top > :is(h1, div:not([class]), .rv-ask) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .soc .k-top h1 { margin: 0; font-size: 24px; line-height: 28px; font-weight: 750; letter-spacing: -.02em; outline: none; } .k-top p { margin: 0; } .k-top .k-chip.tag { vertical-align: 3px; } .k-top > .k-icon-btn:first-child { margin: 0 -8px 0 -12px; color: var(--fg); }
+/* At 400 % (SRV-93): what is done there goes under a title it leaves no room for. */
+@media (max-width: 340px) { .k-top { flex-wrap: wrap; } .k-top > :is(h1, div:not([class])) { flex: 1 1 auto; max-width: 100%; } .k-top > .k-icon-btn:first-child + * { max-width: calc(100% - 48px); } }
 /* A page that opens on a picture or a name in place of that line: one size for the name. */
 :root { --t-name: 40px; } @media (max-width: 767px) { :root { --t-name: 28px; } }
 .k-head { margin: 0; font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; }
@@ -63,13 +65,14 @@
 @media (prefers-reduced-motion: reduce) { .k-skel { animation: k-in .18s .15s both; } .k-toast { animation: k-in .12s; } }
 /* No movement anywhere: what comes in is there at once. The bar that says a page is at work goes on. */
 @media (prefers-reduced-motion: reduce) { *:not(.bar > i, .k-skel), *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; } }
-@media (forced-colors: active) { .k-seg-on { background: Highlight !important; } }
+/* In a high contrast a shadow or a ground of another colour is not drawn: the focus and what is chosen have a line of their own there (SRV-93). */
+@media (forced-colors: active) { .k-seg-on { background: Highlight !important; } :focus-visible { outline: 2px solid Highlight !important; } :is([aria-pressed=true], [aria-checked=true], [aria-selected=true], a[aria-current]) { text-decoration: underline 3px !important; border: 2px solid Highlight !important; } }
 /* The focus on a picture, whatever is in it: an orange line inside a dark one, over the picture and not cut off by its box (WEB-249). */
 :is(.pt, .an-media, .k-media-hit, .lm-tiles a, .ses-best, .ls-hit, .st-tap, .bd-art, .vs2-art):focus-visible { outline: none; }
 :is(.pt, .an-media, .k-media-hit, .lm-tiles a, .ses-best, .ls-hit, .st-tap, .bd-art, .vs2-art):focus-visible::after { content: ""; position: absolute; z-index: 5; inset: 0; border-radius: inherit; outline: 3px solid #ff7a45; outline-offset: -3px; box-shadow: inset 0 0 0 5px #0b0b0d; pointer-events: none; }
 :is(.on-media, .w-item > .w-acts > *, .w-facts :is(a, button), .w-top button, .ls-foot a, .ls-bar button, .st-head :is(a, button)):focus-visible { box-shadow: 0 0 0 6px #0b0b0d; }
 /* In a row that scrolls the line lies inside: outside it would be cut. */
-:is(.k-chips, .k-tabs) > :focus-visible { outline-offset: -2px; }
+:is(.k-chips, .k-tabs) > :focus-visible { outline-offset: -2px; } .k-chip:is([aria-pressed=true], [aria-current]):focus-visible { outline-color: var(--bg); outline-offset: -4px; }
 /* The page under a dialog stays where it is; and a phone's keyboard leaves it this much (modal.ts). */
 html:has(dialog:modal) { overflow: hidden; } :where(dialog:modal) { overscroll-behavior: contain; }
 dialog[data-kb] { top: var(--vt) !important; bottom: var(--kb) !important; max-height: calc(var(--vh) - 8px) !important; }
