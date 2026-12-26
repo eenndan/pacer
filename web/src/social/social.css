@@ -47,9 +47,6 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 .soc a.soc-btn.primary, .soc-btn.primary { background: var(--g-heat) border-box; color: var(--on-flame); font-weight: 700; } .soc a.soc-btn.primary:hover, .soc-btn.primary:hover { filter: brightness(1.08); }
 
 /* ---- Home -------------------------------------------------------------------------------- */
-.soc-thumb { display: block; position: relative; height: 210px; border-radius: var(--r2); background: var(--bg); }
-.soc-thumb.film { overflow: hidden; background: #000; }
-.soc-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .soc-more { display: flex; justify-content: center; align-items: center; gap: var(--s3); padding: var(--s5) 0; }
 .soc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s3); }
 .soc-tile { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s2); align-items: baseline; padding: var(--s3); }
@@ -174,8 +171,6 @@ body.home .soc { padding-top: var(--s4); }
   .soc-people .soc-who > span:last-child { white-space: normal; } .soc-people .soc-who .note { display: block; }
   .soc-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(50% - 6px, 8.5em)), 1fr)); }   /* two; one where the text is enlarged (WEB-143) */
   .soc-tile > .note { grid-column: 1 / -1; grid-row: 4; }
-  .soc-thumb.film { height: auto; aspect-ratio: 16 / 9; }
-  .soc-thumb { height: 170px; }
   .soc-pane .soc-screen { max-height: 32vh; }
   .soc-corners { min-height: 720px; padding: var(--s3); } .soc-corners .soc-table th, .soc-corners .soc-table td:not(.say) { padding: 0 3px; }
   .soc-corners .say, .soc-corners .say button { width: 32px; } .soc-corners .say button { padding: 12px 6px; }
