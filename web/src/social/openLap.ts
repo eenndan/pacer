@@ -13,8 +13,13 @@ export const arrived = (): Promise<void> => over.then(() => new Promise((ok) => 
   const t = setTimeout(ok, 300)   // a tab in the background has no frames
   requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); ok() }))
 }))
-// The page is fetched at the press, not in the frame that is held for its picture: the first lap of a visit had all of that in one (WEB-242).
-addEventListener('pointerdown', (e) => { if ((e.target as Element).closest?.('.k-media, a[href^="#/lap/"]')) void import('./LapPage').catch(() => {}) }, { passive: true, capture: true })
+// The page is fetched at the press, not in the frame that is held for its picture: the first lap of a visit had all of that in one (WEB-242). A finger that comes down to scroll is no
+// press: it had the whole page read in the scroll's first frames (SRV-96). The browser takes such a finger away (pointercancel) within some hundredths of a second.
+let pressed: ReturnType<typeof setTimeout> | undefined
+const fetchLap = (): void => { clearTimeout(pressed); pressed = undefined; void import('./LapPage').catch(() => {}) }
+addEventListener('pointerdown', (e) => { if ((e.target as Element).closest?.('.k-media, a[href^="#/lap/"]')) { if (e.pointerType === 'mouse') fetchLap(); else { clearTimeout(pressed); pressed = setTimeout(fetchLap, 90) } } }, { passive: true, capture: true })
+addEventListener('pointerup', () => { if (pressed) fetchLap() }, { passive: true, capture: true })
+addEventListener('pointercancel', () => { clearTimeout(pressed); pressed = undefined }, { passive: true, capture: true })
 const can = (): boolean => !moving && !!(document as Doc).startViewTransition && !reducedMotion() && !document.hidden
 const inView = (e: Element): boolean => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 40 && r.top < innerHeight - 40 }
 

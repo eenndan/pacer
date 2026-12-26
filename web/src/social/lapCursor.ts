@@ -15,6 +15,20 @@ export function cursorOf(): Cursor {
     on(fn) { all.add(fn); return () => void all.delete(fn) },
   }
 }
+/** `fn` at each step while `el` is in sight or has the focus, and once as it comes back: on a page scrolled away from its film each step still laid out and drew
+ *  the clock, the charts and the map, thirty times a second (SRV-96). Until the browser has said where `el` is, it is taken to be in sight. */
+export function onSeen(cursor: Cursor, el: Element, fn: (f: number) => void): () => void {
+  let seen = true, late = false
+  const step = (): void => { late = !seen && !el.contains(document.activeElement); if (!late) fn(cursor.at) }
+  const io = new IntersectionObserver((es) => { seen = es[es.length - 1]!.isIntersecting; if (seen && late) step() }, { rootMargin: '200px' }), off = cursor.on(step)
+  io.observe(el)
+  return () => { off(); io.disconnect() }
+}
+/** What an element says, by its own text node: a new node at each frame made the browser ask every `:has()` of the page again. */
+export function write(el: Element | null, text: string): void {
+  const n = el?.firstChild
+  if (n instanceof Text) { if (n.data !== text) n.data = text } else if (el) el.textContent = text
+}
 
 export class LineClip implements Clip {
   private s = 0

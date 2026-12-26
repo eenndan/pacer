@@ -9,7 +9,7 @@ import type { Channel, CompareAnswer, Span } from '../compare/types'
 import { BOLD, FONT, type Ink, faint, figures, useCanvas } from '../compare/useCanvas'
 import { Chip, Segmented } from '../kit/controls'
 import type { LapTelemetry } from './contracts'
-import type { Cursor } from './lapCursor'
+import { type Cursor, onSeen } from './lapCursor'
 import './lapTraces.css'
 import { atFraction, fractionAt } from './maths'
 
@@ -48,7 +48,7 @@ export function LapTraces(props: TracesProps) {
   useEffect(() => {
     const said = () => box.current?.setAttribute('aria-valuetext', spoken(now.current.model, cursor.at))
     said()
-    return cursor.on(() => { chart.over(); box.current?.setAttribute('aria-valuenow', String(Math.round(cursor.at * a.lengthM))); if (!now.current.playing()) said() })
+    return onSeen(cursor, box.current!, () => { chart.over(); box.current?.setAttribute('aria-valuenow', String(Math.round(cursor.at * a.lengthM))); if (!now.current.playing()) said() })
   }, [cursor, a])
   useEffect(() => chartHands(box.current!, {
     layout: () => layout.current, window: () => now.current.window,
@@ -102,7 +102,7 @@ function LineMap(props: TracesProps & { a: LapTelemetry; b: LapTelemetry | null 
     if (b) { const g = fractionAt(b.t, atFraction(a.t, f)); dots.unshift({ x: atFraction(a.x, g), y: atFraction(a.y, g), slot: 1 }) }
     drawDots(c, s, ink, view.current, dots, b ? 10 : 8)
   }, [model, pins])
-  useEffect(() => cursor.on(layers.over), [cursor])
+  useEffect(() => onSeen(cursor, layers.moving.current!, layers.over), [cursor])
   useEffect(() => {
     const s = layers.size()
     if (!view.current || !s.w) return
@@ -157,6 +157,6 @@ function Circle(props: { a: LapTelemetry; b: LapTelemetry | null; cursor: Cursor
     c.font = BOLD.replace('11px', '20px'); c.fillStyle = ink.fg; c.textBaseline = 'middle'
     figures(c, `${g.toFixed(2)} g`, s.w - 4, 14, 'right')
   }, [a, b])
-  useEffect(() => cursor.on(over), [cursor])
+  useEffect(() => onSeen(cursor, moving.current!, over), [cursor])
   return <div class="lt-g" role="img" aria-label={`The g circle: sideways and lengthways, to ${top.current.toFixed(1)} g`}><canvas ref={still} /><canvas ref={moving} /></div>
 }
