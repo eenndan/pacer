@@ -77,6 +77,8 @@ class Clock implements Inner {
 export class ElementEngine implements CompareEngine {
   readonly kind = 'elements'
   place = 0
+  /** The film itself came to `place`, playing; false: it was sent there. */
+  ran = false
   private readonly inner: Inner
   private readonly pair: PairSync | null = null
   private readonly off = new AbortController()
@@ -90,14 +92,14 @@ export class ElementEngine implements CompareEngine {
   private heard: 'off' | 'a' | 'b' = 'off'
 
   constructor(private readonly p: EngineParts, private readonly on: EngineEvents) {
-    const { a, b, va, vb } = p, moved = (f: number) => { this.place = f; on.moved(f) }
+    const { a, b, va, vb } = p, moved = (f: number) => { this.place = f; this.ran = this.inner.playing; on.moved(f) }
     for (const v of [va, vb]) if (v) v.muted = true   // the attribute alone does not mute a <video> a script made
     if (a && b && va && vb) this.inner = this.pair = new PairSync(va, vb, a.t, b.t, a.fps, moved, on.shown, b.fps, [a.keyS, b.keyS])
     else if ((a && va) || (b && vb)) {
       const which = a && va ? 0 : 1, c = (which ? b : a)!, v = (which ? vb : va)!
       this.inner = new ClipSync(v, c.t, moved, (f) => { on.shown(0, f); on.shown(1, f) }, c.fps, c.keyS)
     } else this.inner = new Clock(p.ta, (f) => { moved(f); this.both(f) }, on.playing)
-    if (this.pair) this.pair.beside = this.beside
+    if (this.pair) { this.pair.beside = this.beside; this.pair.refused = () => on.playing(false) }
     const lead = va && a ? va : vb && b ? vb : null
     for (const [e, is] of [['play', true], ['pause', false]] as const) lead?.addEventListener(e, () => on.playing(is), { signal: this.off.signal })
   }
@@ -111,12 +113,15 @@ export class ElementEngine implements CompareEngine {
   get playing(): boolean { return this.inner.playing || this.starting > 0 }
   seek(f: number): void {
     this.place = f
+    this.ran = false
     this.on.aimed(f)
     this.inner.seek(f)
     if (this.inner instanceof Clock) this.both(f)
   }
   toggle(): void {
     if (this.starting) { this.starting = 0; return this.on.playing(false) }
+    // On its way to playing it counts as playing: a second press of a button that still said "Play" called the start off (SRV-74). No event says so.
+    if (this.pair && this.p.va!.paused) { this.inner.toggle(); return this.on.playing(this.inner.playing) }
     if (this.pair || this.inner.playing || [...this.beside].every((x) => x.ready())) {
       this.inner.toggle()
       if (!this.pair && this.inner.playing) for (const x of this.beside) x.go()
