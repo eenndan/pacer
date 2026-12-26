@@ -261,11 +261,11 @@ function pedals(ctx: CanvasRenderingContext2D, l: ChartLayout, r: ChartRow, ink:
 
 // ---- the cursor: its own layer --------------------------------------------------------------------------------------------
 /** What the reading row says at `at`. */
-export interface Reading { place: string; corner: string | null; laps: { slot: number; name: string; speed: string; delta: number | null }[] }
+export interface Reading { place: string; corner: string | null; laps: { slot: number; name: string; speed: string; delta: number | null; /** GPS cannot tell it. */ level: boolean }[] }
 export function readingAt(m: ChartModel, at: number): Reading {
   const ref = m.laps[0]!, c = m.corners.find((x) => at >= x.enter && at <= x.exit)
   return { place: metres(at * ref.lap.lengthM), corner: c ? `C${c.n}` : null,
-    laps: m.laps.map((l, k) => ({ slot: l.slot, name: l.name, speed: kmh(atFraction(l.lap.speed, at)), delta: k && !m.quiet ? atFraction(deltaOf(l.lap, ref.lap), at) : null })) }
+    laps: m.laps.map((l, k) => { const delta = k && !m.quiet ? atFraction(deltaOf(l.lap, ref.lap), at) : null; return { slot: l.slot, name: l.name, speed: kmh(atFraction(l.lap.speed, at)), delta, level: delta !== null && Math.abs(delta) < levelBy(m, k) } }) }
 }
 /** The same in words: a slider's aria-valuetext. */
 export function spoken(m: ChartModel, at: number): string {
@@ -341,7 +341,7 @@ function reading(ctx: CanvasRenderingContext2D, ink: Ink, m: ChartModel, l: Char
     if (p.delta === null || (tight && each < 72 * TEXT)) return
     const v = Math.abs(p.delta) < 0.0005 ? 0 : p.delta
     ctx.font = BOLD
-    ctx.fillStyle = !v ? ink.fg2 : v > 0 ? ink.loss : ink.gain
+    ctx.fillStyle = !v || p.level ? ink.fg2 : v > 0 ? ink.loss : ink.gain
     figures(ctx, tight ? `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}` : gap(v), at + 6, y)
   })
 }

@@ -2,7 +2,7 @@
 // track. Measured on that lap, not worked out by a model of the kart (refused: studio/docs/refused-2026-09.md §16), so whose it is stands beside it, and
 // no gain is promised. Nothing where the loss, or what differs, is under what GPS can tell. Pure, no DOM; compare/check.ts holds it.
 import { U, kmh } from '../app/format'
-import { slower as by, differsAt, lossAt, speedsAt } from './say'
+import { slower as by, differsAt, lossAt, nearer, speedsAt } from './say'
 import { type CompareAnswer, type CornerCard, partLevel } from './types'
 
 const shownM = (m: number): number => Math.round(Math.abs(m) * U.m)
@@ -18,9 +18,9 @@ export function tryAt(a: CompareAnswer, c: CornerCard, me: number, them: number)
   const d = differsAt(a, c, them, me), r = c.laps[them]!, f = c.laps[me]!, { onset } = speedsAt(a, c, them)
   const slowest = d.min > 0 ? `${by(r.min, f.min)} ${U.speed} more at the slowest point` : '', out = d.exit > 0 ? `${by(r.exit, f.exit)} ${U.speed} more at the exit` : ''
   const at = r.brakeM === null ? '' : `~${shownM(r.brakeM)} ${U.dist} before the apex`
-  if (d.brakeM < 0) return `Brake ~${shownM(d.brakeM)} ${U.dist} later: ${at}${onset === null ? '' : `, at ${kmh(onset)} ${U.speed}`}.`
+  if (d.brakeM < 0) return `Brake ~${nearer(r.brakeM, f.brakeM)} ${U.dist} later: ${at}${onset === null ? '' : `, at ${kmh(onset)} ${U.speed}`}.`
   // Earlier is no gain by itself: only with the speed that came of it.
-  if (d.brakeM > 0 && (slowest || out)) return `Brake ~${shownM(d.brakeM)} ${U.dist} earlier: ${at}. Then ${slowest || out}.`
+  if (d.brakeM > 0 && (slowest || out)) return `Brake ~${nearer(r.brakeM, f.brakeM)} ${U.dist} earlier: ${at}. Then ${slowest || out}.`
   if (slowest) return `Carry ${slowest}: ${kmh(r.min)} ${U.speed}.`
   if (out) return `Carry ${out}: ${kmh(r.exit)} ${U.speed}.`
   return d.entry > 0 ? `Come in with ${by(r.entry, f.entry)} ${U.speed} more: ${kmh(r.entry)} ${U.speed}.` : ''
@@ -29,7 +29,7 @@ export function tryAt(a: CompareAnswer, c: CornerCard, me: number, them: number)
 export function didAt(a: CompareAnswer, c: CornerCard, now: number, then: number): string {
   if (!a.laps[now]!.real || !a.laps[then]!.real) return ''
   const d = differsAt(a, c, now, then), n = c.laps[now]!, w = c.laps[then]!, said: string[] = []
-  if (d.brakeM) said.push(`brake ~${shownM(d.brakeM)} ${U.dist} ${d.brakeM < 0 ? 'later' : 'earlier'}`)
+  if (d.brakeM) said.push(`brake ~${nearer(n.brakeM, w.brakeM)} ${U.dist} ${d.brakeM < 0 ? 'later' : 'earlier'}`)
   if (d.min) said.push(`carry ${by(n.min, w.min)} ${U.speed} ${d.min > 0 ? 'more' : 'less'} at the slowest point`)
   else if (d.exit) said.push(`carry ${by(n.exit, w.exit)} ${U.speed} ${d.exit > 0 ? 'more' : 'less'} at the exit`)
   else if (d.entry && !d.brakeM) said.push(`come in with ${by(n.entry, w.entry)} ${U.speed} ${d.entry > 0 ? 'more' : 'less'}`)

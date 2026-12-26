@@ -58,11 +58,11 @@ export function makeClip(id: string, open: Session, files: ChapterFile[], lap: L
 async function run(id: string, s: Session, files: ChapterFile[], lap: Lap, mine: ReturnType<typeof claim>, covered: boolean): Promise<void> {
   const { quota, usage } = await navigator.storage.estimate()
   if (quota !== undefined && (quota - (usage ?? 0)) * ROOM_SHARE < clipBytes(lap)) throw new NoRoom('no room')
-  const out = await clipFile(id, 'mp4', true)
+  const out = await clipFile(id, 'mp4', true), file: boolean = !import.meta.env.VITE_ONLINE || out instanceof FileSystemFileHandle   // else in memory (clipStore.ts)
   const { chapterMediaStartS: starts, chapterDurationS: durs } = s.raw
   const none = new Float32Array(0)
   const job: LapJob = {
-    type: 'start', mode: 'overlay', clip: true, out,
+    type: 'start', mode: 'overlay', clip: true, out: file ? out : null,
     chapters: files.map((f, i) => ({ file: f.file, mediaStartS: starts[i] ?? 0, durationS: durs[i] ?? Infinity }))
       .filter((c) => c.mediaStartS < lap.endMediaT && c.mediaStartS + c.durationS > lap.startMediaT),
     lap: { n: lap.n, timeS: lap.timeS, startMediaT: lap.startMediaT, endMediaT: lap.endMediaT, isBest: false },
@@ -71,7 +71,7 @@ async function run(id: string, s: Session, files: ChapterFile[], lap: Lap, mine:
   const w = new Worker(new URL('../export/media.worker.ts', import.meta.url), { type: 'module', name: 'export' })
   let poster: Promise<unknown> = Promise.resolve()
   try {
-    const { clip, frames, wallS, encoder } = await new Promise<Extract<ExportFromWorker, { type: 'done' }>>((ok, no) => {
+    const { blob, clip, frames, wallS, encoder } = await new Promise<Extract<ExportFromWorker, { type: 'done' }>>((ok, no) => {
       mine.cancel = () => no(new Error('cancelled'))
       w.onmessage = ({ data: m }: MessageEvent<ExportFromWorker>) => {
         if (m.type === 'done') ok(m)
@@ -87,6 +87,7 @@ async function run(id: string, s: Session, files: ChapterFile[], lap: Lap, mine:
     })
     await poster
     if (mine.over) throw new Error('cancelled')
+    if (!file) await blob!.stream().pipeTo(await out.createWritable())
     const video = await out.getFile()
     const t = clipTimes(s, lap, clip!.t0)
     await api.setMedia(id, { state: 'ready', video, bytes: video.size, width: clip!.width, height: clip!.height, durationS: frames / clip!.fps, fps: clip!.fps, t })

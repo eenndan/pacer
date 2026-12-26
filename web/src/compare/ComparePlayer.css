@@ -81,7 +81,7 @@
 .cmp-stage[data-view=wipe][data-axis=y] .b .cmp-chip { top: auto; bottom: 16px; }
 .cmp-stage[data-narrow=a] .a .cmp-chip, .cmp-stage[data-narrow=b] .b .cmp-chip { opacity: 0; }
 .cmp-stage[data-view=pip][data-big="0"] .b .cmp-chip, .cmp-stage[data-view=pip][data-big="1"] .a .cmp-chip { top: 4px; left: 4px; margin: 0; padding: 3px 8px; max-width: calc(100% - 8px); }
-.cmp-stage[data-view=pip][data-big="0"] .b .cmp-chip > :not(b), .cmp-stage[data-view=pip][data-big="1"] .a .cmp-chip > :not(b) { display: none; }
+.cmp-stage[data-view=pip][data-big="0"] .b .cmp-chip > :not(b, .cmp-v), .cmp-stage[data-view=pip][data-big="1"] .a .cmp-chip > :not(b, .cmp-v) { display: none; }
 
 .cmp-delta { --is: #c9c9d1; position: absolute; z-index: 4; left: 50%; top: 12px; translate: -50% 0; display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 7px; padding: 6px 16px 7px; border-radius: 16px; background: #0b0b0dd9; box-shadow: 0 4px 18px #0007; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
 .cmp-delta[data-is=ahead] { --is: #2ee27d; } .cmp-delta[data-is=behind] { --is: #ff7070; }
@@ -172,7 +172,7 @@ button.cmp-note::before { content: ''; position: absolute; inset: -10px 0; } but
 .cmp[data-phone] .cmp-under .cmp-tune { flex: 1 0 260px; } .cmp[data-phone] .cmp-under { gap: 4px; padding-inline: 8px; } .cmp[data-phone] .cmp-nav .cmp-t { min-width: 44px; padding: 0 4px; } .cmp[data-phone] .cmp-stops { margin-inline: auto; } .cmp[data-phone] .cmp-own { margin-right: auto; padding: 0 12px; font-size: 13px; } .cmp[data-phone] .cmp-stops button { padding: 0 9px; font-size: 13px; }
 /* On its side all is one row, but for the ghost's and the wipe's own. */
 .cmp[data-full][data-phone] .cmp-bar { display: flex; flex-wrap: wrap; align-items: center; } .cmp[data-full][data-phone] .cmp-bar > :is(.cmp-scrub, .cmp-line-up, .cmp-draw) { flex: 1 0 100%; margin-inline: 0; } .cmp[data-full][data-phone] .cmp-controls { flex: 1 1 352px; flex-wrap: nowrap; padding: 0; } .cmp[data-full][data-phone] .cmp-under { flex: 0 1 auto; padding: 0; } .cmp[data-full][data-phone] .cmp-under:has(.cmp-tune) { flex: 1 0 100%; }
-.cmp[data-phone]:not([data-full]) .cmp-won em { display: none; } .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=stack] .cmp-won em { display: inline; }
+.cmp[data-phone]:not([data-full]) .cmp-won { display: none; }
 .cmp[data-phone]:not([data-full]) .cmp-stage:is([data-view=ghost], [data-view=wipe]) .cmp-delta { top: auto; bottom: 9px; padding: 4px 7px 5px; } .cmp[data-phone]:not([data-full]) .cmp-stage:is([data-view=ghost], [data-view=wipe]) .cmp-delta b { font-size: 18px; line-height: 20px; } .cmp[data-phone]:not([data-full]) .cmp-stage:is([data-view=ghost], [data-view=wipe]) .cmp-delta small { max-width: 112px; }
 .cmp[data-full] .cmp-stage:not([data-view=side]) .cmp-note { bottom: calc(var(--low, 14px) - 6px); } .cmp[data-full][data-phone]:not([data-idle]) .cmp-stage[data-view=side] .cmp-note { bottom: 46px; }
 .cmp[data-phone] .cmp-tune .cmp-t { padding: 0 12px; } .cmp[data-phone] .cmp-tune label span { display: none; }

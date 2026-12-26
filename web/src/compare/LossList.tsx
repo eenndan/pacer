@@ -57,7 +57,7 @@ export default function Losses(props: { st: Studio }) {
     if (x.usual) return x.usual.told ? `on ${x.usual.n} of ${x.usual.of} laps` : ''
     if (x.run) {
       const { run } = x, own = [...lose, ...gain].filter((y) => !y.run && inRun(run, y.from)).sort((p, q) => p.from - q.from)
-      return own.length ? own.map((y) => `${gap(y.ms / 1000).replace(/^[+\u2212-]/, '').slice(0, 4)} s of it in ${y.name}`).join(', ') : 'Together, no one part by itself'
+      return own.length ? own.map((y) => `${signed(Math.abs(y.ms)).replace('+', '')} s of it in ${y.name}`).join(', ') : 'Together, no one part by itself'
     }
     const v = x.of ? [x.of[1], x.of[0]] : [x]
     return v.map((y) => why(answer, lossOf(y.from), focus, who, ref, back)).find(Boolean) ?? ''
