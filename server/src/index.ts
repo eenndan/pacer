@@ -29,6 +29,7 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   const [, , kind, a, b, more1] = url.pathname.split('/')
   if (kind === 'live') {
     if (c.req.headers.get('upgrade') !== 'websocket' || !fromHere(c.req, url)) return json({ error: { code: 'invalid', message: 'Nothing here.' } }, 426)
+    if (c.me) await limit(c, 'live', 120, 6e4)
     return c.me ? c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).fetch(c.req) : json({ error: { code: 'signed-out', message: 'Sign in first.' } }, 401)
   }
   if (!fromHere(c.req, url)) throw new SocialError('forbidden', 'Only the page itself may ask.')
