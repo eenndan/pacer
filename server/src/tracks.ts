@@ -7,7 +7,7 @@ import { between } from './between'
 import type { Ctx } from './ctx'
 import { keptIn, lapsBy, peopleOf, trackOf, type TrackRow } from './dress'
 import { classes, goneFor, stepsOf, type Board, type Held } from './held'
-import { allApart, apartFor, away, ranksFor } from './see'
+import { allApart, apartAt, apartFor, away, ranksFor } from './see'
 import { and, list, sql, Sql } from './sql'
 
 export const TRACK = sql`t.id, t.name, t.country, t.length_m, t.outline, t.added_by`
@@ -24,21 +24,20 @@ export const trackRows = (c: Ctx, where?: Sql): Promise<TrackRow[]> => c.all<Tra
 /** Whether the reader may name this track: of one they do not know of its very name would be told. */
 export const knowsTrack = async (c: Ctx, id: string): Promise<boolean> => !!(await c.one(sql`SELECT 1 FROM tracks t WHERE t.id = ${id} AND ${seesTrack(c)}`))
 
-/** `countsOf`: so many ranked laps for each driver followed. */
-const EACH = 24
+/** `countsOf`: so many laps for followers, of whom the reader follows, are gone through rather than looked for at the tracks. */
+const FEW = 250
 /** Laps, drivers and classes of these tracks (without `ids`: of all) as this reader finds them: what the store keeps count of (migrations/0022_many.sql), without those whom
  *  they do not see, and with the laps that do not rank and are theirs to see. */
 async function countsOf(c: Ctx, ids?: readonly string[]): Promise<Map<string, { laps: number; drivers: number; classes: Set<string> }>> {
   const at = ids && list(ids), some = (x: string) => at && sql`${new Sql(x, [])} IN ${at}`
-  const all = await c.all<{ track_id: string; cls: string; laps: number; drivers: number }>(sql`SELECT b.track_id, b.vehicle_class AS cls, b.laps, b.drivers FROM boards b WHERE ${and(some('b.track_id'), sql`b.laps > 0`)}`)
-  // Laps that do not rank, of whom the reader knows or of those tracks, whichever is less to read: at two dozen full tracks thousands of others' private ones were read to find a few. What a track has of them is not kept, but goes with
-  // what it has of the others; so many of those for each the reader follows, and it is about the same.
-  const few = Math.floor(all.reduce((n, b) => n + (b.cls === '' ? b.laps : 0), 0) / EACH)
-  const known = !ids || !c.me || (few > 0 && (await c.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} LIMIT ${few})`))!.n < few)
-  const [unseen, apart] = await Promise.all([
+  // How many laps for followers those have whom the reader follows, counted no further than it is worth: that few are gone through sooner than all there are at a page of tracks, and at a track or two there are no more than that.
+  const few = !!at && (!c.me || (ids.length > 3 && (await c.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM (SELECT 1 FROM ties f LEFT JOIN laps a INDEXED BY laps_apart_by ON a.author_id = f.to_id AND a.visibility = 'followers' AND a.visibility <> 'public' WHERE f.kind = 'follow' AND f.by_id = ${c.who} LIMIT ${FEW})`))!.n < FEW))
+  // Together: a lap made public between two of them would be in neither.
+  const [all, unseen, apart] = await Promise.all([
+    c.all<{ track_id: string; cls: string; laps: number; drivers: number }>(sql`SELECT b.track_id, b.vehicle_class AS cls, b.laps, b.drivers FROM boards b WHERE ${and(some('b.track_id'), sql`b.laps > 0`)}`),
     c.all<{ track_id: string; cls: string; who: string; n: number }>(sql`SELECT d.track_id, d.vehicle_class AS cls, d.author_id AS who, d.n FROM drove d WHERE ${and(sql`d.author_id IN ${away(c)}`, some('+d.track_id'))}`),
     c.all<{ track_id: string; cls: string; who: string; n: number; ranked: number }>(sql`SELECT p.*, p.who NOT IN ${away(c)} AND EXISTS (SELECT 1 FROM drove d WHERE d.track_id = p.track_id AND d.author_id = p.who) AS ranked
-      FROM (SELECT l.track_id, l.vehicle_class AS cls, COALESCE(l.said_by ->> '$.id', l.author_id) AS who, COUNT(*) AS n FROM ${known ? allApart(c, some('+a.track_id')) : sql`laps l INDEXED BY laps_apart WHERE ${and(some('l.track_id'), apartFor(c))}`} GROUP BY 1, 2, 3) p`),
+      FROM (SELECT l.track_id, l.vehicle_class AS cls, COALESCE(l.said_by ->> '$.id', l.author_id) AS who, COUNT(*) AS n FROM ${at ? apartAt(c, at, few) : allApart(c)} GROUP BY 1, 2, 3) p`),
   ])
   const out = new Map<string, { laps: number; drivers: number; classes: Map<string, number>; met: Set<string> }>()
   const of = (id: string) => { let t = out.get(id); if (!t) out.set(id, (t = { laps: 0, drivers: 0, classes: new Map(), met: new Set() })); return t }
