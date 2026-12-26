@@ -1,6 +1,6 @@
 // The record book the store keeps (SRV-70, migrations/0071_held.sql) against the laps there are: laps come, go, are closed, opened and put into another class by chance and behind the
 // server's back, and whatever the book still says has to be so. Then the answers, for somebody who sees everybody and somebody who does not.
-import { BASE, as, cron, done, ok } from '../client.mjs'
+import { BASE, as, cron, done, ok, sampleDrive } from '../client.mjs'
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, run = Date.now().toString(36).slice(-6), DAY = 864e5
 const db = async (sql) => { const a = await (await fetch(`${at}/${(await (await fetch(at)).json()).result[0].uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${a.errors[0].message}: ${sql}`); return a.result.at(-1).results.rows }
 let seed = 7
@@ -72,7 +72,7 @@ let paced = its.length > 60
 for (const [t, v] of [track, other].flatMap((x) => CLS.map((y) => [x, y]))) { await db(`UPDATE held SET steps = NULL WHERE track_id = '${t}' AND vehicle_class = '${v}'`); const is = facts(await byPace({ scope: 'following' })), odd = its.findIndex((x, i) => !same(x, is[i])); if (odd >= 0 || is.length !== its.length) { paced = false; console.log('    ', t, v, is.length, its.length, odd, JSON.stringify(is.slice(odd, odd + 3)), JSON.stringify(its.slice(odd, odd + 3))) } await cron() }
 ok('by pace among a few: every lap once and in order, whichever board is not worked out', paced)
 // Through the server it is right at once, not with the next sweep.
-const given = (await a.ask('social/feed')).items.find((p) => !p.trace.logger), share = (p, name, key) => p.ask('social/share', { key: `held-${run}-${key}`, track: { name }, lapTimeS: Math.round(given.trace.t.at(-1) * 1000) / 1000, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
+const given = await sampleDrive(), share = (p, name, key) => p.ask('social/share', { key: `held-${run}-${key}`, track: { name }, lapTimeS: Math.round(given.trace.t.at(-1) * 1000) / 1000, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
 const mine = await share(a, `Held ${run}`, 'x'), now_ = async () => (await db(`SELECT steps IS NOT NULL, lap_id, second_by FROM held WHERE track_id = '${mine.track.id}'`))
 const one = await now_(), theirs = await share(people[2], `Held ${run}`, 'y'), two = await now_()
 await a.ask('social/remove', mine.id)

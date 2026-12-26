@@ -1,9 +1,9 @@
 // A film in two sizes (SRV-44): the small one goes with the large one, is seen by the same people, and goes when it goes. What becomes of films nobody looks at: scripts/films.mjs.
-import { as, done, ok } from '../client.mjs'
+import { as, done, ok, sampleDrive } from '../client.mjs'
 import { mp4 } from '../files.mjs'
 
 const run = Date.now().toString(36), nobody = await as(), [amy, bob] = await Promise.all([as(`films_${run}`), as('films_bob')])
-const given = (await nobody.ask('social/feed')).items.find((p) => !p.trace.logger), lapTimeS = given.lapTimeS, durationS = lapTimeS + 0.5
+const given = await sampleDrive(), lapTimeS = given.lapTimeS, durationS = lapTimeS + 0.5
 delete given.trace.openMs
 const lap = await amy.ask('social/share', { track: { name: `Films ${run}` }, lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', video: true })
 const t = given.trace.t.map((v) => v + 0.1), large = () => mp4({ w: 1280, h: 720, s: durationS, also: 'soun' }), little = (o = {}) => mp4({ s: durationS, ...o })

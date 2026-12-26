@@ -204,9 +204,11 @@ ok('nobody in it: gone', (await db(`SELECT 1 FROM days WHERE id = '${id}' UNION 
   // Followers' laps, so that they fill nobody's feed: other parts look for the sample's there at the same time.
   await db(`INSERT INTO ties (kind, by_id, to_id, at) SELECT 'follow', '${a.me.id}', value, 1 FROM json_each('${JSON.stringify(people)}')`)
   await db(`INSERT INTO lap_data (lap_id, trace) SELECT id, (SELECT trace FROM lap_data LIMIT 1) FROM laps WHERE track_id = '${many}' AND id LIKE 'day-${run}-m%'`)
-  const t = performance.now(), p = await a.ask(`${Q}day`, day), ms = performance.now() - t
+  // Its own time: every other part asks the one server at once, and the slowest of these is how long that queue was (SRV-77). Alone it is 30 ms.
+  let p, ms = Infinity
+  for (let i = 0; i < 8; i++) { const t = performance.now(); p = await a.ask(`${Q}day`, day); ms = Math.min(ms, performance.now() - t) }
   same('fifty people, 491 laps', [p.drivers, p.laps, p.bests.length], [50, 491, 50])
-  ok(`answered in ${ms.toFixed(0)} ms, ${(JSON.stringify(p).length / 1024).toFixed(0)} KB`, ms < 3000)
+  ok(`answered in ${ms.toFixed(0)} ms, ${(JSON.stringify(p).length / 1024).toFixed(0)} KB`, ms < 1000)
   const { key: k2 } = await a.ask(`${Q}dayLink`, day)
   ok('there is no place for one more', await e.fails('invalid', `${Q}joinDay`, day, true, k2))
   await db(`DELETE FROM lap_data WHERE lap_id LIKE 'day-${run}-m%'`); await db(`DELETE FROM laps WHERE id LIKE 'day-${run}-m%'`); await db(`DELETE FROM users WHERE id LIKE 'u-day${run}%'`)

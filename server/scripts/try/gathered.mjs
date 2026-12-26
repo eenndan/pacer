@@ -1,8 +1,8 @@
 // What a page asks at once (SRV-17, web/online/gather.ts) answers as its questions one by one, and nothing more.
-import { as, done, ok } from '../client.mjs'
+import { as, done, ok, sampleDrive, sampleLap } from '../client.mjs'
 
 const run = Date.now().toString(36), [amy, bob, nobody] = await Promise.all([as(`gather_${run}`), as(`gathe2_${run}`), as()])
-const [given, other] = (await nobody.ask('social/feed')).items, same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const [given, other] = await Promise.all([sampleDrive(), sampleLap(47)]), same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const draft = (n, more = {}) => ({ key: `gather-${n}-${run}`, track: { name: `Gathered ${n} ${run}` }, lapTimeS: Math.round(given.trace.t.at(-1) * 1000) / 1000, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
 const open = await amy.ask('social/share', draft(1)), shut = await amy.ask('social/share', draft(2, { visibility: 'private' })), ids = [given.id, other.id, open.id, shut.id, 'nothing']
 const mine = await amy.ask('more/circle/telemetries', ids), theirs = await bob.ask('more/circle/telemetries', ids)

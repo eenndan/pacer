@@ -14,8 +14,9 @@ import { comparedHere } from './compared'
 import { idIn, only } from './typed'
 
 const DAY_MS = 864e5, FIRST = Date.UTC(2026, 10, 30), DAYS = 7
-/** The laps it is chosen among, how many pairs of them are looked at, and when a day without a pair is looked at again. */
-const POOL = 600, LOOKS = 10, AGAIN_MS = 36e5
+/** The laps it is chosen among, how many pairs of them are looked at, and when a day without a pair is looked at again. Of the sample's pairs one in three makes a puzzle: with ten
+ *  looks two days in sixty had none (SRV-77). It is looked for once a day, and three looks are enough on most. */
+const POOL = 600, LOOKS = 40, AGAIN_MS = 36e5
 const today = (now: number): number => Math.floor((now - FIRST) / DAY_MS), dayFrom = (day: number): number => FIRST + day * DAY_MS
 type Data = Pick<Puzzle, 'a' | 'b' | 'corners'> & { answer: Omit<NonNullable<Puzzle['answer']>, 'laps'> }
 interface Row { day: number; a_id: string; b_id: string; data: string }

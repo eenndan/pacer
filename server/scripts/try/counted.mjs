@@ -1,5 +1,5 @@
 // What the store counts by one more and one less (SRV-70), against what is there: under twenty people at once, twice each where a page may send twice, and after an account is closed.
-import { BASE, as, done, ok } from '../client.mjs'
+import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, run = Date.now().toString(36).slice(-6)
 const db = async (sql) => { const a = await (await fetch(`${at}/${(await (await fetch(at)).json()).result[0].uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${a.errors[0].message}: ${sql}`); return a.result[0].results.rows }
 const THERE = 'x.gone_at IS NULL AND x.hidden_at IS NULL AND (x.reply_to IS NULL OR EXISTS (SELECT 1 FROM comments o WHERE o.id = x.reply_to AND o.gone_at IS NULL AND o.hidden_at IS NULL))'
@@ -15,7 +15,7 @@ const wrong = async () => (await Promise.all([
 const right = async (what) => { const w = await wrong(); ok(what, !w.length); for (const r of w.slice(0, 5)) console.log('    ', r.join(' ')) }
 
 const people = await Promise.all(Array.from({ length: 20 }, (_, i) => as(`counted_${run}${i}`))), [host, guest] = people, handle = `counted_${run}0`
-const given = (await host.ask('social/feed')).items.find((p) => !p.trace.logger)
+const given = await sampleDrive()
 const lap = await host.ask('social/share', { key: `counted-${run}`, track: { name: `Counted ${run}` }, lapTimeS: Math.round(given.trace.t.at(-1) * 1000) / 1000, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
 const club = await host.ask('social/makeClub', { name: `Counted ${run}` }), twice = (f) => Promise.all(people.slice(1).flatMap((p) => [f(p), f(p)]))
 await twice((p) => p.raw('social/like', lap.id, true)); await twice((p) => p.raw('social/save', lap.id, true)); await twice((p) => p.raw('social/follow', handle, true)); await twice((p) => p.raw('social/joinClub', club.id, true))
