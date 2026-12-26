@@ -1,0 +1,64 @@
+# Six people who had never seen Pacer (SRV-101, first round)
+
+On a local server of `web/main` at 2a0da59, with made-up recordings, drivers and messages only. Six agents each played one person, saw pictures of the page and
+nothing of the code, and pressed for real in Chrome. None knew of the others. Each had five tasks. A **halt** is every moment they stopped: not found, wrong press, an unknown
+word, read twice, unsure whether it worked. "Who" below: **T** a 15-year-old, **F** a father who films, **O** a club's organiser, **C** a coach, **L** somebody with a link and no account, **G** a German with long words.
+
+| | window | done | half | failed | presses | halts |
+|---|---|---|---|---|---|---|
+| T | phone | 5 | | | 51 | 19 |
+| F | phone | 3 | 2 | | 53 | 21 |
+| O | wide | 2 | 2 | 1 | 83 | 28 |
+| C | wide | 5 | | | 94 | 30 |
+| L | phone | 5 | | | 30 | 16 |
+| G | phone, wide | 4 | 1 | | 100 | 30 |
+| **all** | | **24** | **5** | **1** | **411** | **144** |
+
+The machine was no brake: of 468 answers 7 took over a second, and those are pages with a film playing, which the tool waits for.
+
+## The list, worst first
+Order: how many met it times what it cost them. "Whose": the stream whose files it lies in (docs/WEB-STREAMS.md on `cto/orchestrator-7d1ruw`); "-" is shared.
+
+| # | What | Who | Cost | Picture | To repeat | Whose |
+|---|---|---|---|---|---|---|
+| 1 | The film is in, and nothing says Post. "Send my lap to a friend", "Where the time is", "Open analysis", "…"; behind "…" a Share that opens the analysis, and there a second share button | T F | 2 to 4 presses, 10 s each, "nearly closed it" | [film](img/film.webp) [analysis](img/cockpit.webp) | Me, Add your video, choose a file | 100 |
+| 2 | A lap does not get into a collection. Save does not offer one, holding it takes the save away, "Find laps" forgets the collection, a new one starts empty, and "Add to a collection" is under Send | C G | some 30 and 12 presses | [saved](img/saved.webp) | save a lap, See all, New collection | 101 |
+| 3 | A club cannot be told anything. No message to it, no notice where one looks, no hour on a day | O | given up after 18 presses | [club](img/club.webp) | Me, the club | 97 |
+| 4 | No picture of another's public lap, so none of the club's quickest | O | failed after 15 presses | | another's lap, Send | 101 |
+| 5 | Post is pressed, and a list of tracks comes instead, with no word why | T F | 3 presses and a name each, "it doesn't post" | [track](img/track.webp) | post a first lap at an unknown track | 101 |
+| 6 | Send: a hole under "Drivers" where nobody is known, and Copy link last, below duel and review | F O L | a scroll, 8 s, two pressed another first | [send](img/send.webp) | a new account or none, a lap, Send | - |
+| 7 | "Your friends aren't here yet", said to the head of a club of 30 and to somebody in a chat with a friend; a club's name finds nobody | O G | 4 presses, names typed from memory | [nobody](img/nobody.webp) | Messages, the pencil | 101 |
+| 8 | A field takes no more letters and says nothing: name, bio, caption, collection, story. Two went out ending in half a word | G | 3 presses three times; two public | [cut](img/cut.webp) | type 300 letters into a caption | 101 |
+| 9 | A group has no name, and nobody can be added | O G | both gave it up, 2 and 3 presses | [group](img/group.webp) | start a group, press its title | 101, server |
+| 10 | A comment is written, and corrected, in a slit of one line | C G L | sent unread | [edit](img/edit.webp) | a long comment; "…", Edit | 101 |
+| 11 | A collection that is sent looks like two laps compared, another two in the chat, without its name | C | "what am I sending?", 1 press to check | [sent](img/collection-sent.webp) | a collection, Send | - |
+| 12 | A press on a face sends at once, without words, and nothing takes it back | C | sent twice, 4 presses | [face](img/face.webp) | Send, press a face | - |
+| 13 | "Add to story" publishes at once, and another's lap stands there as "You", without its driver | O | published, looked at, deleted | [story](img/story.webp) | another's lap, Send, Add to story | 101 |
+| 14 | Who drove cannot be said: "Who is driving?" for one's own name, the lap and its record are the father's | F L | 20 s, gave up naming the son | [driving](img/driving.webp) | join; post a film of somebody else | 98, 101 |
+| 15 | "Choose a second lap to compare" beside one that is chosen, even where there is no other | T G | read twice | [second](img/second.webp) | chat, attach; a story, choose a lap | 101 |
+| 16 | "Reply at this place" under one's own message, and where no place is meant | T O C | read twice | [place](img/at-place.webp) | send a lap in a chat | 101 |
+| 17 | "1 month" beside a cup, on an account of some minutes | T F L G | 3 s each, never understood | [month](img/month.webp) | post a first lap, Me | 97 |
+| 18 | "You follow … now, Undo" lies on the face, then on the words of the chat | T L | 2 s | [toast](img/toast.webp) | Follow, Message | 96 |
+| 19 | Edit profile: Save is below every track there is, and at the top only an X | T | a long scroll, "X loses it" | [profile](img/profile.webp) | Edit profile, change the bio | 101 |
+| 20 | "Edit, audience, delete" opens the lap's page, and there "…" has to be found again | F | 1 press, 5 s | | "…" on one's own card in Home | 96 |
+| 21 | A search for a driver leaves those not meant above the one that is | C | nearly "not there" | [search](img/search.webp) | Ask for a review, Drivers, type a name | 101 |
+| 22 | An address in a message is not a link | O | 1 dead press | [link](img/plain-link.webp) | write one in a chat | 101 |
+| 23 | An answer to a comment is put where it is not seen | G | closed and opened again | [answer](img/reply.webp) | answer the first of three long comments | 101 |
+| 24 | Taken out of Saved, the note still says "Saved, See all" | G | looked twice | | Save twice | 101 |
+| 25 | Saved begins with an empty "Collections" that fills a phone; the lap is below | F | a scroll, 4 s | | save the first lap, Me, Saved | 101 |
+| 26 | A black band between the head and the tabs of Home, signed out | T F L G | "not loaded" | [band](img/band.webp) | open `/` signed out on a phone | 96 |
+| 27 | "PB +0.670" on somebody's only lap | O C | read twice, not believed | [pb](img/pb.webp) | a lap of a driver who has one | 96 |
+| 28 | "8 more, level", "Level by GPS", "Together, no one part by itself", "2=" | O C L | read twice, not understood | [words](img/words.webp) | any comparison, to its end | 95, 97 |
+| 29 | One track lies another way on a profile, a lap, a tile, a collection | O C L | corners not recognised | | Quillmere on a profile and on its lap | 96 |
+| 30 | "Pacer guessed the start line", twice, and nothing to be seen of what to do | T F | read twice, passed by | [film](img/film.webp) | as 1 | 100 |
+| 31 | A review: "why do I lose in turn 2" is asked, and the page has nothing of what is lost there | C | the advice was a guess | [review](img/review.webp) | answer a request without a second lap | 101 |
+| 32 | A page sent by a friend does not say what Pacer is, nor that it is karts | L | guessing for the whole of the first task | | a lap's address, signed out | 96 |
+
+## Met, and not on the list
+- "It opens on this computer only" beside a copied link (F O L): true of a trial server, and said by it alone.
+- No answer in the organiser's group: the made-up drivers in it had nobody to answer for them.
+- English on a German phone (G): there is one language, which is no fault of a page.
+- The words of an analysis ("Debrief", "vs ideal", "C1") met by T and F only because of number 1.
+
+## Words not understood
+Handle, PB, S1, C1, Level, Gain, Telemetry day, Corner of the week, Debrief, vs ideal, Late braker, Clean, How it went, Count it on, Make it a day, Setup not said, Vertical clip, 1 month.
