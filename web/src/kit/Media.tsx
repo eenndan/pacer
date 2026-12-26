@@ -122,7 +122,10 @@ export function Media(props: MediaProps) {
     if ((e.target as HTMLElement).closest('button:not(.k-media-hit), a')) return
     const { onLike } = now.current, l = last.current
     if (!onLike || !e.detail) return tap()   // a key's press has no second one
-    if (l.two) {
+    // Two that waited for a page that was busy: down, up, down, up, and only then the first click (SRV-77).
+    if (l.two || l.timer) {
+      clearTimeout(l.timer)
+      l.timer = 0
       l.two = false
       onLike()
       return burst(box.current!, e.clientX, e.clientY)
