@@ -19,7 +19,7 @@
     --rank-record:#c07bff; --rank-pb:#2ee27d; --rank-off:#ffd60a; --on-record:#1a0a2e; --on-pb:#04200f; --on-off:#201a00;
     --gain:#2ee27d; --loss:#ff5c5c; --me:#ff7a1a; --rival:#35c8ff; --third:#f5f5f7; --fourth:#ff8ad8;
     --like:#ff2e63; --link:#6cb8ff; --err:#ff8f85; --err-bg:#331614; --sel:#2e1a12; --field:#747c8a;
-    --glass:#0b0b0dcc; --scrim:#0b0b0dcc; --e1:0 1px 2px #0006; --e2:0 8px 24px #0008; --e3:0 24px 64px #000b;
+    --glass:#0b0b0dcc; --e1:0 1px 2px #0006; --e2:0 8px 24px #0008; --e3:0 24px 64px #000b;
     --acc:var(--flame-t); --on-acc:#1a0800; }
   [data-theme=light] { color-scheme:light;
     --bg:#fff; --sf1:#f6f6f8; --sf2:#ececf0; --sf3:#e0e0e6; --hair:#0000001a; --hair-2:#0003;
@@ -32,7 +32,7 @@
   [data-cues=cb], [data-cues=cb] [data-theme] { --gain:#4c9bff; --loss:#f0902b; --rank-pb:#4c9bff; }
   [data-cues=cb][data-theme=light], [data-cues=cb] [data-theme=light] { --gain:#0a5fc2; --loss:#a35200; --rank-pb:#0a5fc2; }
   /* The names of before, for the pages not yet made anew */
-  :root, [data-theme] { --panel:var(--sf1); --raise:var(--sf2); --line:var(--hair); --line-2:var(--hair-2); --dim:var(--fg-2); --marker:var(--flame); --faster:var(--gain); --slower:var(--loss); }
+  :root, [data-theme] { --panel:var(--sf1); --raise:var(--sf2); --line:var(--hair); --line-2:var(--hair-2); --dim:var(--fg-2); --faster:var(--gain); --slower:var(--loss); }
   :root {
     --g-heat:linear-gradient(100deg,#ffb21e,#ff5a1f 62%,#f0341a); --g-ring:conic-gradient(from 210deg,#ffb21e,#ff5a1f,#f0341a,#ff5a1f,#ffb21e);
     --g-scrim:linear-gradient(to top,#000c 0,#0009 35%,#0000 100%);
@@ -42,7 +42,7 @@
     --blur:saturate(1.6) blur(20px);
     --d-1:90ms; --d-2:180ms; --d-3:280ms; --d-4:420ms;
     --out:cubic-bezier(.2,.8,.2,1); --in:cubic-bezier(.4,0,1,1); --spring:cubic-bezier(.3,1.5,.5,1); --glide:cubic-bezier(.2,.9,.2,1);
-    --t-xs:12px; --t-s:13px; --t-m:15px; --t-l:18px; --t-xl:28px;
+    --t-xs:12px; --t-s:13px; --t-m:15px; --t-l:18px;
     /* No font by the name of its file: "SF Pro Text", where somebody installed it, held the first words back by some 50 ms, 200 on a slow machine (WEB-267). */
     --font: ui-sans-serif, "Segoe UI Variable", "Segoe UI", system-ui, Roboto, sans-serif;
     /* What a box of one line grows by when the browser's default text is larger than 16 px (scripts/text-plugin.mjs): min-height: calc(32px + var(--up)). */
