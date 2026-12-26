@@ -3,9 +3,9 @@ import { CONDITIONS, SocialError, VEHICLE_CLASSES, type LeaderboardEntry, type L
 import { plainText } from '../../../web/src/social/outside'
 import { matches, plain } from '../../../web/src/social/maths'
 import { NEAR, OFFERED } from '../../../web/src/social/standing'
-import { type Lap, lined, rowsBy } from '../../../web/src/boards/lined'
+import { type Lap, NONE, lined, rowsBy } from '../../../web/src/boards/lined'
 import type { BoardNear, BoardPage } from '../../../web/src/boards/rows'
-import { between, besides } from '../between'
+import { between, besides, settled } from '../between'
 import { clocksOf } from '../clocks'
 import { cursorIn, cursorOf, lost, mayNot, need, no, type Ctx } from '../ctx'
 import { keptIn, laps, lapsBy, peopleOf, refs, trackOf } from '../dress'
@@ -271,5 +271,24 @@ export const more = {
   },
 } satisfies Record<string, Table>
 
+/** So many boards are looked at each time, and so many pairs worked out: a second or so of a quarter of an hour. */
+const DUE = 40, DUE_PAIRS = 600
+/** Of so many drivers a board has no more than 60 pairs: its first look has the time for all. */
+const SOON = 30
+/** What the first look at a leaderboard would have to work out, some 2 ms a pair and only 60 of them: done before anybody looks (migrations/0078_lines_due.sql). As a stranger has the board. */
+export async function linesDue(c: Ctx): Promise<void> {
+  const long = sql`(SELECT drivers FROM boards b WHERE b.track_id = lines_due.track_id AND b.vehicle_class = lines_due.vehicle_class)`
+  await c.run(sql`DELETE FROM lines_due WHERE COALESCE(${long}, 0) <= ${SOON}`)
+  let left = DUE_PAIRS
+  for (const b of await c.all<{ track_id: string; vehicle_class: string; n: number }>(sql`SELECT * FROM lines_due ORDER BY ${long} DESC LIMIT ${DUE}`)) {
+    if (left <= 0) return
+    const { rows } = await placesOf(c, b.track_id, b.vehicle_class ? { vehicleClass: b.vehicle_class } : {}, BOARD)
+    let open = 0
+    await lined((by) => { rowsBy(rows.map((r) => ({ post: timed(r) })), by); return null }, async (two) => { const is = await settled(c, two, left); left -= is.made; open = is.open; return NONE })
+    // Not if a lap came meanwhile: the next time has it.
+    if (!open) await c.run(sql`DELETE FROM lines_due WHERE track_id = ${b.track_id} AND vehicle_class = ${b.vehicle_class} AND n = ${b.n}`)
+  }
+}
+
 /** What falls due with time (cron.ts). */
-export const due: ((c: Ctx) => Promise<unknown>)[] = [heldDue]
+export const due: ((c: Ctx) => Promise<unknown>)[] = [heldDue, linesDue]
