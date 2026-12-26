@@ -7,6 +7,7 @@ import type { CompareAnswer } from '../compare/types'
 import { api } from '../social/api'
 import { FPS } from '../social/clipSync'
 import type { LapPost, LapTelemetry } from '../social/contracts'
+import { outlineOf } from '../community/reader'
 import { comparedOf, type CornerRow } from '../social/learn'
 import { warped } from '../social/maths'
 import { lineOf } from '../social/ui'
@@ -17,8 +18,8 @@ const sideOf = (p: LapPost, x: { lap: LapTelemetry; warp: number[] }): PlayerSid
   return { name: nameOf(p), t: x.lap.t, speed: x.lap.speed, clip: v ? { id: p.id, name: p.author.name, url: v.url, poster: p.media!.posterUrl ?? undefined, width: v.width, height: v.height, fps: v.fps ?? FPS, t: warped(v.t, x.warp) } : null }
 }
 async function load(id: string, vsId: string | null): Promise<Laps> {
-  const [lap, vs, la, lb] = await Promise.all([api.post(id), vsId ? api.post(vsId) : null, api.telemetry(id), vsId ? api.telemetry(vsId) : null]), track = (await api.tracks()).find((t) => t.id === lap.track.id)
-  const answer = await askCompare({ laps: lb ? [la, lb] : [la], ref: 0, outline: track?.outline ?? [] })
+  const [lap, vs, la, lb] = await Promise.all([api.post(id), vsId ? api.post(vsId) : null, api.telemetry(id), vsId ? api.telemetry(vsId) : null]), outline = await outlineOf(lap.track.id)
+  const answer = await askCompare({ laps: lb ? [la, lb] : [la], ref: 0, outline })
   return { lap, vs, answer, a: sideOf(lap, answer.laps[0]!), b: vs ? sideOf(vs, answer.laps[1]!) : null, rows: comparedOf(answer, vs ? 1 : 0).compared.rows, lengthM: lap.trace.lengthM,
     marks: answer.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })) }
 }

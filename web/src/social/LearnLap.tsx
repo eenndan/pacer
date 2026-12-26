@@ -15,6 +15,7 @@ import { Icon } from '../kit/Icon'
 import { Sheet, SheetRow } from '../kit/Sheet'
 import { reducedMotion } from '../kit/theme'
 import { ago } from '../kit/time'
+import { gistAt } from '../community/api/places'
 import { api } from './api'
 import { askCorners } from './askCorners'
 import { FPS, type Clip, type Stretch } from './clipSync'
@@ -213,7 +214,7 @@ function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: C
 
 export default function Learn(props: { id: string; vs: string | null; q: string }) {
   const page = useAsync(async () => {
-    const [refs, said, lesson] = await Promise.all([loadRefs(props.id), api.comments(props.id).catch(() => [] as Comment[]), api.lesson(props.id)])
+    const [refs, said, lesson] = await Promise.all([loadRefs(props.id), gistAt(props.id).then((g) => g.items, () => [] as Comment[]), api.lesson(props.id)])
     // With no lap of the reader's to hold it to, somebody's (WEB-178).
     const beside = refs.isMine || mineOf(refs, null) ? null : await bestBeside(refs).catch(() => null)
     return { refs, beside, lesson, notes: said.filter((c) => c.atM !== undefined && c.author.id === refs.post.author.id).sort((a, b) => a.atM! - b.atM!) }

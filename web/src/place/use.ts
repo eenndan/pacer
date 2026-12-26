@@ -1,7 +1,7 @@
 // What is said and dropped along a lap, live (WEB-219). Every part of a page asks here, so that a comment written in the sheet is on the player at once.
 import { slotLevel } from '../compare/level'
 import { useEffect, useState } from 'preact/hooks'
-import { PLACES, commentsAt, placeReactions } from '../community/api/places'
+import { PLACES, gistAt, placeReactions } from '../community/api/places'
 import type { PlaceReaction } from '../community/types'
 import { type Live, useLive } from '../community/use'
 import { api } from '../social/api'
@@ -12,7 +12,8 @@ import { atFraction } from '../social/maths'
 import { LEVEL_S } from '../compare/types'
 import { askCompare } from '../compare/ask'
 
-export const useThread = (postId: string): Live<Comment[]> => useLive(() => commentsAt(postId), [postId], PLACES)
+/** Of very many those the lap shows (`gistAt`). */
+export const useThread = (postId: string): Live<Comment[]> => useLive(async () => (await gistAt(postId)).items, [postId], PLACES)
 export const useReactions = (postId: string): Live<PlaceReaction[]> => useLive(() => placeReactions(postId), [postId], PLACES)
 
 const NONE: Corner[] = []

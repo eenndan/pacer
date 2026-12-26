@@ -3,6 +3,7 @@
 import { isSample } from '../world/poster'
 import { store as app, type AppState } from '../app/store'
 import type { Lap, Session } from '../contracts'
+import { boardNear } from '../boards/places'
 import { api } from '../social/api'
 import { clipTimes } from '../social/clipTimes'
 import type { LapMedia, LapPost, LapTelemetry, LapTrace, Track, User } from '../social/contracts'
@@ -163,7 +164,7 @@ export async function besides(x: Slot): Promise<[Slot, Slot] | [Slot]> {
     if (before && fits(fromPost(before.lap), x) === null) return [fromPost(before.lap), x]
   }
   const friends = async (): Promise<Slot[]> => bestOfEach(await friendLaps(id)).filter((p) => p.id !== post.id && p.author.id !== post.author.id).map(fromPost)
-  const [mine, board, all] = await Promise.all([api.myLaps(id).catch(() => []), api.leaderboard(id, { vehicleClass: post.vehicleClass }).catch(() => []), api.leaderboard(id).catch(() => [])])
+  const [mine, board, all] = await Promise.all([api.myLaps(id).catch(() => []), boardNear(id, { vehicleClass: post.vehicleClass }, { first: 10, timeS: post.lapTimeS }).then((b) => b.rows, () => []), boardNear(id, {}, { first: 2 }).then((b) => b.rows, () => [])])
   if (!post.mine) {
     const own = mine.filter((p) => p.id !== post.id), best = own.find((p) => p.vehicleClass === post.vehicleClass) ?? own[0]
     if (best) return [x, fromPost(best)]
@@ -241,7 +242,7 @@ export function idIn(text: string): string | null {
 export async function othersBeside(mine: Slot): Promise<{ post: LapPost; byS: number }[]> {
   const { post } = mine, { id } = post.track, by = (l: LapPost): number => { const d = post.lapTimeS - l.lapTimeS; return d > 0 && isLevel(d, lapLevel(l, post)) ? 0 : d }
   if (!id) return []
-  const [board, friends] = await Promise.all([api.leaderboard(id).catch(() => []), friendLaps(id).catch(() => [])]), rank = (p: LapPost): number => (friends.some((f) => f.id === p.id) ? 0 : 2) + (p.vehicleClass === post.vehicleClass ? 0 : 1)
+  const [board, friends] = await Promise.all([boardNear(id, {}, { first: 10, timeS: post.lapTimeS }).then((b) => b.rows, () => []), friendLaps(id).catch(() => [])]), rank = (p: LapPost): number => (friends.some((f) => f.id === p.id) ? 0 : 2) + (p.vehicleClass === post.vehicleClass ? 0 : 1)
   return [...friends, ...board.map((e) => e.post)].filter((p) => !p.mine && fits(mine, fromPost(p)) === null).map((p) => ({ post: p, byS: by(p) }))
     .sort((a, b) => Number(b.byS > 0) - Number(a.byS > 0) || rank(a.post) - rank(b.post) || Math.abs(post.lapTimeS - a.post.lapTimeS) - Math.abs(post.lapTimeS - b.post.lapTimeS))
 }

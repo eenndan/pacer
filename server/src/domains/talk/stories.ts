@@ -1,5 +1,5 @@
 // Stories and highlights (community.md §4.8): a day, unless a highlight of their author holds them. Whether one is over is judged when it is read.
-import { STORY_MS, type Attach, type Attached, type Highlight, type Reacted, type Story, type StoryBody, type StoryRing } from '../../../../web/src/community/types'
+import { STORY_MS, ringOf, type Ring, type Attach, type Attached, type Highlight, type Reacted, type Story, type StoryBody, type StoryRing } from '../../../../web/src/community/types'
 import { lost, mayNot, need, newId, no, type Ctx } from '../../ctx'
 import { peopleOf, personAt } from '../../dress'
 import { limit } from '../../limit'
@@ -67,6 +67,7 @@ const saw = (c: Ctx, id: string, vote: 0 | 1 | null): Sql[] => [
 
 export const stories = {
   /** The reader's own first, then those with something unseen, then the last posted; in a ring the oldest is first. There is room for so many: of those they follow before others. */
+  rings: async (c): Promise<Ring[]> => (await stories.stories(c)).map(ringOf),
   stories: async (c): Promise<StoryRing[]> => {
     // Of those they follow by who they are; of the others the newest, a stretch at a time and only while there is room.
     const on = sql`s.until > ${c.now} AND ${there(c)} AND ${unmuted(c, sql`s.by_id`)}`, who = c.me ? await c.all<{ by_id: string }>(sql`SELECT s.by_id FROM (SELECT ${c.who} AS id UNION ALL SELECT to_id FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id <> ${c.who}) p CROSS JOIN stories s ON s.by_id = p.id

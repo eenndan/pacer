@@ -8,7 +8,7 @@ import { api } from '../../social/api'
 import { SocialError, type LapPost, type LapTelemetry } from '../../social/contracts'
 import { ranked, refOf } from '../../social/maths'
 import { rng } from '../../social/synthetic'
-import { reader, visible, type Reader } from '../reader'
+import { outlineOf, reader, visible, type Reader } from '../reader'
 import { collection } from '../store'
 import type { Puzzle, PuzzleGuess } from '../types'
 
@@ -22,8 +22,8 @@ const guesses = collection<Guessed>('guesses')
 
 interface Pair { day: number; a: LapPost; b: LapPost; la: LapTelemetry; lb: LapTelemetry; w: CompareAnswer; quicker: 'a' | 'b'; totalMs: number; corner: number; ms: number; gains: { n: number; ms: number; level: number }[] }
 
-async function look(day: number, a: LapPost, b: LapPost, r: Reader): Promise<Pair | null> {
-  const [la, lb] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id)]), w = await askCompare({ laps: [la, lb], ref: 0, outline: r.track(a.track.id)!.outline })
+async function look(day: number, a: LapPost, b: LapPost): Promise<Pair | null> {
+  const [la, lb, outline] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), outlineOf(a.track.id)]), w = await askCompare({ laps: [la, lb], ref: 0, outline })
   // Of the quicker lap, against the other.
   const lead = Math.round((lb.t.at(-1)! - la.t.at(-1)!) * 1000), aWins = lead > 0, totalMs = Math.abs(lead)
   const gains = w.corners.map((c) => { const [ma, mb] = w.parts[c.part]!.ms as [number, number]; return { n: c.n, ms: aWins ? mb - ma : ma - mb, level: partLevel(w.parts[c.part]!) } }), [top, next] = [...gains].sort((p, q) => q.ms - p.ms)
@@ -41,21 +41,21 @@ async function pairOf(day: number, r: Reader, mine: Guessed | undefined): Promis
   const key = own ? `${day} ${own.a} ${own.b}` : `${day} ${may.map((p) => p.id).join(' ')} ${[...had].join('|')}`
   let p = found.get(key)
   if (!p) {
-    p = own ? look(day, r.lap(own.a)!, r.lap(own.b)!, r).then((x) => x ?? pick(day, may, had, r)) : pick(day, may, had, r)
+    p = own ? look(day, r.lap(own.a)!, r.lap(own.b)!).then((x) => x ?? pick(day, may, had)) : pick(day, may, had)
     found.set(key, p)
     p.catch(() => found.delete(key))
   }
   return p
 }
 const there = (r: Reader, g: Guessed): boolean => [g.a, g.b].every((id) => { const p = r.lap(id); return !!p && visible(r, { by: p.author.id, laps: [id] }, 'page') })
-async function pick(day: number, may: LapPost[], had: ReadonlySet<string>, r: Reader): Promise<Pair> {
+async function pick(day: number, may: LapPost[], had: ReadonlySet<string>): Promise<Pair> {
   const like = (a: LapPost, b: LapPost) => a.track.id === b.track.id && a.vehicleClass === b.vehicleClass && a.conditions === b.conditions && a.author.id !== b.author.id
   // Near each other: with seconds between them there is nothing to look for.
   const pairsOf = (pool: LapPost[]) => pool.flatMap((a, i) => pool.slice(i + 1).filter((b) => like(a, b) && Math.abs(a.lapTimeS - b.lapTimeS) < 0.04 * a.lapTimeS && !had.has(two(a.id, b.id))).map((b) => [a, b] as const))
   // A lap shared in the course of the day does not change its puzzle.
   const before = pairsOf(may.filter((p) => p.createdAt < dayFrom(day))), pairs = before.length ? before : pairsOf(may), dice = rng(330 + day)
   for (let left = pairs.map((x) => ({ x, k: dice() })).sort((p, q) => p.k - q.k); left.length; left = left.slice(1)) {
-    const [a, b] = left[0]!.x, p = dice() < 0.5 ? await look(day, a, b, r) : await look(day, b, a, r)
+    const [a, b] = left[0]!.x, p = dice() < 0.5 ? await look(day, a, b) : await look(day, b, a)
     if (p) return p
   }
   throw new SocialError('not-found', 'No two laps make a puzzle today.')

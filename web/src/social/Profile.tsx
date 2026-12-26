@@ -3,7 +3,7 @@
 import { lapLevel } from '../compare/level'
 import { useState } from 'preact/hooks'
 import { useLive } from '../community/use'
-import { stories, STORIES } from '../community/api/stories'
+import { rings as allRings, STORIES } from '../community/api/stories'
 import { reader } from '../community/reader'
 import { collections, COLLECTIONS } from '../community/api/collections'
 import { startThread } from '../community/api/messages'
@@ -139,7 +139,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
   const { handle, tab } = props, own = !!props.onMe
   const p = useAsync(() => driver(handle), [handle]), laps = useAsync(() => lapsOf(handle), [handle])
   const apart = useAsync(async () => { const me = own ? null : await api.me(); const r = await reader(); return { sample: !import.meta.env.VITE_ONLINE && r.sample(r.byHandle(handle)?.id ?? r.id), of: me && me.handle !== handle ? nearest((await api.versus(me.handle, handle)).tracks) : null } }, [handle])
-  const rings = useLive(async () => (await stories()).find((s) => s.author.handle === handle) ?? null, [handle], STORIES)
+  const rings = useLive(async () => (await allRings()).find((s) => s.author.handle === handle) ?? null, [handle], STORIES)
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
   if (!p.data) return <div class="pf" aria-busy="true" aria-label="Loading the profile"><Skeleton class="pf-cover" /><Waiting /></div>
   const { user, isMe, stats, followers, homeTrack, muted, blocked } = p.data, all = laps.data ?? [], best = finest(all), cover = finest(all.filter((l) => l.media?.state === 'ready')) ?? best

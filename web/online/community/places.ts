@@ -7,6 +7,8 @@ const q = <K extends keyof typeof own>(name: K) => ((...args: unknown[]) => ask(
 export const placeReactions = q('placeReactions')
 export const reactAt = q('reactAt')
 export const commentsAt = q('commentsAt')
+export const threadAt = q('threadAt')
+export const gistAt = q('gistAt')
 export const commentAt = q('commentAt')
 export const reactToComment = q('reactToComment')
 export const markAnswered = q('markAnswered')

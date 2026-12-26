@@ -74,6 +74,9 @@ export const WORDS = [
   ['compare/CompareStart.tsx', 'const board = await api.leaderboard(t.track.id', 'const board = await topTwo(t.track.id'],
   ['social/Aside.tsx', "import { Pitch } from './Pitch'", "import { Pitch } from './Pitch'\nimport { front, pinned } from '../../online/gather'"],
   ['social/Aside.tsx', 'api.rivals()', 'pinned()'],
+  ['social/Goals.tsx', "import { api } from './api'", "import { api } from './api'\nimport { rivalsBare } from '../../online/gather'"],
+  ['social/Goals.tsx', 'rivals = useAsync(() => api.rivals(), [])', 'rivals = useAsync(() => rivalsBare(), [])'],
+  ['social/Goals.tsx', 'standing(() => api.rivals())', 'standing(() => rivalsBare())'],
   ['social/Aside.tsx', 'api.records()', 'front()'],
   // ---- the small film where the picture is small or the line is slow (fit.ts, SRV-44)
   ['watch/Lap.tsx', "import { useFilm } from '../video/reels'", "import { useFilm } from '../video/reels'\nimport { fit } from '../../online/fit'"],
@@ -206,7 +209,7 @@ export const WORDS = [
   ['social/ui.tsx', "import { fractionOf,", "import { useBack } from '../../online/offline'\nimport { fractionOf,"],
   ['kit/controls.tsx', '  const { action: a } = props\n', "  const { action: a } = props\n  useBack(a?.label === 'Try again' && a.onClick ? () => a.onClick!(new MouseEvent('click')) : undefined)\n"],
   ['kit/controls.tsx', "import { Icon", "import { useBack } from '../../online/offline'\nimport { Icon"],
-  ['stories/StoryRow.tsx', '{ data } = useLive(stories, [], STORIES)', '{ data, error, retry } = useLive(stories, [], STORIES)'],
+  ['stories/StoryRow.tsx', '{ data } = useLive(rings, [], STORIES)', '{ data, error, retry } = useLive(rings, [], STORIES)'],
   ['stories/StoryRow.tsx', '  useEffect(() => { void reader()', '  useBack(error ? retry : undefined)\n  useEffect(() => { void reader()'],
   ['stories/StoryRow.tsx', 'aria-busy={!data}', 'aria-busy={!data && !error}'],
   ['stories/StoryRow.tsx', '<i class="k-skel" />', "<i class={error ? 'k-skel off-still' : 'k-skel'} />"],

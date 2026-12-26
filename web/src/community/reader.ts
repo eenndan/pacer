@@ -18,7 +18,8 @@ export interface Reader {
   /** The laps the reader may see, newest first; those kept here without their trace: `lapsOf` has them whole. */
   posts: readonly LapPost[]
   lap(id: string): LapPost | undefined
-  track(id: string): Track | undefined
+  /** Without its outline, which is most of it: `outlineOf`. */
+  track(id: string): Omit<Track, 'outline'> | undefined
   follows(who: string, whom: string): boolean
   blocked(id: string): boolean
   muted(id: string): boolean
@@ -44,6 +45,8 @@ export interface Scope {
   /** Every driver's best on so many boards, those last driven on. */
   boards?: number
 }
+/** The outline of one track. */
+export const outlineOf = async (id: string): Promise<Track['outline']> => (await (api as LocalApi).state()).tracks.find((t) => t.id === id)?.outline ?? []
 export function reader(about?: Scope): Promise<Reader>
 export async function reader(): Promise<Reader> {
   const s = await (api as LocalApi).state(), id = (api as LocalApi).reader

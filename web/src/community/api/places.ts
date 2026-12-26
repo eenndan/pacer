@@ -11,7 +11,7 @@ import { placesScene } from '../scenes/places.scene'
 import { seedOf } from '../scenes/threads'
 import { collection, touch } from '../store'
 import { no } from '../text'
-import { REACTIONS, REACTION_BIN_M, type Place, type PlaceReaction, type Reacted, type Reaction } from '../types'
+import { REACTIONS, REACTION_BIN_M, type CommentPage, type Order, type Place, type PlaceReaction, type Reacted, type Reaction } from '../types'
 
 interface KeptPlace { id: string; by: string; postId: string; atM: number; what: Reaction; at: number }
 interface KeptMore { id: string; by: string; toM?: number; vs?: string; drawing?: Drawing; /** false: ticked off no more, though the sample's own word was that it is. */ answered?: boolean }
@@ -58,6 +58,10 @@ export async function commentsAt(postId: string): Promise<Comment[]> {
     return { ...c, ...(m?.toM === undefined ? {} : { toM: m.toM }), vs: vs && r.lap(vs) ? vs : undefined, answered: (m?.answered ?? c.answered) || undefined, ...(drawing ? { drawing } : {}), ...(reacted ? { reacted } : {}) }
   })
 }
+/** The comments a page of threads at a time (SRV-75), in an order; `also`: one that has to be among them, with its thread. Here they are few, and all are in this browser: one page. */
+export const threadAt = async (postId: string, _order: Order, _cursor: string | null, _also?: string): Promise<CommentPage> => { const items = await commentsAt(postId); return { items, total: items.length, next: null } }
+/** What the lap itself shows of them, and a card: all, or where there are very many the ones worth the most, and those of its driver. */
+export const gistAt = async (postId: string): Promise<Omit<CommentPage, 'next'>> => { const items = await commentsAt(postId); return { items, total: items.length } }
 export interface CommentPlace extends Partial<Place> { vs?: string; drawing?: Drawing }
 export async function commentAt(postId: string, text: string, at: CommentPlace = {}, key?: string, replyTo?: string): Promise<Comment> {
   const { atM, toM, vs, drawing } = at, beside = { ...(toM === undefined ? {} : { toM: Math.round(toM * 10) / 10 }), ...(vs ? { vs } : {}), ...(drawing ? { drawing } : {}) }

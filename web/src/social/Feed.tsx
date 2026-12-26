@@ -1,6 +1,7 @@
 // Home (WEB-98, WEB-213): laps from everyone or from the drivers I follow, newest first, and comparisons; a column of pictures with, on a
 // wide window, me, what to beat this week and the rivals beside it. Search and filters are two icons.
 
+import { trackNames } from '../boards/names'
 import { gently } from '../kit/theme'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useStore } from '../app/store'
@@ -39,7 +40,7 @@ function Open() {
 
 /** The filters in use, each taken away by a tap. */
 function InUse(props: { f: Filters; scope: FeedScope }) {
-  const { f } = props, tracks = useAsync(() => api.tracks(), [], 'still')
+  const { f } = props, tracks = useAsync(() => trackNames(), [], 'still')
   const words: Record<FilterName, (v: string) => string> = { track: (v) => tracks.data?.find((t) => t.id === v)?.name ?? '…', class: (v) => v, cond: (v) => v, when: (v) => WHEN.find((w) => w[0] === v)![1], video: () => 'Has video', sort: () => 'Nearest the record' }
   return (
     <div class="k-chips fd-inuse">

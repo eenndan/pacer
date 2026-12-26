@@ -16,8 +16,8 @@ const made = spawnSync(process.execPath, [`${here}staff.mjs`, 'ties_staff', '--s
 if (made.status) { console.error(`${made.stderr}Which state is the server at ${BASE} on? PACER_STATE=<folder>`); process.exit(1) }
 const files = readdirSync(`${here}try`).filter((f) => f.endsWith('.mjs') && (!asked.length || asked.some((a) => f.includes(a))))
 const run = (f) => new Promise((ok) => { const p = spawn(process.execPath, [`${here}try/${f}`], { stdio: ['ignore', 'pipe', 'pipe'] }); let o = ''; p.stdout.on('data', (b) => (o += b)); p.stderr.on('data', (b) => (o += b)); p.on('exit', (c) => { console.log(c ? `== ${f} FAILED\n${o}` : `ok ${f} (${o.split('\n').filter((l) => l.startsWith('ok')).length} checks)`); ok(c) }) })
-// These hold the whole store against the page's own functions, or one reader's against another's, so nobody may add to it meanwhile: by themselves, first.
-const alone = files.filter((f) => /^(feeds|shut|boards|pages|lately)\.mjs$/.test(f)), bad = []
+// These hold the whole store against the page's own functions, or one reader's against another's, so nobody may add to it meanwhile, or (places) add to it all the time: by themselves, first.
+const alone = files.filter((f) => /^(feeds|shut|boards|pages|lately|tracks|places)\.mjs$/.test(f)), bad = []
 for (const f of alone) bad.push(await run(f))
 bad.push(...await Promise.all(files.filter((f) => !alone.includes(f)).map(run)))
 process.exit(bad.some(Boolean) ? 1 : 0)
