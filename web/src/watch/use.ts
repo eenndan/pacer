@@ -50,7 +50,8 @@ export function useTaps(does: { one: () => void; two: (x: number, y: number) => 
     onContextMenu: (e: Event) => { if (s.held) e.preventDefault() },
     onClick: (e: MouseEvent) => {
       if (s.held) { s.held = false; return }
-      if (s.two) { s.two = false; return now.current.two(e.clientX, e.clientY) }
+      // The timer: both came down before the first click was heard (kit/Media.tsx, SRV-77).
+      if (s.two || s.timer) { clearTimeout(s.timer); s.timer = 0; s.two = false; return now.current.two(e.clientX, e.clientY) }
       s.timer = window.setTimeout(() => { s.timer = 0; now.current.one() }, TWICE_MS)
     },
   }
