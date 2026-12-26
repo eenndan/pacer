@@ -20,8 +20,6 @@ export const CHOICES: Rows = {
   quality: { label: 'Quality', options: [['High — larger file', 'high'], ['Standard — smaller file', 'standard']], first: 0 },
 }
 export const KEYS = Object.keys(CHOICES) as (keyof CompareConfig)[]
-/** localStorage: the rows' indexes, "0 1 0". */
-export const CHOICES_KEY = 'pacer.compare-export'
 
 /** The kept rows; a row that is missing or no longer offered opens on the desktop's default. */
 export function parseChoices(kept: string | null): number[] {
