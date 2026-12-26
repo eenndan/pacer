@@ -5,7 +5,7 @@ import { checkPage, tooFast } from './check'
 import { clean } from './cron'
 import { Ctx, type Env } from './ctx'
 import { community, more, social } from './domains'
-import { FILE, FREE, admit, charge, dear, limit, writes } from './limit'
+import { FILE, FREE, admit, charge, dear, layIn, limit, writes } from './limit'
 import { ASKS_LINES, packing } from './lines'
 import { tell } from './live'
 import { nameOf } from './log'
@@ -43,6 +43,7 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   await admit(c, { free: FREE.has(path), writes: writes(path) })
   const args = await argsOf(c, c.req)
   await dear(c, path, args)
+  if (writes(path)) await layIn(c)
   const from = Date.now(), v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(c, ...args), took = Date.now() - from
   if (took > SLOW_MS) c.count('slow', nameOf(url.pathname), took)
   if (v instanceof Response) return v   // an answer too long to be held at once (account/leave.ts)

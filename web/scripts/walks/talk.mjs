@@ -69,10 +69,11 @@ export default {
     await on('button', 'Send').click()
     const sheet = on('dialog', 'Send')
     await sheet.getByRole('button', { name: 'Send to Kerb Heron' }).click()
-    await sheet.getByRole('button', { name: /^Send/ }).last().click()
-    await sheet.getByText('Sent').first().waitFor()
-    await page.keyboard.press('Escape')   // it stays open, for another driver
-    await sheet.waitFor({ state: 'detached' })
+    // Nothing is gone yet (SRV-101): a line can be written with it.
+    const to = on('dialog', 'Send to')
+    await to.getByRole('button', { name: 'Leave out Kerb Heron' }).waitFor()
+    await to.getByRole('button', { name: 'Send', exact: true }).click()
+    await page.getByText('Sent to Kerb Heron').waitFor()
     step('in the conversation')
     await go('#/messages/th-rival')
     await page.getByRole('region', { name: 'Kerb Heron' }).getByRole('link', { name: /Mika Marrow.*Apex Otter|Apex Otter.*Mika Marrow/ }).waitFor()

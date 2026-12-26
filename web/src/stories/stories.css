@@ -63,6 +63,7 @@
 .st-pick { position: relative; aspect-ratio: 3 / 4; overflow: hidden; padding: 0; border: 0; border-radius: var(--r-s, 6px); background: #0b0b0d; color: #fff; } .st-pick > .k-art { position: absolute; inset: 0; }
 .st-pick-in { position: absolute; left: var(--s2); right: var(--s2); bottom: var(--s2); display: grid; text-align: left; font-size: 12px; line-height: 16px; } .st-pick-in > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-pick > i { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 2px solid #fff; border-radius: 50%; background: #0b0b0d59; font: 700 13px/1 inherit; font-style: normal; } .st-pick[aria-pressed=true] { box-shadow: 0 0 0 3px var(--flame); z-index: 1; } .st-pick[aria-pressed=true] > i { background: var(--flame); color: var(--on-flame); }
+.st-of .k-skel { height: 240px; }
 .st-end { position: sticky; bottom: calc(-1 * var(--s5)); display: grid; gap: var(--s3); margin: 0 calc(-1 * var(--s5)) calc(-1 * var(--s5)); padding: var(--s3) var(--s5) var(--s4); background: var(--sf1); border-top: 1px solid var(--hair); }
 .st-new { display: flex; gap: var(--s2); padding-top: var(--s3); } .st-new > input { flex: 1; min-width: 0; }
 /* A phone lying down (SRV-45): the drawings go, so that the words keep clear of the driver's name. */
