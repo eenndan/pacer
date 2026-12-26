@@ -170,11 +170,14 @@ await db(`INSERT INTO ties SELECT 'block', '${far.id}', by_id, 1 FROM (SELECT by
 await same('nor does whoever is blocked take a place', async () => [((await far.ask('community/stories/rings')) as Ring[]).length, 40])
 
 // ---- Explore: of more than sixty who hold as many records the first by their ids are looked at, whether or not a board of theirs is worked out. (The boards are made up: what is counted is the book.)
+// The first of them has two that wait: the one laid in below, and that of their class at the first track.
 const level = 60, boards = `order-${run}-b`
-await db(`WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < ${level}) INSERT INTO held (track_id, vehicle_class, lap_id, author_id, best_s, at, steps) SELECT '${boards}' || r.n || '-' || u.id, 'Other', 'none', u.id, 1, 0, '[]' FROM r CROSS JOIN (SELECT id FROM users WHERE id LIKE '${m}%' AND ${num(m)} BETWEEN 1 AND 70) u WHERE r.n < ${level} OR u.id <> '${m}1'`)
+await db(`WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < ${level}) INSERT INTO held (track_id, vehicle_class, lap_id, author_id, best_s, at, steps) SELECT '${boards}' || r.n || '-' || u.id, 'Other', 'none', u.id, 1, 0, '[]' FROM r CROSS JOIN (SELECT id FROM users WHERE id LIKE '${m}%' AND ${num(m)} BETWEEN 1 AND 70) u WHERE r.n < ${level - 1} OR u.id <> '${m}1'`)
 await put('q', `SELECT id FROM users WHERE id LIKE '${m}%' AND ${num(m)} BETWEEN 1 AND 70`, track, 'public')
 await db(`INSERT INTO tracks (id, name, name_key, length_m, outline, added_at, sample) SELECT '${boards}', '${boards}', '${boards}', length_m, outline, 0, 0 FROM tracks LIMIT 1`)
 await put('e', `SELECT '${m}1' AS id`, boards, 'public')
+// The others have shared as much of late, or that one would come first by it.
+await put('r', `SELECT id FROM users WHERE id LIKE '${m}%' AND ${num(m)} BETWEEN 2 AND 70`, track, 'public')
 await same('the one whose board waits is among the first six', async () => {
   const waits = (await db(`SELECT steps IS NULL FROM held WHERE track_id = '${boards}'`))[0]?.[0]
   // Nobody else holds so many: the sixty first by id, and of those by how much they shared, then by handle.
