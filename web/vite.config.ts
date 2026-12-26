@@ -38,7 +38,9 @@ export default defineConfig({
     // and every lazy chunk is fetched on idle by main.ts anyway.
     modulePreload: { polyfill: false },
     // What keeps two videos together, apart from the player: a clip of two laps is made with the one and without the other (WEB-267).
-    rollupOptions: { output: { manualChunks: (id) => (/\/compare\/(elementEngine|pictureAlign)\.ts$/.test(id) ? 'elementEngine' : undefined), onlyExplicitManualChunks: true } },
+    // A chunk names what it uses itself, and not all that brings with it as well (SRV-89): Rollup's way to have those come sooner, 6,000 names, 81 KB of
+    // the page gzipped. Here they come at once anyway: index.html names the first page's, chunk-plugin.mjs asks for each later one's.
+    rollupOptions: { output: { hoistTransitiveImports: false, manualChunks: (id) => (/\/compare\/(elementEngine|pictureAlign)\.ts$/.test(id) ? 'elementEngine' : undefined), onlyExplicitManualChunks: true } },
   },
   // The scan worker imports modules; an ES-module worker keeps its chunks shared and small.
   // mediabunny by its name: the service worker may do without it (sw-plugin.mjs).
