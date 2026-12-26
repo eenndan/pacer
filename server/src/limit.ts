@@ -50,7 +50,7 @@ export async function limit(c: Ctx, what: string, n: number, windowMs: number, w
 // thousand of them and a request as 300, by what each costs (docs/DEPLOY.md, section 5): a million million of them are $1,000.
 /** More written rows than this are not of the question itself: whoever asks first after a change has a table worked out for everybody (finds.ts, held.ts). */
 const ROW_WRITTEN = 1000, WRITTEN_MOST = 100, REQUEST = 300, M = 1e6
-/** A day of one person: the first, and after a week. The heaviest day anybody was seen to have by hand is some 20 million, with 20,000 drivers in the store. */
+/** A day of one person: the first, and after a week. With 20,000 drivers in the store every page there is, once each, reads 2.6 million (`scripts/cost.mjs --once`). */
 const PERSON = [60 * M, 150 * M] as const
 /** A day of one line: all who are signed out and all new accounts on it together; and everybody. */
 const LINE_NEW = 600 * M, LINE_ALL = 2000 * M
