@@ -265,6 +265,7 @@ export default {
       const where = () => page.locator('.soc-tabs a').evaluateAll((all) => all.map((a) => { const r = a.getBoundingClientRect(); return `${a.textContent} ${Math.round(r.x)},${Math.round(r.y)}` }).join(' · '))
       await page.goto('about:blank')
       const there = go(`#/${to}`)
+      there.catch(() => {})   // said below, not as a rejection nobody handles
       await page.locator('main.soc > .soc-skel').waitFor()
       const before = await where()
       release()

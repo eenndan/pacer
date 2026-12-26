@@ -19,7 +19,7 @@
 // `go`: to an address · `on(role, name)`: what is there by that name · `step`: names what follows, for the report
 
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statfsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,6 +28,7 @@ import { firefox, webkit } from './quiet.mjs'
 import { after, args, dist, engine, show, web } from './smoke-kit.mjs'
 
 const jobs = Number(after('--jobs', 3)), [part, parts] = after('--shard', '1/1').split('/').map(Number), throttle = Number(after('--throttle', 1)), times = Number(after('--times', 1)), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
+if (!(Number.isInteger(times) && times > 0)) { console.error('--times takes a whole number from 1'); process.exit(2) }
 const WALKS = {}, FILE = {}
 for (const f of readdirSync(new URL('walks/', import.meta.url)).filter((f) => f.endsWith('.mjs')).sort()) {
   const its = (await import(`./walks/${f}`)).default
@@ -64,11 +65,13 @@ const browser = engine === 'chrome'
  *  a place, as Chrome's are anyway: the disk of GitHub's machines stands still for seconds now and then, and every page with it (SRV-94: 4.3 s seen). */
 async function ownProfiles() {
   let plain   // what another has kept can be given to such a one alone
-  const dirs = [], b = {
+  const free = (d) => { const s = statfsSync(d); return s.bavail * s.bsize }, room = existsSync('/dev/shm') && free('/dev/shm') > 2 ** 31 ? '/dev/shm' : tmpdir()
+  const dirs = new Set(), b = {
     newContext: async (o) => {
       if (o?.storageState) return (plain ??= await webkit.launch({ headless: !show })).newContext(o)
-      const dir = mkdtempSync(join(existsSync('/dev/shm') ? '/dev/shm' : tmpdir(), 'pacer-smoke-')), ctx = await webkit.launchPersistentContext(dir, { headless: !show, viewport: { width: 1280, height: 720 }, ...o })
-      dirs.push(dir)
+      const dir = mkdtempSync(join(room, 'pacer-smoke-')), ctx = await webkit.launchPersistentContext(dir, { headless: !show, viewport: { width: 1280, height: 720 }, ...o })
+      dirs.add(dir)
+      ctx.on('close', () => { rmSync(dir, { recursive: true, force: true }); dirs.delete(dir) })
       ctx.browser = () => b
       return ctx
     },
@@ -142,7 +145,7 @@ async function run(name) {
       const is = await Promise.race([p.evaluate(shown), new Promise((ok) => setTimeout(ok, 3000))]).catch(() => null)
       console.log(`        it showed ${is ?? 'nothing it could tell of'}`)
     }
-    if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}.png`) }).catch(() => {})
+    if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}${times > 1 ? `-${from}` : ''}.png`) }).catch(() => {})
   } finally { for (const c of all) await c.close() }
 }
 const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }
