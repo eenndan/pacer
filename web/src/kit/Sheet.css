@@ -15,6 +15,7 @@ html:has(dialog:modal) { overflow: hidden; }   /* the page under it stays where 
   .k-sheet.panel.going { opacity: 1; transform: translateX(100%); }
   @starting-style { .k-sheet.panel[open] { opacity: 1; transform: translateX(100%); } }
 }
+@media (max-height: 500px) and (pointer: coarse) { .k-sheet:not(.panel) { max-height: calc(100dvh - 12px); } }
 @media (max-width: 767px) {
   .k-sheet, .k-sheet.wide { inset: auto 0 0; margin: 0; width: 100%; max-width: none; height: var(--tall, fit-content); max-height: min(92dvh, var(--tall, 92dvh)); border-radius: var(--r-xl) var(--r-xl) 0 0; }
   /* What shows under it when it is pulled past its height. */

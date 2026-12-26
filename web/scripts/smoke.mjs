@@ -2744,7 +2744,22 @@ const { url, server } = await preview()
 // No name leads anywhere but to this machine: what a page asked of another place would fail, and be seen, and not go out.
 const browser = engine === 'chrome'
   ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', ...(args.includes('--plain') ? ['--disable-gpu', '--disable-software-rasterizer'] : [])] })
-  : await { webkit, firefox }[engine].launch({ headless: !show })
+  : engine === 'webkit' ? await ownProfiles() : await firefox.launch({ headless: !show })
+/** Contexts of WebKit, each with a folder of its own: Playwright's usual ones are private windows, which keep no files (SRV-68). */
+async function ownProfiles() {
+  let plain   // what another has kept can be given to such a one alone
+  const dirs = [], b = {
+    newContext: async (o) => {
+      if (o?.storageState) return (plain ??= await webkit.launch({ headless: !show })).newContext(o)
+      const dir = mkdtempSync(join(tmpdir(), 'pacer-smoke-')), ctx = await webkit.launchPersistentContext(dir, { headless: !show, viewport: { width: 1280, height: 720 }, ...o })
+      dirs.push(dir)
+      ctx.browser = () => b
+      return ctx
+    },
+    close: async () => { await plain?.close(); for (const d of dirs) rmSync(d, { recursive: true, force: true }) },
+  }
+  return b
+}
 let bad = 0, asked = 0
 const abroad = new Set()
 

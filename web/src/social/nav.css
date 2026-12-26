@@ -24,6 +24,8 @@ body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=
 body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages]) #nav.rail > .nav-i:is(:hover, :focus-visible)::after { content: attr(data-tip); }
 #nav.rail > .nav-i:is(:hover, :focus-visible)::after { position: absolute; left: calc(100% + 14px); top: 50%; width: max-content; padding: 6px 10px; border-radius: var(--r-s); background: var(--fg); color: var(--bg); box-shadow: var(--e2); font-size: 13px; line-height: 18px; font-weight: 600; transform: translateY(-50%); pointer-events: none; }
 @media (max-height: 620px) { #nav.rail > .nav-brand { height: 52px; } #nav.rail > .nav-i { min-height: 40px; } } @media (max-height: 420px) { #nav.rail { gap: 0; } #nav.rail > .nav-brand { height: 44px; } #nav.rail > .nav-i { min-height: 36px; } }
+/* A phone on its side under its browser's bar: the last ones were below the edge (SRV-68). */
+@media (max-height: 380px) { #nav.rail { padding-bottom: env(safe-area-inset-bottom); } #nav.rail > .nav-brand { display: none; } #nav.rail > .nav-i { min-height: 24px; } }
 
 #nav.dock { position: fixed; z-index: 10; inset: auto 0 0; display: flex; justify-content: space-around; align-items: center; height: var(--bar-b); padding: 0 var(--s1) env(safe-area-inset-bottom); border-top: 1px solid var(--hair); background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 #nav.dock > :is(.nav-brand, .activity, .messages, .create, .more, .analyse) { display: none; }
