@@ -50,7 +50,7 @@ export async function limit(c: Ctx, what: string, n: number, windowMs: number, w
 // thousand of them and a request as 300, by what each costs (docs/DEPLOY.md, section 5): a million million of them are $1,000.
 /** More written rows than this are not of the question itself: whoever asks first after a change has a table worked out for everybody (finds.ts, held.ts). */
 const ROW_WRITTEN = 1000, WRITTEN_MOST = 100, REQUEST = 300, M = 1e6
-/** A day of one person: the first, and after a week. The heaviest day anybody was seen to have by hand is some 20 million, with 20,000 drivers in the store. */
+/** A day of one person: the first, and after a week. With 20,000 drivers in the store every page there is, once each, reads 2.6 million (`scripts/cost.mjs --once`). */
 const PERSON = [60 * M, 150 * M] as const
 /** A day of one line: all who are signed out and all new accounts on it together; and everybody. */
 const LINE_NEW = 600 * M, LINE_ALL = 2000 * M
@@ -75,10 +75,13 @@ export async function admit(c: Ctx, free: boolean): Promise<void> {
 const DEAR: Readonly<Record<string, number>> = {
   'social/explore': 19, 'more/boards/found': 10, 'social/trackPages': 9, 'social/search': 9, 'more/boards/records': 7, 'social/records': 5, 'more/boards/people': 5, 'more/boards/drivers': 5, 'social/rivals': 5, 'social/challenges': 5,
 }
-const DEAR_A_MINUTE = 600
+const DEAR_A_MINUTE = 600, DEAR_A_LINE = 1200
 export async function dear(c: Ctx, path: string, args: readonly unknown[]): Promise<void> {
   const by = path === 'social/recordBook' ? (args[0] ? 0 : 94) : path === 'social/feed' ? ((args[1] as { sort?: unknown } | null | undefined)?.sort === 'pace' ? 13 : 0) : Object.hasOwn(DEAR, path) ? DEAR[path]! : 0
-  if (by) await limit(c, 'dear', DEAR_A_MINUTE, 6e4, undefined, { by })
+  if (!by) return
+  await limit(c, 'dear', DEAR_A_MINUTE, 6e4, undefined, { by })
+  // Accounts cost nothing to make: with eight of them one had eight times as much. Who was there before a week ago is not held up by them.
+  if (isNew(c)) { const { key, times } = lineOf(c); await limit(c, 'dear-line', DEAR_A_LINE * times, 6e4, key, { by }) }
 }
 /** After each, however it ended: what it cost, to whoever asked and to the line they are on. */
 export function charge(c: Ctx): void {

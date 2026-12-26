@@ -72,6 +72,10 @@ ok('another line knows nothing of it', (await code(await as(undefined, '', `${ip
 const quick = await there('cost_q', '9.8.7.6'), all = await Promise.all(Array.from({ length: 12 }, () => code(quick, 'social/recordBook')))
 ok('of the dearest question there is six in a minute, and of one track’s book no such end', all.filter((x) => x === 'ok').length === 6 && (await code(quick, 'social/recordBook', theirs.track.id)) === 'ok')
 
+const some = await Promise.all(['r', 's', 't', 'u'].map((x) => there(`cost_${x}`, '9.8.7.4'))), them = await Promise.all(some.flatMap((w) => Array.from({ length: 6 }, () => code(w, 'social/recordBook')))), sold = await there('cost_v', '9.8.7.4')
+await years((await sold.ask('social/me')).id, 30)
+ok('four new accounts on one line have no more of them than two, and who was there before has their own', them.filter((x) => x === 'ok').length === 12 && (await code(sold, 'social/recordBook')) === 'ok')
+
 // ---- films and accounts from one line
 await fill(`sent-new|${ip}`, 10e9 - 500)
 ok('one line sends no more films in a day than one may, by new accounts', (await young.put(jpeg).then(() => 'ok', (e) => e.message)).startsWith('Your network'))
