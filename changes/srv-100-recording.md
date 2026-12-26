@@ -2,7 +2,7 @@
 
 - Web: your own recording opens sooner on a slow line. What reads it comes first, not the sample.
 
-- Web: the first page of a recording starts with a slow way out of a corner where that costs the most,
+- Web: the first page of a recording starts with a slow way out of a corner where that costs most,
   and says when the laps got slower towards the end.
 - Web: where no corner stands out from the luck of one lap, the first page says so and names none.
 
