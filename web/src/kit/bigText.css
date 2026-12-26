@@ -54,7 +54,7 @@
 
 /* One thing beside another goes under it where the longest word had no room (SRV-93). */
 :root[data-big] :is(.lp-driver, .w-name, .lm-ranks li, .lm-ranks li > a, .ac li, .st-line) { flex-wrap: wrap; } :root[data-big] :is(.lp-driver > a, .lm-ranks .who, .ac-what, .st-line > span) { flex: 1 1 60%; }
-:root[data-big] .st-to.st-strip button { width: calc(68px + var(--up) * 3); } :root[data-big] .fd-person { width: calc(156px + var(--up) * 3); } :root[data-big] .cs-lap { flex-basis: calc(152px + var(--up) * 3); }
+:root[data-big] .st-to.st-strip button { width: calc(68px + var(--up) * 3); } :root[data-big] .fd-person { width: calc(156px + var(--up) * 5); } :root[data-big] .cs-lap { flex-basis: calc(152px + var(--up) * 3); }
 
 /* ---- the player ---- */
 :root[data-big] .cmp-scrub { height: calc(62px + var(--up)); }
