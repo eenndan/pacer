@@ -2,8 +2,8 @@
 import { BASE, as, cron, done, ok, sampleDrive } from '../client.mjs'
 
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, run = Date.now().toString(36), DRIVERS = 45
-/** Of those 0.08 s behind each other: with the first all under 3 s from it, and each but the first two with the one above. */
-const OPEN = 36 + 43
+/** Of those 0.08 s behind each other: with the first all under 2 s from it, and each but the first two with the one above. */
+const OPEN = 23 + 43
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(a.errors[0].message); return a.result[0].results.rows }
 const me = await as(`settled_${run}`), given = await sampleDrive(), share = (name, cls, s) => me.ask('social/share', { track: name, lapTimeS: s, trace: { ...given.trace, t: given.trace.t.map((t, i, a) => (i === a.length - 1 ? s : t)) }, vehicleClass: cls, conditions: 'Dry', caption: '', visibility: 'public' })
 const S = given.lapTimeS, one = await share({ name: `Settled ${run}` }, 'Senior', S), track = one.track.id, short = (await share({ name: `Settled short ${run}` }, 'Senior', S)).track.id
