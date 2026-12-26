@@ -1058,6 +1058,36 @@ const WALKS = {
     await go('?social-as=apex_otter#/card')
     await on('link', 'Compare laps').waitFor()
   } },
+  // SRV-86: what comes of itself does not take the place of the line with Undo. A sample opponent's lap in a duel is worked out some seconds after every load, and on a
+  // busy machine it came between "Take C2 off" and Undo: the corner could not be brought back, and `card-next-session` failed there now and then. Here it comes then always:
+  // its code is held back until Undo is up. No service worker, which would have it from its cache.
+  'undo-outlasts-news': { as: { ...PHONE, serviceWorkers: 'block' }, walk: async ({ page, go, on, step }) => {
+    let free
+    const held = new Promise((ok) => { free = ok })
+    await page.route(/\/assets\/drive-[^/]*\.js$/, async (r) => { await held; await r.continue() })
+    await go('?social-as=apex_otter#/compare/s156/s91?p=c2')
+    await on('tab', 'Corners').or(on('radio', 'Corners')).first().click()
+    const keep = on('button', 'Keep for next session').first()
+    await keep.evaluate((el) => scrollBy({ top: el.getBoundingClientRect().top - innerHeight * 0.65, behavior: 'instant' }))
+    await keep.click()
+    await on('link', 'Next session, 1 of 3').click()
+    const words = page.getByRole('textbox', { name: 'C2 in your own words' }), undo = on('button', 'Undo'), news = page.getByRole('status').getByText(/ in your duel$/)
+    const asked = page.waitForRequest(/\/assets\/drive-[^/]*\.js$/, { timeout: 40_000 })
+    await page.reload()
+    await words.waitFor()
+    await asked
+    await on('button', 'Take C2 off').click()
+    await undo.focus()   // it stays while it is in the hand
+    step('the opponent drives')
+    free()
+    await until(page, () => new Promise((ok, no) => { const q = indexedDB.open('pacer'); q.onerror = no; q.onsuccess = () => { const db = q.result, all = db.transaction('social').objectStore('social').getAll(); all.onsuccess = () => { db.close(); ok(all.result.some((r) => JSON.stringify(r).includes(' for the duel.'))) } } }), 'the opponent drives no lap')
+    await page.waitForTimeout(1000)   // it was said some ms after the lap was kept
+    expect(await undo.count() === 1, `Undo is gone: "${await page.getByRole('status').allInnerTexts()}"`)
+    await undo.click()
+    await words.waitFor()
+    step('and is told of afterwards')
+    await news.waitFor()
+  } },
   'card-takes-over-focus': async ({ page, go, on }) => {
     await go('#/card')
     await on('link', 'Compare laps').waitFor()
@@ -3130,8 +3160,9 @@ async function run(name) {
   } catch (e) {
     const known = pending
     if (!known) bad++
+    // The end of a long log too: cut after "retrying click action", it hid that the button was taken away (SRV-86).
     const lines = String(e.message).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim() && !/Call log/.test(l)), line = /smoke\.mjs:(\d+)/.exec(e.stack ?? '')?.[1]
-    console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${at && `[${at}] `}${line ? `line ${line}: ` : ''}${lines.slice(0, 7).join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
+    console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${at && `[${at}] `}${line ? `line ${line}: ` : ''}${[...lines.slice(0, 7), ...(lines.length > 13 ? ['…'] : []), ...lines.slice(Math.max(7, lines.length - 6))].join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
     if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}.png`) }).catch(() => {})
   } finally { for (const c of all) await c.close() }
 }
