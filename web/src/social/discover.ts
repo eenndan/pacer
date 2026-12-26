@@ -38,14 +38,12 @@ export function exploreOf(w: { posts: readonly LapPost[]; comments: readonly Com
   const { posts } = w, since = w.now - RECENT_MS, late = posts.filter((p) => p.createdAt >= since), trackOf = new Map(posts.map((p) => [p.id, p.track.id]))
   const records = recordBook(posts).flatMap(({ track, classes }) => classes.map((c) => ({ track, vehicleClass: c.vehicleClass, lap: c.lap, byS: c.history[0]!.byS, ...(c.history[0]!.levelS ? { levelS: c.history[0]!.levelS } : {}) })))
     .sort((a, b) => b.lap.createdAt - a.lap.createdAt || (a.lap.id < b.lap.id ? 1 : -1))
-  const held = new Set(records.map((r) => r.lap.id)), told = new Set<string>()
-  // In the order of the record's distance, so the first of a driver's laps of a class at a track is their best there.
-  const near = feedOf(posts, { sort: 'pace' }).filter((p) => {
-    if (!ranked(p) || w.hides(p.author.id)) return false
-    const who = `${p.track.id}|${p.vehicleClass}|${p.author.id}`, first = !told.has(who)
-    told.add(who)
-    return first && !held.has(p.id)
-  })
+  // A driver's best of a class at a track; of two that are level the first, as on a leaderboard: whoever only equals their own record is near none (SRV-87).
+  const held = new Set(records.map((r) => r.lap.id)), best = new Map<string, LapPost>(), who = (p: LapPost) => `${p.track.id}|${p.vehicleClass}|${p.author.id}`
+  for (const p of posts) if (ranked(p)) { const b = best.get(who(p)); if (!b || p.lapTimeS < b.lapTimeS || (p.lapTimeS === b.lapTimeS && (p.createdAt < b.createdAt || (p.createdAt === b.createdAt && p.id < b.id)))) best.set(who(p), p) }
+  // By the distance itself, not as it is rounded to be told: two that are told alike need not be level.
+  const top = new Map(records.map((r) => [`${r.track.id}|${r.vehicleClass}`, r.lap.lapTimeS])), off = (p: LapPost) => p.lapTimeS / top.get(`${p.track.id}|${p.vehicleClass}`)!
+  const near = feedOf([...best.values()], { sort: 'pace' }).filter((p) => !w.hides(p.author.id) && !held.has(p.id)).sort((a, b) => off(a) - off(b) || b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
   const studied = posts.filter((p) => ranked(p) && !w.hides(p.author.id)).map((post) => ({ post, saves: w.saves(post.id) })).filter((x) => x.saves >= SAVES_TOLD)
     .sort((a, b) => b.saves - a.saves || b.post.createdAt - a.post.createdAt || (a.post.id < b.post.id ? 1 : -1))
   const recentAt = (id: string) => late.filter((p) => p.track.id === id).length + w.comments.filter((c) => c.createdAt >= since && trackOf.get(c.postId) === id).length
