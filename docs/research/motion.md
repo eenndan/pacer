@@ -102,7 +102,7 @@ that was not so. [lap-crossing.md](lap-crossing.md) had found the same of GPS's 
 ## On the page
 
 In Compare, laps of the open recording where GPS wandered: while the films are read, a scan worker reads the sensor from the same files and lays up to 16 laps, and those on the table, on one road (12 laps: some 2 to 5 s here). Kept in the browser, 5 KB a lap, 400 laps at most;
-used once the films have placed the pair. The code is fetched only then. In a build walked with a made-up GoPro film with bumps (`web/scripts/road.mjs`): films and sensor 69 s, 12 of 12 laps on the road, nothing worked out the second time.
+used once the films have placed the pair. The code, 4.7 KB with all that asks for it, is fetched only then but for the small part that lays the two together. In a build walked with a made-up GoPro film with bumps (`web/scripts/road.mjs`): films and sensor 69 s, 12 of 12 laps on the road, nothing worked out the second time.
 
 ## On a real recording
 
