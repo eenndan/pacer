@@ -221,6 +221,12 @@ try {
   await ben.on('button', 'Try again').waitFor()
   await ben.shot('away-activity')
   await ben.go('#/')
+  await ben.page.locator('.st-row[aria-busy=false]').waitFor()
+  ok('Hot laps are there as they were last seen', await ben.page.locator('.st-wait').count() === 0)
+  // ...and where they never were seen here, still circles say that nothing is on its way.
+  await ben.page.evaluate(() => new Promise((done, not) => { const q = indexedDB.open('pacer-online'); q.onerror = not; q.onsuccess = () => { const t = q.result.transaction('answers', 'readwrite'), s = t.objectStore('answers'), all = s.getAllKeys(); all.onsuccess = () => { for (const k of all.result) if (String(k).startsWith('community/stories/rings ')) s.delete(k) }; t.oncomplete = () => { q.result.close(); done() } } }))
+  await ben.go('#/activity')
+  await ben.go('#/')
   await ben.page.locator('.st-wait .off-still').first().waitFor()
   await ben.page.locator('.st-wait').first().scrollIntoViewIfNeeded()
   await ben.shot('away-home')
