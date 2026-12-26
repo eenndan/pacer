@@ -1926,11 +1926,33 @@ const WALKS = {
     await page.locator('button[aria-label^="Compare at C"][aria-disabled=false]').first().click()
     await page.locator('.cmp-seam').waitFor()
     await plays(page, 2)   // SRV-74: by themselves, and over and over
-    const turns = await page.evaluate(async () => { const v = [...document.querySelectorAll('video')].filter((x) => x.getClientRects().length), was = v.map((x) => x.currentTime), n = v.map(() => 0); for (const end = performance.now() + 15_000; performance.now() < end && n.some((k) => k < 1);) { await new Promise((ok) => setTimeout(ok, 40)); v.forEach((x, i) => { if (x.currentTime < was[i] - 0.5) n[i]++; was[i] = x.currentTime }) } return n })
-    expect(turns.length === 2 && turns.every(Boolean), `the corner does not go round in both: ${turns}`)
+    const round = async () => { const v = [...document.querySelectorAll('video')].filter((x) => x.getClientRects().length), was = v.map((x) => x.currentTime), n = v.map(() => 0); for (const end = performance.now() + 15_000; performance.now() < end && n.some((k) => k < 1);) { await new Promise((ok) => setTimeout(ok, 40)); v.forEach((x, i) => { if (x.currentTime < was[i] - 0.5) n[i]++; was[i] = x.currentTime }) } return Object.assign({ n }, { films: v.map((x) => ({ t: x.currentTime, on: !x.paused, ready: x.readyState, seeking: x.seeking, rate: x.playbackRate, there: x.isConnected })) }) }
+    const goesRound = async (of) => { const turns = await page.evaluate(round); expect(turns.n.length === 2 && turns.n.every(Boolean), `${of}the corner does not go round in both: ${JSON.stringify(turns)}`) }
+    await goesRound('')
     expect(await page.locator('.cmp-seam').count(), 'the pair closed by itself')
     await page.keyboard.press('c')
     await page.locator('.cmp-seam').waitFor({ state: 'detached' })
+    // SRV-77: a busy page hears late of the first film's pictures, and later still that its seek is over: what waited to play was taken for what had stopped, played on past the corner
+    // and closed the pair.
+    step('the same where the page hears late that a film is there')
+    await page.locator('video').first().evaluate((v) => {
+      const real = v.requestVideoFrameCallback.bind(v), seen = []
+      let want = null
+      const tell = () => { if (want && seen.length) { const f = want; want = null; f(...seen.shift()) } }, each = (...of) => { setTimeout(() => { seen.push(of); tell() }, 300); real(each) }
+      real(each)
+      v.requestVideoFrameCallback = (f) => { want = f; setTimeout(tell); return 1 }
+      v.parentElement.addEventListener('seeked', (e) => { if (e.target !== v || !e.isTrusted || !v.seeks++) return; e.stopImmediatePropagation(); setTimeout(() => v.dispatchEvent(new Event('seeked')), 600) }, true)
+    })
+    const corners = page.locator('button[aria-label^="Compare at C"][aria-disabled=false]'), many = await corners.count()
+    for (let i = 1; i <= 2; i++) {      // another corner each time, so that the film has a way to go
+      await page.locator('video').first().evaluate((v) => { v.seeks = 0 })      // the first goes to the corner, the second to where the two start: of that one it hears late
+      await corners.nth(i % many).click()
+      await page.locator('.cmp-seam').waitFor()
+      await goesRound(`heard late, ${i}: `)
+      expect(await page.locator('.cmp-seam').count(), `heard late, ${i}: the pair closed by itself`)
+      await page.keyboard.press('c')
+      await page.locator('.cmp-seam').waitFor({ state: 'detached' })
+    }
     return said.replace(/\s+/g, ' ')
   } }])),
   // SRV-74: two laps of one's own that GPS cannot tell apart: one line leads to a lap that was quicker than both in a corner, both films in it, and the page finds that much there too.
