@@ -1,9 +1,10 @@
 // Clubs and challenges (SRV-7): the cases of web/scripts/contract/suite.ts for them, on laps laid straight into this machine's store, where a clock can be turned.
-import { BASE, as, done, ok, cron, sampleDrive } from '../client.mjs'
+import { BASE, as, done, ok, cron, sampleDrive, monthOld } from '../client.mjs'
 const at = `${BASE}/cdn-cgi/local/explorer/api`, HOUR = 36e5, DAY = 864e5, run = Date.now().toString(36).slice(-6)
 const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${(await (await fetch(`${at}/d1/database`)).json()).result[0].uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${a.errors[0].message}: ${sql}`); return a.result[0].results.rows }
 const same = (what, a, b) => { const is = JSON.stringify(a) === JSON.stringify(b); ok(what, is); if (!is) console.log('     is ', JSON.stringify(a), '\n     not', JSON.stringify(b)) }
 const people = await Promise.all(['a', 'b', 'c', 'd'].map(async (x) => { const p = await as(`groups_${x}${run}`); return Object.assign(p, { me: await p.ask('social/me') }) })), [a, b, c, d] = people, nobody = await as()
+await monthOld(...people)
 const cls = 'Senior', [track, other] = ['one', 'two'].map((x) => `groups-${run}-${x}`)      // their own, so that no table of another part's checks has these laps
 for (const id of [track, other]) await db(`INSERT INTO tracks (id, name, name_key, length_m, outline, added_at, sample) SELECT '${id}', '${id}', '${id}', length_m, outline, 0, 1 FROM tracks LIMIT 1`)
 let n = 0

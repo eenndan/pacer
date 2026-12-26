@@ -10,6 +10,7 @@ const amy = await there('cost_a'), id = (await amy.ask('social/me')).id, given =
 
 // ---- somebody new, on their first day: five laps, each with a film in two sizes and a picture
 const jpeg = new Uint8Array(1000); jpeg.set([0xff, 0xd8, 0xff, 0xe0])
+const file = (await amy.put(jpeg)).$blob
 let went = 0
 for (let i = 0; i < 5; i++) {
   if (!(await amy.once('social/share', { key: `cost-${run}-${i}`, track: { name: `Cost ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })).error) went++
@@ -52,39 +53,65 @@ ok(`a question that reads much is counted by what it read (${cost})`, cost > 10_
 await db(`DELETE FROM users WHERE id LIKE 'u-cost${run}-%'`)
 await fill(`cost|${id}`, 60 * M)
 const over = await amy.once('social/feed')
-ok('who asked too much for a new account waits for tomorrow, and can still sign in, out and leave', over.error?.code === 'unavailable' && /tomorrow/.test(over.error.message) && (await code(amy, 'more/account/state')) === 'ok')
+ok('who asked too much for a new account waits for tomorrow, and can still sign in, out and leave', over.error?.code === 'forbidden' && /tomorrow/.test(over.error.message) && (await code(amy, 'more/account/state')) === 'ok')
 await years(id, 8)
 ok('and after a week there is more', (await code(amy, 'social/feed')) === 'ok')
+
+// ---- what is laid into the database
+const note = (n) => young2.once('more/kept/put', [{ c: 'drafts', id: `n${n}`, v: { id: `n${n}`, x: 'y'.repeat(200_000) }, at: Date.now() }]), young2 = await there('cost_z', '9.8.7.3'), zid = (await young2.ask('social/me')).id
+await note(1)
+let laid = 0
+for (let i = 0; i < 20 && !(laid = await has(`stored|${zid}`)); i++) await new Promise((r) => setTimeout(r, 100))
+ok(`what is kept is counted by its bytes, for whoever keeps it and for their line (${laid})`, laid > 200_000 && laid < 230_000 && (await has('stored-new|9.8.7.3')) >= laid && (await has('stored-all|9.8.7.3')) >= laid)
+await fill(`stored|${zid}`, 10 * M)
+ok('ten million of them end the first day, for what is written alone', (await note(2)).error?.code === 'forbidden' && (await code(young2, 'social/feed')) === 'ok')
+await years(zid, 8)
+const weekOld = (await note(3)).error === undefined; await years(zid, 0); await fill(`stored|${zid}`, 0); await fill('stored-new|9.8.7.3', 60 * M)
+ok('after a week there is more; and what a line’s new accounts lay in together has an end', weekOld && (await note(4)).error?.code === 'forbidden')
 
 // ---- all who are on one line
 const guest = await there(), old = await there('cost_o'), oid = (await old.ask('social/me')).id, young = await there('cost_y'), yid = (await young.ask('social/me')).id
 await years(oid, 30); await fill(`cost-new|${ip}`, 600 * M)
 const say = async () => [await code(guest, 'social/feed'), await code(young, 'social/feed'), await code(old, 'social/feed')].join()
-ok('where guests and new accounts used up what one line has, guests are asked to sign in and those who are there keep a part', (await say()) === 'unavailable,ok,ok')
+ok('where guests and new accounts used up what one line has, guests are asked to sign in and those who are there keep a part', (await say()) === 'forbidden,ok,ok')
 await fill(`cost|${yid}`, 5 * M)
-ok('a small one', (await say()) === 'unavailable,unavailable,ok')
+ok('a small one', (await say()) === 'forbidden,forbidden,ok')
 await fill(`cost-all|${ip}`, 2000 * M)
 const kept = await say(); await fill(`cost|${oid}`, 20 * M)
-ok('and for all together there is an end as well, with a part for each who was there before', kept === 'unavailable,unavailable,ok' && (await say()) === 'unavailable,unavailable,unavailable')
+ok('and for all together there is an end as well, with a part for each who was there before', kept === 'forbidden,forbidden,ok' && (await say()) === 'forbidden,forbidden,forbidden')
+const lines = async () => (await db(`SELECT COUNT(*), COALESCE(SUM(n), 0) FROM limits WHERE key LIKE 'ask|%' OR key LIKE 'free%'`))[0].join(), then = await lines()
+for (let i = 0; i < 5; i++) await guest.once('social/feed')
+ok('what is refused then writes nothing', (await lines()) === then)
+const shot = await old.put(jpeg).then(() => 'ok', (e) => e.message)
+ok('nor does a file come in, or go out', shot.includes('tomorrow') && (await old.go(`/media/${id}/x`)).status !== 200 && (await amy.go(`/media/${file}`)).status === 503)
+const calls = []; for (let i = 0; i < 61; i++) calls.push(await code(amy, 'more/account/state'))
+ok('signing in and leaving go on, sixty times a minute', calls.slice(0, 55).every((x) => x === 'ok') && (new Date().getSeconds() < 5 || calls.at(-1) === 'unavailable'))
 ok('another line knows nothing of it', (await code(await as(undefined, '', `${ip}8`.slice(0, 15) === ip ? '9.9.9.9' : '9.9.9.8'), 'social/feed')) === 'ok')
 
 // ---- the dearest, so many in a minute: they hold up everybody
 const quick = await there('cost_q', '9.8.7.6'), all = await Promise.all(Array.from({ length: 12 }, () => code(quick, 'social/recordBook')))
 ok('of the dearest question there is six in a minute, and of one track’s book no such end', all.filter((x) => x === 'ok').length === 6 && (await code(quick, 'social/recordBook', theirs.track.id)) === 'ok')
 
-const some = await Promise.all(['r', 's', 't', 'u'].map((x) => there(`cost_${x}`, '9.8.7.4'))), them = await Promise.all(some.flatMap((w) => Array.from({ length: 6 }, () => code(w, 'social/recordBook')))), sold = await there('cost_v', '9.8.7.4')
+const some = await Promise.all(['r', 's', 't', 'u', 'w', 'x'].map((x) => there(`cost_${x}`, '9.8.7.4'))), them = await Promise.all(some.flatMap((w) => Array.from({ length: 6 }, () => code(w, 'social/recordBook')))), sold = await there('cost_v', '9.8.7.4')
 await years((await sold.ask('social/me')).id, 30)
-ok('four new accounts on one line have no more of them than two, and who was there before has their own', them.filter((x) => x === 'ok').length === 12 && (await code(sold, 'social/recordBook')) === 'ok')
+ok('six new accounts on one line have no more of them than four, and who was there before has their own', them.filter((x) => x === 'ok').length === 25 && (await code(sold, 'social/recordBook')) === 'ok')
 
 // ---- films and accounts from one line
+await db(`DELETE FROM limits WHERE key LIKE 'cost%'`)
 await fill(`sent-new|${ip}`, 10e9 - 500)
-ok('one line sends no more films in a day than one may, by new accounts', (await young.put(jpeg).then(() => 'ok', (e) => e.message)).startsWith('Your network'))
-await fill(`join-up|${ip}`, 50)
+const own = await young.put(jpeg).then(() => 'ok', (e) => e.message)
+await fill(`sent-own|${yid}`, 250e6)
+ok('one line sends no more films in a day than one may, by new accounts, beside what each has for themselves', own === 'ok' && (await young.put(jpeg).then(() => 'ok', (e) => e.message)).startsWith('Your network'))
+await fill(`sent-new|${ip}`, 0); await fill(`sent|${ip}`, 0)
+await db(`INSERT INTO blobs (key, user_id, size, type, at, used_by) VALUES ('${yid}/full', '${yid}', 999999500, 'video/mp4', 1, 'none:x')`)
+const none = [await young.put(jpeg).then(() => 'ok', (e) => e.message)]; await db(`DELETE FROM blobs WHERE key = '${yid}/full'`); none.push(await young.put(new Uint8Array(900)).then(() => 'ok', (e) => e.message))
+ok('what one has no room for, and what is no film, takes nothing of what the others there may send', none[0].startsWith('Your 1 GB are full') && none[1].startsWith("That file can't") && (await has(`sent-new|${ip}`)) === 0 && (await has(`sent|${ip}`)) === 0)
+await fill(`join-up|${ip}`, 200)
 const joins = await there(), mail = `cost_${run}@example.test`, of = await joins.ask('more/account/sendCode', mail), six = /\d{6}/.exec((await joins.ask('more/account/outbox', mail))[0].subject)[0], full = await joins.once('more/account/enterCode', mail, six, 'sign-in', of)
 ok('nor makes accounts without end', full.error?.code === 'unavailable' && /new accounts/.test(full.error.message) && (await db(`SELECT COUNT(*) FROM users WHERE email = '${mail}'`))[0][0] === 0)
 // Of IPv6 all of a /48 is one line, with three times as much: a host's customer has 65,536 networks in it.
 await fill('cost-new|2001:db8:7', 600 * M)
 const six1 = await as(undefined, '', '2001:db8:7:1::1'), one = await code(six1, 'social/feed'); await fill('cost-new|2001:db8:7', 1800 * M)
-ok('an IPv6 host with many networks is one line', one === 'ok' && (await code(await as(undefined, '', '2001:db8:7:ffff::9'), 'social/feed')) === 'unavailable')
+ok('an IPv6 host with many networks is one line', one === 'ok' && (await code(await as(undefined, '', '2001:db8:7:ffff::9'), 'social/feed')) === 'forbidden')
 await db(`DELETE FROM limits WHERE key LIKE '%2001:db8:7|%'`)
 done()
