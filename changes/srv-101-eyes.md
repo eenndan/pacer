@@ -6,7 +6,7 @@
 - A story is looked at before it is up, and another's lap in it says who drove.
 - New message: a name typed leaves only those it fits, and everybody in your clubs is there.
 - An address of a page here, written in a message, can be pressed.
-- Post at a track nobody knows yet asks for its name in one field, says why, and then posts by itself.
+- Post at an unknown track asks for its name in one field, says why, and then posts by itself.
 - Comments are written and corrected in a field that grows; a field that is full says so.
 - Asked to review a lap without another beside it, you see it against your own best lap there.
 
