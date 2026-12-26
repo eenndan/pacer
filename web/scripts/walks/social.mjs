@@ -42,4 +42,28 @@ export default {
     await sheet.getByText('Hairpins to learn from').waitFor()
     await sheet.getByText('Collection · 2 laps').waitFor()
   } },
+  // Another's lap: its link is at hand, its picture has its driver on it, and a story is looked at before it is up, and says who drove (SRV-101).
+  'anothers-lap-passed-on': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/lap/s3')
+    const who = (await page.getByRole('main').getByRole('link', { name: /@/ }).first().innerText()).split('\n')[0].trim(), send = on('dialog', 'Send')
+    await on('button', 'Send').first().click()
+    await send.getByText('Copy link').waitFor()
+    const rows = await send.locator('.sd-acts').innerText(), at = (x) => rows.indexOf(x)
+    expect(at('Copy link') < at('Add to story') && at('Copy link') < at('Challenge to a duel'), `the link is below: ${rows}`)
+    step('a picture')
+    await send.getByRole('button', { name: 'Picture', exact: true }).click()
+    const picture = on('dialog', 'Picture')
+    await picture.getByRole('button', { name: 'Save', exact: true }).waitFor()
+    expect(!(await picture.getByText('Driver', { exact: true }).count()), "its driver's name can be left off another's lap")
+    await page.keyboard.press('Escape')
+    step('a story')
+    await on('button', 'Send').first().click()
+    await send.getByRole('button', { name: 'Add to story' }).click()
+    const story = on('dialog', 'Add to your story')
+    await story.getByRole('textbox', { name: 'Your words' }).fill('Look at that exit')
+    await story.getByRole('button', { name: 'Add to story' }).click()
+    await on('button', 'View').click()
+    await page.getByText('Look at that exit').waitFor()
+    expect((await page.locator('.st-place').first().innerText()).startsWith(who), `the story does not say ${who} drove: ${await page.locator('.st-place').first().innerText()}`)
+  } },
 }
