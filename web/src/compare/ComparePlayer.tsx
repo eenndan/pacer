@@ -176,6 +176,8 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const [full, setFull] = useState<false | 'native' | 'fixed'>(false)
   const [axis, setAxis] = useState<'x' | 'y'>('x'), [k, setK] = useState(1), [own, setOwn] = useState(false), [even, setEven] = useState(false), [, drawn] = useState(0)
   const sheet = useRef<HTMLDialogElement>(null), [Options, setOptions] = useState<typeof import('./PlayerSheet').default | null>(null)
+  // Its file comes with the player's: pressed while two films took the line, it was 2 s in coming (SRV-92).
+  useEffect(() => { if (matchMedia(PHONE).matches) void import('./PlayerSheet').catch(() => {}) }, [])
   const options = () => void (Options ? Promise.resolve() : import('./PlayerSheet').then((m) => setOptions(() => m.default))).then(() => { if (!sheet.current?.open) sheet.current?.showModal() }, console.error)
 
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), bar = useRef<HTMLDivElement>(null), range = useRef<HTMLInputElement>(null)

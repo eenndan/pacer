@@ -45,9 +45,15 @@ const stray = (res, url) => !/(\/|\.html)$/.test(url) && /^text\/html/i.test(res
 async function put(cache, entry) {
   const url = abs(entry.url)
   const hashedName = /-[\w-]{8}\.\w+$/.test(entry.url)
-  const res = await fetch(new Request(url, { cache: hashedName ? 'default' : 'reload' }))
+  const res = await fetch(new Request(url, { cache: hashedName ? 'default' : 'reload', priority: 'low' }))
   if (!res.ok || res.redirected || stray(res, url)) throw new Error(`precache ${url}: HTTP ${res.status}`)
   await cache.put(url, isolated(res))
+}
+
+/** SRV-92: four at a time. All 660 at once left a page that asked for its own next file, or a film, a hundredth of a slow line. */
+async function putAll(cache, entries, failed) {
+  const left = [...entries]
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let e; (e = left.shift()); ) await put(cache, e).catch(failed) }))
 }
 
 /** WEB-174: a new version takes over once the one there has answered nothing for a moment. An open page that asked for something as they changed
@@ -98,8 +104,8 @@ self.addEventListener('install', (event) => {
       // The shell and the scan path first: install fails (and retries next visit) only if
       // these fail. The export worker (mediabunny, the largest file) comes after and may fail
       // on a flaky first visit; the fetch handler fills it in the first time it is used.
-      await Promise.all(MANIFEST.filter((e) => !e.late).map((e) => put(cache, e)))
-      await Promise.all(MANIFEST.filter((e) => e.late).map((e) => put(cache, e).catch(() => {})))
+      await putAll(cache, MANIFEST.filter((e) => !e.late))
+      await putAll(cache, MANIFEST.filter((e) => e.late), () => {})
       // Take over at once: a new version serves the next load with no prompt and no reload.
       // A page still open on an earlier version keeps working: its chunks stay in that version's
       // cache, which goes only when no page is open (tidy).
