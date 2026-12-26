@@ -10,9 +10,9 @@ export type Two = readonly [Lap, Lap]
 export const NONE: Between = () => 0
 export { twoOf }
 
-/** `work` once without the lines, to see which pairs it asks for, and again with them. */
-export async function lined<T>(work: (by: Between) => T, ask: (two: readonly Two[]) => Promise<Between>): Promise<T> {
-  const two = new Map<string, Two>(), is = work((a, b) => { const by = a.lapTimeS - b.lapTimeS; if (a.id !== b.id && Math.abs(by) < FAR_S && !isLevel(by, placeLevel(a, b, 0))) two.set(twoOf(a.id, b.id), [a, b]); return 0 })
+/** `work` once without the lines, to see which pairs it asks for, and again with them. `farS`: none further apart; what a driver gained on a lap of their own is as open however much it is, so there: Infinity. */
+export async function lined<T>(work: (by: Between) => T, ask: (two: readonly Two[]) => Promise<Between>, farS = FAR_S): Promise<T> {
+  const two = new Map<string, Two>(), is = work((a, b) => { const by = a.lapTimeS - b.lapTimeS; if (a.id !== b.id && Math.abs(by) < farS && !isLevel(by, placeLevel(a, b, 0))) two.set(twoOf(a.id, b.id), [a, b]); return 0 })
   return two.size ? work(await ask([...two.values()])) : is
 }
 /** Rows of a leaderboard, one after another, each with what its line says beside the first's and beside that of the place above. `above`: whose place is before the first of these. */

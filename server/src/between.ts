@@ -1,6 +1,6 @@
 // The lines of two laps out of the database (web/src/boards/lined.ts). A lap's line never changes, so a pair is worked out once and kept (migrations/0077_apart.sql), some 2 ms each.
 import type { LapTrace } from '../../web/src/social/contracts'
-import { linesS } from '../../web/src/compare/apart'
+import { FAR_S, linesS } from '../../web/src/compare/apart'
 import { type Between, type Two, lined, twoOf } from '../../web/src/boards/lined'
 import type { Ctx } from './ctx'
 import { list, sql } from './sql'
@@ -12,7 +12,7 @@ const AT_ONCE = 100
 /** What is known of these pairs, and at most `most` more of them worked out and kept: `made` so many, `open` those that were left. */
 export async function settled(c: Ctx, all: readonly Two[], most: number): Promise<{ by: Between; made: number; open: number }> {
   const ids = [...new Map(all.map(([{ id: a }, { id: b }]) => [twoOf(a, b), (a < b ? [a, b] : [b, a]) as [string, string]])).values()], key = JSON.stringify(ids)
-  const known = new Map((await c.all<{ a_id: string; b_id: string; ms: number }>(sql`SELECT s.* FROM json_each(${key}) j CROSS JOIN laps_between s ON s.a_id = j.value ->> 0 AND s.b_id = j.value ->> 1`)).map((r) => [twoOf(r.a_id, r.b_id), r.ms / 1000]))
+  const known = new Map((await c.all<{ a_id: string; b_id: string; ms: number }>(sql`SELECT s.* FROM json_each(${key}) j CROSS JOIN laps_between s ON s.a_id = j.value ->> 0 AND s.b_id = j.value ->> 1`)).map((r) => [twoOf(r.a_id, r.b_id), Math.min(FAR_S, r.ms / 1000)]))
   const open = ids.filter(([a, b]) => !known.has(twoOf(a, b))), todo = open.slice(0, Math.max(0, most))
   for (let i = 0; i < todo.length; i += AT_ONCE) {
     const some = todo.slice(i, i + AT_ONCE), lines = new Map((await c.all<{ id: string; trace: string }>(sql`SELECT lap_id AS id, trace FROM lap_data WHERE lap_id IN ${list(new Set(some.flat()))}`)).map((r) => [r.id, JSON.parse(r.trace) as LapTrace])), made: [string, string, number][] = []

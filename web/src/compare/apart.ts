@@ -58,12 +58,12 @@ const own = (id: string | undefined): boolean => id === undefined || /^(open-|~|
 /** Of one recording, so of one receiver: what two lines show of two says nothing of them, and Compare has another rule. */
 const ofOne = (a: One, b: One): boolean => { const of = (id = ''): string => (id.startsWith('open-') ? 'open' : id.startsWith('rec:') ? id.split('.')[0]! : ''); return !!of(a.id) && of(a.id) === of(b.id) }
 const told = (a: One, b: One): number | undefined => (!own(a.id) && !own(b.id) ? a.beside?.[b.id!] ?? b.beside?.[a.id!] ?? byIds.get(twoOf(a.id!, b.id!)) : undefined)
-/** s: under it two laps are level by their lines, wherever they stand beside each other (SRV-97.1); 0: these say nothing, or are not at hand. Worked out once a pair, some 2 ms. */
-export function linesOf(a: One, b: One): number {
+/** s: under it two laps are level by their lines, wherever they stand beside each other (SRV-97.1); 0: these say nothing, or are not at hand. Worked out once a pair, some 2 ms. `farS`: as `lined` has it. */
+export function linesOf(a: One, b: One, farS = FAR_S): number {
   const was = told(a, b)
   if (was !== undefined) return was
   const [p, q] = [drawn(a), drawn(b)]
-  if (!p || !q || p === q || (a.id !== undefined && a.id === b.id) || ofOne(a, b) || Math.abs((a.lapTimeS ?? p.t.at(-1)!) - (b.lapTimeS ?? q.t.at(-1)!)) >= FAR_S) return 0
+  if (!p || !q || p === q || (a.id !== undefined && a.id === b.id) || ofOne(a, b) || Math.abs((a.lapTimeS ?? p.t.at(-1)!) - (b.lapTimeS ?? q.t.at(-1)!)) >= farS) return 0
   // In one order, as the server has them, so that both say one thing.
   if (!own(a.id) && !own(b.id)) return keepLines(a.id!, b.id!, a.id! < b.id! ? linesS(p, q) : linesS(q, p))
   const had = byLines.get(p)?.get(q) ?? byLines.get(q)?.get(p)
