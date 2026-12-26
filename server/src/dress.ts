@@ -18,14 +18,16 @@ export function filedOf(said: string): User {
   const u = JSON.parse(said) as User
   return { id: u.id.startsWith('f:') ? u.id : `f:${u.id}`, handle: `~${u.handle}`, name: u.name, avatarSeed: u.avatarSeed, homeTrackId: null, bio: '', byFile: true }
 }
-/** Those of these the reader may know of, by id. A home track they do not see is left out, as on the driver's page (profile.ts). */
+/** The columns of `users` as this reader may have them: a home track they do not see is left out, as on the driver's page (profile.ts). `USER` alone is for the reader themselves and for staff. */
+export const userFor = (c: Ctx, as = 'users'): Sql => sql`${new Sql(USER.replace(' home_track_id,', '').split(', ').map((x) => `${as}.${x}`).join(', '), [])}, (SELECT t.id FROM tracks t WHERE t.id = ${new Sql(`${as}.home_track_id`, [])} AND ${seesTrack(c)}) AS home_track_id`
+/** Those of these the reader may know of, by id. */
 export async function peopleOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, User>> {
-  const rows = await c.all<UserRow>(sql`SELECT ${new Sql(USER.replace(' home_track_id,', ''), [])}, (SELECT t.id FROM tracks t WHERE t.id = users.home_track_id AND ${seesTrack(c)}) AS home_track_id FROM users WHERE id IN ${list(new Set(ids))} AND banned_at IS NULL AND ${unblocked(c, new Sql('users.id', []))}`)
+  const rows = await c.all<UserRow>(sql`SELECT ${userFor(c)} FROM users WHERE id IN ${list(new Set(ids))} AND banned_at IS NULL AND ${unblocked(c, new Sql('users.id', []))}`)
   return new Map(rows.map((r) => [r.id, userOf(r)]))
 }
 /** By handle; null: nobody, or one the reader may not know of. */
 export async function personAt(c: Ctx, handle: string): Promise<User | null> {
-  const r = await c.one<UserRow>(sql`SELECT ${new Sql(USER, [])} FROM users WHERE handle = ${wordIn(handle).toLowerCase()} AND banned_at IS NULL AND ${unblocked(c, new Sql('users.id', []))}`)
+  const r = await c.one<UserRow>(sql`SELECT ${userFor(c)} FROM users WHERE handle = ${wordIn(handle).toLowerCase()} AND banned_at IS NULL AND ${unblocked(c, new Sql('users.id', []))}`)
   return r && userOf(r)
 }
 
