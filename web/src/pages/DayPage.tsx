@@ -7,6 +7,7 @@ import { ago } from '../community/feed/Head'
 import { Shot } from '../community/Shot'
 import { DAY_WORDS_MAX, type DayPage as Day } from '../community/types'
 import { useLive } from '../community/use'
+import { linesOf } from '../compare/apart'
 import { isLevel, placeLevel } from '../compare/level'
 import { MAX_LAPS } from '../compare/types'
 import '../boards/board.css'
@@ -109,7 +110,7 @@ function Leave({ d }: { d: Day }) {
 }
 
 function Bests({ d, laps, me }: { d: Day; laps: LapPost[]; me: string }) {
-  const [all, more] = useState(false), first = laps[0]!, level = (p: LapPost) => isLevel(p.lapTimeS - first.lapTimeS, placeLevel(p, first)), absent = d.people.filter((u) => u.id !== me && !d.bests.some((p) => p.author.id === u.id))
+  const [all, more] = useState(false), first = laps[0]!, level = (p: LapPost) => isLevel(p.lapTimeS - first.lapTimeS, placeLevel(p, first, linesOf(p, first))), absent = d.people.filter((u) => u.id !== me && !d.bests.some((p) => p.author.id === u.id))
   // The reader's own is in sight, however far down it stands.
   const shown = all ? laps : laps.filter((p, i) => i < 8 || p.author.id === me), even = laps.length > 1 && level(laps[1]!)
   return (

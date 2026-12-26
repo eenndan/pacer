@@ -1,7 +1,7 @@
 // The lines of two laps out of the database (web/src/boards/lined.ts). A lap's line never changes, so a pair is worked out once and kept (migrations/0077_apart.sql), some 2 ms each.
 import type { LapTrace } from '../../web/src/social/contracts'
 import { linesS } from '../../web/src/compare/apart'
-import { type Between, type Two, twoOf } from '../../web/src/boards/lined'
+import { type Between, type Two, lined, twoOf } from '../../web/src/boards/lined'
 import type { Ctx } from './ctx'
 import { list, sql } from './sql'
 
@@ -18,4 +18,9 @@ export const between = (c: Ctx, most = MOST) => async (all: readonly Two[]): Pro
     await c.run(sql`INSERT INTO laps_between (a_id, b_id, ms) SELECT a.id, b.id, j.value ->> 2 FROM json_each(${JSON.stringify(made)}) j CROSS JOIN laps a ON a.id = j.value ->> 0 CROSS JOIN laps b ON b.id = j.value ->> 1 WHERE true ON CONFLICT DO NOTHING`)
   }
   return (a, b) => known.get(twoOf(a.id, b.id)) ?? 0
+}
+/** Laps that an answer has beside each other without their lines: each first one is told with what the two lines say (compare/apart.ts `Besides`), so that the page says of them what Compare does. */
+export async function besides<A extends Two[0] & { beside?: Record<string, number> }>(c: Ctx, all: readonly (readonly [A, Two[1]])[]): Promise<void> {
+  const s = await lined((by) => all.map(([a, b]) => by(a, b)), between(c))
+  all.forEach(([a, b], i) => { if (s[i]) (a.beside ??= {})[b.id] = s[i] })
 }

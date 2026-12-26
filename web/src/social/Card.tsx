@@ -24,7 +24,7 @@ import { openWith } from './openLap'
 import { to } from './routes'
 import { countLaps } from './counted'
 import { failed, Later, plural, preparing, useMedia, Words } from './ui'
-import type { Who } from './who'
+import { type Who, useOff } from './who'
 import { reducedMotion } from '../kit/theme'
 import { isSample } from '../world/poster'
 import { usePoster } from '../world/WorldPoster'
@@ -206,7 +206,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
   }
   const more = (from: HTMLElement) => void (post.mine ? import('./FeedMore').then((m) => m.openMine(post)) : import('./FeedMore').then((m) => m.openMore(post, from)))
   const comments = (id?: string) => void import('./Comments').then((m) => m.openComments(post, { onHidden: (blocked) => { if (blocked) refreshFeed() }, ...(id ? { show: { id } } : {}) }))
-  const best = who?.best(post) ?? null, off = best ? Math.round((post.lapTimeS - best.lapTimeS) * 1000) / 1000 : null
+  const best = who?.best(post) ?? null, off = useOff(post, best)
   const still = usePoster(media?.posterUrl ? null : post, '4:5')
   const said = `${lapTime(post.lapTimeS)} at ${post.track.name}`, film = media?.posterUrl ?? still ?? undefined, ready = media?.state === 'ready' && media.video
   // A sample lap's video is drawn when it is to play; that of a card which has come near the window, quietly before (WEB-226).

@@ -1,0 +1,103 @@
+// SRV-97.1: where Compare says "Level, GPS can't tell", no other place says that one lap is quicker. Two halves. `npm run check -- level`; what the server answers: server/scripts/try/level.mjs.
+// 1. Every place that says who is quicker by a function of its own is asked about the same made-up pairs of two drivers as Compare (twoTruth.ts), and has to say what Compare does.
+// 2. The source is read for places: a file that holds two lap times against each other has to ask compare/level.ts, or stand below with what it does with them. So a new place is red by itself. That
+//    `placeLevel` and `placeFor` are not asked without the two lines the types see to.
+import { readFileSync, readdirSync } from 'node:fs'
+import { NONE } from '../boards/lined'
+import { loadCore } from '../core'
+import { type DayPage } from '../community/types'
+import { levelIn } from '../duels/score'
+import type { ActivityItem, LapPost, User } from '../social/contracts'
+import { exploreOf, nearest, sharedTracks } from '../social/discover'
+import { itemsOf } from '../social/items'
+import type { LocalApi, State } from '../social/localApi'
+import { honoursOf, rankLaps, recordBook } from '../social/maths'
+import { score } from '../social/score'
+import { learnFromOf, standingOf } from '../social/standing'
+import { withOwn } from '../social/strive'
+import { toldOf } from '../social/win'
+import * as lines from './apart'
+import { isLevel, lapLevel, placeLevel, slotLevel } from './level'
+import { type Receiver, TRACKS, circuitOf } from './truth'
+import { driverOf, pairOf } from './twoTruth'
+
+// The page round it: there, and nothing comes of asking it (as days/recap_check.ts has it).
+const none: object = new Proxy(() => {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? [][Symbol.iterator] : k === 'then' ? undefined : none), apply: () => none, set: () => true })
+for (const k of ['document', 'matchMedia', 'localStorage']) Object.defineProperty(globalThis, k, { configurable: true, value: none })
+Object.assign(globalThis, { Path2D: class {}, self: globalThis })
+const [{ paintDay }, { challenge, challenges, withChallenges }] = await Promise.all([import('../days/recap'), import('../social/groups')])
+
+let failed = 0, held = 0
+const holds = (is: boolean, what: string): void => { held++; if (!is) { failed++; console.error(`level: ${what}`) } }
+const linesOf = lines.linesOf ?? NONE, NOW = Date.now(), DAY = 864e5, nobody: User[] = [], track = { id: 't', name: 'T', country: '', lengthM: 1000, outline: [] as [number, number][] }
+const user = (id: string): User => ({ id, handle: id, name: id, avatarSeed: 1, bio: '', homeTrackId: null }), [anna, bo] = [user('anna'), user('bo')], even = (by: number | null | undefined, s?: number): boolean => by != null && isLevel(by, s)
+const state = (posts: LapPost[]): State => ({ me: anna, posts, own: [], tracks: [track], people: [anna, bo], acts: new Proxy({}, { get: () => new Map() }), recs: [{ id: 'challenge:x', challenge: { title: 'X', trackId: 't', vehicleClass: 'Senior', startsAt: NOW - 9 * DAY, endsAt: NOW + DAY } }] }) as unknown as State
+/** What a picture has written on it. */
+const written = (paint: (c: never) => void): string => { const said: string[] = [], grad = () => ({ addColorStop() {} }), own: Record<string, unknown> = { measureText: (t: string) => ({ width: t.length * 20 }), fillText: (t: string) => void said.push(t), createLinearGradient: grad, createRadialGradient: grad }; paint(new Proxy(own, { get: (o, k: string) => o[k] ?? (() => {}), set: (o, k: string, v) => { o[k] = v; return true } }) as never); return said.join(' ') }
+type Asks = (slow: LapPost, quick: LapPost, own: LapPost) => boolean | Promise<boolean>
+/** The slower lap is anna's, posted first, and she reads; the quicker is bo's; `own`: the quicker one, had it been hers. */
+const PLACES: Record<string, Asks> = {
+  'wherever two laps are shown side by side': (a, b) => isLevel(a.lapTimeS - b.lapTimeS, lapLevel(a, b)),
+  'the badge under a lap: a record': (a, b) => { const h = honoursOf([a, b]).honours.get(b.id)!; return even(h.byS, h.levelS) },
+  'the badge under a lap: a personal best': (a, _, o) => { const h = honoursOf([a, { ...a, id: 'first', createdAt: 1, lapTimeS: 20, author: bo }, o]).honours.get(o.id)!; return h.kind === 'best' && even(h.byS, h.levelS) },
+  'Home and Explore: the record that fell': (a, b) => { const all = [a, b], { honours } = honoursOf(all); for (const p of all) p.honour = honours.get(p.id); const [r] = exploreOf({ posts: all, comments: [], now: NOW, saves: () => 0, tracks: [], drivers: [], hides: () => false }).records; return even(r!.byS, r!.levelS) },
+  'the record book': (a, b) => { const r = recordBook([a, b], linesOf)[0]!.classes[0]!; return even(r.marginS, r.levelS) && even(r.history[0]!.byS, r.history[0]!.levelS) },
+  'a leaderboard': (a, b) => { const [one, two] = rankLaps([a, b]); return isLevel(two!.gapS, placeLevel(one!.post, two!.post, linesOf(one!.post, two!.post))) },
+  'Activity: a record lost': (a, b) => said(itemsOf(anna.id, [a, b], [], [], [], () => false, [], () => false), 'beaten'),
+  'Activity: a rival got ahead': (a, b) => said(withOwn([], anna, [a, b], [], new Map([[bo.id, 0]]), () => false), 'rival'),
+  'Activity: passed in a challenge': (a, b) => said(withChallenges(state([a, b]), []), 'passed'),
+  'the list of challenges': async (a, b) => { const [c] = await challenges({ state: async () => state([a, b]) } as unknown as LocalApi); return !!c!.level },
+  'a challenge': async (a, b) => { const c = await challenge({ state: async () => state([a, b]) } as unknown as LocalApi, 'x'); return !!c.level },
+  'Two drivers: the score': (a, b) => score([{ a, b }]).join() === '0,0',
+  'Two drivers: the one line': (a, b) => nearest(sharedTracks([a, b], anna.id, bo.id))!.level,
+  'whose lap to learn from': (a, b) => { const l = learnFromOf(anna.id, [a, b], [], () => false)!; return isLevel(l.laps[0]!.byS, lapLevel(l.laps[0]!.post, l.mine)) },
+  'what is said as a lap is posted': (a, _, o) => /[Ll]evel|less than GPS/.test(toldOf(o, { ...standingOf(o, [a, o]), goals: [] }).text),
+  'a duel on the best lap': (a, b) => isLevel(a.lapTimeS - b.lapTimeS, levelIn('best', [a, b], [null, null], linesOf)),
+  'the picture of a day': (a, b) => /LEVEL/.test(written((c) => paintDay(c, 1350, { track, date: '2026-12-01', people: nobody } as unknown as DayPage, [b, a], null))),
+}
+const said = (all: ActivityItem[], kind: ActivityItem['kind']): boolean => { const i = all.find((x) => x.kind === kind); if (!i) throw new Error(`nothing is told of ${kind}`); return even(i.lap!.lapTimeS - i.by!.lapTimeS, i.levelS) }
+
+const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url))), sky = (roamM: number): Receiver => ({ gps: 'GPS9', noise: 1.9, driftS: roamM ? 30 : 90, lagS: 0.46, roamM })
+const tally = new Map(Object.keys(PLACES).map((k) => [k, { quicker: 0, level: 0, n: 0 }]))
+let asks = 0, open = 0
+for (const roamM of [0, 2, 4]) for (const [k, legs] of Object.values(TRACKS).entries()) {
+  const c = circuitOf(legs), q = 31000 + 1000 * k + roamM, [x, y] = [driverOf(core, c, q + 1, sky(roamM), 6), driverOf(core, c, q + 2, sky(roamM), 6)]
+  for (const [i, j] of [[1, 2], [3, 1], [2, 3]] as const) {
+    const one = x.laps[i], two = y.laps[j]
+    if (!one || !two) continue
+    // A lap's own word on its time (openMs) counts of both in Compare and of the quicker one alone where laps have places (SRV-34.2): left out, so that one rule is asked of all.
+    const bare = (t: typeof one.tele) => { const { openMs: _, ...rest } = t; return rest }, [ta, tb] = [bare(one.tele), bare(two.tele)], pair = pairOf({ ...one, tele: ta }, { ...two, tele: tb }, []), limit = slotLevel(pair.a)
+    for (const g of [0.05, 0.12, 0.2, 0.3, 0.45, 0.7, 1.1]) {
+      const id = `${roamM}-${k}-${i}`, post = (of: User, n: number, lapTimeS: number, trace: LapPost['trace']): LapPost => ({ id: `${id}-${of.id}-${n}`, author: of, track, lapTimeS, createdAt: NOW - (3 - n) * DAY, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', sectorsS: [], trace, likeCount: 0, commentCount: 0, likedByMe: false })
+      const a = post(anna, 1, 50 + g, ta), b = post(bo, 2, 50, tb), o = post(anna, 2, 50, tb), here = isLevel(g, limit)
+      asks++; if (here) open++
+      for (const [name, ask] of Object.entries(PLACES)) { const t = tally.get(name)!, is = await ask({ ...a }, { ...b }, { ...o }); t.n++; if (here && !is) t.quicker++; if (!here && is) t.level++ }
+    }
+  }
+}
+const pct = (n: number): string => `${((100 * n) / asks).toFixed(1)} %`
+console.log(`level: ${asks} pairs of two drivers, 0.05 to 1.1 s apart, of which Compare calls ${open} level. Of all: says "quicker" where Compare says "level" / "level" where Compare does not`)
+for (const [name, t] of tally) { console.log(`level: ${pct(t.quicker).padStart(7)} ${pct(t.level).padStart(7)}  ${name}`); holds(t.quicker <= 0.01 * asks && t.level <= 0.02 * asks, `${name}: says another than Compare`) }
+holds(open > asks / 4 && open < (3 * asks) / 4, `Compare calls ${open} of ${asks} level: too few or too many to tell anything`)
+
+// ---- every place there is
+/** Files that hold two lap times against each other and ask nobody how level they are, for they do not say who is quicker. */
+const LET: Record<string, string> = {
+  'badges/earn.ts': 'the best of a day; that a best is one is celebrated, sure or not (SRV-34.4)', 'boards/lined.ts': 'finds which pairs are to be asked about',
+  'community/api/days.ts': 'an order', 'community/api/puzzle.ts': 'pairs to choose from: which is quicker is read off Compare’s answer', 'community/scenes.ts': 'the sample’s drivers', 'community/scenes/analyses.scene.ts': 'the sample’s drivers',
+  'community/scenes/messages.scene.ts': 'the sample’s drivers', 'community/scenes/reviews.scene.ts': 'the sample’s drivers', 'community/scenes/threads.ts': 'the sample’s drivers', 'compare/CompareStart.tsx': 'which lap goes first', 'compare/Picker.tsx': 'finds the next one to offer', 'compare/RaceLadder.tsx': 'the figure alone, in Compare',
+  'compare/Always.tsx': 'whose lap is looked at', 'compare/cardMeasure.ts': 'which lap to open beside it', 'compare/store.ts': 'the figure alone, in Compare', 'friends/letters.ts': 'each one’s best', 'messages/AttachPicker.tsx': 'which lap goes first',
+  'recap/work.ts': 'the best of a month', 'social/LapPage.tsx': 'which lap goes first, and whether a goal is offered', 'social/OwnRecordings.tsx': 'which lap goes first', 'social/Progress.tsx': 'where a figure is drawn', 'social/localApi.ts': 'the distance to the record, a figure',
+  'social/reactions.ts': 'the sample’s drivers', 'social/standing.ts': 'an order, and figures', 'social/taste.ts': 'a pair to show', 'social/SideBySide.tsx': 'which lap goes first', 'watch/around.ts': 'who is next',
+}
+const src = new URL('..', import.meta.url).pathname, files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && !/check|hostile|Truth\.ts$/i.test(f)), TWO = /lapTimeS\W{0,4}\s*[-<>]=?\s*[^;\n]{0,24}?lapTimeS/, ASKS = /\b(isLevel|lapLevel|placeLevel|placeFor|levelFor|gainLevel|slotLevel|ownLevel)\(/
+/** Without what puts laps in order: a list says nothing by that. */
+const text = (f: string): string => readFileSync(src + f, 'utf8').split('\n').map((l) => { const i = l.indexOf('.sort('); return i < 0 ? l : l.slice(0, i) }).join('\n')
+const two = files.filter((f) => TWO.test(text(f))), quiet = two.filter((f) => !ASKS.test(readFileSync(src + f, 'utf8')))
+for (const f of quiet) holds(f in LET, `${f} holds two lap times against each other and does not ask compare/level.ts whether they are level. Ask \`lapLevel\`, or say in level_check.ts what it does with them`)
+for (const f of Object.keys(LET)) holds(two.includes(f), `${f} is let off in level_check.ts, but holds no two lap times against each other any more`)
+// A gap is coloured by its sign unless it is told under what it is level.
+for (const f of files) for (const [tag] of readFileSync(src + f, 'utf8').matchAll(/<DeltaPill\b[^\n]*?\/>/g)) if (TWO.test(tag)) holds(/\blevel=/.test(tag), `${f}: a gap of two laps without \`level\`: ${tag.slice(0, 90)}`)
+console.log(`level: ${two.length} files hold two lap times against each other, ${two.length - quiet.length} of them ask how level they are, ${quiet.length} say of nobody that they are quicker`)
+console.log(failed ? `level: ${failed} of ${held} failed` : `level: ${held} hold`)
+process.exit(failed ? 1 : 0)

@@ -407,7 +407,10 @@ export interface LeaderboardFilters {
 }
 
 /** A lap where only its facts are wanted: no trace, no counts. */
-export type LapRef = Pick<LapPost, 'id' | 'author' | 'lapTimeS' | 'createdAt' | 'levelS' | 'openMs'>
+export type LapRef = Pick<LapPost, 'id' | 'author' | 'lapTimeS' | 'createdAt' | 'levelS' | 'openMs'> & {
+  /** SRV-97.1: under how many seconds its line leaves it level with others of the same answer, by their ids: a ref has no line to ask. */
+  beside?: Record<string, number>
+}
 /** One turn of a record: who set it, by how much, and until when it stood (null: it stands). */
 export interface RecordStep { lap: LapRef; byS: number | null; until: number | null; /** As Honour.levelS. */ levelS?: number }
 export interface ClassRecord {

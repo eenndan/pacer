@@ -36,7 +36,7 @@ export function sharedTracks(posts: readonly LapPost[], a: string, b: string): S
 /** `posts`: what the reader may see. `hides`: whom they muted, who is offered nowhere here; a record is a fact and stays. */
 export function exploreOf(w: { posts: readonly LapPost[]; comments: readonly Comment[]; now: number; saves: (postId: string) => number; tracks: readonly TrackPage[]; drivers: readonly UserProfile[]; hides: (userId: string) => boolean }): Explore {
   const { posts } = w, since = w.now - RECENT_MS, late = posts.filter((p) => p.createdAt >= since), trackOf = new Map(posts.map((p) => [p.id, p.track.id]))
-  const records = recordBook(posts).flatMap(({ track, classes }) => classes.map((c) => ({ track, vehicleClass: c.vehicleClass, lap: c.lap, byS: c.history[0]!.byS, ...(c.history[0]!.levelS ? { levelS: c.history[0]!.levelS } : {}) })))
+  const records = recordBook(posts).flatMap(({ track, classes }) => classes.map((c) => ({ track, vehicleClass: c.vehicleClass, lap: c.lap, byS: c.history[0]!.byS })))
     .sort((a, b) => b.lap.createdAt - a.lap.createdAt || (a.lap.id < b.lap.id ? 1 : -1))
   // A driver's best of a class at a track; of two that are level the first, as on a leaderboard: whoever only equals their own record is near none (SRV-87).
   const held = new Set(records.map((r) => r.lap.id)), best = new Map<string, LapPost>(), who = (p: LapPost) => `${p.track.id}|${p.vehicleClass}|${p.author.id}`
@@ -51,7 +51,8 @@ export function exploreOf(w: { posts: readonly LapPost[]; comments: readonly Com
     .sort((a, b) => b.recent - a.recent || b.page.laps - a.page.laps || a.page.track.name.localeCompare(b.page.track.name))
   const drivers = w.drivers.filter((d) => !d.isMe && !d.following && !w.hides(d.user.id) && d.stats.laps).map((profile) => ({ profile, recent: late.filter((p) => p.author.id === profile.user.id).length }))
     .sort((a, b) => b.profile.stats.records - a.profile.stats.records || b.recent - a.recent || (a.profile.user.handle < b.profile.user.handle ? -1 : 1))
-  return { records: records.slice(0, SHORT), near: near.slice(0, SHORT), studied: studied.slice(0, SHORT), tracks: tracks.slice(0, SHORT), drivers: drivers.slice(0, SHORT) }
+  const honour = new Map(posts.map((p) => [p.id, p.honour]))
+  return { records: records.slice(0, SHORT).map((r) => { const levelS = honour.get(r.lap.id)?.levelS; return { ...r, ...(levelS ? { levelS } : {}) } }), near: near.slice(0, SHORT), studied: studied.slice(0, SHORT), tracks: tracks.slice(0, SHORT), drivers: drivers.slice(0, SHORT) }
 }
 
 // ---- WEB-216: the two of us in one line, and why somebody is worth following ------------------------------
