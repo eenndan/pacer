@@ -43,7 +43,8 @@ async function ownKey(c: Ctx): Promise<unknown> {
 const KEYS: Partial<Record<string, (c: Ctx) => Promise<unknown>>> = { ties: tiesKey, own: ownKey }
 
 /** Of each part of `had` (by name, the mark of what the page has, '' for nothing) its mark, and the part where that is another. No key is given out that may be of another moment than its answer: all are read before
- *  anything of any part is, for the parts share what they read (circled.ts `tiedTo`), and once more after it. Where that is another by then the mark goes without, and the part is worked out again next time. */
+ *  anything of any part is, for the parts share what they read (circled.ts `tiedTo`), and once more after it. Where that is another by then the mark goes without, and the part is worked out again next time.
+ *  Known limit: a block, a ban or a hidden record that comes and is undone again between the two, some 40 ms, leaves the key as it was and may leave a wrong answer standing until the day is over. */
 export async function answered<K extends string>(c: Ctx, had: Partial<Record<K, string>>, parts: Record<K, (c: Ctx) => Promise<unknown>>): Promise<[K, { v: string; is?: unknown }][]> {
   const asked = Object.entries(had) as [K, string][], keyOf = async (part: K): Promise<string> => { const of = c.me && KEYS[part]; return of ? `${await digest([FORM, Math.floor(c.now / DAY), part, c.who, await of(c)], 8)}.` : '' }
   const keys = await Promise.all(asked.map(([k]) => keyOf(k)))
