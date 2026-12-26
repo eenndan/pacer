@@ -37,12 +37,12 @@ async function person(): Promise<string | null> {
   return got
 }
 function Person(props: { done: (token: string) => void }) {
-  const [open, set] = useState(false), stop = useRef(() => {})
-  useEffect(() => () => stop.current(), [])
+  const [open, set] = useState(false), asks = useRef<ReturnType<typeof askPerson> | null>(null)
+  useEffect(() => () => asks.current?.close(), [])
   return (
     <div class="si">
-      <p class="k-meta">This browser was never signed in with that address. A small window asks once, then the code is sent.</p>
-      <button type="button" autofocus class="k-btn primary big wide" onClick={() => { stop.current(); set(true); stop.current = askPerson(props.done) }}>{open ? 'Open it again' : 'Continue'}</button>
+      <p class="k-meta">A small window asks once, then the code is sent.</p>
+      <button type="button" autofocus class="k-btn primary big wide" onClick={() => { set(true); (asks.current ??= askPerson(props.done)).open() }}>{open ? 'Open it again' : 'Continue'}</button>
       {open ? <p class="k-meta" role="status">Waiting for the small window…</p> : null}
     </div>
   )

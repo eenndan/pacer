@@ -24,12 +24,11 @@ export async function sendCode(email: string, what: What, person: () => Promise<
   if (typeof b === 'string' && b) return b
   throw new KeyLine('No code was sent.')
 }
-/** Opens the small page that asks it (server/src/check.ts), at a press, or the browser keeps it shut. Its answer comes over a channel: the two windows are cut off from each other. */
-export function askPerson(then: (token: string) => void): () => void {
+/** The small window that asks it (server/src/check.ts), at a host of its own. `open`: at a press, or the browser keeps it shut; again, it is the same question. Its answer comes over a channel: the two windows are cut off from each other. */
+export function askPerson(then: (token: string) => void): { open: () => void; close: () => void } {
   const of = crypto.randomUUID(), line = new BroadcastChannel(CHECK_CHANNEL)
   line.onmessage = (e: MessageEvent<{ of?: string; token?: string }>) => { if (e.data?.of === of && typeof e.data.token === 'string') { line.close(); then(e.data.token) } }
-  window.open(`/check#${of}`, '_blank', 'popup,width=420,height=420')
-  return () => line.close()
+  return { open: () => void window.open(`${location.protocol}//check.${location.host}/#${of}`, '_blank', 'popup,noopener,width=420,height=420'), close: () => line.close() }
 }
 /** The owner's texts, to be accepted before a new account is made, or once more when they have changed; `ticket` goes back with the answer. */
 export interface Texts { terms: string; privacy: string; version: string; age: number }
