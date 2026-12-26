@@ -18,8 +18,14 @@ class Video extends EventTarget {
   loop = false
   error = null
   readonly classList = { toggle: () => {} }
-  /** `late`: this long after it is told to play it moves, s. */
-  constructor(readonly duration = 100, private readonly late = 0) { super() }
+  /** `late`: this long after it is told to play it moves, s. `line`: seconds of film that come in a second, from the start on. */
+  constructor(readonly duration = 100, private readonly late = 0, private readonly line = Infinity) { super(); if (line < Infinity) this.readyState = 1 }
+  /** Come so far, s. */
+  private got = 0
+  get networkState() { return this.got < this.duration && this.line < Infinity ? 2 : 1 }
+  get buffered() { return { length: 1, start: () => 0, end: () => (this.line < Infinity ? this.got : this.duration) } }
+  /** How often it was sent elsewhere. */
+  seeks = 0
   private wait = 0
   private rate = 1
   private s = 0
@@ -30,7 +36,7 @@ class Video extends EventTarget {
   rates: [number, number][] = []
   get seeking() { return this.sought }
   get currentTime() { return this.s }
-  set currentTime(t: number) { this.s = t; this.sought = true; this.ended = false }
+  set currentTime(t: number) { this.seeks++; this.s = t; this.sought = true; this.ended = false }
   get playbackRate() { return this.rate }
   set playbackRate(r: number) { this.rate = r; this.rates.push([now, r]) }
   requestVideoFrameCallback(f: typeof this.next) { this.next = f; return 1 }
@@ -38,6 +44,13 @@ class Video extends EventTarget {
   pause() { if (this.paused) return; this.paused = true; this.dispatchEvent(new Event('pause')) }
   /** The screen's next refresh, `dt` s on. */
   refresh(dt: number) {
+    if (this.line < Infinity) {
+      this.got = Math.min(this.duration, this.got + this.line * dt)
+      const was = this.readyState
+      this.readyState = this.got >= this.duration || this.got > this.s + 0.1 ? 3 : this.got > this.s ? was : 1
+      if (was >= 3 && this.readyState < 3 && !this.paused) this.dispatchEvent(new Event('waiting'))
+      if (this.readyState < 3) return
+    }
     if (this.sought) { this.sought = false; this.told = -1; this.dispatchEvent(new Event('seeked')) }
     else if (!this.paused && this.wait > 0) this.wait -= dt
     else if (!this.paused) this.s += dt * this.rate
@@ -128,6 +141,34 @@ async function over(late: number) {
   return { lost: seen.slice(1).filter((x, i) => x > seen[i]! + 1).length, stood, apart, back, rest }
 }
 
+/** SRV-92: the line brings each film slower than it plays, and the second slower than the first. → how far apart what is shown, frames; how often the second was sent
+ *  after the first; how often the two stood, and how long in all, s. */
+async function dry(): Promise<{ p95: number; seeks: number; stands: number; stood: number; end: number }> {
+  const N = 201, T = 20, t = Array.from({ length: N }, (_, i) => (i * T) / (N - 1))
+  now = 0
+  frames.clear()
+  put.clear()
+  const a = new Video(T + 1, 0, 0.8), b = new Video(T + 1, 0, 0.65), p = new PairSync(a as unknown as HTMLVideoElement, b as unknown as HTMLVideoElement, t, t, FPS), apart: number[] = []
+  let stands = 0, stood = 0, was = 0, still = false
+  p.toggle()
+  while (a.currentTime < T - 0.5 && now < 90_000) {
+    now += 1000 / HZ
+    for (const v of [a, b]) v.refresh(1 / HZ)
+    for (const f of [...frames]) { frames.delete(f); f(now) }
+    due()
+    await new Promise((ok) => truly(ok, 0))
+    if (a.paused) continue
+    apart.push(Math.abs(a.currentTime - b.currentTime) * FPS)
+    const stop = a.currentTime === was
+    if (stop) { stood += 1 / HZ; if (!still) stands++ }
+    still = stop
+    was = a.currentTime
+  }
+  p.close()
+  apart.sort((x, y) => x - y)
+  return { p95: apart[Math.floor(0.95 * apart.length)]!, seeks: b.seeks, stands, stood, end: a.currentTime }
+}
+
 let bad = 0
 for (const [name, rate, speed, shake, median, p99] of [
   ['two laps alike', (s: number) => 1 + 0.12 * Math.sin(s * 0.9) + 0.06 * Math.sin(s * 2.3), 1, 1.2, 0.25, 1],
@@ -148,5 +189,10 @@ for (const [name, late, stood, apart] of [['a lap over two files', 0.035, 70, 2.
   const r = await over(late), ok = !r.lost && r.stood < stood && r.apart < apart && r.back && r.rest
   if (!ok) bad++
   console.log(`${ok ? 'ok   ' : 'FAIL '} ${name}: ${r.lost} jumps, a frame stood ${r.stood.toFixed(0)} ms at the most (limit ${stood}), the two apart ${r.apart.toFixed(1)} frames (limit ${apart})${r.back ? '' : '; not played on after a seek back'}${r.rest ? '' : '; one plays on when stopped'}`)
+}
+{
+  const r = await dry(), ok = r.p95 < 5 && r.seeks <= 8 && r.stands <= 8 && r.end > 19
+  if (!ok) bad++
+  console.log(`${ok ? 'ok   ' : 'FAIL '} on a line too slow for both: ${r.p95.toFixed(1)} frames apart at the 95th of 100 (limit 5), the second sent after the first ${r.seeks} times (limit 8); they stood ${r.stands} times (limit 8), ${r.stood.toFixed(1)} s in all${r.end > 19 ? '' : '; they did not come to the end'}`)
 }
 process.exit(bad ? 1 : 0)
