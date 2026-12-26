@@ -103,9 +103,12 @@ ok('own: it is not said to be level', (await levelS()) === undefined)
 const nobody = await as()
 await after('somebody opens that lap, and it is', 'own', () => nobody.ask(S('post'), beat.id))
 ok('own: it is said to be level', (await levelS()) > 0.1)
-await after('the lines of the two are to be read anew', 'own', () => db(`DELETE FROM laps_between WHERE '${beat.id}' IN (a_id, b_id)`))
-await after('and are, both at once', 'own', () => db(`INSERT INTO laps_between (a_id, b_id, ms) SELECT MIN(id, '${beat.id}'), MAX(id, '${beat.id}'), 400 FROM laps WHERE track_id = '${track}' AND vehicle_class = 'Shifter' AND id <> '${beat.id}'`))
-await after('one says something else', 'own', () => db(`UPDATE laps_between SET ms = 300 WHERE '${beat.id}' IN (a_id, b_id)`))
+// Not taken away: another part's question may have it there again at once.
+await after('they say nothing', 'own', () => db(`UPDATE laps_between SET ms = 0 WHERE '${beat.id}' IN (a_id, b_id)`))
+await after('several are written at once', 'own', () => db(`INSERT INTO laps_between (a_id, b_id, ms) SELECT MIN(id, '${beat.id}'), MAX(id, '${beat.id}'), 400 FROM laps WHERE track_id = '${track}' AND vehicle_class = 'Shifter' AND id <> '${beat.id}' ON CONFLICT DO UPDATE SET ms = excluded.ms`))
+const figure = async () => (await db(`SELECT CAST(own_turn AS TEXT) FROM users WHERE id = '${a.id}'`))[0][0], stood = await figure()
+await db(`DELETE FROM laps_between WHERE '${beat.id}' IN (a_id, b_id)`)
+ok('own: and with one that is taken away the figure is another', (await figure()) !== stood)
 
 // ---- who they are, and the tracks
 await after('another name', 'own', () => a.ask(S('updateMe'), { handle: a.h, name: 'Marked A' }))
