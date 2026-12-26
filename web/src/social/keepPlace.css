@@ -1,2 +1,10 @@
 /* What the Tab key reaches is scrolled clear of the phone's bars, not under them (WEB-149). */
 @media (max-width: 767px) { html { scroll-padding-block: 60px calc(60px + env(safe-area-inset-bottom)); } }
+/* SRV-93. In a high contrast a shadow or a ground of another colour is not drawn: the focus and what is chosen have a line of their own there. */
+@media (forced-colors: active) { :focus-visible { outline: 2px solid Highlight !important; } :is([aria-pressed=true], [aria-checked=true], [aria-selected=true], a[aria-current]) { text-decoration: underline 3px !important; } }
+/* On a chosen chip, which is as light as the ring, the ring is within it. */
+html .k-chip:is([aria-pressed=true], [aria-current]):focus-visible { outline-color: var(--bg); outline-offset: -4px; }
+/* At 400 %: what is done on a page goes under a title it leaves no room for. */
+@media (max-width: 340px) { html .k-top { flex-wrap: wrap; } html .k-top > :is(h1, div:not([class])) { flex: 1 1 auto; max-width: 100%; } html .k-top > .k-icon-btn:first-child + * { max-width: calc(100% - 48px); } }
+/* 24 px to press, beside another. */
+html .fd-place { padding-block: 2px; margin-block: -2px; }
