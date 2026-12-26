@@ -1,4 +1,4 @@
-// `npm run cuts [part of a name ...]`: every act of a driver that the server keeps, broken off after each of its writes, and asked again as their page does (SRV-87).
+// `npm run cuts [part of a name ...] [--shard 1/3]`: every act of a driver that the server keeps, broken off after each of its writes, and asked again as their page does (SRV-87).
 // Each time all that the tables have more is held against what the act leaves when nothing breaks: nothing lost, nothing twice. A server of its own (cuts.ts, own.mjs), a few minutes.
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -8,7 +8,7 @@ import { jpeg, mp4 } from './files.mjs'
 import { own } from './own.mjs'
 import { databaseAt, open, tables } from './state.mjs'
 
-const asked = process.argv.slice(2), loud = asked.includes('--loud'), names = asked.filter((a) => !a.startsWith('--')), dir = mkdtempSync(join(tmpdir(), 'pacer-cuts-')), server = await own(join(dir, 'state'), 'scripts/cuts.ts')
+const asked = process.argv.slice(2), loud = asked.includes('--loud'), part = asked.indexOf('--shard'), [mine, of] = part < 0 ? [1, 1] : asked.splice(part, 2)[1].split('/').map(Number), names = asked.filter((a) => !a.startsWith('--')), dir = mkdtempSync(join(tmpdir(), 'pacer-cuts-')), server = await own(join(dir, 'state'), 'scripts/cuts.ts')
 let bad = 0, n = 0
 const say = (is, what) => { n++; if (!is) bad++; if (!is || loud) console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 // The sample's laps are what is driven here: with nothing there is no line to post.
@@ -119,8 +119,8 @@ async function pair(k) {
 }
 const send = async (who, [path, ...args], more = {}) => { const r = await who.go(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...more }, body: JSON.stringify(Object.fromEntries(args.flatMap((v, i) => (v === undefined ? [] : [[i, v]])))) }); return { steps: Number(r.headers.get('x-steps') ?? 0), ...(await r.json()) } }
 let k = 0
-for (const [name, act] of Object.entries(ACTS)) {
-  if (names.length && !names.some((x) => name.includes(x))) continue
+for (const [i, [name, act]] of Object.entries(ACTS).entries()) {
+  if (i % of !== mine - 1 || (names.length && !names.some((x) => name.includes(x)))) continue
   db('DELETE FROM limits')
   const x = await pair(++k)
   /** All from the beginning, then the act, and what it left. `go` asks it. */
@@ -149,7 +149,7 @@ for (const [name, act] of Object.entries(ACTS)) {
 }
 
 // ---- a message brought back as its five minutes end
-if (!names.length || names.includes('end')) {
+if (mine === of && (!names.length || names.includes('end'))) {
   db('DELETE FROM limits')
   const x = await pair(++k), t = await x.a.ask(`${M}startThread`, [x.hb]), one = (await x.a.ask('social/share', draft(x))).id, two = (await x.b.ask('social/share', draft(x))).id
   const m = await x.a.ask(`${M}send`, t.id, { text: 'Words', attach: { kind: 'compare', a: one, b: two }, talk, sound: await x.a.put(sound) })
