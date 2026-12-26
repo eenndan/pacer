@@ -87,3 +87,34 @@ export function unpackedIn<T>(v: T): T {
   for (const k in o) { const x = o[k]; if (k === 'trace' && x && typeof x === 'object' && typeof (x as { line?: unknown }).line === 'string' && !('t' in x)) o[k] = unpacked(x as { line: string }); else unpackedIn(x) }
   return v
 }
+
+// ---- a telemetry in full (LapTelemetry) ---------------------------------------------------------------------------------
+// 801 places, and the g at each: 20 to 30 KB as numbers, and Home asks for those of several laps (SRV-99). The four columns go as above, the two of g the same way, in cg. A page that was opened before
+// reads lines and not these, so a page says that it reads both; and an answer that has them says so beside its value, where nobody but the server writes.
+export const READS_WHOLE = '2'
+const G_STEP = 100
+type Forces = { across?: unknown; along?: unknown; line?: unknown }
+const isColumn = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.length === n && v.every((x) => typeof x === 'number')
+/** `packed`, and its g so too where that says it exactly. */
+export function packedWhole(tele: object): object {
+  const out = packed(tele) as { g?: Forces }, g = out.g, n = Array.isArray(g?.across) ? g.across.length : -1
+  if (!g || 'line' in g || !isColumn(g.across, n) || !isColumn(g.along, n)) return out
+  const { across, along, ...rest } = g, parts = [across, along].map((v) => column(v, G_STEP))
+  return parts.includes(null) ? out : { ...out, g: { ...rest, line: `${n} ${parts.join('')}` } }
+}
+function unpackedWhole(v: { line?: unknown; t?: unknown; g?: Forces }): object {
+  const out = (typeof v.line === 'string' && !v.t ? unpacked(v as { line: string }) : v) as { g?: Forces }, g = out.g
+  if (typeof g?.line !== 'string' || g.across) return out
+  const { line, ...rest } = g as { line: string }, n = parseInt(line)
+  const [across, i] = columnIn(line, line.indexOf(' ') + 1, n, G_STEP), [along] = columnIn(line, i, n, G_STEP)
+  return { ...out, g: { ...rest, across, along } }
+}
+/** `whole`: the value is one telemetry; 'each': by id. As text, `{"value":...}`. */
+export const wholeAnswer = (value: string, whole: 'one' | 'each'): string => `{"value":${value},"whole":"${whole}"}`
+/** An answer as it came, all lines in it as they were. */
+export function answerIn<T extends { value?: unknown; whole?: unknown }>(a: T): T {
+  const v = a.value as Record<string, object>
+  if (a.whole === 'one') a.value = unpackedWhole(v)
+  else if (a.whole === 'each') for (const k in v) v[k] = unpackedWhole(v[k]!)
+  return unpackedIn(a)
+}
