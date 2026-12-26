@@ -7,7 +7,7 @@ the same place, and so how long each took through a corner?
 cases where it was told in 15 %, and one of 0.3 s in 48 % where it was 41 %, with no more told that is not so (7 of 1398 corners, 8 before). Built into Compare for that. By the sensor
 without films, and for two drivers with two cameras: refused, below. Turning rate, the first idea, tells least of all: drivers turn in at other places.
 
-**All of it is on made-up recordings. No real recording was tried here**; `web/scripts/motion-real.mts` is for that. Lap times do not change, nothing new is posted.
+**All figures of right and wrong are of made-up recordings.** No real one was at hand where this was made; the main session then ran `web/scripts/motion-real.mts` on one, [below](#on-a-real-recording): the sensor reads the road there too, but whether what is told is so cannot be known from it. Lap times do not change, nothing new is posted.
 
 ## Made-up recordings
 
@@ -112,6 +112,21 @@ It prints how many laps the sensor could be used for, how many corners were felt
 apart, 0.2 % past 3 σ. With every lap's sensor read some seconds beside the lap, no corner should be felt: 0 there. **If more than a few are, or past 3 σ is over some 5 %, the road here is not as it was made up, and the sensor should go out of Compare**: take the `import('./road')` out of `web/src/compare/store.ts`.
 Then the same laps in the app, against what their films say.
 
+**Tried on one, 26 December**, by the main session, as it wrote in [the pull request](https://github.com/eenndan/pacer/pull/1584); one track, one mount, GPS that wandered:
+
+| | |
+|---|---|
+| laps the sensor could be used for | 24 of the 24 taken (41 clean) |
+| corners felt all through | 158 of 194: 81 %, of the made-up ones 18 % |
+| with each lap's sensor read beside the lap | 0 felt |
+| by the jolts alone and by the tipping alone, 615 places | 0.17 / 0.64 m apart; past 3 σ 0.0 % |
+| from where GPS has the lap | 1.62 / 3.81 m |
+| a corner asks for, median / 90 %, by GPS, then with the road | 300 / 500 ms, then 207 / 600 ms |
+| told where GPS alone left it level | 21 corners |
+| laying 24 laps on one road | 4.4 s |
+
+So by the rule above it stays. It does not show that the 21 corners are right: nobody knows the truth there, and both signals are of one camera. The script goes without the films; what the page says with them is still to be looked at.
+
 ## Not known, and left
 
 - Everything about a real kart's vibration and a real track's roughness: a smooth new track gives less, and more laps then stay as they are.
@@ -127,4 +142,4 @@ Then the same laps in the app, against what their films say.
 | SRV-90.1 | What the camera felt, in Compare | for laps of the open recording whose GPS wandered, beside their films, in corners felt all through and where the films say the same; such a corner is level under 4.5 σ, no less than 150 ms |
 | SRV-90.2 | The same without films, or for two recordings | not used: more would be told that is not so |
 | SRV-90.3 | Does it go with a post | no: it stays in this browser, and what is posted does not change |
-| SRV-90.4 | Built before any real recording was tried | yes, on held-out made-up ones, with a script to try it and what would take it out again |
+| SRV-90.4 | Built before any real recording was tried | yes, on held-out made-up ones, with a script to try it and what would take it out again; one was tried since, and it stays |
