@@ -1,4 +1,4 @@
-// Signing in (SRV-2): a passkey or a code by mail; a new account then says its name. A passkey is offered from the second time on: nobody wants a key to a house they have not seen (SRV-79). Its own chunk, opened by whatever needs somebody.
+// Signing in (SRV-2): a passkey or a code by mail; a new account then says its name. A passkey is offered to who comes back to their own page by a code: nobody wants a key to a house they have not seen (SRV-79). Its own chunk, opened by whatever needs somebody.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../src/kit/Avatar'
 import { Skeleton } from '../src/kit/controls'
@@ -112,7 +112,7 @@ function Accept(props: Asked & { done: (r: Entered) => unknown; back: () => void
 }
 
 /** The whole way in. `prove`: to the account that is signed in, once more. */
-export function SignIn(props: { done: () => void; prove?: State; /** Was signed in until now, as far as they know. */ out?: boolean }) {
+export function SignIn(props: { done: () => void; prove?: State; /** Was signed in until now, as far as they know. */ out?: boolean; /** Something was pressed and waits for it: nothing more is asked. */ act?: boolean }) {
   const { prove } = props
   const [st, know] = useState<State | null>(prove ?? null), [step, go] = useState<'start' | 'code' | 'texts' | 'name' | 'offer'>('start'), [asked, put] = useState<Asked | null>(null), [of, sent] = useState(''), [email, write] = useState(prove?.email ?? ''), [busy, error, run, say] = useDoing()
   const look = () => void run(async () => { const s = await state(); if (s.fresh) go('name'); know(s) })
@@ -128,7 +128,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
     anew()
     if (fresh) return go('name')
     toast(`Welcome back, ${s.me!.name}`)
-    if (step === 'code' && canPasskey() && !s.passkeys) go('offer'); else props.done()
+    if (step === 'code' && !props.act && canPasskey() && !s.passkeys) go('offer'); else props.done()
   }
   const welcome = () => { toast('Welcome'); props.done() }
   const mail = (e: Event) => { e.preventDefault(); void run(async () => { sent(await sendCode(email.trim(), 'sign-in')); go('code') }) }
@@ -161,7 +161,7 @@ async function way(out: boolean): Promise<boolean> {
   const s = await state()
   if (s.me && !s.fresh) return true
   let there = false
-  await openSheet({ title: s.fresh ? 'Your profile' : 'Sign in' }, (close) => <SignIn out={out} done={() => { there = true; close() }} />)
+  await openSheet({ title: s.fresh ? 'Your profile' : 'Sign in' }, (close) => <SignIn out={out} act done={() => { there = true; close() }} />)
   return there
 }
 /** Before what a stranger at an open computer must not do. */
