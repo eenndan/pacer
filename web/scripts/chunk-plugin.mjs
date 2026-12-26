@@ -90,7 +90,8 @@ export const chunkPlugin = () => ({
   apply: 'build',
   enforce: 'pre',
   load: (id) => (id === ID ? { code: HELPER, moduleSideEffects: false } : undefined),
-  generateBundle: { order: 'post', handler: (_, bundle) => share(bundle) },
+  // Said here too: Vite goes on to its last step, and that one's failure, of a page not written, is all it prints.
+  generateBundle: { order: 'post', handler: (_, bundle) => { try { share(bundle) } catch (e) { console.error(e.message); throw e } } },
   // What every page of the app is made of is asked for beside the entry and not after it has run (WEB-267). The scripts alone: a style sheet
   // named here would count as one that is there (`fetched`).
   transformIndexHtml: { order: 'post', handler(html, { bundle }) {
