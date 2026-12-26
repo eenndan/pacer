@@ -15,7 +15,7 @@ import type { Target } from './targets'
 /** Every method there is: one added to the interface fails the type check here, and then the run until a case calls it. */
 export const METHODS: Record<keyof SocialApi, true> = {
   feed: true, search: true, activity: true, unread: true, seen: true, records: true, recordBook: true, tracks: true, trackPages: true, track: true, trackLaps: true, leaderboard: true,
-  user: true, userLaps: true, follow: true, post: true, telemetry: true, like: true, comments: true, comment: true, save: true, saved: true, lesson: true, tryCorner: true, lessons: true, share: true, setMedia: true, myLaps: true,
+  user: true, userLaps: true, userFront: true, follow: true, post: true, telemetry: true, like: true, comments: true, comment: true, save: true, saved: true, lesson: true, tryCorner: true, lessons: true, share: true, setMedia: true, myLaps: true,
   setVisibility: true, weighed: true, unweigh: true, remove: true, removeAll: true, mute: true, block: true, hidden: true, report: true, reports: true, unreport: true, privacy: true, setPrivacy: true, renameTrack: true, exportPost: true, importPost: true, regulars: true, lapClocks: true, explore: true, versus: true, progress: true, rival: true, rivals: true, goals: true, setGoal: true, dropGoal: true, learnFrom: true, standing: true, clubs: true, club: true, makeClub: true, joinClub: true, challenges: true, challenge: true, makeChallenge: true, dropChallenge: true, editClub: true, closeClub: true, editChallenge: true, closeChallenge: true, hideGroup: true, hiddenGroups: true, challengesOf: true, editPost: true, editComment: true, deleteComment: true, restoreComment: true, likeComment: true, mentionable: true, me: true, updateMe: true, signIn: true, signOut: true,
 }
 
@@ -146,6 +146,11 @@ export async function agree(api: SocialApi, when: string, friends = true): Promi
     same(prof.user, u, `${when}: user(${u.handle})`)
     same(prof.stats, { laps: own.length, tracks: new Set(own.map((p) => p.track.id)).size, records: own.filter((p) => honour.get(p.id)?.kind === 'record' && honour.get(p.id)!.stands).length }, `${when}: the counts of ${u.handle}`)
     same(ids(await every((c) => api.userLaps(u.handle, c), 'userLaps')), ids(own), `${when}: userLaps(${u.handle})`)
+    const front = await api.userFront(u.handle), films = own.filter((p) => p.media?.state === 'ready'), where = (l: LapPost[]) => [...new Map(l.map((p) => [p.track.id, { id: p.track.id, name: p.track.name }])).values()]
+    // The least part of a lap's time behind the record; a lap with no place beside it comes after all that have one. Of equals the newer.
+    const off = (p: LapPost) => (p.toRecordS ?? 1000) / p.lapTimeS, finest = (l: LapPost[]) => l.reduce<LapPost | null>((a, p) => (!a || off(p) < off(a) ? p : a), null)?.id ?? null
+    same([front.best?.id ?? null, front.cover?.id ?? null, front.tracks, front.filmed], [finest(own), finest(films) ?? finest(own), where(own), where(films)], `${when}: userFront(${u.handle})`)
+    for (const [only, has] of [[{ trackId: own[0]!.track.id }, own.filter((p) => p.track.id === own[0]!.track.id)], [{ video: true }, films]] as const) same(ids(await every((c) => api.userLaps(u.handle, c, 3, only), 'userLaps')), ids(has), `${when}: userLaps(${u.handle}, ${JSON.stringify(only)})`)
   }
   return laps
 }
@@ -1123,7 +1128,7 @@ const suite: Record<string, Run> = {
     same(ids(now.filter((p) => p.id !== own.id)), without(laps), 'the laps, with one blocked')
     for (const p of now) ok((await api.comments(p.id)).every((c) => c.author.id !== u.id), `${p.id} has a comment by somebody blocked`)
     ok(!(await api.search('')).drivers.some((d) => d.user.id === u.id) && !(await every((c) => api.activity(c), 'activity')).some((i) => i.who.id === u.id), 'somebody blocked, in the search or the activity')
-    same([(await api.user(u.handle)).blocked, (await api.userLaps(u.handle)).items, await api.hidden()], [true, [], { muted: [], blocked: [u] }], 'the page of somebody blocked')
+    same([(await api.user(u.handle)).blocked, (await api.userLaps(u.handle)).items, await api.userFront(u.handle), await api.hidden()], [true, [], { best: null, cover: null, tracks: [], filmed: [] }, { muted: [], blocked: [u] }], 'the page of somebody blocked')
     for (const p of theirs.slice(0, 2)) for (const f of [api.post, api.telemetry, api.comments]) await refused(f(p.id), 'not-found', 'a lap of somebody blocked')
     await refused(api.follow(u.handle), 'forbidden', 'following somebody blocked')
     for (const [where, l] of Object.entries(await rankedAt(api, like, me.handle, u.handle))) ok(!theirs.some((p) => l.includes(p.id)), `${where} has a lap of somebody blocked`)
@@ -1816,7 +1821,7 @@ const suite: Record<string, Run> = {
     for (const handle of ['', 'a', 'x'.repeat(21), 'no spaces', 'é_é']) await refused(api.updateMe({ handle, name: 'X' }), 'invalid', `the handle '${handle}'`)
     await refused(api.updateMe({ handle: 'fine', name: '  ' }), 'invalid', 'no name')
     same((await api.me())?.handle, 'new_name', 'after eight refusals')
-    for (const f of [api.user, api.userLaps]) await refused(f('no_such_driver'), 'not-found', 'nobody\'s page')
+    for (const f of [api.user, api.userLaps, api.userFront]) await refused(f('no_such_driver'), 'not-found', 'nobody\'s page')
     return 'a handle is trimmed, lower case, its own and one\'s only; a new name is on my laps and comments at once'
   },
 
