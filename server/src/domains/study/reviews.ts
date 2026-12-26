@@ -5,6 +5,7 @@ import type { Talk } from '../../../../web/src/talk/clock'
 import { Ctx, cursorIn, cursorOf, lost, mayNot, need, no } from '../../ctx'
 import { lapsBy, peopleOf, personAt, refs } from '../../dress'
 import { limit } from '../../limit'
+import { giving } from '../../media'
 import { tell } from '../../live'
 import { say, unsay } from '../../news'
 import { ASKS, ranks, seesAsk, stays, unblocked, unmuted } from '../../see'
@@ -115,7 +116,7 @@ export const reviews = {
     if (o && !spoken) throw no("That talk can't be used. Record it again.")
     await limit(c, 'review', 40, 36e5)
     const over = spoken && { a, b, talk: spoken.talk } satisfies Over
-    await c.batch([sql`INSERT INTO reviews (id, ask_id, by_id, at, notes, first, summary, spoken, sound_key) SELECT ${id}, k.id, ${c.who}, ${c.now}, ${JSON.stringify(notes)}, ${d.first}, ${summary}, ${over && JSON.stringify(over)}, ${spoken?.key} FROM ${ASKS} WHERE k.id = ${k.id} AND k.closed_at IS NULL AND ${seesAsk(c)} ON CONFLICT (id) DO NOTHING`,
+    await giving(c, `talk:review:${id}`, spoken?.key ? [spoken.key] : [], [sql`INSERT INTO reviews (id, ask_id, by_id, at, notes, first, summary, spoken, sound_key) SELECT ${id}, k.id, ${c.who}, ${c.now}, ${JSON.stringify(notes)}, ${d.first}, ${summary}, ${over && JSON.stringify(over)}, ${spoken?.key} FROM ${ASKS} WHERE k.id = ${k.id} AND k.closed_at IS NULL AND ${seesAsk(c)} ON CONFLICT (id) DO NOTHING`,
       ...(spoken?.key ? [tied(c, 'review', id, spoken)] : []), say(c, { to: k.by_id, kind: 'reviewed', key: `reviewed:${id}`, data: { ask: k.id, review: id } })])
     const x = await c.one<Answer>(sql`SELECT * FROM reviews WHERE id = ${id} AND by_id = ${c.who} AND ask_id = ${k.id} AND gone_at IS NULL`)
     if (!x) { await c.run(unsay(`reviewed:${id}`)); throw new SocialError('forbidden', "That can't be reviewed.") }

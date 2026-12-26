@@ -9,6 +9,7 @@ const q = <K extends keyof typeof own>(name: K) => ((...args: unknown[]) => ask(
 /** This page's lists ask again at once; the others' hear of it from the server. */
 const w = <K extends keyof typeof own>(name: K) => ((...args: unknown[]) => ask(`community/collections/${name}`, args).then((v) => { touch(...COLLECTIONS); return v })) as unknown as (typeof own)[K]
 export const collections = q('collections')
+export const shelf = q('shelf')
 export const collectionOf = q('collectionOf')
 export const putCollection = w('putCollection')
 export const removeCollection = w('removeCollection')

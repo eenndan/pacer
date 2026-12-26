@@ -1,11 +1,13 @@
 // 10 Collections (community.md §4.10). Collections: `sets`, `set-items`. The shelf (`api.saved`) stays as it is.
+import { cut } from '../../boards/cut'
 import { SocialError, VISIBILITIES, type LapPost, type Visibility } from '../../social/contracts'
+import { matches } from '../../social/maths'
 import { lapsOf, lost, reader, signedIn, visible, type Reader } from '../reader'
 import { play } from '../scenes'
 import { collectionsScene } from '../scenes/collections.scene'
 import { collection, newId } from '../store'
 import { no, words } from '../text'
-import { COLLECTION_MAX, type Collection, type CollectionDraft } from '../types'
+import { COLLECTION_MAX, type Collection, type CollectionDraft, type ShelfPage } from '../types'
 
 interface Kept { id: string; by: string; title: string; about: string; visibility: Visibility; at: number }
 interface KeptItem { id: string; by: string; set: string; post: string; note?: string; at: number }
@@ -27,6 +29,11 @@ async function dress(r: Reader, { row, in: all }: Awaited<ReturnType<typeof rows
 export async function collections(handle?: string): Promise<Collection[]> {
   const r = await reader(), id = handle ? r.byHandle(handle)?.id : undefined
   return Promise.all((await rows(r, handle ? 'page' : 'list')).filter(({ row }) => !handle || row.by === id).map((x) => dress(r, x)))
+}
+/** Everyone's a page at a time, each as its card shows it: its first laps and how many there are. `q`: of those with it in their title or text. */
+export async function shelf(q: string, cursor: string | null): Promise<ShelfPage> {
+  const all = (await collections()).filter((c) => matches(c.title, q) > 0 || matches(c.about, q) > 0)
+  return { ...cut(all.map((c) => ({ ...c, items: c.items.slice(0, 4), of: c.items.length })), cursor, 8), total: all.length }
 }
 export async function collectionOf(id: string): Promise<Collection> {
   const r = await reader(), x = (await rows(r, 'page')).find(({ row }) => row.id === id)

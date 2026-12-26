@@ -4,12 +4,13 @@ import { LEVEL_S } from '../../../web/src/compare/types'
 import {
   type ActivityItem,
   ABOUT_MAX, CHALLENGE_MAX_MS, CHALLENGE_MIN_MS, CLUB_NAME_MAX, CONDITIONS, ENDING_MS, KEY_RE, SocialError, TITLE_MAX, VEHICLE_CLASSES,
-  type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type ChallengeState, type Club, type ClubDraft, type ClubPage, type Conditions, type VehicleClass,
+  type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type ChallengesPage, type ChallengeState, type Club, type ClubDraft, type ClubPage, type ClubsPage, type ClubTop, type Conditions, type Page, type User, type VehicleClass,
 } from '../../../web/src/social/contracts'
 import { meetOf, weekOf } from '../../../web/src/clubs/rules'
 import { CLUB_NOTE_MAX } from '../../../web/src/community/types'
+import { matches } from '../../../web/src/social/maths'
 import { plainText } from '../../../web/src/social/outside'
-import { lost, mayNot, need, newId, no, type Ctx } from '../ctx'
+import { cursorIn, cursorOf, lost, mayNot, need, newId, no, type Ctx } from '../ctx'
 import { laps, peopleOf, refs } from '../dress'
 import { limit } from '../limit'
 import { tell } from '../live'
@@ -81,6 +82,22 @@ const fields = <T extends object>(d: unknown): Partial<Record<keyof T, unknown>>
 const keyed = (key: unknown): string | undefined => { if (key !== undefined && (typeof key !== 'string' || !KEY_RE.test(key))) throw no('That could not be read.'); return key }
 const onOf = (on: unknown): boolean => { if (on === undefined) return true; if (typeof on !== 'boolean') throw no('That could not be read.'); return on }
 
+/** So many of a club are named, and on its page. */
+const PEOPLE = 1000, FEW = 12
+const idsIn = async (c: Ctx, club: string, most: number): Promise<string[]> => (await c.all<{ user_id: string }>(sql`SELECT m.user_id FROM club_members m WHERE ${known(c, sql`${club}`)} ORDER BY m.joined_at, m.user_id LIMIT ${most}`)).map((r) => r.user_id)
+const peopleIn = async (c: Ctx, club: string, most: number): Promise<User[]> => { const ids = await idsIn(c, club, most), by = await peopleOf(c, ids); return ids.flatMap((id) => by.get(id) ?? []) }
+async function clubAt(c: Ctx, r: ClubRow, most: number): Promise<ClubPage> {
+  const [people, on] = await Promise.all([
+    peopleIn(c, r.id, most),
+    c.all<{ id: string; name: string; country: string; length_m: number; vehicle_class: string }>(sql`SELECT t.id, t.name, t.country, t.length_m, b.vehicle_class FROM (SELECT DISTINCT d.track_id, d.vehicle_class FROM club_members m CROSS JOIN drove d ON d.author_id = m.user_id WHERE ${known(c, sql`${r.id}`)}) b JOIN tracks t ON t.id = b.track_id`),
+  ]), tracks = [...new Map(on.map((t) => [t.id, t])).values()].sort((a, b) => a.name.localeCompare(b.name))
+  return { ...clubOf(c, r), people, boards: tracks.map((t) => ({ track: { id: t.id, name: t.name, country: t.country, lengthM: t.length_m }, classes: VEHICLE_CLASSES.filter((v) => on.some((x) => x.id === t.id && x.vehicle_class === v)) })) }
+}
+const theirs = (c: Ctx): Sql => sql`k.id IN (SELECT club_id FROM club_members WHERE user_id = ${c.who} AND left_at IS NULL)`
+/** All of the reader's, and (but for `own`) the largest of the others. */
+const clubsOf = async (c: Ctx, own = false): Promise<Club[]> => (await clubRows(c, own ? theirs(c) : sql`(${theirs(c)} OR k.id IN (SELECT id FROM clubs ORDER BY members DESC, name_key LIMIT 200))`))
+  .filter((r) => !r.hid).map((r) => clubOf(c, r)).sort((a, b) => +b.member - +a.member || b.members - a.members || a.name.localeCompare(b.name))
+
 async function mineToRun(c: Ctx, id: unknown): Promise<ClubRow> {
   need(c)
   const r = await clubRow(c, id)
@@ -111,6 +128,12 @@ async function told(c: Ctx, rows: readonly Row[], now = c.now): Promise<Challeng
       ...(r.club_id ? { club: { id: r.club_id, name: r.club_name!, member: !!r.member } } : {}), startsAt: r.starts_at, endsAt: r.ends_at, state: stateOf(r, now), drivers: first?.of ?? 0, leader: (first && leads.get(first.id)) ?? null, ...(first?.level ? { level: first.level } : {}),
       ...(mine ? { me: { rank: mine.rank, gapS: gap(mine), postId: mine.id } } : {}), ...(c.me && r.made_by === c.who ? { mine: true } : {}), ...(r.hid ? { hidden: true } : {}) }
   })
+}
+/** What runs or is to come, and the last that ended: of everyone's or of a club's, those the reader did not hide. */
+async function listed(c: Ctx, club: string | null, which: 'on' | 'over' | 'all' = 'all'): Promise<Row[]> {
+  const where = club === null ? keptIn(c) : sql`x.club_id = ${club} AND NOT ${hid(c, 'challenge', of('x.id'))}`
+  const [on, over] = await Promise.all([which === 'over' ? [] : rowsOf(c, and(where, sql`x.ends_at > ${c.now}`), sql`ORDER BY x.ends_at LIMIT 200`), which === 'on' ? [] : rowsOf(c, and(where, sql`x.ends_at <= ${c.now}`), sql`ORDER BY x.ends_at DESC LIMIT 60`)])
+  return [...on, ...over].sort(inOrder(c.now))
 }
 /** So many rows of a table are handed out, and the reader's own wherever it is; `drivers` says how many there are. */
 const ROWS = 200
@@ -150,16 +173,8 @@ const heard = async (c: Ctx, r: Row): Promise<void> => { if (r.club_id) tell(c, 
 
 export const social = {
   /** All of the reader's, and the largest of the others. */
-  clubs: async (c) => (await clubRows(c, sql`k.id IN (SELECT club_id FROM club_members WHERE user_id = ${c.who} AND left_at IS NULL) OR k.id IN (SELECT id FROM clubs ORDER BY members DESC, name_key LIMIT 200)`))
-    .filter((r) => !r.hid).map((r) => clubOf(c, r)).sort((a, b) => +b.member - +a.member || b.members - a.members || a.name.localeCompare(b.name)),
-  async club(c, id): Promise<ClubPage> {
-    const r = await clubRow(c, id)
-    const [rows, on] = await Promise.all([
-      c.all<{ user_id: string }>(sql`SELECT m.user_id FROM club_members m WHERE ${known(c, sql`${r.id}`)} ORDER BY m.joined_at, m.user_id LIMIT 1000`),
-      c.all<{ id: string; name: string; country: string; length_m: number; vehicle_class: string }>(sql`SELECT t.id, t.name, t.country, t.length_m, b.vehicle_class FROM (SELECT DISTINCT d.track_id, d.vehicle_class FROM club_members m CROSS JOIN drove d ON d.author_id = m.user_id WHERE ${known(c, sql`${r.id}`)}) b JOIN tracks t ON t.id = b.track_id`),
-    ]), people = await peopleOf(c, rows.map((x) => x.user_id)), tracks = [...new Map(on.map((t) => [t.id, t])).values()].sort((a, b) => a.name.localeCompare(b.name))
-    return { ...clubOf(c, r), people: rows.flatMap((x) => people.get(x.user_id) ?? []), boards: tracks.map((t) => ({ track: { id: t.id, name: t.name, country: t.country, lengthM: t.length_m }, classes: VEHICLE_CLASSES.filter((v) => on.some((x) => x.id === t.id && x.vehicle_class === v)) })) }
-  },
+  clubs: (c) => clubsOf(c),
+  club: async (c, id) => clubAt(c, await clubRow(c, id), PEOPLE),
   async makeClub(c, draft) {
     const d = fields<ClubDraft>(draft), me = need(c), id = newId('c', c, keyed(d.key)), was = await orNull(c, id)
     if (was) return was
@@ -205,11 +220,7 @@ export const social = {
   },
 
   /** What runs or is to come, and the last that ended. */
-  async challenges(c, clubId) {
-    const club = clubId == null ? null : (await clubRow(c, clubId)).id, where = club === null ? keptIn(c) : sql`x.club_id = ${club} AND NOT ${hid(c, 'challenge', of('x.id'))}`
-    const [on, over] = await Promise.all([rowsOf(c, and(where, sql`x.ends_at > ${c.now}`), sql`ORDER BY x.ends_at LIMIT 200`), rowsOf(c, and(where, sql`x.ends_at <= ${c.now}`), sql`ORDER BY x.ends_at DESC LIMIT 60`)])
-    return told(c, [...on, ...over].sort(inOrder(c.now)))
-  },
+  challenges: async (c, clubId) => told(c, await listed(c, clubId == null ? null : (await clubRow(c, clubId)).id)),
   challenge: (c, id) => pageOf(c, id),
   async challengesOf(c, postId) {
     if (typeof postId !== 'string' || !(await c.one(sql`SELECT 1 FROM laps l WHERE l.id = ${postId} AND ${seesLap(c)}`))) throw lost('That lap')
@@ -320,8 +331,42 @@ async function whereAt(c: Ctx, x: Record<string, unknown>): Promise<{ track: str
   return { track: trackId, vehicleClass, corner }
 }
 
+/** So many cards are a page. */
+const CARDS = 24
+const from = (cursor: unknown): number => { const at = Number(cursorIn(cursor as string, 1)?.[0] ?? 0); if (!Number.isInteger(at) || at < 0) throw no('That could not be read.'); return at }
+const cut = <T>(all: readonly T[], at: number): Page<T> => ({ items: all.slice(at, at + CARDS), next: at + CARDS < all.length ? cursorOf(at + CARDS) : null })
 export const more = {
+  challenges: {
+    /** Of a state, else of the first there is any of: those somebody the reader may know of has a lap in first (web/src/social/lists.ts). Who stands where is worked out for the page alone. */
+    page: async (c, state: unknown, cursor: unknown): Promise<ChallengesPage> => {
+      if (state !== null && state !== undefined && !Object.hasOwn(ORDER, state as string)) throw no('There is no such state.')
+      const at = from(cursor), on = state === 'finished' ? [] : await listed(c, null, 'on'), over = state === 'finished' || (!state && !on.length) ? await listed(c, null, 'over') : []
+      const is = (state as ChallengeState | null | undefined) ?? ((r) => (r ? stateOf(r, c.now) : 'running'))(on[0] ?? over[0]), rows = [...on, ...over].filter((r) => stateOf(r, c.now) === is)
+      const driven = new Set(is === 'upcoming' ? [] : (await c.all<{ id: string }>(sql`SELECT x.id FROM challenges x WHERE x.id IN ${list(rows.map((r) => r.id))} AND EXISTS (SELECT 1 FROM laps l INDEXED BY laps_told WHERE ${counts('l', c.now)} AND l.author_id NOT IN ${away(c)})`)).map((r) => r.id))
+      const { items, next } = cut([...rows.filter((r) => driven.has(r.id)), ...rows.filter((r) => !driven.has(r.id))], at)
+      return { items: await told(c, items), next, state: is }
+    },
+    /** Two that are running, one to come and the last that ended. */
+    few: async (c) => { const all = await listed(c, null); return told(c, ([['running', 2], ['upcoming', 1], ['finished', 1]] as const).flatMap(([s, n]) => all.filter((r) => stateOf(r, c.now) === s).slice(0, n))) },
+    /** The last one like it, of those that are listed, that had a lap in it. */
+    like: async (c, id: unknown) => {
+      const r = await rowOf(c, id), all = (await listed(c, r.club_id, 'over')).filter((x) => x.track_id === r.track_id && x.vehicle_class === r.vehicle_class && x.conditions === r.conditions)
+      return (await told(c, all)).find((x) => x.leader) ?? null
+    },
+  },
   clubs: {
+    /** `social/clubs`, a page at a time. `q`: those with it in their name. */
+    page: async (c, q: unknown, cursor: unknown): Promise<ClubsPage> => {
+      if (typeof q !== 'string' || q.length > 200) throw no('Look for something shorter.')
+      const at = from(cursor), all = (await clubsOf(c)).filter((k) => matches(k.name, q) > 0)
+      return { ...cut(all, at), total: all.length }
+    },
+    mine: async (c) => (c.me ? clubsOf(c, true) : []),
+    /** `social/club` with the first few of its people, and of its tracks what they are called. */
+    top: async (c, id: unknown): Promise<ClubTop> => { const k = await clubAt(c, await clubRow(c, id), FEW); return { ...k, boards: k.boards.map(({ track, classes }) => ({ track: { id: track.id, name: track.name }, classes })) } },
+    people: async (c, id: unknown) => peopleIn(c, (await clubRow(c, id)).id, PEOPLE),
+    /** Whose laps are the club's. */
+    ids: async (c, id: unknown) => { const r = await clubRow(c, id); return { club: clubOf(c, r), ids: await idsIn(c, r.id, PEOPLE) } },
     /** The first few of each of these clubs, by its id: what a list of clubs shows of them. */
     faces: async (c, ids: unknown) => {
       if (!Array.isArray(ids) || ids.length > 300 || !ids.every((x) => typeof x === 'string' && x.length <= 120)) throw no('That could not be read.')

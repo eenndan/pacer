@@ -9,7 +9,8 @@ import { list, sql } from '../../sql'
 import { duelsBy } from './duels'
 
 interface Found { laps: string[]; title: string | ((laps: LapPost[]) => string); /** Nothing without all of these. */ all?: boolean }
-export async function attached(c: Ctx, refs: readonly Attach[]): Promise<Attached[]> {
+/** `bare`: the laps without their lines, where it is only told whether they are there. */
+export async function attached(c: Ctx, refs: readonly Attach[], bare = false): Promise<Attached[]> {
   const of = (k: Attach['kind']): string[] => [...new Set(refs.flatMap((r) => (r.kind === k && 'id' in r ? r.id : [])))], found = new Map<string, Found>(), done = new Map<string, Attached>()
   const put = (k: Attach['kind'], id: string, f: Found) => found.set(`${k}:${id}`, f), key = (r: Attach): string => ('id' in r ? `${r.kind}:${r.id}` : r.kind === 'lap' ? `lap:${r.postId}` : `compare:${r.a}|${r.b}`)
   for (const r of refs) {
@@ -34,7 +35,7 @@ export async function attached(c: Ctx, refs: readonly Attach[]): Promise<Attache
     // In index.ts, which has this file too: asked for when it is needed.
     ...(challenges.length ? [import('../index').then(({ social }) => Promise.all(challenges.map((id) => Promise.resolve(social.challenge?.(c, id)).then((x) => { if (x) done.set(`challenge:${id}`, { ref: { kind: 'challenge', id }, laps: x.standings.slice(0, 2).map((e) => e.post), title: x.title }) }, () => {}))))] : []),
   ])
-  const laps = await lapsBy(c, [...found.values()].flatMap((f) => f.laps))
+  const laps = await lapsBy(c, [...found.values()].flatMap((f) => f.laps), false, bare)
   return refs.map((ref): Attached => {
     const k = key(ref), whole = done.get(k), f = found.get(k)
     if (whole && !whole.gone) return { ...whole, ref }

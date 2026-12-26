@@ -4,7 +4,7 @@ import { Ctx, need, no, lost } from './ctx'
 import { looked } from './domains/laps/films'
 import { limit } from './limit'
 import { seesLap } from './see'
-import { sql } from './sql'
+import { list, sql, type Sql } from './sql'
 
 export const CLIP_MAX = 100e6, ALL_MAX = 5e9
 /** What each kind of file begins with: its name and type say nothing. */
@@ -32,8 +32,16 @@ export async function takeBlob(c: Ctx): Promise<{ key: string; size: number; typ
     if ((await c.env.MEDIA.put(key, c.req.body))?.size === size) type = kindOf(new Uint8Array(await (await c.env.MEDIA.get(key, { range: { offset: 0, length: 16 } }))!.arrayBuffer()))
   } finally { if (!type) { await c.env.MEDIA.delete(key); await c.run(sql`DELETE FROM blobs WHERE key = ${key}`) } }
   if (!type) throw no("That file can't be used.")
-  await c.run(sql`UPDATE blobs SET type = ${type} WHERE key = ${key}`)
+  // Its time counts from when it is here: on a slow line a film is an hour on its way, and was too old to be used as it came. Without its row (cron.ts, a closed account) it is nobody's.
+  if (!(await c.run(sql`UPDATE blobs SET type = ${type}, at = ${Date.now()} WHERE key = ${key}`))) { await c.env.MEDIA.delete(key); throw new SocialError('unavailable', 'That took too long. Try again.') }
   return { key, size, type }
+}
+/** A batch that gives files that were sent ahead to `by`: none of it where one of them went to something else, or was cleaned away, since the question was read (wire.ts). Else two things
+ *  would have one file, which goes with the first of them that is deleted. The first piece is no JSON then, and that undoes a batch. */
+export async function giving(c: Ctx, by: string, keys: readonly string[], batch: readonly Sql[]): Promise<number[]> {
+  if (!keys.length) return c.batch(batch)
+  const free = sql`SELECT json('[' || COUNT(*) || CASE WHEN COUNT(*) = ${keys.length} THEN ']' ELSE '' END) FROM blobs WHERE key IN ${list(keys)} AND (used_by IS NULL OR used_by = ${by})`
+  try { return (await c.batch([free, ...batch])).slice(1) } catch (e) { throw /malformed JSON/.test(String(e)) ? no('The file did not come.') : e }
 }
 /** Pieces of a batch: the file belongs to this from now on; and what belonged to something goes (the clean-up takes the bytes). */
 export const used = (key: string, by: string) => sql`UPDATE blobs SET used_by = ${by} WHERE key = ${key}`
