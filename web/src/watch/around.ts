@@ -2,6 +2,7 @@
 import { levelFor } from '../compare/level'
 import { askCorners } from '../social/askCorners'
 import { api } from '../social/api'
+import { driver } from '../social/kept'
 import type { LapPost, Track, UserProfile } from '../social/contracts'
 import type { Compared, Corner } from '../social/learn'
 import { type Ref, type Refs, loadRefs, telemetryOf } from '../social/refs'
@@ -19,7 +20,7 @@ function rivalOf(r: Refs): { ref: Ref; name: string; short: string } | 'own' | n
 
 /** Told twice: who it is at once, then the corners and the other lap's clock, which take a worker. */
 export async function loadAround(post: LapPost, tell: (a: Around) => void): Promise<void> {
-  const [refs, who] = await Promise.all([loadRefs(post.id), api.user(post.author.handle)]), vs = rivalOf(refs)
+  const [refs, who] = await Promise.all([loadRefs(post.id), driver(post.author.handle)]), vs = rivalOf(refs)
   const first: Around = { id: post.id, refs, who, rival: vs === 'own' || !vs ? vs : undefined, corners: [] }
   tell(first)
   const [a, b] = await Promise.all([api.telemetry(post.id), vs && vs !== 'own' ? telemetryOf(vs.ref) : null])

@@ -1525,6 +1525,23 @@ const WALKS = {
     await page.getByRole('region', { name: 'Kerb Heron' }).getByRole('button', { name: 'Send', exact: true }).click()
     await page.getByRole('listitem').filter({ hasText: 'Look at C6' }).waitFor()
   },
+  /** Send and Post do not go away under a finger while the page is still coming in (SRV-77). */
+  'compare-send-stays': async ({ page, ctx, step }) => {
+    const late = (n) => async (r) => { await new Promise((ok) => setTimeout(ok, n)); await r.continue().catch(() => {}) }
+    let n = 0
+    await ctx.route(/\/assets\/.*\.js/, (r) => late((n++ * 7919) % 900)(r))   // its parts one after another, as over a slow line
+    await page.addInitScript(() => { const seen = (window.__stood = []), look = () => { const b = document.querySelector('.cs-share .primary'); if (b) seen.push(b.offsetTop); requestAnimationFrame(look) }; requestAnimationFrame(look) })
+    for (const [width, height] of [[1440, 900], [1100, 800]]) {
+      step(`${width} wide`)
+      await page.setViewportSize({ width, height })
+      await page.goto('about:blank')
+      await page.goto(`${url}#/compare/s156/s1`)
+      await page.locator('.cs-loss li').first().waitFor()
+      await page.waitForTimeout(500)
+      const at = await page.evaluate(() => window.__stood)
+      expect(at.length > 5 && Math.max(...at) - Math.min(...at) <= 22, `"Post comparison" stood at ${[...new Set(at)]}`)   // half its height: a press on its middle is one on it still
+    }
+  },
   duel: async ({ page, go, on }) => {
     await go('#/duels')
     await on('button', 'New duel').click()
@@ -1783,7 +1800,17 @@ const WALKS = {
     await on('link', 'Open in Compare').click()
     await on('heading', /loses time$/).waitFor()
   },
-  'profile-follow': async ({ page, go, on }) => {
+  'profile-follow': async ({ page, go, on, step }) => {
+    const driver = page.locator('main.soc').getByRole('button', { name: /^Follow(ing)?$/ })
+    step('the page opened before the follow is kept')
+    await go('#/u/apex_otter')   // the page's code is there: nothing holds it up
+    await driver.waitFor()
+    await go('#/explore')
+    await on('link', 'Drivers').click()
+    await on('button', 'Follow Kerb Heron').evaluate((b) => { b.click(); location.hash = '#/u/kerb_heron' })
+    await driver.waitFor()
+    expect(await driver.textContent() === 'Following', 'it does not know of the follow')
+    step('and after')
     await go('#/explore')
     await on('link', 'Drivers').click()
     await on('button', 'Follow Lift N. Coast').click()

@@ -19,4 +19,4 @@
 .cs-loss .k-seg { margin: 0 0 var(--s2); } .cs-spark circle { fill: var(--fg-2); opacity: .55; } .cs-spark line { stroke: var(--hair); stroke-width: 1.5; }
 .cs-loss li > ol { margin: 0; } .cs-in > .cs-row { min-height: 48px; } .cs-in > .cs-row b { font-size: 14px; font-weight: 600; } .cs-in > .cs-row .k-delta { font-size: 14px; }
 /* As tall as what is said mostly is: two lines, three on a phone. */
-.cs-say > .k-skel { height: 42px; } @media (max-width: 767px) { .cs-say > .k-skel { height: 63px; } }
+.cs-say > .k-skel { height: 42px; } .cs-side .cs-say { min-height: 84px; } .cs-wide .cs-side .cs-say { min-height: 63px; } @media (max-width: 767px) { .cs-say > .k-skel { height: 63px; } }
