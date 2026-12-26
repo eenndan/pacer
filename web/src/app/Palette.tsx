@@ -5,6 +5,7 @@
 
 import { render } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { modal } from '../kit/modal'
 import './palette.css'
 import { playQuickest } from './pass'
 import { pickCues } from './Cues'
@@ -142,7 +143,7 @@ export function openPalette(typed = ''): void {
   const late = ['Coaching', 'Go to']
   document.body.append(box)
   render(<Palette typed={typed} all={[...page.filter((e) => !late.includes(e.group)), ...keyed(), ...passes(), ...page.filter((e) => late.includes(e.group))]} run={(e) => { close(); e.run() }} />, box)
-  box.showModal()
+  modal(box)
 }
 /** ⌘K on a Mac, Ctrl+K elsewhere: the other one is the browser's or the field's own. */
 export const opens = (e: KeyboardEvent): boolean => e.key.toLowerCase() === 'k' && !e.shiftKey && !e.altKey && (MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)

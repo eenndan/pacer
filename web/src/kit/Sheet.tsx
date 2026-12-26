@@ -5,6 +5,7 @@ import { render, type ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef } from 'preact/hooks'
 import { dragDown } from './drag'
 import { Icon } from './Icon'
+import { keyboard } from './modal'
 import './Sheet.css'
 
 export interface SheetProps {
@@ -23,8 +24,6 @@ export interface SheetProps {
 }
 
 const phone = matchMedia('(max-width: 767px)')
-/** Where a keyboard on the screen takes half of it: a phone also lying on its side (SRV-45). */
-const small = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)')
 const EXIT = 190
 
 export function Sheet(props: SheetProps & { open?: boolean }) {
@@ -48,14 +47,7 @@ function Opened(props: SheetProps) {
     if (!d.querySelector('[autofocus]')) d.focus()   // not its x
     const turned = () => close()
     addEventListener('hashchange', turned)
-    // A phone's keyboard covers the page's foot and moves nothing: the sheet stands on it, and is no higher than what is left (WEB-234).
-    const v = visualViewport, fit = () => {
-      const kb = small.matches && v!.scale < 1.05 && innerHeight - v!.height > 120
-      d.style.bottom = kb ? `${Math.max(0, innerHeight - v!.height - v!.offsetTop)}px` : ''
-      d.style.maxHeight = kb ? `${v!.height - 8}px` : ''
-    }
-    v?.addEventListener('resize', fit)
-    v?.addEventListener('scroll', fit)
+    const flat = keyboard(d)
     // Thrown: on from where the finger left it.
     const still = dragDown(d, { when: () => phone.matches && !going.current, top: '.k-sheet-top', close: () => {
       going.current = true
@@ -63,7 +55,7 @@ function Opened(props: SheetProps) {
       d.style.transform = 'translateY(105%)'
       setTimeout(() => { d.close(); now.current.onClose() }, EXIT)
     } })
-    return () => { still(); v?.removeEventListener('resize', fit); v?.removeEventListener('scroll', fit); removeEventListener('hashchange', turned); if (d.open) d.close() }
+    return () => { still(); flat(); removeEventListener('hashchange', turned); if (d.open) d.close() }
   }, [])
   return (
     <dialog ref={ref} tabIndex={-1} class={`k-sheet ${props.kind ?? 'dialog'} ${props.class ?? ''}`} aria-label={props.title} style={props.tall ? { '--tall': `${props.tall * 100}dvh` } : undefined}

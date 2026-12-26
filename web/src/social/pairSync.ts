@@ -234,7 +234,7 @@ export class PairSync implements Clip {
     if (this.starting !== mine) return
     this.va.playbackRate = this.base(this.place)
     this.vb.playbackRate = this.follow(this.place).rate
-    const all = Promise.all([this.va, this.vb].map((v) => v.play().catch((e: DOMException) => { if (e.name === 'NotAllowedError' && v === this.va) this.refused() })))
+    const all = Promise.all([this.va, this.vb].map((v) => v.play().catch((e: DOMException) => { if (e.name === 'NotAllowedError' && v === this.va) { this.starting = 0; this.refused() } })))
     for (const x of this.beside) x.go()
     await all
     if (this.starting === mine) this.starting = 0

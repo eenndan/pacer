@@ -30,7 +30,7 @@ const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
 // ---- the days ---------------------------------------------------------------------------------------------
 
 function DayCard(props: { club: string; day: Day }) {
-  const { day: d } = props, art = useArt()?.get(d.track), name = d.title ?? d.trackName, when = daysText(d.from, d.to)
+  const { day: d } = props, art = useArt([d.track])?.get(d.track), name = d.title ?? d.trackName, when = daysText(d.from, d.to)
   return (
     <li class="cb-day">
       <span class="bd-art shade" data-theme="dark">

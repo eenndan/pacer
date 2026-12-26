@@ -2,6 +2,7 @@
 // choices. One press on Export does it with what was chosen last. A chunk of its own, fetched when the Export button is on the page.
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { modal } from '../kit/modal'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { comparable } from '../analysis/compare'
 import { label } from '../analysis/pass'
@@ -72,7 +73,7 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
   useEffect(() => {
     const d = dlg.current!, back = open.from ?? document.activeElement as HTMLElement | null
     for (const v of document.querySelectorAll('video')) if (!d.contains(v)) v.pause()
-    d.showModal()
+    modal(d)
     view.current = new Preview(canvas.current!, setTime)
     if (!window.showSaveFilePicker) void sweepTemp().then(roomNow).then(setRoom, () => {})
     return () => { view.current?.close(); view.current = null; if (back?.isConnected) back.focus() }

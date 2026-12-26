@@ -18,7 +18,7 @@ import { api } from '../social/api'
 import { useAsync } from '../social/ui'
 
 function Card({ d, me }: { d: DayCard; me: string }) {
-  const art = useArt()?.get(d.track.id)
+  const art = useArt([d.track.id])?.get(d.track.id)
   return (
     <li class={`dy-card ${d.me === 'asked' ? 'asked' : ''}`}><a href={to.day(d.id)}>
       <span class="dy-art" data-theme="dark">{art ? <TrackArt line={art} foot={0.1} /> : null}<span class="bd-faces">{d.people.map((u) => <Avatar key={u.id} user={u} size={32} />)}</span></span>

@@ -36,5 +36,3 @@ export const pinned = (): Promise<Versus[]> => ask('more/boards/pinned')
 export const closest = (): Promise<{ track: string; vehicleClass: VehicleClass; marginS: number }[]> => ask('more/boards/close')
 export const topTwo = (track: string, of: LeaderboardFilters): Promise<LeaderboardEntry[]> => ask('more/boards/top', [track, of])
 export const beenAt = (): Promise<{ id: string }[]> => ask('more/boards/mine')
-/** The reader's quickest lap that ranks, of each class at each track. */
-export const ownBests = (): Promise<{ track: string; vehicleClass: string; id: string }[]> => ask('more/circle/ownBests')

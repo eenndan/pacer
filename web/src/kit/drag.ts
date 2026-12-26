@@ -2,11 +2,10 @@
 // top and the finger goes down. One way for every sheet: kit/Sheet.tsx, and those that are not its own (the player's View, the open
 // recording's menus). Its x, Esc and the ground behind it close it too.
 
+import { keepPage, OWN } from './modal'
 import { reducedMotion } from './theme'
 
 const SLIP = 6, FAR = 0.3, QUICK = 0.45, STALE_MS = 90
-/** What keeps the finger for itself. */
-const OWN = 'input, textarea, select, [role=slider], [contenteditable]'
 
 export interface Dragged {
   /** Only then: a phone. */
@@ -76,7 +75,9 @@ export function dragDown(sheet: HTMLElement, o: Dragged): () => void {
   sheet.addEventListener('touchmove', move, { passive: false })
   sheet.addEventListener('touchend', end)
   sheet.addEventListener('touchcancel', end)
+  const page = keepPage(sheet)
   return () => {
+    page()
     sheet.removeEventListener('touchstart', start)
     sheet.removeEventListener('touchmove', move)
     sheet.removeEventListener('touchend', end)

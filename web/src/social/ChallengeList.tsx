@@ -51,7 +51,7 @@ export function GroupMore(props: { of: Thing; onHidden: () => void }) {
 
 /** `state`: they are under a heading that says it already (WEB-173). */
 export function ChallengeList(props: { list: Challenge[]; club?: boolean; state?: boolean }) {
-  const now = useNow(props.list.flatMap((c) => [c.startsAt, c.endsAt])), art = useArt()
+  const now = useNow(props.list.flatMap((c) => [c.startsAt, c.endsAt])), art = useArt(props.list.map((c) => c.track.id))
   return (
     <ul class="bd-cards">
       {props.list.map((c) => {
@@ -88,7 +88,7 @@ function Members(props: { club: Club }) {
   return <Faces of={people} n={props.club.members} />
 }
 export function ClubList(props: { list: Club[] }) {
-  const art = useArt()
+  const art = useArt(props.list.map((c) => c.homeTrack?.id))
   return (
     <ul class="bd-cards">
       {props.list.map((c) => {

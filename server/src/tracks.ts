@@ -61,12 +61,15 @@ export async function trackPagesOf(c: Ctx, ids?: Iterable<string>, most = Infini
   return asked ? asked.flatMap((id) => pages.get(id) ?? []) : [...pages.values()].sort((a, b) => byName(a.track, b.track))
 }
 
+export type BoardId = readonly [track: string, vehicleClass: string]
+const boardsIn = (all: readonly BoardId[]): Sql => sql`SELECT value ->> 0 AS track_id, value ->> 1 AS vehicle_class FROM json_each(${JSON.stringify(all)})`
 interface Step { id: string; track_id: string; vehicle_class: VehicleClass; author_id: string; lap_time_s: number; created_at: number; level_s: number | null; open_ms: number | null }
 const facts = sql`l.id, l.track_id, l.vehicle_class, l.author_id, l.lap_time_s, l.created_at, l.level_s, l.open_ms`
 /** Every lap that held a record, the oldest first, and of each board the quickest of anybody but the holder: as the store keeps them (held.ts), and worked out here where that does not hold for this reader. */
-async function heldNow(c: Ctx, trackId?: string): Promise<[steps: Step[], seconds: Step[]]> {
-  const [kept, gone] = await Promise.all([c.all<Board>(sql`SELECT track_id, vehicle_class, steps, second FROM held WHERE ${and(trackId !== undefined && sql`track_id = ${trackId}`)}`), goneFor(c)])
-  const steps: Step[] = [], seconds: Step[] = [], open: string[][] = []
+async function heldNow(c: Ctx, of?: string | readonly BoardId[]): Promise<[steps: Step[], seconds: Step[]]> {
+  const [kept, gone] = await Promise.all([c.all<Board>(typeof of === 'object' ? sql`SELECT h.track_id, h.vehicle_class, h.steps, h.second FROM (${boardsIn(of)}) o CROSS JOIN held h ON h.track_id = o.track_id AND h.vehicle_class = o.vehicle_class`
+    : sql`SELECT track_id, vehicle_class, steps, second FROM held WHERE ${and(of !== undefined && sql`track_id = ${of}`)}`), goneFor(c)])
+  const steps: Step[] = [], seconds: Step[] = [], open: BoardId[] = []
   const step = (b: Board, [id, author_id, lap_time_s, created_at, level_s, open_ms]: Held): Step => ({ id, track_id: b.track_id, vehicle_class: b.vehicle_class as VehicleClass, author_id, lap_time_s, created_at, level_s, open_ms })
   for (const b of kept) {
     const all = stepsOf(b, gone), second = b.second === null ? null : JSON.parse(b.second) as Held
@@ -75,7 +78,7 @@ async function heldNow(c: Ctx, trackId?: string): Promise<[steps: Step[], second
     if (second) seconds.push(step(b, second))
   }
   if (!open.length) return [steps, seconds]
-  const first = sql`ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1`, here = sql`WITH RECURSIVE g AS MATERIALIZED (SELECT * FROM (${classes(c, trackId)}) WHERE (track_id, cls) IN (SELECT value ->> 0, value ->> 1 FROM json_each(${JSON.stringify(open)})))`
+  const first = sql`ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1`, here = sql`WITH RECURSIVE g AS MATERIALIZED (${classes(c, undefined, undefined, boardsIn(open))})`
   const [more, others] = await Promise.all([
     // From the record that stands back: what stood before a lap is the quickest of those shared before it. So of a class only the front of an index is read, not all its laps.
     c.all<Step>(sql`${here}, s(track_id, cls, id) AS (SELECT track_id, cls, holds FROM g WHERE holds IS NOT NULL UNION ALL
@@ -85,9 +88,9 @@ async function heldNow(c: Ctx, trackId?: string): Promise<[steps: Step[], second
   ])
   return [[...steps, ...more.sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : 1))], [...seconds, ...others]]
 }
-/** The record book: every record that stands, with its history, by the track's name and the class's place. */
-export async function recordsNow(c: Ctx, trackId?: string): Promise<TrackRecords[]> {
-  const [steps, seconds] = await heldNow(c, trackId)
+/** The record book (of a track, or of these boards): every record that stands, with its history, by the track's name and the class's place. */
+export async function recordsNow(c: Ctx, of?: string | readonly BoardId[]): Promise<TrackRecords[]> {
+  const [steps, seconds] = await heldNow(c, of)
   const [people, tracks] = await Promise.all([peopleOf(c, [...steps, ...seconds].map((r) => r.author_id)),
     c.all<{ id: string; name: string; country: string; length_m: number }>(sql`SELECT id, name, country, length_m FROM tracks WHERE id IN ${list(new Set(steps.map((r) => r.track_id)))}`)])
   const ref = (r: Step): LapRef => ({ id: r.id, author: people.get(r.author_id)!, lapTimeS: r.lap_time_s, createdAt: r.created_at, ...keptIn(r) })

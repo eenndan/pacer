@@ -27,6 +27,24 @@ const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch:
 const RECORDING = ['GX019001.MP4', 'GX029001.MP4'].map((n) => join(web, 'src/demux/fixtures', n))   // two chapters of a made-up GoPro
 const expect = (ok, why) => { if (!ok) throw new Error(why) }
 
+/** A finger: `say(type, x, y)`, and `finger` from one place to another. Chrome's is one of its own, which scrolls and presses. No other browser lets a script
+ *  put one on the glass: there the events alone are sent to what lies under it, so that only what the page itself makes of a finger is seen (SRV-76). */
+const hand = async (page, ctx) => {
+  const c = engine === 'chrome' ? await ctx.newCDPSession(page) : null
+  const say = (type, x, y) => (c ? c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] }) : page.evaluate(({ type, x, y }) => {
+    if (type === 'touchstart') window.__under = document.elementFromPoint(x, y)
+    const e = new UIEvent(type, { bubbles: true, cancelable: true, composed: true }), at = window.__touch = type === 'touchend' ? window.__touch : { identifier: 1, target: window.__under, clientX: x, clientY: y, pageX: x + scrollX, pageY: y + scrollY }
+    for (const [k, v] of [['touches', type === 'touchend' ? [] : [at]], ['targetTouches', type === 'touchend' ? [] : [at]], ['changedTouches', [at]]]) Object.defineProperty(e, k, { value: v })
+    window.__under.dispatchEvent(e)
+  }, { type: type.toLowerCase(), x, y }))
+  const finger = async (x, y, x2, y2) => {
+    await say('touchStart', x, y)
+    for (let i = 1; i <= 12; i++) { await say('touchMove', x + ((x2 - x) * i) / 12, y + ((y2 - y) * i) / 12); await page.waitForTimeout(14) }
+    await say('touchEnd')
+  }
+  return { say, finger }
+}
+
 // ---- the walks: ({ page, go, on, step }) ------------------------------------------------------------------
 // `go`: to an address · `on(role, name)`: what is there by that name · `step`: names what follows, for the report
 
@@ -505,6 +523,60 @@ const WALKS = {
       await p.close()
     }
   } },
+  // SRV-74: on a slow machine the films are long on their way and few of their pictures are told of. The corner still goes round, and the button says what a press does.
+  'compare-slow-machine': async ({ page, go, on, step }) => {
+    await page.addInitScript(() => {
+      const P = HTMLMediaElement.prototype, d = Object.getOwnPropertyDescriptor(P, 'readyState')
+      window.__late = true
+      Object.defineProperty(P, 'readyState', { ...d, get() { const r = d.get.call(this); return window.__late && this.closest('.cmp-stage') ? Math.min(r, 2) : r } })
+    })
+    const films = () => page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((v) => ({ on: !v.paused, t: v.currentTime }))), line = page.locator('.cs-most'), late = (is) => page.evaluate((is) => { window.__late = is }, is)
+    step('long on their way')
+    await go('#/compare/s156/s1')
+    await line.waitFor()
+    await on('button', 'Pause').waitFor()
+    await page.waitForTimeout(2500)
+    expect((await films()).every((f) => !f.on), 'they play before they are ready')
+    expect(await line.count(), 'the corner is let go of before they play')
+    await late(false)
+    await plays(page, 2)
+    const from = (await films())[0].t
+    expect(from > 1, `it starts at ${from} s, not at the corner`)
+    step('no picture told of as the corner ends')
+    for (let i = 0; i < 2; i++) {
+      const [end, back] = await page.evaluate(async () => {
+        const v = document.querySelector('.cmp-stage video'), next = () => new Promise((ok) => setTimeout(ok, 20))
+        let end = v.currentTime
+        for (const to = performance.now() + 20_000; performance.now() < to; end = v.currentTime) { await next(); if (v.currentTime < end - 0.5) break }
+        window.__end ??= end   // where it goes back, the first time round
+        while (v.currentTime < window.__end - 0.3) await next()
+        const told = new Promise((ok) => v.requestVideoFrameCallback((_, m) => ok(m.mediaTime)))
+        await next()
+        const seen = new Promise((ok) => v.requestVideoFrameCallback((_, m) => ok(m.mediaTime)))
+        for (const to = performance.now() + 1500; performance.now() < to;);
+        const far = Math.max(await told, await seen)
+        await new Promise((ok) => setTimeout(ok, 1500))
+        return [far - window.__end, v.currentTime]
+      })
+      expect(end > 0.7, `the page did not stand: ${end}`)
+      expect(await line.count() && back < from + 3, `past the end by ${end.toFixed(2)} s it does not go round: ${back}`)
+    }
+    step('a press while they are on their way')
+    await late(true)
+    await page.goto('about:blank')
+    await go('#/compare/s156/s1')
+    await line.waitFor()
+    await on('button', 'Pause').waitFor()
+    await page.waitForTimeout(600)   // sooner, it is a press of the "Play" that stood there
+    await on('button', 'Pause').click()
+    await on('button', 'Play').waitFor()
+    await late(false)
+    await page.waitForTimeout(800)
+    expect((await films()).every((f) => !f.on), 'stopped, they start')
+    await on('button', 'Play').click()
+    await plays(page, 2)
+    expect(await line.count(), 'the corner is let go of by a pause')
+  },
   'compare-loss-loops-both': async ({ page, go, on, step }) => {
     await go('#/')
     await page.getByRole('article').first().getByRole('link', { name: 'Compare', exact: true }).click()   // the first click
@@ -580,8 +652,7 @@ const WALKS = {
     await on('button', /^All 3/).click()
     step('three films')
     await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => x.readyState >= 3) }, 'no three films', null, 150_000)
-    // Come to slowly, they play by themselves already (WEB-329).
-    if (!(await page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].some((x) => !x.paused)))) await on('button', 'Play').first().click()
+    // They play by themselves (WEB-329); a press of "Play" as they began stopped them for good (SRV-74).
     await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => !x.paused && x.currentTime > 1.5) }, 'not all three play', null, 60_000)
     // Where one film stalls (three to decode, no graphics chip) it comes back to the others: together again within 20 s, not at whatever moment is looked at.
     const now = () => page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((x) => x.currentTime)), apart = (at) => Math.max(...at) - Math.min(...at)
@@ -2367,8 +2438,9 @@ const WALKS = {
     return `${n} elements`
   },
   /** The main pages can be read and worked without a mouse (WEB-249): each word stands out from the very pixels behind it (4.5 to 1, 3 to 1 a large one, over
-   *  half of its box), what answers a press can be reached with Tab, has a name, and Tab goes on from it. Both themes; one screen of each page. */
-  readable: { as: { reducedMotion: 'reduce' }, walk: async ({ page, go }) => {
+   *  half of its box), what answers a press can be reached with Tab, has a name, and Tab goes on from it. Both themes; one screen of each page.
+   *  For each picture Playwright puts a style into the page in WebKit, which the page's own policy refuses and says so: here alone it does not apply. */
+  readable: { as: { reducedMotion: 'reduce', bypassCSP: engine === 'webkit' }, walk: async ({ page, go }) => {
     await page.addInitScript(() => {
       const was = EventTarget.prototype.addEventListener, pressed = window.__pressed = new Set()
       EventTarget.prototype.addEventListener = function (type, ...more) { if (type === 'click' && this instanceof Element) pressed.add(this); return was.call(this, type, ...more) }
@@ -2387,7 +2459,8 @@ const WALKS = {
         const c = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }), out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
         for (let n; (n = walk.nextNode());) {
           const e = n.parentElement, range = document.createRange()
-          if (!n.data.trim() || e.closest('svg, script, style, :disabled, [aria-disabled=true]') || !e.checkVisibility({ visibilityProperty: true })) continue
+          // A face has colours of its own, and WebKit shows it however see-through its words are made below (SRV-76).
+          if (!n.data.trim() || /^[\p{Extended_Pictographic}\ufe0f\u200d\s]+$/u.test(n.data) || e.closest('svg, script, style, :disabled, [aria-disabled=true]') || !e.checkVisibility({ visibilityProperty: true })) continue
           range.selectNodeContents(n)
           const r = range.getClientRects()[0], x = r && r.x + r.width / 2, y = r && r.y + r.height / 2
           // Its middle in sight, under nothing but links laid over it.
@@ -2463,17 +2536,13 @@ const WALKS = {
   },
   /** A phone by its fingers (WEB-258): a sheet dragged closed by what is in it, Back to the same place, laps swiped, and the bar's Watch back to the first. */
   'phone-hands': { as: PHONE, walk: async ({ page, ctx, go, on }) => {
-    const c = await ctx.newCDPSession(page), finger = async (y, to) => {
-      const say = (type, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 190, y, id: 1 }] })
-      await say('touchStart', y)
-      for (let i = 1; i <= 12; i++) { await say('touchMove', y + ((to - y) * i) / 12); await page.waitForTimeout(14) }
-      await say('touchEnd')
-    }
+    const { finger } = await hand(page, ctx)
     await go('#/')
     await page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()
     await on('dialog', 'Create').waitFor()
     await page.waitForTimeout(400)
-    await finger((await on('dialog', 'Create').boundingBox()).y + 120, 800)
+    const y = (await on('dialog', 'Create').boundingBox()).y + 120
+    await finger(190, y, 190, 800)
     await on('dialog', 'Create').waitFor({ state: 'detached' })
     await go('#/explore')
     await page.locator('main a.pt').nth(9).waitFor()
@@ -2484,22 +2553,105 @@ const WALKS = {
     await page.waitForFunction(() => document.querySelector('main h1')?.textContent && scrollY === 0)
     await page.goBack()
     await until(page, (y) => Math.abs(scrollY - y) < 3, 'Back does not return to the place on Explore', was, 5000)
+    if (engine !== 'chrome') return 'laps are not swiped: only Chrome lets a walk scroll by a finger'
     await go('#/watch')
     const at = (n) => page.locator(`.w-item:not([inert])[aria-posinset="${n}"]`).waitFor({ timeout: 5000 }).catch(() => { throw new Error(`Watch is not at lap ${n}`) })
     await at(1)
-    await finger(700, 180)   // past the half: that is the next one, thrown or not
+    await finger(190, 700, 190, 180)   // past the half: that is the next one, thrown or not
     await at(2)
     await page.locator('#nav').getByRole('link', { name: 'Watch' }).tap()
     await at(1)
   } },
+  /** What a computer never shows of a phone (SRV-76): no :hover is left by a tap, the page under a sheet stays where it is, and fields stand on the keyboard. */
+  'phone-sheets': { as: PHONE, walk: async ({ page, ctx, go, on, step }) => {
+    const { finger } = await hand(page, ctx), y = () => page.evaluate(() => scrollY)
+    step('no :hover for a finger')
+    await go('#/')
+    await page.getByRole('article').first().waitFor()
+    const lit = () => page.evaluate(() => {
+      const out = [], look = (rules, on) => { for (const r of rules) { if (r.selectorText?.includes(':hover') && !on) out.push(r.selectorText); if (r.cssRules?.length) look(r.cssRules, on || /hover: ?hover/.test(r.conditionText ?? r.media?.mediaText ?? '')) } }
+      for (const s of document.styleSheets) look(s.cssRules, false)
+      return { out, none: matchMedia('(hover: none)').matches }
+    })
+    // As in Safari on a phone, where `overflow: hidden` holds no page: what is left is what the sheet does with the finger.
+    await page.evaluate(() => {
+      const s = new CSSStyleSheet()
+      s.replaceSync('html:has(dialog:modal) { overflow: visible !important; }')
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]
+      window.__let = 0
+      addEventListener('touchmove', (e) => { if (!e.defaultPrevented) window.__let++ })
+    })
+    step('the page under a sheet')
+    await page.evaluate(() => scrollTo(0, 700))
+    await page.waitForTimeout(400)
+    const card = await page.evaluate(() => { const all = [...document.querySelectorAll('article.fd-post button[aria-haspopup=dialog]')], b = all.find((e) => { const r = e.getBoundingClientRect(); return r.top > 80 && r.bottom < innerHeight - 80 }); b?.setAttribute('data-mine', ''); return b?.ariaLabel ?? b?.textContent })
+    expect(card, 'no sheet to open in sight')
+    const was = await y()
+    await page.locator('[data-mine]').tap()
+    const sheet = page.locator('dialog[open]')
+    await sheet.waitFor()
+    await page.waitForTimeout(500)
+    expect(await y() === was, `the page jumps from ${was} to ${await y()} as "${card}" opens`)
+    const b = await sheet.boundingBox()
+    await finger(190, 200, 190, 60)                    // on the ground behind it
+    await finger(190, b.y + 24, 190, b.y - 120)        // up, by its top
+    expect(await page.evaluate(() => window.__let) === 0, `${await page.evaluate(() => window.__let)} moves of a finger go on to the page`)
+    await page.waitForTimeout(300)
+    expect(await y() === was, `the page under the sheet goes along, from ${was} to ${await y()}`)
+    await page.keyboard.press('Escape')
+    await sheet.waitFor({ state: 'detached' })
+    await page.waitForTimeout(300)
+    expect(await y() === was, `the page jumps from ${was} to ${await y()} as the sheet closes`)
+    step('over the keyboard')
+    // 336 px of it, as an iPhone's: the window stays as high as it was, what is seen of it does not. `off`: the browser has moved what is seen down.
+    const keys = (h, off = 0) => page.evaluate(([h, off]) => { const v = visualViewport; for (const [k, n] of [['height', innerHeight - h], ['offsetTop', off]]) Object.defineProperty(v, k, { value: n, configurable: true }); v.dispatchEvent(new Event('resize')); v.dispatchEvent(new Event('scroll')) }, [h, off])
+    const stands = async (what, el, off = 0) => {
+      await page.waitForTimeout(350)
+      const r = await el.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom] })
+      expect(r[0] >= off - 1 && r[1] <= off + 844 - 336 + 1, `${what} is at ${r.map(Math.round)}, and ${off} to ${off + 844 - 336} is seen over the keyboard`)
+    }
+    const field = page.getByRole('combobox', { name: 'Add a comment' }).or(page.getByRole('textbox', { name: 'Add a comment' })).filter({ visible: true }).first()
+    for (const off of [0, 120]) {
+      await go('#/')
+      await page.getByRole('article').first().getByRole('button', { name: /comment/i }).first().tap()
+      await field.waitFor()
+      await keys(336, off)
+      await stands('the comments sheet', sheet, off)
+      await stands('its field', field, off)
+      await keys(0)
+      await page.waitForTimeout(350)
+      const end = await sheet.boundingBox()
+      expect(Math.abs(end.y + end.height - 844) < 2, `the keyboard gone, the sheet ends at ${end.y + end.height}`)
+      await go('#/messages/th-rival')
+      await page.locator('.ms-bar textarea').waitFor()
+      await keys(336, off)
+      await stands('the message', page.locator('.ms-bar'), off)
+      await stands('who it is to', page.locator('.ms-top'), off)
+      await go('#/')
+      await on('list', 'Hot laps').getByRole('link').first().tap()
+      const reply = page.getByRole('textbox', { name: /^Reply to/ })
+      await reply.waitFor()
+      await keys(336, off)
+      await stands('the reply to a story', reply, off)
+    }
+    step('on a tablet')
+    await page.setViewportSize({ width: 1180, height: 844 })
+    await go('#/lap/s1')
+    await field.waitFor()
+    await keys(336)
+    await stands('a comment on the page', field)
+    await keys(0)
+    await go('#/')
+    await page.getByRole('article').first().getByRole('button', { name: /comment/i }).first().tap()
+    await sheet.waitFor()
+    await keys(336, 60)
+    await stands('the comments at the side', sheet, 60)
+    const { out, none } = await lit()
+    expect(none && !out.length, `${none ? '' : 'this phone has a mouse; '}lit after a tap: ${out.slice(0, 3)}`)
+  } },
   /** The other hands of a phone (SRV-45): back by a swipe, a list pulled down, a picture held, two taps. */
   'phone-gestures': { as: PHONE, walk: async ({ page, ctx, go, step }) => {
-    const c = await ctx.newCDPSession(page), say = (type, x, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
-    const finger = async (x, y, x2, y2) => {
-      await say('touchStart', x, y)
-      for (let i = 1; i <= 12; i++) { await say('touchMove', x + ((x2 - x) * i) / 12, y + ((y2 - y) * i) / 12); await page.waitForTimeout(14) }
-      await say('touchEnd')
-    }
+    const { say, finger } = await hand(page, ctx)
     const touches = () => until(page, () => performance.getEntriesByType('resource').some((e) => /\/touch-/.test(e.name)), 'the gestures are not there')
     step('back by a swipe')
     await go('#/explore')
