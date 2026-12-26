@@ -8,6 +8,7 @@ import type { BootOptions } from './store/keep'
 import { LOST } from './demux/lost'
 import { afterExport, exporting } from './exporting'
 import demoUrl from './demo/demo.bin?url'
+import scanUrl from './worker/scan.worker?worker&url'
 
 // Not yet in TypeScript's DOM lib (Chromium-only APIs).
 interface HandleItem extends DataTransferItem {
@@ -137,10 +138,16 @@ async function gather(collect: Promise<Collected>): Promise<Collected & { none: 
 
 // ---- the hand-off ----------------------------------------------------------------------
 
+declare const __CORE__: string
+/** SRV-100: what reads the recording, asked for as soon as one is chosen, and first. The app's own chunk (app/boot.ts), which starts it, waits for the rest of the page. Not where all of
+ *  the app is on the device already: there it would only keep the thread from the laps. */
+const reads = (): void => { if (!navigator.serviceWorker?.controller) for (const u of [scanUrl, __CORE__]) void fetch(new URL(u, document.baseURI), { priority: 'high' }).catch(() => {}) }
+
 async function start(collect: Promise<Collected>): Promise<void> {
   if (busy) return
   busy = true
   msg.textContent = ''
+  reads()
   const { files, none, ...opts } = await gather(collect)
   if (!files.length) {
     busy = false

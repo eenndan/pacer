@@ -17,6 +17,7 @@ import {
   makeLayer,
   niceStep,
   observeCanvasSize,
+  Over,
   strokePolyline,
 } from './canvas'
 
@@ -37,6 +38,8 @@ export class SpeedChartView {
   primary: Lap | null = null
   secondary: Lap | null = null
   marker: number | null = null
+  /** SRV-100: what the cursor drew last. */
+  private readonly drawn = new Over()
   /** The corner labels drawn on the layer, CSS px (WEB-38: the readout keeps off them). */
   cornerLabels: { l: number; r: number; t: number; b: number; n?: number }[] = []
   // data → CSS px
@@ -132,14 +135,12 @@ export class SpeedChartView {
     return parts.join('; ')
   }
 
-  /** Cheap: one blit, a cursor line, a dot and a readout. Safe at 60 calls a second. */
+  /** Cheap: the cursor's last place put back, a cursor line, a dot and a readout. Safe at 60 calls a second. */
   setMarker(sampleIdx: number | null): void {
     this.marker = sampleIdx
     const ctx = this.canvas.getContext('2d')
     if (!ctx) return
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
-    if (this.layer) ctx.drawImage(this.layer, 0, 0)
+    this.drawn.back(ctx, this.layer)
     const s = this.session
     if (!s || sampleIdx === null || !this.layer) return
     // The marker sits on whichever drawn lap holds the sample; elsewhere there is nothing to show.
@@ -189,7 +190,7 @@ export class SpeedChartView {
     ctx.fillStyle = ink.fg
     ctx.textBaseline = 'middle'
     ctx.textAlign = 'left'
-    figures(ctx, label, lx, ry + 9.5 * TEXT)
+    let x0 = Math.min(px - 7, lx - 6), x1 = Math.max(px + 7, lx + tw + 9, lx + figures(ctx, label, lx, ry + 9.5 * TEXT) + 2)
     if (dv !== null) {
       const dy = this.dPx(dv)
       dot(dy)
@@ -201,8 +202,10 @@ export class SpeedChartView {
       ctx.fillStyle = this.neutral || Math.abs(dv) < 0.0005 ? ink.fg : dv > 0 ? ink.loss : ink.gain
       ctx.textBaseline = 'middle'
       ctx.textAlign = 'left'
-      figures(ctx, dl, dx, ty + 9.5 * TEXT)
+      x0 = Math.min(x0, dx - 6)
+      x1 = Math.max(x1, dx + dw + 9, dx + figures(ctx, dl, dx, ty + 9.5 * TEXT) + 2)
     }
+    this.drawn.drew([[x0, 0, x1, this.size.h]], this.size)
   }
 
   /** Δ at a sample of the primary lap: against the lap beside it its own (Session.lap_delta_shown), against the ideal the curve's. */

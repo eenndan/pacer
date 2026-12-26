@@ -11,7 +11,7 @@
 import type { Lap, Session } from '../contracts'
 import { refSampleAt } from '../analysis/compare'
 import type { LapLine, LineColour } from '../analysis/mapLine'
-import { type CanvasSize, context2d, makeLayer, observeCanvasSize } from './canvas'
+import { type Box, type CanvasSize, context2d, makeLayer, observeCanvasSize, Over } from './canvas'
 import { type Room, beside, thin } from '../kit/beside'
 import { TEXT } from '../kit/textSize'
 import { FONT, type Ink, faint, inkOf, onTheme } from './ink'
@@ -76,7 +76,9 @@ export class TrackMapView {
   /** WEB-186: the view by hand (app/mapHands.ts), which a pass puts back when it lets the map go. */
   declare hand?: () => void
   /** WEB-254: draws the tail behind the marker and says where that is, between two fixes (app/corners.ts); without it, on the fix. */
-  declare comet?: (ctx: CanvasRenderingContext2D, i: number) => [number, number]
+  declare comet?: (ctx: CanvasRenderingContext2D, i: number) => [x: number, y: number, tail?: Box | null]
+  /** SRV-100: what the marker drew last. Who draws over the canvas besides it says so (`lose`). */
+  readonly over = new Over()
   /** WEB-254: where the marker was drawn, and each corner's name, CSS px. */
   dot: [number, number] | null = null
   readonly names = new Map<number, [number, number]>()
@@ -96,14 +98,15 @@ export class TrackMapView {
     })
   }
 
-  setSession(session: Session | null): void {
+  /** `more`: its laps are set in the same breath, and it is drawn then: opening a recording drew the map five times (SRV-100). */
+  setSession(session: Session | null, more = false): void {
     this.session = session
     this.colourer = initial(session)
     this.sectors = []
     this.primary = null
     this.secondary = null
     this.marker = null
-    this.rebuild()
+    if (!more) this.rebuild()
   }
 
   setLaps(primaryN: number | null, secondaryN: number | null = null, ghost = false): void {
@@ -117,8 +120,9 @@ export class TrackMapView {
   /** WEB-59: colour the primary lap with `c` (null: the plain line, undefined: Speed); a new
    *  function recolours. */
   setColourer(c: Colourer | null | undefined, force = false): void {
-    if (c === this.colourer && !force) return
+    const was = this.colourer ?? (this.colourer === undefined ? LINE?.speed : null), same = (c === undefined ? LINE?.speed : c) === was
     this.colourer = c
+    if (same && !force) return
     this.rebuild()
   }
 
@@ -156,17 +160,16 @@ export class TrackMapView {
     this.setMarker(this.marker)
   }
 
-  /** Cheap: one blit plus a dot. Safe at 60 calls a second. */
+  /** Cheap: the marker's last place put back, and a dot. Safe at 60 calls a second. */
   setMarker(sampleIdx: number | null): void {
     this.marker = sampleIdx
     this.dot = null
     const { dpr } = this.size
     const ctx = this.canvas.getContext('2d')
     if (!ctx) return
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
-    if (this.layer) ctx.drawImage(this.layer, 0, 0)
+    this.over.back(ctx, this.layer)
     if (this.drag && this.layer) {
+      this.over.lose()
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       const [x1, y1, x2, y2] = this.drag.l
       sectorStroke(ctx, this.ink, [...this.toPx(x1!, y1!), ...this.toPx(x2!, y2!)])
@@ -174,7 +177,8 @@ export class TrackMapView {
     const s = this.session
     if (!s || sampleIdx === null || sampleIdx < 0 || sampleIdx >= s.x.length) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    const [px, py] = (this.dot = this.toPx(...(this.comet?.(ctx, sampleIdx) ?? [s.x[sampleIdx]!, s.y[sampleIdx]!])))
+    const [mx, my, tail] = this.comet?.(ctx, sampleIdx) ?? [s.x[sampleIdx]!, s.y[sampleIdx]!], [px, py] = (this.dot = this.toPx(mx, my))
+    const drew: Box[] = [[px - 10, py - 10, px + 10, py + 10], ...(tail ? [tail] : [])]
     const ink = this.ink
     for (const [rad, colour] of [[9, ink.bg], [6.5, ink.fg], [4.5, ink.slots[0]!]] as const) {
       ctx.beginPath()
@@ -196,7 +200,9 @@ export class TrackMapView {
       ctx.lineWidth = 2.5
       ctx.strokeStyle = ink.slots[1]!
       ctx.stroke()
+      drew.push([gx - 11, gy - 11, gx + 11, gy + 11])
     }
+    if (!this.drag) this.over.drew(drew, this.size)
   }
 
   destroy(): void {

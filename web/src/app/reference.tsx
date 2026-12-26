@@ -158,6 +158,7 @@ function overMap(m: TrackMapView): () => void {
     const g = on && got && tB !== null ? refGhost(got.x, bN, tB) : null, ctx = g && v.canvas.getContext('2d')
     v.canvas.dataset.ghost = g ? g.map((q) => q.toFixed(3)).join(' ') : ''
     if (!g || !ctx) return
+    m.over.lose()   // its ring is drawn over the marker's own
     ctx.setTransform(v.size.dpr, 0, 0, v.size.dpr, 0, 0)
     const [x, y] = m.toPx(g[0], g[1])
     for (const [w, colour] of [[4, 'rgba(8, 10, 12, 0.7)'], [2, THEME.secondary]] as const) {

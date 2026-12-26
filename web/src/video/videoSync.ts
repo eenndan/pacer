@@ -115,6 +115,8 @@ export class VideoSync {
   onSeekFrame: ((ms: number) => void) | null = null
   /** Paused seeks whose landing was read from currentTime, rVFC silent past the wait (WEB-46). */
   seekFallbacks = 0
+  /** SRV-100: a play that was asked for does not come: no event of the video's says so. */
+  onRefused: (() => void) | null = null
   /** Called once if the browser cannot play a chapter (error event, or no video track). */
   onUnsupported: ((reason: string) => void) | null = null
   /** Called once if the original drops > 10 % of its frames over 3 s of play. */
@@ -456,6 +458,7 @@ export class VideoSync {
     this.video.play().catch(() => {
       // Autoplay refused (unmuted without a gesture) or the source failed: stay paused.
       this.wantPlay = false
+      this.onRefused?.()
     })
   }
 

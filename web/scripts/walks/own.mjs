@@ -1,0 +1,100 @@
+// The page of one's own recording: how soon it is there, whether a press is answered, what the playing film costs it (SRV-100). Loaded by ../smoke.mjs.
+
+import { demo, expect, PHONE, RECORDING, until } from '../smoke-kit.mjs'
+
+const button = (page, name) => page.locator(`.player-btn[aria-label="${name}"]`)
+
+export default {
+  // On a slow phone the page lost six frames of ten as it scrolled while its film played: at every picture the map and the chart were copied whole to move a dot, the page
+  // was laid out anew to ask the film's size, and the clock's text was another one. Not the time it takes, which is the machine's: what is asked of the browser.
+  'own-recording-light': { as: PHONE, walk: async (w) => {
+    const { page, step } = w
+    await page.addInitScript(() => {
+      const seen = (window.__seen = { on: false, frames: 0, asked: 0, map: [], chart: [] }), P = CanvasRenderingContext2D.prototype, draw = P.drawImage, of = (c) => (c.closest?.('.slot-map') ? seen.map : c.closest?.('.slot-chart') ? seen.chart : null)
+      P.drawImage = function (img, ...a) { const to = seen.on && img instanceof HTMLCanvasElement && of(this.canvas); if (to) to.push((a.length > 4 ? a[2] * a[3] : img.width * img.height) / (this.canvas.width * this.canvas.height)); return draw.call(this, img, ...a) }
+      const { get } = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')
+      Object.defineProperty(Element.prototype, 'clientWidth', { configurable: true, get() { if (seen.on && this.matches('.player-pic')) seen.asked++; return get.call(this) } })
+    })
+    await demo(w)
+    await until(page, () => document.querySelector('.fs-read') && document.querySelector('.slot-map canvas')?.__map?.comet && document.querySelector('video.player-pic')?.readyState > 1, 'the readout, the map and the film are not all there')
+    await button(page, 'Play').click()
+    await until(page, () => { const v = document.querySelector('video.player-pic'); return !v.paused && v.currentTime > (window.__from ??= v.currentTime) + 0.3 }, 'the film does not play')
+    step('the film plays')
+    const r = await page.evaluate(async () => {
+      const s = window.__seen, clock = document.querySelector('.player-clock > span'), text = clock.firstChild, v = document.querySelector('video.player-pic'), count = () => { s.frames++; if (s.on) v.requestVideoFrameCallback(count) }
+      s.on = true; v.requestVideoFrameCallback(count)
+      await new Promise((ok) => setTimeout(ok, 2500))
+      s.on = false
+      const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1]
+      return { frames: s.frames, asked: s.asked, map: mid(s.map), chart: mid(s.chart), n: s.map.length, same: clock.firstChild === text }
+    })
+    expect(r.frames > 8 && r.n > 8, `the marker hardly moved: ${JSON.stringify(r)}`)
+    expect(r.map < 0.3 && r.chart < 0.6, `to move the marker the map is copied to ${Math.round(100 * r.map)} % and the chart to ${Math.round(100 * r.chart)} % at every picture`)
+    expect(r.asked < r.frames / 2, `the film's size is asked for ${r.asked} times in ${r.frames} pictures`)
+    expect(r.same, 'the clock is given another text at every picture')
+    step('what is put back is what was there')
+    await button(page, 'Pause').click()
+    const off = await page.evaluate(() => {
+      const views = [document.querySelector('.slot-map canvas').__map, document.querySelector('.slot-chart canvas').__view], out = []
+      for (const v of views) {
+        const g = v.canvas.getContext('2d'), look = () => g.getImageData(0, 0, v.canvas.width, v.canvas.height).data, a = v.primary.startIdx, b = v.primary.endIdx
+        // All round the lap and across it, then the same place drawn on a whole new copy.
+        for (let i = a; i <= b; i += 7) v.setMarker(i)
+        for (const i of [b, a, (a + b) >> 1, a + 3, null, a + 40]) v.setMarker(i)
+        const was = look()
+        ;(v.drawn ?? v.over).lose()
+        v.setMarker(a + 40)
+        const now = look()
+        let n = 0
+        for (let i = 0; i < now.length; i++) if (now[i] !== was[i]) n++
+        out.push(n)
+      }
+      return out
+    })
+    expect(off.every((n) => n === 0), `the marker leaves something behind on the map or the chart: ${off} values differ`)
+  } },
+  // The button changed only once the film ran, a second or more after a recording was opened: the press looked lost, and a second one stopped it again.
+  'own-recording-play': { as: PHONE, walk: async (w) => {
+    const { page, step } = w
+    // A file that is long in opening: its film has nothing to say yet.
+    await page.addInitScript(() => {
+      const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src'), play = HTMLMediaElement.prototype.play
+      window.__late = 0
+      Object.defineProperty(HTMLMediaElement.prototype, 'src', { ...d, set(v) { if (this.matches('.player-pic')) { window.__held = () => d.set.call(this, v); if (!window.__late) return window.__held() } else d.set.call(this, v) } })
+      HTMLMediaElement.prototype.play = function () { return window.__no ? Promise.reject(new DOMException('no', 'NotAllowedError')) : play.call(this) }
+      window.__late = 1
+    })
+    await demo(w)
+    await until(page, () => window.__held, 'the film is not asked for')
+    await button(page, 'Play').click()
+    await button(page, 'Pause').waitFor({ timeout: 1500 }).catch(() => { throw new Error('Play is pressed and the button does not change until the film has come') })
+    step('a second press takes it back, a third asks again')
+    await button(page, 'Pause').click()
+    await button(page, 'Play').click()
+    await button(page, 'Pause').waitFor()
+    await page.evaluate(() => window.__held())
+    await until(page, () => { const v = document.querySelector('video.player-pic'); return !v.paused && v.currentTime > 0.1 }, 'the film came and does not play')
+    step('a film that may not play')
+    await button(page, 'Pause').click()
+    await button(page, 'Play').waitFor()
+    await page.evaluate(() => { window.__no = true })
+    await button(page, 'Play').click()
+    await page.waitForTimeout(300)
+    expect(await button(page, 'Play').count() === 1, 'the browser did not let the film play, and the button says that it does')
+  } },
+  // On a slow line the sample recording and the app's other files came before what reads the driver's own.
+  'own-recording-first': { as: PHONE, walk: async (w) => {
+    const { page, go, on, step } = w, asked = [], at = (re) => asked.findIndex((u) => re.test(u))
+    page.on('request', (r) => asked.push(new URL(r.url()).pathname.split('/').pop()))
+    // Chosen at once: nothing of it is here yet. What starts the reading is held back a while, as a slow line does.
+    await page.route(/\/assets\/boot-[\w-]+\.js/, async (r) => { await new Promise((ok) => setTimeout(ok, 1200)); await r.continue() })
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
+    step('the first page is there')
+    const worker = at(/^scan\.worker-/), page1 = at(/^Debrief-.*\.js$/), view = at(/^VideoPanel-/)
+    expect(worker >= 0 && worker < at(/^View-.*\.js$/), `what reads the recording is asked for as number ${worker}, after the page that shows it`)
+    expect(page1 >= 0 && page1 < at(/^LapPlus-.*\.js$/), `the first page's files are asked for after those of the page under it (${page1}, ${view})`)
+    expect(at(/^demo-.*\.bin$/) < 0, 'the sample recording is fetched while one of the driver’s own is opened')
+  } },
+}
