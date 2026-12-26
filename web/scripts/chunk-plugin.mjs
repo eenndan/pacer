@@ -3,6 +3,7 @@
 // refuses every import still under way when the page is left: asked again half a second later the first is there, and the
 // second is never asked, nor said to have failed, because the page is gone. What fails twice is the caller's to say.
 // Vite's own remembers a style sheet as fetched even when it did not come; here it is forgotten, or the page would open bare.
+// What index.html names itself is looked for once: gone through anew for each of a page's 100 files it took a slow phone a third of a second (SRV-92).
 //
 // Vite also writes into every chunk the files that each of its import()s needs, by their names: 120 lists of nearly the same files, 73 KB of the
 // page gzipped (SRV-71). Here an import() says its own name alone, and one table beside the helper says what each file asks for by itself; the rest is
@@ -18,6 +19,7 @@ const needs = (name) => {
   if (!parts) {
     parts = '${TABLE}'.split(' ').map((p) => p.split(':'))
     at = new Map(parts.map(([f], i) => [f, i]))
+    for (const l of document.getElementsByTagName('link')) held[l.href] = 1
   }
   const all = new Set(), take = (i) => {
     if (all.has(i)) return
@@ -27,7 +29,7 @@ const needs = (name) => {
   take(at.get(name))
   return [...all].map((i) => new URL(parts[i][0] + (parts[i][0].endsWith('.css') ? '' : '.js'), import.meta.url).href)
 }
-const fetched = (href) => held[href] ??= [...document.getElementsByTagName('link')].some((l) => l.href === href) || new Promise((ok, no) => {
+const fetched = (href) => held[href] ??= new Promise((ok, no) => {
   const l = document.createElement('link')
   if (href.endsWith('.css')) {
     l.rel = 'stylesheet'
