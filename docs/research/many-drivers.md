@@ -104,7 +104,7 @@ answer, the middle of three to five tries; only where they differ much do they m
 | Rivals on Home | 42,891 | 488 | 177 | 11,647 | 2 | 17 |
 | Regulars of the fullest track | 31,986 | 385 | 41 | 19,181 | 1 | 9 |
 | Clubs, 24 a page | 3,869 | 25 | 11 | 3,869 | 3 | 9 |
-| Their faces, and the lines of their tracks | 12,185 | 781 | 52 | | 91 | |
+| Their faces, and the lines of their tracks | 12,185 | 781 | 52 | 1,719 | 91 | |
 | The largest club | 27,585 | 221 | 94 | 16,127 | 81 | 36 |
 | Laps of the largest club | 32,642 | 224 | | 32,642 | 193 | |
 | Challenges, 24 a page | 44,826 | 98 | 27 | 8,652 | 10 | 11 |
