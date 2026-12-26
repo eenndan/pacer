@@ -17,7 +17,7 @@ export const askToDay: typeof own.askToDay = (id, handles) => q('askToDay', id, 
 export const dayLink: typeof own.dayLink = (id) => q('dayLink', id)
 export const putInDay: typeof own.putInDay = (id, lap, on) => q('putInDay', id, lap, on)
 export const dayTalk: typeof own.dayTalk = (id) => q('dayTalk', id)
-export const sayInDay: typeof own.sayInDay = (id, text) => q('sayInDay', id, text)
+export const sayInDay: typeof own.sayInDay = (id, text, key) => q('sayInDay', id, text, key)
 export const unsayInDay: typeof own.unsayInDay = (word) => q('unsayInDay', word)
 /** Activity has it from the server. */
 export const dayNews: typeof own.dayNews = async () => []

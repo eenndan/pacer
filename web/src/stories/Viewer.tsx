@@ -15,6 +15,7 @@ import { ago, when } from '../kit/time'
 import { toast } from '../kit/toast'
 import { GLYPH } from '../place/words'
 import { signIn } from '../social/Card'
+import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { Failed, failed, lineOf, plural } from '../social/ui'
 import type { Who } from '../social/who'
@@ -150,13 +151,15 @@ export function Viewer(props: { from: string; rings: StoryRing[]; at: number; wh
     const mine = s.reacted?.mine === what ? null : what
     reactToStory(s.id, mine).then((reacted) => { change({ ...s, reacted }); setOpen(false); if (mine) toast(`${GLYPH[mine]} sent to ${s.author.name}`) }, said)
   }
+  const replied = useRef(requestKey()).current
   const reply = async (e: Event) => {
     e.preventDefault()
     const words = text.trim()
     if (!words) return
     try {
       const m = await import('../community/api/messages'), t = await m.startThread([s.author.handle])
-      await m.send(t.id, { text: words, attach: { kind: 'story', id: s.id } })
+      await m.send(t.id, { key: replied.of([t.id, s.id, words]), text: words, attach: { kind: 'story', id: s.id } })
+      replied.forget()
       write('')
       ;(document.activeElement as HTMLElement | null)?.blur()
       toast(`Sent to ${s.author.name}`, { action: { label: 'Open', run: () => { leave(); location.hash = to.messages(t.id) } } })

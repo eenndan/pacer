@@ -70,10 +70,10 @@ export async function daysOf(h: Here): Promise<Day[]> {
   const had = new Set(planned.map((d) => d.key)), found = meetsOf(h.laps).filter((m) => !had.has(keyOf(m)) && h.r.track(m.track)).map((m) => dressed(h, m))
   return [...planned, ...found].sort((a, b) => (a.to < b.to ? 1 : a.to > b.to ? -1 : b.laps.length - a.laps.length))
 }
-export async function planDay(club: string, m: Meet, title: string): Promise<string> {
+export async function planDay(club: string, m: Meet, title: string, asked?: string): Promise<string> {
   const h = await hereOf(club), me = mayWrite(h), key = keyOf(m), t = plainText(title).trim().slice(0, 80)
   if (!meetOf(key)) throw new SocialError('invalid', 'The last day comes before the first.')
-  await kept.putDay({ by: me.id, club, day: key, ...(t ? { title: t } : {}) })
+  await kept.putDay({ by: me.id, club, day: key, ...(t ? { title: t } : {}) }, asked)
   return key
 }
 export const dropDay = (id: string): Promise<void> => kept.dropDay(id)
@@ -153,10 +153,10 @@ async function sampleNotes(h: Here, t: CornerTimes): Promise<Note[]> {
   if (!f) return []
   return f.lost.slice(0, 2).flatMap((r, i): Note[] => { const when = at + (3 + 5 * i) * HOUR; return when > Date.now() ? [] : [{ id: `cn~${h.club.id}~${quick.id}~${r.n}`, author: quick.author, at: when, corner: r.n, text: `${slow.author.name} loses ${cornerLine(r).replace(/^C\d+: /, '')}. ${d.pick(SAY)}`, mine: false, sample: true }] })
 }
-export async function pinNote(club: string, x: { track: string; vehicleClass: VehicleClass; corner: number; text: string }): Promise<void> {
+export async function pinNote(club: string, x: { track: string; vehicleClass: VehicleClass; corner: number; text: string }, asked?: string): Promise<void> {
   const h = await hereOf(club), me = mayWrite(h), text = plainText(x.text).trim()
   if (!text || text.length > CLUB_NOTE_MAX) throw new SocialError('invalid', `A note has up to ${CLUB_NOTE_MAX} letters.`)
-  await kept.putNote({ by: me.id, club, track: x.track, vehicleClass: x.vehicleClass, corner: x.corner, text })
+  await kept.putNote({ by: me.id, club, track: x.track, vehicleClass: x.vehicleClass, corner: x.corner, text }, asked)
 }
 export const dropNote = (id: string): Promise<void> => kept.dropNote(id)
 /** For who picks a corner of a track. */

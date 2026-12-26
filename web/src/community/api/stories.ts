@@ -88,8 +88,8 @@ export async function highlights(handle: string): Promise<Highlight[]> {
   const { rows, dress } = await all(r, 'page', true), by = new Map(rows.map((k) => [k.id, k]))
   return Promise.all((await shelves.list()).filter((h) => h.by === id).sort((a, b) => a.at - b.at).map(async (h) => ({ id: h.id, title: h.title, stories: (await Promise.all(h.stories.flatMap((s) => { const k = by.get(s); return k ? [dress(k)] : [] }))).flatMap((s) => s ?? []), ...(id === r.id ? { mine: true } : {}) })))
 }
-export async function putHighlight(d: { id?: string; title: string; storyIds: string[] }): Promise<Highlight> {
-  const r = await reader(), me = signedIn(r), id = d.id ?? newId('hl'), title = words(d.title, 30, 'Give it a name.')
+export async function putHighlight(d: { id?: string; key?: string; title: string; storyIds: string[] }): Promise<Highlight> {
+  const r = await reader(), me = signedIn(r), id = d.id ?? newId('hl', d.key), title = words(d.title, 30, 'Give it a name.')
   const mine = new Set((await kept.list()).filter((k) => k.by === r.id).map((k) => k.id))
   await shelves.change(id, (was) => { if (was && was.by !== r.id) throw new SocialError('forbidden', "That isn't yours to change."); return { id, by: r.id, title, stories: d.storyIds.filter((s) => mine.has(s)), at: was?.at ?? Date.now() } })
   return (await highlights(me.handle)).find((h) => h.id === id)!
