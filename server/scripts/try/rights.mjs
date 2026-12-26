@@ -133,11 +133,20 @@ ok('who follows no more sees no more', await other.fails('not-found', 'social/po
 const alone = laps['private track'].track.id
 // What each of them answers to such an id is what it answers to one that never was, word for word. A server that could not answer at all is asked again: that is no way to a
 // track. Failed once in SRV-49's runs, not again in eight hundred, alone and beside others: what was answered is printed now.
-const naming = [['social/share', draftOf], ['social/makeClub', async (id) => ({ name: `Peek ${run}`, homeTrackId: id })], ['social/makeChallenge', async (id) => ({ title: 'Peek', trackId: id, vehicleClass: cls, endsAt: Date.now() + 864e5 })], ['social/updateMe', async (id) => ({ handle: name('other'), name: 'Other', homeTrackId: id })]]
+const naming = [['social/share', draftOf], ['social/makeClub', async (id) => ({ name: `Peek ${run}`, homeTrackId: id })], ['social/makeChallenge', async (id) => ({ title: 'Peek', trackId: id, vehicleClass: cls, endsAt: Date.now() + 864e5 })], ['social/updateMe', async (id) => ({ handle: name('other'), name: 'Other', homeTrackId: id })],
+  ['community/duels/askDuel', async (id) => ({ handle: name('author'), trackId: id, vehicleClass: cls, format: 'best', days: 7 })], ['social/setGoal', async (id) => ({ trackId: id, vehicleClass: cls, timeS: 20 })],
+  ['community/days/makeDay', async (id) => ({ trackId: id, from: Date.now() - 216e5, date: new Date(Date.now() + 216e5).toISOString().slice(0, 10) })]]
 const answered = async (m, d, n = 0) => { const a = await other.raw(m, d); return a.error?.code === 'unavailable' && n < 5 ? (await new Promise((r) => setTimeout(r, 1000)), answered(m, d, n + 1)) : a }
 const refused = await Promise.all(naming.map(async ([m, d]) => { const [is, never] = await Promise.all([alone, 'u-never-was'].map(async (id) => answered(m, await d(id)))); return { m, is, well: is.error?.code === 'not-found' && JSON.stringify(is) === JSON.stringify(never) } }))
 for (const x of refused) if (!x.well) console.log(`     ${x.m} answered ${JSON.stringify(x.is).slice(0, 200)}`)
 ok('a track only its driver knows cannot be named by id', refused.every((x) => x.well))
+// As somebody's home track either: whoever is found by name is said with it (SRV-91), as on their page.
+await author.ask('social/updateMe', { handle: name('author'), name: 'Author', homeTrackId: alone })
+const homes = []
+for (const [m, ...a] of [['social/mentionable', name('author')], ['social/user', name('author')], ['social/mute', name('author')], ['social/hidden'], ['social/follow', name('author')], ['more/boards/people', name('author')], ['more/boards/drivers', name('author')], ['social/post', laps.public.id]]) homes.push([m, JSON.stringify(await other.raw(m, ...a))])
+await Promise.all(['follow', 'mute'].map((m) => other.ask(`social/${m}`, name('author'), false)))
+for (const [m, said] of homes) if (said.includes(alone) || !said.includes(name('author'))) console.log(`     ${m}: ${said.slice(0, 200)}`)
+ok('nor told as where its driver is at home, but to them', homes.every(([, said]) => said.includes(name('author')) && !said.includes(alone)) && (await author.ask('social/me')).homeTrackId === alone)
 async function draftOf(id) { return { track: { id }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: cls, conditions: 'Dry', caption: '', visibility: 'private' } }
 // ---- Undo is for who deleted it
 const said = (await follower.ask('social/comments', laps.public.id)).find((x) => x.author.handle === name('fan'))
