@@ -6,6 +6,7 @@ import { Icon } from '../src/kit/Icon'
 import { openSheet } from '../src/kit/Sheet'
 import { toast } from '../src/kit/toast'
 import { api } from '../src/social/api'
+import { radioKeys, radioTab } from '../src/social/radioKeys'
 import type { User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
 import { KeyLine, accept, addPasskey, anew, canPasskey, codeOnScreen, enterCode, enterPasskey, hasPasskey, refuse, sendCode, state, type Asked, type Entered, type State, type What } from './account'
@@ -68,8 +69,8 @@ function Name(props: { user: User; done: () => void }) {
   return (
     <form class="si" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.signIn({ name, handle, ...(seed === own ? {} : { avatarSeed: seed }) }); props.done() }) }}>
       <Avatar user={{ name: name.trim() || '?', avatarSeed: seed }} size={88} />
-      <div class="si-faces" role="radiogroup" aria-label="Helmet">
-        {[own, ...faces].map((x, i) => <button key={x} type="button" role="radio" aria-checked={x === seed} aria-label={`Helmet ${i + 1}`} onClick={() => wear(x)}><Avatar user={{ name: ' ', avatarSeed: x }} size={36} /></button>)}
+      <div class="si-faces" role="radiogroup" aria-label="Helmet" onKeyDown={radioKeys}>
+        {[own, ...faces].map((x, i) => <button key={x} type="button" role="radio" tabIndex={radioTab([own, ...faces], x, seed)} aria-checked={x === seed} aria-label={`Helmet ${i + 1}`} onClick={() => wear(x)}><Avatar user={{ name: ' ', avatarSeed: x }} size={36} /></button>)}
         <button type="button" aria-label="Other helmets" onClick={() => deal(faces.map(other))}><Icon name="arrow-counter-clockwise" size={20} /></button>
       </div>
       <h3>Who is driving?</h3>

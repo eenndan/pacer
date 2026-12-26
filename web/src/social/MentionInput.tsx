@@ -12,7 +12,7 @@ import { Avatar } from '../kit/Avatar'
 /** Each list has an id of its own. (Preact's `useId` would be one more thing in the first chunk of all.) */
 let made = 0
 
-/** `up`: the list opens above the line, for one at the end of a page. `long`: it grows with its words; Enter makes no new line. */
+/** `up`: the list opens above the line, for one at the end of a page. `long`: it grows with its words; Enter makes no new line, and sends the form it is in. */
 export function MentionInput(props: { value: string; onValue: (v: string) => void; max: number; label?: string; placeholder?: string; up?: boolean; long?: boolean; field?: MutableRef<HTMLInputElement | null> }) {
   const { value, onValue } = props, [id] = useState(() => `soc-names-${++made}`)
   const own = useRef<HTMLInputElement>(null), field = props.field ?? own
@@ -39,14 +39,15 @@ export function MentionInput(props: { value: string; onValue: (v: string) => voi
     caret.current = null
   }, [value])
   const key = (e: KeyboardEvent) => {
-    if (props.long && e.key === 'Enter' && !e.isComposing) e.preventDefault()
-    if (!offer.length || e.isComposing) return
+    const enter = props.long && e.key === 'Enter' && !e.isComposing
+    if (enter) e.preventDefault()
+    if (!offer.length || e.isComposing) return void (enter && field.current?.form?.requestSubmit())
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     if (step) setOn((on + step + offer.length) % offer.length)
     else if (e.key === 'Escape') close()
     // Typed out already, there is nothing to take: Enter is the form's.
     else if (e.key === 'Enter' && typing()?.said.toLowerCase() !== offer[on]!.handle) take(offer[on]!)
-    else return
+    else return void (enter && field.current?.form?.requestSubmit())
     e.preventDefault()
     e.stopPropagation()
   }

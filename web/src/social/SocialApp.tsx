@@ -7,6 +7,7 @@ import { api } from './api'
 import { breath, type LocalApi } from './localApi'
 import { Empty, Segmented } from '../kit/controls'
 import { pageAt } from '../pages'
+import { sayWhenFull } from './fullField'
 import { askEarly } from './kept'
 import { onLapLink, turnPage } from './openLap'
 import { parseRoute, type Route } from './routes'
@@ -142,6 +143,7 @@ let mounted = false
 export function mountSocial(el: HTMLElement): void {
   if (mounted) return
   mounted = true
+  sayWhenFull()
   // Read, made and asked for in tasks of their own (WEB-138): in one, a slow phone's cold start was held for 60 ms and more.
   void breath().then(() => {
     el.textContent = ''

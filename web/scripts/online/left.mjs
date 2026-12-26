@@ -44,7 +44,7 @@ async function post(p, words, track) {
   await p.wait(1200)
   await p.page.getByRole('combobox', { name: 'Caption' }).fill(words)
   await p.on('Post').click()
-  if (track) { const f = p.page.locator('dialog[open]').last(); await f.getByLabel("New track's name").fill(track); await p.page.keyboard.press('Enter'); await p.on('Post').click() }
+  if (track) { const f = p.page.locator('dialog[open]').last(); await f.getByLabel("Track's name").fill(track); await p.page.keyboard.press('Enter') }
 }
 const there = (await (await fetch(`${BASE}/api/social/tracks`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASE }, body: '{}' })).json()).value
 if (!Array.isArray(there) || there.length) { console.log(`FAIL ${BASE} is not an empty server: start one of its own`); await browser.close(); process.exit(2) }
@@ -77,7 +77,7 @@ try {
   await day.click(); await ann.shot('day')
   await ann.page.getByRole('combobox', { name: 'Caption' }).fill('Quick one')
   await ann.on('Post').click()
-  { const f = ann.page.locator('dialog[open]').last(); await f.getByLabel("New track's name").fill('Mira Ring'); await ann.page.keyboard.press('Enter'); await ann.on('Post').click() }
+  { const f = ann.page.locator('dialog[open]').last(); await f.getByLabel("Track's name").fill('Mira Ring'); await ann.page.keyboard.press('Enter') }
   const a = await lapOf(ben, 'ann'), is = `0:${a.lapTimeS.toFixed(3).padStart(6, '0')}`
   ok('and the time GPS measured is what went up', gps.includes(is), `${is} of ${gps}`)
   ok('she reads the day of it, he does not', (await ann.ask('social/post', a.id)).droveOn === DROVE && !('droveOn' in await ben.ask('social/post', a.id)))

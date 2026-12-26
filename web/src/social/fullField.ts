@@ -1,0 +1,15 @@
+// A field that is full says so (SRV-101). A browser takes no more letters than `maxlength` and is silent about it: names, captions and stories were posted ending in half a word.
+import { toast } from '../kit/toast'
+
+let last: EventTarget | null = null, at = 0
+export function sayWhenFull(): void {
+  addEventListener('beforeinput', (e) => {
+    const f = e.target as HTMLInputElement | HTMLTextAreaElement, more = e.data ?? e.dataTransfer?.getData('text')
+    // A code of six figures is not a text cut short.
+    if (!more || !(f.maxLength > 0) || f.inputMode === 'numeric' || f.value.length - ((f.selectionEnd ?? 0) - (f.selectionStart ?? 0)) + more.length <= f.maxLength) return
+    if (f === last && Date.now() - at < 5000) return
+    last = f
+    at = Date.now()
+    toast(`Full: ${f.maxLength} letters at most`, { bad: true })
+  })
+}

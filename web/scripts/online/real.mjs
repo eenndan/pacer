@@ -46,9 +46,9 @@ async function post(p, words, nth) {
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
   await p.shot('words')
   await sheet.getByRole('button', { name: 'Post', exact: true }).click()
-  const name = p.page.getByRole('textbox', { name: "New track's name" }), there = p.page.getByRole('article').filter({ hasText: words }).first()
+  const name = p.page.getByRole('textbox', { name: "Track's name" }), there = p.page.getByRole('article').filter({ hasText: words }).first()
   await name.or(there).first().waitFor()
-  if (await name.isVisible()) { console.log('     the track is new, and asked its name'); await name.fill(`Real ${salt}`); await name.press('Enter'); await sheet.getByRole('button', { name: 'Post', exact: true }).click(); await there.waitFor() }
+  if (await name.isVisible()) { console.log('     the track is new, and asked its name'); await name.fill(`Real ${salt}`); await name.press('Enter'); await there.waitFor() }
   const lap = (await p.ask('social/userLaps', p.handle)).items.find((x) => x.caption === words)
   const t = performance.now()
   let m
