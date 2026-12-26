@@ -40,11 +40,11 @@ try {
   await ann.on('button', 'Open analysis').click()
   await ann.page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
   await ann.on('menuitem', /^Post lap/).click()
-  const sheet = ann.page.getByRole('dialog').filter({ hasText: 'Post a lap' }), name = ann.page.getByRole('textbox', { name: "New track's name" }), there = ann.page.getByRole('article').filter({ hasText: words }).first()
+  const sheet = ann.page.getByRole('dialog').filter({ hasText: 'Post a lap' }), name = ann.page.getByRole('textbox', { name: "Track's name" }), there = ann.page.getByRole('article').filter({ hasText: words }).first()
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
   await sheet.getByRole('button', { name: 'Post', exact: true }).click()
   await name.or(there).first().waitFor()
-  if (await name.isVisible()) { await name.fill(`Learn ${salt}`); await name.press('Enter'); await sheet.getByRole('button', { name: 'Post', exact: true }).click(); await there.waitFor() }
+  if (await name.isVisible()) { await name.fill(`Learn ${salt}`); await name.press('Enter'); await there.waitFor() }
   for (const [who, viewport] of [['ben', { width: 390, height: 844 }], ['bea', { width: 1440, height: 900 }]]) {
     const ben = await person(who, viewport), { page } = ben
     await ben.open(film('then'))

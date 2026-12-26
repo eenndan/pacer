@@ -9,7 +9,6 @@ import { asMe } from '../community/asMe'
 import { sendReview } from '../community/api/reviews'
 import type { NoteKind, ReviewRequest } from '../community/types'
 import { SheetRow, openSheet } from '../kit/Sheet'
-import { api } from '../social/api'
 import type { LapPost } from '../social/contracts'
 import { requestKey } from '../social/kept'
 import { lineOf } from '../social/ui'
@@ -21,7 +20,7 @@ import { forget, useDraft, type Draft } from './drafts'
 import { starters } from './facts'
 import { Facts, KINDS, Kind, Losses } from './Notes'
 import type { StageHandle } from './Stage'
-import { cornerAt, whoOf, type Laps } from './useLaps'
+import { cornerAt, myBest, whoOf, type Laps } from './useLaps'
 
 export interface WorkspaceProps { q: ReviewRequest; laps: Laps; lit: number | null; stage: RefObject<StageHandle>; onLit: (n: number | null) => void; onDraft: (d: Draft) => void; onSent: () => void }
 export default function Workspace(props: WorkspaceProps) {
@@ -30,7 +29,7 @@ export default function Workspace(props: WorkspaceProps) {
   const waits = useWaiting(`review:${q.id}`, () => {}), spoken = waits.d, [full, noRoom] = useState(false), [mine, own] = useState<LapPost | null>(null)
   useEffect(() => { if (!!spoken !== !!d.talk) change({ talk: spoken ? true : undefined }) }, [spoken, d.talk])
   // The answerer's own quickest lap there that others may see, of the class asked about first.
-  useEffect(() => { void api.myLaps(q.lap.track.id).then((l) => { const all = l.filter((p) => p.id !== q.lap.id && p.visibility !== 'private').sort((a, b) => Number(b.vehicleClass === q.lap.vehicleClass) - Number(a.vehicleClass === q.lap.vehicleClass) || a.lapTimeS - b.lapTimeS); own(all[0] ?? null) }, () => {}) }, [q.id])
+  useEffect(() => { void myBest(q.lap).then(own, () => {}) }, [])
   const talk = () => {
     // Neither a lap that was asked about beside it nor one of one's own: the studio finds one.
     const go = (vs?: string) => { location.hash = talkHref([...(vs ? [vs] : []), q.lap.id], { to: 'review', id: q.id, lap: q.lap.id }) }
@@ -39,7 +38,7 @@ export default function Workspace(props: WorkspaceProps) {
   }
   const text = d.writing ?? '', row = here !== null ? cornerAt(laps, here) : laps.rows.find((r) => r.n === lit), corner = row?.n ?? null
   const place = here !== null ? here : row?.apex ?? 0, said = corner !== null ? `C${corner}` : `${Math.round(place * laps.lengthM)} m`
-  const hints = useMemo(() => (row ? starters(row, kind) : []), [row, kind])
+  const hints = useMemo(() => (row ? starters(row, kind).filter((s) => q.vs || !/^Watch both/.test(s)) : []), [row, kind])   // both are there only for who asked with a second one
   const pick = (n: number) => { setHere(null); props.stage.current?.play(n) }
   const add = () => {
     if (!text.trim()) return field.current?.focus()
