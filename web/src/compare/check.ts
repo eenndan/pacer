@@ -17,7 +17,7 @@ import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
 import { lineOf, outsOf, restOf, runsOf, widestThird } from './spread'
 import { better } from './better'
 import { type LapIn, middle, opens, usually, usuallySays } from './mostly'
-import { first, headSays, rowsOf, seated } from './walk'
+import { first, headSays, heldCorner, rowsOf, seated } from './walk'
 import { driveOf } from './drive'
 import { type DriveLook, followIn, frameIn, seenAt, toBox, whereIs } from './driveDraw'
 import { byMin, evenly, paceOf, passIn, sameCorners, spreadOf, tally, unusual, unusualSays } from './habit'
@@ -28,7 +28,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, slower, speedsAt, stretchSays, summary } from './say'
 import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
 import { change, sinceAt, toGo } from './cardSay'
-import { didAt, noneAt, startAt, tryAt } from './toTry'
+import { didAt, noneAt, noneIn, startAt, tryAt } from './toTry'
 import { factsIn, starters } from '../reviews/facts'
 import { type CornerRow, comparedOf } from '../social/learn'
 import { factsOf } from '../social/lesson'
@@ -262,6 +262,7 @@ eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind
   eq('nor where GPS is out, by a poor clock, or on laps that do not lie on one another', [tryAt(gone, corner(gone), 1, 0), tryAt({ ...lost, parts: lost.parts.map((p) => ({ ...p, level: [0, 500] })) }, corner(lost), 1, 0), tryAt({ ...lost, laps: [lost.laps[0]!, { ...lost.laps[1]!, real: false }] }, corner(lost), 1, 0)], ['', '', ''])
   // SRV-95: where there is nothing to try it says why, or a phone's page would jump as one goes from corner to corner.
   eq('why there is nothing to try', [noneAt(lost, corner(lost), 0, 1), noneAt({ ...lost, parts: lost.parts.map((p) => ({ ...p, level: [0, 500] })) }, corner(lost), 1, 0), noneAt(gone, corner(gone), 1, 0)].map((x) => x.replace(/0\.\d\d/, 'x')), ['You are x s quicker here.', 'Level here, as far as GPS can tell.', 'GPS says nothing certain here.'])
+  eq('nor of all of them, and a third of the lap is no corner', [noneIn(lost, 1, 0), noneIn({ ...lost, laps: [lost.laps[0]!, { ...lost.laps[1]!, real: false }] }, 1, 0), heldCorner(lost, { name: 'C1', from: 1, to: 1 }), heldCorner(lost, { name: 'The middle third', from: 0, to: 1 })], ['No corner stands out, as far as GPS can tell.', 'GPS says nothing certain of these two.', 1, null])
   eq('what is done otherwise', [didAt(lost, corner(lost), 0, 1), didAt(lost, corner(lost, 1), 0, 1), didAt(lost, corner(lost), 1, 0)], ['You now brake ~9 m later and carry 11 km/h more at the slowest point.', '', 'You now brake ~9 m earlier and carry 11 km/h less at the slowest point.'])
   // SRV-63: by a poor clock the speeds and the brake points are known less well too: 4 km/h and 8 m are told of two good laps, and of no other; 11 km/h and 15 m of all.
   const by = (unsteady: number[], theirs: Partial<Through>, mine: Partial<Through>) => { const a = { ...typed([none, [0, 600, 0, 0, 0, 0, 0]], [[theirs], [mine]]), unsteady }; return [tryAt(a, corner(a), 1, 0), didAt(a, corner(a), 0, 1), lossesOf(a, 1).lose[0]!.reason].map(Boolean) }

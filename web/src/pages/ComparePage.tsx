@@ -105,7 +105,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
   useEffect(() => { if (asked.current && answer && attachOf(st)) { asked.current = false; post(st, true) } }, [answer])
   const talk = useRef(/(^|&)talk\b/.test(q))
   useEffect(() => { if (talk.current && answer && st.s.focus) { talk.current = false; aimAt(st, new URLSearchParams(q)); openTalk(st) } }, [answer])
-  const focus = useStudio(st, (s) => s.focus)
+  const focus = useStudio(st, (s) => s.focus), low = useRef(innerHeight <= 700).current   // as it was come to: a browser's bars leave as one scrolls, and the page would jump
   useEffect(() => { const w = attachOf(st); if (w?.kind === 'compare') void noteCompared(w.a, w.b).catch(() => {}) }, [ids, focus])
   useAddress(st)
   useKeys(st)
@@ -120,12 +120,13 @@ function Table({ st, q }: { st: Studio; q: string }) {
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
     return (
-      <div ref={page} class="cs cs-phone" data-tips={tips || undefined}>
+      <div ref={page} class="cs cs-phone" data-tips={tips || undefined} data-short={low || undefined}>
         {from}
         <Tray st={st} bare />
-        <div class="cs-pin">{stage}</div>
+        <div class="cs-pin" data-wait={(!answer && st.wanted !== null) || undefined}>{stage}</div>
         {under}
-        {two ? <Headline st={st}>{tip}<Share st={st} /></Headline> : null}
+        {tip}
+        {two ? <Headline st={st}><Share st={st} /></Headline> : null}
         <Setups st={st} />
         <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={show} />
         <div class="cs-tab">{on === 'losses' ? losses : on === 'map' ? map : on === 'charts' ? <Charts st={st} phone /> : <CornerCards st={st} row />}</div>

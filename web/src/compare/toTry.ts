@@ -20,6 +20,8 @@ export function noneAt(a: CompareAnswer, c: CornerCard, me: number, them: number
   if (blind(a, c, me, them)) return 'GPS says nothing certain here.'
   return ms <= -partLevel(p, me, them) ? `You are ${signed(-ms).slice(1)} s quicker here.` : 'Level here, as far as GPS can tell.'
 }
+/** The same of all of them, where none is lost. */
+export const noneIn = (a: CompareAnswer, me: number, them: number): string => (a.corners.every((c) => blind(a, c, me, them)) ? 'GPS says nothing certain of these two.' : 'No corner stands out, as far as GPS can tell.')
 /** '': no one difference stands out. */
 export function tryAt(a: CompareAnswer, c: CornerCard, me: number, them: number): string {
   if (lostAt(a, c, me, them) === null) return ''
