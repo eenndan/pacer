@@ -1,6 +1,6 @@
 // Which lap to put on the table (WEB-212): mine, those I follow, the record and the next quicker, the leaderboard, the open recording, my
 // library, or a pasted link. Only laps of this track; the sheet stays open until there are four.
-import { useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { gap, lapTime } from '../app/format'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -9,6 +9,7 @@ import { LapTime } from '../kit/marks'
 import { TrackArt } from '../kit/TrackArt'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
+import { boardNear } from '../boards/places'
 import { api } from '../social/api'
 import type { LapPost, VehicleClass } from '../social/contracts'
 import { matches } from '../social/maths'
@@ -28,15 +29,15 @@ import './Picker.css'
 interface Group { name: string; laps: Slot[] }
 /** The open recording is in the library too: its best lap once (SRV-73). */
 const others = (library: Slot[], open: readonly Slot[]): Slot[] => library.filter((x) => !open.some((o) => Math.abs(o.post.lapTimeS - x.post.lapTimeS) < 0.0005))
-async function groupsAt(trackId: string, focus: LapPost | null): Promise<{ alike: { post: LapPost; why: string[] }[]; groups: Group[]; classes: VehicleClass[]; board: LapPost[] }> {
-  const [friends, mine, board, page, follow] = await Promise.all([friendLaps(trackId).catch(() => []), api.myLaps(trackId).catch(() => []), api.leaderboard(trackId), api.track(trackId), api.feed(null, { scope: 'following', trackId }).catch(() => ({ items: [] as LapPost[] }))])
-  const cls = focus?.vehicleClass, same = cls ? await api.leaderboard(trackId, { vehicleClass: cls }) : board, record = same[0]?.post, next = focus ? same.filter((e) => e.post.lapTimeS < focus.lapTimeS).at(-1)?.post : undefined
+async function groupsAt(trackId: string, focus: LapPost | null): Promise<{ part: boolean; alike: { post: LapPost; why: string[] }[]; groups: Group[]; classes: VehicleClass[]; board: LapPost[] }> {
+  const [friends, mine, { rows: board, total }, page, follow] = await Promise.all([friendLaps(trackId).catch(() => []), api.myLaps(trackId).catch(() => []), boardNear(trackId, {}, { first: 40, timeS: focus?.lapTimeS }), api.track(trackId), api.feed(null, { scope: 'following', trackId }).catch(() => ({ items: [] as LapPost[] }))])
+  const cls = focus?.vehicleClass, same = cls ? (await boardNear(trackId, { vehicleClass: cls }, { first: 40, timeS: focus.lapTimeS })).rows : board, record = same[0]?.post, next = focus ? same.filter((e) => e.post.lapTimeS < focus.lapTimeS).at(-1)?.post : undefined
   const best = new Map<string, LapPost>()
   for (const p of follow.items) { const b = best.get(p.author.id); if (!b || p.lapTimeS < b.lapTimeS) best.set(p.author.id, p) }
   const top = [record, next].flatMap((p) => p ?? []).filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i)
   // Laps driven with much the same come first, and say why (WEB-283); every one of them is in its own list below as well.
   const alike = focus ? mostAlike(focus, same.map((e) => e.post).filter((p) => p.id !== focus.id && p.author.id !== focus.author.id)) : []
-  return { alike, classes: page.classes, board: board.map((e) => e.post), groups: [
+  return { alike, part: board.length < total, classes: page.classes, board: board.map((e) => e.post), groups: [
     { name: 'Mine', laps: mine.map(fromPost) }, { name: 'Friends', laps: friends.map(fromPost) }, { name: next && next.id !== record?.id ? 'Record and next quicker' : 'Record', laps: top.map(fromPost) }, { name: 'Following', laps: [...best.values()].filter((p) => !p.source).sort((a, b) => a.lapTimeS - b.lapTimeS).map(fromPost) }] }
 }
 
@@ -56,15 +57,18 @@ export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; 
 export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Slot | null; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {
   const { trackId, focus } = props, [q, ask] = useState(''), [cls, setCls] = useState<VehicleClass | null>(focus?.vehicleClass ?? null)
   const got = useAsync(() => groupsAt(trackId, focus), [trackId, focus?.id]), local = useAsync(async () => {
-    const [open, library] = await Promise.all([openSlots().catch(() => ({ slots: [] as Slot[] })), librarySlots().catch(() => [] as Slot[])]), beside = props.ref_ ?? (await api.leaderboard(trackId)).map((e) => fromPost(e.post))[0], ok = (x: Slot) => !beside || fits(beside, x) === null
+    const [open, library] = await Promise.all([openSlots().catch(() => ({ slots: [] as Slot[] })), librarySlots().catch(() => [] as Slot[])]), beside = props.ref_ ?? (await boardNear(trackId, {}, { first: 1 })).rows.map((e) => fromPost(e.post))[0], ok = (x: Slot) => !beside || fits(beside, x) === null
     return [{ name: 'Open recording', laps: open.slots.filter(ok).slice(0, 12) }, { name: 'My library', laps: others(library, open.slots).filter(ok) }]
   }, [trackId, props.ref_?.key], 'still')
   const board = useMemo(() => {
     const best = new Map<string, LapPost>()
     for (const p of got.data?.board ?? []) if (!cls || p.vehicleClass === cls) best.set(p.author.id, p)
     return [...best.values()].slice(0, 40).map(fromPost)
-  }, [got.data, cls]), classBoard = useAsync(() => (cls ? api.leaderboard(trackId, { vehicleClass: cls }).then((e) => e.map((x) => fromPost(x.post))) : Promise.resolve(null)), [trackId, cls])
+  }, [got.data, cls]), classBoard = useAsync(() => (cls ? boardNear(trackId, { vehicleClass: cls }, { first: 40, timeS: focus?.lapTimeS }).then((b) => ({ laps: b.rows.map((x) => fromPost(x.post)), part: b.rows.length < b.total })) : Promise.resolve(null)), [trackId, cls])
   const [busy, load] = useState(false), id = idIn(q), link = /[#/]/.test(q) && id
+  // Of more than are here the server looks for a name (SRV-75).
+  const [seek, look] = useState(''), part = cls ? classBoard.data?.part : got.data?.part, named = useAsync(async () => (part && seek ? (await boardNear(trackId, cls ? { vehicleClass: cls } : {}, { first: 0, q: seek })).rows.map((e) => fromPost(e.post)) : null), [trackId, cls, part ? seek : ''], 'still')
+  useEffect(() => { const t = setTimeout(() => look(link ? '' : q.trim()), 120); return () => clearTimeout(t) }, [q])
   const paste = async (): Promise<void> => {
     load(true)
     const x = id ? await slotOf(id) : null
@@ -75,7 +79,7 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
   const shown = (g: Group) => g.laps.filter((x) => !q || matches(x.post.author.name, q) || matches(nameOf(x.post), q) || matches(x.post.author.handle, q))
   // Of two laps of one's own recording the next one mostly comes from there too (SRV-73).
   const own = local.data ?? [], here = focus?.id.startsWith('open-')
-  const groups = got.data ? [...(here ? own : []), ...got.data.groups.slice(0, 3), ...(here ? [] : own), got.data.groups[3]!, { name: 'Leaderboard', laps: classBoard.data ?? board }] : []
+  const groups = got.data ? [...(here ? own : []), ...got.data.groups.slice(0, 3), ...(here ? [] : own), got.data.groups[3]!, { name: 'Leaderboard', laps: named.data ?? classBoard.data?.laps ?? board }] : []
   const alike = (got.data?.alike ?? []).filter((x) => !q || matches(x.post.author.name, q) || matches(x.post.author.handle, q)).map((x) => ({ slot: fromPost(x.post), why: x.why.join(', ') }))
   const any = groups.some((g) => shown(g).length)
   return (

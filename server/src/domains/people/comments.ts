@@ -12,6 +12,7 @@ import { tell } from '../../live'
 import { say } from '../../news'
 import { reach, seesLap, unblocked, unmuted } from '../../see'
 import { and, list, sql, Sql } from '../../sql'
+import type { Order, CommentPage } from '../../../../web/src/community/types'
 import type { SocialPart } from '../table'
 
 interface Named { handle: string; user: Pick<User, 'id' | 'handle' | 'name'> }
@@ -73,7 +74,6 @@ export async function commentsOf(c: Ctx, lapId: unknown): Promise<Comment[]> {
 
 /** Of so many comments on a lap all are sent, as ever; of more a page of threads at a time (SRV-75), each with its answers: `TOPS`, or fewer where they were answered a lot. */
 const WHOLE = 200, TOPS = 40, ANSWERS = 160
-type Order = 'top' | 'new' | 'lap'
 /** How each order goes on after a row of it. */
 const ORDERS: Record<Order, { by: Sql; after: (at: (string | number)[]) => Sql; of: (r: Row & { worth: number }) => (string | number)[] }> = {
   top: { by: sql`x.worth DESC, x.created_at DESC, x.id DESC`, after: ([w, t, id]) => sql`x.worth <= ${w} AND (x.worth, x.created_at, x.id) < (${w}, ${t}, ${id})`, of: (r) => [r.worth, r.created_at, r.id] },
@@ -86,11 +86,12 @@ const manyOn = async (c: Ctx, lap: string): Promise<number> => (await c.one<{ n:
 /** What this reader does not see of them: whom they blocked, or who blocked them, and the answers to those. */
 const unseenOn = async (c: Ctx, lap: string): Promise<number> => {
   const cut = sql`(SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
-  return !c.who || !(await c.one(sql`SELECT 1 FROM ${cut} LIMIT 1`)) ? 0 : (await c.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM comments x LEFT JOIN comments o ON o.id = x.reply_to WHERE x.lap_id = ${lap} AND x.gone_at IS NULL AND x.hidden_at IS NULL AND (x.reply_to IS NULL OR (o.gone_at IS NULL AND o.hidden_at IS NULL)) AND (x.author_id IN ${cut} OR o.author_id IN ${cut})`))!.n
+  return !c.who || !(await c.one(sql`SELECT 1 FROM ${cut} LIMIT 1`)) ? 0 : (await c.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM comments x LEFT JOIN comments o ON o.id = x.reply_to
+    WHERE x.id IN (SELECT id FROM comments WHERE author_id IN ${cut} AND +lap_id = ${lap} UNION SELECT a.id FROM comments t JOIN comments a ON a.reply_to = t.id WHERE t.author_id IN ${cut} AND +t.lap_id = ${lap})
+    AND x.gone_at IS NULL AND x.hidden_at IS NULL AND (x.reply_to IS NULL OR (o.gone_at IS NULL AND o.hidden_at IS NULL))`))!.n
 }
-export interface Thread { items: Comment[]; total: number; next: string | null }
 /** A lap's comments: all of them, the oldest first, or where there are many a page of threads in an order. `also`: one that has to be there (a link to it, a pin), with its thread. */
-export async function threadOf(c: Ctx, lapId: unknown, order: unknown, cursor: unknown, also?: unknown): Promise<Thread> {
+export async function threadOf(c: Ctx, lapId: unknown, order: unknown, cursor: unknown, also?: unknown): Promise<CommentPage> {
   const l = await lapOf(c, lapId), by = ORDERS[(order ?? 'top') as Order]
   if (typeof (order ?? 'top') !== 'string' || !Object.hasOwn(ORDERS, (order ?? 'top') as string)) throw no('There is no such order.')
   const at = cursorIn(cursor as string, 3), n = await manyOn(c, l.id)
@@ -98,7 +99,7 @@ export async function threadOf(c: Ctx, lapId: unknown, order: unknown, cursor: u
   const ask = also === undefined || also === null || at ? null : text(also)
   const [tops, unseen, one] = await Promise.all([c.all<Row & { worth: number }>(ofLap(c, and(sql`x.lap_id = ${l.id} AND x.reply_to IS NULL`, at && by.after(at)), sql`ORDER BY ${by.by} LIMIT ${TOPS + 1}`)), unseenOn(c, l.id),
     ask === null ? [] : c.all<Row & { worth: number }>(ofLap(c, sql`x.lap_id = ${l.id} AND x.id IN (SELECT COALESCE(reply_to, id) FROM comments WHERE id = ${ask})`, sql``))])
-  const page = tops.slice(0, TOPS), below = await rows(c, sql`x.lap_id = ${l.id} AND x.reply_to IN ${list([...one, ...page].map((r) => r.id))}`), of = new Map<string, number>()
+  const page = tops.slice(0, TOPS), below = await rows(c, sql`+x.lap_id = ${l.id} AND x.reply_to IN ${list([...one, ...page].map((r) => r.id))}`), of = new Map<string, number>()
   for (const r of below) of.set(r.reply_to!, (of.get(r.reply_to!) ?? 0) + 1)
   // Where a few were answered by hundreds the page is of fewer threads, never of a part of one.
   let k = 0
@@ -106,12 +107,12 @@ export async function threadOf(c: Ctx, lapId: unknown, order: unknown, cursor: u
   const on = [...one.filter((r) => !page.slice(0, k).some((p) => p.id === r.id)), ...page.slice(0, k)], ids = new Set(on.map((r) => r.id)), last = page[k - 1]
   return { items: await shown(c, [...on, ...below.filter((r) => ids.has(r.reply_to!))]), total: n - unseen, next: last && tops.length > k ? cursorOf(...by.of(last)) : null }
 }
-/** What the lap itself and a card show of them: all, or where there are many those worth the most, those of a place worth the most, and what its driver said of places. */
-export async function gistOf(c: Ctx, lapId: unknown): Promise<Omit<Thread, 'next'>> {
+/** What the lap itself and a card show of them: all, or where there are many those worth the most, those of a place worth the most, and what its driver and the reader said of places. */
+export async function gistOf(c: Ctx, lapId: unknown): Promise<Omit<CommentPage, 'next'>> {
   const l = await lapOf(c, lapId), n = await manyOn(c, l.id)
   if (n <= WHOLE) { const items = await shown(c, await rows(c, sql`x.lap_id = ${l.id}`)); return { items, total: items.length } }
   const tops = (where: Sql, most: number): Promise<Row[]> => c.all<Row>(ofLap(c, and(sql`x.lap_id = ${l.id} AND x.reply_to IS NULL`, where), sql`ORDER BY ${ORDERS.top.by} LIMIT ${most}`))
-  const [best, placed, own, unseen] = await Promise.all([tops(sql`1`, 20), tops(sql`x.at_m IS NOT NULL`, 60), tops(sql`x.at_m IS NOT NULL AND x.author_id = ${l.author_id}`, 100), unseenOn(c, l.id)])
+  const [best, placed, own, unseen] = await Promise.all([tops(sql`1`, 20), tops(sql`x.at_m IS NOT NULL`, 60), tops(sql`x.at_m IS NOT NULL AND x.author_id IN (${l.author_id}, ${c.who})`, 100), unseenOn(c, l.id)])
   return { items: await shown(c, [...new Map([...best, ...placed, ...own].map((r) => [r.id, r])).values()].sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : 1))), total: n - unseen }
 }
 

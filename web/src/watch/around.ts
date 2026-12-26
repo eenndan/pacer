@@ -1,6 +1,7 @@
 // What Watch knows of a lap once the reader rests on it (WEB-214): its corners, the lap it is held against, who drove it.
 import { levelFor } from '../compare/level'
 import { askCorners } from '../social/askCorners'
+import { boardNear } from '../boards/places'
 import { api } from '../social/api'
 import type { LapPost, Track, UserProfile } from '../social/contracts'
 import type { Compared, Corner } from '../social/learn'
@@ -30,7 +31,7 @@ export async function loadAround(post: LapPost, tell: (a: Around) => void): Prom
 export interface Two { a: LapPost; b: LapPost; against: Against; warp: readonly number[]; corners: readonly Corner[]; compared: Compared; outline: Track['outline'] }
 /** A lap and the one to learn from: the reader's own best where they have one, else the driver just ahead of it, else the one just behind. */
 export async function loadTwo(a: LapPost): Promise<Two | null> {
-  const [board, mine, page] = await Promise.all([api.leaderboard(a.track.id, { vehicleClass: a.vehicleClass }), api.myLaps(a.track.id), api.track(a.track.id)])
+  const [{ rows: board }, mine, page] = await Promise.all([boardNear(a.track.id, { vehicleClass: a.vehicleClass }, { first: 2, timeS: a.lapTimeS }), api.myLaps(a.track.id), api.track(a.track.id)])
   const own = mine.filter((p) => p.vehicleClass === a.vehicleClass && p.id !== a.id).sort((p, q) => p.lapTimeS - q.lapTimeS)[0]
   const others = board.map((e) => e.post).filter((p) => p.author.id !== a.author.id), ahead = others.filter((p) => p.lapTimeS < a.lapTimeS)
   const other = (a.mine ? null : own) ?? ahead[ahead.length - 1] ?? others[0]

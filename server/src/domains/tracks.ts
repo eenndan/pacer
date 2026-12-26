@@ -1,12 +1,12 @@
 // Tracks, records, leaderboards, goals, learning from others, progress. What other domains need of it is in ../tracks.ts, ../goals.ts and ../clocks.ts.
 import { CONDITIONS, SocialError, VEHICLE_CLASSES, type LeaderboardEntry, type LapPost, type LapRef, type SharedTrack, type TrackProgress, type VehicleClass, type Versus } from '../../../web/src/social/contracts'
 import { plainText } from '../../../web/src/social/outside'
-import { plain } from '../../../web/src/social/maths'
+import { matches, plain } from '../../../web/src/social/maths'
 import { NEAR, OFFERED } from '../../../web/src/social/standing'
 import type { BoardNear, BoardPage } from '../../../web/src/boards/rows'
 import { clocksOf } from '../clocks'
 import { cursorIn, cursorOf, lost, mayNot, need, no, type Ctx } from '../ctx'
-import { laps, lapsBy, peopleOf, refs, trackOf } from '../dress'
+import { keptIn, laps, lapsBy, peopleOf, refs, trackOf } from '../dress'
 import { goalsOf, ownLaps } from '../goals'
 import { heldDue, unsure } from '../held'
 import { limit } from '../limit'
@@ -175,7 +175,7 @@ async function boardOf(c: Ctx, trackId: unknown, filters: unknown, most: number)
   const { rows, of } = await placesOf(c, trackId, filters, most)
   return of(await laps(c, rows.map((r) => r.id)))
 }
-interface At { id: string; author_id: string; lap_time_s: number; created_at: number }
+interface At { id: string; author_id: string; lap_time_s: number; created_at: number; level_s: number | null; open_ms: number | null }
 /** The places alone: which lap is whose best, in order. `of`: laps of them as entries. */
 async function placesOf(c: Ctx, trackId: unknown, filters: unknown, most: number): Promise<{ rows: At[]; of: (posts: LapPost[]) => LeaderboardEntry[] }> {
   const f = only(filters ?? {}, 'vehicleClass', 'conditions', 'since', 'clubId'), vehicleClass = classOf(f.vehicleClass), conditions = oneOf(CONDITIONS, f.conditions, 'There are no such conditions.')
@@ -187,14 +187,14 @@ async function placesOf(c: Ctx, trackId: unknown, filters: unknown, most: number
   // From the quickest on, a stretch at a time, until there are so many drivers: of a board where thousands drove the rest is not read.
   const best = new Map<string, At>()
   for (let step = 2 * most, last: At | undefined; best.size < most; step *= 4) {
-    const rows = await c.all<At>(sql`SELECT l.id, l.author_id, l.lap_time_s, l.created_at FROM laps l WHERE ${and(on, last && sql`l.lap_time_s >= ${last.lap_time_s} AND (l.lap_time_s, l.created_at, l.id) > (${last.lap_time_s}, ${last.created_at}, ${last.id})`)} ORDER BY ${BY_TIME} LIMIT ${step}`)
+    const rows = await c.all<At>(sql`SELECT l.id, l.author_id, l.lap_time_s, l.created_at, l.level_s, l.open_ms FROM laps l WHERE ${and(on, last && sql`l.lap_time_s >= ${last.lap_time_s} AND (l.lap_time_s, l.created_at, l.id) > (${last.lap_time_s}, ${last.created_at}, ${last.id})`)} ORDER BY ${BY_TIME} LIMIT ${step}`)
     for (const r of rows) if (best.size < most && !best.has(r.author_id)) best.set(r.author_id, r)
     last = rows.at(-1)
     if (rows.length < step) break
   }
   const rows = [...best.values()], first = rows[0]?.lap_time_s ?? 0, rank = new Map<string, number>()
   rows.forEach((r, i) => rank.set(r.id, r.lap_time_s === rows[i - 1]?.lap_time_s ? rank.get(rows[i - 1]!.id)! : i + 1))
-  const own = c.who && rows.length === most && !best.has(c.who) ? await c.one<At>(sql`SELECT l.id, l.author_id, l.lap_time_s, l.created_at FROM laps l WHERE ${and(on, sql`l.author_id = ${c.who}`)} ORDER BY ${BY_TIME} LIMIT 1`) : null
+  const own = c.who && rows.length === most && !best.has(c.who) ? await c.one<At>(sql`SELECT l.id, l.author_id, l.lap_time_s, l.created_at, l.level_s, l.open_ms FROM laps l WHERE ${and(on, sql`l.author_id = ${c.who}`)} ORDER BY ${BY_TIME} LIMIT 1`) : null
   if (own) { rows.push(own); rank.set(own.id, 1 + (await c.one<{ n: number }>(sql`SELECT COUNT(DISTINCT l.author_id) AS n FROM laps l WHERE ${and(on, sql`l.lap_time_s < ${own.lap_time_s}`)}`))!.n) }
   return { rows, of: (posts) => posts.map((post) => ({ rank: rank.get(post.id)!, gapS: less(post.lapTimeS, first), post })) }
 }
@@ -203,14 +203,20 @@ async function boardPage(c: Ctx, trackId: unknown, filters: unknown, cursor: unk
   const at = Number(cursorIn(cursor as string, 1)?.[0] ?? 0), { rows, of } = await placesOf(c, trackId, filters, BOARD)
   if (!(at >= 0)) throw no('That page is not there.')
   const end = rows.length <= SHORT ? rows.length : at + PLACES, mine = c.who ? rows.findIndex((r) => r.author_id === c.who) : -1, some = rows.slice(at, end), own = !at && mine >= end ? rows.slice(mine - 1, mine + 1) : []
-  const by = await lapsBy(c, [...some, ...own].map((r) => r.id), false, true), entries = (l: readonly At[]) => of(l.flatMap((r) => by.get(r.id) ?? []))
+  // What its line would say of its clock (compare/level.ts) goes with it.
+  const by = await lapsBy(c, [...some, ...own].map((r) => r.id), false, true), entries = (l: readonly At[]) => of(l.flatMap((r) => { const post = by.get(r.id); return post ? { ...post, ...keptIn(r) } : [] }))
   return { items: entries(some), next: end < rows.length ? cursorOf(end) : null, total: rows.length, slowestS: rows.length ? less(rows.at(-1)!.lap_time_s, rows[0]!.lap_time_s) : 0, own: entries(own) }
 }
-/** The places a lap is looked at among, with their lines: all of a short leaderboard, else the first `first` and those around a lap time. */
-async function boardNear(c: Ctx, trackId: unknown, filters: unknown, timeS: unknown, first: unknown): Promise<BoardNear> {
-  if ((timeS !== undefined && timeS !== null && !Number.isFinite(timeS)) || !(Number.isInteger(first) && (first as number) >= 0 && (first as number) <= 40)) throw no('That could not be read.')
-  const { rows, of } = await placesOf(c, trackId, filters, BOARD), at = Number.isFinite(timeS) ? rows.findIndex((r) => r.lap_time_s >= (timeS as number)) : -1, near = Number.isFinite(timeS) ? (at < 0 ? rows.length : at) : -1
-  const some = rows.length <= SHORT ? rows : rows.filter((r, i) => i < (first as number) || (near >= 0 && i >= near - AHEAD && i < near + BEHIND) || r.author_id === c.who)
+/** Some places with their lines: the first `first`, the reader's own, those around a lap time and around a driver's own place; of a short leaderboard that is looked through, all.
+ *  `q`: instead those whose name or handle has it. */
+async function boardNear(c: Ctx, trackId: unknown, filters: unknown, what: unknown): Promise<BoardNear> {
+  const { first, timeS, userId, q } = only(what, 'first', 'timeS', 'userId', 'q')
+  if (!Number.isInteger(first) || (first as number) < 0 || (first as number) > 40 || (timeS !== undefined && !Number.isFinite(timeS)) || (q !== undefined && (typeof q !== 'string' || q.length > 200))) throw no('That could not be read.')
+  const few = timeS === undefined && userId === undefined && q === undefined && (first as number) < FOUND && (first as number) > 0   // no more is read than that
+  const them = userId === undefined ? null : word(userId), { rows, of } = await placesOf(c, trackId, filters, few ? first as number : BOARD), at = timeS === undefined ? -1 : rows.findIndex((r) => r.lap_time_s >= (timeS as number)), near = timeS === undefined ? -1e9 : at < 0 ? rows.length : at
+  const theirs = them === null ? -1 : rows.findIndex((r) => r.author_id === them), by = q === undefined ? null : new Set((await c.all<{ id: string; name: string; handle: string }>(sql`SELECT id, name, handle FROM users WHERE id IN ${list(rows.map((r) => r.author_id))}`)).filter((u) => matches(u.name, q as string) || matches(u.handle, q as string)).map((u) => u.id))
+  const some = by ? rows.filter((r) => by.has(r.author_id)).slice(0, FOUND) : rows.length <= SHORT && (timeS !== undefined || first === FOUND) ? rows
+    : rows.filter((r, i) => i < (first as number) || (i >= near - AHEAD && i < near + BEHIND) || (theirs >= 0 && Math.abs(i - theirs) <= BESIDE) || (!!c.who && r.author_id === c.who))
   return { rows: of(await laps(c, some.map((r) => r.id))), total: rows.length }
 }
 async function versusOf(c: Ctx, pairs: readonly (readonly [string, string])[], bare = false): Promise<Versus[]> {
@@ -234,7 +240,7 @@ export async function sharedOf(c: Ctx, pairs: readonly (readonly [string, string
 
 /** What a page shows a few of, or without their lines (SRV-70): all records with their traces are 7 MB where there are 1,500 tracks, and Home has five of them. */
 /** Of a leaderboard with more places than SHORT so many are a page; beside a lap so many are looked at. */
-const SHORT = 100, PLACES = 60, AHEAD = 20, BEHIND = 11
+const SHORT = 100, PLACES = 60, AHEAD = 20, BEHIND = 11, BESIDE = 4, FOUND = 40
 const PINNED = 4, FRONT = 5, CLOSE = 7, LINES = 60
 export const more = {
   boards: {

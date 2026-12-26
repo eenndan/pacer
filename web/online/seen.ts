@@ -5,7 +5,7 @@ import { shelf, type Row } from './db'
 import { swap } from './swap'
 
 /** Messages are not among them: a device is lent more easily than a password. */
-const KEPT = /^(social\/(feed|post|telemetry|track|tracks|trackPages|trackLaps|records|recordBook|standing|lapClocks|regulars|leaderboard|me|user|userLaps|myLaps|comments|saved|privacy|rivals|goals)|community\/analyses\/(analysis|analyses)|more\/(circle|reader)\/\w+|more\/boards\/(records|tracks|where|art))$/
+const KEPT = /^(social\/(feed|post|telemetry|track|tracks|trackPages|trackLaps|records|recordBook|standing|lapClocks|regulars|leaderboard|me|user|userLaps|myLaps|comments|saved|privacy|rivals|goals)|community\/analyses\/(analysis|analyses)|community\/places\/(threadAt|gistAt)|more\/(circle|reader)\/\w+|more\/boards\/(records|tracks|where|art|board|near))$/
 const MOST = 160, OLD_MS = 7 * 864e5, BIG = 1.5e6
 interface Answer extends Row { at: number; v: unknown; who: string }
 

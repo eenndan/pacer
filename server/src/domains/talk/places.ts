@@ -42,7 +42,7 @@ export const places = {
   },
   commentsAt: async (c, lap: unknown) => commentsOf(c, lap),
   threadAt: async (c, lap: unknown, order?: unknown, cursor?: unknown, also?: unknown) => threadOf(c, lap, order, cursor, also),
-  gist: async (c, lap: unknown) => gistOf(c, lap),
+  gistAt: async (c, lap: unknown) => gistOf(c, lap),
   commentAt: async (c, lap: unknown, words: unknown, at?: At | null, key?: unknown, replyTo?: unknown) => writeComment(c, lap, words, at ?? {}, key, replyTo),
   reactToComment: async (c, id: unknown, what: unknown): Promise<Reacted> => {
     need(c)

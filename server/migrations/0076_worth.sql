@@ -5,6 +5,7 @@ UPDATE comments SET worth = likes WHERE likes <> 0;
 UPDATE comments SET worth = worth + 2 * n FROM (SELECT reply_to AS top, COUNT(*) AS n FROM comments WHERE reply_to IS NOT NULL AND gone_at IS NULL AND hidden_at IS NULL GROUP BY reply_to) x WHERE comments.id = x.top;
 UPDATE comments SET worth = worth + n FROM (SELECT substr(of_id, 9) AS top, COUNT(*) AS n FROM reactions WHERE of_id >= 'comment:' AND of_id < 'comment;' GROUP BY of_id) x WHERE comments.id = x.top;
 CREATE INDEX comments_worth ON comments(lap_id, worth DESC, created_at DESC, id DESC) WHERE reply_to IS NULL;
+CREATE INDEX comments_placed ON comments(lap_id, worth DESC, created_at DESC, id DESC) WHERE reply_to IS NULL AND at_m IS NOT NULL;
 CREATE INDEX comments_along ON comments(lap_id, COALESCE(at_m, 1e12), created_at DESC, id DESC) WHERE reply_to IS NULL;
 CREATE TRIGGER worth_liked AFTER UPDATE OF likes ON comments WHEN new.likes <> old.likes BEGIN UPDATE comments SET worth = worth + new.likes - old.likes WHERE id = new.id; END;
 CREATE TRIGGER worth_answered AFTER INSERT ON comments WHEN new.reply_to IS NOT NULL AND new.gone_at IS NULL AND new.hidden_at IS NULL BEGIN UPDATE comments SET worth = worth + 2 WHERE id = new.reply_to; END;

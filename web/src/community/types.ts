@@ -1,6 +1,6 @@
 // The community's shapes (WEB-204; docs/next/community.md §3-§4), frozen before the features are built so that they can be built at once.
 // Plain JSON, as everything in social/contracts.ts; additive changes only. Times are epoch ms unless the name says seconds.
-import type { Club, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, Teacher, Track, User, VehicleClass, Visibility } from '../social/contracts'
+import type { Club, Comment, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, Teacher, Track, User, VehicleClass, Visibility } from '../social/contracts'
 import type { Drawing } from '../compare/drawing'
 import type { Talk } from '../talk/clock'
 
@@ -194,3 +194,8 @@ export interface DayWord { id: string; author: User; text: string; at: number; m
 
 /** Who may publish comparisons with my laps, and who may write to me (contracts.ts Privacy.compare, .messages). */
 export type Compares = Commenters
+
+/** A lap's comments in an order (SRV-75). */
+export type Order = 'top' | 'new' | 'lap'
+/** `total`: how many there are, of which these are some where `next` says so. */
+export interface CommentPage { items: Comment[]; total: number; next: string | null }

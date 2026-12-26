@@ -9,7 +9,7 @@ import type { LapPost } from './contracts'
 import { failed } from './ui'
 
 /** Whether it is one, and the press that sets it or takes it back. */
-function useGoal(post: LapPost, tell: (line: string | null) => void): [string | undefined, () => void] {
+function useGoal(post: Omit<LapPost, 'trace'>, tell: (line: string | null) => void): [string | undefined, () => void] {
   const [id, set] = useState(post.goal), [busy, wait] = useState(false)
   return [id, async () => {
     if (busy) return
@@ -38,7 +38,7 @@ export function GoalRows({ post }: { post: LapPost }) {
   )
 }
 
-export function GoalButton(props: { post: LapPost; small?: boolean; onError?: (line: string | null) => void }) {
+export function GoalButton(props: { post: Omit<LapPost, 'trace'>; small?: boolean; onError?: (line: string | null) => void }) {
   const { post, small } = props
   const [error, say] = useState<string | null>(null), [id, click] = useGoal(post, props.onError ?? say)
   const what = `Goal: beat ${lapTime(post.lapTimeS)}, ${post.author.name}`

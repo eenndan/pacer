@@ -1,4 +1,5 @@
 // What the long lists of boards are made of, a page at a time (SRV-75): shared by the page (pages.ts) and the server (server/src/pages.ts), so it imports only types.
+import type { Kept } from '../compare/level'
 import type { ClassRecord, LapPost, LeaderboardEntry, Page, Track, TrackPage, TrackRecords, VehicleClass } from '../social/contracts'
 
 /** A record: `post` its lap, `mine` the reader's own best of that class there. */
@@ -15,6 +16,10 @@ export const classToShow = (all: readonly VehicleClass[], picked?: VehicleClass 
   picked ?? (own && all.includes(own) ? own : all.includes('Senior') ? 'Senior' : all[0] ?? null)
 
 /** A leaderboard: `total` drivers are on it, the last of them `slowestS` behind the first. `own`: where the reader's place is not among the items, who is just ahead of it, and it. */
-export interface BoardPage extends Page<LeaderboardEntry> { total: number; slowestS: number; own: LeaderboardEntry[] }
-/** Some of its places, in order, with their lines: of a long one the first and those around a lap. */
+export interface BoardPage extends Page<Placed> { total: number; slowestS: number; own: Placed[] }
+/** A place without its line: `levelS` and `openMs` say of its clock what that would (compare/level.ts). */
+export interface Placed extends Omit<LeaderboardEntry, 'post'> { post: Omit<LapPost, 'trace'> & Kept & Partial<Pick<LapPost, 'trace'>> }
+/** Which places: the first so many, those around a lap time, around a driver's own, the reader's own always; `q`: those of a name instead. A short leaderboard is all there. */
+export interface Near { /** Up to 40. */ first: number; timeS?: number; userId?: string; q?: string }
+/** They are in order, with their lines. `total`: how many there are, where more than the first few was asked for. */
 export interface BoardNear { rows: LeaderboardEntry[]; total: number }
