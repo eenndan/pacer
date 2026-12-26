@@ -95,6 +95,54 @@ const crowd = [fan, shy, cut].map((p) => `INSERT INTO ties SELECT 'follow', '${p
 for (const sql of crowd) await db(sql)
 await counts(', who follows many')
 
+// ---- stories: whose, in which order, how many are new and whether a record is among them, out of the stories themselves; and room for forty, of those they follow before others
+let n = 0
+const tale = async (by: Me, body: object, ago: number, more: { until?: number; hidden?: 1 } = {}): Promise<string> => { const id = `order-${run}-s${++n}`; await db(`INSERT INTO stories (id, by_id, at, until, body, hidden_at) VALUES ('${id}', '${by.id}', ${Date.now() - ago}, ${more.until ?? Date.now() - ago + 864e5}, ${quote(JSON.stringify(body))}, ${more.hidden ?? 'NULL'})`); return id }
+const lap = (l: { id: string }) => ({ attach: { kind: 'lap', postId: l.id } })
+await tale(own, lap(laps.open), 5000)
+await tale(own, lap(laps.friends), 4000)
+await tale(own, lap(laps.closed), 3000)
+await tale(own, lap(laps.hid), 2900)
+await tale(own, { attach: { kind: 'compare', a: laps.open.id, b: laps.far.id } }, 2800)
+await tale(own, { attach: { kind: 'compare', a: laps.open.id, b: laps.closed.id } }, 2700)
+await tale(own, { poll: { ask: 'Which?', a: { kind: 'lap', postId: laps.best.id }, b: { kind: 'lap', postId: laps.friends.id } } }, 2600)
+await tale(own, lap(laps.open), 2500, { hidden: 1 })
+const over = await tale(own, lap(laps.open), 864e5 + 6e4)
+await db(`INSERT INTO highlights (id, by_id, title, stories, at) VALUES ('order-${run}-h', '${own.id}', 'Kept', '["${over}"]', 1)`)
+const best = await tale(fan, lap(laps.best), 2400)
+await tale(fan, lap(laps.fan), 2300)
+await tale(far, lap(laps.far), 2200)
+const set = await own.ask('community/collections/putCollection', { title: `Order ${run}`, visibility: 'followers' })
+await own.ask('community/collections/collect', set.id, laps.open.id)
+await tale(own, { attach: { kind: 'collection', id: set.id } }, 2100)
+await tale(own, { attach: { kind: 'collection', id: 'nowhere' } }, 2000)
+await tale(out, lap(laps.open), 1900)
+const rings = (what: string) => Promise.all(READERS.map(([who, p]) => same(`${who}${what}: the rings are those of the stories`, async () => {
+  const [is, whole, row] = await Promise.all([p.ask('community/stories/rings') as Promise<Ring[]>, p.ask('community/stories/stories') as Promise<StoryRing[]>, p.ask('community/stories/row', own.handle)])
+  return [[is, row.rings.map((r: StoryRing) => [r.author, r.unseen, r.stories.map((s) => [s.id, s.at, s.until, !!s.seen, !!s.mine])])], [whole.map(ringOf), whole.map((r) => [r.author, r.unseen, r.stories.map((s) => [s.id, s.at, s.until, !!s.seen, !!s.mine])])]]
+})))
+await rings('')
+const record = async (p: Me): Promise<unknown> => ((await p.ask('community/stories/rings')) as Ring[]).find((r) => r.author.id === fan.id)
+await same('a record is told of, until it has been seen', async () => { const was = [(await record(nobody) as Ring)?.record, (await record(shy) as Ring)?.record]; await shy.ask('community/stories/seenStory', best); return [[...was, (await record(shy) as Ring)?.record ?? null], [true, true, null]] })
+await same('nothing of a lap that is not theirs, of one hidden, one over, or of who is muted, blocked or shut out', async () => {
+  const of = async (p: Me, by: Me): Promise<number> => ((await p.ask('community/stories/rings')) as Ring[]).find((r) => r.author.id === by.id)?.count ?? 0
+  return [await Promise.all([of(nobody, own), of(fan, own), of(own, own), of(shy, own), of(cut, own), of(far, own), of(fan, out), of(cut, far)]), [2, 5, 8, 0, 0, 0, 0, 1]]
+})
+await fan.ask('community/stories/seenStory', `order-${run}-s1`)
+// So many that not all have room: of whom one follows the last forty, though others were later.
+await db(`INSERT INTO stories (id, by_id, at, until, body) SELECT 'order-${run}-t' || substr(id, ${`order-${run}-m`.length + 1}), id, ${Date.now() - 6e4} + (CAST(substr(id, ${`order-${run}-m`.length + 1}) AS INTEGER) * 7919 % 101) * 100, ${Date.now() + 8e7}, ${quote(JSON.stringify(lap(laps.best)))} FROM users WHERE id LIKE 'order-${run}-m%' AND CAST(substr(id, ${`order-${run}-m`.length + 1}) AS INTEGER) <= 100`)
+await rings(', with a hundred more')
+await same('there is room for forty: one\'s own and those one follows, the last to post first', async () => {
+  const t = await ties(fan), last = new Map<string, number>()
+  for (const [by, when] of await db(`SELECT by_id, at FROM stories WHERE until > ${Date.now()} AND at > ${Date.now() - 864e5} AND hidden_at IS NULL ORDER BY at`)) if (t.follows.has(by) && !t.cut.has(by) && !t.mutes.has(by)) last.set(by, when)
+  const want = [fan.id, ...[...last].sort((a, b) => b[1] - a[1] || letters(a[0], b[0])).slice(0, 39).map((x) => x[0])].filter((id) => !t.shut.has(id))
+  return [((await fan.ask('community/stories/rings')) as Ring[]).map((r) => r.author.id).sort(), want.sort()]
+})
+// Whom one blocked takes nobody's place: they have posted last of all, and forty others are there. Whoever staff has shut out does, as ever: so theirs goes first.
+await db(`DELETE FROM stories WHERE by_id = '${out.id}'`)
+await db(`INSERT INTO ties SELECT 'block', '${far.id}', by_id, 1 FROM (SELECT by_id FROM stories WHERE id LIKE 'order-${run}-t%' ORDER BY at DESC LIMIT 20)`)
+await same('nor does whoever is blocked take a place', async () => [((await far.ask('community/stories/rings')) as Ring[]).length, 40])
+
 await db(`DELETE FROM stories WHERE id LIKE 'order-${run}-%'`)
 await db(`DELETE FROM laps WHERE id LIKE 'order-${run}-%'`)
 await db(`DELETE FROM users WHERE id LIKE 'order-${run}-%'`)
