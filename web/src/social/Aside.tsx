@@ -16,14 +16,15 @@ import { Pitch } from './Pitch'
 import { byFile, invented } from '../friends/names'
 import { signIn } from './Card'
 import { Pic } from './Tile'
-import type { LapPost, User, Versus } from './contracts'
+import type { Gaps } from '../boards/rows'
+import type { LapPost, User } from './contracts'
 import { beside, follow } from './kept'
 import { to } from './routes'
 import { Later, failed, useAsync } from './ui'
 
 const choices = () => import('../friends/Choices')
 interface Target { post: LapPost; why: string }
-interface All { me: User | null; target: Target | null; rivals: Versus[]; people: Suggested[]; records: LapPost[] }
+interface All { me: User | null; target: Target | null; rivals: Gaps[]; people: Suggested[]; records: LapPost[] }
 async function load(): Promise<All> {
   const [me, near, rivals, ppl, records, ex] = await Promise.all([api.me(), api.learnFrom().catch(() => null), api.rivals().catch(() => []), people(4), api.records(), api.explore()])
   let target: Target | null = null

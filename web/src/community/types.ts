@@ -127,7 +127,7 @@ export interface Recap {
 // ---- 8 stories -------------------------------------------------------------------------------------------
 
 export type StoryBody = { kind: 'attach'; attach: Attached; words?: string } | { kind: 'poll'; ask: string; a: Attached; b: Attached; votes?: [number, number] /* once voted */; mine?: 0 | 1 }
-export interface Story { id: string; author: User; at: number; until: number; body: StoryBody; seen?: boolean; views?: number /* own only */; reacted?: Reacted; mine?: boolean; sample?: boolean }
+export interface Story { id: string; author: User; at: number; until: number; body: StoryBody; seen?: boolean; views?: number /* own only */; reacted?: Reacted; mine?: boolean; sample?: boolean; /** Not here yet: only the page itself says so (stories/near.ts). */ wait?: boolean }
 export interface StoryRing { author: User; stories: Story[]; unseen: number }
 export interface Highlight { id: string; title: string; stories: Story[]; mine?: boolean }
 export interface StoryDraft { key?: string; attach?: Attach; words?: string; poll?: { ask: string; a: Attach; b: Attach } }
@@ -148,7 +148,8 @@ export interface Puzzle {
 
 // ---- 10 collections --------------------------------------------------------------------------------------
 
-export interface Collection { id: string; owner: User; title: string; about: string; visibility: Visibility; items: { post: LapPost; note?: string }[]; mine?: boolean; sample?: boolean }
+export interface Collection { id: string; owner: User; title: string; about: string; visibility: Visibility; items: { post: LapPost; note?: string }[]; /** How many, where `items` are its first alone. */ of?: number; mine?: boolean; sample?: boolean }
+export interface ShelfPage { items: Collection[]; next: string | null; total: number }
 export interface CollectionDraft { id?: string; key?: string; title: string; about?: string; visibility: Visibility }
 export const COLLECTION_MAX = 100
 
