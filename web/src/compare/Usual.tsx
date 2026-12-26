@@ -6,11 +6,12 @@ import type { Next } from '../app/debriefNext'
 import { Icon } from '../kit/Icon'
 import { soon } from '../kit/soon'
 import Always from './Always'
+import { askCompare } from './ask'
 import { type Unusual, unusual, unusualSays } from './habit'
 import { nameIn, nameOf } from './names'
-import { type Better, better } from './better'
+import { type Better, STRAYED, better, borne, often } from './better'
 import { type Table, passOf, theirLaps, wholeOn } from './passes'
-import { type Usually, opens, usually, usuallySays } from './mostly'
+import { type LapIn, type Usually, opens, usually, usuallySays } from './mostly'
 import { type Studio, useStudio } from './store'
 import { slotOf } from './storeLaps'
 import { rowsOf } from './walk'
@@ -43,13 +44,29 @@ async function mostly(t: Table, i: number): Promise<Usually | null> {
 
 /** What two level laps of one's own recording leave to do (SRV-74): a lap of it that was quicker than both somewhere, else whoever the debrief would lead to. */
 type Do = { lap: Better } | { rival: NonNullable<Next['rival']> }
-async function toDo(t: Table, i: number, usual: Usually | null): Promise<Do | null> {
+async function toDo(t: Table, i: number, usual: Usually | null, playing: () => boolean, off: AbortSignal, reads: () => void): Promise<Do | null> {
   const two = [0, i], { lose, gain } = rowsOf(t.answer, i)
   if (t.slots.length > 2 || lose.length || gain.length || usual?.rows.some((r) => r.told && r.ms > 0) || !two.every((k) => t.slots[k]!.key.startsWith('open-'))) return null
-  const own = two.flatMap((k) => wholeOn(t, k) ?? []), lap = own.length < 2 ? null : better(t.answer.parts, own, (await theirLaps(t, i, 0)).whole())
+  const own = two.flatMap((k) => wholeOn(t, k) ?? []), all = own.length < 2 ? [] : (await theirLaps(t, i, 0)).whole(), lap = own.length < 2 ? null : better(t.answer.parts, own, all) ?? await strayed(t, i, own, all.filter((x) => x.key.startsWith('open-')), playing, off, reads)
   if (lap) return { lap }
   const rival = await import('./aim').then((m) => m.aimOf(t.slots[i]!, null))
   return rival?.at && !rival.sample ? { rival } : null
+}
+/** SRV-78: the same where GPS wandered. With films on the table, what GPS picks out is asked of the film of that lap too: just as the page will ask, once it is there. */
+async function strayed(t: Table, i: number, own: readonly LapIn[], others: readonly (LapIn & { key: string })[], playing: () => boolean, off: AbortSignal, reads: () => void): Promise<Better | null> {
+  const { parts, corners } = t.answer
+  if (!t.answer.laps[i]!.filmed) return often(parts, own, others, STRAYED.alone)[0] ?? null
+  const me = t.slots[i]!, { filmed } = await import('./filmed')
+  for (const x of often(parts, own, others, STRAYED.first).slice(0, STRAYED.tries)) {
+    const vs = await slotOf(x.key)
+    if (off.aborted || !vs?.tele || !me.tele) return null
+    const q = { laps: [vs.tele, me.tele], ref: 0, outline: t.outline, one: true }
+    await filmed([vs, me], q, 1, playing, off, reads)
+    const a = await askCompare(q), at = (v: typeof corners) => v.find((c) => c.n === x.n)?.apex ?? NaN, ms = borne(a, x.n)
+    // By that lap's own line a corner may have another number.
+    if (ms !== null && Math.abs(at(a.corners) - at(corners)) < 0.03) return { ...x, by: [x.by[0]!, ms], ms }
+  }
+  return null
 }
 /** That lap in the reference's place, both films in that corner. */
 async function show(st: Studio, x: Better): Promise<void> {
@@ -62,7 +79,7 @@ async function show(st: Studio, x: Better): Promise<void> {
 }
 
 export default function Usual({ st }: { st: Studio }) {
-  const answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), slots = useStudio(st, (s) => s.slots), usual = useStudio(st, (s) => (s.by === 'usual' ? s.usual : null)), [got, set] = useState<{ of: unknown; focus: number; odd: Odd[]; most: number } | null>(null), [next, lead] = useState<{ of: unknown; focus: number; x: Do } | null>(null)
+  const answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), slots = useStudio(st, (s) => s.slots), usual = useStudio(st, (s) => (s.by === 'usual' ? s.usual : null)), matching = useStudio(st, (s) => s.matching), [got, set] = useState<{ of: unknown; focus: number; odd: Odd[]; most: number; usual: Usually | null } | null>(null), [next, lead] = useState<{ of: unknown; focus: number; x: Do } | null>(null), [reads, reading] = useState(false)
   const says = (o: Odd) => unusualSays(nameIn(slots, slots[o.slot]!, slots[focus]), o.u, o.there), here = got && got.of === answer && got.focus === focus ? got : null
   useEffect(() => {
     if (!answer || !focus || answer.laps.length !== slots.length || slots.some((x) => !x.tele)) return
@@ -71,14 +88,19 @@ export default function Usual({ st }: { st: Studio }) {
     void (async () => {
       const x = await oddIn(t, [0, focus]), usual = await mostly(t, focus)
       if (!on) return
-      set({ of: answer, focus, ...x })
+      set({ of: answer, focus, ...x, usual })
       // A list somebody has begun with, or chose, or was sent, stays the one it is; so it does once the films play the first of it on arrival.
       st.set({ usual, ranked: { of: answer, focus }, ...(st.chose || st.s.part !== null || st.s.playing || st.s.holds ? {} : { by: opens(usual) }) })
-      const then = await toDo(t, focus, usual)
-      if (on && then) lead({ of: answer, focus, x: then })
     })().catch((e) => { console.warn('[compare]', e); if (on) st.set({ ranked: { of: answer, focus } }) })
     return () => { on = false }
   }, [answer, focus])
+  // Not while the films of these two are being read: what is level by GPS alone may not be by them.
+  useEffect(() => {
+    if (!here || !answer || matching) return
+    const off = new AbortController()
+    void toDo({ slots, answer, outline: st.s.outline }, focus, here.usual, () => st.s.playing, off.signal, () => { if (!off.signal.aborted) reading(true) }).then((x) => { if (x && !off.signal.aborted) lead({ of: answer, focus, x }) }).catch((e) => console.warn('[compare]', e)).then(() => { if (!off.signal.aborted) reading(false) })
+    return () => { off.abort(); reading(false) }
+  }, [here, matching])
   // By their names as they are now: the day a lap was driven may come after it.
   useEffect(() => {
     if (!here) return
@@ -87,12 +109,13 @@ export default function Usual({ st }: { st: Studio }) {
     st.set({ odd: all })
   }, [here, slots])
   // Beside what is usual, a pass of the reference that is not is still news; one of the driver's own is one lap among those counted.
-  const x = next?.of === answer && next.focus === focus ? next.x : null, own = slots[focus]
+  const x = next?.of === answer && next.focus === focus && !matching ? next.x : null, own = slots[focus]
   const first = here?.odd.find((o) => !usual || !o.slot), c = answer?.corners.find((x) => x.part === part)
   return (
     <div class="us">
       {usual ? <p class="cs-say">{usuallySays(usual, nameOf(slots[focus]!.post)).replace(/(\d) s /g, '$1\u00a0s ')}</p> : null}
       {first ? <p><b>C{first.n}</b> {says(first)}.</p> : null}
+      {reads ? <p class="k-meta">Your other laps’ films are being read, for one that was quicker in a corner.</p> : null}
       {/* To the tenth: with that lap on the table the corner is measured anew, and comes out a few hundredths off. */}
       {x && own ? 'lap' in x ? <button type="button" class="k-btn small" onClick={() => void show(st, x.lap)}><Icon name="play" fill size={16} />Lap {x.lap.key.slice(5)} was {(x.lap.by[1]! / 1000).toFixed(1)}{'\u00a0'}s quicker in C{x.lap.n} than {nameIn(slots, own)}</button>
         : <a class="k-btn small" href={x.rival.href}><Icon name="square-split-horizontal" size={18} />{x.rival.name} is {s2(1000 * x.rival.at!.byS)} quicker in C{x.rival.at!.n}</a> : null}

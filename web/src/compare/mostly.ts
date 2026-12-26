@@ -10,7 +10,7 @@ const LIMITS = { corner: [170, 190, 300], slow: [190, 310, 550], way: [200, 270,
 export const USUALLY = { laps: 4, share: 0.75 } as const
 
 /** One clean lap through every part of the table's; null: no GPS there, or it is cut elsewhere. */
-export interface LapIn { timeS: number; unsteady: number; parts: readonly ({ ms: number; level: number } | null)[] }
+export interface LapIn { timeS: number; unsteady: number; parts: readonly ({ ms: number; level: number; /** SRV-78: against laps of the same recording, without the drift of GPS (level.ts lessAt). */ less?: number } | null)[] }
 /** `from`, `to`: parts of the answer, both in it. `ms`: + where they mostly lose; `by`: each lap's; `n` of `of` are off that way by more than GPS can tell of one lap. */
 export interface Row { name: string; from: number; to: number; ms: number; by: number[]; n: number; of: number; /** Under `limit` it is not told; `level`: what one lap of these asks for. */ limit: number; level: number; told: boolean }
 export interface Usually { laps: number; /** Laps there are, where more than were asked. */ there: number; /** The middle lap time. */ timeS: number; /** The lap's order; a corner and its way out are one row where both are off the same way. `parts`: the two of such a row. */ rows: (Row & { parts?: [Row, Row] })[] }

@@ -4,7 +4,7 @@
 // the whole recording shows and its page says (openMs, SRV-34). The larger counts, of both laps.
 import type { LapTrace } from '../social/contracts'
 import { unsteady } from './steady'
-import { LEVEL_S } from './types'
+import { type CompareAnswer, LEVEL_S, levelOf } from './types'
 
 /** Seconds, by how unsteady the lap's clock is (steady.ts), 0 to 3: twice the σ of the difference of two lap times, measured on laps whose truth is
  *  known (partTruth.ts; web/docs/next/compare.md §9.2). The first is docs/ACCURACY.md's, of a real recording that was timed. */
@@ -32,6 +32,15 @@ export const roughOf = (l: Line): number => { const at = LAP_LEVELS.findIndex((s
  *  their own, which is off by metres too: theirs gain by half as much, and keep the limits they had. */
 const DRIFTLESS = 2
 export const roughLess = (l: Line): number => Math.max(clockOf(l), DRIFTLESS)
+/** SRV-78: a corner that begins or ends so near the line that no place between them could be matched has what the line was off by in it: it is no corner between two places. On a made-up track with
+ *  such a first corner its passes were off by 200 ms (1 sigma), four times as much as elsewhere. m */
+const BESIDE_M = 30
+export const besideLine = (from: number, to: number, lengthM: number): boolean => Math.min(from, 1 - to) * lengthM < BESIDE_M
+/** SRV-78: what one lap of a recording asks for in part `k` against others of it laid without the drift; none: not in this part, or not laid so. `l`: the lap as it was read. */
+export function lessAt(a: Pick<CompareAnswer, 'laps' | 'parts' | 'corners'>, i: number, k: number, l: Line & Pick<LapTrace, 'drift'>): number | undefined {
+  const p = a.parts[k]!, c = p.corner === undefined ? undefined : a.corners.find((x) => x.part === k), on = a.laps[i]!
+  return !c || !l.drift || !on.driftless || besideLine(p.from, p.to, on.lap.lengthM) ? undefined : Math.max(on.filmed ? p.level[i]! : 0, levelOf(c.laps[i]!.min, roughLess(l)))
+}
 /** And past the poorest clock there are figures for, how many times as much. */
 export const beyond = (l: Line): number => Math.max(1, (l.openMs ?? 0) / (1000 * LAP_LEVELS.at(-1)!))
 /** What is kept with a lap that is told of without its trace: nothing where it asks for no more than any lap does. */

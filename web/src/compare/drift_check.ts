@@ -10,6 +10,7 @@ import { DRIFT_AT, type LapTelemetry, type Track } from '../social/contracts'
 import { telemetryOfLap } from '../social/fromSession'
 import { atFraction } from '../social/maths'
 import { driftless } from './align'
+import { type Often, noOften, oftenSaid } from './oftenTruth'
 import { lineThrough, quantile, rms } from './partTruth'
 import { TRACKS, circuitOf, driveOf, placeAt, recorded, seedOf, timeAt } from './truth'
 import { compareMany } from './work'
@@ -19,6 +20,7 @@ const bad: string[] = [], ok = (what: string, is: boolean): void => { if (is) he
 const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url))), all = process.argv[2] === 'all'
 const clean = { gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46 } as const, on = (roamM: number, driftS: number) => ({ ...clean, roamM, driftS })
 type On = typeof clean & { roamM?: number }
+const LAPS = 40
 const SKIES: [string, On][] = [['a steady GPS', clean], ['4 m in 30 s', on(4, 30) as unknown as On], ...(all ? [['2 m in 30 s', on(2, 30)], ['4 m in 60 s', on(4, 60)], ['4 m in 15 s', on(4, 15)]] as unknown as [string, On][] : [])]
 const drive1 = (c: ReturnType<typeof circuitOf>, seed: number, laps: number, sky: On) => {
   const drive = driveOf(c, seed, { pace: 1 + 0.01 * (seed % 2), brake: 1, lineM: 1, swingM: 1.5 }, laps)
@@ -103,6 +105,26 @@ for (const [k, legs] of Object.values(TRACKS).entries()) {
     const truth = 1000 * (timeAt(b, y) - timeAt(b, x) - timeAt(a, y) + timeAt(a, x)), told = p.ms[1]! - p.ms[0]!
     ok(`track ${k}, a line ${aside} m aside: the first corner is off by ${(told - truth).toFixed(0)} ms`, p.from * c.length < 25 && Math.abs(told - truth) < 60)
     ok(`track ${k}, a line ${aside} m aside: the road between the two lines is nobody's loss`, [parts[0]!, parts.at(-1)!].every((x) => Math.abs(x.ms[1]! - x.ms[0]!) < Math.max(...x.level)))
+  }
+}
+
+// SRV-78: beside two level laps of such a recording, a lap that was quicker in a corner. The last two skies are as far off in a corner as the one real recording was found to be (half of the
+// pairs within 0.1 s, nine of ten within 0.3 s): 5 m in 5 s, or 8 m in 15 s, with speeds that come late and fall short.
+const poor = { lateS: 0.45, wanderS: 0.1, dip: 0.6 }, HARD: [string, On][] = [...[[4, 30], ...(all ? [[2, 30], [3, 30], [5, 30], [4, 60], [5, 15]] : [])].map(([m, s]): [string, On] => [`${m} m in ${s} s`, on(m!, s!) as unknown as On]), ...[[5, 5], ...(all ? [[4, 8], [8, 15]] : [])].map(([m, s]): [string, On] => [`${m} m in ${s} s, poor speeds`, { ...on(m!, s!), ...poor } as unknown as On])]
+for (const [name, sky] of HARD) {
+  const by: { how: { equal?: boolean; habit?: number }; o: Often }[] = [{ equal: true }, ...(all ? [{}, { habit: 200 }, { habit: 400 }] : []), { habit: 300 }].map((how) => ({ how, o: noOften() }))
+  for (const [k, legs] of Object.values(TRACKS).entries()) for (let j = 0; j < (all ? 6 : 1); j++) {
+    const { drive, session: s, analysis } = drive1(circuitOf(legs), 1000 * k + 31 + j, LAPS, sky)
+    s.steady = analysis.steady()
+    if (wanderLevel(s) > 0) for (const { how, o } of by) oftenSaid(o, s, drive, 1000 * k + j, how)
+  }
+  const pc = (n: number, of: number) => `${((100 * n) / Math.max(1, of)).toFixed(1)}%`
+  for (const { how, o } of by) for (const w of ['alone', 'films'] as const) {
+    const x = o[w]
+    console.log(`drift: ${name}, ${JSON.stringify(how)}, ${w === 'alone' ? 'by GPS alone' : 'with films'}: a lap is named beside ${x.said} of ${o.pairs} level pairs, ${x.wrong} not quicker there, ${x.half} by less than half${how.habit ? `; found beside ${pc(x.found, o.lost)} of the ${o.lost} that lose it` : ''}`)
+    if (how.equal) ok(`${name}, ${w}: ${x.said} of ${o.pairs} pairs of laps driven alike have a lap named`, o.pairs > 100 && x.said < 0.005 * o.pairs)
+    else ok(`${name}, ${w}, ${how.habit ?? 0} ms: ${x.wrong} of ${x.said} laps named were not quicker, ${x.half} by less than half`, x.wrong <= Math.max(1, 0.02 * x.said) && x.half <= Math.max(3, 0.1 * x.said))
+    if (how.habit === 300 && sky === HARD[0]![1]) ok(`${name}, ${w}: 0.3 s is found beside ${x.found} of ${o.lost}`, x.found > 0.25 * o.lost)
   }
 }
 
