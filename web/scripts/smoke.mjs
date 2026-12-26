@@ -9,6 +9,7 @@
 //   npm run smoke -- --browser webkit home,route   in Playwright's WebKit or Firefox. Their Linux builds are not Safari's or a person's Firefox: no walk that
 //                                                  needs a film to play is asked of them on CI
 //   npm run smoke -- --list                          their names and files alone; with --shard 1/2, those of that machine
+//   npm run smoke -- --times 20 friend-returns     each of them so many times: what fails now and then
 //   npm run smoke -- --throttle 6                  Chrome's processor so many times slower: what only CI's machine meets, here
 //
 // A walk that fails says at which step and leaves a picture in $SMOKE_PICTURES, if there is one.
@@ -26,7 +27,7 @@ import { chromium } from 'playwright'
 import { firefox, webkit } from './quiet.mjs'
 import { after, args, dist, engine, show, web } from './smoke-kit.mjs'
 
-const jobs = Number(after('--jobs', 3)), [part, parts] = after('--shard', '1/1').split('/').map(Number), throttle = Number(after('--throttle', 1)), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
+const jobs = Number(after('--jobs', 3)), [part, parts] = after('--shard', '1/1').split('/').map(Number), throttle = Number(after('--throttle', 1)), times = Number(after('--times', 1)), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
 const WALKS = {}, FILE = {}
 for (const f of readdirSync(new URL('walks/', import.meta.url)).filter((f) => f.endsWith('.mjs')).sort()) {
   const its = (await import(`./walks/${f}`)).default
@@ -76,6 +77,13 @@ async function ownProfiles() {
 }
 let bad = 0, asked = 0
 const abroad = new Set()
+
+/** In the page, once its walk has failed: where it is, what still loads, and its first words. */
+const shown = () => {
+  const busy = [...document.querySelectorAll('[aria-busy=true]')].map((e) => e.className || e.tagName), late = [...document.querySelectorAll('link[rel=stylesheet]')].filter((l) => !l.sheet).map((l) => l.href.split('/').pop())
+  const words = (document.querySelector('[role=dialog]') ?? document.querySelector('main') ?? document.body).innerText.replace(/\s+/g, ' ').slice(0, 300)
+  return `${location.hash || '#'} (${document.readyState}${busy.length ? `, still busy: ${busy.slice(0, 4).join(', ')}` : ''}${late.length ? `, style sheets not here: ${late.slice(0, 4).join(', ')}` : ''}): "${words}"`
+}
 
 async function run(name) {
   const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = []
@@ -128,12 +136,17 @@ async function run(name) {
     // The end of a long log too: cut after "retrying click action", it hid that the button was taken away (SRV-86).
     const lines = String(e.message).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim() && !/Call log/.test(l)), line = /(walks\/[\w-]+\.mjs):(\d+)/.exec(e.stack ?? '')
     console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${at && `[${at}] `}${line ? `${line[1]} line ${line[2]}: ` : ''}${[...lines.slice(0, 7), ...(lines.length > 13 ? ['…'] : []), ...lines.slice(Math.max(7, lines.length - 6))].join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
+    // The pictures are not always to be had, and the log is: what each page showed then.
+    for (const p of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank')) {
+      const is = await Promise.race([p.evaluate(shown), new Promise((ok) => setTimeout(ok, 3000))]).catch(() => null)
+      console.log(`        it showed ${is ?? 'nothing it could tell of'}`)
+    }
     if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}.png`) }).catch(() => {})
   } finally { for (const c of all) await c.close() }
 }
 const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void end(130))
-const left = [...NAMES]
+const left = Array.from({ length: times }, () => NAMES).flat()
 await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n) }))
-console.log(`${NAMES.length} walks, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
+console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
 await end(bad ? 1 : 0)
