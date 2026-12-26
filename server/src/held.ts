@@ -39,6 +39,6 @@ export const classes = (c: Ctx, track?: string, cls?: string, boards?: Sql): Sql
   LEFT JOIN laps w ON w.id = CASE WHEN h.lap_id IS NULL AND b.laps > 0 THEN (SELECT e.id FROM laps e WHERE e.track_id = b.track_id AND e.vehicle_class = b.vehicle_class AND ${ranks('e')} AND e.author_id NOT IN ${away(c)} ${FIRST}) END
   WHERE ${and(cls === undefined ? sql`b.vehicle_class <> ''` : sql`b.vehicle_class = ${cls}`, track !== undefined && sql`b.track_id = ${track}`)}`
 /** The boards (track, class) that are not this reader's as they are kept: a lap came or went, or they do not see the holder or the second. */
-export const unsure = (c: Ctx): Sql => sql`SELECT track_id, vehicle_class FROM held WHERE steps IS NULL UNION ALL SELECT track_id, vehicle_class FROM held WHERE author_id IN ${away(c)} UNION ALL SELECT track_id, vehicle_class FROM held WHERE second_by IN ${away(c)}`
+export const unsure = (c: Ctx): Sql => sql`SELECT track_id, vehicle_class FROM held WHERE steps IS NULL UNION ALL SELECT track_id, vehicle_class FROM held WHERE steps IS NOT NULL AND author_id IN ${away(c)} UNION ALL SELECT track_id, vehicle_class FROM held WHERE second_by IN ${away(c)}`
 /** What falls due (cron.ts): boards a write left without working them out itself. */
 export const heldDue = (c: Ctx): Promise<unknown> => c.batch(rework(sql`(track_id, vehicle_class) IN (SELECT track_id, vehicle_class FROM held WHERE steps IS NULL LIMIT 200)`))

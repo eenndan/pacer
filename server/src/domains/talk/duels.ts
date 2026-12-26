@@ -26,7 +26,7 @@ const shown = (c: Ctx): Sql => sql`(d.from_id = ${c.who} OR d.to_id = ${c.who} O
 /** A lap `l` that counts in the duel `d`. */
 const counts = and(sql`l.track_id = d.track_id AND l.vehicle_class = d.vehicle_class AND (d.conditions IS NULL OR l.conditions = d.conditions)`, ranks('l'))
 /** The quickest that counts, of [from, to); of equal ones the first. */
-const best = (who: 'from_id' | 'to_id', to: Sql, from: Sql = sql`0`): Sql => sql`(SELECT json_object('id', l.id, 'at', l.created_at, 's', l.lap_time_s, 'level_s', l.level_s, 'open_ms', l.open_ms) FROM laps l WHERE l.author_id = ${new Sql(`d.${who}`, [])} AND ${counts} AND l.created_at >= ${from} AND l.created_at < ${to} ORDER BY l.lap_time_s, l.created_at LIMIT 1)`
+const best = (who: 'from_id' | 'to_id', to: Sql, from: Sql = sql`0`): Sql => sql`(SELECT json_object('id', l.id, 'at', l.created_at, 's', l.lap_time_s, 'level_s', l.level_s, 'open_ms', l.open_ms) FROM laps l INDEXED BY laps_ranked WHERE l.author_id = ${new Sql(`d.${who}`, [])} AND ${counts} AND l.created_at >= ${from} AND l.created_at < ${to} ORDER BY l.lap_time_s, l.created_at LIMIT 1)`
 
 /** The corners each is quicker through. Counted once for two laps: their telemetry never changes. */
 async function cornersOf(c: Ctx, all: readonly { a: string; b: string; track: string }[]): Promise<Map<string, Duel['corners']>> {
