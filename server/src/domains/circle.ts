@@ -9,6 +9,7 @@ import { BATCH, PERSON_MOST, RECORDS_MOST, RECORD_MOST, isKept, type KeptRecord 
 import { limit } from '../limit'
 import { tell } from '../live'
 import { answered } from '../marked'
+import { regularAt } from '../regular'
 import { ranks, seesLap, unblocked, unmuted } from '../see'
 import { and, list, sql, Sql } from '../sql'
 import { trackRows } from '../tracks'
@@ -103,14 +104,12 @@ async function lapsAt(c: Ctx, q: unknown) {
 async function badges(c: Ctx, handle: unknown) {
   const who = typeof handle === 'string' ? await personAt(c, handle) : null
   if (!who) return { regularAt: [], noted: 0, tried: [] }
-  const from = c.now - 90 * 864e5, day = new Sql('CAST(l.created_at / 86400000 AS INTEGER)', [])
   const [at, noted, tried] = await Promise.all([
-    c.all<{ t: string }>(sql`WITH d AS (SELECT l.track_id AS t, l.author_id AS a, COUNT(DISTINCT ${day}) AS n FROM laps l WHERE l.track_id IN (SELECT track_id FROM laps WHERE author_id = ${who.id} AND created_at > ${from}) AND l.created_at > ${from} AND ${ranks()} GROUP BY t, a)
-      SELECT t FROM d WHERE a = ${who.id} AND n > 1 AND NOT EXISTS (SELECT 1 FROM d e WHERE e.t = d.t AND e.n > d.n)`),
+    regularAt(c, who.id, c.now - 90 * 864e5),
     c.one<{ n: number }>(sql`SELECT COUNT(DISTINCT l.author_id) AS n FROM comments m JOIN laps l ON l.id = m.lap_id WHERE m.author_id = ${who.id} AND m.at_m IS NOT NULL AND m.gone_at IS NULL AND m.hidden_at IS NULL AND l.author_id <> ${who.id} AND ${seesLap(c)}`),
     who.id === c.who ? c.all<{ lap: string; corners: string; at: number }>(sql`SELECT lap_id AS lap, corners, at FROM tried WHERE user_id = ${c.who} ORDER BY at DESC LIMIT 12`) : [],
   ])
-  return { regularAt: at.map((x) => x.t), noted: noted?.n ?? 0, tried: tried.map((t) => ({ lap: t.lap, at: t.at, corners: JSON.parse(t.corners) as unknown })) }
+  return { regularAt: at, noted: noted?.n ?? 0, tried: tried.map((t) => ({ lap: t.lap, at: t.at, corners: JSON.parse(t.corners) as unknown })) }
 }
 
 /** `social/telemetry` of several laps, by id; what is not there or not theirs is left out. 30 KB each, so they go through as the text they are kept as. */

@@ -68,7 +68,7 @@ async function stoodAt(c: Ctx, rows: LapRow[], gone: Set<string>, same: Sql): Pr
 }
 
 /** `toRecordS` of `LapPost`, by the same record. */
-const offRecord = (r: Pick<LapRow, 'record' | 'kept_by' | 'demo' | 'ranks' | 'lap_time_s'>): { toRecordS?: number } => (r.record !== null && !r.kept_by && !r.demo && (r.ranks || r.lap_time_s >= r.record) ? { toRecordS: ms(r.lap_time_s - r.record) } : {})
+export const offRecord = (r: Pick<LapRow, 'record' | 'kept_by' | 'demo' | 'ranks' | 'lap_time_s'>): { toRecordS?: number } => (r.record !== null && !r.kept_by && !r.demo && (r.ranks || r.lap_time_s >= r.record) ? { toRecordS: ms(r.lap_time_s - r.record) } : {})
 /** So many of a driver's laps are looked through for what their page begins with. */
 const FRONT = 5000
 export interface Facts { id: string; createdAt: number; lapTimeS: number; toRecordS?: number; film: boolean; track: { id: string; name: string } }

@@ -32,3 +32,7 @@ CREATE TRIGGER turn_reboard AFTER UPDATE OF id, track_id, author_id, vehicle_cla
 CREATE TRIGGER turn_track AFTER UPDATE OF id, name, country, length_m ON tracks BEGIN INSERT INTO upkeep (k, v, at) VALUES ('tracks', CAST(random() AS TEXT), 0) ON CONFLICT DO UPDATE SET v = excluded.v; END;
 -- Whom one's captions name is looked up each time, and mostly it is nobody.
 CREATE INDEX laps_naming ON laps(author_id) WHERE mentions IS NOT NULL;
+
+-- What a driver's page begins with (src/front.ts): of each track they were at their last lap there, and their films, without going through all their laps.
+CREATE INDEX laps_there ON laps(author_id, track_id, created_at, id, visibility, hidden_at) WHERE gone_at IS NULL AND kept_by IS NULL;
+CREATE INDEX laps_filmed ON laps(author_id, created_at, id) WHERE media_state = 'ready' AND gone_at IS NULL AND kept_by IS NULL;
