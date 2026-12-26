@@ -1,15 +1,18 @@
 // Clubs and challenges (SRV-7), as web/src/social/groups.ts has them: who is in, which laps count, who stands where. All of it is worked out from the laps
 // when it is asked; nothing of a result is kept. That a club nobody is in is gone, the store sees to itself (migration 0007).
+import { lined, rowsBy } from '../../../web/src/boards/lined'
+import { isLevel, placeLevel } from '../../../web/src/compare/level'
 import { LEVEL_S } from '../../../web/src/compare/types'
 import {
   type ActivityItem,
   ABOUT_MAX, CHALLENGE_MAX_MS, CHALLENGE_MIN_MS, CLUB_NAME_MAX, CONDITIONS, ENDING_MS, KEY_RE, SocialError, TITLE_MAX, VEHICLE_CLASSES,
-  type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type ChallengesPage, type ChallengeState, type Club, type ClubDraft, type ClubPage, type ClubsPage, type ClubTop, type Conditions, type Page, type User, type VehicleClass,
+  type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type ChallengesPage, type ChallengeState, type Club, type ClubDraft, type ClubPage, type ClubsPage, type ClubTop, type Conditions, type Page, type User, type VehicleClass, type LeaderboardEntry,
 } from '../../../web/src/social/contracts'
 import { meetOf, weekOf } from '../../../web/src/clubs/rules'
 import { CLUB_NOTE_MAX } from '../../../web/src/community/types'
 import { matches } from '../../../web/src/social/maths'
 import { plainText } from '../../../web/src/social/outside'
+import { between } from '../between'
 import { cursorIn, cursorOf, lost, mayNot, need, newId, no, type Ctx } from '../ctx'
 import { laps, peopleOf, refs } from '../dress'
 import { limit } from '../limit'
@@ -139,7 +142,8 @@ async function listed(c: Ctx, club: string | null, which: 'on' | 'over' | 'all' 
 const ROWS = 200
 async function pageOf(c: Ctx, id: unknown, now = c.now): Promise<ChallengePage> {
   const r = await rowOf(c, id), [[is], rows] = await Promise.all([told(c, [r], now), places(c, [r.id], sql`n <= ${ROWS} OR author_id = ${c.who}`, now)]), posts = new Map((await laps(c, rows.map((p) => p.id))).map((p) => [p.id, p]))
-  return { ...is!, standings: rows.flatMap((p) => { const post = posts.get(p.id); return post ? [{ rank: p.rank, gapS: gap(p), post }] : [] }) }
+  const all = rows.flatMap((p) => { const post = posts.get(p.id); return post ? [{ rank: p.rank, gapS: gap(p), post } as LeaderboardEntry] : [] }), standings = await lined((by) => rowsBy(all, by), between(c)), level = standings.filter((e, i) => i && isLevel(e.gapS, placeLevel(standings[0]!.post, e.post, e.lined?.[0]))).length
+  return { ...is!, ...(level > (is!.level ?? 0) ? { level } : {}), standings }
 }
 
 /** What a clock may be behind another by. */
