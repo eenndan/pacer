@@ -5,6 +5,7 @@ ALTER TABLE users ADD COLUMN own_turn INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE boards ADD COLUMN turn INTEGER NOT NULL DEFAULT 0;
 UPDATE users SET ties_turn = random(), own_turn = random();
 UPDATE boards SET turn = random();
+-- INSERT OR REPLACE passes the triggers of a deletion by: a row of ties, laps, marks or goals is never written so (or not without ON CONFLICT DO UPDATE in its place).
 -- An UPDATE and no more: whoever is being deleted, and with them their ties and laps, has no row any more.
 CREATE TRIGGER turn_tied AFTER INSERT ON ties WHEN new.kind IN ('follow', 'mute') BEGIN UPDATE users SET ties_turn = random() WHERE id IN (new.by_id, new.to_id); END;
 CREATE TRIGGER turn_retied AFTER UPDATE ON ties BEGIN UPDATE users SET ties_turn = random() WHERE id IN (old.by_id, old.to_id, new.by_id, new.to_id); END;
@@ -34,6 +35,9 @@ CREATE TRIGGER turn_track AFTER UPDATE OF id, name, country, length_m ON tracks 
 -- Whom one's captions name is looked up each time, and mostly it is nobody.
 CREATE INDEX laps_naming ON laps(author_id) WHERE mentions IS NOT NULL;
 
--- What a driver's page begins with (src/front.ts): of each track they were at their last lap there, and their films, without going through all their laps.
-CREATE INDEX laps_there ON laps(author_id, track_id, created_at, id, visibility, hidden_at) WHERE gone_at IS NULL AND kept_by IS NULL;
-CREATE INDEX laps_filmed ON laps(author_id, created_at, id) WHERE media_state = 'ready' AND gone_at IS NULL AND kept_by IS NULL;
+-- What a driver's page begins with (src/front.ts), without going through all their laps: of each track they were at their last lap there, the same of their films, and the nearest to the record among
+-- the films and among the laps that do not rank. The last three hold only such laps.
+CREATE INDEX laps_there ON laps(author_id, track_id, visibility, created_at, id, hidden_at) WHERE gone_at IS NULL AND kept_by IS NULL;
+CREATE INDEX laps_filmed_there ON laps(author_id, track_id, visibility, created_at, id, hidden_at) WHERE media_state = 'ready' AND gone_at IS NULL AND kept_by IS NULL;
+CREATE INDEX laps_filmed ON laps(author_id, visibility, demo, track_id, vehicle_class, lap_time_s, created_at, id, hidden_at) WHERE media_state = 'ready' AND gone_at IS NULL AND kept_by IS NULL;
+CREATE INDEX laps_near ON laps(author_id, visibility, demo, track_id, vehicle_class, lap_time_s, created_at, id, hidden_at) WHERE gone_at IS NULL AND kept_by IS NULL AND (visibility <> 'public' OR demo <> 0 OR hidden_at IS NOT NULL);

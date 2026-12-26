@@ -1,5 +1,6 @@
 // The mark of the reader's ties and own laps (SRV-99; src/marked.ts, migrations/0086_marked.sql): with one that is still good the part is not even worked out, so whatever its answer is made of has to
 // make it another. Each such thing is changed here, and what the page then has by its old mark is held against the whole asked for anew.
+import { readFileSync } from 'node:fs'
 import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
 
 const run = Date.now().toString(36).slice(-6), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, K = 'more/circle/known', S = (m) => `social/${m}`
@@ -10,10 +11,12 @@ const given = await sampleDrive(), T = 60
 const paced = (s) => { const l = given.trace, k = s / l.t.at(-1), speed = l.speed.map((v) => v / k); return { ...l, t: l.t.map((t, i) => (i === l.t.length - 1 ? s : Math.round(t * k * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) } }
 const share = (p, s, more = {}) => p.ask(S('share'), { track: { name: `Marked ${run}` }, lapTimeS: s, trace: paced(s), vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
 
-const flat = (v) => JSON.stringify(v)
+const flat = (v) => JSON.stringify(v), fields = new Set()
+/** Every field of an answer by its way there, and what is in it. */
+const shape = (v, at) => { if (Array.isArray(v)) for (const x of v) shape(x, `${at}[]`); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) shape(x, `${at}.${k}`); else if (v !== null) fields.add(`${at}:${typeof v}`) }
 /** What the page has of a part, and by which mark. */
 const has = {}
-const look = async (p) => { const got = (await a.ask(K, { [p]: has[p]?.v ?? '' }))[p]; has[p] = { v: got.v, is: got.is ?? has[p].is, came: got.is !== undefined }; return has[p] }
+const look = async (p) => { const got = (await a.ask(K, { [p]: has[p]?.v ?? '' }))[p]; has[p] = { v: got.v, is: got.is ?? has[p].is, came: got.is !== undefined }; shape(has[p].is, p); return has[p] }
 /** `moves`: whether the answer is another then; where it is not, that is said. */
 async function after(what, p, f, moves = true) {
   const was = flat((await look(p)).is), given = await f(), now = await look(p), whole = (await a.ask(K, { [p]: '' }))[p]
@@ -109,6 +112,9 @@ await after('and does not come', 'own', () => a.ask(S('setMedia'), film.id, { st
 await after('is deleted', 'own', () => a.ask(S('remove'), film.id))
 await after('whoever is named closes their account, and with it goes the record', 'own', () => b.ask('more/account/close', b.h))
 
+await after('all else a lap can have, and its driver', 'own', async () => { await a.ask(S('updateMe'), { handle: a.h, name: 'Marked A', bio: 'Here', vehicleClass: 'Senior', kart: 'A kart' }); await db(`UPDATE laps SET drove_on = '2026-05-01', level_s = 0.2, open_ms = 300, poster_key = 'none', media_state = 'ready', setup = '{"tyres":"New"}', session = '{"bestN":1,"laps":[{"n":1,"timeS":60},{"n":2,"timeS":61}]}' WHERE id = '${L.id}'`) })
+await after('one of the demo', 'own', () => db(`UPDATE laps SET demo = 1 WHERE id = '${L.id}'`))
+
 // ---- nothing that comes later is forgotten
 const NOT = ['likes', 'comments', 'saves', 'tele_key', 'media_at', 'open_at', 'tags'], quiet = []
 for (const [col] of await db("SELECT name FROM pragma_table_info('laps')")) {
@@ -121,4 +127,10 @@ if (quiet.length) console.log(`     ${quiet.join(', ')}: into turn_relap by a mi
 const before = await look('own')
 ok('own: a mark of another person is none', (await d.ask(K, { own: before.v })).own.is !== undefined)
 ok('own: a mark from before the marks: not sent again, and a new one with it', await (async () => { const r = (await a.ask(K, { own: before.v.split('.')[1] })).own; return r.v === before.v && r.is === undefined })())
+
+// ---- the form of the answer, by the number in src/marked.ts: with another form comes another number, or pages keep what they had over a release
+const FORMS = { 1: `own.people[].avatarSeed:number own.people[].bio:string own.people[].byFile:boolean own.people[].handle:string own.people[].homeTrackId:string own.people[].id:string own.people[].kart:string own.people[].name:string own.people[].vehicleClass:string own.posts[].author:string own.posts[].caption:string own.posts[].conditions:string own.posts[].createdAt:number own.posts[].demo:boolean own.posts[].droveOn:string own.posts[].editedAt:number own.posts[].goal:string own.posts[].honour.byS:number own.posts[].honour.kind:string own.posts[].honour.levelS:number own.posts[].honour.stands:boolean own.posts[].id:string own.posts[].lapTimeS:number own.posts[].levelS:number own.posts[].likedByMe:boolean own.posts[].media.line:string own.posts[].media.posterUrl:string own.posts[].media.state:string own.posts[].mentions[].handle:string own.posts[].mentions[].user.handle:string own.posts[].mentions[].user.id:string own.posts[].mentions[].user.name:string own.posts[].openMs:number own.posts[].savedByMe:boolean own.posts[].sectorsS[]:number own.posts[].session.bestN:number own.posts[].session.laps[].n:number own.posts[].session.laps[].timeS:number own.posts[].setup.tyres:string own.posts[].setup.weightFor:string own.posts[].setup.weightKg:number own.posts[].source:string own.posts[].toRecordS:number own.posts[].track:string own.posts[].vehicleClass:string own.posts[].visibility:string own.tracks[].country:string own.tracks[].id:string own.tracks[].lengthM:number own.tracks[].name:string ties.followers[]:string ties.follows[]:string` }
+const form = /const FORM = (\d+)/.exec(readFileSync(new URL('../../src/marked.ts', import.meta.url), 'utf8'))[1], known = (FORMS[form] ?? '').split(' '), is = [...fields].sort(), other = [...is.filter((f) => !known.includes(f)).map((f) => `+${f}`), ...known.filter((f) => !fields.has(f)).map((f) => `-${f}`)]
+ok(`the fields of ties and own laps are those of form ${form}`, !other.length)
+if (other.length) console.log(`     ${other.join(' ')}\n     Raise FORM in src/marked.ts by one, and write the fields here under that number: \n     ${is.join(' ')}`)
 done()

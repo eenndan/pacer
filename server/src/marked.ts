@@ -8,8 +8,10 @@ import { unblocked } from './see'
 import { list, sql, Sql } from './sql'
 import { seesTrack } from './tracks'
 
-/** After a release the same rows may make another answer, and somebody's page stays open over it: no key outlives the day. */
-const DAY = 864e5
+/** Raised by hand, by one, with every release in which the same rows make another answer: a field more or less in a tie, a person, a track or a lap as a list has it (dress.ts `lapsBy`, `userOf`; `found`
+ *  and PARTS of domains/circle.ts), or one worked out otherwise. Else a page that was here before keeps what it has. scripts/try/marked.mjs knows the fields of each form, and fails where they are others;
+ *  a figure that is worked out otherwise it cannot see. Whatever is forgotten all the same, no key outlives the day. */
+const FORM = 1, DAY = 864e5
 const digest = async (v: unknown, bytes: number): Promise<string> => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(v)))).subarray(0, bytes)].map((b) => b.toString(16).padStart(2, '0')).join('')
 
 /** Whom they follow and who follows them: the ties, and those of them whom the reader does not see. That somebody else blocked them is told to nobody, so neither by a key that is another. */
@@ -19,7 +21,9 @@ async function tiesKey(c: Ctx): Promise<unknown> {
 }
 
 /** Their own laps: the laps, their likes and goals by a figure; who they are; what their tracks are called and whether they see their home track; whom their captions name; and of each class at
- *  each track where they have a lap the history of its record, by which a lap has its honour and how far off it is. */
+ *  each track where they have a lap the history of its record, by which a lap has its honour and how far off it is.
+ *  Finer than the answer in this: where the reader does not see somebody who held such a record, or somebody who did blocks them, the key is another with every lap there and with every driver there who
+ *  blocks them, though no lap of theirs may say anything else for it. The boards of that track tell them as much, and the history as they find it is 1,500 to 5,000 rows for each time it is asked. */
 async function ownKey(c: Ctx): Promise<unknown> {
   const home = c.me!.user.homeTrackId
   const [gone, turns, sees, named, boards] = await Promise.all([goneFor(c),
@@ -38,11 +42,16 @@ async function ownKey(c: Ctx): Promise<unknown> {
 }
 const KEYS: Partial<Record<string, (c: Ctx) => Promise<unknown>>> = { ties: tiesKey, own: ownKey }
 
-/** `was`: the mark of what the page has, '' for nothing. */
-export async function answered<T>(c: Ctx, part: string, was: string, work: () => Promise<T>): Promise<{ v: string; is?: T }> {
-  // Before the part is worked out: what is written meanwhile makes the key too old, never the answer.
-  const of = c.me && KEYS[part], key = of ? `${await digest([Math.floor(c.now / DAY), part, c.who, await of(c)], 8)}.` : ''
-  if (key && was.startsWith(key)) return { v: was }
-  const is = await work(), mark = await digest(is, 9)
-  return mark === was.slice(was.indexOf('.') + 1) ? { v: key + mark } : { v: key + mark, is }
+/** Of each part of `had` (by name, the mark of what the page has, '' for nothing) its mark, and the part where that is another. No key is given out that may be of another moment than its answer: all are read before
+ *  anything of any part is, for the parts share what they read (circled.ts `tiedTo`), and once more after it. Where that is another by then the mark goes without, and the part is worked out again next time. */
+export async function answered<K extends string>(c: Ctx, had: Partial<Record<K, string>>, parts: Record<K, (c: Ctx) => Promise<unknown>>): Promise<[K, { v: string; is?: unknown }][]> {
+  const asked = Object.entries(had) as [K, string][], keyOf = async (part: K): Promise<string> => { const of = c.me && KEYS[part]; return of ? `${await digest([FORM, Math.floor(c.now / DAY), part, c.who, await of(c)], 8)}.` : '' }
+  const keys = await Promise.all(asked.map(([k]) => keyOf(k)))
+  const all = await Promise.all(asked.map(async ([k, was], i) => (keys[i] && was.startsWith(keys[i]) ? null : [was, await parts[k](c)] as const)))
+  return Promise.all(asked.map(async ([k, had], i) => {
+    const got = all[i]
+    if (!got) return [k, { v: had }] as [K, { v: string }]
+    const [was, is] = got, mark = await digest(is, 9), v = (keys[i] && (await keyOf(k)) === keys[i] ? keys[i] : '') + mark
+    return [k, mark === was.slice(was.indexOf('.') + 1) ? { v } : { v, is }] as [K, { v: string; is?: unknown }]
+  }))
 }
