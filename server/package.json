@@ -11,6 +11,7 @@
     "texts": "node scripts/texts.mjs",
     "recover": "node scripts/recover.mjs",
     "films": "node scripts/films.mjs",
+    "cuts": "node scripts/cuts.mjs",
     "sweep": "node scripts/sweep.mjs"
   },
   "devDependencies": {

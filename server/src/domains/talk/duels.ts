@@ -142,9 +142,10 @@ export const duels = {
     const yes = on(accept), d = await row(c, id)
     if (d.to_id !== c.who) throw mayNot('Only whoever was asked can answer.')
     if (d.yes === null) {
-      const n = await c.run(sql`UPDATE duels SET yes = ${yes}, answered_at = ${c.now}, ends_at = CASE WHEN ${yes} THEN ${c.now} + days * ${DAY} ELSE ends_at END WHERE id = ${d.id} AND to_id = ${c.who} AND yes IS NULL AND ends_at > ${c.now} AND (${!yes} OR ${room(c)})`)
+      // With the news of it, or neither: asked again it is answered already, and whoever asked for the duel would never hear.
+      const [n] = await c.batch([sql`UPDATE duels SET yes = ${yes}, answered_at = ${c.now}, ends_at = CASE WHEN ${yes} THEN ${c.now} + days * ${DAY} ELSE ends_at END WHERE id = ${d.id} AND to_id = ${c.who} AND yes IS NULL AND ends_at > ${c.now} AND (${!yes} OR ${room(c)})`,
+        ...(yes ? [say(c, { to: d.from_id, kind: 'duel', key: `duel-on:${d.id}`, data: { duel: d.id, text: 'accepted' }, on: sql`EXISTS (SELECT 1 FROM duels WHERE id = ${d.id} AND yes = 1)` })] : [])])
       if (n) {
-        if (yes) await c.run(say(c, { to: d.from_id, kind: 'duel', key: `duel-on:${d.id}`, data: { duel: d.id, text: 'accepted' } }))
         tell(c, [d.from_id, d.to_id], { names: ['duels', 'activity'] })
       } else { const is = await row(c, d.id); if (is.yes === null) throw no(is.ends_at <= c.now ? 'Nobody answered in time. Ask again.' : FULL) }
     }
@@ -174,12 +175,14 @@ export const duels = {
     const d = await row(c, id), rows = await c.all<{ id: string; by_id: string; text: string; at: number }>(sql`SELECT id, by_id, text, at FROM duel_words w WHERE duel_id = ${d.id} AND ${unmuted(c, sql`w.by_id`)} ORDER BY at DESC, id LIMIT 300`), people = await peopleOf(c, [d.from_id, d.to_id])
     return rows.reverse().flatMap((w) => { const author = people.get(w.by_id); return author ? [{ id: w.id, duelId: d.id, author, text: w.text, at: w.at, ...(w.by_id === c.who ? { mine: true } : {}) }] : [] })
   },
-  sayInDuel: async (c, id: unknown, said: unknown): Promise<void> => {
+  /** `key`: the same words asked again are said once. */
+  sayInDuel: async (c, id: unknown, said: unknown, key?: unknown): Promise<void> => {
     need(c)
-    const d = await row(c, id), line = text(said, 500, 'Write something first.')
+    const d = await row(c, id), line = text(said, 500, 'Write something first.'), its = keyIn(key), word = newId('dw', c, its)
     if (d.from_id !== c.who && d.to_id !== c.who) throw mayNot('Only the two of them talk here.')
+    if (its && await c.one(sql`SELECT 1 FROM duel_words WHERE id = ${word}`)) return
     await limit(c, 'message', 60, 6e4)
-    await c.run(sql`INSERT INTO duel_words (id, duel_id, by_id, text, at) SELECT ${newId('dw')}, d.id, ${c.who}, ${line}, ${c.now} FROM duels d WHERE d.id = ${d.id} AND ${shown(c)}`)
+    await c.run(sql`INSERT INTO duel_words (id, duel_id, by_id, text, at) SELECT ${word}, d.id, ${c.who}, ${line}, ${c.now} FROM duels d WHERE d.id = ${d.id} AND ${shown(c)} ON CONFLICT (id) DO NOTHING`)
     tell(c, [d.from_id, d.to_id], { names: ['duel-talk'] })
   },
 } satisfies Table
