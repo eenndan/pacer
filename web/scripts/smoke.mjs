@@ -1773,7 +1773,7 @@ const WALKS = {
   },
   // SRV-73: two laps of one's own from the analysis page: one press, and it is Compare as with anybody else: the picker gone, the answer, both films moving on
   // the part that costs the most; another lap is one press away, and Back is the recording.
-  ...Object.fromEntries([['own-laps', {}], ['own-laps-phone', PHONE]].map(([name, as]) => [name, { as, walk: async ({ page, go, on, step }) => {
+  ...Object.fromEntries([['own-laps'], ['own-laps-phone', PHONE]].map(([name, as]) => [name, { as, walk: async ({ page, go, on, step }) => {
     await demo({ go, on })
     const picker = on('dialog', 'Compare laps')
     await page.getByRole('main').getByRole('button', { name: 'Compare', exact: true }).first().click()
@@ -1796,6 +1796,28 @@ const WALKS = {
     await on('group', 'Session summary').waitFor()
     await page.keyboard.press('c')
     await page.waitForURL(/#\/compare\/open-4\/open-\d/)
+    if (as) {
+      step('on its side: what plays is named clear of the small picture, and under no control')
+      await page.setViewportSize({ width: 844, height: 390 })
+      const lies = () => page.evaluate(() => { const l = document.querySelector('.cs-most')?.getBoundingClientRect(), s = document.querySelector('.cmp-stage'), v = s?.querySelector(s.dataset.big === '1' ? '.a' : '.b')?.getBoundingClientRect(), b = document.querySelector('.cs-most button')?.getBoundingClientRect(); return l && v && document.querySelector('.cmp[data-full]') ? { over: l.right > v.left && l.left < v.right && l.bottom > v.top && l.top < v.bottom, top: !!document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('.cs-most') } : null })
+      await page.locator('.cmp[data-full] .cs-most').waitFor()
+      for (const tap of [false, true]) {
+        if (tap) await page.touchscreen.tap(420, 150)
+        await page.waitForTimeout(600)
+        const at = await lies()
+        expect(at && !at.over && at.top, `${tap ? 'with' : 'without'} the controls: ${JSON.stringify(at)}`)
+      }
+      return said.replace(/\s+/g, ' ')
+    }
+    step('one pass beside the best, on the page itself')
+    await page.goBack()
+    await on('tab', 'Coaching').click()
+    await page.locator('button[aria-label^="Compare at C"][aria-disabled=false]').first().click()
+    await page.locator('.cmp-seam').waitFor()
+    await page.waitForTimeout(1500)
+    expect(await page.locator('.cmp-seam').count(), 'the pair closed by itself')
+    await page.keyboard.press('c')
+    await page.locator('.cmp-seam').waitFor({ state: 'detached' })
     return said.replace(/\s+/g, ' ')
   } }])),
   // SRV-41: a film from a camera without GPS beside it: by the clocks, by hand, kept, and only for the laps it has.
@@ -1964,13 +1986,7 @@ const WALKS = {
     await on('tab', 'Coaching').click()
     await on('button', /^Add C\d+ to your focus corners/).first().click()
     await on('button', /it is a focus corner|is a focus corner/).first().waitFor()
-    step('the pair outlasts the notice of the saved line')
-    await page.locator('button[aria-label^="Compare at C"][aria-disabled=false]').first().click()
-    await page.locator('.cmp-seam').waitFor()
-    await page.waitForTimeout(6500)
-    expect(await page.locator('.cmp-seam').count(), 'the pair closed by itself')
     step('another lap in its place: each once, though the library has the best of them too')
-    await page.keyboard.press('c')
     await page.keyboard.press('c')
     await page.waitForURL(/#\/compare\/open-\d\/open-\d/)
     await on('group', 'The laps compared').getByRole('button', { name: /Lap \d/ }).first().click()
@@ -1979,6 +1995,7 @@ const WALKS = {
     const times = await rows.locator('.k-time').allInnerTexts()
     expect(times.length > 1 && new Set(times).size === times.length, `a lap is listed twice: ${times}`)
     await page.keyboard.press('Escape')
+    await page.locator('dialog.k-sheet').waitFor({ state: 'detached' })   // it is modal to its last frame: what is typed until then goes nowhere
     step('the card')
     await page.evaluate(() => { location.hash = '#/card' })
     await page.getByText(/^Your usual \d+\.\d\d s, best \d+\.\d\d s$/).waitFor()
