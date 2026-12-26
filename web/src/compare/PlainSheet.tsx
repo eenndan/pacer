@@ -14,6 +14,7 @@ import type { LapTelemetry, Track } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { plainText } from '../social/outside'
 import { useMedia } from '../social/ui'
+import { SAFARI } from '../video/pictured'
 import { useFilm } from '../video/reels'
 import { SeamFilm, tells, type Film } from '../video/seam'
 import { askCompare } from './ask'
@@ -163,7 +164,10 @@ function Plain(props: { slot: Slot; tele: LapTelemetry; outline: Track['outline'
     const tell = () => { if (live && !v.seeking && !creep.current && want.current === null) setT(v.currentTime + off.current) }
     const next: VideoFrameRequestCallback = (_, m) => {
       if (!live) return
-      shown.current = last.current = m.mediaTime + off.current
+      last.current = m.mediaTime + off.current
+      // Sent on before its picture was on, Safari still tells of that one (SRV-68): the next step went on from there, a second back or at the end.
+      if (v.seeking && (SAFARI || Math.abs(m.mediaTime - v.currentTime) > 0.25)) return void v.requestVideoFrameCallback(next)
+      shown.current = last.current
       const k = aim.current
       if (!v.paused) tell()
       else if (known && k !== null && want.current === null && !creep.current && frameOf(known, shown.current + 0.001) > k) { aim.current = null; creepTo(k) }
@@ -191,6 +195,8 @@ function Plain(props: { slot: Slot; tele: LapTelemetry; outline: Track['outline'
   // ---- both, in step ----
   // The file my first mark is in and the one after it are played; a lap over three files is not.
   const ends = sorted(marks), start = ends.length ? partAt(ends[0]!.t) : 0, far = ends.length > 1 && partAt(ends[ends.length - 1]!.t) > start + 1
+  /** Play was pressed before the file the lap begins in was there. */
+  const early = useRef(false)
   const pair = useMemo(() => paired(tele.t, film?.t ?? tele.t, marks), [marks, film])
   const paint = (f: number) => {
     if (bar.current) bar.current.value = String(f)
@@ -213,11 +219,13 @@ function Plain(props: { slot: Slot; tele: LapTelemetry; outline: Track['outline'
     e.sound = loud ? 'b' : 'off'
     e.keep([pair.from, pair.to])
     e.seek(pair.from)
+    if (early.current) e.toggle()
+    early.current = false
     return () => { if (e.playing) e.toggle(); e.close(); engine.current = null; setPlaying(false); v.playbackRate = 1 }
   }, [mode, pair, length, !!known, base, ready])
   useEffect(() => { if (engine.current) engine.current.rate = rate }, [rate])
-  const play = () => { if (mode === 'play') engine.current?.toggle(); else { const v = vb.current!; if (v.paused) void v.play().catch(() => {}); else v.pause() } }
-  const show = (m: 'mark' | 'play') => { vb.current?.pause(); setNo(null); setMode(m) }
+  const play = () => { if (mode === 'play') { if (engine.current) engine.current.toggle(); else early.current = !early.current } else { const v = vb.current!; if (v.paused) void v.play().catch(() => {}); else v.pause() } }
+  const show = (m: 'mark' | 'play') => { early.current = false; vb.current?.pause(); setNo(null); setMode(m) }
 
   const keys = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey || !length) return
