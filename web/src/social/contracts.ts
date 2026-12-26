@@ -102,7 +102,8 @@ export interface HiddenGroups { clubs: Pick<Club, 'id' | 'name'>[]; challenges: 
 
 export const REPORT_REASONS = ['Not a real lap', 'Spam', 'Rude or hateful', 'Shows someone who did not agree to it', 'Something else'] as const
 export type ReportReason = (typeof REPORT_REASONS)[number]
-export type ReportKind = 'driver' | 'lap' | 'comment' | 'club' | 'challenge'
+/** The last three on a server alone (SRV-98): 'notice' is one in words, from somebody who may have no account (web/online/notice.tsx). */
+export type ReportKind = 'driver' | 'lap' | 'comment' | 'club' | 'challenge' | 'message' | 'story' | 'analysis' | 'notice'
 /** What the reader reported, as it was then: it outlives what it is about. */
 export interface Report {
   id: string

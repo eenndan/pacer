@@ -42,6 +42,12 @@ async function dressed(c: Ctx, rows: readonly Row[], bare = false): Promise<Stor
     return [{ id: r.id, author, at: r.at, until: r.until, body, ...(own || saw.has(r.id) ? { seen: true } : {}), ...(own ? { mine: true, views: r.views } : {}), ...(does ? { reacted: does } : {}) }]
   })
 }
+/** For people/reports.ts: whose it is and what it says, for whoever sees it. */
+export async function storyAt(c: Ctx, id: string): Promise<{ id: string; by: string; text: string }> {
+  const r = await c.one<Row>(sql`SELECT * FROM stories s WHERE id = ${id} AND ${seen(c)}`), b = r && JSON.parse(r.body) as Body
+  if (!b) throw lost('That story')
+  return { id, by: r!.by_id, text: b.words ?? b.poll?.ask ?? '' }
+}
 /** Its two laps, for study/laid.ts: whoever sees the story. */
 export async function pairOf(c: Ctx, id: string): Promise<{ by: string[]; on: string; lap: string } | null> {
   const r = await c.one<Row>(sql`SELECT * FROM stories s WHERE id = ${id} AND ${seen(c)}`), a = r && (JSON.parse(r.body) as Body).attach

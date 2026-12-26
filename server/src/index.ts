@@ -39,7 +39,7 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   if (c.req.method !== 'POST' || !c.req.headers.get('content-type')?.startsWith('application/json') || more1 !== undefined) throw new SocialError('invalid', 'That could not be read.')
   const f = kind === 'social' && b === undefined ? own(social, a) : kind === 'community' ? own(own(community, a) ?? {}, b) : kind === 'more' ? own(own(more, a) ?? {}, b) : undefined
   if (typeof f !== 'function') throw new SocialError('not-found', 'There is no such question.')
-  await admit(c, kind === 'more' && a === 'account')
+  await admit(c, kind === 'more' && (a === 'account' || a === 'notices'))
   const args = await argsOf(c, c.req)
   await dear(c, url.pathname.slice(5), args)
   const from = Date.now(), v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(c, ...args), took = Date.now() - from

@@ -47,6 +47,7 @@ async function missing(env: Env): Promise<string[]> {
 export const forStrangers = (env: Env): string[] => [
   !env.TURNSTILE_SITE_KEY && 'Turnstile before a code is sent (TURNSTILE_SITE_KEY, TURNSTILE_SECRET)',
   !(env.RATE && env.RATE_MEDIA) && 'Cloudflare\'s rate limiting (the bindings RATE and RATE_MEDIA)',
+  !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(env.CONTACT_MAIL ?? '') && 'an address people can write to (CONTACT_MAIL)',
 ].filter((x) => x !== false)
 
 /** The one thing a module keeps: that all is there, for good, or that it is not, for a minute (rows can go without a new version, settings cannot). Of no request. */

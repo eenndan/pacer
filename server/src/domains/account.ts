@@ -13,6 +13,7 @@ import { accountOf, emailOf, isOut, knownAt, outOf, sendCode, shutOut, useCode, 
 import { deviceOf } from './account/device'
 import { close, takeOut } from './account/leave'
 import * as passkeys from './account/passkeys'
+import { object } from './people/notices'
 import { accepted, keepAccepted, lacking, noTickets, refused } from './account/texts'
 
 /** Names that would be taken for the app or its people, or mean something in it. */
@@ -102,7 +103,7 @@ export const more = {
     /** Who asks, and what this server is. `local`: a developer may sign in by name. `fresh`: a new account that has no name yet. `proven`: it was shown just now who it is. `others`: so many other browsers are known, signed out ones too. `shut`: who asks is shut out by staff, or `refused` a new version of the texts, and may take everything out or close the account. */
     state: async (c) => {
       const r = c.me && (await c.one<{ email: string | null; fresh: number; keys: number; others: number }>(sql`SELECT email, fresh, (SELECT COUNT(*) FROM passkeys WHERE user_id = users.id) AS keys, (SELECT COUNT(*) FROM known WHERE user_id = users.id AND hash IS NOT ${c.me && await browserOf(c)}) AS others FROM users WHERE id = ${c.who}`))
-      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(c.shut ? { shut: c.shut.me!.user, ...((await c.one(sql`SELECT 1 FROM users WHERE id = ${c.shut.who} AND banned_at IS NULL`)) ? { refused: true } : {}) } : {}), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, others: r.others, proven: await recent(c) } : {}) }
+      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(c.shut ? { shut: c.shut.me!.user, ...((await c.one(sql`SELECT 1 FROM users WHERE id = ${c.shut.who} AND banned_at IS NULL`)) ? { refused: true } : (await c.one(sql`SELECT 1 FROM objections WHERE user_id = ${c.shut.who} AND done_at IS NULL`)) ? { objected: true } : {}) } : {}), ...(c.me?.staff ? { waiting: (await c.one<{ n: number }>(sql`SELECT (SELECT COUNT(*) FROM (SELECT DISTINCT kind, about_id FROM reports WHERE done_at IS NULL)) + (SELECT COUNT(*) FROM objections WHERE done_at IS NULL) AS n`))!.n } : {}), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, others: r.others, proven: await recent(c) } : {}) }
     },
     /** The answer goes along with the code. `what`: 'sign-in', or 'email' for a new address of the account that is signed in. It says nothing about the address. */
     sendCode: async (c, email: unknown, what?: unknown, token?: unknown) => { const w = whatOf(what); if (w === 'email') await proven(c); return sendCode(c, emailOf(email), w, token) },
@@ -160,6 +161,8 @@ export const more = {
     },
     /** All of somebody in one file: not for whoever sits down at an open computer (default applied 2026-12-26). */
     takeOut: async (c) => { const t = them(c); await proven(t); return takeOut(t) },
+    /** Somebody shut out says why that is wrong; `staff/objections` has it. */
+    object: async (c, said: unknown) => object(them(c), said),
     close: async (c, handle: unknown) => { const t = them(c); await proven(t); await close(t, handle); return new WithCookie(null, cookie(c, '', 0)) },
     /** For trying things out: signs in as anybody there is, or as a new one. On this machine alone, by the setting and by the address both. */
     local: async (c, handle: unknown) => {
