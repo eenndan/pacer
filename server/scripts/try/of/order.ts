@@ -55,8 +55,9 @@ await db(`DELETE FROM collections WHERE id LIKE 'order-${run}-%'`)
 const word = `q${run}`, crowded = `w${run}`, extra = [`Ab${word}`, `Zz ${word}`, `${word} Ann`, `${word}`, `Ünter ${word}`, `${word} \u{1F3CE} b`, `${word} \uffee a`, `Same ${word}`, `Same ${word}`, `same  ${word}`, `Mid${word}dle`, `Mid${word}dle x`]
 await db(`INSERT INTO users (id, handle, name, avatar_seed, created_at) VALUES ${extra.map((n, i) => `('order-${run}-${i}', 'o${i % 3}${word}_${i}', ${quote(n)}, 1, 1)`).join()}`)
 await db(`WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 1100) INSERT INTO users (id, handle, name, avatar_seed, created_at) SELECT 'order-${run}-m' || n, 'm${crowded}' || n, CASE n % 3 WHEN 0 THEN 'Yy' ELSE 'Kk' END || (n * 7919 % 1100) || ' ${crowded}', 1, 1 FROM r`)
-await db(`UPDATE users SET banned_at = 1 WHERE id IN ('order-${run}-2', 'order-${run}-m1007')`)
+await db(`UPDATE users SET banned_at = 1 WHERE id IN ('order-${run}-2', 'order-${run}-10', 'order-${run}-m1007')`)
 await own.ask('social/block', `o0${word}_3`, true)
+await own.ask('social/block', `o2${word}_11`, true)
 for (let i = 0; i < 6; i++) await nobody.ask('social/search', word)
 type Named = { id: string; name: string; handle: string }
 const everybody = async (p: Me): Promise<Named[]> => { const t = await ties(p); return (await db('SELECT id, name, handle FROM users')).map(([id, n, handle]) => ({ id, name: n, handle })).filter((u) => !t.shut.has(u.id) && !t.cut.has(u.id)) }
@@ -66,34 +67,51 @@ const finds = async (p: Me, q: string): Promise<string[]> => {
 }
 for (const [who, p] of READERS) for (const q of [word, ` ${word.toUpperCase()} `, `same ${word}`, `unter`, `id${word}`, `${word.slice(1)}d`, `o1${word}`, `${word} \u{1F3CE}`, 'nobody at all', ''])
   await same(`${who}: who is called ${JSON.stringify(q.replaceAll(run, '…'))}`, async () => { const [is, want] = [(await p.ask('more/boards/people', q)) as User[], await finds(p, q)]; return [[is.map((u) => plain(u.name)), new Set(is.map((u) => u.id)).size], [want, want.length]] })
+// How many there are is said of those one may know of alone: the lists leave out the others by themselves, a count does not.
+for (const [who, p] of READERS) for (const q of [word, `id${word}`]) await same(`${who}: how many ${JSON.stringify(q.replaceAll(run, '…'))} finds`, async () => [(await p.ask('more/boards/found', q)).total, (await finds(p, q)).length])
 // Of more than a thousand the first thousand words are looked at, those begin with what was asked for; of those the page has the first by name.
 for (const [who, p] of READERS.slice(0, 3)) await same(`${who}: a hundred of more than a thousand`, async () => {
   const w = crowded, all = (await everybody(p)).filter((u) => plain(u.name).endsWith(` ${w}`)).sort((a, b) => letters(a.id, b.id)).slice(0, 1000)
   return [((await p.ask('more/boards/people', w)) as User[]).map((u) => plain(u.name)), all.map((u) => plain(u.name)).sort(letters).slice(0, 100)]
 })
 await own.ask('social/block', `o0${word}_3`, false)
+await own.ask('social/block', `o2${word}_11`, false)
 
-// ---- a track: laps and drivers with those that do not rank, where it has few laps, where it has many and the reader follows few, and where they follow many (server/src/tracks.ts `countsOf` looks for them in two ways)
+// ---- tracks: laps and drivers with those that do not rank, at one and at a page of them, for who follows few and for who follows people with many laps for their followers (server/src/tracks.ts `countsOf` has two ways)
 const given = await sampleDrive(), share = (p: Me, key: string, more: object = {}, times = 1.2) => p.ask('social/share', { key: `order-${key}-${run}`, track: { name: `Order ${run}` }, lapTimeS: Math.round(given.trace.t.at(-1) * times * 1000) / 1000, trace: { ...given.trace, t: given.trace.t.map((t: number) => t * times) }, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
 const laps = { open: await share(own, 'open'), friends: await share(own, 'friends', { visibility: 'followers', vehicleClass: 'Junior' }), closed: await share(own, 'closed', { visibility: 'private', vehicleClass: 'Car' }), fan: await share(fan, 'fan', { visibility: 'followers' }, 1.1), far: await share(far, 'far', {}, 1.3), hid: await share(own, 'hid', {}, 1.4), best: await share(fan, 'best', {}, 1.05) }
 await db(`UPDATE laps SET hidden_at = 1 WHERE id = '${laps.hid.id}'`)
-const track = laps.open.track.id as string
-const counted = async (p: Me): Promise<unknown> => {
-  const t = await ties(p), all = (await db(`SELECT author_id, visibility, hidden_at, vehicle_class FROM laps WHERE track_id = '${track}' AND gone_at IS NULL AND kept_by IS NULL`)).filter(([by, v, hid]) => by === p.id || (!hid && !t.shut.has(by) && !t.cut.has(by) && (v === 'public' || (v === 'followers' && t.follows.has(by)))))
-  return [all.length, new Set(all.map((l) => l[0])).size, [...new Set(all.map((l) => l[3] as string))].sort()]
+const track = laps.open.track.id as string, also = [0, 1, 2, 3].map((i) => `order-${run}-a${i}`), num = (after: string): string => `CAST(substr(id, ${after.length + 1}) AS INTEGER)`, m = `order-${run}-m`
+for (const id of also) await db(`INSERT INTO tracks (id, name, name_key, length_m, outline, added_at, sample) SELECT '${id}', 'Order ${run} ${id.slice(-1)}', '${id}', length_m, outline, 0, 0 FROM tracks LIMIT 1`)
+const put = async (key: string, from: string, at: string, visibility: string, more = ''): Promise<void> => {
+  await db(`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, sectors) SELECT 'order-${run}-${key}' || row_number() OVER (ORDER BY id), id, '${at}', 900, ${now}, 'Rental', 'Dry', '${visibility}', '[300,300,300]' FROM (${from}) ${more}`)
+  await db(`INSERT INTO lap_data (lap_id, trace) SELECT id, (SELECT trace FROM lap_data LIMIT 1) FROM laps WHERE id LIKE 'order-${run}-${key}%' AND id NOT IN (SELECT lap_id FROM lap_data)`)
 }
-const told = (x: TrackPage | undefined): unknown => x && [x.laps, x.drivers, [...x.classes].sort()]
-async function counts(many: string): Promise<void> {
-  for (const [who, p] of READERS) await same(`${who}${many}: the laps, drivers and classes of a track`, async () => { const want = await counted(p); return [[told((await p.ask('social/track', track)).page ?? await p.ask('social/track', track)), told((await p.ask('social/search', `order ${run}`)).tracks[0])], [want, want]] })
+// One where a private lap is all there is: its driver alone knows of the track. One with laps for followers alone. One out of a file, and one of the demo's.
+await put('p', `SELECT '${own.id}' AS id`, also[0]!, 'private')
+await put('f', `SELECT '${own.id}' AS id UNION ALL SELECT '${fan.id}' UNION ALL SELECT id FROM users WHERE id LIKE '${m}%' AND ${num(m)} <= 60`, also[1]!, 'followers')
+await put('k', `SELECT '${fan.id}' AS id UNION ALL SELECT '${own.id}'`, also[2]!, 'public')
+await db(`UPDATE laps SET kept_by = author_id, said_by = '{"id":"f:x","handle":"x","name":"X","avatarSeed":1}' WHERE track_id = '${also[2]}' AND author_id = '${fan.id}'`)
+await put('d', `SELECT '${own.id}' AS id`, also[3]!, 'public')
+await db(`UPDATE laps SET demo = 1 WHERE track_id = '${also[3]}'`)
+/** Of these tracks what this reader sees: none, and they do not know of it. */
+const counted = async (p: Me, id: string): Promise<unknown> => {
+  const t = await ties(p), all = (await db(`SELECT author_id, visibility, hidden_at, vehicle_class, kept_by, said_by FROM laps WHERE track_id = '${id}' AND gone_at IS NULL`)).filter(([by, v, hid, , kept]) => (kept ? kept === p.id : by === p.id || (!hid && !t.shut.has(by) && !t.cut.has(by) && (v === 'public' || (v === 'followers' && t.follows.has(by))))))
+  return all.length ? [id, all.length, new Set(all.map((l) => (l[5] ? JSON.parse(l[5]).id : l[0]) as string)).size, [...new Set(all.map((l) => l[3] as string))].sort()] : null
+}
+const told = (x: TrackPage | undefined): unknown => x && [x.track.id, x.laps, x.drivers, [...x.classes].sort()]
+const counts = async (many: string): Promise<void> => {
+  for (const [who, p] of READERS) await same(`${who}${many}: the laps, drivers and classes of a track and of a page of them, and how many tracks`, async () => {
+    const want = (await Promise.all([track, ...also].map((id) => counted(p, id)))).filter(Boolean), [one, all, found] = await Promise.all([p.ask('social/track', track), p.ask('social/search', `order ${run}`), p.ask('more/boards/found', `order ${run}`)])
+    return [[told(one.page ?? one), all.tracks.map(told), found.total], [want[0], want, want.length]]
+  })
 }
 await counts('')
-// Ranked laps of the crowd's, so many that it is by whom the reader follows.
-await db(`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, sectors) SELECT 'order-${run}-l' || substr(id, ${`order-${run}-m`.length + 1}), id, '${track}', 900, ${now}, 'Rental', 'Dry', 'public', '[300,300,300]' FROM users WHERE id LIKE 'order-${run}-m%' AND CAST(substr(id, ${`order-${run}-m`.length + 1}) AS INTEGER) <= 150`)
-await db(`INSERT INTO lap_data (lap_id, trace) SELECT id, (SELECT trace FROM lap_data LIMIT 1) FROM laps WHERE id LIKE 'order-${run}-l%'`)
-await counts(', at a full track')
-const crowd = [fan, shy, cut].map((p) => `INSERT INTO ties SELECT 'follow', '${p.id}', id, 1 FROM users WHERE id LIKE 'order-${run}-m%' AND CAST(substr(id, ${`order-${run}-m`.length + 1}) AS INTEGER) <= 60`)
-for (const sql of crowd) await db(sql)
+for (const p of [fan, shy, cut]) await db(`INSERT INTO ties SELECT 'follow', '${p.id}', id, 1 FROM users WHERE id LIKE '${m}%' AND ${num(m)} <= 60`)
 await counts(', who follows many')
+// Hundreds for followers alone, at another track: all of them would be gone through.
+await put('h', `WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 300) SELECT '${m}1' AS id FROM r`, also[1]!, 'followers')
+await counts(', and one of them has hundreds for followers')
 
 // ---- stories: whose, in which order, how many are new and whether a record is among them, out of the stories themselves; and room for forty, of those they follow before others
 let n = 0
@@ -112,6 +130,13 @@ await db(`INSERT INTO highlights (id, by_id, title, stories, at) VALUES ('order-
 const best = await tale(fan, lap(laps.best), 2400)
 await tale(fan, lap(laps.fan), 2300)
 await tale(far, lap(laps.far), 2200)
+// A lap by somebody shut out since, beside one that is there: there is nothing to show.
+await put('o', `SELECT '${out.id}' AS id`, track, 'public')
+await tale(far, { attach: { kind: 'compare', a: laps.far.id, b: `order-${run}-o1` } }, 2150)
+// A record that is only in a collection.
+const shifter = await share(far, 'shifter', { vehicleClass: 'Shifter' }), few = await far.ask('community/collections/putCollection', { title: `Few ${run}`, visibility: 'public' })
+await far.ask('community/collections/collect', few.id, shifter.id)
+await tale(far, { attach: { kind: 'collection', id: few.id } }, 2140)
 const set = await own.ask('community/collections/putCollection', { title: `Order ${run}`, visibility: 'followers' })
 await own.ask('community/collections/collect', set.id, laps.open.id)
 await tale(own, { attach: { kind: 'collection', id: set.id } }, 2100)
@@ -123,10 +148,11 @@ const rings = (what: string) => Promise.all(READERS.map(([who, p]) => same(`${wh
 })))
 await rings('')
 const record = async (p: Me): Promise<unknown> => ((await p.ask('community/stories/rings')) as Ring[]).find((r) => r.author.id === fan.id)
+await same('two stories of the driver with a record in a collection, and it is told', async () => { const r = ((await nobody.ask('community/stories/rings')) as Ring[]).find((x) => x.author.id === far.id); return [[r?.count, r?.record], [2, true]] })
 await same('a record is told of, until it has been seen', async () => { const was = [(await record(nobody) as Ring)?.record, (await record(shy) as Ring)?.record]; await shy.ask('community/stories/seenStory', best); return [[...was, (await record(shy) as Ring)?.record ?? null], [true, true, null]] })
 await same('nothing of a lap that is not theirs, of one hidden, one over, or of who is muted, blocked or shut out', async () => {
   const of = async (p: Me, by: Me): Promise<number> => ((await p.ask('community/stories/rings')) as Ring[]).find((r) => r.author.id === by.id)?.count ?? 0
-  return [await Promise.all([of(nobody, own), of(fan, own), of(own, own), of(shy, own), of(cut, own), of(far, own), of(fan, out), of(cut, far)]), [2, 5, 8, 0, 0, 0, 0, 1]]
+  return [await Promise.all([of(nobody, own), of(fan, own), of(own, own), of(shy, own), of(cut, own), of(far, own), of(fan, out), of(cut, far)]), [2, 5, 8, 0, 0, 0, 0, 2]]
 })
 await fan.ask('community/stories/seenStory', `order-${run}-s1`)
 // So many that not all have room: of whom one follows the last forty, though others were later.
@@ -143,9 +169,25 @@ await db(`DELETE FROM stories WHERE by_id = '${out.id}'`)
 await db(`INSERT INTO ties SELECT 'block', '${far.id}', by_id, 1 FROM (SELECT by_id FROM stories WHERE id LIKE 'order-${run}-t%' ORDER BY at DESC LIMIT 20)`)
 await same('nor does whoever is blocked take a place', async () => [((await far.ask('community/stories/rings')) as Ring[]).length, 40])
 
+// ---- Explore: of more than sixty who hold as many records the first by their ids are looked at, whether or not a board of theirs is worked out. (The boards are made up: what is counted is the book.)
+const level = 60, boards = `order-${run}-b`
+await db(`WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < ${level}) INSERT INTO held (track_id, vehicle_class, lap_id, author_id, best_s, at, steps) SELECT '${boards}' || r.n || '-' || u.id, 'Other', 'none', u.id, 1, 0, '[]' FROM r CROSS JOIN (SELECT id FROM users WHERE id LIKE '${m}%' AND ${num(m)} BETWEEN 1 AND 70) u WHERE r.n < ${level} OR u.id <> '${m}1'`)
+await put('q', `SELECT id FROM users WHERE id LIKE '${m}%' AND ${num(m)} BETWEEN 1 AND 70`, track, 'public')
+await db(`INSERT INTO tracks (id, name, name_key, length_m, outline, added_at, sample) SELECT '${boards}', '${boards}', '${boards}', length_m, outline, 0, 0 FROM tracks LIMIT 1`)
+await put('e', `SELECT '${m}1' AS id`, boards, 'public')
+await same('the one whose board waits is among the first six', async () => {
+  const waits = (await db(`SELECT steps IS NULL FROM held WHERE track_id = '${boards}'`))[0]?.[0]
+  // Nobody else holds so many: the sixty first by id, and of those by how much they shared, then by handle.
+  const some = (await db(`SELECT id, handle FROM users WHERE id LIKE '${m}%' AND ${num(m)} BETWEEN 1 AND 70 ORDER BY id LIMIT 60`)).map((r) => [r[0], r[1]] as [string, string]), is = (await nobody.ask('social/explore')).drivers.map((d: { profile: { user: User } }) => d.profile.user.id) as string[]
+  return [[waits, is.includes(`${m}1`), is.every((id) => some.some((x) => x[0] === id))], [1, true, true]]
+})
+await db(`DELETE FROM held WHERE track_id LIKE '${boards}%'`)
+ok('and who holds how many is right once those are gone', !(await db(`SELECT 1 FROM holders WHERE author_id LIKE '${m}%' AND n <> (SELECT COUNT(*) FROM held WHERE author_id = holders.author_id AND steps IS NOT NULL)`)).length)
+
 await db(`DELETE FROM stories WHERE id LIKE 'order-${run}-%'`)
 await db(`DELETE FROM laps WHERE id LIKE 'order-${run}-%'`)
 await db(`DELETE FROM users WHERE id LIKE 'order-${run}-%'`)
+await db(`DELETE FROM tracks WHERE id LIKE 'order-${run}-%'`)
 await db(`UPDATE users SET banned_at = NULL WHERE id = '${out.id}'`)
 await Promise.all(Object.values(people).map((p) => p.ask('more/account/close', p.handle)))
 done()
