@@ -19,7 +19,7 @@ const known = (id, had) => { const u = db.prepare('SELECT id, handle, name, avat
 for (const u of ['a', 'b', 'd', 'e']) run('INSERT INTO users (id, handle, name, created_at) VALUES (?, ?, ?, 1)', u, u, u)
 for (const [t, by] of [['t', 'a'], ['h', 'e']]) run("INSERT INTO tracks (id, name, name_key, length_m, outline, added_by, added_at) VALUES (?, ?, ?, 1000, '[]', ?, 1)", t, t, t, by)
 const lap = (id, u, s, at, { t = 't', v = 'public', m = null } = {}) => { run("INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, sectors, mentions) VALUES (?, ?, ?, ?, ?, 'Senior', 'Dry', ?, '[1]', ?)", id, u, t, s, at, v, m); run("INSERT INTO lap_data (lap_id, trace) VALUES (?, '{}')", id); held() }
-lap('b1', 'b', 58, 1); lap('a1', 'a', 60, 2, { m: '[{"handle":"b","user":{"id":"b"}}]' }); lap('d1', 'd', 59, 3); lap('e1', 'e', 50, 4, { t: 'h', v: 'private' })
+lap('b1', 'b', 60.2, 1); lap('a1', 'a', 60, 2, { m: '[{"handle":"b","user":{"id":"b"}}]' }); lap('d1', 'd', 59, 3); lap('e1', 'e', 50, 4, { t: 'h', v: 'private' })
 run("UPDATE users SET home_track_id = 'h' WHERE id = 'a'")
 run("INSERT INTO ties VALUES ('follow', 'd', 'a', 1)")
 const tie = (k, x, y) => run('INSERT INTO ties VALUES (?, ?, ?, 5)', k, x, y), none = (k, x, y) => run('DELETE FROM ties WHERE kind = ? AND by_id = ? AND to_id = ?', k, x, y)
@@ -28,6 +28,7 @@ const WRITES = {
   'they follow somebody': [() => tie('follow', 'a', 'b'), () => none('follow', 'a', 'b')], 'one who follows them does not any more': [() => none('follow', 'd', 'a'), () => tie('follow', 'd', 'a')],
   'the holder of the record blocks them': [() => tie('block', 'b', 'a'), () => none('block', 'b', 'a')], 'one who follows is shut out': [() => run("UPDATE users SET banned_at = 1 WHERE id = 'd'"), () => run("UPDATE users SET banned_at = NULL WHERE id = 'd'")],
   'whoever is named has another name': [() => run("UPDATE users SET name = 'B2' WHERE id = 'b'"), () => run("UPDATE users SET name = 'b' WHERE id = 'b'")], 'their home track can be seen': [() => run("UPDATE laps SET visibility = 'public' WHERE id = 'e1'"), () => run("UPDATE laps SET visibility = 'private' WHERE id = 'e1'")],
+  'what the lines of two laps say': [() => run("INSERT INTO laps_between VALUES ('a1', 'b1', 400), ('a1', 'd1', 400)"), () => run('DELETE FROM laps_between')],
   'a new record': [() => lap('d2', 'd', 55, 1), () => { run("DELETE FROM laps WHERE id = 'd2'"); held() }], 'a lap of theirs': [() => lap('a2', 'a', 57, 6), () => { run("DELETE FROM laps WHERE id = 'a2'"); held() }],
 }
 const ASKED = [{ ties: '', people: '', own: '', fresh: '' }, { people: '', ties: '' }, { ties: '' }, { own: '' }]

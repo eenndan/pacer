@@ -20,7 +20,7 @@ async function tiesKey(c: Ctx): Promise<unknown> {
   return Promise.all([c.one(sql`SELECT CAST(ties_turn AS TEXT) AS turn FROM users WHERE id = ${c.who}`), gone.length ? c.all(sql`SELECT g.value AS id FROM json_each(${JSON.stringify(gone)}) g WHERE ${tie(me, them)} OR ${tie(them, me)} ORDER BY 1`) : []])
 }
 
-/** Their own laps: the laps, their likes and goals by a figure; who they are; what their tracks are called and whether they see their home track; whom their captions name; and of each class at
+/** Their own laps: the laps, their likes and goals, and what their lines say beside those they beat, by a figure; who they are; what their tracks are called and whether they see their home track; whom their captions name; and of each class at
  *  each track where they have a lap the history of its record, by which a lap has its honour and how far off it is.
  *  Finer than the answer in this: where the reader does not see somebody who held such a record, or somebody who did blocks them, the key is another with every lap there and with every driver there who
  *  blocks them, though no lap of theirs may say anything else for it. The boards of that track tell them as much, and the history as they find it is 1,500 to 5,000 rows for each time it is asked. */

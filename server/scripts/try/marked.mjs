@@ -93,6 +93,20 @@ await after('the record is another by a file on the disk', 'own', () => db(`UPDA
 await after('a lap of theirs that does not rank', 'own', () => share(a, 56, { visibility: 'private', vehicleClass: 'Rental' }))
 await after('is measured by the first that ranks there', 'own', () => share(d, 55, { vehicleClass: 'Rental' }))
 
+// ---- what the lines of two laps say (SRV-97): a list takes what is there, and whoever opens the lap puts it there
+const mid = (v) => { const m = (Math.min(...v) + Math.max(...v)) / 2; return v.map((x) => x - m) }, bent = (s) => { const l = paced(s), n = l.t.length - 1; return { ...l, x: mid(l.x.map((x, i) => x + 3 * Math.sin((2 * Math.PI * i) / n + 1))), y: mid(l.y.map((y, i) => y + 3 * Math.sin((4 * Math.PI * i) / n + 2))) } }
+await share(d, 70.1, { vehicleClass: 'Shifter', trace: bent(70.1), track: { id: track } })
+const between = await share(b, 70.05, { vehicleClass: 'Shifter', trace: bent(70.05), track: { id: track } }), beat = await share(a, 70, { vehicleClass: 'Shifter', track: { id: track } })
+const levelS = async () => (await look('own')).is.posts.find((p) => p.id === beat.id).honour.levelS
+await after('whom they beat is another, and what the two lines say was never asked', 'own', () => b.ask(S('setVisibility'), between.id, 'private'))
+ok('own: it is not said to be level', (await levelS()) === undefined)
+const nobody = await as()
+await after('somebody opens that lap, and it is', 'own', () => nobody.ask(S('post'), beat.id))
+ok('own: it is said to be level', (await levelS()) > 0.1)
+await after('the lines of the two are to be read anew', 'own', () => db(`DELETE FROM laps_between WHERE '${beat.id}' IN (a_id, b_id)`))
+await after('and are, both at once', 'own', () => db(`INSERT INTO laps_between (a_id, b_id, ms) SELECT MIN(id, '${beat.id}'), MAX(id, '${beat.id}'), 400 FROM laps WHERE track_id = '${track}' AND vehicle_class = 'Shifter' AND id <> '${beat.id}'`))
+await after('one says something else', 'own', () => db(`UPDATE laps_between SET ms = 300 WHERE '${beat.id}' IN (a_id, b_id)`))
+
 // ---- who they are, and the tracks
 await after('another name', 'own', () => a.ask(S('updateMe'), { handle: a.h, name: 'Marked A' }))
 const hers = await share(b, 50, { track: { name: `Hers ${run}` }, visibility: 'private' })
