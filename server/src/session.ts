@@ -6,7 +6,10 @@ import { sql, Sql } from './sql'
 export const DAYS = 90
 /** So long after signing in it counts as shown who one is. */
 export const RECENT = 6e5
-const COOKIE = 'pacer_session'
+/** Over https it has the beginning that a browser takes from this very host alone, for all of it and never in the clear: an address beside it under the same domain cannot lay a
+ *  session of its own into somebody's browser (SRV-91). Plain http there is on a developer's machine only (ready.ts `inTheClear`). */
+const secured = (req: Request): boolean => new URL(req.url).protocol === 'https:'
+const nameFor = (req: Request): string => (secured(req) ? '__Host-pacer_session' : 'pacer_session')
 export const hashOf = async (s: string): Promise<string> => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('')
 /** The same with the host's key: for what is short enough to be tried out by whoever has the database. */
 export async function keyed(c: Ctx, s: string): Promise<string> {
@@ -15,7 +18,7 @@ export async function keyed(c: Ctx, s: string): Promise<string> {
 }
 export const secret = (bytes = 32): string => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes)))).replace(/[+/=]/g, (x) => ({ '+': '-', '/': '_', '=': '' })[x]!)
 
-const inCookie = (req: Request): string | null => new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]{20,100})`).exec(req.headers.get('cookie') ?? '')?.[1] ?? null
+const inCookie = (req: Request): string | null => new RegExp(`(?:^|;\\s*)${nameFor(req)}=([\\w-]{20,100})`).exec(req.headers.get('cookie') ?? '')?.[1] ?? null
 export async function whoAsks(env: Env, req: Request, exec: Pick<ExecutionContext, 'waitUntil'>): Promise<Ctx> {
   const token = inCookie(req), out = new Ctx(env, null, req, exec)
   if (!token) return out
@@ -34,6 +37,6 @@ export async function begin(c: Ctx, userId: string, { at = c.now, narrow = false
   await c.run(sql`INSERT INTO sessions (id, user_id, made_at, used_at, ends_at, device, narrow) VALUES (${await hashOf(token)}, ${userId}, ${at}, ${c.now}, ${c.now + lasts}, ${(c.req.headers.get('user-agent') ?? '').slice(0, 200)}, ${narrow ? 1 : 0})`)
   return cookie(c, token, lasts / 1000)
 }
-export const cookie = (c: Ctx, token: string, maxAge: number): string => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${new URL(c.req.url).protocol === 'https:' ? '; Secure' : ''}`
+export const cookie = (c: Ctx, token: string, maxAge: number): string => `${nameFor(c.req)}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secured(c.req) ? '; Secure' : ''}`
 /** A method that signs in or out answers with this: its value, and the cookie beside it. */
 export class WithCookie { constructor(readonly value: unknown, readonly cookie: string) {} }
