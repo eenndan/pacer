@@ -1,6 +1,8 @@
 // Codes by mail: to sign in (or to prove once more that it is you), and to change the address. Whether an address is known is never told before its code is right.
 import { SocialError } from '../../../../web/src/social/contracts'
 import { need, no, wordIn, type Ctx } from '../../ctx'
+import { checks, passed } from '../../check'
+import type { CheckFirst } from '../../checked'
 import { addressOf, limit, mayJoin, networkOf } from '../../limit'
 import { mailer } from '../../mail'
 import { browserOf, keyed } from '../../session'
@@ -40,12 +42,14 @@ async function wasThere(c: Ctx, email: string, browser: string | null): Promise<
 const SHORT = 20, LONG = 40
 /** The answer is what this code is entered with, besides itself: whoever did not ask for it can neither try it nor use up its tries. It is in no mail. One that begins with `long-` has twelve digits.
  *  Whoever asks has a share of their own (SRV-98), so that a stranger cannot use up what the owner needs: 8 mails a day from one network, and what a browser has that was in the account before is counted apart
- *  from all of them. How many guesses are open to strangers in a day hangs on the codes of six digits, and there are 20 of those, as before. After them a code is too long to be guessed, and not refused. */
-export async function sendCode(c: Ctx, email: string, what: What): Promise<string> {
+ *  from all of them. How many guesses are open to strangers in a day hangs on the codes of six digits, and there are 20 of those, as before. After them a code is too long to be guessed, and not refused.
+ *  Where Turnstile is set up a stranger shows first that a person asks (`token`), and what is not shown takes nothing of anybody's share. */
+export async function sendCode(c: Ctx, email: string, what: What, token?: unknown): Promise<string | CheckFirst> {
   const by = what === 'email' ? need(c).id : null, to = await keyed(c, email), own = what === 'sign-in' ? await wasThere(c, email, await browserOf(c)) : null
   // Only a browser that was given its secret here has a share by it: with one made up for each time there would be no end.
   const asker = await keyed(c, `asks|${own ?? networkOf(c)}|${email}`), enough = 'No more codes go to that address from here today. A passkey still works, or a browser you signed in with before.'
   const alive = sql`(SELECT COUNT(*) FROM codes WHERE email = ${email} AND asker = ${asker} AND purpose <> 'texts' AND ends_at > ${c.now} AND tries < ${TRIES}) < ${ALIVE}`, wait = new SocialError('unavailable', 'Three codes are on their way there. Use the last one, or try again in 10 minutes.')
+  if (!own && checks(c.env) && !(token !== undefined && await passed(c, token))) return { check: true }
   // Before it is counted: what sends no mail takes nothing of the share.
   if (!(await c.one(sql`SELECT 1 WHERE ${alive}`))) throw wait
   if (!own) { await limit(c, 'code-ip', 60, 36e5, addressOf(c)); await limit(c, 'code-ip-day', 300, DAY, addressOf(c)) }
