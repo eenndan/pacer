@@ -70,7 +70,7 @@ async function dressed(c: Ctx, rows: readonly Row[]): Promise<Duel[]> {
   const read = (s: string | null): Best | null => (s ? JSON.parse(s) as Best : null), stand = new Map(laps.map((l) => [l.id, { before: [read(l.a0), read(l.b0)] as const, laps: [read(l.a), read(l.b)] as const }]))
   const won = await cornersOf(c, rows.flatMap((d) => { const s = stand.get(d.id), [a, b] = s?.laps ?? []; return d.format === 'corners' && a && b ? [{ a: a.id, b: b.id, track: d.track_id }] : [] })), settled: Sql[] = [], heard: string[] = []
   // A result is kept for good, so all of the lines are asked.
-  const as = (b: Best | null) => b && { id: b.id, lapTimeS: b.s, ...keptIn(b) }, by = await lined((ask) => { for (const d of rows) { const s = stand.get(d.id); if (s && d.format !== 'corners') levelIn(d.format, [as(s.laps[0]), as(s.laps[1])], [as(s.before[0]), as(s.before[1])], ask) } return ask }, between(c, Infinity))
+  const as = (b: Best | null) => b && { id: b.id, lapTimeS: b.s, ...keptIn(b) }, by = await lined((ask) => { for (const d of rows) { const s = stand.get(d.id); if (s && d.format !== 'corners') levelIn(d.format, [as(s.laps[0]), as(s.laps[1])], [as(s.before[0]), as(s.before[1])], ask) } return ask }, between(c, Infinity), Infinity)
   const out = rows.flatMap((d): Duel[] => {
     const f = people.get(d.from_id), t = people.get(d.to_id), track = tracks.find((x) => x.id === d.track_id)
     if (!f || !t || !track) return []
