@@ -1,6 +1,7 @@
 // SRV-100: what a recording's first page says first. Ten made-up drivers with a known fault each (scripts/faults/) were told the wrong thing too often: one who braked early
 // "get on the throttle sooner", one who was late out of a corner nothing at all, and most of those with nothing to mend were sent to the corner where their best lap had been
 // luckiest. The figures and their order are analysis/coaching.ts's, as the desktop has them; here is which of them is said, and in what words. Held by `npm run check -- lead`.
+import { MIN_LAPS } from '../analysis/coaching'
 import type { Session } from '../contracts'
 import { plainWhy } from './plain'
 import { type Phases, phasesOf } from './PhaseBar'
@@ -10,6 +11,10 @@ import { type Phases, phasesOf } from './PhaseBar'
 export const FLOOR_S = 0.1
 /** An uneven corner: the middle half of its passes lie further apart than this, and than the loss is by so much. */
 const UNEVEN_S = 0.15, UNEVEN = 1.2
+/** Two thirds of a corner nearer than this to each other lose the same: neither says where the time goes. */
+const SAME_S = 0.03
+/** A way out of a corner slower by less than this is not what a straight is lost by: that is braking early at its other end. */
+const EXIT_KMH = 3, KMH = { 'km/h': 1, mph: 1.609344 } as const
 
 export type Row = [n: number, lost: string, doneIt: string, why: string, ranked: 0 | 1]
 export interface Lead {
@@ -26,36 +31,58 @@ export interface First { lead: Lead | null; none: string; fades: string }
 const cap = (t: string): string => (t ? t[0]!.toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.') : '')
 const secs = (lost: string): number => Number(/[\d.]+/.exec(lost)?.[0] ?? 0)
 
-/** A corner's reason in words that send the driver the right way: where its time goes decides what the measured habit means. */
 const rawOf = (row: Row): string => row[3].split('\n')[0]!.split('. It is to your second')[0]!
+/** The middle half of a corner's passes: as measured, or as the coaching says of one it does not rank for it. */
+const spreadOf = (row: Row, of: number | null | undefined): number | null => of ?? (Number(/spread here — the middle half of your laps spans ([\d.]+) s/.exec(row[3])?.[1]) || null)
+const isUneven = (lostS: number, spreadS: number | null): spreadS is number => spreadS !== null && spreadS >= UNEVEN_S && spreadS >= UNEVEN * lostS
+
+/** A corner's reason in words that send the driver the right way. The habit is measured over the whole corner; which way it is mended hangs on where in it the time goes
+ *  (`of`, or what the coaching's own sentence ends in before that is known), and on whether the laps braked later were the quicker ones. Where those do not agree it is
+ *  said what was measured, and no more. */
 export function whyOf(row: Row, of: Phases | null, spreadS: number | null): string {
-  const raw = rawOf(row), lostS = secs(row[1])
-  if (spreadS !== null && spreadS >= UNEVEN_S && spreadS >= UNEVEN * lostS) return `Your passes here differ a lot: the middle half of them are spread over ${spreadS.toFixed(2)} s. Get the good one on every lap before you look for a quicker one.`
-  // Off both pedals before the corner: that is braking early and waiting for it, and no throttle mends it.
-  const wait = /^back to throttle sooner \(~([\d.]+ s) longer coasting\)(.*)$/.exec(raw)
-  if (wait && (/entry$/.test(wait[2]!) || (of && of[0] > of[1] && of[0] > of[2] && of[0] >= 0.05))) return `You are off both pedals ~${wait[1]} longer on the way in than on your best lap. Brake later, and go from the brake to the throttle without a wait.`
+  const raw = rawOf(row), half = spreadOf(row, spreadS), more = row[3].split('\n')[1] ?? ''
+  if (isUneven(secs(row[1]), half)) return `Your passes here differ a lot: the middle half of them are spread over ${half.toFixed(2)} s. Get the good one on every lap before you look for a quicker one.`
+  const m = /^(back to throttle sooner|brake later \/ shorter) \(~([\d.]+ s) longer (?:coasting|on the brakes)\)(.*)$/.exec(raw)
+  if (!m) return cap(plainWhy(raw))
+  const [, habit, longer, tail] = m as unknown as [string, string, string, string], out = of ? Math.max(of[1], of[2]) - of[0] : /(?:exit|the apex)$/.test(tail) ? 1 : /entry$/.test(tail) ? -1 : 0
+  const early = out <= -SAME_S, late = out >= SAME_S, better = /^Braking later went/.test(more) ? 1 : /^Braking earlier went/.test(more) ? -1 : 0
+  if (habit === 'back to throttle sooner') {
+    if (late) return cap(plainWhy(raw))
+    // Off both pedals before the corner: that is braking early and waiting for it, and no throttle mends it.
+    return early ? `You are off both pedals ~${longer} longer on the way in than on your best lap. ${better < 0 ? 'Go' : 'Brake later, and go'} from the brake to the throttle without a wait.` : `You are off both pedals here ~${longer} longer than on your best lap.`
+  }
   // Long on the brakes, and it is not the way in that costs: turned in late, or slowed too much. Braking later still would make it worse.
-  const long = /^brake later \/ shorter \(~([\d.]+ s) longer on the brakes\)(.*)$/.exec(raw), late = of ? Math.max(of[1], of[2]) > of[0] : /carries to (exit|the apex)$/.test(long?.[2] ?? '')
-  if (long && late) return `You are still on the brakes in the corner, ~${long[1]} longer than on your best lap, and the time goes ${(of ? of[2] >= of[1] : /exit$/.test(long[2]!)) ? 'on the way out' : 'at the apex'}. Be done with the brakes sooner, and let the kart roll.`
-  return cap(plainWhy(raw))
+  if (late && better <= 0) return `You are still on the brakes in the corner, ~${longer} longer than on your best lap, and the time goes ${(of ? of[2] >= of[1] : /exit$/.test(tail)) ? 'on the way out' : 'at the apex'}. Be done with the brakes sooner, and let the kart roll.`
+  return !late && (better > 0 || (early && !better)) ? cap(plainWhy(raw)) : `You are on the brakes here ~${longer} longer than on your best lap.`
 }
 
-/** A slow way out, as Stats ▸ Straights measures it (analysis/statsTables.ts straightsNote): one GPS can tell, by its seconds. */
-function exitOf(s: Session, mph: boolean): Lead | null {
-  const t = s.stats?.straights, m = /^Slow exit costing the most: C(\d+)\. Your usual exit is ([\d.]+ (?:km\/h|mph)) under your best lap's, and the .+? straight after it takes ([\d.]+) s longer than its best\./.exec(plainWhy((mph && t?.mph?.note) || t?.note || ''))
-  return m && { n: Number(m[1]), lostS: Number(m[3]), lost: `${m[3]} s`, exit: true, why: `You usually leave it ${m[2]} slower than on your best lap. Work on the way out first.`, own: true, row: null }
+/** A slow way out, as Stats ▸ Straights measures it (analysis/statsTables.ts straightsNote): one that a straight is lost by, over as many laps as the coaching asks for.
+ *  `next`: the corner that straight ends in. */
+function exitOf(s: Session, mph: boolean): (Lead & { next: number }) | null {
+  const t = s.stats?.straights, m = /^Slow exit costing the most: C(\d+)\. Your usual exit is ([\d.]+) (km\/h|mph) under your best lap's, and the C\d+ → C(\d+) straight after it takes ([\d.]+) s longer than its best\./.exec((mph && t?.mph?.note) || t?.note || '')
+  if (!m || Number(m[2]) * KMH[m[3] as 'mph'] < EXIT_KMH || (s.laps && s.laps.filter((l) => l.clean).length < MIN_LAPS)) return null
+  return { n: Number(m[1]), lostS: Number(m[5]), lost: `${m[5]} s`, exit: true, why: `You usually leave it ${m[2]} ${m[3]} slower than on your best lap. Work on the way out first.`, own: true, row: null, next: Number(m[4]) }
 }
+/** The straights' note as Stats prints it: its end says where the Coaching tab starts, by the desktop's rule and not by this page's. */
+export const straightsSays = (note: string, { lead }: First): string => plainWhy(lead && !lead.exit && lead.row?.[4] ? note : note.replace(/ The Coaching tab starts with .*$/, ''))
 
-/** The corners to start with, of the coaching's `top`: none that is under the floor, the lead before all. */
+/** The corners to work on, of the coaching's `top`: none that is under the floor, the lead before all. A slow way out is not one: what is kept of a corner is its time from
+ *  its entry to its exit, and a straight is in none (analysis/focus.ts). */
 export const startsOf = ({ lead }: First, rows: readonly Row[], top: readonly number[]): number[] =>
-  lead ? [...new Set([lead.n, ...top.filter((n) => rows.some((r) => r[0] === n && secs(r[1]) >= FLOOR_S))])].slice(0, 3) : []
+  lead ? [...new Set([...(lead.exit ? [] : [lead.n]), ...top.filter((n) => rows.some((r) => r[0] === n && secs(r[1]) >= FLOOR_S))])].slice(0, 3) : []
 
 export function firstOf(s: Session, rows: readonly Row[], mph = false): First {
-  const top = rows.find((r) => r[4]), out = exitOf(s, mph), trend = s.stats?.pace?.rows?.find((r) => r.caption === 'trend · fading')?.value.replace('+', '').replace('/lap', '') ?? ''
-  const k = top ? s.stats?.corners.findIndex((r) => r.n === top[0]) ?? -1 : -1, why = top ? whyOf(top, phasesOf(s, top[0]), s.stats?.cellTip?.crn?.[k]?.[2] ?? null) : ''
-  const inside: Lead | null = top ? { n: top[0], lostS: secs(top[1]), lost: top[1].replace('+', ''), exit: false, why, own: why !== cap(plainWhy(rawOf(top))), row: top } : null
-  const most = out && out.lostS > (inside?.lostS ?? 0) ? out : inside
-  if (most && most.lostS >= FLOOR_S) return { lead: most, none: '', fades: trend }
-  return { lead: null, fades: trend, none: most ? `No corner stands out. The most you lose is ${most.lost}, ${most.exit ? `on the straight after corner ${most.n}` : `in corner ${most.n}`}: one lucky lap makes as much.`
+  const tip = (n: number): number | null => s.stats?.cellTip?.crn?.[s.stats.corners.findIndex((r) => r.n === n)]?.[2] ?? null
+  const inside = (r: Row): Lead => { const why = whyOf(r, phasesOf(s, r[0]), tip(r[0])); return { n: r[0], lostS: secs(r[1]), lost: r[1].replace('+', ''), exit: false, why, own: why !== cap(plainWhy(rawOf(r))), row: r } }
+  // The coaching leaves out a corner whose loss lies inside the spread of its passes. Where that spread is what is the matter, it is where to start.
+  const [top = null] = rows.filter((r) => r[4] || (/^Not ranked: .* lap-to-lap spread here/.test(r[3]) && isUneven(secs(r[1]), spreadOf(r, tip(r[0]))))).map(inside).sort((x, y) => y.lostS - x.lostS)
+  // The straight before the lead is lost by braking early for it, not by the corner behind.
+  const out = exitOf(s, mph), most = out && out.lostS > (top?.lostS ?? 0) && !(top && out.next === top.n && top.lostS >= FLOOR_S && /^(?:You are off both pedals|Brake later)/.test(top.why)) ? out : top
+  const fades = s.stats?.pace?.rows?.find((r) => r.caption === 'trend · fading')?.value.replace('+', '').replace('/lap', '') ?? ''
+  if (most && most.lostS >= FLOOR_S) return { lead: most, none: '', fades }
+  // One it does not rank may have lost more than any that it does: it is said for what it is.
+  const [left] = rows.filter((r) => !r[4] && secs(r[1]) >= FLOOR_S).sort((x, y) => secs(y[1]) - secs(x[1])), l = left?.[1].replace('+', '')
+  return { lead: null, fades, none: left ? /^Not ranked: only your best lap/.test(left[3]) ? `No corner stands out. Once, on your best lap, you were ${l} quicker than usual in corner ${left[0]}; no other lap came near that.` : `You usually lose ${l} in corner ${left[0]}, but ${/could be matched/.test(left[3]) ? 'too few laps could be followed there' : 'your laps there differ too much'} to say why.`
+    : most ? `No corner stands out. The most you lose is ${most.lost}, ${most.exit ? `on the straight after corner ${most.n}` : `in corner ${most.n}`}: one lucky lap makes as much.`
     : rows.length ? 'No corner stands out: nowhere are you usually much slower than on your best lap.' : '' }
 }

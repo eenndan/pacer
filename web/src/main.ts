@@ -152,6 +152,7 @@ async function start(collect: Promise<Collected>): Promise<void> {
   if (!files.length) {
     busy = false
     msg.textContent = none
+    performance.mark('pacer:settled')   // nothing is being opened (later.ts)
     return
   }
   showAck(

@@ -210,7 +210,7 @@ export function Player(props: PlayerProps) {
     sync.seek(props.session.mediaT[0] ?? 0)
     bar.setRange(...(props.window ?? [0, sessionEnd(props.session)]))
     bar.set(sync.currentT)
-    const sync1 = sync.onRefused = (): void => setPlaying(sync.playWanted)
+    const sync1 = sync.onWanted = (): void => setPlaying(sync.playWanted)
     v.addEventListener('play', sync1)
     v.addEventListener('pause', sync1)
     const syncMute = (): void => setMuted(v.muted)

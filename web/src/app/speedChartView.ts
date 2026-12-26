@@ -38,8 +38,8 @@ export class SpeedChartView {
   primary: Lap | null = null
   secondary: Lap | null = null
   marker: number | null = null
-  /** SRV-100: what the cursor drew last. */
-  private readonly drawn = new Over()
+  /** SRV-100: what the cursor drew last. Who draws on the layer once it is shown says so (`lose`). */
+  readonly drawn = new Over()
   /** The corner labels drawn on the layer, CSS px (WEB-38: the readout keeps off them). */
   cornerLabels: { l: number; r: number; t: number; b: number; n?: number }[] = []
   // data → CSS px

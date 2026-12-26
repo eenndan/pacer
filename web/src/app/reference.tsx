@@ -151,6 +151,7 @@ function overMap(m: TrackMapView): () => void {
     ctx.stroke()
     ctx.globalCompositeOperation = 'source-over'
     ctx.setLineDash([])
+    m.over.lose()   // the layer is another picture now: all of it is shown again
     m.setMarker(markerIdx())
   }
   m.setMarker = (i) => {

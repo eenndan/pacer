@@ -160,6 +160,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
     if (worker === w) worker = null
     store.set({ error: 'Something went wrong loading the app — reload the page and try again.', scan: null })
     showView()
+    settled()
   }
   // Only File objects cross: a FileSystemFileHandle is not cloneable everywhere.
   const req: ScanRequest = {

@@ -2,10 +2,10 @@
 GPS / IMU / GPMF / MP4 writers), with the TRUE loss beside them (SRV-100). read.mts reads them as the app does and
 writes what src/app/lead_check.ts holds.
 
-  python3 web/scripts/faults/make_faults.py --set dev --out DIR [--from i] [--to j]      dev | held | fresh
+  python3 web/scripts/faults/make_faults.py --set dev --out DIR [--from i] [--to j]      dev | held | fresh | last
   python3 web/scripts/faults/make_faults.py --set dev --list
-The rules of src/app/lead.ts were set on `dev`. `held` was looked at while they were. `fresh` was opened once, when they stood: a rule that is changed
-after it needs drivers and tracks of its own.
+The rules of src/app/lead.ts were set on `dev`. `held` was looked at while they were, and `fresh` once, after which some
+were changed again. `last` was opened when they stood, once: a rule changed after that needs drivers and tracks of its own.
 
 The kart: synth_gopro's two-pass speed limit on a 0.25 m grid, but SLOW_LAP and CORNER_BIAS are gone: no corner is slow
 by construction. Every corner of every lap has its own ordinary scatter (grip, braking force, onset, throttle). A fault is
@@ -89,6 +89,9 @@ TRACKS = {  # name: (layout, mirror, reverse)
     "fresh7r": lambda: (random_layout(1307, 7), False, True),
     "fresh8": lambda: (random_layout(1308, 8), False, False),
     "fresh10m": lambda: (random_layout(1310, 10), True, False),
+    "last6": lambda: (random_layout(2406, 6), False, False),
+    "last9r": lambda: (random_layout(2409, 9), False, True),
+    "last10m": lambda: (random_layout(2412, 10), True, False),
 }
 
 
@@ -248,8 +251,8 @@ def calibrate(kart, fault, k, loss):
 # ---------------------------------------------------------------- the cases
 def cases(which):
     out = []
-    tracks = {"dev": ["dev7", "dev9"], "held": ["held6", "held8mr", "held11r"], "fresh": ["fresh7r", "fresh8", "fresh10m"]}[which]
-    base = {"dev": 7_000, "held": 52_000, "fresh": 91_000}[which]
+    tracks = {"dev": ["dev7", "dev9"], "held": ["held6", "held8mr", "held11r"], "fresh": ["fresh7r", "fresh8", "fresh10m"], "last": ["last6", "last9r", "last10m"]}[which]
+    base = {"dev": 7_000, "held": 52_000, "fresh": 91_000, "last": 133_000}[which]
     laps_of = [12, 14, 16, 18] if which == "dev" else [13, 15, 17, 19, 20]
     noises = (1.0, 2.0) if which == "dev" else (1.0, 1.5, 2.0)
     i = 0

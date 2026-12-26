@@ -98,8 +98,9 @@ export default function WhereBody({ session: s }: { session: Session }) {
   if (!c) return null
   // SRV-100: what to do first, then how it lies with the rest of the corners.
   const { lead, none } = leadOf(s), start = c.start ? plainWhy(c.start) : '', theme = c.sentence ? plainWhy(c.sentence).replace(/(every one of )?these corners/, new Intl.ListFormat('en-GB').format(topOf(s).map((n) => `C${n}`)) || '$&') : ''
-  const say = lead?.exit ? `Start with the way out of C${lead.n}: the straight after it takes ${lead.lost} longer than your best there.` : lead ? start || theme : none || theme
-  const more = lead?.exit ? lead.why : lead ? [start && theme, !lead.own && c.cause && plainWhy(c.cause)].filter(Boolean).join(' ') : ''
+  const left = lead && !lead.exit && !lead.row?.[4]   // one the coaching itself does not start with (lead.ts)
+  const say = left ? `Start with C${lead.n}: it costs you ${lead.lost} a lap.` : lead?.exit ? `Start with the way out of C${lead.n}: the straight after it takes ${lead.lost} longer than your best there.` : lead ? start || theme : none || theme
+  const more = left || lead?.exit ? lead!.why : lead ? [start && theme, !lead.own && c.cause && plainWhy(c.cause)].filter(Boolean).join(' ') : ''
   const rows = rowsOf(s), level = rows.filter(same), few = level.length < 2 ? [] : level, one = (r: Row) => <Corner key={r[0]} s={s} row={r} look={look} />
   return (
     <div class="where-body coach">

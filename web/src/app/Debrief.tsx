@@ -93,7 +93,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   }, [pb, s, late])
 
   const best = s.laps.find((l) => l.n === s.summary.fastestN)!, { lead, none, fades } = leadOf(s), first = lead?.row, look = useFocus(s)
-  const mine = look?.items.flatMap((i) => cornersOver(i, look.ctx.corners) ?? []) ?? [], ringed = mine.length ? [...new Set(mine)] : topOf(s)   // those in focus, else those to start with
+  const mine = look?.items.flatMap((i) => cornersOver(i, look.ctx.corners) ?? []) ?? [], ringed = [...new Set(mine.length ? mine : lead ? [lead.n, ...topOf(s)] : [])]   // those in focus, else those to start with
   // The film and the next step come once the page is there: they are asked of the social pages, which a recording does not wait for (WEB-289).
   const files = useStore((x) => x.files), [next, setNext] = useState<Next | null>(null), [filmless, noFilm] = useState(false), [more, setMore] = useState(false), now = useRef<(() => number | null) | null>(null)
   useEffect(() => {

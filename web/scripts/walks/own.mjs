@@ -38,7 +38,9 @@ export default {
       const views = [document.querySelector('.slot-map canvas').__map, document.querySelector('.slot-chart canvas').__view], out = []
       for (const v of views) {
         const g = v.canvas.getContext('2d'), look = () => g.getImageData(0, 0, v.canvas.width, v.canvas.height).data, a = v.primary.startIdx, b = v.primary.endIdx
-        // All round the lap and across it, then the same place drawn on a whole new copy.
+        // A layer made anew is shown whole, whatever was drawn on it after.
+        v.rebuild()
+        // Then all round the lap and across it, then the same place drawn on a whole new copy.
         for (let i = a; i <= b; i += 7) v.setMarker(i)
         for (const i of [b, a, (a + b) >> 1, a + 3, null, a + 40]) v.setMarker(i)
         const was = look()
@@ -68,6 +70,11 @@ export default {
     await until(page, () => window.__held, 'the film is not asked for')
     await button(page, 'Play').click()
     await button(page, 'Pause').waitFor({ timeout: 1500 }).catch(() => { throw new Error('Play is pressed and the button does not change until the film has come') })
+    step('another lap is shown meanwhile')
+    await page.keyboard.press('ArrowDown')
+    await button(page, 'Play').waitFor({ timeout: 1500 }).catch(() => { throw new Error('another lap is shown, standing, and the button says that it plays') })
+    await button(page, 'Play').click()
+    await button(page, 'Pause').waitFor()
     step('a second press takes it back, a third asks again')
     await button(page, 'Pause').click()
     await button(page, 'Play').click()
