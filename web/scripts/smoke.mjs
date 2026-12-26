@@ -17,7 +17,8 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium, firefox, webkit } from 'playwright'
+import { chromium } from 'playwright'
+import { firefox, webkit } from './quiet.mjs'
 
 const web = new URL('..', import.meta.url).pathname, args = process.argv.slice(2)
 const after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args.splice(i, 2)[1] }
