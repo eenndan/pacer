@@ -1,4 +1,4 @@
 /* Saved (WEB-216). */
-.sv { display: flex; flex-direction: column; gap: var(--s6); } .soc .sv h3 { margin: 0 0 var(--s3); font-size: 17px; }
+.sv { display: flex; flex-direction: column; gap: var(--s6); } .soc .sv h2 { margin: 0 0 var(--s3); font-size: 17px; }
 .sv-study { display: flex; gap: var(--s3); overflow-x: auto; scrollbar-width: none; } .soc .sv-study a { display: flex; flex-direction: column; gap: 4px; flex: 0 0 150px; color: var(--fg); text-decoration: none; } .sv-art { display: block; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-m); }
 .sv-bar { display: block; height: 4px; border-radius: 2px; background: var(--sf3); overflow: hidden; } .sv-bar i { display: block; height: 100%; background: var(--g-heat); }
