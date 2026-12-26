@@ -68,8 +68,10 @@ const told = async (c: Ctx, id: string, ...names: string[]): Promise<void> => te
 /** One the reader may hear, with its thread. */
 async function said(c: Ctx, id: unknown): Promise<{ m: Said; t: Row }> {
   const m = await c.one<Said>(sql`SELECT * FROM messages m WHERE id = ${idIn(id)} AND gone_at IS NULL AND ${heard(c, sql`m.by_id`)}`)
-  if (!m) throw lost('That message')
-  return { m, t: await row(c, m.thread_id) }
+  // One said where the reader is not is no message either: by another line it would be told that there is one (SRV-91).
+  const t = m && (await rows(c, sql`t.id = ${m.thread_id}`, 1))[0]
+  if (!m || !t) throw lost('That message')
+  return { m, t }
 }
 /** For domains/sounds.ts: the voice of a message. */
 export const hears = (c: Ctx, id: string): Promise<boolean> => said(c, id).then(({ t }) => !t.request, () => false)

@@ -5,10 +5,11 @@ import { clean } from './cron'
 import { Ctx, type Env } from './ctx'
 import { community, more, social } from './domains'
 import { limit } from './limit'
+import { ASKS_LINES, packing } from './lines'
 import { tell } from './live'
 import { nameOf } from './log'
 import { media, takeBlob } from './media'
-import { shutHere } from './ready'
+import { inTheClear, shutHere } from './ready'
 import { WithCookie, whoAsks } from './session'
 import { argsOf } from './wire'
 
@@ -19,7 +20,7 @@ const STATUS: Record<SocialErrorCode, number> = { 'not-found': 404, 'signed-out'
 const SLOW_MS = 1000
 /** After these the reader, or what is theirs, is another: their other pages, which else go by what they heard last (web/online/reader.ts), hear that it is. */
 const OTHER = new Set(['follow', 'mute', 'block', 'updateMe', 'setPrivacy', 'share', 'setMedia', 'editPost', 'setVisibility', 'importPost', 'remove', 'removeAll', 'renameTrack', 'unweigh'])
-const json = (v: unknown, status = 200, headers: Record<string, string> = {}): Response => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } })
+const json = (v: unknown, status = 200, headers: Record<string, string> = {}, lines = false): Response => new Response(lines ? JSON.stringify(v, packing) : JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } })
 const own = <T extends object>(o: T, k: string | undefined): T[keyof T] | undefined => (k !== undefined && Object.hasOwn(o, k) ? o[k as keyof T] : undefined)
 
 /** Only the page of this very address may ask: a browser names where a request comes from, and another site cannot leave it out. */
@@ -46,12 +47,13 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   // For scripts/cost.mjs: what each statement cost, and in full where that is asked (for its plan). There is none but on a developer's machine (ctx.ts).
   const cost: Record<string, string> = c.cost.length ? { 'X-Cost': JSON.stringify([...c.cost.slice(0, 60), ...(c.cost.length > 60 ? [c.cost.slice(60).reduce((n, x) => [n[0] + x[0], n[1] + x[1], n[2] + x[2], 'the rest'], [0, 0, 0, ''])] : [])].map(([r, w, t, q]) => [r, w, t, q.replace(/[^ -~]+/g, ' ').slice(0, 90)])) } : {}
   const asked = c.cost.length && c.req.headers.has('x-asked') ? { asked: c.cost.map((x) => x[3]) } : {}
-  return v instanceof WithCookie ? json({ value: v.value, ...asked }, 200, { ...cost, 'Set-Cookie': v.cookie }) : json({ value: v, ...asked }, 200, cost)
+  const lines = c.req.headers.get(ASKS_LINES) === '1'
+  return v instanceof WithCookie ? json({ value: v.value, ...asked }, 200, { ...cost, 'Set-Cookie': v.cookie }) : json({ value: v, ...asked }, 200, cost, lines)
 }
 
 export default {
   async fetch(req, env, exec): Promise<Response> {
-    const shut = await shutHere(env, req)
+    const shut = (await shutHere(env, req)) ?? inTheClear(req)
     if (shut) return shut
     const url = new URL(req.url)
     if (!/^\/(api|media)\//.test(url.pathname)) return env.ASSETS.fetch(req)
