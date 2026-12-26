@@ -7,12 +7,14 @@ import { and, sql, Sql } from './sql'
 export const unblocked = (c: Ctx, whom: Sql): Sql => sql`NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'block' AND ((by_id = ${c.who} AND to_id = ${whom}) OR (by_id = ${whom} AND to_id = ${c.who})))`
 export const unmuted = (c: Ctx, whom: Sql): Sql => sql`NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'mute' AND by_id = ${c.who} AND to_id = ${whom})`
 export const followed = (c: Ctx, whom: Sql): Sql => sql`EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = ${whom})`
-/** By a row's `by_id` and `visibility`. */
-export const open = (c: Ctx, by: Sql, visibility: Sql): Sql => sql`(${by} = ${c.who} OR ((${visibility} = 'public' OR (${visibility} = 'followers' AND ${followed(c, by)})) AND ${unblocked(c, by)}))`
+/** By a row's `by_id` and `visibility`. `met`: that neither has blocked the other, where the question has asked it already, once for all of somebody's. */
+export const open = (c: Ctx, by: Sql, visibility: Sql, met = unblocked(c, by)): Sql => sql`(${by} = ${c.who} OR ((${visibility} = 'public' OR (${visibility} = 'followers' AND ${followed(c, by)})) AND ${met}))`
 /** Laps the reader may see: `FROM laps l WHERE ${seesLap(c)}`. A lap out of a file is its keeper's alone; one hidden by staff its author's. */
-export const seesLap = (c: Ctx, l = 'l'): Sql => { const t = (x: string) => new Sql(`${l}.${x}`, []); return and(sql`${t('gone_at')} IS NULL`, sql`(${t('kept_by')} IS NULL OR ${t('kept_by')} = ${c.who})`, sql`(${t('hidden_at')} IS NULL OR ${t('author_id')} = ${c.who})`, sql`(${t('kept_by')} = ${c.who} OR ${open(c, t('author_id'), t('visibility'))})`) }
+export const seesLap = (c: Ctx, l = 'l', met?: Sql): Sql => { const t = (x: string) => new Sql(`${l}.${x}`, []); return and(sql`${t('gone_at')} IS NULL`, sql`(${t('kept_by')} IS NULL OR ${t('kept_by')} = ${c.who})`, sql`(${t('hidden_at')} IS NULL OR ${t('author_id')} = ${c.who})`, sql`(${t('kept_by')} = ${c.who} OR ${open(c, t('author_id'), t('visibility'), met)})`) }
 /** Laps that are ranked, the same for every reader: public, there, not out of a file, not of the demo, not hidden. */
 export const ranks = (l = 'l'): Sql => new Sql(`(${l}.visibility = 'public' AND ${l}.gone_at IS NULL AND ${l}.kept_by IS NULL AND ${l}.demo = 0 AND ${l}.hidden_at IS NULL)`, [])
+/** Whom the reader blocked, and who blocked them: `unblocked` read once, for a question about many people. */
+export const barred = (c: Ctx): Sql => sql`(SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
 /** Whose laps count for nothing for this reader: blocked either way, or banned. For a question about many laps: read once, where `unblocked` asks at each row. */
 export const away = (c: Ctx): Sql => sql`(SELECT id FROM users WHERE banned_at IS NOT NULL UNION ALL SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
 /** The laps that rank, as this reader finds them: `ranks` without those of whom they do not see. */

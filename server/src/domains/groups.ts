@@ -14,6 +14,7 @@ import { CLUB_NOTE_MAX } from '../../../web/src/community/types'
 import { matches } from '../../../web/src/social/maths'
 import { plainText } from '../../../web/src/social/outside'
 import { between } from '../between'
+import { boardsIn, idsIn, peopleIn } from '../clubbed'
 import { cursorIn, cursorOf, lost, mayNot, need, newId, no, type Ctx } from '../ctx'
 import { laps, peopleOf, refs } from '../dress'
 import { limit } from '../limit'
@@ -88,14 +89,9 @@ const onOf = (on: unknown): boolean => { if (on === undefined) return true; if (
 
 /** So many of a club are named, and on its page. */
 const PEOPLE = 1000, FEW = 12
-const idsIn = async (c: Ctx, club: string, most: number): Promise<string[]> => (await c.all<{ user_id: string }>(sql`SELECT m.user_id FROM club_members m WHERE ${known(c, sql`${club}`)} ORDER BY m.joined_at, m.user_id LIMIT ${most}`)).map((r) => r.user_id)
-const peopleIn = async (c: Ctx, club: string, most: number): Promise<User[]> => { const ids = await idsIn(c, club, most), by = await peopleOf(c, ids); return ids.flatMap((id) => by.get(id) ?? []) }
 async function clubAt(c: Ctx, r: ClubRow, most: number): Promise<ClubPage> {
-  const [people, on] = await Promise.all([
-    peopleIn(c, r.id, most),
-    c.all<{ id: string; name: string; country: string; length_m: number; vehicle_class: string }>(sql`SELECT t.id, t.name, t.country, t.length_m, b.vehicle_class FROM (SELECT DISTINCT d.track_id, d.vehicle_class FROM club_members m CROSS JOIN drove d ON d.author_id = m.user_id WHERE ${known(c, sql`${r.id}`)}) b JOIN tracks t ON t.id = b.track_id`),
-  ]), tracks = [...new Map(on.map((t) => [t.id, t])).values()].sort((a, b) => a.name.localeCompare(b.name))
-  return { ...clubOf(c, r), people, boards: tracks.map((t) => ({ track: { id: t.id, name: t.name, country: t.country, lengthM: t.length_m }, classes: VEHICLE_CLASSES.filter((v) => on.some((x) => x.id === t.id && x.vehicle_class === v)) })) }
+  const [people, boards] = await Promise.all([peopleIn(c, r.id, most), boardsIn(c, r.id)])
+  return { ...clubOf(c, r), people, boards }
 }
 const theirs = (c: Ctx): Sql => sql`k.id IN (SELECT club_id FROM club_members WHERE user_id = ${c.who} AND left_at IS NULL)`
 /** All of the reader's, and (but for `own`) the largest of the others. */
