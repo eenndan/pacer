@@ -29,7 +29,7 @@ export default function PlayerSheet(p: PlayerSheetProps) {
   return (
     <div>
       <i class="cmp-grab" aria-hidden="true" />
-      <h2>{p.compact ? 'More' : 'View and options'}</h2>
+      <h2 tabIndex={-1} autofocus>{p.compact ? 'More' : 'View and options'}</h2>
       {p.more && !p.compact ? line(`All ${p.more.laps} laps on video`, button('stack', `All ${p.more.laps} laps on video`, then(p.more.turn), { pressed: p.more.on })) : null}
       {p.views.length ? <div class="cmp-tiles">
         {p.views.map(([v, name]) => <button key={v} type="button" aria-pressed={v === p.view} onClick={then(() => p.setView(v))}><span class="cmp-tile" data-view={v} aria-hidden="true"><i /><i /></span>{name}</button>)}
