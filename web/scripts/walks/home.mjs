@@ -442,7 +442,9 @@ export default {
       await p.getByRole('dialog').getByRole('button', { name: 'Restore', exact: true }).click()
       await p.getByRole('heading', { name: 'Restored' }).waitFor()
       await day(p, 7)
-      expect(laps(await order(p, known)).join() === laps(known).join(), 'the restored browser has other days')
+      // The first so many: whether a card after the last of them is drawn too by the time it is found is chance (SRV-94).
+      const were = laps(known), are = laps(await order(p, known))
+      expect(are.slice(0, were.length).join() === were.join(), `the restored browser has other days:\n${were}\n${are}`)
     } finally { await other.close() }
     step('day 40: all are out')
     await day(page, 40)

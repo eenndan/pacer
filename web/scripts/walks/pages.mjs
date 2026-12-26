@@ -150,7 +150,10 @@ export default {
   /** Every page at 400 % (320 by 256) and with a text of 200 % (SRV-93): nothing scrolls sideways, and no word is broken in two for want of room. */
   'every-route-large': { as: PHONE, walk: async ({ page, ctx, go }) => {
     if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
-    const cdp = await ctx.newCDPSession(page), wrong = []
+    // What the sample shows goes by the hour, and by that of the first visit. This one has two drivers of long names side by side on Compare: they turned any
+    // branch red that ran in the evening of 26 December, and none before (SRV-94).
+    await page.addInitScript((at) => { const D = Date, by = at - D.now(); window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + by])) } static now() { return D.now() + by } } }, Date.UTC(2026, 11, 26, 22, 40))
+    const cdp = await ctx.newCDPSession(page), wrong = [], slow = []
     for (const [how, size, standard] of [['400 %', { width: 320, height: 256 }, 16], ['text of 200 %', { width: 390, height: 844 }, 32]]) {
       await cdp.send('Page.setFontSizes', { fontSizes: { standard } })
       await page.setViewportSize(size)
@@ -158,6 +161,8 @@ export default {
       for (const r of ROUTES) {
         await go(r)
         await page.waitForFunction((big) => document.querySelector('main, h1')?.textContent.trim() && (!big || 'big' in document.documentElement.dataset), standard > 16, { timeout: 10_000 }).catch(() => {})
+        // Not its grey placeholders: they have no words, and a page looked at too soon was found well (SRV-94).
+        await page.waitForFunction(() => ![...document.querySelectorAll('main [aria-busy=true]')].some((e) => e.getBoundingClientRect().top < innerHeight), null, { timeout: 5000 }).catch(() => { slow.push(r) })
         let bad
         for (let i = 0; i < 8; i++) {
           await page.waitForTimeout(i ? 250 : 400)
@@ -179,7 +184,7 @@ export default {
       }
     }
     expect(!wrong.length, `${wrong.length}: ${wrong.slice(0, SHOWN).join('\n        ')}`)
-    return `${ROUTES.length} routes, twice`
+    return `${ROUTES.length} routes, twice${slow.length ? `; still loading after 5 s: ${slow}` : ''}`
   } },
   /** A stylesheet stays once a page has brought it: with those of all the other pages after its own, each page is laid out as it is on its first visit (WEB-276). */
   'styles-of-other-pages': async ({ page, go }) => {
