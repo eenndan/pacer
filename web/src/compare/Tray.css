@@ -15,7 +15,7 @@
 @media (max-width: 767px) { .cs-tray { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); } .cs-add { flex: none; width: 44px; min-height: 56px; padding: 0; justify-content: center; } .cs-add > span { display: none; }
   .cs-ref { display: none; } .cs-lap { flex: 1 0 152px; min-width: 0; } .cs-lap-go { display: grid; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: 1fr 1fr; padding: 7px 6px 7px 11px; gap: 0 10px; } .cs-face { grid-row: 1 / 3; } .cs-face .k-av { --av: 32px !important; }
   .cs-lap .who { align-self: end; } .cs-lap .who small { display: none; } .cs-lap .who b { font-size: 13px; line-height: 18px; } .cs-lap .fig { display: flex; align-items: baseline; gap: 4px; text-align: left; font-size: 13px; letter-spacing: -.02em; line-height: 20px; } 
-  .cs-tray[data-n="2"] .fig > small { display: none; } .cs-tray:is([data-n="3"], [data-n="4"]) > .cs-lap { flex-basis: 176px; } }
+  .cs-back { flex: none; align-self: center; margin: 0 -4px 0 -10px; } .cs-back ~ .cs-lap { flex-basis: 128px; } .cs-tray[data-n="2"] .fig > small { display: none; } .cs-tray:is([data-n="3"], [data-n="4"]) > .cs-lap { flex-basis: 176px; } }
 .cs-share > .primary > svg { display: var(--ic-1, block); } .cs-share > .k-btn:not(.primary) > svg { display: var(--ic, block); } .cs-share:has(> :nth-child(4)) { --ic-1: none; }
 /* Five of them: the first has a row of its own (WEB-252). */
 .cs-share:has(> :nth-child(5)) { --ic-1: block; flex-wrap: wrap; } .cs-share:has(> :nth-child(5)) > .primary { flex: 1 1 100%; } .cs-share:has(> :nth-child(5)) > .k-btn:not(.primary) { flex: 1; min-width: max-content; }

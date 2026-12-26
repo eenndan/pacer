@@ -70,3 +70,6 @@
 :is(.on-media, .w-item > .w-acts > *, .w-facts :is(a, button), .w-top button, .ls-foot a, .ls-bar button, .st-head :is(a, button)):focus-visible { box-shadow: 0 0 0 6px #0b0b0d; }
 /* In a row that scrolls the line lies inside: outside it would be cut. */
 :is(.k-chips, .k-tabs) > :focus-visible { outline-offset: -2px; }
+/* The page under a dialog stays where it is; and a phone's keyboard leaves it this much (modal.ts). */
+html:has(dialog:modal) { overflow: hidden; } :where(dialog:modal) { overscroll-behavior: contain; }
+dialog[data-kb] { top: var(--vt) !important; bottom: var(--kb) !important; max-height: calc(var(--vh) - 8px) !important; }

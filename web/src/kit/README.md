@@ -16,6 +16,7 @@ Design: `docs/next/design.md`. Tokens are in `index.html`. Import each piece fro
 | `Chip` | `controls` | `children icon? on? onClick? href?`; put several in `<div class="k-chips">` |
 | `Skeleton` | `controls` | `w? h? ratio? radius?` |
 | `Empty` | `controls` | `title line? icon? art? action?{label,href?,onClick?} children?` |
+| `modal` | `modal` | `modal(dialog)`: `showModal()` for a dialog that is no `Sheet`: the page under it stays, a phone's keyboard leaves it in sight. `keyboard(el)`: `[data-kb]`, `--kb`, `--vh`, `--vt` while one is up |
 | `toast` | `toast` | `toast(text, { action?{label,run}, bad?, ms? })` |
 | canvas colours | `theme` | `colours()`, `colours('dark')` on media, `heat(0…1)`, `FONT`, `onTheme(fn)`, `setTheme()`, `reducedMotion()` |
 

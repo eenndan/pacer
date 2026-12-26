@@ -5,6 +5,7 @@
 // They are kept in the recording's own record in IndexedDB (store/sessions.ts `marks`), changed there in one transaction by
 // id, so that two tabs lose nothing of one another's. Never on the Session: what is shared or exported is made from that.
 
+import { modal } from '../kit/modal'
 import './marks.css'
 import { anchor, cap, clockOf, COLOURS, extended, newMark, normMark, type OwnMark, typeColour, TYPES } from '../analysis/ownMarks'
 import { change, getAll } from '../store/db'
@@ -190,7 +191,7 @@ function ask(m: OwnMark, title: string, t: number | null): Promise<OwnMark | nul
   q('[type=button]').onclick = cancel
   addEventListener('hashchange', cancel) // Back, to another page: it is not that one's (WEB-177)
   document.body.append(d)
-  d.showModal()
+  modal(d)
   note.focus()
   return new Promise((ok) => d.addEventListener('close', () => {
     removeEventListener('hashchange', cancel)

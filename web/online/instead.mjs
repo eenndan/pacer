@@ -75,17 +75,6 @@ export const WORDS = [
   ['social/Aside.tsx', "import { Pitch } from './Pitch'", "import { Pitch } from './Pitch'\nimport { front, pinned } from '../../online/gather'"],
   ['social/Aside.tsx', 'api.rivals()', 'pinned()'],
   ['social/Aside.tsx', 'api.records()', 'front()'],
-  // Of many tracks they come without the lines of their records: a card asks for its own as it comes near.
-  ['boards/TracksTab.tsx', "import { pageArt } from './lines'", "import { lapArt, pageArt } from './lines'\nimport { useNear } from '../../online/near'"],
-  ['boards/TracksTab.tsx', 'const { track, record, laps, drivers } = props.p, { best } = props', "const { track, record: had, laps, drivers } = props.p, { best } = props, [box, near] = useNear(had && !lapArt(had) ? had.id : ''), record = near ?? had"],
-  ['boards/TracksTab.tsx', '<li class="trk" data-theme="dark">', '<li ref={box} class="trk" data-theme="dark">'],
-  ['boards/TracksTab.tsx', 'lap={record} line={pageArt(props.p)}', 'lap={lapArt(record) ? record : null} line={lapArt(record) ?? pageArt(props.p)}'],
-  // The laps of the records come with their cards, as those come near.
-  ['boards/RecordsTab.tsx', "import { useArt } from './lines'", "import { useArt } from './lines'\nimport { ownBests } from '../../online/gather'\nimport { useNear } from '../../online/near'"],
-  ['boards/RecordsTab.tsx', 'for (const t of book) for (const p of (await api.myLaps(t.track.id, { ranked: true })).reverse()) mine.set(`${t.track.id} ${p.vehicleClass}`, p.id)', 'for (const p of await ownBests()) mine.set(`${p.track} ${p.vehicleClass}`, p.id)'],
-  ['boards/RecordsTab.tsx', 'posts: await lapsOf(book.flatMap((t) => t.classes.map((r) => r.lap.id)))', 'posts: new Map<string, LapPost>()'],
-  ['boards/RecordsTab.tsx', '{ of: { track }, r, me, post, lead } = props', '{ of: { track }, r, me, lead } = props, [box, post] = useNear(r.lap.id)'],
-  ['boards/RecordsTab.tsx', "<li class={`rcd ${lead ? 'lead' : ''}`} data-theme", "<li ref={box} class={`rcd ${lead ? 'lead' : ''}`} data-theme"],
   // ---- the small film where the picture is small or the line is slow (fit.ts, SRV-44)
   ['watch/Lap.tsx', "import { useFilm } from '../video/reels'", "import { useFilm } from '../video/reels'\nimport { fit } from '../../online/fit'"],
   ['watch/Lap.tsx', 'url = props.film ? video?.url : undefined', 'url = props.film ? fit(video) : undefined'],

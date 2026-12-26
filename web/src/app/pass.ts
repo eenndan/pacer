@@ -419,6 +419,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     b('t-mark', 'mark', 'Add a mark here', 'Mark this moment, with a note') + b('t-read', 'readout', 'Live readout', 'Lap clock, gap and speed on the picture (I)') + b('t-dial', 'dial', 'g dial', 'The g dial on the picture (G)') + '</div>'
   if (phone.matches) host.lastElementChild!.append(host.querySelector('.tool-group')!)   // WEB-254: the row is wider than a phone: what is used least goes last
   const say = host.firstElementChild as HTMLElement, q = (c: string): HTMLButtonElement => host.querySelector(`.t-${c}`)!
+  if (matchMedia('(hover: none)').matches) say.onclick = () => say.classList.toggle('all')   // all of it, where no mouse goes over it
   const whole = q('whole'), l = q('loop'), s = q('slow'), vs = q('vs'), rate = host.querySelector('select')!, here = q('at'), chap = q('chap')
   if (!('stepFrame' in sync)) q('fb').parentElement!.hidden = true
   if (!store.get().session!.corners?.list.length) { here.parentElement!.hidden = true; l.hidden = true }
