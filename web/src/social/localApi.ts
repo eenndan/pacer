@@ -1118,6 +1118,8 @@ export class LocalApi implements SocialApi {
   }
   async restoreComment(id: string): Promise<Comment> {
     const s = await this.signedIn()
+    // Asked again: it is back already (SRV-87).
+    if (!s.gone.has(id)) { const c = this.said(s, id); if (c.author.id === s.me.id || this.find(s, c.postId).author.id === s.me.id) return c }
     await this.keep((await words()).restoreComment(s, id), s)
     return this.said(await this.state(), id)
   }

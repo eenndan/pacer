@@ -13,7 +13,7 @@ const HANDLE = of('--as') ?? 'many_7', me = await as(HANDLE), nobody = await as(
 const track = 'many-1', cls = { vehicleClass: (await me.ask('social/leaderboard', 'many-1'))[0].post.vehicleClass }, [first, second] = (await me.ask('social/leaderboard', track, cls)).map((e) => e.post)
 const analysis = (await me.ask('community/analyses/analyses', {})).items[0].id, thread = 'many-1', page2 = (await me.ask('social/feed')).next
 const ASKED = {
-  Everywhere: [['more/circle/reader'], ['social/unread'], ['community/messages/unreadThreads'], ['more/circle/badges', HANDLE], ['social/me'], ['more/kept/since']],
+  Everywhere: [['more/circle/known'], ['more/circle/known', { ties: '', own: '' }], ['more/circle/known', { ties: '', people: '', own: '', fresh: '' }], ['more/circle/reader'], ['social/unread'], ['community/messages/unreadThreads'], ['more/circle/badges', HANDLE], ['social/me'], ['more/kept/since']],
   Home: [['social/feed'], ['social/feed', page2], ['social/feed', null, { scope: 'following' }], ['social/feed', null, { sort: 'pace' }], ['social/feed', null, { trackId: track, conditions: 'Wet' }], ['community/stories/stories'], ['community/stories/row', 'many_1'], ['social/rivals'], ['social/records'], ['social/tracks'], ['social/learnFrom'], ['community/analyses/analyses', {}], ['community/puzzle/puzzle']],
   Explore: [['social/explore'], ['social/trackPages'], ['social/recordBook'], ['more/boards/records', null, null], ['more/boards/tracks', '', null], ['more/boards/tracks', 'a', null], ['more/boards/where', '', [], null], ['more/boards/art', ['many-1', 'many-2', 'many-3']], ['social/search', ''], ['social/search', 'd'], ['social/search', 'ive'], ['social/search', 'zzzz'], ['social/clubs'], ['more/clubs/page', '', null], ['more/clubs/page', 'd', null], ['more/clubs/mine'], ['social/challenges'], ['more/challenges/page', null, null], ['more/challenges/page', 'finished', null], ['more/challenges/few'], ['community/collections/collections'], ['community/collections/shelf', '', null]],
   Watch: [['social/post', first.id], ['social/telemetry', first.id], ['social/comments', first.id], ['social/comments', 'many-1'], ['community/places/threadAt', 'many-1', 'top', null], ['community/places/gistAt', 'many-1'], ['community/places/placeReactions', first.id], ['social/challengesOf', first.id]],
@@ -37,7 +37,7 @@ if (args.includes('--sweep')) {
 }
 const plan = args.includes('--plans') && await plans()
 const rows = [], said = {}, why = of('--why')
-for (const [page, all] of Object.entries({ ...ASKED, 'Signed out': [['social/feed'], ['social/explore'], ['more/circle/reader'], ['social/leaderboard', track], ['social/user', 'many_1']] })) for (const [path, ...a] of all) {
+for (const [page, all] of Object.entries({ ...ASKED, 'Signed out': [['social/feed'], ['social/explore'], ['more/circle/known', { ties: '', people: '', own: '', fresh: '' }], ['social/leaderboard', track], ['social/user', 'many_1']] })) for (const [path, ...a] of all) {
   const who = page === 'Signed out' ? nobody : me, name = `${page}: ${path.replace(/^(social|community|more)\//, '')}${a.length ? ` ${JSON.stringify(a).slice(1, -1)}` : ''}`
   if (why && !name.includes(why)) continue
   const got = [], times = args.includes('--once') ? 1 : 5

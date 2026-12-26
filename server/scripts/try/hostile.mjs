@@ -16,6 +16,11 @@ let n = 0
 for (let i = 0; i < all.length; i += 16) { const who = i % 640 ? null : await as(`hst_${(i / 640).toString(36)}_${run}`); globalThis.now = who ?? globalThis.now; await Promise.all(all.slice(i, i + 16).map(([p, ...a]) => ask(globalThis.now, p, ...a))); n += 16 }
 if (fails.length) console.log([...new Set(fails)].slice(0, 80).join('\n'))
 ok(`${n} questions of nonsense: none breaks`, !fails.length)
+// A thing that can be made no word of, asked every day: to look a name up by it breaks (SRV-85, `more/challenges/page`).
+const wordless = await Promise.all(paths.flatMap((p) => [[{ constructor: 1, toString: 2 }], [lap.id, { constructor: 1, toString: 2 }]].map(async (a) => [p, (await me.go(`/api/${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(a.entries())) })).status])))
+const broke = wordless.filter(([, s]) => s === 500).map(([p]) => p)
+if (broke.length) console.log(`     ${broke.join(' ')}`)
+ok('nor does what no word can be made of, in any question', !broke.length)
 
 // ---- requests, as somebody writes them who has no browser
 const raw = (path, { method = 'POST', body = '{}', ...headers } = {}) => new Promise((yes, no) => { const r = request({ host: at.hostname, port: at.port, path, method, headers: { Host: at.host, 'CF-Connecting-IP': '10.8.8.8', Origin: BASE, 'Content-Type': 'application/json', ...headers } }, (x) => { let s = ''; x.on('data', (b) => (s += b)); x.on('end', () => yes({ status: x.statusCode, text: s, headers: x.headers })) }); r.on('upgrade', (x, line) => { line.destroy(); yes({ status: x.statusCode, text: '', headers: x.headers }) }); r.on('error', no); if (Array.isArray(body)) { for (const b of body) r.write(b); r.end() } else r.end(body) })

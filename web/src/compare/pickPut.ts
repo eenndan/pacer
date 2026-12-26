@@ -1,6 +1,6 @@
 // A corner put on the card for the next session (WEB-282): what the button of PickCorner.tsx does, which comes with the first press.
 import { store as app } from '../app/store'
-import { reader } from '../community/reader'
+import { whoReads } from '../community/reader'
 import { toast } from '../kit/toast'
 import { atFraction } from '../social/maths'
 import { to } from '../social/routes'
@@ -12,7 +12,7 @@ import type { CompareAnswer, CornerCard } from './types'
 const NAMELESS = 'Name this track in the analysis first: corners are kept by their track'
 /** `me`, `it`: the laps of `own` and `vs` in the comparison. `isAt`: whether a corner of the card is `k`. */
 export async function put({ own, vs, me, it, k, tip, isAt }: { own: Slot; vs: Slot; me: CompareAnswer['laps'][number]; it: CompareAnswer['laps'][number]; k: CornerCard; /** What to try there (toTry.ts). */ tip: string; isAt: (c: Corner) => boolean }): Promise<void> {
-  const src = await sourceFor(own), demo = own.key.startsWith('open-') && !!app.get().demo, name = src?.s.track.name ?? own.post.track.name, by = (await reader()).id
+  const src = await sourceFor(own), demo = own.key.startsWith('open-') && !!app.get().demo, name = src?.s.track.name ?? own.post.track.name, by = (await whoReads()).id
   // A card is kept by its track: a recording of a field nobody named yet has none.
   if (!src?.s.track.name && !own.post.track.id) throw new Error(NAMELESS)
   const cid = src && cornerIn(src.s, me, k), f = cid !== null && src && (demo || !app.get().demo) ? await import('../store/focus') : null, base = f && cid !== null ? await f.baseOf(src!.s, cid).catch(() => null) : null

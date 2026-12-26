@@ -346,7 +346,7 @@ export const more = {
   challenges: {
     /** Of a state, else of the first there is any of: those somebody the reader may know of has a lap in first (web/src/social/lists.ts). Who stands where is worked out for the page alone. */
     page: async (c, state: unknown, cursor: unknown): Promise<ChallengesPage> => {
-      if (state !== null && state !== undefined && !Object.hasOwn(ORDER, state as string)) throw no('There is no such state.')
+      if (state !== null && state !== undefined && (typeof state !== 'string' || !Object.hasOwn(ORDER, state))) throw no('There is no such state.')
       const at = from(cursor), on = state === 'finished' ? [] : await listed(c, null, 'on'), over = state === 'finished' || (!state && !on.length) ? await listed(c, null, 'over') : []
       const is = (state as ChallengeState | null | undefined) ?? ((r) => (r ? stateOf(r, c.now) : 'running'))(on[0] ?? over[0]), rows = [...on, ...over].filter((r) => stateOf(r, c.now) === is)
       const driven = new Set(is === 'upcoming' ? [] : (await c.all<{ id: string }>(sql`SELECT x.id FROM challenges x WHERE x.id IN ${list(rows.map((r) => r.id))} AND EXISTS (SELECT 1 FROM laps l INDEXED BY laps_told WHERE ${counts('l', c.now)} AND l.author_id NOT IN ${away(c)})`)).map((r) => r.id))
