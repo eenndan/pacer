@@ -2,11 +2,15 @@
 // the browser can (view transitions). Everywhere else, and with reduced motion, it is a link like any other.
 import { reducedMotion } from '../kit/theme'
 
-type Doc = Document & { startViewTransition?: (f: () => Promise<void>) => { finished: Promise<void> } }
+type Doc = Document & { startViewTransition?: (f: () => Promise<void>) => { finished: Promise<void>; skipTransition(): void } }
 /** The lap page marks its picture with data-lap-media; until it does, its first picture is taken. */
 const HERO = '[data-lap-media]', NAME = 'view-transition-name'
 const WAIT = 320, BACK = 140
 let moving = false
+/** Ends the one under way: another page was asked for. */
+let skip = (): void => {}
+/** Its page is there: what is turned to from now on is another. */
+let landed = false
 let over: Promise<unknown> = Promise.resolve()
 /** The picture has arrived and a frame has been shown: time for what is not in sight yet (WEB-242). */
 export const arrived = (): Promise<void> => over.then(() => new Promise((ok) => {
@@ -29,6 +33,7 @@ function morph(from: HTMLElement, go: () => void, find: () => HTMLElement | null
   from.style.setProperty(NAME, 'lap-media')
   document.documentElement.classList.add('to-lap')
   let to: HTMLElement | null = null
+  landed = false
   const t = (document as Doc).startViewTransition!(async () => {
     from.style.removeProperty(NAME)
     go()
@@ -38,8 +43,11 @@ function morph(from: HTMLElement, go: () => void, find: () => HTMLElement | null
       if (!from.isConnected) to = find()
     }
     to?.style.setProperty(NAME, 'lap-media')
+    landed = true
   })
+  skip = () => t.skipTransition()
   over = t.finished.catch(() => {}).then(() => {
+    skip = () => {}
     to?.style.removeProperty(NAME)
     document.documentElement.classList.remove('to-lap')
     moving = false
@@ -100,6 +108,7 @@ function seek(y: number): void {
 
 /** The address has changed: `show` draws its page, from its top or, back at it, from where it was left. Back from a lap, its picture goes to where it came from. */
 export function turnPage(leftLap: string | null, home: boolean, show: () => void): void {
+  if (landed) skip()
   const now = place(), back = now >= 0 && now < was, to = (was = now, entry()), y = back && !home ? left.get(to) ?? 0 : 0
   const hero = leftLap && back && can() ? document.querySelector<HTMLElement>(HERO) : null
   on = to
