@@ -22,16 +22,16 @@ process.env.PACER_SERVER = `http://127.0.0.1:${server.port}`
 const { as, cron, sampleDrive } = await import('./client.mjs?cuts'), file = databaseAt(server.state)
 const db = (text, ...a) => { const d = open(file); try { return /^\s*SELECT/i.test(text) ? d.prepare(text).all(...a) : d.prepare(text).run(...a) } finally { d.close() } }
 
-// ---- what the tables have, without what no driver would miss
-const ASIDE = new Set(['limits', 'health', 'upkeep', 'sessions', 'codes', 'outbox', 'corner_scores', 'd1_migrations', '_cf_KV', '_cf_METADATA', 'sqlite_sequence']), all = tables(file).filter((t) => !ASIDE.has(t) && !t.startsWith('sqlite_') && !t.startsWith('_cf'))
+// ---- what the tables have, without what no driver would miss: counts of the server's own, and what the search and the looks of late are made of, which the clean-up makes anew out of the rest
+const ASIDE = new Set(['limits', 'health', 'upkeep', 'sessions', 'codes', 'outbox', 'corner_scores', 'finds', 'parts', 'unfolded', 'lately_from', 'd1_migrations', '_cf_KV', '_cf_METADATA', 'sqlite_sequence']), all = tables(file).filter((t) => !ASIDE.has(t) && !t.startsWith('sqlite_') && !t.startsWith('_cf'))
 function rows() {
   const d = open(file, true), out = new Map()
-  // A file that belongs to nothing is on its way out (cron.ts); one that something has must be there.
-  try { for (const t of all) for (const r of d.prepare(`SELECT * FROM "${t}"${t === 'blobs' ? ' WHERE used_by IS NOT NULL' : ''}`).all()) { const k = `${t} ${JSON.stringify(r)}`; out.set(k, (out.get(k) ?? 0) + 1) } } finally { d.close() }
+  // A file that belongs to nothing is on its way out (cron.ts); one that something has must be there. A board without a lap is no board.
+  try { for (const t of all) for (const r of d.prepare(`SELECT * FROM "${t}"${t === 'blobs' ? ' WHERE used_by IS NOT NULL' : t === 'boards' ? ' WHERE laps > 0' : ''}`).all()) { const k = `${t} ${JSON.stringify(r)}`; out.set(k, (out.get(k) ?? 0) + 1) } } finally { d.close() }
   return out
 }
-/** When a file began to be somebody's says nothing: it is asked only of those that are nobody's. */
-const plain = (s) => s.replace(/^(blobs .*"at":)\d+/, '$1<at>').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>').replace(/k-[a-z0-9]+-key/g, '<key>').replace(/#\d+/g, '<n>').replace(/\b1[789]\d{11}(\.\d+)?\b/g, '<at>').replace(/"(rowid|id)":\d+/g, '"$1":<n>').replace(/[0-9a-f]{32,64}/g, '<hash>').replace(/cut_z[a-z0-9]+/g, '<z>').replace(/"avatar_seed":\d+/g, '"avatar_seed":<n>')
+/** When a file began to be somebody's says nothing: it is asked only of those that are nobody's. That a challenge's start was told is the clean-up's own mark. */
+const plain = (s) => s.replace(/^(challenges .*"told":)\d/, '$1<told>').replace(/^(blobs .*"at":)\d+/, '$1<at>').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>').replace(/k-[a-z0-9]+-key/g, '<key>').replace(/#\d+/g, '<n>').replace(/\b1[789]\d{11}(\.\d+)?\b/g, '<at>').replace(/"(rowid|id)":\d+/g, '"$1":<n>').replace(/[0-9a-f]{32,64}/g, '<hash>').replace(/cut_z[a-z0-9]+/g, '<z>').replace(/"avatar_seed":\d+/g, '"avatar_seed":<n>')
 /** Rows more, and rows less, as sorted text. */
 const between = (was, is) => [...[...is].flatMap(([k, m]) => Array(Math.max(0, m - (was.get(k) ?? 0))).fill(`+ ${plain(k)}`)), ...[...was].flatMap(([k, m]) => Array(Math.max(0, m - (is.get(k) ?? 0))).fill(`- ${plain(k)}`))].sort()
 
@@ -97,13 +97,13 @@ const ACTS = {
   'a new list of laps': { make: () => { const k = key(); return () => [`${C}putCollection`, { key: k, title: 'Best', about: '', visibility: 'public' }] } },
   'put a lap in a list': { make: async (x) => { const l = await x.a.ask(`${C}putCollection`, { title: 'Best', about: '', visibility: 'public' }); return () => [`${C}collect`, l.id, x.two, true] } },
   'make a club': { make: () => { const k = key(), name = `Cut #${++turn}`; return () => ['social/makeClub', { key: k, name, homeTrackId: null }] } },
-  'plan a club day': { make: async (x) => { const c = await x.a.ask('social/makeClub', { name: `Cut #${++turn}`, homeTrackId: null }), at = Date.now() + 864e5, k = key(); return () => ['more/clubs/planDay', c.id, { track: x.track, at, vehicleClass: 'Senior', note: '' }, k] } },
+  'plan a club day': { make: async (x) => { const c = await x.a.ask('social/makeClub', { name: `Cut #${++turn}`, homeTrackId: null }), at = new Date(Date.now() + 864e5).toISOString().slice(0, 10), k = key(); return () => ['more/clubs/planDay', c.id, { day: `${x.track}~Senior~Dry~${at}~${at}`, title: 'Practice' }, k] } },
   'a note of a club': { make: async (x) => { const c = await x.a.ask('social/makeClub', { name: `Cut #${++turn}`, homeTrackId: null }), k = key(); return () => ['more/clubs/pinNote', c.id, { track: x.track, vehicleClass: 'Senior', corner: 2, text: 'Late' }, k] } },
   'make a challenge': { make: (x) => { const k = key(), startsAt = Date.now(); return () => ['social/makeChallenge', { key: k, title: 'Cut', trackId: x.track, vehicleClass: 'Senior', conditions: null, startsAt, endsAt: startsAt + 864e5 }] } },
   'set a goal': { make: (x) => () => ['social/setGoal', { trackId: x.track, vehicleClass: 'Senior', timeS: T - 1 }] },
   'follow somebody': { make: async (x) => { await x.a.ask('social/follow', x.hb, false); return () => ['social/follow', x.hb, true] } },
   'block somebody': { make: async (x) => { await x.a.ask('social/comment', x.two, 'One'); return () => ['social/block', x.hb, true] }, after: (x) => x.a.ask('social/block', x.hb, false) },
-  'report somebody': { make: async (x) => { await x.a.ask('social/unreport', 'lap', x.two).catch(() => {}); return () => ['social/report', 'lap', x.two, 'spam'] } },
+  'report somebody': { make: async (x) => { await x.a.ask('social/unreport', 'lap', x.two).catch(() => {}); return () => ['social/report', 'lap', x.two, 'Spam'] } },
   'change the profile': { make: (x) => () => ['social/updateMe', { name: 'Other', handle: x.ha, bio: 'Hello' }] },
   'keep records on every device': { make: () => { const id = key(), at = Date.now(); return () => ['more/kept/put', [{ c: 'cut-notes', id, v: { id, text: 'One' }, at }]] } },
   'a lap out of a file': { make: async (x) => { await x.a.ask('social/setMedia', x.one, await ready(x.a)); const { lap } = await x.a.ask('social/exportPost', x.one); return async () => ['social/importPost', lap, { clip: await x.b.put(film) }] }, by: 'b' },
@@ -115,9 +115,18 @@ async function pair(k) {
   const lap = await b.ask('social/share', draft({}, { track: { name: `Cuts ${run}` } }))
   await a.ask('social/follow', hb, true); await b.ask('social/follow', ha, true)
   for (const w of [a, b]) w.id = (await w.ask('social/me')).id
-  return { a, b, ha, hb, track: lap.track.id, base: lap.id }
+  const ids = [a.id, b.id], people = db('SELECT * FROM users WHERE id IN (?, ?)', ...ids), ties = db('SELECT * FROM ties WHERE by_id IN (?, ?) OR to_id IN (?, ?)', ...ids, ...ids), news = db('SELECT * FROM news WHERE user_id IN (?, ?)', ...ids)
+  /** Who they are and whom they follow, as it was: a block, or another name, would be there already the next time. */
+  const reset = () => {
+    db('DELETE FROM ties WHERE by_id IN (?, ?) OR to_id IN (?, ?)', ...ids, ...ids)
+    for (const [t, all] of [['ties', ties], ['news', news]]) for (const r of all) db(`INSERT INTO ${t} (${Object.keys(r)}) VALUES (${Object.keys(r).map(() => '?')})`, ...Object.values(r))
+    for (const { id, ...r } of people) db(`UPDATE users SET ${Object.keys(r).map((c) => `${c} = ?`)} WHERE id = ?`, ...Object.values(r), id)
+  }
+  return { reset, a, b, ha, hb, track: lap.track.id, base: lap.id }
 }
 const send = async (who, [path, ...args], more = {}) => { const r = await who.go(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...more }, body: JSON.stringify(Object.fromEntries(args.flatMap((v, i) => (v === undefined ? [] : [[i, v]])))) }); return { steps: Number(r.headers.get('x-steps') ?? 0), ...(await r.json()) } }
+// The sample is put in without its record book, which the first clean-up writes; that is no act's.
+await cron()
 let k = 0
 for (const [i, [name, act]] of Object.entries(ACTS).entries()) {
   if (i % of !== mine - 1 || (names.length && !names.some((x) => name.includes(x)))) continue
@@ -132,6 +141,7 @@ for (const [i, [name, act]] of Object.entries(ACTS).entries()) {
     // The next one begins as this one did.
     for (const w of [x.a, x.b]) for (const l of db('SELECT id FROM laps WHERE author_id = ? AND id <> ?', w.id, x.base)) await w.raw('social/remove', l.id)
     for (const t of ['threads', 'duels', 'days', 'clubs', 'challenges', 'collections', 'goals', 'stories', 'highlights', 'reports', 'news', 'marks', 'kept']) db(`DELETE FROM ${t}`)
+    x.reset()
     return { answer, left }
   }
   try {
@@ -143,6 +153,7 @@ for (const [i, [name, act]] of Object.entries(ACTS).entries()) {
   for (let i = 1; i <= steps; i++) {
     for (const how of ['dead', 'fails']) held(`${how} after write ${i} of ${steps}, then again`, await once(async (who, args) => { const r = await send(who, await args(), { 'x-cut': String(i), 'x-how': how }); return how === 'fails' && !r.error ? r : send(who, await args()) }))
     held(`the same comes before write ${i} of ${steps}`, await once(async (who, args) => { const r = await send(who, await args(), { 'x-cut': String(i), 'x-how': 'same' }); return r.error ? send(who, await args()) : r }))
+    held(`the clean-up runs before write ${i} of ${steps}`, await once(async (who, args) => { const r = await send(who, await args(), { 'x-cut': String(i), 'x-how': 'cron' }); return r.error ? send(who, await args()) : r }))
   }
   console.log(`${name}: ${steps} writes`)
   } catch (e) { say(false, `${name}: ${e.message}`) }
