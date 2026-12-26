@@ -23,6 +23,8 @@ import { keptFor, lapId } from './plainKept'
 import './Picker.css'
 
 interface Group { name: string; laps: Slot[] }
+/** The open recording is in the library too: its best lap once (SRV-73). */
+const others = (library: Slot[], open: readonly Slot[]): Slot[] => library.filter((x) => !open.some((o) => Math.abs(o.post.lapTimeS - x.post.lapTimeS) < 0.0005))
 async function groupsAt(trackId: string, focus: LapPost | null): Promise<{ alike: { post: LapPost; why: string[] }[]; groups: Group[]; classes: VehicleClass[]; board: LapPost[] }> {
   const [friends, mine, board, page, follow] = await Promise.all([friendLaps(trackId).catch(() => []), api.myLaps(trackId).catch(() => []), api.leaderboard(trackId), api.track(trackId), api.feed(null, { scope: 'following', trackId }).catch(() => ({ items: [] as LapPost[] }))])
   const cls = focus?.vehicleClass, same = cls ? await api.leaderboard(trackId, { vehicleClass: cls }) : board, record = same[0]?.post, next = focus ? same.filter((e) => e.post.lapTimeS < focus.lapTimeS).at(-1)?.post : undefined
@@ -52,7 +54,7 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
   const { trackId, focus } = props, [q, ask] = useState(''), [cls, setCls] = useState<VehicleClass | null>(focus?.vehicleClass ?? null)
   const got = useAsync(() => groupsAt(trackId, focus), [trackId, focus?.id]), local = useAsync(async () => {
     const [open, library] = await Promise.all([openSlots().catch(() => ({ slots: [] as Slot[] })), librarySlots().catch(() => [] as Slot[])]), beside = props.ref_ ?? (await api.leaderboard(trackId)).map((e) => fromPost(e.post))[0], ok = (x: Slot) => !beside || fits(beside, x) === null
-    return [{ name: 'Open recording', laps: open.slots.filter(ok).slice(0, 12) }, { name: 'My library', laps: library.filter(ok) }]
+    return [{ name: 'Open recording', laps: open.slots.filter(ok).slice(0, 12) }, { name: 'My library', laps: others(library, open.slots).filter(ok) }]
   }, [trackId, props.ref_?.key], 'still')
   const board = useMemo(() => {
     const best = new Map<string, LapPost>()
@@ -123,7 +125,7 @@ function InStudio(props: { st: Studio; at: number | undefined; close: () => void
 }
 /** Beside a lap of a recording that is on no track here. */
 function Locals(props: { first: Slot; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {
-  const got = useAsync(async () => [...(await openSlots()).slots, ...(await librarySlots()), ...bestOfEach(await friendLaps()).map(fromPost)].filter((x) => fits(props.first, x) === null), [], 'still')
+  const got = useAsync(async () => [...await openSlots().then(async ({ slots }) => [...slots, ...others(await librarySlots(), slots)]), ...bestOfEach(await friendLaps()).map(fromPost)].filter((x) => fits(props.first, x) === null), [], 'still')
   return <div class="cp">{got.data?.length ? got.data.map((x) => <LapRow key={x.key} slot={x} beside={x.key === props.first.key ? null : props.first.post.lapTimeS} on={props.taken(x.key)} onPick={() => props.onPick(x)} />) : got.data ? <p class="k-meta">No other lap of this layout here.</p> : <Skeleton h={56} />}</div>
 }
 /** `at`: the place in the tray whose lap is replaced; else one is added. */
@@ -132,7 +134,7 @@ export const openPicker = (st: Studio, at?: number): void => void openSheet({ ti
 /** From nothing: first where, then whose. */
 function Start(props: { close: () => void; onPair: (a: Slot, b: Slot) => void; /** One is enough. */ onOne?: (x: Slot) => void }) {
   const tracks = useAsync(async () => { const all = await api.trackPages(), mine = await Promise.all(all.map((t) => api.myLaps(t.track.id, { limit: 1 }).catch(() => []))), friends = new Set((await friendLaps().catch(() => [])).map((p) => p.track.id)); return all.map((t, i) => ({ t, mine: mine[i]!.length > 0, friend: friends.has(t.track.id) })).filter((x) => x.t.laps > 1 || x.mine || x.friend).sort((a, b) => Number(b.friend) - Number(a.friend) || Number(b.mine) - Number(a.mine) || b.t.laps - a.t.laps) }, [], 'still')
-  const recs = useAsync(async () => [...(await openSlots()).slots.slice(0, 12), ...(await librarySlots())], [], 'still').data ?? []
+  const recs = useAsync(async () => { const { slots } = await openSlots(); return [...slots.slice(0, 12), ...others(await librarySlots(), slots)] }, [], 'still').data ?? []
   const [at, go] = useState<TrackPage | 'mine' | null>(null), [one, take] = useState<Slot | null>(null)
   const pick = (x: Slot): void => { if (props.onOne) { props.close(); props.onOne(x) } else if (!one) take(x); else if (one.key === x.key) take(null); else { const why = fits(one, x); if (why) toast(why, { bad: true }); else { props.close(); props.onPair(one, x) } } }
   if (!at) return <div class="cp-tracks">{tracks.data && recs.length > (props.onOne ? 0 : 1) ? <button type="button" onClick={() => go('mine')}><span class="art"><TrackArt line={recs[0]!.post.trace} /></span><b>My recordings</b><small>{recs.length} laps</small></button> : null}{tracks.data ? tracks.data.map(({ t, mine, friend }) => (
