@@ -1,5 +1,6 @@
 // A talk, given again (WEB-252): the sound, and the player doing what its author did. One clock, the sound's; without a sound, the page's own.
 // What is shown at a moment comes out of `momentAt` alone, so a hand on the bar and plain playing are the same thing.
+import { inWords } from '../kit/inWords'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Pair } from '../analyses/usePair'
 import { useSides } from '../analyses/useSides'
@@ -98,7 +99,7 @@ export function Replay(props: { pair: Pair; talk: Talk; /** Null: it is not in t
     const { ms } = clock, m = momentAt(talk, ms, t), e = sync.current
     if (range.current) range.current.value = String(ms)
     if (time.current) time.current.textContent = `${clockOf(ms)} / ${clockOf(talk.ms)}`
-    range.current?.setAttribute('aria-valuetext', `${clockOf(ms)} of ${clockOf(talk.ms)}`)
+    inWords(range.current, `${clockOf(ms)} of ${clockOf(talk.ms)}`)
     bar.current?.style.setProperty('--at', `${(100 * ms) / talk.ms}%`)
     show((was) => (was.rate === m.rate && was.lock === m.lock && was.span === m.span && was.look === m.look && was.ink === m.ink ? was : m))
     if (!e) return

@@ -185,7 +185,7 @@ body.home .soc { padding-top: var(--s4); }
 /* Windows' high contrast (WEB-124): it takes the backgrounds and the borders' colours away. What is chosen, and what is a
    picture of a figure, keep theirs. */
 @media (forced-colors: active) {
-  .soc canvas, .soc-map, .soc-bar i, .soc .by i, .soc-av { forced-color-adjust: none; } .soc canvas, .soc-map { background: var(--panel); }
+  .soc canvas, .soc-map, .soc-bar i, .soc .by i, .soc-av { forced-color-adjust: none; } .soc canvas:not(canvas + canvas, .w-trail, .w-hud, .w-duo, .dp, .cmp-glass canvas), .soc-map { background: var(--panel); }   /* not the one that lies over another: it would hide it (SRV-93) */
   [aria-pressed="true"], [aria-current], .soc tr.mine { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; } .soc tr.mine * { color: HighlightText; }
 }
 /* Under a finger (WEB-123). iOS zooms the page into a field whose text is under 16 px, and leaves it so. What is pressed is

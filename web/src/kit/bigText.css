@@ -15,7 +15,7 @@
 
 /* ---- Home, stories ---- */
 :root[data-big] .tc { height: auto; } :root[data-big] .ms-last { flex-wrap: wrap; white-space: normal; } :root[data-big] .cs .cs-share { flex-wrap: wrap; } :root[data-big] .cs .cs-share > .primary { flex: 1 1 60%; }
-:root[data-big] :is(.fd-hot, .st-row, .st-kept) { height: auto; } :root[data-big] .fd-hot { min-height: 108px; } :root[data-big] .st-row { padding-bottom: 4px; } :root[data-big] .st-kept { min-height: 104px; } :root[data-big] .st-beside-in { padding: 0 var(--s2); text-align: center; } :root[data-big] .st-row > li { width: calc(76px + var(--up) * 1.5); }
+:root[data-big] :is(.fd-hot, .st-row, .st-kept) { height: auto; } :root[data-big] .fd-hot { min-height: 108px; } :root[data-big] .st-row { padding-bottom: 4px; } :root[data-big] .st-kept { min-height: 104px; } :root[data-big] .st-beside-in { padding: 0 var(--s2); text-align: center; } :root[data-big] .st-row > li { width: calc(76px + var(--up) * 4); }
 :root[data-big] #taste > b { contain: none; width: auto; left: auto; right: 12px; padding-inline: 10px; }
 :root[data-big] .st-head { grid-template-columns: minmax(0, 1fr) auto auto; } :root[data-big] .st-who { flex-wrap: wrap; row-gap: 0; }
 
@@ -51,6 +51,10 @@
 :root[data-big] .bd-row { padding-block: 6px; }
 :root[data-big] .soc-tile { grid-template-columns: minmax(0, 1fr); } :root[data-big] .soc-tile > .note { grid-column: 1; grid-row: auto; }
 :root[data-big] .ms-top { height: auto; } :root[data-big] :is(.ms-chat, .ms-in, .ms-say) { max-width: 100%; box-sizing: border-box; }
+
+/* One thing beside another goes under it where the longest word had no room (SRV-93). */
+:root[data-big] :is(.lp-driver, .w-name, .lm-ranks li, .lm-ranks li > a, .ac li, .st-line) { flex-wrap: wrap; } :root[data-big] :is(.lp-driver > a, .lm-ranks .who, .ac-what, .st-line > span) { flex: 1 1 60%; }
+:root[data-big] .st-to.st-strip button { width: calc(68px + var(--up) * 3); } :root[data-big] .fd-person { width: calc(156px + var(--up) * 3); } :root[data-big] .cs-lap { flex-basis: calc(152px + var(--up) * 3); }
 
 /* ---- the player ---- */
 :root[data-big] .cmp-scrub { height: calc(62px + var(--up)); }
@@ -110,6 +114,7 @@
   :root[data-big] .big .cv-side .k-time { font-size: 18px; } :root[data-big] .cs-lap .fig .k-time { font-size: 11px; } :root[data-big] .vs2 > header { gap: 4px; } :root[data-big] .vs2-face b { font-size: 13px; } :root[data-big] .w-tabs { gap: 12px; } :root[data-big] .w-tabs button { font-size: 13px; }
   :root[data-big] .main[data-mini] .slot-video:not(.fs) .fs-read { top: 8px !important; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-lap { font-size: 9px; line-height: 14px; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-big { font-size: 15px; line-height: 20px; }
   :root[data-big] .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip] .cmp-delta { left: 11px; right: auto; top: auto; bottom: 9px; } :root[data-big] .cmp[data-phone] .cmp-stage[data-n="2"][data-view=pip] .cmp-delta small { display: none; }
+  :root[data-big] .fd-foot.pair { grid-template-columns: minmax(0, 1fr); } :root[data-big] .kg-row { grid-template-columns: 38px minmax(0, 1fr) auto 20px; } :root[data-big] .kg-row > .k-av { display: none; }
   :root[data-big] .cp-row { flex-wrap: wrap; } :root[data-big] .cp-row .who { flex: 1 1 60%; } :root[data-big] .cp-row .fig { order: 3; flex: 1 1 auto; padding-left: 52px; text-align: left; } :root[data-big] .cp-row .fig > small { justify-content: flex-start; } :root[data-big] .cp-row .add { order: 4; }
   :root[data-big] .own-strip button { font-size: 9px; }
   :root[data-big] .st-line { flex-wrap: wrap; } :root[data-big] .st-line > .st-go { order: 1; } :root[data-big] .st-line > em { order: 2; flex: 1 0 100%; max-width: none; padding-left: 34px; box-sizing: border-box; text-align: left; } :root[data-big] .st-line > .k-btn { order: 2; margin-left: 34px; }

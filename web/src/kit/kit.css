@@ -66,7 +66,7 @@
 /* No movement anywhere: what comes in is there at once. The bar that says a page is at work goes on. */
 @media (prefers-reduced-motion: reduce) { *:not(.bar > i, .k-skel), *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; } }
 /* In a high contrast a shadow or a ground of another colour is not drawn: the focus and what is chosen have a line of their own there (SRV-93). */
-@media (forced-colors: active) { .k-seg-on { background: Highlight !important; } :focus-visible { outline: 2px solid Highlight !important; } :is([aria-pressed=true], [aria-checked=true], [aria-selected=true], a[aria-current]) { text-decoration: underline 3px !important; border: 2px solid Highlight !important; } }
+@media (forced-colors: active) { .k-seg-on { background: Highlight !important; } :focus-visible { outline: 2px solid Highlight !important; } :is([aria-pressed=true], [aria-checked=true], [aria-selected=true], a[aria-current]) { text-decoration: underline 3px !important; } }
 /* The focus on a picture, whatever is in it: an orange line inside a dark one, over the picture and not cut off by its box (WEB-249). */
 :is(.pt, .an-media, .k-media-hit, .lm-tiles a, .ses-best, .ls-hit, .st-tap, .bd-art, .vs2-art):focus-visible { outline: none; }
 :is(.pt, .an-media, .k-media-hit, .lm-tiles a, .ses-best, .ls-hit, .st-tap, .bd-art, .vs2-art):focus-visible::after { content: ""; position: absolute; z-index: 5; inset: 0; border-radius: inherit; outline: 3px solid #ff7a45; outline-offset: -3px; box-shadow: inset 0 0 0 5px #0b0b0d; pointer-events: none; }

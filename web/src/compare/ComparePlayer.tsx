@@ -32,6 +32,7 @@
 //
 // What moves at each frame (clocks, gap, playhead) is written straight into the page; this component renders on a press only.
 
+import { inWords } from '../kit/inWords'
 import { dragDown, thrown } from '../kit/drag'
 import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRef } from 'preact/hooks'
@@ -223,7 +224,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       say(p.querySelector('small'), all !== null ? `${even ? 'level ' : ''}${/ to /.test(part!.name) ? '' : 'in '}${part!.name}` : first === null ? 'level' : `${first ? b.name : a.name} ahead`)
     }
     // Read out when it is asked for: the bar's own words.
-    r?.setAttribute('aria-valuetext', `${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)
+    inWords(r, `${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)
     // How B's rate differs, a few times a second at the most: it is read, not watched.
     const tag = chipB.current?.querySelector('.r'), v = vb.current, t = performance.now(), slowed = chipA.current?.querySelector('.r')
     if (tag && t - now.painted > 250) {
