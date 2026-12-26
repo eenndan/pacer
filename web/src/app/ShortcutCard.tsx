@@ -4,7 +4,7 @@
 
 import { render } from 'preact'
 import { modal } from '../kit/modal'
-import { Cues } from './Cues'
+import { Cues, LetterKeys } from './Cues'
 import './shortcutCard.css'
 import { forKeys, MAC, ROWS } from './shortcutRows'
 
@@ -32,6 +32,7 @@ export function openCard(from: HTMLElement): void {
           <dl>{rows.map(([k, what]) => <div key={k + what}><dt>{forKeys(k, MAC)}</dt><dd>{what}</dd></div>)}</dl>
         </section>
       ))}
+      <LetterKeys />
       <Cues />
       <p><button type="button" autofocus onClick={close}>Close</button></p>
     </div>, box)

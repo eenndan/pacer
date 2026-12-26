@@ -3,7 +3,7 @@
 import { wholeOf } from '../store/sessions'
 import { useEffect, useState } from 'preact/hooks'
 import { hasMph } from '../analysis/mph'
-import { Cues, SmallVideo } from '../app/Cues'
+import { Cues, LetterKeys, SmallVideo } from '../app/Cues'
 import { U, setUnits } from '../app/format'
 import { store } from '../app/store'
 import { Avatar } from '../kit/Avatar'
@@ -123,6 +123,7 @@ export default function Settings(props: { me: User | null; onOut: () => void }) 
           <Line icon="gauge" title="Units" wide><Units /></Line>
           <div class="st-tick"><Icon name="eye" size={22} /><Cues /></div>
           <div class="st-tick wide-only"><Icon name="video-camera" size={22} /><SmallVideo /></div>
+          <div class="st-tick"><Icon name="keyboard" size={22} /><LetterKeys /></div>
         </Group>
         {me ? <Later key="privacy" load={privacy} with={{ onGone: refreshFeed }} /> : null}
         <Kept />

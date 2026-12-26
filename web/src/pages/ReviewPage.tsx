@@ -49,7 +49,7 @@ function One(props: { q: ReviewRequest; me: string }) {
     <div class="k-page rv">
       <header class="k-top rv-top">
         <a class="k-icon-btn" href={to.reviews()} aria-label="All reviews"><Icon name="arrow-left" /></a>
-        <a href={to.user(q.lap.author.handle)} class="rv-face"><Avatar user={q.lap.author} size={48} /></a>
+        <a href={to.user(q.lap.author.handle)} class="rv-face" aria-label={q.lap.author.name}><Avatar user={q.lap.author} size={48} /></a>
         <div class="rv-ask"><Heading title={q.ask} class="k-title" /><p class="k-meta">{q.mine ? `You asked ${whom || 'nobody'}` : q.lap.author.name}{q.sample ? ' · Sample' : ''} · <a href={to.track(q.lap.track.id)}>{q.lap.track.name}</a> · {q.lap.vehicleClass} · {q.lap.conditions} · <time title={full(q.at)}>{ago(q.at).replace(' ', '\u00a0')}</time></p></div>
         <div class="rv-times"><span class="a"><i /> <LapTime s={q.lap.lapTimeS} size="m" /></span>{q.vs ? <><span class="b"><i /><LapTime s={q.vs.lapTimeS} size="m" /></span><DeltaPill s={q.lap.lapTimeS - q.vs.lapTimeS} level={lapLevel(q.lap, q.vs)} /></> : null}</div>
         <button type="button" class="k-icon-btn" aria-label="Send to" title="Send to" onClick={(e) => void openSend({ kind: 'review', id: q.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>

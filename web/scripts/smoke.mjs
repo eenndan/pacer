@@ -145,6 +145,7 @@ const mapNames = async (page) => {
   expect(!said.wrong.length && said.n > 4, `${said.n} names on the map: ${said.wrong}`)
   return said.n
 }
+const SHOWN = 12   // how many faults a walk names
 const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20', '#/compare', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/track/quillmere?tab=corners', '#/records', '#/clubs', '#/club/c-six-speed', '#/challenges',
   '#/search?q=otter', '#/activity', '#/messages', '#/messages/th-rival', '#/reviews', '#/review/rq-s8', '#/duels', '#/friends', '#/analysis', '#/analysis/an-s171-s4', '#/puzzle', '#/lap/s1', '#/lap/s1/analysis', '#/learn/s1', '#/session/s1', '#/u/apex_otter',
   '#/u/apex_otter?progress', '#/vs/apex_otter/mika_marrow', '#/me', '#/me?progress', '#/me?goals', '#/me?saved', '#/me?privacy', '#/library', '#/card', '#/stories/sideways_sable', '#/analyse', '#/about', '#/no/such/page']
@@ -2572,6 +2573,138 @@ const WALKS = {
     for (const r of ROUTES) { await go(r); await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim(), null, { timeout: 10_000 }).catch(() => { throw new Error(`${r}: an empty page`) }); await page.waitForTimeout(250) }
     return `${ROUTES.length} routes`
   },
+  /** Every page with the keys alone, and as a screen reader has it (SRV-93): what answers a press has a name, no heading leaves a level out, what is pressed is 24 px or
+   *  stands clear, and what Tab comes to is in sight, under no bar, and shows it, in a high contrast too, where no shadow is drawn. */
+  'every-route-keys': { as: { reducedMotion: 'reduce', forcedColors: 'active' }, walk: async ({ page, ctx, go }) => {
+    if (engine !== 'chrome') return 'only Chrome says what a screen reader has'
+    const cdp = await ctx.newCDPSession(page), wrong = new Set()
+    let stops = 0
+    for (const r of ROUTES) {
+      await go(r)
+      await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim() && !document.querySelector('main [aria-busy=true]'), null, { timeout: 10_000 }).catch(() => {})
+      await page.waitForTimeout(300)
+      const { nodes } = await cdp.send('Accessibility.getFullAXTree'), by = new Map(nodes.map((n) => [n.nodeId, n]))
+      let level = 0
+      const read = (n) => {
+        if (!n) return
+        const role = n.role?.value, name = n.name?.value?.trim()
+        if (!n.ignored) {
+          if (/^(button|link|checkbox|radio|switch|slider|textbox|searchbox|combobox|tab|image|dialog|menuitem)$/.test(role) && !name) wrong.add(`${r}: a ${role} without a name`)
+          if (role === 'heading') { const l = n.properties?.find((p) => p.name === 'level')?.value.value; if (l > level + 1) wrong.add(`${r}: heading ${l} after ${level}: "${name}"`); level = l }
+        }
+        for (const c of n.childIds ?? []) read(by.get(c))
+      }
+      read(nodes[0])
+      for (const w of await page.evaluate(() => {
+        const all = [...document.querySelectorAll('a[href], button, input, select, textarea, [role=button], [role=slider]')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('p, [inert], [aria-hidden=true]')).map((e) => {
+          // What an ::after spreads over counts: it is pressed as well.
+          const b = e.getBoundingClientRect(), a = getComputedStyle(e, '::after'), wide = a.content !== 'none' && a.position === 'absolute', x = b.x + b.width / 2, y = b.y + b.height / 2
+          return { e, x, y, w: Math.max(b.width, wide ? parseFloat(a.width) || 0 : 0), h: Math.max(b.height, wide ? parseFloat(a.height) || 0 : 0) }
+        }).filter((t) => t.w > 1 && t.h > 1), out = []
+        // WCAG 2.2, 2.5.8: a smaller one is right where a circle of 24 px about its middle meets no other.
+        for (const t of all) if (Math.min(t.w, t.h) < 23.5 && all.some((o) => o !== t && !o.e.contains(t.e) && !t.e.contains(o.e) && Math.max(Math.abs(o.x - t.x) - (Math.min(o.w, o.h) < 23.5 ? 12 : o.w / 2), 0) ** 2 + Math.max(Math.abs(o.y - t.y) - (Math.min(o.w, o.h) < 23.5 ? 12 : o.h / 2), 0) ** 2 < 143)) out.push(`${Math.round(t.w)} by ${Math.round(t.h)} px, close to another: ${t.e.tagName}.${t.e.className} "${(t.e.ariaLabel ?? t.e.textContent).trim().slice(0, 30)}"`)
+        // In a high contrast a ground is given to what is drawn, but not to what lies over a picture.
+        const drawn = [...document.querySelectorAll('canvas, video')].filter((e) => e.checkVisibility() && e.clientWidth > 40)
+        for (const [i, e] of drawn.entries()) {
+          const q = e.getBoundingClientRect(), under = e.matches('canvas') && getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' && drawn.slice(0, i).find((u) => { const p = u.getBoundingClientRect(); return Math.abs(p.x - q.x) + Math.abs(p.y - q.y) < 8 && Math.abs(p.width - q.width) < 8 })
+          if (under) out.push(`a picture is covered in a high contrast: ${under.parentElement.tagName}.${under.parentElement.className} by ${e.tagName}.${e.className}`)
+        }
+        return out
+      })) wrong.add(`${r}: ${w}`)
+      await page.evaluate(() => { document.activeElement?.blur(); scrollTo(0, 0); window.__tabbed = new Set() })
+      for (let i = 0; i < (r === '#/lap/s1' ? 120 : 60); i++) {   // on past the lap's comments, whose field stays at the foot
+        await page.keyboard.press('Tab')
+        const at = await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => {
+          const e = document.activeElement
+          if (!e || e === document.body || window.__tabbed.has(e)) return done(null)
+          window.__tabbed.add(e)
+          // A link laid over its row by its ::after has no box of its own: the row's then.
+          const own = e.getBoundingClientRect(), q = own.width && own.height ? own : e.offsetParent.getBoundingClientRect(), css = getComputedStyle(e), after = getComputedStyle(e, '::after'), said = `${e.tagName}.${e.className} "${(e.ariaLabel ?? e.textContent).trim().slice(0, 30)}"`
+          const line = (c) => c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 1.5
+          if (![css, after].some(line) && ![...document.querySelectorAll(':focus-within')].some((p) => line(getComputedStyle(p)))) return done(`nothing shows that it has the focus: ${said}`)
+          // Some of it is in sight: WCAG 2.2, 2.4.11.
+          const l = Math.max(q.left, 0), t = Math.max(q.top, 0), w = Math.min(q.right, innerWidth) - l, h = Math.min(q.bottom, innerHeight) - t
+          const seen = w > 0 && h > 0 && [0.1, 0.5, 0.9].some((x) => [0.1, 0.5, 0.9].some((y) => { const o = document.elementFromPoint(l + w * x, t + h * y); return o && (e.contains(o) || o.contains(e) || e.labels && [...e.labels].some((b) => b.contains(o))) }))
+          done(seen || e.matches('input[type=file]') ? '' : `the focus is out of sight: ${said} at ${[q.x, q.y, q.width, q.height].map(Math.round)}`)
+        })))
+        if (at === null) break
+        stops++
+        if (at) wrong.add(`${r}: ${at}`)
+      }
+    }
+    expect(!wrong.size, `${wrong.size}: ${[...wrong].slice(0, SHOWN).join('\n        ')}`)
+    return `${ROUTES.length} routes, ${stops} stops`
+  } },
+  /** Keys that are letters can be turned off (WCAG 2.1.4), never take one from somebody who types, and a slider that moves by itself is not read out at each frame (SRV-93). */
+  'letters-and-sliders': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go, on }) => {
+    await go('#/lap/s1')
+    const field = page.getByLabel('Add a comment').first(), has = () => field.evaluate((e) => e === document.activeElement)
+    await field.waitFor()
+    await page.waitForTimeout(800)
+    await page.keyboard.press('c')
+    await page.waitForTimeout(200)
+    expect(await has(), 'C does not go to the comment')
+    await page.keyboard.type('c m f j k l b n')
+    expect((await field.inputValue()) === 'c m f j k l b n' && page.url().endsWith('#/lap/s1'), `of what was typed there is "${await field.inputValue()}"`)
+    await go('#/me?privacy')
+    await on('checkbox', /^Letter keys/).uncheck()
+    await go('#/lap/s1')
+    await field.waitFor()
+    await page.waitForTimeout(800)
+    await page.evaluate(() => document.activeElement?.blur())
+    await page.keyboard.press('c')
+    await page.waitForTimeout(200)
+    expect(!(await has()), 'C is still a key where letters are turned off')
+    await go('#/watch')
+    const slider = page.getByRole('slider', { name: 'Position on the lap' }).filter({ visible: true }).first()
+    await slider.focus()
+    const said = await slider.evaluate(async (e) => {
+      let n = 0
+      const from = e.value
+      new MutationObserver(() => n++).observe(e, { attributeFilter: ['aria-valuetext'] })
+      await new Promise((r) => setTimeout(r, 2000))
+      return { n, moved: e.value !== from }
+    })
+    expect(said.n < 3, `the slider is read out ${said.n} times in 2 s`)
+    const was = await slider.getAttribute('aria-valuetext')
+    await page.keyboard.press('PageUp')
+    await until(page, (was) => document.activeElement.getAttribute('aria-valuetext') !== was, 'a key on the slider says nothing', was)
+    return said.moved ? 'moving' : 'at rest'
+  } },
+  /** Every page at 400 % (320 by 256) and with a text of 200 % (SRV-93): nothing scrolls sideways, and no word is broken in two for want of room. */
+  'every-route-large': { as: PHONE, walk: async ({ page, ctx, go }) => {
+    if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
+    const cdp = await ctx.newCDPSession(page), wrong = []
+    for (const [how, size, standard] of [['400 %', { width: 320, height: 256 }, 16], ['text of 200 %', { width: 390, height: 844 }, 32]]) {
+      await cdp.send('Page.setFontSizes', { fontSizes: { standard } })
+      await page.setViewportSize(size)
+      await page.goto('about:blank')
+      for (const r of ROUTES) {
+        await go(r)
+        await page.waitForFunction((big) => document.querySelector('main, h1')?.textContent.trim() && (!big || 'big' in document.documentElement.dataset), standard > 16, { timeout: 10_000 }).catch(() => {})
+        let bad
+        for (let i = 0; i < 8; i++) {
+          await page.waitForTimeout(i ? 250 : 400)
+          bad = await page.evaluate(() => {
+            const out = [], over = document.documentElement.scrollWidth - innerWidth, walk = document.createTreeWalker(document.querySelector('main') ?? document.body, NodeFilter.SHOW_TEXT), range = document.createRange()
+            if (over > 1) out.push(`scrolls sideways by ${over} px: ${(() => { const e = [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).at(-1); return e && `${e.tagName}.${e.className}` })()}`)
+            for (let n; (n = walk.nextNode());) {
+              if (!n.data.trim() || !n.parentElement.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || n.parentElement.getBoundingClientRect().width < 2) continue
+              for (const m of n.data.matchAll(/[\p{L}\d]{3,14}/gu)) {
+                range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length)
+                if (new Set([...range.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top))).size > 1) { out.push(`"${m[0]}" is broken in two: ${n.parentElement.tagName}.${n.parentElement.className}`); break }
+              }
+            }
+            return [...new Set(out)]
+          })
+          if (!bad.length) break
+        }
+        wrong.push(...bad.map((b) => `${r} at ${how}: ${b}`))
+      }
+    }
+    expect(!wrong.length, `${wrong.length}: ${wrong.slice(0, SHOWN).join('\n        ')}`)
+    return `${ROUTES.length} routes, twice`
+  } },
   /** A stylesheet stays once a page has brought it: with those of all the other pages after its own, each page is laid out as it is on its first visit (WEB-276). */
   'styles-of-other-pages': async ({ page, go }) => {
     const sheets = readdirSync(join(dist, 'assets')).filter((f) => f.endsWith('.css')), wrong = []

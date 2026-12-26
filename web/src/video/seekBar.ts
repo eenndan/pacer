@@ -18,6 +18,8 @@
 // width comes from a ResizeObserver; aria-valuenow is rewritten once a second at most). No layout
 // is read per frame and nothing re-renders.
 
+import { inWords } from '../kit/inWords'
+
 export interface SeekBarHooks {
   seek(t: number): void
   press(): void
@@ -111,7 +113,7 @@ export class SeekBar {
     if (!(Math.abs(t - this.ariaT) < 1)) {
       this.ariaT = t
       this.el.setAttribute('aria-valuenow', String(Math.round(this.clamp(t))))
-      this.el.setAttribute('aria-valuetext', `${clock(this.clamp(t))} of ${clock(this.hi)}`)
+      inWords(this.el, `${clock(this.clamp(t))} of ${clock(this.hi)}`, 1500)
     }
   }
 
