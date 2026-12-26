@@ -125,9 +125,10 @@ export default function Comments(props: CommentsProps) {
   const reach = (id: string) => requestAnimationFrame(() => {
     const li = box.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
     if (!li) return
-    // Clear of the field at the foot, which lies over what is scrolled: an answer went under it (SRV-101).
-    li.style.scrollMarginBlock = `60px ${box.current!.querySelector<HTMLElement>('.cm-form')?.offsetHeight ?? 0}px`
-    li.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    // Clear of the field at the foot, which lies over what is scrolled: an answer went under it (SRV-101). The field changes its height as the words leave it, so once more when it is at rest.
+    const go = (behavior: ScrollBehavior) => { li.style.scrollMarginBlock = `60px ${(box.current?.querySelector<HTMLElement>('.cm-form')?.offsetHeight ?? 0) + 24}px`; li.scrollIntoView({ block: 'nearest', behavior }) }, calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+    go(calm ? 'auto' : 'smooth')
+    setTimeout(() => { if (li.isConnected) go('auto') }, 600)
     li.classList.remove('lit')
     void li.offsetWidth
     li.classList.add('lit')

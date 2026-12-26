@@ -1,6 +1,6 @@
 // Saving, sending, posting and writing, as somebody does who knows it from elsewhere (SRV-101; docs/walks). Loaded by ../smoke.mjs, which says how to run them.
 
-import { expect, PHONE, rest } from '../smoke-kit.mjs'
+import { expect, PHONE, rest, until } from '../smoke-kit.mjs'
 
 export default {
   // Two of six could not find how a lap gets into a collection: Save did not say it, a new one was empty with no way to fill it, and sent it was two laps compared.
@@ -81,8 +81,8 @@ export default {
     await to.press('Enter')
     const answer = page.getByText('Eine Antwort, die man sehen will').filter({ visible: true }).last()
     await answer.waitFor()
-    await page.waitForTimeout(1200)   // it is brought there smoothly
-    expect(await answer.evaluate((e) => { const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + 8, r.bottom - 4); return !!h && (e.contains(h) || h.contains(e)) && !h.closest('form') }), 'the answer lies under the field, or out of sight')
+    // It is brought there smoothly, and slowly on a busy machine.
+    await until(page, () => { const e = [...document.querySelectorAll('dialog .cm-list li')].filter((x) => x.innerText.includes('Eine Antwort')).at(-1), r = e?.getBoundingClientRect(), h = r && document.elementFromPoint(r.left + 60, r.bottom - 6); return !!h && e.contains(h) }, 'the answer lies under the field, or out of sight', undefined, 5000)
     step('corrected')
     await said.getByRole('button', { name: /^More/ }).first().click()
     await on('button', 'Edit').click()
