@@ -9,6 +9,7 @@ import { REACTIONS, REACTION_WORD, type Reaction } from '../community/types'
 import { Avatar } from '../kit/Avatar'
 import { Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
+import { keyboard } from '../kit/modal'
 import { Sheet, SheetRow, openSheet } from '../kit/Sheet'
 import { ago, when } from '../kit/time'
 import { toast } from '../kit/toast'
@@ -252,6 +253,7 @@ export default function Comments(props: CommentsProps) {
     )
   }
 
+  useEffect(() => (props.bare ? undefined : keyboard(box.current!)), [])   // what it is in stands on the keyboard itself, but for a page
   const chip = at ? momentOf(post, corners, at.from * L, at.to === undefined ? undefined : at.to * L) : null
   const insert = (s: string) => { const e = field.current, i = e?.selectionStart ?? text.length; if (text.length + s.length <= COMMENT_MAX) setText(text.slice(0, i) + s + text.slice(i)); e?.focus() }
   const choice = (v: typeof about, label: string, icon?: 'push-pin') => <button type="button" role="radio" aria-checked={about === v} onClick={() => { if (v !== 'lap') hold(true); setAbout(v) }}>{icon ? <Icon name={icon} size={16} fill={about === v} /> : null}{label}</button>
@@ -307,9 +309,10 @@ export function CommentsSheet(props: CommentsProps & { open: boolean; onClose: (
   useEffect(() => {
     if (!beside) return
     const from = document.activeElement as HTMLElement | null, key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) { e.preventDefault(); onClose() } }
-    if (!props.ask) side.current?.focus({ preventScroll: true })
+    const flat = keyboard(side.current!)
+    if (!props.ask) side.current!.focus({ preventScroll: true })
     addEventListener('keydown', key)
-    return () => { removeEventListener('keydown', key); if (from?.isConnected) from.focus({ preventScroll: true }) }
+    return () => { flat(); removeEventListener('keydown', key); if (from?.isConnected) from.focus({ preventScroll: true }) }
   }, [beside])
   if (!open) return null
   const title = plural(n, 'comment'), in_ = <Comments {...rest} bare onCount={(k) => { setN(k); props.onCount?.(k) }} />

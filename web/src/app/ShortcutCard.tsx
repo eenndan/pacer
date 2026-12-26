@@ -3,6 +3,7 @@
 // cards/dialog.tsx would bring the social pages' code with it.
 
 import { render } from 'preact'
+import { modal } from '../kit/modal'
 import { Cues } from './Cues'
 import './shortcutCard.css'
 import { forKeys, MAC, ROWS } from './shortcutRows'
@@ -34,5 +35,5 @@ export function openCard(from: HTMLElement): void {
       <Cues />
       <p><button type="button" autofocus onClick={close}>Close</button></p>
     </div>, box)
-  box.showModal()
+  modal(box)
 }

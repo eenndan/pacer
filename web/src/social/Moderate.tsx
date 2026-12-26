@@ -3,6 +3,7 @@
 
 import { type ComponentChild, render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { modal } from '../kit/modal'
 import { api } from './api'
 import { REPORT_REASONS, type ReportReason, type UserProfile } from './contracts'
 import './moderate.css'
@@ -142,7 +143,7 @@ function open(from: HTMLElement, label: string, sheet: (close: () => void) => Co
   })
   document.body.append(box)
   render(sheet(() => box.close()), box)
-  box.showModal()
+  modal(box)
 }
 export const openModeration = (from: HTMLElement, about: About, onHidden: (blocked: boolean) => void): void =>
   open(from, `Mute, block or report: ${aboutWhat(about)}`, (close) => <Sheet about={about} onHidden={onHidden} close={close} />)
