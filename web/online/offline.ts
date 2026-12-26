@@ -43,7 +43,7 @@ export function reached(yes: boolean): void {
   // Asked at once whether it is so, and said only if it is: a connection that broke while the line was gone says so as it is back, and the page called the server away then (SRV-92).
   if (yes || !navigator.onLine) draw()
   else setTimeout(() => { if (out) draw() }, 1000)
-  if (yes) { dispatchEvent(new Event('pacer:back')); clearTimeout(timer); const run = [...heard, ...missing]; heard.clear(); for (const f of run) f() } else { wait = 4000; look(); void probe() }
+  if (yes) { dispatchEvent(new Event('pacer:back')); clearTimeout(timer); const run = [...heard, ...missing]; heard.clear(); for (const f of run) f() } else { wait = 3200; look(); void probe() }
 }
 function look(): void {
   clearTimeout(timer)
