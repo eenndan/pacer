@@ -43,7 +43,7 @@ const fetched = (href) => held[href] ??= [...document.getElementsByTagName('link
   document.head.append(l)
 })
 export const __vitePreload = (load, name) => {
-  const go = () => Promise.all(name ? needs(name).map(fetched) : []).then(load)
+  const go = () => Promise.all(name?.length ? needs(name).map(fetched) : []).then(load)
   return go().catch(() => new Promise((ok) => setTimeout(ok, 500)).then(go))
 }
 `
@@ -52,32 +52,33 @@ const own = (f) => f.replace(/^assets\//, ''), bare = (f) => own(f).replace(/\.j
 /** Puts the names in place of Vite's lists, and the table in the helper. */
 function share(bundle) {
   const files = Object.values(bundle).filter((c) => c.type === 'chunk'), next = new Map()
-  /** The files `f` leads to, in Vite's order. `without`: the chunk that asks, which is there. */
-  const walk = (f, without, all = new Set()) => {
-    if (f === without || all.has(f)) return all
+  /** The files `f` leads to, in Vite's order. */
+  const walk = (f, by = next, all = new Set()) => {
+    if (all.has(f)) return all
     all.add(f)
-    for (const d of next.get(f) ?? []) walk(d, without, all)
+    for (const d of by.get(f) ?? []) walk(d, by, all)
     return all
   }
   for (const c of files) next.set(c.fileName, [...c.imports, ...c.viteMetadata.importedCss])
-  // A file that one named before it brings anyway need not be named.
-  for (const [f, all] of next) for (const d of [...all].reverse()) if (all.slice(0, all.indexOf(d)).some((b) => walk(b, f).has(d))) all.splice(all.indexOf(d), 1)
+  // A file that another one named before it brings anyway need not be named, unless they lead in a circle.
+  const leads = new Map([...next.keys()].map((f) => [f, walk(f)]))
+  const few = new Map([...next].map(([f, all]) => [f, all.filter((d, i) => !all.slice(0, i).some((b) => leads.get(b)?.has(d) && !leads.get(b).has(f)))]))
   const asked = new Set()
   for (const c of files) {
     const list = /^const __vite__mapDeps=.*?m\.f=(\[[^\]]*\]).*?;\n/.exec(c.code), named = JSON.parse(list?.[1] ?? '[]').map((f) => f.replace('./', 'assets/'))
     let to = ''
-    c.code = c.code.slice(list?.[0].length ?? 0).replace(/import\("\.\/([^"]+\.js)"\)|,(?:__vite__mapDeps\(\[([\d,]+)\]\)|\[\]),import\.meta\.url/g, (all, name, deps) => {
-      if (name) { to = `assets/${name}`; return all }
-      if (!deps) return ''
-      const want = deps.split(',').map((i) => named[i]), got = [...walk(to, c.fileName)]
+    c.code = c.code.slice(list?.[0].length ?? 0).replace(/import\("\.\/([^"]+\.js)"\)|Promise\.resolve\(\{\s*\}\)|,__vite__mapDeps\(\[([\d,]+)\]\)/g, (all, name, deps) => {
+      if (!deps) { to = name ? `assets/${name}` : ''; return all }
+      if (!to && !deps.includes(',')) to = named[deps]   // a style sheet alone: Vite leaves no chunk of it
+      const want = deps.split(',').map((i) => named[i]).filter((f) => !leads.get(c.fileName).has(f)), got = [...walk(to, few)].filter((f) => !leads.get(c.fileName).has(f))   // what the chunk that asks came with is there
       if (want.join() !== got.join()) throw new Error(`chunk-plugin: ${c.fileName} asks for ${to} with\n${want.join('\n')}\nand the table says\n${got.join('\n')}`)
       asked.add(to)
       return `,"${bare(to)}"`
     })
     if (c.code.includes('__vite__mapDeps')) throw new Error(`chunk-plugin: a list of Vite's is left in ${c.fileName}`)
   }
-  const all = [...new Set([...asked].flatMap((f) => [...walk(f)]))].sort(), at = new Map(all.map((f, i) => [f, i.toString(36)]))
-  const table = all.map((f) => [bare(f), (next.get(f) ?? []).map((d) => at.get(d)).join()].filter(Boolean).join(':')).join(' ')
+  const all = [...new Set([...asked].flatMap((f) => [...walk(f, few)]))].sort(), at = new Map(all.map((f, i) => [f, i.toString(36)]))
+  const table = all.map((f) => [bare(f), (few.get(f) ?? []).map((d) => at.get(d)).join()].filter(Boolean).join(':')).join(' ')
   // The name of the file it is in was made before it. The entry's covers it: it is made of the names of all chunks, and theirs of what they import.
   const home = files.filter((c) => c.code.includes(TABLE))
   if (home.length !== 1 || !home[0].isEntry) throw new Error(`chunk-plugin: the helper is in ${home.map((c) => c.fileName).join() || 'no chunk'}, and not in the entry alone`)
@@ -89,7 +90,7 @@ export const chunkPlugin = () => ({
   apply: 'build',
   enforce: 'pre',
   load: (id) => (id === ID ? { code: HELPER, moduleSideEffects: false } : undefined),
-  generateBundle: { order: "post", handler: (_, bundle) => { try { share(bundle) } catch (e) { console.log(e); throw e } } },
+  generateBundle: { order: 'post', handler: (_, bundle) => share(bundle) },
   // What every page of the app is made of is asked for beside the entry and not after it has run (WEB-267). The scripts alone: a style sheet
   // named here would count as one that is there (`fetched`).
   transformIndexHtml: { order: 'post', handler(html, { bundle }) {
