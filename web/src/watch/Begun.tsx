@@ -13,7 +13,8 @@ export function Begun(props: { tick: Ticker; t: readonly number[]; begin: Begin;
     return tick.on((f) => {
       // Told of the line first where the film is slow to get to its place: that is not a lap gone round (WEB-349).
       if (!(there ||= f >= begin.f - 0.002)) return
-      const now = Math.min(was, f < begin.f - 0.002 ? 0 : atFraction(t, f) < begin.s + NAMED_S ? 2 : 1)
+      // By the place, not once and for all: a slow film takes over from the drawn lap some seconds back, at the corner again (SRV-87).
+      const now = !was || f < begin.f - 0.002 ? 0 : atFraction(t, f) < begin.s + NAMED_S ? 2 : 1
       if (now !== was) set((was = now))
     })
   }, [tick, begin])

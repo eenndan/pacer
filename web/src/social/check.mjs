@@ -445,6 +445,9 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   eq('who drives there, public laps alone', DC.regularsOf(some).map((r) => [r.user.id, r.laps]), [['a', 2], ['c', 1], ['b', 1]])
   const explored = (hides) => { const x = DC.exploreOf({ posts: some, comments: [], now: 11, saves: () => 5, tracks: [], drivers: [], hides }); return [x.records.map((r) => r.lap.id), x.near.map((p) => p.id), x.studied.map((s) => s.post.id)] }
   eq('Explore, public laps alone', explored(() => false), [['6'], ['3', '2'], ['6', '3', '2', '1']])
+  // Level to the millisecond (SRV-87): the record is whoever's was first, their second one is near no record, and of another's two the first counts.
+  const level = [at('1', 'a', 40, 1), at('2', 'a', 40, 2), at('3', 'b', 40, 3), at('4', 'b', 40, 4), at('5', 'c', 41, 5), at('6', 'c', 41, 6)]
+  eq('Explore, with laps that are level', DC.exploreOf({ posts: level, comments: [], now: 11, saves: () => 0, tracks: [], drivers: [], hides: () => false }).near.map((p) => p.id), ['3', '5'])
   eq('Explore, with c and a muted', explored((id) => id !== 'b'), [['6'], ['2'], ['2']])
   console.log(`social: ${nParts} parts of 16 best laps of everyone, each lap's and each best's sum to the ms, up to ${gained} ms under the record`)
   // Who drove which lap where, and the words: a figure's last bit, and what is rounded from it, is not the same on every processor.
