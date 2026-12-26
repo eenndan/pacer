@@ -24,6 +24,9 @@ export async function as(handle) {
 }
 /** A lap of the sample's (scripts/seed.ts), for what is said and counted on one: the newest in the feed is another part's, who may take it away meanwhile. */
 export const sampleLap = async (n) => (await as()).ask('social/post', `s${n}`)
+/** A lap of the sample's with a drive in it that another can be shared from. The newest in the feed is not that: while all parts run it may be one another part laid into the
+ *  store by itself, with a time that is not its drive's, on a track of its own, whose tables then have a lap nobody there knows of (SRV-77). */
+export const sampleDrive = async () => { for (let n = 1; ; n++) { const l = await sampleLap(n); if (!l.trace.logger) return l } }
 /** What somebody shut out, or who refused the texts, may still ask. */
 const NARROW = new Set(['takeOut', 'close', 'sendCode', 'enterCode', 'enterPasskey', 'passkeyChallenge', 'accept', 'refuse', 'local', 'outbox', 'state'].map((m) => `more/account/${m}`).concat('social/signOut'))
 /** Every other question there is (src/methods.ts), asked with `arg` by `who` and by somebody signed out: `odd` are those answered differently. */

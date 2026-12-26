@@ -1,8 +1,8 @@
 // What the page relies on when it is not alone (SRV-11, web/online): what a visitor reads, the codes it goes by, a lap that is brought, a video on its way.
-import { BASE, as, done, ok, sampleLap } from '../client.mjs'
+import { BASE, as, done, ok, sampleLap, sampleDrive } from '../client.mjs'
 
 const run = Date.now().toString(36), nobody = await as(), [amy, bob] = await Promise.all([`online_${run}`, `onlin2_${run}`].map((h) => as(h)))
-const feed = await nobody.ask('social/feed'), given = feed.items.find((p) => !p.trace.logger)
+const feed = await nobody.ask('social/feed'), given = await sampleDrive()
 ok('Home is read by nobody', feed.items.length > 0 && (await nobody.ask('social/me')) === null)
 ok('and a lap, with its telemetry', (await nobody.ask('social/post', given.id)).id === given.id && (await nobody.ask('social/telemetry', given.id)).t.length > 1)
 for (const [path, ...args] of [['social/like', given.id, true], ['social/share', {}], ['social/comment', given.id, 'x'], ['social/setMedia', given.id, { state: 'preparing' }]]) ok(`the sign-in is asked for: ${path}`, await nobody.fails('signed-out', path, ...args))

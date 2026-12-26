@@ -1,5 +1,5 @@
 // The short answers of boards (SRV-70, `more/boards`) against the long ones they stand in for: Home's records and rivals, the closest records, the first two of a leaderboard.
-import { as, done, ok } from '../client.mjs'
+import { as, done, ok, sampleDrive } from '../client.mjs'
 const run = Date.now().toString(36).slice(-6), [a, b] = await Promise.all(['a', 'b'].map((x) => as(`boards_${x}${run}`))), nobody = await as()
 const eq = (x, y) => JSON.stringify(x) === JSON.stringify(y)
 /** `two`: the short answer and what it is to be out of the long one, asked together. Other parts write meanwhile: what is really another stays so, however often it is asked for. */
@@ -26,7 +26,7 @@ const check = async (who, p, at) => {
 }
 await check('signed out', nobody); await check('signed in', a, home)
 await b.ask('social/block', driver, true); await check('with a record holder blocked', b)
-const given = (await a.ask('social/feed')).items.find((p) => !p.trace.logger)
+const given = await sampleDrive()
 const mine = await a.ask('social/share', { key: `boards-${run}`, track: { id: given.track.id }, lapTimeS: Math.round(given.trace.t.at(-1) * 1000) / 1000, trace: given.trace, vehicleClass: given.vehicleClass, conditions: 'Dry', caption: '', visibility: 'private' })
 ok('where one has been, a private lap too, and nobody else', eq([await a.ask('more/boards/mine'), await b.ask('more/boards/mine'), await nobody.ask('more/boards/mine')], [[{ id: given.track.id }], [], []]))
 await a.ask('social/setVisibility', mine.id, 'public')

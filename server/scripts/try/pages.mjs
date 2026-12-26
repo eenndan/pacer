@@ -1,6 +1,6 @@
 // The long lists a page at a time (SRV-75, `more/boards/{records,tracks,where,art}`) against the whole answers they stand in for: walked to the end they say the same, for
 // somebody signed out, with laps of their own, and for one who does not see a record holder.
-import { as, done, ok } from '../client.mjs'
+import { as, done, ok, sampleDrive } from '../client.mjs'
 const run = Date.now().toString(36).slice(-6), [a, b] = await Promise.all(['a', 'b'].map((x) => as(`pages_${x}${run}`))), nobody = await as()
 const flat = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1))) : x))
 /** `two`: the pages and the whole, asked together. Other parts write meanwhile: what is really another stays so, however often it is asked for. */
@@ -14,7 +14,7 @@ const walk = async (p, path, ...args) => { const out = []; let at = null, one, n
 const byNew = (l) => [...l].sort((x, y) => y.r.lap.createdAt - x.r.lap.createdAt || (x.r.lap.id < y.r.lap.id ? 1 : -1)), CLASSES = ['Rental', 'Junior', 'Senior', 'Shifter', 'Car', 'Other']
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 
-const book0 = await nobody.ask('social/recordBook'), driver = book0[0].classes[0].lap.author.handle, given = (await a.ask('social/feed')).items.find((p) => !p.trace.logger)
+const book0 = await nobody.ask('social/recordBook'), driver = book0[0].classes[0].lap.author.handle, given = await sampleDrive()
 const share = (p, key, more) => p.ask('social/share', { key: `pages-${key}-${run}`, track: { id: given.track.id }, lapTimeS: Math.round(given.trace.t.at(-1) * 1000) / 1000, trace: given.trace, vehicleClass: given.vehicleClass, conditions: 'Dry', caption: '', visibility: 'public', ...more })
 
 async function check(who, p) {

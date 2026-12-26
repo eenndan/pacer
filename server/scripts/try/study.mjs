@@ -2,7 +2,7 @@
 // `social/setVisibility` is tried once somebody answers those.
 import { as, done, ok } from '../client.mjs'
 const run = Date.now().toString(36), nobody = await as(), eve = await as('study_eve'), all = []
-for (let at = null, n = 0; n < 12; n++) { const p = await nobody.ask('social/feed', at); all.push(...p.items); if (!(at = p.next)) break }
+for (let at = null, n = 0; n < 60; n++) { const p = await nobody.ask('social/feed', at); all.push(...p.items); if (!(at = p.next)) break }
 const pair = all.flatMap((a) => all.filter((b) => a.track.id === b.track.id && a.vehicleClass === b.vehicleClass && a.author.id !== b.author.id && a.lapTimeS > b.lapTimeS).map((b) => [a, b]))[0], [a, b] = pair, far = all.find((p) => p.track.id !== a.track.id)
 const amy = await as(a.author.handle), bob = await as(b.author.handle), has = async (m) => (await nobody.raw(m)).error?.message !== 'There is no such question.'
 const S = (n) => `community/analyses/${n}`, R = (n) => `community/reviews/${n}`, C = (n) => `community/collections/${n}`, P = (n) => `community/puzzle/${n}`
