@@ -3,7 +3,7 @@ import { feedOf, honoursOf, matches, ranked } from '../../../../web/src/social/m
 import { exploreOf } from '../../../../web/src/social/discover'
 import type { Explore, FeedQuery, LapPost, Track, TrackPage, UserProfile } from '../../../../web/src/social/contracts'
 // @ts-expect-error plain JavaScript
-import { as, done, ok } from '../../client.mjs'
+import { BASE, as, cron, done, ok } from '../../client.mjs'
 
 type Me = { ask: (path: string, ...a: unknown[]) => Promise<any>; fails: (code: string, path: string, ...a: unknown[]) => Promise<boolean> }   // eslint-disable-line @typescript-eslint/no-explicit-any
 const [amy, bob, cat, dan, eve, nobody]: Me[] = await Promise.all([as('feeds_amy'), as('feeds_bob'), as('feeds_cat'), as('feeds_dan'), as('feeds_eve'), as()]) as Me[]
@@ -65,6 +65,27 @@ const seen = async (who: Me, posts: () => Promise<LapPost[]>, quiet: (id: string
 }
 const PARTS: [string, (e: Explore) => unknown][] = [['the records', (e) => e.records], ['near a record', (e) => ids(e.near)], ['the drivers', (e) => e.drivers]]
 for (const [what, pick] of PARTS) await settles(`Explore: ${what}`, () => seen(amy, () => every(amy), () => false, pick))
+// Laps that are level (SRV-87): with the record, with a driver's own best, and as far off as others at other tracks, shared at the same moments; and a few 1 ms apart. Put there by hand, a new lot each round.
+{
+  const d1 = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, base = (await (await fetch(d1)).json() as { result: { uuid: string }[] }).result[0]!.uuid
+  const db = async (sql: string): Promise<void> => { const a = await (await fetch(`${d1}/${base}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json() as { success: boolean; errors: unknown }; if (!a.success) throw new Error(`${JSON.stringify(a.errors)}: ${sql.slice(0, 200)}`) }
+  const run = `level-${Date.now().toString(36)}`, tracks = [0, 1, 2, 3].map((i) => `${run}-${i}`), who = await Promise.all([bob, cat, dan, eve].map(async (w) => (await w.ask('social/me')).id as string)), start = Date.now() - 864e5
+  const away = async (): Promise<void> => { await db(`DELETE FROM lap_data WHERE lap_id LIKE '${run}-%'`); await db(`DELETE FROM laps WHERE id LIKE '${run}-%'`); await db(`DELETE FROM held WHERE track_id LIKE '${run}-%'`); await db(`DELETE FROM boards WHERE track_id LIKE '${run}-%'`) }
+  let seed = 11
+  const any = (n: number): number => { seed = (seed * 48271) % 2147483647; return seed % n }
+  for (const t of tracks) await db(`INSERT INTO tracks (id, name, name_key, length_m, outline, added_at, sample) SELECT '${t}', '${t}', '${t}', length_m, outline, 0, 1 FROM tracks LIMIT 1`)
+  for (let round = 0; round < 8; round++) {
+    // Even rounds: level or 0.1 s off. Odd ones: 1 ms steps, where two are as far off once that is rounded, and not before.
+    const rows = tracks.flatMap((t, i) => ['Senior', 'Junior'].flatMap((v, j) => Array.from({ length: 3 + any(5) }, (_, k) => `('${run}-${round}-${i}${j}${k}', '${who[any(4)]}', '${t}', ${round % 2 ? (60 + (i * 2 + j) * 0.1 + (k && 1 + any(2)) / 1000).toFixed(3) : (50 + any(2) / 10).toFixed(1)}, ${start + any(3) * 1000}, '${v}', 'Dry', 'public', '[20,20,20]')`)))
+    await db(`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, sectors) VALUES ${rows.join(', ')}`)
+    await db(`INSERT INTO lap_data (lap_id, trace) SELECT id, (SELECT trace FROM lap_data LIMIT 1) FROM laps WHERE id LIKE '${run}-%'`)
+    // Whether the record book is worked out or not, the answer is one.
+    if (round % 4 < 2) await cron()
+    await settles(`Explore: near a record, with laps that are level (${round + 1})`, () => seen(amy, () => every(amy), () => false, PARTS[1]![1]))
+    await away()
+  }
+  await db(`DELETE FROM tracks WHERE id LIKE '${run}-%'`)
+}
 const page: Explore = await amy.ask('social/explore'), pages: TrackPage[] = await amy.ask('social/trackPages')
 ok('Explore: the tracks', page.tracks.length === Math.min(6, pages.filter((p) => p.laps).length) && page.tracks.every((t) => pages.some((p) => p.track.id === t.page.track.id) && t.page.laps > 0))
 ok('Explore: never who saves, nor under three', page.studied.every((x) => x.saves >= 3) && (await nobody.ask('social/explore')).near.length > 0)
