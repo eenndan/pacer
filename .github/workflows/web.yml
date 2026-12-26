@@ -42,8 +42,8 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then from=HEAD^1; else from=$BEFORE; git fetch -q --depth 1 origin "$from" || true; fi
           git diff --name-only "$from" HEAD > "$RUNNER_TEMP/files" || echo .github/workflows/web.yml > "$RUNNER_TEMP/files"
           has() { if grep -qE "$1" "$RUNNER_TEMP/files"; then echo true; else echo false; fi; }
-          echo "web=false" | tee -a "$GITHUB_OUTPUT"
-          echo "server=false" | tee -a "$GITHUB_OUTPUT"
+          echo "web=$(has '^(web|pacer|changes)/|^\.github/workflows/web\.yml$')" | tee -a "$GITHUB_OUTPUT"
+          echo "server=$(has '^(server|web/online|web/src)/|^web/package-lock\.json$|^\.github/workflows/web\.yml$')" | tee -a "$GITHUB_OUTPUT"
 
   # SRV-14: the backend on the runner itself, as `npm run dev` has it on a Mac: no secret, no account, nothing deployed.
   server:
@@ -222,7 +222,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        no: [1, 2, 3, 4, 5, 6, 7, 8]
+        no: [1, 2, 3]
     defaults:
       run:
         working-directory: web

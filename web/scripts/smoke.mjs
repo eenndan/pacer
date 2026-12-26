@@ -19,7 +19,7 @@
 // `go`: to an address · `on(role, name)`: what is there by that name · `step`: names what follows, for the report
 
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -60,13 +60,14 @@ const { url, server } = await preview()
 const browser = engine === 'chrome'
   ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', ...(args.includes('--plain') ? ['--disable-gpu', '--disable-software-rasterizer'] : [])] })
   : engine === 'webkit' ? await ownProfiles() : await firefox.launch({ headless: !show })
-/** Contexts of WebKit, each with a folder of its own: Playwright's usual ones are private windows, which keep no files (SRV-68). */
+/** Contexts of WebKit, each with a folder of its own: Playwright's usual ones are private windows, which keep no files (SRV-68). In memory where there is such
+ *  a place, as Chrome's are anyway: the disk of GitHub's machines stands still for seconds now and then, and every page with it (SRV-94: 4.3 s seen). */
 async function ownProfiles() {
   let plain   // what another has kept can be given to such a one alone
   const dirs = [], b = {
     newContext: async (o) => {
       if (o?.storageState) return (plain ??= await webkit.launch({ headless: !show })).newContext(o)
-      const dir = mkdtempSync(join(tmpdir(), 'pacer-smoke-')), ctx = await webkit.launchPersistentContext(dir, { headless: !show, viewport: { width: 1280, height: 720 }, ...o })
+      const dir = mkdtempSync(join(existsSync('/dev/shm') ? '/dev/shm' : tmpdir(), 'pacer-smoke-')), ctx = await webkit.launchPersistentContext(dir, { headless: !show, viewport: { width: 1280, height: 720 }, ...o })
       dirs.push(dir)
       ctx.browser = () => b
       return ctx

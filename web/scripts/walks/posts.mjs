@@ -255,6 +255,26 @@ export default {
     await go('#/following')
     await page.getByRole('article', { name: /^Apex Otter/ }).first().waitFor()
   },
+  /** Explore's tabs are there before the page under them, and stay where they are when it comes (SRV-94): on a wide screen they went 31 px aside, so that a press
+   *  begun on "Tracks" ended beside it and did nothing. Here each page's own files are held back until its tabs have been measured. */
+  'explore-tabs-stay': { as: { serviceWorkers: 'block' }, walk: async ({ page, ctx, go }) => {
+    for (const to of ['explore', 'tracks', 'records', 'explore?drivers', 'clubs', 'challenges']) {
+      let release
+      const held = new Promise((ok) => { release = ok })
+      await ctx.route(/\/assets\/(Explore|TrackPage|Records|Clubs|Challenges)-[\w-]+\.js/, async (r) => { await held; await r.continue() })
+      const where = () => page.locator('.soc-tabs a').evaluateAll((all) => all.map((a) => { const r = a.getBoundingClientRect(); return `${a.textContent} ${Math.round(r.x)},${Math.round(r.y)}` }).join(' · '))
+      await page.goto('about:blank')
+      const there = go(`#/${to}`)
+      await page.locator('main.soc > .soc-skel').waitFor()
+      const before = await where()
+      release()
+      await there
+      await page.locator('main.soc > .soc-skel').waitFor({ state: 'detached' })
+      const after = await where()
+      expect(before && before === after, `#/${to}: the tabs move as the page comes: ${before} -> ${after}`)
+      await ctx.unrouteAll({ behavior: 'ignoreErrors' })
+    }
+  } },
   'track-corner-kings': async ({ page, go, on }) => {
     await go('#/explore')
     await on('link', 'Tracks').click()
