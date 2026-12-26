@@ -1,7 +1,7 @@
 // A driver's page, and one's own (WEB-98; anew in WEB-216, design.md §4.5): their best lap behind, the face, what they have done, and their laps
 // as pictures. Accounts are not connected: "Me" is a profile kept in this browser, with no password.
 import { lapLevel } from '../compare/level'
-import { useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { useLive } from '../community/use'
 import { rings as allRings, STORIES } from '../community/api/stories'
 import { reader } from '../community/reader'
@@ -18,7 +18,7 @@ import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
 import { api } from './api'
 import { CollectionCard } from './CollectionList'
-import type { LapPost, UserProfile } from './contracts'
+import type { LapPost, UserFront, UserProfile } from './contracts'
 import { nearest, type Apart } from './discover'
 import { openEditProfile, ProfileForm } from './EditProfile'
 import { Dusk, First } from './First'
@@ -26,8 +26,8 @@ import { hasRecordings } from './hasRecordings'
 import { Follow } from './Follow'
 import { byFile } from '../friends/names'
 import { standing } from './gone'
-import { More } from './grow'
 import { driver, refreshFeed } from './kept'
+import { Rest, usePages } from './pages'
 import './profile.css'
 import { to, type MeTab, type UserTab } from './routes'
 import { shareALap } from './shareALap'
@@ -41,21 +41,10 @@ const teachers = () => import('./Teachers'), analyses = () => import('../analyse
 const GRID = [undefined, 'Laps', 'squares-four'] as const, VIDEOS = ['videos', 'Videos', 'video-camera'] as const, PROGRESS = ['progress', 'Progress', 'chart-line'] as const
 const MINE: readonly (readonly [MeTab | undefined, string, IconName])[] = [GRID, VIDEOS, PROGRESS, ['goals', 'Goals', 'flag-checkered'], ['saved', 'Saved', 'bookmark-simple']]
 const THEIRS: readonly (readonly [UserTab | undefined, string, IconName])[] = [GRID, VIDEOS, PROGRESS, ['collections', 'Collections', 'bookmark-simple']]
-const STEP = 60
+/** Laps to a page. */
+const STEP = 30
 
 const WIDE = matchMedia('(min-width: 768px)')
-/** All of a driver's laps, newest first: the tracks, the videos and the cover are found among them. */
-async function lapsOf(handle: string): Promise<LapPost[]> {
-  const all: LapPost[] = []
-  for (let next: string | null = null, n = 0; n < 50; n++) {
-    const p = await api.userLaps(handle, next, 100)   // in pages of 8 a season was 38 questions, one after another (WEB-257)
-    all.push(...p.items)
-    if (!(next = p.next)) break
-  }
-  return all
-}
-/** The lap nearest its record. */
-const finest = (laps: readonly LapPost[]): LapPost | undefined => [...laps].sort((a, b) => (a.toRecordS ?? 1e3) / a.lapTimeS - (b.toRecordS ?? 1e3) / b.lapTimeS || b.createdAt - a.createdAt)[0]
 /** What Compare opens on a driver's page: the two of us where we are nearest, else their best lap and what is best beside it. */
 async function pairFor(apart: Apart | null, best: LapPost | undefined): Promise<string | null> {
   if (apart) return to.compare(apart.b.id, apart.a.id)
@@ -109,18 +98,21 @@ function Between(props: { apart: Apart }) {
   )
 }
 
-function Laps(props: { laps: LapPost[]; own: boolean; film?: boolean; name: string }) {
-  const [n, grow] = useState(STEP), [track, at] = useState<string | null>(null), { own, film } = props
-  const all = props.laps.filter((p) => !film || p.media?.state === 'ready'), tracks = [...new Map(all.map((l) => [l.track.id, l.track.name]))], laps = all.filter((p) => !track || p.track.id === track)
-  const pick = (id: string | null) => { at(id); grow(STEP) }
+/** A page of them at a time (SRV-85), newest first. `turn`: another each time something was done that may change them. */
+function Laps(props: { handle: string; front: UserFront | null; turn: number; own: boolean; film?: boolean; name: string }) {
+  const { own, film, front, turn } = props, [track, pick] = useState<string | null>(null), tracks = (film ? front?.filmed : front?.tracks) ?? [], was = useRef(turn)
+  const all = usePages(`laps ${props.handle} ${film ? 'video' : ''} ${track ?? ''}`, (cursor) => api.userLaps(props.handle, cursor, STEP, { ...(track ? { trackId: track } : {}), ...(film ? { video: true } : {}) }), (p: LapPost) => p.id), laps = all.data?.items
+  useEffect(() => { if (was.current !== turn) { was.current = turn; all.retry() } }, [turn])
+  if (all.error) return <Failed line={all.error} retry={all.retry} />
+  if (!front) return <Waiting />
   return (
     <>
-      {tracks.length > 1 ? <div class="k-chips pf-by" role="group" aria-label="Tracks"><Chip on={!track} onClick={() => pick(null)}>All</Chip>{tracks.map(([id, name]) => <Chip key={id} on={track === id} onClick={() => pick(id)}>{name}</Chip>)}</div> : null}
-      {laps.length ? <Grid label={film ? 'Videos' : 'Laps'}>{laps.slice(0, n).map((p) => <Tile key={p.id} post={p} />)}</Grid>
-        : own && !film && !props.laps.length && !hasRecordings() ? <><First bare title="Your laps go here" line="Add a video, then share the lap you like." /><Lively /></>
+      {tracks.length > 1 ? <div class="k-chips pf-by" role="group" aria-label="Tracks"><Chip on={!track} onClick={() => pick(null)}>All</Chip>{tracks.map(({ id, name }) => <Chip key={id} on={track === id} onClick={() => pick(id)}>{name}</Chip>)}</div> : null}
+      {!laps ? <Waiting /> : laps.length ? <Grid label={film ? 'Videos' : 'Laps'}>{laps.map((p) => <Tile key={p.id} post={p} />)}</Grid>
+        : own && !film && !front.best && !hasRecordings() ? <><First bare title="Your laps go here" line="Add a video, then share the lap you like." /><Lively /></>
         : own ? <Empty icon={film ? 'video-camera' : 'flag-checkered'} title={film ? 'No lap with video yet' : 'Nothing shared yet'} action={{ label: 'Post a lap', onClick: shareALap }} />
           : <Empty icon={film ? 'video-camera' : 'flag-checkered'} title={film ? 'No videos yet' : `${props.name} has shared nothing yet`} />}
-      {n < laps.length ? <More more={() => grow(n + STEP)} /> : null}
+      <Rest of={all} />
     </>
   )
 }
@@ -137,19 +129,19 @@ function Sets(props: { handle: string; name: string }) {
 /** `tab`: what stands under the head in place of the laps. */
 export default function Profile(props: { handle: string; onMe?: () => void; tab?: MeTab | UserTab }) {
   const { handle, tab } = props, own = !!props.onMe
-  const p = useAsync(() => driver(handle), [handle]), laps = useAsync(() => lapsOf(handle), [handle])
+  const p = useAsync(() => driver(handle), [handle]), front = useAsync(() => api.userFront(handle), [handle]), [turn, turned] = useState(0)
   const apart = useAsync(async () => { const me = own ? null : await api.me(); const r = import.meta.env.VITE_ONLINE ? null : await reader(); return { sample: !!r?.sample(r.byHandle(handle)?.id ?? r.id), of: me && me.handle !== handle ? nearest((await api.versus(me.handle, handle)).tracks) : null } }, [handle])
   const rings = useLive(async () => (await allRings()).find((s) => s.author.handle === handle) ?? null, [handle], STORIES)
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
   if (!p.data) return <div class="pf" aria-busy="true" aria-label="Loading the profile"><Skeleton class="pf-cover" /><Waiting /></div>
-  const { user, isMe, stats, followers, homeTrack, muted, blocked } = p.data, all = laps.data ?? [], best = finest(all), cover = finest(all.filter((l) => l.media?.state === 'ready')) ?? best
-  const again = () => { refreshFeed(); standing(() => api.user(handle)).then(p.set, p.retry); laps.retry() }
+  const { user, isMe, stats, followers, homeTrack, muted, blocked } = p.data, best = front.data?.best ?? undefined, cover = front.data?.cover ?? best
+  const again = () => { refreshFeed(); standing(() => api.user(handle)).then(p.set, p.retry); front.retry(); turned(turn + 1) }
   const base = own ? '#/me' : to.user(user.handle)
   const line = [user.vehicleClass, user.kart, homeTrack?.name].filter(Boolean)
   return (
     <div class="pf">
       <header class="pf-head">
-        <div class="pf-cover" data-theme="dark">{cover ? <Pic post={cover} ratio={WIDE.matches ? '3:1' : '16:9'} run photo /> : null}{!cover && own && laps.data ? <><Dusk /><span class="k-chip tag fst-tag">Sample</span></> : null}</div>
+        <div class="pf-cover" data-theme="dark">{cover ? <Pic post={cover} ratio={WIDE.matches ? '3:1' : '16:9'} run photo /> : null}{!cover && own && front.data ? <><Dusk /><span class="k-chip tag fst-tag">Sample</span></> : null}</div>
         {rings.data ? <a class="pf-face" href={to.stories(user.handle)} aria-label={`${user.name}'s hot laps`}><Avatar user={user} size={150} ring={rings.data.unseen ? 'new' : 'seen'} /></a> : <div class="pf-face"><Avatar user={user} size={150} /></div>}
         <div class="pf-id">
           <Heading title={user.name} class="k-title" />
@@ -158,7 +150,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           {line.length ? <p class="k-meta">{line.map((x, i) => <span key={i}>{i ? ' · ' : ''}{x === homeTrack?.name ? <a href={to.track(homeTrack!.id)}>{x}</a> : x}</span>)}</p> : null}
         </div>
         <dl class="pf-stats">{own && hasRecordings() ? <Later quiet load={own2} with={{}} /> : null}{([[own ? 'Shared' : stats.laps === 1 ? 'Lap' : 'Laps', stats.laps], [followers === 1 ? 'Follower' : 'Followers', followers], [stats.records === 1 ? 'Record' : 'Records', stats.records]] as const).filter(([k]) => !byFile(user) || !k.startsWith('Follower')).map(([k, v]) => <div key={k}><dd>{v}</dd><dt>{k}</dt></div>)}</dl>
-        <div class="pf-do">{own ? <div class="pf-acts"><button type="button" class="k-btn small" onClick={() => openEditProfile(user, () => { props.onMe!(); again() })}>Edit profile</button>{all.length || hasRecordings() ? <button type="button" class="k-btn small" onClick={shareALap}><Icon name="plus" size={18} />Post a lap</button> : null}</div>
+        <div class="pf-do">{own ? <div class="pf-acts"><button type="button" class="k-btn small" onClick={() => openEditProfile(user, () => { props.onMe!(); again() })}>Edit profile</button>{best || hasRecordings() ? <button type="button" class="k-btn small" onClick={shareALap}><Icon name="plus" size={18} />Post a lap</button> : null}</div>
           : isMe ? <div class="pf-acts"><a class="k-btn small" href="#/me">This is you</a></div> : <Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} />}</div>
       </header>
       {blocked ? <Empty icon="eye-slash" title={`You blocked ${user.name}`} line="Neither of you sees the other's laps or comments." /> : <>
@@ -175,9 +167,9 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             : tab === 'goals' ? <Later key="goals" load={goals} with={{ me: user }} />
             : tab === 'saved' ? <Later key="saved" load={saved} with={{ handle: user.handle }} />
             : tab === 'collections' ? <Sets handle={user.handle} name={user.name} />
-            : <>{own && !tab ? <Later quiet key="own" load={own1} with={{}} /> : null}{laps.error ? <Failed line={laps.error} retry={laps.retry} /> : !laps.data ? <Waiting /> : <Laps key={`${tab}`} laps={all} own={own} film={tab === 'videos'} name={user.name} />}</>}
+            : <>{own && !tab ? <Later quiet key="own" load={own1} with={{}} /> : null}{front.error ? <Failed line={front.error} retry={front.retry} /> : <Laps key={`${tab}`} handle={user.handle} front={front.data} turn={turn} own={own} film={tab === 'videos'} name={user.name} />}</>}
         </section>
-        {own && !tab && all.length ? <Later quiet key="teachers" load={teachers} with={{}} /> : null}
+        {own && !tab && best ? <Later quiet key="teachers" load={teachers} with={{}} /> : null}
         {tab ? null : <Later quiet key={`analyses ${user.handle}`} load={analyses} with={{ handle: user.handle, title: 'Comparisons' }} />}</>}
     </div>
   )

@@ -1,5 +1,6 @@
 // The page's way to the server (SRV-1): its own origin and no other; there is no address here to set. Only `node online/build.mjs` puts this into an app.
 // Without a line it answers with what was read last (SRV-11, seen.ts).
+import { ASKS_LINES, unpackedIn } from '../../server/src/lines'
 import { COMMUNITY, MORE, SOCIAL } from '../../server/src/methods'
 import { SocialError, type SocialErrorCode } from '../src/social/contracts'
 import { fromHere, reached, waiting } from './offline'
@@ -75,12 +76,12 @@ async function send(path: string, body: string): Promise<Answer | null> {
   if (!is) {
     // A line that is dead without saying so has an end; what is written may be large, and the pages send it again under the same key.
     const over = waiting(), stop = new AbortController(), end = setTimeout(() => stop.abort(), read ? 40_000 : 120_000)
-    is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json' }, signal: stop.signal }).then((r) => r.text()).catch(() => null).finally(() => { clearTimeout(end); over() })
+    is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', [ASKS_LINES]: '1' }, signal: stop.signal }).then((r) => r.text()).catch(() => null).finally(() => { clearTimeout(end); over() })
     if (read) { going.set(key, is); void is.then(() => { if (going.get(key) === is) going.delete(key) }) } else { going.clear(); void is.then(() => going.clear()) }
   }
   const text = await is
   // Each has its own: a page may change what it was given.
-  try { return text === null ? null : JSON.parse(text) as Answer } catch { return null }
+  try { return text === null ? null : unpackedIn(JSON.parse(text) as Answer) } catch { return null }
 }
 async function once<T>(path: string, args: readonly unknown[]): Promise<T> {
   const body = JSON.stringify(Object.fromEntries((await Promise.all(args.map(packed))).flatMap((v, i) => (v === undefined ? [] : [[i, v]])))), by = who()
