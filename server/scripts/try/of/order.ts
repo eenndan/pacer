@@ -73,6 +73,28 @@ for (const [who, p] of READERS.slice(0, 3)) await same(`${who}: a hundred of mor
 })
 await own.ask('social/block', `o0${word}_3`, false)
 
+// ---- a track: laps and drivers with those that do not rank, where it has few laps, where it has many and the reader follows few, and where they follow many (server/src/tracks.ts `countsOf` looks for them in two ways)
+const given = await sampleDrive(), share = (p: Me, key: string, more: object = {}, times = 1.2) => p.ask('social/share', { key: `order-${key}-${run}`, track: { name: `Order ${run}` }, lapTimeS: Math.round(given.trace.t.at(-1) * times * 1000) / 1000, trace: { ...given.trace, t: given.trace.t.map((t: number) => t * times) }, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
+const laps = { open: await share(own, 'open'), friends: await share(own, 'friends', { visibility: 'followers', vehicleClass: 'Junior' }), closed: await share(own, 'closed', { visibility: 'private', vehicleClass: 'Car' }), fan: await share(fan, 'fan', { visibility: 'followers' }, 1.1), far: await share(far, 'far', {}, 1.3), hid: await share(own, 'hid', {}, 1.4), best: await share(fan, 'best', {}, 1.05) }
+await db(`UPDATE laps SET hidden_at = 1 WHERE id = '${laps.hid.id}'`)
+const track = laps.open.track.id as string
+const counted = async (p: Me): Promise<unknown> => {
+  const t = await ties(p), all = (await db(`SELECT author_id, visibility, hidden_at, vehicle_class FROM laps WHERE track_id = '${track}' AND gone_at IS NULL AND kept_by IS NULL`)).filter(([by, v, hid]) => by === p.id || (!hid && !t.shut.has(by) && !t.cut.has(by) && (v === 'public' || (v === 'followers' && t.follows.has(by)))))
+  return [all.length, new Set(all.map((l) => l[0])).size, [...new Set(all.map((l) => l[3] as string))].sort()]
+}
+const told = (x: TrackPage | undefined): unknown => x && [x.laps, x.drivers, [...x.classes].sort()]
+async function counts(many: string): Promise<void> {
+  for (const [who, p] of READERS) await same(`${who}${many}: the laps, drivers and classes of a track`, async () => { const want = await counted(p); return [[told((await p.ask('social/track', track)).page ?? await p.ask('social/track', track)), told((await p.ask('social/search', `order ${run}`)).tracks[0])], [want, want]] })
+}
+await counts('')
+// Ranked laps of the crowd's, so many that it is by whom the reader follows.
+await db(`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, sectors) SELECT 'order-${run}-l' || substr(id, ${`order-${run}-m`.length + 1}), id, '${track}', 900, ${now}, 'Rental', 'Dry', 'public', '[300,300,300]' FROM users WHERE id LIKE 'order-${run}-m%' AND CAST(substr(id, ${`order-${run}-m`.length + 1}) AS INTEGER) <= 150`)
+await db(`INSERT INTO lap_data (lap_id, trace) SELECT id, (SELECT trace FROM lap_data LIMIT 1) FROM laps WHERE id LIKE 'order-${run}-l%'`)
+await counts(', at a full track')
+const crowd = [fan, shy, cut].map((p) => `INSERT INTO ties SELECT 'follow', '${p.id}', id, 1 FROM users WHERE id LIKE 'order-${run}-m%' AND CAST(substr(id, ${`order-${run}-m`.length + 1}) AS INTEGER) <= 60`)
+for (const sql of crowd) await db(sql)
+await counts(', who follows many')
+
 await db(`DELETE FROM stories WHERE id LIKE 'order-${run}-%'`)
 await db(`DELETE FROM laps WHERE id LIKE 'order-${run}-%'`)
 await db(`DELETE FROM users WHERE id LIKE 'order-${run}-%'`)
