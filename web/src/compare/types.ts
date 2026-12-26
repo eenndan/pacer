@@ -90,6 +90,8 @@ export interface Look {
 export interface CompareEngine extends Clip {
   readonly kind: 'frames' | 'elements'
   readonly place: number
+  /** The film came to `place` by itself, playing; false: it was sent there. */
+  readonly ran: boolean
   rate: number; lock: Lock; sound: 'off' | 'a' | 'b'
   step(n: number): void
   /** The stretch it goes round, without going to its start. */

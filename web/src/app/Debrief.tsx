@@ -4,6 +4,7 @@
 
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { modal } from '../kit/modal'
 import { toSecond } from '../analysis/typical'
 import { degraded, lowGps } from '../analysis/timing'
 import type { Session } from '../contracts'
@@ -220,7 +221,7 @@ export function openDebrief(from: HTMLElement | null = null): void {
   })
   document.body.append(box)
   render(<Page session={s} close={(then) => { box.close(); then?.() }} />, box)
-  box.showModal()
+  modal(box)
   box.focus()
 }
 
