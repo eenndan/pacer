@@ -9,7 +9,7 @@ import { ASKS_LINES, packing } from './lines'
 import { tell } from './live'
 import { nameOf } from './log'
 import { media, takeBlob } from './media'
-import { shutHere } from './ready'
+import { inTheClear, shutHere } from './ready'
 import { WithCookie, whoAsks } from './session'
 import { argsOf } from './wire'
 
@@ -30,6 +30,7 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   const [, , kind, a, b, more1] = url.pathname.split('/')
   if (kind === 'live') {
     if (c.req.headers.get('upgrade') !== 'websocket' || !fromHere(c.req, url)) return json({ error: { code: 'invalid', message: 'Nothing here.' } }, 426)
+    if (c.me) await limit(c, 'live', 120, 6e4)
     return c.me ? c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).fetch(c.req) : json({ error: { code: 'signed-out', message: 'Sign in first.' } }, 401)
   }
   if (!fromHere(c.req, url)) throw new SocialError('forbidden', 'Only the page itself may ask.')
@@ -52,7 +53,7 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
 
 export default {
   async fetch(req, env, exec): Promise<Response> {
-    const shut = await shutHere(env, req)
+    const shut = (await shutHere(env, req)) ?? inTheClear(req)
     if (shut) return shut
     const url = new URL(req.url)
     if (!/^\/(api|media)\//.test(url.pathname)) return env.ASSETS.fetch(req)

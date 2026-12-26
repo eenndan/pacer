@@ -71,7 +71,7 @@ ok('refused: other bytes, times that go back, too few', (await refused(await rea
 ok('refused: a file cut short', await refused(await ready(mp4().slice(0, 200))))
 ok('refused: a picture of 65 535 points, a picture for a video', (await refused({ state: 'still', poster: await amy.put(jpeg(65535, 65535)) })) && (await refused(await ready(jpeg()))))
 ok('what was there stays', (await amy.ask('social/post', film.id)).media.video.url === two.media.video.url)
-const bytesOf = async (who, url) => new Uint8Array(await (await who.go(url)).arrayBuffer()), placed = [mp4({ also: 'soun', where: true }), mp4({ first: false, where: true })], shot = jpeg(640, 360, true)
+const bytesOf = async (who, url) => new Uint8Array(await (await who.go(url)).arrayBuffer()), placed = [mp4({ also: 'soun', where: true }), mp4({ first: false, where: true }), mp4({ codec: 'avc3', also: 'soun', where: true })], shot = jpeg(640, 360, true)
 for (const [i, b] of placed.entries()) {
   const url = (await set(await ready(b))).media.video.url, kept = await bytesOf(bob, url)
   ok(`no place is left in a video (${i + 1}), its film is as it was`, holds(b) && !holds(kept) && !holds(kept, 'xyz') && kept.length === b.length && kept.filter((x) => x === 7).length >= 1000 && (i || kept.filter((x) => x === 8).length >= 1000))
