@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { addStory } from '../community/api/stories'
 import { lapsOf, withLaps } from '../community/reader'
-import type { Attach, StoryDraft } from '../community/types'
+import { resolve } from '../community/attach'
+import { CompareCard } from '../community/CompareCard'
+import type { Attach, Attached, StoryDraft } from '../community/types'
 import { Empty, Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
@@ -31,9 +33,11 @@ function Tile({ post, n, press }: { post: LapPost; n: number; press: () => void 
 }
 
 type Look = 'compare' | 'poll'
-function Body({ close }: { close: () => void }) {
-  const [all, load] = useState<LapPost[] | null>(null), [picked, pick] = useState<LapPost[]>([]), [look, setLook] = useState<Look>('compare'), [words, say] = useState(''), [busy, hold] = useState(false), key = useRef(requestKey()).current
+/** `what`: chosen already, where it was pressed. */
+function Body({ what, close }: { what?: Attach; close: () => void }) {
+  const [all, load] = useState<LapPost[] | null>(null), [picked, pick] = useState<LapPost[]>([]), [look, setLook] = useState<Look>('compare'), [words, say] = useState(''), [busy, hold] = useState(false), [seen, see] = useState<Attached | null>(null), key = useRef(requestKey()).current
   useEffect(() => {
+    if (what) return void resolve(what).then(see)
     void (async () => {
       const r = await withLaps(), mine = r.posts.filter((p) => p.mine), rest = r.posts.filter((p) => !p.mine && !r.muted(p.author.id)), got = await lapsOf([...mine.slice(0, 60), ...rest.slice(0, 60)].map((p) => p.id), r)
       load([...got.values()].sort((a, b) => +!!b.mine - +!!a.mine))
@@ -47,18 +51,19 @@ function Body({ close }: { close: () => void }) {
     const [a, b] = picked, lap = (p: LapPost): Attach => ({ kind: 'lap', postId: p.id })
     hold(true)
     try {
-      const d: StoryDraft = poll ? { poll: { ask: words.trim() || 'Who is quicker here?', a: lap(a!), b: lap(b!) } } : { attach: b ? { kind: 'compare', a: a!.id, b: b.id } : lap(a!), ...(words.trim() ? { words: words.trim() } : {}) }, s = await addStory({ ...d, key: key.of(d) })
+      const d: StoryDraft = poll ? { poll: { ask: words.trim() || 'Who is quicker here?', a: lap(a!), b: lap(b!) } } : { attach: what ?? (b ? { kind: 'compare', a: a!.id, b: b.id } : lap(a!)), ...(words.trim() ? { words: words.trim() } : {}) }, s = await addStory({ ...d, key: key.of(d) })
       key.forget()
       close()
-      toast('Added to your story', { action: { label: 'View', run: () => { location.hash = to.stories(s.author.handle) } } })
+      toast('Added to your story', { action: { label: 'View', run: () => { location.hash = to.stories(s.id) } } })
     } catch (e) { toast(failed(e), { bad: true, ...signIn(e) }); hold(false) }
   }
   if (all && !all.length) return <Empty title="Your first lap goes here" icon="film-slate" action={{ label: 'Post a lap', onClick: () => { close(); setTimeout(shareALap, 220) } }} />
   return (
     <div class="st-add">
-      {picked[0] ? <p class="k-meta">{picked[0].track.name} · {two ? 'both chosen' : 'pick a second lap to compare'}</p> : null}
-      <div class="st-picks" aria-busy={!all}>{all ? shown.map((p) => <Tile key={p.id} post={p} n={picked.indexOf(p) + 1} press={() => press(p)} />) : [0, 1, 2, 3, 4, 5].map((i) => <span key={i} class="k-skel st-pick" />)}</div>
-      {picked.length ? (
+      {what ? <div class="st-of" inert>{seen ? <CompareCard of={seen} /> : <span class="k-skel" />}</div> : null}
+      {picked[0] ? <p class="k-meta">{picked[0].track.name}{two ? ' · both chosen' : shown.length > 1 ? ' · a second lap makes it a comparison' : ''}</p> : null}
+      {what ? null : <div class="st-picks" aria-busy={!all}>{all ? shown.map((p) => <Tile key={p.id} post={p} n={picked.indexOf(p) + 1} press={() => press(p)} />) : [0, 1, 2, 3, 4, 5].map((i) => <span key={i} class="k-skel st-pick" />)}</div>}
+      {what || picked.length ? (
         <div class="st-end">
           {two ? <Segmented label="Show the two as" value={look} onChange={setLook} options={[{ value: 'compare', label: 'Comparison' }, { value: 'poll', label: 'Poll' }]} /> : null}
           <input class="st-input" value={words} maxLength={poll ? 80 : 140} onInput={(e) => say(e.currentTarget.value)} placeholder={poll ? 'Who is quicker here?' : 'Say something'} aria-label={poll ? 'Your question' : 'Your words'} />
@@ -68,4 +73,4 @@ function Body({ close }: { close: () => void }) {
     </div>
   )
 }
-export const openAddStory = (): Promise<void> => openSheet({ title: 'Add to your story', tall: 0.85, kind: 'dialog' }, (close) => <Body close={close} />)
+export const openAddStory = (what?: Attach): Promise<void> => openSheet({ title: 'Add to your story', tall: what ? undefined : 0.85, kind: 'dialog' }, (close) => <Body what={what} close={close} />)

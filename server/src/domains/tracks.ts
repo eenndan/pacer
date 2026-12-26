@@ -5,7 +5,7 @@ import { matches, plain } from '../../../web/src/social/maths'
 import { NEAR, OFFERED } from '../../../web/src/social/standing'
 import { type Lap, lined, rowsBy } from '../../../web/src/boards/lined'
 import type { BoardNear, BoardPage } from '../../../web/src/boards/rows'
-import { between } from '../between'
+import { between, besides } from '../between'
 import { clocksOf } from '../clocks'
 import { cursorIn, cursorOf, lost, mayNot, need, no, type Ctx } from '../ctx'
 import { keptIn, laps, lapsBy, peopleOf, refs, trackOf } from '../dress'
@@ -121,7 +121,9 @@ export const social = {
     const worth = (q: { id: string; film: number }): number => q.film + +notes.has(q.id)
     const on = [...all.slice(0, 1), ...near.sort((a, b) => worth(b) - worth(a) || a.byS - b.byS).slice(0, OFFERED - 1)].sort((a, b) => a.byS - b.byS)
     const [posts, mine, track] = await Promise.all([lapsBy(c, on.map((q) => q.id)), refs(c, [own.id]), c.one<{ id: string; name: string; country: string; lengthM: number }>(sql`SELECT id, name, country, length_m AS lengthM FROM tracks WHERE id = ${at.track_id}`)])
-    return { track: track!, vehicleClass: at.vehicle_class, mine: mine.get(own.id)!, laps: on.flatMap((q) => { const post = posts.get(q.id); return post ? [{ post, byS: q.byS, notes: notes.get(q.id) ?? 0 }] : [] }) }
+    const me = mine.get(own.id)!
+    await besides(c, on.flatMap((q) => { const post = posts.get(q.id); return post ? [[me, post] as const] : [] }))
+    return { track: track!, vehicleClass: at.vehicle_class, mine: me, laps: on.flatMap((q) => { const post = posts.get(q.id); return post ? [{ post, byS: q.byS, notes: notes.get(q.id) ?? 0 }] : [] }) }
   },
   async standing(c, postId) {
     const me = need(c), p = await c.one<{ id: string; author_id: string; kept_by: string | null; track_id: string; vehicle_class: string; lap_time_s: number; created_at: number; ranks: number }>(sql`SELECT l.id, l.author_id, l.kept_by, l.track_id, l.vehicle_class, l.lap_time_s, l.created_at, ${ranks()} AS ranks FROM laps l WHERE l.id = ${word(postId)} AND ${seesLap(c)}`)
@@ -133,7 +135,9 @@ export const social = {
       (SELECT l.id FROM laps l WHERE ${there} AND ${ownLaps(c)} AND (l.created_at < ${p.created_at} OR (l.created_at = ${p.created_at} AND l.id < ${p.id})) ORDER BY ${BY_TIME} LIMIT 1) AS best,
       (SELECT l.id FROM laps l WHERE ${there} AND ${ranksFor(c)} ORDER BY ${BY_TIME} LIMIT 1) AS record`), goalsOf(c)])
     const by = await refs(c, [n!.best, n!.record].filter((x) => x !== null)), of = (id: string | null): LapRef | null => by.get(id ?? '') ?? null
-    return { rank: p.ranks ? 1 + n!.ahead : null, drivers: n!.drivers, best: of(n!.best), record: of(n!.record), goals: goals.filter((g) => g.reached?.id === p.id) }
+    const best = of(n!.best), record = of(n!.record), is = { id: p.id, lapTimeS: p.lap_time_s }
+    await besides(c, [...(best ? [[best, is] as const] : []), ...(record && record.id !== p.id ? [[record, is] as const] : []), ...(best && record && best.id !== record.id ? [[best, record] as const] : [])])
+    return { rank: p.ranks ? 1 + n!.ahead : null, drivers: n!.drivers, best, record, goals: goals.filter((g) => g.reached?.id === p.id) }
   },
 
   goals: (c) => goalsOf(c),

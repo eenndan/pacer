@@ -1,6 +1,6 @@
 // What the long lists of boards are made of, a page at a time (SRV-75): shared by the page (pages.ts) and the server (server/src/pages.ts), so it imports only types.
 import type { Kept } from '../compare/level'
-import type { ClassRecord, LapPost, LeaderboardEntry, Page, SharedTrack, Track, TrackPage, TrackRecords, User, UserProfile, VehicleClass } from '../social/contracts'
+import type { ClassRecord, LapPost, LapRef, LeaderboardEntry, Page, SharedTrack, Track, TrackPage, TrackRecords, User, UserProfile, VehicleClass } from '../social/contracts'
 
 /** A record: `post` its lap, `mine` the reader's own best of that class there. */
 export interface RecordRow { track: TrackRecords['track']; r: ClassRecord; post?: LapPost; mine?: string }
@@ -28,6 +28,6 @@ export interface BoardNear { rows: LeaderboardEntry[]; total: number }
 export interface VersusPage extends Page<SharedTrack> { a: UserProfile; b: UserProfile; total: number; won: [number, number] }
 /** The reader and one they pinned, as a table of times. A `Versus` is one. */
 export interface Gaps { a: { user: User }; b: { user: User }; tracks: { track: Pick<Track, 'id' | 'name'>; vehicleClass: VehicleClass | null; a: GapLap; b: GapLap }[] }
-export type GapLap = Pick<LapPost, 'id' | 'vehicleClass' | 'lapTimeS'> & Kept
+export type GapLap = Pick<LapPost, 'id' | 'vehicleClass' | 'lapTimeS'> & Kept & Pick<LapRef, 'beside'>
 /** The first few of a name; `total` of both. */
 export interface Found { drivers: UserProfile[]; tracks: TrackPage[]; total: number }

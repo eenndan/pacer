@@ -34,6 +34,9 @@ export interface Env {
 }
 export interface Me { id: string; user: User; /** Staff may see reports and hide things. */ staff: boolean; /** When the account was made. */ since: number }
 
+/** What lays something of whoever asks into the database; not what is worked out for everybody by whoever comes first (finds.ts, duels.ts). */
+const OWN = /^\s*(INSERT|UPDATE)(?! (OR IGNORE )?INTO (finds|parts|corner_scores)\b)/
+
 export class Ctx {
   /** One moment for the whole request, epoch ms. */
   readonly now = Date.now()
@@ -52,8 +55,11 @@ export class Ctx {
   /** Bytes of what was written, as it was given; and how large the database is by now. */
   stored = 0
   size = 0
+  /** Bytes the question came with, and what of them was counted before it was answered (limit.ts `layIn`). */
+  came = 0
+  taken = 0
   private at = (q: Sql): D1PreparedStatement => this.env.DB.prepare(q.text).bind(...q.args)
-  private took<R extends D1Result>(q: Sql, r: R): R { this.read += r.meta.rows_read; this.wrote += r.meta.rows_written; this.size = r.meta.size_after; if (r.meta.changes && /^\s*(INSERT|UPDATE)/.test(q.text)) this.stored += [...new Set(q.args)].reduce<number>((n, x) => n + (typeof x === 'string' ? x.length : 0), 0); if (this.env.STAGE === 'local') this.cost.push([r.meta.rows_read, r.meta.rows_written, r.meta.duration, q.text]); return r }
+  private took<R extends D1Result>(q: Sql, r: R): R { this.read += r.meta.rows_read; this.wrote += r.meta.rows_written; this.size = r.meta.size_after; if (r.meta.changes && OWN.test(q.text)) this.stored += [...new Set(q.args)].reduce<number>((n, x) => n + (typeof x === 'string' ? x.length > 500 ? new TextEncoder().encode(x).length : x.length : 0), 0); if (this.env.STAGE === 'local') this.cost.push([r.meta.rows_read, r.meta.rows_written, r.meta.duration, q.text]); return r }
   async all<T>(q: Sql): Promise<T[]> { return this.took(q, await this.at(q).all<T>()).results }
   async one<T>(q: Sql): Promise<T | null> { return (await this.all<T>(q))[0] ?? null }
   /** Rows changed. */
