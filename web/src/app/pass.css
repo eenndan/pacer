@@ -22,7 +22,7 @@
 /* the live readout has the lower left of the picture */
 .slot-video:has(.fs-read:not([hidden], .fs-out)) .pass-say { bottom: calc(100% + var(--row) + 100px); }
 .pass[data-pair] .pass-say { pointer-events: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .pass[data-pair] .pass-say:empty { display: none; }
-.pass[data-pair] .pass-say:hover { -webkit-line-clamp: none; }
+.pass[data-pair] .pass-say:is(:hover, .all) { -webkit-line-clamp: none; }
 .map-scale { position: absolute; left: var(--s3); bottom: var(--s3); z-index: 1; border: solid var(--fg); border-width: 0 1px 1px;
   height: 6px; font-style: normal; pointer-events: none; }
 .map-scale::before { content: attr(data-m); position: absolute; left: 0; bottom: 8px; font-size: var(--t-xs); white-space: nowrap;
