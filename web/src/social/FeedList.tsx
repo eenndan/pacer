@@ -255,13 +255,18 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     }
   }, [])
 
-  const some = k.items.length > 0
+  // Each card too, not the list alone: one that grew after it was measured (its text came late) lay over the next until something else was drawn, a press
+  // on that next one, say, which then went from under the finger (SRV-77).
+  const some = k.items.length > 0, sized = useRef<{ on: ResizeObserver; of: WeakSet<Element> } | null>(null)
+  const watch = () => { const w = sized.current, l = list.current; if (w && l) for (const e of [l, ...l.querySelectorAll('.soc-slot')]) if (!w.of.has(e)) { w.of.add(e); w.on.observe(e) } }
   useEffect(() => {
     if (!some) return
-    const sized = new ResizeObserver(settle)
-    sized.observe(list.current!)
-    return () => sized.disconnect()
+    const on = new ResizeObserver(settle)
+    sized.current = { on, of: new WeakSet() }
+    watch()
+    return () => { on.disconnect(); sized.current = null }
   }, [some])
+  useLayoutEffect(watch)
 
   // ---- what is new ------------------------------------------------------------------------------
 
