@@ -1,0 +1,86 @@
+// What an account of its first days may have, and what one person and one line may cost in a day (SRV-98, src/limit.ts). The days are filled in this machine's own store; what a flood costs in truth: scripts/flood.mjs.
+import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
+
+const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, DAY = 864e5, today = Math.floor(Date.now() / DAY), M = 1e6
+const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql}: ${a.errors[0].message}`); return a.result[0].results.rows }
+const part = () => Math.floor(Math.random() * 256), ip = `${120 + (part() % 80)}.${part()}.${part()}.${part()}`, there = (h, a = ip) => as(h && `${h}_${run}`, '', a)
+const has = async (key) => (await db(`SELECT COALESCE(SUM(n), 0) FROM limits WHERE key = '${key}|${today}'`))[0][0], fill = (key, n) => db(`INSERT INTO limits (key, n, ends_at) VALUES ('${key}|${today}', ${n}, ${(today + 1) * DAY}) ON CONFLICT (key) DO UPDATE SET n = ${n}`)
+const code = async (w, path, ...a) => (await w.once(path, ...a)).error?.code ?? 'ok', years = (id, days) => db(`UPDATE users SET created_at = ${Date.now()} - ${days} * ${DAY} WHERE id = '${id}'`)
+const amy = await there('cost_a'), id = (await amy.ask('social/me')).id, given = await sampleDrive()
+
+// ---- somebody new, on their first day: five laps, each with a film in two sizes and a picture
+const jpeg = new Uint8Array(1000); jpeg.set([0xff, 0xd8, 0xff, 0xe0])
+let went = 0
+for (let i = 0; i < 5; i++) {
+  if (!(await amy.once('social/share', { key: `cost-${run}-${i}`, track: { name: `Cost ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })).error) went++
+  for (let k = 0; k < 3; k++) await amy.put(jpeg).then(() => went++, () => {})
+}
+await db(`INSERT INTO blobs (key, user_id, size, type, at, used_by) VALUES ('${id}/five', '${id}', ${5 * 125e6}, 'video/mp4', ${Date.now()}, 'none:x')`)
+ok('five laps with films, the largest there can be, and all of their files: nothing is refused on the first day', went === 20 && !(await amy.put(jpeg).then(() => 0, (e) => e.message)))
+
+// ---- room that grows by itself
+const room = async (days) => { await years(id, days); await db(`DELETE FROM blobs WHERE key LIKE '${id}/fill%'`); let low = 0, high = 6e9; while (high - low > 1e6) { const mid = Math.floor((low + high) / 2); await db(`INSERT INTO blobs (key, user_id, size, type, at, used_by) VALUES ('${id}/fill', '${id}', ${mid}, 'video/mp4', 1, 'none:x') ON CONFLICT (key) DO UPDATE SET size = ${mid}`); if (await amy.put(jpeg).then(() => true, () => false)) low = mid; else high = mid } return Math.round((low + 5 * 125e6) / 1e8) / 10 }
+await db(`DELETE FROM limits WHERE key LIKE 'blob%'`)
+const rooms = [await room(0), await room(3), await room(7), await room(400)]
+ok(`room for films: ${rooms.join(', ')} GB on the first day, the fourth, after a week, a year`, rooms.join() === '1,2.7,5,5')
+await db(`DELETE FROM blobs WHERE key LIKE '${id}/fi%'`)
+
+// ---- what others are told of, or have to look at
+const host = await there('cost_h', `${ip}9`.slice(0, 15)), theirs = await host.ask('social/share', { track: { name: `Cost ${run}h` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
+await there('cost_i', '9.8.7.5')
+await host.ask('social/setPrivacy', { messages: 'everyone' })
+const talk = await amy.ask('community/messages/startThread', [`cost_h_${run}`]), acts = { message: [300, 3000, 'community/messages/send', talk.id, { text: 'x' }], comment: [80, 600, 'social/comment', theirs.id, 'x', 10], tie: [100, 1000, 'social/follow', `cost_h_${run}`], report: [10, 100, 'social/report', 'lap', theirs.id, 'Spam'] }
+const off = []
+for (const [what, [first, full, path, ...a]] of Object.entries(acts)) for (const [days, most] of [[0, first], [30, full]]) {
+  await years(id, days); await fill(`${what}-day|${id}`, most - 1)
+  const got = [await code(amy, path, ...a), await code(amy, path, ...(what === 'tie' ? [`cost_i_${run}`] : a))].join()
+  if (what === 'tie') await db(`DELETE FROM ties WHERE by_id = '${id}'`)
+  if (got !== 'ok,unavailable') off.push(`${what} on day ${days}: ${got}`)
+}
+if (off.length) console.log(`     ${off.join('; ')}`)
+ok('messages, comments, follows and reports: fewer on the first day, all of them after a week', !off.length)
+await years(id, 0); await fill(`share-day|${id}`, 100)
+ok('laps too, and a library brought along stops there instead of trying on', (await code(amy, 'social/share', { track: { name: `Cost ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'private' })) === 'forbidden')
+
+// ---- what questions cost
+const before = await has(`cost|${id}`)
+await db(`INSERT INTO users (id, handle, name, avatar_seed, created_at) WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 12000) SELECT 'u-cost${run}-' || i, 'cs' || i || '_${run}', 'Cost', 1, 1 FROM s`)
+await amy.ask('social/search', 'ost')
+let cost = 0
+for (let i = 0; i < 20 && !(cost = await has(`cost|${id}`) - before); i++) await new Promise((r) => setTimeout(r, 100))
+ok(`a question that reads much is counted by what it read (${cost})`, cost > 10_000 && (await has(`cost-new|${ip}`)) >= cost && (await has(`cost-all|${ip}`)) >= cost)
+await db(`DELETE FROM users WHERE id LIKE 'u-cost${run}-%'`)
+await fill(`cost|${id}`, 60 * M)
+const over = await amy.once('social/feed')
+ok('who asked too much for a new account waits for tomorrow, and can still sign in, out and leave', over.error?.code === 'unavailable' && /tomorrow/.test(over.error.message) && (await code(amy, 'more/account/state')) === 'ok')
+await years(id, 8)
+ok('and after a week there is more', (await code(amy, 'social/feed')) === 'ok')
+
+// ---- all who are on one line
+const guest = await there(), old = await there('cost_o'), oid = (await old.ask('social/me')).id, young = await there('cost_y'), yid = (await young.ask('social/me')).id
+await years(oid, 30); await fill(`cost-new|${ip}`, 600 * M)
+const say = async () => [await code(guest, 'social/feed'), await code(young, 'social/feed'), await code(old, 'social/feed')].join()
+ok('where guests and new accounts used up what one line has, guests are asked to sign in and those who are there keep a part', (await say()) === 'unavailable,ok,ok')
+await fill(`cost|${yid}`, 5 * M)
+ok('a small one', (await say()) === 'unavailable,unavailable,ok')
+await fill(`cost-all|${ip}`, 2000 * M)
+const kept = await say(); await fill(`cost|${oid}`, 20 * M)
+ok('and for all together there is an end as well, with a part for each who was there before', kept === 'unavailable,unavailable,ok' && (await say()) === 'unavailable,unavailable,unavailable')
+ok('another line knows nothing of it', (await code(await as(undefined, '', `${ip}8`.slice(0, 15) === ip ? '9.9.9.9' : '9.9.9.8'), 'social/feed')) === 'ok')
+
+// ---- the dearest, so many in a minute: they hold up everybody
+const quick = await there('cost_q', '9.8.7.6'), all = await Promise.all(Array.from({ length: 12 }, () => code(quick, 'social/recordBook')))
+ok('of the dearest question there is six in a minute, and of one track’s book no such end', all.filter((x) => x === 'ok').length === 6 && (await code(quick, 'social/recordBook', theirs.track.id)) === 'ok')
+
+// ---- films and accounts from one line
+await fill(`sent-new|${ip}`, 10e9 - 500)
+ok('one line sends no more films in a day than one may, by new accounts', (await young.put(jpeg).then(() => 'ok', (e) => e.message)).startsWith('Your network'))
+await fill(`join-up|${ip}`, 50)
+const joins = await there(), mail = `cost_${run}@example.test`, of = await joins.ask('more/account/sendCode', mail), six = /\d{6}/.exec((await joins.ask('more/account/outbox', mail))[0].subject)[0], full = await joins.once('more/account/enterCode', mail, six, 'sign-in', of)
+ok('nor makes accounts without end', full.error?.code === 'unavailable' && /new accounts/.test(full.error.message) && (await db(`SELECT COUNT(*) FROM users WHERE email = '${mail}'`))[0][0] === 0)
+// Of IPv6 all of a /48 is one line, with three times as much: a host's customer has 65,536 networks in it.
+await fill('cost-new|2001:db8:7', 600 * M)
+const six1 = await as(undefined, '', '2001:db8:7:1::1'), one = await code(six1, 'social/feed'); await fill('cost-new|2001:db8:7', 1800 * M)
+ok('an IPv6 host with many networks is one line', one === 'ok' && (await code(await as(undefined, '', '2001:db8:7:ffff::9'), 'social/feed')) === 'unavailable')
+await db(`DELETE FROM limits WHERE key LIKE '%2001:db8:7|%'`)
+done()

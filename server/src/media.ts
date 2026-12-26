@@ -2,11 +2,13 @@
 import { SocialError } from '../../web/src/social/contracts'
 import { Ctx, need, no, lost } from './ctx'
 import { looked } from './domains/laps/films'
-import { limit } from './limit'
+import { grown, limit, maySend } from './limit'
 import { seesLap } from './see'
 import { list, sql, type Sql } from './sql'
 
 export const CLIP_MAX = 100e6, ALL_MAX = 5e9
+/** Of an account's first day (SRV-98): some thirty laps with films. It grows by itself to all of it, in a week. */
+const FIRST_MAX = 1e9
 /** What each kind of file begins with: its name and type say nothing. */
 const kindOf = (b: Uint8Array): 'video/mp4' | 'image/jpeg' | 'audio/mp4' | 'audio/webm' | 'audio/ogg' | null => {
   const at = (i: number, s: string) => [...s].every((ch, k) => b[i + k] === ch.charCodeAt(0))
@@ -24,9 +26,10 @@ export async function takeBlob(c: Ctx): Promise<{ key: string; size: number; typ
   if (size > CLIP_MAX) throw no('The file is too large: 100 MB at most.')
   // A library brought along is a film and a picture a lap; what it may take up in all is below.
   await limit(c, 'blob', 400, 36e5)
-  const key = `${c.who}/${crypto.randomUUID()}`
+  await maySend(c, size)
+  const key = `${c.who}/${crypto.randomUUID()}`, most = grown(c, FIRST_MAX, ALL_MAX)
   // Its room is taken before it comes, in one statement: of many at once no more get in than there is room for, and one that breaks off is cleaned away.
-  if (!(await c.run(sql`INSERT INTO blobs (key, user_id, size, type, at) SELECT ${key}, ${c.who}, ${size}, '', ${c.now} WHERE (SELECT COALESCE(SUM(size), 0) FROM blobs WHERE user_id = ${c.who}) + ${size} <= ${ALL_MAX}`))) throw new SocialError('forbidden', 'Your 5 GB are full. Delete a video to make room.')
+  if (!(await c.run(sql`INSERT INTO blobs (key, user_id, size, type, at) SELECT ${key}, ${c.who}, ${size}, '', ${c.now} WHERE (SELECT COALESCE(SUM(size), 0) FROM blobs WHERE user_id = ${c.who}) + ${size} <= ${most}`))) throw new SocialError('forbidden', most < ALL_MAX ? `Your ${Math.floor(most / 1e8) / 10} GB are full. A new account has more room every day, up to ${ALL_MAX / 1e9} GB in a week.` : `Your ${ALL_MAX / 1e9} GB are full. Delete a video to make room.`)
   let type: ReturnType<typeof kindOf> = null
   try {
     if ((await c.env.MEDIA.put(key, c.req.body))?.size === size) type = kindOf(new Uint8Array(await (await c.env.MEDIA.get(key, { range: { offset: 0, length: 16 } }))!.arrayBuffer()))

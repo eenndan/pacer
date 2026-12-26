@@ -24,7 +24,7 @@ export interface Env {
   FILMS_SMALL_AFTER?: string
   FILMS_COVER_AFTER?: string
 }
-export interface Me { id: string; user: User; /** Staff may see reports and hide things. */ staff: boolean }
+export interface Me { id: string; user: User; /** Staff may see reports and hide things. */ staff: boolean; /** When the account was made. */ since: number }
 
 export class Ctx {
   /** One moment for the whole request, epoch ms. */
@@ -38,8 +38,11 @@ export class Ctx {
   get who(): string { return this.me?.id ?? '' }
   /** What each statement read, wrote and took, with how it begins (never what was asked with); on a developer's machine alone (index.ts, scripts/cost.mjs). */
   readonly cost: [read: number, wrote: number, ms: number, text: string][] = []
+  /** Rows read and written so far, for what this question costs whoever asks (limit.ts `charge`). */
+  read = 0
+  wrote = 0
   private at = (q: Sql): D1PreparedStatement => this.env.DB.prepare(q.text).bind(...q.args)
-  private took<R extends D1Result>(q: Sql, r: R): R { if (this.env.STAGE === 'local') this.cost.push([r.meta.rows_read, r.meta.rows_written, r.meta.duration, q.text]); return r }
+  private took<R extends D1Result>(q: Sql, r: R): R { this.read += r.meta.rows_read; this.wrote += r.meta.rows_written; if (this.env.STAGE === 'local') this.cost.push([r.meta.rows_read, r.meta.rows_written, r.meta.duration, q.text]); return r }
   async all<T>(q: Sql): Promise<T[]> { return this.took(q, await this.at(q).all<T>()).results }
   async one<T>(q: Sql): Promise<T | null> { return (await this.all<T>(q))[0] ?? null }
   /** Rows changed. */

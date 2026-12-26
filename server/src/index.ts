@@ -4,7 +4,7 @@ import { SocialError, type SocialErrorCode } from '../../web/src/social/contract
 import { clean } from './cron'
 import { Ctx, type Env } from './ctx'
 import { community, more, social } from './domains'
-import { limit } from './limit'
+import { admit, charge, dear, limit } from './limit'
 import { ASKS_LINES, packing } from './lines'
 import { tell } from './live'
 import { nameOf } from './log'
@@ -38,8 +38,10 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   if (c.req.method !== 'POST' || !c.req.headers.get('content-type')?.startsWith('application/json') || more1 !== undefined) throw new SocialError('invalid', 'That could not be read.')
   const f = kind === 'social' && b === undefined ? own(social, a) : kind === 'community' ? own(own(community, a) ?? {}, b) : kind === 'more' ? own(own(more, a) ?? {}, b) : undefined
   if (typeof f !== 'function') throw new SocialError('not-found', 'There is no such question.')
-  await limit(c, 'ask', c.me ? 1200 : 600, 6e4)
-  const args = await argsOf(c, c.req), from = Date.now(), v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(c, ...args), took = Date.now() - from
+  await admit(c, kind === 'more' && a === 'account')
+  const args = await argsOf(c, c.req)
+  await dear(c, url.pathname.slice(5), args)
+  const from = Date.now(), v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(c, ...args), took = Date.now() - from
   if (took > SLOW_MS) c.count('slow', nameOf(url.pathname), took)
   if (v instanceof Response) return v   // an answer too long to be held at once (account/leave.ts)
   if (c.me && kind === 'social' && OTHER.has(a!)) tell(c, [c.who], { names: ['reader'] })
@@ -63,7 +65,8 @@ export default {
     let c = new Ctx(env, null, req, exec)
     try {
       c = await whoAsks(env, req, exec)
-      return url.pathname.startsWith('/media/') ? await media(c, url.pathname.slice(7)) : await answer(c, url)
+      if (url.pathname.startsWith('/media/')) return await media(c, url.pathname.slice(7))
+      try { return await answer(c, url) } finally { charge(c) }
     } catch (e) {
       if (e instanceof SocialError) return json({ error: { code: e.code, message: e.message } }, STATUS[e.code])
       c.failed(nameOf(url.pathname), e)
