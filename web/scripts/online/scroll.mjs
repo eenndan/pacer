@@ -146,6 +146,21 @@ async function check(server) {
     await ex.touch('touchStart', [x, y]); await wait(40); await ex.touch('touchEnd')
     await ex.page.locator('.ls-foot').waitFor({ timeout: 10_000 }).catch(() => {})
     said.push([asked.length === 1 && (await ex.page.locator('.ls-foot').count()) === 1, `a tap on it: asked for ${asked.length} times, and open`])
+    // Lines are drawn by a worker: one whose file hangs, or does not come, is not waited for.
+    for (const how of ['hangs', 'fails']) {
+      const p = await ctx.newPage()
+      await p.route(/\/art\.worker-[\w-]+\.js$/, (r) => (how === 'fails' ? r.abort() : undefined))
+      await p.goto(`${server.url}/#/explore`)
+      await p.locator('a.pt[href^="#/lap/"]').nth(8).waitFor()
+      const blank = () => p.evaluate(() => [...document.querySelectorAll('.k-art > canvas')].filter((c) => { const r = c.getBoundingClientRect(); return r.width && r.top < innerHeight && r.bottom > 0 && !c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] }).length)
+      await p.evaluate(() => scrollTo(0, 1200))
+      const t = Date.now()
+      let n, ms = 0
+      while ((n = await blank()) && Date.now() - t < 6000) { await wait(50); ms = Date.now() - t }
+      const all = await p.locator('.k-art > canvas').count()
+      said.push([n === 0 && all > 0 && ms < 2000, `the worker's file ${how}: ${n ? `${n} of the lines in sight are never drawn` : `all lines in sight are drawn after ${ms} ms`} (${all} on the page)`])
+      await p.close()
+    }
   } finally { await browser.close() }
   for (const [ok, line] of said) console.log(`${ok ? 'ok   ' : 'FAIL '} ${server.name}: ${line}`)
   return said.every(([ok]) => ok)

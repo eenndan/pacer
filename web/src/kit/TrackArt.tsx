@@ -47,37 +47,57 @@ const drawn = (p: TrackArtProps, w: number, h: number, dpr: number): Shot<HTMLCa
 function keep(line: ArtLine, key: string, s: Shot): Shot {
   let of = shots.get(line)
   if (!of) shots.set(line, (of = new Map()))
+  const old = of.get(key)
+  if (old) all.delete(old)
   of.set(key, s)
-  all.delete(s)
-  all.set(s, () => of.delete(key))
-  if (all.size > MOST) { const [old, forget] = all.entries().next().value!; forget(); all.delete(old) }
+  all.set(s, () => { if (of.get(key) === s) of.delete(key) })
+  if (all.size > MOST) { const [first, forget] = all.entries().next().value!; forget(); all.delete(first) }
   return s
 }
 const hadOf = (p: TrackArtProps, w: number, h: number, dpr: number): Shot | undefined => shots.get(p.line)?.get(keyOf(p, w, h, dpr))
 const shotOf = (p: TrackArtProps, w: number, h: number, dpr: number): Shot => keep(p.line, keyOf(p, w, h, dpr), hadOf(p, w, h, dpr) ?? drawn(p, w, h, dpr))
 
-/** Drawn away from the page (SRV-96): on a slow phone one is some 30 ms of its thread, and a wall of them came in the frames of a scroll. False: this browser cannot; it is drawn here. */
-let painter: Worker | null | undefined, ids = 0
-const asked = new Map<number, (from: ImageBitmap | null) => void>()
+/** Drawn away from the page (SRV-96): on a slow phone one is some 30 ms of its thread, and a wall of them came in the frames of a scroll. What is wanted waits here, not with the worker,
+ *  so that what is in sight goes first and what has gone meanwhile is not drawn at all. */
+interface Job { ask: ArtAsk; away: boolean; then: (from: ImageBitmap | null) => void }
+const jobs = new Map<number, Job>(), sent = new Map<number, Job>()
+/** The worker has at most so many. */
+const AHEAD = 2
+let painter: Worker | null | undefined, ids = 0, heard = 0, /** It was waited for in vain: until it has said something nothing more is asked of it. */ silent = false
+function giveUp(): void {
+  painter?.terminate()
+  painter = null
+  const all = [...sent.values(), ...jobs.values()]
+  sent.clear(); jobs.clear()
+  for (const j of all) j.then(null)
+}
 function hire(): Worker | null {
   if (painter !== undefined) return painter
   if (typeof OffscreenCanvas === 'undefined' || !('transferToImageBitmap' in OffscreenCanvas.prototype)) return (painter = null)
-  const none = (): void => { painter = null; for (const f of asked.values()) f(null); asked.clear() }
   try {
     painter = new Worker(new URL('./art.worker.ts', import.meta.url), { type: 'module' })
-    painter.onmessage = ({ data }: MessageEvent<ArtDone>) => { asked.get(data.id)?.(data.from); asked.delete(data.id) }
-    painter.onerror = none
+    painter.onmessage = ({ data }: MessageEvent<ArtDone>) => { heard = performance.now(); silent = false; const j = sent.get(data.id); sent.delete(data.id); hand(); j?.then(data.from) }
+    painter.onerror = giveUp
   } catch { painter = null }
   return painter
 }
-function drawAway(p: TrackArtProps, w: number, h: number, dpr: number, then: (s: Shot | null) => void): boolean {
-  const by = hire()
-  if (!by) return false
-  const { line, width, turn, zoom, foot, head, side, bare, piece } = p, place = placeOf(p, w, h), key = keyOf(p, w, h, dpr), id = ++ids
+function hand(): void {
+  while (painter && sent.size < AHEAD && jobs.size) {
+    const [id, j] = [...jobs].find(([, x]) => !x.away) ?? jobs.entries().next().value!
+    jobs.delete(id)
+    if (!sent.size) heard = performance.now()
+    sent.set(id, j)
+    painter.postMessage(j.ask)
+  }
+}
+/** Its number, to take it back by; 0: this browser cannot, it is drawn here. */
+function drawAway(p: TrackArtProps, w: number, h: number, dpr: number, away: boolean, then: (s: Shot | null) => void): number {
+  if (!hire() || silent) return 0
+  const { line, width, turn, zoom, foot, head, side, bare, piece } = p, place = placeOf(p, w, h), id = ++ids
   const shape: ArtShape = { line: { x: [], y: [], speed: line.speed }, width, turn, zoom, foot, head, side, bare, piece }
-  asked.set(id, (from) => then(from && keep(line, key, { from, place })))
-  by.postMessage({ id, heat: HEAT, p: shape, place, w, h, dpr } satisfies ArtAsk)
-  return true
+  jobs.set(id, { ask: { id, heat: HEAT, p: shape, place, w, h, dpr }, away, then: (from) => then(from && (hadOf(p, w, h, dpr) ?? keep(line, keyOf(p, w, h, dpr), { from, place }))) })
+  hand()
+  return id
 }
 
 /** The art alone, at a size, for a picture that is saved (cards/paint.ts). */
@@ -114,8 +134,11 @@ function drawSome(): void {
   }
 }
 const later = (f: () => void): void => { waiting.add(f); if (!drawing) { drawing = true; free(drawSome) } }
-/** The worker's file may be on a slow line, or not come at all: after so long the page draws it itself, ms. */
-const LATE_MS = 150, LATE_AWAY_MS = 1500
+/** The worker may be long in coming: after so long without a word from it the page draws what is waited for, ms. */
+const LATE_MS = 150, LATE_AWAY_MS = 400
+/** Of what is in sight at once so much is drawn with its page, in its first frame, ms: all of it on a quick machine. `one`: what the last took. */
+const AT_ONCE_MS = 8
+let burst = 0, spent = 0, one = 0
 
 export function TrackArt(props: TrackArtProps) {
   const box = useRef<HTMLSpanElement>(null), art = useRef<HTMLCanvasElement>(null), dot = useRef<HTMLSpanElement>(null)
@@ -135,6 +158,7 @@ export function TrackArt(props: TrackArtProps) {
   const paint = (s?: Shot) => {
     const c = art.current, { w, h } = size.current
     if (!c || !w || !h) return
+    jobs.delete(due.current)   // drawn here: not there too
     due.current = 0
     s ??= shotOf(now.current, w, h, Math.min(3, devicePixelRatio || 1))
     c.width = s.from.width
@@ -144,16 +168,23 @@ export function TrackArt(props: TrackArtProps) {
     box.current!.style.setProperty('--dot', `${Math.max(7, s.place.w * 2.1)}px`)
     if (now.current.at != null) still()
   }
-  /** At once where it is drawn already or a place on it is shown; else from the worker, some frames later. `away`: out of sight. */
+  /** At once where it is drawn already, where a place on it is shown, or where there is time; else from the worker, some frames later. `away`: out of sight. */
   const first = (away: boolean) => {
-    const p = now.current, { w, h } = size.current, dpr = Math.min(3, devicePixelRatio || 1)
+    const p = now.current, { w, h } = size.current, dpr = Math.min(3, devicePixelRatio || 1), t = performance.now()
     if (p.at != null || hadOf(p, w, h, dpr)) return paint()
-    const id = (due.current = ++ids), { line } = p, was = keyOf(p, w, h, dpr), mine = () => due.current === id && !!art.current
-    const own = () => { if (mine()) later(draw) }
-    const sent = drawAway(p, w, h, dpr, (s) => { if (!s) own(); else if (mine() && now.current.line === line && keyOf(now.current, size.current.w, size.current.h, dpr) === was) paint(s) })
-    if (sent) setTimeout(own, away ? LATE_AWAY_MS : LATE_MS)
-    else if (away) later(draw)
-    else paint()
+    if (t - burst > 100) { burst = t; spent = 0 }
+    if (!away && spent + one < AT_ONCE_MS) { paint(); one = performance.now() - t; spent += one; return }
+    const { line } = p, was = keyOf(p, w, h, dpr), mine = () => !!id && due.current === id && !!art.current
+    const id = (due.current = drawAway(p, w, h, dpr, away, (s) => { if (!mine()) return; if (!s) later(draw); else if (now.current.line === line && keyOf(now.current, size.current.w, size.current.h, dpr) === was) paint(s); else paint() }))
+    if (!id) { if (away) later(draw); else paint(); return }
+    const wait = away ? LATE_AWAY_MS : LATE_MS, look = () => {
+      if (!mine()) return
+      const quiet = performance.now() - heard
+      if (quiet < wait - 30) return void setTimeout(look, wait)   // it is at work: this one's turn comes
+      silent = true
+      later(draw)
+    }
+    setTimeout(look, wait)
   }
   const draw = useRef(() => { if (due.current || !place.current) paint() }).current
   useLayoutEffect(() => {
@@ -168,7 +199,7 @@ export function TrackArt(props: TrackArtProps) {
     ro.observe(box.current!)
     // A page never shown yet is told of no sizes (a background tab): asked for once.
     if (document.hidden) { const b = box.current!; size.current = { w: b.clientWidth, h: b.clientHeight }; paint() }
-    return () => { waiting.delete(draw); due.current = 0; ro.disconnect() }
+    return () => { waiting.delete(draw); jobs.delete(due.current); due.current = 0; ro.disconnect() }
   }, [])
   useLayoutEffect(() => paint(), [props.line, props.width, props.turn, props.zoom, props.foot, props.head, props.side, props.bare])
   useLayoutEffect(() => { if (props.at != null) still() }, [props.at])

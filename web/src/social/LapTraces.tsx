@@ -48,7 +48,7 @@ export function LapTraces(props: TracesProps) {
   useEffect(() => {
     const said = () => box.current?.setAttribute('aria-valuetext', spoken(now.current.model, cursor.at))
     said()
-    return onSeen(cursor, box.current!, () => { chart.over(); box.current?.setAttribute('aria-valuenow', String(Math.round(cursor.at * a.lengthM))); if (!now.current.playing()) said() })
+    return onSeen(cursor, box.current!, () => { chart.over(); box.current?.setAttribute('aria-valuenow', String(Math.round(cursor.at * a.lengthM))); if (!now.current.playing()) said() }, box.current)
   }, [cursor, a])
   useEffect(() => chartHands(box.current!, {
     layout: () => layout.current, window: () => now.current.window,

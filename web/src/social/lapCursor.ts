@@ -15,14 +15,20 @@ export function cursorOf(): Cursor {
     on(fn) { all.add(fn); return () => void all.delete(fn) },
   }
 }
-/** `fn` at each step while `el` is in sight or has the focus, and once as it comes back: on a page scrolled away from its film each step still laid out and drew
- *  the clock, the charts and the map, thirty times a second (SRV-96). Until the browser has said where `el` is, it is taken to be in sight. */
-export function onSeen(cursor: Cursor, el: Element, fn: (f: number) => void): () => void {
-  let seen = true, late = false
-  const step = (): void => { late = !seen && !el.contains(document.activeElement); if (!late) fn(cursor.at) }
+/** `fn` at each step while `el` is in sight or `read` in it has the focus, once as it comes back, and once as the cursor comes to rest: on a page scrolled away from its film each step
+ *  still laid out and drew the clock, the charts and the map, thirty times a second (SRV-96). Until the browser has said where `el` is, it is taken to be in sight. */
+export function onSeen(cursor: Cursor, el: Element, fn: (f: number) => void, read: Element | null = null): () => void {
+  let seen = true, late = false, rest: ReturnType<typeof setTimeout> | undefined
+  const now = (): void => { late = false; fn(cursor.at) }
+  const step = (): void => {
+    clearTimeout(rest)
+    if (seen || (read && read === document.activeElement)) return now()
+    late = true
+    rest = setTimeout(now, 300)   // what a screen reader is told of it is right there too
+  }
   const io = new IntersectionObserver((es) => { seen = es[es.length - 1]!.isIntersecting; if (seen && late) step() }, { rootMargin: '200px' }), off = cursor.on(step)
   io.observe(el)
-  return () => { off(); io.disconnect() }
+  return () => { off(); io.disconnect(); clearTimeout(rest) }
 }
 /** What an element says, by its own text node: a new node at each frame made the browser ask every `:has()` of the page again. */
 export function write(el: Element | null, text: string): void {

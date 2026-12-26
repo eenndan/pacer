@@ -95,7 +95,7 @@ export function LapStage(props: Props) {
       if (b) { b.value = String(Math.round(f * 1000)); b.parentElement!.style.setProperty('--at', `${f * 100}%`); inWords(b, `${lapTime(atFraction(trace.t, f))}, ${kmh(atFraction(trace.speed, f))} ${U.speed}`) }
     }
     paint(cursor.at)
-    return onSeen(cursor, box.current!, paint)
+    return onSeen(cursor, box.current!, paint, bar.current)
   }, [post.id])
   useEffect(() => {
     const on = () => setFull(document.fullscreenElement === box.current)
