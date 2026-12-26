@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Drawing } from '../compare/drawing'
 import { commentAt, markAnswered, reactToComment, saidOne, type CommentPlace } from '../community/api/places'
-import { REACTIONS, REACTION_WORD, type Reaction } from '../community/types'
+import { REACTIONS, REACTION_WORD, type Order, type Reaction } from '../community/types'
 import { Avatar } from '../kit/Avatar'
 import { Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -13,17 +13,19 @@ import { keyboard } from '../kit/modal'
 import { Sheet, SheetRow, openSheet } from '../kit/Sheet'
 import { ago, when } from '../kit/time'
 import { toast } from '../kit/toast'
-import { type Beside, deltaWords, useBeside, useCorners, useThread } from '../place/use'
+import { type Beside, deltaWords, useBeside, useCorners } from '../place/use'
 import { GLYPH, isQuestion, momentOf } from '../place/words'
 import { api } from './api'
 import './comments.css'
 import { COMMENT_MAX, type Comment, type LapPost, type User } from './contracts'
 import { cornerAt } from './CornersLater'
 import { patchFeed, requestKey } from './kept'
+import { More } from './grow'
 import type { Corner } from './learn'
 import { MentionInput } from './MentionInput'
 import { Rewrite, typing, useDraft } from './Rewrite'
 import { to } from './routes'
+import { useTalk } from './talk'
 import { Edited, Failed, Later, Words, failed, plural } from './ui'
 
 export interface CommentsProps {
@@ -55,7 +57,6 @@ export interface CommentsProps {
   class?: string
 }
 
-type Order = 'top' | 'new' | 'lap'
 const ORDERS: [Order, string][] = [['top', 'Top'], ['new', 'Newest'], ['lap', 'Along the lap']]
 const QUICK = ['🔥', '👏', '😮', '😂', '🏁', '💜']
 const FIRST = 2   // of the answers, before "View more"
@@ -64,13 +65,13 @@ const picture = () => import('../place/DrawnPicture')
 
 export default function Comments(props: CommentsProps) {
   const { post } = props, L = post.trace.lengthM
-  const thread = useThread(post.id), drawn = props.drawing ?? null, corners = useCorners(post, props.corners?.length ? props.corners : undefined)
+  const [order, sort] = useState<Order>('top'), thread = useTalk(post.id, order, props.show?.id), { ranks } = thread, drawn = props.drawing ?? null, corners = useCorners(post, props.corners?.length ? props.corners : undefined)
   const [me, setMe] = useState<User | null>(null)
   useEffect(() => { api.me().then(setMe, () => {}) }, [])
   const [text, setText, sent] = useDraft(post.id)
   const [waiting, wait] = useState<Comment | null>(null), [error, say] = useState<string | null>(null)
   const [answered, answer] = useState<Comment | null>(null), [rewriting, rewrite] = useState<string | null>(null)
-  const [order, sort] = useState<Order>('top'), [open, unfold] = useState<ReadonlySet<string>>(new Set()), [feeling, feel] = useState<string | null>(null)
+  const [open, unfold] = useState<ReadonlySet<string>>(new Set()), [feeling, feel] = useState<string | null>(null)
   const [felt, setFelt] = useState<Record<string, Partial<Comment>>>({})   // shown at the press, before it is kept
   const key = useRef(requestKey()).current, box = useRef<HTMLElement>(null), field = useRef<HTMLInputElement>(null)
 
@@ -99,19 +100,18 @@ export default function Comments(props: CommentsProps) {
 
   // ---- the list ----
   const all = useMemo(() => {
-    const kept = (thread.data ?? []).map((c) => (felt[c.id] ? { ...c, ...felt[c.id] } : c))
+    const kept = (thread.data?.items ?? []).map((c) => (felt[c.id] ? { ...c, ...felt[c.id] } : c))
     return waiting && !kept.some((c) => c.id === waiting.id) ? [...kept, waiting] : kept
   }, [thread.data, waiting, felt])
-  const count = thread.data ? all.length : post.commentCount
+  const n = thread.data ? thread.data.total + all.length - thread.data.items.length : 0, count = thread.data ? n : post.commentCount
   const told = useRef(-1)
   useEffect(() => {
-    if (!thread.data || told.current === all.length) return
-    told.current = all.length
-    patchFeed(post.id, { commentCount: all.length })
-    props.onCount?.(all.length)
-  }, [thread.data, all.length])
+    if (!thread.data || told.current === n) return
+    told.current = n
+    patchFeed(post.id, { commentCount: n })
+    props.onCount?.(n)
+  }, [thread.data, n])
   const under = useMemo(() => { const m = new Map<string, Comment[]>(); for (const c of all) if (c.replyTo) m.set(c.replyTo, [...m.get(c.replyTo) ?? [], c]); return m }, [all])
-  const ranks = useRef<{ by: Order; at: Map<string, number> }>({ by: 'top', at: new Map() })
   const tops = useMemo(() => {
     const worth = (c: Comment) => (c.likeCount ?? 0) + 2 * (under.get(c.id)?.length ?? 0) + Object.values(c.reacted?.counts ?? {}).reduce((a, b) => a + (b ?? 0), 0)
     const list = all.filter((c) => !c.replyTo), late = (a: Comment, b: Comment) => b.createdAt - a.createdAt
@@ -130,7 +130,8 @@ export default function Comments(props: CommentsProps) {
     void li.offsetWidth
     li.classList.add('lit')
   })
-  useEffect(() => { if (props.show && thread.data) reach(props.show.id) }, [props.show, !!thread.data])
+  const here_ = !!props.show && all.some((c) => c.id === props.show!.id)
+  useEffect(() => { if (props.show && thread.data) reach(props.show.id) }, [props.show, !!thread.data, here_])
 
   // ---- what is done ----
   const send = async (e: Event) => {
@@ -152,7 +153,7 @@ export default function Comments(props: CommentsProps) {
       const c = await commentAt(post.id, words, place, key.of([post.id, words, place.atM, place.toM, top, place.drawing]), top)
       key.forget()
       wait(c)
-      thread.set([...(thread.data ?? []).filter((x) => x.id !== c.id), c])
+      thread.put((was) => { const left = was.items.filter((x) => x.id !== c.id); return { ...was, items: [...left, c], total: was.total + left.length + 1 - was.items.length } })
       hold(false)
       props.onSent?.()
     } catch (err) {
@@ -191,10 +192,10 @@ export default function Comments(props: CommentsProps) {
   const remove = async (c: Comment) => {
     try {
       await api.deleteComment(c.id)
-      const left = (thread.data ?? []).filter((x) => x.id !== c.id && x.replyTo !== c.id), more = (under.get(c.id) ?? []).length
+      const was = thread.data?.items ?? [], left = was.filter((x) => x.id !== c.id && x.replyTo !== c.id), more = (under.get(c.id) ?? []).length
       if (waiting?.id === c.id) wait(null)
       if (answered && !left.some((x) => x.id === answered.id)) answer(null)
-      thread.set(left)
+      thread.put((t) => ({ ...t, items: left, total: t.total + left.length - was.length }))
       saidOne()
       toast(more ? `Comment deleted, with ${plural(more, 'reply', 'replies')}` : `${c.replyTo ? 'Reply' : 'Comment'} deleted`, { ms: 8000, action: { label: 'Undo', run: () => { api.restoreComment(c.id).then(saidOne, (e) => toast(failed(e), { bad: true })) } } })
       if (!typing()) box.current?.querySelector<HTMLElement>('.cm-list')?.focus({ preventScroll: true })
@@ -266,6 +267,7 @@ export default function Comments(props: CommentsProps) {
         {!thread.data && !thread.error ? [0, 1, 2].map((i) => <li key={i} aria-hidden="true"><Skeleton w={32} h={32} radius={16} /><div class="cm-what"><Skeleton w="40%" h={12} /><Skeleton w="85%" h={14} /></div></li>) : null}
         {thread.data && !all.length ? <li class="cm-none"><Icon name="chat-circle-dots" size={40} /><b>No comments yet</b>{post.commentsFor ? null : <span>Ask how a corner was driven.</span>}</li> : null}
         {tops.map(said)}
+        {thread.stuck ? <li class="cm-note"><Failed line={thread.stuck} retry={thread.more} /></li> : thread.data?.next ? <li key={thread.data.next}><More more={thread.more} /></li> : null}
       </ul>
       {post.commentsFor ? <p class="cm-closed"><Icon name="lock-simple" size={16} />{post.commentsFor === 'nobody' ? `${post.author.name} takes no comments` : `Only ${post.author.name}'s followers can comment`}</p> : (
         <form class="cm-form" onSubmit={send}>

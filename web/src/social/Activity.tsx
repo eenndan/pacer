@@ -9,7 +9,8 @@ import { lapsOf, reader, type Reader } from '../community/reader'
 import { Shot } from '../community/Shot'
 import { news } from '../community/news'
 import { onKept } from '../community/store'
-import { commentsAt } from '../community/api/places'
+import { threadAt } from '../community/api/places'
+import type { CommentPage } from '../community/types'
 import { compareHref } from '../compare/href'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Empty, Skeleton } from '../kit/controls'
@@ -123,9 +124,9 @@ function Week(props: { items: readonly ActivityItem[]; now: number; laps: Readon
   const [open, set] = useState<ActivityItem[]>([])
   useEffect(() => {
     let on = true
-    Promise.all([api.me(), ...(key ? key.split(' ') : []).map((id) => commentsAt(id))]).then(([me, ...threads]) => {
-      const all = threads.flat() as Awaited<ReturnType<typeof commentsAt>>
-      if (on) set(said.filter((i) => { const id = i.id.slice('comment:'.length), top = all.find((c) => c.id === id)?.replyTo ?? id; return i.text?.includes('?') && !all.some((c) => c.replyTo === top && c.author.id === (me as { id: string } | null)?.id && c.createdAt > i.at) && !all.find((c) => c.id === top)?.answered }))
+    Promise.all([api.me(), ...(key ? key.split(' ') : []).map((id) => threadAt(id, 'new', null))]).then(([me, ...threads]) => {
+      const all = (threads as CommentPage[]).flatMap((t) => t.items), part = new Set((threads as CommentPage[]).flatMap((t) => (t.next ? t.items[0]?.postId ?? [] : [])))
+      if (on) set(said.filter((i) => { const id = i.id.slice('comment:'.length), top = all.find((c) => c.id === id)?.replyTo ?? id; return i.text?.includes('?') && (!part.has(i.lap!.id) || all.some((c) => c.id === id)) && !all.some((c) => c.replyTo === top && c.author.id === (me as { id: string } | null)?.id && c.createdAt > i.at) && !all.find((c) => c.id === top)?.answered }))
     }, () => {})
     return () => void (on = false)
   }, [key, said.length])

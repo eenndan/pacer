@@ -7,7 +7,7 @@ import { SEED, worldInSteps } from '../social/synthetic'
 import { compareMany } from './work'
 
 // The worker, the store and the pages' own api are nothing here: the laps are handed over.
-const none = 'data:text/javascript,const h = globalThis.__stray; export const api = { telemetry: async (id) => h.tele(id) }, askCompare = async (q) => h.ask(q), askAs = async (of, q) => h.ask(q), telemetryFor = async (x) => h.tele(x.key), outlineFor = async () => h.outline, collection = () => ({}), breath = async () => {}, reader = 0, fits = 0, fromPost = 0, myBestBeside = 0, bestOfEach = 0, friendLaps = 0'
+const none = 'data:text/javascript,const h = globalThis.__stray; export const api = { telemetry: async (id) => h.tele(id) }, askCompare = async (q) => h.ask(q), askAs = async (of, q) => h.ask(q), telemetryFor = async (x) => h.tele(x.key), outlineOf = async () => h.outline, outlineFor = async () => h.outline, collection = () => ({}), breath = async () => {}, reader = 0, fits = 0, fromPost = 0, myBestBeside = 0, bestOfEach = 0, friendLaps = 0'
 registerHooks({ resolve: (spec, ctx, next) => (/\/(ask|api|localApi|store|storeLaps|reader|letters)$/.test(spec) && !/synthetic/.test(ctx.parentURL ?? '') ? { url: none, shortCircuit: true } : next(spec, ctx)) })
 
 let bad = 0

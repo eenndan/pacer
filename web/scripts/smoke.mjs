@@ -77,6 +77,8 @@ const savedFile = async (page) => {
 }
 const PICTURES = 'article canvas, article img, article video'
 const until = async (page, f, why, arg, ms = 20_000) => { await page.waitForFunction(f, arg, { timeout: ms, polling: 100 }).catch((e) => { throw new Error(`${why} (${e.message.split('\n')[0]})`) }) }
+/** Where it comes to rest, not where it is after so many ms: with no graphics chip a sheet had not begun to move by then (SRV-77). */
+const rest = (el) => el.evaluate((e) => Promise.all(document.getAnimations().filter((a) => a.effect.target.contains(e) && a.effect.getComputedTiming().iterations < 9).map((a) => a.finished.catch(() => {}))))
 /** Down Home to where its own rows stand, once what is no lap has come: on a slow machine a scroll would be past them by then. */
 const rowsOfHome = async (page) => {
   await page.getByRole('article').first().waitFor()
@@ -245,6 +247,16 @@ const WALKS = {
     await page.reload()
     await rowsOfHome(page)
     expect(!(await card.count()), 'waved away, it is back')
+    // Its text comes late on a slow machine: the card grew over the next one, which went from under the finger at a press (SRV-77).
+    step('a card that grows takes the next ones along')
+    const hole = await page.evaluate(async () => {
+      const all = () => [...document.querySelectorAll('.soc-slot')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top)), at = all().findIndex((e) => e.getBoundingClientRect().bottom > 100), id = all()[at].dataset.id
+      const gap = () => { const l = all(), i = l.findIndex((e) => e.dataset.id === id); return l[i + 1].getBoundingClientRect().top - l[i].getBoundingClientRect().bottom }, was = gap()
+      all()[at].querySelector('article').append(Object.assign(document.createElement('p'), { style: 'height: 42px; margin: 0; flex: none' }))
+      for (let i = 0; i < 50; i++) { await new Promise((ok) => setTimeout(ok, 60)); if (Math.abs(gap() - was) < 1 && i > 5) break }
+      return gap() - was
+    })
+    expect(Math.abs(hole) < 1, `the next card stands ${hole} px off its place`)
     step('a video, from the bar')
     await page.evaluate(() => scrollTo(0, 0))
     await page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()
@@ -1525,6 +1537,23 @@ const WALKS = {
     await page.getByRole('region', { name: 'Kerb Heron' }).getByRole('button', { name: 'Send', exact: true }).click()
     await page.getByRole('listitem').filter({ hasText: 'Look at C6' }).waitFor()
   },
+  /** Send and Post do not go away under a finger while the page is still coming in (SRV-77). */
+  'compare-send-stays': async ({ page, ctx, step }) => {
+    const late = (n) => async (r) => { await new Promise((ok) => setTimeout(ok, n)); await r.continue().catch(() => {}) }
+    let n = 0
+    await ctx.route(/\/assets\/.*\.js/, (r) => late((n++ * 7919) % 900)(r))   // its parts one after another, as over a slow line
+    await page.addInitScript(() => { const seen = (window.__stood = []), look = () => { const b = document.querySelector('.cs-share .primary'); if (b) seen.push(b.offsetTop); requestAnimationFrame(look) }; requestAnimationFrame(look) })
+    for (const [width, height] of [[1440, 900], [1100, 800]]) {
+      step(`${width} wide`)
+      await page.setViewportSize({ width, height })
+      await page.goto('about:blank')
+      await page.goto(`${url}#/compare/s156/s1`)
+      await page.locator('.cs-loss li').first().waitFor()
+      await page.waitForTimeout(500)
+      const at = await page.evaluate(() => window.__stood)
+      expect(at.length > 5 && Math.max(...at) - Math.min(...at) <= 22, `"Post comparison" stood at ${[...new Set(at)]}`)   // half its height: a press on its middle is one on it still
+    }
+  },
   duel: async ({ page, go, on }) => {
     await go('#/duels')
     await on('button', 'New duel').click()
@@ -1783,7 +1812,17 @@ const WALKS = {
     await on('link', 'Open in Compare').click()
     await on('heading', /loses time$/).waitFor()
   },
-  'profile-follow': async ({ page, go, on }) => {
+  'profile-follow': async ({ page, go, on, step }) => {
+    const driver = page.locator('main.soc').getByRole('button', { name: /^Follow(ing)?$/ })
+    step('the page opened before the follow is kept')
+    await go('#/u/apex_otter')   // the page's code is there: nothing holds it up
+    await driver.waitFor()
+    await go('#/explore')
+    await on('link', 'Drivers').click()
+    await on('button', 'Follow Kerb Heron').evaluate((b) => { b.click(); location.hash = '#/u/kerb_heron' })
+    await driver.waitFor()
+    expect(await driver.textContent() === 'Following', 'it does not know of the follow')
+    step('and after')
     await go('#/explore')
     await on('link', 'Drivers').click()
     await on('button', 'Follow Lift N. Coast').click()
@@ -2241,11 +2280,24 @@ const WALKS = {
       let seen = [], left = new Set(known)
       // Up there, and drawn: on a slow machine what was drawn further down is still there for a moment, and was read as the first of the page (batch 38).
       const top = async () => { scrollTo(0, 0); for (let i = 0; i < 100 && ![...document.querySelectorAll('.soc-slot')].some((e) => parseFloat(e.style.top) < 1); i++) await new Promise((ok) => setTimeout(ok, 60)) }
+      // The cards in the window are drawn, one under another with no hole. Without this the walk went on 900 px every 60 ms whatever was there: where a picture
+      // takes longer than that (no graphics chip) whole cards were gone past unseen, and the list was said to lack them (SRV-77).
+      const drawn = async () => {
+        for (let i = 0; i < 200; i++) {
+          const l = document.querySelector('.soc-list').getBoundingClientRect(), end = Math.min(innerHeight, l.bottom) - 40
+          let y = Math.max(0, l.top)
+          for (const r of [...document.querySelectorAll('.soc-slot')].map((e) => e.getBoundingClientRect()).sort((a, b) => a.top - b.top)) if (r.top <= y + 40) y = Math.max(y, r.bottom)
+          if (y >= end) return
+          await new Promise((ok) => setTimeout(ok, 60))
+        }
+        throw new Error(`Home has a hole at ${scrollY}`)
+      }
       await top()
       // Comparisons come after the laps they stand between: they are there once the first pair is, and all of a stretch the second time through.
       for (let i = 0; i < 100 && !document.querySelector('[data-id^="pair "]'); i++) await new Promise((ok) => setTimeout(ok, 60))
       for (let i = 0, again = false; i < 900; i++) {
         await new Promise((ok) => setTimeout(ok, 60))
+        await drawn()
         for (const e of [...document.querySelectorAll('.soc-slot')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top))) if (/^(s\d+|an-\S+)$/.test(e.dataset.id) && !seen.includes(e.dataset.id)) { seen.push(e.dataset.id); left.delete(e.dataset.id) }
         if (known.length ? !left.size : seen.length >= most) { if (again) break; again = true; seen = []; left = new Set(known); await top() }
         // On a slow machine a stretch is gone through before its comparisons are there: from the top again, until it has them.
@@ -2618,6 +2670,7 @@ const WALKS = {
     await sheet.waitFor()
     await page.waitForTimeout(500)
     expect(await y() === was, `the page jumps from ${was} to ${await y()} as "${card}" opens`)
+    await rest(sheet)
     const b = await sheet.boundingBox()
     await finger(190, 200, 190, 60)                    // on the ground behind it
     await finger(190, b.y + 24, 190, b.y - 120)        // up, by its top
@@ -2633,6 +2686,7 @@ const WALKS = {
     const keys = (h, off = 0) => page.evaluate(([h, off]) => { const v = visualViewport; for (const [k, n] of [['height', innerHeight - h], ['offsetTop', off]]) Object.defineProperty(v, k, { value: n, configurable: true }); v.dispatchEvent(new Event('resize')); v.dispatchEvent(new Event('scroll')) }, [h, off])
     const stands = async (what, el, off = 0) => {
       await page.waitForTimeout(350)
+      await rest(el)
       const r = await el.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom] })
       expect(r[0] >= off - 1 && r[1] <= off + 844 - 336 + 1, `${what} is at ${r.map(Math.round)}, and ${off} to ${off + 844 - 336} is seen over the keyboard`)
     }
@@ -2721,9 +2775,20 @@ const WALKS = {
     await pic.waitFor()
     await page.waitForTimeout(800)
     const b = await pic.boundingBox(), x = b.x + b.width / 2, y = b.y + Math.min(b.height / 2, 200)
-    await page.touchscreen.tap(x, y); await page.touchscreen.tap(x, y)
-    await until(page, () => document.querySelector('article.fd-post .fd-like')?.getAttribute('aria-pressed') === 'true', 'two taps do not like')
+    // Sent together: one that waits for the other to be answered comes over 200 ms later on a slow machine, and is no pair.
+    const twice = () => Promise.all([page.touchscreen.tap(x, y), page.touchscreen.tap(x, y)])
+    const liked = (is) => until(page, (is) => document.querySelector('article.fd-post .fd-like')?.getAttribute('aria-pressed') === String(is), 'two taps do not like', is)
+    await twice()
+    await liked(true)
     expect(await page.evaluate(() => !location.hash || location.hash === '#/'), 'two taps opened the lap')
+    step('two taps on a page that is busy')
+    await card.locator('.fd-like').tap()
+    await liked(false)
+    await page.waitForTimeout(400)
+    await page.evaluate(() => { setTimeout(() => { for (const to = performance.now() + 700; performance.now() < to;); }, 60) })
+    await twice()
+    await liked(true)
+    expect(await page.evaluate(() => !location.hash || location.hash === '#/'), 'two taps on a busy page opened the lap')
     step('a picture held')
     await say('touchStart', x, y)
     const sheet = page.locator('dialog[open]')

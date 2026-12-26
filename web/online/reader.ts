@@ -12,12 +12,12 @@ import { ask, onAsked } from './wire'
 export type { Reader, Scope, Seen }
 
 type Bare = Omit<LapPost, 'author' | 'track'> & { author: string; track: string }
-interface Found { people: User[]; tracks: Track[]; posts: Bare[] }
+interface Found { people: User[]; tracks: Omit<Track, 'outline'>[]; posts: Bare[] }
 interface Circle extends Found { me: User | null; privacy: Privacy | null; follows: string[]; followers: string[]; muted: string[]; blocked: string[] }
 
 /** An answer stands this long, if nothing says before that something changed. */
 const STANDS_MS = 20_000, MOST = 400, AT_ONCE = 100
-const people = new Map<string, User>(), tracks = new Map<string, Track>(), facts = new Map<string, LapPost>()
+const people = new Map<string, User>(), tracks = new Map<string, Omit<Track, 'outline'>>(), outlines = new Map<string, Promise<Track['outline']>>(), facts = new Map<string, LapPost>()
 let circle: { at: number; is: Promise<{ c: Circle; posts: LapPost[] }> } | null = null
 const scopes = new Map<string, { at: number; is: Promise<LapPost[]> }>(), whole = new Map<string, { at: number; is: Promise<LapPost | undefined> }>()
 const old = (x: { at: number } | null | undefined): boolean => !x || Date.now() - x.at > STANDS_MS
@@ -28,7 +28,7 @@ export function anew(all = false): void {
   circle = null
   scopes.clear()
   whole.clear()
-  if (all) { people.clear(); tracks.clear(); facts.clear() }
+  if (all) { people.clear(); tracks.clear(); outlines.clear(); facts.clear() }
 }
 onGone(() => anew(true))
 onWho(() => anew(true))
@@ -52,6 +52,11 @@ function scoped(about: Scope): Promise<LapPost[]> {
 }
 const newer = (a: LapPost, b: LapPost): number => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1)
 
+export function outlineOf(id: string): Promise<Track['outline']> {
+  let is = outlines.get(id)
+  if (!is) { outlines.set(id, (is = ask<Track['outline']>('more/circle/outline', [id]))); is.catch(() => outlines.delete(id)) }
+  return is
+}
 export async function reader(about?: Scope): Promise<Reader> {
   if (old(circle)) { const is = look(), mine = { at: Date.now(), is }; circle = mine; is.catch(() => { if (circle === mine) circle = null }) }
   const [{ c, posts }, more] = await Promise.all([circle!.is, about ? scoped(about) : []])

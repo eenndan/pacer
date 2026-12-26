@@ -18,7 +18,8 @@ const PEOPLE = 2000, OWN = 500, NEW = 100, LAPS = 600, IDS = 100, TELEMETRIES = 
 const BACK = 3000
 
 const idsIn = (v: unknown, most: number): string[] => { if (!Array.isArray(v) || v.length > most || !v.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 120)) throw no('That could not be read.'); return [...new Set(v as string[])] }
-const tracksOf = async (c: Ctx, ids: Iterable<string>): Promise<Track[]> => (await trackRows(c, sql`t.id IN ${list(new Set(ids))}`)).map(trackOf)
+/** Without their outlines, which were more than half of what every page begins with (SRV-75): the few who measure corners ask for one. */
+const tracksOf = async (c: Ctx, ids: Iterable<string>): Promise<Omit<Track, 'outline'>[]> => (await trackRows(c, sql`t.id IN ${list(new Set(ids))}`)).map((t) => { const { outline: _, ...rest } = trackOf(t); return rest })
 
 /** Laps without their traces, the newest first, and beside them each person and each track once. */
 async function found(c: Ctx, ids: Iterable<string>, tracks: Iterable<string> = []) {
@@ -65,6 +66,13 @@ async function lapsAt(c: Ctx, q: unknown) {
     const has = (col: string) => sql`instr(LOWER(${new Sql(col, [])}), LOWER(${text})) > 0`
     return with_(await few(sql`SELECT x.id FROM (SELECT l.id, l.caption, l.track_id, l.author_id, l.vehicle_class, l.conditions, l.created_at FROM laps l WHERE ${and(at, seesLap(c), unmuted(c, them))} ORDER BY l.created_at DESC LIMIT ${BACK}) x JOIN tracks t ON t.id = x.track_id JOIN users u ON u.id = x.author_id
       WHERE ${has('x.caption')} OR ${has('t.name')} OR ${has('u.name')} OR ${has('x.vehicle_class')} OR ${has('x.conditions')} ORDER BY x.created_at DESC LIMIT 60`))
+  }
+  // Of a club the newest of its members' laps are picked by who and when alone, and then looked at: a club of a thousand has ten thousand, and each asked five things (SRV-75).
+  if (club !== undefined && !track && !cls && !weather && !author) {
+    const rows = await few(sql`WITH new AS (SELECT l.id, l.created_at FROM club_members m CROSS JOIN laps l ON l.author_id = m.user_id WHERE m.club_id = ${club} AND m.left_at IS NULL AND EXISTS (SELECT 1 FROM clubs WHERE id = ${club} AND hidden_at IS NULL) ORDER BY l.created_at DESC LIMIT ${2 * LAPS})
+      SELECT id FROM (SELECT l.id, l.created_at FROM new n CROSS JOIN laps l ON l.id = n.id WHERE ${seesLap(c)} UNION SELECT l.id, l.created_at FROM laps l WHERE l.kept_by = ${c.who} AND ${seesLap(c)}) ORDER BY created_at DESC LIMIT ${LAPS}`)
+    // Fewer than that, and more were picked than there is room for: very many of them are not this reader's to see, and all are gone through after all.
+    if (rows.length >= LAPS || (await c.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM (SELECT 1 FROM club_members m CROSS JOIN laps l ON l.author_id = m.user_id WHERE m.club_id = ${club} AND m.left_at IS NULL LIMIT ${2 * LAPS})`))!.n < 2 * LAPS) return with_(rows)
   }
   const about = and(at, seesLap(c), author !== undefined && sql`l.author_id = ${author}`, club !== undefined && sql`(l.author_id IN (SELECT user_id FROM club_members WHERE club_id = ${club} AND left_at IS NULL AND EXISTS (SELECT 1 FROM clubs WHERE id = ${club} AND hidden_at IS NULL)) OR l.kept_by = ${c.who})`)
   // Of a board the quickest, of anything else the newest.
@@ -149,7 +157,8 @@ const size = (s: string): number => new TextEncoder().encode(s).length
 
 export const more = {
   circle: {
-    reader, lapsAt, badges, telemetries, bests,
+    reader, lapsAt, outline: async (c, id: unknown) => (await trackRows(c, sql`t.id = ${idsIn([id], 1)[0]!}`)).map(trackOf)[0]?.outline ?? [],
+    badges, telemetries, bests,
     /** Which of the reader's laps is their best of those that rank, of each class at each track. */
     ownBests: async (c) => c.all(sql`SELECT track_id AS track, vehicle_class AS vehicleClass, id FROM (SELECT l.track_id, l.vehicle_class, l.id, ROW_NUMBER() OVER (PARTITION BY l.track_id, l.vehicle_class ORDER BY l.lap_time_s, l.created_at, l.id) AS n FROM laps l WHERE l.author_id = ${c.who} AND ${ranks()}) WHERE n = 1`),
     /** Laps by id, whole; what is not there or not theirs is left out. */

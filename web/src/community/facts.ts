@@ -5,8 +5,9 @@ import { askAs, wandered } from '../compare/ask'
 import { SPREAD } from '../compare/spread'
 import { isLevel, lapLevel, ownLevel } from '../compare/level'
 import type { Aligned, CompareAsk, Part } from '../compare/types'
+import { outlineOf } from './reader'
 import { api } from '../social/api'
-import type { LapPost, Track } from '../social/contracts'
+import type { LapPost } from '../social/contracts'
 import { comparedOf, differsIn, takeaway, type Compared, type Corner, type CornerRow } from '../social/learn'
 import { dice } from './scenes'
 
@@ -41,8 +42,8 @@ export function factsOf(a: LapPost, b: LapPost, of?: string): Promise<Facts> {
 }
 /** `soon`: its author's films may yet be read, so it is asked anew the next time. */
 async function work(a: LapPost, b: LapPost, of: string | undefined, soon: () => void): Promise<Facts> {
-  const [la, lb, track] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), trackOf(a.track.id)])
-  const q: CompareAsk = { laps: [la, lb], ref: 0, outline: track?.outline ?? [] }, answer = await askAs(of, q, [a.id, b.id]), { laps, parts, ...more } = answer, { corners, compared } = comparedOf({ laps, parts, spans: more.spans, corners: more.corners, unsteady: more.unsteady, asks: more.asks }, 1)
+  const [la, lb, outline] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), outlineOf(a.track.id)])
+  const q: CompareAsk = { laps: [la, lb], ref: 0, outline }, answer = await askAs(of, q, [a.id, b.id]), { laps, parts, ...more } = answer, { corners, compared } = comparedOf({ laps, parts, spans: more.spans, corners: more.corners, unsteady: more.unsteady, asks: more.asks }, 1)
   if (of && wandered(q, answer, 1) && !laps[1]!.lent) soon()
   const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, level = isLevel(dS, (same ? ownLevel : lapLevel)(a, b))
   return { a, b, dS, level, corners, compared, laps, parts, lost: compared.rows.filter((r) => r.dMs >= r.levelMs).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -r.levelMs).sort((p, q) => p.dMs - q.dMs),
@@ -60,13 +61,6 @@ export async function clearest(all: readonly (readonly [LapPost, LapPost])[], mo
     if (!best || says > best.says) best = { p, says }
   }
   return best?.p ?? null
-}
-let tracks: Promise<Track[]> | null = null
-const trackOf = async (id: string): Promise<Track | undefined> => {
-  const all = await (tracks ??= api.tracks())
-  const t = all.find((x) => x.id === id)
-  if (!t) tracks = null
-  return t
 }
 
 const s2 = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(2)} s`

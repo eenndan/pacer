@@ -83,10 +83,10 @@ export function readSheet(raw: string): Sheet {
     const at = timed.flatMap((r) => { const c = get(r, 'time', k); return c ? [{ r, c }] : [] })
     if (at.length < 3) continue
     let numbered = false
-    for (let i = 0; i < wide; i++) {
+    for (let i = 0; i < wide && guesses.length < GUESSES; i++) {
       const of = at.flatMap(({ r, c }) => { const n = get(r, 'int', i); return n ? [{ n: n.v, c }] : [] })
       if (of.length < 0.7 * at.length) continue
-      const same = of.filter((a, j) => !of.slice(Math.max(0, j - 200), j).some((b) => b.n === a.n && b.c.v === a.c.v))      // pasted twice
+      const last = new Map<string, number>(), same = of.filter((a, j) => { const k = `${a.n} ${a.c.v}`, was = last.get(k); last.set(k, j); return was === undefined || j - was > 200 })      // pasted twice
       if (dense(same.map((a) => a.n))) { numbered = true; add([...same].sort((a, b) => a.n - b.n)); continue }
       // driver after driver: the numbers begin anew
       const steps = of.filter((a, j) => j && Math.abs(a.n - of[j - 1]!.n) === 1).length
@@ -133,7 +133,7 @@ const NOISE = [0.01, 0.03, 0.08, 0.2, 0.45], JOIN = 0.02, SPLIT = 0.005, ODD = 0
 const SLIP = [2e-3, 1e-6] as const, EDGE = [1e-3, 1e-5] as const
 /** Of 1000 how many: from there a pair is one. And the least pairs, and how much more alike the two rows must go up and down than two sessions do by chance. */
 const SURE = 0.999, LEAST = 7, ALIKE = 3.6, BESIDE = 3
-const t4 = (r: number, s: number): number => 0.375 / s / (1 + (r / s) ** 2 / 4) ** 2.5, wide = (r: number, s: number): number => 1 / (Math.PI * s * (1 + (r / s) ** 2))
+const t4 = (r: number, s: number): number => { const a = 1 + (r / s) ** 2 / 4; return 0.375 / s / (a * a * Math.sqrt(a)) }, wide = (r: number, s: number): number => 1 / (Math.PI * s * (1 + (r / s) ** 2))
 const near = (v: readonly number[], i: number, by = 2): number => { const a: number[] = []; for (let k = i - by; k <= i + by; k++) if (k !== i && v[k]! > 0) a.push(v[k]!); return a.length ? median(a) : NaN }
 /** How likely each time is with no regard to the recording: about as those beside it, or as the usual one. */
 function alone(o: readonly number[]): number[] {
@@ -141,10 +141,12 @@ function alone(o: readonly number[]): number[] {
   return o.map((v, i) => (Number.isNaN(v) ? 1 : 0.45 * t4(Number.isNaN(off[i]!) ? v - mid : off[i]!, a) + 0.45 * t4(v - mid, b) + 0.1 * wide(v - mid, 4 * b)))
 }
 interface Join { j: number; k: number; l: number; w: number }
-interface Laid { odds: number; /** of [their lap][ours]; and of theirs that several are one of ours */ pair: Float64Array; one: Float64Array }
-/** ln of how much better the two explain each other than each alone, and how likely each pair is. */
-function lay(o: readonly number[], u: readonly number[], less: readonly boolean[], step: number, numbered: 0 | 1): Laid {
-  const n = o.length, m = u.length, W = m + 1, q = alone(o), pair = new Float64Array(n * m), one = new Float64Array(n * m), runs: Laid[] = [], slip = SLIP[numbered], edge = EDGE[numbered]
+interface Laid { /** of [their lap][ours]; and of theirs that several are one of ours */ pair: Float64Array; one: Float64Array }
+/** What is less likely than the best by more than this, ln, changes no answer: it is not worked out any further. */
+const NIL = 30
+/** ln of how much better the two explain each other than each alone, by the forward run alone; and, when asked, how likely each pair is: that takes twice as long again. */
+function lay(o: readonly number[], u: readonly number[], less: readonly boolean[], step: number, numbered: 0 | 1): { odds: number; pairs: () => Laid } {
+  const n = o.length, m = u.length, W = m + 1, q = alone(o), runs: { odds: number; pairs: () => Laid }[] = [], slip = SLIP[numbered], edge = EDGE[numbered]
   for (const s0 of NOISE) {
     const s = Math.hypot(s0, step / 3), at = less.map((is) => (is ? Math.hypot(s, 0.3) : s)), f = (r: number, s: number) => (1 - ODD) * t4(r, s) + ODD * wide(r, 1)
     const M = new Float64Array((n + 1) * W), J = new Map<number, Join[]>(), from = new Map<number, Join[]>()      // by where they end, and by where they begin
@@ -156,47 +158,54 @@ function lay(o: readonly number[], u: readonly number[], less: readonly boolean[
       for (let l = 2, sum = u[j - 1]!; l <= MOST && j - l >= 0; l++) { sum += u[j - l]!; if (sum > o[i - 1]! + 3) break; if (Math.abs(sum - o[i - 1]!) < 3) join(i, j, 1, l, (SPLIT * t4(sum - o[i - 1]!, s)) / q[i - 1]!) }
     }
     // Forward: what leads to (i, j), i of theirs and j of ours done with; each row on a scale of its own. It may begin where either side does, anywhere else only at a price.
-    const F = new Float64Array((n + 1) * W), B = new Float64Array((n + 1) * W), lnF = new Float64Array(n + 1), lnB = new Float64Array(n + 2), c = 1 / (n + m), open = (i: number, j: number) => (i === 0 || j === 0 ? c : c * edge), shut = (i: number, j: number) => (i === n || j === m ? 1 : edge)
-    for (let i = 0; i <= n; i++) {
-      if (i) lnF[i] = lnF[i - 1]!
-      const rel = (k: number) => Math.exp(lnF[i - k]! - lnF[i]!), fresh = Math.exp(-lnF[i]!)
+    const F = new Float64Array((n + 1) * W), lnF = new Float64Array(n + 1), c = 1 / (n + m), open = (i: number, j: number) => (i === 0 || j === 0 ? c : c * edge), shut = (i: number, j: number) => (i === n || j === m ? 1 : edge)
+    for (let i = 1; i <= n; i++) {
+      lnF[i] = lnF[i - 1]!
+      const rel = (k: number) => Math.exp(lnF[i - k]! - lnF[i]!), fresh = Math.exp(-lnF[i]!), r1 = rel(1), y = i * W, x1 = y - W      // the same for a whole row: worked out in each cell, they took most of the time
       let top = 0
-      for (let j = 1; i && j <= m; j++) {
-        F[i * W + j] = M[i * W + j]! * (F[(i - 1) * W + j - 1]! * rel(1) + open(i - 1, j - 1) * fresh) + F[(i - 1) * W + j]! * rel(1) * slip + F[i * W + j - 1]! * slip
-        for (const x of J.get(i * W + j) ?? []) F[i * W + j]! += x.w * (F[(i - x.k) * W + j - x.l]! * rel(x.k) + open(i - x.k, j - x.l) * fresh)
-        top = Math.max(top, F[i * W + j]!)
+      for (let j = 1; j <= m; j++) {
+        let v = M[y + j]! * (F[x1 + j - 1]! * r1 + (i === 1 || j === 1 ? c : c * edge) * fresh) + F[x1 + j]! * r1 * slip + F[y + j - 1]! * slip
+        if (J.size) for (const x of J.get(y + j) ?? []) v += x.w * (F[(i - x.k) * W + j - x.l]! * rel(x.k) + open(i - x.k, j - x.l) * fresh)
+        F[y + j] = v
+        if (v > top) top = v
       }
-      if (top > 1e20) { for (let j = 0; j <= m; j++) F[i * W + j]! /= top; lnF[i]! += Math.log(top) }
-    }
-    for (let i = n; i >= 0; i--) {
-      lnB[i] = i < n ? lnB[i + 1]! : 0
-      const rel = (k: number) => Math.exp(lnB[i + k]! - lnB[i]!), end = Math.exp(-lnB[i]!)
-      let top = 0
-      for (let j = m; j >= 0; j--) {
-        let b = shut(i, j) * end
-        if (i < n && j < m) b += M[(i + 1) * W + j + 1]! * B[(i + 1) * W + j + 1]! * rel(1)
-        if (i < n) b += slip * B[(i + 1) * W + j]! * rel(1)
-        if (j < m) b += slip * B[i * W + j + 1]!
-        for (const x of from.get(i * W + j) ?? []) b += x.w * B[(i + x.k) * W + x.j]! * rel(x.k)
-        B[i * W + j] = b
-      }
-      for (let j = 0; j <= m; j++) top = Math.max(top, B[i * W + j]!)
-      if (top > 1e20) { for (let j = 0; j <= m; j++) B[i * W + j]! /= top; lnB[i]! += Math.log(top) }
+      if (top > 1e20) { for (let j = 0; j <= m; j++) F[y + j]! /= top; lnF[i]! += Math.log(top) }
     }
     let lnZ = -Infinity
     const plus = (a: number, b: number) => (a > b ? a + Math.log1p(Math.exp(b - a)) : b === -Infinity ? a : b + Math.log1p(Math.exp(a - b)))
     for (let i = 1; i <= n; i++) { let z = 0; for (let j = 1; j <= m; j++) z += F[i * W + j]! * shut(i, j); if (z > 0) lnZ = plus(lnZ, Math.log(z) + lnF[i]!) }
-    const P = new Float64Array(n * m), O = new Float64Array(n * m)
-    for (let i = 1; i <= n; i++) {
-      const to = (k: number) => Math.exp(lnF[i - k]! + lnB[i]! - lnZ), t = to(1), fresh = Math.exp(lnB[i]! - lnZ)
-      for (let j = 1; j <= m; j++) P[(i - 1) * m + j - 1] = M[i * W + j]! * (F[(i - 1) * W + j - 1]! * t + open(i - 1, j - 1) * fresh) * B[i * W + j]!
-      for (let j = 1; j <= m; j++) for (const x of J.get(i * W + j) ?? []) if (x.k > 1) { const p = x.w * (F[(i - x.k) * W + x.j - 1]! * to(x.k) + open(i - x.k, x.j - 1) * fresh) * B[i * W + x.j]!; for (let k = 0; k < x.k; k++) O[(i - 1 - k) * m + x.j - 1]! += p }
-    }
-    runs.push({ odds: lnZ, pair: P, one: O })
+    runs.push({ odds: lnZ, pairs: () => {
+      const B = new Float64Array((n + 1) * W), lnB = new Float64Array(n + 2)
+      for (let i = n; i >= 0; i--) {
+        lnB[i] = i < n ? lnB[i + 1]! : 0
+        const rel = (k: number) => Math.exp(lnB[i + k]! - lnB[i]!), end = Math.exp(-lnB[i]!), r1 = i < n ? rel(1) : 0, y = i * W, x1 = y + W
+        let top = 0
+        for (let j = m; j >= 0; j--) {
+          let b = shut(i, j) * end
+          if (i < n && j < m) b += M[x1 + j + 1]! * B[x1 + j + 1]! * r1
+          if (i < n) b += slip * B[x1 + j]! * r1
+          if (j < m) b += slip * B[y + j + 1]!
+          if (from.size) for (const x of from.get(y + j) ?? []) b += x.w * B[(i + x.k) * W + x.j]! * rel(x.k)
+          B[y + j] = b
+          if (b > top) top = b
+        }
+        if (top > 1e20) { for (let j = 0; j <= m; j++) B[y + j]! /= top; lnB[i]! += Math.log(top) }
+      }
+      const P = new Float64Array(n * m), O = new Float64Array(n * m)
+      for (let i = 1; i <= n; i++) {
+        const to = (k: number) => Math.exp(lnF[i - k]! + lnB[i]! - lnZ), t = to(1), fresh = Math.exp(lnB[i]! - lnZ)
+        for (let j = 1; j <= m; j++) P[(i - 1) * m + j - 1] = M[i * W + j]! * (F[(i - 1) * W + j - 1]! * t + open(i - 1, j - 1) * fresh) * B[i * W + j]!
+        if (J.size) for (let j = 1; j <= m; j++) for (const x of J.get(i * W + j) ?? []) if (x.k > 1) { const p = x.w * (F[(i - x.k) * W + x.j - 1]! * to(x.k) + open(i - x.k, x.j - 1) * fresh) * B[i * W + x.j]!; for (let k = 0; k < x.k; k++) O[(i - 1 - k) * m + x.j - 1]! += p }
+      }
+      return { pair: P, one: O }
+    } })
   }
   const best = Math.max(...runs.map((r) => r.odds)), w = runs.map((r) => Math.exp(r.odds - best)), all = w.reduce((a, b) => a + b, 0)
-  runs.forEach((r, k) => { const by = w[k]! / all; for (let i = 0; i < pair.length; i++) { pair[i]! += by * r.pair[i]!; one[i]! += by * r.one[i]! } })
-  return { odds: best + Math.log(all / NOISE.length), pair, one }
+  return { odds: best + Math.log(all / NOISE.length), pairs: () => {
+    const pair = new Float64Array(n * m), one = new Float64Array(n * m)
+    runs.forEach((r, k) => { if (r.odds < best - NIL) return; const by = w[k]! / all, of = r.pairs(); for (let i = 0; i < pair.length; i++) { pair[i]! += by * of.pair[i]!; one[i]! += by * of.one[i]! } })
+    return { pair, one }
+  } }
 }
 
 export interface Row { /** Its number on the sheet, or which it is. */ n: number; time: number; /** The piece of ours. */ is: number | null; how: 'sure' | 'unsure' | 'joined' | 'odd' | 'absent' }
@@ -219,12 +228,12 @@ export function layOn(sheet: Sheet, pieces: readonly Piece[]): Checked | Why {
   const fit = sheet.guesses.filter((g) => { const m = median(g.times.filter((v) => v > 0)); return m > 0.6 * usual && m < 1.6 * usual })
   if (!fit.length) return sheet.sorted ? 'sorted' : 'far'
   if (own.length < LEAST || fit.every((g) => g.times.filter((v) => v > 0).length < LEAST)) return 'few'
-  const rank = ({ g, l }: { g: Guess; l: Laid }): number => l.odds + (g.ns[0] === null ? 0 : 5)      // of the same laps, those with their numbers
-  const laid = fit.map((g) => ({ g, l: lay(g.times, u, less, 10 ** -g.dp, g.ns[0] === null ? 0 : 1) })).sort((a, b) => rank(b) - rank(a)), { g, l } = laid[0]!, m = u.length
+  const rank = ({ g, l }: { g: Guess; l: { odds: number } }): number => l.odds + (g.ns[0] === null ? 0 : 5)      // of the same laps, those with their numbers
+  const laid = fit.map((g) => ({ g, l: lay(g.times, u, less, 10 ** -g.dp, g.ns[0] === null ? 0 : 1) })).sort((a, b) => rank(b) - rank(a)), g = laid[0]!.g, { odds } = laid[0]!.l, l = laid[0]!.l.pairs(), m = u.length
   const to = (x: Laid, g: Guess) => g.times.map((_, i) => { let j = 0; for (let k = 1; k < m; k++) if (x.pair[i * m + k]! > x.pair[i * m + j]!) j = k; return { j, p: x.pair[i * m + j]! } })
   const mine = to(l, g), has = new Map(mine.flatMap(({ j, p }, i) => (p > SURE && g.times[i]! > 0 ? [[j, g.times[i]!] as const] : [])))
   // Another column or order of the sheet that is as likely, and would give a lap of ours another time; and that it is no sheet of this session.
-  const rival = laid.slice(1).reduce((a, r) => (to(r.l, r.g).some(({ j, p }, i) => p > 0.01 && has.has(j) && Math.abs(has.get(j)! - r.g.times[i]!) > 0.0005) ? a + Math.exp(r.l.odds - l.odds) : a), Math.exp(-l.odds))
+  const rival = laid.slice(1).reduce((a, r) => (r.l.odds > odds - NIL && to(r.l.pairs(), r.g).some(({ j, p }, i) => p > 0.01 && has.has(j) && Math.abs(has.get(j)! - r.g.times[i]!) > 0.0005) ? a + Math.exp(r.l.odds - odds) : a), Math.exp(-odds))
   const where = new Map<Row, number>(), at = (r: Row): number => where.get(r)!
   const rows = g.times.flatMap((time, i): Row[] => {
     if (Number.isNaN(time)) return []

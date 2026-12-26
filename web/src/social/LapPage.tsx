@@ -22,6 +22,9 @@ import { drawingsOf } from '../place/player'
 import { PlaceStrip } from '../place/PlaceStrip'
 import { ReactionBar } from '../place/ReactionBar'
 import { composeHref } from '../analyses/compose'
+import { boardNear } from '../boards/places'
+import type { BoardNear } from '../boards/rows'
+import { gistAt } from '../community/api/places'
 import { api } from './api'
 import type { Clip } from './clipSync'
 import type { Comment, LapPost } from './contracts'
@@ -77,8 +80,8 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // Alone, unless the address names a lap to lay over it.
   const vs: Ref | null = props.vs && !wait ? pick.picked ?? other ?? (d?.record?.id === props.vs && d.record.id !== d.post.id ? d.record : null) : null
   const tele = useAsync(async () => (d ? askCompare({ laps: await Promise.all([api.telemetry(props.id), ...(vs ? [telemetryOf(vs)] : [])]), ref: 0, outline: d.outline }).then((answer) => ({ answer, of: vs?.id })) : null), [d?.post.id, vs?.id], 'still')
-  const board = useAsync(async () => (post ? api.leaderboard(post.track.id, { vehicleClass: post.vehicleClass }) : []), [post?.id, post?.vehicleClass])
-  const said = useAsync(() => api.comments(props.id), [props.id])
+  const board = useAsync(async (): Promise<BoardNear> => (post ? boardNear(post.track.id, { vehicleClass: post.vehicleClass }, { first: 1, timeS: post.lapTimeS, userId: post.author.id }) : { rows: [], total: 0 }), [post?.id, post?.vehicleClass])
+  const said = useAsync(() => gistAt(props.id), [props.id])
   const wide = useWide(), marks = useMarks(post)
   const cursor = useMemo(cursorOf, [props.id]), clip = useRef<Clip | null>(null), root = useRef<HTMLElement>(null)
   const [loop, setLoop] = useState<Corner | null>(null), [at, setAt] = useState<number | null>(null), [window_, setWindow] = useState<Span>(WHOLE)
@@ -90,7 +93,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // On a phone the emoji and the telemetry are folded (WEB-332): one press from open, and open where the address asks for them.
   const [reacting, setReacting] = useState(false), [unfolded, unfold] = useState(false), full = wide || !!props.deep || !!props.vs || unfolded, fold = useRef<HTMLDivElement>(null)
   // How many the thread says there are: it counts one that is still being kept.
-  const [told, tell] = useState<number | null>(null), reread = () => { api.comments(props.id).then(said.set, () => {}) }
+  const [told, tell] = useState<number | null>(null), reread = () => { gistAt(props.id).then(said.set, () => {}) }
   useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null); unfold(false) }, [props.id])
 
   // What is under the picture is drawn once that has arrived: with it, it was one frame of 100 ms, 250 on a slower phone (WEB-242).
@@ -102,7 +105,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const all = useRef(corners)
   all.current = corners
   useEffect(() => cursor.on((f) => setAt(all.current.find((c) => c.enter <= f && f <= c.exit)?.n ?? null)), [cursor])
-  const pins = useMemo(() => [...(said.data ?? []).flatMap((c) => (c.atM === undefined ? [] : [c.atM / len]))], [said.data, len])
+  const pins = useMemo(() => [...(said.data?.items ?? []).flatMap((c) => (c.atM === undefined ? [] : [c.atM / len]))], [said.data, len])
 
   const scrub = useCallback((f: number) => { cursor.set(f); clip.current?.seek(f) }, [cursor])
   const playing = useCallback(() => clip.current?.playing ?? false, [])
@@ -131,7 +134,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   useEffect(() => { if (post && linked !== null) scrub(Math.min(1, linked / len)) }, [post?.id, linked])
   const commentAt = (f: number) => { stand(); setAsk({ from: f }); if (!wide) open('comments') }
   // Read again in place: who sees the lap changed, or whom the reader sees.
-  const again = () => { standing(() => loadRefs(props.id)).then(page.set, () => (location.hash = '#/')); api.comments(props.id).then(said.set, () => {}) }
+  const again = () => { standing(() => loadRefs(props.id)).then(page.set, () => (location.hash = '#/')); gistAt(props.id).then(said.set, () => {}) }
   const onHidden = () => { refreshFeed(); again() }
   useEffect(() => { if (post) document.title = `${lapTime(post.lapTimeS)} at ${post.track.name} — Pacer` }, [post?.id])
   useEffect(() => { if (props.deep && answer) document.getElementById('telemetry')?.scrollIntoView() }, [!!answer])
@@ -139,12 +142,12 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   if (page.error) return <Failed line={page.error} retry={page.code === 'not-found' ? undefined : page.retry} />
   if (!d || !post) return <div class="lp" aria-busy="true" aria-label="Loading the lap"><div class="lp-main"><Skeleton class="lp-wait" /></div><aside class="lp-side"><Skeleton h={56} /><Skeleton h={64} /><Skeleton h={200} /></aside></div>
   const { mine, open: rec, isMine, record } = d, name = post.author.name, own = [...mine, ...rec.laps], vsName = !vs ? null : pick.picked ? (isMine ? 'My other lap' : 'My lap') : vs.post?.author.name ?? vs.label
-  const entry = board.data?.find((e) => e.post.id === post.id), ranks = entry && !post.demo ? `${nth(entry.rank)} of ${board.data!.length}` : null
+  const entry = board.data?.rows.find((e) => e.post.id === post.id), ranks = entry && !post.demo ? `${nth(entry.rank)} of ${board.data!.total}` : null
   const who: Learner = pick.picked && !isMine ? { is: 'b', name: 'your lap', other: 'this lap' } : { is: 'a', name: 'this lap', other: pick.picked ? 'your other lap' : `${vsName}'s lap` }
   const beat = post.goal || (!isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS))
   const address = (id: string | null) => { history.replaceState(history.state, '', props.deep ? to.study(post.id, id) : to.lap(post.id, id)); dispatchEvent(new HashChangeEvent('hashchange')) }
   const comments = <Later load={thread} with={{ post, onHidden, corners, place, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { open(null); scrub(f); show() }, onCount: (n: number) => { tell(n); reread() }, onSent: () => { setDrawing(null); reread() }, drawing, ...(film ? { onDraw: draw, onDrawn: (x: Drawing) => { showDrawn(x); goTo(x.at) } } : {}) }} />
-  const count = told ?? said.data?.length ?? post.commentCount
+  const count = told ?? said.data?.total ?? post.commentCount
 
   // What it was driven with is held to the lap laid over it, else to my best of its class here.
   const near = isMine ? undefined : mine.find((r) => r.post!.vehicleClass === post.vehicleClass) ?? mine[0], beside = vs?.post ?? near?.post
@@ -156,7 +159,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
       {d.who ? <Follow lap profile={d.who} set={(w) => page.set((was) => ({ ...was, who: w }))} /> : null}
     </div>
   )
-  const first = said.data?.find((c) => !c.replyTo)
+  const first = said.data?.items.find((c) => !c.replyTo)
   const learn = isMine ? 'Notes by corner' : 'Learn this lap'
   /** What a wide page has in its row of chips. */
   const rows = wide ? null : (
@@ -216,10 +219,10 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
           ) : <Skeleton h={360} radius="var(--r-m)" />}
           </> : <LapPeek trace={post.trace} cursor={cursor} onOpen={() => turn(true)} />}
         </Section></div>
-        {isMine && board.data && !board.data.some((e) => e.post.author.id !== post.author.id) ? <Section title="Compare it with"><Later quiet load={choices} with={{ of: post.id }} /></Section> : null}
+        {isMine && board.data && !board.data.rows.some((e) => e.post.author.id !== post.author.id) ? <Section title="Compare it with"><Later quiet load={choices} with={{ of: post.id }} /></Section> : null}
         {answer && rest ? <Section title="How it was driven"><Driven answer={answer} other={both ? vsName : null} who={who} looping={loop?.n ?? null} now={at} onLoop={loopOn} onComment={(c) => commentAt(c.apex)} /></Section> : null}
         {post.demo || !rest ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Comparisons with this lap' }} />}
-        {board.data && rest ? <LapMore post={post} board={board.data} me={d.me} isMine={isMine} /> : null}
+        {board.data && rest ? <LapMore post={post} board={board.data.rows} me={d.me} isMine={isMine} /> : null}
       </div>
       {wide ? <aside class="lp-side">{driver}<About post={post} beside={beside} counts={d.counts} first={d.first} /><Sectors post={post} />{comments}</aside> : null}
 
