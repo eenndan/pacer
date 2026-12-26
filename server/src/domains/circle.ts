@@ -79,11 +79,10 @@ async function lapsAt(c: Ctx, q: unknown) {
   const at = and(track !== undefined && sql`l.track_id = ${track}`, cls !== undefined && sql`l.vehicle_class = ${cls}`, weather !== undefined && sql`l.conditions = ${weather}`), few = (s: Sql) => c.all<{ id: string }>(s).then((l) => l.map((x) => x.id))
   const them = new Sql('l.author_id', []), seen = sql`(l.author_id = ${c.who} OR ${unblocked(c, them)})`
   // The boards somebody was on last, each with every driver's best there.
-  if (boards) return with_(await few(sql`WITH new AS (SELECT l.track_id AS t, l.vehicle_class AS k, l.conditions AS w, l.created_at AS at FROM laps l WHERE ${and(at, ranks())} ORDER BY l.created_at DESC LIMIT 300),
-    of AS (SELECT t, k, w FROM new GROUP BY t, k, w ORDER BY MAX(at) DESC LIMIT ${boards}),
-    r AS (SELECT l.id, ROW_NUMBER() OVER (PARTITION BY l.track_id, l.vehicle_class, l.conditions, l.author_id ORDER BY l.lap_time_s, l.created_at) AS n, l.track_id AS t, l.vehicle_class AS k, l.conditions AS w, l.lap_time_s AS s
-      FROM of JOIN laps l ON l.track_id = of.t AND l.vehicle_class = of.k AND l.conditions = of.w WHERE ${and(ranks(), seen, unmuted(c, them))})
-    SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY t, k, w ORDER BY s) AS m FROM r WHERE n = 1) WHERE m <= 30 LIMIT ${LAPS}`))
+  if (boards) {
+    const last = await c.all<{ t: string; k: string; w: string }>(sql`WITH new AS (SELECT l.track_id AS t, l.vehicle_class AS k, l.conditions AS w, l.created_at AS at FROM laps l WHERE ${and(at, ranks())} ORDER BY l.created_at DESC LIMIT 300) SELECT t, k, w FROM new GROUP BY t, k, w ORDER BY MAX(at) DESC LIMIT ${boards}`)
+    return with_((await Promise.all(last.map((b) => quickestOf(c, sql`l.track_id = ${b.t} AND l.vehicle_class = ${b.k} AND l.conditions = ${b.w} AND ${unmuted(c, them)}`, 30)))).flat().slice(0, LAPS))
+  }
   if (best && track !== undefined) return with_(await quickestOf(c, at, best))
   if (best) return with_(await few(sql`SELECT id FROM (SELECT l.id, l.lap_time_s, l.created_at, ROW_NUMBER() OVER (PARTITION BY l.author_id ORDER BY l.lap_time_s, l.created_at) AS n FROM laps l WHERE ${and(at, ranks(), seen)}) WHERE n = 1 ORDER BY lap_time_s, created_at LIMIT ${best}`))
   if (text) {
