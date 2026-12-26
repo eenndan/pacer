@@ -486,6 +486,31 @@ const WALKS = {
     expect((await now()).id === 's20', `the link shows ${(await now()).id}`)
     return seen.map((x) => x.says).join(', ')
   } },
+  // SRV-87: a slow machine tells once of a frame of the line when the film stands at its corner already. That is not a lap gone round: the corner keeps its name, and the way back to the line.
+  'watch-late-frame': { as: PHONE, walk: async ({ page, go, step }) => {
+    await page.addInitScript(() => {
+      const P = HTMLVideoElement.prototype, ask = P.requestVideoFrameCallback, n = new WeakMap()
+      window.__late = 0
+      P.requestVideoFrameCallback = function (f) {
+        return ask.call(this, (now, m) => {
+          const k = !this.paused && !this.seeking && m.mediaTime > 1 ? (n.get(this) ?? 0) + 1 : n.get(this) ?? 0
+          n.set(this, k)
+          if (k === 5) { n.set(this, 6); window.__late++; return f(now, { ...m, mediaTime: 0, presentedFrames: m.presentedFrames, presentationTime: m.presentationTime }) }
+          f(now, m)
+        })
+      }
+    })
+    await go('#/watch')
+    await page.reload()
+    await until(page, () => { const v = document.querySelector('.w-item:not([inert]) video.seen'); return window.__late && v && !v.paused && v.currentTime > 1 }, 'no film plays', null, 60_000)
+    await page.waitForTimeout(150)
+    const at = await page.evaluate(() => { const a = document.querySelector('.w-item:not([inert])'); return { says: a.querySelector('.w-at')?.textContent ?? '', back: !!a.querySelector('.w-begun button'), t: a.querySelector('video.seen').currentTime } })
+    expect(/^C\d+ · /.test(at.says) && at.back, `one late frame, and the corner has no name: ${JSON.stringify(at)}`)
+    step('from the start')
+    await page.locator('.w-item:not([inert])').getByRole('button', { name: 'From the start' }).click()
+    await until(page, () => !document.querySelector('.w-item:not([inert]) .w-begun'), 'it is at the line, and the corner is named still')
+    return `${at.says}, with a frame of the line told of at ${at.t.toFixed(1)} s`
+  } },
   // WEB-329: a comparison that is come to plays its biggest loss over and over and says which; a touch lets go; an address that names a corner is obeyed.
   'compare-plays-on-arrival': { as: PHONE, walk: async ({ page, ctx, go, on, step, url }) => {
     const films = (p) => p.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((v) => ({ on: !v.paused, t: v.currentTime, loud: !v.muted })))
