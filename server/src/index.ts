@@ -5,7 +5,7 @@ import { checkPage, tooFast } from './check'
 import { clean } from './cron'
 import { Ctx, type Env } from './ctx'
 import { community, more, social } from './domains'
-import { admit, charge, dear, limit } from './limit'
+import { FILE, FREE, admit, charge, dear, limit, writes } from './limit'
 import { ASKS_LINES, packing } from './lines'
 import { tell } from './live'
 import { nameOf } from './log'
@@ -35,13 +35,14 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
     return c.me ? c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).fetch(c.req) : json({ error: { code: 'signed-out', message: 'Sign in first.' } }, 401)
   }
   if (!fromHere(c.req, url)) throw new SocialError('forbidden', 'Only the page itself may ask.')
-  if (kind === 'blob' && c.req.method === 'PUT') return json({ value: await takeBlob(c) })
+  if (kind === 'blob' && c.req.method === 'PUT') { await admit(c); return json({ value: await takeBlob(c) }) }
   if (c.req.method !== 'POST' || !c.req.headers.get('content-type')?.startsWith('application/json') || more1 !== undefined) throw new SocialError('invalid', 'That could not be read.')
   const f = kind === 'social' && b === undefined ? own(social, a) : kind === 'community' ? own(own(community, a) ?? {}, b) : kind === 'more' ? own(own(more, a) ?? {}, b) : undefined
   if (typeof f !== 'function') throw new SocialError('not-found', 'There is no such question.')
-  await admit(c, kind === 'more' && (a === 'account' || a === 'notices'))
+  const path = url.pathname.slice(5)
+  await admit(c, { free: FREE.has(path), writes: writes(path) })
   const args = await argsOf(c, c.req)
-  await dear(c, url.pathname.slice(5), args)
+  await dear(c, path, args)
   const from = Date.now(), v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(c, ...args), took = Date.now() - from
   if (took > SLOW_MS) c.count('slow', nameOf(url.pathname), took)
   if (v instanceof Response) return v   // an answer too long to be held at once (account/leave.ts)
@@ -68,8 +69,8 @@ export default {
     if (held) return held
     try {
       c = await whoAsks(env, req, exec)
-      if (url.pathname.startsWith('/media/')) return await media(c, url.pathname.slice(7))
-      try { return await answer(c, url) } finally { charge(c) }
+      const file = url.pathname.startsWith('/media/')
+      try { return file ? await media(c, url.pathname.slice(7)) : await answer(c, url) } finally { charge(c, file ? FILE : 0) }
     } catch (e) {
       if (e instanceof SocialError) return json({ error: { code: e.code, message: e.message } }, STATUS[e.code])
       c.failed(nameOf(url.pathname), e)
