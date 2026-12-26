@@ -11,6 +11,7 @@ import { add, type Look, remove } from '../store/focus'
 import './coaching.css'
 import { Focus, told, useFocus } from './Focus'
 import { U } from './format'
+import { type First, firstOf, type Row, startsOf, whyOf } from './lead'
 import { scrubTo } from './marker'
 import { phone } from './panels'
 import { PhaseBar, phasesOf } from './PhaseBar'
@@ -37,15 +38,20 @@ export function goToCorner(s: Session, entryDist: number): void {
   }
 }
 
-export type Row = [n: number, lost: string, doneIt: string, why: string, ranked: 0 | 1]
 /** The page's rows; a session kept before they were has its ranked ones only. */
 export const rowsOf = (s: Session): Row[] => {
   const c = s.coaching
   return (U.mph && c?.page?.mph || c?.page)?.rows
     ?? c?.rows.map((r): Row => [r.n, r.lost, r.doneIt, [(U.mph && r.mph || r).reason, r.brakeLine].filter(Boolean).join('\n'), 1]) ?? []
 }
-/** The corners to start with, ranked (Coaching's shortlist). */
-export const topOf = (s: Session): number[] => s.coaching?.page?.top ?? s.coaching?.rows.map((r) => r.n) ?? []
+/** What is said first of it (lead.ts), and the corners to start with: Coaching's shortlist, but for those too small to start with. */
+export const leadOf = (s: Session): First => firstOf(s, rowsOf(s), U.mph)
+export const topOf = (s: Session): number[] => startsOf(leadOf(s), rowsOf(s), s.coaching?.page?.top ?? s.coaching?.rows.map((r) => r.n) ?? [])
+/** A row's reason as the page gives it, with what follows it. */
+const reasons = (s: Session, r: Row): string[] => {
+  const [first = '', ...rest] = r[3].split('\n'), tail = first.indexOf('. It is to your second'), k = s.stats?.corners.findIndex((x) => x.n === r[0]) ?? -1
+  return [r[4] ? whyOf(r, phasesOf(s, r[0]), s.stats?.cellTip?.crn?.[k]?.[2] ?? null) + (tail < 0 ? '' : first.slice(tail + 1)) : plainWhy(first), ...rest.map(plainWhy)].filter(Boolean)
+}
 
 /** GPS cannot tell the usual pass from the best lap there: said once for all of them (SRV-82). */
 const same = (r: Row): boolean => !r[4] && r[2] === 'level' && /GPS cannot tell/.test(plainWhy(r[3].split('\n')[0]!))
@@ -61,7 +67,7 @@ function Corner({ s, row: [n, lost, done, why, ranked], look }: { s: Session; ro
         <span class="co-done">{done === 'level' ? 'level with your best' : `as quick on ${done}`}</span>
       </button>
       {of ? <PhaseBar of={of} /> : null}
-      {why ? <p class="co-why">{why.split('\n').map(plainWhy).map((t) => <span key={t}>{t[0]?.toUpperCase()}{t.slice(1)}</span>)}</p> : null}
+      {why ? <p class="co-why">{reasons(s, [n, lost, done, why, ranked]).map((t) => <span key={t}>{t[0]?.toUpperCase()}{t.slice(1)}</span>)}</p> : null}
       <div class="co-acts">
         <button type="button" disabled={best == null || !c} aria-label={`Play C${n} of your best lap, over and over`} title="Your best lap through here, over and over"
           onClick={(e) => { if (e.detail) e.currentTarget.blur(); void import('./pass').then((m) => { m.loopLapPass(s, best!, n); toVideo() }) }}>
@@ -88,12 +94,12 @@ export default function WhereBody({ session: s }: { session: Session }) {
   const look = useFocus(s)
   const c = s.coaching
   if (!c) return null
-  const rows = rowsOf(s), level = rows.filter(same), few = level.length < 2 ? [] : level, one = (r: Row) => <Corner key={r[0]} s={s} row={r} look={look} />
+  const { lead, none } = leadOf(s), rows = rowsOf(s), level = rows.filter(same), few = level.length < 2 ? [] : level, one = (r: Row) => <Corner key={r[0]} s={s} row={r} look={look} />
   return (
     <div class="where-body coach">
       {c.empty ? <p>{c.empty.body}</p> : null}
-      {c.sentence ? <p class="co-say">{plainWhy(c.sentence).replace(/(every one of )?these corners/, new Intl.ListFormat('en-GB').format(topOf(s).map((n) => `C${n}`)) || '$&')}</p> : null}
-      {c.cause || c.start ? <p class="co-more">{[c.cause && plainWhy(c.cause), c.start && plainWhy(c.start)].filter(Boolean).join(' ')}</p> : null}
+      {!lead && none ? <p class="co-say">{none}</p> : lead?.exit ? <p class="co-say">Start with the way out of C{lead.n}: the straight after it takes {lead.lost} longer than your best there. {lead.why}</p> : c.sentence ? <p class="co-say">{plainWhy(c.sentence).replace(/(every one of )?these corners/, new Intl.ListFormat('en-GB').format(topOf(s).map((n) => `C${n}`)) || '$&')}</p> : null}
+      {lead && !lead.exit && (c.cause || c.start) ? <p class="co-more">{[!lead.own && c.cause && plainWhy(c.cause), c.start && plainWhy(c.start)].filter(Boolean).join(' ')}</p> : null}
       <Focus session={s} of={look} top={topOf(s)} />
       {s.summary.fastestN !== null ? <div class="co-acts co-brief"><button type="button" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon name="flag-checkered" size={16} />Debrief</button></div> : null}
       {rows.length ? <ul class="co-rows" aria-label="Corners by the time lost against your best lap">{rows.filter((r) => !few.includes(r)).map(one)}</ul> : null}

@@ -25,8 +25,7 @@ import { gapTo, lapTime, U } from './format'
 import { PhaseBar, phasesOf } from './PhaseBar'
 import { store, usePlace, useStore } from './store'
 import { phone, showTab, toSteadier } from './panels'
-import { plainWhy } from './plain'
-import { goToCorner, rowsOf, topOf } from './WhereBody'
+import { goToCorner, leadOf, topOf } from './WhereBody'
 import { openWhere } from './WhereTime'
 import type { Tried, Worked as WorkedView } from './Worked'
 
@@ -93,13 +92,13 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
     return () => void (live = false)
   }, [pb, s, late])
 
-  const best = s.laps.find((l) => l.n === s.summary.fastestN)!, rows = rowsOf(s), first = rows.find((r) => r[4]), look = useFocus(s)
+  const best = s.laps.find((l) => l.n === s.summary.fastestN)!, { lead, none, fades } = leadOf(s), first = lead?.row, look = useFocus(s)
   const mine = look?.items.flatMap((i) => cornersOver(i, look.ctx.corners) ?? []) ?? [], ringed = mine.length ? [...new Set(mine)] : topOf(s)   // those in focus, else those to start with
   // The film and the next step come once the page is there: they are asked of the social pages, which a recording does not wait for (WEB-289).
   const files = useStore((x) => x.files), [next, setNext] = useState<Next | null>(null), [filmless, noFilm] = useState(false), [more, setMore] = useState(false), now = useRef<(() => number | null) | null>(null)
   useEffect(() => {
     let live = true
-    const t = setTimeout(() => void nextOf(best.n, first?.[0] ?? null).catch((e): Next => { console.warn('[debrief]', e); return { film: null, rival: null } }).then((n) => { if (live) setNext(n) }), 60)
+    const t = setTimeout(() => void nextOf(best.n, lead?.n ?? null).catch((e): Next => { console.warn('[debrief]', e); return { film: null, rival: null } }).then((n) => { if (live) setNext(n) }), 60)
     return () => { live = false; clearTimeout(t) }
   }, [s, best, files])
   // Whether what was tried since the last recording here did anything (SRV-43).
@@ -132,9 +131,9 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   }, [s, best, ringed.join()])
 
   const corner = (n: number) => { const c = s.corners?.list.find((x) => x.n === n); close(() => c && goToCorner(s, c.startDist)) }
-  const why = first && plainWhy(first[3].split('\n')[0]!.split('. It is to your second')[0]!), bar = first && phasesOf(s, first[0])
+  const bar = first && phasesOf(s, first[0])
   // The thirds are against the best lap; where the loss is not, what lies between the two is said as well (coaching.one_off_clause).
-  const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : first && toSecond(first[3]) ? 'Your best lap is level with that pass.' : ''
+  const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : ''
   const weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? 'GPS was weak here: times are less certain' : 'Estimated timing') : ''
   const good = asGood(s), [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
   const steady = rough(good) && !!s.steady
@@ -170,14 +169,16 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         {weak ? <p class="db-weak">{weak}</p> : null}
         {s.track.provisional ? <p class="db-weak db-line">Pacer guessed the start line. <button type="button" onClick={line}>Check it</button></p> : null}
         {worked ? <worked.View all={worked.all} close={close} /> : null}
-        {first ? (
+        {fades ? <p class="db-why db-fades">Your laps got slower towards the end, each by about {fades}.</p> : null}
+        {lead ? (
           <section class="db-find" aria-label="Where to start">
-            <p class="db-say"><b>Corner {first[0]}</b> costs you <b class="loss">{first[1].replace('+', '')}</b> a lap against your {toSecond(first[3]) ? 'second-quickest pass' : 'best lap'}.</p>
-            {why ? <p class="db-why">{why[0]!.toUpperCase() + why.slice(1)}{/[.!?]$/.test(why) ? '' : '.'}</p> : null}
+            {first ? <p class="db-say"><b>Corner {lead.n}</b> costs you <b class="loss">{lead.lost}</b> a lap against your {still ? 'second-quickest pass' : toSecond(first[3]) ? 'two quickest passes' : 'best lap'}.</p>
+              : <p class="db-say">The way out of <b>corner {lead.n}</b> costs you <b class="loss">{lead.lost}</b> a lap on the straight after it, against your best there.</p>}
+            {lead.why ? <p class="db-why">{lead.why}</p> : null}
             {offBest ? <p class="db-why">{offBest}</p> : null}
             {bar && Math.max(...bar) >= LEVEL_S ? <PhaseBar of={bar} said /> : null}{/* none of its thirds told apart by GPS: three figures that say nothing (SRV-79) */}
           </section>
-        ) : s.coaching?.empty ? <p class="db-why">{s.coaching.empty.title}</p> : null}
+        ) : none || s.coaching?.empty ? <p class="db-why db-none">{none || s.coaching!.empty!.title}</p> : null}
         <Focus session={s} of={look} top={topOf(s)} told={worked ? new Set(worked.all.flatMap((x) => x.c.base?.enter ?? [])) : undefined} />
         {missed ? <p class="db-weak db-missed">{missed}</p> : null}
         <div class="db-acts">
