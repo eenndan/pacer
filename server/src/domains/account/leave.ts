@@ -3,6 +3,7 @@ import type { User } from '../../../../web/src/social/contracts'
 import { need, no, type Ctx } from '../../ctx'
 import { limit } from '../../limit'
 import { tell } from '../../live'
+import { filmClockIn, traceIn } from '../../short'
 import { list, sql, Sql } from '../../sql'
 import { without } from '../laps/remove'
 import { firsts, told } from '../laps/told'
@@ -81,7 +82,8 @@ export async function takeOut(c: Ctx): Promise<Response> {
       const l = await c.one<Record<string, unknown> & { id: string }>(sql`SELECT l.*, d.trace, d.clip_t, d.corners FROM laps l LEFT JOIN lap_data d ON d.lap_id = l.id WHERE l.id > ${last} AND l.id IN (SELECT id FROM laps WHERE author_id = ${me} UNION SELECT id FROM laps WHERE kept_by = ${me}) ORDER BY l.id LIMIT 1`)
       if (!l) break
       const whole = typeof l.tele_key !== 'string' ? null : await (await c.env.MEDIA.get(l.tele_key))?.text().then((s) => JSON.parse(s) as unknown).catch(() => null)
-      yield (some ? ',' : '') + JSON.stringify({ ...row(l), ...(whole ? { telemetry: whole } : {}) })
+      const long = { ...(typeof l.trace === 'string' ? { trace: traceIn(l.trace) } : {}), ...(typeof l.clip_t === 'string' ? { clip_t: filmClockIn(l.clip_t) } : {}) }
+      yield (some ? ',' : '') + JSON.stringify({ ...row(l), ...long, ...(whole ? { telemetry: whole } : {}) })
       last = l.id
       some = true
     }

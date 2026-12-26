@@ -195,6 +195,39 @@ opened, so the driver pays nothing for having many. At most 200 are told at once
 The four migrations take about 10 s on the full store. They run on a store in use: they add tables, triggers
 and indexes, and the code before them does not mind.
 
+## The database does not fill up
+
+SRV-99. D1 holds 10 GB and no more. Two of a lap's long columns had been left out of the figure for a lap (7 KB, SRV-17): the clock of its telemetry and, with a film, that of the film. With them
+(`many.mjs` lays them down now, a film for every fifth lap) the store of 200,000 laps takes 2,661 MB, 13.3 KB a lap.
+
+| bytes a lap, with what its pages leave empty | long | short |
+|---|---|---|
+| trace, and the film's clock of every fifth | 5,538 | 1,143 |
+| clock of the telemetry | 4,106 | 1,027 |
+| news, which go after 180 days | 1,411 | 1,411 |
+| the lap itself and its indexes | 689 | 689 |
+| **all there is** | **13,291** | **5,797** |
+
+**Which way.** In the bucket (R2) each lap of a list is a question of its own: 8 for a page of Home, 100 for a search, 170 for the stories before SRV-81. On this machine, the middle of nine tries:
+
+| laps | 1 | 8 | 30 | 100 | 600 |
+|---|---|---|---|---|---|
+| out of the bucket, ms | 13 | 56 | 213 | 541 | 3,437 |
+| out of the database, long, ms | 19 | 12 | 19 | 23 | 48 |
+| out of the database, short, ms | 20 | 15 | 11 | 14 | 21 |
+
+That is the simulator beside other work, not Cloudflare, where they go side by side but no more than six at once. The bucket would have taken 2.1 KB a lap more off the database than the short form does; it would
+also have been a second place to delete from, to save and to bring back, and to ask who may see. So a lap stays one thing in one place, **written short** (`server/src/short.ts`, the form of
+`lines.ts`): a trace 940 signs instead of 4,774, the telemetry's clock 807 instead of 2,404, the film's 298 instead of 1,538. Compressed besides it would be 840 for 940. A row that would not come out letter for letter as it
+went in stays long.
+
+**How old rows go over.** A lap is written long, as ever, and the clean-up makes it short: some 4,000 laps every quarter of an hour, 8 s of work with rests in between, in which Home answers in 25 to 40 ms (0.8 s without the
+rests). 200,000 laps take half a day, 1.2 million three. Both forms are read, so any mixture is right. The first clean-up after the deploy only notes the day; **for a week nothing is made short**, for a Worker from before
+reads no short lap. What becomes free stays in the file and is filled again: the file itself does not shrink.
+
+**When 10,000 drivers with ten laps a month each fill it** (*estimate*): before, in the 8th month (the 14 that were written here had no clocks in them); now in the 18th, or the 21st when it is counted that news go
+after half a year.
+
 ## What gives way next
 
 1. **Rows, no longer sizes.** A club's laps (33,000) and the club itself (16,000) grow with the club; collections

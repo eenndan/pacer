@@ -21,13 +21,16 @@ process.on('uncaughtException', (e) => { console.error(e); void server.end().the
 process.env.PACER_SERVER = `http://127.0.0.1:${server.port}`
 const { as, cron, sampleDrive } = await import('./client.mjs?cuts'), file = databaseAt(server.state)
 const db = (text, ...a) => { const d = open(file); try { return /^\s*SELECT/i.test(text) ? d.prepare(text).all(...a) : d.prepare(text).run(...a) } finally { d.close() } }
+// The clean-up that comes in between makes laps short too (src/domains/laps/shorten.ts), which is the same lap written otherwise.
+db(`INSERT INTO upkeep (k, v, at) VALUES ('short', '{"from":0}', 0) ON CONFLICT (k) DO UPDATE SET v = excluded.v`)
+const { filmClockIn, stepsIn, traceIn } = await import('../src/short.ts'), long = (t, r) => (t === 'lap_data' ? { ...r, short: 0, trace: JSON.stringify(traceIn(r.trace)), clip_t: r.clip_t && JSON.stringify(filmClockIn(r.clip_t)) } : t === 'lap_clocks' ? { ...r, steps: JSON.stringify(stepsIn(r.steps)) } : r)
 
 // ---- what the tables have, without what no driver would miss: counts of the server's own, and what the search and the looks of late are made of, which the clean-up makes anew out of the rest
 const ASIDE = new Set(['limits', 'health', 'upkeep', 'sessions', 'codes', 'outbox', 'corner_scores', 'finds', 'parts', 'unfolded', 'lately_from', 'd1_migrations', '_cf_KV', '_cf_METADATA', 'sqlite_sequence']), all = tables(file).filter((t) => !ASIDE.has(t) && !t.startsWith('sqlite_') && !t.startsWith('_cf'))
 function rows() {
   const d = open(file, true), out = new Map()
   // A file that belongs to nothing is on its way out (cron.ts); one that something has must be there. A board without a lap is no board.
-  try { for (const t of all) for (const r of d.prepare(`SELECT * FROM "${t}"${t === 'blobs' ? ' WHERE used_by IS NOT NULL' : t === 'boards' ? ' WHERE laps > 0' : ''}`).all()) { const k = `${t} ${JSON.stringify(r)}`; out.set(k, (out.get(k) ?? 0) + 1) } } finally { d.close() }
+  try { for (const t of all) for (const r of d.prepare(`SELECT * FROM "${t}"${t === 'blobs' ? ' WHERE used_by IS NOT NULL' : t === 'boards' ? ' WHERE laps > 0' : ''}`).all()) { const k = `${t} ${JSON.stringify(long(t, r))}`; out.set(k, (out.get(k) ?? 0) + 1) } } finally { d.close() }
   return out
 }
 /** When a file began to be somebody's says nothing: it is asked only of those that are nobody's. That a challenge's start was told is the clean-up's own mark. */

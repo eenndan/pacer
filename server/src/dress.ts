@@ -6,6 +6,7 @@ import { NOTICE_DAYS } from './domains/laps/films'
 import { Ctx, cursorIn, cursorOf, wordIn } from './ctx'
 import { goneFor, stepsOf } from './held'
 import { seesLap, ranks, ranksFor, unblocked } from './see'
+import { filmClockIn, traceIn } from './short'
 import { and, list, sql, Sql } from './sql'
 import { seesTrack } from './tracks'
 
@@ -111,7 +112,7 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
     out.set(r.id, {
       id: r.id, author, ...(mine ? { mine: true, ...(r.drove_on ? { droveOn: r.drove_on } : {}) } : {}), track: { id: r.track_id, name: r.t_name, country: r.t_country, lengthM: r.t_length }, lapTimeS: r.lap_time_s, createdAt: r.created_at,
       vehicleClass: r.vehicle_class as VehicleClass, conditions: r.conditions as LapPost['conditions'], ...(setup ? { setup } : {}), caption: r.caption, visibility: r.visibility as Visibility, sectorsS: JSON.parse(r.sectors) as number[],
-      ...(bare ? {} as { trace: LapTrace } : { trace: JSON.parse(r.trace) as LapTrace }), ...(media ? { media } : {}), likeCount: r.likes, commentCount: r.comments - r.unseen, likedByMe: !!r.liked, ...(r.saved ? { savedByMe: true } : {}), ...(r.goal ? { goal: r.goal } : {}), ...(honour ? { honour } : {}),
+      ...(bare ? {} as { trace: LapTrace } : { trace: traceIn(r.trace) }), ...(media ? { media } : {}), likeCount: r.likes, commentCount: r.comments - r.unseen, likedByMe: !!r.liked, ...(r.saved ? { savedByMe: true } : {}), ...(r.goal ? { goal: r.goal } : {}), ...(honour ? { honour } : {}),
       ...keptIn(r), ...offRecord(r), ...(r.session ? { session: JSON.parse(r.session) as SessionLaps } : {}),
       ...(closed ? { commentsFor: closed } : {}), ...(r.kept_by ? { source: 'file' as const } : {}), ...(r.demo ? { demo: true as const } : {}), ...(mentions.length ? { mentions } : {}), ...(r.edited_at ? { editedAt: r.edited_at } : {}),
     })
@@ -139,7 +140,7 @@ function mediaOf(r: LapRow, whole: boolean, mine: boolean): LapMedia | undefined
   const small = f && r.f_key && r.f_small ? { small: { ...parse<Omit<SmallFilm, 'url'>>(r.f_small)!, url: mediaUrl(r.f_key) } } : {}
   // What becomes of a film nobody looks at is its driver's business (domains/laps/films.ts).
   const less = mine ? { ...(r.f_less ? { less: r.f_less as 'small' | 'cover' } : {}), ...(r.f_told && r.f_at ? { leaves: { to: r.f_told as 'small' | 'cover', at: r.f_at + NOTICE_DAYS * 864e5 } } : {}), ...(r.f_keep ? { kept: true as const } : {}) } : {}
-  return { state: r.media_state as LapMedia['state'], ...(r.media_line ? { line: r.media_line } : {}), posterUrl: r.poster_key ? mediaUrl(r.poster_key) : null, video: f ? { ...f, t: parse<number[]>(r.clip_t) ?? [], url: mediaUrl(r.clip_key!), ...small } : null, ...less }
+  return { state: r.media_state as LapMedia['state'], ...(r.media_line ? { line: r.media_line } : {}), posterUrl: r.poster_key ? mediaUrl(r.poster_key) : null, video: f ? { ...f, t: r.clip_t ? filmClockIn(r.clip_t) : [], url: mediaUrl(r.clip_key!), ...small } : null, ...less }
 }
 /** In the order of the ids; those the reader may not see are left out. */
 export const laps = async (c: Ctx, ids: readonly string[], whole = false): Promise<LapPost[]> => { const by = await lapsBy(c, ids, whole); return ids.flatMap((id) => by.get(id) ?? []) }

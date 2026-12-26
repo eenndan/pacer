@@ -60,6 +60,8 @@ try {
   const thread = await ben.ask('community/messages/startThread', ['rc_ann']); await ben.ask('community/messages/send', thread.id, { text: 'Friday?' })
   const track = laps[0].track.id, asked = [['social/feed'], ['social/feed', null, { scope: 'following' }], ['social/recordBook'], ['social/trackPages'], ['social/leaderboard', track], ['social/leaderboard', 'many-1'], ['social/track', track], ['social/user', 'rc_ann'], ['social/userLaps', 'many_7'], ['social/comments', laps[0].id], ['social/activity'], ['social/saved'], ['community/messages/threads'], ['community/messages/messages', thread.id], ['social/clubs'], ['social/post', laps[0].id], ['social/telemetry', laps[0].id]]
   const answers = async () => { const out = {}; for (const [k, who] of Object.entries({ ann, ben, cat })) { for (const [p, ...a] of asked) out[`${k} ${p} ${JSON.stringify(a)}`] = JSON.stringify(await who.raw(p, ...a)) } for (const l of laps) for (const url of [l.media.video.url, l.media.posterUrl]) out[url] = await there(ben, url); return out }
+  // Under how much two laps are level is worked out sixty pairs an answer (src/between.ts): a long book says the last of it only when it was asked for a few times.
+  for (const who of [ann, ben, cat]) for (let last = -1, n = 0; n !== last;) { last = n; await who.raw('social/recordBook'); n = sql('SELECT COUNT(*) AS n FROM laps_between')[0].n }
   const said = await answers()
   await server.stop()
   const was = rowsOf(state), one = round('many'), now = rowsOf(state), n = Object.values(was).reduce((s, x) => s + parseInt(x), 0)
@@ -70,6 +72,18 @@ try {
   if (other.length) console.log(`     ${other.join('\n     ')}`)
   const h = await health()
   ok('staff see when it was saved and that it was put back', h.backup > Date.now() - 6e5 && h.restored?.of > Date.now() - 6e5)
+
+  // ---- half way through making the laps short (src/domains/laps/shorten.ts), as a week after the deploy
+  const long = () => sql('SELECT COUNT(*) AS n FROM lap_data WHERE short = 0')[0].n, before0 = long(), left0 = []
+  sql(`INSERT INTO upkeep (k, v, at) VALUES ('short', '{"from":0}', 0) ON CONFLICT (k) DO UPDATE SET v = excluded.v`)
+  for (const ms of [150, 700, 1500]) { const strike = server.aim(); void server.ask('/__scheduled?cron=*').catch(() => {}); await rest(ms); await strike(); left0.push(long()); await up() }
+  const half0 = differs(said, await answers())
+  await server.stop(); round('short'); await up()
+  const back = differs(said, await answers())
+  for (let i = 0; i < 20 && long(); i++) { await clean(); await rest(3000) }
+  const all0 = differs(said, await answers())
+  ok(`struck down three times while laps are made short (${before0} long, then ${left0.join(', ')}, then ${long()}): every answer and file as before, half way, saved so and restored, and at the end`, left0.some((n) => n && n < before0) && !long() && !half0.length && !back.length && !all0.length)
+  if (half0.length + back.length + all0.length) console.log(`     ${[...half0, ...back, ...all0].slice(0, 5).join('\n     ')}`)
 
   // ---- half way through an upload
   const l1 = await share(ann, 'Struck down on the way'), l2 = await share(ann, 'There, and not named yet')
