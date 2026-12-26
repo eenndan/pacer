@@ -532,8 +532,11 @@ const WALKS = {
         for (const to = performance.now() + 20_000; performance.now() < to; end = v.currentTime) { await next(); if (v.currentTime < end - 0.5) break }
         window.__end ??= end   // where it goes back, the first time round
         while (v.currentTime < window.__end - 0.3) await next()
+        const told = new Promise((ok) => v.requestVideoFrameCallback((_, m) => ok(m.mediaTime)))
+        await next()
+        const seen = new Promise((ok) => v.requestVideoFrameCallback((_, m) => ok(m.mediaTime)))
         for (const to = performance.now() + 1500; performance.now() < to;);
-        const far = v.currentTime
+        const far = Math.max(await told, await seen)
         await new Promise((ok) => setTimeout(ok, 1500))
         return [far - window.__end, v.currentTime]
       })
@@ -545,9 +548,10 @@ const WALKS = {
     await page.goto('about:blank')
     await go('#/compare/s156/s1')
     await line.waitFor()
+    await on('button', 'Pause').waitFor()
+    await page.waitForTimeout(600)   // sooner, it is a press of the "Play" that stood there
     await on('button', 'Pause').click()
     await on('button', 'Play').waitFor()
-    await page.waitForTimeout(600)
     await late(false)
     await page.waitForTimeout(800)
     expect((await films()).every((f) => !f.on), 'stopped, they start')
