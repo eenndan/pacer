@@ -47,7 +47,7 @@ async function person(name, viewport, touch) {
       await last?.()
       await p.on('Post').click()
       // Nobody has been here: it asks what the track is called.
-      if (track) { await p.sheet.getByLabel("New track's name").fill(track); await page.keyboard.press('Enter'); await p.on('Post').click() }
+      if (track) { await p.sheet.getByLabel("Track's name").fill(track); await page.keyboard.press('Enter') }
     } }
   people.push(p)
   return p

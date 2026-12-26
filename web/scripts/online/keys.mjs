@@ -94,13 +94,12 @@ try {
   await to('combobox', 'Caption')
   await keys.type('By the keys alone, c m f k j l')
   await press('button', 'Post')
-  const name = page.getByRole('textbox', { name: "New track's name" }), there = page.getByRole('article').filter({ hasText: 'By the keys alone' }).first()
+  const name = page.getByRole('textbox', { name: "Track's name" }), there = page.getByRole('article').filter({ hasText: 'By the keys alone' }).first()
   await name.or(there).first().waitFor()
   if (await name.isVisible()) {
-    await to('textbox', "New track's name")
+    await to('textbox', "Track's name")
     await keys.type(`Keyfield ${handle.slice(5)}`)
     await keys.press('Enter')
-    await press('button', 'Post')
   }
   await there.waitFor()
   await shot()
