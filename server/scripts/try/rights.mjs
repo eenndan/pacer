@@ -34,8 +34,8 @@ for (const [who, some] of [[blocked, ['public', 'hidden', 'deleted']], [follower
   await who.ask('community/collections/collect', shelf[await who.ask('social/me').then((u) => u.handle)] ??= (await who.ask('community/collections/putCollection', { title: `Shelf ${run}`, about: '', visibility: 'public' })).id, id, true, 'kept')
   if (kind !== 'public') compared.push((await who.ask('community/analyses/postAnalysis', { a: id, b: laps.public.id, title: beside(kind), text: '', notes: [{ atM: 10, text: beside(kind) }], visibility: 'public' })).id)
 }
-const club = await author.ask('social/makeClub', { name: `Rights ${run}`, homeTrackId: laps.public.track.id }), challenge = await author.ask('social/makeChallenge', { title: `Rights ${run}`, trackId: laps.public.track.id, vehicleClass: 'Senior', endsAt: Date.now() + 864e5 })
-for (const kind of ['public', 'followers', 'private']) await author.raw('community/stories/addStory', { attach: { kind: 'lap', postId: laps[kind].id }, words: word(kind) })
+const tales = [], club = await author.ask('social/makeClub', { name: `Rights ${run}`, homeTrackId: laps.public.track.id }), challenge = await author.ask('social/makeChallenge', { title: `Rights ${run}`, trackId: laps.public.track.id, vehicleClass: 'Senior', endsAt: Date.now() + 864e5 })
+for (const kind of ['public', 'followers', 'private']) tales.push((await author.raw('community/stories/addStory', { attach: { kind: 'lap', postId: laps[kind].id }, words: word(kind) })).value?.id)
 // The same said to somebody by name, and by voice: neither their Activity, nor a poll, nor a sound says more than the lap does.
 const look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }, voices = {}
 const talk = { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound: 'audio/webm' }, sound = new Uint8Array(5000)
@@ -43,7 +43,7 @@ sound.set([0x1a, 0x45, 0xdf, 0xa3])
 for (const kind of ['public', 'followers', 'private', 'hidden', 'deleted']) await author.ask('social/comment', laps[kind].id, `@${name('other')} @${name('fan')} @${name('shut')} ${word(kind)}`, 20)
 for (const kind of ['followers', 'private', 'hidden', 'deleted']) {
   voices[kind] = (await author.ask('community/analyses/postAnalysis', { a: laps[kind].id, b: laps.public.id, title: beside(kind), text: '', notes: [], visibility: 'public', talk: { ...talk, words: beside(kind) }, sound: await author.put(sound) })).id
-  await author.ask('community/stories/addStory', { poll: { ask: beside(kind), a: { kind: 'lap', postId: laps.public.id }, b: { kind: 'lap', postId: laps[kind].id } } })
+  tales.push((await author.ask('community/stories/addStory', { poll: { ask: beside(kind), a: { kind: 'lap', postId: laps.public.id }, b: { kind: 'lap', postId: laps[kind].id } } })).id)
 }
 const thread = await author.ask('community/messages/startThread', [name('other')])
 for (const kind of ['public', 'followers', 'private', 'hidden', 'deleted']) await author.ask('community/messages/send', thread.id, { text: 'Look', attach: { kind: 'lap', postId: laps[kind].id } })
@@ -69,6 +69,9 @@ const track = laps.public.track.id, cls = 'Senior', known = {
   'more/circle/badges': [[name('author')]], 'community/messages/thread': [[thread.id]], 'community/messages/messages': [[thread.id]], 'community/stories/highlights': [[name('author')]], 'community/duels/grounds': [[name('author')]], 'community/duels/duels': [[], [name('author')]], 'more/clubs/days': [[club.id]], 'more/clubs/notes': [[club.id]], 'more/clubs/cover': [[club.id]],
   'community/analyses/analyses': [[], [{ aboutMe: true }], [{ trackId: track }], [{ handle: name('fan') }], ...Object.values(laps).map((l) => [{ lapId: l.id }])], 'community/analyses/analysis': compared.map((x) => [x]), 'community/analyses/analysisComments': compared.map((x) => [x]), 'community/analyses/answersTo': compared.map((x) => [x]),
   'community/collections/collections': [[], [name('fan')], [name('other')], [name('shut')]], 'community/collections/collectionOf': Object.values(shelf).map((x) => [x]), 'community/reviews/reviews': [['open'], ['asked'], ['mine']], 'community/reviews/reviewRequest': asks.map((x) => [x]), 'community/reviews/helped': [[name('author')]],
+  'community/collections/shelf': [['', null]], 'more/clubs/page': [['', null], [name(''), null]], 'more/clubs/top': [[club.id]], 'more/clubs/people': [[club.id]], 'more/clubs/ids': [[club.id]], 'more/challenges/page': [[null, null], ['running', null], ['upcoming', null], ['finished', null]], 'more/challenges/like': [[challenge.id]],
+  'community/stories/row': [[name('author')], [name('fan')], [name('other')]], 'community/stories/some': [[tales.filter(Boolean)]],
+  'more/boards/versus': [[name('author'), name('other'), null], [name('fan'), name('author'), null], [name('author'), name('banned'), null]], 'more/boards/found': [[place], [name('')], ['Alone'], ['mark']], 'more/boards/drivers': [[name('')]], 'more/boards/people': [[name('')]], 'more/boards/regulars': [[track], [laps['private track'].track.id]],
   'more/account/sessions': [[]], 'more/account/outbox': [['a@example.test']], 'more/staff/reports': [[]],
 }
 const byLap = new Set(['social/post', 'social/telemetry', 'social/comments', 'social/lesson', 'social/exportPost', 'social/learnFrom', 'social/standing', 'social/challengesOf', 'community/places/placeReactions', 'community/places/commentsAt'])

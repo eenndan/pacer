@@ -34,10 +34,6 @@ export function span(ms: number): string {
 }
 export const when = (c: Challenge, now: number): string => { const s = stateAt(c, now); return s === 'upcoming' ? `starts in ${span(c.startsAt - now)}` : s === 'running' ? `${span(c.endsAt - now)} left` : `ended ${day(c.endsAt)}` }
 
-/** Those with a lap in them before those without, each in the order they came in (WEB-145): there is something to see. */
-const rank = (c: Challenge): number => (c.sample ? 2 : 0) + (c.drivers ? 0 : 1)
-export const seen = (list: Challenge[]): Challenge[] => [...list].sort((a, b) => rank(a) - rank(b))
-
 /** "⋯" on a club or a challenge that somebody else made (WEB-173): hide it, or report it. */
 export function GroupMore(props: { of: Thing; onHidden: () => void }) {
   const [error, say] = useState(false), what = `Hide or report: ${props.of.name}`

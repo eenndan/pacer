@@ -644,6 +644,11 @@ export interface Challenge {
 }
 /** `standings`: each driver's best lap that counts, ranked as a leaderboard is. */
 export interface ChallengePage extends Challenge { standings: LeaderboardEntry[] }
+/** A club's page: the first few in it, and where its leaderboards are. */
+export interface ClubTop extends Club { people: User[]; boards: { track: Pick<Track, 'id' | 'name'>; classes: ClubPage['boards'][number]['classes'] }[] }
+export interface ClubsPage extends Page<Club> { total: number }
+/** `state`: the one asked for, else the first there is any of. */
+export interface ChallengesPage extends Page<Challenge> { state: ChallengeState }
 /** One lap in one challenge it counts in. `rank`: null when a quicker lap of the same driver stands there. */
 export interface LapStanding { challenge: Pick<Challenge, 'id' | 'title' | 'state' | 'endsAt'>; rank: number | null; of: number }
 /** So long before its end a challenge is said to end soon. */

@@ -25,7 +25,9 @@ const INSTEAD = {
   'friends/names.ts': 'names.ts',
   'clubs/records.ts': 'clubs.ts',
   'boards/pages.ts': 'boardPages.ts',
+  'boards/few.ts': 'boardFew.ts',
   'boards/places.ts': 'boardPlaces.ts',
+  'social/lists.ts': 'lists.ts',
   'boards/names.ts': 'boardNames.ts',
   'store/card.ts': 'card.ts',
   // The store of one browser and its sample.

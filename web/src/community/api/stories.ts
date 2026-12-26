@@ -44,6 +44,9 @@ export async function stories(): Promise<StoryRing[]> {
 }
 /** The same without what is in them. */
 export const rings = async (): Promise<Ring[]> => (await stories()).map(ringOf)
+/** All of them, to be looked at from this driver's on. Online the server sends those about where the reader is, and the rest is asked for on the way. */
+export const row = async (_of: string): Promise<StoryRing[]> => stories()
+export const some = (ids: readonly string[]): Promise<Story[]> => Promise.all(ids.map((id) => story(id).catch(() => null))).then((all) => all.flatMap((s) => s ?? []))
 export async function story(id: string): Promise<Story> {
   const { rows, dress } = await all(await reader(), 'page', true), k = rows.find((x) => x.id === id), s = k && (await dress(k))
   if (!s) throw lost('That story')

@@ -11,7 +11,9 @@ import { ask, onAsked } from './wire'
 
 export type { Reader, Scope, Seen }
 
-type Bare = Omit<LapPost, 'author' | 'track'> & { author: string; track: string }
+/** What most laps have alike is left out of the hundreds that come (server/src/domains/circle.ts). */
+const USUAL = { caption: '', visibility: 'public', likedByMe: false } satisfies Partial<LapPost>
+type Bare = Omit<LapPost, 'author' | 'track' | keyof typeof USUAL> & Partial<Pick<LapPost, keyof typeof USUAL>> & { author: string; track: string }
 interface Found { people: User[]; tracks: Omit<Track, 'outline'>[]; posts: Bare[] }
 interface Circle extends Found { me: User | null; privacy: Privacy | null; follows: string[]; followers: string[]; muted: string[]; blocked: string[] }
 
@@ -38,7 +40,7 @@ onAsked((path) => { if (/^social\/(signIn|signOut|block|mute)$|^more\/account\/(
 function met(f: Found): LapPost[] {
   for (const u of f.people) people.set(u.id, u)
   for (const t of f.tracks) tracks.set(t.id, t)
-  return f.posts.flatMap((p) => { const author = people.get(p.author), t = tracks.get(p.track); if (!author || !t) return []; const { id, name, country, lengthM } = t, post = { ...p, author, track: { id, name, country, lengthM } } as LapPost; facts.set(p.id, post); return [post] })
+  return f.posts.flatMap((p) => { const author = people.get(p.author), t = tracks.get(p.track); if (!author || !t) return []; const { id, name, country, lengthM } = t, post = { ...USUAL, ...p, author, track: { id, name, country, lengthM } } as LapPost; facts.set(p.id, post); return [post] })
 }
 async function look(): Promise<{ c: Circle; posts: LapPost[] }> { const c = await ask<Circle>('more/circle/reader'); return { posts: met(c), c } }
 function scoped(about: Scope): Promise<LapPost[]> {

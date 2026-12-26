@@ -4,15 +4,11 @@ import { lapsOf } from '../community/reader'
 import { api } from '../social/api'
 import { VEHICLE_CLASSES, type LapPost, type Page, type VehicleClass } from '../social/contracts'
 import { plain } from '../social/maths'
+import { cut } from './cut'
 import { pageArt } from './lines'
 import { classToShow, type RecordsPage, type TrackRow, type WhereRow } from './rows'
 
 const RECORDS = 16, TRACKS = 24
-/** The cursor says how many went before. */
-function cut<T>(all: readonly T[], cursor: string | null, size: number): Page<T> {
-  const from = Number(cursor) || 0, end = from + size
-  return { items: all.slice(from, end), next: end < all.length ? String(end) : null }
-}
 /** The records of a class, the newest first; null: of the class the reader sees first. */
 export async function recordsPage(picked: VehicleClass | null, cursor: string | null): Promise<RecordsPage> {
   const [book, me] = await Promise.all([api.recordBook(), api.me()]), classes = VEHICLE_CLASSES.filter((c) => book.some((t) => t.classes.some((r) => r.vehicleClass === c))), cls = classToShow(classes, picked, me?.vehicleClass)

@@ -11,6 +11,7 @@ import { LapTime, RankChip } from '../../kit/marks'
 import { toast } from '../../kit/toast'
 import { TrackArt } from '../../kit/TrackArt'
 import { ago } from '../../kit/time'
+import { fewChallenges } from '../../social/lists'
 import { signIn } from '../../social/Card'
 import { api } from '../../social/api'
 import type { Challenge, FeedQuery, LapPost, User } from '../../social/contracts'
@@ -51,7 +52,7 @@ async function record(): Promise<Between | null> {
   return x && lap ? { kind: 'record', id: `record ${lap.id}`, lap, byS: x.byS!, ...(x.levelS ? { levelS: x.levelS } : {}) } : null
 }
 async function challenge(): Promise<Between | null> {
-  const c = (await api.challenges()).find((x) => x.state === 'running'), r = c && (await reader())
+  const c = (await fewChallenges()).find((x) => x.state === 'running'), r = c && (await reader())
   const id = c && (c.leader?.id ?? r!.posts.find((p) => p.track.id === c.track.id)?.id), art = id ? (await lapsOf([id], r)).get(id) ?? null : null   // the track's line
   return c ? { kind: 'challenge', id: `challenge ${c.id}`, challenge: c, art } : null
 }

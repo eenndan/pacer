@@ -14,6 +14,7 @@ import { People } from '../messages/People'
 import { spotsOf, type Spot } from '../messages/places'
 import { api } from '../social/api'
 import type { Club, Visibility } from '../social/contracts'
+import { myClubs } from '../social/lists'
 import { shareALap } from '../social/shareALap'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
@@ -31,7 +32,7 @@ function Laps(props: { onPick: (p: LapPost) => void; close: () => void }) {
 function Ask(props: { lap?: string; vs?: string; done: (id: string) => void; file: (f: { lap: string; vs: string | null; to: string[]; note: string }) => void; close: () => void }) {
   const [lap, setLap] = useState<LapPost | null>(null), [vs, setVs] = useState<string | null>(props.vs ?? null), [card, setCard] = useState<Attached | null>(null), [spots, setSpots] = useState<Spot[]>([])
   const [ask, write] = useState(''), [corners, setCorners] = useState<number[]>([]), [whom, setWhom] = useState<Whom>('anyone'), [people, pick] = useState<string[]>([]), [clubs, setClubs] = useState<Club[]>([]), [club, setClub] = useState<string | null>(null), [busy, hold] = useState(false), [seen, setSeen] = useState<Visibility | null>(null)
-  useEffect(() => { if (props.lap) void api.post(props.lap).then(setLap, () => {}); void api.clubs().then((all) => { const mine = all.filter((c) => c.member); setClubs(mine); setClub(mine[0]?.id ?? null) }, () => {}) }, [])
+  useEffect(() => { if (props.lap) void api.post(props.lap).then(setLap, () => {}); void myClubs().then((mine) => { setClubs(mine); setClub(mine[0]?.id ?? null) }, () => {}) }, [])
   // A friend out of a file is asked by one (WEB-287).
   const [friends, know] = useState<ReadonlyMap<string, string>>(new Map())
   useEffect(() => { void reader().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name])))) }, [])

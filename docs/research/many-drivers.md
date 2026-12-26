@@ -8,7 +8,8 @@ at a time, so rows are what counts here; the times are of one shared Mac and mov
 reactions, the clean-up read 2.1 million rows every 15 minutes, a shared lap up to 2.3 million, a closed
 account 3.3 million, the record book 0.9 million. These are now 32,000, 3,500, 384,000 and 73,000. The
 answers are the same. SRV-75 then took the long lists in pages: where a page was sent 2 to 9 MB in one
-answer it is now at most half a one. What is left is at the end.
+answer it is now at most half a one. SRV-81 did the same for head to head, stories, search, rivals, clubs,
+challenges and collections: each of their answers is under 200 KB. What is left is at the end.
 
 ## How it was measured
 
@@ -87,6 +88,35 @@ answer on a shared Mac, one try, and say no more than which is the slower.
 
 Migrations 0075 and 0076 add four indexes, one column and six triggers, and run on a store in use.
 
+## What was still large
+
+SRV-81, measured anew on the same kind of store and sent as far as it is shown. Milliseconds are of the whole
+answer, the middle of three to five tries; only where they differ much do they mean something.
+
+| | rows | KB | ms | rows now | KB now | ms now |
+|---|---|---|---|---|---|---|
+| Two drivers side by side, 12 tracks a page | 15,270 | 1,223 | 77 | 10,013 | 125 | 26 |
+| Opening a story | 14,029 | 927 | 52 | 14,340 | 59 | 38 |
+| Search for one letter: drivers, tracks | 32,720 | 712 | 53 | 22,187 | 15 | 26 |
+| Search: clubs | 3,869 | 25 | 11 | 3,869 | 3 | 7 |
+| Search and Explore: collections, 8 a page | 26,740 | 641 | 202 | 22,110 | 166 | 99 |
+| Rivals | 42,891 | 488 | 177 | 15,350 | 96 | 23 |
+| Rivals on Home | 42,891 | 488 | 177 | 11,647 | 2 | 17 |
+| Regulars of the fullest track | 31,986 | 385 | 41 | 19,181 | 1 | 9 |
+| Clubs, 24 a page | 3,869 | 25 | 11 | 3,869 | 3 | 9 |
+| Their faces, and the lines of their tracks | 12,185 | 781 | 52 | 1,719 | 91 | |
+| The largest club | 27,585 | 221 | 94 | 16,127 | 81 | 36 |
+| Laps of the largest club | 32,642 | 224 | | 32,642 | 193 | |
+| Challenges, 24 a page | 44,826 | 98 | 27 | 8,652 | 10 | 11 |
+| Challenges on Explore and on Home | 44,826 | 98 | 27 | 1,955 | 1 | 11 |
+| Who the reader is, asked by every page | 21,921 | 260 | | 21,921 | 239 | |
+
+- **A story opens with those about it**, and the others come by twenty before they are reached.
+- **A blocked driver, a private lap and one for followers** are in no page, no count and no search, for whoever
+  may not see them: `server/scripts/try/light.mjs` compares each part with the whole answer it is of, for six readers.
+- **A collection says how many laps it has**. In Explore and Search it said 25 at most.
+- All 979 people of the largest club are 111 KB, asked for when somebody presses Show all.
+
 ## What is done
 
 | | before | after |
@@ -129,12 +159,12 @@ and indexes, and the code before them does not mind.
 
 ## What gives way next
 
-1. **Rows, no longer sizes.** A club's laps (29,000) and the club itself (27,600) grow with the club; Challenges
-   (45,000) with all who take part; Rivals (35,000) with the tracks one has in common with them.
-2. **Everybody in one list**: the regulars of a track (32,000 rows, 385 KB) and the drivers of a search for one
-   letter (33,000 rows, 712 KB) want pages as the leaderboard has them.
-3. **Who the reader is** (17,300 rows, 261 KB) comes with every page, about ten rows a person known. It grows
-   with whom one follows and has met.
-4. **A story that is opened** still brings all of them, 0.9 MB, and one's own profile all of one's laps, 0.5 MB a page.
+1. **Rows, no longer sizes.** A club's laps (33,000) and the club itself (16,000) grow with the club; collections
+   (22,000) and search for one letter (22,000) with how much there is; rivals (15,000) with the tracks one has in common.
+2. **Who the reader is** (22,000 rows, 239 KB) comes with every page, about ten rows a person known. It grows
+   with whom one follows and has met, and is the one answer asked everywhere that is over 200 KB.
+3. **One's own profile** brings all of one's laps, 100 a page and 0.5 MB each. The lines they are drawn by are
+   nearly all of it, as in collections: a shorter line for a small picture would be the next thing to try.
+4. **A row of stories** still reads 14,000 rows to know which there are, whatever is sent.
 5. **Closing an account** goes through all laps once, for those kept out of a file: an index would lead other
    questions astray. Taking everything out turns a long list over from its start for each 200 rows.

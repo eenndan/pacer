@@ -6,12 +6,13 @@ import { limit } from '../../limit'
 import { tell } from '../../live'
 import { followed, unblocked, unmuted } from '../../see'
 import { list, sql, type Sql } from '../../sql'
+import { first, near, type Row as Seats } from '../../../../web/src/stories/near'
 import type { Table } from '../table'
 import { attached } from './attach'
 import { attachIn, idIn, keyIn, obj, oneOf, reaction, text } from './given'
 import { react, reactedTo } from './reacted'
 
-const RINGS = 40, SHOWN = 200, A_DAY = 30, SHELVES = 30, KEPT = 100
+const RINGS = 40, SHOWN = 200, A_DAY = 30, SHELVES = 30, KEPT = 100, SOME = 20
 interface Row { id: string; by_id: string; at: number; until: number; body: string; views: number }
 interface Body { attach?: Attach; words?: string; poll?: { ask: string; a: Attach; b: Attach } }
 /** In a highlight of whoever posted it. `s`: a row of stories. */
@@ -22,11 +23,11 @@ const there = (c: Ctx): Sql => sql`(s.hidden_at IS NULL OR s.by_id = ${c.who}) A
 const seen = (c: Ctx): Sql => sql`${there(c)} AND (s.until > ${c.now} OR s.by_id = ${c.who} OR ${held})`
 
 /** Those whose laps are gone are left out. */
-async function dressed(c: Ctx, rows: readonly Row[]): Promise<Story[]> {
+async function dressed(c: Ctx, rows: readonly Row[], bare = false): Promise<Story[]> {
   if (!rows.length) return []
   const bodies = rows.map((r) => JSON.parse(r.body) as Body), ids = rows.map((r) => r.id), refs = bodies.flatMap((b) => (b.poll ? [b.poll.a, b.poll.b] : [b.attach!]))
   const [people, shown, reacted, looked, votes] = await Promise.all([
-    peopleOf(c, rows.map((r) => r.by_id)), attached(c, refs), reactedTo(c, ids.map((id) => `story:${id}`)),
+    peopleOf(c, rows.map((r) => r.by_id)), attached(c, refs, bare), reactedTo(c, ids.map((id) => `story:${id}`)),
     c.me ? c.all<{ story_id: string; vote: 0 | 1 | null }>(sql`SELECT story_id, vote FROM story_seen WHERE user_id = ${c.who} AND story_id IN ${list(ids)}`) : [],
     bodies.some((b) => b.poll) ? c.all<{ story_id: string; vote: 0 | 1; n: number }>(sql`SELECT story_id, vote, COUNT(*) AS n FROM story_seen v WHERE vote IS NOT NULL AND story_id IN ${list(rows.flatMap((r, i) => (bodies[i]!.poll ? r.id : [])))} AND ${unblocked(c, sql`v.user_id`)} GROUP BY story_id, vote`) : [],
   ])
@@ -65,23 +66,41 @@ const saw = (c: Ctx, id: string, vote: 0 | 1 | null): Sql[] => [
   sql`INSERT INTO story_seen (story_id, user_id, at, vote) SELECT s.id, ${c.who}, ${c.now}, ${vote} FROM stories s WHERE s.id = ${id} AND ${seen(c)} AND (${vote !== null} OR s.by_id <> ${c.who}) ON CONFLICT (story_id, user_id) DO UPDATE SET vote = COALESCE(vote, excluded.vote)`,
 ]
 
+/** The stories that are on, the oldest first. Room is for so many drivers: of those they follow before others. */
+async function running(c: Ctx): Promise<Row[]> {
+  // Of those they follow by who they are; of the others the newest, a stretch at a time and only while there is room.
+  const on = sql`s.until > ${c.now} AND ${there(c)} AND ${unmuted(c, sql`s.by_id`)}`, who = c.me ? await c.all<{ by_id: string }>(sql`SELECT s.by_id FROM (SELECT ${c.who} AS id UNION ALL SELECT to_id FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id <> ${c.who}) p CROSS JOIN stories s ON s.by_id = p.id
+    WHERE ${on} GROUP BY s.by_id ORDER BY s.by_id = ${c.who} DESC, MAX(s.at) DESC LIMIT ${RINGS}`) : []
+  for (let last: { at: number; id: string } | undefined, had = new Set(who.map((w) => w.by_id)); who.length < RINGS;) {
+    const next = await c.all<{ id: string; by_id: string; at: number; y: number }>(sql`SELECT s.id, s.by_id, s.at, ${on} AS y FROM stories s INDEXED BY stories_new WHERE s.at > ${c.now - STORY_MS} ${last ? sql`AND s.at <= ${last.at} AND (s.at < ${last.at} OR s.id < ${last.id})` : sql``} ORDER BY s.at DESC, s.id DESC LIMIT ${SHOWN}`)
+    for (const s of next) if (s.y && who.length < RINGS && !had.has(s.by_id)) { had.add(s.by_id); who.push(s) }
+    if (next.length < SHOWN) break
+    last = next.at(-1)
+  }
+  return (await c.all<Row>(sql`SELECT * FROM stories s WHERE s.by_id IN ${list(who.map((w) => w.by_id))} AND s.until > ${c.now} AND ${there(c)} ORDER BY s.at DESC LIMIT ${SHOWN}`)).reverse()
+}
+/** By driver: the reader's own first, then those with something unseen, then the last posted. */
+function ringed(c: Ctx, all: readonly Story[]): StoryRing[] {
+  const by = new Map<string, Story[]>()
+  for (const s of all) by.set(s.author.id, [...(by.get(s.author.id) ?? []), s])
+  return [...by.values()].map((all): StoryRing => ({ author: all[0]!.author, stories: all, unseen: all.filter((s) => !s.seen).length }))
+    .sort((a, b) => +(b.author.id === c.who) - +(a.author.id === c.who) || +!!b.unseen - +!!a.unseen || b.stories.at(-1)!.at - a.stories.at(-1)!.at)
+}
+
 export const stories = {
   /** The reader's own first, then those with something unseen, then the last posted; in a ring the oldest is first. There is room for so many: of those they follow before others. */
-  rings: async (c): Promise<Ring[]> => (await stories.stories(c)).map(ringOf),
-  stories: async (c): Promise<StoryRing[]> => {
-    // Of those they follow by who they are; of the others the newest, a stretch at a time and only while there is room.
-    const on = sql`s.until > ${c.now} AND ${there(c)} AND ${unmuted(c, sql`s.by_id`)}`, who = c.me ? await c.all<{ by_id: string }>(sql`SELECT s.by_id FROM (SELECT ${c.who} AS id UNION ALL SELECT to_id FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id <> ${c.who}) p CROSS JOIN stories s ON s.by_id = p.id
-      WHERE ${on} GROUP BY s.by_id ORDER BY s.by_id = ${c.who} DESC, MAX(s.at) DESC LIMIT ${RINGS}`) : []
-    for (let last: { at: number; id: string } | undefined, had = new Set(who.map((w) => w.by_id)); who.length < RINGS;) {
-      const next = await c.all<{ id: string; by_id: string; at: number; y: number }>(sql`SELECT s.id, s.by_id, s.at, ${on} AS y FROM stories s INDEXED BY stories_new WHERE s.at > ${c.now - STORY_MS} ${last ? sql`AND s.at <= ${last.at} AND (s.at < ${last.at} OR s.id < ${last.id})` : sql``} ORDER BY s.at DESC, s.id DESC LIMIT ${SHOWN}`)
-      for (const s of next) if (s.y && who.length < RINGS && !had.has(s.by_id)) { had.add(s.by_id); who.push(s) }
-      if (next.length < SHOWN) break
-      last = next.at(-1)
-    }
-    const rows = await c.all<Row>(sql`SELECT * FROM stories s WHERE s.by_id IN ${list(who.map((w) => w.by_id))} AND s.until > ${c.now} AND ${there(c)} ORDER BY s.at DESC LIMIT ${SHOWN}`), by = new Map<string, Story[]>()
-    for (const s of await dressed(c, rows.reverse())) by.set(s.author.id, [...(by.get(s.author.id) ?? []), s])
-    return [...by.values()].map((all): StoryRing => ({ author: all[0]!.author, stories: all, unseen: all.filter((s) => !s.seen).length }))
-      .sort((a, b) => +(b.author.id === c.who) - +(a.author.id === c.who) || +!!b.unseen - +!!a.unseen || b.stories.at(-1)!.at - a.stories.at(-1)!.at)
+  rings: async (c): Promise<Ring[]> => ringed(c, await dressed(c, await running(c), true)).map(ringOf),
+  stories: async (c): Promise<StoryRing[]> => { const rows = await running(c); return ringed(c, await dressed(c, rows)) },
+  /** To be looked at from this driver's on (SRV-81): of all it is told that they are there, and those about the first to be seen are sent. The rest is asked for by `some` as it comes near. */
+  row: async (c, of: unknown): Promise<Seats> => {
+    if (typeof of !== 'string' || of.length > 200) throw no('That could not be read.')
+    const rows = await running(c), rings = ringed(c, await dressed(c, rows, true)), at = rings.findIndex((r) => r.author.handle === of), ids = new Set(at < 0 ? [] : near(rings, at, first(rings[at]!)))
+    return { rings: rings.map((r) => ({ ...r, stories: r.stories.map(({ id, at, until, seen, mine }) => ({ id, at, until, ...(seen ? { seen } : {}), ...(mine ? { mine } : {}) })) })), there: await dressed(c, rows.filter((r) => ids.has(r.id))) }
+  },
+  /** By their addresses, those the reader may still see. */
+  some: async (c, ids: unknown): Promise<Story[]> => {
+    if (!Array.isArray(ids) || ids.length > SOME || ids.some((x) => typeof x !== 'string' || x.length > 200)) throw no('That could not be read.')
+    return dressed(c, await c.all<Row>(sql`SELECT * FROM stories s WHERE s.id IN ${list(new Set(ids as string[]))} AND ${seen(c)}`))
   },
   story: async (c, id: unknown) => story(c, id),
   addStory: async (c, draft: unknown): Promise<Story> => {

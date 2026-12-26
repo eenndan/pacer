@@ -16,7 +16,7 @@ function joined<T, P extends Page<T>>(a: P, b: P, id: (x: T) => string): P {
   const there = new Set(a.items.map(id))
   return { ...a, items: [...a.items, ...b.items.filter((x) => !there.has(id(x)))], next: b.next }
 }
-export interface Pages<P> { /** While another list is on its way, the one before it. */ data: P | null; busy: boolean; error: string | null; retry: () => void; /** The next page did not come. */ stuck: string | null; more: () => void }
+export interface Pages<P> { /** While another list is on its way, the one before it. */ data: P | null; busy: boolean; error: string | null; code: string | null; retry: () => void; /** The next page did not come. */ stuck: string | null; more: () => void }
 /** `name`: which list, with whatever it is narrowed to. What else is in the first answer stays. */
 export function usePages<T, P extends Page<T>>(name: string, load: (cursor: string | null) => Promise<P>, id: (x: T) => string): Pages<P> {
   const back = useRef(cameBackDown()), shown = useRef<{ name: string; data: P } | null>(null), on = useRef(false), [stuck, say] = useState<string | null>(null)
@@ -43,7 +43,7 @@ export function usePages<T, P extends Page<T>>(name: string, load: (cursor: stri
     on.current = true
     standing(() => load(next)).then((q) => { say(null); p.set((old) => (old.next === next ? joined(old, q, id) : old)) }, (e) => say(lineOf(e))).finally(() => (on.current = false))
   }
-  return { data: p.data ?? (p.error ? null : shown.current?.data ?? null), busy: !p.data && !p.error, error: p.error, retry: p.retry, stuck, more }
+  return { data: p.data ?? (p.error ? null : shown.current?.data ?? null), busy: !p.data && !p.error, error: p.error, code: p.code, retry: p.retry, stuck, more }
 }
 /** Under the list. */
 export const Rest = (props: { of: Pages<Page<unknown>> }) => (props.of.stuck ? <Failed line={props.of.stuck} retry={props.of.more} /> : props.of.data?.next && !props.of.busy ? <More more={props.of.more} /> : null)

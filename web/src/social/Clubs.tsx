@@ -18,19 +18,21 @@ import { Icon } from '../kit/Icon'
 import { Chip, Empty, Skeleton } from '../kit/controls'
 import { TrackPic } from '../boards/TrackPic'
 import { Pick } from '../boards/Pick'
-import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, type ClubDraft, type ClubPage, type User, type VehicleClass } from './contracts'
+import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, type ClubDraft, type ClubTop, type User, type VehicleClass } from './contracts'
 import { standing } from './gone'
 import { requestKey } from './kept'
+import { clubPeople, clubsPage, clubTop } from './lists'
+import { Rest, usePages } from './pages'
 import { to } from './routes'
 import { shareALap } from './shareALap'
 import { Failed, Heading, LapList, failed, useAsync } from './ui'
 
-function Places({ club, me, track, cls }: { club: ClubPage; me: User | null; track: { id: string; name: string }; cls?: VehicleClass }) {
+function Places({ club, me, track, cls }: { club: ClubTop; me: User | null; track: { id: string; name: string }; cls?: VehicleClass }) {
   const rows = useBoard([club.id, club.member, track.id, cls].join(' '), track.id, { vehicleClass: cls, clubId: club.id })
   return rows.error ? <Failed line={rows.error} retry={rows.retry} /> : <div class="soc-club-board" aria-busy={!rows.data}>{rows.data?.items.length ? <PagedBoard of={rows} me={me} label={`${club.name}: ${track.name}, ${cls}`} /> : null}</div>
 }
 /** Per track and class; which, is the address (`?track=…&class=…`). */
-function Board(props: { club: ClubPage; me: User | null; q?: string }) {
+function Board(props: { club: ClubTop; me: User | null; q?: string }) {
   const { club, me } = props, asked = new URLSearchParams(props.q)
   const at = club.boards.find((b) => b.track.id === asked.get('track')) ?? club.boards.find((b) => b.track.id === club.homeTrack?.id) ?? club.boards[0]
   const cls = at?.classes.find((c) => c === asked.get('class')) ?? at?.classes.find((c) => c === me?.vehicleClass) ?? at?.classes[0]
@@ -45,21 +47,23 @@ function Board(props: { club: ClubPage; me: User | null; q?: string }) {
   )
 }
 
-const FIRST = 12
+/** `MOST`: of a very large club as many are named. */
+const FIRST = 12, MOST = 1000
 function OneClub(props: { id: string; q?: string }) {
   const d = useAsync(async () => {
-    const [club, challenges, me] = await Promise.all([api.club(props.id), api.challenges(props.id), api.me()])
+    const [club, challenges, me] = await Promise.all([clubTop(props.id), api.challenges(props.id), api.me()])
     return { club, challenges, me, home: club.homeTrack ? (await api.track(club.homeTrack.id)).track : null }
   }, [props.id])
-  const [error, say] = useState<string | null>(null), [sure, setSure] = useState(false), [all, showAll] = useState(false), [turn, setTurn] = useState(0), [editing, edit] = useState(false), [closing, close] = useState(false)
+  const [error, say] = useState<string | null>(null), [sure, setSure] = useState(false), [all, showAll] = useState<User[] | null>(null), [turn, setTurn] = useState(0), [editing, edit] = useState(false), [closing, close] = useState(false)
   const cover = useLive(() => coverOf(props.id), [props.id], CLUBS), art = useArt([d.data?.home?.id, cover.data]), sent = useLive(async () => (await hereOf(props.id)).friends, [props.id], CLUBS).data ?? []
   if (d.error) return <Failed line={d.error} retry={d.code === 'not-found' ? undefined : d.retry} />
   if (!d.data) return <div aria-busy="true" aria-label="Loading the club"><div class="soc-skel head" /><div class="soc-skel card" /></div>
   const { club, challenges, me, home } = d.data, at = [home, ...club.boards.map((b) => b.track)].find((t) => t && (!cover.data || t.id === cover.data)) ?? home, line = art?.get(at?.id ?? ''), ended = (c: Challenge) => stateAt(c, Date.now()) === 'finished', on = challenges.filter((c) => !ended(c)), over = challenges.filter(ended), last = club.member && club.members === 1 && !club.sample
   const again = async (more?: () => void) => {
-    const [now, theirs] = await standing(() => Promise.all([api.club(club.id), api.challenges(club.id)]))
+    const [now, theirs, everybody] = await standing(() => Promise.all([clubTop(club.id), api.challenges(club.id), all && clubPeople(club.id)]))
     const track = !now.homeTrack ? null : now.homeTrack.id === home?.id ? home : (await api.track(now.homeTrack.id)).track
     d.set((was) => ({ ...was, club: now, challenges: theirs, home: track }))
+    showAll(everybody)
     more?.()
   }
   const shut = () => {
@@ -109,8 +113,8 @@ function OneClub(props: { id: string; q?: string }) {
         <section aria-labelledby="cl-board"><h2 id="cl-board">Leaderboard</h2><Board club={club} me={me} q={props.q} /></section>
         <section aria-labelledby="cl-who">
           <div class="bd-top"><h2 id="cl-who">Drivers</h2>{club.member ? <button type="button" class="k-btn small" onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name="plus" size={18} />Add a friend</button> : null}</div>
-          <ul class="gr-people">{club.people.slice(0, all ? undefined : FIRST).map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">{[u.vehicleClass, club.sample && u.id !== me?.id && 'Sample'].filter(Boolean).join(' · ')}</span></span></a></li>)}{sent.map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">Friend, from lap files</span></span></a></li>)}</ul>
-          {club.people.length > FIRST && !all ? <button type="button" class="k-btn small" onClick={() => showAll(true)}>Show all {club.people.length}</button> : null}
+          <ul class="gr-people">{(all ?? club.people.slice(0, FIRST)).map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">{[u.vehicleClass, club.sample && u.id !== me?.id && 'Sample'].filter(Boolean).join(' · ')}</span></span></a></li>)}{sent.map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">Friend, from lap files</span></span></a></li>)}</ul>
+          {club.members > FIRST && !all ? <button type="button" class="k-btn small" onClick={() => void clubPeople(club.id).then(showAll, (e) => say(failed(e)))}>Show all {Math.min(club.members, MOST)}</button> : null}
         </section>
       </div>
       <section aria-labelledby="cl-ch">
@@ -173,11 +177,11 @@ export default function ClubView(props: { id: string; q?: string }) {
 }
 
 export function Clubs() {
-  const all = useAsync(() => api.clubs(), [])
+  const all = usePages('clubs', (cursor) => clubsPage('', cursor), (c: Club) => c.id)
   return (
     <div class="bd soc-group">
       <header class="k-top"><Heading title="Clubs" /><div class="bd-acts"><a class="k-btn" href={to.club('new')}><Icon name="plus" size={20} />New club</a></div></header>
-      {all.error ? <Failed line={all.error} retry={all.retry} /> : all.data ? all.data.length ? <ClubList list={[...all.data].sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || Number(b.member) - Number(a.member))} /> : <Empty icon="users" title="No club yet" line="Make one for the people you drive with." /> : <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>}
+      {all.error ? <Failed line={all.error} retry={all.retry} /> : all.data ? all.data.items.length ? <><ClubList list={all.data.items} /><Rest of={all} /></> : <Empty icon="users" title="No club yet" line="Make one for the people you drive with." /> : <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>}
     </div>
   )
 }

@@ -3,21 +3,23 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { lapTime, metres } from '../app/format'
-import { collections } from '../community/api/collections'
+import { shelf } from '../community/api/collections'
 import { lapsOf, reader } from '../community/reader'
 import { collection } from '../community/store'
-import type { Collection } from '../community/types'
+import type { ShelfPage } from '../community/types'
 import { useLive } from '../community/use'
 import { Avatar } from '../kit/Avatar'
 import { Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { outlineArt } from '../boards/lines'
 import { TrackPic } from '../boards/TrackPic'
-import { api } from './api'
-import { CollectionCard } from './CollectionList'
-import type { Club, LapPost, SearchResults, Track } from './contracts'
+import { found as named } from '../boards/few'
+import type { Found as Named } from '../boards/rows'
+import { Shelf } from './CollectionList'
+import type { Club, LapPost, Track } from './contracts'
 import { DriverCard, suggested } from './Explore'
 import { onGone, spared, standing } from './gone'
+import { clubsPage } from './lists'
 import { matches } from './maths'
 import { to } from './routes'
 import './search.css'
@@ -30,11 +32,11 @@ const recent = collection<Recent>('~recent')
 const KEEP = 8
 const went = (r: Omit<Recent, 'at'>): void => void recent.put({ ...r, at: Date.now() }).then(() => recent.list()).then((all) => recent.remove(...all.sort((a, b) => b.at - a.at).slice(KEEP).map((x) => x.id))).catch(() => {})
 
-type Found = SearchResults & { laps: LapPost[]; clubs: Club[]; sets: Collection[] }
+type Found = Named & { laps: LapPost[]; clubs: Club[]; sets: ShelfPage }
 async function find(text: string): Promise<Found> {
-  const [found, r, clubs, sets] = await Promise.all([api.search(text), import.meta.env.VITE_ONLINE && text.trim() ? reader({ text: text.trim().slice(0, 80) }) : reader(), api.clubs(), collections()]), hit = (...w: string[]) => Math.max(...w.map((x) => matches(x, text)))
+  const [found, r, clubs, sets] = await Promise.all([named(text), import.meta.env.VITE_ONLINE && text.trim() ? reader({ text: text.trim().slice(0, 80) }) : reader(), clubsPage(text, null), shelf(text, null)]), hit = (...w: string[]) => Math.max(...w.map((x) => matches(x, text)))
   const laps = r.posts.filter((p) => !r.muted(p.author.id) && hit(p.caption, p.track.name, p.author.name, p.vehicleClass, p.conditions) > 0).slice(0, 9), whole = await lapsOf(laps.map((p) => p.id), r)
-  return { ...found, laps: laps.flatMap((p) => whole.get(p.id) ?? []), clubs: clubs.filter((c) => hit(c.name) > 0), sets: sets.filter((c) => hit(c.title, c.about) > 0) }
+  return { ...found, laps: laps.flatMap((p) => whole.get(p.id) ?? []), clubs: clubs.items.slice(0, 5), total: found.total + clubs.total, sets }
 }
 
 const Row = (props: { href: string; pic: ComponentChildren; title: string; line: string; keep: Omit<Recent, 'at' | 'id' | 'title' | 'line'> }) => (
@@ -74,7 +76,7 @@ export default function Search(props: { q: string }) {
   useLayoutEffect(() => onGone((gone) => { set((was) => was && spared(was, gone)!); again((n) => n + 1) }), [])
   useEffect(() => field.current?.focus(), [])
   const type = (v: string) => { setText(v); location.replace(to.search(v.trim())) }
-  const n = found ? found.drivers.length + found.tracks.length + found.laps.length + found.clubs.length + found.sets.length : 0
+  const n = found ? found.total + found.laps.length + found.sets.total : 0
   return (
     <div class="sch">
       <Heading title="Search" class="soc-sr" />
@@ -82,15 +84,15 @@ export default function Search(props: { q: string }) {
         {text ? <button type="button" class="k-icon-btn" aria-label="Clear" onClick={() => { type(''); field.current?.focus() }}><Icon name="x" size={18} /></button> : null}</div>
       {error ? <Failed line={error} retry={() => again((x) => x + 1)} /> : !asked ? <Before /> : !found ? <Skeleton h={200} /> : (
         <>
-          <div class={`sch-found ${!(found.laps.length + found.sets.length) ? '' : found.drivers.length + found.tracks.length + found.clubs.length > 3 ? 'two' : 'few'}`}>
+          <div class={`sch-found ${!(found.laps.length + found.sets.items.length) ? '' : found.drivers.length + found.tracks.length + found.clubs.length > 3 ? 'two' : 'few'}`}>
           <div class="sch-names">
-          {found.drivers.length ? <section aria-labelledby="sch-d"><h2 id="sch-d">Drivers</h2>{found.drivers.slice(0, 6).map(({ user, stats, isMe }) => <Row key={user.id} href={to.user(user.handle)} title={user.name} line={`@${user.handle} · ${plural(stats.laps, 'lap')}${isMe ? ' · you' : ''}`} keep={{ seed: user.avatarSeed }} pic={<Avatar user={user} size={44} />} />)}</section> : null}
-          {found.tracks.length ? <section aria-labelledby="sch-t"><h2 id="sch-t">Tracks</h2>{found.tracks.slice(0, 6).map(({ track, record, laps }) => <Row key={track.id} href={to.track(track.id)} title={track.name} line={`${metres(track.lengthM)} · ${plural(laps, 'lap')}${record ? ` · record ${lapTime(record.lapTimeS)}` : ''}`} keep={{}} pic={<Line of={track} />} />)}</section> : null}
-          {found.clubs.length ? <section aria-labelledby="sch-c"><h2 id="sch-c">Clubs</h2>{found.clubs.slice(0, 5).map((c) => <Row key={c.id} href={to.club(c.id)} title={c.name} line={plural(c.members, 'member')} keep={{}} pic={<span class="sch-pic icon"><Icon name="users" /></span>} />)}</section> : null}
+          {found.drivers.length ? <section aria-labelledby="sch-d"><h2 id="sch-d">Drivers</h2>{found.drivers.map(({ user, stats, isMe }) => <Row key={user.id} href={to.user(user.handle)} title={user.name} line={`@${user.handle} · ${plural(stats.laps, 'lap')}${isMe ? ' · you' : ''}`} keep={{ seed: user.avatarSeed }} pic={<Avatar user={user} size={44} />} />)}</section> : null}
+          {found.tracks.length ? <section aria-labelledby="sch-t"><h2 id="sch-t">Tracks</h2>{found.tracks.map(({ track, record, laps }) => <Row key={track.id} href={to.track(track.id)} title={track.name} line={`${metres(track.lengthM)} · ${plural(laps, 'lap')}${record ? ` · record ${lapTime(record.lapTimeS)}` : ''}`} keep={{}} pic={<Line of={track} />} />)}</section> : null}
+          {found.clubs.length ? <section aria-labelledby="sch-c"><h2 id="sch-c">Clubs</h2>{found.clubs.map((c) => <Row key={c.id} href={to.club(c.id)} title={c.name} line={plural(c.members, 'member')} keep={{}} pic={<span class="sch-pic icon"><Icon name="users" /></span>} />)}</section> : null}
           </div>
           <div class="sch-pics">
           {found.laps.length ? <section aria-labelledby="sch-l"><h2 id="sch-l">Laps</h2><Grid label="Laps">{found.laps.map((p) => <Tile key={p.id} post={p} by />)}</Grid></section> : null}
-          {found.sets.length ? <section aria-labelledby="sch-s"><h2 id="sch-s">Collections</h2><div class="col-shelf">{found.sets.map((c) => <CollectionCard key={c.id} of={c} by />)}</div></section> : null}
+          <Shelf key={asked} id="sch-s" q={asked} first={found.sets} />
           </div>
           </div>
           {n ? <p class="soc-sr" role="status">{plural(n, 'result')}</p> : <div role="status"><Empty icon="magnifying-glass" title={`Nothing found for “${asked}”`} /></div>}
