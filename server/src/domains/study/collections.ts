@@ -1,7 +1,8 @@
 // Collections (web/src/community/api/collections.ts): seen as they say, and of the laps in them those the reader may see.
-import { COLLECTION_MAX, type Collection } from '../../../../web/src/community/types'
+import { COLLECTION_MAX, type Collection, type ShelfPage } from '../../../../web/src/community/types'
 import { VISIBILITIES, type Visibility } from '../../../../web/src/social/contracts'
-import { Ctx, lost, mayNot, need, no } from '../../ctx'
+import { matches } from '../../../../web/src/social/maths'
+import { Ctx, cursorIn, cursorOf, lost, mayNot, need, no } from '../../ctx'
 import { lapsBy, peopleOf, personAt } from '../../dress'
 import { limit } from '../../limit'
 import { tell } from '../../live'
@@ -13,17 +14,18 @@ import { idIn, keyed, only, text } from './typed'
 interface Row { id: string; owner_id: string; title: string; about: string; visibility: Visibility; at: number }
 const OWNER = new Sql('s.owner_id', [])
 /** The most of one person, how many of everybody's are listed, and how many laps a list of collections holds: past that each shows its first ones. */
-const OWN_MAX = 100, LISTED = 24, IN_ALL = 600
+const OWN_MAX = 100, LISTED = 24, IN_ALL = 600, SHELF = 8
 const rows = (c: Ctx, where: Sql, n: number): Promise<Row[]> => c.all<Row>(sql`SELECT s.* FROM collections s WHERE ${and(where, open(c, OWNER, new Sql('s.visibility', [])), stays(OWNER))} ORDER BY s.at DESC, s.id DESC LIMIT ${n}`)
-async function dress(c: Ctx, all: readonly Row[]): Promise<Collection[]> {
+/** `few`: so many laps of each, and how many there are. */
+async function dress(c: Ctx, all: readonly Row[], few?: number): Promise<Collection[]> {
   if (!all.length) return []
-  const each = all.length === 1 ? COLLECTION_MAX : Math.min(COLLECTION_MAX, Math.max(4, Math.floor(IN_ALL / all.length)))
+  const each = few ?? (all.length === 1 ? COLLECTION_MAX : Math.min(COLLECTION_MAX, Math.max(4, Math.floor(IN_ALL / all.length))))
   // Those the reader may not see do not take another's place.
-  const items = await c.all<{ of: string; lap_id: string; note: string | null }>(sql`SELECT * FROM (SELECT i.collection_id AS of, i.lap_id, i.note, i.at, ROW_NUMBER() OVER (PARTITION BY i.collection_id ORDER BY i.at, i.lap_id) AS k FROM collection_items i JOIN laps l ON l.id = i.lap_id WHERE i.collection_id IN ${list(all.map((s) => s.id))} AND ${seesLap(c)}) WHERE k <= ${each} ORDER BY k`)
+  const items = await c.all<{ of: string; lap_id: string; note: string | null; n: number }>(sql`SELECT * FROM (SELECT i.collection_id AS of, i.lap_id, i.note, i.at, ${few ? sql`COUNT(*) OVER (PARTITION BY i.collection_id)` : sql`0`} AS n, ROW_NUMBER() OVER (PARTITION BY i.collection_id ORDER BY i.at, i.lap_id) AS k FROM collection_items i JOIN laps l ON l.id = i.lap_id WHERE i.collection_id IN ${list(all.map((s) => s.id))} AND ${seesLap(c)}) WHERE k <= ${each} ORDER BY k`)
   const [laps, people] = await Promise.all([lapsBy(c, items.map((i) => i.lap_id)), peopleOf(c, all.map((s) => s.owner_id))])
   return all.flatMap((s): Collection[] => {
     const owner = people.get(s.owner_id)
-    return owner ? [{ id: s.id, owner, title: s.title, about: s.about, visibility: s.visibility, items: items.flatMap((i) => { const post = i.of === s.id && laps.get(i.lap_id); return post ? [{ post, ...(i.note ? { note: i.note } : {}) }] : [] }), ...(s.owner_id === c.who ? { mine: true } : {}) }] : []
+    return owner ? [{ id: s.id, owner, title: s.title, about: s.about, visibility: s.visibility, items: items.flatMap((i) => { const post = i.of === s.id && laps.get(i.lap_id); return post ? [{ post, ...(i.note ? { note: i.note } : {}) }] : [] }), ...(few ? { of: items.find((i) => i.of === s.id)?.n ?? 0 } : {}), ...(s.owner_id === c.who ? { mine: true } : {}) }] : []
   })
 }
 /** Those of these the reader may see, by id: for whatever they are attached to. */
@@ -40,6 +42,13 @@ export const collections = {
     const by = handle ? await personAt(c, idIn(handle)) : null
     if (handle && !by) return []
     return dress(c, by ? await rows(c, sql`s.owner_id = ${by.id}`, OWN_MAX) : await rows(c, unmuted(c, OWNER), LISTED))
+  },
+  /** Everybody's a page at a time, as their cards show them. */
+  shelf: async (c, q: unknown, cursor: unknown): Promise<ShelfPage> => {
+    if (typeof q !== 'string' || q.length > 200) throw no('Look for something shorter.')
+    const at = Number(cursorIn(cursor as string, 1)?.[0] ?? 0), all = (await rows(c, unmuted(c, OWNER), LISTED)).filter((s) => matches(s.title, q) > 0 || matches(s.about, q) > 0), end = at + SHELF
+    if (!Number.isInteger(at) || at < 0) throw no('That could not be read.')
+    return { items: await dress(c, all.slice(at, end), 4), next: end < all.length ? cursorOf(end) : null, total: all.length }
   },
   collectionOf: one,
   putCollection: async (c, v: unknown): Promise<Collection> => {

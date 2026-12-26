@@ -162,7 +162,7 @@ export const WORDS = [
   ['social/Explore.tsx', '!laps.length ? <Empty icon="flag-checkered" title="No laps like that yet"', '!laps.length ? sort === \'new\' ? <Empty icon="flag-checkered" title="No laps here yet" line="Yours can be the first." action={{ label: \'Post a lap\', onClick: shareALap }} /> : <Empty icon="flag-checkered" title="No laps like that yet"'],
   ['social/Explore.tsx', '<Empty icon="users" title="You follow everyone here" action={{ label: \'See their laps\', href: \'#/following\' }} />', '<Empty icon="users" title="Nobody new here yet" line="Bring the people you drive with."><Invite main /></Empty>'],
   ['social/Explore.tsx', '/></section>\n        <section aria-labelledby="ex-chal">', '/>{clubs.length ? null : <p class="k-meta">None yet. <a class="on-first" href={to.club(\'new\')}>Make the first</a></p>}</section>\n        <section aria-labelledby="ex-chal">'],
-  ['social/Explore.tsx', '<ChallengeList list={some(challenges)} />', '<ChallengeList list={some(challenges)} />{challenges.length ? null : <p class="k-meta">None yet. <a class="on-first" href={to.challenge(\'new\')}>Make the first</a></p>}'],
+  ['social/Explore.tsx', '<ChallengeList list={challenges} />', '<ChallengeList list={challenges} />{challenges.length ? null : <p class="k-meta">None yet. <a class="on-first" href={to.challenge(\'new\')}>Make the first</a></p>}'],
   ['social/Search.tsx', "import { onGone, ", "import { Invite } from '../../online/first'\nimport { onGone, "],
   ['social/Search.tsx', '</ul></section> : null\n}', '</ul></section> : <div class="on-nobody"><p class="k-meta">Your friends aren\'t here yet?</p><Invite /></div>\n}'],
   ['social/Activity.tsx', "import { Failed", "import { Invite } from '../../online/first'\nimport { Failed"],

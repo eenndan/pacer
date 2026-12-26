@@ -1,7 +1,7 @@
 // As much of a long answer as a page shows (SRV-81) against the whole it is of: head to head by pages, what is found, the drivers alone, rivals as a table, who drives there most. For somebody
 // signed out, for whom a lap is not (private, for followers, of whom one blocked), and for whom it is.
 import { as, done, ok, sampleLap } from '../client.mjs'
-const run = Date.now().toString(36).slice(-6), name = (x) => `light_${x}${run}`, [a, b, fan, shut] = await Promise.all(['a', 'b', 'fan', 'shut'].map((x) => as(name(x)))), nobody = await as()
+const run = Date.now().toString(36).slice(-6), name = (x) => `light_${x}${run}`, [a, b, fan, shut] = await Promise.all(['a', 'b', 'fan', 'shut'].map(async (x) => { const p = await as(name(x)); return Object.assign(p, { id: (await p.ask('social/me')).id }) })), nobody = await as()
 const flat = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1))) : x))
 /** The part and the whole, asked together. Other parts write meanwhile: what is really another stays so. */
 async function same(what, two) {
@@ -83,13 +83,58 @@ ok('nor to anybody by its address', flat([await fan.ask('community/stories/some'
 for (const args of [['x'], [Array(21).fill('a')], [[1]], [null]]) ok(`refused: some ${JSON.stringify(args).slice(0, 30)}`, await fan.fails('invalid', 'community/stories/some', ...args))
 ok('refused: no name', await fan.fails('invalid', 'community/stories/row', 7))
 
+// ---- clubs and challenges: the pages against the lists they are of
+const DAY = 864e5, club = await a.ask('social/makeClub', { name: `Light ${run}` }), cup = (o) => a.ask('social/makeChallenge', { title: `Light ${run}`, trackId: one.track.id, vehicleClass: 'Senior', endsAt: Date.now() + 2 * DAY, ...o })
+for (const p of [b, fan, shut]) await p.ask('social/joinClub', club.id)
+const [open, ours, later] = [await cup(), await cup({ clubId: club.id }), await cup({ startsAt: Date.now() + DAY, endsAt: Date.now() + 3 * DAY })]
+for (const [p, key, times, more] of [[b, 'c1', 1.3], [shut, 'c2', 1.05], [fan, 'c3', 1.02, { visibility: 'private' }]]) await share(p, key, { id: one.track.id }, times, { vehicleClass: 'Senior', ...more })
+const STATES = ['running', 'upcoming', 'finished'], seen = (l) => [...l.filter((c) => c.drivers), ...l.filter((c) => !c.drivers)], find = (l, c) => l.find((x) => x.leader && x.state === 'finished' && x.track.id === c.track.id && x.vehicleClass === c.vehicleClass && x.conditions === c.conditions) ?? null
+async function groups(who, p) {
+  await same(`${who}: the clubs, page by page, and how many`, async () => { const [is, all] = await Promise.all([walk(p, 'more/clubs/page', ''), p.ask('social/clubs')]); return [[is.items, is.total], [all, all.length]] })
+  await same(`${who}: those by a name; one's own`, async () => { const [is, mine, all] = await Promise.all([walk(p, 'more/clubs/page', run), p.ask('more/clubs/mine'), p.ask('social/clubs')]); return [[is.items, is.total, mine], [all.filter((c) => c.name.includes(run)), all.filter((c) => c.name.includes(run)).length, all.filter((c) => c.member)]] })
+  await same(`${who}: a club's page, its people, their ids`, async () => {
+    const [top, people, ids, { people: all, boards, ...rest }] = await Promise.all([...['top', 'people', 'ids'].map((m) => p.ask(`more/clubs/${m}`, club.id)), p.ask('social/club', club.id)])
+    return [[top, people, ids], [{ ...rest, people: all.slice(0, 12), boards: boards.map(({ track: { id, name }, classes }) => ({ track: { id, name }, classes })) }, all, { club: rest, ids: all.map((u) => u.id) }]]
+  })
+  for (const s of STATES) await same(`${who}: the challenges, ${s}`, async () => { const [is, all] = await Promise.all([walk(p, 'more/challenges/page', s), p.ask('social/challenges')]); return [[is.state, is.items], [s, seen(all.filter((c) => c.state === s))]] })
+  await same(`${who}: of the first state there is, and a few of each`, async () => {
+    const [is, few, all] = await Promise.all([p.ask('more/challenges/page', null, null), p.ask('more/challenges/few'), p.ask('social/challenges')]), s = STATES.find((x) => all.some((c) => c.state === x))
+    return [[is.state, is.items, few], [s, seen(all.filter((c) => c.state === s)).slice(0, 24), [2, 1, 1].flatMap((n, i) => all.filter((c) => c.state === STATES[i]).slice(0, n))]]
+  })
+  const all = await p.ask('social/challenges'), some = [...all.filter((c) => c.id === open.id), ...(await p.ask('social/challenges', club.id)).filter((c) => c.id === ours.id), ...STATES.flatMap((s) => all.filter((c) => c.state === s && !c.club).slice(0, 4))]
+  await same(`${who}: the last one like it`, async () => { const [is, list, theirs] = await Promise.all([Promise.all(some.map((c) => p.ask('more/challenges/like', c.id))), p.ask('social/challenges'), p.ask('social/challenges', club.id)]); return [is, some.map((c) => find(c.id === ours.id ? theirs : list, c))] })
+}
+const set = await a.ask('community/collections/putCollection', { title: `Light ${run}`, visibility: 'public' })
+for (const k of ['a00', 'a01', 'a10', 'a11', 'a12', 'a13', 'a14']) await a.ask('community/collections/collect', set.id, laps[k].id)
+const shelf = (who, p) => same(`${who}: collections, as their cards are`, async () => { const [is, all] = await Promise.all([walk(p, 'community/collections/shelf', ''), p.ask('community/collections/collections')]); return [[is.items.map((s) => ({ ...s, of: Math.min(25, s.of) })), is.total], [all.map((s) => ({ ...s, items: s.items.slice(0, 4), of: s.items.length })), all.length]] })
+for (const [who, p, n] of [['signed out', nobody, 5], ['a follower', fan, 6], ['its maker', a, 7]]) {
+  await shelf(who, p)
+  const is = (await p.ask('community/collections/shelf', run, null)).items.find((s) => s.id === set.id)
+  ok(`${who}: counted as far as they may see`, is.of === n && is.items.length === 4 && JSON.stringify(is).includes(laps.a00.id) === (p === a))
+}
+await groups('signed out', nobody)
+await groups('its maker', a)
+await groups('one in it', fan)
+{
+  const is = (await walk(fan, 'more/challenges/page', 'running')).items.find((c) => c.id === open.id), own = (await walk(nobody, 'more/clubs/page', run)).items
+  ok('a private lap leads nothing and is not counted', is.leader.author.handle === name('shut') && is.drivers === 2 && own.length === 1 && own[0].members === 4)
+  ok('one to come is under that alone', !(await walk(fan, 'more/challenges/page', 'running')).items.some((c) => c.id === later.id) && (await walk(fan, 'more/challenges/page', 'upcoming')).items.some((c) => c.id === later.id))
+}
+for (const [m, ...args] of [['clubs/page', 7, null],  ['clubs/page', 'x'.repeat(201), null], ['clubs/page', '', 'xx'], ['clubs/page', '', btoa('[-1]')], ['challenges/page', 'soon', null], ['challenges/page', 'toString', null], ['challenges/page', null, btoa('["a"]')]]) ok(`refused: ${m} ${JSON.stringify(args).slice(0, 30)}`, await fan.fails('invalid', `more/${m}`, ...args))
+for (const args of [[7, null], ['x'.repeat(201), null], ['', 'xx'], ['', btoa('[-1]')]]) ok(`refused: shelf ${JSON.stringify(args).slice(0, 30)}`, await fan.fails('invalid', 'community/collections/shelf', ...args))
+for (const m of ['clubs/top', 'clubs/people', 'clubs/ids', 'challenges/like']) ok(`none of that name: ${m}`, await fan.fails('not-found', `more/${m}`, 'nowhere') && await fan.fails('not-found', `more/${m}`, { a: 1 }))
+
 // ---- whom one blocked, and who blocked: in no page, no count, no search
 await a.ask('social/block', name('shut'), true)
 await share(shut, 'z', { id: one.track.id }, 1)
 for (const [who, p, them] of [['who was blocked', shut, 'a'], ['who blocked', a, 'shut']]) {
   await finds(who, p)
   await most(who, p)
-  const got = JSON.stringify([await p.ask('more/boards/found', run), await p.ask('more/boards/people', run), await p.ask('more/boards/drivers', run), await p.ask('more/boards/regulars', one.track.id)])
+  await shelf(who, p)
+  const got = JSON.stringify([await p.ask('more/boards/found', run), await p.ask('more/boards/people', run), await p.ask('more/boards/drivers', run), await p.ask('more/boards/regulars', one.track.id), await p.ask('community/collections/shelf', run, null)])
+  await groups(who, p)
+  const id = p === a ? shut.id : a.id, cards = JSON.stringify([await p.ask('more/clubs/top', club.id), await p.ask('more/clubs/people', club.id), await p.ask('more/clubs/ids', club.id), await walk(p, 'more/challenges/page', 'running'), await p.ask('more/challenges/few')])
+  ok(`${who} meets the other in no club and no challenge, nor in how many there are`, !cards.includes(name(them)) && !(await p.ask('more/clubs/ids', club.id)).ids.includes(id) && (await p.ask('more/clubs/top', club.id)).members === 3 && (await walk(p, 'more/challenges/page', 'running')).items.find((c) => c.id === open.id)?.drivers === (p === a ? 1 : undefined))
   ok(`${who} finds the other nowhere`, !got.includes(name(them)) && got.includes(name('b')))
 }
 for (const p of [shut]) ok('nor their stories', !JSON.stringify([await p.ask('community/stories/row', name('a')), await p.ask('community/stories/row', name('b')), await p.ask('community/stories/some', [cut.id])]).includes(name('a')))
