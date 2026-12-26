@@ -7,7 +7,11 @@ import { checkLap } from '../social/lapCheck'
 import type { LapPost, LapTrace } from '../social/contracts'
 import { honoursOf } from '../social/maths'
 import { toldOf } from '../social/win'
-import { asked, isLevel, lapLevel, ownLevel, placeFor, placeLevel } from './level'
+import { type Timed, asked, isLevel, lapLevel, ownLevel, placeFor as placeFor_, placeLevel as placeLevel_ } from './level'
+
+/** Two whose lines say nothing. */
+type At = Timed & { lapTimeS: number }
+const placeLevel = (a: At, b: At): number => placeLevel_(a, b, 0), placeFor = (a: At, b: At): { levelS?: number } => placeFor_(a, b, 0)
 
 let held = 0
 const bad: string[] = [], ok = (what: string, is: boolean): void => { if (is) held++; else { bad.push(what); console.error(`FAIL ${what}`) } }

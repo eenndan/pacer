@@ -101,7 +101,8 @@ async function taleOfRecording(s: Session, r: Reader): Promise<Tale> {
   let near: Near | undefined
   if (import.meta.env.VITE_ONLINE && at) r = await reader({ track: at.id, ...(me.vehicleClass ? { vehicleClass: me.vehicleClass } : {}) })
   const quicker = at && !demo ? r.posts.filter((p) => p.track.id === at.id && ranked(p) && p.author.id !== r.id && !r.muted(p.author.id) && (!me.vehicleClass || p.vehicleClass === me.vehicleClass) && ms(p.lapTimeS) < ms(best.timeS)).sort((a, b) => b.lapTimeS - a.lapTimeS)[0] : undefined
-  if (at && quicker) near = { user: quicker.author, timeS: quicker.lapTimeS, byS: (ms(best.timeS) - ms(quicker.lapTimeS)) / 1000, level: isLevel((ms(best.timeS) - ms(quicker.lapTimeS)) / 1000, lapLevel({ trace: tele }, quicker)), vehicleClass: quicker.vehicleClass, post: (await lapsOf([quicker.id], r)).get(quicker.id) ?? quicker, face: await api.telemetry(quicker.id).then((t) => faceOf(tele, t, at.outline)).catch(() => null) }
+  const whole = quicker && ((await lapsOf([quicker.id], r)).get(quicker.id) ?? quicker)
+  if (at && quicker && whole) near = { user: quicker.author, timeS: quicker.lapTimeS, byS: (ms(best.timeS) - ms(quicker.lapTimeS)) / 1000, level: isLevel((ms(best.timeS) - ms(quicker.lapTimeS)) / 1000, lapLevel({ trace: tele }, whole)), vehicleClass: quicker.vehicleClass, post: whole, face: await api.telemetry(quicker.id).then((t) => faceOf(tele, t, at.outline)).catch(() => null) }
   const next = nextOf(near)
   return finish({ session: 'open' }, { title: at?.name ?? s.track.name ?? 'My track', sub: demo ? 'Synthetic demo' : `${valid.length} laps`, who: me, mine: true, sample: false, open: store.get().session === s, best: { timeS: ms(best.timeS) / 1000, line: tele, n: best.n },
     ...(laps.length > 1 ? { session: { bestN: best.n, laps } } : {}), ...(gain ? { gain } : {}), ...(near ? { near } : {}), ...(next ? { next } : {}) }, valid.length, 1)

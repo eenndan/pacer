@@ -2,6 +2,7 @@
 // it: a lap resampled to its shareable trace, its thirds, the Δ between two traces, a leaderboard.
 
 import { type Between, NONE } from '../boards/lined'
+import { linesOf, showLine } from '../compare/apart'
 import { keptOf, placeFor } from '../compare/level'
 import { VEHICLE_CLASSES, type FeedQuery, type Honour, type LapPost, type LapRef, type LapTrace, type LeaderboardEntry, type RecordStep, type TrackRecords, type VehicleClass } from './contracts'
 
@@ -168,12 +169,18 @@ export const finest = <P extends Pick<LapPost, 'toRecordS' | 'lapTimeS' | 'creat
 /** 1st, 2nd, 11th. */
 export const nth = (n: number): string => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 /** A lap where only its facts are wanted. */
-export const refOf = (p: LapPost): LapRef => ({ id: p.id, author: p.author, lapTimeS: p.lapTimeS, createdAt: p.createdAt, ...keptOf(p) })
+export const refOf = (p: LapPost): LapRef => { showLine(p.id, p.trace); return { id: p.id, author: p.author, lapTimeS: p.lapTimeS, createdAt: p.createdAt, ...keptOf(p) } }
 const quicker = (than: number, s: number) => round(than - s, 1000)
+
+/** What an Honour's two laps are level under, once it is read: it asks their lines, some 2 ms a pair, and of a store of laps a page shows a few. */
+function levelled(h: Honour, p: LapPost, was: LapPost): Honour {
+  let s: number | undefined | null = null
+  return Object.defineProperty(h, 'levelS', { enumerable: true, configurable: true, get: () => (s === null ? (s = placeFor(p, was, linesOf(p, was)).levelS) : s) })
+}
 
 /** Every public lap's Honour, and every record's history, in one pass over the laps as they were shared. */
 export function honoursOf(posts: readonly LapPost[], by: Between = NONE): { honours: Map<string, Honour>; book: Map<string, RecordStep[]> } {
-  const honours = new Map<string, Honour>(), book = new Map<string, RecordStep[]>(), own = new Map<string, LapPost>()
+  const honours = new Map<string, Honour>(), book = new Map<string, RecordStep[]>(), own = new Map<string, LapPost>(), holds = new Map<string, LapPost>()
   for (const p of ranks(posts).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))) {
     const key = `${p.track.id}|${p.vehicleClass}`, mine = `${key}|${p.author.id}`
     const steps = book.get(key) ?? [], stood = steps[0], best = own.get(mine)
@@ -187,8 +194,10 @@ export function honoursOf(posts: readonly LapPost[], by: Between = NONE): { hono
       }
       const lap = refOf(p), level = stood ? placeFor(lap, stood.lap, by(lap, stood.lap)) : {}
       book.set(key, [{ lap, byS, until: null, ...level }, ...steps])
-      honours.set(p.id, { kind: 'record', byS, stands: true, ...level })
-    } else if (best && pb) honours.set(p.id, { kind: 'best', byS: quicker(best.lapTimeS, p.lapTimeS), stands: true, ...placeFor(p, best) })
+      const last = holds.get(key), h: Honour = { kind: 'record', byS, stands: true }
+      honours.set(p.id, last ? levelled(h, p, last) : h)
+      holds.set(key, p)
+    } else if (best && pb) honours.set(p.id, levelled({ kind: 'best', byS: quicker(best.lapTimeS, p.lapTimeS), stands: true }, p, best))
     const was = best && pb ? honours.get(best.id) : undefined
     if (was?.kind === 'best') was.stands = false
   }

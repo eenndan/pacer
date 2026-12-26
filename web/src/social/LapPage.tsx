@@ -16,6 +16,7 @@ import { Icon } from '../kit/Icon'
 import { Sheet, SheetRow } from '../kit/Sheet'
 import { ago } from '../kit/time'
 import { toast } from '../kit/toast'
+import { savedSays } from './savedSays'
 import type { Drawing } from '../compare/drawing'
 import { useThread } from '../place/use'
 import { drawingsOf } from '../place/player'
@@ -69,7 +70,7 @@ function useMarks(post: LapPost | undefined) {
   const save = () => {
     const was = !!post!.savedByMe
     put({ savedByMe: !was })
-    api.save(post!.id, !was).then((r) => { put(r); if (!was) toast('Saved', { action: { label: 'See all', run: () => (location.hash = '#/me?saved') } }) }, (e) => { put({ savedByMe: was }); toast(failed(e), { bad: true }) })
+    api.save(post!.id, !was).then((r) => { put(r); savedSays(post!.id, !was) }, (e) => { put({ savedByMe: was }); toast(failed(e), { bad: true }) })
   }
   return { like, save }
 }
