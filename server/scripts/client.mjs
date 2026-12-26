@@ -59,6 +59,12 @@ export async function cron() {
   const ended = async () => (await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: `SELECT 1 FROM upkeep WHERE k = 'cron' AND at >= ${from}` }) })).json()).result[0].results.rows.length > 0
   for (let i = 0; i < 300 && !(await ended()); i++) await new Promise((r) => setTimeout(r, 200))
 }
+/** These accounts are a month old: those of the first days may do less (src/limit.ts). Straight into this machine's own store. */
+export async function monthOld(...who) {
+  const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, ids = await Promise.all(who.map(async (w) => (await w.ask('social/me')).id))
+  const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: `UPDATE users SET created_at = ${Date.now() - 30 * 864e5} WHERE id IN (${ids.map((x) => `'${x}'`).join()})` }) })).json()
+  if (!a.success) throw new Error(a.errors[0].message)
+}
 let bad = 0
 export const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 export const done = () => process.exit(bad ? 1 : 0)
