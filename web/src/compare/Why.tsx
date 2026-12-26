@@ -5,7 +5,7 @@ import { useMemo, useState } from 'preact/hooks'
 import { U } from '../app/format'
 import { Icon } from '../kit/Icon'
 import { nameIn } from './names'
-import { differsAt, lossesOf, signed, slower } from './say'
+import { differsAt, lossesOf, nearer, signed, slower } from './say'
 import { atFraction } from '../social/maths'
 import { heldCorner } from './walk'
 import { type Studio, useCursor, useStudio } from './store'
@@ -33,7 +33,7 @@ export default function Why(props: { st: Studio; lap: number; open: () => void }
   if (c) {
     const own = c.laps[focus]!, ref = c.laps[0]!
     for (const [name, key] of [['Slowest', 'min'], ['Exit', 'exit']] as const) cells.push(speed(name, own[key], ref[key], speedLevel(answer, focus)))
-    const by = differsAt(answer, c, focus).brakeM, m = Math.round(Math.abs(by) * U.m), known = own.brakeM !== null && ref.brakeM !== null
+    const by = differsAt(answer, c, focus).brakeM, m = nearer(own.brakeM, ref.brakeM), known = own.brakeM !== null && ref.brakeM !== null
     cells.push({ name: known && by ? (by > 0 ? 'Brakes early' : 'Brakes late') : 'Brakes', text: !known ? '–' : by ? `${m}` : 'Level', unit: known && by ? U.dist : undefined, is: 'level', said: !known ? 'no brake point on both laps' : by ? `brakes ${m} ${U.dist} ${by > 0 ? 'earlier' : 'later'}` : 'brakes at about the same place' })
   } else if (!none) {
     // No corner's: how fast both are where it begins, at the most and where it ends.

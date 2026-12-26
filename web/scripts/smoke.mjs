@@ -474,7 +474,7 @@ const WALKS = {
     await line.getByRole('button', { name: 'Whole lap' }).click()
     await line.waitFor({ state: 'detached' })
     await plays(page, 2)
-    step('a touch lets go')
+    step('a pause keeps the corner')   // SRV-69: it let go of it, and the films ran on through the lap
     const other = await ctx.newPage()
     await other.goto(`${url}#/compare/s156/s1`)
     await other.locator('.cs-most').waitFor()
@@ -482,8 +482,17 @@ const WALKS = {
     await new Promise((ok) => setTimeout(ok, 9000))   // twice round, and nobody has touched it
     expect(await other.locator('.cs-most').count() === 1 && (await films(other)).every((f) => f.on && f.t < 13), `it lets go by itself: ${JSON.stringify(await films(other))}`)
     await other.getByRole('button', { name: 'Pause', exact: true }).click()
-    await other.locator('.cs-most').waitFor({ state: 'detached' })
     await until(other, () => [...document.querySelectorAll('.cmp-stage video')].every((v) => v.paused), 'it plays on')
+    const nav = other.getByRole('group', { name: 'Corner', exact: true }).getByRole('button', { name: /^C\d+; back to the whole lap$/ })
+    await nav.waitFor()
+    await other.getByRole('button', { name: 'Play', exact: true }).click()
+    await plays(other, 2)
+    await new Promise((ok) => setTimeout(ok, 9000))
+    expect(await other.locator('.cs-most').count() === 1 && (await films(other)).every((f) => f.on && f.t < 13), `after a pause it leaves the corner: ${JSON.stringify(await films(other))}`)
+    step('the whole lap, by its button')
+    await nav.click()
+    await other.locator('.cs-most').waitFor({ state: 'detached' })
+    await plays(other, 2)
     await other.close()
     step('a named corner, and less motion')
     for (const [to, calm] of [['#/compare/s156/s1?p=c5', false], ['#/compare/s156/s1', true]]) {
@@ -504,6 +513,12 @@ const WALKS = {
     step('a corner')   // lost, won or level
     const lost = on('button', /^C\d+( and out of it)?: .*Play it$/).first(), name = await lost.getAttribute('aria-label')
     await lost.click()
+    // Space means the films, though the row that was clicked has the focus (SRV-69).
+    await plays(page, 2)
+    await page.keyboard.press('Space')
+    await until(page, () => [...document.querySelectorAll('video')].every((v) => v.paused), 'Space does not stop them')
+    await page.keyboard.press('Space')
+    await plays(page, 2)
     // Both play a part of the lap and start it again: seen by their clocks going back.
     const seen = await page.evaluate(async () => {
       const v = [...document.querySelectorAll('video')], runs = v.map(() => ({ back: [], lo: Infinity, hi: 0, was: null }))
@@ -699,7 +714,7 @@ const WALKS = {
     await usual.waitFor()
     const said = await usual.getAttribute('aria-label')
     await page.getByText(/^Usually you lose 0\.\d\d.s in C1 with the way out on 6 of 8 laps\.$/).waitFor()
-    await page.getByText('You, usually, behind Lap 4').waitFor()
+    await page.getByText('Lap 7 behind Lap 4').waitFor()   // the gap is that of the two laps, by either list (SRV-69)
     step('it opens to both')
     await usual.click()
     for (const name of [/^C1: 0\.\d\d s lost/, /^C1 to C2: 0\.\d\d s lost/]) await on('button', name).waitFor()
