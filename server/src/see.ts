@@ -17,8 +17,17 @@ export const ranks = (l = 'l'): Sql => new Sql(`(${l}.visibility = 'public' AND 
 export const away = (c: Ctx): Sql => sql`(SELECT id FROM users WHERE banned_at IS NOT NULL UNION ALL SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
 /** The laps that rank, as this reader finds them: `ranks` without those of whom they do not see. */
 export const ranksFor = (c: Ctx, l = 'l'): Sql => sql`${ranks(l)} AND ${new Sql(`${l}.author_id`, [])} NOT IN ${away(c)}`
-/** `seesLap` of the laps that do NOT rank, for counting many: with `ranksFor` it is all a reader sees. */
+/** `seesLap` of the laps that do NOT rank, for counting many: with `ranksFor` it is all a reader sees. At a track or a few; at all of them `allApart`. */
 export const apartFor = (c: Ctx, l = 'l'): Sql => { const t = (x: string) => new Sql(`${l}.${x}`, []); return sql`(${t('visibility')} <> 'public' OR ${t('kept_by')} IS NOT NULL OR ${t('demo')} <> 0 OR ${t('hidden_at')} IS NOT NULL) AND ${seesLap(c, l)} AND (${t('kept_by')} IS NOT NULL OR ${t('author_id')} NOT IN ${away(c)})` }
+/** Those laps at every track there is: `FROM ${allApart(c)}`, as `l`. Found by whose they are (their own, kept by them, for the
+ *  followers of whom they follow, the demo's), not among all of them; that they may see each is asked as ever. UNION ALL: for a
+ *  plain UNION each part is read in the order of ids, which is the whole table. `also`: about `a`. */
+export const allApart = (c: Ctx, also: Sql = sql`1`): Sql => {
+  const not = (l: string) => new Sql(`(${l}.visibility <> 'public' OR ${l}.kept_by IS NOT NULL OR ${l}.demo <> 0 OR ${l}.hidden_at IS NOT NULL)`, [])
+  return sql`(SELECT l.* FROM (SELECT DISTINCT row FROM (SELECT a.rowid AS row FROM laps a WHERE a.author_id = ${c.who} AND ${not('a')} AND ${also} UNION ALL SELECT a.rowid FROM laps a WHERE a.kept_by = ${c.who} AND a.kept_by IS NOT NULL AND ${also}
+      UNION ALL SELECT a.rowid FROM ties f CROSS JOIN laps a ON a.author_id = f.to_id AND a.visibility = 'followers' AND ${not('a')} WHERE f.kind = 'follow' AND f.by_id = ${c.who} AND ${also} UNION ALL SELECT a.rowid FROM laps a WHERE a.demo <> 0 AND ${also})) x
+    CROSS JOIN laps l ON l.rowid = x.row WHERE ${not('l')} AND ${seesLap(c)} AND (l.kept_by IS NOT NULL OR l.author_id NOT IN ${away(c)})) l`
+}
 
 export const isBlocked = async (c: Ctx, whom: string): Promise<boolean> => whom !== c.who && !!(await c.one(sql`SELECT 1 FROM ties WHERE kind = 'block' AND ((by_id = ${c.who} AND to_id = ${whom}) OR (by_id = ${whom} AND to_id = ${c.who})) LIMIT 1`))
 const ties = async (c: Ctx, by: string, to: string): Promise<boolean> => !!(await c.one(sql`SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${by} AND to_id = ${to}`))

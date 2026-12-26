@@ -1,0 +1,35 @@
+// What was shared and said at each track in the last 30 days, as this reader finds it: what the store counts of everybody's (migrations/0072_lately.sql), without what has
+// grown older since the sweep and what they do not see, and with the laps that are theirs to see and do not rank.
+import type { Ctx } from '../../ctx'
+import { allApart, ranks } from '../../see'
+import { sql, Sql } from '../../sql'
+
+export const RECENT_MS = 30 * 864e5
+const FROM = sql`(SELECT at FROM lately_from)`, STANDS = sql`m.gone_at IS NULL AND m.hidden_at IS NULL`
+
+export async function lately(c: Ctx): Promise<Map<string, number>> {
+  const since = c.now - RECENT_MS, cut = sql`(SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`, out = new Map<string, number>()
+  const less = (n: Sql) => sql`SELECT track_id, -COUNT(*) AS n FROM (${n}) GROUP BY 1`
+  const rows = await Promise.all([
+    c.all<{ track_id: string; n: number }>(sql`SELECT track_id, laps + said AS n FROM lately`),
+    c.all<{ track_id: string; n: number }>(less(sql`SELECT l.track_id FROM laps l WHERE l.created_at >= ${FROM} AND l.created_at < ${since} AND ${ranks()}`)),
+    c.all<{ track_id: string; n: number }>(less(sql`SELECT l.track_id FROM comments m CROSS JOIN laps l ON l.id = m.lap_id WHERE m.created_at >= ${FROM} AND m.created_at < ${since} AND ${STANDS} AND ${ranks()}`)),
+    // Of those there is a block with: their laps, what they said, and what others said under their laps.
+    c.all<{ track_id: string; n: number }>(less(sql`SELECT l.track_id FROM laps l WHERE l.author_id IN ${cut} AND l.created_at >= ${since} AND ${ranks()}
+      UNION ALL SELECT l.track_id FROM comments m CROSS JOIN laps l ON l.id = m.lap_id WHERE m.author_id IN ${cut} AND m.created_at >= ${since} AND ${STANDS} AND ${ranks()}
+      UNION ALL SELECT l.track_id FROM laps l CROSS JOIN comments m ON m.lap_id = l.id WHERE l.author_id IN ${cut} AND ${ranks()} AND m.created_at >= ${since} AND ${STANDS} AND m.author_id NOT IN ${cut}`)),
+    c.all<{ track_id: string; n: number }>(sql`SELECT l.track_id, SUM((l.created_at >= ${since}) + (SELECT COUNT(*) FROM comments m WHERE m.lap_id = l.id AND m.created_at >= ${since} AND ${STANDS} AND m.author_id NOT IN ${cut})) AS n FROM ${allApart(c)} GROUP BY 1`),
+  ])
+  for (const r of rows.flat()) out.set(r.track_id, (out.get(r.track_id) ?? 0) + r.n)
+  for (const [id, n] of out) if (n <= 0) out.delete(id)
+  return out
+}
+/** What falls due (cron.ts): the beginning moves on, and what lies before it is taken off. */
+export function later(c: Ctx): Promise<unknown> {
+  const to = c.now - RECENT_MS, off = (what: 'laps' | 'said', from: Sql) => sql`UPDATE lately SET ${new Sql(what, [])} = ${new Sql(what, [])} - x.n FROM (SELECT l.track_id, COUNT(*) AS n FROM ${from} AND ${ranks()} GROUP BY 1) x WHERE lately.track_id = x.track_id`
+  return c.batch([
+    off('laps', sql`laps l WHERE l.created_at >= ${FROM} AND l.created_at < ${to}`),
+    off('said', sql`comments m CROSS JOIN laps l ON l.id = m.lap_id WHERE m.created_at >= ${FROM} AND m.created_at < ${to} AND ${STANDS}`),
+    sql`UPDATE lately_from SET at = MAX(at, ${to})`,
+  ])
+}

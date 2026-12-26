@@ -68,7 +68,15 @@ const saw = (c: Ctx, id: string, vote: 0 | 1 | null): Sql[] => [
 export const stories = {
   /** The reader's own first, then those with something unseen, then the last posted; in a ring the oldest is first. There is room for so many: of those they follow before others. */
   stories: async (c): Promise<StoryRing[]> => {
-    const who = await c.all<{ by_id: string }>(sql`SELECT s.by_id FROM stories s WHERE s.until > ${c.now} AND ${there(c)} AND ${unmuted(c, sql`s.by_id`)} GROUP BY s.by_id ORDER BY s.by_id = ${c.who} DESC, ${followed(c, sql`s.by_id`)} DESC, MAX(s.at) DESC LIMIT ${RINGS}`)
+    // Of those they follow by who they are; of the others the newest, a stretch at a time and only while there is room.
+    const on = sql`s.until > ${c.now} AND ${there(c)} AND ${unmuted(c, sql`s.by_id`)}`, who = c.me ? await c.all<{ by_id: string }>(sql`SELECT s.by_id FROM (SELECT ${c.who} AS id UNION ALL SELECT to_id FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id <> ${c.who}) p CROSS JOIN stories s ON s.by_id = p.id
+      WHERE ${on} GROUP BY s.by_id ORDER BY s.by_id = ${c.who} DESC, MAX(s.at) DESC LIMIT ${RINGS}`) : []
+    for (let last: { at: number; id: string } | undefined, had = new Set(who.map((w) => w.by_id)); who.length < RINGS;) {
+      const next = await c.all<{ id: string; by_id: string; at: number; y: number }>(sql`SELECT s.id, s.by_id, s.at, ${on} AS y FROM stories s INDEXED BY stories_new WHERE s.at > ${c.now - STORY_MS} ${last ? sql`AND s.at <= ${last.at} AND (s.at < ${last.at} OR s.id < ${last.id})` : sql``} ORDER BY s.at DESC, s.id DESC LIMIT ${SHOWN}`)
+      for (const s of next) if (s.y && who.length < RINGS && !had.has(s.by_id)) { had.add(s.by_id); who.push(s) }
+      if (next.length < SHOWN) break
+      last = next.at(-1)
+    }
     const rows = await c.all<Row>(sql`SELECT * FROM stories s WHERE s.by_id IN ${list(who.map((w) => w.by_id))} AND s.until > ${c.now} AND ${there(c)} ORDER BY s.at DESC LIMIT ${SHOWN}`), by = new Map<string, Story[]>()
     for (const s of await dressed(c, rows.reverse())) by.set(s.author.id, [...(by.get(s.author.id) ?? []), s])
     return [...by.values()].map((all): StoryRing => ({ author: all[0]!.author, stories: all, unseen: all.filter((s) => !s.seen).length }))
