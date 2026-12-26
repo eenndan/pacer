@@ -1,5 +1,6 @@
-// Right under the films (SRV-43): the one thing to try at the corner that is shown, as the quicker lap does it, and the press that takes it to the track.
-// Of the corner that was chosen, else the one the films play by themselves, else the one that costs the most.
+// Right under the films (SRV-43): the one thing to try at the corner that is shown, as the quicker lap does it, and the press that puts it on the card.
+// Of the corner that was chosen, else the one the films play by themselves, else the one that costs the most. What plays by itself has its figure on the
+// film, and that may be of the corner with the way to it: a second one here was taken for the same (SRV-73).
 import { DeltaPill } from '../kit/marks'
 import { nameIn } from './names'
 import { PickCorner, sides } from './PickCorner'
@@ -20,7 +21,7 @@ export default function TryIt({ st }: { st: Studio }) {
   const says = tryAt(answer, c, who.own, who.vs), name = nameIn(slots, vs, own).replace(/^Your/, 'your').replace(/^You$/, 'your other lap')
   return (
     <section class="ti" aria-label={`To try in C${c.n}`}>
-      <header><h2>{says ? 'Try in' : 'In'} C{c.n}</h2><span>{says ? `as ${name} does` : `against ${name}`}</span><DeltaPill s={ms / 1000} level={partLevel(answer.parts[c.part]!, who.own, who.vs) / 1000} size="m" /></header>
+      <header><h2>{says ? 'Try in' : 'In'} C{c.n}</h2><span>{says ? `as ${name} does` : `against ${name}`}</span>{holds && part === null ? null : <DeltaPill s={ms / 1000} level={partLevel(answer.parts[c.part]!, who.own, who.vs) / 1000} size="m" />}</header>
       <p>{says || 'No one thing stands out here. Watch both films.'}</p>
       <PickCorner st={st} corner={c} main />
     </section>

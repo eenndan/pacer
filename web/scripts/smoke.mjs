@@ -689,13 +689,13 @@ const WALKS = {
     }
     step('every lap')
     await go(`#/compare/${mia}/${dan}?p=c5`)
-    await on('button', 'Every lap through C5').click()
-    const sheet = on('dialog', 'Every lap through C5')
+    // On a wide page they stand under the open corner, and nothing opens them once more (SRV-73).
+    const sheet = on('region', 'C5 in full')
     await sheet.getByRole('region', { name: "Dan's laps in C5" }).getByText('8 laps here').waitFor()
     await sheet.getByRole('region', { name: "Mia's laps in C5" }).getByText('4 laps here').waitFor()
     // Files of laps, with no film in them: each says so (WEB-333).
     await sheet.getByRole('region', { name: "Dan's laps in C5" }).getByText('No film here').first().waitFor()
-    await page.keyboard.press('Escape')
+    expect(!(await on('button', 'Every lap through C5').count()), 'the open corner is offered in a sheet as well')
     step("two of Dan's, by the day they were driven")
     await go(`#/compare/${ids[1]}/${dan}`)
     await page.getByText(/^Dan \((19 Dec|Dec 19)\) ahead of Dan \((18 Dec|Dec 18)\)$/).waitFor()
@@ -756,7 +756,9 @@ const WALKS = {
       await go('#/')
       await go(`#/compare/${at}`)
       await page.locator('.cs-most').waitFor({ timeout: 60_000 })
-      const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b'), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), head: t('.cs-head .cs-say'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
+      if (at === 's156/s1') await page.locator('.ti h2').waitFor()
+      const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b'), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), head: t('.cs-head .cs-say'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms'), tip: t('.ti header .k-delta') } })
+      expect(!told.tip, `a second figure under the film: ${JSON.stringify(told)}`)
       const corner = told.film.match(/C\d+/)?.[0], all = JSON.stringify(told)
       expect(corner && told.list === told.film, `the list begins with another: ${all}`)
       expect(told.row === told.film || (/out of it$/.test(told.film) && told.row === corner), `the row is of another: ${all}`)
