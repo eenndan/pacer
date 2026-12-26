@@ -14,7 +14,7 @@ import { shapeOf } from '../social/layouts'
 import { fractionAt } from '../social/maths'
 import { walk } from '../social/oneRoad'
 import { driftless, lineOf, matchTo, resampled, strayM, traceOf, turned, warpBetween } from './align'
-import { asksOf, beyond, roughLess, roughOf } from './level'
+import { asksOf, besideLine, beyond, roughLess, roughOf } from './level'
 import { releaseM, slowingOf } from './release'
 import { speedInPlace } from './steady'
 import { BRAKE_M, type CompareAnswer, type CompareAsk, type CornerCard, type Part, type Span, type Spans, type Third, type Through, levelOf } from './types'
@@ -213,7 +213,9 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   // SRV-59: two recordings may have been timed at lines some metres apart: that much of the road beside the line is nobody's loss.
   const ends = 2 * f.list.length, road = (i: number, k: number) => (k ? laps[i]!.lengthM - places[i]!.at(-1)!.exit : places[i]![0]!.enter), aside = (i: number, k: number) => (k && k < ends ? 0 : (ms[ref]![k]! * Math.abs(road(i, k) - road(ref, k))) / (road(ref, k) || 1))
   const cids = f.list.map((c) => c.cid), edges = [0, ...places[ref]!.flatMap((p) => [p.enter / first.lengthM, p.exit / first.lengthM]), 1]
-  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => { const min = k % 2 ? passes[k >> 1]![i]!.min : undefined, is = Math.round(Math.max(by[i]! * levelOf(min, rough[i]!), (levelOf(min, 3) * roams[i]!) / POOR_M) + aside(i, k)); return Math.max(open(i, edges[k]!, edges[k + 1]!), known && k && k < 2 * f.list.length ? Math.min(is, levelOf(min, roughLess(wrote[i]!))) : placed && (!k || k === 2 * f.list.length) ? Math.max(is, Math.round(1000 * asks[i]!)) : is) }) }))
+  /** SRV-78: a corner that has the line in it, as good as. */
+  const byLine = (k: number): boolean => k % 2 === 1 && besideLine(edges[k]!, edges[k + 1]!, first.lengthM)
+  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => { const min = k % 2 ? passes[k >> 1]![i]!.min : undefined, is = Math.round(Math.max(by[i]! * levelOf(min, rough[i]!), (levelOf(min, 3) * roams[i]!) / POOR_M) + aside(i, k)); return Math.max(open(i, edges[k]!, edges[k + 1]!), known && k && k < ends && !byLine(k) ? Math.min(is, levelOf(min, roughLess(wrote[i]!))) : (placed && (!k || k === ends)) || (known && byLine(k)) ? Math.max(is, Math.round(1000 * asks[i]!)) : is) }) }))
   const corners = f.list.map((c, k): CornerCard => ({ n: c.cid, left: c.direction > 0, turnDeg: c.turnDeg, enter: edges[2 * k + 1]!, apex: places[ref]![k]!.apex / first.lengthM, exit: edges[2 * k + 2]!, part: 2 * k + 1, laps: passes[k]!, thirds: ids.map((i) => inside(i, k)) }))
   ids.forEach((i) => {
     const c = channels.get(i), last = laps[i]!.t.length - 1
