@@ -15,7 +15,7 @@ const first = (await (await ctx.request.post(BASE + '/api/social/feed', { header
 at = '#/'
 await page.goto(BASE + '/#/'); await page.waitForTimeout(4000); console.log('first ever', asks.filter((x) => /circle.(known|reader)/.test(x[1])).map((x) => (x[2] / 1024).toFixed(1)).join(' ')); asks.length = 0
 await page.reload(); await page.waitForTimeout(+dwell)
-for (const h of ['#/explore', '#/records', '#/tracks', '#/track/many-1', `#/lap/${first}`, '#/user/many_1', '#/activity', '#/messages', '#/me']) { at = h; await page.evaluate((x) => { location.hash = x }, h); await page.waitForTimeout(+dwell) }
+for (const h of ['#/explore', '#/records', '#/tracks', '#/track/many-1', `#/lap/${first}`, '#/u/many_1', '#/activity', '#/messages', '#/me']) { at = h; await page.evaluate((x) => { location.hash = x }, h); await page.waitForTimeout(+dwell) }
 const by = {}
 for (const [, p, n] of asks) { const x = by[p] ??= [0, 0]; x[0]++; x[1] += n }
 const all = Object.entries(by).sort((a, b) => b[1][1] - a[1][1])
