@@ -1506,7 +1506,8 @@ const suite: Record<string, Run> = {
     for (const t of ['', '  ', 'x'.repeat(COMMENT_MAX + 1)]) await refused(api.editComment(at.id, t), 'invalid', `editing to ${t.length} characters`)
     await refused(api.editComment(first.id, 'x'), 'forbidden', "another's comment, edited")
     await refused(api.deleteComment(first.id), 'forbidden', "another's comment on another's lap, deleted")
-    for (const f of [() => api.editComment('nope', 'x'), () => api.deleteComment('nope'), () => api.restoreComment('nope'), () => api.likeComment('nope'), () => api.restoreComment(top.id)]) await refused(f(), 'not-found', 'no comment, or none deleted')
+    for (const f of [() => api.editComment('nope', 'x'), () => api.deleteComment('nope'), () => api.restoreComment('nope'), () => api.likeComment('nope'), () => api.restoreComment(first.id)]) await refused(f(), 'not-found', "no comment, or another's")
+    same(await api.restoreComment(top.id), (await api.comments(like.id)).find((c) => c.id === top.id), 'one that stands, brought back')   // the undo asked again (SRV-87)
     // Liked: a state.
     same([await api.likeComment(first.id), await api.likeComment(first.id)], Array(2).fill({ likedByMe: true, likeCount: (first.likeCount ?? 0) + 1 }), 'likeComment()')
     same((await api.comments(like.id))[0], { ...first, likedByMe: true, likeCount: (first.likeCount ?? 0) + 1 }, 'a liked comment')
