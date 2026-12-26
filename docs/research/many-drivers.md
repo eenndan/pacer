@@ -195,10 +195,62 @@ opened, so the driver pays nothing for having many. At most 200 are told at once
 The four migrations take about 10 s on the full store. They run on a store in use: they add tables, triggers
 and indexes, and the code before them does not mind.
 
+## The database does not fill up
+
+SRV-99. D1 holds 10 GB and no more. Two of a lap's long columns had been left out of the figure for a lap (7 KB, SRV-17): the clock of its telemetry and, with a film, that of the film. With them
+(`many.mjs` lays them down now, a film for every fifth lap) the store of 200,000 laps takes 2,661 MB, 13.3 KB a lap.
+
+| bytes a lap, with what its pages leave empty | long | short |
+|---|---|---|
+| trace, and the film's clock of every fifth | 5,538 | 1,143 |
+| clock of the telemetry | 4,106 | 1,027 |
+| news, which go after 180 days | 1,411 | 1,411 |
+| the lap itself and its indexes | 689 | 689 |
+| **all there is** | **13,291** | **5,797** |
+
+**Which way.** In the bucket (R2) each lap of a list is a question of its own: 8 for a page of Home, 100 for a search, 170 for the stories before SRV-81. On this machine, the middle of nine tries:
+
+| laps | 1 | 8 | 30 | 100 | 600 |
+|---|---|---|---|---|---|
+| out of the bucket, ms | 13 | 56 | 213 | 541 | 3,437 |
+| out of the database, long, ms | 19 | 12 | 19 | 23 | 48 |
+| out of the database, short, ms | 20 | 15 | 11 | 14 | 21 |
+
+That is the simulator beside other work, not Cloudflare, where they go side by side but no more than six at once. The bucket would have taken 2.1 KB a lap more off the database than the short form does; it would
+also have been a second place to delete from, to save and to bring back, and to ask who may see. So a lap stays one thing in one place, **written short** (`server/src/short.ts`, the form of
+`lines.ts`): a trace 940 signs instead of 4,774, the telemetry's clock 807 instead of 2,404, the film's 298 instead of 1,538. Compressed besides it would be 840 for 940. A row that would not come out letter for letter as it
+went in stays long.
+
+**How old rows go over.** A lap is written long, as ever, and the clean-up makes it short: some 4,000 laps every quarter of an hour, 8 s of work with rests in between, in which Home answers in 25 to 40 ms (0.8 s without the
+rests). 200,000 laps take half a day, 1.2 million three. Both forms are read, so any mixture is right. **Until this clean-up has come for a week without a gap nothing is made short**, for a Worker from before reads no
+short lap; after a way back and a second deploy the week begins anew. Two versions served beside each other for longer than that would do harm. What becomes free stays in the file and is filled again: the file itself does not
+shrink, and staff are told its size.
+
+**When 10,000 drivers with ten laps a month each fill it** (*estimate*): before, in the 8th month (the 14 that were written here had no clocks in them); now in the 18th, or the 21st when it is counted that news go
+after half a year.
+
+## Rows, the largest first
+
+SRV-99. The same store, old and new server asked in turn, as a driver who knows many (`timed.mjs`, the middle of 15 tries on a machine with other work: the rows are what counts). The answers are the same.
+
+| | rows | ms | rows now | ms now |
+|---|---|---|---|---|
+| Laps of the largest club | 28,861 | 96 | 19,500 | 88 |
+| The largest club | 16,127 | 56 | 4,090 | 29 |
+| All its people | 11,647 | 41 | 5,608 | 33 |
+| Rivals | 15,350 | 44 | 4,023 | 36 |
+| Rivals on Home | 11,647 | 35 | 2,016 | 24 |
+| Regulars of the fullest track | 19,181 | 21 | 4,200 | 24 |
+| The first thirty drivers of a board, asked for four times by Explore, by a driver's page and by one's own | 4,849 | | 1,004 | |
+
+- **What each club's people drove is kept** (`club_drove`, 0087; 39 bytes a lap of this store, *estimate* 100 with real ids): which boards a club has, and how many of it are on each, was counted from all their laps.
+- **A board is walked from the quickest on** until there are enough drivers (`server/src/quickest.ts`).
+- **What is counted and what is taken off it are read in one statement.** In two, a change between them showed for one answer who had blocked the reader.
+- **A club's laps are 600**, and 13,000 of the rows are what is said of those. Only a shorter list would read fewer.
+
 ## What gives way next
 
-1. **Rows, no longer sizes.** A club's laps (33,000) and the club itself (16,000) grow with the club; collections
-   (22,000) and search for one letter (22,000) with how much there is; rivals (15,000) with the tracks one has in common.
+1. **Rows, no longer sizes.** A club's laps (19,500) are many because 600 are sent; collections (22,000) and search for one letter (22,000) grow with how much there is.
 2. **Who the reader is** still reads 15,000 rows for the ties and own laps of somebody who knows many, even when
    nothing changed and nothing is sent. A mark kept with the ties as they change would spare that.
 3. **A driver's page** looks through all their laps for the best one, 5,000 at most, and says so many rows.

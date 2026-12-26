@@ -136,7 +136,7 @@ export const WORDS = [
   ['social/Tile.tsx', '<b>{whose(post)}</b><span class="k-meta">{post.track.name}', "<b>{whose(post)}</b><span class=\"k-meta\">{post.source ? 'From a file · ' : ''}{post.track.name}"],
   ['social/LapMore.tsx', 'end={<a class="k-btn small" href={to.user(post.author.handle)}>All laps</a>}', 'end={post.source ? undefined : <a class="k-btn small" href={to.user(post.author.handle)}>All laps</a>}'],
   // Nor can they be written to, muted or reported; the copy is deleted on its page.
-  ['messages/People.tsx', 'r.people.filter((u) => u.id !== r.id &&', 'r.people.filter((u) => u.id !== r.id && !byFile(u) &&'],
+  ['messages/People.tsx', '[...known.values()].filter((u) => u.id !== r.id &&', '[...known.values()].filter((u) => u.id !== r.id && !byFile(u) &&'],
   ['social/LapPage.tsx', '<More about={{ user: post.author, post }} onHidden={onHidden} />', '(post.source ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />)'],
   ['social/LapPage.tsx', '<SheetRow icon={<Icon name="eye-slash" size={22} />} title="Mute, block or report" onClick={moderate} />', '{post.source ? null : <SheetRow icon={<Icon name="eye-slash" size={22} />} title="Mute, block or report" onClick={moderate} />}'],
   ['social/FeedMore.tsx', '<SheetRow icon={<Icon name="eye-slash" />}', '{post.source ? null : <SheetRow icon={<Icon name="eye-slash" />}'],

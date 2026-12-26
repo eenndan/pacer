@@ -10,6 +10,7 @@ const CHECKS = {
   css: ['node', 'scripts/css_check.mjs'],
   quiet: ['node', 'scripts/quiet_check.mjs'],
   text: ['node', 'scripts/text_check.mjs'],
+  walks: ['node', 'scripts/smoke.mjs', '--list'],   // each file of them loads, and no two have one name
   core: ['node', 'core/check.mjs'],
   analysis: ['node', 'src/analysis/check.mjs'],
   social: ['node', 'src/social/check.mjs'],
@@ -26,6 +27,7 @@ const CHECKS = {
   open: [tsx, 'src/compare/open_check.ts'],
   drift: [tsx, 'src/compare/drift_check.ts'],
   two: [tsx, 'src/compare/two_check.ts'],
+  level: [tsx, 'src/compare/level_check.ts'],
   steady: [tsx, 'src/analysis/steady_check.ts'],
   film: [tsx, 'src/analysis/film_check.ts'],
   official: [tsx, 'src/analysis/official_check.ts'],
