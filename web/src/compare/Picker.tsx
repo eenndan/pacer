@@ -68,7 +68,9 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
     else { props.onPick(x); ask('') }
   }
   const shown = (g: Group) => g.laps.filter((x) => !q || matches(x.post.author.name, q) || matches(nameOf(x.post), q) || matches(x.post.author.handle, q))
-  const groups = got.data ? [...got.data.groups.slice(0, 3), ...(local.data ?? []), got.data.groups[3]!, { name: 'Leaderboard', laps: classBoard.data ?? board }] : []
+  // Of two laps of one's own recording the next one mostly comes from there too (SRV-73).
+  const own = local.data ?? [], here = focus?.id.startsWith('open-')
+  const groups = got.data ? [...(here ? own : []), ...got.data.groups.slice(0, 3), ...(here ? [] : own), got.data.groups[3]!, { name: 'Leaderboard', laps: classBoard.data ?? board }] : []
   const alike = (got.data?.alike ?? []).filter((x) => !q || matches(x.post.author.name, q) || matches(x.post.author.handle, q)).map((x) => ({ slot: fromPost(x.post), why: x.why.join(', ') }))
   const any = groups.some((g) => shown(g).length)
   return (
@@ -122,7 +124,7 @@ function InStudio(props: { st: Studio; at: number | undefined; close: () => void
 /** Beside a lap of a recording that is on no track here. */
 function Locals(props: { first: Slot; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {
   const got = useAsync(async () => [...(await openSlots()).slots, ...(await librarySlots()), ...bestOfEach(await friendLaps()).map(fromPost)].filter((x) => fits(props.first, x) === null), [], 'still')
-  return <div class="cp">{got.data?.length ? got.data.map((x) => <LapRow key={x.key} slot={x} beside={props.first.post.lapTimeS} on={props.taken(x.key)} onPick={() => props.onPick(x)} />) : got.data ? <p class="k-meta">No other lap of this layout here.</p> : <Skeleton h={56} />}</div>
+  return <div class="cp">{got.data?.length ? got.data.map((x) => <LapRow key={x.key} slot={x} beside={x.key === props.first.key ? null : props.first.post.lapTimeS} on={props.taken(x.key)} onPick={() => props.onPick(x)} />) : got.data ? <p class="k-meta">No other lap of this layout here.</p> : <Skeleton h={56} />}</div>
 }
 /** `at`: the place in the tray whose lap is replaced; else one is added. */
 export const openPicker = (st: Studio, at?: number): void => void openSheet({ title: at === undefined ? 'Add laps' : 'Another lap instead', tall: 0.88 }, (close) => <InStudio st={st} at={at} close={close} />)

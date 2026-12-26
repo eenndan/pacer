@@ -78,7 +78,7 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
         <Fact label="Usual lap" value={u.spreadS === null || u.fastestS === null ? '—' : about(gapTo(u.fastestS + u.spreadS, u.fastestS), est)} title={`Your middle clean lap against your best${u.sigmaS !== null && !est ? ` · σ ${seconds(u.sigmaS)}` : ''}`} />
       </div>
       <div class="head-acts">
-        {timed ? <button type="button" class="act go" aria-label="Compare" aria-haspopup="dialog" aria-expanded={picker} data-cmd="Compare laps…" onMouseDown={(e) => e.preventDefault() /* Space goes on playing */} title="Put another lap beside this one (C: on and off)" onClick={() => void byMeasured().then(() => setPanels({ picker: !picker }))}><Icon n="compare" /><span>{pair ?? 'Compare'}</span></button> : null}
+        {timed ? <button type="button" class="act go" aria-label="Compare" aria-haspopup="dialog" aria-expanded={picker} data-cmd="Compare laps…" onMouseDown={(e) => e.preventDefault() /* Space goes on playing */} title="Put another lap beside this one (C: your best lap)" onClick={() => void byMeasured().then(() => setPanels({ picker: !picker }))}><Icon n="compare" /><span>{pair ?? 'Compare'}</span></button> : null}
         {timed ? <button type="button" class="act" aria-label="Share" aria-haspopup="menu" onClick={open('share')}><Icon n="share" /><span>Share</span></button> : null}
         {/* No timed lap, nothing to export (WEB-41) */}
         <div class="strip-action">{timed && !est ? props.exportSlot : null}</div>

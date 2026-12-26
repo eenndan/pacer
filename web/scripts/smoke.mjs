@@ -1769,12 +1769,33 @@ const WALKS = {
     // The player's clock, not a <video>: on a busy computer the corner is over on the drawn view before the demo's film is there (WEB-263)
     await until(page, () => { const t = document.querySelector('.slot-video .player-clock')?.textContent, was = window.__clock; window.__clock = t; return was && t !== was }, 'the clock stands still')
   },
-  'demo-compare': async ({ page, go, on }) => {
+  // SRV-73: two laps of one's own from the analysis page: one press, and it is Compare as with anybody else: the picker gone, the answer, both films moving on
+  // the part that costs the most; another lap is one press away, and Back is the recording.
+  ...Object.fromEntries([['own-laps', {}], ['own-laps-phone', PHONE]].map(([name, as]) => [name, { as, walk: async ({ page, go, on, step }) => {
     await demo({ go, on })
+    const picker = on('dialog', 'Compare laps')
     await page.getByRole('main').getByRole('button', { name: 'Compare', exact: true }).first().click()
-    await on('dialog', 'Compare laps').getByRole('button', { name: /^Lap 7/ }).click()
-    await until(page, () => [...document.querySelectorAll('video')].filter((v) => v.getClientRects().length && v.readyState >= 2).length === 2, 'the second film is not there')
-  },
+    await picker.getByRole('button', { name: /^Lap 7/ }).click()
+    await page.waitForURL(/#\/compare\/open-4\/open-7/)
+    expect(!(await picker.count()), 'the picker stays over the page')
+    await page.getByText('Lap 7 behind Lap 4').waitFor()
+    await plays(page, 2)
+    const said = await page.locator('.cs-most').innerText()
+    step('another lap')
+    await on('group', 'The laps compared').getByRole('button', { name: /Lap 7/ }).first().click()
+    const sheet = on('dialog', 'Another lap instead')
+    await sheet.getByRole('button', { name: /Lap 5/ }).first().click()
+    await sheet.waitFor({ state: 'hidden' })
+    await page.waitForURL(/#\/compare\/open-4\/open-5/)
+    await page.getByText('Lap 5 behind Lap 4').waitFor()
+    await plays(page, 2)
+    step('back, and by C')
+    await page.goBack()
+    await on('group', 'Session summary').waitFor()
+    await page.keyboard.press('c')
+    await page.waitForURL(/#\/compare\/open-4\/open-\d/)
+    return said.replace(/\s+/g, ' ')
+  } }])),
   // SRV-41: a film from a camera without GPS beside it: by the clocks, by hand, kept, and only for the laps it has.
   'logger-film': async ({ page, go, on, step }) => {
     const dir = mkdtempSync(join(tmpdir(), 'pacer-film-')), log = join(dir, 'friday.vbo'), film = join(dir, 'helmet.mp4'), blank = join(dir, 'blank.mp4')
@@ -1942,9 +1963,7 @@ const WALKS = {
     await on('button', /^Add C\d+ to your focus corners/).first().click()
     await on('button', /it is a focus corner|is a focus corner/).first().waitFor()
     step('the pair outlasts the notice of the saved line')
-    await page.keyboard.press('Alt+ArrowRight')
-    await page.waitForTimeout(300)
-    await page.keyboard.press('c')
+    await page.locator('button[aria-label^="Compare at C"][aria-disabled=false]').first().click()
     await page.locator('.cmp-seam').waitFor()
     await page.waitForTimeout(6500)
     expect(await page.locator('.cmp-seam').count(), 'the pair closed by itself')

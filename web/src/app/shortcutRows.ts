@@ -24,7 +24,7 @@ export const ROWS: readonly (readonly [group: string, rows: readonly Row[]])[] =
   ]],
   ['Analysis', [
     ['G', 'Toggle the g-meter overlay'],
-    ['C', 'Toggle compare mode (two laps side by side)'],
+    ['C', 'Compare two laps, or leave a compared pass'],
     ['⇧↓  ·  ⇧↑', 'Laps table: lay the next / previous lap over the selected one on the chart', 'Laps table: extend the selection to the next / previous lap'],
     ['⌘Click', 'Laps table: lay a lap over the selected one on the chart, or take it off (as its tick does)', ''],
     ['⇧F', 'Select the fastest lap', ''],
