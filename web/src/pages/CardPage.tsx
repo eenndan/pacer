@@ -76,7 +76,7 @@ function Words({ card, x }: { card: Card; x: Shown }) {
   return <><textarea class="nc-words" rows={2} maxLength={WORDS} value={text} placeholder="In your own words" aria-label={`C${x.n} in your own words`} onInput={(e) => { hold(x.c.id, now.current = e.currentTarget.value); set(now.current) }} onBlur={save} /><p class="nc-said" aria-hidden="true">{text}</p></>
 }
 function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {
-  const { c } = x, own = of.own.get(c.id), base = own && own.o.delta !== null ? own.o.item : c.base, rival = of.rival.get(c.id), [busy, wait] = useState(false), usual = base ? <>Your usual <b class="tnum">{base.median.toFixed(2)} s</b>{base.best === undefined ? '' : <>, best <b class="tnum">{base.best.toFixed(2)} s</b></>}</> : null, off = () => void drop(card, c.id).then(() => toast(`C${x.n} is off your card`, { action: { label: 'Undo', run: () => void putBack(card, c).catch(oops) } }), oops)
+  const { c } = x, own = of.own.get(c.id), base = own && own.o.delta !== null ? own.o.item : c.base, rival = of.rival.get(c.id), [busy, wait] = useState(false), usual = base ? <>Your usual <b class="tnum">{base.median.toFixed(2)} s</b>{base.best === undefined ? '' : <>, best <b class="tnum">{base.best.toFixed(2)} s</b></>}</> : null, off = () => void drop(card, c.id).then(() => toast(`C${x.n} is off your next session`, { action: { label: 'Undo', run: () => void putBack(card, c).catch(oops) } }), oops)
   return (
     <li class={`nc-one ${x.vs ? '' : 'alone'}`} aria-label={`C${x.n}`}>
       {x.vs ? <Picture x={x} /> : null}
@@ -91,7 +91,7 @@ function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {
         <div class="nc-foot">{x.vs && x.own ? <a class="k-btn nc-go" href={`${to.compare(x.vs.key, x.own.key)}?p=c${x.n}`}><Icon name="square-split-horizontal" size={20} />Both laps here</a>
           : rival ? <button type="button" class="k-btn nc-go" disabled={busy} onClick={() => { wait(true); rival.go(c).then((h) => { location.hash = h }, (e) => { wait(false); oops(e) }) }}><Icon name="square-split-horizontal" size={20} />Compare with {rival.name}</button>
           : !c.pair ? <a class="k-btn nc-go" href={to.compare()}><Icon name="square-split-horizontal" size={20} />Compare laps</a> : null}
-          <button type="button" class="k-icon-btn nc-off" aria-label={`Take C${x.n} off the card`} title="Take it off" onClick={off}><Icon name="x" size={20} /></button></div>
+          <button type="button" class="k-icon-btn nc-off" aria-label={`Take C${x.n} off`} title="Take it off" onClick={off}><Icon name="x" size={20} /></button></div>
       </div>
     </li>
   )
@@ -104,9 +104,9 @@ export default function CardPage({ args }: PageProps) {
     return { all, card, of: card ? await measured(card) : null }
   }, [asked], [CARDS]), d = live.data, card = d?.card
   useEffect(() => { document.title = `${card ? `${card.name}: next session` : 'Next session'} — Pacer` }, [card?.name])
-  if (live.error) return <Empty icon="steering-wheel" title="Your card can't be read" line={live.error} action={{ label: 'Try again', onClick: live.retry }} />
+  if (live.error) return <Empty icon="steering-wheel" title="This can't be read" line={live.error} action={{ label: 'Try again', onClick: live.retry }} />
   if (!d) return <div class="k-page nc" aria-busy="true"><Skeleton w={240} h={34} /><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={120} radius={12} /></div>
-  if (!card || !d.of) return <div class="k-page nc"><header class="k-top nc-top"><h1 class="k-title" tabIndex={-1}>Next session</h1></header><Empty icon="steering-wheel" title="Nothing on your card yet" line="Compare your lap with a quicker one and add up to three corners." action={{ label: 'Compare laps', href: to.compare() }} /></div>
+  if (!card || !d.of) return <div class="k-page nc"><header class="k-top nc-top"><h1 class="k-title" tabIndex={-1}>Next session</h1></header><Empty icon="steering-wheel" title="Nothing kept yet" line="Compare your lap with a quicker one and keep up to three corners to work on." action={{ label: 'Compare laps', href: to.compare() }} /></div>
   const { shown, dry } = d.of, n = shown.length, go = (i: number) => { const el = list.current?.children[i] as HTMLElement | undefined; if (el) list.current!.scrollTo({ left: el.offsetLeft - list.current!.offsetLeft, behavior: gently() }) }
   const names = [...new Set(shown.flatMap((x) => (x.vs && !x.vs.post.mine ? nameOf(x.vs.post) : [])))]
   return (

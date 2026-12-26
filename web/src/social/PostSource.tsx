@@ -13,16 +13,24 @@ import { demoHere, fromDemo, fromFile } from './shareFirst'
 import './shareSheet.css'
 
 /** `Post a lap` of a recording kept here: its laps from the store, its video too where the browser may read it without asking. */
-export async function postKept(k: Kept, lapN?: number): Promise<void> {
+export async function postKept(k: Kept, lapN?: number, named = false): Promise<void> {
   try {
     const [m, had] = await Promise.all([import('./ShareSheet'), loadCached(k.rec.id)])
     if (!had) return void toast('Its laps are no longer kept here: open the recording once', { bad: true })
     const files = (await filesOf(k.rec)) === 'here' ? await reacquire(k.rec).then((f) => bind(f, had.session)).catch(() => []) : []
-    m.openComposer({ session: had.session, files, rec: k.rec, lapN })
+    m.openComposer({ session: had.session, files, rec: k.rec, lapN, named })
   } catch (e) {
     console.error(e)
     toast("That recording didn't open. Try again", { bad: true })
   }
+}
+
+/** One lap as Compare has it (store.ts `Slot.key`): of the open recording, or of one kept here. */
+export async function postSlot(key: string, from: HTMLElement): Promise<void> {
+  const n = Number(key.split(/[-.]/).pop())
+  if (key.startsWith('open-')) return (await import('./ShareSheet')).openShareSheet(from, false, n)
+  const k = (await kept()).find((x) => key === `rec:${x.token}.${n}`)
+  if (k) await postKept(k, n, true)
 }
 
 function Source({ close }: { close: () => void }) {

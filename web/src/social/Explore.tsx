@@ -68,7 +68,7 @@ function Laps() {
 /** A driver, and one fact of the laps that says why. */
 export function DriverCard(props: { of: Suggested & { lap?: LapPost } }) {
   const [p, set] = useState(props.of.profile), { user } = p
-  const click = () => follow(user.handle, !p.following).then(set, (e) => toast(failed(e), { bad: true }))
+  const click = () => follow(user.handle, !p.following, set).then(set, (e) => toast(failed(e), { bad: true }))
   return (
     <li class="dc">
       {props.of.lap ? <span class="dc-pic"><Pic post={props.of.lap} ratio="16:9" /></span> : null}

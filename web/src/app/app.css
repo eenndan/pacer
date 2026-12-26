@@ -285,3 +285,16 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   [data-mini] .slot-video:not(.fs):has(> .cmp-seam) { grid-template: 100% / 33vw 33vw minmax(0, 1fr); } [data-mini] .slot-video:not(.fs):has(> .cmp-seam) > .player:not(.cmp-pane) { display: contents; } [data-mini] .slot-video:not(.fs):has(> .cmp-seam) > .player:not(.cmp-pane) > .player-pic { width: 100%; }
   [data-mini] .slot-video:not(.fs):has(> .cmp-seam) > .cmp-seam { grid-area: 1 / 3; display: block; padding: 10px 0 0 8px; } [data-mini] .cmp-seam > :is(.cmp-who, .cmp-seam-of) { display: none; } [data-mini] .slot-video:not(.fs):has(> .cmp-seam) .cmp-seam-d { font-size: 16px; }
   [data-mini] .slot-video:not(.fs):has(> .cmp-seam) > .player > .player-row { top: auto; bottom: 6px; margin: 0; right: 24px; } }
+
+/* SRV-82: what few need is behind "More tools", in its own place once that is pressed; what is on, or under way, is always there. The keys and ⌘K go on as ever. On a phone it
+   is the foot of the laps alone, and the button stands there. */
+.session:not([data-tools]) [data-few] { display: none !important; }
+@media (max-width: 700px) { .head-acts > .tools { display: none; } .lap-foot > .tools > svg { display: none; } .lap-foot:not(:has([data-few])) > .tools { display: none; } }
+@media (min-width: 701px) {
+  .head-acts > .tools { padding: 0 15px; } .lap-foot > .tools { display: none; } .head-acts > .tools > svg { display: none; }
+  @container head (max-width: 980px) { .head-acts > .tools { width: 44px; padding: 0; justify-content: center; } .head-acts > .tools > svg { display: block; } }
+  .session:not([data-tools]) :is(.head-acts > :is(.find, a), .slot-video:not(.fs) :is(.t-fb, .t-ff, .t-mark, .t-read, .t-dial, .t-loop:not([aria-pressed=true])), .pane-map > .pane-head > .act:not(.max), .max:not([aria-pressed=true]),
+    .line-ctl [data-mode]:is([data-mode=off], [data-mode=grip], [data-mode=brake_throttle], [data-mode=elevation]):not([aria-checked=true]), .hands-ctl > :not(.hands-zoom, [aria-pressed=true]), .hands-zoom:has(> [aria-disabled=true]),
+    .lap-foot > .diary),
+  .session:not([data-tools]) .laps:not(:has(.on-chart :checked)) .on-chart, .session:not([data-tools]) .laps thead .dots, .session:not([data-tools]) .laps .vs { display: none !important; }
+}

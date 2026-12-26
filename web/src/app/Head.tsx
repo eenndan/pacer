@@ -1,6 +1,7 @@
 // WEB-209: the head of the analysis page: where this was, what the weather was, the best lap and how it stands, and what can be done
 // with it. The figures are SummaryStrip's of before, in one line; what opens from the buttons is a chunk of its own (Menus.tsx).
 
+import { Icon as Kit } from '../kit/Icon'
 import type { VNode } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { msText } from '../analysis/ideal'
@@ -9,7 +10,7 @@ import type { Session } from '../contracts'
 import { about, gap, gapTo, lapTime, seconds } from './format'
 import { Icon, type IconName } from './icons'
 import { LazyConditions } from './lazySlots'
-import { setPanels, toSteadier, usePanels } from './panels'
+import { setPanels, showTools, toSteadier, usePanels } from './panels'
 import { pickedRef, store, usePlace, useStore } from './store'
 
 /** A time with its thousandths smaller. */
@@ -82,12 +83,19 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
         {timed ? <button type="button" class="act" aria-label="Share" aria-haspopup="menu" onClick={open('share')}><Icon n="share" /><span>Share</span></button> : null}
         {/* No timed lap, nothing to export (WEB-41) */}
         <div class="strip-action">{timed && !est ? props.exportSlot : null}</div>
+        <MoreTools class="act tools" />
         <IconButton n="search" class="find" label="Find a command (⌘K)" keys="Meta+K" onClick={() => dispatchEvent(new Event('pacer:commands'))} />
         <IconButton n="gear" label="Settings" onClick={open('gear')} />
         <a class="act round" href={location.pathname} title={demo ? 'Use your own file' : 'Open another recording'} aria-label={demo ? 'Use your own file' : 'Open another recording'}><Icon n="open" /></a>
       </div>
     </header>
   )
+}
+
+/** The one place for what few need, most of it in every panel (app.css): it is there, or it is not. */
+export function MoreTools(props: { class: string }) {
+  const { tools } = usePanels(), word = tools ? 'Fewer tools' : 'More tools'
+  return <button type="button" class={props.class} aria-expanded={tools} title="Frame by frame, marks, measuring, zoom, more colours for the map, laps timed from the film, the check against official times" onClick={() => showTools(!tools)} aria-label={word}><Kit name="dots-three" size={22} /><span>{word}</span></button>
 }
 
 export function IconButton(props: { n: IconName; label: string; keys?: string; pressed?: boolean; class?: string; onClick: (e: MouseEvent) => void }) {

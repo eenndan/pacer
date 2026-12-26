@@ -32,12 +32,12 @@ export function Setups(props: { st: Studio }) {
   const far = own ? apart(own.post.setup, ref.post.setup) : []
   return <div class="cs-setup" role="group" aria-label="What they were driven with" data-open={open || undefined}><button type="button" class="k-chip cs-kit" aria-expanded={open} onClick={() => set(!open)}>Kart, tyres, weight<Icon name={open ? 'caret-up' : 'caret-down'} size={14} /></button>{what(0)}{own ? what(focus) : null}{far.length ? <span class="cs-far" role="group" aria-label="Beside the reference">{far.map((x) => <b key={x}>{x}</b>)}</span> : null}</div>
 }
-export function Tray(props: { st: Studio; /** A phone's: the setups stand elsewhere, and its bar has no way to the open recording (SRV-74). */ bare?: boolean }) {
+export function Tray(props: { st: Studio; /** A phone's: the setups stand elsewhere. */ bare?: boolean }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus)
   const drop = (e: DragEvent) => { e.preventDefault(); const i = Number(e.dataTransfer?.getData('text/pacer-slot')); if (i) st.refer(i) }
   return (<>
     <div class="cs-tray" data-n={slots.length} role="group" aria-label="The laps compared">
-      {props.bare && slots.some((x) => x.key.startsWith('open-')) ? <a class="k-icon-btn cs-back" href="#/analyse" aria-label="Back to the recording"><Icon name="arrow-left" size={24} /></a> : null}
+      {slots.some((x) => x.key.startsWith('open-')) ? <a class={props.bare ? 'k-icon-btn cs-back' : 'cs-add'} href="#/analyse" aria-label="Back to the recording"><Icon name="arrow-left" size={props.bare ? 24 : 20} />{props.bare ? null : <span>Recording</span>}</a> : null}
       <h1 class="soc-sr" tabIndex={-1}>{`Compare: ${slots.map((x) => nameIn(slots, x, slots[focus])).join(', ')}`}</h1>
       {slots.map((x, i) => {
         const d = st.gapOf(i), { post } = x, name = x.local ? nameIn(slots, x) : nameOf(post), odd = i && !x.local && post.vehicleClass !== slots[0]!.post.vehicleClass
@@ -74,9 +74,17 @@ export function Share(props: { st: Studio }) {
   if (slots.length < 2) return null
   const what = attachOf(st), own = st.s.slots[st.s.focus]
   const file = slots.some((x) => x.post.source), friend = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void import('../friends/SendFriend').then((m) => m.sendSlots(from, slots, st.s.focus)).catch((x) => toast(lineOf(x), { bad: true })) }
-  const clip = <button type="button" class={what ? 'k-icon-btn' : 'k-btn'} aria-label="Save a clip" title="Save a clip" onClick={(e) => saveClip(st, e.currentTarget)}><Icon name="film-slate" size={what ? 22 : 20} />{what ? null : 'Save a clip'}</button>
+  const clip = <button type="button" class="k-icon-btn" aria-label="Save a clip" title="Save a clip" onClick={(e) => saveClip(st, e.currentTarget)}><Icon name="film-slate" size={22} /></button>
   const talk = <button type="button" class="k-icon-btn" aria-label="Talk over it" title="Talk over it" onClick={() => openTalk(st)}><Icon name="microphone" size={22} /></button>
-  if (!what) return slots.some((x) => x.post.mine) && !file ? <div class="cs-share"><button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />Send to a friend</button>{talk}{clip}</div> : <div class="cs-share">{talk}{clip}</div>
+  if (!what) {
+    // Read from this browser: the lap itself is what can be posted yet, by the sheet that the recording has (SRV-82).
+    const mine = own?.post.mine && own.local ? own : slots.find((x) => x.post.mine && x.local)
+    return <div class="cs-share">
+      {mine ? <button type="button" class="k-btn" onClick={(e) => { const from = e.currentTarget; void import('../social/PostSource').then((m) => m.postSlot(mine.key, from)).catch(failed) }}><Icon name="plus-square" size={20} />Post lap {mine.key.split(/[-.]/).pop()}</button> : null}
+      {slots.some((x) => x.post.mine) && !file ? <button type="button" class="k-btn" aria-label="Send to a friend" onClick={friend}><Icon name="file-arrow-up" size={20} />{mine ? 'Send' : 'Send to a friend'}</button> : null}
+      {talk}{clip}
+    </div>
+  }
   // Friends' laps and none of mine: what is said of them goes back to them (WEB-287).
   const back = file && !slots.some((x) => x.post.mine)
   return (
