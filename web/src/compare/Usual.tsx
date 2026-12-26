@@ -64,7 +64,7 @@ export default function Usual({ st }: { st: Studio }) {
     <div class="us">
       {usual ? <p class="cs-say">{usuallySays(usual, nameOf(slots[focus]!.post)).replace(/(\d) s /g, '$1\u00a0s ')}</p> : null}
       {first ? <p><b>C{first.n}</b> {says(first)}.</p> : null}
-      {c && here && here.most > 1 ? <button type="button" class="k-btn small" {...sheet.near} onClick={() => void sheet().then((m) => m.openSheet({ title: `Every lap through C${c.n}`, tall: 0.9 }, (close) => <Always st={st} corner={c} bare close={close} />), console.error)}><Icon name="chart-line" size={18} />Every lap through C{c.n}</button> : null}
+      {c && here && here.most > 1 ? <button type="button" class="k-btn small us-all" {...sheet.near} onClick={() => void sheet().then((m) => m.openSheet({ title: `Every lap through C${c.n}`, tall: 0.9 }, (close) => <Always st={st} corner={c} bare close={close} />), console.error)}><Icon name="chart-line" size={18} />Every lap through C{c.n}</button> : null}
     </div>
   )
 }
