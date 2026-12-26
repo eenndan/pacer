@@ -1,24 +1,25 @@
 // What is said under a comparison (WEB-222), at a place of it or about all of it.
-import { useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import { ANALYSES, analysisComments, commentAnalysis, type AnalysisComment } from '../community/api/analyses'
 import { useLive } from '../community/use'
 import type { CompareAnswer } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Chip } from '../kit/controls'
 import { Icon } from '../kit/Icon'
+import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { day, failed, plural } from '../social/ui'
 import { ago, noteAt, placeName, spanOf } from './model'
 
 export function Talk(props: { id: string; cmp: CompareAnswer; /** Whom it doesn't reach: they came in a lap file. */ alone?: string; place: () => number; onGo: (f: number) => void }) {
   const { cmp } = props, got = useLive(() => analysisComments(props.id), [props.id], ANALYSES), all: AnalysisComment[] = got.data ?? []
-  const [text, setText] = useState(''), [at, setAt] = useState<number | null>(null), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
+  const [text, setText] = useState(''), key = useRef(requestKey()).current, [at, setAt] = useState<number | null>(null), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
   const send = async (e: Event) => {
     e.preventDefault()
     if (busy || !text.trim()) return
     setBusy(true)
     say(null)
-    try { await commentAnalysis(props.id, text, at ?? undefined); setText(''); setAt(null) } catch (err) { say(failed(err)) }
+    try { await commentAnalysis(props.id, text, at ?? undefined, key.of([props.id, text, at])); key.forget(); setText(''); setAt(null) } catch (err) { say(failed(err)) }
     setBusy(false)
   }
   return (
