@@ -4,7 +4,7 @@ import { hrefOf } from '../attach'
 
 /** The page's own address, and where it opens (WEB-308). */
 export default {
-  id: 'copy-link', label: 'Copy link', icon: 'link-simple', order: 90,
+  id: 'copy-link', label: 'Copy link', icon: 'link-simple', order: 7,
   when: (what) => what.kind !== 'story',
   run: async (what) => {
     try {

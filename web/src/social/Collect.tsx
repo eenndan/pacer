@@ -1,15 +1,16 @@
 // A lap put in one's collections (WEB-216), and a collection made or changed: two sheets, opened after Save, from the send sheet and from Saved.
-import { useRef, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { collect, collections, COLLECTIONS, putCollection, removeCollection } from '../community/api/collections'
 import type { Collection } from '../community/types'
 import { useLive } from '../community/use'
-import { Segmented } from '../kit/controls'
+import { Empty, Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { api } from './api'
 import './collect.css'
-import { VISIBILITIES, type Visibility } from './contracts'
+import { LapRow } from '../messages/LapRow'
+import { VISIBILITIES, type LapPost, type Visibility } from './contracts'
 import { requestKey } from './kept'
 import { Pic } from './Tile'
 import { WHO, failed, plural } from './ui'
@@ -67,6 +68,22 @@ function Pick(props: { postId: string; handle: string; close: () => void }) {
     </div>
   )
 }
+/** The laps I saved, each in this collection or not (SRV-101): each had to be opened, and put in from under Send, six presses a lap. */
+function Laps(props: { of: Collection }) {
+  const [all, set] = useState<readonly LapPost[] | null>(null), [next, go] = useState<string | null>(null), [error, say] = useState<string | null>(null), [had, put] = useState<ReadonlySet<string>>(new Set(props.of.items.map((i) => i.post.id)))
+  const more = (at?: string) => void api.saved(at).then((p) => { set((was) => [...was ?? [], ...p.items.filter((x) => !was?.some((y) => y.id === x.id))]); go(p.next) }, (e) => (at ? void toast(failed(e), { bad: true }) : say(failed(e))))
+  useEffect(() => more(), [])
+  const flip = (id: string) => {
+    const on = !had.has(id), to = (on: boolean) => put((was) => { const now = new Set(was); if (on) now.add(id); else now.delete(id); return now })
+    to(on)
+    // Put back after a slip it has its note again.
+    collect(props.of.id, id, on, on ? props.of.items.find((i) => i.post.id === id)?.note : undefined).catch((e) => { to(!on); toast(failed(e), { bad: true }) })
+  }
+  if (error) return <p class="soc-err" role="alert">{error}</p>
+  if (all && !all.length) return <Empty icon="bookmark-simple" title="Nothing saved yet" action={{ label: 'Find laps', href: '#/explore' }} />
+  return <div aria-busy={!all}>{all?.map((p) => <LapRow key={p.id} post={p} who on={had.has(p.id)} onClick={() => flip(p.id)} />)}{next ? <button type="button" class="k-btn wide" onClick={() => more(next)}>Show more</button> : null}</div>
+}
+export const openCollectionLaps = (of: Collection): void => void openSheet({ title: 'Your saved laps', tall: 0.86 }, () => <Laps of={of} />)
 /** Which of my collections a lap is in. */
 export function openCollect(postId: string): void {
   void api.me().then((me) => {

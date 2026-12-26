@@ -11,7 +11,7 @@ import { Empty } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
-import { openCollectionForm } from '../social/Collect'
+import { openCollectionForm, openCollectionLaps } from '../social/Collect'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
 import { Grid, Pic, Tile, Waiting } from '../social/Tile'
@@ -66,7 +66,8 @@ export default function CollectionPage({ args }: PageProps) {
       </header>
       <div class="cln-acts">
         {can ? <button type="button" class={`k-btn ${picked ? '' : 'primary'}`} aria-pressed={!!picked} onClick={() => pick(picked ? null : firstTwo(c))}><Icon name="square-split-horizontal" size={20} />{picked ? 'Cancel' : 'Compare'}</button> : null}
-        <button type="button" class="k-btn" onClick={(e) => void openSend({ kind: 'collection', id }, e.currentTarget)}><Icon name="paper-plane-tilt" size={20} />Send</button>
+        <button type="button" class="k-btn" onClick={(e) => (c.mine && c.visibility === 'private' ? toast('Only you see this collection', { action: { label: 'Let others see it', run: () => openCollectionForm({ of: c }) } }) : void openSend({ kind: 'collection', id }, e.currentTarget))}><Icon name="paper-plane-tilt" size={20} />Send</button>
+        {c.mine ? <button type="button" class="k-icon-btn" aria-label="Add laps" title="Add laps" onClick={() => openCollectionLaps(c)}><Icon name="plus" size={20} /></button> : null}
         {c.mine ? <button type="button" class="k-icon-btn" aria-label="Edit collection" onClick={() => openCollectionForm({ of: c })}><Icon name="pencil-simple" size={20} /></button> : null}
       </div>
       {c.items.length ? (
@@ -85,7 +86,7 @@ export default function CollectionPage({ args }: PageProps) {
             )
           })}
         </Grid>
-      ) : <Empty icon="bookmark-simple" title="No laps in it yet" action={{ label: 'Find laps', href: '#/explore' }} />}
+      ) : <Empty icon="bookmark-simple" title="No laps in it yet" action={c.mine ? { label: 'Add saved laps', onClick: () => openCollectionLaps(c) } : undefined} />}
       {picked ? (
         <div class="cln-bar">{picked.length < 2 ? <span class="k-btn big wide" aria-disabled="true">Pick {2 - picked.length} more</span>
           : <a class="k-btn primary big wide" href={to.compare(...picked)}>Compare {picked.length} laps</a>}</div>

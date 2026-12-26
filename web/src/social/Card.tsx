@@ -15,6 +15,7 @@ import { Icon } from '../kit/Icon'
 import { LapTime, RankChip } from '../kit/marks'
 import { Media, burst } from '../kit/Media'
 import { toast } from '../kit/toast'
+import { savedSays } from './savedSays'
 import { TrackArt, turnOf } from '../kit/TrackArt'
 import { ago, when as onDate } from '../kit/time'
 import { api } from './api'
@@ -24,7 +25,7 @@ import { openWith } from './openLap'
 import { to } from './routes'
 import { countLaps } from './counted'
 import { failed, Later, plural, preparing, useMedia, Words } from './ui'
-import type { Who } from './who'
+import { type Who, useOff } from './who'
 import { reducedMotion } from '../kit/theme'
 import { isSample } from '../world/poster'
 import { usePoster } from '../world/WorldPoster'
@@ -196,7 +197,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
     api.save(post.id, on).then((r) => {
       Object.assign(post, r)
       patchFeed(post.id, r)
-      if (on) toast('Saved', { action: { label: 'See all', run: () => (location.hash = '#/me?saved') } })
+      savedSays(post.id, on)
     }, (e) => { setSaved(!on); toast(failed(e), { bad: true, ...signIn(e) }) })
   }
   const open = () => {
@@ -206,7 +207,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
   }
   const more = (from: HTMLElement) => void (post.mine ? import('./FeedMore').then((m) => m.openMine(post)) : import('./FeedMore').then((m) => m.openMore(post, from)))
   const comments = (id?: string) => void import('./Comments').then((m) => m.openComments(post, { onHidden: (blocked) => { if (blocked) refreshFeed() }, ...(id ? { show: { id } } : {}) }))
-  const best = who?.best(post) ?? null, off = best ? Math.round((post.lapTimeS - best.lapTimeS) * 1000) / 1000 : null
+  const best = who?.best(post) ?? null, off = useOff(post, best)
   const still = usePoster(media?.posterUrl ? null : post, '4:5')
   const said = `${lapTime(post.lapTimeS)} at ${post.track.name}`, film = media?.posterUrl ?? still ?? undefined, ready = media?.state === 'ready' && media.video
   // A sample lap's video is drawn when it is to play; that of a card which has come near the window, quietly before (WEB-226).
