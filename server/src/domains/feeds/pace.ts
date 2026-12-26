@@ -26,7 +26,7 @@ export async function paces(c: Ctx, on: Sql, at: (string | number)[] | null, n: 
   return [...out, ...await some(sql`g.best IS NULL`, sql`${NO_RECORD} + 0`, sql`1`, sql``, n - out.length)]
 }
 /** The first pages of all of them are the records themselves, thousands: these are kept (held.ts), and before them come only the reader's own quicker laps that do not rank. Null: that is
- *  not a page full, or not what this reader finds. */
+ *  not a page full. Of what is not kept for this reader only what is no slower than a record counts: between two slower ones may be others' laps, which are not looked for here. */
 async function records(c: Ctx, on: Sql, at: (string | number)[] | null, n: number, cls?: string): Promise<Paced[] | null> {
   const its = and(sql`h.steps IS NOT NULL AND h.author_id NOT IN ${away(c)}`, cls !== undefined && sql`h.vehicle_class = ${cls}`), ratio = sql`l.lap_time_s / h.best_s`, order = sql`ORDER BY off, l.created_at DESC, l.id DESC LIMIT ${n}`
   const [off, day, id] = at ?? [], after = at ? sql`(${ratio} > ${off} OR (${ratio} = ${off} AND (l.created_at < ${day} OR (l.created_at = ${day} AND l.id < ${id}))))` : sql`1`
@@ -34,7 +34,7 @@ async function records(c: Ctx, on: Sql, at: (string | number)[] | null, n: numbe
     c.all<Paced>(sql`SELECT l.id, l.created_at, 1 AS off FROM held h CROSS JOIN laps l ON l.id = h.lap_id WHERE ${and(its, at && off === 1 && sql`h.at <= ${day}`, after, on)} ORDER BY h.at DESC, h.lap_id DESC LIMIT ${n}`),
     c.all<Paced>(sql`SELECT l.id, l.created_at, 1 AS off FROM held h CROSS JOIN laps l ON l.track_id = h.track_id AND l.vehicle_class = h.vehicle_class AND l.lap_time_s = h.best_s WHERE ${and(its, sql`h.level > 0 AND l.id <> h.lap_id AND ${ranks()}`, after, on)} ${order}`),
     c.all<Paced>(sql`SELECT l.id, l.created_at, ${ratio} AS off FROM ${allApart(c, sql`a.lap_time_s <= (SELECT best_s FROM held WHERE track_id = a.track_id AND vehicle_class = a.vehicle_class)`)} JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class WHERE ${and(its, after, on)} ${order}`),
-    paces(c, on, at, n, undefined, cls, unsure(c))])).flat()
+    paces(c, on, at, n, undefined, cls, unsure(c))])).flat().filter((r) => r.off <= 1)
   return all.length >= n ? all.sort((a, b) => a.off - b.off || b.created_at - a.created_at || (a.id < b.id ? 1 : -1)).slice(0, n) : null
 }
 /** With `offRecord`, but where the class has no record. */
