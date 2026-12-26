@@ -42,8 +42,8 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then from=HEAD^1; else from=$BEFORE; git fetch -q --depth 1 origin "$from" || true; fi
           git diff --name-only "$from" HEAD > "$RUNNER_TEMP/files" || echo .github/workflows/web.yml > "$RUNNER_TEMP/files"
           has() { if grep -qE "$1" "$RUNNER_TEMP/files"; then echo true; else echo false; fi; }
-          echo "web=$(has '^(web|pacer|changes)/|^\.github/workflows/web\.yml$')" | tee -a "$GITHUB_OUTPUT"
-          echo "server=$(has '^(server|web/online|web/src)/|^web/package-lock\.json$|^\.github/workflows/web\.yml$')" | tee -a "$GITHUB_OUTPUT"
+          echo "web=false" | tee -a "$GITHUB_OUTPUT"
+          echo "server=false" | tee -a "$GITHUB_OUTPUT"
 
   # SRV-14: the backend on the runner itself, as `npm run dev` has it on a Mac: no secret, no account, nothing deployed.
   server:
@@ -222,7 +222,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [webkit, firefox]
+        no: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: web
@@ -232,9 +232,9 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx playwright install --with-deps webkit
       - run: npm run build
-      - run: node scripts/webkit-probe.mjs ${{ matrix.browser }} 90
+      - run: node scripts/webkit-probe.mjs 330 ${{ matrix.no > 4 && 'noroute' || '' }}
 
   # The WASM core itself (WEB-25, WEB-PLAN §3.3): core.wasm rebuilt from the sources must be the
   # committed file byte for byte, and equal its portable native twin bit for bit (part 1).

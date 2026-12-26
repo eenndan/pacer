@@ -1,51 +1,52 @@
-// TEMPORARY (SRV-94): does WebKit drop a MessageChannel nobody holds before its message is there? node scripts/webkit-probe.mjs [chrome|webkit|firefox]
+// TEMPORARY (SRV-94): first pages as smoke.mjs opens them, many times, and what hangs where one does not come. node scripts/webkit-probe.mjs <seconds> [noroute]
 import { spawn } from 'node:child_process'
-import { chromium } from 'playwright'
-import { firefox, webkit } from './quiet.mjs'
-const web = new URL('..', import.meta.url).pathname, which = process.argv[2] ?? 'webkit', LOADS = Number(process.argv[3] ?? 60)
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { webkit } from './quiet.mjs'
+const web = new URL('..', import.meta.url).pathname, SECONDS = Number(process.argv[2] ?? 60), routed = process.argv[3] !== 'noroute'
 const server = spawn(process.execPath, [web + 'node_modules/vite/bin/vite.js', 'preview', '--port', '4555', '--strictPort', '--host', '127.0.0.1'], { cwd: web, stdio: ['ignore', 'pipe', 'inherit'] })
 await new Promise((ok) => server.stdout.on('data', (d) => String(d).includes('4555') && ok()))
-const url = 'http://127.0.0.1:4555/', b = which === 'chrome' ? await chromium.launch({ channel: 'chrome' }) : await { webkit, firefox }[which].launch()
-// 1. the thing itself
-const p = await b.newPage()
-await p.goto(url + '#/about')
-for (const held of [false, true]) {
-  const r = await p.evaluate(async (held) => {
-    const keep = new Set(), breath = () => new Promise((ok) => { const c = new MessageChannel(); if (held) keep.add(c); c.port1.onmessage = () => { keep.delete(c); c.port1.close(); ok() }; c.port2.postMessage(0) })
-    let sent = 0, came = 0
-    const end = performance.now() + 8_000
-    while (performance.now() < end) {
-      for (let i = 0; i < 50; i++) { sent++; void breath().then(() => came++) }
-      const junk = []; for (let i = 0; i < 20_000; i++) junk.push({ i, s: [i] })
-      await new Promise((ok) => setTimeout(ok, 0))
-    }
-    await new Promise((ok) => setTimeout(ok, 3000))
-    return { sent, came, lost: sent - came }
-  }, held)
-  console.log(`${which}: channel ${held ? 'held    ' : 'not held'}`, JSON.stringify(r))
+const url = 'http://127.0.0.1:4555/', end = Date.now() + SECONDS * 1000
+const watch = () => {
+  const log = window.__log = [], t = () => Math.round(performance.now()), open = new Map(); let n = 0
+  window.__open = open
+  const req = (q, what) => { const k = ++n; open.set(k, `${what} @${t()}`); const off = () => open.delete(k); q.addEventListener('success', off); q.addEventListener('error', off); return q }
+  const io = IDBFactory.prototype.open; IDBFactory.prototype.open = function (...a) { return req(io.apply(this, a), `idb.open ${a[0]}`) }
+  for (const [P, ms] of [[IDBObjectStore, ['get', 'getAll', 'put', 'add', 'getKey', 'getAllKeys', 'delete']], [IDBIndex, ['get', 'getAll']]]) for (const m of ms) { const f = P.prototype[m]; P.prototype[m] = function (...a) { return req(f.apply(this, a), `${m} ${this.name}`) } }
+  const f0 = window.fetch; window.fetch = function (...a) { const k = ++n; open.set(k, `fetch ${a[0]?.url ?? a[0]} @${t()}`); const p = f0.apply(this, a); p.finally(() => open.delete(k)).catch(() => {}); return p }
+  new MutationObserver((all) => { for (const m of all) for (const l of m.addedNodes) if (l.tagName === 'LINK') { const k = ++n, s = `link ${l.rel} ${l.href.split('/').pop()}`; open.set(k, `${s} @${t()}`); l.addEventListener('load', () => open.delete(k)); l.addEventListener('error', () => { open.delete(k); log.push(`ERR ${s} ${t()}`) }) } }).observe(document, { childList: true, subtree: true })
+  addEventListener('unhandledrejection', (e) => log.push(`rejected ${e.reason} ${t()}`)); addEventListener('error', (e) => log.push(`error ${e.message} ${t()}`), true)
+  addEventListener('visibilitychange', () => log.push(`${document.visibilityState} ${t()}`), true)
+  navigator.serviceWorker?.addEventListener('controllerchange', () => log.push(`controller ${t()}`))
+  let frames = 0; const fr = () => { frames++; requestAnimationFrame(fr) }; requestAnimationFrame(fr); window.__frames = () => frames
 }
-await p.close()
-// 2. pages of the app, with garbage made beside them
-for (const held of [false, true]) {
-  let empty = 0, n = 0, lostIn = 0
-  const say = []
-  const left = Array.from({ length: LOADS }, (_, i) => ['#/messages/th-rival', '#/reviews', '#/tracks'][i % 3])
-  await Promise.all([1, 2, 3].map(async () => { for (let to; (to = left.shift());) {
-    const c = await b.newContext(), page = await c.newPage()
-    await page.addInitScript((held) => {
-      const M = MessageChannel, keep = []
-      window.__sent = 0; window.__came = 0
-      window.MessageChannel = function () { const c = new M(); if (held) keep.push(c); c.port1.addEventListener('message', () => window.__came++); const post = c.port2.postMessage; c.port2.postMessage = function (...a) { window.__sent++; return post.apply(this, a) }; return c }
-      setInterval(() => { const junk = []; for (let i = 0; i < 30_000; i++) junk.push({ i, s: [i] }) }, 1)
-    }, held)
-    await page.goto(url + to)
-    const what = to === '#/reviews' ? page.getByRole('link', { name: /What am I doing wrong here/ }) : to === '#/tracks' ? page.getByRole('link', { name: /^Quillmere Park, / }).first() : page.getByRole('textbox', { name: /^Message to/ })
-    n++
-    const there = await what.waitFor({ state: 'attached', timeout: 12_000 }).then(() => true, () => false), s = await page.evaluate(() => ({ sent: window.__sent, came: window.__came, main: document.querySelector('main')?.innerText.slice(0, 80), busy: document.querySelectorAll('[aria-busy=true]').length }))
-    if (s.sent > s.came) lostIn++
-    if (!there) { empty++; if (say.length < 4) say.push(`${to} ${JSON.stringify(s)}`) }
-    await c.close()
-  } }))
-  console.log(`${which}: ${n} pages, channel ${held ? 'held    ' : 'not held'}: ${empty} without what they should show, ${lostIn} with a message that never came`, say.join('\n   '))
-}
-await b.close(); server.kill(); process.exit(0)
+let n = 0, miss = 0
+const took = []
+await Promise.all([1, 2].map(async () => { while (Date.now() < end) {
+  const to = ['#/messages/th-rival', '#/reviews', '#/explore'][n++ % 3], dir = mkdtempSync(join(tmpdir(), 'probe-')), c = await webkit.launchPersistentContext(dir, { headless: true, viewport: { width: 1440, height: 900 }, locale: 'en-GB', acceptDownloads: true })
+  if (routed) await c.route((u) => !u.href.startsWith(url) && /^http/.test(u.protocol), (r) => r.abort())
+  const said = [], pending = new Set()
+  c.on('request', (r) => pending.add(r)); c.on('requestfinished', (r) => pending.delete(r)); c.on('requestfailed', (r) => { pending.delete(r); said.push(`failed ${r.url().split('/').pop()} ${r.failure()?.errorText}`) })
+  await c.addInitScript(watch)
+  const p = await c.newPage()
+  p.setDefaultTimeout(20_000)
+  p.on('console', (m) => said.push(`${m.type()}: ${m.text()}`)); p.on('pageerror', (e) => said.push(`pageerror ${e.message}`))
+  const t0 = Date.now(), ok = await (async () => {
+    await p.goto(url + to); await p.waitForLoadState('load')
+    if (to === '#/explore') await p.getByRole('link', { name: 'Tracks', exact: true }).click({ timeout: 12_000 })
+    await (to === '#/reviews' ? p.getByRole('link', { name: /What am I doing wrong here/ }) : to === '#/explore' ? p.getByRole('link', { name: /^Quillmere Park, / }).first() : p.getByRole('textbox', { name: /^Message to/ })).waitFor({ state: 'attached', timeout: 12_000 })
+  })().then(() => true, () => false)
+  took.push(Date.now() - t0)
+  if (!ok) {
+    miss++
+    const is = await Promise.race([p.evaluate(() => ({ at: location.hash, now: Math.round(performance.now()), ready: document.readyState, seen: document.visibilityState, frames: window.__frames(), body: document.body.className, main: document.querySelector('main')?.innerText.slice(0, 200) ?? '(no main)', nav: !!document.querySelector('nav'), busy: [...document.querySelectorAll('[aria-busy=true]')].map((e) => e.className), open: [...window.__open.values()].slice(0, 25), log: window.__log, res: performance.getEntriesByType('resource').length, last: performance.getEntriesByType('resource').slice(-3).map((r) => `${r.name.split('/').pop()} ${Math.round(r.responseEnd)}`) })), new Promise((ok) => setTimeout(() => ok('the page does not answer'), 4000))]).catch((e) => String(e))
+    console.log(`MISS ${to} after ${Date.now() - t0} ms, page ${n}\n  ${JSON.stringify(is)}\n  pending: ${[...pending].map((r) => r.url().split('/').pop()).slice(0, 20)}\n  said: ${said.slice(0, 12).join(' | ')}`)
+    // Does it come if one waits, or if one asks again?
+    await p.reload().catch(() => {}); console.log('  after a reload:', await p.getByRole('main').innerText({ timeout: 5000 }).then((x) => x.slice(0, 80).replace(/\n/g, ' '), (e) => e.message.split('\n')[0]))
+  }
+  await c.close(); rmSync(dir, { recursive: true, force: true })
+} }))
+took.sort((a, b) => a - b)
+console.log(`${n} pages${routed ? '' : ', no route'}: ${miss} missed; ms median ${took[took.length >> 1]}, p99 ${took[Math.floor(took.length * 0.99)]}`)
+server.kill(); process.exit(0)
