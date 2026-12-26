@@ -166,8 +166,9 @@ function LineUp({ s, parts, at, close }: { s: Session; parts: Part[]; at: number
   return (
     <>
       <div class="lu-film">
-        <video ref={video} playsInline muted preload="auto" onPlay={() => setPlaying(true)} onPause={() => { setPlaying(false); setT(now()) }} onTimeUpdate={() => { if (!video.current!.paused) setT(now()) }}
-          onEnded={() => { if (k.current + 1 < parts.length) { seek(starts[k.current + 1]!); void video.current!.play() } }} onError={() => void whyNoPicture(parts[Math.max(0, k.current)]!.file.file).then(setBad)} />
+        {/* A last word of the film may come when the sheet is gone, and `video` with it (SRV-91). */}
+        <video ref={video} playsInline muted preload="auto" onPlay={() => setPlaying(true)} onPause={() => { setPlaying(false); setT(now()) }} onTimeUpdate={() => { if (video.current?.paused === false) setT(now()) }}
+          onEnded={() => { if (video.current && k.current + 1 < parts.length) { seek(starts[k.current + 1]!); void video.current!.play() } }} onError={() => void whyNoPicture(parts[Math.max(0, k.current)]!.file.file).then(setBad)} />
         {bad ? <p class="lu-bad" role="alert">{bad}</p> : null}
       </div>
       <input type="range" class="lu-bar" aria-label="Moment in the video" min={0} max={len} step={step} value={t} onInput={(e) => { video.current!.pause(); seek(Number(e.currentTarget.value)) }} />

@@ -2094,7 +2094,11 @@ const WALKS = {
       await open(log, blank)
       await sheet.waitFor({ timeout: 40_000 })
       await sheet.getByText('No whole lap is in the video there.').or(sheet.getByText(/in the video\.$/)).waitFor()
+      // The film says once more where it is when the sheet has just gone (SRV-91): seen now and then, and brought about here.
+      const film_ = await sheet.locator('video').elementHandle()
       await sheet.getByRole('button', { name: 'Close' }).click()
+      await sheet.waitFor({ state: 'detached' })
+      await film_.evaluate((v) => v.dispatchEvent(new Event('timeupdate')))
       await on('button', 'Add video').waitFor()
       await shows('drawn', 'a film that lies nowhere yet')
     } finally { rmSync(dir, { recursive: true, force: true }) }
