@@ -9,7 +9,7 @@ import { unweighed } from '../../../../web/src/social/setup'
 import { no, need, type Ctx, type Sent } from '../../ctx'
 import { mediaUrl, trackOf, type TrackRow } from '../../dress'
 import { limit } from '../../limit'
-import { used } from '../../media'
+import { giving, used } from '../../media'
 import { hashOf } from '../../session'
 import { list, sql, type Sql } from '../../sql'
 import { seesTrack } from '../../tracks'
@@ -68,11 +68,12 @@ export async function importPost(c: Ctx, given: SharedLap, bytes: { clip?: unkno
     if (here && (!film || !here.kept_by || here.media_state === 'ready')) return { post: await whole(c, here.id), added: false }
     const id = here?.id ?? own, f = files(id, { clip: film?.clip.key, poster: poster?.key }), show = film && sql`UPDATE laps SET media_state = 'ready', media_line = NULL, media_at = ${c.now}, clip_key = ${film.clip.key}, poster_key = COALESCE(${poster?.key}, poster_key), clip = ${JSON.stringify(film.figures)} WHERE id = ${id}`
     const pictures = film ? [...f.before, show!, sql`UPDATE lap_data SET clip_t = ${JSON.stringify(film.t)} WHERE lap_id = ${id}`, ...f.after] : []
-    if (here) { await c.batch(pictures); return { post: await whole(c, id), added: false } }
+    const give = (batch: Sql[]) => giving(c, `lap:${id}`, [film?.clip.key, poster?.key].filter((k) => k !== undefined), batch)
+    if (here) { await give(pictures); return { post: await whole(c, id), added: false } }
     const [track, author] = await Promise.all([trackFor(c, lap.track), friendOf(c, lap.author)]), tele = lap.telemetry ? await putTelemetry(c, id, lap.telemetry, crypto.randomUUID()) : null, { weightKg, weightFor: _, ...drove } = lap.setup ?? {}
     try {
       // Its keeper is its author here, so that no count or rank of anybody's has it (see.ts `ranks`, `kept_by`); whose it is, the file says. Its weight was put in to be read.
-      await c.batch([
+      await give([
         ...(track.add ? [track.add] : []),
         sql`INSERT INTO laps (id, author_id, kept_by, said_by, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, caption, setup, weight_kg, weight_for, sectors, session, level_s, open_ms, demo, tele_key) VALUES (${id}, ${c.who}, ${c.who}, ${JSON.stringify(author)}, ${track.id}, ${lap.lapTimeS}, ${Math.min(lap.sharedAt, c.now)},
           ${lap.vehicleClass}, ${lap.conditions}, ${lap.visibility}, ${lap.caption}, ${Object.keys(drove).length ? JSON.stringify(drove) : null}, ${weightKg}, 'public', ${JSON.stringify(lap.sectorsS)}, ${session ? JSON.stringify(session) : null}, ${asked(lap.trace).levelS}, ${asked(lap.trace).openMs}, ${!!lap.demo}, ${tele})`,
