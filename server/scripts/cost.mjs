@@ -1,8 +1,8 @@
 // What each question costs on a full store (`node scripts/many.mjs --town --state <folder>`, then the server on it): statements, rows read (what D1 bills), the
 // time in the database and the bytes answered; the dearest first. `--why <part of a name>` lists its statements. `--keep <file>` writes the answers down, `--same <file>`
-// says which are others now. Many at a time: crowd.mjs.
+// says which are others now. `--sweep`: what the clean-up reads. Many at a time: crowd.mjs.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { as } from './client.mjs'
+import { as, cron } from './client.mjs'
 import { plans } from './plans.mjs'
 
 // Never by default: that is the server somebody works with, and this one signs in and writes.
@@ -26,6 +26,15 @@ const ASKED = {
 }
 const go = async (who, path, a) => { const t = performance.now(), r = await who.go(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(args.includes('--plans') ? { 'X-Asked': '1' } : {}) }, body: JSON.stringify(Object.fromEntries(a.flatMap((v, i) => (v === undefined ? [] : [[i, v]])))) }), text = await r.text(); return { status: r.status, text, ms: performance.now() - t, cost: JSON.parse(r.headers.get('x-cost') ?? '[]') } }
 
+// What the clean-up reads (cron.ts), every quarter of an hour.
+if (args.includes('--sweep')) {
+  const at = `${process.env.PACER_SERVER}/cdn-cgi/local/explorer/api/d1/database`
+  await cron()
+  const { read, dear } = JSON.parse((await (await fetch(`${at}/${(await (await fetch(at)).json()).result[0].uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: "SELECT v FROM upkeep WHERE k = 'cost'" }) })).json()).result[0].results.rows[0][0])
+  console.log(`${read} rows read by the sweep`)
+  for (const [r, w, ms, t] of dear) console.log(`${String(r).padStart(8)} read ${String(w).padStart(6)} wrote ${ms.toFixed(1).padStart(7)} ms  ${t}`)
+  process.exit()
+}
 const plan = args.includes('--plans') && await plans()
 const rows = [], said = {}, why = of('--why')
 for (const [page, all] of Object.entries({ ...ASKED, 'Signed out': [['social/feed'], ['social/explore'], ['more/circle/reader'], ['social/leaderboard', track], ['social/user', 'many_1']] })) for (const [path, ...a] of all) {

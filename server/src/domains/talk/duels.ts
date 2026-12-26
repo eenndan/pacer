@@ -187,9 +187,9 @@ export const duels = {
 /** For a batch that shares a lap, or without one whatever came in the last days: the other in a running duel hears of a lap that is its driver's best there. */
 export const turn = (c: Ctx, lap?: string): Sql => sql`INSERT INTO news (user_id, kind, who_id, at, key, data)
   SELECT CASE WHEN l.author_id = d.from_id THEN d.to_id ELSE d.from_id END AS whose, 'duel-turn', l.author_id, l.created_at, 'duel-turn:' || d.id, json_object('duel', d.id, 'by', l.id)
-  FROM duels d JOIN laps l ON l.author_id IN (d.from_id, d.to_id) AND ${counts} AND l.created_at >= d.answered_at AND l.created_at < d.ends_at
+  FROM ${lap === undefined ? sql`duels d INDEXED BY duels_due CROSS JOIN laps l INDEXED BY laps_ranked` : sql`duels d JOIN laps l`} ON l.author_id IN (d.from_id, d.to_id) AND ${counts} AND l.created_at >= d.answered_at AND l.created_at < d.ends_at
   WHERE d.yes = 1 AND d.result IS NULL AND d.ends_at > ${c.now} AND ${lap === undefined ? sql`l.created_at > ${c.now - 2 * DAY}` : sql`l.id = ${lap}`}
-    AND NOT EXISTS (SELECT 1 FROM laps e WHERE e.author_id = l.author_id AND e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND (d.conditions IS NULL OR e.conditions = d.conditions) AND ${ranks('e')} AND e.id <> l.id
+    AND NOT EXISTS (SELECT 1 FROM laps e INDEXED BY laps_ranked WHERE e.author_id = l.author_id AND e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND (d.conditions IS NULL OR e.conditions = d.conditions) AND ${ranks('e')} AND e.id <> l.id
       AND (e.lap_time_s < l.lap_time_s OR (e.lap_time_s = l.lap_time_s AND e.created_at < l.created_at)) AND (d.format <> 'improved' OR e.created_at >= d.answered_at))
     AND NOT EXISTS (SELECT 1 FROM ties WHERE (kind = 'block' AND by_id = l.author_id AND to_id IN (d.from_id, d.to_id)) OR (kind IN ('block', 'mute') AND to_id = l.author_id AND by_id IN (d.from_id, d.to_id)))
   ON CONFLICT (user_id, key) DO UPDATE SET at = excluded.at, data = excluded.data WHERE json_extract(data, '$.by') IS NOT json_extract(excluded.data, '$.by')`

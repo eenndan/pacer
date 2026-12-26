@@ -38,3 +38,10 @@ INSERT OR REPLACE INTO unfolded SELECT 'track', id, name, country FROM tracks;
 
 -- The rings of stories: the newest first, until there are enough.
 CREATE INDEX stories_new ON stories(at DESC, id DESC);
+
+-- What the sweep looks for every quarter of an hour (src/cron.ts): it went through all news and all comments there are.
+CREATE INDEX news_old ON news(at);
+CREATE INDEX comments_gone ON comments(gone_at) WHERE gone_at IS NOT NULL;
+CREATE INDEX reviews_gone ON reviews(gone_at) WHERE gone_at IS NOT NULL;
+CREATE INDEX kept_gone ON kept(got_at) WHERE v IS NULL;
+CREATE INDEX sessions_end ON sessions(ends_at);

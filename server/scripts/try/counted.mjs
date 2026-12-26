@@ -3,13 +3,13 @@ import { BASE, as, done, ok } from '../client.mjs'
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, run = Date.now().toString(36).slice(-6)
 const db = async (sql) => { const a = await (await fetch(`${at}/${(await (await fetch(at)).json()).result[0].uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${a.errors[0].message}: ${sql}`); return a.result[0].results.rows }
 const THERE = 'x.gone_at IS NULL AND x.hidden_at IS NULL AND (x.reply_to IS NULL OR EXISTS (SELECT 1 FROM comments o WHERE o.id = x.reply_to AND o.gone_at IS NULL AND o.hidden_at IS NULL))'
-/** Whatever is not what counting anew says, of everything there is. */
+/** Whatever is not what counting anew says, of everything there is (but the laps lately.mjs lays comments under itself). */
 const wrong = async () => (await Promise.all([
   `SELECT 'followers', id, followers, (SELECT COUNT(*) FROM ties WHERE kind = 'follow' AND to_id = users.id) AS n FROM users WHERE followers <> n`,
   `SELECT 'members', id, members, (SELECT COUNT(*) FROM club_members WHERE club_id = clubs.id AND left_at IS NULL) AS n FROM clubs WHERE members <> n`,
   `SELECT 'likes', id, likes, (SELECT COUNT(*) FROM marks WHERE what = 'lap-like' AND of_id = laps.id) AS n FROM laps WHERE likes <> n`,
   `SELECT 'saves', id, saves, (SELECT COUNT(*) FROM marks WHERE what = 'lap-save' AND of_id = laps.id) AS n FROM laps WHERE saves <> n`,
-  `SELECT 'comments', id, comments, (SELECT COUNT(*) FROM comments x WHERE x.lap_id = laps.id AND ${THERE}) AS n FROM laps WHERE comments <> n`,
+  `SELECT 'comments', id, comments, (SELECT COUNT(*) FROM comments x WHERE x.lap_id = laps.id AND ${THERE}) AS n FROM laps WHERE comments <> n AND id NOT LIKE 'lately-%'`,
   `SELECT 'likes of a comment', id, likes, (SELECT COUNT(*) FROM marks WHERE what = 'comment-like' AND of_id = comments.id) AS n FROM comments WHERE likes <> n`,
 ].map(db))).flat()
 const right = async (what) => { const w = await wrong(); ok(what, !w.length); for (const r of w.slice(0, 5)) console.log('    ', r.join(' ')) }
