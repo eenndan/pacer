@@ -1,5 +1,5 @@
-// A club as it is asked for since SRV-99 (src/clubbed.ts, migrations/0087_clubbed.sql), against what follows from each one's own laps, asked of them one by one: who is
-// in it, where they drove, their newest laps. For readers who see all of it, some of it and little, and after everything that moves what the store counts of a club.
+// A club and two rivals as they are asked for since SRV-99 (src/clubbed.ts, src/few.ts `pairsOf`, migrations/0087_clubbed.sql), against what follows from each one's own laps, asked of them one by one: who is
+// in it, where they drove, their newest laps, whom one is level with where. For readers who see all of it, some of it and little, and after everything that moves what the store counts of a club.
 import { as, BASE, done, ok, sampleLap } from '../client.mjs'
 const run = Date.now().toString(36).slice(-6), WHO = ['maker', 'much', 'fan', 'shut', 'out', 'gone', 'none', 'far'], name = (x) => `clubd_${x}${run}`
 const p = Object.fromEntries(await Promise.all(WHO.map(async (x) => { const a = await as(name(x)); return [x, Object.assign(a, { id: (await a.ask('social/me')).id, handle: name(x) })] }))), nobody = await as()
@@ -109,6 +109,30 @@ await p.maker.ask('social/block', p.fan.handle, false)
 await database(`UPDATE clubs SET hidden_at = 1 WHERE id = '${club.id}'`)
 ok('a club hidden by staff: no laps of it, but the reader’s own out of files', !(await nobody.ask('more/circle/lapsAt', { club: club.id })).posts.length && !(await p.maker.ask('more/circle/lapsAt', { club: club.id })).posts.length && (await p.much.ask('more/circle/lapsAt', { club: club.id })).posts.length === filed.length && await nobody.fails('not-found', 'more/clubs/top', club.id))
 await database(`UPDATE clubs SET hidden_at = NULL WHERE id = '${club.id}'`)
+
+// ---- two drivers side by side, by the laps of both
+await share('far', 'x2', a, 1.21, { vehicleClass: 'Car' })
+await share('far', 'x3', c, 1.21, { vehicleClass: 'Rental' })
+await share('fan', 'f3', c, 1.23, { vehicleClass: 'Senior' })
+await share('fan', 'f4', c, 1.22, { vehicleClass: 'Shifter' })
+for (const x of ['much', 'fan', 'shut', 'none']) await p.far.ask('social/rival', p[x].handle, true)
+const quick = (l) => [...l].sort((x, y) => x.lapTimeS - y.lapTimeS || x.createdAt - y.createdAt || (x.id < y.id ? -1 : 1))[0]
+async function sides(when) {
+  const gaps = await p.far.ask('more/boards/gaps'), first = await p.far.ask('more/boards/pinned'), own = (await all(p.far, p.far.handle)).filter((l) => l.visibility === 'public'), want = []
+  for (const x of ['much', 'fan', 'shut', 'none']) {
+    const u = await p.far.ask('social/user', p[x].handle)
+    const l = u.blocked ? [] : (await all(p.far, p[x].handle)).filter((k) => k.visibility === 'public' && k.id !== laps.car.id), tracks = [...new Map(own.filter((o) => l.some((k) => k.track.id === o.track.id)).map((o) => [o.track.id, o.track])).values()].sort((s, t) => s.name.localeCompare(t.name)), side = (k) => [k.id, k.vehicleClass, k.lapTimeS]
+    want.push([u.user.id, tracks.flatMap((t) => { const o = own.filter((k) => k.track.id === t.id), k = l.filter((z) => z.track.id === t.id), both = CLASSES.filter((v) => o.some((z) => z.vehicleClass === v) && k.some((z) => z.vehicleClass === v)); return both.length ? both.map((v) => [t.id, v, side(quick(o.filter((z) => z.vehicleClass === v))), side(quick(k.filter((z) => z.vehicleClass === v)))]) : [[t.id, null, side(quick(o)), side(quick(k))]] })])
+  }
+  const said = (g) => g.map((v) => [v.b.user.id, v.tracks.map((t) => [t.track.id, t.vehicleClass, ...[t.a, t.b].map((k) => [k.id, k.vehicleClass, k.lapTimeS])])]), known = want.filter(([id]) => gaps.some((g) => g.b.user.id === id))
+  ok(`${when}: rivals, by class or else by the best of any, by the track's name`, flat(said(gaps)) === flat(known) && gaps.length === (when.includes('blocked') ? 3 : 4) && known.some(([, t]) => t.some((z) => z[1] === null)) && known.some(([, t]) => t.some((z) => z[1] !== null)))
+  ok(`${when}: and the first of each`, flat(said(first)) === flat(known.map(([id, t]) => [id, t.slice(0, 1)])))
+}
+await sides('two drivers')
+await p.far.ask('social/block', p.fan.handle, true)
+await sides('one of them blocked')
+const beside = await p.far.ask('more/boards/versus', p.far.handle, p.fan.handle, null)
+ok('beside whom one blocked nothing is said of their laps', beside.total === 0 && !beside.items.length && (await p.none.ask('more/boards/versus', p.far.handle, p.fan.handle, null)).total > 0)
 
 await p.maker.ask('social/closeClub', club.id)
 ok('a closed club leaves nothing behind', !(await database(`SELECT 1 FROM club_drove WHERE club_id = '${club.id}'`)).length)
