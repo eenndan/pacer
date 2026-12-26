@@ -2,7 +2,7 @@
 seen by a camera on a head that turns and nods. So its laps can be timed from the film, and the truth is known: scripts/film-laps.mjs. With --dull there is
 nothing beside the track to go by.
 
-    <pixi python> web/scripts/make_line_film.py OUT_DIR [--laps N] [--chapters N] [--drift M] [--dull] [--log]
+    <pixi python> web/scripts/make_line_film.py OUT_DIR [--laps N] [--chapters N] [--drift M] [--habit C] [--dull] [--log]
 
 OUT_DIR must be new or empty. Beside the files it writes truth.json: metres driven at each second of the film.
 """
@@ -89,12 +89,14 @@ def main():
     ap.add_argument("--laps", type=int, default=9)
     ap.add_argument("--chapters", type=int, default=2)
     ap.add_argument("--drift", type=float, default=0, help="metres that GPS wanders, over half a minute")
+    ap.add_argument("--habit", type=int, default=0, help="a corner that is lost on every lap but the second and each third after it")
     ap.add_argument("--log", action="store_true", help="log.vbo beside it, of another logger that was switched on LOG_FROM seconds into the film")
     ap.add_argument("--dull", action="store_true")
     a = ap.parse_args()
     ffmpeg = shutil.which("ffmpeg", path=os.path.join(sys.prefix, "bin")) or shutil.which("ffmpeg")
     rec = sg.generate(a.out, laps=a.laps, chapters=a.chapters, ffmpeg=ffmpeg, video=picture_of(a.dull), gps_drift=(a.drift, 30.0) if a.drift else None,
-                      line_wander_m=0.7 if a.drift else 0.0)
+                      line_wander_m=0.7 if a.drift else 0.0,
+                      habit=sg.Habit(a.habit, grip=0.8, brake=0.85, clean_laps=tuple(range(2, a.laps + 1, 3))) if a.habit else None)
     t = np.arange(0, rec.truth.t_end, 0.05)
     with open(os.path.join(a.out, "truth.json"), "w") as f:
         json.dump({"length": rec.truth.circuit.length, "step": 0.05, "ppm": rec.truth.media_ppm,
