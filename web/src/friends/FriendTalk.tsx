@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { composeHref } from '../analyses/compose'
 import { inOrder } from '../analyses/model'
-import { Story } from '../analyses/Story'
 import { usePair } from '../analyses/usePair'
 import { lapsOf, reader } from '../community/reader'
 import { useLive } from '../community/use'
@@ -43,18 +42,21 @@ async function told(id: string): Promise<Told | null> {
     const p = k.people[t.by]!, lap = of(t.lap), before = turns.slice(0, i).map((x) => of(x.lap)).reverse().find((x) => x && lap && x.track.id === lap.track.id && x.id !== lap.id) ?? null
     return { t, who: t.mine && r.me ? r.me : faceOf(r, p), me: !!t.mine, to: and([...new Set(k.people.flatMap((x, j) => (x === p || (t.mine && isMe(k, j, me)) ? [] : isMe(k, j, me) ? 'you' : x.name)))].sort((x, y) => Number(y === 'you') - Number(x === 'you'))), lap, before, ...(t.mine || !lap ? {} : { f: sent.find((x) => x.lap.id === lap.id) }) }
   })
+  if (turns.some((t) => t.analysis && (t.analysis.notes.length || !t.analysis.talk))) story().catch(() => {})
   const last = [...turns].reverse(), x = last.map((t) => t.analysis).find((a) => a && of(a.a) && of(a.b)), theirs = last.flatMap((t) => [of(t.lap), of(t.analysis?.a), of(t.analysis?.b)]).find((p) => p && !p.mine) ?? null
   const own = theirs && await myBestBeside(fromPost(theirs)).catch(() => null)
   return { k, steps, others: others.map((p) => p.name), pair: x ? [of(x.a)!, of(x.b)!] : theirs && own && !own.local ? [own.post, theirs] : null, theirs, own, mine: !!turns.at(-1)?.mine }
 }
 const take = () => import('./TakeCorners')
 const replay = () => import('../talk/Shown')
+/** With the player, which a turn that is a lap or a few words needs nothing of: asked for as soon as one of the turns does. */
+const story = () => import('../analyses/Story').then((m) => ({ default: m.Story }))
 
 function Over({ id, x, theirs }: { id: string; x: KeptSaid; /** A friend said it. */ theirs: boolean }) {
   const { pair, error, retry } = usePair(x.a, x.b), key = JSON.stringify(x), [now] = useState(() => ({ key, talk: x.talk, notes: inOrder(x.notes) }))
   if (error) return <Failed line={error} retry={retry} />
   if (!pair) return <Skeleton ratio="16 / 9" radius={18} />
-  return <div class="ft-over">{now.talk ? <Later load={replay} with={{ pair, talk: now.talk, sound: () => soundOf(turnSound(id)) }} /> : null}{now.notes.length || !now.talk ? <Story pair={pair} notes={now.notes} /> : null}{theirs ? <Later quiet load={take} with={{ pair, said: x }} /> : null}</div>
+  return <div class="ft-over">{now.talk ? <Later load={replay} with={{ pair, talk: now.talk, sound: () => soundOf(turnSound(id)) }} /> : null}{now.notes.length || !now.talk ? <Later load={story} with={{ pair, notes: now.notes }} hold={<Skeleton ratio="16 / 9" radius={18} />} /> : null}{theirs ? <Later quiet load={take} with={{ pair, said: x }} /> : null}</div>
 }
 function Turn({ s }: { s: Step }) {
   const { t, who, lap, before } = s, x = t.analysis
