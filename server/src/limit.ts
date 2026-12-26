@@ -89,12 +89,26 @@ export async function admit(c: Ctx, { free = false, writes = false } = {}): Prom
   if (!(await c.one(sql`INSERT INTO limits (key, n, ends_at) SELECT ${`ask|${c.who || addressOf(c)}|${min}`}, 1, ${(min + 1) * 6e4} WHERE NOT ${over(c, writes)} ON CONFLICT (key) DO UPDATE SET n = n + 1 WHERE n < ${most} RETURNING n`))) {
     const k = keys(c), r = (await c.one<{ cost: number; line: number; stored: number }>(sql`SELECT ${over(c)} AS cost, ${over(c, writes)} AS stored, ${at(k.cost.own)} < ${grown(c, ...PERSON)} AS line`))!
     if (!r.stored) throw new SocialError('unavailable', LOT)
-    if (free) { await limit(c, 'free', 60, 6e4); await limit(c, 'free-line', 300, 6e4, k.line); return }
+    // The line's first: of IPv6 it has 65,536 networks, and each would have a row of its own.
+    if (free) { await limit(c, 'free-line', 300, 6e4, k.line); await limit(c, 'free', 60, 6e4); return }
     // Not "try again": whatever goes on by itself stops.
-    throw new SocialError('forbidden', !r.cost ? 'You saved as much today as one day has room for. More can come tomorrow.' : !r.line ? 'You asked more of the server today than it can give one person. It goes on tomorrow.'
+    throw new SocialError('forbidden', !r.cost ? ENOUGH : !r.line ? 'You asked more of the server today than it can give one person. It goes on tomorrow.'
       : `Your network asked more of the server today than it can give one. ${c.me ? 'Try another connection, or tomorrow.' : 'Sign in to go on.'}`)
   }
   if (writes && isNew(c) && c.size > FULL) throw new SocialError('forbidden', 'There is no room for new accounts to save anything just now.')
+}
+const ENOUGH = 'You saved as much today as one day has room for. More can come tomorrow.'
+/** Before a question that writes something long is done: its bytes are taken from the day of whoever asks and of their line, all of them or none. `admit` was before they came, and many may have been let in and held open
+ *  since. What it truly laid in is put right afterwards (`charge`). */
+export async function layIn(c: Ctx): Promise<void> {
+  if (!c.me || c.came < EACH_BYTE) return
+  const { stored: s, times } = keys(c), ends = (dayOf(c) + 1) * DAY, n = c.came, had: string[] = []
+  for (const [key, most] of [[s.own, grown(c, ...STORED)], ...(isNew(c) ? [[s.fresh, STORED_NEW * times]] : []), [s.all, STORED_ALL * times]] as [string, number][]) {
+    if (n <= most && await c.one(sql`INSERT INTO limits (key, n, ends_at) VALUES (${key}, ${n}, ${ends}) ON CONFLICT (key) DO UPDATE SET n = n + ${n} WHERE n + ${n} <= ${most} RETURNING n`)) { had.push(key); continue }
+    await c.batch(had.map((k) => sql`UPDATE limits SET n = n - ${n} WHERE key = ${k}`))
+    throw new SocialError('forbidden', ENOUGH)
+  }
+  c.taken = n
 }
 /** The dearest there are, in tens of thousands of rows with 20,000 drivers in the store (`scripts/cost.mjs` on `many.mjs --city`): so many of them in one minute, for they hold up everybody else's as well. */
 const DEAR: Readonly<Record<string, number>> = {
@@ -112,8 +126,8 @@ export async function dear(c: Ctx, path: string, args: readonly unknown[]): Prom
 export const FILE = 360
 /** After each, however it ended: what it cost, and what it laid into the database, to whoever asked and to the line they are on. Said twice, only what came since is counted. */
 export function charge(c: Ctx, more = 0): void {
-  const is = c.read + ROW_WRITTEN * Math.min(c.wrote, WRITTEN_MOST) + REQUEST + more, bytes = c.stored, each = is >= EACH || bytes >= EACH_BYTE
-  c.read = c.wrote = c.stored = 0
+  const is = c.read + ROW_WRITTEN * Math.min(c.wrote, WRITTEN_MOST) + REQUEST + more, bytes = c.stored - c.taken, each = is >= EACH || c.stored >= EACH_BYTE || c.taken > 0
+  c.read = c.wrote = c.stored = c.taken = 0
   if (!each && Math.random() * ONE_IN >= 1) return
   const k = keys(c), ends = (dayOf(c) + 1) * DAY, of = (x: { own: string; fresh: string; all: string }, n: number) => (n ? [...(c.me ? [x.own] : []), ...(isNew(c) ? [x.fresh] : []), x.all].map((key) => ({ key, n: each ? n : n * ONE_IN })) : [])
   c.later(c.batch([...of(k.cost, is), ...of(k.stored, bytes)].map(({ key, n }) => sql`INSERT INTO limits (key, n, ends_at) VALUES (${key}, ${n}, ${ends}) ON CONFLICT (key) DO UPDATE SET n = n + ${n}`)))
