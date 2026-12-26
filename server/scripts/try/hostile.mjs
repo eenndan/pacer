@@ -70,4 +70,21 @@ ok('after five that are wrong the right one is wrong too', (await (await as()).r
 const of3 = await me.ask('more/account/sendCode', `new_${mail}`, 'email')
 const change = /^\d{6}/m.exec((await me.ask('more/account/outbox', `new_${mail}`))[0].text)[0]
 ok('a code to change an address signs nobody in, nor is it another person’s', (await (await as()).raw('more/account/enterCode', `new_${mail}`, change, 'sign-in', of3)).error?.code === 'invalid' && (await pair[0].raw('more/account/enterCode', `new_${mail}`, change, 'email', of3)).error?.code === 'invalid' && !(await me.raw('more/account/enterCode', `new_${mail}`, change, 'email', of3)).error)
+
+// ---- as much as somebody can have others told in a day (SRV-91): an hour's limit alone, reached every hour, is a flood by the evening. The day is filled here in this machine's own store.
+const store = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, base = (await (await fetch(store)).json()).result[0].uuid, today = Math.floor(Date.now() / 864e5)
+const put = async (sql) => { const a = await (await fetch(`${store}/${base}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(a.errors[0].message) }
+const host = await as(`hostile_h${run}`), theirs = await host.ask('social/share', { track: { name: `Flood ${run}` }, lapTimeS: (await sampleDrive()).lapTimeS, trace: (await sampleDrive()).trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
+await host.ask('social/setPrivacy', { messages: 'everyone' })
+const flood = await as(`hostile_f${run}`), me_ = (await flood.ask('social/me')).id, talk = await flood.ask('community/messages/startThread', [`hostile_h${run}`]), acts = { message: ['community/messages/send', talk.id, { text: 'x' }], comment: ['social/comment', theirs.id, 'x', 10], tie: ['social/follow', `hostile_h${run}`], thread: ['community/messages/startThread', [`hostile_${run}`]] }
+const held = []
+for (const [what, [path, ...a]] of Object.entries(acts)) {
+  await put(`INSERT INTO limits (key, n, ends_at) VALUES ('${what}-day|${me_}|${today}', 100000, ${(today + 1) * 864e5}) ON CONFLICT (key) DO UPDATE SET n = 100000`)
+  const r = await flood.once(path, ...a)
+  if (r.error?.code !== 'unavailable') held.push(`${what}: ${JSON.stringify(r).slice(0, 80)}`)
+}
+if (held.length) console.log(`     ${held.join('\n     ')}`)
+ok('messages, comments, conversations and follows have an end for the day too', !held.length)
+await put(`INSERT INTO limits (key, n, ends_at) VALUES ('live|${me_}|${Math.floor(Date.now() / 6e4)}', 100000, ${Date.now() + 864e5}), ('live|${me_}|${Math.floor(Date.now() / 6e4) + 1}', 100000, ${Date.now() + 864e5})`)
+ok('and the live line is not opened without end', (await raw('/api/live', { ...up, Cookie: flood.cookie() })).status === 503)
 done()
