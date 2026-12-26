@@ -73,12 +73,15 @@ export interface Collection<T extends Kept> {
   /** One that is not there is no error. */
   remove(...ids: string[]): Promise<void>
 }
-export function collection<T extends Kept>(name: string): Collection<T> {
+/** What is written along with these records, in the one transaction: both are kept, or neither (online/store.ts). */
+export type Beside = (c: string, ids: readonly string[]) => Dump
+const along = (s: IDBObjectStore, all: Dump = []): void => { for (const { c, v } of all) s.put({ c, id: v.id, v } satisfies Row) }
+export function collection<T extends Kept>(name: string, beside?: Beside): Collection<T> {
   return {
     name,
     get: (id) => read<Row | undefined>((s) => s.get([name, id]), undefined).then((r) => r?.v as T | undefined),
     list: () => read<Row[]>((s) => s.getAll(of(name)), []).then((all) => all.map((r) => r.v as T)),
-    async put(...them) { await write((s) => { for (const v of them) s.put({ c: name, id: v.id, v } satisfies Row) }); wrote(name) },
+    async put(...them) { await write((s) => { for (const v of them) s.put({ c: name, id: v.id, v } satisfies Row); along(s, beside?.(name, them.map((v) => v.id))) }); wrote(name) },
     async change(id, f) {
       let is: T | undefined, why: unknown
       await write((s) => {
@@ -87,13 +90,14 @@ export function collection<T extends Kept>(name: string): Collection<T> {
           try { is = f((q.result as Row | undefined)?.v as T | undefined) } catch (e) { why = e; return s.transaction.abort() }
           if (is) s.put({ c: name, id, v: is } satisfies Row)
           else s.delete([name, id])
+          along(s, beside?.(name, [id]))
         }
       }).catch((e: unknown) => { throw why ?? e })
       wrote(name)
       return is
     },
     // Nothing to take away is no write, and where no such store can be (the reference server, in Node) there is nothing (WEB-279).
-    async remove(...ids) { if (!ids.length || typeof indexedDB === 'undefined') return; await write((s) => { for (const id of ids) s.delete([name, id]) }); wrote(name) },
+    async remove(...ids) { if (!ids.length || typeof indexedDB === 'undefined') return; await write((s) => { for (const id of ids) s.delete([name, id]); along(s, beside?.(name, ids)) }); wrote(name) },
   }
 }
 
@@ -108,9 +112,9 @@ export type Dump = { c: string; v: Kept }[]
 export const dump = async (): Promise<Dump> => (await read<Row[]>((s) => s.getAll(), [])).filter((r) => !r.c.startsWith('~')).map(({ c, v }) => ({ c, v }))
 /** Adds what is not there; what is stays, also what another tab writes meanwhile (WEB-261): each is asked for in the transaction that adds it.
  *  Answers with those that were added. */
-export async function restore(all: Dump): Promise<Dump> {
+export async function restore(all: Dump, beside?: Beside): Promise<Dump> {
   const fresh: Dump = []
-  if (all.length) await write((s) => { for (const r of all) { const q = s.getKey([r.c, r.v.id]); q.onsuccess = () => { if (q.result === undefined) { s.put({ c: r.c, id: r.v.id, v: r.v } satisfies Row); fresh.push(r) } } } })
+  if (all.length) await write((s) => { for (const r of all) { const q = s.getKey([r.c, r.v.id]); q.onsuccess = () => { if (q.result === undefined) { s.put({ c: r.c, id: r.v.id, v: r.v } satisfies Row); along(s, beside?.(r.c, [r.v.id])); fresh.push(r) } } } })
   if (fresh.length) wrote(...new Set(fresh.map((r) => r.c)))
   return fresh
 }
