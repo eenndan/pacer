@@ -17,6 +17,8 @@ export const byName = (a: { name: string }, b: { name: string }): number => a.na
 
 /** Tracks the reader knows of: one somebody added is there for others once they see a lap on it. */
 export const seesTrack = (c: Ctx): Sql => sql`(t.sample = 1 OR t.added_by = ${c.who} OR EXISTS (SELECT 1 FROM laps l WHERE l.track_id = t.id AND ${ranksFor(c)}) OR EXISTS (SELECT 1 FROM laps l WHERE l.track_id = t.id AND ${apartFor(c)}))`
+/** The same of a track's id, `x.id`, for whoever looks at a thousand of them: nearly all have a lap that ranks, which is one row and all there is to ask. */
+export const seesTrackAt = (c: Ctx): Sql => sql`(EXISTS (SELECT 1 FROM laps l WHERE l.track_id = x.id AND ${ranksFor(c)}) OR EXISTS (SELECT 1 FROM tracks t WHERE t.id = x.id AND ${seesTrack(c)}))`
 export const trackRows = (c: Ctx, where?: Sql): Promise<TrackRow[]> => c.all<TrackRow>(sql`SELECT ${TRACK} FROM tracks t WHERE ${and(where, seesTrack(c))}`)
 
 /** Whether the reader may name this track: of one they do not know of its very name would be told. */

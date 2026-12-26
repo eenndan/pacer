@@ -51,6 +51,28 @@ for (const [who, p] of READERS) await same(`${who}: the collections, the newest 
 })
 await db(`DELETE FROM collections WHERE id LIKE 'order-${run}-%'`)
 
+// ---- names: several called the same, by a later word, by the handle, inside a word, letters with accents and ones beyond the first 65,536; and more than a thousand that one letter finds
+const word = `q${run}`, crowded = `w${run}`, extra = [`Ab${word}`, `Zz ${word}`, `${word} Ann`, `${word}`, `Ünter ${word}`, `${word} \u{1F3CE} b`, `${word} \uffee a`, `Same ${word}`, `Same ${word}`, `same  ${word}`, `Mid${word}dle`, `Mid${word}dle x`]
+await db(`INSERT INTO users (id, handle, name, avatar_seed, created_at) VALUES ${extra.map((n, i) => `('order-${run}-${i}', 'o${i % 3}${word}_${i}', ${quote(n)}, 1, 1)`).join()}`)
+await db(`WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 1100) INSERT INTO users (id, handle, name, avatar_seed, created_at) SELECT 'order-${run}-m' || n, 'm${crowded}' || n, CASE n % 3 WHEN 0 THEN 'Yy' ELSE 'Kk' END || (n * 7919 % 1100) || ' ${crowded}', 1, 1 FROM r`)
+await db(`UPDATE users SET banned_at = 1 WHERE id IN ('order-${run}-2', 'order-${run}-m1007')`)
+await own.ask('social/block', `o0${word}_3`, true)
+for (let i = 0; i < 6; i++) await nobody.ask('social/search', word)
+type Named = { id: string; name: string; handle: string }
+const everybody = async (p: Me): Promise<Named[]> => { const t = await ties(p); return (await db('SELECT id, name, handle FROM users')).map(([id, n, handle]) => ({ id, name: n, handle })).filter((u) => !t.shut.has(u.id) && !t.cut.has(u.id)) }
+const finds = async (p: Me, q: string): Promise<string[]> => {
+  const rank = (u: Named): number => Math.max(matches(u.name, q), matches(u.handle, q)), all = (await everybody(p)).map((u) => [u, rank(u)] as const).filter((x) => x[1])
+  return all.sort((a, b) => b[1] - a[1] || letters(plain(a[0].name), plain(b[0].name))).slice(0, 100).map((x) => plain(x[0].name))
+}
+for (const [who, p] of READERS) for (const q of [word, ` ${word.toUpperCase()} `, `same ${word}`, `unter`, `id${word}`, `${word.slice(1)}d`, `o1${word}`, `${word} \u{1F3CE}`, 'nobody at all', ''])
+  await same(`${who}: who is called ${JSON.stringify(q.replaceAll(run, '…'))}`, async () => { const [is, want] = [(await p.ask('more/boards/people', q)) as User[], await finds(p, q)]; return [[is.map((u) => plain(u.name)), new Set(is.map((u) => u.id)).size], [want, want.length]] })
+// Of more than a thousand the first thousand words are looked at, those begin with what was asked for; of those the page has the first by name.
+for (const [who, p] of READERS.slice(0, 3)) await same(`${who}: a hundred of more than a thousand`, async () => {
+  const w = crowded, all = (await everybody(p)).filter((u) => plain(u.name).endsWith(` ${w}`)).sort((a, b) => letters(a.id, b.id)).slice(0, 1000)
+  return [((await p.ask('more/boards/people', w)) as User[]).map((u) => plain(u.name)), all.map((u) => plain(u.name)).sort(letters).slice(0, 100)]
+})
+await own.ask('social/block', `o0${word}_3`, false)
+
 await db(`DELETE FROM stories WHERE id LIKE 'order-${run}-%'`)
 await db(`DELETE FROM laps WHERE id LIKE 'order-${run}-%'`)
 await db(`DELETE FROM users WHERE id LIKE 'order-${run}-%'`)
