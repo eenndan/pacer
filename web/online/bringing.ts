@@ -86,10 +86,13 @@ async function one(p: KeptPost, visibility: Visibility, films: boolean, id: stri
   const share = async (d: ShareDraft): Promise<LapPost> => { try { return await api.share(d) } catch (e) { if (same || n > 50 || !(e instanceof SocialError) || e.code !== 'taken') throw e; return share({ ...d, track: { name: next() } }) } }
   const post = await share(draft)
   if (post.media?.state === 'ready' || (!video && !poster)) return
-  const { sendFile, sent } = await import('./send')
+  const { isGoing, sendFile, sent } = await import('./send')
   if (!video) return void await api.setMedia(post.id, { state: 'still', poster: poster! })
-  if (poster) await api.setMedia(post.id, { state: 'preparing', poster })   // refused, the lap is asked for again: its key makes no second
-  await sendFile({ id: post.id, who: id, is: 'up', file: p.id, keep: true, figures: kept!.video! }, video)
+  // Stopped and begun again, its video may be on its way still.
+  if (!isGoing(post.id)) {
+    if (poster) await api.setMedia(post.id, { state: 'preparing', poster })   // refused, the lap is asked for again: its key makes no second
+    await sendFile({ id: post.id, who: id, is: 'up', file: p.id, keep: true, figures: kept!.video! }, video)
+  }
   // Not brought before its video is there. Stopped meanwhile, the video goes on alone, and the lap is found by its key the next time.
   await Promise.race([sent(post.id), new Promise<never>((_, no) => { const end = () => no(stop.signal.reason); if (stop.signal.aborted) end(); else stop.signal.addEventListener('abort', end, { once: true }) })])
 }
