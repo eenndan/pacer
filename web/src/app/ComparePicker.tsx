@@ -1,19 +1,20 @@
-// WEB-209: Compare, by name: the lap to put beside the selected one, from this session, from a recording of mine (reference.tsx, which
-// was a closed panel at the page's foot) or from the laps shared at this track (the comparison studio's own page). Stays open while laps
-// are tried; its chunk is fetched as it opens.
+// WEB-209: Compare, by name: the lap to put beside the selected one, from this session (SRV-73: on Compare's own page, as with anybody else's), from a recording of mine (reference.tsx, which
+// was a closed panel at the page's foot) or from the laps shared at this track (the comparison studio's own page). Gone once
+// there are two; its chunk is fetched as it opens.
 
 import { dragDown, thrown } from '../kit/drag'
+import { reducedMotion } from '../kit/theme'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { comparable } from '../analysis/compare'
 import type { Session } from '../contracts'
 import type { LapPost, LeaderboardEntry } from '../social/contracts'
 import { gap, gapTo, lapTime } from './format'
 import { IconButton } from './Head'
-import { refHint } from './keys'
+import { lapClicked } from './keys'
 import './menus.css'
 import { phone, setPanels } from './panels'
 import { RefPanel } from './reference'
-import { pickedRef, setRef, store, useStore } from './store'
+import { besideLap, store, useStore } from './store'
 
 type From = 'here' | 'mine' | 'shared'
 const TABS: readonly (readonly [From, string])[] = [['here', 'This session'], ['mine', 'My recordings'], ['shared', 'Shared laps']]
@@ -23,13 +24,12 @@ export const startAt = (f: From): void => { last = f }
 const close = (): void => setPanels({ picker: false })
 
 function Here({ session: s }: { session: Session }) {
-  const a = useStore((x) => x.selectedLapN), b = useStore(pickedRef), lapA = s.laps.find((l) => l.n === a)
+  const a = useStore((x) => x.selectedLapN), lapA = s.laps.find((l) => l.n === a)
   const rows = useMemo(() => s.laps.filter((l) => l.valid).sort((x, y) => x.timeS - y.timeS), [s.laps]), best = s.summary.fastestN
   if (rows.length < 2) return <p class="picker-none">One timed lap here: nothing to put beside it. A lap of another recording will do.</p>
   return <ul class="picker-list">
     {rows.filter((l) => l.n !== a).map((l) => (
-      <li key={l.n}><button type="button" class="row" aria-pressed={l.n === b} disabled={!!lapA && !comparable(s, lapA.n, l.n)}
-        onPointerEnter={() => refHint(l.n)} onPointerLeave={() => refHint(null)} onClick={() => { setRef(l.n); if (phone.matches) close() }}>
+      <li key={l.n}><button type="button" class="row" disabled={!!lapA && !comparable(s, lapA.n, l.n)} onClick={() => { close(); besideLap(l.n) }}>
         <span>Lap {l.n}{l.n === best ? <small> · fastest</small> : !l.clean ? <small> · not clean</small> : null}</span>
         <span>{lapTime(l.timeS)}</span><span>{lapA ? gapTo(l.timeS, lapA.timeS) : ''}</span>
       </button></li>
@@ -90,7 +90,7 @@ function Shared({ session: s }: { session: Session }) {
 }
 
 export default function ComparePicker({ session }: { session: Session }) {
-  const [from, pick] = useState<From>(last), a = useStore((x) => x.selectedLapN), b = useStore(pickedRef), cross = useStore((x) => !!x.cross)
+  const [from, pick] = useState<From>(last), a = useStore((x) => x.selectedLapN), cross = useStore((x) => !!x.cross), had = useRef(cross)
   const lapA = session.laps.find((l) => l.n === a), demo = !!store.get().demo
   const box = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -114,18 +114,22 @@ export default function ComparePicker({ session }: { session: Session }) {
     const still = dragDown(box.current!, { when: () => phone.matches, top: '.picker-top, .picker-a', close: () => thrown(box.current!, close) })
     return () => { still(); removeEventListener('keydown', key, true); removeEventListener('pointerdown', away, true) }
   }, [])
-  const on = cross || (b !== null && b !== a)
+  // Both are chosen: out of the way, and the two films run from their lines.
+  useEffect(() => {
+    if (cross && !had.current) { close(); if (a !== null && !reducedMotion()) lapClicked(a) }
+    had.current = cross
+  }, [cross])
   return (
     <section class="picker" role="dialog" tabIndex={-1} ref={box} aria-label="Compare laps">
       <div class="picker-top"><h2>Compare</h2><IconButton n="close" label="Close" onClick={close} /></div>
       <div class="picker-a"><i class="dot-a" /><span><b>Lap {a}</b> {lapA ? lapTime(lapA.timeS) : ''}</span><span>against</span><i class="dot-b" />
-        <span>{cross ? <b>another recording</b> : on ? <><b>Lap {b}</b> {lapTime(session.laps.find((l) => l.n === b)?.timeS)}</> : 'pick a lap'}</span></div>
+        <span>{cross ? <b>another recording</b> : 'pick a lap'}</span></div>
       <div class="seg" role="tablist" aria-label="Where the other lap is from">
         {TABS.map(([id, name]) => <button type="button" role="tab" key={id} aria-selected={from === id} onClick={() => { last = id; pick(id) }}>{name}</button>)}
       </div>
       {from === 'here' ? <Here session={session} /> : from === 'mine' ? demo
         ? <p class="picker-none">The demo stands alone. With a recording of your own open, any other of yours can be put beside it here.</p> : <div class="ref"><Before session={session} /><RefPanel /></div> : <Shared session={session} />}
-      {on ? <div class="picker-foot"><button type="button" class="act" onClick={() => store.set({ refLapN: null, cross: false })}>Stop comparing</button></div> : null}
+      {cross ? <div class="picker-foot"><button type="button" class="act" onClick={() => store.set({ refLapN: null, cross: false })}>Stop comparing</button></div> : null}
     </section>
   )
 }

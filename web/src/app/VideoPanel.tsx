@@ -22,7 +22,7 @@ import { codecName, type ProbeResult, probeVideo } from '../video/probe'
 import { type ProxyHandle, type ProxySource, proxyForced, startProxy } from '../video/proxy'
 import type { VideoSync } from '../video/videoSync'
 import type { DemoPlayerProps } from '../demo/DemoPlayer'
-import { setPlayer, setRefHintHandler } from './keys'
+import { setPlayer } from './keys'
 import { setMarker, setScrubHandler } from './marker'
 import { pickedRef, selectedLap, shown, store, useStore } from './store'
 import type { ComparePaneProps, CrossPane } from './ComparePane'
@@ -153,14 +153,7 @@ export default function VideoPanel() {
       const t = store.get().session?.mediaT[idx]
       if (t !== undefined) api.current?.seek(t)
     })
-    // WEB-58: a "vs" hint makes pane B ready ahead of the pick (ComparePane's hint).
-    setRefHintHandler((n) => void loadCompare().then((m) => {
-      const st = store.get()
-      if (st.session && covers(st.session, st.session.laps.find((l) => l.n === n)) && st.files.length) m.hint(n, st.session, st.files, altRef.current, st.selectedLapN, api)
-    }))
     return () => {
-      setRefHintHandler(null)
-      void compareP?.then((m) => m.cool())
       setScrubHandler(null)
     }
   }, [])
