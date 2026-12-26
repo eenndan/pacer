@@ -17,6 +17,7 @@ import { toast } from '../kit/toast'
 import { settle, unsettled } from './steadyNow'
 import { secs } from './asGood'
 import { about, lapTime } from './format'
+import { MoreTools } from './Head'
 import { store, useStore } from './store'
 
 /** The last ones made: on, off and on again is the same view. */
@@ -139,7 +140,7 @@ function Film({ session: s }: { session: Session }) {
     )
   }
   if (!there || passes < 4 || can === null) return null
-  if (!can) return <div class="steadier"><p>This browser can’t read this film’s video{/^h[ve]/.test(codec ?? '') ? ' (HEVC)' : ''}, so the laps can’t be timed from it.</p></div>
+  if (!can) return <div class="steadier" data-few=""><p>This browser can’t read this film’s video{/^h[ve]/.test(codec ?? '') ? ' (HEVC)' : ''}, so the laps can’t be timed from it.</p></div>
   const on = now?.id === id ? now : null
   if (on?.stop) {
     const { share, leftS, waits } = on.way!
@@ -152,7 +153,7 @@ function Film({ session: s }: { session: Session }) {
     )
   }
   return (
-    <div class="steadier">
+    <div class="steadier" data-few={on ? undefined : ''}>
       <div class="film-go"><b>Time the laps from the film <small>Experiment</small></b><button type="button" class="act small" onClick={() => void start(s, on?.half ? { ...on.half, stopped: false } : null)}>{on?.half ? 'Go on' : 'Start'}</button></div>
       <p>{on?.failed ? `${on.failed} ` : on?.half ? 'Stopped. ' : ''}Closer than GPS where the picture at the start line can be matched from lap to lap. Takes about {Math.max(1, Math.ceil(passes / 45))} min, on this device alone.</p>
     </div>
@@ -160,13 +161,13 @@ function Film({ session: s }: { session: Session }) {
 }
 
 export function Steadier({ session }: { session: Session }) {
-  return <><Drift session={session} /><Film session={session} /><Official session={session} /></>
+  return <><Drift session={session} /><Film session={session} /><Official session={session} /><MoreTools class="lap-trust tools" /></>
 }
 /** SRV-66: each way of timing held against a results sheet. */
 function Official({ session: s }: { session: Session }) {
   const demo = useStore((x) => !!x.demo)
   if (demo || s.videoOnly || s.laps.filter((l) => l.valid).length < 7) return null
-  return <button type="button" class="lap-trust" onClick={() => void import('./Official').then((m) => m.openOfficial(s)).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })}>Check against official times</button>
+  return <button type="button" class="lap-trust" data-few="" onClick={() => void import('./Official').then((m) => m.openOfficial(s)).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })}>Check against official times</button>
 }
 function Drift({ session: s }: { session: Session }) {
   const late = useStore((x) => x.late), by = useStore((x) => x.view), on = !!by && !s.film?.on, [, again] = useState(0), poor = wanderLevel(s) > 0

@@ -42,7 +42,7 @@ function Follows(props: Suggested) {
   const { user } = props, [on, set] = useState(false)
   return (
     <li><a href={to.user(user.handle)}><Avatar user={user} size={36} /><span class="fd-name"><b>{user.name}</b><span class="k-meta">{props.why}</span></span></a>
-      <button type="button" class={`fd-follow ${on ? 'on' : ''}`} aria-pressed={on} aria-label={`Follow ${user.name}`} onClick={() => { set(!on); follow(user.handle, !on).catch((e) => { set(on); toast(failed(e), { bad: true, ...signIn(e) }) }) }}>{on ? 'Following' : 'Follow'}</button></li>
+      <button type="button" class={`fd-follow ${on ? 'on' : ''}`} aria-pressed={on} aria-label={`Follow ${user.name}`} onClick={() => { set(!on); follow(user.handle, !on, () => set(false)).catch((e) => { set(on); toast(failed(e), { bad: true, ...signIn(e) }) }) }}>{on ? 'Following' : 'Follow'}</button></li>
   )
 }
 

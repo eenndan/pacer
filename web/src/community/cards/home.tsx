@@ -74,7 +74,7 @@ export async function besides(q: FeedQuery, all: boolean, until: number): Promis
 
 function Person(props: Suggested & { onFollow?: () => void }) {
   const { user } = props, [on, set] = useState(false)
-  const press = () => { set(!on); follow(user.handle, !on).then(props.onFollow, (e) => { set(on); toast(failed(e), { bad: true, ...signIn(e) }) }) }
+  const press = () => { set(!on); follow(user.handle, !on, () => { set(false); props.onFollow?.() }).then(props.onFollow, (e) => { set(on); toast(failed(e), { bad: true, ...signIn(e) }) }) }
   return (
     <li class="fd-person">
       <a href={to.user(user.handle)}><Avatar user={user} size={72} /><b>{user.name}</b><span class="k-meta">{props.why}</span></a>

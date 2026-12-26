@@ -11,7 +11,7 @@ import '../kit/kit.css'
 export function Follow(props: { profile: UserProfile; set: (p: UserProfile) => void; lap?: boolean }) {
   const { profile: { user, following }, lap } = props
   const [error, say] = useState<string | null>(null)
-  const click = () => { say(null); follow(user.handle, !following).then(props.set, (e) => say(failed(e))) }
+  const click = () => { say(null); follow(user.handle, !following, props.set).then(props.set, (e) => say(failed(e))) }
   if (byFile(user)) return null   // known from a file alone: nobody who posts here
   return (
     <>

@@ -58,6 +58,7 @@ try {
   await ann.open()
   const times = async () => (await ann.main.locator('table').first().locator('tbody tr').allInnerTexts()).map((r) => r.match(/\d:\d\d\.\d+/)?.[0])
   const gps = await times()
+  await ann.on('More tools').click()
   await ann.on('Start').click()
   const sw = ann.page.getByRole('switch', { name: /Times from the film/ })
   await sw.waitFor({ timeout: 180_000 })

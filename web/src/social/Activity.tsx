@@ -97,7 +97,7 @@ function One(props: { row: Row; now: number; made: boolean; fresh: boolean; lap?
   const press = () => {
     const on = !props.followed
     props.onFollow(i.who.id, on)
-    follow(i.who.handle, on).catch((e) => { props.onFollow(i.who.id, !on); toast(failed(e), { bad: true }) })
+    follow(i.who.handle, on, () => props.onFollow(i.who.id, false)).catch((e) => { props.onFollow(i.who.id, !on); toast(failed(e), { bad: true }) })
   }
   return (
     <li>

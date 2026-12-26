@@ -40,7 +40,7 @@ export function PostHead(props: { user: User; at: number; who: Who | null; mine?
   const { user, who } = props, [on, set] = useState(false), offered = !!who && !props.mine && user.id !== who.me && !user.id.startsWith('f:') && (on || !who.follows(user.id))
   const press = () => {
     set(!on)
-    follow(user.handle, !on).catch((e) => { set(on); toast(failed(e), { bad: true, ...signIn(e) }) })
+    follow(user.handle, !on, () => set(false)).catch((e) => { set(on); toast(failed(e), { bad: true, ...signIn(e) }) })
   }
   return (
     <header class="fd-head">

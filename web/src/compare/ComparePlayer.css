@@ -84,6 +84,7 @@
 .cmp-stage[data-view=pip][data-big="0"] .b .cmp-chip > :not(b, .cmp-v), .cmp-stage[data-view=pip][data-big="1"] .a .cmp-chip > :not(b, .cmp-v) { display: none; }
 
 .cmp-delta { --is: #c9c9d1; position: absolute; z-index: 4; left: 50%; top: 12px; translate: -50% 0; display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 7px; padding: 6px 16px 7px; border-radius: 16px; background: #0b0b0dd9; box-shadow: 0 4px 18px #0007; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
+.cmp-stage:has(.cmp-delta[data-part]) .cmp-won { display: none; }   /* said once */
 .cmp-delta[data-is=ahead] { --is: #2ee27d; } .cmp-delta[data-is=behind] { --is: #ff7070; }
 .cmp-delta b { color: var(--is); font-size: 28px; line-height: 30px; font-weight: 800; letter-spacing: -.035em; }
 .cmp-delta i { width: 0; height: 0; border: 6px solid transparent; border-top-width: 0; border-bottom: 9px solid var(--is); }
