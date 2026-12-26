@@ -16,6 +16,14 @@ const watch = () => {
   for (const [P, ms] of [[IDBObjectStore, ['get', 'getAll', 'put', 'add', 'getKey', 'getAllKeys', 'delete']], [IDBIndex, ['get', 'getAll']]]) for (const m of ms) { const f = P.prototype[m]; P.prototype[m] = function (...a) { return req(f.apply(this, a), `${m} ${this.name}`) } }
   const f0 = window.fetch; window.fetch = function (...a) { const k = ++n; open.set(k, `fetch ${a[0]?.url ?? a[0]} @${t()}`); const p = f0.apply(this, a); p.finally(() => open.delete(k)).catch(() => {}); return p }
   new MutationObserver((all) => { for (const m of all) for (const l of m.addedNodes) if (l.tagName === 'LINK') { const k = ++n, s = `link ${l.rel} ${l.href.split('/').pop()}`; open.set(k, `${s} @${t()}`); l.addEventListener('load', () => open.delete(k)); l.addEventListener('error', () => { open.delete(k); log.push(`ERR ${s} ${t()}`) }) } }).observe(document, { childList: true, subtree: true })
+  const nm = (e) => e?.nodeType === 1 ? `${e.tagName}.${e.className?.baseVal ?? e.className}#${(e.textContent ?? '').slice(0, 12)}${e.isConnected ? '' : '(gone)'} a=${e.closest('a')?.getAttribute('href')}` : String(e?.nodeName)
+  for (const k of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'pointercancel', 'dragstart']) {
+    addEventListener(k, (e) => log.push(`${k} ${nm(e.target)} at ${e.clientX},${e.clientY} trusted=${e.isTrusted} ${t()}`), true)
+    addEventListener(k, (e) => setTimeout(() => log.push(`  after ${k}: prevented=${e.defaultPrevented} ${location.hash} ${t()}`)))
+  }
+  for (const k of ['hashchange', 'popstate', 'pagehide', 'blur', 'focus']) addEventListener(k, () => log.push(`${k} ${location.hash} ${t()}`), true)
+  for (const k of ['replaceState', 'pushState']) { const f = History.prototype[k]; History.prototype[k] = function (...a) { log.push(`${k} ${JSON.stringify(a)} on ${location.hash} ${t()} ${new Error().stack.split('\n').slice(1, 4).map((l) => l.split('/').pop()).join('<')}`); return f.apply(this, a) } }
+  addEventListener('DOMContentLoaded', () => log.push(`dcl ${t()}`)); addEventListener('load', () => log.push(`load ${t()}`))
   addEventListener('unhandledrejection', (e) => log.push(`rejected ${e.reason} ${t()}`)); addEventListener('error', (e) => log.push(`error ${e.message} ${t()}`), true)
   addEventListener('visibilitychange', () => log.push(`${document.visibilityState} ${t()}`), true)
   navigator.serviceWorker?.addEventListener('controllerchange', () => log.push(`controller ${t()}`))
@@ -24,7 +32,7 @@ const watch = () => {
 let n = 0, miss = 0
 const took = []
 await Promise.all([1, 2].map(async () => { while (Date.now() < end) {
-  const to = ['#/messages/th-rival', '#/reviews', '#/explore'][n++ % 3], dir = mkdtempSync(join(tmpdir(), 'probe-')), c = await webkit.launchPersistentContext(dir, { headless: true, viewport: { width: 1440, height: 900 }, locale: 'en-GB', acceptDownloads: true })
+  const to = (n++, '#/explore'), dir = mkdtempSync(join(tmpdir(), 'probe-')), c = await webkit.launchPersistentContext(dir, { headless: true, viewport: { width: 1440, height: 900 }, locale: 'en-GB', acceptDownloads: true })
   if (routed) await c.route((u) => !u.href.startsWith(url) && /^http/.test(u.protocol), (r) => r.abort())
   const said = [], pending = new Set()
   c.on('request', (r) => pending.add(r)); c.on('requestfinished', (r) => pending.delete(r)); c.on('requestfailed', (r) => { pending.delete(r); said.push(`failed ${r.url().split('/').pop()} ${r.failure()?.errorText}`) })
@@ -35,9 +43,10 @@ await Promise.all([1, 2].map(async () => { while (Date.now() < end) {
   const t0 = Date.now(), ok = await (async () => {
     await p.goto(url + to); await p.waitForLoadState('load')
     if (to === '#/explore') await p.getByRole('link', { name: 'Tracks', exact: true }).click({ timeout: 12_000 })
-    await (to === '#/reviews' ? p.getByRole('link', { name: /What am I doing wrong here/ }) : to === '#/explore' ? p.getByRole('link', { name: /^Quillmere Park, / }).first() : p.getByRole('textbox', { name: /^Message to/ })).waitFor({ state: 'attached', timeout: 12_000 })
+    await (to === '#/reviews' ? p.getByRole('link', { name: /What am I doing wrong here/ }) : to === '#/explore' ? p.getByRole('link', { name: /^Quillmere Park, / }).first() : p.getByRole('textbox', { name: /^Message to/ })).waitFor({ state: 'attached', timeout: 6_000 })
   })().then(() => true, () => false)
   took.push(Date.now() - t0)
+  if (n === 3) console.log('one that went well:', JSON.stringify(await p.evaluate(() => window.__log)))
   if (!ok) {
     miss++
     const is = await Promise.race([p.evaluate(() => ({ at: location.hash, now: Math.round(performance.now()), ready: document.readyState, seen: document.visibilityState, frames: window.__frames(), body: document.body.className, main: document.querySelector('main')?.innerText.slice(0, 200) ?? '(no main)', nav: !!document.querySelector('nav'), busy: [...document.querySelectorAll('[aria-busy=true]')].map((e) => e.className), open: [...window.__open.values()].slice(0, 25), log: window.__log, res: performance.getEntriesByType('resource').length, last: performance.getEntriesByType('resource').slice(-3).map((r) => `${r.name.split('/').pop()} ${Math.round(r.responseEnd)}`) })), new Promise((ok) => setTimeout(() => ok('the page does not answer'), 4000))]).catch((e) => String(e))
