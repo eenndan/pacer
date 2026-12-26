@@ -32,7 +32,8 @@
 .cs-two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); gap: var(--s5); margin-top: var(--s2); } .cs-wide .cs-main .cs-cards { margin: 0; padding: 0; } .cs-wide .cs-side { gap: var(--s4); }
 .cs-mid .cs-row .what small { text-wrap: pretty; }
 .cs-phone { display: flex; flex-direction: column; gap: var(--s3); padding-top: 0; } .soc:has(> .cs-phone) { padding-top: var(--s2); }
-/* The pictures stay while the rest goes by under them. */
+/* The pictures stay while the rest goes by under them: not with large text, where they and their row fill the screen. The stops of a corner that is named have their room before it is known. */
+.cs-pin[data-wait] { padding-bottom: 54px; } :root[data-big] .cs-pin { position: static; }
 .cs-pin { position: sticky; z-index: 5; top: var(--bar-t, 0px); margin-inline: calc(-1 * var(--gutter)); background: var(--bg); } .cs-pin .cmp-parts { display: none; } .cs-pin .cmp-scrub { height: 56px; } .cs-pin .cmp-top { display: none !important; } .cs-pin .cmp-nav { display: flex; } .cs-pin .cmp[data-phone]:not([data-full]) .cmp-under { padding-bottom: 8px; }
 .cs-pin .cmp-stage[data-n="1"] { --ar: 1.4; --sar: 1.4; } .cs-pin .cs-stage[data-film="0"] .cmp:not([data-full]) { --c-h: clamp(260px, 80vw, 44vh); }
 .cs-tab { min-height: 46vh; } .cs-why { min-height: 46px; }
