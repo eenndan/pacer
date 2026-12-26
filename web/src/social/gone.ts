@@ -17,7 +17,7 @@ export function onGone(f: (gone: Gone, here: boolean) => void): () => void {
 export const tellGone = (gone: Gone, here: boolean): void => { told++; for (const f of [...heard]) f(gone, here) }
 
 /** Where an answer has null for a lap there is none of; a goal's own (it alone has `setAt`) may all be missing. */
-const NONE = /^(record|best|against|leader|found|other)$/
+const NONE = /^(record|best|cover|against|leader|found|other)$/
 /** An answer without the laps that are gone (WEB-142): a row that is one, or is about one, goes from its list. The answer itself
  *  while it has none of them; undefined when it is about such a lap as a whole. */
 export function spared<T>(v: T, gone: Gone, from?: Where): T | undefined {

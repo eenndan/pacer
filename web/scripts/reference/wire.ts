@@ -10,7 +10,7 @@ export const PATH = '/pacer-reference/'
 /** Every method there is, and whether it changes anything: a new one fails the type check here until it is named. */
 export const METHODS: Record<keyof SocialApi, 'reads' | 'writes'> = {
   feed: 'reads', search: 'reads', activity: 'reads', unread: 'reads', seen: 'writes', records: 'reads', recordBook: 'reads', tracks: 'reads', trackPages: 'reads', track: 'reads', renameTrack: 'writes',
-  trackLaps: 'reads', leaderboard: 'reads', regulars: 'reads', lapClocks: 'reads', explore: 'reads', user: 'reads', versus: 'reads', progress: 'reads', userLaps: 'reads', follow: 'writes', post: 'reads',
+  trackLaps: 'reads', leaderboard: 'reads', regulars: 'reads', lapClocks: 'reads', explore: 'reads', user: 'reads', versus: 'reads', progress: 'reads', userLaps: 'reads', userFront: 'reads', follow: 'writes', post: 'reads',
   telemetry: 'reads', like: 'writes', comments: 'reads', comment: 'writes', editComment: 'writes', deleteComment: 'writes', restoreComment: 'writes', likeComment: 'writes', mentionable: 'reads',
   save: 'writes', saved: 'reads', lesson: 'reads', tryCorner: 'writes', lessons: 'reads', share: 'writes', setMedia: 'writes', editPost: 'writes', weighed: 'reads', unweigh: 'writes', setVisibility: 'writes', exportPost: 'reads',
   importPost: 'writes', myLaps: 'reads', remove: 'writes', removeAll: 'writes', mute: 'writes', block: 'writes', rival: 'writes', rivals: 'reads', goals: 'reads', setGoal: 'writes', dropGoal: 'writes',
