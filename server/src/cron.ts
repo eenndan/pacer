@@ -25,5 +25,7 @@ export async function clean(env: Env, exec: Pick<ExecutionContext, 'waitUntil'>)
   const failed: string[] = []
   for (const [name, f] of steps) try { await f() } catch (e) { failed.push(name); c.failed('cron', e, { step: name }) }
   await c.run(wrote('cron', { ms: Date.now() - at, failed }, at))
+  // On a developer's machine alone, as with a question's (index.ts): what the dearest of it read, for `scripts/cost.mjs --sweep`.
+  if (c.cost.length) await c.run(wrote('cost', { read: c.cost.reduce((n, x) => n + x[0], 0), dear: [...c.cost].sort((a, b) => b[0] - a[0]).slice(0, 12).map(([r, w, ms, t]) => [r, w, ms, t.replace(/\s+/g, ' ').slice(0, 160)]) }, at))
   if (c.told.size) tell(c, c.told, { names: ['activity'] })
 }

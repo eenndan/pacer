@@ -39,7 +39,7 @@ const hid = (c: Ctx, kind: 'club' | 'challenge', id: Sql): Sql => sql`EXISTS (SE
 /** Whether the lap `l` counts in the challenge `x`, the same for every reader. After the end it had to be public and so called by then; who is in was in then. */
 const counts = (l: string, now: number): Sql => {
   const at = (n: string) => of(`${l}.${n}`), fits = (cls: string, cond: string) => of(`(${cls} = x.vehicle_class AND (x.conditions IS NULL OR ${cond} = x.conditions))`)
-  return and(sql`${at('track_id')} = x.track_id AND ${at('vehicle_class')} = x.vehicle_class AND ${at('created_at')} >= x.starts_at AND ${at('created_at')} < x.ends_at`, of(`${l}.gone_at IS NULL`), ranks(l), fits(`${l}.vehicle_class`, `${l}.conditions`), there(at('author_id')),
+  return and(sql`${at('track_id')} = x.track_id AND ${at('vehicle_class')} = x.vehicle_class AND ${at('created_at')} >= x.starts_at AND ${at('created_at')} < x.ends_at`, of(`${l}.gone_at IS NULL`), ranks(l), fits(`${l}.vehicle_class`, `${l}.conditions`), sql`${at('author_id')} NOT IN (SELECT id FROM users WHERE banned_at IS NOT NULL)`,
     sql`x.club_id IS NULL OR CASE WHEN ${now} < x.ends_at THEN ${isIn(of('x.club_id'), at('author_id'))} ELSE ${wasIn(of('x.club_id'), at('author_id'), of('x.ends_at - 1'))} END`,
     sql`${now} < x.ends_at OR (COALESCE(${at('open_at')}, ${at('created_at')}) < x.ends_at AND COALESCE((SELECT ${fits("g.value ->> '$[1]'", "g.value ->> '$[2]'")} FROM json_each(${at('tags')}) g WHERE g.value ->> '$[0]' >= x.ends_at ORDER BY g.key LIMIT 1), 1))`)
 }
@@ -48,7 +48,7 @@ interface Place { cid: string; id: string; author_id: string; lap_time_s: number
 /** Each driver's best in these challenges, as the reader sees them; `which` of the rows. As maths.ts `rankLaps`; level by level.ts `placeLevel`: what a page says of its lap counts of the first alone. */
 const places = (c: Ctx, ids: readonly string[], which: Sql, now: number): Promise<Place[]> => (ids.length ? c.all<Place>(sql`
   WITH r AS (SELECT x.id AS cid, l.id, l.author_id, l.lap_time_s, l.created_at, COALESCE(l.level_s, 0) AS lv, COALESCE(l.open_ms, 0) / 1000.0 AS open_s, ROW_NUMBER() OVER (PARTITION BY x.id, l.author_id ORDER BY l.lap_time_s, l.created_at, l.id) AS nth
-      FROM challenges x CROSS JOIN laps l WHERE x.id IN ${list(ids)} AND ${counts('l', now)} AND ${unblocked(c, of('l.author_id'))}),
+      FROM challenges x CROSS JOIN laps l INDEXED BY laps_told WHERE x.id IN ${list(ids)} AND ${counts('l', now)} AND l.author_id NOT IN ${away(c)}),
     p AS (SELECT *, RANK() OVER (PARTITION BY cid ORDER BY lap_time_s) AS rank, ROW_NUMBER() OVER o AS n, COUNT(*) OVER (PARTITION BY cid) AS of, FIRST_VALUE(lap_time_s) OVER o AS best, MAX(FIRST_VALUE(lv) OVER o, FIRST_VALUE(open_s) OVER o) AS first_lv
       FROM r WHERE nth = 1 WINDOW o AS (PARTITION BY cid ORDER BY lap_time_s, created_at, id)),
     q AS (SELECT *, SUM(n > 1 AND ROUND(1000 * (lap_time_s - best)) < ROUND(1000 * MAX(${LEVEL_S}, first_lv, lv))) OVER (PARTITION BY cid) AS level FROM p)
@@ -156,7 +156,7 @@ export const social = {
     const r = await clubRow(c, id)
     const [rows, on] = await Promise.all([
       c.all<{ user_id: string }>(sql`SELECT m.user_id FROM club_members m WHERE ${known(c, sql`${r.id}`)} ORDER BY m.joined_at, m.user_id LIMIT 1000`),
-      c.all<{ id: string; name: string; country: string; length_m: number; vehicle_class: string }>(sql`SELECT t.id, t.name, t.country, t.length_m, b.vehicle_class FROM (SELECT DISTINCT l.track_id, l.vehicle_class FROM club_members m CROSS JOIN laps l ON l.author_id = m.user_id WHERE ${known(c, sql`${r.id}`)} AND ${ranks('l')}) b JOIN tracks t ON t.id = b.track_id`),
+      c.all<{ id: string; name: string; country: string; length_m: number; vehicle_class: string }>(sql`SELECT t.id, t.name, t.country, t.length_m, b.vehicle_class FROM (SELECT DISTINCT d.track_id, d.vehicle_class FROM club_members m CROSS JOIN drove d ON d.author_id = m.user_id WHERE ${known(c, sql`${r.id}`)}) b JOIN tracks t ON t.id = b.track_id`),
     ]), people = await peopleOf(c, rows.map((x) => x.user_id)), tracks = [...new Map(on.map((t) => [t.id, t])).values()].sort((a, b) => a.name.localeCompare(b.name))
     return { ...clubOf(c, r), people: rows.flatMap((x) => people.get(x.user_id) ?? []), boards: tracks.map((t) => ({ track: { id: t.id, name: t.name, country: t.country, lengthM: t.length_m }, classes: VEHICLE_CLASSES.filter((v) => on.some((x) => x.id === t.id && x.vehicle_class === v)) })) }
   },
@@ -213,7 +213,7 @@ export const social = {
   challenge: (c, id) => pageOf(c, id),
   async challengesOf(c, postId) {
     if (typeof postId !== 'string' || !(await c.one(sql`SELECT 1 FROM laps l WHERE l.id = ${postId} AND ${seesLap(c)}`))) throw lost('That lap')
-    const rows = (await rowsOf(c, and(sql`EXISTS (SELECT 1 FROM laps l WHERE l.id = ${postId} AND ${counts('l', c.now)})`, keptIn(c)), of('LIMIT 100'))).sort(inOrder(c.now))
+    const rows = (await rowsOf(c, and(sql`(x.track_id, x.vehicle_class) = (SELECT track_id, vehicle_class FROM laps WHERE id = ${postId}) AND EXISTS (SELECT 1 FROM laps l WHERE l.id = ${postId} AND ${counts('l', c.now)})`, keptIn(c)), of('LIMIT 100'))).sort(inOrder(c.now))
     const at = await places(c, rows.map((r) => r.id), sql`n = 1 OR id = ${postId}`, c.now)
     return rows.map((r) => ({ challenge: { id: r.id, title: r.title, state: stateOf(r, c.now), endsAt: r.ends_at }, rank: at.find((p) => p.cid === r.id && p.id === postId)?.rank ?? null, of: at.find((p) => p.cid === r.id)?.of ?? 0 }))
   },
@@ -391,9 +391,9 @@ export function onLap(c: Ctx, lapId: string): Sql[] {
     sql`INSERT INTO news (user_id, kind, who_id, at, key, data)
     SELECT w.author_id, 'passed', l.author_id, l.created_at, 'passed:' || w.cid || ':' || l.id, json_object('challenge', w.cid, 'lap', w.id, 'by', l.id)
     FROM (SELECT x.id AS cid, m.id, m.author_id, m.lap_time_s, ROW_NUMBER() OVER (PARTITION BY x.id, m.author_id ORDER BY m.lap_time_s, m.created_at, m.id) AS nth
-        FROM laps l CROSS JOIN challenges x CROSS JOIN laps m WHERE l.id = ${lapId} AND x.ends_at > ${c.now} AND ${counts('l', c.now)} AND ${counts('m', c.now)} AND m.author_id <> l.author_id AND ${before('m')}) w
+        FROM laps l CROSS JOIN challenges x CROSS JOIN laps m INDEXED BY laps_told WHERE l.id = ${lapId} AND x.ends_at > ${c.now} AND ${counts('l', c.now)} AND ${counts('m', c.now)} AND m.author_id <> l.author_id AND ${before('m')}) w
       JOIN laps l ON l.id = ${lapId} JOIN challenges x ON x.id = w.cid
-    WHERE w.nth = 1 AND l.lap_time_s < w.lap_time_s AND NOT EXISTS (SELECT 1 FROM laps o WHERE o.author_id = l.author_id AND o.id <> l.id AND ${counts('o', c.now)} AND ${before('o')} AND o.lap_time_s < w.lap_time_s)
+    WHERE w.nth = 1 AND l.lap_time_s < w.lap_time_s AND NOT EXISTS (SELECT 1 FROM laps o INDEXED BY laps_ranked WHERE o.author_id = l.author_id AND o.id <> l.id AND ${counts('o', c.now)} AND ${before('o')} AND o.lap_time_s < w.lap_time_s)
       AND NOT EXISTS (SELECT 1 FROM ties WHERE (kind = 'block' AND by_id = l.author_id AND to_id = w.author_id) OR (kind IN ('block', 'mute') AND by_id = w.author_id AND to_id = l.author_id))
     ON CONFLICT (user_id, key) DO NOTHING`,
   ]
@@ -406,15 +406,15 @@ async function ends(c: Ctx, which: Sql, now = c.now): Promise<void> {
   const ids = (await c.all<{ id: string }>(sql`SELECT x.id FROM challenges x WHERE ${which} AND x.told < 2 AND (x.ends_at <= ${now} OR (x.told = 0 AND x.ends_at <= ${now + ENDING_MS})) ORDER BY x.ends_at LIMIT 100`)).map((r) => r.id)
   if (!ids.length) return
   const say = (kind: 'ending' | 'ended', at: Sql, when: Sql) => sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT DISTINCT l.author_id, ${kind}, l.author_id, ${at}, ${`${kind}:`} || x.id, json_object('challenge', x.id)
-    FROM challenges x CROSS JOIN laps l WHERE x.id IN ${list(ids)} AND ${when} AND ${counts('l', now)} ON CONFLICT (user_id, key) DO NOTHING`
+    FROM challenges x CROSS JOIN laps l INDEXED BY laps_told WHERE x.id IN ${list(ids)} AND ${when} AND ${counts('l', now)} ON CONFLICT (user_id, key) DO NOTHING`
   const soon = sql`x.ends_at - ${ENDING_MS}`
   await c.batch([
     say('ending', soon, sql`x.told = 0 AND x.closed = 0 AND ${soon} <= ${now} AND l.created_at <= ${soon}`),
-    sql`DELETE FROM news WHERE key IN (SELECT 'ending:' || x.id FROM challenges x WHERE x.id IN ${list(ids)} AND x.closed = 1) AND user_id IN (SELECT l.author_id FROM challenges x CROSS JOIN laps l WHERE x.id IN ${list(ids)} AND x.closed = 1 AND ${counts('l', now)})`,
+    sql`DELETE FROM news WHERE key IN (SELECT 'ending:' || x.id FROM challenges x WHERE x.id IN ${list(ids)} AND x.closed = 1) AND user_id IN (SELECT l.author_id FROM challenges x CROSS JOIN laps l INDEXED BY laps_told WHERE x.id IN ${list(ids)} AND x.closed = 1 AND ${counts('l', now)})`,
     say('ended', of('x.ends_at'), sql`x.told < 2 AND x.ends_at <= ${now}`),
     sql`UPDATE challenges AS x SET told = CASE WHEN x.ends_at <= ${now} THEN 2 ELSE 1 END WHERE x.id IN ${list(ids)} AND x.ends_at <= ${now + ENDING_MS}`,
   ])
-  tell(c, (await c.all<{ author_id: string }>(sql`SELECT DISTINCT l.author_id FROM challenges x CROSS JOIN laps l WHERE x.id IN ${list(ids)} AND ${counts('l', now)} LIMIT 200`)).map((r) => r.author_id), { names: ['activity', 'challenges'] })
+  tell(c, (await c.all<{ author_id: string }>(sql`SELECT DISTINCT l.author_id FROM challenges x CROSS JOIN laps l INDEXED BY laps_told WHERE x.id IN ${list(ids)} AND ${counts('l', now)} LIMIT 200`)).map((r) => r.author_id), { names: ['activity', 'challenges'] })
 }
 
 /** What falls due with time (cron.ts). */

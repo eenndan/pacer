@@ -1,6 +1,7 @@
 // What a lap does to others' Activity: a record or a best that was beaten, a goal reached (strive.ts, items.ts have the rules). Laid down when the lap comes, and
 // set right when it goes, is opened, closed, hidden or put into another class.
 import type { Ctx } from '../../ctx'
+import { rework } from '../../held'
 import { ranks } from '../../see'
 import { sql, Sql } from '../../sql'
 import { moved } from '../moved'
@@ -40,6 +41,7 @@ export function told(c: Ctx, p: LapAt): Sql[] {
     sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT g.user_id, 'goal', g.user_id, p.created_at, 'goal:' || g.id, json_object('lap', p.id, 'goal', g.id, 'targetS', g.target_s)
       FROM (SELECT * FROM goals WHERE ${its}) g JOIN laps p ON p.id = (SELECT e.id FROM laps e WHERE e.author_id = g.user_id AND e.track_id = g.track_id AND e.vehicle_class = g.vehicle_class
         AND e.kept_by IS NULL AND e.demo = 0 AND e.gone_at IS NULL AND e.created_at >= g.set_at AND ROUND(e.lap_time_s * 1000) < ROUND(g.target_s * 1000) ORDER BY e.created_at, e.id LIMIT 1) WHERE 1 ON CONFLICT (user_id, key) DO NOTHING`,
+    ...rework(sql`track_id = ${p.track} AND vehicle_class = ${p.vehicleClass}`),
     ...moved.flatMap((f) => f(c, p)),
   ]
 }
