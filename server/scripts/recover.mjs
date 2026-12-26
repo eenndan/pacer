@@ -75,7 +75,7 @@ try {
 
   // ---- half way through making the laps short (src/domains/laps/shorten.ts), as a week after the deploy
   const long = () => sql('SELECT COUNT(*) AS n FROM lap_data WHERE short = 0')[0].n, before0 = long(), left0 = []
-  sql(`INSERT INTO upkeep (k, v, at) VALUES ('short', '{"from":0}', 0) ON CONFLICT (k) DO UPDATE SET v = excluded.v`)
+  sql(`INSERT INTO upkeep (k, v, at) VALUES ('short', json_object('from', 0, 'seen', unixepoch() * 1000), 0) ON CONFLICT (k) DO UPDATE SET v = excluded.v`)
   for (const ms of [150, 700, 1500]) { const strike = server.aim(); void server.ask('/__scheduled?cron=*').catch(() => {}); await rest(ms); await strike(); left0.push(long()); await up() }
   const half0 = differs(said, await answers())
   await server.stop(); round('short'); await up()

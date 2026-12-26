@@ -222,8 +222,9 @@ also have been a second place to delete from, to save and to bring back, and to 
 went in stays long.
 
 **How old rows go over.** A lap is written long, as ever, and the clean-up makes it short: some 4,000 laps every quarter of an hour, 8 s of work with rests in between, in which Home answers in 25 to 40 ms (0.8 s without the
-rests). 200,000 laps take half a day, 1.2 million three. Both forms are read, so any mixture is right. The first clean-up after the deploy only notes the day; **for a week nothing is made short**, for a Worker from before
-reads no short lap. What becomes free stays in the file and is filled again: the file itself does not shrink.
+rests). 200,000 laps take half a day, 1.2 million three. Both forms are read, so any mixture is right. **Until this clean-up has come for a week without a gap nothing is made short**, for a Worker from before reads no
+short lap; after a way back and a second deploy the week begins anew. Two versions served beside each other for longer than that would do harm. What becomes free stays in the file and is filled again: the file itself does not
+shrink, and staff are told its size.
 
 **When 10,000 drivers with ten laps a month each fill it** (*estimate*): before, in the 8th month (the 14 that were written here had no clocks in them); now in the 18th, or the 21st when it is counted that news go
 after half a year.

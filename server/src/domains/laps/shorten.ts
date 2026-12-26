@@ -4,16 +4,17 @@ import { readOf, wrote } from '../../health'
 import { filmClockShort, stepsShort, traceShort } from '../../short'
 import { sql } from '../../sql'
 
-/** A deploy goes out by and by and may be taken back (docs/DEPLOY.md): a Worker from before this reads no short lap. So long after the first clean-up of this one nothing is made short. */
-export const WAIT = 7 * 864e5
+/** A deploy goes out by and by and may be taken back (docs/DEPLOY.md): a Worker from before this reads no short lap. So nothing is made short until the clean-up of this one has come for so long without a gap;
+ *  where another's came in between, or none, it begins anew. */
+const WAIT = 7 * 864e5, GAP = 2 * 36e5
 /** Laps in one go, the most signs of what is said of them (D1 takes 2 MB), how long it goes on, and how long the others who ask the same database have it to themselves in between: without that Home
  *  took 0.8 s for as long as it went on. */
 const FEW = 100, SIGNS = 1e6, LONG_MS = 8000, REST_MS = 150
 interface Row { id: string; trace: string; clip_t: string | null; steps: string | null }
 
 export async function shorten(c: Ctx): Promise<void> {
-  const from = (await readOf<{ from: number }>(c, 'short'))?.v.from
-  if (from === undefined) return void await c.run(wrote('short', { from: c.now }, c.now))
+  const was = (await readOf<{ from: number; seen: number }>(c, 'short'))?.v, from = was && was.seen > c.now - GAP ? was.from : c.now
+  await c.run(wrote('short', { from, seen: c.now }, c.now))
   if (from > c.now - WAIT) return
   for (let n = FEW; n === FEW && Date.now() < c.now + LONG_MS;) {
     const rows = await c.all<Row>(sql`SELECT d.lap_id AS id, d.trace, d.clip_t, k.steps FROM lap_data d LEFT JOIN lap_clocks k ON k.lap_id = d.lap_id WHERE d.short = 0 ORDER BY d.lap_id LIMIT ${FEW}`), said: string[] = []
@@ -21,7 +22,7 @@ export async function shorten(c: Ctx): Promise<void> {
     n = rows.length
     for (const r of rows) {
       const s = JSON.stringify([r.id, traceShort(r.trace), r.clip_t, r.clip_t && filmClockShort(r.clip_t), +(r.steps !== null), r.steps && stepsShort(r.steps)])
-      if (said.length && (signs += s.length) > SIGNS) break
+      if ((signs += s.length) > SIGNS && said.length) break
       said.push(s)
     }
     if (!said.length) return

@@ -22,7 +22,7 @@ process.env.PACER_SERVER = `http://127.0.0.1:${server.port}`
 const { as, cron, sampleDrive } = await import('./client.mjs?cuts'), file = databaseAt(server.state)
 const db = (text, ...a) => { const d = open(file); try { return /^\s*SELECT/i.test(text) ? d.prepare(text).all(...a) : d.prepare(text).run(...a) } finally { d.close() } }
 // The clean-up that comes in between makes laps short too (src/domains/laps/shorten.ts), which is the same lap written otherwise.
-db(`INSERT INTO upkeep (k, v, at) VALUES ('short', '{"from":0}', 0) ON CONFLICT (k) DO UPDATE SET v = excluded.v`)
+db(`INSERT INTO upkeep (k, v, at) VALUES ('short', json_object('from', 0, 'seen', unixepoch() * 1000), 0) ON CONFLICT (k) DO UPDATE SET v = excluded.v`)
 const { filmClockIn, stepsIn, traceIn } = await import('../src/short.ts'), long = (t, r) => (t === 'lap_data' ? { ...r, short: 0, trace: JSON.stringify(traceIn(r.trace)), clip_t: r.clip_t && JSON.stringify(filmClockIn(r.clip_t)) } : t === 'lap_clocks' ? { ...r, steps: JSON.stringify(stepsIn(r.steps)) } : r)
 
 // ---- what the tables have, without what no driver would miss: counts of the server's own, and what the search and the looks of late are made of, which the clean-up makes anew out of the rest

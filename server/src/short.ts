@@ -17,9 +17,11 @@ export const filmClockIn = (text: string): number[] => listIn(text, FILM)
 /** The steps between, in ms. */
 export function stepsIn(text: string): number[] { return text.startsWith('[') ? JSON.parse(text) as number[] : columnFrom(text, MS).map((s, i, t) => Math.round(1000 * s) - (i ? Math.round(1000 * t[i - 1]!) : 0)) }
 
-// Null: it stays as it is.
-const held = (short: string | null, was: string, back: (s: string) => unknown): string | null => { try { return short !== null && short.length < was.length && JSON.stringify(back(short)) === was ? short : null } catch { return null } }
-export const traceShort = (text: string): string | null => { const o = JSON.parse(text) as object; return 'line' in o ? null : held(JSON.stringify(packed(o)), text, traceIn) }
-const list = (text: string, step: number, back: (s: string) => number[], of = (v: number[]): number[] => v): string | null => { if (!text.startsWith('[')) return null; const v = JSON.parse(text) as unknown[]; return v.length ? held(columnOf(of(v as number[]), step), text, back) : null }
+/** Null: it stays as it is, also where it cannot even be read, or the clean-up would stop at that one for ever. */
+function shorter(was: string, write: (v: unknown) => string | null, back: (s: string) => unknown): string | null {
+  try { const s = write(JSON.parse(was)); return s !== null && s.length < was.length && JSON.stringify(back(s)) === was ? s : null } catch { return null }
+}
+export const traceShort = (text: string): string | null => shorter(text, (o) => ('line' in (o as object) ? null : JSON.stringify(packed(o as object))), traceIn)
+const list = (text: string, step: number, back: (s: string) => number[], of = (v: number[]): number[] => v): string | null => (text.startsWith('[') ? shorter(text, (v) => ((v as number[]).length ? columnOf(of(v as number[]), step) : null), back) : null)
 export const filmClockShort = (text: string): string | null => list(text, FILM, filmClockIn)
 export const stepsShort = (text: string): string | null => list(text, MS, stepsIn, (v) => { let ms = 0; return v.map((s) => (ms += s) / 1000) })
