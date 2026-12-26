@@ -17,6 +17,11 @@ export function sides(slots: readonly Slot[], focus: number): { own: number; vs:
   const own = slots[focus]?.post.mine ? focus : slots.findIndex((x) => x.post.mine)
   return own < 0 || slots.length < 2 ? null : { own, vs: own ? 0 : focus || 1 }
 }
+/** Whether one of the two can show the other what to try. Another class or another weather is another way to drive the corner; what a recording was driven in and with nobody said yet. */
+export function tryable(slots: readonly Slot[], focus: number): boolean {
+  const who = sides(slots, focus), own = who && slots[who.own]!, vs = who && slots[who.vs]!
+  return !!own && !!vs && (!!own.local || !!vs.local || (own.post.vehicleClass === vs.post.vehicleClass && own.post.conditions === vs.post.conditions))
+}
 const useCards = () => useLive(async () => allCards((await whoReads()).id), [], [CARDS]).data
 /** Whether a corner of the card is this one: by the place on a lap that is on the table. */
 const isAt = (c: Corner, k: CornerCard, a: CompareAnswer, slots: readonly Slot[]): boolean => !!c.pair && c.left === k.left && slots.some((x, i) => {

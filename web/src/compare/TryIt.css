@@ -4,3 +4,8 @@
 .ti header > span:not([class]) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--fg-2); } .ti header > .k-delta { margin-left: auto; flex: none; }
 .ti p { margin: 0; font-size: 17px; line-height: 23px; font-weight: 600; } .ti .k-btn { justify-self: start; min-height: 48px; }
 @media (max-width: 767px) { .ti .k-btn { justify-self: stretch; justify-content: center; } }
+/* A phone has it right under the films, and what comes after it keeps its place while it comes in: two lines of what to try. Of the corner that was chosen the line over it
+   has the figure; where the screen is short, as in a browser with its bars, that line makes room for this and the figure stands here. One button is the loud one. */
+.cs-phone .ti { align-content: start; min-height: 138px; } .cs-phone[data-tips] .cs-share > .primary { background: var(--sf2); color: var(--fg); }
+@media (min-height: 701px) { .cs-phone .ti[data-chosen] .k-delta { display: none; } }
+@media (max-height: 700px) { .cs-phone[data-tips] .cs-why { display: none; } .cs-phone .cs-head > .ti { order: -1; } }

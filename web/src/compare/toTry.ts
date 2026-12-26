@@ -2,15 +2,23 @@
 // track. Measured on that lap, not worked out by a model of the kart (refused: studio/docs/refused-2026-09.md §16), so whose it is stands beside it, and
 // no gain is promised. Nothing where the loss, or what differs, is under what GPS can tell. Pure, no DOM; compare/check.ts holds it.
 import { U, kmh } from '../app/format'
-import { slower as by, differsAt, lossAt, nearer, speedsAt } from './say'
+import { slower as by, differsAt, lossAt, nearer, signed, speedsAt } from './say'
 import { type CompareAnswer, type CornerCard, partLevel } from './types'
 
 const shownM = (m: number): number => Math.round(Math.abs(m) * U.m)
+/** No GPS on one of the two there, or two laps that do not lie on one another. */
+const blind = (a: CompareAnswer, c: CornerCard, me: number, them: number): boolean => { const p = a.parts[c.part]!; return !a.laps[me]!.real || !a.laps[them]!.real || [me, them].some((i) => a.spans[i]!.holes.some(([f, t]) => f < p.to && t > p.from)) }
 /** ms that `me` loses to `them` there; null: level, ahead, no GPS on one of the two, or two laps that do not lie on one another. */
 export function lostAt(a: CompareAnswer, c: CornerCard, me: number, them: number): number | null {
   const p = a.parts[c.part]!, ms = lossAt(a, c.part, me, them)
-  if (!a.laps[me]!.real || !a.laps[them]!.real || [me, them].some((i) => a.spans[i]!.holes.some(([f, t]) => f < p.to && t > p.from))) return null
+  if (blind(a, c, me, them)) return null
   return ms >= partLevel(p, me, them) ? ms : null
+}
+/** Why there is nothing to try at a corner that is not lost (`lostAt` null). */
+export function noneAt(a: CompareAnswer, c: CornerCard, me: number, them: number): string {
+  const p = a.parts[c.part]!, ms = lossAt(a, c.part, me, them)
+  if (blind(a, c, me, them)) return 'GPS says nothing certain here.'
+  return ms <= -partLevel(p, me, them) ? `You are ${signed(-ms).slice(1)} s quicker here.` : 'Level here, as far as GPS can tell.'
 }
 /** '': no one difference stands out. */
 export function tryAt(a: CompareAnswer, c: CornerCard, me: number, them: number): string {
