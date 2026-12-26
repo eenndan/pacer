@@ -15,7 +15,8 @@ import { SIDES } from '../duels/ink'
 import { paintDuel } from '../duels/picture'
 import { openPicture } from '../duels/PictureSheet'
 import { RaceMap } from '../duels/RaceMap'
-import { ago, FORMATS, headline, leadOf, leftOf, nameIn, otherOf, span } from '../duels/words'
+import { LEVEL_S } from '../compare/types'
+import { against, ago, FORMATS, headline, leadOf, leftOf, nameIn, otherOf, span } from '../duels/words'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { Empty, Skeleton } from '../kit/controls'
@@ -56,7 +57,8 @@ function Talk({ d }: { d: Duel }) {
 }
 
 export default function DuelPage({ args: [id = ''] }: PageProps) {
-  const page = useLive(() => duel(id), [id], ['duels']), d = page.data, now = useNow(d?.endsAt ?? 0)
+  // A lap of the other's that comes or goes is told as Activity, and turns who leads.
+  const page = useLive(() => duel(id), [id], ['duels', 'activity']), d = page.data, now = useNow(d?.endsAt ?? 0)
   const past = useLive(() => duels(), [id], ['duels'])
   const left = d ? leftOf(d) : 'from', right = otherOf(left), a = d?.[left].lap?.id, b = d?.[right].lap?.id
   const [got, set] = useState<Got | null>(null), [lost, lose] = useState(false), [part, pick] = useState<number | null>(null), [busy, setBusy] = useState(false)
@@ -92,6 +94,8 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
   const act = async (f: () => Promise<unknown>, said?: string) => { setBusy(true); try { await f(); if (said) toast(said) } catch (e) { toast(lineOf(e), { bad: true }) } setBusy(false) }
   const won = lead?.who ? (lead.who === left ? 0 : 1) : null, best = got && won !== null ? deciderOf(got.cuts, won) : null
   const rival = d.me ? d[otherOf(d.me)].user : null, vs = rival && past.data ? recordOf(past.data).find((r) => r.user.id === rival.id) : undefined
+  /** How far ahead is ahead, where a lead is there to be won. */
+  const asks = lead && !lead.who && d.format === 'best' ? d.levelS ?? LEVEL_S : 0
   const winLap = lead?.who ? d[lead.who].lap : null, loseLap = lead?.who ? d[otherOf(lead.who)].lap : null
   const share = () => openPicture({ name: 'duel', label: headline(d), story: { kind: 'duel', id: d.id }, words: headline({ ...d, me: undefined }), paint: (c, h) => paintDuel(c, h, d, got?.laps ?? [null, null], got?.cuts ?? []) })
   const rematch = () => openDuelForm(rival ? { handle: rival.handle, trackId: d.track.id, vehicleClass: d.vehicleClass, format: d.format, days: d.days } : { trackId: d.track.id, vehicleClass: d.vehicleClass })
@@ -109,7 +113,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
         <div class="du-lead" data-theme="dark">
           <strong class={won === null ? '' : `s${won}`}>{done && won !== null ? <Icon name="crown" size={24} fill /> : null}{headline(d)}</strong>
           {done ? <span class="k-meta">{best ? `Decided in C${best.corner}, by ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : d.winner === 'level' ? (lead?.by ? 'Too close to call by GPS' : 'To the thousandth') : SPREAD} · {ago(d.endsAt, now)}</span>
-            : d.state === 'running' ? <span class="du-clock"><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, (d.endsAt - now) / (d.endsAt - d.startsAt!)))})` }} /><span class="k-meta tnum"><Icon name="clock" size={16} />{span(d.endsAt - now)} left</span></span>
+            : d.state === 'running' ? <span class="du-clock"><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, (d.endsAt - now) / (d.endsAt - d.startsAt!)))})` }} /><span class="k-meta tnum"><Icon name="clock" size={16} />{span(d.endsAt - now)} left{asks ? <> · GPS can’t tell under {asks.toFixed(2)}&nbsp;s</> : null}</span></span>
               : d.state === 'asked' ? <span class="k-meta">{d.days} days from the moment {d.me === 'to' ? 'you accept' : 'it is accepted'}</span> : null}
         </div>
       </div>
@@ -135,7 +139,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
           ) : a && b ? <><Skeleton h={150} radius={18} /><Skeleton h={320} radius={18} /></> : d.state === 'running' || d.state === 'asked' ? <Empty title={d.me && !d[d.me].lap ? 'Your lap goes here' : 'Waiting for two laps'} line="Public laps count." icon="flag-checkered" /> : null}
         </div>
         <aside>
-          {vs ? <p class="du-against"><Avatar user={vs.user} size={36} /><span>You and {vs.user.name}</span><b class="tnum">{vs.won} : {vs.lost}</b></p> : null}
+          {vs ? <p class="du-against"><Avatar user={vs.user} size={36} /><span>You and {vs.user.name}</span><b class="tnum">{against(vs)}</b></p> : null}
           {d.startsAt !== undefined ? <Talk d={d} /> : null}
         </aside>
       </div>
