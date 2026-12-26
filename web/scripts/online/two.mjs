@@ -1,5 +1,5 @@
 // Two people in two browsers on one server, with real clicks (SRV-15): PACER_SERVER=http://localhost:8787 PACER_PYTHON=<python with numpy> PACER_FFMPEG=<ffmpeg> node scripts/online/two.mjs [folder for pictures]
-// Ann shares a recording's lap with its video; Ben finds it, follows her, likes, comments, shares one of his own, compares, writes to her; she is told as it happens.
+// The server has the demo's laps (no --no-seed). Ann shares a recording's lap with its video; Ben finds it, follows her, likes, comments, shares one of his own, compares, writes to her; she is told as it happens.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -42,6 +42,8 @@ async function post(p, files, words) {
   const name = p.page.getByRole('textbox', { name: "New track's name" }), there = p.page.getByRole('article').filter({ hasText: words }).first()
   await name.or(there).first().waitFor()
   if (await name.isVisible()) {
+    // Ben's file is of a track of the demo's: without them it is new too, and has nobody's lap to be beside.
+    if (files.endsWith?.('.vbo')) throw new Error('this server has not the demo\'s laps: start it without --no-seed')
     ok('a new track is asked its name', (await name.inputValue()) === '')
     await name.fill(`Two Ring ${salt}`)
     await name.press('Enter')
