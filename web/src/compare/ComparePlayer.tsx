@@ -497,10 +497,10 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     const look = (e: Event) => {
       const v = e.target as HTMLVideoElement, pic = v.closest?.<HTMLElement>('.cmp-pic')
       if (!pic || v.classList.contains('off')) return
-      const late = !v.error && !v.ended && (v.seeking || v.readyState < 3)
+      const late = !v.error && !v.ended && (v.seeking || v.readyState < 3 || (!v.paused && !v.playbackRate))   // at 0 it waits for the other (pairSync.ts)
       if (!late) { clearTimeout(timers.get(pic)); timers.delete(pic); delete pic.dataset.late } else if (!timers.has(pic)) timers.set(pic, setTimeout(() => { pic.dataset.late = '1' }, 400))
     }
-    for (const t of ['loadstart', 'waiting', 'seeking', 'stalled', 'seeked', 'canplay', 'playing', 'timeupdate', 'emptied']) el.addEventListener(t, look, { capture: true, signal: off.signal })
+    for (const t of ['loadstart', 'waiting', 'seeking', 'stalled', 'seeked', 'canplay', 'playing', 'timeupdate', 'emptied', 'ratechange']) el.addEventListener(t, look, { capture: true, signal: off.signal })
     for (const v of el.querySelectorAll('video')) look({ target: v } as unknown as Event)
     return () => { off.abort(); for (const t of timers.values()) clearTimeout(t); for (const p of el.querySelectorAll<HTMLElement>('.cmp-pic')) delete p.dataset.late }
   }, [a.clip?.url, b?.clip?.url])
