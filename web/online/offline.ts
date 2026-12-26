@@ -40,22 +40,39 @@ export function reached(yes: boolean): void {
   out = !yes
   // SRV-59: a list that came out of this browser is not kept for the way back to Home: a lap posted just before the line went was not in it until the page was loaded anew.
   if (yes) { if (old) void import('../src/social/kept').then((m) => m.refreshFeed()); old = false; pictures() }
-  draw()
-  if (yes) { clearTimeout(timer); const run = [...heard, ...missing]; heard.clear(); for (const f of run) f() } else { wait = 4000; look() }
+  // Asked at once whether it is so, and said only if it is: a connection that broke while the line was gone says so as it is back, and the page called the server away then (SRV-92).
+  if (yes || !navigator.onLine) draw()
+  else setTimeout(() => { if (out) draw() }, 1000)
+  if (yes) { dispatchEvent(new Event('pacer:back')); clearTimeout(timer); const run = [...heard, ...missing]; heard.clear(); for (const f of run) f() } else { wait = 4000; look(); void probe() }
 }
 function look(): void {
   clearTimeout(timer)
   timer = window.setTimeout(() => void probe(), wait)
-  wait = Math.min(wait * 1.6, 6e4)
+  wait = Math.min(wait * 1.25, 6e4)
 }
 async function probe(): Promise<void> {
   if (!out) return
   const there = navigator.onLine && await fetch('/api/more/account/state', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } }).then((r) => r.headers.get('content-type')?.startsWith('application/json') ?? false, () => false)
   if (there) reached(true)
-  else { if (bar?.isConnected) bar.textContent = words(); look() }
+  else if (out) { if (bar?.isConnected) bar.textContent = words(); look() }
 }
 addEventListener('online', () => { if (out) { wait = 1000; void probe() } })
 addEventListener('offline', () => reached(false))
+
+// A film that stands for want of the line says so as a question does: on a lap's page nothing else may be asked meanwhile (SRV-92).
+const dry = new Map<HTMLVideoElement, () => void>()
+let tick = 0
+addEventListener('waiting', ({ target: v }) => {
+  if (!(v instanceof HTMLVideoElement) || !v.currentSrc.startsWith('http') || dry.has(v)) return
+  dry.set(v, waiting())
+  tick ||= window.setInterval(() => {
+    for (const [f, end] of dry) if (!f.isConnected || f.paused || f.error || f.readyState > 2) { end(); dry.delete(f) }
+    if (!dry.size) { clearInterval(tick); tick = 0 }
+  }, 500)
+}, true)
+// It comes again, so the line is there: the next look is not waited for, which may be 10 s off.
+let last = 0
+addEventListener('progress', ({ target: v }) => { if (out && v instanceof HTMLVideoElement && v.currentSrc.startsWith('http') && performance.now() - last > 2000) { last = performance.now(); void probe() } }, true)
 
 // A picture that did not come leaves no torn sign, and comes with the line.
 const torn = new Set<HTMLImageElement>()

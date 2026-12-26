@@ -6,3 +6,4 @@
 ### Fixed
 
 - Web: two compared films wait for each other on a slow line, instead of one running ahead.
+- Web: a film that stands for want of the line says so, and a line that is back is not called gone.
