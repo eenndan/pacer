@@ -13,11 +13,11 @@ export async function standin() {
       if (pathname === '/frame') { const t = it.token({ hostname: searchParams.get('host'), action: searchParams.get('action') }); res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<body style="margin:0"><button style="width:300px;height:65px" onclick="parent.postMessage('${t}', '*')">I am a person</button>`); return }
       if (pathname.endsWith('/siteverify')) {
         if (it.down) { res.destroy(); return }
-        const q = JSON.parse(body), is = it.given.get(q.response)
+        const q = JSON.parse(body), is = it.given.get(q.response), wrong = q.secret !== 'made-up-secret'
         it.asked.push(q)
         it.given.delete(q.response)   // good once
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify(is && q.secret === 'made-up-secret' ? { success: true, ...is, ...it.say } : { success: false, 'error-codes': ['invalid-input-response'] }))
+        res.end(JSON.stringify(is && !wrong ? { success: true, ...is, ...it.say } : { success: false, 'error-codes': [wrong ? 'invalid-input-secret' : 'invalid-input-response'] }))
         return
       }
       res.writeHead(404).end()

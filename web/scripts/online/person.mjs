@@ -3,7 +3,7 @@ import { chromium } from 'playwright'
 import { own } from '../../../server/scripts/own.mjs'
 import { TURNSTILE, standin } from '../../../server/scripts/standin.mjs'
 
-const shots = process.argv[2], it = await standin(), { port, start, end, log } = await own(), BASE = `http://127.0.0.1:${port}`
+const shots = process.argv[2], it = await standin(), { port, start, end, log } = await own(), BASE = `http://localhost:${port}`
 let bad = 0
 const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 const browser = await chromium.launch({ channel: 'chrome' })
@@ -28,7 +28,9 @@ try {
     await press.waitFor()
     await shot(small, 'small')
     // Another site's script in it could ask nothing of us, nor send anything away.
-    const asks = await small.evaluate(async (away) => Promise.all(['/api/social/me', away].map((u) => fetch(u, { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } }).then(() => 'went', () => 'kept'))), `${it.url}/frame`).then((r) => r.join(), String)
+    // (The theme is this walk's: it is laid into every window.)
+    ok(`${name}: it is at a host of its own, where nothing of the page's is kept`, new URL(small.url()).hostname === 'check.localhost' && await small.evaluate(async () => !Object.keys(localStorage).filter((k) => k !== 'pacer.theme').length && !(await caches.keys()).length && !(await indexedDB.databases()).length && !window.opener))
+    const asks = await small.evaluate(async (away) => Promise.all(['/', away].map((u) => fetch(u, { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } }).then(() => 'went', () => 'kept'))), `${it.url}/frame`).then((r) => r.join(), String)
     const gone = small.waitForEvent('close', { timeout: 5000 }).then(() => true, () => false)
     await press.click()
     await page.getByLabel('The six digits').waitFor()
@@ -39,6 +41,12 @@ try {
     await page.getByLabel('Name').waitFor()
     await context.close()
   }
+  // Where it does not come, that is said.
+  const c = await browser.newContext(), p = await c.newPage()
+  await p.route('**/turnstile/**', (r) => r.abort())
+  await p.goto(`http://check.localhost:${port}/#x`)
+  await p.getByText("It didn't work.").waitFor({ timeout: 3000 })
+  ok('a script that does not come is said', true)
   ok('and asked of Cloudflare once each', it.asked.length === 4)
 } catch (e) { bad++; console.log(e.stack, log().slice(-500)) } finally { await browser.close(); it.close(); await end() }
 process.exit(bad ? 1 : 0)
