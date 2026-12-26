@@ -127,7 +127,7 @@ export interface Recap {
 // ---- 8 stories -------------------------------------------------------------------------------------------
 
 export type StoryBody = { kind: 'attach'; attach: Attached; words?: string } | { kind: 'poll'; ask: string; a: Attached; b: Attached; votes?: [number, number] /* once voted */; mine?: 0 | 1 }
-export interface Story { id: string; author: User; at: number; until: number; body: StoryBody; seen?: boolean; views?: number /* own only */; reacted?: Reacted; mine?: boolean; sample?: boolean }
+export interface Story { id: string; author: User; at: number; until: number; body: StoryBody; seen?: boolean; views?: number /* own only */; reacted?: Reacted; mine?: boolean; sample?: boolean; /** Not here yet: only the page itself says so (stories/near.ts). */ wait?: boolean }
 export interface StoryRing { author: User; stories: Story[]; unseen: number }
 export interface Highlight { id: string; title: string; stories: Story[]; mine?: boolean }
 export interface StoryDraft { key?: string; attach?: Attach; words?: string; poll?: { ask: string; a: Attach; b: Attach } }

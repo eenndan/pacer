@@ -60,6 +60,29 @@ const most = (who, p) => Promise.all(at.map((id) => same(`${who}: who drives the
 await most('signed out', nobody)
 await most('signed in', a)
 
+// ---- stories: of all that they are there, of a few what is in them, and the rest by their addresses
+const tale = (p, x, laps, k) => p.ask('community/stories/addStory', { ...(laps.length > 1 ? { attach: { kind: 'compare', a: laps[0].id, b: laps[1].id } } : { attach: { kind: 'lap', postId: laps[0].id } }), words: `${x} ${k}`, key: `light-story-${x}${k}-${run}` })
+for (let k = 0; k < 5; k++) await tale(b, 'b', k % 2 ? [laps.b10, laps.a10] : [laps[`b1${k}`]], k)
+await tale(a, 'a', [laps.a00], 0)                                                        // private: theirs alone
+const cut = await tale(a, 'a', [laps.a12], 1), eve = await tale(b, 'b', [laps.a13], 9)
+const head = ({ id, at, until, seen, mine }) => ({ id, at, until, ...(seen ? { seen } : {}), ...(mine ? { mine } : {}) })
+const tales = (who, p) => same(`${who}: the row, and everything in it by address`, async () => {
+  const [is, all] = await Promise.all([p.ask('community/stories/row', name('b')), p.ask('community/stories/stories')]), ids = all.flatMap((r) => r.stories.map((s) => s.id)), rest = []
+  for (let i = 0; i < ids.length; i += 20) rest.push(...await p.ask('community/stories/some', ids.slice(i, i + 20)))
+  const by = (l) => [...l].sort((x, y) => (x.id < y.id ? -1 : 1)), there = new Set(is.there.map((s) => s.id)), want = all.flatMap((r) => r.stories)
+  return [[is.rings, by(rest), by(is.there)], [all.map((r) => ({ ...r, stories: r.stories.map(head) })), by(want), by(want.filter((s) => there.has(s.id)))]]
+})
+for (const [who, p] of [['signed out', nobody], ['a follower', fan], ['their own', b], ['another', a]]) {
+  await tales(who, p)
+  const is = await p.ask('community/stories/row', name('b')), own = is.rings.find((r) => r.author.handle === name('b')).stories, i = Math.max(0, own.findIndex((s) => !s.seen)), there = is.there.map((s) => s.id)
+  ok(`${who}: the first three are there, and few others`, own.slice(i, i + 3).every((s) => there.includes(s.id)) && is.there.length <= 9)
+  ok(`${who}: a story of a lap that is not theirs is in no row, nor by its address`, JSON.stringify(is).includes(laps.a00.id) === (p === a) || !there.length)
+}
+const secret = (await a.ask('community/stories/stories'))[0].stories[0].id
+ok('nor to anybody by its address', flat([await fan.ask('community/stories/some', [secret, eve.id]), await nobody.ask('community/stories/some', [secret])].map((l) => l.map((s) => s.id))) === flat([[eve.id], []]) && (await a.ask('community/stories/some', [secret])).length === 1)
+for (const args of [['x'], [Array(21).fill('a')], [[1]], [null]]) ok(`refused: some ${JSON.stringify(args).slice(0, 30)}`, await fan.fails('invalid', 'community/stories/some', ...args))
+ok('refused: no name', await fan.fails('invalid', 'community/stories/row', 7))
+
 // ---- whom one blocked, and who blocked: in no page, no count, no search
 await a.ask('social/block', name('shut'), true)
 await share(shut, 'z', { id: one.track.id }, 1)
@@ -69,6 +92,7 @@ for (const [who, p, them] of [['who was blocked', shut, 'a'], ['who blocked', a,
   const got = JSON.stringify([await p.ask('more/boards/found', run), await p.ask('more/boards/people', run), await p.ask('more/boards/drivers', run), await p.ask('more/boards/regulars', one.track.id)])
   ok(`${who} finds the other nowhere`, !got.includes(name(them)) && got.includes(name('b')))
 }
+for (const p of [shut]) ok('nor their stories', !JSON.stringify([await p.ask('community/stories/row', name('a')), await p.ask('community/stories/row', name('b')), await p.ask('community/stories/some', [cut.id])]).includes(name('a')))
 ok('nor head to head', (await shut.fails('not-found', 'more/boards/versus', name('a'), name('b'), null)) && (await shut.fails('not-found', 'more/boards/versus', name('b'), name('a'), null)))
 await a.ask('social/rival', name('b'), true)
 await b.ask('social/block', name('a'), true)
