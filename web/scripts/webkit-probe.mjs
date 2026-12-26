@@ -1,6 +1,8 @@
 // TEMPORARY (SRV-94): first pages as smoke.mjs opens them, many times, and what hangs where one does not come. node scripts/webkit-probe.mjs <seconds> [noroute]
 import { spawn } from 'node:child_process'
+import { execSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
+import { open as openFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { webkit } from './quiet.mjs'
@@ -27,12 +29,23 @@ const watch = () => {
   addEventListener('unhandledrejection', (e) => log.push(`rejected ${e.reason} ${t()}`)); addEventListener('error', (e) => log.push(`error ${e.message} ${t()}`), true)
   addEventListener('visibilitychange', () => log.push(`${document.visibilityState} ${t()}`), true)
   navigator.serviceWorker?.addEventListener('controllerchange', () => log.push(`controller ${t()}`))
+  // Each kind of answer once in 100 ms: what stands still, and since when.
+  const beat = window.__beat = {}, kinds = {
+    channel: () => new Promise((ok) => { const c = (window.__c = new MessageChannel()); c.port1.onmessage = ok; c.port2.postMessage(0) }),
+    idb: () => new Promise((ok, no) => { const q = io.call(indexedDB, 'probe', 1); q.onsuccess = () => { q.result.close(); ok() }; q.onerror = no }),
+    fetch: () => f0('/?' + Math.random(), { cache: 'no-store' }).then((r) => r.arrayBuffer()),
+    timer: () => new Promise((ok) => setTimeout(ok, 0)), lock: () => navigator.locks.request('p' + Math.random(), () => {}),
+  }
+  for (const [k, f] of Object.entries(kinds)) { beat[k] = { n: 0, max: 0, asked: 0 }; const go = () => { const b = beat[k]; b.asked = performance.now(); const next = () => { const d = performance.now() - b.asked; b.n++; if (d > b.max) { b.max = Math.round(d); b.when = Math.round(b.asked) } b.asked = 0; setTimeout(go, 100) }; f().then(next, next) }; go() }
   let frames = 0; const fr = () => { frames++; requestAnimationFrame(fr) }; requestAnimationFrame(fr); window.__frames = () => frames
 }
 let n = 0, miss = 0
+// The machine's own pulse: a small write brought to the disk, and the clock of this process, over and over.
+const slow = []
+void (async () => { const f = await openFile(join(tmpdir(), 'pulse'), 'w'); for (;;) { const a = Date.now(); await f.write('x', 0); await f.sync(); const b = Date.now(); if (b - a > 300) slow.push([a, b - a]); await new Promise((ok) => setTimeout(ok, 50)); const c = Date.now() - b; if (c > 300) slow.push([b, c, 'clock']) } })()
 const took = []
 await Promise.all([1, 2].map(async () => { while (Date.now() < end) {
-  const to = (n++, '#/explore'), dir = mkdtempSync(join(tmpdir(), 'probe-')), c = await webkit.launchPersistentContext(dir, { headless: true, viewport: { width: 1440, height: 900 }, locale: 'en-GB', acceptDownloads: true })
+  const to = ['#/explore', '#/messages/th-rival'][n++ % 2], dir = mkdtempSync(join(tmpdir(), 'probe-')), c = await webkit.launchPersistentContext(dir, { headless: true, viewport: { width: 1440, height: 900 }, locale: 'en-GB', acceptDownloads: true })
   if (routed) await c.route((u) => !u.href.startsWith(url) && /^http/.test(u.protocol), (r) => r.abort())
   const said = [], pending = new Set()
   c.on('request', (r) => pending.add(r)); c.on('requestfinished', (r) => pending.delete(r)); c.on('requestfailed', (r) => { pending.delete(r); said.push(`failed ${r.url().split('/').pop()} ${r.failure()?.errorText}`) })
@@ -49,6 +62,10 @@ await Promise.all([1, 2].map(async () => { while (Date.now() < end) {
   if (n === 3) console.log('one that went well:', JSON.stringify(await p.evaluate(() => window.__log)))
   if (!ok) {
     miss++
+    const from = t0, beats = () => Promise.race([p.evaluate(() => Object.fromEntries(Object.entries(window.__beat).map(([k, b]) => [k, `${b.n}, longest ${b.max} at ${b.when}${b.asked ? `, waiting ${Math.round(performance.now() - b.asked)}` : ''}`]))), new Promise((ok) => setTimeout(() => ok('no answer'), 4000))]).catch(String)
+    const ps = (() => { try { return execSync("ps -eo pid,ppid,stat,etimes,time,wchan:24,comm | grep -iE 'webkit|minibrow|pw_' | grep -v grep", { encoding: 'utf8' }) } catch (e) { return String(e) } })()
+    console.log(`BEATS ${JSON.stringify(await beats())}\nPS\n${ps}\nMACHINE ${JSON.stringify(slow.filter(([a]) => a > from - 3000).map(([a, d, k]) => [a - from, d, k]))}`)
+    for (let i = 0; i < 6; i++) { await new Promise((ok) => setTimeout(ok, 5000)); console.log(`  ${Date.now() - from} ms: busy ${await Promise.race([p.evaluate(() => document.querySelectorAll('[aria-busy=true]').length + ' ' + document.querySelector('main')?.innerText.length), new Promise((ok) => setTimeout(() => ok('?'), 3000))]).catch(String)} ${JSON.stringify(await beats())}`) }
     const is = await Promise.race([p.evaluate(() => ({ at: location.hash, now: Math.round(performance.now()), ready: document.readyState, seen: document.visibilityState, frames: window.__frames(), body: document.body.className, main: document.querySelector('main')?.innerText.slice(0, 200) ?? '(no main)', nav: !!document.querySelector('nav'), busy: [...document.querySelectorAll('[aria-busy=true]')].map((e) => e.className), open: [...window.__open.values()].slice(0, 25), log: window.__log, res: performance.getEntriesByType('resource').length, last: performance.getEntriesByType('resource').slice(-3).map((r) => `${r.name.split('/').pop()} ${Math.round(r.responseEnd)}`) })), new Promise((ok) => setTimeout(() => ok('the page does not answer'), 4000))]).catch((e) => String(e))
     console.log(`MISS ${to} after ${Date.now() - t0} ms, page ${n}\n  ${JSON.stringify(is)}\n  pending: ${[...pending].map((r) => r.url().split('/').pop()).slice(0, 20)}\n  said: ${said.slice(0, 12).join(' | ')}`)
     // Does it come if one waits, or if one asks again?
@@ -57,5 +74,6 @@ await Promise.all([1, 2].map(async () => { while (Date.now() < end) {
   await c.close(); rmSync(dir, { recursive: true, force: true })
 } }))
 took.sort((a, b) => a - b)
+console.log(`machine: ${slow.length} pauses over 300 ms, the longest ${Math.max(0, ...slow.map((x) => x[1]))}`)
 console.log(`${n} pages${routed ? '' : ', no route'}: ${miss} missed; ms median ${took[took.length >> 1]}, p99 ${took[Math.floor(took.length * 0.99)]}`)
 server.kill(); process.exit(0)
