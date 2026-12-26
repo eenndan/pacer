@@ -58,9 +58,9 @@
   .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-parts button { min-width: 44px; padding: 0 8px; background: none; } .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-parts button[aria-pressed=true] { background: var(--c-fg); }
 }
 /* One row of them, and the column ends where the first screen does. */
-@media (min-width: 1180px) { .cs:not(.cs-mid) > .cs-side { max-height: calc(100vh - 92px); } .cs .cs-side > .cs-share:has(> .primary) { flex-wrap: nowrap; } .cs .cs-side > .cs-share > .primary { flex: 1 1 0; } .cs .cs-side > .cs-share > .primary > svg { display: none; }
-  .cs .cs-side > .cs-share:has(> .primary):has(> :nth-child(6)) { gap: var(--s1); } .cs .cs-side > .cs-share:has(> :nth-child(6)) > .primary { padding-inline: 6px; }
-  .cs .cs-side > .cs-share > .primary + .k-btn { flex: none; width: 44px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; } }
+@media (min-width: 1180px) { .cs:not(.cs-mid) > .cs-side { max-height: calc(100vh - 92px); } .cs .cs-side .cs-share:has(> .primary) { flex-wrap: nowrap; } .cs .cs-side .cs-share > .primary { flex: 1 1 0; } .cs .cs-side .cs-share > .primary > svg { display: none; }
+  .cs .cs-side .cs-share:has(> .primary):has(> :nth-child(6)) { gap: var(--s1); } .cs .cs-side .cs-share:has(> :nth-child(6)) > .primary { padding-inline: 6px; }
+  .cs .cs-side .cs-share > .primary + .k-btn { flex: none; width: 44px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; } }
 .cs-mid .cs-map-foot { flex-wrap: wrap; } .cs-mid .cs-map-foot > .k-seg { flex: 1 1 100%; } .cs-mid .cs-map-foot > .k-btn { flex: none; }
 .cs-wide .cs-share:has(> .primary) { flex-wrap: nowrap; } .cs-wide .cs-share > .primary { flex: 1 1 0; } .cs-wide .cs-share > .primary > svg { display: none; } .cs-wide .cs-share > .primary + .k-btn { flex: none; width: 44px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; }
 .cs-tall .cs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card, 216px), 1fr)); margin: 0; padding: 0; overflow: visible; } .cs-tall .cs-card { min-width: 0; }

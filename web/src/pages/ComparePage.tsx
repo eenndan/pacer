@@ -123,12 +123,11 @@ function Table({ st, q }: { st: Studio; q: string }) {
         <Tray st={st} bare />
         <div class="cs-pin">{stage}</div>
         {under}
+        {two ? <Headline st={st}><Share st={st} /></Headline> : null}
         {tip}
-        {two ? <Headline st={st} /> : null}
         <Setups st={st} />
         <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={show} />
         <div class="cs-tab">{on === 'losses' ? losses : on === 'map' ? map : on === 'charts' ? <Charts st={st} phone /> : <CornerCards st={st} row />}</div>
-        <Share st={st} />
       </div>
     )
   }
@@ -153,7 +152,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
       <div class="cs-bar"><Tray st={st} /></div>
       <div class="cs-hold">{stage}</div>{under}
       <div class="cs-two"><div class="cs-main"><Charts st={st} tight /><CornerCards st={st} /></div>
-        <aside class="cs-side">{two ? <Headline st={st} /> : null}{two ? <Share st={st} /> : null}{tip}{alone ? null : losses}{film ? map : null}</aside></div>
+        <aside class="cs-side">{two ? <Headline st={st}><Share st={st} /></Headline> : null}{tip}{alone ? null : losses}{film ? map : null}</aside></div>
     </div>
   )
   // What is told of it stands over all that comes in later: under the map and the losses it went 430 px down while the page came in, and a press on Send
@@ -163,7 +162,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
       {from}
       <div class="cs-bar"><Tray st={st} /></div>
       <div class="cs-main">{stage}{under}<Charts st={st} /><CornerCards st={st} /></div>
-      <aside class="cs-side">{two ? <Headline st={st} /> : null}{two ? <Share st={st} /> : null}{tip}{film ? map : null}{alone ? null : losses}</aside>
+      <aside class="cs-side">{two ? <Headline st={st}><Share st={st} /></Headline> : null}{tip}{film ? map : null}{alone ? null : losses}</aside>
     </div>
   )
 }

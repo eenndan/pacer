@@ -1543,7 +1543,7 @@ const WALKS = {
     let n = 0
     await ctx.route(/\/assets\/.*\.js/, (r) => late((n++ * 7919) % 900)(r))   // its parts one after another, as over a slow line
     await page.addInitScript(() => { const seen = (window.__stood = []), look = () => { const b = document.querySelector('.cs-share .primary'); if (b) seen.push(b.offsetTop); requestAnimationFrame(look) }; requestAnimationFrame(look) })
-    for (const [width, height] of [[1440, 900], [1100, 800]]) {
+    for (const [width, height] of [[1440, 900], [1100, 800], [390, 844]]) {
       step(`${width} wide`)
       await page.setViewportSize({ width, height })
       await page.goto('about:blank')
