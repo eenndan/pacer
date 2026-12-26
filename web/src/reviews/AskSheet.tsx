@@ -9,7 +9,7 @@ import { resolve } from '../community/attach'
 import type { Attached, LapPost } from '../community/types'
 import { LapRow } from '../messages/LapRow'
 import { byFile } from '../friends/names'
-import { reader } from '../community/reader'
+import { withOwn } from '../community/reader'
 import { People } from '../messages/People'
 import { spotsOf, type Spot } from '../messages/places'
 import { api } from '../social/api'
@@ -36,7 +36,7 @@ function Ask(props: { lap?: string; vs?: string; done: (id: string) => void; fil
   useEffect(() => { if (props.lap) void api.post(props.lap).then(setLap, () => {}); void myClubs().then((mine) => { setClubs(mine); setClub(mine[0]?.id ?? null) }, () => {}) }, [])
   // A friend out of a file is asked by one (WEB-287).
   const [friends, know] = useState<ReadonlyMap<string, string>>(new Map())
-  useEffect(() => { void reader().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name])))) }, [])
+  useEffect(() => { void withOwn().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name])))) }, [])
   // Against the nearest quicker lap to learn from, unless another was given.
   useEffect(() => {
     if (!lap) return

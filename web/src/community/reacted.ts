@@ -1,5 +1,5 @@
 // Reactions on a whole thing: a message, a story, a comment (WEB-204). Those at a place of a lap are api/places.ts's. Collection: `reactions`.
-import { signedIn, type Reader, reader } from './reader'
+import { type Reader, signedIn, whoReads } from './reader'
 import { collection } from './store'
 import { REACTIONS, type Reacted, type Reaction } from './types'
 
@@ -19,7 +19,7 @@ export async function reactedTo(r: Reader, sample: ReadonlyMap<string, readonly 
 }
 /** null takes it back. */
 export async function react(of: string, what: Reaction | null): Promise<void> {
-  const r = await reader(), id = `${r.id}|${of}`
+  const r = await whoReads(), id = `${r.id}|${of}`
   signedIn(r)
   if (what === null || !REACTIONS.includes(what)) await reactions.remove(id)
   else await reactions.put({ id, by: r.id, of, what, at: Date.now() })

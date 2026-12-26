@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { lapTime, metres } from '../app/format'
 import { shelf } from '../community/api/collections'
-import { lapsOf, reader } from '../community/reader'
+import { lapsOf, reader, withLaps } from '../community/reader'
 import { collection } from '../community/store'
 import type { ShelfPage } from '../community/types'
 import { useLive } from '../community/use'
@@ -34,7 +34,7 @@ const went = (r: Omit<Recent, 'at'>): void => void recent.put({ ...r, at: Date.n
 
 type Found = Named & { laps: LapPost[]; clubs: Club[]; sets: ShelfPage }
 async function find(text: string): Promise<Found> {
-  const [found, r, clubs, sets] = await Promise.all([named(text), import.meta.env.VITE_ONLINE && text.trim() ? reader({ text: text.trim().slice(0, 80) }) : reader(), clubsPage(text, null), shelf(text, null)]), hit = (...w: string[]) => Math.max(...w.map((x) => matches(x, text)))
+  const [found, r, clubs, sets] = await Promise.all([named(text), import.meta.env.VITE_ONLINE && text.trim() ? reader({ text: text.trim().slice(0, 80) }) : withLaps(), clubsPage(text, null), shelf(text, null)]), hit = (...w: string[]) => Math.max(...w.map((x) => matches(x, text)))
   const laps = r.posts.filter((p) => !r.muted(p.author.id) && hit(p.caption, p.track.name, p.author.name, p.vehicleClass, p.conditions) > 0).slice(0, 9), whole = await lapsOf(laps.map((p) => p.id), r)
   return { ...found, laps: laps.flatMap((p) => whole.get(p.id) ?? []), clubs: clubs.items.slice(0, 5), total: found.total + clubs.total, sets }
 }

@@ -92,9 +92,9 @@ const unseenOn = async (c: Ctx, lap: string): Promise<number> => {
 }
 /** A lap's comments: all of them, the oldest first, or where there are many a page of threads in an order. `also`: one that has to be there (a link to it, a pin), with its thread. */
 export async function threadOf(c: Ctx, lapId: unknown, order: unknown, cursor: unknown, also?: unknown): Promise<CommentPage> {
-  const l = await lapOf(c, lapId), by = ORDERS[(order ?? 'top') as Order]
-  if (typeof (order ?? 'top') !== 'string' || !Object.hasOwn(ORDERS, (order ?? 'top') as string)) throw no('There is no such order.')
-  const at = cursorIn(cursor as string, 3), n = await manyOn(c, l.id)
+  const l = await lapOf(c, lapId), in_ = order ?? 'top'
+  if (typeof in_ !== 'string' || !Object.hasOwn(ORDERS, in_)) throw no('There is no such order.')
+  const by = ORDERS[in_ as Order], at = cursorIn(cursor as string, 3), n = await manyOn(c, l.id)
   if (!at && n <= WHOLE) { const items = await shown(c, await rows(c, sql`x.lap_id = ${l.id}`)); return { items, total: items.length, next: null } }
   const ask = also === undefined || also === null || at ? null : text(also)
   const [tops, unseen, one] = await Promise.all([c.all<Row & { worth: number }>(ofLap(c, and(sql`x.lap_id = ${l.id} AND x.reply_to IS NULL`, at && by.after(at)), sql`ORDER BY ${by.by} LIMIT ${TOPS + 1}`)), unseenOn(c, l.id),

@@ -1,7 +1,7 @@
 // Stories kept past their day (WEB-213), as rounds on a profile: <Highlights handle={…} />. Nothing is drawn while a driver keeps none.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { STORIES, highlights, putHighlight, removeHighlight } from '../community/api/stories'
-import { reader } from '../community/reader'
+import { whoReads } from '../community/reader'
 import type { Highlight } from '../community/types'
 import { useLive } from '../community/use'
 import { Icon } from '../kit/Icon'
@@ -31,7 +31,7 @@ export default function Highlights({ handle }: { handle: string }) {
 
 function Keep({ id, close }: { id: string; close: () => void }) {
   const [all, set] = useState<Highlight[]>([]), [title, name] = useState(''), key = useRef(requestKey()).current
-  useEffect(() => { void reader().then((r) => (r.me ? highlights(r.me.handle) : [])).then(set, () => {}) }, [])
+  useEffect(() => { void whoReads().then((r) => (r.me ? highlights(r.me.handle) : [])).then(set, () => {}) }, [])
   const put = (d: { id?: string; title: string; storyIds: string[] }) => putHighlight(d.id ? d : { ...d, key: key.of(d) }).then((h) => { key.forget(); close(); toast(`Kept in ${h.title}`) }, (e) => toast(failed(e), { bad: true }))
   return (
     <>

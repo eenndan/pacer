@@ -1,7 +1,7 @@
 // The corners a friend spoke about, each a press away from the card for my next session (WEB-345). It was three pages from their words to the button.
 import { useMemo, useState } from 'preact/hooks'
 import type { Pair } from '../analyses/usePair'
-import { reader } from '../community/reader'
+import { whoReads } from '../community/reader'
 import { useLive } from '../community/use'
 import { put } from '../compare/pickPut'
 import { fromPost } from '../compare/storeLaps'
@@ -30,7 +30,7 @@ export function spokenOf(cmp: CompareAnswer, x: Pick<KeptSaid, 'notes' | 'talk'>
   return [...all].sort((a, b) => a - b).slice(0, MOST)
 }
 export default function TakeCorners({ pair, said }: { pair: Pair; said: KeptSaid }) {
-  const { a, b, cmp } = pair, ns = useMemo(() => spokenOf(cmp, said), [cmp, said]), [busy, wait] = useState(false), cards = useLive(async () => allCards((await reader()).id), [], [CARDS]).data
+  const { a, b, cmp } = pair, ns = useMemo(() => spokenOf(cmp, said), [cmp, said]), [busy, wait] = useState(false), cards = useLive(async () => allCards((await whoReads()).id), [], [CARDS]).data
   if (!cards || !ns.length || !(a.mine || b.mine)) return null
   // `cmp` has b first, then a.
   const own = a.mine ? { p: a, l: cmp.laps[1]! } : { p: b, l: cmp.laps[0]! }, vs = a.mine ? { p: b, l: cmp.laps[0]! } : { p: a, l: cmp.laps[1]! }

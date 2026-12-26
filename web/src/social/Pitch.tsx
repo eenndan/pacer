@@ -12,7 +12,7 @@ export const begun = (): boolean => document.documentElement.dataset.mine !== un
 /** Nor is it for somebody who has shared a lap, on a browser that is new to them (SRV-32). */
 export async function sharedBefore(): Promise<boolean> {
   if (begun()) return true
-  const r = await import('../community/reader').then((m) => m.reader()), own = r.posts.some((p) => p.mine)
+  const r = await import('../community/reader').then((m) => m.withOwn()), own = r.posts.some((p) => p.mine)
   if (own) seen()
   return own
 }
