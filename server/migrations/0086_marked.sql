@@ -1,9 +1,10 @@
 -- What a reader's ties and own laps are known by (SRV-99; src/marked.ts): a figure that is another after each change of what the answer is made of, drawn by chance and not counted on, so that a
 -- store put back from a copy never has a figure again that a page knows for something else. The database does it, whoever writes. No answer has these in it, and the code before does not mind them.
--- 0: nothing since this migration.
 ALTER TABLE users ADD COLUMN ties_turn INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN own_turn INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE boards ADD COLUMN turn INTEGER NOT NULL DEFAULT 0;
+UPDATE users SET ties_turn = random(), own_turn = random();
+UPDATE boards SET turn = random();
 -- An UPDATE and no more: whoever is being deleted, and with them their ties and laps, has no row any more.
 CREATE TRIGGER turn_tied AFTER INSERT ON ties WHEN new.kind IN ('follow', 'mute') BEGIN UPDATE users SET ties_turn = random() WHERE id IN (new.by_id, new.to_id); END;
 CREATE TRIGGER turn_retied AFTER UPDATE ON ties BEGIN UPDATE users SET ties_turn = random() WHERE id IN (old.by_id, old.to_id, new.by_id, new.to_id); END;

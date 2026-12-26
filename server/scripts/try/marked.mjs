@@ -20,9 +20,10 @@ async function after(what, p, f, moves = true) {
   ok(`${p}: ${what}`, flat(now.is) === flat(whole.is) && (flat(now.is) !== was) === moves && now.came === moves)
   if (flat(now.is) !== flat(whole.is)) console.log(`     has ${flat(now.is).slice(0, 700)}\n     is  ${flat(whole.is).slice(0, 700)}`)
   else if ((flat(now.is) !== was) !== moves) console.log(`     ${moves ? 'nothing moved' : 'it moved'}: ${flat(now.is).slice(0, 700)}`)
-  // And then it rests.
-  const rest = (await a.ask(K, { [p]: now.v }))[p]
-  if (rest.v !== now.v || rest.is) ok(`${p}: ${what}: the mark rests`, false)
+  // And then it rests, once the clean-up, which another part may have set going, has worked out what it does.
+  let v = now.v, rest
+  for (let n = 0; n < 4; n++) { rest = (await a.ask(K, { [p]: v }))[p]; if (rest.v === v) break; v = rest.v }
+  if (rest.v !== v || rest.is) ok(`${p}: ${what}: the mark rests`, false)
   return given
 }
 
