@@ -1894,6 +1894,32 @@ const WALKS = {
     await page.locator('.cmp-seam').waitFor({ state: 'detached' })
     return said.replace(/\s+/g, ' ')
   } }])),
+  // SRV-74: two laps of one's own that GPS cannot tell apart: one line leads to a lap that was quicker than both in a corner, both films in it, and the page finds that much there too.
+  ...Object.fromEntries([['own-laps-level'], ['own-laps-level-phone', PHONE]].map(([name, as]) => [name, { as, walk: async ({ page, go, on, step }) => {
+    await demo({ go, on })
+    step('nothing of it where something is told already')
+    await go('#/compare/open-4/open-7')
+    await on('heading', 'Where you usually lose time').waitFor()
+    await page.waitForTimeout(1500)
+    expect(!(await on('button', /quicker in C\d+ than/).count()), 'a second thing to do')
+    step('one line')
+    await go('#/compare/open-3/open-8')
+    const line = on('button', /^Lap \d+ was 0\.\d\ss quicker in C\d+ than Lap 8$/)
+    await line.waitFor()
+    expect((await line.count()) === 1 && (await page.getByText('Spread over the lap, each part within GPS error.').count()), 'not one line, or not beside level laps')
+    const said = await line.innerText(), [, lap, s, corner] = /Lap (\d+) was ([\d.]+)\ss quicker in C(\d+)/.exec(said)
+    step('one tap')
+    await line.click()
+    await page.waitForURL(new RegExp(`#/compare/open-${lap}/open-8`))
+    await page.getByText(`Lap 8 behind Lap ${lap}`).waitFor()
+    await plays(page, 2)
+    const what = page.locator('.ti').filter({ hasText: `Try in C${corner}` })
+    await what.getByRole('button', { name: 'Add to card' }).waitFor()
+    const there = Number(/\+(\d+\.\d+)/.exec(await what.innerText())?.[1])
+    expect(Math.abs(there - Number(s)) < 0.1, `the line says ${s}, the page ${there}`)
+    expect(!(await line.count()), 'the line stays where a part is told')
+    return `${said.replace(/\s+/g, ' ')}; there +${there}`
+  } }])),
   // SRV-41: a film from a camera without GPS beside it: by the clocks, by hand, kept, and only for the laps it has.
   'logger-film': async ({ page, go, on, step }) => {
     const dir = mkdtempSync(join(tmpdir(), 'pacer-film-')), log = join(dir, 'friday.vbo'), film = join(dir, 'helmet.mp4'), blank = join(dir, 'blank.mp4')

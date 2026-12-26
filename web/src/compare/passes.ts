@@ -19,7 +19,7 @@ export const DRIVERS_MOST = 30
 
 export interface Pass extends Went { post: LapPost; /** What an address calls the lap. */ key: string; /** m/s at the reference's places. */ speed: readonly number[] }
 /** `there`: how many there are to look at, those past the most as well. */
-export interface Laid { there: number; at(c: CornerCard, part: Part): Pass[]; /** Each lap through every part of the table's (WEB-333). */ whole(): LapIn[] }
+export interface Laid { there: number; at(c: CornerCard, part: Part): Pass[]; /** Each lap through every part of the table's (WEB-333), and what an address calls it. */ whole(): (LapIn & { key: string })[] }
 export interface Table { slots: readonly Slot[]; answer: CompareAnswer; outline: Track['outline'] }
 
 /** A further lap; `tele`: it was never shared, and is read out of its recording. */
@@ -51,7 +51,7 @@ async function work(t: Table, head: readonly number[], own: number, posts: reado
     for (const { post, key = post.id, tele: read } of posts.slice(i, i + FEW)) { await breath(); const tele = read ? read() : await api.telemetry(post.id).catch(() => null); if (tele) some.push({ post, key, tele }) }
     if (some.length) await ask(some)
   }
-  return { there, whole: () => got.flatMap(({ post, a, i }) => wholeOf(t.answer, a, i, head, post.lapTimeS) ?? []), at: (c, part) => got.flatMap(({ post, key, a, i }) => { const p = passIn(a, i, c, part, head, head.indexOf(own)); return p ? [{ ...p, post, key, speed: a.laps[i]!.lap.speed }] : [] }) }
+  return { there, whole: () => got.flatMap(({ post, key, a, i }) => { const x = wholeOf(t.answer, a, i, head, post.lapTimeS); return x ? [{ ...x, key }] : [] }), at: (c, part) => got.flatMap(({ post, key, a, i }) => { const p = passIn(a, i, c, part, head, head.indexOf(own)); return p ? [{ ...p, post, key, speed: a.laps[i]!.lap.speed }] : [] }) }
 }
 /** Lap `i` of answer `a` through every part as the table `on` has them cut, seen by the laps that are in both. */
 function wholeOf(on: CompareAnswer, a: CompareAnswer, i: number, head: readonly number[], timeS: number): LapIn | null {
