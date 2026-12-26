@@ -1,6 +1,6 @@
-// Compare's second video pane (WEB-37): the reference lap beside the selected one, each with its
-// live "Δ vs other" badge — the desktop's compare mode (studio/compare_controller.py). Its own
-// lazy chunk, fetched only once a reference is picked; with none, VideoPanel renders nothing here.
+// The analysis page's second video pane (WEB-37, studio/compare_controller.py): a lap of another recording beside the selected one (reference.tsx), or one
+// pass beside another (atPass.ts), each with its live "Δ vs other" badge. Two whole laps of one recording are Compare's own page (SRV-73, store.ts
+// besideLap), with its answer and its films. A lazy chunk; with neither, VideoPanel renders nothing here.
 //
 // THE DESKTOP'S RULE (CompareController.keep_pair_together, the wave-28 ruling). PLAYING stays
 // real time: pane B is slaved to pane A's play / pause / rate and runs free from where the two
@@ -18,25 +18,18 @@
 // WEB-171: the gap once more, big, between the two videos (video_view._SeamDelta, and at a pass the desktop's big readout too):
 // whose it is, pane A's Δ, and at a pass what it is against and since where. Its row is there as long as the pair is.
 //
-// WEB-58: pane B's first frame is a seek decoded from the keyframe before it, ~3 ms a frame on a
-// 4K HEVC GoPro (a keyframe each 60 frames: 20-200 ms by where the frame falls), and its <video> is
-// made before it is laid out (layout effects: the source loads and the seek goes out before the
-// first paint). While the pointer rests on (or focus is on) a row's "vs" with pane A paused, hint()
-// makes that <video> detached and seeks it to where the pick would; the pane adopts it, decoded or
-// on its way. Never at load and never while A plays: no second decoder when compare is not used.
+// WEB-58: pane B's <video> is made before it is laid out (layout effects): its source loads and its seek goes out before the first paint.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { comparable, deltaBetween, pairFlagged, refElapsedAt } from '../analysis/compare'
+import { comparable, refElapsedAt } from '../analysis/compare'
 import { badge, seam, seamTip, sinceEntry } from '../analysis/badge'
 import { interpAt } from '../analysis/lag'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { formatLapTime } from '../video/mediaClock'
 import type { ProxySource } from '../video/proxy.protocol'
 import { VideoSync } from '../video/videoSync'
-import { lapTime } from './format'
 import './comparePane.css'
 import { Icon } from './icons'
-import { setPanels } from './panels'
 import { store, useStore } from './store'
 
 /** WEB-155: pane B shows a lap of ANOTHER recording (app/reference.tsx, which alone knows how the two line up). Its lap
@@ -81,7 +74,7 @@ const STILL_LINE = 'This pane shows still frames only: two videos at once drop f
 const telAt = (s: Session, tMedia: number): number => interpAt(tMedia, s.mediaT, s.t, { j: 0 })
 
 /** Pane B's chained media time at the place pane A (lap a) is at media time `tA`. */
-export function settleTarget(s: Session, a: Lap, b: Lap, tA: number): number | null {
+function settleTarget(s: Session, a: Lap, b: Lap, tA: number): number | null {
   const e = refElapsedAt(s, a.n, b.n, telAt(s, tA) - a.startT)
   return e === null ? null : interpAt(b.startT + e, s.t, s.mediaT, { j: 0 })
 }
@@ -118,40 +111,6 @@ declare global {
 const fpsOf = (x?: CrossPane | null): number => (x ? x.fps : store.get().video?.[0]?.fps) || 30
 /** One frame at the recording's rate, halved: a paused seek aims this far past its target. */
 const halfFrame = (x?: CrossPane | null): number => 0.5 / fpsOf(x)
-const makeVideo = (): HTMLVideoElement => Object.assign(document.createElement('video'), { className: 'player-pic' })
-
-/** WEB-58: the pane B made ahead of a pick (hint), the reference it shows and where it was sought: in these laps, for a moved
- *  line cuts others into the same session (WEB-155). */
-let warm: { sync: VideoSync; s: Session; laps: Lap[]; files: ChapterFile[]; bN: number; target: number; shownAt: number | null; off: () => void } | null = null
-let live = 0 // panes mounted: a hint then makes nothing (a pick moves the pane that is there)
-
-/** Drop the pane B made ahead (its source and object URL with it). */
-export function cool(): void {
-  warm?.off()
-  warm?.sync.destroy()
-  warm = null
-}
-
-/** The pointer is on (or focus on) the "vs" of lap `n`; null: it left. Pane A paused and no pane
- *  shown: pane B is made detached and sought to where picking `n` would put it. */
-export function hint(n: number | null, s: Session, files: ChapterFile[], alternates: ProxySource[], aN: number | null, syncA: { current: unknown }): void {
-  if (warm && warm.bN === n && warm.s === s && warm.laps === s.laps && warm.files === files) return
-  cool()
-  const A = syncA.current as VideoSync | null
-  const a = s.laps.find((l) => l.n === aN)
-  const b = s.laps.find((l) => l.n === n)
-  if (live || !A || !('video' in A) || A.playWanted || !files.length || !a || !b || a === b || !comparable(s, a.n, b.n)) return
-  const target = settleTarget(s, a, b, A.currentT)
-  if (target === null) return
-  const sync = new VideoSync(makeVideo(), files, s)
-  sync.setAlternates(alternates)
-  // A lap click or a play starts pane A's decoder: this one stops first (WEB-52's rule).
-  const offLap = A.onPlayLap(cool)
-  A.video.addEventListener('play', cool)
-  const w: NonNullable<typeof warm> = (warm = { sync, s, laps: s.laps, files, bN: b.n, target, shownAt: null, off: () => (offLap(), A.video.removeEventListener('play', cool)) })
-  sync.onSeekFrame = () => (w.shownAt = performance.now())
-  sync.seek(target + halfFrame())
-}
 
 export default function ComparePane(props: ComparePaneProps) {
   const { session: s, cross } = props
@@ -162,7 +121,6 @@ export default function ComparePane(props: ComparePaneProps) {
   const st = useStore((x) => x.at)
   const at = !cross && st?.a === props.aN && st.b === props.bN ? st : null // WEB-155: the two laps at one pass
   const slotRef = useRef<HTMLDivElement>(null)
-  const adopted = useRef(NaN) // the target a pane B made ahead was sought to (NaN: none)
   const badgeRef = useRef<HTMLDivElement>(null)
   const seamRef = useRef<HTMLElement>(null), restRef = useRef<HTMLElement>(null)
   const clockRef = useRef<HTMLSpanElement>(null)
@@ -176,15 +134,7 @@ export default function ComparePane(props: ComparePaneProps) {
   useLayoutEffect(() => {
     const box = slotRef.current
     if (!box || !ok) return
-    live++
-    const w = !cross && warm && warm.s === s && warm.laps === s.laps && warm.files === files && warm.bN === props.bN ? warm : null
-    if (w) {
-      w.off()
-      warm = null
-    } else cool()
-    adopted.current = w ? w.target : NaN
-    const sync = w?.sync ?? new VideoSync(makeVideo(), files, sB)
-    const v = sync.video
+    const v = Object.assign(document.createElement('video'), { className: 'player-pic' }), sync = new VideoSync(v, files, sB)
     v.onclick = () => (props.syncA.current as VideoSync | null)?.toggle()
     box.append(v)
     syncRef.current = sync
@@ -201,10 +151,7 @@ export default function ComparePane(props: ComparePaneProps) {
       dbg.firstFrameAt ??= performance.now()
       if (dbg.settle && dbg.settle.ms === null) Object.assign(dbg.settle, { ms, doneAt: performance.now() })
     }
-    // Made ahead and already decoded: its frame is on screen with this paint.
-    if (w?.shownAt) requestAnimationFrame(() => (dbg.firstFrameAt ??= performance.now()))
     return () => {
-      live--
       v.remove()
       sync.destroy()
       syncRef.current = null
@@ -229,16 +176,13 @@ export default function ComparePane(props: ComparePaneProps) {
     if (!B || !A || !a || !b || !('video' in A)) return
     const va = A.video
     const dbg = window.__pacerCompare
-    const flagA = cross ? cross.flagA(a.n) : pairFlagged(s, a.n, b.n), flagB = cross ? cross.flagB(a.n) : flagA
     /** Pane B's chained media time at pane A's place. */
     const placeB = (tA: number): number | null => {
       if (!cross) return settleTarget(s, a, b, tA)
       const e = cross.settle(a.n, telAt(s, tA) - a.startT)
       return e === null ? null : interpAt(b.startT + e, sB.t, sB.mediaT, { j: 0 })
     }
-    // A pane B made ahead (hint) is already sought to pane A's place: not again.
-    let lastTarget = adopted.current
-    adopted.current = NaN
+    let lastTarget = NaN
     B.video.setAttribute('aria-label', `Lap ${b.n}, the reference: muted, it follows the main video`)
     if (dbg) Object.assign(dbg, { aN: a.n, bN: b.n, aT: () => A.currentT })
 
@@ -263,20 +207,6 @@ export default function ComparePane(props: ComparePaneProps) {
       if (el.textContent !== text) el.textContent = text
       if (el.className !== cls) el.className = cls
     }
-    // Each pane's Δ vs the OTHER lap at its own place: "Δ —" before its lap's start line.
-    const paintA = (tA: number): void => {
-      const tIn = telAt(s, tA) - a.startT
-      const d = tIn < 0 ? null : cross ? cross.dA(a.n, tIn) : deltaBetween(s, a.n, b.n, tIn)
-      paint(badgeA, d, flagA)
-      between(d, flagA, !A.playWanted && !A.playing && tIn < 0.15)
-    }
-    const paintB = (tB: number): void => {
-      const tIn = telAt(sB, tB) - b.startT
-      paint(badgeRef.current, tIn < 0 ? null : cross ? cross.dB(a.n, tIn) : deltaBetween(s, b.n, a.n, tIn), flagB)
-      cross?.shown(tIn)
-      if (clockRef.current) clockRef.current.textContent = formatLapTime(Math.max(0, tB - b.startMediaT))
-    }
-
     // Dual decode: dropped frames over the last 3 s of pane B playing the original.
     let win: { at: number; total: number; dropped: number }[] = []
     const watch = (rough: () => void): (() => void) => {
@@ -306,6 +236,22 @@ export default function ComparePane(props: ComparePaneProps) {
       if (stillRef.current) pair.still()
       const off = watch(pair.still)
       return () => { off(); pair.stop(); badgeA.remove(); badgeRef.current?.removeAttribute('title') }
+    }
+
+    if (!cross) return () => badgeA.remove()
+    const flagA = cross.flagA(a.n), flagB = cross.flagB(a.n)
+    // Each pane's Δ vs the OTHER lap at its own place: "Δ —" before its lap's start line.
+    const paintA = (tA: number): void => {
+      const tIn = telAt(s, tA) - a.startT
+      const d = tIn < 0 ? null : cross.dA(a.n, tIn)
+      paint(badgeA, d, flagA)
+      between(d, flagA, !A.playWanted && !A.playing && tIn < 0.15)
+    }
+    const paintB = (tB: number): void => {
+      const tIn = telAt(sB, tB) - b.startT
+      paint(badgeRef.current, tIn < 0 ? null : cross.dB(a.n, tIn), flagB)
+      cross.shown(tIn)
+      if (clockRef.current) clockRef.current.textContent = formatLapTime(Math.max(0, tB - b.startMediaT))
     }
 
     /** The one seek that puts pane B at pane A's place (skipped when it is already there). */
@@ -421,18 +367,13 @@ export default function ComparePane(props: ComparePaneProps) {
   }, [s, sB, files, ok, props.bN])
 
   if (!ok || !b) return null
-  const own = !at && !cross
-  const pair = at ? at.caption : cross ? cross.seam(a.n) : `lap ${a.n} vs lap ${b.n}`
+  const pair = at ? at.caption : cross?.seam(a.n) ?? null
   return <>
-    <div class="cmp-seam" data-seam title={at ? at.tip : seamTip(a.n, cross ? 'the reference lap' : `lap ${b.n}`, cross ? cross.flagA(a.n) : pairFlagged(s, a.n, b.n))}
+    <div class="cmp-seam" data-seam title={at ? at.tip : !cross ? undefined : seamTip(a.n, 'the reference lap', cross.flagA(a.n))}
       style={pair === null ? { visibility: 'hidden' } : undefined}>
-      {own ? <span class="cmp-who"><i class="dot-a" /><b>Lap {a.n}</b><span>{lapTime(a.timeS)}</span></span> : <span class="cmp-seam-of">{pair}</span>}
+      <span class="cmp-seam-of">{pair}</span>
       <span class="cmp-seam-d"><b ref={seamRef}>Δ —</b>{at ? <small> {sinceEntry(at.stretch)}</small> : <small ref={restRef}>at this place</small>}</span>
       <span class="cmp-acts">
-        {own ? <>
-          <button type="button" class="cmp-who" title="Another lap here" aria-haspopup="dialog" onClick={() => setPanels({ picker: true })}><i class="dot-b" /><b>Lap {b.n}</b><span>{lapTime(b.timeS)}</span><Icon n="fwd" /></button>
-          <button type="button" class="act small round cmp-swap" aria-label="Swap the two laps" title="Swap the two laps" onClick={() => store.set({ selectedLapN: b.n, refLapN: a.n })}><Icon n="swap" /></button>
-        </> : null}
         <button type="button" class="act small round cmp-out" aria-label="Export this comparison" title="Export this comparison"
           onClick={(e) => dispatchEvent(new CustomEvent('pacer:export', { detail: { what: 'compare', from: e.currentTarget } }))}><Icon n="export" /></button>
         <button type="button" class="act small round" aria-label="Stop comparing" title="Stop comparing" onClick={() => store.set({ refLapN: null, cross: false })}><Icon n="close" /></button>

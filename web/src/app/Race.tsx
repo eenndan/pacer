@@ -19,7 +19,7 @@ import { FONT } from './ink'
 import { HUE, lapTime } from './format'
 import { tell } from './pass'
 import './race.css'
-import { pickedRef, setRef, store } from './store'
+import { pickedRef, store } from './store'
 import type { TrackMapView } from './trackMapView'
 
 /** The quickest five's hues (theme.CHART_SERIES), by lap and never by place; `best` follows the chosen cues. */
@@ -40,7 +40,7 @@ export function toggleRace(): void {
   if (!s || !map?.__map || !map.getClientRects().length) return
   const f = fieldOf(s)
   if (!f) return tell(NO_RACE, true)
-  if (pickedRef(store.get()) !== null) setRef(null)   // one map, one story
+  if (pickedRef(store.get()) !== null) store.set({ refLapN: null })   // one map, one story
   start(s, f, map, map.__map)
 }
 

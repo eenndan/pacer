@@ -28,8 +28,8 @@ export interface AppState {
   pb?: PbView | null
   /** The synthetic demo (WEB-22): nothing kept. Its `files` are none, then its film (WEB-176, demo/film.ts). */
   demo?: boolean
-  /** WEB-35: the lap the selected lap is compared with, 1-based; null/absent = the fastest lap
-   *  (the default, unchanged). Kept across lap selections, dropped with the session. */
+  /** WEB-35: the lap that stands beside the selected one while a pass is compared (`at`), 1-based; null/absent = the fastest lap, which the Δ, the
+   *  second trace and the ghost are against. Dropped with the session. */
   refLapN?: number | null
   /** WEB-155: the selected lap is compared with a lap of another recording (app/reference.tsx). */
   cross?: boolean
@@ -112,14 +112,12 @@ export function pickedRef(s: AppState): number | null {
   return s.refLapN != null && refLapOf(s) === s.refLapN ? s.refLapN : null
 }
 
-/** WEB-35: picks lap `n` as the reference; the selected lap itself, an invalid lap or a second
- *  pick of the current one clears it (back to the fastest lap) — the desktop refuses a lap
- *  against itself and a lap outside the valid set (CompareController.enter_pair). */
-export function setRef(n: number | null): void {
-  const s = store.get()
-  const lap = n === null || s.view ? null : s.session?.laps.find((l) => l.n === n)
-  const ok = lap?.valid && n !== s.selectedLapN && n !== pickedRef(s)
-  store.set({ refLapN: ok ? n : null })
+/** SRV-73: two laps of this recording are compared where all laps are, on Compare's own page: its answer, its films, the corner that costs the most first.
+ *  The quicker one is the reference, so that the page says where the other loses. A lap against itself, or one that is not timed, is no pair; nor is one
+ *  while other times than the measured are on the page. */
+export function besideLap(n: number | null): void {
+  const s = store.get(), [x, y] = [s.selectedLapN ?? s.session?.summary.fastestN, n].flatMap((k) => s.session?.laps.find((l) => l.n === k && l.valid) ?? []).sort((p, q) => p.timeS - q.timeS)
+  if (!s.view && x && y && x !== y) location.hash = `#/compare/open-${x.n}/open-${y.n}`
 }
 /** What the track of a recording is called: by itself, or by the friend's file or the shared lap that names it (findPlace.ts). */
 export const usePlace = (s: Session | null | undefined): string => { const at = useStore((x) => (x.place && x.place.s === s ? x.place.name : null)); return s?.track.name ?? at ?? 'My track' }
