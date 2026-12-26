@@ -9,6 +9,7 @@ import { BATCH, PERSON_MOST, RECORDS_MOST, RECORD_MOST, isKept, type KeptRecord 
 import { limit } from '../limit'
 import { tell } from '../live'
 import { answered } from '../marked'
+import { quickestOf } from '../quickest'
 import { regularAt } from '../regular'
 import { ranks, seesLap, unblocked, unmuted } from '../see'
 import { traceText } from '../short'
@@ -82,6 +83,7 @@ async function lapsAt(c: Ctx, q: unknown) {
     r AS (SELECT l.id, ROW_NUMBER() OVER (PARTITION BY l.track_id, l.vehicle_class, l.conditions, l.author_id ORDER BY l.lap_time_s, l.created_at) AS n, l.track_id AS t, l.vehicle_class AS k, l.conditions AS w, l.lap_time_s AS s
       FROM of JOIN laps l ON l.track_id = of.t AND l.vehicle_class = of.k AND l.conditions = of.w WHERE ${and(ranks(), seen, unmuted(c, them))})
     SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY t, k, w ORDER BY s) AS m FROM r WHERE n = 1) WHERE m <= 30 LIMIT ${LAPS}`))
+  if (best && track !== undefined) return with_(await quickestOf(c, at, best))
   if (best) return with_(await few(sql`SELECT id FROM (SELECT l.id, l.lap_time_s, l.created_at, ROW_NUMBER() OVER (PARTITION BY l.author_id ORDER BY l.lap_time_s, l.created_at) AS n FROM laps l WHERE ${and(at, ranks(), seen)}) WHERE n = 1 ORDER BY lap_time_s, created_at LIMIT ${best}`))
   if (text) {
     // Not LIKE: D1 takes 50 bytes of a pattern and no more.
