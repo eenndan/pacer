@@ -26,6 +26,10 @@ let spot: Spot | null = null, asked = false
  *  moving the page (`preventScroll`: a list come back to, a heading, the full screen given back) means that (WEB-171). */
 let going = false
 const goTo = (el: HTMLElement | undefined): void => { going = true; el?.focus(); going = false }
+// Letters, digits and signs as keys, for whom they are not (SRV-93, WCAG 2.1.4): somebody who speaks to the machine, or whose hand slips. What is typed in a field stays.
+addEventListener('keydown', (e) => {
+  if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !(e.target as Element).matches?.('input, textarea, select, canvas, [contenteditable]') && localStorage.getItem('pacer.keys') === '0') e.stopImmediatePropagation()
+}, true)
 addEventListener('keydown', (e) => { going = /^(Tab|Arrow|Home|End|Page)/.test(e.key) }, true)
 addEventListener('keyup', () => { going = false }, true)
 

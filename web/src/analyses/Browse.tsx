@@ -1,7 +1,7 @@
 // Every comparison one may see, one's own, and those kept (WEB-222).
 import { useMemo, useState } from 'preact/hooks'
 import { ANALYSES, analyses } from '../community/api/analyses'
-import { reader } from '../community/reader'
+import { whoReads } from '../community/reader'
 import type { Analysis } from '../community/types'
 import { useLive } from '../community/use'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
@@ -27,7 +27,7 @@ export default function Browse(_: { q: string }) {
   const got = useLive(async () => {
     if (which === 'saved') return savedAnalyses()
     if (which === 'all') return everyone()
-    const { me } = await reader()
+    const { me } = await whoReads()
     return me ? (await analyses({ handle: me.handle })).items : []
   }, [which], [...ANALYSES, SAVES])
   const upTo = (k: number) => { far = k; grow(k) }, all = got.data ?? []

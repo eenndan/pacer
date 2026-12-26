@@ -30,6 +30,7 @@ const CHECKS = {
   film: [tsx, 'src/analysis/film_check.ts'],
   official: [tsx, 'src/analysis/official_check.ts'],
   place: [tsx, 'src/compare/place_check.ts'],
+  motion: [tsx, 'src/compare/motion_check.ts'],
   demux: [tsx, 'src/demux/check.ts'],
   hostile: [tsx, 'src/demux/hostile.ts'],
   logger: [tsx, 'src/demux/logger_check.ts'],

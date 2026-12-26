@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { Skeleton } from '../kit/controls'
-import { reader } from '../community/reader'
+import { withCircle } from '../community/reader'
 import { threads } from '../community/api/messages'
 import type { User } from '../community/types'
 import { byFile } from '../friends/names'
@@ -11,7 +11,7 @@ import { matches } from '../social/maths'
 import './people.css'
 
 async function everyone(): Promise<{ user: User; line: string }[]> {
-  const [r, t] = await Promise.all([reader(), threads().catch(() => ({ items: [] }))])
+  const [r, t] = await Promise.all([withCircle(), threads().catch(() => ({ items: [] }))])
   const last = new Map(t.items.filter((x) => x.people.length === 1 && !x.request).map((x, i) => [x.people[0]!.id, i]))
   const follows = (u: User) => r.follows(r.id, u.id), rank = (u: User) => (last.has(u.id) ? last.get(u.id)! : byFile(u) ? 50 : follows(u) ? 100 : 200)
   return r.people.filter((u) => u.id !== r.id && !r.blocked(u.id)).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((user) => ({ user, line: byFile(user) ? 'Gets it as a file' : `@${user.handle}${user.vehicleClass ? ` · ${user.vehicleClass}` : ''}${r.sample(user.id) ? ' · Sample' : ''}` }))

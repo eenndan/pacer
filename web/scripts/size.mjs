@@ -43,4 +43,7 @@ console.log(`      next: ${later.slice(1, 5).map(([f, n]) => `${plain(f)} ${kb(n
 console.log(`      the first load's largest: ${[...first].sort((a, b) => gz.get(b) - gz.get(a)).slice(0, 6).map((f) => `${plain(f)} ${kb(gz.get(f))}`).join(' · ')}`)
 // The client of the developers' reference server (WEB-146, scripts/reference/) and its address are in no build that ships.
 for (const f of readdirSync(dist, { recursive: true })) if (/\.(js|html|css|json|webmanifest)$|_headers$/.test(f) && readFileSync(join(dist, f)).includes('pacer-reference')) failures.push(`${f}: the reference server's client is in it`)
+// A chunk that names files it takes nothing from: Rollup's list of what its imports bring (vite.config.ts, SRV-89). A few are there for what they do.
+const idle = [...text].filter(([f]) => f.endsWith('.js') && !f.includes('.worker-')).reduce((n, [, js]) => n + (js.match(/\bimport"\.\/[^"]+\.js"/g)?.length ?? 0), 0)
+if (idle > 100) failures.push(`${idle} imports that take nothing: is output.hoistTransitiveImports false in vite.config.ts?`)
 if (failures.length) { console.error(`\n${failures.join('\n')}`); process.exit(1) }

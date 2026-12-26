@@ -2,7 +2,7 @@
 // typed over. The draft stays in this tab until it is posted.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { analysis, editAnalysis, postAnalysis } from '../community/api/analyses'
-import { mayReach, reader, widest } from '../community/reader'
+import { mayReach, widest, withTies } from '../community/reader'
 import { and, friendsIn, mayGo, sendWord } from '../friends/names'
 import { NOTES_MAX, type Analysis, type AnalysisNote } from '../community/types'
 import ComparePlayer, { type Mark, type Pin } from '../compare/ComparePlayer'
@@ -75,7 +75,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
   useEffect(() => { if (props.talkId) void draftOf(props.talkId).then((k) => { if (!k) return; waits.current = k; sound.current = async () => k.bytes ?? null; setTalk({ ...k.talk, words: d.words ?? k.talk.words }) }, console.error) }, [])
   const filed = friendsIn([a, b]).length > 0, only = filed || visibility === 'private' /* nobody here sees it: it is kept, and may go in a file (WEB-345) */, title = d.title ?? first, full = d.notes.length >= NOTES_MAX
   // Whether the other driver lets their laps be used so; refused before anything is written, not after.
-  const refused = useAsync(async () => { const r = await reader(); return [a, b].find((p) => !mayReach(r, p.author.id, r.sample(p.author.id) ? 'everyone' : r.privacy.compare))?.author.name ?? null }, [a.id, b.id])
+  const refused = useAsync(async () => { const r = await withTies(); return [a, b].find((p) => !mayReach(r, p.author.id, r.sample(p.author.id) ? 'everyone' : r.privacy.compare))?.author.name ?? null }, [a.id, b.id])
 
   const put = (notes: AnalysisNote[], select?: string) => { const all = inOrder(notes); change({ notes: all }); if (select) pick(Math.max(0, all.findIndex((n) => n.id === select))) }
   const set = (c: Partial<AnalysisNote>) => { if (note) put(d.notes.map((n) => (n.id === note.id ? { ...n, ...c } : n)), note.id) }

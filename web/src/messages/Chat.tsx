@@ -7,7 +7,7 @@ import { Skeleton } from '../kit/controls'
 import { toast } from '../kit/toast'
 import { answerRequest, leaveThread, messages, muteThread, reactToMessage, readThread, send, thread, unsend, writing, MESSAGES } from '../community/api/messages'
 import { resolve } from '../community/attach'
-import { reader } from '../community/reader'
+import { whoReads, withOwn } from '../community/reader'
 import type { Message, Reaction, Thread, User } from '../community/types'
 import { useLive } from '../community/use'
 import { to } from '../social/routes'
@@ -93,7 +93,7 @@ export default function Chat(props: { id: string }) {
 
   const post = async ({ waits, ...d }: Draft) => {
     // One that was on its way when the line broke may have arrived: it goes again as the same one.
-    const r = await reader(), key = keys.take([id, d]), m: Message = { id: `ms-${key}`, threadId: id, from: r.me!, at: Date.now(), text: d.text, mine: true, ...(d.attach ? { attach: await resolve(d.attach, r) } : {}), ...(d.talk ? { talk: d.talk } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}) }
+    const r = await withOwn(), key = keys.take([id, d]), m: Message = { id: `ms-${key}`, threadId: id, from: r.me!, at: Date.now(), text: d.text, mine: true, ...(d.attach ? { attach: await resolve(d.attach, r) } : {}), ...(d.talk ? { talk: d.talk } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}) }
     foot.current = true
     setMine((a) => [...a, m])
     try { await send(id, { key, ...d }); if (waits) await dropDraft(waits).catch(() => {}) } catch (e) {
@@ -155,7 +155,7 @@ const Back = () => <a class="k-icon-btn ms-back" href={to.messages()} aria-label
 /** The driver against me: their page of two drivers. */
 function Against(props: { with: User }) {
   const [me, set] = useState<User | null>(null)
-  useEffect(() => { void reader().then((r) => set(r.me)) }, [])
+  useEffect(() => { void whoReads().then((r) => set(r.me)) }, [])
   return me ? <a class="k-icon-btn" href={to.versus(me.handle, props.with.handle)} aria-label={`You against ${props.with.name}`} title={`You against ${props.with.name}`}><Icon name="square-split-horizontal" /></a> : null
 }
 function menu(t: Thread, again: () => void): Promise<void> {

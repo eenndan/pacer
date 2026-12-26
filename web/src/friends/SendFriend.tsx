@@ -26,7 +26,7 @@ import { keepLap, postOf } from './keepLap'
 import { NOTE_MAX, OTHERS_MAX, type Letter } from './letter'
 import { letterOf, noteAnswered } from './letters'
 import { type MyLap, moreLaps, plain } from './more'
-import { reader, type Reader } from '../community/reader'
+import { type Reader, withOwn } from '../community/reader'
 import { and, friendsIn, mayGo } from './names'
 import type { Exchange } from './exchange'
 import { insideOf, staysOf } from './inside'
@@ -233,7 +233,7 @@ const writtenOf = async (a: string, b: string): Promise<Analysis | null> => (awa
 export async function openSendFriend(from: HTMLElement | null, what: ToSend): Promise<boolean> {
   let done = false
   await asNamed(from, async () => {
-    const me = (await api.me())!, vs = what.vs ?? null, r = await reader(), over = what.talk ? [what.talk] : await talksOver([what.reply, what.post, vs].flatMap((p) => p ?? [])), to = what.to ?? (what.talk ? othersIn(what.talk, me).map((p) => p.name) : undefined), x = what.analysis === undefined && vs ? await writtenOf(what.post.id, vs.id) : what.analysis, have = await had(forWhom({ ...what, ...(to ? { to } : {}) }), [what.post, vs].flatMap((p) => (p?.mine ? p.id : [])))
+    const me = (await api.me())!, vs = what.vs ?? null, r = await withOwn(), over = what.talk ? [what.talk] : await talksOver([what.reply, what.post, vs].flatMap((p) => p ?? [])), to = what.to ?? (what.talk ? othersIn(what.talk, me).map((p) => p.name) : undefined), x = what.analysis === undefined && vs ? await writtenOf(what.post.id, vs.id) : what.analysis, have = await had(forWhom({ ...what, ...(to ? { to } : {}) }), [what.post, vs].flatMap((p) => (p?.mine ? p.id : [])))
     await openSheet({ title: what.reply && !what.talk ? `Answer ${what.reply.author.name}` : to?.length ? `Send to ${and(to)}` : sendTitle(what) }, (close) => <Send {...what} {...(to ? { to } : {})} analysis={x} had={have} me={me} r={r} talks={over} close={close} onDone={() => { done = true }} />)
     if (from?.isConnected) from.focus({ preventScroll: true })
   })

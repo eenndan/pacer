@@ -32,6 +32,7 @@
 //
 // What moves at each frame (clocks, gap, playhead) is written straight into the page; this component renders on a press only.
 
+import { inWords } from '../kit/inWords'
 import { dragDown, thrown } from '../kit/drag'
 import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRef } from 'preact/hooks'
@@ -175,6 +176,8 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const [full, setFull] = useState<false | 'native' | 'fixed'>(false)
   const [axis, setAxis] = useState<'x' | 'y'>('x'), [k, setK] = useState(1), [own, setOwn] = useState(false), [even, setEven] = useState(false), [, drawn] = useState(0)
   const sheet = useRef<HTMLDialogElement>(null), [Options, setOptions] = useState<typeof import('./PlayerSheet').default | null>(null)
+  // Its file comes with the player's: pressed while two films took the line, it was 2 s in coming (SRV-92).
+  useEffect(() => { if (matchMedia(PHONE).matches) void import('./PlayerSheet').catch(() => {}) }, [])
   const options = () => void (Options ? Promise.resolve() : import('./PlayerSheet').then((m) => setOptions(() => m.default))).then(() => { if (!sheet.current?.open) sheet.current?.showModal() }, console.error)
 
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), bar = useRef<HTMLDivElement>(null), range = useRef<HTMLInputElement>(null)
@@ -223,7 +226,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       say(p.querySelector('small'), all !== null ? `${even ? 'level ' : ''}${/ to /.test(part!.name) ? '' : 'in '}${part!.name}` : first === null ? 'level' : `${first ? b.name : a.name} ahead`)
     }
     // Read out when it is asked for: the bar's own words.
-    r?.setAttribute('aria-valuetext', `${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)
+    inWords(r, `${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)
     // How B's rate differs, a few times a second at the most: it is read, not watched.
     const tag = chipB.current?.querySelector('.r'), v = vb.current, t = performance.now(), slowed = chipA.current?.querySelector('.r')
     if (tag && t - now.painted > 250) {
@@ -494,10 +497,10 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     const look = (e: Event) => {
       const v = e.target as HTMLVideoElement, pic = v.closest?.<HTMLElement>('.cmp-pic')
       if (!pic || v.classList.contains('off')) return
-      const late = !v.error && !v.ended && (v.seeking || v.readyState < 3)
+      const late = !v.error && !v.ended && (v.seeking || v.readyState < 3 || (!v.paused && !v.playbackRate))   // at 0 it waits for the other (pairSync.ts)
       if (!late) { clearTimeout(timers.get(pic)); timers.delete(pic); delete pic.dataset.late } else if (!timers.has(pic)) timers.set(pic, setTimeout(() => { pic.dataset.late = '1' }, 400))
     }
-    for (const t of ['loadstart', 'waiting', 'seeking', 'stalled', 'seeked', 'canplay', 'playing', 'timeupdate', 'emptied']) el.addEventListener(t, look, { capture: true, signal: off.signal })
+    for (const t of ['loadstart', 'waiting', 'seeking', 'stalled', 'seeked', 'canplay', 'playing', 'timeupdate', 'emptied', 'ratechange']) el.addEventListener(t, look, { capture: true, signal: off.signal })
     for (const v of el.querySelectorAll('video')) look({ target: v } as unknown as Event)
     return () => { off.abort(); for (const t of timers.values()) clearTimeout(t); for (const p of el.querySelectorAll<HTMLElement>('.cmp-pic')) delete p.dataset.late }
   }, [a.clip?.url, b?.clip?.url])

@@ -6,6 +6,16 @@ import { told } from './log'
 /** A developer's own machine: by the setting and by the address both. */
 export const localAt = (env: Env, req: Request): boolean => env.STAGE === 'local' && /^(localhost|127\.0\.0\.1)$/.test(new URL(req.url).hostname)
 
+/** Asked in the clear at an address of the world: the page is sent to https, and nothing else is answered, so that no session is begun, read or sent where others may listen (SRV-91).
+ *  Null: go on. The host can do so too (docs/DEPLOY.md); this does not wait for a setting. */
+export function inTheClear(req: Request): Response | null {
+  const url = new URL(req.url)
+  if (url.protocol !== 'http:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname)) return null
+  url.protocol = 'https:'
+  return (req.method === 'GET' || req.method === 'HEAD') && !/^\/(api|media)\//.test(url.pathname) ? new Response(null, { status: 308, headers: { Location: url.href } })
+    : new Response('Only over https.\n', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
+}
+
 const web = (v: unknown): boolean => { try { return typeof v === 'string' && new URL(v).protocol === 'https:' } catch { return false } }
 const worded = (v: unknown): v is string => typeof v === 'string' && /^[\w.-]{1,40}$/.test(v)
 const years = (v: unknown): number | null => { const n = Number(v); return Number.isInteger(n) && n >= 13 && n <= 21 ? n : null }

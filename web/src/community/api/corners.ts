@@ -7,7 +7,7 @@ import { api } from '../../social/api'
 import type { ActivityItem, LapPost, LapTelemetry, Track, VehicleClass } from '../../social/contracts'
 import { breath } from '../../social/localApi'
 import { ranked, refOf } from '../../social/maths'
-import { outlineOf, reader, type Reader } from '../reader'
+import { lapsOf, outlineOf, reader, type Reader, withOwn } from '../reader'
 import { collection } from '../store'
 import type { CornerBoard, CornerEntry, CornerFilters } from '../types'
 
@@ -101,7 +101,7 @@ function ranking(t: CornerTimes, k: number, of: readonly number[]): CornerEntry[
 const trackOf = async (id: string): Promise<Track> => (await api.track(id)).track
 
 export async function cornerBoards(trackId: string, f: CornerFilters): Promise<CornerBoard[]> {
-  const [track, r] = await Promise.all([trackOf(trackId), reader()]), t = await cornerTimes(track, f.vehicleClass, r)
+  const [track, r] = await Promise.all([trackOf(trackId), withOwn()]), t = await cornerTimes(track, f.vehicleClass, r)
   const club = f.clubId ? new Set((await api.club(f.clubId)).people.map((u) => u.id)) : null
   const of = t.laps.flatMap((p, i) => ((!f.conditions || p.conditions === f.conditions) && (!f.since || p.createdAt >= f.since) && (!club || club.has(p.author.id)) ? [i] : []))
   if (r.me) void noteLost(r, [t]).catch(console.error)
@@ -167,7 +167,8 @@ async function noteLost(r: Reader, times: readonly CornerTimes[]): Promise<void>
 let looked = '', busy = false
 /** The reader's tracks looked through for corners lost, once for each set of laps, when the page has nothing else to do. */
 function lookLater(r: Reader): void {
-  const key = `${r.id} ${r.posts.length} ${r.posts[0]?.id}`
+  // Online others' new laps are not among these: now and then it is looked again.
+  const key = `${r.id} ${r.posts.length} ${r.posts[0]?.id}${import.meta.env.VITE_ONLINE ? ` ${Math.floor(Date.now() / 12e4)}` : ''}`
   if (busy || key === looked) return
   busy = true
   const idle = globalThis.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 200))
@@ -179,11 +180,13 @@ function lookLater(r: Reader): void {
 
 /** For Activity: the corners the reader lost, one item for a lap that took some. Quick: what is not worked out yet comes next time. */
 export async function cornersLost(): Promise<ActivityItem[]> {
-  const r = await reader()
+  const r = await withOwn()
   if (!r.me || !r.posts.some((p) => p.author.id === r.id && ranked(p))) return []
   lookLater(r)
-  const by = new Map<string, Lost[]>()
-  for (const l of await lost.list()) if (l.reader === r.id && r.lap(l.lap) && r.lap(l.by) && !r.muted(r.lap(l.by)!.author.id)) by.set(l.by, [...(by.get(l.by) ?? []), l])
+  const by = new Map<string, Lost[]>(), all = (await lost.list()).filter((l) => l.reader === r.id)
+  // The laps that took them are others': the last of them are asked for once.
+  if (import.meta.env.VITE_ONLINE) await lapsOf([...new Set(all.sort((a, b) => b.at - a.at).map((l) => l.by))].filter((id) => !r.lap(id)).slice(0, 20))
+  for (const l of all) if (r.lap(l.lap) && r.lap(l.by) && !r.muted(r.lap(l.by)!.author.id)) by.set(l.by, [...(by.get(l.by) ?? []), l])
   return [...by.values()].map((all): ActivityItem => {
     const [l] = all.sort((a, b) => b.ms - a.ms), mine = r.lap(l!.lap)!, theirs = r.lap(l!.by)!, names = all.map((x) => x.n).sort((a, b) => a - b).map((n) => `C${n}`)
     return { id: `corner ${l!.by}`, kind: 'corner-lost', at: l!.at, who: theirs.author, lap: { id: mine.id, trackName: mine.track.name, vehicleClass: mine.vehicleClass, lapTimeS: mine.lapTimeS },

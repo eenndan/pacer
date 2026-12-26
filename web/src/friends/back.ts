@@ -1,7 +1,7 @@
 // Where a friend's lap opens, and what of theirs waits for the reader (WEB-288).
 import { wroteOf } from '../community/api/analyses'
 import type { Reader } from '../community/reader'
-import { reader } from '../community/reader'
+import { withOwn } from '../community/reader'
 import { to } from '../social/routes'
 import { lapBefore, sentLaps, visits, type FriendLap } from './letters'
 
@@ -19,7 +19,7 @@ export type WaitKind = 'answer' | 'back' | 'waits'
 export interface Waits { kind: WaitKind; f: FriendLap; before: FriendLap | null; /** Mine that it answers. */ mine?: string }
 /** The last lap of each friend at each track that the reader has done nothing about, the newest first. */
 export async function waiting(r?: Reader): Promise<Waits[]> {
-  const from = r ?? (await reader()), all = visits(await sentLaps(undefined, from)).filter((f) => !from.muted(from.lap(f.lap.id)!.author.id)), last = new Map<string, FriendLap>()
+  const from = r ?? (await withOwn()), all = visits(await sentLaps(undefined, from)).filter((f) => !from.muted(from.lap(f.lap.id)!.author.id)), last = new Map<string, FriendLap>()
   if (!all.length) return []
   for (const f of all) last.set(`${f.lap.author.id} ${f.lap.track.id}`, f)
   // Whoever wrote about a lap has answered it.

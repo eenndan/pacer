@@ -368,39 +368,7 @@ if (asked.has('fixture')) {
   })
 }
 
-/** The demo's telemetry is small (~50 KB gz): warm it with the rest on idle. */
-function prefetchDemo(): void {
-  const l = document.createElement('link')
-  l.rel = 'prefetch'
-  l.href = demoUrl
-  document.head.append(l)
-}
-
-// ---- idle prefetch of the lazy chunks, after first paint ---------------------------------
-
-const idle = (fn: () => void) =>
-  'requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 200)
-// Over the pages it waits until their first pictures are there: on a slow line its 300 KB came before them (WEB-228).
-painted(() =>
-  setTimeout(() => idle(() => {
-    // The video and export panels load as their own chunks (boot.prefetchPanels). The boot chunk warms the scan
-    // worker and core.wasm; it is loaded already when a drop beat the idle callback.
-    void theApp()
-      .then((m) => {
-        m.prefetchScan()
-        m.prefetchPanels()
-        prefetchDemo()
-      })
-      .catch(() => {})
-  }), document.body.classList.contains('social') || document.body.classList.contains('home') ? 5000 : 0),
-)
-
-// ---- interactive, then the service worker (WEB-21) -------------------------------------
+// ---- interactive, then what may come later: the other files' prefetch and the service worker (later.ts) ----
 
 markInteractive()
-// Registered on idle after first paint, so precaching never competes with the drop screen.
-// Production only (the dev server's modules aren't the precached files), and only where a
-// service worker may run: https, or a loopback host.
-if (import.meta.env.PROD && 'serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))) {
-  painted(() => idle(() => void navigator.serviceWorker.register('./sw.js').catch(() => {})))
-}
+painted(() => void import('./later').then((m) => m.later(theApp), () => {}))

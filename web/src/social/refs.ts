@@ -7,7 +7,7 @@ import type { Aligned } from '../compare/types'
 import type { Lap, Session } from '../contracts'
 import { boardNear } from '../boards/places'
 import { api } from './api'
-import { driver } from './kept'
+import { driver, postOf } from './kept'
 import type { LapPost, LapStanding, LapTelemetry, Track, User, UserProfile } from './contracts'
 import { telemetryOfLap, traceOfLap } from './fromSession'
 import { sectorsOf } from './maths'
@@ -50,8 +50,10 @@ export interface Refs {
 
 const refOf = (p: LapPost, label: string): Ref => ({ id: p.id, lapTimeS: p.lapTimeS, sectorsS: p.sectorsS, trace: p.trace, label, post: p })
 
-export async function loadRefs(id: string): Promise<Refs> {
-  const post = await api.post(id)
+/** `first` has the lap itself, two rounds of questions before the rest. */
+export async function loadRefs(id: string, first?: (post: LapPost) => void): Promise<Refs> {
+  const post = await postOf(id)
+  first?.(post)
   const [track, book, shared, me, open, counts, who] = await Promise.all([api.track(post.track.id), api.recordBook(post.track.id), api.myLaps(post.track.id), api.me(), openLaps(post), api.challengesOf(id).catch(() => []), driver(post.author.handle).catch(() => null)])
   const best = book[0]?.classes.find((c) => c.vehicleClass === post.vehicleClass)?.lap, record = !best ? null : best.id === post.id ? post : await api.post(best.id)
   return { post, outline: track.track.outline, record: record && refOf(record, record.author.name), first: track.record?.id === post.id, open, me, counts, isMine: me?.id === post.author.id, who: me?.id === post.author.id ? null : who,

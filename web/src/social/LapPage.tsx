@@ -75,7 +75,9 @@ function useMarks(post: LapPost | undefined) {
 }
 
 export default function LapPage(props: { id: string; vs: string | null; deep?: boolean }) {
-  const page = useAsync(() => loadRefs(props.id), [props.id]), d = page.data, post = d?.post
+  // The lap itself comes before what it is held to: its picture is drawn, and its film begins, with that alone (SRV-92).
+  const [soon, come] = useState<LapPost | null>(null)
+  const page = useAsync(() => { come(null); return loadRefs(props.id, come) }, [props.id]), d = page.data, post = d?.post ?? (soon?.id === props.id ? soon : undefined)
   const { other, wait } = useOther(d, props.vs), pick = chosen(d, props.vs, other)
   // Alone, unless the address names a lap to lay over it.
   const vs: Ref | null = props.vs && !wait ? pick.picked ?? other ?? (d?.record?.id === props.vs && d.record.id !== d.post.id ? d.record : null) : null
@@ -140,8 +142,14 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   useEffect(() => { if (props.deep && answer) document.getElementById('telemetry')?.scrollIntoView() }, [!!answer])
 
   if (page.error) return <Failed line={page.error} retry={page.code === 'not-found' ? undefined : page.retry} />
-  if (!d || !post) return <div class="lp" aria-busy="true" aria-label="Loading the lap"><div class="lp-main"><Skeleton class="lp-wait" /></div><aside class="lp-side"><Skeleton h={56} /><Skeleton h={64} /><Skeleton h={200} /></aside></div>
-  const { mine, open: rec, isMine, record } = d, name = post.author.name, own = [...mine, ...rec.laps], vsName = !vs ? null : pick.picked ? (isMine ? 'My other lap' : 'My lap') : vs.post?.author.name ?? vs.label
+  const side = <aside class="lp-side"><Skeleton h={56} /><Skeleton h={64} /><Skeleton h={200} /></aside>
+  if (!post) return <div class="lp" aria-busy="true" aria-label="Loading the lap"><div class="lp-main"><Skeleton class="lp-wait" /></div>{side}</div>
+  const name = post.author.name, title = <h1 class="soc-sr" tabIndex={-1}>{lapTime(post.lapTimeS)} at {post.track.name}, {name}</h1>
+  const stage = (isMine: boolean, ranks: string | null) => <LapStage key={post.id} post={post} isMine={isMine} cursor={cursor} sync={clip} corners={corners} place={ranks} looping={loop} onLoop={loopOn} onLike={() => marks.like(true)} onPlaying={() => {}} onSaid={(c) => openAt(c)}
+    still={linked !== null} drawings={drawings} drawn={drawn} drawing={pen} onDrew={drew} onFilm={setFilm} />
+  // Where the whole page has them, or the film would begin anew with it.
+  if (!d) return <article ref={root} class="lp" aria-busy="true">{title}<div class="lp-main">{stage(false, null)}</div>{side}</article>
+  const { mine, open: rec, isMine, record } = d, own = [...mine, ...rec.laps], vsName = !vs ? null : pick.picked ? (isMine ? 'My other lap' : 'My lap') : vs.post?.author.name ?? vs.label
   const entry = board.data?.rows.find((e) => e.post.id === post.id), ranks = entry && !post.demo ? `${nth(entry.rank)} of ${board.data!.total}` : null
   const who: Learner = pick.picked && !isMine ? { is: 'b', name: 'your lap', other: 'this lap' } : { is: 'a', name: 'this lap', other: pick.picked ? 'your other lap' : `${vsName}'s lap` }
   const beat = post.goal || (!isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS))
@@ -174,10 +182,9 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const turn = (on: boolean) => { unfold(on); requestAnimationFrame(() => fold.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus({ preventScroll: on })) }
   return (
     <article ref={root} class="lp">
-      <h1 class="soc-sr" tabIndex={-1}>{lapTime(post.lapTimeS)} at {post.track.name}, {name}</h1>
+      {title}
       <div class="lp-main">
-        <LapStage key={post.id} post={post} isMine={isMine} cursor={cursor} sync={clip} corners={corners} place={ranks} looping={loop} onLoop={loopOn} onLike={() => marks.like(true)} onPlaying={() => {}} onSaid={(c) => openAt(c)}
-          still={linked !== null} drawings={drawings} drawn={drawn} drawing={pen} onDrew={drew} onFilm={setFilm} />
+        {stage(isMine, ranks)}
         <div class="lp-places"><PlaceStrip post={post} corners={corners} onPick={(f, c) => { openAt(c); scrub(f) }} /></div>
         {wide ? null : driver}
         <div class="lp-acts">

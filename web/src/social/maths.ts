@@ -162,6 +162,9 @@ export function pageOf(rows: readonly LapPost[], cursor: string | null | undefin
   return { items, next: last && from + size < rows.length ? `${last.offRecord ?? LAST}:${last.createdAt}:${last.id}` : null }
 }
 
+/** The lap nearest its record: of equals the newer. `posts`: the newest first. */
+export const finest = <P extends Pick<LapPost, 'toRecordS' | 'lapTimeS' | 'createdAt'>>(posts: readonly P[]): P | undefined => [...posts].sort((a, b) => (a.toRecordS ?? 1e3) / a.lapTimeS - (b.toRecordS ?? 1e3) / b.lapTimeS || b.createdAt - a.createdAt)[0]
+
 /** 1st, 2nd, 11th. */
 export const nth = (n: number): string => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 /** A lap where only its facts are wanted. */

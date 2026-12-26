@@ -59,7 +59,8 @@ and nothing may be deployed: "nothing leaves the machine" stands (WEB-1, WEB-98.
 | `records` | → laps | by track name | **The quickest lap of each track that has one** |
 | `recordBook` | (track) → tracks, classes, history | track name; class order; newest step first | **Strictly quicker takes a record, so of equal laps the earlier holds. Margin to the next driver's best, 0 for a tie, null for nobody** |
 | `tracks`, `trackPages`, `track` | (id) → track, record, counts | by name | **The three agree. An unknown id: `not-found`** |
-| `trackLaps`, `userLaps` | id or handle → page of laps | newest first | **The feed's laps, narrowed. An unknown handle: `not-found`** |
+| `trackLaps`, `userLaps` | id or handle (`userLaps`: and a track, or only with a video) → page of laps | newest first | **The feed's laps, narrowed. An unknown handle: `not-found`** |
+| `userFront` | handle → best, cover, tracks, filmed | the last shared there first | **Of the laps `userLaps` has for this reader: the one nearest its record, the same among those with a video, and where they are. Nothing: null and empty** (SRV-85) |
 | `leaderboard` | track, class, conditions, since → rows | quickest first, the earlier of equals | **Each driver's best in the filter. Equal times share a rank and the next is skipped. The gap is to the first row of this table** |
 | `regulars` | track → drivers, laps, best | most laps, then quickest | **Counts and times are those of the public laps there** (WEB-112) |
 | `lapClocks` | track, class → laps with their `t` | oldest first | **Every public lap of the class; `t` is the telemetry's** (WEB-112) |

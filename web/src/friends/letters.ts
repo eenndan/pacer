@@ -1,7 +1,7 @@
 // The laps friends sent as files (WEB-229), and what came with them. A lap out of a file is a post of the reader's own copy (social/inOut.ts);
 // here is only what a post has no room for. Collections: `friend-letters` (what came), `friend-sent` (which of my laps went, under which id,
 // so that an answer finds the lap it answers). Nobody else sees any of it.
-import { lapsOf, reader, type Reader } from '../community/reader'
+import { lapsOf, type Reader, whoReads, withOwn } from '../community/reader'
 import { collection } from '../community/store'
 import type { AnalysisNote } from '../community/types'
 import type { LapPost, User } from '../social/contracts'
@@ -26,7 +26,7 @@ const kept = collection<KeptLetter>(LETTERS)
 
 /** Not what somebody the reader blocked wrote of another's lap (WEB-298); their own laps are gone with them already. */
 const heard = (r: Reader, { by, from: f }: KeptLetter): boolean => by === r.id && !(f && r.blocked(`f:${f.handle}:${f.name}`))
-export const letterOf = async (postId: string): Promise<KeptLetter | null> => { const r = await reader(), k = await kept.get(`${r.id}|${postId}`); return k && heard(r, k) ? k : null }
+export const letterOf = async (postId: string): Promise<KeptLetter | null> => { const r = await withOwn(), k = await kept.get(`${r.id}|${postId}`); return k && heard(r, k) ? k : null }
 export const letters = async (r: Reader): Promise<KeptLetter[]> => (await kept.list()).filter((k) => heard(r, k) && !!r.lap(k.post))
 
 /** Who wrote a letter, as somebody to show: the friend there is by that name, else only what the file says of them, who has no page here. */
@@ -38,20 +38,20 @@ interface More { id: string; by: string; /** The helmet its file came with. */ s
 interface Same { id: string; by: string; as: string }
 export const FRIENDS = [LETTERS, 'friend-more', 'friend-same'] as const
 const more = collection<More>('friend-more'), sameAs = collection<Same>('friend-same')
-export const beside = async (post: string, f: (m: More) => More): Promise<void> => { const { id } = await reader(), at = `${id}|${post}`; await more.change(at, (was) => f(was ?? { id: at, by: id })) }
+export const beside = async (post: string, f: (m: More) => More): Promise<void> => { const { id } = await whoReads(), at = `${id}|${post}`; await more.change(at, (was) => f(was ?? { id: at, by: id })) }
 export const noteAnswered = (post: string, lapTimeS: number, out: Out = 'saved'): Promise<void> => beside(post, (m) => ({ ...m, sentMs: Math.round(lapTimeS * 1000), out, seen: Date.now() }))
 export const noteSeen = (post: string): Promise<void> => beside(post, (m) => ({ ...m, seen: m.seen ?? Date.now() }))
 /** This driver is `as`, or with their own name nobody else. Null: the reader takes it back. */
-export async function sayWho(raw: string, as: string | null): Promise<void> { const { id } = await reader(), at = `${id}|${raw}`; await (as === null ? sameAs.remove(at) : sameAs.put({ id: at, by: id, as })) }
+export async function sayWho(raw: string, as: string | null): Promise<void> { const { id } = await whoReads(), at = `${id}|${raw}`; await (as === null ? sameAs.remove(at) : sameAs.put({ id: at, by: id, as })) }
 
 /** One lap a friend sent, with all that is known of it. `lap.author.id` is the person, whom two files may share or one name may hide two of. */
 export interface FriendLap { lap: LapPost; raw: string; at: number; letter?: KeptLetter; sentMs?: number; out?: Out; seen?: number; doubt?: Doubt }
 /** What was put together under one name by the reader's word: to be taken apart again. */
-export const joinedBy = async (person: string): Promise<string[]> => { const { id } = await reader(); return (await sameAs.list()).flatMap((s) => (s.by === id && s.as === person && s.id !== `${id}|${person}` ? [s.id.slice(id.length + 1)] : [])) }
+export const joinedBy = async (person: string): Promise<string[]> => { const { id } = await whoReads(); return (await sameAs.list()).flatMap((s) => (s.by === id && s.as === person && s.id !== `${id}|${person}` ? [s.id.slice(id.length + 1)] : [])) }
 
 /** Everything friends sent, in the order it was driven; of one track, or everywhere. */
 export async function sentLaps(trackId?: string, r?: Reader): Promise<FriendLap[]> {
-  const from = r ?? (await reader()), mine = <T extends { by: string }>(all: T[]): T[] => all.filter((x) => x.by === from.id), post = (x: { id: string }) => x.id.slice(from.id.length + 1)
+  const from = r ?? (await withOwn()), mine = <T extends { by: string }>(all: T[]): T[] => all.filter((x) => x.by === from.id), post = (x: { id: string }) => x.id.slice(from.id.length + 1)
   const all = from.posts.filter((p) => p.source && p.author.id !== from.id)
   if (!all.length) return []
   const [ls, ms, ss] = await Promise.all([kept.list().then((l) => l.filter((k) => heard(from, k))), more.list().then(mine), sameAs.list().then(mine)])

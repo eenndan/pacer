@@ -9,7 +9,7 @@ import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { openSend } from '../community/send'
 import { REVIEWS, closeReview, reviewRequest } from '../community/api/reviews'
-import { reader } from '../community/reader'
+import { whoReads } from '../community/reader'
 import type { ReviewRequest } from '../community/types'
 import { useLive } from '../community/use'
 import type { Span } from '../compare/types'
@@ -29,7 +29,7 @@ import type { PageProps } from './index'
 const write = () => import('../reviews/Workspace'), next = () => import('../reviews/After')
 
 export default function ReviewPage({ args }: PageProps) {
-  const id = args[0]!, live = useLive(async () => { const [q, r] = await Promise.all([reviewRequest(id), reader()]); return { q, me: r.id } }, [id], [...REVIEWS, 'reactions'])
+  const id = args[0]!, live = useLive(async () => { const [q, r] = await Promise.all([reviewRequest(id), whoReads()]); return { q, me: r.id } }, [id], [...REVIEWS, 'reactions'])
   if (live.error) return <NotHere title={live.error} label="All reviews" href={to.reviews()} />
   return live.data ? <One q={live.data.q} me={live.data.me} /> : <div class="k-page rv" aria-busy="true"><Skeleton w="40%" h={28} /><div class="rv-grid"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={420} radius={18} /></div></div>
 }
@@ -49,7 +49,7 @@ function One(props: { q: ReviewRequest; me: string }) {
     <div class="k-page rv">
       <header class="k-top rv-top">
         <a class="k-icon-btn" href={to.reviews()} aria-label="All reviews"><Icon name="arrow-left" /></a>
-        <a href={to.user(q.lap.author.handle)} class="rv-face"><Avatar user={q.lap.author} size={48} /></a>
+        <a href={to.user(q.lap.author.handle)} class="rv-face" aria-label={q.lap.author.name}><Avatar user={q.lap.author} size={48} /></a>
         <div class="rv-ask"><Heading title={q.ask} class="k-title" /><p class="k-meta">{q.mine ? `You asked ${whom || 'nobody'}` : q.lap.author.name}{q.sample ? ' · Sample' : ''} · <a href={to.track(q.lap.track.id)}>{q.lap.track.name}</a> · {q.lap.vehicleClass} · {q.lap.conditions} · <time title={full(q.at)}>{ago(q.at).replace(' ', '\u00a0')}</time></p></div>
         <div class="rv-times"><span class="a"><i /> <LapTime s={q.lap.lapTimeS} size="m" /></span>{q.vs ? <><span class="b"><i /><LapTime s={q.vs.lapTimeS} size="m" /></span><DeltaPill s={q.lap.lapTimeS - q.vs.lapTimeS} level={lapLevel(q.lap, q.vs)} /></> : null}</div>
         <button type="button" class="k-icon-btn" aria-label="Send to" title="Send to" onClick={(e) => void openSend({ kind: 'review', id: q.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>

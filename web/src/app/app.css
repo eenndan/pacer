@@ -252,6 +252,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   .head-of > button.chip.debrief-btn { position: absolute; inset: -6px 0; justify-content: flex-start; align-items: flex-start; height: auto; padding: 6px 0 0; border-radius: 8px; background: none; color: var(--flame-t, var(--acc)); font-size: 13px; line-height: 16px; } .head-time { font-size: 28px; line-height: 30px; }
   .head-acts { margin: 0; gap: 4px; } .head-acts .act { width: 44px; padding: 0; justify-content: center; } .head-acts .act > span, .head-acts > .act.round.find { display: none; }
   .notice { padding: 8px 16px; }
+  @media (max-width: 360px) { :where(#app) .head { flex-wrap: wrap; } .head-best { flex-basis: 100%; } }
   .main { display: flex; flex-direction: column; gap: 0; } .pane { flex: none; border-radius: 0; background: none; overflow: visible; } .pane-side { display: contents; } .split, .act.max { display: none; }
   /* The video's place goes up with the page until a strip of it is left; in that strip it is then small, whole, with its figures. */
   .pane-video { position: sticky; z-index: 8; top: calc(var(--bar-t) + var(--mini) - min(var(--vid), 62dvh)); height: min(var(--vid), 62dvh); background: none; pointer-events: none; } .pane-video > .slot { pointer-events: auto; }

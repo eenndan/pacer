@@ -89,7 +89,13 @@ export function Media(props: MediaProps) {
     const { src } = now.current
     if (video.current?.src) return void video.current.play().catch(refused)
     if (typeof src === 'string') setUrl(src)
-    else void src?.().then((u) => { if (u && wanted.current) { clip.current = u; setUrl(u.url) } }, () => {})
+    else if (src) {
+      // What is fetched for later waits for it (later.ts).
+      const b = box.current!
+      b.dataset.coming = ''
+      // The line went as its address was asked for: once more as it is back (online/offline.ts).
+      void src().then((u) => { if (u && wanted.current) { clip.current = u; setUrl(u.url) } }, () => addEventListener('pacer:back', () => { if (wanted.current && b.isConnected) play() }, { once: true })).then(() => { delete b.dataset.coming })
+    }
   }
   const stop = () => { wanted.current = false; video.current?.pause() }
   useEffect(() => { heard.add(hear); return () => void heard.delete(hear) }, [])

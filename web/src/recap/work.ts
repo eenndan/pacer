@@ -3,7 +3,7 @@
 import { isLevel, lapLevel } from '../compare/level'
 import { store } from '../app/store'
 import { duels, recordOf } from '../community/api/duels'
-import { lapsOf, lost, reader, type Reader } from '../community/reader'
+import { lapsOf, lost, reader, type Reader, whoReads, withOwn } from '../community/reader'
 import type { Recap } from '../community/types'
 import type { Lap, Session } from '../contracts'
 import { type Cut, cutsOf, type Face, faceOf, faceOff } from '../duels/faceOff'
@@ -75,7 +75,7 @@ const outlineOf = (t: LapTelemetry): Track['outline'] => t.x.filter((_, i) => i 
 const bestLap = (s: Session): Lap | undefined => s.laps.find((l) => l.n === s.summary.fastestN) ?? s.laps.filter((l) => l.valid).sort((a, b) => a.timeS - b.timeS)[0]
 
 export async function taleOfSession(id: string): Promise<Tale> {
-  const r = await reader()
+  const r = await withOwn()
   if (id === 'open' || id.startsWith('r.')) {
     const s = id === 'open' ? store.get().session : await recordingOf(id.slice(2))
     if (!s) throw lost('That recording')
@@ -115,7 +115,7 @@ function finish(of: Recap['of'], t: Omit<Tale, 'recap'>, laps: number, tracks: n
 
 const YEAR = 300 * 864e5
 export async function taleOfTime(from: number, to: number, handle?: string): Promise<Tale> {
-  const r = import.meta.env.VITE_ONLINE ? await reader({ handle: handle ?? (await reader()).me?.handle }) : await reader(), who = handle === undefined ? r.me : r.byHandle(handle)
+  const r = import.meta.env.VITE_ONLINE ? await reader({ handle: handle ?? (await whoReads()).me?.handle }) : await reader(), who = handle === undefined ? r.me : r.byHandle(handle)
   if (!who) throw lost(handle === undefined ? 'Your profile' : 'That driver')
   const all = r.posts.filter((p) => p.author.id === who.id && driven(p) && p.createdAt < to), laps = all.filter((p) => p.createdAt >= from), title = new Date((from + to) / 2).toLocaleDateString(undefined, to - from > YEAR ? { year: 'numeric' } : { month: 'long' })
   const by = new Map<string, LapPost[]>()

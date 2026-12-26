@@ -90,7 +90,7 @@ export function AnalysisCard(props: { of: Analysis; still?: boolean; i?: number;
         <a class="an-author" href={to.user(x.author.handle)}><Avatar user={x.author} size={36} /><span><b>{x.author.name}{x.sample ? <i class="an-sample">Sample</i> : null}</b><span class="k-meta"><span title={day(x.createdAt)}>{ago(x.createdAt)}</span> · {x.b.track.name}</span></span></a>
       </header>
       <LivePair of={x} still={still} />
-      <div class="an-card-what"><h3><a href={to.analysis(x.id)}>{x.title}</a></h3><p>{finding}</p></div>
+      <div class="an-card-what"><h2><a href={to.analysis(x.id)}>{x.title}</a></h2><p>{finding}</p></div>
       {still ? null : <div class="an-card-acts">
         <button type="button" class={like.likedByMe ? 'liked' : ''} aria-pressed={like.likedByMe} aria-label="Like" onClick={press}><Icon name="heart" fill={like.likedByMe} />{like.likeCount || null}</button>
         <a href={to.analysis(x.id)} aria-label="Comments"><Icon name="chat-circle" />{x.commentCount || null}</a>

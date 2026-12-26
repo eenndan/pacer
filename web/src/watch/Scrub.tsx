@@ -1,4 +1,5 @@
 // The line at the picture's foot (WEB-214): where the lap is, a tick at each corner, and what is there under the finger.
+import { inWords } from '../kit/inWords'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { U, kmh, metres } from '../app/format'
 import type { LapTrace } from '../social/contracts'
@@ -24,7 +25,7 @@ export function Scrub(props: { tick: Ticker; lap: LapTrace; rival: Rival; corner
       told = t
       const { lap, rival, corners } = now.current
       range.current!.value = String(Math.round(1000 * f))
-      range.current!.setAttribute('aria-valuetext', saidAt(lap, rival, f))
+      inWords(range.current, saidAt(lap, rival, f))
       const c = cornerAt(corners, f, lap.lengthM)
       bubble.current!.style.transform = `translateX(${-100 * f}%)`   // never out of the picture
       bubble.current!.textContent = `${c ? `C${c.n}` : metres(f * lap.lengthM)} · ${kmh(atFraction(lap.speed, f))} ${U.speed}`

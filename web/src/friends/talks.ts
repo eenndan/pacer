@@ -1,7 +1,7 @@
 // What friends said to each other over their laps (WEB-287): kept here from file to file, and packed into the next one. A turn that is here is never
 // said anew by a file, so nobody can rewrite what was said; one that a file claims for the reader, and that this browser did not send, is marked.
 import type { AnalysisNote } from '../community/types'
-import { reader, type Reader } from '../community/reader'
+import { type Reader, whoReads, withOwn } from '../community/reader'
 import { collection } from '../community/store'
 import type { LapPost, SharedLap, User } from '../social/contracts'
 import type { Talk } from '../talk/clock'
@@ -47,7 +47,7 @@ const seat = (people: Person[], p: Person): number => { const i = people.findInd
 
 /** What a file says, put to what is here. `laps`: the posts of its laps, in its order. `sounds`: by the turn, cleaned already. */
 export async function takeTalk(ref: string, lap: SharedLap, letter: Letter, laps: readonly (LapPost | null)[], sounds: Map<string, Blob>, sound?: Blob): Promise<{ talk: string; /** Something in it was not here. */ news: boolean }> {
-  const r = await reader(), x = letter.exchange ?? await nameless(ref, letter), all = (await kept.list()).filter((k) => k.by === r.id), id = `${r.id}|${x.id}`
+  const r = await withOwn(), x = letter.exchange ?? await nameless(ref, letter), all = (await kept.list()).filter((k) => k.by === r.id), id = `${r.id}|${x.id}`
   if (sound) sounds.set(x.turn, sound)
   const { handle, name, avatarSeed } = letter.from ?? lap.author, sender = { handle, name, avatarSeed }
   const own = new Map(all.flatMap((k) => k.turns.flatMap((t) => (t.mine ? [[t.id, { t, by: k.people[t.by]! }] as const] : []))))
@@ -78,8 +78,8 @@ function only(k: KeptTalk, stays: (p: Person, i: number) => boolean): KeptTalk {
 const heard = (r: Reader, k: KeptTalk): KeptTalk => only(k, (p, i) => !r.blocked(faceOf(r, p).id) || k.turns.some((t) => t.mine && t.by === i))
 export const about = (t: KeptTurn): string[] => [...(t.analysis ? [t.analysis.b, t.analysis.a] : []), ...(t.lap ? [t.lap] : [])]
 const inIt = (k: KeptTalk, lap: string): boolean => k.turns.some((t) => about(t).includes(lap))
-export const talks = async (): Promise<KeptTalk[]> => { const r = await reader(); return (await kept.list()).flatMap((k) => (k.by === r.id ? heard(r, k) : [])).filter((k) => k.turns.length).sort((a, b) => b.at - a.at) }
-export const talk = async (x: string): Promise<KeptTalk | null> => { const r = await reader(), k = await kept.get(`${r.id}|${x}`), is = k && heard(r, k); return is?.turns.length ? is : null }
+export const talks = async (): Promise<KeptTalk[]> => { const r = await withOwn(); return (await kept.list()).flatMap((k) => (k.by === r.id ? heard(r, k) : [])).filter((k) => k.turns.length).sort((a, b) => b.at - a.at) }
+export const talk = async (x: string): Promise<KeptTalk | null> => { const r = await withOwn(), k = await kept.get(`${r.id}|${x}`), is = k && heard(r, k); return is?.turns.length ? is : null }
 /** The last talk about each of these friends' laps. */
 export async function talksOver(laps: readonly LapPost[]): Promise<KeptTalk[]> {
   const all = await talks()
@@ -123,7 +123,7 @@ export async function pack(from: readonly KeptTalk[], me: Person, others: readon
 }
 /** What was sent, in its talk here. */
 export async function keepSent(x: Exchange, from: readonly KeptTalk[], me: Person, t: Omit<KeptTurn, 'by' | 'mine'>, sound?: Blob): Promise<void> {
-  const r = await reader(), id = `${r.id}|${x.id}`, going = new Set(x.turns.map((y) => y.id))
+  const r = await withOwn(), id = `${r.id}|${x.id}`, going = new Set(x.turns.map((y) => y.id))
   let said = t
   if (t.analysis?.talk?.sound && !(sound && await putSound(turnSound(t.id), r.id, sound).then(() => true, () => false))) said = { ...t, analysis: { ...t.analysis, talk: mute(t.analysis.talk) } }
   await kept.change(id, (was) => {
@@ -166,7 +166,7 @@ export async function forgetSent(by: string): Promise<void> {
 const letters = collection<KeptLetter>('friend-letters'), sent = collection<{ id: string; by: string; of: string }>('friend-sent')
 /** `laps`: the posts here of the file's laps, in its order; one that could not be taken in is null. `sound`: of the talk in it. */
 export async function keepLetter(ref: string, l: Letter, laps: readonly (LapPost | null)[], sound?: Blob): Promise<KeptLetter> {
-  const r = await reader(), post = laps[0]!, said = l.analysis && saidHere(l.analysis, laps)
+  const r = await withOwn(), post = laps[0]!, said = l.analysis && saidHere(l.analysis, laps)
   const of = l.answers && (await sent.get(`${r.id}|${l.answers}`))?.of, answers = of && r.lap(of) ? of : undefined   // not one deleted since
   const k: KeptLetter = { id: `${r.id}|${post.id}`, by: r.id, post: post.id, ref, at: Date.now(), note: l.note, ...(l.drivenOn ? { drivenOn: l.drivenOn } : {}), ...(answers ? { answers } : {}), ...(l.from ? { from: l.from } : {}),
     ...(said ? { analysis: said } : {}) }, at = `file-${post.id}`
@@ -176,7 +176,7 @@ export async function keepLetter(ref: string, l: Letter, laps: readonly (LapPost
   // The same lap sent again (WEB-261): what is not said this time stays as it was said before.
   return (await letters.change(k.id, (was) => ({ ...was, ...k, note: k.note || was?.note || '' })))!
 }
-export const noteSent = async (ref: string, postId: string): Promise<void> => { const { id } = await reader(); await sent.put({ id: `${id}|${ref}`, by: id, of: postId }) }
+export const noteSent = async (ref: string, postId: string): Promise<void> => { const { id } = await whoReads(); await sent.put({ id: `${id}|${ref}`, by: id, of: postId }) }
 export const dropLetter = (by: string, postId: string): Promise<void> => letters.remove(`${by}|${postId}`).then(() => more.remove(`${by}|${postId}`)).then(() => dropSounds(`file-${postId}`))
 /** The helmet of the file these laps came in; what the first file said of a lap stands. */
 export const noteSeed = async (posts: readonly LapPost[], seed: number): Promise<void> => { const is = seed < 0 ? 1e10 - seed : seed; for (const p of posts) if (p.source) await beside(p.id, (m) => ({ seed: is, ...m })) }   // none of ours is under 0; one that is stays its own

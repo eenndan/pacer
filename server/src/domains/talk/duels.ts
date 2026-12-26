@@ -11,9 +11,11 @@ import { lost, mayNot, need, newId, no, type Ctx } from '../../ctx'
 import { keptIn, peopleOf, personAt } from '../../dress'
 import { limit } from '../../limit'
 import { tell } from '../../live'
+import { told } from '../../log'
 import { say, unsay } from '../../news'
 import { isBlocked, ranks, unblocked, unmuted } from '../../see'
 import { and, list, sql, Sql } from '../../sql'
+import { knowsTrack } from '../../tracks'
 import type { Table } from '../table'
 import { idIn, keyIn, obj, on, oneOf, text } from './given'
 
@@ -44,7 +46,7 @@ async function cornersOf(c: Ctx, all: readonly { a: string; b: string; track: st
       const won = count(compareMany({ laps: [a, b], ref: 0, outline: JSON.parse(t.outline) as Track['outline'] }))
       out.set(key(x), won)
       await c.run(sql`INSERT INTO corner_scores (a_id, b_id, won) SELECT ${x.a}, ${x.b}, ${JSON.stringify(won)} WHERE (SELECT COUNT(*) FROM laps WHERE id IN (${x.a}, ${x.b})) = 2 ON CONFLICT DO NOTHING`)
-    } catch (e) { console.error(JSON.stringify({ at: 'duel corners', error: String(e) })) }
+    } catch (e) { console.error(JSON.stringify({ at: 'duel corners', ...told(e) })) }
   }
   return out
 }
@@ -120,7 +122,7 @@ export const duels = {
   duel: async (c, id: unknown): Promise<Duel> => duel(c, idIn(id)),
   askDuel: async (c, draft: unknown): Promise<Duel> => {
     const me = need(c), d = obj(draft, 'key', 'handle', 'trackId', 'vehicleClass', 'conditions', 'format', 'days'), them = await personAt(c, idIn(d.handle)), key = keyIn(d.key), id = newId('du', c, key)
-    const format = oneOf(d.format, DUEL_FORMATS), cls = oneOf(d.vehicleClass, VEHICLE_CLASSES), days = oneOf(d.days, DUEL_DAYS), wet = d.conditions === undefined || d.conditions === null ? null : oneOf(d.conditions, CONDITIONS), track = await c.one<{ id: string; name: string }>(sql`SELECT id, name FROM tracks WHERE id = ${idIn(d.trackId)}`)
+    const format = oneOf(d.format, DUEL_FORMATS), trackId = idIn(d.trackId), cls = oneOf(d.vehicleClass, VEHICLE_CLASSES), days = oneOf(d.days, DUEL_DAYS), wet = d.conditions === undefined || d.conditions === null ? null : oneOf(d.conditions, CONDITIONS), track = (await knowsTrack(c, trackId)) ? await c.one<{ id: string; name: string }>(sql`SELECT id, name FROM tracks WHERE id = ${trackId}`) : null
     if (!them || !track) throw lost(them ? 'That track' : 'That driver')
     if (them.id === me.id) throw no('Pick somebody else: a duel takes two.')
     if (key && (await c.one(sql`SELECT 1 FROM duels WHERE id = ${id} AND from_id = ${me.id}`))) return duel(c, id)

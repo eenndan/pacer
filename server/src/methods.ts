@@ -1,7 +1,7 @@
 // Every question a page may ask, by who answers it: 'reads' or 'writes'. The page's client (web/online) is made from this too. Plain data: no import.
 export const SOCIAL = {
   feed: 'reads', search: 'reads', activity: 'reads', unread: 'reads', seen: 'writes', records: 'reads', recordBook: 'reads', tracks: 'reads', trackPages: 'reads', track: 'reads', renameTrack: 'writes', trackLaps: 'reads', leaderboard: 'reads', regulars: 'reads',
-  lapClocks: 'reads', explore: 'reads', user: 'reads', versus: 'reads', progress: 'reads', userLaps: 'reads', follow: 'writes', post: 'reads', telemetry: 'reads', like: 'writes', comments: 'reads', comment: 'writes', editComment: 'writes', deleteComment: 'writes',
+  lapClocks: 'reads', explore: 'reads', user: 'reads', versus: 'reads', progress: 'reads', userLaps: 'reads', userFront: 'reads', follow: 'writes', post: 'reads', telemetry: 'reads', like: 'writes', comments: 'reads', comment: 'writes', editComment: 'writes', deleteComment: 'writes',
   restoreComment: 'writes', likeComment: 'writes', mentionable: 'reads', save: 'writes', saved: 'reads', lesson: 'reads', tryCorner: 'writes', lessons: 'reads', share: 'writes', setMedia: 'writes', editPost: 'writes', weighed: 'reads', unweigh: 'writes', setVisibility: 'writes',
   exportPost: 'reads', importPost: 'writes', myLaps: 'reads', remove: 'writes', removeAll: 'writes', mute: 'writes', block: 'writes', rival: 'writes', rivals: 'reads', goals: 'reads', setGoal: 'writes', dropGoal: 'writes', learnFrom: 'reads', standing: 'reads', clubs: 'reads',
   club: 'reads', makeClub: 'writes', joinClub: 'writes', editClub: 'writes', closeClub: 'writes', challenges: 'reads', challenge: 'reads', makeChallenge: 'writes', editChallenge: 'writes', closeChallenge: 'writes', dropChallenge: 'writes', challengesOf: 'reads', hideGroup: 'writes',
@@ -23,7 +23,7 @@ export const COMMUNITY = {
 export const MORE = {
   account: { state: 'reads', sendCode: 'writes', enterCode: 'writes', passkeyOptions: 'writes', addPasskey: 'writes', passkeyChallenge: 'writes', enterPasskey: 'writes', passkeys: 'reads', removePasskey: 'writes', sessions: 'reads', endSession: 'writes', takeOut: 'reads', close: 'writes' },
   boards: { front: 'reads', pinned: 'reads', pages: 'reads', close: 'reads', top: 'reads', mine: 'reads', rivals: 'reads', names: 'reads', board: 'reads', near: 'reads', records: 'reads', tracks: 'reads', where: 'reads', art: 'reads', gaps: 'reads', versus: 'reads', found: 'reads', drivers: 'reads', people: 'reads', regulars: 'reads' },
-  circle: { reader: 'reads', lapsOf: 'reads', lapsAt: 'reads', outline: 'reads', badges: 'reads', telemetries: 'reads', bests: 'reads', ownBests: 'reads' },
+  circle: { reader: 'reads', known: 'reads', lapsOf: 'reads', lapsAt: 'reads', outline: 'reads', badges: 'reads', telemetries: 'reads', bests: 'reads', ownBests: 'reads' },
   challenges: { page: 'reads', few: 'reads', like: 'reads' },
   clubs: { page: 'reads', mine: 'reads', top: 'reads', people: 'reads', ids: 'reads', faces: 'reads', days: 'reads', planDay: 'writes', notes: 'reads', pinNote: 'writes', drop: 'writes', corner: 'reads', chooseCorner: 'writes', cover: 'reads', setCover: 'writes' },
   films: { keep: 'writes' },

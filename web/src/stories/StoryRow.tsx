@@ -1,7 +1,7 @@
 // "Hot laps" at the top of Home (WEB-213): my own picture first, then the drivers with a story, those with something new before the rest.
 import { useEffect, useState } from 'preact/hooks'
 import { STORIES, rings } from '../community/api/stories'
-import { reader } from '../community/reader'
+import { whoReads } from '../community/reader'
 import { useLive } from '../community/use'
 import { Avatar } from '../kit/Avatar'
 import type { User } from '../social/contracts'
@@ -14,7 +14,7 @@ export const openAdd = () => void import('./AddStory').then((m) => m.openAddStor
 
 export default function StoryRow() {
   const { data } = useLive(rings, [], STORIES), [me, set] = useState<User | null | undefined>(undefined)   // null: signed out, with nothing of one's own to show or add (SRV-82)
-  useEffect(() => { void reader().then((r) => set(r.me), () => {}) }, [])
+  useEffect(() => { void whoReads().then((r) => set(r.me), () => {}) }, [])
   const own = data?.find((r) => r.mine), rest = data?.filter((r) => r !== own)
   return (
     <ul class="st-row" aria-label="Hot laps" aria-busy={!data}>

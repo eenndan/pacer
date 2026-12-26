@@ -139,11 +139,11 @@ async function libraryLap(key: string): Promise<Slot | null> {
 }
 
 /** One lap by its name in the address, without its full telemetry yet. null: it is not here for this reader. */
-export async function slotOf(key: string): Promise<Slot | null> {
+export async function slotOf(key: string, ask: (id: string) => Promise<LapPost> = (id) => api.post(id)): Promise<Slot | null> {
   try {
     if (key.startsWith('open-')) return (await openSlots(Number(key.slice(5)))).slots[0] ?? null   // any of them: the lists end at the forty quickest
     if (key.startsWith('rec:')) return await onTrack(await libraryLap(key))
-    return { key, post: await api.post(key), tele: null, whole: true }
+    return { key, post: await ask(key), tele: null, whole: true }
   } catch { return null }
 }
 export const fromPost = (post: LapPost): Slot => ({ key: post.id, post, tele: null })

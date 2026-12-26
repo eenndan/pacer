@@ -1,6 +1,7 @@
 // The picture a lap's page opens with (WEB-215): its video from edge to edge, or its line under floodlights, with the time and the
 // lap's standing on it; its driver is in the page's own row (WEB-332). A tap plays and stops, two like. What moves at each frame is written straight into the page.
 
+import { inWords } from '../kit/inWords'
 import { isLevel } from '../compare/level'
 import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
@@ -91,7 +92,7 @@ export function LapStage(props: Props) {
       if (speed.current) speed.current.textContent = kmh(atFraction(trace.speed, f))
       if (clock.current) clock.current.textContent = lapTime(atFraction(trace.t, f))
       const b = bar.current
-      if (b) { b.value = String(Math.round(f * 1000)); b.parentElement!.style.setProperty('--at', `${f * 100}%`); b.setAttribute('aria-valuetext', `${lapTime(atFraction(trace.t, f))}, ${kmh(atFraction(trace.speed, f))} ${U.speed}`) }
+      if (b) { b.value = String(Math.round(f * 1000)); b.parentElement!.style.setProperty('--at', `${f * 100}%`); inWords(b, `${lapTime(atFraction(trace.t, f))}, ${kmh(atFraction(trace.speed, f))} ${U.speed}`) }
     }
     paint(cursor.at)
     return cursor.on(paint)

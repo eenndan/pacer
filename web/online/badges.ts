@@ -8,7 +8,7 @@ import { api } from '../src/social/api'
 import { askCorners } from '../src/social/askCorners'
 import type { LapPost } from '../src/social/contracts'
 import { driven } from '../src/social/maths'
-import { lapsOf, reader } from './reader'
+import { lapsOf, reader, whoReads } from './reader'
 import { ask } from './wire'
 
 const kept = collection<{ id: string; off: string[] }>('badge-off')
@@ -50,6 +50,6 @@ export async function badges(handle: string): Promise<Shelf> {
   return { all, shown: all.filter((b) => b.got && !hid.includes(b.kind)).slice(0, SHOWN), months: monthsDriven(posts), off: hid, mine }
 }
 export async function showBadge(kind: string, on: boolean): Promise<void> {
-  const { id } = await reader()
+  const { id } = await whoReads()
   await kept.change(id, (was) => ({ id, off: [...(was?.off ?? []).filter((k) => k !== kind), ...(on ? [] : [kind])] }))
 }

@@ -16,6 +16,11 @@ let n = 0
 for (let i = 0; i < all.length; i += 16) { const who = i % 640 ? null : await as(`hst_${(i / 640).toString(36)}_${run}`); globalThis.now = who ?? globalThis.now; await Promise.all(all.slice(i, i + 16).map(([p, ...a]) => ask(globalThis.now, p, ...a))); n += 16 }
 if (fails.length) console.log([...new Set(fails)].slice(0, 80).join('\n'))
 ok(`${n} questions of nonsense: none breaks`, !fails.length)
+// A thing that can be made no word of, asked every day: to look a name up by it breaks (SRV-85, `more/challenges/page`).
+const wordless = await Promise.all(paths.flatMap((p) => [[{ constructor: 1, toString: 2 }], [lap.id, { constructor: 1, toString: 2 }]].map(async (a) => [p, (await me.go(`/api/${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(a.entries())) })).status])))
+const broke = wordless.filter(([, s]) => s === 500).map(([p]) => p)
+if (broke.length) console.log(`     ${broke.join(' ')}`)
+ok('nor does what no word can be made of, in any question', !broke.length)
 
 // ---- requests, as somebody writes them who has no browser
 const raw = (path, { method = 'POST', body = '{}', ...headers } = {}) => new Promise((yes, no) => { const r = request({ host: at.hostname, port: at.port, path, method, headers: { Host: at.host, 'CF-Connecting-IP': '10.8.8.8', Origin: BASE, 'Content-Type': 'application/json', ...headers } }, (x) => { let s = ''; x.on('data', (b) => (s += b)); x.on('end', () => yes({ status: x.statusCode, text: s, headers: x.headers })) }); r.on('upgrade', (x, line) => { line.destroy(); yes({ status: x.statusCode, text: '', headers: x.headers }) }); r.on('error', no); if (Array.isArray(body)) { for (const b of body) r.write(b); r.end() } else r.end(body) })
@@ -65,4 +70,21 @@ ok('after five that are wrong the right one is wrong too', (await (await as()).r
 const of3 = await me.ask('more/account/sendCode', `new_${mail}`, 'email')
 const change = /^\d{6}/m.exec((await me.ask('more/account/outbox', `new_${mail}`))[0].text)[0]
 ok('a code to change an address signs nobody in, nor is it another person’s', (await (await as()).raw('more/account/enterCode', `new_${mail}`, change, 'sign-in', of3)).error?.code === 'invalid' && (await pair[0].raw('more/account/enterCode', `new_${mail}`, change, 'email', of3)).error?.code === 'invalid' && !(await me.raw('more/account/enterCode', `new_${mail}`, change, 'email', of3)).error)
+
+// ---- as much as somebody can have others told in a day (SRV-91): an hour's limit alone, reached every hour, is a flood by the evening. The day is filled here in this machine's own store.
+const store = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, base = (await (await fetch(store)).json()).result[0].uuid, today = Math.floor(Date.now() / 864e5)
+const put = async (sql) => { const a = await (await fetch(`${store}/${base}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(a.errors[0].message) }
+const host = await as(`hostile_h${run}`), theirs = await host.ask('social/share', { track: { name: `Flood ${run}` }, lapTimeS: (await sampleDrive()).lapTimeS, trace: (await sampleDrive()).trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
+await host.ask('social/setPrivacy', { messages: 'everyone' })
+const flood = await as(`hostile_f${run}`), me_ = (await flood.ask('social/me')).id, talk = await flood.ask('community/messages/startThread', [`hostile_h${run}`]), acts = { message: ['community/messages/send', talk.id, { text: 'x' }], comment: ['social/comment', theirs.id, 'x', 10], tie: ['social/follow', `hostile_h${run}`], thread: ['community/messages/startThread', [`hostile_${run}`]] }
+const held = []
+for (const [what, [path, ...a]] of Object.entries(acts)) {
+  await put(`INSERT INTO limits (key, n, ends_at) VALUES ('${what}-day|${me_}|${today}', 100000, ${(today + 1) * 864e5}) ON CONFLICT (key) DO UPDATE SET n = 100000`)
+  const r = await flood.once(path, ...a)
+  if (r.error?.code !== 'unavailable') held.push(`${what}: ${JSON.stringify(r).slice(0, 80)}`)
+}
+if (held.length) console.log(`     ${held.join('\n     ')}`)
+ok('messages, comments, conversations and follows have an end for the day too', !held.length)
+await put(`INSERT INTO limits (key, n, ends_at) VALUES ('live|${me_}|${Math.floor(Date.now() / 6e4)}', 100000, ${Date.now() + 864e5}), ('live|${me_}|${Math.floor(Date.now() / 6e4) + 1}', 100000, ${Date.now() + 864e5})`)
+ok('and the live line is not opened without end', (await raw('/api/live', { ...up, Cookie: flood.cookie() })).status === 503)
 done()

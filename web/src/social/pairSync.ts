@@ -26,6 +26,8 @@ const SEEK_AGAIN_MS = 600   // a seek takes a while to show; not another meanwhi
 const RATE_MIN = 0.0625, RATE_MAX = 4   // Chrome's floor; a ceiling that decodes
 const HEARD = 0.1           // how much of what a clock is off by one frame puts right; more in slow motion, where they are few and told of as well
 export const EVEN_MAX = 2   // times A's speed: past it, A is slowed if that was asked for
+const DRY_MS = 120         // a film without its next picture for longer stands, and the other with it: a seek inside what is there takes less
+const FIRST_S = 1.5, MORE_S = 4   // seconds that are to be there before both start, and before they go on
 const LOST_S = 0.04         // off by more (at real time), it has jumped or stood still: the frame is believed at once
 
 /** A video's clock: it was at `t` (s) as the page's was at `at` (ms). `frame`: when the one last on the screen begins; `n`: how many were told of. */
@@ -39,6 +41,15 @@ const heard = (c: Seen | null, s: Seen, rate: number): Seen => {
   const p = on(c, s.at, rate), off = s.t - p.t, by = Math.max(HEARD, HEARD / Math.max(rate, HEARD), 1 / c.n)
   return Math.abs(off) > LOST_S * Math.max(rate, 0.5) ? s : { ...s, t: p.t + by * off, n: c.n + 1 }
 }
+/** SRV-92: the film has `s` seconds more at hand, or all up to `to`, or as much as the browser means to fetch. Of two files read as one that is not known, nor needed: they are on the disk. */
+function stocked(v: Film, s: number, to: number): boolean {
+  if (v.seeking || v.readyState < 3) return false
+  const { buffered: b, networkState, currentTime: t, duration } = v as HTMLVideoElement, end = Math.min(t + s, to, duration - 0.1)
+  if (!b || networkState !== 2) return true
+  for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.1 && b.end(i) >= end) return true
+  return false
+}
+const nap = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
 /** What a video runs at now. */
 const rateOf = (v: Film): number => (v.paused ? 0 : v.playbackRate)
 
@@ -83,8 +94,9 @@ export class PairSync implements Clip {
   private pressed = false
   private sought = 0
   private starting = 0
-  /** One of them stands at the end of its file, whose next is not ready (video/seam.ts): the other stands with it. */
+  /** One of them stands at the end of its file, whose next is not ready (video/seam.ts), or for want of the line (`dry`): the other stands with it. */
   private waits = false
+  private looks = false
   constructor(private readonly va: Film, private readonly vb: Film, private readonly ta: readonly number[],
     private readonly tb: readonly number[], private readonly fps = FPS, private readonly moved: (f: number) => void = () => {},
     shown: (clip: 0 | 1, f: number) => void = () => {}, fpsB = FPS, keys: readonly [number?, number?] = []) {
@@ -105,6 +117,7 @@ export class PairSync implements Clip {
     // Paused from anywhere (the end, a media key): the other with it, then both on one place.
     va.addEventListener('pause', () => { if (va.paused) { this.left(); this.rest() } }, { signal: this.off.signal })
     for (const [v, other] of [[va, vb], [vb, va]] as const) {
+      v.addEventListener('waiting', () => void this.dry(v), { signal: this.off.signal })
       v.addEventListener('hold', () => { this.waits = true; other.playbackRate = 0 }, { signal: this.off.signal })
       v.addEventListener('go', () => {
         this.waits = false
@@ -113,6 +126,32 @@ export class PairSync implements Clip {
         vb.playbackRate = this.follow(this.place).rate
       }, { signal: this.off.signal })
     }
+  }
+
+  /** The seconds `s` from where each of them is, but no further than the stretch goes. */
+  private both(s: number): boolean {
+    const to = this.part?.[1] ?? 1
+    return stocked(this.va, s, atFraction(this.ta, to)) && stocked(this.vb, s, this.how === 'place' ? atFraction(this.tb, to) : Infinity)
+  }
+  /** SRV-92: the line is slower than the two films. One ran on alone, the other was sent after it again and again, each time to where nothing was yet. Both stand on one
+   *  place until each has some seconds, then go on. */
+  private async dry(v: Film): Promise<void> {
+    const { va, vb } = this, stands = () => !va.paused && !this.starting && !this.off.signal.aborted
+    if (this.looks) return
+    this.looks = true
+    await nap(DRY_MS)
+    this.looks = false
+    if (!stands() || this.waits || (v.readyState >= 3 && !v.seeking)) return
+    this.waits = true
+    va.playbackRate = vb.playbackRate = 0
+    this.a = this.b = null
+    const f = this.other(fractionAt(this.ta, va.currentTime))
+    if (Math.abs(atFraction(this.tb, f) - vb.currentTime) > LOST_S) this.cb.seek(f)
+    while (this.waits && stands() && !this.both(MORE_S)) await nap(50)
+    if (!this.waits) return
+    this.waits = false
+    va.playbackRate = this.base(this.place)
+    vb.playbackRate = this.follow(this.place).rate
   }
 
   get playing(): boolean {
@@ -211,6 +250,7 @@ export class PairSync implements Clip {
   }
   close(): void {
     this.starting = 0
+    this.waits = false
     this.off.abort()
     this.ca.close()
     this.cb.close()
@@ -230,8 +270,10 @@ export class PairSync implements Clip {
     if (again) this.moved(from)
     this.go(again ? from : this.place)
     await Promise.all([this.ready(this.va, this.ca), this.ready(this.vb, this.cb)])
+    for (const end = mine + WAIT_MS; this.starting === mine && !this.both(FIRST_S) && performance.now() < end;) await nap(8)
     await besideReady(this.beside, () => this.starting === mine)
     if (this.starting !== mine) return
+    this.waits = false
     this.va.playbackRate = this.base(this.place)
     this.vb.playbackRate = this.follow(this.place).rate
     const all = Promise.all([this.va, this.vb].map((v) => v.play().catch((e: DOMException) => { if (e.name === 'NotAllowedError' && v === this.va) { this.starting = 0; this.refused() } })))

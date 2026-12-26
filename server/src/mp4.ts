@@ -32,12 +32,17 @@ function lasts(b: Uint8Array, x: Box | undefined): number {
 }
 
 /** What a player needs, by the box it is in. Anything else may say where, when or on what it was filmed (udta, meta, uuid ...), and is blanked whole. */
+const PICTURE = ['avcC', 'colr', 'pasp', 'btrt', 'clap', 'fiel']
 const NEEDS: Record<string, readonly string[]> = {
   moov: ['mvhd', 'trak'], trak: ['tkhd', 'edts', 'mdia'], edts: ['elst'], mdia: ['mdhd', 'hdlr', 'minf'], minf: ['vmhd', 'smhd', 'dinf', 'stbl'],
-  stbl: ['stsd', 'stts', 'ctts', 'cslg', 'stss', 'stsc', 'stsz', 'stco', 'co64', 'sdtp', 'sgpd', 'sbgp'], avc1: ['avcC', 'colr', 'pasp', 'btrt', 'clap', 'fiel'],
+  stbl: ['stsd', 'stts', 'ctts', 'cslg', 'stss', 'stsc', 'stsz', 'stco', 'co64', 'sdtp', 'sgpd', 'sbgp'], avc1: PICTURE, avc3: PICTURE,
+  // What a sound is in: how it is packed, and which place each of its lines has.
+  mp4a: ['esds', 'btrt', 'chan', 'chnl', 'srat', 'wave'], Opus: ['dOps', 'btrt', 'chnl', 'srat'],
 }
-function needless(b: Uint8Array, box: Box, base: number, out: Blank[]): void {
-  const start = box.kind === 'avc1' ? box.from + 78 : box.from, all = boxes(b, start, box.to), end = all.at(-1)?.to ?? start
+/** Where the boxes of an entry of `stsd` begin, behind its fields. A sound's are longer in QuickTime's later versions. */
+const fieldsOf = (b: Uint8Array, x: Box): number => (x.kind.startsWith('avc') ? 78 : 28 + ([0, 16, 36][viewOf(b).getUint16(x.from + 8)] ?? 0))
+function needless(b: Uint8Array, box: Box, base: number, out: Blank[], fields = 0): void {
+  const start = box.from + fields, all = boxes(b, start, box.to), end = all.at(-1)?.to ?? start
   if (end < box.to) out.push({ from: base + end, to: base + box.to })
   for (const x of all) {
     if (!NEEDS[box.kind]!.includes(x.kind)) out.push({ from: base + x.from, to: base + x.to, free: true })
@@ -93,7 +98,12 @@ export async function readMp4(read: Read, size: number): Promise<Mp4 | null> {
   used.sort((x, y) => x[0] - y[0])
   for (const [from, to] of films) { let end = from; for (const [a, z] of used) { if (a < from || a >= to) continue; if (a > end) blank.push({ from: end, to: a }); end = Math.max(end, z) } if (end < to) blank.push({ from: end, to }) }
   needless(b, all, base, blank)
-  for (const x of boxes(b, said.from + 8, said.to)) if (x.kind === 'avc1' && x.to - x.from >= 78) { blank.push({ from: base + x.from + 42, to: base + x.from + 74 }); needless(b, x, base, blank) }
+  // Each way a picture or a sound is packed has a list of its own beside it, and a picture the name of what packed it.
+  for (const t of tracks) { const all = down(b, t, 'mdia', 'minf', 'stbl', 'stsd'); for (const x of all ? boxes(b, all.from + 8, all.to) : []) {
+    if (!NEEDS[x.kind] || x.to - x.from < 28 || x.to - x.from < fieldsOf(b, x)) continue
+    if (x.kind.startsWith('avc')) blank.push({ from: base + x.from + 42, to: base + x.from + 74 })
+    needless(b, x, base, blank, fieldsOf(b, x))
+  } }
   blank.sort((x, y) => x.from - y.from)
   // A picture that was filmed on its side is turned by the matrix: a, b, .. c, d.
   const m = head.from + (b[head.from] === 1 ? 52 : 40), turned = head.to >= m + 16 && v.getInt32(m) === 0 && v.getInt32(m + 4) !== 0, w = v.getUint16(entry.from + 24), h = v.getUint16(entry.from + 26)

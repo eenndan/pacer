@@ -145,7 +145,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       // for a recording with nothing timed (WEB-41: video only).
       // WEB-36: with a late message coming, kept once that has filled in Session.g.
       if (!demo && !m.session.videoOnly && !m.more) keep(m.session, bootOpts)
-    } else {
+    } else if (m.type === 'error') {
       store.set({ error: m.line, scan: null })
       showView()
     }

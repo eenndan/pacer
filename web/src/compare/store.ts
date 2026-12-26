@@ -7,7 +7,7 @@ import { useEffect, useReducer, useRef } from 'preact/hooks'
 import { reducedMotion } from '../kit/theme'
 import type { LapPost, LapTelemetry, Track } from '../social/contracts'
 import { atFraction } from '../social/maths'
-import { askCompare, lentTo, wandered } from './ask'
+import { askCompare, forget, lentTo, wandered } from './ask'
 import type { Laid } from './lay'
 import { WHOLE, held } from './axis'
 import type { Usually } from './mostly'
@@ -213,9 +213,11 @@ export class Studio {
     const { signal } = (this.films = new AbortController())
     if (!q.laps.some((_, i) => wandered(q, now, i)) || !this.s.slots.some((x) => x.post.media)) return
     const { filmed } = await import('./filmed')
+    // SRV-90: beside the films, what the camera felt of the road: of the open recording, which has both.
+    const road = q.one && this.s.slots.every((x) => x.key.startsWith('open-')) ? import('./road').then((m) => m.byRoad(this.s.slots, q, signal)).catch((e) => { console.warn('[road]', e); return false }) : false
     let answer: CompareAnswer | null = null
     try {
-      if (await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal, () => { if (turn === this.turn) this.set({ matching: true }) })) answer = await askCompare(q)
+      if (await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal, () => { if (turn === this.turn) this.set({ matching: true }) }) || await road) { if (await road) forget(); answer = await askCompare(q) }
     } finally { if (!answer && turn === this.turn) this.set({ matching: false }) }
     if (!answer || turn !== this.turn) return
     this.late = answer
@@ -228,9 +230,9 @@ export class Studio {
     // Nor under a finger that drags along the lap (SRV-59): once it lets go.
     if (document.querySelector(':active')) return void addEventListener('pointerup', () => setTimeout(() => { if (!this.s.playing) this.laid() }), { once: true })
     this.late = null
-    const { ranked, focus, answer: was } = this.s, gap = (a: CompareAnswer, k: number): number => a.parts[k]!.ms[focus]! - a.parts[k]!.ms[0]!
+    const { ranked, focus, answer: was } = this.s, { signal } = this.films!, gap = (a: CompareAnswer, k: number): number => a.parts[k]!.ms[focus]! - a.parts[k]!.ms[0]!
     // Somebody may be reading the figures: that they are others now is said, not only done (SRV-57).
-    if (was?.parts.length === answer.parts.length && answer.parts.some((p, k) => p.corner !== undefined && Math.abs(gap(answer, k) - gap(was, k)) >= TOLD_MS)) void import('../kit/toast').then(({ toast }) => toast('Placed by the two films now: some corner times have changed')).catch(() => {})
+    if (was?.parts.length === answer.parts.length && answer.parts.some((p, k) => p.corner !== undefined && Math.abs(gap(answer, k) - gap(was, k)) >= TOLD_MS)) void import('../kit/toast').then(({ toast }) => toast('Placed by the two films now: some corner times have changed', { news: () => !signal.aborted })).catch(() => {})
     this.set({ answer, matching: false, ...(ranked ? { ranked: { ...ranked, of: answer } } : {}) })
   }
   /** The part the address names, until there are parts: `c4`, or its place in the list. */

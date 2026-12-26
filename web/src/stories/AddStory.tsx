@@ -1,7 +1,7 @@
 // A new story (WEB-213): one lap, or two against each other as a comparison or as a question, and a line of words.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { addStory } from '../community/api/stories'
-import { lapsOf, reader } from '../community/reader'
+import { lapsOf, withLaps } from '../community/reader'
 import type { Attach, StoryDraft } from '../community/types'
 import { Empty, Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -35,7 +35,7 @@ function Body({ close }: { close: () => void }) {
   const [all, load] = useState<LapPost[] | null>(null), [picked, pick] = useState<LapPost[]>([]), [look, setLook] = useState<Look>('compare'), [words, say] = useState(''), [busy, hold] = useState(false), key = useRef(requestKey()).current
   useEffect(() => {
     void (async () => {
-      const r = await reader(), mine = r.posts.filter((p) => p.mine), rest = r.posts.filter((p) => !p.mine && !r.muted(p.author.id)), got = await lapsOf([...mine.slice(0, 60), ...rest.slice(0, 60)].map((p) => p.id), r)
+      const r = await withLaps(), mine = r.posts.filter((p) => p.mine), rest = r.posts.filter((p) => !p.mine && !r.muted(p.author.id)), got = await lapsOf([...mine.slice(0, 60), ...rest.slice(0, 60)].map((p) => p.id), r)
       load([...got.values()].sort((a, b) => +!!b.mine - +!!a.mine))
     })().catch((e) => { toast(failed(e), { bad: true }); load([]) })
   }, [])

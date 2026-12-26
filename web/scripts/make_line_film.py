@@ -1,8 +1,8 @@
 """A made-up recording whose picture has the track's sides in it (SRV-48): studio/dev/synth_gopro.py's telemetry, and posts, boards and marks along the whole lap,
 seen by a camera on a head that turns and nods. So its laps can be timed from the film, and the truth is known: scripts/film-laps.mjs. With --dull there is
-nothing beside the track to go by.
+nothing beside the track to go by; with --bumps the camera's sensor feels the road, the same on every lap but for a share of its own (SRV-90).
 
-    <pixi python> web/scripts/make_line_film.py OUT_DIR [--laps N] [--chapters N] [--drift M] [--habit C] [--dull] [--log]
+    <pixi python> web/scripts/make_line_film.py OUT_DIR [--laps N] [--chapters N] [--drift M] [--habit C] [--dull] [--log] [--bumps]
 
 OUT_DIR must be new or empty. Beside the files it writes truth.json: metres driven at each second of the film.
 """
@@ -83,6 +83,26 @@ def picture_of(dull):
     return picture
 
 
+def bumps(imu, seed=90):
+    """`imu` (sg._imu) with a road under the kart: its jolts, and how it tips the kart about the axis across it."""
+    r = np.random.default_rng(seed)
+
+    def felt(truth, media, start):
+        f, w, up, q = imu(truth, media, start)
+        s, v, _ = sg._kinematics(truth, media / (1.0 + truth.media_ppm * 1e-6))
+        length = truth.circuit.length
+        lap = np.floor(s / length).astype(int)
+        for out, axis, high, waves in ((f, 2, 1.5, road[0]), (w, 1, 0.15, road[1])):
+            all_ = sum(np.sin(2 * np.pi * n * s / length + p) for n, p in waves[0])
+            own = sum(np.sin(2 * np.pi * n * s / length + p * (1 + 7 * lap)) for n, p in waves[1])
+            out += np.outer(high * (0.8 * all_ + 0.6 * own) / math.sqrt(len(waves[0]) / 2) * v / 15, sg.MOUNT[:, axis])
+        return f, w, up, q
+
+    # Waves of 1.3 to 6 m, whole ones to a lap of about a kilometre.
+    road = [[[(int(n), p) for n, p in zip(r.integers(160, 750, 60), r.uniform(0, 7, 60), strict=True)] for _ in range(2)] for _ in range(2)]
+    return felt
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
@@ -92,8 +112,11 @@ def main():
     ap.add_argument("--habit", type=int, default=0, help="a corner that is lost on every lap but the second and each third after it")
     ap.add_argument("--log", action="store_true", help="log.vbo beside it, of another logger that was switched on LOG_FROM seconds into the film")
     ap.add_argument("--dull", action="store_true")
+    ap.add_argument("--bumps", action="store_true")
     a = ap.parse_args()
     ffmpeg = shutil.which("ffmpeg", path=os.path.join(sys.prefix, "bin")) or shutil.which("ffmpeg")
+    if a.bumps:
+        sg._imu = bumps(sg._imu)
     rec = sg.generate(a.out, laps=a.laps, chapters=a.chapters, ffmpeg=ffmpeg, video=picture_of(a.dull), gps_drift=(a.drift, 30.0) if a.drift else None,
                       line_wander_m=0.7 if a.drift else 0.0,
                       habit=sg.Habit(a.habit, grip=0.8, brake=0.85, clean_laps=tuple(range(2, a.laps + 1, 3))) if a.habit else None)

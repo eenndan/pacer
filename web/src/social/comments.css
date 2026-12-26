@@ -35,6 +35,8 @@
 /* The composer stays at the bottom of what it is in. */
 .cm-form { position: sticky; z-index: 2; bottom: var(--cm-foot, var(--bar-b, 0px)); flex: none; display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) 0; background: var(--cm-bg, var(--bg)); border-top: 1px solid var(--hair); box-shadow: 0 24px 0 var(--cm-bg, var(--bg)); }
 .cm[data-kb] > .cm-form { bottom: var(--kb); } .cm-side[data-kb] { top: var(--vt); bottom: var(--kb); }
+/* What Tab comes to goes on past it, not under it (SRV-93). */
+.cm-list :is(a, button) { scroll-margin-bottom: 220px; }
 .cm-line { display: flex; align-items: center; gap: var(--s2); min-height: 44px; }
 .cm-line .soc-naming input { min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: 22px; background: var(--sf2); color: var(--fg); font: inherit; font-size: 16px; } .cm-line .soc-naming input::placeholder { color: var(--fg-2); }
 .cm-send { flex: none; min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: 22px; background: var(--g-heat); color: var(--on-flame); font-size: 15px; font-weight: 700; animation: cm-pop var(--d-3) var(--spring); } .cm-send:hover { filter: brightness(1.08); background: var(--g-heat); }

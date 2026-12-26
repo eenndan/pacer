@@ -211,7 +211,7 @@ export const WORDS = [
   ['kit/controls.tsx', '  const { action: a } = props\n', "  const { action: a } = props\n  useBack(a?.label === 'Try again' && a.onClick ? () => a.onClick!(new MouseEvent('click')) : undefined)\n"],
   ['kit/controls.tsx', "import { Icon", "import { useBack } from '../../online/offline'\nimport { Icon"],
   ['stories/StoryRow.tsx', '{ data } = useLive(rings, [], STORIES)', '{ data, error, retry } = useLive(rings, [], STORIES)'],
-  ['stories/StoryRow.tsx', '  useEffect(() => { void reader()', '  useBack(error ? retry : undefined)\n  useEffect(() => { void reader()'],
+  ['stories/StoryRow.tsx', '  useEffect(() => { void whoReads()', '  useBack(error ? retry : undefined)\n  useEffect(() => { void whoReads()'],
   ['stories/StoryRow.tsx', 'aria-busy={!data}', 'aria-busy={!data && !error}'],
   ['stories/StoryRow.tsx', '<i class="k-skel" />', "<i class={error ? 'k-skel off-still' : 'k-skel'} />"],
   ['stories/StoryRow.tsx', "import './stories.css'", "import { useBack } from '../../online/offline'\nimport './stories.css'"],

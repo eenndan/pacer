@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs'
 export const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787'
 /** An address of its own for every run, as Cloudflare would name it: limits by address then do not add up over runs. */
 const from = `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}`
-export async function as(handle) {
-  let cookie = ''
+/** `had`: a cookie from before, as a browser has it that was not told of anything. */
+export async function as(handle, had = '') {
+  let cookie = had
   const go = async (path, init) => {
     const r = await fetch(BASE + path, { ...init, headers: { Origin: BASE, 'CF-Connecting-IP': from, ...(cookie ? { Cookie: cookie } : {}), ...init?.headers } })
     const c = r.headers.get('set-cookie')

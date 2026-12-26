@@ -7,7 +7,7 @@ import { fits } from '../follows'
 import { BATCH, PERSON_MOST, RECORDS_MOST, RECORD_MOST, isKept, type KeptRecord } from '../keeps'
 import { limit } from '../limit'
 import { tell } from '../live'
-import { ranks, seesLap, unblocked, unmuted } from '../see'
+import { away, ranks, seesLap, unblocked, unmuted } from '../see'
 import { and, list, sql, Sql } from '../sql'
 import { trackRows } from '../tracks'
 import type { Table } from './table'
@@ -29,17 +29,39 @@ async function found(c: Ctx, ids: Iterable<string>, tracks: Iterable<string> = [
   return { people: [...people.values()], tracks: await tracksOf(c, [...all.map((p) => p.track.id), ...tracks]), posts: all.map(({ author, track, caption, visibility, likedByMe, ...p }) => ({ ...p, ...(caption ? { caption } : {}), ...(visibility === 'public' ? {} : { visibility }), ...(likedByMe ? { likedByMe } : {}), author: author.id, track: track.id })) }
 }
 
+/** Who the reader is, in parts (SRV-85): the first is asked for by every page and is small; of the others a page names those it looks into, each with the mark of what it
+ *  has, '' for nothing, and is sent it only where that is another now. Together they are what `reader` says, which pages from before still ask. */
+const PARTS = {
+  /** Whom they follow and who follows them, by id. */
+  ties: async (c: Ctx) => { const [follows, followers] = await Promise.all([tied(c, 'follow'), tied(c, 'follow', true)]); return { follows, followers } },
+  /** Those, and the muted, as people. */
+  people: async (c: Ctx) => [...(await peopleOf(c, (await Promise.all([tied(c, 'follow'), tied(c, 'follow', true), tied(c, 'mute')])).flat())).values()],
+  /** Their own laps and those kept from files. How many liked one is not in it: nothing is shown out of this, and it would be another with every like. */
+  own: async (c: Ctx) => { const { posts, ...f } = await found(c, await ownLaps(c), c.me?.user.homeTrackId ? [c.me.user.homeTrackId] : []); return { ...f, posts: posts.map(({ likeCount: _, commentCount: _c, ...p }) => { const { author, mine, ...rest } = p; return mine ? rest : p }) } },
+  /** The last ones of others. */
+  fresh: async (c: Ctx) => { const { posts, ...f } = await found(c, await freshLaps(c)); return { ...f, posts: posts.map(({ likeCount: _, commentCount: _c, ...p }) => p) } },
+} satisfies Record<string, (c: Ctx) => Promise<unknown>>
+/** So much of a digest tells one answer from another of the same person's. */
+const markOf = async (v: unknown): Promise<string> => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(v)))).subarray(0, 9)].map((b) => b.toString(16).padStart(2, '0')).join('')
+const tied = async (c: Ctx, kind: 'follow' | 'mute', back = false): Promise<string[]> => {
+  const [of, to] = back ? [new Sql('t.to_id', []), new Sql('t.by_id', [])] : [new Sql('t.by_id', []), new Sql('t.to_id', [])]
+  return c.me ? (await c.all<{ id: string }>(sql`SELECT ${to} AS id FROM ties t WHERE t.kind = ${kind} AND ${of} = ${c.who} AND ${to} NOT IN ${away(c)} ORDER BY t.at DESC, ${to} LIMIT ${PEOPLE}`)).map((x) => x.id) : []
+}
+const ownLaps = async (c: Ctx): Promise<string[]> => (c.me ? (await c.all<{ id: string }>(sql`SELECT id FROM (SELECT id, created_at FROM laps WHERE author_id = ${c.who} UNION SELECT id, created_at FROM laps WHERE kept_by = ${c.who}) ORDER BY created_at DESC LIMIT ${OWN}`)).map((x) => x.id) : [])
+const freshLaps = async (c: Ctx): Promise<string[]> => (await c.all<{ id: string }>(sql`SELECT l.id FROM laps l WHERE ${and(seesLap(c), sql`l.author_id <> ${c.who}`, unmuted(c, new Sql('l.author_id', [])))} ORDER BY l.created_at DESC LIMIT ${NEW}`)).map((x) => x.id)
+async function known(c: Ctx, had: unknown = {}) {
+  if (!had || typeof had !== 'object' || Array.isArray(had) || Object.entries(had).some(([k, v]) => !Object.hasOwn(PARTS, k) || typeof v !== 'string' || v.length > 40)) throw no('That could not be read.')
+  const [muted, blocked, p, parts] = await Promise.all([tied(c, 'mute'), c.me ? c.all<{ id: string }>(sql`SELECT to_id AS id FROM ties WHERE kind = 'block' AND by_id = ${c.who} ORDER BY at DESC LIMIT ${PEOPLE}`) : [], privacyOf(c),
+    Promise.all((Object.entries(had) as [keyof typeof PARTS, string][]).map(async ([k, was]) => { const is = await PARTS[k](c), v = await markOf(is); return [k, v === was ? { v } : { v, is }] as const }))])
+  return { me: c.me?.user ?? null, privacy: p, muted, blocked: blocked.map((x) => x.id), ...Object.fromEntries(parts) as { [K in keyof typeof PARTS]?: { v: string; is?: Awaited<ReturnType<(typeof PARTS)[K]>> } } }
+}
+const privacyOf = async (c: Ctx): Promise<Privacy | null> => { const p = c.me && await c.one<{ v: string; c: string; x: string; m: string }>(sql`SELECT visibility_first AS v, comments_for AS c, compare_for AS x, messages_for AS m FROM users WHERE id = ${c.who}`); return p ? { visibility: p.v, comments: p.c, compare: p.x, messages: p.m } as Privacy : null }
+
+/** All of it at once, as pages opened before SRV-85 ask for it. */
 async function reader(c: Ctx) {
-  const by = (kind: string, from: 'by_id' | 'to_id', to: 'by_id' | 'to_id') => c.all<{ id: string }>(sql`SELECT ${new Sql(to, [])} AS id FROM ties WHERE kind = ${kind} AND ${new Sql(from, [])} = ${c.who} ORDER BY at DESC LIMIT ${PEOPLE}`).then((l) => l.map((x) => x.id))
-  const none: string[] = [], fresh = c.all<{ id: string }>(sql`SELECT l.id FROM laps l WHERE ${and(seesLap(c), sql`l.author_id <> ${c.who}`, unmuted(c, new Sql('l.author_id', [])))} ORDER BY l.created_at DESC LIMIT ${NEW}`)
-  if (!c.me) return { me: null, privacy: null, follows: none, followers: none, muted: none, blocked: none, ...(await found(c, (await fresh).map((x) => x.id))) }
-  const [follows, followers, muted, blocked, own, others, p] = await Promise.all([by('follow', 'by_id', 'to_id'), by('follow', 'to_id', 'by_id'), by('mute', 'by_id', 'to_id'), by('block', 'by_id', 'to_id'),
-    c.all<{ id: string }>(sql`SELECT id FROM (SELECT id, created_at FROM laps WHERE author_id = ${c.who} UNION SELECT id, created_at FROM laps WHERE kept_by = ${c.who}) ORDER BY created_at DESC LIMIT ${OWN}`), fresh,
-    c.one<{ v: string; c: string; x: string; m: string }>(sql`SELECT visibility_first AS v, comments_for AS c, compare_for AS x, messages_for AS m FROM users WHERE id = ${c.who}`)])
-  const known = await peopleOf(c, [...follows, ...followers, ...muted]), there = (ids: string[]) => ids.filter((id) => known.has(id))
-  const laps = await found(c, [...own, ...others].map((x) => x.id), c.me.user.homeTrackId ? [c.me.user.homeTrackId] : [])
-  return { ...laps, me: c.me.user, privacy: { visibility: p!.v, comments: p!.c, compare: p!.x, messages: p!.m } as Privacy, follows: there(follows), followers: there(followers), muted: there(muted), blocked,
-    people: [...new Map([c.me.user, ...known.values(), ...laps.people].map((u) => [u.id, u])).values()] }
+  const [{ me, privacy, muted, blocked }, ties, own, others] = await Promise.all([known(c), PARTS.ties(c), ownLaps(c), freshLaps(c)])
+  const [people, laps] = await Promise.all([PARTS.people(c), found(c, [...own, ...others], me?.homeTrackId ? [me.homeTrackId] : [])])
+  return { ...laps, me, privacy, ...ties, muted, blocked, people: me ? [...new Map([me, ...people, ...laps.people].map((u) => [u.id, u])).values()] : laps.people }
 }
 
 /** `Scope` of web/src/community/reader.ts: what a page is about to look for among the laps. */
@@ -158,7 +180,7 @@ const size = (s: string): number => new TextEncoder().encode(s).length
 
 export const more = {
   circle: {
-    reader, lapsAt, outline: async (c, id: unknown) => (await trackRows(c, sql`t.id = ${idsIn([id], 1)[0]!}`)).map(trackOf)[0]?.outline ?? [],
+    reader, known, lapsAt, outline: async (c, id: unknown) => (await trackRows(c, sql`t.id = ${idsIn([id], 1)[0]!}`)).map(trackOf)[0]?.outline ?? [],
     badges, telemetries, bests,
     /** Which of the reader's laps is their best of those that rank, of each class at each track. */
     ownBests: async (c) => c.all(sql`SELECT track_id AS track, vehicle_class AS vehicleClass, id FROM (SELECT l.track_id, l.vehicle_class, l.id, ROW_NUMBER() OVER (PARTITION BY l.track_id, l.vehicle_class ORDER BY l.lap_time_s, l.created_at, l.id) AS n FROM laps l WHERE l.author_id = ${c.who} AND ${ranks()}) WHERE n = 1`),

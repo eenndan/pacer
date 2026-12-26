@@ -19,7 +19,7 @@ import { WIDE, useMatch } from '../watch/use'
 import { api } from './api'
 import type { FeedPage, FeedScope, LapPost } from './contracts'
 import { onGone, standing } from './gone'
-import { keepWatching, patchFeed, refreshFeed, watching, whereOf, without, type Watching } from './kept'
+import { keepWatching, patchFeed, postOf, refreshFeed, watching, whereOf, without, type Watching } from './kept'
 import { to } from './routes'
 import { Later, lineOf } from './ui'
 
@@ -69,7 +69,7 @@ export default function Watch(props: { id: string | null }) {
     busy.current = k
     say(null)
     try {
-      const first = !k.items.length && props.id && scope === 'everyone' ? await standing(() => api.post(props.id!)).catch(() => { toast("That lap isn't here any more"); return null }) : null
+      const first = !k.items.length && props.id && scope === 'everyone' ? await standing(() => postOf(props.id!)).catch(() => { toast("That lap isn't here any more"); return null }) : null
       if (first && live.current) { await ready([first], again).catch(() => {}); k.items = [first]; again() }
       const p = await standing(() => k.load(k.next)), seen = new Set(k.items.map((q) => q.id))
       if (!live.current) return

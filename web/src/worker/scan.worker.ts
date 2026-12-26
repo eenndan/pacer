@@ -7,6 +7,7 @@
 // Out: ScanWorkerMessage, below.
 
 import type { ChapterFile, RawTelemetry, Recording, Session } from '../contracts'
+import type { OnRoad } from '../compare/motion'
 import type { Aside } from './refusals'
 import { AnalysisError, analyzeDetailed, type Analysis, type AnalyzeOptions, type LatePatch } from '../analysis/index'
 import type { SectorLine } from '../analysis/sectors'
@@ -27,6 +28,8 @@ export interface ScanRequest {
    *  sector places, chosen here). The worker re-derives the session's laps from `raw` (the stored
    *  Session's GPS) once, then answers every later request for the same key from memory. */
   sectors?: SectorsRequest
+  /** SRV-90: what the camera felt of the road, read from `files` for these laps (compare/road.ts): motion.ts onRoad's own arguments. */
+  road?: { laps: { m: ArrayLike<number>; at: ArrayLike<number> }[]; ref: number; on: (ArrayLike<number> | null)[] }
 }
 
 export interface SectorsRequest {
@@ -80,6 +83,7 @@ export type ScanWorkerMessage =
       otherRecordings: string[]
     }
   | { type: 'error'; line: string }
+  | { type: 'road'; laps: (OnRoad | null)[] }
 
 /** WEB-54: the answer to a SectorsRequest (a sectors-only worker posts nothing else); `tables`
  *  null when there is nothing to time. */
@@ -288,6 +292,12 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
     ms: performance.now() - t0 })
 }
 
+/** SRV-90. No sensor in it, or one that says nothing: no lap is on the road. */
+async function road(files: ChapterFile[], { laps, ref, on }: NonNullable<ScanRequest['road']>): Promise<void> {
+  const [{ onRoad, stripped }, { imu }] = await Promise.all([import('../compare/motion'), readRecording(groupRecordings(files)[0]!, undefined, { imu: true })]), felt = imu && stripped(imu)
+  post({ type: 'road', laps: felt ? onRoad(felt, laps, ref, on) : laps.map(() => null) })
+}
+
 /** One request for lines at a time: the first reads the whole recording, and one that came meanwhile found nothing held (WEB-162). */
 let before: Promise<void> = Promise.resolve()
 
@@ -308,6 +318,7 @@ scope.onmessage = async (e: MessageEvent<ScanRequest>) => {
     }
     return
   }
+  if (e.data.road) return road(e.data.files, e.data.road).catch((err) => { console.warn('[road]', err); post({ type: 'road', laps: e.data.road!.laps.map(() => null) }) })
   if (e.data.demo) {
     try {
       await scanDemo(e.data.demo, e.data.coreUrl)

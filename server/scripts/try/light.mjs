@@ -1,7 +1,9 @@
 // As much of a long answer as a page shows (SRV-81) against the whole it is of: head to head by pages, what is found, the drivers alone, rivals as a table, who drives there most. For somebody
 // signed out, for whom a lap is not (private, for followers, of whom one blocked), and for whom it is.
-import { as, done, ok, sampleLap } from '../client.mjs'
+import { as, BASE, done, ok, sampleLap } from '../client.mjs'
 const run = Date.now().toString(36).slice(-6), name = (x) => `light_${x}${run}`, [a, b, fan, shut] = await Promise.all(['a', 'b', 'fan', 'shut'].map(async (x) => { const p = await as(name(x)); return Object.assign(p, { id: (await p.ask('social/me')).id }) })), nobody = await as()
+/** Straight into this machine's own store: a film is minutes of work to make. */
+const explorer = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(explorer)).json()).result[0].uuid, database = async (sql) => { const r = await (await fetch(`${explorer}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!r.success) throw new Error(r.errors[0].message) }
 const flat = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1))) : x))
 /** The part and the whole, asked together. Other parts write meanwhile: what is really another stays so. */
 async function same(what, two) {
@@ -43,6 +45,34 @@ const table = (l) => l.map((v) => ({ a: { user: v.a.user }, b: { user: v.b.user 
 await same('the rivals', async () => [await a.ask('more/boards/gaps'), table(await a.ask('social/rivals'))])
 await same('and the first of them for Home', async () => [await a.ask('more/boards/pinned'), table(await a.ask('social/rivals')).map((v) => ({ ...v, tracks: v.tracks.slice(0, 1) }))])
 ok('nobody else is told them', flat([await nobody.ask('more/boards/gaps'), await b.ask('more/boards/gaps')]) === '[[],[]]')
+
+// ---- a driver's page (SRV-85): what it begins with, and the laps at a track or with a film, against all of their laps
+const film = [laps.a00, laps.a01, laps.a10, laps.a25]
+await database(`UPDATE laps SET media_state = 'ready' WHERE id IN (${film.map((l) => `'${l.id}'`).join()})`)
+const fine = (l) => [...l].sort((x, y) => (x.toRecordS ?? 1e3) / x.lapTimeS - (y.toRecordS ?? 1e3) / y.lapTimeS || y.createdAt - x.createdAt)[0], where = (l) => [...new Map(l.map((x) => [x.track.id, { id: x.track.id, name: x.track.name }])).values()], ready = (l) => l.filter((x) => x.media?.state === 'ready')
+const laps1 = async (p, who, only, size = 100) => { const out = []; let at = null; do { const one = await p.ask('social/userLaps', who, at, size, only); out.push(...one.items); at = one.next } while (at); return out }
+async function front(who, p, whose = name('a')) {
+  await same(`${who}: what a driver's page begins with`, async () => { const [is, all] = await Promise.all([p.ask('social/userFront', whose), laps1(p, whose)]), films = ready(all); return [is, { best: fine(all) ?? null, cover: fine(films) ?? fine(all) ?? null, tracks: where(all), filmed: where(films) }] })
+  for (const [what, only, has] of [['at one track', { trackId: at[0] }, (l) => l.track.id === at[0]], ['with a film', { video: true }, (l) => l.media?.state === 'ready'], ['with a film there', { trackId: at[0], video: true }, (l) => l.track.id === at[0] && l.media?.state === 'ready']])
+    await same(`${who}: their laps ${what}, page by page`, async () => { const [is, all] = await Promise.all([laps1(p, whose, only, 2), laps1(p, whose)]); return [is, all.filter(has)] })
+}
+for (const [who, p] of [['signed out', nobody], ['a follower', fan], ['the other', b], ['their own', a]]) {
+  await front(who, p)
+  const text = JSON.stringify([await p.ask('social/userFront', name('a')), await laps1(p, name('a'), { trackId: at[0] }), await laps1(p, name('a'), { video: true })])
+  ok(`${who}: a private lap and one for followers are there for whom they are`, text.includes(laps.a00.id) === (p === a) && text.includes(laps.a01.id) === (p === a || p === fan))
+}
+const demo = (await nobody.ask('social/post', 's1')).author.handle
+await front('of the sample', nobody, demo)
+// Quicker than the record and private: no distance to it, so it is the finest for nobody, its driver included.
+ok('a lap that does not rank is not the finest', (await a.ask('social/userFront', name('a'))).best.id !== laps.a00.id)
+const track1 = await share(shut, 's1', { name: `Light ${run} S` }, 1.3)
+ok('there before a block', (await a.ask('social/userFront', name('shut'))).best?.id === track1.id)
+await a.ask('social/block', name('shut'), true)
+ok('of whom one blocked: nothing', flat(await a.ask('social/userFront', name('shut'))) === flat({ best: null, cover: null, tracks: [], filmed: [] }) && !(await laps1(a, name('shut'), { trackId: track1.track.id })).length)
+ok('who is blocked finds nobody there', await shut.fails('not-found', 'social/userFront', name('a')) && await shut.fails('not-found', 'social/userLaps', name('a'), null, 30, { trackId: at[0] }))
+await a.ask('social/block', name('shut'), false)
+for (const only of [{ sort: 'pace' }, { trackId: 7 }, { video: 'yes' }, [], 'x', { clubId: 'c' }]) ok(`refused: laps narrowed by ${JSON.stringify(only)}`, await a.fails('invalid', 'social/userLaps', name('a'), null, 30, only))
+ok('refused: nobody', await a.fails('not-found', 'social/userFront', 'nobody_at_all'))
 
 // ---- finding
 const bare = (l) => l.map((t) => ({ ...t, ...(t.record ? { record: { ...t.record, trace: undefined } } : {}) }))

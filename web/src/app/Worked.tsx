@@ -3,7 +3,7 @@
 // the card's own measure (compare/cardMeasure.ts). Then the one who showed it is thanked in a press.
 import { useState } from 'preact/hooks'
 import type { Session } from '../contracts'
-import { reader } from '../community/reader'
+import { whoReads } from '../community/reader'
 import { change, toGo } from '../compare/cardSay'
 import { measured, type Shown, type Since } from '../compare/cardMeasure'
 import { nameOf } from '../compare/names'
@@ -24,7 +24,7 @@ const WAIT_MS = 500, TIMES = 40
  *  others know (findPlace.ts); its laps are looked for among the recordings kept here, so this one has to be kept first, a moment after it is shown. */
 export async function triedOf(s: Session, live: () => boolean): Promise<Tried[]> {
   if (s.summary.fastestN === null) return []
-  const cards = (await allCards((await reader()).id)).filter((c) => !c.id.startsWith('demo|') && c.corners.some((x) => x.pair))
+  const cards = (await allCards((await whoReads()).id)).filter((c) => !c.id.startsWith('demo|') && c.corners.some((x) => x.pair))
   if (!cards.length) return []
   const at = (await openSlots(s.summary.fastestN)).slots[0]?.post.track, name = (s.track.name ?? at?.name ?? '').trim().toLowerCase(), token = tokenOf(s)
   const card = cards.find((c) => (at?.id && c.trackId === at.id) || (name && c.name.trim().toLowerCase() === name))

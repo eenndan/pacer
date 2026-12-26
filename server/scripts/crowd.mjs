@@ -21,7 +21,7 @@ async function wave(what, each) {
   const s = times.map((x) => x[0]).sort((a, b) => a - b), all = performance.now() - t
   console.log(`     ${what}: ${s.length} at once in ${(all / 1000).toFixed(1)} s, ${Math.round(s.length / all * 1000)} a second, half within ${Math.round(s[s.length >> 1])} ms, the last ${Math.round(s.at(-1))} ms`)
 }
-const reads = [['social/feed'], ['social/leaderboard', at], ['social/track', at], ['social/post', lap.id], ['social/comments', lap.id], ['social/feed', null, { scope: 'following' }], ['more/circle/reader'], ['social/activity']]
+const reads = [['social/feed'], ['social/leaderboard', at], ['social/track', at], ['social/post', lap.id], ['social/comments', lap.id], ['social/feed', null, { scope: 'following' }], ['more/circle/known', { ties: '', own: '' }], ['social/activity']]
 await wave('reads', (p, i) => [send(p, ...reads[i % reads.length])])
 await wave('likes', (p) => [send(p, 'social/like', lap.id, true)])
 await wave('comments and reads', (p, i) => [i % 2 ? send(p, 'social/comment', lap.id, `${i} ${run}`) : send(p, ...reads[i % reads.length])])

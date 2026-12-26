@@ -1,6 +1,7 @@
 // `node scripts/conditions.mjs`: the server as it would start outside of a developer's machine (src/ready.ts), on this one, with each condition of a release
 // missing in turn, then with all there. A state and settings of its own in a temporary folder; its secret is made up for the run; no mail leaves (wrangler
 // keeps it in a file). What is missing may be read in the log and nowhere else.
+import { spawnSync } from 'node:child_process'
 import { done, ok } from './client.mjs'
 import { RELEASE as ALL, own } from './own.mjs'
 import { databaseAt, open } from './state.mjs'
@@ -39,6 +40,18 @@ try {
   ok('nothing of it kept to be read', db.prepare('SELECT COUNT(*) AS n FROM outbox').get().n === 0 && db.prepare('SELECT COUNT(*) AS n FROM codes').get().n === 1)
   ok('and the local shortcut is not there', (await post('more/account/local', 'somebody')).status === 404 && (await post('more/account/outbox', 'a@example.test')).status === 404 && db.prepare('SELECT COUNT(*) AS n FROM users').get().n === 0)
   db.close()
+
+  // ---- the line it is asked over (SRV-91): at an address of the world only https is answered; plain http is sent there, and no session is ever begun or read over it.
+  const world = { Host: 'pacer.example', Origin: 'http://pacer.example' }, [plain, file, asked, live] = await Promise.all([ask('/?x=1', world), ask('/media/x', world), ask('/api/social/feed', { ...world, method: 'POST', body: '{}' }), ask('/api/live', world)])
+  // Where to is asked of the function itself: `wrangler dev` writes the scheme of its own line over it.
+  const to = spawnSync(new URL('../../web/node_modules/.bin/tsx', import.meta.url).pathname, ['-e', "import('./src/ready.ts').then(({ inTheClear: f }) => console.log(...['http://pacer.example/?x=1', 'https://pacer.example/', 'http://127.0.0.1:1/'].map((u) => f(new Request(u))?.headers.get('location') ?? null)))"], { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8' }).stdout
+  ok('plain http at an address of the world: the page is sent to https, nothing else is answered', plain.status === 308 && to.trim() === 'https://pacer.example/?x=1 null null' && [file, asked, live].every((r) => r.status === 403 && !r.headers['set-cookie']))
+  ok('a browser that was there once asks for https by itself, and lends the page nothing it does not use', /^max-age=\d{8}$/.test(page.headers['strict-transport-security'] ?? '') && /geolocation=\(\)/.test(page.headers['permissions-policy'] ?? '') && /microphone=\(self\)/.test(page.headers['permissions-policy'] ?? ''))
+  await start({ STAGE: 'local', mail: false }, ['--upstream-protocol', 'https'])
+  const over = { method: 'POST' }, first = (await ask('/api/more/account/local', { ...over, body: '{"0":"over_tls"}' })).headers['set-cookie']?.[0] ?? '', [name, token] = first.split(';')[0].split('='), me = async (Cookie) => JSON.parse((await ask('/api/social/me', { ...over, body: '{}', Cookie })).text).value?.handle
+  // The browser takes a cookie of such a name from this very host alone, over https: a neighbour under the same domain cannot lay one of its own.
+  ok('over https the session cookie is one no neighbouring address can set', name === '__Host-pacer_session' && /; Secure/.test(first) && /; Path=\/;/.test(first) && !/domain/i.test(first) && await me(`${name}=${token}`) === 'over_tls')
+  ok('and one that such an address could have set is not read', !!token && await me(`pacer_session=${token}`) === undefined && await me(`pacer_session=${'x'.repeat(43)}; ${name}=${token}`) === 'over_tls')
 
   await start({ ...ALL, STAGE: 'local' })
   const forged = await ask('/', { Host: 'pacer.example', Origin: 'http://pacer.example' })

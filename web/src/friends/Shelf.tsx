@@ -12,7 +12,7 @@ import { First } from '../social/First'
 import { lineOf } from '../social/ui'
 import { chooseLapFile } from '../social/openFile'
 import type { LapPost } from '../social/contracts'
-import { reader } from '../community/reader'
+import { withOwn } from '../community/reader'
 import { FriendIn } from './Choices'
 import { dayAgo, faceOf } from './faces'
 import { and } from './names'
@@ -32,7 +32,7 @@ function None() {
 }
 /** Who said something in a file, and whose turn it is (WEB-287). */
 function Talks() {
-  const all = useLive(async () => { const r = await reader(), me = r.me ?? { handle: '', name: '' }; return (await talks()).filter((k) => k.turns.length > 1 || k.turns.some((t) => t.analysis)).map((k) => { const t = k.turns.at(-1)!, others = othersIn(k, me); return { id: k.talk, faces: others.slice(0, 3).map((p) => faceOf(r, p)), names: and(others.map((p) => p.name)), says: `${t.mine ? 'You' : k.people[t.by]!.name}: ${t.note || t.analysis?.title || 'a lap'}`, when: dayAgo(t.at), yours: !t.mine } }) }, [], [TALKS]).data
+  const all = useLive(async () => { const r = await withOwn(), me = r.me ?? { handle: '', name: '' }; return (await talks()).filter((k) => k.turns.length > 1 || k.turns.some((t) => t.analysis)).map((k) => { const t = k.turns.at(-1)!, others = othersIn(k, me); return { id: k.talk, faces: others.slice(0, 3).map((p) => faceOf(r, p)), names: and(others.map((p) => p.name)), says: `${t.mine ? 'You' : k.people[t.by]!.name}: ${t.note || t.analysis?.title || 'a lap'}`, when: dayAgo(t.at), yours: !t.mine } }) }, [], [TALKS]).data
   return all?.length ? <section><h2 class="k-head">Talks</h2><ul class="ft-list">{all.slice(0, 12).map((k) => <li key={k.id}><a href={to.talk(k.id)}><span class="ft-faces">{k.faces.map((u) => <Avatar key={u.id} user={u} size={36} />)}</span><span><b>{k.names}</b><small>{k.says}</small></span><small>{k.yours ? 'Your turn' : k.when}</small></a></li>)}</ul></section> : null
 }
 export default function Shelf(props: { page?: boolean }) {

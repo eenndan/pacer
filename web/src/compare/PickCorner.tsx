@@ -2,7 +2,7 @@
 // it does comes with the first press.
 import { useState } from 'preact/hooks'
 import { useLive } from '../community/use'
-import { reader } from '../community/reader'
+import { whoReads } from '../community/reader'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
 import { to } from '../social/routes'
@@ -17,7 +17,7 @@ export function sides(slots: readonly Slot[], focus: number): { own: number; vs:
   const own = slots[focus]?.post.mine ? focus : slots.findIndex((x) => x.post.mine)
   return own < 0 || slots.length < 2 ? null : { own, vs: own ? 0 : focus || 1 }
 }
-const useCards = () => useLive(async () => allCards((await reader()).id), [], [CARDS]).data
+const useCards = () => useLive(async () => allCards((await whoReads()).id), [], [CARDS]).data
 /** Whether a corner of the card is this one: by the place on a lap that is on the table. */
 const isAt = (c: Corner, k: CornerCard, a: CompareAnswer, slots: readonly Slot[]): boolean => !!c.pair && c.left === k.left && slots.some((x, i) => {
   const f = c.pair!.vs === x.key ? c.pair!.apex : c.pair!.own === x.key ? c.pair!.here : null, warp = a.laps[i]?.warp

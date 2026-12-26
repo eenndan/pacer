@@ -81,14 +81,15 @@ const cases: Record<string, () => Promise<unknown> | unknown> = {
     await refused('<gpx></gpx>', 'a.gpx', /no track in it/);
     await refused('<kml></kml>', 'a.gpx', /not a GPX file/);
     await refused('time,lat\n1,2\n', 'a.gpx', /not a GPX file/);
-    const t0 = performance.now();
+    // By the processor's time, not the clock's: all checks run at once, and a wait for one's turn is not the reader's slowness.
+    const t0 = process.cpuUsage(), took = () => { const c = process.cpuUsage(t0); return (c.user + c.system) / 1000; };
     await refused(`<gpx ${'x'.repeat(2e5)}`, 'a.gpx', /tag too long/);
     await refused(`<gpx><!-- ${'x'.repeat(9e6)}`, 'a.gpx', /tag too long/);
     await refused(`<gpx>${'<'.repeat(6e6)}`, 'a.gpx', /tag too long/);
     await refused(`<gpx>${'<a>'.repeat(3e6)}`, 'a.gpx', /no track in it/);
     await refused(`<gpx><trkpt lat="1" lon="1"><time>${'1'.repeat(9e6)}`, 'a.gpx', /too few|no track/);
     await refused('<!DOCTYPE gpx [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;&a;">]><gpx><trkpt lat="&b;" lon="&b;"><time>&b;</time></trkpt></gpx>', 'a.gpx', /too few|cannot/);
-    must(performance.now() - t0 < 5000, `slow: ${performance.now() - t0} ms`);
+    must(took() < 5000, `slow: ${took()} ms of the processor`);
     must((await looksLogged(file(g, 'a.gpx'))) && !(await looksLogged(file('<html>', 'a.gpx'))), 'what a folder holds');
   },
   async 'its own timer\'s laps, beside ours'() {

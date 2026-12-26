@@ -6,6 +6,8 @@ import type { LapTelemetry, Track } from '../social/contracts'
 import type { Asked, Said } from './compare.worker'
 import { laid } from './laid'
 import { type Laid, type Placed, unpack } from './lay'
+import type { OnRoad } from './motion'
+import { felt } from './onRoad'
 import type { Aligned, CompareAnswer, CompareAsk } from './types'
 
 const KEPT = 16, IDLE_MS = 20_000
@@ -75,13 +77,24 @@ export async function askAs(of: string | undefined, q: CompareAsk, ids: readonly
   const l = await laid(of).catch(() => null), as = lentTo(q, ids, l)
   return as === q ? a : askCompare(as)
 }
+// ---- SRV-90: and where on the road each lap of one recording was, by what its camera felt (road.ts)
+/** `of`: which working out of it; two of another say nothing of each other. Of a lap that was not found on the road, no places. */
+export interface KeptRoad extends OnRoad { id: string; at: number; of: string }
+/** By where the lap was and when: the g-meter and the drift may come to it later. */
+export const roadId = (l: LapTelemetry): string => `~road:1 ${hash([l.lengthM], l.t, l.x, l.y)}`
+/** Of all of these laps, on one road. `any`: or known not to be. */
+export async function roadsOf(laps: readonly LapTelemetry[], any = false): Promise<KeptRoad[] | null> {
+  const all = await import('../store/db').then(({ gets }) => gets<KeptRoad>('social', laps.map(roadId))).catch(() => [])
+  return all.length === laps.length && all.every((x) => x && x.of === all[0]!.of && (any || x.cm.length > 1)) ? (all as KeptRoad[]) : null
+}
 async function byFilm(q: CompareAsk, a: CompareAnswer): Promise<CompareAnswer> {
   if (q.film) return a
   // Not asked whether it wandered: two short laps may show that the one way round and just not the other, and what is kept holds for both.
   const own = q.laps.map((_, i) => i !== q.ref && a.laps[i]!.real), lent = await Promise.all(q.laps.map((_, i) => (own[i] ? lentOn(q, i, a.laps[i]!.warp) : null)))
   const by = await Promise.all(q.laps.map((l, i) => lent[i] ?? (own[i] ? filmOn(q.laps[q.ref]!, l, a.laps[i]!.warp) : null)))
   if (!by.some(Boolean)) return a
-  const w = await run({ ...q, film: by.map((x) => x?.cm ?? null), unsure: by.map((x) => x?.sd ?? null) })
+  const road = q.one && !lent.some(Boolean) ? await roadsOf(q.laps) : null, on = by.map((x, i) => (road && x ? felt(road[q.ref]!, road[i]!, q.laps[q.ref]!.lengthM, q.laps[i]!.lengthM, a.laps[i]!.warp, x, a.corners) : null))
+  const w = await run({ ...q, film: by.map((x, i) => on[i]?.film ?? x?.cm ?? null), unsure: by.map((x, i) => on[i]?.unsure ?? x?.sd ?? null), ...(on.some(Boolean) ? { sure: on.map((x) => x?.sure ?? null) } : {}) })
   return { ...w, laps: w.laps.map((l, i) => (lent[i] ? { ...l, lent: q.lent!.by ? { by: q.lent!.by } : {} } : l)) }
 }
 /** The laps as they are laid without films. */
