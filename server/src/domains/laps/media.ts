@@ -4,7 +4,7 @@ import { jpegSize } from '../../../../web/src/social/outside'
 import { Sent, lost, no, sent, type Ctx } from '../../ctx'
 import { cleanJpeg } from '../../jpeg'
 import { limit } from '../../limit'
-import { used } from '../../media'
+import { giving, used } from '../../media'
 import { blanked, readMp4 } from '../../mp4'
 import { sql, type Sql } from '../../sql'
 import { filmed } from './films'
@@ -79,7 +79,7 @@ export async function setMedia(c: Ctx, postId: string, u: MediaUpdate): Promise<
     if (u.state === 'still' || u.poster !== undefined) poster = await posterOf(c, u.poster)
   } else throw no("That can't be chosen here.")
   const f = files(id, { clip: clip?.clip.key ?? null, ...(poster ? { poster: poster.key } : {}) }), its = filmed(c, id, !!clip, small)
-  const done = await c.batch([
+  const done = await giving(c, `lap:${id}`, [clip?.clip.key, small?.key, poster?.key].filter((k) => k !== undefined), [
     ...f.before, ...its.before,
     sql`UPDATE laps SET media_state = ${u.state}, media_line = ${line}, media_at = ${c.now}, clip_key = ${clip?.clip.key}, clip = ${clip ? JSON.stringify(clip.figures) : null}, poster_key = ${poster ? sql`${poster.key}` : sql`poster_key`} WHERE id = ${id} AND gone_at IS NULL`,
     sql`UPDATE lap_data SET clip_t = ${clip ? JSON.stringify(clip.t) : null} WHERE lap_id = ${id}`,
