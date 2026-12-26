@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { lapTime } from '../app/format'
 import { People, people, type Suggested } from '../community/cards/home'
 import '../community/cards/home.css'
-import { lapsOf, reader, type Reader } from '../community/reader'
+import { lapsOf, withTies } from '../community/reader'
 import { Shot } from '../community/Shot'
 import { news } from '../community/news'
 import { onKept } from '../community/store'
@@ -34,7 +34,7 @@ const newest = (a: ActivityItem, b: ActivityItem) => b.at - a.at || (a.id < b.id
 
 export default function Activity() {
   const [items, set] = useState<ActivityItem[] | null>(null), [extra, setExtra] = useState<ActivityItem[]>([]), [next, setNext] = useState<string | null>(null)
-  const [error, say] = useState<string | null>(null), [shelf, pick] = useState<Shelf | 'all'>('all'), [laps, setLaps] = useState<ReadonlyMap<string, LapPost>>(new Map()), [mine, setMine] = useState<ReadonlySet<string>>(new Set()), [r, meet] = useState<Reader | null>(null)
+  const [error, say] = useState<string | null>(null), [shelf, pick] = useState<Shelf | 'all'>('all'), [laps, setLaps] = useState<ReadonlyMap<string, LapPost>>(new Map()), [pressed, press] = useState<ReadonlyMap<string, boolean>>(new Map()), [r, meet] = useState<Awaited<ReturnType<typeof withTies>> | null>(null)
   const since = useRef<number | null>(null), [near, setNear] = useState<Suggested[]>([])
   const read = (at: number) => api.seen(at).then(() => showUnread(0), () => {})   // not kept: the count stays, nothing else
   const more = (cursor: string | null) => standing(() => api.activity(cursor)).then((p) => {
@@ -49,7 +49,7 @@ export default function Activity() {
   useEffect(() => {
     void more(null).then(rest)
     people(8).then(setNear, () => {})
-    reader().then((r) => { meet(r); setMine(new Set(r.people.filter((u) => r.follows(r.id, u.id)).map((u) => u.id))) }, () => {})
+    withTies().then(meet, () => {})
     return onKept((names) => { if (names.includes(import.meta.env.VITE_ONLINE ? 'activity' : '~scenes')) { void more(null); void rest() } })
   }, [])
   useLayoutEffect(() => onGone((gone, here) => { set((was) => was && spared(was, gone, 'feed')!); if (!here) void more(null) }), [])
@@ -63,6 +63,7 @@ export default function Activity() {
   useEffect(() => { if (ids) lapsOf(ids.split(' ')).then(setLaps, () => {}) }, [ids])
 
   // Each invented thing says so in its own row, and what a real person did stands before them all (WEB-308).
+  const follows = (id: string): boolean => pressed.get(id) ?? !!r?.follows(r.id, id)
   const made = (i: ActivityItem): boolean => !import.meta.env.VITE_ONLINE && (!!i.sample || (!byFile(i.who) && !!r?.sample(i.who.id))), real = (i: ActivityItem): boolean => byFile(i.who)
   const now = Date.now(), midnight = new Date(now).setHours(0, 0, 0, 0)
   const groups = useMemo(() => {
@@ -80,7 +81,7 @@ export default function Activity() {
         {groups.map(([name, rows]) => (
           <section key={name} aria-labelledby={`ac-${name.replace(/ /g, '-')}`}>
             <h2 class="k-head" id={`ac-${name.replace(/ /g, '-')}`}>{name}</h2>
-            <ol>{rows.map((r) => <One key={r.key} row={r} now={now} made={r.items.some(made)} fresh={r.at > (since.current ?? Infinity)} lap={laps.get(r.items[0]!.lap?.id ?? '')} followed={mine.has(r.items[0]!.who.id)} onFollow={(id, on) => setMine((was) => { const n = new Set(was); if (on) n.add(id); else n.delete(id); return n })} />)}</ol>
+            <ol>{rows.map((r) => <One key={r.key} row={r} now={now} made={r.items.some(made)} fresh={r.at > (since.current ?? Infinity)} lap={laps.get(r.items[0]!.lap?.id ?? '')} followed={follows(r.items[0]!.who.id)} onFollow={(id, on) => press((was) => new Map(was).set(id, on))} />)}</ol>
           </section>
         ))}
         {groups.length ? null : <p class="ac-none k-meta">Nothing here yet</p>}

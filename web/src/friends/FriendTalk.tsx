@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { composeHref } from '../analyses/compose'
 import { inOrder } from '../analyses/model'
 import { usePair } from '../analyses/usePair'
-import { lapsOf, reader } from '../community/reader'
+import { lapsOf, withOwn } from '../community/reader'
 import { useLive } from '../community/use'
 import { lapLevel } from '../compare/level'
 import { fromPost, myBestBeside } from '../compare/storeLaps'
@@ -33,7 +33,7 @@ import './friendTalk.css'
 interface Step { t: KeptTurn; who: User; me: boolean; to: string; lap: LapPost | null; before: LapPost | null; /** What is known of their lap: whether they are who they seem. */ f?: FriendLap }
 interface Told { k: KeptTalk; steps: Step[]; others: string[]; /** The two that are talked about next. */ pair: [LapPost, LapPost] | null; theirs: LapPost | null; own: Slot | null; mine: boolean }
 async function told(id: string): Promise<Told | null> {
-  const [r, k] = await Promise.all([reader(), talk(id)])
+  const [r, k] = await Promise.all([withOwn(), talk(id)])
   if (!k) return null
   const me = r.me ?? { handle: '', name: '' }, posts = await lapsOf(k.turns.flatMap((t) => [t.lap, t.analysis?.a, t.analysis?.b]).flatMap((x) => (x && r.lap(x) ? x : [])), r), of = (x?: string) => (x && posts.get(x)) || null
   const { turns } = k, others = othersIn(k, me)

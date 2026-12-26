@@ -8,7 +8,7 @@ import { Chip, Empty, Segmented, Skeleton } from '../kit/controls'
 import { Duo, Shot } from '../community/Shot'
 import { asMe } from '../community/asMe'
 import { REVIEWS, reviews } from '../community/api/reviews'
-import { reader } from '../community/reader'
+import { whoReads } from '../community/reader'
 import type { ReviewBox, ReviewRequest } from '../community/types'
 import { useLive } from '../community/use'
 import { to } from '../social/routes'
@@ -28,7 +28,7 @@ async function all(box: ReviewBox): Promise<ReviewRequest[]> {
 interface Boxes { open: ReviewRequest[]; asked: ReviewRequest[]; mine: ReviewRequest[]; me: string; drafts: Set<string> }
 export default function ReviewsPage({ q }: PageProps) {
   const [box, go] = useState<ReviewBox>('open'), [track, setTrack] = useState<string | null>(null), [cls, setCls] = useState<string | null>(null), top = useRef<HTMLButtonElement>(null)
-  const live = useLive(async (): Promise<Boxes> => { const [open, asked, mine, r, drafts] = await Promise.all([all('open'), all('asked'), all('mine'), reader(), drafted()]); return { open, asked, mine, me: r.id, drafts } }, [], REVIEWS), d = live.data
+  const live = useLive(async (): Promise<Boxes> => { const [open, asked, mine, r, drafts] = await Promise.all([all('open'), all('asked'), all('mine'), whoReads(), drafted()]); return { open, asked, mine, me: r.id, drafts } }, [], REVIEWS), d = live.data
   const ask = (o: { lap?: string; vs?: string } = {}) => void asMe(top.current, () => openAsk(o))
   useEffect(() => {
     const p = new URLSearchParams(q), lap = p.get('ask')

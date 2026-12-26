@@ -88,9 +88,10 @@ async function once<T>(path: string, args: readonly unknown[]): Promise<T> {
   if (!a) { const was = await last(path, body); if (was) { reached(false); fromHere(); return was.v as T } }
   const v = told(a) as T
   // Three answers say who reads; signing out is api.ts `clean`.
-  const says = path === 'social/me' || path === 'more/account/state' || path === 'more/circle/reader'
+  const says = path === 'social/me' || path === 'more/account/state' || path === 'more/circle/known'
   if (says) setWho((path === 'social/me' ? v as { id: string } | null : (v as { me: { id: string } | null }).me)?.id ?? '')
-  if (keeps(path)) void keep(path, body, v, says ? who() : by)
+  // Of the reader only what is another now comes: reader.ts puts it with the rest, and keeps that.
+  if (keeps(path) && path !== 'more/circle/known') void keep(path, body, v, says ? who() : by)
   for (const f of asked) f(path)
   return v
 }

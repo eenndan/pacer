@@ -2,7 +2,7 @@
 // to follow them. The tabs over it are SocialApp.tsx's; tracks and records are pages of their own.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { puzzle } from '../community/api/puzzle'
-import { reader } from '../community/reader'
+import { withLaps } from '../community/reader'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -77,7 +77,7 @@ export function DriverCard(props: { of: Suggested & { lap?: LapPost } }) {
   )
 }
 export async function suggested(): Promise<(Suggested & { lap?: LapPost })[]> {
-  const [r, found] = await Promise.all([reader(), drivers('')])
+  const [r, found] = await Promise.all([withLaps(), drivers('')])
   return suggest({ posts: r.posts, me: r.me?.id ?? null, home: r.me?.homeTrackId ?? null, drivers: found.filter((d) => !byFile(d.user)), now: Date.now() }).map((s) => ({ ...s, lap: r.posts.find((p) => p.author.id === s.profile.user.id && p.trace) }))
 }
 function Drivers() {

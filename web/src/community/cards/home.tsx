@@ -20,7 +20,7 @@ import { follow } from '../../social/kept'
 import { to } from '../../social/routes'
 import { failed, plural } from '../../social/ui'
 import { invented } from '../../friends/names'
-import { lapsOf, reader } from '../reader'
+import { lapsOf, withLaps, withTies } from '../reader'
 import { cardOf, othersOf, pairs, withCards, type Extra } from './kinds'
 import './home.css'
 
@@ -38,7 +38,7 @@ export type Beside = Others[number] | Between
 
 /** Whom to follow, each with the one reason that says most: just ahead of the reader, holds a record, drives a lot. */
 export async function people(n = 8): Promise<Suggested[]> {
-  const [near, ex, r] = await Promise.all([api.learnFrom().catch(() => null), api.explore(), reader()])
+  const [near, ex, r] = await Promise.all([api.learnFrom().catch(() => null), api.explore(), withTies()])
   const out = new Map<string, Suggested>(), add = (user: User, why: string) => { if (!out.has(user.id) && user.id !== r.id && !byFile(user) && !r.follows(r.id, user.id)) out.set(user.id, { user, why }) }
   for (const t of near?.laps ?? []) add(t.post.author, isLevel(t.byS, lapLevel(t.post, near!.mine)) ? `Level with you at ${near!.track.name}` : `${t.byS.toFixed(3)} s ahead of you at ${near!.track.name}`)
   for (const { profile: { user, stats } } of ex.drivers) {
@@ -52,7 +52,7 @@ async function record(): Promise<Between | null> {
   return x && lap ? { kind: 'record', id: `record ${lap.id}`, lap, byS: x.byS!, ...(x.levelS ? { levelS: x.levelS } : {}) } : null
 }
 async function challenge(): Promise<Between | null> {
-  const c = (await fewChallenges()).find((x) => x.state === 'running'), r = c && (await reader())
+  const c = (await fewChallenges()).find((x) => x.state === 'running'), r = c && !c.leader ? await withLaps() : undefined
   const id = c && (c.leader?.id ?? r!.posts.find((p) => p.track.id === c.track.id)?.id), art = id ? (await lapsOf([id], r)).get(id) ?? null : null   // the track's line
   return c ? { kind: 'challenge', id: `challenge ${c.id}`, challenge: c, art } : null
 }

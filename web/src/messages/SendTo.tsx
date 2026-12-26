@@ -5,7 +5,7 @@ import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { CompareCard } from '../community/CompareCard'
 import { resolve } from '../community/attach'
-import { reader } from '../community/reader'
+import { withOwn } from '../community/reader'
 import { send, startThread } from '../community/api/messages'
 import { MESSAGE_MAX, type Attach, type Attached } from '../community/types'
 import { to } from '../social/routes'
@@ -27,7 +27,7 @@ function To(props: { what: Attach; spoken?: Spoken; done: (threads: string[], na
   useEffect(() => { void resolve(props.what).then(see) }, [])
   // For whom a file is to be made. A sample driver's lap goes in none, and a talk needs both of its laps.
   const [friends, know] = useState<ReadonlyMap<string, string>>(new Map()), laps = seen && !seen.gone ? seen.laps : [], kind = props.what.kind
-  useEffect(() => { void reader().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name])))) }, [])
+  useEffect(() => { void withOwn().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name])))) }, [])
   const noFile = !['lap', 'compare', 'analysis'].includes(kind) ? 'Only laps go in a file' : seen && !(say ? laps.every(mayGo) : laps.some(mayGo)) ? 'A sample driver\'s lap goes in no file' : null
   const files = picked.filter((h) => friends.has(h)), here = picked.filter((h) => !friends.has(h))
   const go = async () => {

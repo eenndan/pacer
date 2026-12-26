@@ -17,6 +17,8 @@ export { Live } from './live'
 const STATUS: Record<SocialErrorCode, number> = { 'not-found': 404, 'signed-out': 401, invalid: 400, taken: 409, forbidden: 403, unavailable: 503 }
 /** From here on staff see that a question was slow. */
 const SLOW_MS = 1000
+/** After these the reader, or what is theirs, is another: their other pages, which else go by what they heard last (web/online/reader.ts), hear that it is. */
+const OTHER = new Set(['follow', 'mute', 'block', 'updateMe', 'setPrivacy', 'share', 'setMedia', 'editPost', 'setVisibility', 'importPost', 'remove', 'removeAll', 'renameTrack', 'unweigh'])
 const json = (v: unknown, status = 200, headers: Record<string, string> = {}): Response => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } })
 const own = <T extends object>(o: T, k: string | undefined): T[keyof T] | undefined => (k !== undefined && Object.hasOwn(o, k) ? o[k as keyof T] : undefined)
 
@@ -38,6 +40,7 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   const args = await argsOf(c, c.req), from = Date.now(), v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(c, ...args), took = Date.now() - from
   if (took > SLOW_MS) c.count('slow', nameOf(url.pathname), took)
   if (v instanceof Response) return v   // an answer too long to be held at once (account/leave.ts)
+  if (c.me && kind === 'social' && OTHER.has(a!)) tell(c, [c.who], { names: ['reader'] })
   if (c.told.size) tell(c, c.told, { names: ['activity'] })
   // For scripts/cost.mjs: what each statement cost, and in full where that is asked (for its plan). There is none but on a developer's machine (ctx.ts).
   const cost: Record<string, string> = c.cost.length ? { 'X-Cost': JSON.stringify([...c.cost.slice(0, 60), ...(c.cost.length > 60 ? [c.cost.slice(60).reduce((n, x) => [n[0] + x[0], n[1] + x[1], n[2] + x[2], 'the rest'], [0, 0, 0, ''])] : [])].map(([r, w, t, q]) => [r, w, t, q.replace(/[^ -~]+/g, ' ').slice(0, 90)])) } : {}

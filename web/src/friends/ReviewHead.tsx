@@ -1,7 +1,7 @@
 // Over the studio when the laps are talked about rather than raced (WEB-287): two friends' laps with none of one's own, whoever opened them being asked
 // what they see; or laps that came from somebody who drove none of them.
 import { useLive } from '../community/use'
-import { reader } from '../community/reader'
+import { withOwn } from '../community/reader'
 import type { Studio } from '../compare/store'
 import { useStudio } from '../compare/store'
 import { post } from '../compare/attachOf'
@@ -20,7 +20,7 @@ import { TALKS, othersIn, talksOver, type KeptTalk } from './talks'
 export interface Said { k: KeptLetter; by: User; guest: boolean }
 /** The last letter about these laps from somebody who drove none of them. */
 async function said(all: readonly string[]): Promise<Said | null> {
-  const r = await reader(), k = (await Promise.all(all.map(letterOf))).flatMap((x) => (x?.from ? x : [])).sort((a, b) => b.at - a.at)[0], by = k && writerOf(r, k)
+  const r = await withOwn(), k = (await Promise.all(all.map(letterOf))).flatMap((x) => (x?.from ? x : [])).sort((a, b) => b.at - a.at)[0], by = k && writerOf(r, k)
   return k && by ? { k, by, guest: !r.person(by.id) } : null
 }
 /** Null: these laps are raced, or it is not known yet. */
@@ -32,7 +32,7 @@ export function useReview(st: Studio): { got: Said | null } | null {
 /** The last talk about these laps, and who reads. */
 const useTalk = (st: Studio): { k: KeptTalk; me: Pick<User, 'handle' | 'name'> } | null => {
   const slots = useStudio(st, (s) => s.slots)
-  return useLive(async () => { const [k] = await talksOver(slots.map((x) => x.post)); return k ? { k, me: (await reader()).me ?? { handle: '', name: '' } } : null }, [slots.map((x) => x.key).join(' ')], [TALKS]).data
+  return useLive(async () => { const [k] = await talksOver(slots.map((x) => x.post)); return k ? { k, me: (await withOwn()).me ?? { handle: '', name: '' } } : null }, [slots.map((x) => x.key).join(' ')], [TALKS]).data
 }
 export function TalkLink({ st }: { st: Studio }) {
   const talk = useTalk(st)
