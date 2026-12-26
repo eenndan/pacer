@@ -71,11 +71,11 @@ async function ownProfiles() {
       if (o?.storageState) return (plain ??= await webkit.launch({ headless: !show })).newContext(o)
       const dir = mkdtempSync(join(room, 'pacer-smoke-')), ctx = await webkit.launchPersistentContext(dir, { headless: !show, viewport: { width: 1280, height: 720 }, ...o })
       dirs.add(dir)
-      ctx.on('close', () => { rmSync(dir, { recursive: true, force: true }); dirs.delete(dir) })
+      ctx.on('close', () => { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); dirs.delete(dir) } catch { /* it still writes there: at the end */ } })
       ctx.browser = () => b
       return ctx
     },
-    close: async () => { await plain?.close(); for (const d of dirs) rmSync(d, { recursive: true, force: true }) },
+    close: async () => { await plain?.close(); for (const d of dirs) rmSync(d, { recursive: true, force: true, maxRetries: 5 }) },
   }
   return b
 }
