@@ -1,7 +1,9 @@
 // Tracks and their records, for whoever answers with them (tracks, search, Explore, profiles). Counted in SQL from the laps there are, as maths.ts `honoursOf`,
 // `recordBook` and localApi.ts `trackPage` count them; whole laps are fetched only for the ids that are answered.
 import { VEHICLE_CLASSES, type LapRef, type RecordStep, type TrackPage, type TrackRecords, type VehicleClass } from '../../web/src/social/contracts'
+import { type Between, lined } from '../../web/src/boards/lined'
 import { placeFor } from '../../web/src/compare/level'
+import { between } from './between'
 import type { Ctx } from './ctx'
 import { keptIn, lapsBy, peopleOf, trackOf, type TrackRow } from './dress'
 import { classes, goneFor, stepsOf, type Board, type Held } from './held'
@@ -94,14 +96,17 @@ export async function recordsNow(c: Ctx, of?: string | readonly BoardId[]): Prom
   const [people, tracks] = await Promise.all([peopleOf(c, [...steps, ...seconds].map((r) => r.author_id)),
     c.all<{ id: string; name: string; country: string; length_m: number }>(sql`SELECT id, name, country, length_m FROM tracks WHERE id IN ${list(new Set(steps.map((r) => r.track_id)))}`)])
   const ref = (r: Step): LapRef => ({ id: r.id, author: people.get(r.author_id)!, lapTimeS: r.lap_time_s, createdAt: r.created_at, ...keptIn(r) })
+  return lined((by) => bookOf(steps, seconds, tracks, ref, by), between(c))
+}
+function bookOf(steps: readonly Step[], seconds: readonly Step[], tracks: { id: string; name: string; country: string; length_m: number }[], ref: (r: Step) => LapRef, by: Between): TrackRecords[] {
   const book = new Map<string, RecordStep[]>(), next = new Map(seconds.map((r) => [`${r.track_id}|${r.vehicle_class}`, r]))
   for (const r of steps) {
     const key = `${r.track_id}|${r.vehicle_class}`, all = book.get(key) ?? [], stood = all[0], lap = ref(r)
     if (stood) stood.until = r.created_at
-    book.set(key, [{ lap, byS: stood ? less(stood.lap.lapTimeS, r.lap_time_s) : null, until: null, ...(stood ? placeFor(lap, stood.lap) : {}) }, ...all])
+    book.set(key, [{ lap, byS: stood ? less(stood.lap.lapTimeS, r.lap_time_s) : null, until: null, ...(stood ? placeFor(lap, stood.lap, by(lap, stood.lap)) : {}) }, ...all])
   }
   return tracks.sort(byName).map((t) => ({ track: { id: t.id, name: t.name, country: t.country, lengthM: t.length_m }, classes: VEHICLE_CLASSES.flatMap((vehicleClass) => {
     const history = book.get(`${t.id}|${vehicleClass}`), after = next.get(`${t.id}|${vehicleClass}`), second = after && ref(after)
-    return history ? [{ vehicleClass, lap: history[0]!.lap, marginS: second ? less(second.lapTimeS, history[0]!.lap.lapTimeS) : null, ...(second ? placeFor(history[0]!.lap, second) : {}), second: second?.author ?? null, history }] : []
+    return history ? [{ vehicleClass, lap: history[0]!.lap, marginS: second ? less(second.lapTimeS, history[0]!.lap.lapTimeS) : null, ...(second ? placeFor(history[0]!.lap, second, by(history[0]!.lap, second)) : {}), second: second?.author ?? null, history }] : []
   }) }))
 }

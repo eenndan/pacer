@@ -3,7 +3,9 @@ import { CONDITIONS, SocialError, VEHICLE_CLASSES, type LeaderboardEntry, type L
 import { plainText } from '../../../web/src/social/outside'
 import { matches, plain } from '../../../web/src/social/maths'
 import { NEAR, OFFERED } from '../../../web/src/social/standing'
+import { type Lap, lined, rowsBy } from '../../../web/src/boards/lined'
 import type { BoardNear, BoardPage } from '../../../web/src/boards/rows'
+import { between } from '../between'
 import { clocksOf } from '../clocks'
 import { cursorIn, cursorOf, lost, mayNot, need, no, type Ctx } from '../ctx'
 import { keptIn, laps, lapsBy, peopleOf, refs, trackOf } from '../dress'
@@ -191,13 +193,15 @@ async function placesOf(c: Ctx, trackId: unknown, filters: unknown, most: number
   if (own) { rows.push(own); rank.set(own.id, 1 + (await c.one<{ n: number }>(sql`SELECT COUNT(DISTINCT l.author_id) AS n FROM laps l WHERE ${and(on, sql`l.lap_time_s < ${own.lap_time_s}`)}`))!.n) }
   return { rows, of: (posts) => posts.map((post) => ({ rank: rank.get(post.id)!, gapS: less(post.lapTimeS, first), post })) }
 }
+const timed = (r: At): Lap => ({ id: r.id, lapTimeS: r.lap_time_s, ...keptIn(r) })
 /** A leaderboard to look through (SRV-75): whole where it is short, else a page of places at a time, none with its line. The reader's own is said at once, with whoever is just ahead. */
 async function boardPage(c: Ctx, trackId: unknown, filters: unknown, cursor: unknown): Promise<BoardPage> {
   const at = Number(cursorIn(cursor as string, 1)?.[0] ?? 0), { rows, of } = await placesOf(c, trackId, filters, BOARD)
   if (!(at >= 0)) throw no('That page is not there.')
   const end = rows.length <= SHORT ? rows.length : at + PLACES, mine = c.who ? rows.findIndex((r) => r.author_id === c.who) : -1, some = rows.slice(at, end), own = !at && mine >= end ? rows.slice(mine - 1, mine + 1) : []
+  const near = await lined((by) => new Map([...rowsBy(some.map((r) => ({ post: timed(r) }) as Pick<LeaderboardEntry, 'lined'> & { post: Lap }), by, rows[0] && timed(rows[0]), rows[at - 1] && timed(rows[at - 1]!)), ...rowsBy(own.map((r) => ({ post: timed(r) }) as Pick<LeaderboardEntry, 'lined'> & { post: Lap }), by, rows[0] && timed(rows[0]))].map((e) => [e.post.id, e.lined])), between(c))
   // What its line would say of its clock (compare/level.ts) goes with it.
-  const by = await lapsBy(c, [...some, ...own].map((r) => r.id), false, true), entries = (l: readonly At[]) => of(l.flatMap((r) => { const post = by.get(r.id); return post ? { ...post, ...keptIn(r) } : [] }))
+  const by = await lapsBy(c, [...some, ...own].map((r) => r.id), false, true), entries = (l: readonly At[]) => of(l.flatMap((r) => { const post = by.get(r.id); return post ? { ...post, ...keptIn(r) } : [] })).map((e) => { const s = near.get(e.post.id); return s ? { ...e, lined: s } : e })
   return { items: entries(some), next: end < rows.length ? cursorOf(end) : null, total: rows.length, slowestS: rows.length ? less(rows.at(-1)!.lap_time_s, rows[0]!.lap_time_s) : 0, own: entries(own) }
 }
 /** Some places with their lines: the first `first`, the reader's own, those around a lap time and around a driver's own place; of a short leaderboard that is looked through, all.

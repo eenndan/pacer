@@ -393,6 +393,8 @@ export interface LeaderboardEntry {
   /** Seconds behind rank 1 of the same (filtered) table; 0 for the leader. */
   gapS: number
   post: LapPost
+  /** Under so many seconds it is level with the first, and with the place above, by what their lines show of their receivers (boards/lined.ts). Absent: they show nothing. */
+  lined?: readonly [number, number]
 }
 export interface LeaderboardFilters {
   vehicleClass?: VehicleClass

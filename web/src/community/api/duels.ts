@@ -2,6 +2,8 @@
 // its end: then the result is kept as it was. Seeds are never kept: they follow from the week and the sample laps, so a reload tells the same story. One
 // that the reader answers is kept from then on. What a sample opponent does by itself (accept, drive, talk) has its moment; nothing is there before it.
 import { SocialError, type Conditions, type LapPost, type VehicleClass } from '../../social/contracts'
+import { between as linesOf } from '../../boards/between'
+import { type Between, NONE, lined } from '../../boards/lined'
 import { placeFor } from '../../compare/level'
 import { ASK_MS, aheadOf, isEven, levelIn, scoresOf } from '../../duels/score'
 import { driven, ranked } from '../../social/maths'
@@ -120,7 +122,7 @@ async function look(r: Reader, k: KeptDuel, now: number): Promise<Duel | null> {
   let levelS: number | undefined
   if (k.format !== 'corners' && x !== null && y !== null) {
     const whole = await lapsOf([...laps, ...before].flatMap((p) => p?.id ?? []), r), of = (p: LapPost | null | undefined) => p && (whole.get(p.id) ?? p)
-    levelS = levelIn(k.format, [of(laps[0]), of(laps[1])], [of(before[0]), of(before[1])])
+    levelS = await lined((by) => levelIn(k.format, [of(laps[0]), of(laps[1])], [of(before[0]), of(before[1])], by), linesOf)
   }
   const ahead = aheadOf(k.format, scores, levelS)
   const over = state === 'finished', none = over && !(laps[0] && laps[1])
@@ -258,16 +260,16 @@ export function recordOf(all: readonly Duel[]): Against[] {
 
 /** Where a duel can be held: the tracks and classes with a lap, those the two share first. */
 export interface Ground { trackId: string; trackName: string; vehicleClass: VehicleClass; mineS: number | null; theirsS: number | null; /** Under this many seconds the two are level. */ levelS?: number }
-const grounded = (a?: LapPost, b?: LapPost): { levelS?: number } => (a && b ? placeFor(a, b) : {})
+const grounded = (a?: LapPost, b?: LapPost, by: Between = NONE): { levelS?: number } => (a && b ? placeFor(a, b, by(a, b)) : {})
 export async function grounds(handle: string): Promise<Ground[]> {
   const r = await reader(), them = r.byHandle(handle)?.id, by = new Map<string, Ground>(), two = new Map<string, LapPost>()
   for (const p of r.posts) if (ranked(p) && driven(p)) {
     const k = `${p.track.id}|${p.vehicleClass}`, g = by.get(k) ?? { trackId: p.track.id, trackName: p.track.name, vehicleClass: p.vehicleClass, mineS: null, theirsS: null }
     if (p.author.id === r.id && p.lapTimeS < (g.mineS ?? Infinity)) { g.mineS = p.lapTimeS; two.set(`${k}|a`, p) }
     if (p.author.id === them && p.lapTimeS < (g.theirsS ?? Infinity)) { g.theirsS = p.lapTimeS; two.set(`${k}|b`, p) }
-    Object.assign(g, grounded(two.get(`${k}|a`), two.get(`${k}|b`)))
     by.set(k, g)
   }
+  await lined((lines) => { for (const [k, g] of by) Object.assign(g, grounded(two.get(`${k}|a`), two.get(`${k}|b`), lines)) }, linesOf)
   const worth = (g: Ground): number => (g.mineS !== null ? 2 : 0) + (g.theirsS !== null ? 1 : 0)
   return [...by.values()].filter((g) => worth(g)).sort((a, b) => worth(b) - worth(a) || a.trackName.localeCompare(b.trackName))
 }

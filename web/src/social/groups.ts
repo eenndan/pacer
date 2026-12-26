@@ -5,6 +5,7 @@
 // A lap says when it was *shared*, never when it was driven: a challenge goes by the share. It is worked out anew each time and nothing of it is
 // kept, so a lap deleted, hidden or edited has left it at once. When it has ended a lap may still leave it, and none may come in.
 
+import { lined, rowsBy } from '../boards/lined'
 import { isLevel, placeFor, placeLevel } from '../compare/level'
 import {
   ABOUT_MAX, CHALLENGE_MAX_MS, CHALLENGE_MIN_MS, CLUB_NAME_MAX, CONDITIONS, ENDING_MS, SocialError, TITLE_MAX, VEHICLE_CLASSES,
@@ -96,7 +97,7 @@ function counting({ s, now, groups, kept }: Look, c: Full): LapPost[] {
 }
 
 function told(l: Look, c: Full, rows: LeaderboardEntry[]): Challenge {
-  const { s } = l, t = s.tracks.find((x) => x.id === c.trackId)!, first = rows[0]?.post, level = rows.slice(1).filter((r) => isLevel(r.gapS, placeLevel(first!, r.post))).length, mine = s.me && rows.find((r) => r.post.author.id === s.me!.id), club = c.clubId ? l.groups.get(c.clubId)! : null
+  const { s } = l, t = s.tracks.find((x) => x.id === c.trackId)!, first = rows[0]?.post, level = rows.slice(1).filter((r) => isLevel(r.gapS, placeLevel(first!, r.post, r.lined?.[0]))).length, mine = s.me && rows.find((r) => r.post.author.id === s.me!.id), club = c.clubId ? l.groups.get(c.clubId)! : null
   return { id: c.id, title: c.title, track: { id: t.id, name: t.name, country: t.country, lengthM: t.lengthM }, vehicleClass: c.vehicleClass, ...(c.conditions ? { conditions: c.conditions } : {}),
     ...(club ? { club: { id: club.id, name: club.name, member: !!s.me && within(club.in.get(s.me.id), l.now) } } : {}), startsAt: c.startsAt, endsAt: c.endsAt, state: stateOf(c, l.now),
     drivers: rows.length, leader: first ? refOf(first) : null, ...(level ? { level } : {}),
@@ -141,7 +142,7 @@ export async function challenges(a: LocalApi, clubId?: string): Promise<Challeng
     .filter((c) => !c.sample || c.state !== 'finished' || c.drivers)      // a round of the sample's nobody drove in
 }
 export async function challenge(a: LocalApi, id: string): Promise<ChallengePage> {
-  const l = look(await a.state()), c = l.challenges.find((x) => x.id === id) ?? noChallenge(), standings = rankLaps(counting(l, c))
+  const l = look(await a.state()), c = l.challenges.find((x) => x.id === id) ?? noChallenge(), all = rankLaps(counting(l, c)), standings = await lined((by) => rowsBy(all, by), (await import('../boards/between')).between)
   return { ...told(l, c, standings), standings }
 }
 export async function challengesOf(a: LocalApi, postId: string): Promise<LapStanding[]> {
