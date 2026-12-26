@@ -49,7 +49,7 @@ That is the price: under a poor sky a true loss is mostly not told either. It wa
 list: 385 times, 236 not by half; now 203, and 74.
 
 **What still is not right.** Short recordings under 1 to 2 m of wander: the two lines lie well on each other and are off together. Half of the few corners told there are still too large by half, one in
-seven the wrong way. Lap times under the poorest skies, held out, are past their limit in 10 to 13 %. Leaderboards, records and duels ask the lines too since SRV-83.5, below; badges, news and Club days still go by the table alone.
+seven the wrong way. Lap times under the poorest skies, held out, are past their limit in 10 to 13 %. Leaderboards, records and duels ask the lines too since SRV-83.5, and all other places since SRV-97.1, below.
 
 ## Can the films of two cameras place each other
 
@@ -109,5 +109,16 @@ before stays as it was decided. `two_check.ts` holds it on pairs of its own: 0.0
 Only pairs under 3 s apart that the table does not call level are asked: the first with each, and each with the one above. A pair is some 2 ms, once: the server keeps it (`laps_between`). At most 60 new ones a look, so the first look at a
 long leaderboard has some places by the table alone, the next look the rest.
 
-**What still is not right.** The badge under a lap, Home's "Record" card, Activity, Day and Club days, Two drivers, the number of level laps in the list of challenges and the cards of a feed go by the table alone. A line that was
+**What still is not right.** A line that was
 made to wander on purpose makes its lap level with quicker ones, on a board as in Compare; it moves no place, but it can make a draw of a duel. All of it is on made-up receivers: no real pair of cameras was tried.
+
+## Every other place, 26 December (SRV-97)
+
+The badge under a lap, Home, Activity, days, two drivers, the list of challenges and the cards of a feed still went by the table. Of 189 made-up pairs of two drivers, 0.05 to 1.1 s apart, Compare calls 81 level; each of these
+places called 41 of them quicker (21.7 % of all), and none now. The server answers 38 questions that have two laps beside each other: 35 had some pair that it did not say to be level, now none.
+
+- `lapLevel` asks the two lines itself (`compare/apart.ts` `linesOf`), so a place that shows two whole laps has nothing to do for it. Where a lap comes without its line, the server says what the two show (`beside`), or the page asks for the line once.
+- `level_check.ts` (`npm run check -- level`) asks every place that has a function of its own, and reads the source: a file that holds two lap times against each other without asking, or says "quicker" with no word close by of when they are level, is red. `server/scripts/try/level.mjs` asks every question there is about one made-up pair. Neither has a list of places to keep up; both have a short one of what is let off, with the reason.
+- Laps of one recording keep the rule they had: one receiver, so their lines say nothing of two.
+
+**Not held by either check:** what a page draws from figures by a colour alone. It was looked for by eye.
