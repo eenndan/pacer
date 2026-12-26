@@ -1,8 +1,8 @@
 // A new story (WEB-213): one lap, or two against each other as a comparison or as a question, and a line of words.
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { addStory } from '../community/api/stories'
 import { lapsOf, withLaps } from '../community/reader'
-import type { Attach } from '../community/types'
+import type { Attach, StoryDraft } from '../community/types'
 import { Empty, Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
@@ -11,6 +11,7 @@ import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
 import { signIn } from '../social/Card'
 import type { LapPost } from '../social/contracts'
+import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareALap'
 import { failed } from '../social/ui'
@@ -31,7 +32,7 @@ function Tile({ post, n, press }: { post: LapPost; n: number; press: () => void 
 
 type Look = 'compare' | 'poll'
 function Body({ close }: { close: () => void }) {
-  const [all, load] = useState<LapPost[] | null>(null), [picked, pick] = useState<LapPost[]>([]), [look, setLook] = useState<Look>('compare'), [words, say] = useState(''), [busy, hold] = useState(false)
+  const [all, load] = useState<LapPost[] | null>(null), [picked, pick] = useState<LapPost[]>([]), [look, setLook] = useState<Look>('compare'), [words, say] = useState(''), [busy, hold] = useState(false), key = useRef(requestKey()).current
   useEffect(() => {
     void (async () => {
       const r = await withLaps(), mine = r.posts.filter((p) => p.mine), rest = r.posts.filter((p) => !p.mine && !r.muted(p.author.id)), got = await lapsOf([...mine.slice(0, 60), ...rest.slice(0, 60)].map((p) => p.id), r)
@@ -46,7 +47,8 @@ function Body({ close }: { close: () => void }) {
     const [a, b] = picked, lap = (p: LapPost): Attach => ({ kind: 'lap', postId: p.id })
     hold(true)
     try {
-      const s = await addStory(poll ? { poll: { ask: words.trim() || 'Who is quicker here?', a: lap(a!), b: lap(b!) } } : { attach: b ? { kind: 'compare', a: a!.id, b: b.id } : lap(a!), ...(words.trim() ? { words: words.trim() } : {}) })
+      const d: StoryDraft = poll ? { poll: { ask: words.trim() || 'Who is quicker here?', a: lap(a!), b: lap(b!) } } : { attach: b ? { kind: 'compare', a: a!.id, b: b.id } : lap(a!), ...(words.trim() ? { words: words.trim() } : {}) }, s = await addStory({ ...d, key: key.of(d) })
+      key.forget()
       close()
       toast('Added to your story', { action: { label: 'View', run: () => { location.hash = to.stories(s.author.handle) } } })
     } catch (e) { toast(failed(e), { bad: true, ...signIn(e) }); hold(false) }

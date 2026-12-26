@@ -8,7 +8,7 @@ import type { Slot } from '../compare/store'
 import { api } from '../social/api'
 import type { Conditions, LapPost, Track, VehicleClass, Visibility } from '../social/contracts'
 import { telemetryOfLap, traceOfLap } from '../social/fromSession'
-import { refreshFeed } from '../social/kept'
+import { refreshFeed, requestKey } from '../social/kept'
 import { remember, sourcesOf, tokenOf } from '../social/mine'
 import { trackOfLine } from '../social/sameTrack'
 
@@ -27,6 +27,7 @@ function named(name: string | null, tracks: readonly Track[]): string {
   const has = (n: string) => tracks.some((t) => t.name.toLowerCase() === n.toLowerCase()), base = (name ?? 'My track').slice(0, 54)
   for (let i = 1; ; i++) { const n = i > 1 ? `${base} ${i}` : base; if (!has(n)) return n }
 }
+const key = requestKey()
 export async function keepLap(slot: Slot, is: { vehicleClass: VehicleClass; conditions: Conditions; visibility?: Visibility }, video = true): Promise<LapPost> {
   if (!slot.local) return api.post(slot.key)
   const from = await sourceOf(slot.key)
@@ -37,7 +38,8 @@ export async function keepLap(slot: Slot, is: { vehicleClass: VehicleClass; cond
   if (!trace) throw new Error('This lap has no line that can be compared.')
   const tracks = await api.tracks(), track = tracks.find((t) => t.id === slot.post.track.id) ?? trackOfLine(trace, tracks), open = store.get()
   const film = video && open.session === s && open.files.length > 0 && covers(s, lap) && canClip()
-  const post = await api.share({ track: track ? { id: track.id } : { name: named(s.track.name, tracks) }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(s, lap) ?? undefined, visibility: 'private', ...is, caption: '', video: film, ...(open.session === s && open.demo ? { demo: true as const } : {}) })
+  const post = await api.share({ key: key.of([slot.key, is]), track: track ? { id: track.id } : { name: named(s.track.name, tracks) }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(s, lap) ?? undefined, visibility: 'private', ...is, caption: '', video: film, ...(open.session === s && open.demo ? { demo: true as const } : {}) })
+  key.forget()
   await remember(s, lap.n, post.id, post.track.id)
   if (film) void import('../social/clips').then((m) => m.makeClip(post.id, s, open.files, lap))
   refreshFeed()
