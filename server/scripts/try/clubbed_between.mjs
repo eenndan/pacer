@@ -24,7 +24,7 @@ const BLOCK = "INSERT INTO ties (kind, by_id, to_id, at) VALUES ('block', 'x', '
 /** The answer, with `then` done after the `n`th statement; and how many there were. */
 async function asks(db, ask, n = 0, then = '') {
   let i = 0
-  const DB = { prepare: (t) => ({ bind: (...a) => ({ all: async () => { const results = db.prepare(t).all(...a); if (++i === n) db.exec(then); return { results, meta: {} } } }) }) }
+  const DB = { prepare: (t) => ({ bind: (...a) => ({ all: async () => { const results = db.prepare(t).all(...a); if (++i === n) db.exec(then); return { results, meta: {} } }, run: async () => { const { changes } = db.prepare(t).run(...a); if (++i === n) db.exec(then); return { meta: { changes } } } }) }) }
   const is = await ask(new S.Ctx({ DB, STAGE: 'try' }, { id: 'reader', user: { id: 'reader' } }, new Request('http://x'), { waitUntil() {} }))
   return { is: JSON.stringify(is), n: i }
 }
