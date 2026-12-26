@@ -7,7 +7,7 @@ import { again } from './live'
 import { ask } from './wire'
 
 /** `fresh`: a new account that has no name of its own yet. `proven`: they showed who they are not ten minutes ago. */
-export interface State { me: User | null; staff: boolean; local: boolean; email?: string | null; fresh?: boolean; passkeys?: number; proven?: boolean; /** Staff has shut the account of whoever just signed in, or they `refused` a new version of the texts: they may take everything out or close it. */ shut?: User; refused?: true }
+export interface State { me: User | null; staff: boolean; local: boolean; email?: string | null; fresh?: boolean; passkeys?: number; proven?: boolean; /** Other browsers it was signed in with, also those signed out of. */ others?: number; /** Staff has shut the account of whoever just signed in, or they `refused` a new version of the texts: they may take everything out or close it. */ shut?: User; refused?: true }
 export interface Passkey { id: string; name: string; madeAt: number; usedAt: number | null }
 export interface Device { id: string; device: string; madeAt: number; usedAt: number; here?: true }
 export type What = 'sign-in' | 'email'
@@ -21,11 +21,12 @@ export type Entered = { fresh: boolean } | Asked
 /** Signs in for nothing but taking everything out and closing the account. */
 export const refuse = q<[ticket: string], { fresh: boolean }>('refuse')
 export const accept = q<[ticket: string, version: string, age: number], { fresh: boolean }>('accept')
-/** `of`: what `sendCode` answered. It is in no mail. */
+/** `of`: what `sendCode` answered. It is in no mail. One of twelve digits says so: strangers had many sent there today. */
+export const lengthOf = (of: string): number => (of.startsWith('long-') ? 12 : 6)
 export const enterCode = q<[email: string, code: string, what: What, of: string], Entered>('enterCode')
 const outbox = q<[email: string], { subject: string }[]>('outbox')
 /** On a developer's own server, which sends no mail: the code that would have been in it. */
-export const codeOnScreen = async (email: string): Promise<string | null> => /\d{6}/.exec((await outbox(email).catch(() => []))[0]?.subject ?? '')?.[0] ?? null
+export const codeOnScreen = async (email: string): Promise<string | null> => /^[\d ]+(?= )/.exec((await outbox(email).catch(() => [])).find((m) => m.subject.endsWith(' code'))?.subject ?? '')?.[0].replace(/ /g, '') ?? null
 
 /** The browser can keep a passkey, and the address has a name to keep it for. */
 export const canPasskey = (): boolean => 'PublicKeyCredential' in window && !/^[\d.]+$|^\[/.test(location.hostname)
