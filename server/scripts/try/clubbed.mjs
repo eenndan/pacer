@@ -35,7 +35,7 @@ const all = async (r, who) => { const out = []; let at = null; do { const one = 
 const readers = [['signed out', nobody], ['its maker', p.maker], ['one with laps not for all', p.much], ['a follower', p.fan], ['one with a block', p.shut], ['somebody outside', p.far]]
 /** Everything a club says, for a reader, by what each of its people has. `kept`: whose laps out of files are in the reader's own. */
 async function holds(when, filed = []) {
-  for (const [who, r] of readers) {
+  await Promise.all(readers.map(async ([who, r]) => {
     const [ids, people, top, whole, found] = await Promise.all([r.ask('more/clubs/ids', club.id), r.ask('more/clubs/people', club.id), r.ask('more/clubs/top', club.id), r.ask('social/club', club.id), r.ask('more/circle/lapsAt', { club: club.id })])
     const members = await database(`SELECT m.user_id, u.handle FROM club_members m JOIN users u ON u.id = m.user_id WHERE m.club_id = '${club.id}' AND m.left_at IS NULL ORDER BY m.joined_at, m.user_id`), them = [], theirs = [], ranked = []
     // Whom the reader does not see has no page, or, where they blocked them, one without laps.
@@ -54,7 +54,7 @@ async function holds(when, filed = []) {
     // Of some that came in the same moment at the end of the list it does not matter which are in it.
     const last = want.length > 600 ? want[599][1] : 0, sure = want.filter(([, at]) => at > last).map(([id]) => id), may = new Set(want.map(([id]) => id)), has = new Set(is.map(([id]) => id))
     ok(`${when}, ${who}: their newest laps (${want.length})`, is.length === Math.min(600, want.length) && has.size === is.length && sure.every((id) => has.has(id)) && is.every(([id, at]) => may.has(id) && at >= last))
-  }
+  }))
   const true_ = await database(`SELECT track_id, vehicle_class, COUNT(*) FROM club_members m CROSS JOIN drove d ON d.author_id = m.user_id WHERE m.club_id = '${club.id}' AND m.left_at IS NULL GROUP BY 1, 2 ORDER BY 1, 2`)
   ok(`${when}: the store counts what there is`, flat(await database(`SELECT track_id, vehicle_class, n FROM club_drove WHERE club_id = '${club.id}' ORDER BY 1, 2`)) === flat(true_))
 }
