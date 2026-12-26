@@ -27,6 +27,17 @@ export const sampleLap = async (n) => (await as()).ask('social/post', `s${n}`)
 /** A lap of the sample's with a drive in it that another can be shared from. The newest in the feed is not that: while all parts run it may be one another part laid into the
  *  store by itself, with a time that is not its drive's, on a track of its own, whose tables then have a lap nobody there knows of (SRV-77). */
 export const sampleDrive = async () => { for (let n = 1; ; n++) { const l = await sampleLap(n); if (!l.trace.logger) return l } }
+/** Two of the sample's laps, the slower first, by two drivers at one track in one class. Who asks for another `n` has other drivers: one part's block one another for a while, and
+ *  to a part with the same two that looked like a fault (SRV-77). Asked for by number: in the feed of a store that was checked often they are far down. */
+export async function samplePair(n = 0) {
+  const all = (await Promise.all(Array.from({ length: 60 }, (_, i) => sampleLap(i + 1).catch(() => null)))).filter((l) => l?.track), used = new Set()
+  for (const a of all) {
+    const b = !used.has(a.author.id) && all.find((x) => x.track.id === a.track.id && x.vehicleClass === a.vehicleClass && x.author.id !== a.author.id && !used.has(x.author.id) && x.lapTimeS < a.lapTimeS)
+    if (b && n-- === 0) return [a, b]
+    if (b) used.add(a.author.id).add(b.author.id)
+  }
+  throw new Error('The sample has no such two laps.')
+}
 /** What somebody shut out, or who refused the texts, may still ask. */
 const NARROW = new Set(['takeOut', 'close', 'sendCode', 'enterCode', 'enterPasskey', 'passkeyChallenge', 'accept', 'refuse', 'local', 'outbox', 'state'].map((m) => `more/account/${m}`).concat('social/signOut'))
 /** Every other question there is (src/methods.ts), asked with `arg` by `who` and by somebody signed out: `odd` are those answered differently. */
