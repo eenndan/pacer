@@ -15,6 +15,7 @@ import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import type { Pair } from '../analyses/usePair'
 import type { Track } from '../social/contracts'
+import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import type { Talk } from './clock'
 import { putDraft } from './keep'
@@ -36,6 +37,7 @@ export async function shared(m: Made, others: boolean): Promise<Made | null> {
   return { ...m, slots: [a!, b!], talk: { ...m.talk, ...(ink ? { ink } : {}) } }
 }
 
+const keeping = requestKey()
 export type Way = 'post' | 'send' | 'keep' | 'file'
 export interface WayOut { way: Way; icon: IconName; title: string; line: string }
 /** Where it can go, each a button on the recorder (WEB-334): the last is the one most want. A friend's lap: they read no messages here, and a file reaches
@@ -59,7 +61,8 @@ export async function goWay(way: Way, m: Made, from: HTMLElement | null): Promis
   let done = false
   await asMe(from, async () => {
     const [a, b] = await Promise.all([api.post(ids.a), api.post(ids.b)]), { cmp } = await compared(a, b)
-    const x = await postAnalysis({ ...ids, title: titleOf(cmp, b.track.name), notes: [], visibility: 'private', talk: m.talk, ...sound })
+    const x = await postAnalysis({ key: keeping.of([ids, m.talk]), ...ids, title: titleOf(cmp, b.track.name), notes: [], visibility: 'private', talk: m.talk, ...sound })
+    keeping.forget()
     done = true
     toast('Kept. Only you see it.', { action: { label: 'Open', run: () => { location.hash = to.analysis(x.id) } } })
   })

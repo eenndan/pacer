@@ -1,10 +1,11 @@
 // What can be done with a lap or a comparison (WEB-204), one sheet from everywhere: whom to send it to, then the actions (actions/*.action.ts).
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import type { User } from '../social/contracts'
+import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { friendsIn } from '../friends/names'
@@ -24,13 +25,14 @@ async function whom(): Promise<User[]> {
 }
 
 function Body({ what, from, close }: { what: Attach; from: HTMLElement; close: () => void }) {
-  const [of, set] = useState<Attached | null>(null), [people, some] = useState<User[]>([]), [sent, mark] = useState<ReadonlySet<string>>(new Set()), [busy, hold] = useState<string | null>(null)
+  const [of, set] = useState<Attached | null>(null), [people, some] = useState<User[]>([]), [sent, mark] = useState<ReadonlySet<string>>(new Set()), [busy, hold] = useState<string | null>(null), key = useRef(requestKey()).current
   useEffect(() => { void resolve(what).then(set); void whom().then(some, () => {}) }, [])
   const sendTo = async (u: User) => {
     hold(u.id)
     try {
       const t = await startThread([u.handle])
-      await send(t.id, { text: '', attach: what })
+      await send(t.id, { key: key.of([t.id, what]), text: '', attach: what })
+      key.forget()
       mark(new Set([...sent, u.id]))
       toast(`Sent to ${u.name}`, { action: { label: 'Open', run: () => { close(); location.hash = to.messages(t.id) } } })
     } catch (e) { toast(lineOf(e), { bad: true }) }

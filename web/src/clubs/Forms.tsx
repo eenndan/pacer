@@ -1,6 +1,6 @@
 // A club's small forms (WEB-256): a day to come or gone, the week's corner, a note at a corner, friends, the cover.
 import { trackNames } from '../boards/names'
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { asMe } from '../community/asMe'
 import { useLive } from '../community/use'
 import { CLUB_NOTE_MAX } from '../community/types'
@@ -10,6 +10,7 @@ import { Chip, Empty } from '../kit/controls'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type Conditions, type User, type VehicleClass } from '../social/contracts'
+import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { failed, useAsync } from '../social/ui'
 import { addFriend, chooseCorner, CLUBS, cornersAt, friendsOf, groundsOf, hereOf, pinNote, planDay, setCover, type Bench, type Here, type Week } from './data'
@@ -25,10 +26,11 @@ const Wrong = (props: { line: string | null }) => (props.line ? <p class="bd-err
 
 export function DayForm({ h, close }: { h: Here; close: () => void }) {
   const tracks = useAsync(() => trackNames(), []), at = groundsOf(h)[0], today = isoOf(Date.now())
-  const [track, setTrack] = useState(at?.track ?? h.club.homeTrack?.id ?? ''), [cls, setCls] = useState<VehicleClass>(at?.vehicleClass ?? h.r.me?.vehicleClass ?? VEHICLE_CLASSES[0]), [cond, setCond] = useState<Conditions>('Dry'), [from, setFrom] = useState(today), [until, setUntil] = useState(today), [title, name] = useState('')
+  const [track, setTrack] = useState(at?.track ?? h.club.homeTrack?.id ?? ''), [cls, setCls] = useState<VehicleClass>(at?.vehicleClass ?? h.r.me?.vehicleClass ?? VEHICLE_CLASSES[0]), [cond, setCond] = useState<Conditions>('Dry'), [from, setFrom] = useState(today), [until, setUntil] = useState(today), [title, name] = useState(''), asked = useRef(requestKey()).current
   const on = track || tracks.data?.[0]?.id || ''
   const f = useSend(async () => {
-    const key = await planDay(h.club.id, { track: on, vehicleClass: cls, conditions: cond, from, to: until < from ? from : until }, title)
+    const m = { track: on, vehicleClass: cls, conditions: cond, from, to: until < from ? from : until }, key = await planDay(h.club.id, m, title, asked.of([m, title]))
+    asked.forget()
     close()
     location.hash = to.clubDay(h.club.id, key)
   })
@@ -64,8 +66,8 @@ export function CornerForm({ h, now, close }: { h: Here; now: Week | null; close
 }
 
 export function NoteForm({ h, b, corner, close }: { h: Here; b: Bench; corner: number; close: () => void }) {
-  const [n, pick] = useState(corner), [text, write] = useState(''), q = b.quick.get(n), me = h.r.id
-  const f = useSend(async () => { await pinNote(h.club.id, { track: b.where.track, vehicleClass: b.where.vehicleClass, corner: n, text }); close(); toast(`Pinned at C${n}`) })
+  const [n, pick] = useState(corner), [text, write] = useState(''), q = b.quick.get(n), me = h.r.id, asked = useRef(requestKey()).current
+  const f = useSend(async () => { await pinNote(h.club.id, { track: b.where.track, vehicleClass: b.where.vehicleClass, corner: n, text }, asked.of([b.where, n, text])); asked.forget(); close(); toast(`Pinned at C${n}`) })
   return (
     <form class="cb-form bd" onSubmit={f.send}>
       <Corners all={b.corners.map((c) => c.n)} on={n} pick={pick} />

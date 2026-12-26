@@ -1,0 +1,75 @@
+// What was sent and arrived, though the page never heard so, and is sent again (SRV-87): PACER_SERVER=http://127.0.0.1:8787 node scripts/online/again.mjs
+// Each time the server gets the question, and the line breaks before its answer. The page gives the words back, the driver presses again, and it must be there once.
+import { chromium } from 'playwright'
+import { sampleDrive } from '../../../server/scripts/client.mjs'
+
+const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', salt = Math.random().toString(36).slice(2, 7)
+let bad = 0
+const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : ` ${more}`}`) }
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
+async function person(name) {
+  // Without the worker that keeps the pages: a line it opens is not one that can be cut here.
+  const page = await (await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } })).newPage(), handle = `${name}_${salt}`
+  page.setDefaultTimeout(15_000)
+  const ask = (path, ...args) => page.evaluate(async ([path, args]) => { const a = await (await fetch(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(args.map((v, i) => [i, v]))) })).json(); if (a.error) throw new Error(`${path}: ${a.error.code}: ${a.error.message}`); return a.value }, [path, args])
+  await page.goto(BASE)
+  await ask('more/account/local', handle)
+  await page.reload()
+  return { page, ask, handle, go: (h) => page.evaluate((x) => { location.hash = x }, h) }
+}
+try {
+  const given = await sampleDrive(), [ann, ben] = await Promise.all([person('ann'), person('ben')]), { page, ask } = ann
+  delete given.trace.openMs
+  const lap = (p, track) => p.ask('social/share', { track, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
+  const hers = await lap(ann, { name: `Again ${salt}` }), track = hers.track.id, his = await lap(ben, { id: track })
+  await ask('social/follow', ben.handle, true); await ben.ask('social/follow', ann.handle, true)
+  /** The next question to `path` arrives; its answer does not. */
+  let cut = 0
+  const lose = (path, before = async () => {}) => page.route(`**/api/${path}`, async (r) => { await r.fetch(); cut++; await before(); await r.abort() }, { times: 1 })
+  const twice = async (name, { path, at, press, count, back }) => {
+    if (process.argv[2] && !name.includes(process.argv[2])) return
+    try {
+      // Loaded anew: the page before has a field of the same name, for a moment more.
+      await ann.go(at); await page.reload()
+      const was = cut
+      await lose(path)
+      await press(false)
+      for (let i = 0; i < 50 && cut === was; i++) await page.waitForTimeout(100)
+      await back?.()
+      const heard = page.waitForResponse((r) => r.url().endsWith(path))
+      await press(true)
+      await heard
+      await page.waitForTimeout(300)
+      const n = await count()
+      ok(`${name}: once`, cut === was + 1 && n === 1, `(${n} times, cut ${cut - was})`)
+    } catch (e) { ok(name, false, e.message.split('\n').slice(0, 4).join(' ')) }
+  }
+  const field = (name, words) => async () => { const f = page.getByRole('textbox', { name }); await f.fill(words); await f.press('Enter') }
+  const still = (name, words) => async () => { const f = page.getByRole('textbox', { name }); for (let i = 0; i < 50 && (await f.inputValue()) !== words; i++) await page.waitForTimeout(100); if ((await f.inputValue()) !== words) throw new Error(`the words are not back: "${await f.inputValue()}"`); await page.waitForTimeout(200) }
+
+  const t = await ask('community/messages/startThread', [ben.handle]), say = /^Message to/
+  await twice('a message', { path: 'community/messages/send', at: `#/messages/${t.id}`, press: field(say, 'Late there'), back: still(say, 'Late there'), count: async () => (await ask('community/messages/messages', t.id)).items.filter((m) => m.text === 'Late there').length })
+  if (!process.argv[2] || 'a message'.includes(process.argv[2])) {
+    // Two that say the same are two; and what was begun meanwhile stays, after what comes back.
+    const f = page.getByRole('textbox', { name: say })
+    await f.fill('Yes'); await f.press('Enter'); await f.fill('Yes'); await f.press('Enter')
+    await page.waitForTimeout(1500)
+    ok('the same said twice is there twice', (await ask('community/messages/messages', t.id)).items.filter((m) => m.text === 'Yes').length === 2)
+    await lose('community/messages/send', async () => { await f.fill('And then') })
+    await f.fill('First'); await f.press('Enter')
+    await still(say, 'First\nAnd then')().then(() => ok('what comes back does not lose what was begun, nor is it lost', true), (e) => ok('what comes back does not lose what was begun, nor is it lost', false, e.message))
+  }
+  const d = await ask('community/duels/askDuel', { handle: ben.handle, trackId: track, vehicleClass: 'Senior', format: 'best', days: 7 })
+  await ben.ask('community/duels/answerDuel', d.id, true)
+  await twice('a word in a duel', { path: 'community/duels/sayInDuel', at: `#/duel/${d.id}`, press: field('Say something', 'Come on'), back: still('Say something', 'Come on'), count: async () => (await ask('community/duels/duelTalk', d.id)).filter((w) => w.text === 'Come on').length })
+  const from = new Date().setHours(0, 0, 0, 0), day = await ask('community/days/makeDay', { trackId: track, from, to: from + 864e5, date: new Date(from + 432e5).toISOString().slice(0, 10) })
+  await twice('a word on a day', { path: 'community/days/sayInDay', at: `#/day/${day.id}`, press: field('Say something', 'Rain at three'), back: still('Say something', 'Rain at three'), count: async () => (await ask('community/days/dayTalk', day.id)).filter((w) => w.text === 'Rain at three').length })
+  const x = await ask('community/analyses/postAnalysis', { a: hers.id, b: his.id, title: 'Two', text: '', notes: [], visibility: 'public' })
+  await twice('a comment on a comparison', { path: 'community/analyses/commentAnalysis', at: `#/analysis/${x.id}`, press: field('Your comment', 'Later'), back: still('Your comment', 'Later'), count: async () => (await ask('community/analyses/analysisComments', x.id)).filter((c) => c.text === 'Later').length })
+  // The page itself is loaded again between the two: its draft is kept, and so is what it was asked under.
+  const title = page.getByRole('textbox', { name: /title/i }).first(), post = page.getByRole('button', { name: 'Post', exact: true }).last()
+  await twice('a comparison, and the page loaded again', { path: 'community/analyses/postAnalysis', at: `#/analysis/new?a=${hers.id}&b=${his.id}`, press: async (again) => { if (!again) await title.fill(`Mine ${salt}`); await post.click() }, back: async () => { await page.waitForTimeout(500); await page.reload(); await title.waitFor(); if ((await title.inputValue()) !== `Mine ${salt}`) throw new Error('the draft is gone') }, count: async () => (await ask('community/analyses/analyses', { handle: ann.handle })).items.filter((a) => a.title === `Mine ${salt}`).length })
+  const club = await ask('social/makeClub', { name: `Again ${salt}`, homeTrackId: track })
+  await twice('a day of a club', { path: 'more/clubs/planDay', at: `#/club/${club.id}`, press: async (again) => { if (!again) { await page.getByRole('button', { name: /day/i }).first().click(); await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Winter') } await page.getByRole('button', { name: 'Make the day' }).click() }, back: () => page.getByRole('dialog').getByRole('alert').waitFor(), count: async () => (await ask('more/clubs/days', club.id)).length })
+} finally { await browser.close() }
+process.exit(bad ? 1 : 0)
