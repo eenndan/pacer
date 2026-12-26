@@ -22,10 +22,14 @@ export default function Saved(props: { handle: string }) {
     standing(() => api.saved(next)).then((q) => laps.set((was) => { const had = new Set(was.items.map((p) => p.id)); return { items: [...was.items, ...q.items.filter((p) => !had.has(p.id))], next: q.next } }), () => {}).finally(() => wait(false))
   }
   if (laps.error) return <Failed line={laps.error} retry={laps.retry} />
+  // Without one yet, the laps come first (SRV-101): an empty album filled a phone, and the lap just saved lay below it.
+  const albums = (
+    <section aria-labelledby="sv-c"><h2 class="k-head" id="sv-c">Collections</h2>
+      <div class="col-list"><NewCollection />{sets.data?.map((c) => <CollectionCard key={c.id} of={c} />)}</div></section>
+  )
   return (
     <div class="sv">
-      <section aria-labelledby="sv-c"><h2 class="k-head" id="sv-c">Collections</h2>
-        <div class="col-list"><NewCollection />{sets.data?.map((c) => <CollectionCard key={c.id} of={c} />)}</div></section>
+      {sets.data?.length ? albums : null}
       {study.data?.items.length ? (
         <section aria-labelledby="sv-s"><h2 class="k-head" id="sv-s">Studying</h2>
           <div class="sv-study">
@@ -36,8 +40,9 @@ export default function Saved(props: { handle: string }) {
           </div></section>
       ) : null}
       <section aria-labelledby="sv-a"><h2 class="k-head" id="sv-a">All saved</h2>
-        {!laps.data ? <Waiting n={6} /> : laps.data.items.length ? <><Grid label="Saved laps">{laps.data.items.map((p) => <Tile key={p.id} post={p} by />)}</Grid>{laps.data.next ? <More more={more} /> : null}</>
+        {!laps.data || !(sets.data || sets.error) ? <Waiting n={6} /> : laps.data.items.length ? <><Grid label="Saved laps">{laps.data.items.map((p) => <Tile key={p.id} post={p} by />)}</Grid>{laps.data.next ? <More more={more} /> : null}</>
           : <Empty icon="bookmark-simple" title="Nothing saved yet" action={{ label: 'Find laps', href: '#/explore' }} />}</section>
+      {(sets.data || sets.error) && !sets.data?.length ? albums : null}
     </div>
   )
 }

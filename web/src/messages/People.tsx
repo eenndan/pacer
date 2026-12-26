@@ -7,29 +7,43 @@ import { withCircle } from '../community/reader'
 import { threads } from '../community/api/messages'
 import type { User } from '../community/types'
 import { byFile } from '../friends/names'
+import { clubPeople, myClubs } from '../social/lists'
 import { matches } from '../social/maths'
 import './people.css'
 
-async function everyone(): Promise<{ user: User; line: string }[]> {
+/** `of`: the clubs they are in with me, by whose name they are found too. */
+interface One { user: User; line: string; of?: string }
+const lineFor = (u: User): string => `@${u.handle}${u.vehicleClass ? ` · ${u.vehicleClass}` : ''}`
+/** Who drives in a club of mine: to its head of thirty it was said that nobody was here (SRV-101). */
+async function mates(): Promise<One[]> {
+  const all = new Map<string, One>()
+  for (const c of await myClubs()) for (const user of await clubPeople(c.id)) { const was = all.get(user.id); all.set(user.id, { user, line: `${lineFor(user)} · ${c.name}`, of: was ? `${was.of} ${c.name}` : c.name }) }
+  return [...all.values()]
+}
+async function everyone(): Promise<One[]> {
   const [r, t] = await Promise.all([withCircle(), threads().catch(() => ({ items: [] }))])
   const last = new Map(t.items.filter((x) => x.people.length === 1 && !x.request).map((x, i) => [x.people[0]!.id, i]))
   const follows = (u: User) => r.follows(r.id, u.id), rank = (u: User) => (last.has(u.id) ? last.get(u.id)! : byFile(u) ? 50 : follows(u) ? 100 : 200)
-  return r.people.filter((u) => u.id !== r.id && !r.blocked(u.id)).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((user) => ({ user, line: byFile(user) ? 'Gets it as a file' : `@${user.handle}${user.vehicleClass ? ` · ${user.vehicleClass}` : ''}${r.sample(user.id) ? ' · Sample' : ''}` }))
+  const known = new Map([...t.items.filter((x) => !x.request).flatMap((x) => x.people), ...r.people].map((u) => [u.id, u]))
+  return [...known.values()].filter((u) => u.id !== r.id && !r.blocked(u.id)).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((user) => ({ user, line: byFile(user) ? 'Gets it as a file' : `${lineFor(user)}${r.sample(user.id) ? ' · Sample' : ''}` }))
 }
 
 /** `picked`: handles. `max`: so many at most. `only`: these alone may be picked, with the reason for the others. */
 export function People(props: { picked: readonly string[]; onPick: (handles: string[]) => void; max: number; only?: (u: User) => string | null; class?: string }) {
-  const [all, set] = useState<{ user: User; line: string }[] | null>(null), [q, ask] = useState('')
-  useEffect(() => { void everyone().then(set, () => set([])) }, [])
+  const [all, set] = useState<One[] | null>(null), [q, ask] = useState('')
+  // Those of my clubs come after those I know, and are left out where they are among them; `more`: whoever is not there yet.
+  const add = (more: readonly One[]) => set((was) => { const got = new Map(more.map((x) => [x.user.id, x])), had = (was ?? []).map((x) => (x.of || !got.get(x.user.id)?.of ? x : { ...x, of: got.get(x.user.id)!.of })), ids = new Set(had.map((x) => x.user.id)); return [...had, ...more.filter((x) => !ids.has(x.user.id))] })
+  useEffect(() => { void Promise.all([everyone().catch(() => []), mates().catch(() => [])]).then(([known, club]) => withCircle().then((r) => { set(known); add(club.filter(({ user: u }) => u.id !== r.id && !r.blocked(u.id))) })) }, [])
   // Online there are more people than the page knows.
   if (import.meta.env.VITE_ONLINE) useEffect(() => {
     let off: (() => void) | undefined, on = true
-    void import('../../online/find').then((m) => { if (on) off = m.finding(q, (more) => set((was) => [...was ?? [], ...more.filter((u) => !was?.some((x) => x.user.id === u.id)).map((user) => ({ user, line: `@${user.handle}${user.vehicleClass ? ` · ${user.vehicleClass}` : ''}` }))])) }, () => {})
+    void import('../../online/find').then((m) => { if (on) off = m.finding(q, (more) => add(more.map((user) => ({ user, line: lineFor(user) })))) }, () => {})
     return () => { on = false; off?.() }
   }, [q, !all])
   const { picked, max } = props
-  const shown = useMemo(() => (all ?? []).filter(({ user: u }) => !q.trim() || matches(u.name, q) >= 0 || matches(u.handle, q) >= 0), [all, q])
-  const toggle = (h: string) => props.onPick(picked.includes(h) ? picked.filter((x) => x !== h) : max === 1 ? [h] : [...picked, h].slice(0, max))
+  const shown = useMemo(() => (all ?? []).filter(({ user: u, of }) => matches(u.name, q) || matches(u.handle, q) || matches(of ?? '', q)), [all, q])
+  // Whoever is found is chosen, and the next one looked for: the last name had to be taken out by hand.
+  const toggle = (h: string) => { if (max > 1 && !picked.includes(h)) ask(''); props.onPick(picked.includes(h) ? picked.filter((x) => x !== h) : max === 1 ? [h] : [...picked, h].slice(0, max)) }
   return (
     <div class={`pp ${props.class ?? ''}`}>
       <label class="pp-find"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Search drivers" aria-label="Search drivers" autocomplete="off" value={q} onInput={(e) => ask(e.currentTarget.value)} /></label>
