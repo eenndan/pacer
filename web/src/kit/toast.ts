@@ -1,4 +1,4 @@
-// One line over the page, gone in 4 s (WEB-203): toast('Saved', { action: { label: 'Undo', run } }). A new one takes the last one's place.
+// One line over the page, gone in 4 s, in 10 with something to press (WEB-203, SRV-86): toast('Saved', { action: { label: 'Undo', run } }). A new one takes the last one's place.
 import './kit.css'
 
 let box: HTMLElement | null = null, timer = 0, turn = 0
@@ -45,7 +45,7 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     t.append(b)
   }
   t.onclick = (e) => { if (e.target !== t.lastChild || !o.action) end() }   // away at a touch
-  const wait = () => { timer = window.setTimeout(() => (t.matches(':hover, :focus-within') ? wait() : end()), o.ms ?? (o.action ? 6000 : 4000)) }
+  const wait = () => { timer = window.setTimeout(() => (t.matches(':hover, :focus-within') ? wait() : end()), o.ms ?? (o.action ? 10_000 : 4000)) }
   const show = () => {
     if (mine !== turn) return
     seat()                    // open before the line is in it: only so is it said
