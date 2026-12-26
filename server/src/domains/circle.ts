@@ -1,14 +1,15 @@
 // What the pages work with themselves (web/online/reader.ts): the reader, whom they know, and laps by the question a page has. Never everything there is: each
 // answer has an end. Whom the reader blocked is told to them; that somebody blocked the reader is told to nobody, those people are only not there.
 import { CONDITIONS, SocialError, VEHICLE_CLASSES, type Privacy, type Track, type User } from '../../../web/src/social/contracts'
+import { ownIds, peopleAmong, tiedTo } from '../circled'
 import { type Ctx, type Me, cursorIn, cursorOf, need, no } from '../ctx'
-import { lapsBy, peopleOf, personAt, trackOf } from '../dress'
+import { lapsBy, personAt, trackOf } from '../dress'
 import { fits } from '../follows'
 import { BATCH, PERSON_MOST, RECORDS_MOST, RECORD_MOST, isKept, type KeptRecord } from '../keeps'
 import { limit } from '../limit'
 import { tell } from '../live'
 import { answered } from '../marked'
-import { away, ranks, seesLap, unblocked, unmuted } from '../see'
+import { ranks, seesLap, unblocked, unmuted } from '../see'
 import { and, list, sql, Sql } from '../sql'
 import { trackRows } from '../tracks'
 import type { Table } from './table'
@@ -36,17 +37,13 @@ const PARTS = {
   /** Whom they follow and who follows them, by id. */
   ties: async (c: Ctx) => { const [follows, followers] = await Promise.all([tied(c, 'follow'), tied(c, 'follow', true)]); return { follows, followers } },
   /** Those, and the muted, as people. */
-  people: async (c: Ctx) => [...(await peopleOf(c, (await Promise.all([tied(c, 'follow'), tied(c, 'follow', true), tied(c, 'mute')])).flat())).values()],
+  people: async (c: Ctx) => peopleAmong(c, (await Promise.all([tied(c, 'follow'), tied(c, 'follow', true), tied(c, 'mute')])).flat()),
   /** Their own laps and those kept from files. How many liked one is not in it: nothing is shown out of this, and it would be another with every like. */
   own: async (c: Ctx) => { const { posts, ...f } = await found(c, await ownLaps(c), c.me?.user.homeTrackId ? [c.me.user.homeTrackId] : []); return { ...f, posts: posts.map(({ likeCount: _, commentCount: _c, ...p }) => { const { author, mine, ...rest } = p; return mine ? rest : p }) } },
   /** The last ones of others. */
   fresh: async (c: Ctx) => { const { posts, ...f } = await found(c, await freshLaps(c)); return { ...f, posts: posts.map(({ likeCount: _, commentCount: _c, ...p }) => p) } },
 } satisfies Record<string, (c: Ctx) => Promise<unknown>>
-const tied = async (c: Ctx, kind: 'follow' | 'mute', back = false): Promise<string[]> => {
-  const [of, to] = back ? [new Sql('t.to_id', []), new Sql('t.by_id', [])] : [new Sql('t.by_id', []), new Sql('t.to_id', [])]
-  return c.me ? (await c.all<{ id: string }>(sql`SELECT ${to} AS id FROM ties t WHERE t.kind = ${kind} AND ${of} = ${c.who} AND ${to} NOT IN ${away(c)} ORDER BY t.at DESC, ${to} LIMIT ${PEOPLE}`)).map((x) => x.id) : []
-}
-const ownLaps = async (c: Ctx): Promise<string[]> => (c.me ? (await c.all<{ id: string }>(sql`SELECT id FROM (SELECT id, created_at FROM laps WHERE author_id = ${c.who} UNION SELECT id, created_at FROM laps WHERE kept_by = ${c.who}) ORDER BY created_at DESC LIMIT ${OWN}`)).map((x) => x.id) : [])
+const tied = (c: Ctx, kind: 'follow' | 'mute', back = false): Promise<string[]> => tiedTo(c, kind, back, PEOPLE), ownLaps = (c: Ctx): Promise<string[]> => ownIds(c, OWN)
 const freshLaps = async (c: Ctx): Promise<string[]> => (await c.all<{ id: string }>(sql`SELECT l.id FROM laps l WHERE ${and(seesLap(c), sql`l.author_id <> ${c.who}`, unmuted(c, new Sql('l.author_id', [])))} ORDER BY l.created_at DESC LIMIT ${NEW}`)).map((x) => x.id)
 async function known(c: Ctx, had: unknown = {}) {
   if (!had || typeof had !== 'object' || Array.isArray(had) || Object.entries(had).some(([k, v]) => !Object.hasOwn(PARTS, k) || typeof v !== 'string' || v.length > 40)) throw no('That could not be read.')
