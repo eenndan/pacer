@@ -31,7 +31,6 @@ async function post(p, words) {
   await p.page.getByRole('menuitem', { name: /^Post lap/ }).click()
   const sheet = p.page.getByRole('dialog').filter({ hasText: 'Post a lap' }), send = sheet.getByRole('button', { name: 'Post', exact: true }), name = p.page.getByRole('textbox', { name: "New track's name" }), // On a slow machine the moment under the post is a toast instead (Won.tsx): Home's own line tells of the day then.
     there = p.page.getByRole('article').filter({ hasText: words }).first()
-  for (let i = 0; i < 2; i++) await sheet.getByRole('button', { name: 'Next' }).click()
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
   await send.click()
   await name.or(there).first().waitFor()

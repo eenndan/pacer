@@ -48,6 +48,8 @@ is(goodSays({ laps: [3], levelS: 0.6 }), 'Lap 3 may be as good: GPS cannot tell 
 for (const [was, now] of [
   ['Start with C6 or C2: +0.38 s and +0.36 s sit closer together than your own lap-to-lap spread, so either is the same call.', 'C6 and C2 cost you about the same: start with either.'],
   ['Start with C1, C2 or C3: at +0.45 s each they sit closer together than your own lap-to-lap spread, so this cannot rank them.', 'C1, C2 and C3 cost you about the same: start with any of them.'],
+  ['no one habit explains it: your passes here are level with each other (middle half spans 0.06 s, under 0.07 s)', 'you lose it a little everywhere: no one thing in this corner stands out'],
+  ['Not ranked: only your best lap has been this quick here, and your typical pass is within 0.07 s of your next-quickest, so there is no repeatable target to aim at.', 'You were this quick here only once, on your best lap. Your other laps are all about as quick as each other.'],
   ['Start with C2: +0.30 s, and you have matched it on 5 of 20 laps.', 'Start with C2: it costs you 0.30 s a lap, and on 5 of 20 laps you did not lose it.'],
   ['brake later / shorter (~0.52 s longer on the brakes) — most of it on the apex', 'brake later, or for less long: you are on the brakes ~0.52 s longer than on your best lap — most of it on the apex'],
   ["Slow exit costing the most: C5. Your usual exit is 0.4 km/h under your best lap's, and the C5 → C6 straight after it takes 0.06 s longer than its best. More.", "No slow exit stands out. The one that costs most is C5, and it is 0.4 km/h under your best lap's: less than GPS can tell. More."],

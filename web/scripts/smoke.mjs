@@ -232,7 +232,8 @@ const WALKS = {
     await go('#/')
     await until(page, () => [...document.querySelectorAll('article video')].some((v) => !v.paused && v.currentTime > 0.05), 'the first film stands still', null, 15_000)
     expect(await page.evaluate(() => scrollY) === 0, 'Home was scrolled')
-    await page.locator('#topbar').getByRole('button', { name: 'Add video' }).waitFor()
+    // In words while there is nothing yet, and then it asks for the video at once; once the card below is waved away it is a sign, with a sheet of all there is to make (SRV-79).
+    await Promise.all([page.waitForEvent('filechooser'), page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()])
     step('what Pacer is, after two posts')
     const card = page.getByRole('article', { name: 'What Pacer does' })
     await rowsOfHome(page)
@@ -439,7 +440,7 @@ const WALKS = {
       for (let i = 0; i < 12; i++) { const p = document.createElement('p'); p.className = 'db-why'; p.textContent = 'A note about this recording, long enough for a line and a half of what is said here beside the track.'; from.after(p) }
       const d = document.querySelector('dialog.debrief'), foot = document.querySelector('.db-laps').getBoundingClientRect().bottom, longer = d.scrollHeight - d.clientHeight
       d.scrollTop = 1e6
-      return { longer, foot, h: innerHeight, last: document.querySelector('.db-keep').getBoundingClientRect().bottom, laps: document.querySelector('.db-laps li').getBoundingClientRect().top }
+      return { longer, foot, h: innerHeight, last: document.querySelector('.db-acts').getBoundingClientRect().bottom, laps: document.querySelector('.db-laps li').getBoundingClientRect().top }
     })
     expect(at.longer > 50 && at.foot <= at.h && at.last <= at.laps, `the laps are not at the foot of what is longer than the window: ${JSON.stringify(at)}`)
     step('the first line of Coaching')
@@ -1297,7 +1298,6 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().click()
     await on('menuitem', /^Post lap/).click()
     const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    for (const _ of [1, 2]) await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     await page.locator('.won').waitFor()
     step('the best lap, alone')
@@ -1332,8 +1332,8 @@ const WALKS = {
       await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().click()
       await on('menuitem', /^Post lap/).click()
       const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
+      await sheet.getByRole('button', { name: 'Lap', exact: true }).click()
       await sheet.getByRole('radiogroup', { name: 'Lap', exact: true }).getByRole('radio').nth(i).click()
-      for (const _ of [1, 2]) await sheet.getByRole('button', { name: 'Next' }).click()
       await page.evaluate(() => { window.__said.length = 0; delete window.__from; delete window.__took })
       await sheet.getByRole('button', { name: 'Post', exact: true }).click()
       await page.locator('.won').waitFor()
@@ -1407,8 +1407,6 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
     await on('menuitem', /^Post lap/).click()
     const words = 'A smoke lap, in no hurry', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    await sheet.getByRole('button', { name: 'Next' }).click()
-    await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     step('on Home')
@@ -1422,10 +1420,9 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
     await on('menuitem', /^Post lap/).click()
     const words = 'Weighed in', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    await sheet.getByRole('button', { name: 'Next' }).click()
-    await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
     step('its setup')
+    await sheet.getByRole('button', { name: 'More details' }).click()
     await sheet.getByRole('button', { name: /^Kart and weight Add/ }).click()
     const panel = page.locator('.mk-panel')
     await panel.getByRole('button', { name: 'Two-stroke' }).click()
@@ -2046,7 +2043,7 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
     await on('menuitem', /^Post lap/).click()
     const words = 'Friday, by another logger', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    await sheet.getByRole('button', { name: 'Next' }).click()
+    await sheet.getByRole('button', { name: 'Cover', exact: true }).click()
     expect(!(await sheet.getByRole('button', { name: 'Video', exact: true }).count()), 'a cover out of a video it has not')
     await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByText('Dustbowl Nine').first().waitFor()   // known by the line of the lap
@@ -2098,6 +2095,7 @@ const WALKS = {
     await db.waitFor({ timeout: 40_000 })
     await db.getByRole('button', { name: /^(Compare with|Send my lap)/ }).waitFor()
     expect(await db.locator('.go').count() === 1, 'one main action')
+    await db.getByRole('button', { name: 'More', exact: true }).click()
     await db.getByRole('switch', { name: 'New recordings open here' }).waitFor()
     step('another address closes it')
     await page.evaluate(() => { location.hash = '#/library' })
@@ -2366,8 +2364,6 @@ const WALKS = {
         await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
         await on('menuitem', /^Post lap/).click()
         const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-        await sheet.getByRole('button', { name: 'Next' }).click()
-        await sheet.getByRole('button', { name: 'Next' }).click()
         await sheet.getByRole('button', { name: 'Post', exact: true }).click()
         await sheet.waitFor({ state: 'detached' })
       }
@@ -2426,7 +2422,9 @@ const WALKS = {
     await page.addInitScript(() => { delete window.showOpenFilePicker })
     await go('#/')
     await page.waitForFunction(() => document.querySelector('main')?.textContent.trim())
-    await take(page, files[0], 'one.pacerlap')
+    // Chosen where a video is: what somebody new presses with the file he was sent (SRV-79).
+    const [sent] = await Promise.all([page.waitForEvent('filechooser'), on('button', 'Add your video').click()])
+    await sent.setFiles({ name: 'one.pacerlap', mimeType: 'application/octet-stream', buffer: Buffer.from(files[0]) })
     await on('heading', 'Dan sent you this lap').waitFor()
     await go('#/')
     await page.reload()
@@ -2637,7 +2635,7 @@ const WALKS = {
   /** A phone by its fingers (WEB-258): a sheet dragged closed by what is in it, Back to the same place, laps swiped, and the bar's Watch back to the first. */
   'phone-hands': { as: PHONE, walk: async ({ page, ctx, go, on }) => {
     const { finger } = await hand(page, ctx)
-    await go('#/')
+    await go('#/me')
     await page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()
     await on('dialog', 'Create').waitFor()
     await page.waitForTimeout(400)
@@ -2986,8 +2984,6 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
     await on('menuitem', /^Post lap/).click()
     const words = 'To be linked', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    await sheet.getByRole('button', { name: 'Next' }).click()
-    await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     await page.getByRole('article').filter({ hasText: words }).getByRole('button', { name: 'Send', exact: true }).first().click()

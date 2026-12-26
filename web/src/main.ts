@@ -217,7 +217,7 @@ addEventListener('drop', (e) => {
   document.body.classList.remove('over')
   if (!e.dataTransfer?.types.includes('Files')) return   // or a lap dragged inside the page (WEB-230)
   // Once the navigation is there it takes such a drop before this listener (social/openFile.ts).
-  const { files } = e.dataTransfer, laps = [...files].filter((f) => /\.pacerlap$/i.test(f.name))
+  const { files } = e.dataTransfer, laps = [...files].filter(isLap)
   if (laps[0] && !fromFileList(files)[0]) {
     window.__laps = laps
     msg.textContent = 'Opening the lap…'
@@ -228,19 +228,22 @@ addEventListener('drop', (e) => {
 
 // The file picker gives handles (kept for a one-click reopen, WEB-20) where it exists; the
 // <input> elsewhere (Safari, Firefox), whose Files carry no handle.
+/** A friend's lap, not a recording: social/dropped.ts opens it. */
+const isLap = (f: { name: string }): boolean => /\.pacerlap$/i.test(f.name), lapsGo = (laps: File[]): void => void dispatchEvent(new CustomEvent('pacer:laps', { detail: laps }))
 async function pick(): Promise<void> {
   if (!window.showOpenFilePicker) return input.click()
   let picked: FileSystemFileHandle[]
   try {
     picked = await window.showOpenFilePicker({
       multiple: true,
-      types: [{ description: 'Video, or a log', accept: { 'video/mp4': ['.mp4', '.MP4'], 'video/quicktime': ['.mov', '.MOV'], 'video/x-m4v': ['.m4v'], 'text/csv': ['.csv', '.CSV'], 'text/plain': ['.vbo', '.VBO'], 'application/gpx+xml': ['.gpx', '.GPX'] } }],
+      types: [{ description: 'Video, or a log', accept: { 'video/mp4': ['.mp4', '.MP4'], 'video/quicktime': ['.mov', '.MOV'], 'video/x-m4v': ['.m4v'], 'text/csv': ['.csv', '.CSV'], 'text/plain': ['.vbo', '.VBO'], 'application/gpx+xml': ['.gpx', '.GPX'], 'application/octet-stream': ['.pacerlap'] } }],
     })
   } catch (e) {
     // Cancelled; anything else (a policy block, say) falls back to the plain input.
     if ((e as DOMException)?.name !== 'AbortError') input.click()
     return
   }
+  if (picked.every(isLap)) return lapsGo(await Promise.all(picked.map((h) => h.getFile())))
   const out: ChapterFile[] = []
   take(Promise.all(picked.map((h) => fromHandle(h, out))).then(() => ({ files: out })))
 }
@@ -249,8 +252,9 @@ document.getElementById('choose')!.addEventListener('click', () => void pick())
 addEventListener('pacer:add', () => void pick())
 input.addEventListener('change', () => {
   if (!input.files?.length) return
-  const files = fromFileList(input.files)
+  const all = [...input.files], files = fromFileList(input.files)
   input.value = ''
+  if (all.every(isLap)) return lapsGo(all)
   take(Promise.resolve({ files }))
 })
 
