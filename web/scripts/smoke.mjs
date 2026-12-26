@@ -85,7 +85,7 @@ const abroad = new Set()
 /** In the page, once its walk has failed: where it is, what still loads, and its first words. */
 const shown = () => {
   const busy = [...document.querySelectorAll('[aria-busy=true]')].map((e) => e.className || e.tagName), late = [...document.querySelectorAll('link[rel=stylesheet]')].filter((l) => !l.sheet).map((l) => l.href.split('/').pop())
-  const words = (document.querySelector('[role=dialog]') ?? document.querySelector('main') ?? document.body).innerText.replace(/\s+/g, ' ').slice(0, 300)
+  const words = (['dialog[open], [role=dialog]', 'main'].flatMap((q) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility()).slice(-1))[0] ?? document.body).innerText.replace(/\s+/g, ' ').slice(0, 300)
   return `${location.hash || '#'} (${document.readyState}${busy.length ? `, still busy: ${busy.slice(0, 4).join(', ')}` : ''}${late.length ? `, style sheets not here: ${late.slice(0, 4).join(', ')}` : ''}): "${words}"`
 }
 
@@ -95,7 +95,8 @@ async function run(name) {
   const watched = (p) => {
     p.setDefaultTimeout(20_000)
     p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || wrong.push(`page error: ${e.message}`))
-    // Firefox says this of every file a reload cut off. Said at any other time, the file did not come: that stays a fault.
+    // Firefox says this of every file a reload cut off, and Playwright's own part in it so of a worker (chrome://juggler, SRV-94). Said at any other time, the file
+    // did not come: that stays a fault.
     // WebKit says its own of the kept pictures (world/poster.ts) a reload cut off (WEB-341).
     let moved = -Infinity
     p.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === p.mainFrame()) moved = Date.now() })
@@ -104,7 +105,7 @@ async function run(name) {
       const said = `console: ${m.text()} (${p.url().split('#')[1] ?? ''})`, now = Date.now()
       // WebKit says so of a <video> let go while it was reading its file (SRV-68). A picture that is missing is a walk's to see.
       if (engine === 'webkit' && /WebKitBlobResource error 1\./.test(said)) return
-      const cut = { firefox: /A ServiceWorker intercepted the request/, webkit: /Cache API operation failed: Context is stopped/ }[engine]
+      const cut = { firefox: /A ServiceWorker intercepted the request|NS_BINDING_ABORTED.*chrome:\/\/juggler\//, webkit: /Cache API operation failed: Context is stopped/ }[engine]
       if (!cut?.test(said)) return void wrong.push(said)
       waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) wrong.push(said); ok() }, 1000)))
     })

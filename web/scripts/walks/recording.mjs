@@ -319,13 +319,15 @@ export default {
     await page.getByRole('dialog').getByRole('button', { name: /^Clear library/ }).click()
     await page.getByRole('group', { name: 'Clear library?' }).getByText(/The video files themselves.* the names and marks of 1 video without telemetry/).waitFor()
     await on('button', 'Clear 1 recording').click()
-    await on('button', 'Undo').waitFor()
+    // Of this and nothing else: the one for "Following", from the start, may be up still, and was pressed then (SRV-94).
+    const undo = page.locator('.k-toast').filter({ hasText: /^Cleared 1 recording/ }).getByRole('button', { name: 'Undo' })
+    await undo.waitFor()
     const now = await kept()
     expect(was.recordings && was.laps && !now.recordings && !now.laps, `not cleared: ${now.recordings}`)
     expect(was.rest.length > 10 && now.rest === was.rest, 'something else went with the recordings')
     step('undo')
-    await on('button', 'Undo').click()
-    await on('button', /^Open /).first().waitFor()
+    await undo.click()
+    await on('button', /^Open /).first().waitFor().catch(async (e) => { throw new Error(`${(await kept()).recordings ? 'it is back in the store, and the page does not show it' : 'it is not back'}: ${e.message}`) })
     expect(JSON.stringify(await kept()) === JSON.stringify(was), 'Undo did not bring all of it back')
   },
   'backup-restore': async ({ page, ctx, go, on, step }) => {

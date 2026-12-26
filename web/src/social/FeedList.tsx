@@ -148,8 +148,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       const [m, b] = await Promise.all([import('../community/cards/home'), was ? was.more?.(until).then((others) => (others ? { ...was, others } : was)) ?? was : props.besides(until)])
       gone = k.beside !== was   // a lap went meanwhile (`without`)
       if (!live.current || gone || (Card && b === was)) return
-      const el = list.current, t = now.current.tops, top = el?.getBoundingClientRect().top ?? 52, i = cardAt(t, 52 - top)
-      if (b !== was && top < 52 && now.current.items[i]) hold.current = { id: now.current.items[i].id, y: top + t[i]! }
+      if (b !== was) holdStill(list.current?.getBoundingClientRect().top ?? 52)
       k.beside = b
       draws(() => m.BesideCard)
       again()
@@ -157,6 +156,13 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
   }
 
   // ---- where the list is in the window ----------------------------------------------------------
+
+  /** The card that stays where it is while others come or grow: the one with the focus, as long as it is in sight (a comparison above it put it out of sight, SRV-94),
+   *  or the one at the window's top. That only once the list has gone past the top: before that its first card is where it should be. */
+  const holdStill = (top: number): void => {
+    const { tops: t, items } = now.current, f = placeOf(focus.current), seen = f >= 0 && !!items[f] && top + t[f]! < innerHeight && top + t[f + 1]! > 52, i = seen ? f : cardAt(t, 52 - top)
+    if ((seen || top < 52) && items[i]) hold.current = { id: items[i].id, y: top + t[i]! }
+  }
 
   const placeOf = (id: string | null) => (id === null ? -1 : id === END ? now.current.items.length : now.current.items.findIndex((p) => p.id === id))
   const widen = () => { over.current = OVER; look() }
@@ -180,9 +186,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     const keep = () => {
       changed = true
       if (onMore() && !onwards.current) hold.current ??= atEnd()
-      const t = now.current.tops, top = el.getBoundingClientRect().top, i = cardAt(t, 52 - top)
-      // Only once the list has gone past the top: before that its first card is where it should be.
-      if (!hold.current && top < 52 && now.current.items[i]) hold.current = { id: now.current.items[i].id, y: top + t[i]! }
+      if (!hold.current) holdStill(el.getBoundingClientRect().top)
     }
     if (k.w && k.w !== w) { keep(); k.h.clear(); tall.clear() }
     k.w = w

@@ -134,14 +134,16 @@ export default {
     await go('#/watch')
     const slider = page.getByRole('slider', { name: 'Position on the lap' }).filter({ visible: true }).first()
     await slider.focus()
+    // Read out while it moves: what is said once the lap has stood for a second is at rest, a film that waits too (SRV-94: 0.3 s without news was taken for that).
     const said = await slider.evaluate(async (e) => {
-      let n = 0
-      const from = e.value
-      new MutationObserver(() => n++).observe(e, { attributeFilter: ['aria-valuetext'] })
-      await new Promise((r) => setTimeout(r, 2000))
+      const from = e.value, end = performance.now() + 2000
+      let n = 0, at = performance.now(), was = from
+      const moves = () => { if (e.value !== was) { was = e.value; at = performance.now() } }
+      new MutationObserver(() => { moves(); if (performance.now() - at < 1000) n++ }).observe(e, { attributeFilter: ['aria-valuetext'] })
+      while (performance.now() < end) { moves(); await new Promise((r) => requestAnimationFrame(r)) }
       return { n, moved: e.value !== from }
     })
-    expect(said.n < 3, `the slider is read out ${said.n} times in 2 s`)
+    expect(!said.n, `the slider is read out ${said.n} times in 2 s, as it moves`)
     const was = await slider.getAttribute('aria-valuetext')
     await page.keyboard.press('PageUp')
     await until(page, (was) => document.activeElement.getAttribute('aria-valuetext') !== was, 'a key on the slider says nothing', was)
