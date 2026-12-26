@@ -13,6 +13,7 @@ import { regularAt } from '../regular'
 import { ranks, seesLap, unblocked, unmuted } from '../see'
 import { and, list, sql, Sql } from '../sql'
 import { trackRows } from '../tracks'
+import { wholes } from '../whole'
 import type { Table } from './table'
 
 /** So many people of each kind, laps of one's own, laps of others, laps of one question, ids in one question. */
@@ -115,8 +116,7 @@ async function badges(c: Ctx, handle: unknown) {
 /** `social/telemetry` of several laps, by id; what is not there or not theirs is left out. 30 KB each, so they go through as the text they are kept as. */
 async function telemetries(c: Ctx, ids: unknown): Promise<Response> {
   const rows = await c.all<{ id: string; tele_key: string | null; trace: string }>(sql`SELECT l.id, l.tele_key, d.trace FROM laps l JOIN lap_data d ON d.lap_id = l.id WHERE l.id IN ${list(idsIn(ids, TELEMETRIES))} AND ${seesLap(c)}`)
-  const all = await Promise.all(rows.map(async (r) => `${JSON.stringify(r.id)}:${(r.tele_key && await (await c.env.MEDIA.get(r.tele_key))?.text()) || r.trace}`))
-  return new Response(`{"value":{${all.join()}}}`, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
+  return wholes(c, await Promise.all(rows.map(async (r) => [r.id, (r.tele_key && await (await c.env.MEDIA.get(r.tele_key))?.text()) || r.trace] as const)))
 }
 /** The reader's best at each of these tracks: `social/myLaps` with a limit of one, for all of them at once. */
 async function bests(c: Ctx, tracks: unknown) {

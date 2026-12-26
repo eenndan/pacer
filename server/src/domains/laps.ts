@@ -12,6 +12,7 @@ import { setMedia, stopped } from './laps/media'
 import { remove, removeAll } from './laps/remove'
 import { share } from './laps/share'
 import { isObject, whole } from './laps/own'
+import { oneWhole, readsWhole } from '../whole'
 
 export const social = {
   share, setMedia, editPost, setVisibility, weighed, unweigh, importPost, remove, removeAll,
@@ -22,7 +23,9 @@ export const social = {
     const r = await c.one<{ tele_key: string | null; trace: string }>(sql`SELECT l.tele_key, d.trace FROM laps l JOIN lap_data d ON d.lap_id = l.id WHERE l.id = ${wordIn(id)} AND ${seesLap(c)}`)
     if (!r) throw lost('That lap')
     // Shared without: the trace is what there is.
-    return (r.tele_key && await (await c.env.MEDIA.get(r.tele_key))?.json<LapTelemetry>()) || JSON.parse(r.trace) as LapTelemetry
+    const text = (r.tele_key && await (await c.env.MEDIA.get(r.tele_key))?.text()) || r.trace
+    // A Response goes as it is (index.ts).
+    return readsWhole(c) ? oneWhole(text) as unknown as LapTelemetry : JSON.parse(text) as LapTelemetry
   },
   /** At most 200: each has its trace with it. */
   myLaps: async (c, trackId, only = {}) => {
