@@ -19,6 +19,7 @@ import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { soon } from '../kit/soon'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
+import { postOf } from '../social/kept'
 import { to } from '../social/routes'
 import { Later } from '../social/ui'
 import type { PageProps } from './index'
@@ -45,7 +46,7 @@ export default function ComparePage({ args, q }: PageProps) {
     let live = true
     const p = new URLSearchParams(q), of = p.get('of') ?? ''
     void (async () => {
-      const got = await Promise.all(args.map(slotOf)), here = got.flatMap((x) => x ?? [])
+      const got = await Promise.all(args.map((x) => slotOf(x, postOf))), here = got.flatMap((x) => x ?? [])
       if (!live) return
       if (!here.length) return say('none')
       if (here.length < args.length) toast(here.length > 1 ? 'One of these laps is not shared with you.' : 'The other lap is not shared with you.')
