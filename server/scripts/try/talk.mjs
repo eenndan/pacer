@@ -115,8 +115,9 @@ const mine = many.find((x) => x.value).value
 await ann.ask(`${C}duels/dropDuel`, mine.id)
 ok('taken back', await ann.fails('not-found', `${C}duels/duel`, mine.id))
 // Two of the sample's own (not laps of another part's checks, which have no real drive in them), who have laps on one track in one class.
-let pair, next
-for (let i = 0, all = []; i < 12 && !pair; i++) { const p = await nobody.ask('social/feed', next); next = p.next; all.push(...p.items.filter((l) => /^s\d+$/.test(l.id))); pair = all.flatMap((a) => all.flatMap((b) => (a.author.id !== b.author.id && a.track.id === b.track.id && a.vehicleClass === b.vehicleClass ? [[a, b]] : [])))[0]; if (!next) break }
+// Asked for by number: in the feed of a store that was checked often they are far down.
+const all = (await Promise.all(Array.from({ length: 60 }, (_, i) => sampleLap(i + 1).catch(() => null)))).filter((l) => l?.track)
+const pair = all.flatMap((a) => all.flatMap((b) => (a.author.id !== b.author.id && a.track.id === b.track.id && a.vehicleClass === b.vehicleClass ? [[a, b]] : [])))[0]
 const [x, y] = await Promise.all(pair.map((p) => as(p.author.handle))), lbs = await x.ask(`${C}duels/grounds`, pair[1].author.handle)
 ok('grounds: the shared first', lbs[0].mineS !== null && lbs[0].theirsS !== null)
 const asked2 = await x.raw(`${C}duels/askDuel`, { handle: pair[1].author.handle, trackId: pair[0].track.id, vehicleClass: pair[0].vehicleClass, format: 'corners', days: 3 })

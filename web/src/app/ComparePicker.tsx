@@ -68,9 +68,9 @@ function Shared({ session: s }: { session: Session }) {
   useEffect(() => {
     let live = true
     void (async () => {
-      const [{ api }, { trackOf }] = await Promise.all([import('../social/api'), import('../social/mine')])
-      const id = await trackOf(s) ?? (await api.tracks()).find((t) => t.name === s.track.name)?.id
-      const got = id ? await api.leaderboard(id) : null
+      const [{ trackOf }, { boardNear }, { trackNames }] = await Promise.all([import('../social/mine'), import('../boards/places'), import('../boards/names')])
+      const id = await trackOf(s) ?? (await trackNames()).find((t) => t.name === s.track.name)?.id
+      const got = id ? (await boardNear(id, {}, { first: 40, timeS: lapA?.timeS })).rows : null
       if (live) set(got)
     })().catch((e) => { console.error(e); if (live) set(null) })
     return () => void (live = false)

@@ -1,16 +1,16 @@
 // Home's filters in a sheet (WEB-213): chosen here, shown at once by one button; the address holds them (filters.ts).
+import { trackNames } from '../boards/names'
 import { useState } from 'preact/hooks'
 import { Chip } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
-import { api } from './api'
 import { CONDITIONS, VEHICLE_CLASSES, type FeedScope } from './contracts'
 import { WHEN, writeFilters, type FilterName, type Filters } from './filters'
 import { to } from './routes'
 import { useAsync } from './ui'
 
 function Choices(props: { scope: FeedScope; f: Filters; close: () => void; refresh: () => void }) {
-  const [f, set] = useState(props.f), tracks = useAsync(() => api.tracks(), [], 'still')
+  const [f, set] = useState(props.f), tracks = useAsync(() => trackNames(), [], 'still')
   const row = (name: FilterName, title: string, all: readonly (readonly [string, string])[]) => (
     <section aria-label={title}>
       <h3 class="k-meta">{title}</h3>

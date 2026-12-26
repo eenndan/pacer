@@ -1,4 +1,5 @@
 // A club's small forms (WEB-256): a day to come or gone, the week's corner, a note at a corner, friends, the cover.
+import { trackNames } from '../boards/names'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { asMe } from '../community/asMe'
 import { useLive } from '../community/use'
@@ -8,7 +9,6 @@ import { Avatar } from '../kit/Avatar'
 import { Chip, Empty } from '../kit/controls'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
-import { api } from '../social/api'
 import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type Conditions, type User, type VehicleClass } from '../social/contracts'
 import { to } from '../social/routes'
 import { failed, useAsync } from '../social/ui'
@@ -24,7 +24,7 @@ function useSend(run: () => Promise<void>): { busy: boolean; error: string | nul
 const Wrong = (props: { line: string | null }) => (props.line ? <p class="bd-err" role="alert">{props.line}</p> : null)
 
 export function DayForm({ h, close }: { h: Here; close: () => void }) {
-  const tracks = useAsync(() => api.tracks(), []), at = groundsOf(h)[0], today = isoOf(Date.now())
+  const tracks = useAsync(() => trackNames(), []), at = groundsOf(h)[0], today = isoOf(Date.now())
   const [track, setTrack] = useState(at?.track ?? h.club.homeTrack?.id ?? ''), [cls, setCls] = useState<VehicleClass>(at?.vehicleClass ?? h.r.me?.vehicleClass ?? VEHICLE_CLASSES[0]), [cond, setCond] = useState<Conditions>('Dry'), [from, setFrom] = useState(today), [until, setUntil] = useState(today), [title, name] = useState('')
   const on = track || tracks.data?.[0]?.id || ''
   const f = useSend(async () => {
@@ -87,7 +87,7 @@ function Friends(props: { club: string }) {
 export const openFriends = (from: HTMLElement, club: string): Promise<void> => asMe(from, () => openSheet({ title: 'Friends in this club' }, () => <Friends club={club} />))
 
 function Cover(props: { club: string; now: string | null; close: () => void }) {
-  const tracks = useAsync(() => api.tracks(), []), set = (t: string) => void setCover(props.club, t).then(props.close, (e) => toast(failed(e), { bad: true }))
+  const tracks = useAsync(() => trackNames(), []), set = (t: string) => void setCover(props.club, t).then(props.close, (e) => toast(failed(e), { bad: true }))
   return <div class="bd"><Pick label="The track on it" value={props.now ?? ''} onChange={set} options={(tracks.data ?? []).map((t) => [t.id, t.name] as const)} /></div>
 }
 export const openCover = (club: string, now: string | null): Promise<void> => openSheet({ title: 'Cover' }, (close) => <Cover club={club} now={now} close={close} />)

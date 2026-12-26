@@ -1,6 +1,7 @@
 // A challenge (WEB-126): a track, a class and a time; who is where in it, the podium once it has ended, "beat this lap" into my goals
 // (WEB-119). Its list, and the form that makes one. What counts is groups.ts's to say; a lap goes by when it was shared, and the page says so.
 
+import { type Named, trackNames } from '../boards/names'
 import { isLevel, placeLevel } from '../compare/level'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import './groups.css'
@@ -15,7 +16,7 @@ import { LapTime } from '../kit/marks'
 import { TrackPic } from '../boards/TrackPic'
 import { api } from './api'
 import { ChallengeList, GroupMore, STATE, seen, span, stateAt, useNow } from './ChallengeList'
-import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type ChallengePage, type Club, type Conditions, type ChallengeState, type Track, type User, type VehicleClass } from './contracts'
+import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type ChallengePage, type Club, type Conditions, type ChallengeState, type User, type VehicleClass } from './contracts'
 import { standing as settled } from './gone'
 import { requestKey } from './kept'
 import { to } from './routes'
@@ -100,7 +101,7 @@ const local = (ms: number): string => { const d = new Date(ms), n = (v: number, 
 const inAWeek = (): string => { const d = new Date(); return local(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7, 20).getTime()) }
 
 function NewChallenge(props: { q?: string }) {
-  const asked = new URLSearchParams(props.q), d = useAsync(async () => { const [tracks, clubs, me] = await Promise.all([api.tracks(), api.clubs(), api.me()]); return { tracks, clubs: clubs.filter((c) => c.member), me } }, [])
+  const asked = new URLSearchParams(props.q), d = useAsync(async () => { const [tracks, clubs, me] = await Promise.all([trackNames(), api.clubs(), api.me()]); return { tracks, clubs: clubs.filter((c) => c.member), me } }, [])
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   return (
     <div class="bd soc-group">
@@ -110,7 +111,7 @@ function NewChallenge(props: { q?: string }) {
   )
 }
 function Editing(props: { c: ChallengePage; others: boolean; me: User | null; onDone: (saved: boolean) => void }) {
-  const d = useAsync(() => api.tracks(), []), { c } = props
+  const d = useAsync(() => trackNames(), []), { c } = props
   return (
     <div class="bd soc-group">
       <header class="k-top"><Heading title={`Edit ${c.title}`} />{props.others ? <p class="note">Somebody else has a lap in it, so what counts and when it ends stay as they are.</p> : null}</header>
@@ -121,7 +122,7 @@ function Editing(props: { c: ChallengePage; others: boolean; me: User | null; on
 /** What the form said when it was sent, until it is made: signed out, the way leads by one's own page and back (WEB-137). */
 let unmade: { asked: string; title: string; club: string; track: string; cls: VehicleClass; cond: Conditions | ''; later: boolean; from: string; until: string } | null = null
 /** `edit`: the one to change; `locked`: its name alone. */
-function Form(props: { tracks: Track[]; clubs: Club[]; me: User | null; club: string; track: string | null; edit?: ChallengePage; locked?: boolean; onDone?: (saved: boolean) => void }) {
+function Form(props: { tracks: Named[]; clubs: Club[]; me: User | null; club: string; track: string | null; edit?: ChallengePage; locked?: boolean; onDone?: (saved: boolean) => void }) {
   const { tracks, clubs, me, edit, locked, onDone } = props, key = useRef(requestKey()).current, asked = `${props.club} ${props.track}`
   const was: typeof unmade = edit ? { asked, title: edit.title, club: '', track: edit.track.id, cls: edit.vehicleClass, cond: edit.conditions ?? '', later: edit.startsAt > Date.now(), from: local(edit.startsAt), until: local(edit.endsAt) } : unmade?.asked === asked ? unmade : null   // for another club, it is another form
   const [title, setTitle] = useState(was?.title ?? ''), [club, setClub] = useState(was?.club ?? (clubs.some((c) => c.id === props.club) ? props.club : ''))

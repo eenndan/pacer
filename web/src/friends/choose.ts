@@ -4,6 +4,7 @@ import { median } from './median'
 import { otherSays } from './otherDay'
 import { fits, fromPost, librarySlots, openSlots, slotOf, sourceOf } from '../compare/storeLaps'
 import type { Slot } from '../compare/store'
+import { boardNear } from '../boards/places'
 import { api } from '../social/api'
 import type { LapPost } from '../social/contracts'
 import { sourcesOf } from '../social/mine'
@@ -66,4 +67,4 @@ export async function myLatest(): Promise<Slot | null> {
   return laps[0] ? fromPost(laps[0]) : null
 }
 /** Whether anybody else's lap ranks where this one was driven. */
-export const alone = async (x: Slot): Promise<boolean> => !x.post.track.id || !(await api.leaderboard(x.post.track.id).catch(() => [])).some((e) => !e.post.mine)
+export const alone = async (x: Slot): Promise<boolean> => !x.post.track.id || !(await boardNear(x.post.track.id, {}, { first: 2 }).then((b) => b.rows, () => [])).some((e) => !e.post.mine)
