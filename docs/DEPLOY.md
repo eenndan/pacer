@@ -203,6 +203,8 @@ SQLite and files: it proves our order of writing and our clean-up, not Cloudflar
 
 ## 8. Abuse
 
+What was looked at, found and left open: [SAFETY.md](SAFETY.md) (SRV-91).
+
 - [ ] Limits by person and by address are in D1 (`limit`). They hold, but each costs a row written, also for an attack: put Cloudflare's rate limiting rules or its
       rate limiting binding in front of `/api/`, for the coarse part.
 - [ ] Turnstile in front of `sendCode` (each code is a mail that somebody pays for and somebody else may not want) and of new accounts, checked on the server.
