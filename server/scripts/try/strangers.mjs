@@ -23,35 +23,55 @@ const eight = await many(mean, to), beside = await many(await from(2), to)
 ok('in a day one network has eight mails sent there, whichever address of it asks', eight + beside === 8 - 3 && (await many(await from(4), to, 3)) === 3)
 
 // ---- and one with many
+const sizes = async (t) => Object.fromEntries((await db(`SELECT LENGTH(subject), COUNT(*) FROM outbox WHERE to_email = '${t}' AND subject LIKE '% is your Pacer code' GROUP BY 1`)).map(([k, n]) => [k - ' is your Pacer code'.length, n]))
+const S = `strangers2_${run}@example.test`
 let more = 0
-for (let n = 10; n < 16; n++) more += await many(await from(n), to, 9)
-const late = await from(20)
-ok(`strangers have twenty a day among them all, however many they are (${more} more)`, (await late.once(`${A}sendCode`, to)).error?.code === 'unavailable' && (await many(await from(21), to, 3)) === 0)
+for (let n = 10; n < 22; n++) more += await many(await from(n), S, 9)
+const had = await sizes(S)
+ok(`strangers have sixty a day among them all, however many they are, and only twenty that could be guessed (${JSON.stringify(had)})`, more === 60 && had[6] === 20 && had[14] === 40)
+// The owner, on a device that was never here, after three networks used up their shares.
+await db(`DELETE FROM limits WHERE key LIKE 'code-%'`)
+for (let n = 22; n < 25; n++) await many(await from(n), to, 9)
+const late = await from(26), long = await late.ask(`${A}sendCode`, to), its = (await mails(late, to))[0]
+ok('the owner on a new device gets a code then too: one of twelve digits', /^long-/.test(long) && /^\d{4} \d{4} \d{4} is your Pacer code$/.test(its.subject) && await late.fails('invalid', `${A}enterCode`, to, its.subject.replace(/\D/g, '').slice(0, 6), 'sign-in', long) && (await late.ask(`${A}enterCode`, to, its.subject.slice(0, 14), 'sign-in', long)).fresh === false)
 const back = await enter(home, to)
-ok('the browser that was in the account before gets its code then, and gets in', back.fresh === false && (await home.ask('social/me')).handle === `str_${run}`)
+ok('the browser that was in the account before has its own share, and gets in', back.fresh === false && (await home.ask('social/me')).handle === `str_${run}`)
 await db(`UPDATE sessions SET made_at = made_at - 660000 WHERE user_id = (SELECT id FROM users WHERE email = '${to}')`)
 ok('so does who is signed in and shows once more that it is them', (await enter(home, to)).fresh === false && (await home.ask(`${A}state`)).proven)
-ok('it has an end too', (await many(home, to, 24)) < 20)
 const other = `other_${run}@example.test`
-ok('and is nothing of the sort for another address', (await many(home, other, 12)) === 8)
-ok('what is answered says nothing of whether there is an account', JSON.stringify((await late.once(`${A}sendCode`, to)).error) === JSON.stringify(await (async () => { for (let n = 30; n < 34; n++) await many(await from(n), other, 9); return (await late.once(`${A}sendCode`, other)).error })()))
+ok('it is nothing of the sort for another address', (await many(home, other, 12)) === 8)
+
+// ---- a stolen session, or an open computer: a secret made up anew for each question is none
+await db(`DELETE FROM limits WHERE key LIKE 'code-%'`); await db(`UPDATE codes SET ends_at = 1 WHERE email = '${to}'`)
+const forged = await Promise.all(Array.from({ length: 24 }, () => home.go(`/api/${A}sendCode`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `${home.cookie()}; pacer_known=${crypto.randomUUID()}` }, body: JSON.stringify({ 0: to }) })))
+ok('with a session and made-up browsers there are no more codes than with one', forged.filter((r) => r.status === 200).length === 3)
+
+// ---- somebody on the same line who enters junk
+const [junk, near] = [await from(40, 7), await from(40, 7)], good = await near.ask(`${A}sendCode`, to), right = (await mails(near, to))[0].subject.slice(0, 6)
+for (let i = 0; i < 13; i++) await Promise.all(Array.from({ length: 10 }, () => junk.once(`${A}enterCode`, to, '123456', 'sign-in', 'x')))
+ok('they are held off, and keep nobody beside them from entering a code', (await junk.once(`${A}enterCode`, to, '123456', 'sign-in', 'x')).error?.code === 'unavailable' && !(await near.once(`${A}enterCode`, to, right, 'sign-in', good)).error)
 await db(`DELETE FROM limits WHERE key LIKE 'code-%'`)
 
 // ---- a device that was never here
+await db(`DELETE FROM outbox WHERE to_email = '${to}'`)
 const about = async () => (await mails(home, to)).filter((m) => m.subject === 'A new device signed in to Pacer'), until = async (n) => { for (let i = 0; i < 40 && (await about()).length < n; i++) await new Promise((r) => setTimeout(r, 50)); await new Promise((r) => setTimeout(r, 150)); return (await about()).length }
-ok('the first device, and one that was here before, are told of to nobody', (await until(1)) === 0)
+await home.ask('social/signOut'); await enter(home, to); await home.ask(`${A}endSession`, 'others')
+ok('one that was here before is told of to nobody', (await until(1)) === 0)
 await enter(phone, to)
 const told = (await until(1)) === 1 && (await about())[0]
 ok('a new one is, without a link to press or an address on the net', told && / signed in to your account on 20\d\d-\d\d-\d\d at \d\d:\d\d UTC/.test(told.text) && !/https?:|\d+\.\d+\.\d+\.\d+/.test(told.text))
 await phone.ask('social/signOut'); await enter(phone, to)
 ok('and once', (await until(2)) === 1)
-const planted = await as(`plant_${run}`, `pacer_known=${'x'.repeat(43)}`)
-ok('a secret nobody here gave out is not taken on', !(await db(`SELECT hash FROM known WHERE hash = '${[...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('x'.repeat(43))))].map((b) => b.toString(16).padStart(2, '0')).join('')}'`)).length && !!planted)
-const known = async () => (await db(`SELECT COUNT(*) FROM known k JOIN users u ON u.id = k.user_id WHERE u.email = '${to}'`))[0][0], had = await known()
+// Two people at one computer: what the first copied of it is worth nothing once the second signed in, and the first is still known there.
+const club = await from(50), mal = `mal_${run}@example.test`, set = async (w, m) => { const of = await w.ask(`${A}sendCode`, m), r = await w.go(`/api/${A}enterCode`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: m, 1: await code(w, m), 2: 'sign-in', 3: of }) }); return /pacer_known=([\w-]+)/.exec(r.headers.get('set-cookie'))[1] }, rowsOf = async (t) => (await db(`SELECT u.email FROM known k JOIN users u ON u.id = k.user_id WHERE k.hash = '${[...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, '0')).join('')}' ORDER BY 1`)).join()
+const copied = await set(club, mal), after = await set(club, to)
+ok('a secret copied at a shared computer is worth nothing after the next one signed in there', copied !== after && (await rowsOf(copied)) === '' && (await rowsOf(after)) === [mal, to].sort().join())
+await home.ask(`${A}endSession`, 'others'); await enter(phone, to)
+const known = async () => (await db(`SELECT COUNT(*) FROM known k JOIN users u ON u.id = k.user_id WHERE u.email = '${to}'`))[0][0], there = await known()
 await home.ask(`${A}endSession`, (await home.ask(`${A}sessions`)).find((s) => !s.here).id)
-ok('a device signed out from afar is a stranger from then on, this one is not', had === 2 && (await known()) === 1 && await phone.ask('social/me') === null)
+ok('a device signed out from afar is a stranger from then on, this one is not', there === 2 && (await known()) === 1 && await phone.ask('social/me') === null)
 await enter(phone, to); await home.ask(`${A}endSession`, 'others')
-ok('so with all others at once', (await known()) === 1 && (await until(2)) === 2)
+ok('so with all others at once, and it is said how many there are', (await known()) === 1 && (await home.ask(`${A}state`)).others === 0)
 
 // ---- everything in one file is not for whoever sits down there
 await db(`UPDATE sessions SET made_at = made_at - 660000 WHERE user_id = (SELECT id FROM users WHERE email = '${to}')`)

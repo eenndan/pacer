@@ -99,10 +99,10 @@ const shown = async (id: string): Promise<string> => (await hashOf(`shown|${id}`
 
 export const more = {
   account: {
-    /** Who asks, and what this server is. `local`: a developer may sign in by name. `fresh`: a new account that has no name yet. `proven`: it was shown just now who it is. `shut`: who asks is shut out by staff, or `refused` a new version of the texts, and may take everything out or close the account. */
+    /** Who asks, and what this server is. `local`: a developer may sign in by name. `fresh`: a new account that has no name yet. `proven`: it was shown just now who it is. `others`: so many other browsers are known, signed out ones too. `shut`: who asks is shut out by staff, or `refused` a new version of the texts, and may take everything out or close the account. */
     state: async (c) => {
-      const r = c.me && (await c.one<{ email: string | null; fresh: number; keys: number }>(sql`SELECT email, fresh, (SELECT COUNT(*) FROM passkeys WHERE user_id = users.id) AS keys FROM users WHERE id = ${c.who}`))
-      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(c.shut ? { shut: c.shut.me!.user, ...((await c.one(sql`SELECT 1 FROM users WHERE id = ${c.shut.who} AND banned_at IS NULL`)) ? { refused: true } : {}) } : {}), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, proven: await recent(c) } : {}) }
+      const r = c.me && (await c.one<{ email: string | null; fresh: number; keys: number; others: number }>(sql`SELECT email, fresh, (SELECT COUNT(*) FROM passkeys WHERE user_id = users.id) AS keys, (SELECT COUNT(*) FROM known WHERE user_id = users.id AND hash IS NOT ${c.me && await browserOf(c)}) AS others FROM users WHERE id = ${c.who}`))
+      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(c.shut ? { shut: c.shut.me!.user, ...((await c.one(sql`SELECT 1 FROM users WHERE id = ${c.shut.who} AND banned_at IS NULL`)) ? { refused: true } : {}) } : {}), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, others: r.others, proven: await recent(c) } : {}) }
     },
     /** The answer goes along with the code. `what`: 'sign-in', or 'email' for a new address of the account that is signed in. It says nothing about the address. */
     sendCode: async (c, email: unknown, what?: unknown) => { const w = whatOf(what); if (w === 'email') await proven(c); return sendCode(c, emailOf(email), w) },

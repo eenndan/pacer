@@ -46,13 +46,13 @@ export class WithCookie { readonly cookies: string[]; constructor(readonly value
 export const KNOWN = 400 * 864e5
 const KNOWN_MOST = 50
 const knownName = (req: Request): string => (secured(req) ? '__Host-pacer_known' : 'pacer_known')
-/** This browser, as `known` has it; null: it was never signed in, or its cookie is gone. */
+/** This browser, as `known` would have it: a visitor may have made it up. Whether it is one of an account's, its rows say. */
 export async function browserOf(c: Ctx): Promise<string | null> { const t = inCookie(c.req, knownName(c.req)); return t && hashOf(t) }
-/** Notes that `userId` signed in with this browser. `had`: it was known for this account. A secret that nobody here gave out is not taken on: somebody else may have laid it there. */
+/** Notes that `userId` signed in with this browser. `had`: it was known for this account. The secret is another after each time, for all who sign in here: one that was copied, or laid there by somebody else, is worth nothing then. */
 export async function know(c: Ctx, userId: string): Promise<{ hash: string; had: boolean; cookie: string }> {
   const given = inCookie(c.req, knownName(c.req)), of = given && await hashOf(given), rows = of ? await c.all<{ user_id: string; at: number }>(sql`SELECT user_id, at FROM known WHERE hash = ${of} AND at > ${c.now - KNOWN}`) : []
-  const token = rows.length ? given! : secret(), hash = rows.length ? of! : await hashOf(token)
-  await c.batch([sql`INSERT INTO known (hash, user_id, at) VALUES (${hash}, ${userId}, ${c.now}) ON CONFLICT DO UPDATE SET at = excluded.at`,
+  const token = secret(), hash = await hashOf(token)
+  await c.batch([...(rows.length ? [sql`UPDATE known SET hash = ${hash} WHERE hash = ${of}`, sql`UPDATE sessions SET known = ${hash} WHERE known = ${of}`] : []), sql`INSERT INTO known (hash, user_id, at) VALUES (${hash}, ${userId}, ${c.now}) ON CONFLICT DO UPDATE SET at = excluded.at`,
     sql`DELETE FROM known WHERE user_id = ${userId} AND at < (SELECT at FROM known WHERE user_id = ${userId} ORDER BY at DESC LIMIT 1 OFFSET ${KNOWN_MOST})`])
   return { hash, had: rows.some((r) => r.user_id === userId), cookie: cookie(c, token, KNOWN / 1000, knownName(c.req)) }
 }

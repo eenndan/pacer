@@ -3,5 +3,6 @@
 CREATE TABLE known (hash TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, at INTEGER NOT NULL, PRIMARY KEY (hash, user_id)) WITHOUT ROWID;
 CREATE INDEX known_user ON known(user_id, at);
 ALTER TABLE sessions ADD COLUMN known TEXT;
+CREATE INDEX sessions_known ON sessions(known) WHERE known IS NOT NULL;
 -- Who asked for a code, as a keyed hash: three are alive for each who asks, not for all together.
 ALTER TABLE codes ADD COLUMN asker TEXT;

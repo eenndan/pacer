@@ -56,7 +56,7 @@ Each with a test that failed before. None was used by anybody: the app has never
 - **Signing in.** A code has six digits, lives ten minutes, is good once, dies after five tries, and works only in the browser that asked for it. Whether an address has an account is told to nobody before the
   code is right. Passkeys are checked by a library of known standing (`@simplewebauthn/server`), against a question that is good once.
 - **Sessions.** A random secret that scripts on the page cannot read; the database has its hash alone. 90 days from its last use. A new sign-in is a new session, the old one ends. "Sign out everywhere else" and shutting an
-  account end them at once, open pages too. Changing the address, passkeys and closing the account ask for proof that is under ten minutes old. After signing out nothing of the last answers is left in the browser (looked at in
+  account end them at once, open pages too. Changing the address, passkeys, taking everything out and closing the account ask for proof that is under ten minutes old. After signing out nothing of the last answers is left in the browser (looked at in
   Chromium, six times of six).
 - **Another site asking in somebody's name.** Every question, upload and live line must come from the page's own address. Links that invite only open a page: whoever follows one says yes themselves.
   There is no link that recovers an account or signs in.
@@ -80,8 +80,9 @@ Each with a test that failed before. None was used by anybody: the app has never
 1. **Many accounts cost nothing to make.** One address on the net can ask for 60 codes an hour, and each new account may keep 5 GB and ask 1,200 questions a minute. The dearest questions read some 75,000 rows
    ([many-drivers.md](research/many-drivers.md)): one person asking nothing else all day would cost in the order of $100 of database a day, at the prices in [DEPLOY.md](DEPLOY.md). Needed: Cloudflare's rate limiting in front of
    `/api/` and `/media/`, Turnstile before a code is sent, a spending alert, and less room for new accounts (DEPLOY.md, section 8).
-2. **Codes to somebody who did not ask.** Anybody can have six mails in a quarter of an hour, twenty a day, sent to an address. That is a nuisance and a cost, and until the next day its owner gets no code either:
-   only a passkey lets them in then. Turnstile is the remedy for most of it.
+2. **Codes to somebody who did not ask.** Mended in SRV-98 as far as code goes: one network has 8 mails a day sent to an address, all together 60, and the owner is not locked out by that. A browser that was in the account before
+   has a share of its own; after the first 20 of strangers a code has twelve digits, so no more guesses are open than before (100 a day in a million). What is left: the nuisance, and whoever has eight networks or more can still
+   use up the 60, and then a device that is new gets none until the next day. Turnstile is the remedy for most of it.
 3. **Nobody from outside has looked**, and nothing was tried on Cloudflare's network: that the address of a visitor cannot be made up there is concluded from its pages, not seen.
 4. **Reports need people.** A lap or a comment stays until staff act on a report. There is no rota, no hour by which it is done, and no address for somebody without an account.
 5. **What a film shows is not looked at**: faces, number plates, voices, and a place in the picture itself. Nor is text inside the coded picture, which some encoders write there. The page should go on saying so where a film is shared.
@@ -98,8 +99,8 @@ What holds until then is what is there now.
 | Are clubs open to be read by all? | yes: people, days, notes and laps, signed out too | a planned day says where people will be |
 | Is a new lap public? | yes, and it can be set otherwise beforehand | private first is safer for whoever does not look, and emptier for the rest |
 | What may one person send in a day? | 3,000 messages, 600 comments, 100 new conversations, 1,000 follows (default applied 2026-12-26) | lower for accounts of the first days |
-| How long is a session good? | 90 days from its last use | 30 days, or a mail when a new device signs in: there is none now |
-| Does "take everything out" ask for proof first, as closing does? | no | whoever sits at an open computer has all of it in one file |
+| How long is a session good? | 90 days from its last use; a mail goes out when a new device signs in (default applied 2026-12-26) | 30 days |
+| Does "take everything out" ask for proof first, as closing does? | yes (default applied 2026-12-26) | one step more for its owner |
 | How long are settled reports kept, with what was reported? | without end, but for closed accounts | a period has to be named in the privacy text |
 | May other hosts under the domain be reached by http? | not decided: https is asked of this one host, for a year | all of the domain, and the browsers' own list, once nothing else on it needs http |
 | Who is told, and how fast, if something does go wrong? | nothing is written down | the law sets short times for this in many countries |
