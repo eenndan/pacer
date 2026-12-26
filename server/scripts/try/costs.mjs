@@ -103,13 +103,15 @@ const calls = []; for (let i = 0; i < 61; i++) calls.push(await code(amy, 'more/
 ok('signing in and leaving go on, sixty times a minute', calls.slice(0, 55).every((x) => x === 'ok') && (new Date().getSeconds() < 5 || calls.at(-1) === 'unavailable'))
 ok('another line knows nothing of it', (await code(await as(undefined, '', `${ip}8`.slice(0, 15) === ip ? '9.9.9.9' : '9.9.9.8'), 'social/feed')) === 'ok')
 
-// ---- the dearest, so many in a minute: they hold up everybody
-const quick = await there('cost_q', `${far}.6`), all = await Promise.all(Array.from({ length: 12 }, () => code(quick, 'social/recordBook')))
-ok('of the dearest question there is six in a minute, and of one track’s book no such end', all.filter((x) => x === 'ok').length === 6 && (await code(quick, 'social/recordBook', theirs.track.id)) === 'ok')
-
-const some = await Promise.all(['r', 's', 't', 'u', 'w', 'x'].map((x) => there(`cost_${x}`, `${far}.4`))), them = await Promise.all(some.flatMap((w) => Array.from({ length: 6 }, () => code(w, 'social/recordBook')))), sold = await there('cost_v', `${far}.4`)
-await years((await sold.ask('social/me')).id, 30)
-ok('six new accounts on one line have no more of them than four, and who was there before has their own', them.filter((x) => x === 'ok').length === 25 && (await code(sold, 'social/recordBook')) === 'ok')
+// ---- the dearest, so many in a minute: they hold up everybody. In this small store each counts for one of six hundred; how much more in a full one, scripts/flood.mjs shows.
+const minute = async (key, n) => { const at = Math.floor(Date.now() / 6e4); for (const m of [at, at + 1]) await db(`INSERT INTO limits (key, n, ends_at) VALUES ('${key}|${m}', ${n}, ${(m + 1) * 6e4}) ON CONFLICT (key) DO UPDATE SET n = ${n}`) }
+const quick = await there('cost_q', `${far}.6`), qid = (await quick.ask('social/me')).id
+await minute(`dear|${qid}`, 599)
+const few = [await code(quick, 'social/recordBook'), await code(quick, 'social/recordBook')].join()
+ok('of the dearest questions there is an end in a minute, and of one track’s book and the feed none', (few === 'ok,unavailable' || few === 'ok,ok' && new Date().getSeconds() < 3) && (await code(quick, 'social/recordBook', theirs.track.id)) === 'ok' && (await code(quick, 'social/feed')) === 'ok')
+const some = await there('cost_r', `${far}.4`), sold = await there('cost_v', `${far}.4`)
+await years((await sold.ask('social/me')).id, 30); await minute(`dear-line|${far}.4`, 2400)
+ok('new accounts on one line have so many together, and who was there before has their own', (await code(some, 'social/recordBook')) === 'unavailable' && (await code(sold, 'social/recordBook')) === 'ok')
 
 // ---- films and accounts from one line
 await db(`DELETE FROM limits WHERE key LIKE 'cost%'`)
