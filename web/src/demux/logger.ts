@@ -12,6 +12,7 @@ import type { LoggerG } from '../analysis/loggerG';
 import type { OwnLaps } from '../analysis/ownLaps';
 import type { ChapterFile, RawTelemetry } from '../contracts';
 import { gpxReader } from './gpx';
+import { LOST } from './lost';
 
 export class LoggerError extends Error { override name = 'LoggerError' }
 /** What the page says of a file by that name that did not open. */
@@ -580,7 +581,7 @@ export async function rowsOf(file: Blob, name: string, onProgress?: (done: numbe
 
 export async function readLogger(c: ChapterFile, onProgress?: (done: number, total: number) => void): Promise<LoggerTelemetry> {
   try {
-    if (!c.file.size) refuse(c.file.lastModified < 0 ? 'it is not there any more' : 'it is empty (0 bytes)');
+    if (!c.file.size) refuse(c.file.type === LOST ? 'it is not there any more' : 'it is empty (0 bytes)');
     return telemetryOf(await rowsOf(c.file, c.name, onProgress));
   } catch (e) {
     if (e instanceof LoggerError) throw refusal(c.name, e.message);

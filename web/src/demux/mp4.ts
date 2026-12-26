@@ -8,6 +8,8 @@
 // (`GPMFSource::GetVideoDuration`). Both are what the desktop chains chapters on, so the media
 // clock here is the desktop's to the tick.
 
+import { LOST } from './lost';
+
 export const fourcc = (dv: DataView, o: number): string =>
   String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
 
@@ -69,8 +71,7 @@ const ISO_BOX = new Set(['ftyp', 'moov', 'mdat', 'free', 'skip', 'junk', 'wide',
  *  bytes not arriving (a File the browser can no longer read), else chapters.mp4_shape's walk —
  *  complete: a video with no GoPro telemetry; cut: an incomplete copy; anything else: unreadable. */
 export async function refusalOf(blob: Blob): Promise<SkipReason> {
-  // One the page could not get at all: main.ts lost().
-  if ((blob as File).lastModified === -1) return 'gone';
+  if (blob.type === LOST) return 'gone';
   try {
     // A file that is gone can read as one of no bytes: asked for all of itself, it says so (WEB-151).
     const head = blob.size ? await readRange(blob, 0, Math.min(8, blob.size)) : new DataView(await blob.arrayBuffer());
