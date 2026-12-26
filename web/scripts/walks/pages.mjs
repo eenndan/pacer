@@ -162,7 +162,7 @@ export default {
         await go(r)
         await page.waitForFunction((big) => document.querySelector('main, h1')?.textContent.trim() && (!big || 'big' in document.documentElement.dataset), standard > 16, { timeout: 10_000 }).catch(() => {})
         // Not its grey placeholders: they have no words, and a page looked at too soon was found well (SRV-94).
-        await page.waitForFunction(() => ![...document.querySelectorAll('main [aria-busy=true]')].some((e) => e.getBoundingClientRect().top < innerHeight), null, { timeout: 5000 }).catch(() => { slow.push(r) })
+        await page.waitForFunction(() => ![...document.querySelectorAll('main :is([aria-busy=true], .k-skel)')].some((e) => e.getBoundingClientRect().top < innerHeight), null, { timeout: 5000 }).catch(() => { slow.push(r) })
         let bad
         for (let i = 0; i < 8; i++) {
           await page.waitForTimeout(i ? 250 : 400)

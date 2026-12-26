@@ -7,12 +7,12 @@ import { join } from 'node:path'
 import { demo, expect, PHONE, plays, RECORDING, until, web } from '../smoke-kit.mjs'
 
 export default {
-  /** Compare's start is there before the player's files, and stays where it is when they come (SRV-94): its own width was said in one of those, so on a phone every
+  /** Compare's start is there before the player's files, and stays where it is when they come (SRV-94): its own width was said in one of those (Compare.css), so on a phone every
    *  card went 16 px aside a second or two after it could be pressed, and grew. Here those files are held back until the cards have been measured. */
   'compare-start-stays': { as: { ...PHONE, serviceWorkers: 'block' }, walk: async ({ page, ctx, go, on }) => {
     let release
     const held = new Promise((ok) => { release = ok }), files = []
-    await ctx.route(/\/assets\/ComparePage-[\w-]+\.(js|css)/, async (r) => { files.push(r.request().url()); await held; await r.continue() })
+    await ctx.route(/\/assets\/Compare(Page)?-[\w-]+\.(js|css)/, async (r) => { files.push(r.request().url()); await held; await r.continue() })
     const where = () => page.locator('.cv h2, .cv-card').evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return `${e.tagName} ${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}` }).join(' · '))
     const there = go('#/compare')
     there.catch(() => {})
@@ -21,7 +21,7 @@ export default {
     const before = await where()
     release()
     await there
-    await until(page, () => [...document.styleSheets].some((s) => /\/ComparePage-/.test(s.href)), 'the player’s styles do not come')
+    await until(page, () => [...document.styleSheets].some((s) => /\/Compare-/.test(s.href)), 'the player’s styles do not come')
     expect(files.length, 'the player’s files were not held back: they have another name now')
     await page.waitForTimeout(300)
     const after = await where()
