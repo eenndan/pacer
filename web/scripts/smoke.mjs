@@ -2632,9 +2632,9 @@ const WALKS = {
     return `${ROUTES.length} routes, ${stops} stops`
   } },
   /** Keys that are letters can be turned off (WCAG 2.1.4), never take one from somebody who types, and a slider that moves by itself is not read out at each frame (SRV-93). */
-  'letters-and-sliders': async ({ page, go, on }) => {
+  'letters-and-sliders': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go, on }) => {
     await go('#/lap/s1')
-    const field = page.getByRole('textbox', { name: 'Add a comment' }).first(), has = () => field.evaluate((e) => e === document.activeElement)
+    const field = page.getByLabel('Add a comment').first(), has = () => field.evaluate((e) => e === document.activeElement)
     await field.waitFor()
     await page.waitForTimeout(800)
     await page.keyboard.press('c')
@@ -2666,7 +2666,7 @@ const WALKS = {
     await page.keyboard.press('PageUp')
     await until(page, (was) => document.activeElement.getAttribute('aria-valuetext') !== was, 'a key on the slider says nothing', was)
     return said.moved ? 'moving' : 'at rest'
-  },
+  } },
   /** Every page at 400 % (320 by 256) and with a text of 200 % (SRV-93): nothing scrolls sideways, and no word is broken in two for want of room. */
   'every-route-large': { as: PHONE, walk: async ({ page, ctx, go }) => {
     if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
