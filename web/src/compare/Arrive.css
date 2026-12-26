@@ -10,3 +10,7 @@
 .cmp-stage:has(> .cs-most) > .cmp-note { display: none; }   /* they stood on each other */
 /* Side by side on a phone the pictures are 108 px high: the figure is under them. */
 .cmp[data-phone]:not([data-full]) [data-view=side] > .cs-most { bottom: 4px; padding: 0 2px 0 10px; } .cmp[data-phone]:not([data-full]) [data-view=side] > .cs-most > span > .tnum { display: none; } .cmp[data-phone]:not([data-full]) [data-view=side] > .cs-most button { height: 28px; }
+/* The whole screen: over the controls while they are there, which lay on it and took its press; on a phone on its side, clear of the small picture (SRV-73). */
+.cmp[data-full] .cs-most { bottom: max(12px, var(--low, 12px), 4px + env(safe-area-inset-bottom)); }
+.cmp[data-full][data-phone] [data-view=pip] > .cs-most { left: 14px; translate: 0 0; max-width: calc(64% - 40px); } .cmp[data-full][data-phone] [data-view=pip][data-corner=bl] > .cs-most { left: auto; right: 14px; }
+.cmp[data-full] .cmp-bar { pointer-events: none; } .cmp[data-full]:not([data-idle]) .cmp-bar > * { pointer-events: auto; } /* its shade takes no press */

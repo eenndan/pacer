@@ -3,7 +3,7 @@
 
 import { useEffect } from 'preact/hooks'
 import { SpeedChart } from './SpeedChart'
-import { pickedRef, refLapOf, setRef, shown, store, useStore } from './store'
+import { pickedRef, refLapOf, shown, store, useStore } from './store'
 import { TrackMap } from './TrackMap'
 import { chartMarker, mapMarker, mapSectors, scrubTo, setMarker } from './marker'
 import { LazyChartTools, LazyMapLine, LazySectors } from './lazySlots'
@@ -45,7 +45,7 @@ function RefChip() {
   if (ref === null) return null
   const same = ref === lapN
   return (
-    <button type="button" class="vs-chip" onClick={() => setRef(null)}
+    <button type="button" class="vs-chip" onClick={() => store.set({ refLapN: null })}
       title="Compare with the fastest lap again (C)"
       aria-label={`Comparing ${lapN !== null && !same ? `lap ${lapN} ` : ''}with lap ${ref}${ref === best ? ', the fastest' : ''}; reset to the fastest lap`}>
       {lapN !== null && !same ? <><i class="sw solid" />{lapN} </> : null}

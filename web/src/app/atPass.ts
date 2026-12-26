@@ -6,7 +6,7 @@
 //   * each video stops at its OWN clip's end. Space is the pair's: either playing, both pause; paused, both go on but the one
 //     parked at its end; both parked, the pass again from both starts. Loop does that each time both are parked;
 //   * paused, pane B is put once where pane A is on track, inside its own clip; playing is real time (ComparePane.tsx);
-//   * a video that leaves its clip ends the pass, not the comparison: the badges count from the start line again.
+//   * a video that leaves its clip ends it: two whole laps are compared on Compare's own page (SRV-73).
 // Leaving (C, Esc, a lap pick, a moved line) is app/pass.ts's, which also frames the pass, rings it and has its keys.
 
 import { clipEnd, covers } from '../analysis/beside'
@@ -133,7 +133,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
         // a slow machine's last picture can be well past the end it was stopped at: still that pass
         const in2 = ([0, 1] as const).every((i) => parked[i] || anchor.inside(i, tel(t[i]!)))
         if (in2) armed = true
-        else if (armed && !wait) return void store.set({ at: null }) // one of them left the pass
+        else if (armed && !wait) return void store.set({ at: null, refLapN: null }) // one of them left the pass
         for (const i of [0, 1] as const) {
           const [d, neutral] = armed ? anchor.value(i, tel(t[i]!)) : [null, true]
           show(i, d, neutral)

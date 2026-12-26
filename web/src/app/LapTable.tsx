@@ -8,7 +8,7 @@
 // WEB-223: a column of its own for the laps on the chart (chartHands.ts puts its box there), what each lap can do behind "⋯" and
 // the right button (rowMenu.tsx, a chunk), the selected lap's own words under its row, and Dist and Entry on request.
 
-import { lapClicked, refHint } from './keys'
+import { lapClicked } from './keys'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
 import type { Lap, Session } from '../contracts'
@@ -16,7 +16,7 @@ import { ownTime } from '../analysis/ownLaps'
 import './lapTable.css'
 import { about, gapTo, kmh, lapTime, U } from './format'
 import { useLapCols } from './lapColumns'
-import { lapRows, pickedRef, setRef, store, useStore } from './store'
+import { besideLap, lapRows, store, useStore } from './store'
 import { LazyLapPlus } from './lazySlots'
 
 // Why a valid lap is not clean, in a word (the row) and a sentence (its hover) — WEB-30.
@@ -40,7 +40,6 @@ export function LapTable(props: { session: Session }) {
   // the desktop's does). Only the ★ waits for the line: no lap is called the best of a guess.
   const quick = summary.fastestS, sure = !track.provisional
   const selected = useStore((x) => x.selectedLapN)
-  const ref = useStore(pickedRef)
   useStore((x) => x.lapOrder)   // WEB-161: the table's sort (LapPlus.tsx)
   useStore((x) => x.sectorsRev)   // WEB-55: the S columns come and go with the lines
   // SRV-35: estimated times, and nothing beside them that goes by the measured ones
@@ -134,7 +133,7 @@ export function LapTable(props: { session: Session }) {
                 onClick={(e) => {
                   if (e.button !== 0) return
                   if (e.shiftKey) {
-                    if (l.valid) setRef(l.n)
+                    if (l.valid) besideLap(l.n)
                     return
                   }
                   store.set({ selectedLapN: l.n })
@@ -149,11 +148,10 @@ export function LapTable(props: { session: Session }) {
                   {l.by ? <span class={`mark by-${l.by}`} title={BY[l.by]}>{l.by === 'film' ? 'film' : 'GPS'}</span> : null}
                   {l.valid && !est ? (
                     // The selected lap against itself is refused (the desktop's enter_pair).
-                    <button type="button" class="vs" aria-pressed={l.n === ref} disabled={sel && l.n !== ref}
-                      title={l.n === ref ? 'Compare with the fastest lap again' : `Compare the selected lap with lap ${l.n} (Shift+click)`}
+                    <button type="button" class="vs" disabled={sel}
+                      title={`Compare the selected lap with lap ${l.n} (Shift+click)`}
                       aria-label={`vs lap ${l.n}`} onMouseDown={(e) => e.preventDefault() /* Space goes on playing (WEB-225) */}
-                      onClick={(e) => { e.stopPropagation(); setRef(l.n) }}
-                      onPointerEnter={() => refHint(l.n)} onFocus={() => refHint(l.n)} onPointerLeave={() => refHint(null)} onBlur={() => refHint(null)}>
+                      onClick={(e) => { e.stopPropagation(); besideLap(l.n) }}>
                       vs
                     </button>
                   ) : null}
