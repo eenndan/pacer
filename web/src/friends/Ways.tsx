@@ -1,5 +1,5 @@
 // What can always be done on Compare (WEB-288), whoever there is to compare with: my best before, my lap to a friend, a friend's file. With no lap of my
-// own the first two say what they want first.
+// own there is only the last: the others began with a file dialog nobody had asked for (SRV-79).
 import { useMemo, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { Icon, type IconName } from '../kit/Icon'
@@ -20,11 +20,11 @@ export default function Ways() {
   }, [])
   const run = (f: (got: Awaited<typeof asked>, from: HTMLElement) => unknown) => (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asked.then((got) => (got.x ? f(got, from) : dispatchEvent(new Event('pacer:add')))).catch((x) => toast(lineOf(x), { bad: true })) }
   const way = (icon: IconName, title: string, line: string, go: (e: MouseEvent) => void) => <li><button type="button" onClick={go}><Icon name={icon} size={24} /><span><b>{title}</b><small class="tnum">{line}</small></span></button></li>
-  const none = 'Add your video first'
+  const own = mine === undefined ? document.documentElement.dataset.mine !== undefined : mine !== null
   return (
     <ul class="ways">
-      {way('arrow-counter-clockwise', 'My best before', mine === null ? none : prev ? prev : prev === null ? 'None yet: pick another lap' : 'Against my last lap', run(({ x, best }) => { if (best) location.hash = hrefTo(x!, best.slot); else return openChoices(x!.key) }))}
-      {way('paper-plane-tilt', 'Send my lap', mine === null ? none : mine ? `${mine}, as a file` : 'As a file', run(({ x }, from) => import('./SendFriend').then((m) => m.sendKey(from, x!.key))))}
+      {own ? way('arrow-counter-clockwise', 'My best before', prev ? prev : prev === null ? 'None yet: pick another lap' : 'Against my last lap', run(({ x, best }) => { if (best) location.hash = hrefTo(x!, best.slot); else return openChoices(x!.key) })) : null}
+      {own ? way('paper-plane-tilt', 'Send my lap', mine ? `${mine}, as a file` : 'As a file', run(({ x }, from) => import('./SendFriend').then((m) => m.sendKey(from, x!.key)))) : null}
       {way('folder-open', 'Open a file', "A friend's lap", chooseLapFile)}
     </ul>
   )

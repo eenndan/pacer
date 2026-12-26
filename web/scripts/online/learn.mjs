@@ -41,7 +41,6 @@ try {
   await ann.page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
   await ann.on('menuitem', /^Post lap/).click()
   const sheet = ann.page.getByRole('dialog').filter({ hasText: 'Post a lap' }), name = ann.page.getByRole('textbox', { name: "New track's name" }), there = ann.page.getByRole('article').filter({ hasText: words }).first()
-  for (let i = 0; i < 2; i++) await sheet.getByRole('button', { name: 'Next' }).click()
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
   await sheet.getByRole('button', { name: 'Post', exact: true }).click()
   await name.or(there).first().waitFor()

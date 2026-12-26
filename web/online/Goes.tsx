@@ -11,7 +11,7 @@ export function Goes(props: { video: boolean; picture: boolean; whole: boolean; 
   useEffect(() => { if (props.busy) try { localStorage.setItem(KNOWN, '1') } catch { /* said again next time */ } }, [props.busy])
   return (
     <details class="on-goes" open={!was && props.last}>
-      <summary><Icon name="info" size={18} /><span>What goes to the server</span><Icon name="caret-right" size={16} /></summary>
+      <summary><Icon name="info" size={18} /><span>What is sent</span><Icon name="caret-right" size={16} /></summary>
       <dl>
         <div><dt><Icon name="upload-simple" size={18} />Goes up</dt><dd>{props.whole ? "The laps' times, and the speed and line of the best" : "The lap's times, speed and line"}{props.day ? ', the day you drove' : ''}, your words{props.video ? ', and the video of this lap with its sound' : props.picture ? ', and the picture' : ''}</dd></div>
         <div><dt><Icon name="lock-simple" size={18} />Stays here</dt><dd>The recording, and where it was filmed</dd></div>

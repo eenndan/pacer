@@ -149,8 +149,8 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
           if (Math.abs(now - wait.to[i]!) < 2.5 * frame) wait.ok[i] = true
           if (wait.ok[0] && wait.ok[1]) land()
         } else if (run[i]) {
-          // its clip's end is on screen; a chapter's end before that is not one: the next chapter goes on (WEB-174)
-          if (!S[i]!.playing && !(S[i]!.video.ended && now < to - PARK_S)) {
+          // its clip's end is on screen (not only: it plays not yet, its picture there before its seek was told of, SRV-77); a chapter's end before that is not one: the next chapter goes on (WEB-174)
+          if (!S[i]!.playWanted && !(S[i]!.video.ended && now < to - PARK_S)) {
             run[i] = false
             parked[i] = now >= to - PARK_S
             if (still) parked[1] = parked[0]!

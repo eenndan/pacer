@@ -1,7 +1,7 @@
 // WEB-289: my recordings where the social pages speak of me. They are in this browser and nobody else sees them, which is said once, with a lock: the last
 // session on Home, all of them on my page, and how they went at each track under Progress. The library has everything else (Library.tsx).
 import { bestOne, bothWays, wayWord } from '../analysis/pbChart'
-import { tokenOf } from './mine'
+import { onShared, tokenOf } from './mine'
 import { drivenAt, type Kept, kept, look, pbOf } from './libraryWork'
 import { artOf, Poster } from './LibraryCard'
 import { Icon } from '../kit/Icon'
@@ -9,7 +9,7 @@ import { LapTime } from '../kit/marks'
 import { TrackArt } from '../kit/TrackArt'
 import { toast } from '../kit/toast'
 import type { ComponentChildren } from 'preact'
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { nameOf, trackAt, type SessionRecord, unsure } from '../store/sessions'
 import { usePlace, useStore } from '../app/store'
 import { ago } from '../kit/time'
@@ -21,8 +21,8 @@ const logbook = () => import('./Logbook')
 const timed = (k: Kept): boolean => k.rec.fastestN !== null
 const newest = (a: Kept, b: Kept): number => drivenAt(b.rec) - drivenAt(a.rec)
 const lapsIn = (all: readonly Kept[]): number => all.reduce((n, k) => n + k.rec.lapCount, 0)
-/** Asked again when a recording opened here has been kept. */
-const useKept = () => { const pb = useStore((x) => x.pb), late = useStore((x) => x.late); return useAsync(async () => (await kept()).sort(newest), [pb, late], 'still') }
+/** Asked again when a recording opened here has been kept, or a lap of one was shared. */
+const useKept = () => { const pb = useStore((x) => x.pb), late = useStore((x) => x.late), [out, count] = useState(0); useEffect(() => { let on = true; onShared(() => { if (on) count((n) => n + 1) }); return () => { on = false } }, []); return useAsync(async () => (await kept()).sort(newest), [pb, late, out], 'still') }
 const Mine = () => <span class="own-only" title="In this browser alone: nobody sees them until you share a lap"><Icon name="lock-simple" size={14} />Only you</span>
 
 /** Its best lap beside the one there is most to say about: a quicker driver here, my best before it, my usual lap. */
@@ -46,7 +46,7 @@ export function LastSession(props: { none: ComponentChildren }) {
     <section class="own-last" aria-labelledby="own-last">
       <a class="own-art" data-theme="dark" href={href} tabIndex={-1} aria-hidden="true">{art ? <TrackArt line={art} /> : <Icon name="flag-checkered" size={28} />}</a>
       <div class="own-what"><h2 id="own-last"><a href={href}>{open ? 'Your open session' : 'Your last session'}</a></h2><p class="own-time"><LapTime s={rec.fastestS} size="m" /></p>
-        <p class="k-meta">{[at, plural(rec.lapCount, 'lap'), ago(drivenAt(rec))].join(' · ')}</p><Mine /></div>
+        <p class="k-meta">{[at, plural(rec.lapCount, 'lap'), ago(drivenAt(rec))].join(' · ')}</p>{k.shared.length ? <span class="own-only"><Icon name="share-network" size={14} />{plural(k.shared.length, 'lap')} shared</span> : <Mine />}</div>
       <button type="button" class="k-btn small primary" disabled={busy} onClick={go}><Icon name="square-split-horizontal" size={18} />Compare<Icon name="caret-right" size={16} /></button>
     </section>
   )

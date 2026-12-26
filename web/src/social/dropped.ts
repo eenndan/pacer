@@ -20,6 +20,8 @@ addEventListener('drop', (e) => {
   if (laps.length) return open(laps)
   import('./openFile').then((m) => m.openBackup(backup!)).catch(failed)
 }, true)
+// Chosen where a video is (main.ts), as whoever has nothing here yet was sent one and presses "Add video" (SRV-79).
+addEventListener('pacer:laps', (e) => open((e as CustomEvent<File[]>).detail))
 // Dropped before this chunk was there (WEB-116): main.ts kept them. Not over a recording dropped since.
 if (window.__laps && !document.body.classList.contains('acked') && !store.get().session) {
   msg('')

@@ -652,7 +652,6 @@ async function lapToSave(page, files, { caption = '' } = {}) {
   await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
   await page.getByRole('menuitem', { name: /^Post lap/ }).click()
   const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-  for (const _ of [1, 2]) await sheet.getByRole('button', { name: 'Next' }).click()
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(caption)
   await sheet.getByRole('button', { name: 'Post', exact: true }).click()
   await page.getByRole('article').filter({ hasText: caption }).first().waitFor()

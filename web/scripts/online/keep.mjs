@@ -163,8 +163,6 @@ async function cara() {
       await old.page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
       await old.on('menuitem', /^Post lap/).click()
       const s = old.page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-      await s.getByRole('button', { name: 'Next' }).click()
-      await s.getByRole('button', { name: 'Next' }).click()
       await s.getByRole('combobox', { name: 'Caption' }).fill(`Before ${i} ${salt}`)
       await s.getByRole('button', { name: 'Post', exact: true }).click()
       await old.page.getByRole('article').filter({ hasText: `Before ${i} ${salt}` }).first().waitFor()

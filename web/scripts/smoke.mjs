@@ -232,7 +232,8 @@ const WALKS = {
     await go('#/')
     await until(page, () => [...document.querySelectorAll('article video')].some((v) => !v.paused && v.currentTime > 0.05), 'the first film stands still', null, 15_000)
     expect(await page.evaluate(() => scrollY) === 0, 'Home was scrolled')
-    await page.locator('#topbar').getByRole('button', { name: 'Add video' }).waitFor()
+    // In words while there is nothing yet, and then it asks for the video at once; once the card below is waved away it is a sign, with a sheet of all there is to make (SRV-79).
+    await Promise.all([page.waitForEvent('filechooser'), page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()])
     step('what Pacer is, after two posts')
     const card = page.getByRole('article', { name: 'What Pacer does' })
     await rowsOfHome(page)
@@ -439,7 +440,7 @@ const WALKS = {
       for (let i = 0; i < 12; i++) { const p = document.createElement('p'); p.className = 'db-why'; p.textContent = 'A note about this recording, long enough for a line and a half of what is said here beside the track.'; from.after(p) }
       const d = document.querySelector('dialog.debrief'), foot = document.querySelector('.db-laps').getBoundingClientRect().bottom, longer = d.scrollHeight - d.clientHeight
       d.scrollTop = 1e6
-      return { longer, foot, h: innerHeight, last: document.querySelector('.db-keep').getBoundingClientRect().bottom, laps: document.querySelector('.db-laps li').getBoundingClientRect().top }
+      return { longer, foot, h: innerHeight, last: document.querySelector('.db-acts').getBoundingClientRect().bottom, laps: document.querySelector('.db-laps li').getBoundingClientRect().top }
     })
     expect(at.longer > 50 && at.foot <= at.h && at.last <= at.laps, `the laps are not at the foot of what is longer than the window: ${JSON.stringify(at)}`)
     step('the first line of Coaching')
@@ -1297,7 +1298,6 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().click()
     await on('menuitem', /^Post lap/).click()
     const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    for (const _ of [1, 2]) await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     await page.locator('.won').waitFor()
     step('the best lap, alone')
@@ -1332,8 +1332,8 @@ const WALKS = {
       await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().click()
       await on('menuitem', /^Post lap/).click()
       const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
+      await sheet.getByRole('button', { name: 'Lap', exact: true }).click()
       await sheet.getByRole('radiogroup', { name: 'Lap', exact: true }).getByRole('radio').nth(i).click()
-      for (const _ of [1, 2]) await sheet.getByRole('button', { name: 'Next' }).click()
       await page.evaluate(() => { window.__said.length = 0; delete window.__from; delete window.__took })
       await sheet.getByRole('button', { name: 'Post', exact: true }).click()
       await page.locator('.won').waitFor()
@@ -1407,8 +1407,6 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
     await on('menuitem', /^Post lap/).click()
     const words = 'A smoke lap, in no hurry', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    await sheet.getByRole('button', { name: 'Next' }).click()
-    await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     step('on Home')
@@ -1422,10 +1420,9 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
     await on('menuitem', /^Post lap/).click()
     const words = 'Weighed in', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    await sheet.getByRole('button', { name: 'Next' }).click()
-    await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
     step('its setup')
+    await sheet.getByRole('button', { name: 'More details' }).click()
     await sheet.getByRole('button', { name: /^Kart and weight Add/ }).click()
     const panel = page.locator('.mk-panel')
     await panel.getByRole('button', { name: 'Two-stroke' }).click()
@@ -1926,11 +1923,33 @@ const WALKS = {
     await page.locator('button[aria-label^="Compare at C"][aria-disabled=false]').first().click()
     await page.locator('.cmp-seam').waitFor()
     await plays(page, 2)   // SRV-74: by themselves, and over and over
-    const turns = await page.evaluate(async () => { const v = [...document.querySelectorAll('video')].filter((x) => x.getClientRects().length), was = v.map((x) => x.currentTime), n = v.map(() => 0); for (const end = performance.now() + 15_000; performance.now() < end && n.some((k) => k < 1);) { await new Promise((ok) => setTimeout(ok, 40)); v.forEach((x, i) => { if (x.currentTime < was[i] - 0.5) n[i]++; was[i] = x.currentTime }) } return n })
-    expect(turns.length === 2 && turns.every(Boolean), `the corner does not go round in both: ${turns}`)
+    const round = async () => { const v = [...document.querySelectorAll('video')].filter((x) => x.getClientRects().length), was = v.map((x) => x.currentTime), n = v.map(() => 0); for (const end = performance.now() + 15_000; performance.now() < end && n.some((k) => k < 1);) { await new Promise((ok) => setTimeout(ok, 40)); v.forEach((x, i) => { if (x.currentTime < was[i] - 0.5) n[i]++; was[i] = x.currentTime }) } return Object.assign({ n }, { films: v.map((x) => ({ t: x.currentTime, on: !x.paused, ready: x.readyState, seeking: x.seeking, rate: x.playbackRate, there: x.isConnected })) }) }
+    const goesRound = async (of) => { const turns = await page.evaluate(round); expect(turns.n.length === 2 && turns.n.every(Boolean), `${of}the corner does not go round in both: ${JSON.stringify(turns)}`) }
+    await goesRound('')
     expect(await page.locator('.cmp-seam').count(), 'the pair closed by itself')
     await page.keyboard.press('c')
     await page.locator('.cmp-seam').waitFor({ state: 'detached' })
+    // SRV-77: a busy page hears late of the first film's pictures, and later still that its seek is over: what waited to play was taken for what had stopped, played on past the corner
+    // and closed the pair.
+    step('the same where the page hears late that a film is there')
+    await page.locator('video').first().evaluate((v) => {
+      const real = v.requestVideoFrameCallback.bind(v), seen = []
+      let want = null
+      const tell = () => { if (want && seen.length) { const f = want; want = null; f(...seen.shift()) } }, each = (...of) => { setTimeout(() => { seen.push(of); tell() }, 300); real(each) }
+      real(each)
+      v.requestVideoFrameCallback = (f) => { want = f; setTimeout(tell); return 1 }
+      v.parentElement.addEventListener('seeked', (e) => { if (e.target !== v || !e.isTrusted || !v.seeks++) return; e.stopImmediatePropagation(); setTimeout(() => v.dispatchEvent(new Event('seeked')), 600) }, true)
+    })
+    const corners = page.locator('button[aria-label^="Compare at C"][aria-disabled=false]'), many = await corners.count()
+    for (let i = 1; i <= 2; i++) {      // another corner each time, so that the film has a way to go
+      await page.locator('video').first().evaluate((v) => { v.seeks = 0 })      // the first goes to the corner, the second to where the two start: of that one it hears late
+      await corners.nth(i % many).click()
+      await page.locator('.cmp-seam').waitFor()
+      await goesRound(`heard late, ${i}: `)
+      expect(await page.locator('.cmp-seam').count(), `heard late, ${i}: the pair closed by itself`)
+      await page.keyboard.press('c')
+      await page.locator('.cmp-seam').waitFor({ state: 'detached' })
+    }
     return said.replace(/\s+/g, ' ')
   } }])),
   // SRV-74: two laps of one's own that GPS cannot tell apart: one line leads to a lap that was quicker than both in a corner, both films in it, and the page finds that much there too.
@@ -2024,7 +2043,7 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
     await on('menuitem', /^Post lap/).click()
     const words = 'Friday, by another logger', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    await sheet.getByRole('button', { name: 'Next' }).click()
+    await sheet.getByRole('button', { name: 'Cover', exact: true }).click()
     expect(!(await sheet.getByRole('button', { name: 'Video', exact: true }).count()), 'a cover out of a video it has not')
     await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByText('Dustbowl Nine').first().waitFor()   // known by the line of the lap
@@ -2076,6 +2095,7 @@ const WALKS = {
     await db.waitFor({ timeout: 40_000 })
     await db.getByRole('button', { name: /^(Compare with|Send my lap)/ }).waitFor()
     expect(await db.locator('.go').count() === 1, 'one main action')
+    await db.getByRole('button', { name: 'More', exact: true }).click()
     await db.getByRole('switch', { name: 'New recordings open here' }).waitFor()
     step('another address closes it')
     await page.evaluate(() => { location.hash = '#/library' })
@@ -2344,8 +2364,6 @@ const WALKS = {
         await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
         await on('menuitem', /^Post lap/).click()
         const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-        await sheet.getByRole('button', { name: 'Next' }).click()
-        await sheet.getByRole('button', { name: 'Next' }).click()
         await sheet.getByRole('button', { name: 'Post', exact: true }).click()
         await sheet.waitFor({ state: 'detached' })
       }
@@ -2404,7 +2422,9 @@ const WALKS = {
     await page.addInitScript(() => { delete window.showOpenFilePicker })
     await go('#/')
     await page.waitForFunction(() => document.querySelector('main')?.textContent.trim())
-    await take(page, files[0], 'one.pacerlap')
+    // Chosen where a video is: what somebody new presses with the file he was sent (SRV-79).
+    const [sent] = await Promise.all([page.waitForEvent('filechooser'), on('button', 'Add your video').click()])
+    await sent.setFiles({ name: 'one.pacerlap', mimeType: 'application/octet-stream', buffer: Buffer.from(files[0]) })
     await on('heading', 'Dan sent you this lap').waitFor()
     await go('#/')
     await page.reload()
@@ -2615,7 +2635,7 @@ const WALKS = {
   /** A phone by its fingers (WEB-258): a sheet dragged closed by what is in it, Back to the same place, laps swiped, and the bar's Watch back to the first. */
   'phone-hands': { as: PHONE, walk: async ({ page, ctx, go, on }) => {
     const { finger } = await hand(page, ctx)
-    await go('#/')
+    await go('#/me')
     await page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()
     await on('dialog', 'Create').waitFor()
     await page.waitForTimeout(400)
@@ -2964,8 +2984,6 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
     await on('menuitem', /^Post lap/).click()
     const words = 'To be linked', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-    await sheet.getByRole('button', { name: 'Next' }).click()
-    await sheet.getByRole('button', { name: 'Next' }).click()
     await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     await page.getByRole('article').filter({ hasText: words }).getByRole('button', { name: 'Send', exact: true }).first().click()

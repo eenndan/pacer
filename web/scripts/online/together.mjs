@@ -40,9 +40,9 @@ async function person(name, viewport, touch) {
     post: async (words, { lap, track, last } = {}) => {
       await p.main.getByRole('button', { name: 'Share', exact: true }).click()
       await p.on(/^Post lap/, 'menuitem').click()
-      await p.on('Next').waitFor()
-      if (lap) { await p.wait(1500); await p.sheet.locator('button, label', { hasText: lap }).last().click() }
-      await p.on('Next').click(); await p.on('Next').click(); await p.wait(1200)
+      await page.getByRole('combobox', { name: 'Caption' }).waitFor()
+      if (lap) { await p.on('Lap').click(); await p.wait(1500); await p.sheet.locator('button, label', { hasText: lap }).last().click(); await p.on('Words').click() }
+      await p.wait(1200)
       await page.getByRole('combobox', { name: 'Caption' }).fill(words)
       await last?.()
       await p.on('Post').click()

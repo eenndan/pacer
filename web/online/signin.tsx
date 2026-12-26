@@ -1,4 +1,4 @@
-// Signing in (SRV-2): a passkey or a code by mail; a new account then says its name, and may keep a passkey. Its own chunk, opened by whatever needs somebody.
+// Signing in (SRV-2): a passkey or a code by mail; a new account then says its name. A passkey is offered to who comes back to their own page by a code: nobody wants a key to a house they have not seen (SRV-79). Its own chunk, opened by whatever needs somebody.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../src/kit/Avatar'
 import { Skeleton } from '../src/kit/controls'
@@ -112,7 +112,7 @@ function Accept(props: Asked & { done: (r: Entered) => unknown; back: () => void
 }
 
 /** The whole way in. `prove`: to the account that is signed in, once more. */
-export function SignIn(props: { done: () => void; prove?: State; /** Was signed in until now, as far as they know. */ out?: boolean }) {
+export function SignIn(props: { done: () => void; prove?: State; /** Was signed in until now, as far as they know. */ out?: boolean; /** Something was pressed and waits for it: nothing more is asked. */ act?: boolean }) {
   const { prove } = props
   const [st, know] = useState<State | null>(prove ?? null), [step, go] = useState<'start' | 'code' | 'texts' | 'name' | 'offer'>('start'), [asked, put] = useState<Asked | null>(null), [of, sent] = useState(''), [email, write] = useState(prove?.email ?? ''), [busy, error, run, say] = useDoing()
   const look = () => void run(async () => { const s = await state(); if (s.fresh) go('name'); know(s) })
@@ -126,16 +126,17 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
     if (prove) return props.done()
     know(s)
     anew()
-    if (fresh) go('name')
-    else { toast(`Welcome back, ${s.me!.name}`); props.done() }
+    if (fresh) return go('name')
+    toast(`Welcome back, ${s.me!.name}`)
+    if (step === 'code' && !props.act && canPasskey() && !s.passkeys) go('offer'); else props.done()
   }
   const welcome = () => { toast('Welcome'); props.done() }
   const mail = (e: Event) => { e.preventDefault(); void run(async () => { sent(await sendCode(email.trim(), 'sign-in')); go('code') }) }
   if (!st) return <div class="si">{error ? <><Wrong line={error} /><button type="button" class="k-btn" onClick={look}>Try again</button></> : <><Skeleton h={52} radius={12} /><Skeleton h={52} radius={12} /></>}</div>
   if (st.shut) return <Shut user={st.shut} again={st.refused && (async () => { await api.signOut(); anew(); go('start'); know(await state()) })} />
   if (step === 'texts') return <Accept {...asked!} done={entered} back={() => { say(null); go('start') }} />
-  if (step === 'name') return <Name user={st.me!} done={() => { anew(); if (canPasskey() && !st.passkeys) go('offer'); else welcome() }} />
-  if (step === 'offer') return <Offer done={welcome} />
+  if (step === 'name') return <Name user={st.me!} done={() => { anew(); welcome() }} />
+  if (step === 'offer') return <Offer done={props.done} />
   if (step === 'code') return <Code email={email.trim()} of={of} what="sign-in" local={st.local} back={prove ? undefined : () => { say(null); go('start') }} done={entered} />
   const keyed = canPasskey() && (!prove || !!prove.passkeys), first = keyed && (!!prove || hasPasskey())
   const byKey = keyed ? <button type="button" class={`k-btn big wide ${first ? 'primary' : ''}`} disabled={busy} onClick={() => void run(async () => entered(await enterPasskey()))}><Icon name="lock-simple" size={20} />Use a passkey</button> : null
@@ -160,7 +161,7 @@ async function way(out: boolean): Promise<boolean> {
   const s = await state()
   if (s.me && !s.fresh) return true
   let there = false
-  await openSheet({ title: s.fresh ? 'Your profile' : 'Sign in' }, (close) => <SignIn out={out} done={() => { there = true; close() }} />)
+  await openSheet({ title: s.fresh ? 'Your profile' : 'Sign in' }, (close) => <SignIn out={out} act done={() => { there = true; close() }} />)
   return there
 }
 /** Before what a stranger at an open computer must not do. */

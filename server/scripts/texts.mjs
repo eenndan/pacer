@@ -127,9 +127,11 @@ async function walker(to) {
     await button('Continue').click()
     await page.getByLabel('Name').fill('Walker')
     await button('Continue').click()
-    await button('Add a passkey').click()
     await page.waitForFunction(() => !document.querySelector('.si'))
-    ok('walk: then the name and the passkey, as ever', true)
+    ok('walk: then the name, and one is in', true)
+    await page.goto(`http://localhost:${port}/#/me?privacy`)
+    await button('Add a passkey').click()
+    await page.getByText('Passkey: ').first().waitFor()
   }
   const second = async () => {
     await page.goto(`http://localhost:${port}/#/me?privacy`)

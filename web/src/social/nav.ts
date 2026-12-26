@@ -35,7 +35,8 @@ function item(tag: 'a' | 'button', icon: IconName, text: string, href: string, c
 const link = (icon: IconName, text: string, href: string, cls = '') => item('a', icon, text, href, cls) as HTMLAnchorElement
 const button = (icon: IconName, text: string, cls: string, on: (b: HTMLElement) => void) => { const b = item('button', icon, text, '', cls); b.onclick = () => on(b); return b }
 const lost = (e: unknown) => { console.error(e); void import('../kit/toast').then((m) => m.toast("That didn't load. Try again.", { bad: true }), () => {}) }
-const create = (word: string) => button('plus-square', word, 'create', () => void import('./Create').then((m) => m.openCreate(), lost))
+/** While nothing was ever added here the phone's button on Home is "Add video" in words (nav.css), and does just that; else it is all that can be made (SRV-79). */
+const create = (word: string) => button('plus-square', word, 'create', (b) => (b.querySelector('span')!.offsetWidth > 1 && b.parentElement === top ? dispatchEvent(new Event('pacer:add')) : void import('./Create').then((m) => m.openCreate(), lost)))
 const more = () => button('list', 'More', 'more', () => void import('./Create').then((m) => m.openMore(), lost))
 const activityLink = () => link('bell', 'Activity', '#/activity', 'activity')
 const messagesLink = () => link('chat-circle', 'Messages', '#/messages', 'messages')

@@ -155,7 +155,7 @@ function Send(props: ToSend & { me: User; /** They have these laps. */ had: read
       <span class="save-ok"><Icon name="check" size={32} /></span>
       <div role="status"><h3 class="save-h save-name">{saved ? `File saved. Send it to ${it} yourself` : 'Handed to the app you chose'}</h3></div>
       {saved ? <p class="save-name"><b>{saved}</b></p> : null}
-      <p>{saved ? 'By mail or any messenger. In Pacer it is opened with Create (Add video on a phone), then Open a lap file.' : `Once it is sent there, ${it} can open it in Pacer.`}</p>
+      <p>{saved ? 'By mail or any messenger. In Pacer it is opened with Create, then Open a lap file (on a phone: Add video).' : `Once it is sent there, ${it} can open it in Pacer.`}</p>
       {saved ? <button type="button" class="k-btn big wide" onClick={() => void navigator.clipboard.writeText(words()).then(() => toast('Copied. Paste it beside the file.'), (e) => toast(lineOf(e), { bad: true }))}><Icon name="chat-circle" size={20} />Copy words to go with it</button> : null}
       <button type="button" class="k-btn primary big wide" ref={(b) => b?.focus()} onClick={close}>Done</button>
     </div>
