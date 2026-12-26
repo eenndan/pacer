@@ -296,10 +296,11 @@ export async function duelTalk(id: string): Promise<DuelWord[]> {
   return [...out, ...said.flatMap(word)].sort((a, b) => a.at - b.at)
 }
 const BACK = [(s: string) => `${s} It isn't over.`, (s: string) => `Seen it. ${s}`, (s: string) => `${s} Watch the exits, that's where I look first.`, () => "I'll be out there again before this ends."]
-export async function sayInDuel(id: string, text: string): Promise<void> {
+export async function sayInDuel(id: string, text: string, key?: string): Promise<void> {
   const r = await reader(), me = signedIn(r), d = await duel(id), line = text.trim().slice(0, 500), now = Date.now()
   if (!line) throw new SocialError('invalid', 'Write something first.')
-  const mine: KeptWord = { id: newId('dw'), duelId: id, by: me.id, text: line, at: now }, dice = diceOf(mine.id), rival = d.me === 'from' ? d.to : d.from
+  const mine: KeptWord = { id: newId('dw', key), duelId: id, by: me.id, text: line, at: now }, dice = diceOf(mine.id), rival = d.me === 'from' ? d.to : d.from
+  if (key && (await talk.get(mine.id))) return
   if (!mayReach(r, rival.user.id)) throw new SocialError('forbidden', `${rival.user.name} can't be written to.`)
   await talk.put(mine, ...(r.sample(rival.user.id) ? [{ id: newId('dw'), duelId: id, by: rival.user.id, at: Math.round(now + (20 + 40 * dice()) * SEC), text: BACK[Math.floor(dice() * BACK.length)]!(standsAt(d, (x) => (x === rival ? 'I' : x.user.id === me.id ? 'You' : x.user.name)).replace(/^I is/, 'I am').replace(/^I has/, 'I have').replace(/^You is/, 'You are').replace(/^You has/, 'You have')) }] : []))
 }

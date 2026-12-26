@@ -11,6 +11,7 @@ import type { NoteKind, ReviewRequest } from '../community/types'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { api } from '../social/api'
 import type { LapPost } from '../social/contracts'
+import { requestKey } from '../social/kept'
 import { lineOf } from '../social/ui'
 import Kept from '../talk/Kept'
 import { NoRoom, dropDraft } from '../talk/keep'
@@ -24,7 +25,7 @@ import { cornerAt, whoOf, type Laps } from './useLaps'
 
 export interface WorkspaceProps { q: ReviewRequest; laps: Laps; lit: number | null; stage: RefObject<StageHandle>; onLit: (n: number | null) => void; onDraft: (d: Draft) => void; onSent: () => void }
 export default function Workspace(props: WorkspaceProps) {
-  const { q, laps, lit } = props, [d, change] = useDraft(q.id), [kind, setKind] = useState<NoteKind>('try'), [here, setHere] = useState<number | null>(null), [all, showAll] = useState(false), [busy, set] = useState(false), field = useRef<HTMLTextAreaElement>(null)
+  const { q, laps, lit } = props, [d, change] = useDraft(q.id), [kind, setKind] = useState<NoteKind>('try'), [here, setHere] = useState<number | null>(null), [all, showAll] = useState(false), [busy, set] = useState(false), key = useMemo(() => requestKey(`review ${q.id}`), [q.id]), field = useRef<HTMLTextAreaElement>(null)
   useEffect(() => props.onDraft(d), [d])
   const waits = useWaiting(`review:${q.id}`, () => {}), spoken = waits.d, [full, noRoom] = useState(false), [mine, own] = useState<LapPost | null>(null)
   useEffect(() => { if (!!spoken !== !!d.talk) change({ talk: spoken ? true : undefined }) }, [spoken, d.talk])
@@ -53,7 +54,7 @@ export default function Workspace(props: WorkspaceProps) {
     set(true)
     noRoom(false)
     const notes = [...d.notes, ...(loose ? [{ kind, atM: Math.round(place * laps.lengthM), text: text.trim() }] : [])].sort((a, b) => a.atM - b.atM).map(({ kind, atM, text }) => ({ kind, atM, text }))
-    try { await sendReview(q.id, { notes, first, summary: d.summary.trim(), ...(spoken ? { spoken: { a: spoken.a!, b: spoken.b!, talk: spoken.talk } } : {}), ...(spoken?.bytes ? { sound: spoken.bytes } : {}) }); if (spoken) { await waits.rest(); await dropDraft(spoken.id).catch(() => {}) } await forget(q.id); toast(`Review sent to ${q.lap.author.name}`); props.onSent() } catch (e) { set(false); if (e instanceof NoRoom) noRoom(true); else toast(lineOf(e), { bad: true }) }
+    try { await sendReview(q.id, { key: key.of([notes, first, d.summary.trim(), spoken?.id]), notes, first, summary: d.summary.trim(), ...(spoken ? { spoken: { a: spoken.a!, b: spoken.b!, talk: spoken.talk } } : {}), ...(spoken?.bytes ? { sound: spoken.bytes } : {}) }); if (spoken) { await waits.rest(); await dropDraft(spoken.id).catch(() => {}) } await forget(q.id); key.forget(); toast(`Review sent to ${q.lap.author.name}`); props.onSent() } catch (e) { set(false); if (e instanceof NoRoom) noRoom(true); else toast(lineOf(e), { bad: true }) }
   }
   return (
     <div class="rw">

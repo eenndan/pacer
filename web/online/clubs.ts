@@ -8,11 +8,11 @@ type Own = typeof own
 const say = async (list: string, name: string, ...args: unknown[]): Promise<void> => { await ask(`more/clubs/${name}`, args); touch(list) }
 
 export const daysIn: Own['daysIn'] = (club) => ask('more/clubs/days', [club])
-export const putDay: Own['putDay'] = ({ club, day, title }) => say('club-days', 'planDay', club, { day, title })
+export const putDay: Own['putDay'] = ({ club, day, title }, key) => say('club-days', 'planDay', club, { day, title }, key)
 export const dropDay: Own['dropDay'] = (id) => say('club-days', 'drop', id)
 
 export const notesIn: Own['notesIn'] = (club) => ask('more/clubs/notes', [club])
-export const putNote: Own['putNote'] = ({ club, track, vehicleClass, corner, text }) => say('club-notes', 'pinNote', club, { track, vehicleClass, corner, text })
+export const putNote: Own['putNote'] = ({ club, track, vehicleClass, corner, text }, key) => say('club-notes', 'pinNote', club, { track, vehicleClass, corner, text }, key)
 export const dropNote: Own['dropNote'] = (id) => say('club-notes', 'drop', id)
 
 export const cornerIn: Own['cornerIn'] = async (club, week) => (await ask<own.KeptCorner | null>('more/clubs/corner', [club, week])) ?? undefined

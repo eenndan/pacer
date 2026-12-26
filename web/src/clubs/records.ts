@@ -11,11 +11,11 @@ interface KeptCover extends Base { track: string }
 const days = collection<KeptDay>('club-days'), corners = collection<KeptCorner>('club-corners'), notes = collection<KeptNote>('club-notes'), covers = collection<KeptCover>('club-covers')
 
 export const daysIn = async (club: string): Promise<KeptDay[]> => (await days.list()).filter((d) => d.club === club)
-export const putDay = (d: Omit<KeptDay, 'id' | 'at'>): Promise<void> => days.put({ id: newId('cd'), at: Date.now(), ...d })
+export const putDay = (d: Omit<KeptDay, 'id' | 'at'>, key?: string): Promise<void> => days.put({ id: newId('cd', key), at: Date.now(), ...d })
 export const dropDay = (id: string): Promise<void> => days.remove(id)
 
 export const notesIn = async (club: string): Promise<KeptNote[]> => (await notes.list()).filter((n) => n.club === club)
-export const putNote = (n: Omit<KeptNote, 'id' | 'at'>): Promise<void> => notes.put({ id: newId('cn'), at: Date.now(), ...n })
+export const putNote = (n: Omit<KeptNote, 'id' | 'at'>, key?: string): Promise<void> => notes.put({ id: newId('cn', key), at: Date.now(), ...n })
 export const dropNote = (id: string): Promise<void> => notes.remove(id)
 
 export const cornerIn = (club: string, week: number): Promise<KeptCorner | undefined> => corners.get(`${club}|${week}`)

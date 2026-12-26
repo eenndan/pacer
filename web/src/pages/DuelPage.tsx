@@ -22,6 +22,7 @@ import { Empty, Skeleton } from '../kit/controls'
 import { toast } from '../kit/toast'
 import type { LapPost } from '../social/contracts'
 import { NotHere } from '../social/NotHere'
+import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareALap'
 import { lineOf } from '../social/ui'
@@ -37,12 +38,12 @@ function useNow(until: number): number {
 interface Got { face: Face; cuts: Cut[]; laps: [LapPost, LapPost] }
 
 function Talk({ d }: { d: Duel }) {
-  const said = useLive(() => duelTalk(d.id), [d.id, d.state], ['duel-talk', 'duels']), [text, type] = useState(''), [busy, set] = useState(false)
+  const said = useLive(() => duelTalk(d.id), [d.id, d.state], ['duel-talk', 'duels']), [text, type] = useState(''), [busy, set] = useState(false), key = useRef(requestKey()).current
   const send = async (e: SubmitEvent) => {
     e.preventDefault()
     if (!text.trim() || busy) return
     set(true)
-    try { await sayInDuel(d.id, text); type('') } catch (err) { toast(lineOf(err), { bad: true }) }
+    try { await sayInDuel(d.id, text, key.of([d.id, text])); key.forget(); type('') } catch (err) { toast(lineOf(err), { bad: true }) }
     set(false)
   }
   return (

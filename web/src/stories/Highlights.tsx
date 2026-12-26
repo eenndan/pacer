@@ -1,5 +1,5 @@
 // Stories kept past their day (WEB-213), as rounds on a profile: <Highlights handle={…} />. Nothing is drawn while a driver keeps none.
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { STORIES, highlights, putHighlight, removeHighlight } from '../community/api/stories'
 import { reader } from '../community/reader'
 import type { Highlight } from '../community/types'
@@ -8,6 +8,7 @@ import { Icon } from '../kit/Icon'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
+import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { failed, plural } from '../social/ui'
 import { lapsIn, useStill } from './StoryScene'
@@ -29,9 +30,9 @@ export default function Highlights({ handle }: { handle: string }) {
 }
 
 function Keep({ id, close }: { id: string; close: () => void }) {
-  const [all, set] = useState<Highlight[]>([]), [title, name] = useState('')
+  const [all, set] = useState<Highlight[]>([]), [title, name] = useState(''), key = useRef(requestKey()).current
   useEffect(() => { void reader().then((r) => (r.me ? highlights(r.me.handle) : [])).then(set, () => {}) }, [])
-  const put = (d: { id?: string; title: string; storyIds: string[] }) => putHighlight(d).then((h) => { close(); toast(`Kept in ${h.title}`) }, (e) => toast(failed(e), { bad: true }))
+  const put = (d: { id?: string; title: string; storyIds: string[] }) => putHighlight(d.id ? d : { ...d, key: key.of(d) }).then((h) => { key.forget(); close(); toast(`Kept in ${h.title}`) }, (e) => toast(failed(e), { bad: true }))
   return (
     <>
       {all.map((h) => { const had = h.stories.some((s) => s.id === id); return <SheetRow key={h.id} icon={<Round h={h} />} title={h.title} line={plural(h.stories.length, 'story', 'stories')} on={had} onClick={() => void put({ id: h.id, title: h.title, storyIds: had ? h.stories.map((s) => s.id) : [...h.stories.map((s) => s.id), id] })} /> })}
