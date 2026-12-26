@@ -1,6 +1,6 @@
 // What the review (SRV-12) left to be decided and then was: somebody shut out by staff, passkeys, a group that was left, a long leaderboard, five gigabytes.
 import { request } from 'node:http'
-import { BASE, as, asNobody, done, ok, cron, sampleDrive } from '../client.mjs'
+import { BASE, as, asNobody, done, ok, cron, monthOld, sampleDrive } from '../client.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api`, uuid = (await (await fetch(`${at}/d1/database`)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql.slice(0, 200)}: ${a.errors[0].message}`); return a.result[0].results.rows }
@@ -82,6 +82,7 @@ ok('the first 500, and one’s own with its true place and gap', short.length ==
 await db(`DELETE FROM users WHERE id LIKE 'u-long${run}-%'`)
 
 // ---- five gigabytes, by eight at once
+await monthOld(cat)
 const catId = (await cat.ask('social/me')).id, jpeg = new Uint8Array(1000); jpeg.set([0xff, 0xd8, 0xff, 0xe0])
 await db(`INSERT INTO blobs (key, user_id, size, type, at, used_by) VALUES ('${catId}/full', '${catId}', ${5e9 - 2500}, 'video/mp4', ${Date.now()}, 'none:x')`)
 const put = await Promise.all(Array.from({ length: 8 }, () => cat.put(jpeg).then(() => 1, () => 0)))
