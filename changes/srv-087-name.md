@@ -1,3 +1,3 @@
 ### Fixed
-- Watch: on slow devices the name of the corner a lap begins at stays, and so does the way back to
-  the start line; one late picture of the film took both away.
+- Watch: on a slow device the corner a lap begins at has its name when the film is there at last, not
+  only while the lap was drawn before it.

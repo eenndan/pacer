@@ -465,6 +465,8 @@ const WALKS = {
       await until(page, (ids) => { const a = document.querySelector('.w-item:not([inert])'), v = a?.querySelector('video.seen'); return a && !ids.includes(a.dataset.id) && v && !v.paused && v.currentTime > 0.5 }, 'its film does not play', seen.map((x) => x.id), 100_000)
         // Which kind of standing still it was: the wrong lap, no film, one that is paused, or one with nothing at its place (WEB-350).
         .catch(async (e) => { throw new Error(`${e.message}; ${JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.w-item')].map((a) => ({ id: a.dataset.id, here: !a.inert, films: [...a.querySelectorAll('video')].map((v) => ({ shown: v.className, t: v.currentTime, paused: v.paused, seeking: v.seeking, ready: v.readyState, there: Array.from({ length: v.buffered.length }, (_, i) => [v.buffered.start(i), v.buffered.end(i)]) })) }))))}`) })
+      // The film is in sight a moment before its first frame is told of, and where it took over from a drawn lap that was past the corner the name comes with that (SRV-87).
+      await until(page, () => document.querySelector('.w-item:not([inert]) .w-at'), 'no name', null, 1000).catch(() => {})
       seen.push(await now())
       await new Promise((ok) => setTimeout(ok, 700))
     }
@@ -486,30 +488,25 @@ const WALKS = {
     expect((await now()).id === 's20', `the link shows ${(await now()).id}`)
     return seen.map((x) => x.says).join(', ')
   } },
-  // SRV-87: a slow machine tells once of a frame of the line when the film stands at its corner already. That is not a lap gone round: the corner keeps its name, and the way back to the line.
-  'watch-late-frame': { as: PHONE, walk: async ({ page, go, step }) => {
+  // SRV-87: on a slow machine the drawn lap has driven on, past the corner, when the film is there at last, and that begins some seconds back: at the corner, which has its name again.
+  'watch-slow-film': { as: PHONE, walk: async ({ page, go }) => {
     await page.addInitScript(() => {
-      const P = HTMLVideoElement.prototype, ask = P.requestVideoFrameCallback, n = new WeakMap()
-      window.__late = 0
-      P.requestVideoFrameCallback = function (f) {
-        return ask.call(this, (now, m) => {
-          const k = !this.paused && !this.seeking && m.mediaTime > 1 ? (n.get(this) ?? 0) + 1 : n.get(this) ?? 0
-          n.set(this, k)
-          if (k === 5) { n.set(this, 6); window.__late++; return f(now, { ...m, mediaTime: 0, presentedFrames: m.presentedFrames, presentationTime: m.presentationTime }) }
-          f(now, m)
-        })
-      }
+      const P = HTMLMediaElement.prototype, play = P.play, state = Object.getOwnPropertyDescriptor(P, 'readyState').get, from = new WeakMap()
+      const wait = (v) => (v.closest('.w-item') ? (from.has(v) || from.set(v, performance.now()), from.get(v) + 6000 - performance.now()) : 0)
+      P.play = function () { const ms = wait(this); return ms > 0 ? new Promise((ok) => setTimeout(() => ok(this.isConnected && play.call(this)), ms)) : play.call(this) }
+      Object.defineProperty(P, 'readyState', { configurable: true, get() { return wait(this) > 0 ? Math.min(1, state.call(this)) : state.call(this) } })
     })
     await go('#/watch')
     await page.reload()
-    await until(page, () => { const v = document.querySelector('.w-item:not([inert]) video.seen'); return window.__late && v && !v.paused && v.currentTime > 1 }, 'no film plays', null, 60_000)
+    const named = () => page.evaluate(() => { const a = document.querySelector('.w-item:not([inert])'), v = a?.querySelector('video.seen'); return { says: a?.querySelector('.w-at')?.textContent ?? '', back: !!a?.querySelector('.w-begun button'), t: v && !v.paused ? v.currentTime : null } })
+    await page.locator('.w-item:not([inert]) .w-at').waitFor()
+    await until(page, () => { const a = document.querySelector('.w-item:not([inert])'); return a.querySelector('.w-begun button') && !a.querySelector('.w-at') }, 'the drawn lap does not leave the corner', null, 60_000)
+    expect((await named()).t === null, 'the film was there before the drawn lap had left the corner')
+    await until(page, () => { const v = document.querySelector('.w-item:not([inert]) video.seen'); return v && !v.paused }, 'no film plays', null, 60_000)
     await page.waitForTimeout(150)
-    const at = await page.evaluate(() => { const a = document.querySelector('.w-item:not([inert])'); return { says: a.querySelector('.w-at')?.textContent ?? '', back: !!a.querySelector('.w-begun button'), t: a.querySelector('video.seen').currentTime } })
-    expect(/^C\d+ · /.test(at.says) && at.back, `one late frame, and the corner has no name: ${JSON.stringify(at)}`)
-    step('from the start')
-    await page.locator('.w-item:not([inert])').getByRole('button', { name: 'From the start' }).click()
-    await until(page, () => !document.querySelector('.w-item:not([inert]) .w-begun'), 'it is at the line, and the corner is named still')
-    return `${at.says}, with a frame of the line told of at ${at.t.toFixed(1)} s`
+    const at = await named()
+    expect(/^C\d+ · /.test(at.says) && at.back, `the film is at the corner, and it has no name: ${JSON.stringify(at)}`)
+    return `${at.says}, with the film at ${at.t.toFixed(1)} s`
   } },
   // WEB-329: a comparison that is come to plays its biggest loss over and over and says which; a touch lets go; an address that names a corner is obeyed.
   'compare-plays-on-arrival': { as: PHONE, walk: async ({ page, ctx, go, on, step, url }) => {
