@@ -1,7 +1,9 @@
-// One line over the page, gone in 4 s (WEB-203): toast('Saved', { action: { label: 'Undo', run } }). A new one takes the last one's place.
+// One line over the page, gone in 4 s, in 10 with something to press (WEB-203, SRV-86): toast('Saved', { action: { label: 'Undo', run } }). A new one takes the last one's place,
+// but for one that comes of itself (`news`): it waits until the one that is up has gone. An opponent's lap in a duel took the Undo from under the thumb (SRV-86).
 import './kit.css'
 
-let box: HTMLElement | null = null, timer = 0, turn = 0
+let box: HTMLElement | null = null, timer = 0, turn = 0, up = 0   // up: the turn of the one that is there, or is about to be
+let held: (() => void) | null = null
 const top = (): HTMLDialogElement | undefined => [...document.querySelectorAll<HTMLDialogElement>('dialog:modal')].at(-1)
 /** Puts the toast's box in the sheet that is open, the uppermost: all outside a modal one is inert, and the toast's button with it. When that
  *  sheet closes, it goes to the one below, or to the page. */
@@ -24,7 +26,12 @@ function place(): void {
     if (![...(over ?? document).querySelectorAll(`.k-time, .k-delta, .tnum, .ms-say${dock ? ', .k-btn, form, [class*="-bar"]' : ''}`)].some((e) => { const r = e.getBoundingClientRect(); return r.width && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left })) return
   }
 }
-export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number } = {}): () => void {
+/** `news`: nobody asked for it by what they did. Said once no other line is up, if this still answers true then; of several that wait, the last. */
+export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number; news?: () => boolean } = {}): () => void {
+  if (o.news && up) {
+    const mine = held = () => { if (o.news!()) toast(text, o) }
+    return () => { if (held === mine) held = null }
+  }
   if (!box) {
     box = document.createElement('div')
     box.className = 'k-toasts'
@@ -32,11 +39,17 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     box.setAttribute('aria-live', 'polite')
     box.popover = 'manual'   // over an open sheet too: both are in the top layer
   }
-  const mine = ++turn, t = document.createElement('div'), line = document.createElement('span')
+  const mine = up = ++turn, t = document.createElement('div'), line = document.createElement('span')
   t.className = o.bad ? 'k-toast bad' : 'k-toast'
   line.textContent = text
   t.append(line)
-  const end = () => { if (t.parentElement) { t.remove(); if (box!.isConnected) box!.hidePopover?.() } }
+  const end = () => {
+    if (t.parentElement) { t.remove(); if (box!.isConnected) box!.hidePopover?.() }
+    if (up !== mine) return
+    up = 0
+    // Not at once: a second tap on Undo would open it.
+    if (held) setTimeout(() => { const next = held; held = null; next?.() }, 600)
+  }
   if (o.action) {
     const { label, run } = o.action, b = document.createElement('button')
     b.type = 'button'
@@ -45,7 +58,7 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     t.append(b)
   }
   t.onclick = (e) => { if (e.target !== t.lastChild || !o.action) end() }   // away at a touch
-  const wait = () => { timer = window.setTimeout(() => (t.matches(':hover, :focus-within') ? wait() : end()), o.ms ?? (o.action ? 6000 : 4000)) }
+  const wait = () => { timer = window.setTimeout(() => (t.matches(':hover, :focus-within') ? wait() : end()), o.ms ?? (o.action ? 10_000 : 4000)) }
   const show = () => {
     if (mine !== turn) return
     seat()                    // open before the line is in it: only so is it said
