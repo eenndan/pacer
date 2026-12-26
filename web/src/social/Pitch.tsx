@@ -39,8 +39,11 @@ export function Pitch(props: { /** Among the laps: lower. */ slim?: boolean; lea
   }, [])
   const hide = () => {
     seen()
+    // To what comes after it, or the keyboard is nowhere (SRV-101).
+    const next = [...document.querySelectorAll<HTMLElement>('main a[href], main button')].find((e) => !box.current!.parentElement!.contains(e) && box.current!.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING && e.getClientRects().length)
     set(false)
     props.drop?.()
+    next?.focus({ preventScroll: true })
   }
   return here ? (
     <section class={`pitch ${props.slim ? 'slim' : ''}`} aria-label="What Pacer does">
