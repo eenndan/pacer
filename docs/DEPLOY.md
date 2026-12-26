@@ -30,6 +30,10 @@ Unless they close it, the account and what they shared stay as they are.
 It is worked out once an isolate: settled for good when all is there, looked at again after a minute when not. **What it costs**: every file of the page now goes through the
 Worker and counts as a request (section 5); before, only `/api/` and `/media/` did.
 
+**Only over https.** Asked in the clear at any address but this machine's own, the Worker sends the page to https and answers nothing else (`ready.ts` `inTheClear`), and the page
+tells the browser to ask so by itself from then on, for a year (`web/public/_headers`; for this one host, not for others under the domain: that, and a preload list, are the owner's to
+decide). Over https the session cookie is called `__Host-pacer_session`, which no other address under the same domain can set. Cloudflare's own "Always Use HTTPS" does the first step earlier, and free.
+
 **Addresses are no condition any more.** Limits by address go by `CF-Connecting-IP`. What Cloudflare's pages say (read 2026-12-25):
 
 - Unless another Worker calls, the header "reflects the client's IP address" ([headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/)).

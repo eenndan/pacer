@@ -9,7 +9,8 @@ reactions, the clean-up read 2.1 million rows every 15 minutes, a shared lap up 
 account 3.3 million, the record book 0.9 million. These are now 32,000, 3,500, 384,000 and 73,000. The
 answers are the same. SRV-75 then took the long lists in pages: where a page was sent 2 to 9 MB in one
 answer it is now at most half a one. SRV-81 did the same for head to head, stories, search, rivals, clubs,
-challenges and collections: each of their answers is under 200 KB. What is left is at the end.
+challenges and collections: each of their answers is under 200 KB. SRV-85 did it for who the reader is, which
+every page asks, and for a driver's own page. What is left is at the end.
 
 ## How it was measured
 
@@ -117,6 +118,43 @@ answer, the middle of three to five tries; only where they differ much do they m
 - **A collection says how many laps it has**. In Explore and Search it said 25 at most.
 - All 979 people of the largest club are 111 KB, asked for when somebody presses Show all.
 
+## Who the reader is, and their own page
+
+SRV-85. The same store on one shared Linux machine, as a driver who knows many and has shared 332 laps. "Before" is
+the page after SRV-81. The middle of 15 tries, the servers asked in turn (`timed.mjs`); of the last two rows, of nine.
+KB are before any compression.
+
+| | rows | KB | ms |
+|---|---|---|---|
+| Who the reader is, asked by every page, before | 22,605 | 239 | 64 |
+| Now, nothing but who, their rules and whom they do not see | 26 | 0.4 | 10 |
+| With their ties and own laps, none there yet | 14,737 | 95 | 42 |
+| All of it, none there yet | 28,630 | 222 | 68 |
+| Their laps, 100 a page and page after page to the end, before | 2,322 | 513 | 47 |
+| Now, a page of 30 | 759 | 42 | 18 |
+| Best lap, cover and tracks | 6,641 | 14 | 22 |
+
+- **Each part has a mark**, and is sent only to a page that looks into it and has another one. It is worked out all
+  the same: the rows are read, the sending is spared. All parts at once read more rows than the one answer did.
+- **A lap's line is a quarter of its size** (`server/src/lines.ts`), and still a third once both are compressed (173 and
+  52 KB for 100 laps): each number is kept as its step from the last. Nothing is rounded; a line that would not
+  come out the very same goes as it is. Only a page that says it reads them (`x-lines`) is sent them.
+- **A driver's page** no longer brings all their laps to find the best and the tracks: that is a question of its own.
+  A track, or the laps with a film, are looked for on the server.
+
+A visit of ten pages by somebody who was here before (`web/scripts/online/visit.mjs`, three times each on both builds,
+both at the same time):
+
+| | before | the reader in parts | and the driver's page |
+|---|---|---|---|
+| Questions | 190 to 192 | 163 to 169 | 155 to 162 |
+| KB | 10,546 | 9,191 to 9,198 | 2,339 to 2,346 |
+| of it who the reader is | 478 | 90 | 89 |
+| laps of two drivers' pages | 4,835 | 4,835 | 105, and 33 for the best |
+
+The middle column was taken on another run, beside a "before" of 10,462 to 10,550 KB. What a visit brings most of now
+are the measured lines of the laps on Home, 522 KB of `more/circle/telemetries`: those are not in the short form.
+
 ## What is done
 
 | | before | after |
@@ -161,10 +199,10 @@ and indexes, and the code before them does not mind.
 
 1. **Rows, no longer sizes.** A club's laps (33,000) and the club itself (16,000) grow with the club; collections
    (22,000) and search for one letter (22,000) with how much there is; rivals (15,000) with the tracks one has in common.
-2. **Who the reader is** (22,000 rows, 239 KB) comes with every page, about ten rows a person known. It grows
-   with whom one follows and has met, and is the one answer asked everywhere that is over 200 KB.
-3. **One's own profile** brings all of one's laps, 100 a page and 0.5 MB each. The lines they are drawn by are
-   nearly all of it, as in collections: a shorter line for a small picture would be the next thing to try.
+2. **Who the reader is** still reads 15,000 rows for the ties and own laps of somebody who knows many, even when
+   nothing changed and nothing is sent. A mark kept with the ties as they change would spare that.
+3. **A driver's page** looks through all their laps for the best one, 5,000 at most, and says so many rows.
 4. **A row of stories** still reads 14,000 rows to know which there are, whatever is sent.
-5. **Closing an account** goes through all laps once, for those kept out of a file: an index would lead other
+5. **The measured lines of laps on Home** (`telemetries`), 522 KB in a visit, are sent as numbers in full.
+6. **Closing an account** goes through all laps once, for those kept out of a file: an index would lead other
    questions astray. Taking everything out turns a long list over from its start for each 200 rows.

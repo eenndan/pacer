@@ -444,6 +444,16 @@ export interface SharedTrack {
   a: LapPost
   b: LapPost
 }
+/** Of the laps `userLaps` has for this reader. */
+export interface UserFront {
+  /** The lap nearest its record; null: there is none. */
+  best: LapPost | null
+  /** The same among those whose video is ready, else `best`. */
+  cover: LapPost | null
+  /** Where they have a lap, and where one with a video: the last shared there first. */
+  tracks: Pick<Track, 'id' | 'name'>[]
+  filmed: Pick<Track, 'id' | 'name'>[]
+}
 export interface Versus { a: UserProfile; b: UserProfile; /** By track name, then class. Empty: never at one track. */ tracks: SharedTrack[] }
 
 // ---- WEB-119: a driver's own progress, goals and rivals ------------------------------------------------
@@ -537,6 +547,8 @@ export type FeedPage = Page<LapPost>
 export type FeedScope = 'everyone' | 'following'
 /** 'pace': nearest to the record of its class at its track first, whatever the track. Equal ones newest first. */
 export type FeedSort = 'newest' | 'pace'
+/** What a driver's laps are narrowed to. */
+export type UserLapsQuery = Pick<FeedQuery, 'trackId' | 'video'>
 /** What Home is narrowed to (WEB-105); all of them at once, each absent for "any". */
 export interface FeedQuery {
   scope?: FeedScope
@@ -804,8 +816,10 @@ export interface SocialApi {
   versus(handleA: string, handleB: string): Promise<Versus>
   /** What a driver has shared, track by track and class by class, of the laps the reader may see (WEB-119): the last shared there first. */
   progress(handle: string): Promise<TrackProgress[]>
-  /** `limit`: so many to a page (WEB-257), 100 at most; it may answer with fewer and a cursor. */
-  userLaps(handle: string, cursor?: string | null, limit?: number): Promise<FeedPage>
+  /** `limit`: so many to a page (WEB-257), 100 at most; it may answer with fewer and a cursor. `only` (SRV-85): those at one track, those whose video is ready. */
+  userLaps(handle: string, cursor?: string | null, limit?: number, only?: UserLapsQuery): Promise<FeedPage>
+  /** What a driver's page says of all their laps before any of them is looked through (SRV-85). Of somebody blocked: nothing. */
+  userFront(handle: string): Promise<UserFront>
   /** Sets, not toggles, so a retried request is harmless. */
   follow(handle: string, on?: boolean): Promise<UserProfile>
 

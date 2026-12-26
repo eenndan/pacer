@@ -67,6 +67,22 @@ async function stoodAt(c: Ctx, rows: LapRow[], gone: Set<string>, same: Sql): Pr
   for (const r of open) { r.stood = by.get(r.id)?.stood ?? null; r.record = by.get(r.id)?.record ?? null }
 }
 
+/** `toRecordS` of `LapPost`, by the same record. */
+const offRecord = (r: Pick<LapRow, 'record' | 'kept_by' | 'demo' | 'ranks' | 'lap_time_s'>): { toRecordS?: number } => (r.record !== null && !r.kept_by && !r.demo && (r.ranks || r.lap_time_s >= r.record) ? { toRecordS: ms(r.lap_time_s - r.record) } : {})
+/** So many of a driver's laps are looked through for what their page begins with. */
+const FRONT = 5000
+export interface Facts { id: string; createdAt: number; lapTimeS: number; toRecordS?: number; film: boolean; track: { id: string; name: string } }
+/** Of each lap `where` is about no more than what says which is the finest and where they are, newest first: the record is asked for once a class at a track. */
+export async function factsOf(c: Ctx, where: Sql): Promise<Facts[]> {
+  type Row = Pick<LapRow, 'id' | 'track_id' | 'vehicle_class' | 'lap_time_s' | 'created_at' | 'kept_by' | 'demo' | 'ranks' | 't_name'> & { film: number }
+  const rows = await c.all<Row>(sql`SELECT l.id, l.track_id, l.vehicle_class, l.lap_time_s, l.created_at, l.kept_by, l.demo, ${ranks('l')} AS ranks, l.media_state IS 'ready' AS film, t.name AS t_name FROM laps l CROSS JOIN tracks t ON t.id = l.track_id WHERE ${and(where, seesLap(c))} ORDER BY l.created_at DESC, l.id DESC LIMIT ${FRONT}`)
+  const key = (r: Row): string => `${r.track_id} ${r.vehicle_class}`, each = [...new Map(rows.map((r) => [key(r), r])).values()]
+  const [books, gone] = await Promise.all([c.all<LapRow>(sql`SELECT l.id, l.created_at, l.track_id, l.vehicle_class, h.steps, h.track_id IS NOT NULL AS booked FROM laps l LEFT JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class WHERE l.id IN ${list(each.map((r) => r.id))}`), goneFor(c)])
+  await stoodAt(c, books, gone, sql`e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND ${ranksFor(c, 'e')}`)
+  const record = new Map(books.map((b) => [key(b as unknown as Row), b.record]))
+  return rows.map((r) => ({ id: r.id, createdAt: r.created_at, lapTimeS: r.lap_time_s, ...offRecord({ ...r, record: record.get(key(r)) ?? null }), film: !!r.film, track: { id: r.track_id, name: r.t_name } }))
+}
+
 /** Laps by id, those the reader may see. `whole`: with the clip's address and clock, which a list leaves out. `bare`: facts alone, no trace (domains/circle.ts). */
 export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare = false): Promise<Map<string, LapPost>> {
   const all = [...new Set(ids)]
@@ -96,7 +112,7 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
       id: r.id, author, ...(mine ? { mine: true, ...(r.drove_on ? { droveOn: r.drove_on } : {}) } : {}), track: { id: r.track_id, name: r.t_name, country: r.t_country, lengthM: r.t_length }, lapTimeS: r.lap_time_s, createdAt: r.created_at,
       vehicleClass: r.vehicle_class as VehicleClass, conditions: r.conditions as LapPost['conditions'], ...(setup ? { setup } : {}), caption: r.caption, visibility: r.visibility as Visibility, sectorsS: JSON.parse(r.sectors) as number[],
       ...(bare ? {} as { trace: LapTrace } : { trace: JSON.parse(r.trace) as LapTrace }), ...(media ? { media } : {}), likeCount: r.likes, commentCount: r.comments - r.unseen, likedByMe: !!r.liked, ...(r.saved ? { savedByMe: true } : {}), ...(r.goal ? { goal: r.goal } : {}), ...(honour ? { honour } : {}),
-      ...keptIn(r), ...(r.record !== null && !r.kept_by && !r.demo && (r.ranks || r.lap_time_s >= r.record) ? { toRecordS: ms(r.lap_time_s - r.record) } : {}), ...(r.session ? { session: JSON.parse(r.session) as SessionLaps } : {}),
+      ...keptIn(r), ...offRecord(r), ...(r.session ? { session: JSON.parse(r.session) as SessionLaps } : {}),
       ...(closed ? { commentsFor: closed } : {}), ...(r.kept_by ? { source: 'file' as const } : {}), ...(r.demo ? { demo: true as const } : {}), ...(mentions.length ? { mentions } : {}), ...(r.edited_at ? { editedAt: r.edited_at } : {}),
     })
   }
