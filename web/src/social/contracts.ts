@@ -821,7 +821,8 @@ export interface SocialApi {
   editComment(id: string, text: string): Promise<Comment>
   /** Of one's own comments, or of those on one's own lap (WEB-117), with the answers to it. For everyone at once. */
   deleteComment(id: string): Promise<void>
-  /** Takes back a delete of one's own, within UNDO_S: the comment, its answers and its likes as they were. Later: 'not-found'. */
+  /** Takes back a delete of one's own, within UNDO_S: the comment, its answers and its likes as they were. Later: 'not-found'.
+   *  One that stands is answered as it is: the undo was asked again. */
   restoreComment(id: string): Promise<Comment>
   /** Sets, as `like` does. */
   likeComment(id: string, on?: boolean): Promise<Pick<Comment, 'likedByMe' | 'likeCount'>>
