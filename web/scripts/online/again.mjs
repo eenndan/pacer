@@ -29,7 +29,8 @@ try {
   const twice = async (name, { path, at, press, count, back }) => {
     if (process.argv[2] && !name.includes(process.argv[2])) return
     try {
-      await ann.go(at)
+      // Loaded anew: the page before has a field of the same name, for a moment more.
+      await ann.go(at); await page.reload()
       const was = cut
       await lose(path)
       await press(false)
