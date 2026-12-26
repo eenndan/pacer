@@ -78,9 +78,15 @@ for (const [k, [name, of]] of Object.entries(LAYOUTS).entries()) for (let seed =
     ['a table of times', Array.from({ length: 4000 }, (_, i) => Array.from({ length: 40 }, (_, k) => v3(46 + ((i * 7 + k * 13) % 29) / 10)).join('\t')).join('\n')], ['numbers and times', Array.from({ length: 4000 }, (_, i) => Array.from({ length: 24 }, (_, k) => `${(i * (k + 1)) % 301}\t${v3(46 + ((i * 7 + k * 13) % 29) / 10)}`).join('\t')).join('\n')],
     ['nothing after the point', '47.\n48.\n.5\n0:0\n::\n99:99.999'], ['names of its own', '__proto__\t47.3\nconstructor\t47.4\ntoString\t47.5'],
   ]
+  // It is worked out while the page stands still. Its own time at work, not the clock's: thirty other checks run beside this one.
+  const BEAR = 2000, timed = (text: string, p: readonly Piece[]) => { const t = process.cpuUsage(), c = layOn(readSheet(text), p), { user, system } = process.cpuUsage(t); return { c, ms: (user + system) / 1000 } }
+  {
+    const e = dice(6), long = session(e, 120), l = ours(e, long), all = Array.from({ length: 20 }, (_, k) => (k === 9 ? long : session(e, 120))), { c, ms } = timed(long.map((_, i) => [i + 1, ...all.map((a) => v3(a[i]!))].join('\t')).join('\n'), l.pieces)
+    holds(ms < BEAR && typeof c !== 'string' && c.off.length > 100, `an endurance race, twenty drivers beside each other: ${ms.toFixed(0)} ms, ${typeof c === 'string' ? c : c.off.length}`)
+  }
   for (const [what, text] of texts) {
-    const t = performance.now(), c = layOn(readSheet(text), o.pieces), ms = performance.now() - t
-    holds(ms < 6000, `${what}: ${ms.toFixed(0)} ms`)
+    const { c, ms } = timed(text, o.pieces)
+    holds(ms < BEAR, `${what}: ${ms.toFixed(0)} ms`)
     if (process.argv[2]) console.log(what, typeof c === 'string' ? c : `${c.off.length} laid`, `${ms.toFixed(0)} ms`)
     holds(what === 'a lap of a billion' || typeof c === 'string', `${what}: laid`)
   }
