@@ -34,8 +34,6 @@ async function post(p, files, words) {
   await p.main.getByRole('button', { name: 'Share', exact: true }).click()
   await p.on('menuitem', /^Post lap/).click()
   const sheet = p.page.getByRole('dialog').filter({ hasText: 'Post a lap' })
-  await sheet.getByRole('button', { name: 'Next' }).click()
-  await sheet.getByRole('button', { name: 'Next' }).click()
   await sheet.getByRole('combobox', { name: 'Caption' }).waitFor()
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
   await p.shot('share')

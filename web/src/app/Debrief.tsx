@@ -5,6 +5,7 @@
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { modal } from '../kit/modal'
+import { LEVEL_S } from '../analysis/quickest'
 import { toSecond } from '../analysis/typical'
 import { degraded, lowGps } from '../analysis/timing'
 import type { Session } from '../contracts'
@@ -171,10 +172,10 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         {worked ? <worked.View all={worked.all} close={close} /> : null}
         {first ? (
           <section class="db-find" aria-label="Where to start">
-            <p class="db-say"><b>C{first[0]}</b> costs you <b class="loss">{first[1].replace('+', '')}</b> a lap against your {toSecond(first[3]) ? 'second-quickest pass' : 'best lap'}.</p>
+            <p class="db-say"><b>Corner {first[0]}</b> costs you <b class="loss">{first[1].replace('+', '')}</b> a lap against your {toSecond(first[3]) ? 'second-quickest pass' : 'best lap'}.</p>
             {why ? <p class="db-why">{why[0]!.toUpperCase() + why.slice(1)}{/[.!?]$/.test(why) ? '' : '.'}</p> : null}
             {offBest ? <p class="db-why">{offBest}</p> : null}
-            {bar ? <PhaseBar of={bar} said /> : null}
+            {bar && Math.max(...bar) >= LEVEL_S ? <PhaseBar of={bar} said /> : null}{/* none of its thirds told apart by GPS: three figures that say nothing (SRV-79) */}
           </section>
         ) : s.coaching?.empty ? <p class="db-why">{s.coaching.empty.title}</p> : null}
         <Focus session={s} of={look} top={topOf(s)} told={worked ? new Set(worked.all.flatMap((x) => x.c.base?.enter ?? [])) : undefined} />
@@ -194,7 +195,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
             <button type="button" onClick={share}>Share</button>
           </> : null}
         </div>
-        {demo ? null : <label class="db-keep"><input type="checkbox" role="switch" defaultChecked={landsHere()} onChange={(e) => landHere(e.currentTarget.checked)} /><i aria-hidden="true" />New recordings open here</label>}
+        {demo || !more ? null : <label class="db-keep"><input type="checkbox" role="switch" defaultChecked={landsHere()} onChange={(e) => landHere(e.currentTarget.checked)} /><i aria-hidden="true" />New recordings open here</label>}
       </div>
       <Strip session={s} pick={(n) => close(() => store.set({ selectedLapN: n }))} />
     </>

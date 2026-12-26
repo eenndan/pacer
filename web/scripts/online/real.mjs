@@ -35,6 +35,7 @@ async function post(p, words, nth) {
   await p.on('menuitem', /^Post lap/).click()
   const sheet = p.page.getByRole('dialog').filter({ hasText: 'Post a lap' })
   const laps = sheet.getByRole('radio', { name: /^Lap \d/ })
+  await sheet.getByRole('button', { name: 'Lap', exact: true }).click()
   await laps.first().waitFor({ state: 'attached' })
   await p.shot('lap-chosen')
   if (nth !== undefined) await laps.nth(nth).click()
