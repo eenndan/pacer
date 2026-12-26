@@ -4,7 +4,7 @@ import { Icon } from '../kit/Icon'
 import { keyboard } from '../kit/modal'
 import { asMe } from '../community/asMe'
 import { MESSAGES, threads } from '../community/api/messages'
-import { reader } from '../community/reader'
+import { whoReads } from '../community/reader'
 import type { Thread } from '../community/types'
 import { useLive } from '../community/use'
 import Chat from '../messages/Chat'
@@ -16,7 +16,7 @@ import type { PageProps } from './index'
 
 /** The conversations, so many pages of them. */
 async function read(pages: number) {
-  const [r, all] = [await reader(), [] as Thread[]]
+  const [r, all] = [await whoReads(), [] as Thread[]]
   let next: string | null = null
   for (let i = 0; i < pages && (!i || next); i++) { const p: Awaited<ReturnType<typeof threads>> = await threads(next); all.push(...p.items); next = p.next }
   return { all: [...new Map(all.map((t) => [t.id, t])).values()], more: !!next, me: !!r.me }

@@ -1,7 +1,7 @@
 // The card for the next session (WEB-282): one to three corners, each with the other driver's picture there, the measured difference and the driver's own
 // words. To be read at arm's length: a corner to a swipe on a phone, side by side on a computer, all on one sheet of paper.
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { reader } from '../community/reader'
+import { whoReads } from '../community/reader'
 import { useLive } from '../community/use'
 import { measured, momentOf, type Measured, type Own, type Shown, type Since } from '../compare/cardMeasure'
 import { nameOf } from '../compare/names'
@@ -100,7 +100,7 @@ function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {
 export default function CardPage({ args }: PageProps) {
   const asked = args[0]?.toLowerCase(), list = useRef<HTMLOListElement>(null), [at, turn] = useState(0)
   const live = useLive(async () => {
-    const all = await allCards((await reader()).id), card = (asked ? all.find((c) => c.name.toLowerCase() === asked) : null) ?? all[0]
+    const all = await allCards((await whoReads()).id), card = (asked ? all.find((c) => c.name.toLowerCase() === asked) : null) ?? all[0]
     return { all, card, of: card ? await measured(card) : null }
   }, [asked], [CARDS]), d = live.data, card = d?.card
   useEffect(() => { document.title = `${card ? `${card.name}: next session` : 'Next session'} — Pacer` }, [card?.name])

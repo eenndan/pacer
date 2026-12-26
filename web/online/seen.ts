@@ -82,12 +82,12 @@ export async function keep(path: string, body: string, v: unknown, by: string): 
   await shelf('answers', (s) => s.put({ id: `${path} ${body}`, at: Date.now(), v, who: by } satisfies Answer), true).catch(() => {})
   if (++n % 40 === 0) await tidy().catch(() => {})
 }
-export async function last(path: string, body: string): Promise<{ v: unknown } | null> {
+export async function last(path: string, body: string): Promise<{ v: unknown; at: number } | null> {
   const a = keeps(path) ? await shelf<Answer | undefined>('answers', (s) => s.get(`${path} ${body}`)).catch(() => undefined) : undefined
-  return a && a.who === who() && Date.now() - a.at < OLD_MS ? { v: a.v } : null
+  return a && a.who === who() && Date.now() - a.at < OLD_MS ? { v: a.v, at: a.at } : null
 }
 async function tidy(): Promise<void> {
-  const all = (await shelf<Answer[]>('answers', (s) => s.getAll())).sort((a, b) => b.at - a.at), go = all.filter((a, i) => i >= MOST || Date.now() - a.at > OLD_MS)
+  const all = (await shelf<Answer[]>('answers', (s) => s.getAll())).sort((a, b) => b.at - a.at), go = all.filter((a, i) => (i >= MOST && !a.id.startsWith('more/circle/known')) || Date.now() - a.at > OLD_MS)
   if (go.length) await shelf('answers', (s) => { for (const a of go) s.delete(a.id) }, true)
 }
 /** What a reader may see no more is not kept for them either. */
@@ -98,7 +98,8 @@ async function forget(gone: Gone): Promise<void> {
       const [path = '', body = ''] = a.id.split(' '), of = /^social\/(post|telemetry|comments)$/.test(path) ? (JSON.parse(body || '{}') as { 0?: string })[0] : undefined
       const v = of && gone({ id: of }) ? undefined : spared(a.v, gone)
       if (v === undefined && a.v !== undefined) s.delete(a.id)
-      else if (v !== a.v) s.put({ ...a, v })
+      // A part of the reader without its mark: it is sent whole again (reader.ts).
+      else if (v !== a.v) s.put({ ...a, v: path === 'more/circle/known' ? { ...v as object, v: '' } : v })
     }
   }, true)
 }
