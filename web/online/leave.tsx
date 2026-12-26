@@ -61,7 +61,7 @@ export function Shut(props: { user: User; objected?: true; again?: (() => Promis
       ) : <button type="button" class="k-btn big wide" onClick={() => write(true)}>Object to it</button>}
       {error ? <p class="si-err" role="alert">{error}</p> : null}
       {said ? <p class="k-meta" role="status">{said}</p> : null}
-      <button type="button" class="k-btn primary big wide" disabled={busy} onClick={() => void take()}>{busy ? 'Getting it…' : 'Take everything out'}</button>
+      <button type="button" class={`k-btn big wide ${writing ? '' : 'primary'}`} disabled={busy} onClick={() => void take()}>{busy ? 'Getting it…' : 'Take everything out'}</button>
       <button type="button" class="k-btn big wide danger" disabled={busy} onClick={() => go(true)}>Close the account…</button>
       {again ? <button type="button" class="k-btn big wide" disabled={busy} onClick={() => { set(true); wrong(null); again().catch((e: unknown) => { wrong(lineOf(e)); set(false) }) }}>Sign in again</button> : null}
     </div>

@@ -135,7 +135,7 @@ function Objections() {
     set(false)
   }
   return (
-    <section class="stf-facts" aria-label="Objections"><h2>They say it is wrong</h2><ul class="stf-list">{got.data.map((o) => (
+    <section class="stf-obj" aria-label="Objections"><h2>They say it is wrong</h2><ul class="stf-list">{got.data.map((o) => (
       <li key={o.id} class="stf-one" aria-label={`Objection · ${o.who.name}`}><div class="stf-av"><Avatar user={o.who} size={40} /></div>
         <div class="stf-who"><b>{o.who.name}</b><p class="k-meta">@{o.who.handle} · {since(o.at)}</p></div>
         <div><dl class="stf-was"><div><dt>Shut {since(o.shutAt)}{o.shutBy ? ` by @${o.shutBy}` : ''}</dt><dd class="is">{o.why ?? 'No words'}</dd></div><div><dt>They write</dt><dd>{o.text}</dd></div></dl></div>
