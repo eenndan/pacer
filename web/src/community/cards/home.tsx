@@ -109,7 +109,7 @@ function Row(props: { item: Exclude<Between, { kind: 'own' }>; i: number; n: num
           <a class="fd-wide" href={to.challenge(c.id)} onClick={props.leave} data-theme="dark">
             {x.art ? <TrackArt line={x.art.trace} class="fd-wide-art" zoom={1.5} /> : null}
             <span class="fd-wide-in"><span class="fd-glass"><Icon name="trophy" size={16} />Challenge · {days > 1 ? `${days} days left` : 'ends soon'}</span>
-              <b class="k-title">{c.title}</b><span class="fd-wide-line">{c.track.name} · {c.vehicleClass}{c.leader ? <> · {c.leader.author.name} leads with {lapTime(c.leader.lapTimeS)}</> : null}</span><span class="k-meta">{c.me ? `You are ${c.me.rank} of ${c.drivers}` : c.drivers ? plural(c.drivers, 'driver') : 'Nobody has a lap in it yet'}{c.sample ? ' · Sample' : ''}</span></span>
+              <b class="k-title">{c.title}</b><span class="fd-wide-line">{c.track.name} · {c.vehicleClass}{c.leader ? <> · {c.leader.author.name} {c.level ? `and ${c.level} more level at the front,` : 'leads with'} {lapTime(c.leader.lapTimeS)}</> : null}</span><span class="k-meta">{c.me ? `You are ${c.me.rank} of ${c.drivers}` : c.drivers ? plural(c.drivers, 'driver') : 'Nobody has a lap in it yet'}{c.sample ? ' · Sample' : ''}</span></span>
           </a>
         </article>
       )

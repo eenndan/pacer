@@ -1,6 +1,7 @@
 // My goals and rivals (WEB-119): times to beat, how far off my best is and where that time is; and the drivers I pinned, track by
 // track. Private: kept in this browser, told to nobody. What a goal is measured by is strive.ts's, the sentence learn.ts's.
 
+import { isLevel, lapLevel } from '../compare/level'
 import { type Named, trackNames } from '../boards/names'
 import { useEffect, useState } from 'preact/hooks'
 import './goals.css'
@@ -88,7 +89,7 @@ function Rival(props: { v: Gaps; onUnpin: () => Promise<void> }) {
           <thead><tr><th scope="col">Track</th><th scope="col">You</th><th scope="col">Them</th><th scope="col">Gap</th></tr></thead>
           <tbody>{v.tracks.map(({ track, vehicleClass, a, b }) => {
             const d = Math.round((a.lapTimeS - b.lapTimeS) * 1000)
-            return <tr key={`${a.id} ${b.id}`}><th scope="row"><a href={to.track(track.id)}>{track.name}</a> <span class="note">{vehicleClass ?? `${a.vehicleClass}, ${b.vehicleClass}`}</span></th><td><a href={to.lap(a.id)}>{lapTime(a.lapTimeS)}</a></td><td><a href={to.lap(b.id, a.id)}>{lapTime(b.lapTimeS)}</a></td><td class={d ? d < 0 ? 'faster' : 'slower' : undefined}>{gap(d / 1000)}</td></tr>
+            return <tr key={`${a.id} ${b.id}`}><th scope="row"><a href={to.track(track.id)}>{track.name}</a> <span class="note">{vehicleClass ?? `${a.vehicleClass}, ${b.vehicleClass}`}</span></th><td><a href={to.lap(a.id)}>{lapTime(a.lapTimeS)}</a></td><td><a href={to.lap(b.id, a.id)}>{lapTime(b.lapTimeS)}</a></td><td class={isLevel(d / 1000, lapLevel(a, b)) ? undefined : d < 0 ? 'faster' : 'slower'}>{gap(d / 1000)}</td></tr>
           })}</tbody>
         </table>
       ) : <p class="note">No track in common yet.</p>}

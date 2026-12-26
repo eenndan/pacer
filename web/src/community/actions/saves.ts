@@ -8,5 +8,5 @@ export async function lapsOf(w: Attach): Promise<[LapPost, LapPost?]> {
   const { api } = await import('../../social/api'), l = await Promise.all(ids(w).map((id) => api.post(id)))
   return (l[1]?.mine && !l[0]!.mine ? [l[1], l[0]!] : l) as [LapPost, LapPost?]
 }
-/** A picture is of one's own lap; another's stands beside it only when everyone may see it already (OwnPost.tsx `mayShow`). */
-export const mayPicture = (laps: readonly LapPost[]): boolean => laps.some((p) => p.mine) && laps.every((p) => p.mine || (p.visibility === 'public' && !p.source))
+/** One's own laps, and another's when everyone may see it already (OwnPost.tsx `mayShow`): its driver is then on the picture. A club's head could save none of its quickest lap (SRV-101). */
+export const mayPicture = (laps: readonly LapPost[]): boolean => laps.length > 0 && laps.every((p) => p.mine || (p.visibility === 'public' && !p.source))

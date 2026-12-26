@@ -20,8 +20,8 @@ import './messages.css'
 
 /** `spoken`: a talk over what is sent (WEB-268). */
 interface Spoken { talk: Talk; sound?: Blob }
-function To(props: { what: Attach; spoken?: Spoken; done: (threads: string[], names: string, friends: string[], text: string, spoken?: Spoken) => void }) {
-  const [picked, pick] = useState<string[]>([]), [text, write] = useState(''), [busy, set] = useState(false), [seen, see] = useState<Attached | null>(null), [say, speak] = useState(props.spoken), [full, noRoom] = useState(false)
+function To(props: { what: Attach; spoken?: Spoken; first?: string; done: (threads: string[], names: string, friends: string[], text: string, spoken?: Spoken) => void }) {
+  const [picked, pick] = useState<string[]>(props.first ? [props.first] : []), [text, write] = useState(''), [busy, set] = useState(false), [seen, see] = useState<Attached | null>(null), [say, speak] = useState(props.spoken), [full, noRoom] = useState(false)
   // Pressed again after a failure, nobody gets it twice.
   const keys = useRef(new Map<string, string>()).current, keyOf = (h: string) => { const k = keys.get(h) ?? crypto.randomUUID(); keys.set(h, k); return k }
   useEffect(() => { void resolve(props.what).then(see) }, [])
@@ -40,7 +40,7 @@ function To(props: { what: Attach; spoken?: Spoken; done: (threads: string[], na
   }
   return (
     <div class="nm">
-      {seen && !say ? <div class="snd-what" inert><CompareCard of={seen} class="ms-att-card" /></div> : null}
+      {seen && !say ? <div class="snd-what" inert><CompareCard of={seen} look="row" /></div> : null}
       {say && props.what.kind === 'compare' ? <Kept a={props.what.a} b={props.what.b} talk={say.talk} sound={async () => say.sound ?? null} onWords={(words) => speak({ ...say, talk: { ...say.talk, words } })} onMute={full ? () => { speak({ talk: mute(say.talk) }); noRoom(false) } : undefined} /> : null}
       <People picked={picked} onPick={pick} max={6} only={(u) => (byFile(u) ? noFile : null)} />
       <form class="nm-foot snd" onSubmit={(e) => { e.preventDefault(); void go() }}>
@@ -50,10 +50,10 @@ function To(props: { what: Attach; spoken?: Spoken; done: (threads: string[], na
     </div>
   )
 }
-/** Whether it was sent, or a file was made of it. */
-export async function openSendTo(what: Attach, spoken?: Spoken): Promise<boolean> {
+/** Whether it was sent, or a file was made of it. `first`: who is chosen already, whose face was pressed in the send sheet: sent at once from there it went without a word, and could not be taken back (SRV-101). */
+export async function openSendTo(what: Attach, spoken?: Spoken, first?: string): Promise<boolean> {
   let sent = false, file: { to: string[]; note: string; talk?: Talk; sound?: Blob } | null = null as never
-  await openSheet({ title: 'Send to', tall: 0.9 }, (close) => <To what={what} spoken={spoken} done={(ids, names, friends, note, say) => {
+  await openSheet({ title: 'Send to', tall: 0.9 }, (close) => <To what={what} spoken={spoken} first={first} done={(ids, names, friends, note, say) => {
     if (friends.length) file = { to: friends, note, ...say }
     if (ids.length) { sent = true; toast(`Sent to ${names}`, { action: { label: 'Open', run: () => { location.hash = to.messages(ids[0]) } } }) }
     close()
