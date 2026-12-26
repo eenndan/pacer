@@ -7,7 +7,7 @@ import { nameIn, nameOf } from './names'
 import { CornerPanel } from './CornerPanel'
 import { CardLink, useOnCard } from './PickCorner'
 import { Icon } from '../kit/Icon'
-import { differsAt, signed, slower, speedsAt } from './say'
+import { differsAt, nearer, signed, slower, speedsAt } from './say'
 import { type Studio, useStudio } from './store'
 import { type CornerCard, partLevel, speedLevel } from './types'
 import './CornerCards.css'
@@ -31,7 +31,7 @@ export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
         })}</tr>
         <tr><th scope="row">{full ? 'Brakes before the apex' : 'Brakes'}</th>{slots.map((_, i) => {
           const m = c.laps[i]!.brakeM, by = i ? differsAt(answer, c, i).brakeM : 0
-          return <td key={i} class="tnum">{m === null ? '–' : <>~{Math.round(m * U.m)} {U.dist}</>}{by ? <small>{by > 0 ? '+' : '−'}{Math.round(Math.abs(by) * U.m)}</small> : null}</td>
+          return <td key={i} class="tnum">{m === null ? '–' : <>~{Math.round(m * U.m)} {U.dist}</>}{by ? <small>{by > 0 ? '+' : '−'}{nearer(m, c.laps[0]!.brakeM)}</small> : null}</td>
         })}</tr>
         {full ? speeds(`Braking from, ${U.speed}`, (i) => at[i]!.onset) : null}
         {speeds('Entry', (i) => c.laps[i]!.entry)}

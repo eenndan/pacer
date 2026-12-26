@@ -39,9 +39,10 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   if (took > SLOW_MS) c.count('slow', nameOf(url.pathname), took)
   if (v instanceof Response) return v   // an answer too long to be held at once (account/leave.ts)
   if (c.told.size) tell(c, c.told, { names: ['activity'] })
-  // For scripts/cost.mjs: what each statement cost. There is none but on a developer's machine (ctx.ts).
-  const cost: Record<string, string> = c.cost.length ? { 'X-Cost': JSON.stringify(c.cost.slice(0, 60).map(([r, w, t, q]) => [r, w, t, q.replace(/[^ -~]+/g, ' ').slice(0, 90)])) } : {}
-  return v instanceof WithCookie ? json({ value: v.value }, 200, { ...cost, 'Set-Cookie': v.cookie }) : json({ value: v }, 200, cost)
+  // For scripts/cost.mjs: what each statement cost, and in full where that is asked (for its plan). There is none but on a developer's machine (ctx.ts).
+  const cost: Record<string, string> = c.cost.length ? { 'X-Cost': JSON.stringify([...c.cost.slice(0, 60), ...(c.cost.length > 60 ? [c.cost.slice(60).reduce((n, x) => [n[0] + x[0], n[1] + x[1], n[2] + x[2], 'the rest'], [0, 0, 0, ''])] : [])].map(([r, w, t, q]) => [r, w, t, q.replace(/[^ -~]+/g, ' ').slice(0, 90)])) } : {}
+  const asked = c.cost.length && c.req.headers.has('x-asked') ? { asked: c.cost.map((x) => x[3]) } : {}
+  return v instanceof WithCookie ? json({ value: v.value, ...asked }, 200, { ...cost, 'Set-Cookie': v.cookie }) : json({ value: v, ...asked }, 200, cost)
 }
 
 export default {

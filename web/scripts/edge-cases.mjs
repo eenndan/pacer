@@ -16,7 +16,8 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, u
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { chromium, firefox, webkit } from 'playwright'
+import { chromium } from 'playwright'
+import { firefox, webkit } from './quiet.mjs'
 import { options, runAll, serve, shared } from './edge-runner.mjs'
 import { guardWaits } from './wait-guard.mjs'
 
