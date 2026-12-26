@@ -60,6 +60,14 @@ const sees = async (p) => [(await p.ask('more/boards/tracks', `pages ${run}`, nu
 ok('a track with a private lap alone: its driver finds it, nobody else, not by its id either', flat([await sees(b), await sees(a), await sees(nobody)]) === flat([[1, 1, 1], [0, 0, 0], [0, 0, 0]]))
 for (const [path, ...args] of [['records', 'Boat', null], ['records', null, 'xx'], ['records', null, { a: 1 }], ['tracks', '', 7], ['tracks', '', btoa('[1]')], ['where', '', 'x', null], ['where', '', [1], null], ['art', 'x'], ['art', Array(400).fill('a')], ['art', [{}]]]) ok(`refused: ${path} ${JSON.stringify(args).slice(0, 40)}`, await a.fails('invalid', `more/boards/${path}`, ...args))
 ok('words that are none find all there is', (await a.ask('more/boards/tracks', { a: 1 }, null)).items.length > 0)
+// What a table, a choice and the row of stories have no use for is left out, and nothing else.
+const less = (v) => JSON.parse(JSON.stringify(v, (k, x) => (k === 'trace' || k === 'outline' ? undefined : x)))
+await a.ask('social/rival', `pages_b${run}`, true)
+await same('rivals without lines', async () => [await a.ask('more/boards/rivals'), less(await a.ask('social/rivals'))])
+await same('the tracks by name', async () => [await a.ask('more/boards/names'), less(await a.ask('social/tracks'))])
+await b.ask('community/stories/addStory', { attach: { kind: 'lap', postId: own.id }, key: `pages-story-${run}` })
+ok('their own story among them', (await b.ask('community/stories/rings'))[0]?.mine === true)
+for (const p of [a, b]) await same('who has stories', async () => [await p.ask('community/stories/rings'), (await p.ask('community/stories/stories')).map((r) => ({ author: r.author, count: r.stories.length, unseen: r.unseen, ...(r.stories[0].mine ? { mine: true } : {}), ...(r.stories.some((s) => !s.seen && s.body.kind === 'attach' && s.body.attach.laps.some((l) => l.author.id === r.author.id && (l.toRecordS === 0 || (l.honour?.kind === 'record' && l.honour.stands)))) ? { record: true } : {}) }))])
 // A club's laps, the newest of its members', and what a track's outline is asked for.
 const club = await a.ask('social/makeClub', { name: `Pages ${run}` }), seenIn = async (p) => (await p.ask('more/circle/lapsAt', { club: club.id })).posts.map((x) => x.id)
 await b.ask('social/joinClub', club.id, true)

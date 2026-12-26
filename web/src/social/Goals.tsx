@@ -1,13 +1,14 @@
 // My goals and rivals (WEB-119): times to beat, how far off my best is and where that time is; and the drivers I pinned, track by
 // track. Private: kept in this browser, told to nobody. What a goal is measured by is strive.ts's, the sentence learn.ts's.
 
+import { type Named, trackNames } from '../boards/names'
 import { useEffect, useState } from 'preact/hooks'
 import './goals.css'
 import { gap, lapTime } from '../app/format'
 import { Chip } from '../kit/controls'
 import { api } from './api'
 import { askCorners } from './askCorners'
-import { VEHICLE_CLASSES, type Goal, type Track, type User, type VehicleClass, type Versus } from './contracts'
+import { VEHICLE_CLASSES, type Goal, type User, type VehicleClass, type Versus } from './contracts'
 import { standing } from './gone'
 import { takeaway } from './learn'
 import { to } from './routes'
@@ -52,7 +53,7 @@ function OneGoal(props: { goal: Goal; onDrop: () => Promise<void> }) {
   )
 }
 
-function NewGoal(props: { me: User; tracks: Track[]; onSet: () => void }) {
+function NewGoal(props: { me: User; tracks: Named[]; onSet: () => void }) {
   const { me, tracks } = props
   const [track, setTrack] = useState((tracks.find((t) => t.id === me.homeTrackId) ?? tracks[0])?.id ?? ''), [cls, setCls] = useState<VehicleClass>(me.vehicleClass ?? 'Rental'), [text, setText] = useState(''), [error, say] = useState<string | null>(null)
   const save = (e: SubmitEvent) => {
@@ -95,8 +96,8 @@ function Rival(props: { v: Versus; onUnpin: () => Promise<void> }) {
 }
 
 export default function Goals(props: { me: User }) {
-  const goals = useAsync(() => api.goals(), []), rivals = useAsync(() => api.rivals(), []), [tracks, setTracks] = useState<Track[]>([])
-  useEffect(() => { api.tracks().then(setTracks, () => {}) }, [])     // without them the goals there are still read
+  const goals = useAsync(() => api.goals(), []), rivals = useAsync(() => api.rivals(), []), [tracks, setTracks] = useState<Named[]>([])
+  useEffect(() => { trackNames().then(setTracks, () => {}) }, [])     // without them the goals there are still read
   const again = async () => goals.set(await standing(() => api.goals()))
   return (
     <div class="gls">

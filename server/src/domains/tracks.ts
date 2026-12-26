@@ -274,6 +274,10 @@ export const more = {
     },
     /** The first two of a leaderboard: whom to be compared with. */
     top: (c, trackId: unknown, filters: unknown) => boardOf(c, trackId, filters, 2),
+    /** `social/rivals` without the lines of the laps, for a table of times: 5 MB of them for one with sixty tracks in common. */
+    rivals: async (c) => (c.who ? versusOf(c, (await c.all<{ to_id: string }>(sql`SELECT to_id FROM ties WHERE kind = 'rival' AND by_id = ${c.who} AND ${known(c, sql`to_id`)} ORDER BY at, to_id`)).map((r) => [c.who, r.to_id] as const), true) : []),
+    /** `social/tracks` without outlines, for a choice by name. */
+    names: async (c) => (await trackRows(c)).map((t) => { const { outline: _, ...rest } = trackOf(t); return rest }).sort(byName),
     // The long lists a page at a time (pages.ts, SRV-75), and the lines of a few tracks where every track was asked for.
     board: boardPage, near: boardNear, records: recordsPage, tracks: tracksPage, where: wherePage, art: artOf,
     /** The tracks where the reader has a lap. */

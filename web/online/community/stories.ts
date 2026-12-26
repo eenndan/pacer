@@ -6,6 +6,7 @@ import { ask } from '../wire'
 export * from '../../src/community/api/stories'
 const q = <K extends keyof typeof own>(name: K) => ((...args: unknown[]) => ask(`community/stories/${name}`, args)) as unknown as (typeof own)[K]
 export const stories = q('stories')
+export const rings = q('rings')
 export const story = q('story')
 const add = q('addStory')
 export const addStory: typeof own.addStory = async (d) => { const s = await add(d); if ('attach' in d && d.attach?.kind === 'compare') lend(d.attach.b, d.attach.a); return s }

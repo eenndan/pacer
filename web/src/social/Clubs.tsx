@@ -2,6 +2,7 @@
 // its challenges; the list, and the form that makes one, or changes it: who made a club may change what it says and close it (WEB-173), and
 // that is all. Who may let people in or put them out is not decided (BACKEND.md), so whoever wants to is in.
 
+import { type Named, trackNames } from '../boards/names'
 import { useRef, useState } from 'preact/hooks'
 import './groups.css'
 import { api } from './api'
@@ -17,7 +18,7 @@ import { Icon } from '../kit/Icon'
 import { Chip, Empty, Skeleton } from '../kit/controls'
 import { TrackPic } from '../boards/TrackPic'
 import { Pick } from '../boards/Pick'
-import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, type ClubDraft, type ClubPage, type Track, type User, type VehicleClass } from './contracts'
+import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, type ClubDraft, type ClubPage, type User, type VehicleClass } from './contracts'
 import { standing } from './gone'
 import { requestKey } from './kept'
 import { to } from './routes'
@@ -126,7 +127,7 @@ function OneClub(props: { id: string; q?: string }) {
 }
 
 function NewClub() {
-  const d = useAsync(() => api.tracks(), [])
+  const d = useAsync(() => trackNames(), [])
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   return (
     <div class="bd soc-group">
@@ -136,14 +137,14 @@ function NewClub() {
   )
 }
 function Editing(props: { club: Club; onDone: (saved: boolean) => void }) {
-  const d = useAsync(() => api.tracks(), [])
+  const d = useAsync(() => trackNames(), [])
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   return d.data ? <Form tracks={d.data} club={props.club} onDone={props.onDone} /> : <div class="soc-skel card" aria-busy="true" aria-label="Loading" />
 }
 /** What the form said when it was sent, until it is made: signed out, the way leads by one's own page and back (WEB-137). */
 let unmade: ClubDraft | null = null
 /** `club`: the one to change. */
-function Form(props: { tracks: Track[]; club?: Club; onDone?: (saved: boolean) => void }) {
+function Form(props: { tracks: Named[]; club?: Club; onDone?: (saved: boolean) => void }) {
   const { club, onDone } = props, was: ClubDraft | null = club ? { name: club.name, about: club.about, homeTrackId: club.homeTrack?.id } : unmade
   const key = useRef(requestKey()).current, [error, say] = useState<string | null>(null), [busy, wait] = useState(false)
   const save = async (e: SubmitEvent) => {

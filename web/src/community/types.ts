@@ -195,6 +195,11 @@ export interface DayWord { id: string; author: User; text: string; at: number; m
 /** Who may publish comparisons with my laps, and who may write to me (contracts.ts Privacy.compare, .messages). */
 export type Compares = Commenters
 
+/** Who has stories, and how they are shown before they are opened. `record`: one of them, not seen yet, is of their record. */
+export interface Ring { author: User; count: number; unseen: number; mine?: true; record?: true }
+export const ringOf = (r: StoryRing): Ring => ({ author: r.author, count: r.stories.length, unseen: r.unseen, ...(r.stories[0]?.mine ? { mine: true } : {}),
+  ...(r.stories.some((s) => !s.seen && s.body.kind === 'attach' && !s.body.attach.gone && s.body.attach.laps.some((p) => p.author.id === r.author.id && (p.toRecordS === 0 || (p.honour?.kind === 'record' && p.honour.stands)))) ? { record: true } : {}) })
+
 /** A lap's comments in an order (SRV-75). */
 export type Order = 'top' | 'new' | 'lap'
 /** `total`: how many there are, of which these are some where `next` says so. */

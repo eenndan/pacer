@@ -1,11 +1,12 @@
 // One's own profile, made or changed (WEB-98, WEB-109; a sheet since WEB-216). No account: it is kept in this browser.
+import { type Named, trackNames } from '../boards/names'
 import { useEffect, useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
 import { Chip } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
 import { api } from './api'
-import { KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type Track, type User, type VehicleClass } from './contracts'
+import { KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type User, type VehicleClass } from './contracts'
 import './editProfile.css'
 import { refreshFeed } from './kept'
 import { failed } from './ui'
@@ -16,8 +17,8 @@ const some = (): number[] => Array.from({ length: 5 }, () => Math.floor(Math.ran
 export function ProfileForm(props: { user: User | null; onDone: () => void }) {
   const { user } = props, own = useState(() => user?.avatarSeed ?? some()[0]!)[0], [faces, deal] = useState(some)
   const [error, say] = useState<string | null>(null), [seed, setSeed] = useState(own), [name, setName] = useState(user?.name ?? ''), [handle, setHandle] = useState(user?.handle ?? ''), [typed, type] = useState(!!user)
-  const [bio, setBio] = useState(user?.bio ?? ''), [kart, setKart] = useState(user?.kart ?? ''), [tracks, setTracks] = useState<Track[]>([]), [home, setHome] = useState(user?.homeTrackId ?? null), [cls, setCls] = useState<VehicleClass | null>(user?.vehicleClass ?? null), [busy, wait] = useState(false)
-  useEffect(() => { api.tracks().then(setTracks, () => {}) }, [])   // without them the rest can still be edited
+  const [bio, setBio] = useState(user?.bio ?? ''), [kart, setKart] = useState(user?.kart ?? ''), [tracks, setTracks] = useState<Named[]>([]), [home, setHome] = useState(user?.homeTrackId ?? null), [cls, setCls] = useState<VehicleClass | null>(user?.vehicleClass ?? null), [busy, wait] = useState(false)
+  useEffect(() => { trackNames().then(setTracks, () => {}) }, [])   // without them the rest can still be edited
   const save = async (e: SubmitEvent) => {
     e.preventDefault()
     if (busy) return

@@ -7,7 +7,7 @@ import { play } from '../scenes'
 import { storiesScene, viewsScene } from '../scenes/stories.scene'
 import { collection, newId } from '../store'
 import { no, words } from '../text'
-import { STORY_MS, type Attach, type Highlight, type Reacted, type Reaction, type Story, type StoryDraft, type StoryRing } from '../types'
+import { STORY_MS, type Attach, type Highlight, type Reacted, type Reaction, type Story, type StoryDraft, type Ring, type StoryRing, ringOf } from '../types'
 
 interface Kept { id: string; by: string; at: number; attach?: Attach; words?: string; poll?: { ask: string; a: Attach; b: Attach; votes?: [number, number] } }
 interface KeptVote { id: string; by: string; of: string; side: 0 | 1 }
@@ -42,6 +42,8 @@ export async function stories(): Promise<StoryRing[]> {
   return [...by.values()].map((stories): StoryRing => ({ author: stories[0]!.author, stories, unseen: stories.filter((s) => !s.seen).length }))
     .sort((a, b) => +(b.author.id === r.id) - +(a.author.id === r.id) || +!!b.unseen - +!!a.unseen || b.stories.at(-1)!.at - a.stories.at(-1)!.at)
 }
+/** The same without what is in them. */
+export const rings = async (): Promise<Ring[]> => (await stories()).map(ringOf)
 export async function story(id: string): Promise<Story> {
   const { rows, dress } = await all(await reader(), 'page', true), k = rows.find((x) => x.id === id), s = k && (await dress(k))
   if (!s) throw lost('That story')

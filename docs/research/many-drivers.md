@@ -7,7 +7,8 @@ at a time, so rows are what counts here; the times are of one shared Mac and mov
 **In short.** On 20,000 invented drivers, 200,000 laps and a million likes, comments, follows and
 reactions, the clean-up read 2.1 million rows every 15 minutes, a shared lap up to 2.3 million, a closed
 account 3.3 million, the record book 0.9 million. These are now 32,000, 3,500, 384,000 and 73,000. The
-answers are the same. The sizes of three answers and the lists that rank a whole club are what is left.
+answers are the same. SRV-75 then took the long lists in pages: no page a driver opens every day is sent more
+than 0.3 MB in one answer. What is left is at the end.
 
 ## How it was measured
 
@@ -52,6 +53,40 @@ Rows read, the dearest first. What is not here read under 9,000 before.
 The feed reads about 320 rows a page, and no more far down than at the top (a page begins where the last
 one ended); Activity 263, a conversation 226.
 
+## Long lists, a page at a time
+
+SRV-75. What a page asked for before and what it asks for now, on the same store. Milliseconds are of the whole
+answer on a shared Mac, one try, and say no more than which is the slower.
+
+| | rows | KB | ms | rows now | KB now | ms now |
+|---|---|---|---|---|---|---|
+| Records | 72,896 | 6,767 | 1,883 | 1,285 | 122 | 90 |
+| Tracks | 74,998 | 9,309 | 1,035 | 11,012 | 166 | 156 |
+| Choosing a track to compare at | 74,998 | 9,309 | 1,035 | 21,122 | 40 | 206 |
+| Comments under a lap with 4,000 | 29,688 | 448 | 137 | 1,345 | 14 | 164 |
+| What the lap itself shows of them | 29,688 | 448 | 137 | 579 | 4 | 24 |
+| The leaderboard of the fullest track | 16,650 | 2,578 | 259 | 6,312 | 30 | 20 |
+| Of one class | 13,058 | 2,571 | 1,662 | 2,722 | 29 | 14 |
+| Of a club | 12,655 | 763 | 188 | 10,578 | 29 | 18 |
+| The places around a lap | 13,058 | 2,571 | 1,662 | 1,533 | 57 | 18 |
+| Laps of the largest club | 51,946 | 697 | 231 | 28,861 | 224 | 128 |
+| Who the reader is, asked by every page | 17,325 | 658 | | 17,291 | 261 | 221 |
+| Tracks to choose from by name | 4,272 | 2,158 | 1,668 | 4,275 | 98 | 35 |
+| Rivals | 35,303 | 5,000 | 1,473 | 35,303 | 488 | 312 |
+| The row of stories on Home | 9,881 | 927 | | 9,535 | 6 | 80 |
+
+- **What is short is sent whole, as before**: up to 200 comments and up to 100 places. With some 130 drivers
+  nothing looks different.
+- **What a comment is worth** in the order Top is kept with it by triggers (0076), and the first page is read off
+  an index. A page has whole threads: 40, or fewer where they were answered a lot.
+- **Search goes to the server** in Tracks, in the choice of a track and in the choice of a driver to compare with, as
+  the page no longer has everybody.
+- **Going back** finds as many pages as were looked at, for ten minutes, and the place among them.
+- **Outlines and lines of laps** are left out where nobody sees them. Whoever measures corners asks for one.
+- The whole answers are still there under their old names, for the contract and for pages opened before.
+
+Migrations 0075 and 0076 add four indexes, one column and six triggers, and run on a store in use.
+
 ## What is done
 
 | | before | after |
@@ -94,12 +129,12 @@ and indexes, and the code before them does not mind.
 
 ## What gives way next
 
-1. **Sizes.** The record book is 6.8 MB and 1,500 tracks are 3.0 MB: both want pages. A full leaderboard is
-   2.6 MB, nearly all of it traces.
-2. **A club's laps and a long talk.** Laps of a club rank everybody in it (54,000 rows), and 4,000 comments
-   come at once (30,000 rows). Both grow with the club or the talk, not with how many drivers there are.
-3. **Who the reader is** (17,335 rows, 0.65 MB) comes with every page, about ten rows a person known. It
-   grows with whom one follows and has met.
-4. **Search for one letter** folds and ranks everybody whose name has it.
+1. **Rows, no longer sizes.** A club's laps (29,000) and the club itself (27,600) grow with the club; Challenges
+   (45,000) with all who take part; Rivals (35,000) with the tracks one has in common with them.
+2. **Everybody in one list**: the regulars of a track (32,000 rows, 385 KB) and the drivers of a search for one
+   letter (33,000 rows, 712 KB) want pages as the leaderboard has them.
+3. **Who the reader is** (17,300 rows, 261 KB) comes with every page, about ten rows a person known. It grows
+   with whom one follows and has met.
+4. **A story that is opened** still brings all of them, 0.9 MB, and one's own profile all of one's laps, 0.5 MB a page.
 5. **Closing an account** goes through all laps once, for those kept out of a file: an index would lead other
    questions astray. Taking everything out turns a long list over from its start for each 200 rows.
