@@ -22,7 +22,7 @@ const check = async (who, p, at) => {
   })
   const t = records[0].track.id, vehicleClass = records[0].vehicleClass, others = (l) => l.filter((e) => !e.post.mine)
   await same(`${who}: the first two of a leaderboard`, pair(['more/boards/top', t, { vehicleClass }], ['social/leaderboard', t, { vehicleClass }], (l) => others(l).slice(0, 2), others))
-  const facts = (l) => l.map((x) => ({ ...x, record: x.record && { ...x.record, trace: 0 } })); await same(`${who}: every track`, pair(['more/boards/pages'], ['social/trackPages'], facts, facts))
+  const facts = (l) => l.map((x) => ({ ...x, record: x.record && { ...x.record, trace: undefined } })); await same(`${who}: every track`, pair(['more/boards/pages'], ['social/trackPages'], facts, facts))
 }
 await check('signed out', nobody); await check('signed in', a, home)
 await b.ask('social/block', driver, true); await check('with a record holder blocked', b)
