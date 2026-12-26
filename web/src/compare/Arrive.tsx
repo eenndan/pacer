@@ -1,11 +1,13 @@
 // What the comparison does when it is come to (WEB-329): both films play the part where the most is lost, muted, over and over, and one line over them says which.
-// The lap is not narrowed to it: any touch of the controls ends the hold, and the films go on through the lap. An address that names a place has none of this.
+// The lap is not narrowed to it. It can be stopped, stepped, slowed and dragged through and still goes round (SRV-69: a pause to look let go of the corner); a place outside
+// it, another part or "Whole lap" ends the hold, and the films go on through the lap. An address that names a place has none of this.
 import { render } from 'preact'
 import { useEffect } from 'preact/hooks'
 import { gap } from '../app/format'
 import { reducedMotion } from '../kit/theme'
 import { Icon } from '../kit/Icon'
 import type { Holds, Studio } from './store'
+import { partLevel } from './types'
 import { first, shown, spanOf } from './walk'
 import './Arrive.css'
 
@@ -14,7 +16,10 @@ interface Most extends Holds { says: string }
  *  null: level in every part. */
 function mostOf(st: Studio): Most | null {
   const { answer, focus } = st.s, usual = shown(st), x = answer && focus ? first(answer, focus, usual) : null
-  return x && { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), says: `${usual ? 'usually ' : ''}${gap(x.ms / 1000)}`, span: spanOf(st, x), from: x.from, to: x.to }
+  if (!x || !answer) return null
+  // The film is of this lap: its own figure, where GPS can tell it; else what is usual, as that is why this part plays (SRV-69).
+  const ps = answer.parts.slice(x.from, x.to + 1), own = ps.reduce((s, p) => s + p.ms[focus]! - p.ms[0]!, 0), told = !usual || (own > 0 === x.ms > 0 && Math.abs(own) >= Math.max(...ps.map((p) => partLevel(p, 0, focus))))
+  return { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), says: told ? gap((usual ? own : x.ms) / 1000) : `usually ${gap(x.ms / 1000)}`, span: spanOf(st, x), from: x.from, to: x.to }
 }
 /** ms the films wait for what is usual; begun without it, the list stays the one it was (Usual.tsx). */
 const RANKING = 2500
@@ -25,7 +30,7 @@ export default function Arrive({ st }: { st: Studio }) {
     if (reducedMotion() || saves()) return
     const off = new AbortController(), on = { capture: true, signal: off.signal }, line = document.createElement('div'), leave: (() => void)[] = []
     line.className = 'cs-most'
-    let most: Most | null = null, mine: unknown = null, begun = false, slept = false, timer = 0, was = st.s, since = 0
+    let most: Most | null = null, mine: unknown = null, begun = false, ran = false, slept = false, timer = 0, was = st.s, since = 0
     /** `on`: the films go on, through the lap. */
     const end = () => {
       if (off.signal.aborted) return
@@ -63,10 +68,12 @@ export default function Arrive({ st }: { st: Studio }) {
       st.seek(most ? most.span[0] : 0)
       if (!st.engine.playing) st.engine.toggle()
       // Not allowed to play by itself: the sign to press, as ever.
-      setTimeout(() => { if (!off.signal.aborted && !document.hidden && !st.engine?.playing) { end(); st.seek(0) } }, 1500)
+      setTimeout(() => { if (!off.signal.aborted && !document.hidden && !ran) { end(); st.seek(0) } }, 1500)
     }
     leave.push(st.on(() => {
       hold()
+      // Stopped by hand it stands at a place, which the address names.
+      if (begun) { ran ||= st.s.playing; st.held = st.s.playing }
       if (most && (st.s.by !== was.by || st.s.focus !== was.focus)) return end()   // another list, another first
       // Laid anew by the films (SRV-51): what was lost there is another figure now.
       if (begun && (st.s.answer !== was.answer || st.s.stretch !== was.stretch || st.s.slots !== was.slots && st.s.slots.map((x) => x.key).join() !== was.slots.map((x) => x.key).join() || st.s.race || st.s.focus !== was.focus)) end()
@@ -75,8 +82,8 @@ export default function Arrive({ st }: { st: Studio }) {
       if (st.at < most.span[0] - 0.02 || st.at > most.span[1] + 0.02) end()
       else st.engine?.keep(most.span)   // said again: a new player sets its own stretch a moment after it is there
     }))
-    addEventListener('pointerup', (e) => { const t = e.target as Element; if (t.closest?.('.cmp, .cs-share, .cs canvas, .cs svg') && !t.closest('.cs-most button')) end() }, on)
-    addEventListener('keydown', (e) => { if (!/^(Tab|Shift|Control|Alt|Meta|Escape)$/.test(e.key) && !line.contains(e.target as Node)) end() }, on)
+    addEventListener('click', (e) => { if ((e.target as Element).closest?.('.cmp-parts button, .cmp-nav .cmp-t, .cs-share')) end() }, on)
+    addEventListener('keydown', (e) => { if ((e.key === '0' || e.key === 'Escape') && !document.querySelector('dialog[open]')) end() }, on)
     document.addEventListener('visibilitychange', () => {
       const e = st.engine
       if (!begun) return start()

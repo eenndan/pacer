@@ -79,6 +79,7 @@ export interface ComparePlayerProps {
   window?: Span; onWindow?: (w: Span) => void
   /** Under this many ms the two are level through the window (say.ts stretchLevel). Not said: as in a slow corner. */ levelHere?: number
   /** The part that is chosen, where the stretch played is longer than it: what is said is the part's own, as in the list beside it. d: b less a, s. */ part?: { name: string; d: number } | null
+  /** The mark that goes round by itself on arrival, the whole lap still the window (Arrive.tsx). */ round?: string
   marks?: readonly Mark[]; pins?: readonly Pin[]; onPin?: (p: Pin) => void
   view?: View; onView?: (v: View) => void
   lock?: Lock; onLock?: (l: Lock) => void
@@ -583,11 +584,11 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const nextSound = () => setSound(sound === 'off' ? (a.clip ? 'a' : 'b') : sound === 'a' && b?.clip ? 'b' : 'off')
   const turnLock = () => setLock(lock === 'place' ? 'moment' : 'place')
   const pickMark = (m: Mark | undefined) => setSpan(m ? [m.from, m.to] : WHOLE)
-  const isMark = (m: Mark) => Math.abs(m.from - span[0]) < 1e-6 && Math.abs(m.to - span[1]) < 1e-6, here = wholeSpan ? -1 : marks.findIndex(isMark), stops = marks[here]?.stops ?? NONE
+  const isMark = (m: Mark) => Math.abs(m.from - span[0]) < 1e-6 && Math.abs(m.to - span[1]) < 1e-6, here = wholeSpan ? -1 : marks.findIndex(isMark), round = wholeSpan && props.round ? marks.findIndex((m) => m.name === props.round) : -1, stops = marks[here]?.stops ?? NONE
   /** The corner before or after; from the whole lap, the one nearest the cursor that way. */
   const nextMark = (by: 1 | -1) => {
     if (!marks.length) return
-    const near = by > 0 ? marks.findIndex((m) => m.at > now.aim) : marks.filter((m) => m.at < now.aim).length - 1, to = here >= 0 ? here + by : near
+    const near = by > 0 ? marks.findIndex((m) => m.at > now.aim) : marks.filter((m) => m.at < now.aim).length - 1, at = here >= 0 ? here : round, to = at >= 0 ? at + by : near
     pickMark(marks[(to + marks.length) % marks.length])
   }
   /** Both stand still at it. */
@@ -629,7 +630,11 @@ export default function ComparePlayer(props: ComparePlayerProps) {
         if (own) return own
         if (!e.altKey && (e.key.length === 1 ? !/[ kb,.fm]/i.test(e.key) : /^Arrow(Up|Down)$/.test(e.key))) return () => {}   // nothing else means anything here, to the page neither
       }
-      if (e.key === ' ') return el.closest?.('button, a, [role=button]') ? undefined : toggle
+      if (e.key === ' ') {
+        if (!el.closest?.('button, a, [role=button]')) return toggle
+        // A button that was clicked keeps the focus; who then presses Space means the films (SRV-69). Come to by Tab, it is pressed as ever.
+        return byHand.current ? () => { root.current?.focus({ preventScroll: true }); toggle() } : undefined
+      }
       if (e.key === 'Escape') return drawing ? () => setDrawing(null) : full === 'fixed' ? leave : undefined
       if (drawing) return
       if (e.altKey) return ({ ArrowLeft: () => pan(-1, 0), ArrowRight: () => pan(1, 0), ArrowUp: () => pan(0, -1), ArrowDown: () => pan(0, 1) } as Record<string, () => void>)[e.key]
@@ -653,6 +658,13 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   }
   const keys = useRef(key)
   keys.current = key
+  const byHand = useRef(false)
+  useEffect(() => {
+    const off = new AbortController(), on = { capture: true, signal: off.signal }
+    addEventListener('pointerdown', () => { byHand.current = true }, on)
+    addEventListener('keydown', (e) => { if (e.key === 'Tab') byHand.current = false }, on)
+    return () => off.abort()
+  }, [])
   useEffect(() => {
     // A social page keeps its keys to itself (social/nav.ts).
     const at: EventTarget = props.hotkeys ? root.current!.closest('#social') ?? window : root.current!, press = (e: Event) => keys.current(e as KeyboardEvent)
@@ -723,7 +735,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const corner = marks.length && !drawing && !lining ? (
     <div class="cmp-nav" role="group" aria-label="Corner">
       {button('left', 'Corner before', () => nextMark(-1))}
-      <button type="button" class="cmp-t" disabled={wholeSpan} title="Whole lap" aria-label={wholeSpan ? 'Whole lap' : `${marks[here]?.name ?? 'A part'}; back to the whole lap`} onClick={() => pickMark(undefined)}>{wholeSpan ? 'Lap' : marks[here]?.name ?? 'Part'}</button>
+      <button type="button" class="cmp-t" disabled={wholeSpan && round < 0} title="Whole lap" aria-label={wholeSpan && round < 0 ? 'Whole lap' : `${marks[here < 0 ? round : here]?.name ?? 'A part'}; back to the whole lap`} onClick={() => pickMark(undefined)}>{wholeSpan && round < 0 ? 'Lap' : marks[here < 0 ? round : here]?.name ?? 'Part'}</button>
       {button('right', 'Next corner', () => nextMark(1))}
     </div>
   ) : null
@@ -790,8 +802,8 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       )}
       {marks.length && !bare && !drawing && !lining ? (
         <div class="cmp-parts" role="group" aria-label="Part of the lap">
-          <button type="button" aria-pressed={wholeSpan} onClick={() => pickMark(undefined)}>Whole lap</button>
-          {marks.map((m) => <button key={m.name} type="button" aria-pressed={isMark(m)} onClick={() => pickMark(m)}>{m.name}</button>)}
+          <button type="button" aria-pressed={wholeSpan && round < 0} onClick={() => pickMark(undefined)}>Whole lap</button>
+          {marks.map((m, i) => <button key={m.name} type="button" aria-pressed={isMark(m) || i === round} onClick={() => pickMark(m)}>{m.name}</button>)}
         </div>
       ) : null}
       {(phone && !bare) || compact ? (

@@ -16,7 +16,7 @@ interface Row extends UserRow { followers: number; follows: number; muted: numbe
 /** By id; whom the reader may not know of is left out. */
 export async function profilesOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, UserProfile>> {
   const all = list(new Set(ids)), did = (kind: string) => sql`EXISTS (SELECT 1 FROM ties WHERE kind = ${kind} AND by_id = ${c.who} AND to_id = u.id)`
-  const rows = await c.all<Row>(sql`SELECT ${col(USER.split(', ').map((k) => `u.${k}`).join(', '))}, t.id AS t_id, t.name AS t_name, n.laps, n.tracks, n.records, (SELECT COUNT(*) FROM ties WHERE kind = 'follow' AND to_id = u.id) AS followers,
+  const rows = await c.all<Row>(sql`SELECT ${col(USER.split(', ').map((k) => `u.${k}`).join(', '))}, t.id AS t_id, t.name AS t_name, n.laps, n.tracks, n.records, u.followers,
     ${did('follow')} AS follows, ${did('mute')} AS muted, ${did('block')} AS blocked, ${did('rival')} AS rival
     FROM users u LEFT JOIN tracks t ON t.id = u.home_track_id AND ${seesTrack(c)}
     LEFT JOIN (SELECT l.author_id, COUNT(*) AS laps, COUNT(DISTINCT l.track_id) AS tracks, SUM(${ranks('l')} AND l.id = (SELECT e.id FROM laps e WHERE e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND ${ranksFor(c, 'e')} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1)) AS records
