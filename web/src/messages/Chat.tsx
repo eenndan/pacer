@@ -13,6 +13,7 @@ import { useLive } from '../community/use'
 import { to } from '../social/routes'
 import { NoRoom, dropDraft } from '../talk/keep'
 import { talkHref } from '../talk/live'
+import { sentKeys } from '../social/kept'
 import { lineOf } from '../social/ui'
 import { and, byFile } from '../friends/names'
 import { Bubble } from './Bubble'
@@ -33,7 +34,7 @@ export default function Chat(props: { id: string }) {
   pagesNow.current = pages
   const live = useLive(() => read(id, pagesNow.current), [id], MESSAGES), { data } = live
   const [mine, setMine] = useState<Message[]>([]), [open, setOpen] = useState<string | null>(null), [who, setWho] = useState<User | null>(null)
-  const box = useRef<HTMLDivElement>(null), foot = useRef(true), was = useRef(0), say = useRef<ComposerHandle>(null), unread = useRef<number | null>(null)
+  const box = useRef<HTMLDivElement>(null), foot = useRef(true), was = useRef(0), say = useRef<ComposerHandle>(null), keys = useRef(sentKeys()).current, unread = useRef<number | null>(null)
   useEffect(() => { if (pages > 1) live.retry() }, [pages])
   const kept = new Set(data?.all.map((m) => m.id)), all = [...(data?.all ?? []), ...mine.filter((m) => !kept.has(m.id))], last = all[all.length - 1]
   if (data && unread.current === null) unread.current = data.t.unread
@@ -91,10 +92,12 @@ export default function Chat(props: { id: string }) {
   }, [open])
 
   const post = async ({ waits, ...d }: Draft) => {
-    const r = await reader(), key = crypto.randomUUID(), m: Message = { id: `ms-${key}`, threadId: id, from: r.me!, at: Date.now(), text: d.text, mine: true, ...(d.attach ? { attach: await resolve(d.attach, r) } : {}), ...(d.talk ? { talk: d.talk } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}) }
+    // One that was on its way when the line broke may have arrived: it goes again as the same one.
+    const r = await reader(), key = keys.take([id, d]), m: Message = { id: `ms-${key}`, threadId: id, from: r.me!, at: Date.now(), text: d.text, mine: true, ...(d.attach ? { attach: await resolve(d.attach, r) } : {}), ...(d.talk ? { talk: d.talk } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}) }
     foot.current = true
     setMine((a) => [...a, m])
     try { await send(id, { key, ...d }); if (waits) await dropDraft(waits).catch(() => {}) } catch (e) {
+      keys.back([id, d], key)
       setMine((a) => a.filter((x) => x !== m))
       // Back where it was written, the talk too: it waits in the store until it is sent.
       say.current?.back({ ...d, ...(waits ? { waits } : {}) }, e instanceof NoRoom)

@@ -1,5 +1,5 @@
 // A lap put in one's collections (WEB-216), and a collection made or changed: two sheets, opened after Save, from the send sheet and from Saved.
-import { useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import { collect, collections, COLLECTIONS, putCollection, removeCollection } from '../community/api/collections'
 import type { Collection } from '../community/types'
 import { useLive } from '../community/use'
@@ -10,6 +10,7 @@ import { toast } from '../kit/toast'
 import { api } from './api'
 import './collect.css'
 import { VISIBILITIES, type Visibility } from './contracts'
+import { requestKey } from './kept'
 import { Pic } from './Tile'
 import { WHO, failed, plural } from './ui'
 
@@ -23,12 +24,13 @@ export const Cover = (props: { of: Collection }) => {
 }
 
 function Form(props: { of?: Collection; /** A new one gets this lap. */ postId?: string; close: () => void; onDone?: (c: Collection) => void }) {
-  const { of, close } = props, [title, setTitle] = useState(of?.title ?? ''), [about, setAbout] = useState(of?.about ?? ''), [who, setWho] = useState<Visibility>(of?.visibility ?? 'private'), [error, say] = useState<string | null>(null), [sure, ask] = useState(false)
+  const { of, close } = props, [title, setTitle] = useState(of?.title ?? ''), [about, setAbout] = useState(of?.about ?? ''), [who, setWho] = useState<Visibility>(of?.visibility ?? 'private'), [error, say] = useState<string | null>(null), [sure, ask] = useState(false), key = useRef(requestKey()).current
   const save = async (e: SubmitEvent) => {
     e.preventDefault()
     try {
-      const c = await putCollection({ id: of?.id, title, about, visibility: who })
+      const d = { title, about, visibility: who }, c = await putCollection(of ? { ...d, id: of.id } : { ...d, key: key.of(d) })
       if (props.postId) await collect(c.id, props.postId)
+      key.forget()
       close()
       props.onDone?.(c)
     } catch (err) { say(failed(err)) }

@@ -114,12 +114,27 @@ export function shouldPlay(id: string): boolean {
 }
 
 /** The key of a request that may have to be made again (contracts.ts ShareDraft.key): the same for as long as it says the
- *  same thing, a new one for anything else, or once `forget` says that it was answered. */
-export function requestKey(): { of: (what: unknown) => string; forget: () => void } {
+ *  same thing, a new one for anything else, or once `forget` says that it was answered. `draft`: the name of a draft that
+ *  outlives the page; its key does too, as a short sum of what it says (SRV-87). */
+export function requestKey(draft?: string): { of: (what: unknown) => string; forget: () => void } {
+  const at = `pacer.asked.${draft}`
   let said = '', key = ''
-  return { forget: () => (said = ''), of(what) {
-    const now = JSON.stringify(what)
-    if (now !== said) { said = now; key = crypto.randomUUID() }
-    return key
-  } }
+  if (draft) try { [said = '', key = ''] = (localStorage.getItem(at) ?? '').split(' ') } catch { /* no storage: for as long as the page is open */ }
+  return {
+    forget() { said = ''; if (draft) try { localStorage.removeItem(at) } catch { /* it was not kept */ } },
+    of(what) {
+      let now = JSON.stringify(what)
+      if (draft) { let h = 7, g = 11; for (let i = 0; i < now.length; i++) { h = Math.imul(h ^ now.charCodeAt(i), 0x01000193); g = Math.imul(g ^ now.charCodeAt(i), 0x5bd1e995) + i | 0 } now = `${now.length}.${h >>> 0}.${g >>> 0}` }
+      if (now !== said) { said = now; key = crypto.randomUUID(); if (draft) try { localStorage.setItem(at, `${said} ${key}`) } catch { /* for as long as the page is open */ } }
+      return key
+    },
+  }
+}
+/** The same where several are on their way at once, and two may say the same: `take` gives one that could not be sent the key it had, and `back` puts that by. */
+export function sentKeys(): { take: (what: unknown) => string; back: (what: unknown, key: string) => void } {
+  const all: [string, string][] = []
+  return {
+    take(what) { const now = JSON.stringify(what), i = all.findIndex(([said]) => said === now); return i < 0 ? crypto.randomUUID() : all.splice(i, 1)[0]![1] },
+    back: (what, key) => void all.push([JSON.stringify(what), key]),
+  }
 }

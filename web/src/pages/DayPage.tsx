@@ -1,6 +1,6 @@
 // A day (SRV-46; docs/BACKEND-PLAN.md): everybody's laps of one track on one date. Who was there, the best of each, the quickest four in a film, corner by corner who
 // has it and what one could learn from whom, what was said; once it is over, the picture of it first.
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { asMe } from '../community/asMe'
 import { DAYS, day, dayTalk, joinDay, makeDay, sayInDay, unsayInDay } from '../community/api/days'
 import { ago } from '../community/feed/Head'
@@ -22,6 +22,7 @@ import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
 import { api } from '../social/api'
 import type { LapPost, User } from '../social/contracts'
+import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareALap'
 import { Failed, Heading, Later, failed, plural, useAsync } from '../social/ui'
@@ -147,13 +148,13 @@ function Four({ laps }: { laps: LapPost[] }) {
 }
 
 function Talk({ d }: { d: Day }) {
-  const said = useLive(() => dayTalk(d.id), [d.id], DAYS), [text, type] = useState(''), [busy, wait] = useState(false)
+  const said = useLive(() => dayTalk(d.id), [d.id], DAYS), [text, type] = useState(''), [busy, wait] = useState(false), key = useRef(requestKey()).current
   useEffect(() => type(''), [d.id])
   const send = async (e: SubmitEvent) => {
     e.preventDefault()
     if (!text.trim() || busy) return
     wait(true)
-    try { await sayInDay(d.id, text); type('') } catch (err) { oops(err) }
+    try { await sayInDay(d.id, text, key.of([d.id, text])); key.forget(); type('') } catch (err) { oops(err) }
     wait(false)
   }
   if (d.sample && !said.data?.length) return null
