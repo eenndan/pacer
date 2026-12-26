@@ -9,6 +9,7 @@ Films and reference figures: `pip install 'numpy==2.*' imageio-ffmpeg==0.6.0`, t
 `.github/workflows/web.yml` is the set-up that is known to work: where this page and it differ, it is right.
 Smoke walks: `npm run smoke -- --plain --shard 1/2`, then `2/2`; `--jobs 2` on a small machine. With too many browsers at once pages draw no frame for
 half a minute and clicks fail (WEB-323): run a failed walk again alone before you believe it, and say that you did.
+A new walk goes into a file of its area in `web/scripts/walks/`, or a new one there: it is found by itself (`npm run smoke -- --list`).
 A server: `cd web && node online/build.mjs`, then `cd ../server && node scripts/dev.mjs --no-build --port 8800 --state .state-try` in the background
 (`--no-seed`: empty). Walks against it: `npx tsx scripts/online/<name>.mjs <folder for pictures>` in `web/` with `PACER_SERVER` and `PACER_STATE`.
 
