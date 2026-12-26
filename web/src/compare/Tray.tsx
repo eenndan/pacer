@@ -32,11 +32,12 @@ export function Setups(props: { st: Studio }) {
   const far = own ? apart(own.post.setup, ref.post.setup) : []
   return <div class="cs-setup" role="group" aria-label="What they were driven with" data-open={open || undefined}><button type="button" class="k-chip cs-kit" aria-expanded={open} onClick={() => set(!open)}>Kart, tyres, weight<Icon name={open ? 'caret-up' : 'caret-down'} size={14} /></button>{what(0)}{own ? what(focus) : null}{far.length ? <span class="cs-far" role="group" aria-label="Beside the reference">{far.map((x) => <b key={x}>{x}</b>)}</span> : null}</div>
 }
-export function Tray(props: { st: Studio; /** The setups stand elsewhere. */ bare?: boolean }) {
+export function Tray(props: { st: Studio; /** A phone's: the setups stand elsewhere, and its bar has no way to the open recording (SRV-74). */ bare?: boolean }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus)
   const drop = (e: DragEvent) => { e.preventDefault(); const i = Number(e.dataTransfer?.getData('text/pacer-slot')); if (i) st.refer(i) }
   return (<>
     <div class="cs-tray" data-n={slots.length} role="group" aria-label="The laps compared">
+      {props.bare && slots.some((x) => x.key.startsWith('open-')) ? <a class="k-icon-btn cs-back" href="#/analyse" aria-label="Back to the recording"><Icon name="arrow-left" size={24} /></a> : null}
       <h1 class="soc-sr" tabIndex={-1}>{`Compare: ${slots.map((x) => nameIn(slots, x, slots[focus])).join(', ')}`}</h1>
       {slots.map((x, i) => {
         const d = st.gapOf(i), { post } = x, name = x.local ? nameIn(slots, x) : nameOf(post), odd = i && !x.local && post.vehicleClass !== slots[0]!.post.vehicleClass

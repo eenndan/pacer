@@ -1863,7 +1863,8 @@ const WALKS = {
     await page.getByText('Lap 5 behind Lap 4').waitFor()
     await plays(page, 2)
     step('back, and by C')
-    await page.goBack()
+    if (as) await on('link', 'Back to the recording').click()   // SRV-74: a phone's bar has no way there
+    else await page.goBack()
     await on('group', 'Session summary').waitFor()
     await page.keyboard.press('c')
     await page.waitForURL(/#\/compare\/open-4\/open-\d/)
@@ -1885,7 +1886,9 @@ const WALKS = {
     await on('tab', 'Coaching').click()
     await page.locator('button[aria-label^="Compare at C"][aria-disabled=false]').first().click()
     await page.locator('.cmp-seam').waitFor()
-    await page.waitForTimeout(1500)
+    await plays(page, 2)   // SRV-74: by themselves, and over and over
+    const turns = await page.evaluate(async () => { const v = [...document.querySelectorAll('video')].filter((x) => x.getClientRects().length), was = v.map((x) => x.currentTime), n = v.map(() => 0); for (const end = performance.now() + 15_000; performance.now() < end && n.some((k) => k < 1);) { await new Promise((ok) => setTimeout(ok, 40)); v.forEach((x, i) => { if (x.currentTime < was[i] - 0.5) n[i]++; was[i] = x.currentTime }) } return n })
+    expect(turns.length === 2 && turns.every(Boolean), `the corner does not go round in both: ${turns}`)
     expect(await page.locator('.cmp-seam').count(), 'the pair closed by itself')
     await page.keyboard.press('c')
     await page.locator('.cmp-seam').waitFor({ state: 'detached' })
