@@ -1,11 +1,12 @@
 // Lists of laps and finding: Home, search, Explore, the shelf, likes.
-import { CONDITIONS, VEHICLE_CLASSES, type FeedPage, type FeedQuery, type LapPost } from '../../../web/src/social/contracts'
+import { CONDITIONS, VEHICLE_CLASSES, type FeedPage, type FeedQuery, type LapPost, type UserLapsQuery } from '../../../web/src/social/contracts'
 import { explore } from './feeds/explore'
 import { later } from './feeds/lately'
 import { offs, paces } from './feeds/pace'
 import type { SocialPart } from './table'
 import { cursorIn, cursorOf, lost, need, no, wordIn, type Ctx } from '../ctx'
-import { laps, lapPage } from '../dress'
+import { finest } from '../../../web/src/social/maths'
+import { factsOf, laps, lapPage, lapsBy } from '../dress'
 import { find, fold } from '../finds'
 import { limit } from '../limit'
 import { tell } from '../live'
@@ -78,17 +79,34 @@ async function marked(c: Ctx, id: unknown, on: unknown): Promise<{ id: string; a
   return { id: l.id, author: l.author_id, kept: !!l.kept_by }
 }
 
+/** Whose laps, as SQL about `l`: which of them the reader may see is asked besides. */
+async function lapsAre(c: Ctx, handle: unknown): Promise<Sql> {
+  const h = wordIn(handle), filed = h.startsWith('~'), id = filed ? null : await idAt(c, h)
+  if (id) return sql`l.author_id = ${id} AND l.kept_by IS NULL`
+  // Somebody only a lap file names (dress.ts `filedOf`): the copies the reader keeps.
+  const theirs = sql`l.kept_by = ${c.who} AND l.said_by ->> 'handle' = ${h.slice(1)}`
+  if (!filed || !c.me || !(await c.one(sql`SELECT 1 FROM laps l WHERE ${theirs} AND ${seesLap(c)} LIMIT 1`))) throw lost('That driver')
+  return theirs
+}
+function narrowed(only: unknown): UserLapsQuery {
+  const q = queryOf(only)
+  if (Object.keys(q).some((k) => k !== 'trackId' && k !== 'video')) throw no('There is no such filter.')
+  return q
+}
+
 export const social = {
   feed,
   trackLaps: async (c, id, cursor) => lapPage(c, sql`l.track_id = ${wordIn(id)}`, cursor),
-  userLaps: async (c, handle, cursor, size: number = SIZE) => {
+  userLaps: async (c, handle, cursor, size: number = SIZE, only?: unknown) => {
     if (!Number.isInteger(size) || size < 1) throw no('That many laps cannot be told.')
-    const h = wordIn(handle), filed = h.startsWith('~'), id = filed ? null : await idAt(c, h)
-    if (id) return lapPage(c, sql`l.author_id = ${id} AND l.kept_by IS NULL`, cursor, Math.min(100, size))
-    // Somebody only a lap file names (dress.ts `filedOf`): the copies the reader keeps.
-    const theirs = sql`l.kept_by = ${c.who} AND l.said_by ->> 'handle' = ${h.slice(1)}`
-    if (!filed || !c.me || !(await c.one(sql`SELECT 1 FROM laps l WHERE ${theirs} AND ${seesLap(c)} LIMIT 1`))) throw lost('That driver')
-    return lapPage(c, theirs, cursor, Math.min(100, size))
+    const { trackId, video } = narrowed(only), theirs = await lapsAre(c, handle)
+    // `+`: by whose they are, not among everybody's at that track.
+    return lapPage(c, and(theirs, trackId !== undefined && sql`+l.track_id = ${trackId}`, video === true && sql`l.media_state = 'ready'`), cursor, Math.min(100, size))
+  },
+  userFront: async (c, handle) => {
+    const all = await factsOf(c, await lapsAre(c, handle)), films = all.filter((l) => l.film), best = finest(all), cover = finest(films) ?? best
+    const by = await lapsBy(c, [best, cover].flatMap((l) => l?.id ?? [])), at = (l: typeof all) => [...new Map(l.map((x) => [x.track.id, x.track])).values()]
+    return { best: by.get(best?.id ?? '') ?? null, cover: by.get(cover?.id ?? '') ?? null, tracks: at(all), filmed: at(films) }
   },
 
   like: async (c, id, on = true) => {

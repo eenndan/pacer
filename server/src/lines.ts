@@ -2,6 +2,8 @@
 // how each number differs from what the ones before let expect it is under 1, and comes out as the very numbers that went in, so the pictures are the same at any size. One that would
 // not (more digits than a lap keeps) goes as it is. Pure: the server writes, the page (web/online/wire.ts) reads.
 
+/** The header of a page that reads lines so: every other page, one opened before included, is sent the numbers. */
+export const ASKS_LINES = 'x-lines'
 /** Whole steps in which each column is kept: ms, cm/s, dm. */
 const STEPS = { t: 1000, speed: 100, x: 10, y: 10 } as const
 type Column = keyof typeof STEPS
@@ -61,12 +63,12 @@ export function unpacked(trace: { line: string }): object {
 }
 /** In an answer about to be written. JSON.stringify asks this of every value, and goes into what it is given: so not into the columns. */
 export const packing = (key: string, v: unknown): unknown => (key === 'trace' && v && typeof v === 'object' ? packed(v) : v)
-/** An answer that came, with every line in it as it was. In place. */
+/** An answer that came, with every line in it as it was. In place. One that has its numbers goes as it is, whatever else somebody wrote into it. */
 export function unpackedIn<T>(v: T): T {
   if (!v || typeof v !== 'object') return v
   // A list of numbers has no lap in it.
   if (Array.isArray(v)) { if (typeof v[0] === 'object') for (const x of v) unpackedIn(x); return v }
   const o = v as Record<string, unknown>
-  for (const k in o) { const x = o[k]; if (k === 'trace' && x && typeof x === 'object' && typeof (x as { line?: unknown }).line === 'string') o[k] = unpacked(x as { line: string }); else unpackedIn(x) }
+  for (const k in o) { const x = o[k]; if (k === 'trace' && x && typeof x === 'object' && typeof (x as { line?: unknown }).line === 'string' && !('t' in x)) o[k] = unpacked(x as { line: string }); else unpackedIn(x) }
   return v
 }
