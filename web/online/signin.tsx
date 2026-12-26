@@ -8,7 +8,7 @@ import { toast } from '../src/kit/toast'
 import { api } from '../src/social/api'
 import type { User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
-import { KeyLine, accept, addPasskey, anew, canPasskey, codeOnScreen, enterCode, enterPasskey, hasPasskey, refuse, sendCode, state, type Asked, type Entered, type State, type What } from './account'
+import { KeyLine, accept, addPasskey, anew, canPasskey, codeOnScreen, lengthOf, enterCode, enterPasskey, hasPasskey, refuse, sendCode, state, type Asked, type Entered, type State, type What } from './account'
 import { Shut } from './leave'
 import './first.css'
 import './signin.css'
@@ -38,17 +38,18 @@ function Code(props: { email: string; of: string; what: What; local: boolean; ba
   const look = () => { if (local) void codeOnScreen(email).then(show) }
   useEffect(look, [])
   useEffect(() => { if (!left) return; const t = setTimeout(() => count(left - 1), 1000); return () => clearTimeout(t) }, [left])
+  const n = lengthOf(of.current)
   const go = (v: string) => run(async () => {
     try { await props.done(await enterCode(email, v, what, of.current)) } catch (e) { write(''); setTimeout(() => box.current?.focus()); throw e }
   })
-  const typed = (v: string) => { const c = v.replace(/\D/g, '').slice(0, 6); write(c); if (error) say(null); if (c.length === 6 && c !== code) void go(c) }
+  const typed = (v: string) => { const c = v.replace(/\D/g, '').slice(0, n); write(c); if (error) say(null); if (c.length === n && c !== code) void go(c) }
   const resend = () => run(async () => { of.current = await sendCode(email, what); count(AGAIN); write(''); look(); toast('A new code is on its way') })
   return (
-    <form class="si" onSubmit={(e) => { e.preventDefault(); if (code.length === 6) void go(code) }}>
+    <form class="si" onSubmit={(e) => { e.preventDefault(); if (code.length === n) void go(code) }}>
       <h3>Type the code</h3>
       <p class="k-meta">Sent to <b>{email}</b>. It holds for 10 minutes.</p>
-      <input ref={box} class="si-code tnum" inputMode="numeric" autocomplete="one-time-code" aria-label="The six digits" aria-invalid={!!error} placeholder="000000" value={code} readOnly={busy}
-        onInput={(e) => { const v = e.currentTarget.value; e.currentTarget.value = v.replace(/\D/g, '').slice(0, 6); typed(v) }} />
+      <input ref={box} class={`si-code tnum ${n > 6 ? 'long' : ''}`} inputMode="numeric" autocomplete="one-time-code" aria-label={n > 6 ? 'The twelve digits' : 'The six digits'} aria-invalid={!!error} placeholder={'0'.repeat(n)} value={code} readOnly={busy}
+        onInput={(e) => { const v = e.currentTarget.value; e.currentTarget.value = v.replace(/\D/g, '').slice(0, n); typed(v) }} />
       <Wrong line={error} />
       {shown ? <p class="si-local"><span><b>Test server</b>No mail is sent from here. The code is {shown}</span><button type="button" class="k-btn small" onClick={() => typed(shown)}>Fill in</button></p> : null}
       <div class="si-foot">
