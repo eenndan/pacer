@@ -56,6 +56,8 @@ export function follow(handle: string, on: boolean): Promise<UserProfile> {
   return now
 }
 export const followed = (): Promise<unknown> => asked
+/** A driver as their page shows them. Opened right after a press on Follow it waits for that: asked before it was kept, the page said "Follow" for good (SRV-77). */
+export const driver = (handle: string): Promise<UserProfile> => asked.then(() => api.user(handle))
 /** Takes the laps that are gone out of a list (WEB-138); one with none left is asked for from its start. */
 export function without(k: Pick<Kept, 'items' | 'next' | 'done'>, gone: Gone, from?: Where): void {
   const n = k.items.length

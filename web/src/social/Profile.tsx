@@ -27,7 +27,7 @@ import { Follow } from './Follow'
 import { byFile } from '../friends/names'
 import { standing } from './gone'
 import { More } from './grow'
-import { refreshFeed } from './kept'
+import { driver, refreshFeed } from './kept'
 import './profile.css'
 import { to, type MeTab, type UserTab } from './routes'
 import { shareALap } from './shareALap'
@@ -137,7 +137,7 @@ function Sets(props: { handle: string; name: string }) {
 /** `tab`: what stands under the head in place of the laps. */
 export default function Profile(props: { handle: string; onMe?: () => void; tab?: MeTab | UserTab }) {
   const { handle, tab } = props, own = !!props.onMe
-  const p = useAsync(() => api.user(handle), [handle]), laps = useAsync(() => lapsOf(handle), [handle])
+  const p = useAsync(() => driver(handle), [handle]), laps = useAsync(() => lapsOf(handle), [handle])
   const apart = useAsync(async () => { const me = own ? null : await api.me(); const r = await reader(); return { sample: !import.meta.env.VITE_ONLINE && r.sample(r.byHandle(handle)?.id ?? r.id), of: me && me.handle !== handle ? nearest((await api.versus(me.handle, handle)).tracks) : null } }, [handle])
   const rings = useLive(async () => (await allRings()).find((s) => s.author.handle === handle) ?? null, [handle], STORIES)
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />

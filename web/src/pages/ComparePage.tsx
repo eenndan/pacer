@@ -153,15 +153,17 @@ function Table({ st, q }: { st: Studio; q: string }) {
       <div class="cs-bar"><Tray st={st} /></div>
       <div class="cs-hold">{stage}</div>{under}
       <div class="cs-two"><div class="cs-main"><Charts st={st} tight /><CornerCards st={st} /></div>
-        <aside class="cs-side">{tip}{two ? <Headline st={st} /> : null}{two ? <Share st={st} /> : null}{alone ? null : losses}{film ? map : null}</aside></div>
+        <aside class="cs-side">{two ? <Headline st={st} /> : null}{two ? <Share st={st} /> : null}{tip}{alone ? null : losses}{film ? map : null}</aside></div>
     </div>
   )
+  // What is told of it stands over all that comes in later: under the map and the losses it went 430 px down while the page came in, and a press on Send
+  // was one on a corner (SRV-77).
   return (
     <div class="cs">
       {from}
       <div class="cs-bar"><Tray st={st} /></div>
       <div class="cs-main">{stage}{under}<Charts st={st} /><CornerCards st={st} /></div>
-      <aside class="cs-side">{tip}{two ? <Headline st={st} /> : null}{film ? map : null}{alone ? null : losses}{two ? <Share st={st} /> : null}</aside>
+      <aside class="cs-side">{two ? <Headline st={st} /> : null}{two ? <Share st={st} /> : null}{tip}{film ? map : null}{alone ? null : losses}</aside>
     </div>
   )
 }
