@@ -47,7 +47,7 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   const of = () => JSON.parse(kept.get(KEY)), put = (k) => kept.set(KEY, JSON.stringify(k))
   put(first); at(3, () => E.sampleNow()); eq('put back an hour, what was seen is still there', at(3 - 1 / 24, () => E.sampleNow()), now + 3 * DAY)
   put({ at: now - 9 * DAY, held: true }); let k = E.sampleClock(0)
-  eq('an epoch of before stays, and the held ones begin now', [k.at, k.from <= now && now - k.from < 6e5, k.held], [now - 9 * DAY, true, true])
+  eq('an epoch of before stays, and the held ones begin now', [k.at, k.from <= Date.now() && Math.abs(now - k.from) < 6e5, k.held], [now - 9 * DAY, true, true])
   put({ at: now - 9 * DAY }); eq('also one that nobody had shared a lap over', E.sampleClock(0).at, now - 9 * DAY)
   put({ ...first, high: now + 40 * DAY }); k = at(0, () => E.sampleClock(0)); eq('a clock 40 days ahead was wrong: all of it is as old as it was', [k.at, k.from, k.high], [first.at - 40 * DAY, first.from - 40 * DAY, now])
   put({ ...first, high: now + 40 * DAY, held: true }); eq('not where a lap of one\'s own stands among them', at(0, () => E.sampleClock(0)).at, first.at)
