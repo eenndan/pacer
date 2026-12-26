@@ -6,6 +6,7 @@ import { cleanJpeg } from '../../jpeg'
 import { limit } from '../../limit'
 import { giving, used } from '../../media'
 import { blanked, readMp4 } from '../../mp4'
+import { traceIn } from '../../short'
 import { sql, type Sql } from '../../sql'
 import { filmed } from './films'
 import { isObject, ownLap, typed, whole } from './own'
@@ -68,9 +69,10 @@ export async function setMedia(c: Ctx, postId: string, u: MediaUpdate): Promise<
   if (u.state === 'ready') {
     const { state: _, video, small: less, ...f } = u as typeof u & { small?: unknown }
     if (!only(f, ['bytes', 'width', 'height', 'durationS', 'fps', 't'])) throw no(NOT)
-    const d = await c.one<{ n: number }>(sql`SELECT json_array_length(trace, '$.t') AS n FROM lap_data WHERE lap_id = ${id}`)
-    clip = await clipOf(c, video, f as ClipFigures, d?.n ?? 0)
-    if (less !== undefined) small = await smallOf(c, less, clip, d?.n ?? 0)
+    const d = await c.one<{ trace: string }>(sql`SELECT trace FROM lap_data WHERE lap_id = ${id}`)
+    const n = d ? traceIn(d.trace).t.length : 0
+    clip = await clipOf(c, video, f as ClipFigures, n)
+    if (less !== undefined) small = await smallOf(c, less, clip, n)
   } else if (u.state === 'failed') {
     if (!only(u, ['state', 'line']) || typeof u.line !== 'string') throw no('Say what went wrong.')
     line = typed(u.line, 200) || "The video couldn't be made."

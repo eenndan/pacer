@@ -99,7 +99,12 @@ ${rows(80)} INSERT INTO club_members (club_id, user_id, joined_at) SELECT 'many-
 ${town ? more() : ''}`)
 // Straight into the file, as no server is on it: the simulator gives up on a statement after half a minute.
 const db = open(databaseAt(state))
-db.exec(`PRAGMA synchronous = OFF; ${readFileSync(join(state, 'many.sql'), 'utf8')} PRAGMA wal_checkpoint(TRUNCATE)`)
+// A lap that is shared has two clocks beside its line, and they take more room than it: that of its telemetry (four samples for each of the line's, src/clocks.ts) and, with a film, that of the film.
+const once = (f) => { const had = new Map(); return (text) => { if (!had.has(text)) had.set(text, JSON.stringify(f(JSON.parse(text).t.map((t) => Math.round(t * 1e4))))); return had.get(text) } }
+db.function('clock_of', once((t) => { const ms = t.flatMap((v, i) => (i ? [1, 2, 3, 4].map((k) => Math.round((t[i - 1] + ((v - t[i - 1]) * k) / 4) / 10) + (k < 4 ? (i * k) % 3 - 1 : 0)) : [0])); return ms.map((v, i) => v - (i ? ms[i - 1] : 0)) }))
+db.function('film_of', once((t) => t.map((v, i) => (v + 1234 + (i * 7) % 11) / 1e4)))
+db.exec(`PRAGMA synchronous = OFF; ${readFileSync(join(state, 'many.sql'), 'utf8')} INSERT INTO lap_clocks (lap_id, steps) SELECT lap_id, clock_of(trace) FROM lap_data WHERE lap_id LIKE 'many-%';
+  UPDATE lap_data SET clip_t = film_of(trace) WHERE lap_id IN (SELECT id FROM laps WHERE media_state = 'ready' AND id LIKE 'many-%'); PRAGMA wal_checkpoint(TRUNCATE)`)
 db.close()
 rmSync(join(state, 'many.sql'))
 console.log(`${laps} laps in ${state}`)
