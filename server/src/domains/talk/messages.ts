@@ -7,6 +7,7 @@ import { GROUP_MAX, MESSAGE_MAX, type Attach, type Message, type Reacted, type T
 import { Ctx, cursorIn, cursorOf, lost, need, newId, no, sent } from '../../ctx'
 import { peopleOf } from '../../dress'
 import { limit } from '../../limit'
+import { giving } from '../../media'
 import { tell } from '../../live'
 import { unblocked, unmuted } from '../../see'
 import { and, list, sql, type Sql } from '../../sql'
@@ -138,7 +139,7 @@ export const messages = {
       const talk = d.talk !== undefined && ref?.kind === 'compare' ? readTalk(d.talk, (p) => p === ref.a || p === ref.b) : null, sound = d.sound === undefined || d.sound === null ? null : sent(d.sound)
       if ((d.talk !== undefined && !talk) || !talk?.sound !== !sound || (sound && (sound.size > SOUND_MAX || !/^(audio|video)\//.test(sound.type)))) throw no('That talk can’t be sent. Record it again.')
       const none = sql`NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = ${t.id})`
-      const [, put] = await c.batch([
+      const [, put] = await giving(c, `talk:message:${id}`, sound ? [sound.key] : [], [
         // Who may write to them is what they say when the first word comes, not when the thread was opened.
         sql`UPDATE thread_people SET request = (SELECT ${asks(c)} FROM users u WHERE u.id = thread_people.user_id) WHERE thread_id = ${t.id} AND user_id <> ${me.id} AND ${none}`,
         sql`INSERT INTO messages (id, thread_id, by_id, at, text, attach, talk, sound_key, reply_to) SELECT ${id}, t.id, ${me.id}, MAX(${c.now}, t.last_at + 1), ${words}, ${ref && JSON.stringify(ref)}, ${talk && JSON.stringify(talk)}, ${sound?.key ?? null}, (SELECT id FROM messages WHERE id = ${re} AND thread_id = t.id)
@@ -211,13 +212,22 @@ export const undo = {
   resend: async (c, id: unknown): Promise<void> => {
     need(c)
     const t = await c.one<{ thread_id: string }>(sql`UPDATE messages SET gone_at = NULL WHERE id = ${idIn(id)} AND by_id = ${c.who} AND gone_at > ${c.now - UNDO_MS} AND (text <> '' OR attach IS NOT NULL) RETURNING thread_id`)
+    // Asked again, for the answer was lost: it is back already.
+    if (!t && await c.one(sql`SELECT 1 FROM messages WHERE id = ${idIn(id)} AND by_id = ${c.who} AND gone_at IS NULL`)) return
     if (!t) throw lost('That message')
     await told(c, t.thread_id)
   },
 } satisfies Table
 
-/** What was taken back and can be brought back no more. */
+/** What was taken back and can be brought back no more. Whether that still holds is asked in each statement: one brought back in its last second was on the list already, and lost its words. */
 export async function scrub(c: Ctx): Promise<void> {
-  const dead = await c.all<{ id: string; sound_key: string | null }>(sql`SELECT id, sound_key FROM messages WHERE gone_at IS NOT NULL AND (text <> '' OR attach IS NOT NULL) AND gone_at < ${c.now - UNDO_MS} LIMIT 200`)
-  if (dead.length) await c.batch([sql`UPDATE messages SET text = '', attach = NULL, talk = NULL, sound_key = NULL WHERE id IN ${list(dead.map((m) => m.id))}`, sql`DELETE FROM reactions WHERE of_id IN ${list(dead.map((m) => `message:${m.id}`))}`, sql`UPDATE blobs SET used_by = NULL, at = 0 WHERE key IN ${list(dead.flatMap((m) => m.sound_key ?? []))}`])
+  const over = sql`gone_at < ${c.now - UNDO_MS}`
+  const dead = await c.all<{ id: string }>(sql`SELECT id FROM messages WHERE gone_at IS NOT NULL AND (text <> '' OR attach IS NOT NULL) AND ${over} LIMIT 200`)
+  const ids = list(dead.map((m) => m.id))
+  if (dead.length) await c.batch([
+    // First, while the message still says which is its voice.
+    sql`UPDATE blobs SET used_by = NULL, at = 0 WHERE key IN (SELECT sound_key FROM messages WHERE id IN ${ids} AND ${over})`,
+    sql`UPDATE messages SET text = '', attach = NULL, talk = NULL, sound_key = NULL WHERE id IN ${ids} AND ${over}`,
+    sql`DELETE FROM reactions WHERE of_id IN (SELECT 'message:' || id FROM messages WHERE id IN ${ids} AND ${over})`,
+  ])
 }

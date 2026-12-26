@@ -24,6 +24,8 @@ export interface FilmPlace {
   /** s into the first lap. */ a: Float64Array
   /** m further along the second lap than GPS says. */ off: Float64Array
   /** m, 1 sigma: how far off it may be where that puts it. */ sd: Float64Array
+  /** How much the pictures say together, a picture's log odds: the more, the better the two fit. */ told: number
+  /** By the films of two cameras. */ apart?: true
 }
 
 export const TUNE = {
@@ -122,7 +124,8 @@ export function follow(f: Fits, guess: Guess, T = TUNE): FilmPlace {
   const sum = (v: Float64Array) => { let s = 0; for (const x of v) s += x; return s }, start = Float64Array.from({ length: N }, (_, k) => Math.exp(-0.5 * (((k - mid) * T.step) / T.gpsM) ** 2))
   const next = (p: Float64Array): Float64Array<ArrayBuffer> => { const o = new Float64Array(N); for (let k = 0; k < N; k++) { let s = 0; for (let j = Math.max(0, k - h); j <= Math.min(N - 1, k + h); j++) s += p[j]! * w[j - k + h]!; o[k] = s * usual[k]! } const t = sum(o); return o.map((x) => x / t) }
   const fore: Float64Array[] = []
-  for (let r = 0, p = start; r < rows; r++) { if (r) p = next(p); p = p.map((x, k) => x * say[r * N + k]!); const t = sum(p); p = p.map((x) => x / t); fore.push(p) }
+  let told = 0
+  for (let r = 0, p = start.map((x) => x / sum(start)); r < rows; r++) { if (r) p = next(p); p = p.map((x, k) => x * say[r * N + k]!); const t = sum(p); told += Math.log(t); p = p.map((x) => x / t); fore.push(p) }
   const off = new Float64Array(rows), sd = new Float64Array(rows), is = new Float64Array(rows)
   for (let r = rows - 1, q: Float64Array = new Float64Array(N).fill(1); r >= 0; r--) {
     let t = 0, m = 0, s = 0
@@ -139,9 +142,40 @@ export function follow(f: Fits, guess: Guess, T = TUNE): FilmPlace {
     while (k + 1 < found.length && Math.abs(found[k + 1]! - r) <= Math.abs(found[k]! - r)) k++
     put[r] = Math.hypot(sd[r]!, is[found[k]!]! - off[r]!)
   }
-  return { a, off, sd: put }
+  return { a, off, sd: put, told: told / rows }
 }
 export const filmPlace = (one: LapFilm, two: LapFilm, guess: Guess, tell?: (share: number) => void): FilmPlace => follow(fitsOf(one, two, guess, tell), guess)
+
+// ---- SRV-83: two recordings, so two cameras
+/** Pictures drawn `z` times as large about the horizon's middle: a wide lens as a narrower one has it. A shift is taken up by the match itself. */
+export function zoomed({ times, grey }: LapFilm, z: number): LapFilm {
+  if (z <= 1) return { times, grey }
+  const out = new Uint8Array(grey.length)
+  for (let y = 0; y < HIGH; y++) for (let x = 0; x < WIDE; x++) {
+    const u = (x - WIDE / 2) / z + WIDE / 2, v = (y - ROW) / z + ROW, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j
+    for (let p = j * WIDE + i, o = y * WIDE + x; o < out.length; p += F, o += F) out[o] = (grey[p]! * (1 - a) + grey[p + 1]! * a) * (1 - b) + (grey[p + WIDE]! * (1 - a) + grey[p + WIDE + 1]! * a) * b
+  }
+  return { times, grey: out }
+}
+const ROW = 14, LENS = 1.25
+/** How much narrower the first film's lens is than the second's. What is as large in both stands at another place if the lenses are not alike: 20 % of lens put a lap 1.3 m off, and the
+ *  films took themselves for sure. At the right one near and far things fit at once, so the pictures say the most there. */
+export function lensOf(one: LapFilm, two: LapFilm, guess: Guess): number {
+  const T = { ...TUNE, every: 0.27 }, had = new Map<number, number>(), at = (k: number): number => { const z = LENS ** k, is = had.get(k) ?? follow(fitsOf(zoomed(one, 1 / z), zoomed(two, z), guess, undefined, T), guess, T).told; had.set(k, is); return is }
+  let k = [1, -1].reduce((b, x) => (at(x) > at(b) ? x : b), 0)
+  if (k && at(2 * k) > at(k)) k *= 2
+  for (const x of [k - 0.5, k + 0.5]) if (at(x) > at(k)) k = x
+  const [a, b, c] = [at(k - 0.5), at(k), at(k + 0.5)], bend = a - 2 * b + c
+  return LENS ** (k + (bend < 0 ? Math.max(-0.25, Math.min(0.25, (0.25 * (a - c)) / bend)) : 0))
+}
+/** Under TOLD the two films show nothing in common that could be told from chance: of two places altogether they say 0.07 to 0.10, and of one 0.2 and more. SHARE of the lap's mean
+ *  shift is believed, for the height of a camera moves the whole lap by 1 to 2 m and GPS has that mean 1 m off. WIDER and ALL_M, m: how much less is known than one camera's films would. */
+const TOLD = 0.2, SHARE = 0.5, WIDER = 1.7, ALL_M = 1
+/** filmPlace, for laps of two recordings. */
+export function filmsApart(one: LapFilm, two: LapFilm, guess: Guess, tell?: (share: number) => void): FilmPlace & { lens: number } {
+  const z = lensOf(one, two, guess), is = follow(fitsOf(zoomed(one, 1 / z), zoomed(two, z), guess, tell), guess), mean = is.off.reduce((s, m) => s + m, 0) / is.off.length
+  return is.told < TOLD ? { ...is, off: is.off.map(() => 0), sd: is.sd.map(() => TUNE.gpsM), apart: true, lens: z } : { ...is, off: is.off.map((m) => m - (1 - SHARE) * mean), apart: true, lens: z }
+}
 
 // ---- what is kept of it (filmed.ts)
 /** Which film it is, and at which seconds of it the lap lies: another film, or the same one put right against its laps, is matched anew. `file`: the file's own mark, for
@@ -153,10 +187,10 @@ type Row = Pick<KeptPlace, 'of'> | undefined
 export const isOf = (films: readonly [string, string], is: Row, back: Row): boolean => is?.of.join() === films.join() || back?.of.join() === [...films].reverse().join()
 /** What is kept of a match: cm along the lap at the reference's times, and how well known; nothing where the films told of under half the lap. It is kept as it goes with a post (lay.ts),
  *  so that who reads one has to the millisecond what its author has. */
-export function toKeep({ a, off, sd }: FilmPlace, times: readonly number[], warp: readonly number[], lengthM: number): Pick<KeptPlace, 'cm' | 'sd' | 'small'> {
+export function toKeep({ a, off, sd, apart }: FilmPlace, times: readonly number[], warp: readonly number[], lengthM: number): Pick<KeptPlace, 'cm' | 'sd' | 'small'> {
   const cms = (v: Float64Array) => Array.from(interp(times, a, v), (m) => Math.round(m * 100))
   if (sd.filter((m) => m < TUNE.lost).length <= sd.length / 2) return { cm: [], sd: [] }
-  const is = { cm: cms(off).map((cm, k) => cm + Math.round(warp[k]! * lengthM * 100)), sd: cms(sd) }, small = pack(is, times[times.length - 1]! - times[0]!, lengthM)
+  const is = { cm: cms(off).map((cm, k) => cm + Math.round(warp[k]! * lengthM * 100)), sd: cms(apart ? sd.map((m) => Math.hypot(WIDER * m, ALL_M)) : sd) }, small = pack(is, times[times.length - 1]! - times[0]!, lengthM)
   const as = small && unpack(small, times.length, lengthM)
   return as ? { ...as, small: small! } : is
 }

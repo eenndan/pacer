@@ -2,6 +2,8 @@
 // its end: then the result is kept as it was. Seeds are never kept: they follow from the week and the sample laps, so a reload tells the same story. One
 // that the reader answers is kept from then on. What a sample opponent does by itself (accept, drive, talk) has its moment; nothing is there before it.
 import { SocialError, type Conditions, type LapPost, type VehicleClass } from '../../social/contracts'
+import { between as linesOf } from '../../boards/between'
+import { type Between, NONE, lined } from '../../boards/lined'
 import { placeFor } from '../../compare/level'
 import { ASK_MS, aheadOf, isEven, levelIn, scoresOf } from '../../duels/score'
 import { driven, ranked } from '../../social/maths'
@@ -51,9 +53,10 @@ function arm(at: number, then: () => void): void {
   timer = setTimeout(() => { nextAt = Infinity; then(); touch('duels') }, Math.min(2 ** 31 - 1, Math.max(0, at - Date.now() + 50)))
 }
 const tell = (id: string, line: string): void => {
-  if (saidOnce.has(line) || document.body.classList.contains('rc-open') || location.hash.startsWith(`#/duel/${encodeURIComponent(id)}`)) return
+  const news = () => !document.body.classList.contains('rc-open') && !location.hash.startsWith(`#/duel/${encodeURIComponent(id)}`)
+  if (saidOnce.has(line) || !news()) return
   saidOnce.add(line)
-  void import('../../kit/toast').then((m) => m.toast(line, { action: { label: 'Open', run: () => (location.hash = `#/duel/${encodeURIComponent(id)}`) } }))
+  void import('../../kit/toast').then((m) => m.toast(line, { news, action: { label: 'Open', run: () => (location.hash = `#/duel/${encodeURIComponent(id)}`) } }))
 }
 function schedule(r: Reader, k: KeptDuel, now: number): void {
   const a = answerOf(k, r), rival = rivalIn(k, r)
@@ -119,7 +122,7 @@ async function look(r: Reader, k: KeptDuel, now: number): Promise<Duel | null> {
   let levelS: number | undefined
   if (k.format !== 'corners' && x !== null && y !== null) {
     const whole = await lapsOf([...laps, ...before].flatMap((p) => p?.id ?? []), r), of = (p: LapPost | null | undefined) => p && (whole.get(p.id) ?? p)
-    levelS = levelIn(k.format, [of(laps[0]), of(laps[1])], [of(before[0]), of(before[1])])
+    levelS = await lined((by) => levelIn(k.format, [of(laps[0]), of(laps[1])], [of(before[0]), of(before[1])], by), linesOf)
   }
   const ahead = aheadOf(k.format, scores, levelS)
   const over = state === 'finished', none = over && !(laps[0] && laps[1])
@@ -257,16 +260,16 @@ export function recordOf(all: readonly Duel[]): Against[] {
 
 /** Where a duel can be held: the tracks and classes with a lap, those the two share first. */
 export interface Ground { trackId: string; trackName: string; vehicleClass: VehicleClass; mineS: number | null; theirsS: number | null; /** Under this many seconds the two are level. */ levelS?: number }
-const grounded = (a?: LapPost, b?: LapPost): { levelS?: number } => (a && b ? placeFor(a, b) : {})
+const grounded = (a?: LapPost, b?: LapPost, by: Between = NONE): { levelS?: number } => (a && b ? placeFor(a, b, by(a, b)) : {})
 export async function grounds(handle: string): Promise<Ground[]> {
   const r = await reader(), them = r.byHandle(handle)?.id, by = new Map<string, Ground>(), two = new Map<string, LapPost>()
   for (const p of r.posts) if (ranked(p) && driven(p)) {
     const k = `${p.track.id}|${p.vehicleClass}`, g = by.get(k) ?? { trackId: p.track.id, trackName: p.track.name, vehicleClass: p.vehicleClass, mineS: null, theirsS: null }
     if (p.author.id === r.id && p.lapTimeS < (g.mineS ?? Infinity)) { g.mineS = p.lapTimeS; two.set(`${k}|a`, p) }
     if (p.author.id === them && p.lapTimeS < (g.theirsS ?? Infinity)) { g.theirsS = p.lapTimeS; two.set(`${k}|b`, p) }
-    Object.assign(g, grounded(two.get(`${k}|a`), two.get(`${k}|b`)))
     by.set(k, g)
   }
+  await lined((lines) => { for (const [k, g] of by) Object.assign(g, grounded(two.get(`${k}|a`), two.get(`${k}|b`), lines)) }, linesOf)
   const worth = (g: Ground): number => (g.mineS !== null ? 2 : 0) + (g.theirsS !== null ? 1 : 0)
   return [...by.values()].filter((g) => worth(g)).sort((a, b) => worth(b) - worth(a) || a.trackName.localeCompare(b.trackName))
 }
@@ -296,10 +299,11 @@ export async function duelTalk(id: string): Promise<DuelWord[]> {
   return [...out, ...said.flatMap(word)].sort((a, b) => a.at - b.at)
 }
 const BACK = [(s: string) => `${s} It isn't over.`, (s: string) => `Seen it. ${s}`, (s: string) => `${s} Watch the exits, that's where I look first.`, () => "I'll be out there again before this ends."]
-export async function sayInDuel(id: string, text: string): Promise<void> {
+export async function sayInDuel(id: string, text: string, key?: string): Promise<void> {
   const r = await reader(), me = signedIn(r), d = await duel(id), line = text.trim().slice(0, 500), now = Date.now()
   if (!line) throw new SocialError('invalid', 'Write something first.')
-  const mine: KeptWord = { id: newId('dw'), duelId: id, by: me.id, text: line, at: now }, dice = diceOf(mine.id), rival = d.me === 'from' ? d.to : d.from
+  const mine: KeptWord = { id: newId('dw', key), duelId: id, by: me.id, text: line, at: now }, dice = diceOf(mine.id), rival = d.me === 'from' ? d.to : d.from
+  if (key && (await talk.get(mine.id))) return
   if (!mayReach(r, rival.user.id)) throw new SocialError('forbidden', `${rival.user.name} can't be written to.`)
   await talk.put(mine, ...(r.sample(rival.user.id) ? [{ id: newId('dw'), duelId: id, by: rival.user.id, at: Math.round(now + (20 + 40 * dice()) * SEC), text: BACK[Math.floor(dice() * BACK.length)]!(standsAt(d, (x) => (x === rival ? 'I' : x.user.id === me.id ? 'You' : x.user.name)).replace(/^I is/, 'I am').replace(/^I has/, 'I have').replace(/^You is/, 'You are').replace(/^You has/, 'You have')) }] : []))
 }

@@ -1,24 +1,24 @@
 // Explore (WEB-216, design.md §4.6): a mosaic of laps with one that plays in every six, and at `#/explore?drivers` drivers with a reason
 // to follow them. The tabs over it are SocialApp.tsx's; tracks and records are pages of their own.
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { collections, COLLECTIONS } from '../community/api/collections'
 import { puzzle } from '../community/api/puzzle'
 import { reader } from '../community/reader'
-import { useLive } from '../community/use'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
+import { drivers } from '../boards/few'
 import { api } from './api'
-import { ChallengeList, ClubList, seen } from './ChallengeList'
-import { CollectionCard } from './CollectionList'
-import { SocialError, type Challenge, type FeedPage, type FeedQuery, type LapPost } from './contracts'
+import { ChallengeList, ClubList } from './ChallengeList'
+import { Shelf } from './CollectionList'
+import { SocialError, type FeedPage, type FeedQuery, type LapPost } from './contracts'
 import { suggest, type Suggested } from './discover'
 import './explore.css'
 import { standing } from './gone'
 import { More } from './grow'
 import { byFile } from '../friends/names'
 import { follow } from './kept'
+import { clubsPage, fewChallenges, seen } from './lists'
 import { to } from './routes'
 import { Grid, Pic, Tile, Waiting } from './Tile'
 import { Failed, Heading, failed, useAsync } from './ui'
@@ -40,7 +40,7 @@ function sixes(laps: readonly LapPost[]): LapPost[] {
 
 function Laps() {
   const [sort, pick] = useState(was.sort), q = SORTS.find(([id]) => id === sort)![2], busy = useRef(false)
-  const page = useAsync(async () => was.shown.get(sort) ?? (await api.feed(null, q)), [sort], 'feed'), sets = useLive(() => collections(), [], COLLECTIONS)
+  const page = useAsync(async () => was.shown.get(sort) ?? (await api.feed(null, q)), [sort], 'feed')
   useEffect(() => { was.sort = sort; if (page.data) was.shown.set(sort, page.data) }, [sort, page.data])
   const more = () => {
     const next = page.data?.next
@@ -49,14 +49,13 @@ function Laps() {
     standing(() => api.feed(next, q)).then((p) => page.set((old) => { const had = new Set(old.items.map((x) => x.id)); return { items: [...old.items, ...p.items.filter((x) => !had.has(x.id))], next: p.next } }), () => {}).finally(() => (busy.current = false))
   }
   const laps = page.data ? sixes(page.data.items) : [], tile = (p: LapPost, i: number) => <Tile key={p.id} post={p} by={i % 6 === 0} big={i % 6 === 0} class={i % 12 === 6 ? 'right' : ''} />
-  const others = sets.data?.filter((c) => !c.mine) ?? []
   return (
     <>
       <div class="k-chips ex-chips" role="group" aria-label="Which laps">{SORTS.map(([id, name]) => <Chip key={id} on={sort === id} onClick={() => pick(id)}>{name}</Chip>)}</div>
       {page.error ? <Failed line={page.error} retry={page.retry} /> : !page.data ? <Waiting n={12} mosaic /> : !laps.length ? <Empty icon="flag-checkered" title="No laps like that yet" action={{ label: 'Show the latest', onClick: () => pick('new') }} /> : (
         <>
           <Grid class="mosaic" label="Laps">{laps.slice(0, 12).map(tile)}</Grid>
-          {others.length ? <section class="ex-shelf" aria-labelledby="ex-col"><h2 class="k-head" id="ex-col">Collections</h2><div class="col-shelf">{others.map((c) => <CollectionCard key={c.id} of={c} by />)}</div></section> : null}
+          <Shelf id="ex-col" class="ex-shelf" head="k-head" others />
           {laps.length > 12 ? <Grid class="mosaic" label="More laps">{laps.slice(12).map(tile)}</Grid> : null}
           {page.data.next ? <More more={more} /> : null}
         </>
@@ -78,13 +77,11 @@ export function DriverCard(props: { of: Suggested & { lap?: LapPost } }) {
   )
 }
 export async function suggested(): Promise<(Suggested & { lap?: LapPost })[]> {
-  const [r, found] = await Promise.all([reader(), api.search('')])
-  return suggest({ posts: r.posts, me: r.me?.id ?? null, home: r.me?.homeTrackId ?? null, drivers: found.drivers.filter((d) => !byFile(d.user)), now: Date.now() }).map((s) => ({ ...s, lap: r.posts.find((p) => p.author.id === s.profile.user.id && p.trace) }))
+  const [r, found] = await Promise.all([reader(), drivers('')])
+  return suggest({ posts: r.posts, me: r.me?.id ?? null, home: r.me?.homeTrackId ?? null, drivers: found.filter((d) => !byFile(d.user)), now: Date.now() }).map((s) => ({ ...s, lap: r.posts.find((p) => p.author.id === s.profile.user.id && p.trace) }))
 }
-/** Two that are running, one to come and the last that ended (WEB-126). */
-const some = (all: Challenge[]): Challenge[] => seen(([['running', 2], ['upcoming', 1], ['finished', 1]] as const).flatMap(([s, n]) => all.filter((c) => c.state === s).slice(0, n)))
 function Drivers() {
-  const all = useAsync(async () => { const [who, clubs, challenges] = await Promise.all([suggested(), api.clubs(), api.challenges()]); return { who, clubs, challenges } }, [], 'still')
+  const all = useAsync(async () => { const [who, clubs, challenges] = await Promise.all([suggested(), clubsPage('', null), fewChallenges()]); return { who, clubs: clubs.items.slice(0, 4), challenges: seen(challenges) } }, [], 'still')
   if (all.error) return <Failed line={all.error} retry={all.retry} />
   if (!all.data) return <div class="dcs" aria-busy="true" aria-label="Loading">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} h={236} radius={18} />)}</div>
   const { who, clubs, challenges } = all.data
@@ -93,8 +90,8 @@ function Drivers() {
       <p class="ex-note"><span class="k-chip tag">Sample drivers</span></p>
       {who.length ? <ul class="dcs">{who.map((s) => <DriverCard key={s.profile.user.id} of={s} />)}</ul> : <Empty icon="users" title="You follow everyone here" action={{ label: 'See their laps', href: '#/following' }} />}
       <div class="ex-two">
-        <section aria-labelledby="ex-club"><h2 class="k-head" id="ex-club">Clubs<a class="k-btn small" href="#/clubs">All</a></h2><ClubList list={[...clubs].sort((a, b) => Number(!!a.sample) - Number(!!b.sample)).slice(0, 4)} /></section>
-        <section aria-labelledby="ex-chal"><h2 class="k-head" id="ex-chal">Challenges<a class="k-btn small" href="#/challenges">All</a></h2><ChallengeList list={some(challenges)} /></section>
+        <section aria-labelledby="ex-club"><h2 class="k-head" id="ex-club">Clubs<a class="k-btn small" href="#/clubs">All</a></h2><ClubList list={clubs} /></section>
+        <section aria-labelledby="ex-chal"><h2 class="k-head" id="ex-chal">Challenges<a class="k-btn small" href="#/challenges">All</a></h2><ChallengeList list={challenges} /></section>
       </div>
     </>
   )

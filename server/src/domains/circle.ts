@@ -22,10 +22,11 @@ const idsIn = (v: unknown, most: number): string[] => { if (!Array.isArray(v) ||
 const tracksOf = async (c: Ctx, ids: Iterable<string>): Promise<Omit<Track, 'outline'>[]> => (await trackRows(c, sql`t.id IN ${list(new Set(ids))}`)).map((t) => { const { outline: _, ...rest } = trackOf(t); return rest })
 
 /** Laps without their traces, the newest first, and beside them each person and each track once. */
+/** Hundreds of laps, bare: what most have alike is filled in by the page (USUAL in web/online/reader.ts). */
 async function found(c: Ctx, ids: Iterable<string>, tracks: Iterable<string> = []) {
   const all = [...(await lapsBy(c, ids, false, true)).values()].sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1)), people = new Map<string, User>()
   for (const p of all) people.set(p.author.id, p.author)
-  return { people: [...people.values()], tracks: await tracksOf(c, [...all.map((p) => p.track.id), ...tracks]), posts: all.map(({ author, track, ...p }) => ({ ...p, author: author.id, track: track.id })) }
+  return { people: [...people.values()], tracks: await tracksOf(c, [...all.map((p) => p.track.id), ...tracks]), posts: all.map(({ author, track, caption, visibility, likedByMe, ...p }) => ({ ...p, ...(caption ? { caption } : {}), ...(visibility === 'public' ? {} : { visibility }), ...(likedByMe ? { likedByMe } : {}), author: author.id, track: track.id })) }
 }
 
 async function reader(c: Ctx) {

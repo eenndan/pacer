@@ -7,6 +7,7 @@ import '../boards/board.css'
 import type { CanvasSize } from '../app/canvas'
 import { lapTime, metres } from '../app/format'
 import { PagedBoard, useBoard } from '../boards/Board'
+import { regulars as regularsAt } from '../boards/few'
 import { Kings } from '../boards/Kings'
 import { lapArt, outlineArt } from '../boards/lines'
 import { RecordHistory } from '../boards/RecordsTab'
@@ -175,7 +176,7 @@ const TABS: { value: BoardTab | 'board'; label: string }[] = [{ value: 'board', 
 export default function TrackView(props: { id: string; q?: string }) {
   const { id } = props, f = readBoard(props.q)
   const t = useAsync(async (): Promise<Loaded> => {
-    const [page, me, mine, regulars, book, day] = await Promise.all([api.track(id), api.me(), api.myLaps(id, { ranked: true, limit: 1 }), api.regulars(id), api.recordBook(id), import('../community/api/days').then((m) => m.dayNear({ track: id })).catch(() => null)])
+    const [page, me, mine, regulars, book, day] = await Promise.all([api.track(id), api.me(), api.myLaps(id, { ranked: true, limit: 1 }), regularsAt(id), api.recordBook(id), import('../community/api/days').then((m) => m.dayNear({ track: id })).catch(() => null)])
     const records = book[0]?.classes ?? []
     return { held: await lapsOf(records.map((r) => r.lap.id)), own: mine, day, page, me, mine: mine.find(ranked)?.vehicleClass ?? null, regulars, records }
   }, [id])

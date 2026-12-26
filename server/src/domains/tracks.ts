@@ -3,16 +3,19 @@ import { CONDITIONS, SocialError, VEHICLE_CLASSES, type LeaderboardEntry, type L
 import { plainText } from '../../../web/src/social/outside'
 import { matches, plain } from '../../../web/src/social/maths'
 import { NEAR, OFFERED } from '../../../web/src/social/standing'
+import { type Lap, lined, rowsBy } from '../../../web/src/boards/lined'
 import type { BoardNear, BoardPage } from '../../../web/src/boards/rows'
+import { between } from '../between'
 import { clocksOf } from '../clocks'
 import { cursorIn, cursorOf, lost, mayNot, need, no, type Ctx } from '../ctx'
 import { keptIn, laps, lapsBy, peopleOf, refs, trackOf } from '../dress'
+import { dressed, drivers, found, gapsOf, pairsOf, people, person, pinnedBy, regulars, versusPage } from '../few'
 import { goalsOf, ownLaps } from '../goals'
 import { heldDue, unsure } from '../held'
 import { limit } from '../limit'
 import { tell } from '../live'
 import { unsay } from '../news'
-import { idAt, known, profilesOf } from '../profile'
+import { profilesOf } from '../profile'
 import { artOf, recordsPage, tracksPage, wherePage } from '../pages'
 import { away, ranks, ranksFor, seesLap, unmuted } from '../see'
 import { and, list, sql } from '../sql'
@@ -34,13 +37,6 @@ function only<K extends string>(v: unknown, ...keys: K[]): Partial<Record<K, unk
 }
 const BY_TIME = sql`l.lap_time_s, l.created_at, l.id`
 const first = (a: [number, number, string], b: [number, number, string]): number => a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : 1)
-
-/** One the reader blocked too (their page is left to undo it), never one who blocked the reader. */
-async function person(c: Ctx, handle: unknown): Promise<string> {
-  const id = await idAt(c, word(handle))
-  if (!id) throw new SocialError('not-found', `Nobody here is called @${word(handle).slice(0, 40)}.`)
-  return id
-}
 
 export const social = {
   async records(c) {
@@ -93,8 +89,7 @@ export const social = {
     return (await versusOf(c, [[a, b]]))[0]!
   },
   async rivals(c) {
-    if (!c.who) return []
-    return versusOf(c, (await c.all<{ to_id: string }>(sql`SELECT to_id FROM ties WHERE kind = 'rival' AND by_id = ${c.who} AND ${known(c, sql`to_id`)} ORDER BY at, to_id`)).map((r) => [c.who, r.to_id] as const))
+    return versusOf(c, await pinnedBy(c))
   },
   async progress(c, handle) {
     const id = await person(c, handle)
@@ -198,13 +193,15 @@ async function placesOf(c: Ctx, trackId: unknown, filters: unknown, most: number
   if (own) { rows.push(own); rank.set(own.id, 1 + (await c.one<{ n: number }>(sql`SELECT COUNT(DISTINCT l.author_id) AS n FROM laps l WHERE ${and(on, sql`l.lap_time_s < ${own.lap_time_s}`)}`))!.n) }
   return { rows, of: (posts) => posts.map((post) => ({ rank: rank.get(post.id)!, gapS: less(post.lapTimeS, first), post })) }
 }
+const timed = (r: At): Lap => ({ id: r.id, lapTimeS: r.lap_time_s, ...keptIn(r) })
 /** A leaderboard to look through (SRV-75): whole where it is short, else a page of places at a time, none with its line. The reader's own is said at once, with whoever is just ahead. */
 async function boardPage(c: Ctx, trackId: unknown, filters: unknown, cursor: unknown): Promise<BoardPage> {
   const at = Number(cursorIn(cursor as string, 1)?.[0] ?? 0), { rows, of } = await placesOf(c, trackId, filters, BOARD)
   if (!(at >= 0)) throw no('That page is not there.')
   const end = rows.length <= SHORT ? rows.length : at + PLACES, mine = c.who ? rows.findIndex((r) => r.author_id === c.who) : -1, some = rows.slice(at, end), own = !at && mine >= end ? rows.slice(mine - 1, mine + 1) : []
+  const near = await lined((by) => new Map([...rowsBy(some.map((r) => ({ post: timed(r) }) as Pick<LeaderboardEntry, 'lined'> & { post: Lap }), by, rows[0] && timed(rows[0]), rows[at - 1] && timed(rows[at - 1]!)), ...rowsBy(own.map((r) => ({ post: timed(r) }) as Pick<LeaderboardEntry, 'lined'> & { post: Lap }), by, rows[0] && timed(rows[0]))].map((e) => [e.post.id, e.lined])), between(c))
   // What its line would say of its clock (compare/level.ts) goes with it.
-  const by = await lapsBy(c, [...some, ...own].map((r) => r.id), false, true), entries = (l: readonly At[]) => of(l.flatMap((r) => { const post = by.get(r.id); return post ? { ...post, ...keptIn(r) } : [] }))
+  const by = await lapsBy(c, [...some, ...own].map((r) => r.id), false, true), entries = (l: readonly At[]) => of(l.flatMap((r) => { const post = by.get(r.id); return post ? { ...post, ...keptIn(r) } : [] })).map((e) => { const s = near.get(e.post.id); return s ? { ...e, lined: s } : e })
   return { items: entries(some), next: end < rows.length ? cursorOf(end) : null, total: rows.length, slowestS: rows.length ? less(rows.at(-1)!.lap_time_s, rows[0]!.lap_time_s) : 0, own: entries(own) }
 }
 /** Some places with their lines: the first `first`, the reader's own, those around a lap time and around a driver's own place; of a short leaderboard that is looked through, all.
@@ -223,20 +220,7 @@ async function versusOf(c: Ctx, pairs: readonly (readonly [string, string])[], b
   const [people, shared] = await Promise.all([profilesOf(c, pairs.flat()), sharedOf(c, pairs, bare)])
   return pairs.flatMap(([x, y], i) => { const a = people.get(x), b = people.get(y); return a && b ? [{ a, b, tracks: shared[i]! }] : [] })
 }
-/** Two drivers at every track both have a ranked lap at (discover.ts `sharedTracks`): once for each class both have driven there, else their best of any. */
-export async function sharedOf(c: Ctx, pairs: readonly (readonly [string, string])[], bare = false): Promise<SharedTrack[][]> {
-  if (!pairs.length) return []
-  const rows = await c.all<{ id: string; author_id: string; track_id: string; vehicle_class: VehicleClass }>(sql`SELECT id, author_id, track_id, vehicle_class FROM (SELECT l.id, l.author_id, l.track_id, l.vehicle_class, l.lap_time_s, l.created_at,
-    ROW_NUMBER() OVER (PARTITION BY l.author_id, l.track_id, l.vehicle_class ORDER BY ${BY_TIME}) AS own FROM laps l WHERE l.author_id IN ${list(new Set(pairs.flat()))} AND ${ranksFor(c)}) WHERE own = 1 ORDER BY lap_time_s, created_at, id`)
-  // Quickest first, so the first found is the best of what is asked for.
-  const best = (who: string, track: string, v: VehicleClass | null) => rows.find((r) => r.author_id === who && r.track_id === track && (!v || r.vehicle_class === v))?.id
-  const plan = pairs.map(([a, b]) => [...new Set(rows.map((r) => r.track_id))].flatMap((t) => {
-    const pair = (v: VehicleClass | null) => { const x = best(a, t, v), y = best(b, t, v); return x && y ? [{ v, x, y }] : [] }, same = VEHICLE_CLASSES.flatMap(pair)
-    return same.length ? same : pair(null)
-  }))
-  const by = await lapsBy(c, plan.flat().flatMap((p) => [p.x, p.y]), false, bare)
-  return plan.map((all) => all.flatMap(({ v, x, y }): SharedTrack[] => { const a = by.get(x), b = by.get(y); return a && b ? [{ track: a.track, vehicleClass: v, a, b }] : [] }).sort((p, q) => byName(p.track, q.track)))
-}
+export const sharedOf = async (c: Ctx, pairs: readonly (readonly [string, string])[], bare = false): Promise<SharedTrack[][]> => dressed(c, await pairsOf(c, pairs), bare)
 
 /** What a page shows a few of, or without their lines (SRV-70): all records with their traces are 7 MB where there are 1,500 tracks, and Home has five of them. */
 /** Of a leaderboard with more places than SHORT so many are a page; beside a lap so many are looked at. */
@@ -254,12 +238,8 @@ export const more = {
       }
       return out
     },
-    /** The first few pinned, each at the first track they share, without traces. */
-    async pinned(c) {
-      if (!c.who) return []
-      const them = await c.all<{ to_id: string }>(sql`SELECT to_id FROM ties WHERE kind = 'rival' AND by_id = ${c.who} AND ${known(c, sql`to_id`)} ORDER BY at, to_id LIMIT ${PINNED}`)
-      return (await versusOf(c, them.map((r) => [c.who, r.to_id] as const), true)).map((v) => ({ ...v, tracks: v.tracks.slice(0, 1) }))
-    },
+    /** The first few pinned, each at the first track they share. */
+    pinned: (c) => gapsOf(c, PINNED, 1),
     /** `social/trackPages`; where there are many tracks a card asks for its lap itself when it is nearly to be seen. */
     pages: (c) => trackPagesOf(c, undefined, LINES),
     /** The closest records there are, but not those that are level. */
@@ -275,11 +255,13 @@ export const more = {
     /** The first two of a leaderboard: whom to be compared with. */
     top: (c, trackId: unknown, filters: unknown) => boardOf(c, trackId, filters, 2),
     /** `social/rivals` without the lines of the laps, for a table of times: 5 MB of them for one with sixty tracks in common. */
-    rivals: async (c) => (c.who ? versusOf(c, (await c.all<{ to_id: string }>(sql`SELECT to_id FROM ties WHERE kind = 'rival' AND by_id = ${c.who} AND ${known(c, sql`to_id`)} ORDER BY at, to_id`)).map((r) => [c.who, r.to_id] as const), true) : []),
+    rivals: async (c) => versusOf(c, await pinnedBy(c), true),
     /** `social/tracks` without outlines, for a choice by name. */
     names: async (c) => (await trackRows(c)).map((t) => { const { outline: _, ...rest } = trackOf(t); return rest }).sort(byName),
     // The long lists a page at a time (pages.ts, SRV-75), and the lines of a few tracks where every track was asked for.
     board: boardPage, near: boardNear, records: recordsPage, tracks: tracksPage, where: wherePage, art: artOf,
+    // As much as is shown of what else is long (few.ts, SRV-81).
+    gaps: (c) => gapsOf(c), versus: versusPage, found, drivers, people, regulars,
     /** The tracks where the reader has a lap. */
     mine: (c) => (c.me ? c.all<{ id: string }>(sql`SELECT DISTINCT l.track_id AS id FROM laps l WHERE l.author_id = ${c.who} AND l.kept_by IS NULL AND l.gone_at IS NULL`) : Promise.resolve([])),
   },

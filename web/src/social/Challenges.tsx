@@ -15,10 +15,12 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { TrackPic } from '../boards/TrackPic'
 import { api } from './api'
-import { ChallengeList, GroupMore, STATE, seen, span, stateAt, useNow } from './ChallengeList'
-import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type ChallengePage, type Club, type Conditions, type ChallengeState, type User, type VehicleClass } from './contracts'
+import { ChallengeList, GroupMore, STATE, span, stateAt, useNow } from './ChallengeList'
+import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type Challenge, type ChallengePage, type Club, type Conditions, type ChallengeState, type User, type VehicleClass } from './contracts'
 import { standing as settled } from './gone'
 import { requestKey } from './kept'
+import { challengesPage, lastLike, myClubs } from './lists'
+import { Rest, usePages } from './pages'
 import { to } from './routes'
 import { shareALap } from './shareALap'
 import { day, Failed, Heading, failed, lineOf, nth, plural, useAsync } from './ui'
@@ -38,8 +40,7 @@ function OneChallenge(props: { id: string }) {
   const d = useAsync(async () => {
     const [c, me] = await Promise.all([api.challenge(props.id), api.me()])
     // With no lap in it yet: the last one like it that had any, for a time to look at and to beat (WEB-143).
-    const all = c.drivers ? [] : await api.challenges(c.club?.id).catch(() => [])
-    return { c, me, last: all.find((x) => x.leader && x.state === 'finished' && x.track.id === c.track.id && x.vehicleClass === c.vehicleClass && x.conditions === c.conditions) }
+    return { c, me, last: c.drivers ? undefined : await lastLike(c).catch(() => undefined) }
   }, [props.id])
   const c = d.data?.c, art = useArt([c?.track.id]), now = useNow(c ? [c.startsAt, c.endsAt] : []), state = c && stateAt(c, now), [error, say] = useState<string | null>(null), [sure, setSure] = useState(false), [editing, edit] = useState(false)
   const again = () => { if (d.data) settled(() => api.challenge(props.id)).then((x) => d.set((was) => ({ ...was, c: x })), (e) => say(lineOf(e))) }
@@ -47,7 +48,7 @@ function OneChallenge(props: { id: string }) {
   useEffect(() => { if (c && state !== c.state) again() }, [state])
   if (d.error) return <Failed line={d.error} retry={d.code === 'not-found' ? undefined : d.retry} />
   if (!c || !state) return <div aria-busy="true" aria-label="Loading the challenge"><div class="soc-skel head" /><div class="soc-skel card" /></div>
-  const { me, last } = d.data!, others = c.standings.some((r) => r.post.author.id !== me?.id), line = art?.get(c.track.id), won = state === 'finished' ? c.standings.filter((r) => r.rank === 1 || isLevel(r.gapS, placeLevel(r.post, c.standings[0]!.post))) : [], done = (100 * (Math.min(now, c.endsAt) - c.startsAt)) / (c.endsAt - c.startsAt)
+  const { me, last } = d.data!, others = c.standings.some((r) => r.post.author.id !== me?.id), line = art?.get(c.track.id), won = state === 'finished' ? c.standings.filter((r) => r.rank === 1 || isLevel(r.gapS, placeLevel(r.post, c.standings[0]!.post, r.lined?.[0]))) : [], done = (100 * (Math.min(now, c.endsAt) - c.startsAt)) / (c.endsAt - c.startsAt)
   // What can still be undone for everyone is deleted; what others drove in ends, and its result stays (WEB-173).
   const end = async () => {
     if (!sure) return setSure(true)
@@ -101,7 +102,7 @@ const local = (ms: number): string => { const d = new Date(ms), n = (v: number, 
 const inAWeek = (): string => { const d = new Date(); return local(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7, 20).getTime()) }
 
 function NewChallenge(props: { q?: string }) {
-  const asked = new URLSearchParams(props.q), d = useAsync(async () => { const [tracks, clubs, me] = await Promise.all([trackNames(), api.clubs(), api.me()]); return { tracks, clubs: clubs.filter((c) => c.member), me } }, [])
+  const asked = new URLSearchParams(props.q), d = useAsync(async () => { const [tracks, clubs, me] = await Promise.all([trackNames(), myClubs(), api.me()]); return { tracks, clubs, me } }, [])
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   return (
     <div class="bd soc-group">
@@ -172,14 +173,13 @@ export default function ChallengeView(props: { id: string; q?: string }) {
 
 const NONE: Record<ChallengeState, string> = { running: 'None is running', upcoming: 'None is planned', finished: 'None has ended' }
 export function Challenges() {
-  const all = useAsync(() => api.challenges(), []), [picked, pick] = useState<ChallengeState | null>(null)
-  const of = (s: ChallengeState) => seen(all.data?.filter((c) => c.state === s) ?? []), at = picked ?? (['running', 'upcoming', 'finished'] as const).find((s) => of(s).length) ?? 'running', list = of(at)
+  const [picked, pick] = useState<ChallengeState | null>(null), all = usePages(`challenges ${picked}`, (cursor) => challengesPage(picked, cursor), (c: Challenge) => c.id), list = all.busy ? null : all.data?.items, at = picked ?? all.data?.state ?? 'running'
   return (
     <div class="bd soc-group">
       <header class="k-top"><Heading title="Challenges" /><div class="bd-acts"><a class="k-btn" href={to.challenge('new')}><Icon name="plus" size={20} />New challenge</a></div></header>
       <Segmented label="Challenges" class="bd-seg" value={at} onChange={pick} options={(['running', 'upcoming', 'finished'] as const).map((s) => ({ value: s, label: STATE[s] }))} />
-      {all.error ? <Failed line={all.error} retry={all.retry} /> : !all.data ? <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>
-        : list.length ? <ChallengeList list={list} state /> : <Empty icon="flag-checkered" title={NONE[at]} line="Pick a track, a class and an end." />}
+      {all.error ? <Failed line={all.error} retry={all.retry} /> : !list ? <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>
+        : list.length ? <><ChallengeList list={list} state /><Rest of={all} /></> : <Empty icon="flag-checkered" title={NONE[at]} line="Pick a track, a class and an end." />}
     </div>
   )
 }

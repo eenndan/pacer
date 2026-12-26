@@ -1,7 +1,7 @@
 // #/stories/<handle>: that driver's stories, then everybody else's. `?kept=<id>`: one of their highlights. An id of a story in the handle's
 // place, as a message carries it: that story.
 import { useEffect, useState } from 'preact/hooks'
-import { highlights, stories, story } from '../community/api/stories'
+import { highlights, row, story } from '../community/api/stories'
 import { reader } from '../community/reader'
 import type { StoryRing } from '../community/types'
 import { Empty } from '../kit/controls'
@@ -18,7 +18,7 @@ async function find(of: string, kept: string | null): Promise<Found | null> {
     const [r, all] = await Promise.all([import.meta.env.VITE_ONLINE ? reader({ handle: of }) : reader(), highlights(of)]), h = all.find((x) => x.id === kept), author = r.byHandle(of)
     return h?.stories.length && author ? { rings: [{ author, stories: h.stories.map((s) => ({ ...s, seen: true })), unseen: 0 }], at: 0, who } : null
   }
-  const rings = await stories(), at = rings.findIndex((r) => r.author.handle === of)
+  const rings = await row(of), at = rings.findIndex((r) => r.author.handle === of)
   if (at >= 0) return { rings, at, who }
   const s = await story(of).catch(() => null)
   return s && { rings: [{ author: s.author, stories: [s], unseen: 1 }], at: 0, who }

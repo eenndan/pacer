@@ -12,11 +12,12 @@ export const LAP_LEVELS = [LEVEL_S, 0.17, 0.25, 0.5] as const
 type Line = Pick<LapTrace, 't' | 'speed' | 'lengthM' | 'logger' | 'openMs'>
 const STEPS = 200          // of a post's trace: a lap has one answer, whether its trace is asked or its telemetry, which has four times as many samples
 const known = new WeakMap<Line, number>()
+/** Of a lap's samples those that its post has. */
+export const few = (v: readonly number[]): number[] => { const step = (v.length - 1) / STEPS; return step > 1 && Number.isInteger(step) ? v.filter((_, i) => i % step === 0) : [...v] }
 /** How unsteady the clock of a lap is, by the samples its post has. */
 export function clockOf(l: Line): number {
   const had = known.get(l)
   if (had !== undefined) return had
-  const step = (l.t.length - 1) / STEPS, few = (v: readonly number[]) => (step > 1 && Number.isInteger(step) ? v.filter((_, i) => i % step === 0) : [...v])
   const is = unsteady({ t: few(l.t), speed: few(l.speed), lengthM: l.lengthM, ...(l.logger ? { logger: l.logger } : {}) })
   known.set(l, is)
   return is
@@ -41,6 +42,19 @@ export function lessAt(a: Pick<CompareAnswer, 'laps' | 'parts' | 'corners'>, i: 
   const p = a.parts[k]!, c = p.corner === undefined ? undefined : a.corners.find((x) => x.part === k), on = a.laps[i]!
   return !c || !l.drift || !on.driftless || besideLine(p.from, p.to, on.lap.lengthM) ? undefined : Math.max(on.filmed ? p.level[i]! : 0, levelOf(c.laps[i]!.min, roughLess(l)))
 }
+/** SRV-83: two recordings have each a receiver of its own, and what the two lines show of it once laid on each other says how far a place of the one is off on the other: how the distance
+ *  between them comes and goes (roamM), and what is left of it (leftM). Set on made-up pairs of drivers (docs/research/two-drivers.md). `placeM`: between two places on the lap; `lineM`: a whole
+ *  lap later, at the line; m, 1 sigma. Nothing where they lie as two by steady receivers do, whose limits are LEVELS'. `known`: one of the two recordings says that its own wandered. */
+export function offBy({ roamM, leftM }: { roamM: number; leftM: number }, known: boolean): { placeM: number; lineM: number } {
+  const share = known ? 1 : Math.min(1, Math.max(0, (roamM - 1) / 0.5)), more = Math.max(0, roamM ** 2 - 1), left = leftM ** 2
+  return { placeM: share * Math.sqrt(0.4 * more + 1.4 * left), lineM: share * Math.sqrt(6 * more + 4 * left) }
+}
+/** What a part between two such places asks for, ms; `v`, `w`: how fast the slower of the two went at its ends, m/s. Twice sigma up to 0.2 s. By 0.4 s it is four times: drivers differ by some
+ *  0.15 s in a corner, so by such a receiver most of what is past two is the receiver, and what is told should be there. */
+export function apartMs(placeM: number, v: number, w: number): number {
+  const two = 2000 * placeM * Math.hypot(1 / Math.max(4, v), 1 / Math.max(4, w))
+  return Math.round(two * Math.min(2, Math.max(1, two / 200)))
+}
 /** And past the poorest clock there are figures for, how many times as much. */
 export const beyond = (l: Line): number => Math.max(1, (l.openMs ?? 0) / (1000 * LAP_LEVELS.at(-1)!))
 /** What is kept with a lap that is told of without its trace: nothing where it asks for no more than any lap does. */
@@ -55,10 +69,10 @@ const clock = (l: Some): number => l?.levelS ?? (l?.trace ? graded(l.trace) : 0)
 /** Under this many seconds the laps are level: the worst of them decides, so that both sides read the same. */
 export const lapLevel = (...laps: readonly Some[]): number => Math.max(LEVEL_S, ...laps.map(clock), ...laps.map(open))
 /** Where laps have places: a board, a record, a challenge, a duel, what Activity tells of them. What a lap's own page says of it (openMs) may take from its lead, never lift it
- *  to a quicker one: so of two only the quicker lap's counts, and to say it brings nobody anything. */
-export const placeLevel = (a: Some & { lapTimeS: number }, b: Some & { lapTimeS: number }): number => Math.max(LEVEL_S, clock(a), clock(b), open(b.lapTimeS < a.lapTimeS ? b : a))
+ *  to a quicker one: so of two only the quicker lap's counts, and to say it brings nobody anything. `linesS`: what their two lines show (apart.ts), which anybody can see, counts of both. */
+export const placeLevel = (a: Some & { lapTimeS: number }, b: Some & { lapTimeS: number }, linesS = 0): number => Math.max(LEVEL_S, linesS, clock(a), clock(b), open(b.lapTimeS < a.lapTimeS ? b : a))
 /** Of two gains, each a lap against the driver's own one before: four times are in it, two pairs of them. The first pair is that of the larger gain: as `placeLevel`, only it is held to what its page says. */
-export const gainLevel = (a: readonly [Some, Some], b: readonly [Some, Some]): number => Math.hypot(lapLevel(...a), Math.max(LEVEL_S, ...b.map(clock)))
+export const gainLevel = (a: readonly [Some, Some], b: readonly [Some, Some], linesA = 0, linesB = 0): number => Math.hypot(Math.max(linesA, lapLevel(...a)), Math.max(LEVEL_S, linesB, ...b.map(clock)))
 /** The same as a field, absent where it is LEVEL_S. */
 export const levelFor = (...laps: readonly Some[]): { levelS?: number } => over(lapLevel(...laps))
 /** Of two laps of one driver's one recording: the clock is the same for both and the times are read as they are, but where the line was crossed is as open as ever. */

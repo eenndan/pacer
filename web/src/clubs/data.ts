@@ -7,8 +7,8 @@ import { dice, HOUR } from '../community/scenes'
 import { collection } from '../community/store'
 import { CLUB_NOTE_MAX } from '../community/types'
 import { isFriend, letters, LETTERS } from '../friends/letters'
-import { api } from '../social/api'
-import { SocialError, type ClubPage, type LapPost, type Track, type User, type VehicleClass } from '../social/contracts'
+import { SocialError, type Club, type LapPost, type Track, type User, type VehicleClass } from '../social/contracts'
+import { clubIds } from '../social/lists'
 import { ranked } from '../social/maths'
 import { plainText } from '../social/outside'
 import * as kept from './records'
@@ -21,17 +21,17 @@ export const CLUBS = ['club-days', 'club-corners', 'club-notes', 'club-guests', 
 // ---- who, and which laps ---------------------------------------------------------------------------------
 
 export interface Lap extends DayLap { post: LapPost }
-export interface Here { r: Reader; club: ClubPage; /** Friends the reader added; they are in it in this browser alone. */ friends: User[]; people: User[]; laps: Lap[] }
+export interface Here { r: Reader; club: Club; /** Friends the reader added; they are in it in this browser alone. */ friends: User[]; laps: Lap[] }
 /** Online only: the tracks a day is planned at, which may be nobody's yet. */
 const plannedAt = async (club: string): Promise<string[]> => [...new Set((await kept.daysIn(club)).flatMap((d) => meetOf(d.day)?.track ?? []))].slice(0, 50)
 export async function hereOf(id: string, r?: Reader): Promise<Here> {
-  const from = import.meta.env.VITE_ONLINE ? await reader({ club: id, tracks: await plannedAt(id) }) : r ?? (await reader()), [club, asked, came] = await Promise.all([api.club(id), guests.list(), letters(from)])
+  const from = import.meta.env.VITE_ONLINE ? await reader({ club: id, tracks: await plannedAt(id) }) : r ?? (await reader()), [{ club, ids }, asked, came] = await Promise.all([clubIds(id), guests.list(), letters(from)])
   const friends = asked.filter((g) => g.club === id && g.by === from.id).flatMap((g) => { const u = from.person(g.user); return u && isFriend(from, u) && !from.blocked(u.id) ? [u] : [] })
-  const members = new Set(club.people.map((u) => u.id)), sent = new Set(friends.map((u) => u.id)), driven = new Map(came.map((l) => [l.post, l.drivenOn]))
+  const members = new Set(ids), sent = new Set(friends.map((u) => u.id)), driven = new Map(came.map((l) => [l.post, l.drivenOn]))
   // A lap out of a file ranks nowhere, and is a friend's all the same. It says itself when it was driven; of the others it is known when they were shared.
   const laps = from.posts.filter((p) => (p.source ? sent.has(p.author.id) : members.has(p.author.id) && ranked(p)))
     .map((post): Lap => ({ id: post.id, who: post.author.id, s: post.lapTimeS, on: driven.get(post.id) ?? isoOf(post.createdAt), track: post.track.id, vehicleClass: post.vehicleClass, conditions: post.conditions, post }))
-  return { r: from, club, friends, people: [...club.people, ...friends.filter((u) => !members.has(u.id))], laps }
+  return { r: from, club, friends, laps }
 }
 const mayWrite = (h: Here): User => {
   const me = signedIn(h.r)
@@ -70,10 +70,10 @@ export async function daysOf(h: Here): Promise<Day[]> {
   const had = new Set(planned.map((d) => d.key)), found = meetsOf(h.laps).filter((m) => !had.has(keyOf(m)) && h.r.track(m.track)).map((m) => dressed(h, m))
   return [...planned, ...found].sort((a, b) => (a.to < b.to ? 1 : a.to > b.to ? -1 : b.laps.length - a.laps.length))
 }
-export async function planDay(club: string, m: Meet, title: string): Promise<string> {
+export async function planDay(club: string, m: Meet, title: string, asked?: string): Promise<string> {
   const h = await hereOf(club), me = mayWrite(h), key = keyOf(m), t = plainText(title).trim().slice(0, 80)
   if (!meetOf(key)) throw new SocialError('invalid', 'The last day comes before the first.')
-  await kept.putDay({ by: me.id, club, day: key, ...(t ? { title: t } : {}) })
+  await kept.putDay({ by: me.id, club, day: key, ...(t ? { title: t } : {}) }, asked)
   return key
 }
 export const dropDay = (id: string): Promise<void> => kept.dropDay(id)
@@ -153,10 +153,10 @@ async function sampleNotes(h: Here, t: CornerTimes): Promise<Note[]> {
   if (!f) return []
   return f.lost.slice(0, 2).flatMap((r, i): Note[] => { const when = at + (3 + 5 * i) * HOUR; return when > Date.now() ? [] : [{ id: `cn~${h.club.id}~${quick.id}~${r.n}`, author: quick.author, at: when, corner: r.n, text: `${slow.author.name} loses ${cornerLine(r).replace(/^C\d+: /, '')}. ${d.pick(SAY)}`, mine: false, sample: true }] })
 }
-export async function pinNote(club: string, x: { track: string; vehicleClass: VehicleClass; corner: number; text: string }): Promise<void> {
+export async function pinNote(club: string, x: { track: string; vehicleClass: VehicleClass; corner: number; text: string }, asked?: string): Promise<void> {
   const h = await hereOf(club), me = mayWrite(h), text = plainText(x.text).trim()
   if (!text || text.length > CLUB_NOTE_MAX) throw new SocialError('invalid', `A note has up to ${CLUB_NOTE_MAX} letters.`)
-  await kept.putNote({ by: me.id, club, track: x.track, vehicleClass: x.vehicleClass, corner: x.corner, text })
+  await kept.putNote({ by: me.id, club, track: x.track, vehicleClass: x.vehicleClass, corner: x.corner, text }, asked)
 }
 export const dropNote = (id: string): Promise<void> => kept.dropNote(id)
 /** For who picks a corner of a track. */

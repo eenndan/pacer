@@ -37,9 +37,9 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
   }
   /** By GPS level with the first, or else with the place above: the order is of the times as they were measured. */
   const near = (e: Placed): string => {
-    if (isLevel(e.gapS, placeLevel(lead.post, e.post))) return ', level'
+    if (isLevel(e.gapS, placeLevel(lead.post, e.post, e.lined?.[0]))) return ', level'
     const above = rows[rows.indexOf(e) - 1]
-    return above && isLevel(e.post.lapTimeS - above.post.lapTimeS, placeLevel(above.post, e.post)) ? `, level with ${nth(above.rank)}` : ''
+    return above && isLevel(e.post.lapTimeS - above.post.lapTimeS, placeLevel(above.post, e.post, e.lined?.[1])) ? `, level with ${nth(above.rank)}` : ''
   }
   const name = (e: Placed) => (e === mine ? 'You' : e.post.author.name)
   const row = (e: Placed, i: number) => {

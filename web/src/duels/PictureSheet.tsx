@@ -8,6 +8,7 @@ import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
 import { Segmented } from '../kit/controls'
 import { toast } from '../kit/toast'
+import { requestKey } from '../social/kept'
 import { lineOf } from '../social/ui'
 import './duels.css'
 
@@ -16,7 +17,7 @@ type Shape = keyof typeof H
 export interface PictureOf { name: string; label: string; paint: (c: CanvasRenderingContext2D, h: number) => void; /** What a story of it shows. */ story?: Attach; words?: string }
 
 function Body(props: PictureOf & { close: () => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null), [shape, set] = useState<Shape>('9:16'), [busy, setBusy] = useState(false), h = H[shape], file = `pacer-${props.name}-${shape.replace(':', 'x')}.png`
+  const canvas = useRef<HTMLCanvasElement>(null), [shape, set] = useState<Shape>('9:16'), [busy, setBusy] = useState(false), key = useRef(requestKey()).current, h = H[shape], file = `pacer-${props.name}-${shape.replace(':', 'x')}.png`
   useEffect(() => props.paint(canvas.current!.getContext('2d')!, h), [h])
   const png = () => new Promise<Blob>((ok, no) => canvas.current!.toBlob((b) => (b ? ok(b) : no(new Error("The picture couldn't be made."))), PNG))
   const go = async (work: () => Promise<string | void>) => {
@@ -30,7 +31,8 @@ function Body(props: PictureOf & { close: () => void }) {
     return 'Picture saved'
   })
   const story = () => go(async () => {
-    try { await addStory({ attach: props.story!, ...(props.words ? { words: props.words } : {}) }) } catch (e) { return void toast(lineOf(e), { bad: true }) }
+    try { await addStory({ key: key.of([props.story, props.words]), attach: props.story!, ...(props.words ? { words: props.words } : {}) }) } catch (e) { return void toast(lineOf(e), { bad: true }) }
+    key.forget()
     props.close()
     return 'Added to your story'
   })

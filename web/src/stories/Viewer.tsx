@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { modal } from '../kit/modal'
 import { openSend } from '../community/send'
-import { reactToStory, removeStory, seenStory, vote } from '../community/api/stories'
+import { reactToStory, removeStory, seenStory, some, vote } from '../community/api/stories'
 import { hrefOf } from '../community/attach'
 import { REACTIONS, REACTION_WORD, type Attach, type Reaction, type Story, type StoryRing } from '../community/types'
 import { againstMine, compareHref } from '../compare/href'
@@ -15,14 +15,15 @@ import { ago, when } from '../kit/time'
 import { toast } from '../kit/toast'
 import { GLYPH } from '../place/words'
 import { signIn } from '../social/Card'
+import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
-import { failed, plural } from '../social/ui'
+import { Failed, failed, lineOf, plural } from '../social/ui'
 import type { Who } from '../social/who'
+import { filled, first, near } from './near'
 import { StoryScene, lapsIn, useStill } from './StoryScene'
 
 const LONG = 7000, ASK = 12000, HOLD = 220
 const said = (e: unknown) => toast(failed(e), { bad: true, ...signIn(e) })
-const first = (r: StoryRing) => Math.max(0, r.stories.findIndex((s) => !s.seen))
 /** Where the reader went from here to a lap: Back comes to the same story. */
 let left: { from: string; ring: string; story: string } | null = null
 
@@ -55,7 +56,8 @@ export function Viewer(props: { from: string; rings: StoryRing[]; at: number; wh
   const [at, set] = useState(() => ({ ...(here ?? { r: props.at, s: first(rings[props.at]!) }), way: 0 }))
   const ring = rings[at.r]!, s = ring.stories[at.s]!, still = reducedMotion()
   const [stopped, stop] = useState(false), [held, hold] = useState(false), [busy, setBusy] = useState(false), [open, setOpen] = useState(false), [away, setAway] = useState(document.hidden), [text, write] = useState('')
-  const paused = stopped || held || busy || open || away || !!text
+  const asked = useRef(new Set<string>()), [stuck, say] = useState<string | null>(null), [turn, again] = useState(0)
+  const paused = !!s.wait || stopped || held || busy || open || away || !!text
   const dlg = useRef<HTMLDialogElement>(null), bar = useRef<HTMLElement>(null), spent = useRef(0), stage = useRef<HTMLDivElement>(null)
   const poll = s.body.kind === 'poll', told = s.body.kind === 'poll' && !!s.body.votes
 
@@ -75,7 +77,14 @@ export function Viewer(props: { from: string; rings: StoryRing[]; at: number; wh
     return () => { document.removeEventListener('visibilitychange', seen); d.close() }
   }, [])
   useLayoutEffect(() => { spent.current = 0; if (bar.current) bar.current.style.transform = still ? '' : 'scaleX(0)' }, [s.id, told])
-  useEffect(() => { s.seen = true; if (!s.mine) void seenStory(s.id) }, [s.id])
+  // What is about to be seen is asked for while this one is on.
+  useEffect(() => {
+    const waits = new Set(rings.flatMap((r) => r.stories.flatMap((x) => (x.wait && !asked.current.has(x.id) ? x.id : [])))), ids = near(rings, at.r, at.s).filter((id) => waits.has(id))
+    if (!ids.length) return
+    for (const id of ids) asked.current.add(id)
+    some(ids).then((came) => { say(null); setRings((all) => filled(all, came, ids)) }, (e) => { for (const id of ids) asked.current.delete(id); say(lineOf(e)) })
+  }, [at.r, at.s, turn])
+  useEffect(() => { if (s.wait) return; s.seen = true; if (!s.mine) void seenStory(s.id) }, [s.id, s.wait])
   useEffect(() => {
     if (paused || still) return
     let raf = 0, was = 0
@@ -142,13 +151,15 @@ export function Viewer(props: { from: string; rings: StoryRing[]; at: number; wh
     const mine = s.reacted?.mine === what ? null : what
     reactToStory(s.id, mine).then((reacted) => { change({ ...s, reacted }); setOpen(false); if (mine) toast(`${GLYPH[mine]} sent to ${s.author.name}`) }, said)
   }
+  const replied = useRef(requestKey()).current
   const reply = async (e: Event) => {
     e.preventDefault()
     const words = text.trim()
     if (!words) return
     try {
       const m = await import('../community/api/messages'), t = await m.startThread([s.author.handle])
-      await m.send(t.id, { text: words, attach: { kind: 'story', id: s.id } })
+      await m.send(t.id, { key: replied.of([t.id, s.id, words]), text: words, attach: { kind: 'story', id: s.id } })
+      replied.forget()
       write('')
       ;(document.activeElement as HTMLElement | null)?.blur()
       toast(`Sent to ${s.author.name}`, { action: { label: 'Open', run: () => { leave(); location.hash = to.messages(t.id) } } })
@@ -186,7 +197,7 @@ export function Viewer(props: { from: string; rings: StoryRing[]; at: number; wh
         <div class={`st-page ${at.way ? (at.way > 0 ? 'from-right' : 'from-left') : ''}`} key={ring.author.id} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <button type="button" class="st-tap prev" aria-label="Previous" onClick={tap(back)} />
           <button type="button" class="st-tap next" aria-label="Next" onClick={tap(on)} />
-          <div class="st-scene" key={s.id}><StoryScene s={s} paused={paused} vote={choose} /></div>
+          <div class="st-scene" key={s.id} aria-busy={!!s.wait}>{!s.wait ? <StoryScene s={s} paused={paused} vote={choose} /> : stuck ? <div class="st-foot"><Failed line={stuck} retry={() => { say(null); again(turn + 1) }} /></div> : null}</div>
         </div>
         <header class="st-head">
           <div class="st-bars" role="img" aria-label={`${at.s + 1} of ${ring.stories.length}`}>{ring.stories.map((x, i) => <i key={x.id} class={i < at.s ? 'done' : ''}>{i === at.s ? <b ref={bar} /> : null}</i>)}</div>

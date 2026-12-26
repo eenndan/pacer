@@ -44,6 +44,9 @@ export async function stories(): Promise<StoryRing[]> {
 }
 /** The same without what is in them. */
 export const rings = async (): Promise<Ring[]> => (await stories()).map(ringOf)
+/** All of them, to be looked at from this driver's on. Online the server sends those about where the reader is, and the rest is asked for on the way. */
+export const row = async (_of: string): Promise<StoryRing[]> => stories()
+export const some = (ids: readonly string[]): Promise<Story[]> => Promise.all(ids.map((id) => story(id).catch(() => null))).then((all) => all.flatMap((s) => s ?? []))
 export async function story(id: string): Promise<Story> {
   const { rows, dress } = await all(await reader(), 'page', true), k = rows.find((x) => x.id === id), s = k && (await dress(k))
   if (!s) throw lost('That story')
@@ -85,8 +88,8 @@ export async function highlights(handle: string): Promise<Highlight[]> {
   const { rows, dress } = await all(r, 'page', true), by = new Map(rows.map((k) => [k.id, k]))
   return Promise.all((await shelves.list()).filter((h) => h.by === id).sort((a, b) => a.at - b.at).map(async (h) => ({ id: h.id, title: h.title, stories: (await Promise.all(h.stories.flatMap((s) => { const k = by.get(s); return k ? [dress(k)] : [] }))).flatMap((s) => s ?? []), ...(id === r.id ? { mine: true } : {}) })))
 }
-export async function putHighlight(d: { id?: string; title: string; storyIds: string[] }): Promise<Highlight> {
-  const r = await reader(), me = signedIn(r), id = d.id ?? newId('hl'), title = words(d.title, 30, 'Give it a name.')
+export async function putHighlight(d: { id?: string; key?: string; title: string; storyIds: string[] }): Promise<Highlight> {
+  const r = await reader(), me = signedIn(r), id = d.id ?? newId('hl', d.key), title = words(d.title, 30, 'Give it a name.')
   const mine = new Set((await kept.list()).filter((k) => k.by === r.id).map((k) => k.id))
   await shelves.change(id, (was) => { if (was && was.by !== r.id) throw new SocialError('forbidden', "That isn't yours to change."); return { id, by: r.id, title, stories: d.storyIds.filter((s) => mine.has(s)), at: was?.at ?? Date.now() } })
   return (await highlights(me.handle)).find((h) => h.id === id)!

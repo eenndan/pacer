@@ -2,6 +2,7 @@
 // their best laps, the gap, in how many corners each is quicker, and the way into the comparison. The corners are the compared page's own
 // (cornerWork.ts), so the two agree.
 
+import { people as everybody, versusPage } from '../boards/few'
 import { useEffect, useState } from 'preact/hooks'
 import { CompareButton } from '../compare/href'
 import { SPREAD } from '../compare/spread'
@@ -13,16 +14,13 @@ import { Sheet, SheetRow } from '../kit/Sheet'
 import { TrackArt } from '../kit/TrackArt'
 import { api } from './api'
 import { askCorners } from './askCorners'
-import type { SharedTrack, User, Versus as Both } from './contracts'
-import { lapLevel } from '../compare/level'
+import type { SharedTrack, User } from './contracts'
 import { ToPicture, mayShow } from './OwnPost'
+import { Rest, usePages } from './pages'
 import { to } from './routes'
+import { ahead, apart, levelMs } from './score'
 import { Failed, plural, useAsync } from './ui'
 import './versus.css'
-
-const apart = (t: SharedTrack) => Math.round((t.a.lapTimeS - t.b.lapTimeS) * 1000)
-const levelMs = (t: SharedTrack): number => 1000 * lapLevel(t.a, t.b)
-const ahead = (ms: number, level: number): -1 | 0 | 1 => (Math.abs(ms) < level ? 0 : ms < 0 ? -1 : 1)
 
 function Shared(props: { s: SharedTrack; a: User; b: User; me: string | null }) {
   const { track, vehicleClass, a, b } = props.s, d = apart(props.s), level = levelMs(props.s), won = ahead(d, level)
@@ -55,12 +53,11 @@ function Shared(props: { s: SharedTrack; a: User; b: User; me: string | null }) 
 }
 
 export default function Versus(props: { a: string; b: string }) {
-  const v = useAsync(() => Promise.all([api.versus(props.a, props.b), api.me()]), [props.a, props.b])
+  const v = usePages(`versus ${props.a} ${props.b}`, async (cursor) => { const [p, me] = await Promise.all([versusPage(props.a, props.b, cursor), cursor ? null : api.me()]); return { ...p, me: me?.id ?? null } }, (t: SharedTrack) => `${t.a.id} ${t.b.id}`)
   const [people, setPeople] = useState<User[]>([]), [picking, pick] = useState<'a' | 'b' | null>(null)
-  useEffect(() => { api.search('').then((r) => setPeople(r.drivers.map((d) => d.user)), () => {}) }, [])
-  const d: Both | undefined = v.data?.[0], me = v.data?.[1]?.id ?? null
+  useEffect(() => { everybody('').then(setPeople, () => {}) }, [])
+  const d = v.busy ? null : v.data, me = d?.me ?? null
   useEffect(() => { document.title = `${d ? `${d.a.user.name} and ${d.b.user.name}` : 'Head to head'} — Pacer` }, [d])
-  const won = (k: -1 | 1) => (d ? d.tracks.filter((t) => ahead(apart(t), levelMs(t)) === k).length : 0)
   const face = (k: 'a' | 'b') => {
     const u = d?.[k].user
     return <button type="button" class={`vs2-face ${k}`} aria-haspopup="dialog" aria-label={`${k === 'a' ? 'First' : 'Second'} driver: ${u?.name ?? props[k]}. Change`} onClick={() => pick(k)}>{u ? <Avatar user={u} size={88} /> : <Skeleton h={88} />}<b>{u?.name ?? `@${props[k]}`}<Icon name="caret-down" size={16} /></b></button>
@@ -70,11 +67,11 @@ export default function Versus(props: { a: string; b: string }) {
       <header>
         <h1 class="soc-sr" tabIndex={-1}>Head to head</h1>
         {face('a')}
-        <p class="vs2-score" role="status" aria-label={d ? `${d.a.user.name} is quicker at ${won(-1)}, ${d.b.user.name} at ${won(1)} of ${plural(d.tracks.length, 'track')}` : undefined}>{d?.tracks.length ? <><b>{won(-1)}<i>–</i>{won(1)}</b><span>of {plural(d.tracks.length, 'track')}</span></> : <b>vs</b>}</p>
+        <p class="vs2-score" role="status" aria-label={d ? `${d.a.user.name} is quicker at ${d.won[0]}, ${d.b.user.name} at ${d.won[1]} of ${plural(d.total, 'track')}` : undefined}>{d?.total ? <><b>{d.won[0]}<i>–</i>{d.won[1]}</b><span>of {plural(d.total, 'track')}</span></> : <b>vs</b>}</p>
         {face('b')}
       </header>
       {v.error ? <Failed line={v.error} retry={v.code === 'not-found' || v.code === 'invalid' ? undefined : v.retry} /> : null}
-      {d ? d.tracks.length ? <ul>{d.tracks.map((s) => <Shared key={`${s.a.id} ${s.b.id}`} s={s} a={d.a.user} b={d.b.user} me={me} />)}</ul>
+      {d ? d.items.length ? <><ul>{d.items.map((s) => <Shared key={`${s.a.id} ${s.b.id}`} s={s} a={d.a.user} b={d.b.user} me={me} />)}</ul><Rest of={v} /></>
         : <p class="k-body vs2-none">No track in common yet.</p>
         : v.error ? null : <Skeleton h={240} radius="var(--r-l)" />}
       <Sheet open={picking !== null} title="Choose a driver" tall={0.7} onClose={() => pick(null)}>

@@ -50,7 +50,7 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
   }, [ref])
   props.handle.current = {
     answer: (m) => { answer(m); field.current?.focus() },
-    back: (d, full) => { if (d.text && !text) write(d.text); if (d.attach) attach(d.attach); if (d.waits && sent.current?.id === d.waits) waits.set(sent.current); noRoom(full); const m = d.replyTo && props.said?.(d.replyTo); if (m) answer(m) },
+    back: (d, full) => { if (d.text) write((now) => (now.trim() && now !== d.text ? `${d.text}\n${now}` : d.text)) /* before what was begun meanwhile */; if (d.attach) attach(d.attach); if (d.waits && sent.current?.id === d.waits) waits.set(sent.current); noRoom(full); const m = d.replyTo && props.said?.(d.replyTo); if (m) answer(m) },
     put: (a, m) => { setSpots([]); change(a); if (m) answer(m); field.current?.focus() },
   }
   useLayoutEffect(() => {

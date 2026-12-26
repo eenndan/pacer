@@ -81,7 +81,7 @@ try {
   const open1 = sql('SELECT key, type FROM blobs WHERE used_by IS NULL')
   ok('struck down in the middle of an upload: its room is taken, and nothing names it', open1.some((b) => b.type === '') && open1.some((b) => b.key === whole.$blob))
   round('upload')
-  sql('UPDATE blobs SET at = at - 4000000 WHERE used_by IS NULL')   // an hour later
+  sql('UPDATE blobs SET at = at - 10000000 WHERE used_by IS NULL')   // nearly three hours later: one on its way has longer than one that came (src/cron.ts)
   await up(); await clean()
   const looked = (await health()).sweep
   ok('restored: the clean-up takes both, and no file is left without a row', !sql('SELECT key FROM blobs WHERE used_by IS NULL').length && bucket('SELECT COUNT(*) AS n FROM _mf_objects')[0].n === sql('SELECT COUNT(*) AS n FROM blobs')[0].n && looked.at && !looked.stray && !looked.young && !looked.lost)
@@ -138,7 +138,7 @@ try {
   rmSync(join(state, 'v3/r2'), { recursive: true }); sql("DELETE FROM upkeep WHERE k = 'sweep'")
   await up(); await clean()
   const wrong = await health()
-  ok('the wrong bucket: nothing is changed, and staff are told', wrong.sweep.held > 20 && wrong.sweep.lost === 0 && wrong.says[0].bad && wrong.says.some((s) => /right bucket/.test(s.line)) && !differs(before, rowsOf(state)).filter((t) => t !== 'sessions').length)
+  ok('the wrong bucket: nothing is changed, and staff are told', wrong.sweep.held > 20 && wrong.sweep.lost === 0 && wrong.says[0].bad && wrong.says.some((s) => /right bucket/.test(s.line)) && !differs(before, rowsOf(state)).filter((t) => !['sessions', 'lately_from'].includes(t)).length)
   await server.stop()
   lose(); cpSync(join(dir, 'aside'), state, { recursive: true })
 

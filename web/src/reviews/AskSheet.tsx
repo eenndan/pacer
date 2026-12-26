@@ -1,5 +1,5 @@
 // "Ask for a review" (WEB-220): one of my own laps, one question, up to three corners, and whom.
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { openSheet } from '../kit/Sheet'
 import { Chip, Empty, Segmented, Skeleton } from '../kit/controls'
 import { toast } from '../kit/toast'
@@ -14,6 +14,8 @@ import { People } from '../messages/People'
 import { spotsOf, type Spot } from '../messages/places'
 import { api } from '../social/api'
 import type { Club, Visibility } from '../social/contracts'
+import { requestKey } from '../social/kept'
+import { myClubs } from '../social/lists'
 import { shareALap } from '../social/shareALap'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
@@ -30,8 +32,8 @@ function Laps(props: { onPick: (p: LapPost) => void; close: () => void }) {
 
 function Ask(props: { lap?: string; vs?: string; done: (id: string) => void; file: (f: { lap: string; vs: string | null; to: string[]; note: string }) => void; close: () => void }) {
   const [lap, setLap] = useState<LapPost | null>(null), [vs, setVs] = useState<string | null>(props.vs ?? null), [card, setCard] = useState<Attached | null>(null), [spots, setSpots] = useState<Spot[]>([])
-  const [ask, write] = useState(''), [corners, setCorners] = useState<number[]>([]), [whom, setWhom] = useState<Whom>('anyone'), [people, pick] = useState<string[]>([]), [clubs, setClubs] = useState<Club[]>([]), [club, setClub] = useState<string | null>(null), [busy, hold] = useState(false), [seen, setSeen] = useState<Visibility | null>(null)
-  useEffect(() => { if (props.lap) void api.post(props.lap).then(setLap, () => {}); void api.clubs().then((all) => { const mine = all.filter((c) => c.member); setClubs(mine); setClub(mine[0]?.id ?? null) }, () => {}) }, [])
+  const [ask, write] = useState(''), [corners, setCorners] = useState<number[]>([]), [whom, setWhom] = useState<Whom>('anyone'), [people, pick] = useState<string[]>([]), [clubs, setClubs] = useState<Club[]>([]), [club, setClub] = useState<string | null>(null), [busy, hold] = useState(false), [seen, setSeen] = useState<Visibility | null>(null), key = useRef(requestKey()).current
+  useEffect(() => { if (props.lap) void api.post(props.lap).then(setLap, () => {}); void myClubs().then((mine) => { setClubs(mine); setClub(mine[0]?.id ?? null) }, () => {}) }, [])
   // A friend out of a file is asked by one (WEB-287).
   const [friends, know] = useState<ReadonlyMap<string, string>>(new Map())
   useEffect(() => { void reader().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name])))) }, [])
@@ -54,7 +56,8 @@ function Ask(props: { lap?: string; vs?: string; done: (id: string) => void; fil
   const go = async () => {
     hold(true)
     try {
-      const q = alone ? null : await askReview({ postId: lap.id, ...(vs ? { vs } : {}), ask, corners, to: whom === 'anyone' ? { anyone: true } : whom === 'club' ? { clubId: club! } : { handles: here } })
+      const d = { postId: lap.id, ...(vs ? { vs } : {}), ask, corners, to: whom === 'anyone' ? { anyone: true as const } : whom === 'club' ? { clubId: club! } : { handles: here } }, q = alone ? null : await askReview({ ...d, key: key.of(d) })
+      key.forget()
       if (files.length) props.file({ lap: lap.id, vs, to: files.map((h) => friends.get(h)!), note: ask.trim() })
       props.done(q?.id ?? '')
     } catch (e) { hold(false); toast(lineOf(e), { bad: true }) }

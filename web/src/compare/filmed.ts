@@ -7,7 +7,7 @@ import type { KeptPlace } from './ask'
 import { askCompare, forget, placeId, plainAnswer, wandered } from './ask'
 import { filmOf, isOf, toKeep } from './filmPlace'
 import type { Slot } from './store'
-import { fileAt } from './storeLaps'
+import { fileAt, ofOne } from './storeLaps'
 import type { CompareAsk } from './types'
 
 const MOST = 200       // pairs kept, some 6 KB each
@@ -55,7 +55,7 @@ export async function filmed(slots: readonly Slot[], q: CompareAsk, focus: numbe
         worker.onmessage = ({ data }: MessageEvent<PlaceSaid>) => ok(data)
         worker.onerror = (e) => ok({ error: e.message })
         off.addEventListener('abort', () => ok(null), { once: true })
-        tell({ one, two, guess: { a: ref.t, b: lap.t, v: lap.speed } })
+        tell({ one, two, guess: { a: ref.t, b: lap.t, v: lap.speed }, apart: !ofOne([slots[q.ref]!, slots[i]!]) })
       })
       if (!said) break
       if ('error' in said) { console.warn('[films]', said.error); continue }

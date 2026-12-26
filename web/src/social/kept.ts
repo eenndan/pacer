@@ -114,12 +114,33 @@ export function shouldPlay(id: string): boolean {
 }
 
 /** The key of a request that may have to be made again (contracts.ts ShareDraft.key): the same for as long as it says the
- *  same thing, a new one for anything else, or once `forget` says that it was answered. */
-export function requestKey(): { of: (what: unknown) => string; forget: () => void } {
-  let said = '', key = ''
-  return { forget: () => (said = ''), of(what) {
-    const now = JSON.stringify(what)
-    if (now !== said) { said = now; key = crypto.randomUUID() }
-    return key
-  } }
+ *  same thing, a new one for anything else, or once `forget` says that it was answered. `draft`: the name of a draft that
+ *  outlives the page; its key does too, as a short sum of what it says (SRV-87). */
+export function requestKey(draft = ''): { of: (what: unknown) => string; forget: () => void } {
+  let [said = '', key = ''] = (draft ? askedAs()[draft] : null) ?? []
+  const keep = (is?: [string, string]) => { if (draft) { const { [draft]: _, ...rest } = askedAs(); try { localStorage.setItem(ASKED, JSON.stringify(is ? { ...Object.fromEntries(Object.entries(rest).slice(-19)), [draft]: is } : rest)) } catch { /* no storage: for as long as the page is open */ } } }
+  return {
+    forget() { said = ''; keep() },
+    of(what) {
+      const now = draft ? sum(JSON.stringify(what)) : JSON.stringify(what)
+      if (now !== said) { said = now; key = crypto.randomUUID(); keep([said, key]) }
+      return key
+    },
+  }
+}
+const ASKED = 'pacer.asked'
+const askedAs = (): Record<string, [string, string]> => { try { return JSON.parse(localStorage.getItem(ASKED) ?? '{}') as Record<string, [string, string]> } catch { return {} } }
+/** What a draft says, in few letters. */
+function sum(s: string): string {
+  let h = 7, g = 11
+  for (let i = 0; i < s.length; i++) { h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); g = (Math.imul(g ^ s.charCodeAt(i), 0x5bd1e995) + i) | 0 }
+  return `${s.length}.${h >>> 0}.${g >>> 0}`
+}
+/** The same where several are on their way at once, and two may say the same: `take` gives one that could not be sent the key it had, and `back` puts that by. */
+export function sentKeys(): { take: (what: unknown) => string; back: (what: unknown, key: string) => void } {
+  const all: [string, string][] = []
+  return {
+    take(what) { const now = JSON.stringify(what), i = all.findIndex(([said]) => said === now); return i < 0 ? crypto.randomUUID() : all.splice(i, 1)[0]![1] },
+    back: (what, key) => void all.push([JSON.stringify(what), key]),
+  }
 }

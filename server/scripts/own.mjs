@@ -13,12 +13,12 @@ import { experimental_readRawConfig } from 'wrangler'
 const under = (pid) => spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).map(Number).flatMap((p) => [p, ...under(p)])
 /** All that a release needs (src/ready.ts), made up; the secret anew for each run. */
 export const RELEASE = { MAIL_FROM: 'pacer@example.test', CODE_KEY: randomBytes(32).toString('hex'), TERMS_URL: 'https://example.test/terms', PRIVACY_URL: 'https://example.test/privacy', TEXTS_VERSION: 'v1', LEAST_AGE: '16' }
-/** `on`: a state that is there already, instead of an empty one; it is not taken away. */
-export async function own(on) {
+/** `on`: a state that is there already, instead of an empty one; it is not taken away. `main`: another beginning than the server's own (cuts.ts). `PACER_OWN_PORT`: where it is to be. */
+export async function own(on, main = 'src/index.ts') {
   const here = new URL('..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-own-')), state = on ?? join(dir, 'state'), config = join(dir, 'wrangler.json'), wrangler = join(here, 'node_modules/.bin/wrangler')
-  const port = await new Promise((yes) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => yes(p)) }) }), env = { ...process.env, WRANGLER_SEND_METRICS: 'false', DO_NOT_TRACK: '1', CI: '1' }
+  const port = +(process.env.PACER_OWN_PORT ?? 0) || await new Promise((yes) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => yes(p)) }) }), env = { ...process.env, WRANGLER_SEND_METRICS: 'false', DO_NOT_TRACK: '1', CI: '1' }
   const { rawConfig: { $schema: _, ...base } } = experimental_readRawConfig({ config: join(here, 'wrangler.jsonc') })
-  const write = ({ mail = true, ...vars }) => writeFileSync(config, JSON.stringify({ ...base, main: join(here, 'src/index.ts'), assets: { ...base.assets, directory: join(here, '../web/dist-online') }, d1_databases: base.d1_databases.map((d) => ({ ...d, migrations_dir: join(here, 'migrations') })),
+  const write = ({ mail = true, ...vars }) => writeFileSync(config, JSON.stringify({ ...base, main: join(here, main), assets: { ...base.assets, directory: join(here, '../web/dist-online') }, d1_databases: base.d1_databases.map((d) => ({ ...d, migrations_dir: join(here, 'migrations') })),
     vars: { ...base.vars, ...Object.fromEntries(Object.entries(vars).filter(([, v]) => v !== undefined)) }, ...(mail ? { send_email: [{ name: 'EMAIL' }] } : {}) }))
   const ask = (path, { method = 'GET', body = '', ...headers } = {}) => new Promise((yes) => { const r = request({ host: '127.0.0.1', port, path, method, headers: { Origin: `http://127.0.0.1:${port}`, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers } }, (x) => { let s = ''; x.on('data', (b) => (s += b)); x.on('end', () => yes({ status: x.statusCode, text: s })) }); r.on('error', () => yes({ status: 0, text: '' })); r.end(body) })
   let log = '', server = null
