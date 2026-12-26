@@ -17,12 +17,16 @@ export function offBy({ roamM, leftM }: { roamM: number; leftM: number }, known:
   return { placeM: share * Math.sqrt(0.4 * more + 1.4 * left), lineM: share * Math.sqrt(6 * more + 4 * left) }
 }
 
+/** s: no two lines leave more open than this, and laps further apart are not asked. Of 316 made-up pairs with both receivers under a poor sky (4 and 8 m of wander) one was truly off by more, 2.05; a
+ *  line that somebody made to wander by 15 m, which passes for the track, would leave 3 s and more open (SRV-97.3). */
+export const FAR_S = 2
+
 type Lap = LapTrace
 const posted = (l: Lap): Lap => ({ ...l, t: few(l.t), speed: few(l.speed), x: few(l.x), y: few(l.y) })
 export interface Apart { walked: Walked; /** Between two places on the lap; and a whole lap later, at the line: m, 1 sigma. */ placeM: number; lineM: number; /** s: under it the two lap times are level by their lines. */ lapS: number }
 export function apartBy(one: Lap, two: Lap): Apart {
   const [a, b] = [posted(one), posted(two)], walked = walk(shapeOf(a), shapeOf(b)), off = offBy(walked, !!(a.drift ?? b.drift)), v = speedInPlace(a).speed[0]! + speedInPlace(b).speed[0]!
-  return { walked, ...off, lapS: Math.round((4000 * off.lineM) / Math.max(8, v)) / 1000 }
+  return { walked, ...off, lapS: Math.min(FAR_S, Math.round((4000 * off.lineM) / Math.max(8, v)) / 1000) }
 }
 /** s, of two laps that were posted; 0: their lines say nothing, or are of two roads. */
 export const linesS = (one: Lap, two: Lap): number => { const { walked, lapS } = apartBy(one, two); return parts(walked, 'one') ? 0 : lapS }
@@ -30,8 +34,6 @@ export const linesS = (one: Lap, two: Lap): number => { const { walked, lapS } =
 /** What a lap is told with of others beside it, by their ids, s: where one or both come without their line (server/src/between.ts). */
 export interface Besides { beside?: Record<string, number> }
 type One = Besides & { id?: string; lapTimeS?: number; trace?: object }
-/** s: two laps further apart than this are not asked: no receiver that is one leaves so much open. */
-export const FAR_S = 3
 const MOST = 2000, byIds = new Map<string, number>(), byLines = new WeakMap<object, WeakMap<object, number>>()
 export const twoOf = (a: string, b: string): string => (a < b ? `${a} ${b}` : `${b} ${a}`)
 /** A lap's line never changes, so what was found of two holds while the page is open. */

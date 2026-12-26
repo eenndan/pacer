@@ -75,6 +75,8 @@ for (const [name, sky, corner, lap, half] of SKIES) {
   const [one, two, , near] = [...all, post('p4', 50.52)]
   holds(levelIn('best', [one, two], [null, null]) === 0.07 && levelIn('best', [one, two], [null, null], lines) === 0.4, 'a duel on best laps is level by the lines')
   holds(levelIn('improved', [two, near], [one, all[2]!], lines) >= 0.4, 'and one on what was gained, by those of a driver’s two laps')
+  const wild = (m: number) => { const n = 200, x = Array.from({ length: n + 1 }, (_, i) => 150 * Math.cos((2 * Math.PI * i) / n)), y = x.map((_, i) => 90 * Math.sin((2 * Math.PI * i) / n)), w = (f: number) => x.map((_, i) => m * Math.sin((2 * Math.PI * f * i) / n)); return { t: x.map((_, i) => i / 4), speed: x.map(() => 15), minSpeed: 15, maxSpeed: 15, lengthM: 750, x: x.map((v, i) => v + w(1)[i]!), y: y.map((v, i) => v + w(2)[i]!) } }
+  holds(linesS(wild(0), wild(15)) === 2 && linesS(wild(0), wild(4)) > 0.3 && linesS(wild(0), wild(4)) < 2, `a line made to wander by 15 m leaves ${linesS(wild(0), wild(15))} s open, by 4 m ${linesS(wild(0), wild(4))}`)
   const none: string[] = []; await lined((by) => rowsBy(rankLaps([one!, near!]), by), async (l) => { none.push(...l.map(() => '')); return () => 0 }); holds(!none.length, 'two that are level by the table are asked about')
 }
 console.log(failed ? `two: ${failed} of ${held} failed` : `two: ${held} hold`)
