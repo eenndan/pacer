@@ -15,7 +15,7 @@
 .cs-none { margin: var(--s2) 0; } .cs-rest { margin: var(--s2) 0 0; } .cs-rest b { color: var(--fg); } .cs-foot { margin: var(--s2) 0 0; color: var(--fg-3); font-size: 12px; }
 .cs-others { display: flex; gap: 10px; margin-top: 3px; font-size: 12px; line-height: 16px; font-weight: 650; } .cs-others > span { display: inline-flex; align-items: center; gap: 4px; } .cs-others .cs-dot { width: 14px; height: 14px; font-size: 9px; } .cs-others [data-is=level] { color: var(--fg-2); } .cs-others [data-is=gain] { color: var(--gain); } .cs-others [data-is=loss] { color: var(--loss); }
 .cs-whose .k-chip { gap: 6px; } .cs-turn { display: none; margin-left: auto; } @media (max-width: 767px) { .cs-turn { display: inline-grid; flex: none; } }
-.cs-row .what .cs-odd, .cs-odd { color: var(--fg); font-weight: 600; } .us { display: grid; justify-items: start; gap: var(--s2); } .us:empty { display: none; } .us p { margin: 0; color: var(--fg); font-size: 15px; line-height: 21px; }
+.cs-row .what .cs-odd, .cs-odd { color: var(--fg); font-weight: 600; } .us { display: grid; justify-items: start; gap: var(--s2); } .us:empty { display: none; } .cs:has(.cs-panel) .us-all { display: none; } .us p { margin: 0; color: var(--fg); font-size: 15px; line-height: 21px; }
 .cs-loss .k-seg { margin: 0 0 var(--s2); } .cs-spark circle { fill: var(--fg-2); opacity: .55; } .cs-spark line { stroke: var(--hair); stroke-width: 1.5; }
 .cs-loss li > ol { margin: 0; } .cs-in > .cs-row { min-height: 48px; } .cs-in > .cs-row b { font-size: 14px; font-weight: 600; } .cs-in > .cs-row .k-delta { font-size: 14px; }
 /* As tall as what is said mostly is: two lines, three on a phone. */
