@@ -73,7 +73,7 @@ function PairMap(props: { small: boolean; f: Facts | null; a: LapPost; playing: 
 }
 
 export function CompareCard(props: CompareCardProps) {
-  const { of, look = 'tile' } = props, [a, b] = of.gone ? [] : of.laps, post = of.ref.kind === 'compare' ? props.from : of.ref.kind === 'analysis' || of.ref.kind === 'duel' ? of.ref.id : undefined
+  const { of, look = 'tile' } = props, [a, b] = of.gone ? [] : of.ref.kind === 'collection' ? [of.laps[0]] : of.laps, post = of.ref.kind === 'compare' ? props.from : of.ref.kind === 'analysis' || of.ref.kind === 'duel' ? of.ref.id : undefined
   const href = hrefOf(of.ref) + (post && of.ref.kind === 'compare' ? `${of.ref.at ? '&' : '?'}of=${post}` : '')
   const [f, set] = useState<Facts | null>(null), [failed, fail] = useState(false), [playing, play] = useState(false), box = useRef<HTMLDivElement>(null)
   // Worked out once it is nearly in view: a long feed asks for no more than what is looked at.
@@ -94,6 +94,8 @@ export function CompareCard(props: CompareCardProps) {
   if (of.gone) return <div class={`cc ${look} gone ${props.class ?? ''}`}><Icon name="link-simple" size={20} /><span class="k-meta">No longer available</span></div>
   const open = (e: MouseEvent) => { if (props.onOpen) { e.preventDefault(); props.onOpen() } }
   if (!a) return <div class={`cc ${look} bare ${props.class ?? ''}`}><a class="cc-open" href={href} onClick={open}><b>{of.title}</b><Icon name="caret-right" size={18} /></a></div>
+  // A collection is not its first two laps (SRV-101): those stood there, compared, and its name nowhere.
+  if (of.ref.kind === 'collection') return <div class={`cc ${look} set ${props.class ?? ''}`}><div class="cc-media"><Shot post={a} ratio="16:9" /></div><a class="cc-open" href={href} onClick={open}><b>{of.title}</b><span class="k-meta">Collection · {of.laps.length} {of.laps.length === 1 ? 'lap' : 'laps'}</span></a></div>
   const delta = b ? <DeltaPill s={a.lapTimeS - b.lapTimeS} size={look === 'row' ? 's' : 'm'} bare={look === 'row'} level={a.author.id === b.author.id ? ownLevel(a, b) || undefined : lapLevel(a, b)} title={`${a.author.name} to ${b.author.name}`} /> : null
   const key = f && !f.level ? keyCorner(f) : null
   return (
