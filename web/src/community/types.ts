@@ -1,6 +1,6 @@
 // The community's shapes (WEB-204; docs/next/community.md §3-§4), frozen before the features are built so that they can be built at once.
 // Plain JSON, as everything in social/contracts.ts; additive changes only. Times are epoch ms unless the name says seconds.
-import type { Club, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, Teacher, Track, User, VehicleClass, Visibility } from '../social/contracts'
+import type { Club, Comment, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, Teacher, Track, User, VehicleClass, Visibility } from '../social/contracts'
 import type { Drawing } from '../compare/drawing'
 import type { Talk } from '../talk/clock'
 
@@ -194,3 +194,13 @@ export interface DayWord { id: string; author: User; text: string; at: number; m
 
 /** Who may publish comparisons with my laps, and who may write to me (contracts.ts Privacy.compare, .messages). */
 export type Compares = Commenters
+
+/** Who has stories, and how they are shown before they are opened. `record`: one of them, not seen yet, is of their record. */
+export interface Ring { author: User; count: number; unseen: number; mine?: true; record?: true }
+export const ringOf = (r: StoryRing): Ring => ({ author: r.author, count: r.stories.length, unseen: r.unseen, ...(r.stories[0]?.mine ? { mine: true } : {}),
+  ...(r.stories.some((s) => !s.seen && s.body.kind === 'attach' && !s.body.attach.gone && s.body.attach.laps.some((p) => p.author.id === r.author.id && (p.toRecordS === 0 || (p.honour?.kind === 'record' && p.honour.stands)))) ? { record: true } : {}) })
+
+/** A lap's comments in an order (SRV-75). */
+export type Order = 'top' | 'new' | 'lap'
+/** `total`: how many there are, of which these are some where `next` says so. */
+export interface CommentPage { items: Comment[]; total: number; next: string | null }

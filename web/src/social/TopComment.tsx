@@ -1,5 +1,6 @@
 // The one comment of a post that says most, on Home's card (WEB-330): one that names a corner before one that names none, then the better liked,
-// then the newer. Of nobody blocked (api.comments leaves them out) or muted. Its line's room is the card's (.fd-said).
+// then the newer. Of nobody blocked (gistAt leaves them out) or muted. Its line's room is the card's (.fd-said).
+import { gistAt } from '../community/api/places'
 import { reader, visible } from '../community/reader'
 import { useLive } from '../community/use'
 import { Avatar } from '../kit/Avatar'
@@ -22,7 +23,7 @@ async function cornerOf(post: LapPost, c: Comment): Promise<number | null> {
   return cornerAt(corners, c.atM / post.trace.lengthM, post.trace.lengthM)?.n ?? null
 }
 async function load(post: LapPost): Promise<{ c: Comment; n: number | null } | 'none'> {
-  const [all, r] = await Promise.all([api.comments(post.id), reader()]), c = telling(all.filter((x) => visible(r, { by: x.author.id })))
+  const [all, r] = await Promise.all([gistAt(post.id), reader()]), c = telling(all.items.filter((x) => visible(r, { by: x.author.id })))
   return c ? { c, n: await cornerOf(post, c).catch(() => null) } : 'none'
 }
 

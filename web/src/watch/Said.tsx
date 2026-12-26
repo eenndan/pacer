@@ -1,13 +1,12 @@
 // What people left along the lap (WEB-214): a reaction rises from its place as the kart passes it, a comment slides in for three
 // seconds, one at a time. With reduced motion a reaction only shows and goes.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { placeReactions, reactAt } from '../community/api/places'
+import { gistAt, placeReactions, reactAt } from '../community/api/places'
 import { REACTIONS, REACTION_WORD, type PlaceReaction, type Reaction } from '../community/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
 import { GLYPH } from '../place/words'
-import { api } from '../social/api'
 import type { Comment, LapPost } from '../social/contracts'
 import { failed } from '../social/ui'
 import type { Ticker } from '../social/watchHud'
@@ -22,8 +21,8 @@ export function useAlong(post: LapPost, on: boolean): Along {
   useEffect(() => {
     if (!on) return
     let live = true
-    void Promise.allSettled([api.comments(post.id), placeReactions(post.id)]).then(([c, r]) => {
-      if (live) set({ comments: c.status === 'fulfilled' ? c.value.filter((x) => x.atM !== undefined && !x.replyTo) : [], reactions: r.status === 'fulfilled' ? r.value : [] })
+    void Promise.allSettled([gistAt(post.id), placeReactions(post.id)]).then(([c, r]) => {
+      if (live) set({ comments: c.status === 'fulfilled' ? c.value.items.filter((x) => x.atM !== undefined && !x.replyTo) : [], reactions: r.status === 'fulfilled' ? r.value : [] })
     })
     return () => void (live = false)
   }, [post.id, on, n])

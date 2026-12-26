@@ -4,14 +4,14 @@ import type { PlayerSide } from '../compare/ComparePlayer'
 import type { CompareAnswer, CompareClip } from '../compare/types'
 import { api } from '../social/api'
 import { FPS } from '../social/clipSync'
-import type { LapPost, Track } from '../social/contracts'
+import type { LapPost } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { useAsync, useMedia } from '../social/ui'
 import { nameOf } from '../compare/names'
 import { compared } from './compared'
 
 /** a: the learner's lap; b: the lap it is held against, whose places are everybody's. */
-export interface Pair { a: LapPost; b: LapPost; track: Track | undefined; cmp: CompareAnswer; /** b, then a: the player's order. */ sides: readonly [PlayerSide, PlayerSide] }
+export interface Pair { a: LapPost; b: LapPost; cmp: CompareAnswer; /** b, then a: the player's order. */ sides: readonly [PlayerSide, PlayerSide] }
 
 const NOBODY = { id: '' } as LapPost
 

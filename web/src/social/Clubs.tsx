@@ -2,11 +2,12 @@
 // its challenges; the list, and the form that makes one, or changes it: who made a club may change what it says and close it (WEB-173), and
 // that is all. Who may let people in or put them out is not decided (BACKEND.md), so whoever wants to is in.
 
+import { type Named, trackNames } from '../boards/names'
 import { useRef, useState } from 'preact/hooks'
 import './groups.css'
 import { api } from './api'
 import { ChallengeList, ClubList, Faces, GroupMore, stateAt } from './ChallengeList'
-import { Board as Rows } from '../boards/Board'
+import { PagedBoard, useBoard } from '../boards/Board'
 import { useArt } from '../boards/lines'
 import { CLUBS, coverOf, dropClub, hereOf } from '../clubs/data'
 import { openCover, openFriends } from '../clubs/Forms'
@@ -17,26 +18,29 @@ import { Icon } from '../kit/Icon'
 import { Chip, Empty, Skeleton } from '../kit/controls'
 import { TrackPic } from '../boards/TrackPic'
 import { Pick } from '../boards/Pick'
-import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, type ClubDraft, type ClubPage, type Track, type User } from './contracts'
+import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, type ClubDraft, type ClubPage, type User, type VehicleClass } from './contracts'
 import { standing } from './gone'
 import { requestKey } from './kept'
 import { to } from './routes'
 import { shareALap } from './shareALap'
 import { Failed, Heading, LapList, failed, useAsync } from './ui'
 
+function Places({ club, me, track, cls }: { club: ClubPage; me: User | null; track: { id: string; name: string }; cls?: VehicleClass }) {
+  const rows = useBoard([club.id, club.member, track.id, cls].join(' '), track.id, { vehicleClass: cls, clubId: club.id })
+  return rows.error ? <Failed line={rows.error} retry={rows.retry} /> : <div class="soc-club-board" aria-busy={!rows.data}>{rows.data?.items.length ? <PagedBoard of={rows} me={me} label={`${club.name}: ${track.name}, ${cls}`} /> : null}</div>
+}
 /** Per track and class; which, is the address (`?track=…&class=…`). */
 function Board(props: { club: ClubPage; me: User | null; q?: string }) {
   const { club, me } = props, asked = new URLSearchParams(props.q)
   const at = club.boards.find((b) => b.track.id === asked.get('track')) ?? club.boards.find((b) => b.track.id === club.homeTrack?.id) ?? club.boards[0]
   const cls = at?.classes.find((c) => c === asked.get('class')) ?? at?.classes.find((c) => c === me?.vehicleClass) ?? at?.classes[0]
-  const rows = useAsync(async () => (at ? api.leaderboard(at.track.id, { vehicleClass: cls, clubId: club.id }) : []), [club.id, club.member, at?.track.id, cls])
   const go = (track: string, c?: string) => location.replace(to.club(club.id, new URLSearchParams({ track, ...(c ? { class: c } : {}) }).toString()))
   if (!at) return <Empty icon="trophy" title="No public lap of a member yet" />
   return (
     <>
       <div class="k-chips" role="group" aria-label="Track">{club.boards.map(({ track }) => <Chip key={track.id} on={track.id === at.track.id} onClick={() => go(track.id)}>{track.name}</Chip>)}</div>
       {at.classes.length > 1 ? <div class="k-chips" role="group" aria-label="Class">{VEHICLE_CLASSES.filter((c) => at.classes.includes(c)).map((c) => <Chip key={c} on={c === cls} onClick={() => go(at.track.id, c)}>{c}</Chip>)}</div> : null}
-      {rows.error ? <Failed line={rows.error} retry={rows.retry} /> : <div class="soc-club-board" aria-busy={!rows.data}>{rows.data?.length ? <Rows rows={rows.data} me={me} label={`${club.name}: ${at.track.name}, ${cls}`} /> : null}</div>}
+      <Places key={`${at.track.id} ${cls} ${club.member}`} club={club} me={me} track={at.track} cls={cls} />
     </>
   )
 }
@@ -123,7 +127,7 @@ function OneClub(props: { id: string; q?: string }) {
 }
 
 function NewClub() {
-  const d = useAsync(() => api.tracks(), [])
+  const d = useAsync(() => trackNames(), [])
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   return (
     <div class="bd soc-group">
@@ -133,14 +137,14 @@ function NewClub() {
   )
 }
 function Editing(props: { club: Club; onDone: (saved: boolean) => void }) {
-  const d = useAsync(() => api.tracks(), [])
+  const d = useAsync(() => trackNames(), [])
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   return d.data ? <Form tracks={d.data} club={props.club} onDone={props.onDone} /> : <div class="soc-skel card" aria-busy="true" aria-label="Loading" />
 }
 /** What the form said when it was sent, until it is made: signed out, the way leads by one's own page and back (WEB-137). */
 let unmade: ClubDraft | null = null
 /** `club`: the one to change. */
-function Form(props: { tracks: Track[]; club?: Club; onDone?: (saved: boolean) => void }) {
+function Form(props: { tracks: Named[]; club?: Club; onDone?: (saved: boolean) => void }) {
   const { club, onDone } = props, was: ClubDraft | null = club ? { name: club.name, about: club.about, homeTrackId: club.homeTrack?.id } : unmade
   const key = useRef(requestKey()).current, [error, say] = useState<string | null>(null), [busy, wait] = useState(false)
   const save = async (e: SubmitEvent) => {

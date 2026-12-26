@@ -32,6 +32,8 @@ export const bestAt = gather<LapPost[]>(1000, (id) => ask('social/myLaps', [id, 
 export const facesOf = gather<User[]>(300, async (id) => (await ask<Record<string, User[]>>('more/clubs/faces', [[id]]))[id] ?? [], async (ids) => { const got = await ask<Record<string, User[]>>('more/clubs/faces', [ids]); return Object.fromEntries(ids.map((id) => [id, got[id] ?? []])) })
 /** A few out of what is long where many drive (server/src/domains/tracks.ts `more`): Home's records and rivals, the closest records, where the reader has been. */
 export const front = (): Promise<LapPost[]> => ask('more/boards/front')
+/** `api.rivals()` without the lines of the laps. */
+export const rivalsBare = (): Promise<Versus[]> => ask('more/boards/rivals')
 export const pinned = (): Promise<Versus[]> => ask('more/boards/pinned')
 export const closest = (): Promise<{ track: string; vehicleClass: VehicleClass; marginS: number }[]> => ask('more/boards/close')
 export const topTwo = (track: string, of: LeaderboardFilters): Promise<LeaderboardEntry[]> => ask('more/boards/top', [track, of])

@@ -1,6 +1,6 @@
 // The long lists a page at a time (SRV-75, `more/boards/{records,tracks,where,art}`) against the whole answers they stand in for: walked to the end they say the same, for
 // somebody signed out, with laps of their own, and for one who does not see a record holder.
-import { as, done, ok } from '../client.mjs'
+import { as, done, ok, sampleLap } from '../client.mjs'
 const run = Date.now().toString(36).slice(-6), [a, b] = await Promise.all(['a', 'b'].map((x) => as(`pages_${x}${run}`))), nobody = await as()
 const flat = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1))) : x))
 /** `two`: the pages and the whole, asked together. Other parts write meanwhile: what is really another stays so, however often it is asked for. */
@@ -14,7 +14,7 @@ const walk = async (p, path, ...args) => { const out = []; let at = null, one, n
 const byNew = (l) => [...l].sort((x, y) => y.r.lap.createdAt - x.r.lap.createdAt || (x.r.lap.id < y.r.lap.id ? 1 : -1)), CLASSES = ['Rental', 'Junior', 'Senior', 'Shifter', 'Car', 'Other']
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 
-const book0 = await nobody.ask('social/recordBook'), driver = book0[0].classes[0].lap.author.handle, given = (await a.ask('social/feed')).items.find((p) => !p.trace.logger)
+const book0 = await nobody.ask('social/recordBook'), driver = book0[0].classes[0].lap.author.handle, given = await sampleLap(1)
 const share = (p, key, more) => p.ask('social/share', { key: `pages-${key}-${run}`, track: { id: given.track.id }, lapTimeS: Math.round(given.trace.t.at(-1) * 1000) / 1000, trace: given.trace, vehicleClass: given.vehicleClass, conditions: 'Dry', caption: '', visibility: 'public', ...more })
 
 async function check(who, p) {
@@ -60,5 +60,22 @@ const sees = async (p) => [(await p.ask('more/boards/tracks', `pages ${run}`, nu
 ok('a track with a private lap alone: its driver finds it, nobody else, not by its id either', flat([await sees(b), await sees(a), await sees(nobody)]) === flat([[1, 1, 1], [0, 0, 0], [0, 0, 0]]))
 for (const [path, ...args] of [['records', 'Boat', null], ['records', null, 'xx'], ['records', null, { a: 1 }], ['tracks', '', 7], ['tracks', '', btoa('[1]')], ['where', '', 'x', null], ['where', '', [1], null], ['art', 'x'], ['art', Array(400).fill('a')], ['art', [{}]]]) ok(`refused: ${path} ${JSON.stringify(args).slice(0, 40)}`, await a.fails('invalid', `more/boards/${path}`, ...args))
 ok('words that are none find all there is', (await a.ask('more/boards/tracks', { a: 1 }, null)).items.length > 0)
+// What a table, a choice and the row of stories have no use for is left out, and nothing else.
+const less = (v) => JSON.parse(JSON.stringify(v, (k, x) => (k === 'trace' || k === 'outline' ? undefined : x)))
+await a.ask('social/rival', `pages_b${run}`, true)
+await same('rivals without lines', async () => [await a.ask('more/boards/rivals'), less(await a.ask('social/rivals'))])
+await same('the tracks by name', async () => [await a.ask('more/boards/names'), less(await a.ask('social/tracks'))])
+await b.ask('community/stories/addStory', { attach: { kind: 'lap', postId: own.id }, key: `pages-story-${run}` })
+ok('their own story among them', (await b.ask('community/stories/rings'))[0]?.mine === true)
+for (const p of [a, b]) await same('who has stories', async () => [await p.ask('community/stories/rings'), (await p.ask('community/stories/stories')).map((r) => ({ author: r.author, count: r.stories.length, unseen: r.unseen, ...(r.stories[0].mine ? { mine: true } : {}), ...(r.stories.some((s) => !s.seen && s.body.kind === 'attach' && s.body.attach.laps.some((l) => l.author.id === r.author.id && (l.toRecordS === 0 || (l.honour?.kind === 'record' && l.honour.stands)))) ? { record: true } : {}) }))])
+// A club's laps, the newest of its members', and what a track's outline is asked for.
+const club = await a.ask('social/makeClub', { name: `Pages ${run}` }), seenIn = async (p) => (await p.ask('more/circle/lapsAt', { club: club.id })).posts.map((x) => x.id)
+await b.ask('social/joinClub', club.id, true)
+const pub = await share(b, 'club', {}), shut = await share(b, 'shut', { visibility: 'private' })
+ok("a club's laps: its members', the newest first, none that is somebody's own", flat([await seenIn(a), await seenIn(b)]) === flat([[pub.id, mine.id], [shut.id, pub.id, own.id, mine.id]]))
+await b.ask('social/block', `pages_a${run}`, true)
+ok('and none of whom one blocked', flat(await seenIn(b)) === flat([shut.id, pub.id, own.id]))
+const two = [(await a.ask('more/circle/lapsAt', { track: given.track.id })).tracks[0], await a.ask('more/circle/outline', given.track.id), await a.ask('more/circle/outline', own.track.id), await b.ask('more/circle/outline', own.track.id)]
+ok('a track comes without its outline, which is there when asked for, to whoever may know the track', !('outline' in two[0]) && flat(two[1]) === flat((await a.ask('social/track', given.track.id)).track.outline) && two[2].length === 0 && two[3].length > 1)
 await Promise.all([a.ask('more/account/close', `pages_a${run}`), b.ask('more/account/close', `pages_b${run}`)])
 done()

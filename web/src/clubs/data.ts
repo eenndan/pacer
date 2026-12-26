@@ -78,7 +78,7 @@ export async function planDay(club: string, m: Meet, title: string): Promise<str
 }
 export const dropDay = (id: string): Promise<void> => kept.dropDay(id)
 
-const trackOf = (h: Here, id: string): Track => { const t = h.r.track(id); if (!t) throw new SocialError('not-found', "That track isn't here any more."); return t }
+const trackOf = (h: Here, id: string): Omit<Track, 'outline'> => { const t = h.r.track(id); if (!t) throw new SocialError('not-found', "That track isn't here any more."); return t }
 const whole = async (h: Here, laps: readonly LapPost[]): Promise<LapPost[]> => { const all = await lapsOf(laps.map((p) => p.id), h.r); return laps.flatMap((p) => all.get(p.id) ?? []) }
 
 export interface DayPage { h: Here; day: Day; /** Whole, the quickest first. */ laps: LapPost[]; times: CornerTimes | null; /** The same drivers with every lap they have here. */ ever: number }

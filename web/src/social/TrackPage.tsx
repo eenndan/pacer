@@ -1,12 +1,12 @@
 // A track (WEB-98, WEB-112, WEB-217): its art, and four parts, which are the address (trackFilters.ts): the leaderboard by class, conditions and
 // period; the corners and who holds them, with the best of everyone; the laps shared there; and what there is to know of it. And the list of tracks.
 
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import './track.css'
 import '../boards/board.css'
 import type { CanvasSize } from '../app/canvas'
 import { lapTime, metres } from '../app/format'
-import { Board } from '../boards/Board'
+import { PagedBoard, useBoard } from '../boards/Board'
 import { Kings } from '../boards/Kings'
 import { lapArt, outlineArt } from '../boards/lines'
 import { RecordHistory } from '../boards/RecordsTab'
@@ -53,15 +53,15 @@ function Filters(props: { f: BoardFilters; cls: VehicleClass | 'all' | null; cla
 }
 
 function Leaderboard(props: { track: Track; f: BoardFilters; cls: VehicleClass | 'all'; me: User | null; clear: () => void }) {
-  const { track, f, cls, me } = props, rows = useAsync(() => api.leaderboard(track.id, boardQuery({ ...f, class: cls }, Date.now())), [track.id, cls, f.cond, f.when])
+  const { track, f, cls, me } = props, name = [track.id, cls, f.cond, f.when].join(' '), q = useMemo(() => boardQuery({ ...f, class: cls }, Date.now()), [name]), rows = useBoard(name, track.id, q)
   if (rows.error) return <Failed line={rows.error} retry={rows.retry} />
-  if (!rows.data) return <div aria-busy="true" aria-label="Loading the leaderboard"><Skeleton h={210} radius={18} />{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={44} radius={12} class="bd-skel" />)}</div>
-  if (!rows.data.length) return f.cond || f.when ? <Empty art={outlineArt(track)} title="No lap like that here" action={{ label: 'Show all laps', onClick: props.clear }} />
+  if (!rows.data || rows.busy) return <div aria-busy="true" aria-label="Loading the leaderboard"><Skeleton h={210} radius={18} />{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={44} radius={12} class="bd-skel" />)}</div>
+  if (!rows.data.items.length) return f.cond || f.when ? <Empty art={outlineArt(track)} title="No lap like that here" action={{ label: 'Show all laps', onClick: props.clear }} />
     : <Empty art={outlineArt(track)} title="The podium is empty" line="A public lap takes the first place." action={{ label: 'Post a lap', onClick: shareALap }} />
   return (
     <>
-      <Board rows={rows.data} me={me} label={`Leaderboard, ${cls === 'all' ? 'all classes' : cls}`} />
-      {rows.data.some((r) => r.post.author.id === me?.id) ? null : <p class="tp-join"><button type="button" class="k-btn" onClick={shareALap}>Post a lap here</button></p>}
+      <PagedBoard key={name} of={rows} me={me} label={`Leaderboard, ${cls === 'all' ? 'all classes' : cls}`} />
+      {[...rows.data.items, ...rows.data.own].some((r) => r.post.author.id === me?.id) ? null : <p class="tp-join"><button type="button" class="k-btn" onClick={shareALap}>Post a lap here</button></p>}
     </>
   )
 }
