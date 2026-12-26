@@ -1,6 +1,7 @@
 // WEB-172: a small form over the page, for what a recording is given by hand (saveTrack.ts, diaryDialog.ts). Plain DOM, as the marks' editor is; its
 // looks are its own, for it stands on the library as well as on the open recording. What `ok` answers is why it was not done; '' closes it.
 
+import { modal } from '../kit/modal'
 import './dialog.css'
 
 export function form(from: HTMLElement | null, title: string, body: string, act: string, ready: (d: HTMLDialogElement) => void, ok: (d: HTMLDialogElement) => Promise<string>, no = 'Cancel'): Promise<boolean> {
@@ -22,7 +23,7 @@ export function form(from: HTMLElement | null, title: string, body: string, act:
     void ok(d).then((why) => { if (why) err.textContent = why; else { done = true; d.close() } }, (x) => { console.error(x); err.textContent = "That wasn't kept. Try again." }).finally(() => (go.disabled = false))
   })
   document.body.append(d)
-  d.showModal()
+  modal(d)
   ready(d)
   return new Promise((is) => d.addEventListener('close', () => {
     d.remove()

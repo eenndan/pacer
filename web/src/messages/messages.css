@@ -77,10 +77,10 @@ a.ms-face { position: relative; z-index: 1; } a.ms-face::after { content: ""; po
   .ms { display: block; } .ms-list { height: 100%; border: 0; } .ms-head { padding: var(--s2) var(--s2) var(--s1) var(--s4); } .ms-rows { padding: 0 0 var(--s4); } .st-to.st-strip { margin-inline: 0; padding-inline: var(--s4); } .ms .ms-row { border-radius: 0; }
   .ms-chat.none { display: none; }
   /* An open conversation has the whole window, over the bar; and what the keyboard leaves of it. */
-  .ms.open { z-index: 20; inset: 0; } body:has(.ms.open) #nav.dock { visibility: hidden; } .ms.open > .ms-list { display: none; } .ms.open > .ms-chat { height: 100%; } .ms.open.kb { inset: var(--vt, 0px) 0 auto; height: var(--vh); }
+  .ms.open { z-index: 20; inset: 0; } body:has(.ms.open) #nav.dock { visibility: hidden; } .ms.open > .ms-list { display: none; } .ms.open > .ms-chat { height: 100%; } .ms.open[data-kb] { inset: var(--vt, 0px) 0 auto; height: var(--vh); }
   .ms-pop > button { min-width: 44px; padding: 0 3px; }
   .ms-back { display: inline-flex; } .ms-top { min-height: 56px; padding: env(safe-area-inset-top) var(--s1) 0; } .ms-in { padding: var(--s3) var(--s3) var(--s2); } .ms-col { max-width: 82%; }
-  .ms-say { padding: var(--s2) var(--s2) calc(var(--s2) + env(safe-area-inset-bottom)); } .ms.kb .ms-say { padding-bottom: var(--s2); }
+  .ms-say { padding: var(--s2) var(--s2) calc(var(--s2) + env(safe-area-inset-bottom)); } .ms[data-kb] .ms-say { padding-bottom: var(--s2); }
   .nm-foot, .ap-foot { margin: 0 calc(-1 * var(--s4)) calc(-1 * var(--s4) - env(safe-area-inset-bottom)); padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); bottom: calc(-1 * var(--s4) - env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { .ms-m, .ms-pop, .ms-dots > i { animation: none !important; } }

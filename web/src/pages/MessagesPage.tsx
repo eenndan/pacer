@@ -1,6 +1,7 @@
 // Messages (WEB-220): the conversations and the open one beside them; on a phone one of the two.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
+import { keyboard } from '../kit/modal'
 import { asMe } from '../community/asMe'
 import { MESSAGES, threads } from '../community/api/messages'
 import { reader } from '../community/reader'
@@ -28,14 +29,7 @@ export default function MessagesPage({ args }: PageProps) {
   // "5 min" grows old.
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 60_000); return () => clearInterval(t) }, [])
   // The page is as high as what the phone's keyboard leaves, and where it leaves it.
-  useEffect(() => {
-    const v = visualViewport, b = box.current!
-    if (!v) return
-    const fit = () => { const kb = innerHeight - v.height > 120; b.classList.toggle('kb', kb); b.style.setProperty('--vh', `${v.height}px`); b.style.setProperty('--vt', `${v.offsetTop}px`) }
-    v.addEventListener('resize', fit)
-    v.addEventListener('scroll', fit)
-    return () => { v.removeEventListener('resize', fit); v.removeEventListener('scroll', fit) }
-  }, [])
+  useEffect(() => keyboard(box.current!), [])
   return (
     <div ref={box} class={`ms ${id ? 'open' : ''}`}>
       <Threads all={live.data?.all ?? null} error={live.error} retry={live.retry} more={live.data?.more ? () => { pages.current = Math.ceil(live.data!.all.length / 20) + 1; live.retry() } : undefined} open={id} signedIn={live.data?.me ?? null} onNew={write} onJoin={() => void asMe(box.current!, () => live.retry())} />

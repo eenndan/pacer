@@ -34,6 +34,32 @@ export function thrown(sheet: HTMLElement, done: () => void): void {
   sheet.animate({ transform: 'translateY(105%)' }, { duration: 170, fill: 'forwards' }).finished.then((a) => { end(); a.cancel() }, end)
 }
 
+/** Something from `from` up to the sheet goes along with a finger that went `dx`, `dy`; or a field that has the keyboard, or one that is dragged. */
+function goes(from: Element, sheet: HTMLElement, dx: number, dy: number): boolean {
+  const wide = Math.abs(dx) > Math.abs(dy)
+  for (let e: Element | null = from; e; e = e === sheet ? null : e.parentElement) {
+    if (e === document.activeElement && e.matches(OWN) || e.matches('select, [type=range]')) return true
+    const css = getComputedStyle(e), room = wide ? e.scrollWidth - e.clientWidth : dy > 0 ? e.scrollTop : e.scrollHeight - e.clientHeight - e.scrollTop
+    if (room >= 1 && /auto|scroll/.test(wide ? css.overflowX : css.overflowY)) return true
+  }
+  return false
+}
+/** The page under an open sheet stays where it is. Its `overflow: hidden` is not enough in Safari on a phone, where a finger on what does not scroll, or is
+ *  at its end, takes the page along; the one thing that holds is to refuse that touch from its first move (SRV-76). Two fingers still zoom. */
+export function keepPage(sheet: HTMLElement): () => void {
+  let x = 0, y = 0, free: boolean | null = null
+  const start = (e: TouchEvent): void => { x = e.touches[0]!.clientX; y = e.touches[0]!.clientY; free = null }
+  const move = (e: TouchEvent): void => {
+    const t = e.touches[0]!
+    if (e.touches.length > 1 || (visualViewport?.scale ?? 1) > 1.05) free = true
+    free ??= goes(e.target as Element, sheet, t.clientX - x, t.clientY - y)
+    if (!free && e.cancelable) e.preventDefault()
+  }
+  sheet.addEventListener('touchstart', start, { passive: true })
+  sheet.addEventListener('touchmove', move, { passive: false })
+  return () => { sheet.removeEventListener('touchstart', start); sheet.removeEventListener('touchmove', move) }
+}
+
 export function dragDown(sheet: HTMLElement, o: Dragged): () => void {
   let g: { id: number; x: number; y: number; at: number; v: number; dy: number; on: boolean; top: boolean } | null = null
   const lift = (): void => { sheet.style.transition = ''; sheet.style.transform = '' }
@@ -76,7 +102,9 @@ export function dragDown(sheet: HTMLElement, o: Dragged): () => void {
   sheet.addEventListener('touchmove', move, { passive: false })
   sheet.addEventListener('touchend', end)
   sheet.addEventListener('touchcancel', end)
+  const page = keepPage(sheet)
   return () => {
+    page()
     sheet.removeEventListener('touchstart', start)
     sheet.removeEventListener('touchmove', move)
     sheet.removeEventListener('touchend', end)
