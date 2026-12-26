@@ -13,12 +13,11 @@ const kb = (n) => `${(n / 1024).toFixed(1)} KB`, plain = (f) => f.replace(/-[\w-
 const assets = readdirSync(join(dist, 'assets')).filter((f) => /\.(js|css)$/.test(f)), text = new Map(assets.map((f) => [f, readFileSync(join(dist, 'assets', f), 'utf8')]))
 const gz = new Map(assets.map((f) => [f, gzipSync(text.get(f), { level: 9 }).length])), sum = (set) => [...set].reduce((n, f) => n + (gz.get(f) ?? 0), 0)
 
-/** What each import() of the page brings: the chunk, and the files Vite lists beside it (its imports and their CSS). */
-const steps = new Map()
-for (const js of text.values()) {
-  const files = JSON.parse(/m\.f=(\[[^\]]*\])/.exec(js)?.[1] ?? '[]').map((f) => f.replace('./', ''))
-  for (const [, of, deps] of js.matchAll(/import\("\.\/([^"]+\.js)"\)[^;]{0,60}?,__vite__mapDeps\(\[([\d,]*)\]\)/g)) steps.set(of, new Set([of, ...deps.split(',').filter(Boolean).map((i) => files[i])]))
-}
+/** What each import() of the page brings: the chunk, and all it leads to by the table of chunk-plugin.mjs. */
+const steps = new Map(), entry = [...text].find(([f]) => f.startsWith('index-') && f.endsWith('.js'))[1]
+const parts = /["'`]((?:[\w.-]+(?::[\da-z,]+)? ){20,}[^"'`]*)["'`]/.exec(entry)[1].split(' ').map((p) => p.split(':')), named = parts.map(([f]) => (f.endsWith('.css') ? f : `${f}.js`))
+const take = (i, all = new Set()) => { if (!all.has(named[i])) { all.add(named[i]); for (const d of parts[i][1]?.split(',') ?? []) take(parseInt(d, 36), all) } return all }
+for (const js of text.values()) for (const [, of] of js.matchAll(/import\("\.\/([^"]+\.js)"\)/g)) if (named.includes(of)) steps.set(of, take(named.indexOf(of)))
 const failures = []
 const html = readFileSync(join(dist, 'index.html'), 'utf8')
 const first = new Set([...html.matchAll(/<(?:script|link)[^>]+(?:src|href)="[^"]*assets\/([^"]+\.(?:js|css))"/g)].map((m) => m[1]))

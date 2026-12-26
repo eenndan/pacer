@@ -3,10 +3,30 @@
 // refuses every import still under way when the page is left: asked again half a second later the first is there, and the
 // second is never asked, nor said to have failed, because the page is gone. What fails twice is the caller's to say.
 // Vite's own remembers a style sheet as fetched even when it did not come; here it is forgotten, or the page would open bare.
+//
+// Vite also writes into every chunk the files that each of its import()s needs, by their names: 120 lists of nearly the same files, 73 KB of the
+// page gzipped (SRV-71). Here an import() says its own name alone, and one table beside the helper says what each file asks for by itself; the rest is
+// found by going on from there. The build fails where that way does not give Vite's list, in its order: a style sheet's place among the others counts.
 const ID = '\0vite/preload-helper.js'
 
+const TABLE = '__PACER_PARTS__'
 const HELPER = `
 const held = {}
+let parts, at
+/** Every file the chunk of this name needs, itself first. */
+const needs = (name) => {
+  if (!parts) {
+    parts = '${TABLE}'.split(' ').map((p) => p.split(':'))
+    at = new Map(parts.map(([f], i) => [f, i]))
+  }
+  const all = new Set(), take = (i) => {
+    if (all.has(i)) return
+    all.add(i)
+    for (const d of parts[i][1]?.split(',') ?? []) take(parseInt(d, 36))
+  }
+  take(at.get(name))
+  return [...all].map((i) => new URL(parts[i][0] + (parts[i][0].endsWith('.css') ? '' : '.js'), import.meta.url).href)
+}
 const fetched = (href) => held[href] ??= [...document.getElementsByTagName('link')].some((l) => l.href === href) || new Promise((ok, no) => {
   const l = document.createElement('link')
   if (href.endsWith('.css')) {
@@ -22,17 +42,54 @@ const fetched = (href) => held[href] ??= [...document.getElementsByTagName('link
   l.href = href
   document.head.append(l)
 })
-export const __vitePreload = (load, deps, from) => {
-  const go = () => Promise.all((deps || []).map((d) => fetched(new URL(d, from).href))).then(load)
+export const __vitePreload = (load, name) => {
+  const go = () => Promise.all(name ? needs(name).map(fetched) : []).then(load)
   return go().catch(() => new Promise((ok) => setTimeout(ok, 500)).then(go))
 }
 `
+
+const own = (f) => f.replace(/^assets\//, ''), bare = (f) => own(f).replace(/\.js$/, '')
+/** Puts the names in place of Vite's lists, and the table in the helper. */
+function share(bundle) {
+  const files = Object.values(bundle).filter((c) => c.type === 'chunk'), next = new Map()
+  /** The files `f` leads to, in Vite's order. `without`: the chunk that asks, which is there. */
+  const walk = (f, without, all = new Set()) => {
+    if (f === without || all.has(f)) return all
+    all.add(f)
+    for (const d of next.get(f) ?? []) walk(d, without, all)
+    return all
+  }
+  for (const c of files) next.set(c.fileName, [...c.imports, ...c.viteMetadata.importedCss])
+  // A file that one named before it brings anyway need not be named.
+  for (const [f, all] of next) for (const d of [...all].reverse()) if (all.slice(0, all.indexOf(d)).some((b) => walk(b, f).has(d))) all.splice(all.indexOf(d), 1)
+  const asked = new Set()
+  for (const c of files) {
+    const list = /^const __vite__mapDeps=.*?m\.f=(\[[^\]]*\]).*?;\n/.exec(c.code), named = JSON.parse(list?.[1] ?? '[]').map((f) => f.replace('./', 'assets/'))
+    let to = ''
+    c.code = c.code.slice(list?.[0].length ?? 0).replace(/import\("\.\/([^"]+\.js)"\)|,(?:__vite__mapDeps\(\[([\d,]+)\]\)|\[\]),import\.meta\.url/g, (all, name, deps) => {
+      if (name) { to = `assets/${name}`; return all }
+      if (!deps) return ''
+      const want = deps.split(',').map((i) => named[i]), got = [...walk(to, c.fileName)]
+      if (want.join() !== got.join()) throw new Error(`chunk-plugin: ${c.fileName} asks for ${to} with\n${want.join('\n')}\nand the table says\n${got.join('\n')}`)
+      asked.add(to)
+      return `,"${bare(to)}"`
+    })
+    if (c.code.includes('__vite__mapDeps')) throw new Error(`chunk-plugin: a list of Vite's is left in ${c.fileName}`)
+  }
+  const all = [...new Set([...asked].flatMap((f) => [...walk(f)]))].sort(), at = new Map(all.map((f, i) => [f, i.toString(36)]))
+  const table = all.map((f) => [bare(f), (next.get(f) ?? []).map((d) => at.get(d)).join()].filter(Boolean).join(':')).join(' ')
+  // The name of the file it is in was made before it. The entry's covers it: it is made of the names of all chunks, and theirs of what they import.
+  const home = files.filter((c) => c.code.includes(TABLE))
+  if (home.length !== 1 || !home[0].isEntry) throw new Error(`chunk-plugin: the helper is in ${home.map((c) => c.fileName).join() || 'no chunk'}, and not in the entry alone`)
+  home[0].code = home[0].code.replace(TABLE, table)
+}
 
 export const chunkPlugin = () => ({
   name: 'pacer-chunks',
   apply: 'build',
   enforce: 'pre',
   load: (id) => (id === ID ? { code: HELPER, moduleSideEffects: false } : undefined),
+  generateBundle: { order: "post", handler: (_, bundle) => { try { share(bundle) } catch (e) { console.log(e); throw e } } },
   // What every page of the app is made of is asked for beside the entry and not after it has run (WEB-267). The scripts alone: a style sheet
   // named here would count as one that is there (`fetched`).
   transformIndexHtml: { order: 'post', handler(html, { bundle }) {
