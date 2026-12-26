@@ -26,6 +26,7 @@ const CHECKS = {
   drift: [tsx, 'src/compare/drift_check.ts'],
   steady: [tsx, 'src/analysis/steady_check.ts'],
   film: [tsx, 'src/analysis/film_check.ts'],
+  official: [tsx, 'src/analysis/official_check.ts'],
   place: [tsx, 'src/compare/place_check.ts'],
   demux: [tsx, 'src/demux/check.ts'],
   hostile: [tsx, 'src/demux/hostile.ts'],
