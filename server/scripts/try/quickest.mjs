@@ -1,0 +1,20 @@
+// The first drivers of a board, each by their quickest lap (SRV-99, src/quickest.ts): it is walked from the quickest on, and where the first of it are all one driver's, further.
+import { as, done, ok, sampleDrive } from '../client.mjs'
+
+const run = Date.now().toString(36), [amy, bob, cat, nobody] = await Promise.all([...['a', 'b', 'c'].map((x) => as(`quick_${x}_${run}`)), as()]), given = (await sampleDrive()).trace
+const paced = (s) => { const k = s / given.t.at(-1), speed = given.speed.map((v) => v / k); return { ...given, t: given.t.map((t, i) => (i === given.t.length - 1 ? s : Math.round(t * k * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) } }
+const share = (who, s, more = {}) => who.ask('social/share', { track: { name: `Quickest ${run}` }, lapTimeS: s, trace: paced(s), vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
+const first = await share(amy, 50), track = first.track.id, mine = [first]
+for (let i = 1; i < 14; i++) mine.push(await share(amy, 50 + i / 10))
+const his = await share(bob, 55), again = await share(bob, 55), hers = await share(cat, 56), wet = await share(cat, 54, { conditions: 'Wet' }), other = await share(cat, 51, { vehicleClass: 'Junior' })
+await share(cat, 49, { visibility: 'private' })
+const of = async (who, best, more = { vehicleClass: 'Senior' }) => (await who.ask('more/circle/lapsAt', { track, best, ...more })).posts.map((p) => p.id).sort().join(), is = (...l) => l.map((x) => x.id).sort().join()
+ok('one driver with fourteen laps before anybody else is one of them, and the others follow', await of(nobody, 1) === is(first) && await of(nobody, 2) === is(first, wet) && await of(nobody, 3) === is(first, wet, his) && await of(nobody, 30) === is(first, wet, his))
+ok('of two level laps the first', !(await of(amy, 30)).includes(again.id))
+ok('in the dry alone, and whatever the class', await of(nobody, 3, { vehicleClass: 'Senior', conditions: 'Dry' }) === is(first, his, hers) && await of(nobody, 3, {}) === is(first, his, other))
+ok('a private one is not among them, for its driver neither', await of(cat, 30) === is(first, wet, his))
+await bob.ask('social/block', `quick_a_${run}`)
+ok('blocked, either way: passed over, and the next takes the place', await of(bob, 2) === is(wet, his) && await of(amy, 2) === is(first, wet) && await of(amy, 3) === is(first, wet) && await of(nobody, 3) === is(first, wet, his))
+for (const who of [amy, bob, cat]) await who.ask('social/removeAll')
+ok('nobody there: none', await of(nobody, 30) === '')
+done()
