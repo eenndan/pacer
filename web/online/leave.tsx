@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
-import { close as closeIt, takeOut } from './account'
+import { close as closeIt, object, takeOut } from './account'
 import { clean } from './api'
 import { forget } from './home'
 import './signin.css'
@@ -45,14 +45,20 @@ export function Close(props: { me: User; shut: () => void; /** Staff had shut it
 }
 
 /** Who has just shown that a shut account is theirs. `again`: it is shut only for not accepting the texts, and this leads back to them. */
-export function Shut(props: { user: User; again?: (() => Promise<void>) | false }) {
+export function Shut(props: { user: User; objected?: true; again?: (() => Promise<void>) | false }) {
   const { user, again } = props, [closing, go] = useState(false), [busy, set] = useState(false), [said, say] = useState<string | null>(null), [error, wrong] = useState<string | null>(null)
+  const [writing, write] = useState(false), [text, put] = useState(''), [objected, did] = useState(!!props.objected)
+  const send = async (e: Event) => { e.preventDefault(); set(true); wrong(null); try { await object(text); did(true); write(false) } catch (x) { wrong(lineOf(x)) } finally { set(false) } }
   if (closing) return <Close me={user} banned={!again} shut={() => void clean('#/')} />
   const take = async () => { set(true); wrong(null); try { say(await save(user.handle)) } catch (e) { wrong(lineOf(e)) } finally { set(false) } }
   return (
     <div class="si">
       <h3>{again ? 'Not accepted' : 'This account is shut'}</h3>
       <p class="k-meta">{again ? `Without the new terms @${user.handle} can't be used. It stays as it is. You can save what is yours, or delete the account.` : `Our staff closed @${user.handle}. You can still save what is yours, or delete the account.`}</p>
+      {again ? null : objected ? <p role="status">You objected. A person looks at it again, and we write to your e-mail.</p> : writing ? (
+        <form class="si-why" onSubmit={(e) => void send(e)}><label>Why is that wrong?<textarea autofocus rows={5} maxLength={3000} value={text} onInput={(e) => { put(e.currentTarget.value); wrong(null) }} /></label>
+          <button type="submit" class="k-btn primary big wide" disabled={busy || !text.trim()}>Send</button></form>
+      ) : <button type="button" class="k-btn big wide" onClick={() => write(true)}>Object to it</button>}
       {error ? <p class="si-err" role="alert">{error}</p> : null}
       {said ? <p class="k-meta" role="status">{said}</p> : null}
       <button type="button" class="k-btn primary big wide" disabled={busy} onClick={() => void take()}>{busy ? 'Getting it…' : 'Take everything out'}</button>

@@ -4,11 +4,12 @@ import { Ctx, type Env } from './ctx'
 import { due } from './domains'
 import { tell } from './live'
 import { storage, wrote } from './health'
+import { CRON } from './ready'
 import { list, sql } from './sql'
 import { sweep } from './sweep'
 
 export async function clean(env: Env, exec: Pick<ExecutionContext, 'waitUntil'>): Promise<void> {
-  const c = new Ctx(env, null, new Request('https://cron.invalid/'), exec), at = c.now
+  const c = new Ctx(env, null, new Request(CRON), exec), at = c.now
   const steps: [string, () => Promise<unknown>][] = [
     ['short lived', () => c.batch([sql`DELETE FROM sessions WHERE ends_at < ${at}`, sql`DELETE FROM codes WHERE ends_at < ${at - 864e5}`, sql`DELETE FROM limits WHERE ends_at < ${at}`, sql`DELETE FROM news WHERE at < ${at - 180 * 864e5}`, sql`DELETE FROM health WHERE hour < ${at / 36e5 - 14 * 24}`])],
     ['deleted', () => c.batch([sql`DELETE FROM comments WHERE gone_at < ${at - UNDO_S * 1000}`, sql`DELETE FROM reviews WHERE gone_at < ${at - 3e5}`])],

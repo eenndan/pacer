@@ -2,5 +2,5 @@
 import { pageAt as own, type PageDef } from '../src/pages/index'
 
 export type { PageDef, PageProps } from '../src/pages/index'
-const MORE: Record<string, PageDef> = { staff: { path: 'staff', args: 0, load: () => import('./staff') } }
+const MORE: Record<string, PageDef> = { staff: { path: 'staff', args: 0, load: () => import('./staff') }, notice: { path: 'notice', args: 0, load: () => import('./notice') } }
 export const pageAt = (path: string, args: readonly string[]): PageDef | undefined => (Object.hasOwn(MORE, path) && !args.length ? MORE[path] : own(path, args))

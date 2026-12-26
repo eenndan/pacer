@@ -72,8 +72,14 @@ function GroupSheet(props: { of: Thing; onHidden: () => void; close: () => void 
   )
 }
 
-function Sheet(props: { about: About; onHidden: (blocked: boolean) => void; close: () => void }) {
-  const { about, close } = props, { user, post, comment } = about, { handle, name } = user
+/** What a server takes a report about besides (SRV-98): a message, a story, a comparison. In a browser by itself it is about whoever made it. */
+export interface Said { kind: 'message' | 'story' | 'analysis'; id: string }
+const CALLED = { message: 'message', story: 'story', analysis: 'comparison' } as const
+type Whom = About & { thing?: Said }
+const what = (a: Whom): string => (import.meta.env.VITE_ONLINE && a.thing ? `${a.user.name}'s ${CALLED[a.thing.kind]}` : aboutWhat(a))
+
+function Sheet(props: { about: Whom; onHidden: (blocked: boolean) => void; close: () => void }) {
+  const { about, close } = props, { user, post, comment } = about, { handle, name } = user, thing = import.meta.env.VITE_ONLINE ? about.thing : undefined
   const [p, set] = useState<UserProfile | null>(null)
   const [error, say] = useState<string | null>(null)
   const [sure, setSure] = useState(false), [busy, setBusy] = useState(false)
@@ -105,21 +111,21 @@ function Sheet(props: { about: About; onHidden: (blocked: boolean) => void; clos
     })
   }
   const report = (reason: ReportReason) => void run(async () => {
-    await api.report(comment ? 'comment' : post ? 'lap' : 'driver', comment?.id ?? post?.id ?? handle, reason)
+    await api.report(thing ? thing.kind : comment ? 'comment' : post ? 'lap' : 'driver', thing?.id ?? comment?.id ?? post?.id ?? handle, reason)
     return REPORTED
   })
   const wait = !p || busy
   return (
     <div class="soc-sheet soc-mod" ref={box}>
       {/* The first two choices wait for an answer: without this the focus began at the third (WEB-149). */}
-      <h2 tabIndex={-1} autofocus>{aboutWhat(about)}</h2>
+      <h2 tabIndex={-1} autofocus>{what(about)}</h2>
       {comment ? <blockquote>{comment.text}</blockquote> : null}
       {done ? <Done line={done} close={close} /> : telling ? <Telling busy={busy} back={() => tell(false)} tell={report} /> : (
         <>
           <ul>
             <li><button type="button" disabled={wait || p.blocked} onClick={mute}>{p?.muted ? 'Unmute' : 'Mute'} {name}</button><span class="note">Takes their laps off your Home. Everything else stays.</span></li>
             <li><button type="button" disabled={wait} onClick={block} tabIndex={0} onBlur={() => setSure(false)}>{p?.blocked ? `Unblock ${name}` : sure ? `Block ${name} for sure?` : `Block ${name}`}</button><span class="note">Neither of you sees the other's laps or comments, and neither follows the other.</span></li>
-            <li><button type="button" disabled={busy} onClick={() => tell(true)}>Report {comment ? 'the comment' : post ? `the ${post.session ? 'session' : 'lap'}` : name}…</button><span class="note">Kept on your page, in this browser.</span></li>
+            <li><button type="button" disabled={busy} onClick={() => tell(true)}>Report {thing ? `the ${CALLED[thing.kind]}` : comment ? 'the comment' : post ? `the ${post.session ? 'session' : 'lap'}` : name}…</button><span class="note">Kept on your page, in this browser.</span></li>
           </ul>
           <div class="soc-acts"><button type="button" onClick={close}>Close</button></div>
         </>
@@ -145,7 +151,7 @@ function open(from: HTMLElement, label: string, sheet: (close: () => void) => Co
   render(sheet(() => box.close()), box)
   modal(box)
 }
-export const openModeration = (from: HTMLElement, about: About, onHidden: (blocked: boolean) => void): void =>
-  open(from, `Mute, block or report: ${aboutWhat(about)}`, (close) => <Sheet about={about} onHidden={onHidden} close={close} />)
+export const openModeration = (from: HTMLElement, about: Whom, onHidden: (blocked: boolean) => void): void =>
+  open(from, `Mute, block or report: ${what(about)}`, (close) => <Sheet about={about} onHidden={onHidden} close={close} />)
 export const openGroup = (from: HTMLElement, of: Thing, onHidden: () => void): void =>
   open(from, `Hide or report: ${of.name}`, (close) => <GroupSheet of={of} onHidden={onHidden} close={close} />)

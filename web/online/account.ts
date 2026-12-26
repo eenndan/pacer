@@ -8,13 +8,13 @@ import { again } from './live'
 import { ask } from './wire'
 
 /** `fresh`: a new account that has no name of its own yet. `proven`: they showed who they are not ten minutes ago. */
-export interface State { me: User | null; staff: boolean; local: boolean; email?: string | null; fresh?: boolean; passkeys?: number; proven?: boolean; /** Other browsers it was signed in with, also those signed out of. */ others?: number; /** Staff has shut the account of whoever just signed in, or they `refused` a new version of the texts: they may take everything out or close it. */ shut?: User; refused?: true }
+export interface State { me: User | null; staff: boolean; local: boolean; email?: string | null; fresh?: boolean; passkeys?: number; proven?: boolean; /** Other browsers it was signed in with, also those signed out of. */ others?: number; /** Staff has shut the account of whoever just signed in, or they `refused` a new version of the texts: they may take everything out or close it. */ shut?: User; refused?: true; /** They said that it is wrong, and wait for an answer. */ objected?: true; /** To staff: so many reports and objections nobody has decided on. */ waiting?: number }
 export interface Passkey { id: string; name: string; madeAt: number; usedAt: number | null }
 export interface Device { id: string; device: string; madeAt: number; usedAt: number; here?: true }
 export type What = 'sign-in' | 'email'
 const q = <A extends unknown[], R>(name: string) => (...args: A): Promise<R> => ask<R>(`more/account/${name}`, args)
 export const state = q<[], State>('state'), passkeys = q<[], Passkey[]>('passkeys'), removePasskey = q<[id: string], Passkey[]>('removePasskey')
-export const sessions = q<[], Device[]>('sessions'), endSession = q<[id: string], null>('endSession'), takeOut = q<[], unknown>('takeOut'), close = q<[handle: string], null>('close')
+export const sessions = q<[], Device[]>('sessions'), endSession = q<[id: string], null>('endSession'), takeOut = q<[], unknown>('takeOut'), close = q<[handle: string], null>('close'), object = q<[text: string], null>('object')
 const send = q<[email: string, what: What, token?: string], string | CheckFirst>('sendCode')
 /** What the code is entered with. Where the server wants to see first that a person asks, `person` has them show it (signin.tsx). */
 export async function sendCode(email: string, what: What, person: () => Promise<string | null>): Promise<string> {

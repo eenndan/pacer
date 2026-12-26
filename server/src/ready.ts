@@ -3,6 +3,8 @@
 import type { Env } from './ctx'
 import { told } from './log'
 
+/** What the clean-up says it was asked by (cron.ts): no visitor has this address, for a server that says "local" answers none that is not this machine's. */
+export const CRON = 'https://cron.invalid/'
 /** A developer's own machine: by the setting and by the address both. */
 export const localAt = (env: Env, req: Request): boolean => env.STAGE === 'local' && /^(localhost|127\.0\.0\.1)$/.test(new URL(req.url).hostname)
 

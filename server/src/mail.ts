@@ -1,7 +1,7 @@
 // The one way a mail leaves: on a developer's machine the last ones are kept, to be read on the screen; anywhere else through the host's binding (ready.ts sees to it that there is one).
 import { SocialError } from '../../web/src/social/contracts'
 import type { Ctx } from './ctx'
-import { localAt } from './ready'
+import { CRON, localAt } from './ready'
 import { sql } from './sql'
 
 export interface Mail { to: string; subject: string; text: string }
@@ -15,7 +15,7 @@ const outbox = (c: Ctx): Mailer => ({ send: async (m) => void (await c.batch([
   sql`DELETE FROM outbox WHERE id <= (SELECT MAX(id) FROM outbox) - 200`,
 ])) })
 export function mailer(c: Ctx): Mailer {
-  if (isLocal(c)) return outbox(c)
+  if (isLocal(c) || (c.env.STAGE === 'local' && c.req.url === CRON)) return outbox(c)
   const { EMAIL, MAIL_FROM } = c.env, cannot = new SocialError('unavailable', "The mail can't be sent now. Try again in a while.")
   if (!EMAIL || !MAIL_FROM) throw cannot
   return { send: async (m) => {

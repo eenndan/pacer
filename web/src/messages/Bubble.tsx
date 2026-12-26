@@ -53,7 +53,7 @@ export function Bubble(props: BubbleProps) {
             {REACTIONS.map((k) => <button key={k} type="button" aria-label={REACTION_WORD[k]} title={REACTION_WORD[k]} aria-pressed={m.reacted?.mine === k} onClick={() => props.onReact(m.reacted?.mine === k ? null : k)}><Icon name={MARKS[k]} size={24} fill={m.reacted?.mine === k} /><small>{REACTION_WORD[k]}</small></button>)}
             <i aria-hidden="true" />
             <button type="button" onClick={props.onAnswer}><Icon name="chat-circle" size={24} /><small>Answer</small></button>
-            {m.mine ? <button type="button" onClick={props.onUnsend}><Icon name="trash" size={24} /><small>Delete</small></button> : null}
+            {m.mine ? <button type="button" onClick={props.onUnsend}><Icon name="trash" size={24} /><small>Delete</small></button> : import.meta.env.VITE_ONLINE ? <button type="button" onClick={(e) => { const from = e.currentTarget; void import('../social/Moderate').then((x) => x.openModeration(from, { user: m.from, thing: { kind: 'message', id: m.id } }, () => {})) }}><Icon name="warning-circle" size={24} /><small>Report</small></button> : null}
           </div>
         ) : null}
       </div>
