@@ -1,5 +1,5 @@
 // All duels (WEB-221): what waits for my answer, what runs, what is over, and how I stand against each rival.
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { answerDuel, duels, recordOf } from '../community/api/duels'
 import type { Duel } from '../community/types'
 import { useLive } from '../community/use'
@@ -57,7 +57,10 @@ export default function DuelsPage({ q }: PageProps) {
   }, [q])
   const all = useLive(() => duels(), [], ['duels']), [picked, pick] = useState<Tab | null>(null), list = all.data
   const of = (t: Tab): Duel[] => (list ?? []).filter((d) => d.state === t || (t === 'finished' && d.state === 'lapsed'))
-  const waits = of('asked').filter((d) => d.me === 'to').length, tab = picked ?? (waits ? 'asked' : TABS.find(([t]) => of(t).some((d) => d.me))?.[0] ?? TABS.find(([t]) => of(t).length)?.[0] ?? 'running'), rows = of(tab), mine = rows.filter((d) => d.me), others = rows.filter((d) => !d.me), record = recordOf(list ?? []), ask = mine.find((d) => d.state === 'asked' && d.me === 'to')
+  const waits = of('asked').filter((d) => d.me === 'to').length, began = useRef<Tab | null>(null)
+  // Where it opens is decided once: nobody who reads is moved elsewhere.
+  if (list) began.current ??= waits ? 'asked' : TABS.find(([t]) => of(t).some((d) => d.me))?.[0] ?? TABS.find(([t]) => of(t).length)?.[0] ?? 'running'
+  const tab: Tab = picked ?? began.current ?? 'running', rows = of(tab), mine = rows.filter((d) => d.me), others = rows.filter((d) => !d.me), record = recordOf(list ?? []), ask = mine.find((d) => d.state === 'asked' && d.me === 'to')
   return (
     <div class="du-list">
       <header class="k-top"><h1 class="k-title" tabIndex={-1}>Duels</h1><button type="button" class={`k-btn ${ask ? '' : 'primary'}`} onClick={() => void openDuelForm()}><Icon name="plus" size={20} />New duel</button></header>

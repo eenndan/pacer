@@ -5,6 +5,7 @@ import { need, no, type Ctx } from '../../ctx'
 import { tell } from '../../live'
 import { sql } from '../../sql'
 import { atOf, isObject, mentioned, names, ownLap, typed, whole, type Named, type OwnRow } from './own'
+import { rivalsOf } from '../talk/duels'
 import { shownTo } from './remove'
 import { NAMELESS } from './share'
 import { hears, told } from './told'
@@ -37,6 +38,7 @@ export async function editPost(c: Ctx, postId: string, d: PostEdit): Promise<Lap
     ])
     if (!done) continue
     tell(c, await hears(c, r.id), { names: ['activity'] })
+    if (tagged) tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
     return whole(c, r.id)
   }
   throw new SocialError('unavailable', 'Another page is changing the same lap. Try again.')
@@ -56,6 +58,7 @@ export async function setVisibility(c: Ctx, postId: string, visibility: Visibili
   ])
   if (closes) tell(c, who.filter((id) => id !== c.who), { names: ['activity'], gone: { all: [r.id] } })
   else tell(c, await hears(c, r.id), { names: ['activity'] })
+  tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
   return whole(c, r.id)
 }
 

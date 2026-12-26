@@ -45,6 +45,12 @@ try {
   await ann.says('and Ann sees it', /You lead by 0\.600/)
   const quick = await share(ben, -0.9, 3, track)
   await ann.says('a quicker lap of his, on her open page', /leads by 0\.900/)
+  // She follows him, so she may still see it; it counts no more.
+  await ann.ask('social/follow', ben.handle)
+  await ben.ask('social/setVisibility', quick.id, 'followers')
+  await ann.says('for his followers only now, of whom she is one', /You lead by 0\.600/)
+  await ben.ask('social/setVisibility', quick.id, 'public')
+  await ann.says('open again', /leads by 0\.900/)
   await ben.ask('social/remove', quick.id)
   await ann.says('taken away again', /You lead by 0\.600/)
   await share(ben, 0.12, 3, track)

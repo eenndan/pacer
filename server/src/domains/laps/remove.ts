@@ -5,14 +5,14 @@ import { unsayLap } from '../../news'
 import { recountComments } from '../people/comments'
 import { list, sql, Sql } from '../../sql'
 import { atOf, ownLap, type OwnRow } from './own'
+import { rivalsOf } from '../talk/duels'
 import { told } from './told'
 
-/** Whose pages may show the lap: who follows its author, who did something about it, and, of a public one, who is in a day with its author at that track, or in a duel with them there. Asked before it goes. `closed`: only those who may not see it once it is for followers. */
+/** Whose pages may show the lap: who follows its author, who did something about it, and, of a public one, who is in a day with its author at that track. Asked before it goes. `closed`: only those who may not see it once it is for followers. */
 export async function shownTo(c: Ctx, id: string, closed = false): Promise<string[]> {
   const rows = await c.all<{ who: string }>(sql`SELECT DISTINCT who FROM (SELECT by_id AS who FROM marks WHERE what IN ('lap-like', 'lap-save') AND of_id = ${id} UNION ALL SELECT author_id FROM comments WHERE lap_id = ${id}
     UNION ALL SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who}
-    UNION ALL SELECT p.user_id FROM day_people i JOIN days d ON d.id = i.day_id JOIN day_people p ON p.day_id = d.id JOIN laps l ON l.id = ${id} WHERE i.user_id = ${c.who} AND i.in_at IS NOT NULL AND p.no_at IS NULL AND l.track_id = d.track_id AND l.visibility = 'public'
-    UNION ALL SELECT CASE WHEN d.from_id = ${c.who} THEN d.to_id ELSE d.from_id END FROM duels d JOIN laps l ON l.id = ${id} WHERE (d.from_id = ${c.who} OR d.to_id = ${c.who}) AND d.result IS NULL AND d.track_id = l.track_id AND d.vehicle_class = l.vehicle_class AND l.visibility = 'public') ${closed ? sql`WHERE who NOT IN (SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who})` : sql``} LIMIT 200`)
+    UNION ALL SELECT p.user_id FROM day_people i JOIN days d ON d.id = i.day_id JOIN day_people p ON p.day_id = d.id JOIN laps l ON l.id = ${id} WHERE i.user_id = ${c.who} AND i.in_at IS NOT NULL AND p.no_at IS NULL AND l.track_id = d.track_id AND l.visibility = 'public') ${closed ? sql`WHERE who NOT IN (SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who})` : sql``} LIMIT 200`)
   return [...rows.map((r) => r.who), c.who]
 }
 const gone = (what: string, of: Sql): Sql => sql`DELETE FROM marks WHERE what = ${what} AND of_id IN (${of})`
@@ -38,13 +38,14 @@ export async function remove(c: Ctx, postId: string): Promise<void> {
   const r = await ownLap(c, postId, 'Only its author can delete a lap.', true), who = r.kept_by ? [c.who] : await shownTo(c, r.id)
   await c.batch([...without([r.id]), ...(r.kept_by ? [] : told(c, atOf(r)))])
   tell(c, who, { names: ['activity'], gone: { all: [r.id] } })
+  if (!r.kept_by) tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
 }
 
 /** Everything the reader shared or said, for good (WEB-111): their laps, comments, comparisons, stories, reviews, duels, messages, and the tracks they added where nobody else has anything. Their profile, likes of laps, follows, goals, shelf, and
  *  what others sent them in files stay. */
 export async function removeAll(c: Ctx): Promise<{ laps: number; comments: number }> {
   need(c)
-  const me = c.who, own = await c.all<OwnRow>(sql`SELECT * FROM laps WHERE author_id = ${me} AND kept_by IS NULL ORDER BY created_at, id`), ids = own.map((r) => r.id)
+  const me = c.who, rivals = await rivalsOf(c), own = await c.all<OwnRow>(sql`SELECT * FROM laps WHERE author_id = ${me} AND kept_by IS NULL ORDER BY created_at, id`), ids = own.map((r) => r.id)
   const said = sql`SELECT id FROM comments WHERE author_id = ${me} UNION SELECT id FROM comments WHERE reply_to IN (SELECT id FROM comments WHERE author_id = ${me})`, compared = sql`SELECT id FROM analyses WHERE author_id = ${me}`
   const looked = sql`SELECT id FROM reviews WHERE by_id = ${me} UNION SELECT v.id FROM reviews v JOIN review_asks k ON k.id = v.ask_id WHERE k.by_id = ${me}`, stories = sql`SELECT 'story:' || id FROM stories WHERE by_id = ${me}`
   const [n, under, on, who] = await Promise.all([
@@ -75,5 +76,6 @@ export async function removeAll(c: Ctx): Promise<{ laps: number; comments: numbe
     sql`DELETE FROM goals WHERE user_id = ${me} AND track_id IN (${empty})`, sql`DELETE FROM challenges WHERE made_by = ${me} AND track_id IN (${empty})`, sql`DELETE FROM tracks WHERE id IN (${empty})`,
   ])
   tell(c, [me, ...who.map((x) => x.id)], { names: ['activity', 'stories', 'messages'], gone: { all: ids.slice(0, 2000) } })
+  tell(c, rivals, { names: ['duels'] })
   return { laps: ids.length, comments: n?.n ?? 0 }
 }
