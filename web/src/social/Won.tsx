@@ -1,17 +1,17 @@
 // The moment a lap is posted (WEB-332), on the post itself: its line is drawn, its time lands, and one true thing is said of it (win.ts) under the picture,
 // with Send and Story one tap away. Under two seconds; any touch or key ends it. With reduced motion only what is left of it is there, at once.
 import { render } from 'preact'
-import { useEffect, useMemo, useState } from 'preact/hooks'
-import { action } from '../community/actions'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { openSend } from '../community/send'
 import type { Attach } from '../community/types'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
-import '../kit/Media'   // of Home's first load, as actions.ts is: asked for together they stay one file, where apart they were half a KB more of it
+import '../kit/Media'   // of Home's first load: asked for together they stay one file, where apart they were half a KB more of it
 import { reducedMotion } from '../kit/theme'
 import { toast } from '../kit/toast'
 import { TrackArt, placeOf, turnOf } from '../kit/TrackArt'
 import type { LapPost } from './contracts'
+import { to } from './routes'
 import { FLIGHT, type Ghost, cardOf, fly, sparks } from './shareFly'
 import { Later, failed } from './ui'
 import type { Told } from './win'
@@ -28,10 +28,11 @@ function Says({ post, told, unsafe, more }: Win) {
   const [said, say] = useState(false), [story, put] = useState<'no' | 'busy' | 'in'>('no'), what: Attach = { kind: 'lap', postId: post.id }
   // A line that comes into a place already there is said, once; one that comes with its place is not.
   useEffect(() => { const t = setTimeout(say, 60, true); return () => clearTimeout(t) }, [])
-  const add = (from: HTMLElement) => {
+  // At once here: the lap is one's own, looked at and with its words a moment ago. From the send sheet it is shown first (story.action.ts).
+  const key = useRef(crypto.randomUUID()).current, add = () => {
     if (story !== 'no') return
     put('busy')
-    Promise.resolve(action('story')!.run(what, from)).then(() => put('in'), (e) => { put('no'); toast(failed(e), { bad: true }) })
+    import('../community/api/stories').then((m) => m.addStory({ key, attach: what })).then((s) => { put('in'); toast('Added to your story', { action: { label: 'View', run: () => { location.hash = to.stories(s.id) } } }) }, (e) => { put('no'); toast(failed(e), { bad: true }) })
   }
   return (
     <>
@@ -40,7 +41,7 @@ function Says({ post, told, unsafe, more }: Win) {
       {post.demo ? null : <Later quiet load={aDay} with={{ lap: post.id, posted: true }} />}
       <div>
         <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={(e) => void openSend(what, e.currentTarget)}><Icon name="paper-plane-tilt" size={18} />Send</button>
-        <button type="button" class="k-btn small" aria-disabled={story !== 'no'} onClick={(e) => add(e.currentTarget)}><Icon name={story === 'in' ? 'check' : 'plus-circle'} size={18} />{story === 'in' ? 'In your story' : 'Story'}</button>
+        <button type="button" class="k-btn small" aria-disabled={story !== 'no'} onClick={add}><Icon name={story === 'in' ? 'check' : 'plus-circle'} size={18} />{story === 'in' ? 'In your story' : 'Story'}</button>
         <button type="button" class="k-btn small quiet" onClick={more.run}>{more.label}</button>
       </div>
     </>

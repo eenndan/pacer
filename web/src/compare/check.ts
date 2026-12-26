@@ -455,7 +455,7 @@ for (const t of w.tracks) {
   // SRV-64: a lap that was there and is deleted or no longer public is not told as one that has not come "yet".
   { const d = duel(50, 51, {}), one = says({ ...d, from: { ...d.from, lap: p }, to: { ...d.to, lap: null, score: null } }), none = says({ ...d, from: { ...d.from, lap: null, score: null }, to: { ...d.to, lap: null, score: null } }); if (/yet/.test(one + none) || !/^B has no lap/.test(one)) fail(`a duel without a lap says: ${one}; ${none}`) }
   for (const me of ['from', 'to'] as const) eq('a draw for either side', headline(duel(50, 50.1, { me, state: 'finished', winner: 'level' })), 'A draw, 0.100 s apart')
-  eq('two gains', [gainLevel([p, p], [p, p]), gainLevel([p, worse], [p, p])].map((s) => s.toFixed(3)), ['0.099', '0.260'])
+  eq('two gains', [gainLevel([p, p], [p, p], 0, 0), gainLevel([p, worse], [p, p], 0, 0)].map((s) => s.toFixed(3)), ['0.099', '0.260'])
   // The words and the race at the line go by it.
   const two = typed([[0, 0, 0, 0, 0, 0, 0], [100, 0, 0, 0, 0, 0, 0]]), rough = { ...two, asks: [0.07, 0.17] }
   eq('a lap said', [two, rough].map((a) => summary(a, { names: ['Owl', 'You'], focus: 1 })[0]), ['You are 0.100 s slower than Owl.', 'The two laps are level: 0.100 s apart.'])

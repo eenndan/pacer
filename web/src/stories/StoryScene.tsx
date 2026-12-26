@@ -25,7 +25,8 @@ export const lapsIn = (s: Story | undefined): readonly LapPost[] => {
   return of.flatMap((x) => (x.gone ? [] : x.laps))
 }
 
-function Lap({ post, words, paused }: { post: LapPost; words?: string; paused: boolean }) {
+/** `by`: who drove, where that is not whose story it is: another's lap stood there as one's own (SRV-101). */
+function Lap({ post, by, words, paused }: { post: LapPost; by?: string; words?: string; paused: boolean }) {
   const { media } = useMedia(post), still = useStill(post), turn = useMemo(() => turnOf(post.trace), [post.trace]), film = useRef<HTMLVideoElement>(null)
   const src = media?.state === 'ready' ? media.video?.url : undefined
   const url = useFilm(src, film)
@@ -38,7 +39,7 @@ function Lap({ post, words, paused }: { post: LapPost; words?: string; paused: b
       <div class="st-foot">
         {words ? <p class="st-words">{words}</p> : null}
         <div class="st-facts">
-          <span><span class="st-chip">{post.toRecordS === 0 ? <RankChip rank="record" /> : null}</span><LapTime s={post.lapTimeS} size="l" /><span class="st-place"><b>{post.track.name}</b> · {post.vehicleClass}</span></span>
+          <span><span class="st-chip">{post.toRecordS === 0 ? <RankChip rank="record" /> : null}</span><LapTime s={post.lapTimeS} size="l" /><span class="st-place">{by ? <><b>{by}</b> · </> : null}<b>{post.track.name}</b> · {post.vehicleClass}</span></span>
           {still || src ? <span class="st-mini"><TrackArt line={post.trace} bare run width={3} /></span> : null}
         </div>
         <SpeedLine trace={post.trace} />
@@ -110,6 +111,6 @@ export function StoryScene(props: { s: Story; paused: boolean; vote: (side: 0 | 
   if (s.body.kind === 'poll') return <Poll s={s} vote={props.vote} />
   const of: Attached = s.body.attach, [a, b] = of.gone ? [] : of.laps, words = s.body.words
   if (a && b) return <Pair from={s.id} a={a} b={b} title={of.gone || of.ref.kind === 'compare' ? undefined : of.title} words={words} paused={props.paused} />
-  if (a) return <Lap post={a} words={words} paused={props.paused} />
+  if (a) return <Lap post={a} by={a.author.id === s.author.id ? undefined : a.author.name} words={words} paused={props.paused} />
   return <div class="st-foot"><p class="st-words">{of.gone ? 'No longer available' : of.title}</p></div>
 }

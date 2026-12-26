@@ -35,7 +35,7 @@ for (const [name, sky, corner, lap, half] of SKIES) {
       const [ka, kb, by] = [asked(x.tele), asked(y.tele), linesS(x.tele, y.tele)]
       for (let g = -1; g <= 1.001; g += 0.1) if (Math.abs(g) > 0.01) {
         const [one, two] = [{ lapTimeS: 50, ...ka }, { lapTimeS: 50 + g, ...kb }], here = isLevel(g, slotLevel(p.a)), board = isLevel(g, placeLevel(one, two, by)), off = Math.sign(g - p.lapErr) !== Math.sign(g)
-        asks++; if (isLevel(g, placeLevel(one, two)) !== here) bare++; if (board !== here) other++; if (off && !here) wrong++; if (off && !board) wrongly++
+        asks++; if (isLevel(g, placeLevel(one, two, 0)) !== here) bare++; if (board !== here) other++; if (off && !here) wrong++; if (off && !board) wrongly++
       }
       for (const o of p.corners) { n++; if (Math.abs(o.shown - o.truth) >= o.level) past++; if (Math.abs(o.shown) >= o.level) { said++; if (o.truth * Math.sign(o.shown) < Math.abs(o.shown) / 2) not++ } }
       if (x === a.laps[1] && y === b.laps[1]) turned = Math.max(turned, Math.abs(slotLevel(pairOf(y, x, []).a) / slotLevel(p.a) - 1))

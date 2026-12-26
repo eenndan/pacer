@@ -5,14 +5,13 @@ import { Icon } from '../kit/Icon'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import type { User } from '../social/contracts'
-import { requestKey } from '../social/kept'
-import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { friendsIn } from '../friends/names'
 import { actionsFor, type Action } from './actions'
+import { asMe } from './asMe'
 import { resolve } from './attach'
 import { CompareCard } from './CompareCard'
-import { send, startThread, threads } from './api/messages'
+import { threads } from './api/messages'
 import { withCircle } from './reader'
 import type { Attach, Attached } from './types'
 import './SendSheet.css'
@@ -25,40 +24,27 @@ async function whom(): Promise<User[]> {
 }
 
 function Body({ what, from, close }: { what: Attach; from: HTMLElement; close: () => void }) {
-  const [of, set] = useState<Attached | null>(null), [people, some] = useState<User[]>([]), [sent, mark] = useState<ReadonlySet<string>>(new Set()), [busy, hold] = useState<string | null>(null), key = useRef(requestKey()).current
-  useEffect(() => { void resolve(what).then(set); void whom().then(some, () => {}) }, [])
-  const sendTo = async (u: User) => {
-    hold(u.id)
-    try {
-      const t = await startThread([u.handle])
-      await send(t.id, { key: key.of([t.id, what]), text: '', attach: what })
-      key.forget()
-      mark(new Set([...sent, u.id]))
-      toast(`Sent to ${u.name}`, { action: { label: 'Open', run: () => { close(); location.hash = to.messages(t.id) } } })
-    } catch (e) { toast(lineOf(e), { bad: true }) }
-    hold(null)
-  }
+  const [of, set] = useState<Attached | null>(null), [people, some] = useState<User[] | null>(null)
+  useEffect(() => { void resolve(what).then(set); void whom().then(some, () => some([])) }, [])
+  // The sheet leaves first: what is pressed may open one of its own. Once: a second press on its way out opened two, and what they send goes twice.
+  const gone = useRef(false), then = (f: () => void | Promise<void>) => { if (gone.current) return; gone.current = true; close(); setTimeout(() => void Promise.resolve(f()).catch((e: unknown) => toast(lineOf(e), { bad: true })), 220) }
   const laps = of && !of.gone ? of.laps : [], acts = laps.length || (of && !of.gone) ? actionsFor(what, laps) : []
   // A friend's lap, or laps of my own (WEB-345): what reaches somebody real is a file, so that comes before those who are invented (WEB-287).
   const first = friendsIn(laps).length || (laps.length && laps.every((p) => p.mine)) ? acts.find((a) => a.id === 'file') : undefined
-  const row = (a: Action) => <SheetRow key={a.id} icon={<Icon name={a.icon} />} title={a.name?.(laps) ?? a.label} line={a === first ? 'A file, which you send yourself' : undefined} onClick={() => {
-    close()
-    // The sheet leaves first: an action may open one of its own.
-    setTimeout(() => void Promise.resolve(a.run(what, from)).catch((e: unknown) => toast(lineOf(e), { bad: true })), 220)
-  }} />
+  const row = (a: Action) => <SheetRow key={a.id} icon={<Icon name={a.icon} />} title={a.name?.(laps) ?? a.label} line={a === first ? 'A file, which you send yourself' : undefined} onClick={() => then(() => a.run(what, from))} />
   return (
     <div class="sd">
       {of ? <CompareCard of={of} look="row" onOpen={() => {}} /> : <div class="k-skel sd-wait" />}
       {first ? row(first) : null}
-      <h3 class="k-meta sd-h">Sample drivers</h3>
+      {people && !people.length ? null : <><h3 class="k-meta sd-h">Sample drivers</h3>
       <ul class="sd-people" aria-label="Send to">
-        {people.map((u) => (
-          <li key={u.id}><button type="button" disabled={busy !== null} onClick={() => void sendTo(u)} aria-label={sent.has(u.id) ? `Sent to ${u.name}` : `Send to ${u.name}`}>
-            <span class="sd-face"><Avatar user={u} size={56} />{sent.has(u.id) ? <span class="sd-sent"><Icon name="check" size={16} /></span> : null}</span>
+        {people?.map((u) => (
+          <li key={u.id}><button type="button" onClick={() => then(() => asMe(from, () => import('../messages/SendTo').then((m) => m.openSendTo(what, undefined, u.handle))))} aria-label={`Send to ${u.name}`}>
+            <Avatar user={u} size={56} />
             <span class="sd-name">{u.name}</span>
           </button></li>
         ))}
-      </ul>
+      </ul></>}
       <div class="sd-acts">
         {acts.filter((a) => a !== first).map(row)}
       </div>
