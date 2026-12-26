@@ -1,5 +1,5 @@
 // The tracks as art (WEB-217): its record lap's line, my best and the record. The Tracks page, and a tab of Explore.
-import { useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import './board.css'
 import './cards.css'
 import './tracks.css'
@@ -7,16 +7,19 @@ import { lapTime, metres } from '../app/format'
 import { Empty, Skeleton } from '../kit/controls'
 import { LapTime } from '../kit/marks'
 import { Icon } from '../kit/Icon'
-import { api } from '../social/api'
-import type { LapPost, TrackPage } from '../social/contracts'
+import type { TrackPage } from '../social/contracts'
 import { plain } from '../social/maths'
+import { cameBackDown } from '../social/openLap'
+import { Rest, usePages } from '../social/pages'
 import { to } from '../social/routes'
-import { Failed, plural, useAsync } from '../social/ui'
+import { Failed, plural } from '../social/ui'
 import { pageArt } from './lines'
+import { tracksPage } from './pages'
+import type { TrackRow } from './rows'
 import { TrackPic } from './TrackPic'
 
 const phone = matchMedia('(max-width: 767px)')
-function Card(props: { p: TrackPage; best: LapPost | undefined }) {
+function Card(props: { p: TrackPage; best: TrackRow['best'] }) {
   const { track, record, laps, drivers } = props.p, { best } = props
   return (
     <li class="trk" data-theme="dark">
@@ -31,15 +34,21 @@ function Card(props: { p: TrackPage; best: LapPost | undefined }) {
   )
 }
 
+/** What was looked for, for Back. */
+let was = ''
 export function TracksTab() {
-  const all = useAsync(async () => { const pages = await api.trackPages(); return Promise.all(pages.map(async (p) => ({ p, best: (await api.myLaps(p.track.id, { limit: 1 }))[0] }))) }, []), [q, setQ] = useState('')
-  const shown = all.data?.filter(({ p: { track: t } }) => plain(`${t.name} ${t.country}`).includes(plain(q))).sort((a, b) => Number(!a.best) - Number(!b.best))
+  const [q, setQ] = useState(() => (cameBackDown() ? was : '')), [asked, ask] = useState(q), big = useRef(false)
+  // Not for each letter of a word.
+  useEffect(() => { was = q; if (q === asked) return; const t = setTimeout(() => ask(q), 120); return () => clearTimeout(t) }, [q])
+  const all = usePages(`tracks ${plain(asked)}`, (at) => tracksPage(asked, at), (x: TrackRow) => x.p.track.id), shown = all.data?.items
+  if (shown && (shown.length > 6 || all.data!.next || q)) big.current = true
   if (all.error) return <Failed line={all.error} retry={all.retry} />
   return (
     <section aria-label="Tracks">
-      {!all.data || all.data.length > 6 || q ? <label class="trk-find"><Icon name="magnifying-glass" size={20} /><input type="search" aria-label="Search tracks by name" placeholder="Search tracks" value={q} onInput={(e) => setQ(e.currentTarget.value)} /></label> : null}
-      <ul class="trks" aria-busy={!shown}>{shown?.map(({ p, best }) => <Card key={p.track.id} p={p} best={best} />) ?? [0, 1, 2, 3, 4, 5].map((i) => <li key={i} class="trk"><Skeleton h="100%" radius="inherit" /></li>)}</ul>
-      {shown && !shown.length ? <Empty icon="map-trifold" title={q ? `No track called “${q.trim()}”` : 'No tracks yet'} line="Post a lap there and it is added." /> : null}
+      {!shown || big.current ? <label class="trk-find"><Icon name="magnifying-glass" size={20} /><input type="search" aria-label="Search tracks by name" placeholder="Search tracks" value={q} onInput={(e) => setQ(e.currentTarget.value)} /></label> : null}
+      <ul class="trks" aria-busy={all.busy}>{shown?.map(({ p, best }) => <Card key={p.track.id} p={p} best={best} />) ?? [0, 1, 2, 3, 4, 5].map((i) => <li key={i} class="trk"><Skeleton h="100%" radius="inherit" /></li>)}</ul>
+      <Rest of={all} />
+      {shown && !shown.length ? <Empty icon="map-trifold" title={asked ? `No track called “${asked.trim()}”` : 'No tracks yet'} line="Post a lap there and it is added." /> : null}
     </section>
   )
 }

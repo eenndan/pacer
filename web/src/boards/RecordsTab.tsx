@@ -11,14 +11,15 @@ import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { LapTime, RankChip } from '../kit/marks'
 import { openSheet } from '../kit/Sheet'
-import { type ArtLine, TrackArt } from '../kit/TrackArt'
-import { lapsOf } from '../community/reader'
 import { api } from '../social/api'
-import { VEHICLE_CLASSES, type ClassRecord, type LapPost, type TrackRecords, type User, type VehicleClass } from '../social/contracts'
+import type { ClassRecord, User, VehicleClass } from '../social/contracts'
+import { cameBackDown } from '../social/openLap'
+import { Rest, usePages } from '../social/pages'
 import { to } from '../social/routes'
 import { Pic } from '../social/Tile'
-import { Failed, plural, useAsync, whose } from '../social/ui'
-import { useArt } from './lines'
+import { Failed, plural, whose } from '../social/ui'
+import { recordsPage } from './pages'
+import type { RecordRow, RecordsPage } from './rows'
 import { held } from './words'
 
 /** Newest first: who held it, by how much they took it, for how long. */
@@ -38,17 +39,17 @@ export function RecordHistory(props: { r: ClassRecord; me?: string }) {
 }
 
 /** One record as its lap's picture: the time and whose it is on it, the way to it the whole card. */
-function Card(props: { of: TrackRecords; r: ClassRecord; me: User | null; mine?: string; post?: LapPost; line: ArtLine | null; lead: boolean }) {
-  const { of: { track }, r, me, post, lead } = props, { lap } = r, own = lap.author.id === me?.id, n = r.history.length
+function Card(props: { of: RecordRow; me: User | null; lead: boolean }) {
+  const { of: { track, r, post, mine }, me, lead } = props, { lap } = r, own = lap.author.id === me?.id, n = r.history.length
   const past = () => void openSheet({ title: `${track.name}, ${r.vehicleClass}` }, () => <RecordHistory r={r} me={me?.id} />)
   return (
     <li class={`rcd ${lead ? 'lead' : ''}`} data-theme="dark">
-      {post ? <Pic post={post} ratio="4:5" run={lead} /> : props.line ? <TrackArt line={props.line} foot={0.3} /> : null}
+      {post ? <Pic post={post} ratio="4:5" run={lead} /> : null}
       <a class="bd-go" href={to.lap(lap.id)} aria-label={`${track.name}: ${lapTime(lap.lapTimeS)} by ${own ? 'you' : lap.author.name}, held ${held(lap.createdAt)}`} />
       {lead ? <span class="rcd-new"><RankChip rank="record">Newest</RankChip></span> : null}
       <span class="rcd-acts">
         {n > 1 ? <button type="button" class="k-icon-btn on-media" aria-haspopup="dialog" aria-label={`Who held it before: ${plural(n - 1, 'driver')}`} title="Who held it before" onClick={past}><Icon name="clock" size={20} /></button> : null}
-        {own ? null : <a class="k-icon-btn on-media" href={compareHref(props.mine ?? lap.id, props.mine ? lap.id : null)} aria-label={`Compare with the record at ${track.name}`} title="Compare"><Icon name="square-split-horizontal" size={20} /></a>}
+        {own ? null : <a class="k-icon-btn on-media" href={compareHref(mine ?? lap.id, mine ? lap.id : null)} aria-label={`Compare with the record at ${track.name}`} title="Compare"><Icon name="square-split-horizontal" size={20} /></a>}
       </span>
       <span class="rcd-foot">
         <LapTime s={lap.lapTimeS} size={lead ? 'l' : 'm'} />
@@ -60,23 +61,21 @@ function Card(props: { of: TrackRecords; r: ClassRecord; me: User | null; mine?:
   )
 }
 
+/** The class that was looked at, for Back. */
+let was: VehicleClass | null = null
 export function RecordsTab() {
-  const art = useArt(), d = useAsync(async () => {
-    const [book, me] = await Promise.all([api.recordBook(), api.me()]), mine = new Map<string, string>()
-    if (me) for (const t of book) for (const p of (await api.myLaps(t.track.id, { ranked: true })).reverse()) mine.set(`${t.track.id} ${p.vehicleClass}`, p.id)
-    return { book, me, mine, posts: await lapsOf(book.flatMap((t) => t.classes.map((r) => r.lap.id))) }
-  }, [])
-  const [picked, pick] = useState<VehicleClass | null>(null)
+  const [picked, pick] = useState(() => (cameBackDown() ? was : null))
+  was = picked
+  const d = usePages<RecordRow, RecordsPage & { me: User | null }>(`records ${picked ?? ''}`, async (at) => { const [page, me] = await Promise.all([recordsPage(picked, at), at ? null : api.me()]); return { ...page, me } }, (x) => x.track.id)
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   if (!d.data) return <div aria-busy="true" aria-label="Loading the records"><Skeleton h={44} radius={12} class="bd-seg" /><ul class="rcds">{[0, 1, 2, 3, 4].map((i) => <li key={i} class={`rcd ${i ? '' : 'lead'}`}><Skeleton h="100%" radius="inherit" /></li>)}</ul></div>
-  const { book, me, mine, posts } = d.data, classes = VEHICLE_CLASSES.filter((c) => book.some((t) => t.classes.some((r) => r.vehicleClass === c)))
-  const cls = picked ?? (me?.vehicleClass && classes.includes(me.vehicleClass) ? me.vehicleClass : classes.includes('Senior') ? 'Senior' : classes[0])
-  const rows = book.flatMap((of) => of.classes.filter((r) => r.vehicleClass === cls).map((r) => ({ of, r }))).sort((a, b) => b.r.lap.createdAt - a.r.lap.createdAt)
+  const { cls, classes, items, me } = d.data
   if (!cls) return <Empty icon="trophy" title="No records yet" line="The first public lap at a track is one." />
   return (
     <section aria-label="Records">
-      {classes.length > 1 ? <Segmented label="Class" class="bd-seg" value={cls} onChange={pick} options={classes.map((c) => ({ value: c, label: c }))} /> : null}
-      <ul class="rcds" key={cls}>{rows.map(({ of, r }, i) => <Card key={`${of.track.id} ${cls}`} of={of} r={r} me={me} mine={mine.get(`${of.track.id} ${cls}`)} post={posts.get(r.lap.id)} line={art?.get(of.track.id) ?? null} lead={!i} />)}</ul>
+      {classes.length > 1 ? <Segmented label="Class" class="bd-seg" value={picked ?? cls} onChange={pick} options={classes.map((c) => ({ value: c, label: c }))} /> : null}
+      <ul class="rcds" key={cls} aria-busy={d.busy}>{items.map((x, i) => <Card key={`${x.track.id} ${cls}`} of={x} me={me} lead={!i} />)}</ul>
+      <Rest of={d} />
     </section>
   )
 }

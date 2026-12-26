@@ -47,8 +47,8 @@ function OneClub(props: { id: string; q?: string }) {
     const [club, challenges, me] = await Promise.all([api.club(props.id), api.challenges(props.id), api.me()])
     return { club, challenges, me, home: club.homeTrack ? (await api.track(club.homeTrack.id)).track : null }
   }, [props.id])
-  const art = useArt(), [error, say] = useState<string | null>(null), [sure, setSure] = useState(false), [all, showAll] = useState(false), [turn, setTurn] = useState(0), [editing, edit] = useState(false), [closing, close] = useState(false)
-  const cover = useLive(() => coverOf(props.id), [props.id], CLUBS), sent = useLive(async () => (await hereOf(props.id)).friends, [props.id], CLUBS).data ?? []
+  const [error, say] = useState<string | null>(null), [sure, setSure] = useState(false), [all, showAll] = useState(false), [turn, setTurn] = useState(0), [editing, edit] = useState(false), [closing, close] = useState(false)
+  const cover = useLive(() => coverOf(props.id), [props.id], CLUBS), art = useArt([d.data?.home?.id, cover.data]), sent = useLive(async () => (await hereOf(props.id)).friends, [props.id], CLUBS).data ?? []
   if (d.error) return <Failed line={d.error} retry={d.code === 'not-found' ? undefined : d.retry} />
   if (!d.data) return <div aria-busy="true" aria-label="Loading the club"><div class="soc-skel head" /><div class="soc-skel card" /></div>
   const { club, challenges, me, home } = d.data, at = [home, ...club.boards.map((b) => b.track)].find((t) => t && (!cover.data || t.id === cover.data)) ?? home, line = art?.get(at?.id ?? ''), ended = (c: Challenge) => stateAt(c, Date.now()) === 'finished', on = challenges.filter((c) => !ended(c)), over = challenges.filter(ended), last = club.member && club.members === 1 && !club.sample
