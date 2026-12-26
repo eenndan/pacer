@@ -4,6 +4,7 @@ import { placeFor, type Kept } from '../../web/src/compare/level'
 import type { ClipFigures, Honour, LapMedia, LapPost, LapRef, LapSetup, LapTrace, Mention, Page, SessionLaps, SmallFilm, Track, User, VehicleClass, Visibility } from '../../web/src/social/contracts'
 import { NOTICE_DAYS } from './domains/laps/films'
 import { Ctx, cursorIn, cursorOf, wordIn } from './ctx'
+import { goneFor, stepsOf } from './held'
 import { seesLap, ranks, ranksFor, unblocked } from './see'
 import { and, list, sql, Sql } from './sql'
 import { seesTrack } from './tracks'
@@ -35,7 +36,7 @@ interface LapRow extends Record<string, unknown> {
   id: string; author_id: string; track_id: string; lap_time_s: number; created_at: number; edited_at: number | null; vehicle_class: string; conditions: string; visibility: string; caption: string; mentions: string | null
   setup: string | null; weight_kg: number | null; weight_for: string; sectors: string; session: string | null; level_s: number | null; open_ms: number | null; demo: number; media_state: string | null; media_line: string | null; poster_key: string | null; clip_key: string | null
   clip: string | null; likes: number; comments: number; unseen: number; kept_by: string | null; said_by: string | null; t_name: string; t_country: string; t_length: number; comments_for: string; follows: number; liked: number; saved: number; goal: string | null
-  drove_on: string | null; stood: string | null; own_was: string | null; own_best: number | null; record: number | null; ranks: number; trace: string; clip_t?: string | null
+  drove_on: string | null; stood: string | null; own_was: string | null; own_best: number | null; record: number | null; steps: string | null; booked: number; ranks: number; trace: string; clip_t?: string | null
   f_small?: string | null; f_key?: string | null; f_keep?: number | null; f_told?: string | null; f_at?: number | null; f_less?: string | null
 }
 /** What a lap keeps of how far its time is known. */
@@ -44,6 +45,25 @@ const parse = <T>(s: string | null | undefined): T | undefined => (s ? JSON.pars
 const ms = (s: number): number => Math.round(s * 1000) / 1000
 /** Whether `e` was shared before the lap `l`. */
 const before = sql`(e.created_at < l.created_at OR (e.created_at = l.created_at AND e.id < l.id))`
+
+/** What stood when each of these came, and the record of its class there now: out of the book the store keeps (held.ts), else asked of the laps. `same`: laps `e` of `l`'s class at its track. */
+async function stoodAt(c: Ctx, rows: LapRow[], gone: Set<string>, same: Sql): Promise<void> {
+  const books = new Map<string, ReturnType<typeof stepsOf>>(), open: LapRow[] = []
+  for (const r of rows) {
+    const key = `${r.track_id} ${r.vehicle_class}`
+    // No row: no lap there ranks.
+    if (!books.has(key)) books.set(key, r.steps === null && !r.booked ? [] : stepsOf(r, gone))
+    const steps = books.get(key)
+    if (!steps) { open.push(r); continue }
+    const was = steps.findLast(([id, , , at]) => at < r.created_at || (at === r.created_at && id < r.id))
+    r.stood = was ? JSON.stringify([was[2], was[4], was[5]]) : null
+    r.record = steps.at(-1)?.[2] ?? null
+  }
+  if (!open.length) return
+  const by = new Map((await c.all<{ id: string; stood: string | null; record: number | null }>(sql`SELECT l.id, (SELECT json_array(e.lap_time_s, e.level_s, e.open_ms) FROM laps e WHERE ${same} AND ${before} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS stood,
+    (SELECT e.lap_time_s FROM laps e WHERE ${same} ORDER BY e.lap_time_s LIMIT 1) AS record FROM laps l WHERE l.id IN ${list(open.map((r) => r.id))}`)).map((r) => [r.id, r]))
+  for (const r of open) { r.stood = by.get(r.id)?.stood ?? null; r.record = by.get(r.id)?.record ?? null }
+}
 
 /** Laps by id, those the reader may see. `whole`: with the clip's address and clock, which a list leaves out. `bare`: facts alone, no trace (domains/circle.ts). */
 export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare = false): Promise<Map<string, LapPost>> {
@@ -55,15 +75,14 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
   const cut = sql`(SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
   const unseen = sql`CASE WHEN l.comments > 0 AND EXISTS ${cut} THEN (SELECT COUNT(*) FROM comments x LEFT JOIN comments o ON o.id = x.reply_to WHERE x.lap_id = l.id AND x.gone_at IS NULL AND x.hidden_at IS NULL AND (x.reply_to IS NULL OR (o.gone_at IS NULL AND o.hidden_at IS NULL))
     AND (x.author_id IN ${cut} OR o.author_id IN ${cut})) ELSE 0 END`
-  const rows = await c.all<LapRow>(sql`SELECT l.*, ${unseen} AS unseen, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, ${new Sql(bare ? "'null' AS trace" : 'd.trace', [])}, ${new Sql(whole ? 'd.clip_t, f.small AS f_small, f.small_key AS f_key, f.keep AS f_keep, f.told AS f_told, f.told_at AS f_at, f.less AS f_less' : 'NULL AS clip_t', [])}, u.comments_for,
+  const [rows, gone] = await Promise.all([c.all<LapRow>(sql`SELECT l.*, ${unseen} AS unseen, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, ${new Sql(bare ? "'null' AS trace" : 'd.trace', [])}, ${new Sql(whole ? 'd.clip_t, f.small AS f_small, f.small_key AS f_key, f.keep AS f_keep, f.told AS f_told, f.told_at AS f_at, f.less AS f_less' : 'NULL AS clip_t', [])}, u.comments_for,
     EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = l.author_id) AS follows,
     EXISTS (SELECT 1 FROM marks WHERE what = 'lap-like' AND of_id = l.id AND by_id = ${c.who}) AS liked, EXISTS (SELECT 1 FROM marks WHERE what = 'lap-save' AND of_id = l.id AND by_id = ${c.who}) AS saved,
     (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1) AS goal, ${ranks('l')} AS ranks,
-    (SELECT json_array(e.lap_time_s, e.level_s, e.open_ms) FROM laps e WHERE ${same} AND ${before} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS stood,
     (SELECT json_array(e.lap_time_s, e.level_s, e.open_ms) FROM laps e WHERE ${same} AND e.author_id = l.author_id AND ${before} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS own_was,
-    (SELECT e.lap_time_s FROM laps e WHERE ${same} AND e.author_id = l.author_id ORDER BY e.lap_time_s LIMIT 1) AS own_best,
-    (SELECT e.lap_time_s FROM laps e WHERE ${same} ORDER BY e.lap_time_s LIMIT 1) AS record
-    FROM laps l JOIN tracks t ON t.id = l.track_id JOIN lap_data d ON d.lap_id = l.id JOIN users u ON u.id = l.author_id ${new Sql(whole ? 'LEFT JOIN films f ON f.lap_id = l.id' : '', [])} WHERE l.id IN ${list(all)} AND ${seesLap(c)}`)
+    (SELECT e.lap_time_s FROM laps e WHERE ${same} AND e.author_id = l.author_id ORDER BY e.lap_time_s LIMIT 1) AS own_best, h.steps, h.track_id IS NOT NULL AS booked
+    FROM laps l LEFT JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class JOIN tracks t ON t.id = l.track_id JOIN lap_data d ON d.lap_id = l.id JOIN users u ON u.id = l.author_id ${new Sql(whole ? 'LEFT JOIN films f ON f.lap_id = l.id' : '', [])} WHERE l.id IN ${list(all)} AND ${seesLap(c)}`), goneFor(c)])
+  await stoodAt(c, rows, gone, same)
   const people = await peopleOf(c, rows.map((r) => r.author_id)), named = await peopleOf(c, rows.flatMap((r) => (parse<Mention[]>(r.mentions) ?? []).map((m) => m.user.id)))
   const out = new Map<string, LapPost>()
   for (const r of rows) {
