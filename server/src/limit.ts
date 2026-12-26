@@ -115,9 +115,12 @@ const DEAR: Readonly<Record<string, number>> = {
   'social/explore': 19, 'more/boards/found': 10, 'social/trackPages': 9, 'more/boards/pages': 9, 'more/boards/where': 2, 'more/boards/tracks': 1, 'social/search': 9, 'more/boards/records': 7, 'social/records': 5, 'more/boards/people': 5, 'more/boards/drivers': 5, 'social/rivals': 5, 'social/challenges': 5,
 }
 const DEAR_A_MINUTE = 600, DEAR_A_LINE = 2400
+/** The size of that store: in a smaller one they read less, and count for less. */
+const DEAR_AT = 1500 * M
 export async function dear(c: Ctx, path: string, args: readonly unknown[]): Promise<void> {
-  const by = path === 'social/recordBook' ? (args[0] ? 0 : 94) : path === 'social/feed' ? ((args[1] as { sort?: unknown } | null | undefined)?.sort === 'pace' ? 13 : 0) : Object.hasOwn(DEAR, path) ? DEAR[path]! : 0
-  if (!by) return
+  const is = path === 'social/recordBook' ? (args[0] ? 0 : 94) : path === 'social/feed' ? ((args[1] as { sort?: unknown } | null | undefined)?.sort === 'pace' ? 13 : 0) : Object.hasOwn(DEAR, path) ? DEAR[path]! : 0
+  if (!is) return
+  const by = Math.max(1, Math.round(is * Math.min(1, c.size / DEAR_AT)))
   await limit(c, 'dear', DEAR_A_MINUTE, 6e4, undefined, { by })
   // Accounts cost nothing to make: with eight of them one had eight times as much. Who was there before a week ago is not held up by them.
   if (isNew(c)) { const { key, times } = lineOf(c); await limit(c, 'dear-line', DEAR_A_LINE * times, 6e4, key, { by }) }

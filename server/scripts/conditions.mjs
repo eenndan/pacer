@@ -42,8 +42,8 @@ try {
   if (code.status !== 200) console.log(code.text, log().slice(-1500))
   ok('nothing of it kept to be read', db.prepare('SELECT COUNT(*) AS n FROM outbox').get().n === 0 && db.prepare('SELECT COUNT(*) AS n FROM codes').get().n === 1)
   ok('and the local shortcut is not there', (await post('more/account/local', 'somebody')).status === 404 && (await post('more/account/outbox', 'a@example.test')).status === 404 && db.prepare('SELECT COUNT(*) AS n FROM users').get().n === 0)
-  const [plainPage, noCheck] = await Promise.all([ask('/'), ask('/check')])
-  ok('without Turnstile there is no such page, and the log says what is missing for strangers', !/turnstile/i.test(noCheck.text) && /notForStrangersWithout.*Turnstile.*RATE/.test(log()))
+  const [plainPage, noCheck, noHost] = await Promise.all([ask('/'), ask('/checked'), ask('/', { Host: 'check.pacer.example', Origin: 'https://check.pacer.example' })])
+  ok('without Turnstile there is no such page, and the log says what is missing for strangers', !/turnstile|pacer-check/i.test(noCheck.text + noHost.text) && /notForStrangersWithout.*Turnstile.*RATE/.test(log()))
   db.close()
 
   // ---- the line it is asked over (SRV-91): at an address of the world only https is answered; plain http is sent there, and no session is ever begun or read over it.
@@ -60,7 +60,7 @@ try {
 
   {
   // ---- Turnstile and the rate limiting binding, each with a stand-in (SRV-98). The first runs by a developer's setting: a server of the world names Cloudflare and nobody else.
-  const it = await standin(), from = (ip) => (path, ...args) => ask(`/api/${path}`, { method: 'POST', body: JSON.stringify({ ...args }), 'CF-Connecting-IP': ip }), value = (r) => JSON.parse(r.text).value, error = (r) => JSON.parse(r.text).error?.code, host = '127.0.0.1'
+  const it = await standin(), from = (ip) => (path, ...args) => ask(`/api/${path}`, { method: 'POST', body: JSON.stringify({ ...args }), 'CF-Connecting-IP': ip }), value = (r) => JSON.parse(r.text).value, error = (r) => JSON.parse(r.text).error?.code, host = 'check.127.0.0.1'
   await start({ STAGE: 'local', mail: false, ...TURNSTILE(it) })
   const eve = from('203.0.113.5'), A = 'more/account/', to = 'person@example.test', bare_ = await eve(`${A}sendCode`, to, 'sign-in'), good = () => it.token({ hostname: host, action: 'code' })
   ok('Turnstile: a stranger is asked first, and no mail goes', value(bare_)?.check === true && value(await eve(`${A}outbox`, to)).length === 0)
@@ -73,14 +73,21 @@ try {
   for (let i = 0; i < 30; i++) await eve(`${A}sendCode`, to, 'sign-in')
   ok('whoever shows nothing uses up nothing of the address’s codes', typeof value(await from('203.0.113.6')(`${A}sendCode`, to, 'sign-in', good())) === 'string')
   const in_ = await ask(`/api/${A}enterCode`, { method: 'POST', body: JSON.stringify({ 0: to, 1: value(await eve(`${A}outbox`, to)).at(-1).subject.slice(0, 6), 2: 'sign-in', 3: sent }), 'CF-Connecting-IP': '203.0.113.5' }), Cookie = in_.headers['set-cookie'].map((c) => c.split(';')[0]).filter((c) => c.includes('known')).join()
-  ok('a browser that was in the account is not asked', typeof value(await ask(`/api/${A}sendCode`, { method: 'POST', body: JSON.stringify({ 0: to }), Cookie })) === 'string')
+  const session = in_.headers['set-cookie'].map((c) => c.split(';')[0]).find((c) => c.includes('session')), as_ = async (Cookie, m) => value(await ask(`/api/${A}sendCode`, { method: 'POST', body: JSON.stringify({ 0: m }), Cookie }))
+  ok('who is signed in to it is not asked', typeof await as_(session, to) === 'string' && (await as_(session, 'b@example.test')).check === true)
+  ok('a browser that only was there once is: to be spared would tell which address has an account', JSON.stringify(await as_(Cookie, to)) === JSON.stringify(await as_(Cookie, 'nobody@example.test')) && (await as_(Cookie, to)).check === true)
   it.down = true
   ok('where it does not answer, nobody is let through', error(await eve(`${A}sendCode`, 'other@example.test', 'sign-in', good())) === 'unavailable')
-  const [app, small] = await Promise.all([ask('/'), ask('/check')]), policy = small.headers['content-security-policy']
+  await start({ STAGE: 'local', mail: false, ...TURNSTILE(it), TURNSTILE_SECRET: 'another' })
+  it.down = false
+  ok('a secret that is not right is no "you are none": it is said, and counted for staff', error(await eve(`${A}sendCode`, 'other@example.test', 'sign-in', good())) === 'unavailable' && /Turnstile: invalid-input-secret/.test(log()))
+  const at = { Host: `check.localhost`, Origin: 'http://check.localhost' }, [app, small, back, ...others] = await Promise.all([ask('/'), ask('/', at), ask('/checked'), ask('/index.html', at), ask('/api/social/me', { ...at, method: 'POST', body: '{}', Cookie: session }), ask('/media/x', at), ask('/', { ...at, method: 'POST', body: '{}' })]), policy = small.headers['content-security-policy']
+  ok('the host of the check answers nothing but the check', others.every((r) => r.status === 404 && r.text === 'Nothing here.\n'))
+  ok('what hands the proof back is ours alone', back.status === 200 && !/http/.test(back.headers['content-security-policy']) && !back.text.includes(it.url) && /default-src 'none'/.test(back.headers['content-security-policy']))
   ok('the page is cut off from other hosts as before; the small one lets that one in and can ask nothing of us', app.headers['content-security-policy'] === plainPage.headers['content-security-policy'] && !/challenges|http/.test(app.headers['content-security-policy']) && /default-src 'none'/.test(policy) && !/connect-src|unsafe/.test(policy) && /frame-ancestors 'none'/.test(policy) && policy.includes(it.url))
-  await start({ ...ALL, TURNSTILE_SITE_KEY: 'k</script>', TURNSTILE_SECRET: 'y' })
-  const real = await ask('/check')
-  ok('at an address of the world it is Cloudflare’s own', real.status === 200 && real.headers['content-security-policy'].includes('https://challenges.cloudflare.com') && !real.text.includes('k</script>') && !/TURNSTILE/.test(log().split('notForStrangers')[1] ?? ''))
+  await start({ ...ALL, TURNSTILE_SITE_KEY: 'k</script>', TURNSTILE_SECRET: 'y' }, ['--upstream-protocol', 'https'])
+  const real = await ask('/', { Host: 'check.pacer.example', Origin: 'https://check.pacer.example' })
+  ok('at an address of the world it is Cloudflare’s own', real.status === 200 && real.headers['content-security-policy'].includes('https://challenges.cloudflare.com') && !real.text.includes('k</script>') && real.text.includes('"https://pacer.example/checked"') && !/TURNSTILE/.test(log().split('notForStrangers')[1] ?? ''))
   it.close()
 
   await start({ STAGE: 'local', mail: false, rate: { RATE: 40, RATE_MEDIA: 20 } })
