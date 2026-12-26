@@ -10,11 +10,10 @@ import { type LapChannels, cornerWindows, lapChannels, projectOnLap, sessionThet
 import { type Alignment, type CornerAnalysis, type LapArrays, type Trace, analyzeCorners, lapCornerStats } from '../analysis/corners'
 import type { LapTelemetry, LapTrace, Track } from '../social/contracts'
 import { interp } from '../analysis/lag'
-import { shapeOf } from '../social/layouts'
 import { atFraction, fractionAt } from '../social/maths'
-import { walk } from '../social/oneRoad'
 import { driftless, lineOf, matchTo, resampled, strayM, traceOf, turned, warpBetween } from './align'
-import { apartMs, asksOf, besideLine, beyond, offBy, roughLess, roughOf } from './level'
+import { apartBy } from './apart'
+import { apartMs, asksOf, besideLine, beyond, roughLess, roughOf } from './level'
 import { releaseM, slowingOf } from './release'
 import { speedInPlace } from './steady'
 import { BRAKE_M, type CompareAnswer, type CompareAsk, type CornerCard, type Part, type Span, type Spans, type Third, type Through, levelOf } from './types'
@@ -148,13 +147,13 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   const { ref } = q, wrote = q.laps, f = byFilm(frameOf(q), q), laps = (f?.laps ?? wrote).map(speedInPlace), first = laps[ref]!, n = first.t.length, none = (): Spans => ({ brake: [], coast: [], holes: [] })
   const of = laps.map((l): LapArrays => ({ d: traceOf(l).d, v: Float64Array.from(l.speed), elapsed: Float64Array.from(l.t) }))
   // SRV-83: and what the two lie apart by says how far they can be trusted, whether a recording knows of its drift or not. Of the lap's time that is so with films too.
-  const drifted = (i: number): boolean => !!(wrote[i]!.drift ?? wrote[ref]!.drift), walks = laps.map((l, i) => (i === ref || q.one || !f?.real[i] ? null : walk(shapeOf(first), shapeOf(l)))), seen = (i: number): boolean => !!q.film?.[i]
-  const roams = walks.map((w, i) => (w && !seen(i) && !drifted(i) && w.roamM > STEADY_M ? w.roamM : 0)), offs = walks.map((w, i) => (w ? offBy(w, drifted(i)) : null))
+  const drifted = (i: number): boolean => !!(wrote[i]!.drift ?? wrote[ref]!.drift), offs = wrote.map((l, i) => (i === ref || q.one || !f?.real[i] ? null : apartBy(wrote[ref]!, l))), seen = (i: number): boolean => !!q.film?.[i]
+  const roams = offs.map((x, i) => (x && !seen(i) && !drifted(i) && x.walked.roamM > STEADY_M ? x.walked.roamM : 0))
   const aligned = laps.map((l, i) => resampled(l, warpBetween(n, i === ref ? null : f?.on[ref] ?? null, first.lengthM, f?.on[i] ?? null, l.lengthM), i === ref || !!f?.real[i], first.lengthM)).map((a, i) => ({ ...a, ...(roams[i] ? { roamM: roams[i]! } : {}), ...(laps[i]!.drift || !wrote[i]!.drift ? {} : { driftless: true as const }), ...(laps[i]!.drift || roams[i] ? { drifts: true as const } : {}), ...(i !== ref && q.film?.[i]?.length === n && f?.on[i] && f.on[ref] ? { filmed: true as const } : {}) }))
   /** From a place on a lap to that on the reference. */
   const back = (i: number, [a, b]: readonly [number, number]): Span => [fractionAt(aligned[i]!.warp, a), fractionAt(aligned[i]!.warp, b)]
   const spans = wrote.map((l, i): Spans => ({ ...none(), holes: holesOf(l).map((h) => back(i, h)) }))
-  const rough = wrote.map((l, i) => (roams[i] ? 3 : roughOf(l))), by = wrote.map(beyond), asks = wrote.map((l, i) => { const x = offs[i]; return Math.max(asksOf(l), x ? (4 * x.lineM) / Math.max(8, laps[i]!.speed[0]! + first.speed[0]!) : 0) })
+  const rough = wrote.map((l, i) => (roams[i] ? 3 : roughOf(l))), by = wrote.map(beyond), asks = wrote.map((l, i) => Math.max(asksOf(l), offs[i]?.lapS ?? 0))
   if (!f) return { laps: aligned, parts: [{ name: 'Lap', from: 0, to: 1, ms: laps.map((l) => Math.round(l.t[l.t.length - 1]! * 1000)), level: rough.map((r, i) => Math.round(by[i]! * levelOf(undefined, r))) }], corners: [], spans, unsteady: rough, asks }
 
   const ids = laps.map((_, i) => i)

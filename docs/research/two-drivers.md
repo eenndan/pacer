@@ -49,7 +49,7 @@ That is the price: under a poor sky a true loss is mostly not told either. It wa
 list: 385 times, 236 not by half; now 203, and 74.
 
 **What still is not right.** Short recordings under 1 to 2 m of wander: the two lines lie well on each other and are off together. Half of the few corners told there are still too large by half, one in
-seven the wrong way. Lap times under the poorest skies, held out, are past their limit in 10 to 13 %. Pages that do not lay the laps on each other (boards, records, a duel's row) go by the table as before.
+seven the wrong way. Lap times under the poorest skies, held out, are past their limit in 10 to 13 %. Leaderboards, records and duels ask the lines too since SRV-83.5, below; badges, news and Club days still go by the table alone.
 
 ## Can the films of two cameras place each other
 
@@ -90,3 +90,24 @@ six times more roughly, which takes about as long again as the match itself, in 
 | SRV-83.2 | Such a corner beside the start line | level under what the lap time is, as within one recording (SRV-78.4) |
 | SRV-83.3 | Films of two recordings | place laps only where they show one road; half of the mean shift; said to be less sure than one camera's |
 | SRV-83.4 | Send and Post in Compare on a phone | right under the gap, which is known at once; all that comes in later is under them |
+
+## Boards, records and duels, 26 December
+
+They went by the table of before, so of two close laps they said another than Compare. Made-up pairs of drivers, up to 1 s apart, of all such pairs:
+
+| wander | said another than Compare: before, now | the slower one ahead: before, now, in Compare |
+| --- | --- | --- |
+| steady | 3.8 %, 0.0 % | 0.0 %, 0.0 %, 0.0 % |
+| 1 m | 13.5 %, 0.0 % | 0.6 %, 0.2 %, 0.2 % |
+| 2 m | 18.6 %, 0.6 % | 1.3 %, 0.1 %, 0.1 % |
+| 4 m | 28.0 %, 1.1 % | 2.7 %, 0.3 %, 0.3 % |
+
+Now they ask the two lines of the lap as it was posted, by the one function that Compare asks (`web/src/compare/apart.ts`), under the table of before never. What is left is meant: what a lap says of itself still
+counts on a board for the quicker one alone (SRV-34.2), in Compare for both. Times, gaps, places and who holds a record are what they were; only "level" is said oftener, and a duel by less than the lines show is a draw. A duel decided
+before stays as it was decided. `two_check.ts` holds it on pairs of its own: 0.0, 0.0 and 1.0 % at steady, 2 and 8 m, where the table alone has 4.4, 24.0 and 47.0 %; `server/scripts/try/lined.mjs` holds it on the server.
+
+Only pairs under 3 s apart that the table does not call level are asked: the first with each, and each with the one above. A pair is some 2 ms, once: the server keeps it (`laps_between`). At most 60 new ones a look, so the first look at a
+long leaderboard has some places by the table alone, the next look the rest.
+
+**What still is not right.** The badge under a lap, Home's "Record" card, Activity, Day and Club days, Two drivers, the number of level laps in the list of challenges and the cards of a feed go by the table alone. A line that was
+made to wander on purpose makes its lap level with quicker ones, on a board as in Compare; it moves no place, but it can make a draw of a duel. All of it is on made-up receivers: no real pair of cameras was tried.
