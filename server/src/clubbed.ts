@@ -3,37 +3,43 @@
 import { VEHICLE_CLASSES, type User, type VehicleClass } from '../../web/src/social/contracts'
 import type { Ctx } from './ctx'
 import { USER, userOf, type UserRow } from './dress'
-import { goneFor } from './held'
-import { barred, seesLap } from './see'
+import { away, barred, seesLap } from './see'
 import { list, sql, Sql } from './sql'
 import { seesTrack } from './tracks'
 
 const col = (s: string): Sql => new Sql(s, [])
-/** Those of a club this reader may know of, the first first: `what` of the member `m`. Whom they do not see (`gone`) is read once and left out here: asked of the store at each of a thousand it is a row each time. */
-async function inIt<T extends { user_id: string }>(c: Ctx, club: string, most: number, what: Sql, gone: Promise<Set<string>>): Promise<T[]> {
-  const first = (n: number) => c.all<T>(sql`SELECT m.user_id${what} WHERE m.club_id = ${club} AND m.left_at IS NULL ORDER BY m.joined_at, m.user_id LIMIT ${n}`)
-  const [rows, off] = await Promise.all([first(most + SPARE), gone]), left = (all: T[]) => all.filter((r) => !off.has(r.user_id)).slice(0, most), some = left(rows)
-  // More than there was room for are not theirs to see: now it is known how many that may be.
-  return some.length < most && rows.length === most + SPARE ? left(await first(most + off.size)) : some
+/** Those of a club this reader may know of, the first first: `what` of the member `m`. Whom they do not see comes with them, read once, and is left out here: asked of the store at each of a thousand it is a row
+ *  each time. In the same statement, and so of the same moment: somebody who blocks the reader and then does something is not told of by an answer that knows only the one. */
+async function inIt<T extends { user_id: string }>(c: Ctx, club: string, most: number, what: readonly string[] = []): Promise<T[]> {
+  const first = (n: number) => c.all<T & { off: number }>(sql`SELECT * FROM (SELECT m.user_id, 0 AS off${col(what.map((k) => `, u.${k}`).join(''))} FROM club_members m ${col(what.length ? 'CROSS JOIN users u ON u.id = m.user_id' : '')} WHERE m.club_id = ${club} AND m.left_at IS NULL ORDER BY m.joined_at, m.user_id LIMIT ${n})
+    UNION ALL SELECT id, 1${col(', NULL'.repeat(what.length))} FROM ${away(c)}`)
+  for (let n = most + SPARE; ;) {
+    const all = await first(n), off = new Set(all.flatMap((r) => (r.off ? [r.user_id] : []))), rows = all.filter((r) => !r.off), some = rows.filter((r) => !off.has(r.user_id)).slice(0, most)
+    // Fewer, and more were there than are looked at: very many of the first are not theirs to see. Now it is known how many that may be.
+    if (some.length === most || rows.length < n) return some
+    n = Math.max(2 * n, most + off.size)
+  }
 }
 const SPARE = 20
-export const idsIn = async (c: Ctx, club: string, most: number): Promise<string[]> => (await inIt(c, club, most, col(' FROM club_members m'), goneFor(c))).map((r) => r.user_id)
+export const idsIn = async (c: Ctx, club: string, most: number): Promise<string[]> => (await inIt(c, club, most)).map((r) => r.user_id)
 /** As `peopleOf` (dress.ts) has people. Many have the same home track: whether the reader knows of it is asked once a track. */
-export async function peopleIn(c: Ctx, club: string, most: number, gone = goneFor(c)): Promise<User[]> {
-  const rows = await inIt<UserRow & { user_id: string }>(c, club, most, col(`, ${USER.split(', ').map((k) => `u.${k}`).join(', ')} FROM club_members m CROSS JOIN users u ON u.id = m.user_id`), gone)
+export async function peopleIn(c: Ctx, club: string, most: number): Promise<User[]> {
+  const rows = await inIt<UserRow & { user_id: string }>(c, club, most, USER.split(', '))
   const homes = new Set(rows.flatMap((r) => r.home_track_id ?? [])), seen = new Set(homes.size ? (await c.all<{ id: string }>(sql`SELECT t.id FROM tracks t WHERE t.id IN ${list(homes)} AND ${seesTrack(c)}`)).map((t) => t.id) : [])
   return rows.map((r) => userOf({ ...r, home_track_id: r.home_track_id !== null && seen.has(r.home_track_id) ? r.home_track_id : null }))
 }
 
-/** Where its people have laps that rank, and in which classes, by name: what the store counts (migrations/0087_clubbed.sql), without what only those drove whom this reader does not see. */
-export async function boardsIn(c: Ctx, club: string, gone = goneFor(c)): Promise<{ track: { id: string; name: string; country: string; lengthM: number }; classes: VehicleClass[] }[]> {
-  const [rows, unseen] = await Promise.all([
-    c.all<{ id: string; name: string; country: string; length_m: number; n: string }>(sql`SELECT t.id, t.name, t.country, t.length_m, b.n FROM (SELECT track_id, json_group_object(vehicle_class, n) AS n FROM club_drove WHERE club_id = ${club} GROUP BY track_id) b CROSS JOIN tracks t ON t.id = b.track_id`),
-    gone.then((off) => (off.size ? c.all<{ track_id: string; vehicle_class: string }>(sql`SELECT d.track_id, d.vehicle_class FROM ${list(off)} a CROSS JOIN club_members m ON m.club_id = ${club} AND m.user_id = a.value AND m.left_at IS NULL CROSS JOIN drove d ON d.author_id = m.user_id`) : [])),
-  ]), key = (track: string, v: string): string => `${track} ${v}`, off = new Map<string, number>()
-  for (const r of unseen) { const k = key(r.track_id, r.vehicle_class); off.set(k, (off.get(k) ?? 0) + 1) }
-  return rows.sort((a, b) => a.name.localeCompare(b.name)).flatMap((t) => {
-    const n = JSON.parse(t.n) as Record<string, number>, classes = VEHICLE_CLASSES.filter((v) => (n[v] ?? 0) > (off.get(key(t.id, v)) ?? 0))
+/** Where its people have laps that rank, and in which classes, by name: what the store counts (migrations/0087_clubbed.sql), without what only those drove whom this reader does not see.
+ *  The count and what is to be taken off it are one statement: between two, one of those may leave, and their track would be told for once. */
+export async function boardsIn(c: Ctx, club: string): Promise<{ track: { id: string; name: string; country: string; lengthM: number }; classes: VehicleClass[] }[]> {
+  type Row = { id: string; n: string; name: string; country: string; length_m: number; who: null } | { id: string; n: string; who: string }
+  const all = await c.all<Row>(sql`SELECT t.id, b.n, NULL AS who, t.name, t.country, t.length_m FROM (SELECT track_id, json_group_object(vehicle_class, n) AS n FROM club_drove WHERE club_id = ${club} GROUP BY track_id) b CROSS JOIN tracks t ON t.id = b.track_id
+    UNION ALL SELECT d.track_id, d.vehicle_class, m.user_id, NULL, NULL, NULL FROM ${away(c)} a CROSS JOIN club_members m ON m.club_id = ${club} AND m.user_id = a.id AND m.left_at IS NULL CROSS JOIN drove d ON d.author_id = m.user_id`)
+  // Somebody shut out and blocked besides is there twice, and counts once.
+  const key = (track: string, v: string): string => `${track} ${v}`, off = new Map<string, Set<string>>()
+  for (const r of all) if (r.who !== null) { const k = key(r.id, r.n), who = off.get(k); if (who) who.add(r.who); else off.set(k, new Set([r.who])) }
+  return all.flatMap((r) => (r.who === null ? [r] : [])).sort((a, b) => a.name.localeCompare(b.name)).flatMap((t) => {
+    const n = JSON.parse(t.n) as Record<string, number>, classes = VEHICLE_CLASSES.filter((v) => (n[v] ?? 0) > (off.get(key(t.id, v))?.size ?? 0))
     return classes.length ? [{ track: { id: t.id, name: t.name, country: t.country, lengthM: t.length_m }, classes }] : []
   })
 }

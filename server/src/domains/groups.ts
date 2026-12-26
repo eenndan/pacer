@@ -16,7 +16,6 @@ import { between } from '../between'
 import { boardsIn, idsIn, peopleIn } from '../clubbed'
 import { cursorIn, cursorOf, lost, mayNot, need, newId, no, type Ctx } from '../ctx'
 import { laps, peopleOf, refs } from '../dress'
-import { goneFor } from '../held'
 import { limit } from '../limit'
 import { tell } from '../live'
 import { away, ranks, seesLap, unblocked, unmuted } from '../see'
@@ -90,7 +89,7 @@ const onOf = (on: unknown): boolean => { if (on === undefined) return true; if (
 /** So many of a club are named, and on its page. */
 const PEOPLE = 1000, FEW = 12
 async function clubAt(c: Ctx, r: ClubRow, most: number): Promise<ClubPage> {
-  const gone = goneFor(c), [people, boards] = await Promise.all([peopleIn(c, r.id, most, gone), boardsIn(c, r.id, gone)])
+  const [people, boards] = await Promise.all([peopleIn(c, r.id, most), boardsIn(c, r.id)])
   return { ...clubOf(c, r), people, boards }
 }
 const theirs = (c: Ctx): Sql => sql`k.id IN (SELECT club_id FROM club_members WHERE user_id = ${c.who} AND left_at IS NULL)`

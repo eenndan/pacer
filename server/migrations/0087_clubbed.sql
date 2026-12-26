@@ -2,7 +2,6 @@
 -- them drove at for it, 16,000 rows for a club of a thousand. Counted from `drove` (0022), which has one row a driver, track and class, by the store itself, whoever writes; whom a reader does not see is
 -- taken off when it is read (src/clubbed.ts). A closed club takes its rows with it.
 CREATE TABLE club_drove (club_id TEXT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE, track_id TEXT NOT NULL, vehicle_class TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (club_id, track_id, vehicle_class)) WITHOUT ROWID;
-INSERT INTO club_drove SELECT m.club_id, d.track_id, d.vehicle_class, COUNT(*) FROM club_members m CROSS JOIN drove d ON d.author_id = m.user_id WHERE m.left_at IS NULL GROUP BY 1, 2, 3;
 
 -- Somebody drove somewhere for the first time, or has no lap left there. (What they were the only one of goes first: a row is not written twice.)
 CREATE TRIGGER drove_clubbed AFTER INSERT ON drove BEGIN
@@ -27,3 +26,7 @@ CREATE TRIGGER club_out_drove AFTER DELETE ON club_members WHEN old.left_at IS N
   DELETE FROM club_drove WHERE club_id = old.club_id AND n = 1 AND (track_id, vehicle_class) IN (SELECT track_id, vehicle_class FROM drove WHERE author_id = old.user_id);
   UPDATE club_drove SET n = n - 1 WHERE club_id = old.club_id AND (track_id, vehicle_class) IN (SELECT track_id, vehicle_class FROM drove WHERE author_id = old.user_id);
 END;
+-- What is there already, after the triggers and not before them: whatever is driven, joined or left meanwhile is counted by them, and what is counted here takes the place of what they had. Before it they count
+-- less than there is and never more, so nothing stays that is not there; begun from nothing, for the first of them were there without the others.
+DELETE FROM club_drove;
+INSERT INTO club_drove SELECT m.club_id, d.track_id, d.vehicle_class, COUNT(*) FROM club_members m CROSS JOIN drove d ON d.author_id = m.user_id WHERE m.left_at IS NULL GROUP BY 1, 2, 3 ON CONFLICT DO UPDATE SET n = excluded.n;
