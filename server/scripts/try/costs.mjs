@@ -4,6 +4,7 @@ import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, DAY = 864e5, today = Math.floor(Date.now() / DAY), M = 1e6
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql}: ${a.errors[0].message}`); return a.result[0].results.rows }
 const part = () => Math.floor(Math.random() * 256), ip = `${120 + (part() % 80)}.${part()}.${part()}.${part()}`, there = (h, a = ip) => as(h && `${h}_${run}`, '', a)
+const far = `8.${part()}.${part()}`
 const has = async (key) => (await db(`SELECT COALESCE(SUM(n), 0) FROM limits WHERE key = '${key}|${today}'`))[0][0], fill = (key, n) => db(`INSERT INTO limits (key, n, ends_at) VALUES ('${key}|${today}', ${n}, ${(today + 1) * DAY}) ON CONFLICT (key) DO UPDATE SET n = ${n}`)
 const code = async (w, path, ...a) => (await w.once(path, ...a)).error?.code ?? 'ok', years = (id, days) => db(`UPDATE users SET created_at = ${Date.now()} - ${days} * ${DAY} WHERE id = '${id}'`)
 const amy = await there('cost_a'), id = (await amy.ask('social/me')).id, given = await sampleDrive()
@@ -28,7 +29,7 @@ await db(`DELETE FROM blobs WHERE key LIKE '${id}/fi%'`)
 
 // ---- what others are told of, or have to look at
 const host = await there('cost_h', `${ip}9`.slice(0, 15)), theirs = await host.ask('social/share', { track: { name: `Cost ${run}h` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
-await there('cost_i', '9.8.7.5')
+await there('cost_i', `${far}.5`)
 await host.ask('social/setPrivacy', { messages: 'everyone' })
 const talk = await amy.ask('community/messages/startThread', [`cost_h_${run}`]), acts = { message: [300, 3000, 'community/messages/send', talk.id, { text: 'x' }], comment: [80, 600, 'social/comment', theirs.id, 'x', 10], tie: [100, 1000, 'social/follow', `cost_h_${run}`], report: [10, 100, 'social/report', 'lap', theirs.id, 'Spam'] }
 const off = []
@@ -58,15 +59,15 @@ await years(id, 8)
 ok('and after a week there is more', (await code(amy, 'social/feed')) === 'ok')
 
 // ---- what is laid into the database
-const note = (n) => young2.once('more/kept/put', [{ c: 'drafts', id: `n${n}`, v: { id: `n${n}`, x: 'y'.repeat(200_000) }, at: Date.now() }]), young2 = await there('cost_z', '9.8.7.3'), zid = (await young2.ask('social/me')).id
+const note = (n) => young2.once('more/kept/put', [{ c: 'drafts', id: `n${n}`, v: { id: `n${n}`, x: 'y'.repeat(200_000) }, at: Date.now() }]), young2 = await there('cost_z', `${far}.3`), zid = (await young2.ask('social/me')).id
 await note(1)
 let laid = 0
 for (let i = 0; i < 20 && !(laid = await has(`stored|${zid}`)); i++) await new Promise((r) => setTimeout(r, 100))
-ok(`what is kept is counted by its bytes, for whoever keeps it and for their line (${laid})`, laid > 200_000 && laid < 230_000 && (await has('stored-new|9.8.7.3')) >= laid && (await has('stored-all|9.8.7.3')) >= laid)
+ok(`what is kept is counted by its bytes, for whoever keeps it and for their line (${laid})`, laid > 200_000 && laid < 230_000 && (await has(`stored-new|${far}.3`)) >= laid && (await has(`stored-all|${far}.3`)) >= laid)
 await fill(`stored|${zid}`, 10 * M)
 ok('ten million of them end the first day, for what is written alone', (await note(2)).error?.code === 'forbidden' && (await code(young2, 'social/feed')) === 'ok')
 await years(zid, 8)
-const weekOld = (await note(3)).error === undefined; await years(zid, 0); await fill(`stored|${zid}`, 0); await fill('stored-new|9.8.7.3', 60 * M)
+const weekOld = (await note(3)).error === undefined; await years(zid, 0); await fill(`stored|${zid}`, 0); await fill(`stored-new|${far}.3`, 60 * M)
 ok('after a week there is more; and what a line’s new accounts lay in together has an end', weekOld && (await note(4)).error?.code === 'forbidden')
 
 // ---- all who are on one line
@@ -89,10 +90,10 @@ ok('signing in and leaving go on, sixty times a minute', calls.slice(0, 55).ever
 ok('another line knows nothing of it', (await code(await as(undefined, '', `${ip}8`.slice(0, 15) === ip ? '9.9.9.9' : '9.9.9.8'), 'social/feed')) === 'ok')
 
 // ---- the dearest, so many in a minute: they hold up everybody
-const quick = await there('cost_q', '9.8.7.6'), all = await Promise.all(Array.from({ length: 12 }, () => code(quick, 'social/recordBook')))
+const quick = await there('cost_q', `${far}.6`), all = await Promise.all(Array.from({ length: 12 }, () => code(quick, 'social/recordBook')))
 ok('of the dearest question there is six in a minute, and of one track’s book no such end', all.filter((x) => x === 'ok').length === 6 && (await code(quick, 'social/recordBook', theirs.track.id)) === 'ok')
 
-const some = await Promise.all(['r', 's', 't', 'u', 'w', 'x'].map((x) => there(`cost_${x}`, '9.8.7.4'))), them = await Promise.all(some.flatMap((w) => Array.from({ length: 6 }, () => code(w, 'social/recordBook')))), sold = await there('cost_v', '9.8.7.4')
+const some = await Promise.all(['r', 's', 't', 'u', 'w', 'x'].map((x) => there(`cost_${x}`, `${far}.4`))), them = await Promise.all(some.flatMap((w) => Array.from({ length: 6 }, () => code(w, 'social/recordBook')))), sold = await there('cost_v', `${far}.4`)
 await years((await sold.ask('social/me')).id, 30)
 ok('six new accounts on one line have no more of them than four, and who was there before has their own', them.filter((x) => x === 'ok').length === 25 && (await code(sold, 'social/recordBook')) === 'ok')
 
