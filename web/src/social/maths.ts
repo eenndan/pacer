@@ -136,10 +136,16 @@ export const plain = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu
 const TYPED: Record<string, string> = { ß: 'ss', ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', æ: 'ae', œ: 'oe', ı: 'i', ħ: 'h', ς: 'σ' }
 /** A name as it is looked for: "strasse" finds "Straße", "lukasz" "Łukasz", "@mika" the handle. Only for that: what makes a name one of its kind goes by `plain`. */
 export const sought = (s: string): string => plain(s.normalize('NFKD')).replace(/[ßøłđðþæœıħς]/g, (x) => TYPED[x]!).replace(/^@ */, '')
+const SPELT: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ø: 'oe', å: 'aa' }
+/** Every way a name is typed: "Müller" as "muller" and as "mueller". Both are kept: were "ue" read as "u" everywhere, "el" would not find "Manuel". The first is the name's own. */
+export const spellings = (s: string): string[] => {
+  const one = sought(s), low = s.normalize('NFC').toLowerCase(), long = low.replace(/[äöüøå]/g, (x) => SPELT[x]!)
+  return long === low ? [one] : [one, sought(long)]
+}
 /** How well `text` answers the question `q`: 2 a word begins so, 1 somewhere in it, 0 not at all. */
 export const matches = (text: string, q: string): number => {
-  const t = sought(text), w = sought(q)
-  return !w || t.startsWith(w) || t.includes(` ${w}`) ? 2 : t.includes(w) ? 1 : 0
+  const all = spellings(q)
+  return Math.max(...spellings(text).flatMap((t) => all.map((w) => (!w || t.startsWith(w) || t.includes(` ${w}`) ? 2 : t.includes(w) ? 1 : 0))))
 }
 
 /** The laps a query asks for, in its order. Whose laps (`scope`) is the caller's to have settled. */
