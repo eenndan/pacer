@@ -45,7 +45,7 @@ async function person(name, viewport, touch) {
       await p.wait(1200)
       await page.getByRole('combobox', { name: 'Caption' }).fill(words)
       await last?.()
-      await p.on('Post').click()
+      await p.on(track ? 'Next' : 'Post').click()
       // Nobody has been here: it asks what the track is called.
       if (track) { await p.sheet.getByLabel("Track's name").fill(track); await page.keyboard.press('Enter') }
     } }

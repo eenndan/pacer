@@ -258,7 +258,7 @@ export default {
     await on('button', 'Make the day').click()
     await on('heading', 'Winter test').waitFor()
     await go('#/club/c-six-speed')
-    await page.getByRole('link', { name: /^Telemetry day: (?!Winter)/ }).first().click()
+    await page.getByRole('link', { name: /^Track day: (?!Winter)/ }).first().click()
     await on('button', /^C2: everybody/).click()
     await on('link', 'Watch C2 in Compare').click()
     await page.waitForURL(/#\/compare\/.+p=c2/)

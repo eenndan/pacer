@@ -1242,7 +1242,7 @@ export class LocalApi implements SocialApi {
   private async keepProfile(d: ProfileDraft, s: State): Promise<User> {
     if (this.reader !== ME) throw new SocialError('forbidden', "A sample driver's profile stays as it is.")
     const { typed } = await words(), handle = d.handle.trim().replace(/^@/, '').toLowerCase(), name = typed(d.name, 40)
-    if (!HANDLE_RE.test(handle)) throw new SocialError('invalid', 'A handle is 2 to 20 letters, digits or underscores.')
+    if (!HANDLE_RE.test(handle)) throw new SocialError('invalid', 'A username is 2 to 20 letters, digits or underscores.')
     if (!name) throw new SocialError('invalid', 'Give yourself a name to show.')
     if ([...this.world!.users, ...s.friends].some((u) => u.handle === handle)) throw new SocialError('taken', `@${handle} is taken.`)
     const was = s.me ?? GUEST, { avatarSeed = was.avatarSeed, homeTrackId = was.homeTrackId, vehicleClass = was.vehicleClass ?? null } = d

@@ -27,6 +27,7 @@ export default {
     expect(tops.size === 1, `what is under it stood at ${[...tops]}`)
     step('two quick taps')
     await on('button', 'Next corner').first().tap()
+    await page.evaluate(() => scrollTo(0, 0))   // the tap may have moved the page to come to its button
     const way = page.getByRole('region', { name: 'C3: nothing to try' }).getByRole('button', { name: /^Go to C2: 0\.\d\d s lost$/ })
     // Where it is once it stands still and nothing is over it: measured while the card still moved, both taps went beside it (SRV-94).
     await way.tap({ trial: true })
