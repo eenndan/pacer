@@ -119,10 +119,11 @@ const out = (await (await cat.go(`/api/${A}takeOut`, { method: 'POST', headers: 
 ok('all of one’s own does not say how somebody is called now who blocked one, nor when a group one left last spoke', out.ties.find((x) => x.to_id === bobId).handle === null && before.last_at === null && out.conversations.find((x) => x.id === g.id).last_at === null)
 
 // ---- of a closed account
-const [n3, n4] = [await cat.ask(T, draft(`The page of my cousin, I am ${h('cat')}, phone 0123`, 'It says where I live.')), await cat.ask(T, draft('Somewhere else', `My name is ${h('cat')}.`, { name: h('cat'), mail: `other_${run}@example.test` }))]
+const [n3, n4] = [await cat.ask(T, draft(`The page of my cousin, I am ${h('cat')}, phone 0123${run}`, 'It says where I live.')), await cat.ask(T, draft('Somewhere else', `My name is ${h('cat')}.`, { name: h('cat'), mail: `other_${run}@example.test` }))]
 await boss.ask(`${S}decide`, (await seen(n4.ref)).key, 'done'); await cat.ask('social/unreport', `notice:${n4.ref}`)
 const c1 = await ann.ask('social/comment', lc.id, 'On his lap', 10); await bob.raw('social/report', 'comment', c1.id, 'Spam')
 await cat.ask(`${A}close`, h('cat'))
 const rest = JSON.stringify(await db(`SELECT was, words, name, mail FROM reports`))
-ok('nothing is left of what they told in their own words, of who they are, nor which lap was theirs', ![h('cat'), '0123', `other_${run}`, lc.id, catId].some((x) => rest.includes(x)) && !!n3.ref && !!annId)
+const stays = [h('cat'), `0123${run}`, `other_${run}`, lc.id, catId].filter((x) => rest.includes(x))
+ok(`nothing is left of what they told in their own words, of who they are, nor which lap was theirs${stays.length ? `, but ${stays.join()}` : ''}`, !stays.length && !!n3.ref && !!annId)
 done()
