@@ -19,8 +19,9 @@ import type { Who } from './who'
 
 /** Between two cards, and how far past the window's edges cards are kept, px. */
 const GAP = matchMedia('(max-width: 767px)').matches ? 20 : 32, OVER = 700
-/** Cards out of the window stay until it has rested so long, ms, or there are more of them than this. */
-const REST = 250, EXTRA = 3
+/** Cards out of the window stay until it has rested so long, ms, or there are more of them than this on a side; and of those next to it so many stay after that: one that came late in a
+ *  quick scroll is not taken from under a reader that has just found it. */
+const REST = 250, EXTRA = 5, NEXT = 2
 const PULL = 72, ASK_EVERY = 60_000
 
 type Row = { id: string; post: LapPost; item?: undefined } | { id: string; item: Beside; post?: undefined }
@@ -178,10 +179,10 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       if ((hi < b || lo > a) && !s.frame) s.frame = requestAnimationFrame(() => { s.frame = 0; look() })
     }
     if (a > lo || b < hi) {
-      if (s.tidy) { lo = Math.max(lo, a); hi = Math.min(hi, b) } else {
+      if (s.tidy) { lo = Math.max(lo, a - NEXT); hi = Math.min(hi, b + NEXT) } else {
         lo = Math.max(lo, a - EXTRA); hi = Math.min(hi, b + EXTRA)
         clearTimeout(s.rest)
-        s.rest = setTimeout(() => { s.tidy = true; look(); s.tidy = false }, REST)
+        if (a - lo > NEXT || hi - b > NEXT) s.rest = setTimeout(() => { s.tidy = true; look(); s.tidy = false }, REST)
       }
     }
     return [lo, hi]
