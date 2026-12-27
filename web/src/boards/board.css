@@ -36,3 +36,5 @@
 .bd-row .soc-goal { min-width: 44px; padding: 0; justify-content: center; }
 .bd-more { align-self: center; }
 @media (max-width: 480px) { .bd-row { gap: 0 10px; } .bd-row .bd-aim { display: none; } .bd-row { grid-template-columns: 26px 40px minmax(0, 1fr) auto 20px; } .bd-row .bd-bar { left: 86px; } }
+/* On the narrowest phone the name gets the room of the arrows: the whole row is their link anyway. */
+@media (max-width: 340px) { .bd-row { grid-template-columns: 24px 40px minmax(0, 1fr) auto; gap: 0 var(--s2); } .bd-row .bd-to > svg { display: none; } }
