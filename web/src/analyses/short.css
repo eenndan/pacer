@@ -1,0 +1,16 @@
+/* What somebody was sent, on their phone (SRV-104): one screen, the films under the words, all else a press away. */
+.an-got { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); min-width: 0; padding-bottom: var(--s5); } .an-got p { margin: 0; }
+.an-got-from { display: flex; align-items: center; gap: var(--s2); color: var(--fg-2); font-size: 14px; } .an-got-from > span { min-width: 0; } .an-got-from b { color: var(--fg); }
+.an-got-say { display: flex; align-items: center; gap: var(--s3); } .an-got-say > div { flex: 1; min-width: 0; }
+.an-got-c { color: var(--fg-2); font-size: 14px; font-weight: 650; } .an-got h1 { margin: 2px 0 0; font-size: 24px; line-height: 29px; font-weight: 800; letter-spacing: -.02em; text-wrap: balance; }
+.an-got-where { flex: none; width: 76px; height: 76px; border-radius: var(--r-m); background: var(--sf1); } .an-got-where polyline { fill: none; stroke: var(--fg-3); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; } .an-got-where .on { stroke: var(--loss); stroke-width: 10; }
+.an-got blockquote { margin: 0; font-size: 17px; line-height: 24px; overflow-wrap: anywhere; } .an-got blockquote b { color: var(--fg-2); font-weight: 650; }
+.an-got-film { position: relative; margin-inline: calc(-1 * var(--gutter)); background: #000; --c-h: 46vh; } .an-got-film .cmp-stage { margin-inline: auto; } .an-got-film:has(.an-got-watch) .cmp-big { display: none; }
+.an-got-watch { position: absolute; z-index: 5; inset: 0; display: grid; place-items: center; width: 100%; border: 0; border-radius: 0; background: #0006; color: var(--on-flame); }
+.an-got-watch > span { display: inline-flex; align-items: center; gap: var(--s2); min-height: 56px; padding: 0 var(--s5) 0 var(--s4); border-radius: 999px; background: var(--g-heat); font-size: 17px; font-weight: 750; }
+/* On each film, lit for as long as that kart is slowed: the two pictures look alike, and this is what is different in them. */
+.an-got-lights { position: absolute; z-index: 4; inset: 0; display: grid; grid-template-rows: 1fr 1fr; pointer-events: none; } .an-got-lights > span { align-self: end; justify-self: end; display: inline-flex; align-items: center; gap: 7px; margin: 0 10px 10px; padding: 5px 12px; border-radius: 99px; background: #0b0b0dc4; color: #8b8b94; font-size: 15px; font-weight: 750; }
+.an-got-lights i { width: 12px; height: 12px; border-radius: 50%; background: #55555e; } .an-got-lights [data-on='1'] { background: #d3162a; color: #fff; } .an-got-lights [data-on='1'] i { background: #fff; }
+.an-got-more { color: var(--fg-2); font-size: 15px; line-height: 21px; }
+.an-got-others { min-height: 44px; } .an-got-others .loss { color: var(--loss); } .an-got-others .gain { color: var(--gain); }
+.an-got-ask { display: flex; align-items: center; gap: var(--s2); } .an-got-ask input { flex: 1; min-width: 0; border-radius: 999px; }

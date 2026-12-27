@@ -21,7 +21,8 @@ import { GoesBy } from '../compare/GoesBy'
 import { nameOf } from '../compare/names'
 import { againstOf, composeHref, editHref } from './compose'
 import { AnalysisRow } from './List'
-import { ago, inOrder } from './model'
+import { LAP, REF, ago, inOrder } from './model'
+import { lostAt } from '../compare/toTry'
 import { CornerTable, Drivers } from './parts'
 import { Seat } from './seat'
 import { SAVES, isSaved, saveAnalysis } from './saved'
@@ -38,7 +39,10 @@ export default function Read(props: { id: string }) {
 }
 /** Under everything else: what readers say of it comes after it. */
 const said = () => import('./Talk').then((m) => ({ default: m.Talk }))
+/** On a phone, for whoever is meant by it. */
+const short = () => import('./Short')
 const replay = () => import('../talk/Shown')
+const phone = (): boolean => matchMedia('(max-width: 767px)').matches
 const Waiting = () => <div class="an-page an-read" aria-busy="true"><Skeleton h={32} w="60%" /><Skeleton h={44} w="50%" /><Skeleton ratio="16 / 9" radius={18} /></div>
 
 function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
@@ -76,6 +80,10 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   const on = { a: x.a.id, b: x.b.id, more: x.more, seat: x.seat, look: x.look }, table = compareHref({ ...on, standsM: x.standsM }, x.id), openAt = () => { const f = hands.current?.place ?? 0; return f || !x.standsM ? `${compareHref(on, x.id)}&at=${f.toFixed(4)}` : table }
   const Answer = () => <button type="button" class="k-btn primary" onClick={answer}><Icon name="arrows-left-right" size={20} />Answer with my lap</button>
   const Open = () => <a class="k-btn" href={table} onClick={(e) => { e.preventDefault(); location.hash = openAt() }}><Icon name="square-split-horizontal" size={20} />Open in Compare</a>
+  // Sent to whoever drove the slower of the two: on a phone the one thing to do otherwise comes first, and the maker's page once it is asked for (SRV-104).
+  const [whole, openAll] = useState(() => !phone() || x.mine || !x.a.mine || !!x.talk)
+  const nothing = !!pair && pair.cmp.corners.every((c) => lostAt(pair.cmp, c, LAP, REF) === null)
+  if (!whole && !error && !nothing) return pair ? <Later load={short} with={{ x, pair, open: () => { openAll(true); scrollTo({ top: 0 }) } }} hold={<Waiting />} /> : <Waiting />
   return (
     <article class="an-page an-read" data-seat={x.seat}>
       <header class="an-head">
