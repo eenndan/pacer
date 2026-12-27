@@ -1,6 +1,6 @@
 // What holds a page up (SRV-96): a walk that stands still at a click says only that it did. Kept for as long as the walk goes on, and said in a few lines at its end, well or not:
 //   the longest waits for a turn, with what ran then (a frame's own work, a timer, a press; or none of them: then the browser's, its style, layout and paint, or its wait for the picture)
-//   · frames in each second · what came late over the line · where each film stands · on Linux, what each kind of thread of the browser took of a core.
+//   · frames in each second · what came late over the line · where each film stands · on Linux, what each kind of thread on the machine took of a core.
 // Works in Chrome, WebKit and Firefox: nothing is asked of the browser that one of them lacks (WebKit tells of no long task).
 //
 //   const tell = await held(page); try { … } finally { console.log(await tell()) }
@@ -39,26 +39,32 @@ const told = () => {
   }
 }
 
-/** ms of processor so far, by the thread's name, of all browsers on this machine. Another walk beside this one is in it. */
+/** ms of processor so far, of each thread on this machine: a browser's processes have other names in each build. */
 function threads() {
-  const by = new Map()
+  const all = new Map()
   let pids = []
-  try { pids = readdirSync('/proc').filter((p) => /^\d+$/.test(p)) } catch { return by }
+  try { pids = readdirSync('/proc').filter((p) => /^\d+$/.test(p)) } catch { return all }
   for (const p of pids) try {
-    if (!/WebKit|WPE|MiniBrowser|chrom|headless|firefox|Web Content/i.test(readFileSync(`/proc/${p}/comm`, 'utf8'))) continue
+    const of = readFileSync(`/proc/${p}/comm`, 'utf8').trim()
     for (const t of readdirSync(`/proc/${p}/task`)) {
       const s = readFileSync(`/proc/${p}/task/${t}/stat`, 'utf8'), end = s.lastIndexOf(')'), f = s.slice(end + 2).split(' '), name = s.slice(s.indexOf('(') + 1, end).replace(/[-:# ]*\d+$/, '')
-      by.set(name, (by.get(name) ?? 0) + (Number(f[11]) + Number(f[12])) * 10)
+      all.set(`${p}/${t}`, [name === of ? of : `${of}/${name}`, (Number(f[11]) + Number(f[12])) * 10])
     }
   } catch { /* gone meanwhile */ }
-  return by
+  return all
+}
+/** What each kind took since `had`, % of a core. By thread and only then by name: a browser beside this one that closed took its hours out of the sum, and nothing was left. */
+function since(had, ms) {
+  const by = new Map()
+  for (const [id, [name, v]] of threads()) by.set(name, (by.get(name) ?? 0) + v - (had.get(id)?.[1] ?? 0))
+  return [...by].map(([k, v]) => [k, Math.round(v / ms * 100)]).filter(([, v]) => v > 1).sort((a, b) => b[1] - a[1]).slice(0, 12)
 }
 
 export async function held(page) {
   await page.addInitScript(watch)
   const from = Date.now(), had = threads()
   return async () => {
-    const ms = Date.now() - from, cpu = [...threads()].map(([k, v]) => [k, Math.round((v - (had.get(k) ?? 0)) / ms * 100)]).filter(([, v]) => v > 1).sort((a, b) => b[1] - a[1]).slice(0, 10)
+    const ms = Date.now() - from, cpu = since(had, ms)
     // A page that gives no turn even now says so, and the threads say why.
     const p = await Promise.race([page.evaluate(told), new Promise((ok) => setTimeout(ok, 15_000))]).catch(() => null)
     return [
