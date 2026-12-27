@@ -69,7 +69,7 @@ try {
     const step = (s) => { if (at.startsWith(p.name)) took.push([at.slice(p.name.length + 1), p.clicks - had, (Date.now() - from) / 1000]); at = `${p.name} ${s}`; from = Date.now(); had = p.clicks }
     step('looks around')
     await page.getByRole('article').first().waitFor()
-    await page.locator('.st-row[aria-busy=false]').waitFor()
+    await page.locator('.st-row[aria-busy=false]').waitFor({ state: 'attached' })   // with no story to show, the row is not (SRV-101)
     ok('no story of theirs is spoken of to somebody signed out', !(await page.getByText('Your story').count()))
     await press(page.getByRole('navigation').getByRole('link', { name: 'Compare', exact: true }))
     await on(/^Open a file/).waitFor()
