@@ -4,7 +4,7 @@
 import { type CanvasSize, makeLayer, observeCanvasSize } from '../app/canvas'
 import { U, gap, kmh, lapTime } from '../app/format'
 import { lapLevel } from '../compare/level'
-import { type ArtLine, type Place, placeOf } from '../kit/TrackArt'
+import { type Place, placeOf } from '../kit/TrackArt'
 import { TEXT } from '../kit/textSize'
 import { FONT, colours, heat } from '../kit/theme'
 import type { Clip } from './clipSync'
@@ -168,22 +168,9 @@ export function duo(canvas: HTMLCanvasElement, tick: Ticker, a: LapTrace, b: Aga
   })
 }
 
-/** The turn that lets the line fill a box of this shape best, degrees. */
-export function turnFor(line: ArtLine, w: number, h: number): number {
-  let best = 0, most = 0
-  for (let deg = -90; deg < 90; deg += 15) {
-    const a = (deg * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a)
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
-    line.x.forEach((x, i) => { const X = x * ca - line.y[i]! * sa, Y = x * sa + line.y[i]! * ca; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y) })
-    const k = Math.min(w / (x1 - x0 || 1), h / (y1 - y0 || 1)) * (deg ? 1 : 1.04)   // as it is, where the turn wins nothing
-    if (k > most) { most = k; best = deg }
-  }
-  return best
-}
-
 const TAIL_S = 1.6, TAIL = 22
 /** The kart on the track art, its last second and a half glowing behind it; `b`: the other's, as far as it was at the same clock. */
-export function comet(canvas: HTMLCanvasElement, tick: Ticker, lap: LapTrace, art: { turn: number; head: number; foot: number; side: number }, b: Against | null): () => void {
+export function comet(canvas: HTMLCanvasElement, tick: Ticker, lap: LapTrace, art: { head: number; foot: number; side: number }, b: Against | null): () => void {
   const c = colours('dark')
   let place: Place | null = null, was: [number, number, number, number] | null = null, dpr = 1, last = 0
   const one = (ctx: CanvasRenderingContext2D, t: readonly number[], s: number, ink: string | null, box: number[]) => {

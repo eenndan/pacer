@@ -8,6 +8,7 @@ import './TrackArt.css'
 export interface ArtLine { x: readonly number[]; y: readonly number[]; speed?: readonly number[]; t?: readonly number[] }
 
 export interface TrackArtProps {
+  /** North up, always: a track is known by its shape, and turned to fit it is another (SRV-101). */
   line: ArtLine
   /** The dot runs the lap, four times as fast as it was driven, while the art is in view. */
   run?: boolean
@@ -15,8 +16,6 @@ export interface TrackArtProps {
   at?: number | null
   /** The line's width, px; by itself it follows the size. */
   width?: number
-  /** The line turned, degrees: the same track need not look the same in every tile. */
-  turn?: number
   /** 1 fits the whole line in; 1.6 crops into it. */
   zoom?: number
   /** Room kept free at the bottom for what is written there, as a part of the height. */
@@ -43,11 +42,11 @@ const all = new Map<Shot, () => void>(), MOST = 48
 
 /** Where each sample of the line lies in a box of this size: for what a page puts on the art. */
 export function placeOf(p: TrackArtProps, w: number, h: number): Place {
-  const { x, y } = p.line, n = x.length, a = ((p.turn ?? 0) * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a)
+  const { x, y } = p.line, n = x.length
   const px = new Float32Array(n), py = new Float32Array(n)
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
   for (let i = 0; i < n; i++) {
-    const X = (px[i] = x[i]! * ca - y[i]! * sa), Y = (py[i] = -(x[i]! * sa + y[i]! * ca))
+    const X = (px[i] = x[i]!), Y = (py[i] = -y[i]!)
     x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y)
   }
   const line = p.width ?? Math.max(1.75, Math.min(7, Math.min(w, h) / 58)), top = h * (p.head ?? 0), H = h * (1 - (p.foot ?? 0)) - top, W = w * (1 - (p.side ?? 0)), pad = p.bare ? line + 2 : line * 2 + Math.min(W, H) * 0.09
@@ -136,7 +135,7 @@ function drawArt(p: TrackArtProps, w: number, h: number, dpr: number): Shot {
 function shotOf(p: TrackArtProps, w: number, h: number, dpr: number): Shot {
   let of = shots.get(p.line)
   if (!of) shots.set(p.line, (of = new Map()))
-  const key = [w, h, dpr, p.width, p.turn, p.zoom, p.foot, p.head, p.side, p.bare, p.piece].join()
+  const key = [w, h, dpr, p.width, p.zoom, p.foot, p.head, p.side, p.bare, p.piece].join()
   let s = of.get(key)
   if (!s) of.set(key, (s = drawArt(p, w, h, dpr)))
   all.delete(s)
@@ -147,13 +146,6 @@ function shotOf(p: TrackArtProps, w: number, h: number, dpr: number): Shot {
 
 /** The art alone, at a size, for a picture that is saved (cards/paint.ts). */
 export const artCanvas = (p: TrackArtProps, w: number, h: number): HTMLCanvasElement => shotOf(p, w, h, 1).from
-
-/** The track turned so that it fills an upright picture. */
-export function turnOf(l: { x: readonly number[]; y: readonly number[] }): number {
-  let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity
-  for (let i = 0; i < l.x.length; i++) { a = Math.min(a, l.x[i]!); b = Math.max(b, l.x[i]!); c = Math.min(c, l.y[i]!); d = Math.max(d, l.y[i]!) }
-  return b - a > 1.1 * (d - c) ? 90 : 0
-}
 
 const LAPS = 3
 /** One observer for all: what is in view runs. */
@@ -212,7 +204,7 @@ export function TrackArt(props: TrackArtProps) {
     if (document.hidden) { const b = box.current!; size.current = { w: b.clientWidth, h: b.clientHeight }; paint() }
     return () => { waiting.delete(draw); ro.disconnect() }
   }, [])
-  useLayoutEffect(paint, [props.line, props.width, props.turn, props.zoom, props.foot, props.head, props.side, props.bare])
+  useLayoutEffect(paint, [props.line, props.width, props.zoom, props.foot, props.head, props.side, props.bare])
   useLayoutEffect(() => { if (props.at != null) still() }, [props.at])
   const runs = !!props.run && !reducedMotion()
   useLayoutEffect(() => {

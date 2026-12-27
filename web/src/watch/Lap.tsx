@@ -12,7 +12,7 @@ import { ClipSync } from '../social/clipSync'
 import type { LapPost, UserProfile } from '../social/contracts'
 import { to } from '../social/routes'
 import { Poster, Words, preparing, useMedia } from '../social/ui'
-import { Replay, Ticker, against, comet, hud, turnFor } from '../social/watchHud'
+import { Replay, Ticker, against, comet, hud } from '../social/watchHud'
 import { Acts, useLike } from './Acts'
 import type { Around } from './around'
 import { beginNow } from './begin'
@@ -138,9 +138,8 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
     const later = now ? (make(), 0) : window.setTimeout(make, 80)
     return () => { clearTimeout(later); off?.() }
   }, [lap, rival, show_])
-  const turn = useMemo(() => (box ? turnFor(lap, box.w * (props.wide ? 1 : 1 - SIDE), box.h * (props.wide ? 0.8 : 1 - HEAD - FOOT)) : 0), [lap, box?.w, box?.h, props.wide])
   const room = props.talking && !props.wide ? { head: 0, foot: 0, side: 0 } : props.wide ? { head: 0.1, foot: 0.14, side: 0 } : { head: HEAD, foot: FOOT, side: SIDE }
-  useEffect(() => { if (art && box && trail.current) return comet(trail.current, tick, lap, { turn, ...room }, null) }, [art, !box, turn, room.head, room.foot, room.side, lap])
+  useEffect(() => { if (art && box && trail.current) return comet(trail.current, tick, lap, room, null) }, [art, !box, room.head, room.foot, room.side, lap])
 
   // ---- what is done --------------------------------------------------------------------------------
   const like = useLike(post, props.drawn), vs = around?.refs.mine.length ? against(rival)?.id ?? null : null
@@ -161,7 +160,7 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
       <div class="w-stage" ref={stage}>
         <div class="w-pic" ref={pic} {...taps}>
           {still ? <Blur url={still} /> : null}
-          {live ? null : still ? <Poster url={still} /> : box ? <><TrackArt line={lap} turn={turn} {...room} label="The lap driven again on its track" /><canvas ref={trail} class="w-trail" /></> : null}
+          {live ? null : still ? <Poster url={still} /> : box ? <><TrackArt line={lap} {...room} label="The lap driven again on its track" /><canvas ref={trail} class="w-trail" /></> : null}
           {url ? <video disableRemotePlayback key={url} ref={film} class={live ? 'seen' : ''} src={src} preload="auto" loop playsInline disablePictureInPicture tabIndex={-1} aria-label="The lap's video" onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /> : null}
         </div>
         <span class="w-shade" aria-hidden="true" />

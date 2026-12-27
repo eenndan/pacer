@@ -97,7 +97,7 @@ function Row(props: { item: Exclude<Between, { kind: 'own' }>; i: number; n: num
     case 'record': return (
       <article class="fd-card fd-row" {...at} aria-label={`The record of ${x.lap.track.name} fell`}>
         <a class="fd-wide" href={compareHref(x.lap.id)} onClick={props.leave} data-theme="dark">
-          <TrackArt line={x.lap.trace} class="fd-wide-art" zoom={1.5} />
+          <TrackArt line={x.lap.trace} class="fd-wide-art" />
           <span class="fd-wide-in"><RankChip rank="record">{isLevel(x.byS, x.levelS) ? 'Record level' : 'Record fell'}</RankChip><LapTime s={x.lap.lapTimeS} size="l" /><span class="fd-wide-line"><b>{x.lap.author.name}</b>{isLevel(x.byS, x.levelS) ? ' is level at ' : ' took '}{x.lap.track.name}, {x.lap.vehicleClass}, {isLevel(x.byS, x.levelS) ? `${x.byS.toFixed(3)} s apart` : `by ${x.byS.toFixed(3)} s`}</span><span class="k-meta">{ago(x.lap.createdAt)}{invented(x.lap) ? ' · Sample' : ''}</span></span>
         </a>
       </article>
@@ -107,7 +107,7 @@ function Row(props: { item: Exclude<Between, { kind: 'own' }>; i: number; n: num
       return (
         <article class="fd-card fd-row" {...at} aria-label={`Challenge: ${c.title}`}>
           <a class="fd-wide" href={to.challenge(c.id)} onClick={props.leave} data-theme="dark">
-            {x.art ? <TrackArt line={x.art.trace} class="fd-wide-art" zoom={1.5} /> : null}
+            {x.art ? <TrackArt line={x.art.trace} class="fd-wide-art" /> : null}
             <span class="fd-wide-in"><span class="fd-glass"><Icon name="trophy" size={16} />Challenge · {days > 1 ? `${days} days left` : 'ends soon'}</span>
               <b class="k-title">{c.title}</b><span class="fd-wide-line">{c.track.name} · {c.vehicleClass}{c.leader ? <> · {c.leader.author.name} {c.level ? `and ${c.level} more level at the front,` : 'leads with'} {lapTime(c.leader.lapTimeS)}</> : null}</span><span class="k-meta">{c.me ? `You are ${c.me.rank} of ${c.drivers}` : c.drivers ? plural(c.drivers, 'driver') : 'Nobody has a lap in it yet'}{c.sample ? ' · Sample' : ''}</span></span>
           </a>

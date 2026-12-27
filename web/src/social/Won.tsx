@@ -9,7 +9,7 @@ import { LapTime } from '../kit/marks'
 import '../kit/Media'   // of Home's first load: asked for together they stay one file, where apart they were half a KB more of it
 import { reducedMotion } from '../kit/theme'
 import { toast } from '../kit/toast'
-import { TrackArt, placeOf, turnOf } from '../kit/TrackArt'
+import { TrackArt, placeOf } from '../kit/TrackArt'
 import type { LapPost } from './contracts'
 import { to } from './routes'
 import { FLIGHT, type Ghost, cardOf, fly, sparks } from './shareFly'
@@ -49,11 +49,11 @@ function Says({ post, told, unsafe, more }: Win) {
 }
 
 function Moment({ post, box, time }: { post: LapPost; box: DOMRect; time: HTMLElement }) {
-  const turn = turnOf(post.trace), at = time.getBoundingClientRect()
-  const line = useMemo(() => { const { px, py, w } = placeOf({ line: post.trace, foot: FOOT, turn }, box.width, box.height); return { w, d: [...px].map((x, i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${py[i]!.toFixed(1)}`).join('') } }, [])
+  const at = time.getBoundingClientRect()
+  const line = useMemo(() => { const { px, py, w } = placeOf({ line: post.trace, foot: FOOT }, box.width, box.height); return { w, d: [...px].map((x, i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${py[i]!.toFixed(1)}`).join('') } }, [])
   return (
     <>
-      <span class="won-art"><TrackArt line={post.trace} foot={FOOT} turn={turn} /></span>
+      <span class="won-art"><TrackArt line={post.trace} foot={FOOT} /></span>
       <svg viewBox={`0 0 ${box.width} ${box.height}`}><path class="glow" pathLength={1} d={line.d} stroke-width={line.w * 3.4} /><path pathLength={1} d={line.d} stroke-width={line.w} /></svg>
       <span class="won-t" style={{ left: `${at.left - box.left}px`, top: `${at.top - box.top}px`, fontSize: getComputedStyle(time).fontSize }}><LapTime s={post.lapTimeS} size="l" /></span>
     </>

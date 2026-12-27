@@ -33,7 +33,7 @@ function Kit() {
       <div style={row}>
         <div style={{ width: '320px' }}><Media label="Open the lap" ratio="4 / 5" art={<TrackArt line={line} run foot={0.2} />} scrim onOpen={() => toast('Opened')} onLike={() => like(n + 1)}>
           <span style={{ position: 'absolute', left: '12px', top: '12px' }}><RankChip rank="pb" /></span><span style={{ position: 'absolute', left: '16px', bottom: '16px' }}><LapTime s={35.673} size="l" /></span></Media></div>
-        {[0, 90, 200].map((a) => <div key={a} style={{ width: '129px', height: '172px' }}><TrackArt line={line} turn={a} zoom={a ? 1.7 : 1} /></div>)}
+        {[1, 1.7].map((z) => <div key={z} style={{ width: '129px', height: '172px' }}><TrackArt line={line} zoom={z} /></div>)}
         <div style={{ width: '84px', height: '84px' }}><TrackArt line={line} bare at={0.3} /></div><span>{n} likes</span>
       </div>
       <div style={row}><div style={{ width: '320px' }}><Segmented label="View" value={seg} onChange={setSeg} options={[{ value: 'a', label: 'For you' }, { value: 'b', label: 'Following' }]} /></div>
