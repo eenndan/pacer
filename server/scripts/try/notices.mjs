@@ -92,7 +92,7 @@ await db(`UPDATE reports SET done_at = 1 WHERE mail = '${who}' AND done_at IS NO
 ok('whom to answer is forgotten half a year after', (await db(`SELECT COUNT(*) FROM reports WHERE mail = '${who}' AND done_at IS NOT NULL`))[0][0] === 0)
 
 // ---- what is told is true
-const eve = await as(h('eve')), eid = (await eve.ask('social/me')).id, boss2 = await as(h('kim')), other = await as(undefined, '', `9.${run.length}.${Date.now() % 250}.2`), say = async (where, to) => { await db(`DELETE FROM limits WHERE key LIKE 'notice%'`); return (await other.ask('more/notices/tell', { ...draft, where, mail: to })).ref }, open = async (ref) => (await list()).find((r) => r.said.some((x) => x.ref === ref)), old = async () => { await db(`UPDATE reports SET done_at = done_at - 700000 WHERE done_at IS NOT NULL AND told_at IS NULL`); await db(`DELETE FROM limits WHERE key LIKE 'answer-mail%'`); await cron() }, last = async (to) => (await mails(to)).find((m) => m.text.includes('A person looked'))?.text ?? ''
+const eve = await as(h('eve')), eid = (await eve.ask('social/me')).id, boss2 = await as(h('kim')), other = await as(undefined, '', `9.${run.length}.${Date.now() % 250}.2`), say = async (where, to) => { await db(`DELETE FROM limits WHERE key LIKE 'notice%'`); return (await other.ask('more/notices/tell', { ...draft, where, mail: to })).ref }, open = async (ref) => (await list()).find((r) => r.said.some((x) => x.ref === ref)), old = async () => { await db(`UPDATE reports SET done_at = done_at - 700000 WHERE done_at IS NOT NULL AND told_at IS NULL`); await db(`DELETE FROM limits WHERE key LIKE 'answer-mail%'`); await cron() }, last = async (to) => { for (let i = 0; ; i++) { const t = (await mails(to)).find((m) => m.text.includes('A person looked'))?.text; if (t || i > 40) return t ?? ''; await new Promise((r) => setTimeout(r, 50)) } }   // the clean-up another check let run may be at it
 await db(`UPDATE users SET staff = 1, email = '${mail('kim')}' WHERE handle = '${h('kim')}'`); await db(`UPDATE users SET email = '${mail('eve')}' WHERE id = '${eid}'`)
 const [l1, l2, l3, l4] = await Promise.all(['one', 'two', 'three', 'four'].map((n) => share(eve, n))), [m1, m2, m3] = ['a', 'b', 'c'].map((x) => `true_${x}_${run}@example.test`)
 const r1_ = await open(await say('A message to my son, I have no link', m1))
@@ -125,6 +125,7 @@ ok('open again, what was hidden for itself stays so, and the rest is back', awai
 
 // ---- settled anew, and what cannot be done
 await bob.ask('social/report', 'lap', l4.id, 'Spam'); await boss.ask(`${S}decide`, (await of(l4.id)).key, 'nothing'); await old()
+await db(`UPDATE laps SET caption = 'four, and rude' WHERE id = '${l4.id}'`)   // as it was it is not open again (weapon.mjs)
 await bob.ask('social/report', 'lap', l4.id, 'Spam'); await boss.ask(`${S}decide`, (await of(l4.id)).key, 'hide'); await old()
 const lapSaid = (await told(bob)).filter((x) => /lap you reported/.test(x))
 ok('settled another way the second time, whoever reported hears that, and no more the first', lapSaid.filter((x) => /taken out of sight/.test(x)).length >= 1 && !lapSaid.some((x) => /it stays/.test(x)))
@@ -133,6 +134,7 @@ await boss.ask(`${S}ban`, h('eve'), true); const h2 = await as(); await enter(h2
 await db(`CREATE TRIGGER nt_no BEFORE UPDATE OF banned_at ON users WHEN NEW.banned_at IS NULL AND NEW.id = '${eid}' BEGIN SELECT RAISE(ABORT, 'no'); END`)
 const ob2 = async () => (await boss.ask(`${S}objections`)).find((o) => o.who.handle === h('eve')), broke = await boss.raw(`${S}answer`, (await ob2()).id, true); await db(`DROP TRIGGER nt_no`)
 ok('an answer that could not be carried out leaves the objection open', !!broke.error && !!(await ob2()) && !(await boss.raw(`${S}answer`, (await ob2()).id, true)).error && (await bob.ask('social/user', h('eve'))).user.handle === h('eve'))
+await db(`UPDATE laps SET caption = 'four, once more' WHERE id = '${l4.id}'`)
 await bob.ask('social/report', 'lap', l4.id, 'Spam'); await boss.ask(`${S}decide`, (await of(l4.id)).key, 'hide'); const bobs = (await of(l4.id, true)).key; await boss.ask(`${S}hide`, 'lap', l4.id, false); await cat.ask('social/report', 'lap', l4.id, 'Spam')
 await boss.ask(`${S}ban`, h('eve'), true); await boss.ask(`${S}undo`, bobs).catch(() => {}); const cats = (await db(`SELECT done_at FROM reports WHERE about_id = '${l4.id}' AND by_id = '${ids.cat}'`))[0][0]; await boss.ask(`${S}ban`, h('eve'), false)
 ok('what cannot be undone settles nobody else’s report', cats === null)

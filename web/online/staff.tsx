@@ -87,13 +87,15 @@ function One({ r, busy, decide, back }: { r: StaffReport; busy: boolean; decide:
       {who ? <div class="stf-av"><Avatar user={who} size={40} /></div> : null}
       <div class="stf-who"><b>{href ? <a href={href}>{name}</a> : name}</b>
         <p class="k-meta">{[KIND[r.kind], who ? `@${who.handle}` : ''].filter(Boolean).join(' · ')}</p>
-        <p class="k-meta" title={when(r.at)}>{plural(r.times, 'report')} · {since(r.at)}{r.by ? ` · last by @${r.by}` : ''}</p></div>
+        <p class="k-meta" title={when(r.at)}>{plural(r.times, 'report')}{r.guests ? `, ${r.guests === r.times ? 'all' : r.guests} without an account` : ''} · {since(r.at)}{r.by ? ` · last by @${r.by}` : ''}</p></div>
       <div class="stf-why">{r.reasons.map((x) => <span key={x}>{x}</span>)}</div>
       <div><dl class="stf-was">
-        {r.said.map((x) => <div key={x.ref}><dt>{x.name ? `${x.name} writes` : 'Somebody writes'} · {x.ref}{x.mail ? <> · {x.mail}</> : null}</dt><dd>{x.words}</dd></div>)}
+        {r.said.map((x) => <div key={x.ref}><dt>{x.name ? `Somebody who gives the name “${x.name}”` : 'Somebody'} writes · {x.ref}{x.mail ? <> · {x.mail}</> : null}</dt><dd>{x.words}</dd></div>)}
+        {r.unread ? <div><dt>More</dt><dd><button type="button" class="k-btn small" onClick={() => void readAll(r)}>Read all {r.said.length + r.unread} that were written</button></dd></div> : null}
         {r.lap ? <div><dt>Lap</dt><dd>{r.lap.trackName} <LapTime s={r.lap.lapTimeS} /></dd></div> : null}
         <div><dt>{r.kind === 'notice' ? 'Where' : is ? 'When reported' : 'When reported, and now'}</dt><dd>{was || 'No words'}</dd></div>
         {is ? <div><dt>Now</dt><dd class="is">{is}</dd></div> : null}
+        {r.before ? <div><dt>Before</dt><dd title={when(r.before.at)}>{DONE[r.before.outcome] ?? 'Settled'} · {since(r.before.at)}</dd></div> : null}
         {r.outcome ? <div><dt>Decided</dt><dd title={when(r.doneAt!)}>{DONE[r.outcome]} · {since(r.doneAt!)}{r.doneBy ? ` · @${r.doneBy}` : ''}{r.why ? `\n“${r.why}”` : ''}</dd></div> : null}
       </dl></div>
       <div class="stf-do" role="group" aria-label={`What is done about ${title}`}>
@@ -110,6 +112,15 @@ function One({ r, busy, decide, back }: { r: StaffReport; busy: boolean; decide:
   )
 }
 
+/** All that was written of one thing, the first said first: who writes often buries nobody else's. */
+const readAll = (r: StaffReport): Promise<void> => openSheet({ title: `What was written, ${r.said.length + (r.unread ?? 0)}`, tall: 0.9 }, () => <Said of={r.key} />)
+function Said({ of }: { of: string }) {
+  const read = (at: string | null) => ask<{ items: StaffReport['said']; next: string | null }>('more/staff/said', [of, at]), page = useAsync(() => read(null), []), [busy, set] = useState(false)
+  if (page.error) return <Failed line={page.error} retry={page.retry} />
+  if (!page.data) return <Skeleton h={120} />
+  const { items, next } = page.data, more = async () => { set(true); try { const p = await read(next); page.set((was) => ({ next: p.next, items: [...was.items, ...p.items] })) } catch (e) { toast(lineOf(e), { bad: true }) } set(false) }
+  return <><dl class="stf-was">{items.map((x) => <div key={x.ref}><dt>{x.name ? `Somebody who gives the name “${x.name}”` : 'Somebody'} writes · {x.ref}{x.mail ? ` · ${x.mail}` : ''}</dt><dd>{x.words}</dd></div>)}</dl>{next ? <button type="button" class="k-btn" disabled={busy} onClick={() => void more()}>More</button> : null}</>
+}
 /** For what was told in words: what a link names is taken out of sight. The report itself is settled by itself. */
 const hideAt = (link: string): Promise<void> => openSheet({ title: 'Hide what a link names' }, (close) => <ByLink link={/#\/\S+/.exec(link) ? link : ''} close={close} />)
 function ByLink(p: { link: string; close: () => void }) {

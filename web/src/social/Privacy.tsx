@@ -19,7 +19,8 @@ const TALK: Record<Commenters, string> = { everyone: 'Everyone', followers: 'Fol
 const HOLDS = ['Your name and handle', "The track's name, length and outline", 'The lap time, how sure GPS is of it, and its thirds; of a session, every lap', 'Speed, line and g-forces along the lap', 'Class, conditions and caption', 'That another logger recorded it, where one did', 'Kart type and tyre age, if you typed them; your weight only for whom you chose', 'The day you shared it', "With a video: the lap's picture and sound"]
 const LEFT = ['The place on Earth', "The recording's file name", 'When it was recorded', 'The camera']
 
-const whatOf = (r: Report): string => (r.about ? `The ${r.kind} ${r.about.name}` : r.kind === 'driver' ? r.who!.name : !r.who ? `“${r.text ?? ''}”` : `${r.who.name}'s ${r.kind === 'analysis' ? 'comparison' : r.kind}`)
+const THING = (r: Report): string => (r.kind === 'analysis' ? 'comparison' : r.kind === 'notice' ? 'problem' : r.kind)
+const whatOf = (r: Report): string => (r.about ? `The ${r.kind} ${r.about.name}` : !r.who && !r.text ? `A ${THING(r)} that is not there for you any more` : r.kind === 'driver' ? r.who!.name : !r.who ? `“${r.text ?? ''}”` : `${r.who.name}'s ${THING(r)}`)
 
 function Drivers(props: { title: string; none: string; undo: string; list: User[]; off: (u: User) => void }) {
   return (
@@ -59,7 +60,7 @@ function Reported(props: { list: Report[]; off: (r: Report) => void }) {
           {props.list.map((r) => (
             <li key={r.id}>
               <p><b>{whatOf(r)}</b>{r.lap ? <span class="note tnum"> {lapTime(r.lap.lapTimeS)} at {r.lap.trackName}</span> : null}{r.text ? <> “{r.text}”</> : null}<br /><span class="note">{r.reason} · {day(r.at)}</span></p>
-              <button type="button" class="k-btn small" aria-label={`Undo the report of ${r.about?.name ?? r.who?.name}`} onClick={() => props.off(r)}>Undo</button>
+              <button type="button" class="k-btn small" aria-label={`Undo the report of ${r.about?.name ?? r.who?.name ?? `a ${THING(r)}`}`} onClick={() => props.off(r)}>Undo</button>
             </li>
           ))}
         </ul>
