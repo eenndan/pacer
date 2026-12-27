@@ -2,8 +2,9 @@
 // Without a line it answers with what was read last (SRV-11, seen.ts).
 import { ASKS_LINES, READS_WHOLE, answerIn } from '../../server/src/lines'
 import { COMMUNITY, MORE, SOCIAL } from '../../server/src/methods'
-import { SocialError, type SocialErrorCode } from '../src/social/contracts'
-import { fromHere, reached, waiting } from './offline'
+import { SocialError, type LapPost, type SocialErrorCode } from '../src/social/contracts'
+import { again, carry, finish, isDue, isGone, kept, Left } from './due'
+import { fromHere, gaveUp, reached, tries, waiting, whenBack } from './offline'
 import { keep, keeps, last, setWho, who } from './seen'
 
 /** Nobody answered: the same may be asked again later. */
@@ -34,8 +35,13 @@ export function putBytes(b: Blob, onPart?: (f: number) => void, signal?: AbortSi
     x.send(b)
   }).then((a) => (told(a) as { key: string }).key)
 }
+/** A read waits so long for the line, and the page with it; then the page says so, and has it once the line is back. */
+const READ_MS = 6000
+/** Asked beside the page, over and over: for these none is made anew. */
+const BESIDE = /^(social\/unread|more\/(circle\/known|account\/state|requests\/|kept\/))/
+const missed = (e: unknown): boolean => e instanceof NoAnswer
 async function packed(v: unknown): Promise<unknown> {
-  if (v instanceof Blob) return { $blob: await putBytes(v) }
+  if (v instanceof Blob) return { $blob: await tries(() => putBytes(v), missed) }
   if (Array.isArray(v)) return Promise.all(v.map(packed))
   if (v && typeof v === 'object') return Object.fromEntries(await Promise.all(Object.entries(v).map(async ([k, x]) => [k, await packed(x)])))
   return v
@@ -58,7 +64,8 @@ export async function ask<T>(path: string, args: readonly unknown[] = []): Promi
   try { return await once<T>(path, args) } catch (e) {
     if (!(e instanceof SocialError) || e.code !== 'signed-out' || !acts(path)) throw e
     // Not 'signed-out' again: the pages would leave for one's own page, and the person has just said no.
-    if (!(await (await import('./signin')).signInFirst(!!was))) throw new SocialError('forbidden', 'Sign in to do that.')
+    // The one who types a code from a mail may lose this page to it.
+    if (!(await kept(path, args.some(files) ? '' : await bodyOf(args), !args.some(files), async () => (await import('./signin')).signInFirst(!!was), was))) throw new SocialError('forbidden', 'Sign in to do that.')
     // What one person meant to do is not done in the name of another who signed in instead.
     if (was && who() !== was) throw new SocialError('forbidden', 'Somebody else is signed in now: nothing was done.')
     const done = await once<T>(path, args)
@@ -74,8 +81,8 @@ async function send(path: string, body: string): Promise<Answer | null> {
   const read = isRead(path), key = `${path} ${body}`
   let is = read ? going.get(key) : undefined
   if (!is) {
-    // A line that is dead without saying so has an end; what is written may be large, and the pages send it again under the same key.
-    const over = waiting(), stop = new AbortController(), end = setTimeout(() => stop.abort(), read ? 40_000 : 120_000)
+    // A line that is dead without saying so has an end. What is asked again by itself has a nearer one, and more for what is large: 4 KB a second.
+    const over = waiting(), stop = new AbortController(), end = setTimeout(() => stop.abort(), read ? 40_000 : again(path) ? 30_000 + body.length / 4 : 120_000)
     is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', [ASKS_LINES]: READS_WHOLE }, signal: stop.signal }).then((r) => r.text()).catch(() => null).finally(() => { clearTimeout(end); over() })
     if (read) { going.set(key, is); void is.then(() => { if (going.get(key) === is) going.delete(key) }) } else { going.clear(); void is.then(() => going.clear()) }
   }
@@ -83,11 +90,26 @@ async function send(path: string, body: string): Promise<Answer | null> {
   // Each has its own: a page may change what it was given.
   try { return text === null ? null : answerIn(JSON.parse(text) as Answer) } catch { return null }
 }
+const bodyOf = async (args: readonly unknown[]): Promise<string> => JSON.stringify(Object.fromEntries((await Promise.all(args.map(packed))).flatMap((v, i) => (v === undefined ? [] : [[i, v]]))))
+const files = (v: unknown): boolean => v instanceof Blob || (!!v && typeof v === 'object' && Object.values(v).some(files))
 async function once<T>(path: string, args: readonly unknown[]): Promise<T> {
-  const body = JSON.stringify(Object.fromEntries((await Promise.all(args.map(packed))).flatMap((v, i) => (v === undefined ? [] : [[i, v]])))), by = who()
-  const a = await send(path, body)
-  if (!a) { const was = await last(path, body); if (was) { reached(false); fromHere(); return was.v as T } }
-  const v = told(a) as T
+  const body = await bodyOf(args), by = who()
+  if (!isRead(path) && again(path)) {
+    try {
+      const bare = !args.some(files)
+      // A file that was taken with its question is not taken with another: it goes up anew.
+      return await carry(path, body, bare, async (n) => written<T>(path, n && !bare ? await bodyOf(args) : body, n > 0), missed)
+     } catch (e) {
+      if (e instanceof Left) throw new SocialError('forbidden', 'Somebody else is signed in now: nothing was done.')
+      throw e
+    }
+  }
+  await left
+  const v = await tries(async () => {
+    const a = await send(path, body)
+    if (!a) { const was = await last(path, body); if (was) { reached(false); fromHere(); return was.v } }
+    return told(a)
+  }, missed, isRead(path) ? READ_MS : 0).catch((e: unknown) => { if (missed(e) && !BESIDE.test(path)) gaveUp(); throw e }) as T
   // Three answers say who reads; signing out is api.ts `clean`.
   const says = path === 'social/me' || path === 'more/account/state' || path === 'more/circle/known'
   if (says) setWho((path === 'social/me' ? v as { id: string } | null : (v as { me: { id: string } | null }).me)?.id ?? '')
@@ -96,3 +118,45 @@ async function once<T>(path: string, args: readonly unknown[]): Promise<T> {
   for (const f of asked) f(path)
   return v
 }
+/** `twice`: it was asked before, and may have been done then. */
+async function written<T>(path: string, body: string, twice: boolean): Promise<T> {
+  let v: unknown
+  try { v = told(await send(path, body)) } catch (e) {
+    if (!twice || !(e instanceof SocialError) || e.code !== 'not-found' || !isGone(path)) throw e
+  }
+  for (const f of asked) f(path)
+  return v as T
+}
+
+// What a page left as it was closed (due.ts). The first things this one reads wait for it, a moment: they are to show it.
+let left: Promise<unknown> | null = null, busy = false
+export const STOPPED = "The video wasn't finished: the page was closed."
+/** So often for one opening of the page: one that never gets an answer, though others do, is not asked for all day. */
+let rounds = 0
+async function finishes(): Promise<void> {
+  if (busy) return
+  busy = true
+  let sent = false
+  // Signed out, or the server has no time: it stays for the next opening.
+  const later = (e: unknown): boolean => missed(e) || (e instanceof SocialError && /^(signed-out|unavailable)$/.test(e.code))
+  const all = (async () => {
+    // By the server's word, not by this browser's: somebody else may have signed in as the last page closed.
+    const now = await send('social/me', '{}'), is = (now?.value as { id: string } | null | undefined)?.id
+    reached(!!now)
+    if (now && !now.error && (is ?? '') !== who()) { setWho(is ?? ''); return isDue() }
+    return !now || (is ? finish((path, body) => written(path, body, true), later, (path, v, refused) => {
+      if (refused) return void import('../src/kit/toast').then((m) => m.toast(`What you sent before is not there: ${refused.message}`, { bad: true, ms: 10_000 }))
+      sent = true
+      // The page that would have made its film is closed, and "Preparing video" stood on the lap for a day. This way it says so, with the way to make it.
+      const p = v as LapPost | undefined
+      if (path === 'social/share' && p?.media?.state === 'preparing') void ask('social/setMedia', [p.id, { state: 'failed', line: STOPPED }]).catch(() => {})
+    }) : false)
+  })()
+  left = Promise.race([all, new Promise((ok) => setTimeout(ok, 2500))]).finally(() => { left = null })
+  const stays = await all
+  busy = false
+  if (sent) void import('../src/kit/toast').then((m) => m.toast('Sent now: it was still on its way when you left'))
+  if (stays && ++rounds < 7) setTimeout(() => whenBack(() => void finishes()), 1000 * 2 ** rounds)
+}
+if (isDue()) void finishes()
+addEventListener('pacer:due', () => void finishes())
