@@ -137,7 +137,7 @@ async function walker(to) {
     await page.goto(`http://localhost:${port}/#/me?privacy`)
     // The server was away between: only the part behind the # is new, so nothing was loaded by that.
     await page.reload()
-    await page.getByRole('button', { name: /^Sign out/ }).last().click()
+    await page.getByRole('button', { name: /^Sign out Your laps/ }).click()
     await button('Use a passkey').click()
     await tick.waitFor()
     ok('walk: by passkey another version is asked for too', true)

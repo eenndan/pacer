@@ -15,7 +15,7 @@ import { to } from './routes'
 import { openUnweigh } from './weight'
 import { Avatar, Failed, WHO, day, failed, plural, useAsync } from './ui'
 
-const TALK: Record<Commenters, string> = { everyone: 'Everyone', followers: 'Followers', nobody: 'Nobody' }, WRITE: Record<Messagers, string> = { everyone: 'Everyone', following: 'People I follow', nobody: 'Nobody' }
+const TALK: Record<Commenters, string> = { everyone: 'Everyone', followers: 'Followers', nobody: 'Nobody' }, WRITE: Record<Messagers, string> = { everyone: 'Everyone', following: 'People I follow, others ask', nobody: 'Nobody new' }
 const HOLDS = ['Your name and handle', "The track's name, length and outline", 'The lap time, how sure GPS is of it, and its thirds; of a session, every lap', 'Speed, line and g-forces along the lap', 'Class, conditions and caption', 'That another logger recorded it, where one did', 'Kart type and tyre age, if you typed them; your weight only for whom you chose', 'The day you shared it', "With a video: the lap's picture and sound"]
 const LEFT = ['The place on Earth', "The recording's file name", 'When it was recorded', 'The camera']
 
@@ -105,7 +105,7 @@ export default function Privacy(props: { onGone: () => void }) {
         <Pick icon="eye" title="Who sees a new lap" now={WHO[rules.visibility]} onClick={one('Who sees a new lap', VISIBILITIES, WHO, { public: 'It can hold a record', followers: 'It counts for no record', private: 'It counts for no record' }, rules.visibility, (v) => set({ visibility: v }))} />
         <Pick icon="chat-circle" title="Who can comment" now={TALK[talk]} onClick={one('Who can comment', COMMENTERS, TALK, {}, talk, (v) => set({ comments: v }))} />
         <Pick icon="square-split-horizontal" title="Who can publish a comparison with my laps" now={TALK[compare]} onClick={one('Who can publish a comparison with my laps', COMMENTERS, TALK, {}, compare, (v) => set({ compare: v }))} />
-        <Pick icon="paper-plane-tilt" title="Who can message me" now={WRITE[write]} onClick={one('Who can message me', MESSAGERS, WRITE, { following: 'Anyone else can send a request' }, write, (v) => set({ messages: v }))} />
+        <Pick icon="paper-plane-tilt" title="Who can message me" now={WRITE[write]} onClick={one('Who can message me', MESSAGERS, WRITE, { following: 'What anybody else writes waits as a request until you accept it', nobody: 'Conversations you have go on' }, write, (v) => set({ messages: v }))} />
         <Line icon="gauge" title="My weight" line={weights ? `On ${plural(weights, 'lap')} I shared` : 'On no lap I shared'}>{weights ? <button type="button" class="k-btn small" aria-label="Remove my weight" onClick={() => openUnweigh(weights, () => void run(async () => {}))}>Remove…</button> : null}</Line>
         <details class="st-fold"><summary><Icon name="info" size={22} /><span>What a shared lap holds</span><Icon name="caret-right" size={18} class="st-go" /></summary>
           <div class="st-in"><div class="st-holds">
