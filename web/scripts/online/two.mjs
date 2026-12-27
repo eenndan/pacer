@@ -39,7 +39,7 @@ async function post(p, files, words) {
   await p.shot('share')
   await sheet.getByRole('button', { name: 'Post', exact: true }).click()
   // A track that nobody knows asks its name first.
-  const name = p.page.getByRole('textbox', { name: "New track's name" }), there = p.page.getByRole('article').filter({ hasText: words }).first()
+  const name = p.page.getByRole('textbox', { name: "Track's name" }), there = p.page.getByRole('article').filter({ hasText: words }).first()
   await name.or(there).first().waitFor()
   if (await name.isVisible()) {
     // Ben's file is of a track of the demo's: without them it is new too, and has nobody's lap to be beside.
@@ -47,7 +47,6 @@ async function post(p, files, words) {
     ok('a new track is asked its name', (await name.inputValue()) === '')
     await name.fill(`Two Ring ${salt}`)
     await name.press('Enter')
-    await sheet.getByRole('button', { name: 'Post', exact: true }).click()
   }
   await p.page.getByRole('article').filter({ hasText: words }).first().waitFor()
   return (await p.ask('social/userLaps', p.handle)).items.find((x) => x.caption === words).id

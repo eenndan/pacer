@@ -40,11 +40,11 @@ try {
   await ann.on('button', 'Open analysis').click()
   await ann.page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
   await ann.on('menuitem', /^Post lap/).click()
-  const sheet = ann.page.getByRole('dialog').filter({ hasText: 'Post a lap' }), name = ann.page.getByRole('textbox', { name: "New track's name" }), there = ann.page.getByRole('article').filter({ hasText: words }).first()
+  const sheet = ann.page.getByRole('dialog').filter({ hasText: 'Post a lap' }), name = ann.page.getByRole('textbox', { name: "Track's name" }), there = ann.page.getByRole('article').filter({ hasText: words }).first()
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
   await sheet.getByRole('button', { name: 'Post', exact: true }).click()
   await name.or(there).first().waitFor()
-  if (await name.isVisible()) { await name.fill(`Learn ${salt}`); await name.press('Enter'); await sheet.getByRole('button', { name: 'Post', exact: true }).click(); await there.waitFor() }
+  if (await name.isVisible()) { await name.fill(`Learn ${salt}`); await name.press('Enter'); await there.waitFor() }
   for (const [who, viewport] of [['ben', { width: 390, height: 844 }], ['bea', { width: 1440, height: 900 }]]) {
     const ben = await person(who, viewport), { page } = ben
     await ben.open(film('then'))
@@ -55,10 +55,13 @@ try {
     await ben.tap(go)
     const box = page.getByRole('region', { name: 'To try in C1' })
     await box.waitFor()
-    const says = await box.locator('p').innerText()
+    const says = (await box.locator('p').innerText()).replace(/\u00a0/g, ' ')
     ok(`${who}: one thing to try, with its place: "${says}"`, /^Brake ~\d+ m later: ~\d+ m before the apex, at \d+ km\/h\.$/.test(says))
-    const at = await box.getByRole('button', { name: 'Keep for next session' }).boundingBox()
-    ok(`${who}: its button is in sight at once`, !!at && at.y + at.height <= viewport.height)
+    // Once all is there that comes in over it, and not under the bar at the foot (SRV-95): measured sooner, it was in sight for a moment on a quick machine, and here and there not.
+    await page.locator('.us-all').waitFor({ state: 'attached' })
+    await page.waitForTimeout(500)
+    const seen = await box.getByRole('button', { name: 'Keep for next session' }).evaluate((b) => { const r = b.getBoundingClientRect(), x = r.x + r.width / 2; return { foot: Math.round(r.bottom), in: [r.top + 2, r.bottom - 2].every((y) => b.contains(document.elementFromPoint(x, y))) } })
+    ok(`${who}: its button is in sight at once: its foot at ${seen.foot} of ${viewport.height}`, seen.in)
     await ben.shot('2-corner')
     await ben.tap(box.getByRole('button', { name: 'Keep for next session' }))
     await box.getByRole('link', { name: 'Kept for next session' }).waitFor()
