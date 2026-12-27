@@ -2,6 +2,8 @@
    the panels, tables and swatches the session view's (app.css), so it is one app. */
 .soc, .soc-dialog { text-underline-offset: 3px; }
 .soc { max-width: 1120px; margin: 0 auto; padding: var(--s5) var(--gutter) var(--s8); min-width: 0; } .soc-tabs { margin: calc(-1 * var(--s3)) 0 var(--s5); }
+/* Every page under Explore's tabs is as wide as this (explore.css, board.css). Said before it has come too, or the tabs go aside as it does, from under a press (SRV-94). */
+.soc:has(> .soc-tabs) { max-width: 1488px; }
 .soc h1, .soc h2 { max-width: none; } .soc h1:focus, .soc [role=heading]:focus { outline: none; }
 .soc h2 { margin: 0 0 var(--s3); font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; }
 .soc a { color: inherit; text-decoration: none; } .soc a:hover { text-decoration: underline; }

@@ -201,6 +201,36 @@ export default {
     await both.waitFor()
     return (await both.innerText()).replace(/\s+/g, ' ')
   },
+  /** Who writes on while the comment before is still "Posting" (a slow phone) presses Enter once: it was passed over without a word (SRV-94). Here the
+   *  second Enter comes before the first is kept. */
+  'comment-upon-comment': { as: PHONE, walk: async ({ page, go, on }) => {
+    await go('?social-as=apex_otter#/lap/s3')
+    await on('button', /comments?$/).or(page.getByRole('main').getByRole('button', { name: /[Cc]omment/ })).first().click()
+    const box = page.getByRole('combobox', { name: 'Add a comment' }).filter({ visible: true }).last(), list = page.getByRole('listitem').filter({ visible: true })
+    await page.locator('.cm-form .k-av').waitFor()   // who writes is known: only so is one seen on its way
+    // `then` is written, and Enter pressed on it, before `first` is kept; `on` is written on after that.
+    const both = (first, then, on) => box.evaluate(async (e, { first, then, on }) => {
+      const press = () => e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })), pending = () => document.querySelector('.cm-list .pending')
+      const write = async (v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); await Promise.resolve() }
+      await write(first)
+      press()
+      for (let i = 0; i < 100 && !pending(); i++) await new Promise((ok) => setTimeout(ok))
+      if (!pending()) throw new Error('the first was never seen on its way')
+      await write(then)
+      press()
+      if (on) await write(then + on)
+    }, { first, then, on })
+    const sent = async () => { await until(page, () => !document.querySelector('.cm-list .pending'), 'it is on its way for good'); await page.waitForTimeout(500) }
+    await both('First the brakes', 'Then the throttle')
+    for (const said of ['First the brakes', 'Then the throttle']) await list.filter({ hasText: said }).last().waitFor()
+    await sent()
+    expect((await list.filter({ hasText: 'Then the throttle' }).count()) === 1 && !(await box.inputValue()), 'it is there twice, or still in the field')
+    // Who writes on has not said that it is done.
+    await both('Now the line', 'And the', ' kerb, I thi')
+    await list.filter({ hasText: 'Now the line' }).last().waitFor()
+    await sent()
+    expect(!(await list.filter({ hasText: 'And the' }).count()) && (await box.inputValue()) === 'And the kerb, I thi', `half a sentence is posted, or lost: "${await box.inputValue()}"`)
+  } },
   'comment-at-a-place': async ({ page, go, on }) => {
     await go('#/lap/s1')
     await on('button', 'Comment on C3').click()
@@ -255,6 +285,27 @@ export default {
     await go('#/following')
     await page.getByRole('article', { name: /^Apex Otter/ }).first().waitFor()
   },
+  /** Explore's tabs are there before the page under them, and stay where they are when it comes (SRV-94): on a wide screen they went 31 px aside, so that a press
+   *  begun on "Tracks" ended beside it and did nothing. Here each page's own files are held back until its tabs have been measured. */
+  'explore-tabs-stay': { as: { serviceWorkers: 'block' }, walk: async ({ page, ctx, go }) => {
+    for (const to of ['explore', 'tracks', 'records', 'explore?drivers', 'clubs', 'challenges']) {
+      let release
+      const held = new Promise((ok) => { release = ok })
+      await ctx.route(/\/assets\/(Explore|TrackPage|Records|Clubs|Challenges)-[\w-]+\.js/, async (r) => { await held; await r.continue() })
+      const where = () => page.locator('.soc-tabs a').evaluateAll((all) => all.map((a) => { const r = a.getBoundingClientRect(); return `${a.textContent} ${Math.round(r.x)},${Math.round(r.y)}` }).join(' · '))
+      await page.goto('about:blank')
+      const there = go(`#/${to}`)
+      there.catch(() => {})   // said below, not as a rejection nobody handles
+      await page.locator('main.soc > .soc-skel').waitFor()
+      const before = await where()
+      release()
+      await there
+      await page.locator('main.soc > .soc-skel').waitFor({ state: 'detached' })
+      const after = await where()
+      expect(before && before === after, `#/${to}: the tabs move as the page comes: ${before} -> ${after}`)
+      await ctx.unrouteAll({ behavior: 'ignoreErrors' })
+    }
+  } },
   'track-corner-kings': async ({ page, go, on }) => {
     await go('#/explore')
     await on('link', 'Tracks').click()
