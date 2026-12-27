@@ -40,6 +40,12 @@ const told = async (p, not = []) => {
   if (!right) console.log('    ', JSON.stringify(is), most.join())
   return right
 }
+// An old lap of one's own that only oneself sees, with answers under a comment that was taken away: `laps.comments` says 0 there, and they count.
+await db(`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, sectors) VALUES ('lately-${run}-own', '${a.me.id}', '${TRACKS[0]}', 50, ${now - 50 * DAY}, 'Senior', 'Dry', 'private', '[20,20,20]'); INSERT INTO lap_data (lap_id, trace) SELECT 'lately-${run}-own', trace FROM lap_data LIMIT 1`)
+await db(`INSERT INTO comments (id, lap_id, author_id, text, created_at, gone_at) VALUES ('lately-${run}-top', 'lately-${run}-own', '${a.me.id}', 'x', ${now - 45 * DAY}, 1)`)
+await db(`INSERT INTO comments (id, lap_id, author_id, text, created_at, reply_to) SELECT 'lately-${run}-r' || value, 'lately-${run}-own', '${a.me.id}', 'x', ${now - DAY}, 'lately-${run}-top' FROM json_each('${JSON.stringify([...Array(40).keys()])}')`)
+await db(`UPDATE laps SET comments = 0 WHERE id = 'lately-${run}-own'`)
+ok('answers under a deleted comment count, on a lap only its driver sees', (await a.ask('social/explore')).tracks.some((t) => t.page.track.id === TRACKS[0]) && await told(a))
 await a.ask('social/block', `lately_b${run}`, true)
 ok('Explore, before the sweep: to somebody without a block, with one, and who is blocked', await told(people[2]) && await told(a, [b.me.id]) && await told(b, [a.me.id]))
 await cron()
