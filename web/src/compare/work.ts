@@ -150,8 +150,9 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   const { ref } = q, wrote = q.laps, f = byFilm(frameOf(q), q), laps = (f?.laps ?? wrote).map(speedInPlace), first = laps[ref]!, n = first.t.length, none = (): Spans => ({ brake: [], coast: [], holes: [] })
   const of = laps.map((l): LapArrays => ({ d: traceOf(l).d, v: Float64Array.from(l.speed), elapsed: Float64Array.from(l.t) }))
   // SRV-83: and what the two lie apart by says how far they can be trusted, whether a recording knows of its drift or not. Of the lap's time that is so with films too.
-  const drifted = (i: number): boolean => !!(wrote[i]!.drift ?? wrote[ref]!.drift), offs = wrote.map((l, i) => (i === ref || q.one || !f?.real[i] ? null : apartBy(wrote[ref]!, l))), seen = (i: number): boolean => !!q.film?.[i]
-  const roams = offs.map((x, i) => (x && !seen(i) && !drifted(i) && x.walked.roamM > STEADY_M ? x.walked.roamM : 0))
+  // SRV-95: nor does a recording of a few laps know that its GPS wandered. Two of its laps show it as two recordings do; not asked, 39 of 139 corners were told that were not so by half.
+  const drifted = (i: number): boolean => !!(wrote[i]!.drift ?? wrote[ref]!.drift), lie = wrote.map((l, i) => (i === ref || (q.one && drifted(i)) || !f?.real[i] ? null : apartBy(wrote[ref]!, l))), offs = q.one ? lie.map(() => null) : lie, seen = (i: number): boolean => !!q.film?.[i]
+  const roams = lie.map((x, i) => (x && !seen(i) && !drifted(i) && x.walked.roamM > STEADY_M ? x.walked.roamM : 0))
   const aligned = laps.map((l, i) => resampled(l, warpBetween(n, i === ref ? null : f?.on[ref] ?? null, first.lengthM, f?.on[i] ?? null, l.lengthM), i === ref || !!f?.real[i], first.lengthM)).map((a, i) => ({ ...a, ...(roams[i] ? { roamM: roams[i]! } : {}), ...(laps[i]!.drift || !wrote[i]!.drift ? {} : { driftless: true as const }), ...(laps[i]!.drift || roams[i] ? { drifts: true as const } : {}), ...(i !== ref && q.film?.[i]?.length === n && f?.on[i] && f.on[ref] ? { filmed: true as const } : {}) }))
   /** From a place on a lap to that on the reference. */
   const back = (i: number, [a, b]: readonly [number, number]): Span => [fractionAt(aligned[i]!.warp, a), fractionAt(aligned[i]!.warp, b)]
