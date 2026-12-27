@@ -27,7 +27,8 @@ import { clubPeople, clubsPage, clubTop } from './lists'
 import { Rest, usePages } from './pages'
 import { to } from './routes'
 import { shareALap } from './shareALap'
-import { Failed, Heading, LapList, failed, useAsync } from './ui'
+import { LapList } from './grid'
+import { Failed, Heading, failed, useAsync } from './ui'
 
 function Places({ club, me, track, cls }: { club: ClubTop; me: User | null; track: { id: string; name: string }; cls?: VehicleClass }) {
   const rows = useBoard([club.id, club.member, track.id, cls].join(' '), track.id, { vehicleClass: cls, clubId: club.id })

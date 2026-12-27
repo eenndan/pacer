@@ -14,6 +14,9 @@ import { parseRoute, type Route } from './routes'
 import { Heading, Later, day } from './ui'
 import { askUnread } from './unread'
 import { firstLap, warmPosters } from '../world/poster'
+// The ground under every canvas: Home's puzzle has two a moment after the first screen, and each of the largest pages draws on it.
+export { context2d } from '../app/canvas'
+export { inkOf } from '../app/ink'
 
 const profile = () => import('./Profile'), me = () => profile().then((m) => ({ default: m.Me })), session = () => import('./SessionPage')
 const track = () => import('./TrackPage'), tracks = () => track().then((m) => ({ default: m.Tracks })), explore = () => import('./Explore'), versus = () => import('./Versus'), watch = () => import('./Watch')
