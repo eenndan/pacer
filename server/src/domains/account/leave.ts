@@ -12,7 +12,7 @@ import { outOf } from './codes'
 import { recountComments } from '../people/comments'
 
 /** The columns that hold JSON; what a person typed stays the text it is. */
-const JSONS = new Set(['mentions', 'drawing', 'setup', 'sectors', 'session', 'clip', 'clip_t', 'said_by', 'trace', 'corners', 'notes', 'talk', 'attach', 'body', 'data', 'was', 'result', 'stories', 'transports', 'v', 'vs'])
+const JSONS = new Set(['mentions', 'drawing', 'setup', 'sectors', 'session', 'clip', 'clip_t', 'said_by', 'trace', 'corners', 'notes', 'stood', 'talk', 'attach', 'body', 'data', 'was', 'result', 'stories', 'transports', 'v', 'vs'])
 const row = (r: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(r).map(([k, v]) => {
   if (typeof v !== 'string' || !JSONS.has(k) || !/^[[{]/.test(v)) return [k, v]
   try { return [k, JSON.parse(v) as unknown] } catch { return [k, v] }

@@ -48,7 +48,10 @@ export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide'; /**
     was.current = stretch
     st.start = false
     if (!e || (!moved && !play)) return
-    st.moveTo(e.place)
+    const { stay } = st
+    st.stay = null
+    if (stay !== null && stay >= stretch[0] && stay <= stretch[1]) st.seek(stay)
+    else st.moveTo(e.place)
     if (play && !e.playing) e.toggle()
   }, [stretch, lock])
   const onWindow = (w: Span) => {
