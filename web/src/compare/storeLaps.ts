@@ -214,17 +214,25 @@ async function steadied(slots: Slot[]): Promise<Slot[] | null> {
 export const ofOne = (slots: readonly Slot[]): boolean => slots.length > 1 && !!recordingOf(slots[0]!) && slots.every((x) => recordingOf(x) === recordingOf(slots[0]!))
 /** SRV-95: two posts of mine out of one recording. Of them no more is told than their readers are, who know it only by what goes with a post: where the films have laid the two (ask.ts `asOne`). */
 export const postedOne = (slots: readonly Slot[]): boolean => slots.length === 2 && !!slots[0]!.from && slots[0]!.from === slots[1]!.from
+/** Two lines walked round together, once for a pair: a page that opens asks three times whether they fit, a slow phone's 25 ms each (SRV-96). A trace is never written to; another line is another object. */
+const walked = new WeakMap<object, WeakMap<object, Map<string, ReturnType<typeof layouts>>>>()
+function laidOut(a: Slot, b: Slot, one: boolean): ReturnType<typeof layouts> {
+  const [p, q] = [a.post.trace, b.post.trace], of = walked.get(p) ?? walked.set(p, new WeakMap()).get(p)!, had = of.get(q) ?? of.set(q, new Map()).get(q)!, key = one ? 'one' : ''
+  let is = had.get(key)
+  if (is === undefined) had.set(key, (is = one ? layouts(shapeOf(p), shapeOf(q), 'one') : layouts(shapeOf(p), shapeOf(q))))
+  return is
+}
 /** Why a lap cannot be set beside another, in words; null: it can. */
 export function fits(ref: Slot, x: Slot): string | null {
   if (ref.key === x.key) return null
   // One recording's laps are of one track and one line: of a real one's 1326 pairs the shapes alone once refused 385. Only a kart that went somewhere else is
   // another matter: across the infield, down the pit lane (SRV-55).
-  const of = recordingOf(ref), one = !!of && of === recordingOf(x), [a, b] = [shapeOf(ref.post.trace), shapeOf(x.post.trace)], named = !!ref.post.track.id && ref.post.track.id === x.post.track.id
-  if (one) { const way = layouts(a, b, 'one'); return way === 'same' || way === 'line' ? null : way === 'turned' ? BACK : 'The kart took another road in that lap: a cut, or the pits.' }
-  const how = layouts(a, b)
+  const of = recordingOf(ref), one = !!of && of === recordingOf(x), named = !!ref.post.track.id && ref.post.track.id === x.post.track.id
+  if (one) { const way = laidOut(ref, x, true); return way === 'same' || way === 'line' ? null : way === 'turned' ? BACK : 'The kart took another road in that lap: a cut, or the pits.' }
+  const how = laidOut(ref, x, false)
   // Two shared laps of one track are of one track, however the GPS drew them; driven the other way round they are still no comparison. A lap that was never
   // shared, on a track known by its name, is held to the wider rule: its line may have been moved since. Any other has only its shape to go by.
-  if (named && how !== 'turned' && (!(ref.local || x.local) || !astray(a, x.post.trace))) return null
+  if (named && how !== 'turned' && (!(ref.local || x.local) || !astray(shapeOf(ref.post.trace), x.post.trace))) return null
   return how === 'same' ? null : how === 'turned' ? BACK : how === 'line' ? 'That lap starts from another timing line.' : 'That lap is on another track or layout.'
 }
 const BACK = 'That lap goes round the other way.'
