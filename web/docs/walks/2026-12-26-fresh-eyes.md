@@ -145,9 +145,9 @@ task, telling the whole club something, needs what SRV-99 is building. Until the
 | T, the teenager | 5, 0, 0 | 5, 0, 0 | 50 | 52 | 20 | 11 |
 | F, the father | 3, 2, 0 | 4, 1, 0 | 49 | 37 | 20 | 17 |
 | C, the coach | 5, 0, 0 | 4, 1, 0 | 80 | 64 | 28 | 15 |
-| L, by a link | 4, 1, 0 | 4, 1, 0 | 28 | 33 | 17 | 13 |
+| L, by a link | 4, 1, 0 | 4, 1, 0 | 28 | 33 | 17 | 12 |
 | G, the German | 3, 2, 0 | 4, 1, 0 | 88 | 88 | 35 | 23 |
-| these five | 20, 5, 0 | 21, 4, 0 | 295 | 274 | 120 | 79 |
+| these five | 20, 5, 0 | 21, 4, 0 | 295 | 274 | 120 | 78 |
 
 **A third fewer halts, and one task more done.** Against the aim, halts under 100 and 28 of 30 done: the first can be reached, if the organiser halts 20 times or less (23 the last time); **the second cannot**,
 for four tasks are half already and 26 is the most there can be.
@@ -159,12 +159,12 @@ it is true of the trial server alone; the rounds before were counted with it, so
 | task | who | why |
 |---|---|---|
 | Say who drove | F | there is no field for it: the owner's to decide |
-| Shown only to people one follows | L | there is no such choice (SRV-98) |
-| Show Leo which corner is meant | C | a lap in a chat does not mark the corner; the round before counted the same page as done |
-| A name of 51 letters | G | longer than a name may be |
+| Be written to only by people one follows | L | there is no such choice (SRV-98) |
+| Show Leo which corner is meant | C | they sent Leo's lap, and a lap in a chat says "At C4" but does not mark it. The coach before sent a comparison, which does |
+| Their name and a line about themselves | G | a name of 51 letters is longer than a name may be, and the line had to be shortened |
 
 ## Mended in #1637, after this round
-"Send review" lay below the window; a comment stood at the place the film had run to; the button of a post said Post where a question came first ("Next" now); who can open a link; who is ahead; the name
+"Send review" lay below the window; a comment was for the whole lap although one had dragged the film to a place; the button of a post said Post where a question came first ("Next" now); who can open a link; who is ahead; the name
 of the link under a post; a wrong number of letters left; "handle".
 
 ## Left
