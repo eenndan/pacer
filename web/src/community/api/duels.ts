@@ -53,6 +53,7 @@ function arm(at: number, then: () => void): void {
   timer = setTimeout(() => { nextAt = Infinity; then(); touch('duels') }, Math.min(2 ** 31 - 1, Math.max(0, at - Date.now() + 50)))
 }
 const tell = (id: string, line: string): void => {
+  if (document.querySelector('.an-got')) return void setTimeout(() => tell(id, line), 5000)   // not over what somebody was sent to read: once they have gone on (SRV-104)
   const news = () => !document.body.classList.contains('rc-open') && !location.hash.startsWith(`#/duel/${encodeURIComponent(id)}`)
   if (saidOnce.has(line) || !news()) return
   saidOnce.add(line)
