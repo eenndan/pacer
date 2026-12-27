@@ -75,5 +75,8 @@ ok(`${answered.size} of ${reads.length} questions that are read answer${unasked.
 ok(`${told.size} of them have the two beside each other, and all say how they stand${[...silent].map(([p, w]) => `\n       ${p}: ${w}`).join('')}`, told.size > 20 && !silent.size)
 if (process.env.SAY) console.log('too often:', late)
 if (process.env.SAY) console.log([...told].map(([p, n]) => `${silent.has(p) ? 'quicker' : 'level  '}  ${p}  (${n})`).sort().join('\n'), BASE)
+// The list says of a challenge what its own page does: both share the first place there, and the third does not (SRV-97).
+const listed = await Promise.all([a, b, c].map(async (p) => (await p.ask('social/challenges')).find((x) => x.id === cup.id)?.me)), paged = await Promise.all([a, b, c].map(async (p) => (await p.ask('social/challenge', cup.id)).me))
+ok('a challenge, listed and by itself: who shares the first place', [listed, paged].every((l) => JSON.stringify(l.map((m) => [m?.rank, !!m?.level])) === '[[2,true],[1,true],[3,false]]'))
 await Promise.all([a, b, c].map((p, i) => p.ask('more/account/close', h[i])))
 done()
