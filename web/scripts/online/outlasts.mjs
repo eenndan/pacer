@@ -43,7 +43,8 @@ try {
   await cat.page.evaluate(() => new Promise((yes, no) => { const q = indexedDB.open('pacer', 4); q.onerror = no; q.onupgradeneeded = () => { for (const [n, keyPath] of [['sessions', 'id'], ['cache', 'id'], ['pbs', 'track'], ['social', 'id']]) if (!q.result.objectStoreNames.contains(n)) q.result.createObjectStore(n, { keyPath }) }; q.onsuccess = () => { const t = q.result.transaction('social', 'readwrite'); t.objectStore('social').put({ id: 'post:old1', post: { id: 'old1', createdAt: 1, caption: 'Old' } }); t.oncomplete = () => { q.result.close(); yes() }; t.onerror = no } }))
   await cat.page.reload()
   await follow(cat, bob.handle)
-  await outlasts('laps from before', cat, free, () => cat.page.waitForFunction(() => localStorage.getItem('pacer.online.offered')), 'A lap is in this browser from before')
+  await outlasts('laps from before', cat, free, () => cat.page.waitForResponse((r) => /\/assets\/bringing-/.test(r.url())), 'A lap is in this browser from before')
+  ok('laps from before: marked as offered once it is there', await cat.page.evaluate(() => !!localStorage.getItem('pacer.online.offered')))
   const a = await share(amy.page, amy.ask, lap(1, 4), 'one', { name: `Undo Ring ${salt}` }, `one ${salt}`), b = await share(bob.page, bob.ask, lap(1.03, -3), 'two', { id: a.track.id }, `two ${salt}`)
 
   // On Compare itself.
