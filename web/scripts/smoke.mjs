@@ -10,6 +10,7 @@
 //                                                  needs a film to play is asked of them on CI
 //   npm run smoke -- --list                          their names and files alone; with --shard 1/2, those of that machine
 //   npm run smoke -- --times 20 friend-returns     each of them so many times: what fails now and then
+//   npm run smoke -- --at 3.5                      as in so many days, or --at 2026-12-31T23:50Z: what will be red by the calendar alone. Pages and walks have that clock, workers have not
 //   npm run smoke -- --throttle 6                  Chrome's processor so many times slower: what only CI's machine meets, here
 //
 // A walk that fails says at which step and leaves a picture in $SMOKE_PICTURES, if there is one.
@@ -28,7 +29,12 @@ import { deal } from './edge-runner.mjs'
 import { firefox, webkit } from './quiet.mjs'
 import { after, args, dist, engine, show, web } from './smoke-kit.mjs'
 
-const jobs = Number(after('--jobs', 3)), [part, parts] = after('--shard', '1/1').split('/').map(Number), throttle = Number(after('--throttle', 1)), times = Number(after('--times', 1)), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
+const jobs = Number(after('--jobs', 3)), [part, parts] = after('--shard', '1/1').split('/').map(Number), throttle = Number(after('--throttle', 1)), times = Number(after('--times', 1)), then = after('--at', '0'), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
+/** Another clock, `by` ms on: here for the walks, and in each page before anything of its own. */
+const clock = (by) => { const D = Date; globalThis.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + by])) } static now() { return D.now() + by } } }
+const by = Number.isFinite(Number(then)) ? Number(then) * 864e5 : Date.parse(then) - Date.now()
+if (!Number.isFinite(by)) { console.error('--at takes a number of days, or a date'); process.exit(2) }
+if (by) clock(by)
 if (!(Number.isInteger(times) && times > 0)) { console.error('--times takes a whole number from 1'); process.exit(2) }
 const WALKS = {}, FILE = {}, LINES = {}   // LINES: where in its file each walk begins
 for (const f of readdirSync(new URL('walks/', import.meta.url)).filter((f) => f.endsWith('.mjs')).sort()) {
@@ -64,10 +70,13 @@ if (!NAMES.length) { console.error(`no walk is called that: ${Object.keys(WALKS)
 if (args.includes('--list')) { for (const n of NAMES) console.log(`${n}  ${FILE[n]}`); process.exit(0) }
 const t0 = Date.now(), s = (ms) => `${(ms / 1000).toFixed(1)} s`
 const { url, server } = await preview()
+if (by) console.log(`      as at ${new Date().toISOString().slice(0, 16)}`)
 // No name leads anywhere but to this machine: what a page asked of another place would fail, and be seen, and not go out.
 const browser = engine === 'chrome'
   ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', ...(args.includes('--plain') ? ['--disable-gpu', '--disable-software-rasterizer'] : [])] })
   : engine === 'webkit' ? await ownProfiles() : await firefox.launch({ headless: !show })
+// In each context, also of a browser that a walk opens itself.
+if (by) { const open = browser.newContext.bind(browser); browser.newContext = async (o) => { const c = await open(o); await c.addInitScript(clock, by); return c } }
 /** Contexts of WebKit, each with a folder of its own: Playwright's usual ones are private windows, which keep no files (SRV-68). In memory where there is such
  *  a place, as Chrome's are anyway: the disk of GitHub's machines stands still for seconds now and then, and every page with it (SRV-94: 4.3 s seen). */
 async function ownProfiles() {
@@ -119,6 +128,7 @@ const under = []
 /** A promise nobody waits for failed, or a listener threw: in a route a walk has set, say. It ended the whole part of the run, with no walk named and none after it (SRV-94). It is the
  *  walk's whose line it is, also of one that has said "ok"; the others go on. */
 function lost(e) {
+  if (e?.code === 'EPIPE') return void end(1)   // nobody reads any more: to say so would be the next such error, without end
   const [, file, at] = /walks\/([\w-]+\.mjs):(\d+)/.exec(e?.stack ?? '') ?? [], name = LINES[file]?.findLast((w) => w.line <= at)?.name, theirs = under.filter((u) => u.name === name)
   const said = `nobody waited for this${file ? `, walks/${file} line ${at}` : ''}: ${String(e?.message ?? e).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim()).slice(0, 4).join('\n        ')}`
   if (theirs.length) return theirs.forEach((u) => u.wrong.push(said))
