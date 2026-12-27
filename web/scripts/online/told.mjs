@@ -1,0 +1,149 @@
+// A club is told something, in four browsers on one server, with real clicks (SRV-99): PACER_SERVER=http://localhost:8787 node scripts/online/told.mjs [folder for pictures]
+// Its organiser, on a phone, asks who comes on Saturday over a line that loses the first answer; Ann says yes from her Activity, Ben cannot and says why, Cid wants none of it there, and Dee, who is not in the club, sees none of it.
+import { chromium } from 'playwright'
+
+const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', shots = process.argv[2], salt = Math.random().toString(36).slice(2, 7), PHONE = { width: 390, height: 844 }, WIDE = { width: 1440, height: 900 }
+let bad = 0
+const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
+const host = new URL(BASE).hostname, browser = await chromium.launch({ channel: 'chrome', headless: true, args: [`--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${host}`] }), errors = []
+/** Somebody signed in. Their page is opened when it is their turn: five on Home at once, films and all, left a small machine no time for a picture of the first. */
+async function person(name, viewport, theme = 'light') {
+  const ctx = await browser.newContext({ viewport, extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } }), handle = `told_${name}_${salt}`
+  await ctx.addInitScript((t) => localStorage.setItem('pacer.theme', t), theme)
+  const page = await ctx.newPage()
+  page.setDefaultTimeout(30_000)
+  page.on('pageerror', (e) => errors.push(`${name} ${String(e.stack).split('\n').slice(0, 4).join(' ')}`))
+  page.on('response', (r) => { if (r.status() >= 500) errors.push(`${name} ${r.status()} ${new URL(r.url()).pathname}`) })
+  const ask = async (path, ...args) => { const a = await (await ctx.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data: Object.fromEntries(args.map((v, i) => [i, v])) })).json(); if (a.error) throw new Error(`${name} ${path}: ${a.error.message}`); return a.value }
+  await ask('more/account/local', handle)
+  const shot = async (n) => { if (!shots) return; await page.waitForTimeout(500); await page.screenshot({ path: `${shots}/${n}.png` }) }
+  return { page, ask, handle, news: page.getByRole('region', { name: 'Club news' }), go: (h) => page.goto(`${BASE}/${h}`), button: (n) => page.getByRole('button', { name: n }).first(), shot }
+}
+const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
+const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${a.errors[0].message}: ${sql}`) }
+let step = ''
+const now = (s) => { step = s; console.log(`     ${s}`) }
+try {
+  const [boss, ann, ben, cid, dee] = await Promise.all([person('boss', PHONE), person('ann', PHONE, 'dark'), person('ben', WIDE), person('cid', WIDE, 'dark'), person('dee', PHONE)])
+  const home = (await boss.ask('social/tracks'))[0], club = await boss.ask('social/makeClub', { name: `Kerb ${salt}`, homeTrackId: home.id })
+  await Promise.all([ann, ben, cid].map((p) => p.ask('social/joinClub', club.id)))
+
+  now('the organiser finds where to say it')
+  await boss.go(`#/club/${club.id}`)
+  const say = boss.button('Tell everybody')
+  await say.waitFor()
+  const box = await say.boundingBox()
+  ok('in sight on a phone without a scroll', box.y + box.height < PHONE.height - 60)
+  await boss.shot('1-club')
+  await say.click()
+  await boss.page.getByLabel('What should everybody know?').fill('Practice day. Who has room in the van?')
+  await boss.button('Ask who comes on a day').click()
+  ok('the day it offers is a Saturday to come', await boss.page.getByLabel('Day', { exact: true }).evaluate((x) => new Date(`${x.value}T12:00`).getDay() === 6 && new Date(`${x.value}T12:00`) > new Date()))
+  await boss.page.getByLabel('Time, if you know it').fill('09:30')
+  await boss.shot('2-form')
+  ok('and the way to send it is in sight', await boss.button(/^Send to 3 drivers$/).evaluate((x) => { const b = x.getBoundingClientRect(); return b.top > 0 && b.bottom <= innerHeight }))
+  // Closed by mistake: it is there again.
+  await boss.page.keyboard.press('Escape'); await boss.page.locator('dialog').waitFor({ state: 'detached' })
+  await boss.page.reload(); await boss.button('Tell everybody').click()
+  ok('what was written is there again', (await boss.page.getByLabel('What should everybody know?').inputValue()).startsWith('Practice day') && (await boss.page.getByLabel('Time, if you know it').inputValue()) === '09:30')
+
+  now('sent on a line that loses the answers')
+  let lost = 0
+  await boss.page.route('**/api/more/clubs/tell', async (r) => { if (lost++ < 1) { await r.fetch(); await r.abort('connectionreset') } else await r.continue() })
+  const send = boss.button(/^Send to 3 drivers$/)
+  await send.click()
+  // It is sent again by itself where that is done (due.ts), or by who sees that it failed.
+  for (let i = 0; i < 80 && await boss.page.locator('dialog').count(); i++) { if (await boss.page.locator('dialog [role=alert]').count() && await send.isEnabled()) await send.click(); await boss.page.waitForTimeout(250) }
+  await boss.news.getByText('Practice day.').waitFor()
+  ok('said once', lost > 1 && (await boss.ask('more/clubs/posts', club.id)).items.length === 1)
+  await boss.shot('3-sent')
+
+  now('Ann answers from her Activity')
+  await ann.go('#/activity')
+  await ann.page.getByText('asks who comes').waitFor()
+  await ann.shot('4-activity')
+  await ann.page.getByRole('link', { name: 'Answer' }).click()
+  await ann.button("I'm coming").waitFor()
+  ok('and is where it is asked', await ann.button("I'm coming").evaluate(async (x) => { for (let i = 0; i < 20; i++) { const b = x.getBoundingClientRect(); if (b.top > 0 && b.bottom < innerHeight) return true; await new Promise((r) => setTimeout(r, 100)) } return false }))
+  // The list that is asked for again comes late: what was pressed stays pressed meanwhile.
+  await ann.page.route('**/api/more/clubs/posts', async (r) => { await new Promise((f) => setTimeout(f, 1200)); await r.continue() })
+  await ann.button("I'm coming").click()
+  const seen = await ann.button("I'm coming").evaluate(async (x) => { const all = []; for (let i = 0; i < 40; i++) { all.push(x.getAttribute('aria-pressed')); await new Promise((f) => setTimeout(f, 50)) } return all.join() })
+  ok('pressed, and it stays so', /^(false,)*true(,true)*$/.test(seen))
+  await ann.page.unroute('**/api/more/clubs/posts')
+  await ann.shot('5-coming')
+
+  now('Ben cannot, and says why')
+  await ben.go(`#/club/${club.id}`)
+  await ben.button("I can't").click()
+  await ben.page.getByRole('textbox', { name: 'Answer' }).fill('My engine is at the shop')
+  await ben.button('Send').click()
+  await ben.news.getByText('My engine is at the shop').waitFor()
+  await ben.shot('6-cannot')
+
+  now('the organiser sees who comes, with nothing pressed')
+  await boss.news.getByText("1 coming · 1 can't · 2 no answer yet").waitFor()
+  await boss.news.getByText('1 coming').click()
+  const sheet = boss.page.getByRole('dialog', { name: 'Who comes' })
+  await sheet.getByText('No answer yet').waitFor()
+  const all = (await sheet.innerText()).toLowerCase()
+  ok('by name, those who have not answered too', all.indexOf('coming') < all.indexOf('told_ann') && all.indexOf("can't come") < all.indexOf('told_ben') && all.indexOf('no answer yet') < all.indexOf('told_cid') && /no answer yet[\s\S]*\nyou\n/.test(all))
+  await boss.page.waitForTimeout(300); await boss.shot('7-who')
+  ok('to remind them it is too soon', await sheet.getByText('From tomorrow').isVisible() && !(await sheet.getByRole('button', { name: 'Remind them' }).count()))
+  await db(`UPDATE club_posts SET at = at - 864e5 WHERE club_id = '${club.id}'`)
+  await boss.page.reload(); await boss.news.getByText('1 coming').click(); await sheet.getByRole('button', { name: 'Remind them' }).click(); await sheet.getByText('new in their Activity again').waitFor()
+  await boss.shot('7-who')
+  await boss.page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' })
+  ok('and is told in one line', (await boss.ask('social/activity', null)).items.filter((i) => i.kind === 'club-answer').length === 1)
+
+  now('Cid wants none of it in Activity')
+  await cid.go(`#/club/${club.id}`)
+  await cid.button('Mute').click()
+  await cid.button('Muted').waitFor()
+  await boss.button('Tell everybody').click()
+  await boss.page.getByLabel('What should everybody know?').fill('New colours for the club')
+  await boss.button(/^Send to 3 drivers$/).dblclick()
+  await cid.news.getByText('New colours').waitFor()
+  const heard = async (p) => (await p.ask('social/activity', null)).items.filter((i) => i.kind === 'club').length
+  ok('pressed twice it is said once; on Cid\'s page, and not in their Activity', (await boss.ask('more/clubs/posts', club.id)).items.length === 2 && (await heard(cid)) === 1 && (await heard(ann)) === 2)
+  await cid.shot('8-muted')
+
+  await cid.button(/^Mute, block or report/).click()
+  await cid.button('Report the club news').click()
+  const mod = cid.page.getByRole('dialog')
+  await mod.getByText('Spam', { exact: true }).click(); await mod.getByRole('button', { name: 'Report', exact: true }).click()
+  await mod.getByRole('button', { name: 'Done' }).waitFor()
+  await cid.shot('9-reported')
+  await mod.getByRole('button', { name: 'Done' }).click()
+
+  now('Dee is not in it')
+  await dee.go(`#/club/${club.id}`)
+  await dee.button('Join the club').waitFor(); await dee.page.getByRole('heading', { name: 'Drivers', exact: true }).waitFor()
+  ok('and sees none of it, until she is', !(await dee.news.count()))
+  await dee.button('Join the club').click()
+  await dee.news.getByText('New colours').waitFor()
+  ok('then all of it', (await dee.news.locator('.to-one').count()) === 2)
+
+  now('what was said before')
+  await db(`INSERT INTO club_posts (id, club_id, by_id, at, text) SELECT 'old-${salt}-' || value, '${club.id}', (SELECT id FROM users WHERE handle = '${boss.handle}'), value, 'Long ago ' || value FROM json_each('[1,2,3,4,5,6]')`)
+  await ann.page.reload(); await ann.news.getByText('New colours').waitFor()
+  for (let i = 0; i < 2; i++) { await ann.button('Show earlier news').click(); await ann.page.waitForTimeout(600) }
+  ok('is there when it is asked for', (await ann.news.locator('.to-one').count()) === 8 && !(await ann.button('Show earlier news').count()))
+  const first = ann.news.locator('.to-one', { hasText: 'Long ago 1' })
+  await first.getByRole('textbox', { name: 'Answer' }).fill('I was there'); await first.getByRole('button', { name: 'Send' }).click()
+  await first.locator('.to-lines').getByText('I was there').waitFor(); await ann.page.waitForTimeout(800)
+  ok('and answered like any other', await first.locator('.to-lines').getByText('I was there').count() === 1)
+
+  now('taken back')
+  await boss.button('Take it back').click(); await boss.button('Take it back for everybody?').click()
+  await boss.button('Write it again').click()
+  ok('and can be written again', (await boss.page.getByLabel('What should everybody know?').inputValue()) === 'New colours for the club')
+  await boss.page.keyboard.press('Escape')
+  await ann.news.getByText('New colours').waitFor({ state: 'detached' })
+  ok('for everybody', !(await dee.news.getByText('New colours').count()) || await dee.news.getByText('New colours').waitFor({ state: 'detached' }).then(() => true))
+  ok('no page is wider than its window', (await Promise.all([boss, ann, ben, cid, dee].map((p) => p.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)))).every(Boolean))
+} catch (e) { bad++; console.log(`FAIL ${step}: ${e.message.split('\n').slice(0, 14).join(' | ')}`) }
+if (errors.length) { bad++; console.log(`FAIL errors: ${errors.join('\n')}`) }
+await browser.close()
+console.log(bad ? `${bad} failed` : 'all is well')
+process.exit(bad ? 1 : 0)
