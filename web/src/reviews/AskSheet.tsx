@@ -66,7 +66,7 @@ function Ask(props: { lap?: string; vs?: string; done: (id: string) => void; fil
     <form class="rq" onSubmit={(e) => { e.preventDefault(); if (ready && !busy) void go() }}>
       {card ? <span inert class="rq-card"><CompareCard of={card} look="row" /></span> : <Skeleton h={104} radius={12} />}
       <label class="rq-ask"><span class="k-head">Your question</span><textarea rows={2} maxLength={200} placeholder="One question gets the best answer" value={ask} onInput={(e) => write(e.currentTarget.value)} /></label>
-      {ask ? null : <div class="rw-hints">{QUESTIONS.map((q) => <Chip key={q} onClick={() => write(q)}>{q}</Chip>)}</div>}
+      {ask && !QUESTIONS.includes(ask) ? null : <div class="rw-hints">{QUESTIONS.map((q) => <Chip key={q} on={ask === q} onClick={() => write(q)}>{q}</Chip>)}</div>}
       {spots.length ? <section><h3 class="k-head">Corners <span class="k-meta">up to three</span></h3><div class="rw-hints">{spots.map((s) => { const on = corners.includes(s.n); return <button key={s.n} type="button" class="k-chip" aria-pressed={on} disabled={!on && corners.length > 2} onClick={() => setCorners(on ? corners.filter((n) => n !== s.n) : [...corners, s.n].sort((a, b) => a - b))}>C{s.n}{s.dMs !== null && s.dMs >= s.levelMs ? <small class="rq-loss">+{(s.dMs / 1000).toFixed(2)}</small> : null}</button> })}</div></section> : null}
       <section><h3 class="k-head">Whom to ask</h3>
         <Segmented label="Whom to ask" value={whom} onChange={setWhom} options={[{ value: 'anyone', label: 'Anyone' }, { value: 'drivers', label: 'Drivers' }, ...(clubs.length ? [{ value: 'club' as const, label: 'My club' }] : [])]} />

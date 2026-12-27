@@ -9,7 +9,11 @@
 - Post at an unknown track asks for its name in one field, says why, and then posts by itself.
 - Comments are written and corrected in a field that grows; a field that is full says so.
 - Asked to review a lap without another beside it, you see it against your own best lap there.
+- In a collection, laps are found by driver or track and ticked; a story can be begun from Create.
+- A field tells how many letters are left before it is full.
 
 ### Fixed
+- The film of a lap plays in a story; only its first picture was shown.
+- Followers, Only me and Delete say that it is done.
 - An answer to a comment is no longer left under the field where it was written, on a phone.
 - Edit profile: Save is always in reach, and the arrow keys choose a helmet.

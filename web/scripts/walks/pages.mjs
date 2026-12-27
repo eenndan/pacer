@@ -134,14 +134,16 @@ export default {
     await go('#/watch')
     const slider = page.getByRole('slider', { name: 'Position on the lap' }).filter({ visible: true }).first()
     await slider.focus()
+    // Read out while it moves: what is said once the lap has stood for a second is at rest, a film that waits too (SRV-94: 0.3 s without news was taken for that).
     const said = await slider.evaluate(async (e) => {
-      let n = 0
-      const from = e.value
-      new MutationObserver(() => n++).observe(e, { attributeFilter: ['aria-valuetext'] })
-      await new Promise((r) => setTimeout(r, 2000))
+      const from = e.value, end = performance.now() + 2000
+      let n = 0, at = performance.now(), was = from
+      const moves = () => { if (e.value !== was) { was = e.value; at = performance.now() } }
+      new MutationObserver(() => { moves(); if (performance.now() - at < 1000) n++ }).observe(e, { attributeFilter: ['aria-valuetext'] })
+      while (performance.now() < end) { moves(); await new Promise((r) => requestAnimationFrame(r)) }
       return { n, moved: e.value !== from }
     })
-    expect(said.n < 3, `the slider is read out ${said.n} times in 2 s`)
+    expect(!said.n, `the slider is read out ${said.n} times in 2 s, as it moves`)
     const was = await slider.getAttribute('aria-valuetext')
     await page.keyboard.press('PageUp')
     await until(page, (was) => document.activeElement.getAttribute('aria-valuetext') !== was, 'a key on the slider says nothing', was)
@@ -150,7 +152,10 @@ export default {
   /** Every page at 400 % (320 by 256) and with a text of 200 % (SRV-93): nothing scrolls sideways, and no word is broken in two for want of room. */
   'every-route-large': { as: PHONE, walk: async ({ page, ctx, go }) => {
     if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
-    const cdp = await ctx.newCDPSession(page), wrong = []
+    // What the sample shows goes by the hour, and by that of the first visit. This one has two drivers of long names side by side on Compare: they turned any
+    // branch red that ran in the evening of 26 December, and none before (SRV-94).
+    await page.addInitScript((at) => { const D = Date, by = at - D.now(); window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + by])) } static now() { return D.now() + by } } }, Date.UTC(2026, 11, 26, 22, 40))
+    const cdp = await ctx.newCDPSession(page), wrong = [], slow = []
     for (const [how, size, standard] of [['400 %', { width: 320, height: 256 }, 16], ['text of 200 %', { width: 390, height: 844 }, 32]]) {
       await cdp.send('Page.setFontSizes', { fontSizes: { standard } })
       await page.setViewportSize(size)
@@ -158,6 +163,8 @@ export default {
       for (const r of ROUTES) {
         await go(r)
         await page.waitForFunction((big) => document.querySelector('main, h1')?.textContent.trim() && (!big || 'big' in document.documentElement.dataset), standard > 16, { timeout: 10_000 }).catch(() => {})
+        // Not its grey placeholders: they have no words, and a page looked at too soon was found well (SRV-94).
+        await page.waitForFunction(() => ![...document.querySelectorAll('main :is([aria-busy=true], .k-skel)')].some((e) => e.getBoundingClientRect().top < innerHeight), null, { timeout: 5000 }).catch(() => { slow.push(r) })
         let bad
         for (let i = 0; i < 8; i++) {
           await page.waitForTimeout(i ? 250 : 400)
@@ -179,7 +186,7 @@ export default {
       }
     }
     expect(!wrong.length, `${wrong.length}: ${wrong.slice(0, SHOWN).join('\n        ')}`)
-    return `${ROUTES.length} routes, twice`
+    return `${ROUTES.length} routes, twice${slow.length ? `; still loading after 5 s: ${slow}` : ''}`
   } },
   /** A stylesheet stays once a page has brought it: with those of all the other pages after its own, each page is laid out as it is on its first visit (WEB-276). */
   'styles-of-other-pages': async ({ page, go }) => {

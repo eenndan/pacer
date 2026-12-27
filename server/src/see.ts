@@ -1,5 +1,5 @@
 // Who may see what. Every query that shows somebody a lap or a person has one of these in it, and nowhere else is it decided.
-import { SocialError, type Commenters, type Messagers } from '../../web/src/social/contracts'
+import { SocialError, type Commenters, type Messagers, type Visibility } from '../../web/src/social/contracts'
 import { Ctx } from './ctx'
 import { and, sql, Sql } from './sql'
 
@@ -17,6 +17,8 @@ export const ranks = (l = 'l'): Sql => new Sql(`(${l}.visibility = 'public' AND 
 export const barred = (c: Ctx): Sql => sql`(SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
 /** Whose laps count for nothing for this reader: blocked either way, or banned. For a question about many laps: read once, where `unblocked` asks at each row. */
 export const away = (c: Ctx): Sql => sql`(SELECT id FROM users WHERE banned_at IS NOT NULL UNION ALL SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
+/** Whom the reader blocked and who blocked them, as `away` has them: for `NOT IN` where `unblocked` would ask at each of many rows. */
+export const cut = (c: Ctx): Sql => sql`(SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
 /** The laps that rank, as this reader finds them: `ranks` without those of whom they do not see. */
 export const ranksFor = (c: Ctx, l = 'l'): Sql => sql`${ranks(l)} AND ${new Sql(`${l}.author_id`, [])} NOT IN ${away(c)}`
 /** `seesLap` of the laps that do NOT rank, for counting many: with `ranksFor` it is all a reader sees. At a track or a few; at all of them `allApart`. */
@@ -28,6 +30,16 @@ export const allApart = (c: Ctx, also: Sql = sql`1`): Sql => {
   const not = (l: string) => new Sql(`(${l}.visibility <> 'public' OR ${l}.kept_by IS NOT NULL OR ${l}.demo <> 0 OR ${l}.hidden_at IS NOT NULL)`, [])
   return sql`(SELECT l.* FROM (SELECT DISTINCT row FROM (SELECT a.rowid AS row FROM laps a WHERE a.author_id = ${c.who} AND ${not('a')} AND ${also} UNION ALL SELECT a.rowid FROM laps a WHERE a.kept_by = ${c.who} AND a.kept_by IS NOT NULL AND ${also}
       UNION ALL SELECT a.rowid FROM ties f CROSS JOIN laps a ON a.author_id = f.to_id AND a.visibility = 'followers' AND ${not('a')} WHERE f.kind = 'follow' AND f.by_id = ${c.who} AND ${also} UNION ALL SELECT a.rowid FROM laps a WHERE a.demo <> 0 AND ${also})) x
+    CROSS JOIN laps l ON l.rowid = x.row WHERE ${not('l')} AND ${seesLap(c)} AND (l.kept_by IS NOT NULL OR l.author_id NOT IN ${away(c)})) l`
+}
+/** Those laps at these tracks (`at`: `(SELECT ...)`), as `l`, whoever's they are: of others' private ones not a row is read, and nothing of what the reader or whom they follow drove elsewhere. Each index by its name: left to itself the database looked for the demo's among all.
+ *  `few`: whom they follow have so few for their followers that those are gone through, and not all there are at the tracks. */
+export const apartAt = (c: Ctx, at: Sql, few: boolean): Sql => {
+  const not = (l: string) => new Sql(`(${l}.visibility <> 'public' OR ${l}.kept_by IS NOT NULL OR ${l}.demo <> 0 OR ${l}.hidden_at IS NOT NULL)`, [])
+  return sql`(SELECT l.* FROM (SELECT DISTINCT row FROM (SELECT a.rowid AS row FROM laps a INDEXED BY laps_apart_at WHERE a.track_id IN ${at} AND a.visibility IN ('public', 'followers', 'private') AND a.author_id = ${c.who} AND ${not('a')}
+      UNION ALL ${few ? sql`SELECT a.rowid FROM ties f CROSS JOIN laps a INDEXED BY laps_apart_by ON a.author_id = f.to_id AND a.visibility = 'followers' AND a.visibility <> 'public' WHERE f.kind = 'follow' AND f.by_id = ${c.who} AND +a.track_id IN ${at}`
+        : sql`SELECT a.rowid FROM laps a INDEXED BY laps_apart_at WHERE a.track_id IN ${at} AND a.visibility = 'followers' AND a.visibility <> 'public' AND ${followed(c, new Sql('a.author_id', []))}`}
+      UNION ALL SELECT a.rowid FROM laps a INDEXED BY laps_kept WHERE a.kept_by = ${c.who} AND a.kept_by IS NOT NULL AND a.track_id IN ${at} UNION ALL SELECT a.rowid FROM laps a INDEXED BY laps_demo WHERE a.demo <> 0 AND a.track_id IN ${at})) x
     CROSS JOIN laps l ON l.rowid = x.row WHERE ${not('l')} AND ${seesLap(c)} AND (l.kept_by IS NOT NULL OR l.author_id NOT IN ${away(c)})) l`
 }
 
@@ -53,3 +65,9 @@ export const seesAnalysis = (c: Ctx): Sql => and(seesLap(c, 'a'), seesLap(c, 'b'
 export const ASKS = col('review_asks k JOIN laps l ON l.id = k.lap_id')
 export const seesAsk = (c: Ctx): Sql => and(seesLap(c), sql`k.by_id = ${c.who} OR k.anyone = 1 OR EXISTS (SELECT 1 FROM review_people WHERE ask_id = k.id AND user_id = ${c.who})
   OR EXISTS (SELECT 1 FROM club_members WHERE club_id = k.club_id AND user_id = ${c.who} AND left_at IS NULL)`, unblocked(c, col('k.by_id')), stays(col('k.by_id')))
+/** `seesLap` for the laps of one driver, where all of theirs are asked about: how the two are tied is asked once and not at each lap. Without copies out of files. `kinds`: the visibilities there are
+ *  for this reader, for an index that begins with it. Null: none of them. */
+export async function seesLapsOf(c: Ctx, author: string): Promise<{ laps: Sql; kinds: readonly Visibility[] } | null> {
+  const mine = author === c.who, [shut, follows] = mine ? [false, true] : await Promise.all([isBlocked(c, author), ties(c, c.who, author)]), kinds = (['public', 'followers', 'private'] as const).slice(0, mine ? 3 : follows ? 2 : 1)
+  return shut ? null : { kinds, laps: new Sql(`(l.gone_at IS NULL AND l.kept_by IS NULL${mine ? '' : ` AND l.hidden_at IS NULL AND l.visibility IN (${kinds.map((k) => `'${k}'`).join()})`})`, []) }
+}

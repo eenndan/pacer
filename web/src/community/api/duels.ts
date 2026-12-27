@@ -122,7 +122,7 @@ async function look(r: Reader, k: KeptDuel, now: number): Promise<Duel | null> {
   let levelS: number | undefined
   if (k.format !== 'corners' && x !== null && y !== null) {
     const whole = await lapsOf([...laps, ...before].flatMap((p) => p?.id ?? []), r), of = (p: LapPost | null | undefined) => p && (whole.get(p.id) ?? p)
-    levelS = await lined((by) => levelIn(k.format, [of(laps[0]), of(laps[1])], [of(before[0]), of(before[1])], by), linesOf)
+    levelS = await lined((by) => levelIn(k.format, [of(laps[0]), of(laps[1])], [of(before[0]), of(before[1])], by), linesOf, Infinity)
   }
   const ahead = aheadOf(k.format, scores, levelS)
   const over = state === 'finished', none = over && !(laps[0] && laps[1])
