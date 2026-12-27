@@ -60,6 +60,34 @@ export default {
     await chat.getByRole('link', { name: href }).click()
     await page.waitForURL(/#\/lap\/s3$/)
   } },
+  // "Nobody by that name." was said to the name of a group one is in: a lap went to it only from its own conversation (SRV-101).
+  'a-lap-goes-to-a-group': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/lap/s3')
+    await on('button', 'Send').click()
+    await on('dialog', 'Send').getByRole('button', { name: 'Send to Sunday crew' }).waitFor()
+    await on('button', 'Write a message with it').click()
+    const sheet = on('dialog', 'Send to'), rows = sheet.getByRole('group', { name: 'Drivers and groups' }).getByRole('button'), find = sheet.getByRole('searchbox', { name: 'Search drivers and groups' })
+    await rows.nth(5).waitFor()
+    const crew = rows.filter({ hasText: 'Sunday crew' }), within = (await crew.locator('.k-meta').innerText()).split(/[ ,]/)[0]
+    await find.fill(within)
+    expect(await crew.count() === 1 && !/Sunday crew/.test(await rows.first().innerText()), `"${within}" finds ${await crew.count()} groups, and first ${await rows.first().innerText()}`)
+    await find.fill('sunday')
+    expect(await rows.count() === 1, `by its name there are ${await rows.count()}`)
+    await rows.first().click()
+    await sheet.getByRole('button', { name: 'Leave out Sunday crew' }).waitFor()
+    await sheet.getByRole('textbox', { name: 'Write a message' }).fill('The quickest of us')
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click()
+    await page.getByText('Sent to Sunday crew').waitFor()
+    await sheet.waitFor({ state: 'detached' })
+    step('in New message too')
+    await go('#/messages')
+    await on('button', 'New message').click()
+    await on('searchbox', 'Search drivers and groups').fill('sunday')
+    await on('dialog', 'New message').getByRole('button', { name: /^Sunday crew/ }).click()
+    const said = page.getByRole('region', { name: 'Sunday crew' }).getByRole('listitem').filter({ hasText: 'The quickest of us' })
+    await said.waitFor()
+    expect(await said.locator('.cc').count() === 1, 'the lap is not with the words')
+  } },
   // A comment was written, and corrected, in a slit of one line; what a field had no room for went without a word; and Save was below every track (SRV-101).
   'words-that-can-be-read': { as: PHONE, walk: async ({ page, go, on, step }) => {
     const long = 'Geschwindigkeitsbegrenzung hin oder her, hier bremst du viel zu früh, und am Ausgang fehlt der Schwung.'

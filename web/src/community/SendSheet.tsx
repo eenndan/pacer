@@ -12,21 +12,22 @@ import { asMe } from './asMe'
 import { resolve } from './attach'
 import { CompareCard } from './CompareCard'
 import { threads } from './api/messages'
+import { Faces, nameOf } from '../messages/faces'
 import { withCircle } from './reader'
-import type { Attach, Attached } from './types'
+import type { Attach, Attached, Thread } from './types'
 import './SendSheet.css'
 
-/** Whoever is in it (a comparison is made to be sent to who is in it, SRV-101), then whom one writes to, whom one follows, and the rest; nobody blocked or muted. */
-async function whom(laps: readonly LapPost[]): Promise<User[]> {
-  const r = await withCircle(), recent = r.me ? (await threads()).items.filter((t) => !t.request && !t.group && t.people.length === 1).map((t) => t.people[0]!).filter((u) => r.sample(u.id)) : []
+/** Whoever is in it (a comparison is made to be sent to who is in it, SRV-101), then whom one writes to and the groups one is in, the latest first, whom one follows, and the rest; nobody blocked or muted. */
+async function whom(laps: readonly LapPost[]): Promise<(User | Thread)[]> {
+  const r = await withCircle(), recent = r.me ? (await threads()).items.filter((t) => !t.request && (t.group ? t.people.length : t.people.length === 1)).map((t) => (t.group ? t : t.people[0]!)).filter((x) => 'people' in x || r.sample(x.id)) : []
   const within = r.me ? laps.filter((p) => !p.mine && p.author.id !== r.id && r.sample(p.author.id) && !r.blocked(p.author.id)).map((p) => p.author) : []
   const rest = [...within, ...r.people].filter((u) => u.id !== r.id && r.sample(u.id) /* a friend from a file is reached by a file */ && !r.blocked(u.id) && !r.muted(u.id)).sort((a, b) => +r.follows(r.id, b.id) - +r.follows(r.id, a.id))
   const near = new Set(within.map((u) => u.id))
-  return [...new Map([...recent, ...rest].map((u) => [u.id, u])).values()].sort((a, b) => +near.has(b.id) - +near.has(a.id)).slice(0, 16)
+  return [...new Map([...recent, ...rest].map((u): [string, User | Thread] => [u.id, u])).values()].sort((a, b) => +near.has(b.id) - +near.has(a.id)).slice(0, 16)
 }
 
 function Body({ what, from, close }: { what: Attach; from: HTMLElement; close: () => void }) {
-  const [of, set] = useState<Attached | null>(null), [people, some] = useState<User[] | null>(null)
+  const [of, set] = useState<Attached | null>(null), [people, some] = useState<(User | Thread)[] | null>(null)
   useEffect(() => { void resolve(what).then((x) => { set(x); return whom(x.gone ? [] : x.laps) }).then(some, () => some([])) }, [])
   // The sheet leaves first: what is pressed may open one of its own. Once: a second press on its way out opened two, and what they send goes twice.
   const gone = useRef(false), then = (f: () => void | Promise<void>) => { if (gone.current) return; gone.current = true; close(); setTimeout(() => void Promise.resolve(f()).catch((e: unknown) => toast(lineOf(e), { bad: true })), 220) }
@@ -41,9 +42,9 @@ function Body({ what, from, close }: { what: Attach; from: HTMLElement; close: (
       {people && !people.length ? null : <><h3 class="k-meta sd-h">Sample drivers</h3>
       <ul class="sd-people" aria-label="Send to">
         {people?.map((u) => (
-          <li key={u.id}><button type="button" onClick={() => then(() => asMe(from, () => import('../messages/SendTo').then((m) => m.openSendTo(what, undefined, u.handle))))} aria-label={`Send to ${u.name}`}>
-            <Avatar user={u} size={56} />
-            <span class="sd-name">{u.name}</span>
+          <li key={u.id}><button type="button" onClick={() => then(() => asMe(from, () => import('../messages/SendTo').then((m) => m.openSendTo(what, undefined, 'people' in u ? u : u.handle))))} aria-label={`Send to ${'people' in u ? nameOf(u) : u.name}`}>
+            {'people' in u ? <Faces people={u.people} size={56} /> : <Avatar user={u} size={56} />}
+            <span class="sd-name">{'people' in u ? nameOf(u) : u.name}</span>
           </button></li>
         ))}
       </ul></>}
