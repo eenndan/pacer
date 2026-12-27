@@ -1,20 +1,21 @@
 // Names as they are looked for (migrations/0004_feeds.sql): folded by the page's own rule, a row for every word a name can be found by.
-import { plain } from '../../web/src/social/maths'
+import { matches, sought } from '../../web/src/social/maths'
 import type { Ctx } from './ctx'
+import { readOf, wrote } from './health'
 import { sql, Sql } from './sql'
 
 export type Found = 'user' | 'track'
 /** `ána  lópez` → `ana  lopez`, `lopez`: each beginning at which `matches` (maths.ts) says 2. */
-const starts = (s: string): string[] => { const t = plain(s); return [t, ...[...t.matchAll(/ (?=[^ ])/g)].map((m) => t.slice(m.index + 1))] }
+const starts = (s: string): string[] => { const t = sought(s); return [t, ...[...t.matchAll(/ (?=[^ ])/g)].map((m) => t.slice(m.index + 1))] }
 /** So many letters of a name are kept from each place in the middle of a word on (migrations/0072_lately.sql). */
 const PART = 12
-const parts = (s: string): string[] => { const all = [...plain(s)]; return all.flatMap((x, i) => (i && x !== ' ' && all[i - 1] !== ' ' ? [all.slice(i, i + PART).join('')] : [])) }
+const parts = (s: string): string[] => { const all = [...sought(s)]; return all.flatMap((x, i) => (i && x !== ' ' && all[i - 1] !== ' ' ? [all.slice(i, i + PART).join('')] : [])) }
 /** Folds what was named since the last look. What is renamed meanwhile stays waiting. False: there is more; a question folds 500 at most, the sweep the rest. */
 export async function fold(c: Ctx, times = 20): Promise<boolean> {
   for (let n = 0; n < times; n++) {
     const some = await c.all<{ kind: string; id: string; name: string; other: string }>(sql`SELECT * FROM unfolded LIMIT 500`)
     if (!some.length) return true
-    const was = JSON.stringify(some), rows = JSON.stringify(some.flatMap((s) => [...new Set([...starts(s.name), ...starts(s.other)])].map((text) => ({ ...s, text, whole: +(text === plain(s.name)) }))))
+    const was = JSON.stringify(some), rows = JSON.stringify(some.flatMap((s) => [...new Set([...starts(s.name), ...starts(s.other)])].map((text) => ({ ...s, text, whole: +(text === sought(s.name)) }))))
     const within = JSON.stringify(some.flatMap((s) => [...new Set([...parts(s.name), ...parts(s.other)])].map((text) => ({ ...s, text }))))
     // A kind at a time and by id: of a pair the index is not used, and every name there is was read.
     const drop = (table: string) => ['user', 'track'].map((kind) => sql`DELETE FROM ${new Sql(table, [])} WHERE kind = ${kind} AND id IN (SELECT id FROM ${same(was)} WHERE kind = ${kind})`)
@@ -24,12 +25,33 @@ export async function fold(c: Ctx, times = 20): Promise<boolean> {
   }
   return false
 }
+/** How often every name with a letter outside ASCII was folded anew by the rule of SRV-99. Twice: beside the first time a Worker of before may still have folded some. */
+const AGAIN = 2
+export async function refold(c: Ctx): Promise<void> {
+  const n = (await readOf<number>(c, 'folded'))?.v ?? 0
+  if (n >= AGAIN) return
+  const odd = (col: string) => sql`${new Sql(col, [])} GLOB ${ODD}`
+  await c.batch([sql`INSERT OR REPLACE INTO unfolded SELECT 'user', id, name, handle FROM users WHERE ${odd('name')}`, sql`INSERT OR REPLACE INTO unfolded SELECT 'track', id, name, country FROM tracks WHERE ${odd('name')} OR ${odd('country')}`, wrote('folded', n + 1, c.now)])
+}
+/** A text with a letter the database cannot fold. */
+const ODD = '*[^\u0001-~]*'
+/** Out of these laps, `SELECT l.…, the newest first`, those with `text` in what is written on them, by the page's own rule (`matches`). */
+export async function lapsWith(c: Ctx, text: string, may: Sql, back: number, most: number): Promise<string[]> {
+  const w = sought(text)
+  if (!w) return []
+  // What is plain ASCII the database looks through; the rest comes here to be folded.
+  const rows = await c.all<{ id: string; at: number; words: string | null }>(sql`SELECT id, created_at AS at, CASE WHEN odd THEN words END AS words FROM (SELECT x.id, x.created_at, x.words, x.words GLOB ${ODD} AS odd FROM (
+      SELECT l.id, l.created_at, l.caption || char(10) || t.name || char(10) || u.name || char(10) || u.handle || char(10) || l.vehicle_class || char(10) || l.conditions AS words
+      FROM (SELECT l.id, l.caption, l.track_id, l.author_id, l.vehicle_class, l.conditions, l.created_at FROM laps l WHERE ${may} ORDER BY l.created_at DESC LIMIT ${back}) l JOIN tracks t ON t.id = l.track_id JOIN users u ON u.id = l.author_id) x)
+    WHERE odd OR instr(LOWER(words), ${w}) > 0`)
+  return rows.filter((r) => r.words === null || r.words.split('\n').some((x) => matches(x, w))).sort((a, b) => b.at - a.at).slice(0, most).map((r) => r.id)
+}
 /** As the database compares two texts, letter by letter by its number: `<` here takes a letter outside the first 65,536 for two smaller ones. */
 const letters = (a: string, b: string): number => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return (a.codePointAt(i) ?? -1) - (b.codePointAt(i) ?? -1) }
 /** Ids whose name (or handle, or country) has `text`: where a word begins so first, then inside a word; each by name. `may`: about `x.id`. An empty text has everybody. */
 export async function find(c: Ctx, kind: Found, text: string, may: Sql, most: number): Promise<string[]> {
   const folded = await fold(c, 1)
-  const w = plain(text)
+  const w = sought(text)
   if (!w) return (await c.all<{ id: string }>(sql`SELECT x.id FROM finds x WHERE x.kind = ${kind} AND x.whole = 1 AND ${may} ORDER BY x.text LIMIT ${most}`)).map((r) => r.id)
   // Its name goes with each that is found, off an index or out of the very word it was found by, and they are put in order here: sorted there, each was read three times over.
   type Named = { id: string; name: string }

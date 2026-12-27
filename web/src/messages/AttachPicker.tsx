@@ -9,6 +9,7 @@ import { resolve } from '../community/attach'
 import { lapsOf, visible, whoReads, withLaps } from '../community/reader'
 import type { Attach, Attached, LapPost, User } from '../community/types'
 import { api } from '../social/api'
+import { matches } from '../social/maths'
 import { compared } from './compared'
 import { LapRow } from './LapRow'
 
@@ -41,7 +42,7 @@ function Picker(props: { people: readonly User[]; done: (a: Attach) => void }) {
   const use = () => { if (a && me) props.done(b && !apart ? pairOf(a, b, me.id) : { kind: 'lap', postId: a.id }) }
   const tabs = [...(one ? [{ value: 'both' as const, label: `With ${one.name.split(' ')[0]}` }] : []), { value: 'mine' as const, label: 'My laps' }, { value: 'saved' as const, label: 'Saved' }, { value: 'last' as const, label: 'Compared' }, { value: 'all' as const, label: 'Find' }]
   const none = { both: 'No laps of theirs yet', mine: 'No laps of yours yet', saved: 'Nothing saved yet', last: 'Nothing compared yet', all: 'No lap like that' }[tab]
-  const shown = tab !== 'all' ? got?.laps : got?.laps.filter((p) => q.toLowerCase().split(/\s+/).every((w) => `${p.author.name} ${p.author.handle} ${p.track.name} ${p.vehicleClass}`.toLowerCase().includes(w))).slice(0, 40)
+  const shown = tab !== 'all' ? got?.laps : got?.laps.filter((p) => q.split(/\s+/).every((w) => matches(`${p.author.name} ${p.author.handle} ${p.track.name} ${p.vehicleClass}`, w))).slice(0, 40)
   return (
     <div class="ap">
       <Segmented options={tabs} value={tab} onChange={go} label="Which laps" look="tabs" />

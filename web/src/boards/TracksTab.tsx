@@ -8,7 +8,7 @@ import { Empty, Skeleton } from '../kit/controls'
 import { LapTime } from '../kit/marks'
 import { Icon } from '../kit/Icon'
 import type { TrackPage } from '../social/contracts'
-import { plain } from '../social/maths'
+import { sought } from '../social/maths'
 import { cameBackDown } from '../social/openLap'
 import { Rest, usePages } from '../social/pages'
 import { to } from '../social/routes'
@@ -40,7 +40,7 @@ export function TracksTab() {
   const [q, setQ] = useState(() => (cameBackDown() ? was : '')), [asked, ask] = useState(q), big = useRef(false)
   // Not for each letter of a word.
   useEffect(() => { was = q; if (q === asked) return; const t = setTimeout(() => ask(q), 120); return () => clearTimeout(t) }, [q])
-  const all = usePages(`tracks ${plain(asked)}`, (at) => tracksPage(asked, at), (x: TrackRow) => x.p.track.id), shown = all.data?.items
+  const all = usePages(`tracks ${sought(asked)}`, (at) => tracksPage(asked, at), (x: TrackRow) => x.p.track.id), shown = all.data?.items
   if (shown && (shown.length > 6 || all.data!.next || q)) big.current = true
   if (all.error) return <Failed line={all.error} retry={all.retry} />
   return (
