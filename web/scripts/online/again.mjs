@@ -71,6 +71,17 @@ try {
   await twice('a word in a duel', { path: 'community/duels/sayInDuel', at: `#/duel/${d.id}`, press: field('Say something', 'Come on'), back: still('Say something', 'Come on'), count: async () => (await ask('community/duels/duelTalk', d.id)).filter((w) => w.text === 'Come on').length })
   const from = new Date().setHours(0, 0, 0, 0), day = await ask('community/days/makeDay', { trackId: track, from, to: from + 864e5, date: new Date(from + 432e5).toISOString().slice(0, 10) })
   await twice('a word on a day', { path: 'community/days/sayInDay', at: `#/day/${day.id}`, press: field('Say something', 'Rain at three'), back: still('Say something', 'Rain at three'), count: async () => (await ask('community/days/dayTalk', day.id)).filter((w) => w.text === 'Rain at three').length })
+  // Typed in the moment the field is there: the page emptied it once more just after.
+  if (!process.argv[2] || 'typed at once'.includes(process.argv[2])) {
+    const at = await ann.page.context().newPage()
+    await at.addInitScript(() => new MutationObserver((_, o) => { const f = document.querySelector('.dy-talk input'); if (!f) return; o.disconnect(); f.value = 'Early'; f.dispatchEvent(new Event('input', { bubbles: true })) }).observe(document, { childList: true, subtree: true }))
+    await at.goto(`${BASE}/#/day/${day.id}`)
+    await at.locator('.dy-talk input').waitFor()
+    await at.waitForTimeout(1000)
+    const is = await at.locator('.dy-talk input').inputValue()
+    ok('what is typed on a day as the field comes stays', is === 'Early', `"${is}"`)
+    await at.close()
+  }
   const x = await ask('community/analyses/postAnalysis', { a: hers.id, b: his.id, title: 'Two', text: '', notes: [], visibility: 'public' })
   await twice('a comment on a comparison', { path: 'community/analyses/commentAnalysis', at: `#/analysis/${x.id}`, press: field('Your comment', 'Later'), back: still('Your comment', 'Later'), count: async () => (await ask('community/analyses/analysisComments', x.id)).filter((c) => c.text === 'Later').length })
   // The page itself is loaded again between the two: its draft is kept, and so is what it was asked under.
