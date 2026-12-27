@@ -6,7 +6,7 @@ import { Icon } from '../kit/Icon'
 import { TrackArt, placeOf } from '../kit/TrackArt'
 import { reducedMotion } from '../kit/theme'
 import type { LapTrace } from './contracts'
-import type { Cursor } from './lapCursor'
+import { type Cursor, onSeen, write } from './lapCursor'
 import './lapPeek.css'
 import { atFraction } from './maths'
 
@@ -23,7 +23,7 @@ export function LapPeek(props: { trace: LapTrace; cursor: Cursor; onOpen: () => 
     const put = (f: number) => {
       dot.current!.style.transform = `translate(${atFraction(px, f)}px, ${atFraction(py, f)}px)`
       line.current!.style.left = `${100 * f}%`
-      said.current!.textContent = kmh(atFraction(trace.speed, f))
+      write(said.current, kmh(atFraction(trace.speed, f)))
     }
     put(cursor.at)
     let raf = 0, led = cursor.at > 0, was = 0, gone = 0
@@ -34,10 +34,10 @@ export function LapPeek(props: { trace: LapTrace; cursor: Cursor; onOpen: () => 
       put(gone % 1)
       raf = requestAnimationFrame(step)
     }
-    const off = cursor.on((f) => { led = true; put(f) })
+    const off = cursor.on(() => { led = true }), away = onSeen(cursor, box.current!, put)
     const seen = new IntersectionObserver(([e]) => { cancelAnimationFrame(raf); was = 0; if (e!.isIntersecting && !led && !reducedMotion()) raf = requestAnimationFrame(step) })
     seen.observe(box.current!)
-    return () => { off(); seen.disconnect(); cancelAnimationFrame(raf) }
+    return () => { off(); away(); seen.disconnect(); cancelAnimationFrame(raf) }
   }, [trace, cursor])
   return (
     <button ref={box} type="button" class="lpk" aria-expanded={false} aria-label="Open the telemetry" onClick={props.onOpen}>
