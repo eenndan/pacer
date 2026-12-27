@@ -3,7 +3,7 @@
 // is there is what a year leaves. `--sizes` instead: what each table holds and takes.
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { databaseAt, open } from './state.mjs'
+import { databaseAt, open, servedBy } from './state.mjs'
 
 const args = process.argv.slice(2), of = (a, d) => (args.includes(a) ? args[args.indexOf(a) + 1] : d), state = of('--state'), file = state && databaseAt(state)
 if (!file) { console.error('node scripts/year.mjs --state <folder of many.mjs --city> [--laps 1000000 | --sizes]'); process.exit(1) }
@@ -15,6 +15,7 @@ if (args.includes('--sizes')) {
   console.log(`${(all.reduce((n, r) => n + r.b, 0) / 1e6).toFixed(0)} MB`)
   process.exit()
 }
+if (servedBy(state)) { console.error(`A server is running on ${state}. Stop it first.`); process.exit(1) }
 const laps = +of('--laps', 1e6), now = Date.now(), YEAR = 365 * 864e5, people = db.prepare("SELECT COUNT(*) AS n FROM users WHERE id LIKE 'many-%'").get().n, tracks = db.prepare("SELECT COUNT(*) AS n FROM tracks WHERE id LIKE 'many-%'").get().n, S = laps / 1e6
 const had = db.prepare("SELECT COUNT(*) AS n FROM lap_data WHERE short = 1 AND lap_id LIKE 'many-%'").get().n
 if (!people || had < 1000) { console.error('That is no store of many.mjs --city whose laps were made short (the clean-up, a week on; or src/short.ts by hand).'); process.exit(1) }

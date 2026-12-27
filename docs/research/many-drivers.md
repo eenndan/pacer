@@ -345,20 +345,20 @@ SRV-99. `node server/scripts/year.mjs --state <folder>` adds a year to the store
 | table | rows | MB | tidied | what limits it |
 |---|---|---|---|---|
 | `lap_data`, `lap_clocks` | 1.2 million each | 2,658 | with the lap | 100 laps a day on an account's first day, 1,000 from the second week; written short a week on |
-| `laps` | 1.2 million | 1,048, of it 848 indexes | with the lap | the same. Fifteen indexes, each with a question that reads it |
+| `laps` | 1.2 million | 1,048, of it 848 indexes | with the lap | the same. 25 indexes, many of a few laps only |
 | `news` | 2.4 million | 722 | **after 180 days** | stands still at half a year's worth |
 | `messages` | 2.2 million | 415 | never; one taken back keeps an empty row | 300 to 3,000 a day |
 | `marks` (likes, saves) | 3.8 million | 387 | with the lap | one a person and lap |
-| `blobs` (which files there are) | 1.6 million | 304 | an hour after nothing names it | the files themselves are in the bucket |
+| `blobs` (which files there are) | 1.6 million | 304 | with the next clean-up once nothing names it; one that broke off on its way after two and a half hours | the files themselves are in the bucket |
 | `comments` | 0.8 million | 270 | with the lap | 80 to 600 a day |
-| `kept` (one's notes on every device) | 0.8 million | 197 | what was deleted, after a year | 5 MB a person: 40 notes each is what was laid in; all full would be 100 GB, so it is the bytes of a day that hold it |
+| `kept` (one's notes on every device) | 0.8 million | 197 | what was deleted, after a year | 5 MB a person. 40 notes each is what was laid in. **Nothing holds all of them together**: 20,000 full ones would be 100 GB, and staff see it only as the database fills |
 | `lap_keys` | 1 million | 73 | with the account | one a lap. Not tidied: laps brought along a second time are known by it, however late |
 | `drove`, `club_drove` | 1.7 million | 88 | with the last lap | drivers times their tracks and classes |
-| `laps_between`, `corner_scores` | 0.9 million | 59 | with the lap | worked out again in 2 ms a pair, so it may be emptied when room is short |
+| `laps_between`, `corner_scores` | 0.9 million | 59 | with the lap | worked out again in 2 ms a pair, 60 to a question. Not to be emptied: a long leaderboard is worked out ahead only after a lap comes there |
 | `reactions`, `story_seen` | 0.9 million | 73 | with what they are on | one a person |
 | stories, days, duels, challenges, reviews, comparisons | 0.6 million | 130 | stories an hour after they end, unless in a highlight | the rest stay: they are what people did |
 | `guesses` | 0.4 million | 20 | with the puzzle's laps | one a person and day |
-| `ties`, `threads`, `users`, `parts`, `finds` and all others | | 100 | | grow with people, not with time |
+| `ties`, `threads`, `users`, `parts`, `finds` and all others | | 100 | | grow with people, but for `puzzles`, `reports` and `staff_log`, which grow slowly with time |
 | `limits`, `sessions`, `codes`, `health`, `outbox` | | 12 | an hour to 90 days | stand still |
 
 **Pages.** Every question the pages ask, before the year and after, as an ordinary driver (`cost.mjs --as many_3000`): half have not grown by a tenth, and none that a page of today asks takes the database more than 70 ms. What grows is what a
@@ -370,7 +370,7 @@ full track has: its leaderboard over all classes 11,400 to 46,800 rows (15 ms) f
 | | a day it can | a day there are |
 |---|---|---|
 | leaderboards whose records are worked out | 19,200 | 2,740 at most, one a lap |
-| leaderboards whose pairs are worked out ahead | 3,840, or 57,600 pairs | 2,740 at most, some 4,700 pairs. **The nearest to its end**: with ten laps a month each it falls behind, and whoever opens such a board first waits for 60 pairs, as before SRV-97 |
+| leaderboards whose pairs are worked out ahead | 11,520, or 57,600 pairs | 5,480 at most, two a lap, fewer where laps meet or a board has under 30 drivers; some 9,300 pairs. It was 3,840 and could have fallen behind. **The nearest to its end** still: at nine laps a month each |
 | stories over, files let go | 48,000 each | some hundred |
 | duels that ended | 4,800 | 165 |
 | names folded | 960,000 | those who are new |
@@ -379,8 +379,8 @@ full track has: its leaderboard over all classes 11,400 to 46,800 rows (15 ms) f
 Two things in it grew with everything there ever was, and do so no more: every story kept in a highlight was looked at 96 times a day (223,000 rows each; now what ended in the last two days, and all once a day), and the files were counted four
 times a day (4.4 million rows and half a second in which nothing else is answered; now once). A clean-up reads 99,000 rows then, where it was 319,000.
 
-**Saved and restored.** `keep.mjs` could make **no copy of more than 2 GB at all**, some 400,000 laps: it read each file whole to compare it, and Node refuses that. It reads piece by piece now, looks at the database once and not twice, and with
-room to look. 6.6 GB on this machine: saved in 122 s, restored in 121 s, every row and byte compared (328 s before it came to the point where it gave up). `npm run recover` makes a small store of its own, so a year does not touch it:
+**Saved and restored.** `keep.mjs` could make **no copy of more than 2 GB at all**, some 400,000 laps: it read each file whole to compare it, and Node refuses that. It reads piece by piece now, looks at the database once and not twice, in the copy, and with
+room to look. 6.6 GB on this machine: saved in 122 to 148 s, restored in 121 s, every row and byte compared (328 s before it came to the point where it gave up). `npm run recover` makes a small store of its own, so a year does not touch it:
 two and a half minutes. Not tried: Cloudflare's Time Travel and `wrangler d1 export`, which has no way to be shown a folder here.
 
 ## What gives way next

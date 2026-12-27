@@ -31,7 +31,7 @@ function counted(dir, look = true) {
   try {
     db.exec('PRAGMA cache_size = -500000; PRAGMA mmap_size = 30000000000')
     const { integrity_check: is } = look ? db.prepare('PRAGMA integrity_check').get() : { integrity_check: 'ok' }
-    if (is !== 'ok') stop(`The database in ${dir} is damaged: ${is}`)
+    if (is !== 'ok') stop(`The database is damaged: ${is}\nSeen in ${dir}; where that is a copy just made, look at what it was made of.`)
     return Object.fromEntries(names.map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n]))
   } finally { db.close() }
 }
@@ -56,6 +56,8 @@ if (what === 'save') {
   settle(state)
   const rows = counted(state, false)   // looked at below, in the copy: whatever befell it until then is seen there
   mkdirSync(kept, { recursive: true, mode: 0o700 })
+  // One that is no good is not left lying about: everybody's messages are in it.
+  process.once('exit', (code) => { if (code) rmSync(join(kept, 'v3'), { recursive: true, force: true }) })
   chmodSync(kept, 0o700)
   cpSync(join(state, 'v3'), join(kept, 'v3'), { recursive: true })
   same(counted(kept), rows, 'The copy has other rows than the state: it is no good.')
