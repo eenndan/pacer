@@ -1,5 +1,5 @@
 // Reports about messages, stories and comparisons, from somebody without an account, what staff do and what is told of it, and an objection of somebody shut out (SRV-98).
-import { BASE, as, cron, done, monthOld, ok, reportsOf, sampleDrive } from '../client.mjs'
+import { BASE, as, cron, done, monthOld, ok, reportsOf, sampleDrive, unbroken } from '../client.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql}: ${a.errors[0].message}`); return a.result[0].results.rows }
@@ -34,6 +34,7 @@ await boss.ask(`${S}decide`, (await of(rude.id)).key, 'hide'); await boss.ask(`$
 ok('a story and a comparison as well', await bob.fails('not-found', 'community/stories/story', tale.id) && (await bad.ask('community/stories/story', tale.id)).id === tale.id && (await bob.ask('community/analyses/analysis', pair.id)).id === pair.id)
 
 // ---- without an account
+await unbroken(36e5, 90)   // sixty an hour, and three mails a day to one address
 const guest = await as(undefined, '', `9.${run.length}.${Date.now() % 250}.1`), who = `guest_${run}@example.test`, link = `${BASE}/#/lap/${his.id}`, draft = { where: link, why: 'This lap shows my child, and nobody asked us.', name: 'A Parent', mail: who, true: true }
 const got = await guest.ask('more/notices/tell', draft), lapReport = await of(his.id)
 ok('somebody without an account reports by a link, and staff have it with the lap, the words and whom to answer', /^[A-Z2-9]{8}$/.test(got.ref) && lapReport.kind === 'lap' && lapReport.said[0].words === draft.why && lapReport.said[0].mail === who && lapReport.lap.id === his.id)
@@ -144,6 +145,7 @@ await boss.ask(`${S}decide`, (await of(l4.id)).key, 'nothing', `Eve of ${h('eve'
 ok('(what staff wrote is read by whoever reported)', JSON.stringify(await db(`SELECT data FROM news WHERE user_id = '${ids.cat}'`)).includes(`Eve of ${h('eve')}`))
 
 // ---- an address somebody else typed, and a closed account
+await unbroken(864e5, 45)   // three a day, and the others tomorrow
 for (let i = 0; i < 6; i++) await say(`Nowhere ${i}`, m3)
 await db(`UPDATE reports SET done_at = 1 + ${Date.now()} - 700000, outcome = 'nothing' WHERE mail = '${m3}'`); await db(`DELETE FROM limits WHERE key LIKE 'answer-mail%'`); const had = (await mails(m3)).length; await cron(); await cron()
 ok('a decision is a mail like the first: three a day to one address, and each says what to do if it was not you', (await db(`SELECT COUNT(*) FROM outbox WHERE to_email = '${m3}' AND text LIKE '%A person looked%'`))[0][0] === 3 && (await db(`SELECT COUNT(*) FROM reports WHERE mail = '${m3}' AND told_at IS NULL AND tell_at > ${Date.now()}`))[0][0] === 3 && had > 0 && (await mails(m3)).every((m) => m.text.includes('there is nothing to do')))

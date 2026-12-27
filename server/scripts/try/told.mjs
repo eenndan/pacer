@@ -1,10 +1,10 @@
 // What the maker of a club says to everybody in it, and what they answer (SRV-99, domains/groups/posts.ts): said once, read by those who are in it alone, answered once a person, quiet for who wants it so,
 // hidden by a block and by staff, gone with who said it.
-import { BASE, as, done, ok, monthOld, reportsOf } from '../client.mjs'
+import { BASE, as, done, ok, monthOld, reportsOf, unbroken } from '../client.mjs'
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(JSON.stringify(a)); return a.result }
 const same = (what, a, b) => { const is = JSON.stringify(a) === JSON.stringify(b); ok(what, is); if (!is) console.log('     is ', JSON.stringify(a), '\n     not', JSON.stringify(b)) }
-const run = Date.now().toString(36).slice(-6), h = (x) => `told_${x}_${run}`, K = 'more/clubs/', day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
+const run = Date.now().toString(36).slice(-6), h = (x) => `told_${x}_${run}`, K = 'more/clubs/', began = Date.now(), day = (n) => new Date(began + n * 864e5).toISOString().slice(0, 10)
 const [boss, ann, ben, cid, out] = await Promise.all(['boss', 'ann', 'ben', 'cid', 'out'].map(async (x) => { const p = await as(h(x)); return Object.assign(p, { h: h(x), id: (await p.ask('social/me')).id }) })), nobody = await as()
 await monthOld(boss, ann, ben, cid, out)
 const track = (await boss.ask('social/tracks'))[0].id, club = (await boss.ask('social/makeClub', { name: `Told ${run}`, homeTrackId: track })).id, posts = (p) => p.ask(`${K}posts`, club), join = (p, on) => p.ask('social/joinClub', club, on)
@@ -123,7 +123,10 @@ same('gone, from Activity too, with its answers', [await sees(p3, boss, ann), (a
 const mine = JSON.stringify(await boss.ask('more/account/takeOut')), hers = JSON.stringify(await ann.ask('more/account/takeOut'))
 ok('what they said is in what they take with them', mine.includes('New colours') && hers.includes('Nice') && !hers.includes('New colours'))
 await boss.ask('social/block', cid.h); await boss.ask('social/block', cid.h, false)
-same('five an hour, and no more', (await Promise.all([5, 6].map((n) => boss.once(`${K}tell`, club, { text: `No. ${n}` }, `told-${run}-${n}`)))).map((r) => r.error?.code), ['unavailable', 'unavailable'])
+// Four of this hour, whenever those above were said.
+await unbroken(36e5, 10); const hour = Math.floor(Date.now() / 36e5), codeOf = async (n) => (await boss.once(`${K}tell`, club, { text: `No. ${n}` }, `told-${run}-${n}`)).error?.code ?? 'said'
+await db(`INSERT INTO limits (key, n, ends_at) VALUES ('club-tell|${boss.id}|${hour}', 4, ${(hour + 1) * 36e5}) ON CONFLICT (key) DO UPDATE SET n = 4`)
+same('five an hour, and no more', [await codeOf(5), ...await Promise.all([6, 7].map(codeOf))], ['said', 'unavailable', 'unavailable'])
 same('and what was said before is answered all the same', (await tell(ask, `told-${run}-1`)).id, p1)
 await db(`INSERT INTO club_posts (id, club_id, by_id, at, text) SELECT 'told-${run}-' || value, '${club}', '${boss.id}', value, 'old ' || value FROM json_each('[1,2,3,4,5,6,7,8,9,10,11,12]')`)
 const first = await posts(ann), next = await ann.ask(`${K}posts`, club, first.next)

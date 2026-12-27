@@ -1,7 +1,7 @@
 // What two agents found who attacked the reports, the codes and the limits without having written them (SRV-102): reports as a flood, as something to bury another's words under, as a way to keep what was
 // taken away, and what they tell of who reported, of what was closed and of who has left.
 import { request } from 'node:http'
-import { BASE, as, cron, done, monthOld, ok, sampleDrive } from '../client.mjs'
+import { BASE, as, cron, done, monthOld, ok, sampleDrive, unbroken } from '../client.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql}: ${a.errors[0].message}`); return a.result[0].results.rows }
@@ -15,6 +15,7 @@ const draft = (where, why, more = {}) => ({ where, why, true: true, ...more }), 
 const line = `2001:db8:${(Date.now() % 65535).toString(16)}`, guest = (n) => as(undefined, '', `${line}:${n.toString(16)}::1`)
 
 // ---- a flood
+await unbroken(864e5, 120)   // what is full here is so again further down
 const l1 = await share(ann, 'One'), link = `#/lap/${l1.id}`, from = await Promise.all(Array.from({ length: 45 }, (_, n) => guest(n + 1)))
 await from[0].ask(T, draft(link, 'TRUE: this shows my child, who did not agree.'))
 const flood = []; for (const g of from.slice(1)) flood.push(await g.once(T, draft(link, 'Junk junk junk junk')))
@@ -67,6 +68,7 @@ const still = await bob.raw('social/report', 'analysis', two.id, 'Spam'); await 
 ok('put away for staff and put back, or a note added since: it can be reported again', !(await bob.raw('social/report', 'lap', lw.id, 'Spam')).error && still.error?.code === 'invalid' && !(await bob.raw('social/report', 'analysis', two.id, 'Spam')).error)
 await cat.ask('social/report', 'driver', h('ann'), 'Spam'); await boss.ask(`${S}decide`, (await seen(annId)).key, 'nothing')
 ok('a driver one reported is named in one’s list', (await cat.ask('social/reports')).some((r) => r.kind === 'driver' && r.who?.handle === h('ann')))
+await unbroken(36e5, 15)
 const at4 = `7.8.${Date.now() % 250}.7`; for (let i = 0; i < 2; i++) await (await as(undefined, '', at4)).once(T, draft('Somewhere', 'Something is wrong there.'))
 await db(`UPDATE limits SET n = 60 WHERE key LIKE 'notice|${at4}|%'`)
 ok('a guest’s address has sixty an hour', (await (await as(undefined, '', at4)).once(T, draft('Somewhere', 'Something is wrong there.'))).error?.code === 'unavailable')

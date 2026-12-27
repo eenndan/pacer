@@ -3,7 +3,7 @@
 // Two people with a club between them: it is told something and asked who comes, one answers; they have a day, a duel and a talk with words in them.
 import { chromium } from 'playwright'
 import { addresses } from '../addresses.mjs'
-import { sampleDrive } from '../../../server/scripts/client.mjs'
+import { sampleDrive, unbroken } from '../../../server/scripts/client.mjs'
 import { everyPage } from '../walks/sight.mjs'
 
 const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', salt = Math.random().toString(36).slice(2, 7), host = new URL(BASE).hostname
@@ -29,6 +29,7 @@ try {
   const saturday = new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10)
   const said = await boss.ask('more/clubs/tell', club.id, { text: 'Practice day. Who has room in the van?', on: saturday, at: '09:30', trackId: home.id }, crypto.randomUUID())
   await ann.ask('more/clubs/answer', said.id, { yes: true, text: 'Two seats and a trailer' })
+  await unbroken(864e5, 30)   // a day is made of a lap that was driven on it
   const drive = await sampleDrive(), lap = (track) => ({ track, lapTimeS: drive.lapTimeS, trace: drive.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: 'Wide at the hairpin, twice', visibility: 'public' })
   const his = await boss.ask('social/share', lap({ name: `Farm track ${salt}` }))
   await ann.ask('social/share', lap({ id: his.track.id }))

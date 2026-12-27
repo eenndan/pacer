@@ -2,7 +2,7 @@
 // question there is (src/methods.ts) is asked with whatever it may be about. In what comes back, two laps that are beside each other have to say how they stand: by both their lines, by what the
 // one says of the other (`beside`, `lined`), or by `levelS`. Nobody lists the questions here: a new one is asked by itself, and one that forgets it is red.
 import { readFileSync } from 'node:fs'
-import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
+import { BASE, as, done, ok, sampleDrive, unbroken } from '../client.mjs'
 
 const C = 'community/', run = Date.now().toString(36), h = ['a', 'b', 'c'].map((x) => `level_${x}${run}`), [a, b, c] = await Promise.all(h.map((x) => as(x))), nobody = await as(), given = await sampleDrive(), DAY = 864e5
 delete given.trace.openMs
@@ -14,6 +14,7 @@ const drive = (s, m) => { const l = given.trace, k = s / l.t.at(-1), speed = l.s
 const share = (p, s, m, track, caption = '') => p.ask('social/share', { track, lapTimeS: s, trace: drive(s, m), vehicleClass: 'Senior', conditions: 'Dry', caption, visibility: 'public' })
 // ---- everywhere two can stand: friends, rivals, a club with a day, a challenge, a duel, a comparison, a poll, a review, a goal, a day
 await Promise.all([a.ask('social/follow', h[1]), b.ask('social/follow', h[0]), b.ask('social/rival', h[0], true), a.ask('social/rival', h[1], true)])
+await unbroken(864e5, 60)   // a day is made of a lap that was driven on it
 const own = await share(a, at(base + 0.12), 0, { name: `Level ${run}` }), track = own.track.id, club = await a.ask('social/makeClub', { name: `Level ${run}`, homeTrackId: track })
 await b.ask('social/joinClub', club.id, true)
 const cup = await a.ask('social/makeChallenge', { title: `Level ${run}`, trackId: track, vehicleClass: 'Senior', endsAt: Date.now() + 5 * DAY })

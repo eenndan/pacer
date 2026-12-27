@@ -1,6 +1,6 @@
 // What an account of its first days may have, and what one person and one line may cost in a day (SRV-98, src/limit.ts). The days are filled in this machine's own store; what a flood costs in truth: scripts/flood.mjs.
 import { request } from 'node:http'
-import { BASE, as, cron, done, ok, sampleDrive } from '../client.mjs'
+import { BASE, as, cron, done, ok, sampleDrive, unbroken } from '../client.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, DAY = 864e5, today = () => Math.floor(Date.now() / DAY), M = 1e6
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql}: ${a.errors[0].message}`); return a.result[0].results.rows }
@@ -8,6 +8,7 @@ const part = () => Math.floor(Math.random() * 256), ip = `${120 + (part() % 80)}
 const far = `8.${part()}.${part()}`
 const has = async (key) => (await db(`SELECT COALESCE(SUM(n), 0) FROM limits WHERE key = '${key}|${today()}'`))[0][0], fill = (key, n) => db(`INSERT INTO limits (key, n, ends_at) VALUES ('${key}|${today()}', ${n}, ${(today() + 1) * DAY}) ON CONFLICT (key) DO UPDATE SET n = ${n}`)
 const code = async (w, path, ...a) => (await w.once(path, ...a)).error?.code ?? 'ok', years = (id, days) => db(`UPDATE users SET created_at = ${Date.now()} - ${days} * ${DAY} WHERE id = '${id}'`)
+await unbroken(864e5, 150)
 const amy = await there('cost_a'), id = (await amy.ask('social/me')).id, given = await sampleDrive()
 
 // ---- somebody new, on their first day: five laps, each with a film in two sizes and a picture
@@ -126,6 +127,7 @@ await years((await sold.ask('social/me')).id, 30); await minute(`dear-line|${far
 ok('new accounts on one line have so many together, and who was there before has their own', (await code(some, 'social/recordBook')) === 'unavailable' && (await code(sold, 'social/recordBook')) === 'ok')
 
 // ---- films and accounts from one line
+await unbroken(864e5, 60)
 await db(`DELETE FROM limits WHERE key LIKE 'cost%'`)
 await fill(`sent-new|${ip}`, 10e9 - 500)
 const own = await young.put(jpeg).then(() => 'ok', (e) => e.message)
