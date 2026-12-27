@@ -16,16 +16,18 @@ export interface Place { atM: number; toM?: number }
  *  still, metres along b. */
 export interface Stood { more?: string[]; standsM?: number }
 export const BESIDE_MAX = 2
-/** Of what came, what a table can be: ids, each once, and a place. */
-export const tableOf = (d: Stood): Stood => ({ ...(d.more?.length ? { more: [...new Set(d.more)].slice(0, BESIDE_MAX) } : {}), ...(d.standsM === undefined ? {} : { standsM: d.standsM }) })
+/** Of what came, what a table can be: ids, each once, and a place. In the first metre it is the beginning, and an address has a share of the lap there. */
+export const tableOf = (d: Stood): Stood => ({ ...(d.more?.length ? { more: [...new Set(d.more)].slice(0, BESIDE_MAX) } : {}), ...(d.standsM !== undefined && d.standsM > 1 ? { standsM: d.standsM } : {}) })
 /** As somebody sees it: the further laps that are there for them, on the same track. */
-export const tableSeen = (t: Stood | undefined, laps: ReadonlyMap<string, LapPost>, trackId: string): Stood => tableOf({ more: t?.more?.filter((id) => laps.get(id)?.track.id === trackId), standsM: t?.standsM })
+export const tableSeen = (t: Stood | undefined, laps: ReadonlyMap<string, { track: { id: string } }>, trackId: string): Stood => tableOf({ more: t?.more?.filter((id) => laps.get(id)?.track.id === trackId), standsM: t?.standsM })
 /** What can be put in a message, story, post or review. It is resolved for each reader (attach.ts). */
 export type Attach =
   | { kind: 'lap'; postId: string; at?: Place }
   | { kind: 'compare'; a: string; b: string; at?: Place } & Stood        // a, b: post ids; a is the learner
   | { kind: 'analysis' | 'duel' | 'challenge' | 'story' | 'review' | 'collection'; id: string }
 /** gone: deleted, closed or blocked, the same answer for all three. */
+/** Of something that is gone: nothing of what lay beside it, or a reader has the ids of laps that they may not see. */
+export const bareOf = (ref: Attach): Attach => { if (ref.kind !== 'compare') return ref; const { more: _, standsM: __, ...two } = ref; return two }
 export type Attached = { ref: Attach; gone: true } | { ref: Attach; gone?: false; laps: LapPost[]; title: string }
 
 export const REACTIONS = ['fire', 'clean', 'late', 'how', 'ouch'] as const

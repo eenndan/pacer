@@ -5,7 +5,7 @@ import { markOf } from '../../../../web/src/friends/letter'
 import { SocialError, VISIBILITIES, type Page, type User, type Visibility } from '../../../../web/src/social/contracts'
 import type { Talk } from '../../../../web/src/talk/clock'
 import { Ctx, cursorIn, cursorOf, lost, mayNot, need, no } from '../../ctx'
-import { lapsBy, peopleOf, personAt } from '../../dress'
+import { lapsBy, peopleOf, personAt, tracksOf } from '../../dress'
 import { limit } from '../../limit'
 import { giving } from '../../media'
 import { tell } from '../../live'
@@ -30,7 +30,7 @@ const narrowest = (...all: Visibility[]): Visibility => (['private', 'followers'
 
 async function dress(c: Ctx, all: readonly Row[], whole = false): Promise<Analysis[]> {
   if (!all.length) return []
-  const stood = new Map(all.flatMap((x) => (x.stood ? [[x.id, JSON.parse(x.stood) as Stood] as const] : []))), [laps, further, people, answered] = await Promise.all([lapsBy(c, all.flatMap((x) => [x.a_id, x.b_id]), whole), stood.size ? lapsBy(c, [...stood.values()].flatMap((t) => t.more ?? []), false, true) : new Map<string, LapPost>(), peopleOf(c, all.map((x) => x.author_id)),
+  const stood = new Map(all.flatMap((x) => (x.stood ? [[x.id, JSON.parse(x.stood) as Stood] as const] : []))), [laps, further, people, answered] = await Promise.all([lapsBy(c, all.flatMap((x) => [x.a_id, x.b_id]), whole), tracksOf(c, [...stood.values()].flatMap((t) => t.more ?? [])), peopleOf(c, all.map((x) => x.author_id)),
     c.all<{ id: string; n: number }>(sql`SELECT x.answers AS id, COUNT(*) AS n FROM ${ANALYSES} WHERE x.answers IN ${list(all.map((x) => x.id))} AND ${seesAnalysis(c)} GROUP BY x.answers`)])
   const n = new Map(answered.map((r) => [r.id, r.n]))
   return all.flatMap((x): Analysis[] => {

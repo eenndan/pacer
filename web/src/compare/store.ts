@@ -132,6 +132,7 @@ export class Studio {
   }
   /** The reader puts it there: the pictures follow. */
   seek(f: number): void {
+    this.stay = null
     this.moveTo(f)
     this.engine?.seek(this.at)
   }
@@ -206,6 +207,7 @@ export class Studio {
       const as = lentTo({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline, ...(ofOne(slots) ? { one: true } : {}) }, slots.map((x) => x.key), this.posted), q = !as.lent && postedOne(slots) ? await asOne(as) : as, answer = await askCompare(q)
       if (turn !== this.turn) return
       const lost = this.wanted !== null && this.partNamed(this.wanted, answer.parts) === null
+      if (lost) this.stay = null
       this.set({ answer, part: this.wanted === null ? this.s.part : this.partNamed(this.wanted, answer.parts), ...(lost ? { window: WHOLE, stretch: WHOLE } : {}) })
       this.wanted = null
       if (this.s.part !== null) { const w = this.stretchOf(this.s.part), { at } = this; this.set({ window: w, stretch: w }); if (at < w[0] || at > w[1]) this.moveTo(w[0]) }
@@ -254,6 +256,7 @@ export class Studio {
     const i = this.s.answer ? this.partNamed(name, this.s.answer.parts) : null
     if (i !== null) this.select(i, false)
     else if (!this.s.answer) this.wanted = name
+    else this.stay = null
   }
   /** As it is put in an address. */
   partName(): string | null {

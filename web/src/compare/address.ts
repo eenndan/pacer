@@ -34,11 +34,12 @@ export function restore(st: Studio, p: URLSearchParams): void {
     ...(ch.length ? { channels: ch } : {}), ...(p.has('ch') ? { axis: p.get('x') === 's' ? 's' as const : 'm' as const } : {}), ...(RATES.includes(r) ? { rate: r } : {}), ...(view ? { view } : {}) })
   const by = p.get('by')
   if (by === 'lap' || by === 'usual') { st.chose = true; st.set({ by }) }
-  if (at > 0 && (part || p.has('to'))) st.stay = at > 1 ? at / m : at
   if (at > 0) { if (st.engine) st.seek(at > 1 ? at / m : at); else st.moveTo(at > 1 ? at / m : at) }
+  // Once more when the stretch of that corner is there, whose own begin comes first; not where a hand has been since.
+  st.stay = at > 0 && (part || p.has('to')) ? (at > 1 ? at / m : at) : null
   // A message says a corner by its metres: it is that corner that opens, not the whole lap at the place where it begins (SRV-95).
-  const to_ = Number(p.get('to')), from = Number(p.get('from')) || at
-  if (!part && at > 1 && to_ > from) st.want(`${from}-${to_}`)
+  const to_ = Number(p.get('to')), from = p.has('from') ? Number(p.get('from')) : at
+  if (!part && (at > 1 || (p.has('at') && at === 0)) && to_ > from) st.want(`${from}-${to_}`)
 }
 /** Can another person open it: laps of this browser are nowhere else. */
 export const canLink = (st: Studio): boolean => st.s.slots.length > 0 && st.s.slots.every((x) => !x.local && !x.post.source)
