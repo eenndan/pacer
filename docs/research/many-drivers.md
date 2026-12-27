@@ -383,6 +383,30 @@ times a day (4.4 million rows and half a second in which nothing else is answere
 room to look. 6.6 GB on this machine: saved in 122 to 148 s, restored in 121 s, every row and byte compared (328 s before it came to the point where it gave up). `npm run recover` makes a small store of its own, so a year does not touch it:
 two and a half minutes. Not tried: Cloudflare's Time Travel and `wrangler d1 export`, which has no way to be shown a folder here.
 
+## A visit, and a Saturday evening
+
+SRV-99, 2026-12-27, with reports, club news and who comes in the store. A visit of 16 pages in a browser, about 280 questions, by the rows they read:
+
+| who | before | after |
+|---|---|---|
+| typical | 248,808 | 195,939 |
+| knows many | 330,378 | 242,500 |
+| follows hundreds | 492,493 | 298,886 |
+
+So about 700 rows a question, and 1,070 for one who follows hundreds. At 150 questions a visit and 20 visits a month, 10,000 drivers read 21 to 32 thousand million rows: the plan has 25, the rest is $0 to $7
+(at 2,000 a question it was $35). *An estimate*: nobody has counted the visits of real drivers, and a visit here has its files among the 150.
+
+A Saturday evening (`server/scripts/evening.mjs 60 200 60`): a club of 975 is told who comes, 60 have its page open, 200 answer within a minute, six visit and three films go up beside it. What gave way first was the club's news:
+each answer was told to all whose page was open, and each of them read all of it again.
+
+| | before | after |
+|---|---|---|
+| rows read | 9.8 million | 3.9 million |
+| of the database's time, club news | 74 % | 18 % |
+| an answer: half within, 19 of 20 within | 4.0 s, 8.3 s | 0.4 s, 4.1 s |
+
+Now an answer is told to who gave it and who asked; the others look when they come back to the page. `npm run most` (server/) holds what each question may read, on a town of 3,100 drivers, and is red where one comes to read more.
+
 ## What gives way next
 
 1. **The one database's time.** Explore is the same for most who open it, and could be worked out once for many; Activity's dot (`social/unread`) reads 700 rows for each page.
