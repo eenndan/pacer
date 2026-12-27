@@ -12,3 +12,4 @@
 - Compare: what to try is of the corner that plays; words can be saved without a drawing.
 - Compare: a corner braked for only briefly says so everywhere; time won back is by its note.
 - Compare: two laps without a film keep their names, times and gap apart, in large letters too.
+- Compare: the sheet of options is no wider than a phone in large letters.
