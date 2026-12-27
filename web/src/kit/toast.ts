@@ -16,18 +16,22 @@ function seat(): void {
   if (box!.childElementCount) place()
 }
 /** Where it hides no time (WEB-332): the first of the foot, the right and the top with no figure under it. On a phone the foot, which begins above the navigation, and the
- *  top, with nothing to press or type in under it either; only where neither is free, over the navigation (SRV-64: there it lay over the way to post at every line). */
-function place(): void {
+ *  top, with nothing to press or type in under it either; only where neither is free, over the navigation (SRV-64: there it lay over the way to post at every line). What comes of itself (`news`) never does that:
+ *  false, and it is said later or not at all, for Activity has it (SRV-97). */
+function place(news = false): boolean {
   // An open conversation has its field where a phone's navigation was.
   const over = top(), dock = innerWidth < 768 && !over && !document.querySelector('.ms-say') && document.querySelector('.dock')?.clientHeight
-  for (const at of dock ? ['', 'top', 'dock'] : ['', 'right', 'top']) {
+  for (const at of dock ? ['', 'top', ...(news ? [] : ['dock'])] : ['', 'right', 'top']) {
     box!.dataset.at = at
     const b = box!.lastElementChild!.getBoundingClientRect()
-    if (![...(over ?? document).querySelectorAll(`.k-time, .k-delta, .tnum, .ms-say${dock ? ', .k-btn, form, [class*="-bar"]' : ''}`)].some((e) => { const r = e.getBoundingClientRect(); return r.width && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left })) return
+    if (![...(over ?? document).querySelectorAll(`.k-time, .k-delta, .tnum, .ms-say${dock ? ', .k-btn, form, [class*="-bar"]' : ''}${news ? ', button, input, textarea' : ''}`)].some((e) => { const r = e.getBoundingClientRect(); return r.width && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left && !box!.contains(e) })) return true
   }
+  return !news || !dock
 }
-/** `news`: nobody asked for it by what they did. Said once no other line is up, if this still answers true then; of several that wait, the last. */
-export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number; news?: () => boolean } = {}): () => void {
+/** So often a line of news looks for a free place, every so many ms, and how long it stays: nobody waits for it. */
+const LOOKS = 10, AGAIN_MS = 3000, NEWS_MS = 6000
+/** `news`: nobody asked for it by what they did. Said once no other line is up, if this still answers true then; of several that wait, the last. `looks`: how often it looked for a place before. */
+export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number; news?: () => boolean; looks?: number } = {}): () => void {
   if (o.news && up) {
     const mine = held = () => { if (o.news!()) toast(text, o) }
     return () => { if (held === mine) held = null }
@@ -58,12 +62,17 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     t.append(b)
   }
   t.onclick = (e) => { if (e.target !== t.lastChild || !o.action) end() }   // away at a touch
-  const wait = () => { timer = window.setTimeout(() => (t.matches(':hover, :focus-within') ? wait() : end()), o.ms ?? (o.action ? 10_000 : 4000)) }
+  const wait = () => { timer = window.setTimeout(() => (t.matches(':hover, :focus-within') ? wait() : end()), o.ms ?? (o.news ? NEWS_MS : o.action ? 10_000 : 4000)) }
   const show = () => {
     if (mine !== turn) return
     seat()                    // open before the line is in it: only so is it said
     box!.replaceChildren(t)
-    place()
+    if (!place(!!o.news)) {
+      end()
+      const looks = (o.looks ?? 0) + 1
+      if (looks < LOOKS) setTimeout(() => { if (o.news!()) toast(text, { ...o, looks }) }, AGAIN_MS)
+      return
+    }
     clearTimeout(timer)
     wait()
   }

@@ -1,0 +1,43 @@
+// Clubs, boards and what comes of itself (SRV-97). Loaded by ../smoke.mjs, which says how to run them.
+import { expect, PHONE, until } from '../smoke-kit.mjs'
+
+/** What is pressed or typed in under the line that is up; null: none is. */
+const under = (page) => page.evaluate(() => {
+  const t = document.querySelector('.k-toast')?.getBoundingClientRect()
+  if (!t?.width) return null
+  const dock = document.querySelector('.dock')
+  return [...dock ? [dock] : [], ...document.querySelectorAll('button, input, textarea')].filter((e) => !e.closest('.k-toasts')).filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.top < t.bottom && r.bottom > t.top && r.left < t.right && r.right > t.left }).map((e) => (e.ariaLabel ?? e.textContent).trim().slice(0, 40))
+})
+
+export default {
+  // "Mika Marrow drove 45.504 s in your duel" lay on the bar at the foot for 14 s: it goes where nothing is pressed, or it is not said.
+  // A sample opponent's lap is worked out some seconds after a load, as in `undo-outlasts-news`.
+  'news-lies-on-no-button': { as: PHONE, walk: async ({ page, go, step }) => {
+    step('on a leaderboard, times from top to foot, while the other drives')
+    await go('?social-as=apex_otter#/track/cinder-point')
+    await page.locator('.bd-rows, .bd-podium').first().waitFor()
+    await page.evaluate(() => document.querySelector('.bd-rows, .bd-podium').scrollIntoView({ behavior: 'instant' }))
+    let first = 0, last = 0
+    const met = new Set(), end = Date.now() + 40_000
+    while (Date.now() < end && !(first && Date.now() - last > 1000)) {
+      const names = await under(page)
+      if (names) { first ||= Date.now(); last = Date.now(); for (const n of names) met.add(n) }
+      await page.waitForTimeout(100)
+    }
+    expect(!met.size, `the news lay over ${[...met].join(', ')}`)
+    expect(last - first < 9000, `it was there for ${last - first} ms`)
+    return first ? `there for ${last - first} ms` : 'no place was free: it was not said'
+  } },
+  // A finger or a voice's double tap presses "Show all", the button goes, and the focus was on nothing: keepPlace.ts sees to keys alone.
+  'show-all-goes-on': async ({ page, go, on, step }) => {
+    for (const [what, hash] of [['the days of a club', '?social-as=apex_otter#/club/c-early-grid'], ['the days', '?social-as=apex_otter#/days']]) {
+      step(what)
+      await go(hash)
+      const all = on('button', /^Show all \d+$/).first()
+      await all.waitFor()
+      const had = await all.evaluate((b) => [...b.parentElement.children].filter((x) => /^[OU]L$/.test(x.tagName)).at(-1).children.length)
+      await all.click()
+      await until(page, (had) => { const li = document.activeElement?.closest('li'); return li && [...li.parentElement.children].indexOf(li) === had }, `after "Show all" of ${what} the focus is not on the first that is new`, had)
+    }
+  },
+}
