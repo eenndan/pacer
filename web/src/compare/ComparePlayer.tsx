@@ -105,6 +105,8 @@ export interface ComparePlayerProps {
   more?: { laps: number; panes: ComponentChildren; turn: () => void }
   /** Room for one line of controls and no more (WEB-272): what is used less is behind "More". 'tall': the stops of a corner stand over the pictures. */
   compact?: 'tall' | 'wide'
+  /** The row over the pictures is not shown: what moves the seam and the small picture stands under them (SRV-95). */
+  pinned?: boolean
 }
 
 const VIEWS = [['side', 'Side'], ['stack', 'Stack'], ['wipe', 'Wipe'], ['ghost', 'Ghost'], ['pip', 'PiP']] as const satisfies readonly (readonly [View & Sign, string])[]
@@ -400,7 +402,8 @@ export default function ComparePlayer(props: ComparePlayerProps) {
 
   // What a finger drags, by single presses (WCAG 2.5.7, SRV-95): the seam a tenth on, the small picture to the next of the four corners.
   const seamBy = (by: number, to = look.wipe + by) => { put({ wipe: clamp(Math.round(to * 10) / 10, 0, 1) }); stage.current?.querySelector('.cmp-wiper')?.setAttribute('aria-valuenow', String(Math.round(look.wipe * 100))) }
-  const CORNERS = ['br', 'bl', 'tl', 'tr'] as const, moveSmall = () => put({ pip: { ...look.pip, corner: CORNERS[(CORNERS.indexOf(look.pip.corner) + 1) % 4]! } })
+  /** With large text a phone has no room over the names. */
+  const moveSmall = () => { const all = phone && !full && 'big' in document.documentElement.dataset ? (['br', 'bl'] as const) : (['br', 'bl', 'tl', 'tr'] as const); put({ pip: { ...look.pip, corner: all[(all.indexOf(look.pip.corner as 'br') + 1) % all.length]! } }) }
 
   // ---- the finger and the mouse, on the pictures ----
   const hand = useRef<{ on: Map<number, [number, number]>; kind: null | 'align' | 'pan' | 'scrub' | 'seam' | 'pip' | 'hold' | 'pinch' | 'gone'; x: number; y: number; from: number; zoom: Look['zoom']; align: Align; small: boolean; hold: ReturnType<typeof setTimeout> | undefined; gap: number }>({ on: new Map(), kind: null, x: 0, y: 0, from: 0, zoom: LOOK.zoom, align: PLAIN, small: false, hold: undefined, gap: 1 }).current
@@ -731,7 +734,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       {compact ? null : lineUp}
     </div>
   ) : view === 'wipe' && films ? (
-    <div class="cmp-tune"><button type="button" class="cmp-t" aria-label="Turn" title="Key X" onClick={() => setAxis(axis === 'x' ? 'y' : 'x')}><Ico is="turn" />{phone ? null : 'Turn'}</button>{button(axis === 'x' ? 'left' : 'up', axis === 'x' ? 'Seam left' : 'Seam up', () => seamBy(-0.1))}<button type="button" class="cmp-t" onClick={() => seamBy(0, 0.5)}>Centre</button>{button(axis === 'x' ? 'right' : 'down', axis === 'x' ? 'Seam right' : 'Seam down', () => seamBy(0.1))}{compact ? null : lineUp}</div>
+    <div class="cmp-tune"><button type="button" class="cmp-t" aria-label="Turn" title="Key X" onClick={() => setAxis(axis === 'x' ? 'y' : 'x')}><Ico is="turn" />{phone || compact ? null : 'Turn'}</button>{button(axis === 'x' ? 'left' : 'up', axis === 'x' ? 'Seam left' : 'Seam up', () => seamBy(-0.1))}<button type="button" class="cmp-t" onClick={() => seamBy(0, 0.5)}>Centre</button>{button(axis === 'x' ? 'right' : 'down', axis === 'x' ? 'Seam right' : 'Seam down', () => seamBy(0.1))}{compact ? null : lineUp}</div>
   ) : view !== 'wipe' && view !== 'ghost' && !phone ? <div class="cmp-tune">{compact ? button('swap', 'Swap', swap) : <button type="button" class="cmp-t" title="Key V" onClick={swap}><Ico is="swap" />Swap</button>}{view === 'pip' ? button('pip', 'Move the small picture', moveSmall) : null}</div> : null
   const zooms = (
     <div class="cmp-zoom" role="group" aria-label={apart ? `Zoom of ${names[hot.current]}'s picture` : 'Zoom'}>
@@ -807,7 +810,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
               {compact ? button('more', 'More controls', options) : null}
             </div>
           )}
-          {phone && !drawing && !lining && (halts || each || (tune && LAID.includes(view))) ? <div class="cmp-under">{halts}{each}{LAID.includes(view) ? tune : null}</div> : null}
+          {phone && !drawing && !lining && (halts || each || (tune && LAID.includes(view))) ? <div class="cmp-under">{halts}{each}{LAID.includes(view) ? tune : null}</div> : !phone && props.pinned && !drawing && !lining && tune ? <div class="cmp-under">{tune}</div> : null}
         </div>
       )}
       {marks.length && !bare && !drawing && !lining ? (

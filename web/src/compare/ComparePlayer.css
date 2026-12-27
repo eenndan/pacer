@@ -183,7 +183,7 @@ button.cmp-note::before { content: ''; position: absolute; inset: -10px 0; } but
 html:has(.cmp[data-full=fixed]) :is(#nav, #topbar) { visibility: hidden; }
 .cmp[data-full] { position: fixed; inset: 0; z-index: 1000; width: 100%; height: 100%; background: #000; color: #f5f5f7; --c-fg: #f5f5f7; --c-2f: #c4c4cc; --c-2: #ffffff1f; --c-3: #ffffff38; --c-line: #ffffff55; --c-gain: #2ee27d; --c-loss: #ff5c5c; --bg: #0b0b0d; --c-h: 100dvh; }
 .cmp[data-full] .cmp-view { position: absolute; inset: 0; border-radius: 0; }
-.cmp[data-full] .cmp-top { position: absolute; z-index: 3; top: auto; right: 16px; left: 16px; bottom: calc(126px + env(safe-area-inset-bottom)); padding: 0; }
+.cmp[data-full] .cmp-top { position: absolute; z-index: 4; top: auto; right: 16px; left: 16px; bottom: calc(126px + env(safe-area-inset-bottom)); padding: 0; }
 .cmp[data-full] .cmp-bar { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; padding: 44px max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: linear-gradient(#0000, #000c 60%); }
 .cmp[data-full] .cmp-parts { display: none; }
 .cmp[data-full][data-phone] .cmp-top { display: none; }
@@ -200,4 +200,7 @@ html:has(.cmp[data-full=fixed]) :is(#nav, #topbar) { visibility: hidden; }
 .cmp-stage[data-n="2"]:is([data-view=ghost], [data-view=diff], [data-view=wipe][data-axis=x]) .cmp-chip { max-width: calc(50% - 90px); } .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"]:is([data-view=ghost], [data-view=diff], [data-view=wipe][data-axis=x]) .cmp-chip { max-width: calc(50% - 14px); }
 .cmp-stage[data-n="2"][data-view=pip][data-big="0"]:not([data-grid]) .a .cmp-chip, .cmp-stage[data-n="2"][data-view=pip][data-big="1"]:not([data-grid]) .b .cmp-chip { max-width: calc(50% - 90px); } .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip][data-big="0"]:not([data-grid]) .a .cmp-chip, .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip][data-big="1"]:not([data-grid]) .b .cmp-chip { max-width: calc(100% - 168px); } .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=pip] .cmp-delta small { max-width: 112px; }
 /* Text of twice the size: the films have black above and under them for what stands there, and the small one room for its speed, which was cut (SRV-95). */
-:root[data-big] .cmp[data-phone]:not([data-full]) { --pip: 44%; } :root[data-big] .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip] { --sar: 1.05; } :root[data-big] .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=pip] .cmp-v { white-space: nowrap; }
+:root[data-big] .cmp[data-phone]:not([data-full]) { --pip: 44%; } :root[data-big] .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip] { --sar: 1.05; --c-h: 100vw; } :root[data-big] .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=pip] .cmp-v { white-space: nowrap; }
+.cmp-tune .cmp-b { flex: none; }
+/* Upright and full, a phone's bar is far under the film: the small picture need not keep clear of it. */
+@media (orientation: portrait) { .cmp[data-full][data-phone]:not([data-idle]) .cmp-stage { --low: 16px; } }

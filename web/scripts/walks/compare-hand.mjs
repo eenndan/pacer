@@ -58,25 +58,51 @@ export default {
     await is(0, 'to the end')
     await on('button', 'Centre').click(); await is(50, 'the middle')
     await on('button', 'Turn').click(); await on('button', 'Seam down').click(); await is(60, 'down')
+    // In between a phone and a tablet the row over the pictures is hidden, on an upright tablet it is full, and in full screen the bar lay on it.
+    if (!as) for (const [width, height, full] of [[700, 900], [744, 1133], [768, 1024], [1440, 900, true]]) {
+      step(`${width} wide${full ? ', full screen' : ''}`)
+      await page.setViewportSize({ width, height })
+      for (const [v, names] of [['wipe', ['Seam left', 'Seam right']], ['pip', ['Move the small picture']]]) {
+        await page.goto('about:blank')
+        await go(`#/compare/s156/s1?p=c2&v=${v}`)
+        await page.locator('.cs-loss li').first().waitFor()
+        if (full) await on('button', 'Full screen').click()
+        for (const n of names) {
+          const b = on('button', n)
+          await b.click()
+          const bad = await b.evaluate((e) => { const r = e.getBoundingClientRect(); return r.width < 40 || r.height < 40 ? `${r.width}x${r.height}` : [[4, 0.5], [r.width - 4, 0.5], [r.width / 2, 0.1], [r.width / 2, 0.9]].every(([x, y]) => e.contains(document.elementFromPoint(r.x + x, r.y + y * r.height))) ? '' : 'under something' })
+          expect(!bad, `${n}: ${bad}`)
+        }
+      }
+    }
     return seen.join(' ')
   } }])),
   // With text of twice the size the small picture's speed was cut, and the gap lay on the large one's.
-  'compare-large-text': { as: PHONE, walk: async ({ page, ctx, go }) => {
+  'compare-large-text': { as: PHONE, walk: async ({ page, ctx, go, on }) => {
     if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
     await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: 32 } })
-    await go('?social-as=apex_otter#/compare/s156/s1?p=c2')
+    for (const [width, height] of [[390, 844], [390, 667], [360, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('about:blank')
+    await go('?social-as=apex_otter#/compare/s156/s1?p=c2&v=pip')
     await page.locator('.cs-loss li').first().waitFor()
+    for (let i = 0; i < 3; i++) {
+    if (i) { await on('button', /^View and options/).tap(); await on('button', 'Move the small picture').tap() }
     await page.waitForTimeout(600)
     const wrong = await page.evaluate(() => {
-      const out = [], box = (e) => e.getBoundingClientRect(), text = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }, gap = box(document.querySelector('.cmp-delta'))
+      const out = [], large = document.querySelector('.cmp-stage .cmp-pic.a .cmp-v'), box = (e) => e.getBoundingClientRect(), text = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }, gap = box(document.querySelector('.cmp-delta'))
       for (const p of document.querySelectorAll('.cmp-stage .cmp-pic')) {
         const v = p.querySelector('.cmp-v'), t = text(v), b = box(p), c = box(p.querySelector('.cmp-chip'))
         if (t.right > Math.min(b.right, c.right) + 1 || t.bottom > Math.min(b.bottom, c.bottom) + 1) out.push(`${v.textContent} is cut in ${p.className}`)
         if (t.left < gap.right && t.right > gap.left && t.top < gap.bottom && t.bottom > gap.top) out.push(`the gap lies on ${v.textContent}`)
       }
+      const s = box(document.querySelector('.cmp-stage .cmp-pic.b')), l = text(large)
+      if (l.left < s.right && l.right > s.left && l.top < s.bottom && l.bottom > s.top) out.push(`the small picture lies on ${large.textContent}`)
       if (getComputedStyle(document.querySelector('.cs-pin')).position === 'sticky') out.push('the films stay, and fill the screen')
       return out
     })
-    expect(!wrong.length, wrong.join('; '))
+    expect(!wrong.length, `${width}x${height}, moved ${i} times: ${wrong.join('; ')}`)
+    }
+    }
   } },
 }
