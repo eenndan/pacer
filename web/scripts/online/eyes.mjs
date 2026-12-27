@@ -60,6 +60,18 @@ try {
   await page.keyboard.press('Escape')
   await page.getByText(/^2 laps/).waitFor()
   ok('from one lap to a collection of two, and at its page', page.url().includes('#/collection/'))
+  // A club's page begins with asking somebody in, and its address goes to a driver from there.
+  await go(`#/club/${club.id}`)
+  await on('button', 'Invite a friend').click()
+  await on('button', 'Send it to a driver').click()
+  await page.getByRole('searchbox', { name: 'Search drivers' }).fill(`bert_${salt}`)
+  await page.getByRole('group', { name: 'Drivers' }).getByRole('button', { name: new RegExp(`bert_${salt}`) }).click()
+  await on('button', 'Chat').click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await page.locator('.ms-chat').getByRole('button', { name: 'Send', exact: true }).click()
+  await page.locator('.ms-chat').getByRole('link', { name: new RegExp(club.id) }).waitFor()
+  ok('a club’s address goes to a driver from its page', true)
+  await shot('club-sent')
   // A group of three has a name from the start, and one more comes who reads what is said from then on.
   await go('#/messages')
   await on('button', 'New message').click()

@@ -181,7 +181,7 @@ try {
   await ann.shot('club')
   await ben.page.goto(club)
   await ben.on('button', 'Join the club').click()
-  await ben.on('button', 'Leave the club').waitFor()
+  await ben.on('button', /^More about/).waitFor()
   await ben.shot('club')
   ok('two in the club', (await ben.ask('social/club', club.split('/').at(-1))).members === 2)
   step('a duel')

@@ -39,16 +39,16 @@ function DayCard(props: { club: string; day: Day }) {
         <span class="bd-on top"><span>{d.laps.slice(0, 5).map((l) => <Avatar key={l.who} user={l.post.author} size={34} />)}</span>{d.from === d.to ? null : <span class="bd-pill">{plural(Math.round((Date.parse(d.to) - Date.parse(d.from)) / 864e5) + 1, 'day')}</span>}</span>
         <span class="bd-on end"><b>{name}</b><span>{[when, d.title ? d.trackName : null, d.vehicleClass, d.conditions === 'Dry' ? null : d.conditions, d.laps.length ? plural(d.laps.length, 'driver') : 'No lap yet'].filter(Boolean).join(' · ')}</span></span>
       </span>
-      <a class="bd-go" href={to.clubDay(props.club, d.key)} aria-label={`Telemetry day: ${name}, ${when}`} />
+      <a class="bd-go" href={to.clubDay(props.club, d.key)} aria-label={`Track day: ${name}, ${when}`} />
     </li>
   )
 }
 function Days({ h, days }: { h: Here; days: Day[] }) {
   const [all, more] = useState(false), ever = groundsOf(h).find((w) => w.drivers > 1)
-  const plan = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'New telemetry day' }, (close) => <DayForm h={h} close={close} />)) }
+  const plan = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'New track day' }, (close) => <DayForm h={h} close={close} />)) }
   return (
     <section aria-labelledby="cl-days">
-      <div class="bd-top"><h2 id="cl-days">Telemetry days</h2>{h.club.member ? <button type="button" class="k-btn small" onClick={plan}><Icon name="plus" size={18} />New day</button> : null}</div>
+      <div class="bd-top"><h2 id="cl-days">Track days</h2>{h.club.member ? <button type="button" class="k-btn small" onClick={plan}><Icon name="plus" size={18} />New day</button> : null}</div>
       {days.length ? <ul class="cb-days">{days.slice(0, all ? undefined : 3).map((d) => <DayCard key={d.id ?? d.key} club={h.club.id} day={d} />)}</ul>
         : ever ? <p class="cb-last"><Icon name="map-trifold" size={24} /><span><b>{ever.trackName}</b><span class="k-meta">{ever.vehicleClass} · {plural(ever.drivers, 'driver')}</span></span><a class="k-btn small" href={to.clubDay(h.club.id, keyOf({ track: ever.track, vehicleClass: ever.vehicleClass, conditions: 'Dry', ...EVER }))}>Lay the laps over each other</a></p>
           : <Empty icon="map-trifold" title="Two of you at one track make a day" action={h.club.member ? { label: 'Post a lap', onClick: shareALap } : undefined} />}

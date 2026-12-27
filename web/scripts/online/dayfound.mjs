@@ -75,7 +75,7 @@ try {
   await ann.line.waitFor()
   await ann.shot('5-home')
   await ann.line.locator('a').click()
-  await ann.button('Make it a day').click()
+  await ann.button('Save this day').click()
   await ann.page.waitForURL(/#\/day\/dy-/)
   await ann.button('Who was there too?').waitFor()
   const id = /dy-[^?]+/.exec(ann.page.url())[0], { key } = await ann.ask('community/days/dayLink', id)
