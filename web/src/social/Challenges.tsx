@@ -36,7 +36,7 @@ function standing(c: ChallengePage, state: string, me: User | null): string {
   if (!mine) return state === 'finished' ? '' : c.club && !c.club.member ? `Only laps of ${c.club.name}'s members count: join the club to take part.` : state === 'upcoming' ? 'Laps shared before it starts do not count.' : 'No lap of yours counts yet.'
   // It is over and nobody won it alone: said of theirs too, not "2nd" over "Shared by".
   const top = state === 'finished' ? front(c) : []
-  if (top.length > 1 && top.includes(mine)) return `You share first place, ${plural(c.drivers, 'driver')}: too close for GPS to call.`
+  if (top.length > 1 && top.includes(mine)) return `You share first place, ${plural(c.drivers, 'driver')}: too close for GPS to tell.`
   const ahead = c.standings.filter((r) => r.rank < mine.rank).at(-1), of = `You ${state === 'finished' ? 'finished' : 'are'} ${nth(mine.rank)} of ${c.drivers}`
   return ahead ? `${of}, ${gap((Math.round(mine.post.lapTimeS * 1000) - Math.round(ahead.post.lapTimeS * 1000)) / 1000)} s to ${ahead.post.author.name}.` : `${of}.`
 }

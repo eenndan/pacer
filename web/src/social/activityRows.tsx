@@ -40,13 +40,15 @@ const lap = (i: ActivityItem) => <>{T(i.lap!.lapTimeS)} at {i.lap!.trackName}</>
 const by = (i: ActivityItem): string => (i.lap && i.by ? `${Math.abs(i.lap.lapTimeS - i.by.lapTimeS).toFixed(3)} s` : '')
 /** Too near for GPS to say who is quicker. */
 const even = (i: ActivityItem): boolean => !!i.lap && !!i.by && isLevel(i.lap.lapTimeS - i.by.lapTimeS, i.levelS)
+/** Whether something was lost by it. A corner was, though the two whole laps be level. */
+export const lost = (i: ActivityItem): boolean => i.kind === 'corner-lost' || !even(i)
 const said = (i: ActivityItem) => (i.text ? <q>{named(i.text)}</q> : null)
-/** The reader's own lap beside the one that beat it. */
-const beat = (i: ActivityItem) => (i.lap && i.by ? { label: 'Beat it', href: compareHref(i.by.id, i.lap.id), strong: true } : null)
+/** The reader's own lap beside the one that beat it; one it is level with beat nothing (SRV-97.5). */
+const beat = (i: ActivityItem) => (i.lap && i.by ? { href: compareHref(i.by.id, i.lap.id), ...(even(i) ? { label: 'Compare' } : { label: 'Beat it', strong: true }) } : null)
 /** The comparison, open at the corner most was lost in. */
 const corner = (i: ActivityItem) => `${pair(i)}?p=c${i.corner!.n}`
 const pair = (i: ActivityItem) => (i.lap && i.by ? compareHref(i.by.id, i.lap.id) : opened(i))
-const RESULT: Record<string, string> = { won: 'You won the duel', lost: 'won your duel', level: 'and you finished level', lapsed: 'and you let the duel lapse' }
+const RESULT: Record<string, string> = { won: 'You won the duel', lost: 'won your duel', level: 'and you drew your duel', lapsed: 'and you let the duel lapse' }
 
 /** A day somebody is asked about, with its weekday; and whether it is still to come where the reader is. */
 const dayOf = (iso: string): string => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })

@@ -46,7 +46,7 @@ function Next({ t }: { t: Tale }) {
   const review = action('review'), post = t.best?.post
   return (
     <div class="rc-next">
-      {t.mine && n && !t.open ? <button type="button" class="k-btn" aria-pressed={goal} disabled={goal} onClick={() => void aim()}><Icon name={goal ? 'check' : 'flag-checkered'} size={22} />{goal ? 'Goal set' : `Aim to beat ${n.timeS.toFixed(3)}`}</button> : null}
+      {t.mine && n && !t.open ? <button type="button" class="k-btn" aria-pressed={goal} disabled={goal} onClick={() => void aim()}><Icon name={goal ? 'check' : 'flag-checkered'} size={22} />{goal ? 'Goal set' : `${n.level ? 'Aim for under' : 'Aim to beat'} ${n.timeS.toFixed(3)}`}</button> : null}
       <button type="button" class="k-btn" onClick={duel}><Icon name="lightning" size={22} />{t.mine ? (n ? `Challenge ${n.user.name}` : 'Challenge somebody') : `Challenge ${t.who.name}`}</button>
       {n && post ? <a class="k-btn" href={to.learn(n.post.id, post.id)}><Icon name="path" size={22} />Learn C{t.next?.corner ?? 1} from {n.user.name.split(' ')[0]}</a> : null}
       {review && post && t.mine ? <button type="button" class="k-btn" onClick={(e) => void review.run({ kind: 'lap', postId: post.id }, e.currentTarget)}><Icon name="chat-circle-dots" size={22} />Ask for a review</button> : null}
@@ -76,7 +76,7 @@ function Card(props: { t: Tale; kind: CardKind; on: boolean; near: boolean }) {
         : <TrackArt line={part && b ? { x: b.line.x, y: b.line.y, speed: b.line.x.map((_, i, all) => { const f = i / (all.length - 1); return f >= part[0] && f <= part[1] ? 1 : 0 }) } : b!.line} bare />}</div>
       {g ? <div class="rc-foot rc-pair"><span><small>Lap {g.firstN}</small><LapTime s={g.firstS} /></span><Icon name="arrow-right" size={28} /><span><small>Best</small><LapTime s={b!.timeS} /></span></div> : null}</> }
     case 'near': { const won = n!.face ? cutsOf(n!.face.answer).filter((c) => c.by === 0).length : 0, theirs = n!.face ? cutsOf(n!.face.answer).filter((c) => c.by === 1).length : 0; return <>
-      {head(`${n!.user.name} is next`, <><b class="tnum">{n!.byS.toFixed(3)} s</b> {n!.level ? 'apart, level' : 'ahead'}{n!.face ? ` · corners ${won} : ${theirs}` : ''}</>)}
+      {head(`${n!.user.name} is next`, <>{n!.level ? 'Level, ' : ''}<b class="tnum">{n!.byS.toFixed(3)} s</b> {n!.level ? 'apart' : 'ahead'}{n!.face ? ` · corners ${won} : ${theirs}` : ''}</>)}
       <div class="rc-art">{n!.face && props.near ? <RaceMap face={n!.face} users={[t.who, n!.user]} names={[t.mine ? 'You' : t.who.name, n!.user.name]} auto bare /> : null}</div>
       <div class="rc-foot rc-duel">{([[t.who, b!.timeS, t.mine ? 'You' : t.who.name], [n!.user, n!.timeS, n!.user.name]] as const).map(([u, s, name], i) => <span key={i} class={`s${i}`}><Avatar user={u} size={84} /><small>{name}</small><LapTime s={s} /></span>)}</div>
       {b!.post ? <a class="k-btn rc-link" href={to.compare(n!.post.id, b!.post.id)}><Icon name="square-split-horizontal" size={20} />Compare the laps</a> : null}</> }

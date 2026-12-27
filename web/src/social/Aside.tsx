@@ -23,13 +23,13 @@ import { to } from './routes'
 import { Later, failed, useAsync } from './ui'
 
 const choices = () => import('../friends/Choices')
-interface Target { post: LapPost; why: string }
+interface Target { post: LapPost; why: string; /** Of one it is level with there is nothing to beat. */ level?: boolean }
 interface All { me: User | null; target: Target | null; rivals: Gaps[]; people: Suggested[]; records: LapPost[] }
 async function load(): Promise<All> {
   const [me, near, rivals, ppl, records, ex] = await Promise.all([api.me(), api.learnFrom().catch(() => null), api.rivals().catch(() => []), people(4), api.records(), api.explore()])
   let target: Target | null = null
   const t = near?.laps[0]
-  if (t) target = { post: t.post, why: isLevel(t.byS, lapLevel(t.post, near.mine)) ? 'Level with your best' : `${t.byS.toFixed(3)} s quicker than your best` }
+  if (t) target = { post: t.post, level: isLevel(t.byS, lapLevel(t.post, near.mine)), why: isLevel(t.byS, lapLevel(t.post, near.mine)) ? `Level with your best, ${t.byS.toFixed(3)} s apart` : `${t.byS.toFixed(3)} s quicker than your best` }
   else {
     const theirs = ex.records.find((x) => x.lap.author.id !== me?.id), lap = theirs && (await lapsOf([theirs.lap.id])).get(theirs.lap.id)
     if (lap) target = { post: lap, why: `${lap.vehicleClass} record at ${lap.track.name}` }
@@ -58,7 +58,7 @@ export default function Aside(props: { turn: number }) {
       <Later quiet load={choices} with={{ lone: true, few: 2, head: () => <h2 class="k-head">Your last lap</h2> }} />
       {target ? (
         <section aria-labelledby="fd-beat">
-          <h2 id="fd-beat" class="k-head">Beat this week</h2>
+          <h2 id="fd-beat" class="k-head">{target.level ? 'Nearest to you' : 'Beat this week'}</h2>
           <a class="fd-beat" href={to.lap(target.post.id)} data-theme="dark"><Pic post={target.post} ratio="4:5" run /><span class="fd-beat-line"><TrackArt line={target.post.trace} bare run width={3} /></span>
             <span class="fd-foot"><span class="fd-side-who"><Avatar user={target.post.author} size={22} /><span>{target.post.author.name}{invented(target.post) ? ' · Sample' : ''}</span></span><LapTime s={target.post.lapTimeS} size="l" /></span></a>
           <div class="fd-beat-do"><span class="k-meta">{target.why}</span><a class="k-btn small" href={compareHref(target.post.id)}><Icon name="square-split-horizontal" two size={18} />Compare</a></div>
