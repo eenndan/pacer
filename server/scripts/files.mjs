@@ -28,16 +28,17 @@ export const webm = ({ where, other, size, code = 'A_OPUS', kind = 2, head = HEA
 }
 const CRC = Array.from({ length: 256 }, (_, i) => { let r = i << 24; for (let k = 0; k < 8; k++) r = r & 0x80000000 ? (r << 1) ^ 0x04c11db7 : r << 1; return r >>> 0 })
 export const oggSum = (b) => b.reduce((r, x) => ((r << 8) ^ CRC[((r >>> 24) ^ x) & 255]) >>> 0, 0)
-export const ogg = ({ where, other } = {}) => {
+/** `late`: what is said of it a second time, further on. */
+export const ogg = ({ where, other, late } = {}) => {
   const page = (flags, n, at, packets, serial = 77) => { const sizes = packets.flatMap((p) => [...Array(Math.floor(p.length / 255)).fill(255), p.length % 255]), b = [...text('OggS'), 0, flags, at & 255, at >> 8, 0, 0, 0, 0, 0, 0, ...u32(serial), n, 0, 0, 0, 0, 0, 0, 0, sizes.length, ...sizes, ...packets.flat()]; b.splice(22, 4, ...u32(oggSum(b)).reverse()); return b }
   const le = (n) => u32(n).reverse(), said = `LOCATION=${PLACE}${' '.repeat(600)}`
-  return new Uint8Array([...page(2, 0, 0, [HEAD]), ...page(0, 1, 0, [[...text('OpusTags'), ...le(5), ...text('maker'), ...(where ? [...le(1), ...le(said.length), ...text(said)] : le(0))]]), ...(other ? page(2, 0, 0, [HEAD], 78) : []), ...page(4, 2, PIECES * 960, Array(PIECES).fill(QUIET)), ...(where ? text(PLACE) : [])])
+  return new Uint8Array([...page(2, 0, 0, [HEAD]), ...page(0, 1, 0, [[...text('OpusTags'), ...le(5), ...text('maker'), ...(where ? [...le(1), ...le(said.length), ...text(said)] : le(0))]]), ...(other ? page(2, 0, 0, [HEAD], 78) : []), ...page(4, 2, PIECES * 960, [...Array(PIECES).fill(QUIET), ...(late ? [[...text('OpusTags'), ...le(5), ...text('maker'), ...le(0)]] : [])]), ...(where ? text(PLACE) : [])])
 }
-/** As `mp4`, without its picture. */
-export const m4a = ({ where, other } = {}) => {
+/** As `mp4`, without its picture. `twice`: and with a second way it is packed. */
+export const m4a = ({ where, other, twice } = {}) => {
   const say = (kind) => (where ? [box(kind, text(PLACE))] : []), film = Array(PIECES).fill(QUIET).flat()
-  const track = (kind, entry, at) => box('trak', box('tkhd', zeros(12), u32(1), zeros(68)), box('mdia', box('mdhd', zeros(12), u32(48000), u32(48000), where ? text('!!') : [0x55, 0xc4], zeros(2)), box('hdlr', zeros(8), text(kind), zeros(12), text(where ? PLACE : ''), 0), box('minf', box('smhd', zeros(8)), box('dinf', box('dref', zeros(4), u32(1), box('url ', zeros(3), 1, where ? text(PLACE) : []))),
-    box('stbl', box('stsd', zeros(4), u32(1), entry), box('stts', zeros(4), u32(1), u32(PIECES), u32(960)), box('stsc', zeros(4), u32(1), u32(1), u32(PIECES), u32(1)), box('stsz', zeros(4), u32(3), u32(PIECES)), box('stco', zeros(4), u32(1), u32(at))))))
+  const track = (kind, entry, at) => box('trak', box('tkhd', zeros(12), u32(1), zeros(68)), box('mdia', box('mdhd', zeros(12), u32(48000), u32(48000), where ? text('!!') : [0x55, 0xc4], zeros(2)), box('hdlr', zeros(8), text(kind), where ? text(PLACE.slice(0, 12)) : zeros(12), text(where ? PLACE : ''), 0), box('minf', box('smhd', zeros(8)), box('dinf', box('dref', zeros(4), u32(1), box('url ', zeros(3), 1, where ? text(PLACE) : []))),
+    box('stbl', box('stsd', zeros(4), u32(twice ? 2 : 1), entry, twice ? box('note', text(PLACE)) : []), box('stts', zeros(4), u32(1), u32(PIECES), u32(960), where ? text(PLACE) : []), ...say('sgpd'), box('stsc', zeros(4), u32(1), u32(1), u32(PIECES), u32(1)), box('stsz', zeros(4), u32(3), u32(PIECES)), box('stco', zeros(4), u32(1), u32(at))))))
   const moov = (at) => box('moov', box('mvhd', zeros(12), u32(48000), u32(48000), zeros(80)), track('soun', box('Opus', zeros(6), [0, 1], zeros(8), [0, 1, 0, 16], zeros(4), u32(48000 * 65536), box('dOps', [0, 1, 1, 0x38], u32(48000), zeros(3)), ...say('meta')), at), ...(other ? [track('meta', box('gpmd', zeros(8)), at)] : []), ...say('udta'))
   const head = box('ftyp', text('isom'), zeros(4), text('mp41'), where ? text(PLACE.slice(0, 16)) : [])
   return new Uint8Array([...head, ...moov(head.length + moov(0).length + 8), ...box('mdat', film, where ? text(PLACE) : []), ...say('uuid')])

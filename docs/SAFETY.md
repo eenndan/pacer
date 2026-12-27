@@ -115,8 +115,9 @@ As it stands after SRV-98 (2026-12-26) and SRV-102. What only the owner can choo
 4. **Reports.** They can be made about messages, stories and comparisons too, and at `#/notice` by somebody without an account, with a link, a reason and that it is said in good faith, and a name and an address for those who give them. A number comes at once, and an answer once
    staff decided. Staff get a mail within a quarter of an hour (once an hour at most, and it does not say what it is about), may write why, and all they do is in a log. Whose account is shut gets the reason by mail and can object once signed in. What was told in words is settled as "something was done", and what is gone meanwhile is said to be gone. *Left*: people.
 5. **What a film shows is not looked at**: faces, number plates, voices, and a place in the picture itself. Nor is text inside the coded picture, which some encoders write there. The page should say so where a film is shared: to be done.
-6. **A voice** loses what its file carries of its maker, place, time, words and pictures (`server/src/voice.ts`): by a list of what is needed to play it, all else is blank, known or not. What is no single voice in Opus or AAC, or
-   has a second track, is refused. *Left*: what an encoder writes inside the coded sound itself, as ffmpeg does its name in AAC; as with films, only making the sound anew would end it.
+6. **A voice** loses what its file carries of its maker, place, time, words and pictures (`server/src/voice.ts`): what is needed to play it is kept, by a list of names, and all else is blank or gone, known or not; an MP4 is
+   written anew. What is no single voice in Opus or AAC, or has a second track, is refused. *Left*: what an encoder writes inside the coded sound itself, as ffmpeg does its name in AAC, and what somebody hides on purpose in a
+   number. A film is not written anew, so whoever builds one for it can still hide words behind the fields of a box that is kept; no camera or editor known writes there.
 7. **Times and places.** A lap says when it was shared, and its line is in metres without a place on earth. The track's name says where it is, though, and a day says who was there on which date. It is for those who may see it, but it is there.
 
 ## For a person to decide

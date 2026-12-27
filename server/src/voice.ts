@@ -1,7 +1,8 @@
-// A voice without what a browser, a phone or an editor wrote beside it (SRV-102): with what it was made, when, where, by whom, pictures, words. As films (mp4.ts): nothing moves, what is not
-// needed to play it is blank. Kept is a list of names, and all else goes, known or not. Null: it is no single voice in Opus or AAC that can be read whole.
+// A voice without what a browser, a phone or an editor wrote beside it (SRV-102): with what it was made, when, where, by whom, pictures, words. Kept is
+// what is needed to play it, by a list of names, and all else goes, known or not: in WebM and Ogg nothing moves and it is blank, as in films (mp4.ts); an MP4 has too many corners and is written anew. Null: it is no single
+// voice in Opus or AAC that can be read whole.
 import type { SoundType } from '../../web/src/talk/clock'
-import { readSound } from './mp4'
+import { type Box, boxes, chunks, down } from './mp4'
 
 const says = (b: Uint8Array, i: number, s: string): boolean => [...s].every((ch, k) => b[i + k] === ch.charCodeAt(0))
 /** A `OpusHead`, of so many bytes and no more. */
@@ -98,7 +99,7 @@ function ogg(b: Uint8Array): Uint8Array | null {
       if (packet === 1) {
         if (!inIt && !(size >= 16 && says(b, from, 'OpusTags'))) return null
         b.fill(0, inIt ? from : from + 8, to)
-      } else if (packet > 1) sound += size
+      } else if (packet > 1) { if (!inIt && (says(b, from, 'OpusHead') || says(b, from, 'OpusTags'))) return null; sound += size }
       inIt += size
       if (size < 255) { packet++; inIt = 0 }
     }
@@ -113,16 +114,66 @@ function ogg(b: Uint8Array): Uint8Array | null {
 }
 
 // ---- MP4 -------------------------------------------------------------------------------------------------------
-const BRANDS = ['isom', 'iso2', 'iso4', 'iso5', 'iso6', 'mp41', 'mp42', 'M4A ', 'dash', 'opus']
-async function mp4(b: Uint8Array): Promise<Uint8Array | null> {
-  const is = b.length < 16 ? null : await readSound(async (offset, length) => b.slice(offset, offset + length), b.length), to = is ? new DataView(b.buffer, b.byteOffset).getUint32(0) : 0
-  if (!is || to < 16) return null
-  for (const x of is.blank) { b.fill(0, x.from, x.to); if (x.free) b.set([0x66, 0x72, 0x65, 0x65], x.from - 4) }
-  // What it says it can be read as may be a camera's own word.
-  b.fill(0, 12, 16)
-  for (let i = 8; i + 4 <= to; i += i === 8 ? 8 : 4) if (!BRANDS.some((x) => says(b, i, x))) b.set([0x69, 0x73, 0x6f, 0x6d], i)
-  return b
+const u16 = (n: number): number[] => [(n >>> 8) & 255, n & 255], u32 = (n: number): number[] => [...u16(n >>> 16), ...u16(n)], none = (n: number): number[] => Array<number>(n).fill(0)
+type Bytes = readonly number[] | Uint8Array
+const box = (kind: string, ...parts: Bytes[]): Uint8Array => { const n = parts.reduce((s, p) => s + p.length, 8), out = new Uint8Array(n); out.set([...u32(n), ...[...kind].map((ch) => ch.charCodeAt(0))]); parts.reduce((i, p) => { out.set(p, i); return i + p.length }, 8); return out }
+/** The few bytes that say how AAC is packed, out of an `esds`; and the box with them alone. */
+function esds(b: Uint8Array, x: Box): Uint8Array | null {
+  let at = x.from + 4
+  const into = (tag: number): number => { if (b[at++] !== tag) return -1; let n = 0, k = 0; do n = n * 128 + (b[at]! & 127); while (b[at++]! & 128 && ++k < 4); return at + n <= x.to ? n : -1 }
+  if (into(3) < 3 || b[at + 2]! & 0xe0) return null
+  at += 3
+  if (into(4) < 15 || b[at] !== 0x40) return null
+  const rates = b.slice(at + 5, at + 13)
+  at += 13
+  const n = into(5)
+  if (n < 2 || n > 8) return null
+  return box('esds', none(4), [3, 23 + n, ...u16(1), 0, 4, 15 + n, 0x40, 0x15, 0, 0, 0], rates, [5, n], b.slice(at, at + n), [6, 1, 2])
+}
+function mp4(b: Uint8Array): Uint8Array | null {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), all = boxes(b, 0, b.length), moov = all.filter((x) => x.kind === 'moov'), traks = moov.flatMap((x) => boxes(b, x.from, x.to)).filter((x) => x.kind === 'trak'), [track] = traks
+  if (all[0]?.kind !== 'ftyp' || moov.length !== 1 || traks.length !== 1 || !track) return null
+  const mvhd = down(b, moov[0]!, 'mvhd'), mdhd = down(b, track, 'mdia', 'mdhd'), hdlr = down(b, track, 'mdia', 'hdlr'), stbl = down(b, track, 'mdia', 'minf', 'stbl'), stsd = stbl && down(b, stbl, 'stsd'), stts = stbl && down(b, stbl, 'stts'), stsz = stbl && down(b, stbl, 'stsz'), elst = down(b, track, 'edts', 'elst')
+  const long = (x: Box | undefined, n: number): x is Box => !!x && x.to - x.from >= n, scaleOf = (x: Box): number => v.getUint32(x.from + (b[x.from] === 1 ? 20 : 12))
+  if (!long(mvhd, 32) || !long(mdhd, 24) || !long(hdlr, 12) || !says(b, hdlr.from + 8, 'soun') || !long(stsd, 8) || !long(stts, 8) || !long(stsz, 12)) return null
+  // How it is packed: one way, and one of two.
+  const entries = boxes(b, stsd.from + 8, stsd.to), [entry] = entries
+  if (entries.length !== 1 || !long(entry, 28)) return null
+  const fields = entry.kind === 'mp4a' ? 28 + ([0, 16, 36][v.getUint16(entry.from + 8)] ?? 0) : 28, inside = { ...entry, from: entry.from + fields }, find = (...path: string[]) => (inside.from < entry.to ? down(b, inside, ...path) : undefined)
+  let packed: Uint8Array | null = null
+  if (entry.kind === 'mp4a') { const x = find('esds') ?? find('wave', 'esds'); packed = x ? esds(b, x) : null }
+  if (entry.kind === 'Opus') { const x = find('dOps'), n = long(x, 11) ? (b[x.from + 10] === 0 ? 11 : 13 + b[x.from + 1]!) : 0; packed = x && n && x.to - x.from === n && b[x.from] === 0 ? box('dOps', b.slice(x.from, x.to)) : null }
+  // Its pieces, one behind the other.
+  const at = chunks(b, track), count = v.getUint32(stsz.from + 8), each = v.getUint32(stsz.from + 4), runs = v.getUint32(stts.from + 4), scale = scaleOf(mdhd), films = all.filter((x) => x.kind === 'mdat')
+  if (!packed || !at?.length || !count || !scale || !runs || runs > count || stts.from + 8 + 8 * runs > stts.to || !at.every(([from, to]) => films.some((x) => from >= x.from && to <= x.to))) return null
+  const bytes = at.reduce((n, [from, to]) => n + to - from, 0)
+  let its = 0, sum = 0, lasts = 0
+  for (let i = 0; i < runs; i++) { const n = v.getUint32(stts.from + 8 + 8 * i); sum += n; lasts += n * v.getUint32(stts.from + 12 + 8 * i) }
+  for (let i = 0; i < count && !each; i++) its += v.getUint32(stsz.from + 12 + 4 * i)
+  if (sum !== count || !bytes || bytes !== (each ? each * count : its) || bytes > b.length || lasts >= 2 ** 32) return null
+  // Where it begins: an encoder puts a moment of nothing before.
+  let begins = 0, plays = lasts
+  if (long(elst, 8)) {
+    const wide = b[elst.from] === 1, size = wide ? 20 : 12
+    for (let i = 0; i < Math.min(8, v.getUint32(elst.from + 4)) && elst.from + 8 + size * (i + 1) <= elst.to; i++) {
+      const x = elst.from + 8 + size * i, from = wide ? Number(v.getBigInt64(x + 8)) : v.getInt32(x + 4)
+      if (from < 0) continue
+      begins = Math.min(from, lasts)
+      const n = Math.round(((wide ? Number(v.getBigUint64(x)) : v.getUint32(x)) * scale) / (scaleOf(mvhd) || scale))
+      plays = n ? Math.min(n, lasts - begins) : lasts - begins
+      break
+    }
+  }
+  const matrix = [...u32(65536), ...none(12), ...u32(65536), ...none(12), ...u32(1 << 30)], head = box('ftyp', [...'isom'].map((ch) => ch.charCodeAt(0)), none(4), [...'isommp41'].map((ch) => ch.charCodeAt(0)))
+  const index = (from: number): Uint8Array => box('moov', box('mvhd', none(12), u32(scale), u32(plays), u32(65536), [1, 0], none(10), matrix, none(24), u32(2)), box('trak',
+    box('tkhd', [0, 0, 0, 3], none(8), u32(1), none(4), u32(plays), none(12), [1, 0], none(2), matrix, none(8)), box('edts', box('elst', none(4), u32(1), u32(plays), u32(begins), [0, 1, 0, 0])),
+    box('mdia', box('mdhd', none(12), u32(scale), u32(lasts), [0x55, 0xc4, 0, 0]), box('hdlr', none(8), [...'soun'].map((ch) => ch.charCodeAt(0)), none(13)),
+      box('minf', box('smhd', none(8)), box('dinf', box('dref', none(4), u32(1), box('url ', [0, 0, 0, 1]))),
+        box('stbl', box('stsd', none(4), u32(1), box(entry.kind, none(6), [0, 1], none(8), b.slice(entry.from + 16, entry.from + 20), none(4), b.slice(entry.from + 24, entry.from + 28), packed!)),
+          box('stts', none(4), u32(runs), b.subarray(stts.from + 8, stts.from + 8 + 8 * runs)), box('stsc', none(4), u32(1), u32(1), u32(count), u32(1)),
+          box('stsz', none(4), u32(each), u32(count), each ? [] : b.subarray(stsz.from + 12, stsz.from + 12 + 4 * count)), box('stco', none(4), u32(1), u32(from)))))))
+  return Uint8Array.from([head, index(head.length + index(0).length + 8), box('mdat', ...at.map(([from, to]) => b.subarray(from, to)))].reduce<Uint8Array>((x, y) => { const out = new Uint8Array(x.length + y.length); out.set(x); out.set(y, x.length); return out }, new Uint8Array()))
 }
 
-/** `b` may be written into. As long as it was, or shorter where something hung behind its end. */
-export const cleanVoice = async (b: Uint8Array, type: SoundType): Promise<Uint8Array | null> => (type === 'audio/webm' ? webm(b) : type === 'audio/ogg' ? ogg(b) : mp4(b))
+/** `b` may be written into. */
+export const cleanVoice = (b: Uint8Array, type: SoundType): Uint8Array | null => (type === 'audio/webm' ? webm(b) : type === 'audio/ogg' ? ogg(b) : mp4(b))

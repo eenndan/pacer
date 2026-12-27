@@ -17,10 +17,11 @@ export function spokenOf(talk: unknown, sound: unknown, laps: readonly string[])
 /** The kept bytes without what was written beside the voice (voice.ts), before anything points to them: the page sends none that has it (talk/sound.worker.ts), but whoever asks past the page may. */
 export async function bared(c: Ctx, s: Spoken | null): Promise<void> {
   if (!s?.key) return
-  const was = new Uint8Array(await (await c.env.MEDIA.get(s.key))!.arrayBuffer()), size = was.length, is = soundKind(was) === s.talk.sound ? await cleanVoice(was, s.talk.sound!) : null
+  const was = new Uint8Array(await (await c.env.MEDIA.get(s.key))!.arrayBuffer()), is = soundKind(was) === s.talk.sound ? cleanVoice(was, s.talk.sound!) : null
   if (!is) throw no(AGAIN)
   await c.env.MEDIA.put(s.key, is)
-  if (is.length !== size) await c.run(sql`UPDATE blobs SET size = ${is.length} WHERE key = ${s.key}`)
+  // Each time: where it broke off between the two the file is that long already, and the row is not.
+  await c.run(sql`UPDATE blobs SET size = ${is.length} WHERE key = ${s.key}`)
 }
 /** A piece of the batch, after the one that writes the row with this `sound_key`: a repeated request, which writes none, ties nothing, and its sound is cleaned away. */
 export const tied = (c: Ctx, kind: 'analysis' | 'review' | 'message', id: string, { talk, key }: Spoken): Sql => sql`UPDATE blobs SET used_by = ${`talk:${kind}:${id}`}, type = ${talk.sound} WHERE key = ${key} AND user_id = ${c.who} AND used_by IS NULL
