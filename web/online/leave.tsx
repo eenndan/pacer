@@ -7,6 +7,8 @@ import { clean } from './api'
 import { forget } from './home'
 import './signin.css'
 
+/** The button that was pressed has gone with all of its form: the focus goes to what there is now, at once (SRV-94). */
+const land = (e: HTMLButtonElement | null): void => e?.focus()
 export async function save(handle: string): Promise<string> {
   const all = await takeOut(), a = document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify(all)], { type: 'application/json' }))
   a.href = url
@@ -31,7 +33,7 @@ export function Close(props: { me: User; shut: () => void; /** Staff had shut it
       over(true)
     } catch (err) { say(lineOf(err)); set(false) }
   }
-  if (closed) return <div class="si"><h3>Your account is closed</h3><p class="k-meta">Everything you shared is gone.</p><button type="button" class="k-btn primary big wide" onClick={props.shut}>Done</button></div>
+  if (closed) return <div class="si"><h3>Your account is closed</h3><p class="k-meta">Everything you shared is gone.</p><button ref={land} type="button" class="k-btn primary big wide" onClick={props.shut}>Done</button></div>
   return (
     <form class="si si-end" onSubmit={(e) => void go(e)}>
       <p>Your laps, videos, comments, messages and stories go at once, for everybody. Nobody can bring them back.</p>
