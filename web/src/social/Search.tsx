@@ -1,6 +1,6 @@
 // Search (WEB-105; anew in WEB-216): what was looked for before and who might be worth it while nothing is typed; then drivers, tracks, laps,
 // clubs and collections, as it is typed.
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { lapTime, metres } from '../app/format'
 import { shelf } from '../community/api/collections'
@@ -62,10 +62,15 @@ function Before() {
   )
 }
 
+/** It is looked for once the letters rest so long, ms: on a slow phone the answer to each was drawn between the next two, and those waited a third of a second to be seen (SRV-96). */
+const REST = 200
+
 export default function Search(props: { q: string }) {
-  const [text, setText] = useState(props.q), [found, set] = useState<Found | null>(null), [error, say] = useState<string | null>(null), [turn, again] = useState(0), field = useRef<HTMLInputElement>(null), asked = text.trim()
+  const [text, setText] = useState(props.q), [want, look] = useState(props.q.trim()), wrote = useRef<string | null>(null), rest = useRef(0), [found, set] = useState<Found | null>(null), [error, say] = useState<string | null>(null), [turn, again] = useState(0), field = useRef<HTMLInputElement>(null), asked = text.trim() ? want : ''
   // The address follows the typing (one entry of the history, not one a letter), and Back the address.
-  useEffect(() => { if (props.q !== text.trim()) setText(props.q) }, [props.q])
+  // What was put there from here comes back a moment later, when more may have been typed: that is no Back, and took the last letter away.
+  useEffect(() => { if (props.q === wrote.current) return; wrote.current = null; if (props.q !== text.trim()) { clearTimeout(rest.current); setText(props.q); look(props.q.trim()) } }, [props.q])
+  useEffect(() => () => clearTimeout(rest.current), [])
   useEffect(() => {
     let live = true
     say(null)
@@ -75,13 +80,16 @@ export default function Search(props: { q: string }) {
   }, [asked, turn])
   useLayoutEffect(() => onGone((gone) => { set((was) => was && spared(was, gone)!); again((n) => n + 1) }), [])
   useEffect(() => field.current?.focus(), [])
-  const type = (v: string) => { setText(v); location.replace(to.search(v.trim())) }
+  const type = (v: string) => {
+    setText(v)
+    clearTimeout(rest.current)
+    const go = () => { const q = v.trim(); look(q); if (/^#\/search/.test(location.hash) && location.hash !== to.search(q)) { wrote.current = q; location.replace(to.search(q)) } }
+    if (v.trim()) rest.current = window.setTimeout(go, REST); else go()
+  }
   const n = found ? found.total + found.laps.length + found.sets.total : 0
-  return (
-    <div class="sch">
-      <Heading title="Search" class="soc-sr" />
-      <div class="sch-field"><Icon name="magnifying-glass" size={20} /><input ref={field} type="search" aria-label="Search drivers, tracks and laps" placeholder="Drivers, tracks, laps" value={text} onInput={(e) => type(e.currentTarget.value)} autocomplete="off" spellcheck={false} />
-        {text ? <button type="button" class="k-icon-btn" aria-label="Clear" onClick={() => { type(''); field.current?.focus() }}><Icon name="x" size={18} /></button> : null}</div>
+  // The same drawing as long as nothing else was found: a letter draws its field alone.
+  const below = useMemo(() => (
+    <>
       {error ? <Failed line={error} retry={() => again((x) => x + 1)} /> : !asked ? <Before /> : !found ? <Skeleton h={200} /> : (
         <>
           <div class={`sch-found ${!(found.laps.length + found.sets.items.length) ? '' : found.drivers.length + found.tracks.length + found.clubs.length > 3 ? 'two' : 'few'}`}>
@@ -99,6 +107,14 @@ export default function Search(props: { q: string }) {
           {n ? null : <People />}
         </>
       )}
+    </>
+  ), [asked, found, error])
+  return (
+    <div class="sch">
+      <Heading title="Search" class="soc-sr" />
+      <div class="sch-field"><Icon name="magnifying-glass" size={20} /><input ref={field} type="search" aria-label="Search drivers, tracks and laps" placeholder="Drivers, tracks, laps" value={text} onInput={(e) => type(e.currentTarget.value)} autocomplete="off" spellcheck={false} />
+        {text ? <button type="button" class="k-icon-btn" aria-label="Clear" onClick={() => { type(''); field.current?.focus() }}><Icon name="x" size={18} /></button> : null}</div>
+      {below}
     </div>
   )
 }

@@ -19,7 +19,7 @@ const DOES = {
   'tab: Explore': { at: '#/', press: '#nav a[href="#/explore"]', done: '.pt-grid:not([aria-busy]) .pt' },
   'tab: Watch': { at: '#/', press: '#nav a[href="#/watch"]', done: '.w-item:not([inert]) .w-time' },
   'tab: Me': { at: '#/', press: '#nav a[href="#/me"]', done: 'main .pf' },
-  'tab: Home': { at: '#/explore', press: '#nav a[href="#/"]', done: 'article .fd-facts' },
+  'tab: Home': { at: '#/explore', press: '#nav a[href="#/"]:not(.nav-brand)', done: 'article .fd-facts' },
   'to Messages': { at: '#/', press: '#topbar a[href="#/messages"]', done: 'main a[href^="#/messages/"]' },
   'Explore: Tracks': { at: '#/explore', press: '.soc-tabs a[href="#/tracks"]', done: 'main a[href^="#/track/"]' },
   'Explore: Drivers': { at: '#/explore', press: '.soc-tabs a[href="#/explore?drivers"]', done: '.dcs .dc' },
@@ -38,7 +38,7 @@ function ready({ done, pressed }) {
   const isDone = () => (pressed ? [...document.querySelectorAll(done)].map((e) => e.getAttribute('aria-pressed')).join() !== was : done && location.hash !== p.hash && [...document.querySelectorAll(done)].some((e) => e.checkVisibility() && seen(e)))
   new MutationObserver((all) => {
     if (!p.up) { for (const m of all) own.add(el(m.target)); return }
-    if (!p.first) for (const m of all) { const e = el(m.target); if (e && !own.has(e) && e !== document.body && e !== document.documentElement && !(m.type === 'attributes' && /^(data-coming|data-id|href)$/.test(m.attributeName)) && seen(e)) { p.what = `${m.type} ${m.attributeName ?? ''} ${e.tagName}.${e.className?.baseVal ?? e.className}`.slice(0, 80); paint('first'); break } }
+    if (!p.first) for (const m of all) { const e = el(m.target); if (e && !own.has(e) && e !== document.body && e !== document.documentElement && !e.closest('.soc-sr, .fd-pull') && !(m.type === 'attributes' && /^(data-coming|data-id|href)$/.test(m.attributeName)) && (seen(e) || e.matches('main'))) { p.what = `${m.type} ${m.attributeName ?? ''} ${e.tagName}.${e.className?.baseVal ?? e.className}`.slice(0, 80); paint('first'); break } }
     if (!p.done && isDone()) paint('done')
   }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true })
   addEventListener('pointerup', (e) => { if (!p.up && p.armed) { p.up = e.timeStamp; p.hash = location.hash } }, true)
