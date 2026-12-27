@@ -271,8 +271,8 @@ await refused('a letter too long to be written', () => writeLapFile({ lap, lette
 }
 
 {
-  const n60 = 'n'.repeat(60), refused = (() => { try { checkLap(lapOf(`${n60}n`, 50)); return false } catch { return true } })()
-  same('a name of 60 letters, in a lap and in a letter; none of 61', [checkLap(lapOf(n60, 50)).author.name === n60, refused, personOf({ handle: 'nn', name: n60, avatarSeed: 1 })?.name === n60, personOf({ handle: 'nn', name: `${n60}n`, avatarSeed: 1 })], [true, true, true, null])
+  const n60 = 'n'.repeat(60), called = (name: string) => { const l: any = lapOf('Anna', 50); return checkLap({ ...l, author: { ...l.author, name } }) }, refused = (() => { try { called(`${n60}n`); return false } catch { return true } })()
+  same('a name of 60 letters, in a lap and in a letter; none of 61', [called(n60).author.name === n60, refused, personOf({ handle: 'nn', name: n60, avatarSeed: 1 })?.name === n60, personOf({ handle: 'nn', name: `${n60}n`, avatarSeed: 1 })], [true, true, true, null])
 }
 
 console.log(bad ? `${bad} did not hold` : 'a letter in a lap file, right and wrong: all held')
