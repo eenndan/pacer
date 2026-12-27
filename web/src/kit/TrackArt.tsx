@@ -1,11 +1,12 @@
 // Track art (WEB-203): the racing line under floodlights, ember where it is slow to white-hot where it is fast. What stands for a lap that
 // has no video, and for a track. Drawn once to a bitmap that every canvas of that lap and size shares; only the dot moves.
 import { useLayoutEffect, useRef } from 'preact/hooks'
-import { HEAT, HEAT_N, reducedMotion } from './theme'
+import { HEAT, reducedMotion } from './theme'
 import './TrackArt.css'
+import { type ArtAsk, type ArtDone, type ArtLine, type ArtShape, type Place, drawArt, placeOf } from './trackDraw'
 
-/** A LapTrace is one; so is a line without speeds, drawn in one flame. */
-export interface ArtLine { x: readonly number[]; y: readonly number[]; speed?: readonly number[]; t?: readonly number[] }
+export type { ArtLine, Place } from './trackDraw'
+export { placeOf } from './trackDraw'
 
 export interface TrackArtProps {
   /** North up, always: a track is known by its shape, and turned to fit it is another (SRV-101). */
@@ -33,119 +34,79 @@ export interface TrackArtProps {
   label?: string
 }
 
-export interface Place { px: Float32Array; py: Float32Array; w: number }
-interface Shot { from: HTMLCanvasElement; place: Place }
+interface Shot<C = HTMLCanvasElement | ImageBitmap> { from: C; place: Place }
 const shots = new WeakMap<object, Map<string, Shot>>()
 /** Every shot there is, the one longest unused first, with what forgets it: the laps live as long as the page, and each new one seen left its
  *  pictures behind, some 20 canvases to a round of the pages (WEB-242). What is on screen keeps its own. */
 const all = new Map<Shot, () => void>(), MOST = 48
 
-/** Where each sample of the line lies in a box of this size: for what a page puts on the art. */
-export function placeOf(p: TrackArtProps, w: number, h: number): Place {
-  const { x, y } = p.line, n = x.length
-  const px = new Float32Array(n), py = new Float32Array(n)
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
-  for (let i = 0; i < n; i++) {
-    const X = (px[i] = x[i]!), Y = (py[i] = -y[i]!)
-    x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y)
-  }
-  const line = p.width ?? Math.max(1.75, Math.min(7, Math.min(w, h) / 58)), top = h * (p.head ?? 0), H = h * (1 - (p.foot ?? 0)) - top, W = w * (1 - (p.side ?? 0)), pad = p.bare ? line + 2 : line * 2 + Math.min(W, H) * 0.09
-  const k = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, y1 - y0)) * (p.zoom ?? 1)
-  for (let i = 0; i < n; i++) { px[i] = W / 2 + k * (px[i]! - (x0 + x1) / 2); py[i] = top + H / 2 + k * (py[i]! - (y0 + y1) / 2) }
-  return { px, py, w: line }
-}
-
-function drawArt(p: TrackArtProps, w: number, h: number, dpr: number): Shot {
-  const from = document.createElement('canvas'), place = placeOf(p, w, h), { px, py } = place, n = px.length, v = p.line.speed
-  from.width = Math.max(1, Math.round(w * dpr))
-  from.height = Math.max(1, Math.round(h * dpr))
-  const c = from.getContext('2d')!
-  c.scale(dpr, dpr)
-  c.lineJoin = c.lineCap = 'round'
-  if (!p.bare) {
-    c.fillStyle = '#0b0b0d'
-    c.fillRect(0, 0, w, h)
-    // Two masts of floodlight, the warm one behind the line.
-    for (const [x, y, r, ink] of [[w * 0.52, h * 0.4, Math.max(w, h) * 0.72, '#331709'], [w * 0.08, h * 0.02, Math.max(w, h) * 0.6, '#20161499']] as const) {
-      const g = c.createRadialGradient(x, y, 0, x, y, r)
-      g.addColorStop(0, ink)
-      g.addColorStop(1, '#0b0b0d00')
-      c.fillStyle = g
-      c.fillRect(0, 0, w, h)
-    }
-  }
-  const path = new Path2D()
-  for (let i = 0; i < n; i++) i ? path.lineTo(px[i]!, py[i]!) : path.moveTo(px[i]!, py[i]!)
-  // The asphalt, then the line's pieces, one path to a heat.
-  if (!p.bare) { c.strokeStyle = '#ffffff0b'; c.lineWidth = place.w * 4.2; c.stroke(path) }
-  const parts: { ink: string; path: Path2D }[] = []
-  if (v?.length) {
-    let lo = Infinity, hi = -Infinity
-    for (const s of v) { lo = Math.min(lo, s); hi = Math.max(hi, s) }
-    const by: (Path2D | undefined)[] = []
-    let was = -1
-    for (let i = 0; i + 1 < n; i++) {
-      const b = Math.round((((v[i]! + v[i + 1]!) / 2 - lo) / (hi - lo || 1)) * (HEAT_N - 1)), q = (by[b] ??= new Path2D())
-      if (b !== was) q.moveTo(px[i]!, py[i]!)
-      q.lineTo(px[i + 1]!, py[i + 1]!)
-      was = b
-    }
-    by.forEach((q, b) => { if (q) parts.push({ ink: HEAT[b]!, path: q }) })
-  } else parts.push({ ink: '#ff5a1f', path })
-  if (p.bare) { c.strokeStyle = '#0009'; c.lineWidth = place.w + 3; c.stroke(path) }
-  else {
-    // The glow: the line drawn small and laid back large, which blurs it in every browser (WebKit has no ctx.filter).
-    const s = 1 / Math.max(4, place.w * 1.4), soft = document.createElement('canvas')
-    soft.width = Math.max(2, Math.ceil(w * s))
-    soft.height = Math.max(2, Math.ceil(h * s))
-    const g = soft.getContext('2d')!
-    g.scale(soft.width / w, soft.height / h)
-    g.lineCap = g.lineJoin = 'round'
-    g.lineWidth = Math.max(place.w * 2.2, 1.2 / s)
-    for (const q of parts) { g.strokeStyle = q.ink; g.stroke(q.path) }
-    // Through a size between, or the pixels of the small one show.
-    const mid = document.createElement('canvas'), m = mid.getContext('2d')!
-    mid.width = soft.width * 3
-    mid.height = soft.height * 3
-    m.globalAlpha = 0.25
-    for (const [dx, dy] of [[-2, -2], [2, -2], [-2, 2], [2, 2]] as const) { m.globalCompositeOperation = 'lighter'; m.drawImage(soft, dx, dy, mid.width, mid.height) }
-    c.imageSmoothingQuality = 'high'
-    c.globalCompositeOperation = 'lighter'
-    c.globalAlpha = 0.5
-    c.drawImage(mid, 0, 0, w, h)
-    c.globalCompositeOperation = 'source-over'
-    c.globalAlpha = 1
-  }
-  c.lineWidth = place.w
-  for (const q of parts) { c.strokeStyle = q.ink; c.stroke(q.path) }
-  // The start line, square to the first step.
-  if (n > 1 && !p.piece) {
-    const dx = px[1]! - px[0]!, dy = py[1]! - py[0]!, l = Math.hypot(dx, dy) || 1, r = place.w * 1.7
-    c.lineCap = 'butt'
-    c.strokeStyle = '#fff'
-    c.lineWidth = Math.max(1.5, place.w * 0.55)
-    c.beginPath()
-    c.moveTo(px[0]! - (dy / l) * r, py[0]! + (dx / l) * r)
-    c.lineTo(px[0]! + (dy / l) * r, py[0]! - (dx / l) * r)
-    c.stroke()
-  }
-  return { from, place }
-}
-
-function shotOf(p: TrackArtProps, w: number, h: number, dpr: number): Shot {
-  let of = shots.get(p.line)
-  if (!of) shots.set(p.line, (of = new Map()))
-  const key = [w, h, dpr, p.width, p.zoom, p.foot, p.head, p.side, p.bare, p.piece].join()
-  let s = of.get(key)
-  if (!s) of.set(key, (s = drawArt(p, w, h, dpr)))
-  all.delete(s)
-  all.set(s, () => of.delete(key))
-  if (all.size > MOST) { const [old, forget] = all.entries().next().value!; forget(); all.delete(old) }
+const keyOf = (p: TrackArtProps, w: number, h: number, dpr: number): string => [w, h, dpr, p.width, p.zoom, p.foot, p.head, p.side, p.bare, p.piece].join()
+const made = (w: number, h: number): HTMLCanvasElement => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
+const drawn = (p: TrackArtProps, w: number, h: number, dpr: number): Shot<HTMLCanvasElement> => { const place = placeOf(p, w, h); return { from: drawArt(made, HEAT, p, place, w, h, dpr), place } }
+function keep(line: ArtLine, key: string, s: Shot): Shot {
+  let of = shots.get(line)
+  if (!of) shots.set(line, (of = new Map()))
+  const old = of.get(key)
+  if (old) all.delete(old)
+  of.set(key, s)
+  all.set(s, () => { if (of.get(key) === s) of.delete(key) })
+  if (all.size > MOST) { const [first, forget] = all.entries().next().value!; forget(); all.delete(first) }
   return s
+}
+const hadOf = (p: TrackArtProps, w: number, h: number, dpr: number): Shot | undefined => shots.get(p.line)?.get(keyOf(p, w, h, dpr))
+const shotOf = (p: TrackArtProps, w: number, h: number, dpr: number): Shot => keep(p.line, keyOf(p, w, h, dpr), hadOf(p, w, h, dpr) ?? drawn(p, w, h, dpr))
+
+/** Drawn away from the page (SRV-96): on a slow phone one is some 30 ms of its thread, and a wall of them came in the frames of a scroll. What is wanted waits here, not with the worker,
+ *  so that what is in sight goes first and what has gone meanwhile is not drawn at all. */
+interface Job { ask: ArtAsk; away: boolean; then: (from: ImageBitmap | null) => void }
+const jobs = new Map<number, Job>(), sent = new Map<number, Job>()
+/** The worker has at most so many. */
+const AHEAD = 2
+let painter: Worker | null | undefined, ids = 0, heard = 0, /** It was waited for in vain: until it has said something nothing more is asked of it. */ silent = false
+function giveUp(): void {
+  painter?.terminate()
+  painter = null
+  const all = [...sent.values(), ...jobs.values()]
+  sent.clear(); jobs.clear()
+  for (const j of all) j.then(null)
+}
+function hire(): Worker | null {
+  if (painter !== undefined) return painter
+  if (typeof OffscreenCanvas === 'undefined' || !('transferToImageBitmap' in OffscreenCanvas.prototype)) return (painter = null)
+  try {
+    painter = new Worker(new URL('./art.worker.ts', import.meta.url), { type: 'module' })
+    painter.onmessage = ({ data }: MessageEvent<ArtDone>) => { heard = performance.now(); silent = false; const j = sent.get(data.id); sent.delete(data.id); hand(); j?.then(data.from) }
+    painter.onerror = giveUp
+  } catch { painter = null }
+  return painter
+}
+function hand(): void {
+  while (painter && sent.size < AHEAD && jobs.size) {
+    const [id, j] = [...jobs].find(([, x]) => !x.away) ?? jobs.entries().next().value!
+    jobs.delete(id)
+    if (!sent.size) heard = performance.now()
+    sent.set(id, j)
+    painter.postMessage(j.ask)
+  }
+}
+/** Its number, to take it back by; 0: this browser cannot, it is drawn here. */
+function drawAway(p: TrackArtProps, w: number, h: number, dpr: number, away: boolean, then: (s: Shot | null) => void): number {
+  if (!hire() || silent) return 0
+  const { line, width, zoom, foot, head, side, bare, piece } = p, place = placeOf(p, w, h), id = ++ids
+  const shape: ArtShape = { line: { x: [], y: [], speed: line.speed }, width, zoom, foot, head, side, bare, piece }
+  jobs.set(id, { ask: { id, heat: HEAT, p: shape, place, w, h, dpr }, away, then: (from) => then(from && (hadOf(p, w, h, dpr) ?? keep(line, keyOf(p, w, h, dpr), { from, place }))) })
+  hand()
+  return id
 }
 
 /** The art alone, at a size, for a picture that is saved (cards/paint.ts). */
-export const artCanvas = (p: TrackArtProps, w: number, h: number): HTMLCanvasElement => shotOf(p, w, h, 1).from
+export function artCanvas(p: TrackArtProps, w: number, h: number): HTMLCanvasElement {
+  const had = hadOf(p, w, h, 1)
+  if (had?.from instanceof HTMLCanvasElement) return had.from
+  const s = drawn(p, w, h, 1)
+  keep(p.line, keyOf(p, w, h, 1), s)
+  return s.from
+}
 
 const LAPS = 3
 /** One observer for all: what is in view runs. */
@@ -165,6 +126,11 @@ function drawSome(): void {
   }
 }
 const later = (f: () => void): void => { waiting.add(f); if (!drawing) { drawing = true; free(drawSome) } }
+/** The worker may be long in coming: after so long without a word from it the page draws what is waited for, ms. */
+const LATE_MS = 150, LATE_AWAY_MS = 400
+/** Of what is in sight at once so much is drawn with its page, in its first frame, ms: all of it on a quick machine. `one`: what the last took. */
+const AT_ONCE_MS = 8
+let burst = 0, spent = 0, one = 0
 
 export function TrackArt(props: TrackArtProps) {
   const box = useRef<HTMLSpanElement>(null), art = useRef<HTMLCanvasElement>(null), dot = useRef<HTMLSpanElement>(null)
@@ -179,10 +145,14 @@ export function TrackArt(props: TrackArtProps) {
     d.style.transform = `translate(${p.px[a]! + (p.px[a + 1]! - p.px[a]!) * f}px, ${p.py[a]! + (p.py[a + 1]! - p.py[a]!) * f}px)`
   }
   const still = () => put((now.current.at ?? 0) * (now.current.line.x.length - 1))
-  const paint = () => {
+  /** Asked of the worker for: what it is of. Another size or line meanwhile, and the answer is of no use. */
+  const due = useRef(0)
+  const paint = (s?: Shot) => {
     const c = art.current, { w, h } = size.current
     if (!c || !w || !h) return
-    const s = shotOf(now.current, w, h, Math.min(3, devicePixelRatio || 1))
+    jobs.delete(due.current)   // drawn here: not there too
+    due.current = 0
+    s ??= shotOf(now.current, w, h, Math.min(3, devicePixelRatio || 1))
     c.width = s.from.width
     c.height = s.from.height
     c.getContext('2d')!.drawImage(s.from, 0, 0)
@@ -190,21 +160,40 @@ export function TrackArt(props: TrackArtProps) {
     box.current!.style.setProperty('--dot', `${Math.max(7, s.place.w * 2.1)}px`)
     if (now.current.at != null) still()
   }
+  /** At once where it is drawn already, where a place on it is shown, or where there is time; else from the worker, some frames later. `away`: out of sight. */
+  const first = (away: boolean) => {
+    const p = now.current, { w, h } = size.current, dpr = Math.min(3, devicePixelRatio || 1), t = performance.now()
+    if (p.at != null || hadOf(p, w, h, dpr)) return paint()
+    if (t - burst > 100) { burst = t; spent = 0 }
+    if (!away && spent + one < AT_ONCE_MS) { paint(); one = performance.now() - t; spent += one; return }
+    const { line } = p, was = keyOf(p, w, h, dpr), mine = () => !!id && due.current === id && !!art.current
+    const id = (due.current = drawAway(p, w, h, dpr, away, (s) => { if (!mine()) return; if (!s) later(draw); else if (now.current.line === line && keyOf(now.current, size.current.w, size.current.h, dpr) === was) paint(s); else paint() }))
+    if (!id) { if (away) later(draw); else paint(); return }
+    const wait = away ? LATE_AWAY_MS : LATE_MS, look = () => {
+      if (!mine()) return
+      const quiet = performance.now() - heard
+      if (quiet < wait - 30) return void setTimeout(look, wait)   // it is at work: this one's turn comes
+      silent = true
+      later(draw)
+    }
+    setTimeout(look, wait)
+  }
+  const draw = useRef(() => { if (due.current || !place.current) paint() }).current
   useLayoutEffect(() => {
     const ro = new ResizeObserver(([e]) => {
       const { width: w, height: h } = e!.contentRect
       if (w === size.current.w && h === size.current.h) return
-      const first = !size.current.w, r = e!.target.getBoundingClientRect()
+      const isNew = !size.current.w, r = e!.target.getBoundingClientRect()
       size.current = { w, h }
-      if (first && (r.top >= innerHeight || r.bottom <= 0 || r.left >= innerWidth || r.right <= 0)) later(draw)
+      if (isNew) first(r.top >= innerHeight || r.bottom <= 0 || r.left >= innerWidth || r.right <= 0)
       else paint()
-    }), draw = () => paint()
+    })
     ro.observe(box.current!)
     // A page never shown yet is told of no sizes (a background tab): asked for once.
     if (document.hidden) { const b = box.current!; size.current = { w: b.clientWidth, h: b.clientHeight }; paint() }
-    return () => { waiting.delete(draw); ro.disconnect() }
+    return () => { waiting.delete(draw); jobs.delete(due.current); due.current = 0; ro.disconnect() }
   }, [])
-  useLayoutEffect(paint, [props.line, props.width, props.zoom, props.foot, props.head, props.side, props.bare])
+  useLayoutEffect(() => paint(), [props.line, props.width, props.zoom, props.foot, props.head, props.side, props.bare])
   useLayoutEffect(() => { if (props.at != null) still() }, [props.at])
   const runs = !!props.run && !reducedMotion()
   useLayoutEffect(() => {

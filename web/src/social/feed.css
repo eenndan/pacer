@@ -109,6 +109,8 @@ body.home, body.social { overscroll-behavior-y: contain; }   /* the browser's ow
 
 ::view-transition-group(lap-media) { animation-duration: var(--d-3); animation-timing-function: var(--glide); } ::view-transition-old(lap-media), ::view-transition-new(lap-media) { height: 100%; object-fit: cover; overflow: clip; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
+/* The page under it takes the finger already: for half a second after Back each swipe and press was lost (SRV-96). */
+::view-transition { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .fd-like > span, .fd-like.pop > svg, .fd-save.on > svg, .fd-fresh > button { animation: none; } .fd-slides { scroll-behavior: auto; } }
 
 /* ---- WEB-259 ---- */
