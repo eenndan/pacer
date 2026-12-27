@@ -74,7 +74,7 @@ export function whyOf(row: Row, of: Phases | null, spreadS: number | null, [, br
 function exitOf(s: Session, mph: boolean): (Lead & { next: number }) | null {
   const t = s.stats?.straights, m = /^Slow exit costing the most: C(\d+)\. Your usual exit is ([\d.]+) (km\/h|mph) under your best lap's, and the C\d+ → (?:C(\d+)|S\/F) straight after it takes ([\d.]+) s longer than its best\./.exec((mph && t?.mph?.note) || t?.note || '')
   if (!m || Number(m[2]) * KMH[m[3] as 'mph'] < EXIT_KMH || (s.laps && s.laps.filter((l) => l.clean).length < MIN_LAPS)) return null
-  return { n: Number(m[1]), lostS: Number(m[5]), lost: `${m[5]} s`, exit: true, why: `You usually leave it ${m[2]} ${m[3]} slower than on your best lap. Work on the way out first.`, own: true, row: null, next: Number(m[4]) }
+  return { n: Number(m[1]), lostS: Number(m[5]), lost: `${m[5]} s`, exit: true, why: `You usually leave it ${m[2]} ${m[3]} slower than on your best lap. Work on the way out.`, own: true, row: null, next: Number(m[4]) }
 }
 /** The straights' note as Stats prints it: its end says where the Coaching tab starts, by the desktop's rule and not by this page's. */
 export const straightsSays = (note: string, { lead }: First): string => plainWhy(lead && !lead.exit && lead.row?.[4] ? note : note.replace(/ (?:The Coaching tab starts with|C\d+ is also where the Coaching tab starts).*$/, ''))

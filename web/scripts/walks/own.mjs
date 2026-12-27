@@ -215,4 +215,28 @@ export default {
     await page.getByRole('button', { name: /^(Add|Choose)/ }).first().waitFor()
     expect(await page.getByText('this page was closed').count() === 0, 'it is said a second time')
   } },
+  // The second run of a day said nothing of the first (SRV-103): the same drive two hours later, which is as quick, and on another day, which is no run before.
+  'own-second-run': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    const run = (n, s) => RECORDING.map((f) => ({ name: basename(f).replace('9001', `900${n}`), mimeType: 'video/mp4', buffer: Buffer.from(otherKart(new Uint8Array(readFileSync(f)), s, 0)) })), since = page.getByRole('region', { name: 'Beside the run before' })
+    const open = async (files) => {
+      await page.goto('about:blank')
+      await go('#/analyse')
+      await page.locator('input[type=file]').first().setInputFiles(files)
+      await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
+    }
+    step('the first run')
+    await open(run(1, 0))
+    await until(page, () => localStorage.getItem('pacer.recent') === '1', 'the first run is not kept')
+    expect(await since.count() === 0, 'the first run of the day is held against another')
+    step('the second')
+    await open(run(2, 7200))
+    await since.getByText(/^Best lap as quick as in the run before \(\d\d:\d\d\)/).waitFor({ timeout: 20_000 }).catch(() => { throw new Error('nothing is said of the run before') })
+    const box = await since.boundingBox()
+    expect(box.y + box.height < 844, 'it is not in sight at once')
+    await until(page, () => localStorage.getItem('pacer.recent') === '2', 'the second run is not kept')
+    step('one of the morning, opened last')
+    await open(run(3, -7200))
+    await page.waitForTimeout(1500)
+    expect(await since.count() === 0, 'a run is held against one that came after it')
+  } },
 }

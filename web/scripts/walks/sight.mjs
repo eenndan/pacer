@@ -90,8 +90,6 @@ const once = async (page, theme, width) => {
 export const everyPage = async ({ page, ctx, go }, standard, looks, as = '', of = null) => {
   if (engine !== 'chrome') return 'only Chrome lets a walk set the default size, and takes a whole page as one picture'
   if (!of) await oneHour(page)
-  // Chrome makes the window 4 px wide for a moment to take a whole page: a lap took itself for a phone's, and back, and its comments were still to come in the picture (SRV-99). Of that it is not told.
-  await page.addInitScript(() => { const on = MediaQueryList.prototype.addEventListener; MediaQueryList.prototype.addEventListener = function (type, f, ...more) { on.call(this, type, typeof f === 'function' ? (e) => { if (!document.documentElement.hasAttribute('data-wordless')) f(e) } : f, ...more) } })
   await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
     const s = new CSSStyleSheet()
     // The bars stand where the window ends, and what sticks goes along: both would lie on a picture of the whole page. A picture is white: a film of snow, a yard in the sun.
@@ -101,6 +99,14 @@ export const everyPage = async ({ page, ctx, go }, standard, looks, as = '', of 
       [data-wordless] :is(*, *::before, *::after) { color: transparent !important; -webkit-text-fill-color: transparent !important }`)
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]
   }))
+  // A picture of a whole page takes the window's size away for a moment (Chrome's, however it is asked for). A lap's page then laid itself out as a phone's and drew its side anew, and a
+  // slow machine took it without its comments, which were there before and after: "Top" had 1.0 to 1. While the words are hidden the page is not told of any width; it has the old one again after.
+  await page.addInitScript(() => {
+    const held = () => document.documentElement?.hasAttribute('data-wordless'), { addEventListener: on, removeEventListener: off } = MediaQueryList.prototype, all = new WeakMap()
+    addEventListener('resize', (e) => { if (held()) e.stopImmediatePropagation() }, true)
+    MediaQueryList.prototype.addEventListener = function (type, f, ...o) { if (typeof f !== 'function') return on.call(this, type, f, ...o); const g = all.get(f) ?? function (e) { if (!held()) return f.call(this, e) }; all.set(f, g); return on.call(this, type, g, ...o) }
+    MediaQueryList.prototype.removeEventListener = function (type, f, ...o) { return off.call(this, type, all.get(f) ?? f, ...o) }
+  })
   const cdp = await ctx.newCDPSession(page), wrong = new Map()
   await cdp.send('Page.setFontSizes', { fontSizes: { standard } })
   let n = 0, pages = 0

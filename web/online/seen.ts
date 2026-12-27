@@ -18,12 +18,14 @@ export const onWho = (f: (id: string, was: string) => void): void => void turned
 /** Drafts lie in the tab (sessionStorage), for whoever types there. Signing out ends them, in every tab; where a session only ran out they wait for the same person, and somebody else
  *  who signs in does not get them. */
 const LAST = 'pacer.online.last', LEFT = 'pacer.online.left'
+/** The last signing out this tab knows of (SRV-105): one that was loading, or on another site, as somebody signed out was not told, and kept their drafts. */
+const HEARD = 'pacer.online.heard'
 let clearing = false
 /** What is written or goes now is turned over from one person to the next, not said by anybody (mine.ts). */
 export const isClearing = (): boolean => clearing
 function drop(): void {
   clearing = true
-  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacer.')) sessionStorage.removeItem(k) } catch { /* storage off: there are none */ } finally { clearing = false }
+  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacer.') && k !== HEARD) sessionStorage.removeItem(k) } catch { /* storage off: there are none */ } finally { clearing = false }
 }
 function tabOf(id: string): void {
   if (!id) return
@@ -34,6 +36,12 @@ function tabOf(id: string): void {
     sessionStorage.setItem(LAST, id)
   } catch { /* storage off: there are no drafts */ }
 }
+const hears = (): void => sessionStorage.setItem(HEARD, localStorage.getItem(LEFT) ?? '')
+const missed = (): boolean => { try { const was = sessionStorage.getItem(HEARD); return was !== null && was !== (localStorage.getItem(LEFT) ?? '') } catch { return false } }
+if (missed()) drop()
+try { hears() } catch { /* storage off: there are no drafts */ }
+// Come back to as it was left (the browser's Back), it was not told either.
+addEventListener('pageshow', (e) => { if (e.persisted && missed()) location.reload() })
 tabOf(read())
 /** Whose this page is (SRV-18): what is kept on the device alone goes by this. A session that ran out leaves it as it is, so that nothing open is lost; another
  *  person begins with a page of their own. '': nobody's yet. */
@@ -64,7 +72,7 @@ export function left(): void {
   drop()
   try { const me = [who(), own]; for (const k of Object.keys(localStorage)) if (k.startsWith('pacer.online.due.') && me.includes((JSON.parse(localStorage.getItem(k)!) as { who: string }).who)) localStorage.removeItem(k) } catch { /* storage off: there is nothing of it */ }
   setWho('')
-  try { localStorage.setItem(LEFT, String(Date.now())) } catch { /* storage off: they find out by themselves */ }
+  try { localStorage.setItem(LEFT, String(Date.now())); hears() } catch { /* storage off: they find out by themselves */ }
 }
 addEventListener('storage', (e) => {
   if (e.key === LEFT) { drop(); return location.reload() }
