@@ -1,5 +1,6 @@
 // Who is where (WEB-217): a podium of three, then rows of 60 px, for a track, a challenge and a club. A press on a row sets that lap beside the
 // reader's own, which stays in sight; with no lap here, beside the leader's. Being behind is no loss, so no gap is red.
+import { onward } from './onward'
 import { isLevel, placeLevel } from '../compare/level'
 import { useState } from 'preact/hooks'
 import './board.css'
@@ -35,13 +36,13 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
     if (mine) return { href: compareHref(mine.post.id, e.post.id), what: `${t}: compare with my lap` }
     return e === lead ? { href: to.lap(e.post.id), what: `${t}: open the lap` } : { href: compareHref(e.post.id, lead.post.id), what: `${t}: compare with the leader` }
   }
+  const name = (e: Placed) => (e === mine ? 'You' : e.post.author.name)
   /** By GPS level with the first, or else with the place above: the order is of the times as they were measured. */
   const near = (e: Placed): string => {
     if (isLevel(e.gapS, placeLevel(lead.post, e.post, e.lined?.[0] ?? 0))) return ', level'
     const above = rows[rows.indexOf(e) - 1]
-    return above && isLevel(e.post.lapTimeS - above.post.lapTimeS, placeLevel(above.post, e.post, e.lined?.[1] ?? 0)) ? `, level with ${nth(above.rank)}` : ''
+    return above && isLevel(e.post.lapTimeS - above.post.lapTimeS, placeLevel(above.post, e.post, e.lined?.[1] ?? 0)) ? `, level with ${above === mine ? 'you' : name(above)}` : ''
   }
-  const name = (e: Placed) => (e === mine ? 'You' : e.post.author.name)
   const row = (e: Placed, i: number) => {
     const { post, rank, gapS } = e, next = rows.slice(0, i).filter((r) => r.rank < rank).at(-1), g = go(e)
     return (
@@ -73,7 +74,7 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
         })}
       </ol>
       {rest.length ? <ol class="bd-rows" start={4}>{rest.map((e, i) => ((i + 3 < upTo ? all || i < FIRST || e === mine : e === mine) ? row(e, i + 3) : null))}</ol> : null}
-      {rest.length > FIRST && !all ? <button type="button" class="k-btn bd-more" onClick={() => showAll(true)}>Show all {total}</button> : null}
+      {rest.length > FIRST && !all ? <button type="button" class="k-btn bd-more" onClick={(e) => onward(e, () => showAll(true))}>Show all {total}</button> : null}
       {all && of ? <Rest of={of} /> : null}
       {error ? <p class="bd-err" role="alert">{error}</p> : null}
     </div>
