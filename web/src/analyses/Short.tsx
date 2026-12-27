@@ -102,7 +102,7 @@ export default function Short({ x, pair, open }: { x: Analysis; pair: Pair; /** 
         {begun ? null : <button type="button" class="an-got-watch" onClick={watch}><span><Icon name="play" size={24} fill />Watch C{c.n}</span></button>}
       </div>
       <p class="an-got-more">{more}</p>
-      {take ? kept ? <a class="k-btn big" href={kept}><Icon name="check" size={20} />C{c.n} is kept. See your next session</a> : <button type="button" class="k-btn primary big" disabled={take.busy} onClick={() => take.add(c.n)}><Icon name="steering-wheel" size={20} />Keep C{c.n} for next session</button> : null}
+      {take ? kept ? <a class="k-btn big" href={kept}><Icon name="check" size={20} />C{c.n} is kept. See your next session</a> : <button type="button" class="k-btn primary big" disabled={take.busy} onClick={() => take.add(c.n, true)}><Icon name="steering-wheel" size={20} />Keep C{c.n} for next session</button> : null}
       <form class="an-got-ask" onSubmit={ask}>
         <input type="text" value={text} maxLength={500} aria-label={`Ask ${who} about C${c.n}`} placeholder={`Ask ${who} about C${c.n}`} onInput={(e) => write(e.currentTarget.value)} />
         <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy || !text.trim()}><Icon name="paper-plane-tilt" fill={!!text.trim()} /></button>
