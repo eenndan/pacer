@@ -6,7 +6,7 @@ import { Chip } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
 import { api } from './api'
-import { KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type User, type VehicleClass } from './contracts'
+import { DRIVER_NAME_MAX, KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type User, type VehicleClass } from './contracts'
 import './editProfile.css'
 import { refreshFeed } from './kept'
 import { radioKeys, radioTab } from './radioKeys'
@@ -42,7 +42,7 @@ export function ProfileForm(props: { user: User | null; onDone: () => void }) {
           <button type="button" class="more" aria-label="Other helmets" onClick={() => deal(some)}><Icon name="arrow-counter-clockwise" size={20} /></button>
         </div>
       </div>
-      <label>Name<input name="name" maxLength={40} required value={name} onInput={(e) => named(e.currentTarget.value)} autocomplete="off" /></label>
+      <label>Name<input name="name" maxLength={DRIVER_NAME_MAX} required value={name} onInput={(e) => named(e.currentTarget.value)} autocomplete="off" /></label>
       <label>Username<span class="ed-at"><i aria-hidden="true">@</i><input name="handle" maxLength={21} required value={handle} onInput={(e) => { type(true); setHandle(e.currentTarget.value) }} autocomplete="off" autocapitalize="none" spellcheck={false} /></span></label>
       <label>Bio<textarea name="bio" rows={2} maxLength={160} value={bio} onInput={(e) => setBio(e.currentTarget.value.replace(/\n/g, ' '))} /></label>
       <label>Kart and engine<input name="kart" maxLength={KART_MAX} value={kart} onInput={(e) => setKart(e.currentTarget.value)} autocomplete="off" /></label>

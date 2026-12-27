@@ -1,8 +1,10 @@
 ### Added
 - A lap, a comparison or a clip goes to a group from its own page: Send and "New message" show your
   groups among the drivers, the latest first, found by their name and by who is in them.
+- A lap sent in a chat with a corner shows that corner lit and named on its track.
 
 ### Changed
+- A driver's name may have 60 letters, and stands whole on their lap.
 - Save offers a collection at once; a collection takes any of your saved laps from one list.
 - A sent collection shows its name and how many laps it has, not its first two laps compared.
 - Send: a driver's face opens the message first, so nothing goes unasked; Copy link is near the top.
