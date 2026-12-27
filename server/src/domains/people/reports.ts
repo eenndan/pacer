@@ -66,6 +66,10 @@ export async function thing(c: Ctx, kind: unknown, id: string): Promise<{ id: st
   return { id, by: g.made_by, was: { ...(u ? { who: userOf(u) } : {}), about: { id, name: g.name }, ...(g.about ? { text: g.about } : {}) } }
 }
 
+/** The same of what was reported once: a driver is kept by their id there, and looked up by their name. */
+const stored = async (c: Ctx, r: Pick<Row, 'kind' | 'about_id'>): Promise<{ was: Was }> => thing(c, r.kind, r.kind === 'driver' ? (await c.one<{ handle: string }>(sql`SELECT handle FROM users WHERE id = ${r.about_id}`))?.handle ?? '' : r.about_id)
+/** Changed since it was settled, also in what a report does not say: its notes, its film. `reports`: the row. */
+const changed = (kind: Report['kind']): Sql => new Sql(kind === 'lap' ? 'EXISTS (SELECT 1 FROM laps WHERE id = about_id AND (edited_at > done_at OR media_at > done_at))' : kind === 'comment' || kind === 'analysis' ? `EXISTS (SELECT 1 FROM ${kind === 'comment' ? 'comments' : 'analyses'} WHERE id = about_id AND edited_at > done_at)` : '0', [])
 export const social = {
   report: async (c, kind, id, reason) => {
     const me = need(c).id
@@ -75,7 +79,7 @@ export const social = {
     await limit(c, 'report', 30, 36e5)
     const was = JSON.stringify(t.was)
     // Settled, and it is as it was: pressed again and again it would be before staff for good (SRV-102). With why that is wrong it can be told once more (notices.ts).
-    if (await c.one(sql`SELECT 1 FROM reports WHERE by_id = ${me} AND kind = ${kind} AND about_id = ${t.id} AND done_at > ${c.now - AGAIN} AND was = ${was} AND unseen IS NULL`)) throw no('A person looked at that already, and it is as it was. If you think they were wrong, tell us why at “Report a problem”.')
+    if (await c.one(sql`SELECT 1 FROM reports WHERE by_id = ${me} AND kind = ${kind} AND about_id = ${t.id} AND done_at > ${c.now - AGAIN} AND was = ${was} AND unseen IS NULL AND NOT ${changed(kind)}`)) throw no('A person looked at that already, and it is as it was. If you think they were wrong, tell us why at “Report a problem”.')
     // Said again it is the same report with the new reason, and has waited as long as before; one that was settled is open again.
     await c.run(sql`INSERT INTO reports (id, by_id, kind, about_id, reason, at, was) VALUES (${newId('rep')}, ${me}, ${kind}, ${t.id}, ${reason}, ${c.now}, ${was})
       ON CONFLICT (by_id, kind, about_id) DO UPDATE SET reason = excluded.reason, at = CASE WHEN done_at IS NULL THEN at ELSE excluded.at END, was = excluded.was, done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, told_at = NULL, undone_at = NULL, unseen = NULL`)
@@ -83,7 +87,7 @@ export const social = {
   },
   // Of what was taken away, closed, or shut to the reader since, that they reported it and no more: else to report something would be a way to keep it (SRV-102).
   reports: async (c) => {
-    const all = c.me ? await c.all<Row>(sql`SELECT * FROM reports WHERE by_id = ${c.who} AND undone_at IS NULL ORDER BY at DESC LIMIT 500`) : [], now = await Promise.all(all.slice(0, SHOWN).map((r) => (r.kind === 'notice' ? JSON.parse(r.was) as Was : thing(c, r.kind, r.about_id).then((t) => t.was, () => null))))
+    const all = c.me ? await c.all<Row>(sql`SELECT * FROM reports WHERE by_id = ${c.who} AND undone_at IS NULL ORDER BY at DESC LIMIT 500`) : [], now = await Promise.all(all.slice(0, SHOWN).map((r) => (r.kind === 'notice' ? JSON.parse(r.was) as Was : stored(c, r).then((t) => t.was, () => null))))
     return all.map((r, i) => reportOf({ ...r, was: JSON.stringify(now[i] ?? {}) }))
   },
   unreport: async (c, id) => {
@@ -255,7 +259,8 @@ export const staffTable: Table = {
     // The one other in a conversation is who reported it: why, in their words, would say so.
     const reason = r.kind === 'message' ? undefined : r.reason
     // Nobody could have looked at it then.
-    const unseen = r.kind === 'notice' || await there(c, r) ? null : 1
+    // Nor at what was reported, where it said something else by then.
+    const is = r.kind === 'notice' ? null : (await asNow(c, [r])).get(`${r.kind}:${r.about_id}`), bare = (x?: string) => (x ?? '').replace(/\n?\(with a [^\n]*\)/g, ''), unseen = r.kind === 'notice' || (is && !is.closed && (r.kind === 'driver' || bare(is.text) === bare((JSON.parse(r.was) as Was).text))) ? null : 1
     // Its first of two of staff at once has it: what the other wanted is not done, so that what was done and what is said of it are one.
     const mine = await taken(c, sql`UPDATE reports SET done_at = ${c.now}, done_by = ${me}, outcome = ${what}, why = ${why}, unseen = ${unseen}, told_at = NULL, tell_at = NULL WHERE ${of} AND done_at IS NULL RETURNING id`)
     if (!mine) throw no('That report was settled already.')
@@ -277,7 +282,7 @@ export const staffTable: Table = {
     if (!r.done_at) throw no('Nothing was decided about that yet.')
     const who = whose(r)
     await notOwn(c, who)
-    const mine = await taken(c, sql`UPDATE reports SET done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, unseen = NULL, told_at = NULL, tell_at = NULL WHERE kind = ${r.kind} AND about_id = ${r.about_id} AND done_at = ${r.done_at} RETURNING id`)
+    const mine = await taken(c, sql`UPDATE reports SET done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, unseen = NULL, told_at = NULL, tell_at = NULL WHERE kind = ${r.kind} AND about_id = ${r.about_id} AND done_at = ${r.done_at} AND NOT (kind = 'notice' AND undone_at IS NOT NULL) RETURNING id`)
     if (!mine) throw no('Nothing was decided about that yet.')
     const line = (): Sql[] => [unsay(`report:${r.kind}:${r.about_id}`), logged(c, 'undo', r.kind, r.about_id, who, r.outcome)]
     try {
@@ -345,23 +350,29 @@ const gone = (e: unknown): false => { if ((e as { code?: string }).code !== 'not
 const DAY = 864e5
 /** Whether it is there at all, and not its driver's alone. */
 const there = async (c: Ctx, r: Pick<Row, 'kind' | 'about_id'>): Promise<boolean> => { const is = (await asNow(c, [r])).get(`${r.kind}:${r.about_id}`); return !!is && !is.closed }
-/** Whether who reported it could have it before them yet, by the rule everybody is shown things by: closed since, or shut to them, it is not there for them. */
-async function still(c: Ctx, r: { kind: Report['kind']; about_id: string; by_id: string | null }): Promise<boolean> {
-  const u = r.by_id && await c.one<UserRow & { created_at: number }>(sql`SELECT ${new Sql(USER, [])}, created_at FROM users WHERE id = ${r.by_id}`)
-  return thing(c.as(u ? { id: u.id, user: userOf(u), staff: false, since: u.created_at } : null), r.kind, r.about_id).then(() => true, (e: unknown) => { if (e instanceof SocialError) return false; throw e })
+/** Whether who reported it could have it before them yet, by the rule everybody is shown things by: closed since, or shut to them, it is not there for them. Where they blocked its author themselves it is there all the same. */
+async function still(c: Ctx, r: Pick<Row, 'kind' | 'about_id' | 'by_id' | 'was'>): Promise<boolean> {
+  const u = r.by_id && await c.one<UserRow & { created_at: number }>(sql`SELECT ${new Sql(USER, [])}, created_at FROM users WHERE id = ${r.by_id}`), who = whose(r)
+  const blocks = async (a: string, b: string): Promise<boolean> => !!(await c.one(sql`SELECT 1 FROM ties WHERE kind = 'block' AND by_id = ${a} AND to_id = ${b}`))
+  if (u && who && await blocks(u.id, who)) return await there(c, r) && !(await blocks(who, u.id))
+  return stored(c.as(u ? { id: u.id, user: userOf(u), staff: false, since: u.created_at } : null), r).then(() => true, (e: unknown) => { if (e instanceof SocialError) return false; throw e })
 }
 /** Whoever reported hears what became of it, once it was settled for a while: staff may take it back at once. By mail, where they left an address; in Activity, where they have an account. */
 export async function tellReporters(c: Ctx): Promise<void> {
-  const rows = await c.all<{ id: string; by_id: string | null; kind: Report['kind']; about_id: string; mail: string | null; ref: string | null; outcome: string; why: string | null; done_at: number }>(sql`SELECT id, by_id, kind, about_id, mail, ref, outcome, why, done_at FROM reports WHERE done_at IS NOT NULL AND told_at IS NULL AND undone_at IS NULL AND done_at < ${c.now - 6e5} AND COALESCE(tell_at, 0) <= ${c.now} ORDER BY done_at LIMIT 50`)
-  for (const r of rows) {
+  const rows = await c.all<{ id: string; by_id: string | null; kind: Report['kind']; about_id: string; mail: string | null; ref: string | null; outcome: string; why: string | null; done_at: number; was: string }>(sql`SELECT id, by_id, kind, about_id, was, mail, ref, outcome, why, done_at FROM reports WHERE done_at IS NOT NULL AND told_at IS NULL AND undone_at IS NULL AND done_at < ${c.now - 6e5} AND COALESCE(tell_at, 0) <= ${c.now} ORDER BY done_at LIMIT 50`)
+  for (const r of rows) try {
     // Settled as "nothing wrong", or that it is in order, is no true answer about what its author took away meanwhile; and of what was closed, or shut to who reported it, that it stays would tell them that it is there.
-    const known = [...OUTCOMES, 'gone' as const].find((o) => o === r.outcome), became: Became | undefined = r.kind !== 'notice' && ((known === 'hide' && !(await there(c, r))) || (known === 'nothing' && !(await still(c, r)))) ? 'gone' : known
+    const known = [...OUTCOMES, 'gone' as const].find((o) => o === r.outcome), became: Became | undefined = r.kind !== 'notice' && ((known === 'hide' && !(await there(c, r))) || (known === 'nothing' && !(await still(c, r)))) ? 'gone' : known, why = became === r.outcome ? r.why : null   // else what staff wrote would say what they found there
     // Marked first: twice is worse than once too few, and what fails is counted.
-    const [n] = await c.batch([sql`UPDATE reports SET told_at = ${c.now} WHERE id = ${r.id} AND told_at IS NULL AND done_at IS NOT NULL`, ...(became && r.by_id ? [unsay(`report:${r.kind}:${r.about_id}`, r.by_id), say(c, { to: r.by_id, who: r.by_id, kind: 'notice', key: `report:${r.kind}:${r.about_id}`, data: { report: became, of: r.kind, ...(r.why ? { why: r.why } : {}) } satisfies NoticeData })] : [])])
+    const [n] = await c.batch([sql`UPDATE reports SET told_at = ${c.now} WHERE id = ${r.id} AND told_at IS NULL AND done_at IS NOT NULL`, ...(became && r.by_id ? [unsay(`report:${r.kind}:${r.about_id}`, r.by_id), say(c, { to: r.by_id, who: r.by_id, kind: 'notice', key: `report:${r.kind}:${r.about_id}`, data: { report: became, of: r.kind, ...(why ? { why } : {}) } satisfies NoticeData })] : [])])
     if (!n || !r.mail || !became) continue
     // As the first mail, three a day: whoever types somebody else's address into reports has them sent no more. What is over waits for the next day, for three, and holds up nobody else's.
     if (!(await limit(c, 'answer-mail', 3, DAY, await keyed(c, r.mail)).then(() => true, () => false))) { if (r.done_at > c.now - 3 * DAY) await c.run(sql`UPDATE reports SET told_at = NULL, tell_at = ${(Math.floor(c.now / DAY) + 1) * DAY} WHERE id = ${r.id}`); continue }
-    await mailer(c).send({ to: r.mail, subject: `Your report ${r.ref}`, text: `A person looked at what you reported to Pacer (number ${r.ref}). ${{ nothing: 'It stays: we found nothing against the law or our terms in it.', hide: 'It was taken out of sight.', ban: 'It is out of sight, and the account it came from was shut.', done: 'We did something about it.', gone: 'It is not there any more.' }[became]}${r.why ? `\n\nThey wrote: ${r.why}` : ''}\n\nIf you think that is wrong, report it once more with this number and say why. You may also go to a court, or to a body for settling such matters out of court where there is one.\n\nIf you reported nothing, somebody typed your address by mistake, and there is nothing to do.` }).catch((e: unknown) => c.failed('cron', e, { step: 'tellReporters' }))
+    await mailer(c).send({ to: r.mail, subject: `Your report ${r.ref}`, text: `A person looked at what you reported to Pacer (number ${r.ref}). ${{ nothing: 'It stays: we found nothing against the law or our terms in it.', hide: 'It was taken out of sight.', ban: 'It is out of sight, and the account it came from was shut.', done: 'We did something about it.', gone: 'It is not there any more.' }[became]}${why ? `\n\nThey wrote: ${why}` : ''}\n\nIf you think that is wrong, report it once more with this number and say why. You may also go to a court, or to a body for settling such matters out of court where there is one.\n\nIf you reported nothing, somebody typed your address by mistake, and there is nothing to do.` }).catch((e: unknown) => c.failed('cron', e, { step: 'tellReporters' }))
+  } catch (e) {
+    // One that cannot be read holds up nobody else's: again tomorrow.
+    c.failed('cron', e, { step: 'tellReporters' })
+    await c.run(sql`UPDATE reports SET tell_at = ${c.now + DAY} WHERE id = ${r.id} AND told_at IS NULL`)
   }
 }
 /** New reports and objections, to all staff by mail: how many and how old, never what. Once an hour at most. */

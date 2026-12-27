@@ -4,7 +4,7 @@ import { plainText } from '../../../../web/src/social/outside'
 import { checks, passed } from '../../check'
 import type { CheckFirst } from '../../checked'
 import { type Ctx, need, newId, no } from '../../ctx'
-import { addressOf, limit, mayTell } from '../../limit'
+import { limit, mayTell } from '../../limit'
 import { mailer } from '../../mail'
 import { keyed } from '../../session'
 import { sql } from '../../sql'
@@ -26,7 +26,6 @@ export const notices: Table = {
     if (why.length < 10) throw no('Say what is wrong with it, in a sentence or two.')
     if (d.true !== true) throw no('Tick that what you wrote is right as far as you know.')
     if (!c.me && checks(c.env) && !(token !== undefined && await passed(c, token))) return { check: true }
-    await limit(c, 'notice', 5, 36e5, addressOf(c))
     await mayTell(c)
     const at = leadsTo(where), found = at && await thing(c, at.kind, at.id).catch(() => null)
     const ref = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]!).join('')

@@ -157,6 +157,10 @@ export async function maySend(c: Ctx, bytes: number): Promise<() => Promise<unkn
 /** So many codes are sent for one line in a day: each is a mail that is paid for. */
 export const mayMail = (c: Ctx): Promise<void> => { const { key, times } = lineOf(c); return limit(c, 'code-line-day', 300 * times, DAY, key, { line: 'Many codes were sent to your network today. Try another connection, or tomorrow. A passkey still works.' }) }
 /** So many problems are told from one line in a day (domains/people/notices.ts): each is up to 13 KB in the database and a person's time. Of IPv6 by the line and not by its networks: a customer has 65,536 of those. Who has had an account for a week has ten of their own, whatever others on the line did. */
-export const mayTell = (c: Ctx): Promise<void> => { const { key, times } = lineOf(c); return !isNew(c) ? limit(c, 'notice-own', 10, DAY) : limit(c, 'notice-line', 10 * times, DAY, key, { line: 'Many problems were reported from your network today. Try another connection, or tomorrow.' }) }
+export async function mayTell(c: Ctx): Promise<void> {
+  const { key, times } = lineOf(c), old = !isNew(c)
+  await limit(c, 'notice', 5, 36e5, old ? c.who : addressOf(c))
+  await limit(c, old ? 'notice-own' : 'notice-line', old ? 10 : 10 * times, DAY, old ? c.who : key, { line: `Many problems were reported ${old ? 'by you' : 'from your network'} today. ${old ? 'More can come tomorrow.' : 'Try another connection, or tomorrow.'}` })
+}
 /** So many accounts are made from one line in a day. Phones share one, by the thousand: what keeps a flood off is what a line's new accounts may do together, above. Not said before the code is right, for it would tell who has an account. */
 export const mayJoin = (c: Ctx): Promise<void> => { const { key, times } = lineOf(c); return limit(c, 'join-up', 200 * times, DAY, key, { line: 'Many new accounts were made from your network today. Try another connection, or tomorrow.' }) }

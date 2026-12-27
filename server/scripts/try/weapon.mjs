@@ -57,17 +57,30 @@ ok('closed until it was settled, and there again: it can be reported again', !(a
 const near_ = await as(undefined, '', `${line}:9999::1`), old_ = await as(h('cat'), '', `${line}:8888::1`)
 ok('who has an account for some while can tell a problem from a line where others told too many', (await near_.once(T, draft('Somewhere', 'Something is wrong there.'))).error?.code === 'unavailable' && !!(await old_.once(T, draft('Somewhere', 'Something is wrong there.'))).value?.ref)
 
+// ---- settled while it said something else, or changed since in what a report does not say
+const lw = await share(ann, 'Foul words'); await bob.ask('social/report', 'lap', lw.id, 'Spam'); await ann.ask('social/editPost', lw.id, { caption: 'Nice words' }); await boss.ask(`${S}decide`, (await seen(lw.id)).key, 'nothing'); await ann.ask('social/editPost', lw.id, { caption: 'Foul words' })
+const two = await ann.ask('community/analyses/postAnalysis', { a: l1.id, b: lx.id, title: 'Two', text: '', notes: [], visibility: 'public' }); await bob.ask('social/report', 'analysis', two.id, 'Spam'); await boss.ask(`${S}decide`, (await seen(two.id)).key, 'nothing')
+const still = await bob.raw('social/report', 'analysis', two.id, 'Spam'); await ann.ask('community/analyses/editAnalysis', two.id, { notes: [{ atM: 10, text: 'Foul note' }] })
+ok('put away for staff and put back, or a note added since: it can be reported again', !(await bob.raw('social/report', 'lap', lw.id, 'Spam')).error && still.error?.code === 'invalid' && !(await bob.raw('social/report', 'analysis', two.id, 'Spam')).error)
+await cat.ask('social/report', 'driver', h('ann'), 'Spam'); await boss.ask(`${S}decide`, (await seen(annId)).key, 'nothing')
+ok('a driver one reported is named in one’s list', (await cat.ask('social/reports')).some((r) => r.kind === 'driver' && r.who?.handle === h('ann')))
+const at4 = `9.8.${Date.now() % 250}.7`; for (let i = 0; i < 5; i++) await (await as(undefined, '', at4)).once(T, draft('Somewhere', 'Something is wrong there.'))
+ok('nor is an hour’s share of an old account anybody else’s', !(await (await as(h('cat'), '', at4)).once(T, draft('Somewhere else', 'Something is wrong there.'))).error)
+
 // ---- what the answer tells
+const broken = await share(ann, 'Broken'); await bob.ask('social/report', 'lap', broken.id, 'Spam'); await boss.ask(`${S}decide`, (await seen(broken.id)).key, 'nothing'); await db(`UPDATE laps SET mentions = '{' WHERE id = '${broken.id}'`); await db(`UPDATE reports SET done_at = 2 WHERE about_id = '${broken.id}'`)
 const lf = await share(ann, 'For followers'), lh = await share(ann, 'Hidden and closed')
 for (const x of [lf, lh]) await bob.ask('social/report', 'lap', x.id, 'Spam')
 await ann.ask('social/setVisibility', lf.id, 'followers'); await boss.ask(`${S}decide`, (await seen(lf.id)).key, 'nothing'); await boss.ask(`${S}decide`, (await seen(lh.id)).key, 'hide'); await ann.ask('social/setVisibility', lh.id, 'private')
 await boss.ask(`${S}decide`, (await seen(l2.id)).key, 'nothing')
 const l3 = await share(ann, 'Blocked'), l4 = await share(ann, 'There')
 await bob.ask('social/report', 'lap', l3.id, 'Spam'); await cat.ask('social/report', 'lap', l4.id, 'Spam')
-await boss.ask(`${S}decide`, (await seen(l3.id)).key, 'nothing'); await boss.ask(`${S}decide`, (await seen(l4.id)).key, 'nothing'); await ann.ask('social/block', h('bob'))
-await db(`UPDATE reports SET done_at = done_at - 700000 WHERE about_id IN ('${l2.id}', '${l3.id}', '${l4.id}', '${lf.id}', '${lh.id}')`); await cron(); await cron()
+await boss.ask(`${S}decide`, (await seen(l3.id)).key, 'nothing', 'I looked at it'); await boss.ask(`${S}decide`, (await seen(l4.id)).key, 'nothing'); await ann.ask('social/block', h('bob'))
+await db(`UPDATE reports SET done_at = done_at - 700000 WHERE about_id IN ('${annId}', '${l2.id}', '${l3.id}', '${l4.id}', '${lf.id}', '${lh.id}')`); await cron(); await cron()
 const [hears, other] = [(await db(`SELECT key, data FROM news WHERE user_id = '${bobId}' AND key LIKE 'report:lap:%'`)), await told(cat)]
 ok('of what was closed or shut to them who reported hears that it is there no more, as of what was deleted', [l2.id, l3.id, lf.id, lh.id].every((x) => hears.some(([k, d]) => k.endsWith(x) && JSON.parse(d).report === 'gone')) && other.some((x) => /it stays/.test(x)))
+ok('and not what staff wrote of it; a driver is answered as they are; one that cannot be read holds up no other', !hears.some(([, d]) => d.includes('I looked at it')) && JSON.parse((await db(`SELECT data FROM news WHERE user_id = '${catId}' AND key = 'report:driver:${annId}'`))[0][0]).report === 'nothing')
+await db(`UPDATE laps SET mentions = NULL WHERE id = '${broken.id}'`)
 await ann.ask('social/block', h('bob'), false)
 
 // ---- staff, and themselves

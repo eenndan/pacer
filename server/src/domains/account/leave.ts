@@ -138,6 +138,8 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
     // An open one in their own words alone would be empty.
     sql`DELETE FROM reports WHERE by_id = ${id} AND kind = 'notice' AND done_at IS NULL`,
     // Nor what they said of others, nor whom to answer. What staff did stays in the log, without whose it was.
+    // One from outside that gave this address, and waits: anybody can type it, so what it says stays.
+    sql`UPDATE reports SET name = NULL, mail = NULL WHERE by_id IS NULL AND done_at IS NULL AND mail = (SELECT email FROM users WHERE id = ${id})`,
     sql`UPDATE reports SET words = NULL, name = NULL, mail = NULL, was = CASE WHEN kind = 'notice' THEN '{}' ELSE was END WHERE by_id = ${id} OR mail = (SELECT email FROM users WHERE id = ${id})`,
     sql`UPDATE staff_log SET about_id = 'gone', why = NULL WHERE who_id = ${id}`,
     // The laps, with all that hangs on them; then what others were told of them.

@@ -176,8 +176,8 @@ export async function readMp4(read: Read, size: number, voice = false): Promise<
     // One that is not known here (FLAC, plain samples) stays as it is: some browser may play it, and would be silent.
     if (!NEEDS[x.kind] || x.to - x.from < 28 || x.to - x.from < fieldsOf(b, x)) continue
     if (x.kind.startsWith('avc')) blank.push({ from: base + x.from + 42, to: base + x.from + 74 })
-    // Whose program packed the sound, in a field no player reads; in QuickTime's later versions other things stand there.
-    else blank.push({ from: base + x.from, to: base + x.from + 6 }, ...(fieldsOf(b, x) === 28 ? [{ from: base + x.from + 8, to: base + x.from + 16 }] : []))
+    // Whose program packed the sound, and what is reserved there: no player reads it.
+    else blank.push({ from: base + x.from, to: base + x.from + 6 }, { from: base + x.from + 10, to: base + x.from + 16 })
     needless(b, x, base, blank, voice, fieldsOf(b, x))
   } }
   blank.sort((x, y) => x.from - y.from)
