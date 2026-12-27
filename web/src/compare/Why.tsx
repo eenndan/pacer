@@ -7,7 +7,7 @@ import { Icon } from '../kit/Icon'
 import { nameIn } from './names'
 import { barAt, differsAt, longerM, lossesOf, nearer, signed, slower } from './say'
 import { atFraction } from '../social/maths'
-import { heldCorner } from './walk'
+import { cornerPlayed, heldCorner } from './walk'
 import { type Studio, useCursor, useStudio } from './store'
 import { type CornerCard, partLevel, speedLevel } from './types'
 import './Why.css'
@@ -20,12 +20,12 @@ interface Cell { name: string; text: string; unit?: string; is: Is; said: string
 const speed = (name: string, own: number, ref: number, level: number): Cell => { const by = own - ref, far = slower(own, ref), told = Math.abs(by) >= level; return { name, text: told ? `${by > 0 ? '+' : '−'}${far}` : 'Level', unit: told ? U.speed : undefined, is: told ? (by > 0 ? 'gain' : 'loss') : 'level', said: `${name.toLowerCase()} ${told ? `${far} ${U.speed} ${by > 0 ? 'faster' : 'slower'}` : 'level'}` } }
 /** `lap`: the one that is shown beside the reference, which need not be the one whose losses are listed (a pass that is played, WEB-333). */
 export default function Why(props: { st: Studio; lap: number; open: () => void }) {
-  const { st, lap: focus } = props, answer = useStudio(st, (s) => s.answer), part = useStudio(st, (s) => s.part), holds = useStudio(st, (s) => (s.part === null ? s.holds : null)), slots = useStudio(st, (s) => s.slots), all = answer?.corners ?? [], [near, come] = useState(0)
+  const { st, lap: focus } = props, answer = useStudio(st, (s) => s.answer), part = useStudio(st, (s) => s.part), holds = useStudio(st, (s) => (s.part === null ? s.holds : null)), slots = useStudio(st, (s) => s.slots), stretch = useStudio(st, (s) => s.stretch), all = answer?.corners ?? [], [near, come] = useState(0)
   useCursor(st, () => { const i = cornerNow(all, st.at); if (i >= 0) come(i) }, [answer])
   const blind = useMemo(() => new Set(answer && focus ? lossesOf(answer, focus).blind.map((r) => r.part) : []), [answer, focus])
   if (!answer || !focus || !slots[focus]) return null
   // While the films play the first of the ranking by themselves, the line over them says how much it is; here is what is different there, of that part.
-  const own = holds ? heldCorner(answer, holds) : part, c = holds || part !== null ? all.find((x) => x.part === own) : all[near], k = c?.part ?? holds?.from ?? part, p = k === null ? undefined : answer.parts[k]
+  const own = holds ? heldCorner(answer, holds) : part ?? cornerPlayed(answer, stretch)?.part ?? null, c = holds || own !== null ? all.find((x) => x.part === own) : all[near], k = c?.part ?? holds?.from ?? part, p = k === null ? undefined : answer.parts[k]
   if (!p || k === null) return null
   const ms = p.ms[focus]! - p.ms[0]!, none = blind.has(k), far = Math.abs(ms) >= partLevel(p, 0, focus)
   const cells: Cell[] = [{ name: none ? 'Time' : far ? (ms > 0 ? 'Lost' : 'Won') : 'Too close', text: none ? '–' : signed(ms), unit: none ? undefined : 's', is: none || !far ? 'level' : ms > 0 ? 'loss' : 'gain', said: none ? 'no GPS here' : `${far ? (ms > 0 ? 'lost' : 'won') : 'level,'} ${signed(Math.abs(ms)).replace('+', '')} s` }]

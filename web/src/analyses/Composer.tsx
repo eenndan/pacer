@@ -19,7 +19,6 @@ import { Failed, WHO, lineOf, useAsync } from '../social/ui'
 import { carried, speakAnswer } from './compose'
 import { LAP, inOrder, noteAt, placeName, spanOf, standOf, titleOf } from './model'
 import { Clock, Drivers, Facts } from './parts'
-import { Story } from './Story'
 import { Seat, useNumbers } from './seat'
 import { StoryMap, type MarkTool } from './StoryMap'
 import { usePair, type Pair } from './usePair'
@@ -31,6 +30,8 @@ import './composer.css'
 
 const asked = () => import('../friends/Asked')
 const talkBox = () => import('../talk/Kept')
+/** The preview is what readers get, and is fetched once somebody asks for it. */
+const story = () => import('./Story').then((m) => ({ default: m.Story }))
 
 const TEXT_MAX = 280, TITLE_MAX = 80
 /** Nearer than this, metres, two notes are of one place. */
@@ -74,7 +75,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
   })
   const change = (c: Partial<Draft>) => setD((x) => { const y = { ...x, ...c }; keepDraft(key, y); return y })
   const [on, pick] = useState(() => Math.max(0, d.notes.findIndex((n) => came && Math.abs(n.atM - came.atM) < NEAR_M))), [tool, setTool] = useState<MarkTool | null>(null), [preview, setPreview] = useState(false), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
-  const sync = useRef<CompareEngine | null>(null), move = useRef<((f: number) => void) | null>(null), place = useRef(0), list = useRef<HTMLOListElement>(null)
+  const sync = useRef<CompareEngine | null>(null), move = useRef<((f: number) => void) | null>(null), [begins] = useState(() => (from ? Math.min(1, from / b.trace.lengthM) : 0))   /* the player is made there: sent there once all was drawn, it stood at the line for a second or three on a slow machine, and then jumped (SRV-104) */, place = useRef(begins), list = useRef<HTMLOListElement>(null)
   const note = d.notes[on], wide = widest([a, b]), can = VISIBILITIES.slice(VISIBILITIES.indexOf(wide)), visibility = d.visibility && can.includes(d.visibility) ? d.visibility : wide
   // Recorded in the studio, or posted with this one.
   const [talk, setTalk] = useState<Talk | null>(edit?.talk ?? null), sound = useRef<() => Promise<Blob | null>>(async () => (edit ? soundOf(edit.id) : null))
@@ -104,6 +105,15 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     focusNote(d.notes[had]!.id)
   }
   const drew = (drawing: Drawing, text: string) => {
+    // Words alone: they go to the note that is of that place already, or, where there is no room for one more, to the one that is chosen.
+    if (!drawing.layers.length) {
+      const at = noteAt(cmp, drawing.at), had = d.notes.find((n) => n.toM === undefined && Math.abs(n.atM - at.atM) < NEAR_M) ?? (full ? note : undefined)
+      place.current = drawing.at
+      if (!had) return add({ ...at, text: text.slice(0, TEXT_MAX) }, false)
+      put(d.notes.map((n) => (n.id === had.id ? { ...n, text: [n.text, text].filter(Boolean).join(' ').slice(0, TEXT_MAX) } : n)), had.id)
+      if (Math.abs(had.atM - at.atM) >= NEAR_M) toast(`${NOTES_MAX} notes at most: it is in note ${on + 1}.`)
+      return
+    }
     const here = note && spanOf(cmp, note), of = b.trace.lengthM
     // Its own note wherever the one that is chosen has a drawing of another moment, or words of its own that these would push out: the second drawing took the first one's place, and its words were gone.
     const fits = here && drawing.at >= here[0] - 0.01 && drawing.at <= here[1] + 0.01 && !(note.drawing && Math.abs(note.drawing.at - drawing.at) * of > NEAR_M) && !(text && note.text)
@@ -111,7 +121,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     if (fits || (full && note)) { set({ drawing, ...(text ? { text: [note!.text, text].filter(Boolean).join(' ').slice(0, TEXT_MAX) } : {}) }); if (!fits) toast(`${NOTES_MAX} notes at most: it is in note ${on + 1}.`) }
     else add({ ...noteAt(cmp, drawing.at), text: text.slice(0, TEXT_MAX), drawing }, !text)
   }
-  useEffect(() => { const c = carried(); if (c) { drew(c.drawing, c.text); stand(c.drawing.at) } else if (from) stand(Math.min(1, from / b.trace.lengthM)); if (came) { history.replaceState({ ...(history.state as object | null), placed: true }, ''); if (readDraft(key)) keepDraft(key, d) } }, [])     // drawn in the studio, or stood there
+  useEffect(() => { const c = carried(); if (c) { drew(c.drawing, c.text); stand(c.drawing.at) } else if (begins) stand(begins); if (came) { history.replaceState({ ...(history.state as object | null), placed: true }, ''); if (readDraft(key)) keepDraft(key, d) } }, [])     // drawn in the studio, or stood there
   // The places of the list in Compare, each time lost in one of them alone.
   const losses = useMemo(() => rowsOf(cmp, LAP).lose.map((x) => ({ name: x.name, lossMs: x.ms, from: cmp.parts[x.from]!.from, to: cmp.parts[x.to]!.to })).slice(0, 4), [cmp])
   const free = losses.filter((l) => !d.notes.some((n) => { const [x, y] = spanOf(cmp, n), m = (x + y) / 2; return m >= l.from && m <= l.to }))
@@ -158,9 +168,9 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
       {filed ? <Later load={asked} with={{ laps: [b, a] }} quiet /> : null}
       <div class="an-cols">
         <div class="an-left">
-          {preview ? <Story pair={pair} notes={d.notes} /> : (
+          {preview ? <Later load={story} with={{ pair, notes: d.notes }} hold={<Skeleton ratio="16 / 9" radius={18} />} /> : (
             <>
-              <ComparePlayer numbers={numbers} a={sides[0]} b={sides[1]} level={level} sync={sync} focus={1} onPlace={(f) => { place.current = f; move.current?.(f); moved(f) }} marks={marks} pins={pins} onPin={(p) => pick(Number(p.id))} drawings={drawings} onSave={drew} hotkeys />
+              <ComparePlayer numbers={numbers} a={sides[0]} b={sides[1]} level={level} sync={sync} at={begins} focus={1} onPlace={(f) => { place.current = f; move.current?.(f); moved(f) }} marks={marks} pins={pins} onPin={(p) => pick(Number(p.id))} drawings={drawings} onSave={drew} hotkeys />
               <div class="an-mapbox">
                 <StoryMap cmp={cmp} notes={d.notes} on={d.notes.length ? on : null} close={!!note} move={move} onPick={show} tool={note ? tool : null} onMark={(mark) => { set({ mark }); setTool(null) }} label="Map: who is quicker where, and your notes" />
                 {note ? <div class="an-tools k-chips">{drawTool('arrow', 'Arrow', 'arrow-right')}{drawTool('ring', 'Ring', 'map-pin')}{note.mark ? <Chip icon="trash" onClick={() => set({ mark: undefined })}>Clear</Chip> : null}</div> : null}
@@ -177,7 +187,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
             : edit ? null : <a class="k-btn" href={`${to.compare(b.id, a.id)}?talk`} onClick={() => speakAnswer(answers && { a: a.id, b: b.id, id: answers.id })}><Icon name="microphone" size={20} />Record your voice</a>}
           <div class="an-notes-head"><h2 class="k-head">Notes <span class="k-meta">{d.notes.length} of {NOTES_MAX}</span></h2>
             <button type="button" class="k-btn small" disabled={full || preview} onClick={here}><Icon name="plus" size={18} />Note here</button></div>
-          {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => <Chip key={l.name} icon="plus" label={`Note at ${l.name}, ${(l.lossMs / 1000).toFixed(2)} s lost`} onClick={() => { add({ atM: l.from * b.trace.lengthM, toM: l.to * b.trace.lengthM, text: '' }); if (!preview) stand(l.from) }}>{l.name} <span class="an-lost">+{(l.lossMs / 1000).toFixed(2)}</span></Chip>)}</div> : null}
+          {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => <Chip key={l.name} icon="plus" label={`Note at ${l.name}, ${(l.lossMs / 1000).toFixed(2)} s lost`} onClick={() => { const c = cmp.corners.find((c) => c.apex >= l.from && c.apex <= l.to), at = c?.apex ?? l.from   /* one place for the films, the pin and the story: it began at the entry, was pinned in the middle and held at the exit */; add({ ...(c ? noteAt(cmp, at) : { atM: l.from * b.trace.lengthM, toM: l.to * b.trace.lengthM }), text: '' }); if (!preview) stand(at) }}>{l.name} <span class="an-lost">+{(l.lossMs / 1000).toFixed(2)}</span></Chip>)}</div> : null}
           <ol class="an-notes" ref={list}>
             {d.notes.map((n, i) => (
               <li key={n.id} data-id={n.id} class={i === on ? 'on' : ''} onFocusIn={() => { if (i !== on) show(i) }}>

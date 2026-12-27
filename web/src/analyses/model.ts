@@ -18,6 +18,9 @@ export const placeOf = (cmp: CompareAnswer, [from, to]: Span): Place => { const 
 
 /** The corner a place belongs to: the one it lies in, else the one that is being braked for there (SRV-104: stopped at the brake point of C2, a note was about "C1 to C2"). */
 export const cornerAt = (cmp: CompareAnswer, f: number): CornerCard | undefined => cmp.corners.find((c) => f >= c.enter && f <= c.exit) ?? cmp.corners.find((c) => f < c.enter && f >= c.apex - Math.max(...c.laps.map((l) => l.brakeM ?? 0)) / lengthOf(cmp) - 1e-4)
+  ?? cmp.corners.find((c) => f > c.enter - FRAME_M / lengthOf(cmp) && f < c.exit + FRAME_M / lengthOf(cmp))
+/** A corner that is chosen begins and ends with whole frames of the film, up to this many metres before it or after it: a note made there was of "C7 to C8", and level. */
+const FRAME_M = 1.5
 export const cornersIn = (cmp: CompareAnswer, [from, to]: Span): CornerCard[] => { if (to > from) return cmp.corners.filter((c) => c.apex >= from - 1e-6 && c.apex <= to + 1e-6); const c = cornerAt(cmp, from); return c ? [c] : [] }
 /** "C4", "C4 to C6", "C4 to C5": what the track calls it. */
 export function placeName(cmp: CompareAnswer, n: Placed): string {
@@ -50,7 +53,7 @@ export function cornerFacts(cmp: CompareAnswer, c: CornerCard): Fact[] {
   out.push(speeds('Slowest', a.min, b.min, d.min))
   const at = (i: 0 | 1): string => { const m = c.laps[i]!.brakeM; const bar = barAt(cmp, c, i); return m === null ? (bar === 'after' ? 'after it' : bar === null ? '–' : 'brief') : `~${metres(m)}` }, longer = longerM(cmp, c, LAP, REF)
   // One of the two alone brakes before the apex: its figure stands, and no difference is made of it.
-  if ((a.brakeM === null) !== (b.brakeM === null)) out.push({ what: 'Brakes', lap: at(LAP), ref: at(REF), says: '', tone: 'level' })
+  if ((a.brakeM === null || b.brakeM === null) && !(a.brakeM === null && b.brakeM === null && barAt(cmp, c, LAP) === null && barAt(cmp, c, REF) === null)) out.push({ what: 'Brakes', lap: at(LAP), ref: at(REF), says: '', tone: 'level' })
   if (a.brakeM !== null && b.brakeM !== null) out.push({ what: 'Brakes', lap: `~${metres(a.brakeM)}`, ref: `~${metres(b.brakeM)}`, says: d.brakeM ? `~${metres(d.brakeM)} ${U.dist} ${d.brakeM > 0 ? 'earlier' : 'later'}` : longer ? `~${metres(longer)} ${U.dist} ${longer > 0 ? 'longer' : 'shorter'}` : 'about the same place', tone: 'level' })
   return [...out, speeds('Exit', a.exit, b.exit, d.exit)]
 }
@@ -85,6 +88,12 @@ export function stopOf(cmp: CompareAnswer, n: AnalysisNote): Stop {
   // Drawn on, it comes to rest where that was drawn, and does not play on past it to come back (SRV-104).
   const stop = Math.min(0.996, n.drawing?.at ?? to), end = Math.max(0.002, stop) /* at the line itself nothing would play up to it */, words = n.text.split(/\s+/).filter(Boolean).length
   return { lead: before(LEAD_S), slow: before(to > from ? 0.3 : SLOW_S), end, at: stop, holdS: Math.min(9, 2.2 + 0.27 * words + (n.mark || n.drawing ? 0.8 : 0)) }
+}
+/** Both speeds where a note of one place stands, as the films show them there: "62 km/h here, against 74". Two notes of one corner had the same figures, the corner's (SRV-104). '': it is of a stretch. */
+export function speedHere(cmp: CompareAnswer, n: Placed & Pick<AnalysisNote, 'drawing'>): string {
+  if (n.toM !== undefined) return ''
+  const at = standOf(cmp, n), v = (i: 0 | 1) => kmh(atFraction(cmp.laps[i]!.lap.speed, at))
+  return `${v(LAP)} ${U.speed} here, against ${v(REF)}`
 }
 /** In the lap's order. */
 export const inOrder = <T extends Placed>(notes: readonly T[]): T[] => [...notes].sort((a, b) => a.atM - b.atM)
