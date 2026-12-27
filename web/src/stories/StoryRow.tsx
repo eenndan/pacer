@@ -7,7 +7,7 @@ import { Avatar } from '../kit/Avatar'
 import type { User } from '../social/contracts'
 import { to } from '../social/routes'
 import { plural } from '../social/ui'
-import './stories.css'
+import './row.css'
 
 const NOBODY = { name: 'You', avatarSeed: 210 }
 export const openAdd = () => void import('./AddStory').then((m) => m.openAddStory())

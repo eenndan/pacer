@@ -125,7 +125,7 @@ async function walker(to) {
     await tick.check()
     await both('texts-ticked')
     await button('Continue').click()
-    await page.getByLabel('Name').fill('Walker')
+    await page.getByLabel('Name', { exact: true }).fill('Walker')
     await button('Continue').click()
     await page.waitForFunction(() => !document.querySelector('.si'))
     ok('walk: then the name, and one is in', true)

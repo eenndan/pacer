@@ -21,6 +21,7 @@ import { Failed, failed, lineOf, plural } from '../social/ui'
 import type { Who } from '../social/who'
 import { filled, first, near } from './near'
 import { StoryScene, lapsIn, useStill } from './StoryScene'
+import './stories.css'
 
 const LONG = 7000, ASK = 12000, HOLD = 220
 const said = (e: unknown) => toast(failed(e), { bad: true, ...signIn(e) })

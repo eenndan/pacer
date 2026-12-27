@@ -18,7 +18,8 @@ import { Empty } from '../kit/controls'
 import { hasRecordings } from './hasRecordings'
 import { shareALap } from './shareALap'
 import { type Climb, bestThen, climbOf, partsFound } from './strive'
-import { Canvas, Failed, day, plural, useAsync } from './ui'
+import { Canvas } from './plot'
+import { Failed, day, plural, useAsync } from './ui'
 
 const FIRST = 4, ROWS = 40, L = 66 * TEXT, R = 12, T = 14 * TEXT, B = 26 * TEXT
 
