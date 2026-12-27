@@ -8,6 +8,7 @@ import { openLapFiles } from './openFile'
 import { anyMaking } from './clipState'
 import { parseRoute } from './routes'
 import { typed } from './typed'
+import { toast } from '../kit/toast'
 
 interface Offer extends Event { prompt: () => Promise<unknown>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 interface Launch { files?: readonly FileSystemHandle[]; targetURL?: string }
@@ -44,7 +45,11 @@ export async function launched({ files = [], targetURL }: Launch): Promise<void>
   if (laps.length) return openLapFiles(await Promise.all(laps.map((h) => h.getFile())))
   // A shortcut, with the window open: only its place on the page is new. The bare address moves nobody.
   const hash = targetURL ? new URL(targetURL).hash : ''
-  if (hash) location.hash = hash
+  if (!hash || hash === location.hash) return
+  const go = (): void => { location.hash = hash }
+  // A form that is left has lost what was in it (SRV-105): a link from a chat waits for whoever is writing.
+  if (typed(false)) toast('A link was opened. What you are writing is still here.', { action: { label: 'Go to it', run: go }, ms: 20_000 })
+  else go()
 }
 
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offer = e as Offer })
@@ -61,7 +66,31 @@ const ASK_MS = 30 * 60_000, AWAY_MS = 5 * 60_000
 const CALM = /^(home|explore|watch|lap|user|me|activity|records|track|tracks|clubs|club|challenges|challenge|search|lost)$/
 let asked = performance.now(), left = Infinity, newer = false
 const calm = (): boolean => CALM.test(parseRoute(location.hash).page) && !store.get().session && !store.get().scan && !exporting() && !anyMaking() && !document.querySelector('dialog[open], [contenteditable]:focus') && !typed()
-export function cameBack(away: number, reload = (): void => location.reload()): void {
+/** Where on the page one was, over a new opening of it: to be read by the one that comes. */
+const PLACE = 'pacer.place'
+const anew = (): void => { try { sessionStorage.setItem(PLACE, JSON.stringify({ h: location.hash, y: goal ?? scrollY })) } catch { /* storage off: it opens at its top */ } location.reload() }
+/** Where it is still on its way to. */
+let goal: number | null = null
+/** To `y`, as soon as the page is long enough, and there for a second while what is above it still comes; never against a hand. */
+function placeAt(y: number): void {
+  if (!(y > 0)) return
+  const at = location.hash, end = Date.now() + 5000
+  let till = end, off = false
+  goal = y
+  const stop = (): void => { off = true; goal = null }, look = (): void => {
+    if (off || location.hash !== at || Date.now() > till) return stop()
+    if (document.documentElement.scrollHeight - innerHeight >= y) { if (till === end) till = Math.min(end, Date.now() + 1000); if (Math.abs(scrollY - y) > 1) scrollTo(0, y) }
+    requestAnimationFrame(look)
+  }
+  for (const e of ['wheel', 'touchstart', 'keydown', 'pointerdown']) addEventListener(e, stop, { once: true, passive: true })
+  look()
+}
+try {
+  const was = JSON.parse(sessionStorage.getItem(PLACE) ?? 'null') as { h: string; y: number } | null
+  sessionStorage.removeItem(PLACE)
+  placeAt(was?.h === location.hash ? was.y : Number(document.documentElement.dataset.left))
+} catch { /* storage off */ }
+export function cameBack(away: number, reload = anew): void {
   if (newer && away >= AWAY_MS && calm()) return reload()
   if (performance.now() - asked < ASK_MS) return
   asked = performance.now()
@@ -72,6 +101,15 @@ if ('serviceWorker' in navigator) {
   let had = !!navigator.serviceWorker.controller
   navigator.serviceWorker.addEventListener('controllerchange', () => { newer = had; had = true })
   document.addEventListener('visibilitychange', () => { if (document.hidden) left = Date.now(); else cameBack(Date.now() - left) })
+}
+
+// ---- the page one left (SRV-105) ---------------------------------------------------------------------------------------------------
+// A phone closes an app it needs the room of, and opens it at its first page: Home, though a lap was being read. index.html goes back to this one, for
+// twelve hours, at the place where one was, with Home under it for Back. A recording is not there any more, and what is asked for by a link has its own address.
+if (installed()) {
+  const leave = (): void => { const { page } = parseRoute(location.hash); if (location.hash && !/^(analyse|mine|lost)$/.test(page)) try { localStorage.setItem('pacer.left', JSON.stringify({ h: location.hash, at: Date.now(), y: Math.round(goal ?? scrollY) })) } catch { /* storage off: it opens at Home */ } }
+  addEventListener('pagehide', leave)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave() })
 }
 
 // ---- the first picture as it opens, on an iPhone (SRV-45) ----------------------------------------------------------------------

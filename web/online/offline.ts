@@ -15,6 +15,9 @@ export function useBack(f: (() => void) | undefined): void {
   useEffect(() => { if (!out || !f) return; const again = () => now.current?.(); missing.add(again); return () => void missing.delete(again) }, [!f])
 }
 export const isOut = (): boolean => out
+/** A read waits so long for the line, and the page with it; then the page says so, and has it once the line is back. Not where the page itself was in this browser: a lap was here at
+ *  once, and stood empty for 7 s for the sake of its reactions (SRV-105). */
+export const readMs = (): number => (out && old ? 900 : 6000)
 
 /** Something on the page came out of this browser. */
 let old = false, slow = 0, going = 0
@@ -40,11 +43,11 @@ export const rest = (most: number, least = 0): Promise<void> => new Promise((ok)
 /** The page waits with what it sent for so long; then it has it back. */
 export const MOST_MS = 45_000
 /** Again for as long as nobody answers. The next after 1, 2, 4, 8, 15 s; sooner if the line is back, though not at once each time: one that comes and goes would have used up every try in a moment. */
-export async function tries<T>(f: (n: number) => Promise<T>, missed: (e: unknown) => boolean, most = MOST_MS): Promise<T> {
+export async function tries<T>(f: (n: number) => Promise<T>, missed: (e: unknown) => boolean, most: number | (() => number) = MOST_MS): Promise<T> {
   const from = Date.now()
   for (let n = 0; ; n++) {
     try { return await f(n) } catch (e) {
-      if (!missed(e) || Date.now() - from >= most) throw e
+      if (!missed(e) || Date.now() - from >= (typeof most === 'number' ? most : most())) throw e
       await rest(Math.min(1000 * 2 ** n, 15_000), n ? Math.min(250 * 2 ** n, 4000) : 0)
     }
   }
