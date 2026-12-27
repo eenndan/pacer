@@ -1,5 +1,6 @@
 // A day (SRV-46; docs/BACKEND-PLAN.md): everybody's laps of one track on one date. Who was there, the best of each, the quickest four in a film, corner by corner who
 // has it and what one could learn from whom, what was said; once it is over, the picture of it first.
+import { onward } from '../boards/onward'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { asMe } from '../community/asMe'
 import { DAYS, day, dayTalk, joinDay, makeDay, sayInDay, unsayInDay } from '../community/api/days'
@@ -125,7 +126,7 @@ function Bests({ d, laps, me }: { d: Day; laps: LapPost[]; me: string }) {
           </a></li>
         ) })}
       </ol>
-      {laps.length > shown.length ? <button type="button" class="k-btn small" onClick={() => more(true)}>Show all {laps.length}</button> : null}
+      {laps.length > shown.length ? <button type="button" class="k-btn small" onClick={(e) => onward(e, () => more(true))}>Show all {laps.length}</button> : null}
       {absent.length && d.me === 'in' ? <p class="k-meta">{names(absent.map((u) => called(u, me)))} {absent.length === 1 ? 'was' : 'were'} there too: no lap in it that you can see.</p> : null}
     </section>
   )

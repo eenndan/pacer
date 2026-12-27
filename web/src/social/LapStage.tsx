@@ -135,7 +135,7 @@ export function LapStage(props: Props) {
       <span class="ls-scrim" />
       <button type="button" class="ls-hit" aria-label={playing ? 'Pause' : 'Play'} onClick={tap} />
       <div class="ls-top">
-        {honour ? <RankChip rank={honour} title={post.honour!.byS === null ? undefined : isLevel(post.honour!.byS, post.honour!.levelS) ? `Level with the one before, ${post.honour!.byS.toFixed(3)} s apart` : `By ${post.honour!.byS.toFixed(3)} s when it was shared`}>{honour === 'record' ? 'Class record' : 'PB'}</RankChip> : null}
+        {honour ? <RankChip rank={honour} title={post.honour!.byS === null ? undefined : isLevel(post.honour!.byS, post.honour!.levelS) ? `Level with the one before, ${post.honour!.byS.toFixed(3)} s apart` : `By ${post.honour!.byS.toFixed(3)} s when it was shared`}>{honour === 'record' ? 'Class record' : 'Personal best'}</RankChip> : null}
       </div>
       <div class="ls-hud" aria-hidden="true"><b ref={speed} /><i>{U.speed}</i><span ref={clock} /></div>
       {making ? <div class="ls-making"><Waiting post={post} isMine={props.isMine} fraction={fraction} /></div> : null}

@@ -31,8 +31,8 @@ export function Sectors(props: { post: LapPost }) {
       {post.sectorsS.map((s, i) => {
         const v = all?.its?.[i] ?? Math.round(s * 1000), b = all ? Math.min(all.best[i]!, v) : null, own = all ? Math.min(all.own[i]!, v) : null, rank = b === null ? '' : v <= b ? 'record' : v <= own! ? 'pb' : 'slower'
         return (
-          <li key={i} class={rank === 'record' ? rank : ''}><span>S{i + 1}</span><b>{s.toFixed(3)}</b>
-            <small>{!rank ? '\u00a0' : rank === 'record' ? <><Icon name="star" fill size={12} />Best of all</> : `${rank === 'pb' ? 'PB' : 'Best'} +${((v - (b as number)) / 1000).toFixed(3)}`}</small></li>
+          <li key={i} class={rank === 'record' ? rank : ''}><span>{['First', 'Middle', 'Last'][i]}</span><b>{s.toFixed(3)}</b>
+            <small>{!rank ? '\u00a0' : rank === 'record' ? <><Icon name="star" fill size={12} />Best of all</> : `+${((v - (b as number)) / 1000).toFixed(3)} to best`}</small></li>
         )
       })}
     </ol>

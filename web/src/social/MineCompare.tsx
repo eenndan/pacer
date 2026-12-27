@@ -27,7 +27,8 @@ import { atFraction } from './maths'
 import { to } from './routes'
 import { toSession } from './toSession'
 import { telemetryOfLap } from './fromSession'
-import { Failed, Heading, LapMap, day, useAsync } from './ui'
+import { LapMap } from './plot'
+import { Failed, Heading, day, useAsync } from './ui'
 
 const WHY = { dropout: 'dropout', 'off-line': 'off line', 'missing-chapter': 'chapter gap' } as const
 const partsOf = (at: string | null): [token: string, lap: number] => { const [t = '', n = ''] = (at ?? '').split('.'); return [t, Number(n)] }

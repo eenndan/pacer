@@ -9,6 +9,7 @@ import { api } from './api'
 import { ChallengeList, ClubList, Faces, GroupMore, stateAt } from './ChallengeList'
 import { PagedBoard, useBoard } from '../boards/Board'
 import { useArt } from '../boards/lines'
+import { onward } from '../boards/onward'
 import { CLUBS, coverOf, dropClub, hereOf } from '../clubs/data'
 import { openCover, openFriends } from '../clubs/Forms'
 import { Sections } from '../clubs/Sections'
@@ -25,7 +26,8 @@ import { clubPeople, clubsPage, clubTop } from './lists'
 import { Rest, usePages } from './pages'
 import { to } from './routes'
 import { shareALap } from './shareALap'
-import { Failed, Heading, LapList, failed, useAsync } from './ui'
+import { LapList } from './grid'
+import { Failed, Heading, failed, useAsync } from './ui'
 
 function Places({ club, me, track, cls }: { club: ClubTop; me: User | null; track: { id: string; name: string }; cls?: VehicleClass }) {
   const rows = useBoard([club.id, club.member, track.id, cls].join(' '), track.id, { vehicleClass: cls, clubId: club.id })
@@ -114,7 +116,7 @@ function OneClub(props: { id: string; q?: string }) {
         <section aria-labelledby="cl-who">
           <div class="bd-top"><h2 id="cl-who">Drivers</h2>{club.member ? <button type="button" class="k-btn small" onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name="plus" size={18} />Add a friend</button> : null}</div>
           <ul class="gr-people">{(all ?? club.people.slice(0, FIRST)).map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">{[u.vehicleClass, club.sample && u.id !== me?.id && 'Sample'].filter(Boolean).join(' · ')}</span></span></a></li>)}{sent.map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">Friend, from lap files</span></span></a></li>)}</ul>
-          {club.members > FIRST && !all ? <button type="button" class="k-btn small" onClick={() => void clubPeople(club.id).then(showAll, (e) => say(failed(e)))}>Show all {Math.min(club.members, MOST)}</button> : null}
+          {club.members > FIRST && !all ? <button type="button" class="k-btn small" onClick={(e) => onward(e, () => clubPeople(club.id).then(showAll, (x) => say(failed(x))))}>Show all {Math.min(club.members, MOST)}</button> : null}
         </section>
       </div>
       <section aria-labelledby="cl-ch">

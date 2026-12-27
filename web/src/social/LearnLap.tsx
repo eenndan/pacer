@@ -35,7 +35,8 @@ import { MentionInput } from './MentionInput'
 import { Rewrite, Undo, typing, useDraft, type Gone } from './Rewrite'
 import { type Ref, type Refs, bestBeside, chosen, laidOn, loadRefs, telemetryOf } from './refs'
 import { to } from './routes'
-import { Canvas, Edited, Failed, day, failed, follows, plural, useAsync, Words } from './ui'
+import { Canvas } from './plot'
+import { Edited, Failed, day, failed, follows, plural, useAsync, Words } from './ui'
 
 const SWIPE = 60   // px sideways, and twice as far as up or down
 const SAME_KMH = 0.5   // m/s, 1.8 km/h: speeds nearer than this are not told apart
