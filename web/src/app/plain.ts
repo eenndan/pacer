@@ -1,5 +1,5 @@
 // WEB-289: the coaching's sentences in a racer's words. analysis/coaching.ts has the desktop's, to the letter (check.mjs holds them), and the report prints
-// them; on the page they go through here. Only words change, never a figure or a corner; a sentence that is not known stays as it is.
+// them; on the page they go through here. Only words change, never a corner, and of the figures the speeds alone, which are whole ones here; a sentence that is not known stays as it is.
 
 const PLAIN: readonly (readonly [RegExp, string])[] = [
   // the theme (themeSentence, splitSentence)
@@ -11,7 +11,7 @@ const PLAIN: readonly (readonly [RegExp, string])[] = [
   [/ — (C\d+) sits on the line: one lap fewer at its target and it would not count\.$/, '. $1 could count as either.'],
   [/ — (C\d+) sits on the line between the two\.$/, '. $1 could count as either.'],
   // its cause (causeLine)
-  [/Apex speed is the common thread — /, 'It is mostly speed at the apex: '], [/Braking is the common thread — /, 'It is mostly the braking: '], [/Coasting is the common thread — /, 'It is mostly time off both pedals: '],
+  [/Apex speed is the common thread — /, 'It is mostly speed at the slowest point: '], [/Braking is the common thread — /, 'It is mostly the braking: '], [/Coasting is the common thread — /, 'It is mostly time off both pedals: '],
   [/Line is the common thread — /, 'It is mostly the line: '], [/Consistency is the common thread — /, 'It is mostly that your laps differ: '],
   [/No single cause dominates these corners — work them one at a time\./, 'Each of these corners has its own reason. Take them one at a time.'],
   // a corner's own reason (reasonSentence)
@@ -35,4 +35,13 @@ const PLAIN: readonly (readonly [RegExp, string])[] = [
   [/^Not ranked: only your best lap has been this quick here, .*$/, 'You were this quick here only once, on your best lap. Your other laps are all about as quick as each other.'],
   [/\(middle half spans /, '(the middle half of them within '],
 ]
-export const plainWhy = (t: string): string => PLAIN.reduce((s, [was, now]) => s.replace(was, now), t)
+/** A speed that is missing, in whole figures: Compare tells the same corner so, and a tenth is under what GPS can tell (SRV-104). */
+export const whole = (v: string): string => `${Math.max(1, Math.round(Number(v)))}`
+/** Where in the corner the time goes, as a sentence of its own: "9 km/h more at the slowest point, most of it on exit" said it of the speed. */
+const WHERE: Record<string, string> = { entry: 'on the way in', 'the apex': 'in the middle of the corner', exit: 'on the way out' }
+const goes = (tail: string): string => { const m = /^(?: — most of it on|, and it carries to) (entry|the apex|exit)/.exec(tail); return m ? `. The time goes mostly ${WHERE[m[1]!]}${tail.slice(m[0].length)}` : tail }
+/** And in Compare's words: the slowest speed is not that of the apex, which is a place. */
+const speeds = (t: string): string => t
+  .replace(/^(C|c)arry more apex speed \(−([\d.]+) (km\/h|mph)\)(.*)$/s, (_, c: string, v: string, unit: string, tail: string) => `${c}arry ${whole(v)} ${unit} more at the slowest point${goes(tail)}`)
+  .replace(/^(T|t)ake your best lap's line \(its apex −([\d.]+), exit \+([\d.]+) (km\/h|mph)\)(.*)$/s, (_, c: string, v: string, out: string, unit: string, tail: string) => `${c}ake your best lap's line: ${whole(v)} ${unit} slower at the slowest point, ${whole(out)} quicker on the way out${goes(tail)}`)
+export const plainWhy = (t: string): string => speeds(PLAIN.reduce((s, [was, now]) => s.replace(was, now), t))

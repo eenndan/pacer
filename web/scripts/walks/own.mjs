@@ -179,7 +179,10 @@ export default {
       let readers = 0, bad = true   // told apart by the walk, not by how often the file was asked for: it is fetched ahead, too
       page.on('worker', (w) => { if (w.url().includes('scan.worker')) readers++ })
       await page.route(/\/assets\/scan\.worker-/, async (r) => {
-        const is = await r.fetch(), js = await is.text()
+        // One that is fetched ahead may be on its way still as the walk ends: with nobody to catch that, all of the run ended with it.
+        const got = await r.fetch().then(async (is) => [is, await is.text()], (e) => { if (/disposed|has been closed/.test(e.message)) return null; throw e })
+        if (!got) return
+        const [is, js] = got
         await r.fulfill({ response: is, body: !bad ? js : `{ const own = Blob.prototype.arrayBuffer; let n = 0; Blob.prototype.arrayBuffer = function () { return ++n > 1 ? ${stops} : own.call(this) } }\n${js}` })
       })
       await page.goto(new URL('#/analyse', url).href)
