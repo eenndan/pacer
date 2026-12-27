@@ -130,7 +130,14 @@ async function run(name) {
     })
     return ctx
   }
-  const ctx = await open(), hands = (page) => ({ page, go: async (to) => { await page.goto(url + to); await page.waitForLoadState('load') }, on: (role, name) => page.getByRole(role, { name, ...(typeof name === 'string' ? { exact: true } : {}) }) })
+  // From one address of the app to another: by its own hand, and at once. Playwright's goto takes any change of address within the page for its arrival: Compare had just written
+  // its `?ch=…`, the reload that followed overtook the way to Home, and a friend's lap was said to be missing there (`friend-returns`, SRV-94).
+  const reach = async (page, to) => {
+    if (to.startsWith('#') && page.url().startsWith(`${url}#`) && !page.url().endsWith(to)) await page.evaluate((h) => { location.hash = h }, to)
+    else await page.goto(url + to)
+    await page.waitForLoadState('load')
+  }
+  const ctx = await open(), hands = (page) => ({ page, go: (to) => reach(page, to), on: (role, name) => page.getByRole(role, { name, ...(typeof name === 'string' ? { exact: true } : {}) }) })
   try {
     page = await ctx.newPage()
     if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
