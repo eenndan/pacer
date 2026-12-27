@@ -13,7 +13,8 @@
     "older": "node scripts/older.mjs",
     "films": "node scripts/films.mjs",
     "cuts": "node scripts/cuts.mjs",
-    "sweep": "node scripts/sweep.mjs"
+    "sweep": "node scripts/sweep.mjs",
+    "most": "node scripts/most.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251201.0",
