@@ -158,6 +158,8 @@ async function asNow(c: Ctx, rows: readonly Pick<Row, 'kind' | 'about_id'>[]): P
   return out
 }
 
+/** The rows a decision has made its own, to be given back where it cannot be done; null: somebody else had them first. */
+const taken = async (c: Ctx, q: Sql): Promise<Sql | null> => { const ids = (await c.all<{ id: string }>(q)).map((r) => r.id); return ids.length ? list(ids) : null }
 const OUTCOMES = ['nothing', 'hide', 'ban', 'done'] as const satisfies readonly Outcome[]
 /** A line of the log, in the batch that does the thing. */
 const logged = (c: Ctx, did: Did, kind: string, about: string, who: string | null, why?: string | null): Sql => sql`INSERT INTO staff_log (at, by_id, did, kind, about_id, who_id, why) VALUES (${c.now}, ${c.who}, ${did}, ${kind}, ${about}, (SELECT id FROM users WHERE id = ${who}), ${why || null})`
@@ -195,14 +197,15 @@ export const staffTable: Table = {
     if (what === 'hide' && !Object.hasOwn(HIDES, r.kind)) throw no(r.kind === 'driver' ? 'A driver cannot be hidden: shut the account, or leave it.' : 'That cannot be hidden: hide what it is about, then say that something was done.')
     if (what === 'ban' && !who) throw no('Nobody is known to have made it.')
     // Its first of two of staff at once has it: what the other wanted is not done, so that what was done and what is said of it are one.
-    if (!(await c.run(sql`UPDATE reports SET done_at = ${c.now}, done_by = ${me}, outcome = ${what}, why = ${why}, told_at = NULL WHERE ${of} AND done_at IS NULL`))) throw no('That report was settled already.')
+    const mine = await taken(c, sql`UPDATE reports SET done_at = ${c.now}, done_by = ${me}, outcome = ${what}, why = ${why}, told_at = NULL, tell_at = NULL WHERE ${of} AND done_at IS NULL RETURNING id`)
+    if (!mine) throw no('That report was settled already.')
     try {
       const line = (): Sql[] => [logged(c, what, r.kind, r.about_id, who, why ?? r.reason)]
       const did = what === 'hide' ? await hide(c, r.kind, r.about_id, true, r.reason, line, why).catch(gone) : what === 'ban' ? await ban(c, who!, true, line, why ?? r.reason.toLowerCase()).catch(gone) : false
       if (!did) await c.batch(line())
     } catch (e) {
       // Not done: open again, as it was.
-      await c.run(sql`UPDATE reports SET done_at = NULL, done_by = NULL, outcome = NULL, why = NULL WHERE ${of} AND done_at = ${c.now} AND done_by = ${me}`)
+      await c.run(sql`UPDATE reports SET done_at = NULL, done_by = NULL, outcome = NULL, why = NULL WHERE id IN ${mine}`)
       throw e
     }
   },
@@ -213,25 +216,26 @@ export const staffTable: Table = {
     if (!r) throw lost('That report')
     if (!r.done_at) throw no('Nothing was decided about that yet.')
     const who = (JSON.parse(r.was) as Was).who?.id ?? null
-    if (!(await c.run(sql`UPDATE reports SET done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, told_at = NULL WHERE kind = ${r.kind} AND about_id = ${r.about_id} AND done_at = ${r.done_at}`))) throw no('Nothing was decided about that yet.')
+    const mine = await taken(c, sql`UPDATE reports SET done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, told_at = NULL, tell_at = NULL WHERE kind = ${r.kind} AND about_id = ${r.about_id} AND done_at = ${r.done_at} RETURNING id`)
+    if (!mine) throw no('Nothing was decided about that yet.')
     const line = (): Sql[] => [unsay(`report:${r.kind}:${r.about_id}`), logged(c, 'undo', r.kind, r.about_id, who, r.outcome)]
     try {
       const did = r.outcome === 'hide' ? await hide(c, r.kind, r.about_id, false, undefined, line).catch(gone) : r.outcome === 'ban' && who ? await ban(c, who, false, line).catch(gone) : false
       if (!did) await c.batch(line())
     } catch (e) {
       // Not taken back (its author's account is shut): settled, as it was.
-      await c.run(sql`UPDATE reports SET done_at = ${r.done_at}, done_by = ${r.done_by}, outcome = ${r.outcome}, why = ${r.why}, told_at = ${r.told_at} WHERE kind = ${r.kind} AND about_id = ${r.about_id} AND done_at IS NULL`)
+      await c.run(sql`UPDATE reports SET done_at = ${r.done_at}, done_by = ${r.done_by}, outcome = ${r.outcome}, why = ${r.why}, told_at = ${r.told_at} WHERE id IN ${mine}`)
       throw e
     }
   },
   hide: async (c: Ctx, kind: unknown, id: unknown, on: unknown = true, reason?: unknown) => { staff(c); const why = wrote(reason)?.slice(0, 200); await hide(c, kind, id, on !== false, why, (who) => [logged(c, on !== false ? 'hide' : 'show', String(kind), text(id), who, why)]) },
   /** What a link names, for what was told in words: whoever wrote it may not have seen it, staff may take it away all the same. What it is comes back, not what it says. */
-  hideAt: async (c: Ctx, link: unknown, reason?: unknown): Promise<{ kind: string }> => {
+  hideAt: async (c: Ctx, link: unknown, reason?: unknown): Promise<{ kind: string; id: string }> => {
     staff(c)
     const at = leadsTo(text(link)), why = wrote(reason)?.slice(0, 200)
     if (!at || !Object.hasOwn(HIDES, at.kind)) throw no('That is no link to a lap, a comparison, a club or a challenge.')
     if (!(await hide(c, at.kind, at.id, true, why, (who) => [logged(c, 'hide', at.kind, at.id, who, why)]))) throw no('That is out of sight already.')
-    return { kind: at.kind }
+    return { kind: at.kind, id: at.id }
   },
   /** By handle, which a person shut out still has. */
   ban: async (c: Ctx, handle: unknown, on: unknown = true, words?: unknown) => {
@@ -261,7 +265,10 @@ export const staffTable: Table = {
     // Of two of staff at once the first answers, and one mail goes.
     if (!(await c.run(sql`UPDATE objections SET done_at = ${c.now}, done_by = ${me}, back = ${back}, answer = ${why} WHERE id = ${text(id)} AND done_at IS NULL`))) throw lost('That objection')
     const line = (): Sql[] => [logged(c, back ? 'unban' : 'stays', 'driver', o.user_id, o.user_id, why)]
-    if (!(back && await ban(c, o.user_id, false, line))) await c.batch(line())
+    try { if (!(back && await ban(c, o.user_id, false, line))) await c.batch(line()) } catch (e) {
+      await c.run(sql`UPDATE objections SET done_at = NULL, done_by = NULL, back = NULL, answer = NULL WHERE id = ${text(id)}`)
+      throw e
+    }
     if (o.email) c.later(mailer(c).send({ to: o.email, subject: back ? 'Your Pacer account is open again' : 'Your Pacer account stays shut', text: `A person looked again at @${o.handle}, and at what you wrote. ${back ? 'The account is open again: sign in as before.' : 'It stays shut. You can still sign in to save what is yours, or to delete the account. You may also go to a court, or to a body for settling such matters out of court where there is one.'}${why ? `\n\nThey wrote: ${why}` : ''}` }))
   },
 }
@@ -272,15 +279,15 @@ const gone = (e: unknown): false => { if ((e as { code?: string }).code !== 'not
 const DAY = 864e5
 /** Whoever reported hears what became of it, once it was settled for a while: staff may take it back at once. By mail, where they left an address; in Activity, where they have an account. */
 export async function tellReporters(c: Ctx): Promise<void> {
-  const rows = await c.all<{ id: string; by_id: string | null; kind: Report['kind']; about_id: string; mail: string | null; ref: string | null; outcome: string; why: string | null; done_at: number }>(sql`SELECT id, by_id, kind, about_id, mail, ref, outcome, why, done_at FROM reports WHERE done_at IS NOT NULL AND told_at IS NULL AND done_at < ${c.now - 6e5} ORDER BY done_at DESC LIMIT 50`)
+  const rows = await c.all<{ id: string; by_id: string | null; kind: Report['kind']; about_id: string; mail: string | null; ref: string | null; outcome: string; why: string | null; done_at: number }>(sql`SELECT id, by_id, kind, about_id, mail, ref, outcome, why, done_at FROM reports WHERE done_at IS NOT NULL AND told_at IS NULL AND done_at < ${c.now - 6e5} AND COALESCE(tell_at, 0) <= ${c.now} ORDER BY done_at LIMIT 50`)
   for (const r of rows) {
     // Settled as "nothing wrong", or that it is in order, is no true answer about what its author took away meanwhile.
     const known = [...OUTCOMES, 'gone' as const].find((o) => o === r.outcome), became: Became | undefined = (known === 'nothing' || known === 'hide') && r.kind !== 'notice' && (await asNow(c, [r])).size === 0 ? 'gone' : known
     // Marked first: twice is worse than once too few, and what fails is counted.
-    const [n] = await c.batch([sql`UPDATE reports SET told_at = ${c.now} WHERE id = ${r.id} AND told_at IS NULL AND done_at IS NOT NULL`, ...(became && r.by_id ? [say(c, { to: r.by_id, who: r.by_id, kind: 'notice', key: `report:${r.kind}:${r.about_id}`, data: { report: became, of: r.kind, ...(r.why ? { why: r.why } : {}) } satisfies NoticeData })] : [])])
+    const [n] = await c.batch([sql`UPDATE reports SET told_at = ${c.now} WHERE id = ${r.id} AND told_at IS NULL AND done_at IS NOT NULL`, ...(became && r.by_id ? [unsay(`report:${r.kind}:${r.about_id}`, r.by_id), say(c, { to: r.by_id, who: r.by_id, kind: 'notice', key: `report:${r.kind}:${r.about_id}`, data: { report: became, of: r.kind, ...(r.why ? { why: r.why } : {}) } satisfies NoticeData })] : [])])
     if (!n || !r.mail || !became) continue
-    // By the limit of the first mail: whoever types somebody else's address into reports has them sent three a day and no more. What is over waits for the next day, for three.
-    if (!(await limit(c, 'notice-mail', 3, DAY, await keyed(c, r.mail)).then(() => true, () => false))) { if (r.done_at > c.now - 3 * DAY) await c.run(sql`UPDATE reports SET told_at = NULL WHERE id = ${r.id}`); continue }
+    // As the first mail, three a day: whoever types somebody else's address into reports has them sent no more. What is over waits for the next day, for three, and holds up nobody else's.
+    if (!(await limit(c, 'answer-mail', 3, DAY, await keyed(c, r.mail)).then(() => true, () => false))) { if (r.done_at > c.now - 3 * DAY) await c.run(sql`UPDATE reports SET told_at = NULL, tell_at = ${(Math.floor(c.now / DAY) + 1) * DAY} WHERE id = ${r.id}`); continue }
     await mailer(c).send({ to: r.mail, subject: `Your report ${r.ref}`, text: `A person looked at what you reported to Pacer (number ${r.ref}). ${{ nothing: 'It stays: we found nothing against the law or our terms in it.', hide: 'It was taken out of sight.', ban: 'It is out of sight, and the account it came from was shut.', done: 'We did something about it.', gone: 'It is not there any more.' }[became]}${r.why ? `\n\nThey wrote: ${r.why}` : ''}\n\nIf you think that is wrong, report it once more with this number and say why. You may also go to a court, or to a body for settling such matters out of court where there is one.\n\nIf you reported nothing, somebody typed your address by mistake, and there is nothing to do.` }).catch((e: unknown) => c.failed('cron', e, { step: 'tellReporters' }))
   }
 }

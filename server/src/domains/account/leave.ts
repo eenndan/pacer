@@ -126,6 +126,8 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
     sql`UPDATE comments SET gone_at = ${c.now} WHERE author_id = ${id} AND gone_at IS NULL`,
     recountComments(sql`id IN (SELECT lap_id FROM comments WHERE author_id = ${id})`),
     // Reports by this person lose their name with the row (SET NULL); one about them is settled, and keeps nothing of what they wrote.
+    // What staff wrote of them, in the Activity of whoever had reported it.
+    sql`DELETE FROM news WHERE (user_id, key) IN (SELECT by_id, 'report:' || kind || ':' || about_id FROM reports WHERE by_id IS NOT NULL AND (about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN (SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id})))`,
     sql`UPDATE reports SET was = ${JSON.stringify({ who: NOBODY })}, done_at = COALESCE(done_at, ${c.now}), outcome = COALESCE(outcome, 'gone'), words = NULL, why = NULL WHERE about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN (SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id})`,
     sql`UPDATE reports SET was = json_set(was, '$.who', json(${JSON.stringify(NOBODY)})) WHERE (kind = 'club' AND about_id IN (SELECT id FROM clubs WHERE made_by = ${id})) OR (kind = 'challenge' AND about_id IN (SELECT id FROM challenges WHERE made_by = ${id}))`,
     // Nor what they said of others, nor whom to answer. What staff did stays in the log, without whose it was.

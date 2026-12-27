@@ -1,11 +1,12 @@
 -- (SRV-98) Reports in people's own words, also from somebody without an account: `words`, and whom to answer (`mail`, `name`) where they said so; both go 180 days after it was settled. `ref`: the number they were
--- told. `why`: what staff wrote to those it is about. `told_at`: when whoever reported was told what became of it.
+-- told. `why`: what staff wrote to those it is about. `told_at`: when whoever reported was told what became of it; `tell_at`: not before.
 ALTER TABLE reports ADD COLUMN words TEXT;
 ALTER TABLE reports ADD COLUMN mail TEXT;
 ALTER TABLE reports ADD COLUMN name TEXT;
 ALTER TABLE reports ADD COLUMN ref TEXT;
 ALTER TABLE reports ADD COLUMN why TEXT;
 ALTER TABLE reports ADD COLUMN told_at INTEGER;
+ALTER TABLE reports ADD COLUMN tell_at INTEGER;
 -- What was settled before this is told to nobody any more.
 UPDATE reports SET told_at = done_at WHERE done_at IS NOT NULL;
 CREATE INDEX reports_tell ON reports(done_at) WHERE done_at IS NOT NULL AND told_at IS NULL;
