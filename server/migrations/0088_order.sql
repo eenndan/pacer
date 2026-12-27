@@ -25,6 +25,7 @@ CREATE TRIGGER IF NOT EXISTS holders_turned AFTER UPDATE OF steps, author_id ON 
   UPDATE holders SET n = n - 1 WHERE author_id = old.author_id AND old.steps IS NOT NULL;
   DELETE FROM holders WHERE author_id = old.author_id AND n = 0;
 END;
--- What is there already, after the triggers and not before them, so that it is right whether or not this file is run in one piece: what comes and goes meanwhile they count, and this takes the place of what they had. Before it they
--- have less than there is and never more, for nobody has less than none: so no row stays of somebody who holds nothing.
+-- What is there already, after the triggers and not before them, and from nothing, so that it is right whether or not this file is run in one piece, and also a second time: whatever the triggers wrote
+-- meanwhile is overwritten by the count.
+DELETE FROM holders;
 INSERT INTO holders SELECT author_id, COUNT(*) FROM held WHERE steps IS NOT NULL GROUP BY author_id ON CONFLICT DO UPDATE SET n = excluded.n;
