@@ -7,7 +7,7 @@ const listens = (page) => page.addInitScript(() => {
   new MutationObserver((all) => { for (const m of all) { const at = (m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest('[role=status], [role=alert], [aria-live=polite]'), t = at?.textContent.trim(); if (t) window.__said.push(t) } }).observe(document, { subtree: true, childList: true, characterData: true })
 })
 const says = (page, line) => until(page, (line) => window.__said.some((t) => t.includes(line)), `"${line}" is not said`, line, 8000)
-const has = (page, what, why) => until(page, (what) => (document.activeElement?.ariaLabel ?? document.activeElement?.textContent ?? '').trim().startsWith(what) && document.activeElement !== document.body, why, what, 8000)
+const has = (page, what, why) => until(page, (what) => (document.activeElement?.ariaLabel ?? document.activeElement?.textContent ?? '').trim().startsWith(what) && document.activeElement !== document.body, why, what, 8000).catch(async (e) => { throw new Error(`${e.message}; it is on ${await page.evaluate(() => { const a = document.activeElement; return `${a.tagName}.${a.className} "${(a.ariaLabel ?? a.textContent).trim().slice(0, 40)}"` })}`) })
 /** As a key does it: the focus is seen, and Enter. */
 const enter = async (page, b) => {
   await b.click({ trial: true })   // there, still, and not off: a sheet's button is until what it asks for has come
