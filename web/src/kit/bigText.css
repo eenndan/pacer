@@ -84,6 +84,9 @@
 :root[data-big] .hands-ctl { flex-wrap: wrap; } :root[data-big] .hands-ctl button { white-space: nowrap; width: auto; } :root[data-big] .pane-head { flex-wrap: wrap; }
 :root[data-big] .slot-video:has(.fs-read:not([hidden], .fs-out)) .pass-say { bottom: calc(100% + var(--row) + 100px + var(--up) * 4); }
 
+/* A driver's figures go under the name, not on it. */
+@media (min-width: 321px) and (max-width: 767px) { :root[data-big] .pf-id { margin-top: calc(var(--s3) + var(--up) * 2); } }
+
 /* ---- Watch ---- */
 :root[data-big] .w-top { height: auto; min-height: calc(52px + env(safe-area-inset-top)); } :root[data-big] .w-tabs { gap: 16px; min-width: 0; overflow-x: auto; scrollbar-width: none; } :root[data-big] .w-tabs button { flex: none; white-space: nowrap; }
 :root[data-big] .w-hud { height: calc(100px + var(--up) * 2); } :root[data-big] .w-act { width: auto; min-width: 56px; }

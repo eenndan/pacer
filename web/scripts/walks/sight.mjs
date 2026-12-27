@@ -15,7 +15,7 @@ const words = () => {
     const e = n.parentElement
     if (!n.data.trim() || /^[\p{Extended_Pictographic}\ufe0f\u200d\s]+$/u.test(n.data) || e.closest('svg, script, style, :disabled, [aria-disabled=true], [aria-hidden=true]') || !e.checkVisibility({ visibilityProperty: true })) continue
     range.selectNodeContents(n)
-    let box = null, alpha = 1, l = 0, t = 0, r = innerWidth, b = Infinity, cut = null
+    let alpha = 1, l = 0, t = 0, r = innerWidth, b = Infinity, cut = null
     // What a box round it leaves of it: a row that scrolls is no fault.
     for (let p = e; p; p = p.parentElement) {
       const s = getComputedStyle(p), q = p.getBoundingClientRect()
@@ -32,12 +32,12 @@ const words = () => {
     if (cut && n.data.trim().length <= NAME && !/^\s*·/.test(n.data) && Math.min(whole.right, cut.getBoundingClientRect().right) - whole.left < whole.width * 0.5) wrong.push(`of "${said}" less than half can be read: ${what(e)}`)
     c.clearRect(0, 0, 1, 1); c.fillStyle = css.color; c.fillRect(0, 0, 1, 1)
     const [R, G, B, A] = c.getImageData(0, 0, 1, 1).data
-    box = lines[0]
-    all.push({ e, lines, said, what: what(e), box: [box.x, box.y + scrollY, box.r - box.x, box.b - box.y].map(Math.round), ink: [R, G, B, (A / 255) * alpha], need: px >= 24 || (px >= 18.66 && css.fontWeight >= 700) ? 3 : 4.5 })
+    for (const box of lines) all.push({ e, lines: [box], said, what: what(e), box: [box.x, box.y + scrollY, box.r - box.x, box.b - box.y].map(Math.round), ink: [R, G, B, (A / 255) * alpha], need: px >= 24 || (px >= 18.66 && css.fontWeight >= 700) ? 3 : 4.5 })
   }
   // On each other: the letters, not the room above and below them in their line.
   const ink = (q) => (q.b - q.y) * 0.2
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    if (all[i].e === all[j].e) continue
     const on = all[i].lines.some((p) => all[j].lines.some((q) => Math.min(p.r, q.r) - Math.max(p.x, q.x) > 4 && Math.min(p.b - ink(p), q.b - ink(q)) - Math.max(p.y + ink(p), q.y + ink(q)) > 0.05 * Math.min(p.b - p.y, q.b - q.y)))
     if (on) wrong.push(`"${all[i].said}" and "${all[j].said}" lie on each other: ${all[i].what}`)
   }
@@ -56,7 +56,8 @@ const faint = async ({ shot, all }) => {
     return has < need ? [`"${said}" ${has.toFixed(1)} to 1: ${what}`] : []
   })
 }
-const look = async (page, r, theme, wrong) => {
+const look = async (page, r, theme, width, wrong) => {
+  if (page.viewportSize().width !== width) { await page.setViewportSize({ width, height: width < 768 ? 844 : 900 }); await page.waitForTimeout(150) }
   await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
   await page.waitForTimeout(120)
   // Words and picture are of two moments: what moved in between is measured again, and what never stands still is not (a clock).
@@ -72,10 +73,10 @@ const look = async (page, r, theme, wrong) => {
     laid = laid.filter((w) => after.wrong.includes(w))
     if (all.length === n) break
   }
-  for (const w of [...laid, ...await page.evaluate(faint, { shot, all })]) wrong.set(`${r}: ${w}`, [...wrong.get(`${r}: ${w}`) ?? [], theme])
+  for (const w of [...laid, ...await page.evaluate(faint, { shot, all })]) wrong.set(`${r}: ${w}`, [...wrong.get(`${r}: ${w}`) ?? [], `${theme} ${width}`])
   return all.length
 }
-const everyPage = async ({ page, ctx, go }, standard, themes) => {
+const everyPage = async ({ page, ctx, go }, standard, looks, as = '') => {
   if (engine !== 'chrome') return 'only Chrome lets a walk set the default size, and takes a whole page as one picture'
   await oneHour(page)
   await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
@@ -92,15 +93,16 @@ const everyPage = async ({ page, ctx, go }, standard, themes) => {
   await go('#/')
   await page.waitForLoadState('networkidle')   // the sheet for large letters comes after the page (main.ts)
   for await (const r of addresses(page)) {
-    await go(r)
+    await go(as + r)
     if (FILMS.test(r)) continue
     await page.waitForFunction((big) => document.querySelector('main, h1')?.textContent.trim() && (!big || 'big' in document.documentElement.dataset) && ![...document.querySelectorAll('main :is([aria-busy=true], .k-skel)')].some((e) => e.checkVisibility()), standard > 16, { timeout: 6000 }).catch(() => {})
     await page.waitForTimeout(250)
     pages++
-    for (const t of themes) n += await look(page, r, t, wrong)
+    for (const [theme, width] of looks) n += await look(page, r, theme, width, wrong)
+    await page.setViewportSize({ width: looks[0][1], height: 844 })
   }
   const all = [...wrong].map(([w, t]) => `${w} (${t.join(', ')})`)
-  if (process.env.SIGHT_ALL) writeFileSync(`${process.env.SIGHT_ALL}-${standard}-${page.viewportSize().width}.txt`, all.join('\n'))
+  if (process.env.SIGHT_ALL) writeFileSync(`${process.env.SIGHT_ALL}-${standard}-${looks[0][1]}.txt`, all.join('\n'))
   expect(!all.length, `${all.length}: ${all.slice(0, 12).join('\n        ')}`)
   return `${pages} pages, ${n} words`
 }
@@ -109,7 +111,8 @@ const still = { ...PHONE, deviceScaleFactor: 1, reducedMotion: 'reduce' }
 export default {
   /** Whole pages, both themes: every word stands out from what is behind it as WCAG 2.2 AA asks (4.5 to 1, large ones 3), over a white picture too; none lies on another; and
    *  of a name that is cut at least half is there: "L.." on a leaderboard is nobody. */
-  'every-page-in-the-sun': { as: still, walk: (w) => everyPage(w, 16, ['light', 'dark']) },
-  'every-page-320': { as: { ...still, viewport: { width: 320, height: 640 } }, walk: (w) => everyPage(w, 16, ['light']) },
-  'every-page-large': { as: still, walk: (w) => everyPage(w, 32, ['light']) },
+  'every-page-in-the-sun': { as: still, walk: (w) => everyPage(w, 16, [['light', 390], ['dark', 390], ['light', 1440]]) },
+  /** As one who has laps: their own row on a board. */
+  'every-page-320': { as: { ...still, viewport: { width: 320, height: 640 } }, walk: (w) => everyPage(w, 16, [['light', 320]], '?social-as=apex_otter') },
+  'every-page-large': { as: still, walk: (w) => everyPage(w, 32, [['light', 390], ['dark', 768]]) },
 }

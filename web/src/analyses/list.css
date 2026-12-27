@@ -6,3 +6,4 @@
 .an-faces { position: absolute; left: 4px; bottom: 4px; display: flex; } .an-faces > :last-child { margin-left: -6px; }
 .an-row-what { display: grid; gap: 2px; min-width: 0; } .an-row-what > b { font-size: 15px; line-height: 20px; font-weight: 650; overflow-wrap: anywhere; } .an-row-what > .k-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .an-row-by { display: flex; align-items: center; gap: 5px; }
+@media (max-width: 340px) { .an-row-what > .an-row-by { flex-wrap: wrap; row-gap: 0; white-space: normal; } }

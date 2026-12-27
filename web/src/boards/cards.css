@@ -22,3 +22,5 @@
 .bd-seg { max-width: 520px; width: 100%; } .bd-skel + .bd-skel { margin-top: var(--s4); }
 /* In its sheet too, where the pages' own links rules do not reach. */
 .bd-hist a { display: inline-flex; align-items: center; min-height: 44px; color: var(--fg); text-decoration: none; } .bd-hist li:first-child > a.tnum { color: var(--rank-record); } .bd-hist a b { font-size: 16px; font-weight: 750; } @media (hover: hover) { .bd-hist a:hover { text-decoration: underline; } }
+/* On the narrowest phone the time lay on how many drivers there are (SRV-105). */
+@media (max-width: 340px) { .bd-line { flex-wrap: wrap; row-gap: 0; } .bd-line > .bd-lead { flex: 1 0 100%; } }
