@@ -861,8 +861,11 @@ const cases = {
       const versions = () => page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length)
       expect(await versions() === 4, `${await versions()} versions kept while the tab is open`)
       await two.close()
+      // The page asks for files of the version before all the while, as one does that is long at its chunks: a store looked into as it was tidied away was made anew by that, empty, and
+      // stood there for good as if it were the newest (SRV-94).
+      await page.addInitScript((u) => { const end = Date.now() + 5000, ask = () => { if (Date.now() < end) { for (let i = 0; i < 6; i++) void fetch(`${u}?${i}`).catch(() => {}); setTimeout(ask, 2) } }; ask() }, own.assets.at(-1))
       await page.reload()   // the one page there is; as it is asked for, the page it replaces is still open (WEB-174)
-      await until(page, async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length === 2, 'the old versions are not tidied away', 10000).catch(async (e) => { throw new Error(`${e.message}: ${await versionsOf(page)}`) })   // seen three times in some 300 runs, and not why (SRV-94)
+      await until(page, async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length === 2, 'the old versions are not tidied away', 10000).catch(async (e) => { throw new Error(`${e.message}: ${await versionsOf(page)}`) })
       return `three deploys: ${own.files.length} files of the open tab's build still there, ${dead.length} workers start, the demo opens without its film, a drop opens; reloaded alone, 4 versions become 2`
     } finally {
       await context.close()

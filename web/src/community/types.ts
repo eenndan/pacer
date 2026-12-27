@@ -164,6 +164,19 @@ export interface CollectionDraft { id?: string; key?: string; title: string; abo
 export const COLLECTION_MAX = 100
 
 // ---- 12 clubs (WEB-256; what a club is: social/contracts.ts) ----------------------------------------------
+/** What the maker of a club says to everybody in it (SRV-99, with a server alone), and one answer of each. */
+export const CLUB_POST_MAX = 600, CLUB_ANSWER_MAX = 200
+export interface ClubAnswer { id: string; user: User; at: number; yes?: boolean; text: string }
+export interface ClubPost {
+  id: string; by: User; at: number; text: string
+  /** It asks who comes that day: `on` 2026-12-20, `at` 09:00, as the track's clock has it. */
+  day?: { on: string; at?: string; track?: { id: string; name: string }; yes: number; no: number }
+  /** How many answered; `answers` are the reader's own and the last few of them. */
+  of: number; answers: ClubAnswer[]; mine?: true; me?: { yes?: boolean; text: string }
+}
+export interface ClubPosts { items: ClubPost[]; next: string | null; quiet?: true }
+export interface ClubPostDraft { text: string; on?: string; at?: string; trackId?: string }
+
 
 export const CLUB_NOTE_MAX = 280
 

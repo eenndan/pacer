@@ -28,7 +28,7 @@ export const LOT = 'That was a lot at once. Try again in a while.'
  *  what anybody does by hand. The first figure is an account's first day; it grows by itself, evenly, and is the second after a week (SRV-98): an account costs nothing to make. Defaults applied 2026-12-26 (docs/SAFETY.md). */
 const A_DAY: Readonly<Record<string, readonly [first: number, full: number]>> = {
   message: [300, 3000], thread: [15, 100], comment: [80, 600], 'analysis-comment': [80, 600], tie: [100, 1000], report: [10, 100],
-  share: [100, 1000], blob: [400, 4000], club: [3, 20], challenge: [5, 40], 'take-out': [10, 10],
+  share: [100, 1000], blob: [400, 4000], club: [3, 20], 'club-tell': [4, 12], 'club-remind': [4, 12], 'club-answer': [40, 200], challenge: [5, 40], 'take-out': [10, 10],
 }
 /** An account of its first week, or nobody's. */
 const isNew = (c: Ctx): boolean => !c.me || c.now - c.me.since < 7 * DAY
