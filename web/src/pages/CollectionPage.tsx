@@ -76,12 +76,12 @@ export default function CollectionPage({ args }: PageProps) {
             const at = picked?.indexOf(post.id) ?? -1, other = !!track && post.track.id !== track
             return (
               <div key={post.id} class="cln-item">
+                <span class="cln-note"><span><b>{post.author.name}</b>{note ? ` ${note}` : ''}</span>
+                  {c.mine && !picked ? <button type="button" class="k-icon-btn" aria-label={`Note on ${post.author.name}'s lap`} onClick={() => void openSheet({ title: 'Lap in this collection' }, (close) => <Note of={c} post={post} note={note} close={close} />)}><Icon name="dots-three" size={20} /></button> : null}</span>
                 {picked ? (
                   <button type="button" class={`pt cln-pick ${at >= 0 ? 'on' : ''}`} aria-pressed={at >= 0} disabled={other} aria-label={`${post.author.name}, ${post.track.name}`} onClick={() => flip(post)}>
                     <Pic post={post} /><span class="cln-n">{at >= 0 ? at + 1 : ''}</span></button>
                 ) : <Tile post={post} by />}
-                <span class="cln-note"><span>{note ?? post.author.name}</span>
-                  {c.mine && !picked ? <button type="button" class="k-icon-btn" aria-label={`Note on ${post.author.name}'s lap`} onClick={() => void openSheet({ title: 'Lap in this collection' }, (close) => <Note of={c} post={post} note={note} close={close} />)}><Icon name="dots-three" size={20} /></button> : null}</span>
               </div>
             )
           })}

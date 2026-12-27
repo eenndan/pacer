@@ -6,7 +6,7 @@ import type { Collection } from '../community/types'
 import { useLive } from '../community/use'
 import { Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
-import { openSheet, SheetRow } from '../kit/Sheet'
+import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { api } from './api'
 import './collect.css'
@@ -61,7 +61,7 @@ function Pick(props: { postId: string; handle: string; close: () => void }) {
   const flip = (c: Collection, on: boolean) => void collect(c.id, props.postId, on).catch((e) => toast(failed(e), { bad: true }))
   return (
     <div class="col-pick">
-      <button type="button" class="k-row" onClick={() => { props.close(); setTimeout(() => openCollectionForm({ postId: props.postId, onDone: (c) => toast(`Added to ${c.title}`, { action: { label: 'Add more', run: () => void collectionOf(c.id).then(async (x) => { await openCollectionLaps(x); location.hash = `#/collection/${encodeURIComponent(c.id)}` }, (e) => toast(failed(e), { bad: true })) } }) }), 200) }}>
+      <button type="button" class="k-row" onClick={() => { props.close(); setTimeout(() => openCollectionForm({ postId: props.postId, onDone: (c) => toast(`Added to ${c.title}`, { action: { label: 'Add more', run: () => void collectionOf(c.id).then(async (x) => { const at = location.hash; await openCollectionLaps(x); if (location.hash === at) location.hash = `#/collection/${encodeURIComponent(c.id)}` }, (e) => toast(failed(e), { bad: true })) } }) }), 200) }}>
         <span class="k-row-icon"><Icon name="plus" /></span><span class="k-row-what"><b>New collection</b></span></button>
       {data?.map((c) => {
         const on = c.items.some((i) => i.post.id === props.postId)
@@ -83,7 +83,7 @@ function Laps(props: { of: Collection }) {
   }
   // Below them the newest of whom I follow: a coach's four pupils had each to be opened, and put in one by one.
   const [theirs, know] = useState<readonly LapPost[]>([])
-  useEffect(() => { void api.feed(null, { scope: 'following' }).then((p) => know(p.items.filter((x) => !x.mine)), () => {}) }, [])
+  useEffect(() => { void api.feed(null, { scope: 'following' }).then((p) => know(p.items.filter((x) => !x.mine && !x.source)), () => {}) }, [])
   const row = (p: LapPost) => <LapRow key={p.id} post={p} who on={had.has(p.id)} onClick={() => flip(p.id)} />, new_ = theirs.filter((p) => !all?.some((x) => x.id === p.id))
   const [q, find] = useState(''), [hits, hit] = useState<readonly LapPost[] | null>(null)
   useEffect(() => {
@@ -106,10 +106,19 @@ function Laps(props: { of: Collection }) {
     {!asks && all && new_.length ? <><p class="k-meta col-none">New from drivers you follow</p>{new_.map(row)}</> : null}</div>
 }
 export const openCollectionLaps = (of: Collection): Promise<void> => openSheet({ title: 'Add laps', tall: 0.86 }, () => <Laps of={of} />)
-/** Before one that only I see is sent: to whom it reaches it would be nothing. Then `go`. */
-export const openLetSee = (of: Collection, go: () => void): void => void openSheet({ title: 'Who may see it?' }, (close) => <>
-  <p class="k-meta">Only you see this collection. Whoever you send it to has to be among them.</p>
-  {(['followers', 'public'] as const).map((v) => <SheetRow key={v} icon={<Icon name={v === 'public' ? 'eye' : 'users'} />} title={v === 'public' ? 'Everybody' : 'My followers'} onClick={() => void putCollection({ id: of.id, title: of.title, about: of.about, visibility: v }).then(() => { close(); setTimeout(go, 220) }, (e) => toast(failed(e), { bad: true }))} />)}</>)
+/** Before one that only I see is sent: to whom it reaches it would be nothing. `go`: once it may be seen, and this was not put away meanwhile. */
+function LetSee(props: { of: Collection; done: () => void }) {
+  const { of } = props, [busy, wait] = useState(false)
+  const pick = (v: Visibility) => { wait(true); putCollection({ id: of.id, title: of.title, about: of.about, visibility: v }).then(props.done, (e) => { wait(false); toast(failed(e), { bad: true }) }) }
+  return <>
+    <p class="k-meta">Only you see this collection. Whoever you send it to has to be among them. It stays so until you change it.</p>
+    {([['followers', 'My followers', 'users'], ['public', 'Everybody', 'eye']] as const).map(([v, title, icon]) => <button key={v} type="button" class="k-row" disabled={busy} onClick={() => pick(v)}><span class="k-row-icon"><Icon name={icon} /></span><span class="k-row-what"><b>{title}</b></span></button>)}
+  </>
+}
+export function openLetSee(of: Collection, go: () => void): void {
+  let may = false, on = true
+  void openSheet({ title: 'Who may see it?' }, (close) => <LetSee of={of} done={() => { if (on) { may = true; close() } }} />).then(() => { on = false; if (may) go() })
+}
 /** Which of my collections a lap is in. */
 export function openCollect(postId: string): void {
   void api.me().then((me) => {
