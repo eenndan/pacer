@@ -12,9 +12,9 @@ const DB_MOST = 10e9
 export const wrote = (k: string, v: unknown, at: number): Sql => sql`INSERT INTO upkeep (k, v, at) VALUES (${k}, ${JSON.stringify(v)}, ${at}) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at`
 export async function readOf<T>(c: Ctx, k: string): Promise<{ v: T; at: number } | null> { const r = await c.one<{ v: string; at: number }>(sql`SELECT v, at FROM upkeep WHERE k = ${k}`); return r && { v: JSON.parse(r.v) as T, at: r.at } }
 
-/** What is kept, counted four times a day by the cron: that reads every file's row, which a page must not. */
+/** What is kept, counted once a day by the cron: that reads every file's row, 4.4 million after a year with 20,000 drivers (SRV-99), which a page must not. */
 export async function storage(c: Ctx): Promise<void> {
-  if (((await readOf(c, 'storage'))?.at ?? 0) > c.now - 6 * HOUR) return
+  if (((await readOf(c, 'storage'))?.at ?? 0) > c.now - DAY) return
   const files = await c.all(sql`SELECT type, COUNT(*) AS n, SUM(size) AS bytes FROM blobs GROUP BY type ORDER BY bytes DESC`), n = await c.one<{ laps: number; drivers: number }>(sql`SELECT (SELECT COUNT(*) FROM laps) AS laps, (SELECT COUNT(*) FROM users) AS drivers`)
   await c.run(wrote('storage', { files, ...n }, c.now))
 }
