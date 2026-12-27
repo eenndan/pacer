@@ -25,6 +25,7 @@
 :root[data-big] :is(.cv-side) { flex-wrap: wrap; } :root[data-big] .cv-side[data-slot="1"] { flex-wrap: wrap-reverse; }
 :root[data-big] .tp-hero { height: auto; aspect-ratio: auto; min-height: clamp(300px, 34vw, 440px); display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: var(--s2); padding: 160px var(--s4) var(--s4); box-sizing: border-box; }
 :root[data-big] .tp-hero > :is(.tp-on, .tp-rec) { position: relative; inset: auto; align-items: flex-start; }
+:root[data-big] .rcds > .rcd.rcd { aspect-ratio: auto; }   /* the last of an even number too, which has a shape of its own */
 :root[data-big] .rcd { aspect-ratio: auto; display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(200px + var(--up) * 6); }
 :root[data-big] .rcd > .rcd-foot { position: relative; inset: auto; margin: 72px var(--s3) var(--s3); }
 :root[data-big] .bd-art .bd-on { flex-wrap: wrap; }
