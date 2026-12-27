@@ -383,7 +383,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [as 1, as 2, tiles 1, tiles 2, tiles 3, hidden 1, hidden 2, hidden 3]
+        part: [rest 1, rest 2, rest 3, rest 4, kept 1, kept 2, kept 3, kept 4]
     defaults:
       run:
         working-directory: web
@@ -395,5 +395,6 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      - run: node scripts/probe_variant.mjs ${{ matrix.part }}
       - run: npm run build
-      - run: node scripts/probe.mjs chrome 480 chrome ${{ startsWith(matrix.part, 'tiles') && 'tiles' || startsWith(matrix.part, 'hidden') && 'hidden' || '' }}
+      - run: node scripts/probe.mjs chrome 480 chrome
