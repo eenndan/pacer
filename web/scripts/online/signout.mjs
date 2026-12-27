@@ -16,7 +16,7 @@ for (const [width, height, theme] of [[390, 844, 'dark'], [390, 844, 'light'], [
   ok(`${n}: Settings has it in sight as they open`, await out.evaluate((e) => { const r = e.getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight - 60 }))
   await shot('out')
   await p.getByRole('button', { name: /^Who can message me/ }).click()
-  ok(`${n}: who can message says that others ask`, await p.getByText('waits as a request until you accept it').isVisible())
+  ok(`${n}: who can message says that others ask`, await p.getByText('A new conversation with anybody else waits as a request').isVisible())
   await shot('write')
   await p.keyboard.press('Escape'); await p.waitForTimeout(400)
   await out.click()

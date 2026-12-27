@@ -149,6 +149,8 @@ async function walker(to) {
     const [file] = await Promise.all([page.waitForEvent('download'), button('Take everything out').click()])
     ok('walk: everything as a file', file.suggestedFilename().startsWith('pacer-walker-'))
     await button('Sign in again').click()
+    await button('Use a passkey').waitFor()
+    ok('walk: who asks to sign in again is not told that they are signed out', !(await page.getByText('You are signed out').count()))
     await button('Use a passkey').click()
     await tick.check()
     await button('Continue').click()
