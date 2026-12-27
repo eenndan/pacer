@@ -40,7 +40,7 @@ for (const [kind, x] of Object.entries(places)) {
   ok(`${kind}: and taken back it is there again`, (await x.all(bob)).length === 1 && (kind !== 'analysis-comment' || (await bob.ask(`${C}analyses/analysis`, pair.id)).commentCount === 1))
   await boss.ask(`${S}decide`, got.key, 'nothing')
 }
-await db(`UPDATE reports SET done_at = done_at - 700000 WHERE done_at IS NOT NULL AND told_at IS NULL`); await cron()
+await db(`UPDATE reports SET done_at = done_at - 700000 WHERE done_at IS NOT NULL AND told_at IS NULL AND by_id IN (SELECT id FROM users WHERE handle IN ('${h('bob')}', '${h('cat')}'))`); await cron()   // its own alone: another check waits for that hour
 ok('whoever reported hears what became of it, by names people use', /comment you reported: it stays/.test(await news(bob)) && /review you reported: it stays/.test(await news(bob)) && !/duel-word|day-word|analysis-comment you/.test(await news(bob)))
 await db(`UPDATE day_words SET text = text || '!' WHERE id = '${(await places['day-word'].all(bob))[0].id}'`)   // as it was it is not open again (weapon.mjs)
 await bob.ask('social/report', 'day-word', (await places['day-word'].all(bob))[0].id, 'Spam'); await cat.ask('social/report', 'analysis-comment', (await places['analysis-comment'].all(cat))[0].id, 'Spam'); await cat.ask('social/report', 'driver', h('bob'), 'Spam')

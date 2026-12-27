@@ -67,7 +67,7 @@ const still = await bob.raw('social/report', 'analysis', two.id, 'Spam'); await 
 ok('put away for staff and put back, or a note added since: it can be reported again', !(await bob.raw('social/report', 'lap', lw.id, 'Spam')).error && still.error?.code === 'invalid' && !(await bob.raw('social/report', 'analysis', two.id, 'Spam')).error)
 await cat.ask('social/report', 'driver', h('ann'), 'Spam'); await boss.ask(`${S}decide`, (await seen(annId)).key, 'nothing')
 ok('a driver one reported is named in one’s list', (await cat.ask('social/reports')).some((r) => r.kind === 'driver' && r.who?.handle === h('ann')))
-const at4 = `9.8.${Date.now() % 250}.7`; for (let i = 0; i < 2; i++) await (await as(undefined, '', at4)).once(T, draft('Somewhere', 'Something is wrong there.'))
+const at4 = `7.8.${Date.now() % 250}.7`; for (let i = 0; i < 2; i++) await (await as(undefined, '', at4)).once(T, draft('Somewhere', 'Something is wrong there.'))
 await db(`UPDATE limits SET n = 60 WHERE key LIKE 'notice|${at4}|%'`)
 ok('a guest’s address has sixty an hour', (await (await as(undefined, '', at4)).once(T, draft('Somewhere', 'Something is wrong there.'))).error?.code === 'unavailable')
 ok('nor is an hour’s share of an old account anybody else’s', !(await (await as(h('cat'), '', at4)).once(T, draft('Somewhere else', 'Something is wrong there.'))).error)
