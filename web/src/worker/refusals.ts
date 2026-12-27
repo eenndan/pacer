@@ -58,11 +58,11 @@ function label(names: string[]): string {
 }
 
 /** chapters._aside_clause: the names under each reason, in first-appearance order. */
-function clause(asides: Aside[], failed: Set<Recording>): string {
+function clause(asides: Aside[], failed: Set<Recording>, one?: number): string {
   const by = new Map<string, string[]>()
   for (const [rec, codes] of asides) {
     const names = rec.chapters.map((c) => c.name)
-    const w = codes && /\.(vbo|csv|gpx)$/i.test(names[0]!) ? 'no laps in it' : codes ? lib.WHY_SHORT[new Set(codes).size > 1 ? 'unreadable' : codes[0]!] : failed.has(rec) ? "couldn't be opened" : 'another recording — open it separately'
+    const w = codes && /\.(vbo|csv|gpx)$/i.test(names[0]!) ? 'no laps in it' : codes ? lib.WHY_SHORT[new Set(codes).size > 1 ? 'unreadable' : codes[0]!] : failed.has(rec) ? "couldn't be opened" : one !== undefined && !rec.chapters[0]!.dir && one === lib.parseGoProName(names[0]!)?.recording ? 'another recording by the same name' : 'another recording — open it separately'
     by.set(w, [...(by.get(w) ?? []), names.length > 1 ? label(names) : names[0]!])
   }
   return [...by].map(([w, names]) => `${lib.shown(names)} (${w})`).join('; ')
@@ -75,7 +75,7 @@ const quiet = ([rec, codes]: Aside): boolean =>
 /** chapters.opened_notice: null when nothing else is left to name. */
 export function opened(loaded: string[], asides: Aside[], failed: Set<Recording>): string | null {
   const named = asides.filter((a) => !quiet(a))
-  return named.length ? `Opened ${label(loaded)}; set aside ${clause(named, failed)}.` : null
+  return named.length ? `Opened ${label(loaded)}; set aside ${clause(named, failed, lib.parseGoProName(loaded[0]!)?.recording)}.` : null
 }
 
 /** chapters.none_opened_message */

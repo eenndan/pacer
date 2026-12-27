@@ -8,6 +8,7 @@ import { render } from 'preact'
 import type { ChapterFile, Session } from '../contracts'
 import { hideAck, setProgress } from '../ack'
 import { mark } from '../perf'
+import { exporting } from '../exporting'
 import type { ScanRequest, ScanWorkerMessage } from '../worker/scan.worker'
 import { store } from './store'
 import { loadExport, loadMapLine, loadSectors, loadVideo } from './slotChunks'
@@ -77,6 +78,8 @@ export function onSessionReady(session: Session): void {
 }
 
 let worker: Worker | null = null
+/** SRV-103: everything that was handed over with the open recording, and one file of each other in it: that is opened by it. */
+let dropped: ChapterFile[] = [], another: ChapterFile[] = []
 /** A recording's first page (WEB-210). */
 const debrief = () => import('./Debrief')
 /** What was opened is up: the line is free for what may come later (later.ts). */
@@ -98,7 +101,7 @@ export function prefetchScan(): void {
 declare const __CORE__: string
 export const coreUrl = (): string => new URL(__CORE__, document.baseURI).href
 
-function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
+function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile): void {
   worker?.terminate()
   const w = new Worker(scanWorkerUrl, { type: 'module' })
   worker = w
@@ -135,7 +138,9 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
     if (m.type === 'session') {
       // Keep only the opened recording's files, in chapter order (the video plays these).
       const chapters = m.chapters.map((k) => files[k]!)
-      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside, plain: m.plain?.map((k) => files[k]!) })
+      dropped = files
+      another = (m.others ?? []).map(([, of]) => files[of[0]!]!)
+      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside, others: m.others?.map(([name]) => name), plain: m.plain?.map((k) => files[k]!) })
       // WEB-210: a recording this browser did not have opens on its debrief. Asked before it is kept. The demo does so from its button, not from an address.
       const had = demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : listSessions().then((all) => !!homeOf(all, m.session.key, refsOf(chapters)))
       onSessionReady(m.session)
@@ -167,6 +172,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
     files: files.map(({ file, name, dir }) => ({ file, name, dir })),
     coreUrl: coreUrl(),
     demo,
+    ...(want ? { want: files.indexOf(want) } : {}),
   }
   w.postMessage(req, demo ? [demo] : [])
 }
@@ -202,7 +208,7 @@ export function say(line: string): void {
 
 /** WEB-41: a drop on an open session — the old view torn down (its player revokes its URLs), the
  *  store cleared, the new recording scanned as a first drop would be. */
-export async function reboot(files: ChapterFile[], opts = bootOpts): Promise<void> {
+export async function reboot(files: ChapterFile[], opts = bootOpts, want?: ChapterFile): Promise<void> {
   // SRV-41: a video without telemetry of its own, dropped on laps that have none, is their film.
   const open = store.get().session
   if (open?.raw.logger && !open.raw.logger.film && files.length && !files.some((f) => TABLE.test(f.name)) && await loadFilm().then((m) => m.takes(open, files), () => false)) return
@@ -211,12 +217,17 @@ export async function reboot(files: ChapterFile[], opts = bootOpts): Promise<voi
   if (root && mounted) render(null, root)
   mounted = false
   store.set({ session: null, selectedLapN: null, scan: null, error: null, video: undefined,
-    otherRecordings: undefined, aside: undefined, plain: undefined, pb: null, demo: false })
+    otherRecordings: undefined, aside: undefined, others: undefined, plain: undefined, pb: null, demo: false })
   there(mount) // the view's own scanning state: the ack markup is gone
-  await boot(files, root!, opts)
+  await boot(files, root!, opts, want)
+}
+/** SRV-103: the `k`-th of the store's `others` in place of the open one, which is then one of them. */
+export function openOther(k: number): void {
+  if (exporting()) return say('Export in progress: open the other recording when it is done.')
+  void reboot(dropped, bootOpts, another[k])
 }
 
-export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOptions = {}): Promise<void> {
+export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOptions = {}, want?: ChapterFile): Promise<void> {
   root = el
   bootedOnce = true
   bootOpts = opts
@@ -242,7 +253,7 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
   unwatchScan = store.subscribe((s) => {
     if (s.scan) setProgress(s.scan.done, s.scan.total)
   })
-  startScan(files)
+  startScan(files, undefined, want)
   await shown()
 }
 /** Without the view there is nothing to scan for: main.ts says so. */

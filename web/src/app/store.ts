@@ -22,6 +22,8 @@ export interface AppState {
   /** WEB-151: which recording of a drop opened, and what was set aside and why (worker/refusals.ts). Of this drop, so
    *  never kept with the Session. */
   aside?: string
+  /** SRV-103: the recordings of that drop that can be opened as well, by their names; app/boot.ts openOther. */
+  others?: string[]
   /** WEB-313: more videos without telemetry that came with this one, by names like its own: a helmet camera's parts, it may be. */
   plain?: ChapterFile[]
   /** The track's personal best against this session (WEB-20); null on an unnamed track. */

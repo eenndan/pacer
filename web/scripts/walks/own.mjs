@@ -1,5 +1,8 @@
 // The page of one's own recording: how soon it is there, whether a press is answered, what the playing film costs it (SRV-100). Loaded by ../smoke.mjs.
 
+import { readFileSync } from 'node:fs'
+import { basename } from 'node:path'
+import { otherKart } from '../../src/demux/otherKart.ts'
 import { demo, expect, PHONE, RECORDING, until } from '../smoke-kit.mjs'
 
 const button = (page, name) => page.locator(`.player-btn[aria-label="${name}"]`)
@@ -103,5 +106,37 @@ export default {
     expect(worker >= 0 && worker < at(/^View-.*\.js$/), `what reads the recording is asked for as number ${worker}, after the page that shows it`)
     expect(page1 >= 0 && page1 < at(/^LapPlus-.*\.js$/), `the first page's files are asked for after those of the page under it (${page1}, ${view})`)
     expect(at(/^demo-.*\.bin$/) < 0, 'the sample recording is fetched while one of the driver’s own is opened')
+  } },
+  // Two karts' files chosen together from a phone's list, by the same names: chapter 1 of one went on with chapter 2 of the other, or one kart's were gone, and nothing was said (SRV-103).
+  'own-two-karts': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    const mine = RECORDING.map((f) => ({ name: basename(f), mimeType: 'video/mp4', buffer: readFileSync(f) })), theirs = mine.map((f) => ({ ...f, buffer: Buffer.from(otherKart(new Uint8Array(f.buffer), 70, 0.002)) }))
+    const open = async (files) => {
+      await page.goto('about:blank')
+      await go('#/analyse')
+      await page.locator('input[type=file]').first().setInputFiles(files)
+      await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
+    }
+    const laps = () => page.getByRole('grid', { name: 'Laps' }).locator('tbody tr').count()
+    step('one kart alone')
+    await open(mine)
+    expect(await page.getByText('These laps are of').count() === 0, 'a recording alone is said to be one of several')
+    await on('button', 'Open analysis').click()
+    await on('tab', 'Laps').click()
+    const alone = await laps()
+    for (const [what, files, n] of [['four files by two names', [...mine, ...theirs], alone], ['a file of each', [mine[0], theirs[1]], null]]) {
+      step(what)
+      await open(files)
+      await page.getByText('These laps are of').waitFor({ timeout: 5000 }).catch(() => { throw new Error('two karts\u2019 files, and not a word of it') })
+      await on('button', 'Open analysis').click()
+      await on('tab', 'Laps').click()
+      const first = await laps()
+      expect(n === null ? first < alone : first === n, `${first} laps, of one kart ${n ?? `fewer than ${alone}`}`)
+      await page.getByText(/another recording by the same name/).waitFor()
+      step(`${what}: the other`)
+      const was = await page.evaluate(() => performance.now())
+      await page.getByRole('button', { name: /^Open the other/ }).click()
+      await until(page, () => document.querySelector('dialog.debrief'), 'the other does not open', was, 40_000)
+      await page.getByText('These laps are of').waitFor()
+    }
   } },
 }

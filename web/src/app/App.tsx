@@ -12,6 +12,7 @@ import { Head, IconButton, PickerHost } from './Head'
 import { Icon } from './icons'
 import { installKeys } from './keys'
 import { LapTable } from './LapTable'
+import { Others } from './Others'
 import { LazyShortcuts, LazyStats, LazyWhere } from './lazySlots'
 import { applySizes, type Area, limitsOf, panels, phone, setPanels, setSize, showTab, sizeOf, type Sizes, type Tab, TABS, toggleMax, usePanels } from './panels'
 import { unseen } from '../analysis/unseen'
@@ -253,7 +254,7 @@ export function App(props: AppProps) {
         </div>
       ) : null}
       {session && !session.videoOnly ? unseen(session.raw, [], false).map((t) => <div key={t} class="notice"><span>{t}</span></div>) : null}
-      {aside ? <div class="notice"><span>{aside}</span></div> : null}
+      {aside ? <div class="notice"><span>{aside}</span><Others /></div> : null}
       </div>
       {session?.videoOnly ? (
         // WEB-41: nothing to time (no GPS, or the kart never moved): the reason, the video, a way out.
