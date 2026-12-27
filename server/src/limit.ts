@@ -149,10 +149,9 @@ const SENT_NEW = 10e9, SENT_ALL = 30e9, SENT_OWN = 250e6
 export async function maySend(c: Ctx, bytes: number): Promise<() => Promise<unknown>> {
   if (await limit(c, 'sent-own', SENT_OWN, DAY, c.who, { by: bytes }).then(() => true, (e) => { if (e instanceof SocialError) return false; throw e })) return async () => {}
   const { key, times } = lineOf(c), line = 'Your network sent all the videos today that one may send in a day. Try another connection, or tomorrow.', d = dayOf(c), back = (what: string) => c.run(sql`UPDATE limits SET n = n - ${bytes} WHERE key = ${`${what}|${key}|${d}`}`)
-  const fresh = isNew(c)
-  if (fresh) await limit(c, 'sent-new', SENT_NEW * times, DAY, key, { by: bytes, line, over: true })
-  // What the line has no room for takes nothing of what its new accounts have together.
-  await limit(c, 'sent', SENT_ALL * times, DAY, key, { by: bytes, line, over: true }).catch(async (e) => { if (fresh) await back('sent-new'); throw e })
+  const fresh = isNew(c), row = (what: string, most: number): Row => ({ key: `${what}|${key}|${d}`, n: bytes, most: most * times, ends: (d + 1) * DAY })
+  // Both or neither: what the line has no room for takes nothing of what its new accounts have together.
+  if (!(await take(c, [...(fresh ? [row('sent-new', SENT_NEW)] : []), row('sent', SENT_ALL)]))) throw new SocialError('forbidden', line)
   return async () => { if (fresh) await back('sent-new'); await back('sent') }
 }
 /** So many codes are sent for one line in a day: each is a mail that is paid for. */
