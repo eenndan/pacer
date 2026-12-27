@@ -166,7 +166,7 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 
   Length saves as much as bitrate, but a clip is one lap, and half a lap is little use. What a driver may keep (`ALL_MAX` in `server/src/media.ts`, 5 GB) is the ceiling: full, $925;
   with 1 GB, about 30 laps, at most $185.
-- **D1's 10 GB would be reached** by 10,000 drivers after some 18 to 21 months (*estimate*; a lap is about 5.8 KB with its indexes, news and comments, 13.3 before its long columns were written short: SRV-99,
+- **D1's 10 GB would be reached** by 10,000 drivers after some 17 to 21 months (*estimate*; a lap is about 5.9 KB with its indexes, news and comments, 13.3 before its long columns were written short: SRV-99,
   [many-drivers.md](research/many-drivers.md)). After that the laps have to go to several databases.
 
 ## 6. People: terms, privacy, moderation
