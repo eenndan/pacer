@@ -374,3 +374,28 @@ jobs:
           clang --version | head -1
           bash web/core/portable/build.sh "$RUNNER_TEMP/portable"
           node web/core/portable/check.mjs "$RUNNER_TEMP/portable/driver"
+
+  # Temporary, on a draft alone (SRV-94): what a browser waits for that draws no more.
+  probe:
+    if: ${{ github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [chrome 1, chrome 2, webkit]
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+        if: ${{ matrix.part == 'webkit' }}
+      - run: npm run build
+      - run: node scripts/probe.mjs ${{ matrix.part == 'webkit' && 'webkit' || 'chrome' }} 540
