@@ -207,22 +207,29 @@ export default {
     await go('?social-as=apex_otter#/lap/s3')
     await on('button', /comments?$/).or(page.getByRole('main').getByRole('button', { name: /[Cc]omment/ })).first().click()
     const box = page.getByRole('combobox', { name: 'Add a comment' }).filter({ visible: true }).last(), list = page.getByRole('listitem').filter({ visible: true })
-    await box.fill('First the brakes')
-    // Both in one go of the page: the second Enter comes before the first is kept, always.
-    await box.evaluate(async (e) => {
-      const press = () => e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })), frame = () => new Promise((ok) => requestAnimationFrame(ok))
+    await page.locator('.cm-form .k-av').waitFor()   // who writes is known: only so is one seen on its way
+    // `then` is written, and Enter pressed on it, before `first` is kept; `on` is written on after that.
+    const both = (first, then, on) => box.evaluate(async (e, { first, then, on }) => {
+      const press = () => e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })), pending = () => document.querySelector('.cm-list .pending')
+      const write = async (v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); await Promise.resolve() }
+      await write(first)
       press()
-      for (let i = 0; i < 100 && !document.querySelector('.cm-list .pending'); i++) await new Promise((ok) => setTimeout(ok))
-      if (!document.querySelector('.cm-list .pending')) throw new Error('the first was never seen on its way')
-      e.value = 'Then the throttle'
-      e.dispatchEvent(new Event('input', { bubbles: true }))
-      await Promise.resolve()
+      for (let i = 0; i < 100 && !pending(); i++) await new Promise((ok) => setTimeout(ok))
+      if (!pending()) throw new Error('the first was never seen on its way')
+      await write(then)
       press()
-      await frame()
-    })
+      if (on) await write(then + on)
+    }, { first, then, on })
+    const sent = async () => { await until(page, () => !document.querySelector('.cm-list .pending'), 'it is on its way for good'); await page.waitForTimeout(500) }
+    await both('First the brakes', 'Then the throttle')
     for (const said of ['First the brakes', 'Then the throttle']) await list.filter({ hasText: said }).last().waitFor()
-    await until(page, () => !document.querySelector('.cm-list .pending'), 'it is on its way for good')
+    await sent()
     expect((await list.filter({ hasText: 'Then the throttle' }).count()) === 1 && !(await box.inputValue()), 'it is there twice, or still in the field')
+    // Who writes on has not said that it is done.
+    await both('Now the line', 'And the', ' kerb, I thi')
+    await list.filter({ hasText: 'Now the line' }).last().waitFor()
+    await sent()
+    expect(!(await list.filter({ hasText: 'And the' }).count()) && (await box.inputValue()) === 'And the kerb, I thi', `half a sentence is posted, or lost: "${await box.inputValue()}"`)
   } },
   'comment-at-a-place': async ({ page, go, on }) => {
     await go('#/lap/s1')

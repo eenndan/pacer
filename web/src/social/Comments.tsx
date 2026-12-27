@@ -122,13 +122,15 @@ export default function Comments(props: CommentsProps) {
     if (list.length) ranks.current = { by: order, at: new Map(list.map((c, i) => [c.id, i])) }
     return list
   }, [all, under, order])
+  const later = useRef(0)   // of two sent one upon the other the first's second look took the page back from the last (SRV-94)
   const reach = (id: string) => requestAnimationFrame(() => {
     const li = box.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
     if (!li) return
     // Clear of the field at the foot, which lies over what is scrolled: an answer went under it (SRV-101). The field changes its height as the words leave it, so once more when it is at rest.
     const go = (behavior: ScrollBehavior) => { li.style.scrollMarginBlock = `60px ${(box.current?.querySelector<HTMLElement>('.cm-form')?.offsetHeight ?? 0) + 24}px`; li.scrollIntoView({ block: 'nearest', behavior }) }, calm = matchMedia('(prefers-reduced-motion: reduce)').matches
     go(calm ? 'auto' : 'smooth')
-    setTimeout(() => { if (li.isConnected) go('auto') }, 600)
+    clearTimeout(later.current)
+    later.current = window.setTimeout(() => { if (li.isConnected) go('auto') }, 600)
     li.classList.remove('lit')
     void li.offsetWidth
     li.classList.add('lit')
@@ -137,13 +139,14 @@ export default function Comments(props: CommentsProps) {
   useEffect(() => { if (props.show && thread.data) reach(props.show.id) }, [props.show, !!thread.data, here_])
 
   // ---- what is done ----
-  const due = useRef(false)
+  /** The words Enter was pressed on, and whom they answer, while the one before was still on its way. */
+  const due = useRef<{ text: string; to?: string } | null>(null)
   const send = async (e: Event) => {
     e.preventDefault()
     const words = text.trim() || (drawn && !answered ? 'Look at this.' : '')
-    // The one before is still on its way: this goes as soon as that is through. It was passed over without a word, on a slow machine (SRV-94).
-    if (waiting?.id === PENDING) return void (due.current = true)
     if (!words) return
+    // The one before is still on its way: this goes as soon as that is through. It was passed over without a word, on a slow machine (SRV-94).
+    if (waiting?.id === PENDING) return void (due.current = { text, to: answered?.id })
     say(null)
     const top = answered?.replyTo ?? answered?.id, place: CommentPlace = at ? { atM: at.from * L, ...(at.to === undefined ? {} : { toM: at.to * L }) } : {}
     if (at && props.vs && withVs) place.vs = props.vs
@@ -165,14 +168,21 @@ export default function Comments(props: CommentsProps) {
       props.onSent?.()
     } catch (err) {
       // Nothing written is lost, and nothing goes by itself after one that did not.
-      due.current = false
+      due.current = null
       wait(null)
-      setText(was.text)
+      const since = field.current?.value.trim()
+      setText(since ? `${was.text} ${since}` : was.text)
       answer(was.answered)
       say(failed(err))
     }
   }
-  useEffect(() => { if (due.current && waiting?.id !== PENDING) { due.current = false; if (text.trim()) field.current?.form?.requestSubmit() } }, [waiting])
+  // Those words and no others: who wrote on, or turned to somebody else, has not said that it is done.
+  useEffect(() => {
+    const d = due.current
+    if (!d || waiting?.id === PENDING) return
+    due.current = null
+    if (d.text === text && d.to === answered?.id) field.current?.form?.requestSubmit()
+  }, [waiting])
   const reply = (c: Comment) => {
     answer(c)
     const name = `@${c.author.handle} `
