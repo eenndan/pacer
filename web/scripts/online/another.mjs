@@ -56,13 +56,14 @@ try {
   await into('b')
   ok('back again it is there', (await started()) === 1)
   // A lap from before there was a server: whoever brings it first has it.
-  const offered = () => page.getByText('A lap is in this browser from before').waitFor({ timeout: 8000 }).then(() => true, () => false)
+  // Three seconds after the page is there, and after a line that is up already: news stays for six.
+  const offered = (ms) => page.getByText('A lap is in this browser from before').waitFor({ timeout: ms }).then(() => true, () => false)
   await page.evaluate(() => new Promise((yes, no) => { const q = indexedDB.open('pacer', 4); q.onerror = no; q.onupgradeneeded = () => { for (const [n, keyPath] of [['sessions', 'id'], ['cache', 'id'], ['pbs', 'track'], ['social', 'id']]) if (!q.result.objectStoreNames.contains(n)) q.result.createObjectStore(n, { keyPath }) }; q.onsuccess = () => { const t = q.result.transaction('social', 'readwrite'); t.objectStore('social').put({ id: 'post:old1', post: { id: 'old1', createdAt: 1, caption: 'Old' } }); t.oncomplete = () => { q.result.close(); yes() }; t.onerror = no } }))
   await into('b')
-  ok('a lap from before is offered', await offered())
+  ok('a lap from before is offered', await offered(20_000))
   await page.evaluate(() => localStorage.setItem(`pacer.online.brought:${localStorage.getItem('pacer.online.who')}`, '["old1"]'))
   await into('a')
-  ok('and, brought by one, not to the other', !(await offered()))
+  ok('and, brought by one, not to the other', !(await offered(12_000)))
   await into('b')
   // While one brings laps somebody else signs in, in another tab: nothing goes up in the other's name.
   const some = (await ask('social/feed')).value.items[0], shared = [], hold = {}, notMine = async () => (await ask('social/userLaps', (await ask('social/me')).value.handle)).value.items.length

@@ -32,6 +32,7 @@ jobs:
     outputs:
       web: ${{ steps.what.outputs.web }}
       server: ${{ steps.what.outputs.server }}
+      online: ${{ steps.what.outputs.online }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,6 +47,8 @@ jobs:
           has() { if grep -qE "$1" "$RUNNER_TEMP/files"; then echo true; else echo false; fi; }
           web=$(has '^(web|pacer|changes)/|^\.github/workflows/web\.yml$')
           server=$(has '^(server|web/online|web/src)/|^web/package-lock\.json$|^\.github/workflows/web\.yml$')
+          # Not left out after a merge, as the two above are: the longer of these walks go on a push alone.
+          online=$(has '^(server|web)/|^\.github/workflows/web\.yml$')
           # SRV-94: a merge whose files are, to the byte, those of its pull request has been checked with them: of 45 merges 41 were, and these second runs were
           # 38 % of all machine time, while pull requests waited for a machine. Left out is only what the newest run of that head did, all of it, and well.
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = web/main ] && head=$(git rev-parse -q --verify HEAD^2) && git diff --quiet HEAD^2 HEAD; then
@@ -55,7 +58,7 @@ jobs:
             if grep -qx server <<< "$did"; then server=false; fi
             echo "The files of $head, whose run ${run:-was not green} did: ${did//$'\n'/, }" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
-          printf 'web=%s\nserver=%s\n' "$web" "$server" | tee -a "$GITHUB_OUTPUT"
+          printf 'web=%s\nserver=%s\nonline=%s\n' "$web" "$server" "$online" | tee -a "$GITHUB_OUTPUT"
 
   # SRV-14: the backend on the runner itself, as `npm run dev` has it on a Mac: no secret, no account, nothing deployed.
   server:
@@ -124,6 +127,48 @@ jobs:
       - run: NODE_NO_WARNINGS=1 npm run texts --prefix server
       # What becomes of films nobody looks at, on a server where it is set (SRV-44).
       - run: NODE_NO_WARNINGS=1 npm run films --prefix server
+
+  # The app with a server behind it, walked by people in browsers of their own (SRV-94): web/scripts/online, by its runner. On a pull request those of a minute and less, on two
+  # machines; on a push to web/main and main all of them, on four: each with a machine to itself, for several work out films to a time. A walk's own server and state are its runner's.
+  online:
+    needs: what
+    if: ${{ needs.what.outputs.online == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2]' || '[1, 2, 3, 4]') }}
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      ONLINE_PICTURES: ${{ github.workspace }}/pictures
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            server/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: npm ci && npm ci --prefix ../server && pip install numpy==2.* imageio-ffmpeg==0.6.0
+      - run: node online/build.mjs && npm run build
+      - run: npm run online -- ${{ github.event_name == 'pull_request' && '--quick --shard' || '--jobs 1 --shard' }} ${{ matrix.part }}/${{ strategy.job-total }}
+        env:
+          PACER_PYTHON: python
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: online-pictures-${{ matrix.part }}
+          path: pictures/**/*.png
+          if-no-files-found: ignore
+          retention-days: 7
 
   # WEB-227: small jobs beside each other, each a few minutes at most. What describes the pages is `smoke`, by role and visible name.
   # By hand, not here: `npm run lighthouse`.

@@ -1,6 +1,6 @@
 // Two laps side by side as a post (WEB-213): of an analysis somebody published, or two real laps of one class that stand close on the board.
 import type { ComponentChildren } from 'preact'
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { lapTime } from '../../app/format'
 import { compareHref } from '../../compare/href'
 import { SPREAD } from '../../compare/spread'
@@ -9,7 +9,6 @@ import { Avatar } from '../../kit/Avatar'
 import { Icon } from '../../kit/Icon'
 import { DeltaPill, LapTime } from '../../kit/marks'
 import { Media } from '../../kit/Media'
-import { turnOf } from '../../social/Card'
 import type { LapPost } from '../../social/contracts'
 import { openWith } from '../../social/openLap'
 import { invented } from '../../friends/names'
@@ -34,13 +33,13 @@ export function useGapWords(a: LapPost, b: LapPost, of?: string): string {
 
 /** `a` in the first colour. The tap opens `href`, or the comparison. */
 export function PairPicture(props: { a: LapPost; b: LapPost; href?: string; onLike?: () => void; leave?: () => void; tag?: string }) {
-  const { a, b } = props, turn = useMemo(() => turnOf(a.trace), [a]), href = props.href ?? compareHref(b.id, a.id)
+  const { a, b } = props, href = props.href ?? compareHref(b.id, a.id)
   const side = (p: LapPost, cls: string) => (
     <a class={`fd-side ${cls}`} href={to.lap(p.id)} onClick={props.leave}><span class="fd-side-who"><Avatar user={p.author} size={22} /><span>{p.mine ? 'You' : p.author.name}</span></span><LapTime s={p.lapTimeS} size="m" /></a>
   )
   return (
     <Media label={`Compare ${a.author.name}, ${lapTime(a.lapTimeS)}, and ${b.author.name}, ${lapTime(b.lapTimeS)}, at ${a.track.name}`} scrim onLike={props.onLike}
-      art={<RaceArt a={a.trace} b={b.trace} turn={turn} foot={0.24} label="Both laps, started together" />}
+      art={<RaceArt a={a.trace} b={b.trace} foot={0.24} label="Both laps, started together" />}
       onOpen={() => { props.leave?.(); openWith(document.activeElement?.closest<HTMLElement>('.k-media') ?? null, href) }}>
       <span class="fd-top"><span class="fd-glass"><Icon name="square-split-horizontal" size={16} />{props.tag ?? 'Comparison'}</span></span>
       <span class="fd-foot pair">

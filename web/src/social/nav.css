@@ -49,7 +49,7 @@ body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=
 }
 @media (min-width: 360px) and (max-width: 767px) {
   html:not([data-mine]) [data-page=home] #topbar > .create > span { position: static; width: auto; height: auto; clip-path: none; }
-  html:not([data-mine]) [data-page=home] #topbar > .nav-brand { flex-wrap: wrap; justify-content: center; row-gap: 0; line-height: 24px; width: 130px; } html:not([data-mine]) [data-page=home] #topbar > .nav-brand::after { content: "Compare any two laps"; flex: 0 0 100%; text-align: center; color: var(--fg-2); font-size: 11px; line-height: 13px; font-weight: 500; letter-spacing: 0; white-space: nowrap; }
+  html:not([data-mine]) [data-page=home] #topbar > .nav-brand { flex-wrap: wrap; justify-content: center; row-gap: 0; line-height: 24px; width: 130px; } html:not([data-mine]) [data-page=home] #topbar > .nav-brand::after { content: "Compare kart and race laps"; flex: 0 0 100%; text-align: center; color: var(--fg-2); font-size: 11px; line-height: 13px; font-weight: 500; letter-spacing: 0; white-space: nowrap; }
 }
 @media (prefers-reduced-transparency: reduce) { :is(#nav.dock, #topbar) { --glass: var(--sf1); } }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :is(#nav.dock, #topbar) { --glass: var(--sf1); } }

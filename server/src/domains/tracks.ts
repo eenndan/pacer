@@ -273,8 +273,9 @@ export const more = {
   },
 } satisfies Record<string, Table>
 
-/** So many boards are looked at each time, and so many pairs worked out: a second or so of a quarter of an hour. */
-const DUE = 40, DUE_PAIRS = 600
+/** So many boards are looked at each time, and so many pairs worked out: a second or so of a quarter of an hour. A lap turns two boards, its class and all of them: with 40 at a time they came faster than they went when
+ *  20,000 drivers share more than three laps a month each (SRV-99). */
+const DUE = 120, DUE_PAIRS = 600
 /** Of so many drivers a board has no more than 60 pairs: its first look has the time for all. */
 const SOON = 30
 /** What the first look at a leaderboard would have to work out, some 2 ms a pair and only 60 of them: done before anybody looks (migrations/0078_lines_due.sql). As a stranger has the board. */

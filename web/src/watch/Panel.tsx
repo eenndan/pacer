@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks'
 import type { LapTrace } from '../social/contracts'
 import type { Corner } from '../social/learn'
 import { RIBBON, type Rival, type Ticker, ribbon } from '../social/watchHud'
-import { Canvas } from '../social/ui'
+import { Canvas } from '../social/plot'
 import './Panel.css'
 
 export function Panel(props: { tick: Ticker; lap: LapTrace; rival: Rival; corners: readonly Corner[]; onSeek: (f: number) => void }) {

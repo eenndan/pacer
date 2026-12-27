@@ -40,6 +40,12 @@ const told = async (p, not = []) => {
   if (!right) console.log('    ', JSON.stringify(is), most.join())
   return right
 }
+// An old lap of one's own that only oneself sees, with answers under a comment that was taken away: `laps.comments` says 0 there, and they count.
+await db(`INSERT INTO laps (id, author_id, track_id, lap_time_s, created_at, vehicle_class, conditions, visibility, sectors) VALUES ('lately-${run}-own', '${a.me.id}', '${TRACKS[0]}', 50, ${now - 50 * DAY}, 'Senior', 'Dry', 'private', '[20,20,20]'); INSERT INTO lap_data (lap_id, trace) SELECT 'lately-${run}-own', trace FROM lap_data LIMIT 1`)
+await db(`INSERT INTO comments (id, lap_id, author_id, text, created_at, gone_at) VALUES ('lately-${run}-top', 'lately-${run}-own', '${a.me.id}', 'x', ${now - 45 * DAY}, 1)`)
+await db(`INSERT INTO comments (id, lap_id, author_id, text, created_at, reply_to) SELECT 'lately-${run}-r' || value, 'lately-${run}-own', '${a.me.id}', 'x', ${now - DAY}, 'lately-${run}-top' FROM json_each('${JSON.stringify([...Array(40).keys()])}')`)
+await db(`UPDATE laps SET comments = 0 WHERE id = 'lately-${run}-own'`)
+ok('answers under a deleted comment count, on a lap only its driver sees', (await a.ask('social/explore')).tracks.some((t) => t.page.track.id === TRACKS[0]) && await told(a))
 await a.ask('social/block', `lately_b${run}`, true)
 ok('Explore, before the sweep: to somebody without a block, with one, and who is blocked', await told(people[2]) && await told(a, [b.me.id]) && await told(b, [a.me.id]))
 await cron()
@@ -52,6 +58,14 @@ await b.ask('social/updateMe', { name: odd, handle: `lately_b${run}` })
 const finds = async (text) => (await people[2].ask('social/search', text)).drivers.some((u) => (u.user ?? u).id === b.me.id)
 ok('found from the middle of a word, with more letters than are kept, across two words, by the handle', (await Promise.all([`uixot${run}`, 'rontosaurushalt', 'ontosaurushalter', `${run}l bront`, `ately_b${run}`, 'OË QUIX'].map(finds))).every(Boolean))
 ok('and not by what only begins alike', !(await Promise.all(['ontosaurushalterx', 'ontosaurushaltz', `uixot${run}lx`].map(finds))).some(Boolean))
+// More names wait than a search folds itself, as after a deploy, and others before this one's: found by the first search and offered by the first mention all the same.
+const wait = async (x) => { await db(`INSERT OR REPLACE INTO unfolded SELECT 'user', '${"!"}' || value, 'Waits ' || value, 'waits' || value FROM json_each('${JSON.stringify([...Array(1700).keys()])}')`); await people[3].ask('social/updateMe', { name: x, handle: `lately_d${run}` }) }, is = people[3].me.id, there = (l) => l.some((u) => (u.user ?? u).id === is)
+await wait(`Käte Wartezimmer${run}`)
+const at1 = there((await people[2].ask('social/search', `kaete wartezimmer${run}`)).drivers), in1 = there((await people[2].ask('social/search', `rtezimmer${run}`)).drivers)
+await wait(`Jörn Vorzimmer${run}`)
+const at2 = there(await people[2].ask('social/mentionable', `vorzimmer${run}`)), left = (await db("SELECT COUNT(*) FROM unfolded WHERE id LIKE '!%'"))[0][0]
+ok(`while more names wait than one search folds (${left} left), one just given is found and offered at once`, at1 && in1 && at2 && left > 0)
+await db("DELETE FROM unfolded WHERE id LIKE '!%'; DELETE FROM finds WHERE id LIKE '!%'; DELETE FROM parts WHERE id LIKE '!%'")
 await b.ask('social/updateMe', { name: 'Plain', handle: `lately_b${run}` })
 ok('nor by a name they had', !(await finds('ontosaurushalt')))
 const long = spawnSync(new URL('../../../web/node_modules/.bin/tsx', import.meta.url).pathname, ['scripts/names_try.ts'], { cwd: new URL('../..', import.meta.url).pathname, encoding: 'utf8' })

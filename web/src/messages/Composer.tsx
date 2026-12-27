@@ -77,11 +77,11 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
             {spots.map((s) => <button key={s.n} type="button" class="k-chip" aria-pressed={at?.n === s.n} onClick={() => attach(withPlace(ref!, { atM: s.atM }))}>C{s.n}</button>)}
           </div> : null}
           {said ? <Kept a={said.a!} b={said.b!} talk={said.talk} sound={async () => said.bytes ?? null} onWords={waits.words} onRemove={() => waits.remove()} onMute={full ? () => { waits.muted(); noRoom(false) } : undefined} />
-            : !seen.gone && ref?.kind === 'compare' ? <a class="k-btn small ms-talk" href={talkHref([ref.b, ref.a], { to: 'thread', id: props.thread, ...(to ? { re: to.id } : {}) }, ref.at?.atM)}><Icon name="microphone" size={18} />Talk over it</a> : null}
+            : !seen.gone && ref?.kind === 'compare' ? <a class="k-btn small ms-talk" href={talkHref([ref.b, ref.a], { to: 'thread', id: props.thread, ...(to ? { re: to.id } : {}) }, ref.at?.atM)}><Icon name="microphone" size={18} />Record your voice</a> : null}
         </div>
       ) : null}
       <div class="ms-bar">
-        <button type="button" class="k-icon-btn" aria-label="Attach a lap or a comparison" title="Attach a lap or a comparison" onClick={() => void pick()}><Icon name="square-split-horizontal" /></button>
+        <button type="button" class="k-icon-btn" aria-label="Attach a lap or a comparison" title="Attach a lap or a comparison" onClick={() => void pick()}><Icon name="plus" /></button>
         <textarea ref={field} rows={1} maxLength={MESSAGE_MAX} placeholder="Message" aria-label={`Message to ${props.name}`} value={text} enterkeyhint={wide.matches ? 'send' : 'enter'} onInput={(e) => write(e.currentTarget.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && wide.matches) { e.preventDefault(); go() } else if (e.key === 'Escape' && to) { e.preventDefault(); answer(null) } }} />
         <button type="submit" class="ms-send" aria-label="Send" disabled={!ready} onPointerDown={(e) => e.preventDefault()}><Icon name="paper-plane-tilt" size={20} fill /></button>

@@ -7,8 +7,10 @@ import { mp4 } from '../../../server/scripts/files.mjs'
 const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', salt = Math.random().toString(36).slice(2, 7), web = new URL('../..', import.meta.url).pathname
 let bad = 0
 const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : ` ${JSON.stringify(more)}`}`) }
+/** What Vite gives as an address (`…?url`, `…?worker&url`): none of it is used here. */
+const addresses = { name: 'addresses', setup(b) { b.onResolve({ filter: /\?/ }, (a) => ({ path: a.path, namespace: 'address' })); b.onLoad({ filter: /./, namespace: 'address' }, () => ({ contents: "export default ''" })) } }
 const js = (await build({ stdin: { contents: `import * as send from './online/send'\nimport { ask } from './online/wire'\nimport { clipFile } from './src/social/clipStore'\nimport { shelf } from './online/db'\nwindow.T = { send, ask, clipFile, shelf }`, resolveDir: web, loader: 'ts' },
-  bundle: true, write: false, format: 'iife', target: 'chrome120', jsx: 'automatic', jsxImportSource: 'preact', define: { 'import.meta.env.VITE_ONLINE': '"1"', 'import.meta.env': '{}', 'import.meta.url': '"http://x/"' }, loader: { '.css': 'empty' }, logLevel: 'error' })).outputFiles[0].text
+  bundle: true, write: false, format: 'iife', target: 'chrome120', jsx: 'automatic', jsxImportSource: 'preact', define: { 'import.meta.env.VITE_ONLINE': '"1"', 'import.meta.env': '{}', 'import.meta.url': '"http://x/"' }, loader: { '.css': 'empty' }, plugins: [addresses], logLevel: 'error' })).outputFiles[0].text
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
 try {
   const ctx = await browser.newContext({ serviceWorkers: 'block' })

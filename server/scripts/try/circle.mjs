@@ -86,12 +86,18 @@ const shares = (w, at, vehicleClass = 'Senior') => { const s = Math.round(at * 1
   ok('a lap by its driver as typed, and as written', await all(`strassmuller${run}`, `STRASSMÜLLER${run}`, `Straßmüller${run}`, `assmuller${run}`))
   ok('by the handle, with its sign and without', await all(`circle_w${run}`, `@circle_w${run}`, `ircle_W${run}`))
   ok('by its track and its caption, in any script', await all(`круг lodz${run}`, `ガレージ${run}`, `ｶﾞﾚｰｼﾞ${run}`, `forste ガレージ${run}`))
+  ok('and with ue for ü, whichever of them was written', await all(`strassmueller${run}`, `Straßmueller${run}`, `juergen strassmueller${run}`))
   ok('and by nothing else', await none(`strasmuller${run}`, `straßmüllerx${run}`, `lodz${run} forste`, `${run} circle_w`, ' '))
   const named = async (text) => (await nobody.ask('social/search', text)).drivers.some((d) => d.user.id === id), at = async (text) => (await nobody.ask('social/search', text)).tracks.some((t) => t.track.id === lap.track.id)
   ok('the driver and the track themselves too', (await Promise.all([`jurgen strassmuller${run}`, `ßmüller${run}`, `@circle_w${run}`].map(named))).every(Boolean) && (await Promise.all([`lodz${run}`, `ŁÓDŹ${run}`, `КРУГ łodz${run}`].map(at))).every(Boolean))
+  // Whom a mention offers is found by the same words: neither follows the other.
+  const x = await as(`circle_x${run}`), offers = async (text) => (await x.ask('social/mentionable', text)).some((u) => u.id === id), words = [`jurgen strassmuller${run}`, `STRASSMÜLLER${run}`, `strassmueller${run}`, `@circle_w${run}`, `ircle_w${run}`, `ssmuller${run}`]
+  ok('and whoever mentions them finds them by every one of these', (await Promise.all(words.map(offers))).every(Boolean) && (await Promise.all(words.map(named))).every(Boolean) && !(await offers(`strasmuller${run}`)))
+  await w.ask('social/block', `circle_x${run}`, true)
+  ok('but not somebody who blocked them', !(await Promise.all(words.map(offers))).some(Boolean))
   // Names folded by the rule there was before are folded again, by the clean-up.
   const db = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(db)).json()).result[0].uuid, q = async (sql) => { const r = await (await fetch(`${db}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!r.success) throw new Error(JSON.stringify(r)) }
-  await q(`UPDATE finds SET text = replace(text, 'ss', 'ß') WHERE kind = 'user' AND id = '${id}'; DELETE FROM parts WHERE kind = 'user' AND id = '${id}'; DELETE FROM upkeep WHERE k = 'folded'`)
+  await q(`UPDATE finds SET text = replace(text, 'ss', 'ß') WHERE kind = 'user' AND id = '${id}'; DELETE FROM parts WHERE kind = 'user' AND id = '${id}'; DELETE FROM upkeep WHERE k LIKE 'folded%'`)
   const before = await named(`strassmuller${run}`)
   await cron()
   ok('and one whose name was laid down before, after the clean-up', !before && await named(`strassmuller${run}`))

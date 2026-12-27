@@ -11,7 +11,6 @@ import { colours } from '../kit/theme'
 import type { LapTelemetry } from '../social/contracts'
 import { driveOf } from '../compare/drive'
 import { atFraction } from '../social/maths'
-import { turnFor } from '../social/watchHud'
 import { faceFor } from '../world/face'
 import { line, mark } from './paint'
 
@@ -56,7 +55,7 @@ const small = (b: Rect): Rect => { const w = Math.round(b.w * (b.w > b.h ? 0.34 
 
 /** The small map: all of the lap. */
 function mapOf(lap: LapTelemetry, r: Rect): { art: HTMLCanvasElement; map: DuoMap } {
-  const n = lap.x.length - 1, line: ArtLine = { x: lap.x, y: lap.y, speed: lap.speed }, p = { line, turn: turnFor(line, r.w, r.h), head: 0, foot: 0, bare: true, piece: false, width: 7 }, at = placeOf(p, r.w, r.h)
+  const n = lap.x.length - 1, line: ArtLine = { x: lap.x, y: lap.y, speed: lap.speed }, p = { line, head: 0, foot: 0, bare: true, piece: false, width: 7 }, at = placeOf(p, r.w, r.h)
   return { art: artCanvas(p, Math.round(r.w), Math.round(r.h)), map: { x: Array.from(at.px, (x) => x + r.x), y: Array.from(at.py, (y) => y + r.y), first: 0, of: n, w: at.w, r: 19 } }
 }
 

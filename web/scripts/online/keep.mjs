@@ -13,8 +13,10 @@ const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', shots = proces
 const dir = mkdtempSync(join(tmpdir(), 'pacer-keep-')), only = process.env.ONLY?.split(',')
 const made = (to, laps, chapters) => execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nfor p in sg.generate(sys.argv[2], laps=int(sys.argv[4]), chapters=int(sys.argv[5]), ffmpeg=sys.argv[3] or None).paths: print(p)', join(web, '..'), to, process.env.PACER_FFMPEG ?? '', `${laps}`, `${chapters}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim().split('\n')
 let bad = 0
-const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] })
+const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is || !more ? '' : ` ${more}`}`) }
+// The app that keeps everything here draws its sample's films in 3D. Where no graphics chip is, the processor does that, and a film of the driver's own took more than five minutes beside
+// it: PACER_PLAIN has Chrome without any 3D, as `npm run smoke -- --plain`.
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(process.env.PACER_PLAIN ? ['--disable-gpu', '--disable-software-rasterizer'] : []), '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] })
 const errors = [], told = []
 /** What must never be said to a server: what a camera calls its files, and degrees. */
 const NEVER = /G[XH]\d{6}|"(lat|lon|earth|chapters)"/i
@@ -166,7 +168,12 @@ async function cara() {
       await s.getByRole('combobox', { name: 'Caption' }).fill(`Before ${i} ${salt}`)
       await s.getByRole('button', { name: 'Post', exact: true }).click()
       await old.page.getByRole('article').filter({ hasText: `Before ${i} ${salt}` }).first().waitFor()
-      ok(`lap ${i + 1} has its video`, await until(async () => (await old.db('pacer', 'social')).some((r) => r.post?.caption === `Before ${i} ${salt}` && r.post.media?.state === 'ready'), 60_000))
+      // As long as the page is at it: writing a film takes a machine without a graphics chip minutes. It says itself when that fails.
+      const began = Date.now()
+      const film = async () => (await old.db('pacer', 'social')).find((r) => r.post?.caption === `Before ${i} ${salt}`)?.post.media
+      await until(async () => ((await film())?.state ?? 'preparing') !== 'preparing', 300_000)
+      console.log(`     (${((Date.now() - began) / 1000).toFixed(0)} s)`)
+      ok(`lap ${i + 1} has its video`, (await film())?.state === 'ready', JSON.stringify(await film()))
     }
     await old.page.evaluate((v) => localStorage.setItem('pacer.compare.films', v), FILM)
     ok('its backup counts them, and the marks on a video without telemetry', /3 shared laps.*1 set of marks on a video/.test(await old.backUp(file)))

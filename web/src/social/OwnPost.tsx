@@ -49,7 +49,7 @@ export const OfLogger = (props: { post: LapPost }) => (props.post.trace.logger ?
 export const FromFile = (props: { post: LapPost }) => (props.post.source ? <span class="soc-tag own" title="Its driver is who the file says">From a file</span> : null)
 
 /** Delete, asked twice in place. A session and its best lap are one post. */
-export function Remove(props: { post: LapPost; row?: boolean }) {
+export function Remove(props: { post: LapPost; row?: boolean; /** Where it was one of many: they stay in sight. */ onGone?: () => void }) {
   const [sure, setSure] = useState(false)
   const [error, say] = useState<string | null>(null)
   const go = async () => {
@@ -58,7 +58,8 @@ export function Remove(props: { post: LapPost; row?: boolean }) {
       await api.remove(props.post.id)
       refreshFeed()
       toast('Post deleted')
-      location.hash = props.post.source ? '#/' : '#/me'
+      if (props.onGone) props.onGone()
+      else location.hash = props.post.source ? '#/' : '#/me'
     } catch (e) {
       say(failed(e))
     }

@@ -18,7 +18,7 @@ const Edit = (props: { post: LapPost; onChange: () => void }) => (
 const ToFile = (props: { post: LapPost }) => <Opens label="Send to a friend" icon="download-simple" load={() => import('../friends/SendFriend')} open={(m, from) => m.openSendFriend(from, { post: props.post })} />
 
 const ToClip = (props: { post: LapPost }) => (
-  <Opens label="Save a vertical clip" icon="video-camera" load={() => import('../cards/Clip')} open={(m, from) => m.clipOf(from, props.post)} />
+  <Opens label="Save a video" icon="video-camera" load={() => import('../cards/Clip')} open={(m, from) => m.clipOf(from, props.post)} />
 )
 /** Who sees one's own post, changed in place (WEB-111). `onChange`: what is ranked, and what it is compared with, may be others. */
 function Audience(props: { post: LapPost; onChange: () => void }) {
@@ -46,13 +46,13 @@ function Audience(props: { post: LapPost; onChange: () => void }) {
   )
 }
 
-export default function OwnMenu(props: { post: LapPost; onChange: () => void; vs?: LapPost; whole?: boolean }) {
+export default function OwnMenu(props: { post: LapPost; onChange: () => void; vs?: LapPost; whole?: boolean; onGone?: () => void }) {
   const { post, onChange, whole } = props
   return (
     <div class="soc-own" role="group" aria-label={whole ? 'Your session' : 'Your lap'}>
       <div class="soc-acts"><Edit post={post} onChange={onChange} />{post.demo ? null : <Audience post={post} onChange={onChange} />}</div>
       <div class="soc-acts"><ToPicture row post={post} vs={props.vs} first={whole ? 'session' : undefined} />{whole ? null : <ToClip post={post} />}<ToFile post={post} />{post.savedByMe ? <SaveButton post={post} /> : null}</div>
-      <div class="soc-acts"><Remove row post={post} /></div>
+      <div class="soc-acts"><Remove row post={post} onGone={props.onGone} /></div>
     </div>
   )
 }

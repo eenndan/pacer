@@ -1,9 +1,9 @@
 // Messages (community.md §4.4). Who is in a thread is `thread_people`: `request` while somebody they did not let in waits for their yes, `left_at` while it is
 // not in their list (it is back when somebody writes there; for whoever was only written to, from the beginning). A group is left for good (`GONE`). In a thread no two messages have one
-// `at`, so it is their order, the cursor and how far one has read. What is said is in no log, no Activity and nothing that is told.
+// `at`, so it is their order, the cursor and how far one has read. Whoever was added to a group reads it from then on (`from_at`). What is said is in no log, no Activity and nothing that is told.
 import { readTalk, SOUND_MAX, type Talk } from '../../../../web/src/talk/clock'
 import { SocialError, type Page, type User } from '../../../../web/src/social/contracts'
-import { GROUP_MAX, MESSAGE_MAX, type Attach, type Message, type Reacted, type Thread } from '../../../../web/src/community/types'
+import { GROUP_MAX, GROUP_NAME_MAX, MESSAGE_MAX, type Attach, type Message, type Reacted, type Thread } from '../../../../web/src/community/types'
 import { Ctx, cursorIn, cursorOf, lost, need, newId, no, sent } from '../../ctx'
 import { peopleOf } from '../../dress'
 import { limit } from '../../limit'
@@ -29,26 +29,30 @@ const alive = (c: Ctx, t: Sql): Sql => sql`EXISTS (SELECT 1 FROM thread_people o
 /** Whether `u` (a row of users) has not let the reader in. */
 const asks = (c: Ctx): Sql => sql`(u.messages_for <> 'everyone' AND NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = u.id AND to_id = ${c.who}))`
 
-interface Row { id: string; name: string | null; pair: string | null; made_at: number; seen_at: number; muted: number; request: number; spoke: number | null }
+interface Row { id: string; name: string | null; pair: string | null; made_at: number; seen_at: number; muted: number; request: number; from_at: number; spoke: number | null }
 interface Said { id: string; thread_id: string; by_id: string; at: number; text: string; attach: string | null; talk: string | null; reply_to: string | null; gone_at: number | null; hidden_at: number | null }
 /** Taken back, or out of sight by staff: that one its author still sees. */
 const away = (c: Ctx, m: Said): boolean => m.gone_at !== null || (m.hidden_at !== null && m.by_id !== c.who)
 const here = (c: Ctx): Sql => sql`m.gone_at IS NULL AND (m.hidden_at IS NULL OR m.by_id = ${c.who})`
 
-const rows = (c: Ctx, where: Sql, many: number, before?: (string | number)[] | null): Promise<Row[]> => c.all<Row>(sql`SELECT * FROM (SELECT t.id, t.name, t.pair, t.made_at, p.seen_at, p.muted, p.left_at, p.request,
-    (SELECT m.at FROM messages m WHERE m.thread_id = t.id AND ${heard(c, sql`m.by_id`)} ORDER BY m.at DESC LIMIT 1) AS spoke FROM thread_people p JOIN threads t ON t.id = p.thread_id WHERE p.user_id = ${c.who} AND ${where} AND ${alive(c, sql`t.id`)})
+const rows = (c: Ctx, where: Sql, many: number, before?: (string | number)[] | null): Promise<Row[]> => c.all<Row>(sql`SELECT * FROM (SELECT t.id, t.name, t.pair, t.made_at, p.seen_at, p.muted, p.left_at, p.request, p.from_at,
+    (SELECT m.at FROM messages m WHERE m.thread_id = t.id AND m.at > p.from_at AND ${heard(c, sql`m.by_id`)} ORDER BY m.at DESC LIMIT 1) AS spoke FROM thread_people p JOIN threads t ON t.id = p.thread_id WHERE p.user_id = ${c.who} AND ${where} AND ${alive(c, sql`t.id`)})
   WHERE ${and(sql`left_at IS NULL OR spoke > left_at`, before && sql`(COALESCE(spoke, made_at), id) < (${before[0]}, ${before[1]})`)} ORDER BY COALESCE(spoke, made_at) DESC, id DESC LIMIT ${many}`)
+/** Whether thread `t` is in the list of the reader, whose row of it is `p`, as `rows` has it: for the account's own copy (account/leave.ts). */
+export const listed = (c: Ctx): Sql => sql`(${alive(c, sql`t.id`)} AND (p.left_at IS NULL OR EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = t.id AND m.at > MAX(p.left_at, p.from_at) AND ${heard(c, sql`m.by_id`)})))`
 async function row(c: Ctx, id: unknown): Promise<Row> { const t = (await rows(c, sql`t.id = ${idIn(id)}`, 1))[0]; if (!t) throw lost(THREAD); return t }
 const two = (t: Row): boolean => t.pair?.split('|').length === 2
 
 async function dressed(c: Ctx, all: readonly Said[], request: (thread: string) => boolean): Promise<Message[]> {
   const whole = all.filter((m) => !away(c, m) && m.attach), [people, reacted, att] = await Promise.all([peopleOf(c, all.map((m) => m.by_id)), reactedTo(c, all.map((m) => `message:${m.id}`)), attached(c, whole.map((m) => JSON.parse(m.attach!) as Attach))]), by = new Map(whole.map((m, i) => [m.id, att[i]!]))
+  // What was said before the reader was added is not named either: an answer to it is a message as any.
+  const to = all.flatMap((m) => m.reply_to ?? []), theirs = new Set(to.length ? (await c.all<{ id: string }>(sql`SELECT m.id FROM messages m JOIN thread_people p ON p.thread_id = m.thread_id AND p.user_id = ${c.who} WHERE m.id IN ${list(to)} AND m.at > p.from_at`)).map((m) => m.id) : [])
   return all.flatMap((m): Message[] => {
     const from = people.get(m.by_id), a = by.get(m.id), does = reacted.get(`message:${m.id}`)
     if (!from) return []
     if (away(c, m)) return [{ id: m.id, threadId: m.thread_id, from, at: m.at, text: '', deleted: true, ...(m.by_id === c.who ? { mine: true } : {}) }]
     // A stranger's voice is not played to anybody who has not let them in.
-    return [{ id: m.id, threadId: m.thread_id, from, at: m.at, text: m.text, ...(a ? { attach: a } : {}), ...(m.talk && !request(m.thread_id) ? { talk: JSON.parse(m.talk) as Talk } : {}), ...(m.reply_to ? { replyTo: m.reply_to } : {}), ...(does ? { reacted: does } : {}), ...(m.by_id === c.who ? { mine: true } : {}) }]
+    return [{ id: m.id, threadId: m.thread_id, from, at: m.at, text: m.text, ...(a ? { attach: a } : {}), ...(m.talk && !request(m.thread_id) ? { talk: JSON.parse(m.talk) as Talk } : {}), ...(m.reply_to && theirs.has(m.reply_to) ? { replyTo: m.reply_to } : {}), ...(does ? { reacted: does } : {}), ...(m.by_id === c.who ? { mine: true } : {}) }]
   })
 }
 async function threadsOf(c: Ctx, all: readonly Row[]): Promise<Thread[]> {
@@ -60,7 +64,7 @@ async function threadsOf(c: Ctx, all: readonly Row[]): Promise<Thread[]> {
     c.all<{ thread_id: string; n: number }>(sql`SELECT m.thread_id, COUNT(*) AS n FROM thread_people p JOIN messages m ON m.thread_id = p.thread_id AND m.at > p.seen_at WHERE p.user_id = ${c.who} AND p.thread_id IN ${list(ids)} AND m.by_id <> ${c.who} AND ${here(c)} AND ${heard(c, sql`m.by_id`)} GROUP BY m.thread_id`),
   ])
   const [people, last] = await Promise.all([peopleOf(c, who.map((w) => w.user_id)), dressed(c, said, (t) => asked.has(t))])
-  return all.map((t): Thread => ({ id: t.id, people: who.flatMap((w): User[] => { const u = w.thread_id === t.id && people.get(w.user_id); return u ? [u] : [] }), ...(t.name ? { name: t.name } : {}), last: last.find((m) => m.threadId === t.id) ?? null, unread: unread.find((u) => u.thread_id === t.id)?.n ?? 0,
+  return all.map((t): Thread => ({ id: t.id, people: who.flatMap((w): User[] => { const u = w.thread_id === t.id && people.get(w.user_id); return u ? [u] : [] }), ...(two(t) ? {} : { group: true as const }), ...(t.name ? { name: t.name } : {}), last: last.find((m) => m.threadId === t.id) ?? null, unread: unread.find((u) => u.thread_id === t.id)?.n ?? 0,
     ...(t.request ? { request: true as const } : {}), ...(t.muted ? { muted: true } : {}) }))
 }
 const thread = async (c: Ctx, id: unknown): Promise<Thread> => (await threadsOf(c, [await row(c, id)]))[0]!
@@ -74,7 +78,7 @@ async function said(c: Ctx, id: unknown): Promise<{ m: Said; t: Row }> {
   const m = await c.one<Said>(sql`SELECT * FROM messages m WHERE id = ${idIn(id)} AND ${here(c)} AND ${heard(c, sql`m.by_id`)}`)
   // One said where the reader is not is no message either: by another line it would be told that there is one (SRV-91).
   const t = m && (await rows(c, sql`t.id = ${m.thread_id}`, 1))[0]
-  if (!m || !t) throw lost('That message')
+  if (!m || !t || m.at <= t.from_at) throw lost('That message')
   return { m, t }
 }
 /** For people/reports.ts: one message as somebody in the conversation has it before them. */
@@ -85,6 +89,16 @@ export const hears = (c: Ctx, id: string): Promise<boolean> => said(c, id).then(
 export async function pairIn(c: Ctx, id: string): Promise<{ by: string[]; on: string; lap: string } | null> {
   const is = await said(c, id).catch(() => null), a = is?.m.attach ? JSON.parse(is.m.attach) as Attach : null
   return a?.kind === 'compare' ? { by: [is!.m.by_id], on: a.b, lap: a.a } : null
+}
+/** The reader is in it, asked in the statement itself. */
+const amongst = (c: Ctx, t: Sql = sql`threads.id`): Sql => sql`EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = ${t} AND p.user_id = ${c.who} AND p.request = 0 AND ${stays})`
+/** One the reader is in, and said yes to, that is no conversation of two. */
+async function group(c: Ctx, id: unknown): Promise<Row> {
+  need(c)
+  const t = await row(c, id)
+  if (t.request) throw no('Accept the conversation first.')
+  if (two(t)) throw no('Only a group has a name and takes more drivers. Begin one.')
+  return t
 }
 async function mark(c: Ctx, id: unknown, set: Sql): Promise<void> {
   need(c)
@@ -114,7 +128,7 @@ export const messages = {
   messages: async (c, id: unknown, cursor?: string | null): Promise<Page<Message>> => {
     need(c)
     const t = await row(c, id), at = cursorIn(cursor, 1)
-    const all = await c.all<Said>(sql`SELECT * FROM messages m WHERE thread_id = ${t.id} AND ${and(heard(c, sql`m.by_id`), at && sql`at < ${at[0]}`)} ORDER BY at DESC LIMIT 31`), page = all.slice(0, 30)
+    const all = await c.all<Said>(sql`SELECT * FROM messages m WHERE thread_id = ${t.id} AND m.at > ${t.from_at} AND ${and(heard(c, sql`m.by_id`), at && sql`at < ${at[0]}`)} ORDER BY at DESC LIMIT 31`), page = all.slice(0, 30)
     return { items: await dressed(c, page, () => !!t.request), next: all.length > 30 ? cursorOf(page.at(-1)!.at) : null }
   },
   /** One thread for the same people whoever begins it, also when two do at once: `pair` holds them all, sorted. */
@@ -136,6 +150,38 @@ export const messages = {
     tell(c, [me.id], { names: ['threads'] })
     return thread(c, (await c.one<{ id: string }>(sql`SELECT id FROM threads WHERE pair = ${pair}`))!.id)
   },
+  /** A group's name, which all in it may give and nobody else sees; none: its people's names again. */
+  nameThread: async (c, id: unknown, name: unknown): Promise<Thread> => {
+    const t = await group(c, id), words = text(name, GROUP_NAME_MAX).replace(/\s+/g, ' ')
+    await limit(c, 'name thread', 20, 36e5)
+    await c.run(sql`UPDATE threads SET name = ${words || null} WHERE id = ${t.id} AND ${amongst(c)}`)
+    await told(c, t.id)
+    return thread(c, t.id)
+  },
+  /** More drivers into a group, by whoever is in it. They read what is said from now on. Whoever did not let the reader in is asked first, and so is whoever had left it; who said no to it is not asked again. */
+  addToThread: async (c, id: unknown, handles: unknown): Promise<Thread> => {
+    const t = await group(c, id), many = `A group has ${GROUP_MAX} drivers at most.`
+    if (!Array.isArray(handles) || !handles.length || handles.length >= GROUP_MAX || !handles.every((h) => typeof h === 'string' && h.length <= 40)) throw no(many)
+    const named = [...new Set((handles as string[]).map((h) => h.toLowerCase()))]
+    const people = await c.all<{ id: string; name: string; messages_for: string; within: number; refused: number }>(sql`SELECT id, name, messages_for, EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = ${t.id} AND p.user_id = u.id AND ${stays}) AS within, EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = ${t.id} AND p.user_id = u.id AND p.left_at >= ${GONE} AND p.request = 1) AS refused FROM users u WHERE handle IN ${list(named)} AND (id = ${c.who} OR ${heard(c, sql`u.id`)})`)
+    if (people.length < named.length) throw lost('That driver')
+    const come = people.filter((p) => !p.within), shut = come.find((p) => p.messages_for === 'nobody'), ids = list(come.map((p) => p.id))
+    if (shut) throw new SocialError('forbidden', `${shut.name} doesn't take messages.`)
+    const out = come.find((p) => p.refused)
+    if (out) throw new SocialError('forbidden', `${out.name} left this group.`)
+    if (!come.length) return thread(c, t.id)
+    await limit(c, 'thread', 40, 36e5)
+    const [put] = await c.batch([
+      sql`INSERT INTO thread_people (thread_id, user_id, seen_at, left_at, request, from_at) SELECT t.id, u.id, t.last_at, t.last_at, ${asks(c)}, t.last_at FROM threads t JOIN users u ON u.id IN ${ids}
+        WHERE t.id = ${t.id} AND ${amongst(c, sql`t.id`)} AND (SELECT COUNT(*) FROM thread_people p WHERE p.thread_id = t.id AND ${stays}) + ${come.length} <= ${GROUP_MAX}
+        ON CONFLICT (thread_id, user_id) DO UPDATE SET seen_at = excluded.seen_at, left_at = excluded.left_at, from_at = excluded.from_at, request = 1 WHERE thread_people.left_at >= ${GONE} AND thread_people.request = 0`,
+      // It is no longer the conversation of just those it began with: whoever asks for these again begins one.
+      sql`UPDATE threads SET pair = NULL WHERE id = ${t.id} AND EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = threads.id AND p.user_id IN ${ids} AND ${stays})`,
+    ])
+    if (!put) throw no(many)
+    await told(c, t.id)
+    return thread(c, t.id)
+  },
   send: async (c, threadId: unknown, draft: unknown): Promise<Message> => {
     const me = need(c), d = obj(draft, 'key', 'text', 'attach', 'talk', 'sound', 'replyTo'), t = await row(c, threadId), key = keyIn(d.key), words = text(d.text, MESSAGE_MAX), ref = d.attach === undefined ? null : attachIn(d.attach), re = d.replyTo === undefined ? null : idIn(d.replyTo)
     if (!words && !ref) throw no('Write something first.')
@@ -150,7 +196,7 @@ export const messages = {
       const [, put] = await giving(c, `talk:message:${id}`, sound ? [sound.key] : [], [
         // Who may write to them is what they say when the first word comes, not when the thread was opened.
         sql`UPDATE thread_people SET request = (SELECT ${asks(c)} FROM users u WHERE u.id = thread_people.user_id) WHERE thread_id = ${t.id} AND user_id <> ${me.id} AND ${none}`,
-        sql`INSERT INTO messages (id, thread_id, by_id, at, text, attach, talk, sound_key, reply_to) SELECT ${id}, t.id, ${me.id}, MAX(${c.now}, t.last_at + 1), ${words}, ${ref && JSON.stringify(ref)}, ${talk && JSON.stringify(talk)}, ${sound?.key ?? null}, (SELECT id FROM messages WHERE id = ${re} AND thread_id = t.id)
+        sql`INSERT INTO messages (id, thread_id, by_id, at, text, attach, talk, sound_key, reply_to) SELECT ${id}, t.id, ${me.id}, MAX(${c.now}, t.last_at + 1), ${words}, ${ref && JSON.stringify(ref)}, ${talk && JSON.stringify(talk)}, ${sound?.key ?? null}, (SELECT id FROM messages WHERE id = ${re} AND thread_id = t.id AND at > ${t.from_at})
           FROM threads t WHERE t.id = ${t.id} AND ${alive(c, sql`t.id`)} AND EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = t.id AND p.user_id = ${me.id} AND ${stays})
           ${two(t) ? sql`AND NOT EXISTS (SELECT 1 FROM thread_people p JOIN users u ON u.id = p.user_id WHERE p.thread_id = t.id AND p.user_id <> ${me.id} AND u.messages_for = 'nobody' AND (p.request = 1 OR ${none}))` : sql``} ON CONFLICT (id) DO NOTHING`,
         sql`UPDATE threads SET last_at = MAX(last_at, COALESCE((SELECT MAX(at) FROM messages WHERE thread_id = ${t.id}), 0)) WHERE id = ${t.id}`,
@@ -197,7 +243,7 @@ export const messages = {
 
 /** Whether somebody has asked since the reader last had their requests before them: yes or no, never how many. A request asks once, with its first word; more words, or a new try after a no, do not ask again. */
 const fresh = async (c: Ctx): Promise<boolean> => !!c.me && !!(await c.one(sql`SELECT 1 FROM thread_people p WHERE user_id = ${c.who} AND request = 1 AND muted = 0 AND ${alive(c, sql`p.thread_id`)}
-    AND (SELECT CASE WHEN SUM(m.gone_at IS NULL AND m.hidden_at IS NULL) > 0 THEN MIN(m.at) END FROM messages m WHERE m.thread_id = p.thread_id AND ${heard(c, sql`m.by_id`)} AND ${unmuted(c, sql`m.by_id`)})
+    AND (SELECT CASE WHEN SUM(m.gone_at IS NULL AND m.hidden_at IS NULL) > 0 THEN MIN(m.at) END FROM messages m WHERE m.thread_id = p.thread_id AND m.at > p.from_at AND ${heard(c, sql`m.by_id`)} AND ${unmuted(c, sql`m.by_id`)})
       > MAX(p.seen_at, COALESCE(p.left_at, 0), (SELECT asks_seen_at FROM users WHERE id = ${c.who})) LIMIT 1`))
 export const requests = {
   fresh,
