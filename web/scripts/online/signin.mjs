@@ -49,7 +49,7 @@ try {
   await page.waitForFunction(() => document.activeElement?.classList.contains('si-code'))
   await page.evaluate((c) => navigator.clipboard.writeText(`${c.slice(0, 3)} ${c.slice(3)}`), code)
   await page.keyboard.press('ControlOrMeta+v')
-  await sheet.getByLabel('Name').fill('Wálk Er')
+  await sheet.getByLabel('Name', { exact: true }).fill('Wálk Er')
   ok('pasted with a space it is taken, and a new account is asked its name', (await sheet.getByLabel('Username').inputValue()) === 'walk_er')
   await sheet.getByLabel('Username').fill('support')
   await button('Continue', sheet).click()
