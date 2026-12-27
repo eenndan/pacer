@@ -30,6 +30,6 @@ export default Object.fromEntries([['compare-who-and-why'], ['compare-who-and-wh
   await go('?social-as=apex_otter#/compare/s156/s50/s1?p=c2&f=1')
   await page.locator('.cs-loss li').first().waitFor()
   expect(/^3 You, as Mika Marrow does/.test(one(await tip.locator('header > span').first().innerText())), `whose advice: ${one(await tip.locator('header').innerText())}`)
-  if (as) expect(one(await page.locator('.wy-n').innerText()) === 'C22' && await page.locator('.wy-n .cs-dot').innerText() === '2', `whose loss: ${one(await page.locator('.wy').innerText())}`)
+  if (as) expect(one(await page.locator('.wy-n').innerText()) === 'C2' && await page.locator('.wy > .cs-dot').innerText() === '2', `whose loss: ${one(await page.locator('.wy').innerText())}`)
   return says
 } }]))

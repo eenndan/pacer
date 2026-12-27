@@ -68,11 +68,13 @@ const s2 = (ms: number) => `${seconds(Math.abs(ms))} s`
 /** What a comparison is called until its author says otherwise. */
 export function titleOf(cmp: CompareAnswer, track: string): string {
   // Never more than the gap (SRV-104): "0.50 s in C2 and C8" stood over a gap of 0.379, as some of it was won back elsewhere.
-  const gap = cmp.parts.reduce((s, _, k) => s + lossAt(cmp, k, LAP, REF), 0), top = rowsOf(cmp, LAP).lose.filter((x) => x.run || cmp.parts[x.from]!.corner).slice(0, 2), name = (x: Item) => (x.run || x.of ? runName(x).replace(' with the way out', '') : x.name), [one, two] = top
-  if (Math.abs(gap) < lapMs(cmp, LAP, REF)) return one ? `Level, with ${s2(one.ms)} lost in ${name(one)}` : `Level at ${track}`
-  if (gap < 0) return `${s2(gap)} ahead${one ? `, ${s2(one.ms)} lost in ${name(one)}` : ` at ${track}`}`
+  const gap = cmp.parts.reduce((s, _, k) => s + lossAt(cmp, k, LAP, REF), 0), lose = rowsOf(cmp, LAP).lose, way = (x: Item | undefined) => !!x && !x.run && !cmp.parts[x.from]!.corner
+  // The way between two corners stands alone, and only where it is what the list has first.
+  const [one, two] = way(lose[0]) ? [lose[0]!] : lose.filter((x) => !way(x)), name = (x: Item) => (way(x) ? `between ${x.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the').replace(' to ', ' and ')}` : `in ${x.run || x.of ? runName(x) : x.name}`)
+  if (Math.abs(gap) < lapMs(cmp, LAP, REF)) return one ? `Level, with ${s2(one.ms)} lost ${name(one)}` : `Level at ${track}`
+  if (gap < 0) return `${s2(gap)} ahead${one ? `, ${s2(one.ms)} lost ${name(one)}` : ` at ${track}`}`
   if (!one) return `${s2(gap)} at ${track}`
-  return two && one.ms + two.ms <= gap ? `${s2(one.ms + two.ms)} in ${name(one)} and ${name(two)}` : one.ms <= gap ? `${s2(one.ms)} in ${name(one)}` : `${s2(gap)} behind, most lost in ${name(one)}`
+  return two && one.ms + two.ms <= gap ? `${s2(one.ms + two.ms)} ${name(one)} and ${name(two).slice(3)}` : one.ms <= gap ? `${s2(one.ms)} ${name(one)}` : `${s2(gap)} behind, most lost ${name(one)}`
 }
 
 /** Where the story goes for one note: it comes in at `lead`, slows at `slow`, and holds at `at`. */

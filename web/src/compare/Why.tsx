@@ -46,7 +46,8 @@ export default function Why(props: { st: Studio; lap: number; open: () => void }
   const name = holds && !c ? holds.name : p.name.replace(' to ', ' – ')
   return (
     <button type="button" class="wy" aria-label={`${holds && !c ? name : p.name}, ${nameIn(slots, slots[focus]!, slots[0]!)}: ${cells.map((x) => x.said).join(', ')}. Open the corners`} onClick={() => { if (part !== k && !(holds && !c && holds.from !== holds.to)) st.select(k, st.s.playing); props.open() }}>
-      <b class="wy-n">{name}{/* Not one's own: whose it is, as what to try right under it is one's own (SRV-104). */}{slots[focus]!.post.mine && slots.filter((x) => x.post.mine).length < 2 ? null : <i class="cs-dot" data-slot={focus} aria-hidden="true">{focus + 1}</i>}</b>
+      <b class="wy-n">{name}</b>
+      {/* Not one's own: whose it is, as what to try right under it is one's own (SRV-104). */}{slots[focus]!.post.mine && slots.filter((x) => x.post.mine).length < 2 ? null : <i class="cs-dot" data-slot={focus} aria-hidden="true">{focus + 1}</i>}
       {cells.map((x) => <span key={x.name} class="wy-c"><small>{x.name}</small><b class="tnum" data-is={x.is}>{x.text}{x.unit ? <i>{x.unit}</i> : null}</b></span>)}
       <Icon name="caret-right" size={16} />
     </button>

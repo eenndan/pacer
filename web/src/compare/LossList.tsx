@@ -65,7 +65,7 @@ export default function Losses(props: { st: Studio }) {
     return said.find((t) => /brake/i.test(t)) ?? said[0] ?? ''
   }
   const row = (x: Item, n = '', blind = false, inside = false, traded = false) => {
-    const on = isOn(st, x), s = x.ms / 1000, text = says(x), limit = (x.usual?.limit ?? x.level) / 1000, even = traded || !blind && (x.usual ? !x.usual.told : Math.abs(s) < limit), p = answer.parts[x.from]!, q = answer.parts[x.to]!, pair = !!x.of && !x.run && x.of[0]!.ms * x.of[1]!.ms > 0, open = !!x.of && (on || x.of.some((y) => isOn(st, y))), slip = usual || x.run ? '' : odd[x.from], here = x.usual ? `This lap ${signed(answer.parts.slice(x.from, x.to + 1).reduce((sum, y) => sum + y.ms[focus]! - y.ms[0]!, 0))}\u00a0s` : ''
+    const on = isOn(st, x), s = x.ms / 1000, text = says(x), limit = (x.usual?.limit ?? x.level) / 1000, even = traded || !blind && (x.usual ? !x.usual.told : Math.abs(s) < limit), p = answer.parts[x.from]!, q = answer.parts[x.to]!, pair = !!x.of && !x.run && x.of[0]!.ms * x.of[1]!.ms > 0, open = !!x.of && (on || x.of.some((y) => isOn(st, y) || y.of?.some((z) => isOn(st, z)))), slip = usual || x.run ? '' : odd[x.from], here = x.usual ? `This lap ${signed(answer.parts.slice(x.from, x.to + 1).reduce((sum, y) => sum + y.ms[focus]! - y.ms[0]!, 0))}\u00a0s` : ''
     return (
       <li key={x.name} class={inside ? 'cs-sub' : undefined}>
         <button type="button" class="cs-row" data-run={x.run ? true : undefined} aria-pressed={on} aria-expanded={x.of ? open : undefined} onClick={() => (on ? st.toggle() : goTo(st, x))} aria-label={`${x.name}${x.run && !/ with | out of /.test(x.name) ? ' together' : ''}: ${blind ? '' : even ? `${gap(s)} s, too close to tell.` : `${hundredths(x.ms)} s ${s > 0 ? 'lost' : 'won'}.`} ${text && `${text}. `}${pair ? `${addsUp(x.ms, x.of![0]!.ms, 3)} out of it. ` : ''}${here && `${here}. `}${on && playing ? 'Pause' : 'Play it'}`}>
@@ -80,7 +80,7 @@ export default function Losses(props: { st: Studio }) {
       </li>
     )
   }
-  const third = !lose.length && !gain.length && !trades.length ? first(answer, focus, usual) : null, wide = third && { name: third.run!.name, span: third.run!.span, ms: third.ms, level: third.level }, only = !lose.length && !gain.length && !trades.length, there = !!third && isOn(st, third), rest = usual ? 0 : restOf(answer, focus, 0, runs), line = usual ? null : lineOf(answer, focus)
+  const third = !lose.length && !gain.length ? first(answer, focus, usual) : null, wide = third && { name: third.run!.name, span: third.run!.span, ms: third.ms, level: third.level }, only = !lose.length && !gain.length && !trades.length, there = !!third && isOn(st, third), rest = usual ? 0 : restOf(answer, focus, 0, runs), line = usual ? null : lineOf(answer, focus)
   const more = usual ? rows.rest.map((x) => () => row(x)) : level.map((r) => () => row(plain(r), '', lists.blind.includes(r)))
   // The first five; all of them once asked for, or while one further down is played.
   const few = every || lose.length <= FEW + 1 || lose.slice(FEW).some((x) => isOn(st, x)) ? lose.length : FEW
