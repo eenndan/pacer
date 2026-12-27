@@ -107,7 +107,7 @@ export default {
     await bio.fill('x'.repeat(158))
     await bio.press('End')
     await bio.pressSequentially('yz')
-    expect(!(await page.getByText('letters at most').count()), 'a field that is not full says it is')
+    expect(!(await page.getByText(/^Full:/).count()), 'a field that is not full says it is')
     await bio.pressSequentially('!')
     await page.getByText('Full: 160 letters at most').waitFor()
     step('a helmet by the arrows')
