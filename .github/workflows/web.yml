@@ -50,6 +50,7 @@ jobs:
     needs: what
     if: ${{ needs.what.outputs.server == 'true' }}
     runs-on: ubuntu-latest
+    # Eight were no longer enough (SRV-99): web/main itself was cut off at e38c2c9, with nothing wrong.
     timeout-minutes: 12
     env:
       WRANGLER_SEND_METRICS: 'false'
