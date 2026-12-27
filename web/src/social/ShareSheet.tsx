@@ -362,8 +362,8 @@ function TrackPanel(props: { tracks: Track[]; on: string; name: string; due: boo
   const pick = (id: string, called?: string) => { if (performance.now() - since.current > 350) props.pick(id, called) }
   const list = props.tracks.filter((t) => `${t.name} ${t.country}`.toLowerCase().includes(words)), same = props.tracks.find((t) => t.name.toLowerCase() === called.toLowerCase())
   const fresh = called && !same ? <SheetRow key="new" icon={<Icon name="plus" size={20} />} title={called} line="A new track" on={props.on === NEW && called === props.name} onClick={() => pick(NEW, called)} /> : null
-  /** Enter takes what is meant beyond doubt: that name, the only track found, or a new one where none was. */
-  const enter = (e: Event) => { e.preventDefault(); const one = words ? same ?? (list.length === 1 ? list[0] : undefined) : undefined; if (one) pick(one.id); else if (words && !list.length) pick(NEW, called) }
+  /** Enter takes what is meant beyond doubt: that name, the only track found, or a new one where none was. At once: what was typed first is no second press on Post. */
+  const enter = (e: Event) => { e.preventDefault(); const one = words ? same ?? (list.length === 1 ? list[0] : undefined) : undefined; if (one) props.pick(one.id); else if (words && !list.length) props.pick(NEW, called) }
   return (
     <form ref={form} tabIndex={-1} class="mk-tracks" aria-label="Which track" onSubmit={enter}>
       {props.due ? <p class="k-meta mk-due" id="mk-due">Choose it, or type its name. Then your lap is posted.</p> : null}
