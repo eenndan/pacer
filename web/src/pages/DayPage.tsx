@@ -1,7 +1,7 @@
 // A day (SRV-46; docs/BACKEND-PLAN.md): everybody's laps of one track on one date. Who was there, the best of each, the quickest four in a film, corner by corner who
 // has it and what one could learn from whom, what was said; once it is over, the picture of it first.
 import { onward } from '../boards/onward'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useMemo, useRef, useState } from 'preact/hooks'
 import { asMe } from '../community/asMe'
 import { DAYS, day, dayTalk, joinDay, makeDay, sayInDay, unsayInDay } from '../community/api/days'
 import { ago } from '../community/feed/Head'
@@ -82,13 +82,13 @@ function One({ d, link, set }: { d: Day; link?: string; set: (d: Day) => void })
       {groups.length > 1 ? <div class="k-chips" role="group" aria-label="Class and weather">{groups.map(([k, g]) => <Chip key={k} on={k === at?.[0]} onClick={() => choose(k)}>{g[0]!.vehicleClass}{g[0]!.conditions === 'Dry' ? '' : `, ${g[0]!.conditions.toLowerCase()}`} {g.length}</Chip>)}</div> : null}
       {laps.length ? (
         <div class="dy-two">
-          <div class="dy-side"><Bests d={d} laps={laps} me={me} />{laps.length < 2 && isIn ? <p class="dy-alone"><b>One lap makes no day.</b> {bare ? 'Add yours, and they stand side by side, corner by corner.' : 'Ask who was there: their laps come beside yours, corner by corner.'}</p> : null}{isIn || d.sample ? <Talk d={d} /> : null}</div>
+          <div class="dy-side"><Bests d={d} laps={laps} me={me} />{laps.length < 2 && isIn ? <p class="dy-alone"><b>One lap makes no day.</b> {bare ? 'Add yours, and they stand side by side, corner by corner.' : 'Ask who was there: their laps come beside yours, corner by corner.'}</p> : null}{isIn || d.sample ? <Talk key={d.id} d={d} /> : null}</div>
           <div class="dy-main">
             {laps.length > 1 ? <Four key={laps.slice(0, MAX_LAPS).map((p) => p.id).join(' ')} laps={laps.slice(0, MAX_LAPS)} /> : null}
             {laps.length > 1 ? <Corners laps={laps} me={me} t={corners.t} error={corners.error} all={all} more={() => every(true)} /> : null}
           </div>
         </div>
-      ) : <><Empty icon="flag-checkered" title={out ? 'You will see their laps once you are in' : 'No lap of this day yet'} line={out ? 'Those that they share with you.' : 'What was in it was taken back, or is not shared with you.'} action={isIn && !bare ? { label: 'Post a lap', onClick: shareALap } : undefined} />{isIn ? <Talk d={d} /> : null}</>}
+      ) : <><Empty icon="flag-checkered" title={out ? 'You will see their laps once you are in' : 'No lap of this day yet'} line={out ? 'Those that they share with you.' : 'What was in it was taken back, or is not shared with you.'} action={isIn && !bare ? { label: 'Post a lap', onClick: shareALap } : undefined} />{isIn ? <Talk key={d.id} d={d} /> : null}</>}
       {isIn ? <Leave d={d} /> : null}
     </div>
   )
@@ -151,7 +151,6 @@ function Four({ laps }: { laps: LapPost[] }) {
 
 function Talk({ d }: { d: Day }) {
   const said = useLive(() => dayTalk(d.id), [d.id], DAYS), [text, type] = useState(''), [busy, wait] = useState(false), key = useRef(requestKey()).current
-  useEffect(() => type(''), [d.id])
   const send = async (e: SubmitEvent) => {
     e.preventDefault()
     if (!text.trim() || busy) return
