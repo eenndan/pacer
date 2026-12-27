@@ -87,6 +87,11 @@ export async function factsOf(c: Ctx, where: Sql): Promise<Facts[]> {
 }
 
 /** Laps by id, those the reader may see. `whole`: with the clip's address and clock, which a list leaves out. `bare`: facts alone, no trace (domains/circle.ts). */
+/** Which of these laps the reader may see, and on which track each is: a lap that is only told of asks for no more (SRV-95). */
+export async function tracksOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, { track: { id: string } }>> {
+  const all = [...new Set(ids)]
+  return new Map(all.length ? (await c.all<{ id: string; track_id: string }>(sql`SELECT l.id, l.track_id FROM laps l WHERE l.id IN ${list(all)} AND ${seesLap(c)}`)).map((r) => [r.id, { track: { id: r.track_id } }]) : [])
+}
 export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare = false): Promise<Map<string, LapPost>> {
   const all = [...new Set(ids)]
   if (!all.length) return new Map()

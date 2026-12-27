@@ -74,6 +74,8 @@ export default {
     await to.getByRole('button', { name: 'Leave out Kerb Heron' }).waitFor()
     await to.getByRole('button', { name: 'Send', exact: true }).click()
     await page.getByText('Sent to Kerb Heron').waitFor()
+    // It says so and then closes, for a fifth of a second: until it has, what is typed behind it goes nowhere (SRV-99; WebKit on a busy runner, twice).
+    await to.waitFor({ state: 'detached' })
     step('in the conversation')
     await go('#/messages/th-rival')
     await page.getByRole('region', { name: 'Kerb Heron' }).getByRole('link', { name: /Mika Marrow.*Apex Otter|Apex Otter.*Mika Marrow/ }).waitFor()

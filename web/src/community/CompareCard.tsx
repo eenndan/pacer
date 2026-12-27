@@ -10,7 +10,7 @@ import { Icon } from '../kit/Icon'
 import { DeltaPill, LapTime } from '../kit/marks'
 import type { LapPost } from '../social/contracts'
 import { atFraction, fractionAt } from '../social/maths'
-import { hrefOf } from './attach'
+import { compareHref, hrefOf } from './attach'
 import { cornerLine, factsOf, keyCorner, type Facts } from './facts'
 import { Shot } from './Shot'
 import type { Attached } from './types'
@@ -74,7 +74,7 @@ function PairMap(props: { small: boolean; f: Facts | null; a: LapPost; playing: 
 
 export function CompareCard(props: CompareCardProps) {
   const { of, look = 'tile' } = props, [a, b] = of.gone ? [] : of.ref.kind === 'collection' ? [of.laps[0]] : of.laps, post = of.ref.kind === 'compare' ? props.from : of.ref.kind === 'analysis' || of.ref.kind === 'duel' ? of.ref.id : undefined
-  const href = hrefOf(of.ref) + (post && of.ref.kind === 'compare' ? `${of.ref.at ? '&' : '?'}of=${post}` : '')
+  const href = of.ref.kind === 'compare' ? compareHref(of.ref, post) : hrefOf(of.ref), more = of.ref.kind === 'compare' ? of.ref.more?.length ?? 0 : 0
   const [f, set] = useState<Facts | null>(null), [failed, fail] = useState(false), [playing, play] = useState(false), box = useRef<HTMLDivElement>(null)
   // Worked out once it is nearly in view: a long feed asks for no more than what is looked at.
   useEffect(() => {
@@ -109,7 +109,7 @@ export function CompareCard(props: CompareCardProps) {
       </div>
       <a class="cc-open" href={href} onClick={open} aria-label={b ? `Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
         <span class="cc-sides">{b ? <><Side p={b} slot={0} /><Side p={a} slot={1} /></> : <Side p={a} time={look === 'row'} />}</span>
-        {b || look === 'row' ? <span class="cc-line k-meta">{look === 'row' ? delta : null}{b ? (failed ? a.track.name : f ? key ?? (f.level ? 'Level' : SPREAD) : ' ') : `${a.track.name} · ${a.vehicleClass}`}</span> : null}
+        {b || look === 'row' ? <span class="cc-line k-meta">{look === 'row' ? delta : null}{b ? (failed ? a.track.name : f ? key ?? (f.level ? 'Level' : SPREAD) : ' ') : `${a.track.name} · ${a.vehicleClass}`}{more ? ` · and ${more} more ${more === 1 ? 'lap' : 'laps'}` : null}</span> : null}
       </a>
     </div>
   )
