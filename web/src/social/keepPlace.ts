@@ -2,7 +2,7 @@
 // deleted, a sheet whose "⋯" went with its lap): the browser then puts the focus on the page itself, and a screen reader starts
 // again at the top. One rule for all of it, here: the focus goes to what took that place, which is the first thing to stop at
 // after the last one before it, in the nearest box that is still there. Who sees to it themselves (a page's heading, "Undo") was there first, and nothing is done.
-// Only for a focus put there by the keyboard; under a mouse or a finger nothing is watched at all.
+// Only for a focus put there by the keyboard; under a mouse or a finger nothing is watched, and only where it was is known (`pressed`).
 
 import './keepPlace.css'
 import { radioKeys } from './radioKeys'
@@ -23,6 +23,9 @@ const page = (): string => location.hash.split('?')[0]!
 const able = (e: HTMLElement): boolean => e.isConnected && !e.matches(':disabled') && !e.closest('[inert]') && e.getClientRects().length > 0 && getComputedStyle(e).visibility === 'visible'
 
 let spot: Spot | null = null, asked = false
+/** Where a mouse or a finger was last. Nothing is watched for it; but a sheet it opened may be gone on with by the keys, and what opened it be gone at the end: then this is
+ *  where they go back to. The focus was on nothing (SRV-105). */
+let pressed: Spot | null = null
 /** The focus is moving by a key that moves it, or by settle(): only then is what gets it scrolled to. Who puts it somewhere without
  *  moving the page (`preventScroll`: a list come back to, a heading, the full screen given back) means that (WEB-171). */
 let going = false
@@ -52,7 +55,7 @@ const later = (): void => { asked = true; setTimeout(settle, 100) }
 function settle(): void {
   asked = false
   if (!spot || document.activeElement !== document.body) return
-  if (!spot.root.isConnected) spot = spot.under   // its sheet is closed, and what opened it is gone
+  while (spot && !spot.root.isConnected) spot = spot.under   // its sheet is closed, and what opened it is gone
   if (!spot) return
   if (spot.page !== page()) return void (spot = null)   // another page sees to its own
   const now = performance.now(), { el, root } = spot, back = able(el)
@@ -90,18 +93,28 @@ const watch = new MutationObserver(look)
 addEventListener('focusin', (e) => {
   const el = e.target as HTMLElement
   if (choice(el, e.relatedTarget)) return
-  if (!el.matches(':focus-visible')) return drop()
+  const at = place(el)
+  if (!el.matches(':focus-visible')) { drop(); pressed = at; return }
   // Firefox leaves what is partly in view where it is, under the navigation too (WEB-147); elsewhere this moves nothing.
   if (going) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   going = false
-  const root = el.closest('dialog') ?? document.body, w = walk(root, el), before: HTMLElement[] = [], boxes: HTMLElement[] = []
+  if (!spot) watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'open'] })
+  spot = at
+  pressed = null
+}, true)
+/** Where `el` is now; in a sheet with what was under it, of whoever was there last, by a key or not. */
+function place(el: HTMLElement): Spot {
+  const root = el.closest('dialog') ?? document.body, was = spot ?? pressed, w = walk(root, el), before: HTMLElement[] = [], boxes: HTMLElement[] = []
   for (let b = el.parentElement; b && b !== root; b = b.parentElement) boxes.push(b)
   while (before.length < BEFORE && w.previousNode()) before.push(w.currentNode as HTMLElement)
-  if (!spot) watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'open'] })
-  spot = { el, before, boxes, root, page: page(), since: 0, under: root === document.body ? null : spot?.root === root ? spot.under : spot }
-}, true)
+  return { el, before, boxes, root, page: page(), since: 0, under: root === document.body ? null : was?.root === root ? was.under : was }
+}
 function drop(): void {
   spot = null
   watch.disconnect()
 }
-addEventListener('pointerdown', drop, true)
+addEventListener('pointerdown', (e) => {
+  const el = (e.target as Element).closest?.<HTMLElement>(STOPS), at = el ? place(el) : null
+  drop()
+  if (at) pressed = at
+}, true)

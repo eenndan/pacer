@@ -87,4 +87,21 @@ export default {
       await has(page, open, `after "${open}" the focus is not where it was`)
     }
   },
+  // Pressed with a mouse, gone on with by the keys: what opened the sheet is gone when it closes, for the club has a corner by then and its button stands elsewhere. The focus was on
+  // nothing, and the next Tab began at the top of the page: only who had come to the button by a key was known. Here the sheet closes late, so that it is so each time.
+  'sheet-by-mouse-then-keys': async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { const t = window.setTimeout; window.setTimeout = (f, ms, ...a) => t(f, ms === 190 ? 1500 : ms, ...a) })
+    await go('?social-as=apex_otter#/club/new')
+    await on('textbox').first().focus()
+    await page.keyboard.type('Sunday lot')
+    await enter(page, on('button', 'Make the club'))
+    step('the corner')
+    await on('button', 'Choose the corner').click()
+    const use = on('button', 'Use this corner')
+    await use.click({ trial: true })
+    for (let i = 0; i < 40 && !(await use.evaluate((b) => b === document.activeElement)); i++) await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await page.locator('dialog').waitFor({ state: 'detached' })
+    await has(page, 'Choose the corner', 'after a sheet whose button is gone the focus is not at its place')
+  },
 }
