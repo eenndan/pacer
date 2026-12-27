@@ -3,4 +3,4 @@
 - A note on a comparison is of the place where the films stood, and its story stops there.
 - Compare: a mouse that only passes over the chart or the map no longer moves stopped films.
 - Compare: a place stopped at in a corner is in the link, the message and the post again.
-- Compare: what you send opens as it was: the same colours and numbers, the same tab and speed.
+- Compare: what you send opens as it was: same colours and numbers, same tab and speed.
