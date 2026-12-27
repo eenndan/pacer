@@ -55,7 +55,7 @@
 .db-keep input:checked + i { background: #ff5a1f; } .db-keep input:checked + i::after { translate: 14px; }
 
 .db-laps { grid-area: laps; list-style: none; margin: 0; padding: 8px var(--pad) 16px; display: flex; gap: clamp(2px, calc(24px / var(--n)), 8px); align-items: stretch; height: 132px; box-sizing: border-box; }
-.db-laps li { flex: 1 1 0; min-width: 14px; max-width: 150px; }
+.db-laps li { flex: 1 1 0; min-width: 14px; max-width: 150px; } .db-laps.many span { overflow: visible; margin: 0 -6px; }
 .db-laps button { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; width: 100%; height: 100%; padding: 0; border: 0; background: none; }
 .db-laps i { display: block; min-height: 6px; border-radius: 5px; background: #ffffff33; transform-origin: bottom; animation: db-rise .5s cubic-bezier(.2, .9, .2, 1) .3s backwards; }
 .db-laps button:hover i { background: #ffffff66; }
