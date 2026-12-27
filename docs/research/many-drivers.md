@@ -226,8 +226,8 @@ rests). 200,000 laps take half a day, 1.2 million three. Both forms are read, so
 short lap; after a way back and a second deploy the week begins anew. Two versions served beside each other for longer than that would do harm. What becomes free stays in the file and is filled again: the file itself does not
 shrink, and staff are told its size.
 
-**When 10,000 drivers with ten laps a month each fill it** (*estimate*): before, in the 8th month (the 14 that were written here had no clocks in them); now in the 18th, or the 21st when it is counted that news go
-after half a year.
+**When 10,000 drivers with ten laps a month each fill it** (*estimate*): before, in the 8th month (the 14 that were written here had no clocks in them); now in the 17th, or the 21st when it is counted that news go
+after half a year. The indexes and counts of the sections below are in it (5,940 bytes a lap with them); ids as long as real ones make each lap somewhat larger, before as after.
 
 ## Rows, the largest first
 
@@ -268,9 +268,49 @@ SRV-99. Who the reader is, their laps and their ties, asked by every visit; a dr
 - **The lines go as `lines.ts` writes them**, to a page that says it reads them, and the g of a telemetry too; the clocks as the store has them (`short.ts`), so nobody takes them apart on the way.
 - **Indexes for it**: 88 bytes a lap of this store, perhaps 200 with real ids (*estimate*). A share writes 26 rows instead of 23.
 
+## Lists that grow with how much there is
+
+SRV-99. Rows, for a driver who follows 412 (left) and for one who follows few (right); the answers and their sizes are the same.
+
+| | rows | rows now | rows | rows now |
+|---|---|---|---|---|
+| Collections, 8 a page | 21,452 | 1,548 | 21,169 | 1,265 |
+| Search for one letter | 22,179 | 14,399 | 21,359 | 12,680 |
+| Where to pick a lap | 21,118 | 15,377 | 14,700 | 5,574 |
+| Tracks, the first page | 11,008 | 9,312 | 10,413 | 4,960 |
+| The row of stories | 9,722 | 5,180 | 3,877 | 2,951 |
+| Opening a story | 10,050 | 3,984 | 4,097 | 2,146 |
+| Explore | 66,180 | 51,129 | 31,804 | 13,393 |
+| The figures of a driver with 2,000 laps on 4 boards | 10,372 | 759 | 10,197 | 526 |
+
+Collections are walked newest first; a name is shown without reading its other words; laps that do not rank are looked for at the tracks asked for; a driver's figures and who holds how many records come from what the store
+counts (0088, 2 MB in all; the second is counted anew once a day). **Search for one letter** goes on reading 12,000 rows: it takes the first thousand names and puts them in order, and fewer would be another answer.
+
+## Many at once
+
+SRV-99, `server/scripts/mix.mjs`: people on a visit of twelve pages, each asking what a browser was seen to ask there, six questions side by side, one page after another with hardly a rest. Old and new server one after the
+other on equal stores, one machine of four cores.
+
+| | 10 people | | 60 people | |
+|---|---|---|---|---|
+| | before | now | before | now |
+| rows an answer | 1,588 | 899 | 1,604 | 758 |
+| ms of the database an answer | 2.2 | 1.9 | 2.2 | 1.6 |
+| answers a second | 65 | 64 | 76 | 77 |
+| half of them within, ms | 265 | 273 | 2,942 | 2,635 |
+| failed | 0 | 0 | 0 | 0 |
+
+- **What gives way first here is this machine**, at some 77 answers a second: the simulator is one process, and the database had something to do for 13 to 17 % of the time. On Cloudflare there are as many Workers as are needed,
+  and **one database, one question at a time**: by its own time it would be full at some 450 answers a second before and 600 now (*estimate* from the simulator's times, which are not Cloudflare's).
+- 20,000 drivers who come twenty times a month and ask 150 things ask 23 a second on average. Were a race day's evening ten times that, the database would be busy for four tenths of it (*estimate*).
+- **What takes most of the database's time now**: boards (21 %), Explore (16 %), the dot on Activity that every page asks for (7 %), the row of stories (6 %).
+- 150 people who like, comment, follow and share at the same moment, half of them twice (`crowd.mjs 150`): every answer is one, nothing lost, nothing counted twice.
+- A visit of ten pages in a browser (`visit.mjs`) brings 1,843 KB where it was 3,138.
+
 ## What gives way next
 
-1. **Rows, no longer sizes.** A club's laps (19,500) are many because 600 are sent; collections (22,000) and search for one letter (22,000) grow with how much there is.
-2. **A row of stories** still reads 14,000 rows to know which there are, whatever is sent.
-3. **Closing an account** goes through all laps once, for those kept out of a file: an index would lead other
+1. **The one database's time.** Explore is the same for most who open it, and could be worked out once for many; Activity's dot (`social/unread`) reads 700 rows for each page.
+2. **A club's laps** (19,500 rows) are many because 600 are sent.
+3. **News** are a quarter of what a lap takes in the database, 1.4 of 5.8 KB, most of it in their six indexes.
+4. **Closing an account** goes through all laps once, for those kept out of a file: an index would lead other
    questions astray. Taking everything out turns a long list over from its start for each 200 rows.
