@@ -18,15 +18,18 @@ const line = `2001:db8:${(Date.now() % 65535).toString(16)}`, guest = (n) => as(
 const l1 = await share(ann, 'One'), link = `#/lap/${l1.id}`, from = await Promise.all(Array.from({ length: 45 }, (_, n) => guest(n + 1)))
 await from[0].ask(T, draft(link, 'TRUE: this shows my child, who did not agree.'))
 const flood = []; for (const g of from.slice(1)) flood.push(await g.once(T, draft(link, 'Junk junk junk junk')))
-ok(`one line of IPv6 tells thirty problems a day, from however many of its networks (${flood.filter((x) => !x.error).length + 1} of 45)`, flood.filter((x) => !x.error).length === 29 && flood.at(-1).error.code === 'unavailable')
+ok('a paddock behind one line can report: forty-five of them, one after the other', flood.every((x) => !x.error))
+await db(`UPDATE limits SET n = 299 WHERE key LIKE 'notice-line|${line}|%'`)
+const last2 = [await (await guest(200)).once(T, draft('Somewhere', 'The last one of the day.')), await (await guest(201)).once(T, draft('Somewhere', 'One more than that.'))]
+ok('but a line of IPv6 has three hundred a day, from however many of its networks', !last2[0].error && last2[1].error?.code === 'unavailable')
 const r1 = await seen(l1.id)
-ok('who writes thirty times buries nobody else’s words, and staff are told how many are without an account', r1.said.some((x) => x.words.startsWith('TRUE')) && r1.said.length === 20 && r1.unread === 10 && r1.guests === 30 && r1.times === 30)
+ok('who writes forty times buries nobody else’s words, and staff are told how many are without an account', r1.said.some((x) => x.words.startsWith('TRUE')) && r1.said.length === 20 && r1.unread === 25 && r1.guests === 45 && r1.times === 45)
 const all = await boss.ask(`${S}said`, r1.key)
-ok('all of it can be read, by staff alone', all.items.length === 30 && all.items[0].words.startsWith('TRUE') && all.next === null && await bob.fails('not-found', `${S}said`, r1.key))
+ok('all of it can be read, by staff alone', all.items.length === 45 && all.items[0].words.startsWith('TRUE') && all.next === null && await bob.fails('not-found', `${S}said`, r1.key))
 
 // ---- opened again and again
 await boss.ask(`${S}decide`, r1.key, 'nothing')
-await db(`UPDATE reports SET told_at = done_at WHERE about_id = '${l1.id}' AND done_at IS NOT NULL`)   // thirty answers would be in the way of other checks', for fifty go at a time
+await db(`UPDATE reports SET told_at = done_at WHERE about_id = '${l1.id}' AND done_at IS NOT NULL`)   // so many answers would be in the way of other checks', for fifty go at a time
 await bob.ask('social/report', 'lap', l1.id, 'Spam')
 const r2 = await seen(l1.id)
 ok('reported by another once it was settled: staff see that it was, and how', r2.before?.outcome === 'nothing' && r2.times === 1)
@@ -64,7 +67,8 @@ const still = await bob.raw('social/report', 'analysis', two.id, 'Spam'); await 
 ok('put away for staff and put back, or a note added since: it can be reported again', !(await bob.raw('social/report', 'lap', lw.id, 'Spam')).error && still.error?.code === 'invalid' && !(await bob.raw('social/report', 'analysis', two.id, 'Spam')).error)
 await cat.ask('social/report', 'driver', h('ann'), 'Spam'); await boss.ask(`${S}decide`, (await seen(annId)).key, 'nothing')
 ok('a driver one reported is named in one’s list', (await cat.ask('social/reports')).some((r) => r.kind === 'driver' && r.who?.handle === h('ann')))
-const at4 = `9.8.${Date.now() % 250}.7`; for (let i = 0; i < 5; i++) await (await as(undefined, '', at4)).once(T, draft('Somewhere', 'Something is wrong there.'))
+const at4 = `9.8.${Date.now() % 250}.7`; for (let i = 0; i < 31; i++) await (await as(undefined, '', at4)).once(T, draft('Somewhere', 'Something is wrong there.'))
+ok('a guest’s address has thirty an hour', (await (await as(undefined, '', at4)).once(T, draft('Somewhere', 'Something is wrong there.'))).error?.code === 'unavailable')
 ok('nor is an hour’s share of an old account anybody else’s', !(await (await as(h('cat'), '', at4)).once(T, draft('Somewhere else', 'Something is wrong there.'))).error)
 
 // ---- what the answer tells
