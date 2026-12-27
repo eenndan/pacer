@@ -169,13 +169,13 @@ export default {
   'own-phone-locks': { as: { ...PHONE, serviceWorkers: 'block' }, walk: async ({ ctx, page: first, url, step }) => {
     await first.close()
     const refused = 'new Promise((_, no) => setTimeout(() => no(new DOMException("", "NotReadableError")), 2500))', never = 'new Promise(() => {})'
-    const at = async (stops, times) => {
+    const at = async (stops) => {
       const page = await ctx.newPage()
-      let readers = 0
+      let readers = 0, bad = true   // told apart by the walk, not by how often the file was asked for: it is fetched ahead, too
+      page.on('worker', (w) => { if (w.url().includes('scan.worker')) readers++ })
       await page.route(/\/assets\/scan\.worker-/, async (r) => {
-        if (r.request().resourceType() !== 'fetch') readers++
         const is = await r.fetch(), js = await is.text()
-        await r.fulfill({ response: is, body: readers > times ? js : `{ const own = Blob.prototype.arrayBuffer; let n = 0; Blob.prototype.arrayBuffer = function () { return ++n > 4 ? ${stops} : own.call(this) } }\n${js}` })
+        await r.fulfill({ response: is, body: !bad ? js : `{ const own = Blob.prototype.arrayBuffer; let n = 0; Blob.prototype.arrayBuffer = function () { return ++n > 1 ? ${stops} : own.call(this) } }\n${js}` })
       })
       await page.goto(new URL('#/analyse', url).href)
       await page.locator('input[type=file]').first().setInputFiles(RECORDING)
@@ -183,26 +183,27 @@ export default {
       await page.waitForTimeout(800)
       const hide = (on) => page.evaluate((on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')) }, on)
       await hide(true)
-      return { page, back: () => hide(false), readers: () => readers }
+      return { page, back: () => hide(false), mend: () => { bad = false }, readers: () => readers }
     }
     for (const [what, stops] of [['the file is refused for a while', refused], ['the reader is ended', never]]) {
       step(what)
-      const { page, back, readers } = await at(stops, 1)
+      const { page, back, mend, readers } = await at(stops)
       await page.waitForTimeout(2500)
       expect(readers() === 1, 'it is read again while nobody looks')
+      mend()
       await back()
       await page.getByRole('button', { name: 'Post this lap' }).or(page.getByRole('grid', { name: 'Laps' })).or(page.getByRole('group', { name: 'Session summary' })).first().waitFor({ timeout: 25_000 }).catch(() => { throw new Error('the laps do not come when somebody looks again') })
       expect(readers() === 2, `read ${readers()} times`)
       await page.close()
     }
     step('it is refused for good')
-    const gone = await at(refused, 9)
+    const gone = await at(refused)
     await gone.back()
     await gone.page.getByText(/^The browser stopped reading the recording while this page was away/).waitFor({ timeout: 25_000 })
     await gone.page.getByRole('button', { name: 'Choose another file' }).waitFor()
     await gone.page.close()
     step('the page is thrown away')
-    const { page } = await at(never, 9)
+    const { page } = await at(never)
     await page.reload()
     await page.getByText('GX019001.MP4 and 1 more: this page was closed before the laps were there. Choose it again.').waitFor()
     await page.reload()
