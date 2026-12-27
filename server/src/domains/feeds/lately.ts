@@ -18,7 +18,8 @@ export async function lately(c: Ctx): Promise<Map<string, number>> {
     c.all<{ track_id: string; n: number }>(less(sql`SELECT l.track_id FROM laps l WHERE l.author_id IN ${off} AND l.created_at >= ${since} AND ${ranks()}
       UNION ALL SELECT l.track_id FROM comments m CROSS JOIN laps l ON l.id = m.lap_id WHERE m.author_id IN ${off} AND m.created_at >= ${since} AND ${STANDS} AND ${ranks()}
       UNION ALL SELECT l.track_id FROM laps l CROSS JOIN comments m ON m.lap_id = l.id WHERE l.author_id IN ${off} AND ${ranks()} AND m.created_at >= ${since} AND ${STANDS} AND m.author_id NOT IN ${off}`)),
-    c.all<{ track_id: string; n: number }>(sql`SELECT l.track_id, SUM((l.created_at >= ${since}) + (SELECT COUNT(*) FROM comments m WHERE m.lap_id = l.id AND m.created_at >= ${since} AND ${STANDS} AND m.author_id NOT IN ${off})) AS n FROM ${allApart(c)} GROUP BY 1`),
+    // One that is older and that nobody ever said a word about counts for nothing; what is left is added up here, for the database would lay each on a heap first.
+    c.all<{ track_id: string; n: number }>(sql`SELECT l.track_id, (l.created_at >= ${since}) + (SELECT COUNT(*) FROM comments m WHERE m.lap_id = l.id AND m.created_at >= ${since} AND ${STANDS} AND m.author_id NOT IN ${off}) AS n FROM ${allApart(c, sql`(a.created_at >= ${since} OR a.comments > 0)`)}`),
   ])
   for (const r of rows.flat()) out.set(r.track_id, (out.get(r.track_id) ?? 0) + r.n)
   for (const [id, n] of out) if (n <= 0) out.delete(id)
