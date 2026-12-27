@@ -138,7 +138,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2]' || '[1, 2, 3, 4]') }}
+        part: ${{ fromJSON('[1, 2, 3, 4]') }}
     env:
       WRANGLER_SEND_METRICS: 'false'
       ONLINE_PICTURES: ${{ github.workspace }}/pictures
@@ -159,7 +159,7 @@ jobs:
           python-version: '3.13'
       - run: npm ci && npm ci --prefix ../server && pip install numpy==2.* imageio-ffmpeg==0.6.0
       - run: node online/build.mjs && npm run build
-      - run: npm run online -- ${{ github.event_name == 'pull_request' && '--quick --shard' || '--shard' }} ${{ matrix.part }}/${{ strategy.job-total }}
+      - run: npm run online -- --shard ${{ matrix.part }}/${{ strategy.job-total }}
         env:
           PACER_PYTHON: python
       - uses: actions/upload-artifact@v4
