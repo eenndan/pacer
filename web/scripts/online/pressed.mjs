@@ -55,6 +55,17 @@ try {
     ok('of two that open after it was closed one sends it, once', await until(async () => (await texts()).includes('Later') && (await dues(a)) === 0) && (await texts()).filter((x) => x === 'Later').length === 1, await texts())
     await b.close(); page = a
   }
+  { // The page that was closed still holds it as the next one looks: a slow machine takes its time to end a page.
+    const old = await open()
+    await leaves(old, 'x0', me.id, 'community/messages/send', [thread, { key: crypto.randomUUID(), text: 'Held' }])
+    await old.evaluate(() => void navigator.locks.request('pacer-due:x0', () => new Promise(() => {})))
+    const next = await open()
+    await next.waitForTimeout(1200)
+    const before = (await texts()).includes('Held')
+    await old.close()
+    ok('one that the closed page still held is sent all the same', !before && await until(async () => (await texts()).includes('Held'), 12_000), [before, await texts()])
+    await next.close()
+  }
   { // How a thing is to be: right now, or not at all.
     await page.route('**/api/social/setPrivacy', () => {}, { times: 1 })
     void page.evaluate(() => void window.T.ask('social/setPrivacy', [{}]))

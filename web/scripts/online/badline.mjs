@@ -119,7 +119,8 @@ try {
         if (way === 'shut' || way === 'gone') {
           await wait(300)
           await page.goto('about:blank'); await page.goto(`${BASE}/${x.at}`)
-          await wait(6000); await x.into?.(); await wait(500)
+          // As soon as it is there; and then a moment for a second one.
+          await until(async () => (await x.there()) > 0, 20_000); await wait(3000); await x.into?.(); await wait(500)
           const n = await x.there(), kept = await x.kept?.().catch(() => false)
           await x.then?.(out)
           if (n > 1) out.push(`it is there ${n} times`)

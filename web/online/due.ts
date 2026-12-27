@@ -67,7 +67,8 @@ export async function finish(ask: (path: string, body: string) => Promise<unknow
         try { done(d.path, await ask(d.path, d.body)) } catch (e) { if (missed(e)) return void stays.add(d.path); done(d.path, null, e as Error) }
         write(id, null)
       }
-      await (navigator.locks ? navigator.locks.request(LOCK + id, { ifAvailable: true }, (l) => (l ? go() : undefined)) : go())
+      // Held: by another tab that is at it, or still by the page that was closed a moment ago. It is looked for once more either way.
+      await (navigator.locks ? navigator.locks.request(LOCK + id, { ifAvailable: true }, (l) => (l ? go() : void (localStorage.getItem(KEY + id) && stays.add(d.path)))) : go())
     })
   }))
   return stays.size > 0
