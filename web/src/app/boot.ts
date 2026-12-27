@@ -174,6 +174,9 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
     }
   }
   w.onerror = () => {
+    // The laps are there already, and only the g-meter was still to come: kept as they are.
+    const { session } = store.get()
+    if (worker === w && session && !session.videoOnly && !demo) { worker = null; return keep(session, bootOpts) }
     if (worker === w && look?.failed()) return
     look?.end()
     if (worker === w) worker = null
