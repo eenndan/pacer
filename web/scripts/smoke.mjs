@@ -24,6 +24,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
+import { deal } from './edge-runner.mjs'
 import { firefox, webkit } from './quiet.mjs'
 import { after, args, dist, engine, show, web } from './smoke-kit.mjs'
 
@@ -42,7 +43,12 @@ for (const f of readdirSync(new URL('walks/', import.meta.url)).filter((f) => f.
     WALKS[n] = w; FILE[n] = f
   }
 }
-const NAMES = Object.keys(WALKS).filter((n) => !only.length || only.some((o) => n.includes(o))).filter((_, i) => i % parts === part - 1)   // --shard 1/2: every other one
+/** About how long a walk takes on GitHub's machine, in seconds, where that is far from DEFAULT_S (the medians of 26 December): so are the parts of --shard made
+ *  even, and the longest begin first. One that is not here is dealt out all the same. */
+const DEFAULT_S = 12, LONG = { 'days-go-by': 164, 'every-route-keys': 107, 'puzzle-by-day': 87, 'every-route-large': 50, 'three-people': 48, 'compare-plays-on-arrival': 46, 'friend-returns': 44, 'compare-three-and-freeze': 42, 'readable': 42, 'compare-phone-films': 35, 'compare-slow-machine': 35, 'own-laps': 33, 'compare-send-stays': 28, 'link-says-where': 26, 'every-route-phone': 25, 'phone-sheets': 25 }, secs = (n) => LONG[n] ?? DEFAULT_S
+const ALL = Object.keys(WALKS).filter((n) => !only.length || only.some((o) => n.includes(o)))
+if (!(part >= 1 && part <= parts)) { console.error('--shard takes I/N, 1 ≤ I ≤ N'); process.exit(2) }
+const NAMES = deal(ALL, parts, secs)[part - 1]   // --shard 1/2: each walk is in exactly one part
 
 // ---- the run ----------------------------------------------------------------------------------------------
 
