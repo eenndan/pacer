@@ -10,7 +10,7 @@
 // A walk is a program that ends with 0 where all is well. A new file is found by itself, and is to have a line in WALKS or in NOT below.
 
 import { spawn, spawnSync } from 'node:child_process'
-import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,9 +18,10 @@ import { deal } from './edge-runner.mjs'
 
 /** Seconds each takes alone. `empty`: on a server with nobody and nothing on it. `own`: it starts what it needs itself. `bare`: it takes no folder for pictures, but names of
  *  its own cases, and with a folder it asked nothing and said that all was well.
+ *  `of`, `args`: the same file run another way: a few cases are for each pull request, and all of them for afterwards.
  *  `alone`: it holds films that a browser makes to a time, so nobody computes beside it: after the others, by itself. */
 const WALKS = {
-  again: { s: 13, bare: true }, another: { s: 45 }, day: { s: 32 }, dayfound: { s: 60 }, due: { s: 15 }, duel: { s: 11 }, eyes: { s: 14 }, felt: { s: 150, empty: true }, filed: { s: 25 }, first: { s: 105, empty: true }, keep: { s: 69, alone: true }, keys: { s: 16 }, laid: { s: 57 }, learn: { s: 47, empty: true }, left: { s: 88, empty: true }, midway: { s: 15 }, newcomer: { s: 94 }, notices: { s: 44 }, outlasts: { s: 82 }, person: { s: 45, own: true }, pictures: { s: 116 }, resent: { s: 7 }, said: { s: 40 }, signin: { s: 15 }, signout: { s: 13 }, tabs: { s: 29 }, together: { s: 233, empty: true }, two: { s: 40 },
+  again: { s: 13, bare: true }, another: { s: 45 }, badline: { s: 40, bare: true }, badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] }, day: { s: 32 }, dayfound: { s: 60 }, due: { s: 15 }, duel: { s: 11 }, eyes: { s: 14 }, felt: { s: 150, empty: true }, filed: { s: 25 }, first: { s: 205, empty: true }, halfway: { s: 45, bare: true }, halfways: { s: 200, bare: true, of: 'halfway', args: ['--all'] }, keep: { s: 69, alone: true }, keys: { s: 16 }, laid: { s: 57 }, learn: { s: 47, empty: true }, left: { s: 88, empty: true }, midway: { s: 15 }, newcomer: { s: 94 }, notices: { s: 44 }, outlasts: { s: 82 }, person: { s: 45, own: true }, pictures: { s: 116 }, pressed: { s: 12, bare: true }, resent: { s: 7 }, said: { s: 40 }, signin: { s: 15 }, signout: { s: 13 }, tabs: { s: 29 }, together: { s: 233, empty: true }, two: { s: 40 },
 }
 /** What is no walk to be run by itself, and why. */
 const NOT = {
@@ -36,7 +37,7 @@ const wrong = (why) => { console.error(why); process.exit(2) }
 if (!(part >= 1 && part <= parts) || !(jobs >= 1)) wrong('--shard takes I/N, 1 ≤ I ≤ N, and --jobs a whole number from 1')
 const files = readdirSync(join(web, 'scripts/online')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4))
 for (const f of files) if (!WALKS[f] === !NOT[f]) wrong(`scripts/online/${f}.mjs is to stand in WALKS or in NOT of scripts/online.mjs`)
-for (const n of [...Object.keys(WALKS), ...Object.keys(NOT)]) if (!files.includes(n)) wrong(`there is no scripts/online/${n}.mjs`)
+for (const n of [...Object.entries(WALKS).map(([n, w]) => w.of ?? n), ...Object.keys(NOT)]) if (!files.includes(n)) wrong(`there is no scripts/online/${n}.mjs`)
 for (const n of only) if (!WALKS[n]) wrong(`no online walk is called ${n}: ${Object.keys(WALKS).join(', ')}`)
 const names = deal(Object.keys(WALKS).filter((n) => (!only.length || only.includes(n)) && (!quick || WALKS[n].s <= QUICK_S)), parts, (n) => WALKS[n].s)[part - 1]
 if (!names.length && parts === 1) wrong('none of these is quick')
@@ -50,7 +51,8 @@ const tmp = mkdtempSync(join(tmpdir(), 'pacer-online-')), pictures = process.env
 /** In a group of its own, so that all it starts (wrangler's own server, a browser) goes with it. */
 const start = (cmd, a, o) => { const p = spawn(cmd, a, { ...o, detached: true }); alive.add(p); p.on('exit', () => alive.delete(p)); return p }
 const stop = async (p) => { for (const how of ['SIGTERM', 'SIGKILL']) { try { process.kill(-p.pid, how) } catch { return } for (let i = 0; i < 30; i++) { await wait(100); try { process.kill(-p.pid, 0) } catch { return } } } }
-const freePort = () => new Promise((ok) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)) }) })
+/** Free as it is asked; below those that the system gives to whatever goes out (32768 on Linux, 49152 on a Mac), which took one before the server had it. */
+const freePort = async () => { for (;;) { const port = 11_000 + Math.floor(Math.random() * 20_000); if (await new Promise((ok) => { const s = createServer(); s.once('error', () => ok(false)); s.listen(port, '127.0.0.1', () => s.close(() => ok(true))) })) return port } }
 const tail = (f, n) => (existsSync(f) ? readFileSync(f, 'utf8').trimEnd().split('\n').slice(-n).map((l) => `        ${l.slice(0, 400)}`).join('\n') : '')
 
 /** What it said that failed, though much came after it. */
@@ -59,16 +61,28 @@ const fell = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => /^\s*FAIL/
 /** A server on a state; answers once it does. One after another: two that start at once take the same port for wrangler's own inspector. */
 let before = Promise.resolve(), over = false
 const serve = (...a) => { const mine = before.then(() => { if (over) throw new Error('stopped'); return servesOn(...a) }); before = mine.catch(() => {}); return mine }
+/** Somebody else had its port first: another one, three times at most. Whatever else keeps a server from coming is a failure, and a walk that has begun is never begun again. */
 async function servesOn(state, log, extra = []) {
-  const port = await freePort(), out = openSync(log, 'a'), p = start(process.execPath, ['scripts/dev.mjs', '--no-build', '--port', String(port), '--state', state, ...extra], { cwd: server, stdio: ['ignore', out, out] }), url = `http://localhost:${port}`
-  closeSync(out)
-  for (let i = 0; i < 480; i++) {
-    if (p.exitCode !== null) break
-    if (await fetch(`http://127.0.0.1:${port}/`).then((r) => r.ok, () => false)) return { url, p }
-    await wait(250)
+  const fresh = !existsSync(state)
+  for (let n = 1; ; n++) {
+    const port = await freePort()
+    if (over) throw new Error('stopped')
+    const from = existsSync(log) ? statSync(log).size : 0, out = openSync(log, 'a'), p = start(process.execPath, ['scripts/dev.mjs', '--no-build', '--port', String(port), '--state', state, ...extra], { cwd: server, stdio: ['ignore', out, out] }), url = `http://localhost:${port}`
+    closeSync(out)
+    // Its own word first: whoever took the port meanwhile may answer too.
+    const said = () => readFileSync(log).subarray(from).toString(), ready = new RegExp(`Ready on .*:${port}\\b`)
+    for (let i = 0; i < 480; i++) {
+      if (p.exitCode !== null) break
+      if (ready.test(said()) && await fetch(`http://127.0.0.1:${port}/`).then((r) => r.ok, () => false)) return { url, p }
+      await wait(250)
+    }
+    await stop(p)
+    const taken = p.exitCode !== null && /address already in use|EADDRINUSE/i.test(said())
+    if (!taken || n === 3 || over) throw new Error(`no server came${taken ? `: ${n} ports were taken` : ''}\n${tail(log, 12)}`)
+    // A state that was being made may be half made.
+    if (fresh) rmSync(state, { recursive: true, force: true })
+    console.log(`      an address was taken before the server had it (port ${port}): once more with another (${state.slice(tmp.length + 1)})`)
   }
-  await stop(p)
-  throw new Error(`no server came\n${tail(log, 12)}`)
 }
 /** The two states a walk may begin with are made once, and copied: its people and laps take longer to lay in than most walks take. */
 const begun = {}
@@ -77,7 +91,7 @@ const begin = (empty) => (begun[empty] ??= (async () => { const state = join(tmp
 let bad = 0
 const t0 = Date.now(), s = (ms) => `${(ms / 1000).toFixed(0)} s`
 async function run(name) {
-  const { empty = false, own = false, bare = false, s: secs } = WALKS[name], dir = join(tmp, name), log = join(dir, 'walk.log'), pics = join(pictures, name)
+  const { empty = false, own = false, bare = false, of = name, args: more = [], s: secs } = WALKS[name], dir = join(tmp, name), log = join(dir, 'walk.log'), pics = join(pictures, name)
   let up, from = Date.now()
   try {
     for (const d of [dir, pics]) mkdirSync(d, { recursive: true })
@@ -87,7 +101,7 @@ async function run(name) {
     else { const turn = before; before = turn.then(() => wait(12_000)); await turn }
     if (over) return
     from = Date.now()
-    const out = openSync(log, 'a'), p = start(join(web, 'node_modules/.bin/tsx'), [`scripts/online/${name}.mjs`, ...(bare ? [] : [pics])], { cwd: web, stdio: ['ignore', out, out], env: { ...process.env, NODE_NO_WARNINGS: '1', ...(process.env.CI ? { PACER_PLAIN: '1' } : {}), PACER_PYTHON: python, PACER_FFMPEG: ffmpeg, ...(up ? { PACER_SERVER: up.url, PACER_STATE: state } : {}) } })
+    const out = openSync(log, 'a'), p = start(join(web, 'node_modules/.bin/tsx'), [`scripts/online/${of}.mjs`, ...(bare ? more : [pics])], { cwd: web, stdio: ['ignore', out, out], env: { ...process.env, NODE_NO_WARNINGS: '1', ...(process.env.CI ? { PACER_PLAIN: '1' } : {}), PACER_PYTHON: python, PACER_FFMPEG: ffmpeg, ...(up ? { PACER_SERVER: up.url, PACER_STATE: state } : {}) } })
     closeSync(out)
     const code = await Promise.race([new Promise((ok) => p.on('exit', (c, sig) => ok(c ?? sig))), wait(Math.max(120, secs * PATIENCE) * 1000).then(() => 'time')])
     await stop(p)
@@ -96,7 +110,7 @@ async function run(name) {
   } catch (e) {
     if (over) return
     bad++
-    console.log(`FAIL  ${name}  ${s(Date.now() - from)}  ${e.message}${up ? `\n        and its server said last:\n${tail(join(dir, 'server.log'), 6)}` : ''}`)
+    console.log(`FAIL  ${name}  ${s(Date.now() - from)}  ${e.message}${up ? `\n        and its server said last:\n${tail(join(dir, 'server.log'), 40)}` : ''}`)
   } finally { if (up) await stop(up.p); rmSync(join(dir, 'state'), { recursive: true, force: true }) }
 }
 const end = async (code) => { over = true; await Promise.all([...alive].map(stop)); rmSync(tmp, { recursive: true, force: true }); process.exit(code) }

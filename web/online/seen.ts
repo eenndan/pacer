@@ -62,6 +62,7 @@ export function setWho(id: string): void {
 /** Somebody signs out, or has closed their account. The other tabs hear it, and begin anew as this one does (api.ts `clean`): nobody is signed in by then. */
 export function left(): void {
   drop()
+  try { const me = [who(), own]; for (const k of Object.keys(localStorage)) if (k.startsWith('pacer.online.due.') && me.includes((JSON.parse(localStorage.getItem(k)!) as { who: string }).who)) localStorage.removeItem(k) } catch { /* storage off: there is nothing of it */ }
   setWho('')
   try { localStorage.setItem(LEFT, String(Date.now())) } catch { /* storage off: they find out by themselves */ }
 }
