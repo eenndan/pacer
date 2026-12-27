@@ -209,7 +209,9 @@ try {
   await talk(ben).press('Enter')
   await bar(ben).waitFor()
   await ben.shot('away-message')
-  ok('a message that did not go is still in its field', (await talk(ben).inputValue()) === `Kept ${salt}`)
+  // It is tried again by itself for 45 s (online/due.ts), and that is said; then he has it back.
+  ok('that a message is not sent yet is said', await bar(ben).filter({ hasText: 'Not sent yet' }).waitFor().then(() => true, () => false))
+  ok('a message that did not go is back in its field', await (async () => { for (let i = 0; i < 140; i++) { if ((await talk(ben).inputValue()) === `Kept ${salt}`) return true; await ben.page.waitForTimeout(500) } return false })())
   const field = await ben.main.locator('.ms-say').boundingBox(), over = async (l) => { const b = await l.boundingBox().catch(() => null); return !!b && b.y + b.height > field.y && b.y < field.y + field.height }
   ok('and what says so is not over it', !(await over(bar(ben))) && !(await over(ben.page.locator('.k-toasts > *').last())))
   await ben.go('#/activity')
@@ -269,7 +271,7 @@ try {
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(`Broken ${salt}`)
   await away(ben)
   await sheet.getByRole('button', { name: 'Post', exact: true }).click()
-  await sheet.getByRole('alert').first().waitFor()
+  await sheet.getByRole('alert').first().waitFor({ timeout: 80_000 })
   await ben.shot('away-post')
   ok('a post that did not go keeps its words', (await sheet.getByRole('combobox', { name: 'Caption' }).inputValue()) === `Broken ${salt}`)
   await back(ben)

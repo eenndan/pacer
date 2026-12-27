@@ -91,20 +91,21 @@ export function reached(yes: boolean): void {
   // Asked at once whether it is so, and said only if it is: a connection that broke while the line was gone says so as it is back, and the page called the server away then (SRV-92).
   if (yes || !navigator.onLine) draw()
   else setTimeout(() => { if (out) draw() }, 1000)
-  if (yes) { dispatchEvent(new Event('pacer:back')); clearTimeout(timer); const all = gave && free(), run = [...heard, ...(all ? [] : missing)]; heard.clear(); gave = false; for (const f of run) f(); if (all) anew() } else { wait = 3200; look(); void probe() }
+  if (yes) { dispatchEvent(new Event('pacer:back')); clearTimeout(timer); timer = 0; const all = gave && free(), run = [...heard, ...(all ? [] : missing)]; heard.clear(); gave = false; for (const f of run) f(); if (all) anew() } else { wait = 3200; look(); void probe() }
 }
 function look(): void {
-  clearTimeout(timer)
-  timer = window.setTimeout(() => void probe(), wait)
-  wait = Math.min(wait * 1.25, 6e4)
+  // Who else looks meanwhile (a file, a film) neither puts this off nor makes the next one later: six files that did not come made it a minute.
+  timer ||= window.setTimeout(() => { timer = 0; wait = Math.min(wait * 1.25, 6e4); void probe() }, wait)
 }
-async function probe(): Promise<void> {
+let looking: Promise<void> | null = null
+const probe = (): Promise<void> => (looking ??= looks().finally(() => { looking = null }))
+async function looks(): Promise<void> {
   if (!out) return
-  const there = navigator.onLine && await fetch('/api/more/account/state', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } }).then((r) => r.headers.get('content-type')?.startsWith('application/json') ?? false, () => false)
+  const there = navigator.onLine && await fetch('/api/more/account/state', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20_000) }).then((r) => r.headers.get('content-type')?.startsWith('application/json') ?? false, () => false)
   if (there) reached(true)
   else if (out) { if (bar?.isConnected) bar.textContent = words(); look() }
 }
-addEventListener('online', () => { if (out) { wait = 1000; void probe() } })
+addEventListener('online', () => { if (out) { clearTimeout(timer); timer = 0; wait = 1000; looking = null; void probe() } })   // one that hangs from before does not stand in its way
 addEventListener('offline', () => reached(false))
 
 // A film that stands for want of the line says so as a question does: on a lap's page nothing else may be asked meanwhile (SRV-92).

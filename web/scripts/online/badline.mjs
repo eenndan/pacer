@@ -71,7 +71,7 @@ try {
       'a lap with its film': { path: 'social/share', at: '#/analyse', open: async () => {
         await page.locator('input[type=file]').first().setInputFiles(recording())
         const open = button('Open analysis'), share = main.getByRole('button', { name: 'Share', exact: true })
-        await share.or(open).first().waitFor({ timeout: 90_000 }); await open.click({ timeout: 3000 }).catch(() => {}); await share.click()
+        await share.or(open).first().waitFor({ timeout: 90_000 }); await open.click({ timeout: 3000 }).catch(() => {}); await share.click({ timeout: 30_000 })
         await page.getByRole('menuitem', { name: /^Post lap/ }).first().click(); await page.getByRole('combobox', { name: 'Caption' }).fill('Bad lap'); await wait(1200) },
         // Where nobody has been it asks what the track is called.
         press: async () => { await button('Post').click(); const called = page.getByLabel("Track's name"); if (await called.waitFor({ timeout: 1500 }).then(() => true, () => false)) { await called.fill(`Lap ${way} ${salt}`); await called.press('Enter') } }, there: async () => (await ask('social/userLaps', ann.handle)).items.filter((p) => p.caption === 'Bad lap').length,
@@ -106,7 +106,13 @@ try {
         if (way === 'away') await page.route(line, async (r) => { if (met++ % 2) await r.fetch(); await r.abort() })
         if (way === 'shut') await page.route(line, () => { met++ }, { times: 1 })
         if (way === 'gone') await page.route(line, async (r) => { await r.fetch(); met++ }, { times: 1 })
-        if (way === 'twice') { await page.route(line, async (r) => { met++; await wait(2500); await r.continue() }); const go = x.press(); await x.press().catch(() => {}); await go } else await x.press()
+        if (way === 'twice') {
+          // The first is not answered before the second is pressed, however slow the machine.
+          let both = () => {}
+          const pressed = new Promise((ok) => (both = ok))
+          await page.route(line, async (r) => { met++; await pressed; await wait(700); await r.continue() })
+          const go = x.press(); await x.press().catch(() => {}); await go; both()
+        } else await x.press()
         if (!(await until(async () => met > 0, 8000))) { return say('nothing was asked') }
         if (way === 'shut' || way === 'gone') {
           await wait(300)
