@@ -13,7 +13,7 @@ const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', shots = proces
 const dir = mkdtempSync(join(tmpdir(), 'pacer-keep-')), only = process.env.ONLY?.split(',')
 const made = (to, laps, chapters) => execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nfor p in sg.generate(sys.argv[2], laps=int(sys.argv[4]), chapters=int(sys.argv[5]), ffmpeg=sys.argv[3] or None).paths: print(p)', join(web, '..'), to, process.env.PACER_FFMPEG ?? '', `${laps}`, `${chapters}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim().split('\n')
 let bad = 0
-const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
+const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is || !more ? '' : ` ${more}`}`) }
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] })
 const errors = [], told = []
 /** What must never be said to a server: what a camera calls its files, and degrees. */
