@@ -1,5 +1,5 @@
 // A year on: `node scripts/year.mjs --state <folder> [--laps 1000000]` adds a year of use to a store of `many.mjs --city`, in the file itself while no server is on it (SRV-99, docs/research/many-drivers.md,
-// "A year on"). About ten minutes and 5 GB with a million laps; everything else goes by the laps. What is tidied while a server runs (stories, what is told after 180 days, sessions) is left as tidied, so what
+// "A year on"). Some four minutes and 5 GB with a million laps; everything else goes by the laps. What is tidied while a server runs (stories, what is told after 180 days, sessions) is left as tidied, so what
 // is there is what a year leaves. `--sizes` instead: what each table holds and takes.
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
