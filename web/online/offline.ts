@@ -19,7 +19,7 @@ export const isOut = (): boolean => out
 /** Something on the page came out of this browser. */
 let old = false, slow = 0, going = 0
 export const fromHere = (): void => { if (old) return; old = true; if (bar?.isConnected) bar.textContent = words() }
-const words = (): string => (going ? `${!out ? '' : navigator.onLine ? "The server doesn't answer. " : "You're offline. "}Not sent yet. Still trying` : !out ? 'The server is slow. Still waiting' : `${navigator.onLine ? "The server doesn't answer" : "You're offline"}${old ? '. What you see may be old' : ''}`)
+const words = (): string => (going ? (navigator.onLine ? 'Not sent yet. Still trying' : "You're offline. Not sent yet") : !out ? 'The server is slow. Still waiting' : `${navigator.onLine ? "The server doesn't answer" : "You're offline"}${old ? '. What you see may be old' : ''}`)
 /** From a question's start to the answer's: how long is too long to say nothing. */
 export function waiting(): () => void {
   let on = false

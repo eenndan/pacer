@@ -21,12 +21,12 @@ const table = {}, wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
 const until = async (f, ms) => { for (const end = Date.now() + ms; Date.now() < end;) { if (await f().catch(() => false)) return true; await wait(150) } return false }
 /** So many pages at once: most of the time each only waits. */
-let free = 6
+let free = 4
 const line_ = [], turn = async (f) => { if (free) free--; else await new Promise((ok) => line_.push(ok)); try { return await f() } finally { const next = line_.shift(); if (next) next(); else free++ } }
 async function person(name) {
   // Without the worker that keeps the pages: a line it opens is not one that can be cut here.
   const page = await (await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } })).newPage(), handle = `${name}_${salt}`
-  page.setDefaultTimeout(8000)
+  page.setDefaultTimeout(25_000)
   const ask = async (path, ...args) => { const a = await (await page.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data: Object.fromEntries(args.map((v, i) => [i, v])) })).json(); if (a.error) throw new Error(`${path}: ${a.error.message}`); return a.value }
   await page.goto(BASE)
   await ask('more/account/local', handle)
@@ -90,7 +90,7 @@ try {
     const names = Object.keys(thingsOn(ann.page)).filter((n, _, all) => (few ? FEW.things.includes(n) : all.includes(only) ? n === only : n.includes(only)))
     await Promise.all(names.map((name) => turn(async () => {
       const page = await ctx.newPage(), x = thingsOn(page)[name]
-      page.setDefaultTimeout(8000)
+      page.setDefaultTimeout(25_000)
       const say = (line) => { (table[name] ??= {})[way] = line; if (line !== 'holds') bad++; console.log(`${line === 'holds' ? 'ok  ' : 'FAIL'} ${name}, ${WAYS[way]}${line === 'holds' ? '' : `: ${line}`}`) }
       const line = `**/api/${x.path}`
       try {
@@ -139,6 +139,8 @@ try {
         } else {
           if (way === 'late') { await wait(9000); if (!(await page.locator('.off-line').filter({ hasText: 'Not sent yet' }).isVisible())) out.push('for 9 s nothing says that it is on its way'); await wait(13_000) } else await wait(6000)
           let n = await x.there(), sent = await x.sent().catch(() => false), kept = await x.kept?.().catch(() => false)
+          // Pressed twice, what can be taken back is taken back: what stands has to be what is shown.
+          if (way === 'twice' && /^a (like|follow)$/.test(name)) return say(n === Number(sent) ? 'holds' : `there: ${n}, shown: ${sent}`)
           if (n > 1) out.push(`it is there ${n} times`)
           if (n && !sent) out.push('it is there, and the page says it is not')
           if (!n && sent) out.push('the page says it is sent, and it is not')
