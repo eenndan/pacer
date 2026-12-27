@@ -892,6 +892,8 @@ and they name items in the maintainers' private notes, which are not in this rep
 | SRV-101.16 | Who sees a lap, where it is chosen | in whole sentences, with how many follow one now; "Followers" says that anybody can become one | default applied 2026-12-27 | A mother could not say who sees her daughter. Whether followers are let in is the owner's (OWNER-CHOICES 4) |
 | SRV-101.17 | One's own lap for followers, sent to who does not follow | it may be sent, and it is said before that they cannot open it | default applied 2026-12-27 | "Sent" was said, and they found nothing. To open it for that one person would be a third kind of audience |
 | SRV-101.18 | A code to be scanned | made in the page by some 90 lines of our own, for a club and one's own page; no package, no service | default applied 2026-12-27 | At the track the other phone is a metre away. Each size was read back by OpenCV |
+| SRV-101.19 | A club's laps in a chat, and at the top of its page | the best public lap of each driver at the club's home track, or at the first where they have one; the quickest of all classes, with its class | default applied 2026-12-27 | Three organisers looked for one lap, to read it out or to send it. Other tracks are on the club's page |
+| SRV-101.20 | Who stands over the conversations, online | whom one follows and has not written to; nobody else | default applied 2026-12-27 | Strangers' faces there frightened a mother, and stood where an organiser looked for their club |
 
 SRV-99, quick with 20,000 drivers ([many-drivers.md](research/many-drivers.md) has every figure):
 

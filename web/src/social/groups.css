@@ -13,3 +13,5 @@
 /* A club's finished rounds, folded (WEB-178). */
 .soc-over { margin-top: var(--s2); } .soc-over summary { min-height: var(--tap); line-height: var(--tap); color: var(--dim); cursor: pointer; } .soc-over summary:hover { color: var(--fg); }
 .gr-pick { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; font-size: var(--t-s); color: var(--fg-2); } .gr-chips { display: flex; flex-wrap: wrap; gap: var(--s2); } .soc-group-form { max-width: 720px; gap: var(--s4) var(--s3); } .soc .soc-group-form input:not([type=hidden]) { border: 0; border-radius: var(--r-m); background: var(--sf2); }
+.cb-top { display: flex; align-items: center; gap: var(--s3); } .soc .cb-top > a { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s3); min-height: 60px; padding: var(--s2) var(--s3); border-radius: var(--r-m); background: var(--sf1); color: inherit; text-decoration: none; } .cb-top > a > span:not(.k-av):not(.k-time) { flex: 1; min-width: 0; display: grid; } .cb-top b { overflow-wrap: anywhere; }
+@media (max-width: 479px) { .cb-top { flex-wrap: wrap; } .soc .cb-top > a { flex-basis: 100%; } }

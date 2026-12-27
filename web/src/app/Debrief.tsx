@@ -21,6 +21,7 @@ import './debrief.css'
 import { lapArt } from './debriefArt'
 import { DebriefFilm } from './DebriefFilm'
 import { Others, unkeptSays } from './Others'
+import Elsewhere from './Elsewhere'
 import { SinceRun, useBefore } from './SinceRun'
 import { landHere, landsHere, type Next, nextOf } from './debriefNext'
 import { Focus, useFocus } from './Focus'
@@ -182,6 +183,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         {unkept ? <p class="db-weak db-line">{unkeptSays(unkept)}</p> : null}
         {others ? <p class="db-weak db-line">{others} <Others class="" /></p> : null}
         {s.track.provisional ? <p class="db-weak db-line">Pacer guessed the start line. <button type="button" onClick={line}>Check it</button></p> : null}
+        {s.track.provisional && !demo && !before ? <Elsewhere /> : null}
         {worked ? <worked.View all={worked.all} close={close} /> : null}
         {fades ? <p class="db-why db-fades">Your laps got slower towards the end, each by about {fades}.</p> : null}
         {lead ? (
