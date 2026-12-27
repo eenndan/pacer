@@ -80,7 +80,6 @@ function Page({ x, pair, all, open }: { x: Analysis; pair: Pair; /** told.ts cor
         <div><p class="an-got-c">C{c.n}, {c.left ? 'left' : 'right'}</p><h1>{head}</h1></div>
       </div>
       {notes.map((n) => <blockquote key={n.id}><b>{who}:</b> {n.text}</blockquote>)}
-      {unseen(notes) ? <p class="k-meta">Pacer sees brakes and speed, not the throttle.</p> : null}
       <div class="an-got-film" data-theme="dark">
         <div class="an-got-pics">
           <ComparePlayer key={c.n} numbers={numbers} a={sides[0]} b={sides[1]} level={level} sync={sync} onPlace={place} onPlaying={(on) => { setRuns(on); if (on) go() }} focus={1} chrome="bare" view="stack" rate={rate} loop window={window} at={window[0]} />
@@ -93,7 +92,7 @@ function Page({ x, pair, all, open }: { x: Analysis; pair: Pair; /** told.ts cor
           <button type="button" class="an-got-rate" onClick={() => setRate(RATES[(RATES.indexOf(rate as 0.5) + 1) % 3]!)}>Speed {RATE[rate]}</button>
         </div>
       </div>
-      {more ? <p class="an-got-more">{more}</p> : null}
+      {more || unseen(notes) ? <p class="an-got-more">{unseen(notes) ? 'Pacer sees brakes and speed, not the throttle. ' : ''}{more}</p> : null}
       {take ? kept ? <a class="k-btn big" href={kept}><Icon name="check" size={20} />C{c.n} is kept. See your next session</a> : <button type="button" class="k-btn primary big" disabled={take.busy} onClick={() => take.add(c.n, true, note && `${who}: ${note.text}`)}><Icon name="steering-wheel" size={20} />Keep C{c.n} for next session</button> : null}
       {x.guest || friendsIn([a, b]).length ? null : <>
         <form class="an-got-ask" onSubmit={ask}>

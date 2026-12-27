@@ -155,7 +155,7 @@ export default {
     step('what to do')
     await page.getByRole('heading', { name: 'Be done with the brakes ~11 m sooner.' }).waitFor()
     const said = (await page.locator('.an-got').innerText()).replace(/\s+/g, ' '), dock = await page.locator('.dock').boundingBox(), film = await page.locator('.an-got-film').boundingBox()
-    expect(/C2, left/.test(said) && /Mika: Look how slow you are here\. Get on the throttle\. Pacer sees brakes and speed, not the throttle\./.test(said) && /It costs you 0\.35 s, and 0\.08 s more on the way out\./.test(said) && /C8 \+0\.15/.test(said), `it says: ${said.slice(0, 400)}`)
+    expect(/C2, left/.test(said) && /Mika: Look how slow you are here\. Get on the throttle\./.test(said) && /Pacer sees brakes and speed, not the throttle\./.test(said) && /It costs you 0\.35 s, and 0\.08 s more on the way out\./.test(said) && /C8 \+0\.15/.test(said), `it says: ${said.slice(0, 400)}`)
     expect(film.y + film.height <= dock.y + 1, `the films end at ${Math.round(film.y + film.height)}, the screen at ${Math.round(dock.y)}`)
     step('seen')
     await page.evaluate(() => { window.__lit = [0, 0]; const look = () => { document.querySelectorAll('.an-got-lights > span').forEach((e, i) => { if (e.dataset.on) window.__lit[i]++ }); const [a, b] = document.querySelectorAll('.an-got-lights > span'); if (b?.dataset.on && !a.dataset.on) window.__apart = true; requestAnimationFrame(look) }; look() })
