@@ -310,12 +310,12 @@ other on equal stores, one machine of four cores.
 ## A store just filled, and one in use
 
 SRV-99. SRV-98 read 938,550 rows for the record book where the table above says 80,000. Both are right: `many.mjs` lays its laps in by hand, so every board waits to be worked out and every name to be folded. A clean-up does 200 boards
-and 10,000 names; until then each question works out all that wait, for itself. The fill now ends with the book worked out (names take `cost.mjs --sweep` a few times). A server in use has a board or two waiting at most.
+and 10,000 names; until then each question works out all boards that wait, for itself, and folds 500 names. The fill now ends with the book worked out (names take `cost.mjs --sweep` a few times). A server in use has a board or two waiting at most.
 
 | rows, for the reader with most and for one with blocks | just filled | in use, before | now |
 |---|---|---|---|
 | the whole record book | 938,550 | 82,874 and 79,362 | 68,855 and 65,343 |
-| Explore | 190,674 | 50,142 and 13,204 | 34,922 and 12,378 |
+| Explore | 190,674 | 50,142 and 13,204 | 36,017 and 12,431 |
 | the feed by pace | 130,133 | 9,312 and 695 | the same |
 | what is found by one letter, in Tracks | 100,966 | 14,428 and 12,695 | the same |
 
