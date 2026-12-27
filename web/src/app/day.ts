@@ -1,7 +1,8 @@
 // SRV-103: one driver's day at one track in one view: what got better, what did not, and the one thing to take into the next day. Out of what is worked out for a run beside the run
 // before it (runs.ts), and every run beside one of them, so that all are measured on one line. Pure, no DOM. Held by `npm run check -- oneday`, on made-up days whose truth is known.
 import { comparable, type Diary, kartPair } from '../analysis/diary'
-import { about, type Both, came, enough, type Facts, type Kind, MIN_LAPS, type Since, TO, wide } from './runs'
+import { MORE, NONE } from './lead'
+import { about, cap, type Both, came, enough, type Facts, type Kind, list, MIN_LAPS, s2, type Since, TO, wide } from './runs'
 
 export interface Run {
   /** "09:00", as its owner knows it. */ at: string; best: number; /** Clean laps. */ clean: number
@@ -15,7 +16,7 @@ export interface Run {
 export type Cell = { over: number; top: boolean } | null
 export interface Learned { n: number; run: number; how: string; s: number; /** Gone again by the last run. */ lost: boolean }
 export interface Day {
-  best: number; /** Others whose best lap is as good, as far as GPS can tell. */ alike: number[]
+  best: number; /** Under it two best laps are level, s. */ gps: number; /** Others whose best lap is as good, as far as GPS can tell. */ alike: number[]
   usual: (number | null)[]; /** The usual lap over that of the quickest run. */ lap: Cell[]
   corners: { n: number; cells: Cell[] }[]
   next: { n: number; kind: Kind; why: string; lost: string; /** The runs whose page said so. */ said: number[] } | { learned: Learned } | null
@@ -60,19 +61,20 @@ export function dayOf(runs: readonly Run[], numbers: readonly number[]): Day {
   const change = (v: readonly Cell[], least: number): number => { const [a, b] = [v[f], v[l]]; return !ends || !a || !b ? 0 : !b.top ? b.over : a.top || a.over - b.over < least ? 0 : b.over - a.over }, both = corners.filter((c) => ends && c.cells[f] && c.cells[l])
   const kart = kartPair(runs[f]!.diary, runs[l]!.diary), differ = ends ? [...(kart ? [`kart ${kart[0]} then, ${kart[1]} later`] : []), ...comparable(runs[f]!.diary, runs[l]!.diary)] : []
   const moved = differ.length ? [] : both.map((c) => ({ n: c.n, s: change(c.cells, leaves(at[numbers.indexOf(c.n)]![f]!, at[numbers.indexOf(c.n)]![l]!)) })).filter((x) => x.s && !learned.some((q) => q.n === x.n && (x.s < 0 || q.lost))).sort((a, b) => Math.abs(b.s) - Math.abs(a.s))
-  return { best, alike: runs.flatMap((r, k) => (k !== best && r.best - runs[best]!.best < gps ? [k] : [])), usual, lap, corners, next, learned, moved, lapS: differ.length ? 0 : change(lap, 0), ends, read: both.length, open: stays, differ }
+  return { best, gps, alike: runs.flatMap((r, k) => (k !== best && r.best - runs[best]!.best < gps ? [k] : [])), usual, lap, corners, next, learned, moved, lapS: differ.length ? 0 : change(lap, 0), ends, read: both.length, open: stays, differ }
 }
 
 // ---- in words -----------------------------------------------------------------------------------------------------------
-const cap = (t: string): string => t && t[0]!.toUpperCase() + t.slice(1), s2 = (v: number): string => `${Math.abs(v).toFixed(2)} s`
-const list = (v: readonly string[]): string => (v.length > 1 ? `${v.slice(0, -1).join(', ')} and ${v.at(-1)}` : v[0] ?? '')
 export interface DaySays { /** Whether the ends of the day could be held against each other. */ told: boolean; next: [what: string, why: string]; better: string[]; not: string[]; /** Under both, where the two ends of the day are held against each other. */ note: string }
 const MOST = 3
 export function saysOfDay(d: Day, runs: readonly Run[]): DaySays {
   const at = (k: number): string => runs[k]!.at, x = d.next, last = runs.length - 1
-  const next: DaySays['next'] = !x ? ['No one corner to start with', runs[last]!.none || (runs[last]!.clean < MIN_LAPS ? 'Your last run was too short to name one.' : 'In your last run none cost you much more than on your best lap.')]
+  const none = runs[last]!.none ?? ''
+  // Of 60 made-up days three of four that were sent to a corner for nothing had it named by one run alone, for 0.10 to 0.12 s; of 17 sent to the right one, two.
+  const n = x && 'n' in x ? x : null, full = runs.filter((r) => r.clean >= MIN_LAPS).length, little = !!n && n.said.length < 2 && full > 2 && parseFloat(n.lost) < 0.15 && !d.moved.some((m) => m.n === n.n), what = !n ? '' : n.kind === 'none' ? `look at corner ${n.n}` : `${TO[n.kind]} ${n.kind === 'exit' ? 'of' : 'in'} corner ${n.n}`
+  const next: DaySays['next'] = !x ? ['No one corner to start with', none && !none.startsWith(NONE) ? none : runs[last]!.clean < MIN_LAPS ? 'Your last run was too short to name one.' : MORE]
     : 'learned' in x ? [`Drive corner ${x.learned.n} as you did at ${at(x.learned.run)}`, `${x.learned.how ? `${cap(x.learned.how)}, and that` : 'That'} brought you ${about(x.learned.s)} a lap there. ${x.learned.lost ? 'By your last run it was gone again.' : 'Do it from the first lap.'}`]
-    : [x.kind === 'none' ? `Look at corner ${x.n}` : cap(`${TO[x.kind]} ${x.kind === 'exit' ? 'of' : 'in'} corner ${x.n}`), `${x.kind === 'exit' ? 'It' : 'The corner'} cost you ${x.lost} a lap in your run at ${at(x.said.at(-1)!)}${x.said.length > 1 ? `, and it was the first thing to do after ${x.said.length} of your ${runs.length} runs` : ''}.`]
+    : [`${little ? 'Maybe ' : ''}${little ? what : cap(what)}`, `${x.kind === 'exit' ? 'It' : 'The corner'} cost you ${x.lost} a lap against your best there, in your run at ${at(x.said.at(-1)!)}${x.said.length > 1 ? `, and it was the first thing to do after ${x.said.length} of your ${runs.length} runs` : ''}.${little ? ` That is little, and only one run of ${full} says so: it may be chance. Try it for a few laps.` : ''}`]
   // Readers asked why the example is not the run with the best lap.
   if (x && 'learned' in x && x.learned.run !== d.best) { const c = d.corners.find((q) => q.n === x.learned.n)?.cells; if (c?.[x.learned.run]?.top && c[d.best]?.top === false) next[1] += ` Your best lap was at ${at(d.best)}, but this corner was slower then.` }
   const better = d.learned.map((l) => `Corner ${l.n}: ${l.how ? `${l.how} from ${at(l.run)} on` : `quicker from ${at(l.run)} on`}, ${about(l.s)} a lap.${l.lost ? ' By your last run that was gone again.' : ''}`), not: string[] = []
@@ -83,6 +85,9 @@ export function saysOfDay(d: Day, runs: readonly Run[]): DaySays {
     if (v.length === 1) return `Corner ${v[0]!.n}: ${s2(v[0]!.s)} ${way} ${span}.`
     return `Corners ${list([...v.slice(0, MOST).map((m) => `${m.n} (${s2(m.s)})`), ...(v.length > MOST ? [`${v.length - MOST} more`] : [])])}: ${way} ${span}.`
   }
+  // A best lap that came down is a gain, though no usual one is: over "nothing for certain" four readers of four did not believe the page.
+  const down = runs[0]!.best - runs[d.best]!.best
+  if (!d.differ.length && down >= d.gps) better.unshift(`Your best lap: ${s2(down)} quicker at ${at(d.best)} than in your first run (${at(0)}).`)
   if (d.lapS) (d.lapS < 0 ? better : not).unshift(`Your usual lap: ${s2(d.lapS)} ${d.lapS < 0 ? `quicker ${spans.quicker}` : `slower ${end} than in your quickest`}.`)
   if (less.length) better.push(told(less, 'quicker'))
   for (const o of d.open) if (o.run < last && runs[last]!.lead?.n === o.n && !d.moved.some((m) => m.n === o.n)) not.push(`Corner ${o.n}: the first thing to do at ${at(o.run)}, and still at ${at(last)}.`)

@@ -5,6 +5,8 @@
 - What became of the last advice: whether you did it, by what you drove, and what it brought you.
 
 ### Changed
+- With no corner to name, a recording's first page says so once, and what to do: keep to that, and
+  compare with a friend's lap, whose button is there. A day's advice says where it may be chance.
 - Where you are slow in a corner because you are longer on the brakes, the advice says that first,
   and what to do about it; the speed follows.
 
