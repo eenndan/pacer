@@ -113,7 +113,7 @@ export class SeekBar {
     if (!(Math.abs(t - this.ariaT) < 1)) {
       this.ariaT = t
       this.el.setAttribute('aria-valuenow', String(Math.round(this.clamp(t))))
-      inWords(this.el, `${clock(this.clamp(t))} of ${clock(this.hi)}`, 1500)
+      inWords(this.el, `${clock(this.clamp(t))} of ${clock(this.hi)}`)
     }
   }
 
