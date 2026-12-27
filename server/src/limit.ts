@@ -118,7 +118,7 @@ export async function layIn(c: Ctx): Promise<void> {
 }
 /** The dearest there are, in tens of thousands of rows with 20,000 drivers in the store (`scripts/cost.mjs` on `many.mjs --city`): so many of them in one minute, for they hold up everybody else's as well. */
 const DEAR: Readonly<Record<string, number>> = {
-  'social/explore': 19, 'more/boards/found': 10, 'social/trackPages': 9, 'more/boards/pages': 9, 'more/boards/where': 2, 'more/boards/tracks': 1, 'social/search': 9, 'more/boards/records': 7, 'social/records': 5, 'more/boards/people': 5, 'more/boards/drivers': 5, 'social/rivals': 5, 'social/challenges': 5,
+  'social/explore': 19, 'more/boards/meet': 9, 'more/boards/found': 10, 'social/trackPages': 9, 'more/boards/pages': 9, 'more/boards/where': 2, 'more/boards/tracks': 1, 'social/search': 9, 'more/boards/records': 7, 'social/records': 5, 'more/boards/people': 5, 'more/boards/drivers': 5, 'social/rivals': 5, 'social/challenges': 5,
 }
 const DEAR_A_MINUTE = 600, DEAR_A_LINE = 2400
 /** The size of that store: in a smaller one they read less, and count for less. */

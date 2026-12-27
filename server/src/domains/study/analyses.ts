@@ -79,7 +79,7 @@ export const analyses = {
     if ((handle && !by) || (aboutMe && !c.me)) return { items: [], next: null }
     const all = await rows(c, and(by && sql`x.author_id = ${by.id}`, !!lapId && sql`x.a_id = ${idIn(lapId)} OR x.b_id = ${idIn(lapId)}`, !!trackId && sql`a.track_id = ${idIn(trackId)}`, unmuted(c, BY),
       !!aboutMe && sql`x.author_id <> ${c.who} AND x.id IN (SELECT y.id FROM laps m JOIN analyses y ON y.a_id = m.id WHERE m.author_id = ${c.who} UNION SELECT y.id FROM laps m JOIN analyses y ON y.b_id = m.id WHERE m.author_id = ${c.who})`,
-      at && sql`x.created_at < ${at[0]} OR (x.created_at = ${at[0]} AND x.id < ${at[1]})`), sql`ORDER BY x.created_at DESC, x.id DESC LIMIT 9`)
+      at && sql`x.created_at <= ${at[0]} AND (x.created_at < ${at[0]} OR (x.created_at = ${at[0]} AND x.id < ${at[1]}))`), sql`ORDER BY x.created_at DESC, x.id DESC LIMIT 9`)
     const on = all.slice(0, 8), last = on.at(-1)
     return { items: await dress(c, on), next: all.length > 8 && last ? cursorOf(last.created_at, last.id) : null }
   },
