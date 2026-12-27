@@ -156,13 +156,16 @@ function Notes({ h }: { h: Here }) {
 /** `turn`: changes when somebody joined or left. */
 export function Sections(props: { id: string; turn: string }) {
   const d = useLive(async () => { const h = await hereOf(props.id); return { h, days: await daysOf(h) } }, [props.id, props.turn], CLUBS), h = d.data?.h
-  const weeks = useLive(async () => (h ? weeksOf(h) : null), [h])
+  const weeks = useLive(async () => (h ? weeksOf(h) : null), [h]), had = useRef<{ of: string; weeks: NonNullable<typeof weeks.data> } | null>(null)
+  // What was there stays while the next is worked out: a grey box in its place took the button from under the keys, and the focus went on to the next section (SRV-105).
+  if (weeks.data) had.current = { of: props.id, weeks: weeks.data }
+  const week = weeks.data ?? (had.current?.of === props.id ? had.current.weeks : null)
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   if (!d.data || !h) return <div aria-busy="true" aria-label="Loading"><Skeleton h={190} radius={18} /></div>
   return (
     <>
       <Days h={h} days={d.data.days} />
-      {weeks.error ? <Failed line={weeks.error} retry={weeks.retry} /> : weeks.data ? <Corner h={h} weeks={weeks.data} /> : <Skeleton h={300} radius={18} />}
+      {weeks.error ? <Failed line={weeks.error} retry={weeks.retry} /> : week ? <Corner h={h} weeks={week} /> : <Skeleton h={300} radius={18} />}
       <Notes h={h} />
     </>
   )

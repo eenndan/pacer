@@ -1,0 +1,90 @@
+// Whole tasks with the keys alone, as somebody goes about them who hears the page (SRV-105): where the focus is after each step, and what is said. Loaded by ../smoke.mjs.
+import { expect, until } from '../smoke-kit.mjs'
+
+/** All that is said aloud from now on, in window.__said. */
+const listens = (page) => page.addInitScript(() => {
+  window.__said = []
+  new MutationObserver((all) => { for (const m of all) { const at = (m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest('[role=status], [role=alert], [aria-live=polite]'), t = at?.textContent.trim(); if (t) window.__said.push(t) } }).observe(document, { subtree: true, childList: true, characterData: true })
+})
+const says = (page, line) => until(page, (line) => window.__said.some((t) => t.includes(line)), `"${line}" is not said`, line, 8000)
+const has = (page, what, why) => until(page, (what) => (document.activeElement?.ariaLabel ?? document.activeElement?.textContent ?? '').trim().startsWith(what) && document.activeElement !== document.body, why, what, 8000).catch(async (e) => { throw new Error(`${e.message}; it is on ${await page.evaluate(() => { const a = document.activeElement; return `${a.tagName}.${a.className} "${(a.ariaLabel ?? a.textContent).trim().slice(0, 40)}"` })}`) })
+/** As a key does it: the focus is seen, and Enter. */
+const enter = async (page, b) => {
+  await b.click({ trial: true })   // there, still, and not off: a sheet's button is until what it asks for has come
+  await page.keyboard.press('Shift')
+  await b.focus()
+  await page.keyboard.press('Enter')
+}
+
+export default {
+  'duel-by-keys': async ({ page, go, on, step }) => {
+    await listens(page)
+    await go('?social-as=apex_otter#/duels')
+    await enter(page, on('radio', /^Asked/))
+    step('declined')
+    await enter(page, on('button', 'Decline').first())
+    await says(page, 'Declined')
+    step('a new one: each choice is one stop, and the arrows go in it')
+    await enter(page, on('button', /^(New duel|Challenge somebody)$/).first())
+    await enter(page, on('dialog', 'New duel').locator('.du-people button').first())
+    const where = on('radiogroup', 'Track and class').getByRole('radio')
+    await where.nth(1).waitFor()
+    await page.keyboard.press('Shift')
+    await where.first().focus()
+    await page.keyboard.press('ArrowRight')
+    expect(await where.nth(1).evaluate((r) => r === document.activeElement && r.ariaChecked === 'true'), 'the arrow does not take the next track')
+    await page.keyboard.press('Alt+ArrowUp')
+    expect(await where.nth(1).evaluate((r) => r === document.activeElement), 'Alt and an arrow is the browser\'s, and took another track')
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => document.activeElement.closest('[role=radiogroup]')?.ariaLabel) === 'How it is won', 'Tab stays among the tracks')
+    await page.keyboard.press('Shift+Tab')
+    expect(await where.nth(1).evaluate((r) => r === document.activeElement), 'Tab back does not come to the chosen track')
+    step('sent: its page has the focus')
+    await enter(page, on('button', /^Challenge /).last())
+    await until(page, () => location.hash.startsWith('#/duel/') && !document.querySelector('dialog') && document.activeElement?.matches('main h1'), 'after the sheet closed the focus is not on the heading of the duel', undefined, 8000)
+  },
+  'day-by-keys': async ({ page, go, on, step }) => {
+    await listens(page)
+    await go('?social-as=apex_otter#/days')
+    await enter(page, page.locator('.dy-card a').first())
+    await enter(page, on('button', /^(Make it a day|Save this day)$/))
+    const field = on('textbox', 'Say something')
+    await field.waitFor()
+    step('a word, sent with its button')
+    await field.focus()
+    await page.keyboard.type('Dry until noon')
+    await page.keyboard.press('Tab')
+    await has(page, 'Send', 'Tab does not come to Send')
+    await page.keyboard.press('Enter')
+    await says(page, 'Sent')
+    await has(page, 'Say something', 'after a word was sent the focus is not in its field')
+    step('taken back')
+    await enter(page, on('button', 'Take this back'))
+    await says(page, 'Taken back')
+  },
+  'board-by-keys': async ({ page, go, on }) => {
+    await listens(page)
+    await go('#/track/quillmere')
+    await enter(page, on('button', 'Rental').first())
+    await says(page, 'Rental: ')
+    await has(page, 'Rental', 'the focus left the filter')
+    // As many as before may be left: it is said all the same, for the line says of what.
+    await enter(page, on('button', 'This year'))
+    await says(page, 'Rental, this year: ')
+  },
+  'club-by-keys': async ({ page, go, on, step }) => {
+    await listens(page)
+    await go('?social-as=apex_otter#/club/new')
+    await on('textbox').first().focus()
+    await page.keyboard.type('Sunday lot')
+    await enter(page, on('button', 'Make the club'))
+    await until(page, () => document.activeElement?.matches('main h1') && document.activeElement.textContent.includes('Sunday lot'), 'the focus is not on the name of the new club')
+    for (const [open, then, line] of [['Choose the corner', on('button', 'Use this corner'), ' this week'], ['Change the cover', on('dialog', 'Cover').getByRole('button', { name: 'Corrie Pass' }), 'Cover changed']]) {
+      step(open)
+      await enter(page, on('button', open))
+      await enter(page, then)
+      await says(page, line)
+      await has(page, open, `after "${open}" the focus is not where it was`)
+    }
+  },
+}
