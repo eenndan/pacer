@@ -22,7 +22,7 @@ export const COMMUNITY = {
 /** What the pages had no question for: accounts, the reader's circle, records on every device, files, staff. */
 export const MORE = {
   account: { state: 'reads', sendCode: 'writes', enterCode: 'writes', passkeyOptions: 'writes', addPasskey: 'writes', passkeyChallenge: 'writes', enterPasskey: 'writes', passkeys: 'reads', removePasskey: 'writes', sessions: 'reads', endSession: 'writes', takeOut: 'reads', object: 'writes', close: 'writes' },
-  boards: { front: 'reads', pinned: 'reads', pages: 'reads', close: 'reads', top: 'reads', mine: 'reads', rivals: 'reads', names: 'reads', board: 'reads', near: 'reads', records: 'reads', tracks: 'reads', where: 'reads', art: 'reads', gaps: 'reads', versus: 'reads', found: 'reads', drivers: 'reads', people: 'reads', regulars: 'reads' },
+  boards: { front: 'reads', pinned: 'reads', meet: 'reads', pages: 'reads', close: 'reads', top: 'reads', mine: 'reads', rivals: 'reads', names: 'reads', board: 'reads', near: 'reads', records: 'reads', tracks: 'reads', where: 'reads', art: 'reads', gaps: 'reads', versus: 'reads', found: 'reads', drivers: 'reads', people: 'reads', regulars: 'reads' },
   circle: { reader: 'reads', known: 'reads', lapsOf: 'reads', lapsAt: 'reads', outline: 'reads', badges: 'reads', telemetries: 'reads', bests: 'reads', ownBests: 'reads' },
   challenges: { page: 'reads', few: 'reads', like: 'reads' },
   clubs: { page: 'reads', mine: 'reads', top: 'reads', people: 'reads', ids: 'reads', faces: 'reads', days: 'reads', planDay: 'writes', notes: 'reads', pinNote: 'writes', drop: 'writes', corner: 'reads', chooseCorner: 'writes', cover: 'reads', setCover: 'writes', posts: 'reads', who: 'reads', tell: 'writes', remind: 'writes', answer: 'writes', dropPost: 'writes', setQuiet: 'writes' },
@@ -32,5 +32,5 @@ export const MORE = {
   requests: { fresh: 'reads', looked: 'writes' },
   undo: { unsend: 'writes', resend: 'writes', removeReview: 'writes', restoreReview: 'writes' },
   notices: { about: 'reads', tell: 'writes' },
-  staff: { reports: 'reads', health: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', hideAt: 'writes', ban: 'writes', log: 'reads', objections: 'reads', answer: 'writes' },
+  staff: { reports: 'reads', said: 'reads', health: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', hideAt: 'writes', ban: 'writes', log: 'reads', objections: 'reads', answer: 'writes' },
 } as const

@@ -13,7 +13,7 @@
 .soc p, .soc-tile, .soc h1, .soc h2, .soc h3, .soc-legend, .soc-tag, .soc-stats dd { overflow-wrap: anywhere; }
 /* A Hebrew or Arabic name keeps its own direction to itself: the figures after it went to its other side (WEB-152). */
 .soc a, .soc b, .soc .note, .soc .tnum { unicode-bidi: isolate; }
-/* A long name (40 letters, a track 60) ends in dots or on the next line, never past the page (WEB-121). */
+/* A long name (60 letters, a track 60 too) ends in dots or on the next line, never past the page (WEB-121). */
 .soc-legend > *, .soc-acts > * { min-width: 0; max-width: 100%; } .soc select { max-width: 100%; text-overflow: ellipsis; }
 .soc .faster { color: var(--faster); } .soc .slower { color: var(--slower); } .soc .accent { color: var(--acc); }
 .soc-panel, .soc-tile { background: var(--panel); border: 1px solid transparent; border-radius: var(--r3); min-width: 0; }

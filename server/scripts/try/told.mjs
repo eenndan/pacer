@@ -1,6 +1,6 @@
 // What the maker of a club says to everybody in it, and what they answer (SRV-99, domains/groups/posts.ts): said once, read by those who are in it alone, answered once a person, quiet for who wants it so,
 // hidden by a block and by staff, gone with who said it.
-import { BASE, as, done, ok, monthOld } from '../client.mjs'
+import { BASE, as, done, ok, monthOld, reportsOf } from '../client.mjs'
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(JSON.stringify(a)); return a.result }
 const same = (what, a, b) => { const is = JSON.stringify(a) === JSON.stringify(b); ok(what, is); if (!is) console.log('     is ', JSON.stringify(a), '\n     not', JSON.stringify(b)) }
@@ -98,7 +98,7 @@ await ann.ask('social/report', 'club-post', p2, 'Spam'); await boss.ask('social/
 const staff = await as('ties_staff')
 if (await staff.fails('not-found', 'more/staff/reports')) ok('ties_staff is staff (npm run try sees to it; one file by itself: scripts/staff.mjs)', false)
 else {
-  const open = (await staff.ask('more/staff/reports')).items, a = open.find((r) => r.kind === 'club-post' && r.aboutId === p2), b = open.find((r) => r.kind === 'club-answer' && r.text === 'Nice')
+  const open = await reportsOf(staff), a = open.find((r) => r.kind === 'club-post' && r.aboutId === p2), b = open.find((r) => r.kind === 'club-answer' && r.who?.id === ann.id)
   same('staff read what was said, and by whom', [a?.text, a?.who.id, b?.who.id], ['New colours', boss.id, ann.id])
   await staff.ask('more/staff/decide', a.key, 'hide', 'Not here'); await staff.ask('more/staff/decide', b.key, 'hide', 'Not here')
   same('hidden: its own writer sees it, nobody else', await sees(p2, boss, ann, ben), 'true,false,false')

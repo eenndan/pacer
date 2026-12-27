@@ -87,4 +87,46 @@ export default {
       await has(page, open, `after "${open}" the focus is not where it was`)
     }
   },
+  // Pressed with a mouse, gone on with by the keys: what opened the sheet is gone when it closes, for the club has a corner by then and its button stands elsewhere. The focus was on
+  // nothing, and the next Tab began at the top of the page: only who had come to the button by a key was known. Here the sheet closes late, so that it is so each time.
+  'sheet-by-mouse-then-keys': async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { const t = window.setTimeout; window.setTimeout = (f, ms, ...a) => t(f, ms === 190 ? 1500 : ms, ...a) })
+    await go('?social-as=apex_otter#/club/new')
+    await on('textbox').first().focus()
+    await page.keyboard.type('Sunday lot')
+    await enter(page, on('button', 'Make the club'))
+    const use = on('button', 'Use this corner'), open = async () => { await on('button', 'Choose the corner').click(); await use.click({ trial: true }) }, gone = () => page.locator('dialog').waitFor({ state: 'detached' })
+    const tab = async () => { for (let i = 0; i < 40; i++) { await page.keyboard.press('Tab'); if (await use.evaluate((b) => b === document.activeElement)) return } throw new Error('Tab does not come to "Use this corner"') }
+    const club = page.url()
+    step('by the keys, after a press on the title of the sheet too')
+    await open()
+    await tab()
+    await on('dialog', "This week's corner").getByRole('heading').click()
+    await tab()
+    await page.keyboard.press('Enter')
+    await gone()
+    await has(page, 'Choose the corner', 'after a sheet whose button is gone the focus is not at its place')
+    step('by the mouse alone: nobody is moved')
+    await go(club.slice(club.indexOf('?')).replace(/#.*/, '#/club/new'))
+    await on('textbox').first().fill('Monday lot')
+    await on('button', 'Make the club').click()
+    await open()
+    await use.click()
+    await gone()
+    await page.waitForTimeout(1000)
+    expect(await page.evaluate(() => document.activeElement === document.body), 'a mouse alone, and the focus was put somewhere')
+    step('a finger in a field that goes: nobody is moved')
+    await page.evaluate(() => { const f = document.createElement('input'), next = document.createElement('button'); f.ariaLabel = 'Goes'; next.textContent = 'Next to it'; document.querySelector('main').prepend(f, next) })
+    await on('textbox', 'Goes').click()
+    await page.keyboard.type('a')
+    await on('textbox', 'Goes').evaluate((f) => f.remove())
+    await page.waitForTimeout(500)
+    expect(await page.evaluate(() => document.activeElement === document.body), 'a field pressed by hand went, and the focus was put elsewhere')
+    step('and by the keys the next has it')
+    await page.evaluate(() => { const f = document.createElement('input'); f.ariaLabel = 'Goes'; document.querySelector('main').prepend(f) })
+    await page.keyboard.press('Tab')
+    await on('textbox', 'Goes').focus()
+    await on('textbox', 'Goes').evaluate((f) => f.remove())
+    await has(page, 'Next to it', 'a field gone from under the keys left the focus on nothing')
+  },
 }

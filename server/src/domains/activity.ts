@@ -101,7 +101,7 @@ export const social = {
     let at = cursorIn(cursor, 2)
     // A page of things that are all gone is no page: a few more are read, and then the reader may ask again.
     for (let i = 0; i < 5; i++) {
-      const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM news n WHERE ${and(heard(c), at && sql`(n.at < ${at[0]} OR (n.at = ${at[0]} AND n.id < ${at[1]}))`)} ORDER BY n.at DESC, n.id DESC LIMIT ${PAGE + 1}`), on = rows.slice(0, PAGE), last = on.at(-1)
+      const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM news n WHERE ${and(heard(c), at && sql`n.at <= ${at[0]} AND (n.at < ${at[0]} OR (n.at = ${at[0]} AND n.id < ${at[1]}))`)} ORDER BY n.at DESC, n.id DESC LIMIT ${PAGE + 1}`), on = rows.slice(0, PAGE), last = on.at(-1)
       items.push(...(await dress(c, on)))
       if (rows.length <= PAGE || !last) return { items, next: null, seenAt: was }
       at = [last.at, last.id]

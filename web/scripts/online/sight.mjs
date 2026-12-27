@@ -1,0 +1,51 @@
+// Every page of the app with a server, as it is read in the sun, at 320 wide and with letters twice the size (SRV-105): what walks/sight.mjs asks of the app that stays on the machine, for much
+// is on a server's alone (a club's news). PACER_SERVER=http://localhost:8787 node scripts/online/sight.mjs. The pages are found by their links, a new one too.
+// Two people with a club between them: it is told something and asked who comes, one answers; they have a day, a duel and a talk with words in them.
+import { chromium } from 'playwright'
+import { addresses } from '../addresses.mjs'
+import { sampleDrive } from '../../../server/scripts/client.mjs'
+import { everyPage } from '../walks/sight.mjs'
+
+const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', salt = Math.random().toString(36).slice(2, 7), host = new URL(BASE).hostname
+const browser = await chromium.launch({ channel: 'chrome', args: [`--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${host}`] })
+let bad = 0
+/** With large letters not the player of two laps: where neither has a film its gap lies on a name and both times. Seen, told to SRV-104, whose layout it is; `large` goes with that. */
+async function* seen(page, pages, large) { for await (const r of addresses(page, pages, ['lap/*', 'u/*', 'club/*', 'duel/*', 'day/*', 'challenge/*', 'messages/*'])) if (!(large && /^#\/compare\/./.test(r))) yield r }
+async function person(name, viewport) {
+  const ctx = await browser.newContext({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce', locale: 'en-GB', extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } })
+  const ask = async (path, ...args) => { const a = await (await ctx.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data: Object.fromEntries(args.map((v, i) => [i, v])) })).json(); if (a.error) throw new Error(`${name} ${path}: ${a.error.message}`); return a.value }
+  await ask('more/account/local', `${name}_${salt}`)
+  const page = await ctx.newPage()
+  page.setDefaultTimeout(30_000)
+  // What is not there is not looked at: a page that says it could not load is no page that was read.
+  page.on('response', (r) => { if (r.url().includes('/api/') && r.status() >= 400) { bad++; console.log(`FAIL ${name}: ${r.status()} ${new URL(r.url()).pathname} at ${page.url().split('#')[1]}`) } })
+  return { ctx, page, ask, handle: `${name}_${salt}`, go: (to) => page.goto(`${BASE}/${to}`) }
+}
+try {
+  const boss = await person('wilhelmina', { width: 320, height: 640 }), ann = await person('ann', { width: 390, height: 844 })
+  const home = (await boss.ask('social/tracks'))[0], club = await boss.ask('social/makeClub', { name: `Kerb hoppers of the ${salt}`, homeTrackId: home.id })
+  await ann.ask('social/joinClub', club.id)
+  const saturday = new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10)
+  const said = await boss.ask('more/clubs/tell', club.id, { text: 'Practice day. Who has room in the van?', on: saturday, at: '09:30', trackId: home.id }, crypto.randomUUID())
+  await ann.ask('more/clubs/answer', said.id, { yes: true, text: 'Two seats and a trailer' })
+  const drive = await sampleDrive(), lap = (track) => ({ track, lapTimeS: drive.lapTimeS, trace: drive.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: 'Wide at the hairpin, twice', visibility: 'public' })
+  const his = await boss.ask('social/share', lap({ name: `Farm track ${salt}` }))
+  await ann.ask('social/share', lap({ id: his.track.id }))
+  const talk = await ann.ask('community/messages/startThread', [boss.handle])
+  await ann.ask('community/messages/send', talk.id, { text: 'I bring the trailer' })
+  const duel = await boss.ask('community/duels/askDuel', { handle: ann.handle, trackId: his.track.id, vehicleClass: 'Senior', format: 'best', days: 7 })
+  await ann.ask('community/duels/answerDuel', duel.id, true)
+  await ann.ask('community/duels/sayInDuel', duel.id, 'See you at the first corner')
+  const from = new Date().setHours(0, 0, 0, 0), day = await boss.ask('community/days/makeDay', { trackId: his.track.id, from, to: from + 864e5, date: new Date(from + 432e5).toISOString().slice(0, 10) })
+  await boss.ask('community/days/sayInDay', day.id, 'Rain at three')
+  const pages = ['#/', '#/explore', '#/tracks', `#/track/${home.id}`, '#/records', '#/clubs', `#/club/${club.id}`, `#/duel/${duel.id}`, '#/challenges', '#/days', '#/duels', '#/messages', '#/activity', '#/me', '#/me?privacy', '#/library', '#/reviews', '#/analysis', '#/search?q=ot', '#/card', '#/about']
+  // One organises, at 320 wide; the other answered, and has large letters.
+  await Promise.all([[boss, 16, [['light', 320]]], [ann, 32, [['light', 390], ['dark', 768]]]].map(async ([who, standard, looks]) => {
+    // And what they said is there, before it is looked at.
+    for (const [at, words] of [[`#/club/${club.id}`, 'Who has room in the van?'], [`#/duel/${duel.id}`, 'See you at the first corner'], [`#/messages/${talk.id}`, 'I bring the trailer'], ...(who === boss ? [[`#/day/${day.id}`, 'Rain at three']] : [])]) { await who.go(at); await who.page.getByText(words).filter({ visible: true }).first().waitFor() }
+    await everyPage(who, standard, looks, '', (page) => seen(page, pages, standard > 16)).then((is) => console.log(`ok   ${looks[0][1]} wide, letters of ${standard}: ${is}`), (e) => { bad++; console.log(`FAIL ${looks[0][1]} wide, letters of ${standard}: ${e.message}`) })
+  }))
+} catch (e) { bad++; console.log(`FAIL ${e.message.split('\n').slice(0, 9).join(' | ')}`) }
+await browser.close()
+console.log(bad ? `${bad} failed` : 'all is well')
+process.exit(bad ? 1 : 0)

@@ -210,20 +210,24 @@ SQLite and files: it proves our order of writing and our clean-up, not Cloudflar
 A year of 20,000 drivers, 6.6 GB, takes `keep.mjs` two minutes each way (SRV-99, [many-drivers.md](research/many-drivers.md), "A year on"). On Cloudflare that is not measured.
 
 **From an older version** (`node scripts/older.mjs dc1ce3e` in server/, 2026-12-27; `dc1ce3e` is batch 49). The server of batch 49, taken out of git, filled a folder of its own by its own trials (181 people, 247 laps with films, voices, messages, duels,
-days, reviews, 231 files), was stopped, and its folder was saved by its `keep.mjs`, put back by today's and opened by today's server. Eight migrations (0078 to 0092) took 6 s. Every row and every value of every table was there, and 24 people, still signed
-in, had 404 answers and files as before, also after three rounds of the clean-up. With 157,592 rows it took as long. A migration that loses three comments and changes two messages is found by it. Run it again with the commit the running server is at, before each step to a newer one.
+days, reviews, 231 files), was stopped, and its folder was saved by its `keep.mjs`, put back by today's and opened by today's server. The migrations then due (0078 to 0092) took 6 s. Every row and every value of every table was there, and 24 people, still signed
+in, had 404 answers and files as before, also after three rounds of the clean-up. With 157,592 rows it took as long. Run again by SRV-102 up to 0102, eleven migrations in 10 s: the same result. A migration that loses three comments and changes two messages is found by it. Run it again with the commit the running server is at, before each step to a newer one.
 
-**The steps for a folder that is in use**, in `server/`, which take some minutes:
+**The steps for a folder that is in use**, typed in `server/` unless it says otherwise. The server is off from step 2 to step 6, some ten minutes with the look at the copy: tell those who use it. Followed to the letter on 2026-12-27 by somebody who had nothing but this text, on a
+made-up folder of batch 49, way back included: nothing was lost, and where they had to guess the text says more now (SRV-102).
 
-1. Which version runs now: `git log -1 --format=%h` in the checkout the server was started from. Write it down: it is the way back.
+1. Which version runs now: `git log -1 --format=%h` in the checkout the server was started from, and its branch: `git branch --show-current`. Write both down: they are the way back. Note a few things you can see, to look for afterwards: your laps, a film, your last message.
 2. Stop the server (Ctrl+C where it runs). `keep.mjs` refuses while one is on the folder.
-3. Save it, with the version that wrote it: `node scripts/keep.mjs save <new folder>`. It must end with "Checked." The copy holds everybody's address and messages: keep it as you keep those.
+3. Save it, with the version that wrote it: `node scripts/keep.mjs save <copy>`, a folder that is not there yet and lies outside the checkout. It must end with "Checked." The copy holds everybody's address and messages: keep it as you keep those.
    **Where the state is not in `server/.state`, every command of steps 3, 6 and 7 needs `--state <that folder>`**: without it `npm run dev` opens an empty one, and `restore --over` replaces the wrong one for good.
 4. Take the newer version: `git pull`, then `npm install` in `web/` and in `server/`.
-5. Try it on the copy first: `node scripts/keep.mjs restore <the copy> --state <another new folder>`, then `npm run dev -- --port 8791 --state <that folder>`. The migrations run by themselves as it starts. Look at http://localhost:8791: you are asked to
-   sign in there, or are signed in as before; your laps, a film, your messages. Stop it, and delete that folder.
-6. Start the real one as always: `npm run dev` (`-- --state <folder>` as above). The migrations run on it. In `#/staff?health`, where one is staff, it says when the last copy was made and whether anything failed.
-7. **The way back**, where something is wrong: stop it, `git checkout <the commit of step 1>`, `npm install` in both, and `node scripts/keep.mjs restore <the copy> --over` (with `--state <folder>` as above). What was done since the copy is gone then. An older server is never started on a folder
+5. Try it on the copy first: `node scripts/keep.mjs restore <copy> --state <another new folder>`, then `npm run dev -- --port 8791 --state <that folder>`. It takes a minute or so, until it says "Ready on"; the migrations run by themselves. Look at http://localhost:8791, on this very
+   machine, for no other one reaches it. Whoever is signed in on this machine still is. Else sign in with the address you always use: the code stands on the page, no mail goes out. Another address makes a new, empty account, and that is not lost data. Look for what you noted. Then stop it, and delete that folder.
+   **If the copy is not right, go no further**: `git checkout <the commit of step 1>`, `npm install` in both, `npm run dev`. The real folder has not been touched, so there is nothing to restore.
+6. Start the real one as always: `npm run dev` (`-- --state <folder>` as above). The migrations run on it. **Then reload the page twice, in every browser and on every phone**: the first time it still shows the old page, which it keeps. In `#/staff?health` it says when the last copy was made and whether
+   anything failed; who may see that is made by `node scripts/staff.mjs <handle>`. Whoever counts rows finds a few less after a while: the clean-up takes away what people had deleted before.
+7. **The way back**, where something is wrong after step 6: stop it, `git checkout <the commit of step 1>`, `npm install` in both, `node scripts/keep.mjs restore <copy> --over` (with `--state <folder>` as above), and `npm run dev`. What was done since the copy is gone then. **Reload twice here too**: until
+   then a browser has the newer page, which says "There is no such question" where messages and laps should be. That is no lost data; do not restore again for it. Before the next `git pull`: `git switch <the branch of step 1>`, for after this the checkout is on none. An older server is never started on a folder
    that a newer one has opened: there is no migration backwards.
 
 Keep the copy until the new version has run for some days. A voice sent before 0092 keeps what its file said; everything new is cleaned.

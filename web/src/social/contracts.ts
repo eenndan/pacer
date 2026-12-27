@@ -110,7 +110,7 @@ export interface Report {
   kind: ReportKind
   reason: ReportReason
   at: number
-  /** The driver, or whose lap or comment it is; of a club or a challenge (WEB-173) who made it, absent where that is not known. Always there for the others. */
+  /** The driver, or whose lap or comment it is; of a club or a challenge (WEB-173) who made it, absent where that is not known. For the others always there where it is reported; in the list of one's reports not of what is there no more for whoever reported it, nor any of what follows (SRV-102). */
   who?: User
   /** The club or the challenge (WEB-173). */
   about?: { id: string; name: string }
@@ -595,6 +595,8 @@ export interface ClubPage extends Club {
   boards: { track: LapPost['track']; classes: VehicleClass[] }[]
 }
 export const CLUB_NAME_MAX = 40
+/** A driver's own name. 40 was too short for some that people have (SRV-101). */
+export const DRIVER_NAME_MAX = 60
 export const ABOUT_MAX = 160
 export interface ClubDraft {
   name: string

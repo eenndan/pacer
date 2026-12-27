@@ -55,7 +55,6 @@ try {
   await shot('3-compare')
   await into('b')
   ok('back again it is there', (await started()) === 1)
-  await into('c')   // as a third: of b's own page, still open, the offer came 3 s after its load, on a slow machine before it was left, and it is made once
   // A lap from before there was a server: whoever brings it first has it.
   // Three seconds after the page is there, and after a line that is up already: news stays for six.
   const offered = (ms) => page.getByText('A lap is in this browser from before').waitFor({ timeout: ms }).then(() => true, () => false)

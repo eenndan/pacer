@@ -7,7 +7,7 @@ import { and, byFile } from './names'
 import { shareWords } from './shareWords'
 import { insideOf, staysOf, type Packed } from './inside'
 import { TURNS_MAX, bounded, merged, voiced, type Turn } from './exchange'
-import { NOTE_MAX, checkLetter, renamed, type Letter } from './letter'
+import { NOTE_MAX, checkLetter, personOf, renamed, type Letter } from './letter'
 
 // The pages, their style sheets and the store are nothing here: only what reads and writes a file is.
 const none = 'data:text/javascript,export const api = {}, refreshFeed = 0, lineOf = 0, sourceFor = async () => api.from, fromPost = (p) => p, traceOfLap = (_, l) => l.trace, telemetryOfLap = (_, l) => l.telemetry'
@@ -268,6 +268,11 @@ await refused('a letter too long to be written', () => writeLapFile({ lap, lette
   same('three, by what was lost then; level under what the part asks for; C5 is not read', moved(cmp, all, { old: 1, now: 2, other: 0 }).map((c) => [c.n, c.ms, c.level]), [[1, -250, false], [2, -50, true], [4, 0, true]])
   same('nothing where GPS was away', moved({ ...cmp, spans: [hole, hole, { holes: [[0.1, 0.12]] }] }, new Map([[1, '']]), { old: 1, now: 2, other: 0 }), [])
   same('nothing where the laps were not matched', moved({ ...cmp, laps: [laps[0], laps[1], { ...laps[2], real: false }] }, all, { old: 1, now: 2, other: 0 }), [])
+}
+
+{
+  const n60 = 'n'.repeat(60), called = (name: string) => { const l: any = lapOf('Anna', 50); return checkLap({ ...l, author: { ...l.author, name } }) }, refused = (() => { try { called(`${n60}n`); return false } catch { return true } })()
+  same('a name of 60 letters, in a lap and in a letter; none of 61', [called(n60).author.name === n60, refused, personOf({ handle: 'nn', name: n60, avatarSeed: 1 })?.name === n60, personOf({ handle: 'nn', name: `${n60}n`, avatarSeed: 1 })], [true, true, true, null])
 }
 
 console.log(bad ? `${bad} did not hold` : 'a letter in a lap file, right and wrong: all held')

@@ -29,7 +29,7 @@ export const social = {
   lessons: async (c, cursor) => {
     const at = cursorIn(cursor, 2)
     if (!c.me) return { items: [], next: null }
-    const rows = await c.all<Tried>(sql`SELECT t.lap_id, t.corners, t.of, t.at FROM tried t JOIN laps l ON l.id = t.lap_id WHERE ${and(sql`t.user_id = ${c.who}`, seesLap(c), at && sql`(t.at < ${at[0]} OR (t.at = ${at[0]} AND t.lap_id < ${at[1]}))`)} ORDER BY t.at DESC, t.lap_id DESC LIMIT ${PAGE + 1}`)
+    const rows = await c.all<Tried>(sql`SELECT t.lap_id, t.corners, t.of, t.at FROM tried t JOIN laps l ON l.id = t.lap_id WHERE ${and(sql`t.user_id = ${c.who}`, seesLap(c), at && sql`t.at <= ${at[0]} AND (t.at < ${at[0]} OR (t.at = ${at[0]} AND t.lap_id < ${at[1]}))`)} ORDER BY t.at DESC, t.lap_id DESC LIMIT ${PAGE + 1}`)
     const on = rows.slice(0, PAGE), last = on.at(-1), posts = new Map((await laps(c, on.map((r) => r.lap_id))).map((p) => [p.id, p]))
     return { items: on.flatMap((r) => { const post = posts.get(r.lap_id); return post ? [{ post, ...lessonOf(r) }] : [] }), next: rows.length > PAGE && last ? cursorOf(last.at, last.lap_id) : null }
   },
