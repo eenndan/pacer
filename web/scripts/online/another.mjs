@@ -61,6 +61,8 @@ try {
   await page.evaluate(() => new Promise((yes, no) => { const q = indexedDB.open('pacer', 4); q.onerror = no; q.onupgradeneeded = () => { for (const [n, keyPath] of [['sessions', 'id'], ['cache', 'id'], ['pbs', 'track'], ['social', 'id']]) if (!q.result.objectStoreNames.contains(n)) q.result.createObjectStore(n, { keyPath }) }; q.onsuccess = () => { const t = q.result.transaction('social', 'readwrite'); t.objectStore('social').put({ id: 'post:old1', post: { id: 'old1', createdAt: 1, caption: 'Old' } }); t.oncomplete = () => { q.result.close(); yes() }; t.onerror = no } }))
   await into('b')
   ok('a lap from before is offered', await offered(20_000))
+  await page.reload()   // seen by nobody: a slow machine did so by chance in `into`, and it was never offered again
+  ok('left as it came, it is offered again', await offered(20_000))
   await page.evaluate(() => localStorage.setItem(`pacer.online.brought:${localStorage.getItem('pacer.online.who')}`, '["old1"]'))
   await into('a')
   ok('and, brought by one, not to the other', !(await offered(12_000)))
