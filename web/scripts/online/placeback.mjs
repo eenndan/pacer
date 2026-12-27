@@ -32,7 +32,8 @@ try {
     await page.waitForFunction(() => document.querySelector('main h1')?.textContent && scrollY === 0)
     await page.waitForTimeout(500)
     late = ms
-    await page.evaluate(() => history.back())
+    await page.evaluate(() => { window.lapPage = document.querySelector('main h1'); history.back() })
+    await page.waitForFunction(() => !window.lapPage.isConnected)   // for a moment the lap's page stands at that place itself
     if (hand) {
       await page.waitForTimeout(hand === 'wheel' ? 1000 : 3000)
       if (hand === 'wheel') await page.mouse.wheel(0, 1)
