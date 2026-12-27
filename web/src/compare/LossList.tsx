@@ -19,7 +19,7 @@ const FEW = 5
 /** What is different there, as a difference and never as a cause; '': nothing that GPS can tell. */
 function why(a: CompareAnswer, r: Loss, own: number, who: string, ref: string, back: Lists): string {
   // The heading says whose it is: only the other driver is named.
-  const says = (name: string, what: string) => (name === who ? what.replace(/^./, (x) => x.toUpperCase()) : name === 'You' ? `You ${/^\d/.test(what) ? `are ${what}` : what.replace('brakes', 'brake')}` : `${name} ${/^\d/.test(what) ? 'is ' : ''}${what}`)
+  const says = (name: string, what: string) => (name === who ? what.replace(/^./, (x) => x.toUpperCase()) : name === 'You' ? `You ${/^(\d|on )/.test(what) ? `are ${what}` : what.replace('brakes', 'brake')}` : `${name} ${/^(\d|on )/.test(what) ? 'is ' : ''}${what}`)
   if (r.reason) return says(who, r.reason)
   // Where the focus lap wins, it is the reference that does something less well.
   const other = back.lose.find((x) => x.part === r.part)?.reason

@@ -36,7 +36,7 @@ export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
           return <td key={i} class="tnum">{m === null ? <Bar at={barAt(answer, c, i)} full={full} /> : <>~{Math.round(m * U.m)} {U.dist}</>}{by ? <small>{by > 0 ? '+' : '−'}{nearer(m, c.laps[0]!.brakeM)}</small> : null}</td>
         })}</tr>
         {/* What to try speaks of it (toTry.ts), and here it is for each lap. */}
-        {full && focus && longerM(answer, c, focus) ? <tr><th scope="row">Off the brake before it</th>{slots.map((_, i) => { const m = c.laps[i]!.offM; return <td key={i} class="tnum">{m === null ? '–' : `~${Math.round(m * U.m)} ${U.dist}`}</td> })}</tr> : null}
+        {full && focus && longerM(answer, c, focus) ? <tr><th scope="row">Done with the brakes</th>{slots.map((_, i) => { const m = c.laps[i]!.offM; return <td key={i} class="tnum">{m === null ? '–' : `~${Math.round(m * U.m)} ${U.dist}`}</td> })}</tr> : null}
         {full ? speeds(`Braking from, ${U.speed}`, (i) => at[i]!.onset) : null}
         {speeds('Entry', (i) => c.laps[i]!.entry)}
         {speeds('Slowest', (i) => c.laps[i]!.min)}
