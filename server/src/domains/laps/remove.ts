@@ -3,6 +3,7 @@ import { need, type Ctx } from '../../ctx'
 import { tell } from '../../live'
 import { unsayLap } from '../../news'
 import { recountComments } from '../people/comments'
+import { recountAnalyses } from '../study/counted'
 import { list, sql, Sql } from '../../sql'
 import { atOf, ownLap, type OwnRow } from './own'
 import { rivalsOf } from '../talk/duels'
@@ -66,7 +67,7 @@ export async function removeAll(c: Ctx): Promise<{ laps: number; comments: numbe
     sql`DELETE FROM comments WHERE author_id = ${me}`,
     recountComments(sql`id IN ${list(under.map((x) => x.id))}`),
     sql`DELETE FROM analysis_comments WHERE author_id = ${me}`,
-    sql`UPDATE analyses SET comments = (SELECT COUNT(*) FROM analysis_comments x WHERE x.analysis_id = analyses.id) WHERE id IN ${list(on.map((x) => x.id))}`,
+    recountAnalyses(sql`id IN ${list(on.map((x) => x.id))}`),
     sql`DELETE FROM laid WHERE by_id = ${me}`, sql`DELETE FROM analyses WHERE author_id = ${me}`, sql`DELETE FROM review_asks WHERE by_id = ${me}`, sql`DELETE FROM reviews WHERE by_id = ${me}`,
     sql`DELETE FROM stories WHERE by_id = ${me}`, sql`DELETE FROM highlights WHERE by_id = ${me}`, sql`DELETE FROM collections WHERE owner_id = ${me}`,
     sql`DELETE FROM duels WHERE from_id = ${me}`, sql`DELETE FROM duel_words WHERE by_id = ${me}`, sql`DELETE FROM day_words WHERE by_id = ${me}`, sql`DELETE FROM day_links WHERE by_id = ${me}`, sql`DELETE FROM day_people WHERE user_id = ${me}`, sql`DELETE FROM messages WHERE by_id = ${me}`,

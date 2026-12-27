@@ -15,10 +15,13 @@ export async function clean(env: Env, exec: Pick<ExecutionContext, 'waitUntil'>)
     ['deleted', () => c.batch([sql`DELETE FROM comments WHERE gone_at < ${at - UNDO_S * 1000}`, sql`DELETE FROM reviews WHERE gone_at < ${at - 3e5}`])],
     ['files', async () => {
       // One without a type is still on its way (media.ts `takeBlob`), or broke off.
-      const dead = await c.all<{ key: string }>(sql`SELECT key FROM blobs WHERE used_by IS NULL AND at < ${at - 36e5} AND (type <> '' OR at < ${at - 9e6}) LIMIT 500`)
-      if (!dead.length) return
-      await env.MEDIA.delete(dead.map((d) => d.key))
-      await c.run(sql`DELETE FROM blobs WHERE used_by IS NULL AND key IN ${list(dead.map((d) => d.key))}`)
+      // A thousand are what one deletion takes. Six times at most, so that a day's end is not one round's work: 576,000 a day, where one account may send 4,000 (limit.ts).
+      for (let n = 0; n < 6; n++) {
+        const dead = await c.all<{ key: string }>(sql`SELECT key FROM blobs WHERE used_by IS NULL AND at < ${at - 36e5} AND (type <> '' OR at < ${at - 9e6}) LIMIT 1000`)
+        if (dead.length) await env.MEDIA.delete(dead.map((d) => d.key))
+        if (dead.length) await c.run(sql`DELETE FROM blobs WHERE used_by IS NULL AND key IN ${list(dead.map((d) => d.key))}`)
+        if (dead.length < 1000) return
+      }
     }],
     ...due.map((f, i): [string, () => Promise<unknown>] => [f.name || `due ${i}`, () => f(c)]),
     ['storage', () => storage(c)],

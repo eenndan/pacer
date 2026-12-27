@@ -18,7 +18,7 @@ ok('its notes in their order, and no more than they have', x.notes.map((n) => n.
 ok('anybody finds it: by lap, driver, track', (await Promise.all([{ lapId: b.id }, { handle: a.author.handle }, { trackId: a.track.id }, {}].map((q) => nobody.ask(S('analyses'), q)))).every((p) => p.items.some((y) => y.id === x.id)))
 ok('about whose lap it is', (await bob.ask(S('analyses'), { aboutMe: true })).items.some((y) => y.id === x.id) && !(await amy.ask(S('analyses'), { aboutMe: true })).items.some((y) => y.id === x.id))
 const heard = await eve.go(`/media/talk/analysis/${x.id}`)
-ok('its sound is heard by who may see it', heard.status === 200 && heard.headers.get('content-type') === 'audio/webm' && (await heard.arrayBuffer()).byteLength === sound().length)
+ok('its sound is heard by who may see it', heard.status === 200 && heard.headers.get('content-type') === 'audio/webm' && (await heard.arrayBuffer()).byteLength === webm().length)
 ok('refused', (await Promise.all([{ b: a.id }, { b: far.id }, { title: '  ' }, { visibility: 'x' }, { more: 1 }, { notes: Array(9).fill({ atM: 1, text: 'x' }) }, { notes: [{ atM: 5, toM: 2, text: 'x' }] }, { notes: [{ atM: 'x', text: 'x' }] }, { talk }, { talk: { ...talk, ms: 1e9 } }, { title: {} }, { key: '../x' }].map((o) => amy.fails('invalid', S('postAnalysis'), { ...draft, ...o })))).every(Boolean))
 ok('no such lap; signed out; no such answer', await amy.fails('not-found', S('postAnalysis'), { ...draft, a: 'nope' }) && await nobody.fails('signed-out', S('postAnalysis'), draft) && await amy.fails('not-found', S('postAnalysis'), { ...draft, answers: 'an-x' }))
 ok("another's is not changed", await bob.fails('forbidden', S('editAnalysis'), x.id, { title: 'x' }) && await bob.fails('forbidden', S('removeAnalysis'), x.id))

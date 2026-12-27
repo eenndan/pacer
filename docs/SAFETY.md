@@ -75,9 +75,22 @@ Each with a test that failed before. None was used by anybody: the app has never
   versions of `apps/timeline.cpp`, `apps/datparser.c`, `AGENTS.md`, `build-motion.log`, `ctest-motion-a.log` and some thirty more, and today in `studio/docs/upstream-20ms-investigation.md`; the e-mail address of
   an earlier author in the three `pyproject.toml`; and the addresses that every git commit carries. The history was not changed. Large and binary files (over 1.5 MB, films, pictures) were not looked into.
 
+### Attacked once more, by two who had seen none of it (SRV-98, 2026-12-27)
+
+Two agents that wrote none of it went at the five changes of SRV-98 on servers of their own on 127.0.0.1, with made-up accounts, twice each: one for what is not theirs and with reports as a weapon, one with floods and cost.
+
+- **Held**: other people's files, by their key, by a thing that was deleted, hidden or made private since, and named as one's own; the live line, which is one's own and says no content; private comparisons, clubs, collections and duels, read and
+  changed; staff's pages, also of somebody who was staff a moment ago; who reported, which nobody but staff learns. Five accounts that report one person are one line for staff and hide nothing by themselves: a person decides. Closing, shutting out and
+  taking back at once end in one whole state. Nobody can use up what a named person has for the day. No loop in the page after a refusal.
+- **Mended**, each with a test that failed: new reports pushed older ones off staff's first page (now those that wait the longest come first); a name and an address typed into a report looked checked (now it says that they are not); what a line had no room
+  for still took from its new accounts' share; of thousands of files that belong to nothing only 500 went in a quarter of an hour (now 6,000). And by a second reader, in the cleaning of voices itself: a made-up file of 2 MB took 164 s to read (now 0.2 s).
+- **Left as it is**: codes mailed to somebody who did not ask (below, 2), which Turnstile ends. Files have no limit a minute of their own without Cloudflare's: one person can ask for some 100,000 a day, about four cents, and to count them each minute would
+  cost more than they do. What a small question costs is counted by chance, one in fifty, so a day's end can be reached a little late.
+- **Not tried**: Cloudflare's own network, many thousands of followers, days on end.
+
 ## Open before it may be public, the worst first
 
-As it stands after SRV-98 (2026-12-26) and SRV-102. What only the owner can choose is in [OWNER-CHOICES.md](OWNER-CHOICES.md).
+As it stands after SRV-98 (2026-12-26). What only the owner can choose is in [OWNER-CHOICES.md](OWNER-CHOICES.md).
 
 | # | what | stands | waits for |
 |---|---|---|---|
@@ -86,7 +99,7 @@ As it stands after SRV-98 (2026-12-26) and SRV-102. What only the owner can choo
 | 3 | Nobody from outside has looked | **open** | somebody from outside, and a second copy on Cloudflare |
 | 4 | Reports need people | **half**: all that code can do is there | the owner: two people, hours, an address; somebody qualified for the law |
 | 5 | What a film shows is not looked at | **open**; the page does not say so yet where a film is shared | the owner, with the terms |
-| 6 | A voice is kept as the browser made it | **closed** (SRV-102) | – |
+| 6 | A voice is kept as the browser made it | **open**, small: of whoever sends a file of their own past the page | nobody; to be done |
 | 7 | Times and places | **as it is meant**, and it is there | the privacy text |
 
 1. **Many accounts.** The dearest question reads 938,550 rows with 20,000 drivers in the store, and holds the database for half a second, which answers one at a time: more than the 75,000 this page said. One visitor without an
@@ -112,12 +125,11 @@ As it stands after SRV-98 (2026-12-26) and SRV-102. What only the owner can choo
    does not show that they are a person uses up nothing. (Its script, at `check.` before the page's host, could set cookies for the whole domain: none that is read as a session, but so many that a browser drops ours. Accepted; only
    another domain would end it.)
 3. **Nobody from outside has looked**, and nothing was tried on Cloudflare's network: that the address of a visitor cannot be made up there is concluded from its pages, not seen. Turnstile and the rate limit were tried against stand-ins alone.
-4. **Reports.** They can be made about messages, stories and comparisons too, and at `#/notice` by somebody without an account, with a link, a reason and that it is said in good faith, and a name and an address for those who give them. A number comes at once, and an answer once
+4. **Reports.** They can be made about messages, stories, comparisons, comments under one, words in a duel or a day, and reviews, each by itself, and at `#/notice` by somebody without an account, with a link, a reason and that it is said in good faith, and a name and an address for those who give them. A number comes at once, and an answer once
    staff decided. Staff get a mail within a quarter of an hour (once an hour at most, and it does not say what it is about), may write why, and all they do is in a log. Whose account is shut gets the reason by mail and can object once signed in. What was told in words is settled as "something was done", and what is gone meanwhile is said to be gone. *Left*: people.
 5. **What a film shows is not looked at**: faces, number plates, voices, and a place in the picture itself. Nor is text inside the coded picture, which some encoders write there. The page should say so where a film is shared: to be done.
-6. **A voice** loses what its file carries of its maker, place, time, words and pictures (`server/src/voice.ts`): what is needed to play it is kept, by a list of names, and all else is blank or gone, known or not; an MP4 is
-   written anew. What is no single voice in Opus or AAC, or has a second track, is refused. *Left*: what an encoder writes inside the coded sound itself, as ffmpeg does its name in AAC, and what somebody hides on purpose in a
-   number. A film is not written anew, so whoever builds one for it can still hide words behind the fields of a box that is kept; no camera or editor known writes there.
+6. **What a voice carries** beside the sound goes on the server, before anybody else can hear it: title, tags, pictures, dates, the names of the browser and of what packed it, and whatever stands where no player looks (`server/src/sound.ts`; WebM, Ogg
+   and MP4, as browsers record them; anything else is refused). *Left*: what is said and heard in it, and what an encoder writes into the coded sound itself. Voices sent before that stay as they came: browsers write no place into one.
 7. **Times and places.** A lap says when it was shared, and its line is in metres without a place on earth. The track's name says where it is, though, and a day says who was there on which date. It is for those who may see it, but it is there.
 
 ## For a person to decide

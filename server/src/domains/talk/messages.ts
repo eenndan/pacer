@@ -1,17 +1,17 @@
 // Messages (community.md §4.4). Who is in a thread is `thread_people`: `request` while somebody they did not let in waits for their yes, `left_at` while it is
 // not in their list (it is back when somebody writes there; for whoever was only written to, from the beginning). A group is left for good (`GONE`). In a thread no two messages have one
 // `at`, so it is their order, the cursor and how far one has read. Whoever was added to a group reads it from then on (`from_at`). What is said is in no log, no Activity and nothing that is told.
-import type { Talk } from '../../../../web/src/talk/clock'
+import { readTalk, SOUND_MAX, type Talk } from '../../../../web/src/talk/clock'
 import { SocialError, type Page, type User } from '../../../../web/src/social/contracts'
 import { GROUP_MAX, GROUP_NAME_MAX, MESSAGE_MAX, type Attach, type Message, type Reacted, type Thread } from '../../../../web/src/community/types'
-import { Ctx, cursorIn, cursorOf, lost, need, newId, no } from '../../ctx'
+import { Ctx, cursorIn, cursorOf, lost, need, newId, no, sent } from '../../ctx'
 import { peopleOf } from '../../dress'
 import { limit } from '../../limit'
 import { giving } from '../../media'
 import { tell } from '../../live'
 import { unblocked, unmuted } from '../../see'
+import { voiceOf } from '../../sound'
 import { and, list, sql, type Sql } from '../../sql'
-import { bared, spokenOf, tied } from '../study/spoken'
 import type { Table } from '../table'
 import { attached, attachedOne } from './attach'
 import { attachIn, idIn, keyIn, number, obj, on, reaction, text } from './given'
@@ -190,20 +190,19 @@ export const messages = {
     if (!(key && (await mine()))) {
       await limit(c, 'message', 60, 6e4)
       if (ref && (await attachedOne(c, ref)).gone) throw lost('What you attached')
-      if (ref?.kind !== 'compare' && (d.talk !== undefined || (d.sound !== undefined && d.sound !== null))) throw no("That talk can't be sent. Record it again.")
-      const spoken = ref?.kind === 'compare' ? spokenOf(d.talk, d.sound, [ref.a, ref.b]) : null
-      await bared(c, spoken)
+      const talk = d.talk !== undefined && ref?.kind === 'compare' ? readTalk(d.talk, (p) => p === ref.a || p === ref.b) : null, sound = d.sound === undefined || d.sound === null ? null : sent(d.sound)
+      if ((d.talk !== undefined && !talk) || !talk?.sound !== !sound || (sound && (sound.size > SOUND_MAX || !/^(audio|video)\//.test(sound.type))) || (sound && !(await voiceOf(c, sound)))) throw no('That talk can’t be sent. Record it again.')
       const none = sql`NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = ${t.id})`
-      const [, put] = await giving(c, `talk:message:${id}`, spoken?.key ? [spoken.key] : [], [
+      const [, put] = await giving(c, `talk:message:${id}`, sound ? [sound.key] : [], [
         // Who may write to them is what they say when the first word comes, not when the thread was opened.
         sql`UPDATE thread_people SET request = (SELECT ${asks(c)} FROM users u WHERE u.id = thread_people.user_id) WHERE thread_id = ${t.id} AND user_id <> ${me.id} AND ${none}`,
-        sql`INSERT INTO messages (id, thread_id, by_id, at, text, attach, talk, sound_key, reply_to) SELECT ${id}, t.id, ${me.id}, MAX(${c.now}, t.last_at + 1), ${words}, ${ref && JSON.stringify(ref)}, ${spoken && JSON.stringify(spoken.talk)}, ${spoken?.key ?? null}, (SELECT id FROM messages WHERE id = ${re} AND thread_id = t.id AND at > ${t.from_at})
+        sql`INSERT INTO messages (id, thread_id, by_id, at, text, attach, talk, sound_key, reply_to) SELECT ${id}, t.id, ${me.id}, MAX(${c.now}, t.last_at + 1), ${words}, ${ref && JSON.stringify(ref)}, ${talk && JSON.stringify(talk)}, ${sound?.key ?? null}, (SELECT id FROM messages WHERE id = ${re} AND thread_id = t.id AND at > ${t.from_at})
           FROM threads t WHERE t.id = ${t.id} AND ${alive(c, sql`t.id`)} AND EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = t.id AND p.user_id = ${me.id} AND ${stays})
           ${two(t) ? sql`AND NOT EXISTS (SELECT 1 FROM thread_people p JOIN users u ON u.id = p.user_id WHERE p.thread_id = t.id AND p.user_id <> ${me.id} AND u.messages_for = 'nobody' AND (p.request = 1 OR ${none}))` : sql``} ON CONFLICT (id) DO NOTHING`,
         sql`UPDATE threads SET last_at = MAX(last_at, COALESCE((SELECT MAX(at) FROM messages WHERE thread_id = ${t.id}), 0)) WHERE id = ${t.id}`,
         // To answer is to let them in.
         sql`UPDATE thread_people SET request = 0 WHERE thread_id = ${t.id} AND user_id = ${me.id} AND EXISTS (SELECT 1 FROM messages WHERE id = ${id} AND by_id = ${me.id})`,
-        ...(spoken?.key ? [tied(c, 'message', id, spoken)] : []),
+        ...(sound ? [sql`UPDATE blobs SET used_by = ${`talk:message:${id}`} WHERE key = ${sound.key} AND used_by IS NULL AND EXISTS (SELECT 1 FROM messages WHERE id = ${id} AND sound_key = ${sound.key})`] : []),
       ])
       if (!put && !(await mine())) { await row(c, t.id); throw new SocialError('forbidden', "They don't take messages.") }
       await told(c, t.id)

@@ -16,6 +16,10 @@ import type { AsNow, Became, Did, LogPage, Objection, Outcome, StaffPage } from 
 import type { SocialPart, Table } from '../table'
 import { atOf, type OwnRow } from '../laps/own'
 import { firsts, told } from '../laps/told'
+import { saidUnder } from '../study/analyses'
+import { reviewAt } from '../study/reviews'
+import { saidInDay } from '../talk/days'
+import { saidInDuel } from '../talk/duels'
 import { messageAt } from '../talk/messages'
 import { storyAt } from '../talk/stories'
 import { commentAt, recountComments, text } from './comments'
@@ -45,6 +49,12 @@ export async function thing(c: Ctx, kind: unknown, id: string): Promise<{ id: st
     const who = (await peopleOf(c, [x.by])).get(x.by), words = [...('title' in x ? [x.title, x.words] : [x.text]), 'voice' in x && x.voice ? '(with a voice)' : '', 'with' in x && x.with ? `(with a ${x.with})` : ''].filter(Boolean).join('\n')
     return { id, by: x.by, was: { ...(who ? { who } : {}), ...(words ? { text: words } : {}) } }
   }
+  if (kind === 'analysis-comment' || kind === 'duel-word' || kind === 'day-word' || kind === 'review') {
+    const x = await { 'analysis-comment': saidUnder, 'duel-word': saidInDuel, 'day-word': saidInDay, review: reviewAt }[kind](c, id)
+    if (!x) throw lost(kind === 'review' ? 'That review' : 'That comment')
+    const who = (await peopleOf(c, [x.by])).get(x.by), words = [x.text, 'voice' in x && x.voice ? '(with a voice)' : ''].filter(Boolean).join('\n')
+    return { id, by: x.by, was: { ...(who ? { who } : {}), ...(words ? { text: words } : {}) } }
+  }
   if (kind !== 'club' && kind !== 'challenge') throw no('That cannot be reported.')
   const t = GROUPS[kind], g = await c.one<{ name: string; about: string | null; made_by: string | null }>(sql`SELECT ${new Sql(`${t.name} AS name, ${t.about} AS about, made_by FROM ${t.table}`, [])} WHERE id = ${id} AND hidden_at IS NULL AND (made_by IS NULL OR ${unblocked(c, new Sql('made_by', []))})`)
   if (!g) throw lost(`That ${kind}`)
@@ -60,9 +70,9 @@ export const social = {
     if (t.by === me) throw no(kind === 'club' || kind === 'challenge' ? `You can't report a ${kind} of your own.` : "You can't report yourself.")
     await limit(c, 'report', 30, 36e5)
     const was = JSON.stringify(t.was)
-    // Said again it is the same report with the new reason; one that was settled is open again.
+    // Said again it is the same report with the new reason, and has waited as long as before; one that was settled is open again.
     await c.run(sql`INSERT INTO reports (id, by_id, kind, about_id, reason, at, was) VALUES (${newId('rep')}, ${me}, ${kind}, ${t.id}, ${reason}, ${c.now}, ${was})
-      ON CONFLICT (by_id, kind, about_id) DO UPDATE SET reason = excluded.reason, at = excluded.at, was = excluded.was, done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, told_at = NULL`)
+      ON CONFLICT (by_id, kind, about_id) DO UPDATE SET reason = excluded.reason, at = CASE WHEN done_at IS NULL THEN at ELSE excluded.at END, was = excluded.was, done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, told_at = NULL`)
     return reportOf({ kind, about_id: t.id, reason, at: c.now, was })
   },
   reports: async (c) => (c.me ? (await c.all<Row>(sql`SELECT * FROM reports WHERE by_id = ${c.who} ORDER BY at DESC LIMIT 500`)).map(reportOf) : []),
@@ -77,15 +87,20 @@ export const social = {
 /** To anybody else there is no such question. */
 const staff = (c: Ctx): string => { if (!c.me?.staff) throw lost('That'); return c.me.id }
 /** What staff can take out of sight, and whose it is. */
-const HIDES = { lap: ['laps', 'author_id'], comment: ['comments', 'author_id'], club: ['clubs', 'made_by'], challenge: ['challenges', 'made_by'], analysis: ['analyses', 'author_id'], story: ['stories', 'by_id'], message: ['messages', 'by_id'] } as const
+const HIDES = { lap: ['laps', 'author_id'], comment: ['comments', 'author_id'], club: ['clubs', 'made_by'], challenge: ['challenges', 'made_by'], analysis: ['analyses', 'author_id'], story: ['stories', 'by_id'], message: ['messages', 'by_id'],
+  'analysis-comment': ['analysis_comments', 'author_id'], 'duel-word': ['duel_words', 'by_id'], 'day-word': ['day_words', 'by_id'], review: ['reviews', 'by_id'] } as const
+/** Those that are out of sight with their author by themselves, wherever they are read. */
+const BY_ITSELF: readonly string[] = ['message', 'analysis-comment', 'duel-word', 'day-word', 'review']
 export type HiddenKind = keyof typeof HIDES
 /** The data of a 'notice' in Activity: what of theirs staff took out of sight, or put back; or what became of something they reported. */
 export type NoticeData = Hid | { report: Became; of: Report['kind']; why?: string }
 interface Hid { hid: HiddenKind; id: string; back?: true; reason?: string; /** Of staff, in their words. */ why?: string }
-const THING: Record<HiddenKind, string> = { lap: 'A lap', comment: 'A comment', club: 'A club', challenge: 'A challenge', analysis: 'A comparison', story: 'A story', message: 'A message' }
+const THING: Record<HiddenKind, string> = { lap: 'A lap', comment: 'A comment', club: 'A club', challenge: 'A challenge', analysis: 'A comparison', story: 'A story', message: 'A message', 'analysis-comment': 'A comment', 'duel-word': 'A comment in a duel', 'day-word': 'A comment in a day', review: 'A review' }
+/** What a reader calls it, where that is not its kind. */
+const CALLED: Partial<Record<Report['kind'], string>> = { analysis: 'comparison', notice: 'problem', 'analysis-comment': 'comment', 'duel-word': 'comment', 'day-word': 'comment' }
 const BECAME: Record<Became, string> = { nothing: 'it stays, for it is within the rules', hide: 'it was taken out of sight', ban: 'the account was shut', done: 'we did something about it', gone: 'it is not there any more' }
 /** As its author, or who reported it, reads it (domains/activity.ts). */
-export const noticeOf = (d: NoticeData): string => ('report' in d ? `We looked at the ${d.of === 'analysis' ? 'comparison' : d.of === 'notice' ? 'problem' : d.of} you reported: ${BECAME[d.report]}. ${d.why ? `They wrote: “${d.why}” ` : ''}If you think that is wrong, tell us at “Report a problem”.` : d.back ? `${THING[d.hid]} of yours can be seen by others again.` : `${THING[d.hid]} of yours was taken out of sight by the people who look after pacer${d.reason ? `: ${d.reason}` : ''}. ${d.why ? `They wrote: “${d.why}” ` : ''}Others do not see it any more. If you think that is wrong, tell us at “Report a problem”.`)
+export const noticeOf = (d: NoticeData): string => ('report' in d ? `We looked at the ${CALLED[d.of] ?? d.of} you reported: ${BECAME[d.report]}. ${d.why ? `They wrote: “${d.why}” ` : ''}If you think that is wrong, tell us at “Report a problem”.` : d.back ? `${THING[d.hid]} of yours can be seen by others again.` : `${THING[d.hid]} of yours was taken out of sight by the people who look after pacer${d.reason ? `: ${d.reason}` : ''}. ${d.why ? `They wrote: “${d.why}” ` : ''}Others do not see it any more. If you think that is wrong, tell us at “Report a problem”.`)
 
 /** `also`: goes with it, all or nothing. Whether anything was to be done: if not, `also` was not either. */
 async function hide(c: Ctx, kind: unknown, id: unknown, on: boolean, reason?: string, also: (who: string | null) => Sql[] = () => [], why?: string): Promise<boolean> {
@@ -103,12 +118,19 @@ async function hide(c: Ctx, kind: unknown, id: unknown, on: boolean, reason?: st
   await c.batch([sql`UPDATE ${new Sql(table, [])} SET hidden_at = ${when} WHERE id = ${of}`, ...(lap ? told(c, atOf(lap)) : []),
     ...(k === 'comment' ? [recountComments(sql`id = (SELECT lap_id FROM comments WHERE id = ${of})`), ...(on ? [sql`DELETE FROM news WHERE key IN (SELECT 'comment:' || id FROM comments WHERE id = ${of} OR reply_to = ${of})`] : [])] : []),
     unsay(key), ...(it.by ? [say(c, { to: it.by, who: it.by, kind: 'notice', key, data: { ...data } })] : []), ...also(it.by)])
+  if (k === 'analysis-comment') await c.run(recountAnalyses(sql`id = (SELECT analysis_id FROM analysis_comments WHERE id = ${of})`))
+  if (BY_ITSELF.includes(k) && k !== 'message') { tell(c, await around(c, k, of), { names: ['activity', { 'analysis-comment': 'analysis-talk', 'duel-word': 'duel-talk', 'day-word': 'days', review: 'reviews' }[k as 'review']] }); return true }
   if (k === 'message') { tell(c, (await c.all<{ user_id: string }>(sql`SELECT user_id FROM thread_people WHERE thread_id = (SELECT thread_id FROM messages WHERE id = ${of})`)).map((p) => p.user_id), { names: ['messages', 'threads', 'activity'] }); return true }
   const near = it.by ? (await c.all<{ by_id: string }>(sql`SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${it.by} LIMIT 190`)).map((r) => r.by_id) : []
   tell(c, near, { names: k === 'comment' ? ['comments'] : k === 'story' ? ['stories'] : [], ...(k === 'lap' && on ? { gone: { all: [of] } } : {}) })
   if (it.by) tell(c, [it.by], { names: ['activity', 'comments', 'stories'] })
   return true
 }
+
+/** Whoever has it open, that it is told to: its author, and those it was said to. */
+const around = async (c: Ctx, k: HiddenKind, id: string): Promise<string[]> => (await c.all<{ id: string }>(k === 'analysis-comment' ? sql`SELECT w.author_id AS id FROM analysis_comments w WHERE w.id = ${id} UNION SELECT x.author_id FROM analysis_comments w JOIN analyses x ON x.id = w.analysis_id WHERE w.id = ${id}`
+  : k === 'duel-word' ? sql`SELECT d.from_id AS id FROM duel_words w JOIN duels d ON d.id = w.duel_id WHERE w.id = ${id} UNION SELECT d.to_id FROM duel_words w JOIN duels d ON d.id = w.duel_id WHERE w.id = ${id}`
+  : k === 'day-word' ? sql`SELECT p.user_id AS id FROM day_words w JOIN day_people p ON p.day_id = w.day_id WHERE w.id = ${id} LIMIT 190` : sql`SELECT v.by_id AS id FROM reviews v WHERE v.id = ${id} UNION SELECT k.by_id FROM reviews v JOIN review_asks k ON k.id = v.ask_id WHERE v.id = ${id}`)).map((r) => r.id)
 
 /** Shut out: nowhere to be seen and signed out everywhere. What they made is hidden with the very moment of the ban, so that taking it back brings back that and
  *  nothing staff hid for itself; whom they followed and what they liked is gone for good. */
@@ -118,7 +140,7 @@ async function ban(c: Ctx, id: string, on: boolean, also: (who: string | null) =
   if (!u) throw lost('That driver')
   if (u.staff) throw no('Staff cannot be shut out here.')
   if (!!u.banned_at === on) return false
-  const was = u.banned_at ?? 0, made = Object.entries(HIDES).filter(([k]) => k !== 'club' && k !== 'challenge' && k !== 'message').map(([, [table, by]]) => (on
+  const was = u.banned_at ?? 0, made = Object.entries(HIDES).filter(([k]) => k !== 'club' && k !== 'challenge' && !BY_ITSELF.includes(k)).map(([, [table, by]]) => (on
     ? sql`UPDATE ${new Sql(table, [])} SET hidden_at = (SELECT banned_at FROM users WHERE id = ${id}) WHERE ${new Sql(by, [])} = ${id} AND hidden_at IS NULL`
     : sql`UPDATE ${new Sql(table, [])} SET hidden_at = NULL WHERE ${new Sql(by, [])} = ${id} AND hidden_at = ${was}`))
   const liked = on ? await c.all<{ what: string; of_id: string }>(sql`SELECT what, of_id FROM marks WHERE what IN ('lap-like', 'comment-like', 'analysis-like') AND by_id = ${id}`) : [], of = (what: string) => list(liked.filter((m) => m.what === what).map((m) => m.of_id))
@@ -140,6 +162,8 @@ async function tellShut(c: Ctx, id: string, why?: string): Promise<void> {
   if (u?.email) await mailer(c).send({ to: u.email, subject: 'Your Pacer account was shut', text: `The people who look after Pacer shut the account @${u.handle}. A person decided this, no program.\n\nWhy: ${why || 'it broke the terms'}.\n\nNobody sees what you shared any more. Sign in at Pacer with this address and you can still save all that is yours, delete the account, or object: write there why this is wrong, and a person looks at it again.` })
 }
 
+/** As `thing` says it, so that what nobody changed does not look changed. */
+const withVoice = (column: string): Sql => new Sql(`CASE WHEN ${column} IS NULL THEN '' ELSE char(10) || '(with a voice)' END`, [])
 /** What was reported as it is by now, by `<kind>:<id>`; what is not in it is deleted. One question a kind. */
 async function asNow(c: Ctx, rows: readonly Pick<Row, 'kind' | 'about_id'>[]): Promise<Map<string, AsNow>> {
   const of = (kind: Row['kind']) => list(rows.filter((r) => r.kind === kind).map((r) => r.about_id)), out = new Map<string, AsNow>(), some = (kind: Row['kind']) => rows.some((r) => r.kind === kind)
@@ -150,9 +174,11 @@ async function asNow(c: Ctx, rows: readonly Pick<Row, 'kind' | 'about_id'>[]): P
     ask('comment', sql`SELECT k.id, k.text AS what, NULL AS label, k.hidden_at, l.visibility = 'private' AS closed, u.banned_at FROM comments k JOIN laps l ON l.id = k.lap_id JOIN users u ON u.id = k.author_id WHERE k.id IN ${of('comment')} AND k.gone_at IS NULL AND l.gone_at IS NULL`),
     ask('club', sql`SELECT g.id, g.about AS what, g.name AS label, g.hidden_at, 0 AS closed, u.banned_at FROM clubs g LEFT JOIN users u ON u.id = g.made_by WHERE g.id IN ${of('club')}`),
     ask('challenge', sql`SELECT g.id, NULL AS what, g.title AS label, g.hidden_at, 0 AS closed, u.banned_at FROM challenges g LEFT JOIN users u ON u.id = g.made_by WHERE g.id IN ${of('challenge')}`),
-    ask('message', sql`SELECT m.id, m.text AS what, NULL AS label, m.hidden_at, 0 AS closed, u.banned_at FROM messages m JOIN users u ON u.id = m.by_id WHERE m.id IN ${of('message')} AND m.gone_at IS NULL`),
+    ask('message', sql`SELECT m.id, trim(m.text || ${withVoice('m.talk')} || CASE WHEN m.attach IS NULL THEN '' ELSE char(10) || '(with a ' || json_extract(m.attach, '$.kind') || ')' END, char(10)) AS what, NULL AS label, m.hidden_at, 0 AS closed, u.banned_at FROM messages m JOIN users u ON u.id = m.by_id WHERE m.id IN ${of('message')} AND m.gone_at IS NULL`),
     ask('story', sql`SELECT s.id, COALESCE(json_extract(s.body, '$.words'), json_extract(s.body, '$.poll.ask')) AS what, NULL AS label, s.hidden_at, 0 AS closed, u.banned_at FROM stories s JOIN users u ON u.id = s.by_id WHERE s.id IN ${of('story')}`),
     ask('analysis', sql`SELECT x.id, x.title || CASE WHEN x.text = '' THEN '' ELSE char(10) || x.text END AS what, NULL AS label, x.hidden_at, x.visibility = 'private' AS closed, u.banned_at FROM analyses x JOIN users u ON u.id = x.author_id WHERE x.id IN ${of('analysis')}`),
+    ...([['analysis-comment', 'analysis_comments', 'author_id'], ['duel-word', 'duel_words', 'by_id'], ['day-word', 'day_words', 'by_id']] as const).map(([k, table, by]) => ask(k, sql`SELECT w.id, w.text AS what, NULL AS label, w.hidden_at, 0 AS closed, u.banned_at FROM ${new Sql(`${table} w JOIN users u ON u.id = w.${by}`, [])} WHERE w.id IN ${of(k)}`)),
+    ask('review', sql`SELECT v.id, trim(v.summary || char(10) || COALESCE((SELECT group_concat(n.value ->> '$.text', char(10)) FROM json_each(v.notes) n), '') || ${withVoice('v.sound_key')}, char(10)) AS what, NULL AS label, v.hidden_at, 0 AS closed, u.banned_at FROM reviews v JOIN users u ON u.id = v.by_id WHERE v.id IN ${of('review')} AND v.gone_at IS NULL`),
     ask('driver', sql`SELECT ${new Sql(USER, [])}, bio AS what, NULL AS label, NULL AS hidden_at, 0 AS closed, banned_at FROM users WHERE id IN ${of('driver')}`),
   ])
   return out
@@ -173,12 +199,12 @@ export function leadsTo(where: string): { kind: Report['kind']; id: string } | n
 const wrote = (v: unknown): string | undefined => (v === undefined || v === null ? undefined : plainText(text(v).trim().slice(0, 500)) || undefined)
 export const staffTable: Table = {
   health: async (c: Ctx) => { staff(c); return health(c) },
-  /** Open ones, or with `done` the settled; the latest first, each thing once with how many said so. */
+  /** Open ones, those that wait the longest first, so that no number of new ones puts them out of sight; or with `done` the settled, the latest first. Each thing once with how many said so. */
   reports: async (c: Ctx, cursor?: unknown, done?: unknown): Promise<StaffPage> => {
     staff(c)
-    const at = cursorIn(cursor as string | null, 2), size = 30, by = done === true ? new Sql('r.done_at', []) : new Sql('r.at', [])
-    const rows = await c.all<Row & { n: number; last: number; reasons: string; by_handle: string | null; done_handle: string | null }>(sql`SELECT r.*, MAX(${by}) AS last, COUNT(*) AS n, json_group_array(DISTINCT r.reason) AS reasons, u.handle AS by_handle, d.handle AS done_handle FROM reports r LEFT JOIN users u ON u.id = r.by_id LEFT JOIN users d ON d.id = r.done_by
-      WHERE ${done === true ? sql`r.done_at IS NOT NULL` : sql`r.done_at IS NULL`} GROUP BY r.kind, r.about_id ${at ? sql`HAVING MAX(${by}) < ${at[0]} OR (MAX(${by}) = ${at[0]} AND r.about_id < ${at[1]})` : sql``} ORDER BY last DESC, r.about_id DESC LIMIT ${size + 1}`)
+    const at = cursorIn(cursor as string | null, 2), size = 30, by = new Sql(done === true ? 'MAX(r.done_at)' : '(SELECT MIN(o.at) FROM reports o WHERE o.kind = r.kind AND o.about_id = r.about_id AND o.done_at IS NULL)', []), after = new Sql(done === true ? '<' : '>', []), way = new Sql(done === true ? 'DESC' : 'ASC', [])
+    const rows = await c.all<Row & { n: number; last: number; reasons: string; by_handle: string | null; done_handle: string | null }>(sql`SELECT r.*, ${by} AS last, ${new Sql(done === true ? '' : 'MAX(r.at) AS newest,', [])} COUNT(*) AS n, json_group_array(DISTINCT r.reason) AS reasons, u.handle AS by_handle, d.handle AS done_handle FROM reports r LEFT JOIN users u ON u.id = r.by_id LEFT JOIN users d ON d.id = r.done_by
+      WHERE ${done === true ? sql`r.done_at IS NOT NULL` : sql`r.done_at IS NULL`} GROUP BY r.kind, r.about_id ${at ? sql`HAVING last ${after} ${at[0]} OR (last = ${at[0]} AND r.about_id ${after} ${at[1]})` : sql``} ORDER BY last ${way}, r.about_id ${way} LIMIT ${size + 1}`)
     const on = rows.slice(0, size), end = on.at(-1), now = await asNow(c, on)
     // The last twenty of each thing, by themselves: all that everybody wrote of one could be more than one answer holds.
     const said = await c.all<{ kind: string; about_id: string; words: string; name: string | null; mail: string | null; ref: string }>(sql`SELECT kind, about_id, words, name, mail, ref FROM (SELECT r.*, ROW_NUMBER() OVER (PARTITION BY r.kind, r.about_id ORDER BY r.at DESC) AS nth FROM json_each(${JSON.stringify(on.map((r) => [r.kind, r.about_id]))}) j JOIN reports r ON r.kind = json_extract(j.value, '$[0]') AND r.about_id = json_extract(j.value, '$[1]')

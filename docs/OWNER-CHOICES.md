@@ -1,6 +1,6 @@
 # What only you can decide before strangers may come in
 
-SRV-98, 2026-12-27. What protects against abuse is built ([SAFETY.md](SAFETY.md)). What is left are choices about people and money. **None of them is made**: each line says how it is today, and
+SRV-98, 2026-12-27. What protects against abuse is built, but for one small thing ([SAFETY.md](SAFETY.md), 6). What is left are choices about people and money. **None of them is made**: each line says how it is today, and
 that stays so until you say otherwise. "To build" means: your answer is needed first, then it is a piece of work.
 
 **A server for friends alone** needs choice 1, a text of terms and one on privacy, and a domain that can send mail. But beware: **nothing keeps others out.** Whoever has the address of the page can make an account (choice 2).

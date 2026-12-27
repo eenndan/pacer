@@ -8,11 +8,11 @@ import { limit } from '../../limit'
 import { giving } from '../../media'
 import { tell } from '../../live'
 import { say, unsay } from '../../news'
-import { ASKS, ranks, seesAsk, stays, unblocked, unmuted } from '../../see'
+import { ASKS, ranks, seesAsk, shownOf, stays, unblocked, unmuted } from '../../see'
 import { and, list, sql, Sql } from '../../sql'
 import type { Table } from '../table'
 import { comparedHere, lostIn } from './compared'
-import { bared, spokenOf, tied } from './spoken'
+import { spokenOf, tied } from './spoken'
 import { idIn, keyed, only, placeIn, text, type Obj } from './typed'
 
 interface Row { id: string; by_id: string; lap_id: string; vs_id: string | null; ask: string; corners: string; club_id: string | null; club: string | null; anyone: number; at: number; closed_at: number | null; track_id: string; vehicle_class: string }
@@ -25,7 +25,7 @@ async function dress(c: Ctx, all: readonly Row[]): Promise<ReviewRequest[]> {
   if (!all.length) return []
   const ids = list(all.map((k) => k.id))
   const [laps, named, given] = await Promise.all([lapsBy(c, all.flatMap((k) => [k.lap_id, ...(k.vs_id ? [k.vs_id] : [])])), c.all<{ ask_id: string; user_id: string }>(sql`SELECT ask_id, user_id FROM review_people WHERE ask_id IN ${ids}`),
-    c.all<Answer>(sql`SELECT v.id, v.ask_id, v.by_id, v.at, v.notes, v.first, v.summary, v.spoken FROM reviews v WHERE v.ask_id IN ${ids} AND v.gone_at IS NULL AND ${unblocked(c, new Sql('v.by_id', []))} AND ${stays(new Sql('v.by_id', []))} ORDER BY v.at, v.id`)])
+    c.all<Answer>(sql`SELECT v.id, v.ask_id, v.by_id, v.at, v.notes, v.first, v.summary, v.spoken FROM reviews v WHERE v.ask_id IN ${ids} AND v.gone_at IS NULL AND ${shownOf(c, 'v')} AND ${unblocked(c, new Sql('v.by_id', []))} AND ${stays(new Sql('v.by_id', []))} ORDER BY v.at, v.id`)])
   const people = await peopleOf(c, [...all.map((k) => k.by_id), ...named.map((p) => p.user_id), ...given.map((v) => v.by_id)]), told = given.filter((v) => people.has(v.by_id)).map((v) => ({ ...v, notes: JSON.parse(v.notes) as ReviewNote[] }))
   const firsts = all.flatMap((k) => { const v = told.find((x) => x.ask_id === k.id); return v ? [{ id: k.id, by: k.by_id, track: k.track_id, cls: k.vehicle_class, at: v.at }] : [] })
   const [marks, after] = await Promise.all([
@@ -51,7 +51,7 @@ const NAMES = ['review-asks', 'reviews', 'activity']
 async function mark(c: Ctx, what: 'note-done' | 'review-helped', of: unknown, on: unknown): Promise<void> {
   need(c)
   const id = idIn(of), review = what === 'note-done' ? id.replace(/-\d+$/, '') : id
-  const v = await c.one<{ by_id: string; asker: string; notes: string }>(sql`SELECT v.by_id, k.by_id AS asker, v.notes FROM ${ASKS} JOIN reviews v ON v.ask_id = k.id WHERE v.id = ${review} AND v.gone_at IS NULL AND ${seesAsk(c)}`)
+  const v = await c.one<{ by_id: string; asker: string; notes: string }>(sql`SELECT v.by_id, k.by_id AS asker, v.notes FROM ${ASKS} JOIN reviews v ON v.ask_id = k.id WHERE v.id = ${review} AND v.gone_at IS NULL AND ${shownOf(c, 'v')} AND ${seesAsk(c)}`)
   if (!v || (what === 'note-done' && !(JSON.parse(v.notes) as ReviewNote[]).some((n) => n.id === id))) throw lost('That review')
   if (v.asker !== c.who) throw mayNot('Only who asked can say that.')
   await c.run(on ? sql`INSERT INTO marks (what, of_id, by_id, at) SELECT ${what}, ${id}, ${c.who}, ${c.now} WHERE EXISTS (SELECT 1 FROM reviews WHERE id = ${review} AND gone_at IS NULL) ON CONFLICT DO NOTHING` : sql`DELETE FROM marks WHERE what = ${what} AND of_id = ${id} AND by_id = ${c.who}`)
@@ -112,10 +112,9 @@ export const reviews = {
       if (!p || !q) throw lost('One of the laps')
       if (a === b || (a !== k.lap_id && b !== k.lap_id) || p.track.id !== q.track.id) throw no("That talk can't be used. Record it again.")
     }
-    const spoken = spokenOf(o?.talk, d.sound, [a, b]), summary = text(d.summary, 500)
+    const spoken = await spokenOf(c, o?.talk, d.sound, [a, b]), summary = text(d.summary, 500)
     if (o && !spoken) throw no("That talk can't be used. Record it again.")
     await limit(c, 'review', 40, 36e5)
-    await bared(c, spoken)
     const over = spoken && { a, b, talk: spoken.talk } satisfies Over
     await giving(c, `talk:review:${id}`, spoken?.key ? [spoken.key] : [], [sql`INSERT INTO reviews (id, ask_id, by_id, at, notes, first, summary, spoken, sound_key) SELECT ${id}, k.id, ${c.who}, ${c.now}, ${JSON.stringify(notes)}, ${d.first}, ${summary}, ${over && JSON.stringify(over)}, ${spoken?.key} FROM ${ASKS} WHERE k.id = ${k.id} AND k.closed_at IS NULL AND ${seesAsk(c)} ON CONFLICT (id) DO NOTHING`,
       ...(spoken?.key ? [tied(c, 'review', id, spoken)] : []), say(c, { to: k.by_id, kind: 'reviewed', key: `reviewed:${id}`, data: { ask: k.id, review: id } })])
@@ -129,9 +128,16 @@ export const reviews = {
   /** How many drivers said that this one helped them: the same number for every reader. */
   helped: async (c, handle: unknown): Promise<number> => {
     const u = await personAt(c, idIn(handle))
-    return u ? (await c.one<{ n: number }>(sql`SELECT COUNT(DISTINCT m.by_id) AS n FROM reviews v JOIN marks m ON m.what = 'review-helped' AND m.of_id = v.id WHERE v.by_id = ${u.id} AND v.gone_at IS NULL AND ${stays(new Sql('m.by_id', []))}`))!.n : 0
+    return u ? (await c.one<{ n: number }>(sql`SELECT COUNT(DISTINCT m.by_id) AS n FROM reviews v JOIN marks m ON m.what = 'review-helped' AND m.of_id = v.id WHERE v.by_id = ${u.id} AND v.gone_at IS NULL AND v.hidden_at IS NULL AND ${stays(new Sql('m.by_id', []))}`))!.n : 0
   },
 } satisfies Table
+/** All that a review says in words. */
+export const wordsOf = (v: { summary: string; notes: string }): string => [v.summary, ...(JSON.parse(v.notes) as ReviewNote[]).map((n) => n.text)].filter(Boolean).join('\n')
+/** For people/reports.ts: a review as the reader has it before them. */
+export async function reviewAt(c: Ctx, id: string): Promise<{ id: string; by: string; text: string; voice: boolean } | null> {
+  const v = await c.one<{ id: string; by: string; summary: string; notes: string; voice: number }>(sql`SELECT v.id, v.by_id AS "by", v.summary, v.notes, v.sound_key IS NOT NULL AS voice FROM ${ASKS} JOIN reviews v ON v.ask_id = k.id WHERE v.id = ${id} AND v.gone_at IS NULL AND ${shownOf(c, 'v')} AND ${unblocked(c, new Sql('v.by_id', []))} AND ${stays(new Sql('v.by_id', []))} AND ${seesAsk(c)}`)
+  return v && { id: v.id, by: v.by, text: wordsOf(v), voice: !!v.voice }
+}
 
 /** One's own review away, with its voice, and back for as long as the clean-up leaves it (cron.ts): `more/undo`. */
 export const undo = {

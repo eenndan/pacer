@@ -10,12 +10,12 @@ import { limit } from '../../limit'
 import { giving } from '../../media'
 import { tell } from '../../live'
 import { say, unsay } from '../../news'
+import { ANALYSES, reach, seesAnalysis, seesLap, shownOf, unblocked, unmuted } from '../../see'
 import { tableIn } from '../talk/given'
-import { ANALYSES, reach, seesAnalysis, seesLap, unblocked, unmuted } from '../../see'
 import { and, list, sql, Sql } from '../../sql'
 import type { Table } from '../table'
 import { recountAnalyses } from './counted'
-import { bared, spokenOf, tied } from './spoken'
+import { spokenOf, tied } from './spoken'
 import { idIn, keyed, only, placeIn, text } from './typed'
 
 /** As api/analyses.ts of the page has it, whose import would bring the whole app along. */
@@ -89,10 +89,9 @@ export const analyses = {
     if (!a || !b) throw lost('One of the laps')
     if (a.id === b.id || a.track.id !== b.track.id) throw no('Two laps of one track can be compared.')
     for (const p of [a, b]) if (!p.source) await reach(c, p.author.id, 'compare').catch((e) => { throw e instanceof SocialError && e.code === 'forbidden' ? new SocialError('forbidden', `${p.author.name} doesn't take comparisons with their laps.`) : e })
-    const title = text(d.title, 80, 'Give it a title.'), notes = notesOf(d.notes, ids), visibility = seenBy(d.visibility), spoken = spokenOf(d.talk, d.sound, ids), answers = d.answers === undefined ? null : idIn(d.answers)
+    const title = text(d.title, 80, 'Give it a title.'), notes = notesOf(d.notes, ids), visibility = seenBy(d.visibility), spoken = await spokenOf(c, d.talk, d.sound, ids), answers = d.answers === undefined ? null : idIn(d.answers)
     if (answers !== null && !(await rows(c, sql`x.id = ${answers} AND a.track_id = ${a.track.id}`)).length) throw lost('The comparison you answer')
     await limit(c, 'analysis', 30, 36e5)
-    await bared(c, spoken)
     await giving(c, `talk:analysis:${id}`, spoken?.key ? [spoken.key] : [], [sql`INSERT INTO analyses (id, author_id, title, text, a_id, b_id, notes, stood, talk, sound_key, visibility, answers, created_at) SELECT ${id}, ${c.who}, ${title}, ${text(d.text, 500)}, a.id, b.id, ${JSON.stringify(notes)}, ${Object.keys(table).length ? JSON.stringify(table) : null}, ${spoken && JSON.stringify(spoken.talk)}, ${spoken?.key}, ${visibility}, ${answers}, ${c.now}
       FROM laps a JOIN laps b ON b.track_id = a.track_id WHERE a.id = ${a.id} AND b.id = ${b.id} AND ${seesLap(c, 'a')} AND ${seesLap(c, 'b')} ON CONFLICT (id) DO NOTHING`, ...(spoken?.key ? [tied(c, 'analysis', id, spoken)] : [])])
     const x = await one(c, id)
@@ -131,7 +130,7 @@ export const analyses = {
   analysisComments: async (c, of: unknown): Promise<AnalysisComment[]> => {
     const id = idIn(of)
     if (!(await rows(c, sql`x.id = ${id}`)).length) throw lost('That comparison')
-    const all = (await c.all<{ id: string; author_id: string; text: string; at_m: number | null; at: number }>(sql`SELECT id, author_id, text, at_m, at FROM analysis_comments WHERE analysis_id = ${id} AND ${unblocked(c, new Sql('author_id', []))} ORDER BY at DESC, id DESC LIMIT 500`)).reverse(), people = await peopleOf(c, all.map((x) => x.author_id))
+    const all = (await c.all<{ id: string; author_id: string; text: string; at_m: number | null; at: number }>(sql`SELECT id, author_id, text, at_m, at FROM analysis_comments WHERE analysis_id = ${id} AND ${shownOf(c, 'analysis_comments', 'author_id')} AND ${unblocked(c, new Sql('author_id', []))} ORDER BY at DESC, id DESC LIMIT 500`)).reverse(), people = await peopleOf(c, all.map((x) => x.author_id))
     return all.flatMap((x) => { const author = people.get(x.author_id); return author ? [{ id: x.id, analysisId: id, author, text: x.text, at: x.at, ...(x.at_m === null ? {} : { atM: x.at_m }), ...(x.author_id === c.who ? { mine: true } : {}) }] : [] })
   },
   commentAnalysis: async (c, of: unknown, said: unknown, atM?: unknown, key?: unknown): Promise<AnalysisComment> => {
@@ -145,3 +144,6 @@ export const analyses = {
     return { id: cid, analysisId: id, author: me.user, text: x.text, at: x.at, ...(x.at_m === null ? {} : { atM: x.at_m }), mine: true }
   },
 } satisfies Table
+
+/** For people/reports.ts: one comment as the reader has it before them. */
+export const saidUnder = (c: Ctx, id: string): Promise<{ id: string; by: string; text: string } | null> => c.one(sql`SELECT w.id, w.author_id AS "by", w.text FROM ${ANALYSES} JOIN analysis_comments w ON w.analysis_id = x.id WHERE w.id = ${id} AND ${seesAnalysis(c)} AND ${shownOf(c, 'w', 'author_id')} AND ${unblocked(c, new Sql('w.author_id', []))}`)
