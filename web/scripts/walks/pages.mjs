@@ -2,6 +2,7 @@
 
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { addresses, oneHour } from '../addresses.mjs'
 import { dist, engine, expect, PHONE, rest, until } from '../smoke-kit.mjs'
 
 /** A finger: `say(type, x, y)`, and `finger` from one place to another. Chrome's is one of its own, which scrolls and presses. No other browser lets a script
@@ -22,14 +23,14 @@ const hand = async (page, ctx) => {
   return { say, finger }
 }
 const SHOWN = 12   // how many faults a walk names
-const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20', '#/compare', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/track/quillmere?tab=corners', '#/records', '#/clubs', '#/club/c-six-speed', '#/challenges',
-  '#/search?q=otter', '#/activity', '#/messages', '#/messages/th-rival', '#/reviews', '#/review/rq-s8', '#/duels', '#/friends', '#/analysis', '#/analysis/an-s171-s4', '#/puzzle', '#/lap/s1', '#/lap/s1/analysis', '#/learn/s1', '#/session/s1', '#/u/apex_otter',
-  '#/u/apex_otter?progress', '#/vs/apex_otter/mika_marrow', '#/me', '#/me?progress', '#/me?goals', '#/me?saved', '#/me?privacy', '#/library', '#/card', '#/stories/sideways_sable', '#/analyse', '#/about', '#/no/such/page']
 
 export default {
   'every-route-phone': { as: PHONE, walk: async ({ page, go }) => {
     const wide = []
-    for (const r of ROUTES) {
+    let n = 0
+    await oneHour(page)
+    for await (const r of addresses(page)) {
+      n++
       await go(r)
       await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim(), null, { timeout: 10_000 }).catch(() => { throw new Error(`${r}: an empty page`) })
       await page.waitForTimeout(350)
@@ -43,19 +44,23 @@ export default {
       if (w) wide.push(`${r} ${w}`)
     }
     expect(!wide.length, `scrolls sideways: ${wide.join(', ')}`)
-    return `${ROUTES.length} routes`
+    return `${n} routes`
   } },
   'every-route-computer': async ({ page, go }) => {
-    for (const r of ROUTES) { await go(r); await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim(), null, { timeout: 10_000 }).catch(() => { throw new Error(`${r}: an empty page`) }); await page.waitForTimeout(250) }
-    return `${ROUTES.length} routes`
+    let n = 0
+    await oneHour(page)
+    for await (const r of addresses(page)) { n++; await go(r); await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim(), null, { timeout: 10_000 }).catch(() => { throw new Error(`${r}: an empty page`) }); await page.waitForTimeout(250) }
+    return `${n} routes`
   },
   /** Every page with the keys alone, and as a screen reader has it (SRV-93): what answers a press has a name, no heading leaves a level out, what is pressed is 24 px or
    *  stands clear, and what Tab comes to is in sight, under no bar, and shows it, in a high contrast too, where no shadow is drawn. */
   'every-route-keys': { as: { reducedMotion: 'reduce', forcedColors: 'active' }, walk: async ({ page, ctx, go }) => {
     if (engine !== 'chrome') return 'only Chrome says what a screen reader has'
     const cdp = await ctx.newCDPSession(page), wrong = new Set()
-    let stops = 0
-    for (const r of ROUTES) {
+    let stops = 0, n = 0
+    await oneHour(page)
+    for await (const r of addresses(page)) {
+      n++
       await go(r)
       await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim() && !document.querySelector('main [aria-busy=true]'), null, { timeout: 10_000 }).catch(() => {})
       await page.waitForTimeout(300)
@@ -109,7 +114,7 @@ export default {
       }
     }
     expect(!wrong.size, `${wrong.size}: ${[...wrong].slice(0, SHOWN).join('\n        ')}`)
-    return `${ROUTES.length} routes, ${stops} stops`
+    return `${n} routes, ${stops} stops`
   } },
   /** Keys that are letters can be turned off (WCAG 2.1.4), never take one from somebody who types, and a slider that moves by itself is not read out at each frame (SRV-93). */
   'letters-and-sliders': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go, on }) => {
@@ -152,15 +157,16 @@ export default {
   /** Every page at 400 % (320 by 256) and with a text of 200 % (SRV-93): nothing scrolls sideways, and no word is broken in two for want of room. */
   'every-route-large': { as: PHONE, walk: async ({ page, ctx, go }) => {
     if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
-    // What the sample shows goes by the hour, and by that of the first visit. This one has two drivers of long names side by side on Compare: they turned any
-    // branch red that ran in the evening of 26 December, and none before (SRV-94).
-    await page.addInitScript((at) => { const D = Date, by = at - D.now(); window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + by])) } static now() { return D.now() + by } } }, Date.UTC(2026, 11, 26, 22, 40))
+    // At one hour (scripts/addresses.mjs): of an evening this one has two drivers of long names side by side on Compare (SRV-94).
+    await oneHour(page)
     const cdp = await ctx.newCDPSession(page), wrong = [], slow = []
+    let n = 0
     for (const [how, size, standard] of [['400 %', { width: 320, height: 256 }, 16], ['text of 200 %', { width: 390, height: 844 }, 32]]) {
       await cdp.send('Page.setFontSizes', { fontSizes: { standard } })
       await page.setViewportSize(size)
       await page.goto('about:blank')
-      for (const r of ROUTES) {
+      for await (const r of addresses(page)) {
+        n++
         await go(r)
         await page.waitForFunction((big) => document.querySelector('main, h1')?.textContent.trim() && (!big || 'big' in document.documentElement.dataset), standard > 16, { timeout: 10_000 }).catch(() => {})
         // Not its grey placeholders: they have no words, and a page looked at too soon was found well (SRV-94).
@@ -186,7 +192,7 @@ export default {
       }
     }
     expect(!wrong.length, `${wrong.length}: ${wrong.slice(0, SHOWN).join('\n        ')}`)
-    return `${ROUTES.length} routes, twice${slow.length ? `; still loading after 5 s: ${slow}` : ''}`
+    return `${n / 2} routes, twice${slow.length ? `; still loading after 5 s: ${slow}` : ''}`
   } },
   /** A stylesheet stays once a page has brought it: with those of all the other pages after its own, each page is laid out as it is on its first visit (WEB-276). */
   'styles-of-other-pages': async ({ page, go }) => {
