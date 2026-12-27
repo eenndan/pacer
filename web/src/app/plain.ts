@@ -11,7 +11,7 @@ const PLAIN: readonly (readonly [RegExp, string])[] = [
   [/ — (C\d+) sits on the line: one lap fewer at its target and it would not count\.$/, '. $1 could count as either.'],
   [/ — (C\d+) sits on the line between the two\.$/, '. $1 could count as either.'],
   // its cause (causeLine)
-  [/Apex speed is the common thread — /, 'It is mostly speed at the apex: '], [/Braking is the common thread — /, 'It is mostly the braking: '], [/Coasting is the common thread — /, 'It is mostly time off both pedals: '],
+  [/Apex speed is the common thread — /, 'It is mostly speed at the slowest point: '], [/Braking is the common thread — /, 'It is mostly the braking: '], [/Coasting is the common thread — /, 'It is mostly time off both pedals: '],
   [/Line is the common thread — /, 'It is mostly the line: '], [/Consistency is the common thread — /, 'It is mostly that your laps differ: '],
   [/No single cause dominates these corners — work them one at a time\./, 'Each of these corners has its own reason. Take them one at a time.'],
   // a corner's own reason (reasonSentence)
@@ -35,4 +35,8 @@ const PLAIN: readonly (readonly [RegExp, string])[] = [
   [/^Not ranked: only your best lap has been this quick here, .*$/, 'You were this quick here only once, on your best lap. Your other laps are all about as quick as each other.'],
   [/\(middle half spans /, '(the middle half of them within '],
 ]
-export const plainWhy = (t: string): string => PLAIN.reduce((s, [was, now]) => s.replace(was, now), t)
+/** A speed that is missing, in whole figures: Compare tells the same corner so, and a tenth is under what GPS can tell (SRV-104). */
+export const whole = (v: string): string => `${Math.max(1, Math.round(Number(v)))}`
+/** And in Compare's words: the slowest speed is not that of the apex, which is a place. */
+const carry = (t: string): string => t.replace(/^(C|c)arry more apex speed \(−([\d.]+) (km\/h|mph)\)/, (_, c: string, v: string, unit: string) => `${c}arry ${whole(v)} ${unit} more at the slowest point`)
+export const plainWhy = (t: string): string => carry(PLAIN.reduce((s, [was, now]) => s.replace(was, now), t))

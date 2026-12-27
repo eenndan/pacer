@@ -3,7 +3,7 @@
 // luckiest. The figures and their order are analysis/coaching.ts's, as the desktop has them; here is which of them is said, and in what words. Held by `npm run check -- lead`.
 import { MIN_LAPS } from '../analysis/coaching'
 import type { Session } from '../contracts'
-import { plainWhy } from './plain'
+import { plainWhy, whole } from './plain'
 import { type Phases, phasesOf } from './PhaseBar'
 
 /** Under this a corner is not where to start: over ten drivers with nothing to mend the largest of a lap's gaps to the best was 0.08 s in the middle, for the best lap is
@@ -45,11 +45,11 @@ const isUneven = (lostS: number, spreadS: number | null): spreadS is number => s
 export function whyOf(row: Row, of: Phases | null, spreadS: number | null, [, brakeS, coastS]: Habits = [0, 0, 0]): string {
   const raw = rawOf(row), half = spreadOf(row, spreadS), more = row[3].split('\n')[1] ?? ''
   if (isUneven(secs(row[1]), half)) return `Your passes here differ a lot: the middle half of them are spread over ${half.toFixed(2)} s. Get the good one on every lap before you look for a quicker one.`
-  const slow = /^carry more apex speed \(−([\d.]+ (?:km\/h|mph))\)(.*)$/.exec(raw)
+  const slow = /^carry more apex speed \(−([\d.]+) (km\/h|mph)\)(.*)$/.exec(raw)
   if (slow && brakeS >= BRAKES_S) {
-    const said = `~${brakeS.toFixed(2)} s longer than on your best lap, and ${slow[1]} slower at the slowest point`, on = `You are on the brakes here ${said}.`, later = /^Braking later went/.test(more), sooner = /^Braking earlier went/.test(more)
+    const said = `~${brakeS.toFixed(2)} s longer than on your best lap, and ${whole(slow[1]!)} ${slow[2]} slower at the slowest point`, on = `You are on the brakes here ${said}.`, later = /^Braking later went/.test(more), sooner = /^Braking earlier went/.test(more)
     // The thirds come a moment later: until then what the coaching's sentence ends in, and else no more than what was measured, for that does not change.
-    const [way, rest] = of ? [of[0], Math.max(of[1], of[2])] : /exit$/.test(slow[2]!) ? [0, 1] : /entry$/.test(slow[2]!) ? [1, 0] : [0, 0]
+    const [way, rest] = of ? [of[0], Math.max(of[1], of[2])] : /exit$/.test(slow[3]!) ? [0, 1] : /entry$/.test(slow[3]!) ? [1, 0] : [0, 0]
     // Nothing is lost on the way in: that is no braking early, but braking into the corner, and no speed is carried with the brakes on. Not for one who coasts as long.
     if (way < SAME_S && rest - way >= SAME_S && !later && coastS < brakeS) return `You are still on the brakes in the corner, ${said}. Be done with the brakes sooner, and let the kart roll.`
     if (way - rest >= SAME_S && !sooner) return `Brake later, or for less long: you are on the brakes ${said}.`
@@ -74,7 +74,7 @@ export function whyOf(row: Row, of: Phases | null, spreadS: number | null, [, br
 function exitOf(s: Session, mph: boolean): (Lead & { next: number }) | null {
   const t = s.stats?.straights, m = /^Slow exit costing the most: C(\d+)\. Your usual exit is ([\d.]+) (km\/h|mph) under your best lap's, and the C\d+ → (?:C(\d+)|S\/F) straight after it takes ([\d.]+) s longer than its best\./.exec((mph && t?.mph?.note) || t?.note || '')
   if (!m || Number(m[2]) * KMH[m[3] as 'mph'] < EXIT_KMH || (s.laps && s.laps.filter((l) => l.clean).length < MIN_LAPS)) return null
-  return { n: Number(m[1]), lostS: Number(m[5]), lost: `${m[5]} s`, exit: true, why: `You usually leave it ${m[2]} ${m[3]} slower than on your best lap. Work on the way out.`, own: true, row: null, next: Number(m[4]) }
+  return { n: Number(m[1]), lostS: Number(m[5]), lost: `${m[5]} s`, exit: true, why: `You usually leave it ${whole(m[2]!)} ${m[3]} slower than on your best lap. Work on the way out.`, own: true, row: null, next: Number(m[4]) }
 }
 /** The straights' note as Stats prints it: its end says where the Coaching tab starts, by the desktop's rule and not by this page's. */
 export const straightsSays = (note: string, { lead }: First): string => plainWhy(lead && !lead.exit && lead.row?.[4] ? note : note.replace(/ (?:The Coaching tab starts with|C\d+ is also where the Coaching tab starts).*$/, ''))
