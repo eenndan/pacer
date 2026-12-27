@@ -2,6 +2,7 @@
 import { STORY_MS, type Ring, type Attach, type Attached, type Highlight, type Reacted, type Story, type StoryBody, type StoryRing } from '../../../../web/src/community/types'
 import { lost, mayNot, need, newId, no, type Ctx } from '../../ctx'
 import { factsOf, peopleOf, personAt } from '../../dress'
+import { readOf, wrote } from '../../health'
 import { limit } from '../../limit'
 import { tell } from '../../live'
 import { cut, seesLap, stays, unblocked } from '../../see'
@@ -202,8 +203,14 @@ export const stories = {
   removeHighlight: async (c, id: unknown): Promise<void> => { need(c); await c.run(sql`DELETE FROM highlights WHERE id = ${idIn(id)} AND by_id = ${c.who}`); tell(c, [c.who], { names: ['highlights'] }) },
 } satisfies Table
 
-/** Over for an hour, and in no highlight: whoever is looking at one that ends may still keep it. */
+/** How far back a clean-up looks for stories that are over, but for one a day. */
+const LATELY = 2 * 864e5
+/** Over for an hour, and in no highlight: whoever is looking at one that ends may still keep it. Those kept in a highlight stay for good, and each time all of them were looked at again, more with every month (223,000 rows after
+ *  a year with 20,000 drivers, SRV-99): so it is what ended lately, and once a day all, for what was taken out of a highlight long after. */
 export async function over(c: Ctx): Promise<void> {
-  const dead = (await c.all<{ id: string }>(sql`SELECT id FROM stories s WHERE s.until < ${c.now - 36e5} AND NOT ${held} LIMIT 500`)).map((s) => s.id)
+  const all = ((await readOf<number>(c, 'stories'))?.at ?? 0) < c.now - 864e5
+  const dead = (await c.all<{ id: string }>(sql`SELECT id FROM stories s WHERE s.until < ${c.now - 36e5} ${all ? sql`` : sql`AND s.until > ${c.now - LATELY}`} AND NOT ${held} LIMIT 500`)).map((s) => s.id)
   if (dead.length) await c.batch([sql`DELETE FROM stories AS s WHERE s.id IN ${list(dead)} AND NOT ${held}`, sql`DELETE FROM reactions WHERE of_id IN ${list(dead.map((id) => `story:${id}`))} AND NOT EXISTS (SELECT 1 FROM stories WHERE 'story:' || id = of_id)`])
+  // While there are more than one time takes, the next goes on with all.
+  if (all && dead.length < 500) await c.run(wrote('stories', dead.length, c.now))
 }

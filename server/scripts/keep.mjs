@@ -1,7 +1,7 @@
 // `node scripts/keep.mjs save <folder> | restore <folder> [--over] [--state <folder>]`: a copy of the local state, database and files, while the server is
 // stopped. It has everybody's e-mail and messages in it: the folder is always named by hand, is its owner's alone to read, and is not under ~/Desktop.
 import { createHash } from 'node:crypto'
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { databaseAt, open, servedBy, STATE, tables } from './state.mjs'
@@ -20,15 +20,17 @@ const s = servedBy(state)
 if (s) stop(`A server is running on ${state} (port ${s.port}, process ${s.pid}). Stop it first.`)
 
 const filesIn = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => relative(dir, join(f.parentPath, f.name))).filter((f) => f !== LIST).sort()
-const hash = (f) => createHash('sha256').update(readFileSync(f)).digest('hex')
+/** A piece at a time: Node reads no file of 2 GB whole, and a database is that after some 400,000 laps (SRV-99). */
+const hash = (f) => { const h = createHash('sha256'), fd = openSync(f, 'r'), part = Buffer.allocUnsafe(8 << 20); try { for (let n; (n = readSync(fd, part));) h.update(part.subarray(0, n)) } finally { closeSync(fd) } return h.digest('hex') }
 const listOf = (dir, only = '') => Object.fromEntries(filesIn(dir).filter((f) => f.startsWith(only)).map((f) => [f, { bytes: statSync(join(dir, f)).size, sha256: hash(join(dir, f)) }]))
-/** Every row counted, and SQLite's own look at the file. */
-function counted(dir) {
+/** Every row counted, and SQLite's own look at the file, with room to look: with the 2 MB it takes by itself that was four minutes of a year's database, not one (SRV-99). `look`: not where the bytes are known to be those of one looked at. */
+function counted(dir, look = true) {
   const file = databaseAt(dir)
   if (!file) stop(`There is no database in ${dir}.`)
   const names = tables(file).filter((t) => !/^(_cf_|sqlite_)/.test(t)), db = open(file)
   try {
-    const { integrity_check: is } = db.prepare('PRAGMA integrity_check').get()
+    db.exec('PRAGMA cache_size = -500000; PRAGMA mmap_size = 30000000000')
+    const { integrity_check: is } = look ? db.prepare('PRAGMA integrity_check').get() : { integrity_check: 'ok' }
     if (is !== 'ok') stop(`The database in ${dir} is damaged: ${is}`)
     return Object.fromEntries(names.map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n]))
   } finally { db.close() }
@@ -56,7 +58,7 @@ if (what === 'save') {
   mkdirSync(kept, { recursive: true, mode: 0o700 })
   chmodSync(kept, 0o700)
   cpSync(join(state, 'v3'), join(kept, 'v3'), { recursive: true })
-  same(counted(kept), rows, 'The copy has other rows than the state: it is no good.')
+  same(counted(kept, false), rows, 'The copy has other rows than the state: it is no good.')
   settle(kept)
   const files = listOf(kept)
   same(files, listOf(state, 'v3'), 'The copy is not the same as the state: it is no good.')
