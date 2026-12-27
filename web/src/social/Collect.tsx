@@ -1,12 +1,12 @@
 // A lap put in one's collections (WEB-216), and a collection made or changed: two sheets, opened after Save, from the send sheet and from Saved.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { lapsOf, reader, withLaps } from '../community/reader'
-import { collect, collections, COLLECTIONS, putCollection, removeCollection } from '../community/api/collections'
+import { collect, collectionOf, collections, COLLECTIONS, putCollection, removeCollection } from '../community/api/collections'
 import type { Collection } from '../community/types'
 import { useLive } from '../community/use'
 import { Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
-import { openSheet } from '../kit/Sheet'
+import { openSheet, SheetRow } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { api } from './api'
 import './collect.css'
@@ -61,7 +61,7 @@ function Pick(props: { postId: string; handle: string; close: () => void }) {
   const flip = (c: Collection, on: boolean) => void collect(c.id, props.postId, on).catch((e) => toast(failed(e), { bad: true }))
   return (
     <div class="col-pick">
-      <button type="button" class="k-row" onClick={() => { props.close(); setTimeout(() => openCollectionForm({ postId: props.postId, onDone: (c) => toast(`Added to ${c.title}`, { action: { label: 'Open', run: () => (location.hash = `#/collection/${encodeURIComponent(c.id)}`) } }) }), 200) }}>
+      <button type="button" class="k-row" onClick={() => { props.close(); setTimeout(() => openCollectionForm({ postId: props.postId, onDone: (c) => toast(`Added to ${c.title}`, { action: { label: 'Add more', run: () => void collectionOf(c.id).then(openCollectionLaps, (e) => toast(failed(e), { bad: true })) } }) }), 200) }}>
         <span class="k-row-icon"><Icon name="plus" /></span><span class="k-row-what"><b>New collection</b></span></button>
       {data?.map((c) => {
         const on = c.items.some((i) => i.post.id === props.postId)
@@ -81,6 +81,10 @@ function Laps(props: { of: Collection }) {
     // Put back after a slip it has its note again.
     collect(props.of.id, id, on, on ? props.of.items.find((i) => i.post.id === id)?.note : undefined).catch((e) => { to(!on); toast(failed(e), { bad: true }) })
   }
+  // Below them the newest of whom I follow: a coach's four pupils had each to be opened, and put in one by one.
+  const [theirs, know] = useState<readonly LapPost[]>([])
+  useEffect(() => { void (async () => { const r = await withLaps(), of = r.posts.filter((p) => p.author.id !== r.id && r.follows(r.id, p.author.id) && !r.muted(p.author.id)).sort((a, b) => b.createdAt - a.createdAt).slice(0, 12), whole = await lapsOf(of.map((p) => p.id), r); know(of.flatMap((p) => whole.get(p.id) ?? [])) })().catch(() => {}) }, [])
+  const row = (p: LapPost) => <LapRow key={p.id} post={p} who on={had.has(p.id)} onClick={() => flip(p.id)} />, new_ = theirs.filter((p) => !all?.some((x) => x.id === p.id))
   const [q, find] = useState(''), [hits, hit] = useState<readonly LapPost[] | null>(null)
   useEffect(() => {
     const w = q.trim()
@@ -98,9 +102,14 @@ function Laps(props: { of: Collection }) {
   return <div aria-busy={asks ? !hits : !all}>
     <label class="pp-find"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Driver or track" aria-label="Find a lap" autocomplete="off" value={q} onInput={(e) => find(e.currentTarget.value)} /></label>
     <p class="k-meta col-none" role="status">{asks ? hits && !hits.length ? 'No lap like that' : hits ? '' : 'Looking…' : all?.length ? 'Saved' : ''}</p>
-    {(asks ? hits : all)?.map((p) => <LapRow key={p.id} post={p} who on={had.has(p.id)} onClick={() => flip(p.id)} />)}{next && !asks ? <button type="button" class="k-btn wide" onClick={() => more(next)}>Show more</button> : null}</div>
+    {(asks ? hits : all)?.map(row)}{next && !asks ? <button type="button" class="k-btn wide" onClick={() => more(next)}>Show more</button> : null}
+    {!asks && all && new_.length ? <><p class="k-meta col-none">New from drivers you follow</p>{new_.map(row)}</> : null}</div>
 }
 export const openCollectionLaps = (of: Collection): void => void openSheet({ title: 'Add laps', tall: 0.86 }, () => <Laps of={of} />)
+/** Before one that only I see is sent: to whom it reaches it would be nothing. Then `go`. */
+export const openLetSee = (of: Collection, go: () => void): void => void openSheet({ title: 'Who may see it?' }, (close) => <>
+  <p class="k-meta">Only you see this collection. Whoever you send it to has to be among them.</p>
+  {(['followers', 'public'] as const).map((v) => <SheetRow key={v} icon={<Icon name={v === 'public' ? 'eye' : 'users'} />} title={v === 'public' ? 'Everybody' : 'My followers'} onClick={() => void putCollection({ id: of.id, title: of.title, about: of.about, visibility: v }).then(() => { close(); setTimeout(go, 220) }, (e) => toast(failed(e), { bad: true }))} />)}</>)
 /** Which of my collections a lap is in. */
 export function openCollect(postId: string): void {
   void api.me().then((me) => {

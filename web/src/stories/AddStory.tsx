@@ -35,7 +35,7 @@ function Tile({ post, n, press }: { post: LapPost; n: number; press: () => void 
 type Look = 'compare' | 'poll'
 /** `what`: chosen already, where it was pressed. */
 function Body({ what, close }: { what?: Attach; close: () => void }) {
-  const [all, load] = useState<LapPost[] | null>(null), [picked, pick] = useState<LapPost[]>([]), [look, setLook] = useState<Look>('compare'), [words, say] = useState(''), [busy, hold] = useState(false), [seen, see] = useState<Attached | null>(null), key = useRef(requestKey()).current
+  const [all, load] = useState<LapPost[] | null>(null), [picked, pick] = useState<LapPost[]>([]), [look, setLook] = useState<Look>('compare'), [words, say] = useState(''), [busy, hold] = useState(false), [seen, see] = useState<Attached | null>(null), [both, pair] = useState(false), key = useRef(requestKey()).current
   useEffect(() => {
     if (what) return void resolve(what).then(see)
     void (async () => {
@@ -46,7 +46,7 @@ function Body({ what, close }: { what?: Attach; close: () => void }) {
   const two = picked.length === 2, poll = two && look === 'poll'
   // After the first lap: those of the same track, which it can be held against, its own class first.
   // At first one's own alone, where there are any (SRV-101): fourteen strangers' laps stood around the one. Another's goes there from its Send.
-  const own = all?.some((p) => p.mine), shown = all?.filter((p) => (picked[0] ? p.track.id === picked[0].track.id : !own || p.mine)).sort((a, b) => (picked[0] ? +(b.vehicleClass === picked[0].vehicleClass) - +(a.vehicleClass === picked[0].vehicleClass) : 0)) ?? []
+  const own = all?.some((p) => p.mine), shown = all?.filter((p) => (picked[0] ? (both ? p.track.id === picked[0].track.id : p === picked[0]) : !own || p.mine)).sort((a, b) => (picked[0] ? +(b.vehicleClass === picked[0].vehicleClass) - +(a.vehicleClass === picked[0].vehicleClass) : 0)) ?? []
   const press = (p: LapPost) => pick(picked.includes(p) ? picked.filter((x) => x !== p) : [...picked.slice(0, 1), p])
   const share = async () => {
     const [a, b] = picked, lap = (p: LapPost): Attach => ({ kind: 'lap', postId: p.id })
@@ -62,11 +62,12 @@ function Body({ what, close }: { what?: Attach; close: () => void }) {
   return (
     <div class="st-add">
       {what ? <div class="st-of" inert>{seen ? <CompareCard of={seen} /> : <span class="k-skel" />}</div> : null}
-      {picked[0] ? <p class="k-meta">{picked[0].track.name}{two ? ' · both chosen' : shown.length > 1 ? ' · a second lap makes it a comparison' : ''}</p> : null}
+      {picked[0] ? <p class="k-meta">{picked[0].track.name}{two ? ' · both chosen' : ''}</p> : null}
       {what ? null : <div class="st-picks" aria-busy={!all}>{all ? shown.map((p) => <Tile key={p.id} post={p} n={picked.indexOf(p) + 1} press={() => press(p)} />) : [0, 1, 2, 3, 4, 5].map((i) => <span key={i} class="k-skel st-pick" />)}</div>}
       {what || picked.length ? (
         <div class="st-end">
           {two ? <Segmented label="Show the two as" value={look} onChange={setLook} options={[{ value: 'compare', label: 'Comparison' }, { value: 'poll', label: 'Poll' }]} /> : null}
+          {what || both || !picked[0] || !all?.some((p) => p !== picked[0] && p.track.id === picked[0]!.track.id) ? null : <button type="button" class="k-btn small" onClick={() => pair(true)}><Icon name="square-split-horizontal" size={18} />Against another lap</button>}
           <textarea class="st-input" rows={2} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} value={words} maxLength={poll ? 80 : 140} onInput={(e) => say(e.currentTarget.value.replace(/\s*\n\s*/g, ' '))} placeholder={poll ? 'Who is quicker here?' : 'Say something'} aria-label={poll ? 'Your question' : 'Your words'} />
           <button type="button" class="k-btn primary big" disabled={busy} onClick={() => void share()}><Icon name="plus-circle" size={20} />Add to story</button>
         </div>

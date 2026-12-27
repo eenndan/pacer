@@ -37,11 +37,7 @@ export default {
     step('sent, it is a collection')
     // Nobody but its owner sees it as it was made: sent so, it was nothing to whoever got it.
     await on('button', 'Send').click()
-    await on('button', 'Let others see it').click()
-    await on('radio', 'Public').click()
-    await on('dialog', 'Edit collection').getByRole('button', { name: 'Save' }).click()
-    await page.getByText(/^3 laps · Public/).waitFor()
-    await on('button', 'Send').click()
+    await on('dialog', 'Who may see it?').getByRole('button', { name: 'Everybody' }).click()
     const sheet = on('dialog', 'Send')
     await sheet.getByText('Hairpins to learn from').waitFor()
     await sheet.getByText('Collection · 3 laps').waitFor()
