@@ -14,6 +14,7 @@ import { toast } from '../kit/toast'
 import { api } from './api'
 import { ago } from '../kit/time'
 import type { User } from './contracts'
+import { Parts } from './Quiet'
 import { InstallEntry } from './Install'
 import { refreshFeed } from './kept'
 import { Group, Line } from './settingsParts'
@@ -108,14 +109,14 @@ function Kept() {
   )
 }
 
-const SECTIONS = [['st-look', 'Appearance'], ...(import.meta.env.VITE_ONLINE ? [['st-acc', 'Account'] as const] : []), ['st-priv', 'Privacy'], ['st-kept', 'Storage and backup'], ['st-app', 'About']] as const
+const SECTIONS = [['st-look', 'Appearance'], ...(import.meta.env.VITE_ONLINE ? [['st-acc', 'Account'] as const] : []), ['st-news', 'Activity'], ['st-priv', 'Privacy'], ['st-kept', 'Storage and backup'], ['st-app', 'About']] as const
 export default function Settings(props: { me: User | null; onOut: () => void }) {
   const { me, onOut } = props
   const jump = (id: string) => () => { const h = document.getElementById(id); h?.scrollIntoView({ block: 'start', behavior: gently() }); h?.focus({ preventScroll: true }) }
   return (
     <div class="set">
       <header class="k-top"><a class="k-icon-btn" href="#/me" aria-label="Back to my page"><Icon name="arrow-left" size={22} /></a><Heading title="Settings" class="k-title" /></header>
-      <nav class="st-nav" aria-label="Settings">{SECTIONS.filter(([id]) => me || (id !== 'st-priv' && !(import.meta.env.VITE_ONLINE && (id as string) === 'st-acc'))).map(([id, name]) => <button key={id} type="button" onClick={jump(id)}>{name}</button>)}</nav>
+      <nav class="st-nav" aria-label="Settings">{SECTIONS.filter(([id]) => me || (id !== 'st-priv' && id !== 'st-news' && !(import.meta.env.VITE_ONLINE && (id as string) === 'st-acc'))).map(([id, name]) => <button key={id} type="button" onClick={jump(id)}>{name}</button>)}</nav>
       <div class="st-all">
         {me ? <a class="st-me" href="#/me"><Avatar user={me} size={56} /><span><b>{me.name}</b><small>@{me.handle}</small></span><Icon name="caret-right" size={18} class="st-go" /></a> : null}
         {me ? <div class="st-box st-out"><button type="button" class="st-line" onClick={() => void api.signOut().then(() => { refreshFeed(); onOut(); location.hash = '#/me'; toast('You are signed out') }, () => toast("You weren't signed out. Try again", { bad: true }))}><Icon name="sign-out" size={22} /><span><b>Sign out</b><small>Your profile and laps stay here</small></span></button></div> : null}
@@ -126,6 +127,7 @@ export default function Settings(props: { me: User | null; onOut: () => void }) 
           <div class="st-tick wide-only"><Icon name="video-camera" size={22} /><SmallVideo /></div>
           <div class="st-tick"><Icon name="keyboard" size={22} /><LetterKeys /></div>
         </Group>
+        {me ? <Group id="st-news" title="Activity"><Parts /></Group> : null}
         {me ? <Later key="privacy" load={privacy} with={{ onGone: refreshFeed }} /> : null}
         <Kept />
         <Group id="st-app" title="About">

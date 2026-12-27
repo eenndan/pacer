@@ -186,7 +186,8 @@ export interface ClubPost {
   /** How many answered; `answers` are the reader's own and the last few of them. */
   of: number; answers: ClubAnswer[]; mine?: true; me?: { yes?: boolean; text: string }
 }
-export interface ClubPosts { items: ClubPost[]; next: string | null; quiet?: true }
+/** `ahead`, with the first page: the days to come that are further down, the next first. */
+export interface ClubPosts { items: ClubPost[]; next: string | null; quiet?: true; ahead?: ClubPost[] }
 export interface ClubPostDraft { text: string; on?: string; at?: string; trackId?: string }
 
 

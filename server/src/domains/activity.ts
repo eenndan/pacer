@@ -2,6 +2,7 @@
 // lap, words, duel or person is gone, shut or blocked is left out. Everything a page of it needs is asked for at once, a question a kind.
 import type { User, ActivityItem, ActivityPage, VehicleClass } from '../../../web/src/social/contracts'
 import { lined } from '../../../web/src/boards/lined'
+import { OF } from '../../../web/src/social/shelves'
 import { placeFor } from '../../../web/src/compare/level'
 import { between } from '../between'
 import { type Ctx, cursorIn, cursorOf, need, no } from '../ctx'
@@ -20,13 +21,17 @@ const PAGE = 20
 const COUNTED = 100, FEW = 10
 interface Row { id: number; kind: ActivityItem['kind']; who_id: string | null; at: number; key: string; data: string }
 /** What may stand in a row's data; which of it does depends on the kind. */
-type Data = Partial<{ lap: string; by: string; comment: string; analysis: string; duel: string; ask: string; review: string; challenge: string; day: string; post: string; club: string; off: string; text: string; targetS: number; atM: number; what: string }>
+type Data = Partial<{ lap: string; by: string; comment: string; analysis: string; duel: string; ask: string; review: string; challenge: string; day: string; post: string; club: string; off: string; text: string; targetS: number; atM: number; what: string; followed: 1 }>
 const of = (s: string): Sql => new Sql(s, [])
 
 /** Theirs to hear of: by nobody blocked or shut out; by a muted one only what they did with the reader's own (as the page has it: likes, comments, records). */
 const heard = (c: Ctx): Sql => and(sql`n.user_id = ${c.who}`, sql`(n.who_id IS NULL OR n.who_id = ${c.who} OR (${unblocked(c, of('n.who_id'))} AND (n.kind IN ('like', 'comment', 'follow', 'beaten', 'duel-ended') OR ${unmuted(c, of('n.who_id'))})))`)
 /** The same, for many at once: how they and the reader are tied is read once. */
 const heardOf = (c: Ctx): Sql => { const who = of("COALESCE(n.who_id, '')"); return and(sql`n.user_id = ${c.who}`, sql`(n.who_id IS NULL OR n.who_id = ${c.who} OR (${who} NOT IN ${cut(c)} AND (n.kind IN ('like', 'comment', 'follow', 'beaten', 'duel-ended') OR ${who} NOT IN (SELECT to_id FROM ties WHERE kind = 'mute' AND by_id = ${c.who}))))`) }
+/** Of a part of Activity they put away nothing is counted (SRV-101); the list has it still, and the page leaves it out or shows it. What they chose is a field of what follows them about (follows.ts), and is looked up once. */
+const wanted = (c: Ctx): Sql => sql`instr(COALESCE((SELECT json_extract(v, '$.v') FROM kept WHERE user_id = ${c.who} AND c = 'my-look' AND id = 'quiet'), ''), ${PART}) = 0`
+/** The part a kind belongs to. The words are ours, not what somebody typed. */
+const PART = of(`CASE n.kind ${Object.entries(OF).map(([kind, part]) => `WHEN '${kind}' THEN '${part}'`).join(' ')} ELSE '-' END`)
 /** Who did these, but for those shut out. Whoever is no more has no row here (it goes with them). */
 async function present(c: Ctx, rows: readonly Row[]): Promise<Map<string, User>> {
   const ids = [...new Set(rows.flatMap((r) => r.who_id ?? []))]
@@ -71,7 +76,7 @@ async function dress(c: Ctx, rows: readonly Row[], who?: Promise<Map<string, Use
       case 'like': return mine ? { lap: mine } : null
       case 'comment': case 'reply': { const x = comments.get(d.comment ?? ''); return mine && x ? { lap: mine, text: x.text } : null }
       case 'mention': { const text = d.comment === undefined ? laps.get(d.lap ?? '')?.caption : comments.get(d.comment)?.text; return mine && text !== undefined ? { lap: mine, text } : null }
-      case 'beaten': case 'rival': return mine && theirs ? { lap: mine, by: theirs, ...level(d) } : null
+      case 'beaten': case 'rival': return mine && theirs ? { lap: mine, by: theirs, ...(d.followed ? { followed: true } : {}), ...level(d) } : null
       case 'goal': return mine && d.targetS !== undefined ? { lap: mine, targetS: d.targetS } : null
       case 'reaction': return mine && d.what && d.atM !== undefined ? { lap: mine, text: d.what, place: { atM: d.atM }, open: { kind: 'lap', postId: mine.id, at: { atM: d.atM } } } : null
       case 'analysis': { const x = analyses.get(d.analysis ?? ''); return x ? { text: x.title, open: { kind: 'analysis', id: x.id } } : null }
@@ -83,8 +88,8 @@ async function dress(c: Ctx, rows: readonly Row[], who?: Promise<Map<string, Use
       case 'ending': case 'ended': return ch ? { challenge: { id: d.challenge!, title: ch.title }, lap: ch.lap, rank: ch.rank, of: ch.of } : null
       case 'passed': return ch && mine && theirs && passed.has(`${d.challenge} ${theirs.id}`) ? { challenge: { id: d.challenge!, title: ch.title }, lap: mine, by: theirs, ...level(d) } : null
       case 'day': { const x = days.get(d.day ?? ''), text = d.text ?? (x?.there || x?.no ? 'answered' : undefined); return x && (!d.text || x.there) ? { trackName: x.t, href: `#/day/${x.id}`, ...(text ? { text } : {}) } : null }
-      case 'club': if (d.off) { const k = clubs.get(d.club ?? ''); return k ? { club: k, on: d.off, off: true, href: `#/club/${encodeURIComponent(k.id)}?told` } : null } else { const x = told.get(d.post ?? ''); return x ? { text: x.text, club: x.club, ...(x.on ? { on: x.on } : {}), ...(x.on && !x.mine ? { asks: true } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told` } : null }
-      case 'club-answer': { const x = told.get(d.post ?? ''); return x?.last ? { who: x.last, club: x.club, of: x.of, ...(x.on ? { yes: x.yes } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told` } : null }
+      case 'club': if (d.off) { const k = clubs.get(d.club ?? ''); return k ? { club: k, on: d.off, off: true, href: `#/club/${encodeURIComponent(k.id)}?told` } : null } else { const x = told.get(d.post ?? ''); return x ? { text: x.text, club: x.club, ...(x.on ? { on: x.on, ...(x.at ? { onAt: x.at } : {}) } : {}), ...(x.on && !x.mine ? { asks: true } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told=${encodeURIComponent(d.post!)}` } : null }
+      case 'club-answer': { const x = told.get(d.post ?? ''); return x?.last ? { who: x.last, club: x.club, of: x.of, ...(x.on ? { on: x.on, yes: x.yes } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told=${encodeURIComponent(d.post!)}` } : null }
       case 'notice': return 'film' in d ? mine ? { lap: mine, text: filmNoticeOf(d as unknown as FilmNotice), open: { kind: 'lap', postId: mine.id } } : null : { text: noticeOf(d as unknown as NoticeData) }
       default: return null
     }
@@ -112,7 +117,7 @@ export const social = {
   /** Of those that would be shown: a like of a lap since deleted is no news. */
   unread: async (c) => {
     if (!c.me) return 0
-    const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM news n WHERE ${heardOf(c)} AND n.at > (SELECT seen_at FROM users WHERE id = ${c.who}) ORDER BY n.at DESC LIMIT ${COUNTED}`)
+    const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM news n WHERE ${heardOf(c)} AND ${wanted(c)} AND n.at > (SELECT seen_at FROM users WHERE id = ${c.who}) ORDER BY n.at DESC LIMIT ${COUNTED}`)
     // It is asked on every page, and no name of them is shown: of who did it, it is enough that they are not shut out.
     return rows.length ? (await dress(c, rows, present(c, rows))).length : 0
   },

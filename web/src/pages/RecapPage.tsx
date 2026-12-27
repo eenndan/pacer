@@ -24,7 +24,7 @@ import { to } from '../social/routes'
 import { shareALap } from '../social/shareALap'
 import { lineOf } from '../social/ui'
 import { numbers, paintRecap } from '../recap/picture'
-import { type Tale, taleOfSession, taleOfTime, timeOf } from '../recap/work'
+import { type Tale, grewIn, taleOfSession, taleOfTime, timeOf } from '../recap/work'
 import { alone, type CardKind, cardsOf, gainLine, placeLine, whose } from '../recap/words'
 import type { PageProps } from './index'
 import '../duels/duels.css'
@@ -118,6 +118,8 @@ export default function RecapPage({ args: [id = ''], q }: PageProps) {
   if (!t) return <div class="rc" data-theme="dark" aria-busy="true" aria-label="Loading the recap"><div class="rc-top">{x}</div></div>
   const kind = cards[Math.min(at, cards.length - 1)]!, post = t.best?.post
   const share = () => openPicture({ name: `recap-${kind}`, label: `${t.title}: ${kind}`, paint: (c, h) => paintRecap(c, h, t, kind), ...(post ? { story: { kind: 'lap' as const, postId: post.id }, words: t.time ? `${t.title} in laps` : `${whose(t)} day at ${t.title}` } : {}) })
+  // What the card is about is what goes: of a month or a year in which they got quicker, the two laps that say so, the later as what became of the earlier. One lap alone went, and whoever got it saw a time (SRV-101).
+  const send = async (from: HTMLElement) => { const grew = t.time && (kind === 'time' || kind === 'grounds') ? await grewIn(t).catch(() => null) : null; await openSend(grew?.what ?? { kind: 'lap', postId: post!.id }, from, grew?.words) }
   return (
     <article class="rc" data-theme="dark" aria-label={`Recap: ${t.title}`}>
       <div class="rc-stage">
@@ -131,7 +133,7 @@ export default function RecapPage({ args: [id = ''], q }: PageProps) {
         <div class="rc-bar">
           <button type="button" class="k-icon-btn rc-step" aria-label="Previous card" disabled={!at} onClick={() => go(at - 1)}><Icon name="caret-left" /></button>
           <button type="button" class="k-btn primary" onClick={() => void share()}><Icon name="share-network" size={20} />Share this</button>
-          {post ? <button type="button" class="k-btn" onClick={(e) => void openSend({ kind: 'lap', postId: post.id }, e.currentTarget)}><Icon name="paper-plane-tilt" size={20} />Send</button> : t.open ? <button type="button" class="k-btn" onClick={shareALap}><Icon name="plus-square" size={20} />Post</button> : null}
+          {post ? <button type="button" class="k-btn" onClick={(e) => void send(e.currentTarget)}><Icon name="paper-plane-tilt" size={20} />Send</button> : t.open ? <button type="button" class="k-btn" onClick={shareALap}><Icon name="plus-square" size={20} />Post</button> : null}
           <button type="button" class="k-icon-btn rc-step" aria-label="Next card" disabled={at >= cards.length - 1} onClick={() => go(at + 1)}><Icon name="caret-right" /></button>
         </div>
       </div>

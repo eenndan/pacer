@@ -3,7 +3,7 @@
 
 import { isLevel, lapLevel } from '../compare/level'
 import { type Named, trackNames } from '../boards/names'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import './goals.css'
 import { gap, lapTime } from '../app/format'
 import { Chip } from '../kit/controls'
@@ -56,7 +56,8 @@ function OneGoal(props: { goal: Goal; onDrop: () => Promise<void> }) {
 }
 
 function NewGoal(props: { me: User; tracks: Named[]; onSet: () => void }) {
-  const { me, tracks } = props
+  // One's own track first: chosen as it was, it stood out of sight at the end of the row (SRV-101).
+  const { me } = props, tracks = useMemo(() => [...props.tracks].sort((a, b) => +(b.id === me.homeTrackId) - +(a.id === me.homeTrackId)), [props.tracks, me.homeTrackId])
   const [track, setTrack] = useState((tracks.find((t) => t.id === me.homeTrackId) ?? tracks[0])?.id ?? ''), [cls, setCls] = useState<VehicleClass>(me.vehicleClass ?? 'Rental'), [text, setText] = useState(''), [error, say] = useState<string | null>(null)
   const save = (e: SubmitEvent) => {
     e.preventDefault()

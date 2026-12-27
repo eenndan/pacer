@@ -15,8 +15,11 @@ import { to } from './routes'
 import { More } from './grow'
 import OwnProgress from './OwnRecordings'
 import { Empty } from '../kit/controls'
+import { Icon } from '../kit/Icon'
 import { hasRecordings } from './hasRecordings'
 import { shareALap } from './shareALap'
+import { isLevel, lapLevel } from '../compare/level'
+import { openSend } from '../community/send'
 import { type Climb, bestThen, climbOf, partsFound } from './strive'
 import { Canvas } from './plot'
 import { Failed, day, plural, useAsync } from './ui'
@@ -99,36 +102,40 @@ function Chart(props: { laps: ProgressLap[]; c: Climb; name: string }) {
 }
 
 /** The best lap against the first: two real laps, one minus the other. */
-function Between(props: { t: TrackProgress; c: Climb }) {
-  const { t, c } = props
-  const parts = useAsync(async () => {
+function Between(props: { t: TrackProgress; c: Climb; name: string | null }) {
+  const { t, c, name } = props
+  const got = useAsync(async () => {
     const [a, b, page] = await Promise.all([api.telemetry(c.best.id), api.telemetry(c.first.id), api.track(t.track.id)])
-    return partsFound(await askCorners({ a, b, outline: page.track.outline }))
+    return { parts: partsFound(await askCorners({ a, b, outline: page.track.outline })), apart: !isLevel(c.gainedMs / 1000, lapLevel({ trace: a }, { trace: b })) }
   }, [c.best.id, c.first.id], 'still')
-  const most = Math.max(1, ...(parts.data ?? []).map((p) => Math.abs(p.ms)))
+  const parts = got.data?.parts
+  // Two laps that are level, or one in the wet and one in the dry, say nothing of who got quicker; and whose they are is said where they are not one's own.
+  const said = got.data?.apart && c.first.conditions === c.best.conditions ? `${name ? `${name} at ` : ''}${t.track.name}: ${(c.gainedMs / 1000).toFixed(3)} s quicker than ${name ? 'the' : 'my'} first lap` : undefined
+  const most = Math.max(1, ...(parts ?? []).map((p) => Math.abs(p.ms)))
   const row = (name: string, ms: number, bar: boolean) => (
     <tr key={name}><th scope="row">{name}</th><td class={ms ? ms < 0 ? 'faster' : 'slower' : undefined}>{gap(ms / 1000)}</td>
       <td class="by" aria-hidden="true">{bar ? <i class={ms < 0 ? 'less' : undefined} style={{ width: `${(100 * Math.abs(ms)) / most}%` }} /> : null}</td></tr>
   )
   return (
-    <div class="soc-between" aria-busy={!parts.data && !parts.error}>
+    <div class="soc-between" aria-busy={!parts && !got.error}>
       <h3>The best lap against the first</h3>
-      {parts.error ? <Failed line={parts.error} retry={parts.retry} /> : null}
-      {parts.data ? (
+      {got.error ? <Failed line={got.error} retry={got.retry} /> : null}
+      {parts ? (
         <>
           <table class="soc-table">
             <thead class="soc-sr"><tr><th scope="col">Part</th><th scope="col">Best minus first, seconds</th><td /></tr></thead>
-            <tbody>{parts.data.length > 1 ? parts.data.map((p) => row(p.name, p.ms, true)) : null}{row('Lap', -c.gainedMs, false)}</tbody>
+            <tbody>{parts.length > 1 ? parts.map((p) => row(p.name, p.ms, true)) : null}{row('Lap', -c.gainedMs, false)}</tbody>
           </table>
           <p class="note">One lap against one other: what differs, not why. {c.first.conditions === c.best.conditions ? '' : `The first was in the ${c.first.conditions.toLowerCase()}, the best in the ${c.best.conditions.toLowerCase()}. `}</p>
-          <a class="k-btn small" href={to.compare(c.first.id, c.best.id)}>Compare the two laps</a>
+          <div class="soc-two"><a class="k-btn small" href={to.compare(c.first.id, c.best.id)}>Compare the two laps</a>
+            <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={(e) => void openSend({ kind: 'compare', a: c.best.id, b: c.first.id }, e.currentTarget, said)}><Icon name="paper-plane-tilt" size={18} />Send them</button></div>
         </>
       ) : null}
     </div>
   )
 }
 
-function OnTrack(props: { t: TrackProgress }) {
+function OnTrack(props: { t: TrackProgress; name: string | null }) {
   const [rows, setRows] = useState(ROWS)   // of the table: as far as it is looked at (WEB-148)
   const { t } = props, { track, vehicleClass, laps } = t, c = climbOf(laps), n = laps.length
   const stat = (k: string, v: string) => <div><dt>{k}</dt><dd class="tnum">{v}</dd></div>
@@ -137,14 +144,14 @@ function OnTrack(props: { t: TrackProgress }) {
       <h2><a href={to.track(track.id, `class=${vehicleClass}`)}>{track.name}</a> <span class="soc-tag">{vehicleClass}</span></h2>
       <dl class="soc-stats">
         <div><dt>Best</dt><dd class="tnum accent"><a href={to.lap(c.best.id)}>{lapTime(c.best.lapTimeS)}</a></dd></div>
-        {c.gainedMs ? stat('Since the first', `${gap(-c.gainedMs / 1000)} s`) : null}
+        {c.gainedMs ? stat('First lap to best', `${(c.gainedMs / 1000).toFixed(3)} s`) : null}
         {stat('Laps shared', String(n))}
         {c.timed > n ? stat('Laps timed', String(c.timed)) : null}
         {stat('Days', String(c.days))}
       </dl>
       <div class="soc-progress-in">
         {n > 1 ? <Chart laps={laps} c={c} name={track.name} /> : null}
-        {c.gainedMs ? <Between t={t} c={c} /> : <p class="note">{n > 1 ? 'The first lap here is still the best.' : 'One lap shared here so far. With a second one, this shows what changed.'}</p>}
+        {c.gainedMs ? <Between t={t} c={c} name={props.name} /> : <p class="note">{n > 1 ? 'The first lap here is still the best.' : 'One lap shared here so far. With a second one, this shows what changed.'}</p>}
       </div>
       <details>
         <summary>{n === 1 ? 'The lap' : `All ${n} laps`}</summary>
@@ -170,7 +177,7 @@ export default function Progress(props: { handle: string; name: string | null })
   return (
     <div class="soc-strive">
       {mine ? <OwnProgress alone={false} none={() => null} /> : null}
-      {shown.map((t) => <OnTrack key={`${t.track.id} ${t.vehicleClass}`} t={t} />)}
+      {shown.map((t) => <OnTrack key={`${t.track.id} ${t.vehicleClass}`} t={t} name={props.name} />)}
       {more ? <button type="button" class="k-btn" onClick={() => showAll(true)}>Show {more} more</button> : null}
     </div>
   )
