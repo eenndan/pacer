@@ -15,8 +15,8 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const until = async (f, ms) => { for (const end = Date.now() + ms; Date.now() < end;) { if (await f().catch(() => false)) return true; await wait(250) } return false }
 let free = 4
 const line = [], turn = async (f) => { if (free) free--; else await new Promise((ok) => line.push(ok)); try { return await f() } finally { const next = line.shift(); if (next) next(); else free++ } }
-/** What is written there, without what moves by itself: figures and times. */
-const words = async (page) => new Set((await page.locator('main').last().innerText()).toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length > 3))
+/** What is written there, without what moves by itself: figures, times, and the corner that Watch names for two seconds as the lap goes by it. */
+const words = async (page) => new Set((await page.locator('main').last().evaluate((m) => [...m.querySelectorAll('.w-begun')].reduce((t, e) => t.replace(e.innerText, ''), m.innerText))).toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length > 3))
 async function open(state) { const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, storageState: state }), page = await ctx.newPage(); page.setDefaultTimeout(8000); return { ctx, page } }
 try {
   const one = await open(), ask = async (path, ...args) => (await (await one.page.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data: Object.fromEntries(args.map((v, i) => [i, v])) })).json()).value
