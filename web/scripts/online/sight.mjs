@@ -7,7 +7,7 @@ import { sampleDrive } from '../../../server/scripts/client.mjs'
 import { everyPage } from '../walks/sight.mjs'
 
 const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', salt = Math.random().toString(36).slice(2, 7), host = new URL(BASE).hostname
-const browser = await chromium.launch({ channel: 'chrome', args: [`--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${host}`] })
+const browser = await chromium.launch({ channel: 'chrome', args: [...(process.env.PACER_PLAIN ? ['--disable-gpu', '--disable-software-rasterizer'] : []), `--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${host}`] })
 /** Two walks of one file: each has half the pages to look at, and a slow machine is done with it in its time. */
 const LARGE = process.argv.includes('--large')
 let bad = 0
