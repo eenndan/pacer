@@ -18,7 +18,7 @@ export const lookOf = (st: Studio): string => new URLSearchParams([...looks(st),
 export function hrefOf(st: Studio): string {
   const { s } = st, p = new URLSearchParams(), part = st.partName(), usual = s.slots.findIndex((x, i) => i > 0 && x.post.mine)
   if (part) p.set('p', part)
-  if (st.at > 0.0005 && !st.held) p.set('at', st.at.toFixed(4))
+  if (st.at > 0.0005 && !st.held) p.set('at', st.at.toFixed(5))
   if (s.focus > 0 && s.focus !== (usual > 0 ? usual : 1)) p.set('f', String(s.focus))
   for (const [k, v] of looks(st)) p.set(k, v)
   if (st.chose) p.set('by', s.by)

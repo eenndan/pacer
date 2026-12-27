@@ -10,7 +10,7 @@ import { deltaOf } from './deltaOf'
 import { nameIn, nameOf } from './names'
 import { LAPS_MOST } from './habit'
 import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, lapMs, signed, slower } from './say'
-import { SPREAD, addsUp, lineOf, restOf, runName } from './spread'
+import { SPREAD, addsUp, inRun, lineOf, restOf, runName } from './spread'
 import { type Studio, useStudio } from './store'
 import { type CompareAnswer, partLevel, speedLevel } from './types'
 import { type Item, first, goTo, isOn, rowsOf, step } from './walk'
@@ -48,7 +48,7 @@ export default function Losses(props: { st: Studio }) {
   const rows = useMemo(() => (answer && focus ? rowsOf(answer, focus, usual) : null), [answer, focus, usual]), back = useMemo(() => (answer && focus ? lossesOf(answer, 0, focus) : null), [answer, focus])
   if (!focus) return null
   if (!answer || !rows || !back) return <div class="cs-loss" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} class="k-skel" style={{ height: '56px', marginBottom: '8px' }} />)}</div>
-  const { lists, lose, gain, runs, trades } = rows, lucky = usual ? [] : lists.level.filter((r) => odd[r.part]), level = [...lists.level, ...lists.blind].filter((r) => !lucky.includes(r)), d = deltaOf(laps[focus]!, laps[0]!), ref = nameIn(slots, slots[0]!, slots[focus]!)
+  const { lists, lose, gain, runs, trades } = rows, lucky = usual ? [] : lists.level.filter((r) => odd[r.part]), level = [...lists.level, ...lists.blind].filter((r) => !lucky.includes(r) && !runs.some((x) => inRun(x, r.part))) /* those told together with others stand there */, d = deltaOf(laps[focus]!, laps[0]!), ref = nameIn(slots, slots[0]!, slots[focus]!)
   const who = nameIn(slots, slots[focus]!), driver = usual ? nameOf(slots[focus]!.post) : who, you = driver === 'You'   // whose lap it is, and whose laps
   const others = slots.map((_, i) => i).filter((i) => i && i !== focus)   // three or four laps: what the rest do there, against the same reference
   const plain = (r: Loss): Item => ({ name: r.name, from: r.part, to: r.part, ms: r.lossMs, level: partLevel(answer.parts[r.part]!, 0, focus), rank: 0, tied: false }), lossOf = (part: number) => [...lists.lose, ...lists.gain, ...lists.level, ...lists.blind].find((r) => r.part === part)!
@@ -99,7 +99,7 @@ export default function Losses(props: { st: Studio }) {
       {trades.length ? <><h2 class="k-head">Traded: {trades.every((x) => x.of![0]!.ms > 0) ? 'lost, then won back' : trades.every((x) => x.of![0]!.ms < 0) ? 'won, then lost again' : 'lost here, won there'}</h2><ol>{trades.map((x) => row(x, '', false, false, true))}</ol></> : null}
       {lucky.length ? <><h2 class="k-head">Level here, not usually</h2><ol>{lucky.map((r) => row(plain(r)))}</ol></> : null}
       {!only && Math.abs(rest) >= lapMs(answer, 0, focus) ? <>{Math.abs(rest - (line?.ms ?? 0)) >= 10 ? <p class="k-meta cs-rest"><b class="tnum">{signed(rest - (line?.ms ?? 0))}</b> {SPREAD.toLowerCase()}</p> : null}{line ? <p class="k-meta cs-rest"><b class="tnum">{signed(line.ms)}</b> {line.name}: GPS is not sure there</p> : null}</> : null}
-      {more.length ? <><button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{only && !usual ? `All ${more.length} parts` : `${more.length} more, too close to tell`}<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>{all ? <ol>{more.map((f) => f())}</ol> : null}</> : null}
+      {more.length ? <><button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{only && !usual ? `All ${more.length} parts` : `${more.length} more, too close to tell${usual || lists.blind.length ? '' : `: ${gap(level.reduce((s, r) => s + r.lossMs, 0) / 1000)} s`}` /* so that the list comes to the gap */}<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>{all ? <ol>{more.map((f) => f())}</ol> : null}</> : null}
       <p class="cs-foot">{usual && least ? `The middle one of ${usual.laps} clean laps${usual.there > LAPS_MOST ? `, taken evenly from ${usual.there}` : ''}. Told from ${[least(true) && `${least(true)} in a corner`, `${least(false)} elsewhere`].filter(Boolean).join(', ')}, on three laps of four.` : `Too close for GPS to tell: ${levelSays(answer, 0, focus)}.`}{[0, focus].some((i) => answer.laps[i]!.lap.logger) ? ' Another logger\u2019s lap: its error was never measured.' : ''}</p>
     </div>
   )

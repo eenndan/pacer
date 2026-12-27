@@ -5,7 +5,7 @@ import { useMemo, useState } from 'preact/hooks'
 import { U } from '../app/format'
 import { Icon } from '../kit/Icon'
 import { nameIn } from './names'
-import { differsAt, lateAt, longerM, lossesOf, nearer, signed, slower } from './say'
+import { barAt, differsAt, longerM, lossesOf, nearer, signed, slower } from './say'
 import { atFraction } from '../social/maths'
 import { heldCorner } from './walk'
 import { type Studio, useCursor, useStudio } from './store'
@@ -33,10 +33,10 @@ export default function Why(props: { st: Studio; lap: number; open: () => void }
   if (c) {
     const own = c.laps[focus]!, ref = c.laps[0]!
     for (const [name, key] of [['Slowest', 'min'], ['Exit', 'exit']] as const) cells.push(speed(name, own[key], ref[key], speedLevel(answer, focus)))
-    const by = differsAt(answer, c, focus).brakeM, m = nearer(own.brakeM, ref.brakeM), known = own.brakeM !== null && ref.brakeM !== null, longer = longerM(answer, c, focus), one = own.brakeM === null ? null : Math.round(own.brakeM * U.m), other = nameIn(slots, slots[0]!), late = lateAt(answer, c, 0) ? 'only past the apex' : 'with no brake point'
+    const by = differsAt(answer, c, focus).brakeM, m = nearer(own.brakeM, ref.brakeM), known = own.brakeM !== null && ref.brakeM !== null, longer = longerM(answer, c, focus), one = own.brakeM === null ? null : Math.round(own.brakeM * U.m), other = nameIn(slots, slots[0]!), bar = barAt(answer, c, focus), rest = (x: ReturnType<typeof barAt>) => (x === 'after' ? 'only past the apex' : x === null ? 'with no brake point' : 'only briefly')
     if (longer) cells.push({ name: longer > 0 ? 'Brakes longer' : 'Brakes shorter', text: `${Math.round(Math.abs(longer) * U.m)}`, unit: U.dist, is: 'level', said: `brakes ${Math.round(Math.abs(longer) * U.m)} ${U.dist} ${longer > 0 ? 'longer' : 'shorter'}` })
     // Only one of the two brakes before the apex: "–" stood here beside its bar in the chart.
-    else if (!known && (one !== null || lateAt(answer, c, focus))) cells.push(one !== null ? { name: 'Brakes', text: `~${one}`, unit: U.dist, is: 'level', said: `brakes ${one} ${U.dist} before the apex, ${other} ${late}` } : { name: 'Brakes', text: 'After apex', is: 'level', said: 'brakes only past the apex' })
+    else if (!known && (one !== null || bar !== null)) cells.push(one !== null ? { name: 'Brakes', text: `~${one}`, unit: U.dist, is: 'level', said: `brakes ${one} ${U.dist} before the apex, ${other} ${rest(barAt(answer, c, 0))}` } : { name: 'Brakes', text: bar === 'after' ? 'After apex' : 'Brief', is: 'level', said: `brakes ${rest(bar)}` })
     else cells.push({ name: known && by ? (by > 0 ? 'Brakes early' : 'Brakes late') : 'Brakes', text: !known ? '–' : by ? `${m}` : 'Level', unit: known && by ? U.dist : undefined, is: 'level', said: !known ? 'no brake point on both laps' : by ? `brakes ${m} ${U.dist} ${by > 0 ? 'earlier' : 'later'}` : 'brakes at about the same place' })
   } else if (!none) {
     // No corner's: how fast both are where it begins, at the most and where it ends.

@@ -8,3 +8,4 @@
 - A comparison's suggested title never says more than the gap.
 - Compare: what to try begins with what was done, such as coming off the brake earlier.
 - Compare: three laps on the table: whose loss and whose advice it is stands beside it; the track has its name.
+- Compare: a slowing too short to be a brake point is called brief on the corner's card.

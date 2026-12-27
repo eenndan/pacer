@@ -1,7 +1,7 @@
 // A published comparison (WEB-222) in figures: where its notes are and what was measured there. Slot 0 is b, the lap to learn from, and
 // every place is on it; slot 1 is a, the learner's. Nothing here is typed by anybody: the page works it out again each time it is opened.
 import { U, kmh, lapTime } from '../app/format'
-import { differsAt, lapMs, lateAt, longerM, lossAt, stretchLevel } from '../compare/say'
+import { barAt, differsAt, lapMs, longerM, lossAt, stretchLevel } from '../compare/say'
 import { runName } from '../compare/spread'
 import { type Item, rowsOf } from '../compare/walk'
 import { type CompareAnswer, type CornerCard, type Span, partLevel } from '../compare/types'
@@ -48,7 +48,7 @@ const time = (lapMs: number, refMs: number, under: number): Fact => { const d = 
 export function cornerFacts(cmp: CompareAnswer, c: CornerCard): Fact[] {
   const d = differsAt(cmp, c, LAP, REF), a = c.laps[LAP]!, b = c.laps[REF]!, p = cmp.parts[c.part]!, out = [time(p.ms[LAP]!, p.ms[REF]!, partLevel(p, LAP, REF))]
   out.push(speeds('Slowest', a.min, b.min, d.min))
-  const at = (i: 0 | 1): string => { const m = c.laps[i]!.brakeM; return m === null ? (lateAt(cmp, c, i) ? 'after it' : '–') : `~${metres(m)}` }, longer = longerM(cmp, c, LAP, REF)
+  const at = (i: 0 | 1): string => { const m = c.laps[i]!.brakeM; const bar = barAt(cmp, c, i); return m === null ? (bar === 'after' ? 'after it' : bar === null ? '–' : 'brief') : `~${metres(m)}` }, longer = longerM(cmp, c, LAP, REF)
   // One of the two alone brakes before the apex: its figure stands, and no difference is made of it.
   if ((a.brakeM === null) !== (b.brakeM === null)) out.push({ what: 'Brakes', lap: at(LAP), ref: at(REF), says: '', tone: 'level' })
   if (a.brakeM !== null && b.brakeM !== null) out.push({ what: 'Brakes', lap: `~${metres(a.brakeM)}`, ref: `~${metres(b.brakeM)}`, says: d.brakeM ? `~${metres(d.brakeM)} ${U.dist} ${d.brakeM > 0 ? 'earlier' : 'later'}` : longer ? `~${metres(longer)} ${U.dist} ${longer > 0 ? 'longer' : 'shorter'}` : 'about the same place', tone: 'level' })
