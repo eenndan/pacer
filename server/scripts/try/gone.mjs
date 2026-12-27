@@ -44,7 +44,9 @@ await me.ask('more/account/close', h)
 await bob.go('/__scheduled?cron=*')
 await new Promise((r) => setTimeout(r, 1500))
 // What was counted goes within the day (cron.ts); a settled report keeps the bare id of what it was about. A file of the lap that bob had taken is bob's own, with the name that stood in it.
-const left = (await found()).filter((x) => !['limits.key', 'reports.about_id', 'laps.said_by', 'laps.caption', 'laps.caption_was'].includes(x))
+// Who had reported them hears ten minutes later that it is not there any more: by that bare id, and by nothing else (another trial turns that clock on meanwhile).
+const onlyTold = !(await db(`SELECT COUNT(*) FROM news WHERE key LIKE '%${id}%' AND key <> 'report:driver:${id}'`))[0][0]
+const left = (await found()).filter((x) => !(x === 'news.key' && onlyTold) && !['limits.key', 'reports.about_id', 'laps.said_by', 'laps.caption', 'laps.caption_was'].includes(x))
 if (left.length) console.log(`     left: ${left.join(' ')}`)
 ok('and in none after it', !left.length)
 ok('nor are the files there', file.length > 0 && (await db(`SELECT COUNT(*) FROM blobs WHERE key IN (${file.map((k) => `'${k}'`).join()})`))[0][0] === 0)

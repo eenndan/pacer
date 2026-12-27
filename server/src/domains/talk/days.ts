@@ -8,7 +8,7 @@ import { laps, peopleOf } from '../../dress'
 import { limit } from '../../limit'
 import { tell } from '../../live'
 import { say, unsay } from '../../news'
-import { seesLap, stays, unblocked, unmuted } from '../../see'
+import { seesLap, shownOf, stays, unblocked, unmuted } from '../../see'
 import { hashOf, secret } from '../../session'
 import { list, sql, Sql } from '../../sql'
 import { knowsTrack } from '../../tracks'
@@ -281,7 +281,7 @@ export const days = {
   },
   /** The last few hundred words, the oldest first; for who is in it. */
   dayTalk: async (c, id: unknown): Promise<DayWord[]> => {
-    const d = await inside(c, id), rows = await c.all<{ id: string; by_id: string; text: string; at: number }>(sql`SELECT w.id, w.by_id, w.text, w.at FROM day_words w WHERE w.day_id = ${d.id} AND ${unmuted(c, of('w.by_id'))} ORDER BY w.at DESC, w.id LIMIT 300`), people = await peopleOf(c, rows.map((r) => r.by_id))
+    const d = await inside(c, id), rows = await c.all<{ id: string; by_id: string; text: string; at: number }>(sql`SELECT w.id, w.by_id, w.text, w.at FROM day_words w WHERE w.day_id = ${d.id} AND ${shownOf(c, 'w')} AND ${unmuted(c, of('w.by_id'))} ORDER BY w.at DESC, w.id LIMIT 300`), people = await peopleOf(c, rows.map((r) => r.by_id))
     return rows.reverse().flatMap((w) => { const author = people.get(w.by_id); return author ? [{ id: w.id, author, text: w.text, at: w.at, ...(w.by_id === c.who ? { mine: true } : {}) }] : [] })
   },
   /** `key`: the same words asked again are said once. */
@@ -300,6 +300,12 @@ export const days = {
     await told(c, w.day_id)
   },
 } satisfies Table
+
+/** For people/reports.ts: words as somebody who is in that day has them before them. */
+export async function saidInDay(c: Ctx, id: string): Promise<{ id: string; by: string; text: string } | null> {
+  const w = await c.one<{ id: string; day_id: string; by: string; text: string }>(sql`SELECT w.id, w.day_id, w.by_id AS "by", w.text FROM day_words w WHERE w.id = ${id} AND ${shownOf(c, 'w')} AND ${unmuted(c, of('w.by_id'))} AND ${stays(of('w.by_id'))}`)
+  return w && await inside(c, w.day_id).then(() => w, () => null)
+}
 
 /** What the clean-up does: links that ended go, and everybody in a day that is over hears it once. */
 export async function close(c: Ctx): Promise<void> {
