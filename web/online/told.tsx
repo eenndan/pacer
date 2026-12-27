@@ -73,7 +73,12 @@ function Say({ club, close }: { club: ClubTop; close: () => void }) {
     </form>
   )
 }
-const openSay = (club: ClubTop): void => void openSheet({ title: 'Tell everybody' }, (close) => <Say club={club} close={close} />)
+/** `said`: what is there already. A draft that a closed page sent on its way and the next one finished (due.ts) is none any more. */
+const openSay = (club: ClubTop, said: readonly ClubPost[] = []): void => {
+  const kept = draftOf(club.id), d = kept.read()
+  if (said.some((p) => p.mine && p.text === d.text?.trim() && (p.day?.on ?? '') === (d.asks ? d.on : ''))) kept.keep(null)
+  void openSheet({ title: 'Tell everybody' }, (close) => <Say club={club} close={close} />)
+}
 
 // ---- who comes --------------------------------------------------------------------------------------------
 
@@ -150,7 +155,7 @@ export function Told({ club, me, q }: { club: ClubTop; me: User | null; q?: stri
   return (
     <section class="to" aria-labelledby="cl-told" ref={box}>
       <div class="bd-top"><h2 id="cl-told">Club news</h2><div class="bd-acts">{items.length && !club.mine ? <button type="button" class="k-btn small" aria-pressed={!!quiet} onClick={() => void mute()}><Icon name={quiet ? 'speaker-slash' : 'bell'} size={18} />{quiet ? 'Muted' : 'Mute'}</button> : null}
-        {club.mine ? <button type="button" class="k-btn primary" onClick={() => openSay(club)}><Icon name="paper-plane-tilt" size={18} />Tell everybody</button> : null}</div></div>
+        {club.mine ? <button type="button" class="k-btn primary" onClick={() => openSay(club, items)}><Icon name="paper-plane-tilt" size={18} />Tell everybody</button> : null}</div></div>
       {items.length ? <ul class="to-list">{items.slice(0, open ? undefined : FEW).map((p) => <Post key={p.id} p={p} club={club} me={me?.id ?? ''} put={put} />)}</ul> : <p class="k-meta">Tell everybody in the club something, or ask who comes on Saturday. Only those in the club read it.</p>}
       {(!open && items.length > FEW) || next ? <button type="button" class="k-btn small bd-more" onClick={(e) => onward(e, more)}>Show earlier news</button> : null}
     </section>

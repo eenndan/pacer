@@ -6,12 +6,15 @@ import { join, relative, sep } from 'node:path'
 
 const HERE = 'this browser'
 export const WORDS = [
+  // ---- the line: from the first file on, for each may be the one that does not come (offline.ts, SRV-94)
+  ['social/nav.ts', "import { h, render } from 'preact'", "import '../../online/offline'\nimport { h, render } from 'preact'"],
   // ---- each person's own things on this device (home.ts)
   ['store/db.ts', "const NAME = 'pacer'", "import { home, settle } from '../../online/home'\nlet NAME = home()"],
   ['store/db.ts', '  if (opening) return opening\n', '  if (opening && NAME === home()) return opening\n  NAME = home()\n'],
   ['store/db.ts', '      resolve(db)\n', '      void settle(db).then(() => resolve(db))\n'],
   ['app/boot.ts', "new Worker(scanWorkerUrl, { type: 'module' })", "new Worker(scanWorkerUrl, { type: 'module', name: home() })"],
-  ['app/boot.ts', 'import scanWorkerUrl from', "import { home } from '../../online/home'\nimport scanWorkerUrl from"],
+  // (With offline.ts: a page with a recording open is not loaded again for a file, SRV-94.)
+  ['app/boot.ts', 'import scanWorkerUrl from', "import '../../online/offline'\nimport { home } from '../../online/home'\nimport scanWorkerUrl from"],
   ['app/reference.tsx', "new Worker(scanWorkerUrl, { type: 'module' })", "new Worker(scanWorkerUrl, { type: 'module', name: home() })"],
   ['app/reference.tsx', 'import scanWorkerUrl from', "import { home } from '../../online/home'\nimport scanWorkerUrl from"],
   ['app/Sectors.tsx', "new Worker(scanWorkerUrl, { type: 'module' })", "new Worker(scanWorkerUrl, { type: 'module', name: home() })"],
@@ -259,6 +262,11 @@ export const inWorkers = () => ({
 })
 /** First of all in the page, after the one line that has to be within its first KB: what lies open is its reader's (swap.js). */
 const FIRST = `<script>!function(){${readFileSync(new URL('./swap.js', import.meta.url), 'utf8').replace(/^ *\/\/.*\n/gm, '').replace('export ', '')}try{swap(localStorage.getItem('pacer.online.who')||'')}catch(e){}}()</script>`
+/** One of the app's first files did not come, and nothing runs yet that could say so: it is said here, and the page asked for again once the server answers (SRV-94). offline.ts puts its own in the place of
+ *  `pacerFile` and asks for what waits here: a page that has come up all the same is not loaded again, with a film or a word on its way. */
+const FELL = `<script>!function(){var on,p,dead,f=window.pacerFile=function(go){fell();return new Promise(function(ok,no){f.due.push([go,ok,no])})};f.due=[];function say(t){if(!p){p=document.createElement('p');p.id='fell';p.setAttribute('role','status');p.style.cssText='position:fixed;inset:40% 16px auto;margin:0;text-align:center;font:600 17px/1.4 system-ui';(document.body||document.documentElement).append(p)}p.textContent=t}
+function fell(){if(on)return;on=1;var i=setInterval(function(){if(!dead&&window.pacerFile!=f)return clearInterval(i);fetch('./manifest.webmanifest',{cache:'no-store'}).then(function(r){if(r.ok&&(dead||window.pacerFile==f))location.reload()},function(){})},3000);say("Pacer didn't load: no connection. It goes on by itself.")}
+addEventListener('error',function(e){var t=e.target;if(t.tagName=='SCRIPT'&&t.type=='module'){dead=1;fell()}},true);setTimeout(function(){if(!on&&window.pacerFile==f)say('The connection is slow. Still loading')},7000)}()</script>`
 
 /** @returns {import('vite').Plugin} */
 export function words(web) {
@@ -280,7 +288,7 @@ export function words(web) {
       return { code: s, map: null }
     },
     buildEnd() { if (missing.length) this.error(`online/instead.mjs has words that are not there any more, or more than once:\n  ${missing.join('\n  ')}`) },
-    transformIndexHtml: (html) => html.replace(HEAD, HEAD_HERE).replace('<meta charset="utf-8">', (m) => `${m}\n${FIRST}`),
+    transformIndexHtml: (html) => html.replace(HEAD, HEAD_HERE).replace('<meta charset="utf-8">', (m) => `${m}\n${FIRST}${FELL}`),
     writeBundle() { const f = join(out, 'manifest.webmanifest'); writeFileSync(f, readFileSync(f, 'utf8').replace(HEAD, HEAD_HERE)) },
   }
 }

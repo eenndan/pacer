@@ -162,6 +162,17 @@ export default {
     await page.reload()
     await sent().catch(() => { throw new Error('a sent review is not there after a reload') })
   },
+  // A style sheet the page waits for (SRV-94): nobody says that it does not come; and one that is only slow, each time it is asked for, is not thrown away for that.
+  ...Object.fromEntries([['silent', (n) => n > 1 ? 0 : null], ['slow', () => 10_000]].map(([how, late]) => [`style-sheet-${how}`, async ({ page, go, step }) => {
+    let asked = 0
+    await page.route(/\/composer-[^/]*\.css/, async (r) => { const ms = late(++asked); if (ms === null) return; await new Promise((ok) => setTimeout(ok, ms)); await r.continue().catch(() => {}) })
+    await go('#/analysis/new?a=s1&b=s156')
+    step('the page comes')
+    await page.getByRole('main').getByRole('textbox', { name: 'Title' }).waitFor()
+    if (asked !== 2) throw new Error(`the composer's style sheet was asked for ${asked} times, not 2`)
+    const left = await page.locator('link[rel=stylesheet][href*="composer-"]').count()
+    if (left !== 1) throw new Error(`it is in the page ${left} times`)
+  }])),
   'analysis-post': async ({ page, go, on, step }) => {
     await go('#/compare/s156/s1')
     await on('button', 'Post comparison').first().click()

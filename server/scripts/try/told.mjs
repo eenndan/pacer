@@ -73,7 +73,7 @@ await db(`INSERT INTO club_posts (id, club_id, by_id, at, text, on_date) VALUES 
 await answer(ann, again, { yes: false }); await answer(ben, again, { text: 'I will see' })
 ok('nobody else reminds anybody', await ann.fails('forbidden', `${K}remind`, again) && await out.fails('not-found', `${K}remind`, again) && await boss.fails('invalid', `${K}remind`, p2))
 const twice = await Promise.all([boss.raw(`${K}remind`, again), boss.raw(`${K}remind`, again)])
-same('whoever has not said whether they come is reminded, once a day', [twice.filter((r) => r.error).length, await Promise.all([ann, ben, cid].map(async (p) => (await news(p)).filter((i) => i.text === 'Again').length)), await boss.fails('invalid', `${K}remind`, again)], [1, [0, 1, 1], true])
+same('whoever has not said whether they come is reminded, once a day', [twice.filter((r) => r.error).length, (await db(`UPDATE club_posts SET asked_again_at = asked_again_at - 7200000 WHERE id = '${again}'`)).length, await Promise.all([ann, ben, cid].map(async (p) => (await news(p)).filter((i) => i.text === 'Again').length)), await boss.fails('invalid', `${K}remind`, again)], [0, 1, [0, 1, 1], true])
 await db(`DELETE FROM club_posts WHERE id = '${again}'`)
 
 // ---- quiet, muted, blocked
