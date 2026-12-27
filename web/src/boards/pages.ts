@@ -3,7 +3,7 @@ import type { ArtLine } from '../kit/TrackArt'
 import { lapsOf } from '../community/reader'
 import { api } from '../social/api'
 import { VEHICLE_CLASSES, type LapPost, type Page, type VehicleClass } from '../social/contracts'
-import { sought } from '../social/maths'
+import { matches } from '../social/maths'
 import { cut } from './cut'
 import { pageArt } from './lines'
 import { classToShow, type RecordsPage, type TrackRow, type WhereRow } from './rows'
@@ -16,7 +16,7 @@ export async function recordsPage(picked: VehicleClass | null, cursor: string | 
   const posts = await lapsOf(items.map((x) => x.r.lap.id)), mine = await Promise.all(items.map(async (x) => (me ? (await api.myLaps(x.track.id, { ranked: true })).find((p) => p.vehicleClass === cls)?.id : undefined)))
   return { cls, classes, next, items: items.map((x, i) => ({ ...x, post: posts.get(x.r.lap.id), mine: mine[i] })) }
 }
-const has = (t: { name: string; country: string }, q: string): boolean => sought(`${t.name} ${t.country}`).includes(sought(q))
+const has = (t: { name: string; country: string }, q: string): boolean => matches(`${t.name} ${t.country}`, q) > 0
 const bestAt = async (id: string): Promise<LapPost | undefined> => (await api.myLaps(id, { limit: 1 }))[0]
 /** The tracks: where the reader has a lap first, then by name; of those with `q` in their name or country. */
 export async function tracksPage(q: string, cursor: string | null): Promise<Page<TrackRow>> {

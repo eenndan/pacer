@@ -36,17 +36,27 @@ const isNew = (c: Ctx): boolean => !c.me || c.now - c.me.since < 7 * DAY
 export const grown = (c: Ctx, first: number, full: number): number => Math.round(first + (full - first) * Math.min(1, Math.max(0, c.me ? Math.floor((c.now - c.me.since) / DAY) / 7 : 0)))
 
 interface More { /** What is said when it is reached. */ line?: string; /** How much of it this is. */ by?: number; /** Asking again soon is of no use: whatever goes on by itself stops ('forbidden'). */ over?: boolean }
-/** What is refused is not written down, and costs next to nothing. */
-export async function limit(c: Ctx, what: string, n: number, windowMs: number, whose = c.who || addressOf(c), { line = LOT, by = 1, over = false }: More = {}): Promise<void> {
-  const at = Math.floor(c.now / windowMs), key = `${what}|${whose}|${at}`
-  if (by > n || !(await c.one(sql`INSERT INTO limits (key, n, ends_at) VALUES (${key}, ${by}, ${(at + 1) * windowMs}) ON CONFLICT (key) DO UPDATE SET n = n + ${by} WHERE n + ${by} <= ${n} RETURNING n`))) throw new SocialError(over ? 'forbidden' : 'unavailable', line)
-  // A lap out of a file is a lap.
-  const laps = what === 'share' || what === 'import', day = windowMs <= DAY && !what.endsWith('-day') ? A_DAY[laps ? 'share' : what] : undefined
-  if (day) {
-    const most = grown(c, ...day)
-    await limit(c, `${laps ? 'share' : what}-day`, most, DAY, whose, laps ? { over: true, line: `${most} laps are the most in one day. More can come tomorrow.` } : {})
-  }
+interface Row { key: string; /** So much of it now. */ n: number; most: number; ends: number }
+/** All of them or none, in one statement (SRV-99): two at once are both counted, and what is refused is not written down and costs next to nothing. */
+async function take(c: Ctx, rows: readonly Row[]): Promise<boolean> {
+  if (rows.some((r) => r.n > r.most)) return false
+  const [r] = rows
+  if (rows.length === 1) return !!(await c.one(sql`INSERT INTO limits (key, n, ends_at) VALUES (${r!.key}, ${r!.n}, ${r!.ends}) ON CONFLICT (key) DO UPDATE SET n = n + ${r!.n} WHERE n + ${r!.n} <= ${r!.most} RETURNING n`))
+  const all = rows.slice(1).reduce((q, x) => sql`${q}, (${x.key}, ${x.n}, ${x.most}, ${x.ends})`, sql`(${r!.key}, ${r!.n}, ${r!.most}, ${r!.ends})`)
+  return !!(await c.one(sql`WITH t (key, by, most, ends_at) AS (VALUES ${all}) INSERT INTO limits (key, n, ends_at) SELECT key, by, ends_at FROM t WHERE NOT EXISTS (SELECT 1 FROM t JOIN limits l ON l.key = t.key WHERE l.n + t.by > t.most) ON CONFLICT (key) DO UPDATE SET n = n + excluded.n RETURNING n`))
 }
+export async function limit(c: Ctx, what: string, n: number, windowMs: number, whose = c.who || addressOf(c), { line = LOT, by = 1, over = false }: More = {}): Promise<void> {
+  const row = (name: string, most: number, ms: number): Row => { const w = Math.floor(c.now / ms); return { key: `${name}|${whose}|${w}`, n: by, most, ends: (w + 1) * ms } }, own = row(what, n, windowMs)
+  // A lap out of a file is a lap.
+  const laps = what === 'share' || what === 'import', day = windowMs <= DAY && !what.endsWith('-day') ? A_DAY[laps ? 'share' : what] : undefined, most = day ? grown(c, ...day) : 0
+  if (await take(c, day ? [own, { ...row(`${laps ? 'share' : what}-day`, most, DAY), n: 1 }] : [own])) return
+  // Which of the two it was: the shorter first, for that one is over sooner.
+  if (day && by <= n && ((await c.one<{ n: number }>(sql`SELECT n FROM limits WHERE key = ${own.key}`))?.n ?? 0) + by <= n) throw laps ? new SocialError('forbidden', `${most} laps are the most in one day. More can come tomorrow.`) : new SocialError('unavailable', LOT)
+  throw new SocialError(over ? 'forbidden' : 'unavailable', line)
+}
+
+/** What was asked for came to nothing: it takes no part of what one may have. */
+export const giveBack = (c: Ctx, what: string, windowMs: number): Promise<number> => c.run(sql`UPDATE limits SET n = n - 1 WHERE n > 0 AND key IN (${`${what}|${c.who}|${Math.floor(c.now / windowMs)}`}, ${`${what}-day|${c.who}|${Math.floor(c.now / DAY)}`})`)
 
 // ---- what questions cost (SRV-98). D1 bills by rows read and written, and answers one question at a time: a thousand cheap questions are less than one dear one. Counted in rows read, a row written as a
 // thousand of them and a request as 300, by what each costs (docs/DEPLOY.md, section 5): a million million of them are $1,000.
@@ -102,12 +112,8 @@ const ENOUGH = 'You saved as much today as one day has room for. More can come t
  *  since. What it truly laid in is put right afterwards (`charge`). */
 export async function layIn(c: Ctx): Promise<void> {
   if (!c.me || c.came < EACH_BYTE) return
-  const { stored: s, times } = keys(c), ends = (dayOf(c) + 1) * DAY, n = c.came, had: string[] = []
-  for (const [key, most] of [[s.own, grown(c, ...STORED)], ...(isNew(c) ? [[s.fresh, STORED_NEW * times]] : []), [s.all, STORED_ALL * times]] as [string, number][]) {
-    if (n <= most && await c.one(sql`INSERT INTO limits (key, n, ends_at) VALUES (${key}, ${n}, ${ends}) ON CONFLICT (key) DO UPDATE SET n = n + ${n} WHERE n + ${n} <= ${most} RETURNING n`)) { had.push(key); continue }
-    await c.batch(had.map((k) => sql`UPDATE limits SET n = n - ${n} WHERE key = ${k}`))
-    throw new SocialError('forbidden', ENOUGH)
-  }
+  const { stored: s, times } = keys(c), n = c.came, row = (key: string, most: number): Row => ({ key, n, most, ends: (dayOf(c) + 1) * DAY })
+  if (!(await take(c, [row(s.own, grown(c, ...STORED)), ...(isNew(c) ? [row(s.fresh, STORED_NEW * times)] : []), row(s.all, STORED_ALL * times)]))) throw new SocialError('forbidden', ENOUGH)
   c.taken = n
 }
 /** The dearest there are, in tens of thousands of rows with 20,000 drivers in the store (`scripts/cost.mjs` on `many.mjs --city`): so many of them in one minute, for they hold up everybody else's as well. */

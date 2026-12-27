@@ -207,6 +207,8 @@ every film as before and everybody still signed in. The server struck down (SIGK
 middle of a migration: nothing was half done, and what was left over went with the next clean-up. A copy from before a migration comes back under the newer server. This is the simulator's
 SQLite and files: it proves our order of writing and our clean-up, not Cloudflare's Time Travel, which only a second environment can.
 
+A year of 20,000 drivers, 6.6 GB, takes `keep.mjs` two minutes each way (SRV-99, [many-drivers.md](research/many-drivers.md), "A year on"). On Cloudflare that is not measured.
+
 ## 8. Abuse
 
 What was looked at, found and left open: [SAFETY.md](SAFETY.md) (SRV-91).
