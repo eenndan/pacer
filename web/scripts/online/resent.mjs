@@ -5,7 +5,7 @@ import { mp4 } from '../../../server/scripts/files.mjs'
 
 const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', salt = Math.random().toString(36).slice(2, 7)
 let bad = 0
-const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
+const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : ` ${more}`}`) }
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(a.errors[0].message) }
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
@@ -34,12 +34,16 @@ try {
   }, [lap.id, me, [...whole.b], whole.figures])
   let cut = 0
   await page.route('**/api/social/setMedia', (r) => (cut++ ? r.continue() : r.abort()))
+  const heard = page.waitForResponse((r) => r.url().endsWith('/api/social/setMedia'), { timeout: 60_000 }).then((r) => r.finished())
   await page.reload()
   const now = async () => (await ask('social/post', lap.id)).media.video
   for (let i = 0; i < 40 && (await now()).url === was; i++) await page.waitForTimeout(500)
   const is = await now()
   ok(`the line broke, and the film was sent again (${cut} times)`, cut === 2 && is.url !== was && is.bytes === whole.figures.bytes)
-  await page.waitForTimeout(500)
-  ok('then the page lets go of its file', await page.evaluate(async (id) => (await (await navigator.storage.getDirectory()).getDirectoryHandle('clips')).getFileHandle(`${id}.mp4`).then(() => false, () => true), lap.id))
+  // From the moment the page has heard it: the server has the film before its answer is here, and on a slow machine half a second before (SRV-94).
+  await heard
+  const kept = () => page.evaluate(async (id) => (await (await navigator.storage.getDirectory()).getDirectoryHandle('clips')).getFileHandle(`${id}.mp4`).then(() => true, () => false), lap.id), from = Date.now()
+  while (await kept() && Date.now() - from < 10_000) await page.waitForTimeout(50)
+  ok('then the page lets go of its file', !(await kept()), `(still there ${Date.now() - from} ms after the answer)`)
 } finally { await browser.close() }
 process.exit(bad ? 1 : 0)
