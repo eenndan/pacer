@@ -1,6 +1,7 @@
 // What the pages work with themselves (web/online/reader.ts): the reader, whom they know, and laps by the question a page has. Never everything there is: each
 // answer has an end. Whom the reader blocked is told to them; that somebody blocked the reader is told to nobody, those people are only not there.
 import { CONDITIONS, SocialError, VEHICLE_CLASSES, type Privacy, type Track, type User } from '../../../web/src/social/contracts'
+import { newestIn } from '../clubbed'
 import { type Ctx, type Me, cursorIn, cursorOf, need, no } from '../ctx'
 import { lapsBy, peopleOf, personAt, trackOf } from '../dress'
 import { fits } from '../follows'
@@ -9,6 +10,7 @@ import { limit } from '../limit'
 import { tell } from '../live'
 import { away, ranks, seesLap, unblocked, unmuted } from '../see'
 import { traceIn } from '../short'
+import { quickestOf } from '../quickest'
 import { and, list, sql, Sql } from '../sql'
 import { trackRows } from '../tracks'
 import type { Table } from './table'
@@ -84,6 +86,7 @@ async function lapsAt(c: Ctx, q: unknown) {
     r AS (SELECT l.id, ROW_NUMBER() OVER (PARTITION BY l.track_id, l.vehicle_class, l.conditions, l.author_id ORDER BY l.lap_time_s, l.created_at) AS n, l.track_id AS t, l.vehicle_class AS k, l.conditions AS w, l.lap_time_s AS s
       FROM of JOIN laps l ON l.track_id = of.t AND l.vehicle_class = of.k AND l.conditions = of.w WHERE ${and(ranks(), seen, unmuted(c, them))})
     SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY t, k, w ORDER BY s) AS m FROM r WHERE n = 1) WHERE m <= 30 LIMIT ${LAPS}`))
+  if (best && track !== undefined) return with_(await quickestOf(c, at, best))
   if (best) return with_(await few(sql`SELECT id FROM (SELECT l.id, l.lap_time_s, l.created_at, ROW_NUMBER() OVER (PARTITION BY l.author_id ORDER BY l.lap_time_s, l.created_at) AS n FROM laps l WHERE ${and(at, ranks(), seen)}) WHERE n = 1 ORDER BY lap_time_s, created_at LIMIT ${best}`))
   if (text) {
     // Not LIKE: D1 takes 50 bytes of a pattern and no more.
@@ -91,13 +94,7 @@ async function lapsAt(c: Ctx, q: unknown) {
     return with_(await few(sql`SELECT x.id FROM (SELECT l.id, l.caption, l.track_id, l.author_id, l.vehicle_class, l.conditions, l.created_at FROM laps l WHERE ${and(at, seesLap(c), unmuted(c, them))} ORDER BY l.created_at DESC LIMIT ${BACK}) x JOIN tracks t ON t.id = x.track_id JOIN users u ON u.id = x.author_id
       WHERE ${has('x.caption')} OR ${has('t.name')} OR ${has('u.name')} OR ${has('x.vehicle_class')} OR ${has('x.conditions')} ORDER BY x.created_at DESC LIMIT 60`))
   }
-  // Of a club the newest of its members' laps are picked by who and when alone, and then looked at: a club of a thousand has ten thousand, and each asked five things (SRV-75).
-  if (club !== undefined && !track && !cls && !weather && !author) {
-    const rows = await few(sql`WITH new AS (SELECT l.id, l.created_at FROM club_members m CROSS JOIN laps l ON l.author_id = m.user_id WHERE m.club_id = ${club} AND m.left_at IS NULL AND EXISTS (SELECT 1 FROM clubs WHERE id = ${club} AND hidden_at IS NULL) ORDER BY l.created_at DESC LIMIT ${2 * LAPS})
-      SELECT id FROM (SELECT l.id, l.created_at FROM new n CROSS JOIN laps l ON l.id = n.id WHERE ${seesLap(c)} UNION SELECT l.id, l.created_at FROM laps l WHERE l.kept_by = ${c.who} AND ${seesLap(c)}) ORDER BY created_at DESC LIMIT ${LAPS}`)
-    // Fewer than that, and more were picked than there is room for: very many of them are not this reader's to see, and all are gone through after all.
-    if (rows.length >= LAPS || (await c.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM (SELECT 1 FROM club_members m CROSS JOIN laps l ON l.author_id = m.user_id WHERE m.club_id = ${club} AND m.left_at IS NULL LIMIT ${2 * LAPS})`))!.n < 2 * LAPS) return with_(rows)
-  }
+  if (club !== undefined && !track && !cls && !weather && !author) return with_(await newestIn(c, club, LAPS))
   const about = and(at, seesLap(c), author !== undefined && sql`l.author_id = ${author}`, club !== undefined && sql`(l.author_id IN (SELECT user_id FROM club_members WHERE club_id = ${club} AND left_at IS NULL AND EXISTS (SELECT 1 FROM clubs WHERE id = ${club} AND hidden_at IS NULL)) OR l.kept_by = ${c.who})`)
   // Of a board the quickest, of anything else the newest.
   return with_(await few(sql`SELECT l.id FROM laps l WHERE ${about} ORDER BY ${new Sql(track && cls && !author ? 'l.lap_time_s, l.created_at' : 'l.created_at DESC', [])} LIMIT ${LAPS}`))
