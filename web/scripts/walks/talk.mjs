@@ -96,6 +96,7 @@ export default {
       await page.goto(`${url}#/compare/s156/s1`)
       await page.locator('.cs-loss li').first().waitFor()
       await page.waitForTimeout(500)
+      await page.waitForFunction(() => window.__stood.length > 5)   // a busy machine draws fewer frames than that in half a second
       const at = await page.evaluate(() => window.__stood)
       expect(at.length > 5 && Math.max(...at) - Math.min(...at) <= 22, `"Post comparison" stood at ${[...new Set(at)]}`)   // half its height: a press on its middle is one on it still
     }
@@ -109,6 +110,7 @@ export default {
       await page.goto(`${url}#/compare/s156/s1`)
       await page.locator('.cs-loss li').first().waitFor()
       await page.waitForTimeout(500)
+      await page.waitForFunction(() => window.__stood.length > 5)
       const at = await page.evaluate(async (larger) => {
         const words = document.querySelector('.cs-gap > span')
         words.innerHTML = 'Too close to tell<small>GPS: ±0.92\u00a0s</small>'
