@@ -5,6 +5,7 @@ import { api } from './api'
 import type { LapPost } from './contracts'
 import { refreshFeed } from './kept'
 import { Icon, type IconName } from '../kit/Icon'
+import { toast } from '../kit/toast'
 import { Fold, Later, failed } from './ui'
 
 const menu = () => import('./OwnMenu')
@@ -56,6 +57,7 @@ export function Remove(props: { post: LapPost; row?: boolean }) {
     try {
       await api.remove(props.post.id)
       refreshFeed()
+      toast('Post deleted')
       location.hash = props.post.source ? '#/' : '#/me'
     } catch (e) {
       say(failed(e))
