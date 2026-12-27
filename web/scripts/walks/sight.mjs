@@ -1,0 +1,115 @@
+// Every page as it is read in the sun, and with large letters (SRV-105). Loaded by ../smoke.mjs, which says how to run them.
+
+import { writeFileSync } from 'node:fs'
+import { addresses, oneHour } from '../addresses.mjs'
+import { engine, expect, PHONE } from '../smoke-kit.mjs'
+
+/** Watch and an open lap are a film with words on it, one screen and nothing under it: `readable` and scripts/phone/access.mjs have those. */
+const FILMS = /^#\/(watch|stories|learn)/
+
+/** In the page, whole and with no bar over it: each word that is there, where, in what ink. Which of them lie on each other, and which are cut to less than half. */
+const words = () => {
+  const c = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }), all = [], walk = document.createTreeWalker(document.querySelector('main') ?? document.body, NodeFilter.SHOW_TEXT), range = document.createRange(), wrong = [], NAME = 24   // letters: what is longer is a sentence, whose beginning is enough
+  const what = (e) => `${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} in .${e.parentElement.getAttribute('class') ?? ''}`
+  for (let n; (n = walk.nextNode());) {
+    const e = n.parentElement
+    if (!n.data.trim() || /^[\p{Extended_Pictographic}\ufe0f\u200d\s]+$/u.test(n.data) || e.closest('svg, script, style, :disabled, [aria-disabled=true], [aria-hidden=true]') || !e.checkVisibility({ visibilityProperty: true })) continue
+    range.selectNodeContents(n)
+    let box = null, alpha = 1, l = 0, t = 0, r = innerWidth, b = Infinity, cut = null
+    // What a box round it leaves of it: a row that scrolls is no fault.
+    for (let p = e; p; p = p.parentElement) {
+      const s = getComputedStyle(p), q = p.getBoundingClientRect()
+      alpha *= s.opacity
+      if (s.clipPath !== 'none' || q.width < 2) alpha = 0
+      if (/hidden|clip|auto|scroll/.test(s.overflowX)) { l = Math.max(l, q.left); r = Math.min(r, q.right - (s.maskImage !== 'none' && p.scrollWidth > p.clientWidth ? 36 : 0)) }   // it fades where it goes on (kit.css)
+      if (/hidden|clip|auto|scroll/.test(s.overflowY) && p !== document.body && p !== document.documentElement) { t = Math.max(t, q.top); b = Math.min(b, q.bottom) }
+      if (!cut && s.textOverflow === 'ellipsis' && s.overflowX === 'hidden') cut = p
+    }
+    const lines = [...range.getClientRects()].filter((q) => q.width > 2).map((q) => ({ x: Math.max(q.left, l), y: Math.max(q.top, t), r: Math.min(q.right, r), b: Math.min(q.bottom, b) })).filter((q) => q.r - q.x > 2 && q.b - q.y > 4)
+    if (alpha < 0.1 || !lines.length) continue
+    const said = n.data.trim().slice(0, 30), css = getComputedStyle(e), px = parseFloat(css.fontSize)
+    const whole = range.getBoundingClientRect()
+    if (cut && n.data.trim().length <= NAME && !/^\s*·/.test(n.data) && Math.min(whole.right, cut.getBoundingClientRect().right) - whole.left < whole.width * 0.5) wrong.push(`of "${said}" less than half can be read: ${what(e)}`)
+    c.clearRect(0, 0, 1, 1); c.fillStyle = css.color; c.fillRect(0, 0, 1, 1)
+    const [R, G, B, A] = c.getImageData(0, 0, 1, 1).data
+    box = lines[0]
+    all.push({ e, lines, said, what: what(e), box: [box.x, box.y + scrollY, box.r - box.x, box.b - box.y].map(Math.round), ink: [R, G, B, (A / 255) * alpha], need: px >= 24 || (px >= 18.66 && css.fontWeight >= 700) ? 3 : 4.5 })
+  }
+  // On each other: the letters, not the room above and below them in their line.
+  const ink = (q) => (q.b - q.y) * 0.2
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const on = all[i].lines.some((p) => all[j].lines.some((q) => Math.min(p.r, q.r) - Math.max(p.x, q.x) > 4 && Math.min(p.b - ink(p), q.b - ink(q)) - Math.max(p.y + ink(p), q.y + ink(q)) > 0.05 * Math.min(p.b - p.y, q.b - q.y)))
+    if (on) wrong.push(`"${all[i].said}" and "${all[j].said}" lie on each other: ${all[i].what}`)
+  }
+  return { wrong, all: all.map(({ e, lines, ...t }) => t) }
+}
+/** In the page: which of them do not stand out from the picture of the page without them. A quarter of a word's ground may be worse: a line that crosses it. */
+const faint = async ({ shot, all }) => {
+  const im = await createImageBitmap(new Blob([Uint8Array.from(atob(shot), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(im.width, im.height).getContext('2d', { willReadFrequently: true })
+  c.drawImage(im, 0, 0)
+  const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), light = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) + 0.05
+  return all.flatMap(({ said, what, box, ink: [r, g, b, a], need }) => {
+    if (box[0] < 0 || box[1] < 0 || box[0] + box[2] > im.width || box[1] + box[3] > im.height) return []
+    const d = c.getImageData(...box).data, at = []
+    for (let i = 0; i < d.length; i += 12) { const p = light(d[i], d[i + 1], d[i + 2]), q = light(d[i] * (1 - a) + r * a, d[i + 1] * (1 - a) + g * a, d[i + 2] * (1 - a) + b * a); at.push(Math.max(p, q) / Math.min(p, q)) }
+    const has = at.sort((p, q) => p - q)[at.length >> 2]
+    return has < need ? [`"${said}" ${has.toFixed(1)} to 1: ${what}`] : []
+  })
+}
+const look = async (page, r, theme, wrong) => {
+  await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
+  await page.waitForTimeout(120)
+  // Words and picture are of two moments: what moved in between is measured again, and what never stands still is not (a clock).
+  let laid, all, shot
+  for (let tries = 0; tries < 4; tries++) {
+    if (tries) await page.waitForTimeout(300)
+    ;({ wrong: laid, all } = await page.evaluate(words))
+    await page.evaluate(() => document.documentElement.toggleAttribute('data-wordless', true))
+    shot = (await page.screenshot({ fullPage: true, scale: 'css' })).toString('base64')
+    await page.evaluate(() => document.documentElement.removeAttribute('data-wordless'))
+    const after = await page.evaluate(words), has = new Set(after.all.map((t) => JSON.stringify(t))), n = all.length
+    all = all.filter((t) => has.has(JSON.stringify(t)))
+    laid = laid.filter((w) => after.wrong.includes(w))
+    if (all.length === n) break
+  }
+  for (const w of [...laid, ...await page.evaluate(faint, { shot, all })]) wrong.set(`${r}: ${w}`, [...wrong.get(`${r}: ${w}`) ?? [], theme])
+  return all.length
+}
+const everyPage = async ({ page, ctx, go }, standard, themes) => {
+  if (engine !== 'chrome') return 'only Chrome lets a walk set the default size, and takes a whole page as one picture'
+  await oneHour(page)
+  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
+    const s = new CSSStyleSheet()
+    // The bars stand where the window ends, and what sticks goes along: both would lie on a picture of the whole page. A picture is white: a film of snow, a yard in the sun.
+    s.replaceSync(`#nav, #topbar, .k-toasts { visibility: hidden !important } main * { transition: none !important; content-visibility: visible !important } main :is(.bd-row, .k-top) { position: relative !important; inset: auto !important }
+      main :is(.trk-pic, .sh:not(:has(.face))) { background: #fff !important } main :is(.trk-pic, .sh:not(:has(.face))) > :is(img, .k-art) { visibility: hidden !important }
+      [data-wordless] :is(*, *::before, *::after) { color: transparent !important; -webkit-text-fill-color: transparent !important }`)
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]
+  }))
+  const cdp = await ctx.newCDPSession(page), wrong = new Map()
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard } })
+  let n = 0, pages = 0
+  await go('#/')
+  await page.waitForLoadState('networkidle')   // the sheet for large letters comes after the page (main.ts)
+  for await (const r of addresses(page)) {
+    await go(r)
+    if (FILMS.test(r)) continue
+    await page.waitForFunction((big) => document.querySelector('main, h1')?.textContent.trim() && (!big || 'big' in document.documentElement.dataset) && ![...document.querySelectorAll('main :is([aria-busy=true], .k-skel)')].some((e) => e.checkVisibility()), standard > 16, { timeout: 6000 }).catch(() => {})
+    await page.waitForTimeout(250)
+    pages++
+    for (const t of themes) n += await look(page, r, t, wrong)
+  }
+  const all = [...wrong].map(([w, t]) => `${w} (${t.join(', ')})`)
+  if (process.env.SIGHT_ALL) writeFileSync(`${process.env.SIGHT_ALL}-${standard}-${page.viewportSize().width}.txt`, all.join('\n'))
+  expect(!all.length, `${all.length}: ${all.slice(0, 12).join('\n        ')}`)
+  return `${pages} pages, ${n} words`
+}
+const still = { ...PHONE, deviceScaleFactor: 1, reducedMotion: 'reduce' }
+
+export default {
+  /** Whole pages, both themes: every word stands out from what is behind it as WCAG 2.2 AA asks (4.5 to 1, large ones 3), over a white picture too; none lies on another; and
+   *  of a name that is cut at least half is there: "L.." on a leaderboard is nobody. */
+  'every-page-in-the-sun': { as: still, walk: (w) => everyPage(w, 16, ['light', 'dark']) },
+  'every-page-320': { as: { ...still, viewport: { width: 320, height: 640 } }, walk: (w) => everyPage(w, 16, ['light']) },
+  'every-page-large': { as: still, walk: (w) => everyPage(w, 32, ['light']) },
+}
