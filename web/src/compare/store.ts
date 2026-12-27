@@ -221,6 +221,8 @@ export class Studio {
     } catch (e) { console.warn('[compare]', e) }
   }
   private films: AbortController | null = null
+  /** Whose film is gone, as was said once. */
+  private readonly gone = new Set<string>()
   private late: CompareAnswer | null = null
   /** SRV-51: the same laps laid by their films, once these have been read. */
   private async byFilm(q: CompareAsk, now: CompareAnswer, turn: number): Promise<void> {
@@ -231,7 +233,7 @@ export class Studio {
     const road = q.one && this.s.slots.every((x) => x.key.startsWith('open-')) ? import('./road').then((m) => m.byRoad(this.s.slots, q, signal)).catch((e) => { console.warn('[road]', e); return false }) : false
     let answer: CompareAnswer | null = null
     try {
-      if (await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal, () => { if (turn === this.turn) this.set({ matching: true }) }, (x) => { if (turn === this.turn) toast(`${filmOf(nameOf(x.post))} is gone: it isn't shared any more.`, { bad: true, ms: 10_000 }) }) || await road) { if (await road) forget(); answer = await askCompare(!q.lent && postedOne(this.s.slots) ? await asOne(q) : q) }
+      if (await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal, () => { if (turn === this.turn) this.set({ matching: true }) }, (x) => { if (turn !== this.turn || this.gone.has(x.key)) return; this.gone.add(x.key); toast(`${filmOf(nameOf(x.post))} is gone: it isn't shared any more.`, { bad: true, ms: 10_000 }) }) || await road) { if (await road) forget(); answer = await askCompare(!q.lent && postedOne(this.s.slots) ? await asOne(q) : q) }
     } finally { if (!answer && turn === this.turn) this.set({ matching: false }) }
     if (!answer || turn !== this.turn) return
     this.late = answer

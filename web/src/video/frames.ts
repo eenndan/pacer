@@ -1,6 +1,7 @@
 // SRV-48: small grey pictures of a stretch of a film, with the film's own time of each: for what is told by pictures (analysis/film.ts). For a worker: it brings
 // mediabunny. Only the stretch is read, from the key frame before it. A frame is made small on canvases and many are read back at once: no big picture is ever copied. One stretch at a time: there is one decoder.
 import { BlobSource, EncodedPacketSink, Input, type InputVideoTrack, MP4, QTFF, UrlSource } from 'mediabunny'
+import { isGone } from './gone'
 
 export interface Frames { /** s of the file. */ times: Float64Array; /** wide x high bytes each, row by row. */ grey: Uint8Array }
 export interface How {
@@ -17,13 +18,13 @@ export interface How {
 
 const COLS = 8, SHEET = 256, QUEUE = 4, WAIT_MS = 15_000, REST_MS = 3000, HOLD_EVERY = 32
 /** The file open now: stretches come in order, so the next is mostly of the same one. */
-let open: { source: Blob | string; input: Input; track: InputVideoTrack; config: VideoDecoderConfig; turn: number; /** What went wrong as more was fetched ahead than was asked for: nobody waits for that, and it came up as an error of the page, once a piece (SRV-104). */ lost: { e?: unknown } } | null = null
+let open: { source: Blob | string; input: Input; track: InputVideoTrack; config: VideoDecoderConfig; turn: number; /** The file was gone as more was fetched ahead than was asked for: nobody waits for that, and it came up as an error of the page, once a piece (SRV-104). */ lost: { e?: unknown } } | null = null
 async function opened(source: Blob | string): Promise<NonNullable<typeof open>> {
   if (open?.source === source) return open
   close()
   open?.input.dispose?.()
   open = null
-  const lost: { e?: unknown } = {}, input = new Input({ source: typeof source === 'string' ? new UrlSource(source, { handleUnhandledError: (e) => { lost.e ??= e } }) : new BlobSource(source), formats: [MP4, QTFF] }), track = await input.getPrimaryVideoTrack(), config = track && await track.getDecoderConfig()
+  const lost: { e?: unknown } = {}, input = new Input({ source: typeof source === 'string' ? new UrlSource(source, { handleUnhandledError: (e) => { if (isGone(e)) lost.e ??= e; else console.warn('[film] ahead:', e) } /* the next read that needs that piece asks for it anew, and says so itself where it fails again */ }) : new BlobSource(source), formats: [MP4, QTFF] }), track = await input.getPrimaryVideoTrack(), config = track && await track.getDecoderConfig()
   if (!track || !config) throw new Error('no film in this file')
   const quick: VideoDecoderConfig = { ...config, hardwareAcceleration: 'prefer-hardware' }
   return (open = { source, input, track, lost, turn: await track.getRotation(), config: (await VideoDecoder.isConfigSupported(quick).catch(() => null))?.supported ? quick : config })

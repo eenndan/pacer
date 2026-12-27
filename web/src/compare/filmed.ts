@@ -6,12 +6,11 @@ import type { PlaceAsk, PlaceSaid, Shot } from './filmPlace.worker'
 import type { KeptPlace } from './ask'
 import { askCompare, forget, placeId, plainAnswer, wandered } from './ask'
 import { filmOf, isOf, toKeep } from './filmPlace'
+import { isGone } from '../video/gone'
 import type { Slot } from './store'
 import { fileAt, ofOne, postedOne } from './storeLaps'
 import type { CompareAsk } from './types'
 
-/** What the reader of films says of a file that is there no more, or no more for this reader. */
-const isGone = (error: string): boolean => /: (403|404|410)\b/.test(error)
 const MOST = 200       // pairs kept, some 6 KB each
 /** No film is fetched a second time where that is paid for. */
 const thrift = (): boolean => { const c = (navigator as { connection?: { saveData?: boolean; type?: string } }).connection; return !!c?.saveData || c?.type === 'cellular' }
