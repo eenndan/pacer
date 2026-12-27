@@ -10,5 +10,5 @@
 - On a phone the author's words are in sight while a comparison's story plays.
 - A comparison's corner table plays the corner asked for, with its own figures under it.
 - Compare: what to try is of the corner that plays; words can be saved without a drawing.
-- Compare: a corner braked for only briefly says so everywhere, and time won back stands by its note.
+- Compare: a corner braked for only briefly says so everywhere; time won back is by its note.
 - Compare: two laps without a film keep their names, times and gap apart, in large letters too.
