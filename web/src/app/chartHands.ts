@@ -11,6 +11,7 @@
 // The window is SpeedChartView.win, as a played pass sets it (app/pass.ts): the last hand on it wins, and a pass's zoom that is taken
 // over ends on the map too. All else hangs on the view's own rebuild() and on chartMarker: nothing here runs in boot.js.
 
+import { put } from '../kit/words'
 import { AXIS_TIP, capNotice, capped, type Clock, clockAt, clockOf, type Curves, curveName, curves, DASH, DATUM_ALONE, datumLines, deltaOn, fmtClock, held, interval, MAX_LAPS, metresAt, MIN_SPAN_M, MIN_SPAN_S, onClock, place, readoutTip, secsAt, SERIES, type Stat, STAT_LABELS, STAT_SHORT, STAT_TIP, STATS, windowLine, windowStat, zoomed } from '../analysis/chartHands'
 import { DELTA_GRID_N, lapDelta, type LapDelta } from '../analysis/delta'
 import { pyFixed } from '../analysis/ideal'
@@ -66,7 +67,6 @@ export function attach(s: Session): Hands | null {
   chosen()
   pick.title = STAT_TIP
   say.title = dat.title = readoutTip(U.speed, U.kmh / 3.6)
-  const put = (e: HTMLElement, t: string): void => { if (e.textContent !== t) e.textContent = t }
   const tell = (t: string): void => { put(note, t); clearTimeout(hush); if (t) hush = window.setTimeout(tell, HINT_MS, '') }
 
   // ---- the window ------------------------------------------------------------------------------------------------------
