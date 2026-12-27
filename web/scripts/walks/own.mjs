@@ -134,9 +134,9 @@ export default {
       await page.getByText(/another recording by the same name/).waitFor()
       step(`${what}: the other`)
       const was = await page.evaluate(() => performance.now())
-      await page.getByRole('button', { name: /^Open the other/ }).click()
+      await page.getByRole('button', { name: /^Open .*, started \d\d/ }).click()
       await until(page, () => document.querySelector('dialog.debrief'), 'the other does not open', was, 40_000)
-      await page.getByText('These laps are of').waitFor()
+      await page.getByText(/^These laps are of .*, started \d\d:\d\d:\d\d/).waitFor()
     }
   } },
 }

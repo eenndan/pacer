@@ -3,5 +3,5 @@ import { useStore } from './store'
 
 export function Others({ class: c = 'again' }: { class?: string }) {
   const others = useStore((s) => s.others)
-  return <>{others?.map((name, k) => <button key={k} type="button" class={c} onClick={() => void import('./boot').then((m) => m.openOther(k))}>Open {name}</button>)}</>
+  return <>{others?.map((name, k) => <button key={k} type="button" class={c} onClick={() => { document.querySelector<HTMLDialogElement>('dialog.debrief')?.close(); void import('./boot').then((m) => m.openOther(k)) }}>Open {name}</button>)}</>
 }

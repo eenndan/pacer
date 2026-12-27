@@ -12,7 +12,7 @@ import { exporting } from '../exporting'
 import type { ScanRequest, ScanWorkerMessage } from '../worker/scan.worker'
 import { store } from './store'
 import { loadExport, loadMapLine, loadSectors, loadVideo } from './slotChunks'
-import { homeOf, listSessions, refsOf, storedSectors } from '../store/sessions'
+import { homeOf, listSessions, refsOf, storedSectors, unmix } from '../store/sessions'
 import { bind } from '../analysis/beside'
 import { cachedFor, keep, type BootOptions } from '../store/keep'
 import { claim, forget } from '../friends/awaited'
@@ -140,9 +140,9 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile)
       const chapters = m.chapters.map((k) => files[k]!)
       dropped = files
       another = (m.others ?? []).map(([, of]) => files[of[0]!]!)
-      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside, others: m.others?.map(([name]) => name), plain: m.plain?.map((k) => files[k]!) })
+      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside, others: m.others?.map(([name]) => name), began: m.began, plain: m.plain?.map((k) => files[k]!) })
       // WEB-210: a recording this browser did not have opens on its debrief. Asked before it is kept. The demo does so from its button, not from an address.
-      const had = demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : listSessions().then((all) => !!homeOf(all, m.session.key, refsOf(chapters)))
+      const had = demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : (m.began ? unmix(m.session.key, chapters, files) : Promise.resolve()).then(listSessions).then((all) => !!homeOf(all, m.session.key, refsOf(chapters)))
       onSessionReady(m.session)
       // SRV-41: a video that came with another logger's file is that file's film.
       const films = m.session.raw.logger ? files.filter((f) => !TABLE.test(f.name)) : []
@@ -154,7 +154,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile)
       // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session, nor
       // for a recording with nothing timed (WEB-41: video only).
       // WEB-36: with a late message coming, kept once that has filled in Session.g.
-      if (!demo && !m.session.videoOnly && !m.more) keep(m.session, bootOpts)
+      if (!demo && !m.session.videoOnly && !m.more) void had.then(() => keep(m.session, bootOpts))
     } else if (m.type === 'error') {
       store.set({ error: m.line, scan: null })
       showView()
@@ -217,7 +217,7 @@ export async function reboot(files: ChapterFile[], opts = bootOpts, want?: Chapt
   if (root && mounted) render(null, root)
   mounted = false
   store.set({ session: null, selectedLapN: null, scan: null, error: null, video: undefined,
-    otherRecordings: undefined, aside: undefined, others: undefined, plain: undefined, pb: null, demo: false })
+    otherRecordings: undefined, aside: undefined, others: undefined, began: undefined, plain: undefined, pb: null, demo: false })
   there(mount) // the view's own scanning state: the ack markup is gone
   await boot(files, root!, opts, want)
 }
@@ -239,7 +239,9 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
     return
   }
   // A reopen from the Recent list whose files are unchanged: the stored Session, at once.
-  const cached = await cachedFor(opts)
+  let cached = await cachedFor(opts)
+  // SRV-103: one kept while two karts' files were still one recording is read again.
+  if (cached && (cached.session.raw.chapterNames?.length ?? 0) > 1 && (await import('../demux/seams')).wasMixed(cached.session.raw)) cached = undefined
   if (cached) {
     await loadView()
     store.set({ files: bind(files, cached.session), video: cached.video, otherRecordings: cached.otherRecordings })

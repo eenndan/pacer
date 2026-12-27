@@ -141,7 +141,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   const weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? 'GPS was weak here: times are less certain' : 'Estimated timing') : ''
   const good = asGood(s, true), gone = unseen(s.raw, s.laps), [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
   // Whose laps these are, where another kart's were chosen with them.
-  const n = useStore((x) => x.others?.length), others = n && `These laps are of ${s.name}. You chose ${n > 1 ? 'others' : 'another recording'} with it.`
+  const began = useStore((x) => x.began) ?? '', n = useStore((x) => x.others?.length), others = n && `These laps are of ${s.name}${began}. You chose ${n > 1 ? 'others' : 'another recording'} with it.`
   const steady = rough(good) && !!s.steady
   const level = good && goodSays(good), missed = joinedSays(joinedOf(s.laps), best.timeS, lapTime)
   const speeds = (() => { let lo = Infinity, hi = 0; for (let i = best.startIdx; i <= best.endIdx; i++) { lo = Math.min(lo, s.speed[i]!); hi = Math.max(hi, s.speed[i]!) } return [lo, hi].map((v) => Math.round(v * U.kmh)) })()

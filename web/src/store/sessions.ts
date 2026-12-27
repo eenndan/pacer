@@ -263,6 +263,16 @@ export async function remember(
   return kept
 }
 
+/** SRV-103: what was kept of two karts' files as of one recording: only the files of its first one's camera are left in it, with what the driver wrote, and its laps are to be read again.
+ *  `own`: the files of one of the cameras, among all that were chosen. Else the mixed record would be the fuller one, and neither recording kept beside it. */
+export const unmix = (key: string, own: ChapterFile[], all: ChapterFile[]): Promise<void> => change(['sessions', 'cache'], [['sessions', null]], (kept: SessionRecord[]) => {
+  const is = (c: ChapterRef, of: ChapterFile[]): boolean => refsOf(of).some((f) => f.name === c.name && f.size === c.size && f.lastModified === c.lastModified), rest = all.filter((f) => !own.includes(f))
+  return kept.filter((r) => r.key === key && r.chapters.some((c) => is(c, own)) && r.chapters.some((c) => is(c, rest))).flatMap((r): Write[] => {
+    const mine = is(r.chapters[0]!, own)
+    return [{ store: 'sessions', put: { ...r, cached: false, lib: undefined, chapters: r.chapters.filter((c) => is(c, own) === mine) } }, { store: 'cache', del: r.id }]
+  })
+}).catch((e) => console.warn('[recent] not taken apart:', e))
+
 /** SRV-41: the film beside a log was taken off: without this its record, which has more files than the log alone, would stay as it was. */
 export const dropFilm = (key: string, log: ChapterFile): Promise<void> => change(['sessions'], [['sessions', null]], (all: SessionRecord[]) =>
   all.filter((r) => r.id === sessionId(key, log.file) && r.film).map(({ film: _, ...r }): Write => ({ store: 'sessions', put: { ...r, chapters: r.chapters.slice(0, 1) } })))
