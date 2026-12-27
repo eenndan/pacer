@@ -5,4 +5,4 @@
 
 ### Changed
 - A profile no longer says "1 month" beside the cups; from the second on it is "2 months driven".
-- A leaderboard says "level with the one above" instead of "level with 22nd".
+- A leaderboard says whom somebody is level with, "level with Ada", not "level with 22nd".

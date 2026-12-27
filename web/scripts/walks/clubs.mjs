@@ -6,7 +6,7 @@ const under = (page) => page.evaluate(() => {
   const t = document.querySelector('.k-toast')?.getBoundingClientRect()
   if (!t?.width) return null
   const dock = document.querySelector('.dock')
-  return [...dock ? [dock] : [], ...document.querySelectorAll('button, input, textarea')].filter((e) => !e.closest('.k-toasts')).filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.top < t.bottom && r.bottom > t.top && r.left < t.right && r.right > t.left }).map((e) => (e.ariaLabel ?? e.textContent).trim().slice(0, 40))
+  return [...dock ? [dock] : [], ...document.querySelectorAll('a[href], button, input, textarea')].filter((e) => !e.closest('.k-toasts')).filter((e) => { const r = e.getBoundingClientRect(); return r.width && !(e.matches('a') && r.height > 90) && r.top < t.bottom && r.bottom > t.top && r.left < t.right && r.right > t.left }).map((e) => (e.ariaLabel ?? e.textContent).trim().slice(0, 40))
 })
 
 export default {
@@ -26,8 +26,14 @@ export default {
     }
     expect(!met.size, `the news lay over ${[...met].join(', ')}`)
     expect(last - first < 9000, `it was there for ${last - first} ms`)
-    return first ? `there for ${last - first} ms` : 'no place was free: it was not said'
+    expect(first, 'it was never said, though the top of Home has a place for it')
+    return `there for ${last - first} ms`
   } },
+  // "level with 22nd" was not understood: it says who that is.
+  'level-with-whom': async ({ page, go }) => {
+    await go('#/track/cinder-point')
+    await page.locator('.bd-podium li').filter({ hasText: 'Chicane Moth' }).getByText('level with Pit Lane Pixel').waitFor()
+  },
   // A finger or a voice's double tap presses "Show all", the button goes, and the focus was on nothing: keepPlace.ts sees to keys alone.
   'show-all-goes-on': async ({ page, go, on, step }) => {
     for (const [what, hash] of [['the days of a club', '?social-as=apex_otter#/club/c-early-grid'], ['the days', '?social-as=apex_otter#/days']]) {

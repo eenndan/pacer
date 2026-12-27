@@ -36,13 +36,13 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
     if (mine) return { href: compareHref(mine.post.id, e.post.id), what: `${t}: compare with my lap` }
     return e === lead ? { href: to.lap(e.post.id), what: `${t}: open the lap` } : { href: compareHref(e.post.id, lead.post.id), what: `${t}: compare with the leader` }
   }
+  const name = (e: Placed) => (e === mine ? 'You' : e.post.author.name)
   /** By GPS level with the first, or else with the place above: the order is of the times as they were measured. */
   const near = (e: Placed): string => {
     if (isLevel(e.gapS, placeLevel(lead.post, e.post, e.lined?.[0] ?? 0))) return ', level'
     const above = rows[rows.indexOf(e) - 1]
-    return above && isLevel(e.post.lapTimeS - above.post.lapTimeS, placeLevel(above.post, e.post, e.lined?.[1] ?? 0)) ? ', level with the one above' : ''
+    return above && isLevel(e.post.lapTimeS - above.post.lapTimeS, placeLevel(above.post, e.post, e.lined?.[1] ?? 0)) ? `, level with ${above === mine ? 'you' : name(above)}` : ''
   }
-  const name = (e: Placed) => (e === mine ? 'You' : e.post.author.name)
   const row = (e: Placed, i: number) => {
     const { post, rank, gapS } = e, next = rows.slice(0, i).filter((r) => r.rank < rank).at(-1), g = go(e)
     return (
