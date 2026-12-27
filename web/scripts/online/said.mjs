@@ -1,9 +1,10 @@
 // "⋯" beside what somebody said under a comparison, in a duel, in a day, and beside their review (SRV-98), walked in the online build: PACER_SERVER=... node scripts/online/said.mjs [folder for pictures]
 import { chromium } from 'playwright'
-import { as, monthOld, sampleDrive } from '../../../server/scripts/client.mjs'
+import { as, monthOld, sampleDrive, unbroken } from '../../../server/scripts/client.mjs'
 
 const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', shots = process.argv[2], run = Date.now().toString(36).slice(-6), h = (x) => `sw_${x}_${run}`, C = 'community/', [bad, bob] = await Promise.all(['bad', 'bob'].map((x) => as(h(x))))
 await monthOld(bad, bob)
+await unbroken(864e5, 30)   // a day is made of a lap that was driven on it
 const given = await sampleDrive(), share = (who, more = {}) => who.ask('social/share', { track: { name: `Said ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more }), his = await share(bad), hers = await share(bob, { track: { id: his.track.id } })
 await bad.ask('social/follow', h('bob')); await bob.ask('social/follow', h('bad'))
 const from = Math.floor(Date.now() / 864e5) * 864e5, pair = await bob.ask(`${C}analyses/postAnalysis`, { a: his.id, b: hers.id, title: 'Two', text: '', notes: [], visibility: 'public' }), duel = await bob.ask(`${C}duels/askDuel`, { handle: h('bad'), trackId: his.track.id, vehicleClass: 'Senior', format: 'best', days: 7 }), day = await bob.ask(`${C}days/makeDay`, { key: `sw-${run}`, from, date: new Date(from).toISOString().slice(0, 10), trackId: his.track.id }), q = await bob.ask(`${C}reviews/askReview`, { postId: hers.id, vs: his.id, ask: 'Where?', to: { handles: [h('bad')] } })
