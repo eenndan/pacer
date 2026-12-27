@@ -34,6 +34,11 @@ try {
   }, [lap.id, me, [...whole.b], whole.figures])
   let cut = 0
   await page.route('**/api/social/setMedia', (r) => (cut++ ? r.continue() : r.abort()))
+  // What the page did, for when it fails.
+  const did = [], t0 = Date.now(), note = (what) => did.push(`${Date.now() - t0} ${what}`), short = (r) => r.url().slice(BASE.length)
+  page.on('request', (r) => { if (r.isNavigationRequest() || /setMedia|blob|manifest|\/post$/.test(r.url())) note(`${r.isNavigationRequest() ? 'loads' : 'asks'} ${short(r)}`) })
+  page.on('response', (r) => { if (/setMedia|blob/.test(r.url()) || r.status() > 399) note(`${r.status()} ${short(r)}`) })
+  page.on('requestfailed', (r) => note(`failed ${short(r)} ${r.failure()?.errorText}`)); page.on('console', (m) => { if (m.type() !== 'log') note(m.text().slice(0, 200)) }); page.on('pageerror', (e) => note(e.message))
   const heard = page.waitForResponse((r) => r.url().endsWith('/api/social/setMedia'), { timeout: 60_000 }).then((r) => r.finished())
   await page.reload()
   const now = async () => (await ask('social/post', lap.id)).media.video
@@ -41,9 +46,10 @@ try {
   const is = await now()
   ok(`the line broke, and the film was sent again (${cut} times)`, cut === 2 && is.url !== was && is.bytes === whole.figures.bytes)
   // From the moment the page has heard it: the server has the film before its answer is here, and on a slow machine half a second before (SRV-94).
-  await heard
+  const answered = await heard.then(() => true, () => false)
+  if (!answered) ok('the page hears that it is there', false, `\n        ${did.slice(-40).join('\n        ')}`)
   const kept = () => page.evaluate(async (id) => (await (await navigator.storage.getDirectory()).getDirectoryHandle('clips')).getFileHandle(`${id}.mp4`).then(() => true, () => false), lap.id), from = Date.now()
   while (await kept() && Date.now() - from < 10_000) await page.waitForTimeout(50)
-  ok('then the page lets go of its file', !(await kept()), `(still there ${Date.now() - from} ms after the answer)`)
+  ok('then the page lets go of its file', !(await kept()), `(still there ${Date.now() - from} ms after the answer)\n        ${did.slice(-40).join('\n        ')}`)
 } finally { await browser.close() }
 process.exit(bad ? 1 : 0)

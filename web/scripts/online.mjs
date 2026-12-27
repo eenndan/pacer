@@ -110,7 +110,7 @@ async function run(name) {
   } catch (e) {
     if (over) return
     bad++
-    console.log(`FAIL  ${name}  ${s(Date.now() - from)}  ${e.message}${up ? `\n        and its server said last:\n${tail(join(dir, 'server.log'), 6)}` : ''}`)
+    console.log(`FAIL  ${name}  ${s(Date.now() - from)}  ${e.message}${up ? `\n        and its server said last:\n${tail(join(dir, 'server.log'), 40)}` : ''}`)
   } finally { if (up) await stop(up.p); rmSync(join(dir, 'state'), { recursive: true, force: true }) }
 }
 const end = async (code) => { over = true; await Promise.all([...alive].map(stop)); rmSync(tmp, { recursive: true, force: true }); process.exit(code) }

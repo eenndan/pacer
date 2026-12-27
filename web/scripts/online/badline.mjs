@@ -150,7 +150,7 @@ try {
         }
         if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name.replace(/\W+/g, '-')}-${way}.png` })
         say(out.join('; ') || 'holds')
-      } catch (e) { say(`could not be tried: ${e.message.split('\n').slice(0, 3).join(' ').slice(0, 260)}`) }
+      } catch (e) { say(`could not be tried: ${e.message.split('\n').slice(0, 3).join(' ').slice(0, 260)}; it showed "${await page.locator('body').innerText({ timeout: 3000 }).then((t) => t.replace(/\s+/g, ' ').slice(0, 300), () => 'nothing')}"`) }
       finally { await page.close() }
     })))
     await ctx.close(); await ruth.page.context().close()
