@@ -1,5 +1,6 @@
 // What is said under a comparison, in a duel, in a day and in a review can be reported by itself, and taken out of sight (SRV-98).
 import { BASE, as, cron, done, monthOld, ok, reportsOf, sampleDrive } from '../client.mjs'
+import { webm } from '../files.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql}: ${a.errors[0].message}`); return a.result[0].results.rows }
@@ -45,6 +46,20 @@ await bob.ask('social/report', 'day-word', (await places['day-word'].all(bob))[0
 await db(`UPDATE reports SET at = at + 60000 WHERE by_id = (SELECT id FROM users WHERE handle = '${h('cat')}') AND kind = 'analysis-comment'`)
 const queue = (await reports()).filter((r) => r.who?.handle === h('bad') || r.who?.handle === h('bob')).map((r) => r.kind)
 ok(`new reports stand behind those that wait: nobody buries one (${queue.join()})`, queue.join() === 'day-word,driver,analysis-comment')
+// Said again with another reason, a report has waited as long; and what nobody changed does not look changed.
+await bob.ask('social/report', 'day-word', (await places['day-word'].all(bob))[0].id, 'Something else')
+ok('reported again it keeps its place', (await reports()).filter((r) => r.who?.handle === h('bad') || r.who?.handle === h('bob')).map((r) => r.kind).join() === queue.join())
+const q2 = await cat.ask('social/share', { track: { id: his.track.id }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' }).then((l) => cat.ask(`${C}reviews/askReview`, { postId: l.id, ask: 'And here?', to: { anyone: true } }))
+const look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }, talk = { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound: 'audio/webm' }
+const bare = await bad.ask(`${C}reviews/sendReview`, q2.id, { notes: [{ atM: 20, kind: 'try', text: 'Only a note' }], first: 1, summary: '' }), th = await bad.ask(`${C}messages/startThread`, [h('bob')]), voiced = await bad.ask(`${C}messages/send`, th.id, { text: 'Listen', attach: { kind: 'compare', a: his.id, b: hers.id }, talk, sound: await bad.put(webm()) })
+await cat.ask('social/report', 'review', bare.id, 'Spam'); await bob.ask('social/report', 'message', voiced.id, 'Spam')
+const same = (await reports()).filter((r) => r.aboutId === bare.id || r.aboutId === voiced.id)
+ok(`an empty line or a voice does not look like a change (${same.map((r) => JSON.stringify(r.now.text)).join()})`, same.length === 2 && same.every((r) => r.text === r.now.text))
+// Two decisions about one thing: the list says the last, and takes back the last.
+const said2 = (await places['day-word'].all(bob))[0].id, mine = async (who) => (await db(`SELECT id FROM reports WHERE about_id = '${said2}' AND by_id = (SELECT id FROM users WHERE handle = '${h(who)}')`))[0][0]
+await boss.ask(`${S}decide`, await mine('bob'), 'nothing'); await cat.fails('not-found', 'social/report', 'day-word', said2, 'Spam')
+await db(`INSERT INTO reports (id, by_id, kind, about_id, reason, at, was, done_at, outcome) SELECT 'later-${run}', (SELECT id FROM users WHERE handle = '${h('cat')}'), kind, about_id, reason, at + 1000, was, done_at - 5000, 'done' FROM reports WHERE id = '${await mine('bob')}'`)
+ok('of two decisions about one thing the last is told', (await reports(true)).find((r) => r.aboutId === said2).outcome === 'nothing')
 // Shut out and let in again: what they said goes and comes with them, but for what was hidden by itself.
 const word = (await places['duel-word'].all(bob))[0]; await bob.ask('social/report', 'duel-word', word.id, 'Spam')
 await boss.ask(`${S}hide`, 'duel-word', word.id, true, 'Rude')

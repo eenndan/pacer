@@ -215,12 +215,13 @@ in, had 404 answers and files as before, also after three rounds of the clean-up
 
 1. Which version runs now: `git log -1 --format=%h` in the checkout the server was started from. Write it down: it is the way back.
 2. Stop the server (Ctrl+C where it runs). `keep.mjs` refuses while one is on the folder.
-3. Save it, with the version that wrote it: `node scripts/keep.mjs save <new folder>`. It must end with "Checked." The copy holds everybody's address and messages: keep it as you keep those. If the state is not in `server/.state`, add `--state <folder>`.
+3. Save it, with the version that wrote it: `node scripts/keep.mjs save <new folder>`. It must end with "Checked." The copy holds everybody's address and messages: keep it as you keep those.
+   **Where the state is not in `server/.state`, every command of steps 3, 6 and 7 needs `--state <that folder>`**: without it `npm run dev` opens an empty one, and `restore --over` replaces the wrong one for good.
 4. Take the newer version: `git pull`, then `npm install` in `web/` and in `server/`.
 5. Try it on the copy first: `node scripts/keep.mjs restore <the copy> --state <another new folder>`, then `npm run dev -- --port 8791 --state <that folder>`. The migrations run by themselves as it starts. Look at http://localhost:8791: you are asked to
    sign in there, or are signed in as before; your laps, a film, your messages. Stop it, and delete that folder.
-6. Start the real one as always: `npm run dev`. The migrations run on it. In `#/staff?health`, where one is staff, it says when the last copy was made and whether anything failed.
-7. **The way back**, where something is wrong: stop it, `git checkout <the commit of step 1>`, `npm install` in both, and `node scripts/keep.mjs restore <the copy> --over`. What was done since the copy is gone then. An older server is never started on a folder
+6. Start the real one as always: `npm run dev` (`-- --state <folder>` as above). The migrations run on it. In `#/staff?health`, where one is staff, it says when the last copy was made and whether anything failed.
+7. **The way back**, where something is wrong: stop it, `git checkout <the commit of step 1>`, `npm install` in both, and `node scripts/keep.mjs restore <the copy> --over` (with `--state <folder>` as above). What was done since the copy is gone then. An older server is never started on a folder
    that a newer one has opened: there is no migration backwards.
 
 Keep the copy until the new version has run for some days. A voice sent before 0092 keeps what its file said; everything new is cleaned.
