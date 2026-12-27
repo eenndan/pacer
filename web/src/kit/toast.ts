@@ -3,7 +3,7 @@
 import './kit.css'
 
 let box: HTMLElement | null = null, timer = 0, turn = 0, up = 0   // up: the turn of the one that is there, or is about to be
-let held: (() => void) | null = null
+let held: { say: () => void; once?: boolean } | null = null
 const top = (): HTMLDialogElement | undefined => [...document.querySelectorAll<HTMLDialogElement>('dialog:modal')].at(-1)
 /** Puts the toast's box in the sheet that is open, the uppermost: all outside a modal one is inert, and the toast's button with it. When that
  *  sheet closes, it goes to the one below, or to the page. */
@@ -33,12 +33,12 @@ function place(apart = false): boolean {
 /** So often a line of news looks for a free place, every so many ms, and how long it stays: nobody waits for it. */
 const LOOKS = 10, AGAIN_MS = 3000, NEWS_MS = 6000
 /** `news`: nobody asked for it by what they did. Said once no other line is up, if this still answers true then; of several that wait, the last. `looks`: how often it looked for a place before.
- *  `once`: it is said this one time and never again, so it is said even where no place is free. */
-export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number; news?: () => boolean; once?: boolean; looks?: number } = {}): () => void {
+ *  `once`: it is said this one time and never again: even where no place is free, and no news that comes after it takes its turn. `shown`: it is there now. */
+export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number; news?: () => boolean; once?: boolean; shown?: () => void; looks?: number } = {}): () => void {
   const apart = !!o.news && !!o.action && !o.once
   if (o.news && up) {
-    if (o.looks && held) return () => {}   // one that came later waits already
-    const mine = held = () => { if (o.news!()) toast(text, o) }
+    if (held && (o.looks || (held.once && !o.once))) return () => {}   // one that came later waits already, or one that would not come again
+    const mine = held = { once: o.once, say: () => { if (o.news!()) toast(text, o) } }
     return () => { if (held === mine) held = null }
   }
   if (!box) {
@@ -57,7 +57,7 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     if (up !== mine) return
     up = 0
     // Not at once: a second tap on Undo would open it.
-    if (held) setTimeout(() => { const next = held; held = null; next?.() }, 600)
+    if (held) setTimeout(() => { const next = held; held = null; next?.say() }, 600)
   }
   if (o.action) {
     const { label, run } = o.action, b = document.createElement('button')
@@ -78,6 +78,7 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
       if (looks < LOOKS) setTimeout(() => { if (o.news!()) toast(text, { ...o, looks }) }, AGAIN_MS)
       return
     }
+    o.shown?.()
     clearTimeout(timer)
     wait()
   }
