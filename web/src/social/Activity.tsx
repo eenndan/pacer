@@ -63,6 +63,7 @@ export default function Activity() {
   useEffect(() => { if (ids) lapsOf(ids.split(' ')).then(setLaps, () => {}) }, [ids])
 
   // Each invented thing says so in its own row, and what a real person did stands before them all (WEB-308).
+  const known = !!r   // until then nothing is said of whom one follows: a "Follow" stood there and went
   const follows = (id: string): boolean => pressed.get(id) ?? !!r?.follows(r.id, id)
   const made = (i: ActivityItem): boolean => !import.meta.env.VITE_ONLINE && (!!i.sample || (!byFile(i.who) && !!r?.sample(i.who.id))), real = (i: ActivityItem): boolean => byFile(i.who)
   const now = Date.now(), midnight = new Date(now).setHours(0, 0, 0, 0)
@@ -81,7 +82,7 @@ export default function Activity() {
         {groups.map(([name, rows]) => (
           <section key={name} aria-labelledby={`ac-${name.replace(/ /g, '-')}`}>
             <h2 class="k-head" id={`ac-${name.replace(/ /g, '-')}`}>{name}</h2>
-            <ol>{rows.map((r) => <One key={r.key} row={r} now={now} made={r.items.some(made)} fresh={r.at > (since.current ?? Infinity)} lap={laps.get(r.items[0]!.lap?.id ?? '')} followed={follows(r.items[0]!.who.id)} onFollow={(id, on) => press((was) => new Map(was).set(id, on))} />)}</ol>
+            <ol>{rows.map((r) => <One key={r.key} row={r} now={now} made={r.items.some(made)} fresh={r.at > (since.current ?? Infinity)} lap={laps.get(r.items[0]!.lap?.id ?? '')} known={known} followed={follows(r.items[0]!.who.id)} onFollow={(id, on) => press((was) => new Map(was).set(id, on))} />)}</ol>
           </section>
         ))}
         {groups.length ? null : <p class="ac-none k-meta">Nothing here yet</p>}
@@ -93,10 +94,11 @@ export default function Activity() {
   )
 }
 
-function One(props: { row: Row; now: number; made: boolean; fresh: boolean; lap?: LapPost; followed: boolean; onFollow: (id: string, on: boolean) => void }) {
-  const { row, lap } = props, look = LOOKS[row.kind]!, i = row.items[0]!, who = [...new Map(row.items.map((x) => [x.who.id, x.who])).values()], act = look.act?.(i) ?? null, two = who.length > 1
+function One(props: { row: Row; now: number; made: boolean; fresh: boolean; lap?: LapPost; known: boolean; followed: boolean; onFollow: (id: string, on: boolean) => void }) {
+  const { row, lap } = props, look = LOOKS[row.kind]!, i = row.items[0]!, who = [...new Map(row.items.map((x) => [x.who.id, x.who])).values()], act = look.act?.(i) ?? null, two = who.length > 1, [pressed, press_] = useState(false)
   const press = () => {
     const on = !props.followed
+    press_(true)
     props.onFollow(i.who.id, on)
     follow(i.who.handle, on, () => props.onFollow(i.who.id, false)).catch((e) => { props.onFollow(i.who.id, !on); toast(failed(e), { bad: true }) })
   }
@@ -110,7 +112,8 @@ function One(props: { row: Row; now: number; made: boolean; fresh: boolean; lap?
         <span class={look.long && 'ac-long'}><b>{look.own || (row.kind === 'day' && i.text === 'over') ? 'You' : i.who.name}</b>{who.length === 2 ? <> and <b>{who[1]!.name}</b></> : two ? <> and <b>{who.length - 1} others</b></> : null}{row.kind === 'rival' ? '' : ' '}{look.text(row)}</span>
         <time dateTime={new Date(row.at).toISOString()} title={when(row.at)}>{ago(row.at, props.now)}{props.made ? ' · Sample' : ''}</time>
       </a>
-      {row.kind === 'follow' ? <button type="button" class={`k-btn small ${props.followed ? '' : 'ac-strong'}`} aria-pressed={props.followed} aria-label={`Follow ${i.who.name}`} onClick={press}>{props.followed ? 'Following' : 'Follow'}</button>
+      {/* Whom one follows already is nothing to be done about (SRV-101): "Following" stood beside each. */}
+      {row.kind === 'follow' ? (!props.known || props.followed) && !pressed ? null : <button type="button" class={`k-btn small ${props.followed ? '' : 'ac-strong'}`} aria-pressed={props.followed} aria-label={`Follow ${i.who.name}`} onClick={press}>{props.followed ? 'Following' : 'Follow'}</button>
         : act ? <a class={`k-btn small ${act.strong ? 'ac-strong' : ''}`} href={act.href}>{act.label}</a>
           : lap ? <a class="ac-lap" href={to.lap(lap.id)} aria-label={`${lap.mine ? 'Your' : `${lap.author.name}'s`} ${lapTime(lap.lapTimeS)} at ${lap.track.name}`}><Shot post={lap} ratio="3:4" /></a> : null}
       {props.fresh ? <i class="ac-dot" role="img" aria-label="New" /> : null}

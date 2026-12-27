@@ -58,7 +58,7 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   reply: { icon: 'chat-circle', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>replied to you: {said(i!)}</> },
   mention: { icon: 'at', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>mentioned you: {said(i!)}</> },
   message: { icon: 'paper-plane-tilt', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>wrote to you: {said(i!)}</>, act: (i) => ({ label: 'Reply', href: opened(i) }) },
-  follow: { icon: 'user-circle', tone: 'who', shelf: 'who', href: () => null, text: () => <>follows you now</> },
+  follow: { icon: 'user-circle', tone: 'who', shelf: 'who', href: () => null, text: () => <>follows you</> },
   beaten: { icon: 'flag-checkered', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>is level with your {i!.lap!.vehicleClass} record at {i!.lap!.trackName}, <b class="tnum">{by(i!)}</b> apart</> : <>took your {i!.lap!.vehicleClass} record at {i!.lap!.trackName} by <b class="tnum">{by(i!)}</b></> },
   'corner-lost': { icon: 'steering-wheel', tone: 'race', shelf: 'race', href: corner, act: (i) => ({ label: 'Beat it', href: corner(i), strong: true }), text: ({ items: [i] }) => <>took {i!.text} from you at {i!.lap!.trackName}: <b class="tnum">{(i!.corner!.ms / 1000).toFixed(2)} s</b> quicker in C{i!.corner!.n}</> },
   passed: { icon: 'lightning', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>is level with you in {i!.challenge!.title}, <b class="tnum">{by(i!)}</b> apart</> : <>passed you in {i!.challenge!.title} by <b class="tnum">{by(i!)}</b></> },

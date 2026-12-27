@@ -43,7 +43,7 @@ export function askUnread(): void {
     if (location.hash !== '#/activity') showUnread(n + (await news()).filter((i) => i.at > seenAt && !unasked(i)).length)
   }).catch(() => {}).finally(() => (asked = false)))
 }
-const LINE: Partial<Record<ActivityItem['kind'], string>> = { reply: 'replied to you', comment: 'commented on your lap', mention: 'mentioned you', beaten: 'took your record', follow: 'follows you now', club: 'has news for your club' }
+const LINE: Partial<Record<ActivityItem['kind'], string>> = { reply: 'replied to you', comment: 'commented on your lap', mention: 'mentioned you', beaten: 'took your record', follow: 'follows you', club: 'has news for your club' }
 /** Not where it is to be seen already. */
 const news = (): boolean => !document.hidden && location.hash !== '#/activity' && !document.querySelector('.cm, dialog[open]')
 /** Something just happened: said once, at most every ten seconds. */

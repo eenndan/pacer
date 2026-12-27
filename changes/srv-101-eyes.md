@@ -19,6 +19,11 @@
 - Send shows the drivers of a comparison first; a review opens at the corner its question names.
 - Once a film is in, "Post this lap" is the first button and opens the post at once.
 - A group chat has a name, and takes more drivers, who read what is written from then on.
+- A club's page begins with inviting a friend; Edit, Leave and Close are behind its three dots.
+- A club's link can be sent to a driver from "Invite a friend".
+- Fewer words: "Track days", no "Following" beside whom you follow, dry weather goes unsaid.
+- A copied link says who can open it; a driver's page says who is quicker, and by how much.
+- In a review with a note written, "Send review" stays in sight.
 
 ### Fixed
 - Signed out, Home begins with the laps, not with an empty band where nobody has a story.
@@ -27,3 +32,4 @@
 - An answer to a comment is no longer left under the field where it was written, on a phone.
 - Edit profile: Save is always in reach, and the arrow keys choose a helmet.
 - On a phone, Share under a new recording's best lap opened the analysis and no post.
+- Drawn to a place on a lap, your comment is about that place without another press.
