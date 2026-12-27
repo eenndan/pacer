@@ -67,7 +67,7 @@ interface ClubRow { id: string; name: string; about: string; home_track_id: stri
 /** Its members but for those the reader does not see. Of `one` club each of these is looked up in it; of a list their clubs are read once, not each of them in every club (SRV-97). */
 const clubRows = (c: Ctx, where: Sql, one = false): Promise<ClubRow[]> => c.all<ClubRow>(sql`SELECT k.id, k.name, k.about, k.home_track_id, k.made_by, t.name AS t_name, k.members - ${one ? sql`(SELECT COUNT(*) FROM club_members m WHERE m.club_id = k.id AND m.left_at IS NULL AND m.user_id IN ${away(c)})` : of('COALESCE(g.n, 0)')} AS members,
   ${isIn(of('k.id'), sql`${c.who}`)} AS member, ${hid(c, 'club', of('k.id'))} AS hid FROM clubs k LEFT JOIN tracks t ON t.id = k.home_track_id
-  ${one ? NONE : sql`LEFT JOIN (SELECT m.club_id AS id, COUNT(*) AS n FROM ${away(c)} a CROSS JOIN club_members m ON m.user_id = a.id AND m.left_at IS NULL GROUP BY m.club_id) g ON g.id = k.id`} WHERE ${and(where, seesClub(c))}`)
+  ${one ? NONE : sql`LEFT JOIN (SELECT m.club_id AS id, COUNT(*) AS n FROM club_members m WHERE m.user_id IN ${away(c)} AND m.left_at IS NULL GROUP BY m.club_id) g ON g.id = k.id`} WHERE ${and(where, seesClub(c))}`)
 const clubOf = (c: Ctx, r: ClubRow): Club => ({ id: r.id, name: r.name, about: r.about, homeTrack: r.home_track_id && r.t_name !== null ? { id: r.home_track_id, name: r.t_name } : null, members: r.members, member: !!r.member, ...(c.me && r.made_by === c.who ? { mine: true } : {}), ...(r.hid ? { hidden: true } : {}) })
 /** The club as the reader may see it, or 'not-found'. */
 export const clubRow = async (c: Ctx, id: unknown): Promise<ClubRow> => (typeof id === 'string' && (await clubRows(c, sql`k.id = ${id}`, true))[0]) || (() => { throw lost('That club') })()
