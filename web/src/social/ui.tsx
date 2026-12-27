@@ -1,23 +1,17 @@
-// The pieces the social pages share (WEB-98): the avatar, the canvases, a lap in a grid, a paged list,
-// and one async hook with one way to say that something failed.
+// The pieces the social pages share (WEB-98): the avatar, a lap in a grid, a paged list,
+// and one async hook with one way to say that something failed. The canvases are in plot.tsx: Home's first screen has none of them (SRV-96).
 
-import { isLevel } from '../compare/level'
 import { faceFor } from '../world/face'
-import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { onTheme } from '../kit/theme'
 import type { ComponentChildren, ComponentType } from 'preact'
 import './social.css'
-import type { CanvasSize } from '../app/canvas'
-import { U, kmh, lapTime } from '../app/format'
 import { savedSays } from './savedSays'
 import { api } from './api'
 import { fractionOf, isMaking, onClip } from './clipState'
-import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapStanding, type LapTrace, type Mention, type User, type Visibility } from './contracts'
-import { type Marks, begin, drawMap } from './draw'
+import { SocialError, type LapMedia, type Comment, type LapPost, type LapStanding, type Mention, type User, type Visibility } from './contracts'
 import { piecesOf } from './mention'
-import { onGone, spared, standing, type Where } from './gone'
-import { patchFeed, restood, without } from './kept'
+import { onGone, spared, type Where } from './gone'
+import { patchFeed } from './kept'
 import { nth } from './maths'
 import { to } from './routes'
 
@@ -185,128 +179,6 @@ export function Avatar(props: { user: Pick<User, 'name' | 'avatarSeed'>; big?: b
   return <span class={props.big ? 'soc-av big' : 'soc-av'} aria-hidden="true" ><img src={faceFor(user)} alt="" draggable={false} /></span>
 }
 
-/** The size of every canvas of these pages comes from one observer (WEB-135): with the frame's own layout, all of them at once.
- *  Asked for one by one, each made the page be laid out again, for the one before it had just been given its pixels. */
-const sizes = new Map<Element, { w: number; h: number; on: (s: CanvasSize) => void }>()
-const sized = new ResizeObserver((all) => {
-  for (const e of all) {
-    const c = sizes.get(e.target), b = e.borderBoxSize[0]!
-    if (c) c.on({ w: (c.w = Math.round(b.inlineSize)), h: (c.h = Math.round(b.blockSize)), dpr: devicePixelRatio || 1 })
-  }
-})
-/** The window on another screen: the observer says nothing of that. */
-const otherScreen = () => {
-  const dpr = devicePixelRatio || 1
-  matchMedia(`(resolution: ${dpr}dppx)`).addEventListener('change', () => { otherScreen(); for (const c of sizes.values()) c.on({ w: c.w, h: c.h, dpr: devicePixelRatio || 1 }) }, { once: true })
-}
-otherScreen()
-
-/** Drawings of canvases that left the page, the latest last (WEB-135): a lap that comes back, by Back or by a scroll, is not
- *  drawn again. Up to so many pixels of them, 4 bytes each. */
-const drawings: { of: object; as: string; from: HTMLCanvasElement }[] = []
-const PIXELS = 8e6
-function putBy(of: object, as: string, from: HTMLCanvasElement): void {
-  from.remove()   // in its page, which has gone, it would hold all of that (WEB-148)
-  drawings.push({ of, as, from })
-  let n = 0
-  for (let i = drawings.length; i--;) if ((n += drawings[i]!.from.width * drawings[i]!.from.height) > PIXELS) return void drawings.splice(0, i + 1)
-}
-
-/** While the page is scrolled on, a new lap's drawing waits (WEB-135): two canvases a frame, and none after a frame that came
- *  late, so a slow machine keeps up with the finger and draws what is there once it can. The canvas has its place meanwhile. */
-const waiting = new Set<() => void>()
-let scrolled = 0, on = 0, last = 0
-addEventListener('scroll', () => { const t = performance.now(); on = t - scrolled < 120 ? on + 1 : 1; scrolled = t }, { passive: true, capture: true })
-/** More than the one or two of a page put back at its place. */
-const rolling = () => on > 2 && performance.now() - scrolled < 120
-function serve(t: number): void {
-  const late = !last || t - last > 25
-  last = t
-  if (!late || !rolling()) for (const paint of [...waiting].slice(0, 2)) { waiting.delete(paint); paint() }
-  if (waiting.size) requestAnimationFrame(serve)
-  else last = 0
-}
-/** The size of the last canvas of each class: most often the next one's too, so that giving it its pixels lays out nothing. */
-const usual = new Map<string, CanvasSize>()
-
-/** `of`: what alone the drawing shows, in this size and drawn `as` this (its class, if not said). */
-export function Canvas(props: { draw: (ctx: CanvasRenderingContext2D, size: CanvasSize) => void; deps: unknown[]; class: string; label: string; of?: object; as?: string }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  const size = useRef<CanvasSize | null>(null)
-  const now = useRef(props), drawn = useRef<unknown[] | null>(null)
-  now.current = props
-  const kept = () => { const c = ref.current!, { of, as = now.current.class } = now.current; return drawings.findIndex((d) => d.of === of && d.as === as && d.from.width === c.width && d.from.height === c.height) }
-  const paint = () => {
-    const c = ref.current, s = size.current, { deps, draw } = now.current
-    if (!c || !s?.w || !s.h) return
-    const i = kept()
-    if (i < 0) draw(begin(c, s), s)
-    else c.getContext('2d')!.drawImage(drawings.splice(i, 1)[0]!.from, 0, 0)
-    drawn.current = deps
-  }
-  useEffect(() => onTheme(() => { if (!now.current.of) paint() }), [])
-  useLayoutEffect(() => {
-    const c = ref.current!
-    const give = (s: CanvasSize) => {
-      size.current = s
-      drawn.current = null   // its size given, it is empty: until it is drawn again there is nothing of it to keep (WEB-144)
-      c.width = Math.max(1, Math.round(s.w * s.dpr))
-      c.height = Math.max(1, Math.round(s.h * s.dpr))
-    }
-    const { of, as = props.class } = props
-    if (of && usual.has(as)) give(usual.get(as)!)
-    sizes.set(c, { w: 0, h: 0, on: (s) => {
-      const was = size.current, same = was && s.w === was.w && s.h === was.h && s.dpr === was.dpr
-      if (same && (drawn.current || waiting.has(paint))) return
-      if (!same) give(s)
-      if (!of) return paint()
-      usual.set(as, s)
-      if (!rolling() || kept() >= 0) return paint()
-      if (!waiting.size) requestAnimationFrame(serve)
-      waiting.add(paint)
-    } })
-    sized.observe(c)
-    return () => {
-      sized.unobserve(c)
-      sizes.delete(c)
-      waiting.delete(paint)
-      const { of, deps } = now.current
-      if (of && drawn.current?.every((d, i) => d === deps[i])) putBy(of, as, c)
-    }
-  }, [])
-  // The first drawing is the observer's, before the canvas is ever shown.
-  useEffect(() => { if (drawn.current && drawn.current !== props.deps) paint() }, props.deps)
-  return <canvas ref={ref} class={props.class} role="img" aria-label={props.label} />
-}
-
-export const LapMap = (props: { trace: LapTrace; class: string; at?: number | null; width?: number; marks?: Marks }) => (
-  <Canvas class={props.class} as={`${props.class}${props.width}`} deps={[props.trace, props.at, props.marks]} of={props.marks || props.at != null ? undefined : props.trace} draw={(c, s) => drawMap(c, s, props.trace, props.width, props.at, props.marks)}
-    label={`The lap's line, coloured by speed from ${kmh(props.trace.minSpeed)} to ${kmh(props.trace.maxSpeed)} ${U.speed}`} />
-)
-
-/** What the lap was when it was shared (contracts.ts Honour): a record, one since beaten, a personal best. */
-function Honours(props: { post: LapPost }) {
-  const h = props.post.honour
-  if (!h || (!h.stands && (h.kind === 'best' || h.byS === null))) return null
-  return <span class={h.stands ? 'soc-tag own' : 'soc-tag'} title={h.byS === null ? undefined : isLevel(h.byS, h.levelS) ? `Level with the one before, ${h.byS.toFixed(3)} s apart` : `By ${h.byS.toFixed(3)} s when it was shared`}>{h.kind === 'best' ? 'Personal best' : h.stands ? 'Class record' : 'Former record'}</span>
-}
-
-export function Tags(props: { post: LapPost }) {
-  const { post } = props
-  return (
-    <span class="soc-tags">
-      {post.demo ? <span class="soc-tag own" title="Made up, driven by nobody: it counts for no record, best or goal">Demo</span> : null}
-      {post.session ? <span class="soc-tag">Session, {plural(post.session.laps.length, 'lap')}</span> : null}
-      <span class="soc-tag">{post.vehicleClass}</span>
-      <span class="soc-tag">{post.conditions}</span>
-      <Honours post={post} />
-      {post.media?.state === 'ready' ? <span class="soc-tag">Video</span> : null}
-      {!post.offRecord ? null : <span class="soc-tag tnum" title="Against the record of its class there">{post.offRecord > 0 ? '+' : '−'}{Math.abs(100 * post.offRecord).toFixed(1)}%</span>}
-      {post.visibility === 'public' || post.source ? null : <span class="soc-tag own">{WHO[post.visibility]}</span>}
-    </span>
-  )
-}
-
 /** What somebody wrote, as text, each `@handle` in it that is somebody (WEB-117) a link to them. */
 export function Words(props: { text: string; mentions?: Mention[] }) {
   const { text, mentions } = props
@@ -405,98 +277,5 @@ export const preparing = (f: number | null): string => (f === null ? 'Preparing 
 
 export const PLAY = 'M8 5.5v13l11-6.5z'
 
-/** A lap in a grid: a profile's, a track's (where a session opens as one), the shelf's (`both`: always the lap). */
-export function LapTile(props: { post: LapPost; by?: boolean | 'both' }) {
-  const { post } = props, still = usePoster(post, '16:9')
-  return (
-    <a class="soc-tile" href={post.session && props.by !== 'both' ? to.session(post.id) : to.lap(post.id)}>
-      {still ? <img class="soc-map" src={still} alt="" decoding="async" /> : <LapMap trace={post.trace} class="soc-map" width={3} />}
-      <span class="soc-tile-time tnum">{lapTime(post.lapTimeS)}</span>
-      <span class="soc-tile-what">{props.by === 'both' ? `${whose(post)} · ${post.track.name}` : props.by ? whose(post) : post.track.name}</span>
-      <span class="note">{day(post.createdAt)}</span>
-      <Tags post={post} />
-    </a>
-  )
-}
-
 /** The keyboard is at a list's "Load more": no page is asked for by itself then, and what comes must not push it away. */
 export const onMore = (): boolean => !!document.activeElement?.matches('.soc-more button:focus-visible')
-
-/** Pages of laps: the next one is fetched as its button nears the window; the button is there for a
- *  keyboard, and for a page that failed. Always the grid; Home's cards have a list of their own (FeedList.tsx). */
-export function LapList(props: { load: (cursor: string | null) => Promise<FeedPage>; grid: true; by?: boolean | 'both'; from?: Where; empty: ComponentChildren }) {
-  const [k] = useState((): FeedPage & { done: boolean } => ({ items: [], next: null, done: false }))
-  const [, draw] = useState(0)
-  const [error, say] = useState<string | null>(null)
-  const more = useRef<HTMLButtonElement>(null)
-  const busy = useRef(false)
-  const live = useRef(true)
-  /** The button had the keyboard's focus as laps came in above it: where it stood, how many there were, and whether it was pressed. */
-  const held = useRef<{ y: number; n: number; on: boolean } | null>(null), pressed = useRef(false)
-  const load = async () => {
-    if (busy.current || k.done) return
-    busy.current = true
-    say(null)
-    try {
-      const p = await standing(() => props.load(k.next))
-      if (!live.current) return
-      if (onMore()) held.current = { y: more.current!.getBoundingClientRect().top, n: k.items.length, on: pressed.current }
-      const seen = new Set(k.items.map((q) => q.id))
-      k.items = [...k.items, ...p.items.filter((q) => !seen.has(q.id))]
-      k.next = p.next
-      k.done = p.next === null
-      draw((n) => n + 1)
-    } catch (e) {
-      if (live.current) say(lineOf(e))
-    } finally {
-      busy.current = pressed.current = false
-    }
-  }
-  const grid = useRef<HTMLDivElement>(null)
-  const press = () => {
-    pressed.current = true   // of a page already on its way too
-    void load()
-  }
-  useLayoutEffect(() => {
-    const h = held.current
-    if (!h) return
-    held.current = null
-    // Pressed, or gone with the last page: on to the first that came. Else the button stays where it was in the window (WEB-160).
-    if (h.on || !more.current) (grid.current?.children[h.n] as HTMLElement | undefined)?.focus()
-    else scrollBy(0, more.current.getBoundingClientRect().top - h.y)
-  })
-  useEffect(() => {
-    live.current = true
-    void load()
-    const heard = onGone((gone) => { without(k, gone, props.from); draw((n) => n + 1); if (!k.items.length) void load(); else void restood(k).then((is) => { if (is && live.current) draw((n) => n + 1) }) })
-    return () => { live.current = false; heard() }
-  }, [])
-  useEffect(() => {
-    // Re-observed after every page: a button still in view then asks for the next at once. Not while it has the focus: what came
-    // then came before it, and the Tab key went past it (WEB-149); its press goes on to the first that came.
-    if (!more.current || k.done || error) return
-    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && !onMore() && void load(), { rootMargin: '600px' })
-    io.observe(more.current)
-    return () => io.disconnect()
-  }, [k.items.length, k.done, error])
-
-  if (error && !k.items.length) return <Failed line={error} retry={() => void load()} />
-  if (k.done && !k.items.length) return <div class="soc-empty">{props.empty}</div>
-  return (
-    <>
-      {k.items.length ? (
-        <div class="soc-grid" ref={grid}>{k.items.map((p) => <LapTile key={p.id} post={p} by={props.by} />)}</div>
-      ) : (
-        <div class="soc-grid" aria-busy="true" aria-label="Loading laps">
-          {[0, 1, 2].map((i) => <div key={i} class="soc-skel tile" />)}
-        </div>
-      )}
-      {k.items.length && !k.done ? (
-        <div class="soc-more">
-          {error ? <span class="soc-err" role="alert">{error}</span> : null}
-          <button type="button" ref={more} onClick={press}>Load more</button>
-        </div>
-      ) : null}
-    </>
-  )
-}

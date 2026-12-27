@@ -214,7 +214,7 @@ export const WORDS = [
   ['stories/StoryRow.tsx', '  useEffect(() => { void whoReads()', '  useBack(error ? retry : undefined)\n  useEffect(() => { void whoReads()'],
   ['stories/StoryRow.tsx', 'aria-busy={!data}', 'aria-busy={!data && !error}'],
   ['stories/StoryRow.tsx', '<i class="k-skel" />', "<i class={error ? 'k-skel off-still' : 'k-skel'} />"],
-  ['stories/StoryRow.tsx', "import './stories.css'", "import { useBack } from '../../online/offline'\nimport './stories.css'"],
+  ['stories/StoryRow.tsx', "import './row.css'", "import { useBack } from '../../online/offline'\nimport './row.css'"],
   // ---- at the top of Home and on Messages (top.ts, requests.ts)
   ['social/nav.ts', 'activityLink(), messagesLink(), topMore)', "button('user-circle', 'Sign in', 'sign-in', () => void import('../../online/signin').then((m) => m.signInFirst(), lost)), activityLink(), messagesLink(), topMore)"],
   ['social/nav.ts', "import './nav.css'", "import './nav.css'\nimport '../../online/top'"],
