@@ -142,7 +142,7 @@ export function LapStage(props: Props) {
       {bad ? <p class="ls-bad" role="alert">This browser can't play this video.</p> : null}
       <div class="ls-foot">
         <LapTime s={post.lapTimeS} size="xl" />
-        <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass} · {post.conditions}</span>
+        <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass}{post.conditions === 'Dry' ? '' : ` · ${post.conditions}`}</span>
         {post.toRecordS || props.place ? <span class="ls-stand">{post.toRecordS ? <><b>{gap(post.toRecordS)}</b> to the record</> : null}{post.toRecordS && props.place ? ' · ' : null}{props.place}</span> : null}
       </div>
       <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={near ? 64 : 166} />

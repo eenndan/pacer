@@ -1,4 +1,4 @@
-// A club's telemetry day (WEB-256; community.md §4.12): everybody's best lap of it laid over each other, and corner by corner who is quickest. The
+// A club's track day (WEB-256; community.md §4.12): everybody's best lap of it laid over each other, and corner by corner who is quickest. The
 // map and the charts are the Compare studio's own, of the up to four that are picked, and lead straight into it.
 import { linesOf } from '../compare/apart'
 import { isLevel, placeLevel } from '../compare/level'

@@ -34,6 +34,8 @@ export interface CommentsProps {
   corners?: readonly Corner[]
   /** Where the lap stands now, 0..1; without it a comment is about the whole lap. */
   place?: () => number | null
+  /** They have moved along the lap themselves since the last word: that place is meant. */
+  went?: { current: boolean }
   /** Moves the video, the map and the chart there; `to`: the end of a stretch. Without it a chip opens the lap's page. */
   onPlace?: (f: number, to?: number) => void
   /** The id of the lap it is compared with: a comment then carries it, and says Δ there. */
@@ -96,7 +98,7 @@ export default function Comments(props: CommentsProps) {
     field.current?.focus({ preventScroll: true })
   }, [props.ask])
   // It is the lap that is spoken of, until one says a place (SRV-101): the film runs by itself, and where it was when one began to write is nowhere one went.
-  const about = chosen ?? 'lap'
+  const about = chosen ?? (props.went?.current && here ? 'here' : 'lap')
   const inCorner = here && here.to === undefined ? cornerAt(corners, here.f, L) : undefined
   const at: { from: number; to?: number } | null = answered ? null : drawn ? { from: drawn.at } : !here || about === 'lap' ? null : about === 'corner' && inCorner ? { from: inCorner.enter, to: inCorner.exit } : { from: here.f, to: here.to }
 
@@ -167,6 +169,7 @@ export default function Comments(props: CommentsProps) {
       thread.put((was) => { const left = was.items.filter((x) => x.id !== c.id); return { ...was, items: [...left, c], total: was.total + left.length + 1 - was.items.length } })
       reach(c.id)   // stored before the next frame, the one that waited is not there any more
       hold(false)
+      if (props.went) props.went.current = false
       props.onSent?.()
     } catch (err) {
       // Nothing written is lost, and nothing goes by itself after one that did not.

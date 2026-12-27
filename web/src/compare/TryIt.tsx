@@ -30,7 +30,7 @@ export default function TryIt({ st }: { st: Studio }) {
   const says = tryAt(answer, c, who.own, who.vs), name = nameIn(slots, vs, own).replace(/^Your/, 'your').replace(/^You$/, 'your other lap')
   return (
     <section class="ti" data-chosen={(part !== null && !who.vs && who.own === focus) || undefined} aria-label={`To try in C${c.n}`}>
-      <header><h2>{says ? 'Try in' : 'In'} C{c.n}</h2><span>{who.own === focus ? '' : 'for you, '}{says ? `as ${name} does` : `against ${name}`}</span>{holds && part === null ? null : <DeltaPill s={ms / 1000} level={partLevel(answer.parts[c.part]!, who.own, who.vs) / 1000} size="m" />}</header>
+      <header><h2>{says ? 'Try in' : 'In'} C{c.n}</h2><span>{who.own === focus ? '' : 'for you, '}{says ? `as ${name} does` : `against ${name}`}</span>{holds && part === null ? null : <DeltaPill keep s={ms / 1000} level={partLevel(answer.parts[c.part]!, who.own, who.vs) / 1000} size="m" />}</header>
       <p>{says.replace(/(\d) (?=(?:m|ft|km\/h|mph)\b)/g, '$1\u00a0') || 'No one thing stands out here. Watch both films.'}</p>
       <PickCorner st={st} corner={c} main since={went.current} />
     </section>
