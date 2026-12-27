@@ -67,6 +67,22 @@ try {
       await ctx.close()
     })))
   }))
+  if (!asked || asked === '--all') {
+    // One of the first files comes only the fourth time, and the app without it: it was loaded again some seconds later, with a film or a word on its way.
+    const { ctx, page } = await open(state)
+    let loads = 0, asks = 0
+    page.on('request', (r) => { if (r.isNavigationRequest()) loads++ })
+    await ctx.route(/\/assets\/SocialApp-[^/]*\.js$/, (r) => (asks++ < 3 ? r.abort() : r.continue()))
+    // What sees to the line comes after that file was given up twice, as on a slow machine.
+    await ctx.route(/\/assets\/(nav|offline)-[^/]*\.js$/, async (r) => { await wait(1500); await r.continue() })
+    await page.goto(`${BASE}/#/lap/s1`)
+    const there = await until(() => page.getByRole('button', { name: /comments?$/ }).filter({ visible: true }).first().isVisible(), 25_000)
+    await wait(5000)
+    const well = there && loads === 1 && asks > 3
+    if (!well) bad++
+    console.log(`${well ? 'ok  ' : 'FAIL'} a page that has come up is not loaded again for one file${well ? '' : `: there ${there}, loaded ${loads} times, the file asked ${asks} times`}`)
+    await ctx.close()
+  }
   const ways = Object.keys(WAYS).filter((w) => (few ? /nothing|third of/.test(w) : w.includes(onlyWay)))
   console.log(`\n| | ${ways.join(' | ')} |\n|---|${ways.map(() => '---').join('|')}|`)
   for (const [name, by] of Object.entries(table)) console.log(`| ${name} | ${ways.map((w) => by[w] ?? '–').join(' | ')} |`)

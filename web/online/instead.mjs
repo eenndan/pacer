@@ -259,10 +259,11 @@ export const inWorkers = () => ({
 })
 /** First of all in the page, after the one line that has to be within its first KB: what lies open is its reader's (swap.js). */
 const FIRST = `<script>!function(){${readFileSync(new URL('./swap.js', import.meta.url), 'utf8').replace(/^ *\/\/.*\n/gm, '').replace('export ', '')}try{swap(localStorage.getItem('pacer.online.who')||'')}catch(e){}}()</script>`
-/** One of the app's first files did not come, and nothing runs yet that could say so: it is said here, and the page asked for again once the server answers (SRV-94). offline.ts puts its own in the place of `pacerFile`. */
-const FELL = `<script>!function(){var on,p,f=window.pacerFile=function(){return new Promise(fell)};function say(t){if(!p){p=document.createElement('p');p.id='fell';p.setAttribute('role','status');p.style.cssText='position:fixed;inset:40% 16px auto;margin:0;text-align:center;font:600 17px/1.4 system-ui';document.body.append(p)}p.textContent=t}
-function fell(){if(on)return;on=1;say("Pacer didn't load: no connection. It goes on by itself.");setInterval(function(){fetch('./manifest.webmanifest',{cache:'no-store'}).then(function(r){if(r.ok)location.reload()},function(){})},3000)}
-addEventListener('error',function(e){var t=e.target;if(t.tagName=='SCRIPT'&&t.type=='module')fell()},true);setTimeout(function(){if(!on&&window.pacerFile==f)say('The connection is slow. Still loading')},7000)}()</script>`
+/** One of the app's first files did not come, and nothing runs yet that could say so: it is said here, and the page asked for again once the server answers (SRV-94). offline.ts puts its own in the place of
+ *  `pacerFile` and asks for what waits here: a page that has come up all the same is not loaded again, with a film or a word on its way. */
+const FELL = `<script>!function(){var on,p,dead,f=window.pacerFile=function(go){fell();return new Promise(function(ok,no){f.due.push([go,ok,no])})};f.due=[];function say(t){if(!p){p=document.createElement('p');p.id='fell';p.setAttribute('role','status');p.style.cssText='position:fixed;inset:40% 16px auto;margin:0;text-align:center;font:600 17px/1.4 system-ui';document.body.append(p)}p.textContent=t}
+function fell(){if(on)return;on=1;say("Pacer didn't load: no connection. It goes on by itself.");var i=setInterval(function(){if(!dead&&window.pacerFile!=f)return clearInterval(i);fetch('./manifest.webmanifest',{cache:'no-store'}).then(function(r){if(r.ok&&(dead||window.pacerFile==f))location.reload()},function(){})},3000)}
+addEventListener('error',function(e){var t=e.target;if(t.tagName=='SCRIPT'&&t.type=='module'){dead=1;fell()}},true);setTimeout(function(){if(!on&&window.pacerFile==f)say('The connection is slow. Still loading')},7000)}()</script>`
 
 /** @returns {import('vite').Plugin} */
 export function words(web) {

@@ -49,13 +49,16 @@ export async function tries<T>(f: (n: number) => Promise<T>, missed: (e: unknown
     }
   }
 }
-declare global { interface Window { pacerFile?: (go: () => Promise<unknown>) => Promise<unknown> } }
+declare global { interface Window { pacerFile?: File_ & { due?: [Parameters<File_>[0], (v: unknown) => void, (e: unknown) => void][] } } }
+type File_ = (go: () => Promise<unknown>) => Promise<unknown>
+const before = window.pacerFile?.due ?? []
 /** A file of the app that did not come (scripts/chunk-plugin.mjs): "This page didn't load" stood there though the line was back (SRV-94). One that the server has no more is not waited for. */
 window.pacerFile = (go) => {
   let gone = 0
   return tries(() => go().catch(async (e: unknown) => { reached(false); await probe(); if (!out) gone++; throw e }), () => gone < 3, Infinity)
 }
 
+for (const [go, ok, no] of before) window.pacerFile(go).then(ok, no)
 document.getElementById('fell')?.remove()   // said before this file was here (instead.mjs)
 
 /** Something this page asked for did not come, and the page went on without it. */
