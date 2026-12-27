@@ -2,7 +2,7 @@
 // quicker drivers do, one lap each.
 // In the chunk of Usual.tsx; the figures: passes.ts, habit.ts.
 import { useState } from 'preact/hooks'
-import { U, kmh, lapTime } from '../app/format'
+import { U, hundredths, kmh, lapTime } from '../app/format'
 import { useLive } from '../community/use'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -83,12 +83,12 @@ function Passes(props: { passes: readonly Pass[]; on: Pass; ref_: Pass | null; n
   const { passes, on, ref_, name } = props, [open, show] = useState(false), all = [...passes].sort((a, b) => a.ms - b.ms), best = all[0]!, by = on.ms - best.ms, told = by >= partLevel({ level: [on.level, best.level] })
   return <>
     <div class="hb-best"><button type="button" class="k-btn small" onClick={() => props.play(best)}><Icon name="play" fill size={16} />{name === 'You' ? 'Your' : `${name}'s`} best here</button>
-      <span class="k-meta">{best.key === ref_?.key ? 'It is the reference' : best === on ? 'It is this lap' : told ? `${(by / 1000).toFixed(2)} s quicker than this lap` : 'Level with this lap'}</span></div>
+      <span class="k-meta">{best.key === ref_?.key ? 'It is the reference' : best === on ? 'It is this lap' : told ? `${hundredths(by)} s quicker than this lap` : 'Level with this lap'}</span></div>
     <ul class="hb-list" aria-label={`${name}: each pass`}>{all.slice(0, open ? all.length : FIRST).map((p) => {
       const d = ref_ && p.key !== ref_.key ? p.ms - ref_.ms : null, even = d !== null && Math.abs(d) < partLevel({ level: [p.level, ref_!.level] }), film = filmed(p)
       return <li key={p.key}>
         <b class="tnum">{lapTime(p.post.lapTimeS)}<small>{[p === on ? 'This lap' : '', film ? '' : 'No film here'].filter(Boolean).join(' \u00b7 ')}</small></b>
-        <span class="tnum" data-is={d === null || even ? 'level' : d < 0 ? 'gain' : 'loss'}>{d === null ? 'Reference' : even ? 'Level' : `${d > 0 ? '+' : '\u2212'}${(Math.abs(d) / 1000).toFixed(2)} s`}</span>
+        <span class="tnum" data-is={d === null || even ? 'level' : d < 0 ? 'gain' : 'loss'}>{d === null ? 'Reference' : even ? 'Level' : `${d > 0 ? '+' : '\u2212'}${hundredths(d)} s`}</span>
         {d === null ? null : <button type="button" class="k-btn small" onClick={() => props.play(p)} aria-label={`Play the pass of the ${lapTime(p.post.lapTimeS)}${film ? '' : ', without a film'}`}><Icon name="play" fill size={16} />Play</button>}
       </li>
     })}</ul>

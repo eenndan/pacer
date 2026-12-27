@@ -1,5 +1,6 @@
 // Several passes of one corner against one lap (WEB-284): how many are faster at its slowest point, and quicker through it, by more than GPS can tell.
 // They are counted, and nothing more is made of them: no cause, no chance of the next one (refused-2026-09.md §3, §8). Pure, no DOM.
+import { hundredths } from '../app/format'
 import { type CompareAnswer, type CornerCard, partLevel, type Part, speedLevel } from './types'
 
 /** One lap through one corner. `min`: m/s at its slowest; `ms`: through it, `level`: what it asks for there (types.ts levelOf). */
@@ -55,7 +56,7 @@ export function unusual(own: Pick<Went, 'ms' | 'level'>, others: readonly Pick<W
 /** "Your pass is a one-off: usually 0.62 s slower, on 7 of 7 other laps". `name`: as the table calls the lap; `there`: its driver's laps, this one too. */
 export function unusualSays(name: string, u: Unusual, there: number): string {
   const whose = name === 'You' ? 'Your' : `${name}'s`
-  return `${whose} pass is ${u.once ? 'a one-off' : 'unusual'}: usually ${(Math.abs(u.byMs) / 1000).toFixed(2)} s ${u.byMs > 0 ? 'slower' : 'quicker'}, on ${u.n} of ${u.of} other laps${there > LAPS_MOST ? `, taken evenly from ${there - 1}` : ''}`
+  return `${whose} pass is ${u.once ? 'a one-off' : 'unusual'}: usually ${hundredths(u.byMs)} s ${u.byMs > 0 ? 'slower' : 'quicker'}, on ${u.n} of ${u.of} other laps${there > LAPS_MOST ? `, taken evenly from ${there - 1}` : ''}`
 }
 
 export const SAME_MS = 5

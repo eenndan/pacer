@@ -166,7 +166,7 @@ async function cara() {
       await old.on('menuitem', /^Post lap/).click()
       const s = old.page.getByRole('dialog').filter({ hasText: 'Post a lap' })
       await s.getByRole('combobox', { name: 'Caption' }).fill(`Before ${i} ${salt}`)
-      await s.getByRole('button', { name: 'Post', exact: true }).click()
+      await s.getByRole('button', { name: /^(Next|Post)$/ }).click()
       await old.page.getByRole('article').filter({ hasText: `Before ${i} ${salt}` }).first().waitFor()
       // As long as the page is at it: writing a film takes a machine without a graphics chip minutes. It says itself when that fails.
       const began = Date.now()

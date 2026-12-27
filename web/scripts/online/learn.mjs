@@ -42,7 +42,7 @@ try {
   await ann.on('menuitem', /^Post lap/).click()
   const sheet = ann.page.getByRole('dialog').filter({ hasText: 'Post a lap' }), name = ann.page.getByRole('textbox', { name: "Track's name" }), there = ann.page.getByRole('article').filter({ hasText: words }).first()
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
-  await sheet.getByRole('button', { name: 'Post', exact: true }).click()
+  await sheet.getByRole('button', { name: /^(Next|Post)$/ }).click()
   await name.or(there).first().waitFor()
   // At once: what was typed is no second press on Post (ShareSheet.tsx).
   if (await name.isVisible()) { await name.fill(`Learn ${salt}`); await name.press('Enter'); await there.waitFor() }

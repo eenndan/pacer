@@ -111,7 +111,7 @@ export interface ComparePlayerProps {
 
 const VIEWS = [['side', 'Side'], ['stack', 'Stack'], ['wipe', 'Wipe'], ['ghost', 'Ghost'], ['pip', 'PiP']] as const satisfies readonly (readonly [View & Sign, string])[]
 const RATES = [1, 0.5, 0.25] as const, RATE = { 1: '1×', 0.5: '½×', 0.25: '¼×' } as Record<number, string>
-const TOLD: Record<string, string> = { place: 'Both at the same place on the track, give or take a few metres', moment: 'Both start at once, at real speed: the quicker pulls away' }
+const TOLD: Record<string, string> = { place: 'Both at the same place on the track, as near as GPS can tell', moment: 'Both start at once, at real speed: the quicker pulls away' }
 const WHOLE: Span = [0, 1], NONE: readonly never[] = []
 const KEPT = 'pacer.compare.view'
 const IDLE_MS = 2000, PRESS_MS = 320, SLIP = 7, SEAM_PX = 32
@@ -225,7 +225,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       p.toggleAttribute('data-part', all !== null)
       p.dataset.is = all === null ? is : even ? 'level' : all < 0 ? 'ahead' : 'behind'
       say(p.querySelector('b'), all === null ? text : gap(all))
-      say(p.querySelector('small'), all !== null ? `${even ? 'level ' : ''}${/ to /.test(part!.name) ? '' : 'in '}${part!.name}` : first === null ? 'level' : `${first ? b.name : a.name} ahead`)
+      say(p.querySelector('small'), all !== null ? `${/ to /.test(part!.name) ? '' : 'in '}${part!.name}${even ? ', too close to tell' : ''}` : first === null ? (text === '0.000' ? 'level' : 'too close to tell') : `${first ? b.name : a.name} ahead`)
     }
     // Read out when it is asked for: the bar's own words.
     inWords(r, `${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)

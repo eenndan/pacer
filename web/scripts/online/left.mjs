@@ -43,7 +43,7 @@ async function person(name, viewport, touch) {
 async function post(p, words, track) {
   await p.wait(1200)
   await p.page.getByRole('combobox', { name: 'Caption' }).fill(words)
-  await p.on('Post').click()
+  await p.on(track ? 'Next' : 'Post').click()
   if (track) { const f = p.page.locator('dialog[open]').last(); await f.getByLabel("Track's name").fill(track); await p.page.keyboard.press('Enter') }
 }
 const there = (await (await fetch(`${BASE}/api/social/tracks`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASE }, body: '{}' })).json()).value
@@ -76,7 +76,7 @@ try {
   ok('it offers the day it was driven, and has not chosen it', (await day.innerText()).includes(SAID) && await day.getAttribute('aria-checked') === 'false')
   await day.click(); await ann.shot('day')
   await ann.page.getByRole('combobox', { name: 'Caption' }).fill('Quick one')
-  await ann.on('Post').click()
+  await ann.on('Next').click()
   { const f = ann.page.locator('dialog[open]').last(); await f.getByLabel("Track's name").fill('Mira Ring'); await ann.page.keyboard.press('Enter') }
   const a = await lapOf(ben, 'ann'), is = `0:${a.lapTimeS.toFixed(3).padStart(6, '0')}`
   ok('and the time GPS measured is what went up', gps.includes(is), `${is} of ${gps}`)
