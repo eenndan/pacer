@@ -45,7 +45,7 @@ export function LastSession(props: { none: ComponentChildren }) {
   return (
     <section class="own-last" aria-labelledby="own-last">
       <a class="own-art" data-theme="dark" href={href} tabIndex={-1} aria-hidden="true">{art ? <TrackArt line={art} /> : <Icon name="flag-checkered" size={28} />}</a>
-      <div class="own-what"><h2 id="own-last"><a href={href}>{open ? 'Your open session' : 'Your last session'}</a></h2><p class="own-time"><LapTime s={rec.fastestS} size="m" /></p>
+      <div class="own-what"><h2 id="own-last"><a href={href}>Your last recording</a></h2><p class="own-time"><LapTime s={rec.fastestS} size="m" /></p>
         <p class="k-meta">{[at, plural(rec.lapCount, 'lap'), ago(drivenAt(rec))].join(' · ')}</p>{k.shared.length ? <span class="own-only"><Icon name="share-network" size={14} />{plural(k.shared.length, 'lap')} shared</span> : <Mine />}</div>
       <button type="button" class="k-btn small primary" disabled={busy} onClick={go}><Icon name="square-split-horizontal" size={18} />Compare<Icon name="caret-right" size={16} /></button>
     </section>

@@ -49,7 +49,7 @@ try {
   for (const [who, viewport] of [['ben', { width: 390, height: 844 }], ['bea', { width: 1440, height: 900 }]]) {
     const ben = await person(who, viewport), { page } = ben
     await ben.open(film('then'))
-    const go = page.locator('.db-acts .go:not(.wait)')
+    const go = page.locator('.db-acts .db-rival')
     await go.waitFor()
     ok(`${who}: the debrief names who is quicker at C1: "${(await go.innerText()).replace(/\n/g, ', ')}"`, (await go.innerText()).startsWith(`See ${ann.handle} in C1\n0.`))
     await ben.shot('1-debrief')

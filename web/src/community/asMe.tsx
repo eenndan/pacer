@@ -42,7 +42,7 @@ async function joined(from: HTMLElement | null, named: boolean, act: () => unkno
   const me = await api.me()
   if (!me || (named && me.handle === 'you')) {
     let there = false
-    await openSheet({ title: 'Who is driving?' }, (close) => <Join done={() => { there = true; touch('~scenes'); close() }} />)
+    await openSheet({ title: 'Your name and picture' }, (close) => <Join done={() => { there = true; touch('~scenes'); close() }} />)
     if (!there) { from?.focus({ preventScroll: true }); return }
   }
   await act()

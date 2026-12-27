@@ -18,7 +18,7 @@ const Edit = (props: { post: LapPost; onChange: () => void }) => (
 const ToFile = (props: { post: LapPost }) => <Opens label="Send to a friend" icon="download-simple" load={() => import('../friends/SendFriend')} open={(m, from) => m.openSendFriend(from, { post: props.post })} />
 
 const ToClip = (props: { post: LapPost }) => (
-  <Opens label="Save a vertical clip" icon="video-camera" load={() => import('../cards/Clip')} open={(m, from) => m.clipOf(from, props.post)} />
+  <Opens label="Save a video" icon="video-camera" load={() => import('../cards/Clip')} open={(m, from) => m.clipOf(from, props.post)} />
 )
 /** Who sees one's own post, changed in place (WEB-111). `onChange`: what is ranked, and what it is compared with, may be others. */
 function Audience(props: { post: LapPost; onChange: () => void }) {

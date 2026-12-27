@@ -95,9 +95,9 @@ function Name(props: { user: User; done: () => void }) {
         {[own, ...faces].map((x, i) => <button key={x} type="button" role="radio" tabIndex={radioTab([own, ...faces], x, seed)} aria-checked={x === seed} aria-label={`Helmet ${i + 1}`} onClick={() => wear(x)}><Avatar user={{ name: ' ', avatarSeed: x }} size={36} /></button>)}
         <button type="button" aria-label="Other helmets" onClick={() => deal(faces.map(other))}><Icon name="arrow-counter-clockwise" size={20} /></button>
       </div>
-      <h3>Who is driving?</h3>
+      <h3>Your name and picture</h3>
       <label>Name<input ref={first} name="name" autocomplete="name" maxLength={40} required value={name} onInput={(e) => named(e.currentTarget.value)} /></label>
-      <label>Handle<span class="si-at"><i aria-hidden="true">@</i><input name="handle" autocomplete="off" autocapitalize="none" spellcheck={false} maxLength={21} required value={handle} onInput={(e) => { type(true); say(null); setHandle(e.currentTarget.value) }} /></span></label>
+      <label>Username<span class="si-at"><i aria-hidden="true">@</i><input name="handle" autocomplete="off" autocapitalize="none" spellcheck={false} maxLength={21} required value={handle} onInput={(e) => { type(true); say(null); setHandle(e.currentTarget.value) }} /></span></label>
       <Wrong line={error} />
       <button type="submit" class="k-btn primary big wide" disabled={busy || !name.trim() || !handle.trim()}>Continue</button>
     </form>

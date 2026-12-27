@@ -43,7 +43,7 @@ export function ProfileForm(props: { user: User | null; onDone: () => void }) {
         </div>
       </div>
       <label>Name<input name="name" maxLength={40} required value={name} onInput={(e) => named(e.currentTarget.value)} autocomplete="off" /></label>
-      <label>Handle<span class="ed-at"><i aria-hidden="true">@</i><input name="handle" maxLength={21} required value={handle} onInput={(e) => { type(true); setHandle(e.currentTarget.value) }} autocomplete="off" autocapitalize="none" spellcheck={false} /></span></label>
+      <label>Username<span class="ed-at"><i aria-hidden="true">@</i><input name="handle" maxLength={21} required value={handle} onInput={(e) => { type(true); setHandle(e.currentTarget.value) }} autocomplete="off" autocapitalize="none" spellcheck={false} /></span></label>
       <label>Bio<textarea name="bio" rows={2} maxLength={160} value={bio} onInput={(e) => setBio(e.currentTarget.value.replace(/\n/g, ' '))} /></label>
       <label>Kart and engine<input name="kart" maxLength={KART_MAX} value={kart} onInput={(e) => setKart(e.currentTarget.value)} autocomplete="off" /></label>
       <fieldset><legend>Class</legend><div class="k-chips">{VEHICLE_CLASSES.map((c) => <Chip key={c} on={cls === c} onClick={() => setCls(cls === c ? null : c)}>{c}</Chip>)}</div></fieldset>

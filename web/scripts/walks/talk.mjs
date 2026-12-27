@@ -6,7 +6,7 @@ import { expect, PHONE, until, voice } from '../smoke-kit.mjs'
 const spoken = async (page, on, begin) => {
   await on('button', begin).click()
   await on('button', 'Stop').waitFor()
-  await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-8]$/).waitFor()
+  await page.getByRole('region', { name: 'Record your voice' }).getByText(/^0:5[0-8]$/).waitFor()
   await on('button', 'Stop').click()
   await on('button', 'Listen').waitFor()
 }
@@ -38,7 +38,7 @@ const unspoken = async (page, on, send) => {
   expect(!(await on('button', 'Record').count()) && await on('button', 'Write').count(), 'a recording is offered, or writing is not')
   await on('button', 'Without sound').click()
   await on('button', 'Stop').waitFor()
-  await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-8]$/).waitFor()
+  await page.getByRole('region', { name: 'Record your voice' }).getByText(/^0:5[0-8]$/).waitFor()
   await on('button', 'Stop').click()
   await on('button', 'Watch').waitFor()
   await on('button', /^To the (message|review)$/).click()
@@ -57,7 +57,7 @@ const toReview = async ({ page, go, on }) => {
   await on('link', /What am I doing wrong here/).click()
   await on('textbox', /^Note at C/).fill('Brake later')
   await on('button', 'Answer by voice').click()
-  await on('region', 'Talk over it').or(on('button', /^Against/).first()).first().waitFor()
+  await on('region', 'Record your voice').or(on('button', /^Against/).first()).first().waitFor()
   if (await on('button', /^Against/).count()) await on('button', /^Against/).first().click()
 }
 /** How many sounds the community's store has; `n`: whether it is so many. */
@@ -177,12 +177,12 @@ export default {
   'talk-over': async ({ page, go, on, step }) => {
     await voice(page)
     await go('#/compare/s156/s1')
-    await on('button', 'Talk over it').first().click()
+    await on('button', 'Record your voice').first().click()
     await on('button', 'Record').click()
     step('recording')
     await on('button', 'Stop').waitFor()
     await on('button', 'C2').first().click()
-    await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-7]$/).waitFor()
+    await page.getByRole('region', { name: 'Record your voice' }).getByText(/^0:5[0-7]$/).waitFor()
     await on('button', 'Stop').click()
     await on('button', 'Listen').waitFor()
     await on('button', 'Post it').click()
@@ -208,7 +208,7 @@ export default {
   'talk-draw': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await voice(page)
     await go('#/compare/s156/s1?p=c2')
-    await on('button', 'Talk over it').first().click()
+    await on('button', 'Record your voice').first().click()
     // By the page's own clock: from when it says that it records to when the pen is lifted.
     await page.evaluate(() => {
       window.__drew = []
@@ -335,7 +335,7 @@ export default {
     await on('button', 'Open analysis').click()
     await on('group', 'Session summary').waitFor()
     await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
-    await on('button', 'Talk over it').click()
+    await on('button', 'Record your voice').click()
     await spoken(page, on, 'Record')
     await on('button', 'Keep it').click()
     step('whose')

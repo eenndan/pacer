@@ -89,7 +89,7 @@ function Yours({ is }: { is: Told }) {
         {asks ? <button type="button" class="k-btn big primary" onClick={() => void saySent([k]).catch(bad)}><Icon name="check" size={20} />Yes, sent</button> : null}
         {own && theirs ? <button type="button" class={`k-btn big ${mine ? '' : 'primary'}`} onClick={(e) => send(e, true)}><Icon name="arrows-left-right" size={20} />Answer with my lap</button> : null}
         {theirs && !own ? <button type="button" class={`k-btn big ${mine ? '' : 'primary'}`} onClick={() => addVideoFor(theirs.id, theirs.author.name)}><Icon name="video-camera" size={20} />Add my video</button> : null}
-        {pair ? <a class="k-btn big" href={`${to.compare(pair[1].id, pair[0].id)}?talk`}><Icon name="microphone" size={20} />Talk over it</a> : null}
+        {pair ? <a class="k-btn big" href={`${to.compare(pair[1].id, pair[0].id)}?talk`}><Icon name="microphone" size={20} />Record your voice</a> : null}
         {pair ? <a class="k-btn big" href={composeHref({ a: pair[0].id, b: pair[1].id })}><Icon name="pencil-simple" size={20} />Write notes</a> : null}
         {theirs && (pair || !own) ? <button type="button" class="k-btn big" onClick={(e) => send(e, false)}><Icon name="paper-plane-tilt" size={20} />Send a few words</button> : null}
         {theirs ? <a class="k-btn big" href={pair ? to.compare(pair[1].id, pair[0].id) : to.compare(theirs.id)}><Icon name="square-split-horizontal" size={20} />Open in Compare</a> : null}

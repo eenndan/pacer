@@ -102,7 +102,7 @@ try {
   await ann.page.evaluate(() => { const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); navigator.mediaDevices.getUserMedia = async () => d.stream.clone() })
   await ann.go(`#${asked}`, 4000)
   await ann.on('Answer with my lap').click()
-  await ann.on('Talk over it', 'link').click({ timeout: 10_000 }).catch(() => {})
+  await ann.on('Record your voice', 'link').click({ timeout: 10_000 }).catch(() => {})
   const may = /compare/.test(ann.page.url())
   ok('she may answer', may, await ann.page.locator('.k-toast').allInnerTexts().then(String))
   if (may) {

@@ -22,7 +22,7 @@ async function mates(): Promise<One[]> {
 }
 async function everyone(): Promise<One[]> {
   const [r, t] = await Promise.all([withCircle(), threads().catch(() => ({ items: [] }))])
-  const last = new Map(t.items.filter((x) => x.people.length === 1 && !x.request).map((x, i) => [x.people[0]!.id, i]))
+  const last = new Map(t.items.filter((x) => x.people.length === 1 && !x.group && !x.request).map((x, i) => [x.people[0]!.id, i]))
   const follows = (u: User) => r.follows(r.id, u.id), rank = (u: User) => (last.has(u.id) ? last.get(u.id)! : byFile(u) ? 50 : follows(u) ? 100 : 200)
   const known = new Map([...t.items.filter((x) => !x.request).flatMap((x) => x.people), ...r.people].map((u) => [u.id, u]))
   return [...known.values()].filter((u) => u.id !== r.id && !r.blocked(u.id)).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((user) => ({ user, line: byFile(user) ? 'Gets it as a file' : `${lineFor(user)}${r.sample(user.id) ? ' · Sample' : ''}` }))
