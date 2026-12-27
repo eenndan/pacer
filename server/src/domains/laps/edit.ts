@@ -61,4 +61,5 @@ export async function setVisibility(c: Ctx, postId: string, visibility: Visibili
 
 export const weighed = async (c: Ctx): Promise<number> => (c.me ? (await c.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM laps WHERE author_id = ${c.who} AND kept_by IS NULL AND gone_at IS NULL AND weight_kg IS NOT NULL`))!.n : 0)
 /** No lap counts as edited for it, or the mark would tell that there was a weight. */
-export async function unweigh(c: Ctx): Promise<number> { need(c); return c.run(sql`UPDATE laps SET weight_kg = NULL, weight_for = 'private' WHERE author_id = ${c.who} AND kept_by IS NULL AND gone_at IS NULL AND weight_kg IS NOT NULL`) }
+// By the laps themselves: what D1 says it changed has what triggers wrote in it.
+export async function unweigh(c: Ctx): Promise<number> { need(c); return (await c.all(sql`UPDATE laps SET weight_kg = NULL, weight_for = 'private' WHERE author_id = ${c.who} AND kept_by IS NULL AND gone_at IS NULL AND weight_kg IS NOT NULL RETURNING id`)).length }

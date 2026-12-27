@@ -33,8 +33,8 @@ function rows() {
   try { for (const t of all) for (const r of d.prepare(`SELECT * FROM "${t}"${t === 'blobs' ? ' WHERE used_by IS NOT NULL' : t === 'boards' ? ' WHERE laps > 0' : ''}`).all()) { const k = `${t} ${JSON.stringify(long(t, r))}`; out.set(k, (out.get(k) ?? 0) + 1) } } finally { d.close() }
   return out
 }
-/** When a file began to be somebody's says nothing: it is asked only of those that are nobody's. That a challenge's start was told is the clean-up's own mark. */
-const plain = (s) => s.replace(/^(challenges .*"told":)\d/, '$1<told>').replace(/^(blobs .*"at":)\d+/, '$1<at>').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>').replace(/k-[a-z0-9]+-key/g, '<key>').replace(/#\d+/g, '<n>').replace(/\b1[789]\d{11}(\.\d+)?\b/g, '<at>').replace(/"(rowid|id)":\d+/g, '"$1":<n>').replace(/[0-9a-f]{32,64}/g, '<hash>').replace(/cut_z[a-z0-9]+/g, '<z>').replace(/"avatar_seed":\d+/g, '"avatar_seed":<n>')
+/** What is drawn by chance when something changes (0086) says nothing. When a file began to be somebody's says nothing: it is asked only of those that are nobody's. That a challenge's start was told is the clean-up's own mark. */
+const plain = (s) => s.replace(/"(ties_turn|own_turn|turn)":\d+/g, '"$1":<chance>').replace(/^(challenges .*"told":)\d/, '$1<told>').replace(/^(blobs .*"at":)\d+/, '$1<at>').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>').replace(/k-[a-z0-9]+-key/g, '<key>').replace(/#\d+/g, '<n>').replace(/\b1[789]\d{11}(\.\d+)?\b/g, '<at>').replace(/"(rowid|id)":\d+/g, '"$1":<n>').replace(/[0-9a-f]{32,64}/g, '<hash>').replace(/cut_z[a-z0-9]+/g, '<z>').replace(/"avatar_seed":\d+/g, '"avatar_seed":<n>')
 /** Rows more, and rows less, as sorted text. */
 const between = (was, is) => [...[...is].flatMap(([k, m]) => Array(Math.max(0, m - (was.get(k) ?? 0))).fill(`+ ${plain(k)}`)), ...[...was].flatMap(([k, m]) => Array(Math.max(0, m - (is.get(k) ?? 0))).fill(`- ${plain(k)}`))].sort()
 

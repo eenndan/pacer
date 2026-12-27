@@ -47,11 +47,13 @@ ok('without end neither, nor mail to one who did not ask', (await guest.once('mo
 
 // ---- staff are told, and those who reported
 const clean = async () => { await db(`DELETE FROM upkeep WHERE k = 'told-staff'`); await cron(); await new Promise((r) => setTimeout(r, 200)) }
+const heads = async () => (await db(`SELECT text FROM outbox WHERE to_email = '${mail('boss')}' AND subject LIKE 'Pacer: %new report%'`)).map((r) => r[0]), before = (await heads()).length   // other checks let the clean-up run too
 await clean()
-const news = (await wait(mail('boss'), 1)).filter((m) => /new reports?$/.test(m.subject))
-ok('staff get a mail that there are reports: how many and how old, not what', news.length === 1 && /^\d+ waits? for a decision/.test(news[0].text) && !/Rude|child|nt_/.test(news[0].text))
+let news = []
+for (let i = 0; i < 40 && (news = await heads()).length <= before; i++) await new Promise((r) => setTimeout(r, 50))
+ok('staff get a mail that there are reports: how many and how old, not what', news.length > before && news.every((x) => /^\d+ waits? for a decision/.test(x) && !/Rude|child|nt_/.test(x)))
 await cron()
-ok('and not every quarter of an hour', (await mails(mail('boss'))).filter((m) => /new reports?$/.test(m.subject)).length === 1)
+ok('and not every quarter of an hour', (await heads()).length === news.length)
 const waits = (await boss.ask(`${A}state`)).waiting
 ok('they see in Settings and among the server’s state how many wait', waits >= 1 && (await boss.ask(`${S}health`)).says.some((s) => /reports? waits? for a decision$/.test(s.line)) && (await bob.ask(`${A}state`)).waiting === undefined)
 await boss.ask(`${S}decide`, lapReport.key, 'hide', 'It shows a child')

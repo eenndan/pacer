@@ -171,8 +171,9 @@ try {
     await Promise.race([rest(ms), end])
     try { process.kill(-p.pid, 'SIGKILL') } catch { /* it had ended */ }
     await end; await rest(300)
+    // With a lap the mark of its driver's own laps moves (0086), which is in `users`.
     const d = differs(first, rowsOf(state)), done = sql("SELECT COUNT(*) AS n FROM d1_migrations WHERE name = '9999_next.sql'")[0].n
-    saw.push(!d.length && !done ? 'nothing' : done && d.sort().join() === 'd1_migrations,laps,next_b' ? 'all' : `torn: ${d} ${done}`)
+    saw.push(!d.length && !done ? 'nothing' : done && d.sort().join() === 'd1_migrations,laps,next_b,users' ? 'all' : `torn: ${d} ${done}`)
     if (done) break
   }
   ok(`struck down in the middle of it: all of it or nothing (${saw.join(', ')})`, saw.every((s) => s === 'nothing' || s === 'all'))
