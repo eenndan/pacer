@@ -18,7 +18,7 @@ import { deal } from './edge-runner.mjs'
 
 /** Seconds each takes alone. `empty`: on a server with nobody and nothing on it. `own`: it starts what it needs itself. */
 const WALKS = {
-  again: { s: 45 }, another: { s: 45 }, day: { s: 32 }, dayfound: { s: 60 }, due: { s: 45 }, duel: { s: 45 }, eyes: { s: 14 }, felt: { s: 45, empty: true }, filed: { s: 25 }, first: { s: 105, empty: true }, keep: { s: 45 }, keys: { s: 45 }, laid: { s: 57 }, learn: { s: 47, empty: true }, left: { s: 88, empty: true }, midway: { s: 45 }, newcomer: { s: 94 }, notices: { s: 44 }, outlasts: { s: 45 }, person: { s: 45, own: true }, pictures: { s: 45 }, resent: { s: 45 }, signin: { s: 45 }, tabs: { s: 45 }, together: { s: 233, empty: true }, two: { s: 40 },
+  again: { s: 4 }, another: { s: 45 }, day: { s: 32 }, dayfound: { s: 70 }, due: { s: 15 }, duel: { s: 11 }, eyes: { s: 14 }, felt: { s: 150, empty: true }, filed: { s: 25 }, first: { s: 105, empty: true }, keep: { s: 150 }, keys: { s: 16 }, laid: { s: 57 }, learn: { s: 47, empty: true }, left: { s: 88, empty: true }, midway: { s: 15 }, newcomer: { s: 94 }, notices: { s: 44 }, outlasts: { s: 82 }, person: { s: 45, own: true }, pictures: { s: 116 }, resent: { s: 7 }, signin: { s: 15 }, tabs: { s: 29 }, together: { s: 233, empty: true }, two: { s: 40 },
 }
 /** What is no walk to be run by itself, and why. */
 const NOT = {
