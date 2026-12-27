@@ -226,8 +226,8 @@ rests). 200,000 laps take half a day, 1.2 million three. Both forms are read, so
 short lap; after a way back and a second deploy the week begins anew. Two versions served beside each other for longer than that would do harm. What becomes free stays in the file and is filled again: the file itself does not
 shrink, and staff are told its size.
 
-**When 10,000 drivers with ten laps a month each fill it** (*estimate*): before, in the 8th month (the 14 that were written here had no clocks in them); now in the 18th, or the 21st when it is counted that news go
-after half a year.
+**When 10,000 drivers with ten laps a month each fill it** (*estimate*): before, in the 8th month (the 14 that were written here had no clocks in them); now in the 17th, or the 21st when it is counted that news go
+after half a year. The indexes and counts of the sections below are in it (5,940 bytes a lap with them); ids as long as real ones make each lap somewhat larger, before as after.
 
 ## Rows, the largest first
 
