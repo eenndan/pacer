@@ -4,7 +4,7 @@ import { plainText } from '../../../../web/src/social/outside'
 import { checks, passed } from '../../check'
 import type { CheckFirst } from '../../checked'
 import { type Ctx, need, newId, no } from '../../ctx'
-import { addressOf, limit } from '../../limit'
+import { limit, mayTell } from '../../limit'
 import { mailer } from '../../mail'
 import { keyed } from '../../session'
 import { sql } from '../../sql'
@@ -26,18 +26,18 @@ export const notices: Table = {
     if (why.length < 10) throw no('Say what is wrong with it, in a sentence or two.')
     if (d.true !== true) throw no('Tick that what you wrote is right as far as you know.')
     if (!c.me && checks(c.env) && !(token !== undefined && await passed(c, token))) return { check: true }
-    await limit(c, 'notice', 5, 36e5, addressOf(c))
-    await limit(c, 'notice-line', 10, DAY, addressOf(c))
+    await mayTell(c)
     const at = leadsTo(where), found = at && await thing(c, at.kind, at.id).catch(() => null)
     const ref = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]!).join('')
     // Of somebody's own, or of what whoever writes may not see: it stands in their words alone.
     const is = found && found.by !== c.who ? { kind: at!.kind, id: found.id, was: found.was } : { kind: 'notice' as const, id: ref, was: { text: where } }
     // One a person for each thing, by the table's rule; said again it is the same report with the new words. Without an account each stands by itself.
-    await c.run(sql`INSERT INTO reports (id, by_id, kind, about_id, reason, at, was, words, mail, name, ref) VALUES (${newId('rep')}, ${c.me?.id ?? null}, ${is.kind}, ${is.id}, 'Something else', ${c.now}, ${JSON.stringify(is.was)}, ${why}, ${mail}, ${name || null}, ${ref})
-      ON CONFLICT (by_id, kind, about_id) DO UPDATE SET at = excluded.at, was = excluded.was, words = excluded.words, mail = excluded.mail, name = excluded.name, ref = excluded.ref, done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, told_at = NULL`)
+    // Its number stays: it is in the mails that ask to name it.
+    const { ref: told } = (await c.one<{ ref: string }>(sql`INSERT INTO reports (id, by_id, kind, about_id, reason, at, was, words, mail, name, ref) VALUES (${newId('rep')}, ${c.me?.id ?? null}, ${is.kind}, ${is.id}, 'Something else', ${c.now}, ${JSON.stringify(is.was)}, ${why}, ${mail}, ${name || null}, ${ref})
+      ON CONFLICT (by_id, kind, about_id) DO UPDATE SET at = excluded.at, since = CASE WHEN done_at IS NULL THEN COALESCE(since, at) END, was = excluded.was, words = excluded.words, mail = excluded.mail, name = excluded.name, ref = COALESCE(reports.ref, excluded.ref), done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, told_at = NULL, undone_at = NULL, unseen = NULL RETURNING ref`))!
     // Nothing of what was written is in it: the address may be somebody else's.
-    if (mail) c.later((async () => { await limit(c, 'notice-mail', 3, DAY, await keyed(c, mail)); await mailer(c).send({ to: mail, subject: `Your report ${ref}`, text: `Pacer has your report. Its number is ${ref}. A person looks at it and decides, no program, and then we write to this address.\n\nIf you reported nothing, somebody typed your address by mistake, and there is nothing to do.` }) })().catch(() => {}))
-    return { ref }
+    if (mail) c.later((async () => { await limit(c, 'notice-mail', 3, DAY, await keyed(c, mail)); await mailer(c).send({ to: mail, subject: `Your report ${told}`, text: `Pacer has your report. Its number is ${told}. A person looks at it and decides, no program, and then we write to this address.\n\nIf you reported nothing, somebody typed your address by mistake, and there is nothing to do.` }) })().catch(() => {}))
+    return { ref: told }
   },
 }
 /** `account/object`: why it is wrong that this account is shut. Said again before it was answered, the later words count. */

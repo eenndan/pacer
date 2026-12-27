@@ -29,7 +29,7 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['passkeys', sql`SELECT id, name, transports, made_at, used_at FROM passkeys WHERE user_id = ${me}`],
     ['sessions', sql`SELECT made_at, used_at, ends_at, device FROM sessions WHERE user_id = ${me}`],
     ['browsers', sql`SELECT at, at + ${KNOWN} AS until FROM known WHERE user_id = ${me}`],
-    ['ties', sql`SELECT kind, to_id, ${handle('to_id')} AS handle, at FROM ties WHERE by_id = ${me}`],
+    ['ties', sql`SELECT kind, to_id, CASE WHEN NOT EXISTS (SELECT 1 FROM ties o WHERE o.kind = 'block' AND o.by_id = ties.to_id AND o.to_id = ${me}) THEN ${handle('to_id')} END AS handle, at FROM ties WHERE by_id = ${me}`],
     ['marks', sql`SELECT what, of_id, at FROM marks WHERE by_id = ${me}`],
     ['comments', sql`SELECT * FROM comments WHERE author_id = ${me}`],
     ['tried', sql`SELECT * FROM tried WHERE user_id = ${me}`],
@@ -48,8 +48,8 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['objections', sql`SELECT id, at, text, done_at, back, answer FROM objections WHERE user_id = ${me}`],
     ['analyses', sql`SELECT * FROM analyses WHERE author_id = ${me}`],
     ['analysisComments', sql`SELECT * FROM analysis_comments WHERE author_id = ${me}`],
-    // The name of a group that is before them, as in their list: not of one they left, nor where everybody they knew has blocked them (SRV-101).
-    ['conversations', sql`SELECT t.id, CASE WHEN ${listed(c)} THEN t.name END AS name, t.made_at, t.last_at, p.seen_at, p.muted, p.left_at, p.request FROM thread_people p JOIN threads t ON t.id = p.thread_id WHERE p.user_id = ${me}`],
+    // The name of a group that is before them, and when something was last said there, as in their list: not of one they left, nor where everybody they knew has blocked them (SRV-101).
+    ['conversations', sql`SELECT t.id, CASE WHEN ${listed(c)} THEN t.name END AS name, t.made_at, CASE WHEN ${listed(c)} THEN t.last_at END AS last_at, p.seen_at, p.muted, p.left_at, p.request FROM thread_people p JOIN threads t ON t.id = p.thread_id WHERE p.user_id = ${me}`],
     ['messages', sql`SELECT * FROM messages WHERE by_id = ${me}`],
     ['duels', sql`SELECT * FROM duels WHERE from_id = ${me} OR to_id = ${me}`],
     ['duelWords', sql`SELECT * FROM duel_words WHERE by_id = ${me}`],
@@ -136,8 +136,13 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
     sql`DELETE FROM news WHERE (user_id, key) IN (SELECT by_id, 'report:' || kind || ':' || about_id FROM reports WHERE by_id IS NOT NULL AND (about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN ${said} OR about_id IN ${words} OR (kind NOT IN ('club', 'challenge') AND was ->> '$.who.id' = ${id})))`,
     sql`UPDATE reports SET was = ${JSON.stringify({ who: NOBODY })}, done_at = COALESCE(done_at, ${c.now}), outcome = COALESCE(outcome, 'gone'), words = NULL, why = NULL WHERE about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN ${said} OR about_id IN ${words} OR (kind NOT IN ('club', 'challenge') AND was ->> '$.who.id' = ${id})`,
     sql`UPDATE reports SET was = json_set(was, '$.who', json(${JSON.stringify(NOBODY)})) WHERE (kind = 'club' AND about_id IN (SELECT id FROM clubs WHERE made_by = ${id})) OR (kind = 'challenge' AND about_id IN (SELECT id FROM challenges WHERE made_by = ${id}))`,
+    sql`UPDATE reports SET was = json_remove(was, '$.lap') WHERE kind = 'comment' AND json_extract(was, '$.lap.id') IN ${laps}`,
+    // An open one in their own words alone would be empty.
+    sql`DELETE FROM reports WHERE by_id = ${id} AND kind = 'notice' AND done_at IS NULL`,
     // Nor what they said of others, nor whom to answer. What staff did stays in the log, without whose it was.
-    sql`UPDATE reports SET words = NULL, name = NULL, mail = NULL WHERE by_id = ${id} OR mail = (SELECT email FROM users WHERE id = ${id})`,
+    // One from outside that gave this address, and waits: anybody can type it, so what it says stays.
+    sql`UPDATE reports SET name = NULL, mail = NULL WHERE by_id IS NULL AND done_at IS NULL AND mail = (SELECT email FROM users WHERE id = ${id})`,
+    sql`UPDATE reports SET words = NULL, name = NULL, mail = NULL, was = CASE WHEN kind = 'notice' THEN '{}' ELSE was END WHERE by_id = ${id} OR mail = (SELECT email FROM users WHERE id = ${id})`,
     sql`UPDATE staff_log SET about_id = 'gone', why = NULL WHERE who_id = ${id}`,
     // The laps, with all that hangs on them; then what others were told of them.
     ...without(own),
