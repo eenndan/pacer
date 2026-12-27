@@ -95,9 +95,20 @@ async function clubAt(c: Ctx, r: ClubRow, most: number): Promise<ClubPage> {
   return { ...clubOf(c, r), people, boards }
 }
 const theirs = (c: Ctx): Sql => sql`k.id IN (SELECT club_id FROM club_members WHERE user_id = ${c.who} AND left_at IS NULL)`
-/** All of the reader's, and (but for `own`) the largest of the others. */
-const clubsOf = async (c: Ctx, own = false): Promise<Club[]> => (await clubRows(c, own ? theirs(c) : sql`(${theirs(c)} OR k.id IN (SELECT id FROM clubs ORDER BY members DESC, name_key LIMIT 200))`))
-  .filter((r) => !r.hid).map((r) => clubOf(c, r)).sort((a, b) => +b.member - +a.member || b.members - a.members || a.name.localeCompare(b.name))
+/** `clubRows` of many: whom the reader does not see is asked once, by the clubs those are in, and not at each club. One is there while somebody is in it they may know of (`seesClub`). */
+async function manyFor(c: Ctx): Promise<ClubRow[]> {
+  type Kept = Omit<ClubRow, 'member' | 'hid'> & { hidden_at: number | null }
+  const rows = (more: Sql) => c.all<Kept>(sql`SELECT k.id, k.name, k.about, k.home_track_id, k.made_by, k.hidden_at, k.members, t.name AS t_name FROM clubs k LEFT JOIN tracks t ON t.id = k.home_track_id ${more}`)
+  const [his, big, gone, put] = await Promise.all([
+    c.who ? rows(sql`WHERE ${theirs(c)}`) : [], rows(sql`ORDER BY k.members DESC, k.name_key LIMIT 200`),
+    c.all<{ id: string; n: number }>(sql`SELECT m.club_id AS id, COUNT(*) AS n FROM club_members m WHERE m.user_id IN ${away(c)} AND m.left_at IS NULL GROUP BY m.club_id`),
+    c.who ? c.all<{ id: string }>(sql`SELECT id FROM hidden_groups WHERE user_id = ${c.who} AND kind = 'club'`) : []])
+  const in_ = new Set(his.map((k) => k.id)), less = new Map(gone.map((g) => [g.id, g.n])), off = new Set(put.map((h) => h.id))
+  return [...his, ...big.filter((k) => !in_.has(k.id))].map((k) => ({ ...k, members: k.members - (less.get(k.id) ?? 0), member: +in_.has(k.id), hid: 0 })).filter((k) => k.members > 0 && !off.has(k.id) && (k.hidden_at === null || k.made_by === c.who))
+}
+/** All of the reader's, and (but for `own`) the largest of the others. One's own are few: there the clubs are asked, and not where everybody is that the reader does not see. */
+const clubsOf = async (c: Ctx, own = false): Promise<Club[]> => (own ? (await clubRows(c, theirs(c))).filter((r) => !r.hid) : await manyFor(c))
+  .map((r) => clubOf(c, r)).sort((a, b) => +b.member - +a.member || b.members - a.members || a.name.localeCompare(b.name))
 
 async function mineToRun(c: Ctx, id: unknown): Promise<ClubRow> {
   need(c)
