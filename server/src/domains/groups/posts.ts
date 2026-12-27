@@ -126,8 +126,9 @@ export const posts = {
           AND EXISTS (SELECT 1 FROM club_members WHERE club_id = p.club_id AND user_id = p.by_id AND left_at IS NULL AND quiet_at IS NULL) AND ${kept(of('p.club_id'), of('p.by_id'))}
           AND NOT EXISTS (SELECT 1 FROM ties WHERE (kind = 'block' AND by_id = ${c.who} AND to_id = p.by_id) OR (kind IN ('block', 'mute') AND by_id = p.by_id AND to_id = ${c.who})) ON CONFLICT (user_id, key) DO UPDATE SET at = excluded.at`,
       ])
-      await heard(c, p.club_id)
-      tell(c, [c.who, p.by_id], { names: ['activity'] })
+      // Whoever asked and whoever answered, not all who have the page open: of a club of a thousand two hundred answer within minutes, and each page read all answers again for each of them, 72 % of what the
+      // database had to do that evening (scripts/evening.mjs). The others see how many come when they look again.
+      tell(c, [c.who, p.by_id], { names: ['club-posts', 'activity'] })
     }
     return (await dressed(c, [await postAt(c, p.id)]))[0]!
   },
