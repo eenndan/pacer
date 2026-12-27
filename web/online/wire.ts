@@ -4,7 +4,7 @@ import { ASKS_LINES, READS_WHOLE, answerIn } from '../../server/src/lines'
 import { COMMUNITY, MORE, SOCIAL } from '../../server/src/methods'
 import { SocialError, type LapPost, type SocialErrorCode } from '../src/social/contracts'
 import { again, carry, finish, isDue, isGone, kept, Left } from './due'
-import { fromHere, gaveUp, reached, tries, waiting, whenBack } from './offline'
+import { fromHere, gaveUp, reached, readMs, tries, waiting, whenBack } from './offline'
 import { keep, keeps, last, setWho, who } from './seen'
 
 /** Nobody answered: the same may be asked again later. */
@@ -35,8 +35,6 @@ export function putBytes(b: Blob, onPart?: (f: number) => void, signal?: AbortSi
     x.send(b)
   }).then((a) => (told(a) as { key: string }).key)
 }
-/** A read waits so long for the line, and the page with it; then the page says so, and has it once the line is back. */
-const READ_MS = 6000
 /** Asked beside the page, over and over: for these none is made anew. */
 const BESIDE = /^(social\/unread|more\/(circle\/known|account\/state|requests\/|kept\/))/
 const missed = (e: unknown): boolean => e instanceof NoAnswer
@@ -109,7 +107,7 @@ async function once<T>(path: string, args: readonly unknown[]): Promise<T> {
     const a = await send(path, body)
     if (!a) { const was = await last(path, body); if (was) { reached(false); fromHere(); return was.v } }
     return told(a)
-  }, missed, isRead(path) ? READ_MS : 0).catch((e: unknown) => { if (missed(e) && !BESIDE.test(path)) gaveUp(); throw e }) as T
+  }, missed, isRead(path) ? readMs : 0).catch((e: unknown) => { if (missed(e) && !BESIDE.test(path)) gaveUp(); throw e }) as T
   // Three answers say who reads; signing out is api.ts `clean`.
   const says = path === 'social/me' || path === 'more/account/state' || path === 'more/circle/known'
   if (says) setWho((path === 'social/me' ? v as { id: string } | null : (v as { me: { id: string } | null }).me)?.id ?? '')

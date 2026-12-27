@@ -13,7 +13,7 @@ import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 
 async function who(): Promise<User[]> {
-  const [r, t, near] = await Promise.all([withCircle(), threads(), people(12)]), had = new Set(t.items.flatMap((x) => (x.people.length === 1 ? x.people.map((u) => u.id) : [])))
+  const [r, t, near] = await Promise.all([withCircle(), threads(), import.meta.env.VITE_ONLINE ? [] : people(12)])   /* online they are strangers: a mother took fright at them, and an organiser looked for their own people (SRV-101) */, had = new Set(t.items.flatMap((x) => (x.people.length === 1 ? x.people.map((u) => u.id) : [])))
   const all = [...r.people.filter((u) => u.id !== r.id && r.follows(r.id, u.id) && !r.blocked(u.id)), ...near.map((p) => p.user)]
   return [...new Map(all.map((u) => [u.id, u])).values()].filter((u) => !had.has(u.id))
 }

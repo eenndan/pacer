@@ -9,3 +9,5 @@ export function ago(ms: number, now = Date.now()): string {
   return new Date(ms).getFullYear() === new Date(now).getFullYear() ? (near ??= new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })).format(ms) : (far ??= new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })).format(ms)
 }
 export const when = (ms: number): string => (whole ??= new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })).format(ms)
+/** When it was put here, said so: a bare "2 min" on a lap was taken for when it was driven (SRV-101). */
+export const posted = (at: number): string => `Posted ${ago(at).replace(/^\d+ (min|h|d|w)$/, '$& ago').replace(/^now$/, 'just now')}`
