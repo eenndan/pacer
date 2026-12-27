@@ -11,7 +11,7 @@ import { add, type Look, remove } from '../store/focus'
 import './coaching.css'
 import { Focus, told, useFocus } from './Focus'
 import { U } from './format'
-import { type First, firstOf, type Row, startsOf, whyOf } from './lead'
+import { type First, firstOf, habitsOf, recast, type Row, startsOf, whyOf } from './lead'
 import { scrubTo } from './marker'
 import { phone } from './panels'
 import { PhaseBar, phasesOf } from './PhaseBar'
@@ -52,7 +52,7 @@ const plainStill = (t: string): string => `Your best lap was ${/one-off, ([\d.]+
 /** A row's reason as the page gives it, with what follows it. */
 const reasons = (s: Session, r: Row): string[] => {
   const [first = '', ...rest] = r[3].split('\n'), k = s.stats?.corners.findIndex((x) => x.n === r[0]) ?? -1
-  return [r[4] ? whyOf(r, phasesOf(s, r[0]), s.stats?.cellTip?.crn?.[k]?.[2] ?? null) + (/one-off, [\d.]+ s quicker still/.test(first) ? ` ${plainStill(first)}` : '') : plainWhy(first), ...rest.map(plainWhy)].filter(Boolean)
+  return [r[4] ? whyOf(r, phasesOf(s, r[0]), s.stats?.cellTip?.crn?.[k]?.[2] ?? null, habitsOf(s, r[0])) + (/one-off, [\d.]+ s quicker still/.test(first) ? ` ${plainStill(first)}` : '') : plainWhy(first), ...rest.map(plainWhy)].filter(Boolean)
 }
 
 /** GPS cannot tell the usual pass from the best lap there: said once for all of them (SRV-82). */
@@ -100,7 +100,7 @@ export default function WhereBody({ session: s }: { session: Session }) {
   const { lead, none } = leadOf(s), start = c.start ? plainWhy(c.start) : '', theme = c.sentence ? plainWhy(c.sentence).replace(/(every one of )?these corners/, new Intl.ListFormat('en-GB').format(topOf(s).map((n) => `C${n}`)) || '$&') : ''
   const left = lead && !lead.exit && !lead.row?.[4]   // one the coaching itself does not start with (lead.ts)
   const say = left ? `Start with C${lead.n}: it costs you ${lead.lost} a lap.` : lead?.exit ? `Start with the way out of C${lead.n}: the straight after it takes ${lead.lost} longer than your best there.` : lead ? start || theme : none || theme
-  const more = left || lead?.exit ? lead!.why : lead ? [start && theme, !lead.own && c.cause && plainWhy(c.cause)].filter(Boolean).join(' ') : ''
+  const more = left || lead?.exit ? lead!.why : lead ? [start && theme, !lead.own && !recast(s, rowsOf(s)) && c.cause && plainWhy(c.cause)].filter(Boolean).join(' ') : ''
   const rows = rowsOf(s), level = rows.filter(same), few = level.length < 2 ? [] : level, one = (r: Row) => <Corner key={r[0]} s={s} row={r} look={look} />
   return (
     <div class="where-body coach">
