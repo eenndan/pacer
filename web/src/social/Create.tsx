@@ -1,5 +1,6 @@
 // The sheets of the navigation (WEB-203): what can be added or posted, and what is chosen once.
 import { store } from '../app/store'
+import { asMe } from '../community/asMe'
 import { useCouple } from '../community/couple'
 import { Duo, Shot } from '../community/Shot'
 import { Icon } from '../kit/Icon'
@@ -37,6 +38,7 @@ export function openCreate(): void {
       <>
         <Make lap={laps ? `From ${s!.track.name ?? s!.name}` : 'From a recording'} onVideo={row(() => dispatchEvent(new Event('pacer:add')))} onLap={row(() => (laps ? post(false) : shareALap()))} />
         {laps > 1 ? <SheetRow icon={<Icon name="rows" />} title="Post the whole session" line={`${laps} laps`} onClick={row(() => post(true))} /> : null}
+        <SheetRow icon={<Icon name="plus-circle" />} title="Add to your story" onClick={row(() => setTimeout(() => void asMe(from(), () => import('../stories/AddStory').then((m) => m.openAddStory())).catch(lost), 220))} />
         <SheetRow icon={<Icon name="file-arrow-up" />} title="Open a lap file" line="From a friend" onClick={row(chooseLapFile)} />
         {demoHere() ? <SheetRow icon={<Icon name="gauge" />} title="Try the demo" line="A made-up session" onClick={row(() => document.querySelector<HTMLElement>('#demo')?.click())} /> : null}
       </>
