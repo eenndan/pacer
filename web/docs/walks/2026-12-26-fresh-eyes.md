@@ -196,7 +196,7 @@ Three new agents, the same words, a world made anew: only the tasks that sending
 | A message, then a group with a long German name | G | done, 23, 4 | done, 26, 7 |
 | all | | 3 done, 2 half, 88, 19 | **5 done, 80, 27** |
 
-**All five are done, and there are more halts, not fewer**: 27 for 19. None of them is about what was mended, and most are named under "Left" above or are SRV-95's words in Compare; but a round of its own might not stay under 100.
+**All five are done, and there are more halts, not fewer**: 27 for 19. One is about what was mended ("Almost full" over the next field, for a name that fits); most of the others are named under "Left" above or are SRV-95's words in Compare; but a round of its own might not stay under 100.
 - **To a group**: Send offered the new group first, with nothing to look for. Ten presses fewer.
 - **The name** of 51 letters was taken, and stood whole on the profile and in Settings.
 - **The corner was not tried by the coach**: they came by Compare, and sent the two laps with C4 lit there. That a lap in a chat shows its corner is known from `a-corner-of-a-lap-in-a-chat` and by looking, not from somebody who knew nothing.
