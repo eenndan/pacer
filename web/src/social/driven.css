@@ -8,6 +8,6 @@
 .dr-t { text-align: right; } .dr-t .k-delta { margin-top: 2px; } .dr-say { color: var(--fg-2); margin: 0 var(--s1); }
 .dr-more { margin-top: var(--s2); } .dr-foot { margin: var(--s3) 0 0; }
 @media (max-width: 1023px) { .dr-go { grid-template-columns: 40px 62px minmax(48px, 112px) 1fr auto; gap: var(--s3); } .dr-brake { display: none !important; } .dr-line { width: 100%; } }
-@media (max-width: 480px) { .dr-go { grid-template-columns: 40px 62px 48px 1fr auto; gap: var(--s2); padding-left: var(--s2); } .dr-say { margin: 0; } .dr-kmh span { white-space: nowrap; } }
-/* The speeds and the time have the room there is; a name is "Right" at the most. */
-@media (max-width: 340px) { .dr-go { grid-template-columns: 32px 2.75rem 36px 1fr auto; } }
+@media (max-width: 480px) { .dr-go { grid-template-columns: 40px 2.75rem 48px 1fr auto; gap: var(--s2); padding-left: var(--s2); } .dr-t { white-space: nowrap; } .dr-say { margin: 0; } .dr-kmh span { white-space: nowrap; } }
+/* On the narrowest phone the speeds and the time have the room of the little curve: the time lay under the button beside it. */
+@media (max-width: 340px) { .dr-go { grid-template-columns: 40px 2.75rem 1fr auto; } .dr-line { display: none; } }
