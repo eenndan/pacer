@@ -46,11 +46,12 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   if (writes(path)) await layIn(c)
   const from = Date.now(), v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(c, ...args), took = Date.now() - from
   if (took > SLOW_MS) c.count('slow', nameOf(url.pathname), took)
-  if (v instanceof Response) return v   // an answer too long to be held at once (account/leave.ts)
   if (c.me && kind === 'social' && OTHER.has(a!)) tell(c, [c.who], { names: ['reader'] })
   if (c.told.size) tell(c, c.told, { names: ['activity'] })
   // For scripts/cost.mjs: what each statement cost, and in full where that is asked (for its plan). There is none but on a developer's machine (ctx.ts).
   const cost: Record<string, string> = c.cost.length ? { 'X-Cost': JSON.stringify([...c.cost.slice(0, 60), ...(c.cost.length > 60 ? [c.cost.slice(60).reduce((n, x) => [n[0] + x[0], n[1] + x[1], n[2] + x[2], 'the rest'], [0, 0, 0, ''])] : [])].map(([r, w, t, q]) => [r, w, t, q.replace(/[^ -~]+/g, ' ').slice(0, 90)])) } : {}
+  // An answer too long to be held at once (account/leave.ts), or put together already.
+  if (v instanceof Response) { for (const k in cost) v.headers.set(k, cost[k]!); return v }
   const asked = c.cost.length && c.req.headers.has('x-asked') ? { asked: c.cost.map((x) => x[3]) } : {}
   const lines = ['1', READS_WHOLE].includes(c.req.headers.get(ASKS_LINES) ?? '')
   if (!(v instanceof WithCookie)) return json({ value: v, ...asked }, 200, cost, lines)
