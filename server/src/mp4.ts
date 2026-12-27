@@ -1,8 +1,8 @@
 // What an MP4 says of itself, read by range: its index wherever it stands, first or last, and never the pictures. A file is a stranger's, so every length in it is
 // held against the box it is in, and there is an end to how many are looked at.
 export interface Mp4 { /** 'vide', 'soun', and whatever else it carries. */ kinds: string[]; codec: string; width: number; height: number; durationS: number; /** What has to go before anybody else has it, in its order. */ blank: Blank[] }
-/** From here to there nothing but zeros; `free`: and the box these are in is called so, four bytes before. Nothing moves, so the index still points where it did. */
-export interface Blank { from: number; to: number; free?: true }
+/** From here to there nothing but zeros; `free`: and the box these are in is called so, four bytes before, or where `name` says. Nothing moves, so the index still points where it did. */
+export interface Blank { from: number; to: number; free?: true; name?: number }
 type Read = (offset: number, length: number) => Promise<Uint8Array>
 const BOXES = 32, INDEX_MAX = 8 << 20
 
@@ -40,7 +40,7 @@ const NEEDS: Record<string, readonly string[]> = {
   mp4a: ['esds', 'btrt', 'chan', 'chnl', 'srat', 'wave'], Opus: ['dOps', 'btrt', 'chnl', 'srat'],
 }
 /** Of a voice, one or two channels a browser recorded, less will do. */
-const VOICE: Readonly<Record<string, readonly string[]>> = { mp4a: ['esds'], Opus: ['dOps'], traf: ['tfhd', 'tfdt', 'trun'] }
+const VOICE: Readonly<Record<string, readonly string[]>> = { mp4a: ['esds'], Opus: ['dOps'], traf: ['tfhd', 'tfdt', 'trun'], stbl: ['stsd', 'stts', 'stsc', 'stsz', 'stco', 'co64'] }
 const needs = (kind: string, voice: boolean): readonly string[] | undefined => (voice ? VOICE[kind] : undefined) ?? NEEDS[kind]
 /** Where the boxes of an entry of `stsd` begin, behind its fields. A sound's are longer in QuickTime's later versions. */
 const fieldsOf = (b: Uint8Array, x: Box): number => (x.kind.startsWith('avc') ? 78 : 28 + ([0, 16, 36][viewOf(b).getUint16(x.from + 8)] ?? 0))
@@ -63,17 +63,19 @@ function longest(b: Uint8Array, x: Box): number | null {
   if (x.kind === 'elst') return 8 + v.getUint32(x.from + 4) * (long ? 20 : 12)
   return LINE[x.kind] ? 8 + LINE[x.kind]! * v.getUint32(x.from + 4) : null
 }
+const ONCE = ['mvhd', 'tkhd', 'edts', 'elst', 'mdia', 'mdhd', 'hdlr', 'minf', 'vmhd', 'smhd', 'dinf', 'dref', 'stbl', 'stsd', 'stts', 'ctts', 'stsc', 'stsz', 'stco', 'co64', 'stss', 'esds', 'dOps', 'avcC']
 function needless(b: Uint8Array, box: Box, base: number, out: Blank[], voice: boolean, fields = 0): void {
   const start = box.from + fields, all = boxes(b, start, box.to), end = all.at(-1)?.to ?? start
   if (end < box.to) out.push({ from: base + end, to: base + box.to })
   for (const x of all) {
-    if (!needs(box.kind, voice)!.includes(x.kind)) out.push({ from: base + x.from, to: base + x.to, free: true })
+    // Of what there is one of, a second is read by nobody, whatever it says.
+    if (!needs(box.kind, voice)!.includes(x.kind) || (ONCE.includes(x.kind) && all.find((y) => y.kind === x.kind) !== x)) out.push({ from: base + x.from, to: base + x.to, free: true })
     else if (NEEDS[x.kind]) needless(b, x, base, out, voice)
     // Where the sounds and pictures are: in this file, and no path or address.
     else if (x.kind === 'dref') { let end = x.from + 8; for (const y of boxes(b, end, x.to)) { if (y.to > y.from + 4) out.push({ from: base + y.from + 4, to: base + y.to }); end = y.to } if (end < x.to) out.push({ from: base + end, to: base + x.to }) }
     // When it was made; the name of what made it.
-    else if (x.kind === 'mvhd' || x.kind === 'tkhd' || x.kind === 'mdhd') out.push({ from: base + x.from + 4, to: base + x.from + 4 + (b[x.from] === 1 ? 16 : 8) })
-    else if (x.kind === 'hdlr' && x.to > x.from + 24) out.push({ from: base + x.from + 24, to: base + x.to })
+    else if (x.kind === 'mvhd' || x.kind === 'tkhd' || x.kind === 'mdhd') out.push({ from: base + x.from + 4, to: base + x.from + 4 + (b[x.from] === 1 ? 16 : 8) }, ...(x.kind === 'mvhd' ? [{ from: base + x.from + (b[x.from] === 1 ? 38 : 26), to: base + x.from + (b[x.from] === 1 ? 48 : 36) }] : []))
+    else if (x.kind === 'hdlr' && x.to > x.from + 12) out.push({ from: base + x.from + 12, to: base + x.to })
     const end = NEEDS[x.kind] || !needs(box.kind, voice)!.includes(x.kind) ? null : longest(b, x)
     if (end !== null && x.from + end < x.to) out.push({ from: base + x.from + end, to: base + x.to })
   }
@@ -141,7 +143,7 @@ export async function readMp4(read: Read, size: number, voice = false): Promise<
       if (voice) { const b = await read(at, len); for (let k = 8; k < len; k += k === 8 ? 8 : 4) if (!BRAND.test(kindAt(b, k))) blank.push({ from: at + k, to: Math.min(at + len, at + k + 4) }) }
     }
     else if (voice && kind === 'moof' && !long && len <= INDEX_MAX) parts.push({ b: await read(at, len), at })
-    else blank.push({ from: inside, to: at + len, free: true })
+    else blank.push({ from: inside, to: at + len, free: true, name: at + 4 })   // where its length is a long one, that stands between the two
     at += len
   }
   if (at < size) blank.push({ from: at, to: size })
@@ -174,6 +176,8 @@ export async function readMp4(read: Read, size: number, voice = false): Promise<
     // One that is not known here (FLAC, plain samples) stays as it is: some browser may play it, and would be silent.
     if (!NEEDS[x.kind] || x.to - x.from < 28 || x.to - x.from < fieldsOf(b, x)) continue
     if (x.kind.startsWith('avc')) blank.push({ from: base + x.from + 42, to: base + x.from + 74 })
+    // Whose program packed the sound, in a field no player reads; in QuickTime's later versions other things stand there.
+    else blank.push({ from: base + x.from, to: base + x.from + 6 }, ...(fieldsOf(b, x) === 28 ? [{ from: base + x.from + 8, to: base + x.from + 16 }] : []))
     needless(b, x, base, blank, voice, fieldsOf(b, x))
   } }
   blank.sort((x, y) => x.from - y.from)
@@ -189,10 +193,10 @@ export function blanked(blank: readonly Blank[]): TransformStream<Uint8Array, Ui
     transform(part, out) {
       const b = part.slice(), end = at + b.length
       while (first < blank.length && blank[first]!.to <= at) first++
-      for (let i = first; i < blank.length && blank[i]!.from - 4 < end; i++) {
+      for (let i = first; i < blank.length && blank[i]!.from - 12 < end; i++) {
         const x = blank[i]!
         if (x.to > at && x.from < end) b.fill(0, Math.max(0, x.from - at), Math.min(b.length, x.to - at))
-        if (x.free) FREE.forEach((v, k) => { const p = x.from - 4 + k - at; if (p >= 0 && p < b.length) b[p] = v })
+        if (x.free) FREE.forEach((v, k) => { const p = (x.name ?? x.from - 4) + k - at; if (p >= 0 && p < b.length) b[p] = v })
       }
       at = end
       out.enqueue(b)

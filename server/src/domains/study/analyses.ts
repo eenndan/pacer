@@ -100,7 +100,10 @@ export const analyses = {
     return x
   },
   editAnalysis: async (c, of: unknown, v: unknown): Promise<Analysis> => {
-    const id = idIn(of), { a_id, b_id } = await mine(c, id), d = only(v, 'title', 'text', 'notes', 'visibility', 'talk')
+    const id = idIn(of), { a_id, b_id } = await mine(c, id)
+    const d = only(v, 'title', 'text', 'notes', 'visibility', 'talk')
+    // Its author may have lost one of the laps: what they cannot see any more they cannot write on, but close it, or take their voice away, though nothing can be shown for it.
+    if ((['title', 'text', 'notes'].some((k) => d[k] !== undefined) || d.talk || (d.visibility !== undefined && d.visibility !== 'private')) && !(await rows(c, sql`x.id = ${id}`)).length) throw lost('That comparison')
     const set = [sql`edited_at = ${c.now}`, ...(d.title === undefined ? [] : [sql`title = ${text(d.title, 80, 'Give it a title.')}`]), ...(d.text === undefined ? [] : [sql`text = ${text(d.text, 500)}`]), ...(d.notes === undefined ? [] : [sql`notes = ${JSON.stringify(notesOf(d.notes, [a_id, b_id]))}`]), ...(d.visibility === undefined ? [] : [sql`visibility = ${seenBy(d.visibility)}`]),
       // Of a talk its words can be typed anew, and no more; or it goes, with its sound.
       ...(d.talk === undefined ? [] : d.talk === null ? [sql`talk = NULL, sound_key = NULL`] : [sql`talk = json_set(talk, '$.words', ${text((d.talk as { words?: unknown }).words, 1000)})`])]

@@ -21,7 +21,7 @@ const THREAD = 'That conversation', UNDO_MS = 3e5
 /** `left_at` of whoever has left a group: later than anything that will be said there. The row stays, so that who is left last still has what was said. */
 const GONE = 9e15
 /** In it, or back in it with the next message. `p`: a row of thread_people. */
-const stays = sql`(p.left_at IS NULL OR p.left_at < ${GONE})`
+export const stays = sql`(p.left_at IS NULL OR p.left_at < ${GONE})`
 /** Somebody the reader hears at all: neither has blocked the other, and they are still here. `who`: a column with an id. */
 const heard = (c: Ctx, who: Sql): Sql => sql`(${unblocked(c, who)} AND NOT EXISTS (SELECT 1 FROM users WHERE id = ${who} AND banned_at IS NOT NULL))`
 /** There is somebody in thread `t` besides the reader whom they hear: a block closes a thread of two for both. */

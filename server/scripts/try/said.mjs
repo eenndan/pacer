@@ -42,6 +42,7 @@ for (const [kind, x] of Object.entries(places)) {
 }
 await db(`UPDATE reports SET done_at = done_at - 700000 WHERE done_at IS NOT NULL AND told_at IS NULL`); await cron()
 ok('whoever reported hears what became of it, by names people use', /comment you reported: it stays/.test(await news(bob)) && /review you reported: it stays/.test(await news(bob)) && !/duel-word|day-word|analysis-comment you/.test(await news(bob)))
+await db(`UPDATE day_words SET text = text || '!' WHERE id = '${(await places['day-word'].all(bob))[0].id}'`)   // as it was it is not open again (weapon.mjs)
 await bob.ask('social/report', 'day-word', (await places['day-word'].all(bob))[0].id, 'Spam'); await cat.ask('social/report', 'analysis-comment', (await places['analysis-comment'].all(cat))[0].id, 'Spam'); await cat.ask('social/report', 'driver', h('bob'), 'Spam')
 await db(`UPDATE reports SET at = at + 60000 WHERE by_id = (SELECT id FROM users WHERE handle = '${h('cat')}') AND kind = 'analysis-comment'`)
 const queue = (await reports()).filter((r) => r.who?.handle === h('bad') || r.who?.handle === h('bob')).map((r) => r.kind)
@@ -61,6 +62,8 @@ await boss.ask(`${S}decide`, await mine('bob'), 'nothing'); await cat.fails('not
 await db(`INSERT INTO reports (id, by_id, kind, about_id, reason, at, was, done_at, outcome) SELECT 'later-${run}', (SELECT id FROM users WHERE handle = '${h('cat')}'), kind, about_id, reason, at + 1000, was, done_at - 5000, 'done' FROM reports WHERE id = '${await mine('bob')}'`)
 ok('of two decisions about one thing the last is told', (await reports(true)).find((r) => r.aboutId === said2).outcome === 'nothing')
 // Shut out and let in again: what they said goes and comes with them, but for what was hidden by itself.
+const anew = () => db(`DELETE FROM reports WHERE done_at IS NOT NULL AND by_id = (SELECT id FROM users WHERE handle = '${h('bob')}')`)   // what was settled and is as it was is not open again for him (weapon.mjs)
+await anew()
 const word = (await places['duel-word'].all(bob))[0]; await bob.ask('social/report', 'duel-word', word.id, 'Spam')
 await boss.ask(`${S}hide`, 'duel-word', word.id, true, 'Rude')
 await boss.ask(`${S}ban`, h('bad'), true, 'Rude')
@@ -68,6 +71,7 @@ ok('shut out: nothing of theirs is read', (await Promise.all(Object.values(place
 await boss.ask(`${S}ban`, h('bad'), false)
 ok('let in again: all of it but what was hidden by itself', (await places['analysis-comment'].all(bob)).length === 1 && (await places['day-word'].all(bob)).length === 1 && (await reviewed(bob)).length === 1 && !(await places['duel-word'].all(bob)).length)
 // Whose account is closed: a report keeps nothing of what they wrote.
+await anew()
 for (const [kind, x] of Object.entries(places)) if (kind !== 'duel-word') await bob.ask('social/report', kind, (await x.all(bob))[0].id, 'Spam')
 await (await as(h('bad'))).ask('more/account/close', h('bad'))
 ok('closed: the reports keep nothing of what they wrote', !/Rude (under|in a|review|note)/.test(JSON.stringify(await db(`SELECT was, words FROM reports WHERE by_id = (SELECT id FROM users WHERE handle = '${h('bob')}')`))))
