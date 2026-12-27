@@ -51,7 +51,12 @@ export async function passed(c: Ctx, token: unknown): Promise<boolean> {
     const a = await fetch(`${hostOf(c.env, c.req)}/turnstile/v0/siteverify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret: c.env.TURNSTILE_SECRET, response: token }), signal: AbortSignal.timeout(8000) })
     r = await a.json()
   } catch (e) { return cannot(e) }
-  if (r.success === true) return r.action === 'code' && r.hostname === `check.${new URL(c.req.url).hostname}`
+  if (r.success === true) {
+    const ours = r.action === 'code' && r.hostname === `check.${new URL(c.req.url).hostname}`
+    // Given out for another host: somebody brought it along, or the keys are not this host's (those for trying are none's). The second keeps everybody out, so it is counted.
+    if (!ours) c.failed('check', new Error('Turnstile: a proof for another host or another act'))
+    return ours
+  }
   const why = Array.isArray(r['error-codes']) ? r['error-codes'].filter((x): x is string => typeof x === 'string' && /^[a-z-]{1,60}$/.test(x)) : []
   // A secret that is not right would keep every stranger out, and nobody would know why.
   return why.length && why.every((x) => NONE.has(x)) ? false : cannot(new Error(`Turnstile: ${why.join(', ') || 'no reason'}`))
