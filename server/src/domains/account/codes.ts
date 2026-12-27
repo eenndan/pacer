@@ -1,7 +1,7 @@
 // Codes by mail: to sign in (or to prove once more that it is you), and to change the address. Whether an address is known is never told before its code is right.
 import { SocialError } from '../../../../web/src/social/contracts'
 import { need, no, wordIn, type Ctx } from '../../ctx'
-import { addressOf, limit, networkOf } from '../../limit'
+import { addressOf, limit, mayJoin, networkOf } from '../../limit'
 import { mailer } from '../../mail'
 import { browserOf, keyed } from '../../session'
 import { sql, type Sql } from '../../sql'
@@ -50,12 +50,12 @@ export async function sendCode(c: Ctx, email: string, what: What): Promise<strin
   if (!(await c.one(sql`SELECT 1 WHERE ${alive}`))) throw wait
   if (!own) { await limit(c, 'code-ip', 60, 36e5, addressOf(c)); await limit(c, 'code-ip-day', 300, DAY, addressOf(c)) }
   await limit(c, 'code-from', 6, 9e5, asker)
-  await limit(c, 'code-from-day', 8, DAY, asker, enough)
+  await limit(c, 'code-from-day', 8, DAY, asker, { line: enough })
   let long = false
   try { await limit(c, own ? 'code-own-day' : 'code-day', SHORT, DAY, to) } catch (e) {
     if (!(e instanceof SocialError)) throw e
     long = true
-    await limit(c, own ? 'code-own-long' : 'code-long-day', LONG, DAY, to, enough)
+    await limit(c, own ? 'code-own-long' : 'code-long-day', LONG, DAY, to, { line: enough })
   }
   const id = `${long ? 'long-' : ''}${crypto.randomUUID()}`, code = digits(long ? 12 : 6), post = mailer(c), shown = long ? code.replace(/(\d{4})(?=\d)/g, '$1 ') : code
   // The ones there are stay good: a stranger's asking takes nobody's away, nor the room for another.
@@ -90,6 +90,7 @@ export async function accountOf(c: Ctx, email: string): Promise<{ id: string; fr
   const at = () => c.one<{ id: string; fresh: number }>(sql`SELECT id, fresh FROM users WHERE email = ${email}`)
   let u = await at()
   const hash = u ? '' : await outOf(c, email)
+  if (!u) await mayJoin(c)
   for (let n = 0; !u && n < 3; n++) {
     const handle = `driver_${[...crypto.getRandomValues(new Uint8Array(8))].map((b) => 'abcdefghjkmnpqrstuvwxyz23456789_'[b % 32]!).join('')}`
     await c.run(sql`INSERT INTO users (id, handle, name, avatar_seed, email, created_at, fresh) SELECT ${`u-${crypto.randomUUID()}`}, ${handle}, 'New driver', ${crypto.getRandomValues(new Uint32Array(1))[0]!}, ${email}, ${c.now}, 1 WHERE NOT ${isOut(c, hash)} ON CONFLICT DO NOTHING`)
