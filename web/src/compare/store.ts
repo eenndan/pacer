@@ -10,6 +10,7 @@ import { atFraction } from '../social/maths'
 import { asOne, askCompare, forget, lentTo, wandered } from './ask'
 import type { Laid } from './lay'
 import { WHOLE, held } from './axis'
+import { filmOf, nameOf } from './names'
 import type { Usually } from './mostly'
 import { type Axis, type Channel, type CompareAnswer, type CompareAsk, type CompareEngine, type Lock, MAX_LAPS, type MapShows, type Part, type Span, type Tab, type View } from './types'
 
@@ -230,7 +231,7 @@ export class Studio {
     const road = q.one && this.s.slots.every((x) => x.key.startsWith('open-')) ? import('./road').then((m) => m.byRoad(this.s.slots, q, signal)).catch((e) => { console.warn('[road]', e); return false }) : false
     let answer: CompareAnswer | null = null
     try {
-      if (await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal, () => { if (turn === this.turn) this.set({ matching: true }) }) || await road) { if (await road) forget(); answer = await askCompare(!q.lent && postedOne(this.s.slots) ? await asOne(q) : q) }
+      if (await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal, () => { if (turn === this.turn) this.set({ matching: true }) }, (x) => { if (turn === this.turn) toast(`${filmOf(nameOf(x.post))} is gone: it isn't shared any more.`, { bad: true, ms: 10_000 }) }) || await road) { if (await road) forget(); answer = await askCompare(!q.lent && postedOne(this.s.slots) ? await asOne(q) : q) }
     } finally { if (!answer && turn === this.turn) this.set({ matching: false }) }
     if (!answer || turn !== this.turn) return
     this.late = answer
