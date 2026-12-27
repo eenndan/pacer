@@ -2,7 +2,7 @@
 // go on keeping them in localStorage and sessionStorage: what they write there is seen here and put on the person's shelf (store.ts), which takes it to
 // the server; what another device says comes down that way, and is laid where the pages look for it.
 import { VER, fits } from '../../server/src/follows'
-import { isClearing, onWho, who } from './seen'
+import { OUT, isClearing, isHere, missed, onWho, who } from './seen'
 import { collection, onDown, onKept } from './store'
 
 interface Field { id: string; ver: number; v: string | null }
@@ -35,8 +35,10 @@ function wrote(s: Storage, k: string, v: string | null): void {
   // Taken away, and nobody had heard of it.
   if (c && !same(`${c} ${id}`, v) && !(v === null && !known.get(`${c} ${id}`))) void keep(c, id, v)
 }
-Storage.prototype.setItem = function (k: string, v: string) { set.call(this, k, v); wrote(this, String(k), String(v)) }
-Storage.prototype.removeItem = function (k: string) { drop.call(this, k); wrote(this, String(k), null) }
+/** Somebody signed out, and the page is about to go: what it writes now would be the next person's (SRV-102). What goes by a person's id is theirs. */
+const isLate = (k: string): boolean => k.startsWith(PRE) && !k.startsWith('pacer.online.') && k !== OUT && !isClearing() && missed()
+Storage.prototype.setItem = function (k: string, v: string) { if (isLate(String(k))) return; set.call(this, k, v); wrote(this, String(k), String(v)) }
+Storage.prototype.removeItem = function (k: string) { if (isLate(String(k))) return; drop.call(this, k); wrote(this, String(k), null) }
 
 /** What an open page shows of it at once; the rest is read when it is next needed. */
 async function show(ids: readonly string[]): Promise<void> {
@@ -53,9 +55,9 @@ async function show(ids: readonly string[]): Promise<void> {
 }
 async function take(names: readonly Kind[] = KINDS): Promise<void> {
   const id = who(), news: string[] = []
-  if (!id) return
+  if (!isHere(id)) return
   for (const c of names) for (const f of await shelf(c).list()) {
-    if (who() !== id) return
+    if (!isHere(id)) return
     const key = `${c} ${f.id}`
     if (writing.has(key) || (known.has(key) && known.get(key) === f.v) || !fits(c, f)) continue
     const s = storeOf(c), k = PRE + f.id, had = known.has(key)
@@ -74,7 +76,7 @@ async function give(id: string): Promise<void> {
     const there = new Set((await shelf(c).list()).map((f) => f.id)), s = storeOf(c)
     for (const k of Object.keys(s)) {
       const v = k.startsWith(PRE) ? s.getItem(k) : null, f = k.slice(PRE.length)
-      if (who() !== id) return
+      if (!isHere(id)) return
       if (v !== null && !there.has(f) && kindOf(s, f, v) === c) await keep(c, f, v)
     }
   }
