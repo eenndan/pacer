@@ -62,7 +62,7 @@ address with one limit. Two things of our own could still spoil it: another Work
 - [ ] **Workers Paid** ($5 a month at least). The free plan does not do: 10 ms of CPU a request, a database of 500 MB, and mail only to addresses verified beforehand.
 - [ ] A domain, on Cloudflare. **Choose it once**: passkeys belong to the host name, and on another one every passkey is void.
 - [ ] The database: `wrangler d1 create pacer --jurisdiction eu` if the data is to stay in the EU. A jurisdiction **cannot be changed later**.
-- [ ] The bucket: `wrangler r2 bucket create pacer-media --jurisdiction eu`, never public: files are handed out by `/media/`, which asks who may see them.
+- [ ] The bucket: `wrangler r2 bucket create pacer-media --jurisdiction eu`, never public: files are handed out by `/media/`, which asks who may see them. If the owner says so (OWNER-CHOICES 13), its rule for films older than 30 days: [film-cost.md](research/film-cost.md).
       The binding then needs `"jurisdiction": "eu"` too. Not changeable later either.
 - [ ] The Durable Object `Live` needs the same thought: `idFromName` is called without a jurisdiction today (it holds connections, no contents).
 - [ ] Mail: the domain taken up in Cloudflare Email Service (SPF, DKIM, DMARC), a `send_email` binding named `EMAIL`, and `MAIL_FROM`. A new account has a
@@ -107,11 +107,12 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 | plan, requests (5 M / 53 M), CPU at 5 ms a question | $5 | about $20 |
 | D1: rows read (700 a question, 1,100 for one who follows hundreds: SRV-99), written, stored | within the plan | about $5 to $40 |
 | Durable Objects, R2 operations, mail | within the plan | about $10 |
-| clips, first month (0.3 TB / 3 TB) | about $5 | about $55 |
-| clips after a year (3.6 TB / 36 TB) | about $65 | about $665 |
-| **in all, first month → after a year** | **about $10 → $70** | **about $90 → $740** |
+| clips and their small ones, first month (0.4 TB / 3.8 TB) | about $7 | about $70 |
+| the same after a year (4.5 TB / 45 TB) | about $85 | about $840 |
+| **in all, first month → after a year** | **about $12 → $90** | **about $105 → $915** |
 
-- **The clips are nearly all of it**, and what they cost is the owner's choice. Nothing is changed here. *Estimates* for 10,000 drivers after a year, clips alone:
+- **The clips are nearly all of it**, and what they cost is the owner's choice. Nothing is changed here. What they are made of, and what a cheaper store for old ones would save (about $360 of $840 a month, and nobody sees it):
+  [film-cost.md](research/film-cost.md). *Estimates* for 10,000 drivers after a year, the large clips alone:
 
   | setting | today | instead | a month |
   |---|---|---|---|
