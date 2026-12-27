@@ -95,7 +95,7 @@ function Row(props: { item: Exclude<Between, { kind: 'own' }>; i: number; n: num
       </article>
     )
     case 'record': return (
-      <article class="fd-card fd-row" {...at} aria-label={`The record of ${x.lap.track.name} fell`}>
+      <article class="fd-card fd-row" {...at} aria-label={isLevel(x.byS, x.levelS) ? `Level with the record of ${x.lap.track.name}` : `The record of ${x.lap.track.name} fell`}>
         <a class="fd-wide" href={compareHref(x.lap.id)} onClick={props.leave} data-theme="dark">
           <TrackArt line={x.lap.trace} class="fd-wide-art" />
           <span class="fd-wide-in"><RankChip rank="record">{isLevel(x.byS, x.levelS) ? 'Record level' : 'Record fell'}</RankChip><LapTime s={x.lap.lapTimeS} size="l" /><span class="fd-wide-line"><b>{x.lap.author.name}</b>{isLevel(x.byS, x.levelS) ? ' is level at ' : ' took '}{x.lap.track.name}, {x.lap.vehicleClass}, {isLevel(x.byS, x.levelS) ? `${x.byS.toFixed(3)} s apart` : `by ${x.byS.toFixed(3)} s`}</span><span class="k-meta">{ago(x.lap.createdAt)}{invented(x.lap) ? ' · Sample' : ''}</span></span>

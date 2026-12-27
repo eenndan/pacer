@@ -18,7 +18,7 @@ import { Icon } from '../kit/Icon'
 import { ago, when } from '../kit/time'
 import { toast } from '../kit/toast'
 import { byFile } from '../friends/names'
-import { even, LOOKS, hrefFor, rowsOf, type Row } from './activityRows'
+import { lost, LOOKS, hrefFor, rowsOf, type Row } from './activityRows'
 import { isQuiet, partsOf, quiet, shelfOf, type Shelf } from './shelves'
 import { HEARD, openQuiet } from './Quiet'
 import './activity.css'
@@ -145,8 +145,8 @@ function Week(props: { items: readonly ActivityItem[]; now: number; laps: Readon
     }, () => {})
     return () => void (on = false)
   }, [key, said.length])
-  const chase = week.find((i) => i.lap && i.by && ['beaten', 'rival', 'passed', 'corner-lost'].includes(i.kind) && !even(i))
-  const facts: [number, string][] = ([[count('like', 'reaction'), 'reactions'], [count('comment', 'reply', 'mention'), 'comments'], [count('follow'), 'new followers'], [count('beaten', 'corner-lost', 'passed'), 'places lost']] as [number, string][]).filter(([n]) => n)
+  const chase = week.find((i) => i.lap && i.by && ['beaten', 'rival', 'passed', 'corner-lost'].includes(i.kind) && lost(i))
+  const facts: [number, string][] = ([[count('like', 'reaction'), 'reactions'], [count('comment', 'reply', 'mention'), 'comments'], [count('follow'), 'new followers'], [week.filter((i) => ['beaten', 'corner-lost', 'passed'].includes(i.kind) && lost(i)).length, 'places lost']] as [number, string][]).filter(([n]) => n)
   if (week.length < 3 || facts.length < 2) return null
   return (
     <section class="ac-week" aria-label="Your week">

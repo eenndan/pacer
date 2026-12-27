@@ -26,7 +26,7 @@ export function useGapWords(a: LapPost, b: LapPost, of?: string): string {
     const t = setTimeout(() => void factsOf(slow, quick, of).then((f) => { if (on) set(keyCorner(f) ?? '') }, () => {}), 300)
     return () => { on = false; clearTimeout(t) }
   }, [a.id, b.id, of])
-  if (isLevel(gap, lapLevel(a, b))) return `${Math.abs(gap).toFixed(3)} s apart, too close for GPS to tell.`   // The picture says that they are level
+  if (isLevel(gap, lapLevel(a, b))) return gap ? `${Math.abs(gap).toFixed(3)} s apart, too close for GPS to tell.` : 'The same time, to the thousandth.'   // The picture says that they are level
   return `${quick.author.name} is ${Math.abs(gap).toFixed(3)} s quicker.${corner === '' ? ` ${SPREAD}.` : corner ? ` ${corner.replace(', ', `: ${slow.author.name} `)}.` : ''}`
 }
 
