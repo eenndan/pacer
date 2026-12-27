@@ -13,3 +13,4 @@
 - Compare: a corner braked for only briefly says so everywhere; time won back is by its note.
 - Compare: two laps without a film keep their names, times and gap apart, in large letters too.
 - Compare: the sheet of options is no wider than a phone in large letters.
+- A story told of a comparison says "Held" once the picture of the note is there.

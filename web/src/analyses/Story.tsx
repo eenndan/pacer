@@ -38,7 +38,8 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
   const now = useRef({ stops, onHold: props.onHold, clips })
   now.current = { stops, onHold: props.onHold, clips }
 
-  const be = (p: Phase) => { s.phase = p; setPhase(p) }
+  const [there, setThere] = useState(false)
+  const be = (p: Phase) => { s.phase = p; setPhase(p); setThere(false) }
   const fill = (p: number) => { (chips.current?.children[s.i] as HTMLElement | undefined)?.style.setProperty('--p', String(p)) }
   const run = useCallback((k: number, play = true) => {
     const e = sync.current, st = now.current.stops[k]
@@ -68,7 +69,10 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
     if (f < st.end) return
     be('hold')
     if (e.playing) e.toggle()
+    // A page that is late runs a little past the note and goes back to it: "Held" is said once that picture is there (SRV-104).
     e.seek(st.at)
+    const k = s.i
+    void e.settled().then(() => requestAnimationFrame(() => { if (s.phase === 'hold' && s.i === k) setThere(true) }))
     now.current.onHold?.(s.i)
     s.timer = setTimeout(next, st.holdS * 1000)
   }, [])
@@ -134,7 +138,7 @@ const c = to === undefined ? undefined : cornerIn([f, to]), k = c ? noteOf(c.n) 
       <div class="an-stage">
         <ComparePlayer numbers={numbers} a={sides[0]} b={sides[1]} level={level} sync={sync} onPlace={onPlace} onPlaying={onPlaying} focus={1} chrome={free ? 'full' : 'bare'} view={free ? undefined : phone ? 'stack' : 'side'} rate={rate} onRate={setRate}
           loop={free ? undefined : false} window={window} onWindow={setWindow} drawings={drawings} marks={free ? marks : undefined} pins={free ? pins : undefined} onPin={(p) => { s.i = Number(p.id); setI(s.i) }} hotkeys={free && props.hotkeys} />
-        {phase === 'hold' ? <span class="an-reading"><Icon name="pause" size={16} fill />Held</span> : phase === 'run' && rate < 1 ? <span class="an-reading">½×</span> : null}
+        {phase === 'hold' && there ? <span class="an-reading"><Icon name="pause" size={16} fill />Held</span> : phase === 'run' && rate < 1 ? <span class="an-reading">½×</span> : null}
         {big ? <button type="button" class="an-start" onClick={() => begin(0)}><span class="an-go"><Icon name="play" size={28} fill />Play the story</span></button> : null}
       </div>
       <div class="an-bar">

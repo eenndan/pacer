@@ -66,11 +66,40 @@ export default {
     await on('button', 'Play the story').click()
     for (const [text, is] of [['Still on the brake', before], ['Slowest here', apex]]) {
       await page.locator('.an-story[data-phase=hold]').filter({ hasText: text }).waitFor({ timeout: 30_000 })
+      await page.locator('.an-story[data-phase=hold] .an-reading').waitFor({ timeout: 5000 })
       const at = await page.evaluate(() => { const m = /(\d+):(\d+\.\d+)/.exec(document.querySelector('.cmp-chip .now').textContent); return 60 * m[1] + Number(m[2]) }), was = Number(is.clock.split(':')[1])
       expect(Math.abs(at - was) < 0.05, `the story holds at ${at.toFixed(3)} for a note at ${is.clock}`)
     }
     return `${before.clock} and ${apex.clock}`
   } }])),
+  // A page that gets no turn for 200 ms just as it comes to the note runs past it: it goes back, and says "Held" only of the note's own picture.
+  'compare-story-held-back': async ({ page, go, on }) => {
+    await go('?social-as=apex_otter#/analysis/new?a=s1&b=s156&atM=174&toM=232&standsM=180')
+    await page.getByLabel('Title').fill('Held back')
+    await page.locator('.an-notes textarea').first().fill('Here')
+    const at = Number(/(\d+\.\d+)/.exec(await page.locator('.an-note-place').first().innerText())[1])
+    await on('button', 'Post').click()
+    await page.getByRole('heading', { name: 'Held back' }).waitFor()
+    await page.evaluate((at) => {
+      const clock = () => Number(/:(\d+\.\d+)/.exec(document.querySelector('.cmp-chip .now')?.textContent ?? '')?.[1] ?? 0)
+      window.__said = null; window.__most = 0
+      const look = () => {
+        const now = clock(), { phase } = document.querySelector('.an-story').dataset
+        if (phase === 'run' && !window.__held && now > at - 0.2) { window.__held = true; const end = performance.now() + Math.max(0, at - now) * 2000 + 200;   // at half the speed: as long as it takes to the note, and 200 ms more
+          while (performance.now() < end); }
+        window.__most = Math.max(window.__most, now)
+        if (phase === 'hold' && document.querySelector('.an-reading')) window.__said ??= now
+        requestAnimationFrame(look)
+      }
+      look()
+    }, at)
+    await on('button', 'Play the story').click()
+    await until(page, () => window.__said !== null, 'it is never held', null, 30_000)
+    const { said, most, held } = await page.evaluate(() => ({ said: window.__said, most: window.__most, held: window.__held }))
+    expect(held && most > at + 0.02, `the page was not late: at the most ${most} for a note at ${at}`)
+    expect(Math.abs(said - at) < 0.02, `"Held" is said at ${said}, the note is of ${at}; it had run to ${most}`)
+    return `ran to ${most}, held at ${said}, the note at ${at}`
+  },
   // Of two laps there is one draft: come to again from another place, that place is in it too, and once it was taken away a reload does not bring it back.
   'compare-note-in-a-draft': async (hands) => {
     const { page, on } = hands
