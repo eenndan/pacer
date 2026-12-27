@@ -22,6 +22,8 @@ export default {
     }
     await page.setViewportSize({ width: 390, height: 844 })
     step('from corner to corner')
+    // In letters as wide as GitHub's machine and some phones have them: a sentence took a third line there, and the page jumped (SRV-104).
+    await page.evaluate(() => { const s = new CSSStyleSheet(); s.replaceSync('.ti p { letter-spacing: .045em }'); document.adoptedStyleSheets.push(s) })
     const tops = new Set()
     for (let i = 0; i < 8; i++) { await on('button', 'Next corner').first().tap(); await page.waitForTimeout(150); tops.add(await page.locator('.cs-share').evaluate((e) => e.offsetTop)) }
     expect(tops.size === 1, `what is under it stood at ${[...tops]}`)
