@@ -7,7 +7,7 @@ const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', salt = Math.ra
 let bad = 0
 const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : ` ${JSON.stringify(more)}`}`) }
 const js = (await build({ stdin: { contents: `import { collection, restore } from './online/store'\nimport { ask } from './online/wire'\nwindow.T = { notes: collection('${C}'), restore, ask }`, resolveDir: web, loader: 'ts' },
-  bundle: true, write: false, format: 'iife', target: 'chrome120', jsx: 'automatic', jsxImportSource: 'preact', define: { 'import.meta.env.VITE_ONLINE': '"1"', 'import.meta.env': '{}', 'import.meta.url': '"http://x/"' }, loader: { '.css': 'empty' }, logLevel: 'error',
+  bundle: true, write: false, format: 'iife', target: 'chrome120', jsx: 'automatic', jsxImportSource: 'preact', define: { 'import.meta.env.VITE_ONLINE': '"1"', 'import.meta.env': '{}', 'import.meta.url': '"http://x/"' }, loader: { '.css': 'empty', '.mp4': 'empty', '.bin': 'empty' }, logLevel: 'error',
 })).outputFiles[0].text
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
 try {
