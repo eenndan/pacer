@@ -164,6 +164,8 @@ export default {
     const { lit, apart } = await page.evaluate(() => ({ lit: window.__lit, apart: !!window.__apart }))
     expect(lit[0] && lit[1] && apart, `the brakes are lit ${lit.join(' and ')} pictures, and theirs never alone`)
     await page.getByText('Mika means this moment').waitFor({ state: 'detached' })
+    await on('button', 'Pause').click()
+    await until(page, () => [...document.querySelectorAll('.an-got video')].every((v) => v.paused), 'paused, the films run on')
     step('the others')
     await page.getByRole('group', { name: 'Corners' }).getByRole('button', { name: /^C4/ }).click()
     await page.getByRole('heading', { name: 'You are 0.17 s quicker here. Keep doing it.' }).waitFor()
@@ -173,12 +175,26 @@ export default {
     await on('link', /^C2 is kept/).waitFor()
     await page.getByLabel('Ask Mika about C2').fill('Before the kerb?')
     await on('button', 'Send').click()
-    await page.getByText('Before the kerb?').waitFor()
+    await page.locator('.an-got-said').getByText('Before the kerb?').waitFor()
     step('all of it')
+    await page.getByLabel('Ask Mika about C2').fill('And then')
     await on('button', /^All of it/).click()
     await on('button', 'Play the story').waitFor()
     await page.locator('.an-talk li').getByText('Before the kerb?').waitFor()
     await page.locator('.an-talk li').getByRole('button', { name: 'C2' }).waitFor()
+    expect(await page.getByLabel('Your comment').inputValue() === 'And then', 'what was being asked is gone')
+    step('laps whose losses Compare tells together, and the driver who was the quicker one')
+    for (const [q, by, to, first] of [['a=s140&b=s185', 'apex_otter', 'lift_n_coast', true], ['a=s156&b=s1', 'apex_otter', 'mika_marrow', false]]) {
+      await page.goto('about:blank')
+      await go(`?social-as=${by}#/analysis/new?${q}`)
+      await page.getByLabel('Title').fill('Another')
+      await on('button', 'Post').click()
+      await page.getByRole('heading', { name: 'Another' }).waitFor()
+      const there = await page.evaluate(() => location.hash)
+      await page.goto('about:blank')
+      await go(`?social-as=${to}${there}`)
+      await page.locator(first ? '.an-got h1' : '.an-read .an-title').waitFor({ timeout: 8000 }).catch(() => { throw new Error(`${q}, for ${to}: ${first ? 'nothing to do is said' : 'told what to do by the slower one'}`) })
+    }
   } },
   // Nor is the line under a phone's film of the corner before it.
   'compare-line-of-what-plays': { as: PHONE, walk: async ({ page, go, on }) => {

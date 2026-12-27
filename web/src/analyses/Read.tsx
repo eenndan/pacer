@@ -21,8 +21,7 @@ import { GoesBy } from '../compare/GoesBy'
 import { nameOf } from '../compare/names'
 import { againstOf, composeHref, editHref } from './compose'
 import { AnalysisRow } from './List'
-import { LAP, REF, ago, inOrder } from './model'
-import { lostAt } from '../compare/toTry'
+import { ago, inOrder } from './model'
 import { CornerTable, Drivers } from './parts'
 import { Seat } from './seat'
 import { SAVES, isSaved, saveAnalysis } from './saved'
@@ -80,10 +79,9 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   const on = { a: x.a.id, b: x.b.id, more: x.more, seat: x.seat, look: x.look }, table = compareHref({ ...on, standsM: x.standsM }, x.id), openAt = () => { const f = hands.current?.place ?? 0; return f || !x.standsM ? `${compareHref(on, x.id)}&at=${f.toFixed(4)}` : table }
   const Answer = () => <button type="button" class="k-btn primary" onClick={answer}><Icon name="arrows-left-right" size={20} />Answer with my lap</button>
   const Open = () => <a class="k-btn" href={table} onClick={(e) => { e.preventDefault(); location.hash = openAt() }}><Icon name="square-split-horizontal" size={20} />Open in Compare</a>
-  // Sent to whoever drove the slower of the two: on a phone the one thing to do otherwise comes first, and the maker's page once it is asked for (SRV-104).
-  const [whole, openAll] = useState(() => !phone() || x.mine || !x.a.mine || !!x.talk)
-  const nothing = !!pair && pair.cmp.corners.every((c) => lostAt(pair.cmp, c, LAP, REF) === null)
-  if (!whole && !error && !nothing) return pair ? <Later load={short} with={{ x, pair, open: () => { openAll(true); scrollTo({ top: 0 }) } }} hold={<Waiting />} /> : <Waiting />
+  // Sent to whoever drove the slower of the two: on a phone the one thing to do otherwise comes first, and the maker's page once it is asked for (SRV-104). Asked for, it is there again on the way back.
+  const [whole, openAll] = useState(() => !phone() || x.mine || !x.a.mine || x.a.lapTimeS <= x.b.lapTimeS || !!x.talk || !!(history.state as { whole?: boolean } | null)?.whole), [draft, write] = useState('')
+  if (!whole && !error) return pair ? <Later load={short} with={{ x, pair, text: draft, write, none: () => openAll(true), open: () => { history.replaceState({ ...(history.state as object | null), whole: true }, ''); openAll(true); scrollTo({ top: 0 }); requestAnimationFrame(() => document.querySelector<HTMLElement>('.an-title')?.focus({ preventScroll: true })) } }} hold={<Waiting />} /> : <Waiting />
   return (
     <article class="an-page an-read" data-seat={x.seat}>
       <header class="an-head">
@@ -93,7 +91,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
           {x.mine ? <button type="button" class="k-icon-btn" aria-label="Edit or delete" aria-haspopup="dialog" onClick={more}><Icon name="dots-three" /></button>
             : import.meta.env.VITE_ONLINE && !x.guest ? <button type="button" class="k-icon-btn" aria-label="Mute, block or report" aria-haspopup="dialog" onClick={(e) => { const from = e.currentTarget; void import('../social/Moderate').then((m) => m.openModeration(from, { user: x.author, thing: { kind: 'analysis', id: x.id } }, () => {})) }}><Icon name="dots-three" /></button> : null}
         </div>
-        <h1 class="an-title">{x.title}</h1>
+        <h1 class="an-title" tabIndex={-1}>{x.title}</h1>
         {from.data ? <a class="an-from" href={to.analysis(from.data.id)}><Icon name="arrow-left" size={18} />Answers {from.data.author.name}: {from.data.title}</a> : null}
         <Drivers a={x.a} b={x.b} />
       </header>
@@ -113,7 +111,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
       <GoesBy laps={pair?.cmp.laps} />
       {pair ? <CornerTable cmp={pair.cmp} names={names} notes={notes} onGo={go} /> : null}
       {answers.data?.length ? <section class="an-list" aria-label="Answers"><h2 class="k-head">{plural(answers.data.length, 'answer')}</h2>{answers.data.map((y) => <AnalysisRow key={y.id} of={y} />)}</section> : null}
-      {pair ? <Later key="said" quiet load={said} with={{ id: x.id, cmp: pair.cmp, alone: and(friendsIn([x.a, x.b]).map((u) => u.name)), place: () => hands.current?.place ?? 0, onGo: go }} /> : null}
+      {pair ? <Later key="said" quiet load={said} with={{ id: x.id, cmp: pair.cmp, text: draft, alone: and(friendsIn([x.a, x.b]).map((u) => u.name)), place: () => hands.current?.place ?? 0, onGo: go }} /> : null}
     </article>
   )
 }
