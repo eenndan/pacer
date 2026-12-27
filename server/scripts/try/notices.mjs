@@ -42,7 +42,7 @@ const priv = await bob.ask('social/share', { track: { name: `Notices ${run}` }, 
 const blind = await guest.ask('more/notices/tell', { ...draft, where: `#/lap/${priv.id}`, mail: undefined, name: undefined }), blank = await of(blind.ref)
 ok('a link to what they may not see says nothing of it, to staff neither', blank.kind === 'notice' && !JSON.stringify(blank).includes(`secret${run}`) && !blank.who)
 ok('what is missing is said, and what is none is refused', (await Promise.all([{ ...draft, where: '' }, { ...draft, why: 'x' }, { ...draft, true: false }, { ...draft, mail: 'a@b.cc\r\nBcc: x@y.zz' }, { ...draft, more: 1 }, null, 'x', { ...draft, why: { a: 1 } }].map((d) => guest.fails('invalid', 'more/notices/tell', d)))).every(Boolean))
-for (let i = 0; i < 30; i++) await guest.once('more/notices/tell', { ...draft, where: `Nowhere ${i}` })
+for (let i = 0; i < 60; i++) await guest.once('more/notices/tell', { ...draft, where: `Nowhere ${i}` })
 ok('without end neither, nor mail to one who did not ask', (await guest.once('more/notices/tell', draft)).error?.code === 'unavailable' && (await mails(who)).length <= 3)
 
 // ---- staff are told, and those who reported

@@ -160,7 +160,7 @@ export const mayMail = (c: Ctx): Promise<void> => { const { key, times } = lineO
  *  and not its networks, for a customer has 65,536 of those. Who has an account has ten of their own, and after a week nobody else on the line counts for them. */
 export async function mayTell(c: Ctx): Promise<void> {
   const { key, times } = lineOf(c)
-  if (c.me) { await limit(c, 'notice', 5, 36e5, c.who); await limit(c, 'notice-own', 10, DAY, c.who, { line: 'You reported many problems today. More can come tomorrow.' }) } else await limit(c, 'notice', 30, 36e5, addressOf(c))
+  if (c.me) { await limit(c, 'notice', 5, 36e5, c.who); await limit(c, 'notice-own', 10, DAY, c.who, { line: 'You reported many problems today. More can come tomorrow.' }) } else await limit(c, 'notice', 60, 36e5, addressOf(c))
   if (isNew(c)) await limit(c, 'notice-line', 100 * times, DAY, key, { line: 'Many problems were reported from your network today. Try another connection, or tomorrow.' })
 }
 /** So many accounts are made from one line in a day. Phones share one, by the thousand: what keeps a flood off is what a line's new accounts may do together, above. Not said before the code is right, for it would tell who has an account. */

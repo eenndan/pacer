@@ -29,7 +29,7 @@ import { someone } from './ties'
 /** So long what was settled is not opened again by who reported it, unless it is another thing by now. */
 const AGAIN = 30 * 864e5
 /** Of so many of one's reports, the latest, it is looked up what they are about by now. */
-const SHOWN = 30
+const SHOWN = 100
 type Was = Pick<Report, 'who' | 'about' | 'lap' | 'text'>
 interface Row { id: string; by_id: string | null; kind: Report['kind']; about_id: string; reason: Report['reason']; at: number; was: string; done_at: number | null; done_by: string | null; told_at: number | null; outcome: string | null; words: string | null; mail: string | null; name: string | null; ref: string | null; why: string | null }
 const reportOf = (r: Pick<Row, 'kind' | 'about_id' | 'reason' | 'at' | 'was'>): Report => ({ id: `${r.kind}:${r.about_id}`, kind: r.kind, reason: r.reason, at: r.at, ...JSON.parse(r.was) as Was })
@@ -80,7 +80,7 @@ export const social = {
     await limit(c, 'report', 30, 36e5)
     const was = JSON.stringify(t.was)
     // Settled, and it is as it was: pressed again and again it would be before staff for good (SRV-102). With why that is wrong it can be told once more (notices.ts).
-    if (await c.one(sql`SELECT 1 FROM reports WHERE by_id = ${me} AND kind = ${kind} AND about_id = ${t.id} AND done_at > ${c.now - AGAIN} AND was = ${was} AND unseen IS NULL AND NOT ${changed(kind)}`)) throw no('A person looked at that already, and it is as it was. If you think they were wrong, tell us why at “Report a problem”.')
+    if (await c.one(sql`SELECT 1 FROM reports WHERE by_id = ${me} AND kind = ${kind} AND about_id = ${t.id} AND done_at > ${c.now - AGAIN} AND was = ${was} AND unseen IS NULL AND NOT ${changed(kind)}`)) throw no(kind === 'driver' || kind === 'club' ? 'A person looked at that already. If there is something new, report that itself, or tell us at “Report a problem”.' : 'A person looked at that already, and it is as it was. If you think they were wrong, tell us why at “Report a problem”.')
     // Said again it is the same report with the new reason, and has waited as long as before; one that was settled is open again.
     await c.run(sql`INSERT INTO reports (id, by_id, kind, about_id, reason, at, was) VALUES (${newId('rep')}, ${me}, ${kind}, ${t.id}, ${reason}, ${c.now}, ${was})
       ON CONFLICT (by_id, kind, about_id) DO UPDATE SET reason = excluded.reason, at = excluded.at, since = CASE WHEN done_at IS NULL THEN COALESCE(since, at) END, was = excluded.was, done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, told_at = NULL, undone_at = NULL, unseen = NULL`)
