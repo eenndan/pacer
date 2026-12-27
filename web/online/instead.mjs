@@ -148,7 +148,7 @@ export const WORDS = [
   ['compare/storeLaps.ts', 'localStorage.getItem(KEY)', 'localStorage.getItem(KEY())'],
   ['compare/storeLaps.ts', 'localStorage.setItem(KEY,', 'localStorage.setItem(KEY(),'],
   ['compare/storeLaps.ts', "import { api } from '../social/api'", "import { api } from '../social/api'\nimport { who } from '../../online/seen'"],
-  ['messages/Chat.tsx', 'line="It is back when somebody writes in it"', "line={one ? 'It is back when somebody writes in it' : 'You get nothing more of it. To come back, somebody has to begin a new one with you'}"],
+  ['messages/Chat.tsx', 'line="It is back when somebody writes in it"', "line={one ? 'It is back when somebody writes in it' : 'You get nothing more of it, until somebody adds you again'}"],
   // ---- nobody and nothing here yet (SRV-16): each empty page says what to do and offers it
   ['social/Feed.tsx', 'line="The first lap here can be your own." action={{ label: \'Post a lap\', onClick: shareALap }} />', 'line="The first lap here can be your own." action={{ label: \'Post a lap\', onClick: shareALap }}><Invite /></Empty>'],
   ['social/Feed.tsx', "import { shareALap } from './shareALap'", "import { shareALap } from './shareALap'\nimport { Invite } from '../../online/first'"],
