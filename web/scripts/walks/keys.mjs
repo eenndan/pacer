@@ -9,7 +9,12 @@ const listens = (page) => page.addInitScript(() => {
 const says = (page, line) => until(page, (line) => window.__said.some((t) => t.includes(line)), `"${line}" is not said`, line, 8000)
 const has = (page, what, why) => until(page, (what) => (document.activeElement?.ariaLabel ?? document.activeElement?.textContent ?? '').trim().startsWith(what) && document.activeElement !== document.body, why, what, 8000)
 /** As a key does it: the focus is seen, and Enter. */
-const enter = async (page, b) => { await page.keyboard.press('Shift'); await b.focus(); await page.keyboard.press('Enter') }
+const enter = async (page, b) => {
+  await b.click({ trial: true })   // there, still, and not off: a sheet's button is until what it asks for has come
+  await page.keyboard.press('Shift')
+  await b.focus()
+  await page.keyboard.press('Enter')
+}
 
 export default {
   'duel-by-keys': async ({ page, go, on, step }) => {
