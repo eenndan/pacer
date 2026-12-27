@@ -35,7 +35,7 @@ function wrote(s: Storage, k: string, v: string | null): void {
   // Taken away, and nobody had heard of it.
   if (c && !same(`${c} ${id}`, v) && !(v === null && !known.get(`${c} ${id}`))) void keep(c, id, v)
 }
-/** Somebody signed out, and the page is about to go: what it writes now would be the next person's (SRV-106). What goes by a person's id is theirs. */
+/** Somebody signed out, and the page is about to go: what it writes now would be the next person's (SRV-102). What goes by a person's id is theirs. */
 const isLate = (k: string): boolean => k.startsWith(PRE) && !k.startsWith('pacer.online.') && k !== OUT && !isClearing() && missed()
 Storage.prototype.setItem = function (k: string, v: string) { if (isLate(String(k))) return; set.call(this, k, v); wrote(this, String(k), String(v)) }
 Storage.prototype.removeItem = function (k: string) { if (isLate(String(k))) return; drop.call(this, k); wrote(this, String(k), null) }

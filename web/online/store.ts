@@ -47,7 +47,7 @@ export function collection<T extends Kept>(called: string): Collection<T> {
   return {
     name: called,
     get: (id) => on().get(id), list: () => on().list(),
-    // Signing out ends what is not sent: a page that still writes as it goes keeps it for nobody (SRV-106).
+    // Signing out ends what is not sent: a page that still writes as it goes keeps it for nobody (SRV-102).
     async put(...them) { if (missed()) return; await on().put(...them); go() },
     async change(rid, f) { if (missed()) return; const is = await on().change(rid, f); go(); return is },
     async remove(...ids) { if (missed()) return; await on().remove(...ids); go() },

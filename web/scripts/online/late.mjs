@@ -1,4 +1,4 @@
-// Whoever signed out stays signed out, however late an answer comes (SRV-106): PACER_SERVER=http://localhost:8787 node scripts/online/late.mjs [--times 12] [--slow 4]
+// Whoever signed out stays signed out, however late an answer comes (SRV-102): PACER_SERVER=http://localhost:8787 node scripts/online/late.mjs [--times 12] [--slow 4]
 // The order that a busy machine makes by chance is made here on purpose: a second tab hears of nothing (`deaf`), and what it asked before is answered after (`hold`).
 // --times: so often, each with people and a browser of its own; --slow: the browser's processor so many times slower.
 import { chromium } from 'playwright'

@@ -29,7 +29,7 @@ export function Close(props: { me: User; shut: () => void; /** Staff had shut it
     set(true)
     try {
       await closeIt(typed)
-      // At once, not as the sheet is shut: the tab may be closed over it, and the others are open all the while (SRV-106). First what was still to be sent: it goes by who is signed in.
+      // At once, not as the sheet is shut: the tab may be closed over it, and the others are open all the while (SRV-102). First what was still to be sent: it goes by who is signed in.
       await import('./send').then((m) => m.gone(null)).catch((err: unknown) => console.warn('[close]', err))
       left()
       went.current = forget(props.me.id).catch((err: unknown) => console.warn('[close]', err))

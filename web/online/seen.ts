@@ -48,7 +48,7 @@ function tabOf(id: string): void {
 }
 const hears = (): void => sessionStorage.setItem(HEARD, localStorage.getItem(LEFT) ?? '')
 /** Somebody signed out since this page began, here or in another tab, whether it was told of it yet or not: it is of nobody any more, and begins anew in a moment. What it still hears or writes till
- *  then is not kept for whoever comes next (SRV-106). */
+ *  then is not kept for whoever comes next (SRV-102). */
 export const missed = (): boolean => { try { const was = sessionStorage.getItem(HEARD), is = localStorage.getItem(LEFT); return was !== null && is !== null && was !== is } catch { return false } }
 if (missed()) { undue(); drop(); void clear() }
 try { hears() } catch { /* storage off: there are no drafts */ }
@@ -85,13 +85,13 @@ export function setWho(id: string): void {
 }
 /** How it stands with who is signed in: another text once somebody signed in or out. A question is asked at one, and may be answered at another. */
 export const turn = (): string => { try { return `${localStorage.getItem(LEFT) ?? ''} ${read()}` } catch { return '' } }
-/** An answer says that `id` reads. It was asked for at `then`: if somebody signed in or out since, it is not known by it who does now (SRV-106). False: ask again. */
+/** An answer says that `id` reads. It was asked for at `then`: if somebody signed in or out since, it is not known by it who does now (SRV-102). False: ask again. */
 export function says(id: string, then: string): boolean {
   if (id !== read() && turn() !== then) return false
   setWho(id)
   return true
 }
-/** Another person than this page was of signed in on it: what lies open and half written is not left to them, nor done in their name (SRV-106). The page begins anew, and says so (api.ts). */
+/** Another person than this page was of signed in on it: what lies open and half written is not left to them, nor done in their name (SRV-102). The page begins anew, and says so (api.ts). */
 export function turnOver(): void {
   try { sessionStorage.setItem(OUT, 'other') } catch { /* storage off: then it begins without a word */ }
   location.reload()
