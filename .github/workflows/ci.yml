@@ -60,6 +60,11 @@ jobs:
     strategy:
       # Every shard reports, so one red test does not hide another shard's.
       fail-fast: false
+      # TWO AT A TIME (2026-12-27). GitHub drops a job that found no Mac within 15 to 20 minutes, and hands
+      # Macs out one by one: each of the last 9 runs, asking for five at once, lost one to five shards so
+      # (0 steps run), and a lost shard is a red run. A shard works about 3 minutes; one that waits here has
+      # not asked yet, so its time to find a machine begins when its turn comes. Every shard still runs.
+      max-parallel: 2
       matrix:
         # N SHARDS: this list, 1..N, is the one place N is set (the plan step reads it as
         # strategy.job-total). GitHub's free plan runs at most 5 macOS jobs at once; a 6th queues.
