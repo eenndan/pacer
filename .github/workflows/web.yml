@@ -374,27 +374,3 @@ jobs:
           clang --version | head -1
           bash web/core/portable/build.sh "$RUNNER_TEMP/portable"
           node web/core/portable/check.mjs "$RUNNER_TEMP/portable/driver"
-
-  # Temporary, on a draft alone (SRV-94): what a browser waits for that draws no more.
-  probe:
-    if: ${{ github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 14
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [rest 1, rest 2, rest 3, rest 4, kept 1, kept 2, kept 3, kept 4]
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - run: node scripts/probe_variant.mjs ${{ matrix.part }}
-      - run: npm run build
-      - run: node scripts/probe.mjs chrome 480 chrome

@@ -89,14 +89,13 @@ async function ownProfiles() {
  *  is not answered: 'analysis-post', among the first, was red by that (SRV-94). So a page with the drawn world and two films comes before the walks, until it draws evenly. */
 async function shaders() {
   const from = Date.now(), c = await browser.newContext(), p = await c.newPage()
-  await p.goto(`${url}#/compare/s156/s1`)
-  const how = await p.waitForFunction(() => {
+  const how = await p.goto(`${url}#/compare/s156/s1`).then(() => p.waitForFunction(() => {
     const now = performance.now(), w = (window.drawn ??= { last: now, since: now })
     if (now - w.last > 500) w.since = now
     w.last = now
     const films = [...document.querySelectorAll('video')]
     return films.length > 1 && films.every((v) => v.readyState > 1) && now - w.since > 2000
-  }, null, { timeout: 90_000 }).then(() => 'drew evenly after', (e) => `did not draw evenly (${e.message.split('\n')[0]}) in`)
+  }, null, { timeout: 45_000 })).then(() => 'drew evenly after', (e) => `did not draw evenly (${e.message.split('\n')[0]}) in`)
   await c.close()
   console.log(`      the first page ${how} ${s(Date.now() - from)}`)
 }
