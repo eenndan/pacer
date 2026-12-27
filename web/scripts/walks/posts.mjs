@@ -31,7 +31,7 @@ export default {
       await sheet.getByRole('radiogroup', { name: 'Lap', exact: true }).getByRole('radio').nth(i).click()
       await page.evaluate(() => { window.__said.length = 0; delete window.__from; delete window.__took })
       await sheet.getByRole('button', { name: 'Post', exact: true }).click()
-      await page.locator('.won').waitFor()
+      await until(page, () => window.__from, 'the moment does not begin', null, 20_000)   // it lasts a second: looked for from outside, it had gone by on a slow machine (SRV-94)
       expect(await bar.count() === 1, 'an earlier post is still told of')
     }
     const says = async (line, praise) => {

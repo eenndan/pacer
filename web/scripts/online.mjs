@@ -49,7 +49,7 @@ const WALKS = {
   outlasts: { s: 82 },
   person: { s: 45, own: true },
   pictures: { s: 116 },
-  placeback: { s: 45, bare: true },
+  placeback: { s: 33, bare: true },
   pressed: { s: 12, bare: true },
   resent: { s: 7 },
   said: { s: 40 },

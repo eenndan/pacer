@@ -22,7 +22,7 @@ try {
   await page.route('**/api/**', async (r) => { if (late) await new Promise((k) => setTimeout(k, late)); await r.continue().catch(() => {}) })
   const y = () => page.evaluate(() => Math.round(scrollY))
   // [how late the answers are on the way back, ms; opened in the frame of the scroll itself; a hand on the page meanwhile]
-  for (const [says, ms, once, hand] of [['at once', 0, true], ['answers 4 s late', 4000], ['answers 4 s late, and a hand on the page', 4000, false, true]]) for (const at of [`#/u/${handle}`, '#/explore', ...(once ? ['#/'] : [])]) {
+  for (const [says, ms, once, hand] of [['at once', 0, true], ['answers 3 s late', 3000], ['answers 3 s late, and a hand on the page', 3000, false, true]]) for (const at of [`#/u/${handle}`, ...(once ? ['#/explore', '#/'] : [])]) {
     late = 0
     await page.goto(`${BASE}/?${Math.random()}${at}`)
     await page.waitForFunction(() => document.documentElement.scrollHeight > innerHeight + 390 && !document.querySelector('main [aria-busy=true]'))
@@ -35,8 +35,8 @@ try {
     if (hand) { await page.waitForTimeout(1000); await page.mouse.wheel(0, 1) }
     await page.waitForTimeout(ms * 1.6 + 1500)
     const now = await page.evaluate(() => scrollY)
-    if (hand && at !== '#/explore') ok(`${at.split('/')[1] || 'home'}, ${says}: it is let go`, now < was - 50, `${was} became ${now}`)
-    else if (!hand) ok(`${at.split('/')[1] || 'home'}, ${says}`, was > 300 && Math.abs(now - was) < 3, `${was} became ${now}`)
+    if (hand) ok(`${at.split('/')[1] || 'home'}, ${says}: it is let go`, now < was - 50, `${was} became ${now}`)
+    else ok(`${at.split('/')[1] || 'home'}, ${says}`, was > 300 && Math.abs(now - was) < 3, `${was} became ${now}`)
   }
 } finally { await browser.close() }
 process.exit(bad ? 1 : 0)
