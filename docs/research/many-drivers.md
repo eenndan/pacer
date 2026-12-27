@@ -305,6 +305,18 @@ other on equal stores, one machine of four cores.
 - 20,000 drivers who come twenty times a month and ask 150 things ask 23 a second on average. Were a race day's evening ten times that, the database would be busy for four tenths of it (*estimate*).
 - **What takes most of the database's time now**: boards (21 %), Explore (16 %), the dot on Activity that every page asks for (7 %), the row of stories (6 %).
 - 150 people who like, comment, follow and share at the same moment, half of them twice (`crowd.mjs 150`): every answer is one, nothing lost, nothing counted twice.
+- **Again with all of that night in it**, the limits of SRV-98 too, both stores in use as in the section below, 60 people:
+
+  | | before | now |
+  |---|---|---|
+  | rows an answer | 1,514 | 731 |
+  | ms of the database an answer | 2.15 | 1.56 |
+  | answers a second | 77 | 82 |
+  | half of them within, ms | 2,923 | 2,459 |
+  | failed, or refused by a limit | 0 | 0 |
+
+  What 150 people write at once is slower than it was: a lap 23 ms where it was 19, a like or a comment 13 where it was 11 (three runs each). A shared lap writes 46 rows, not 31: four are limits of a day and of
+  the store, one statement after another, the others indexes that make reading cheap.
 - A visit of ten pages in a browser (`visit.mjs`) brings 1,843 KB where it was 3,138.
 
 ## A store just filled, and one in use
