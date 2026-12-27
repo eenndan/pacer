@@ -51,7 +51,7 @@ function causes(rows: readonly CornerRow[], who: Learner): string {
   }
   const more = (k: 'min' | 'exit') => rows.map((r) => Number(kmh(quick(r)[k])) - Number(kmh(slow(r)[k])))
   const apex = more('min'), exit = more('exit')
-  if (is.every((d) => d.min > 0)) said.push(`is ${span(apex)} ${U.speed} quicker at the apex`)
+  if (is.every((d) => d.min > 0)) said.push(`is ${span(apex)} ${U.speed} quicker at the slowest point`)
   if (said.length < 2 && is.every((d) => d.exit > 0)) said.push(`leaves ${span(exit)} ${U.speed} quicker`)
   return said.length ? `: there ${who.other} ${said.join(' and ')}` : ''
 }

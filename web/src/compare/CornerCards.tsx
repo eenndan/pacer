@@ -7,13 +7,13 @@ import { nameIn, nameOf } from './names'
 import { CornerPanel } from './CornerPanel'
 import { CardLink, useOnCard } from './PickCorner'
 import { Icon } from '../kit/Icon'
-import { barAt, differsAt, longerM, nearer, signed, slower, speedsAt } from './say'
+import { barAt, barsAt, differsAt, longerM, nearer, signed, slower, speedsAt } from './say'
 import { type Studio, useStudio } from './store'
 import { type CornerCard, partLevel, speedLevel } from './types'
 import './CornerCards.css'
 
 /** In the place of a brake point there is none of: what the lap's bar in the chart is. */
-const Bar = ({ at, full }: { at: ReturnType<typeof barAt>; full?: boolean }) => (at === null ? <>–</> : at === 'after' ? <span title="It slows for this corner only past the apex">{full ? 'after it' : 'after apex'}</span> : <span title={`It slows ~${Math.round(at * U.m)} ${U.dist} before the apex, too shortly to call it a brake point`}>brief{full ? `, ~${Math.round(at * U.m)} ${U.dist}` : ''}</span>)
+const Bar = ({ at, full, again }: { at: ReturnType<typeof barAt>; full?: boolean; /** And once more past the apex. */ again?: boolean }) => (at === null ? <>–</> : at === 'after' ? <span title="It slows for this corner only past the apex">{full ? 'after it' : 'after apex'}</span> : <span title={`It slows ~${Math.round(at * U.m)} ${U.dist} before the apex, too shortly to call it a brake point`}>brief{full ? `, ~${Math.round(at * U.m)} ${U.dist}${again ? ', and after it' : ''}` : ''}</span>)
 /** The table of a corner, a column a lap: in the order it is driven. What differs from the reference by more than GPS can tell stands beside it. */
 export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
   const { st, c, full } = props, answer = useStudio(st, (s) => s.answer)!, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), part = answer.parts[c.part]!, at = slots.map((_, i) => speedsAt(answer, c, i))
@@ -33,7 +33,7 @@ export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
         })}</tr>
         <tr><th scope="row">{full ? 'Brakes before the apex' : 'Brakes'}</th>{slots.map((_, i) => {
           const m = c.laps[i]!.brakeM, by = i ? differsAt(answer, c, i).brakeM : 0
-          return <td key={i} class="tnum">{m === null ? <Bar at={barAt(answer, c, i)} full={full} /> : <>~{Math.round(m * U.m)} {U.dist}</>}{by ? <small>{by > 0 ? '+' : '−'}{nearer(m, c.laps[0]!.brakeM)}</small> : null}</td>
+          return <td key={i} class="tnum">{m === null ? <Bar at={barAt(answer, c, i)} full={full} again={barsAt(answer, c, i).after} /> : <>~{Math.round(m * U.m)} {U.dist}</>}{by ? <small>{by > 0 ? '+' : '−'}{nearer(m, c.laps[0]!.brakeM)}</small> : null}</td>
         })}</tr>
         {/* What to try speaks of it (toTry.ts), and here it is for each lap. */}
         {full && focus && longerM(answer, c, focus) ? <tr><th scope="row">Done with the brakes</th>{slots.map((_, i) => { const m = c.laps[i]!.offM; return <td key={i} class="tnum">{m === null ? '–' : `~${Math.round(m * U.m)} ${U.dist}`}</td> })}</tr> : null}

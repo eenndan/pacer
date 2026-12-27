@@ -1,6 +1,6 @@
 // What no page would send (SRV-12): every question with arguments of the wrong kind, and requests that are none. Never an answer of 500: a refusal is a line.
 import { request } from 'node:http'
-import { BASE, as, done, ok, sampleLap, sampleDrive } from '../client.mjs'
+import { BASE, as, done, ok, sampleLap, sampleDrive, unbroken } from '../client.mjs'
 
 const run = Date.now().toString(36), at = new URL(BASE), me = await as(`hostile_${run}`), nobody = await as()
 const src = (await import('node:fs')).readFileSync(new URL('../../src/methods.ts', import.meta.url), 'utf8').replace(/ as const/g, '').replace(/export const (\w+)/g, 'out.$1'), out = {}
@@ -72,6 +72,7 @@ const change = /^\d{6}/m.exec((await me.ask('more/account/outbox', `new_${mail}`
 ok('a code to change an address signs nobody in, nor is it another person’s', (await (await as()).raw('more/account/enterCode', `new_${mail}`, change, 'sign-in', of3)).error?.code === 'invalid' && (await pair[0].raw('more/account/enterCode', `new_${mail}`, change, 'email', of3)).error?.code === 'invalid' && !(await me.raw('more/account/enterCode', `new_${mail}`, change, 'email', of3)).error)
 
 // ---- as much as somebody can have others told in a day (SRV-91): an hour's limit alone, reached every hour, is a flood by the evening. The day is filled here in this machine's own store.
+await unbroken(864e5, 30)
 const store = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, base = (await (await fetch(store)).json()).result[0].uuid, today = Math.floor(Date.now() / 864e5)
 const put = async (sql) => { const a = await (await fetch(`${store}/${base}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(a.errors[0].message) }
 const host = await as(`hostile_h${run}`), theirs = await host.ask('social/share', { track: { name: `Flood ${run}` }, lapTimeS: (await sampleDrive()).lapTimeS, trace: (await sampleDrive()).trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })

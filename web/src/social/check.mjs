@@ -344,14 +344,14 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   const you = { is: 'b', name: 'your lap', other: 'this lap' }, me = { is: 'a', name: 'this lap', other: 'the record' }
   const say = (rows, straightsMs, who = you) => LN.takeaway({ rows, straightsMs, straightsLevelMs: 140, lapMs: straightsMs + rows.reduce((s, r) => s + r.dMs, 0) }, who)
   const two = [row(1, -30, 60, 60, 20, 20), row(4, -220, 62, 56, 20, 26), row(9, -200, 48, 42, 15, 20)]
-  eq('the sentence', say(two, -160), '0.42 s of the 0.61 s your lap loses is in two corners, C4 and C9: there this lap brakes 5–6 m later and is 6 km/h quicker at the apex.')
+  eq('the sentence', say(two, -160), '0.42 s of the 0.61 s your lap loses is in two corners, C4 and C9: there this lap brakes 5–6 m later and is 6 km/h quicker at the slowest point.')
   FM.setUnits(true)
-  eq('the sentence in mph', say(two, -160), '0.42 s of the 0.61 s your lap loses is in two corners, C4 and C9: there this lap brakes 17–19 ft later and is 4 mph quicker at the apex.')
+  eq('the sentence in mph', say(two, -160), '0.42 s of the 0.61 s your lap loses is in two corners, C4 and C9: there this lap brakes 17–19 ft later and is 4 mph quicker at the slowest point.')
   FM.setUnits(false)
   eq('more lost than the lap', say([row(2, 300, 50, 50, null, 9)], -100, me), 'This lap loses 0.30 s in one corner, C2, and wins 0.10 s back elsewhere.')
   eq('fewer seconds on the straights than in the corners', say([row(2, 300, 50, 50, null, 9), row(3, 250, 50, 50, 9, 9)], 400, me), '0.55 s of the 0.95 s this lap loses is in two corners, C2 and C3.')
   eq('on the straights', say([row(2, 50, 50, 51, 9, 9)], 400, me), '0.40 s of the 0.45 s this lap loses is on the straights, the braking for the corners included.')
-  eq('quicker, and still', say([row(2, 100, 50, 52, 9, 9)], -300, me), 'This lap is 0.20 s quicker, but still loses 0.10 s in one corner, C2: there the record is 2 km/h quicker at the apex.')
+  eq('quicker, and still', say([row(2, 100, 50, 52, 9, 9)], -300, me), 'This lap is 0.20 s quicker, but still loses 0.10 s in one corner, C2: there the record is 2 km/h quicker at the slowest point.')
   eq('level in every part, not over the lap', LN.takeaway({ rows: [row(2, 60, 50, 50, 9, 9)], straightsMs: 100, straightsLevelMs: 140, lapMs: 160, third: 'last' }, me), 'This lap loses 0.16 s, most of it in the last third of the lap.')
   eq('equal', say([row(2, 0, 50, 50, 9, 9)], 0), 'The two laps are equally quick, corner by corner.')
   eq('no corners', say([], -300), 'No corner stands out on this line, so there is nothing to split the lap by.')

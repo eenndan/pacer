@@ -68,7 +68,7 @@ const s2 = (ms: number) => `${hundredths(ms)} s`   // rounded as Compare does: 3
 export function why(r: CornerRow, slow: 'a' | 'b' = 'a'): string {
   const s = r[slow], q = r[slow === 'a' ? 'b' : 'a'], is = differsIn(r, slow), more = (k: 'min' | 'exit') => Number(kmh(q[k])) - Number(kmh(s[k]))
   if (is.brakeM > 0) return `brakes ${Math.round(is.brakeM * U.m)} ${U.dist} earlier`
-  if (is.min < 0) return `is ${more('min')} ${U.speed} slower at the apex`
+  if (is.min < 0) return `is ${more('min')} ${U.speed} slower at the slowest point`
   if (is.exit < 0) return `leaves ${more('exit')} ${U.speed} slower`
   return ''
 }

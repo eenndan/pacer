@@ -52,7 +52,7 @@ import { useFilm } from '../video/reels'
 import { SeamFilm, type FilmRef, type Film as Playing } from '../video/seam'
 import { Scrubber } from './Scrubber'
 import { type Align, type CompareClip, type CompareEngine, type Lock, type Look, type Span, type View } from './types'
-import { Wipe } from './Wipe'
+import { Later } from '../social/ui'
 import './ComparePlayer.css'
 
 export interface PlayerSide {
@@ -110,6 +110,7 @@ export interface ComparePlayerProps {
   pinned?: boolean
 }
 
+const seam = () => import('./Wipe').then((m) => ({ default: m.Wipe }))
 const VIEWS = [['side', 'Side'], ['stack', 'Stack'], ['wipe', 'Wipe'], ['ghost', 'Ghost'], ['pip', 'PiP']] as const satisfies readonly (readonly [View & Sign, string])[]
 const RATES = [1, 0.5, 0.25] as const, RATE = { 1: '1×', 0.5: '½×', 0.25: '¼×' } as Record<number, string>
 const TOLD: Record<string, string> = { place: 'Both at the same place on the track, as near as GPS can tell', moment: 'Both start at once, at real speed: the quicker pulls away' }
@@ -575,6 +576,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     const d = inked()
     setDrawing(null)
     if (d) props.onSave?.(d, text)
+    else if (text) props.onSave?.({ v: 1, at: now.aim, layers: [], holdS: HOLD_S }, text)   // words alone are a note of that place
   }
   useEffect(() => { props.onDrawing?.(inked()) }, [drawing?.shapes])
   const touch = () => { if (engine.current?.playing) engine.current.toggle() }
@@ -613,7 +615,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   useEffect(() => { const b = partsRow.current, e = b?.querySelector<HTMLElement>('[aria-pressed=true]'); if (b && e && b.scrollWidth > b.clientWidth) b.scrollLeft = e.offsetLeft - b.offsetLeft - (b.clientWidth - e.offsetWidth) / 2 }, [span[0], span[1], round])
   /** Both stand still at it. */
   const stopAt = (s: Stop) => { if (engine.current?.playing) engine.current.toggle(); go(s.at); brakes.current = s.name === 'Brake' ? s.at : null; setBraking(brakes.current) }
-  const nextStop = () => { if (stops.length) stopAt(stops.find((s) => s.at > now.aim + 1e-4) ?? stops[0]!) }
+  const nextStop = () => { if (stops.length) { const inTurn = [...stops].sort((x, y) => x.at - y.at); stopAt(inTurn.find((s) => s.at > now.aim + 1e-4) ?? inTurn[0]!) } }
   const taking = useRef(false)
   const take = async () => {
     const e = engine.current, { picture } = props
@@ -776,7 +778,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
         <div ref={stage} class="cmp-stage" data-n={two ? 2 : 1} data-grid={grid || undefined} data-large={grid ? large : undefined} onClickCapture={grid ? (e) => { const n = (e.target as Element).closest<HTMLElement>('[data-large-of]')?.dataset.largeOf; if (n) setLarge(Number(n)) } : undefined} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           {picture(0, a, va, chipA)}
           {picture(1, b, vb, chipB)}
-          {two && films && view === 'wipe' && !lining ? <Wipe axis={axis} at={() => look.wipe} onAt={(wipe) => put({ wipe })} names={names} /> : null}
+          {two && films && view === 'wipe' && !lining ? <Later quiet load={seam} with={{ axis, at: () => look.wipe, onAt: (wipe: number) => put({ wipe }), names }} /> : null}
           {grid ? props.more!.panes : null}
           {b ? <div ref={pill} class="cmp-delta"><i aria-hidden="true" /><b /><small /></div> : null}
           {!phone && each ? each : lining || held || !films ? null : lock === 'moment' ? <span class="cmp-note">Race: same clock</span>

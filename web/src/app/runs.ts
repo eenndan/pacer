@@ -51,7 +51,7 @@ export function passes(line: Session, s: Session, at: readonly Stretch[]): (Pass
 /** What the advice asks for, by its own words (lead.ts whyOf). `none`: it said what was measured, and not what to do. */
 export type Kind = 'brake' | 'wait' | 'roll' | 'throttle' | 'apex' | 'line' | 'same' | 'exit' | 'none'
 const KINDS: readonly (readonly [RegExp, Kind])[] = [[/^You are off both pedals .*Brake later/, 'brake'], [/^You are off both pedals .*Go from/, 'wait'], [/Be done with the brakes sooner/, 'roll'], [/^You usually leave it/, 'exit'], [/^Your passes here differ a lot/, 'same'],
-  [/^Carry more apex speed|Carry more speed there\.$/, 'apex'], [/^Brake later/, 'brake'], [/^Get back on the throttle/, 'throttle'], [/^Take your best lap's line/, 'line']]
+  [/^Carry (?:more apex speed|\d+ (?:km\/h|mph) more at the slowest point)|Carry more speed there\.$/, 'apex'], [/^Brake later/, 'brake'], [/^Get back on the throttle/, 'throttle'], [/^Take your best lap's line/, 'line']]
 export const kindOf = (why: string): Kind => KINDS.find(([re]) => re.test(why))?.[1] ?? 'none'
 /** As something to do: "to …". */
 const TO: Record<Kind, string> = { brake: 'brake later', wait: 'go from the brake to the throttle without a wait', roll: 'be done with the brakes sooner', throttle: 'get on the throttle sooner', apex: 'carry more speed', line: "take your best lap's line", same: 'drive it the same way every lap', exit: 'work on the way out', none: '' }

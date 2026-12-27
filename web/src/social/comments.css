@@ -34,7 +34,7 @@
 
 /* The composer stays at the bottom of what it is in. */
 .cm-form { position: sticky; z-index: 2; bottom: var(--cm-foot, var(--bar-b, 0px)); flex: none; display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) 0; background: var(--cm-bg, var(--bg)); border-top: 1px solid var(--hair); box-shadow: 0 24px 0 var(--cm-bg, var(--bg)); }
-.cm[data-kb] > .cm-form { bottom: var(--kb); } .cm-side[data-kb] { top: var(--vt); bottom: var(--kb); }
+.cm[data-kb] > .cm-form { bottom: var(--kb); } .cm-side[data-kb] { top: var(--vt); bottom: var(--kb); padding-bottom: 0; }
 /* What Tab comes to goes on past it, not under it (SRV-93). */
 .cm-list :is(a, button) { scroll-margin-bottom: 220px; }
 .cm-line { display: flex; align-items: center; gap: var(--s2); min-height: 44px; }
@@ -59,7 +59,7 @@
 @media (max-height: 500px) and (pointer: coarse) { .k-sheet .cm-quick { display: none; } .k-sheet .cm-where { flex-flow: row wrap; align-items: center; } .k-sheet .cm-form.cm-form { gap: 6px; padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); } }
 /* The media stays to be seen over it. */
 .cm-sheet::backdrop { background: #0006; }
-.cm-side { --cm-bg: var(--sf1); --cm-foot: 0px; position: fixed; z-index: 15; inset: 0 0 0 auto; display: flex; flex-direction: column; width: 400px; padding: 0 var(--s5) 0; background: var(--sf1); color: var(--fg); box-shadow: var(--e3); animation: cm-in var(--d-3) var(--glide); } .cm-side:focus { outline: none; }
+.cm-side { --cm-bg: var(--sf1); --cm-foot: 0px; position: fixed; z-index: 15; inset: 0 0 0 auto; display: flex; flex-direction: column; box-sizing: border-box; width: calc(400px + env(safe-area-inset-right)); padding: env(safe-area-inset-top) calc(var(--s5) + env(safe-area-inset-right)) env(safe-area-inset-bottom) var(--s5); background: var(--sf1); color: var(--fg); box-shadow: var(--e3); animation: cm-in var(--d-3) var(--glide); } .cm-side:focus { outline: none; }
 .cm-side > header { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 64px; margin-right: calc(-1 * var(--s3)); }
 @keyframes cm-in { from { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .cm-side, .cm-send, .cm-felt button, .cm-like svg { animation: none !important; } }

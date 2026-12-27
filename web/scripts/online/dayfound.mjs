@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
+import { unbroken } from '../../../server/scripts/client.mjs'
 
 const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', shots = process.argv[2], salt = Math.random().toString(36).slice(2, 7), web = new URL('../..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-day-'))
 let bad = 0, step = ''
@@ -45,6 +46,7 @@ try {
   const [ann, ben, cem] = [await person('ann', { width: 1440, height: 900 }), await person('ben', { width: 390, height: 844 }), await person('cem', { width: 390, height: 844 }, false)]
   await db(`INSERT INTO ties (kind, by_id, to_id, at) VALUES ('follow', '${ann.me.id}', '${ben.me.id}', 1), ('follow', '${ben.me.id}', '${ann.me.id}', 1)`)
 
+  await unbroken(864e5, 90)   // two on one day
   now('Ann posts first, Ben after her')
   const hers = await post(ann, `one ${salt}`)
   ok('alone there: she is told of nobody', (await ann.line.count()) === 0)

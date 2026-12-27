@@ -1,5 +1,5 @@
 // Codes nobody asked for (SRV-98): a stranger can use up no more than a share of an address's mails, and nothing of what a browser has that was in the account before. And a new device is told of by mail.
-import { BASE, as, done, ok } from '../client.mjs'
+import { BASE, as, done, ok, unbroken } from '../client.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql}: ${a.errors[0].message}`); return a.result[0].results.rows }
@@ -15,6 +15,7 @@ await home.ask('social/signIn', { handle: `str_${run}`, name: 'Owner' })
 await home.ask('social/signOut')
 
 // ---- a stranger on one line
+await unbroken(864e5, 150)
 const mean = await from(2), flood = []
 for (let i = 0; i < 10; i++) flood.push(!(await mean.once(`${A}sendCode`, to)).error)
 const phone = await from(3)
@@ -23,6 +24,7 @@ const eight = await many(mean, to), beside = await many(await from(2), to)
 ok('in a day one network has eight mails sent there, whichever address of it asks', eight + beside === 8 - 3 && (await many(await from(4), to, 3)) === 3)
 
 // ---- and one with many
+await unbroken(864e5, 90)
 const sizes = async (t) => Object.fromEntries((await db(`SELECT LENGTH(subject), COUNT(*) FROM outbox WHERE to_email = '${t}' AND subject LIKE '% is your Pacer code' GROUP BY 1`)).map(([k, n]) => [k - ' is your Pacer code'.length, n]))
 const S = `strangers2_${run}@example.test`
 let more = 0
@@ -47,6 +49,7 @@ const forged = await Promise.all(Array.from({ length: 24 }, () => home.go(`/api/
 ok('with a session and made-up browsers there are no more codes than with one', forged.filter((r) => r.status === 200).length === 3)
 
 // ---- somebody on the same line who enters junk
+await unbroken(36e5, 20)
 const [junk, near] = [await from(40, 7), await from(40, 7)], good = await near.ask(`${A}sendCode`, to), right = (await mails(near, to))[0].subject.slice(0, 6)
 for (let i = 0; i < 13; i++) await Promise.all(Array.from({ length: 10 }, () => junk.once(`${A}enterCode`, to, '123456', 'sign-in', 'x')))
 ok('they are held off, and keep nobody beside them from entering a code', (await junk.once(`${A}enterCode`, to, '123456', 'sign-in', 'x')).error?.code === 'unavailable' && !(await near.once(`${A}enterCode`, to, right, 'sign-in', good)).error)
@@ -67,6 +70,7 @@ const club = await from(50), mal = `mal_${run}@example.test`, set = async (w, m)
 const copied = await set(club, mal), after = await set(club, to)
 ok('a secret copied at a shared computer is worth nothing after the next one signed in there', copied !== after && (await rowsOf(copied)) === '' && (await rowsOf(after)) === [mal, to].sort().join())
 await db(`DELETE FROM limits WHERE key LIKE 'code-%'`)
+await unbroken(864e5, 30)
 let took = 0
 for (let i = 0; i < 8; i++) { await db(`UPDATE codes SET ends_at = 1 WHERE email = '${to}'`); for (let k = 0; k < 3; k++) if (!(await club.once(`${A}sendCode`, to)).error) took++; await db(`DELETE FROM limits WHERE key LIKE 'code-from|%'`); await db(`UPDATE codes SET ends_at = 1 WHERE email = '${mal}'`); if (i < 7) await enter(club, mal) }
 ok('who signs in there again and again has no more of the other one’s codes for it, and the owner has theirs at home', took === 8 && !(await home.once(`${A}sendCode`, to)).error)

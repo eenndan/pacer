@@ -73,7 +73,8 @@ try {
   const d = await ask('community/duels/askDuel', { handle: ben.handle, trackId: track, vehicleClass: 'Senior', format: 'best', days: 7 })
   await ben.ask('community/duels/answerDuel', d.id, true)
   await twice('a word in a duel', { path: 'community/duels/sayInDuel', at: `#/duel/${d.id}`, press: field('Say something', 'Come on'), back: still('Say something', 'Come on'), count: async () => (await ask('community/duels/duelTalk', d.id)).filter((w) => w.text === 'Come on').length })
-  const from = new Date().setHours(0, 0, 0, 0), day = await ask('community/days/makeDay', { trackId: track, from, to: from + 864e5, date: new Date(from + 432e5).toISOString().slice(0, 10) })
+  // Of the day her lap was driven on, which may be over by now.
+  const from = new Date(hers.createdAt).setHours(0, 0, 0, 0), day = await ask('community/days/makeDay', { trackId: track, from, to: from + 864e5, date: new Date(from + 432e5).toISOString().slice(0, 10) })
   await twice('a word on a day', { path: 'community/days/sayInDay', at: `#/day/${day.id}`, press: field('Say something', 'Rain at three'), back: still('Say something', 'Rain at three'), count: async () => (await ask('community/days/dayTalk', day.id)).filter((w) => w.text === 'Rain at three').length })
   // Typed in the moment the field is there: the page emptied it once more just after.
   if (!process.argv[2] || 'typed at once'.includes(process.argv[2])) {
