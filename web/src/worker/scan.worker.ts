@@ -16,12 +16,15 @@ import { summarize } from '../analysis/stats'
 import { loadCore, type Line } from '../core/index'
 import { savedTracks } from './saved'
 import { shown, WHY_SHORT } from '../analysis/unread'
-import { groupRecordings, hasGpmfTrack, nowhere, parseGoProName, readRecording, refusalOf, UnreadError, type ChapterVideo } from '../demux/index'
+import { groupRecordings, hasGpmfTrack, nowhere, parseGoProName, readRecording, refusalOf, UnreadError, type ChapterVideo, type DemuxedRecording } from '../demux/index'
+import { isMixed } from '../demux/seams'
 
 export interface ScanRequest {
   files: ChapterFile[]
   /** WEB-22: the demo's packed telemetry (src/demo/format.ts) instead of files. */
   demo?: ArrayBuffer
+  /** SRV-103: of several recordings the one with this file (its place in `files`), not the newest. */
+  want?: number
   /** Absolute URL of core.wasm: the page knows its base, a worker in assets/ does not. */
   coreUrl: string
   /** WEB-54: the SECTORS / SPLITS tables for these lines (or, with `suggest`, for the lines Add
@@ -81,6 +84,12 @@ export type ScanWorkerMessage =
       plain?: number[]
       /** Keys of the other recordings in the drop, not opened (WEB-7: open the newest). */
       otherRecordings: string[]
+      /** SRV-103: a part of it, or another recording before it, could not be read to its end. */
+      cutOff?: boolean
+      /** SRV-103: when the opened one began, where another has its name. */
+      began?: string
+      /** SRV-103: those of them that can be opened, by what the line above calls them, and their files (as `chapters`). */
+      others?: [name: string, files: number[]][]
     }
   | { type: 'error'; line: string }
   | { type: 'road'; laps: (OnRoad | null)[] }
@@ -161,19 +170,30 @@ function videoOnly(raw: RawTelemetry, meta: { key: string; name: string; bytes: 
 }
 
 /** WEB-151: opens the first of the recordings that can be; one whose bytes stop coming is set aside, and the next tried. */
-async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
-  const recs = groupRecordings(files)
+async function scan(files: ChapterFile[], coreUrl: string, want?: ChapterFile): Promise<void> {
+  const recs = groupRecordings(files), began = new Map<Recording, number>(), whole = new Set<Recording>()   // whose chapters were looked at, and are of one camera
+  /** SRV-103: of two karts' files by the same names each is a recording of its own (demux/apart.ts). */
+  const split = async (rec: Recording, twins: ChapterFile[]): Promise<boolean> => {
+    const parts = await (await import('../demux/apart')).takeApart(rec, twins, began, (done, total) => post({ type: 'progress', done, total }))
+    for (const r of parts) whole.add(r)
+    recs.splice(recs.indexOf(rec), 1, ...parts)
+    return parts.length > 1
+  }
   // The core compiles while the file is read.
   const core = loadCore(coreUrl), tracks = savedTracks()
   let noCore = false // no recording's fault: none is tried after it
   core.catch(() => (noCore = true))
   const failed = new Set<Recording>()
   let err: unknown
+  for (const rec of [...recs]) if (parseGoProName(rec.chapters[0]!.name)) {
+    const twins = files.filter((f) => !rec.chapters.includes(f) && f.dir === rec.chapters[0]!.dir && rec.chapters.some((c) => c.name.toUpperCase() === f.name.toUpperCase() && !(c.file.size === f.file.size && (c.file as File).lastModified === (f.file as File).lastModified)))
+    if (twins.length) await split(rec, twins)
+  }
   for (;;) {
-    const rec = await pick(recs.filter((r) => !failed.has(r)))
+    const left = recs.filter((r) => !failed.has(r)), rec = (want && left.find((r) => r.chapters.includes(want))) ?? await pick(left)
     if (!rec) break
     try {
-      return await openOne(rec, recs, files, core, failed, tracks)
+      if (await openOne(rec, recs, files, core, failed, tracks, whole.has(rec) ? null : split, began)) return
     } catch (e) {
       if (noCore) throw e
       if (!(e instanceof UnreadError || (e as Error)?.name === 'LoggerError')) console.error(e)
@@ -185,7 +205,7 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
   post({ type: 'error', line: recs.length > 1 ? say.noneOpened(await Promise.all(recs.map(aside)), failed) : (err as Error)?.name === 'LoggerError' ? (err as Error).message : say.failure(err instanceof UnreadError ? err.chapters : null) })
 }
 
-async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], core: ReturnType<typeof loadCore>, failed: Set<Recording>, tracks: Promise<TrackSeed[]>): Promise<void> {
+async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], core: ReturnType<typeof loadCore>, failed: Set<Recording>, tracks: Promise<TrackSeed[]>, split: ((rec: Recording, twins: ChapterFile[]) => Promise<boolean>) | null, began: Map<Recording, number>): Promise<boolean> {
   const first = rec.chapters[0]!
   // Looked into while the telemetry is read. The desktop's listing is of the folder: here, of what came from the same one.
   const more = recs.length > 1 && !logged(rec) && !(await hasGpmfTrack(rec)) ? await others(rec, recs) : []
@@ -200,7 +220,9 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
   }
   const log = logged(rec) ? await logger() : null
   const raw = log ? await log.readLogger(first, onProgress) : await readRecording(rec, onProgress, { imu: true, // GYRO + GRAV from the same payloads: the GPS lag is measured off them
-    listed: files.filter((f) => f.dir === first.dir).map((f) => f.name) })
+    // Not another recording's by the same name (SRV-103): its chapter 1 is not this one's.
+    listed: files.filter((f) => f.dir === first.dir && !recs.some((r) => r !== rec && r.key === rec.key && r.chapters.includes(f))).map((f) => f.name) })
+  if (split && !log && isMixed(raw as DemuxedRecording, raw.chapterNames!.map((n) => parseGoProName(n)?.chapter ?? 0)) && await split(rec, [])) return false
   const names = raw.chapterNames ?? rec.chapters.map((c) => c.name)   // WEB-74: those it could chain
   const meta = { key: rec.key, name: names[0] + (names.length > 1 ? ` +${names.length - 1}` : ''), bytes: rec.chapters.reduce((s, c) => s + c.file.size, 0) }
   let session: Session
@@ -219,7 +241,10 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
         : !(err instanceof AnalysisError) && nowhere(raw) ? new UnreadError(rec.chapters.map((c) => [c, 'incomplete'])) : err
     session = videoOnly(raw, meta, err.code === 'no-gps' ? (await words()).noGps(first.name, raw, more.length) : err.message)
   }
-  const said = rest && (await words()).opened(names, await rest, failed)
+  const asides = await rest, said = asides && (await words()).opened(names, asides, failed, (r) => when(r ?? rec, began))
+  // Of two by one name: when each began, or the folder it lay in.
+  const apart = (r: Recording): string => when(r, began) || (r.chapters[0]!.dir && recs.some((x) => x !== r && x.key === r.key) ? `, in ${r.chapters[0]!.dir.split('/').pop()}` : '')
+  const openable = asides?.filter(([r, codes], k) => !codes && k < ASIDES && !failed.has(r)).slice(0, 8).map(([r]): [string, number[]] => [label(r) + apart(r), r.chapters.map((c) => files.indexOf(c))])
   // No gpsLagS: analyze measures it from raw.imu as the desktop does (studio/session.py
   // `_install_gps_lag`), and keeps the pure two-clock map where that measurement refuses.
   post(
@@ -233,11 +258,20 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
       ...(said ? { aside: said } : {}),
       ...(more.length ? { plain: more.flatMap((r) => r.chapters.map((c) => files.indexOf(c))) } : {}),
       otherRecordings: recs.filter((r) => r !== rec).map((r) => r.key),
+      ...(failed.size || raw.unreadChapters?.some(([, why]) => why === 'unreadable' || why === 'gone' || why === 'no_permission') ? { cutOff: true } : {}),
+      ...(apart(rec) ? { began: apart(rec) } : {}),
+      ...(openable?.length ? { others: openable } : {}),
     },
     buffersOf(session, session.raw, raw.video),
   )
   if (late) postLate(session.key, late)
+  return true
 }
+/** A recording by its number, a lone file by its name (refusals.ts label). */
+const label = ({ chapters: [c, ...more] }: Recording): string => more.length ? `recording ${c!.name.slice(-8, -4)}` : c!.name
+
+/** What tells two recordings of one name apart for a person: when their cameras were started, by GPS. */
+const when = (r: Recording, began: Map<Recording, number>): string => began.has(r) ? `, started ${new Date(began.get(r)!).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''
 
 /** WEB-36: the g-meter after the session is on screen (the first lap does not wait for it). */
 function postLate(key: string, late: () => LatePatch): void {
@@ -328,7 +362,7 @@ scope.onmessage = async (e: MessageEvent<ScanRequest>) => {
     return
   }
   try {
-    await scan(e.data.files, e.data.coreUrl)
+    await scan(e.data.files, e.data.coreUrl, e.data.want === undefined ? undefined : e.data.files[e.data.want])
   } catch (err) {
     console.error(err)
     post({ type: 'error', line: 'Something went wrong loading the app — reload the page and try again.' })

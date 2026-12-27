@@ -134,3 +134,51 @@ who is in a comparison in its Send, the menu of one's own lap where the lap is. 
 
 A twentieth fewer at first sight: little. Compare is a fifth of all words (82) and SRV-95's; the club's page is long by its lists.
 
+
+# The third round (2026-12-27, after #1627 and #1630)
+
+New agents, the same words, the same tasks, the same counting, a world made anew. Five walked on the branch of #1637 before its last mends (90a2b564). The organiser walked some hours later on `web/main`
+at 59c3aa5e, with #1637 and with what SRV-99 built for telling a club something (#1643): their figures have those mends in them, and the other five's do not.
+
+| | done, half, failed: 2nd | 3rd | presses 2nd | 3rd | halts 2nd | 3rd |
+|---|---|---|---|---|---|---|
+| T, the teenager | 5, 0, 0 | 5, 0, 0 | 50 | 52 | 20 | 11 |
+| F, the father | 3, 2, 0 | 4, 1, 0 | 49 | 37 | 20 | 17 |
+| C, the coach | 5, 0, 0 | 4, 1, 0 | 80 | 64 | 28 | 15 |
+| L, by a link | 4, 1, 0 | 4, 1, 0 | 28 | 33 | 17 | 12 |
+| G, the German | 3, 2, 0 | 4, 1, 0 | 88 | 88 | 35 | 23 |
+| O, the organiser | 4, 0, 1 | 5, 0, 0 | 72 | 60 | 23 | 14 |
+| **all** | **24, 5, 1** | **26, 4, 0** | **367** | **334** | **143** | **92** |
+
+**The aim was halts under 100 and 28 of 30 done. The first is met, with 92; the second is not, with 26.** A third fewer halts, a tenth fewer presses, and for the first time no task failed.
+
+What the figures do not carry: one walk each is a small number, and two people pressed more than before. The sentence "It opens on this computer only" was taken out of the built page for this round, because
+it is true of the trial server alone; the rounds before were counted with it, so some of the drop may be that and no mend.
+One halt of the organiser is not counted, for they took it back themselves: a red "1" that was right.
+
+## Half done, and why
+| task | who | why |
+|---|---|---|
+| Say who drove | F | there is no field for it: the owner's to decide |
+| Be written to only by people one follows | L | there is no such choice (SRV-98) |
+| Show Leo which corner is meant | C | they sent Leo's lap, and a lap in a chat says "At C4" but does not mark it. The coach before sent a comparison, which does |
+| Their name and a line about themselves | G | a name of 51 letters is longer than a name may be, and the line had to be shortened |
+
+## Mended in #1637, after this round
+"Send review" lay below the window; a comment was for the whole lap although one had dragged the film to a place; the button of a post said Post where a question came first ("Next" now); who can open a link; who is ahead; the name
+of the link under a post; a wrong number of letters left; "handle".
+
+## Left
+1. The corner marked on the lap in a chat, and chosen by its name in a comment.
+2. Send on a phone offers no WhatsApp and nothing of the phone's own.
+3. Saving a film takes 70 s and says a file's name at the end, no more.
+4. "My track" stays on the recording after its track was named in the post.
+5. A long word without a hyphen: one "r" alone in the title of a collection.
+6. "level" beside two figures that are not (SRV-95).
+7. **A lap is sent to a driver, and not to a group**: "Write a message with it" says "Nobody by that name." to the name of a group one is in. The dearest halt of the organiser: some eight presses to go round it.
+8. The laps of one's club are not behind the "+" of a chat, nor found there by the club's name; the leaderboard is two screens down on the club's page.
+9. One's club is not where an organiser looks first: neither in the menu nor in Messages.
+10. "Send it to a driver" for a club shows neither the club nor its link before the chat, where it lies unsent; what arrives is a bare address and no card.
+11. Compare from a driver's lap begins beside somebody nobody chose; it says "ahead" and "too close to tell" at once (SRV-95).
+
+"Report" stands in a message and in a story of the online build (#1613): walked by `scripts/online/notices.mjs`, both told and with the staff.
