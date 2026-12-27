@@ -8,7 +8,7 @@ import type { Drawing } from '../compare/drawing'
 import type { CompareEngine, Span } from '../compare/types'
 import { Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
-import { placeName, spanOf, stopOf } from './model'
+import { placeName, standOf, stopOf } from './model'
 import { NoteWords } from './parts'
 import { StoryMap } from './StoryMap'
 import { useSides } from './useSides'
@@ -99,14 +99,14 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
     if (m === 'story') run(s.i, false)
   }
   if (props.hands) props.hands.current = {
-    get place() { return s.place },
+    get place() { return sync.current?.place ?? s.place },   // sent somewhere it stands there: only what plays is told (onPlace)
     note: (k) => { if (s.free) { s.free = false; setMode('story') } run(k) },
     go: (f) => { if (!s.free) change('free'); requestAnimationFrame(() => { const e = sync.current; if (!e) return; e.seek(f); if (!e.playing) e.toggle() }) },
   }
 
   const drawings = useMemo((): Drawing[] => notes.flatMap((n) => (n.drawing ? [{ ...n.drawing, holdS: free ? n.drawing.holdS : 0 }] : [])), [notes, free])
   const marks = useMemo((): Mark[] => cmp.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })), [cmp])
-  const pins = useMemo((): Pin[] => notes.map((n, k) => ({ id: String(k), at: spanOf(cmp, n)[0], label: `Note ${k + 1}, ${placeName(cmp, n)}` })), [cmp, notes])
+  const pins = useMemo((): Pin[] => notes.map((n, k) => ({ id: String(k), at: standOf(cmp, n), label: `Note ${k + 1}, ${placeName(cmp, n)}` })), [cmp, notes])
   const note = notes[i], big = phase === 'idle' && !free
   const map = <StoryMap cmp={cmp} notes={notes} on={notes.length && (!free || phase !== 'idle') ? i : null} close={!big && !free && phase !== 'done'} move={move} onPick={(k) => (free ? pick(k) : run(k))} label={`Map of ${b.track.name}: who is quicker where, and where the notes are`} />
   function pick(k: number) { s.i = k; setI(k); sync.current?.seek(stops[k]!.at) }

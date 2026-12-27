@@ -115,7 +115,7 @@ No lap has video: the stage becomes the map with the ghost race; same transport.
 - Data: post, `api.telemetry(id)`. New: tray, picker.
 
 ### P0-2 One linked cursor
-- Moving the pointer on any chart, map, ruler or scrubber sets `cursor`; all others follow in the same animation frame; paused videos seek (latest wins, `clipSync.ts`). While playing, hover only previews a thin second line; press takes over.
+- A press or a drag on any chart, map, ruler or scrubber sets `cursor`; all others follow in the same animation frame; paused videos seek (latest wins, `clipSync.ts`). Hover only previews a thin second line and the figures there, stopped or playing (SRV-104: a mouse on its way to a button moved stopped films).
 - Readout in the chart's top line, one column per lap: `212 m · C3 | 71 · 73 km/h | Δ +0.333`. Values: `atFraction(v, cursor)`.
 - Magnet: within 6 px of a corner's apex or a brake onset the cursor snaps; Alt disables.
 - Charts: x is the reference's metres (`x=m`), or seconds of each lap (`x=s`, P2).

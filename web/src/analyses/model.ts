@@ -1,6 +1,6 @@
 // A published comparison (WEB-222) in figures: where its notes are and what was measured there. Slot 0 is b, the lap to learn from, and
 // every place is on it; slot 1 is a, the learner's. Nothing here is typed by anybody: the page works it out again each time it is opened.
-import { U, kmh } from '../app/format'
+import { U, kmh, lapTime } from '../app/format'
 import { differsAt, lapMs, lossAt, lossesOf, stretchLevel } from '../compare/say'
 import { runName, runsOf } from '../compare/spread'
 import { type CompareAnswer, type CornerCard, type Span, partLevel } from '../compare/types'
@@ -15,7 +15,9 @@ const in1 = (f: number) => Math.min(1, Math.max(0, f))
 export const spanOf = (cmp: CompareAnswer, n: Placed): Span => { const m = lengthOf(cmp), f = in1(n.atM / m); return [f, n.toM === undefined ? f : Math.max(f, in1(n.toM / m))] }
 export const placeOf = (cmp: CompareAnswer, [from, to]: Span): Place => { const m = lengthOf(cmp), r = (f: number) => Math.round(f * m * 10) / 10; return to - from < 0.002 ? { atM: r(from) } : { atM: r(from), toM: r(to) } }
 
-const cornersIn = (cmp: CompareAnswer, [from, to]: Span): CornerCard[] => cmp.corners.filter((c) => (to > from ? c.apex >= from - 1e-6 && c.apex <= to + 1e-6 : from >= c.enter && from <= c.exit))
+/** The corner a place belongs to: the one it lies in, else the one that is being braked for there (SRV-104: stopped at the brake point of C2, a note was about "C1 to C2"). */
+export const cornerAt = (cmp: CompareAnswer, f: number): CornerCard | undefined => cmp.corners.find((c) => f >= c.enter && f <= c.exit) ?? cmp.corners.find((c) => f < c.enter && f >= c.apex - Math.max(...c.laps.map((l) => l.brakeM ?? 0)) / lengthOf(cmp) - 1e-4)
+export const cornersIn = (cmp: CompareAnswer, [from, to]: Span): CornerCard[] => { if (to > from) return cmp.corners.filter((c) => c.apex >= from - 1e-6 && c.apex <= to + 1e-6); const c = cornerAt(cmp, from); return c ? [c] : [] }
 /** "C4", "C4 to C6", "C4 to C5": what the track calls it. */
 export function placeName(cmp: CompareAnswer, n: Placed): string {
   const span = spanOf(cmp, n), cs = cornersIn(cmp, span)
@@ -23,11 +25,12 @@ export function placeName(cmp: CompareAnswer, n: Placed): string {
   const mid = (span[0] + span[1]) / 2
   return cmp.parts.find((p) => mid >= p.from && mid <= p.to)?.name ?? `${Math.round(n.atM * U.m)} ${U.dist}`
 }
-/** What a note begun at `f` is about: the corner there, or the place alone. */
-export function noteAt(cmp: CompareAnswer, f: number): Place {
-  const c = cmp.corners.find((k) => f >= k.enter && f <= k.exit)
-  return placeOf(cmp, c ? [c.enter, c.exit] : [f, f])
-}
+/** A note written while the films stand at `f` is of that place (SRV-104: it became the whole corner, and films and story went to its beginning and its exit). What is measured beside it is the corner's all the same. */
+export const noteAt = (cmp: CompareAnswer, f: number): Place => ({ atM: Math.round(f * lengthOf(cmp) * 1000) / 1000 })   // to the mm: by a tenth of a metre its clock was another than the films'
+/** The clock at a note that is of one place: two of one corner are told apart by it. '': it is of a stretch. */
+export const clockAt = (cmp: CompareAnswer, n: Placed): string => (n.toM === undefined ? lapTime(atFraction(cmp.laps[REF]!.lap.t, spanOf(cmp, n)[0])) : '')
+/** Where the films stand for a note. */
+export const standOf = (cmp: CompareAnswer, n: Placed & Pick<AnalysisNote, 'drawing'>): number => n.drawing?.at ?? spanOf(cmp, n)[0]
 
 export type Tone = 'gain' | 'loss' | 'level'
 /** One measured thing: the learner's figure, the other's, and the difference in words. */
@@ -72,7 +75,8 @@ export interface Stop { lead: number; slow: number; end: number; at: number; hol
 const LEAD_S = 2.4, SLOW_S = 1.1
 export function stopOf(cmp: CompareAnswer, n: AnalysisNote): Stop {
   const { t } = cmp.laps[REF]!.lap, [from, to] = spanOf(cmp, n), before = (s: number) => fractionAt(t, Math.max(0, atFraction(t, from) - s))
-  const end = Math.min(0.996, to), words = n.text.split(/\s+/).filter(Boolean).length
+  // Drawn on, it comes to rest where that was drawn, and does not play on past it to come back (SRV-104).
+  const end = Math.min(0.996, n.drawing && n.drawing.at >= from ? n.drawing.at : to), words = n.text.split(/\s+/).filter(Boolean).length
   return { lead: before(LEAD_S), slow: before(to > from ? 0.3 : SLOW_S), end, at: n.drawing ? Math.min(0.996, n.drawing.at) : end, holdS: Math.min(9, 2.2 + 0.27 * words + (n.mark || n.drawing ? 0.8 : 0)) }
 }
 /** In the lap's order. */

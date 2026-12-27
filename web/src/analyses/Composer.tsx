@@ -18,8 +18,8 @@ import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { Failed, WHO, lineOf, useAsync } from '../social/ui'
 import { carried, speakAnswer } from './compose'
-import { LAP, REF, inOrder, noteAt, placeName, spanOf, titleOf } from './model'
-import { Drivers, Facts } from './parts'
+import { LAP, REF, inOrder, noteAt, placeName, spanOf, standOf, titleOf } from './model'
+import { Clock, Drivers, Facts } from './parts'
 import { Story } from './Story'
 import { StoryMap, type MarkTool } from './StoryMap'
 import { usePair, type Pair } from './usePair'
@@ -33,6 +33,8 @@ const asked = () => import('../friends/Asked')
 const talkBox = () => import('../talk/Kept')
 
 const TEXT_MAX = 280, TITLE_MAX = 80
+/** Nearer than this, metres, two notes are of one place. */
+const NEAR_M = 1
 interface Draft { title: string | null; notes: AnalysisNote[]; visibility: Visibility | null; text: string; /** Of the talk. */ words?: string }
 /** The tab's one draft, with whose it is: of which laps, and what it changes or answers. */
 const DRAFT = 'pacer.analysis-draft'
@@ -60,13 +62,17 @@ const fresh = (n: Omit<AnalysisNote, 'id'>): AnalysisNote => ({ ...n, id: `new-$
 function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | null; atM: number | null; toM: number | null; talkId: string | null; /** What else was on the table: it opens there again. */ table: Stood }) {
   const { pair, edit, answers } = props, { a, b, cmp } = pair, { sides, moved, level } = useSides(pair)
   const key = draftKey(a.id, b.id, edit?.id ?? answers?.id ?? ''), again = useMemo(() => requestKey(`analysis ${key}`), [key]), first = useMemo(() => titleOf(cmp, b.track.name), [cmp])
-  const [d, setD] = useState<Draft>(() => readDraft(key) ?? {
-    title: edit?.title ?? null, text: edit?.text ?? '', visibility: edit?.visibility ?? null,
-    notes: edit ? edit.notes : answers ? answers.notes.map(({ drawing: _, text: __, ...n }) => fresh({ ...n, text: '' }))
-      : props.atM !== null ? [fresh({ ...(props.toM ? { atM: props.atM, toM: props.toM } : noteAt(cmp, props.atM / b.trace.lengthM)), text: '' })] : [],
+  // Where it was come from (SRV-104): the place at which the films stood, in the corner that was chosen, else that corner. A draft of the same two laps from another place gets it as one note more,
+  // once: `placed` stays with this entry of the history, so that one taken away does not come back as the page is loaded again.
+  const { standsM } = props.table, from = standsM ?? props.atM, [came] = useState((): AnalysisNote | null => (edit || answers || props.atM === null ? null
+    : fresh({ ...(standsM !== undefined ? noteAt(cmp, standsM / b.trace.lengthM) : props.toM ? { atM: props.atM, toM: props.toM } : noteAt(cmp, props.atM / b.trace.lengthM)), text: '' })))
+  const [d, setD] = useState<Draft>(() => {
+    const was = readDraft(key)
+    if (was) return came && !(history.state as { placed?: boolean } | null)?.placed && was.notes.length < NOTES_MAX && !was.notes.some((n) => Math.abs(n.atM - came.atM) < NEAR_M) ? { ...was, notes: inOrder([...was.notes, came]) } : was
+    return { title: edit?.title ?? null, text: edit?.text ?? '', visibility: edit?.visibility ?? null, notes: edit ? edit.notes : answers ? answers.notes.map(({ drawing: _, text: __, ...n }) => fresh({ ...n, text: '' })) : came ? [came] : [] }
   })
   const change = (c: Partial<Draft>) => setD((x) => { const y = { ...x, ...c }; keepDraft(key, y); return y })
-  const [on, pick] = useState(0), [tool, setTool] = useState<MarkTool | null>(null), [preview, setPreview] = useState(false), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
+  const [on, pick] = useState(() => Math.max(0, d.notes.findIndex((n) => came && Math.abs(n.atM - came.atM) < NEAR_M))), [tool, setTool] = useState<MarkTool | null>(null), [preview, setPreview] = useState(false), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
   const sync = useRef<CompareEngine | null>(null), move = useRef<((f: number) => void) | null>(null), place = useRef(0), list = useRef<HTMLOListElement>(null)
   const note = d.notes[on], wide = widest([a, b]), can = VISIBILITIES.slice(VISIBILITIES.indexOf(wide)), visibility = d.visibility && can.includes(d.visibility) ? d.visibility : wide
   // Recorded in the studio, or posted with this one.
@@ -86,18 +92,27 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     put([...d.notes, x], x.id)
     if (focus) focusNote(x.id)
   }
-  const show = (i: number) => { pick(i); const n = d.notes[i]; if (n && !preview) { if (sync.current?.playing) sync.current.toggle(); sync.current?.seek(n.drawing?.at ?? spanOf(cmp, n)[0]) } }
+  /** The films, both karts and "Note here" go there: the player tells of its place only as it plays or is dragged. */
+  const stand = (f: number) => { sync.current?.seek(f); place.current = f; move.current?.(f); moved(f) }
+  const show = (i: number) => { pick(i); const n = d.notes[i]; if (n && !preview) { if (sync.current?.playing) sync.current.toggle(); stand(standOf(cmp, n)) } }
+  const here = () => {
+    const at = noteAt(cmp, place.current), had = d.notes.findIndex((n) => n.toM === undefined && Math.abs(n.atM - at.atM) < NEAR_M)
+    if (sync.current?.playing) sync.current.toggle()
+    if (had < 0) return add({ ...at, text: '' })
+    pick(had)
+    focusNote(d.notes[had]!.id)
+  }
   const drew = (drawing: Drawing, text: string) => {
     const here = note && spanOf(cmp, note), fits = here && drawing.at >= here[0] - 0.01 && drawing.at <= here[1] + 0.01
     if (fits) set({ drawing, ...(text && !note.text ? { text: text.slice(0, TEXT_MAX) } : {}) })
     else add({ ...noteAt(cmp, drawing.at), text: text.slice(0, TEXT_MAX), drawing }, !text)
   }
-  useEffect(() => { const c = carried(); if (c) { drew(c.drawing, c.text); sync.current?.seek(c.drawing.at) } }, [])     // drawn in the studio
+  useEffect(() => { const c = carried(); if (c) { drew(c.drawing, c.text); stand(c.drawing.at) } else if (from) stand(Math.min(1, from / b.trace.lengthM)); if (came) history.replaceState({ ...(history.state as object | null), placed: true }, '') }, [])     // drawn in the studio, or stood there
   // Several parts together are one place to write about, too (WEB-290).
   const losses = useMemo(() => [...lossesOf(cmp, LAP, REF).lose.map((l) => ({ name: l.name, lossMs: l.lossMs, from: cmp.parts[l.part]!.from, to: cmp.parts[l.part]!.to })), ...runsOf(cmp, LAP, REF).filter((r) => r.ms > 0).map((r) => ({ name: r.name, lossMs: r.ms, from: r.span[0], to: r.span[1] }))].sort((p, q) => q.lossMs - p.lossMs).slice(0, 4), [cmp])
   const free = losses.filter((l) => !d.notes.some((n) => { const [x, y] = spanOf(cmp, n), m = (x + y) / 2; return m >= l.from && m <= l.to }))
   const marks = useMemo((): Mark[] => cmp.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })), [cmp])
-  const pins = useMemo((): Pin[] => d.notes.map((n, k) => ({ id: String(k), at: spanOf(cmp, n)[0], label: `Note ${k + 1}, ${placeName(cmp, n)}` })), [d.notes])
+  const pins = useMemo((): Pin[] => d.notes.map((n, k) => ({ id: String(k), at: standOf(cmp, n), label: `Note ${k + 1}, ${placeName(cmp, n)}` })), [d.notes])
   const drawings = useMemo(() => d.notes.flatMap((n) => n.drawing ?? []), [d.notes])
   useEffect(() => { document.title = `${edit ? 'Edit' : 'New'} comparison — Pacer` }, [])
 
@@ -153,13 +168,13 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
             ...(packed ? { onMute: () => { sound.current = async () => null; setTalk(mute(talk)); noRoom(false); say(null) } } : {}) }} />
             : edit ? null : <a class="k-btn" href={`${to.compare(b.id, a.id)}?talk`} onClick={() => speakAnswer(answers && { a: a.id, b: b.id, id: answers.id })}><Icon name="microphone" size={20} />Record your voice</a>}
           <div class="an-notes-head"><h2 class="k-head">Notes <span class="k-meta">{d.notes.length} of {NOTES_MAX}</span></h2>
-            <button type="button" class="k-btn small" disabled={full || preview} onClick={() => add({ ...noteAt(cmp, place.current), text: '' })}><Icon name="plus" size={18} />Note here</button></div>
-          {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => <Chip key={l.name} icon="plus" label={`Note at ${l.name}, ${(l.lossMs / 1000).toFixed(2)} s lost`} onClick={() => { add({ atM: l.from * b.trace.lengthM, toM: l.to * b.trace.lengthM, text: '' }); if (!preview) sync.current?.seek(l.from) }}>{l.name} <span class="an-lost">+{(l.lossMs / 1000).toFixed(2)}</span></Chip>)}</div> : null}
+            <button type="button" class="k-btn small" disabled={full || preview} onClick={here}><Icon name="plus" size={18} />Note here</button></div>
+          {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => <Chip key={l.name} icon="plus" label={`Note at ${l.name}, ${(l.lossMs / 1000).toFixed(2)} s lost`} onClick={() => { add({ atM: l.from * b.trace.lengthM, toM: l.to * b.trace.lengthM, text: '' }); if (!preview) stand(l.from) }}>{l.name} <span class="an-lost">+{(l.lossMs / 1000).toFixed(2)}</span></Chip>)}</div> : null}
           <ol class="an-notes" ref={list}>
             {d.notes.map((n, i) => (
               <li key={n.id} data-id={n.id} class={i === on ? 'on' : ''} onFocusIn={() => { if (i !== on) show(i) }}>
                 <div class="an-note-head">
-                  <button type="button" class="an-note-place" aria-label={`Note ${i + 1}, ${placeName(cmp, n)}: show it`} onClick={() => show(i)}><b class="an-num">{i + 1}</b><span class="k-head">{placeName(cmp, n)}</span></button>
+                  <button type="button" class="an-note-place" aria-label={`Note ${i + 1}, ${placeName(cmp, n)}: show it`} onClick={() => show(i)}><b class="an-num">{i + 1}</b><span class="k-head">{placeName(cmp, n)}</span><Clock cmp={cmp} note={n} /></button>
                   {n.drawing ? <Chip icon="pencil-simple" label="Remove the drawing on the video" onClick={() => put(d.notes.map((x) => (x.id === n.id ? { ...x, drawing: undefined } : x)), n.id)}>Drawing <Icon name="x" size={14} /></Chip> : null}
                   <button type="button" class="k-icon-btn" aria-label={`Remove note ${i + 1}`} onClick={() => { const gone = d.notes; put(d.notes.filter((x) => x.id !== n.id)); pick(Math.max(0, i - 1)); toast('Note removed', { action: { label: 'Undo', run: () => change({ notes: gone }) } }) }}><Icon name="trash" size={20} /></button>
                 </div>

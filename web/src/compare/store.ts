@@ -83,7 +83,7 @@ const TOLD_MS = 50
 export class Studio {
   s: State = { slots: [], outline: [], answer: null, odd: NONE, usual: null, by: 'lap', ranked: null, holds: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', matching: false, playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, far: false, pair: [0, 1], race: false }
   at = 0
-  /** Where the pointer is while the lap plays: a second, thin line. */
+  /** Where the pointer is: a second, thin line. */
   hover: number | null = null
   /** The player's (ComparePlayer.tsx `sync`). */
   readonly sync: { current: CompareEngine | null } = { current: null }
@@ -141,9 +141,9 @@ export class Studio {
     this.hover = f
     for (const g of this.moved) g()
   }
-  /** A pointer over a chart or the map: it moves the cursor while nothing plays, and only shows a line of its own while something does. */
+  /** A pointer over a chart or the map has a thin line of its own, and the figures there. Where the films stand is for a press to say: a mouse on its way to a button took them along (SRV-104). */
   point(f: number, how: 'hover' | 'press'): void {
-    if (how === 'hover' && this.s.playing) this.hoverAt(f)
+    if (how === 'hover') this.hoverAt(f)
     else { this.hover = null; this.seek(f) }
   }
   toggle(): void { this.engine?.toggle() }

@@ -8,7 +8,7 @@ import type { Studio } from './store'
 export function attachOf(st: Studio): Attach | null {
   const { slots, focus, part, answer } = st.s, a = slots[focus], b = slots[0], p = part === null ? null : answer?.parts[part]
   if (!a || !b || !focus || a.local || b.local) return null
-  const m = b.post.trace.lengthM, more = slots.flatMap((x) => (x === a || x === b || x.local || x.post.source ? [] : x.key)), at = Math.round(st.at * m * 10) / 10
+  const m = b.post.trace.lengthM, more = slots.flatMap((x) => (x === a || x === b || x.local || x.post.source ? [] : x.key)), at = Math.round(st.at * m * 1000) / 1000   // to the mm: a note's clock is then the films' own
   // Films that play are nowhere, nor those that never left the beginning.
   const stands = !st.s.playing && !st.held && at > 1 && !(p && Math.abs(st.at - st.stretchOf(part!)[0]) * m < 0.5)
   return { kind: 'compare', a: a.key, b: b.key, ...(p ? { at: { atM: Math.round(p.from * m), toM: Math.round(p.to * m) } } : {}), ...(more.length ? { more } : {}), ...(stands ? { standsM: at } : {}) }
