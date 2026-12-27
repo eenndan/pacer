@@ -5,6 +5,7 @@
 // Only for a focus put there by the keyboard; under a mouse or a finger nothing is watched at all.
 
 import './keepPlace.css'
+import { radioKeys } from './radioKeys'
 
 const STOPS = 'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])'
 /** Nothing in these is there to stop at; the first is the open recording, hidden under a page and full of stops. */
@@ -67,9 +68,28 @@ function settle(): void {
   goTo(next ?? last ?? root.querySelector<HTMLElement>('h1[tabindex]') ?? undefined)
 }
 
+/** Things of which one is chosen are one stop of Tab, and the arrows go among them: in every such group, for a screen reader promises it of each (SRV-105). Those that see to it
+ *  themselves (kit/controls.tsx) have a tabindex of their own, and are left alone. True: the focus went on to the chosen one. */
+const RADIO = '[role=radio]', groups = new WeakSet<Element>()
+function choice(el: HTMLElement, from: EventTarget | null): boolean {
+  const box = el.matches(RADIO) ? el.closest<HTMLElement>('[role=radiogroup]') : null, all = [...box?.querySelectorAll<HTMLElement>(RADIO) ?? []]
+  if (!box || all.some((r) => r.hasAttribute('tabindex') && !r.dataset.stop)) return false
+  if (!groups.has(box)) {
+    groups.add(box)
+    box.addEventListener('keydown', radioKeys)
+    box.addEventListener('focusout', (e) => { if (!box.contains(e.relatedTarget as Node | null)) for (const r of box.querySelectorAll<HTMLElement>('[data-stop]')) { r.removeAttribute('tabindex'); delete r.dataset.stop } })
+  }
+  const on = all.find((r) => r.getAttribute('aria-checked') === 'true' && able(r)), to = going && on && !box.contains(from as Node | null) ? on : el
+  for (const r of all) if (r === to) { r.removeAttribute('tabindex'); delete r.dataset.stop } else { r.tabIndex = -1; r.dataset.stop = '1' }
+  if (to === el) return false
+  goTo(to)
+  return true
+}
+
 const watch = new MutationObserver(look)
 addEventListener('focusin', (e) => {
   const el = e.target as HTMLElement
+  if (choice(el, e.relatedTarget)) return
   if (!el.matches(':focus-visible')) return drop()
   // Firefox leaves what is partly in view where it is, under the navigation too (WEB-147); elsewhere this moves nothing.
   if (going) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
