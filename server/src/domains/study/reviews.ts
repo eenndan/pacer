@@ -112,7 +112,7 @@ export const reviews = {
       if (!p || !q) throw lost('One of the laps')
       if (a === b || (a !== k.lap_id && b !== k.lap_id) || p.track.id !== q.track.id) throw no("That talk can't be used. Record it again.")
     }
-    const spoken = spokenOf(o?.talk, d.sound, [a, b]), summary = text(d.summary, 500)
+    const spoken = await spokenOf(c, o?.talk, d.sound, [a, b]), summary = text(d.summary, 500)
     if (o && !spoken) throw no("That talk can't be used. Record it again.")
     await limit(c, 'review', 40, 36e5)
     const over = spoken && { a, b, talk: spoken.talk } satisfies Over

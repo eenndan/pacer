@@ -1,6 +1,6 @@
 // What an account of its first days may have, and what one person and one line may cost in a day (SRV-98, src/limit.ts). The days are filled in this machine's own store; what a flood costs in truth: scripts/flood.mjs.
 import { request } from 'node:http'
-import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
+import { BASE, as, cron, done, ok, sampleDrive } from '../client.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, DAY = 864e5, today = () => Math.floor(Date.now() / DAY), M = 1e6
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql}: ${a.errors[0].message}`); return a.result[0].results.rows }
@@ -121,7 +121,11 @@ await fill(`sent-new|${ip}`, 10e9 - 500)
 const own = await young.put(jpeg).then(() => 'ok', (e) => e.message)
 await fill(`sent-own|${yid}`, 250e6)
 ok('one line sends no more films in a day than one may, by new accounts, beside what each has for themselves', own === 'ok' && (await young.put(jpeg).then(() => 'ok', (e) => e.message)).startsWith('Your network'))
+await fill(`sent-new|${ip}`, 100); await fill(`sent|${ip}`, 30e9)
+ok('where the line as a whole is full, what is refused takes nothing of what its new accounts have', (await young.put(jpeg).then(() => 'ok', (e) => e.message)).startsWith('Your network') && (await has(`sent-new|${ip}`)) === 100)
 await fill(`sent-new|${ip}`, 0); await fill(`sent|${ip}`, 0)
+await db(`INSERT INTO blobs (key, user_id, size, type, at) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3200) SELECT '${yid}/dead' || i, '${yid}', 1, 'image/jpeg', 1 FROM n`); await cron()
+ok('thousands of files that belong to nothing go in one round of the clean-up', (await db(`SELECT COUNT(*) FROM blobs WHERE key LIKE '${yid}/dead%'`))[0][0] === 0)
 await db(`INSERT INTO blobs (key, user_id, size, type, at, used_by) VALUES ('${yid}/full', '${yid}', 999999500, 'video/mp4', 1, 'none:x')`)
 const none = [await young.put(jpeg).then(() => 'ok', (e) => e.message)]; await db(`DELETE FROM blobs WHERE key = '${yid}/full'`); none.push(await young.put(new Uint8Array(900)).then(() => 'ok', (e) => e.message))
 ok('what one has no room for, and what is no film, takes nothing of what the others there may send', none[0].startsWith('Your 1 GB are full') && none[1].startsWith("That file can't") && (await has(`sent-new|${ip}`)) === 0 && (await has(`sent|${ip}`)) === 0)

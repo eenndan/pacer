@@ -145,7 +145,8 @@ export async function maySend(c: Ctx, bytes: number): Promise<() => Promise<unkn
   const { key, times } = lineOf(c), line = 'Your network sent all the videos today that one may send in a day. Try another connection, or tomorrow.', d = dayOf(c), back = (what: string) => c.run(sql`UPDATE limits SET n = n - ${bytes} WHERE key = ${`${what}|${key}|${d}`}`)
   const fresh = isNew(c)
   if (fresh) await limit(c, 'sent-new', SENT_NEW * times, DAY, key, { by: bytes, line, over: true })
-  await limit(c, 'sent', SENT_ALL * times, DAY, key, { by: bytes, line, over: true })
+  // What the line has no room for takes nothing of what its new accounts have together.
+  await limit(c, 'sent', SENT_ALL * times, DAY, key, { by: bytes, line, over: true }).catch(async (e) => { if (fresh) await back('sent-new'); throw e })
   return async () => { if (fresh) await back('sent-new'); await back('sent') }
 }
 /** So many codes are sent for one line in a day: each is a mail that is paid for. */

@@ -89,7 +89,7 @@ export const analyses = {
     if (!a || !b) throw lost('One of the laps')
     if (a.id === b.id || a.track.id !== b.track.id) throw no('Two laps of one track can be compared.')
     for (const p of [a, b]) if (!p.source) await reach(c, p.author.id, 'compare').catch((e) => { throw e instanceof SocialError && e.code === 'forbidden' ? new SocialError('forbidden', `${p.author.name} doesn't take comparisons with their laps.`) : e })
-    const title = text(d.title, 80, 'Give it a title.'), notes = notesOf(d.notes, ids), visibility = seenBy(d.visibility), spoken = spokenOf(d.talk, d.sound, ids), answers = d.answers === undefined ? null : idIn(d.answers)
+    const title = text(d.title, 80, 'Give it a title.'), notes = notesOf(d.notes, ids), visibility = seenBy(d.visibility), spoken = await spokenOf(c, d.talk, d.sound, ids), answers = d.answers === undefined ? null : idIn(d.answers)
     if (answers !== null && !(await rows(c, sql`x.id = ${answers} AND a.track_id = ${a.track.id}`)).length) throw lost('The comparison you answer')
     await limit(c, 'analysis', 30, 36e5)
     await giving(c, `talk:analysis:${id}`, spoken?.key ? [spoken.key] : [], [sql`INSERT INTO analyses (id, author_id, title, text, a_id, b_id, notes, stood, talk, sound_key, visibility, answers, created_at) SELECT ${id}, ${c.who}, ${title}, ${text(d.text, 500)}, a.id, b.id, ${JSON.stringify(notes)}, ${Object.keys(table).length ? JSON.stringify(table) : null}, ${spoken && JSON.stringify(spoken.talk)}, ${spoken?.key}, ${visibility}, ${answers}, ${c.now}

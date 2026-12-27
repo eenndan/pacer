@@ -115,7 +115,8 @@ As it stands after SRV-98 (2026-12-26). What only the owner can choose is in [OW
 4. **Reports.** They can be made about messages, stories and comparisons too, and at `#/notice` by somebody without an account, with a link, a reason and that it is said in good faith, and a name and an address for those who give them. A number comes at once, and an answer once
    staff decided. Staff get a mail within a quarter of an hour (once an hour at most, and it does not say what it is about), may write why, and all they do is in a log. Whose account is shut gets the reason by mail and can object once signed in. What was told in words is settled as "something was done", and what is gone meanwhile is said to be gone. *Left*: people.
 5. **What a film shows is not looked at**: faces, number plates, voices, and a place in the picture itself. Nor is text inside the coded picture, which some encoders write there. The page should say so where a film is shared: to be done.
-6. **A voice is kept as the browser made it.** Browsers write no place into one. Somebody who sends a file of their own past the page could leave one in, of themselves.
+6. **What a voice carries** beside the sound goes on the server, before anybody else can hear it: title, tags, pictures, dates, the names of the browser and of what packed it, and whatever stands where no player looks (`server/src/sound.ts`; WebM, Ogg
+   and MP4, as browsers record them; anything else is refused). *Left*: what is said and heard in it, and what an encoder writes into the coded sound itself. Voices sent before that stay as they came: browsers write no place into one.
 7. **Times and places.** A lap says when it was shared, and its line is in metres without a place on earth. The track's name says where it is, though, and a day says who was there on which date. It is for those who may see it, but it is there.
 
 ## For a person to decide

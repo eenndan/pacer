@@ -10,6 +10,7 @@ import { limit } from '../../limit'
 import { giving } from '../../media'
 import { tell } from '../../live'
 import { unblocked, unmuted } from '../../see'
+import { voiceOf } from '../../sound'
 import { and, list, sql, type Sql } from '../../sql'
 import type { Table } from '../table'
 import { attached, attachedOne } from './attach'
@@ -144,7 +145,7 @@ export const messages = {
       await limit(c, 'message', 60, 6e4)
       if (ref && (await attachedOne(c, ref)).gone) throw lost('What you attached')
       const talk = d.talk !== undefined && ref?.kind === 'compare' ? readTalk(d.talk, (p) => p === ref.a || p === ref.b) : null, sound = d.sound === undefined || d.sound === null ? null : sent(d.sound)
-      if ((d.talk !== undefined && !talk) || !talk?.sound !== !sound || (sound && (sound.size > SOUND_MAX || !/^(audio|video)\//.test(sound.type)))) throw no('That talk can’t be sent. Record it again.')
+      if ((d.talk !== undefined && !talk) || !talk?.sound !== !sound || (sound && (sound.size > SOUND_MAX || !/^(audio|video)\//.test(sound.type))) || (sound && !(await voiceOf(c, sound)))) throw no('That talk can’t be sent. Record it again.')
       const none = sql`NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = ${t.id})`
       const [, put] = await giving(c, `talk:message:${id}`, sound ? [sound.key] : [], [
         // Who may write to them is what they say when the first word comes, not when the thread was opened.

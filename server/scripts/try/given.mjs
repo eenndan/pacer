@@ -2,7 +2,7 @@
 // read and being kept. That last moment is held open here by a trigger in this machine's own store: it goes off as the question is counted (`limits`), which is just between the two.
 import { request } from 'node:http'
 import { BASE, as, cron, done, ok, sampleDrive } from '../client.mjs'
-import { jpeg, mp4 } from '../files.mjs'
+import { jpeg, mp4, webm } from '../files.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql}: ${a.errors[0].message}`); return a.result.at(-1).results.rows }
@@ -50,8 +50,7 @@ const out = await amy.ask('social/exportPost', two.id), clip = await bob.put(fil
 ok('out of a file', (await bob.ask('social/importPost', out.lap, { clip })).added && (await rowOf(clip.$blob))[0].startsWith('lap:f-') && him !== me)
 
 // ---- a voice
-const b = await share({ track: { id: two.track.id } }), look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }, sound = new Uint8Array(5000)
-sound.set([0x1a, 0x45, 0xdf, 0xa3])
+const b = await share({ track: { id: two.track.id } }), look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }, sound = webm()
 const talk = { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound: 'audio/webm' }, A = 'community/analyses/'
 const post = (more) => amy.raw(`${A}postAnalysis`, { a: two.id, b: b.id, title: 'Two', text: '', notes: [], visibility: 'public', talk, ...more })
 const voice = await amy.put(sound), first = await post({ sound: voice }), heard = async (kind, id) => status(`/media/talk/${kind}/${id}`)
