@@ -1,10 +1,10 @@
 // Stories and highlights (community.md §4.8): a day, unless a highlight of their author holds them. Whether one is over is judged when it is read.
-import { STORY_MS, ringOf, type Ring, type Attach, type Attached, type Highlight, type Reacted, type Story, type StoryBody, type StoryRing } from '../../../../web/src/community/types'
+import { STORY_MS, type Ring, type Attach, type Attached, type Highlight, type Reacted, type Story, type StoryBody, type StoryRing } from '../../../../web/src/community/types'
 import { lost, mayNot, need, newId, no, type Ctx } from '../../ctx'
-import { peopleOf, personAt } from '../../dress'
+import { factsOf, peopleOf, personAt } from '../../dress'
 import { limit } from '../../limit'
 import { tell } from '../../live'
-import { followed, unblocked, unmuted } from '../../see'
+import { cut, seesLap, stays, unblocked } from '../../see'
 import { list, sql, type Sql } from '../../sql'
 import { first, near, type Row as Seats } from '../../../../web/src/stories/near'
 import type { Table } from '../table'
@@ -23,11 +23,11 @@ const there = (c: Ctx): Sql => sql`(s.hidden_at IS NULL OR s.by_id = ${c.who}) A
 const seen = (c: Ctx): Sql => sql`${there(c)} AND (s.until > ${c.now} OR s.by_id = ${c.who} OR ${held})`
 
 /** Those whose laps are gone are left out. */
-async function dressed(c: Ctx, rows: readonly Row[], bare = false): Promise<Story[]> {
+async function dressed(c: Ctx, rows: readonly Row[]): Promise<Story[]> {
   if (!rows.length) return []
   const bodies = rows.map((r) => JSON.parse(r.body) as Body), ids = rows.map((r) => r.id), refs = bodies.flatMap((b) => (b.poll ? [b.poll.a, b.poll.b] : [b.attach!]))
   const [people, shown, reacted, looked, votes] = await Promise.all([
-    peopleOf(c, rows.map((r) => r.by_id)), attached(c, refs, bare), reactedTo(c, ids.map((id) => `story:${id}`)),
+    peopleOf(c, rows.map((r) => r.by_id)), attached(c, refs), reactedTo(c, ids.map((id) => `story:${id}`)),
     c.me ? c.all<{ story_id: string; vote: 0 | 1 | null }>(sql`SELECT story_id, vote FROM story_seen WHERE user_id = ${c.who} AND story_id IN ${list(ids)}`) : [],
     bodies.some((b) => b.poll) ? c.all<{ story_id: string; vote: 0 | 1; n: number }>(sql`SELECT story_id, vote, COUNT(*) AS n FROM story_seen v WHERE vote IS NOT NULL AND story_id IN ${list(rows.flatMap((r, i) => (bodies[i]!.poll ? r.id : [])))} AND ${unblocked(c, sql`v.user_id`)} GROUP BY story_id, vote`) : [],
   ])
@@ -41,6 +41,37 @@ async function dressed(c: Ctx, rows: readonly Row[], bare = false): Promise<Stor
     const body: StoryBody = b.poll ? { kind: 'poll', ask: b.poll.ask, a: x, b: y, ...(own || mine !== undefined ? { votes: [of(0), of(1)] } : {}), ...(mine === undefined ? {} : { mine }) } : { kind: 'attach', attach: x, ...(b.words ? { words: b.words } : {}) }
     return [{ id: r.id, author, at: r.at, until: r.until, body, ...(own || saw.has(r.id) ? { seen: true } : {}), ...(own ? { mine: true, views: r.views } : {}), ...(does ? { reacted: does } : {}) }]
   })
+}
+interface Head extends Pick<Story, 'id' | 'author' | 'at' | 'until' | 'seen' | 'mine'> { /** Their own laps in it, for `records`. */ own: string[]; record?: boolean }
+/** Of each no more than that it is there, for a row of them: `dressed` leaves out the same ones. Of a lap it is asked only whether the reader sees it, not what it is. */
+async function heads(c: Ctx, rows: readonly Row[]): Promise<Head[]> {
+  if (!rows.length) return []
+  const bodies = rows.map((r) => JSON.parse(r.body) as Body), refs = bodies.map((b) => (b.poll ? [b.poll.a, b.poll.b] : [b.attach!])), lapsIn = (a: Attach): string[] | null => (a.kind === 'lap' ? [a.postId] : a.kind === 'compare' ? [a.a, a.b] : null)
+  const [people, laps, looked, others] = await Promise.all([
+    peopleOf(c, rows.map((r) => r.by_id)),
+    // A lap out of a file is by whom the file names, who is no account.
+    c.all<{ id: string; by: string | null }>(sql`SELECT l.id, CASE WHEN l.said_by IS NULL THEN l.author_id END AS by FROM laps l WHERE l.id IN ${list(new Set(refs.flat().flatMap((a) => lapsIn(a) ?? [])))} AND ${seesLap(c)} AND (l.said_by IS NOT NULL OR ${stays(sql`l.author_id`)})`),
+    c.me ? c.all<{ story_id: string }>(sql`SELECT story_id FROM story_seen WHERE user_id = ${c.who} AND story_id IN ${list(rows.map((r) => r.id))}`) : [],
+    // Whatever else can be sent along has rules of its own (attach.ts): few stories show it.
+    attached(c, refs.flat().filter((a) => !lapsIn(a)), true),
+  ])
+  const by = new Map(laps.map((l) => [l.id, l.by])), saw = new Set(looked.map((l) => l.story_id)), whole = new Map(others.map((x) => [x.ref, x]))
+  return rows.flatMap((r, n): Head[] => {
+    const author = people.get(r.by_id), mine = r.by_id === c.who, all = refs[n]!, own: string[] = []
+    let record = false
+    if (!author || !all.every((a) => { const l = lapsIn(a); return l ? l.every((id) => by.has(id)) : !whole.get(a)!.gone })) return []
+    if (!bodies[n]!.poll) {
+      const l = lapsIn(all[0]!), x = whole.get(all[0]!)
+      if (l) own.push(...l.filter((id) => by.get(id) === r.by_id))
+      else if (x && !x.gone) record = x.laps.some((p) => p.author.id === r.by_id && p.toRecordS === 0)
+    }
+    return [{ id: r.id, author, at: r.at, until: r.until, ...(mine || saw.has(r.id) ? { seen: true } : {}), ...(mine ? { mine: true } : {}), own, record }]
+  })
+}
+/** As `ringOf` tells of them. A record that stands is a lap that is nothing off the record. */
+async function ringsOf(c: Ctx, all: readonly Head[]): Promise<Ring[]> {
+  const ids = new Set(all.flatMap((s) => (s.seen ? [] : s.own))), first = new Set(ids.size ? (await factsOf(c, sql`l.id IN ${list(ids)}`)).flatMap((l) => (l.toRecordS === 0 ? l.id : [])) : [])
+  return ringed(c, all).map(({ author, stories, unseen }) => ({ author, count: stories.length, unseen, ...(stories[0]!.mine ? { mine: true as const } : {}), ...(stories.some((s) => !s.seen && (s.record || s.own.some((id) => first.has(id)))) ? { record: true as const } : {}) }))
 }
 /** Its two laps, for study/laid.ts: whoever sees the story. */
 export async function pairOf(c: Ctx, id: string): Promise<{ by: string[]; on: string; lap: string } | null> {
@@ -68,33 +99,36 @@ const saw = (c: Ctx, id: string, vote: 0 | 1 | null): Sql[] => [
 
 /** The stories that are on, the oldest first. Room is for so many drivers: of those they follow before others. */
 async function running(c: Ctx): Promise<Row[]> {
-  // Of those they follow by who they are; of the others the newest, a stretch at a time and only while there is room.
-  const on = sql`s.until > ${c.now} AND ${there(c)} AND ${unmuted(c, sql`s.by_id`)}`, who = c.me ? await c.all<{ by_id: string }>(sql`SELECT s.by_id FROM (SELECT ${c.who} AS id UNION ALL SELECT to_id FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id <> ${c.who}) p CROSS JOIN stories s ON s.by_id = p.id
-    WHERE ${on} GROUP BY s.by_id ORDER BY s.by_id = ${c.who} DESC, MAX(s.at) DESC LIMIT ${RINGS}`) : []
+  // Of those they follow by who they are, each one's last; of the others the newest, a stretch at a time and only while there is room. None is on for longer than a day: what a driver keeps in highlights is not read.
+  // Whom the reader blocked, or muted, is read once, not at each story.
+  const day = sql`s.at > ${c.now - STORY_MS} AND s.until > ${c.now}`, shown = sql`(s.hidden_at IS NULL OR s.by_id = ${c.who})`, quiet = sql`(SELECT to_id FROM ties WHERE kind = 'mute' AND by_id = ${c.who} UNION ALL SELECT * FROM ${cut(c)})`
+  const [own, theirs] = c.me ? await Promise.all([c.all<{ by_id: string }>(sql`SELECT s.by_id FROM stories s WHERE s.by_id = ${c.who} AND ${day} LIMIT 1`),
+    c.all<{ by_id: string; at: number | null }>(sql`SELECT f.to_id AS by_id, (SELECT s.at FROM stories s WHERE s.by_id = f.to_id AND ${day} AND ${shown} ORDER BY s.at DESC LIMIT 1) AS at FROM ties f WHERE f.kind = 'follow' AND f.by_id = ${c.who} AND f.to_id NOT IN ${quiet} ORDER BY at DESC, f.to_id LIMIT ${RINGS}`)]) : [[], []]
+  const who = [...own, ...theirs.filter((f) => f.at !== null)].slice(0, RINGS)
   for (let last: { at: number; id: string } | undefined, had = new Set(who.map((w) => w.by_id)); who.length < RINGS;) {
-    const next = await c.all<{ id: string; by_id: string; at: number; y: number }>(sql`SELECT s.id, s.by_id, s.at, ${on} AS y FROM stories s INDEXED BY stories_new WHERE s.at > ${c.now - STORY_MS} ${last ? sql`AND s.at <= ${last.at} AND (s.at < ${last.at} OR s.id < ${last.id})` : sql``} ORDER BY s.at DESC, s.id DESC LIMIT ${SHOWN}`)
+    const next = await c.all<{ id: string; by_id: string; at: number; y: number }>(sql`SELECT s.id, s.by_id, s.at, s.until > ${c.now} AND ${shown} AND s.by_id NOT IN ${quiet} AS y FROM stories s INDEXED BY stories_new WHERE s.at > ${c.now - STORY_MS} ${last ? sql`AND s.at <= ${last.at} AND (s.at < ${last.at} OR s.id < ${last.id})` : sql``} ORDER BY s.at DESC, s.id DESC LIMIT ${SHOWN}`)
     for (const s of next) if (s.y && who.length < RINGS && !had.has(s.by_id)) { had.add(s.by_id); who.push(s) }
     if (next.length < SHOWN) break
     last = next.at(-1)
   }
-  return (await c.all<Row>(sql`SELECT * FROM stories s WHERE s.by_id IN ${list(who.map((w) => w.by_id))} AND s.until > ${c.now} AND ${there(c)} ORDER BY s.at DESC LIMIT ${SHOWN}`)).reverse()
+  return (await c.all<Row>(sql`SELECT * FROM stories s WHERE s.by_id IN ${list(who.map((w) => w.by_id))} AND ${day} AND ${shown} ORDER BY s.at DESC LIMIT ${SHOWN}`)).reverse()
 }
 /** By driver: the reader's own first, then those with something unseen, then the last posted. */
-function ringed(c: Ctx, all: readonly Story[]): StoryRing[] {
-  const by = new Map<string, Story[]>()
+function ringed<S extends Pick<Story, 'author' | 'at' | 'seen'>>(c: Ctx, all: readonly S[]): { author: Story['author']; stories: S[]; unseen: number }[] {
+  const by = new Map<string, S[]>()
   for (const s of all) by.set(s.author.id, [...(by.get(s.author.id) ?? []), s])
-  return [...by.values()].map((all): StoryRing => ({ author: all[0]!.author, stories: all, unseen: all.filter((s) => !s.seen).length }))
+  return [...by.values()].map((all) => ({ author: all[0]!.author, stories: all, unseen: all.filter((s) => !s.seen).length }))
     .sort((a, b) => +(b.author.id === c.who) - +(a.author.id === c.who) || +!!b.unseen - +!!a.unseen || b.stories.at(-1)!.at - a.stories.at(-1)!.at)
 }
 
 export const stories = {
   /** The reader's own first, then those with something unseen, then the last posted; in a ring the oldest is first. There is room for so many: of those they follow before others. */
-  rings: async (c): Promise<Ring[]> => ringed(c, await dressed(c, await running(c), true)).map(ringOf),
+  rings: async (c): Promise<Ring[]> => ringsOf(c, await heads(c, await running(c))),
   stories: async (c): Promise<StoryRing[]> => { const rows = await running(c); return ringed(c, await dressed(c, rows)) },
   /** To be looked at from this driver's on (SRV-81): of all it is told that they are there, and those about the first to be seen are sent. The rest is asked for by `some` as it comes near. */
   row: async (c, of: unknown): Promise<Seats> => {
     if (typeof of !== 'string' || of.length > 200) throw no('That could not be read.')
-    const rows = await running(c), rings = ringed(c, await dressed(c, rows, true)), at = rings.findIndex((r) => r.author.handle === of), ids = new Set(at < 0 ? [] : near(rings, at, first(rings[at]!)))
+    const rows = await running(c), rings = ringed(c, await heads(c, rows)), at = rings.findIndex((r) => r.author.handle === of), ids = new Set(at < 0 ? [] : near(rings, at, first(rings[at]!)))
     return { rings: rings.map((r) => ({ ...r, stories: r.stories.map(({ id, at, until, seen, mine }) => ({ id, at, until, ...(seen ? { seen } : {}), ...(mine ? { mine } : {}) })) })), there: await dressed(c, rows.filter((r) => ids.has(r.id))) }
   },
   /** By their addresses, those the reader may still see. */
