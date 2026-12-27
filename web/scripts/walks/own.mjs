@@ -139,4 +139,74 @@ export default {
       await page.getByText(/^These laps are of .*, started \d\d:\d\d:\d\d/).waitFor()
     }
   } },
+  // A browser with no room left kept nothing of a recording, or none of its laps, and said it in the console alone: the next day it was not there (SRV-103).
+  'own-no-room': { as: PHONE, walk: async ({ person, step }) => {
+    for (const [full, says] of [['cache', 'No room left in this browser'], ['cache sessions', 'This browser keeps nothing of this recording'], ['', '']]) {
+      step(full || 'there is room')
+      const { page, go, on } = await person()
+      await page.addInitScript((full) => {
+        const { put } = IDBObjectStore.prototype
+        IDBObjectStore.prototype.put = function (v, ...r) { if (full.split(' ').includes(this.name)) throw new DOMException('', 'QuotaExceededError'); return put.call(this, v, ...r) }
+      }, full)
+      await go('#/analyse')
+      await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+      await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
+      const line = page.getByRole('dialog').getByText(says || 'this browser')
+      if (says) {
+        await line.waitFor({ timeout: 10_000 }).catch(() => { throw new Error('it is not kept, and nothing says so') })
+        await on('button', 'Open analysis').click()
+        await page.locator('.app-live').getByText(says).waitFor()
+        await page.getByRole('link', { name: 'Make room' }).click()
+        await page.getByRole('heading', { name: /Library|Your track days/ }).first().waitFor()
+      } else {
+        await until(page, () => localStorage.getItem('pacer.recent') > 0, 'the recording is not kept')
+        expect(await line.count() === 0, 'it is kept, and said not to be')
+      }
+    }
+  } },
+  // A phone that locks while a recording opens (SRV-103). Its browser may refuse the file for a while, end the reader without a word, or throw the page away: the file was called broken,
+  // "Reading GPS…" stood there for good, and the page came back empty.
+  'own-phone-locks': { as: { ...PHONE, serviceWorkers: 'block' }, walk: async ({ ctx, page: first, url, step }) => {
+    await first.close()
+    const refused = 'new Promise((_, no) => setTimeout(() => no(new DOMException("", "NotReadableError")), 2500))', never = 'new Promise(() => {})'
+    const at = async (stops, times) => {
+      const page = await ctx.newPage()
+      let readers = 0
+      await page.route(/\/assets\/scan\.worker-/, async (r) => {
+        if (r.request().resourceType() !== 'fetch') readers++
+        const is = await r.fetch(), js = await is.text()
+        await r.fulfill({ response: is, body: readers > times ? js : `{ const own = Blob.prototype.arrayBuffer; let n = 0; Blob.prototype.arrayBuffer = function () { return ++n > 4 ? ${stops} : own.call(this) } }\n${js}` })
+      })
+      await page.goto(new URL('#/analyse', url).href)
+      await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+      await page.getByText('Reading GPS…').first().waitFor()
+      await page.waitForTimeout(800)
+      const hide = (on) => page.evaluate((on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')) }, on)
+      await hide(true)
+      return { page, back: () => hide(false), readers: () => readers }
+    }
+    for (const [what, stops] of [['the file is refused for a while', refused], ['the reader is ended', never]]) {
+      step(what)
+      const { page, back, readers } = await at(stops, 1)
+      await page.waitForTimeout(2500)
+      expect(readers() === 1, 'it is read again while nobody looks')
+      await back()
+      await page.getByRole('button', { name: 'Post this lap' }).or(page.getByRole('grid', { name: 'Laps' })).or(page.getByRole('group', { name: 'Session summary' })).first().waitFor({ timeout: 25_000 }).catch(() => { throw new Error('the laps do not come when somebody looks again') })
+      expect(readers() === 2, `read ${readers()} times`)
+      await page.close()
+    }
+    step('it is refused for good')
+    const gone = await at(refused, 9)
+    await gone.back()
+    await gone.page.getByText(/^The browser stopped reading the recording while this page was away/).waitFor({ timeout: 25_000 })
+    await gone.page.getByRole('button', { name: 'Choose another file' }).waitFor()
+    await gone.page.close()
+    step('the page is thrown away')
+    const { page } = await at(never, 9)
+    await page.reload()
+    await page.getByText('GX019001.MP4 and 1 more: this page was closed before the laps were there. Choose it again.').waitFor()
+    await page.reload()
+    await page.getByRole('button', { name: /^(Add|Choose)/ }).first().waitFor()
+    expect(await page.getByText('this page was closed').count() === 0, 'it is said a second time')
+  } },
 }

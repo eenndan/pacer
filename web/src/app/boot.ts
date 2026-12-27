@@ -11,6 +11,7 @@ import { mark } from '../perf'
 import { exporting } from '../exporting'
 import type { ScanRequest, ScanWorkerMessage } from '../worker/scan.worker'
 import { store } from './store'
+import { watch, type Watch } from './away'
 import { loadExport, loadMapLine, loadSectors, loadVideo } from './slotChunks'
 import { homeOf, listSessions, refsOf, storedSectors, unmix } from '../store/sessions'
 import { bind } from '../analysis/beside'
@@ -101,12 +102,20 @@ export function prefetchScan(): void {
 declare const __CORE__: string
 export const coreUrl = (): string => new URL(__CORE__, document.baseURI).href
 
-function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile): void {
+/** SRV-103: who sees to it that a recording is read though the phone is locked meanwhile. */
+let looked: Watch | null = null
+const AWAY = 'The browser stopped reading the recording while this page was away. Choose it again, and leave the page open until its laps are there.'
+const fail = (line: string): void => { store.set({ error: line, scan: null }); showView(); settled() }
+
+function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile, before: Watch | null = null): void {
   worker?.terminate()
+  looked?.end()
+  const look = looked = files[0] ? watch(files[0].name, files.length - 1, () => { if (looked === look) startScan(files, demo, want, look) }, () => { if (looked === look) { worker?.terminate(); worker = null; fail(AWAY) } }, before) : null
   const w = new Worker(scanWorkerUrl, { type: 'module' })
   worker = w
   w.onmessage = (e: MessageEvent<ScanWorkerMessage>) => {
     const m = e.data
+    if (m.type === 'error' ? worker === w && look?.failed() : look?.heard()) return void w.terminate()
     if (m.type === 'progress') {
       if (!navigator.serviceWorker?.controller) void debrief().catch(() => {})   // SRV-100: over the line its files come while the recording is read, not after
       store.set({ scan: { done: m.done, total: m.total } })
@@ -135,6 +144,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile)
       w.terminate()
       if (worker === w) worker = null
     }
+    look?.end()
     if (m.type === 'session') {
       // Keep only the opened recording's files, in chapter order (the video plays these).
       const chapters = m.chapters.map((k) => files[k]!)
@@ -156,16 +166,14 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile)
       // WEB-36: with a late message coming, kept once that has filled in Session.g.
       if (!demo && !m.session.videoOnly && !m.more) void had.then(() => keep(m.session, bootOpts))
     } else if (m.type === 'error') {
-      store.set({ error: m.line, scan: null })
-      showView()
-      settled()
+      fail(look?.away() && / Couldn't read that file /.test(m.line) ? AWAY : m.line)
     }
   }
   w.onerror = () => {
+    if (worker === w && look?.failed()) return
+    look?.end()
     if (worker === w) worker = null
-    store.set({ error: 'Something went wrong loading the app — reload the page and try again.', scan: null })
-    showView()
-    settled()
+    fail('Something went wrong loading the app — reload the page and try again.')
   }
   // Only File objects cross: a FileSystemFileHandle is not cloneable everywhere.
   const req: ScanRequest = {
@@ -214,10 +222,11 @@ export async function reboot(files: ChapterFile[], opts = bootOpts, want?: Chapt
   if (open?.raw.logger && !open.raw.logger.film && files.length && !files.some((f) => TABLE.test(f.name)) && await loadFilm().then((m) => m.takes(open, files), () => false)) return
   worker?.terminate()
   worker = null
+  looked?.end()
   if (root && mounted) render(null, root)
   mounted = false
   store.set({ session: null, selectedLapN: null, scan: null, error: null, video: undefined,
-    otherRecordings: undefined, aside: undefined, others: undefined, began: undefined, plain: undefined, pb: null, demo: false })
+    otherRecordings: undefined, aside: undefined, others: undefined, began: undefined, unkept: undefined, plain: undefined, pb: null, demo: false })
   there(mount) // the view's own scanning state: the ack markup is gone
   await boot(files, root!, opts, want)
 }

@@ -15,12 +15,12 @@ import { joinedOf, joinedSays } from '../analysis/joined'
 import { cornersOver } from '../analysis/focus'
 import { Icon } from '../kit/Icon'
 import { prefill } from '../store/focus'
-import { unseen } from '../analysis/unseen'
+import { stops, unseen } from '../analysis/unseen'
 import { asGood, goodSays, rough } from './asGood'
 import './debrief.css'
 import { lapArt } from './debriefArt'
 import { DebriefFilm } from './DebriefFilm'
-import { Others } from './Others'
+import { Others, unkeptSays } from './Others'
 import { landHere, landsHere, type Next, nextOf } from './debriefNext'
 import { Focus, useFocus } from './Focus'
 import { gapTo, lapTime, U } from './format'
@@ -139,9 +139,9 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   // The thirds are against the best lap; where the loss is not, what lies between the two is said as well (coaching.one_off_clause).
   const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : ''
   const weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? 'GPS was weak here: times are less certain' : 'Estimated timing') : ''
-  const good = asGood(s, true), gone = unseen(s.raw, s.laps), [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
+  const good = asGood(s, true), gone = [...unseen(s.raw, s.laps), ...stops(s)], [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
   // Whose laps these are, where another kart's were chosen with them.
-  const began = useStore((x) => x.began) ?? '', n = useStore((x) => x.others?.length), others = n && `These laps are of ${s.name}${began}. You chose ${n > 1 ? 'others' : 'another recording'} with it.`
+  const unkept = useStore((x) => x.unkept), began = useStore((x) => x.began) ?? '', n = useStore((x) => x.others?.length), others = n && `These laps are of ${s.name}${began}. You chose ${n > 1 ? 'others' : 'another recording'} with it.`
   const steady = rough(good) && !!s.steady
   const level = good && goodSays(good), missed = joinedSays(joinedOf(s.laps), best.timeS, lapTime)
   const speeds = (() => { let lo = Infinity, hi = 0; for (let i = best.startIdx; i <= best.endIdx; i++) { lo = Math.min(lo, s.speed[i]!); hi = Math.max(hi, s.speed[i]!) } return [lo, hi].map((v) => Math.round(v * U.kmh)) })()
@@ -175,6 +175,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         {level ? <p class="db-why">{level}{steady ? <> <button type="button" class="db-steady" onClick={() => close(toSteadier)}>Steadier times</button></> : null}</p> : null}
         {weak ? <p class="db-weak">{weak}</p> : null}
         {gone.map((t) => <p key={t} class="db-weak db-gone">{t}</p>)}
+        {unkept ? <p class="db-weak db-line">{unkeptSays(unkept)} <button type="button" onClick={() => close(() => (location.hash = '#/library'))}>Make room</button></p> : null}
         {others ? <p class="db-weak db-line">{others} <Others class="" /></p> : null}
         {s.track.provisional ? <p class="db-weak db-line">Pacer guessed the start line. <button type="button" onClick={line}>Check it</button></p> : null}
         {worked ? <worked.View all={worked.all} close={close} /> : null}

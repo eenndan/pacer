@@ -1,6 +1,7 @@
 // SRV-100: what of a recording gave no laps, and why, for the reader to know what is missing. A made-up hour whose GPS was lost for its last 18 minutes, and one whose last
 // file had come only in part, showed 45 and 59 of 68 laps and not a word of the rest. Not the desktop's, which has only its quality strip for it.
-import type { Lap, RawTelemetry } from '../contracts'
+import type { Lap, RawTelemetry, Session } from '../contracts'
+import { longestStoppedS } from './laps'
 
 /** Shorter than this no lap is missed for it: a receiver takes half a minute to find the sky. */
 export const LONG_S = 60
@@ -47,4 +48,14 @@ export function unseen(raw: RawTelemetry, laps: readonly Pick<Lap, 'n' | 'valid'
     if (of.length) out.push(`${of.length > 4 ? `${of.length} laps` : `${of.length > 1 ? 'Laps' : 'Lap'} ${list(of)}`} ${of.length > 1 ? 'are' : 'is'} not counted: ${why}.`)
   }
   return out
+}
+
+/** Shorter than this it was a spin, and the lap's own time says it. */
+const STOOD_S = 20
+/** SRV-103: a lap with a stop in the pits is in no list, and its number was missing without a word: 1, 2, 3, 5. */
+export function stops(s: Pick<Session, 't' | 'speed' | 'laps'>): string[] {
+  const of = s.laps.flatMap((l) => { const a = l.startIdx, b = l.endIdx + 1, stop = l.valid ? 0 : longestStoppedS(s.t.subarray(a, b), s.speed.subarray(a, b)); return stop >= STOOD_S ? [[l.n, stop] as const] : [] })
+  if (!of.length) return []
+  const [n, stop] = of[0]!, long = stop < 90 ? `${Math.round(stop / 5) * 5} seconds` : minutes(stop)
+  return [of.length > 1 ? `${of.length > 4 ? `${of.length} laps` : `Laps ${list(of.map(([k]) => k))}`} are not counted: you stopped in them.` : `Lap ${n} is not counted: you stopped for ${long}.`]
 }

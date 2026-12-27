@@ -1,7 +1,7 @@
 // SRV-30: what the analysis says of a recording beyond the desktop's words: `npm run check -- says`. Made-up laps only: an oval (fixtures/session.ts), of which
 // two laps are cut as one, as a real recording's were where its GPS passed beside the start line.
 import { joinedNote, joinedOf, joinedSays, plainOut, plainOuts } from '../analysis/joined'
-import { unseen } from '../analysis/unseen'
+import { stops as stood, unseen } from '../analysis/unseen'
 import type { Lap, RawTelemetry } from '../contracts'
 import { makeFixtureSession } from '../fixtures/session'
 import { asGood, goodMoment, goodSays, rough } from './asGood'
@@ -55,6 +55,9 @@ is(unseen(sky((t) => (t < 180 || (t > 1000 && t < 1070) ? 0 : 3)), []), ['No GPS
 is(unseen(sky((t) => (t < 180 ? 0 : 3)), [], false), [], 'a sky found late is said once, not over the laps')
 is(unseen(sky((t) => (t < 2520 ? 3 : 0), { cutChapters: ['GX029001.MP4'] }), []), ['GX029001.MP4 was not copied whole, so laps are missing. Copy it from the card again.'], 'a copy that stopped, once')
 is(unseen(sky(() => 3, { logger: { format: 'VBO', hz: 10 } }), []), [], "another logger's file")
+const drive = (stops: [number, number][], valid = false) => { const t = Float64Array.from({ length: 6000 }, (_, i) => i / 10); return { t, speed: t.map((x) => (stops.some(([a, b]) => x >= a && x < b) ? 0.4 : 15)), laps: [0, 1, 2].map((k) => ({ n: k + 1, valid: valid || !stops.some(([a]) => Math.floor(a / 200) === k), startIdx: k * 2000, endIdx: k * 2000 + 1999 })) } as unknown as Parameters<typeof stood>[0] }
+is([stood(drive([])), stood(drive([[250, 380]])), stood(drive([[250, 310]])), stood(drive([[250, 258]])), stood(drive([[250, 380]], true)), stood(drive([[20, 80], [450, 500]]))],
+  [[], ['Lap 2 is not counted: you stopped for 2 minutes.'], ['Lap 2 is not counted: you stopped for 60 seconds.'], [], [], ['Laps 1 and 3 are not counted: you stopped in them.']], 'a stop in the pits, a spin, a lap that counts')
 const flawed = (n: number, excludedBy?: Lap['excludedBy']) => ({ n, valid: true, clean: !excludedBy, ...(excludedBy ? { excludedBy } : {}) })
 is(unseen(sky(() => 3), [flawed(1), flawed(15, 'dropout'), flawed(23, 'missing-chapter'), flawed(35, 'dropout'), flawed(40, 'off-line')]), ['Laps 15 and 35 are not counted: GPS dropped out.', 'Lap 23 is not counted: the missing part lies in it.'], 'laps left out, and why')
 is(unseen(sky(() => 3), [flawed(9), ...[1, 2, 3, 4, 5].map((n) => flawed(n, 'dropout'))]), ['5 laps are not counted: GPS dropped out.'], 'many')

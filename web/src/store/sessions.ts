@@ -187,7 +187,8 @@ const linesOver = (s: Session, prev?: SessionRecord): Partial<SessionRecord> => 
 export async function remember(
   session: Session,
   chapters: ChapterFile[],
-  extra: { dir?: FileSystemDirectoryHandle; video?: ChapterVideo[]; otherRecordings?: string[] },
+  /** `short`: told where there was no room for its laps, though every older one gave up its own (SRV-103). */
+  extra: { dir?: FileSystemDirectoryHandle; video?: ChapterVideo[]; otherRecordings?: string[]; short?: () => void },
 ): Promise<SessionRecord | null> {
   const first = wholeOf(chapters)[0]?.file
   if (!first) return null
@@ -250,6 +251,7 @@ export async function remember(
       // Nothing left to drop, or a handle this browser can't clone: keep at least the summary. A Session of it from before is
       // not this one's.
       const bare: SessionRecord = { ...rec, cached: false, dir: undefined, chapters: rec.chapters.map(({ handle: _h, ...c }) => c) }
+      if ((e as DOMException)?.name === 'QuotaExceededError') extra.short?.()
       try {
         await change(both, [['sessions', null]], (all: SessionRecord[]) => into(all, bare, [{ store: 'cache', del: id }]))
         break

@@ -12,7 +12,7 @@ import { Head, IconButton, PickerHost } from './Head'
 import { Icon } from './icons'
 import { installKeys } from './keys'
 import { LapTable } from './LapTable'
-import { Others } from './Others'
+import { Others, unkeptSays } from './Others'
 import { LazyShortcuts, LazyStats, LazyWhere } from './lazySlots'
 import { applySizes, type Area, limitsOf, panels, phone, setPanels, setSize, showTab, sizeOf, type Sizes, type Tab, TABS, toggleMax, usePanels } from './panels'
 import { unseen } from '../analysis/unseen'
@@ -207,7 +207,7 @@ function Main(props: AppProps & { session: Session; view?: Session | null | unde
 export function App(props: AppProps) {
   const session = useStore((s) => s.session), view = useStore((s) => s.view)
   const error = useStore((s) => s.error)
-  const aside = useStore((s) => s.aside), { tools } = usePanels()
+  const unkept = useStore((s) => s.unkept), aside = useStore((s) => s.aside), { tools } = usePanels()
   useStore((s) => s.late)   // WEB-36: the late g-meter (and, rarely, coaching) re-renders the panels
   useStore((s) => s.sectorsRev)   // WEB-54: the Sectors / Splits tabs come and go with the lines
 
@@ -255,6 +255,7 @@ export function App(props: AppProps) {
       ) : null}
       {session && !session.videoOnly ? unseen(session.raw, [], false).map((t) => <div key={t} class="notice"><span>{t}</span></div>) : null}
       {aside ? <div class="notice"><span>{aside}</span><Others /></div> : null}
+      {unkept ? <div class="notice"><span>{unkeptSays(unkept)}</span><a class="act go" href="#/library">Make room</a></div> : null}
       </div>
       {session?.videoOnly ? (
         // WEB-41: nothing to time (no GPS, or the kart never moved): the reason, the video, a way out.
