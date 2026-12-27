@@ -90,8 +90,6 @@ const once = async (page, theme, width) => {
 export const everyPage = async ({ page, ctx, go }, standard, looks, as = '', of = null) => {
   if (engine !== 'chrome') return 'only Chrome lets a walk set the default size, and takes a whole page as one picture'
   if (!of) await oneHour(page)
-  // Chrome makes the window 4 px wide for a moment to take a whole page: a lap took itself for a phone's, and back, and its comments were still to come in the picture (SRV-99). Of that it is not told.
-  await page.addInitScript(() => { const on = MediaQueryList.prototype.addEventListener; MediaQueryList.prototype.addEventListener = function (type, f, ...more) { on.call(this, type, typeof f === 'function' ? (e) => { if (!document.documentElement.hasAttribute('data-wordless')) f(e) } : f, ...more) } })
   await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
     const s = new CSSStyleSheet()
     // The bars stand where the window ends, and what sticks goes along: both would lie on a picture of the whole page. A picture is white: a film of snow, a yard in the sun.
