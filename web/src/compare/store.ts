@@ -11,7 +11,7 @@ import { asOne, askCompare, forget, lentTo, wandered } from './ask'
 import type { Laid } from './lay'
 import { WHOLE, held } from './axis'
 import type { Usually } from './mostly'
-import { type Axis, type Channel, type CompareAnswer, type CompareAsk, type CompareEngine, type Lock, MAX_LAPS, type MapShows, type Part, type Span, type View } from './types'
+import { type Axis, type Channel, type CompareAnswer, type CompareAsk, type CompareEngine, type Lock, MAX_LAPS, type MapShows, type Part, type Span, type Tab, type View } from './types'
 
 /** A lap in the tray. */
 export interface Slot {
@@ -55,6 +55,7 @@ export interface State {
   playing: boolean; rate: number; loop: boolean
   /** The chart's rows, top to bottom. */
   channels: Channel[]; axis: Axis
+  /** The tab under the films that was pressed; null: none yet. */ tab: Tab | null
   /** What the map was asked to show; null: what the page thinks best there. */
   shows: MapShows | null
   /** Where no lap has a film: the whole track stays in sight, no camera goes along. */ far: boolean
@@ -70,9 +71,11 @@ const CHANNELS_KEY = 'pacer.compare.channels', AXIS_KEY = 'pacer.compare.axis'
 /** The rows there are of what a store or an address says, each once. */
 export const rowsOf = (v: readonly string[]): Channel[] => [...new Set(v)].filter((c): c is Channel => (ALL as readonly string[]).includes(c))
 const axisKept = (): Axis => { try { return localStorage.getItem(AXIS_KEY) === 's' ? 's' : 'm' } catch { return 'm' } }
+/** Those a page of this width begins with. */
+export const usualRows = (): Channel[] => (matchMedia('(max-width: 1099px)').matches ? ['delta', 'speed'] : ['delta', 'speed', 'pedals'])
 const channelsKept = (): Channel[] => {
   try { const v = JSON.parse(localStorage.getItem(CHANNELS_KEY) ?? 'null') as Channel[] | null; if (Array.isArray(v)) { const ok = rowsOf(v); if (ok.length) return ok } } catch { /* the usual ones */ }
-  return matchMedia('(max-width: 1099px)').matches ? ['delta', 'speed'] : ['delta', 'speed', 'pedals']
+  return usualRows()
 }
 
 const NONE = {}
@@ -81,7 +84,7 @@ const NEAR_M = 12
 /** From how much a corner's time that has changed is told of: it shows in the tenths. */
 const TOLD_MS = 50
 export class Studio {
-  s: State = { slots: [], outline: [], answer: null, odd: NONE, usual: null, by: 'lap', ranked: null, holds: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', matching: false, playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, far: false, pair: [0, 1], race: false }
+  s: State = { slots: [], outline: [], answer: null, odd: NONE, usual: null, by: 'lap', ranked: null, holds: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', matching: false, playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), tab: null, shows: null, far: false, pair: [0, 1], race: false }
   at = 0
   /** Where the pointer is: a second, thin line. */
   hover: number | null = null

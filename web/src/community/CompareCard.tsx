@@ -29,7 +29,7 @@ export interface CompareCardProps {
 const RATE = 4   // times as fast as it was driven, as kit/TrackArt.tsx runs a lap
 
 /** `slot`: 0 the reference, in its colour and with its number wherever the two are compared. */
-const Side = ({ p, slot, time = true }: { p: LapPost; slot?: 0 | 1; time?: boolean }) => (
+const Side = ({ p, slot, time = true }: { p: LapPost; slot?: number; time?: boolean }) => (
   <span class={`cc-side ${slot === undefined ? '' : `s${slot}`}`}>
     <Avatar user={p.author} size={28} />
     <span class="cc-who"><span class="cc-name">{slot === undefined ? null : <i aria-hidden="true">{slot + 1}</i>}<span>{p.mine ? 'You' : p.author.name}</span></span>{time ? <LapTime s={p.lapTimeS} size="m" /> : <span class="k-meta">{p.track.name} · {p.vehicleClass}</span>}</span>
@@ -37,24 +37,24 @@ const Side = ({ p, slot, time = true }: { p: LapPost; slot?: 0 | 1; time?: boole
 )
 
 /** The same in a few pixels: no numbers, no cuts. */
-function drawSmall(ctx: CanvasRenderingContext2D, size: { w: number; h: number }, ink: Ink, f: Facts, v: MapAt): void {
+function drawSmall(ctx: CanvasRenderingContext2D, size: { w: number; h: number }, ink: Ink, f: Facts, v: MapAt, seat: number): void {
   const l = f.laps[0]!.lap, n = l.x.length - 1, who = winners(f.parts), path = (a: number, b: number) => { ctx.beginPath(); for (let i = Math.floor(a * n); i <= Math.ceil(b * n); i++) ctx.lineTo(...toPx(size, v, l.x[i]!, l.y[i]!)); ctx.stroke() }
   ctx.lineWidth = 3.5
   ctx.strokeStyle = ink.fg3
   path(0, 1)
-  f.parts.forEach((p, i) => { if (who[i] === null || who[i] === undefined) return; ctx.strokeStyle = ink.slots[who[i] ? 0 : 1]!; path(p.from, p.to) })
+  f.parts.forEach((p, i) => { if (who[i] === null || who[i] === undefined) return; ctx.strokeStyle = ink.slots[who[i] ? 0 : seat]!; path(p.from, p.to) })
 }
 
-function PairMap(props: { small: boolean; f: Facts | null; a: LapPost; playing: boolean; onEnd: () => void }) {
-  const { f, a, playing } = props, at = useRef<number | null>(null)
+function PairMap(props: { small: boolean; /** Where a lay on the table (community/types.ts `Stood`). */ seat: number; f: Facts | null; a: LapPost; playing: boolean; onEnd: () => void }) {
+  const { f, a, playing, seat } = props, at = useRef<number | null>(null)
   const line = f?.laps[0]?.lap, pad = props.small ? 14 : 30
   const layers = useCanvas((ctx, size, ink) => {
-    if (f && line && props.small) drawSmall(ctx, size, ink, f, viewOf(size, line, [0, 1], pad))
-    else if (f && line) drawQuickMap(ctx, size, ink, { laps: [{ lap: line, slot: 1 }, { lap: f.laps[1]!.lap, slot: 0 }], focus: 0, parts: f.parts, mode: 'quicker' }, viewOf(size, line, [0, 1], pad))
+    if (f && line && props.small) drawSmall(ctx, size, ink, f, viewOf(size, line, [0, 1], pad), seat)
+    else if (f && line) drawQuickMap(ctx, size, ink, { laps: [{ lap: line, slot: seat }, { lap: f.laps[1]!.lap, slot: 0 }], focus: 0, parts: f.parts, mode: 'quicker' }, viewOf(size, line, [0, 1], pad))
   }, (ctx, size, ink) => {
     if (!f || !line || at.current === null) return
     const v = viewOf(size, line, [0, 1], pad), t = at.current
-    drawDots(ctx, size, ink, v, f.laps.map(({ lap }, i) => { const k = fractionAt(lap.t, t); return { x: atFraction(line.x, k), y: atFraction(line.y, k), slot: i ? 0 : 1 } }), props.small ? 6 : 9)
+    drawDots(ctx, size, ink, v, f.laps.map(({ lap }, i) => { const k = fractionAt(lap.t, t); return { x: atFraction(line.x, k), y: atFraction(line.y, k), slot: i ? 0 : seat } }), props.small ? 6 : 9)
   }, [f])
   useEffect(() => {
     if (!playing || !f) return
@@ -74,7 +74,7 @@ function PairMap(props: { small: boolean; f: Facts | null; a: LapPost; playing: 
 
 export function CompareCard(props: CompareCardProps) {
   const { of, look = 'tile' } = props, [a, b] = of.gone ? [] : of.ref.kind === 'collection' ? [of.laps[0]] : of.laps, post = of.ref.kind === 'compare' ? props.from : of.ref.kind === 'analysis' || of.ref.kind === 'duel' ? of.ref.id : undefined
-  const href = of.ref.kind === 'compare' ? compareHref(of.ref, post) : hrefOf(of.ref), more = of.ref.kind === 'compare' ? of.ref.more?.length ?? 0 : 0
+  const href = of.ref.kind === 'compare' ? compareHref(of.ref, post) : hrefOf(of.ref), table = of.ref.kind === 'compare' ? of.ref : undefined, more = table?.more?.length ?? 0, seat = table?.seat ?? 1
   const [f, set] = useState<Facts | null>(null), [failed, fail] = useState(false), [playing, play] = useState(false), box = useRef<HTMLDivElement>(null)
   // Worked out once it is nearly in view: a long feed asks for no more than what is looked at.
   useEffect(() => {
@@ -103,12 +103,12 @@ export function CompareCard(props: CompareCardProps) {
   return (
     <div ref={box} class={`cc ${look} ${b ? '' : 'one'} ${props.class ?? ''}`}>
       <div class="cc-media" onClick={b ? undefined : () => box.current!.querySelector<HTMLElement>('.cc-open')!.click()}>
-        {b ? <PairMap small={look === 'row'} f={f} a={a} playing={playing} onEnd={() => play(false)} /> : <><Shot post={a} ratio="16:9" />{look === 'tile' ? <LapTime s={a.lapTimeS} size="l" class="cc-time" /> : null}</>}
+        {b ? <PairMap small={look === 'row'} seat={seat} f={f} a={a} playing={playing} onEnd={() => play(false)} /> : <><Shot post={a} ratio="16:9" />{look === 'tile' ? <LapTime s={a.lapTimeS} size="l" class="cc-time" /> : null}</>}
         {b ? <button type="button" class="k-icon-btn on-media cc-play" disabled={!f} aria-label={playing ? 'Stop' : 'Play both laps on the map'} onClick={() => play(!playing)}><Icon name={playing ? 'pause' : 'play'} fill size={20} /></button> : null}
         {b && look === 'tile' ? <span class="cc-delta">{delta}</span> : null}
       </div>
       <a class="cc-open" href={href} onClick={open} aria-label={b ? `Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
-        <span class="cc-sides">{b ? <><Side p={b} slot={0} /><Side p={a} slot={1} /></> : <Side p={a} time={look === 'row'} />}</span>
+        <span class="cc-sides">{b ? <><Side p={b} slot={0} /><Side p={a} slot={seat} /></> : <Side p={a} time={look === 'row'} />}</span>
         {b || look === 'row' ? <span class="cc-line k-meta">{look === 'row' ? delta : null}{b ? (failed ? a.track.name : f ? key ?? (f.level ? 'Level' : SPREAD) : ' ') : `${a.track.name} · ${a.vehicleClass}`}{more ? ` · and ${more} more ${more === 1 ? 'lap' : 'laps'}` : null}</span> : null}
       </a>
     </div>

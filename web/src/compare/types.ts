@@ -66,6 +66,8 @@ export type Channel = 'delta' | 'speed' | 'diff' | 'across' | 'along' | 'pedals'
 /** The charts' x axis: the reference's metres, or its seconds. Either way what stands on one upright is one place on the track. */
 export type Axis = 'm' | 's'
 /** What the map shows. */
+/** What a phone or an upright tablet shows under the films. */
+export type Tab = 'losses' | 'map' | 'charts' | 'corners'
 export type MapShows = 'quicker' | 'gain' | 'speed' | 'lines'
 export interface CompareState {
   laps: LapPost[]            // slot order; slot 0 is the reference

@@ -13,13 +13,25 @@ export type { LapPost, LapRef, Page, User }
 /** A place or a stretch of a lap, metres from the line; toM absent: a point. toM < atM is 'invalid' (no stretch over the line). */
 export interface Place { atM: number; toM?: number }
 /** SRV-95: how the table stood where a comparison was sent or posted from. `more`: the further laps on it, in their order; a reader has those of them that they may see. `standsM`: where both films stood
- *  still, metres along b. */
-export interface Stood { more?: string[]; standsM?: number }
+ *  still, metres along b. SRV-104: `seat`: which lap on the table `a` was, from 0, where it was not the one after the first: colour and number are its place there. `look`: what else an address of
+ *  Compare says of the view (compare/address.ts `lookOf`), of LOOKS alone. */
+export interface Stood { more?: string[]; standsM?: number; seat?: number; look?: string }
+/** The parts of an address that say how a table is looked at: speed, tab, view of the films, map, rows and axis of the charts, a stretch, race. Whoever writes them, no other gets through. */
+const LOOKS: Record<string, RegExp> = { r: /^0\.(25|5)$/, t: /^(map|charts|corners)$/, v: /^(side|stack|wipe|ghost|pip)$/, m: /^(quicker|gain|speed|lines)$/, x: /^s$/, ch: /^[a-z]{1,8}(\.[a-z]{1,8}){0,5}$/, w: /^[01]\.\d{1,4}-[01]\.\d{1,4}$/, sync: /^moment$/, race: /^1$/, loop: /^0$/ }
+export const lookIn = (s: string | undefined): string => { const q = new URLSearchParams(s ?? ''); return new URLSearchParams(Object.entries(LOOKS).flatMap(([k, is]) => { const v = q.get(k); return v !== null && is.test(v) ? [[k, v]] : [] })).toString() }
 export const BESIDE_MAX = 2
 /** Of what came, what a table can be: ids, each once, and a place. In the first metre it is the beginning, and an address has a share of the lap there. */
-export const tableOf = (d: Stood): Stood => ({ ...(d.more?.length ? { more: [...new Set(d.more)].slice(0, BESIDE_MAX) } : {}), ...(d.standsM !== undefined && d.standsM > 1 ? { standsM: d.standsM } : {}) })
-/** As somebody sees it: the further laps that are there for them, on the same track. */
-export const tableSeen = (t: Stood | undefined, laps: ReadonlyMap<string, { track: { id: string } }>, trackId: string): Stood => tableOf({ more: t?.more?.filter((id) => laps.get(id)?.track.id === trackId), standsM: t?.standsM })
+export const tableOf = (d: Stood): Stood => {
+  const more = [...new Set(d.more)].slice(0, BESIDE_MAX), look = lookIn(d.look)
+  return { ...(more.length ? { more } : {}), ...(d.standsM !== undefined && d.standsM > 1 ? { standsM: d.standsM } : {}), ...(d.seat && d.seat > 1 && d.seat <= more.length + 1 ? { seat: d.seat } : {}), ...(look ? { look } : {}) }
+}
+/** As somebody sees it: the further laps that are there for them, on the same track. Of one that is not, not even its place is told. */
+export const tableSeen = (t: Stood | undefined, laps: ReadonlyMap<string, { track: { id: string } }>, trackId: string): Stood => {
+  const there = (ids: readonly string[] = []) => ids.filter((id) => laps.get(id)?.track.id === trackId)
+  return tableOf({ more: there(t?.more), standsM: t?.standsM, seat: there(t?.more?.slice(0, (t.seat ?? 1) - 1)).length + 1, look: t?.look })
+}
+/** The laps as they lie on the table: b first, `a` in its seat, the others round it. */
+export const seatsOf = ({ a, b, more = [], seat = 1 }: { a: string; b: string } & Stood): string[] => [b, ...more.slice(0, seat - 1), a, ...more.slice(seat - 1)]
 /** What can be put in a message, story, post or review. It is resolved for each reader (attach.ts). */
 export type Attach =
   | { kind: 'lap'; postId: string; at?: Place }
@@ -27,7 +39,7 @@ export type Attach =
   | { kind: 'analysis' | 'duel' | 'challenge' | 'story' | 'review' | 'collection'; id: string }
 /** gone: deleted, closed or blocked, the same answer for all three. */
 /** Of something that is gone: nothing of what lay beside it, or a reader has the ids of laps that they may not see. */
-export const bareOf = (ref: Attach): Attach => { if (ref.kind !== 'compare') return ref; const { more: _, standsM: __, ...two } = ref; return two }
+export const bareOf = (ref: Attach): Attach => { if (ref.kind !== 'compare') return ref; const { more: _, standsM: __, seat: ___, look: ____, ...two } = ref; return two }
 export type Attached = { ref: Attach; gone: true } | { ref: Attach; gone?: false; laps: LapPost[]; title: string }
 
 export const REACTIONS = ['fire', 'clean', 'late', 'how', 'ouch'] as const

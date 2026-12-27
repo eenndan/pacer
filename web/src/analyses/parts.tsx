@@ -11,10 +11,11 @@ import { againstOf, nameOf } from '../compare/names'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
 import { LAP, REF, clockAt, cornerAt, cornerFacts, factsAt, placeName, spanOf, type Fact } from './model'
+import { useNumbers } from './seat'
 import './parts.css'
 
 /** Slot 0, orange, is the lap to learn from; slot 1, blue, the learner's. The number says it as well as the colour. */
-export const Slot = (props: { slot: 0 | 1 }) => <i class={`an-slot s${props.slot}`} aria-hidden="true">{props.slot + 1}</i>
+export const Slot = (props: { slot: 0 | 1 }) => <i class={`an-slot s${props.slot}`} aria-hidden="true">{useNumbers()[props.slot]}</i>
 
 /** Both drivers, each a way to their lap. */
 export function Drivers(props: { a: LapPost; b: LapPost }) {

@@ -21,6 +21,7 @@ import { carried, speakAnswer } from './compose'
 import { LAP, REF, inOrder, noteAt, placeName, spanOf, standOf, titleOf } from './model'
 import { Clock, Drivers, Facts } from './parts'
 import { Story } from './Story'
+import { Seat, useNumbers } from './seat'
 import { StoryMap, type MarkTool } from './StoryMap'
 import { usePair, type Pair } from './usePair'
 import { useSides } from './useSides'
@@ -53,14 +54,15 @@ export default function Composer(props: { q: string }) {
   if (!edit && (!a || !b)) return <Failed line="Choose two laps first." />
   if (!pair || ((edit || answers) && !was.data)) return <div class="an-page" aria-busy="true"><Skeleton h={28} w={220} /><Skeleton ratio="32 / 9" radius={18} /><Skeleton h={200} /></div>
   if (pair.a.track.id !== pair.b.track.id) return <Failed line="Two laps of one track can be compared." />
-  return <Write key={`${a} ${b} ${edit} ${answers}`} pair={pair} edit={edit ? was.data! : null} answers={answers ? was.data! : null} atM={Number(q.get('atM')) || null} toM={Number(q.get('toM')) || null} talkId={q.get('talk')} table={{ ...(q.get('more') ? { more: q.get('more')!.split(',') } : {}), ...(Number(q.get('standsM')) > 0 ? { standsM: Number(q.get('standsM')) } : {}) }} />
+  const seat = edit ? was.data!.seat : Number(q.get('seat')) || undefined
+  return <Seat.Provider value={seat ?? 1}><Write key={`${a} ${b} ${edit} ${answers}`} pair={pair} edit={edit ? was.data! : null} answers={answers ? was.data! : null} atM={Number(q.get('atM')) || null} toM={Number(q.get('toM')) || null} talkId={q.get('talk')} table={{ ...(q.get('more') ? { more: q.get('more')!.split(',') } : {}), ...(Number(q.get('standsM')) > 0 ? { standsM: Number(q.get('standsM')) } : {}), ...(Number(q.get('seat')) > 1 ? { seat: Number(q.get('seat')) } : {}), ...(q.get('look') ? { look: q.get('look')! } : {}) }} seat={seat} /></Seat.Provider>
 }
 
 let made = 0
 const fresh = (n: Omit<AnalysisNote, 'id'>): AnalysisNote => ({ ...n, id: `new-${++made}-${Date.now() % 1e6}` })
 
-function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | null; atM: number | null; toM: number | null; talkId: string | null; /** What else was on the table: it opens there again. */ table: Stood }) {
-  const { pair, edit, answers } = props, { a, b, cmp } = pair, { sides, moved, level } = useSides(pair)
+function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | null; atM: number | null; toM: number | null; talkId: string | null; /** What else was on the table: it opens there again. */ table: Stood; seat?: number }) {
+  const { pair, edit, answers } = props, numbers = useNumbers(), { a, b, cmp } = pair, { sides, moved, level } = useSides(pair)
   const key = draftKey(a.id, b.id, edit?.id ?? answers?.id ?? ''), again = useMemo(() => requestKey(`analysis ${key}`), [key]), first = useMemo(() => titleOf(cmp, b.track.name), [cmp])
   // Where it was come from (SRV-104): the place at which the films stood, in the corner that was chosen, else that corner. A draft of the same two laps from another place gets it as one note more,
   // once: `placed` stays with this entry of the history, so that one taken away does not come back as the page is loaded again.
@@ -143,7 +145,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
   const drawTool = (t: MarkTool, label: string, icon: 'arrow-right' | 'map-pin') => <Chip icon={icon} on={tool === t} onClick={() => setTool(tool === t ? null : t)}>{label}</Chip>
 
   return (
-    <form class="an-page an-compose" onSubmit={post}>
+    <form class="an-page an-compose" data-seat={props.seat} onSubmit={post}>
       <header class="k-top">
         <h1 class="k-title">{edit ? 'Edit comparison' : answers ? 'Answer with your lap' : 'New comparison'}</h1>
         <Segmented label="Show" options={[{ value: 'edit', label: 'Edit', icon: 'pencil-simple' }, { value: 'preview', label: 'Preview', icon: 'eye' }]} value={preview ? 'preview' : 'edit'} onChange={(v) => { setTool(null); setPreview(v === 'preview') }} />
@@ -153,7 +155,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
         <div class="an-left">
           {preview ? <Story pair={pair} notes={d.notes} /> : (
             <>
-              <ComparePlayer a={sides[0]} b={sides[1]} level={level} sync={sync} focus={1} onPlace={(f) => { place.current = f; move.current?.(f); moved(f) }} marks={marks} pins={pins} onPin={(p) => pick(Number(p.id))} drawings={drawings} onSave={drew} hotkeys />
+              <ComparePlayer numbers={numbers} a={sides[0]} b={sides[1]} level={level} sync={sync} focus={1} onPlace={(f) => { place.current = f; move.current?.(f); moved(f) }} marks={marks} pins={pins} onPin={(p) => pick(Number(p.id))} drawings={drawings} onSave={drew} hotkeys />
               <div class="an-mapbox">
                 <StoryMap cmp={cmp} notes={d.notes} on={d.notes.length ? on : null} close={!!note} move={move} onPick={show} tool={note ? tool : null} onMark={(mark) => { set({ mark }); setTool(null) }} label="Map: who is quicker where, and your notes" />
                 {note ? <div class="an-tools k-chips">{drawTool('arrow', 'Arrow', 'arrow-right')}{drawTool('ring', 'Ring', 'map-pin')}{note.mark ? <Chip icon="trash" onClick={() => set({ mark: undefined })}>Clear</Chip> : null}</div> : null}
