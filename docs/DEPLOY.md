@@ -211,7 +211,7 @@ A year of 20,000 drivers, 6.6 GB, takes `keep.mjs` two minutes each way (SRV-99,
 
 **From an older version** (`node scripts/older.mjs dc1ce3e` in server/, 2026-12-27; `dc1ce3e` is batch 49). The server of batch 49, taken out of git, filled a folder of its own by its own trials (181 people, 247 laps with films, voices, messages, duels,
 days, reviews, 231 files), was stopped, and its folder was saved by its `keep.mjs`, put back by today's and opened by today's server. Eight migrations (0078 to 0092) took 6 s. Every row and every value of every table was there, and 24 people, still signed
-in, had 404 answers and files as before, also after three rounds of the clean-up. With 157,592 rows it took as long. A migration that loses three comments and changes two messages is found by it. Run it again with the commit the running server is at, before each step to a newer one.
+in, had 404 answers and files as before, also after three rounds of the clean-up. With 157,592 rows it took as long. Run again by SRV-102 up to 0102, eleven migrations in 10 s: the same result. A migration that loses three comments and changes two messages is found by it. Run it again with the commit the running server is at, before each step to a newer one.
 
 **The steps for a folder that is in use**, in `server/`, which take some minutes:
 
