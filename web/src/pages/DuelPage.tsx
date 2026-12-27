@@ -40,19 +40,22 @@ function useNow(until: number): number {
 interface Got { face: Face; cuts: Cut[]; laps: [LapPost, LapPost] }
 
 function Talk({ d }: { d: Duel }) {
-  const said = useLive(() => duelTalk(d.id), [d.id, d.state], ['duel-talk', 'duels']), [text, type] = useState(''), [busy, set] = useState(false), key = useRef(requestKey()).current
+  const said = useLive(() => duelTalk(d.id), [d.id, d.state], ['duel-talk', 'duels']), [told, tell] = useState(''), [text, type] = useState(''), [busy, set] = useState(false), key = useRef(requestKey()).current
   const send = async (e: SubmitEvent) => {
     e.preventDefault()
     if (!text.trim() || busy) return
+    const form = e.currentTarget as HTMLFormElement
     set(true)
-    try { await sayInDuel(d.id, text, key.of([d.id, text])); key.forget(); type('') } catch (err) { toast(lineOf(err), { bad: true }) }
+    tell('')
+    try { await sayInDuel(d.id, text, key.of([d.id, text])); key.forget(); type(''); tell('Sent'); if (form.querySelector('button')?.matches(':focus-visible')) form.querySelector('input')!.focus() } catch (err) { toast(lineOf(err), { bad: true }) }
     set(false)
   }
   return (
     <section class="du-talk" aria-label="Talk">
       <h2 class="du-h">Talk</h2>
       {said.data?.length ? <ul>{said.data.map((w) => <li key={w.id}><Avatar user={w.author} size={32} /><div><p class="k-meta"><b>{w.mine ? 'You' : w.author.name}</b> {ago(w.at)}</p><p class="k-body">{w.text}</p></div>{w.mine ? null : <Dots user={w.author} thing={{ kind: 'duel-word', id: w.id }} />}</li>)}</ul> : said.data ? <p class="k-meta">Nothing said yet.</p> : <Skeleton h={48} />}
-      {d.me ? <form class="du-say" onSubmit={(e) => void send(e)}><input aria-label="Say something" placeholder="Say something" maxLength={500} value={text} onInput={(e) => type(e.currentTarget.value)} />{text.trim() ? <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy}><Icon name="paper-plane-tilt" fill /></button> : null}</form> : null}
+      <p class="soc-sr" role="status">{told}</p>
+      {d.me ? <form class="du-say" onSubmit={(e) => void send(e)}><input aria-label="Say something" placeholder="Say something" maxLength={500} value={text} onInput={(e) => type(e.currentTarget.value)} />{text.trim() ? <button type="submit" class="k-icon-btn" aria-label="Send" aria-disabled={busy || undefined}><Icon name="paper-plane-tilt" fill /></button> : null}</form> : null}
     </section>
   )
 }
@@ -120,7 +123,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
       </div>
       <div class="du-acts">
         {d.state === 'running' ? compare : null}
-        {d.state === 'asked' && d.me === 'to' ? <><button type="button" class="k-btn primary big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, true), "It's on")}>Accept</button><button type="button" class="k-btn big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, false))}>Decline</button><button type="button" class="k-btn big" disabled={busy} onClick={() => void openDuelForm({ handle: d.from.user.handle, trackId: d.track.id, vehicleClass: d.vehicleClass, format: d.format, days: d.days, instead: d.id })}>Suggest other terms</button></>
+        {d.state === 'asked' && d.me === 'to' ? <><button type="button" class="k-btn primary big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, true), "It's on")}>Accept</button><button type="button" class="k-btn big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, false), 'Declined')}>Decline</button><button type="button" class="k-btn big" disabled={busy} onClick={() => void openDuelForm({ handle: d.from.user.handle, trackId: d.track.id, vehicleClass: d.vehicleClass, format: d.format, days: d.days, instead: d.id })}>Suggest other terms</button></>
           : d.state === 'asked' && d.me === 'from' ? <button type="button" class="k-btn" disabled={busy} onClick={() => void act(async () => { await dropDuel(d.id); location.hash = to.duels() }, 'Taken back')}>Take it back</button>
             : done ? <><button type="button" class="k-btn primary" onClick={() => void share()}><Icon name="share-network" size={20} />Share result</button><button type="button" class="k-btn" onClick={() => void rematch()}><Icon name="arrow-counter-clockwise" size={20} />{rival ? 'Rematch' : 'Start your own'}</button></>
               : d.state === 'running' && d.me ? <button type="button" class={`k-btn ${a && b ? '' : 'primary'}`} onClick={shareALap}><Icon name="plus" size={20} />Add my lap</button> : null}
