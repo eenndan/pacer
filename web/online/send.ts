@@ -10,11 +10,11 @@ import { isOut, whenBack } from './offline'
 import { onWho, who } from './seen'
 import { on, sayOf, sending } from './sends'
 import { makeSmall, type Small } from './small'
-import { NoAnswer, ask, putBytes } from './wire'
+import { NoAnswer, STOPPED, ask, putBytes } from './wire'
 
 export { sayOf, sending }
 /** What the server takes (server/src/media.ts CLIP_MAX). */
-const MOST = 100e6, STOPPED = "The video wasn't finished: the page was closed."
+const MOST = 100e6
 interface Send extends Row {
   who: string
   /** This film and no other of the lap's: a newer one, chosen here or in another tab, has the same lap and the same file. */
