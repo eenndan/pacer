@@ -1,4 +1,5 @@
 // "Invite a friend" (SRV-16): a link to one's own page, or to a club. Whoever opens it sees the laps at once, and signs in when they follow or join.
+import { useMemo } from 'preact/hooks'
 import { Avatar } from '../src/kit/Avatar'
 import { Icon } from '../src/kit/Icon'
 import { openSheet } from '../src/kit/Sheet'
@@ -9,20 +10,27 @@ import { to } from '../src/social/routes'
 import { lineOf } from '../src/social/ui'
 import { state } from './account'
 import { signInFirst } from './signin'
+import { qr } from './qr'
 import './first.css'
 
+/** Dark on white in both themes, with the light edge a camera needs. */
+function Code(props: { rows: boolean[][]; of: string }) {
+  const n = props.rows.length + 8, d = props.rows.map((r, y) => r.map((on, x) => (on ? `M${x + 4} ${y + 4}h1v1h-1z` : '')).join('')).join('')
+  return <svg class="inv-code" viewBox={`0 0 ${n} ${n}`} role="img" aria-label={`A code that opens ${props.of}`} shape-rendering="crispEdges"><rect width={n} height={n} fill="#fff" /><path d={d} fill="#000" /></svg>
+}
 function Sheet(props: { me: User; club?: { id: string; name: string }; close: () => void }) {
   const { me, club } = props, url = `${location.origin}${location.pathname}${club ? to.club(club.id) : to.user(me.handle)}`
   const text = club ? `Join ${club.name} on Pacer` : 'Compare your laps with mine on Pacer', data = { title: 'Pacer', text, url }
   const copy = () => navigator.clipboard.writeText(url).then(() => toast(linkWords(false)), () => toast('Could not copy: select the link and copy it', { bad: true }))
   // Said no to by the person: nothing to tell.
   const share = () => navigator.share(data).catch((e: Error) => { if (e.name !== 'AbortError') void copy() })
-  const can = 'share' in navigator && matchMedia('(pointer: coarse)').matches
+  const rows = useMemo(() => qr(url), [url]), can = 'share' in navigator && matchMedia('(pointer: coarse)').matches
   return (
     <div class="inv">
-      <Avatar user={me} size={88} />
+      {rows ? null : <Avatar user={me} size={88} />}
       <h3>{club ? club.name : 'Race your friends'}</h3>
-      <p class="k-meta">{club ? 'The link opens the club, and they join there.' : 'The link opens your page. They follow you, share a lap, and you compare.'}</p>
+      <p class="k-meta">{rows ? (club ? 'Beside you? They point their camera at it, and join.' : 'Beside you? They point their camera at it, and follow you.') : club ? 'The link opens the club, and they join there.' : 'The link opens your page. They follow you, share a lap, and you compare.'}</p>
+      {rows ? <Code rows={rows} of={club ? club.name : 'your page'} /> : null}
       <input readOnly aria-label="Your link" value={url} onFocus={(e) => e.currentTarget.select()} />
       {can ? <button type="button" class="k-btn primary big wide" onClick={() => void share()}><Icon name="share-network" size={20} />Send the link</button> : null}
       <button type="button" class={`k-btn big wide ${can ? '' : 'primary'}`} onClick={() => void copy()}><Icon name="link-simple" size={20} />Copy link</button>

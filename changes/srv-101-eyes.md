@@ -2,8 +2,13 @@
 - A lap, a comparison or a clip goes to a group from its own page: Send and "New message" show your
   groups among the drivers, the latest first, found by their name and by who is in them.
 - A lap sent in a chat with a corner shows that corner lit and named on its track.
+- "Invite a friend" shows a code: whoever stands beside you scans it and joins.
 
 ### Changed
+- Who can see a lap is said in whole sentences, and your own laps carry a sign of it.
+- Before you send a lap or a comparison to somebody who can't open it, Pacer says so.
+- Blocking says what it does; the link after it leads to the list of whom you blocked.
+- A nearly full field counts its last letters inside itself, and covers nothing.
 - A driver's name may have 60 letters, and stands whole on their lap.
 - Save offers a collection at once; a collection takes any of your saved laps from one list.
 - A sent collection shows its name and how many laps it has, not its first two laps compared.
@@ -32,6 +37,8 @@
 - In a review with a note written, "Send review" stays in sight.
 
 ### Fixed
+- Compare finds every driver of a long leaderboard, not just the first forty.
+- On a phone, names no longer show through the words at the top of a track's page.
 - Signed out, Home begins with the laps, not with an empty band where nobody has a story.
 - The film of a lap plays in a story; only its first picture was shown.
 - Followers, Only me and Delete say that it is done.

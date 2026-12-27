@@ -10,13 +10,15 @@ import './moderate.css'
 import { type About, aboutWhat, failed } from './ui'
 
 /** What is wrong with it: one of the reasons there are. */
-function Telling(props: { busy: boolean; tell: (reason: ReportReason) => void; back: () => void }) {
+/** What a block does. Online also what it does not: whoever signs out reads what is public (SRV-101). */
+const APART = import.meta.env.VITE_ONLINE ? 'they cannot find you, follow you or write to you, and neither of you sees the other\'s laps or comments. What you followed, liked and commented of each other goes for good. Signed out, anybody can still see what is public.' : "neither of you sees the other's laps or comments, and neither follows the other."
+function Telling(props: { about?: 'driver'; busy: boolean; tell: (reason: ReportReason) => void; back: () => void }) {
   const [reason, setReason] = useState<ReportReason | null>(null)
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (reason) props.tell(reason) }}>
       <fieldset>
-        <legend>What is wrong with it?</legend>
-        {REPORT_REASONS.map((r) => <label key={r} class="soc-check"><input type="radio" name="reason" checked={r === reason} onChange={() => setReason(r)} /><span>{r}</span></label>)}
+        <legend>What is wrong{props.about ? '' : ' with it'}?</legend>
+        {REPORT_REASONS.filter((r) => !props.about || r !== 'Not a real lap').map((r) => <label key={r} class="soc-check"><input type="radio" name="reason" checked={r === reason} onChange={() => setReason(r)} /><span>{r}</span></label>)}
       </fieldset>
       <p class="note">The report is kept in this browser. Nothing is sent anywhere in this version.</p>
       <div class="soc-acts"><button type="submit" class="primary" disabled={!reason || props.busy}>Report</button><button type="button" onClick={props.back}>Back</button></div>
@@ -30,7 +32,7 @@ function Done(props: { line: string; close: () => void }) {
   return (
     <>
       <p role="status">{props.line}</p>
-      <p><a class="soc-link" href="#/me?privacy" onClick={props.close}>Muted, blocked, hidden and reported</a></p>
+      <p><a class="soc-link" href="#/me?privacy" onClick={() => { props.close(); void import('./toHidden').then((m) => m.toHidden()) }}>Muted, blocked, hidden and reported</a></p>
       <div class="soc-acts"><button type="button" class="primary" ref={end} onClick={props.close}>Done</button></div>
     </>
   )
@@ -107,7 +109,7 @@ function Sheet(props: { about: Whom; onHidden: (blocked: boolean) => void; close
     void run(async () => {
       const { blocked } = await api.block(handle, !p!.blocked)
       props.onHidden(!!blocked)
-      return blocked ? `${name} is blocked: neither of you sees the other's laps or comments.` : `${name} isn't blocked any more.`
+      return blocked ? `${name} is blocked: ${APART}` : `${name} isn't blocked any more.`
     })
   }
   const report = (reason: ReportReason) => void run(async () => {
@@ -120,11 +122,11 @@ function Sheet(props: { about: Whom; onHidden: (blocked: boolean) => void; close
       {/* The first two choices wait for an answer: without this the focus began at the third (WEB-149). */}
       <h2 tabIndex={-1} autofocus>{what(about)}</h2>
       {comment ? <blockquote>{comment.text}</blockquote> : null}
-      {done ? <Done line={done} close={close} /> : telling ? <Telling busy={busy} back={() => tell(false)} tell={report} /> : (
+      {done ? <Done line={done} close={close} /> : telling ? <Telling about={thing || comment || post ? undefined : 'driver'} busy={busy} back={() => tell(false)} tell={report} /> : (
         <>
           <ul>
             <li><button type="button" disabled={wait || p.blocked} onClick={mute}>{p?.muted ? 'Unmute' : 'Mute'} {name}</button><span class="note">{import.meta.env.VITE_ONLINE && thing?.kind === 'club-post' ? 'Takes their laps off your Home, and what they tell the club out of your Activity.' : import.meta.env.VITE_ONLINE && thing?.kind === 'club-answer' ? 'Takes their laps off your Home, and their words out of the answers in your clubs.' : 'Takes their laps off your Home. Everything else stays.'}</span></li>
-            <li><button type="button" disabled={wait} onClick={block} tabIndex={0} onBlur={() => setSure(false)}>{p?.blocked ? `Unblock ${name}` : sure ? `Block ${name} for sure?` : `Block ${name}`}</button><span class="note">Neither of you sees the other's laps or comments, and neither follows the other.</span></li>
+            <li><button type="button" disabled={wait} onClick={block} tabIndex={0} onBlur={() => setSure(false)}>{p?.blocked ? `Unblock ${name}` : sure ? `Block ${name} for sure?` : `Block ${name}`}</button><span class="note">{APART[0]!.toUpperCase() + APART.slice(1)}</span></li>
             <li><button type="button" disabled={busy} onClick={() => tell(true)}>Report {thing ? `the ${CALLED[thing.kind]}` : comment ? 'the comment' : post ? `the ${post.session ? 'session' : 'lap'}` : name}…</button><span class="note">Kept on your page, in this browser.</span></li>
           </ul>
           <div class="soc-acts"><button type="button" onClick={close}>Close</button></div>

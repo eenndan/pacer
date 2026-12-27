@@ -39,6 +39,7 @@ import { ghostOf } from './shareFly'
 import { telemetryOfLap, traceOfLap } from './fromSession'
 import { lapsOfSession } from './sessionLaps'
 import { Counts, Later, WHO, lineOf, plural } from './ui'
+import { SIGN, WhoSees } from './WhoSees'
 import { toldOf } from './win'
 import { celebrate } from './Won'
 import './shareSheet.css'
@@ -276,7 +277,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     class: ['Class', () => choices('steering-wheel', VEHICLE_CLASSES, v.vehicleClass, (vehicleClass) => setOwn({ ...own, vehicleClass }))],
     sky: ['Conditions', () => choices('sun', CONDITIONS, v.conditions, (conditions) => setOwn({ ...own, conditions }))],
     setup: ['Kart and weight', () => <SetupFields value={setup} set={setSetup} last={off ? undefined : before?.weightKg} onOff={() => setOff(true)} />],
-    who: ['Who can see it', () => <>{choices('eye', ['public', 'followers', 'private'] as const, v.visibility, (visibility) => setOwn({ ...own, visibility }), WHO)}<p class="k-meta">Only public laps count for records.</p></>],
+    who: ['Who can see it', () => <WhoSees now={v.visibility} pick={(visibility) => { setOwn({ ...own, visibility }); show(null) }} />],
   }
   // Folded until it is asked for, or has something in it that would go along (SRV-79): who posts a first lap has a caption to write.
   const more = all || Object.keys(setup).length > 0 || !!noted
@@ -320,7 +321,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       <div class="mk-rows">
         {row('map-pin', 'Track', where, 'track')}
         {row('steering-wheel', 'Class', v.vehicleClass, 'class')}
-        {demo ? null : row(v.visibility === 'private' ? 'lock-simple' : 'eye', 'Who can see it', WHO[v.visibility], 'who')}
+        {demo ? null : row(SIGN[v.visibility], 'Who can see it', WHO[v.visibility], 'who')}
         {more ? <>{row('sun', 'Conditions', v.conditions, 'sky')}
         {row('gauge', 'Kart and weight', said(setup).join(' · ') + (setup.weightKg === undefined ? '' : ` (${WHO[setup.weightFor ?? 'private'].toLowerCase()})`) || 'Add', 'setup')}</>
           : <button type="button" class="mk-row" aria-expanded="false" onClick={() => unfold(true)}><Icon name="dots-three" size={20} /><span>More details</span><Icon name="caret-down" size={16} /></button>}
@@ -331,7 +332,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   )
   // A track nobody has named is asked for next, and Post did not post (SRV-101).
   const unnamedYet = import.meta.env.VITE_ONLINE && track === NEW && !(name || named) && !!tracks
-  const post = <button key="post" type="button" class={`k-btn big ${step === 2 ? 'primary wide' : ''}`} disabled={busy || !trace} onClick={() => void submit()}>{busy ? 'Posting…' : unnamedYet ? 'Next' : 'Post'}</button>
+  const post = <button key="post" type="button" class={`k-btn big ${step === 2 ? 'primary wide' : ''}`} disabled={busy || !trace} onClick={() => void submit()}>{busy ? 'Posting…' : unnamedYet ? (step === 2 ? 'Next' : 'Name the track') /* beside the one that leads to the next step */ : 'Post'}</button>
   return (
     <div class="mk" data-step={step} onKeyDown={(e) => { if (e.key === 'Escape' && panel) { e.preventDefault(); e.stopPropagation(); back() } }}>
       <header class="mk-top">
