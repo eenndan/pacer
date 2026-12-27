@@ -31,6 +31,8 @@ jobs:
     timeout-minutes: 3
     outputs:
       web: ${{ steps.what.outputs.web }}
+      core: ${{ steps.what.outputs.core }}
+      rest: ${{ steps.what.outputs.rest }}
       server: ${{ steps.what.outputs.server }}
       online: ${{ steps.what.outputs.online }}
     steps:
@@ -44,21 +46,31 @@ jobs:
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then from=HEAD^1; else from=$BEFORE; git fetch -q --depth 1 origin "$from" || true; fi
           git diff --name-only "$from" HEAD > "$RUNNER_TEMP/files" || echo .github/workflows/web.yml > "$RUNNER_TEMP/files"
-          has() { if grep -qE "$1" "$RUNNER_TEMP/files"; then echo true; else echo false; fi; }
-          web=$(has '^(web|pacer|changes)/|^\.github/workflows/web\.yml$')
-          server=$(has '^(server|web/online|web/src)/|^web/package-lock\.json$|^\.github/workflows/web\.yml$')
-          # Not left out after a merge, as the two above are: the longer of these walks go on a push alone.
-          online=$(has '^(server|web)/|^\.github/workflows/web\.yml$')
+          # By what each job reads (web/scripts/what.mjs, SRV-94): web, core, rest, server and online, each true or false. `online` is not left out after a merge, as the
+          # others are below: the longer of these walks go on a push alone.
+          node web/scripts/what.mjs < "$RUNNER_TEMP/files" > "$RUNNER_TEMP/what"
+          . "$RUNNER_TEMP/what"
           # SRV-94: a merge whose files are, to the byte, those of its pull request has been checked with them: of 45 merges 41 were, and these second runs were
           # 38 % of all machine time, while pull requests waited for a machine. Left out is only what the newest run of that head did, all of it, and well.
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = web/main ] && head=$(git rev-parse -q --verify HEAD^2) && git diff --quiet HEAD^2 HEAD; then
             run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/web.yml/runs?head_sha=$head&event=pull_request&per_page=1" --jq '.workflow_runs[0] | select(.conclusion == "success") | .id' || true)
             did=$([ -z "$run" ] || gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "success") | .name' || true)
             if grep -qx build <<< "$did"; then web=false; fi
+            if grep -qx core <<< "$did"; then core=false; fi
+            if grep -qx server-rest <<< "$did"; then rest=false; fi
             if grep -qx server <<< "$did"; then server=false; fi
             echo "The files of $head, whose run ${run:-was not green} did: ${did//$'\n'/, }" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
-          printf 'web=%s\nserver=%s\nonline=%s\n' "$web" "$server" "$online" | tee -a "$GITHUB_OUTPUT"
+          printf 'web=%s\ncore=%s\nrest=%s\nserver=%s\nonline=%s\n' "$web" "$core" "$rest" "$server" "$online" | tee -a "$GITHUB_OUTPUT"
+
+  # What is held to a rule by its words alone, in a moment and with nothing installed: for these no other job is started where a change is of the server or a line for the changelog (SRV-94).
+  text:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: for c in changes css quiet plain text; do node "web/scripts/${c}_check.mjs" || bad=1; done; exit "${bad:-0}"
 
   # SRV-14: the backend on the runner itself, as `npm run dev` has it on a Mac: no secret, no account, nothing deployed.
   server:
@@ -94,7 +106,7 @@ jobs:
   # Beside it and not after it (SRV-94): what is read of the server, and the servers that are started with other settings.
   server-rest:
     needs: what
-    if: ${{ needs.what.outputs.server == 'true' }}
+    if: ${{ needs.what.outputs.rest == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
@@ -323,7 +335,7 @@ jobs:
   # committed file byte for byte, and equal its portable native twin bit for bit (part 1).
   core:
     needs: what
-    if: ${{ needs.what.outputs.web == 'true' }}
+    if: ${{ needs.what.outputs.core == 'true' }}
     runs-on: ubuntu-latest
     env:
       EMSDK: ${{ github.workspace }}/.emsdk
