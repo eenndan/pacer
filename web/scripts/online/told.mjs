@@ -87,11 +87,12 @@ try {
   const sheet = boss.page.getByRole('dialog', { name: 'Who comes' })
   await sheet.getByText('No answer yet').waitFor()
   const all = (await sheet.innerText()).toLowerCase()
-  ok('by name, those who have not answered too', all.indexOf('coming') < all.indexOf('told_ann') && all.indexOf("can't come") < all.indexOf('told_ben') && all.indexOf('no answer yet') < all.indexOf('told_cid'))
+  ok('by name, those who have not answered too', all.indexOf('coming') < all.indexOf('told_ann') && all.indexOf("can't come") < all.indexOf('told_ben') && all.indexOf('no answer yet') < all.indexOf('told_cid') && /no answer yet[\s\S]*\nyou\n/.test(all))
   await boss.page.waitForTimeout(300); await boss.shot('7-who')
-  await sheet.getByRole('button', { name: 'Remind them' }).click(); await boss.page.getByText('asked less than a day ago').waitFor()
+  ok('to remind them it is too soon', await sheet.getByText('From tomorrow').isVisible() && !(await sheet.getByRole('button', { name: 'Remind them' }).count()))
   await db(`UPDATE club_posts SET at = at - 864e5 WHERE club_id = '${club.id}'`)
-  await sheet.getByRole('button', { name: 'Remind them' }).click(); await sheet.getByRole('button', { name: 'Reminded' }).waitFor()
+  await boss.page.reload(); await boss.news.getByText('1 coming').click(); await sheet.getByRole('button', { name: 'Remind them' }).click(); await sheet.getByText('new in their Activity again').waitFor()
+  await boss.shot('7-who')
   await boss.page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' })
   ok('and is told in one line', (await boss.ask('social/activity', null)).items.filter((i) => i.kind === 'club-answer').length === 1)
 
@@ -141,7 +142,7 @@ try {
   await ann.news.getByText('New colours').waitFor({ state: 'detached' })
   ok('for everybody', !(await dee.news.getByText('New colours').count()) || await dee.news.getByText('New colours').waitFor({ state: 'detached' }).then(() => true))
   ok('no page is wider than its window', (await Promise.all([boss, ann, ben, cid, dee].map((p) => p.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)))).every(Boolean))
-} catch (e) { bad++; console.log(`FAIL ${step}: ${e.message.split('\n').slice(0, 6).join(' | ')}`) }
+} catch (e) { bad++; console.log(`FAIL ${step}: ${e.message.split('\n').slice(0, 14).join(' | ')}`) }
 if (errors.length) { bad++; console.log(`FAIL errors: ${errors.join('\n')}`) }
 await browser.close()
 console.log(bad ? `${bad} failed` : 'all is well')

@@ -23,7 +23,7 @@ import { Failed, failed, plural, useAsync } from '../src/social/ui'
 import { ask } from './wire'
 import './told.css'
 
-const LIST = 'club-posts', FEW = 2, LINES = 3   // of the words of others: the server sends no more
+const LIST = 'club-posts', FEW = 2, LINES = 3, DAY = 864e5   // of the words of others: the server sends no more
 const say = async <T,>(name: string, ...args: unknown[]): Promise<T> => { const r = await ask<T>(`more/clubs/${name}`, args); touch(LIST); return r }
 /** With its weekday, always: that is what somebody knows a day to come by. */
 const long = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), dayOf = (iso: string): string => (iso === isoOf(Date.now()) ? 'Today' : long.format(new Date(`${iso}T12:00:00`)))
@@ -77,21 +77,22 @@ const openSay = (club: ClubTop): void => void openSheet({ title: 'Tell everybody
 
 // ---- who comes --------------------------------------------------------------------------------------------
 
-const People = ({ title, all }: { title: string; all: readonly { user: User; text?: string }[] }) => (all.length ? (
-  <section><h3>{title} <span class="k-meta">{all.length}</span></h3><ul class="to-people">{all.map(({ user, text }) => <li key={user.id}><a href={to.user(user.handle)}><Avatar user={user} size={36} /><span><b>{user.name}</b>{text ? <span class="k-meta">{text}</span> : null}</span></a></li>)}</ul></section>
+const People = ({ title, all, me }: { title: string; me?: string; all: readonly { user: User; text?: string }[] }) => (all.length ? (
+  <section><h3>{title} <span class="k-meta">{all.length}</span></h3><ul class="to-people">{all.map(({ user, text }) => <li key={user.id}><a href={to.user(user.handle)}><Avatar user={user} size={36} /><span><b>{user.id === me ? 'You' : user.name}</b>{text ? <span class="k-meta">{text}</span> : null}</span></a></li>)}</ul></section>
 ) : null)
 function Who({ p, club }: { p: ClubPost; club: string }) {
-  const [asked, again] = useState(false)
+  const [asked, again] = useState(false), [error, wrong] = useState('')
   const d = useAsync(async () => { const [answers, people] = await Promise.all([ask<ClubAnswer[]>('more/clubs/who', [p.id]), clubPeople(club)]); return { answers, people } }, [])
   if (d.error) return <Failed line={d.error} retry={d.retry} />
-  const remind = () => { again(true); say('remind', p.id).then(() => toast('They have it in their Activity as new again'), (e) => { oops(e); again(false) }) }
+  const remind = () => { again(true); wrong(''); say('remind', p.id).catch((e) => { wrong(failed(e)); again(false) }) }
   if (!d.data) return <Skeleton h={160} radius={12} />
   const { answers, people } = d.data, those = (yes?: boolean) => answers.filter((a) => a.yes === yes), said = new Set(answers.filter((a) => !p.day || a.yes !== undefined).map((a) => a.user.id)), none = people.filter((u) => !said.has(u.id) && (p.day || u.id !== p.by.id)), chase = p.mine && p.day && p.day.on >= isoOf(Date.now()) && none.some((u) => u.id !== p.by.id)
   return (
     <div class="to-who">
-      {p.day ? <><People title="Coming" all={those(true)} /><People title="Can't come" all={those(false)} /></> : <People title="Answered" all={answers} />}
-      <People title="No answer yet" all={none.map((user) => ({ user, text: answers.find((a) => a.user.id === user.id)?.text }))} />
-      {chase ? <div><button type="button" class="k-btn wide" disabled={asked} onClick={remind}><Icon name="bell" size={18} />{asked ? 'Reminded' : 'Remind them'}</button><p class="k-meta">Once a day. Whoever muted club news is not reminded: write to them yourself.</p></div> : null}
+      {p.day ? <><People title="Coming" me={p.mine && p.by.id} all={those(true)} /><People title="Can't come" all={those(false)} /></> : <People title="Answered" all={answers} />}
+      <People title="No answer yet" me={p.mine && p.by.id} all={none.map((user) => ({ user, text: answers.find((a) => a.user.id === user.id)?.text }))} />
+      {!chase ? null : Date.now() - p.at < DAY ? <p class="k-meta">From tomorrow you can remind them here.</p>
+        : <div><button type="button" class="k-btn wide" disabled={asked} onClick={remind}><Icon name="bell" size={18} />{asked ? 'Reminded' : 'Remind them'}</button>{error ? <p class="bd-err" role="alert">{error}</p> : <p class="k-meta" role="status">{asked ? 'It is new in their Activity again.' : 'Once a day. Whoever muted club news is not reminded: write to them yourself.'}</p>}</div>}
     </div>
   )
 }
