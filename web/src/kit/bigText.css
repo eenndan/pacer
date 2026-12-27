@@ -135,3 +135,5 @@
 
 /* ---- the narrowest phone with the text at twice its size ---- */
 @media (max-width: 11rem) { :root[data-big] .dr-t { grid-area: 2 / 2 / 3 / 4; text-align: left; } :root[data-big] .dr-line { grid-area: 3 / 2; } :root[data-big] .dr-kmh { grid-area: 3 / 3; } }
+/* A club's quickest lap: the time under the name, which was broken in two between the helmet and the time (SRV-101). */
+:root[data-big] .soc .cb-top > a { flex-wrap: wrap; } :root[data-big] .soc .cb-top > a > span:not(.k-av):not(.k-time) { flex: 1 1 calc(100% - 60px); }
