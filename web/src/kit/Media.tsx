@@ -133,10 +133,14 @@ export function Media(props: MediaProps) {
       clearTimeout(l.timer)
       l.timer = 0
       l.two = false
+      delete box.current!.dataset.felt
       onLike()
       return burst(box.current!, e.clientX, e.clientY)
     }
-    l.timer = window.setTimeout(() => { l.timer = 0; tap() }, TWICE_MS)
+    // While it is not known whether a second follows the picture gives a little: nothing said for a quarter of a second that the tap had been felt (SRV-96).
+    const b = box.current!
+    b.dataset.felt = ''
+    l.timer = window.setTimeout(() => { l.timer = 0; delete b.dataset.felt; tap() }, TWICE_MS)
   }
   useEffect(() => () => clearTimeout(last.current.timer), [])
   const button = !!props.src && !live && !auto

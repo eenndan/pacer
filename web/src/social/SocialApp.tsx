@@ -9,7 +9,7 @@ import { Empty, Segmented } from '../kit/controls'
 import { pageAt } from '../pages'
 import { sayWhenFull } from './fullField'
 import { askEarly } from './kept'
-import { onLapLink, turnPage } from './openLap'
+import { onLapLink, onPress, turnPage } from './openLap'
 import { parseRoute, type Route } from './routes'
 import { Heading, Later, day } from './ui'
 import { askUnread } from './unread'
@@ -123,14 +123,16 @@ function SocialApp() {
   return p && <main class="soc" onClick={onLapLink}>{at in EXPLORE ? <Segmented look="tabs" class="soc-tabs" label="Explore" value={at} options={TABS} /> : null}<Fragment key={turn}>{p}</Fragment></main>
 }
 
+/** The files of the page at this address, and the laps that are named in it. */
+function ahead(hash: string): void {
+  const r = parseRoute(hash)
+  void (page(r) as { props: { load?: () => Promise<unknown> } } | null)?.props.load?.().catch(() => {})
+  for (const id of r.page === 'lap' || r.page === 'watch' ? [r.id] : r.page === 'more' && r.path === 'compare' ? r.args : []) if (id && !/^open|:/.test(id)) askEarly(id)
+}
+onPress(ahead)
 /** Before the navigation asks for the page: what Home's first screen will want, in one go; of any other page its own files, which on a slow line came more than a second later (SRV-92). */
 export function warm(home: boolean): void {
-  if (!home) {
-    const r = parseRoute(location.hash)
-    void (page(r) as { props: { load?: () => Promise<unknown> } } | null)?.props.load?.().catch(() => {})
-    for (const id of r.page === 'lap' || r.page === 'watch' ? [r.id] : r.page === 'more' && r.path === 'compare' ? r.args : []) if (id && !/^open|:/.test(id)) askEarly(id)
-    return
-  }
+  if (!home) return ahead(location.hash)
   void import('../stories/StoryRow').catch(() => {})
   void import('../community/cards/home').catch(() => {})
   void import('../watch/begin').catch(() => {})   // the first film's address waits for it (SRV-92)
