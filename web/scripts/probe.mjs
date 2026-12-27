@@ -8,9 +8,9 @@ const F = () => { let last = performance.now(); window.N = 0; const f = () => { 
 const since = (p) => Promise.race([p.evaluate(() => performance.now() - window.L), wait(4000).then(() => 'no answer')])
 const ps = () => execSync("ps -eo pcpu,pmem,rss,stat,wchan:20,args --sort=-pcpu | grep -iE 'chrome|webkit|wpe|minibrowser' | grep -v grep | head -9 | cut -c1-210; uptime; free -m | sed -n 2p; df -m /dev/shm /tmp | tail -2", { encoding: 'utf8' })
 const seen = (p) => Promise.race([p.evaluate(() => ({ vis: document.visibilityState, vt: !!document.activeViewTransition, anim: document.getAnimations().length, videos: [...document.querySelectorAll('video')].map((v) => [v.closest('[data-id]')?.dataset.id, v.className, v.paused ? 'paused' : 'plays', v.readyState, +v.currentTime.toFixed(2), v.networkState]), canvases: [...document.querySelectorAll('canvas')].filter((c) => c.checkVisibility()).map((c) => `${c.width}x${c.height}`).join(' '), css: [...document.querySelectorAll('link[rel=stylesheet]')].filter((l) => !l.sheet).map((l) => l.href.split('/').pop()) })), wait(4000).then(() => 'no answer')])
-const OFF = { films: () => { delete window.VideoEncoder }, bitmaps: () => { delete window.OffscreenCanvas } }
+const OFF = { hidden: () => { addEventListener('DOMContentLoaded', () => { const e = document.createElement('style'); e.textContent = '.w-item[inert]{content-visibility:hidden}'; document.head.append(e) }) }, films: () => { delete window.VideoEncoder }, bitmaps: () => { delete window.OffscreenCanvas } }
 const stacks = () => { try { console.log(execSync("for p in $(ps -eo pid,pcpu,args --sort=-pcpu | grep [W]PEWebProcess | awk '$2>40{print $1}' | head -2); do echo \"== $p $(ps -o pcpu=,etimes= -p $p)\"; sudo timeout 20 gdb -p $p -batch -ex 'thread apply all bt 14' 2>/dev/null | grep '^#\\|^Thread' | sed 's#/home/runner[^ ]*/##; s#0x0000##' | cut -c1-170; done", { encoding: 'utf8', timeout: 90_000 })) } catch (e) { console.log('no stacks', e.message.slice(0, 200)) } }
-const FLAGS = { one: ['--num-raster-threads=1'], gl: ['--enable-unsafe-swiftshader', '--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--use-angle=swiftshader'] }[without] ?? []
+const FLAGS = { tiles: ['--default-tile-width=2048', '--default-tile-height=2048'], gl: ['--enable-unsafe-swiftshader', '--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--use-angle=swiftshader'] }[without] ?? []
 if (FLAGS.length) console.log('with', FLAGS)
 let turns = 0, stalls = 0
 /** Records all the while, the last of it kept: what the standing page's drawing had begun and not ended. */
@@ -70,23 +70,22 @@ async function look(b, p, what, others) {
   console.log(`\nSTALL ${stalls}: ${what}, no frame for ${g}`, JSON.stringify(await seen(p)))
   console.log('  others:', JSON.stringify(await Promise.all(others().filter((q) => q !== p).map(since))))
   console.log(ps())
-  if (engine === 'chrome' && stalls <= 3) await trace(b).catch((e) => console.log('no trace', e.message))
+  if (engine === 'chrome' && stalls < 0) await trace(b).catch((e) => console.log('no trace', e.message))
   for (const [how, f] of [['nothing', () => {}], ['a question', () => p.evaluate(() => document.body.offsetHeight)], ['a style changed', () => p.evaluate(() => { document.body.style.outline = '1px solid red' })], ['the films paused', () => p.evaluate(() => document.querySelectorAll('video').forEach((v) => v.pause()))], ['the films gone', () => p.evaluate(() => document.querySelectorAll('video').forEach((v) => { v.removeAttribute('src'); v.load() }))], ['canvases gone', () => p.evaluate(() => document.querySelectorAll('canvas').forEach((c) => c.remove()))], ['another size', () => p.setViewportSize({ width: 401, height: 800 })], ['a picture taken', () => p.screenshot({ timeout: 5000 })]]) {
     await Promise.race([Promise.resolve().then(f).catch((e) => console.log(`   (${e.message.split('\n')[0]})`)), wait(6000)])
     await wait(2000); g = await since(p)
     console.log(`  after ${how}: ${typeof g === 'number' && g < 1500 ? 'IT DRAWS' : g}`)
     if (typeof g === 'number' && g < 1500) break
   }
-  if (engine === 'chrome' && !without) await record(b)
   return true
 }
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, open = new Set(), others = () => [...open]
 if (engine === 'chrome') {
   const b = await chromium.launch({ channel, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', ...(without === 'gl' ? [] : ['--disable-gpu', '--disable-software-rasterizer']), ...FLAGS] })
   console.log('browser', b.version())
-  if (!without) await record(b)
+
   const page = async (o) => { const c = await b.newContext(o), p = await c.newPage(); await p.addInitScript(F); if (OFF[without]) await p.addInitScript(OFF[without]); open.add(p); return [p, async () => { open.delete(p); await c.close() }] }
-  const watch = async () => { while (Date.now() < end) { const [p, close] = await page(phone); try { await p.goto(`${B}/#/watch`); await p.waitForSelector('.w-item'); for (let i = 0; i < 6 && Date.now() < end; i++) { if (i) await p.keyboard.press('ArrowDown'); turns++; let ok = false; for (let k = 0; k < (OFF[without] ? 5 : 40) && !ok; k++) { await wait(300); if (await look(b, p, `watch, lap ${i + 1}`, others)) { i = 9; break } ok = await p.evaluate(() => { const v = document.querySelector('.w-item:not([inert]) video.seen'); return !!v && !v.paused && v.currentTime > 0.5 }) } await wait(700) } } catch (e) { console.log('watch:', e.message.split('\n')[0]) } await close() } }
+  const watch = async () => { while (Date.now() < end) { const [p, close] = await page(phone); try { await p.goto(`${B}/#/watch`); await p.waitForSelector('.w-item'); for (let i = 0; i < 3 && Date.now() < end; i++) { if (i) await p.keyboard.press('ArrowDown'); turns++; let ok = false; for (let k = 0; k < 40 && !ok; k++) { await wait(300); if (await look(b, p, `watch, lap ${i + 1}`, others)) { i = 9; break } ok = await p.evaluate(() => { const v = document.querySelector('.w-item:not([inert]) video.seen'); return !!v && !v.paused && v.currentTime > 0.5 }) } await wait(700) } } catch (e) { console.log('watch:', e.message.split('\n')[0]) } await close() } }
   const R = ['#/compare/s156/s1?p=c2', '#/', '#/lap/s1', '#/compare/s1/s2?v=wipe', '#/session/s1', '#/analysis/new?a=s1&b=s156']
   const other = async () => { for (let i = 0; Date.now() < end; i++) { const [p, close] = await page(i % 2 ? { viewport: { width: 1440, height: 900 } } : phone); try { await p.goto(`${B}/${R[i % R.length]}`); for (let j = 0; j < 6; j++) { await wait(900); await p.mouse.wheel(0, 500); if (await look(b, p, R[i % R.length], others)) break } } catch (e) { console.log('other:', e.message.split('\n')[0]) } await close() } }
   await Promise.all([watch(), watch(), other()])

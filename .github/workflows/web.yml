@@ -383,7 +383,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [race, own 1, own 2, own 3, gl 1, gl 2, gl 3, webkit 1]
+        part: [as 1, as 2, tiles 1, tiles 2, tiles 3, hidden 1, hidden 2, hidden 3]
     defaults:
       run:
         working-directory: web
@@ -396,13 +396,4 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends gdb && npx playwright install --with-deps webkit
-        if: ${{ startsWith(matrix.part, 'w') }}
-      - run: npx playwright install --with-deps chromium && node scripts/probe.mjs chrome 480 chromium
-        if: ${{ startsWith(matrix.part, 'own') }}
-      - run: node scripts/probe.mjs chrome 480 chrome gl
-        if: ${{ startsWith(matrix.part, 'gl') }}
-      - run: node scripts/probe_race.mjs 200 channel:chrome; node scripts/probe_race.mjs 200 channel:chrome --disable-frame-rate-limit
-        if: ${{ matrix.part == 'race' }}
-      - run: node scripts/probe.mjs webkit 240 '' cold
-        if: ${{ startsWith(matrix.part, 'webkit') }}
+      - run: node scripts/probe.mjs chrome 480 chrome ${{ startsWith(matrix.part, 'tiles') && 'tiles' || startsWith(matrix.part, 'hidden') && 'hidden' || '' }}
