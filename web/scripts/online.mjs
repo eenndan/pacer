@@ -25,7 +25,7 @@ const WALKS = {
 /** What is no walk to be run by itself, and why. */
 const NOT = {
   drifted: 'made-up laps, for others', line: 'a slow line, for others',
-  quick: 'measures; it holds nothing', visit: 'counts; it holds nothing', real: 'by hand, on a recording of one’s own',
+  quick: 'measures; it holds nothing', scroll: 'measures; its --check wants a server that quick.mjs has filled', visit: 'counts; it holds nothing', real: 'by hand, on a recording of one’s own',
 }
 const QUICK_S = 60, PATIENCE = 4   // a walk that takes so many times its own time hangs
 
