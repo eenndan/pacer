@@ -847,6 +847,15 @@ and they name items in the maintainers' private notes, which are not in this rep
 | SRV-98.6 | Is a server without them shut | no: its log and staff's page say that it is not for strangers | default applied 2026-12-26 | A server for invited friends needs neither |
 | SRV-98.7 | What becomes of a report | whoever reported hears of it ten minutes after it was settled at the soonest; their name and address go 180 days after; the log of staff stays | default applied 2026-12-26 | Staff may take a decision back at once |
 
+SRV-99, quick with 20,000 drivers ([many-drivers.md](research/many-drivers.md) has every figure):
+
+| # | Question | Answer | Whose | Why |
+|---|---|---|---|---|
+| SRV-99.1 | Where laps' traces go before the database is full: the bucket, or the same row written short | the same row, written short, and the two clocks beside it too | default applied 2026-12-27 | 13.3 KB a lap became 5.8. The bucket would take 2.1 more off it, but a list of 30 laps is then 30 questions, and there are two places to delete from, restore and guard |
+| SRV-99.2 | When old laps are made short | a week after this clean-up began to come without a gap; from then on `wrangler rollback` goes no further back than SRV-99 | default applied 2026-12-27 | a Worker from before reads no short lap |
+| SRV-99.3 | Fewer rows for a search of one letter | not done: 12,000 remain | default applied 2026-12-27 | the first thousand names are found and put in order; with fewer the answer would be another |
+| SRV-99.4 | A block that comes and goes within one question (40 ms) may leave the reader's own list as it was until midnight | left so, and written where it is made | default applied 2026-12-27 | nobody sees a lap they may not; closing it would cost each visit rows |
+
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).
 RUL-7 was overruled on 2026-12-19 by WEB-1, for the web page.

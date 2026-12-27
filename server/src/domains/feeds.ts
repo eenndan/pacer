@@ -1,6 +1,7 @@
 // Lists of laps and finding: Home, search, Explore, the shelf, likes.
 import { CONDITIONS, VEHICLE_CLASSES, type FeedPage, type FeedQuery, type LapPost, type UserLapsQuery } from '../../../web/src/social/contracts'
 import { explore } from './feeds/explore'
+import { recount } from './feeds/holders'
 import { later } from './feeds/lately'
 import { offs, paces } from './feeds/pace'
 import type { SocialPart } from './table'
@@ -15,7 +16,7 @@ import { say, unsay } from '../news'
 import { idAt, profilesOf } from '../profile'
 import { away, seesLap, unblocked, unmuted } from '../see'
 import { and, sql, Sql } from '../sql'
-import { seesTrack, trackPagesOf } from '../tracks'
+import { seesTrackAt, trackPagesOf } from '../tracks'
 
 const SIZE = 8, FOUND_MAX = 100
 /** Whoever follows so many is answered out of so many of the newest laps, if there are enough of theirs among them. */
@@ -145,11 +146,11 @@ export const social = {
   search: async (c, text) => {
     if (typeof text !== 'string' || text.length > 200) throw no('Look for something shorter.')
     const ids = await find(c, 'user', text, sql`x.id NOT IN ${away(c)}`, FOUND_MAX), who = await profilesOf(c, ids)
-    const there = await trackPagesOf(c, await find(c, 'track', text, sql`EXISTS (SELECT 1 FROM tracks t WHERE t.id = x.id AND ${seesTrack(c)})`, FOUND_MAX))
+    const there = await trackPagesOf(c, await find(c, 'track', text, seesTrackAt(c), FOUND_MAX))
     return { drivers: ids.flatMap((id) => who.get(id) ?? []), tracks: there }
   },
   explore,
 } satisfies SocialPart
 
 /** What falls due with time (cron.ts). */
-export const due: ((c: Ctx) => Promise<unknown>)[] = [fold, later]
+export const due: ((c: Ctx) => Promise<unknown>)[] = [fold, later, recount]
