@@ -21,6 +21,7 @@ import './debrief.css'
 import { lapArt } from './debriefArt'
 import { DebriefFilm } from './DebriefFilm'
 import { Others, unkeptSays } from './Others'
+import { SinceRun, useBefore } from './SinceRun'
 import { landHere, landsHere, type Next, nextOf } from './debriefNext'
 import { Focus, useFocus } from './Focus'
 import { gapTo, lapTime, U } from './format'
@@ -112,6 +113,8 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
     if (!demo) void import('./Worked').then(async (m) => { const all = await m.triedOf(s, () => live); if (live) setWorked(all.length ? { all, View: m.Worked } : null) }).catch((e) => console.warn('[debrief]', e))
     return () => { live = false }
   }, [s, demo])
+  // Against an earlier run of the day; of its corners the list under it says no more ("can't say" for want of a note on the weather).
+  const before = useBefore(s, !demo), told = new Set([...worked?.all.flatMap((x) => x.c.base?.enter ?? []) ?? [], ...(before && before !== 'wait' ? look?.items.filter((i) => i.fp === before.id).map((i) => i.enter) ?? [] : [])])
   const film = files.length > 0 && !filmless && (!next || !!next.film)
   const canvas = useRef<HTMLCanvasElement>(null), rings = useRef<HTMLDivElement>(null), art = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -172,6 +175,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         {chip ? <p class={`db-chip ${stood!.kind}`}><span>{chip}</span></p> : <p class="db-label">Best lap</p>}
         <Time s={best.timeS} />
         <p class="db-stood">{words || `Lap ${best.n} of ${s.laps.length}`}</p>
+        {before ? <SinceRun of={before} /> : null}
         {level ? <p class="db-why">{level}{steady ? <> <button type="button" class="db-steady" onClick={() => close(toSteadier)}>Steadier times</button></> : null}</p> : null}
         {weak ? <p class="db-weak">{weak}</p> : null}
         {gone.map((t) => <p key={t} class="db-weak db-gone">{t}</p>)}
@@ -189,7 +193,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
             {bar && Math.max(...bar) >= LEVEL_S ? <PhaseBar of={bar} said /> : null}{/* none of its thirds told apart by GPS: three figures that say nothing (SRV-79) */}
           </section>
         ) : none || s.coaching?.empty ? <p class="db-why db-none">{none || s.coaching!.empty!.title}</p> : null}
-        <Focus session={s} of={look} top={topOf(s)} told={worked ? new Set(worked.all.flatMap((x) => x.c.base?.enter ?? [])) : undefined} />
+        <Focus session={s} of={look} top={topOf(s)} told={told} />
         {missed ? <p class="db-weak db-missed">{missed}</p> : null}
         <div class="db-acts">
           {/* What somebody has just brought a film for (SRV-101): six of six looked for it here. */}

@@ -1,3 +1,7 @@
+### Added
+- After your second run of a day: quicker or slower than the run before, and in which corners.
+- What became of the last advice: whether you did it, by what you drove, and what it brought you.
+
 ### Changed
 - Where you are slow in a corner because you are longer on the brakes, the advice says that first,
   and what to do about it; the speed follows.
