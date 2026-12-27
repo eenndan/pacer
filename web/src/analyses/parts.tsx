@@ -38,7 +38,7 @@ const WORD: Record<Fact['what'], string> = { Time: '', Slowest: 'at the slowest 
 type Laps = readonly [ref: LapPost, lap: LapPost]
 /** The measured facts of a note. Nobody types them. Whose they are stands before them (WEB-306): the quicker driver reads them too. */
 export function Facts(props: { cmp: CompareAnswer; note: Pick<AnalysisNote, 'atM' | 'toM'>; laps: Laps }) {
-  const all = factsAt(props.cmp, props.note), said = all.filter((f, i) => !i || f.says !== 'level' && f.says !== 'about the same place')
+  const all = factsAt(props.cmp, props.note), said = all.filter((f, i) => !i || f.says && f.says !== 'level' && f.says !== 'about the same place')
   return (
     <p class="an-facts">
       <b>{againstOf(props.laps[1], props.laps[0])}</b>

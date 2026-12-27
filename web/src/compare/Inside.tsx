@@ -3,7 +3,7 @@
 import { U } from '../app/format'
 import { nameIn } from './names'
 import { type Studio, useStudio } from './store'
-import type { CornerCard } from './types'
+import { type CornerCard, partLevel } from './types'
 import { hundredths, insideOf, longerM, told } from './within'
 import './Inside.css'
 
@@ -13,7 +13,7 @@ const said = (v: number): string => `${v > 0 ? '+' : v < 0 ? '−' : ''}${(Math.
 export default function Inside({ st, corner: c }: { st: Studio; corner: CornerCard }) {
   const answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), slots = useStudio(st, (s) => s.slots)
   if (!answer || !focus || !slots[focus] || !answer.corners.includes(c)) return null
-  const by = longerM(answer, c, focus), own = by > 0 ? focus : 0, who = nameIn(slots, slots[own]!), x = insideOf(answer, c, focus), of = x && hundredths(x.ms), lit = x ? told(x) : []
+  const longer = longerM(answer, c, focus), p = answer.parts[c.part]!, ms = p.ms[focus]! - p.ms[0]!, by = Math.abs(ms) >= partLevel(p, 0, focus) && longer > 0 === ms > 0 ? 0 : longer /* the line above has said it, as what the quicker one does */, own = by > 0 ? focus : 0, who = nameIn(slots, slots[own]!), x = insideOf(answer, c, focus), of = x && hundredths(x.ms), lit = x ? told(x) : []
   return (<>
     {by ? <p class="cs-longer"><b class="cs-who"><i class="cs-dot" data-slot={own} aria-hidden="true">{own + 1}</i>{who}</b> brake{who === 'You' ? '' : 's'} <b class="tnum">~{Math.round(Math.abs(by) * U.m)} {U.dist}</b> longer.</p> : null}
     {x && of ? <div class="cs-in" role="img" aria-label={`By thirds of the corner: ${of.map((v, i) => `${NAMES[i]} ${said(v)} s${lit.includes(i) ? '' : ', level'}`).join('; ')}`}>

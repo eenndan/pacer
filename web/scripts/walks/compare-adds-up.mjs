@@ -9,7 +9,7 @@ export default Object.fromEntries([['compare-adds-up'], ['compare-adds-up-phone'
   await go('?social-as=apex_otter#/compare/s156/s1?p=c2')
   const list = page.locator('.cs-loss')
   await list.locator('li').first().waitFor()
-  if (!as) await page.getByText(/brakes? ~\d+ m longer/).first().waitFor()   // the thirds of the corner are there, whose style once took these rows
+  if (!as) await page.getByRole('img', { name: /^By thirds of the corner/ }).waitFor()   // the thirds of the corner are there, whose style once took these rows
   step('a trade')
   const titles = await list.locator('h2').allInnerTexts(), groups = await list.evaluate((e) => { const out = {}; let at = ''; for (const x of e.querySelectorAll('h2, li')) { if (x.tagName === 'H2') at = x.textContent; else (out[at] ??= []).push(x.querySelector('.what b').textContent) } return out })
   const lost = groups['Where you lose time'], traded = groups[titles.find((t) => /^Traded/.test(t))]

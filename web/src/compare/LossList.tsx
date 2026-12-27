@@ -60,7 +60,9 @@ export default function Losses(props: { st: Studio }) {
     }
     if (x.of && x.of[0]!.ms * x.of[1]!.ms < 0) { const [c, way] = x.of as [Item, Item], s = (y: Item) => `${hundredths(y.ms)} s ${y.ms > 0 ? 'lost' : 'won'}`; return `${s(c)} in the corner, ${s(way)}${c.ms > 0 ? ' back' : ' again'} on the way out` }
     const v = x.of ? [x.of[1]!, x.of[0]!] : [x]
-    return v.map((y) => why(answer, lossOf(y.from), focus, who, ref, back)).find(Boolean) ?? ''
+    // The way out first, but for what was done with the brakes: the speed out of the corner comes of that.
+    const said = v.map((y) => why(answer, lossOf(y.from), focus, who, ref, back)).filter(Boolean)
+    return said.find((t) => /brake/i.test(t)) ?? said[0] ?? ''
   }
   const row = (x: Item, n = '', blind = false, inside = false, traded = false) => {
     const on = isOn(st, x), s = x.ms / 1000, text = says(x), limit = (x.usual?.limit ?? x.level) / 1000, even = traded || !blind && (x.usual ? !x.usual.told : Math.abs(s) < limit), p = answer.parts[x.from]!, q = answer.parts[x.to]!, pair = !!x.of && !x.run && x.of[0]!.ms * x.of[1]!.ms > 0, open = !!x.of && (on || x.of.some((y) => isOn(st, y))), slip = usual || x.run ? '' : odd[x.from], here = x.usual ? `This lap ${signed(answer.parts.slice(x.from, x.to + 1).reduce((sum, y) => sum + y.ms[focus]! - y.ms[0]!, 0))}\u00a0s` : ''

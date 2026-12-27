@@ -6,3 +6,5 @@
 - Compare: what you send opens as it was: the same colours and numbers, the same tab and speed.
 - Compare: no time is counted in two rows, and time lost in a corner but won back out of it is a trade.
 - A comparison's suggested title never says more than the gap.
+- Compare: what to try begins with what was done, such as coming off the brake earlier.
+- Compare: three laps on the table: whose loss and whose advice it is stands beside it; the track has its name.

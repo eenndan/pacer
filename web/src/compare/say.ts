@@ -54,6 +54,20 @@ export function differsAt(a: CompareAnswer, c: CornerCard, focus: number, ref = 
   return { brakeM, entry: told(f.entry - r.entry), min: told(f.min - r.min), exit: told(f.exit - r.exit) }
 }
 
+/** Nearer than this, metres, two ends of braking are one place; and the clocks it was measured for (insideTruth.ts, `check -- inside`). */
+export const LONGER_M = 10
+const LONGER_CLOCKS = 3
+/** Metres that the focus lap brakes on for after the reference has stopped (under 0: the other way round), where both begin at about one place; 0: not told. */
+export function longerM(a: CompareAnswer, c: CornerCard, focus: number, ref = 0): number {
+  const f = c.laps[focus]!, r = c.laps[ref]!, from = c.apex - Math.max(f.brakeM ?? 0, r.brakeM ?? 0) / a.laps[0]!.lap.lengthM
+  if (f.brakeM === null || r.brakeM === null || f.offM === null || r.offM === null || Math.max(a.unsteady[focus] ?? 0, a.unsteady[ref] ?? 0) >= LONGER_CLOCKS || differsAt(a, c, focus, ref).brakeM) return 0
+  if ([focus, ref].some((i) => over(a.spans[i]!.holes, from, c.apex))) return 0
+  const by = r.offM - f.offM
+  return Math.abs(by) >= LONGER_M ? by : 0
+}
+/** A lap that slows for the corner only once it is past its apex: there is no brake point before it, and yet the chart has a bar (SRV-104). */
+export const lateAt = (a: Pick<CompareAnswer, 'spans'>, c: CornerCard, i: number): boolean => c.laps[i]!.brakeM === null && a.spans[i]!.brake.some(([f]) => f >= c.apex - 0.002 && f < c.exit)
+
 /** One lap's speed where it begins to brake for a corner, and at the corner's apex, m/s; null: no braking was found. */
 export function speedsAt(a: Pick<CompareAnswer, 'laps'>, c: CornerCard, i: number): { onset: number | null; apex: number } {
   const v = a.laps[i]!.lap.speed, m = c.laps[i]!.brakeM
@@ -101,6 +115,9 @@ function reasonAt(a: CompareAnswer, part: number, focus: number, ref: number): s
   if (!c) return ''
   const d = differsAt(a, c, focus, ref), f = c.laps[focus]!, r = c.laps[ref]!
   if (d.brakeM > 0) return `brakes ~${nearer(f.brakeM, r.brakeM)} ${U.dist} earlier`
+  // What was done comes before what came of it (SRV-104): "12 km/h slower" stood first, and the 12 m longer on the brake far below.
+  const longer = longerM(a, c, focus, ref)
+  if (longer > 0) return `brakes ~${shownM(longer)} ${U.dist} longer`
   if (d.min < 0) return `${slower(f.min, r.min)} ${U.speed} slower at the slowest point`
   if (d.exit < 0) return `${slower(f.exit, r.exit)} ${U.speed} slower on exit`
   if (d.entry < 0) return `${slower(f.entry, r.entry)} ${U.speed} slower on the way in`
@@ -113,6 +130,7 @@ function shared(a: CompareAnswer, cs: readonly CornerCard[], q: number, s: numbe
   const d = cs.map((c) => differsAt(a, c, q, s)), said: string[] = []
   if (!cs.length) return said
   for (const [sign, word] of [[-1, 'later'], [1, 'earlier']] as const) if (d.every((x) => sign * x.brakeM > 0)) said.push(`${does(name, 'brake')} ~${span(cs.map((c) => nearer(c.laps[q]!.brakeM, c.laps[s]!.brakeM)))} ${U.dist} ${word}`)
+  if (!said.length) { const off = cs.map((c) => longerM(a, c, s, q)); if (off.every((x) => x > 0)) said.push(`${does(name, 'come')} off the brake ~${span(off.map(shownM))} ${U.dist} earlier`) }
   const min = d.every((x) => x.min > 0), exit = d.every((x) => x.exit > 0)
   if (min) said.push(`${is(name)} ${span(cs.map((c) => slower(c.laps[q]!.min, c.laps[s]!.min)))} ${U.speed} quicker at the slowest point`)
   if (said.length < 2 && exit) { const by = span(cs.map((c) => slower(c.laps[q]!.exit, c.laps[s]!.exit))); said.push(min ? `${by} on exit` : `${is(name)} ${by} ${U.speed} quicker on exit`) }

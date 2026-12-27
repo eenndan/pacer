@@ -2,7 +2,7 @@
 // track. Measured on that lap, not worked out by a model of the kart (refused: studio/docs/refused-2026-09.md §16), so whose it is stands beside it, and
 // no gain is promised. Nothing where the loss, or what differs, is under what GPS can tell. Pure, no DOM; compare/check.ts holds it.
 import { U, kmh } from '../app/format'
-import { slower as by, differsAt, lossAt, nearer, signed, speedsAt } from './say'
+import { slower as by, differsAt, longerM, lossAt, nearer, signed, speedsAt } from './say'
 import { tradesOf } from './spread'
 import { type CompareAnswer, type CornerCard, partLevel } from './types'
 
@@ -36,6 +36,9 @@ export function tryAt(a: CompareAnswer, c: CornerCard, me: number, them: number)
   if (d.brakeM < 0) return `Brake ~${nearer(r.brakeM, f.brakeM)} ${U.dist} later: ${at}${onset === null ? '' : `, at ${kmh(onset)} ${U.speed}`}.`
   // Earlier is no gain by itself: only with the speed that came of it.
   if (d.brakeM > 0 && (slowest || out)) return `Brake ~${nearer(r.brakeM, f.brakeM)} ${U.dist} earlier: ${at}. Then ${slowest || out}.`
+  // Both begin to brake at about one place, and one lets go sooner: that is what to do, and the speed is what comes of it (SRV-104).
+  const longer = longerM(a, c, me, them)
+  if (longer > 0 && (slowest || out)) return `Off the brake ~${shownM(longer)} ${U.dist} earlier, ~${shownM(r.offM!)} ${U.dist} before the apex. Then ${slowest ? 'carry' : 'leave with'} ${(slowest || out).replace(/ at the .*/, '')}.`
   if (slowest) return `Carry ${slowest}: ${kmh(r.min)} ${U.speed}.`
   if (out) return `Carry ${out}: ${kmh(r.exit)} ${U.speed}.`
   return d.entry > 0 ? `Come in with ${by(r.entry, f.entry)} ${U.speed} more: ${kmh(r.entry)} ${U.speed}.` : ''
