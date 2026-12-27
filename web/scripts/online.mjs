@@ -37,6 +37,7 @@ const WALKS = {
   first: { s: 205, empty: true },
   halfway: { s: 45, bare: true },
   halfways: { s: 200, bare: true, of: 'halfway', args: ['--all'] },
+  homescreen: { s: 30, bare: true },
   keep: { s: 69, alone: true },
   keys: { s: 16 },
   laid: { s: 57 },

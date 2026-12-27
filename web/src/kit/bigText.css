@@ -10,6 +10,8 @@
 :root[data-big] .k-seg > :is(button, a) { flex: 1 1 auto; } :root[data-big] .k-seg > :is([aria-checked=true], [aria-current]) { background: var(--sf3); }
 :root[data-big][data-theme=light] .k-seg:not([data-theme=dark] *) > :is([aria-checked=true], [aria-current]) { background: #fff; }
 :root[data-big] :is(#nav, #topbar) :is(.activity, .messages).new::before { height: auto; min-width: calc(16px + var(--up)); border-radius: 99px; font-size: 9px; line-height: 13px; }
+/* The number on Messages was cut at the edge, and a face hung as low as a line of such letters is high. */
+:root[data-big] #topbar > :is(.activity, .messages).new::before { left: auto; right: 0; top: 0; min-width: 0; transform: scale(.7); transform-origin: 100% 0; } :root[data-big] #nav > .nav-i > .nav-face { line-height: 0; }
 
 :root[data-big] .k-top { flex-wrap: wrap; } :root[data-big] .k-top > :is(h1, div:not([class])) { flex: 1 1 auto; } :root[data-big] .k-top > .k-icon-btn:first-child + * { flex: 1 1 60%; }
 
