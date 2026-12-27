@@ -41,7 +41,7 @@ export function BadgeRow(props: { handle: string; name: string }) {
   if (!d) return <span class="bg-row" aria-hidden="true"><span class="k-skel" style={{ width: '220px', height: '44px', borderRadius: '22px' }} /></span>
   // One month is what everybody has who just began: it said nothing to anybody (SRV-97).
   const months = d.months > 1 ? d.months : 0
-  if (!months && !d.shown.length) return null
+  if (!months && !d.shown.length && !(d.mine && d.months)) return null
   return (
     <button type="button" class="bg-row" aria-haspopup="dialog" aria-label={`Badges: ${[...(months ? [`${months} months driven`] : []), ...d.shown.map((b) => b.title)].join(', ')}`} onClick={() => void openSheet({ title: 'Badges', class: 'bg-sheet' }, (close) => <All handle={props.handle} close={close} />)}>
       <span class="bg-n">{months ? <><b>{months}</b><span>months driven</span></> : 'Badges'}</span>

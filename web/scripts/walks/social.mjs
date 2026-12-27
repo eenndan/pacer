@@ -217,6 +217,23 @@ export default {
     await sheet.getByRole('button', { name: 'Post', exact: true }).waitFor({ timeout: 8000 })
     await sheet.getByText(/guessed the start line/).waitFor()
   } },
+  // The film runs by itself, and where it was is no place one meant; where one drew the lap to is.
+  'comment-where-one-went': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/lap/s3')
+    const say = () => page.getByRole('main').getByRole('button', { name: /comments?$/ }).first().click(), lap = page.getByRole('radio', { name: 'Whole lap' })
+    await page.waitForTimeout(1500)
+    await say()
+    await lap.waitFor()
+    expect(await lap.getAttribute('aria-checked') === 'true', 'a place is meant that nobody went to')
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+    step('drawn to a place')
+    await page.getByRole('slider', { name: 'Place on the lap' }).first().fill('600')
+    await say()
+    await lap.waitFor()
+    await page.waitForTimeout(400)
+    expect(await lap.getAttribute('aria-checked') === 'false', 'drawn to a place, the whole lap is meant')
+  } },
   // What one sends in a chat is one's own lap: theirs stood there, and one's own behind a tab.
   'own-laps-first-in-a-chat': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await go('?social-as=apex_otter#/u/kerb_heron')

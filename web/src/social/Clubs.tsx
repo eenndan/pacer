@@ -52,12 +52,15 @@ function Board(props: { club: ClubTop; me: User | null; q?: string }) {
 
 /** What is done once: each that cannot be taken back is asked twice, in its place. The sheet leaves first. */
 function More(props: { club: Club; last: boolean; close: () => void; edit: () => void; leave: () => void; shut: () => void; hide: () => void }) {
-  const { club, last } = props, [sure, ask] = useState<'leave' | 'close' | null>(null), then = (f: () => void) => { props.close(); setTimeout(f, 220) }
+  const { club, last } = props, [sure, ask] = useState<'leave' | 'close' | null>(null), gone = useRef(false), since = useRef(0)
+  const then = (f: () => void) => { if (gone.current) return; gone.current = true; props.close(); setTimeout(f, 220) }
+  // A second tap on its heels is no answer to what has only just been asked.
+  const twice = (what: 'leave' | 'close', f: () => void) => { if (sure !== what) { ask(what); since.current = Date.now() } else if (Date.now() - since.current > 400) then(f) }
   return (
     <>
       {club.mine ? <SheetRow icon={<Icon name="pencil-simple" />} title="Edit" onClick={() => then(props.edit)} /> : <SheetRow icon={<Icon name="eye-slash" />} title="Hide or report" onClick={() => then(props.hide)} />}
-      <SheetRow icon={<Icon name="x" />} title={sure !== 'leave' ? 'Leave the club' : last ? 'Leave, and close the club?' : 'Leave it now?'} line={last ? 'You are the only one in it, so it goes with its challenges' : undefined} onClick={() => (sure === 'leave' ? then(props.leave) : ask('leave'))} />
-      {club.mine && !last ? <SheetRow icon={<Icon name="trash" />} title={sure === 'close' ? 'Close it for everyone, for good?' : 'Close the club'} line="The club and its challenges go. Its drivers keep their laps" onClick={() => (sure === 'close' ? then(props.shut) : ask('close'))} /> : null}
+      {club.member ? <SheetRow icon={<Icon name="x" />} title={sure !== 'leave' ? 'Leave the club' : last ? 'Leave, and close the club?' : 'Leave it now?'} line={last ? 'You are the only one in it, so it goes with its challenges' : undefined} onClick={() => twice('leave', props.leave)} /> : null}
+      {club.mine && !last ? <SheetRow icon={<Icon name="trash" />} title={sure === 'close' ? 'Close it for everyone, for good?' : 'Close the club'} line="The club and its challenges go. Its drivers keep their laps" onClick={() => twice('close', props.shut)} /> : null}
     </>
   )
 }
@@ -115,7 +118,7 @@ function OneClub(props: { id: string; q?: string }) {
       <div class="bd-acts">
         {club.member ? <button type="button" class="k-btn primary" onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name="plus" size={18} />Add a friend</button>
           : <button type="button" class="k-btn primary" onClick={() => void set()}>Join the club</button>}
-        {club.member ? <button type="button" class="k-icon-btn" aria-haspopup="dialog" aria-label={`More about ${club.name}`} title="More" onClick={(e) => { const from = e.currentTarget; void openSheet({ title: club.name }, (close) => <More club={club} last={last} close={close} edit={() => { say(null); edit(true) }} leave={() => void set()} shut={shut} hide={() => void import('./Moderate').then((m) => m.openGroup(from, of, () => void again().catch(() => {})), (e) => say(failed(e)))} />) }}><Icon name="dots-three" /></button>
+        {club.member || club.mine ? <button type="button" class="k-icon-btn" aria-haspopup="dialog" aria-label={`More about ${club.name}`} title="More" onClick={(e) => { const from = e.currentTarget; void openSheet({ title: club.name }, (close) => <More club={club} last={last} close={close} edit={() => { say(null); edit(true) }} leave={() => void set()} shut={shut} hide={() => void import('./Moderate').then((m) => m.openGroup(from, of, () => void again().catch(() => {})), (e) => say(failed(e)))} />) }}><Icon name="dots-three" /></button>
           : <GroupMore of={of} onHidden={() => void again().catch(() => {})} />}
         {error ? <span class="bd-err" role="alert">{error}</span> : null}
       </div>

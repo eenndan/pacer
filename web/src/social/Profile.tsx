@@ -1,6 +1,5 @@
 // A driver's page, and one's own (WEB-98; anew in WEB-216, design.md §4.5): their best lap behind, the face, what they have done, and their laps
 // as pictures. Accounts are not connected: "Me" is a profile kept in this browser, with no password.
-import { lapLevel } from '../compare/level'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useLive } from '../community/use'
 import { rings as allRings, STORIES } from '../community/api/stories'
@@ -11,7 +10,7 @@ import { BadgeRow } from '../badges/BadgeRow'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Empty, Skeleton } from '../kit/controls'
 import { Icon, type IconName } from '../kit/Icon'
-import { DeltaPill } from '../kit/marks'
+import { lapTime } from '../app/format'
 import { openSheet, SheetRow } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
@@ -84,15 +83,15 @@ function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: 
   )
 }
 
-/** "You are 0.412 s apart at Quillmere Park": the way into the comparison. */
+/** "You are 0.412 s quicker at Quillmere Park": the way into the comparison. */
 function Between(props: { apart: Apart }) {
   const { apart: { track, vehicleClass, a, b, byS, level } } = props
   return (
     <a class="pf-apart" href={to.compare(b.id, a.id)}>
       <span class="pf-apart-art"><TrackArt line={b.trace} /></span>
-      <span class="pf-apart-what"><b>{level ? 'You are level' : `You are ${Math.abs(byS).toFixed(3)} s apart`} at {track.name}</b>
-        <span class="k-meta">{vehicleClass}</span></span>
-      <DeltaPill s={byS} level={lapLevel(a, b)} /><Icon name="caret-right" size={18} />
+      <span class="pf-apart-what"><b>{level ? 'You are level' : `You are ${Math.abs(byS).toFixed(3)} s ${byS < 0 ? 'quicker' : 'slower'}`} at {track.name}</b>
+        <span class="k-meta">{lapTime(a.lapTimeS)} to {lapTime(b.lapTimeS)} · {vehicleClass}</span></span>
+      <Icon name="caret-right" size={18} />
     </a>
   )
 }

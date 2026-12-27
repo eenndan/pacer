@@ -48,3 +48,5 @@
   .rv-top { flex-wrap: wrap; } .rv .rv-ask .k-title { font-size: 20px; line-height: 25px; } .rv-face { display: none; } .rv-times { order: 9; width: 100%; } .rs-data { grid-template-columns: minmax(0, 1fr); } .rs-chart, .rs:not(.film) .rs-chart { height: 210px; } .rs .cmp-empty .rs-map { inset: 34px 0 0; } .rv .rs-player { margin-inline: calc(-1 * var(--gutter)); }
 }
 @media (prefers-reduced-motion: reduce) { .rv-pulse, .rt .sh > * { animation: none; transition: none; } }
+/* With a note written, sending it is in sight: the column scrolls by itself, and a coach left thinking that it had gone (SRV-101). */
+@media (min-width: 1101px) { .rw-end.up { position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; margin-inline: -2px; padding: var(--s3) 2px var(--s4); background: var(--bg); box-shadow: 0 -1px 0 var(--hair); } }

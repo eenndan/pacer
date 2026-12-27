@@ -68,11 +68,11 @@ export function Heart(props: { on: boolean; n: number; press: () => void }) {
 }
 
 /** Two lines, and the rest at a tap. */
-export function Caption(props: { by: string; children: ComponentChildren; long: boolean }) {
+export function Caption(props: { by: string; href?: string; children: ComponentChildren; long: boolean }) {
   const [open, set] = useState(false)
   return (
     <p class={`fd-caption ${open || !props.long ? 'open' : ''}`}>
-      <span><b>{props.by}</b> {props.children}</span>
+      <span>{props.href ? <a href={props.href}><b>{props.by}</b></a> : <b>{props.by}</b>} {props.children}</span>
       {props.long && !open ? <button type="button" aria-label="more of the caption" onClick={() => set(true)}>more</button> : null}
     </p>
   )
@@ -242,7 +242,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
         </a>
         <button type="button" class={`fd-act fd-save ${saved ? 'on' : ''}`} aria-pressed={saved} aria-label="Save" onClick={save}><Icon name="bookmark-simple" fill={saved} /></button>
       </div>
-      {post.caption ? <Caption by={post.mine ? 'You' : post.author.name} long={post.caption.length > 90}><Words text={post.caption} mentions={post.mentions} /></Caption> : null}
+      {post.caption ? <Caption by={post.mine ? 'You' : post.author.name} href={post.mine ? '#/me' : to.user(post.author.handle)} long={post.caption.length > 90}><Words text={post.caption} mentions={post.mentions} /></Caption> : null}
       {post.commentCount ? <><div class="fd-said"><Later quiet load={said1} with={{ post, open: comments }} /></div><button type="button" class="fd-comments" aria-haspopup="dialog" onClick={() => comments()}>{post.commentCount === 1 ? 'View 1 comment' : `View all ${post.commentCount} comments`}</button></> : null}
     </article>
   )

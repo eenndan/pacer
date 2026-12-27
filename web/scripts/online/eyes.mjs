@@ -72,6 +72,16 @@ try {
   await page.locator('.ms-chat').getByRole('link', { name: new RegExp(club.id) }).waitFor()
   ok('a club’s address goes to a driver from its page', true)
   await shot('club-sent')
+  // Whoever made a club may edit and close it, in it or not: out of it both were gone from the page.
+  await head.ask('social/joinClub', club.id, false)
+  await go('#/clubs'); await go(`#/club/${club.id}`)
+  await on('button', 'Join the club').waitFor()
+  await on('button', /^More about/).click()
+  await on('button', /^Close the club/).waitFor()
+  ok('who made a club and left it can still edit and close it', await on('button', 'Edit').isVisible() && !(await on('button', 'Leave the club').count()))
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await head.ask('social/joinClub', club.id, true)
   // A group of three has a name from the start, and one more comes who reads what is said from then on.
   await go('#/messages')
   await on('button', 'New message').click()

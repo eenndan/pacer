@@ -57,7 +57,20 @@ export default {
     step('left, and asked first')
     await more.click()
     await on('button', 'Leave the club').click()
+    await page.waitForTimeout(450)   // a second tap on its heels is no answer
     await on('button', 'Leave it now?').click()
     await on('button', 'Join the club').waitFor()
+  } },
+  // Edit is behind the three dots now (who made it and left: scripts/online/eyes.mjs).
+  'club-edited-from-its-dots': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/club/new')
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Early Birds')
+    await on('button', 'Make the club').click()
+    await on('button', /^More about/).click()
+    step('edited from there')
+    await on('button', 'Edit').click()
+    await page.getByRole('textbox', { name: 'What it is about' }).fill('Before eight')
+    await on('button', 'Save').click()
+    await page.getByText('Before eight').waitFor()
   } },
 }
