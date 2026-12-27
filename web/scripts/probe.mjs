@@ -9,13 +9,15 @@ const since = (p) => Promise.race([p.evaluate(() => performance.now() - window.L
 const ps = () => execSync("ps -eo pcpu,pmem,rss,stat,wchan:20,args --sort=-pcpu | grep -iE 'chrome|webkit|wpe|minibrowser' | grep -v grep | head -9 | cut -c1-210; uptime; free -m | sed -n 2p; df -m /dev/shm /tmp | tail -2", { encoding: 'utf8' })
 const seen = (p) => Promise.race([p.evaluate(() => ({ vis: document.visibilityState, vt: !!document.activeViewTransition, anim: document.getAnimations().length, videos: [...document.querySelectorAll('video')].map((v) => [v.closest('[data-id]')?.dataset.id, v.className, v.paused ? 'paused' : 'plays', v.readyState, +v.currentTime.toFixed(2), v.networkState]), canvases: [...document.querySelectorAll('canvas')].filter((c) => c.checkVisibility()).map((c) => `${c.width}x${c.height}`).join(' '), css: [...document.querySelectorAll('link[rel=stylesheet]')].filter((l) => !l.sheet).map((l) => l.href.split('/').pop()) })), wait(4000).then(() => 'no answer')])
 const OFF = { films: () => { delete window.VideoEncoder }, bitmaps: () => { delete window.OffscreenCanvas } }
-const stacks = () => { try { console.log(execSync("for p in $(pgrep -f WPEWebProcess; pgrep -f WebKitWebProcess); do echo \"== $p $(ps -o pcpu=,etimes= -p $p)\"; sudo timeout 20 gdb -p $p -batch -ex 'thread 1' -ex 'bt 45' 2>/dev/null | grep '^#' | cut -c1-170; done", { encoding: 'utf8', timeout: 90_000 })) } catch (e) { console.log('no stacks', e.message.slice(0, 200)) } }
+const stacks = () => { try { console.log(execSync("for p in $(ps -eo pid,pcpu,args --sort=-pcpu | grep [W]PEWebProcess | awk '$2>40{print $1}' | head -2); do echo \"== $p $(ps -o pcpu=,etimes= -p $p)\"; sudo timeout 20 gdb -p $p -batch -ex 'thread apply all bt 14' 2>/dev/null | grep '^#\\|^Thread' | sed 's#/home/runner[^ ]*/##; s#0x0000##' | cut -c1-170; done", { encoding: 'utf8', timeout: 90_000 })) } catch (e) { console.log('no stacks', e.message.slice(0, 200)) } }
+const FLAGS = { one: ['--num-raster-threads=1'], sync: ['--disable-checker-imaging'] }[without] ?? []
+if (FLAGS.length) console.log('with', FLAGS)
 let turns = 0, stalls = 0
 /** Records all the while, the last of it kept: what the standing page's drawing had begun and not ended. */
 let tape = null
 async function record(b) {
-  const cdp = await b.newBrowserCDPSession(); tape = { cdp, ev: [] }
-  cdp.on('Tracing.dataCollected', (d) => { for (const e of d.value) tape.ev.push(e) })
+  const cdp = await b.newBrowserCDPSession(), ev = []; tape = { cdp, ev }
+  cdp.on('Tracing.dataCollected', (d) => { for (const e of d.value) ev.push(e) })
   await cdp.send('Tracing.start', { traceConfig: { recordMode: 'recordContinuously', traceBufferSizeInKb: 250_000, includedCategories: ['cc', '__metadata'], excludedCategories: ['*'] }, transferMode: 'ReportEvents' })
 }
 async function played(b) {
@@ -29,8 +31,8 @@ async function played(b) {
   for (const [pid, n] of says) { const at = last.get(pid); if (n < 20 || !at || end - at < 2e6) continue
     const mine = real.filter((e) => e.pid === pid), ms = (e) => ((e.ts - at) / 1000).toFixed(2), say = (e) => `${ms(e)} ${th(e)}/${e.tid} ${e.ph} ${e.name}${e.dur ? ` ${(e.dur / 1000).toFixed(2)}ms` : ''} ${JSON.stringify(e.args).slice(0, 240)}`
     console.log(`  THE STANDING PAGE ${pid}: its last tree became active ${((end - at) / 1e6).toFixed(1)} s before the end`)
-    const tile = mine.filter((e) => /Raster|Decode|TileTask|TileManager|Activat|Commit|PrepareTiles|WorkerPool/i.test(e.name) && !/SetNeedsCommit/.test(e.name) && e.ts > at - 30_000 && e.ts < at + 1.2e6 && !(/SchedulerStateMachine|ThrottleSend/.test(e.name)))
-    console.log('   tiles, from 30 ms before:\n    ' + tile.slice(0, 160).map(say).join('\n    '))
+    const tile = mine.filter((e) => /Raster|Decode|TileTask|TileManager|Activat|Commit|PrepareTiles|WorkerPool/i.test(e.name) && !/SetNeedsCommit|SolidColor|WaitForCommit|SendBeginMain|ReduceCache/.test(e.name) && e.ts > at - 100_000 && !(/SchedulerStateMachine|ThrottleSend/.test(e.name)))
+    console.log('   tiles, from 30 ms before:\n    ' + tile.slice(-170).map(say).join('\n    '))
     const pool = new Map(), late = mine.filter((e) => /ThreadPool_RunTask/.test(e.name) && e.ts > at); for (const e of late) { const k = `${th(e)}/${e.tid} ${JSON.stringify(e.args).replace(/"(sequence|task_id|trace_id|execution_id|chrome_task_annotator)[^,}]*[,}]/g, '').slice(0, 300)}`; const v = pool.get(k) ?? [0, 0, 0]; v[0]++; v[1] = Math.max(v[1], e.dur ?? 0); v[2] += e.dur ?? 0; pool.set(k, v) }
     console.log('   the pool since:\n    ' + [...pool].sort((x, y) => y[1][2] - x[1][2]).slice(0, 40).map(([k, v]) => `${v[0]}x, longest ${(v[1] / 1000).toFixed(1)} ms, together ${(v[2] / 1000).toFixed(0)} ms ${k}`).join('\n    '))
     const open = new Map(); for (const e of mine) { const k = `${e.tid}`; if (e.ph === 'B') (open.get(k) ?? open.set(k, []).get(k)).push(e); if (e.ph === 'E') open.get(k)?.pop() }
@@ -80,11 +82,11 @@ async function look(b, p, what, others) {
 }
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, open = new Set(), others = () => [...open]
 if (engine === 'chrome') {
-  const b = await chromium.launch({ channel, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', '--disable-gpu', '--disable-software-rasterizer'] })
+  const b = await chromium.launch({ channel, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', '--disable-gpu', '--disable-software-rasterizer', ...FLAGS] })
   console.log('browser', b.version())
   if (!without) await record(b)
-  const page = async (o) => { const c = await b.newContext(o), p = await c.newPage(); await p.addInitScript(F); if (without) await p.addInitScript(OFF[without]); open.add(p); return [p, async () => { open.delete(p); await c.close() }] }
-  const watch = async () => { while (Date.now() < end) { const [p, close] = await page(phone); try { await p.goto(`${B}/#/watch`); await p.waitForSelector('.w-item'); for (let i = 0; i < 6 && Date.now() < end; i++) { if (i) await p.keyboard.press('ArrowDown'); turns++; let ok = false; for (let k = 0; k < (without ? 5 : 40) && !ok; k++) { await wait(300); if (await look(b, p, `watch, lap ${i + 1}`, others)) { i = 9; break } ok = await p.evaluate(() => { const v = document.querySelector('.w-item:not([inert]) video.seen'); return !!v && !v.paused && v.currentTime > 0.5 }) } await wait(700) } } catch (e) { console.log('watch:', e.message.split('\n')[0]) } await close() } }
+  const page = async (o) => { const c = await b.newContext(o), p = await c.newPage(); await p.addInitScript(F); if (OFF[without]) await p.addInitScript(OFF[without]); open.add(p); return [p, async () => { open.delete(p); await c.close() }] }
+  const watch = async () => { while (Date.now() < end) { const [p, close] = await page(phone); try { await p.goto(`${B}/#/watch`); await p.waitForSelector('.w-item'); for (let i = 0; i < 6 && Date.now() < end; i++) { if (i) await p.keyboard.press('ArrowDown'); turns++; let ok = false; for (let k = 0; k < (OFF[without] ? 5 : 40) && !ok; k++) { await wait(300); if (await look(b, p, `watch, lap ${i + 1}`, others)) { i = 9; break } ok = await p.evaluate(() => { const v = document.querySelector('.w-item:not([inert]) video.seen'); return !!v && !v.paused && v.currentTime > 0.5 }) } await wait(700) } } catch (e) { console.log('watch:', e.message.split('\n')[0]) } await close() } }
   const R = ['#/compare/s156/s1?p=c2', '#/', '#/lap/s1', '#/compare/s1/s2?v=wipe', '#/session/s1', '#/analysis/new?a=s1&b=s156']
   const other = async () => { for (let i = 0; Date.now() < end; i++) { const [p, close] = await page(i % 2 ? { viewport: { width: 1440, height: 900 } } : phone); try { await p.goto(`${B}/${R[i % R.length]}`); for (let j = 0; j < 6; j++) { await wait(900); await p.mouse.wheel(0, 500); if (await look(b, p, R[i % R.length], others)) break } } catch (e) { console.log('other:', e.message.split('\n')[0]) } await close() } }
   await Promise.all([watch(), watch(), other()])
