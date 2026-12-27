@@ -33,7 +33,7 @@ export const api = new Proxy({} as SocialApi, {
     if (name === 'remove' || name === 'removeAll') void send().then((m) => m.gone(name === 'remove' ? args[0] as string : null))
     if (name === 'remove') tellGone((lap) => lap.id === args[0], true)
     else if (ANEW.test(name)) tellGone((_lap, from) => !!from, true)
-    if (name === 'signOut') return clean('#/me')
+    if (name === 'signOut') return clean('#/me', async () => sessionStorage.setItem(OUT, '1'))
     return v
   } : undefined),
 })
@@ -46,7 +46,10 @@ export async function clean(hash: string, then?: () => Promise<void>): Promise<n
   location.reload()
   return new Promise(() => {})
 }
+/** The page begins anew as somebody signs out, and says so then. */
+const OUT = 'pacer.out'
 listen()
+try { if (sessionStorage.getItem(OUT)) { sessionStorage.removeItem(OUT); void import('../src/kit/toast').then((m) => m.toast('You are signed out')) } } catch { /* storage off */ }
 // Once the page is there: what was not sent goes on, and laps this browser has from before are offered.
 const later = (): void => void setTimeout(() => { void send().then((m) => m.resume()); void import('./bringing').then((m) => m.offer()) }, 3000)
 later()

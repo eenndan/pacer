@@ -91,7 +91,7 @@ try {
   await into('b')
   for (const p of [page, tab]) await p.evaluate(() => sessionStorage.setItem('pacer.typed.x', '{"text":"of b"}'))
   await page.goto(`${BASE}/#/me?privacy`)
-  await page.getByRole('button', { name: /^Sign out/ }).last().click()
+  await page.getByRole('button', { name: /^Sign out Your laps/ }).click()
   await page.waitForFunction(() => !localStorage.getItem('pacer.online.who'))
   await page.waitForTimeout(1500)
   ok('signed out, nothing typed is left in any tab', (await Promise.all([page, tab].map((p) => p.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('pacer.typed.')).length)))).join() === '0,0')
