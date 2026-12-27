@@ -4,10 +4,20 @@ import { expect, PHONE, until } from '../smoke-kit.mjs'
 
 /** Where the films stand, 0..1 of the lap, and what their clock says. */
 const stood = (page) => page.evaluate(() => ({ at: Number(document.querySelector('.cmp-scrub input').value) / 1000, clock: document.querySelector('.cmp-chip .now').textContent }))
-/** Both films stand, and the clock is that of the place: a slow machine shows the frame a moment later. */
-const still = async (page) => {
+/** Both films stand, and the clock is that of the place, and no more the one that was there (`was`): a slow machine shows the frame a good while later. */
+const still = async (page, was) => {
   await until(page, () => [...document.querySelectorAll('.cmp-stage video')].every((v) => v.paused && !v.seeking), 'the films play on')
-  await until(page, () => { const is = document.querySelector('.cmp-chip .now').textContent + document.querySelector('.cmp-scrub input').value, w = window; if (w.__is !== is) { w.__is = is; w.__since = performance.now() } return performance.now() - w.__since > 600 }, 'the clock does not come to rest')
+  if (was) await until(page, (was) => document.querySelector('.cmp-chip .now').textContent !== was, `the clock stays at ${was}`, was)
+  await until(page, () => { const is = document.querySelector('.cmp-chip .now').textContent + document.querySelector('.cmp-scrub input').value, w = window; if (w.__is !== is) { w.__is = is; w.__since = performance.now() } return performance.now() - w.__since > 900 }, 'the clock does not come to rest')
+}
+/** Stopped at the apex of the corner that was chosen, whose films begin at its beginning. */
+const atApex = async ({ page, on }) => {
+  const from = await page.evaluate(() => document.querySelector('.cmp-scrub input').min / 1000)
+  await until(page, (from) => Math.abs(document.querySelector('.cmp-scrub input').min / 1000 - from) < 1e-6, 'no corner', from)
+  await on('button', 'Apex').click()
+  await still(page)
+  // The frame of the apex is there once the gap of the two clocks is the one the page tells at that place.
+  await until(page, () => { const s = (e) => { const m = /(\d+):(\d+\.\d+)/.exec(e.textContent); return 60 * m[1] + Number(m[2]) }, [a] = document.querySelectorAll('.cmp-stage video'), now = s(document.querySelector('.cmp-chip .now')); return Math.abs(a.currentTime - now) < 0.06 }, 'the clock is not that of the film')
 }
 const near = (a, b) => Math.abs(a - b) < 0.0005
 /** Compare with C2 chosen by a press. */
@@ -26,8 +36,7 @@ export default {
     const { page, on, step } = hands
     step('stopped at the apex')
     await inC2(hands)
-    await on('button', 'Apex').click()
-    await still(page)
+    await atApex(hands)
     const apex = await stood(page)
     await on('button', 'Post comparison').click()
     await page.getByLabel('Title').waitFor()
@@ -37,7 +46,7 @@ export default {
     await page.locator('.an-notes textarea').first().fill('Slowest here')
     step('a second note a little before it')
     for (let i = 0; i < 20; i++) await on('button', 'One frame back').click()
-    await still(page)
+    await still(page, apex.clock)
     const before = await stood(page)
     expect(before.at < apex.at - 0.01, `twenty frames back it is still at ${before.clock}`)
     await on('button', 'Note here').click()
@@ -66,15 +75,13 @@ export default {
   'compare-note-in-a-draft': async (hands) => {
     const { page, on } = hands
     await inC2(hands)
-    await on('button', 'Apex').click()
-    await still(page)
+    await atApex(hands)
     await on('button', 'Post comparison').click()
     await page.locator('.an-notes textarea').first().fill('Here')
     await page.goBack()
     await page.locator('.cs-loss li').first().waitFor()
     await page.getByRole('group', { name: 'Part of the lap' }).getByRole('button', { name: 'C8', exact: true }).click()
-    await on('button', 'Apex').click()
-    await still(page)
+    await atApex(hands)
     const c8 = await stood(page), places = page.locator('.an-note-place')
     await on('button', 'Post comparison').click()
     await page.getByLabel('Title').waitFor()
@@ -100,8 +107,7 @@ export default {
   'compare-mouse-passes-by': async (hands) => {
     const { page, on } = hands
     await inC2(hands)
-    await on('button', 'Apex').click()
-    await still(page)
+    await atApex(hands)
     const is = await stood(page)
     for (const box of ['.cs-chart', '.cs-map-box']) {
       await page.locator(box).scrollIntoViewIfNeeded()
