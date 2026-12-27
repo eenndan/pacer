@@ -26,6 +26,17 @@ export default {
     await still(page)
     expect(Math.abs(await at(page) - 0.2815) < 0.002, `the post begins at ${await at(page)}, the films were stopped at 0.2815`)
   },
+  // Posted while they run: the post begins where they were, not at the line, and has no note nobody wrote.
+  'compare-posted-as-it-runs': async ({ page, go, on }) => {
+    await go(COACH)
+    await until(page, () => document.querySelector('.cmp-play')?.getAttribute('aria-label') === 'Pause' && document.querySelector('.cmp-scrub input').value > 200, 'the films do not begin by themselves')
+    const was = await at(page)
+    await on('button', 'Post comparison').click()
+    await page.getByLabel('Title').waitFor()
+    await still(page)
+    expect(await at(page) >= was - 0.03, `the post begins at ${await at(page)}, the films were at ${was}`)
+    expect(!await page.locator('.an-note-place').count(), 'there is a note already')
+  },
   // A note is of the corner that is chosen, of the place that was pressed, and of its own moment; words need no drawing.
   'compare-notes-of-a-coach': async ({ page, go, on, step }) => {
     await go('?social-as=mika_marrow#/analysis/new?a=s1&b=s156')
@@ -42,6 +53,12 @@ export default {
     await on('button', /^Note at C6/).click()
     await still(page)
     const c6 = await at(page), pin = page.locator('.cmp-pin[title^="Note 1, C6"]'), box = await pin.boundingBox()
+    step('pressed on the strip, a little under it')
+    await page.mouse.click(box.x + box.width / 2 - 5, box.y + box.height - 4)
+    await until(page, (was) => Math.abs(document.querySelector('.cmp-scrub input').value / 1000 - was) > 0.002, 'the strip pressed under the note went to the note', c6, 4000)
+    await still(page)
+    await places.first().click()
+    await still(page)
     step('pressed a little beside it')
     await page.mouse.click(box.x + box.width / 2 - 10, box.y + 12)
     await until(page, (was) => Math.abs(document.querySelector('.cmp-scrub input').value / 1000 - was) > 0.005, 'the strip pressed beside the note went to the note', c6, 4000)
@@ -114,6 +131,15 @@ export default {
       await press()
       await page.locator('.an-caption .an-words').getByText('Look how slow').waitFor({ timeout: 4000 }).catch(async () => { throw new Error(`C2 chosen in ${by}, the words of its note are not there: ${(await page.locator('.an-caption').innerText()).slice(0, 80)}`) })
     }
+  } },
+  // Nor is the line under a phone's film of the corner before it.
+  'compare-line-of-what-plays': { as: PHONE, walk: async ({ page, go, on }) => {
+    await go('?social-as=apex_otter#/compare/s156/s1')
+    await on('button', /^C8 and out of it/).click()
+    await until(page, () => /^C8/.test(document.querySelector('.wy-n')?.textContent ?? ''), 'C8 plays with the way out of it, and the line under the film is of another corner', null, 5000)
+    await page.waitForTimeout(400)
+    const name = await page.locator('.wy-n').innerText()
+    expect(/^C8/.test(name), `then it says ${name}`)
   } },
   // What plays is what is offered to be tried and kept.
   'compare-try-what-plays': async ({ page, go, on }) => {

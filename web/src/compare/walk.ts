@@ -66,6 +66,8 @@ export function headSays(a: CompareAnswer, who: Who): string {
 export const spanOf = (st: Studio, x: Item): Span => (x.run ? x.run.span : [st.stretchOf(x.from)[0], st.stretchOf(x.to)[1]])
 export const isOn = (st: Studio, x: Item): boolean => { const { part, stretch } = st.s; if (x.from === x.to) return part === x.from; const [f, t] = spanOf(st, x); return part === null && stretch[0] === f && stretch[1] === t }
 export const goTo = (st: Studio, x: Item): void => (x.from === x.to ? st.select(x.from) : st.play(spanOf(st, x)))
+/** The one corner in a stretch that plays and is no part by itself: a corner with the way out of it, which begins before it. null: none, several, or the whole lap. */
+export const cornerPlayed = (a: CompareAnswer, [from, to]: Span): CompareAnswer['corners'][number] | null => { const v = from <= 0 && to >= 1 ? [] : a.corners.filter((c) => c.apex >= from && c.apex <= to); return v.length === 1 ? v[0]! : null }
 /** The list that is shown. */
 export const shown = (st: Studio): Usually | null => (st.s.by === 'usual' ? st.s.usual : null)
 /** The next loss, or the one before; `most`: of so many. */

@@ -18,7 +18,9 @@ export function attachOf(st: Studio): Attach | null {
 export function post(st: Studio, instead = false): void {
   const w = attachOf(st)
   if (w?.kind !== 'compare') return
-  const href = composeHref({ a: w.a, b: w.b, ...w.at, more: w.more, standsM: w.standsM, seat: w.seat, look: w.look })
+  // On the whole lap also of films that run: what is written begins where they were, and not at the line (SRV-104). In a corner they go round, and the note is of the corner.
+  const at = Math.round(st.at * st.s.slots[0]!.post.trace.lengthM * 1000) / 1000, standsM = w.standsM ?? (w.at || at <= 1 ? undefined : at)
+  const href = composeHref({ a: w.a, b: w.b, ...w.at, more: w.more, standsM, seat: w.seat, look: w.look })
   if (instead) location.replace(href)
   else location.hash = href
 }

@@ -86,9 +86,9 @@ export function Scrubber(props: Props) {
         onInput={(e) => props.onAt(Number(e.currentTarget.value) / FINE)} />
       {props.pins.filter((p) => inside(p.at)).map((p) => (
         <button key={p.id} type="button" class="cmp-pin" data-kind={p.kind ?? 'comment'} style={{ left: x(p.at) }} aria-label={p.label} title={p.label} onClick={(e) => {
-          // Pressed beside its point it is the strip that was meant: a note a little before another could not be begun there (SRV-104).
-          const r = props.root.current!.getBoundingClientRect(), f = from + clamp((e.clientX - r.left) / r.width, 0, 1) * room
-          if (e.detail && Math.abs(f - p.at) / room * r.width > PIN_PX) props.onAt(f); else props.onPin(p)
+          // Pressed beside its point, or under it, it is the strip that was meant: a note a little before another could not be begun there (SRV-104).
+          const own = e.currentTarget.getBoundingClientRect(), under = e.clientY - (own.top + own.height / 2) > PIN_PX, r = props.root.current!.getBoundingClientRect(), f = from + clamp((e.clientX - r.left) / r.width, 0, 1) * room
+          if (e.detail && (under || Math.abs(f - p.at) / room * r.width > PIN_PX)) props.onAt(f); else props.onPin(p)
         }} />
       ))}
     </div>
