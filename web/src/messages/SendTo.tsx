@@ -5,15 +5,16 @@ import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { CompareCard } from '../community/CompareCard'
 import { resolve } from '../community/attach'
-import { withCircle, withOwn } from '../community/reader'
+import { withOwn } from '../community/reader'
 import { send, startThread } from '../community/api/messages'
-import { MESSAGE_MAX, type Attach, type Attached, type Thread, type User } from '../community/types'
+import { MESSAGE_MAX, type Attach, type Attached, type Thread } from '../community/types'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import type { Talk } from '../talk/clock'
 import { NoRoom, mute } from '../talk/keep'
 import Kept from '../talk/Kept'
 import { byFile, mayGo } from '../friends/names'
+import { useCannot } from './cannot'
 import { nameOf } from './faces'
 import { People } from './People'
 import '../talk/voice.css'
@@ -31,10 +32,7 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; don
   useEffect(() => { void withOwn().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name])))) }, [])
   const noFile = !['lap', 'compare', 'analysis'].includes(kind) ? 'Only laps go in a file' : seen && !(say ? laps.every(mayGo) : laps.some(mayGo)) ? 'A sample driver\'s lap goes in no file' : null
   const files = picked.filter((h) => friends.has(h)), here = picked.filter((h) => !friends.has(h))
-  // One's own lap that only followers see, or nobody: whoever it is sent to is told by the server that it is gone, and who sent it heard "Sent" (SRV-101).
-  const [mine, own] = useState<ReadonlySet<string> | null>(null), closed = laps.filter((p) => p.mine).map((p) => p.visibility), shut = closed.includes('private'), narrow = shut || closed.includes('followers')
-  useEffect(() => { if (import.meta.env.VITE_ONLINE && narrow) void withCircle().then((r) => own(new Set(r.people.filter((u) => r.follows(u.id, r.id)).map((u) => u.id))), () => {}) }, [narrow])
-  const note = (of: readonly User[]) => { if (!import.meta.env.VITE_ONLINE || !narrow) return null; if (shut) return "Can't open it: only you see this lap"; const out = mine && of.filter((u) => !mine.has(u.id)); return out?.length ? of.length === 1 ? "Can't open it: doesn't follow you" : `${out.length} of them can't open it: they don't follow you` : null }
+  const note = useCannot(seen)
   const near = useMemo(() => laps.filter((p) => !p.mine).map((p) => p.author), [seen])
   const go = async () => {
     set(true)

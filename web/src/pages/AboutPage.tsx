@@ -21,7 +21,8 @@ async function details(): Promise<string> {
 const Sees = () => (
   <>
     {VISIBILITIES.map((v) => <SheetRow key={v} icon={<Icon name={SIGN[v]} />} title={`A lap: ${WHO[v]}`} line={SEES[v]} />)}
-    <SheetRow icon={<Icon name="users" />} title="Your page" line="Your name, picture, bio, clubs and how many follow you: anybody" />
+    <SheetRow icon={<Icon name="users" />} title="Your page" line="Name, picture, bio, class, kart, home track, clubs and how many follow you: anybody" />
+    <SheetRow icon={<Icon name="plus-circle" />} title="Stories" line="Whoever may see the lap in it, for a day, or for as long as it is in a highlight" />
     <SheetRow icon={<Icon name="paper-plane-tilt" />} title="Messages" line="Those in the conversation, and we, where one is reported. Who may write to you is set in Settings" />
   </>
 )

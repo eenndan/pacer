@@ -4,7 +4,7 @@ import './fullField.css'
 
 /** So few are left that it is worth saying: a tenth, from 5 to 20. */
 const few = (most: number): number => Math.min(20, Math.max(5, Math.round(most / 10)))
-let field: HTMLInputElement | null = null, note: HTMLElement | null = null, aloud: HTMLElement | null = null, was = '', frame = 0, x = 0, y = 0
+let field: HTMLInputElement | null = null, note: HTMLElement | null = null, aloud: HTMLElement | null = null, was = '', frame = 0, x = 0, y = 0, letters = 0, composing = false
 
 function away(): void {
   cancelAnimationFrame(frame)
@@ -16,6 +16,8 @@ function away(): void {
 function place(): void {
   if (!field || !note) return
   if (!field.isConnected) return away()
+  // Sent, or a name put in from a list: the page changes the words itself, and tells nobody.
+  if (field.value.length !== letters && !composing) { const left = field.maxLength - field.value.length; return left <= few(field.maxLength) ? say(field, left) : away() }
   const r = field.getBoundingClientRect(), n = note.getBoundingClientRect(), to = field.tagName === 'TEXTAREA' ? r.bottom - n.height - 8 : r.top + (r.height - n.height) / 2, side = r.right - n.width - 10
   // By how far it is from there: in a sheet on its way it is held by the sheet, and not by the window.
   x += Math.round(side - n.left); y += Math.round(to - n.top)
@@ -36,6 +38,7 @@ function say(f: HTMLInputElement, left: number, refused = false): void {
     // In a sheet: what is outside of one is under it.
     ;(f.closest('dialog') ?? document.body).append(note, aloud)
   }
+  letters = f.value.length
   const n = note!, full = left <= 0
   n.textContent = full ? `Full: ${f.maxLength}` : `${left} left`
   n.classList.toggle('full', full)
@@ -59,7 +62,8 @@ export function sayWhenFull(): void {
     if (left <= few(f.maxLength)) say(f, left); else if (f === field) away()
   }
   addEventListener('input', look)
-  addEventListener('compositionend', look)
+  addEventListener('compositionstart', () => { composing = true })
+  addEventListener('compositionend', (e) => { composing = false; look(e) })
   addEventListener('beforeinput', (e) => {
     const f = e.target as HTMLInputElement, more = e.data ?? e.dataTransfer?.getData('text')
     if (more && !e.isComposing && counts(f) && f.value.length - ((f.selectionEnd ?? 0) - (f.selectionStart ?? 0)) + more.length > f.maxLength) say(f, 0, true)

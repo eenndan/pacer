@@ -85,7 +85,7 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
   }, [got.data, cls]), classBoard = useAsync(() => (cls ? boardNear(trackId, { vehicleClass: cls }, { first: 40, timeS: focus?.lapTimeS }).then((b) => ({ laps: b.rows.map((x) => fromPost(x.post)), part: b.rows.length < b.total })) : Promise.resolve(null)), [trackId, cls])
   const [busy, load] = useState(false), id = idIn(q), link = /[#/]/.test(q) && id
   // Of more than are here the server looks for a name (SRV-75).
-  const [seek, look] = useState(''), part = cls ? classBoard.data?.part : got.data?.part, named = useAsync(async () => (part && seek ? (await boardNear(trackId, cls ? { vehicleClass: cls } : {}, { first: 0, q: seek })).rows.map((e) => fromPost(e.post)) : null), [trackId, cls, part ? seek : ''], 'still')
+  const [seek, look] = useState(''), part = cls ? classBoard.data?.part ?? !!classBoard.error : got.data?.part, named = useAsync(async () => (part && seek ? (await boardNear(trackId, cls ? { vehicleClass: cls } : {}, { first: 0, q: seek })).rows.map((e) => fromPost(e.post)) : null), [trackId, cls, part ? seek : ''], 'still')
   useEffect(() => { const t = setTimeout(() => look(link ? '' : q.trim()), 120); return () => clearTimeout(t) }, [q])
   const paste = async (): Promise<void> => {
     load(true)
@@ -100,13 +100,13 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
   const groups = got.data ? [...(here ? own : []), ...got.data.groups.slice(0, 3), ...(here ? [] : own), got.data.groups[3]!, { name: 'Leaderboard', laps: named.data ?? classBoard.data?.laps ?? board }] : []
   const alike = (got.data?.alike ?? []).filter((x) => !q || matches(x.post.author.name, q) || matches(x.post.author.handle, q)).map((x) => ({ slot: fromPost(x.post), why: x.why.join(', ') }))
   const mine = got.data?.groups[0]!.laps ?? []
-  const any = groups.some((g) => shown(g).length), asking = !!q && !!part && (seek !== q.trim() || (!named.data && !named.error))
+  const any = groups.some((g) => shown(g).length), asking = !!q && (cls && !classBoard.data && !classBoard.error || !!part && (seek !== q.trim() || (!named.data && !named.error)))
   return (
     <div class="cp">
       <label class="cp-search"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Driver, or paste a link" aria-label="Find a driver, or paste a link to a lap" value={q} onInput={(e) => ask(e.currentTarget.value)} /></label>
       {link ? <button type="button" class="k-btn wide" disabled={busy} onClick={() => void paste()}><Icon name="link-simple" size={20} />Add the lap at this link</button> : got.error ? <p class="k-meta">{got.error}</p> : !got.data ? [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={56} />) : <>{focus && alike.length ? <section data-in="alike"><h3>{focus.mine ? 'Most like your lap' : `Most like ${nameOf(focus!)}’s lap`}</h3>{alike.map(({ slot, why }) => <LapRow key={slot.key} slot={slot} when={slot.post.mine ? whenIn(mine, slot) : undefined} why={why[0]!.toUpperCase() + why.slice(1)} beside={focus!.lapTimeS} on={props.taken(slot.key)} onPick={() => props.onPick(slot)} />)}</section> : null}{groups.map((g) => {
-        // The first forty; whoever is behind them is found by name. Those of a leaderboard of fifty were cut off before they were looked through: "Nobody by that name" (SRV-101).
-        const is = g.name === 'Leaderboard', every = shown(g), laps = is ? every.slice(0, 40) : every
+        // The first forty of all classes; whoever is behind them is found by name. Of one class all that came, for those beside one's own lap are among them. Those of a leaderboard of fifty were cut off before they were looked through: "Nobody by that name" (SRV-101).
+        const is = g.name === 'Leaderboard', every = shown(g), laps = is && !cls && !q ? every.slice(0, 40) : every
         return laps.length || is ? (
           <section key={g.name} data-in={g.name}>
             <h3>{g.name}</h3>
@@ -116,7 +116,7 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
           </section>
         ) : null
       })}</>}
-      {got.data && !any && !link && !asking ? <p class="k-meta">Nobody by that name has a lap here.</p> : null}
+      {got.data && !any && !link && !asking ? <p class="k-meta">{q && part && named.error ? 'The search didn’t get there. Try the name again.' : 'Nobody by that name has a lap here.'}</p> : null}
     </div>
   )
 }

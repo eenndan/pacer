@@ -34,7 +34,9 @@ export const filmOf = (p: LapPost) => (p.media?.state === 'ready' ? () => import
 const record = (p: LapPost) => p.honour?.kind === 'record' && p.honour.stands
 const best = (p: LapPost) => p.honour?.kind === 'best' && p.honour.stands
 export const openOf = (p: LapPost): string => (p.session ? to.session(p.id) : to.lap(p.id))
-const said = (p: LapPost, by?: boolean) => `${by ? `${whose(p)}, ` : ''}${lapTime(p.lapTimeS)} at ${p.track.name}${record(p) ? ', class record' : best(p) ? ', personal best' : ''}${p.media?.state === 'ready' ? ', video' : ''}`
+/** Of one's own that not everybody sees; whose it is not has no say in it, and "your followers" are others. */
+const shut = (p: LapPost): string | null => (!p.mine || p.source || p.visibility === 'public' ? null : p.visibility === 'private' ? 'Only you see it' : 'Only your followers see it')
+const said = (p: LapPost, by?: boolean) => `${by ? `${whose(p)}, ` : ''}${lapTime(p.lapTimeS)} at ${p.track.name}${record(p) ? ', class record' : best(p) ? ', personal best' : ''}${p.media?.state === 'ready' ? ', video' : ''}${shut(p) ? `. ${shut(p)}` : ''}`
 
 /** A press that is held calls `f`, and the click that follows it is no click. */
 function useHold(f: () => void) {
@@ -54,7 +56,7 @@ export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: 
   const marks = (
     <>
       <span class="pt-marks">
-        {post.visibility === 'public' || post.source ? null : <Icon name={SIGN[post.visibility]} size={16} label={post.visibility === 'private' ? 'Only you see it' : 'Only your followers see it'} />}
+        {shut(post) ? <Icon name={SIGN[post.visibility]} size={16} label={shut(post)!} /> : null}
         {post.session ? <Icon name="rows" size={16} /> : null}
         {post.media?.state === 'ready' && !big ? <Icon name="play" fill size={16} /> : null}
         {record(post) ? <Icon name="crown" fill size={16} class="rec" /> : best(post) ? <Icon name="star" fill size={16} class="pb" /> : null}

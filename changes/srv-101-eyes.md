@@ -6,7 +6,7 @@
 
 ### Changed
 - Who can see a lap is said in whole sentences, and your own laps carry a sign of it.
-- Before you send a lap to somebody who can't open it, Pacer says so.
+- Before you send a lap or a comparison to somebody who can't open it, Pacer says so.
 - Blocking says what it does; the link after it leads to the list of whom you blocked.
 - A nearly full field counts its last letters inside itself, and covers nothing.
 - A driver's name may have 60 letters, and stands whole on their lap.

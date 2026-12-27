@@ -11,6 +11,7 @@ import type { Draft as Waits } from '../talk/keep'
 import { talkHref } from '../talk/live'
 import { useWaiting } from '../talk/useWaiting'
 import { pickAttach } from './AttachPicker'
+import { useCannot } from './cannot'
 import { spotsOf, withPlace, placeOf, spotAt, type Spot } from './places'
 
 // Typed and not sent, while this tab lives: a page has to be loaded again before a microphone that was refused is asked for once more (WEB-268).
@@ -60,7 +61,7 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
     f.style.height = 'auto'
     f.style.height = `${Math.min(f.scrollHeight, 132)}px`
   }, [text])
-  const ready = !!text.trim() || !!ref
+  const ready = !!text.trim() || !!ref, cannot = useCannot(seen)(props.people)
   const go = () => {
     if (!ready) return
     props.onSend({ text: text.trim(), ...(ref ? { attach: ref } : {}), ...(to ? { replyTo: to.id } : {}), ...(said ? { talk: said.talk, waits: said.id, ...(said.bytes ? { sound: said.bytes } : {}) } : {}) })
@@ -74,6 +75,7 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
       {seen ? (
         <div class="ms-att">
           <div class="ms-att-row"><CompareCard of={seen} look="row" class="ms-att-card" /><button type="button" class="k-icon-btn" aria-label="Take it out" onClick={() => change(null)}><Icon name="x" size={18} /></button></div>
+          {cannot ? <p class="k-meta ms-cannot" role="status"><Icon name="lock-simple" size={14} />{cannot}</p> : null}
           {spots.length ? <div class="k-chips ms-spots" role="group" aria-label="The place it is about">
             <button type="button" class="k-chip" aria-pressed={!at} onClick={() => attach(withPlace(ref!, undefined))}>Whole lap</button>
             {spots.map((s) => <button key={s.n} type="button" class="k-chip" aria-pressed={at?.n === s.n} onClick={() => attach(withPlace(ref!, { atM: s.atM }))}>C{s.n}</button>)}

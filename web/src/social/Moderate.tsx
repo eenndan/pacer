@@ -11,7 +11,7 @@ import { type About, aboutWhat, failed } from './ui'
 
 /** What is wrong with it: one of the reasons there are. */
 /** What a block does. Online also what it does not: whoever signs out reads what is public (SRV-101). */
-const APART = import.meta.env.VITE_ONLINE ? 'they cannot find you, follow you or write to you, and neither of you sees the other\'s laps or comments. Signed out, anybody can still see what is public.' : "neither of you sees the other's laps or comments, and neither follows the other."
+const APART = import.meta.env.VITE_ONLINE ? 'they cannot find you, follow you or write to you, and neither of you sees the other\'s laps or comments. What you followed, liked and commented of each other goes for good. Signed out, anybody can still see what is public.' : "neither of you sees the other's laps or comments, and neither follows the other."
 function Telling(props: { about?: 'driver'; busy: boolean; tell: (reason: ReportReason) => void; back: () => void }) {
   const [reason, setReason] = useState<ReportReason | null>(null)
   return (
