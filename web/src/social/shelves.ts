@@ -1,0 +1,21 @@
+// Which part of Activity each kind of news belongs to, for the chips over the list and for what a person wants none of (SRV-101). Plain data and no import: the server counts by the same (server/src/domains/activity.ts).
+export type Shelf = 'race' | 'talk' | 'laps' | 'who'
+/** What can be put away by itself: the shelves, and what clubs say, which is on the shelf of talk and is not talk with the reader. */
+export type Part = Shelf | 'club'
+export const PARTS: readonly Part[] = ['race', 'talk', 'laps', 'who', 'club']
+/** A kind that stands in none of them is always shown: what staff decided, and what is new here and not sorted yet. */
+export const OF: Record<string, Part> = {
+  like: 'laps', reaction: 'laps',
+  comment: 'talk', reply: 'talk', mention: 'talk', message: 'talk', 'review-asked': 'talk', reviewed: 'talk', analysis: 'talk',
+  follow: 'who', club: 'club', 'club-answer': 'club',
+  beaten: 'race', 'corner-lost': 'race', passed: 'race', rival: 'race', goal: 'race', ending: 'race', ended: 'race', duel: 'race', 'duel-turn': 'race', 'duel-ended': 'race', friend: 'race', day: 'race', badge: 'race',
+}
+export const shelfOf = (kind: string): Shelf => { const p = OF[kind]; return p === 'club' ? 'talk' : p ?? 'who' }
+
+/** Those put away, as they are kept: "race laps". */
+export const QUIET = 'pacer.quiet', QUIET_RE = /^(race|talk|laps|who|club)( (race|talk|laps|who|club)){0,4}$/
+export function quiet(): ReadonlySet<Part> {
+  try { const v = localStorage.getItem(QUIET) ?? ''; return new Set(QUIET_RE.test(v) ? v.split(' ') as Part[] : []) } catch { return new Set() }
+}
+export const isQuiet = (kind: string, of: ReadonlySet<Part>): boolean => { const p = OF[kind]; return !!p && of.has(p) }
+export const partsOf = (shelf: Shelf | 'all'): readonly Part[] => (shelf === 'all' ? PARTS : shelf === 'talk' ? ['talk', 'club'] : [shelf])

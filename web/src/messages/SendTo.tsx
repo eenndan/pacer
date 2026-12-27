@@ -22,8 +22,8 @@ import './messages.css'
 
 /** `spoken`: a talk over what is sent (WEB-268). */
 interface Spoken { talk: Talk; sound?: Blob }
-function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; done: (threads: string[], names: string, friends: string[], text: string, spoken?: Spoken) => void }) {
-  const [picked, pick] = useState<string[]>(typeof props.first === 'string' ? [props.first] : []), [groups, choose] = useState<Thread[]>(typeof props.first === 'object' ? [props.first] : []), [text, write] = useState(''), [busy, set] = useState(false), [seen, see] = useState<Attached | null>(null), [say, speak] = useState(props.spoken), [full, noRoom] = useState(false)
+function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; words?: string; done: (threads: string[], names: string, friends: string[], text: string, spoken?: Spoken) => void }) {
+  const [picked, pick] = useState<string[]>(typeof props.first === 'string' ? [props.first] : []), [groups, choose] = useState<Thread[]>(typeof props.first === 'object' ? [props.first] : []), [text, write] = useState(props.words ?? ''), [busy, set] = useState(false), [seen, see] = useState<Attached | null>(null), [say, speak] = useState(props.spoken), [full, noRoom] = useState(false)
   // Pressed again after a failure, nobody gets it twice.
   const keys = useRef(new Map<string, string>()).current, keyOf = (h: string) => { const k = keys.get(h) ?? crypto.randomUUID(); keys.set(h, k); return k }
   useEffect(() => { void resolve(props.what).then(see) }, [])
@@ -33,7 +33,7 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; don
   const noFile = !['lap', 'compare', 'analysis'].includes(kind) ? 'Only laps go in a file' : seen && !(say ? laps.every(mayGo) : laps.some(mayGo)) ? 'A sample driver\'s lap goes in no file' : null
   const files = picked.filter((h) => friends.has(h)), here = picked.filter((h) => !friends.has(h))
   const note = useCannot(seen), field = useRef<HTMLTextAreaElement>(null)
-  useLayoutEffect(() => { const f = field.current!; f.style.height = 'auto'; f.style.height = `${Math.min(f.scrollHeight, 200)}px` }, [text])
+  useLayoutEffect(() => { const f = field.current!; f.style.height = 'auto'; f.style.height = `${Math.min(f.scrollHeight, 200)}px` }, [text, seen])   // and once the sheet stands: words that were there from the start are measured before it does
   const near = useMemo(() => laps.filter((p) => !p.mine).map((p) => p.author), [seen])
   const nobody = !(picked.length || groups.length)
   const go = async () => {
@@ -60,10 +60,10 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; don
     </div>
   )
 }
-/** Whether it was sent, or a file was made of it. `first`: who is chosen already, whose face was pressed in the send sheet: sent at once from there it went without a word, and could not be taken back (SRV-101). */
-export async function openSendTo(what: Attach, spoken?: Spoken, first?: string | Thread): Promise<boolean> {
+/** Whether it was sent, or a file was made of it. `first`: who is chosen already, whose face was pressed in the send sheet: sent at once from there it went without a word, and could not be taken back (SRV-101). `words`: written already, to be changed. */
+export async function openSendTo(what: Attach, spoken?: Spoken, first?: string | Thread, words?: string): Promise<boolean> {
   let sent = false, file: { to: string[]; note: string; talk?: Talk; sound?: Blob } | null = null as never
-  await openSheet({ title: 'Send to', tall: 0.9 }, (close) => <To what={what} spoken={spoken} first={first} done={(ids, names, friends, note, say) => {
+  await openSheet({ title: 'Send to', tall: 0.9 }, (close) => <To what={what} spoken={spoken} first={first} words={words} done={(ids, names, friends, note, say) => {
     if (friends.length) file = { to: friends, note, ...say }
     if (ids.length) { sent = true; toast(`Sent to ${names}`, { action: { label: 'Open', run: () => { location.hash = to.messages(ids[0]) } } }) }
     close()

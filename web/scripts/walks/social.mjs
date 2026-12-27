@@ -57,7 +57,7 @@ export default {
     const chat = page.getByRole('region', { name: 'Kerb Heron' }), href = new URL('#/lap/s3', page.url()).href
     await chat.getByRole('textbox').fill(`This one: ${href}.`)
     await chat.getByRole('button', { name: 'Send', exact: true }).click()
-    await chat.getByRole('link', { name: href }).click()
+    await chat.getByRole('link', { name: 'See the lap' }).click()
     await page.waitForURL(/#\/lap\/s3$/)
   } },
   // "At C4" stood under the picture of a film, and which bend that is was nowhere to be seen, neither when it was chosen nor when it came (SRV-101).
