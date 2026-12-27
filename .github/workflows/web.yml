@@ -48,7 +48,7 @@ jobs:
           web=$(has '^(web|pacer|changes)/|^\.github/workflows/web\.yml$')
           server=$(has '^(server|web/online|web/src)/|^web/package-lock\.json$|^\.github/workflows/web\.yml$')
           # Not left out after a merge, as the two above are: the longer of these walks go on a push alone.
-          online=$(has '^(server|web/online|web/src|web/scripts/online)/|^web/scripts/online\.mjs$|^web/package-lock\.json$|^\.github/workflows/web\.yml$')
+          online=$(has '^(server|web)/|^\.github/workflows/web\.yml$')
           # SRV-94: a merge whose files are, to the byte, those of its pull request has been checked with them: of 45 merges 41 were, and these second runs were
           # 38 % of all machine time, while pull requests waited for a machine. Left out is only what the newest run of that head did, all of it, and well.
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = web/main ] && head=$(git rev-parse -q --verify HEAD^2) && git diff --quiet HEAD^2 HEAD; then
