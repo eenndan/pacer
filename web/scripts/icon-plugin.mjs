@@ -10,7 +10,7 @@ export function iconPlugin() {
   // Not `x['rows']`: that is a key. And nothing in src/analysis/: it calculates and draws no icon, its 'star' and 'clock' are words.
   const more = join(kit, 'iconsMore.ts'), one = new RegExp(`(?<!\\w\\[)["'](?:${namesIn('iconsMore.ts').join('|')})["']`)
   return {
-    name: 'pacer-icons', enforce: 'pre',
+    name: 'pacer-icons',   // after what online/instead.mjs puts in, which may name an icon too
     transform(code, id) {
       const file = id.split('?')[0]
       if (!file.startsWith(web) || file.includes('/node_modules/') || !/\.tsx?$/.test(file) || file.includes('/src/analysis/') || /\/kit\/icons(More)?\.ts$/.test(file)) return

@@ -1,5 +1,6 @@
 /* Hot laps (WEB-213): the viewer over everything, the sheet that adds one, those that are kept. The row on Home: row.css. */
-.st-kept { height: 104px; } .st-round { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; overflow: hidden; background: var(--sf2); outline: 1px solid var(--hair-2); outline-offset: 3px; margin: 4px; } .st-round > img { width: 100%; height: 100%; object-fit: cover; }
+/* Whichever of the two sheets comes first. */
+.st-row.st-kept { height: 104px; } .st-round { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; overflow: hidden; background: var(--sf2); outline: 1px solid var(--hair-2); outline-offset: 3px; margin: 4px; } .st-round > img { width: 100%; height: 100%; object-fit: cover; }
 .k-row .st-round { width: 36px; height: 36px; margin: 0; outline-offset: 1px; }
 .st-more { position: absolute; top: 38px; right: -12px; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--fg-2); }
 
