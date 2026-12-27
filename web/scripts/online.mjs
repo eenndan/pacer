@@ -20,7 +20,7 @@ import { deal } from './edge-runner.mjs'
  *  its own cases, and with a folder it asked nothing and said that all was well.
  *  `alone`: it holds films that a browser makes to a time, so nobody computes beside it: after the others, by itself. */
 const WALKS = {
-  again: { s: 13, bare: true }, another: { s: 45 }, day: { s: 32 }, dayfound: { s: 60 }, due: { s: 15 }, duel: { s: 11 }, eyes: { s: 14 }, felt: { s: 150, empty: true }, filed: { s: 25 }, first: { s: 105, empty: true }, keep: { s: 69, alone: true }, keys: { s: 16 }, laid: { s: 57 }, learn: { s: 47, empty: true }, left: { s: 88, empty: true }, midway: { s: 15 }, newcomer: { s: 94 }, notices: { s: 44 }, outlasts: { s: 82 }, person: { s: 45, own: true }, pictures: { s: 116 }, resent: { s: 7 }, signin: { s: 15 }, signout: { s: 13 }, tabs: { s: 29 }, together: { s: 233, empty: true }, two: { s: 40 },
+  told: { s: 25 }, again: { s: 13, bare: true }, another: { s: 45 }, day: { s: 32 }, dayfound: { s: 60 }, due: { s: 15 }, duel: { s: 11 }, eyes: { s: 14 }, felt: { s: 150, empty: true }, filed: { s: 25 }, first: { s: 105, empty: true }, keep: { s: 69, alone: true }, keys: { s: 16 }, laid: { s: 57 }, learn: { s: 47, empty: true }, left: { s: 88, empty: true }, midway: { s: 15 }, newcomer: { s: 94 }, notices: { s: 44 }, outlasts: { s: 82 }, person: { s: 45, own: true }, pictures: { s: 116 }, resent: { s: 7 }, signin: { s: 15 }, signout: { s: 13 }, tabs: { s: 29 }, together: { s: 233, empty: true }, two: { s: 40 },
 }
 /** What is no walk to be run by itself, and why. */
 const NOT = {

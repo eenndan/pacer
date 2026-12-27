@@ -1,0 +1,105 @@
+// What the maker of a club says to everybody in it, and what they answer (SRV-99, domains/groups/posts.ts): said once, read by those who are in it alone, answered once a person, quiet for who wants it so,
+// hidden by a block and by staff, gone with who said it.
+import { BASE, as, done, ok, monthOld } from '../client.mjs'
+const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
+const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(JSON.stringify(a)); return a.result }
+const same = (what, a, b) => { const is = JSON.stringify(a) === JSON.stringify(b); ok(what, is); if (!is) console.log('     is ', JSON.stringify(a), '\n     not', JSON.stringify(b)) }
+const run = Date.now().toString(36).slice(-6), h = (x) => `told_${x}_${run}`, K = 'more/clubs/', day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
+const [boss, ann, ben, cid, out] = await Promise.all(['boss', 'ann', 'ben', 'cid', 'out'].map(async (x) => { const p = await as(h(x)); return Object.assign(p, { h: h(x), id: (await p.ask('social/me')).id }) })), nobody = await as()
+await monthOld(boss, ann, ben, cid, out)
+const track = (await boss.ask('social/tracks'))[0].id, club = (await boss.ask('social/makeClub', { name: `Told ${run}`, homeTrackId: track })).id, posts = (p) => p.ask(`${K}posts`, club), join = (p, on) => p.ask('social/joinClub', club, on)
+await Promise.all([ann, ben, cid].map((p) => join(p)))
+/** What of the kind is in their Activity, of this club. */
+const news = async (p, kind = 'club') => (await p.ask('social/activity')).items.filter((i) => i.kind === kind && i.club.id === club)
+const tell = (what, key, p = boss) => p.ask(`${K}tell`, club, what, key), answer = (p, id, what) => p.ask(`${K}answer`, id, what), sees = async (id, ...who) => (await Promise.all(who.map(async (p) => (await posts(p)).items.some((x) => x.id === id)))).join()
+
+// ---- said
+same('nothing yet', await posts(ann), { items: [], next: null })
+const ask = { text: '  Practice on Saturday, bring slicks. ', on: day(3), at: '09:30', trackId: track }
+const [one, two] = await Promise.all([tell(ask, `told-${run}-1`), tell(ask, `told-${run}-1`)]), p1 = one.id
+same('sent twice at once with one key it is said once', [two.id, (await posts(boss)).items.length, (await news(ann)).length], [p1, 1, 1])
+same('and again later', [(await tell(ask, `told-${run}-1`)).id, (await posts(boss)).items.length], [p1, 1])
+same('as it was meant', (({ text, day: d, of, mine, by }) => [text, d.on, d.at, d.track.id, d.yes, d.no, of, mine, by.id])((await posts(boss)).items[0]), ['Practice on Saturday, bring slicks.', ask.on, '09:30', track, 0, 0, 0, true, boss.id])
+same('everybody in it is told, who said it is not, nor who is not in it', await Promise.all([ann, ben, cid, boss, out].map(async (p) => (await news(p)).length)), [1, 1, 1, 0, 0])
+same('with what it says, that it asks, and where', (({ who, text, asks, club: k, href }) => [who.id, text, asks, k.name, href])((await news(ann))[0]), [boss.id, 'Practice on Saturday, bring slicks.', true, `Told ${run}`, `#/club/${club}?told`])
+ok('only who made it tells everybody', await ann.fails('forbidden', `${K}tell`, club, { text: 'x' }) && await out.fails('forbidden', `${K}tell`, club, { text: 'x' }) && await nobody.fails('signed-out', `${K}tell`, club, { text: 'x' }))
+const wrong = [{}, { text: ' ' }, { text: 'x'.repeat(601) }, { text: 5 }, { text: 'x', on: '2026-02-30' }, { text: 'x', on: day(-5) }, { text: 'x', on: day(900) }, { text: 'x', at: '09:00' }, { text: 'x', on: day(1), at: '25:00' }, { text: 'x', trackId: track }, { text: 'x', on: day(1), trackId: 'nowhere' }, { text: 'x', more: 1 }, null, 'x', ['x']]
+ok('what cannot be said', (await Promise.all(wrong.map((x) => boss.fails('invalid', `${K}tell`, club, x)))).every(Boolean) && await boss.fails('invalid', `${K}tell`, club, { text: 'x' }, 'a b'))
+
+// ---- read by who is in it
+ok('who is not in it reads none of it, and of one of them hears that it never was', await out.fails('forbidden', `${K}posts`, club) && await nobody.fails('signed-out', `${K}posts`, club) && await out.fails('not-found', `${K}answer`, p1, { yes: true }) && await out.fails('not-found', `${K}answer`, 'cp-never', { yes: true }) && await out.fails('not-found', 'social/report', 'club-post', p1, 'Spam'))
+
+// ---- answered
+await Promise.all([answer(ann, p1, { yes: true }), answer(ann, p1, { yes: true }), answer(ben, p1, { yes: false, text: 'At work' })])
+const said = (await posts(boss)).items[0]
+same('one answer a person', [said.day.yes, said.day.no, said.of, said.answers.map((a) => [a.user.id, a.yes, a.text]).sort()], [1, 1, 2, [[ann.id, true, ''], [ben.id, false, 'At work']].sort()])
+same('who asked is told in one line, however many answer', (await news(boss, 'club-answer')).map((i) => [i.yes, i.of]), [[1, 2]])
+same('changed: the words stay', (({ day: d, me }) => [d.yes, d.no, me])(await answer(ben, p1, { yes: true })), [2, 0, { yes: true, text: 'At work' }])
+same('told once, and the row asks no more', (await news(ann)).map((i) => i.asks), [undefined])
+same('taken back', (({ day: d, me, of }) => [d.yes, of, me])(await answer(ann, p1, { yes: null })), [1, 1, undefined])
+ok('what is no answer', (await Promise.all([{ yes: 1 }, { text: 'x'.repeat(201) }, { text: 5 }, { no: true }, null].map((x) => ann.fails('invalid', `${K}answer`, p1, x)))).every(Boolean) && await nobody.fails('signed-out', `${K}answer`, p1, { yes: true }))
+await answer(ann, p1, { yes: true })
+const p2 = (await tell({ text: 'New colours' }, `told-${run}-2`)).id
+ok('one that asks about no day is answered in words alone', await ann.fails('invalid', `${K}answer`, p2, { yes: true }) && (await answer(ann, p2, { text: ' Nice ' })).me.text === 'Nice')
+await db(`UPDATE club_posts SET on_date = '${day(-4)}' WHERE id = '${p1}'`)
+ok('a day that is over is answered no more, nor asked about', await cid.fails('invalid', `${K}answer`, p1, { yes: true }) && !(await news(cid)).find((i) => i.text.startsWith('Practice')).asks)
+await db(`UPDATE club_posts SET on_date = '${ask.on}' WHERE id = '${p1}'`)
+
+// ---- quiet, muted, blocked
+await cid.ask(`${K}setQuiet`, club, true); await cid.ask(`${K}setQuiet`, club, true); await ben.ask('social/mute', boss.h, true)
+const p3 = (await tell({ text: 'Third' }, `told-${run}-3`)).id
+same('quiet, or muted who says it: nothing in Activity, and it is on the page', [await Promise.all([ann, ben, cid].map(async (p) => (await news(p)).some((i) => i.text === 'Third'))), await sees(p3, ann, ben, cid), (await posts(cid)).quiet], [[true, false, false], 'true,true,true', true])
+await ben.ask('social/mute', boss.h, false); await cid.ask(`${K}setQuiet`, club, false)
+ok('and again as before', !('quiet' in (await posts(cid))) && await out.fails('forbidden', `${K}setQuiet`, club, true) && await cid.fails('invalid', `${K}setQuiet`, club, 'x'))
+await boss.ask('social/mute', ben.h, true)
+same('words of who is muted are left out, that they come is not', (await posts(boss)).items.find((x) => x.id === p1).answers.filter((a) => a.user.id === ben.id).map((a) => [a.yes, a.text]), [[true, '']])
+await boss.ask('social/mute', ben.h, false)
+await ann.ask('social/block', ben.h)
+same('blocked: of each other nothing, of a third all', await Promise.all([ann, ben, boss].map(async (p) => { const x = (await posts(p)).items.find((y) => y.id === p1); return [x.day.yes, x.answers.length] })), [[1, 1], [1, 1], [2, 2]])
+await ann.ask('social/block', ben.h, false)
+await cid.ask('social/block', boss.h)
+const p4 = (await tell({ text: 'Fourth' }, `told-${run}-4`)).id
+same('who blocked who says it reads none of it', [await sees(p4, cid, ann), (await news(cid)).length, await cid.fails('not-found', `${K}answer`, p4, { text: 'x' })], ['false,true', 0, true])
+await cid.ask('social/block', boss.h, false)
+
+// ---- reported, and put away by staff
+await ann.ask('social/report', 'club-post', p2, 'Spam'); await boss.ask('social/report', 'club-answer', (await posts(boss)).items.find((x) => x.id === p2).answers[0].id, 'Spam')
+const staff = await as('ties_staff')
+if (await staff.fails('not-found', 'more/staff/reports')) ok('ties_staff is staff (npm run try sees to it; one file by itself: scripts/staff.mjs)', false)
+else {
+  const open = (await staff.ask('more/staff/reports')).items, a = open.find((r) => r.kind === 'club-post' && r.aboutId === p2), b = open.find((r) => r.kind === 'club-answer' && r.text === 'Nice')
+  same('staff read what was said, and by whom', [a?.text, a?.who.id, b?.who.id], ['New colours', boss.id, ann.id])
+  await staff.ask('more/staff/decide', a.key, 'hide', 'Not here'); await staff.ask('more/staff/decide', b.key, 'hide', 'Not here')
+  same('hidden: its own writer sees it, nobody else', await sees(p2, boss, ann, ben), 'true,false,false')
+  same('of an answer too', (await posts(boss)).items.find((x) => x.id === p2).answers.length, 0)
+  await answer(boss, p2, { text: 'Why?' })
+  await staff.ask('more/staff/hide', 'club-post', p2, false)
+  same('and put back', await sees(p2, ann, ben), 'true,true')
+  await staff.ask('more/staff/hide', 'club', club, true)
+  ok('a club that is hidden tells nobody anything', !(await ann.raw(`${K}posts`, club)).value?.items.length && !(await news(ann)).length)
+  await staff.ask('more/staff/hide', 'club', club, false)
+}
+
+// ---- left, and gone
+await join(ben, false)
+ok('who left reads none of it, and is counted no more', await ben.fails('forbidden', `${K}posts`, club) && !(await news(ben)).length && (await posts(boss)).items.find((x) => x.id === p1).day.yes === 1)
+await cid.ask(`${K}setQuiet`, club, true); await join(cid, false); await join(cid, true); await join(ben, true)
+same('back in it: what was said is there, and it is not quiet', [(await posts(ben)).items.length, 'quiet' in (await posts(cid))], [4, false])
+ok('taken back by who said it alone', (await ann.raw(`${K}dropPost`, p3), await sees(p3, ann)) === 'true')
+await boss.ask(`${K}dropPost`, p3); await boss.ask(`${K}dropPost`, p3)
+same('gone, from Activity too, with its answers', [await sees(p3, boss, ann), (await news(ann)).some((i) => i.text === 'Third'), await boss.fails('not-found', `${K}answer`, p3, { text: 'x' })], ['false,false', false, true])
+const mine = JSON.stringify(await boss.ask('more/account/takeOut')), hers = JSON.stringify(await ann.ask('more/account/takeOut'))
+ok('what they said is in what they take with them', mine.includes('New colours') && hers.includes('Nice') && !hers.includes('New colours'))
+await boss.ask('social/block', cid.h); await boss.ask('social/block', cid.h, false)
+const more = []
+for (let n = 5; n < 9; n++) more.push(await boss.raw(`${K}tell`, club, { text: `No. ${n}` }, `told-${run}-${n}`))
+same('five an hour', more.map((r) => r.error?.code ?? 'ok'), ['ok', 'unavailable', 'unavailable', 'unavailable'])
+same('and what was said before is answered all the same', (await tell(ask, `told-${run}-1`)).id, p1)
+await db(`INSERT INTO club_posts (id, club_id, by_id, at, text) SELECT 'told-${run}-' || value, '${club}', '${boss.id}', value, 'old ' || value FROM json_each('[1,2,3,4,5,6,7,8,9,10,11,12]')`)
+const first = await posts(ann), next = await ann.ask(`${K}posts`, club, first.next)
+same('by pages', [first.items.length, next.items.length, next.next, new Set([...first.items, ...next.items].map((x) => x.id)).size], [10, 6, null, 16])
+await ann.ask('more/account/close', ann.h)
+ok('an account that is closed: its answers go with it', !(await posts(boss)).items.some((x) => x.answers.some((a) => a.user.id === ann.id)) && (await db(`SELECT COUNT(*) AS n FROM club_answers WHERE user_id = '${ann.id}'`))[0].results.rows[0][0] === 0)
+await boss.ask('more/account/close', boss.h)
+same('and its words', [(await db(`SELECT COUNT(*) AS n FROM club_posts WHERE by_id = '${boss.id}'`))[0].results.rows[0][0], (await news(ben)).length], [0, 0])
+done()

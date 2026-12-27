@@ -70,7 +70,10 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
     text: ({ items: [i] }) => { const d = i!.wasS === undefined ? 0 : i!.by!.lapTimeS - i!.wasS, at = <>{T(i!.by!.lapTimeS)} at {i!.trackName}</>; return i!.text === 'answered' ? <>answered your lap: {at}</> : i!.text ? <>is back: {at}, {isLevel(d, i!.levelS) ? 'level with' : <><b class="tnum">{Math.abs(d).toFixed(2)} s</b> {d < 0 ? 'quicker than' : 'slower than'}</>} their last lap</> : <>sent you a lap: {at}</> } },
   day: { icon: 'flag-checkered', tone: 'race', shelf: 'race', text: ({ items: [i] }) => (i!.text === 'over' ? <>have a day to look back on: {i!.trackName}</> : i!.text === 'in' ? <>was there too: your day at {i!.trackName}</> : <>made a day at {i!.trackName}. Were you there too?</>), act: (i) => ({ label: i.text === 'over' ? 'Recap' : i.text ? 'Open' : 'Answer', href: opened(i), strong: !i.text }) },
   badge: { icon: 'medal', tone: 'win', shelf: 'race', own: true, text: ({ items: [i] }) => <>earned a badge: {i!.text}</> },
-  ...(import.meta.env.VITE_ONLINE ? { notice: { icon: 'info', tone: 'plain', shelf: 'who', own: true, text: ({ items: [i] }) => <>have a note: {i!.text}</> } satisfies Look } : {}),
+  ...(import.meta.env.VITE_ONLINE ? { notice: { icon: 'info', tone: 'plain', shelf: 'who', own: true, text: ({ items: [i] }) => <>have a note: {i!.text}</> } satisfies Look,
+    // To everybody in a club, by who made it, and what they answer (SRV-99): the server's alone.
+    club: { icon: 'users', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>{i!.asks ? 'asks who comes' : 'told everybody'} in {i!.club!.name}{i!.text ? <>: {said(i!)}</> : null}</>, act: (i) => ({ label: i.asks ? 'Answer' : 'Read', href: opened(i), strong: i.asks }) } satisfies Look,
+    'club-answer': { icon: 'chat-circle', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>{i!.of! > 1 ? `and ${i!.of! - 1} ${i!.of === 2 ? 'other' : 'others'} ` : ''}answered in {i!.club!.name}{i!.yes === undefined ? '' : `: ${i!.yes} coming`}</> } satisfies Look } : {}),
 }
 export const hrefFor = (r: Row): string => { const i = r.items[0]!, h = LOOKS[r.kind]!.href; return (h ? h(i) : opened(i)) ?? to.user(i.who.handle) }
 

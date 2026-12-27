@@ -22,6 +22,7 @@ import { tell } from '../live'
 import { away, ranks, seesLap, unblocked, unmuted } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
+import { posts } from './groups/posts'
 import type { SocialPart, Table } from './table'
 
 const of = (name: string): Sql => new Sql(name, [])
@@ -202,7 +203,7 @@ export const social = {
       await c.batch(on ? [
         sql`INSERT OR IGNORE INTO club_was (club_id, user_id, joined_at, left_at) SELECT club_id, user_id, joined_at, left_at FROM club_members WHERE club_id = ${r.id} AND user_id = ${me.id} AND left_at IS NOT NULL`,
         // Out of `clubs`: the last one may have left meanwhile, and the club with them.
-        sql`INSERT INTO club_members (club_id, user_id, joined_at) SELECT id, ${me.id}, ${c.now} FROM clubs WHERE id = ${r.id} ON CONFLICT (club_id, user_id) DO UPDATE SET joined_at = excluded.joined_at, left_at = NULL WHERE left_at IS NOT NULL`,
+        sql`INSERT INTO club_members (club_id, user_id, joined_at) SELECT id, ${me.id}, ${c.now} FROM clubs WHERE id = ${r.id} ON CONFLICT (club_id, user_id) DO UPDATE SET joined_at = excluded.joined_at, left_at = NULL, quiet_at = NULL WHERE left_at IS NOT NULL`,
       ] : [sql`UPDATE club_members SET left_at = ${c.now} WHERE club_id = ${r.id} AND user_id = ${me.id} AND left_at IS NULL`])
       tell(c, await membersOf(c, r.id), { names: ['clubs'] })
     }
@@ -366,6 +367,7 @@ export const more = {
     },
   },
   clubs: {
+    ...posts,
     /** `social/clubs`, a page at a time. `q`: those with it in their name. */
     page: async (c, q: unknown, cursor: unknown): Promise<ClubsPage> => {
       if (typeof q !== 'string' || q.length > 200) throw no('Look for something shorter.')

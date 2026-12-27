@@ -18,6 +18,7 @@ import { atOf, type OwnRow } from '../laps/own'
 import { firsts, told } from '../laps/told'
 import { messageAt } from '../talk/messages'
 import { storyAt } from '../talk/stories'
+import { saidAt } from '../groups/posts'
 import { commentAt, recountComments, text } from './comments'
 import { someone } from './ties'
 
@@ -44,6 +45,12 @@ export async function thing(c: Ctx, kind: unknown, id: string): Promise<{ id: st
     if (!x) throw lost('That comparison')
     const who = (await peopleOf(c, [x.by])).get(x.by), words = [...('title' in x ? [x.title, x.words] : [x.text]), 'voice' in x && x.voice ? '(with a voice)' : '', 'with' in x && x.with ? `(with a ${x.with})` : ''].filter(Boolean).join('\n')
     return { id, by: x.by, was: { ...(who ? { who } : {}), ...(words ? { text: words } : {}) } }
+  }
+  if (kind === 'club-post' || kind === 'club-answer') {
+    const x = await saidAt(c, kind, id)
+    if (!x) throw lost()
+    const who = (await peopleOf(c, [x.by])).get(x.by)
+    return { id, by: x.by, was: { ...(who ? { who } : {}), ...(x.text ? { text: x.text } : {}) } }
   }
   if (kind !== 'club' && kind !== 'challenge') throw no('That cannot be reported.')
   const t = GROUPS[kind], g = await c.one<{ name: string; about: string | null; made_by: string | null }>(sql`SELECT ${new Sql(`${t.name} AS name, ${t.about} AS about, made_by FROM ${t.table}`, [])} WHERE id = ${id} AND hidden_at IS NULL AND (made_by IS NULL OR ${unblocked(c, new Sql('made_by', []))})`)
@@ -77,12 +84,12 @@ export const social = {
 /** To anybody else there is no such question. */
 const staff = (c: Ctx): string => { if (!c.me?.staff) throw lost('That'); return c.me.id }
 /** What staff can take out of sight, and whose it is. */
-const HIDES = { lap: ['laps', 'author_id'], comment: ['comments', 'author_id'], club: ['clubs', 'made_by'], challenge: ['challenges', 'made_by'], analysis: ['analyses', 'author_id'], story: ['stories', 'by_id'], message: ['messages', 'by_id'] } as const
+const HIDES = { lap: ['laps', 'author_id'], comment: ['comments', 'author_id'], club: ['clubs', 'made_by'], challenge: ['challenges', 'made_by'], analysis: ['analyses', 'author_id'], story: ['stories', 'by_id'], message: ['messages', 'by_id'], 'club-post': ['club_posts', 'by_id'], 'club-answer': ['club_answers', 'user_id'] } as const
 export type HiddenKind = keyof typeof HIDES
 /** The data of a 'notice' in Activity: what of theirs staff took out of sight, or put back; or what became of something they reported. */
 export type NoticeData = Hid | { report: Became; of: Report['kind']; why?: string }
 interface Hid { hid: HiddenKind; id: string; back?: true; reason?: string; /** Of staff, in their words. */ why?: string }
-const THING: Record<HiddenKind, string> = { lap: 'A lap', comment: 'A comment', club: 'A club', challenge: 'A challenge', analysis: 'A comparison', story: 'A story', message: 'A message' }
+const THING: Record<HiddenKind, string> = { lap: 'A lap', comment: 'A comment', club: 'A club', challenge: 'A challenge', analysis: 'A comparison', story: 'A story', message: 'A message', 'club-post': 'A word to a club', 'club-answer': 'An answer in a club' }
 const BECAME: Record<Became, string> = { nothing: 'it stays, for it is within the rules', hide: 'it was taken out of sight', ban: 'the account was shut', done: 'we did something about it', gone: 'it is not there any more' }
 /** As its author, or who reported it, reads it (domains/activity.ts). */
 export const noticeOf = (d: NoticeData): string => ('report' in d ? `We looked at the ${d.of === 'analysis' ? 'comparison' : d.of === 'notice' ? 'problem' : d.of} you reported: ${BECAME[d.report]}. ${d.why ? `They wrote: “${d.why}” ` : ''}If you think that is wrong, tell us at “Report a problem”.` : d.back ? `${THING[d.hid]} of yours can be seen by others again.` : `${THING[d.hid]} of yours was taken out of sight by the people who look after pacer${d.reason ? `: ${d.reason}` : ''}. ${d.why ? `They wrote: “${d.why}” ` : ''}Others do not see it any more. If you think that is wrong, tell us at “Report a problem”.`)
@@ -153,6 +160,8 @@ async function asNow(c: Ctx, rows: readonly Pick<Row, 'kind' | 'about_id'>[]): P
     ask('message', sql`SELECT m.id, m.text AS what, NULL AS label, m.hidden_at, 0 AS closed, u.banned_at FROM messages m JOIN users u ON u.id = m.by_id WHERE m.id IN ${of('message')} AND m.gone_at IS NULL`),
     ask('story', sql`SELECT s.id, COALESCE(json_extract(s.body, '$.words'), json_extract(s.body, '$.poll.ask')) AS what, NULL AS label, s.hidden_at, 0 AS closed, u.banned_at FROM stories s JOIN users u ON u.id = s.by_id WHERE s.id IN ${of('story')}`),
     ask('analysis', sql`SELECT x.id, x.title || CASE WHEN x.text = '' THEN '' ELSE char(10) || x.text END AS what, NULL AS label, x.hidden_at, x.visibility = 'private' AS closed, u.banned_at FROM analyses x JOIN users u ON u.id = x.author_id WHERE x.id IN ${of('analysis')}`),
+    ask('club-post', sql`SELECT p.id, p.text AS what, NULL AS label, p.hidden_at, 0 AS closed, u.banned_at FROM club_posts p JOIN users u ON u.id = p.by_id WHERE p.id IN ${of('club-post')}`),
+    ask('club-answer', sql`SELECT a.id, a.text AS what, NULL AS label, a.hidden_at, 0 AS closed, u.banned_at FROM club_answers a JOIN users u ON u.id = a.user_id WHERE a.id IN ${of('club-answer')}`),
     ask('driver', sql`SELECT ${new Sql(USER, [])}, bio AS what, NULL AS label, NULL AS hidden_at, 0 AS closed, banned_at FROM users WHERE id IN ${of('driver')}`),
   ])
   return out

@@ -103,7 +103,7 @@ export interface HiddenGroups { clubs: Pick<Club, 'id' | 'name'>[]; challenges: 
 export const REPORT_REASONS = ['Not a real lap', 'Spam', 'Rude or hateful', 'Shows someone who did not agree to it', 'Something else'] as const
 export type ReportReason = (typeof REPORT_REASONS)[number]
 /** The last three on a server alone (SRV-98): 'notice' is one in words, from somebody who may have no account (web/online/notice.tsx). */
-export type ReportKind = 'driver' | 'lap' | 'comment' | 'club' | 'challenge' | 'message' | 'story' | 'analysis' | 'notice'
+export type ReportKind = 'driver' | 'lap' | 'comment' | 'club' | 'challenge' | 'message' | 'story' | 'analysis' | 'notice' | 'club-post' | 'club-answer'
 /** What the reader reported, as it was then: it outlives what it is about. */
 export interface Report {
   id: string
@@ -689,6 +689,8 @@ export interface ActivityItem {
     | 'notice'
     // SRV-46: `who` asks whether the reader was there too; `text` 'answered', 'in' (they are in the reader's day) or 'over' (`who` the reader); `trackName`, `href`.
     | 'day'
+    // SRV-99, from a server: the maker of a `club` the reader is in says `text` to everybody (`asks`: whether they come that day, and they have not said); and of the reader's own word, that `who` answered, the last of `of`; `yes` come.
+    | 'club' | 'club-answer'
   wasS?: number
   trackName?: string
   waits?: true
@@ -697,6 +699,9 @@ export interface ActivityItem {
   corner?: { n: number; ms: number }
   /** WEB-219: where it leads, where no Attach says it: a thread of messages. */
   href?: string
+  club?: { id: string; name: string }
+  asks?: true
+  yes?: number
   /** WEB-219: with 'reaction', where on the lap, metres. */
   place?: { atM: number }
   at: number

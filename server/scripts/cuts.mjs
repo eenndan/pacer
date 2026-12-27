@@ -54,6 +54,8 @@ const another = async () => { const h = `cutz${(++turn).toString(36)}${Date.now(
 const asks = (x, by = x.a, lap = x.one, to = x.hb) => by.ask(`${R}askReview`, { key: key(), postId: lap, ask: 'Where?', to: { handles: [to] } })
 const midnight = () => new Date().setUTCHours(0, 0, 0, 0)
 /** `make`: what is there before, and what the page asks with: the same twice, its files sent again (`args` is called for each). */
+/** A club of theirs with the other in it, and one of the other's with them in it. */
+const tomorrow = () => new Date(Date.now() + 864e5).toISOString().slice(0, 10), toldIn = async (x) => { const [c, his] = [await x.a.ask('social/makeClub', { name: `Cut #${++turn}`, homeTrackId: null }), await x.b.ask('social/makeClub', { name: `Cut #${++turn}`, homeTrackId: null })]; await x.b.ask('social/joinClub', c.id); await x.a.ask('social/joinClub', his.id); return { id: c.id, his: his.id } }
 const ACTS = {
   'post a lap': { make: (x) => { const d = draft(x); return () => ['social/share', d] } },
   'post a lap on a new track': { make: (x) => { const d = draft(x, { track: { name: `Cut ${key()} #${++turn}` } }); return () => ['social/share', d] } },
@@ -106,6 +108,9 @@ const ACTS = {
   'make a club': { make: () => { const k = key(), name = `Cut #${++turn}`; return () => ['social/makeClub', { key: k, name, homeTrackId: null }] } },
   'plan a club day': { make: async (x) => { const c = await x.a.ask('social/makeClub', { name: `Cut #${++turn}`, homeTrackId: null }), at = new Date(Date.now() + 864e5).toISOString().slice(0, 10), k = key(); return () => ['more/clubs/planDay', c.id, { day: `${x.track}~Senior~Dry~${at}~${at}`, title: 'Practice' }, k] } },
   'a note of a club': { make: async (x) => { const c = await x.a.ask('social/makeClub', { name: `Cut #${++turn}`, homeTrackId: null }), k = key(); return () => ['more/clubs/pinNote', c.id, { track: x.track, vehicleClass: 'Senior', corner: 2, text: 'Late' }, k] } },
+  'tell everybody in a club': { make: async (x) => { const c = await toldIn(x), k = key(); return () => ['more/clubs/tell', c.id, { text: 'Practice', on: tomorrow() }, k] } },
+  'answer in a club': { make: async (x) => { const c = await toldIn(x), p = await x.b.ask('more/clubs/tell', c.his, { text: 'Practice', on: tomorrow() }); return () => ['more/clubs/answer', p.id, { yes: true, text: 'With a van' }] } },
+  'take back what a club was told': { make: async (x) => { const c = await toldIn(x), p = await x.a.ask('more/clubs/tell', c.id, { text: 'Practice' }); await x.b.ask('more/clubs/answer', p.id, { text: 'Good' }); return () => ['more/clubs/dropPost', p.id] } },
   'make a challenge': { make: (x) => { const k = key(), startsAt = Date.now(); return () => ['social/makeChallenge', { key: k, title: 'Cut', trackId: x.track, vehicleClass: 'Senior', conditions: null, startsAt, endsAt: startsAt + 864e5 }] } },
   'set a goal': { make: (x) => () => ['social/setGoal', { trackId: x.track, vehicleClass: 'Senior', timeS: T - 1 }] },
   'follow somebody': { make: async (x) => { await x.a.ask('social/follow', x.hb, false); return () => ['social/follow', x.hb, true] } },

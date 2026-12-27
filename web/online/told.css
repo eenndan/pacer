@@ -1,0 +1,15 @@
+/* What everybody in a club is told, and who comes. */
+.soc .to { display: flex; flex-direction: column; gap: var(--s3); scroll-margin-top: calc(var(--bar-t, 0px) + var(--s4)); }
+.to-list, .to-lines, .to-people { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.to-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: var(--s3); align-items: start; }
+.to-one { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; padding: var(--s4); border-radius: var(--r-l); background: var(--sf1); }
+.to-one > header { display: flex; align-items: center; gap: var(--s3); min-height: 44px; } .to-one > header p { flex: 1; min-width: 0; display: flex; flex-direction: column; margin: 0; } .to-one > header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.to-text { margin: 0; font-size: 17px; line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.to-day { display: flex; flex-direction: column; gap: var(--s3); } .to-day p { display: flex; flex-direction: column; margin: 0; } .to-day p b { font-size: 20px; line-height: 26px; font-weight: 750; letter-spacing: -.02em; } .to-day p a { color: var(--fg-2); }
+.to-come { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); } .soc .to-come .k-btn { background: var(--sf2); } .soc .to-come .k-btn[aria-pressed=true] { background: var(--fg); color: var(--bg); }
+.soc .to-count { display: flex; align-items: center; gap: var(--s2); min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 15px; font-weight: 650; text-align: left; } .to-count > span:nth-child(2) { flex: 1; min-width: 0; } .to-count .bd-faces:empty { display: none; }
+.to-lines { gap: var(--s3); } .to-lines li { display: flex; align-items: flex-start; gap: var(--s3); } .to-lines li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 15px; line-height: 21px; } .to-lines p { margin: 0; } .to-lines .k-meta b { color: var(--fg); }
+.to-one form { position: relative; display: flex; } .soc .to-one input { flex: 1; min-width: 0; height: 44px; padding: 0 52px 0 var(--s4); border: 0; border-radius: 22px; background: var(--sf2); color: var(--fg); font: inherit; font-size: 16px; } .to-one form .k-icon-btn { position: absolute; right: 0; top: 0; }
+.to-asks { display: flex; }
+.to-who { display: flex; flex-direction: column; gap: var(--s5); } .to-who h3 { margin: 0 0 var(--s2); font-size: 17px; }
+.to-people a { display: flex; align-items: center; gap: var(--s3); min-height: 48px; color: var(--fg); text-decoration: none; } .to-people a > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
