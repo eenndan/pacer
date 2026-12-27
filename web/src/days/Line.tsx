@@ -22,7 +22,7 @@ export function lineOf(d: DayNear, at: At, me: string): [string, string] {
   if (d.me === 'asked') return [`${d.by?.name ?? 'Somebody'} asks: were you there too?`, at.lap || at.track ? on : `${d.track.name}, ${midway(on).replace(/^on /, '')}`]
   if (d.fits) return [`Is it from your day here${who ? ` with ${who}` : ''}?`, `${on}. Put it in`]
   if (d.made) return [at.lap ? `In your day here${who ? ` with ${who}` : ''}` : `Your day ${here}`, at.lap ? on : `${on}, ${n > 1 ? `${n + 1} drivers` : who ? `with ${who}` : 'only you so far'}`]
-  return [`${who} drove ${here} too`, `${on}. Their laps beside yours`]
+  return [`${who} drove ${here} too`, on]
 }
 
 // Put aside on Home: this browser's to know, and nobody else's.

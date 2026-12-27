@@ -24,6 +24,7 @@ import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
 import { api } from '../social/api'
 import type { LapPost, User } from '../social/contracts'
+import { Dots } from '../social/Dots'
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareALap'
@@ -67,7 +68,7 @@ function One({ d, link, set }: { d: Day; link?: string; set: (d: Day) => void })
       </header>
       {out ? <Invited d={d} me={who.data} join={join} /> : (
         <div class="bd-acts">
-          {!d.made ? <button type="button" class="k-btn primary" onClick={make}><Icon name="plus" size={18} />Make it a day</button> : null}
+          {!d.made ? <button type="button" class="k-btn primary" onClick={make}><Icon name="plus" size={18} />Save this day</button> : null}
           {bare ? <button type="button" class="k-btn primary" onClick={d.own.length ? pick : shareALap}><Icon name="plus" size={18} />{d.own.length ? 'Put your lap in' : 'Add your lap'}</button> : null}
           {isIn && d.state === 'open' ? <button type="button" class={`k-btn ${bare ? '' : 'primary'}`} onClick={ask}><Icon name="users" size={18} />Who was there too?</button> : null}
           {alone ? missing : null}
@@ -77,7 +78,7 @@ function One({ d, link, set }: { d: Day; link?: string; set: (d: Day) => void })
           {d.sample ? <a class="k-btn" href={to.days()}>All days</a> : null}
         </div>
       )}
-      {!d.made ? <p class="k-meta">{d.drivers > 1 ? 'Found by laps you can see. Nobody was told, and only you see this page.' : 'Only you see this page. Make it a day, and ask who was there too.'}</p> : null}
+      {!d.made ? <p class="k-meta">{d.drivers > 1 ? 'Found by laps you can see. Nobody was told, and only you see this page.' : 'Only you see this page. Save this day, and ask who was there too.'}</p> : null}
       {d.waiting.length ? <p class="k-meta">Asked, no answer yet: {names(d.waiting.map((u) => u.name))}.</p> : null}
       {groups.length > 1 ? <div class="k-chips" role="group" aria-label="Class and weather">{groups.map(([k, g]) => <Chip key={k} on={k === at?.[0]} onClick={() => choose(k)}>{g[0]!.vehicleClass}{g[0]!.conditions === 'Dry' ? '' : `, ${g[0]!.conditions.toLowerCase()}`} {g.length}</Chip>)}</div> : null}
       {laps.length ? (
@@ -162,7 +163,7 @@ function Talk({ d }: { d: Day }) {
   return (
     <section class="dy-talk" aria-labelledby="dy-talk">
       <h2 id="dy-talk">What was said</h2>
-      {said.data?.length ? <ul>{said.data.map((w) => <li key={w.id}><Avatar user={w.author} size={32} /><div><p class="k-meta"><b>{w.mine ? 'You' : w.author.name}</b> {ago(w.at)}</p><p>{w.text}</p></div>{w.mine ? <button type="button" class="k-icon-btn" aria-label="Take this back" title="Take this back" onClick={() => void unsayInDay(w.id).catch(oops)}><Icon name="trash" size={18} /></button> : null}</li>)}</ul> : said.error ? <Failed line={said.error} retry={said.retry} /> : said.data ? <p class="k-meta">Nothing yet.</p> : <Skeleton h={48} />}
+      {said.data?.length ? <ul>{said.data.map((w) => <li key={w.id}><Avatar user={w.author} size={32} /><div><p class="k-meta"><b>{w.mine ? 'You' : w.author.name}</b> {ago(w.at)}</p><p>{w.text}</p></div>{w.mine ? <button type="button" class="k-icon-btn" aria-label="Take this back" title="Take this back" onClick={() => void unsayInDay(w.id).catch(oops)}><Icon name="trash" size={18} /></button> : <Dots user={w.author} thing={{ kind: 'day-word', id: w.id }} />}</li>)}</ul> : said.error ? <Failed line={said.error} retry={said.retry} /> : said.data ? <p class="k-meta">Nothing yet.</p> : <Skeleton h={48} />}
       {d.me === 'in' ? <form onSubmit={(e) => void send(e)}><input aria-label="Say something" placeholder="Say something" maxLength={DAY_WORDS_MAX} value={text} onInput={(e) => type(e.currentTarget.value)} />{text.trim() ? <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy}><Icon name="paper-plane-tilt" fill /></button> : null}</form> : null}
     </section>
   )

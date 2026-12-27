@@ -28,6 +28,9 @@ export function gapTo(s: number, best: number): string {
 /** SRV-35: a time or a gap that is an estimate, to the decimals it is good for. */
 export const about = (text: string, to?: 1 | 2, mark = ''): string => (to && /\d$/.test(text) ? mark + text.slice(0, to - 3) : text)
 
+/** Whole ms as hundredths of a second, the sign left out. By the ms and not by the seconds: 0.345 is a little less in binary, and one loss was read as 0.34 and as 0.35 on one page (SRV-95). */
+export const hundredths = (ms: number): string => (Math.round(Math.abs(ms) / 10) / 100).toFixed(2)
+
 /** Seconds as a plain figure with 3 decimals: 0.4321 → "0.432 s". */
 export function seconds(s: number | null | undefined): string {
   if (s == null || !Number.isFinite(s)) return DASH

@@ -1,4 +1,5 @@
 // The board of a track among friends (WEB-229): the order, the gaps, and whose each corner is. Any row is one press from the studio.
+import { hundredths } from '../app/format'
 import { lapLevel } from '../compare/level'
 import { useEffect } from 'preact/hooks'
 import { useLive } from '../community/use'
@@ -47,7 +48,7 @@ export default function Board(props: { trackId: string }) {
       {people.length ? <section class="fb-sent"><h2 class="k-head">Who sent what</h2>{people.map((id) => <Person key={id} laps={theirs(id)} />)}</section> : null}
       {all.length > 1 ? <section><h2 class="k-head">Corner kings</h2>{!kings ? <Skeleton h={96} /> : <ul class="fb-kings">{kings.map((k) => (
         <li key={k.n}><a href={`${to.compare(...(k.by.length > 1 ? k.by.slice(0, MAX_LAPS) : [k.by[0]!, k.by[0] ? 0 : 1]).map((i) => all[i]!.key))}?p=c${k.n}`}><b>C{k.n}</b><span class="fb-faces">{k.by.slice(0, 3).map((i) => <Avatar key={i} user={all[i]!.post.author} size={36} />)}</span>
-          <span>{k.by.length > 1 ? 'Level' : nameOf(all[k.by[0]!]!.post)}</span><small class="tnum">{k.by.length > 1 ? `${k.by.length} drivers` : `by ${(k.ms / 1000).toFixed(2)} s`}</small></a></li>))}</ul>}</section> : null}
+          <span>{k.by.length > 1 ? 'Level' : nameOf(all[k.by[0]!]!.post)}</span><small class="tnum">{k.by.length > 1 ? `${k.by.length} drivers` : `by ${hundredths(k.ms)} s`}</small></a></li>))}</ul>}</section> : null}
       <FriendIn of={own?.key} />
     </div>
   )

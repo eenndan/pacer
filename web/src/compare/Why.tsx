@@ -28,7 +28,7 @@ export default function Why(props: { st: Studio; lap: number; open: () => void }
   const own = holds ? heldCorner(answer, holds) : part, c = holds || part !== null ? all.find((x) => x.part === own) : all[near], k = c?.part ?? holds?.from ?? part, p = k === null ? undefined : answer.parts[k]
   if (!p || k === null) return null
   const ms = p.ms[focus]! - p.ms[0]!, none = blind.has(k), far = Math.abs(ms) >= partLevel(p, 0, focus)
-  const cells: Cell[] = [{ name: none ? 'Time' : far ? (ms > 0 ? 'Lost' : 'Won') : 'Level', text: none ? '–' : signed(ms), unit: none ? undefined : 's', is: none || !far ? 'level' : ms > 0 ? 'loss' : 'gain', said: none ? 'no GPS here' : `${far ? (ms > 0 ? 'lost' : 'won') : 'level,'} ${signed(Math.abs(ms)).replace('+', '')} s` }]
+  const cells: Cell[] = [{ name: none ? 'Time' : far ? (ms > 0 ? 'Lost' : 'Won') : 'Too close', text: none ? '–' : signed(ms), unit: none ? undefined : 's', is: none || !far ? 'level' : ms > 0 ? 'loss' : 'gain', said: none ? 'no GPS here' : `${far ? (ms > 0 ? 'lost' : 'won') : 'level,'} ${signed(Math.abs(ms)).replace('+', '')} s` }]
   if (holds && !none) cells.length = 0
   if (c) {
     const own = c.laps[focus]!, ref = c.laps[0]!

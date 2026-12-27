@@ -1,6 +1,7 @@
 // Comparisons, collections, reviews, the puzzle (SRV-8), by the sample's drivers, whose laps are there from the start. What needs `social/block` and
 // `social/setVisibility` is tried once somebody answers those.
 import { as, done, ok, sampleLap, samplePair } from '../client.mjs'
+import { webm } from '../files.mjs'
 const run = Date.now().toString(36), nobody = await as(), eve = await as('study_eve')
 const pair = await samplePair(), [a, b] = pair, far = (await Promise.all(Array.from({ length: 12 }, (_, i) => sampleLap(i + 1)))).find((p) => p.track.id !== a.track.id)
 const amy = await as(a.author.handle), bob = await as(b.author.handle), has = async (m) => (await nobody.raw(m)).error?.message !== 'There is no such question.'
@@ -9,7 +10,7 @@ const S = (n) => `community/analyses/${n}`, R = (n) => `community/reviews/${n}`,
 // ---- comparisons
 const look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }
 const talk = { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [{ at: 900, f: 0.2, playing: false }], words: 'Here.', sound: 'audio/webm' }
-const sound = () => { const s = new Uint8Array(5000); s.set([0x1a, 0x45, 0xdf, 0xa3]); return s }
+const sound = () => webm()
 const draft = { a: a.id, b: b.id, title: `Brakes ${run}`, text: 'Look at C1', notes: [{ atM: 90, text: 'later' }, { atM: 12, toM: 30, text: 'here', mark: { shape: 'ring', x: 1, y: 2, evil: 1 } }], visibility: 'public' }
 const key = `study-${run}`, posted = await Promise.all([1, 2].map(async () => amy.ask(S('postAnalysis'), { ...draft, key, talk, sound: await amy.put(sound()) }))), x = posted[0]
 ok('the same key at once makes one', posted[0].id === posted[1].id && x.mine && x.talk.words === 'Here.')
@@ -17,7 +18,7 @@ ok('its notes in their order, and no more than they have', x.notes.map((n) => n.
 ok('anybody finds it: by lap, driver, track', (await Promise.all([{ lapId: b.id }, { handle: a.author.handle }, { trackId: a.track.id }, {}].map((q) => nobody.ask(S('analyses'), q)))).every((p) => p.items.some((y) => y.id === x.id)))
 ok('about whose lap it is', (await bob.ask(S('analyses'), { aboutMe: true })).items.some((y) => y.id === x.id) && !(await amy.ask(S('analyses'), { aboutMe: true })).items.some((y) => y.id === x.id))
 const heard = await eve.go(`/media/talk/analysis/${x.id}`)
-ok('its sound is heard by who may see it', heard.status === 200 && heard.headers.get('content-type') === 'audio/webm' && (await heard.arrayBuffer()).byteLength === 5000)
+ok('its sound is heard by who may see it', heard.status === 200 && heard.headers.get('content-type') === 'audio/webm' && (await heard.arrayBuffer()).byteLength === webm().length)
 ok('refused', (await Promise.all([{ b: a.id }, { b: far.id }, { title: '  ' }, { visibility: 'x' }, { more: 1 }, { notes: Array(9).fill({ atM: 1, text: 'x' }) }, { notes: [{ atM: 5, toM: 2, text: 'x' }] }, { notes: [{ atM: 'x', text: 'x' }] }, { talk }, { talk: { ...talk, ms: 1e9 } }, { title: {} }, { key: '../x' }].map((o) => amy.fails('invalid', S('postAnalysis'), { ...draft, ...o })))).every(Boolean))
 ok('no such lap; signed out; no such answer', await amy.fails('not-found', S('postAnalysis'), { ...draft, a: 'nope' }) && await nobody.fails('signed-out', S('postAnalysis'), draft) && await amy.fails('not-found', S('postAnalysis'), { ...draft, answers: 'an-x' }))
 ok("another's is not changed", await bob.fails('forbidden', S('editAnalysis'), x.id, { title: 'x' }) && await bob.fails('forbidden', S('removeAnalysis'), x.id))

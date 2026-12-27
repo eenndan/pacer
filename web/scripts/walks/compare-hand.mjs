@@ -27,7 +27,11 @@ export default {
     expect(tops.size === 1, `what is under it stood at ${[...tops]}`)
     step('two quick taps')
     await on('button', 'Next corner').first().tap()
-    const way = page.getByRole('region', { name: 'C3: nothing to try' }).getByRole('button', { name: /^Go to C2: 0\.\d\d s lost$/ }), r = await way.boundingBox(), x = r.x + r.width / 2, y = r.y + r.height * 0.7
+    await page.evaluate(() => scrollTo(0, 0))   // the tap may have moved the page to come to its button
+    const way = page.getByRole('region', { name: 'C3: nothing to try' }).getByRole('button', { name: /^Go to C2: 0\.\d\d s lost$/ })
+    // Where it is once it stands still and nothing is over it: measured while the card still moved, both taps went beside it (SRV-94).
+    await way.tap({ trial: true })
+    const r = await way.boundingBox(), x = r.x + r.width / 2, y = r.y + r.height * 0.7
     await page.touchscreen.tap(x, y)
     await page.touchscreen.tap(x, y)
     const keep = page.getByRole('region', { name: 'To try in C2' }).getByRole('button', { name: 'Keep for next session' })
@@ -38,6 +42,71 @@ export default {
     await page.getByRole('region', { name: 'To try in C2' }).getByRole('link', { name: 'Kept for next session' }).waitFor()
     return `the button ends at ${said.join(', ')} px`
   } },
+  // One claim and one figure at a place (SRV-95): a corner with its way out says how it adds up; two laps that GPS cannot tell apart have no list of what is lost; a loss goes up in the bar
+  // under the films as in the chart; what else there is stands on the first screen; and one's own laps have their day.
+  'compare-one-claim': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    step('what adds up')
+    await go('?social-as=apex_otter#/compare/s156/s1')
+    await page.locator('.cs-loss li').first().waitFor()
+    const adds = (t, of) => { const m = /(\d\.\d+) \+ (\d\.\d+) s/.exec(t); expect(m && Math.round(1000 * m[1]) + Math.round(1000 * m[2]) === Math.round(1000 * of), `${t.replace(/\s+/g, ' ')} is not ${of}`); return m[0] }
+    const said = (await page.locator('.cs-say').innerText()).replace(/\s+/g, ' '), sum = adds(said, /lose ([\d.]+) s/.exec(said)[1]), row = page.locator('.cs-row').filter({ hasText: 'C2 and out of it' })
+    adds(await row.innerText(), /\+(\d\.\d{3})/.exec(await row.innerText())[1])
+    step('the tabs')
+    await page.evaluate(() => scrollTo(0, 0))
+    const at = await page.locator('.k-tabs').evaluate((e) => ({ foot: Math.round(e.getBoundingClientRect().bottom), nav: document.querySelector('#nav').getBoundingClientRect().top }))
+    expect(at.foot < at.nav, `they end at ${at.foot}, under the bar at ${at.nav}`)
+    await on('radio', 'Map').first().tap()
+    await on('radio', 'Losses').first().tap()
+    await page.waitForTimeout(700)
+    const first = await page.locator('.cs-loss li').first().evaluate((e) => e.getBoundingClientRect().bottom)
+    expect(first < at.nav, `pressed, the first loss ends at ${first}`)
+    step('which way a loss goes')
+    // The last samples of the lap, which is behind: its edge is over the line of nothing lost.
+    const up = await page.locator('.cmp-scrub > canvas').evaluate((c) => { const w = c.width, h = c.height, d = c.getContext('2d').getImageData(w - 8, 0, 1, h).data, solid = [...Array(h).keys()].filter((y) => d[4 * y + 3] > 240), red = solid.filter((y) => d[4 * y] > d[4 * y + 2] + 60); return { red: red[0], last: [...Array(h).keys()].filter((y) => d[4 * y + 3] > 40).at(-1) } })
+    expect(up.red < up.last - 8, `the edge at ${up.red}, the lowest line at ${up.last}`)
+    step('own laps')
+    await on('button', /^Add/).first().tap()
+    const mine = page.locator('section[data-in=Mine] .cp-row')
+    await mine.first().waitFor()
+    const all = await mine.allInnerTexts()
+    expect(new Set(all).size === all.length && all.every((t) => /\d/.test(t.split('·')[1] ?? '')), `alike: ${all.join(' | ')}`)
+    step('a browser with its bars')
+    await page.setViewportSize({ width: 375, height: 667 })
+    await page.goto('about:blank')
+    await go('?social-as=apex_otter#/compare/s1/s39')
+    await page.locator('.cs-foot').waitFor()
+    const low = await page.locator('.k-tabs').evaluate((e) => e.getBoundingClientRect().bottom - document.querySelector('#nav').getBoundingClientRect().top)
+    expect(low < 0, `the tabs are ${low} px under the bar`)
+    const two = await page.getByRole('group', { name: 'The laps compared' }).locator('.cs-lap .who').allInnerTexts()
+    expect(two.length === 2 && two[0] !== two[1], `two of one’s own: ${two.join(' | ')}`)
+    return `${sum}; tabs end at ${at.foot} of ${at.nav}; ${all.length} laps`
+  } },
+  // Four laps put there by clicks, read in miles and feet (SRV-95): one's own are told apart by their day, and nothing on the page or in its pictures is in metres.
+  ...Object.fromEntries([['compare-four-in-miles'], ['compare-four-in-miles-phone', PHONE]].map(([name, as]) => [name, { as, walk: async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { localStorage.setItem('pacer.units', 'mph'); window.__drawn = new Set(); const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { window.__drawn.add(String(t)); return f.call(this, t, ...a) } })
+    step('two more')
+    await go('?social-as=apex_otter#/compare/s156/s1')
+    await page.locator('.cs-loss li').first().waitFor()
+    await on('button', /^Add/).first().click()
+    const mine = page.locator('section[data-in=Mine] .cp-row[aria-pressed=false]')
+    await mine.first().click()
+    await page.waitForURL(/compare\/s156\/s1\/s\d+\?/)
+    await mine.first().click()
+    await page.waitForURL(/compare\/s156\/s1\/s\d+\/s\d+\?/)
+    await page.locator('dialog[open]').waitFor({ state: 'detached' })
+    const chips = await page.getByRole('group', { name: 'Whose losses' }).getByRole('button').allInnerTexts()
+    expect(chips.length === 3 && new Set(chips.map((c) => c.replace(/^\d\s*/, ''))).size === 3, `the laps are called ${chips.join(' | ')}`)
+    step('metres')
+    const seen = async (at) => { const bad = await page.evaluate(() => { const o = [...window.__drawn], w = document.createTreeWalker(document.querySelector('.cs'), NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) o.push(n.data); return o.filter((t) => /km\/h|\d\s?k?m$|\d\s?k?m[ .,)]/.test(t)) }); expect(!bad.length, `${at}: ${bad.join(' | ')}`) }
+    for (const t of as ? ['Losses', 'Map', 'Charts', 'Corners'] : ['Quicker', 'Gain', 'Speed', 'Lines']) {
+      await on('radio', t).first().click()
+      if (t === 'Map') await on('radio', 'Lines').first().click()
+      await page.waitForTimeout(500)
+      await seen(t)
+    }
+    expect(await page.evaluate(() => [...window.__drawn].some((t) => /^\d+ ft$/.test(t))), 'no bar in feet')
+    return chips.map((c) => c.replace(/\s+/g, ' ')).join(', ')
+  } }])),
   // What is moved by a drag is moved by single presses too (WCAG 2.5.7), on a phone and with a mouse.
   ...Object.fromEntries([['compare-no-drag'], ['compare-no-drag-phone', PHONE]].map(([name, as]) => [name, { as, walk: async ({ page, go, on, step }) => {
     const small = page.locator('.cmp-stage .cmp-pic.b'), at = async () => { await page.waitForTimeout(450); const [s, b] = [await page.locator('.cmp-stage').boundingBox(), await small.boundingBox()]; return `${Math.round(b.x - s.x)},${Math.round(b.y - s.y)}` }

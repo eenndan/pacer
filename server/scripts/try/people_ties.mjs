@@ -1,5 +1,5 @@
 // Following, muting, blocking, rivals, reports, staff (SRV-6).
-import { as, done, ok, sampleLap } from '../client.mjs'
+import { as, done, ok, reportsOf, sampleLap } from '../client.mjs'
 const run = Date.now().toString(36), nobody = await as(), names = ['amy', 'ben', 'cid', 'rob', 'sue', 'tom', 'una'].map((n) => `ties_${n}`)
 const [amy, ben, cid] = await Promise.all(names.map((n) => as(n))), u = (who, h) => who.ask('social/user', h)
 await Promise.all([amy.ask('social/block', 'ties_ben', false), ben.ask('social/block', 'ties_amy', false), amy.ask('social/follow', 'ties_ben', false), ben.ask('social/mute', 'ties_amy', false), ...names.slice(1).map((n) => amy.ask('social/rival', n, false))])
@@ -34,20 +34,20 @@ for (const m of ['reports', 'decide', 'undo', 'hide', 'ban']) ok(`staff's ${m} i
 const boss = await as('ties_staff')
 if (await boss.fails('not-found', 'more/staff/reports')) ok('ties_staff is staff (npm run try sees to it; one file by itself: scripts/staff.mjs)', false)
 else {
-  const count = async () => (await nobody.ask('social/post', id)).commentCount, n = await count(), r = (await boss.ask('more/staff/reports')).items.find((x) => x.aboutId === said.id)
+  const count = async () => (await nobody.ask('social/post', id)).commentCount, n = await count(), r = (await reportsOf(boss)).find((x) => x.aboutId === said.id)
   ok('staff read it', r.times === 1 && r.by === 'ties_ben' && r.reasons[0] === 'Rude or hateful')
   await boss.ask('more/staff/decide', r.key, 'hide')
   ok('hidden for others at once, and counted so; its writer sees it', !(await sees(cid)).includes(said.id) && (await sees(amy)).includes(said.id) && (await count()) === n - 1 && await amy.fails('forbidden', 'social/editComment', said.id, 'x'))
-  ok('settled once', await boss.fails('invalid', 'more/staff/decide', r.key, 'nothing') && !(await boss.ask('more/staff/reports')).items.some((x) => x.aboutId === said.id) && (await boss.ask('more/staff/reports', null, true)).items.some((x) => x.aboutId === said.id && x.outcome === 'hide'))
-  const settled = (await boss.ask('more/staff/reports', null, true)).items.find((x) => x.aboutId === said.id)
+  ok('settled once', await boss.fails('invalid', 'more/staff/decide', r.key, 'nothing') && !(await reportsOf(boss)).some((x) => x.aboutId === said.id) && (await reportsOf(boss, true)).some((x) => x.aboutId === said.id && x.outcome === 'hide'))
+  const settled = (await reportsOf(boss, true)).find((x) => x.aboutId === said.id)
   ok('as it was and as it is now, and who settled it', r.text === `mine ${run}` && r.now.text === r.text && !r.now.hidden && settled.now.hidden && settled.doneBy === 'ties_staff')
   await amy.ask('social/report', 'comment', answer.id, 'Spam'); await cid.ask('social/report', 'comment', answer.id, 'Something else')
-  const two = (await boss.ask('more/staff/reports')).items.filter((x) => x.aboutId === answer.id)
+  const two = (await reportsOf(boss)).filter((x) => x.aboutId === answer.id)
   ok('two about one thing are one', two.length === 1 && two[0].times === 2 && two[0].reasons.length === 2)
   await boss.ask('more/staff/undo', r.key)
-  ok('taken back: in sight, counted, and open again', (await sees(cid)).includes(said.id) && (await count()) === n && (await boss.ask('more/staff/reports')).items.some((x) => x.aboutId === said.id) && await boss.fails('invalid', 'more/staff/undo', r.key))
+  ok('taken back: in sight, counted, and open again', (await sees(cid)).includes(said.id) && (await count()) === n && (await reportsOf(boss)).some((x) => x.aboutId === said.id) && await boss.fails('invalid', 'more/staff/undo', r.key))
   await boss.ask('more/staff/decide', two[0].key, 'nothing'); await boss.ask('more/staff/decide', r.key, 'nothing')
-  ok('nothing wrong with it: it stays', (await sees(cid)).includes(answer.id) && !(await boss.ask('more/staff/reports')).items.some((x) => [answer.id, said.id].includes(x.aboutId)))
+  ok('nothing wrong with it: it stays', (await sees(cid)).includes(answer.id) && !(await reportsOf(boss)).some((x) => [answer.id, said.id].includes(x.aboutId)))
   const p = `ties_x${run}`.slice(0, 20), bad = await as(p), his = await bad.ask('social/comment', id, `spam ${run}`), m = await count()
   await bad.ask('social/follow', 'ties_cid'); await bad.ask('social/likeComment', answer.id)
   const fans = (await u(cid, 'ties_cid')).followers
