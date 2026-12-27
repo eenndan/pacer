@@ -102,15 +102,18 @@ export function onLeave(f: () => void): () => void {
 onLeave(keep)
 for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { clearInterval(seeking); seeking = 0 }, { passive: true, capture: true })
 function seek(y: number): void {
-  const last = performance.now() + 20_000
-  let end = performance.now() + 2500
+  const from = performance.now(), last = from + 20_000
+  let end = from + 2500, put = -1
   // There for a while, not once: at first it is the page left that is long enough, then the one come back to grows (WEB-258).
   let there = 0
   const at = () => {
     // Its answers are still to come, on a slow line for longer than any wait from the start (SRV-94).
     if (document.querySelector('.soc [aria-busy=true]')) { end = Math.min(last, performance.now() + 2500); there = 0 }
-    if (Math.abs(scrollY - y) > 2) { scrollTo(0, y); there = 0 } else there++
-    if (there < 12 && performance.now() < end) return
+    // Somebody scrolled in a way no event tells of (a screen reader, "Find in page"): they stay there. Not the page itself, which became shorter; and not at first, where all of it moves.
+    const moved = performance.now() > from + 2500 && put >= 0 && Math.abs(scrollY - put) > 2 && scrollY < document.documentElement.scrollHeight - innerHeight - 2
+    if (Math.abs(scrollY - y) > 2 && !moved) { scrollTo(0, y); there = 0 } else there++
+    put = scrollY
+    if (!moved && there < 12 && performance.now() < end) return
     clearInterval(seeking)
     seeking = 0
   }

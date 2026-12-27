@@ -43,7 +43,8 @@ for (const f of readdirSync(new URL('walks/', import.meta.url)).filter((f) => f.
   // Of two by one name in one file JavaScript keeps the later and says nothing: they are looked for as they are written.
   const source = readFileSync(new URL(`walks/${f}`, import.meta.url), 'utf8'), begins = [...source.matchAll(/^  '?([\w-]+)'?: (?=async|\{ as)/gm)], written = begins.map((m) => m[1]), twice = written.find((n, i) => written.indexOf(n) !== i)
   if (twice) throw new Error(`two walks in walks/${f} are called ${twice}`)
-  LINES[f] = begins.map((m) => ({ name: m[1], line: source.slice(0, m.index).split('\n').length }))
+  // Those that are made (`...Object.fromEntries`), and what stands after the walks, are no named one's.
+  LINES[f] = [...source.matchAll(/^(?:  '?([\w-]+)'?: (?=async|\{ as)|  \.\.\.|\})/gm)].map((m) => ({ name: m[1], line: source.slice(0, m.index).split('\n').length }))
   for (const [n, w] of Object.entries(its)) {
     if (FILE[n]) throw new Error(`two walks are called ${n}: in walks/${FILE[n]} and walks/${f}`)
     if (typeof (w.walk ?? w) !== 'function') throw new Error(`${n} in walks/${f} is no walk`)
@@ -129,11 +130,13 @@ const under = []
  *  walk's whose line it is, also of one that has said "ok"; the others go on. */
 function lost(e) {
   if (e?.code === 'EPIPE') return void end(1)   // nobody reads any more: to say so would be the next such error, without end
-  const [, file, at] = /walks\/([\w-]+\.mjs):(\d+)/.exec(e?.stack ?? '') ?? [], name = LINES[file]?.findLast((w) => w.line <= at)?.name, theirs = under.filter((u) => u.name === name)
+  const [, file, at] = /walks\/([\w-]+\.mjs):(\d+)/.exec(e?.stack ?? '') ?? [], named = LINES[file]?.findLast((w) => w.line <= at)?.name
+  // Of a made one the line says the file alone: it is the only such walk under way, or stays without a name.
+  const made = named ? [] : under.filter((u) => FILE[u.name] === file && !LINES[file].some((w) => w.name === u.name)), name = named ?? (new Set(made.map((u) => u.name)).size === 1 ? made[0].name : undefined), theirs = under.filter((u) => u.name === name)
   const said = `nobody waited for this${file ? `, walks/${file} line ${at}` : ''}: ${String(e?.message ?? e).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim()).slice(0, 4).join('\n        ')}`
   if (theirs.length) return theirs.forEach((u) => u.wrong.push(said))
   bad++
-  console.log(`FAIL  ${name ?? file ?? 'no walk that is known'}  ${said}`)
+  console.log(`FAIL  ${name ?? (file ? `a walk of ${file}` : 'no walk that is known')}  ${said}`)
 }
 process.on('uncaughtException', lost)   // of a promise too
 
@@ -180,8 +183,9 @@ async function run(name) {
     else await page.goto(url + to)
     await page.waitForLoadState('load')
   }
-  const ctx = await open(), hands = (page) => ({ page, go: (to) => reach(page, to), on: (role, name) => page.getByRole(role, { name, ...(typeof name === 'string' ? { exact: true } : {}) }) })
+  const hands = (page) => ({ page, go: (to) => reach(page, to), on: (role, name) => page.getByRole(role, { name, ...(typeof name === 'string' ? { exact: true } : {}) }) })
   try {
+    const ctx = await open()
     page = await ctx.newPage()
     if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
     const said = await walk({
@@ -190,7 +194,7 @@ async function run(name) {
     })
     await Promise.all(waits)
     // What it has set to answer for the server may be at it still: that is over with the walk.
-    for (const c of all) await Promise.all([c, ...c.pages()].map((x) => x.unrouteAll({ behavior: 'ignoreErrors' })))
+    for (const c of all) await Promise.all([c, ...c.pages()].map((x) => x.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})))   // it may have closed one itself
     if (wrong.length) throw new Error([...new Set(wrong)].slice(0, 5).join('\n        '))
     console.log(`ok    ${name}  ${s(Date.now() - from)}${said ? `  ${said}` : ''}`)
   } catch (e) {
@@ -213,7 +217,9 @@ async function run(name) {
 const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void end(130))
 const left = Array.from({ length: times }, () => NAMES).flat()
-if (engine === 'webkit' && process.platform === 'linux') await shaders()
-await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n).catch(lost) }))
-console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
+try {
+  if (engine === 'webkit' && process.platform === 'linux') await shaders()
+  await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n).catch(lost) }))
+  console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
+} catch (e) { bad++; console.error(e) }   // not left to `lost`: with a browser and a server open the run would never end
 await end(bad ? 1 : 0)

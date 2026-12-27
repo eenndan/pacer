@@ -21,8 +21,9 @@ try {
   let late = 0
   await page.route('**/api/**', async (r) => { if (late) await new Promise((k) => setTimeout(k, late)); await r.continue().catch(() => {}) })
   const y = () => page.evaluate(() => Math.round(scrollY))
-  // [how late the answers are on the way back, ms; opened in the frame of the scroll itself; a hand on the page meanwhile]
-  for (const [says, ms, once, hand] of [['at once', 0, true], ['answers 3 s late', 3000], ['answers 3 s late, and a hand on the page', 3000, false, true]]) for (const at of [`#/u/${handle}`, ...(once ? ['#/explore', '#/'] : [])]) {
+  // [how late the answers are on the way back, ms; opened in the frame of the scroll itself; who scrolls meanwhile]
+  for (const [says, ms, once, hand] of [['at once', 0, true], ['answers 3 s late', 3000], ['answers 3 s late, and a hand on the page', 3000, false, 'wheel'],
+    ['answers 5 s late, and scrolled as a screen reader does it', 5000, false, 'quiet']]) for (const at of [`#/u/${handle}`, ...(once ? ['#/explore', '#/'] : [])]) {
     late = 0
     await page.goto(`${BASE}/?${Math.random()}${at}`)
     await page.waitForFunction(() => document.documentElement.scrollHeight > innerHeight + 390 && !document.querySelector('main [aria-busy=true]'))
@@ -33,8 +34,9 @@ try {
     late = ms
     await page.evaluate(() => history.back())
     if (hand) {
-      await page.waitForTimeout(1000)
-      await page.mouse.wheel(0, 1)
+      await page.waitForTimeout(hand === 'wheel' ? 1000 : 3000)
+      if (hand === 'wheel') await page.mouse.wheel(0, 1)
+      else await page.evaluate(() => { const room = document.createElement('div'); room.style.height = '3000px'; document.querySelector('main').append(room); scrollTo(0, 60) })
       await page.waitForFunction(() => !document.querySelector('main [aria-busy=true]'))   // its answers are there, and it could go
     } else await page.waitForFunction((y) => Math.abs(scrollY - y) < 3 && !document.querySelector('main [aria-busy=true]'), was).catch(() => {})
     await page.waitForTimeout(600)   // and stays
