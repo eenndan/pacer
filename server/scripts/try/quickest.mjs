@@ -16,6 +16,11 @@ ok('one with more laps than are walked through: whoever is behind them all is fo
 ok('of two level laps the first', !(await of(amy, 30)).includes(again.id))
 ok('in the dry alone, and whatever the class', await of(nobody, 3, { vehicleClass: 'Senior', conditions: 'Dry' }) === is(first, his, hers) && await of(nobody, 3, {}) === is(first, his, other))
 ok('a private one is not among them, for its driver neither', await of(cat, 30) === is(first, wet, his))
+// The boards somebody was on last: here the three of this track that were driven on, by class and weather.
+const boards = async (who) => (await who.ask('more/circle/lapsAt', { track, boards: 8 })).posts.map((p) => p.id).sort().join()
+ok('the last boards, each with every driver’s best of it', await boards(nobody) === is(first, his, hers, wet, other, long[0], behind, last))
+await bob.ask('social/mute', `quick_c_${run}`)
+ok('without whom the reader muted', await boards(bob) === is(first, his, long[0], behind) && await boards(nobody) === is(first, his, hers, wet, other, long[0], behind, last))
 await bob.ask('social/block', `quick_a_${run}`)
 ok('blocked, either way: passed over, and the next takes the place', await of(bob, 2) === is(wet, his) && await of(amy, 2) === is(first, wet) && await of(amy, 3) === is(first, wet) && await of(nobody, 3) === is(first, wet, his))
 for (const who of [amy, bob, cat]) await who.ask('social/removeAll')
