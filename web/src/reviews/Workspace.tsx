@@ -79,7 +79,7 @@ export default function Workspace(props: WorkspaceProps) {
           <button type="button" class="k-icon-btn" aria-label="Take the note out" onClick={() => change({ notes: d.notes.filter((x) => x !== n) })}><Icon name="x" size={18} /></button>
         </li>
       ))}</ol> : null}
-      <section class="rw-end">
+      <section class={`rw-end ${count || spoken ? 'up' : ''}`}>
         <h2 class="k-head" id="rw-first">First thing to work on</h2>
         <div class="k-chips" role="radiogroup" aria-labelledby="rw-first">{firsts.map((n) => <button key={n} type="button" role="radio" aria-checked={first === n} class={`k-chip ${first === n ? 'on' : ''}`} onClick={() => change({ first: n })}>C{n}</button>)}</div>
         <input type="text" class="rw-sum" maxLength={280} placeholder="In one line (optional)" aria-label="The review in one line" value={d.summary} onInput={(e) => change({ summary: e.currentTarget.value })} />

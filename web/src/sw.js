@@ -145,7 +145,8 @@ self.addEventListener('activate', (event) => {
 async function servePrevious(key, request) {
   for (const name of (await caches.keys()).reverse()) {
     if (!name.startsWith(PREFIX) || name === CACHE) continue
-    const hit = await (await caches.open(name)).match(key)
+    // Not by `open`, which makes one that `tidy` has just deleted anew: empty, and for good, for it stands as the newest (SRV-94).
+    const hit = await caches.match(key, { cacheName: name })
     if (hit) return isolated(hit)
   }
   return fetch(request)

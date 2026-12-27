@@ -6,6 +6,7 @@ import type { CompareAnswer } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Chip } from '../kit/controls'
 import { Icon } from '../kit/Icon'
+import { Dots } from '../social/Dots'
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { day, failed, plural } from '../social/ui'
@@ -31,6 +32,7 @@ export function Talk(props: { id: string; cmp: CompareAnswer; /** Whom it doesn'
           <div><p class="an-by"><a href={to.user(c.author.handle)}>{c.author.name}</a><span class="k-meta" title={day(c.at)}>{ago(c.at)}</span></p>
             <p class="k-body">{c.text}</p>
             {c.atM === undefined ? null : <Chip icon="play" onClick={() => props.onGo(spanOf(cmp, { atM: c.atM! })[0])}>{placeName(cmp, { atM: c.atM })}</Chip>}</div>
+          {c.mine ? null : <Dots user={c.author} thing={{ kind: 'analysis-comment', id: c.id }} />}
         </li>
       ))}</ul> : got.data ? <p class="k-meta">Nobody has said anything yet.</p> : null}
       <form onSubmit={send}>

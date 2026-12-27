@@ -1,4 +1,4 @@
-// A club's own things beside its laps (WEB-256): planned telemetry days, the week's corner its maker chose, coaching notes at corners, friends whose
+// A club's own things beside its laps (WEB-256): planned track days, the week's corner its maker chose, coaching notes at corners, friends whose
 // laps came as files, and the cover. Each is a small record that names ids; every figure is worked out anew from the laps (rules.ts).
 import { timesOf, type CornerTimes, type TrackCorner } from '../community/api/corners'
 import { cornerLine, factsOf } from '../community/facts'
@@ -60,7 +60,7 @@ export async function setCover(club: string, track: string): Promise<void> {
   await kept.putCover(club, me.id, track)
 }
 
-// ---- telemetry days ---------------------------------------------------------------------------------------
+// ---- track days ---------------------------------------------------------------------------------------
 
 export interface Day extends Meet { key: string; trackName: string; laps: Lap[]; title?: string; /** Kept by the reader: it can be taken away. */ id?: string }
 const dressed = (h: Here, m: Meet): Day => ({ ...m, key: keyOf(m), trackName: h.r.track(m.track)?.name ?? '', laps: bestIn(h.laps, m) })

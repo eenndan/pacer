@@ -106,3 +106,31 @@ once. After the fourth, closing that list leads to the collection; nobody was as
 2. **Who drove**: a father's film makes him the driver, holder of a record too. It needs a field on the server and a word on whose record it is: the owner's to decide.
 3. **A group's name, and adding somebody**: a column on the server; this stream had no migration.
 4. A long German word is broken without a hyphen: the browser has the rules of the page's language alone, which is English.
+
+# By cause, not by page (2026-12-27)
+
+The 143 halts of the second round once more, each with its one cause. The seconds are estimated from what the walkers said it cost, a press more counted as three.
+
+| cause | halts | s | people of six |
+|---|---|---|---|
+| what one came for is not where one looks | 41 | 440 | 6 |
+| a word or a figure not understood | 26 | 167 | 6 |
+| not said whether, or how far, it worked | 13 | 136 | 5 |
+| one thing said or drawn in two ways | 15 | 88 | 6 |
+| waited | 4 | 76 | 3 |
+| cannot be done | 8 | 69 | 4 |
+| cut, broken, ugly | 22 | 39 | 4 |
+| more than one came for | 10 | 33 | 6 |
+| the trial machine | 4 | 10 | 3 |
+
+**Two rules for the two dearest.** What one came for is the first button, by the word everybody uses, and does it at once: Post after a film, asking somebody in on a club's page, one's own laps in a chat,
+who is in a comparison in its Send, the menu of one's own lap where the lap is. And a word that was read twice is replaced, for good: `npm run check -- words` knows it.
+
+**Words and buttons on the ten most visited pages** and Home signed out, on a phone, for a coach with four pupils (first sight | the whole page):
+
+| | words before | after | buttons before | after | words, all | after | buttons, all | after |
+|---|---|---|---|---|---|---|---|---|
+| all | 443 | 421 | 167 | 163 | 1446 | 1436 | 370 | 363 |
+
+A twentieth fewer at first sight: little. Compare is a fifth of all words (82) and SRV-95's; the club's page is long by its lists.
+

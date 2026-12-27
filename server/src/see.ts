@@ -59,6 +59,8 @@ const col = (x: string): Sql => new Sql(x, [])
 export const stays = (whom: Sql): Sql => sql`NOT EXISTS (SELECT 1 FROM users WHERE id = ${whom} AND banned_at IS NOT NULL)`
 /** Comparisons the reader may see: `FROM ${ANALYSES} WHERE ${seesAnalysis(c)}`, no wider than either of its laps. One hidden by staff is its author's alone. */
 export const ANALYSES = col('analyses x JOIN laps a ON a.id = x.a_id JOIN laps b ON b.id = x.b_id')
+/** Not taken out of sight by staff, but for who wrote it. `x`: the table's name in the question. */
+export const shownOf = (c: Ctx, x: string, by = 'by_id'): Sql => sql`(${new Sql(`${x}.hidden_at`, [])} IS NULL OR ${new Sql(`${x}.${by}`, [])} = ${c.who})`
 export const seesAnalysis = (c: Ctx): Sql => and(seesLap(c, 'a'), seesLap(c, 'b'), sql`x.author_id = ${c.who} OR (x.hidden_at IS NULL AND 'private' NOT IN (x.visibility, a.visibility, b.visibility) AND a.kept_by IS NULL AND b.kept_by IS NULL
   AND ('followers' NOT IN (x.visibility, a.visibility, b.visibility) OR ${followed(c, col('x.author_id'))}) AND ${unblocked(c, col('x.author_id'))})`, stays(col('x.author_id')))
 /** Requests for a review: one's own, those to oneself, to a club one is in, to anyone; and only with the lap they are about. */

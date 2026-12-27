@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { jpeg, mp4 } from './files.mjs'
+import { jpeg, mp4, webm } from './files.mjs'
 import { own } from './own.mjs'
 import { databaseAt, open, tables } from './state.mjs'
 
@@ -43,8 +43,7 @@ let turn = 0
 const M = 'community/messages/', A = 'community/analyses/', R = 'community/reviews/', S = 'community/stories/', D = 'community/days/', U = 'community/duels/', C = 'community/collections/', P = 'community/places/', key = () => `k-${(++turn).toString(36)}x${Date.now().toString(36)}-key`
 const given = await sampleDrive()
 delete given.trace.openMs
-const T = given.lapTimeS, film = mp4({ s: T + 0.5, also: 'soun' }), less = mp4({ w: 320, h: 180, s: T + 0.5 }), sound = new Uint8Array(5000)
-sound.set([0x1a, 0x45, 0xdf, 0xa3])
+const T = given.lapTimeS, film = mp4({ s: T + 0.5, also: 'soun' }), less = mp4({ w: 320, h: 180, s: T + 0.5 }), sound = webm()
 const look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }, talk = { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound: 'audio/webm' }
 const draft = (x, more = {}) => ({ key: key(), track: { id: x.track }, lapTimeS: T, trace: given.trace, telemetry: { ...given.trace, g: { across: given.trace.t.map(() => 0.5), along: given.trace.t.map(() => 0), source: 'accl' } }, vehicleClass: 'Senior', conditions: 'Dry', caption: 'Out', visibility: 'public', ...more })
 const ready = async (a) => ({ state: 'ready', video: await a.put(film), bytes: film.length, width: 640, height: 360, durationS: T + 0.5, fps: 30, t: given.trace.t, small: { video: await a.put(less), bytes: less.length, width: 320, height: 180 } })

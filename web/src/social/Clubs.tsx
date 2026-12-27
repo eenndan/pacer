@@ -17,6 +17,7 @@ import { useLive } from '../community/use'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { Chip, Empty, Skeleton } from '../kit/controls'
+import { SheetRow, openSheet } from '../kit/Sheet'
 import { TrackPic } from '../boards/TrackPic'
 import { Pick } from '../boards/Pick'
 import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, type ClubDraft, type ClubTop, type User, type VehicleClass } from './contracts'
@@ -49,14 +50,29 @@ function Board(props: { club: ClubTop; me: User | null; q?: string }) {
   )
 }
 
+/** What is done once: each that cannot be taken back is asked twice, in its place. The sheet leaves first. */
+function More(props: { club: Club; last: boolean; close: () => void; edit: () => void; leave: () => void; shut: () => void; hide: () => void }) {
+  const { club, last } = props, [sure, ask] = useState<'leave' | 'close' | null>(null), gone = useRef(false), since = useRef(0)
+  const then = (f: () => void) => { if (gone.current) return; gone.current = true; props.close(); setTimeout(f, 220) }
+  // A second tap on its heels is no answer to what has only just been asked.
+  const twice = (what: 'leave' | 'close', f: () => void) => { if (sure !== what) { ask(what); since.current = Date.now() } else if (Date.now() - since.current > 400) then(f) }
+  return (
+    <>
+      {club.mine ? <SheetRow icon={<Icon name="pencil-simple" />} title="Edit" onClick={() => then(props.edit)} /> : <SheetRow icon={<Icon name="eye-slash" />} title="Hide or report" onClick={() => then(props.hide)} />}
+      {club.member ? <SheetRow icon={<Icon name="x" />} title={sure !== 'leave' ? 'Leave the club' : last ? 'Leave, and close the club?' : 'Leave it now?'} line={last ? 'You are the only one in it, so it goes with its challenges' : undefined} onClick={() => twice('leave', props.leave)} /> : null}
+      {club.mine && !last ? <SheetRow icon={<Icon name="trash" />} title={sure === 'close' ? 'Close it for everyone, for good?' : 'Close the club'} line="The club and its challenges go. Its drivers keep their laps" onClick={() => twice('close', props.shut)} /> : null}
+    </>
+  )
+}
+
 /** `MOST`: of a very large club as many are named. */
-const FIRST = 12, MOST = 1000
+const FIRST = 6, MOST = 1000
 function OneClub(props: { id: string; q?: string }) {
   const d = useAsync(async () => {
     const [club, challenges, me] = await Promise.all([clubTop(props.id), api.challenges(props.id), api.me()])
     return { club, challenges, me, home: club.homeTrack ? (await api.track(club.homeTrack.id)).track : null }
   }, [props.id])
-  const [error, say] = useState<string | null>(null), [sure, setSure] = useState(false), [all, showAll] = useState<User[] | null>(null), [turn, setTurn] = useState(0), [editing, edit] = useState(false), [closing, close] = useState(false)
+  const [error, say] = useState<string | null>(null), [all, showAll] = useState<User[] | null>(null), [turn, setTurn] = useState(0), [editing, edit] = useState(false)
   const cover = useLive(() => coverOf(props.id), [props.id], CLUBS), art = useArt([d.data?.home?.id, cover.data]), sent = useLive(async () => (await hereOf(props.id)).friends, [props.id], CLUBS).data ?? []
   if (d.error) return <Failed line={d.error} retry={d.code === 'not-found' ? undefined : d.retry} />
   if (!d.data) return <div aria-busy="true" aria-label="Loading the club"><div class="soc-skel head" /><div class="soc-skel card" /></div>
@@ -68,12 +84,11 @@ function OneClub(props: { id: string; q?: string }) {
     showAll(everybody)
     more?.()
   }
+  const of = { kind: 'club' as const, id: club.id, name: club.name, hidden: club.hidden }
   const shut = () => {
-    if (!closing) return close(true)
     api.closeClub(club.id).then(() => dropClub(club.id).catch(() => {})).then(() => (location.hash = '#/clubs'), (e) => say(failed(e)))
   }
   const set = async () => {
-    if (last && !sure) return setSure(true)
     say(null)
     try {
       if (!(await api.joinClub(club.id, !club.member))) { await dropClub(club.id).catch(() => {}); return void (location.hash = '#/clubs') }
@@ -99,22 +114,19 @@ function OneClub(props: { id: string; q?: string }) {
         </div>
         {club.mine ? <button type="button" class="k-icon-btn on-media cb-pic" aria-label="Change the cover" title="Change the cover" onClick={() => void openCover(club.id, cover.data ?? home?.id ?? null)}><Icon name="images" size={20} /></button> : null}
       </header>
+      {/* What one comes for (SRV-101): it was "Leave the club", "Edit", "Close the club", and the way to ask somebody in stood three screens down. */}
       <div class="bd-acts">
-        <button type="button" class={club.member ? 'k-btn' : 'k-btn primary'} onClick={() => void set()} tabIndex={0} onBlur={() => setSure(false)}>{club.member ? (sure ? 'Leave, and close the club?' : 'Leave the club') : 'Join the club'}</button>
-        {club.mine ? (
-          <>
-            <button type="button" class="k-btn" onClick={() => { say(null); edit(true) }}>Edit</button>
-            {last ? null : <button type="button" class="k-btn" onClick={shut} tabIndex={0} onBlur={() => close(false)}>{closing ? 'Close it for everyone, for good?' : 'Close the club'}</button>}
-          </>
-        ) : <GroupMore of={{ kind: 'club', id: club.id, name: club.name, hidden: club.hidden }} onHidden={() => void again().catch(() => {})} />}
-        {closing ? <span class="k-meta">The club and its challenges go. Its drivers keep their laps.</span> : last && sure ? <span class="k-meta">You are the only one in it, so it goes with its challenges.</span> : null}
+        {club.member ? <button type="button" class="k-btn primary" onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name="plus" size={18} />Add a friend</button>
+          : <button type="button" class="k-btn primary" onClick={() => void set()}>Join the club</button>}
+        {club.member || club.mine ? <button type="button" class="k-icon-btn" aria-haspopup="dialog" aria-label={`More about ${club.name}`} title="More" onClick={(e) => { const from = e.currentTarget; void openSheet({ title: club.name }, (close) => <More club={club} last={last} close={close} edit={() => { say(null); edit(true) }} leave={() => void set()} shut={shut} hide={() => void import('./Moderate').then((m) => m.openGroup(from, of, () => void again().catch(() => {})), (e) => say(failed(e)))} />) }}><Icon name="dots-three" /></button>
+          : <GroupMore of={of} onHidden={() => void again().catch(() => {})} />}
         {error ? <span class="bd-err" role="alert">{error}</span> : null}
       </div>
       <Sections id={club.id} turn={`${club.member} ${club.members}`} />
       <div class="soc-club-two">
         <section aria-labelledby="cl-board"><h2 id="cl-board">Leaderboard</h2><Board club={club} me={me} q={props.q} /></section>
         <section aria-labelledby="cl-who">
-          <div class="bd-top"><h2 id="cl-who">Drivers</h2>{club.member ? <button type="button" class="k-btn small" onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name="plus" size={18} />Add a friend</button> : null}</div>
+          <div class="bd-top"><h2 id="cl-who">Drivers</h2></div>
           <ul class="gr-people">{(all ?? club.people.slice(0, FIRST)).map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">{[u.vehicleClass, club.sample && u.id !== me?.id && 'Sample'].filter(Boolean).join(' · ')}</span></span></a></li>)}{sent.map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">Friend, from lap files</span></span></a></li>)}</ul>
           {club.members > FIRST && !all ? <button type="button" class="k-btn small" onClick={(e) => onward(e, () => clubPeople(club.id).then(showAll, (x) => say(failed(x))))}>Show all {Math.min(club.members, MOST)}</button> : null}
         </section>

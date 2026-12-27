@@ -42,7 +42,7 @@ async function post(p, words, track) {
   await p.page.getByRole('combobox', { name: 'Caption' }).fill(words)
   await p.shot('post')
   const said = await p.says(p.sheet)
-  await p.press(p.on('Post'))
+  await p.press(p.on(/^(Next|Post)$/, 'button', p.sheet))
   const there = p.page.getByRole('article').filter({ hasText: words }).first(), name = p.page.getByRole('textbox', { name: "Track's name" })
   await name.or(there).first().waitFor()
   if (track && await name.isVisible()) { await name.fill(track); await name.press('Enter') }
@@ -132,7 +132,10 @@ try {
     await press(p.sheet.getByRole('button', { name: 'Send', exact: true }))
     await p.sheet.getByText(`How late into C1? ${me}`).waitFor()
     step('is answered')
-    const asked = (await him.ask('social/comments', lap.id)).find((c) => c.text.endsWith(me))
+    // It stands there from the press on, and with the server a moment later.
+    let asked
+    for (let i = 0; i < 60 && !asked; i++) { asked = (await him.ask('social/comments', lap.id)).find((c) => c.text.endsWith(me)); if (!asked) await page.waitForTimeout(250) }
+    if (!asked) throw new Error('what she asked is not with the server 15 s after it was said')
     await him.ask('social/comment', lap.id, `Thirty metres, ${me}`, undefined, undefined, asked.id)
     await p.sheet.getByText(`Thirty metres, ${me}`).waitFor()
     await press(on('Close', 'button', p.sheet))

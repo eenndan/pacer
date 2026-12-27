@@ -68,3 +68,5 @@ export async function monthOld(...who) {
 let bad = 0
 export const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 export const done = () => process.exit(bad ? 1 : 0)
+/** All that was reported, open or settled, page by page: the open ones begin with those that wait the longest. */
+export async function reportsOf(staff, done) { const all = []; for (let at = null, n = 0; n < 200; n++) { const p = await staff.ask('more/staff/reports', at, done); all.push(...p.items); if (!(at = p.next)) break } return all }

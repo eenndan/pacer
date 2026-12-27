@@ -107,9 +107,11 @@ export default {
     await bio.fill('x'.repeat(158))
     await bio.press('End')
     await bio.pressSequentially('yz')
-    expect(!(await page.getByText('letters at most').count()), 'a field that is not full says it is')
+    // "Almost full: …" comes from the first of these letters on, and is right (SRV-101): word for word, or it is taken for the other.
+    await page.getByText('Almost full: 160 letters at most', { exact: true }).waitFor()
+    expect(!(await page.getByText('Full: 160 letters at most', { exact: true }).count()), 'a field that is not full says it is')
     await bio.pressSequentially('!')
-    await page.getByText('Full: 160 letters at most').waitFor()
+    await page.getByText('Full: 160 letters at most', { exact: true }).waitFor()
     step('a helmet by the arrows')
     const helmets = sheet.getByRole('radiogroup', { name: 'Helmet' }).getByRole('radio')
     await helmets.first().focus()
@@ -217,6 +219,23 @@ export default {
     await sheet.getByRole('button', { name: 'Post', exact: true }).waitFor({ timeout: 8000 })
     await sheet.getByText(/guessed the start line/).waitFor()
   } },
+  // The film runs by itself, and where it was is no place one meant; where one drew the lap to is.
+  'comment-where-one-went': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/lap/s3')
+    const say = () => page.getByRole('main').getByRole('button', { name: /comments?$/ }).first().click(), lap = page.getByRole('radio', { name: 'Whole lap' })
+    await page.waitForTimeout(1500)
+    await say()
+    await lap.waitFor()
+    expect(await lap.getAttribute('aria-checked') === 'true', 'a place is meant that nobody went to')
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+    step('drawn to a place')
+    await page.getByRole('slider', { name: 'Place on the lap' }).first().fill('600')
+    await say()
+    await lap.waitFor()
+    await page.waitForTimeout(400)
+    expect(await lap.getAttribute('aria-checked') === 'false', 'drawn to a place, the whole lap is meant')
+  } },
   // What one sends in a chat is one's own lap: theirs stood there, and one's own behind a tab.
   'own-laps-first-in-a-chat': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await go('?social-as=apex_otter#/u/kerb_heron')
@@ -232,4 +251,17 @@ export default {
     await chat.getByRole('button', { name: 'Send', exact: true }).click()
     await chat.getByRole('link', { name: /^Open the lap/ }).last().waitFor()
   } },
+  // A review's one button to send it stood in a column that scrolls by itself, under a page that looked finished.
+  'review-sent-from-where-one-is': async ({ page, go, on }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await go('?social-as=apex_otter#/reviews')
+    await page.getByRole('main').locator('a[href*="#/review/"]').first().click()
+    const note = page.getByRole('textbox', { name: /^Note at/ })
+    await note.fill('Brake a little later here')
+    await on('button', /^Add note at/).click()
+    const send = on('button', /^Send review, 1 note/)
+    await send.waitFor()
+    const { bottom, high } = await send.evaluate((e) => ({ bottom: e.getBoundingClientRect().bottom, high: innerHeight }))
+    expect(bottom <= high, `Send ends at ${Math.round(bottom)} of ${high}`)
+  },
 }

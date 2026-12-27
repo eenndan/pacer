@@ -110,7 +110,11 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   useEffect(() => cursor.on((f) => setAt(all.current.find((c) => c.enter <= f && f <= c.exit)?.n ?? null)), [cursor])
   const pins = useMemo(() => [...(said.data?.items ?? []).flatMap((c) => (c.atM === undefined ? [] : [c.atM / len]))], [said.data, len])
 
-  const scrub = useCallback((f: number) => { cursor.set(f); clip.current?.seek(f) }, [cursor])
+  const went = useRef(false)
+  // Moved by hand, not by the film that runs: that place is what a word is about then (SRV-101).
+  useEffect(() => { const f = (e: Event) => { if ((e.target as HTMLInputElement).type === 'range' && root.current?.contains(e.target as Node)) went.current = true }; addEventListener('input', f, true); return () => removeEventListener('input', f, true) }, [])
+  useEffect(() => { went.current = false }, [props.id])
+  const scrub = useCallback((f: number) => { went.current = true; cursor.set(f); clip.current?.seek(f) }, [cursor])
   const playing = useCallback(() => clip.current?.playing ?? false, [])
   const toggle = useCallback(() => clip.current?.toggle(), [])
   const show = () => root.current?.querySelector('.ls')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
@@ -155,7 +159,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const who: Learner = pick.picked && !isMine ? { is: 'b', name: 'your lap', other: 'this lap' } : { is: 'a', name: 'this lap', other: pick.picked ? 'your other lap' : `${vsName}'s lap` }
   const beat = post.goal || (!isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS))
   const address = (id: string | null) => { history.replaceState(history.state, '', props.deep ? to.study(post.id, id) : to.lap(post.id, id)); dispatchEvent(new HashChangeEvent('hashchange')) }
-  const comments = <Later load={thread} with={{ post, onHidden, corners, place, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { open(null); scrub(f); show() }, onCount: (n: number) => { tell(n); reread() }, onSent: () => { setDrawing(null); reread() }, drawing, ...(film ? { onDraw: draw, onDrawn: (x: Drawing) => { showDrawn(x); goTo(x.at) } } : {}) }} />
+  const comments = <Later load={thread} with={{ post, onHidden, corners, place, went, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { open(null); scrub(f); show() }, onCount: (n: number) => { tell(n); reread() }, onSent: () => { setDrawing(null); reread() }, drawing, ...(film ? { onDraw: draw, onDrawn: (x: Drawing) => { showDrawn(x); goTo(x.at) } } : {}) }} />
   const count = told ?? said.data?.total ?? post.commentCount
 
   // What it was driven with is held to the lap laid over it, else to my best of its class here.

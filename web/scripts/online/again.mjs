@@ -1,5 +1,6 @@
 // What was sent and arrived, though the page never heard so, and is sent again (SRV-87): PACER_SERVER=http://127.0.0.1:8787 node scripts/online/again.mjs
-// Each time the server gets the question, and the line breaks before its answer. The page gives the words back, the driver presses again, and it must be there once.
+// Each time the server gets the question, and the line breaks before its answer, at each of the page's own tries (SRV-94), until it gives the words back. The driver presses again, and it
+// must be there once. (What a break of a moment does, and a page that is closed: badline.mjs.)
 import { chromium } from 'playwright'
 import { sampleDrive } from '../../../server/scripts/client.mjs'
 
@@ -11,6 +12,8 @@ async function person(name) {
   // Without the worker that keeps the pages: a line it opens is not one that can be cut here.
   const page = await (await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } })).newPage(), handle = `${name}_${salt}`
   page.setDefaultTimeout(15_000)
+  // The 45 s of a page's own tries in 4: its clock goes twelve times as fast, and so do the waits between them.
+  await page.addInitScript(() => { const real = window.setTimeout, now = Date.now.bind(Date), from = now(); Date.now = () => from + (now() - from) * 12; window.setTimeout = (f, ms = 0, ...a) => real(f, ms >= 1000 ? ms / 12 : ms, ...a) })
   const ask = (path, ...args) => page.evaluate(async ([path, args]) => { const a = await (await fetch(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(args.map((v, i) => [i, v]))) })).json(); if (a.error) throw new Error(`${path}: ${a.error.code}: ${a.error.message}`); return a.value }, [path, args])
   await page.goto(BASE)
   await ask('more/account/local', handle)
@@ -25,7 +28,13 @@ try {
   await ask('social/follow', ben.handle, true); await ben.ask('social/follow', ann.handle, true)
   /** The next question to `path` arrives; its answer does not. */
   let cut = 0
-  const lose = (path, before = async () => {}) => page.route(`**/api/${path}`, async (r) => { await r.fetch(); cut++; await before(); await r.abort() }, { times: 1 })
+  const lose = (path, before = async () => {}) => { let n = 0; return page.route(`**/api/${path}`, async (r) => { await r.fetch(); cut++; if (!n++) await before(); await r.abort() }) }
+  /** The page has given up, by its own word: what it is sending is written down until then (online/due.ts). Taken from its silence instead, a slow machine's pause between two tries was the end,
+   *  the line was mended too early and the next try got there: the words could not come back (SRV-94). */
+  const givenUp = async (path) => {
+    for (let i = 0; i < 300 && await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.online.due.'))); i++) await page.waitForTimeout(100)
+    await page.unroute(`**/api/${path}`)
+  }
   const twice = async (name, { path, at, press, count, back }) => {
     if (process.argv[2] && !name.includes(process.argv[2])) return
     try {
@@ -34,14 +43,15 @@ try {
       const was = cut
       await lose(path)
       await press(false)
-      for (let i = 0; i < 50 && cut === was; i++) await page.waitForTimeout(100)
+      for (let i = 0; i < 200 && cut === was; i++) await page.waitForTimeout(100)
+      await givenUp(path)
       await back?.()
       const heard = page.waitForResponse((r) => r.url().endsWith(path))
       await press(true)
       await heard
       await page.waitForTimeout(300)
       const n = await count()
-      ok(`${name}: once`, cut === was + 1 && n === 1, `(${n} times, cut ${cut - was})`)
+      ok(`${name}: once`, cut > was + 1 && n === 1, `(${n} times, cut ${cut - was})`)
     } catch (e) { ok(name, false, e.message.split('\n').slice(0, 4).join(' ')) }
   }
   const field = (name, words) => async () => { const f = page.getByRole('textbox', { name }); await f.fill(words); await f.press('Enter') }
@@ -57,6 +67,7 @@ try {
     ok('the same said twice is there twice', (await ask('community/messages/messages', t.id)).items.filter((m) => m.text === 'Yes').length === 2)
     await lose('community/messages/send', async () => { await f.fill('And then') })
     await f.fill('First'); await f.press('Enter')
+    await page.waitForTimeout(500); await givenUp('community/messages/send')
     await still(say, 'First\nAnd then')().then(() => ok('what comes back does not lose what was begun, nor is it lost', true), (e) => ok('what comes back does not lose what was begun, nor is it lost', false, e.message))
   }
   const d = await ask('community/duels/askDuel', { handle: ben.handle, trackId: track, vehicleClass: 'Senior', format: 'best', days: 7 })
