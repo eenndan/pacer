@@ -1,5 +1,6 @@
 // What was shared and said at a track of late, as the store counts it (SRV-70, migrations/0072_lately.sql), against the laps and comments there are: after changes by chance behind the
 // server's back, after the sweep moved the beginning on, and as Explore tells it to somebody with a block. And names found from the middle of a word.
+import { spawnSync } from 'node:child_process'
 import { BASE, as, cron, done, ok } from '../client.mjs'
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, run = Date.now().toString(36).slice(-6), DAY = 864e5
 const db = async (sql) => { const a = await (await fetch(`${at}/${(await (await fetch(at)).json()).result[0].uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${a.errors[0].message}: ${sql}`); return a.result.at(-1).results.rows }
@@ -53,6 +54,9 @@ ok('found from the middle of a word, with more letters than are kept, across two
 ok('and not by what only begins alike', !(await Promise.all(['ontosaurushalterx', 'ontosaurushaltz', `uixot${run}lx`].map(finds))).some(Boolean))
 await b.ask('social/updateMe', { name: 'Plain', handle: `lately_b${run}` })
 ok('nor by a name they had', !(await finds('ontosaurushalt')))
+const long = spawnSync(new URL('../../../web/node_modules/.bin/tsx', import.meta.url).pathname, ['scripts/names_try.ts'], { cwd: new URL('../..', import.meta.url).pathname, encoding: 'utf8' })
+ok('however many wait to be folded, and however long: no value D1 would refuse', long.status === 0)
+if (long.status) console.log(`     ${long.stdout}${long.stderr}`)
 await db(`DELETE FROM laps WHERE track_id IN ('${TRACKS.join("','")}'); DELETE FROM tracks WHERE id IN ('${TRACKS.join("','")}')`)
 await Promise.all(people.map((p, i) => p.ask('more/account/close', `lately_${'abcd'[i]}${run}`)))
 ok('and nothing is left when they are gone', !(await wrong()).length && !(await db(`SELECT 1 FROM parts WHERE id = '${b.me.id}' UNION ALL SELECT 1 FROM lately WHERE track_id LIKE 'lately-${run}%'`)).length)
