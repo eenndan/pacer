@@ -9,3 +9,5 @@
 .dr-more { margin-top: var(--s2); } .dr-foot { margin: var(--s3) 0 0; }
 @media (max-width: 1023px) { .dr-go { grid-template-columns: 40px 62px minmax(48px, 112px) 1fr auto; gap: var(--s3); } .dr-brake { display: none !important; } .dr-line { width: 100%; } }
 @media (max-width: 480px) { .dr-go { grid-template-columns: 40px 62px 48px 1fr auto; gap: var(--s2); padding-left: var(--s2); } .dr-say { margin: 0; } .dr-kmh span { white-space: nowrap; } }
+/* The speeds and the time have the room there is; a name is "Right" at the most. */
+@media (max-width: 340px) { .dr-go { grid-template-columns: 32px 2.75rem 36px 1fr auto; } }
