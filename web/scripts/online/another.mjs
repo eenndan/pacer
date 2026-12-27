@@ -98,6 +98,31 @@ try {
   await page.waitForFunction(() => !localStorage.getItem('pacer.online.who'))
   await page.waitForTimeout(1500)
   ok('signed out, nothing typed is left in any tab', (await Promise.all([page, tab].map((p) => p.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('pacer.typed.')).length)))).join() === '0,0')
+  // A tab that was elsewhere meanwhile, and one that was still loading, were not told of it: they find it out as they open.
+  for (const how of ['elsewhere', 'still loading']) {
+    await into('b')
+    await tab.goto(`${BASE}/#/`)
+    await tab.reload()
+    await tab.waitForFunction(() => sessionStorage.getItem('pacer.online.last') === localStorage.getItem('pacer.online.who'))
+    await tab.evaluate(() => sessionStorage.setItem('pacer.typed.x', '{"text":"of b"}'))
+    await page.goto(`${BASE}/#/me?privacy`)
+    const out = page.getByRole('button', { name: /^Sign out Your laps/ })
+    await out.waitFor()
+    let free, loads
+    if (how === 'elsewhere') await tab.goto('about:blank')
+    else {
+      // Else the scripts come out of the worker's cache, and nothing holds them.
+      await tab.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister() })
+      const held = new Promise((f) => { free = f }), asked = tab.waitForRequest('**/assets/*.js')
+      await tab.route('**/assets/*.js', async (r) => { await held; await r.continue() })
+      loads = tab.reload()
+      await asked
+    }
+    await out.click()
+    await page.waitForFunction(() => localStorage.getItem('pacer.online.left') && !localStorage.getItem('pacer.online.who'))
+    if (free) { free(); await loads; await tab.unroute('**/assets/*.js') } else await tab.goto(`${BASE}/#/`)
+    ok(`signed out while a tab was ${how}: nothing typed is left in it`, await tab.waitForFunction(() => !Object.keys(sessionStorage).some((k) => k.startsWith('pacer.typed.')), null, { timeout: 8000 }).then(() => true, () => false))
+  }
   await tab.close()
   await into('b')
   await page.goto(`${BASE}/#/`)
