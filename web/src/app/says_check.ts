@@ -47,16 +47,29 @@ is(goodMoment(row, { laps: [2, 3, 4], levelS: 0.17 }), 'Lap 5 · 0:47.000 · Lap
 is(goodSays({ laps: [3], levelS: 0.6 }), 'Lap 3 may be as good: GPS cannot tell laps under 0.6 s apart here.', 'one decimal of a rough limit')
 
 // SRV-100: what gave no laps is said, and nothing of a whole recording
-const sky = (fix: (t: number) => number, more: Partial<RawTelemetry> = {}): RawTelemetry => { const mediaT = Float64Array.from({ length: 3600 }, (_, i) => i); return { mediaT, fix: Uint8Array.from(mediaT, fix), chapterMediaStartS: Float64Array.of(0, 1800), chapterDurationS: Float64Array.of(1800, 1800), ...more } as RawTelemetry }
+const sky = (fix: (t: number) => number, more: Partial<RawTelemetry> = {}): RawTelemetry => { const mediaT = Float64Array.from({ length: 3600 }, (_, i) => i); return { mediaT, fix: Uint8Array.from(mediaT, fix), speed: new Float64Array(3600).fill(15), chapterMediaStartS: Float64Array.of(0, 1800), chapterDurationS: Float64Array.of(1800, 1800), ...more } as RawTelemetry }
 is(unseen(sky((t) => (t < 40 ? 0 : 3)), []), [], 'forty seconds to find the sky')
 is(unseen(sky((t) => (t < 2520 ? 3 : 0)), []), ['No GPS in the last 18 minutes: any laps driven there are missing.'], 'the end without a sky')
 is(unseen(sky(() => 3, { mediaT: Float64Array.from({ length: 3600 }, (_, i) => i / 2) }), []), ['No GPS in the last 30 minutes: any laps driven there are missing.'], 'nor a row of it')
 is(unseen(sky((t) => (t < 180 || (t > 1000 && t < 1070) ? 0 : 3)), []), ['No GPS in the first 3 minutes: any laps driven there are missing.', 'No GPS for a minute in the middle: any laps driven there are missing.'], 'the start and the middle')
 is(unseen(sky((t) => (t < 2520 ? 3 : 0), { cutChapters: ['GX029001.MP4'] }), []), ['GX029001.MP4 was not copied whole, so laps are missing. Copy it from the card again.'], 'a copy that stopped, once')
 is(unseen(sky(() => 3, { logger: { format: 'VBO', hz: 10 } }), []), [], "another logger's file")
-const flawed = (n: number, excludedBy?: Lap['excludedBy']) => ({ n, valid: true, ...(excludedBy ? { excludedBy } : {}) })
-is(unseen(sky(() => 3), [flawed(1), flawed(15, 'dropout'), flawed(23, 'missing-chapter'), flawed(35, 'dropout'), flawed(40, 'off-line')]), ['Laps 15 and 35 are not counted: GPS dropped out.', 'Lap 23 is not counted: a part of the recording is missing there.'], 'laps left out, and why')
-is(unseen(sky(() => 3), [1, 2, 3, 4, 5].map((n) => flawed(n, 'dropout'))), ['5 laps are not counted: GPS dropped out.'], 'many')
+const flawed = (n: number, excludedBy?: Lap['excludedBy']) => ({ n, valid: true, clean: !excludedBy, ...(excludedBy ? { excludedBy } : {}) })
+is(unseen(sky(() => 3), [flawed(1), flawed(15, 'dropout'), flawed(23, 'missing-chapter'), flawed(35, 'dropout'), flawed(40, 'off-line')]), ['Laps 15 and 35 are not counted: GPS dropped out.', 'Lap 23 is not counted: the missing part lies in it.'], 'laps left out, and why')
+is(unseen(sky(() => 3), [flawed(9), ...[1, 2, 3, 4, 5].map((n) => flawed(n, 'dropout'))]), ['5 laps are not counted: GPS dropped out.'], 'many')
+is(unseen(sky(() => 3), [1, 2].map((n) => flawed(n, 'dropout'))), ['No lap is without a gap in its GPS or its recording: these times are less certain.'], 'none whole: the best is one of them')
+is(unseen(sky((t) => (t < 2520 ? 3 : 0), { speed: new Float64Array(3600).fill(1) }), []), [], 'carried indoors after the last lap')
+is(unseen(sky((t) => (t < 1800 || t % 50 === 0 ? 3 : 0)), []), ['No GPS in the last 30 minutes: any laps driven there are missing.'], 'a fix by itself is no sky')
+is([unseen(sky(() => 255), []), unseen(sky(() => 255, { unlocked: [[2520, 3600]] }), [])], [[], ['No GPS in the last 18 minutes: any laps driven there are missing.']], 'an older camera, whose rows go on without a lock')
+{ // and that lock as such a camera writes it: a second a payload, the last three without, the fixes as they were
+  const klv = (key: string, type: string, size: number, rep: number, data: number[]) => { const b = new Uint8Array(8 + ((data.length + 3) & ~3)); b.set([...key].map((c) => c.charCodeAt(0))); b[4] = type ? type.charCodeAt(0) : 0; b[5] = size; b[6] = rep >> 8; b[7] = rep & 255; b.set(data, 8); return [...b] }, i32 = (v: number) => [v >>> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255], text = (t: string) => [...t].map((c) => c.charCodeAt(0))
+  const load = (lock: number) => { const st = [...klv('GPSF', 'L', 4, 1, i32(lock)), ...klv('GPSU', 'U', 16, 1, text('260601100000.000')), ...klv('SCAL', 'l', 4, 1, i32(1)), ...klv('GPS5', 'l', 20, 2, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap(i32))], strm = klv('STRM', '', 1, st.length, st); return klv('DEVC', '', 1, strm.length, strm) }
+  const parts = [3, 3, 0, 0, 0, 0].map(load), len = parts[0]!.length, empty = new Uint8Array(len), { readGpmf } = await import('../demux/gpmf')
+  const read = (p: (number[] | Uint8Array)[]) => readGpmf(new Blob(p.map((x) => Uint8Array.from(x))), { n: 6, offsets: Float64Array.from({ length: 6 }, (_, i) => i * len), sizes: Uint32Array.from({ length: 6 }, () => len), spanIn: Float64Array.of(0, 1, 2, 3, 4, 5), spanOut: Float64Array.of(1, 2, 3, 4, 5, 6), durationS: 6 } as unknown as Parameters<typeof readGpmf>[1], undefined, 4, 100)
+  const dark = await read(parts), short = await read(parts.slice(0, 4)), noughts = await read([...parts.slice(0, 2), empty, empty, empty, empty])
+  is([dark.unlocked, dark.fixes.n, dark.fixes.fix[11], dark.hollow], [[[102, 106]], 12, 255, 0], 'its lock, beside its fixes')
+  is([short.hollow, noughts.hollow], [2, 4], 'what the index names and the file has not: past its end, or noughts')
+}
 is([asGood({ ...shut, laps: [...shut.laps], track: { ...s.track, provisional: true } }, true)?.laps], [[near.n]], 'how far GPS can be trusted is known over a guessed line too')
 
 for (const [was, now] of [

@@ -176,6 +176,7 @@ export async function readRecording(
     });
     imu = { gyro: gyro.trimmed(), grav: grav.trimmed(), accl: accl.trimmed(), cori: cori.trimmedQ() };
   }
+  const dark = reads.flatMap(r => r.gps?.unlocked ?? []);
   const names = chapters.map(c => c.name), cut = names.filter((_, c) => (reads[c].gps?.hollow ?? 0) > HOLLOW);
   const gaps = gapJoins(names);
   // WEB-48: every chapter of the recording that is not among these, the leading ones included (a
@@ -195,6 +196,7 @@ export async function readRecording(
     chapterNames: names, chapterMetaS: Float64Array.from(heads, h => h.table ? Math.fround(h.table.durationS) : 0),
     ...(unread ? { unreadChapters: unread } : {}),
     ...(cut.length ? { cutChapters: cut } : {}),
+    ...(dark.length ? { unlocked: dark } : {}),
   };
 }
 /** So many seconds of telemetry a camera itself may leave empty. */

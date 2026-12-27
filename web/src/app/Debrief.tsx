@@ -55,15 +55,15 @@ function Time({ s }: { s: number }) {
 }
 
 /** Every timed lap: the taller, the quicker. A press opens the analysis on it. */
-/** Many laps do not fit a phone: the best is in sight. */
-const toBest = (el: HTMLElement | null): void => { const b = el?.querySelector<HTMLElement>('.top')?.parentElement; if (el && b && el.scrollWidth > el.clientWidth) el.scrollLeft = b.offsetLeft - el.offsetLeft - el.clientWidth / 2 }
 function Strip({ session: s, pick }: { session: Session; pick: (n: number) => void }) {
-  const laps = s.laps.filter((l) => l.valid), best = s.summary.fastestS!
+  const laps = s.laps.filter((l) => l.valid), best = s.summary.fastestS!, strip = useRef<HTMLOListElement>(null)
+  // Many laps do not fit a phone: the best is in sight. Once the page is open: before that it has no width.
+  useEffect(() => { const el = strip.current!, b = el.querySelector<HTMLElement>('.top')?.parentElement; if (b && el.scrollWidth > el.clientWidth) el.scrollLeft = b.offsetLeft - el.offsetLeft - el.clientWidth / 2 }, [s])
   const clean = laps.filter((l) => l.clean).map((l) => l.timeS).sort((a, b) => a - b), slow = Math.max(best + 0.3, clean[Math.floor((clean.length - 1) * 0.9)] ?? best)
   return (
-    <ol class={`db-laps${laps.length > 30 ? ' many' : ''}`} aria-label="Laps" style={{ '--n': laps.length }} ref={toBest}>
+    <ol class={`db-laps${laps.length > 30 ? ' many' : ''}`} aria-label="Laps" style={{ '--n': laps.length }} ref={strip}>
       {laps.map((l) => {
-        const f = Math.max(0, Math.min(l.clean ? 1 : 0.3, (slow - l.timeS) / (slow - best))), top = l.n === s.summary.fastestN
+        const top = l.n === s.summary.fastestN, f = Math.max(0, Math.min(l.clean || top ? 1 : 0.3, (slow - l.timeS) / (slow - best)))
         return (
           <li key={l.n}>
             <button type="button" class={top ? 'top' : l.clean ? undefined : 'off'} title={`Lap ${l.n} · ${lapTime(l.timeS)} · ${top ? 'best' : gapTo(l.timeS, best)}${l.clean ? '' : ' · not counted'}`}
@@ -240,7 +240,7 @@ export function land(s: Session): void {
   if (!social && landsHere()) openDebrief()
   else void import('./best').then((m) => m.moment(s)).catch((e) => console.warn('[best]', e))
   // No corner to keep in focus over a guess, a weak clock, a sky under which other corners seem to cost the most, or a part of the laps.
-  if (social || s.track.provisional || !s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length || !s.coaching?.rows.length || rough(asGood(s))) return
+  if (social || s.track.provisional || !s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length || s.raw.cutChapters?.length || !s.coaching?.rows.length || rough(asGood(s))) return
   void prefill(s, topOf(s)).catch((e) => console.warn('[focus]', e))
 }
 

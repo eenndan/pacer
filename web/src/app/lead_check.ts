@@ -41,10 +41,11 @@ const [n, by] = count(all), [soon] = count(all.map((c) => ({ ...c, crn: Object.f
 console.log(`lead: ${'the driver'.padEnd(22)}right wrong silent | what it is told: mends, does nothing, harms`)
 for (let f = 1; f <= 10; f++) { const g = (k: string) => String(by[f]![k] ?? 0).padStart(5); console.log(`lead: ${FAULTS[f]!.padEnd(22)}${f > 7 ? `rightly silent ${g('rightly silent')}, a corner named ${g('named for nothing')}${f === 8 ? `, the fade named ${g('fades')}` : ''}` : `${g('right')} ${g('wrong')} ${g('silent')}  |${g('mends')} ${g('idle')} ${g('harms')}`}`) }
 is(all.length, 180, 'the drivers are all there')
+// One more than on the day `last` was opened: the straight to the start line had been left out by mistake, which no count of these showed.
 // Said as before lead.ts, of the same drivers: 80 right, 34 wrong; 38 told what mends it, 20 what would not; 39 of 54 with nothing to mend sent to a corner.
 for (const [when, k] of [['', n], [' before the late message', soon]] as const) {
   most(k.wrong ?? 0, 9, `another corner than the one that costs${when}`); most(k.harms ?? 0, 2, `told what would not mend it${when}`); most(k['named for nothing'] ?? 0, 7, `a corner named where there is nothing to mend${when}`)
-  most(80 - (k.right ?? 0), 0, `fewer than 80 right corners${when}, by`)
+  most(81 - (k.right ?? 0), 0, `fewer than 81 right corners${when}, by`)
 }
 most(67 - (n.mends ?? 0), 0, 'fewer than 67 told what mends it, by'); most(n['fades, and does not'] ?? 0, 1, 'called tired and is not'); most(8 - (n.fades ?? 0), 0, 'fewer than 8 of the tired told so, by')
 
@@ -75,6 +76,8 @@ is(whyOf(row('back to throttle sooner (~0.90 s longer coasting)\nBraking earlier
 is(firstOf({ ...page({ ...none, exit: note }), laps: [{ clean: true }, { clean: true }] } as unknown as Session, []).lead, null, 'a slow way out over two laps is none')
 is(says([[5, '+0.17 s', '', 'back to throttle sooner (~1.80 s longer coasting), and it carries to entry', 1]], { ...none, exit: note.replace('7.0', '3.4') }), [5, 'You are off both pedals ~1.8'.slice(0, 27)], 'braking early for a corner is not the way out of the one before')
 is(firstOf(page({ ...none, exit: note.replace('7.0', '2.1') }), []).lead, null, 'nor is a straight lost by 2 km/h')
+is(says([], { ...none, exit: "Slow exit costing the most: C7. Your usual exit is 8.0 km/h under your best lap's, and the C7 → S/F straight after it takes 0.35 s longer than its best." }), [7, 'You usually leave it 8.0 km'], 'the straight to the line has no corner at its end')
+is(straightsSays(`${note} C4 is also where the Coaching tab starts.`, firstOf(page(none), [[4, '+0.08 s', '', 'x', 1]])), note, 'nor to one Coaching no longer starts with')
 const long = `${note} The Coaching tab starts with C5: it ranks the time lost inside the corners, and a straight is outside every corner.`
 is([straightsSays(long, firstOf(page({ ...none, exit: note }), [row('x')])), straightsSays(long, firstOf(page(none), [row('x')]))], [note, long], 'Stats does not send to where Coaching no longer starts')
 is(startsOf(firstOf(page({ ...none, exit: note }), [row('x', '+0.12 s')]), [row('x', '+0.12 s')], [5]), [5], 'a way out is not kept as a corner to work on')

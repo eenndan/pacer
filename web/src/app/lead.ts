@@ -57,14 +57,14 @@ export function whyOf(row: Row, of: Phases | null, spreadS: number | null): stri
 }
 
 /** A slow way out, as Stats ▸ Straights measures it (analysis/statsTables.ts straightsNote): one that a straight is lost by, over as many laps as the coaching asks for.
- *  `next`: the corner that straight ends in. */
+ *  `next`: the corner that straight ends in; NaN where it ends at the line. */
 function exitOf(s: Session, mph: boolean): (Lead & { next: number }) | null {
-  const t = s.stats?.straights, m = /^Slow exit costing the most: C(\d+)\. Your usual exit is ([\d.]+) (km\/h|mph) under your best lap's, and the C\d+ → C(\d+) straight after it takes ([\d.]+) s longer than its best\./.exec((mph && t?.mph?.note) || t?.note || '')
+  const t = s.stats?.straights, m = /^Slow exit costing the most: C(\d+)\. Your usual exit is ([\d.]+) (km\/h|mph) under your best lap's, and the C\d+ → (?:C(\d+)|S\/F) straight after it takes ([\d.]+) s longer than its best\./.exec((mph && t?.mph?.note) || t?.note || '')
   if (!m || Number(m[2]) * KMH[m[3] as 'mph'] < EXIT_KMH || (s.laps && s.laps.filter((l) => l.clean).length < MIN_LAPS)) return null
   return { n: Number(m[1]), lostS: Number(m[5]), lost: `${m[5]} s`, exit: true, why: `You usually leave it ${m[2]} ${m[3]} slower than on your best lap. Work on the way out first.`, own: true, row: null, next: Number(m[4]) }
 }
 /** The straights' note as Stats prints it: its end says where the Coaching tab starts, by the desktop's rule and not by this page's. */
-export const straightsSays = (note: string, { lead }: First): string => plainWhy(lead && !lead.exit && lead.row?.[4] ? note : note.replace(/ The Coaching tab starts with .*$/, ''))
+export const straightsSays = (note: string, { lead }: First): string => plainWhy(lead && !lead.exit && lead.row?.[4] ? note : note.replace(/ (?:The Coaching tab starts with|C\d+ is also where the Coaching tab starts).*$/, ''))
 
 /** The corners to work on, of the coaching's `top`: none that is under the floor, the lead before all. A slow way out is not one: what is kept of a corner is its time from
  *  its entry to its exit, and a straight is in none (analysis/focus.ts). */
