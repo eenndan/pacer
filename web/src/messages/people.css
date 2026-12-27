@@ -2,7 +2,7 @@
 .pp-find { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-m); background: var(--sf2); color: var(--fg-3); }
 .pp-find input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--fg); font-size: 16px; outline: none; } .pp-find:focus-within { box-shadow: inset 0 0 0 2px var(--flame-t); }
 .pp-find input::placeholder { color: var(--fg-3); }
-.pp-picked { display: flex; gap: var(--s2); padding-top: var(--s3); overflow-x: auto; scrollbar-width: none; }
+.pp-picked { display: flex; align-items: center; flex: none; min-height: calc(36px + var(--s3)); gap: var(--s2); padding-top: var(--s3); overflow-x: auto; scrollbar-width: none; }
 .pp-one { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 10px 0 6px; border: 0; border-radius: 999px; background: var(--sf3); color: var(--fg); font-size: 14px; font-weight: 600; }
 .pp-list { padding: var(--s2) 0; }
 .pp-row { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 60px; padding: 0 var(--s2); border: 0; border-radius: var(--r-m); background: none; color: var(--fg); text-align: left; font-size: 15px; }

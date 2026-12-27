@@ -1,3 +1,5 @@
+/* Said here and not in Compare.css with the studio's own: that comes a second or two later, with the player, and the page went aside then from under a finger (SRV-94). */
+.soc:has(> .cv) { max-width: none; padding-inline: 0; } .soc .cv h2.k-head { font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; text-transform: none; color: var(--fg); }
 .cv { display: flex; flex-direction: column; gap: var(--s6); padding-top: 0; }
 .cv-do { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }
 .cv h2 { margin-bottom: var(--s3); } .cv h1 { display: flex; align-items: center; gap: var(--s3); } .cv h1:focus { outline: none; }
@@ -17,6 +19,6 @@
 .cv-foot { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); padding: var(--s2) 2px 0; } .cv-foot b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 650; } .cv-foot small { color: var(--fg-2); font-size: 13px; }
 @media (max-width: 767px) {
   .cv { gap: var(--s5); } .k-top:has(> .cv-do > a) { flex-wrap: wrap; } .k-top > .cv-do:has(> a) { flex: 1 0 100%; justify-content: flex-start; } .big > .cv-pic { aspect-ratio: 5 / 4; min-height: 0; } .cv-hero .cv-card, .cv-hero .cv-pic { border-radius: 0; } .cv-hero > .cv-card { margin-inline: calc(-1 * var(--gutter)); } .cv-hero .cv-foot { padding-inline: var(--gutter); }
-  .cv-strip { display: flex; gap: var(--s3); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); } .cv-strip > .cv-card { flex: 0 0 78%; scroll-snap-align: start; }
+  .cv-strip { display: flex; gap: var(--s3); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); } .cv-strip > .cv-card { flex: 0 0 78%; scroll-snap-align: start; } :root[data-big] .cv-strip > .cv-card { flex-basis: 94%; }   /* a long name was broken in two */
 }
 @media (prefers-reduced-motion: reduce) { .cv-half > *, .cv-pic { transition: none; } }

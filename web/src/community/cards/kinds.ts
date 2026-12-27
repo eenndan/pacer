@@ -1,5 +1,5 @@
 // What Home shows beside laps (WEB-213): every kind of feed/*.feed.ts, asked at once, newest first; and pairs of laps that stand close.
-import { isLevel, lapLevel } from '../../compare/level'
+import { clockLevel, isLevel, lapLevel } from '../../compare/level'
 import type { FunctionComponent } from 'preact'
 import type { FeedQuery, LapPost } from '../../social/contracts'
 import { rankLaps, ranked } from '../../social/maths'
@@ -49,16 +49,19 @@ export async function pairs(n: number, q: FeedQuery = {}): Promise<Pair[]> {
     const k = `${p.track.id}|${p.vehicleClass}|${p.conditions}`
     boards.set(k, [...(boards.get(k) ?? []), p])
   }
-  const found: { a: LapPost; b: LapPost; at: number }[] = []
+  type Near = { a: LapPost; b: LapPost; at: number }
+  // Of each board the nearest two that their clocks tell apart; what their lines say takes some 2 ms a pair, 10 on a phone, so only those that are about to be shown are asked (SRV-97).
+  const found: Near[] = [], some: Near[] = []
   for (const l of boards.values()) {
     const rows = rankLaps(l).map((e) => e.post)
-    let best: (typeof found)[0] | null = null
+    let best: Near | null = null
     for (let i = 0; i + 1 < rows.length; i++) {
       const a = rows[i]!, b = rows[i + 1]!, gap = b.lapTimeS - a.lapTimeS
-      if (!isLevel(gap, lapLevel(a, b)) && gap < 0.02 * a.lapTimeS && (!best || gap < best.b.lapTimeS - best.a.lapTimeS)) best = { a, b, at: Math.max(a.createdAt, b.createdAt) }
+      if (gap < 0.02 * a.lapTimeS && (!best || gap < best.b.lapTimeS - best.a.lapTimeS) && !isLevel(gap, clockLevel(a, b))) best = { a, b, at: Math.max(a.createdAt, b.createdAt) }
     }
     if (best) found.push(best)
   }
-  const some = found.sort((x, y) => y.at - x.at).slice(0, n), laps = await lapsOf(some.flatMap((x) => [x.a.id, x.b.id]), r)
+  for (const x of found.sort((x, y) => y.at - x.at)) if (some.length < n && !isLevel(x.b.lapTimeS - x.a.lapTimeS, lapLevel(x.a, x.b))) some.push(x)
+  const laps = await lapsOf(some.flatMap((x) => [x.a.id, x.b.id]), r)
   return some.flatMap(({ a, b }) => { const p = laps.get(a.id), q = laps.get(b.id); return p && q ? [{ id: `pair ${a.id} ${b.id}`, a: p, b: q }] : [] })
 }

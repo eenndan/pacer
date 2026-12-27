@@ -42,8 +42,8 @@ export function first(a: CompareAnswer, focus: number, usual: Usually | null = n
   const r = rowsOf(a, focus, usual), wide = usual || r.lose.length || r.gain.length ? null : widestThird(a, focus)
   return r.lose[0] ?? r.gain[0] ?? (wide && { name: `The ${wide.name} third`, from: 0, to: 1, ms: wide.ms, level: wide.level, run: { from: 0, to: 1, name: wide.name, span: wide.span, ms: wide.ms }, ...none })
 }
-/** The one corner in what is played by itself on arrival; null: none, or several. */
-export const heldCorner = (a: CompareAnswer, h: { from: number; to: number }): number | null => { const v = a.corners.filter((c) => c.part >= h.from && c.part <= h.to); return v.length === 1 ? v[0]!.part : null }
+/** The one corner in what is played by itself on arrival; null: none, several, or a third of the lap, which is no corner whatever parts it is said with (SRV-95). */
+export const heldCorner = (a: CompareAnswer, h: { name: string; from: number; to: number }): number | null => { const v = /^The /.test(h.name) ? [] : a.corners.filter((c) => c.part >= h.from && c.part <= h.to); return v.length === 1 ? v[0]!.part : null }
 /** The headline's sentences: they begin with what the list has first. Where the summary would begin with another part, that one alone is said. */
 export function headSays(a: CompareAnswer, who: Who): string {
   const [, ...said] = summary(a, { ...who, outs: true }), x = first(a, who.focus), all = said.join(' ')

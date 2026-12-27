@@ -58,13 +58,12 @@ async function post(p, files, words, track) {
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
   await p.shot('post-words')
   await sheet.getByRole('button', { name: 'Post', exact: true }).click()
-  const name = p.page.getByRole('textbox', { name: "New track's name" }), there = p.page.getByRole('article').filter({ hasText: words }).first()
+  const name = p.page.getByRole('textbox', { name: "Track's name" }), there = p.page.getByRole('article').filter({ hasText: words }).first()
   await name.or(there).first().waitFor()
   if (await name.isVisible()) {
     await p.shot('post-track')
     await name.fill(track)
     await name.press('Enter')
-    await sheet.getByRole('button', { name: 'Post', exact: true }).click()
   }
   await there.waitFor()
   await p.shot('posted')
@@ -318,6 +317,10 @@ try {
   state = ''
   for (let i = 0; i < 40 && state !== 'ready'; i++) { state = (await ben.ask('social/post', three.id)).media?.state; await ben.page.waitForTimeout(1000) }
   ok(`off the recording it came from (${state})`, state === 'ready')
+  step('the film plays in a story too')   // SRV-101: the list said that there is one, and nobody asked where
+  await ben.ask('community/stories/addStory', { key: `first-story-${salt}`, attach: { kind: 'lap', postId: three.id } })
+  await ben.go(`#/stories/${ben.handle}`)
+  ok('and moves', await ben.page.waitForFunction(() => [...document.querySelectorAll('video.st-still')].some((v) => v.currentTime > 0.3), null, { timeout: 15_000 }).then(() => true, () => false))
   step('a shared lap deleted on another device')
   const his = (await ben.ask('social/userLaps', ben.handle)).items
   await ben.go('#/library')

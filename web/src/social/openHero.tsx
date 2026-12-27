@@ -2,6 +2,7 @@
 import { render } from 'preact'
 import { useCouple } from '../community/couple'
 import { Duo } from '../community/Shot'
+import { lapLevel } from '../compare/level'
 import { DeltaPill, LapTime } from '../kit/marks'
 import { Avatar } from '../kit/Avatar'
 import type { LapPost } from './contracts'
@@ -13,7 +14,7 @@ function Hero() {
   return two ? (
     <Duo a={two[0]} b={two[1]} ratio="4:5" look="fit" class="oh">
       <Side p={two[0]} class="l" /><Side p={two[1]} class="r" />
-      <DeltaPill s={two[1].lapTimeS - two[0].lapTimeS} size="l" class="oh-gap" />
+      <DeltaPill s={two[1].lapTimeS - two[0].lapTimeS} level={lapLevel(two[0], two[1])} size="l" class="oh-gap" />
       <span class="k-chip tag oh-tag">Sample</span>
     </Duo>
   ) : null

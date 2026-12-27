@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # `what` looks for the run that a merge had as a pull request
 
 concurrency:
   group: web-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}${{ github.event.pull_request.draft && '-draft' || '' }}
@@ -38,19 +39,31 @@ jobs:
       - id: what
         env:
           BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then from=HEAD^1; else from=$BEFORE; git fetch -q --depth 1 origin "$from" || true; fi
           git diff --name-only "$from" HEAD > "$RUNNER_TEMP/files" || echo .github/workflows/web.yml > "$RUNNER_TEMP/files"
           has() { if grep -qE "$1" "$RUNNER_TEMP/files"; then echo true; else echo false; fi; }
-          echo "web=$(has '^(web|pacer|changes)/|^\.github/workflows/web\.yml$')" | tee -a "$GITHUB_OUTPUT"
-          echo "server=$(has '^(server|web/online|web/src)/|^web/package-lock\.json$|^\.github/workflows/web\.yml$')" | tee -a "$GITHUB_OUTPUT"
+          web=$(has '^(web|pacer|changes)/|^\.github/workflows/web\.yml$')
+          server=$(has '^(server|web/online|web/src)/|^web/package-lock\.json$|^\.github/workflows/web\.yml$')
+          # SRV-94: a merge whose files are, to the byte, those of its pull request has been checked with them: of 45 merges 41 were, and these second runs were
+          # 38 % of all machine time, while pull requests waited for a machine. Left out is only what the newest run of that head did, all of it, and well.
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = web/main ] && head=$(git rev-parse -q --verify HEAD^2) && git diff --quiet HEAD^2 HEAD; then
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/web.yml/runs?head_sha=$head&event=pull_request&per_page=1" --jq '.workflow_runs[0] | select(.conclusion == "success") | .id' || true)
+            did=$([ -z "$run" ] || gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "success") | .name' || true)
+            if grep -qx build <<< "$did"; then web=false; fi
+            if grep -qx server <<< "$did"; then server=false; fi
+            echo "The files of $head, whose run ${run:-was not green} did: ${did//$'\n'/, }" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          printf 'web=%s\nserver=%s\n' "$web" "$server" | tee -a "$GITHUB_OUTPUT"
 
   # SRV-14: the backend on the runner itself, as `npm run dev` has it on a Mac: no secret, no account, nothing deployed.
   server:
     needs: what
     if: ${{ needs.what.outputs.server == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    # Eight were no longer enough (SRV-99): web/main itself was cut off at e38c2c9, with nothing wrong.
+    timeout-minutes: 12
     env:
       WRANGLER_SEND_METRICS: 'false'
       PACER_SERVER: http://127.0.0.1:8814
@@ -64,8 +77,39 @@ jobs:
             web/package-lock.json
             server/package-lock.json
       - run: npm ci --prefix web && npm ci --prefix server
+      - run: node online/build.mjs
+        working-directory: web
+      - name: the server on a fresh state, and every part asked
+        working-directory: server
+        run: |
+          node scripts/dev.mjs --no-build --port 8814 --state "$RUNNER_TEMP/state" > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 90); do curl -sf -o /dev/null "$PACER_SERVER/" && break; sleep 1; done
+          NODE_NO_WARNINGS=1 npm run try
+      - run: tail -200 "$RUNNER_TEMP/server.log"
+        if: failure()
+
+  # Beside it and not after it (SRV-94): what is read of the server, and the servers that are started with other settings.
+  server-rest:
+    needs: what
+    if: ${{ needs.what.outputs.server == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            server/package-lock.json
+      - run: npm ci --prefix web && npm ci --prefix server
       - run: npm run typecheck --prefix server
+      # The job `build` asks this too, but only where there is work for it.
       - run: npm run typecheck --prefix web
+        if: ${{ needs.what.outputs.web != 'true' }}
       # The words and calls the online build puts in place of others, as it reads them.
       - run: node online/typecheck.mjs
         working-directory: web
@@ -74,22 +118,14 @@ jobs:
       # What a server's app weighs beside the one that stays on the machine: written down, held to nothing yet.
       - run: npm run build && { node scripts/size.mjs || true; } && node scripts/size.mjs --of dist-online
         working-directory: web
-      - name: the server on a fresh state, and every part asked
-        working-directory: server
-        run: |
-          node scripts/dev.mjs --no-build --port 8814 --state "$RUNNER_TEMP/state" > "$RUNNER_TEMP/server.log" 2>&1 &
-          for i in $(seq 90); do curl -sf -o /dev/null "$PACER_SERVER/" && break; sleep 1; done
-          NODE_NO_WARNINGS=1 npm run try
       # Outside a developer's machine: shut while a condition of a release is missing (server/src/ready.ts). Nothing is deployed for it.
       - run: NODE_NO_WARNINGS=1 npm run conditions --prefix server
       # The owner's texts and the least age in signing in, with made-up ones (SRV-22).
       - run: NODE_NO_WARNINGS=1 npm run texts --prefix server
       # What becomes of films nobody looks at, on a server where it is set (SRV-44).
       - run: NODE_NO_WARNINGS=1 npm run films --prefix server
-      - run: tail -200 "$RUNNER_TEMP/server.log"
-        if: failure()
 
-  # WEB-227: four small jobs beside each other, each a few minutes at most. What describes the pages is `smoke`, by role and visible name.
+  # WEB-227: small jobs beside each other, each a few minutes at most. What describes the pages is `smoke`, by role and visible name.
   # By hand, not here: `npm run lighthouse`.
   build:
     needs: what
@@ -110,15 +146,16 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm run size
-      # Needs no browser: the core and the lap pipeline against the desktop's answers, the demux, the policy, hostile input, a backup.
-      - run: npm run check
+      # The social contract asked of the app's own store, in the runner's Chrome; it builds the page itself.
+      - run: npm run contract -- --target local
+        if: ${{ !cancelled() }}
 
-  # The walks a person takes, and the social contract asked of the app's own store, in the runner's Chrome.
-  smoke:
+  # Needs no browser and no build: the core and the lap pipeline against the desktop's answers, the demux, the policy, hostile input, a backup.
+  # They keep every processor busy: on one machine 237 s, whatever stood beside them (SRV-94).
+  checks:
     needs: what
     if: ${{ needs.what.outputs.web == 'true' }}
     runs-on: ubuntu-latest
-    # Two machines (WEB-356): on one, a slow day reached the ten minutes.
     strategy:
       fail-fast: false
       matrix:
@@ -135,12 +172,35 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      - run: npm run check -- --shard ${{ matrix.part }}/2
+
+  # The walks a person takes, in the runner's Chrome.
+  smoke:
+    needs: what
+    if: ${{ needs.what.outputs.web == 'true' }}
+    runs-on: ubuntu-latest
+    # Three machines (SRV-94), dealt out by the seconds each walk takes: with two, and the contract after the first, this was what 76 of 95 runs waited for.
+    # Not more: several sessions share the machines there are, and a run waits longer for a machine than it saves by one.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
       - run: npm run build
-      - run: npm run smoke -- --plain --shard ${{ matrix.part }}/2
+      - run: npm run smoke -- --plain --shard ${{ matrix.part }}/3
         env:
           SMOKE_PICTURES: ${{ runner.temp }}
-      - run: npm run contract -- --target local
-        if: ${{ !cancelled() && matrix.part == 1 }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

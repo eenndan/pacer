@@ -7,7 +7,7 @@ import { between } from './between'
 import type { Ctx } from './ctx'
 import { keptIn, lapsBy, peopleOf, trackOf, type TrackRow } from './dress'
 import { classes, goneFor, stepsOf, type Board, type Held } from './held'
-import { allApart, apartFor, away, ranksFor } from './see'
+import { allApart, apartAt, apartFor, away, ranksFor } from './see'
 import { and, list, sql, Sql } from './sql'
 
 export const TRACK = sql`t.id, t.name, t.country, t.length_m, t.outline, t.added_by`
@@ -17,20 +17,27 @@ export const byName = (a: { name: string }, b: { name: string }): number => a.na
 
 /** Tracks the reader knows of: one somebody added is there for others once they see a lap on it. */
 export const seesTrack = (c: Ctx): Sql => sql`(t.sample = 1 OR t.added_by = ${c.who} OR EXISTS (SELECT 1 FROM laps l WHERE l.track_id = t.id AND ${ranksFor(c)}) OR EXISTS (SELECT 1 FROM laps l WHERE l.track_id = t.id AND ${apartFor(c)}))`
+/** The same of a track's id, `x.id`, for whoever looks at a thousand of them: nearly all have a lap that ranks, which is one row and all there is to ask. */
+export const seesTrackAt = (c: Ctx): Sql => sql`(EXISTS (SELECT 1 FROM laps l WHERE l.track_id = x.id AND ${ranksFor(c)}) OR EXISTS (SELECT 1 FROM tracks t WHERE t.id = x.id AND ${seesTrack(c)}))`
 export const trackRows = (c: Ctx, where?: Sql): Promise<TrackRow[]> => c.all<TrackRow>(sql`SELECT ${TRACK} FROM tracks t WHERE ${and(where, seesTrack(c))}`)
 
 /** Whether the reader may name this track: of one they do not know of its very name would be told. */
 export const knowsTrack = async (c: Ctx, id: string): Promise<boolean> => !!(await c.one(sql`SELECT 1 FROM tracks t WHERE t.id = ${id} AND ${seesTrack(c)}`))
 
-/** Laps, drivers and classes of these tracks (without `at`: of all) as this reader finds them: what the store keeps count of (migrations/0022_many.sql), without those whom
+/** `countsOf`: so many laps for followers, of whom the reader follows, are gone through rather than looked for at the tracks. */
+const FEW = 250
+/** Laps, drivers and classes of these tracks (without `ids`: of all) as this reader finds them: what the store keeps count of (migrations/0022_many.sql), without those whom
  *  they do not see, and with the laps that do not rank and are theirs to see. */
-async function countsOf(c: Ctx, at?: Sql): Promise<Map<string, { laps: number; drivers: number; classes: Set<string> }>> {
-  const some = (x: string) => at && sql`${new Sql(x, [])} IN ${at}`
+async function countsOf(c: Ctx, ids?: readonly string[]): Promise<Map<string, { laps: number; drivers: number; classes: Set<string> }>> {
+  const at = ids && list(ids), some = (x: string) => at && sql`${new Sql(x, [])} IN ${at}`
+  // How many laps for followers those have whom the reader follows, counted no further than it is worth: that few are gone through sooner than all there are at a page of tracks, and at a track or two there are no more than that.
+  const few = !!at && (!c.me || (ids.length > 3 && (await c.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM (SELECT 1 FROM ties f LEFT JOIN laps a INDEXED BY laps_apart_by ON a.author_id = f.to_id AND a.visibility = 'followers' AND a.visibility <> 'public' WHERE f.kind = 'follow' AND f.by_id = ${c.who} LIMIT ${FEW})`))!.n < FEW))
+  // Together: a lap made public between two of them would be in neither.
   const [all, unseen, apart] = await Promise.all([
     c.all<{ track_id: string; cls: string; laps: number; drivers: number }>(sql`SELECT b.track_id, b.vehicle_class AS cls, b.laps, b.drivers FROM boards b WHERE ${and(some('b.track_id'), sql`b.laps > 0`)}`),
     c.all<{ track_id: string; cls: string; who: string; n: number }>(sql`SELECT d.track_id, d.vehicle_class AS cls, d.author_id AS who, d.n FROM drove d WHERE ${and(sql`d.author_id IN ${away(c)}`, some('+d.track_id'))}`),
     c.all<{ track_id: string; cls: string; who: string; n: number; ranked: number }>(sql`SELECT p.*, p.who NOT IN ${away(c)} AND EXISTS (SELECT 1 FROM drove d WHERE d.track_id = p.track_id AND d.author_id = p.who) AS ranked
-      FROM (SELECT l.track_id, l.vehicle_class AS cls, COALESCE(l.said_by ->> '$.id', l.author_id) AS who, COUNT(*) AS n FROM ${at ? sql`laps l INDEXED BY laps_apart` : allApart(c)} WHERE ${at ? and(some('l.track_id'), apartFor(c)) : sql`1`} GROUP BY 1, 2, 3) p`),
+      FROM (SELECT l.track_id, l.vehicle_class AS cls, COALESCE(l.said_by ->> '$.id', l.author_id) AS who, COUNT(*) AS n FROM ${at ? apartAt(c, at, few) : allApart(c)} GROUP BY 1, 2, 3) p`),
   ])
   const out = new Map<string, { laps: number; drivers: number; classes: Map<string, number>; met: Set<string> }>()
   const of = (id: string) => { let t = out.get(id); if (!t) out.set(id, (t = { laps: 0, drivers: 0, classes: new Map(), met: new Set() })); return t }
@@ -52,7 +59,7 @@ export async function trackPagesOf(c: Ctx, ids?: Iterable<string>, most = Infini
   if (asked && !asked.length) return []
   const [rows, n, best] = await Promise.all([
     trackRows(c, asked && sql`t.id IN ${list(asked)}`),
-    countsOf(c, asked && list(asked)),
+    countsOf(c, asked),
     c.all<{ id: string; lap: string }>(sql`SELECT t.id, (SELECT l.id FROM laps l WHERE l.track_id = t.id AND ${ranksFor(c)} ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1) AS lap FROM tracks t WHERE ${and(asked && sql`t.id IN ${list(asked)}`)}`),
   ])
   const held = new Map(best.map((r) => [r.id, r.lap])), laps = await lapsBy(c, [...held.values()].filter(Boolean), false, held.size > most)

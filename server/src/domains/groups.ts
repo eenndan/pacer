@@ -1,6 +1,7 @@
 // Clubs and challenges (SRV-7), as web/src/social/groups.ts has them: who is in, which laps count, who stands where. All of it is worked out from the laps
 // when it is asked; nothing of a result is kept. That a club nobody is in is gone, the store sees to itself (migration 0007).
 import { lined, rowsBy } from '../../../web/src/boards/lined'
+import { FAR_S } from '../../../web/src/compare/apart'
 import { isLevel, placeLevel } from '../../../web/src/compare/level'
 import { LEVEL_S } from '../../../web/src/compare/types'
 import {
@@ -13,6 +14,7 @@ import { CLUB_NOTE_MAX } from '../../../web/src/community/types'
 import { matches } from '../../../web/src/social/maths'
 import { plainText } from '../../../web/src/social/outside'
 import { between } from '../between'
+import { boardsIn, idsIn, peopleIn } from '../clubbed'
 import { cursorIn, cursorOf, lost, mayNot, need, newId, no, type Ctx } from '../ctx'
 import { laps, peopleOf, refs } from '../dress'
 import { limit } from '../limit'
@@ -48,15 +50,15 @@ const counts = (l: string, now: number): Sql => {
     sql`${now} < x.ends_at OR (COALESCE(${at('open_at')}, ${at('created_at')}) < x.ends_at AND COALESCE((SELECT ${fits("g.value ->> '$[1]'", "g.value ->> '$[2]'")} FROM json_each(${at('tags')}) g WHERE g.value ->> '$[0]' >= x.ends_at ORDER BY g.key LIMIT 1), 1))`)
 }
 
-interface Place { cid: string; id: string; author_id: string; lap_time_s: number; rank: number; n: number; of: number; best: number; level: number }
+interface Place { cid: string; id: string; author_id: string; lap_time_s: number; rank: number; n: number; of: number; best: number; /** Those that are level with the first by what is said of their clocks. */ level: number; even: number }
 /** Each driver's best in these challenges, as the reader sees them; `which` of the rows. As maths.ts `rankLaps`; level by level.ts `placeLevel`: what a page says of its lap counts of the first alone. */
 const places = (c: Ctx, ids: readonly string[], which: Sql, now: number): Promise<Place[]> => (ids.length ? c.all<Place>(sql`
   WITH r AS (SELECT x.id AS cid, l.id, l.author_id, l.lap_time_s, l.created_at, COALESCE(l.level_s, 0) AS lv, COALESCE(l.open_ms, 0) / 1000.0 AS open_s, ROW_NUMBER() OVER (PARTITION BY x.id, l.author_id ORDER BY l.lap_time_s, l.created_at, l.id) AS nth
       FROM challenges x CROSS JOIN laps l INDEXED BY laps_told WHERE x.id IN ${list(ids)} AND ${counts('l', now)} AND l.author_id NOT IN ${away(c)}),
     p AS (SELECT *, RANK() OVER (PARTITION BY cid ORDER BY lap_time_s) AS rank, ROW_NUMBER() OVER o AS n, COUNT(*) OVER (PARTITION BY cid) AS of, FIRST_VALUE(lap_time_s) OVER o AS best, MAX(FIRST_VALUE(lv) OVER o, FIRST_VALUE(open_s) OVER o) AS first_lv
       FROM r WHERE nth = 1 WINDOW o AS (PARTITION BY cid ORDER BY lap_time_s, created_at, id)),
-    q AS (SELECT *, SUM(n > 1 AND ROUND(1000 * (lap_time_s - best)) < ROUND(1000 * MAX(${LEVEL_S}, first_lv, lv))) OVER (PARTITION BY cid) AS level FROM p)
-  SELECT cid, id, author_id, lap_time_s, rank, n, of, best, level FROM q WHERE ${which} ORDER BY cid, n`) : Promise.resolve([]))
+    q AS (SELECT *, SUM(even) OVER (PARTITION BY cid) AS level FROM (SELECT *, n > 1 AND ROUND(1000 * (lap_time_s - best)) < ROUND(1000 * MAX(${LEVEL_S}, first_lv, lv)) AS even FROM p))
+  SELECT cid, id, author_id, lap_time_s, rank, n, of, best, level, even FROM q WHERE ${which} ORDER BY cid, n`) : Promise.resolve([]))
 const gap = (p: Place): number => Math.round((p.lap_time_s - p.best) * 1000) / 1000
 
 // ---- clubs --------------------------------------------------------------------------------------------------
@@ -87,14 +89,9 @@ const onOf = (on: unknown): boolean => { if (on === undefined) return true; if (
 
 /** So many of a club are named, and on its page. */
 const PEOPLE = 1000, FEW = 12
-const idsIn = async (c: Ctx, club: string, most: number): Promise<string[]> => (await c.all<{ user_id: string }>(sql`SELECT m.user_id FROM club_members m WHERE ${known(c, sql`${club}`)} ORDER BY m.joined_at, m.user_id LIMIT ${most}`)).map((r) => r.user_id)
-const peopleIn = async (c: Ctx, club: string, most: number): Promise<User[]> => { const ids = await idsIn(c, club, most), by = await peopleOf(c, ids); return ids.flatMap((id) => by.get(id) ?? []) }
 async function clubAt(c: Ctx, r: ClubRow, most: number): Promise<ClubPage> {
-  const [people, on] = await Promise.all([
-    peopleIn(c, r.id, most),
-    c.all<{ id: string; name: string; country: string; length_m: number; vehicle_class: string }>(sql`SELECT t.id, t.name, t.country, t.length_m, b.vehicle_class FROM (SELECT DISTINCT d.track_id, d.vehicle_class FROM club_members m CROSS JOIN drove d ON d.author_id = m.user_id WHERE ${known(c, sql`${r.id}`)}) b JOIN tracks t ON t.id = b.track_id`),
-  ]), tracks = [...new Map(on.map((t) => [t.id, t])).values()].sort((a, b) => a.name.localeCompare(b.name))
-  return { ...clubOf(c, r), people, boards: tracks.map((t) => ({ track: { id: t.id, name: t.name, country: t.country, lengthM: t.length_m }, classes: VEHICLE_CLASSES.filter((v) => on.some((x) => x.id === t.id && x.vehicle_class === v)) })) }
+  const [people, boards] = await Promise.all([peopleIn(c, r.id, most), boardsIn(c, r.id)])
+  return { ...clubOf(c, r), people, boards }
 }
 const theirs = (c: Ctx): Sql => sql`k.id IN (SELECT club_id FROM club_members WHERE user_id = ${c.who} AND left_at IS NULL)`
 /** All of the reader's, and (but for `own`) the largest of the others. */
@@ -123,12 +120,17 @@ const inOrder = (now: number) => (a: Row, b: Row): number => {
   const k = stateOf(a, now)
   return ORDER[k] - ORDER[stateOf(b, now)] || (k === 'running' ? a.ends_at - b.ends_at : k === 'upcoming' ? a.starts_at - b.starts_at : b.ends_at - a.ends_at) || (a.id < b.id ? -1 : 1)
 }
+/** Of each challenge in a list so many of the front are held against the first by their lines: whoever has won alone is said there too. */
+const FRONT = 20
 async function told(c: Ctx, rows: readonly Row[], now = c.now): Promise<Challenge[]> {
-  const at = await places(c, rows.map((r) => r.id), sql`n = 1 OR author_id = ${c.who}`, now), leads = await refs(c, at.filter((p) => p.n === 1).map((p) => p.id))
+  const at = await places(c, rows.map((r) => r.id), sql`n = 1 OR author_id = ${c.who} OR (n <= ${FRONT} AND NOT even AND lap_time_s - best < ${FAR_S})`, now), level = new Map<string, number>(), firsts = new Map(at.flatMap((p) => (p.n === 1 ? [[p.cid, p] as const] : [])))
+  const timed = (p: Place) => ({ id: p.id, lapTimeS: p.lap_time_s }), by = await lined((lines) => { for (const p of at) if (p.n > 1 && !p.even) lines(timed(firsts.get(p.cid)!), timed(p)); return lines }, between(c))
+  for (const p of at) { const first = firsts.get(p.cid)!; level.set(p.cid, (level.get(p.cid) ?? first.level) + +(p.n > 1 && p.n <= FRONT && !p.even && isLevel(gap(p), by(timed(first), timed(p))))) }
+  const leads = await refs(c, at.filter((p) => p.n === 1).map((p) => p.id))
   return rows.map((r) => {
     const first = at.find((p) => p.cid === r.id && p.n === 1), mine = c.me && at.find((p) => p.cid === r.id && p.author_id === c.who)
     return { id: r.id, title: r.title, track: { id: r.track_id, name: r.t_name, country: r.country, lengthM: r.length_m }, vehicleClass: r.vehicle_class as VehicleClass, ...(r.conditions ? { conditions: r.conditions as Conditions } : {}),
-      ...(r.club_id ? { club: { id: r.club_id, name: r.club_name!, member: !!r.member } } : {}), startsAt: r.starts_at, endsAt: r.ends_at, state: stateOf(r, now), drivers: first?.of ?? 0, leader: (first && leads.get(first.id)) ?? null, ...(first?.level ? { level: first.level } : {}),
+      ...(r.club_id ? { club: { id: r.club_id, name: r.club_name!, member: !!r.member } } : {}), startsAt: r.starts_at, endsAt: r.ends_at, state: stateOf(r, now), drivers: first?.of ?? 0, leader: (first && leads.get(first.id)) ?? null, ...(level.get(r.id) ? { level: level.get(r.id)! } : {}),
       ...(mine ? { me: { rank: mine.rank, gapS: gap(mine), postId: mine.id } } : {}), ...(c.me && r.made_by === c.who ? { mine: true } : {}), ...(r.hid ? { hidden: true } : {}) }
   })
 }
@@ -142,7 +144,7 @@ async function listed(c: Ctx, club: string | null, which: 'on' | 'over' | 'all' 
 const ROWS = 200
 async function pageOf(c: Ctx, id: unknown, now = c.now): Promise<ChallengePage> {
   const r = await rowOf(c, id), [[is], rows] = await Promise.all([told(c, [r], now), places(c, [r.id], sql`n <= ${ROWS} OR author_id = ${c.who}`, now)]), posts = new Map((await laps(c, rows.map((p) => p.id))).map((p) => [p.id, p]))
-  const all = rows.flatMap((p) => { const post = posts.get(p.id); return post ? [{ rank: p.rank, gapS: gap(p), post } as LeaderboardEntry] : [] }), standings = await lined((by) => rowsBy(all, by), between(c)), level = standings.filter((e, i) => i && isLevel(e.gapS, placeLevel(standings[0]!.post, e.post, e.lined?.[0]))).length
+  const all = rows.flatMap((p) => { const post = posts.get(p.id); return post ? [{ rank: p.rank, gapS: gap(p), post } as LeaderboardEntry] : [] }), standings = await lined((by) => rowsBy(all, by), between(c)), level = standings.filter((e, i) => i && isLevel(e.gapS, placeLevel(standings[0]!.post, e.post, e.lined?.[0] ?? 0))).length
   return { ...is!, ...(level > (is!.level ?? 0) ? { level } : {}), standings }
 }
 

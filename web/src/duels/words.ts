@@ -1,6 +1,7 @@
 // What a duel says of itself (WEB-221), one way for the page, the list, the feed and the picture.
 import { isLevel } from '../compare/level'
 import { lapTime } from '../app/format'
+import type { Against } from '../community/api/duels'
 import type { Duel, DuelFormat, DuelSide } from '../community/types'
 
 const MIN = 6e4, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -22,6 +23,9 @@ export const nameIn = (d: Duel, w: 'from' | 'to'): string => (d.me === w ? 'You'
 /** Left is the reader where they are in it. */
 export const leftOf = (d: Duel): 'from' | 'to' => d.me ?? 'from'
 export const otherOf = (w: 'from' | 'to'): 'from' | 'to' => (w === 'from' ? 'to' : 'from')
+
+/** Two drivers' duels so far: "2 : 1", "2 : 1, 1 drawn"; only drawn ones are no 0 : 0. */
+export const against = (r: Pick<Against, 'won' | 'lost' | 'level'>): string => (r.won + r.lost ? `${r.won} : ${r.lost}${r.level ? `, ${r.level} drawn` : ''}` : r.level > 1 ? `${r.level} drawn` : 'Drawn')
 
 export interface Lead { /** Null: level. */ who: 'from' | 'to' | null; /** Seconds, or corners. */ by: number }
 export function leadOf(d: Duel): Lead | null {

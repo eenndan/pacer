@@ -14,6 +14,8 @@ const all = async (...a: Parameters<typeof every>): Promise<LapPost[]> => sample
 /** Of the whole store: asked again while others change it in between. */
 const settles = async (what: string, f: () => Promise<[unknown, unknown]>): Promise<void> => { let r = await f(); for (let i = 0; i < 40 && !isDeepStrictEqual(...r); i++) { await new Promise((go) => setTimeout(go, 700)); r = await f() } same(what, ...r) }
 const same = (what: string, a: unknown, b: unknown): void => { const is = isDeepStrictEqual(a, b); ok(what, is); if (!is) console.log(JSON.stringify(a).slice(0, 500), '\n', JSON.stringify(b).slice(0, 500)) }
+/** An honour works out `levelS` as it is read, and says undefined where a server leaves it out. */
+const plainly = (h: unknown): unknown => h && JSON.parse(JSON.stringify(h))
 const ids = (l: readonly LapPost[]): unknown[] => l.map((p) => [p.id, p.offRecord])
 
 // ---- Home
@@ -102,7 +104,7 @@ for (const q of [{}, { sort: 'pace' }, { conditions: 'Dry' }] as FeedQuery[]) {
 }
 await settles('honours and the distance to the record are of the laps she finds', async () => {
   const them = await there(), { honours, book } = honoursOf(them), told = them.filter(ranked)
-  return [told.map((p) => [p.id, p.honour, p.toRecordS]), told.map((p) => [p.id, honours.get(p.id), Math.round((p.lapTimeS - book.get(`${p.track.id}|${p.vehicleClass}`)![0]!.lap.lapTimeS) * 1000) / 1000])]
+  return [told.map((p) => [p.id, p.honour, p.toRecordS]), told.map((p) => [p.id, plainly(honours.get(p.id)), Math.round((p.lapTimeS - book.get(`${p.track.id}|${p.vehicleClass}`)![0]!.lap.lapTimeS) * 1000) / 1000])]
 })
 for (const [what, pick] of PARTS) await settles(`Explore without them: ${what}`, () => seen(eve, there, quiet, pick))
 ok('found by nobody who is blocked', !(await eve.ask('social/search', blocked.handle)).drivers.some((d: UserProfile) => d.user.id === blocked.id) && !(await all(eve, 'social/userLaps', blocked.handle)).length)

@@ -1,12 +1,14 @@
 // What one story shows (WEB-213), over the whole of its 9:16: a lap, two laps against each other, or a question.
-import { useEffect, useMemo, useRef } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useGapWords } from '../community/cards/PairCard'
 import type { Attached, Story } from '../community/types'
 import { isLevel, lapLevel } from '../compare/level'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { DeltaPill, LapTime, RankChip } from '../kit/marks'
+import { reducedMotion } from '../kit/theme'
 import { TrackArt } from '../kit/TrackArt'
+import { api } from '../social/api'
 import { SpeedLine, turnOf } from '../social/Card'
 import type { LapPost } from '../social/contracts'
 import { useMedia } from '../social/ui'
@@ -25,11 +27,15 @@ export const lapsIn = (s: Story | undefined): readonly LapPost[] => {
   return of.flatMap((x) => (x.gone ? [] : x.laps))
 }
 
-function Lap({ post, words, paused }: { post: LapPost; words?: string; paused: boolean }) {
+/** `by`: who drove, where that is not whose story it is: another's lap stood there as one's own (SRV-101). */
+function Lap({ post, by, words, paused }: { post: LapPost; by?: string; words?: string; paused: boolean }) {
   const { media } = useMedia(post), still = useStill(post), turn = useMemo(() => turnOf(post.trace), [post.trace]), film = useRef<HTMLVideoElement>(null)
   const src = media?.state === 'ready' ? media.video?.url : undefined
   const url = useFilm(src, film)
-  useEffect(() => { const v = film.current; if (v) { v.muted = true; if (paused) v.pause(); else v.play().catch(() => {}) } }, [paused, src])
+  // A server's list says that a film is there and not where it is: no story ever played one (SRV-101).
+  const [, draw] = useState(0)
+  useEffect(() => { if (media?.state === 'ready' && !media.video) void api.post(post.id).then((p) => { post.media = p.media; draw((n) => n + 1) }, () => {}) }, [post.id, media?.state])
+  useEffect(() => { const v = film.current; if (v) { v.muted = true; if (paused || reducedMotion()) v.pause(); else v.play().catch(() => {}) } }, [paused, src])
   return (
     <>
       {still ? <img class="st-still" src={still} alt="" draggable={false} /> : src ? null : <TrackArt line={post.trace} run turn={turn} foot={0.3} />}
@@ -38,7 +44,7 @@ function Lap({ post, words, paused }: { post: LapPost; words?: string; paused: b
       <div class="st-foot">
         {words ? <p class="st-words">{words}</p> : null}
         <div class="st-facts">
-          <span><span class="st-chip">{post.toRecordS === 0 ? <RankChip rank="record" /> : null}</span><LapTime s={post.lapTimeS} size="l" /><span class="st-place"><b>{post.track.name}</b> · {post.vehicleClass}</span></span>
+          <span><span class="st-chip">{post.toRecordS === 0 ? <RankChip rank="record" /> : null}</span><LapTime s={post.lapTimeS} size="l" /><span class="st-place">{by ? <><b>{by}</b> · </> : null}<b>{post.track.name}</b> · {post.vehicleClass}</span></span>
           {still || src ? <span class="st-mini"><TrackArt line={post.trace} bare run width={3} /></span> : null}
         </div>
         <SpeedLine trace={post.trace} />
@@ -110,6 +116,6 @@ export function StoryScene(props: { s: Story; paused: boolean; vote: (side: 0 | 
   if (s.body.kind === 'poll') return <Poll s={s} vote={props.vote} />
   const of: Attached = s.body.attach, [a, b] = of.gone ? [] : of.laps, words = s.body.words
   if (a && b) return <Pair from={s.id} a={a} b={b} title={of.gone || of.ref.kind === 'compare' ? undefined : of.title} words={words} paused={props.paused} />
-  if (a) return <Lap post={a} words={words} paused={props.paused} />
+  if (a) return <Lap post={a} by={a.author.id === s.author.id ? undefined : a.author.name} words={words} paused={props.paused} />
   return <div class="st-foot"><p class="st-words">{of.gone ? 'No longer available' : of.title}</p></div>
 }

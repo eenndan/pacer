@@ -6,9 +6,10 @@ import { Icon } from '../src/kit/Icon'
 import { openSheet } from '../src/kit/Sheet'
 import { toast } from '../src/kit/toast'
 import { api } from '../src/social/api'
+import { radioKeys, radioTab } from '../src/social/radioKeys'
 import type { User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
-import { KeyLine, accept, addPasskey, anew, canPasskey, codeOnScreen, enterCode, enterPasskey, hasPasskey, refuse, sendCode, state, type Asked, type Entered, type State, type What } from './account'
+import { KeyLine, accept, addPasskey, anew, askPerson, canPasskey, codeOnScreen, lengthOf, enterCode, enterPasskey, hasPasskey, refuse, sendCode as send, state, type Asked, type Entered, type State, type What } from './account'
 import { Shut } from './leave'
 import './first.css'
 import './signin.css'
@@ -30,6 +31,25 @@ function useDoing(): [busy: boolean, error: string | null, run: (f: () => Promis
 /** The first field of a step, once it is there: a sheet looks for one only as it opens. */
 const useFirst = <T extends HTMLElement>() => { const r = useRef<T>(null); useEffect(() => r.current?.focus({ preventScroll: true }), []); return r }
 
+/** Where the server asks for it: that a person wants the code, shown in a window of its own. */
+export async function person(line = 'A small window asks once, then the code is sent.'): Promise<string | null> {
+  let got: string | null = null
+  await openSheet({ title: 'Are you a person?' }, (close) => <Person line={line} done={(t) => { got = t; close() }} />)
+  return got
+}
+function Person(props: { line: string; done: (token: string) => void }) {
+  const [open, set] = useState(false), asks = useRef<ReturnType<typeof askPerson> | null>(null)
+  useEffect(() => () => asks.current?.close(), [])
+  return (
+    <div class="si">
+      <p class="k-meta">{props.line}</p>
+      <button type="button" autofocus class="k-btn primary big wide" onClick={() => { set(true); (asks.current ??= askPerson(props.done)).open() }}>{open ? 'Open it again' : 'Continue'}</button>
+      {open ? <p class="k-meta" role="status">Waiting for the small window…</p> : null}
+    </div>
+  )
+}
+const sendCode = (email: string, what: What): Promise<string> => send(email, what, () => person())
+
 const AGAIN = 30
 /** The code that came by mail. */
 function Code(props: { email: string; of: string; what: What; local: boolean; back?: () => void; done: (r: Entered) => unknown }) {
@@ -38,17 +58,18 @@ function Code(props: { email: string; of: string; what: What; local: boolean; ba
   const look = () => { if (local) void codeOnScreen(email).then(show) }
   useEffect(look, [])
   useEffect(() => { if (!left) return; const t = setTimeout(() => count(left - 1), 1000); return () => clearTimeout(t) }, [left])
+  const n = lengthOf(of.current)
   const go = (v: string) => run(async () => {
     try { await props.done(await enterCode(email, v, what, of.current)) } catch (e) { write(''); setTimeout(() => box.current?.focus()); throw e }
   })
-  const typed = (v: string) => { const c = v.replace(/\D/g, '').slice(0, 6); write(c); if (error) say(null); if (c.length === 6 && c !== code) void go(c) }
+  const typed = (v: string) => { const c = v.replace(/\D/g, '').slice(0, n); write(c); if (error) say(null); if (c.length === n && c !== code) void go(c) }
   const resend = () => run(async () => { of.current = await sendCode(email, what); count(AGAIN); write(''); look(); toast('A new code is on its way') })
   return (
-    <form class="si" onSubmit={(e) => { e.preventDefault(); if (code.length === 6) void go(code) }}>
+    <form class="si" onSubmit={(e) => { e.preventDefault(); if (code.length === n) void go(code) }}>
       <h3>Type the code</h3>
       <p class="k-meta">Sent to <b>{email}</b>. It holds for 10 minutes.</p>
-      <input ref={box} class="si-code tnum" inputMode="numeric" autocomplete="one-time-code" aria-label="The six digits" aria-invalid={!!error} placeholder="000000" value={code} readOnly={busy}
-        onInput={(e) => { const v = e.currentTarget.value; e.currentTarget.value = v.replace(/\D/g, '').slice(0, 6); typed(v) }} />
+      <input ref={box} class={`si-code tnum ${n > 6 ? 'long' : ''}`} inputMode="numeric" autocomplete="one-time-code" aria-label={n > 6 ? 'The twelve digits' : 'The six digits'} aria-invalid={!!error} placeholder={'0'.repeat(n)} value={code} readOnly={busy}
+        onInput={(e) => { const v = e.currentTarget.value; e.currentTarget.value = v.replace(/\D/g, '').slice(0, n); typed(v) }} />
       <Wrong line={error} />
       {shown ? <p class="si-local"><span><b>Test server</b>No mail is sent from here. The code is {shown}</span><button type="button" class="k-btn small" onClick={() => typed(shown)}>Fill in</button></p> : null}
       <div class="si-foot">
@@ -68,8 +89,8 @@ function Name(props: { user: User; done: () => void }) {
   return (
     <form class="si" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.signIn({ name, handle, ...(seed === own ? {} : { avatarSeed: seed }) }); props.done() }) }}>
       <Avatar user={{ name: name.trim() || '?', avatarSeed: seed }} size={88} />
-      <div class="si-faces" role="radiogroup" aria-label="Helmet">
-        {[own, ...faces].map((x, i) => <button key={x} type="button" role="radio" aria-checked={x === seed} aria-label={`Helmet ${i + 1}`} onClick={() => wear(x)}><Avatar user={{ name: ' ', avatarSeed: x }} size={36} /></button>)}
+      <div class="si-faces" role="radiogroup" aria-label="Helmet" onKeyDown={radioKeys}>
+        {[own, ...faces].map((x, i) => <button key={x} type="button" role="radio" tabIndex={radioTab([own, ...faces], x, seed)} aria-checked={x === seed} aria-label={`Helmet ${i + 1}`} onClick={() => wear(x)}><Avatar user={{ name: ' ', avatarSeed: x }} size={36} /></button>)}
         <button type="button" aria-label="Other helmets" onClick={() => deal(faces.map(other))}><Icon name="arrow-counter-clockwise" size={20} /></button>
       </div>
       <h3>Who is driving?</h3>
@@ -133,7 +154,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
   const welcome = () => { toast('Welcome'); props.done() }
   const mail = (e: Event) => { e.preventDefault(); void run(async () => { sent(await sendCode(email.trim(), 'sign-in')); go('code') }) }
   if (!st) return <div class="si">{error ? <><Wrong line={error} /><button type="button" class="k-btn" onClick={look}>Try again</button></> : <><Skeleton h={52} radius={12} /><Skeleton h={52} radius={12} /></>}</div>
-  if (st.shut) return <Shut user={st.shut} again={st.refused && (async () => { await api.signOut(); anew(); go('start'); know(await state()) })} />
+  if (st.shut) return <Shut user={st.shut} objected={st.objected} again={st.refused && (async () => { await api.signOut(); anew(); go('start'); know(await state()) })} />
   if (step === 'texts') return <Accept {...asked!} done={entered} back={() => { say(null); go('start') }} />
   if (step === 'name') return <Name user={st.me!} done={() => { anew(); welcome() }} />
   if (step === 'offer') return <Offer done={props.done} />
@@ -150,6 +171,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
       {byKey && byMail ? <p class="si-or k-meta">or</p> : null}
       {first ? byMail : byKey}
       {!byKey && !byMail ? <p>Sign out, then in again.</p> : null}
+      {prove ? null : <a class="k-link k-meta" href="#/notice">Report a problem</a>}
     </form>
   )
 }

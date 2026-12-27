@@ -9,7 +9,7 @@ const LONG = 8e6, SHORT = 1e5
 const FILES = 8, DEEP = 40
 
 /** The body, read no further than it may be long: a length that is not told, or not true, takes no memory. */
-async function textOf(req: Request, most: number): Promise<string> {
+async function textOf(c: Ctx, req: Request, most: number): Promise<string> {
   if (Number(req.headers.get('content-length') ?? 0) > most) throw no('That is too large.')
   const utf8 = new TextDecoder()
   let out = '', n = 0
@@ -19,10 +19,11 @@ async function textOf(req: Request, most: number): Promise<string> {
     if (n > most) { out = ''; if (n > most + LONG) break } else out += utf8.decode(part, { stream: true })
   }
   if (n > most) throw no('That is too large.')
+  c.came = n
   return out + utf8.decode()
 }
 export async function argsOf(c: Ctx, req: Request): Promise<unknown[]> {
-  const text = await textOf(req, c.me ? LONG : SHORT)
+  const text = await textOf(c, req, c.me ? LONG : SHORT)
   let o: unknown
   try { o = JSON.parse(text || '{}') } catch { throw no('That could not be read.') }
   if (!o || typeof o !== 'object' || Array.isArray(o)) throw no('That could not be read.')

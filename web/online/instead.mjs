@@ -39,7 +39,7 @@ export const WORDS = [
   ['social/ShareSheet.tsx', 'unsafe = !demo && safe === false', 'unsafe = false'],   // a lap on the server is not this browser's to delete
   // A new track has its name for everybody: none is made up, and Post opens where it is given (SRV-15).
   ['social/ShareSheet.tsx', 'name: named || unnamed(all),', 'name: named,'],
-  ['social/ShareSheet.tsx', 'const all = { ...startAt(mine &&', "if (there === NEW && !called) { setBusy(false); return show('track') }\n      const all = { ...startAt(mine &&"],
+  ['social/ShareSheet.tsx', 'const all = { ...startAt(mine &&', "if (there === NEW && !called) { setBusy(false); owe(true); return show('track') }\n      const all = { ...startAt(mine &&"],
   ['social/Settings.tsx', 'title="Everything stays in this browser" line="No server and no upload. The other drivers are invented, their laps simulated"', 'title="What you share is on the server" line="Your laps, their telemetry, your words, your settings, and a video if you add it. Recordings stay on this device"'],
   ['social/Settings.tsx', 'Your profile and laps stay here', 'Your laps stay on the server, your recordings on this device'],
   ['social/Settings.tsx', "name: 'Laps, telemetry and messages'", "name: 'Recordings and their telemetry'"],
@@ -54,7 +54,7 @@ export const WORDS = [
   ['pages/AboutPage.tsx', '<b>Kept</b><span>Laps, telemetry, tracks, posts and clips</span>', '<b>On the server</b><span>Laps you share, with telemetry, words and video</span>'],
   ['pages/AboutPage.tsx', '<b>Untouched</b><span>Your video files stay where they are</span>', '<b>On this device</b><span>Recordings, their file names and where you drove</span>'],
   ['pages/AboutPage.tsx', "To remove everything, clear this site's data in the browser's settings.", "What is here goes when you clear this site's data in the browser's settings. What you shared: Settings, Privacy."],
-  ['social/Moderate.tsx', 'The report is kept in this browser. Nothing is sent anywhere in this version.', 'We read it. They are not told who reported them.'],
+  ['social/Moderate.tsx', 'The report is kept in this browser. Nothing is sent anywhere in this version.', 'We read it. They are not told who reported them. <a class="soc-link" href="#/notice" onClick={(e) => e.currentTarget.closest(\'dialog\')?.close()}>Say more in your own words</a>'],
   ['social/Moderate.tsx', 'Kept with your reports. Nothing was sent anywhere: in this version nobody else reads them.', 'Thank you. We will look at it.'],
   ['social/Moderate.tsx', 'Kept on your page, in this browser.', 'Goes to us, not to them.', 2],
   ['social/Challenges.tsx', '<p class="k-meta">Kept in this browser</p>', '<p class="k-meta">Everyone can see it</p>'],
@@ -136,7 +136,7 @@ export const WORDS = [
   ['social/Tile.tsx', '<b>{whose(post)}</b><span class="k-meta">{post.track.name}', "<b>{whose(post)}</b><span class=\"k-meta\">{post.source ? 'From a file · ' : ''}{post.track.name}"],
   ['social/LapMore.tsx', 'end={<a class="k-btn small" href={to.user(post.author.handle)}>All laps</a>}', 'end={post.source ? undefined : <a class="k-btn small" href={to.user(post.author.handle)}>All laps</a>}'],
   // Nor can they be written to, muted or reported; the copy is deleted on its page.
-  ['messages/People.tsx', 'r.people.filter((u) => u.id !== r.id &&', 'r.people.filter((u) => u.id !== r.id && !byFile(u) &&'],
+  ['messages/People.tsx', '[...known.values()].filter((u) => u.id !== r.id &&', '[...known.values()].filter((u) => u.id !== r.id && !byFile(u) &&'],
   ['social/LapPage.tsx', '<More about={{ user: post.author, post }} onHidden={onHidden} />', '(post.source ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />)'],
   ['social/LapPage.tsx', '<SheetRow icon={<Icon name="eye-slash" size={22} />} title="Mute, block or report" onClick={moderate} />', '{post.source ? null : <SheetRow icon={<Icon name="eye-slash" size={22} />} title="Mute, block or report" onClick={moderate} />}'],
   ['social/FeedMore.tsx', '<SheetRow icon={<Icon name="eye-slash" />}', '{post.source ? null : <SheetRow icon={<Icon name="eye-slash" />}'],

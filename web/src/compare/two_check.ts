@@ -35,7 +35,7 @@ for (const [name, sky, corner, lap, half] of SKIES) {
       const [ka, kb, by] = [asked(x.tele), asked(y.tele), linesS(x.tele, y.tele)]
       for (let g = -1; g <= 1.001; g += 0.1) if (Math.abs(g) > 0.01) {
         const [one, two] = [{ lapTimeS: 50, ...ka }, { lapTimeS: 50 + g, ...kb }], here = isLevel(g, slotLevel(p.a)), board = isLevel(g, placeLevel(one, two, by)), off = Math.sign(g - p.lapErr) !== Math.sign(g)
-        asks++; if (isLevel(g, placeLevel(one, two)) !== here) bare++; if (board !== here) other++; if (off && !here) wrong++; if (off && !board) wrongly++
+        asks++; if (isLevel(g, placeLevel(one, two, 0)) !== here) bare++; if (board !== here) other++; if (off && !here) wrong++; if (off && !board) wrongly++
       }
       for (const o of p.corners) { n++; if (Math.abs(o.shown - o.truth) >= o.level) past++; if (Math.abs(o.shown) >= o.level) { said++; if (o.truth * Math.sign(o.shown) < Math.abs(o.shown) / 2) not++ } }
       if (x === a.laps[1] && y === b.laps[1]) turned = Math.max(turned, Math.abs(slotLevel(pairOf(y, x, []).a) / slotLevel(p.a) - 1))
@@ -75,6 +75,11 @@ for (const [name, sky, corner, lap, half] of SKIES) {
   const [one, two, , near] = [...all, post('p4', 50.52)]
   holds(levelIn('best', [one, two], [null, null]) === 0.07 && levelIn('best', [one, two], [null, null], lines) === 0.4, 'a duel on best laps is level by the lines')
   holds(levelIn('improved', [two, near], [one, all[2]!], lines) >= 0.4, 'and one on what was gained, by those of a driver’s two laps')
+  const wild = (m: number) => { const n = 200, x = Array.from({ length: n + 1 }, (_, i) => 150 * Math.cos((2 * Math.PI * i) / n)), y = x.map((_, i) => 90 * Math.sin((2 * Math.PI * i) / n)), w = (f: number) => x.map((_, i) => m * Math.sin((2 * Math.PI * f * i) / n)); return { t: x.map((_, i) => i / 4), speed: x.map(() => 15), minSpeed: 15, maxSpeed: 15, lengthM: 750, x: x.map((v, i) => v + w(1)[i]!), y: y.map((v, i) => v + w(2)[i]!) } }
+  holds(linesS(wild(0), wild(15)) === 2 && linesS(wild(0), wild(4)) > 0.3 && linesS(wild(0), wild(4)) < 2, `a line made to wander by 15 m leaves ${linesS(wild(0), wild(15))} s open, by 4 m ${linesS(wild(0), wild(4))}`)
+  // A gain of over 2 s is as open as a small one: with 0.6 s of it, 2.6 and 2.2 s gained are level.
+  const gained = [post('g1', 50), post('g2', 52.6), post('g3', 50), post('g4', 52.2)] as const, improved = await lined((by) => levelIn('improved', [gained[0], gained[2]], [gained[1], gained[3]], by), async () => () => 0.6, Infinity)
+  holds(improved > 0.8, `two gains of over 2 s, each 0.6 s open, are level under ${improved} s`)
   const none: string[] = []; await lined((by) => rowsBy(rankLaps([one!, near!]), by), async (l) => { none.push(...l.map(() => '')); return () => 0 }); holds(!none.length, 'two that are level by the table are asked about')
 }
 console.log(failed ? `two: ${failed} of ${held} failed` : `two: ${held} hold`)

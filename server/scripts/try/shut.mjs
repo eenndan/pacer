@@ -1,13 +1,13 @@
 // What the review (SRV-12) left to be decided and then was: somebody shut out by staff, passkeys, a group that was left, a long leaderboard, five gigabytes.
 import { request } from 'node:http'
-import { BASE, as, asNobody, done, ok, cron, sampleDrive } from '../client.mjs'
+import { BASE, as, asNobody, done, ok, cron, monthOld, sampleDrive } from '../client.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api`, uuid = (await (await fetch(`${at}/d1/database`)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql.slice(0, 200)}: ${a.errors[0].message}`); return a.result[0].results.rows }
 const A = 'more/account/', M = 'community/messages/', h = ['bad', 'boss', 'bob', 'cat'].map((x) => `sh_${x}_${run}`), [bad, boss, bob, cat] = await Promise.all(h.map((x) => as(x))), id = (await bad.ask('social/me')).id
 await db(`UPDATE users SET staff = 1 WHERE handle = '${h[1]}'`)
 const given = await sampleDrive(), mail = `sh_${run}@example.test`
-const enter = async (who) => { const of = await who.ask(`${A}sendCode`, mail); return who.ask(`${A}enterCode`, mail, /\d{6}/.exec((await who.ask(`${A}outbox`, mail))[0].subject)[0], 'sign-in', of) }
+const enter = async (who) => { const of = await who.ask(`${A}sendCode`, mail); return who.ask(`${A}enterCode`, mail, /\d{6}/.exec((await who.ask(`${A}outbox`, mail)).find((m) => /^\d{6} /.test(m.subject)).subject)[0], 'sign-in', of) }
 await db(`UPDATE users SET email = '${mail}' WHERE id = '${id}'`)
 const lap = await bad.ask('social/share', { track: { name: `Shut ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: `words${run}`, visibility: 'public' })
 
@@ -37,13 +37,13 @@ ok('and the account closed', await back.fails('invalid', `${A}close`, 'somebody'
 const rows = async () => (await db(`SELECT hash, ends_at FROM shut_out`)), hashes = await rows(), days = (Math.max(...hashes.map((x) => x[1])) - Date.now()) / 864e5
 const plain = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(mail)))].map((b) => b.toString(16).padStart(2, '0')).join('')
 ok('of the address a keyed hash is left for 180 days, and nothing else', days > 179.9 && days <= 180 && !hashes.some(([x]) => x === plain) && (await db(`SELECT COUNT(*) FROM users WHERE email = '${mail}'`))[0][0] === 0 && (await db(`SELECT COUNT(*) FROM outbox WHERE to_email = '${mail}'`))[0][0] === 0)
-const no = async (who, what = 'sign-in') => { const of = await who.ask(`${A}sendCode`, mail, what), code = /\d{6}/.exec((await who.ask(`${A}outbox`, mail))[0].subject)[0], wrong = await who.raw(`${A}enterCode`, mail, code === '000000' ? '000001' : '000000', what, of); return [wrong.error?.code, (await who.raw(`${A}enterCode`, mail, code, what, of)).error?.code].join() }
+const no = async (who, what = 'sign-in') => { const of = await who.ask(`${A}sendCode`, mail, what), code = /\d{6}/.exec((await who.ask(`${A}outbox`, mail)).find((m) => /^\d{6} /.test(m.subject)).subject)[0], wrong = await who.raw(`${A}enterCode`, mail, code === '000000' ? '000001' : '000000', what, of); return [wrong.error?.code, (await who.raw(`${A}enterCode`, mail, code, what, of)).error?.code].join() }
 const anew = await as()
 ok('no new account with it, and only who has the code is told', await no(anew) === 'invalid,forbidden' && (await anew.ask('social/me')) === null && (await db(`SELECT COUNT(*) FROM users WHERE email = '${mail}'`))[0][0] === 0)
 ok('nor is it given to another account', await no(cat, 'email') === 'invalid,forbidden' && (await cat.ask(`${A}state`)).email === null)
 await db(`UPDATE shut_out SET ends_at = 1 WHERE ends_at = (SELECT MAX(ends_at) FROM shut_out)`)
 const later = await as(), of2 = await later.ask(`${A}sendCode`, mail)
-ok('when the time is over it opens one again', (await later.ask(`${A}enterCode`, mail, /\d{6}/.exec((await later.ask(`${A}outbox`, mail))[0].subject)[0], 'sign-in', of2)).fresh === true)
+ok('when the time is over it opens one again', (await later.ask(`${A}enterCode`, mail, /\d{6}/.exec((await later.ask(`${A}outbox`, mail)).find((m) => /^\d{6} /.test(m.subject)).subject)[0], 'sign-in', of2)).fresh === true)
 await cron()
 ok('and is forgotten', !(await rows()).some((x) => x[1] === 1))
 const his = await later.ask('social/me'); await later.ask(`${A}close`, his.handle)
@@ -82,6 +82,7 @@ ok('the first 500, and one’s own with its true place and gap', short.length ==
 await db(`DELETE FROM users WHERE id LIKE 'u-long${run}-%'`)
 
 // ---- five gigabytes, by eight at once
+await monthOld(cat)
 const catId = (await cat.ask('social/me')).id, jpeg = new Uint8Array(1000); jpeg.set([0xff, 0xd8, 0xff, 0xe0])
 await db(`INSERT INTO blobs (key, user_id, size, type, at, used_by) VALUES ('${catId}/full', '${catId}', ${5e9 - 2500}, 'video/mp4', ${Date.now()}, 'none:x')`)
 const put = await Promise.all(Array.from({ length: 8 }, () => cat.put(jpeg).then(() => 1, () => 0)))

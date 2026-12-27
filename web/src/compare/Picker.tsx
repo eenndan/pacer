@@ -41,10 +41,25 @@ async function groupsAt(trackId: string, focus: LapPost | null): Promise<{ part:
     { name: 'Mine', laps: mine.map(fromPost) }, { name: 'Friends', laps: friends.map(fromPost) }, { name: next && next.id !== record?.id ? 'Record and next quicker' : 'Record', laps: top.map(fromPost) }, { name: 'Following', laps: [...best.values()].filter((p) => !p.source).sort((a, b) => a.lapTimeS - b.lapTimeS).map(fromPost) }] }
 }
 
+/** The list grows over the row that was pressed: it stays under the finger, or the next press is one on another lap (SRV-95). Until somebody scrolls, or a moment has gone by. */
+function stay(row: HTMLElement): void {
+  const box = row.closest<HTMLElement>('.k-sheet-body'), { key } = row.dataset, list = row.closest('section')?.dataset.in, top = row.getBoundingClientRect().top, end = performance.now() + 1500, off = new AbortController()
+  if (!box || !key) return
+  for (const t of ['wheel', 'touchmove', 'pointerdown', 'keydown', 'focusin']) box.addEventListener(t, () => off.abort(), { signal: off.signal, passive: true })
+  const look = (): void => {
+    if (off.signal.aborted || performance.now() > end) return off.abort()
+    // The same lap may stand in two lists: in the one where it was pressed.
+    const it = row.isConnected ? row : [...box.querySelectorAll<HTMLElement>('.cp-row')].find((x) => x.dataset.key === key && x.closest('section')?.dataset.in === list), by = it ? it.getBoundingClientRect().top - top : 0
+    if (by) box.scrollTop += by
+    requestAnimationFrame(look)
+  }
+  requestAnimationFrame(look)
+}
+
 export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; why?: string; onPick: () => void }) {
   const { slot: { post, local, unclean }, beside, on } = props, name = nameOf(post)
   return (
-    <button type="button" class="cp-row" aria-pressed={on} onClick={props.onPick}>
+    <button type="button" class="cp-row" data-key={props.slot.key} aria-pressed={on} onClick={(e) => { stay(e.currentTarget); props.onPick() }}>
       <Avatar user={post.author} size={40} />
       <span class="who"><b>{name}</b><small>{props.why ? props.why : local ? `${post.caption}${unclean ? ', not clean' : ''}` : `${post.vehicleClass}, ${post.conditions.toLowerCase()}${post.source ? ', from a file' : ''}`}{post.trace.logger ? ', another logger' : ''}{post.media ? <Icon name="video-camera" size={14} label="Has a video" /> : null}</small></span>
       <span class="fig"><LapTime s={post.lapTimeS} />{beside === null ? null : <small class="tnum">{gap(post.lapTimeS - beside)}</small>}</span>
@@ -56,7 +71,10 @@ export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; 
 /** Every lap there is at one track. `taken`: which are on the table. */
 export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Slot | null; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {
   const { trackId, focus } = props, [q, ask] = useState(''), [cls, setCls] = useState<VehicleClass | null>(focus?.vehicleClass ?? null)
-  const got = useAsync(() => groupsAt(trackId, focus), [trackId, focus?.id]), local = useAsync(async () => {
+  const had = useRef<{ at: string; data: Awaited<ReturnType<typeof groupsAt>> } | null>(null), asked = useAsync(() => groupsAt(trackId, focus), [trackId, focus?.id])
+  // The rows stay while they are asked for anew, for another lap: they went, and the list with them to its top.
+  if (asked.data) had.current = { at: trackId, data: asked.data }
+  const got = asked.data || asked.error || had.current?.at !== trackId ? asked : { ...asked, data: had.current.data }, local = useAsync(async () => {
     const [open, library] = await Promise.all([openSlots().catch(() => ({ slots: [] as Slot[] })), librarySlots().catch(() => [] as Slot[])]), beside = props.ref_ ?? (await boardNear(trackId, {}, { first: 1 })).rows.map((e) => fromPost(e.post))[0], ok = (x: Slot) => !beside || fits(beside, x) === null
     return [{ name: 'Open recording', laps: open.slots.filter(ok).slice(0, 12) }, { name: 'My library', laps: others(library, open.slots).filter(ok) }]
   }, [trackId, props.ref_?.key], 'still')
@@ -85,10 +103,10 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
   return (
     <div class="cp">
       <label class="cp-search"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Driver, or paste a link" aria-label="Find a driver, or paste a link to a lap" value={q} onInput={(e) => ask(e.currentTarget.value)} /></label>
-      {link ? <button type="button" class="k-btn wide" disabled={busy} onClick={() => void paste()}><Icon name="link-simple" size={20} />Add the lap at this link</button> : got.error ? <p class="k-meta">{got.error}</p> : !got.data ? [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={56} />) : <>{alike.length ? <section><h3>{focus!.mine ? 'Most like your lap' : `Most like ${nameOf(focus!)}’s lap`}</h3>{alike.map(({ slot, why }) => <LapRow key={slot.key} slot={slot} why={why[0]!.toUpperCase() + why.slice(1)} beside={focus!.lapTimeS} on={props.taken(slot.key)} onPick={() => props.onPick(slot)} />)}</section> : null}{groups.map((g) => {
+      {link ? <button type="button" class="k-btn wide" disabled={busy} onClick={() => void paste()}><Icon name="link-simple" size={20} />Add the lap at this link</button> : got.error ? <p class="k-meta">{got.error}</p> : !got.data ? [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={56} />) : <>{focus && alike.length ? <section data-in="alike"><h3>{focus.mine ? 'Most like your lap' : `Most like ${nameOf(focus!)}’s lap`}</h3>{alike.map(({ slot, why }) => <LapRow key={slot.key} slot={slot} why={why[0]!.toUpperCase() + why.slice(1)} beside={focus!.lapTimeS} on={props.taken(slot.key)} onPick={() => props.onPick(slot)} />)}</section> : null}{groups.map((g) => {
         const laps = shown(g), is = g.name === 'Leaderboard'
         return laps.length || is ? (
-          <section key={g.name}>
+          <section key={g.name} data-in={g.name}>
             <h3>{g.name}</h3>
             {is && got.data!.classes.length > 1 ? <div class="k-chips"><Chip on={!cls} onClick={() => setCls(null)}>All</Chip>{got.data!.classes.map((c) => <Chip key={c} on={cls === c} onClick={() => setCls(c)}>{c}</Chip>)}</div> : null}
             {laps.map((x) => <LapRow key={x.key} slot={x} beside={focus?.lapTimeS ?? null} on={props.taken(x.key)} onPick={() => props.onPick(x)} />)}

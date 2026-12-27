@@ -16,6 +16,8 @@
   // Anywhere else it answers 503 to everything until what src/ready.ts asks for is there: EMAIL, MAIL_FROM, CODE_KEY (a secret, never here), TERMS_URL, PRIVACY_URL,
   // TEXTS_VERSION, LEAST_AGE, and no sample rows. The page goes through the Worker for that too.
   "vars": { "STAGE": "shut" },
+  // Off until the owner sets them up, for strangers (src/check.ts; docs/DEPLOY.md, section 8): TURNSTILE_SITE_KEY among the vars with TURNSTILE_SECRET as a secret, and
+  // "ratelimits": [{ "name": "RATE", "namespace_id": "1001", "simple": { "limit": 3000, "period": 60 } }, { "name": "RATE_MEDIA", "namespace_id": "1002", "simple": { "limit": 6000, "period": 60 } }]
   "observability": { "enabled": true, "traces": { "enabled": true } },
   "dev": { "ip": "127.0.0.1", "port": 8787 }
 }
