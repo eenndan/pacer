@@ -132,7 +132,7 @@ function reasonAt(a: CompareAnswer, part: number, focus: number, ref: number): s
   const longer = longerM(a, c, focus, ref)
   if (longer > 0) return `on the brakes ~${shownM(longer)} ${U.dist} longer`
   if (d.min < 0) return `${slower(f.min, r.min)} ${U.speed} slower at the slowest point`
-  if (d.exit < 0) return `${slower(f.exit, r.exit)} ${U.speed} slower on exit`
+  if (d.exit < 0) return `${slower(f.exit, r.exit)} ${U.speed} slower on the way out`
   if (d.entry < 0) return `${slower(f.entry, r.entry)} ${U.speed} slower on the way in`
   return ''
 }
@@ -153,7 +153,7 @@ function shared(a: CompareAnswer, cs: readonly CornerCard[], q: number, s: numbe
   if (!said.length) { const off = cs.map((c) => longerM(a, c, s, q)); if (off.every((x) => x > 0)) said.push(`${is(name)} done with the brakes ~${span(off.map(shownM))} ${U.dist} sooner`) }
   const min = d.every((x) => x.min > 0), exit = d.every((x) => x.exit > 0)
   if (min) said.push(`${is(name)} ${span(cs.map((c) => slower(c.laps[q]!.min, c.laps[s]!.min)))} ${U.speed} quicker at the slowest point`)
-  if (said.length < 2 && exit) { const by = span(cs.map((c) => slower(c.laps[q]!.exit, c.laps[s]!.exit))); said.push(min ? `${by} on exit` : `${is(name)} ${by} ${U.speed} quicker on exit`) }
+  if (said.length < 2 && exit) { const by = span(cs.map((c) => slower(c.laps[q]!.exit, c.laps[s]!.exit))); said.push(min ? `${by} on the way out` : `${is(name)} ${by} ${U.speed} quicker on the way out`) }
   if (!said.length && d.every((x) => x.entry > 0)) said.push(`${is(name)} ${span(cs.map((c) => slower(c.laps[q]!.entry, c.laps[s]!.entry)))} ${U.speed} quicker on the way in`)
   return said
 }
