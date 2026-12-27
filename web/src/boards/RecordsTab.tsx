@@ -30,7 +30,7 @@ export function RecordHistory(props: { r: ClassRecord; me?: string }) {
         <li key={l.id}>
           <a class="tnum" href={to.lap(l.id)}><b>{lapTime(l.lapTimeS)}</b></a>
           <a class="who" href={to.user(l.author.handle)}>{whose({ author: l.author, mine: l.author.id === props.me })}</a>
-          <span class="k-meta tnum">{byS === null ? 'First' : `${gap(-byS)}${isLevel(byS, levelS) ? ', level' : ''}`}</span>
+          <span class="k-meta tnum">{byS === null ? 'First' : isLevel(byS, levelS) ? `Level, ${byS.toFixed(3)} s apart` : gap(-byS)}</span>
           <span class="k-meta">{until === null ? `${held(l.createdAt)} so far` : held(l.createdAt, until)}</span>
         </li>
       ))}

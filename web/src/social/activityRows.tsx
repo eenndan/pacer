@@ -39,10 +39,10 @@ const T = (s: number) => <span class="tnum">{lapTime(s)}</span>
 const lap = (i: ActivityItem) => <>{T(i.lap!.lapTimeS)} at {i.lap!.trackName}</>
 const by = (i: ActivityItem): string => (i.lap && i.by ? `${Math.abs(i.lap.lapTimeS - i.by.lapTimeS).toFixed(3)} s` : '')
 /** Too near for GPS to say who is quicker. */
-const even = (i: ActivityItem): boolean => !!i.lap && !!i.by && isLevel(i.lap.lapTimeS - i.by.lapTimeS, i.levelS)
+export const even = (i: ActivityItem): boolean => !!i.lap && !!i.by && isLevel(i.lap.lapTimeS - i.by.lapTimeS, i.levelS)
 const said = (i: ActivityItem) => (i.text ? <q>{named(i.text)}</q> : null)
-/** The reader's own lap beside the one that beat it. */
-const beat = (i: ActivityItem) => (i.lap && i.by ? { label: 'Beat it', href: compareHref(i.by.id, i.lap.id), strong: true } : null)
+/** The reader's own lap beside the one that beat it; one it is level with beat nothing (SRV-97.5). */
+const beat = (i: ActivityItem) => (i.lap && i.by ? { href: compareHref(i.by.id, i.lap.id), ...(even(i) ? { label: 'Compare' } : { label: 'Beat it', strong: true }) } : null)
 /** The comparison, open at the corner most was lost in. */
 const corner = (i: ActivityItem) => `${pair(i)}?p=c${i.corner!.n}`
 const pair = (i: ActivityItem) => (i.lap && i.by ? compareHref(i.by.id, i.lap.id) : opened(i))

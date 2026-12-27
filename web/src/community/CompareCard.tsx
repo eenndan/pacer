@@ -111,7 +111,7 @@ export function CompareCard(props: CompareCardProps) {
       </div>
       <a class="cc-open" href={href} onClick={open} aria-label={b ? `Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
         <span class="cc-sides">{b ? <><Side p={b} slot={0} /><Side p={a} slot={seat} /></> : <Side p={a} time={look === 'row'} />}</span>
-        {b || look === 'row' ? <span class="cc-line k-meta">{look === 'row' ? delta : null}{b ? (failed ? a.track.name : f ? key ?? (f.level ? 'Level' : SPREAD) : ' ') : `${a.track.name} · ${a.vehicleClass}`}{more ? ` · and ${more} more ${more === 1 ? 'lap' : 'laps'}` : null}</span> : null}
+        {b || look === 'row' ? <span class="cc-line k-meta">{look === 'row' ? delta : null}{b ? (failed ? a.track.name : f ? key ?? (f.level ? a.track.name /* the pill says it */ : SPREAD) : ' ') : `${a.track.name} · ${a.vehicleClass}`}{more ? ` · and ${more} more ${more === 1 ? 'lap' : 'laps'}` : null}</span> : null}
       </a>
     </div>
   )
