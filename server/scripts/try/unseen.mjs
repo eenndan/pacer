@@ -9,6 +9,10 @@ ok('four, in the list, on its page and among one\'s own', JSON.stringify(await s
 await Promise.all([a.ask('social/block', h[1], true), c.ask('social/block', h[0], true)])
 const three = [await seen(a), await seen(d), await seen(b)]
 ok('without whom one blocked and who blocked one; the others count them', JSON.stringify(three) === '[[2,2,2],[4,4,4],[3,3,3]]')
+// By the column's whole name: one whom anybody had blocked read no note in any club, and read those of whom they blocked themselves.
+await Promise.all([b, d].map((p) => p.ask('more/clubs/pinNote', club.id, { track: 'quillmere', vehicleClass: 'Senior', corner: 1, text: 'Brake later.' })))
+const notes = await Promise.all([a, b, c, d].map(async (p) => (await p.ask('more/clubs/notes', club.id)).length))
+ok('the notes of whom one blocked are not read, all others are, by whoever is blocked too', notes.join() === '1,2,2,2')
 const count = async () => [await d.ask('social/unread'), (await d.ask('social/activity')).items.length]
 await Promise.all([a, b, c].map((p) => p.ask('social/follow', h[3])))
 ok('three follow, three are unread', JSON.stringify(await count()) === '[3,3]')
