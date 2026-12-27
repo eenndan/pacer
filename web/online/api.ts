@@ -1,6 +1,6 @@
 // Stands in for src/social/api.ts in the online build: `SocialApi` asked of the server.
 import { SocialError, type LapFiles, type SharedLap, type SocialApi } from '../src/social/contracts'
-import { tellGone } from '../src/social/gone'
+import { onGone, tellGone } from '../src/social/gone'
 import { listen } from './live'
 import './mine'
 import { left, onWho } from './seen'
@@ -67,3 +67,5 @@ try { if (sessionStorage.getItem(OUT)) { sessionStorage.removeItem(OUT); void im
 const later = (): void => void setTimeout(() => { void send().then((m) => m.resume()); void import('./bringing').then((m) => m.offer()) }, 3000)
 later()
 onWho((id) => { met = null; if (id) later() })
+// Somebody blocked the reader, or was shut out, or a lap went: heard before the pages that ask again.
+onGone(() => { met = null })
