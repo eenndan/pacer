@@ -1,4 +1,4 @@
-// The comparison's time bar (WEB-206): the gap over the lap as a shape (above the line A is ahead, below it behind), the corners as
+// The comparison's time bar (WEB-206): the gap over the lap as a shape (as in the chart under it: above the line time is lost, below it won), the corners as
 // ticks, and pins. The bar is a native range laid over a canvas, so fingers, keys and screen readers all have it. The playhead is
 // one custom property, written by the player at each frame.
 import type { RefObject } from 'preact'
@@ -34,9 +34,9 @@ export function Scrubber(props: Props) {
       // Of a stretch, what is won and lost since its start.
       const gapAt = (f: number) => atFraction(ta, f) - atFraction(tb, f), first = gapAt(from), d = Array.from({ length: w }, (_, i) => gapAt(from + (room * i) / Math.max(1, w - 1)) - first)
       // The line stands where nothing is gained or lost; the shape has the whole height, whichever side it is on.
-      const top = Math.min(-0.05, ...d), low = Math.max(0.05, ...d), y0 = k + ((0 - top) / (low - top)) * (h - 2 * k), colour = [ink('--c-gain'), ink('--c-line'), ink('--c-loss')]
+      const least = Math.min(-0.05, ...d), most = Math.max(0.05, ...d), y0 = k + (most / (most - least)) * (h - 2 * k), colour = [ink('--c-gain'), ink('--c-line'), ink('--c-loss')]
       for (let i = 0; i < w; i++) {
-        const v = d[i]!, y = (v / (low - top)) * (h - 2 * k)
+        const v = d[i]!, y = (-v / (most - least)) * (h - 2 * k)
         g.fillStyle = colour[Math.abs(v) < props.level ? 1 : v < 0 ? 0 : 2]!
         g.globalAlpha = 0.42
         g.fillRect(i, Math.min(y0, y0 + y), 1, Math.abs(y))

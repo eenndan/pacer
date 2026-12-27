@@ -75,8 +75,8 @@ try {
         await share.or(open).first().waitFor({ timeout: 90_000 }); await open.click({ timeout: 3000 }).catch(() => {}); await share.click({ timeout: 30_000 })
         await page.getByRole('menuitem', { name: /^Post lap/ }).first().click(); await page.getByRole('combobox', { name: 'Caption' }).fill('Bad lap'); await wait(1200) },
         // Where nobody has been it asks what the track is called.
-        press: async () => { await button('Post').click(); const called = page.getByLabel("Track's name"); if (await called.waitFor({ timeout: 1500 }).then(() => true, () => false)) { await called.fill(`Lap ${way} ${salt}`); await called.press('Enter') } }, there: async () => (await ask('social/userLaps', ann.handle)).items.filter((p) => p.caption === 'Bad lap').length,
-        sent: async () => !(await page.getByRole('combobox', { name: 'Caption' }).isVisible()), kept: async () => (await page.getByRole('combobox', { name: 'Caption' }).inputValue()) === 'Bad lap', again: () => button('Post').click(),
+        press: async () => { await button(/^(Next|Post)$/).click(); const called = page.getByLabel("Track's name"); if (await called.waitFor({ timeout: 1500 }).then(() => true, () => false)) { await called.fill(`Lap ${way} ${salt}`); await called.press('Enter') } }, there: async () => (await ask('social/userLaps', ann.handle)).items.filter((p) => p.caption === 'Bad lap').length,
+        sent: async () => !(await page.getByRole('combobox', { name: 'Caption' }).isVisible()), kept: async () => (await page.getByRole('combobox', { name: 'Caption' }).inputValue()) === 'Bad lap', again: () => button(/^(Next|Post)$/).click(),
         // Nobody makes the film of a page that is closed: the lap says so.
         then: async (out) => {
           const is = async () => { const p = (await ask('social/userLaps', ann.handle)).items.find((p) => p.caption === 'Bad lap'); return p && (await ask('social/post', p.id)) }

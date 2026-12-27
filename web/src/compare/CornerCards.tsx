@@ -1,7 +1,7 @@
 // Every corner as a card (WEB-212): how each lap went through it. The chosen one is above them in full (CornerPanel.tsx).
 import { gently } from '../kit/theme'
 import { useEffect, useRef } from 'preact/hooks'
-import { U, kmh } from '../app/format'
+import { U, hundredths, kmh } from '../app/format'
 import { DeltaPill } from '../kit/marks'
 import { nameIn, nameOf } from './names'
 import { CornerPanel } from './CornerPanel'
@@ -27,7 +27,7 @@ export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
       <tbody>
         <tr><th scope="row">Time, s</th>{slots.map((_, i) => {
           const ms = part.ms[i]! - part.ms[0]!, far = Math.abs(ms) >= partLevel(part, 0, i)
-          return <td key={i} class="tnum">{(part.ms[i]! / 1000).toFixed(2)}{i ? <small data-is={far ? (ms > 0 ? 'loss' : 'gain') : 'level'}>{signed(ms)}</small> : null}</td>
+          return <td key={i} class="tnum">{hundredths(part.ms[i]!)}{i ? <small data-is={far ? (ms > 0 ? 'loss' : 'gain') : 'level'}>{signed(ms)}</small> : null}</td>
         })}</tr>
         <tr><th scope="row">{full ? 'Brakes before the apex' : 'Brakes'}</th>{slots.map((_, i) => {
           const m = c.laps[i]!.brakeM, by = i ? differsAt(answer, c, i).brakeM : 0
@@ -61,10 +61,10 @@ export function CornerCards(props: { st: Studio; /** One row that is swiped, the
     return (
       <article key={c.n} class="cs-card" data-on={on || undefined}>
         <button type="button" class="cs-card-top" aria-pressed={c.part === part} onClick={() => { pressed.current = !row; if (c.part === part) st.whole(); else st.select(c.part) }} aria-label={`C${c.n}, ${c.left ? 'left' : 'right'} ${Math.round(Math.abs(c.turnDeg))} degrees`}>
-          <b>C{c.n}</b><span>{c.left ? 'Left' : 'Right'} {Math.round(Math.abs(c.turnDeg))}°</span>{picked.has(c.n) ? <i class="cs-picked" title="Kept for next session"><Icon name="steering-wheel" size={18} label="Kept for next session" /></i> : null}{focus ? <DeltaPill s={d} level={partLevel(answer.parts[c.part]!, 0, focus) / 1000} size="s" /> : null}
+          <b>C{c.n}</b><span>{c.left ? 'Left' : 'Right'} {Math.round(Math.abs(c.turnDeg))}°</span>{picked.has(c.n) ? <i class="cs-picked" title="Kept for next session"><Icon name="steering-wheel" size={18} label="Kept for next session" /></i> : null}{focus ? <DeltaPill keep s={d} level={partLevel(answer.parts[c.part]!, 0, focus) / 1000} size="s" /> : null}
         </button>
         <Cells st={st} c={c} />
-        {focus && after && Math.abs(next) >= partLevel(after, 0, focus) / 1000 ? <button type="button" class="cs-then" onClick={() => st.select(c.part + 1)}>Then {after.name.split(' to ')[1] === 'line' ? 'to the line' : `to ${after.name.split(' to ')[1]}`} <DeltaPill s={Math.round(next * 100) / 100} level={partLevel(after, 0, focus) / 1000} bare size="s" /></button> : null}
+        {focus && after && Math.abs(next) >= partLevel(after, 0, focus) / 1000 ? <button type="button" class="cs-then" onClick={() => st.select(c.part + 1)}>Then {after.name.split(' to ')[1] === 'line' ? 'to the line' : `to ${after.name.split(' to ')[1]}`} <DeltaPill keep s={Math.round(next * 100) / 100} level={partLevel(after, 0, focus) / 1000} bare size="s" /></button> : null}
       </article>
     )
   }

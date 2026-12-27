@@ -19,7 +19,7 @@ import { useAsync } from '../social/ui'
 import { wherePage } from '../boards/pages'
 import type { WhereRow } from '../boards/rows'
 import { bestOfEach, friendLaps } from '../friends/letters'
-import { nameOf } from './names'
+import { nameOf, whenIn } from './names'
 import { type Slot, type Studio, useStudio } from './store'
 import { fits, fromPost, idIn, librarySlots, openSlots, slotOf } from './storeLaps'
 import { MAX_LAPS } from './types'
@@ -56,12 +56,12 @@ function stay(row: HTMLElement): void {
   requestAnimationFrame(look)
 }
 
-export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; why?: string; onPick: () => void }) {
+export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; why?: string; /** Of one's own: which of them it is. */ when?: string; onPick: () => void }) {
   const { slot: { post, local, unclean }, beside, on } = props, name = nameOf(post)
   return (
     <button type="button" class="cp-row" data-key={props.slot.key} aria-pressed={on} onClick={(e) => { stay(e.currentTarget); props.onPick() }}>
       <Avatar user={post.author} size={40} />
-      <span class="who"><b>{name}</b><small>{props.why ? props.why : local ? `${post.caption}${unclean ? ', not clean' : ''}` : `${post.vehicleClass}, ${post.conditions.toLowerCase()}${post.source ? ', from a file' : ''}`}{post.trace.logger ? ', another logger' : ''}{post.media ? <Icon name="video-camera" size={14} label="Has a video" /> : null}</small></span>
+      <span class="who"><b>{name}</b><small>{props.why ? props.why : local ? `${post.caption}${unclean ? ', not clean' : ''}` : `${post.vehicleClass}, ${post.conditions.toLowerCase()}${post.source ? ', from a file' : ''}`}{props.when ? ` · ${props.when}` : null}{post.trace.logger ? ', another logger' : ''}{post.media ? <Icon name="video-camera" size={14} label="Has a video" /> : null}</small></span>
       <span class="fig"><LapTime s={post.lapTimeS} />{beside === null ? null : <small class="tnum">{gap(post.lapTimeS - beside)}</small>}</span>
       <span class="add"><Icon name={on ? 'check' : 'plus'} size={20} /></span>
     </button>
@@ -99,17 +99,18 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
   const own = local.data ?? [], here = focus?.id.startsWith('open-')
   const groups = got.data ? [...(here ? own : []), ...got.data.groups.slice(0, 3), ...(here ? [] : own), got.data.groups[3]!, { name: 'Leaderboard', laps: named.data ?? classBoard.data?.laps ?? board }] : []
   const alike = (got.data?.alike ?? []).filter((x) => !q || matches(x.post.author.name, q) || matches(x.post.author.handle, q)).map((x) => ({ slot: fromPost(x.post), why: x.why.join(', ') }))
+  const mine = got.data?.groups[0]!.laps ?? []
   const any = groups.some((g) => shown(g).length)
   return (
     <div class="cp">
       <label class="cp-search"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Driver, or paste a link" aria-label="Find a driver, or paste a link to a lap" value={q} onInput={(e) => ask(e.currentTarget.value)} /></label>
-      {link ? <button type="button" class="k-btn wide" disabled={busy} onClick={() => void paste()}><Icon name="link-simple" size={20} />Add the lap at this link</button> : got.error ? <p class="k-meta">{got.error}</p> : !got.data ? [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={56} />) : <>{focus && alike.length ? <section data-in="alike"><h3>{focus.mine ? 'Most like your lap' : `Most like ${nameOf(focus!)}’s lap`}</h3>{alike.map(({ slot, why }) => <LapRow key={slot.key} slot={slot} why={why[0]!.toUpperCase() + why.slice(1)} beside={focus!.lapTimeS} on={props.taken(slot.key)} onPick={() => props.onPick(slot)} />)}</section> : null}{groups.map((g) => {
+      {link ? <button type="button" class="k-btn wide" disabled={busy} onClick={() => void paste()}><Icon name="link-simple" size={20} />Add the lap at this link</button> : got.error ? <p class="k-meta">{got.error}</p> : !got.data ? [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={56} />) : <>{focus && alike.length ? <section data-in="alike"><h3>{focus.mine ? 'Most like your lap' : `Most like ${nameOf(focus!)}’s lap`}</h3>{alike.map(({ slot, why }) => <LapRow key={slot.key} slot={slot} when={slot.post.mine ? whenIn(mine, slot) : undefined} why={why[0]!.toUpperCase() + why.slice(1)} beside={focus!.lapTimeS} on={props.taken(slot.key)} onPick={() => props.onPick(slot)} />)}</section> : null}{groups.map((g) => {
         const laps = shown(g), is = g.name === 'Leaderboard'
         return laps.length || is ? (
           <section key={g.name} data-in={g.name}>
             <h3>{g.name}</h3>
             {is && got.data!.classes.length > 1 ? <div class="k-chips"><Chip on={!cls} onClick={() => setCls(null)}>All</Chip>{got.data!.classes.map((c) => <Chip key={c} on={cls === c} onClick={() => setCls(c)}>{c}</Chip>)}</div> : null}
-            {laps.map((x) => <LapRow key={x.key} slot={x} beside={focus?.lapTimeS ?? null} on={props.taken(x.key)} onPick={() => props.onPick(x)} />)}
+            {laps.map((x) => <LapRow key={x.key} slot={x} when={x.post.mine && !x.local ? whenIn(mine, x) : undefined} beside={focus?.lapTimeS ?? null} on={props.taken(x.key)} onPick={() => props.onPick(x)} />)}
           </section>
         ) : null
       })}</>}

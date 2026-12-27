@@ -46,4 +46,31 @@ export default {
       await until(page, (had) => { const li = document.activeElement?.closest('li'); return li && [...li.parentElement.children].indexOf(li) === had }, `after "Show all" of ${what} the focus is not on the first that is new`, had)
     }
   },
+  // A club's own page began with "Leave the club", "Edit", "Close the club"; asking somebody in stood three screens down (SRV-101).
+  'club-begins-with-people': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/clubs')
+    await page.getByRole('main').getByRole('link', { name: /Quillmere Early Grid/ }).first().click()
+    const add = on('button', 'Add a friend'), more = on('button', /^More about/)
+    await add.waitFor()
+    const [bottom, high] = await Promise.all([add.evaluate((e) => e.getBoundingClientRect().bottom), page.evaluate(() => innerHeight)])
+    expect(bottom < high && !(await page.getByRole('main').getByRole('button', { name: 'Leave the club' }).count()), 'Leave is on the page, or asking somebody in is not in sight')
+    step('left, and asked first')
+    await more.click()
+    await on('button', 'Leave the club').click()
+    await page.waitForTimeout(450)   // a second tap on its heels is no answer
+    await on('button', 'Leave it now?').click()
+    await on('button', 'Join the club').waitFor()
+  } },
+  // Edit is behind the three dots now (who made it and left: scripts/online/eyes.mjs).
+  'club-edited-from-its-dots': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/club/new')
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Early Birds')
+    await on('button', 'Make the club').click()
+    await on('button', /^More about/).click()
+    step('edited from there')
+    await on('button', 'Edit').click()
+    await page.getByRole('textbox', { name: 'What it is about' }).fill('Before eight')
+    await on('button', 'Save').click()
+    await page.getByText('Before eight').waitFor()
+  } },
 }
