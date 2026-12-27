@@ -15,6 +15,5 @@
 ### Fixed
 - The film of a lap plays in a story; only its first picture was shown.
 - Followers, Only me and Delete say that it is done.
-- A comment sent while the one before is on its way is sent too; it stayed in the field.
 - An answer to a comment is no longer left under the field where it was written, on a phone.
 - Edit profile: Save is always in reach, and the arrow keys choose a helmet.
