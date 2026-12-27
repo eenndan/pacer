@@ -26,6 +26,7 @@ const CHECKS = {
   strays: [tsx, 'src/compare/stray_check.ts'],
   plain: [tsx, 'src/compare/plain_check.ts'],
   says: [tsx, 'src/app/says_check.ts'],
+  lead: [tsx, 'src/app/lead_check.ts'],
   wander: [tsx, 'src/analysis/wander_check.ts'],
   open: [tsx, 'src/compare/open_check.ts'],
   drift: [tsx, 'src/compare/drift_check.ts'],

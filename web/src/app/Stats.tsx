@@ -27,7 +27,8 @@ import { sampleAtLapDist } from './WhereTime'
 import { interp } from '../analysis/lag'
 import { plainOuts } from '../analysis/joined'
 import { asGood, goodMoment, rough, secs } from './asGood'
-import { plainWhy } from './plain'
+import { straightsSays } from './lead'
+import { leadOf } from './WhereBody'
 import { QUICKEST_COLUMNS, quickestView, type QuickestRow } from '../analysis/quickest'
 import { STINT_COLUMNS } from '../analysis/statsStints'
 import { IDEAL_COLUMNS } from '../analysis/statsIdeal'
@@ -389,7 +390,7 @@ export default function StatsPanel(props: { session: Session; part: 'corners' | 
             against your best lap's. A row shows the corner feeding that straight on lap {target ?? '—'}.</>}>
             <Grid name="Straights" class="stats-straights" hover="straights" by={id('straights')} heads={STRAIGHT_COLUMNS} rows={st!.straights!.rows.map(place)} />
             {/* WEB-51: the exit-leverage note under the table (StraightsSection._note_text), when it has one */}
-            {st!.straights!.note ? <p class="sc-note" tabIndex={0} data-hover="straightsNote">{plainWhy(st!.straights!.note)}</p> : null}
+            {st!.straights!.note ? <p class="sc-note" tabIndex={0} data-hover="straightsNote">{straightsSays(st!.straights!.note, leadOf(s))}</p> : null}
           </Card> : null}
           {on('bylap') ? <Card id="bylap" title="CORNERS BY LAP" about={<>Each clean lap's time through each corner, in seconds. ▼ marks a pass well off your usual time for that corner; the shade grows toward it (warm slower, cool quicker). A
             muted cell's edge could not be matched on track, so it is not compared. A time plays that lap's pass; the lap selects it.{st!.byLap!.note ? ` ${paletteNote(st!.byLap!.note, HUE.cb)}` : ''}</>}>

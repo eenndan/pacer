@@ -68,6 +68,33 @@ export function makeLayer(size: CanvasSize): HTMLCanvasElement {
   return c
 }
 
+/** CSS px: left, top, right, bottom. */
+export type Box = [number, number, number, number]
+/** What moves over a still layer (SRV-100). The layer was copied whole for every picture of a playing film, to move a dot: on a slow phone the page lost
+ *  six frames of ten as it scrolled. Now only the part that was drawn over is put back. */
+export class Over {
+  /** Device px, whole ones: a copy from between two would blur. null: nobody knows what is drawn there, so all of it. */
+  private at: Box | null = null
+  private layer: HTMLCanvasElement | null = null
+  back(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement | null): void {
+    const { width: w, height: h } = ctx.canvas, at = layer && layer === this.layer ? this.at : null, [x0, y0, x1, y1] = at ?? [0, 0, w, h]
+    this.layer = layer
+    this.at = [0, 0, 0, 0]
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    if (x1 <= x0 || y1 <= y0) return
+    ctx.clearRect(x0, y0, x1 - x0, y1 - y0)
+    if (layer) ctx.drawImage(layer, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0)
+  }
+  /** Drawn over since: everything inside these. */
+  drew(boxes: readonly Box[], { w, h, dpr }: CanvasSize): void {
+    if (!boxes.length) return
+    const out = (k: 0 | 1 | 2 | 3): number => (k < 2 ? Math.min : Math.max)(...boxes.map((b) => b[k]))
+    this.at = [Math.max(0, Math.floor(out(0) * dpr) - 1), Math.max(0, Math.floor(out(1) * dpr) - 1), Math.min(Math.round(w * dpr), Math.ceil(out(2) * dpr) + 1), Math.min(Math.round(h * dpr), Math.ceil(out(3) * dpr) + 1)]
+  }
+  /** Something else was drawn there too. */
+  lose(): void { this.at = null }
+}
+
 /**
  * Min/max downsample of a polyline whose x (screen px) is non-decreasing: per pixel column keep
  * the column's lowest and highest y, in the order they occur, so spikes survive and the line looks

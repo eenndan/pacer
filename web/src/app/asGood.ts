@@ -8,11 +8,12 @@ import { LEVEL_S } from '../compare/types'
 import { traceOfLap } from '../social/fromSession'
 
 export interface AsGood { laps: number[]; levelS: number }
-const known = new WeakMap<object, AsGood | null>(), MOST_S = LAP_LEVELS.at(-1)!
-export function asGood(s: Session): AsGood | null {
-  const by = s.steady ?? s.laps, had = known.get(by)   // SRV-35: the limit is another once the drift is known
+const known = [new WeakMap<object, AsGood | null>(), new WeakMap<object, AsGood | null>()] as const, MOST_S = LAP_LEVELS.at(-1)!
+/** `guessed`: over a start line that was guessed too: how far its GPS can be trusted is the same (SRV-100). */
+export function asGood(s: Session, guessed = false): AsGood | null {
+  const by = s.steady ?? s.laps, kept = known[+guessed]!, had = kept.get(by)   // SRV-35: the limit is another once the drift is known
   if (had !== undefined) return had
-  const best = s.laps.find((l) => l.n === s.summary.fastestN), trace = best && !s.track.provisional ? traceOfLap(s, best) : null
+  const best = s.laps.find((l) => l.n === s.summary.fastestN), trace = best && (guessed || !s.track.provisional) ? traceOfLap(s, best) : null
   let is: AsGood | null = null
   if (best && trace) {
     // one limit for the page: what this lap and those near it ask for as a pair, the middle of them
@@ -20,7 +21,7 @@ export function asGood(s: Session): AsGood | null {
     const levelS = near.length ? median(near.map((l) => clockLevel({ trace }, { trace: traceOfLap(s, l) ?? undefined }))) : clockLevel({ trace })
     is = { levelS, laps: near.filter((l) => isLevel(l.timeS - best.timeS, levelS)).map((l) => l.n) }
   }
-  known.set(by, is)
+  kept.set(by, is)
   return is
 }
 /** Whether its clock is worse than what the desktop's step of 0.07 s was measured on. */

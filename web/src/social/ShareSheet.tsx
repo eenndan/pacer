@@ -28,7 +28,7 @@ import { api } from './api'
 import { release } from './clipState'
 import { CAPTION_MAX, CONDITIONS, VEHICLE_CLASSES, type Conditions, type LapPost, type LapSetup, type ShareDraft, type Track, type VehicleClass, type Visibility } from './contracts'
 import { refreshFeed, requestKey } from './kept'
-import { driven } from './maths'
+import { driven, matches } from './maths'
 import { MentionInput } from './MentionInput'
 import { remember, sourcesOf, tokenOf, trackOf } from './mine'
 import { audience, captionOf, newest, trackOfLine } from './prefill'
@@ -355,12 +355,12 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
 
 /** One field: what is typed finds a track, or names a new one. */
 function TrackPanel(props: { tracks: Track[]; on: string; name: string; due: boolean; pick: (id: string, called?: string) => void }) {
-  const [text, find] = useState(''), words = text.trim().toLowerCase(), called = text.trim() || (props.on === NEW ? props.name.trim() : ''), form = useRef<HTMLFormElement>(null), since = useRef(performance.now())
+  const [text, find] = useState(''), words = text.trim(), called = words || (props.on === NEW ? props.name.trim() : ''), form = useRef<HTMLFormElement>(null), since = useRef(performance.now())
   // The button pressed is gone: the keyboard goes on here, and Escape leads back, not out of the sheet.
   useEffect(() => { (props.due ? form.current!.querySelector('input')! : form.current!).focus({ preventScroll: true }) }, [])
   // The second of two quick presses on Post is no answer.
   const pick = (id: string, called?: string) => { if (performance.now() - since.current > 350) props.pick(id, called) }
-  const list = props.tracks.filter((t) => `${t.name} ${t.country}`.toLowerCase().includes(words)), same = props.tracks.find((t) => t.name.toLowerCase() === called.toLowerCase())
+  const list = props.tracks.filter((t) => matches(`${t.name} ${t.country}`, text)), same = props.tracks.find((t) => t.name.toLowerCase() === called.toLowerCase())
   const fresh = called && !same ? <SheetRow key="new" icon={<Icon name="plus" size={20} />} title={called} line="A new track" on={props.on === NEW && called === props.name} onClick={() => pick(NEW, called)} /> : null
   /** Enter takes what is meant beyond doubt: that name, the only track found, or a new one where none was. At once: what was typed first is no second press on Post. */
   const enter = (e: Event) => { e.preventDefault(); const one = words ? same ?? (list.length === 1 ? list[0] : undefined) : undefined; if (one) props.pick(one.id); else if (words && !list.length) props.pick(NEW, called) }
