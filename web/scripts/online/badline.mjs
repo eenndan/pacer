@@ -42,11 +42,11 @@ async function said(page, x) {
   const due = () => page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.online.due.')))
   for (let mute = 0; Date.now() - from < 60_000; await wait(200)) {
     if (await no.count()) return `the page says that it did not get there: "${(await no.first().innerText()).slice(0, 120)}"`
-    if (!(await due()) && await x.sent().catch(() => false) && (await x.there()) > 0) { const s = (Date.now() - from) / 1000; await wait(1500); if (s > 6) console.log(`     (after ${s.toFixed(0)} s)`); return '' }
+    if (!(await due()) && await x.sent().catch(() => false) && (await x.there()) > 0) { const s = (Date.now() - from) / 1000; await wait(1500); if (s > 6) console.log(`     (after ${s.toFixed(0)} s)`); return await no.count() ? 'the page shows it, and then says that it did not get there' : '' }
     mute = Date.now() - from < 5000 || await bar.count() ? 0 : mute + 1
     if (mute > 10) return 'nothing says that it is not sent yet'
   }
-  return ''
+  return 'after a minute it is still said, or written down, as not sent'
 }
 try {
   const given = await sampleDrive(), ways = Object.keys(WAYS).filter((w) => (few ? FEW.ways.includes(w) : !onlyWay || w === onlyWay))

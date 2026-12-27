@@ -33,6 +33,7 @@ jobs:
       web: ${{ steps.what.outputs.web }}
       core: ${{ steps.what.outputs.core }}
       rest: ${{ steps.what.outputs.rest }}
+      contract: ${{ steps.what.outputs.contract }}
       server: ${{ steps.what.outputs.server }}
       online: ${{ steps.what.outputs.online }}
     steps:
@@ -45,11 +46,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then from=HEAD^1; else from=$BEFORE; git fetch -q --depth 1 origin "$from" || true; fi
-          git diff --name-only "$from" HEAD > "$RUNNER_TEMP/files" || echo .github/workflows/web.yml > "$RUNNER_TEMP/files"
+          git diff --no-renames --name-only "$from" HEAD > "$RUNNER_TEMP/files" || echo .github/workflows/web.yml > "$RUNNER_TEMP/files"
           # By what each job reads (web/scripts/what.mjs, SRV-94): web, core, rest, server and online, each true or false. `online` is not left out after a merge, as the
           # others are below: the longer of these walks go on a push alone.
           node web/scripts/what.mjs < "$RUNNER_TEMP/files" > "$RUNNER_TEMP/what"
           . "$RUNNER_TEMP/what"
+          # Of merges close on each other only the last has a run: what an earlier one changed is walked with it, whatever that last one was about.
+          if [ "$GITHUB_EVENT_NAME" = push ] && grep -qE '^(server|web)/' "$RUNNER_TEMP/files"; then online=true; fi
           # SRV-94: a merge whose files are, to the byte, those of its pull request has been checked with them: of 45 merges 41 were, and these second runs were
           # 38 % of all machine time, while pull requests waited for a machine. Left out is only what the newest run of that head did, all of it, and well.
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = web/main ] && head=$(git rev-parse -q --verify HEAD^2) && git diff --quiet HEAD^2 HEAD; then
@@ -61,7 +64,7 @@ jobs:
             if grep -qx server <<< "$did"; then server=false; fi
             echo "The files of $head, whose run ${run:-was not green} did: ${did//$'\n'/, }" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
-          printf 'web=%s\ncore=%s\nrest=%s\nserver=%s\nonline=%s\n' "$web" "$core" "$rest" "$server" "$online" | tee -a "$GITHUB_OUTPUT"
+          printf 'web=%s\ncore=%s\nrest=%s\ncontract=%s\nserver=%s\nonline=%s\n' "$web" "$core" "$rest" "$contract" "$server" "$online" | tee -a "$GITHUB_OUTPUT"
 
   # What is held to a rule by its words alone, in a moment and with nothing installed: for these no other job is started where a change is of the server or a line for the changelog (SRV-94).
   text:
@@ -124,6 +127,11 @@ jobs:
       - run: npm run typecheck --prefix server
       # The job `build` asks this too, but only where there is work for it.
       - run: npm run typecheck --prefix web
+        if: ${{ needs.what.outputs.web != 'true' }}
+      # And these two: the social contract, whose page has the online client in it, and that no job is left out that has work.
+      - run: npm run contract --prefix web -- --target local
+        if: ${{ needs.what.outputs.web != 'true' && needs.what.outputs.contract == 'true' }}
+      - run: npm run check --prefix web -- what
         if: ${{ needs.what.outputs.web != 'true' }}
       # The words and calls the online build puts in place of others, as it reads them.
       - run: node online/typecheck.mjs
