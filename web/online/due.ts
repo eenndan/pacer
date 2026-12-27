@@ -2,7 +2,7 @@
 // without an answer the same is asked again, under the key it had, so that it is there once; the line at the foot says that it is not sent yet; and until then it is written
 // down here, so that a page closed on the way finishes it when it is opened again. After the last try the page has it back, with every word, and never both.
 import { MOST_MS, tries, unsent } from './offline'
-import { onWho, who } from './seen'
+import { missed as isLeft, onWho, who } from './seen'
 
 /** What a closed page left is not sent a day after. */
 const OLD_MS = 864e5
@@ -36,7 +36,7 @@ function inLine<T>(path: string, f: () => Promise<T>): Promise<T> {
 }
 /** Written down for as long as `f` takes, and held: another tab does not take it for one that a closed page left. `bare`: it is all in `body`; of a file only its name would be left. */
 export function kept<T>(path: string, body: string, bare: boolean, f: () => Promise<T>, by = who()): Promise<T> {
-  if (!by || !bare || !again(path) || NOW.test(path)) return f()
+  if (!by || !bare || !again(path) || NOW.test(path) || isLeft()) return f()
   const id = crypto.randomUUID(), go = async (): Promise<T> => { try { return await f() } finally { write(id, null) } }
   write(id, { who: by, path, body, at: Date.now() })
   // On its way at once, and the hold beside it: waited for first, it kept each thing that is sent back by 14 ms, by 90 on a slow phone.
@@ -49,12 +49,12 @@ export async function carry<T>(path: string, body: string, bare: boolean, f: (n:
   const by = who(), said = unsent()
   try {
     return await kept(path, body, bare, () => inLine(path, () => tries((n) => {
-      if (n && by && who() && by !== who()) throw new Left()
+      if (by && (isLeft() || (who() && by !== who()))) throw new Left()
       return f(n)
     }, missed)))
   } finally { said() }
 }
-/** Somebody else is signed in by now: it is not said in their name. */
+/** They signed out, or somebody else is signed in by now: it is not said in their name. */
 export class Left extends Error {}
 
 /** What closed pages left goes now, each once. `missed`: not now, it stays. `done`: each that was answered, or why it was refused. True: something stays. */

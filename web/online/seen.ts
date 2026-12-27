@@ -20,12 +20,22 @@ export const onWho = (f: (id: string, was: string) => void): void => void turned
 const LAST = 'pacer.online.last', LEFT = 'pacer.online.left'
 /** The last signing out this tab knows of (SRV-105): one that was loading, or on another site, as somebody signed out was not told, and kept their drafts. */
 const HEARD = 'pacer.online.heard'
+/** Written by the page that signs out, for the next one: it is of nobody. */
+export const OUT = 'pacer.out'
 let clearing = false
 /** What is written or goes now is turned over from one person to the next, not said by anybody (mine.ts). */
 export const isClearing = (): boolean => clearing
 function drop(): void {
   clearing = true
-  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacer.') && k !== HEARD) sessionStorage.removeItem(k) } catch { /* storage off: there are none */ } finally { clearing = false }
+  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacer.') && k !== HEARD && k !== OUT) sessionStorage.removeItem(k) } catch { /* storage off: there are none */ } finally { clearing = false }
+}
+/** What whoever signed out last had pressed till then, and was not answered: it is not sent in their name later (due.ts). */
+function undue(): void {
+  try {
+    const [till, id] = (localStorage.getItem(LEFT) ?? '').split(' ')
+    if (!id) return
+    for (const k of Object.keys(localStorage)) if (k.startsWith('pacer.online.due.')) { const d = JSON.parse(localStorage.getItem(k)!) as { who: string; at: number }; if (d.who === id && d.at <= Number(till)) localStorage.removeItem(k) }
+  } catch { /* storage off: there is nothing of it */ }
 }
 function tabOf(id: string): void {
   if (!id) return
@@ -37,8 +47,10 @@ function tabOf(id: string): void {
   } catch { /* storage off: there are no drafts */ }
 }
 const hears = (): void => sessionStorage.setItem(HEARD, localStorage.getItem(LEFT) ?? '')
-const missed = (): boolean => { try { const was = sessionStorage.getItem(HEARD); return was !== null && was !== (localStorage.getItem(LEFT) ?? '') } catch { return false } }
-if (missed()) drop()
+/** Somebody signed out since this page began, here or in another tab, whether it was told of it yet or not: it is of nobody any more, and begins anew in a moment. What it still hears or writes till
+ *  then is not kept for whoever comes next (SRV-106). */
+export const missed = (): boolean => { try { const was = sessionStorage.getItem(HEARD), is = localStorage.getItem(LEFT); return was !== null && is !== null && was !== is } catch { return false } }
+if (missed()) { undue(); drop(); void clear() }
 try { hears() } catch { /* storage off: there are no drafts */ }
 // Come back to as it was left (the browser's Back), it was not told either.
 addEventListener('pageshow', (e) => { if (e.persisted && missed()) location.reload() })
@@ -47,6 +59,10 @@ tabOf(read())
  *  person begins with a page of their own. '': nobody's yet. */
 let own = read()
 export const owner = (): string => own
+/** Whose words are written and read here: of whoever the page is of, also where their session ran out, or another person signed in elsewhere and it has not heard of that yet. */
+export const mine = (): string => own || who()
+/** Whether what is kept of `id` is to be laid out on this page. */
+export const isHere = (id: string): boolean => !!id && who() === id && mine() === id && !missed()
 /** Whether the page goes on: one that shows somebody's recording does not, for somebody else, and any other begins anew with the next page. */
 function begins(id: string): boolean {
   if (!id || id === own) return true
@@ -67,28 +83,51 @@ export function setWho(id: string): void {
   void clear()
   if (begins(id)) for (const f of turned) f(id, was)
 }
-/** Somebody signs out, or has closed their account. The other tabs hear it, and begin anew as this one does (api.ts `clean`): nobody is signed in by then. */
+/** How it stands with who is signed in: another text once somebody signed in or out. A question is asked at one, and may be answered at another. */
+export const turn = (): string => { try { return `${localStorage.getItem(LEFT) ?? ''} ${read()}` } catch { return '' } }
+/** An answer says that `id` reads. It was asked for at `then`: if somebody signed in or out since, it is not known by it who does now (SRV-106). False: ask again. */
+export function says(id: string, then: string): boolean {
+  if (id !== read() && turn() !== then) return false
+  setWho(id)
+  return true
+}
+/** Another person than this page was of signed in on it: what lies open and half written is not left to them, nor done in their name (SRV-106). The page begins anew, and says so (api.ts). */
+export function turnOver(): void {
+  try { sessionStorage.setItem(OUT, 'other') } catch { /* storage off: then it begins without a word */ }
+  location.reload()
+}
+/** Somebody signs out, or has closed their account. The other tabs hear it, and begin anew as this one does (api.ts `clean`): nobody is signed in by then. This page does not take it as heard:
+ *  what it still writes as it goes is dropped as the next one begins. */
 export function left(): void {
+  // First of all: from here on no tab keeps anything of them.
+  try { localStorage.setItem(LEFT, `${Date.now()} ${who() || own}`) } catch { /* storage off: they find out by themselves */ }
   drop()
-  try { const me = [who(), own]; for (const k of Object.keys(localStorage)) if (k.startsWith('pacer.online.due.') && me.includes((JSON.parse(localStorage.getItem(k)!) as { who: string }).who)) localStorage.removeItem(k) } catch { /* storage off: there is nothing of it */ }
+  undue()
   setWho('')
-  try { localStorage.setItem(LEFT, String(Date.now())); hears() } catch { /* storage off: they find out by themselves */ }
+  clearing = true
+  try { swap('') } catch { /* storage off */ } finally { clearing = false }
 }
 addEventListener('storage', (e) => {
-  if (e.key === LEFT) { drop(); return location.reload() }
+  if (e.key === LEFT) { undue(); drop(); return location.reload() }
   // Signed out in another tab: what this one shows is no longer anybody's to see.
   if (e.key === 'pacer.online.open' && own && e.newValue !== own) return location.reload()
-  if (e.key !== WHO) return
-  tabOf(e.newValue ?? '')
-  if (begins(e.newValue ?? '')) for (const f of turned) f(e.newValue ?? '', e.oldValue ?? '')
+  // A tab that slept hears of all that was since, one after the other: what counts is how it is now.
+  if (e.key !== WHO || missed()) return
+  const id = read()
+  // Somebody else: what is open here is of who was before, and what waits to be written goes to them as it closes.
+  if (own && id && id !== own) return location.reload()
+  tabOf(id)
+  if (begins(id)) for (const f of turned) f(id, e.oldValue ?? '')
 })
 
-export const clear = (): Promise<unknown> => shelf('answers', (s) => s.clear(), true).catch(() => {})
+export function clear(): Promise<unknown> { return shelf('answers', (s) => s.clear(), true).catch(() => {}) }
 export const keeps = (path: string): boolean => KEPT.test(path)
 let n = 0
 export async function keep(path: string, body: string, v: unknown, by: string): Promise<void> {
   if (by !== who() || JSON.stringify(v).length > BIG) return
   await shelf('answers', (s) => s.put({ id: `${path} ${body}`, at: Date.now(), v, who: by } satisfies Answer), true).catch(() => {})
+  // They left while it was written: after all was cleared, it may be.
+  if (by !== who()) return void await shelf<Answer | undefined>('answers', (s) => { const q = s.get(`${path} ${body}`) as IDBRequest<Answer | undefined>; q.onsuccess = () => { if (q.result?.who === by) s.delete(q.result.id) } }, true).catch(() => {})
   if (++n % 40 === 0) await tidy().catch(() => {})
 }
 export async function last(path: string, body: string): Promise<{ v: unknown; at: number } | null> {

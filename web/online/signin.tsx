@@ -11,6 +11,7 @@ import { radioKeys, radioTab } from '../src/social/radioKeys'
 import { DRIVER_NAME_MAX, type User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
 import { KeyLine, accept, addPasskey, anew, askPerson, canPasskey, codeOnScreen, lengthOf, enterCode, enterPasskey, hasPasskey, refuse, sendCode as send, state, type Asked, type Entered, type State, type What } from './account'
+import { owner, turnOver, who } from './seen'
 import { Shut } from './leave'
 import './first.css'
 import './signin.css'
@@ -178,15 +179,18 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
   )
 }
 
-let open: Promise<boolean> | null = null
+let open: Promise<boolean | null> | null = null
 /** Opens the way in, unless somebody is signed in and has a name. Whether there is somebody at the end; one sheet, however many ask. */
-export const signInFirst = (out = false): Promise<boolean> => (open ??= way(out).finally(() => { open = null }))
-async function way(out: boolean): Promise<boolean> {
-  const s = await state()
-  if (s.me && !s.fresh) return true
+export const signInFirst = (): Promise<boolean> => enters().then((there) => there ?? new Promise(() => {}))
+/** The same; null: it is another person than this page was of, and it begins anew. */
+export const enters = (out = false): Promise<boolean | null> => (open ??= way(out).finally(() => { open = null }))
+async function way(out: boolean): Promise<boolean | null> {
+  const was = owner(), other = (): boolean => { const is = !!was && !!who() && who() !== was; if (is) turnOver(); return is }, s = await state()
+  if (s.me && !s.fresh) return other() ? null : true
   let there = false
   await openSheet({ title: s.fresh ? 'Your profile' : 'Sign in' }, (close) => <SignIn out={out} act done={() => { there = true; close() }} />)
-  return there
+  // Also where the sheet was shut before the last step: they are signed in by then.
+  return other() ? null : there
 }
 /** Before what a stranger at an open computer must not do. */
 export async function prove(): Promise<boolean> {

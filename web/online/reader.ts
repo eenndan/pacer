@@ -10,7 +10,7 @@ import { onKept } from '../src/community/store'
 import { onGone, spared } from '../src/social/gone'
 import { line } from './live'
 import { fromHere, reached } from './offline'
-import { keep, last, onWho, who } from './seen'
+import { keep, last, onWho, turn } from './seen'
 import { NoAnswer, ask, onAsked } from './wire'
 
 export type { Reader, Scope, Seen }
@@ -67,12 +67,12 @@ function of(f: Found, me?: User | null): LapPost[] {
   return x.posts
 }
 /** What is here from before. */
-const before = (): Promise<void> => (had1 ??= Promise.all(PARTS.map(async (p) => { const x = await last(KNOWN, p); if (x && !had[p]) had = { ...had, [p]: x.v } })).then(() => {}))
+const before = (): Promise<void> => (had1 ??= Promise.all(PARTS.map(async (p) => { const then = turn(), x = await last(KNOWN, p); if (x && !had[p] && turn() === then) had = { ...had, [p]: x.v } })).then(() => {}))
 async function look(parts: readonly Part[]): Promise<Got> {
   await before()
   const was = had
   try {
-    const said = await ask<Said>(KNOWN, [Object.fromEntries(parts.map((p) => [p, was[p]?.v ?? '']))]), { me, privacy, muted, blocked } = said, got: Got = { me, privacy, muted, blocked }, by = who()
+    const said = await ask<Said>(KNOWN, [Object.fromEntries(parts.map((p) => [p, was[p]?.v ?? '']))]), { me, privacy, muted, blocked } = said, got: Got = { me, privacy, muted, blocked }, by = me?.id ?? ''   // of whoever it was answered for, not of who reads by now
     void keep(KNOWN, 'self', got, by)
     for (const p of parts) {
       const { v, is = was[p]?.is } = said[p]!
