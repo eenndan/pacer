@@ -1,5 +1,5 @@
 // Posted comparisons: two laps side by side with notes and a talk over them (web/src/community/api/analyses.ts).
-import { NOTES_MAX, type Analysis, type AnalysisNote, type AnalysisQuery } from '../../../../web/src/community/types'
+import { NOTES_MAX, tableSeen, type Analysis, type AnalysisNote, type AnalysisQuery, type LapPost, type Stood } from '../../../../web/src/community/types'
 import { drawingOf } from '../../../../web/src/compare/drawing'
 import { markOf } from '../../../../web/src/friends/letter'
 import { SocialError, VISIBILITIES, type Page, type User, type Visibility } from '../../../../web/src/social/contracts'
@@ -10,6 +10,7 @@ import { limit } from '../../limit'
 import { giving } from '../../media'
 import { tell } from '../../live'
 import { say, unsay } from '../../news'
+import { tableIn } from '../talk/given'
 import { ANALYSES, reach, seesAnalysis, seesLap, unblocked, unmuted } from '../../see'
 import { and, list, sql, Sql } from '../../sql'
 import type { Table } from '../table'
@@ -21,21 +22,21 @@ import { idIn, keyed, only, placeIn, text } from './typed'
 interface AnalysisComment { id: string; analysisId: string; author: User; text: string; at: number; atM?: number; mine?: boolean }
 /** The page's `keep`, a function, cannot come here: `aboutMe` is what it asks for, others' comparisons with a lap of the reader's. */
 export type Asked = AnalysisQuery & { aboutMe?: boolean }
-interface Row { id: string; author_id: string; title: string; text: string; a_id: string; b_id: string; notes: string; talk: string | null; visibility: Visibility; av: Visibility; bv: Visibility; answers: string | null; created_at: number; edited_at: number | null; likes: number; comments: number; liked: number }
+interface Row { id: string; author_id: string; title: string; text: string; a_id: string; b_id: string; notes: string; stood: string | null; talk: string | null; visibility: Visibility; av: Visibility; bv: Visibility; answers: string | null; created_at: number; edited_at: number | null; likes: number; comments: number; liked: number }
 const BY = new Sql('x.author_id', [])
-const rows = (c: Ctx, where: Sql, tail = new Sql('', [])): Promise<Row[]> => c.all<Row>(sql`SELECT x.id, x.author_id, x.title, x.text, x.a_id, x.b_id, x.notes, x.talk, x.visibility, CASE WHEN a.kept_by IS NULL THEN a.visibility ELSE 'private' END AS av, CASE WHEN b.kept_by IS NULL THEN b.visibility ELSE 'private' END AS bv,
+const rows = (c: Ctx, where: Sql, tail = new Sql('', [])): Promise<Row[]> => c.all<Row>(sql`SELECT x.id, x.author_id, x.title, x.text, x.a_id, x.b_id, x.notes, x.stood, x.talk, x.visibility, CASE WHEN a.kept_by IS NULL THEN a.visibility ELSE 'private' END AS av, CASE WHEN b.kept_by IS NULL THEN b.visibility ELSE 'private' END AS bv,
   x.answers, x.created_at, x.edited_at, x.likes, x.comments, EXISTS (SELECT 1 FROM marks WHERE what = 'analysis-like' AND of_id = x.id AND by_id = ${c.who}) AS liked FROM ${ANALYSES} WHERE ${and(where, seesAnalysis(c))} ${tail}`)
 const narrowest = (...all: Visibility[]): Visibility => (['private', 'followers', 'public'] as const).find((v) => all.includes(v))!
 
 async function dress(c: Ctx, all: readonly Row[], whole = false): Promise<Analysis[]> {
   if (!all.length) return []
-  const [laps, people, answered] = await Promise.all([lapsBy(c, all.flatMap((x) => [x.a_id, x.b_id]), whole), peopleOf(c, all.map((x) => x.author_id)),
+  const stood = new Map(all.flatMap((x) => (x.stood ? [[x.id, JSON.parse(x.stood) as Stood] as const] : []))), [laps, further, people, answered] = await Promise.all([lapsBy(c, all.flatMap((x) => [x.a_id, x.b_id]), whole), stood.size ? lapsBy(c, [...stood.values()].flatMap((t) => t.more ?? []), false, true) : new Map<string, LapPost>(), peopleOf(c, all.map((x) => x.author_id)),
     c.all<{ id: string; n: number }>(sql`SELECT x.answers AS id, COUNT(*) AS n FROM ${ANALYSES} WHERE x.answers IN ${list(all.map((x) => x.id))} AND ${seesAnalysis(c)} GROUP BY x.answers`)])
   const n = new Map(answered.map((r) => [r.id, r.n]))
   return all.flatMap((x): Analysis[] => {
     const a = laps.get(x.a_id), b = laps.get(x.b_id), author = people.get(x.author_id)
     return a && b && author ? [{ id: x.id, author, title: x.title, text: x.text, a, b, notes: JSON.parse(x.notes) as AnalysisNote[], createdAt: x.created_at, visibility: narrowest(x.visibility, x.av, x.bv), ...(x.answers ? { answers: x.answers } : {}), answerCount: n.get(x.id) ?? 0,
-      likeCount: x.likes, likedByMe: !!x.liked, commentCount: x.comments, ...(x.author_id === c.who ? { mine: true } : {}), ...(x.edited_at ? { editedAt: x.edited_at } : {}), ...(x.talk ? { talk: JSON.parse(x.talk) as Talk } : {}) }] : []
+      likeCount: x.likes, likedByMe: !!x.liked, commentCount: x.comments, ...(x.author_id === c.who ? { mine: true } : {}), ...(x.edited_at ? { editedAt: x.edited_at } : {}), ...(x.talk ? { talk: JSON.parse(x.talk) as Talk } : {}), ...tableSeen(stood.get(x.id), further, b.track.id) }] : []
   })
 }
 /** Those of these the reader may see, by id: for whatever they are attached to. */
@@ -84,14 +85,14 @@ export const analyses = {
   },
   postAnalysis: async (c, v: unknown): Promise<Analysis> => {
     need(c)
-    const d = only(v, 'key', 'a', 'b', 'title', 'text', 'notes', 'visibility', 'answers', 'talk', 'sound'), id = keyed('an', c, d.key), ids = [idIn(d.a), idIn(d.b)], laps = await lapsBy(c, ids), a = laps.get(ids[0]!), b = laps.get(ids[1]!)
+    const d = only(v, 'key', 'a', 'b', 'title', 'text', 'notes', 'visibility', 'answers', 'talk', 'sound', 'more', 'standsM'), table = tableIn(d, d.a, d.b), id = keyed('an', c, d.key), ids = [idIn(d.a), idIn(d.b)], laps = await lapsBy(c, ids), a = laps.get(ids[0]!), b = laps.get(ids[1]!)
     if (!a || !b) throw lost('One of the laps')
     if (a.id === b.id || a.track.id !== b.track.id) throw no('Two laps of one track can be compared.')
     for (const p of [a, b]) if (!p.source) await reach(c, p.author.id, 'compare').catch((e) => { throw e instanceof SocialError && e.code === 'forbidden' ? new SocialError('forbidden', `${p.author.name} doesn't take comparisons with their laps.`) : e })
     const title = text(d.title, 80, 'Give it a title.'), notes = notesOf(d.notes, ids), visibility = seenBy(d.visibility), spoken = spokenOf(d.talk, d.sound, ids), answers = d.answers === undefined ? null : idIn(d.answers)
     if (answers !== null && !(await rows(c, sql`x.id = ${answers} AND a.track_id = ${a.track.id}`)).length) throw lost('The comparison you answer')
     await limit(c, 'analysis', 30, 36e5)
-    await giving(c, `talk:analysis:${id}`, spoken?.key ? [spoken.key] : [], [sql`INSERT INTO analyses (id, author_id, title, text, a_id, b_id, notes, talk, sound_key, visibility, answers, created_at) SELECT ${id}, ${c.who}, ${title}, ${text(d.text, 500)}, a.id, b.id, ${JSON.stringify(notes)}, ${spoken && JSON.stringify(spoken.talk)}, ${spoken?.key}, ${visibility}, ${answers}, ${c.now}
+    await giving(c, `talk:analysis:${id}`, spoken?.key ? [spoken.key] : [], [sql`INSERT INTO analyses (id, author_id, title, text, a_id, b_id, notes, stood, talk, sound_key, visibility, answers, created_at) SELECT ${id}, ${c.who}, ${title}, ${text(d.text, 500)}, a.id, b.id, ${JSON.stringify(notes)}, ${Object.keys(table).length ? JSON.stringify(table) : null}, ${spoken && JSON.stringify(spoken.talk)}, ${spoken?.key}, ${visibility}, ${answers}, ${c.now}
       FROM laps a JOIN laps b ON b.track_id = a.track_id WHERE a.id = ${a.id} AND b.id = ${b.id} AND ${seesLap(c, 'a')} AND ${seesLap(c, 'b')} ON CONFLICT (id) DO NOTHING`, ...(spoken?.key ? [tied(c, 'analysis', id, spoken)] : [])])
     const x = await one(c, id)
     if (!x.mine) throw no('That could not be read.')

@@ -12,10 +12,18 @@ export type { LapPost, LapRef, Page, User }
 
 /** A place or a stretch of a lap, metres from the line; toM absent: a point. toM < atM is 'invalid' (no stretch over the line). */
 export interface Place { atM: number; toM?: number }
+/** SRV-95: how the table stood where a comparison was sent or posted from. `more`: the further laps on it, in their order; a reader has those of them that they may see. `standsM`: where both films stood
+ *  still, metres along b. */
+export interface Stood { more?: string[]; standsM?: number }
+export const BESIDE_MAX = 2
+/** Of what came, what a table can be: ids, each once, and a place. */
+export const tableOf = (d: Stood): Stood => ({ ...(d.more?.length ? { more: [...new Set(d.more)].slice(0, BESIDE_MAX) } : {}), ...(d.standsM === undefined ? {} : { standsM: d.standsM }) })
+/** As somebody sees it: the further laps that are there for them, on the same track. */
+export const tableSeen = (t: Stood | undefined, laps: ReadonlyMap<string, LapPost>, trackId: string): Stood => tableOf({ more: t?.more?.filter((id) => laps.get(id)?.track.id === trackId), standsM: t?.standsM })
 /** What can be put in a message, story, post or review. It is resolved for each reader (attach.ts). */
 export type Attach =
   | { kind: 'lap'; postId: string; at?: Place }
-  | { kind: 'compare'; a: string; b: string; at?: Place }        // a, b: post ids; a is the learner
+  | { kind: 'compare'; a: string; b: string; at?: Place } & Stood        // a, b: post ids; a is the learner
   | { kind: 'analysis' | 'duel' | 'challenge' | 'story' | 'review' | 'collection'; id: string }
 /** gone: deleted, closed or blocked, the same answer for all three. */
 export type Attached = { ref: Attach; gone: true } | { ref: Attach; gone?: false; laps: LapPost[]; title: string }
@@ -37,7 +45,7 @@ export const REACTION_BIN_M = 25
 export interface NoteMark { shape: 'arrow' | 'ring'; x: number; y: number; x2?: number; y2?: number }   // lap's local metres
 /** Places and marks are on b, the quicker lap: it stays when somebody answers with a lap of their own. `drawing`: on the paused video (compare/drawing.ts). */
 export interface AnalysisNote extends Place { id: string; text: string; mark?: NoteMark; drawing?: Drawing }
-export interface Analysis {
+export interface Analysis extends Stood {
   id: string; author: User; title: string; text: string; a: LapPost; b: LapPost; notes: AnalysisNote[]
   createdAt: number; visibility: Visibility; answers?: string /* analysis id */; answerCount: number
   likeCount: number; likedByMe: boolean; commentCount: number; mine?: boolean; sample?: boolean; editedAt?: number
@@ -46,7 +54,7 @@ export interface Analysis {
   /** Its author talks over it (WEB-252); the sound is talk/keep.ts's, by the analysis's id. */
   talk?: Talk
 }
-export interface AnalysisDraft { key?: string; a: string; b: string; title: string; text?: string; notes: Omit<AnalysisNote, 'id'>[]; visibility: Visibility; answers?: string; talk?: Talk; /** The talk's. */ sound?: Blob }
+export interface AnalysisDraft extends Stood { key?: string; a: string; b: string; title: string; text?: string; notes: Omit<AnalysisNote, 'id'>[]; visibility: Visibility; answers?: string; talk?: Talk; /** The talk's. */ sound?: Blob }
 /** `talk`: its words, or null: it goes, and its sound. */
 export type AnalysisEdit = Partial<Pick<AnalysisDraft, 'title' | 'text' | 'notes' | 'visibility'>> & { talk?: Talk | null }
 /** One of `lapId`, `handle`, `trackId`, or none for all. */

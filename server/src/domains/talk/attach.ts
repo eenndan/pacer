@@ -1,6 +1,6 @@
 // What was put in a message or a story, as this reader may see it: many at once, a question for each kind. Missing, closed or blocked is `gone`, all the same.
 import { lapTime } from '../../../../web/src/app/format'
-import type { Attach, Attached } from '../../../../web/src/community/types'
+import { tableSeen, type Attach, type Attached } from '../../../../web/src/community/types'
 import type { LapPost } from '../../../../web/src/social/contracts'
 import { Ctx } from '../../ctx'
 import { lapsBy, peopleOf } from '../../dress'
@@ -35,13 +35,15 @@ export async function attached(c: Ctx, refs: readonly Attach[], bare = false): P
     // In index.ts, which has this file too: asked for when it is needed.
     ...(challenges.length ? [import('../index').then(({ social }) => Promise.all(challenges.map((id) => Promise.resolve(social.challenge?.(c, id)).then((x) => { if (x) done.set(`challenge:${id}`, { ref: { kind: 'challenge', id }, laps: x.standings.slice(0, 2).map((e) => e.post), title: x.title }) }, () => {}))))] : []),
   ])
-  const laps = await lapsBy(c, [...found.values()].flatMap((f) => f.laps), false, bare)
+  const laps = await lapsBy(c, [...[...found.values()].flatMap((f) => f.laps), ...refs.flatMap((r) => (r.kind === 'compare' && r.more) || [])], false, bare)
   return refs.map((ref): Attached => {
     const k = key(ref), whole = done.get(k), f = found.get(k)
     if (whole && !whole.gone) return { ...whole, ref }
     const got = f?.laps.flatMap((id) => laps.get(id) ?? []) ?? []
     // A request for a review is about its first lap: without it there is nothing to show.
     if (!f || (f.all && got.length < f.laps.length) || (ref.kind === 'review' && !laps.has(f.laps[0]!))) return { ref, gone: true }
+    // Of further laps on the table a reader hears only where they may see them.
+    if (ref.kind === 'compare' && (ref.more || ref.standsM !== undefined)) { const { more: _, standsM: __, ...two } = ref; ref = { ...two, ...tableSeen(ref, laps, laps.get(ref.b)!.track.id) } }
     return { ref, laps: got, title: typeof f.title === 'string' ? f.title : f.title(got) }
   })
 }

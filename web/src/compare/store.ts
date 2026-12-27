@@ -90,6 +90,8 @@ export class Studio {
   get engine(): CompareEngine | null { return this.sync.current }
   /** The films go round the biggest loss by themselves (Arrive.tsx): nobody chose that place, and no address says it. */
   held = false
+  /** The place an address names inside the corner it names: a new stretch is begun at its start, and every such link lost it (SRV-95). */
+  stay: number | null = null
   /** Play once the player has gone to the new stretch. */
   start = false
   /** The reader, or an address, said which list it is: nothing turns it over any more. */
@@ -273,6 +275,7 @@ export class Studio {
   select(i: number, play = !reducedMotion()): void {
     const w = this.stretchOf(i), slow = this.s.part === null || this.s.race ? 0.5 : this.s.rate
     this.start = play
+    if (play) this.stay = null
     this.set({ part: i, window: w, stretch: w, loop: true, rate: slow, race: false, sync: 'place', ...(this.s.part === i ? {} : { shows: null }) })
   }
   /** A stretch of the lap that is no one part: both loop there, and the charts and the map go with them. */
