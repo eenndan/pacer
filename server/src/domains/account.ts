@@ -1,6 +1,6 @@
 // Me, privacy, sign-in, sessions, taking everything out, closing the account (SRV-2). A code by mail or a passkey signs in; a password there is none.
 import type { SocialPart, Table } from './table'
-import { COMMENTERS, HANDLE_RE, KART_MAX, MESSAGERS, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Commenters, type Messagers, type Privacy, type ProfileDraft, type User, type Visibility } from '../../../web/src/social/contracts'
+import { COMMENTERS, DRIVER_NAME_MAX, HANDLE_RE, KART_MAX, MESSAGERS, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Commenters, type Messagers, type Privacy, type ProfileDraft, type User, type Visibility } from '../../../web/src/social/contracts'
 import { plainText } from '../../../web/src/social/outside'
 import { lost, need, no, type Ctx } from '../ctx'
 import { USER, userOf, type UserRow } from '../dress'
@@ -26,7 +26,7 @@ const words = (v: unknown, most: number): string => { if (typeof v !== 'string' 
 
 async function keepProfile(c: Ctx, draft: unknown): Promise<User> {
   const was = need(c).user, d = only(draft, ['handle', 'name', 'bio', 'avatarSeed', 'homeTrackId', 'vehicleClass', 'kart']) as Partial<ProfileDraft>
-  const handle = typeof d.handle === 'string' ? d.handle.trim().replace(/^@/, '').toLowerCase() : '', name = words(d.name, 40)
+  const handle = typeof d.handle === 'string' ? d.handle.trim().replace(/^@/, '').toLowerCase() : '', name = words(d.name, DRIVER_NAME_MAX)
   if (!HANDLE_RE.test(handle)) throw no('A username is 2 to 20 letters, digits or underscores.')
   if (!name) throw no('Give yourself a name to show.')
   const taken = new SocialError('taken', `@${handle} is taken.`)

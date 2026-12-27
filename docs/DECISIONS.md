@@ -884,6 +884,8 @@ and they name items in the maintainers' private notes, which are not in this rep
 | SRV-101.10 | A group chat's name and more drivers | whoever is in it may give the name and add somebody, who reads from then on; who said no is not asked again; no name can be reported by itself | default applied 2026-12-27 | What was said before was said to others |
 | SRV-101.11 | Edit, Leave and Close of a club | behind its three dots, the last two asked twice; the page begins with inviting | default applied 2026-12-27 | It began with leaving |
 | SRV-101.12 | Groups where something is sent | among the drivers in Send and New message, the latest first, found by their name and by who is in them; a club is found by its drivers only, for it has news and no conversation | default applied 2026-12-27 | "Nobody by that name." was said to a group one is in; a conversation of a whole club would be a new thing, with people who never wrote to each other |
+| SRV-101.13 | How long a name may be | 60 letters, for a driver; of a group and a club 40 as before | default applied 2026-12-27 | A name of 51 letters that somebody has was refused; a lap file with one is not read by a page from before today |
+| SRV-101.14 | A lap sent with a corner | shows its track with the corner lit in place of its film | default applied 2026-12-27 | It is the corner that is spoken of; the film is one press away |
 
 SRV-99, quick with 20,000 drivers ([many-drivers.md](research/many-drivers.md) has every figure):
 

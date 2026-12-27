@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
 import { openSheet } from '../kit/Sheet'
 import { api } from '../social/api'
+import { DRIVER_NAME_MAX } from '../social/contracts'
 import { lineOf } from '../social/ui'
 import { touch } from './store'
 import './asMe.css'
@@ -26,7 +27,7 @@ function Join(props: { done: () => void }) {
   return (
     <form class="am" onSubmit={go}>
       <Avatar user={{ name: name.trim() || '?', avatarSeed: seed }} size={88} />
-      <input type="text" autofocus autocomplete="nickname" maxLength={40} placeholder="Your name" aria-label="Your name" value={name} onInput={(e) => { write(e.currentTarget.value); say(null) }} />
+      <input type="text" autofocus autocomplete="nickname" maxLength={DRIVER_NAME_MAX} placeholder="Your name" aria-label="Your name" value={name} onInput={(e) => { write(e.currentTarget.value); say(null) }} />
       {error ? <p class="am-err" role="alert">{error}</p> : <p class="k-meta">Kept in this browser. No password, no account.</p>}
       <button type="submit" class="k-btn primary big wide" disabled={!name.trim() || busy}>Continue</button>
     </form>

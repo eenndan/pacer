@@ -145,6 +145,14 @@ try {
   await page.waitForTimeout(600)
   ok('a driver stands above the groups they are in', (await both.count()) === 3 && (await both.first().innerText()).startsWith(`bert_${salt}`), (await both.allInnerTexts()).join(' / '))
   await page.keyboard.press('Escape')
+  // A name longer than 40 letters is kept, and whose lap it is can be read on it.
+  const LONG = 'Maximiliane Freifrau von Hohenstein-Gerstenbergerin'
+  await anna.ask('social/updateMe', { handle: `anna_${salt}`, name: LONG, bio: '' })
+  await theirs.go(`#/lap/${slow.id}`)
+  const named = theirs.page.locator('.lp-driver b').filter({ visible: true }).first()
+  await named.filter({ hasText: LONG }).waitFor()
+  ok('a name of 51 letters is kept, and stands whole on its lap on a phone', await named.evaluate((e) => e.scrollHeight <= e.clientHeight && e.scrollWidth <= e.clientWidth))
+  await theirs.shot('long-name')
   const link = await person(null, { width: 390, height: 844 })
   await link.page.getByText('For you').first().waitFor()
   // "Your story" stands there until it is known that nobody is signed in: then it is a row of others' stories, or nothing.
