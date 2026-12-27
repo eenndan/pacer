@@ -118,6 +118,11 @@ holds(moved.laps[1]!.warp.every((w, i, all) => !i || w >= all[i - 1]!), 'a lap g
   holds(!!far && isLaid(far, 800) && !(await lentOn(lentTo(q, ['x', 'y'], { ...l, at: far }), 1, plain.laps[1]!.warp)), 'a placement 14 m from where GPS has the lap is believed')
   const bad: unknown[] = [null, 7, [small], {}, '', 'AAAA', small.slice(0, 80), small.slice(1), `${small.slice(4)}$$$$`, `${small.slice(4)}\n\n\n\n`, small.repeat(9), '_'.repeat(small.length), 'A'.repeat(small.length), `${small.slice(0, 200)}AAAA${small.slice(204)}`]
   holds(bad.every((v) => !isLaid(v, 800)) && !isLaid(small, NaN) && !isLaid(small, 0) && isLaid(small, 800), `taken for a placement: ${bad.findIndex((v) => isLaid(v, 800))}`)
+  // SRV-95: and what the camera felt, a letter for six places: no more of them than there are places, nor anything else.
+  const n = small.length / 4, sure = by.map((_, k) => k > 100 && k < 200), one1 = pack({ cm, sd, sure }, s, 800, true)!, none = pack({ cm, sd }, s, 800, true)!, m = one1.split('.')[1]!
+  holds(none === `${small}.` && one1.startsWith(none) && m.length === Math.ceil(n / 6) && unpack(one1, N, 800)!.sure!.filter((x, k) => x !== sure[k]).length <= 4 && !unpack(none, N, 800)!.sure && !unpack(small, N, 800)!.sure, 'what was felt is not read as it was said')
+  holds([`${one1}A`, one1.slice(0, -1), `${one1}.`, `${small}..`, `.${small}`, `${small}.$${m.slice(1)}`].every((v) => !isLaid(v, 800)) && isLaid(one1, 800) && isLaid(none, 800), 'taken for a placement with what was felt')
+  holds(lentTo(q, ['x', 'y'], { ...l, at: none }).one === true && !lentTo({ ...q, laps: [...laps, laps[0]!] }, ['x', 'y', 'z'], { ...l, at: none }).one, 'two laps of one recording are not known as such, or three are')
   holds(pack({ cm: [0, NaN, 9], sd: [1, 1, 1] }, 40, 800) === null && pack({ cm: [], sd: [] }, 40, 800) === null, 'nothing is packed')
 }
 holds(JSON.stringify(compareMany({ ...q, film: [null, null] })) === JSON.stringify(plain), 'without films something is new')
