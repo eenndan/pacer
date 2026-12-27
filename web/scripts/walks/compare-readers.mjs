@@ -142,10 +142,13 @@ export default {
   'compare-line-of-what-plays': { as: PHONE, walk: async ({ page, go, on }) => {
     await go('?social-as=apex_otter#/compare/s156/s1')
     await on('button', /^C8 and out of it/).click()
-    await until(page, () => /^C8/.test(document.querySelector('.wy-n')?.textContent ?? ''), 'C8 plays with the way out of it, and the line under the film is of another corner', null, 5000)
-    await page.waitForTimeout(400)
+    await until(page, () => document.querySelector('.cmp-scrub input').min > 500, 'it plays nothing of its own')
+    if (await on('button', 'Pause').first().isVisible()) await on('button', 'Pause').first().click()
+    // It begins before the corner, where the one before it is still the nearer.
+    await page.locator('.cmp-scrub input').evaluate((e) => { e.value = e.min; e.dispatchEvent(new Event('input', { bubbles: true })) })
+    await page.waitForTimeout(500)
     const name = await page.locator('.wy-n').innerText()
-    expect(/^C8/.test(name), `then it says ${name}`)
+    expect(/^C8/.test(name), `C8 and the way out of it is what plays, the line under the film is of ${name}`)
   } },
   // What plays is what is offered to be tried and kept.
   'compare-try-what-plays': async ({ page, go, on }) => {
