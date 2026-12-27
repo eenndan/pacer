@@ -18,6 +18,7 @@ import { NotHere } from '../social/NotHere'
 import { Failed, WHO, day, failed, lineOf, plural } from '../social/ui'
 import { and, friendsIn } from '../friends/names'
 import { GoesBy } from '../compare/GoesBy'
+import { lapLevel } from '../compare/level'
 import { nameOf } from '../compare/names'
 import { againstOf, composeHref, editHref } from './compose'
 import { AnalysisRow } from './List'
@@ -80,7 +81,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   const Answer = () => <button type="button" class="k-btn primary" onClick={answer}><Icon name="arrows-left-right" size={20} />Answer with my lap</button>
   const Open = () => <a class="k-btn" href={table} onClick={(e) => { e.preventDefault(); location.hash = openAt() }}><Icon name="square-split-horizontal" size={20} />Open in Compare</a>
   // Sent to whoever drove the slower of the two: on a phone the one thing to do otherwise comes first, and the maker's page once it is asked for (SRV-104). Asked for, it is there again on the way back.
-  const [whole, openAll] = useState(() => !phone() || x.mine || !x.a.mine || x.a.lapTimeS <= x.b.lapTimeS || !!x.talk || !!(history.state as { whole?: boolean } | null)?.whole), [draft, write] = useState('')
+  const [whole, openAll] = useState(() => !phone() || x.mine || !x.a.mine || x.a.lapTimeS - x.b.lapTimeS < lapLevel(x.a, x.b) || !!x.talk || !!(history.state as { whole?: boolean } | null)?.whole), [draft, write] = useState('')
   if (!whole && !error) return pair ? <Later load={short} with={{ x, pair, text: draft, write, none: () => openAll(true), open: () => { history.replaceState({ ...(history.state as object | null), whole: true }, ''); openAll(true); scrollTo({ top: 0 }); requestAnimationFrame(() => document.querySelector<HTMLElement>('.an-title')?.focus({ preventScroll: true })) } }} hold={<Waiting />} /> : <Waiting />
   return (
     <article class="an-page an-read" data-seat={x.seat}>
