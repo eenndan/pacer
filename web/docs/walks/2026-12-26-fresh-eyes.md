@@ -255,3 +255,72 @@ a lap was "Sent" to a friend who could not open it, and Block did not say whethe
 What the last walks met, and no other stream has: a club's quickest lap (three organisers and one by a link went down two screens and more; now at the top); a club's laps from inside a chat ("No lap like that" to the club's name, two
 organisers); strangers over the conversations; one line for what is written with a lap (two sent it unread); "2 min" taken for when a lap was driven; a film of an unknown track set beside nothing, unsaid. **None of it was walked again by somebody new**: that is for a
 fifth round.
+
+# The fifth round (2026-12-27, on `web/main` at f8a3a2b7): four other people, other wishes
+
+New agents, told who they are and what they want and nothing else; the same counting. Other tasks again, so its figures are not to be set beside those of the rounds before.
+
+| | done, half, failed | presses | halts |
+|---|---|---|---|
+| I, a driver after a season: did I get better? | 4, 1, 0 | 41 | 20 |
+| N, back after three weeks: what is new? | 3, 1, 1 | 44 | 22 |
+| L, five minutes between two heats, one bar | 4, 1, 0 | 26 | 16 |
+| O, an organiser on the evening after a race, at a laptop | 3, 2, 0 | 58 | 31 |
+| **all, 20 tasks** | **14, 5, 1** | **169** | **89** |
+
+**The aim was no task failed and under 2.5 halts a task. One failed; there were 4.5 halts a task.** The one that failed: N looked for what is told to them and what is not, and there was only a club's own Mute.
+
+What went well: I had the answer to "did I get better?" in two presses, and L's lap was posted in five.
+
+Not Pacer's: a film of another driver that never got ready (its upload was cut short when the world was made), films that are grey blocks (they are made up), an address with the trial machine's other port, and part of "2 min" beside "2 d" (dates set back by hand).
+The one bar was slower than a good one and quicker than a bad one, as in the fourth round.
+
+## Mended after it
+Each has its line in `web/scripts/online/season.mjs`, all twelve red on the build before.
+
+| halt | who | now |
+|---|---|---|
+| No way to say what is told to me (failed) | N | "What shows in Activity": racing, talk, likes, followers, club news; out of the list and out of the count, the same on every device; from Activity and from Settings |
+| Who went past me while I was away: nowhere, and Racing said "Nothing here yet" | N; B in the fourth round | told, once as they go past, of whoever one follows; and a shelf looks further back before it says that it is empty |
+| "Send" on the season sent one lap: 29 presses, half done | I | the first and the best lap as a comparison, with words that can be changed; from Progress too |
+| A race that was driven still asked "I'm coming / I can't" | N, O | over four hours after its time |
+| The next date was hidden under a thank-you | N, O | it stands first until it is over; a notice opens the post it is about |
+| An address in club news was dead letters | N, O | a link with the page's name |
+| One's own track, chosen and out of sight at the end of the row | I | the first |
+| Saved, and nothing said so | L | "Saved" |
+
+## Left, dearest first
+**Compare (SRV-104)**: the two laps of L and Max are −0.402, "Level here" and "too close to tell" on one page, with labels printed over each other; a third lap is gone from a comparison once it is posted; the club cannot be chosen under "Who sees it" of a comparison.
+
+**A day in one view, and advice (SRV-103)**: who got better most today is nowhere, and "Personal best" does not say by how much (O, half done after 30 presses); for the next heat L read "No corner stands out" in three places.
+
+**"Level with …" and "="** (SRV-95): read twice again, by O.
+
+**Club news (SRV-99)**: a comparison cannot be attached to "Tell everybody", only its address pasted; nothing says that twelve said they come and twelve came.
+
+**Nobody's yet**
+1. Nothing sums up the weeks one was away; a club's table does not say who moved.
+2. The dots of the progress chart (grey, orange, hollow) are not explained and cannot be pressed; a wet day is left out unsaid.
+3. A comment in Activity opens the lap, not the comment.
+4. "Sending video 2%" does not say whether one may leave the page.
+5. The club one is in is not among those to send a lap to.
+
+## The mended things walked again, by three who had not seen it
+The same world, made anew on the mended build; three new agents, and only the tasks the mends were for, so this is no sixth round and its figures are not a round's.
+
+| | done, half, failed | presses | halts |
+|---|---|---|---|
+| back after three weeks | 4, 0, 0 | 22 | 10 |
+| after a season | 4, 0, 0 | 20 | 7 |
+| an organiser, the evening after | 4, 0, 0 | 25 | 16 |
+| **all, 12 tasks** | **12, 0, 0** | **67** | **33** |
+
+- **Who went past me**: three names and by how much, after two presses. **Likes off**: three presses, where the round before gave up; five more went on looking whether it holds for the phone too. It is said now: Pacer sends nothing there.
+- **The season sent**: five presses, where it was 29 and half done, and the friend's side has "0.959 s quicker than my first lap" over both laps.
+- **The next date, and nobody asked about the race**: both seen at once.
+
+**Two halts were made by the mends themselves**, and are mended: with the next date first and two posts in sight, a thank-you put the evening's result under "Show earlier news" (the last two stand under the date now), and an address was a link that did not look like one (underlined).
+"12 coming on Sun 27 Dec" in the evening of that day is "said they come". These last were not walked again; `season.mjs` holds the first two, the words of the third are only looked at.
+
+Met, and left: a chat's card of one's own two laps has no dates and says "You" twice (SRV-104); under a goal "Sideways Sable" is named before it is said who that is, and 0.374 s, 0.41 s and the corners do not look as if they add up; a goal has no "by when", and one's best is not beside the field;
+the number of followers on one's own page cannot be pressed; the comment again, and "Mark answered" after an answer; the club again, which cannot be sent to.

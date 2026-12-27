@@ -69,8 +69,9 @@ try {
   await on('button', 'Chat').click()
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   await page.locator('.ms-chat').getByRole('button', { name: 'Send', exact: true }).click()
-  await page.locator('.ms-chat').getByRole('link', { name: new RegExp(club.id) }).waitFor()
-  ok('a club’s address goes to a driver from its page', true)
+  const way = page.locator('.ms-chat').getByRole('link', { name: 'See the club' })
+  await way.waitFor()
+  ok('a club’s address goes to a driver from its page', (await way.getAttribute('href')).includes(`#/club/${club.id}`))
   await shot('club-sent')
   // Whoever made a club may edit and close it, in it or not: out of it both were gone from the page.
   await head.ask('social/joinClub', club.id, false)

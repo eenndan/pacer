@@ -21,7 +21,7 @@ same('sent twice at once with one key it is said once', [two.id, (await posts(bo
 same('and again later', [(await tell(ask, `told-${run}-1`)).id, (await posts(boss)).items.length], [p1, 1])
 same('as it was meant', (({ text, day: d, of, mine, by }) => [text, d.on, d.at, d.track.id, d.yes, d.no, of, mine, by.id])((await posts(boss)).items[0]), ['Practice on Saturday, bring slicks.', ask.on, '09:30', track, 0, 0, 0, true, boss.id])
 same('everybody in it is told, who said it is not, nor who is not in it', await Promise.all([ann, ben, cid, boss, out].map(async (p) => (await news(p)).length)), [1, 1, 1, 0, 0])
-same('with what it says, that it asks, and where', (({ who, text, asks, on, club: k, href }) => [who.id, text, asks, on, k.name, href])((await news(ann))[0]), [boss.id, 'Practice on Saturday, bring slicks.', true, ask.on, `Told ${run}`, `#/club/${club}?told`])
+same('with what it says, that it asks, and where', (({ who, text, asks, on, onAt, club: k, href }) => [who.id, text, asks, on, onAt, k.name, href])((await news(ann))[0]), [boss.id, 'Practice on Saturday, bring slicks.', true, ask.on, '09:30', `Told ${run}`, `#/club/${club}?told=${p1}`])
 ok('only who made it tells everybody', await ann.fails('forbidden', `${K}tell`, club, { text: 'x' }) && await out.fails('forbidden', `${K}tell`, club, { text: 'x' }) && await nobody.fails('signed-out', `${K}tell`, club, { text: 'x' }))
 const wrong = [{}, { text: ' ' }, { text: 'x'.repeat(601) }, { text: 5 }, { text: 'x', on: '2026-02-30' }, { text: 'x', on: day(-5) }, { text: 'x', on: day(900) }, { text: 'x', at: '09:00' }, { text: 'x', on: day(1), at: '25:00' }, { text: 'x', trackId: track }, { text: 'x', on: day(1), trackId: 'nowhere' }, { text: 'x', more: 1 }, null, 'x', ['x']]
 ok('what cannot be said', (await Promise.all(wrong.map((x) => boss.fails('invalid', `${K}tell`, club, x)))).every(Boolean) && await boss.fails('invalid', `${K}tell`, club, { text: 'x' }, 'a b'))
@@ -33,7 +33,7 @@ ok('who is not in it reads none of it, and of one of them hears that it never wa
 await Promise.all([answer(ann, p1, { yes: true }), answer(ann, p1, { yes: true }), answer(ben, p1, { yes: false, text: 'At work' })])
 const said = (await posts(boss)).items[0]
 same('one answer a person', [said.day.yes, said.day.no, said.of, (await boss.ask(`${K}who`, p1)).map((a) => [a.user.id, a.yes, a.text]).sort()], [1, 1, 2, [[ann.id, true, ''], [ben.id, false, 'At work']].sort()])
-same('who asked is told in one line, however many answer', (await news(boss, 'club-answer')).map((i) => [i.yes, i.of]), [[1, 2]])
+same('who asked is told in one line, however many answer', (await news(boss, 'club-answer')).map((i) => [i.yes, i.of, i.on, i.href]), [[1, 2, ask.on, `#/club/${club}?told=${p1}`]])
 same('changed: the words stay', (({ day: d, me }) => [d.yes, d.no, me])(await answer(ben, p1, { yes: true })), [2, 0, { yes: true, text: 'At work' }])
 same('told once, and the row asks no more', (await news(ann)).map((i) => i.asks), [undefined])
 same('taken back', (({ day: d, me, of }) => [d.yes, of, me])(await answer(ann, p1, { yes: null })), [1, 1, undefined])
@@ -75,6 +75,14 @@ ok('nobody else reminds anybody', await ann.fails('forbidden', `${K}remind`, aga
 const twice = await Promise.all([boss.raw(`${K}remind`, again), boss.raw(`${K}remind`, again)])
 same('whoever has not said whether they come is reminded, once a day', [twice.filter((r) => r.error).length, (await db(`UPDATE club_posts SET asked_again_at = asked_again_at - 7200000 WHERE id = '${again}'`)).length, await Promise.all([ann, ben, cid].map(async (p) => (await news(p)).filter((i) => i.text === 'Again' && i.asks).length)), await boss.fails('invalid', `${K}remind`, again)], [0, 1, [0, 1, 1], true])
 await db(`DELETE FROM club_posts WHERE id = '${again}'`)
+
+// ---- a day to come under all that was said since (SRV-101)
+const put = (id, ago, on) => db(`INSERT INTO club_posts (id, club_id, by_id, at, text, on_date) VALUES ('${id}-${run}', '${club}', '${boss.id}', ${began - ago * 6e4}, 'Late', ${on ? `'${on}'` : 'NULL'})`), late = ['cp-far', 'cp-near', 'cp-gone'].map((x) => `${x}-${run}`)
+await Promise.all([put('cp-far', 90, day(20)), put('cp-near', 91, day(9)), put('cp-gone', 92, day(-6)), ...[1, 2, 3, 4, 5].map((n) => put(`cp-thanks${n}`, -n))])
+const top = await posts(ann), under = await ann.ask(`${K}posts`, club, top.next), led = (id, p = ann) => p.ask(`${K}posts`, club, null, id)
+same('one that is asked for goes along, however far down; of another club, or none, it does not', [((await led(late[2])).ahead ?? []).some((x) => x.id === late[2]), (await led('cp-never')).ahead.filter((x) => late.includes(x.id)).length, await out.fails('forbidden', `${K}posts`, club, null, late[2])], [true, 2, true])
+same('the days to come that stand further down go along with the first page, the next first, and none that is over', [top.items.some((x) => late.includes(x.id)), (top.ahead ?? []).filter((x) => late.includes(x.id)).map((x) => x.id), 'ahead' in under], [false, [late[1], late[0]], false])
+await db(`DELETE FROM club_posts WHERE text = 'Late' AND club_id = '${club}'`)
 
 // ---- quiet, muted, blocked
 await cid.ask(`${K}setQuiet`, club, true); await cid.ask(`${K}setQuiet`, club, true); await ben.ask('social/mute', boss.h, true)

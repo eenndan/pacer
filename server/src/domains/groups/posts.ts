@@ -19,7 +19,7 @@ import type { Table } from '../table'
 
 const of = (s: string): Sql => new Sql(s, [])
 /** So many are a page. Beside one stand the last few that come and the last few words; who answered is asked for by itself (`who`), so many at most. */
-const PAGE = 5, FACES = 5, LINES = 3, NAMED = 3000, HOUR = 36e5, AGAIN = 20 * HOUR
+const PAGE = 5, FACES = 5, LINES = 3, NAMED = 3000, AHEAD = 3, HOUR = 36e5, DAY = 24 * HOUR, AGAIN = 20 * HOUR
 /** Theirs to read, of `club_posts p`: in the club now, which staff did not hide, said by nobody who is shut out or with whom there is a block. */
 export const readsPost = (c: Ctx): Sql => and(isIn(of('p.club_id'), sql`${c.who}`), sql`(p.hidden_at IS NULL OR p.by_id = ${c.who})`, sql`p.by_id NOT IN ${cut(c)}`, sql`EXISTS (SELECT 1 FROM clubs WHERE id = p.club_id AND (hidden_at IS NULL OR made_by = ${c.who}))`)
 /** An answer `a` to it the reader may know of: of somebody who is in it still. */
@@ -73,11 +73,15 @@ const hears = (who: Sql): Sql => and(sql`${who} <> p.by_id`, sql`EXISTS (SELECT 
   sql`NOT EXISTS (SELECT 1 FROM ties WHERE (kind = 'block' AND by_id = p.by_id AND to_id = ${who}) OR (kind IN ('block', 'mute') AND by_id = ${who} AND to_id = p.by_id))`)
 
 export const posts = {
-  /** Newest first. `quiet`: the reader wants none of it in Activity. */
-  posts: async (c, id: unknown, cursor?: unknown): Promise<ClubPosts> => {
+  /** Newest first. `asked`: this one too, however far down (Activity leads to it). `quiet`: the reader wants none of it in Activity. */
+  posts: async (c, id: unknown, cursor?: unknown, asked?: unknown): Promise<ClubPosts> => {
     const k = await member(c, id), at = cursorIn(cursor as string, 2), rows = await rowsOf(c, and(sql`p.club_id = ${k.id}`, at && sql`(p.at, p.id) < (${at[0]}, ${at[1]})`), PAGE + 1), on = rows.slice(0, PAGE), last = on.at(-1)
     const quiet = await c.one(sql`SELECT 1 FROM club_members WHERE club_id = ${k.id} AND user_id = ${c.who} AND quiet_at IS NOT NULL`)
-    return { items: await dressed(c, on), next: rows.length > PAGE && last ? cursorOf(last.at, last.id) : null, ...(quiet ? { quiet: true } : {}) }
+    // A day to come may have been asked about long before what was said last: it goes along, or nobody comes upon it. The reader's clock says whether it is over; here it is enough that it may not be.
+    const far = at || rows.length <= PAGE ? [] : (await rowsOf(c, and(sql`p.club_id = ${k.id}`, sql`p.on_date >= ${new Date(c.now - DAY).toISOString().slice(0, 10)}`), 50)).filter((r) => !on.some((x) => x.id === r.id)).sort((a, b) => a.on_date! < b.on_date! ? -1 : a.on_date! > b.on_date! ? 1 : a.at - b.at).slice(0, AHEAD), one = !at && typeof asked === 'string' && ![...on, ...far].some((r) => r.id === asked) ? await rowsOf(c, and(sql`p.id = ${wordIn(asked)}`, sql`p.club_id = ${k.id}`), 1) : []
+    far.push(...one)
+    const all = await dressed(c, [...on, ...far]), late = new Set(far.map((r) => r.id))
+    return { items: all.filter((p) => !late.has(p.id)), ...(far.length ? { ahead: all.filter((p) => late.has(p.id)) } : {}), next: rows.length > PAGE && last ? cursorOf(last.at, last.id) : null, ...(quiet ? { quiet: true } : {}) }
   },
   /** To everybody who is in, by who made the club: in their Activity, but for those who are quiet, or blocked or muted who says it. The same `key` again says nothing twice. */
   tell: async (c, id: unknown, what: unknown, key?: unknown): Promise<ClubPost> => {
@@ -165,17 +169,17 @@ export const posts = {
   },
 } satisfies Table
 
-export interface Told { text: string; club: { id: string; name: string }; on: string | null; mine: boolean; /** Of who asked: how many others answered, the last of them, and how many come. */ of: number; yes: number; last?: User }
+export interface Told { text: string; club: { id: string; name: string }; on: string | null; at: string | null; mine: boolean; /** Of who asked: how many others answered, the last of them, and how many come. */ of: number; yes: number; last?: User }
 /** For Activity: those of these the reader may read still, but for a club they put out of their lists. `answered`: those of which the reader hears who answered. */
 export async function postsIn(c: Ctx, ids: readonly string[], answered: readonly string[]): Promise<Map<string, Told>> {
   if (!ids.length) return new Map()
   const [posts, said] = await Promise.all([
-    c.all<{ id: string; text: string; club: string; name: string; on: string | null; mine: number }>(sql`SELECT p.id, p.text, k.id AS club, k.name, p.on_date AS "on", EXISTS (SELECT 1 FROM club_answers WHERE post_id = p.id AND user_id = ${c.who} AND (yes IS NOT NULL OR (p.on_date IS NULL AND text <> ''))) AS mine
+    c.all<{ id: string; text: string; club: string; name: string; on: string | null; at: string | null; mine: number }>(sql`SELECT p.id, p.text, k.id AS club, k.name, p.on_date AS "on", p.at_time AS "at", EXISTS (SELECT 1 FROM club_answers WHERE post_id = p.id AND user_id = ${c.who} AND (yes IS NOT NULL OR (p.on_date IS NULL AND text <> ''))) AS mine
       FROM club_posts p JOIN clubs k ON k.id = p.club_id WHERE p.id IN ${list(new Set(ids))} AND ${readsPost(c)} AND ${kept(of('p.club_id'), sql`${c.who}`)}`),
     answered.length ? c.all<{ id: string; of: number; yes: number; last: string | null }>(sql`SELECT id, SUM(user_id <> ${c.who}) AS "of", SUM(yes = 1) AS yes, MAX(CASE WHEN n = 1 THEN user_id END) AS last FROM (SELECT p.id, a.user_id, COALESCE(a.yes, 0) AS yes, ROW_NUMBER() OVER (PARTITION BY p.id ORDER BY a.user_id = ${c.who}, a.at DESC, a.id) AS n
       FROM club_posts p JOIN club_answers a ON a.post_id = p.id WHERE p.id IN ${list(new Set(answered))} AND ${readsAnswer(c)}) GROUP BY id`) : []])
   const people = await peopleOf(c, said.flatMap((s) => (s.of ? s.last ?? [] : []))), by = new Map(said.map((s) => [s.id, s]))
-  return new Map(posts.map((r) => { const s = by.get(r.id), last = people.get(s?.last ?? ''); return [r.id, { text: r.text, club: { id: r.club, name: r.name }, on: r.on, mine: !!r.mine, of: s?.of ?? 0, yes: s?.yes ?? 0, ...(last ? { last } : {}) }] }))
+  return new Map(posts.map((r) => { const s = by.get(r.id), last = people.get(s?.last ?? ''); return [r.id, { text: r.text, club: { id: r.club, name: r.name }, on: r.on, at: r.at, mine: !!r.mine, of: s?.of ?? 0, yes: s?.yes ?? 0, ...(last ? { last } : {}) }] }))
 }
 /** Of these the clubs the reader is in, by id: for what was called off. */
 export const clubsIn = async (c: Ctx, ids: readonly string[]): Promise<Map<string, { id: string; name: string }>> => new Map((ids.length ? await c.all<{ id: string; name: string }>(sql`SELECT k.id, k.name FROM clubs k WHERE k.id IN ${list(ids)} AND (k.hidden_at IS NULL OR k.made_by = ${c.who}) AND ${isIn(of('k.id'), sql`${c.who}`)} AND ${kept(of('k.id'), sql`${c.who}`)}`) : []).map((k) => [k.id, k]))
