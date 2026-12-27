@@ -51,6 +51,7 @@ const CHECKS = {
   outside: [tsx, 'src/social/hostile.ts'],
   begin: [tsx, 'src/watch/begin_check.ts'],
   films: [tsx, 'src/world/turns_check.ts'],
+  mp4: [tsx, 'src/world/sampleMp4_check.ts'],
   pair: [tsx, 'src/social/pair_check.ts'],
   day: [tsx, 'src/days/recap_check.ts'],
   scrub: [tsx, 'src/video/scrub_check.ts'],

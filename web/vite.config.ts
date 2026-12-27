@@ -35,6 +35,8 @@ export default defineConfig({
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   build: {
     target: 'es2022',
+    // terser and not esbuild: 37 KB less of 1,686 gzipped, 3 of them in the first load, for some 15 s more of a build (SRV-96).
+    minify: 'terser', terserOptions: { ecma: 2020, compress: { passes: 2 } },
     // -webkit-user-select, and -webkit-backdrop-filter for Safari 17, wherever the plain one stands (WEB-234).
     cssTarget: ['chrome111', 'safari17'],
     // Keep the entry chunk free of the modulepreload polyfill: the critical path is small

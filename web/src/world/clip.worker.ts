@@ -2,12 +2,12 @@
 // first. Each second goes to the page as a piece of MP4 the moment it is there (video/reels.ts plays it); all of them end as one ordinary file.
 // It stays: its stage is warm for the next lap.
 
-import { BufferTarget, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output, StreamTarget, type StreamTargetChunk } from 'mediabunny'
 import { avcCodec } from '../export/comparePlan'
 import { limitedFrames, writesFullRange } from '../export/levels'
 import { drawSample, drawStrip } from '../export/sampleFrame'
 import { SAMPLE_FPS as FPS, SAMPLE_H as H, SAMPLE_W as W, clipFile, sampleFrames } from '../social/clipStore'
 import { Film, type Lap } from './film'
+import { type Frame, head, piece, whole } from './sampleMp4'
 import { Stage } from './stage'
 import { hole, nextOf } from './turns'
 
@@ -19,7 +19,7 @@ export type ClipAsk =
 export type ClipTold = { id: string; part?: Uint8Array<ArrayBuffer>; fraction?: number; /** With all of it. */ done?: Blob; kept?: boolean; line?: string }
 
 const BITRATE = 1.1e6, GOP = FPS
-interface Job { id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: number; /** The seconds asked for first: a lap may stand in two <video>s, each at its own place. */ aims: number[]; /** The one asked for last, and whether to play. */ at: number; plays: boolean; /** Where it goes on after its first second, which the lap's own page begins with. */ from: number | null; /** The second being drawn now. */ now: number; total: number; chunks: (EncodedPacket | null)[]; next: number; made: number; film: Film | null; config?: VideoDecoderConfig }
+interface Job { id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: number; /** The seconds asked for first: a lap may stand in two <video>s, each at its own place. */ aims: number[]; /** The one asked for last, and whether to play. */ at: number; plays: boolean; /** Where it goes on after its first second, which the lap's own page begins with. */ from: number | null; /** The second being drawn now. */ now: number; total: number; chunks: (Frame | null)[]; next: number; made: number; film: Film | null; config?: VideoDecoderConfig }
 
 const jobs: Job[] = []
 let stage: Stage | null | undefined, busy = false, turn = 0
@@ -64,19 +64,20 @@ async function run(j: Job): Promise<void> {
   if (gopHas(j, k)) k = hole(j, j.at, GOP)
   if (k < 0) k = hole(j, 0, GOP)
   if (k < 0) return
-  let err: unknown = null, failed = () => {}, chain: Promise<unknown> = Promise.resolve()
-  const target = new StreamTarget(new WritableStream<StreamTargetChunk>({ write: ({ data }) => { const part = new Uint8Array(data); tell({ id: j.id, part }, [part.buffer]) } }))
-  const out = new Output({ format: new Mp4OutputFormat({ fastStart: 'fragmented', minimumFragmentDuration: 0.25 }), target }), src = new EncodedVideoPacketSource('avc')
-  out.addVideoTrack(src, { frameRate: FPS })
-  await out.start()
-  let first = true
+  let err: unknown = null, failed = () => {}
+  // A piece from one key frame to the next, to the page the moment it is there.
+  let parts = 0, open = 0, end = 0
+  const give = (part: Uint8Array<ArrayBuffer>) => tell({ id: j.id, part }, [part.buffer]), cut = () => { if (end > open) give(piece(j.chunks.slice(open, end), open, ++parts)) }
   const enc = new VideoEncoder({
     output: (c, meta) => {
-      const p = EncodedPacket.fromEncodedChunk(c), m = first ? meta : undefined
-      first = false
-      j.config ??= meta?.decoderConfig
-      j.chunks[Math.round(p.timestamp * FPS)] = p
-      chain = chain.then(() => src.add(p, m)).catch((e) => { err ??= e })
+      try {
+        const q = Math.round(c.timestamp * FPS / 1e6), data = new Uint8Array(c.byteLength), key = c.type === 'key'
+        c.copyTo(data)
+        if (!end) { j.config ??= meta!.decoderConfig!; give(head(meta?.decoderConfig ?? j.config, FPS)) }
+        if (key) { if (end) end = q; cut(); open = q }
+        j.chunks[q] = { key, data }
+        end = q + 1
+      } catch (e) { err ??= e; failed() }
     },
     error: (e) => { err = e; failed() },
   })
@@ -103,24 +104,15 @@ async function run(j: Job): Promise<void> {
       j.made++
     }
     await enc.flush()
-    await chain
     if (err) throw err
+    if (end) end = k
+    cut()
     // A frame it left out is a short stand. Waited for (WEB-350), it kept this worker turning for good, and every film still to be drawn here with it.
     for (let q = from; q < k; q += GOP) if (!gopHas(j, q)) throw new Error('the encoder left out a second')
-    await out.finalize()
   } finally { j.now = -1; if (enc.state !== 'closed') enc.close() }
   if (mine === turn) tell({ id: j.id, fraction: j.made / j.total })
 }
 
-/** All of it as one file, in the lap's order and with its index first. */
-async function bound(j: Job): Promise<ArrayBuffer> {
-  const target = new BufferTarget(), out = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target }), src = new EncodedVideoPacketSource('avc')
-  out.addVideoTrack(src, { frameRate: FPS })
-  await out.start()
-  for (let i = 0; i < j.total; i++) if (j.chunks[i]) await src.add(j.chunks[i]!, i ? undefined : { decoderConfig: j.config! })
-  await out.finalize()
-  return target.buffer!
-}
 /** In the place of a shared lap's clip. */
 async function keep(j: Job, all: ArrayBuffer): Promise<void> {
   const h = await (await clipFile(j.file, 'mp4', true) as FileSystemFileHandle & { createSyncAccessHandle(): Promise<{ truncate(n: number): void; write(b: ArrayBuffer): number; flush(): void; close(): void }> }).createSyncAccessHandle()
@@ -135,7 +127,7 @@ async function go(): Promise<void> {
       await run(j)
       if (hole(j, 0, GOP) >= 0) continue
       jobs.splice(jobs.indexOf(j), 1)
-      const all = await bound(j)
+      const all = whole(j.config!, FPS, j.chunks).buffer
       tell({ id: j.id, done: new Blob([all]) })
       await keep(j, all).then(() => tell({ id: j!.id, kept: true }), (e) => { console.warn('[sample] not kept:', e); tell({ id: j!.id, kept: false }) })   // another tab has it open, or the disk is full: it plays all the same
     } catch (e) {
