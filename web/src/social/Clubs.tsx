@@ -62,7 +62,7 @@ function More(props: { club: Club; last: boolean; close: () => void; edit: () =>
 }
 
 /** `MOST`: of a very large club as many are named. */
-const FIRST = 12, MOST = 1000
+const FIRST = 6, MOST = 1000
 function OneClub(props: { id: string; q?: string }) {
   const d = useAsync(async () => {
     const [club, challenges, me] = await Promise.all([clubTop(props.id), api.challenges(props.id), api.me()])

@@ -8,7 +8,6 @@ import { reader } from '../community/reader'
 import { collections, COLLECTIONS } from '../community/api/collections'
 import { startThread } from '../community/api/messages'
 import { BadgeRow } from '../badges/BadgeRow'
-import { lapTime } from '../app/format'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Empty, Skeleton } from '../kit/controls'
 import { Icon, type IconName } from '../kit/Icon'
@@ -92,7 +91,7 @@ function Between(props: { apart: Apart }) {
     <a class="pf-apart" href={to.compare(b.id, a.id)}>
       <span class="pf-apart-art"><TrackArt line={b.trace} /></span>
       <span class="pf-apart-what"><b>{level ? 'You are level' : `You are ${Math.abs(byS).toFixed(3)} s apart`} at {track.name}</b>
-        <span class="k-meta">{lapTime(a.lapTimeS)} to {lapTime(b.lapTimeS)} · {vehicleClass}</span></span>
+        <span class="k-meta">{vehicleClass}</span></span>
       <DeltaPill s={byS} level={lapLevel(a, b)} /><Icon name="caret-right" size={18} />
     </a>
   )
