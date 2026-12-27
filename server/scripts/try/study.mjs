@@ -1,6 +1,6 @@
 // Comparisons, collections, reviews, the puzzle (SRV-8), by the sample's drivers, whose laps are there from the start. What needs `social/block` and
 // `social/setVisibility` is tried once somebody answers those.
-import { as, done, ok, sampleLap, samplePair } from '../client.mjs'
+import { as, done, ok, sampleLap, samplePair, unbroken } from '../client.mjs'
 import { webm } from '../files.mjs'
 const run = Date.now().toString(36), nobody = await as(), eve = await as('study_eve')
 const pair = await samplePair(), [a, b] = pair, far = (await Promise.all(Array.from({ length: 12 }, (_, i) => sampleLap(i + 1)))).find((p) => p.track.id !== a.track.id)
@@ -68,6 +68,7 @@ ok('anyone: also for who is signed out to read', (await nobody.ask(R('reviews'),
 await amy.ask(R('closeReview'), any.id)
 
 // ---- the puzzle
+await unbroken(864e5, 45)   // of one day, and none yet for the next
 const fresh = await as(`study_${run}`), [p, o] = await Promise.all([fresh.ask(P('puzzle')), nobody.ask(P('puzzle'))])
 ok('one for everybody', p.id === o.id && JSON.stringify(p.a) === JSON.stringify(o.a))
 const half = Math.ceil(p.a.t.length * 0.55), g = (l) => l.t.at(-1) - l.t[half]

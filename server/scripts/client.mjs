@@ -52,6 +52,9 @@ export async function asNobody(who, arg) {
   if (odd.length) console.log(`     ${odd.join(' ')}`)
   return { odd, of: all.length }
 }
+/** What somebody may do so often in a minute, an hour or a day is counted by the clock and begins anew at each full one (src/limit.ts): a check that counts across it is red without a fault
+ *  (`told` at 18:00 on GitHub). Where the one it is has fewer than `s` seconds left, the next is waited for. As many as what is counted may take on a busy machine. */
+export const unbroken = async (ms, s) => { const left = ms - (Date.now() % ms); if (left < s * 1000) { console.log(`     ${Math.ceil(left / 1000)} s to the next full ${ms === 864e5 ? 'day' : ms === 36e5 ? 'hour' : 'minute'}: waited for`); await new Promise((r) => setTimeout(r, left + 200)) } }
 /** The clean-up (src/cron.ts), and its end, however busy the machine is: it says so last of all. */
 export async function cron() {
   const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, from = Date.now()

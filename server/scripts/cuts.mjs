@@ -19,22 +19,23 @@ await server.start({ STAGE: 'local', mail: false }, ['--test-scheduled', '--insp
 if (!(await server.ask('/')).status) { console.error(server.log()); await server.end(); process.exit(1) }
 process.on('uncaughtException', (e) => { console.error(e); void server.end().then(() => { rmSync(dir, { recursive: true, force: true }); process.exit(1) }) })
 process.env.PACER_SERVER = `http://127.0.0.1:${server.port}`
-const { as, cron, sampleDrive } = await import('./client.mjs?cuts'), file = databaseAt(server.state)
+const { as, cron, sampleDrive, unbroken } = await import('./client.mjs?cuts'), file = databaseAt(server.state)
 const db = (text, ...a) => { const d = open(file); try { return /^\s*SELECT/i.test(text) ? d.prepare(text).all(...a) : d.prepare(text).run(...a) } finally { d.close() } }
 // The clean-up that comes in between makes laps short too (src/domains/laps/shorten.ts), which is the same lap written otherwise.
 db(`INSERT INTO upkeep (k, v, at) VALUES ('short', json_object('from', 0, 'seen', unixepoch() * 1000), 0) ON CONFLICT (k) DO UPDATE SET v = excluded.v`)
 const { filmClockIn, stepsIn, traceIn } = await import('../src/short.ts'), long = (t, r) => (t === 'lap_data' ? { ...r, short: 0, trace: JSON.stringify(traceIn(r.trace)), clip_t: r.clip_t && JSON.stringify(filmClockIn(r.clip_t)) } : t === 'lap_clocks' ? { ...r, steps: JSON.stringify(stepsIn(r.steps)) } : r)
 
-// ---- what the tables have, without what no driver would miss: counts of the server's own, and what the search and the looks of late are made of, which the clean-up makes anew out of the rest
-const ASIDE = new Set(['limits', 'health', 'upkeep', 'sessions', 'codes', 'outbox', 'corner_scores', 'finds', 'parts', 'unfolded', 'lately_from', 'd1_migrations', '_cf_KV', '_cf_METADATA', 'sqlite_sequence']), all = tables(file).filter((t) => !ASIDE.has(t) && !t.startsWith('sqlite_') && !t.startsWith('_cf'))
+// ---- what the tables have, without what no driver would miss: counts of the server's own, and what the search and the looks of late are made of, which the clean-up makes anew out of the rest;
+// nor the leaderboards it still has to look at (0078), and the puzzle of a day, which the first after midnight brings
+const ASIDE = new Set(['limits', 'health', 'upkeep', 'sessions', 'codes', 'outbox', 'corner_scores', 'finds', 'parts', 'unfolded', 'lately_from', 'lines_due', 'puzzles', 'd1_migrations', '_cf_KV', '_cf_METADATA', 'sqlite_sequence']), all = tables(file).filter((t) => !ASIDE.has(t) && !t.startsWith('sqlite_') && !t.startsWith('_cf'))
 function rows() {
   const d = open(file, true), out = new Map()
   // A file that belongs to nothing is on its way out (cron.ts); one that something has must be there. A board without a lap is no board.
   try { for (const t of all) for (const r of d.prepare(`SELECT * FROM "${t}"${t === 'blobs' ? ' WHERE used_by IS NOT NULL' : t === 'boards' ? ' WHERE laps > 0' : ''}`).all()) { const k = `${t} ${JSON.stringify(long(t, r))}`; out.set(k, (out.get(k) ?? 0) + 1) } } finally { d.close() }
   return out
 }
-/** What is drawn by chance when something changes (0086) says nothing. When a file began to be somebody's says nothing: it is asked only of those that are nobody's. That a challenge's start was told is the clean-up's own mark. */
-const plain = (s) => s.replace(/"(ties_turn|own_turn|turn)":\d+/g, '"$1":<chance>').replace(/^(challenges .*"told":)\d/, '$1<told>').replace(/^(blobs .*"at":)\d+/, '$1<at>').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>').replace(/k-[a-z0-9]+-key/g, '<key>').replace(/#\d+/g, '<n>').replace(/\b1[789]\d{11}(\.\d+)?\b/g, '<at>').replace(/"(rowid|id)":\d+/g, '"$1":<n>').replace(/[0-9a-f]{32,64}/g, '<hash>').replace(/cut_z[a-z0-9]+/g, '<z>').replace(/"avatar_seed":\d+/g, '"avatar_seed":<n>')
+/** What is drawn by chance when something changes (0086) says nothing. When a file began to be somebody's says nothing: it is asked only of those that are nobody's. That a challenge's start was told is the clean-up's own mark. A report made again says since when it waits (0093). */
+const plain = (s) => s.replace(/"(ties_turn|own_turn|turn)":\d+/g, '"$1":<chance>').replace(/^(challenges .*"told":)\d/, '$1<told>').replace(/^(blobs .*"at":)\d+/, '$1<at>').replace(/^(reports .*"since":)(null|\d+)/, '$1<the first time>').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>').replace(/k-[a-z0-9]+-key/g, '<key>').replace(/#\d+/g, '<n>').replace(/\b1[789]\d{11}(\.\d+)?\b/g, '<at>').replace(/\b20\d\d-\d\d-\d\d\b/g, '<date>').replace(/"(rowid|id)":\d+/g, '"$1":<n>').replace(/[0-9a-f]{32,64}/g, '<hash>').replace(/cut_z[a-z0-9]+/g, '<z>').replace(/"avatar_seed":\d+/g, '"avatar_seed":<n>')
 /** Rows more, and rows less, as sorted text. */
 const between = (was, is) => [...[...is].flatMap(([k, m]) => Array(Math.max(0, m - (was.get(k) ?? 0))).fill(`+ ${plain(k)}`)), ...[...was].flatMap(([k, m]) => Array(Math.max(0, m - (is.get(k) ?? 0))).fill(`- ${plain(k)}`))].sort()
 
@@ -145,6 +146,7 @@ for (const [i, [name, act]] of Object.entries(ACTS).entries()) {
   const x = await pair(++k)
   /** All from the beginning, then the act, and what it left. `go` asks it. */
   const once = async (go) => {
+    await unbroken(864e5, 15)   // a day is made of a lap that was driven on it
     db('DELETE FROM limits')
     x.one = (await x.a.ask('social/share', draft(x))).id; x.two = (await x.b.ask('social/share', draft(x))).id
     const args = await act.make(x), who = x[act.by ?? 'a'], was = rows(), answer = await go(who, args), left = between(was, rows())

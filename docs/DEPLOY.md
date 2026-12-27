@@ -62,7 +62,7 @@ address with one limit. Two things of our own could still spoil it: another Work
 - [ ] **Workers Paid** ($5 a month at least). The free plan does not do: 10 ms of CPU a request, a database of 500 MB, and mail only to addresses verified beforehand.
 - [ ] A domain, on Cloudflare. **Choose it once**: passkeys belong to the host name, and on another one every passkey is void.
 - [ ] The database: `wrangler d1 create pacer --jurisdiction eu` if the data is to stay in the EU. A jurisdiction **cannot be changed later**.
-- [ ] The bucket: `wrangler r2 bucket create pacer-media --jurisdiction eu`, never public: files are handed out by `/media/`, which asks who may see them.
+- [ ] The bucket: `wrangler r2 bucket create pacer-media --jurisdiction eu`, never public: files are handed out by `/media/`, which asks who may see them. If the owner says so (OWNER-CHOICES 14), its rule for films older than 30 days: [film-cost.md](research/film-cost.md).
       The binding then needs `"jurisdiction": "eu"` too. Not changeable later either.
 - [ ] The Durable Object `Live` needs the same thought: `idFromName` is called without a jurisdiction today (it holds connections, no contents).
 - [ ] Mail: the domain taken up in Cloudflare Email Service (SPF, DKIM, DMARC), a `send_email` binding named `EMAIL`, and `MAIL_FROM`. A new account has a
@@ -107,11 +107,12 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 | plan, requests (5 M / 53 M), CPU at 5 ms a question | $5 | about $20 |
 | D1: rows read (700 a question, 1,100 for one who follows hundreds: SRV-99), written, stored | within the plan | about $5 to $40 |
 | Durable Objects, R2 operations, mail | within the plan | about $10 |
-| clips, first month (0.3 TB / 3 TB) | about $5 | about $55 |
-| clips after a year (3.6 TB / 36 TB) | about $65 | about $665 |
-| **in all, first month → after a year** | **about $10 → $70** | **about $90 → $740** |
+| clips and their small ones, with their sound, first month (0.4 TB / 4 TB) | about $7 | about $75 |
+| the same after a year (4.8 TB / 47.5 TB) | about $90 | about $880 |
+| **in all, first month → after a year** | **about $12 → $95** | **about $110 → $955** |
 
-- **The clips are nearly all of it**, and what they cost is the owner's choice. Nothing is changed here. *Estimates* for 10,000 drivers after a year, clips alone:
+- **The clips are nearly all of it**, and what they cost is the owner's choice. Nothing is changed here. What they are made of, and what a cheaper store for old ones would save (about $370 of $880 a month, and nobody sees it):
+  [film-cost.md](research/film-cost.md). *Estimates* for 10,000 drivers after a year, the large clips alone, here and below without their sound, which adds some 5 %:
 
   | setting | today | instead | a month |
   |---|---|---|---|
@@ -129,8 +130,8 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
   same look for less: HEVC at 2 is no better (26.3), software H.264 worse (24.1), a key frame every 2 s gains 0.1, and 1024 or 960 wide is level at the same rate. So it stays at 4;
   3 would be the one to take if money decides. A lap of 47 s is 26 MB now.
 
-  **A film in two sizes** (SRV-44). Beside the large one goes a small one, 640x360 at 0.9 Mb/s with the same sound: about a quarter more to keep, so about $175 more a month than the table above
-  has in that year ($840 instead of $665 with nothing else set). Only a browser can make it: the page that sends a film makes it of the finished clip, frame for frame, before both go up; where
+  **A film in two sizes** (SRV-44). Beside the large one goes a small one, 640x360 at 0.9 Mb/s with the same sound: about a quarter more to keep, so about $175 more a month in that year than the large ones alone
+  ($840 instead of $665 with nothing else set, both without sound; the first table of this section has both). Only a browser can make it: the page that sends a film makes it of the finished clip, frame for frame, before both go up; where
   that fails the large one goes alone. Laps shared before have none. A phone plays the small one in lists, in Watch and in stories, and so does any screen whose line would not carry the
   large one; a lap's own page has the large one (`web/online/fit.ts`). How it looks (12 s of a real kart film, XPSNR brightness against 720p30, small ones drawn up to it; 4 Mb/s gives 26.6 here):
 

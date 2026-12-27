@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
-import { sampleDrive } from '../../../server/scripts/client.mjs'
+import { sampleDrive, unbroken } from '../../../server/scripts/client.mjs'
 
 const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', salt = Math.random().toString(36).slice(2, 7), [, , asked = '', onlyWay = ''] = process.argv, all = asked === '--all', only = all ? '' : asked, few = process.argv.length < 3
 const WAYS = {
@@ -56,6 +56,7 @@ try {
   const ben = await person('ben'), first = await lap(ben, { name: `Bad line ${salt}` }), track = first.track.id
   const run = async (way) => {
     const ann = await person(`ann${way}`), ruth = await person(`ruth${way}`), { ask } = ann
+    await unbroken(864e5, 30)   // a day is made of a lap that was driven on it
     const his = await lap(ruth, { id: track }), hers = await lap(ann, { id: track }), t = await ask('community/messages/startThread', [ruth.handle])
     await ask('social/follow', ruth.handle, true); await ruth.ask('social/follow', ann.handle, true)
     const x = await ruth.ask('community/analyses/postAnalysis', { a: his.id, b: hers.id, title: 'Two', text: '', notes: [], visibility: 'public' })

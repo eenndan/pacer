@@ -1,5 +1,5 @@
 // What is said under a comparison, in a duel, in a day and in a review can be reported by itself, and taken out of sight (SRV-98).
-import { BASE, as, cron, done, monthOld, ok, reportsOf, sampleDrive } from '../client.mjs'
+import { BASE, as, cron, done, monthOld, ok, reportsOf, sampleDrive, unbroken } from '../client.mjs'
 import { webm } from '../files.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
@@ -7,6 +7,7 @@ const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { 
 const C = 'community/', S = 'more/staff/', h = (x) => `sd_${x}_${run}`, [bad, bob, cat, boss] = await Promise.all(['bad', 'bob', 'cat', 'boss'].map((x) => as(h(x))))
 await db(`UPDATE users SET staff = 1 WHERE handle = '${h('boss')}'`); await monthOld(bad, bob, cat)
 const given = await sampleDrive(), share = (who, more = {}) => who.ask('social/share', { track: { name: `Said ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
+await unbroken(864e5, 60)   // a day is made of a lap that was driven on it
 const his = await share(bad), hers = await share(bob, { track: { id: his.track.id } })
 await bad.ask('social/follow', h('bob')); await bob.ask('social/follow', h('bad'))
 // Each: where it is said, who sees it there, and who does not.
