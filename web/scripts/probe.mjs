@@ -10,7 +10,7 @@ const ps = () => execSync("ps -eo pcpu,pmem,rss,stat,wchan:20,args --sort=-pcpu 
 const seen = (p) => Promise.race([p.evaluate(() => ({ vis: document.visibilityState, vt: !!document.activeViewTransition, anim: document.getAnimations().length, videos: [...document.querySelectorAll('video')].map((v) => [v.closest('[data-id]')?.dataset.id, v.className, v.paused ? 'paused' : 'plays', v.readyState, +v.currentTime.toFixed(2), v.networkState]), canvases: [...document.querySelectorAll('canvas')].filter((c) => c.checkVisibility()).map((c) => `${c.width}x${c.height}`).join(' '), css: [...document.querySelectorAll('link[rel=stylesheet]')].filter((l) => !l.sheet).map((l) => l.href.split('/').pop()) })), wait(4000).then(() => 'no answer')])
 const OFF = { films: () => { delete window.VideoEncoder }, bitmaps: () => { delete window.OffscreenCanvas } }
 const stacks = () => { try { console.log(execSync("for p in $(ps -eo pid,pcpu,args --sort=-pcpu | grep [W]PEWebProcess | awk '$2>40{print $1}' | head -2); do echo \"== $p $(ps -o pcpu=,etimes= -p $p)\"; sudo timeout 20 gdb -p $p -batch -ex 'thread apply all bt 14' 2>/dev/null | grep '^#\\|^Thread' | sed 's#/home/runner[^ ]*/##; s#0x0000##' | cut -c1-170; done", { encoding: 'utf8', timeout: 90_000 })) } catch (e) { console.log('no stacks', e.message.slice(0, 200)) } }
-const FLAGS = { one: ['--num-raster-threads=1'], sync: ['--disable-checker-imaging'] }[without] ?? []
+const FLAGS = { one: ['--num-raster-threads=1'], gl: ['--enable-unsafe-swiftshader', '--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--use-angle=swiftshader'] }[without] ?? []
 if (FLAGS.length) console.log('with', FLAGS)
 let turns = 0, stalls = 0
 /** Records all the while, the last of it kept: what the standing page's drawing had begun and not ended. */
@@ -82,7 +82,7 @@ async function look(b, p, what, others) {
 }
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, open = new Set(), others = () => [...open]
 if (engine === 'chrome') {
-  const b = await chromium.launch({ channel, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', '--disable-gpu', '--disable-software-rasterizer', ...FLAGS] })
+  const b = await chromium.launch({ channel, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', ...(without === 'gl' ? [] : ['--disable-gpu', '--disable-software-rasterizer']), ...FLAGS] })
   console.log('browser', b.version())
   if (!without) await record(b)
   const page = async (o) => { const c = await b.newContext(o), p = await c.newPage(); await p.addInitScript(F); if (OFF[without]) await p.addInitScript(OFF[without]); open.add(p); return [p, async () => { open.delete(p); await c.close() }] }
