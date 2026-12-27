@@ -123,7 +123,7 @@ function Sheet(props: { about: Whom; onHidden: (blocked: boolean) => void; close
       {done ? <Done line={done} close={close} /> : telling ? <Telling busy={busy} back={() => tell(false)} tell={report} /> : (
         <>
           <ul>
-            <li><button type="button" disabled={wait || p.blocked} onClick={mute}>{p?.muted ? 'Unmute' : 'Mute'} {name}</button><span class="note">Takes their laps off your Home. Everything else stays.</span></li>
+            <li><button type="button" disabled={wait || p.blocked} onClick={mute}>{p?.muted ? 'Unmute' : 'Mute'} {name}</button><span class="note">{import.meta.env.VITE_ONLINE && thing?.kind === 'club-post' ? 'Takes their laps off your Home, and what they tell the club out of your Activity.' : 'Takes their laps off your Home. Everything else stays.'}</span></li>
             <li><button type="button" disabled={wait} onClick={block} tabIndex={0} onBlur={() => setSure(false)}>{p?.blocked ? `Unblock ${name}` : sure ? `Block ${name} for sure?` : `Block ${name}`}</button><span class="note">Neither of you sees the other's laps or comments, and neither follows the other.</span></li>
             <li><button type="button" disabled={busy} onClick={() => tell(true)}>Report {thing ? `the ${CALLED[thing.kind]}` : comment ? 'the comment' : post ? `the ${post.session ? 'session' : 'lap'}` : name}…</button><span class="note">Kept on your page, in this browser.</span></li>
           </ul>

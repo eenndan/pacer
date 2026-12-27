@@ -81,14 +81,17 @@ const People = ({ title, all }: { title: string; all: readonly { user: User; tex
   <section><h3>{title} <span class="k-meta">{all.length}</span></h3><ul class="to-people">{all.map(({ user, text }) => <li key={user.id}><a href={to.user(user.handle)}><Avatar user={user} size={36} /><span><b>{user.name}</b>{text ? <span class="k-meta">{text}</span> : null}</span></a></li>)}</ul></section>
 ) : null)
 function Who({ p, club }: { p: ClubPost; club: string }) {
+  const [asked, again] = useState(false)
   const d = useAsync(async () => { const [answers, people] = await Promise.all([ask<ClubAnswer[]>('more/clubs/who', [p.id]), clubPeople(club)]); return { answers, people } }, [])
   if (d.error) return <Failed line={d.error} retry={d.retry} />
+  const remind = () => { again(true); say('remind', p.id).then(() => toast('They have it in their Activity as new again'), (e) => { oops(e); again(false) }) }
   if (!d.data) return <Skeleton h={160} radius={12} />
-  const { answers, people } = d.data, those = (yes?: boolean) => answers.filter((a) => a.yes === yes), said = new Set(answers.filter((a) => !p.day || a.yes !== undefined).map((a) => a.user.id)), none = people.filter((u) => !said.has(u.id) && u.id !== p.by.id)
+  const { answers, people } = d.data, those = (yes?: boolean) => answers.filter((a) => a.yes === yes), said = new Set(answers.filter((a) => !p.day || a.yes !== undefined).map((a) => a.user.id)), none = people.filter((u) => !said.has(u.id) && (p.day || u.id !== p.by.id)), chase = p.mine && p.day && p.day.on >= isoOf(Date.now()) && none.some((u) => u.id !== p.by.id)
   return (
     <div class="to-who">
       {p.day ? <><People title="Coming" all={those(true)} /><People title="Can't come" all={those(false)} /></> : <People title="Answered" all={answers} />}
       <People title="No answer yet" all={none.map((user) => ({ user, text: answers.find((a) => a.user.id === user.id)?.text }))} />
+      {chase ? <div><button type="button" class="k-btn wide" disabled={asked} onClick={remind}><Icon name="bell" size={18} />{asked ? 'Reminded' : 'Remind them'}</button><p class="k-meta">Once a day. Whoever muted club news is not reminded: write to them yourself.</p></div> : null}
     </div>
   )
 }
@@ -105,10 +108,10 @@ function Line({ a, own, change }: { a: ClubAnswer; own: boolean; change: () => v
 /** `put`: shows it as it was answered, before all are asked for again. */
 function Post({ p, club, me, put }: { p: ClubPost; club: ClubTop; me: string; put: (p: ClubPost) => void }) {
   const [yes, press] = useState<boolean | null | undefined>(undefined), [text, type] = useState<string | null>(null), [busy, wait] = useState(false), [sure, ask_] = useState(false)
-  const d = p.day, over = !!d && d.on < isoOf(Date.now()), now = yes === undefined ? p.me?.yes : yes ?? undefined, lines = p.answers.filter((a) => a.text), left = club.members - (d ? d.yes + d.no : p.of) - (p.me && (!d || p.me.yes !== undefined) ? 0 : 1)   // shown to who asks alone
+  const d = p.day, over = !!d && d.on < isoOf(Date.now()), now = yes === undefined ? p.me?.yes : yes ?? undefined, lines = p.answers.filter((a) => a.text), left = d ? club.members - d.yes - d.no : 0   // who asks is one of them
   const come = (v: boolean) => { if (yes !== undefined) return; const next = now === v ? null : v; press(next); say<ClubPost>('answer', p.id, { yes: next }).then(put, oops).finally(() => press(undefined)) }
   const send = async (e: SubmitEvent) => { e.preventDefault(); if (busy || text === null) return; wait(true); try { put(await say<ClubPost>('answer', p.id, { text })); type(null) } catch (x) { oops(x) } wait(false) }
-  const drop = () => { if (!sure) return ask_(true); say('dropPost', p.id).then(() => toast('Taken back'), oops) }
+  const drop = () => { if (!sure) return ask_(true); say('dropPost', p.id).then(() => toast('Taken back', { ms: 8000, action: { label: 'Write it again', run: () => { draftOf(club.id).keep({ text: p.text, asks: !!d, on: d?.on ?? '', at: d?.at ?? '', trackId: d?.track?.id ?? '' }); openSay(club) } } }), oops) }
   const count = d ? [d.yes ? `${d.yes} ${over ? 'said they come' : 'coming'}` : '', d.no ? `${d.no} can't` : '', p.mine && left > 0 && !over ? `${left} no answer yet` : ''].filter(Boolean).join(' · ') : p.of ? plural(p.of, 'answer') : ''
   return (
     <li class="to-one">
@@ -123,7 +126,7 @@ function Post({ p, club, me, put }: { p: ClubPost; club: ClubTop; me: string; pu
       ) : null}
       {count ? <button type="button" class="to-count" onClick={() => void openSheet({ title: d ? 'Who comes' : 'Answers' }, () => <Who p={p} club={club.id} />)}><span class="bd-faces">{p.answers.filter((a) => !d || a.yes).slice(0, 5).map((a) => <Avatar key={a.id} user={a.user} size={28} />)}</span><span>{count}</span><Icon name="caret-right" size={16} /></button> : null}
       {lines.length ? <ul class="to-lines">{lines.filter((a, i) => i < LINES || a.user.id === me).map((a) => <Line key={a.id} a={a} own={a.user.id === me} change={() => type(a.text)} />)}</ul> : null}
-      {p.mine || (p.me?.text && text === null) ? null : <form onSubmit={(e) => void send(e)}><input aria-label="Answer" placeholder="Answer" maxLength={CLUB_ANSWER_MAX} value={text ?? ''} onInput={(e) => type(e.currentTarget.value)} />{text?.trim() || (text !== null && p.me?.text) ? <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy}><Icon name="paper-plane-tilt" fill /></button> : null}</form>}
+      {p.mine || (p.me?.text && text === null) ? null : <form onSubmit={(e) => void send(e)}><input aria-label="Answer" placeholder="Answer, for all in the club" maxLength={CLUB_ANSWER_MAX} value={text ?? ''} onInput={(e) => type(e.currentTarget.value)} />{text?.trim() || (text !== null && p.me?.text) ? <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy}><Icon name="paper-plane-tilt" fill /></button> : null}</form>}
     </li>
   )
 }

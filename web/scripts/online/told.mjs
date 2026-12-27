@@ -82,13 +82,16 @@ try {
   await ben.shot('6-cannot')
 
   now('the organiser sees who comes, with nothing pressed')
-  await boss.news.getByText("1 coming · 1 can't · 1 no answer yet").waitFor()
+  await boss.news.getByText("1 coming · 1 can't · 2 no answer yet").waitFor()
   await boss.news.getByText('1 coming').click()
   const sheet = boss.page.getByRole('dialog', { name: 'Who comes' })
   await sheet.getByText('No answer yet').waitFor()
   const all = (await sheet.innerText()).toLowerCase()
   ok('by name, those who have not answered too', all.indexOf('coming') < all.indexOf('told_ann') && all.indexOf("can't come") < all.indexOf('told_ben') && all.indexOf('no answer yet') < all.indexOf('told_cid'))
   await boss.page.waitForTimeout(300); await boss.shot('7-who')
+  await sheet.getByRole('button', { name: 'Remind them' }).click(); await boss.page.getByText('asked less than a day ago').waitFor()
+  await db(`UPDATE club_posts SET at = at - 864e5 WHERE club_id = '${club.id}'`)
+  await sheet.getByRole('button', { name: 'Remind them' }).click(); await sheet.getByRole('button', { name: 'Reminded' }).waitFor()
   await boss.page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' })
   ok('and is told in one line', (await boss.ask('social/activity', null)).items.filter((i) => i.kind === 'club-answer').length === 1)
 
@@ -132,6 +135,9 @@ try {
 
   now('taken back')
   await boss.button('Take it back').click(); await boss.button('Take it back for everybody?').click()
+  await boss.button('Write it again').click()
+  ok('and can be written again', (await boss.page.getByLabel('What should everybody know?').inputValue()) === 'New colours for the club')
+  await boss.page.keyboard.press('Escape')
   await ann.news.getByText('New colours').waitFor({ state: 'detached' })
   ok('for everybody', !(await dee.news.getByText('New colours').count()) || await dee.news.getByText('New colours').waitFor({ state: 'detached' }).then(() => true))
   ok('no page is wider than its window', (await Promise.all([boss, ann, ben, cid, dee].map((p) => p.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)))).every(Boolean))

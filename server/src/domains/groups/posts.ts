@@ -19,7 +19,7 @@ import type { Table } from '../table'
 
 const of = (s: string): Sql => new Sql(s, [])
 /** So many are a page. Beside one stand the last few that come and the last few words; who answered is asked for by itself (`who`), so many at most. */
-const PAGE = 5, FACES = 5, LINES = 3, NAMED = 3000, HOUR = 36e5
+const PAGE = 5, FACES = 5, LINES = 3, NAMED = 3000, HOUR = 36e5, AGAIN = 20 * HOUR
 /** Theirs to read, of `club_posts p`: in the club now, which staff did not hide, said by nobody who is shut out or with whom there is a block. */
 export const readsPost = (c: Ctx): Sql => and(isIn(of('p.club_id'), sql`${c.who}`), sql`(p.hidden_at IS NULL OR p.by_id = ${c.who})`, sql`p.by_id NOT IN ${cut(c)}`, sql`EXISTS (SELECT 1 FROM clubs WHERE id = p.club_id AND (hidden_at IS NULL OR made_by = ${c.who}))`)
 /** An answer `a` to it the reader may know of: of somebody who is in it still. */
@@ -52,10 +52,13 @@ async function member(c: Ctx, id: unknown) { need(c); const k = await clubRow(c,
 const postAt = async (c: Ctx, id: unknown): Promise<Row> => { need(c); const [r] = await rowsOf(c, sql`p.id = ${wordIn(id)}`, 1); if (!r) throw lost(); return r }
 const words = (v: unknown, most: number): string => { const t = typeof v === 'string' && v.length < 4 * most ? plainText(v).trim() : null; if (t === null || t.length > most) throw no(`Say it in ${most} letters at most.`); return t }
 const keys = <T extends object>(v: unknown, ...of_: (keyof T & string)[]): Partial<Record<keyof T, unknown>> => { if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).some((k) => !(of_ as string[]).includes(k))) throw no('That could not be read.'); return v }
-const newsOf = (id: string) => ({ post: `club-post:${id}`, answer: `club-answer:${id}` })
+const newsOf = (id: string) => ({ post: `club-post:${id}`, answer: `club-answer:${id}`, off: `club-off:${id}` })
 const heard = async (c: Ctx, club: string, ...names: string[]): Promise<void> => tell(c, await membersOf(c, club), { names: ['club-posts', ...names] })
 /** Who put the club out of their lists hears nothing of it in Activity. */
 const kept = (club: Sql, who: Sql): Sql => sql`NOT EXISTS (SELECT 1 FROM hidden_groups WHERE user_id = ${who} AND kind = 'club' AND id = ${club})`
+/** Of who said `p`, `who` wants to hear in Activity: in the club, not quiet, with no block between them, and who said it not muted. */
+const hears = (who: Sql): Sql => and(sql`${who} <> p.by_id`, sql`EXISTS (SELECT 1 FROM club_members WHERE club_id = p.club_id AND user_id = ${who} AND left_at IS NULL AND quiet_at IS NULL)`, kept(of('p.club_id'), who),
+  sql`NOT EXISTS (SELECT 1 FROM ties WHERE (kind = 'block' AND by_id = p.by_id AND to_id = ${who}) OR (kind IN ('block', 'mute') AND by_id = ${who} AND to_id = p.by_id))`)
 
 export const posts = {
   /** Newest first. `quiet`: the reader wants none of it in Activity. */
@@ -80,8 +83,7 @@ export const posts = {
     await limit(c, 'club-tell', 5, HOUR)
     const [n] = await c.batch([
       sql`INSERT INTO club_posts (id, club_id, by_id, at, text, on_date, at_time, track_id) SELECT ${pid}, id, ${me.id}, ${c.now}, ${text}, ${on}, ${at}, ${track} FROM clubs WHERE id = ${k.id} AND made_by = ${me.id} ON CONFLICT DO NOTHING`,
-      sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT m.user_id, 'club', p.by_id, p.at, ${newsOf(pid).post}, ${JSON.stringify({ post: pid })} FROM club_posts p JOIN club_members m ON m.club_id = p.club_id WHERE p.id = ${pid} AND m.left_at IS NULL AND m.quiet_at IS NULL AND m.user_id <> p.by_id AND ${kept(of('m.club_id'), of('m.user_id'))}
-        AND NOT EXISTS (SELECT 1 FROM ties WHERE (kind = 'block' AND by_id = p.by_id AND to_id = m.user_id) OR (kind IN ('block', 'mute') AND by_id = m.user_id AND to_id = p.by_id)) ON CONFLICT (user_id, key) DO NOTHING`,
+      sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT m.user_id, 'club', p.by_id, p.at, ${newsOf(pid).post}, ${JSON.stringify({ post: pid })} FROM club_posts p JOIN club_members m ON m.club_id = p.club_id WHERE p.id = ${pid} AND ${hears(of('m.user_id'))} ON CONFLICT (user_id, key) DO NOTHING`,
     ])
     // Pressed twice at once it was said once.
     if (!n) await giveBack(c, 'club-tell', HOUR)
@@ -117,12 +119,25 @@ export const posts = {
     }
     return (await dressed(c, [await postAt(c, p.id)]))[0]!
   },
-  /** Taken back by who said it, with every answer. One that is not there is no error. */
+  /** Those who have not said whether they come have it in Activity as new again: once a day, by who asked. */
+  remind: async (c, id: unknown): Promise<void> => {
+    const p = await postAt(c, id)
+    if (p.by_id !== c.who) throw mayNot('Only who asked can remind them.')
+    if (!p.on_date || Date.parse(p.on_date) < c.now - 864e5) throw no('There is no answer to wait for.')
+    const mine = sql`id = ${p.id} AND asked_again_at = ${c.now}`
+    const [n] = await c.batch([sql`UPDATE club_posts SET asked_again_at = ${c.now} WHERE id = ${p.id} AND ${c.now} - MAX(at, COALESCE(asked_again_at, 0)) >= ${AGAIN}`,
+      sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT m.user_id, 'club', p.by_id, ${c.now}, ${newsOf(p.id).post}, ${JSON.stringify({ post: p.id })} FROM club_posts p JOIN club_members m ON m.club_id = p.club_id WHERE p.id IN (SELECT id FROM club_posts WHERE ${mine}) AND ${hears(of('m.user_id'))}
+        AND NOT EXISTS (SELECT 1 FROM club_answers WHERE post_id = p.id AND user_id = m.user_id AND yes IS NOT NULL) ON CONFLICT (user_id, key) DO UPDATE SET at = excluded.at`])
+    if (!n) throw no('They were asked less than a day ago. Try again tomorrow.')
+    await heard(c, p.club_id, 'activity')
+  },
+  /** Taken back by who said it, with every answer; who said they come to a day not over yet is told that it is off. One that is not there is no error. */
   dropPost: async (c, id: unknown): Promise<void> => {
     need(c)
-    const p = await c.one<{ id: string; club_id: string }>(sql`SELECT id, club_id FROM club_posts WHERE id = ${wordIn(id)} AND by_id = ${c.who}`)
+    const p = await c.one<{ id: string; club_id: string; on_date: string | null }>(sql`SELECT id, club_id, on_date FROM club_posts WHERE id = ${wordIn(id)} AND by_id = ${c.who}`)
     if (!p) return
-    await c.batch([sql`DELETE FROM club_posts WHERE id = ${p.id} AND by_id = ${c.who}`, unsay(newsOf(p.id).post), unsay(newsOf(p.id).answer)])
+    const off = p.on_date && Date.parse(p.on_date) > c.now - 864e5 ? [sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT a.user_id, 'club', p.by_id, ${c.now}, ${newsOf(p.id).off}, ${JSON.stringify({ club: p.club_id, off: p.on_date })} FROM club_posts p JOIN club_answers a ON a.post_id = p.id AND a.yes = 1 WHERE p.id = ${p.id} AND ${hears(of('a.user_id'))} ON CONFLICT (user_id, key) DO NOTHING`] : []
+    await c.batch([...off, sql`DELETE FROM club_posts WHERE id = ${p.id} AND by_id = ${c.who}`, unsay(newsOf(p.id).post), unsay(newsOf(p.id).answer)])
     await heard(c, p.club_id, 'activity')
   },
   setQuiet: async (c, id: unknown, on: unknown): Promise<void> => {
@@ -145,6 +160,8 @@ export async function postsIn(c: Ctx, ids: readonly string[], answered: readonly
   const people = await peopleOf(c, said.flatMap((s) => (s.of ? s.last ?? [] : []))), by = new Map(said.map((s) => [s.id, s]))
   return new Map(posts.map((r) => { const s = by.get(r.id), last = people.get(s?.last ?? ''); return [r.id, { text: r.text, club: { id: r.club, name: r.name }, on: r.on, mine: !!r.mine, of: s?.of ?? 0, yes: s?.yes ?? 0, ...(last ? { last } : {}) }] }))
 }
+/** Of these the clubs the reader is in, by id: for what was called off. */
+export const clubsIn = async (c: Ctx, ids: readonly string[]): Promise<Map<string, { id: string; name: string }>> => new Map((ids.length ? await c.all<{ id: string; name: string }>(sql`SELECT k.id, k.name FROM clubs k WHERE k.id IN ${list(ids)} AND (k.hidden_at IS NULL OR k.made_by = ${c.who}) AND ${isIn(of('k.id'), sql`${c.who}`)} AND ${kept(of('k.id'), sql`${c.who}`)}`) : []).map((k) => [k.id, k]))
 /** For a report: the words, and whose they are. */
 export const saidAt = (c: Ctx, kind: 'club-post' | 'club-answer', id: string): Promise<{ id: string; by: string; text: string } | null> => (kind === 'club-post'
   ? c.one(sql`SELECT p.id, p.by_id AS "by", p.text FROM club_posts p WHERE p.id = ${id} AND ${readsPost(c)}`)

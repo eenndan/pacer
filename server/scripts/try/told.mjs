@@ -62,6 +62,20 @@ await tell({ text: 'Put away' }, `told-${run}-h`)
 same('a club they put out of their lists says nothing in Activity, and what it said is there when it is back', [h1, (await news(ben)).length, await ben.ask('social/hideGroup', 'club', club, false) ?? 0, (await news(ben)).length, (await news(ann)).length], [0, 0, 0, 2, 3])
 await boss.ask(`${K}dropPost`, (await posts(boss)).items[0].id)
 
+const off = `cp-off-${run}`
+await db(`INSERT INTO club_posts (id, club_id, by_id, at, text, on_date) VALUES ('${off}', '${club}', '${boss.id}', ${Date.now()}, '', '${day(2)}')`)
+await answer(ann, off, { yes: true }); await answer(cid, off, { yes: false })
+await boss.ask(`${K}dropPost`, off)
+same('a day called off: who said they come is told, once, and nobody else', await Promise.all([ann, ben, cid].map(async (p) => (await news(p)).filter((i) => i.off || i.on === day(2)).map((i) => [i.off, i.on]))), [[[true, day(2)]], [], []])
+
+const again = `cp-again-${run}`
+await db(`INSERT INTO club_posts (id, club_id, by_id, at, text, on_date) VALUES ('${again}', '${club}', '${boss.id}', ${Date.now() - 864e5}, 'Again', '${day(2)}')`)
+await answer(ann, again, { yes: false }); await answer(ben, again, { text: 'I will see' })
+ok('nobody else reminds anybody', await ann.fails('forbidden', `${K}remind`, again) && await out.fails('not-found', `${K}remind`, again) && await boss.fails('invalid', `${K}remind`, p2))
+const twice = await Promise.all([boss.raw(`${K}remind`, again), boss.raw(`${K}remind`, again)])
+same('whoever has not said whether they come is reminded, once a day', [twice.filter((r) => r.error).length, await Promise.all([ann, ben, cid].map(async (p) => (await news(p)).filter((i) => i.text === 'Again').length)), await boss.fails('invalid', `${K}remind`, again)], [1, [0, 1, 1], true])
+await db(`DELETE FROM club_posts WHERE id = '${again}'`)
+
 // ---- quiet, muted, blocked
 await cid.ask(`${K}setQuiet`, club, true); await cid.ask(`${K}setQuiet`, club, true); await ben.ask('social/mute', boss.h, true)
 const p3 = (await tell({ text: 'Third' }, `told-${run}-3`)).id

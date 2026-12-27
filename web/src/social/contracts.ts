@@ -703,6 +703,8 @@ export interface ActivityItem {
   /** The day it asks about, and that the reader has not answered. */
   on?: string
   asks?: true
+  /** It was called off. */
+  off?: true
   yes?: number
   /** WEB-219: with 'reaction', where on the lap, metres. */
   place?: { atM: number }
