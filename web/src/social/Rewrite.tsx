@@ -36,7 +36,7 @@ export function Rewrite(props: { c: Comment; done: (now: Comment | null) => void
   }
   return (
     <form class="soc-say soc-rewrite" onSubmit={save} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); props.done(null) } }}>
-      <MentionInput field={field} up label="Your comment" max={COMMENT_MAX} value={text} onValue={setText} />
+      <MentionInput field={field} up long label="Your comment" max={COMMENT_MAX} value={text} onValue={setText} />
       <button type="submit" disabled={busy || !text.trim()}>Save</button><button type="button" onClick={() => props.done(null)}>Cancel</button>
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
     </form>

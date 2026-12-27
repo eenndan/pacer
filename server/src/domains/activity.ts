@@ -1,7 +1,9 @@
 // Activity: what is told, how much is unread. A row of `news` holds ids (src/news.ts); here it becomes what a page shows, by what the reader may see NOW: whose
 // lap, words, duel or person is gone, shut or blocked is left out. Everything a page of it needs is asked for at once, a question a kind.
 import type { ActivityItem, ActivityPage, VehicleClass } from '../../../web/src/social/contracts'
+import { lined } from '../../../web/src/boards/lined'
 import { placeFor } from '../../../web/src/compare/level'
+import { between } from '../between'
 import { type Ctx, cursorIn, cursorOf, need, no } from '../ctx'
 import { keptIn, peopleOf } from '../dress'
 import { tell } from '../live'
@@ -42,7 +44,10 @@ async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
   ])
   const lap = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, trackName: l.t, vehicleClass: l.k as VehicleClass, lapTimeS: l.s } }
   const by = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, lapTimeS: l.s } }
-  const level = (d: Data) => { const [a, b] = [d.lap, d.by].map((id) => { const l = laps.get(id ?? ''); return l && { lapTimeS: l.s, ...keptIn(l) } }); return a && b ? placeFor(a, b) : {} }
+  const levels = await lined((by) => new Map(all.flatMap(({ r, d }) => {
+    const [a, b] = ['beaten', 'rival', 'passed'].includes(r.kind) ? [d.lap, d.by].map((id) => { const l = laps.get(id ?? ''); return l && { id: l.id, lapTimeS: l.s, ...keptIn(l) } }) : []
+    return a && b ? [[d, placeFor(a, b, by(a, b))] as const] : []
+  })), between(c)), level = (d: Data) => levels.get(d) ?? {}
   /** What the kind adds; null: its thing is not there, or not theirs. */
   const more = (kind: Row['kind'], d: Data): Partial<ActivityItem> | null => {
     const mine = lap(d.lap), theirs = by(d.by), duel = duels.get(d.duel ?? ''), ch = challenges.get(d.challenge ?? '')

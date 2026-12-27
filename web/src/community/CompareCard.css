@@ -27,5 +27,6 @@
 .cc.row .cc-line .k-delta { margin-right: 6px; }
 .cc.row.bare, .cc.row.gone { display: flex; } .cc.bare .cc-open { flex: 1; }
 .cc.row .cc-play { left: 50%; top: 50%; bottom: auto; translate: -50% -50%; background: #0b0b0d80; }
+.cc.set .cc-open { align-content: center; gap: 2px; } .cc.set b { overflow-wrap: anywhere; }
 .cc.gone { display: flex; align-items: center; gap: var(--s2); padding: var(--s4); color: var(--fg-2); }
 .cc.bare .cc-open { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }

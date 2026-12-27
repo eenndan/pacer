@@ -54,7 +54,7 @@ function Picker(props: { people: readonly User[]; done: (a: Attach) => void }) {
         {shown?.map((p) => <LapRow key={p.id} post={p} who={p.author.id !== me?.id} n={picked.findIndex((x) => x.id === p.id) + 1} onClick={() => toggle(p)} />)}
         {got && !shown!.length && !got.pairs.length ? <Empty title={none} icon="path" action={tab === 'all' ? undefined : { label: 'Find a lap', onClick: () => go('all') }} /> : null}
       </div>
-      {a ? <div class="ap-foot">{apart ? <span class="k-meta">Two tracks can't be compared</span> : <span class="k-meta">{b ? 'Two laps, compared' : 'Choose a second lap to compare'}</span>}<button type="button" class="k-btn primary" disabled={apart} onClick={use}>{b ? 'Attach both' : 'Attach lap'}</button></div> : null}
+      {a ? <div class="ap-foot"><span class="k-meta">{apart ? "Two tracks can't be compared" : b ? 'Two laps, compared' : ''}</span><button type="button" class="k-btn primary" disabled={apart} onClick={use}>{b ? 'Attach both' : 'Attach lap'}</button></div> : null}
     </div>
   )
 }

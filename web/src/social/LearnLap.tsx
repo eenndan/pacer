@@ -7,7 +7,7 @@ import { EDGE, scrubs } from '../kit/scrub'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRef } from 'preact/hooks'
 import { U, kmh, lapTime, metres } from '../app/format'
 import ComparePlayer, { type PlayerSide } from '../compare/ComparePlayer'
-import { lapLevel } from '../compare/level'
+import { isLevel, lapLevel } from '../compare/level'
 import { CompareButton } from '../compare/href'
 import type { CompareEngine } from '../compare/types'
 import { Segmented, Skeleton } from '../kit/controls'
@@ -325,7 +325,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
         <section class="lrn-end" aria-label="The end of the walk">
           <span class="lrn-ring" style={{ '--p': `${(marked.length / rows.length) * 100}%` }}><b>{refs.isMine ? d.notes.length : marked.length}</b><span>{refs.isMine ? (d.notes.length === 1 ? 'note' : 'notes') : `of ${rows.length} tried`}</span></span>
           <h2>{refs.isMine ? 'That is every corner' : marked.length === rows.length ? 'You tried them all' : 'That is the lap'}</h2>
-          {held && mine && !refs.isMine ? <p class="k-body">{lapTime(held.lapTimeS)} against {lapTime(post.lapTimeS)}: {Math.abs(held.lapTimeS - post.lapTimeS).toFixed(3)} s {held.lapTimeS > post.lapTimeS ? 'to find' : 'ahead'}.</p> : null}
+          {held && mine && !refs.isMine ? <p class="k-body">{lapTime(held.lapTimeS)} against {lapTime(post.lapTimeS)}: {Math.abs(held.lapTimeS - post.lapTimeS).toFixed(3)} s {isLevel(held.lapTimeS - post.lapTimeS, lapLevel(held, post)) ? 'apart, level' : held.lapTimeS > post.lapTimeS ? 'to find' : 'ahead'}.</p> : null}
           <div class="lrn-does">
             {refs.isMine ? null : <CompareButton post={post} label={mine?.post ? undefined : 'Compare'} own={mine?.post?.id} look="primary" class="big wide" />}
             {!refs.isMine && (post.goal || !mine || mine.lapTimeS > post.lapTimeS) ? <GoalButton post={post} /> : null}

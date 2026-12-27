@@ -9,6 +9,7 @@ import { api } from './api'
 import { KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type User, type VehicleClass } from './contracts'
 import './editProfile.css'
 import { refreshFeed } from './kept'
+import { radioKeys, radioTab } from './radioKeys'
 import { failed } from './ui'
 
 /** A handful of helmets to choose from (world/face.ts draws one for every seed). */
@@ -36,8 +37,8 @@ export function ProfileForm(props: { user: User | null; onDone: () => void }) {
     <form class="ed-form" onSubmit={(e) => void save(e)}>
       <div class="ed-face">
         <Avatar user={{ name: name || '?', avatarSeed: seed }} size={88} />
-        <div role="radiogroup" aria-label="Helmet">
-          {[own, ...faces].map((s, i) => <button key={s} type="button" role="radio" aria-checked={s === seed} aria-label={i ? `Helmet ${i + 1}` : 'Helmet as now'} onClick={() => setSeed(s)}><Avatar user={{ name: ' ', avatarSeed: s }} size={36} /></button>)}
+        <div role="radiogroup" aria-label="Helmet" onKeyDown={radioKeys}>
+          {[own, ...faces].map((s, i) => <button key={s} type="button" role="radio" tabIndex={radioTab([own, ...faces], s, seed)} aria-checked={s === seed} aria-label={i ? `Helmet ${i + 1}` : 'Helmet as now'} onClick={() => setSeed(s)}><Avatar user={{ name: ' ', avatarSeed: s }} size={36} /></button>)}
           <button type="button" class="more" aria-label="Other helmets" onClick={() => deal(some)}><Icon name="arrow-counter-clockwise" size={20} /></button>
         </div>
       </div>
@@ -47,8 +48,8 @@ export function ProfileForm(props: { user: User | null; onDone: () => void }) {
       <label>Kart and engine<input name="kart" maxLength={KART_MAX} value={kart} onInput={(e) => setKart(e.currentTarget.value)} autocomplete="off" /></label>
       <fieldset><legend>Class</legend><div class="k-chips">{VEHICLE_CLASSES.map((c) => <Chip key={c} on={cls === c} onClick={() => setCls(cls === c ? null : c)}>{c}</Chip>)}</div></fieldset>
       <fieldset><legend>Home track</legend><div class="k-chips">{tracks.map((t) => <Chip key={t.id} on={home === t.id} onClick={() => setHome(home === t.id ? null : t.id)}>{t.name}</Chip>)}</div></fieldset>
-      {error ? <p class="soc-err" role="alert">{error}</p> : null}
-      <button type="submit" class="k-btn primary big wide" disabled={busy}>{user ? 'Save' : 'Start'}</button>
+      <div class="ed-save">{error ? <p class="soc-err" role="alert">{error}</p> : null}
+        <button type="submit" class="k-btn primary big wide" disabled={busy}>{user ? 'Save' : 'Start'}</button></div>
     </form>
   )
 }

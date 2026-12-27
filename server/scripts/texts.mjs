@@ -9,7 +9,7 @@ import { databaseAt, open } from './state.mjs'
 const { port, state, start, log, end } = await own(), SET = { ...RELEASE, STAGE: 'local' }, NONE = { STAGE: 'local' }
 process.env.PACER_SERVER = `http://127.0.0.1:${port}`
 const { as, asNobody, done, ok } = await import('./client.mjs'), db = open(databaseAt(state)), one = (q, ...a) => db.prepare(q).get(...a)
-const code = async (w, to) => /\d{6}/.exec((await w.ask('more/account/outbox', to))[0].subject)[0]
+const code = async (w, to) => /\d{6}/.exec((await w.ask('more/account/outbox', to)).find((m) => /^\d{6} /.test(m.subject)).subject)[0]
 // One address is mailed more often here than the server lets anybody (src/limit.ts): the count begins anew.
 const enter = async (w, to) => { db.exec('DELETE FROM limits'); const of = await w.ask('more/account/sendCode', to); return w.ask('more/account/enterCode', to, await code(w, to), 'sign-in', of) }
 /** What the live line answers: 101 is open. */

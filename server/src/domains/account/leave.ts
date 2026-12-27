@@ -3,6 +3,8 @@ import type { User } from '../../../../web/src/social/contracts'
 import { need, no, type Ctx } from '../../ctx'
 import { limit } from '../../limit'
 import { tell } from '../../live'
+import { filmClockIn, traceIn } from '../../short'
+import { KNOWN } from '../../session'
 import { list, sql, Sql } from '../../sql'
 import { without } from '../laps/remove'
 import { firsts, told } from '../laps/told'
@@ -25,6 +27,7 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['account', sql`SELECT id, handle, name, avatar_seed, bio, home_track_id, vehicle_class, kart, email, created_at, visibility_first, comments_for, compare_for, messages_for, texts_at, texts_version, texts_age FROM users WHERE id = ${me}`],
     ['passkeys', sql`SELECT id, name, transports, made_at, used_at FROM passkeys WHERE user_id = ${me}`],
     ['sessions', sql`SELECT made_at, used_at, ends_at, device FROM sessions WHERE user_id = ${me}`],
+    ['browsers', sql`SELECT at, at + ${KNOWN} AS until FROM known WHERE user_id = ${me}`],
     ['ties', sql`SELECT kind, to_id, ${handle('to_id')} AS handle, at FROM ties WHERE by_id = ${me}`],
     ['marks', sql`SELECT what, of_id, at FROM marks WHERE by_id = ${me}`],
     ['comments', sql`SELECT * FROM comments WHERE author_id = ${me}`],
@@ -81,7 +84,8 @@ export async function takeOut(c: Ctx): Promise<Response> {
       const l = await c.one<Record<string, unknown> & { id: string }>(sql`SELECT l.*, d.trace, d.clip_t, d.corners FROM laps l LEFT JOIN lap_data d ON d.lap_id = l.id WHERE l.id > ${last} AND l.id IN (SELECT id FROM laps WHERE author_id = ${me} UNION SELECT id FROM laps WHERE kept_by = ${me}) ORDER BY l.id LIMIT 1`)
       if (!l) break
       const whole = typeof l.tele_key !== 'string' ? null : await (await c.env.MEDIA.get(l.tele_key))?.text().then((s) => JSON.parse(s) as unknown).catch(() => null)
-      yield (some ? ',' : '') + JSON.stringify({ ...row(l), ...(whole ? { telemetry: whole } : {}) })
+      const long = { ...(typeof l.trace === 'string' ? { trace: traceIn(l.trace) } : {}), ...(typeof l.clip_t === 'string' ? { clip_t: filmClockIn(l.clip_t) } : {}) }
+      yield (some ? ',' : '') + JSON.stringify({ ...row(l), ...long, ...(whole ? { telemetry: whole } : {}) })
       last = l.id
       some = true
     }
