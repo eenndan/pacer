@@ -52,7 +52,7 @@ const Corners = (props: { all: readonly number[]; on: number | null; pick: (n: n
 export function CornerForm({ h, now, close }: { h: Here; now: Week | null; close: () => void }) {
   const all = groundsOf(h), key = (w: (typeof all)[number]) => `${w.track} ${w.vehicleClass}`, first = all.find((w) => w.track === now?.track && w.vehicleClass === now.vehicleClass) ?? all[0]
   const [where, go] = useState(first ? key(first) : ''), w = all.find((x) => key(x) === where), list = useAsync(async (): Promise<number[]> => (w ? cornersAt(h, w) : []), [where]), [n, pick] = useState<number | null>(now?.corner ?? null)
-  const f = useSend(async () => { if (w && n) await chooseCorner(h.club.id, { track: w.track, vehicleClass: w.vehicleClass, corner: n }); close() })
+  const f = useSend(async () => { if (w && n) await chooseCorner(h.club.id, { track: w.track, vehicleClass: w.vehicleClass, corner: n }); close(); if (w && n) toast(`C${n} at ${w.trackName} this week`) })
   useEffect(() => { if (list.data && !list.data.includes(n!)) pick(list.data[0] ?? null) }, [list.data])
   return (
     <form class="cb-form bd" onSubmit={f.send}>
@@ -89,7 +89,7 @@ function Friends(props: { club: string }) {
 export const openFriends = (from: HTMLElement, club: string): Promise<void> => asMe(from, () => openSheet({ title: 'Friends in this club' }, () => <Friends club={club} />))
 
 function Cover(props: { club: string; now: string | null; close: () => void }) {
-  const tracks = useAsync(() => trackNames(), []), set = (t: string) => void setCover(props.club, t).then(props.close, (e) => toast(failed(e), { bad: true }))
+  const tracks = useAsync(() => trackNames(), []), set = (t: string) => void setCover(props.club, t).then(() => { props.close(); toast('Cover changed') }, (e) => toast(failed(e), { bad: true }))
   return <div class="bd"><Pick label="The track on it" value={props.now ?? ''} onChange={set} options={(tracks.data ?? []).map((t) => [t.id, t.name] as const)} /></div>
 }
 export const openCover = (club: string, now: string | null): Promise<void> => openSheet({ title: 'Cover' }, (close) => <Cover club={club} now={now} close={close} />)

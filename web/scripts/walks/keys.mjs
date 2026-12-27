@@ -67,4 +67,19 @@ export default {
     await enter(page, on('button', 'This year'))
     await says(page, 'Rental, this year: ')
   },
+  'club-by-keys': async ({ page, go, on, step }) => {
+    await listens(page)
+    await go('?social-as=apex_otter#/club/new')
+    await on('textbox').first().focus()
+    await page.keyboard.type('Sunday lot')
+    await enter(page, on('button', 'Make the club'))
+    await until(page, () => document.activeElement?.matches('main h1') && document.activeElement.textContent.includes('Sunday lot'), 'the focus is not on the name of the new club')
+    for (const [open, then, line] of [['Choose the corner', on('button', 'Use this corner'), ' this week'], ['Change the cover', on('dialog', 'Cover').getByRole('button', { name: 'Corrie Pass' }), 'Cover changed']]) {
+      step(open)
+      await enter(page, on('button', open))
+      await enter(page, then)
+      await says(page, line)
+      await has(page, open, `after "${open}" the focus is not where it was`)
+    }
+  },
 }
