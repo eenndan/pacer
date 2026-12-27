@@ -94,6 +94,8 @@ try {
   it.close()
 
   await start({ STAGE: 'local', mail: false, rate: { RATE: 40, RATE_MEDIA: 20 } })
+  // The stand-in counts by the minute of the clock and begins anew at each: 60 questions across a full minute may all pass (red on GitHub at 15:50:00).
+  if (Date.now() % 60_000 > 50_000) await new Promise((ok) => setTimeout(ok, 60_100 - Date.now() % 60_000))
   const many = async (n, f) => (await Promise.all(Array.from({ length: n }, f))).filter((r) => r.status === 429), slow = await many(60, () => from('203.0.113.9')('social/me')), films = await many(30, () => ask('/media/x', { 'CF-Connecting-IP': '203.0.113.9' }))
   ok('Cloudflare’s rate limit: past it questions and files are held off with a line, before the database is asked', slow.length === 20 && films.length === 10 && error(slow[0]) === 'unavailable' && slow[0].headers['retry-after'] === '60' && !slow[0].headers['x-cost'])
   ok('another address is not, nor the page', (await from('203.0.113.10')('social/me')).status === 200 && (await ask('/', { 'CF-Connecting-IP': '203.0.113.9' })).status === 200)
