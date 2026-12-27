@@ -37,5 +37,15 @@ async function records(c: Ctx, on: Sql, at: (string | number)[] | null, n: numbe
     paces(c, on, at, n, undefined, cls, unsure(c))])).flat().filter((r) => r.off <= 1)
   return all.length >= n ? all.sort((a, b) => a.off - b.off || b.created_at - a.created_at || (a.id < b.id ? 1 : -1)).slice(0, n) : null
 }
+/** The same of certain people (`people`: `SELECT ... AS id`; `on` and `also` as the feed has them, about `l` and `p`): from their laps, and of the boards those are on the records. Board by board all laps there are
+ *  were gone through and each asked whose it is: a million rows for a club's by pace. */
+export async function pacesOf(c: Ctx, people: Sql, on: Sql, at: (string | number)[] | null, n: number, many: boolean, theirs: Sql, cls?: string): Promise<Paced[]> {
+  const [off, day, id] = at ?? []
+  // Many hold a page of records between them, and those are kept: then not a lap of theirs is read.
+  if (many && (!at || (typeof off === 'number' && off <= 1))) { const quick = await records(c, and(on, theirs), at, n, cls); if (quick) return quick }
+  return c.all<Paced>(sql`WITH its AS MATERIALIZED (SELECT l.id, l.created_at, l.track_id, l.vehicle_class, l.lap_time_s FROM (${people}) p CROSS JOIN laps l ON l.author_id = p.id WHERE ${on}), g AS MATERIALIZED (${classes(c, undefined, undefined, sql`SELECT track_id, vehicle_class FROM its`)})
+    SELECT id, created_at, off FROM (SELECT i.id, i.created_at, COALESCE(i.lap_time_s / g.best, ${NO_RECORD} + 0) AS off FROM its i LEFT JOIN g ON g.track_id = i.track_id AND g.cls = i.vehicle_class)
+    ${at ? sql`WHERE off > ${off} OR (off = ${off} AND (created_at < ${day} OR (created_at = ${day} AND id < ${id})))` : sql``} ORDER BY off, created_at DESC, id DESC LIMIT ${n}`)
+}
 /** With `offRecord`, but where the class has no record. */
 export const offs = async (c: Ctx, rows: readonly Paced[]): Promise<LapPost[]> => { const off = new Map(rows.map((r) => [r.id, r.off])); return (await laps(c, rows.map((r) => r.id))).map((p) => { const o = off.get(p.id)!; return o === NO_RECORD ? p : { ...p, offRecord: Math.round((o - 1) * 1e6) / 1e6 } }) }

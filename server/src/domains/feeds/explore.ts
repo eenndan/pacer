@@ -58,21 +58,29 @@ async function drivers(c: Ctx, held: Map<string, number>): Promise<Explore['driv
   return six === ids || (out.length === SHORT && out.every((d) => d.profile.stats.records === n(held, d.profile.user.id))) ? out : those(ids)
 }
 
-export async function explore(c: Ctx): Promise<Explore> {
+/** Who holds what, as Explore's records and drivers are made of it. */
+async function holding(c: Ctx): Promise<{ held: Held[]; holds: Map<string, number> }> {
   // The book as it is kept, and what of it this reader has another way.
   const kept = sql`steps IS NOT NULL AND author_id NOT IN ${away(c)}`, holds = new Map<string, number>()
-  const [top, counts, others, at] = await Promise.all([
+  const [top, counts, others] = await Promise.all([
     c.all<Held>(sql`SELECT lap_id AS id, author_id, at AS created_at FROM held WHERE ${kept} ORDER BY at DESC, lap_id DESC LIMIT ${SHORT}`),
     // Of who holds how many (migrations/0088_order.sql) those who may be among `drivers`: as many as the sixth of whom the reader does not follow yet, or all where there are fewer.
     c.all<{ author_id: string; n: number }>(sql`SELECT author_id, n FROM holders WHERE n >= COALESCE((SELECT n FROM holders WHERE author_id <> ${c.who} AND author_id NOT IN (SELECT to_id FROM ties WHERE kind IN ('follow', 'mute') AND by_id = ${c.who}) AND author_id NOT IN ${away(c)} ORDER BY n DESC LIMIT 1 OFFSET ${SHORT - 1}), 0) AND author_id NOT IN ${away(c)}`),
     c.all<Held>(sql`SELECT x.* FROM (SELECT holds AS id, holder AS author_id, at AS created_at FROM (${classes(c, undefined, undefined, sql`SELECT track_id, vehicle_class FROM held WHERE steps IS NULL UNION ALL SELECT track_id, vehicle_class FROM held WHERE steps IS NOT NULL AND author_id IN ${away(c)}`)}) WHERE holds IS NOT NULL) x`),
-    lately(c),
   ])
   // Whoever has one more besides may have been just under those. In the order of their ids: of more than sixty that are level the first are looked at.
   const had = new Set(counts.map((r) => r.author_id)), more = new Set(others.flatMap((r) => (had.has(r.author_id) ? [] : r.author_id)))
   if (more.size) counts.push(...await c.all<{ author_id: string; n: number }>(sql`SELECT author_id, n FROM holders WHERE author_id IN ${list(more)}`))
   for (const r of counts.sort((a, b) => (a.author_id < b.author_id ? -1 : 1))) holds.set(r.author_id, r.n)
   for (const r of others) holds.set(r.author_id, (holds.get(r.author_id) ?? 0) + 1)
-  const [a, b, d, e, f] = await Promise.all([records(c, [...top, ...others]), near(c), studied(c), tracksOf(c, at), drivers(c, holds)])
+  return { held: [...top, ...others], holds }
+}
+export async function explore(c: Ctx): Promise<Explore> {
+  const [{ held, holds }, at] = await Promise.all([holding(c), lately(c)]), [a, b, d, e, f] = await Promise.all([records(c, held), near(c), studied(c), tracksOf(c, at), drivers(c, holds)])
   return { records: a, near: b, studied: d, tracks: e, drivers: f }
+}
+/** Of that the records and the drivers alone, for whom to follow and what to beat: Home, Activity and Messages show no more, and the rest is what reads most. */
+export async function meet(c: Ctx): Promise<Pick<Explore, 'records' | 'drivers'>> {
+  const { held, holds } = await holding(c), [a, b] = await Promise.all([records(c, held), drivers(c, holds)])
+  return { records: a, drivers: b }
 }

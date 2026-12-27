@@ -21,6 +21,7 @@ import { artOf, recordsPage, tracksPage, wherePage } from '../pages'
 import { away, ranks, ranksFor, seesLap, unmuted } from '../see'
 import { and, list, sql } from '../sql'
 import { byName, less, recordsNow, trackPagesOf, trackRows } from '../tracks'
+import { meet } from './feeds/explore'
 import type { SocialPart, Table } from './table'
 
 const TRACK_NAME_MAX = 60, GOALS_MAX = 100
@@ -246,6 +247,7 @@ export const more = {
     },
     /** The first few pinned, each at the first track they share. */
     pinned: (c) => gapsOf(c, PINNED, 1),
+    meet,
     /** `social/trackPages`; where there are many tracks a card asks for its lap itself when it is nearly to be seen. */
     pages: (c) => trackPagesOf(c, undefined, LINES),
     /** The closest records there are, but not those that are level. */
