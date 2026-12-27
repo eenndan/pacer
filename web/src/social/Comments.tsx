@@ -137,10 +137,13 @@ export default function Comments(props: CommentsProps) {
   useEffect(() => { if (props.show && thread.data) reach(props.show.id) }, [props.show, !!thread.data, here_])
 
   // ---- what is done ----
+  const due = useRef(false)
   const send = async (e: Event) => {
     e.preventDefault()
     const words = text.trim() || (drawn && !answered ? 'Look at this.' : '')
-    if (waiting?.id === PENDING || !words) return
+    // The one before is still on its way: this goes as soon as that is through. It was passed over without a word, on a slow machine (SRV-94).
+    if (waiting?.id === PENDING) return void (due.current = true)
+    if (!words) return
     say(null)
     const top = answered?.replyTo ?? answered?.id, place: CommentPlace = at ? { atM: at.from * L, ...(at.to === undefined ? {} : { toM: at.to * L }) } : {}
     if (at && props.vs && withVs) place.vs = props.vs
@@ -161,13 +164,15 @@ export default function Comments(props: CommentsProps) {
       hold(false)
       props.onSent?.()
     } catch (err) {
-      // Nothing written is lost.
+      // Nothing written is lost, and nothing goes by itself after one that did not.
+      due.current = false
       wait(null)
       setText(was.text)
       answer(was.answered)
       say(failed(err))
     }
   }
+  useEffect(() => { if (due.current && waiting?.id !== PENDING) { due.current = false; if (text.trim()) field.current?.form?.requestSubmit() } }, [waiting])
   const reply = (c: Comment) => {
     answer(c)
     const name = `@${c.author.handle} `

@@ -201,6 +201,29 @@ export default {
     await both.waitFor()
     return (await both.innerText()).replace(/\s+/g, ' ')
   },
+  /** Who writes on while the comment before is still "Posting" (a slow phone) presses Enter once: it was passed over without a word (SRV-94). Here the
+   *  second Enter comes before the first is kept. */
+  'comment-upon-comment': { as: PHONE, walk: async ({ page, go, on }) => {
+    await go('?social-as=apex_otter#/lap/s3')
+    await on('button', /comments?$/).or(page.getByRole('main').getByRole('button', { name: /[Cc]omment/ })).first().click()
+    const box = page.getByRole('combobox', { name: 'Add a comment' }).filter({ visible: true }).last(), list = page.getByRole('listitem').filter({ visible: true })
+    await box.fill('First the brakes')
+    // Both in one go of the page: the second Enter comes before the first is kept, always.
+    await box.evaluate(async (e) => {
+      const press = () => e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })), frame = () => new Promise((ok) => requestAnimationFrame(ok))
+      press()
+      for (let i = 0; i < 100 && !document.querySelector('.cm-list .pending'); i++) await new Promise((ok) => setTimeout(ok))
+      if (!document.querySelector('.cm-list .pending')) throw new Error('the first was never seen on its way')
+      e.value = 'Then the throttle'
+      e.dispatchEvent(new Event('input', { bubbles: true }))
+      await Promise.resolve()
+      press()
+      await frame()
+    })
+    for (const said of ['First the brakes', 'Then the throttle']) await list.filter({ hasText: said }).last().waitFor()
+    await until(page, () => !document.querySelector('.cm-list .pending'), 'it is on its way for good')
+    expect((await list.filter({ hasText: 'Then the throttle' }).count()) === 1 && !(await box.inputValue()), 'it is there twice, or still in the field')
+  } },
   'comment-at-a-place': async ({ page, go, on }) => {
     await go('#/lap/s1')
     await on('button', 'Comment on C3').click()
