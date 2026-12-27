@@ -14,6 +14,9 @@
 - A track stands one way up and whole in every tile, card and story, not turned anew in each.
 - "…" on your own lap in Home edits it, says who sees it and deletes it right there.
 - Signed out, a page you were sent says what Pacer is and has Sign in at its top.
+- Plain words: Username, Save a video, Record your voice, first, middle and last third of a lap.
+- A comment is about the whole lap until you go to a place on it, and the place is named.
+- Send shows the drivers of a comparison first; a review opens at the corner its question names.
 
 ### Fixed
 - Signed out, Home begins with the laps, not with an empty band where nobody has a story.

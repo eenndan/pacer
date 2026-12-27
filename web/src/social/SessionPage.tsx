@@ -105,7 +105,7 @@ export default function SessionPage(props: { id: string }) {
 
       <section class="lp-sec"><header><h2>Every lap</h2><button type="button" class="k-btn small" aria-expanded={table} onClick={() => setTable(!table)}>{table ? 'Close' : 'Show the table'}</button></header>
         {table ? <div class="soc-scroll"><table class="soc-table ses-table">
-          <thead><tr><th scope="col">Lap</th><th scope="col">Time</th><th scope="col">Gap</th><th scope="col">S1</th><th scope="col">S2</th><th scope="col">S3</th></tr></thead>
+          <thead><tr><th scope="col">Lap</th><th scope="col">Time</th><th scope="col">Gap</th><th scope="col">First third</th><th scope="col">Middle</th><th scope="col">Last</th></tr></thead>
           <tbody>{session.laps.map((l) => (
             <tr key={l.n} class={`${l.n === session.bestN ? 'best' : ''} ${l.off ? 'off' : ''}`}><th scope="row">{l.n}{l.off ? '*' : ''}</th><td>{lapTime(l.timeS)}</td><td>{l.n === session.bestN ? 'Best' : `${l.timeS >= sum.bestS ? '+' : '−'}${Math.abs(l.timeS - sum.bestS).toFixed(3)}`}</td>
               {sum.sectors.map((b, k) => <td key={k} class={!l.off && l.sectorsS?.[k] === b ? 'pb' : ''}>{l.sectorsS?.[k]?.toFixed(3) ?? '—'}</td>)}</tr>

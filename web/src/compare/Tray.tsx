@@ -75,7 +75,7 @@ export function Share(props: { st: Studio }) {
   const what = attachOf(st), own = st.s.slots[st.s.focus]
   const file = slots.some((x) => x.post.source), friend = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void import('../friends/SendFriend').then((m) => m.sendSlots(from, slots, st.s.focus)).catch((x) => toast(lineOf(x), { bad: true })) }
   const clip = <button type="button" class="k-icon-btn" aria-label="Save a clip" title="Save a clip" onClick={(e) => saveClip(st, e.currentTarget)}><Icon name="film-slate" size={22} /></button>
-  const talk = <button type="button" class="k-icon-btn" aria-label="Talk over it" title="Talk over it" onClick={() => openTalk(st)}><Icon name="microphone" size={22} /></button>
+  const talk = <button type="button" class="k-icon-btn" aria-label="Record your voice" title="Record your voice" onClick={() => openTalk(st)}><Icon name="microphone" size={22} /></button>
   if (!what) {
     // Read from this browser: the lap itself is what can be posted yet, by the sheet that the recording has (SRV-82).
     const mine = own?.post.mine && own.local ? own : slots.find((x) => x.post.mine && x.local)

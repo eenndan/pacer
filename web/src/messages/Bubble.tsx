@@ -49,7 +49,7 @@ export function Bubble(props: BubbleProps) {
           </span>}
         </div>
         {does.length ? <button type="button" class="ms-does" aria-label={`Reactions: ${does.map((k) => `${REACTION_WORD[k]} ${m.reacted!.counts[k]}`).join(', ')}`} onClick={() => props.onOpen(!open)}>{does.map((k) => <Icon key={k} name={MARKS[k]} size={16} fill class={m.reacted!.mine === k ? 'mine' : ''} />)}{does.reduce((n, k) => n + m.reacted!.counts[k]!, 0) > 1 ? <b>{does.reduce((n, k) => n + m.reacted!.counts[k]!, 0)}</b> : null}</button> : null}
-        {pinned && !m.deleted ? <span class="ms-under"><At m={m} />{m.mine ? null : <button type="button" class="ms-here" onClick={props.onHere}>{placeOf(m.attach) ? 'Reply at this place' : 'Reply about a corner'}</button>}{m.attach?.ref.kind === 'compare' ? <button type="button" class="ms-here" onClick={props.onTalk}>Talk over it</button> : null}</span> : null}
+        {pinned && !m.deleted ? <span class="ms-under"><At m={m} />{m.mine ? null : <button type="button" class="ms-here" onClick={props.onHere}>{placeOf(m.attach) ? 'Reply at this place' : 'Reply about a corner'}</button>}{m.attach?.ref.kind === 'compare' ? <button type="button" class="ms-here" onClick={props.onTalk}>Record your voice</button> : null}</span> : null}
         {open ? (
           <div class="ms-pop" role="group" aria-label="React or answer">
             {REACTIONS.map((k) => <button key={k} type="button" aria-label={REACTION_WORD[k]} title={REACTION_WORD[k]} aria-pressed={m.reacted?.mine === k} onClick={() => props.onReact(m.reacted?.mine === k ? null : k)}><Icon name={MARKS[k]} size={24} fill={m.reacted?.mine === k} /><small>{REACTION_WORD[k]}</small></button>)}

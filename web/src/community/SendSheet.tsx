@@ -20,7 +20,7 @@ import './SendSheet.css'
 async function whom(): Promise<User[]> {
   const r = await withCircle(), recent = r.me ? (await threads()).items.filter((t) => !t.request && t.people.length === 1).map((t) => t.people[0]!).filter((u) => r.sample(u.id)) : []
   const rest = r.people.filter((u) => u.id !== r.id && r.sample(u.id) /* a friend from a file is reached by a file */ && !r.blocked(u.id) && !r.muted(u.id)).sort((a, b) => +r.follows(r.id, b.id) - +r.follows(r.id, a.id))
-  return [...new Map([...recent, ...rest].map((u) => [u.id, u])).values()].slice(0, 16)
+  return [...new Map([...recent, ...rest].map((u) => [u.id, u])).values()].slice(0, 60)
 }
 
 function Body({ what, from, close }: { what: Attach; from: HTMLElement; close: () => void }) {
@@ -31,6 +31,8 @@ function Body({ what, from, close }: { what: Attach; from: HTMLElement; close: (
   const laps = of && !of.gone ? of.laps : [], acts = laps.length || (of && !of.gone) ? actionsFor(what, laps) : []
   // A friend's lap, or laps of my own (WEB-345): what reaches somebody real is a file, so that comes before those who are invented (WEB-287).
   const first = friendsIn(laps).length || (laps.length && laps.every((p) => p.mine)) ? acts.find((a) => a.id === 'file') : undefined
+  // Whoever is in it comes first: a comparison is made to be sent to who is in it (SRV-101).
+  const near = new Set(laps.map((p) => p.author.id)), all = people && [...people].sort((x, y) => +near.has(y.id) - +near.has(x.id)).slice(0, 16)
   const row = (a: Action) => <SheetRow key={a.id} icon={<Icon name={a.icon} />} title={a.name?.(laps) ?? a.label} line={a === first ? 'A file, which you send yourself' : undefined} onClick={() => then(() => a.run(what, from))} />
   return (
     <div class="sd">
@@ -38,7 +40,7 @@ function Body({ what, from, close }: { what: Attach; from: HTMLElement; close: (
       {first ? row(first) : null}
       {people && !people.length ? null : <><h3 class="k-meta sd-h">Sample drivers</h3>
       <ul class="sd-people" aria-label="Send to">
-        {people?.map((u) => (
+        {all?.map((u) => (
           <li key={u.id}><button type="button" onClick={() => then(() => asMe(from, () => import('../messages/SendTo').then((m) => m.openSendTo(what, undefined, u.handle))))} aria-label={`Send to ${u.name}`}>
             <Avatar user={u} size={56} />
             <span class="sd-name">{u.name}</span>

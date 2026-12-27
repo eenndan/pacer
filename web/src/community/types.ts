@@ -32,7 +32,7 @@ export type Attached = { ref: Attach; gone: true } | { ref: Attach; gone?: false
 
 export const REACTIONS = ['fire', 'clean', 'late', 'how', 'ouch'] as const
 export type Reaction = (typeof REACTIONS)[number]
-export const REACTION_WORD: Record<Reaction, string> = { fire: 'Fire', clean: 'Clean', late: 'Late braker', how: 'How?', ouch: 'Ouch' }
+export const REACTION_WORD: Record<Reaction, string> = { fire: 'Fire', clean: 'Smooth', late: 'Brave', how: 'How?', ouch: 'Ouch' }
 export interface Reacted { counts: Partial<Record<Reaction, number>>; mine?: Reaction }
 
 // ---- 1 comments and reactions at a place -----------------------------------------------------------------

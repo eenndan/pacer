@@ -39,7 +39,7 @@ async function join_(p, name) {
   await p.page.keyboard.press('Enter')
   await on('button', 'Fill in', sheet).click()
   await sheet.getByLabel('Name').fill(name)
-  await sheet.getByLabel('Handle').fill(p.handle)
+  await sheet.getByLabel('Username').fill(p.handle)
   await on('radio', 'Helmet 3', sheet).click()
   ok(`${name} wears another helmet`, (await on('radio', 'Helmet 3', sheet).getAttribute('aria-checked')) === 'true')
   await p.shot('join')
