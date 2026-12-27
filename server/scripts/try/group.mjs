@@ -33,5 +33,18 @@ await eve.ask('social/setPrivacy', { messages: 'everyone' })
 // Four are in it: two times three at once are one too many for each other.
 const both = await Promise.all([ann.raw(`${M}addToThread`, t.id, [h[4], h[5], h[6]]), cat.raw(`${M}addToThread`, t.id, [h[7], h[9], h[5]])]), n = (await ann.ask(`${M}thread`, t.id)).people.length + 1
 ok(`eight at most, also at once (${n})`, n <= 8 && both.some((r) => !r.error) && !!(await ann.raw(`${M}addToThread`, t.id, [h[4], h[7], h[9], h[6], h[5]])).error)
+// What a second reader found: the ways round.
+const u = await ann.ask(`${M}startThread`, [h[1], h[3], h[7]]), hal = all[7], fay = all[5], word = `later${run}`
+await ann.ask(`${M}send`, u.id, { text: 'hello' }); await Promise.all([bob, dan, hal].map((p) => p.ask(`${M}answerRequest`, u.id, true)))
+const first = await bob.ask(`${M}send`, u.id, { text: 'I was here' }); await dan.ask(`${M}leaveThread`, u.id)
+await hal.ask(`${M}addToThread`, u.id, [h[5]]); await hal.ask(`${M}send`, u.id, { text: 'yes', replyTo: first.id })
+ok('who came later is not told which earlier word is answered', (await fay.ask(`${M}messages`, u.id)).items[0].replyTo === undefined && (await fay.ask(`${M}threads`)).items.find((x) => x.id === u.id).last.replyTo === undefined && (await ann.ask(`${M}messages`, u.id)).items[0].replyTo === first.id)
+await fay.ask(`${M}answerRequest`, u.id, false)
+ok('who said no is not asked again', await ann.fails('forbidden', `${M}addToThread`, u.id, [h[5]]) && await hal.fails('forbidden', `${M}addToThread`, u.id, [h[5]]))
+await Promise.all([ann, hal, dan, fay].map((p) => p.ask('social/block', h[1], true))); await hal.ask(`${M}nameThread`, u.id, word)
+ok('blocked by all, one has no later name of it, in no copy', await bob.fails('not-found', `${M}thread`, u.id) && !JSON.stringify(await bob.ask('more/account/takeOut')).includes(word))
+ok('and a group with one left in sight is a group still', (await ann.ask(`${M}thread`, u.id)).group === true && (await ann.ask(`${M}thread`, two.id).catch(() => ({}))).group === undefined)
+const v = await cat.ask(`${M}startThread`, [h[6], h[9]]); await cat.ask(`${M}send`, v.id, { text: 'hi' }); await Promise.all([6, 9].map((i) => all[i].ask('social/block', h[2], true))); await all[6].ask(`${M}answerRequest`, v.id, true).catch(() => {}); const named = await all[6].raw(`${M}nameThread`, v.id, word)
+ok('nor whoever began it', !JSON.stringify(await cat.ask('more/account/takeOut')).includes(word), JSON.stringify(named).slice(0, 80))
 ok('and nothing that is no list', await ann.fails('invalid', `${M}addToThread`, t.id, []) && await ann.fails('invalid', `${M}addToThread`, t.id, 'x') && await ann.fails('invalid', `${M}addToThread`, t.id, [1]))
 done()

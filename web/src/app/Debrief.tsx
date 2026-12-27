@@ -201,6 +201,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
             {prev ? <button type="button" onClick={compare}>Compare with your previous best</button> : null}
             <button type="button" onClick={() => close(() => void import('../friends/Choices').then((m) => m.openChoices(`open-${best.n}`)).catch(lost))}>Compare this lap</button>
             <button type="button" onClick={() => close(() => (location.hash = '#/recap/open'))}>Recap</button>
+            {demo ? <button type="button" onClick={post}>Share</button> : null}
           </> : null}
         </div>
         {demo || !more ? null : <label class="db-keep"><input type="checkbox" role="switch" defaultChecked={landsHere()} onChange={(e) => landHere(e.currentTarget.checked)} /><i aria-hidden="true" />New recordings open here</label>}

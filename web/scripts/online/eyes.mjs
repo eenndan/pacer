@@ -80,6 +80,7 @@ try {
   await pick(`cara_${salt}`)
   await on('button', 'Add').click()
   await chat.getByText('4 drivers').waitFor()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })   // on its way out it still has the focus, and what is typed
   await chat.getByRole('textbox', { name: /^Message to/ }).fill('Welcome Cara')
   await chat.getByRole('button', { name: 'Send', exact: true }).click()
   await chat.getByText('Welcome Cara').waitFor()
@@ -106,7 +107,7 @@ try {
   await link.page.waitForTimeout(1000)
   ok('signed out there is no list of nobody', !(await link.page.locator('.sd-people').count()))
   await link.shot('send')
-} catch (e) { ok(`stopped: ${e.message.split('\n')[0]}`, false) }
+} catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }
 ok('no page error', !errors.length, errors.join(' | '))
 await browser.close()
 process.exit(bad ? 1 : 0)

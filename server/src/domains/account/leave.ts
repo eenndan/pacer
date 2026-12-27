@@ -5,10 +5,10 @@ import { charge, limit } from '../../limit'
 import { tell } from '../../live'
 import { filmClockIn, traceIn } from '../../short'
 import { KNOWN } from '../../session'
-import { unblocked } from '../../see'
 import { list, sql, Sql } from '../../sql'
 import { without } from '../laps/remove'
 import { firsts, told } from '../laps/told'
+import { listed } from '../talk/messages'
 import { outOf } from './codes'
 import { recountComments } from '../people/comments'
 
@@ -46,8 +46,8 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['objections', sql`SELECT id, at, text, done_at, back, answer FROM objections WHERE user_id = ${me}`],
     ['analyses', sql`SELECT * FROM analyses WHERE author_id = ${me}`],
     ['analysisComments', sql`SELECT * FROM analysis_comments WHERE author_id = ${me}`],
-    // The name of a group that is before them, as in their list: not of one they left, nor where nobody they hear has spoken (SRV-101).
-    ['conversations', sql`SELECT t.id, CASE WHEN p.left_at IS NULL OR EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = t.id AND m.at > MAX(p.left_at, p.from_at) AND ${unblocked(c, sql`m.by_id`)}) THEN t.name END AS name, t.made_at, t.last_at, p.seen_at, p.muted, p.left_at, p.request FROM thread_people p JOIN threads t ON t.id = p.thread_id WHERE p.user_id = ${me}`],
+    // The name of a group that is before them, as in their list: not of one they left, nor where everybody they knew has blocked them (SRV-101).
+    ['conversations', sql`SELECT t.id, CASE WHEN ${listed(c)} THEN t.name END AS name, t.made_at, t.last_at, p.seen_at, p.muted, p.left_at, p.request FROM thread_people p JOIN threads t ON t.id = p.thread_id WHERE p.user_id = ${me}`],
     ['messages', sql`SELECT * FROM messages WHERE by_id = ${me}`],
     ['duels', sql`SELECT * FROM duels WHERE from_id = ${me} OR to_id = ${me}`],
     ['duelWords', sql`SELECT * FROM duel_words WHERE by_id = ${me}`],

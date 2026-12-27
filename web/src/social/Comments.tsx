@@ -91,12 +91,12 @@ export default function Comments(props: CommentsProps) {
     if (!props.ask) return
     hold(true)
     answer(null)
-    setAbout('here')
+    setAbout(props.ask.to !== undefined || props.ask.from > 0.002 ? 'here' : null)
     setHere({ f: props.ask.from, ...(props.ask.to === undefined ? {} : { to: props.ask.to }) })
     field.current?.focus({ preventScroll: true })
   }, [props.ask])
-  // Nobody has gone anywhere on the lap yet: it is the lap that is spoken of, not its first metre (SRV-101).
-  const about = chosen ?? (here && (here.to !== undefined || here.f > 0.002) ? 'here' : 'lap')
+  // It is the lap that is spoken of, until one says a place (SRV-101): the film runs by itself, and where it was when one began to write is nowhere one went.
+  const about = chosen ?? 'lap'
   const inCorner = here && here.to === undefined ? cornerAt(corners, here.f, L) : undefined
   const at: { from: number; to?: number } | null = answered ? null : drawn ? { from: drawn.at } : !here || about === 'lap' ? null : about === 'corner' && inCorner ? { from: inCorner.enter, to: inCorner.exit } : { from: here.f, to: here.to }
 

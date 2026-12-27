@@ -11,7 +11,7 @@ import { People } from './People'
 
 function Who(props: { done: (id: string) => void }) {
   const [picked, pick] = useState<string[]>([]), [busy, set] = useState(false), [name, call] = useState('')
-  const go = () => { set(true); startThread(picked).then((t) => (picked.length > 1 && name.trim() ? nameThread(t.id, name) : t)).then((t) => props.done(t.id), (e) => { set(false); toast(lineOf(e), { bad: true }) }) }
+  const go = () => { set(true); startThread(picked).then((t) => /* the one these people have already keeps its name */ (picked.length > 1 && name.trim() && !t.name && !t.request ? nameThread(t.id, name) : t)).then((t) => props.done(t.id), (e) => { set(false); toast(lineOf(e), { bad: true }) }) }
   return <div class="nm"><People picked={picked} onPick={pick} max={GROUP_MAX - 1} only={(u) => (byFile(u) ? 'Reads no messages here. Send them a lap file' : null)} /><div class={`nm-foot ${picked.length > 1 ? 'snd' : ''}`}>{picked.length > 1 ? <input type="text" class="snd-say" placeholder="Name the group" aria-label="Name of the group" autocomplete="off" maxLength={GROUP_NAME_MAX} value={name} onInput={(e) => call(e.currentTarget.value)} /> : null}<button type="button" class="k-btn primary wide" disabled={!picked.length || busy} onClick={go}>{picked.length > 1 ? `Start a group of ${picked.length + 1}` : 'Chat'}</button></div></div>
 }
 export function newMessage(): Promise<void> {

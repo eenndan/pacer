@@ -80,7 +80,7 @@ export type CornerFilters = LeaderboardFilters & { vehicleClass: VehicleClass }
 
 /** `talk`: over the comparison that is attached (WEB-268); its sound is talk/keep.ts's, by the message's id. */
 export interface Message { id: string; threadId: string; from: User; at: number; text: string; attach?: Attached; talk?: Talk; reacted?: Reacted; replyTo?: string; deleted?: true; mine?: boolean; sample?: boolean }
-export interface Thread { id: string; people: User[] /* without the reader */; name?: string; last: Message | null; unread: number; request?: true; muted?: boolean; sample?: boolean }
+export interface Thread { id: string; people: User[] /* without the reader */; /** Not of two, however few are left in it. */ group?: true; name?: string; last: Message | null; unread: number; request?: true; muted?: boolean; sample?: boolean }
 export interface MessageDraft { key?: string; text: string; attach?: Attach; talk?: Talk; sound?: Blob; replyTo?: string }
 export const MESSAGE_MAX = 1000
 export const GROUP_MAX = 8, GROUP_NAME_MAX = 40

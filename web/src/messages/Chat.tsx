@@ -110,7 +110,7 @@ export default function Chat(props: { id: string }) {
   const here = (m: Message) => { if (m.attach && !m.attach.gone) say.current?.put(m.attach.ref, m) }
 
   if (live.error) return <section class="ms-chat"><header class="ms-top"><Back /></header><div class="ms-idle"><p class="k-head">{live.error}</p><div class="k-chips"><a class="k-btn" href={to.messages()}>All messages</a><button type="button" class="k-btn" onClick={live.retry}>Try again</button></div></div></section>
-  const t = data?.t, one = t?.people.length === 1 ? t.people[0]! : null, name = t ? nameOf(t) : '', by = new Map(all.map((m) => [m.id, m])), news = unread.current ? all.filter((m) => !m.mine).slice(-unread.current)[0]?.id : null
+  const t = data?.t, one = t && !t.group ? t.people[0] ?? null : null, name = t ? nameOf(t) : '', by = new Map(all.map((m) => [m.id, m])), news = unread.current ? all.filter((m) => !m.mine).slice(-unread.current)[0]?.id : null
   return (
     <section class="ms-chat" aria-label={name || 'Conversation'}>
       {t ? <h1 class="soc-sr" tabIndex={-1} key={t.id}>{name}</h1> : null}
@@ -177,9 +177,9 @@ function More({ t, close }: { t: Thread; close: () => void }) {
 }
 const more = (t: Thread): Promise<void> => openSheet({ title: 'Add a driver', tall: 0.86 }, (close) => <More t={t} close={close} />)
 function menu(t: Thread, again: () => void): Promise<void> {
-  const one = t.people.length === 1 ? t.people[0]! : null
+  const one = t.group ? null : t.people[0] ?? null
   return openSheet({ title: nameOf(t) }, (close) => <>
-    {one || t.request ? null : <>
+    {!t.group || t.request ? null : <>
       <SheetRow icon={<Icon name="pencil-simple" />} title={t.name ? 'Change the name' : 'Name this group'} onClick={() => { close(); setTimeout(() => void named(t), 220) }} />
       {t.people.length < GROUP_MAX - 1 ? <SheetRow icon={<Icon name="plus" />} title="Add a driver" line="They see what is written from now on" onClick={() => { close(); setTimeout(() => void more(t), 220) }} /> : null}
     </>}

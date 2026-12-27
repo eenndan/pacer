@@ -17,7 +17,7 @@ const SAY = [
   [/Say it about this place/, 'Add a comment'],
   [/This moment/, 'the place itself, by its name'],
   [/open session/, 'last recording'],
-  [/['">]S\{i \+ 1\}|['">]S[123]\b/, 'First, Middle, Last third'],
+  [/['">]S\{\w+ \+ 1\}|['">]S[123]\b/, 'First, Middle, Last third'],
   [/'PB'/, 'the figure alone'],
 ]
 const files = PEOPLE.flatMap((d) => { try { return readdirSync(join(web, d), { recursive: true }).map((f) => join(d, f)) } catch { return [] } }).filter((f) => /\.tsx?$/.test(f) && !/check\.ts$|node_modules|\/dev\./.test(f))

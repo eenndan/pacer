@@ -175,7 +175,8 @@ function lookLater(r: Reader): void {
   setTimeout(() => idle(() => void (async () => {
     for (const [trackId, cls] of placesOf(r, r.id)) { const track = r.track(trackId); if (track) await noteLost(r, [await cornerTimes(track, cls, r, true)]) }
     looked = key
-  })().catch(console.error).finally(() => (busy = false))), 4000)
+    // One of them was deleted meanwhile: nothing is wrong, and with the laps there are now it is looked again.
+  })().catch((e) => { if ((e as { code?: string }).code !== 'not-found') console.error(e) }).finally(() => (busy = false))), 4000)
 }
 
 /** For Activity: the corners the reader lost, one item for a lap that took some. Quick: what is not worked out yet comes next time. */

@@ -217,4 +217,19 @@ export default {
     await sheet.getByRole('button', { name: 'Post', exact: true }).waitFor({ timeout: 8000 })
     await sheet.getByText(/guessed the start line/).waitFor()
   } },
+  // What one sends in a chat is one's own lap: theirs stood there, and one's own behind a tab.
+  'own-laps-first-in-a-chat': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/u/kerb_heron')
+    await page.getByRole('main').getByRole('button', { name: 'Message' }).or(page.getByRole('main').getByRole('link', { name: 'Message' })).first().click()
+    await on('button', 'Attach a lap or a comparison').click()
+    const sheet = on('dialog', 'Attach'), first = sheet.locator('.ap-list button').first()
+    await first.waitFor()
+    expect(!/Kerb Heron/.test(await sheet.locator('.ap-list').innerText()), 'theirs come first')
+    step('and it goes')
+    await first.click()
+    await on('button', 'Attach lap').click()
+    const chat = page.getByRole('region', { name: 'Kerb Heron' })
+    await chat.getByRole('button', { name: 'Send', exact: true }).click()
+    await chat.getByRole('link', { name: /^Open the lap/ }).last().waitFor()
+  } },
 }

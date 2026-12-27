@@ -35,7 +35,7 @@ export default function ReviewPage({ args }: PageProps) {
 }
 
 /** The corner a question names in its words: "Why am I slow in turn 2?" (SRV-101). */
-const named = (ask: string): number | undefined => { const n = /\b(?:turn|corner|[ct])\s*(\d{1,2})\b/i.exec(ask)?.[1]; return n ? Number(n) : undefined }
+const named = (ask: string, has: readonly { n: number }[]): number | undefined => { const n = /\b(?:[Tt]urn|[Cc]orner)\s*(\d{1,2})\b|\b[CT](\d{1,2})\b/.exec(ask), at = Number(n?.[1] ?? n?.[2]); return n && has.some((r) => r.n === at) ? at : undefined }
 function One(props: { q: ReviewRequest; me: string }) {
   // Asked without a lap to hold it against, nothing said where the time goes, and an answer was a guess (SRV-101): it stands beside one's own then.
   const { q, me } = props, own = q.reviews.some((v) => v.by.id === me), may = !q.mine && q.state !== 'closed' && !own
@@ -47,7 +47,7 @@ function One(props: { q: ReviewRequest; me: string }) {
   useEffect(() => { if (may) void write().catch(() => {}) }, [may])
   const show = (n: number | null) => { light(n); const p = laps?.answer.parts.find((x) => x.corner === n); zoom(p ? [Math.max(0, p.from - 0.03), Math.min(1, p.to + 0.03)] : [0, 1]) }
   // It begins at the corner that was asked about, else where most of the time is.
-  useEffect(() => { if (laps && lit === null) light(q.corners[0] ?? named(q.ask) ?? q.reviews[0]?.first ?? [...laps.rows].sort((a, b) => b.dMs - a.dMs)[0]?.n ?? null) }, [laps])
+  useEffect(() => { if (laps && lit === null) light(q.corners[0] ?? named(q.ask, laps.rows) ?? q.reviews[0]?.first ?? [...laps.rows].sort((a, b) => b.dMs - a.dMs)[0]?.n ?? null) }, [laps])
   const writing = may && mode === 'write', pins: Pin[] = !laps ? [] : (writing ? (draft?.notes ?? []).map((n) => ({ id: n.key, atM: n.atM, text: n.text })) : q.reviews.flatMap((v) => v.notes)).map((n) => ({ id: 'id' in n ? n.id : '', at: n.atM / laps.lengthM, label: n.text, kind: 'comment' as const }))
   const whom = [...(q.to.users ?? []).map((u) => u.name), ...(q.to.club ? [q.to.club.name] : []), ...(q.to.anyone ? ['anyone'] : [])].join(', ')
   return (
