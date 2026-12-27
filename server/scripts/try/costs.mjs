@@ -107,9 +107,10 @@ ok('another line knows nothing of it', (await code(await as(undefined, '', `${ip
 
 // ---- the dearest, so many in a minute: they hold up everybody. In this small store each counts for one of six hundred; how much more in a full one, scripts/flood.mjs shows.
 const quick = await there('cost_q', `${far}.6`), qid = (await quick.ask('social/me')).id
-await minute(`dear|${qid}`, 599)
-const few = [await code(quick, 'social/recordBook'), await code(quick, 'social/recordBook')].join()
-ok('of the dearest questions there is an end in a minute, and of one track’s book and the feed none', (few === 'ok,unavailable' || few === 'ok,ok' && new Date().getSeconds() < 3) && (await code(quick, 'social/recordBook', theirs.track.id)) === 'ok' && (await code(quick, 'social/feed')) === 'ok')
+await minute(`dear|${qid}`, 600)
+const none_ = [await code(quick, 'social/recordBook'), await code(quick, 'social/explore'), await code(quick, 'social/recordBook', theirs.track.id), await code(quick, 'social/feed')].join()
+await minute(`dear|${qid}`, 500)
+ok('of the dearest questions there is an end in a minute, and of one track’s book and the feed none', none_ === 'unavailable,unavailable,ok,ok' && (await code(quick, 'social/recordBook')) === 'ok')
 const some = await there('cost_r', `${far}.4`), sold = await there('cost_v', `${far}.4`)
 await years((await sold.ask('social/me')).id, 30); await minute(`dear-line|${far}.4`, 2400)
 ok('new accounts on one line have so many together, and who was there before has their own', (await code(some, 'social/recordBook')) === 'unavailable' && (await code(sold, 'social/recordBook')) === 'ok')
