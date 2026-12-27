@@ -1,7 +1,7 @@
 // Everything about me, to take along; and the way out, which leaves nothing behind.
 import type { User } from '../../../../web/src/social/contracts'
 import { need, no, type Ctx } from '../../ctx'
-import { limit } from '../../limit'
+import { charge, limit } from '../../limit'
 import { tell } from '../../live'
 import { filmClockIn, traceIn } from '../../short'
 import { KNOWN } from '../../session'
@@ -94,8 +94,8 @@ export async function takeOut(c: Ctx): Promise<Response> {
   const from = text(), utf8 = new TextEncoder()
   const body = new ReadableStream<Uint8Array>({
     // What breaks off is no whole JSON: the page says that it did not come.
-    pull: async (to) => { const n = await from.next(); if (n.done) to.close(); else to.enqueue(utf8.encode(n.value)) },
-    cancel: async () => void (await from.return(undefined)),
+    pull: async (to) => { const n = await from.next(); if (n.done) { to.close(); charge(c) } else to.enqueue(utf8.encode(n.value)) },
+    cancel: async () => { await from.return(undefined); charge(c) },
   })
   return new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
 }

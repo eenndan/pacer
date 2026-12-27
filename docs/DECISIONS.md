@@ -839,6 +839,21 @@ and they name items in the maintainers' private notes, which are not in this rep
 | SRV-90.2 | The same without films, or for two recordings | not used | default applied 2026-12-26 | Without films 24 corners told wrongly for 21; of two recordings 5.8 % for 0.6 |
 | SRV-90.3 | Does it go with a post | no: it stays in this browser | default applied 2026-12-26 | What is posted, and lap times, stay as they are |
 | SRV-90.4 | Built before a real recording was tried | yes; `web/scripts/motion-real.mts` tries one, and the note says what would take it out again | default applied 2026-12-26 | It holds on held-out made-up ones. The main session tried one real recording since: 158 of 194 corners felt, none by a sensor read beside the lap, so it stays; whether what it tells is so is not known |
+| SRV-101.1 | A picture of another's lap | of a public one, always with its driver's name; not of one for followers, nor out of a file | default applied 2026-12-26 | It could be on a picture beside one's own already; a club's head could save none of its quickest |
+| SRV-101.2 | A face pressed in Send | chooses that driver; Send is a press of its own | default applied 2026-12-26 | One press sent it without a word, and nothing took it back |
+| SRV-101.3 | Add to story from Send | shown first, with a line of words; under a lap just posted it stays one press | default applied 2026-12-26 | Another's lap was up as one's own before it was seen |
+| SRV-101.4 | A review asked for without a second lap | stands beside the answerer's own best lap there, for the answerer alone | default applied 2026-12-26 | The advice was a guess; the one who asked has not chosen that lap |
+| SRV-101.5 | Addresses in messages | those of a page here can be pressed, others stay words | default applied 2026-12-26 | Where another leads is not known |
+| SRV-101.6 | Who drove, where it is not whose account it is | not built | open, the owner's | It needs a field on the server, and a word on whose record and whose figures they are |
+
+SRV-99, quick with 20,000 drivers ([many-drivers.md](research/many-drivers.md) has every figure):
+
+| # | Question | Answer | Whose | Why |
+|---|---|---|---|---|
+| SRV-99.1 | Where laps' traces go before the database is full: the bucket, or the same row written short | the same row, written short, and the two clocks beside it too | default applied 2026-12-27 | 13.3 KB a lap became 5.8. The bucket would take 2.1 more off it, but a list of 30 laps is then 30 questions, and there are two places to delete from, restore and guard |
+| SRV-99.2 | When old laps are made short | a week after this clean-up began to come without a gap; from then on `wrangler rollback` goes no further back than SRV-99 | default applied 2026-12-27 | a Worker from before reads no short lap |
+| SRV-99.3 | Fewer rows for a search of one letter | not done: 12,000 remain | default applied 2026-12-27 | the first thousand names are found and put in order; with fewer the answer would be another |
+| SRV-99.4 | A block that comes and goes within one question (40 ms) may leave the reader's own list as it was until midnight | left so, and written where it is made | default applied 2026-12-27 | nobody sees a lap they may not; closing it would cost each visit rows |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

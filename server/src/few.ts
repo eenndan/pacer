@@ -10,7 +10,7 @@ import { find } from './finds'
 import { idAt, known, profilesOf } from './profile'
 import { away, ranks } from './see'
 import { list, sql } from './sql'
-import { byName, seesTrack, trackPagesOf } from './tracks'
+import { byName, seesTrackAt, trackPagesOf } from './tracks'
 
 const PAIRS = 12, NAMES = 6, FOUND_MAX = 100
 const word = (v: unknown): string => (typeof v === 'string' && v.length <= 200 ? v : '')
@@ -85,7 +85,7 @@ const text = (v: unknown): string => { if (typeof v !== 'string' || v.length > 2
 const named = (c: Ctx, q: unknown): Promise<string[]> => find(c, 'user', text(q), sql`x.id NOT IN ${away(c)}`, FOUND_MAX)
 /** The first few of that name, and how many there are, a hundred of each at most (`search`). */
 export async function found(c: Ctx, q: unknown): Promise<Found> {
-  const ids = await named(c, q), at = await find(c, 'track', text(q), sql`EXISTS (SELECT 1 FROM tracks t WHERE t.id = x.id AND ${seesTrack(c)})`, FOUND_MAX), some = ids.slice(0, NAMES)
+  const ids = await named(c, q), at = await find(c, 'track', text(q), seesTrackAt(c), FOUND_MAX), some = ids.slice(0, NAMES)
   const [who, tracks] = await Promise.all([profilesOf(c, some), trackPagesOf(c, at.slice(0, NAMES), 0)])
   return { drivers: some.flatMap((id) => who.get(id) ?? []), tracks, total: ids.length + at.length }
 }
