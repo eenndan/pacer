@@ -14,7 +14,7 @@
 .cc-name { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
 .cc-name > i { flex: none; width: 16px; height: 16px; border-radius: 50%; font: 700 11px/16px inherit; font-size: 11px; line-height: 16px; font-style: normal; font-weight: 700; text-align: center; color: #0b0b0d; background: var(--me); }
 .cc-name > span, .cc-who > .k-meta { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.cc.one.tile > .cc-media { aspect-ratio: 16 / 10; } .cc.one.tile > .cc-media::after { content: ""; position: absolute; inset: calc(45% - var(--up, 0px) * 3) 0 0; background: var(--g-scrim); } .cc-time { position: absolute; z-index: 1; left: var(--s3); bottom: var(--s2); color: #fff; }
+.cc.one.tile > .cc-media { aspect-ratio: 16 / 10; } .cc.one.tile > .cc-media::after { content: ""; position: absolute; inset: calc(45% - var(--up, 0px) * 3) 0 0; background: var(--g-scrim); } .cc.one.tile.placed > .cc-media::after { content: none; /* it lay over the corner; the track leaves the time its room */ } .cc-time { position: absolute; z-index: 1; left: var(--s3); bottom: var(--s2); color: #fff; }
 .cc-side.s1 .cc-name > i { background: var(--rival); } .cc-side.s2 .cc-name > i { background: var(--third); } .cc-side.s3 .cc-name > i { background: var(--fourth); }
 [data-theme=light] .cc-name > i { color: #fff; }
 .cc-line { min-height: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

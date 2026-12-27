@@ -12,6 +12,7 @@ import type { LapPost } from '../social/contracts'
 import { atFraction, fractionAt } from '../social/maths'
 import { compareHref, hrefOf } from './attach'
 import { cornerLine, factsOf, keyCorner, type Facts } from './facts'
+import { CornerMap, cornerAt } from './CornerMap'
 import { Shot } from './Shot'
 import type { Attached } from './types'
 import './CompareCard.css'
@@ -76,34 +77,35 @@ export function CompareCard(props: CompareCardProps) {
   const { of, look = 'tile' } = props, [a, b] = of.gone ? [] : of.ref.kind === 'collection' ? [of.laps[0]] : of.laps, post = of.ref.kind === 'compare' ? props.from : of.ref.kind === 'analysis' || of.ref.kind === 'duel' ? of.ref.id : undefined
   const href = of.ref.kind === 'compare' ? compareHref(of.ref, post) : hrefOf(of.ref), table = of.ref.kind === 'compare' ? of.ref : undefined, more = table?.more?.length ?? 0, seat = table?.seat ?? (of.gone ? undefined : of.seat) ?? 1
   const [f, set] = useState<Facts | null>(null), [failed, fail] = useState(false), [playing, play] = useState(false), box = useRef<HTMLDivElement>(null)
+  // Sent with a place it says that place: "Spread over the lap" stood under a corner that was meant.
+  const at = of.ref.kind === 'compare' || of.ref.kind === 'lap' ? of.ref.at?.atM : undefined, placed = !b && at !== undefined
   // Worked out once it is nearly in view: a long feed asks for no more than what is looked at.
   useEffect(() => {
     set(null)
     fail(false)
     play(false)
-    if (!a || !b) return
+    if (!a || !(b || placed)) return
     let on = true
     const io = new IntersectionObserver((all) => {
       if (!all.some((e) => e.isIntersecting)) return
       io.disconnect()
-      factsOf(a, b, post).then((x) => { if (on) set(x) }, () => { if (on) fail(true) })
+      factsOf(a, b ?? a, post).then((x) => { if (on) set(x) }, () => { if (on) fail(true) })
     }, { rootMargin: '300px' })
     io.observe(box.current!)
     return () => { on = false; io.disconnect() }
-  }, [a?.id, b?.id])
+  }, [a?.id, b?.id, placed])
   if (of.gone) return <div class={`cc ${look} gone ${props.class ?? ''}`}><Icon name="link-simple" size={20} /><span class="k-meta">No longer available</span></div>
   const open = (e: MouseEvent) => { if (props.onOpen) { e.preventDefault(); props.onOpen() } }
   if (!a) return <div class={`cc ${look} bare ${props.class ?? ''}`}><a class="cc-open" href={href} onClick={open}><b>{of.title}</b><Icon name="caret-right" size={18} /></a></div>
   // A collection is not its first two laps (SRV-101): those stood there, compared, and its name nowhere.
   if (of.ref.kind === 'collection') return <div class={`cc ${look} set ${props.class ?? ''}`}><div class="cc-media"><Shot post={a} ratio="16:9" /></div><a class="cc-open" href={href} onClick={open}><b>{of.title}</b><span class="k-meta">{of.laps.length < 6 ? `Collection · ${of.laps.length} ${of.laps.length === 1 ? 'lap' : 'laps'}` : 'Collection' /* a message brings six of them at most (server, talk/attach.ts) */}</span></a></div>
   const delta = b ? <DeltaPill s={a.lapTimeS - b.lapTimeS} size={look === 'row' ? 's' : 'm'} bare={look === 'row'} level={a.author.id === b.author.id ? ownLevel(a, b) || undefined : lapLevel(a, b)} title={`${a.author.name} to ${b.author.name}`} /> : null
-  // Sent with a place it says that place: "Spread over the lap" stood under a corner that was meant.
-  const at = of.ref.kind === 'compare' ? of.ref.at?.atM : undefined, meant = at === undefined ? undefined : f?.compared.rows.find((r) => at >= r.enter * a.trace.lengthM - 5 && at <= r.exit * a.trace.lengthM + 5)
+  const meant = at === undefined ? undefined : cornerAt(f, at, a.trace.lengthM)
   const key = meant ? cornerLine(meant) : at !== undefined ? a.track.name : f && !f.level ? keyCorner(f) : null
   return (
-    <div ref={box} class={`cc ${look} ${b ? '' : 'one'} ${props.class ?? ''}`}>
+    <div ref={box} class={`cc ${look} ${b ? '' : 'one'} ${placed ? 'placed' : ''} ${props.class ?? ''}`}>
       <div class="cc-media" onClick={b ? undefined : () => box.current!.querySelector<HTMLElement>('.cc-open')!.click()}>
-        {b ? <PairMap small={look === 'row'} seat={seat} f={f} a={a} playing={playing} onEnd={() => play(false)} /> : <><Shot post={a} ratio="16:9" />{look === 'tile' ? <LapTime s={a.lapTimeS} size="l" class="cc-time" /> : null}</>}
+        {b ? <PairMap small={look === 'row'} seat={seat} f={f} a={a} playing={playing} onEnd={() => play(false)} /> : <>{placed ? <CornerMap post={a} f={f} failed={failed} atM={at!} small={look === 'row'} foot={look === 'tile' ? 0.26 : 0} /> : <Shot post={a} ratio="16:9" />}{look === 'tile' ? <LapTime s={a.lapTimeS} size="l" class="cc-time" /> : null}</>}
         {b ? <button type="button" class="k-icon-btn on-media cc-play" disabled={!f} aria-label={playing ? 'Stop' : 'Play both laps on the map'} onClick={() => play(!playing)}><Icon name={playing ? 'pause' : 'play'} fill size={20} /></button> : null}
         {b && look === 'tile' ? <span class="cc-delta">{delta}</span> : null}
       </div>
