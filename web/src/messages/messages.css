@@ -84,3 +84,5 @@ a.ms-face { position: relative; z-index: 1; } a.ms-face::after { content: ""; po
 }
 @media (prefers-reduced-motion: reduce) { .ms-m, .ms-pop, .ms-dots > i { animation: none !important; } }
 .ms a:hover { text-decoration: none; }
+.ms-cannot { display: flex; align-items: center; gap: 4px; margin: var(--s2) 0 0; }
+textarea.snd-say { font-family: inherit; padding-block: 11px; line-height: 22px; resize: none; overflow-y: auto; } .snd:has(textarea) { align-items: flex-end; }

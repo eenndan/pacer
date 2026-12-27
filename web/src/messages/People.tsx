@@ -44,7 +44,7 @@ async function everyone(): Promise<{ all: Any[]; next: string | null }> {
 }
 
 /** `picked`: handles. `max`: so many at most. `only`: these alone may be picked, with the reason for the others. */
-export function People(props: { picked: readonly string[]; onPick: (handles: string[]) => void; max: number; only?: (u: User) => string | null; /** Whoever it is about comes first. */ near?: readonly User[]; class?: string; /** A group was pressed; without it none is shown. */ onGroup?: (t: Thread) => void; /** Those chosen, where they are chosen beside drivers. */ groups?: readonly Thread[] }) {
+export function People(props: { picked: readonly string[]; onPick: (handles: string[]) => void; max: number; only?: (u: User) => string | null; /** Whoever it is about comes first. */ near?: readonly User[]; class?: string; /** A group was pressed; without it none is shown. */ onGroup?: (t: Thread) => void; /** Those chosen, where they are chosen beside drivers. */ groups?: readonly Thread[]; /** What is to be known of them first; they may be chosen all the same. */ note?: (of: readonly User[]) => string | null }) {
   const [all, set] = useState<Any[] | null>(null), [q, ask] = useState(''), [older, look] = useState<string | null>(null)
   // Those of my clubs come after those I know, and are left out where they are among them; `more`: whoever is not there yet.
   const add = (more: readonly Any[]) => set((was) => { const got = new Map(more.map((x) => [idOf(x), x])), had = (was ?? []).map((x) => { const y = got.get(idOf(x)); return 't' in x || x.of || !y || 't' in y || !y.of ? x : { ...x, of: y.of } }), ids = new Set(had.map(idOf)); return [...had, ...more.filter((x) => !ids.has(idOf(x)))] })
@@ -82,7 +82,7 @@ export function People(props: { picked: readonly string[]; onPick: (handles: str
             const { t, line } = x, on = groups?.some((g) => g.id === t.id) ?? false, no = !groups && picked.length ? 'A group by itself' : !on && full ? `${max} at most` : null
             return (
               <button key={t.id} type="button" class="pp-row" aria-pressed={groups ? on : undefined} disabled={!!no} onClick={() => group(groups?.find((g) => g.id === t.id) ?? t)}>
-                <Faces people={t.people} size={44} /><span class="pp-who"><b>{nameOf(t)}</b><span class="k-meta">{no ?? line}</span></span>
+                <Faces people={t.people} size={44} /><span class="pp-who"><b>{nameOf(t)}</b><span class="k-meta">{no ?? props.note?.(t.people) ?? line}</span></span>
                 {groups ? <span class="pp-tick" aria-hidden="true">{on ? <Icon name="check" size={16} /> : null}</span> : <Icon name="caret-right" size={18} />}
               </button>
             )
@@ -90,7 +90,7 @@ export function People(props: { picked: readonly string[]; onPick: (handles: str
           const { user: u, line } = x, on = picked.includes(u.handle), no = props.only?.(u) ?? null
           return (
             <button key={u.id} type="button" class="pp-row" aria-pressed={on} disabled={!!no || (!on && full)} onClick={() => toggle(u.handle)}>
-              <Avatar user={u} size={44} /><span class="pp-who"><b>{u.name}</b><span class="k-meta">{no ?? (!on && full ? `${max} at most` : line)}</span></span>
+              <Avatar user={u} size={44} /><span class="pp-who"><b>{u.name}</b><span class="k-meta">{no ?? (!on && full ? `${max} at most` : props.note?.([u]) ?? line)}</span></span>
               <span class="pp-tick" aria-hidden="true">{on ? <Icon name="check" size={16} /> : null}</span>
             </button>
           )

@@ -71,6 +71,12 @@ export default {
     // As many as before may be left: it is said all the same, for the line says of what.
     await enter(page, on('button', 'This year'))
     await says(page, 'Rental, this year: ')
+    await enter(page, on('tab', 'Corners').or(on('radio', 'Corners')))
+    await until(page, () => !!document.querySelector('.kg-list'), 'the corners are not there')
+    // Of the corners alone: the leaderboard has said "Rental: " before them.
+    await page.evaluate(() => { window.__said = [] })
+    await enter(page, on('button', 'This year'))
+    await until(page, () => window.__said.some((t) => /^Rental: \d+ corners?/.test(t)), 'the corners do not say what is left', null, 8000)
   },
   'club-by-keys': async ({ page, go, on, step }) => {
     await listens(page)

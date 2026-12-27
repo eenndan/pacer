@@ -20,8 +20,47 @@ import { deal } from './edge-runner.mjs'
  *  its own cases, and with a folder it asked nothing and said that all was well.
  *  `of`, `args`: the same file run another way: a few cases are for each pull request, and all of them for afterwards.
  *  `alone`: it holds films that a browser makes to a time, so nobody computes beside it: after the others, by itself. */
+// One a line, by the alphabet: in one line together, every stream that brought one met all others in it.
 const WALKS = {
-  again: { s: 13, bare: true }, 'film-gone': { s: 45, empty: true }, another: { s: 45 }, badline: { s: 40, bare: true }, badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] }, day: { s: 32 }, dayfound: { s: 60 }, due: { s: 15 }, duel: { s: 11 }, eyes: { s: 14 }, felt: { s: 150, empty: true }, filed: { s: 25 }, first: { s: 205, empty: true }, halfway: { s: 45, bare: true }, halfways: { s: 200, bare: true, of: 'halfway', args: ['--all'] }, keep: { s: 69, alone: true }, keys: { s: 16 }, laid: { s: 57 }, learn: { s: 47, empty: true }, left: { s: 88, empty: true }, midway: { s: 15 }, newcomer: { s: 94 }, notices: { s: 44 }, outlasts: { s: 82 }, person: { s: 45, own: true }, pictures: { s: 116 }, pressed: { s: 12, bare: true }, resent: { s: 7 }, said: { s: 40 }, sight: { s: 40, bare: true }, 'sight-large': { s: 55, bare: true, of: 'sight', args: ['--large'] }, signin: { s: 15 }, signout: { s: 13 }, tabs: { s: 29 }, told: { s: 28 }, together: { s: 233, empty: true }, two: { s: 40 },
+  again: { s: 13, bare: true },
+  another: { s: 45 },
+  badline: { s: 40, bare: true },
+  badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] },
+  day: { s: 32 },
+  dayfound: { s: 60 },
+  due: { s: 15 },
+  duel: { s: 11 },
+  eyes: { s: 24 },
+  felt: { s: 150, empty: true },
+  filed: { s: 25 },
+  'film-gone': { s: 45, empty: true },
+  first: { s: 205, empty: true },
+  halfway: { s: 45, bare: true },
+  halfways: { s: 200, bare: true, of: 'halfway', args: ['--all'] },
+  homescreen: { s: 30, bare: true },
+  keep: { s: 69, alone: true },
+  keys: { s: 16 },
+  laid: { s: 57 },
+  learn: { s: 47, empty: true },
+  left: { s: 88, empty: true },
+  midway: { s: 15 },
+  newcomer: { s: 94 },
+  notices: { s: 44 },
+  outlasts: { s: 82 },
+  person: { s: 45, own: true },
+  pictures: { s: 116 },
+  pressed: { s: 12, bare: true },
+  resent: { s: 7 },
+  said: { s: 40 },
+  seen: { s: 36 },
+  sight: { s: 40, bare: true },
+  'sight-large': { s: 55, bare: true, of: 'sight', args: ['--large'] },
+  signin: { s: 15 },
+  signout: { s: 13 },
+  tabs: { s: 29 },
+  together: { s: 233, empty: true },
+  told: { s: 28 },
+  two: { s: 40 },
 }
 /** What is no walk to be run by itself, and why. */
 const NOT = {

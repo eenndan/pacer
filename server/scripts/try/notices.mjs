@@ -6,7 +6,9 @@ const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { 
 const A = 'more/account/', M = 'community/messages/', S = 'more/staff/', h = (x) => `nt_${x}_${run}`, mail = (x) => `${h(x)}@example.test`, [bad, bob, cat, boss] = await Promise.all(['bad', 'bob', 'cat', 'boss'].map((x) => as(h(x)))), ids = Object.fromEntries((await db(`SELECT handle, id FROM users WHERE handle LIKE 'nt\\_%\\_${run}' ESCAPE '\\'`)).map(([k, v]) => [k.split('_')[1], v]))
 await db(`UPDATE users SET staff = 1, email = '${mail('boss')}' WHERE id = '${ids.boss}'`); await db(`UPDATE users SET email = '${mail('bad')}' WHERE id = '${ids.bad}'`); await db(`UPDATE users SET messages_for = 'everyone' WHERE handle LIKE 'nt\\_%\\_${run}' ESCAPE '\\'`)
 await monthOld(bob, cat)   // who report more here than one does on a first day
-const mails = async (to) => boss.ask(`${A}outbox`, to), list = async (done) => await reportsOf(boss, done), of = async (id, done) => (await list(done)).find((r) => r.aboutId === id), log = async () => (await boss.ask(`${S}log`)).items
+const mails = async (to) => boss.ask(`${A}outbox`, to), list = async (done) => await reportsOf(boss, done), of = async (id, done) => (await list(done)).find((r) => r.aboutId === id), 
+  // Page by page: others of these scripts act as staff at the same time, and on a slow machine what this one did first was behind the first fifty.
+  log = async () => { const all = []; for (let next = null, n = 0; n < 40; n++) { const p = await boss.ask(`${S}log`, ...(next ? [next] : [])); all.push(...p.items); if (!(next = p.next)) break } return all }
 const given = await sampleDrive(), share = (who, name) => who.ask('social/share', { track: { name: `Notices ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: name, visibility: 'public' })
 const [his, hers] = [await share(bad, 'His'), await share(bob, 'Hers')]
 const t = await bad.ask(`${M}startThread`, [h('bob')]), rude = await bad.ask(`${M}send`, t.id, { text: 'Rude words' }), fine = await bad.ask(`${M}send`, t.id, { text: 'Fine words', replyTo: rude.id })
