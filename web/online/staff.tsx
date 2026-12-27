@@ -17,7 +17,7 @@ import './signin.css'
 import './staff.css'
 import { ask } from './wire'
 
-const KIND = { driver: 'Driver', lap: 'Lap', comment: 'Comment', club: 'Club', challenge: 'Challenge', message: 'Message', story: 'Story', analysis: 'Comparison', 'analysis-comment': 'Comment under a comparison', 'duel-word': 'Said in a duel', 'day-word': 'Said in a day', review: 'Review', notice: 'Problem' } as const
+const KIND = { driver: 'Driver', lap: 'Lap', comment: 'Comment', club: 'Club', challenge: 'Challenge', message: 'Message', story: 'Story', analysis: 'Comparison', 'analysis-comment': 'Comment under a comparison', 'duel-word': 'Said in a duel', 'day-word': 'Said in a day', review: 'Review', 'club-post': 'Club news', 'club-answer': 'Answer in a club', notice: 'Problem' } as const
 const DONE: Record<Outcome, string> = { nothing: 'Nothing wrong', hide: 'Hidden', ban: 'Account shut', done: 'Something was done' }
 const DID: Record<Did, string> = { nothing: 'found nothing wrong', hide: 'hid', ban: 'shut the account', done: 'did something about it', show: 'put back', unban: 'opened the account again', undo: 'took a decision back', stays: 'left the account shut' }
 const Tabs = ({ at }: { at: 'open' | 'settled' | 'log' | 'health' }) => <Segmented look="tabs" label="What staff look after" value={at} options={[{ value: 'open', label: 'Open', href: '#/staff' }, { value: 'settled', label: 'Settled', href: '#/staff?settled' }, { value: 'log', label: 'Log', href: '#/staff?log' }, { value: 'health', label: 'Server', href: '#/staff?health' }]} />
