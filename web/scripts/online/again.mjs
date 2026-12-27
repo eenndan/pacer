@@ -27,10 +27,14 @@ try {
   const hers = await lap(ann, { name: `Again ${salt}` }), track = hers.track.id, his = await lap(ben, { id: track })
   await ask('social/follow', ben.handle, true); await ben.ask('social/follow', ann.handle, true)
   /** The next question to `path` arrives; its answer does not. */
-  let cut = 0, sent = 0
-  const lose = (path, before = async () => {}) => { let n = 0; return page.route(`**/api/${path}`, async (r) => { await r.fetch(); cut++; sent = Date.now(); if (!n++) await before(); await r.abort() }) }
-  /** The page has given up: no try for longer than it waits between two. */
-  const givenUp = async (path) => { for (let i = 0; i < 200 && Date.now() - sent < 2500; i++) await page.waitForTimeout(100); await page.unroute(`**/api/${path}`) }
+  let cut = 0
+  const lose = (path, before = async () => {}) => { let n = 0; return page.route(`**/api/${path}`, async (r) => { await r.fetch(); cut++; if (!n++) await before(); await r.abort() }) }
+  /** The page has given up, by its own word: what it is sending is written down until then (online/due.ts). Taken from its silence instead, a slow machine's pause between two tries was the end,
+   *  the line was mended too early and the next try got there: the words could not come back (SRV-94). */
+  const givenUp = async (path) => {
+    for (let i = 0; i < 300 && await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.online.due.'))); i++) await page.waitForTimeout(100)
+    await page.unroute(`**/api/${path}`)
+  }
   const twice = async (name, { path, at, press, count, back }) => {
     if (process.argv[2] && !name.includes(process.argv[2])) return
     try {
@@ -39,7 +43,7 @@ try {
       const was = cut
       await lose(path)
       await press(false)
-      for (let i = 0; i < 50 && cut === was; i++) await page.waitForTimeout(100)
+      for (let i = 0; i < 200 && cut === was; i++) await page.waitForTimeout(100)
       await givenUp(path)
       await back?.()
       const heard = page.waitForResponse((r) => r.url().endsWith(path))

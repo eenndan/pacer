@@ -39,7 +39,10 @@ export function kept<T>(path: string, body: string, bare: boolean, f: () => Prom
   if (!by || !bare || !again(path) || NOW.test(path)) return f()
   const id = crypto.randomUUID(), go = async (): Promise<T> => { try { return await f() } finally { write(id, null) } }
   write(id, { who: by, path, body, at: Date.now() })
-  return navigator.locks ? navigator.locks.request(LOCK + id, go) as Promise<T> : go()
+  // On its way at once, and the hold beside it: waited for first, it kept each thing that is sent back by 14 ms, by 90 on a slow phone.
+  const is = go()
+  void navigator.locks?.request(LOCK + id, () => is.then(() => {}, () => {})).catch(() => {})
+  return is
 }
 /** `f` asks once; `missed`: nobody answered. */
 export async function carry<T>(path: string, body: string, bare: boolean, f: (n: number) => Promise<T>, missed: (e: unknown) => boolean): Promise<T> {

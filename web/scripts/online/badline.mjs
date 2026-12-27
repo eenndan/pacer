@@ -34,6 +34,20 @@ async function person(name) {
   await page.reload()
   return { page, ask, handle }
 }
+/** What the page says from the break on, all the while, until it is there and shown: never that it did not get there, and past the first seconds that it is not sent yet. A machine's own slowness is
+ *  nobody's fault and is told of: held to six seconds, a page that waited rightly for a slow answer was called a liar (SRV-94). Answers with what was wrong. */
+async function said(page, x) {
+  const from = Date.now(), bar = page.locator('.off-line').filter({ hasText: 'Not sent yet' }), no = page.locator('[role=alert], .k-toasts').filter({ hasText: /doesn't answer|didn't|try again|offline/i }).filter({ visible: true })
+  // Written down until it is answered (online/due.ts): a message stands there from the press on.
+  const due = () => page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.online.due.')))
+  for (let mute = 0; Date.now() - from < 60_000; await wait(200)) {
+    if (await no.count()) return `the page says that it did not get there: "${(await no.first().innerText()).slice(0, 120)}"`
+    if (!(await due()) && await x.sent().catch(() => false) && (await x.there()) > 0) { const s = (Date.now() - from) / 1000; await wait(1500); if (s > 6) console.log(`     (after ${s.toFixed(0)} s)`); return await no.count() ? 'the page shows it, and then says that it did not get there' : '' }
+    mute = Date.now() - from < 5000 || await bar.count() ? 0 : mute + 1
+    if (mute > 10) return 'nothing says that it is not sent yet'
+  }
+  return 'after a minute it is still said, or written down, as not sent'
+}
 try {
   const given = await sampleDrive(), ways = Object.keys(WAYS).filter((w) => (few ? FEW.ways.includes(w) : !onlyWay || w === onlyWay))
   delete given.trace.openMs
@@ -126,6 +140,12 @@ try {
           if (n > 1) out.push(`it is there ${n} times`)
           if (n === 0) out.push(`it is not there${kept === false ? ', and what was typed is lost' : ''}`)
           if (n === 1 && kept) out.push('it is there, and its words stand as if it were not')
+        } else if (way === 'before' || way === 'after') {
+          const wrong = await said(page, x)
+          if (wrong) out.push(wrong)
+          const n = await x.there()
+          if (n !== 1) out.push(`it is there ${n} times`)
+          if (n && !(await x.sent().catch(() => false))) out.push('it is there, and the page does not show it')
         } else if (way === 'away') {
           // Half of the tries arrive: the page can't know, and pressed again it is still there once.
           await wait(4500)
