@@ -47,8 +47,11 @@ export async function pacesOf(c: Ctx, people: Sql, on: Sql, theirs: Sql, at: (st
   if (many && (!at || (typeof off === 'number' && off <= 1))) { const quick = await records(c, and(on, theirs), at, n, cls); if (quick) return quick }
   return among(c, sql`(${people}) p CROSS JOIN laps l ON l.author_id = p.id WHERE ${on}`, at, n)
 }
-/** And of the laps since a while ago: those are few, and by an index of their own. */
-export const pacesSince = (c: Ctx, on: Sql, at: (string | number)[] | null, n: number): Promise<Paced[]> => among(c, sql`laps l INDEXED BY laps_newest WHERE ${on}`, at, n)
+/** And of the laps since a while ago, by an index of their own. The records set since are looked at first, as above. */
+export async function pacesSince(c: Ctx, on: Sql, at: (string | number)[] | null, n: number, kept: boolean, cls?: string): Promise<Paced[]> {
+  if (kept && (!at || (typeof at[0] === 'number' && at[0] <= 1))) { const quick = await records(c, on, at, n, cls); if (quick) return quick }
+  return among(c, sql`laps l INDEXED BY laps_newest WHERE ${on}`, at, n)
+}
 function among(c: Ctx, from: Sql, at: (string | number)[] | null, n: number): Promise<Paced[]> {
   const [off, day, id] = at ?? []
   return c.all<Paced>(sql`WITH its AS MATERIALIZED (SELECT l.id, l.created_at, l.track_id, l.vehicle_class, l.lap_time_s FROM ${from}), g AS MATERIALIZED (${classes(c, undefined, undefined, sql`SELECT track_id, vehicle_class FROM its`)})

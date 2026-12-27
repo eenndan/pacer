@@ -52,7 +52,7 @@ async function feed(c: Ctx, cursor: string | null | undefined, asked: unknown): 
   const on = and(q.trackId !== undefined && sql`l.track_id = ${q.trackId}`, q.vehicleClass && sql`${aside('vehicle_class')} = ${q.vehicleClass}`, q.conditions && sql`l.conditions = ${q.conditions}`, q.video && sql`${those ? aside('media_state') : col('l.media_state')} = 'ready'`, !!q.since && sql`l.created_at >= ${q.since}`,
     seesLap(c), unmuted(c, col('l.author_id')))
   if (q.sort === 'pace') {
-    const at = cursorIn(cursor, 3), rows = those ? await pacesOf(c, those.people, and(on, those.also), theirs!, at, SIZE + 1, !q.conditions && !q.video && !q.since && await areMany(c, those.people), q.vehicleClass) : soon ? await pacesSince(c, on, at, SIZE + 1) : await paces(c, and(on, theirs ?? undefined), at, SIZE + 1, q.trackId, q.vehicleClass)
+    const at = cursorIn(cursor, 3), rows = those ? await pacesOf(c, those.people, and(on, those.also), theirs!, at, SIZE + 1, !q.conditions && !q.video && !q.since && await areMany(c, those.people), q.vehicleClass) : soon ? await pacesSince(c, on, at, SIZE + 1, !q.conditions && !q.video, q.vehicleClass) : await paces(c, and(on, theirs ?? undefined), at, SIZE + 1, q.trackId, q.vehicleClass)
     return paged(rows, SIZE, await offs(c, rows.slice(0, SIZE)), (r) => [r.off, r.created_at, r.id])
   }
   if (!those) return lapPage(c, and(on, theirs ?? undefined), cursor)

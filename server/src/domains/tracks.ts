@@ -250,10 +250,10 @@ export const more = {
     meet,
     /** `social/trackPages`; where there are many tracks a card asks for its lap itself when it is nearly to be seen. */
     pages: (c) => trackPagesOf(c, undefined, LINES),
-    /** The closest records there are, but not those that are level. */
+    /** The closest records there are, but not those that are level. (`unsure`, said of the row itself: looked for in its list, that was read again for each board, half a million rows for somebody with blocks.) */
     async close(c) {
       const [rows, open] = await Promise.all([
-        c.all<{ track: string; vehicleClass: string; marginS: number }>(sql`SELECT track_id AS track, vehicle_class AS vehicleClass, ROUND(second_s * 1000 - best_s * 1000) / 1000 AS marginS FROM held WHERE second_s IS NOT NULL AND (track_id, vehicle_class) NOT IN (${unsure(c)}) AND ROUND(second_s * 1000 - best_s * 1000) >= 150 ORDER BY second_s * 1000 - best_s * 1000 LIMIT ${CLOSE}`),
+        c.all<{ track: string; vehicleClass: string; marginS: number }>(sql`SELECT track_id AS track, vehicle_class AS vehicleClass, ROUND(second_s * 1000 - best_s * 1000) / 1000 AS marginS FROM held WHERE second_s IS NOT NULL AND steps IS NOT NULL AND author_id NOT IN ${away(c)} AND second_by NOT IN ${away(c)} AND ROUND(second_s * 1000 - best_s * 1000) >= 150 ORDER BY second_s * 1000 - best_s * 1000 LIMIT ${CLOSE}`),
         c.all<{ track_id: string }>(sql`SELECT DISTINCT track_id FROM (${unsure(c)}) LIMIT 50`)])
       // What is not kept for this reader is worked out, by track.
       const others = (await Promise.all(open.map((t) => recordsNow(c, t.track_id)))).flat().flatMap((t) => t.classes.flatMap((r) => (r.marginS !== null && r.marginS >= 0.15 ? [{ track: t.track.id, vehicleClass: r.vehicleClass as string, marginS: r.marginS }] : [])))
