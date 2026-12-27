@@ -90,13 +90,13 @@ As it stands after SRV-98 (2026-12-26). What only the owner can choose is in [OW
 | 7 | Times and places | **as it is meant**, and it is there | the privacy text |
 
 1. **Many accounts.** The dearest question reads 938,550 rows with 20,000 drivers in the store, and holds the database for half a second, which answers one at a time: more than the 75,000 this page said. One visitor without an
-   account kept it busy for half of every second. What one line (an IPv4 address, or a /48 of IPv6) can cost now, at the prices in DEPLOY.md (`server/scripts/flood.mjs`; a day is reckoned from half a minute, as fast as this machine goes):
+   account kept it busy for half of every second. What one line (an IPv4 address, or a /48 of IPv6) can cost now, at the prices in DEPLOY.md (`server/scripts/flood.mjs`; a day is reckoned from a minute, as fast as this machine goes):
 
    | one line, a day | before | now |
    |---|---|---|
-   | rows read | 91,000 million, about $91 | 600 million for guests and new accounts together, $0.60; 2,000 million for all, $2 |
-   | the database busy | half of the time | a fifth at most, in any minute; then the day's end |
-   | somebody else's shortest question meanwhile, eight new accounts flooding | 251 ms | FLOOD_MS |
+   | rows read | some 90,000 million, about $90 | 600 million for guests and new accounts together, $0.60; 2,000 million for all, $2 |
+   | the database busy, while eight new accounts flood it for a minute | 32.8 of 60 s | 11.8 s |
+   | somebody else's shortest question meanwhile | 155 ms | 44 ms |
    | bytes laid into the database (it holds 10 GB) | no end: full within days | 60 MB for new accounts, 300 MB for all |
    | films kept | 5 GB an account, at once | 1 GB an account on its first day, all 5 after a week; 10 GB a line, and 250 MB for each person beside |
    | accounts made | 1,440 | 200 |
@@ -110,7 +110,7 @@ As it stands after SRV-98 (2026-12-26). What only the owner can choose is in [OW
    does not show that they are a person uses up nothing.
 3. **Nobody from outside has looked**, and nothing was tried on Cloudflare's network: that the address of a visitor cannot be made up there is concluded from its pages, not seen. Turnstile and the rate limit were tried against stand-ins alone.
 4. **Reports.** They can be made about messages, stories and comparisons too, and at `#/notice` by somebody without an account, with a link, a reason, a name and an address, and that it is said in good faith. A number comes at once, and an answer once
-   staff decided. Staff get a mail within a quarter of an hour (once an hour at most), write why, and all they do is in a log. Whose account is shut gets the reason by mail and can object once signed in. *Left*: people.
+   staff decided. Staff get a mail within a quarter of an hour (once an hour at most), write why, and all they do is in a log. Whose account is shut gets the reason by mail and can object once signed in. What was told in words is settled as "something was done", and what is gone meanwhile is said to be gone. *Left*: people.
 5. **What a film shows is not looked at**: faces, number plates, voices, and a place in the picture itself. Nor is text inside the coded picture, which some encoders write there. The page should go on saying so where a film is shared.
 6. **A voice is kept as the browser made it.** Browsers write no place into one. Somebody who sends a file of their own past the page could leave one in, of themselves.
 7. **Times and places.** A lap says when it was shared, and its line is in metres without a place on earth. The track's name says where it is, though, and a day says who was there on which date. It is for those who may see it, but it is there.
