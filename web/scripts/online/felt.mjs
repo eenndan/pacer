@@ -30,7 +30,7 @@ const settled = async (p, line) => { await p.page.getByText(line).first().waitFo
 const FELT = 'in some corners by what the camera felt of the road'
 try {
   if (!given) execFileSync(process.env.PACER_PYTHON ?? 'python3', [new URL('../make_line_film.py', import.meta.url).pathname, dir, '--laps', '12', '--chapters', '1', '--drift', '4', '--bumps'], { stdio: ['ignore', 'ignore', 'inherit'] })
-  const dana = await person('dana'), { page } = dana, main = page.getByRole('main'), sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' }), track = page.getByRole('textbox', { name: "New track's name" })
+  const dana = await person('dana'), { page } = dana, main = page.getByRole('main'), sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' }), track = page.getByRole('textbox', { name: "Track's name" })
   await dana.go('#/analyse')
   await page.locator('input[type=file]').first().setInputFiles(readdirSync(dir).filter((f) => f.endsWith('.MP4')).map((f) => join(dir, f)))
   await page.getByRole('button', { name: 'Open analysis' }).click()
@@ -50,7 +50,7 @@ try {
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     const there = page.getByRole('article').filter({ hasText: `Lap ${n} ${salt}` }).first()
     await track.or(there).first().waitFor()
-    if (await track.isVisible()) { await track.fill(`Felt ${salt}`); await track.press('Enter'); await sheet.getByRole('button', { name: 'Post', exact: true }).click(); await there.waitFor() }
+    if (await track.isVisible()) { await page.waitForTimeout(400); await track.fill(`Felt ${salt}`); await track.press('Enter'); await there.waitFor() }
     const all = await dana.ask('social/userLaps', `dana_${salt}`), { id } = (all.items ?? all).find((p) => p.caption === `Lap ${n} ${salt}`)
     for (let k = 0; !(await dana.ask('social/post', id)).media?.video; k++) { if (k > 120) throw new Error(`the film of lap ${n} did not come`); await page.waitForTimeout(500) }
     ids.push(id)

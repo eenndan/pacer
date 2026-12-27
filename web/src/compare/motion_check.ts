@@ -119,6 +119,14 @@ if (process.argv[2] === 'judge') {
   holds(less > 5 && off > 5 && other <= 0.2 * off, `${less} corners more can be told, ${other} of ${off} otherwise the other way round`)
   holds(o.sent.every(({ small }) => small.length < 700 && /^[\w-]+\.[\w-]+$/.test(small)), 'more goes with a post than places on the lap')
   holds(r.all.some(({ tele }) => [...tele.x, ...tele.y].some((v) => Object.is(v, -0))) && r.all.every(({ tele }) => roadId(JSON.parse(JSON.stringify(tele)) as LapTelemetry) === roadId(tele)), 'a lap that was posted is not found on the road again')
+  // SRV-95: a recording of six laps cannot tell that its GPS wandered, its laps can: what is told of two of them, by GPS alone, where it wandered by 3 m and where it did not.
+  const few = (on: Receiver): [told: number, not: number] => { const v: Seen[] = []; for (const legs of Object.values(TRACKS).slice(0, 3)) { const { d, all } = recordingOf(legs, 910, on, 'nose', 6), L = d.circuit.length
+    for (let i = 0; i + 3 < all.length; i++) { const [x, y] = [all[i]!, all[i + 3]!], base = [x, y].map((l) => Math.round(placeAt(d, l.t0 + 1) / L) * L) as [number, number], T = (at: number, k: 0 | 1) => timeAt(d, at + base[k]), a = compareMany({ laps: [x.tele, y.tele], ref: 0, outline: [], one: true })
+      a.parts.forEach((p, k) => { if (p.corner === undefined) return; const [u, w] = [p.from, p.to].map((f) => placeAt(d, x.t0 + atFraction(x.tele.t, f)) - base[0]) as [number, number], truth = 1000 * (T(w, 1) - T(u, 1) - T(w, 0) + T(u, 0)); v.push([p.ms[1]! - p.ms[0]! - truth, limitOf(a, k), truth]) }) } }
+    return [v.filter(([off, level, truth]) => Math.abs(truth + off) >= level).length, notSo(v)] }
+  const [away, still6] = [few(sky(3, 45)), few({ gps: 'GPS9', noise: 1.9, driftS: 90, lagS: LAG_S })]
+  console.log(`motion: six laps by GPS alone: 3 m of wander, ${away[0]} corners told, ${away[1]} not so by half; none, ${still6[0]} and ${still6[1]}`)
+  holds(away[1] <= 6 && still6[0] >= 3 && still6[1] <= 1, 'what is told of two laps of a short recording is not so')
   const silent = (name: string, roads: (OnRoad | null)[]): void => { const w = none(); pairs(w, r, roads); holds(!w.felt && w.both.every((s, k) => s[0] === w.films[k]![0] && s[1] === w.films[k]![1]), `${name}: ${w.felt} of ${w.corners} corners were told by it`) }
   silent('no sensor', roadsBy(r, null))
   const flat = Float64Array.from(r.imu.accl.t, () => 0), still = { x: flat, y: flat, z: flat }
