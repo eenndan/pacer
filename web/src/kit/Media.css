@@ -1,6 +1,7 @@
 .k-media { position: relative; display: block; width: 100%; overflow: hidden; background: #0b0b0d; color: #fff; touch-action: manipulation; isolation: isolate; }
 .k-media > :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .k-media.contain > :is(img, video) { object-fit: contain; }
 .k-media > .k-art { position: absolute; inset: 0; }
+.k-media { transition: scale var(--d-2) var(--out); } .k-media[data-felt] { scale: .985; } @media (prefers-reduced-motion: reduce) { .k-media[data-felt] { scale: none; opacity: .85; } }
 .k-media > video { opacity: 0; transition: opacity var(--d-2); } .k-media.live > video { opacity: 1; }
 .k-media.wait::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, #0000 30%, #ff7a451f 50%, #0000 70%) 150% 0 / 250% 100% no-repeat, #141417; animation: k-sheen 1.6s .15s linear infinite; }   /* its picture is on the way: no black hole (SRV-54) */
 .k-media-scrim { position: absolute; inset: auto 0 0; height: 45%; background: var(--g-scrim); pointer-events: none; }

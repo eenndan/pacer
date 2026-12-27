@@ -56,7 +56,9 @@ export default function ComparePage({ args, q }: PageProps) {
       // Two laps that are no comparison are not shown as one, and nobody else's lap is put in the place of either.
       const why = here.slice(1).map((x) => fits(here[0]!, x))
       if (why.length && why.every(Boolean)) return refuse(why[0]!)
-      const slots = args.length === 1 || here.length === 1 ? await besides(here[0]!) : here, [outline, l] = await Promise.all([outlineFor(slots), of ? laid(of).catch(() => null) : null])
+      // The track is known before the other lap is: on a slow line its outline was a round of its own (SRV-96).
+      const track = here.some((x) => x.post.track.id) ? outlineFor(here) : null
+      const slots = args.length === 1 || here.length === 1 ? await besides(here[0]!) : here, [outline, l] = await Promise.all([track ?? outlineFor(slots), of ? laid(of).catch(() => null) : null])
       if (!live) return
       // By the laps the address names, not by those that came: where one is not shown to this reader the others move up (SRV-104).
       const named = Number(p.get('f')) > 0 ? args[Number(p.get('f'))] : undefined, focus = named ? here.findIndex((x) => x.key === named) : -1

@@ -137,7 +137,9 @@ export interface Coaching {
   /** WEB-91: coaching.page_text's every shown row, [cid, Time lost, Done it?, How to find it (its
    *  braking line after a newline), ranked 1/0], the shortlist's cids and its shown total — the
    *  HTML report's COACHING table (analysis/reportHtml.ts). Absent with no shown row. */
-  page?: { rows: [number, string, string, string, 0 | 1][]; top: number[]; total: number; mph?: { rows: [number, string, string, string, 0 | 1][] } }
+  page?: { rows: [number, string, string, string, 0 | 1][]; top: number[]; total: number; mph?: { rows: [number, string, string, string, 0 | 1][] }
+    /** SRV-103: per ranked corner of `rows` what is measured there against the best lap, whichever of it the sentence says: km/h slower at the apex, s longer on the brakes, s longer off both pedals. */
+    habits?: Record<number, [apex: number, brake: number, coast: number]> }
   /** WEB-92: share_card._top_opportunity — [corner label, time lost (s), a tie's smallest loss or
    *  null, the corners named, the reason ('' for a tie), measured to the second-quickest pass]. */
   card?: [string, number, number | null, number[], string, 0 | 1]

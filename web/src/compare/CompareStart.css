@@ -22,3 +22,5 @@
   .cv-strip { display: flex; gap: var(--s3); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); } .cv-strip > .cv-card { flex: 0 0 78%; scroll-snap-align: start; } :root[data-big] .cv-strip > .cv-card { flex-basis: 94%; }   /* a long name was broken in two */
 }
 @media (prefers-reduced-motion: reduce) { .cv-half > *, .cv-pic { transition: none; } }
+/* On the narrowest phone the two at the foot of a card lay on each other (SRV-105). */
+@media (max-width: 340px) { .cv-side > .k-av { display: none; } }
