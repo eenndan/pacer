@@ -203,6 +203,8 @@ export const turn = (c: Ctx, lap?: string): Sql => sql`INSERT INTO news (user_id
       AND (e.lap_time_s < l.lap_time_s OR (e.lap_time_s = l.lap_time_s AND e.created_at < l.created_at)) AND (d.format <> 'improved' OR e.created_at >= d.answered_at))
     AND NOT EXISTS (SELECT 1 FROM ties WHERE (kind = 'block' AND by_id = l.author_id AND to_id IN (d.from_id, d.to_id)) OR (kind IN ('block', 'mute') AND to_id = l.author_id AND by_id IN (d.from_id, d.to_id)))
   ON CONFLICT (user_id, key) DO UPDATE SET at = excluded.at, data = excluded.data WHERE json_extract(data, '$.by') IS NOT json_extract(excluded.data, '$.by')`
+/** With whom the reader has a duel that runs (at this track): a lap of the reader's that comes, goes or turns may turn who leads, and their page is told to ask again. */
+export const rivalsOf = async (c: Ctx, track?: string): Promise<string[]> => (await c.all<{ who: string }>(sql`SELECT DISTINCT CASE WHEN d.from_id = ${c.who} THEN d.to_id ELSE d.from_id END AS who FROM duels d WHERE ${and(sql`(d.from_id = ${c.who} OR d.to_id = ${c.who}) AND d.yes = 1 AND d.result IS NULL`, track !== undefined && sql`d.track_id = ${track}`)} LIMIT 200`)).map((r) => r.who)
 /** For moved.ts: news of a lap that counts no more goes, and that of one that does comes. */
 export const turns = (c: Ctx, lap: { id: string; author: string }): Sql[] => [
   sql`DELETE FROM news WHERE kind = 'duel-turn' AND user_id IN (SELECT to_id FROM duels WHERE from_id = ${lap.author} UNION SELECT from_id FROM duels WHERE to_id = ${lap.author}) AND json_extract(data, '$.by') = ${lap.id} AND NOT EXISTS (SELECT 1 FROM laps l WHERE l.id = ${lap.id} AND ${ranks('l')})`,
