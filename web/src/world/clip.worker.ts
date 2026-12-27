@@ -66,7 +66,7 @@ async function run(j: Job): Promise<void> {
   if (k < 0) return
   let err: unknown = null, failed = () => {}
   // A piece from one key frame to the next, to the page the moment it is there.
-  let parts = 0, open = 0, end = 0
+  let parts = 0, open = 0, end = 0, n = 0
   const give = (part: Uint8Array<ArrayBuffer>) => tell({ id: j.id, part }, [part.buffer]), cut = () => { if (end > open) give(piece(j.chunks.slice(open, end), open, ++parts)) }
   const enc = new VideoEncoder({
     output: (c, meta) => {
@@ -75,8 +75,8 @@ async function run(j: Job): Promise<void> {
         c.copyTo(data)
         if (!end) { j.config ??= meta!.decoderConfig!; give(head(meta?.decoderConfig ?? j.config, FPS)) }
         if (key) { if (end) end = q; cut(); open = q }
-        j.chunks[q] = { key, data }
-        end = q + 1
+        j.chunks[q] = { key, n: n++, data }
+        end = Math.max(end, q + 1)
       } catch (e) { err ??= e; failed() }
     },
     error: (e) => { err = e; failed() },
