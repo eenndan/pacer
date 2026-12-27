@@ -114,7 +114,7 @@ function Bar(props: { st: Studio; close: () => void }) {
     look()
   }
   useEffect(() => { if (back) { const m = back; back = null; keep(m); be('done') } }, [])
-  const listen = () => { if (st.s.playing) st.toggle(); void openSheet({ title: 'Your talk', kind: 'wide', class: 'tk-sheet' }, () => <Later load={player} with={{ ...idsOf(made!), talk: made!.talk, sound: async () => made!.sound ?? null, given: givenOf(made!) }} hold={<div class="tk-wait" role="status" aria-label="Loading the laps" />} />) }
+  const listen = () => { if (st.s.playing) st.toggle(); void openSheet({ title: 'Your talk', kind: 'wide', class: 'tk-sheet' }, () => <Later load={player} with={{ ...idsOf(made!), talk: made!.talk, sound: async () => made!.sound ?? null, given: givenOf(made!), seat: made!.seat }} hold={<div class="tk-wait" role="status" aria-label="Loading the laps" />} />) }
   const use = async (from: HTMLElement, way: Way | null, what = made!) => {
     if (busy) return
     last.current = way

@@ -19,7 +19,7 @@ export async function resolve(ref: Attach, r?: Reader): Promise<Attached> {
         const got = await lapsOf([ref.a, ref.b, ...(ref.more ?? [])], r), a = got.get(ref.a), b = got.get(ref.b)
         return a && b ? { ref: seenBy(ref, got), laps: [a, b], title: `${a.author.name} and ${b.author.name} at ${a.track.name}` } : { ref: bareOf(ref), gone: true }
       }
-      case 'analysis': { const x = await (await import('./api/analyses')).analysis(ref.id); return { ref, laps: [x.a, x.b], title: x.title } }
+      case 'analysis': { const x = await (await import('./api/analyses')).analysis(ref.id); return { ref, laps: [x.a, x.b], title: x.title, ...(x.seat ? { seat: x.seat } : {}) } }
       case 'duel': {
         const d = await (await import('./api/duels')).duel(ref.id), got = await lapsOf([d.from.lap?.id, d.to.lap?.id].flatMap((id) => id ?? []), r)
         return { ref, laps: [...got.values()], title: `${d.from.user.name} against ${d.to.user.name}` }

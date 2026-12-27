@@ -1,8 +1,5 @@
 /* Pieces of a published comparison (WEB-222). */
 .an-slot { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font: 800 11px/1 var(--font, inherit); font-style: normal; color: #0b0b0d; flex: none; }
-/* The learner's lap had another seat on the table than the second (seat.ts): its colour goes along, on the films too, which are dark by day as well. */
-[data-seat="2"] { --rival: var(--third); } [data-seat="3"] { --rival: var(--fourth); }
-[data-seat="2"] .cmp { --c-rival: #f5f5f7; } [data-seat="3"] .cmp { --c-rival: #ff8ad8; }
 .an-slot.s0 { background: var(--me); } .an-slot.s1 { background: var(--rival); }
 :root[data-theme=light] .an-slot:not([data-theme=dark] *) { color: #fff; }
 .an-drivers { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); }

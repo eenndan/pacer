@@ -36,6 +36,8 @@ ok('a post without is as it was', !['more', 'standsM', 'stood'].some((k) => k in
 await amy.ask('community/analyses/editAnalysis', x.id, { title: 'U' })
 const y4 = await amy.ask('community/analyses/postAnalysis', { ...draft, more: [own.id, c.id], seat: 3, look: 'v=wipe' }), y4his = await bob.ask('community/analyses/analysis', y4.id)
 ok('a post too: seat and view, and for each reader without what they may not see', y4.seat === 3 && y4.look === 'v=wipe' && y4his.seat === 2 && y4his.look === 'v=wipe')
+const [, sentOn] = await send({ kind: 'analysis', id: y4.id }), hisCard = await read(bob, thread, sentOn.id)
+ok('and that post in a message: the seat for each reader', (await read(amy, thread, sentOn.id)).seat === 3 && hisCard.seat === 2 && !JSON.stringify(hisCard).includes(own.id))
 ok('changed, it keeps them', (await of(bob)).more?.join() === c.id)
 await cat.ask('social/remove', c.id)
 ok('a lap that is gone is gone there', !('more' in (await of(bob))) && !('more' in (await read(bob, thread, m.id)).ref) && !(await read(bob, thread, m.id)).gone)

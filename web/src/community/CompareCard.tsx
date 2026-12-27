@@ -74,7 +74,7 @@ function PairMap(props: { small: boolean; /** Where a lay on the table (communit
 
 export function CompareCard(props: CompareCardProps) {
   const { of, look = 'tile' } = props, [a, b] = of.gone ? [] : of.ref.kind === 'collection' ? [of.laps[0]] : of.laps, post = of.ref.kind === 'compare' ? props.from : of.ref.kind === 'analysis' || of.ref.kind === 'duel' ? of.ref.id : undefined
-  const href = of.ref.kind === 'compare' ? compareHref(of.ref, post) : hrefOf(of.ref), table = of.ref.kind === 'compare' ? of.ref : undefined, more = table?.more?.length ?? 0, seat = table?.seat ?? 1
+  const href = of.ref.kind === 'compare' ? compareHref(of.ref, post) : hrefOf(of.ref), table = of.ref.kind === 'compare' ? of.ref : undefined, more = table?.more?.length ?? 0, seat = table?.seat ?? (of.gone ? undefined : of.seat) ?? 1
   const [f, set] = useState<Facts | null>(null), [failed, fail] = useState(false), [playing, play] = useState(false), box = useRef<HTMLDivElement>(null)
   // Worked out once it is nearly in view: a long feed asks for no more than what is looked at.
   useEffect(() => {

@@ -58,7 +58,8 @@ export default function ComparePage({ args, q }: PageProps) {
       if (why.length && why.every(Boolean)) return refuse(why[0]!)
       const slots = args.length === 1 || here.length === 1 ? await besides(here[0]!) : here, [outline, l] = await Promise.all([outlineFor(slots), of ? laid(of).catch(() => null) : null])
       if (!live) return
-      const focus = Number(p.get('f'))
+      // By the laps the address names, not by those that came: where one is not shown to this reader the others move up (SRV-104).
+      const named = Number(p.get('f')) > 0 ? args[Number(p.get('f'))] : undefined, focus = named ? here.findIndex((x) => x.key === named) : -1
       st.wanted = p.get('p')
       st.of = of
       st.posted = l

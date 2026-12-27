@@ -31,9 +31,9 @@ export function hrefOf(st: Studio): string {
 export function restore(st: Studio, p: URLSearchParams): void {
   const at = Number(p.get('at')), m = st.s.slots[0]!.post.trace.lengthM, w = p.get('w')?.split('-').map(Number), ch = rowsOf(p.get('ch')?.split('.') ?? []), part = p.get('p'), r = Number(p.get('r'))
   const view = VIEWS.find((v) => v === p.get('v')), tab = TABS.find((v) => v === p.get('t')), race = p.get('race') === '1' && st.s.slots.length > 1
-  const span = !part && w?.length === 2 && w.every(Number.isFinite) ? held([w[0]!, w[1]!]) : null
-  st.set({ sync: race || p.get('sync') === 'moment' ? 'moment' : 'place', race, loop: !race && p.get('loop') !== '0', shows: SHOWS.find((v) => v === p.get('m')) ?? null, ...(span ? { window: span, stretch: span } : {}),
-    ...(ch.length ? { channels: ch } : {}), ...(p.has('ch') ? { axis: p.get('x') === 's' ? 's' as const : 'm' as const } : {}), ...(RATES.includes(r) ? { rate: r } : {}), ...(view ? { view } : {}), ...(tab ? { tab } : {}) })
+  const place = at > 1 ? at / m : at, asked = !part && w?.length === 2 && w.every(Number.isFinite) ? held([w[0]!, w[1]!]) : null, span = asked && (!(at > 0) || (place >= asked[0] && place <= asked[1])) ? asked : null   // a place outside the stretch was asked for later
+  st.set({ sync: race || p.get('sync') === 'moment' ? 'moment' : 'place', race, loop: !race && p.get('loop') !== '0', shows: SHOWS.find((v) => v === p.get('m')) ?? null, ...(span ? { window: span, stretch: span } : !part && st.s.part === null && st.s.window !== WHOLE ? { window: WHOLE, stretch: WHOLE } : {}),
+    ...(ch.length ? { channels: ch } : {}), ...(p.has('ch') ? { axis: p.get('x') === 's' ? 's' as const : 'm' as const } : {}), rate: RATES.includes(r) ? r : 1, tab: tab ?? null, ...(view ? { view } : {}) })
   const by = p.get('by')
   if (by === 'lap' || by === 'usual') { st.chose = true; st.set({ by }) }
   if (at > 0) { if (st.engine) st.seek(at > 1 ? at / m : at); else st.moveTo(at > 1 ? at / m : at) }
