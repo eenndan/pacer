@@ -383,7 +383,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [plain 1, plain 2, films 1, films 2, webkit 1, webkit 2, walks 1, walks 2]
+        part: [plain 1, plain 2, plain 3, films 1, films 2, webkit 1, walks 1, walks 2]
     defaults:
       run:
         working-directory: web
