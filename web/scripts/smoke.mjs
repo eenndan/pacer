@@ -85,6 +85,21 @@ async function ownProfiles() {
   }
   return b
 }
+/** On a new machine the graphics' software driver (Mesa) compiles each shader the first time, and keeps it on the disk. Meanwhile WebKit draws nothing, for up to 15 s, and a press
+ *  is not answered: 'analysis-post', among the first, was red by that (SRV-94). So a page with the drawn world and two films comes before the walks, until it draws evenly. */
+async function shaders() {
+  const from = Date.now(), c = await browser.newContext(), p = await c.newPage()
+  await c.route((u) => !u.href.startsWith(url) && /^http/.test(u.protocol), (r) => r.abort())   // it is not watched, and asks nobody else either
+  const how = await p.goto(`${url}#/compare/s156/s1`).then(() => p.waitForFunction(() => {
+    const now = performance.now(), w = (window.drawn ??= { last: now, since: now })
+    if (now - w.last > 500) w.since = now
+    w.last = now
+    const films = [...document.querySelectorAll('video')]
+    return films.length > 1 && films.every((v) => v.readyState > 1) && now - w.since > 2000
+  }, null, { timeout: 45_000 })).then(() => 'drew evenly after', (e) => `did not draw evenly (${e.message.split('\n')[0]}) in`)
+  await c.close()
+  console.log(`      the first page ${how} ${s(Date.now() - from)}`)
+}
 let bad = 0, asked = 0
 const abroad = new Set()
 
@@ -94,6 +109,9 @@ const shown = () => {
   const words = (['dialog[open], [role=dialog]', 'main'].flatMap((q) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility()).slice(-1))[0] ?? document.body).innerText.replace(/\s+/g, ' ').slice(0, 300)
   return `${location.hash || '#'} (${document.readyState}${busy.length ? `, still busy: ${busy.slice(0, 4).join(', ')}` : ''}${late.length ? `, style sheets not here: ${late.slice(0, 4).join(', ')}` : ''}): "${words}"`
 }
+
+/** How often it draws in a second: with none the browser stands still, whatever the page does, and no press comes through (SRV-94). */
+const frames = () => new Promise((ok) => { let n = 0; const f = () => { n++; requestAnimationFrame(f) }; requestAnimationFrame(f); setTimeout(() => ok(n), 1000) })
 
 async function run(name) {
   const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = []
@@ -156,8 +174,8 @@ async function run(name) {
     console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${at && `[${at}] `}${line ? `${line[1]} line ${line[2]}: ` : ''}${[...lines.slice(0, 7), ...(lines.length > 13 ? ['…'] : []), ...lines.slice(Math.max(7, lines.length - 6))].join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
     // The pictures are not always to be had, and the log is: what each page showed then.
     for (const p of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank')) {
-      const is = await Promise.race([p.evaluate(shown), new Promise((ok) => setTimeout(ok, 3000))]).catch(() => null)
-      console.log(`        it showed ${is ?? 'nothing it could tell of'}`)
+      const is = await Promise.race([p.evaluate(shown), new Promise((ok) => setTimeout(ok, 3000))]).catch(() => null), drew = await Promise.race([p.evaluate(frames), new Promise((ok) => setTimeout(ok, 3000))]).catch(() => null)
+      console.log(`        it showed ${is ?? 'nothing it could tell of'}, and drew ${drew ?? 'no answer to how many'} frames in a second`)
     }
     if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}${times > 1 ? `-${from}` : ''}.png`) }).catch(() => {})
   } finally { for (const c of all) await c.close() }
@@ -165,6 +183,7 @@ async function run(name) {
 const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void end(130))
 const left = Array.from({ length: times }, () => NAMES).flat()
+if (engine === 'webkit' && process.platform === 'linux') await shaders()
 await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n) }))
 console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
 await end(bad ? 1 : 0)

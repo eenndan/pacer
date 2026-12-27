@@ -65,12 +65,13 @@ try {
   await ann.page.getByRole('link', { name: 'Answer' }).click()
   await ann.button("I'm coming").waitFor()
   ok('and is where it is asked', await ann.button("I'm coming").evaluate(async (x) => { for (let i = 0; i < 20; i++) { const b = x.getBoundingClientRect(); if (b.top > 0 && b.bottom < innerHeight) return true; await new Promise((r) => setTimeout(r, 100)) } return false }))
+  // (Let go with `wait`, here and below: the page asks once more after an answer, and that one may still be held.)
   // The list that is asked for again comes late: what was pressed stays pressed meanwhile.
-  await ann.page.route('**/api/more/clubs/posts', async (r) => { await new Promise((f) => setTimeout(f, 1200)); await r.continue().catch(() => {}) })   // one that is asked late is let go by `unroute`
+  await ann.page.route('**/api/more/clubs/posts', async (r) => { await new Promise((f) => setTimeout(f, 1200)); await r.continue() })
   await ann.button("I'm coming").click()
   const seen = await ann.button("I'm coming").evaluate(async (x) => { const all = []; for (let i = 0; i < 40; i++) { all.push(x.getAttribute('aria-pressed')); await new Promise((f) => setTimeout(f, 50)) } return all.join() })
   ok('pressed, and it stays so', /^(false,)*true(,true)*$/.test(seen))
-  await ann.page.unroute('**/api/more/clubs/posts')
+  await ann.page.unrouteAll({ behavior: 'wait' })
   await ann.shot('5-coming')
 
   now('Ben cannot, and says why')
@@ -134,7 +135,7 @@ try {
   await ben.button("I'm coming").click(); await colours.getByRole('button', { name: 'Send' }).click()
   await colours.locator('.to-lines').getByText('Green, please').waitFor(); await ben.page.waitForTimeout(800)
   ok('and both stay as they were answered', await ben.button("I'm coming").getAttribute('aria-pressed') === 'true' && await ben.news.getByText('2 coming').count() === 1 && await colours.locator('.to-lines').getByText('Green, please').count() === 1)
-  await ben.page.unroute('**/api/more/clubs/answer')
+  await ben.page.unrouteAll({ behavior: 'wait' })
   ok('Ann, whose page is open, is told nothing of it', await ann.news.getByText("1 coming · 1 can't").count() === 1)
   await ann.page.evaluate(() => { let away = true; const now = Date.now; Object.defineProperty(document, 'hidden', { configurable: true, get: () => away }); const turn = () => document.dispatchEvent(new Event('visibilitychange')); turn(); away = false; Date.now = () => now() + 6e4; turn(); Date.now = now; delete document.hidden })
   await ann.news.getByText('2 coming').waitFor()
@@ -147,7 +148,7 @@ try {
   await ann.button("I can't").click(); await ann.page.waitForTimeout(300); await day.getByRole('button', { name: 'Send' }).click()
   await day.locator('.to-lines').getByText('My kart is sold').waitFor(); await ann.page.waitForTimeout(2500)
   ok('two answers to one stay, though the first is heard of last', held === 2 && await ann.button("I can't").getAttribute('aria-pressed') === 'true' && await day.locator('.to-lines').getByText('My kart is sold').count() === 1)
-  await ann.page.unroute('**/api/more/clubs/answer')
+  await ann.page.unrouteAll({ behavior: 'wait' })
 
   now('what was said before')
   await db(`INSERT INTO club_posts (id, club_id, by_id, at, text) SELECT 'old-${salt}-' || value, '${club.id}', (SELECT id FROM users WHERE handle = '${boss.handle}'), value, 'Long ago ' || value FROM json_each('[1,2,3,4,5,6]')`)
