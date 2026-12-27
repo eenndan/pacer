@@ -94,7 +94,7 @@ if (engine === 'chrome') {
 } else {
   let emptied = 0
   // Without what the graphics' software driver keeps of its shaders on the disk, is it as slow again as on a new machine?
-  setInterval(() => { if (without === 'cold') { emptied++; execSync('rm -rf ~/.cache/mesa_shader_cache*'); console.log('EMPTIED at turn', turns) } }, 45_000)
+  setInterval(() => { if (without === 'cold') { emptied++; execSync('rm -rf ~/.cache/mesa_shader_cache* || rm -rf ~/.cache/mesa_shader_cache* || true'); console.log('EMPTIED at turn', turns) } }, 45_000)
   console.log(execSync('ls -la ~/.cache; du -sh ~/.cache/mesa* 2>/dev/null || true', { encoding: 'utf8' }))
   const one = async (k) => { for (let i = 0; Date.now() < end; i++) { const t0 = Date.now(), c = await webkit.launchPersistentContext(`/dev/shm/probe-${k}-${i}`, { viewport: { width: 1280, height: 720 } }), p = await c.newPage(); open.add(p); await p.addInitScript(F)
     const net = new Set(), log = []; p.on('request', (r) => net.add(r.url().slice(B.length))); for (const e of ['requestfinished', 'requestfailed']) p.on(e, (r) => { net.delete(r.url().slice(B.length)); if (e === 'requestfailed') log.push(r.url().slice(B.length)) })
