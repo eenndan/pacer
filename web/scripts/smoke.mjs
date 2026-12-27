@@ -85,6 +85,21 @@ async function ownProfiles() {
   }
   return b
 }
+/** On a new machine the graphics' software driver (Mesa) compiles each shader the first time, and keeps it on the disk. Meanwhile WebKit draws nothing, for up to 15 s, and a press
+ *  is not answered: 'analysis-post', among the first, was red by that (SRV-94). So a page with the drawn world and two films comes before the walks, until it draws evenly. */
+async function shaders() {
+  const from = Date.now(), c = await browser.newContext(), p = await c.newPage()
+  await p.goto(`${url}#/compare/s156/s1`)
+  const how = await p.waitForFunction(() => {
+    const now = performance.now(), w = (window.drawn ??= { last: now, since: now })
+    if (now - w.last > 500) w.since = now
+    w.last = now
+    const films = [...document.querySelectorAll('video')]
+    return films.length > 1 && films.every((v) => v.readyState > 1) && now - w.since > 2000
+  }, null, { timeout: 90_000 }).then(() => 'drew evenly after', (e) => `did not draw evenly (${e.message.split('\n')[0]}) in`)
+  await c.close()
+  console.log(`      the first page ${how} ${s(Date.now() - from)}`)
+}
 let bad = 0, asked = 0
 const abroad = new Set()
 
@@ -168,6 +183,7 @@ async function run(name) {
 const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void end(130))
 const left = Array.from({ length: times }, () => NAMES).flat()
+if (engine === 'webkit' && process.platform === 'linux') await shaders()
 await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n) }))
 console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
 await end(bad ? 1 : 0)

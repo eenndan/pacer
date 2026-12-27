@@ -383,7 +383,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [plain 1, plain 2, one 1, one 2, one 3, webkit 1, webkit 2, webkit 3]
+        part: [plain 1, plain 2, plain 3, sync 1, sync 2, sync 3, webkit 1, walks 1, walks 2]
     defaults:
       run:
         working-directory: web
@@ -398,9 +398,9 @@ jobs:
       - run: npm run build
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends gdb && npx playwright install --with-deps webkit
         if: ${{ startsWith(matrix.part, 'w') }}
-      - run: node scripts/probe.mjs chrome 480 chrome ${{ startsWith(matrix.part, 'one') && 'one' || '' }}
+      - run: node scripts/probe.mjs chrome 480 chrome ${{ startsWith(matrix.part, 'sync') && 'sync' || '' }}
         if: ${{ !startsWith(matrix.part, 'w') }}
-      - run: node scripts/probe.mjs webkit 100
+      - run: node scripts/probe.mjs webkit 240 '' cold
         if: ${{ startsWith(matrix.part, 'webkit') }}
-      - run: timeout 480 npm run smoke -- --jobs 2 --times 14 --browser webkit analysis-post,comment-at,every-route-phone
+      - run: timeout 480 npm run smoke -- --jobs 2 --times 3 --browser webkit analysis-post,comment-at,every-route-phone
         if: ${{ startsWith(matrix.part, 'walks') }}

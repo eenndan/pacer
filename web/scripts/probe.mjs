@@ -18,7 +18,7 @@ let tape = null
 async function record(b) {
   const cdp = await b.newBrowserCDPSession(), ev = []; tape = { cdp, ev }
   cdp.on('Tracing.dataCollected', (d) => { for (const e of d.value) ev.push(e) })
-  await cdp.send('Tracing.start', { traceConfig: { recordMode: 'recordContinuously', traceBufferSizeInKb: 250_000, includedCategories: ['cc', '__metadata'], excludedCategories: ['*'] }, transferMode: 'ReportEvents' })
+  await cdp.send('Tracing.start', { traceConfig: { recordMode: 'recordContinuously', traceBufferSizeInKb: 60_000, includedCategories: ['cc', '__metadata'], excludedCategories: ['*'] }, transferMode: 'ReportEvents' })
 }
 async function played(b) {
   const { cdp, ev } = tape, done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok)), t = Date.now()
@@ -92,7 +92,11 @@ if (engine === 'chrome') {
   await Promise.all([watch(), watch(), other()])
   await b.close()
 } else {
-  const one = async (k) => { for (let i = 0; Date.now() < end; i++) { const c = await webkit.launchPersistentContext(`/dev/shm/probe-${k}-${i}`, { viewport: { width: 1280, height: 720 } }), p = await c.newPage(); open.add(p); await p.addInitScript(F)
+  let emptied = 0
+  // Without what the graphics' software driver keeps of its shaders on the disk, is it as slow again as on a new machine?
+  setInterval(() => { if (without === 'cold') { emptied++; execSync('rm -rf ~/.cache/mesa_shader_cache*'); console.log('EMPTIED at turn', turns) } }, 45_000)
+  console.log(execSync('ls -la ~/.cache; du -sh ~/.cache/mesa* 2>/dev/null || true', { encoding: 'utf8' }))
+  const one = async (k) => { for (let i = 0; Date.now() < end; i++) { const t0 = Date.now(), c = await webkit.launchPersistentContext(`/dev/shm/probe-${k}-${i}`, { viewport: { width: 1280, height: 720 } }), p = await c.newPage(); open.add(p); await p.addInitScript(F)
     const net = new Set(), log = []; p.on('request', (r) => net.add(r.url().slice(B.length))); for (const e of ['requestfinished', 'requestfailed']) p.on(e, (r) => { net.delete(r.url().slice(B.length)); if (e === 'requestfailed') log.push(r.url().slice(B.length)) })
     try {
       const t = Date.now(); await p.goto(`${B}/#/compare/s156/s1`); const post = p.getByRole('button', { name: 'Post comparison' }).first(); await post.waitFor(); turns++
@@ -102,6 +106,7 @@ if (engine === 'chrome') {
       const title = p.getByRole('textbox', { name: 'Title' }), came = await title.waitFor({ timeout: 6000 }).then(() => true, () => false)
       if (!came) { console.log(`\nLATE composer; still asked for: ${[...net].slice(0, 12)}; failed: ${log.slice(-6)}; no frame for ${await since(p)}`, JSON.stringify(await seen(p))); console.log(ps()); console.log('  in the end:', await title.waitFor({ timeout: 25_000 }).then(() => 'it came', () => 'never')) }
     } catch (e) { console.log('webkit:', e.message.split('\n')[0]) }
+    console.log(`turn ${k}.${i}: ${((Date.now() - t0) / 1000).toFixed(1)} s`)
     open.delete(p); await c.close(); execSync(`rm -rf /dev/shm/probe-${k}-${i}`) } }
   // The routes one after another, as every-route goes beside the walk.
   const R = ['#/', '#/watch', '#/lap/s1', '#/tracks', '#/session/s1', '#/clubs', '#/analysis/new?a=s1&b=s156', '#/compare/s1/s2?v=wipe', '#/profile']
