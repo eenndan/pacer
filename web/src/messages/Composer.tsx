@@ -87,7 +87,7 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
       <div class="ms-bar">
         <button type="button" class="k-icon-btn" aria-label="Attach a lap or a comparison" title="Attach a lap or a comparison" onClick={() => void pick()}><Icon name="plus" /></button>
         <textarea ref={field} rows={1} maxLength={MESSAGE_MAX} placeholder="Message" aria-label={`Message to ${props.name}`} value={text} enterkeyhint={wide.matches ? 'send' : 'enter'} onInput={(e) => write(e.currentTarget.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && wide.matches) { e.preventDefault(); go() } else if (e.key === 'Escape' && to) { e.preventDefault(); answer(null) } }} />
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && wide.matches) { e.preventDefault(); go() } else if (e.key === 'Escape' && to) { e.preventDefault(); answer(null) } }} />
         <button type="submit" class="ms-send" aria-label="Send" disabled={!ready} onPointerDown={(e) => e.preventDefault()}><Icon name="paper-plane-tilt" size={20} fill /></button>
       </div>
     </form>

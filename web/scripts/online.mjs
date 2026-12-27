@@ -51,7 +51,7 @@ const WALKS = {
   pressed: { s: 12, bare: true },
   resent: { s: 7 },
   said: { s: 40 },
-  seen: { s: 30 },
+  seen: { s: 36 },
   sight: { s: 40, bare: true },
   'sight-large': { s: 55, bare: true, of: 'sight', args: ['--large'] },
   signin: { s: 15 },

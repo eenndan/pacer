@@ -1,10 +1,16 @@
 ### Added
+- In a chat, "My club" has your club's laps, the quickest first; its name finds them too.
+- A club's page begins with its quickest lap, and its leaderboard is one press away.
 - A lap, a comparison or a clip goes to a group from its own page: Send and "New message" show your
   groups among the drivers, the latest first, found by their name and by who is in them.
 - A lap sent in a chat with a corner shows that corner lit and named on its track.
 - "Invite a friend" shows a code: whoever stands beside you scans it and joins.
 
 ### Changed
+- What you write with a lap you send is seen whole: the field grows with it.
+- A lap says when it was posted ("Posted 2 min ago"), not a bare "2 min".
+- Only drivers you follow stand over your conversations, no strangers.
+- A film of a track Pacer does not know says that it is not compared with your laps elsewhere.
 - Who can see a lap is said in whole sentences, and your own laps carry a sign of it.
 - Before you send a lap or a comparison to somebody who can't open it, Pacer says so.
 - Blocking says what it does; the link after it leads to the list of whom you blocked.
