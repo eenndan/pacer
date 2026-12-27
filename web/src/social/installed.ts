@@ -82,13 +82,14 @@ function placeAt(y: number): void {
     if (document.documentElement.scrollHeight - innerHeight >= y) { if (till === end) till = Math.min(end, Date.now() + 1000); if (Math.abs(scrollY - y) > 1) scrollTo(0, y) }
     requestAnimationFrame(look)
   }
-  for (const e of ['wheel', 'touchstart', 'keydown', 'pointerdown']) addEventListener(e, stop, { once: true, passive: true })
+  for (const e of ['wheel', 'touchstart', 'keydown', 'pointerdown']) addEventListener(e, stop, { once: true, passive: true, capture: true })
   look()
 }
 try {
   const was = JSON.parse(sessionStorage.getItem(PLACE) ?? 'null') as { h: string; y: number } | null
   sessionStorage.removeItem(PLACE)
-  placeAt(was?.h === location.hash ? was.y : Number(document.documentElement.dataset.left))
+  const left = document.documentElement.dataset.left === undefined ? null : JSON.parse(localStorage.getItem('pacer.left') ?? 'null') as typeof was
+  for (const l of [was, left]) if (l?.h === location.hash) placeAt(l.y)
 } catch { /* storage off */ }
 export function cameBack(away: number, reload = anew): void {
   if (newer && away >= AWAY_MS && calm()) return reload()
@@ -107,7 +108,7 @@ if ('serviceWorker' in navigator) {
 // A phone closes an app it needs the room of, and opens it at its first page: Home, though a lap was being read. index.html goes back to this one, for
 // twelve hours, at the place where one was, with Home under it for Back. A recording is not there any more, and what is asked for by a link has its own address.
 if (installed()) {
-  const leave = (): void => { const { page } = parseRoute(location.hash); if (location.hash && !/^(analyse|mine|lost)$/.test(page)) try { localStorage.setItem('pacer.left', JSON.stringify({ h: location.hash, at: Date.now(), y: Math.round(goal ?? scrollY) })) } catch { /* storage off: it opens at Home */ } }
+  const leave = (): void => { const { page } = parseRoute(location.hash); if (location.hash && !/^(analyse|mine|lost)$/.test(page) && !/\/open(-|\/|$)/.test(location.hash)) try { localStorage.setItem('pacer.left', JSON.stringify({ h: location.hash, at: Date.now(), y: Math.round(goal ?? scrollY) })) } catch { /* storage off: it opens at Home */ } }
   addEventListener('pagehide', leave)
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave() })
 }

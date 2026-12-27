@@ -15,9 +15,11 @@ export function useBack(f: (() => void) | undefined): void {
   useEffect(() => { if (!out || !f) return; const again = () => now.current?.(); missing.add(again); return () => void missing.delete(again) }, [!f])
 }
 export const isOut = (): boolean => out
-/** A read waits so long for the line, and the page with it; then the page says so, and has it once the line is back. Not where the page itself was in this browser: a lap was here at
- *  once, and stood empty for 7 s for the sake of its reactions (SRV-105). */
-export const readMs = (): number => (out && old ? 900 : 6000)
+/** A read waits so long for the line, and the page with it; then the page says so, and has it once the line is back. Not where the app was opened
+ *  without one and has the page in this browser: a lap was here at once, and stood empty for 7 s for the sake of its reactions (SRV-105). A line that only goes for a moment is waited for. */
+export const readMs = (): number => (out && old && !met ? 900 : 6000)
+/** The server has answered this opening of the app. */
+let met = false
 
 /** Something on the page came out of this browser. */
 let old = false, slow = 0, going = 0
@@ -90,6 +92,7 @@ function draw(): void {
 }
 /** Told by every question (wire.ts): it was answered, or not. */
 export function reached(yes: boolean): void {
+  if (yes) met = true
   if (yes === !out) return
   out = !yes
   // SRV-59: a list that came out of this browser is not kept for the way back to Home: a lap posted just before the line went was not in it until the page was loaded anew.

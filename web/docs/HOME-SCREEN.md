@@ -8,7 +8,7 @@ phone can show.** An iPhone and an Android phone differ in 1, 5 and 6. Have a la
 | 1 | Open Pacer in the phone's browser and sign in. iPhone: Share, *Add to Home Screen*. Android: the menu, *Install app* | show the Pacer mark on the home screen, not a picture of the page |
 | 2 | Open it from there; stay a minute | open dark, with no white flash and no browser bar. An iPhone asks you to sign in once more: its home screen has a store of its own |
 | 3 | Look at the top and the bottom of Home, of a lap and of Watch | have nothing under the clock, the notch or the home bar |
-| 4 | Open a lap, scroll halfway, throw Pacer out of the app switcher. **Flight mode on.** Open it again | show that lap at that place within two seconds, and say that it may be old. Flight mode off: that line goes by itself |
+| 4 | Open a lap, scroll halfway, throw Pacer out of the app switcher. **Flight mode on.** Open it again | show that lap at that place within two seconds, and say that it may be old. Flight mode off: that line goes by itself. Android: then scroll a little and press Back: Home, not the end of Pacer |
 | 5 | Tap the lap's link in the chat | Android: open in Pacer (or ask once), and Back leads to where you were. iPhone: open in Safari, beside Pacer. That is Apple's rule |
 | 6 | Android: begin a comment on a lap, go to the chat, tap the link again | keep your words and offer *Go to it* |
 | 7 | The plus, *Add video*, and take the recording from the gallery | say its name at once and begin to read it. Pacer is not in the phone's own Share menu, on purpose ([DECISIONS](../../docs/DECISIONS.md) SRV-105.8) |

@@ -54,11 +54,16 @@ try {
   ok('and it says that it may be old', await until(app.page, () => /may be old/.test(document.querySelector('.off-line')?.textContent ?? ''), null, 5000))
   await app.page.goBack(); await wait(800)
   ok('Back is Home, not the end of it', app.at() === '/')
-  await app.page.evaluate(() => { const l = JSON.parse(localStorage.getItem('pacer.left')); localStorage.setItem('pacer.left', JSON.stringify({ ...l, h: '#/clubs', at: Date.now() - 13 * 36e5 })) })
-  await app.page.goto('about:blank'); await app.page.goto(`${HERE}/`)
-  await there(app.page)
-  ok('the next day it opens at Home', !/clubs/.test(app.at()))
   await up(port)
+  // Written from an address that is no page of the app: one that is left notes itself.
+  for (const [h, is, what] of [[11, true, 'the same evening it still does'], [13, false, 'the next day it opens at Home']]) {
+    await app.page.goto(`${HERE}/manifest.webmanifest`)
+    await app.page.evaluate((h) => localStorage.setItem('pacer.left', JSON.stringify({ h: '#/clubs', y: 0, at: Date.now() - h * 36e5 })), h)
+    await app.page.goto(`${HERE}/`); await there(app.page)
+    ok(what, (app.at() === '/clubs') === is)
+  }
+  await app.page.goto(`${HERE}/#/compare/open-3/open-5`); await wait(500); await hide(app.page, true)
+  ok('two laps of a recording that was open are not gone back to', !(await app.page.evaluate(() => localStorage.getItem('pacer.left'))).includes('open-3'))
 
   // A link in a chat, with the window open.
   await app.page.goto(`${HERE}/#/clubs`); await app.page.reload(); await there(app.page)
