@@ -69,7 +69,7 @@ function One({ d, link, set }: { d: Day; link?: string; set: (d: Day) => void })
       </header>
       {out ? <Invited d={d} me={who.data} join={join} /> : (
         <div class="bd-acts">
-          {!d.made ? <button type="button" class="k-btn primary" onClick={make}><Icon name="plus" size={18} />Make it a day</button> : null}
+          {!d.made ? <button type="button" class="k-btn primary" onClick={make}><Icon name="plus" size={18} />Save this day</button> : null}
           {bare ? <button type="button" class="k-btn primary" onClick={d.own.length ? pick : shareALap}><Icon name="plus" size={18} />{d.own.length ? 'Put your lap in' : 'Add your lap'}</button> : null}
           {isIn && d.state === 'open' ? <button type="button" class={`k-btn ${bare ? '' : 'primary'}`} onClick={ask}><Icon name="users" size={18} />Who was there too?</button> : null}
           {alone ? missing : null}
@@ -79,7 +79,7 @@ function One({ d, link, set }: { d: Day; link?: string; set: (d: Day) => void })
           {d.sample ? <a class="k-btn" href={to.days()}>All days</a> : null}
         </div>
       )}
-      {!d.made ? <p class="k-meta">{d.drivers > 1 ? 'Found by laps you can see. Nobody was told, and only you see this page.' : 'Only you see this page. Make it a day, and ask who was there too.'}</p> : null}
+      {!d.made ? <p class="k-meta">{d.drivers > 1 ? 'Found by laps you can see. Nobody was told, and only you see this page.' : 'Only you see this page. Save this day, and ask who was there too.'}</p> : null}
       {d.waiting.length ? <p class="k-meta">Asked, no answer yet: {names(d.waiting.map((u) => u.name))}.</p> : null}
       {groups.length > 1 ? <div class="k-chips" role="group" aria-label="Class and weather">{groups.map(([k, g]) => <Chip key={k} on={k === at?.[0]} onClick={() => choose(k)}>{g[0]!.vehicleClass}{g[0]!.conditions === 'Dry' ? '' : `, ${g[0]!.conditions.toLowerCase()}`} {g.length}</Chip>)}</div> : null}
       {laps.length ? (

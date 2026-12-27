@@ -13,7 +13,7 @@
 .rv-top { padding-bottom: var(--s4); } .rv-ask .k-title { text-wrap: balance; }
 .rv-times { display: flex; align-items: center; gap: var(--s4); } .rv-times > .a, .rv-times > .b { display: inline-flex; align-items: center; gap: var(--s2); } .rv-times > :is(.a, .b) > i { width: 14px; height: 4px; border-radius: 2px; background: var(--me); } .rv-times > .b > i { background: var(--rival); }
 .rv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--s6); align-items: start; } .rv-stage { min-width: 0; }
-.rv-side { position: sticky; top: var(--s4); display: flex; flex-direction: column; gap: var(--s5); min-width: 0; max-height: calc(100dvh - var(--s6)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: var(--s5); }
+.rv-side { position: sticky; top: var(--s4); display: flex; flex-direction: column; gap: var(--s5); min-width: 0; max-height: calc(100dvh - 116px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: var(--s5); }
 .rv-wait { display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding: var(--s8) var(--s4); text-align: center; } .rv-wait > p { margin: 0; } .rv-pulse { display: grid; place-items: center; width: 72px; height: 72px; margin-bottom: var(--s2); border-radius: 50%; background: var(--sf2); color: var(--flame-t); animation: rv-pulse 2.4s infinite var(--out); } @keyframes rv-pulse { from { box-shadow: 0 0 0 0 #ff5a1f66; } 70%, to { box-shadow: 0 0 0 22px #ff5a1f00; } }
 
 .rs { display: flex; flex-direction: column; gap: var(--s4); } .rs-data { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--s4); } .rs-map, .rs-chart { position: relative; height: 300px; min-width: 0; } .rs-map { cursor: pointer; } .rs-chart { touch-action: pan-y; cursor: crosshair; } :is(.rs-map, .rs-chart) > canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .rs-map > canvas + canvas, .rs-chart > canvas + canvas { pointer-events: none; }
@@ -48,3 +48,5 @@
   .rv-top { flex-wrap: wrap; } .rv .rv-ask .k-title { font-size: 20px; line-height: 25px; } .rv-face { display: none; } .rv-times { order: 9; width: 100%; } .rs-data { grid-template-columns: minmax(0, 1fr); } .rs-chart, .rs:not(.film) .rs-chart { height: 210px; } .rs .cmp-empty .rs-map { inset: 34px 0 0; } .rv .rs-player { margin-inline: calc(-1 * var(--gutter)); }
 }
 @media (prefers-reduced-motion: reduce) { .rv-pulse, .rt .sh > * { animation: none; transition: none; } }
+/* With a note written, sending it is in sight: the column scrolls by itself, and a coach left thinking that it had gone (SRV-101). The column ends with the window also under the page's head. */
+@media (min-width: 1101px) { .rw-end.up { position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; margin-inline: -2px; padding: var(--s3) 2px var(--s4); background: var(--bg); box-shadow: 0 -1px 0 var(--hair); } }

@@ -11,7 +11,7 @@ import { state } from './account'
 import { signInFirst } from './signin'
 import './first.css'
 
-function Sheet(props: { me: User; club?: { id: string; name: string } }) {
+function Sheet(props: { me: User; club?: { id: string; name: string }; close: () => void }) {
   const { me, club } = props, url = `${location.origin}${location.pathname}${club ? to.club(club.id) : to.user(me.handle)}`
   const text = club ? `Join ${club.name} on Pacer` : 'Compare your laps with mine on Pacer', data = { title: 'Pacer', text, url }
   const copy = () => navigator.clipboard.writeText(url).then(() => toast(linkWords(false)), () => toast('Could not copy: select the link and copy it', { bad: true }))
@@ -26,6 +26,7 @@ function Sheet(props: { me: User; club?: { id: string; name: string } }) {
       <input readOnly aria-label="Your link" value={url} onFocus={(e) => e.currentTarget.select()} />
       {can ? <button type="button" class="k-btn primary big wide" onClick={() => void share()}><Icon name="share-network" size={20} />Send the link</button> : null}
       <button type="button" class={`k-btn big wide ${can ? '' : 'primary'}`} onClick={() => void copy()}><Icon name="link-simple" size={20} />Copy link</button>
+      {club ? <button type="button" class="k-btn big wide" onClick={() => { props.close(); setTimeout(() => void import('../src/messages/NewMessage').then((m) => m.newMessage(`${text}: ${url}`)).catch((e) => toast(lineOf(e), { bad: true })), 220) }}><Icon name="paper-plane-tilt" size={20} />Send it to a driver</button> : null}
     </div>
   )
 }
@@ -33,6 +34,6 @@ export async function openInvite(club?: { id: string; name: string }): Promise<v
   try {
     if (!(await signInFirst())) return
     const { me } = await state()
-    if (me) await openSheet({ title: 'Invite a friend' }, () => <Sheet me={me} club={club} />)
+    if (me) await openSheet({ title: 'Invite a friend' }, (close) => <Sheet me={me} club={club} close={close} />)
   } catch (e) { toast(lineOf(e), { bad: true }) }
 }

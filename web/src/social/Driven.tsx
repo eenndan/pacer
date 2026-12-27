@@ -46,7 +46,7 @@ export function Driven(props: {
             <li key={r.n} class={`${loop ? 'loop' : ''} ${props.now === r.n ? 'now' : ''}`}>
               <button type="button" class="dr-go" aria-pressed={loop} aria-label={`C${r.n} ${r.left ? 'left' : 'right'}: ${timeOf(r).toFixed(2)} s${b ? `, ${said(r)}` : ''}. ${kmh(r.a.entry)} in, slowest ${kmh(r.a.min)}, ${kmh(r.a.exit)} out ${U.speed}, ${r.a.brakeM === null ? 'no braking' : `brakes ${metres(r.a.brakeM)} before apex`}. ${loop ? 'Stop' : 'Loop'} it`} onClick={() => props.onLoop(r)}>
                 <span class="dr-play"><Icon name={loop ? 'pause' : 'play'} fill size={18} /></span>
-                <span class="dr-name"><b>C{r.n}</b><span>{r.left ? 'Left' : 'Right'} {Math.round(Math.abs(r.turnDeg) / 5) * 5}°</span></span>
+                <span class="dr-name"><b>C{r.n}</b><span>{r.left ? 'Left' : 'Right'}</span></span>
                 <Speeds a={a} b={b} row={r} />
                 <span class="dr-kmh"><b>{kmh(r.a.min)}</b><span>{kmh(r.a.entry)} in · {kmh(r.a.exit)} out</span></span>
                 <span class="dr-brake"><b>{r.a.brakeM === null ? '—' : metres(r.a.brakeM)}</b><span>{r.a.brakeM === null ? 'no braking' : 'brakes before apex'}</span></span>

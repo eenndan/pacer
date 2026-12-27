@@ -76,6 +76,8 @@ function nameOf(ps: CompareAnswer['parts']): string {
 }
 /** In a sentence. */
 export const runName = (r: Pick<Run, 'name'>): string => (/ with | out of it$/.test(r.name) ? r.name.replace('and out of it', 'with the way out') : `${r.name} together`)
+/** How a corner with its way out adds up, as the corner alone stands beside it with a figure of its own: "0.35 + 0.08 s". The two come to what `allMs` is rounded to. */
+export const addsUp = (allMs: number, cornerMs: number, digits: 2 | 3 = 2): string => { const u = digits === 2 ? 10 : 1, c = (ms: number) => Math.round(Math.abs(ms) / u), n = c(cornerMs), s = (v: number) => ((v * u) / 1000).toFixed(digits); return `${s(n)} + ${s(c(allMs) - n)} s` }
 export const inRun = (r: Pick<Run, 'from' | 'to'>, part: number): boolean => part >= r.from && part <= r.to
 /** The stretch before the line or after it, level by itself and yet a good share of the gap (SRV-63): where GPS places the line has it, so it is neither spread over the lap nor told as
  *  lost there. null: there is none. `ms`: + where the focus lap loses. */

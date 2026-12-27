@@ -27,7 +27,7 @@ const words = (v: unknown, most: number): string => { if (typeof v !== 'string' 
 async function keepProfile(c: Ctx, draft: unknown): Promise<User> {
   const was = need(c).user, d = only(draft, ['handle', 'name', 'bio', 'avatarSeed', 'homeTrackId', 'vehicleClass', 'kart']) as Partial<ProfileDraft>
   const handle = typeof d.handle === 'string' ? d.handle.trim().replace(/^@/, '').toLowerCase() : '', name = words(d.name, 40)
-  if (!HANDLE_RE.test(handle)) throw no('A handle is 2 to 20 letters, digits or underscores.')
+  if (!HANDLE_RE.test(handle)) throw no('A username is 2 to 20 letters, digits or underscores.')
   if (!name) throw no('Give yourself a name to show.')
   const taken = new SocialError('taken', `@${handle} is taken.`)
   if (handle !== was.handle && RESERVED.test(handle)) throw taken

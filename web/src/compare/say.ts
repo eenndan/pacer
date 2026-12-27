@@ -3,14 +3,14 @@
 // §16). Under 0.07 s two laps are level (docs/ACCURACY.md), two passes of a corner under what types.ts partLevel says, and nothing is said of who is quicker. Pure, no DOM, and light
 // enough for the page; compare/check.ts holds it.
 
-import { U, kmh } from '../app/format'
+import { U, hundredths, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
-import { SPREAD, inRun, lineOf, outsOf, runName, runsOf, thirdOf } from './spread'
+import { addsUp, SPREAD, inRun, lineOf, outsOf, runName, runsOf, thirdOf } from './spread'
 import { slotLevel } from './level'
 import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_S, type Span, brakeLevel, partLevel, speedLevel, sumLevel } from './types'
 
 /** Hundredths with their sign; none on nothing. */
-export const signed = (ms: number): string => { const v = (Math.round(Math.abs(ms) / 10) / 100).toFixed(2); return v === '0.00' ? v : `${ms < 0 ? '−' : '+'}${v}` }
+export const signed = (ms: number): string => { const v = hundredths(ms); return v === '0.00' ? v : `${ms < 0 ? '−' : '+'}${v}` }
 
 export const LEVEL = Math.round(1000 * LEVEL_S)   // ms: no two laps are told apart under it
 /** Under this many ms the two lap times are level. */
@@ -28,7 +28,7 @@ const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s)
 /** In the middle of a sentence. */
 const mid = (name: string) => (isYou(name) ? 'you' : name)
 const list = (a: readonly string[]) => (a.length < 2 ? a.join() : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
-const s2 = (ms: number) => `${(Math.round(Math.abs(ms) / 10) / 100).toFixed(2)} s`
+const s2 = (ms: number) => `${hundredths(ms)} s`
 const s3 = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(3)} s`
 
 /** Slower through the part than the reference, ms: below zero it is quicker. */
@@ -128,7 +128,7 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
   const { lose, gain, blind } = lossesOf(a, focus, ref), corners = lose.filter((r) => r.corner)
   const ways = a.parts.reduce((s, p, k) => s + (p.corner || blind.some((b) => b.part === k) ? 0 : lossAt(a, k, focus, ref)), 0)
   if (!gap) out.push('The two laps are equally quick.')
-  else if (Math.abs(gap) < LEVEL) out.push(`The two laps are level: ${s3(gap)} apart.`)
+  else if (Math.abs(gap) < LEVEL) out.push(`The two laps are ${s3(gap)} apart, too close to tell.`)
   else out.push(`${cap(me)} ${is(me)} ${s3(gap)} ${gap > 0 ? 'slower' : 'quicker'} than ${mid(them)}.`)
 
   // Several parts together, where none has it alone (WEB-290): said beside the corners, and a corner in one is not said twice.
@@ -137,7 +137,7 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
   const told = all.reduce((s, r) => s + r.lossMs, 0), inCorners = told - outs.reduce((s, o) => s + (all.some((r) => r.of?.part === o.from) ? lossAt(a, o.to, focus, ref) : 0), 0), top: typeof all = []
   let ms = 0
   for (const r of all) if (top.length < MOST && ms < SHARE * told) { top.push(r); ms += r.lossMs }
-  const where = list(top.map((r) => r.name)), behind = gap >= LEVEL, line = Math.abs(gap) >= LEVEL ? lineOf(a, focus, ref) : null
+  const one = top.length === 1 ? outs.find((o) => o.from === top[0]!.of?.part) : undefined, where = list(top.map((r) => r.name)) + (one ? ` (${addsUp(one.ms, lossAt(a, one.from, focus, ref))})` : ''), behind = gap >= LEVEL, line = Math.abs(gap) >= LEVEL ? lineOf(a, focus, ref) : null
   const rest = behind && runs.length && ms < 0.7 * gap && !line && top.length === all.length ? ', the rest spread over the lap' : ''
   let named = top.some((r) => !r.of) ? [] : corners.filter((r) => top.some((x) => x.of === r))
   const together = sumLevel(a, 'ways', focus, ref), straights = (by: number, of: number) => `${by >= of ? 'All' : by > of / 2 ? 'Most' : s2(by)} of it is on the straights, the braking included.`
@@ -153,7 +153,7 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
       : third ? `Most of it is in the ${third} third of the lap.` : line ? '' : `${SPREAD}.`)
   }
 
-  const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them), best = gain.filter((r) => r.corner).slice(0, 2)
+  const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them), best = gain.filter((r) => r.corner).map((r) => { const o = outs.find((x) => x.from === r.part); return o ? { name: runName(o), lossMs: o.ms } : r }).sort((p, q) => p.lossMs - q.lossMs).slice(0, 2)
   if (what.length) out.push(`There ${mid(them)} ${what.join(' and ')}.`)
   else if (best.length) out.push(`${cap(me)} ${is(me)} quicker in ${list(best.map((r) => `${r.name} (${s2(r.lossMs)})`))}.`)
   const said = out.filter(Boolean).slice(0, 3)
@@ -166,7 +166,7 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
 export function partSays(a: CompareAnswer, part: number, { names, focus, ref = 0, alike = true }: Who): string {
   const p = a.parts[part]!, ms = lossAt(a, part, focus, ref), me = names[focus]!, them = names[ref]!, c = a.corners.find((k) => k.part === part)
   if ([focus, ref].some((i) => over(a.spans[i]!.holes, p.from, p.to))) return `${p.name}: no GPS here on one of the laps, so its time is not known.`
-  if (Math.abs(ms) < partLevel(p, focus, ref)) return `${p.name}: level, ${s2(ms)} apart.`
+  if (Math.abs(ms) < partLevel(p, focus, ref)) return `${p.name}: ${s2(ms)} apart, too close to tell.`
   const [q, s] = ms > 0 ? [ref, focus] : [focus, ref], quick = names[q]!
   const lead = ms > 0 && alike ? `${p.name}: ${mid(me)} ${does(me, 'lose')} ${s2(ms)}.` : `${p.name}: ${mid(quick)} ${is(quick)} ${s2(ms)} quicker.`
   const what = c ? shared(a, [c], q, s, quick) : []
@@ -192,7 +192,7 @@ export const stretchLevel = (a: Pick<CompareAnswer, 'parts' | 'asks'>, [from, to
   Math.max(from <= 0 && to >= 1 ? lapMs(a, i, j) : LEVEL, ...a.parts.filter((p) => (p.from + p.to) / 2 >= from && (p.from + p.to) / 2 <= to).map((p) => partLevel(p, i, j)))
 /** What is called level here, for the foot of a list: "under 0.10 s in a corner, 0.07 s elsewhere". */
 export function levelSays(a: Pick<CompareAnswer, 'parts'>, i: number, j: number): string {
-  const of = (corner: boolean) => { const v = a.parts.filter((p) => !!p.corner === corner).map((p) => partLevel(p, i, j) / 1000), [lo, hi] = [Math.min(...v), Math.max(...v)]; return !v.length ? '' : lo === hi ? `${lo.toFixed(2)} s` : `${lo.toFixed(2)} to ${hi.toFixed(2)} s` }
+  const of = (corner: boolean) => { const v = a.parts.filter((p) => !!p.corner === corner).map((p) => partLevel(p, i, j) / 1000), [lo, hi] = [Math.min(...v), Math.max(...v)]; return !v.length ? '' : lo!.toFixed(2) === hi!.toFixed(2) ? `${lo.toFixed(2)} s` : `${lo.toFixed(2)} to ${hi.toFixed(2)} s` }
   return of(true) ? `under ${of(true)} in a corner, ${of(false)} elsewhere` : `under ${of(false)}`
 }
 /** Where the time went on a stretch: a line, and what was measured with it ('': nothing). Of people by name: who is quicker, never who loses. */
@@ -203,7 +203,7 @@ export function stretchSays(a: CompareAnswer, [from, to]: Span, part: number | n
   const name = stretchName(a, [from, to])
   if ([focus, ref].some((i) => over(a.spans[i]!.holes, from, to))) return [`${name}: no GPS here on one of the laps, so its time is not known.`, '']
   const t = (i: number) => atFraction(a.laps[i]!.lap.t, to) - atFraction(a.laps[i]!.lap.t, from), ms = Math.round(1000 * (t(focus) - t(ref)))
-  if (Math.abs(ms) < stretchLevel(a, [from, to], focus, ref)) return [`${name}: level, ${s2(ms)} apart.`, '']
+  if (Math.abs(ms) < stretchLevel(a, [from, to], focus, ref)) return [`${name}: ${s2(ms)} apart, too close to tell.`, '']
   const quick = names[ms > 0 ? ref : focus]!
   return [`${name}: ${mid(quick)} ${is(quick)} ${s2(ms)} quicker.`, '']
 }

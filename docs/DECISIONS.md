@@ -866,6 +866,11 @@ and they name items in the maintainers' private notes, which are not in this rep
 | SRV-101.4 | A review asked for without a second lap | stands beside the answerer's own best lap there, for the answerer alone | default applied 2026-12-26 | The advice was a guess; the one who asked has not chosen that lap |
 | SRV-101.5 | Addresses in messages | those of a page here can be pressed, others stay words | default applied 2026-12-26 | Where another leads is not known |
 | SRV-101.6 | Who drove, where it is not whose account it is | not built | open, the owner's | It needs a field on the server, and a word on whose record and whose figures they are |
+| SRV-101.7 | Which way up a track is drawn | as on its own page, whole, in every tile, card, story and in Watch; Compare's driving view follows the karts | default applied 2026-12-27 | Turned and cropped by a lap's id, one track was three to who saw it in three places |
+| SRV-101.8 | The first button after a film | Post this lap; a quicker rival's is the second | default applied 2026-12-27 | All six of a round looked for it there and were held up |
+| SRV-101.9 | What a comment is about | the whole lap, until one goes to a place on it | default applied 2026-12-27 | The film runs by itself, and a comment was pinned to where it happened to be |
+| SRV-101.10 | A group chat's name and more drivers | whoever is in it may give the name and add somebody, who reads from then on; who said no is not asked again; no name can be reported by itself | default applied 2026-12-27 | What was said before was said to others |
+| SRV-101.11 | Edit, Leave and Close of a club | behind its three dots, the last two asked twice; the page begins with inviting | default applied 2026-12-27 | It began with leaving |
 
 SRV-99, quick with 20,000 drivers ([many-drivers.md](research/many-drivers.md) has every figure):
 

@@ -329,7 +329,9 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       {props.named ? about : null}
     </>
   )
-  const post = <button key="post" type="button" class={`k-btn big ${step === 2 ? 'primary wide' : ''}`} disabled={busy || !trace} onClick={() => void submit()}>{busy ? 'Posting…' : 'Post'}</button>
+  // A track nobody has named is asked for next, and Post did not post (SRV-101).
+  const unnamedYet = import.meta.env.VITE_ONLINE && track === NEW && !(name || named) && !!tracks
+  const post = <button key="post" type="button" class={`k-btn big ${step === 2 ? 'primary wide' : ''}`} disabled={busy || !trace} onClick={() => void submit()}>{busy ? 'Posting…' : unnamedYet ? 'Next' : 'Post'}</button>
   return (
     <div class="mk" data-step={step} onKeyDown={(e) => { if (e.key === 'Escape' && panel) { e.preventDefault(); e.stopPropagation(); back() } }}>
       <header class="mk-top">
