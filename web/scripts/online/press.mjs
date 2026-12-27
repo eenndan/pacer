@@ -1,5 +1,6 @@
 // How the pages answer a press on a slow phone (SRV-96): from the finger's coming up to the first change one can see, and to what was asked for being there. Chrome of this machine with its
 // page's thread `--cpu` times slower, 390x844, NOT a phone; the line is not slowed, so what is read is the page's own work.
+//   --check: instead, counted and not timed: a letter in search draws no result anew, and a film on Watch that was not at rest as it began is shown (fails where not)
 //   PACER_SERVER=before=http://127.0.0.1:8801,after=http://127.0.0.1:8800 npx tsx scripts/online/press.mjs [--only like,search] [--times 5] [--cpu 6] [--trace <folder>]
 // The server is one that quick.mjs has filled. `cold`: the first time in a browser that has the app kept; `warm`: the same press again. A letter typed is told of the slowest of all.
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -86,6 +87,31 @@ async function one(server, name, k) {
     return out
   } finally { await browser.close() }
 }
+async function check(server) {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--autoplay-policy=no-user-gesture-required'] }), said = []
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-GB' }), post = async (at, v) => (await (await ctx.request.post(`${server.url}/api/${at}`, { data: { 0: v }, headers: { Origin: server.url } })).json()).value
+    await post('more/account/local', 'quick_me')
+    const s = await ctx.newPage(), field = s.locator('input[type=search]')
+    await s.goto(`${server.url}/#/search?q=ma`); await s.locator('.sch-found a').first().waitFor(); await wait(1500)
+    await s.evaluate(() => { window.__n = 0; new MutationObserver((l) => { __n += l.length }).observe(document.querySelector('.sch-found').parentElement, { subtree: true, childList: true, attributes: true, characterData: true, attributeFilter: undefined }) })
+    const asks = []; s.on('request', (r) => { const u = /\/api\/(.+)$/.exec(r.url())?.[1]; if (u) asks.push(`${u} ${(r.postData() ?? '').slice(0, 60)}`) })
+    await field.focus(); await s.keyboard.press('End')
+    for (const c of 'rrow') { await s.keyboard.press(c); await wait(90) }
+    const mine = () => asks.filter((a) => /"(text":")?ma/.test(a)).length, during = mine(); await wait(1800); if (has('--detail')) console.log(asks.join('\n'))
+    const end = await s.evaluate(() => [document.querySelector('input[type=search]').value, decodeURIComponent(location.hash)])
+    said.push([during <= 0 && mine() > during, `four letters in search: ${during} questions asked while they came, ${mine() - during} after`], [end[0] === 'marrow' && end[1] === '#/search?q=marrow', `and it stands at "${end[0]}", ${end[1]}`])
+    const w = await ctx.newPage(), id = (await post('social/userLaps', 'quick_3')).items[0].id
+    // For 300 ms after each of the three the page listened to, the film says it is on its way to another place.
+    await w.addInitScript(() => { const until = new WeakMap(), P = HTMLMediaElement.prototype, d = Object.getOwnPropertyDescriptor(P, 'seeking'); for (const e of ['loadeddata', 'seeked', 'playing']) addEventListener(e, (x) => until.set(x.target, performance.now() + 300), true); Object.defineProperty(P, 'seeking', { configurable: true, get() { return performance.now() < (until.get(this) ?? 0) || d.get.call(this) } }) })
+    await w.goto(`${server.url}/#/watch/${id}`)
+    const shown = await w.waitForFunction(() => document.querySelector('.w-item:not([inert]) video.seen'), null, { timeout: 12_000 }).then(() => true, () => false), runs = await w.evaluate(() => { const v = document.querySelector('.w-item:not([inert]) video'); return v ? `${v.currentTime.toFixed(1)} s, ${v.paused ? 'stands' : 'runs'}` : 'none' })
+    said.push([shown, `a film that is not at rest as it begins is ${shown ? 'shown' : 'NOT shown'} (${runs})`])
+  } finally { await browser.close() }
+  for (const [ok, line] of said) console.log(`${ok ? 'ok   ' : 'FAIL '} ${server.name}: ${line}`)
+  return said.every(([ok]) => ok)
+}
+if (has('--check')) { let ok = true; for (const s of servers) ok = (await check(s)) && ok; process.exit(ok ? 0 : 1) }
 const rows = []
 for (const name of names) for (const s of servers) {
   const all = []
