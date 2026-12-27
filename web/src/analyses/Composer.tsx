@@ -104,7 +104,15 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     focusNote(d.notes[had]!.id)
   }
   const drew = (drawing: Drawing, text: string) => {
-    if (!drawing.layers.length) { place.current = drawing.at; return void add({ ...noteAt(cmp, drawing.at), text: text.slice(0, TEXT_MAX) }, false) }
+    // Words alone: they go to the note that is of that place already, or, where there is no room for one more, to the one that is chosen.
+    if (!drawing.layers.length) {
+      const at = noteAt(cmp, drawing.at), had = d.notes.find((n) => n.toM === undefined && Math.abs(n.atM - at.atM) < NEAR_M) ?? (full ? note : undefined)
+      place.current = drawing.at
+      if (!had) return add({ ...at, text: text.slice(0, TEXT_MAX) }, false)
+      put(d.notes.map((n) => (n.id === had.id ? { ...n, text: [n.text, text].filter(Boolean).join(' ').slice(0, TEXT_MAX) } : n)), had.id)
+      if (Math.abs(had.atM - at.atM) >= NEAR_M) toast(`${NOTES_MAX} notes at most: it is in note ${on + 1}.`)
+      return
+    }
     const here = note && spanOf(cmp, note), of = b.trace.lengthM
     // Its own note wherever the one that is chosen has a drawing of another moment, or words of its own that these would push out: the second drawing took the first one's place, and its words were gone.
     const fits = here && drawing.at >= here[0] - 0.01 && drawing.at <= here[1] + 0.01 && !(note.drawing && Math.abs(note.drawing.at - drawing.at) * of > NEAR_M) && !(text && note.text)

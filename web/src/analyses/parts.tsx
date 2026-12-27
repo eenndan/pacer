@@ -40,7 +40,7 @@ type Laps = readonly [ref: LapPost, lap: LapPost]
 const brakesAt = (t: string): string => (t === 'brief' ? 'brakes only briefly' : t === 'after it' ? 'brakes only past the apex' : t === '–' ? 'no braking found' : `brakes ${t} ${U.dist} before the apex`)
 /** The measured facts of a note. Nobody types them. Whose they are stands before them (WEB-306): the quicker driver reads them too. */
 export function Facts(props: { cmp: CompareAnswer; note: Pick<AnalysisNote, 'atM' | 'toM' | 'drawing'>; laps: Laps }) {
-  const all = factsAt(props.cmp, props.note), here = all.some((f) => f.what === 'Speed') ? '' : speedHere(props.cmp, props.note), said = all.filter((f, i) => !i || f.what === 'Brakes' && !f.says || f.says && f.says !== 'level' && f.says !== 'about the same place')
+  const all = factsAt(props.cmp, props.note), here = all.some((f) => f.what === 'Speed') ? '' : speedHere(props.cmp, props.note), said = all.filter((f, i) => !i || f.what === 'Brakes' && !f.says && f.lap !== f.ref || f.says && f.says !== 'level' && f.says !== 'about the same place')
   return (
     <p class="an-facts">
       <b>{againstOf(props.laps[1], props.laps[0])}</b>

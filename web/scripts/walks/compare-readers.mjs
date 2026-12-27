@@ -51,6 +51,15 @@ export default {
     await page.getByLabel('Say what you see').fill('Still on the brake')
     await on('button', 'Save').click({ timeout: 3000 }).catch(() => { throw new Error('words alone cannot be saved') })
     await until(page, () => [...document.querySelectorAll('.an-notes textarea')].some((e) => e.value === 'Still on the brake'), 'the words are in no note')
+    step('and words for a note that is there')
+    await page.locator('.cmp-pin').last().focus()
+    await page.keyboard.press('Enter')
+    await places.last().click()
+    await still(page)
+    await on('button', 'Draw on the picture').click()
+    await page.getByLabel('Say what you see').fill('The same place')
+    await on('button', 'Save').click()
+    await until(page, () => [...document.querySelectorAll('.an-notes textarea')].pop().value === 'The same place', 'they are not in the note of that place')
     const said = (await facts.allInnerTexts()).map((t) => /\d+ km\/h here, against \d+/.exec(t)?.[0])
     expect(said.length === 3 && said.every(Boolean) && said[0] !== said[1], `two moments of one corner say: ${said.join(' | ')}`)
   },
@@ -86,7 +95,7 @@ export default {
   },
   // On a phone the author's words are in sight while they are told, and a corner of the table is that corner, round and round.
   'compare-told-on-a-phone': { as: PHONE, walk: async ({ page, go, on, step }) => {
-    await go('?social-as=mika_marrow#/analysis/new?a=s1&b=s156&atM=174&toM=232&standsM=200')
+    await go('?social-as=mika_marrow#/analysis/new?a=s1&b=s156&atM=174&toM=232&standsM=172')
     await page.locator('.an-notes textarea').first().fill('Look how slow you are here. You wait too long with the throttle.')
     await page.getByLabel('Title').fill('Beside mine')
     await on('button', 'Post').click()
@@ -100,6 +109,11 @@ export default {
     await until(page, () => { const e = document.querySelector('.cmp-scrub input'); return e && (e.max - e.min) / 1000 < 0.3 }, 'it plays the lap and not the corner', null, 5000)
     const said = await page.locator('.an-caption').innerText()
     expect(/^C4/.test(said) && !/how slow/.test(said), `C4 plays, and under it is: ${said.slice(0, 80)}`)
+    // Its note was written where C2 is being braked for: the table counts that to C2, and so does what stands under it.
+    for (const [by, press] of [['the table', () => page.locator('.an-table .an-go', { hasText: 'C2' }).click()], ["the player's own row", async () => { await page.locator('.an-table .an-go', { hasText: 'C4' }).click(); await page.waitForTimeout(300); await page.getByRole('group', { name: 'Part of the lap' }).getByRole('button', { name: 'C2', exact: true }).click() }]]) {
+      await press()
+      await page.locator('.an-caption .an-words').getByText('Look how slow').waitFor({ timeout: 4000 }).catch(async () => { throw new Error(`C2 chosen in ${by}, the words of its note are not there: ${(await page.locator('.an-caption').innerText()).slice(0, 80)}`) })
+    }
   } },
   // What plays is what is offered to be tried and kept.
   'compare-try-what-plays': async ({ page, go, on }) => {

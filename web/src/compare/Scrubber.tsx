@@ -21,7 +21,7 @@ interface Props {
   films?: readonly [CompareClip | null, CompareClip | null] | null
 }
 /** So near its middle a press is a pin's own, not the strip's under it. */
-const PIN_PX = 7
+const PIN_PX = 9
 export function Scrubber(props: Props) {
   const { span: [from, to], ta, tb } = props, room = to - from || 1
   const canvas = useRef<HTMLCanvasElement>(null)

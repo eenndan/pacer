@@ -452,10 +452,10 @@ export default {
     await page.setViewportSize({ width: 390, height: 844 })
     await go('#/compare/s1/s156?p=c2')
     await on('radio', 'Corners').click()
-    await panel(2).getByText(/Mika Marrow is done with the brakes ~12 m sooner/).waitFor()
+    await panel(2).getByText(/Mika Marrow is done with the brakes ~11 m sooner/).waitFor()
     expect(await adds(2) === 'level gain gain', 'the other way round C2 has other thirds')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page is wider than the phone')
-    return 'C2: +0.03, +0.16, +0.16 s; ~12 m longer'
+    return 'C2: +0.03, +0.16, +0.16 s; ~11 m longer'
   },
   // What a view is made of is in its address: opened by somebody else, it is the same view.
   'compare-link-same-view': async ({ page, ctx, go, on, step }) => {

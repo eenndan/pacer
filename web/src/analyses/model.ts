@@ -53,7 +53,7 @@ export function cornerFacts(cmp: CompareAnswer, c: CornerCard): Fact[] {
   out.push(speeds('Slowest', a.min, b.min, d.min))
   const at = (i: 0 | 1): string => { const m = c.laps[i]!.brakeM; const bar = barAt(cmp, c, i); return m === null ? (bar === 'after' ? 'after it' : bar === null ? '–' : 'brief') : `~${metres(m)}` }, longer = longerM(cmp, c, LAP, REF)
   // One of the two alone brakes before the apex: its figure stands, and no difference is made of it.
-  if ((a.brakeM === null) !== (b.brakeM === null)) out.push({ what: 'Brakes', lap: at(LAP), ref: at(REF), says: '', tone: 'level' })
+  if ((a.brakeM === null || b.brakeM === null) && !(a.brakeM === null && b.brakeM === null && barAt(cmp, c, LAP) === null && barAt(cmp, c, REF) === null)) out.push({ what: 'Brakes', lap: at(LAP), ref: at(REF), says: '', tone: 'level' })
   if (a.brakeM !== null && b.brakeM !== null) out.push({ what: 'Brakes', lap: `~${metres(a.brakeM)}`, ref: `~${metres(b.brakeM)}`, says: d.brakeM ? `~${metres(d.brakeM)} ${U.dist} ${d.brakeM > 0 ? 'earlier' : 'later'}` : longer ? `~${metres(longer)} ${U.dist} ${longer > 0 ? 'longer' : 'shorter'}` : 'about the same place', tone: 'level' })
   return [...out, speeds('Exit', a.exit, b.exit, d.exit)]
 }

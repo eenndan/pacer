@@ -19,9 +19,10 @@ export default function TryIt({ st }: { st: Studio }) {
   if (!who || !tryable(slots, focus)) return null
   if (!answer || answer.laps.length !== slots.length) return <div class="ti wait" aria-busy="true" />
   const own = slots[who.own]!, vs = slots[who.vs]!, most = startAt(answer, who.own, who.vs)
-  // A corner that plays with the way out of it is one row of the list and no part by itself: "Try in C2" stood there while C8 played, and would have been kept (SRV-104).
-  const inRow = part !== null || holds || (stretch[0] <= 0 && stretch[1] >= 1) ? [] : answer.corners.filter((k) => Math.abs(st.stretchOf(k.part)[0] - stretch[0]) < 1e-6 && k.apex <= stretch[1])
-  const held = part ?? (inRow.length === 1 ? inRow[0]!.part : null) ?? (holds && heldCorner(answer, holds)), c = held === null ? most?.c : answer.corners.find((k) => k.part === held), ms = c ? lostAt(answer, c, who.own, who.vs) : null
+  // A corner that plays with the way out of it, or several parts together, is one row of the list and no part by itself: "Try in C2" stood there while C8 played, and would have been kept (SRV-104).
+  const inRow = part !== null || holds || (stretch[0] <= 0 && stretch[1] >= 1) ? [] : answer.corners.filter((k) => k.apex >= stretch[0] && k.apex <= stretch[1])
+  const there = inRow.length ? startAt({ ...answer, corners: inRow }, who.own, who.vs)?.c ?? (inRow.length === 1 ? inRow[0]! : null) : null
+  const held = part ?? there?.part ?? (holds && heldCorner(answer, holds)), c = held === null ? most?.c : answer.corners.find((k) => k.part === held), ms = c ? lostAt(answer, c, who.own, who.vs) : null
   if (!c || ms === null) return (
     <section class="ti" aria-label={c ? `C${c.n}: nothing to try` : 'What to try'}>
       <header><h2>{c ? `C${c.n}` : held === null ? 'Nothing for you to try' : answer.parts[held]!.name.replace(' to ', ' \u2013 ')}</h2></header>

@@ -8,7 +8,7 @@ import type { Drawing } from '../compare/drawing'
 import type { CompareEngine, Span } from '../compare/types'
 import { Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
-import { placeName, standOf, stopOf } from './model'
+import { cornerAt, placeName, spanOf, standOf, stopOf } from './model'
 import { gently } from '../kit/theme'
 import { Facts, NoteWords } from './parts'
 import { useNumbers } from './seat'
@@ -100,6 +100,9 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
     setMode(m)
     if (m === 'story') run(s.i, false)
   }
+  const cornerIn = ([from, to]: Span) => (to - from < 1 ? cmp.corners.find((c) => c.apex >= from && c.apex <= to) : undefined)
+  /** The note of a corner: the one that is chosen where it is of it, else the first. */
+  const noteOf = (n: number): number => { const all = notes.flatMap((x, k) => { const [from, to] = spanOf(cmp, x); return cornerAt(cmp, (from + to) / 2)?.n === n ? k : [] }); return all.includes(i) ? i : all[0] ?? -1 }
   if (props.hands) props.hands.current = {
     get place() { return sync.current?.place ?? s.place },   // sent somewhere it stands there: only what plays is told (onPlace)
     note: (k) => { if (s.free) { s.free = false; setMode('story') } run(k) },
@@ -107,7 +110,7 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
       if (!s.free) change('free')
       setWindow(to === undefined ? [0, 1] : [f, to])
       // The words beside it are of that corner's note, else its figures alone: those of the note before it stayed (SRV-104).
-      const k = to === undefined ? -1 : notes.findIndex((n) => { const at = standOf(cmp, n); return at >= f - 1e-3 && at <= to + 1e-3 })
+const c = to === undefined ? undefined : cornerIn([f, to]), k = c ? noteOf(c.n) : -1
       if (k >= 0) { s.i = k; setI(k) }
       requestAnimationFrame(() => { const e = sync.current; if (!e) return; e.seek(f); if (!e.playing) e.toggle() })
     },
@@ -116,13 +119,14 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
   const drawings = useMemo((): Drawing[] => notes.flatMap((n) => (n.drawing ? [{ ...n.drawing, holdS: free ? n.drawing.holdS : 0 }] : [])), [notes, free])
   const marks = useMemo((): Mark[] => cmp.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })), [cmp])
   const pins = useMemo((): Pin[] => notes.map((n, k) => ({ id: String(k), at: standOf(cmp, n), label: `Note ${k + 1}, ${placeName(cmp, n)}` })), [cmp, notes])
-  // Of a corner that keeps playing by itself and has no note.
-  const bare = free && window[1] - window[0] < 1 ? cmp.corners.find((c) => c.apex >= window[0] && c.apex <= window[1] && !(notes[i] && standOf(cmp, notes[i]) >= window[0] - 1e-3 && standOf(cmp, notes[i]) <= window[1] + 1e-3)) : undefined
+  // A corner that keeps playing, from the table or the player's own row: its note, by whatever tells the table's number, or its figures alone.
+  const corner = free ? cornerIn(window) : undefined, of = corner ? noteOf(corner.n) : i, bare = corner && of < 0 ? corner : undefined
   /** On a phone the author's words are under two films, and were under the edge of the screen as they were told (SRV-104). */
   const begin = (k: number) => { run(k); const el = box.current, foot = el?.querySelector('.an-caption')?.getBoundingClientRect().bottom ?? 0; if (phone && foot > innerHeight - 56) el!.scrollIntoView({ block: 'start', behavior: gently() }) }
-  const note = notes[i], big = phase === 'idle' && !free
+  const note = notes[of], big = phase === 'idle' && !free
   const map = <StoryMap cmp={cmp} notes={notes} on={notes.length && (!free || phase !== 'idle') ? i : null} close={!big && !free && phase !== 'done'} move={move} onPick={(k) => (free ? pick(k) : run(k))} label={`Map of ${b.track.name}: who is quicker where, and where the notes are`} />
-  function pick(k: number) { s.i = k; setI(k); sync.current?.seek(stops[k]!.at) }
+  /** Out of the corner that was playing, where it lies outside it. */
+  function pick(k: number) { const { at } = stops[k]!; s.i = k; setI(k); if (at >= window[0] && at <= window[1]) return void sync.current?.seek(at); setWindow([0, 1]); requestAnimationFrame(() => sync.current?.seek(at)) }
 
   return (
     <div ref={box} class="an-story" data-mode={free ? 'free' : 'story'} data-phase={phase} data-theme="dark">
@@ -145,7 +149,7 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
       </div>
       <div class={notes.length ? 'an-under' : 'an-under alone'}>
         {notes.length ? <div class="an-caption" aria-live="polite">
-          {bare ? <div key={bare.n} class="an-say"><p class="an-place"><span class="k-head">C{bare.n}</span></p><Facts cmp={cmp} note={{ atM: bare.enter * b.trace.lengthM, toM: bare.exit * b.trace.lengthM }} laps={[b, a]} /></div> : note ? <div key={note.id} class="an-say"><NoteWords cmp={cmp} note={note} n={i + 1} laps={[b, a]} /></div> : null}
+          {bare ? <div key={bare.n} class="an-say"><p class="an-place"><span class="k-head">C{bare.n}</span></p><Facts cmp={cmp} note={{ atM: bare.enter * b.trace.lengthM, toM: bare.exit * b.trace.lengthM }} laps={[b, a]} /></div> : note ? <div key={note.id} class="an-say"><NoteWords cmp={cmp} note={note} n={of + 1} laps={[b, a]} /></div> : null}
           {phase === 'done' ? props.after : null}
         </div> : null}
         {map}
