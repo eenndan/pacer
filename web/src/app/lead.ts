@@ -90,6 +90,9 @@ export const habitsOf = (s: Session, n: number): Habits | undefined => s.coachin
 /** The brakes lead in one of the corners: the coaching's common cause, which counts it to the speed at the apex, says otherwise. */
 export const recast = (s: Session, rows: readonly Row[]): boolean => rows.some((r) => !!r[4] && r[3].startsWith('carry more apex') && (habitsOf(s, r[0])?.[1] ?? 0) >= BRAKES_S)
 
+/** With no corner to name: "No corner stands out" left somebody with one heat to go with nothing to do (SRV-101). */
+export const NONE = 'No corner is weak beside your own best lap.'
+export const MORE = 'Compare with a friend’s lap to find more.'
 export function firstOf(s: Session, rows: readonly Row[], mph = false): First {
   const tip = (n: number): number | null => s.stats?.cellTip?.crn?.[s.stats.corners.findIndex((r) => r.n === n)]?.[2] ?? null
   const inside = (r: Row): Lead => { const why = whyOf(r, phasesOf(s, r[0]), tip(r[0]), habitsOf(s, r[0])); return { n: r[0], lostS: secs(r[1]), lost: r[1].replace('+', ''), exit: false, why, own: why !== cap(plainWhy(rawOf(r))), row: r } }
@@ -101,7 +104,7 @@ export function firstOf(s: Session, rows: readonly Row[], mph = false): First {
   if (most && most.lostS >= FLOOR_S) return { lead: most, none: '', fades }
   // One it does not rank may have lost more than any that it does: it is said for what it is.
   const [left] = rows.filter((r) => !r[4] && secs(r[1]) >= FLOOR_S).sort((x, y) => secs(y[1]) - secs(x[1])), l = left?.[1].replace('+', '')
-  return { lead: null, fades, none: left ? /^Not ranked: only your best lap/.test(left[3]) ? `No corner stands out. Once, on your best lap, you were ${l} quicker than usual in corner ${left[0]}; no other lap came near that.` : `You usually lose ${l} in corner ${left[0]}, but ${/could be matched/.test(left[3]) ? 'too few laps could be followed there' : 'your laps there differ too much'} to say why.`
-    : most ? `No corner stands out. The most you lose is ${most.lost}, ${most.exit ? `on the straight after corner ${most.n}` : `in corner ${most.n}`}: one lucky lap makes as much.`
-    : rows.length ? 'No corner stands out: nowhere are you usually much slower than on your best lap.' : '' }
+  return { lead: null, fades, none: left ? /^Not ranked: only your best lap/.test(left[3]) ? `${NONE} Once, on your best lap, you were ${l} quicker than usual in corner ${left[0]}; no other lap came near that. ${MORE}` : `You usually lose ${l} in corner ${left[0]}, but ${/could be matched/.test(left[3]) ? 'too few laps could be followed there' : 'your laps there differ too much'} to say why.`
+    : most ? `${NONE} The most you lose is ${most.lost}, ${most.exit ? `on the straight after corner ${most.n}` : `in corner ${most.n}`}: one lucky lap makes as much. ${MORE}`
+    : rows.length ? `${NONE} ${fades ? '' : 'Keep driving like this. '}${MORE}` : '' }
 }
