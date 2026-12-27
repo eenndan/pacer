@@ -73,8 +73,8 @@ function GroupSheet(props: { of: Thing; onHidden: () => void; close: () => void 
 }
 
 /** What a server takes a report about besides (SRV-98): a message, a story, a comparison. In a browser by itself it is about whoever made it. */
-export interface Said { kind: 'message' | 'story' | 'analysis' | 'club-post' | 'club-answer'; id: string }
-const CALLED = { message: 'message', story: 'story', analysis: 'comparison', 'club-post': 'club news', 'club-answer': 'answer' } as const
+export interface Said { kind: 'message' | 'story' | 'analysis' | 'analysis-comment' | 'duel-word' | 'day-word' | 'review' | 'club-post' | 'club-answer'; id: string }
+const CALLED = { message: 'message', story: 'story', analysis: 'comparison', 'analysis-comment': 'comment', 'duel-word': 'comment', 'day-word': 'comment', review: 'review', 'club-post': 'club news', 'club-answer': 'answer' } as const
 type Whom = About & { thing?: Said }
 const what = (a: Whom): string => (import.meta.env.VITE_ONLINE && a.thing ? `${a.user.name}'s ${CALLED[a.thing.kind]}` : aboutWhat(a))
 

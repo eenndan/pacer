@@ -17,7 +17,7 @@ import './signin.css'
 import './staff.css'
 import { ask } from './wire'
 
-const KIND = { driver: 'Driver', lap: 'Lap', comment: 'Comment', club: 'Club', challenge: 'Challenge', message: 'Message', story: 'Story', analysis: 'Comparison', 'club-post': 'Club news', 'club-answer': 'Answer in a club', notice: 'Problem' } as const
+const KIND = { driver: 'Driver', lap: 'Lap', comment: 'Comment', club: 'Club', challenge: 'Challenge', message: 'Message', story: 'Story', analysis: 'Comparison', 'analysis-comment': 'Comment under a comparison', 'duel-word': 'Said in a duel', 'day-word': 'Said in a day', review: 'Review', 'club-post': 'Club news', 'club-answer': 'Answer in a club', notice: 'Problem' } as const
 const DONE: Record<Outcome, string> = { nothing: 'Nothing wrong', hide: 'Hidden', ban: 'Account shut', done: 'Something was done' }
 const DID: Record<Did, string> = { nothing: 'found nothing wrong', hide: 'hid', ban: 'shut the account', done: 'did something about it', show: 'put back', unban: 'opened the account again', undo: 'took a decision back', stays: 'left the account shut' }
 const Tabs = ({ at }: { at: 'open' | 'settled' | 'log' | 'health' }) => <Segmented look="tabs" label="What staff look after" value={at} options={[{ value: 'open', label: 'Open', href: '#/staff' }, { value: 'settled', label: 'Settled', href: '#/staff?settled' }, { value: 'log', label: 'Log', href: '#/staff?log' }, { value: 'health', label: 'Server', href: '#/staff?health' }]} />
@@ -90,7 +90,7 @@ function One({ r, busy, decide, back }: { r: StaffReport; busy: boolean; decide:
         <p class="k-meta" title={when(r.at)}>{plural(r.times, 'report')} · {since(r.at)}{r.by ? ` · last by @${r.by}` : ''}</p></div>
       <div class="stf-why">{r.reasons.map((x) => <span key={x}>{x}</span>)}</div>
       <div><dl class="stf-was">
-        {r.said.map((x) => <div key={x.ref}><dt>{x.name ? `${x.name} writes` : 'Somebody writes'} · {x.ref}{x.mail ? <> · {x.mail}</> : null}</dt><dd>{x.words}</dd></div>)}
+        {r.said.map((x) => <div key={x.ref}><dt>{x.name ? `Somebody who gives the name ${x.name}` : 'Somebody'} writes · {x.ref}{x.mail ? <> · {x.mail}, not checked</> : null}</dt><dd>{x.words}</dd></div>)}
         {r.lap ? <div><dt>Lap</dt><dd>{r.lap.trackName} <LapTime s={r.lap.lapTimeS} /></dd></div> : null}
         <div><dt>{r.kind === 'notice' ? 'Where' : is ? 'When reported' : 'When reported, and now'}</dt><dd>{was || 'No words'}</dd></div>
         {is ? <div><dt>Now</dt><dd class="is">{is}</dd></div> : null}

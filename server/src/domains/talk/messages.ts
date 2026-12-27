@@ -10,7 +10,9 @@ import { limit } from '../../limit'
 import { giving } from '../../media'
 import { tell } from '../../live'
 import { unblocked, unmuted } from '../../see'
+import { voiceOf } from '../../sound'
 import { and, list, sql, type Sql } from '../../sql'
+import { spokenIn } from '../study/spoken'
 import type { Table } from '../table'
 import { attached, attachedOne } from './attach'
 import { attachIn, idIn, keyIn, number, obj, on, reaction, text } from './given'
@@ -81,7 +83,7 @@ async function said(c: Ctx, id: unknown): Promise<{ m: Said; t: Row }> {
   return { m, t }
 }
 /** For people/reports.ts: one message as somebody in the conversation has it before them. */
-export const messageAt = async (c: Ctx, id: string): Promise<{ id: string; by: string; text: string; voice: boolean; with: Attach['kind'] | null }> => { const { m } = await said(c, id); return { id: m.id, by: m.by_id, text: m.text, voice: !!m.talk, with: m.attach ? (JSON.parse(m.attach) as Attach).kind : null } }
+export const messageAt = async (c: Ctx, id: string): Promise<{ id: string; by: string; text: string; spoken: string[]; with: Attach['kind'] | null }> => { const { m, t } = await said(c, id), [voice = '', words = ''] = spokenIn(m.talk); return { id: m.id, by: m.by_id, text: m.text, /* Of a request what was said in it is not told, by a report neither. */ spoken: t.request ? [voice] : [voice, words], with: m.attach ? (JSON.parse(m.attach) as Attach).kind : null } }
 /** For domains/sounds.ts: the voice of a message. */
 export const hears = (c: Ctx, id: string): Promise<boolean> => said(c, id).then(({ t }) => !t.request, () => false)
 /** For study/laid.ts: whose message it is, and the two laps it brings. */
@@ -190,7 +192,7 @@ export const messages = {
       await limit(c, 'message', 60, 6e4)
       if (ref && (await attachedOne(c, ref)).gone) throw lost('What you attached')
       const talk = d.talk !== undefined && ref?.kind === 'compare' ? readTalk(d.talk, (p) => p === ref.a || p === ref.b) : null, sound = d.sound === undefined || d.sound === null ? null : sent(d.sound)
-      if ((d.talk !== undefined && !talk) || !talk?.sound !== !sound || (sound && (sound.size > SOUND_MAX || !/^(audio|video)\//.test(sound.type)))) throw no('That talk can’t be sent. Record it again.')
+      if ((d.talk !== undefined && !talk) || !talk?.sound !== !sound || (sound && (sound.size > SOUND_MAX || !/^(audio|video)\//.test(sound.type))) || (sound && !(await voiceOf(c, sound)))) throw no('That talk can’t be sent. Record it again.')
       const none = sql`NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = ${t.id})`
       const [, put] = await giving(c, `talk:message:${id}`, sound ? [sound.key] : [], [
         // Who may write to them is what they say when the first word comes, not when the thread was opened.
