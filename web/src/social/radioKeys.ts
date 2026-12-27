@@ -1,6 +1,7 @@
 // The arrows among things of which one is chosen, where they are pictures (SRV-101; kit/controls.tsx has it for words): Tab comes to the chosen one and goes on.
 export function radioKeys(e: KeyboardEvent): void {
-  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], all = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role=radio]:not(:disabled)')], i = all.indexOf(e.target as HTMLElement)
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return   // Alt and an arrow go back a page
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], all = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role=radio]:not(:disabled, [aria-disabled=true])')], i = all.indexOf(e.target as HTMLElement)
   if (!step || i < 0) return
   e.preventDefault()
   const next = all[(i + step + all.length) % all.length]!

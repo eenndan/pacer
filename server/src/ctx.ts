@@ -47,6 +47,8 @@ export class Ctx {
   /** Whose Activity something was laid into (news.ts `say`). */
   readonly told = new Set<string>()
   constructor(readonly env: Env, readonly me: Me | null, readonly req: Request, private readonly exec: Pick<ExecutionContext, 'waitUntil'>, readonly session: string | null = null) {}
+  /** The same moment as somebody else would have it: for what they may still see (domains/people/reports.ts). Nothing is answered by it. */
+  as(me: Me | null): Ctx { return new Ctx(this.env, me, this.req, this.exec) }
   /** The reader's id; '' signed out, which is nobody's. */
   get who(): string { return this.me?.id ?? '' }
   /** What each statement read, wrote and took, with how it begins (never what was asked with); on a developer's machine alone (index.ts, scripts/cost.mjs). */

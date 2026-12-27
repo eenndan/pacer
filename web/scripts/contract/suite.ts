@@ -1181,7 +1181,8 @@ const suite: Record<string, Run> = {
       // It outlives what it is about.
       await other.report('lap', own.id, 'Something else')
       await api.remove(own.id)
-      same((await other.reports()).map((r) => [r.lap?.id, r.who?.id]), [[own.id, me.id]], 'a report of a lap deleted since')
+      // A server says that they reported it and nothing more of it: else to report something would be a way to keep it (SRV-102).
+      same((await other.reports()).map((r) => [r.id, r.reason]), [[`lap:${own.id}`, 'Something else']], 'a report of a lap deleted since')
     }
     return `a driver, a lap and a comment, the last first; the same again changes the reason; taken back; the lap as it was; seen by nobody else${other ? '' : ' (SKIP: the target cannot sign in as another)'}`
   },

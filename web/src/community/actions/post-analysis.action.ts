@@ -5,5 +5,5 @@ import type { Action } from '../actions'
 export default {
   id: 'post-analysis', label: 'Post comparison', icon: 'chart-line', order: 30,
   when: (what) => what.kind === 'compare',
-  run: (what) => { if (what.kind === 'compare') location.hash = composeHref({ a: what.a, b: what.b, ...what.at, more: what.more, standsM: what.standsM }) },
+  run: (what) => { if (what.kind === 'compare') location.hash = composeHref({ a: what.a, b: what.b, ...what.at, more: what.more, standsM: what.standsM, seat: what.seat, look: what.look }) },
 } satisfies Action

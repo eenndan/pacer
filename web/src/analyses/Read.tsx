@@ -23,6 +23,7 @@ import { againstOf, composeHref, editHref } from './compose'
 import { AnalysisRow } from './List'
 import { ago, inOrder } from './model'
 import { CornerTable, Drivers } from './parts'
+import { Seat } from './seat'
 import { SAVES, isSaved, saveAnalysis } from './saved'
 import { Story, type StoryHands } from './Story'
 import { Talk } from './Talk'
@@ -34,7 +35,7 @@ export default function Read(props: { id: string }) {
   const got = useLive(() => analysis(props.id), [props.id], ANALYSES), x = got.data
   useEffect(() => { if (x) document.title = `${x.title} — Pacer` }, [x?.title])
   if (got.error) return <NotHere title={got.error} label="All comparisons" href="#/analysis" />
-  return x ? <Post x={x} set={got.set} /> : <Waiting />
+  return x ? <Seat.Provider value={x.seat ?? 1}><Post x={x} set={got.set} /></Seat.Provider> : <Waiting />
 }
 const replay = () => import('../talk/Shown')
 const Waiting = () => <div class="an-page an-read" aria-busy="true"><Skeleton h={32} w="60%" /><Skeleton h={44} w="50%" /><Skeleton ratio="16 / 9" radius={18} /></div>
@@ -71,11 +72,11 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   ))
   const remove = async () => { try { await removeAnalysis(x.id); toast('Deleted'); location.replace('#/analysis') } catch (e) { toast(lineOf(e), { bad: true }) } }
   // As its author had it, until the reader has gone somewhere here.
-  const table = compareHref({ a: x.a.id, b: x.b.id, more: x.more, standsM: x.standsM }, x.id), openAt = () => { const f = hands.current?.place ?? 0; return f || !x.standsM ? `${compareHref({ a: x.a.id, b: x.b.id, more: x.more }, x.id)}&at=${f.toFixed(4)}` : table }
+  const on = { a: x.a.id, b: x.b.id, more: x.more, seat: x.seat, look: x.look }, table = compareHref({ ...on, standsM: x.standsM }, x.id), openAt = () => { const f = hands.current?.place ?? 0; return f || !x.standsM ? `${compareHref(on, x.id)}&at=${f.toFixed(4)}` : table }
   const Answer = () => <button type="button" class="k-btn primary" onClick={answer}><Icon name="arrows-left-right" size={20} />Answer with my lap</button>
   const Open = () => <a class="k-btn" href={table} onClick={(e) => { e.preventDefault(); location.hash = openAt() }}><Icon name="square-split-horizontal" size={20} />Open in Compare</a>
   return (
-    <article class="an-page an-read">
+    <article class="an-page an-read" data-seat={x.seat}>
       <header class="an-head">
         <div class="an-by-row">
           <a class="an-author" href={x.guest ? undefined : to.user(x.author.handle)}><Avatar user={x.author} size={44} /><span><b>{x.author.name}{x.sample ? <i class="an-sample">Sample</i> : null}</b>

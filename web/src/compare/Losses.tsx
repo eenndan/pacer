@@ -11,6 +11,7 @@ import { GoesBy } from './GoesBy'
 import { headSays } from './walk'
 import { type Studio, useStudio } from './store'
 import { roadUnsure, shapeOf } from '../social/layouts'
+import { to } from '../social/routes'
 import './Losses.css'
 
 const usual = () => import('./Usual')
@@ -31,7 +32,7 @@ export function Headline(props: { st: Studio; children?: ComponentChildren }) {
       {props.children}
       {mostly || line === '' ? null : <p class="cs-say">{line ?? <span class="k-skel" />}</p>}
       <Later load={usual} with={{ st }} quiet />
-      {apart.length || isSample(ref) ? <p class="cs-apart">{apart.map((x) => <span key={x}>{x}</span>)}{isSample(ref) ? <span class="k-chip tag">Sample</span> : null}</p> : null}
+      <p class="cs-apart">{slots.some((x) => x.local || x.post.source) || !ref.track.id ? <b class="cs-where"><Icon name="map-pin" size={16} />{ref.track.name}</b> : <a class="cs-where" href={to.track(ref.track.id)}><Icon name="map-pin" size={16} />{ref.track.name}</a>}{apart.map((x) => <span key={x}>{x}</span>)}{isSample(ref) ? <span class="k-chip tag">Sample</span> : null}</p>
       <GoesBy laps={answer?.laps} i={focus} matching={matching} />
       {unsure && !answer?.laps[focus]?.filmed ? <p class="k-meta">GPS drifted here: the two lines part in places, on one road.</p> : null}
       {answer?.laps[focus] && !answer.laps[focus]!.real ? <p class="k-meta">Matched by distance, not by corner</p> : null}

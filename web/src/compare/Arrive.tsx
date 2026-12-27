@@ -70,6 +70,8 @@ export default function Arrive({ st }: { st: Studio }) {
       if (!st.engine.playing) st.engine.toggle()
     }
     leave.push(st.on(() => {
+      // `end` tells the store, and is heard here once more: that took a corner chosen while they went round for one nobody chose, and its place was in no link, message or note (SRV-104).
+      if (off.signal.aborted) return
       hold()
       // Another stretch was chosen, or the race, while the films were still on their way (SRV-95): they came, and played the first one under the other's name.
       if (!begun && (st.s.stretch !== was.stretch || st.s.race)) return end()

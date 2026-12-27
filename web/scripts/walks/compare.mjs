@@ -441,18 +441,18 @@ export default {
       return is.join(' ')
     }
     await go('#/compare/s156/s1?p=c2')
-    await panel(2).getByText('Apex Otter brakes ~12 m longer.').waitFor()
+    await panel(2).getByText(/Mika Marrow is done with the brakes ~12 m sooner/).waitFor()
     expect(await adds(2) === 'level loss loss', 'the thirds of C2 are other ones')
     step('a level corner')
     await on('button', 'Next corner').click()
     await bar(3).waitFor()
     expect(await adds(3) === 'level level level', 'a level corner has a third that is not')
-    expect(!(await panel(3).getByText('longer').count()), 'somebody is said to brake longer where nobody does')
+    expect(!(await panel(3).getByText(/longer|done with the brakes/).count()), 'somebody is said to brake longer where nobody does')
     step('the other way round, on a phone')
     await page.setViewportSize({ width: 390, height: 844 })
     await go('#/compare/s1/s156?p=c2')
     await on('radio', 'Corners').click()
-    await panel(2).getByText('Apex Otter brakes ~12 m longer.').waitFor()
+    await panel(2).getByText(/Mika Marrow is done with the brakes ~12 m sooner/).waitFor()
     expect(await adds(2) === 'level gain gain', 'the other way round C2 has other thirds')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page is wider than the phone')
     return 'C2: +0.03, +0.16, +0.16 s; ~12 m longer'
@@ -530,6 +530,7 @@ export default {
       // The second time the address is the same: nothing is loaded, the page is turned, and on a slow computer it is still drawn anew (WEB-280).
       await go('#/compare/s156/s1/s50?ch=delta.speed')
       const lost = on('button', /^C\d+: .* lost.*Play it$/).first()
+      if (width > 768) await page.keyboard.press('Escape')   // the corner that plays still is no button to play it
       await page.locator(width < 960 ? '.cs-tall' : '.cs-wide').waitFor().catch(() => { throw new Error(`the page is not drawn for ${width} px`) })
       await lost.scrollIntoViewIfNeeded()
       await lost.tap()

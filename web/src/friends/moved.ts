@@ -2,7 +2,7 @@
 // the two laps differ by more than GPS can be wrong by (compare/types.ts partLevel): every corner read, some would seem to have moved by chance
 // (studio/docs/refused-2026-09.md §38), and one lap against another says nothing of the days they were driven on (§8). So it says "on this lap".
 // Pure, no DOM.
-import { inOrder, spanOf } from '../analyses/model'
+import { cornersIn, inOrder, spanOf } from '../analyses/model'
 import type { Analysis } from '../community/types'
 import { type CompareAnswer, partLevel } from '../compare/types'
 
@@ -12,7 +12,7 @@ export interface NotedCorner { n: number; text: string; /** The new lap to the o
 export function cornersOf(cmp: CompareAnswer, notes: Analysis['notes']): Map<number, string> {
   const out = new Map<number, string>()
   for (const n of inOrder(notes)) {
-    const [from, to] = spanOf(cmp, n), on = cmp.corners.filter((c) => (to > from ? c.apex >= from - 1e-6 && c.apex <= to + 1e-6 : from >= c.enter && from <= c.exit))
+    const on = cornersIn(cmp, spanOf(cmp, n))
     if (on.length < 3) for (const c of on) if (!out.get(c.n)) out.set(c.n, n.text)
   }
   return out

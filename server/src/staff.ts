@@ -13,7 +13,7 @@ export interface Objection { id: string; who: User; at: number; text: string; sh
 /** The thing as it is by now; `gone`: deleted, `closed`: its driver alone sees it by their own choice, so staff read no more of it than was reported. */
 export interface AsNow { gone?: true; closed?: true; /** Out of sight, by staff. */ hidden?: true; /** Its author's account is shut. */ shut?: true; text?: string; name?: string; who?: User }
 /** Everything said about one thing, as one: `key` names it in `decide` and `undo`; the rest is the latest report's. */
-export interface StaffReport extends Report { key: string; aboutId: string; times: number; reasons: string[]; now: AsNow; /** Who reported it last. */ by?: string; /** In their own words (web/online/notice.tsx), with whom to answer. */ said: { words: string; ref: string; name?: string; mail?: string }[]; doneAt?: number; outcome?: Outcome; doneBy?: string; /** What staff wrote. */ why?: string }
+export interface StaffReport extends Report { key: string; aboutId: string; times: number; /** Of them without an account: one person can be many. */ guests?: number; /** It was settled before, last so. */ before?: { at: number; outcome: Outcome }; reasons: string[]; now: AsNow; /** Who reported it last. */ by?: string; /** In their own words (web/online/notice.tsx), with whom to answer. */ said: { words: string; ref: string; name?: string; mail?: string }[]; /** So many more wrote: `staff/said`. */ unread?: number; doneAt?: number; outcome?: Outcome; doneBy?: string; /** What staff wrote. */ why?: string }
 export interface StaffPage { items: StaffReport[]; next: string | null }
 
 /** How the server itself is (health.ts). No name and no id is in it. */

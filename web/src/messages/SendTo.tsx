@@ -1,4 +1,4 @@
-// "Send to" (WEB-220): a lap or a comparison to one driver or several, each in a conversation of their own, with a line of words.
+// "Send to" (WEB-220): a lap or a comparison to one driver or several, each in a conversation of their own, and to the groups one is in (SRV-101), with a line of words.
 // Whoever came in a lap file has no conversation: for them a file is made, and the person sends it (WEB-287).
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { openSheet } from '../kit/Sheet'
@@ -7,21 +7,22 @@ import { CompareCard } from '../community/CompareCard'
 import { resolve } from '../community/attach'
 import { withOwn } from '../community/reader'
 import { send, startThread } from '../community/api/messages'
-import { MESSAGE_MAX, type Attach, type Attached } from '../community/types'
+import { MESSAGE_MAX, type Attach, type Attached, type Thread } from '../community/types'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import type { Talk } from '../talk/clock'
 import { NoRoom, mute } from '../talk/keep'
 import Kept from '../talk/Kept'
 import { byFile, mayGo } from '../friends/names'
+import { nameOf } from './faces'
 import { People } from './People'
 import '../talk/voice.css'
 import './messages.css'
 
 /** `spoken`: a talk over what is sent (WEB-268). */
 interface Spoken { talk: Talk; sound?: Blob }
-function To(props: { what: Attach; spoken?: Spoken; first?: string; done: (threads: string[], names: string, friends: string[], text: string, spoken?: Spoken) => void }) {
-  const [picked, pick] = useState<string[]>(props.first ? [props.first] : []), [text, write] = useState(''), [busy, set] = useState(false), [seen, see] = useState<Attached | null>(null), [say, speak] = useState(props.spoken), [full, noRoom] = useState(false)
+function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; done: (threads: string[], names: string, friends: string[], text: string, spoken?: Spoken) => void }) {
+  const [picked, pick] = useState<string[]>(typeof props.first === 'string' ? [props.first] : []), [groups, choose] = useState<Thread[]>(typeof props.first === 'object' ? [props.first] : []), [text, write] = useState(''), [busy, set] = useState(false), [seen, see] = useState<Attached | null>(null), [say, speak] = useState(props.spoken), [full, noRoom] = useState(false)
   // Pressed again after a failure, nobody gets it twice.
   const keys = useRef(new Map<string, string>()).current, keyOf = (h: string) => { const k = keys.get(h) ?? crypto.randomUUID(); keys.set(h, k); return k }
   useEffect(() => { void resolve(props.what).then(see) }, [])
@@ -36,23 +37,24 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string; done: (threa
     try {
       const all = []
       for (const h of here) { const t = await startThread([h]); await send(t.id, { key: keyOf(h), text, attach: props.what, ...say }); all.push(t) }
-      props.done(all.map((t) => t.id), all.length === 1 ? all[0]!.people[0]!.name : `${all.length} drivers`, files.map((h) => friends.get(h)!), text, say)
+      for (const t of groups) { await send(t.id, { key: keyOf(t.id), text, attach: props.what, ...say }); all.push(t) }
+      props.done(all.map((t) => t.id), all.length === 1 ? nameOf(all[0]!) : `${all.length} ${groups.length ? 'chats' : 'drivers'}`, files.map((h) => friends.get(h)!), text, say)
     } catch (e) { set(false); if (e instanceof NoRoom) noRoom(true); else toast(lineOf(e), { bad: true }) }
   }
   return (
     <div class="nm">
       {seen && !say ? <div class="snd-what" inert><CompareCard of={seen} look="row" /></div> : null}
       {say && props.what.kind === 'compare' ? <Kept a={props.what.a} b={props.what.b} talk={say.talk} sound={async () => say.sound ?? null} onWords={(words) => speak({ ...say, talk: { ...say.talk, words } })} onMute={full ? () => { speak({ talk: mute(say.talk) }); noRoom(false) } : undefined} /> : null}
-      <People picked={picked} onPick={pick} max={6} near={near} only={(u) => (byFile(u) ? noFile : null)} />
+      <People picked={picked} onPick={pick} groups={groups} onGroup={(t) => choose(groups.includes(t) ? groups.filter((g) => g !== t) : [...groups, t])} max={6} near={near} only={(u) => (byFile(u) ? noFile : null)} />
       <form class="nm-foot snd" onSubmit={(e) => { e.preventDefault(); void go() }}>
         <input type="text" class="snd-say" placeholder="Write a message" aria-label="Write a message" maxLength={MESSAGE_MAX} value={text} onInput={(e) => write(e.currentTarget.value)} />
-        <button type="submit" class="k-btn primary" disabled={!picked.length || busy}>{files.length && !here.length ? 'Make the file' : 'Send'}</button>
+        <button type="submit" class="k-btn primary" disabled={!(picked.length || groups.length) || busy}>{files.length && !here.length && !groups.length ? 'Make the file' : 'Send'}</button>
       </form>
     </div>
   )
 }
 /** Whether it was sent, or a file was made of it. `first`: who is chosen already, whose face was pressed in the send sheet: sent at once from there it went without a word, and could not be taken back (SRV-101). */
-export async function openSendTo(what: Attach, spoken?: Spoken, first?: string): Promise<boolean> {
+export async function openSendTo(what: Attach, spoken?: Spoken, first?: string | Thread): Promise<boolean> {
   let sent = false, file: { to: string[]; note: string; talk?: Talk; sound?: Blob } | null = null as never
   await openSheet({ title: 'Send to', tall: 0.9 }, (close) => <To what={what} spoken={spoken} first={first} done={(ids, names, friends, note, say) => {
     if (friends.length) file = { to: friends, note, ...say }
