@@ -32,9 +32,10 @@ function place(apart = false): boolean {
 }
 /** So often a line of news looks for a free place, every so many ms, and how long it stays: nobody waits for it. */
 const LOOKS = 10, AGAIN_MS = 3000, NEWS_MS = 6000
-/** `news`: nobody asked for it by what they did. Said once no other line is up, if this still answers true then; of several that wait, the last. `looks`: how often it looked for a place before. */
-export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number; news?: () => boolean; looks?: number } = {}): () => void {
-  const apart = !!o.news && !!o.action
+/** `news`: nobody asked for it by what they did. Said once no other line is up, if this still answers true then; of several that wait, the last. `looks`: how often it looked for a place before.
+ *  `once`: it is said this one time and never again, so it is said even where no place is free. */
+export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number; news?: () => boolean; once?: boolean; looks?: number } = {}): () => void {
+  const apart = !!o.news && !!o.action && !o.once
   if (o.news && up) {
     if (o.looks && held) return () => {}   // one that came later waits already
     const mine = held = () => { if (o.news!()) toast(text, o) }
