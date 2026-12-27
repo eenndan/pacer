@@ -282,6 +282,7 @@ def make(case, out):
     form = 1 + rng.normal(0, 0.003, nl + 2)
     form[1:3] -= (0.03, 0.012)  # cold tyres
     P["grip"] *= (1 + rng.normal(0, 1, sh) * rng.uniform(0.015, 0.035, nc)[None]) * form[:, None]
+    P["grip"] *= case.get("grip", 1.0)  # the track and the tyres of this run (make_day.py): the same in every corner
     P["brake"] *= np.clip(rng.normal(1, 0.06, sh), 0.85, 1.12)
     P["early"] += np.abs(rng.normal(0, 2.5, sh))
     P["late"] += np.abs(rng.normal(0, 1.5, sh))
@@ -298,7 +299,7 @@ def make(case, out):
             o = int((2 * c.length - kart.s0 + kart.apex[q]) / DS)
             drop.append(vv[o - int(70 / DS) : o].max() - vv[o - 40 : o + 40].min())
         share = 0.55 if f == 7 else 1.0
-        for k in rng.permutation([q for q in range(nc) if drop[q] > 6]).tolist():
+        for k in [case["k"]] if "k" in case else rng.permutation([q for q in range(nc) if drop[q] > 6]).tolist():
             amount = calibrate(kart, f, k, case["size"] / share)
             if amount is not None and amount <= MOST[f]:
                 break
