@@ -107,11 +107,11 @@ export default {
     await bio.fill('x'.repeat(158))
     await bio.press('End')
     await bio.pressSequentially('yz')
-    // The whole line: "Almost full: …" is there by now and is right, unless news of a duel is up and it waits for that.
-    const full = page.getByText('Full: 160 letters at most', { exact: true })
-    expect(!(await full.count()), 'a field that is not full says it is')
+    // "Almost full: …" comes from the first of these letters on, and is right (SRV-101): word for word, or it is taken for the other.
+    await page.getByText('Almost full: 160 letters at most', { exact: true }).waitFor()
+    expect(!(await page.getByText('Full: 160 letters at most', { exact: true }).count()), 'a field that is not full says it is')
     await bio.pressSequentially('!')
-    await full.waitFor()
+    await page.getByText('Full: 160 letters at most', { exact: true }).waitFor()
     step('a helmet by the arrows')
     const helmets = sheet.getByRole('radiogroup', { name: 'Helmet' }).getByRole('radio')
     await helmets.first().focus()
