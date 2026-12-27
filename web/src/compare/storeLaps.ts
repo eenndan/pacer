@@ -10,7 +10,7 @@ import type { LapMedia, LapPost, LapTelemetry, LapTrace, Track, User } from '../
 import { telemetryOfLap, traceOfLap } from '../social/fromSession'
 import { astray, layouts, shapeOf } from '../social/layouts'
 import { sectorsOf } from '../social/maths'
-import { tokenOf, trackOf } from '../social/mine'
+import { sourcesOf, tokenOf, trackOf } from '../social/mine'
 import { trackOfLine } from '../social/sameTrack'
 import { bestOfEach, friendLaps, lapBefore, sentLaps } from '../friends/letters'
 import { trackAt, type SessionRecord } from '../store/sessions'
@@ -185,6 +185,17 @@ export async function besides(x: Slot): Promise<[Slot, Slot] | [Slot]> {
 const recordingOf = (x: Slot): string | null => { const s = app.get().session; return x.key.startsWith('rec:') ? x.key.slice(4).split('.')[0]! : x.key.startsWith('open-') && s ? tokenOf(s) : null }
 /** SRV-40: those of the open recording once more, with the drift of its GPS, which may not have been worked out when they were taken; null: they have what there is. */
 export async function settled(slots: Slot[]): Promise<Slot[] | null> {
+  const own = await sourced(slots)
+  return own ?? steadied(slots)
+}
+/** SRV-95: my posts with the recording each was made from; null: they have it. */
+export async function sourced(slots: readonly Slot[]): Promise<Slot[] | null> {
+  const ask = slots.filter((x) => x.post.mine && !x.local && x.from === undefined)
+  if (!ask.length) return null
+  const from = await sourcesOf(ask.map((x) => x.key))
+  return slots.map((x) => (ask.includes(x) ? { ...x, from: from.get(x.key) ?? '' } : x))
+}
+async function steadied(slots: Slot[]): Promise<Slot[] | null> {
   const s = app.get().session
   if (!s || !slots.some((x) => x.key.startsWith('open-') && !x.tele?.drift)) return null
   const { settle, unsettled } = await import('../app/steadyNow')
@@ -201,6 +212,8 @@ export async function settled(slots: Slot[]): Promise<Slot[] | null> {
 }
 /** SRV-40: all are laps of one recording, by their names. */
 export const ofOne = (slots: readonly Slot[]): boolean => slots.length > 1 && !!recordingOf(slots[0]!) && slots.every((x) => recordingOf(x) === recordingOf(slots[0]!))
+/** SRV-95: two posts of mine out of one recording. Of them no more is told than their readers are, who know it only by what goes with a post: where the films have laid the two (ask.ts `asOne`). */
+export const postedOne = (slots: readonly Slot[]): boolean => slots.length === 2 && !!slots[0]!.from && slots[0]!.from === slots[1]!.from
 /** Why a lap cannot be set beside another, in words; null: it can. */
 export function fits(ref: Slot, x: Slot): string | null {
   if (ref.key === x.key) return null
