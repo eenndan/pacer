@@ -14,6 +14,7 @@ import type { Talk } from '../talk/clock'
 import { NoRoom, mute } from '../talk/keep'
 import Kept from '../talk/Kept'
 import { byFile, mayGo } from '../friends/names'
+import { useCannot } from './cannot'
 import { nameOf } from './faces'
 import { People } from './People'
 import '../talk/voice.css'
@@ -31,6 +32,7 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; don
   useEffect(() => { void withOwn().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name])))) }, [])
   const noFile = !['lap', 'compare', 'analysis'].includes(kind) ? 'Only laps go in a file' : seen && !(say ? laps.every(mayGo) : laps.some(mayGo)) ? 'A sample driver\'s lap goes in no file' : null
   const files = picked.filter((h) => friends.has(h)), here = picked.filter((h) => !friends.has(h))
+  const note = useCannot(seen)
   const near = useMemo(() => laps.filter((p) => !p.mine).map((p) => p.author), [seen])
   const go = async () => {
     set(true)
@@ -45,7 +47,7 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; don
     <div class="nm">
       {seen && !say ? <div class="snd-what" inert><CompareCard of={seen} look="row" /></div> : null}
       {say && props.what.kind === 'compare' ? <Kept a={props.what.a} b={props.what.b} talk={say.talk} sound={async () => say.sound ?? null} onWords={(words) => speak({ ...say, talk: { ...say.talk, words } })} onMute={full ? () => { speak({ talk: mute(say.talk) }); noRoom(false) } : undefined} /> : null}
-      <People picked={picked} onPick={pick} groups={groups} onGroup={(t) => choose(groups.includes(t) ? groups.filter((g) => g !== t) : [...groups, t])} max={6} near={near} only={(u) => (byFile(u) ? noFile : null)} />
+      <People picked={picked} onPick={pick} groups={groups} onGroup={(t) => choose(groups.includes(t) ? groups.filter((g) => g !== t) : [...groups, t])} max={6} near={near} note={note} only={(u) => (byFile(u) ? noFile : null)} />
       <form class="nm-foot snd" onSubmit={(e) => { e.preventDefault(); void go() }}>
         <input type="text" class="snd-say" placeholder="Write a message" aria-label="Write a message" maxLength={MESSAGE_MAX} value={text} onInput={(e) => write(e.currentTarget.value)} />
         <button type="submit" class="k-btn primary" disabled={!(picked.length || groups.length) || busy}>{files.length && !here.length && !groups.length ? 'Make the file' : 'Send'}</button>
