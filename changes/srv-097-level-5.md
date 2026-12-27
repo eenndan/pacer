@@ -1,2 +1,2 @@
 ### Fixed
-- In a club the days and notes of somebody you blocked are gone; whom others blocked reads them again.
+- In a club you no longer read days and notes of whom you blocked; whom others blocked reads them.
