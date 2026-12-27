@@ -125,6 +125,7 @@ export default {
     const line = on('button', /^Lap \d+ was 0\.\d\ss quicker in C\d+ than Lap 8$/)
     await line.waitFor()
     expect((await line.count()) === 1 && (await page.getByText('Spread over the lap, each part within GPS error.').count()), 'not one line, or not beside level laps')
+    expect(await on('heading', 'No one corner stands out').count() && !(await on('heading', /loses time$/).count()), 'a list of what is lost, of laps that lose nowhere')
     const said = await line.innerText(), [, lap, s, corner] = /Lap (\d+) was ([\d.]+)\ss quicker in C(\d+)/.exec(said)
     step('one tap')
     await line.click()

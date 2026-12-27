@@ -315,7 +315,7 @@ export default {
       }
       await page.getByText(`C5 ${says}.`).waitFor()
       await on('heading', 'Level here, not usually').waitFor()
-      await on('button', /^C5: level/).getByText(says).waitFor()
+      await on('button', /^C5: .*too close to tell/).getByText(says).waitFor()
       expect(await page.getByText(/ pass is /).count() === 2, 'more than C5 is said to be unusual')
       for (const n of ['Mia wrote', 'Dan wrote']) await on('group', n).waitFor()
     }

@@ -1,5 +1,6 @@
 // The Compare studio (WEB-212; docs/next/compare.md §3-§7): `#/compare` the way in (CompareStart.tsx), `#/compare/<reference>/<lap>…` one to four laps on the table.
 import { gently } from '../kit/theme'
+import { Fragment } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { CompareStage, awaits } from '../compare/CompareStage'
 import { nameIn } from '../compare/names'
@@ -88,7 +89,7 @@ const tools = () => import('../compare/DriveStage').then((m) => ({ default: m.Dr
 type Tab = 'losses' | 'map' | 'charts' | 'corners'
 
 function Table({ st, q }: { st: Studio; q: string }) {
-  const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), [tab, turn] = useState<Tab>('losses'), two = slots.length > 1
+  const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), [tab, turn] = useState<Tab>('losses'), [turned, seen] = useState(false), two = slots.length > 1
   const ids = slots.map((x) => x.key).join(' '), film = slots.some((x, i) => st.s.pair.includes(i) && awaits(x.post))
   // The laps in full, behind the first picture made of their traces.
   useEffect(() => {
@@ -112,13 +113,14 @@ function Table({ st, q }: { st: Studio; q: string }) {
   // An address that names a place is obeyed; else the films play the biggest loss over and over (WEB-329).
   const named = useRef(/(^|&)(p|at|w|race|sync|post|talk)\b/.test(q)).current
   // What a tab holds is seen, not only chosen: its row goes right under the pictures that stay (WEB-334).
-  const page = useRef<HTMLDivElement>(null), show = (t: Tab) => { turn(t); requestAnimationFrame(() => { const [row, pin] = ['.k-tabs', '.cs-pin, .cs-hold'].map((q) => page.current?.querySelector<HTMLElement>(q)); if (!row || !pin) return; const s = getComputedStyle(pin); scrollTo({ top: scrollY + row.getBoundingClientRect().top - (s.position === 'sticky' ? pin.offsetHeight + (parseFloat(s.top) || 0) : 0), behavior: gently() }) }) }
+  const page = useRef<HTMLDivElement>(null), show = (t: Tab) => { turn(t); seen(true); requestAnimationFrame(() => { const [row, pin] = ['.k-tabs', '.cs-pin, .cs-hold'].map((q) => page.current?.querySelector<HTMLElement>(q)); if (!row || !pin) return; const s = getComputedStyle(pin); scrollTo({ top: scrollY + row.getBoundingClientRect().top - (s.position === 'sticky' ? pin.offsetHeight + (parseFloat(s.top) || 0) : 0), behavior: gently() }) }) }
   // Keyed: a `Later` keeps what it first loaded, and another layout has another of them in its place.
   const both = st.s.pair.every((i) => slots[i] && awaits(slots[i]!.post))
   const map = <QuickMap st={st} race={film && !both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Later key="losses" load={list} with={{ st }} />, under = film ? null : <Later key="tools" hold={<div style={{ height: isPhone ? 96 : 44 }} />} load={tools} with={{ st }} />, alone = slots.length < 2, tips = two && tryable(slots, focus), tip = tips ? <Later key="try" quiet hold={isPhone ? <div class="ti" /> : undefined} load={aim} with={{ st }} /> : null
   const from = <>{slots.some((x) => x.post.source) ? <Later key="friend" quiet load={friend} with={{ st }} /> : null}{two && !named ? <Later key="arrive" quiet load={arrive} with={{ st }} /> : null}</>
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
+    const told = <Fragment key="told">{two ? <Headline st={st}><Share st={st} /></Headline> : null}<Setups st={st} /></Fragment>, held = <div key="held" class="cs-tab">{on === 'losses' ? losses : on === 'map' ? map : on === 'charts' ? <Charts st={st} phone /> : <CornerCards st={st} row />}</div>
     return (
       <div ref={page} class="cs cs-phone" data-tips={tips || undefined} data-short={low || undefined}>
         {from}
@@ -126,10 +128,9 @@ function Table({ st, q }: { st: Studio; q: string }) {
         <div class="cs-pin" data-wait={(!answer && st.wanted !== null) || undefined}>{stage}</div>
         {under}
         {tip}
-        {two ? <Headline st={st}><Share st={st} /></Headline> : null}
-        <Setups st={st} />
+        {/* Right under what to try, before anything that grows as it comes in (SRV-95): what else there is was 300 px under the first screen. What is told of the laps comes first as one arrives; once a tab is pressed, what that one holds. */}
         <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={show} />
-        <div class="cs-tab">{on === 'losses' ? losses : on === 'map' ? map : on === 'charts' ? <Charts st={st} phone /> : <CornerCards st={st} row />}</div>
+        {on === 'losses' && !turned ? [told, held] : [held, told]}
       </div>
     )
   }

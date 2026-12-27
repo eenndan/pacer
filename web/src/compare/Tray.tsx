@@ -15,7 +15,7 @@ import { apart, said } from '../social/setupSays'
 import { canLink } from './address'
 import { attachOf, post } from './attachOf'
 import { sendWord } from '../friends/names'
-import { nameIn, nameOf } from './names'
+import { mineBy, nameIn, nameOf } from './names'
 import { copyLink } from './CopyLink'
 import { near, openPicker } from './pick'
 import { type Studio, useStudio } from './store'
@@ -40,12 +40,12 @@ export function Tray(props: { st: Studio; /** A phone's: the setups stand elsewh
       {slots.some((x) => x.key.startsWith('open-')) ? <a class={props.bare ? 'k-icon-btn cs-back' : 'cs-add'} href="#/analyse" aria-label="Back to the recording"><Icon name="arrow-left" size={props.bare ? 24 : 20} />{props.bare ? null : <span>Recording</span>}</a> : null}
       <h1 class="soc-sr" tabIndex={-1}>{`Compare: ${slots.map((x) => nameIn(slots, x, slots[focus])).join(', ')}`}</h1>
       {slots.map((x, i) => {
-        const d = st.gapOf(i), { post } = x, name = x.local ? nameIn(slots, x) : nameOf(post), odd = i && !x.local && post.vehicleClass !== slots[0]!.post.vehicleClass
+        const d = st.gapOf(i), { post } = x, mine = mineBy(slots, x), name = x.local ? nameIn(slots, x) : nameOf(post), odd = i && !x.local && post.vehicleClass !== slots[0]!.post.vehicleClass
         return (
           <div key={x.key} class="cs-lap" data-slot={i} data-focus={(i && i === focus) || undefined} draggable={i > 0} onDragStart={(e) => e.dataTransfer?.setData('text/pacer-slot', String(i))} onDragOver={i ? undefined : (e) => e.preventDefault()} onDrop={i ? undefined : drop}>
             <button type="button" class="cs-lap-go" {...(x.local && slots.length < 3 ? near : menu.near)} onClick={() => (x.local && slots.length < 3 ? openPicker(st, i) : void menu().then((m) => m.menu(st, i, act)).catch(failed))}>
             <span class="cs-face"><Avatar user={post.author} size={36} /><i class="cs-dot" data-slot={i}>{i + 1}</i></span>
-            <span class="who"><b>{name}</b><small>{i ? (x.failed ? 'Did not load' : x.local ? (name === 'You' ? post.caption : 'Your lap') : odd ? post.vehicleClass : post.conditions !== slots[0]!.post.conditions ? post.conditions : 'Lap') : x.local && name === 'You' ? `${post.caption}, reference` : 'Reference'}</small></span>
+            <span class="who"><b>{/* A phone has no second line: the day, or of one day the hour, stands beside the name. */}{props.bare && mine ? `${name}, ${mine.split(', ').pop()}` : name}</b><small>{i ? (x.failed ? 'Did not load' : x.local ? (name === 'You' ? post.caption : 'Your lap') : [mine, odd ? post.vehicleClass : post.conditions !== slots[0]!.post.conditions ? post.conditions : ''].filter(Boolean).join(', ') || 'Lap') : x.local && name === 'You' ? `${post.caption}, reference` : ['Reference', mine].filter(Boolean).join(', ')}</small></span>
             <span class="fig"><LapTime s={post.lapTimeS} />{i ? <small data-is={isLevel(d, answer ? Math.max(clockLevel(post, slots[0]!.post), slotLevel(answer, 0, i)) : lapLevel(post, slots[0]!.post)) ? 'level' : d < 0 ? 'gain' : 'loss'}>{gap(d)}</small> : null}</span>
             </button>
             {i ? <button type="button" class="cs-ref" aria-label={`Make ${name} the reference`} title="Make it the reference" onClick={() => st.refer(i)}><Icon name="push-pin" size={18} /></button> : null}
