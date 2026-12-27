@@ -1,6 +1,6 @@
 // The way to a day from where one is (SRV-49): one quiet line on Home, on a lap, at a track, and under a lap just posted. Of the reader's own days alone
 // (docs/BACKEND-PLAN.md, "A day"): one they are in or asked to, or one found by laps they can see. Nobody is told that it was shown.
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { DAYS, dayNear } from '../community/api/days'
 import type { DayNear } from '../community/types'
 import { useLive } from '../community/use'
@@ -33,7 +33,9 @@ let said = ''
 const heard = new Set<() => void>()
 
 export default function DayLine({ first, ...at }: At & { /** Asked for already. */ first?: DayNear | null }) {
-  const is = useLive(async () => ({ d: await dayNear(at.lap ? { lap: at.lap } : at.track ? { track: at.track } : {}) }), [at.lap, at.track], DAYS).data, got = is ? is.d : first, me = useAsync(() => api.me(), []).data?.id, [, draw] = useState(0), home = at.home
+  // What the page has asked already is not asked again beside it; from then on this asks for itself.
+  const had = useRef(first), ask = async () => { const d = had.current; had.current = undefined; return { d: d !== undefined ? d : await dayNear(at.lap ? { lap: at.lap } : at.track ? { track: at.track } : {}) } }
+  const is = useLive(ask, [at.lap, at.track], DAYS).data, got = is ? is.d : first, me = useAsync(() => api.me(), []).data?.id, [, draw] = useState(0), home = at.home
   useEffect(() => { if (!home) return; const on = () => draw((n) => n + 1); heard.add(on); return () => { heard.delete(on); said = '' } }, [])
   useEffect(() => { if (at.posted && got) { said = got.id; for (const f of [...heard]) f() } }, [got?.id])
   if (!got || !me || (home && (got.id === said || aside().includes(got.id)))) return null

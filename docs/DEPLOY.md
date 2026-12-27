@@ -105,11 +105,11 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 | *estimate*, a month | 1,000 drivers | 10,000 drivers |
 |---|---|---|
 | plan, requests (5 M / 53 M), CPU at 5 ms a question | $5 | about $20 |
-| D1: rows read (2,000 a question), written, stored | within the plan | about $35 to $70 |
+| D1: rows read (700 a question, 1,100 for one who follows hundreds: SRV-99), written, stored | within the plan | about $5 to $40 |
 | Durable Objects, R2 operations, mail | within the plan | about $10 |
 | clips, first month (0.3 TB / 3 TB) | about $5 | about $55 |
 | clips after a year (3.6 TB / 36 TB) | about $65 | about $665 |
-| **in all, first month → after a year** | **about $10 → $70** | **about $120 → $770** |
+| **in all, first month → after a year** | **about $10 → $70** | **about $90 → $740** |
 
 - **The clips are nearly all of it**, and what they cost is the owner's choice. Nothing is changed here. *Estimates* for 10,000 drivers after a year, clips alone:
 

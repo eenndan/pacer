@@ -29,6 +29,7 @@ const CHECKS = {
   plain: [tsx, 'src/compare/plain_check.ts'],
   says: [tsx, 'src/app/says_check.ts'],
   lead: [tsx, 'src/app/lead_check.ts'],
+  runs: [tsx, 'src/app/runs_check.ts'],
   wander: [tsx, 'src/analysis/wander_check.ts'],
   open: [tsx, 'src/compare/open_check.ts'],
   drift: [tsx, 'src/compare/drift_check.ts'],
@@ -54,6 +55,7 @@ const CHECKS = {
   day: [tsx, 'src/days/recap_check.ts'],
   scrub: [tsx, 'src/video/scrub_check.ts'],
   backup: [tsx, 'scripts/contract/backup_check.ts'],
+  code: [tsx, 'online/qr_check.ts'],
 }
 /** Seconds of a processor each takes, where that is more than one (SRV-94): --shard deals them out by it. */
 const LONG = { truth: 127, wander: 82, two: 68, place: 43, drift: 34, film: 34, compare: 32, road: 22, logger: 20, motion: 19, analysis: 18, social: 13, steady: 12, same: 11, inside: 9, gmeter: 3, begin: 2, friends: 2, official: 2 }

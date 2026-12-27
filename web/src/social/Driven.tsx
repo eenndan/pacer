@@ -48,7 +48,7 @@ export function Driven(props: {
                 <span class="dr-play"><Icon name={loop ? 'pause' : 'play'} fill size={18} /></span>
                 <span class="dr-name"><b>C{r.n}</b><span>{r.left ? 'Left' : 'Right'}</span></span>
                 <Speeds a={a} b={b} row={r} />
-                <span class="dr-kmh"><b>{kmh(r.a.min)}</b><span>{kmh(r.a.entry)} in · {kmh(r.a.exit)} out</span></span>
+                <span class="dr-kmh"><b>{kmh(r.a.min)}</b><span>{kmh(r.a.entry)}&nbsp;in · {kmh(r.a.exit)}&nbsp;out</span></span>
                 <span class="dr-brake"><b>{r.a.brakeM === null ? '—' : metres(r.a.brakeM)}</b><span>{r.a.brakeM === null ? 'no braking' : 'brakes before apex'}</span></span>
                 <span class="dr-t"><b>{timeOf(r).toFixed(2)} s</b>{b ? <DeltaPill s={-r.dMs / 1000} level={r.levelMs / 1000} size="s" /> : null}</span>
               </button>

@@ -63,7 +63,7 @@ export const reviews = {
   reviews: async (c, box: unknown, cursor?: string | null): Promise<Page<ReviewRequest>> => {
     if (box !== 'open' && box !== 'asked' && box !== 'mine') throw no('That could not be read.')
     const at = cursorIn(cursor, 2), all = await rows(c, and(box === 'mine' ? sql`k.by_id = ${c.who}` : box === 'asked' ? sql`k.id IN (SELECT ask_id FROM review_people WHERE user_id = ${c.who})` : sql`k.by_id <> ${c.who} AND k.closed_at IS NULL`, unmuted(c, BY),
-      at && sql`k.at < ${at[0]} OR (k.at = ${at[0]} AND k.id < ${at[1]})`), sql`ORDER BY k.at DESC, k.id DESC LIMIT 9`), on = all.slice(0, 8), last = on.at(-1)
+      at && sql`k.at <= ${at[0]} AND (k.at < ${at[0]} OR (k.at = ${at[0]} AND k.id < ${at[1]}))`), sql`ORDER BY k.at DESC, k.id DESC LIMIT 9`), on = all.slice(0, 8), last = on.at(-1)
     return { items: await dress(c, on), next: all.length > 8 && last ? cursorOf(last.at, last.id) : null }
   },
   reviewRequest: one,

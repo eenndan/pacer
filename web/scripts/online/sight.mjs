@@ -7,7 +7,9 @@ import { sampleDrive } from '../../../server/scripts/client.mjs'
 import { everyPage } from '../walks/sight.mjs'
 
 const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', salt = Math.random().toString(36).slice(2, 7), host = new URL(BASE).hostname
-const browser = await chromium.launch({ channel: 'chrome', args: [`--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${host}`] })
+const browser = await chromium.launch({ channel: 'chrome', args: [...(process.env.PACER_PLAIN ? ['--disable-gpu', '--disable-software-rasterizer'] : []), `--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${host}`] })
+/** Two walks of one file: each has half the pages to look at, and a slow machine is done with it in its time. */
+const LARGE = process.argv.includes('--large')
 let bad = 0
 /** With large letters not the player of two laps: where neither has a film its gap lies on a name and both times. Seen, told to SRV-104, whose layout it is; `large` goes with that. */
 async function* seen(page, pages, large) { for await (const r of addresses(page, pages, ['lap/*', 'u/*', 'club/*', 'duel/*', 'day/*', 'challenge/*', 'messages/*'])) if (!(large && /^#\/compare\/./.test(r))) yield r }
@@ -40,7 +42,7 @@ try {
   await boss.ask('community/days/sayInDay', day.id, 'Rain at three')
   const pages = ['#/', '#/explore', '#/tracks', `#/track/${home.id}`, '#/records', '#/clubs', `#/club/${club.id}`, `#/duel/${duel.id}`, '#/challenges', '#/days', '#/duels', '#/messages', '#/activity', '#/me', '#/me?privacy', '#/library', '#/reviews', '#/analysis', '#/search?q=ot', '#/card', '#/about']
   // One organises, at 320 wide; the other answered, and has large letters.
-  await Promise.all([[boss, 16, [['light', 320]]], [ann, 32, [['light', 390], ['dark', 768]]]].map(async ([who, standard, looks]) => {
+  await Promise.all([[boss, 16, [['light', 320]]], [ann, 32, [['light', 390], ['dark', 768]]]].filter(([, standard]) => LARGE === standard > 16).map(async ([who, standard, looks]) => {
     // And what they said is there, before it is looked at.
     for (const [at, words] of [[`#/club/${club.id}`, 'Who has room in the van?'], [`#/duel/${duel.id}`, 'See you at the first corner'], [`#/messages/${talk.id}`, 'I bring the trailer'], ...(who === boss ? [[`#/day/${day.id}`, 'Rain at three']] : [])]) { await who.go(at); await who.page.getByText(words).filter({ visible: true }).first().waitFor() }
     await everyPage(who, standard, looks, '', (page) => seen(page, pages, standard > 16)).then((is) => console.log(`ok   ${looks[0][1]} wide, letters of ${standard}: ${is}`), (e) => { bad++; console.log(`FAIL ${looks[0][1]} wide, letters of ${standard}: ${e.message}`) })
