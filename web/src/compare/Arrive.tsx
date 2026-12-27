@@ -85,13 +85,18 @@ export default function Arrive({ st }: { st: Studio }) {
       if (!begun) { if (Math.abs(st.at - stood) > 1e-6) end(); return }
       const e = st.engine, itself = !!e?.ran && e.place === st.at
       ran ||= itself
+      // Stopped before they had run, and then sent somewhere by hand: a place was chosen all the same (its own way to the beginning is not one), and the post and the message begin there.
+      if (!ran && !st.s.playing && Math.abs(st.at - (most?.span[0] ?? 0)) > 0.002) { ran = true; st.held = false }
       if (!most) return
       // Sent there, that is. A film that ran past the end is on a slow machine, which shows few of its pictures: it goes back by itself (SRV-74).
       if (!itself && (st.at < most.span[0] - 0.02 || st.at > most.span[1] + 0.02)) end()
       else e?.keep(most.span)   // said again: a new player sets its own stretch a moment after it is there
     }))
     // Whoever pressed "Play" as they began by themselves wanted them to play, not to stop (SRV-74).
-    addEventListener('click', (e) => { if (Math.abs(e.timeStamp - at) < 400 && (e.target as Element).closest?.('.cmp-play')) return e.stopPropagation(); if ((e.target as Element).closest?.('.cmp-parts button, .cs-share')) end() }, on)
+    // What the button said as it was pressed: a press on "Pause" just then was taken for that one, the films ran on, and the place gone to next was in no post (SRV-104).
+    let ranAsPressed = false
+    addEventListener('pointerdown', () => { ranAsPressed = st.s.playing }, on)
+    addEventListener('click', (e) => { if (!ranAsPressed && Math.abs(e.timeStamp - at) < 400 && (e.target as Element).closest?.('.cmp-play')) return e.stopPropagation(); if ((e.target as Element).closest?.('.cmp-parts button, .cs-share')) end() }, on)
     addEventListener('keydown', (e) => { if ((e.key === '0' || e.key === 'Escape') && !document.querySelector('dialog[open]')) end() }, on)
     document.addEventListener('visibilitychange', () => {
       const e = st.engine

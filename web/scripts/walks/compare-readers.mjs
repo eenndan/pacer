@@ -1,0 +1,110 @@
+// What three who had never seen Compare stopped at (SRV-104, second round): a visitor by a link on a phone, a coach who prepares a lap for a pupil, and the pupil who gets it. Loaded by ../smoke.mjs.
+
+import { expect, PHONE, until } from '../smoke-kit.mjs'
+
+const COACH = '?social-as=mika_marrow#/compare/s156/s1'
+const at = (page) => page.evaluate(() => Number(document.querySelector('.cmp-scrub input').value) / 1000)
+const still = (page) => until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length > 1 && v.every((x) => x.paused && !x.seeking && x.readyState > 1) }, 'the films do not come to rest')
+/** The names of a page's rows that lie over one another there. */
+const onEachOther = (page, q) => page.evaluate((q) => { const all = [...document.querySelectorAll(q)].filter((e) => e.offsetWidth).map((e) => [e.innerText.replace(/\s+/g, ' '), e.getBoundingClientRect()]); return all.flatMap(([a, r], i) => all.slice(i + 1).flatMap(([b, s]) => (r.left < s.right - 1 && s.left < r.right - 1 && r.top < s.bottom - 1 && s.top < r.bottom - 1 ? [`"${a}" and "${b}"`] : []))) }, q)
+const chosen = async (page, on, name) => { const part = page.getByRole('group', { name: 'Part of the lap' }).getByRole('button', { name, exact: true }); if (await part.isVisible()) await part.click(); else { await on('button', `${name}; stay in it`).click() } }
+
+export default {
+  // The films begin by themselves; "Pause" pressed just then is a pause, and the place gone to next is where the post begins.
+  'compare-paused-as-it-begins': async ({ page, go, on }) => {
+    await page.addInitScript(() => {
+      // Pressed by the page itself, in the moment in which the button says so: a hand is as quick, a walk is not.
+      let done = false
+      new MutationObserver(() => { const b = document.querySelector('.cmp-play'); if (done || b?.getAttribute('aria-label') !== 'Pause' || !document.querySelector('.cs-most')) return; done = true; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); window.__pressed = true }).observe(document, { subtree: true, childList: true, attributes: true })
+    })
+    await go(COACH)
+    await until(page, () => window.__pressed, 'the films do not begin by themselves')
+    await on('button', 'Play').first().waitFor({ timeout: 3000 }).catch(() => { throw new Error('"Pause" was pressed as the films began, and they run on') })
+    await page.locator('.cmp-scrub input').evaluate((e) => { e.value = String(0.2815 * 1000); e.dispatchEvent(new Event('input', { bubbles: true })) })
+    await on('button', 'Post comparison').click()
+    await page.getByLabel('Title').waitFor()
+    await still(page)
+    expect(Math.abs(await at(page) - 0.2815) < 0.002, `the post begins at ${await at(page)}, the films were stopped at 0.2815`)
+  },
+  // A note is of the corner that is chosen, of the place that was pressed, and of its own moment; words need no drawing.
+  'compare-notes-of-a-coach': async ({ page, go, on, step }) => {
+    await go('?social-as=mika_marrow#/analysis/new?a=s1&b=s156')
+    const places = page.locator('.an-note-place'), facts = page.locator('.an-facts')
+    await still(page)
+    step('a corner is chosen')
+    await on('button', 'C8').click()
+    await still(page)
+    await on('button', 'Note here').click()
+    expect(/^\D*\d?\s*C8\b/.test(await places.last().innerText()), `with C8 chosen the note is of ${await places.last().innerText()}`)
+    expect(/brakes ~\d+ m before the apex, against only briefly/.test(await facts.last().innerText()), `of the brakes it says: ${await facts.last().innerText()}`)
+    await on('button', 'Whole lap').first().click()
+    step('one of the suggested')
+    await on('button', /^Note at C6/).click()
+    await still(page)
+    const c6 = await at(page), pin = page.locator('.cmp-pin[title^="Note 1, C6"]'), box = await pin.boundingBox()
+    step('pressed a little beside it')
+    await page.mouse.click(box.x + box.width / 2 - 10, box.y + 12)
+    await until(page, (was) => Math.abs(document.querySelector('.cmp-scrub input').value / 1000 - was) > 0.005, 'the strip pressed beside the note went to the note', c6, 4000)
+    await still(page)
+    step('words without a drawing')
+    await on('button', 'Draw on the picture').click()
+    await page.getByLabel('Say what you see').fill('Still on the brake')
+    await on('button', 'Save').click({ timeout: 3000 }).catch(() => { throw new Error('words alone cannot be saved') })
+    await until(page, () => [...document.querySelectorAll('.an-notes textarea')].some((e) => e.value === 'Still on the brake'), 'the words are in no note')
+    const said = (await facts.allInnerTexts()).map((t) => /\d+ km\/h here, against \d+/.exec(t)?.[0])
+    expect(said.length === 3 && said.every(Boolean) && said[0] !== said[1], `two moments of one corner say: ${said.join(' | ')}`)
+  },
+  // Neither of the two has a film: their names, times and gap are clear of one another, in large letters too (SRV-105's fault 4).
+  'compare-no-film-names': { as: PHONE, walk: async ({ page, ctx, go }) => {
+    await ctx.addInitScript(() => { delete window.VideoEncoder })
+    const cdp = await ctx.newCDPSession(page)
+    for (const [letters, width] of [[16, 390], [16, 320], [32, 390], [32, 320]]) {
+      await cdp.send('Page.setFontSizes', { fontSizes: { standard: letters } })
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto('about:blank')
+      await go('#/compare/s10/s44')
+      await until(page, () => /\d/.test(document.querySelector('.cmp-delta b')?.textContent ?? ''), 'no gap')
+      await page.waitForTimeout(500)
+      const bad = await onEachOther(page, '.cmp-stage :is(.cmp-chip, .cmp-delta)')
+      expect(!bad.length, `letters of ${letters}, ${width} wide: ${bad.join('; ')} lie on one another`)
+    }
+  } },
+  // The slowest point has a stop of its own, and a corner that is braked for only briefly is told so everywhere.
+  'compare-slowest-and-brief': async ({ page, go, on, step }) => {
+    await go(COACH)
+    await page.locator('.cs-loss li').first().waitFor()
+    await chosen(page, on, 'C2')
+    await on('button', 'Slowest').click()
+    await still(page)
+    await until(page, () => { const v = document.querySelectorAll('.cmp-chip .cmp-v .v')[1].textContent, row = [...document.querySelectorAll('.cs-panel tr')].find((r) => /^Slowest/.test(r.textContent)); return row?.lastElementChild.firstChild.textContent === v }, 'stopped at the slowest point the film has another speed than the card')
+    step('C8')
+    await chosen(page, on, 'C8')
+    await page.locator('.cs-panel').getByText('brief, ~35 m, and after it').waitFor({ timeout: 4000 }).catch(() => { throw new Error('the chart has two bars, the card tells of one') })
+    await page.locator('.cs-panel').getByRole('button', { name: /See each brake point/ }).click()
+    await page.getByText(/^Slows only briefly, ~35 m before the apex$/).first().waitFor({ timeout: 6000 }).catch(() => { throw new Error('beside "brief, ~35 m" it says that no braking was found') })
+    await page.keyboard.press('Escape')
+  },
+  // On a phone the author's words are in sight while they are told, and a corner of the table is that corner, round and round.
+  'compare-told-on-a-phone': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=mika_marrow#/analysis/new?a=s1&b=s156&atM=174&toM=232&standsM=200')
+    await page.locator('.an-notes textarea').first().fill('Look how slow you are here. You wait too long with the throttle.')
+    await page.getByLabel('Title').fill('Beside mine')
+    await on('button', 'Post').click()
+    await page.getByRole('heading', { name: 'Beside mine' }).waitFor()
+    await on('button', 'Play the story').click()
+    await page.getByText('Held').waitFor()
+    const words = await page.locator('.an-caption .an-words').boundingBox(), dock = await page.locator('.dock').boundingBox()
+    expect(words.y > 0 && words.y + words.height <= dock.y, `held there, the words are at ${Math.round(words.y)} to ${Math.round(words.y + words.height)}, the screen ends at ${Math.round(dock.y)}`)
+    step('C4 of the table')
+    await page.locator('.an-table .an-go', { hasText: 'C4' }).click()
+    await until(page, () => { const e = document.querySelector('.cmp-scrub input'); return e && (e.max - e.min) / 1000 < 0.3 }, 'it plays the lap and not the corner', null, 5000)
+    const said = await page.locator('.an-caption').innerText()
+    expect(/^C4/.test(said) && !/how slow/.test(said), `C4 plays, and under it is: ${said.slice(0, 80)}`)
+  } },
+  // What plays is what is offered to be tried and kept.
+  'compare-try-what-plays': async ({ page, go, on }) => {
+    await go('?social-as=apex_otter#/compare/s156/s1')
+    await on('button', /^C8 and out of it/).click()
+    await page.getByRole('region', { name: /^To try in C8|^C8: nothing to try/ }).waitFor({ timeout: 4000 }).catch(async () => { throw new Error(`C8 plays with the way out of it, and beside it is: ${(await page.locator('.ti').innerText()).slice(0, 60)}`) })
+  },
+}

@@ -9,7 +9,8 @@ import type { CompareEngine, Span } from '../compare/types'
 import { Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { placeName, standOf, stopOf } from './model'
-import { NoteWords } from './parts'
+import { gently } from '../kit/theme'
+import { Facts, NoteWords } from './parts'
 import { useNumbers } from './seat'
 import { StoryMap } from './StoryMap'
 import { useSides } from './useSides'
@@ -19,7 +20,7 @@ import './story.css'
 type Phase = 'idle' | 'run' | 'hold' | 'paused' | 'done'
 const SLOW = 0.5
 /** What the page may ask of it. */
-export interface StoryHands { /** Free, playing from this place. */ go: (f: number) => void; note: (i: number) => void; readonly place: number }
+export interface StoryHands { /** Free, playing from this place; `to`: round and round as far as that, a corner that was asked for. */ go: (f: number, to?: number) => void; note: (i: number) => void; readonly place: number }
 
 export function Story(props: { pair: Pair; /** In the lap's order. */ notes: readonly AnalysisNote[]; hands?: MutableRef<StoryHands | null>; /** Keys anywhere on the page. */ hotkeys?: boolean; /** Under the last note. */ after?: preact.ComponentChildren; onHold?: (i: number) => void }) {
   const { pair: { a, b, cmp }, notes } = props, numbers = useNumbers(), { sides, moved, level } = useSides(props.pair)
@@ -27,7 +28,7 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
   const [i, setI] = useState(0), [phase, setPhase] = useState<Phase>('idle'), [rate, setRate] = useState(1)
   const [window, setWindow] = useState<Span>([0, 1])
   const phone = useMemo(() => matchMedia('(max-width: 767px)').matches, [])
-  const sync = useRef<CompareEngine | null>(null), move = useRef<((f: number) => void) | null>(null), chips = useRef<HTMLDivElement>(null)
+  const sync = useRef<CompareEngine | null>(null), move = useRef<((f: number) => void) | null>(null), chips = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null)
   const stops = useMemo(() => notes.map((n) => stopOf(cmp, n)), [cmp, notes])
   // What the frames read and write; `armed`: the player has been seen before the stop, so a late frame of the last place holds nothing.
   const s = useRef({ i: 0, phase: 'idle' as Phase, armed: false, free, place: 0, timer: undefined as ReturnType<typeof setTimeout> | undefined }).current
@@ -102,30 +103,41 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
   if (props.hands) props.hands.current = {
     get place() { return sync.current?.place ?? s.place },   // sent somewhere it stands there: only what plays is told (onPlace)
     note: (k) => { if (s.free) { s.free = false; setMode('story') } run(k) },
-    go: (f) => { if (!s.free) change('free'); requestAnimationFrame(() => { const e = sync.current; if (!e) return; e.seek(f); if (!e.playing) e.toggle() }) },
+    go: (f, to) => {
+      if (!s.free) change('free')
+      setWindow(to === undefined ? [0, 1] : [f, to])
+      // The words beside it are of that corner's note, else its figures alone: those of the note before it stayed (SRV-104).
+      const k = to === undefined ? -1 : notes.findIndex((n) => { const at = standOf(cmp, n); return at >= f - 1e-3 && at <= to + 1e-3 })
+      if (k >= 0) { s.i = k; setI(k) }
+      requestAnimationFrame(() => { const e = sync.current; if (!e) return; e.seek(f); if (!e.playing) e.toggle() })
+    },
   }
 
   const drawings = useMemo((): Drawing[] => notes.flatMap((n) => (n.drawing ? [{ ...n.drawing, holdS: free ? n.drawing.holdS : 0 }] : [])), [notes, free])
   const marks = useMemo((): Mark[] => cmp.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })), [cmp])
   const pins = useMemo((): Pin[] => notes.map((n, k) => ({ id: String(k), at: standOf(cmp, n), label: `Note ${k + 1}, ${placeName(cmp, n)}` })), [cmp, notes])
+  // Of a corner that keeps playing by itself and has no note.
+  const bare = free && window[1] - window[0] < 1 ? cmp.corners.find((c) => c.apex >= window[0] && c.apex <= window[1] && !(notes[i] && standOf(cmp, notes[i]) >= window[0] - 1e-3 && standOf(cmp, notes[i]) <= window[1] + 1e-3)) : undefined
+  /** On a phone the author's words are under two films, and were under the edge of the screen as they were told (SRV-104). */
+  const begin = (k: number) => { run(k); const el = box.current, foot = el?.querySelector('.an-caption')?.getBoundingClientRect().bottom ?? 0; if (phone && foot > innerHeight - 56) el!.scrollIntoView({ block: 'start', behavior: gently() }) }
   const note = notes[i], big = phase === 'idle' && !free
   const map = <StoryMap cmp={cmp} notes={notes} on={notes.length && (!free || phase !== 'idle') ? i : null} close={!big && !free && phase !== 'done'} move={move} onPick={(k) => (free ? pick(k) : run(k))} label={`Map of ${b.track.name}: who is quicker where, and where the notes are`} />
   function pick(k: number) { s.i = k; setI(k); sync.current?.seek(stops[k]!.at) }
 
   return (
-    <div class="an-story" data-mode={free ? 'free' : 'story'} data-phase={phase} data-theme="dark">
+    <div ref={box} class="an-story" data-mode={free ? 'free' : 'story'} data-phase={phase} data-theme="dark">
       <div class="an-stage">
         <ComparePlayer numbers={numbers} a={sides[0]} b={sides[1]} level={level} sync={sync} onPlace={onPlace} onPlaying={onPlaying} focus={1} chrome={free ? 'full' : 'bare'} view={free ? undefined : phone ? 'stack' : 'side'} rate={rate} onRate={setRate}
           loop={free ? undefined : false} window={window} onWindow={setWindow} drawings={drawings} marks={free ? marks : undefined} pins={free ? pins : undefined} onPin={(p) => { s.i = Number(p.id); setI(s.i) }} hotkeys={free && props.hotkeys} />
         {phase === 'hold' ? <span class="an-reading"><Icon name="pause" size={16} fill />Held</span> : phase === 'run' && rate < 1 ? <span class="an-reading">½×</span> : null}
-        {big ? <button type="button" class="an-start" onClick={() => run(0)}><span class="an-go"><Icon name="play" size={28} fill />Play the story</span></button> : null}
+        {big ? <button type="button" class="an-start" onClick={() => begin(0)}><span class="an-go"><Icon name="play" size={28} fill />Play the story</span></button> : null}
       </div>
       <div class="an-bar">
         {free ? <span class="an-gap" /> : (
           <>
             <button type="button" class="k-icon-btn" aria-label={phase === 'run' || phase === 'hold' ? 'Pause' : 'Play'} onClick={phase === 'done' ? () => run(0) : toggle}><Icon name={phase === 'done' ? 'arrow-counter-clockwise' : phase === 'run' || phase === 'hold' ? 'pause' : 'play'} fill /></button>
             <div ref={chips} class="an-chapters" role="group" aria-label="Notes">
-              {notes.map((n, k) => <button key={n.id} type="button" class={k < i || phase === 'done' ? 'was' : ''} aria-current={k === i ? 'step' : undefined} onClick={() => run(k)}><span>{k + 1}</span>{placeName(cmp, n)}</button>)}
+              {notes.map((n, k) => <button key={n.id} type="button" class={k < i || phase === 'done' ? 'was' : ''} aria-current={k === i ? 'step' : undefined} onClick={() => begin(k)}><span>{k + 1}</span>{placeName(cmp, n)}</button>)}
             </div>
           </>
         )}
@@ -133,7 +145,7 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
       </div>
       <div class={notes.length ? 'an-under' : 'an-under alone'}>
         {notes.length ? <div class="an-caption" aria-live="polite">
-          {note ? <div key={note.id} class="an-say"><NoteWords cmp={cmp} note={note} n={i + 1} laps={[b, a]} /></div> : null}
+          {bare ? <div key={bare.n} class="an-say"><p class="an-place"><span class="k-head">C{bare.n}</span></p><Facts cmp={cmp} note={{ atM: bare.enter * b.trace.lengthM, toM: bare.exit * b.trace.lengthM }} laps={[b, a]} /></div> : note ? <div key={note.id} class="an-say"><NoteWords cmp={cmp} note={note} n={i + 1} laps={[b, a]} /></div> : null}
           {phase === 'done' ? props.after : null}
         </div> : null}
         {map}

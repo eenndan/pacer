@@ -20,6 +20,8 @@ interface Props {
   /** Both laps' films, for the small pictures under the pointer (WEB-255); null: none are shown. `focus`: whose gap is told. */
   films?: readonly [CompareClip | null, CompareClip | null] | null
 }
+/** So near its middle a press is a pin's own, not the strip's under it. */
+const PIN_PX = 7
 export function Scrubber(props: Props) {
   const { span: [from, to], ta, tb } = props, room = to - from || 1
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -83,7 +85,11 @@ export function Scrubber(props: Props) {
       <input ref={props.input} type="range" class="soc-scrub" min={Math.round(from * FINE)} max={Math.round(to * FINE)} step="any" disabled={props.disabled} aria-label={props.label}
         onInput={(e) => props.onAt(Number(e.currentTarget.value) / FINE)} />
       {props.pins.filter((p) => inside(p.at)).map((p) => (
-        <button key={p.id} type="button" class="cmp-pin" data-kind={p.kind ?? 'comment'} style={{ left: x(p.at) }} aria-label={p.label} title={p.label} onClick={() => props.onPin(p)} />
+        <button key={p.id} type="button" class="cmp-pin" data-kind={p.kind ?? 'comment'} style={{ left: x(p.at) }} aria-label={p.label} title={p.label} onClick={(e) => {
+          // Pressed beside its point it is the strip that was meant: a note a little before another could not be begun there (SRV-104).
+          const r = props.root.current!.getBoundingClientRect(), f = from + clamp((e.clientX - r.left) / r.width, 0, 1) * room
+          if (e.detail && Math.abs(f - p.at) / room * r.width > PIN_PX) props.onAt(f); else props.onPin(p)
+        }} />
       ))}
     </div>
   )

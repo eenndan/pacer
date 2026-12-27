@@ -424,7 +424,7 @@ export default {
     await on('group', 'Stop in C8').waitFor()   // the page before it has the same button (SRV-68)
     await on('button', 'See each at their own brake point').click()
     const none = on('dialog', 'C8: where each one brakes')
-    await none.getByText('No braking found here').waitFor()
+    await none.getByText(/^(No braking found|Slows only )/).waitFor()
     await until(page, () => document.querySelectorAll('.own-strip canvas').length === 5, 'no pictures of the one that brakes', null, 100_000)
     await none.getByRole('button', { name: 'Save a picture' }).click()
     await on('dialog', 'Picture').getByRole('button', { name: 'Save', exact: true }).click()
@@ -441,7 +441,7 @@ export default {
       return is.join(' ')
     }
     await go('#/compare/s156/s1?p=c2')
-    await panel(2).getByText(/Mika Marrow is done with the brakes ~12 m sooner/).waitFor()
+    await panel(2).getByText(/Mika Marrow is done with the brakes ~11 m sooner/).waitFor()
     expect(await adds(2) === 'level loss loss', 'the thirds of C2 are other ones')
     step('a level corner')
     await on('button', 'Next corner').click()

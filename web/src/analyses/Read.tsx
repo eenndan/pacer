@@ -45,11 +45,11 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   const notes = useNotes(x), saved = useLive(() => isSaved(x.id), [x.id], [SAVES]), answers = useLive(() => answersTo(x.id), [x.id], ANALYSES), from = useLive(async () => (x.answers ? analysis(x.answers).catch(() => null) : null), [x.answers], ANALYSES)
   // Of laps out of files: whoever drove them is who it is for (WEB-287).
   const names = [nameOf(x.b), nameOf(x.a)] as const, all = [x.a, x.b], whom = friendsIn(all).length ? and([...new Set(all.filter((p) => p.author.id !== x.author.id).map((p) => (p.mine ? 'you' : p.author.name)))]) : ''
-  const seen = () => stage.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  const seen = () => { const el = stage.current, top = el?.getBoundingClientRect().top ?? 0; if (top < 0 || top > innerHeight / 3) el!.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }   // from its top: of what is taller than a phone the nearest edge showed half of one film
   // The talk first, where there is one; what is under it leads to the player that anybody may drive.
-  const key = JSON.stringify(x.talk ?? null), talk = useMemo(() => x.talk, [key]), [how, show] = useState<'talk' | 'self'>('talk'), talks = !!talk && how === 'talk', next = useRef<number | null>(null)
-  useEffect(() => { if (!talks && next.current !== null) { hands.current?.go(next.current); next.current = null } }, [talks])
-  const go = (f: number) => { if (talks) { next.current = f; show('self') } else hands.current?.go(f); seen() }
+  const key = JSON.stringify(x.talk ?? null), talk = useMemo(() => x.talk, [key]), [how, show] = useState<'talk' | 'self'>('talk'), talks = !!talk && how === 'talk', next = useRef<[f: number, to?: number] | null>(null)
+  useEffect(() => { if (!talks && next.current !== null) { hands.current?.go(...next.current); next.current = null } }, [talks])
+  const go = (f: number, to?: number) => { if (talks) { next.current = [f, to]; show('self') } else hands.current?.go(f, to); seen() }
   const like = async () => {
     const on = !x.likedByMe
     props.set({ ...x, likedByMe: on, likeCount: x.likeCount + (on ? 1 : -1) })

@@ -575,6 +575,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     const d = inked()
     setDrawing(null)
     if (d) props.onSave?.(d, text)
+    else if (text) props.onSave?.({ v: 1, at: now.aim, layers: [], holdS: HOLD_S }, text)   // words alone are a note of that place
   }
   useEffect(() => { props.onDrawing?.(inked()) }, [drawing?.shapes])
   const touch = () => { if (engine.current?.playing) engine.current.toggle() }
@@ -613,7 +614,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   useEffect(() => { const b = partsRow.current, e = b?.querySelector<HTMLElement>('[aria-pressed=true]'); if (b && e && b.scrollWidth > b.clientWidth) b.scrollLeft = e.offsetLeft - b.offsetLeft - (b.clientWidth - e.offsetWidth) / 2 }, [span[0], span[1], round])
   /** Both stand still at it. */
   const stopAt = (s: Stop) => { if (engine.current?.playing) engine.current.toggle(); go(s.at); brakes.current = s.name === 'Brake' ? s.at : null; setBraking(brakes.current) }
-  const nextStop = () => { if (stops.length) stopAt(stops.find((s) => s.at > now.aim + 1e-4) ?? stops[0]!) }
+  const nextStop = () => { if (stops.length) { const inTurn = [...stops].sort((x, y) => x.at - y.at); stopAt(inTurn.find((s) => s.at > now.aim + 1e-4) ?? inTurn[0]!) } }
   const taking = useRef(false)
   const take = async () => {
     const e = engine.current, { picture } = props

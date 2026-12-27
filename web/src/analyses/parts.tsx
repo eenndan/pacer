@@ -10,7 +10,7 @@ import { DeltaPill, LapTime } from '../kit/marks'
 import { againstOf, nameOf } from '../compare/names'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
-import { LAP, REF, clockAt, cornerAt, cornerFacts, factsAt, placeName, spanOf, type Fact } from './model'
+import { LAP, REF, clockAt, cornerAt, cornerFacts, factsAt, placeName, spanOf, speedHere, type Fact } from './model'
 import { useNumbers } from './seat'
 import './parts.css'
 
@@ -36,13 +36,16 @@ export function Drivers(props: { a: LapPost; b: LapPost }) {
 const MARK = { gain: '▲', loss: '▼', level: '' } as const
 const WORD: Record<Fact['what'], string> = { Time: '', Slowest: 'at the slowest point', Brakes: '', Exit: 'on exit', Speed: '' }
 type Laps = readonly [ref: LapPost, lap: LapPost]
+/** Only one of the two has a brake point there: that stood in the table and was missing beside the note (SRV-104). */
+const brakesAt = (t: string): string => (t === 'brief' ? 'brakes only briefly' : t === 'after it' ? 'brakes only past the apex' : t === '–' ? 'no braking found' : `brakes ${t} ${U.dist} before the apex`)
 /** The measured facts of a note. Nobody types them. Whose they are stands before them (WEB-306): the quicker driver reads them too. */
-export function Facts(props: { cmp: CompareAnswer; note: Pick<AnalysisNote, 'atM' | 'toM'>; laps: Laps }) {
-  const all = factsAt(props.cmp, props.note), said = all.filter((f, i) => !i || f.says && f.says !== 'level' && f.says !== 'about the same place')
+export function Facts(props: { cmp: CompareAnswer; note: Pick<AnalysisNote, 'atM' | 'toM' | 'drawing'>; laps: Laps }) {
+  const all = factsAt(props.cmp, props.note), here = all.some((f) => f.what === 'Speed') ? '' : speedHere(props.cmp, props.note), said = all.filter((f, i) => !i || f.what === 'Brakes' && !f.says || f.says && f.says !== 'level' && f.says !== 'about the same place')
   return (
     <p class="an-facts">
       <b>{againstOf(props.laps[1], props.laps[0])}</b>
-      {said.map((f) => <span key={f.what} class={f.tone}><Mark tone={f.tone} />{f.what === 'Brakes' ? `brakes ${f.says}` : f.says}{WORD[f.what] ? ` ${WORD[f.what]}` : ''}</span>)}
+      {said.map((f) => <span key={f.what} class={f.tone}><Mark tone={f.tone} />{f.what === 'Brakes' ? (f.says ? `brakes ${f.says}` : `${brakesAt(f.lap)}, against ${brakesAt(f.ref).replace(/^brakes /, '')}`) : f.says}{WORD[f.what] ? ` ${WORD[f.what]}` : ''}</span>)}
+      {here ? <span class="level">{here}</span> : null}
     </p>
   )
 }
@@ -62,7 +65,7 @@ export function NoteWords(props: { cmp: CompareAnswer; note: AnalysisNote; n: nu
 }
 
 /** Every corner, both laps, in figures. A corner with a note says its number. */
-export function CornerTable(props: { cmp: CompareAnswer; names: readonly [ref: string, lap: string]; notes: readonly AnalysisNote[]; onGo: (from: number) => void }) {
+export function CornerTable(props: { cmp: CompareAnswer; names: readonly [ref: string, lap: string]; notes: readonly AnalysisNote[]; onGo: (from: number, to: number) => void }) {
   const { cmp, notes } = props
   if (!cmp.corners.length) return null
   const noted = (n: number) => notes.findIndex((x) => { const [a, b] = spanOf(cmp, x); return cornerAt(cmp, (a + b) / 2)?.n === n })
@@ -75,8 +78,8 @@ export function CornerTable(props: { cmp: CompareAnswer; names: readonly [ref: s
           <tbody>
             {cmp.corners.map((c) => {
               const f = cornerFacts(cmp, c), get = (w: Fact['what']) => f.find((x) => x.what === w), i = noted(c.n)
-              const cell = (w: Fact['what']) => { const x = get(w); return <td class={x?.tone}>{x ? <><span class="an-two"><span class="s0">{x.ref}</span><span class="s1">{x.lap}</span></span><small><Mark tone={x.tone} />{x.says}</small></> : <span class="k-meta">–</span>}</td> }
-              return <tr key={c.n}><th scope="row"><button type="button" class="an-go" onClick={() => props.onGo(c.enter)}><Icon name="play" size={16} fill />C{c.n}{i >= 0 ? <b class="an-num">{i + 1}</b> : null}</button></th>{cell('Time')}{cell('Slowest')}{cell('Brakes')}{cell('Exit')}</tr>
+              const cell = (w: Fact['what']) => { const x = get(w); return <td class={x?.tone}>{x ? <><span class="an-two"><span class="s0">{x.ref}</span><span class="s1">{x.lap}</span></span><small><Mark tone={x.tone} />{x.says}{w === 'Brakes' && /longer|shorter/.test(x.says) ? ' on them' : ''}</small></> : <span class="k-meta">–</span>}</td> }
+              return <tr key={c.n}><th scope="row"><button type="button" class="an-go" onClick={() => props.onGo(c.enter, c.exit)}><Icon name="play" size={16} fill />C{c.n}{i >= 0 ? <b class="an-num">{i + 1}</b> : null}</button></th>{cell('Time')}{cell('Slowest')}{cell('Brakes')}{cell('Exit')}</tr>
             })}
           </tbody>
         </table>

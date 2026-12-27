@@ -40,7 +40,7 @@ export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide'; /**
   const [stretch, lock, rate, loop] = [useStudio(st, (s) => s.stretch), useStudio(st, (s) => s.sync), useStudio(st, (s) => s.rate), useStudio(st, (s) => s.loop)]
   const view = useStudio(st, (s) => s.view) ?? (phone.matches ? 'pip' : undefined)
   const a = useSide(st, pair[0]), b = useSide(st, pair[1]), alone = pair[0] === pair[1], talk = useHands()
-  const marks = useMemo((): Mark[] => answer?.corners.map((c) => { const [from, to] = st.stretchOf(c.part); return { name: `C${c.n}`, at: c.apex, from, to, stops: stopsOf(c, pair, answer.laps[0]!.lap.lengthM) } }) ?? [], [answer, pair])
+  const marks = useMemo((): Mark[] => answer?.corners.map((c) => { const [from, to] = st.stretchOf(c.part); return { name: `C${c.n}`, at: c.apex, from, to, stops: stopsOf(c, pair, answer.laps[0]!.lap.lengthM, answer.laps.map((l) => l.lap.speed)) } }) ?? [], [answer, pair])
   // After the player's own effect, which goes to the start of a new stretch: back to where the cursor was, if a hand only zoomed.
   const was = useRef<Span>(stretch)
   useEffect(() => {

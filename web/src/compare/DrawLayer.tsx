@@ -86,7 +86,7 @@ export function DrawTools(props: { pen: Pen; onPen: (p: Pen) => void; names?: re
     </>
   )
   return (
-    <form class="cmp-draw" onSubmit={(e) => { e.preventDefault(); if (count || props.play) props.onSave(text.trim()) }}>
+    <form class="cmp-draw" onSubmit={(e) => { e.preventDefault(); if (count || text.trim() || props.play) props.onSave(text.trim()) }}>
       <div class="cmp-row">
         <div class="cmp-seg" role="group" aria-label="Tool">
           {TOOLS.map(([k, name]) => <button key={k} type="button" aria-pressed={pen.tool === k} aria-label={name} title={name} onClick={() => props.onPen({ ...pen, tool: k })}><Ico is={k} /></button>)}
@@ -99,7 +99,7 @@ export function DrawTools(props: { pen: Pen; onPen: (p: Pen) => void; names?: re
       <div class="cmp-row">
         {props.quiet ? <>{back}<span class="cmp-gap" /></> : <input class="cmp-say" value={text} maxLength={500} placeholder="Say what you see" aria-label="Say what you see" onInput={(e) => say(e.currentTarget.value)} onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation() }} />}
         {props.play ?? <button type="button" class="cmp-t" onClick={props.onCancel}>Cancel</button>}
-        <button type="submit" class="cmp-t go" disabled={!count && !props.play}>{props.quiet ? 'Done' : 'Save'}</button>
+        <button type="submit" class="cmp-t go" disabled={!count && !text.trim() && !props.play}>{props.quiet ? 'Done' : 'Save'}</button>
       </div>
     </form>
   )

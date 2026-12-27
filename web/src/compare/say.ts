@@ -64,18 +64,22 @@ export function longerM(a: CompareAnswer, c: CornerCard, focus: number, ref = 0)
   // `differsAt` tells no difference of two brake points that are far apart either, where the later kart had slowed already: those are not one place (SRV-104: "15 m longer", of a braking that was 4 m longer).
   if (Math.abs(f.brakeM - r.brakeM) >= brakeLimit(a, c, Math.max(f.brakeM, r.brakeM), focus, ref)) return 0
   if ([focus, ref].some((i) => over(a.spans[i]!.holes, from, c.apex))) return 0
-  const by = r.offM - f.offM
-  return Math.abs(by) >= LONGER_M ? by : 0
+  // As far apart as the two are shown: 17 and 6 are 11, though 11.6 were measured.
+  return Math.abs(r.offM - f.offM) >= LONGER_M ? (Math.round(r.offM * U.m) - Math.round(f.offM * U.m)) / U.m : 0
 }
 /** Of a lap with no brake point before the apex, what its bar in the chart is (SRV-104: "none" stood on the card, beside two bars): metres before the apex where it slowed, too shortly to be called braking;
  *  'after': it slows only past the apex; null: neither. */
-export function barAt(a: Pick<CompareAnswer, 'spans' | 'laps' | 'corners'>, c: CornerCard, i: number): number | 'after' | null {
-  if (c.laps[i]!.brakeM !== null) return null
+export function barAt(a: Pick<CompareAnswer, 'spans' | 'laps' | 'corners'>, c: CornerCard, i: number): number | 'after' | null { const { before, after } = barsAt(a, c, i); return before ?? (after ? 'after' : null) }
+/** Both of them: a lap may slow briefly before the apex and once more past it, and the chart has two bars then. */
+export function barsAt(a: Pick<CompareAnswer, 'spans' | 'laps' | 'corners'>, c: CornerCard, i: number): { before: number | null; after: boolean } {
+  if (c.laps[i]!.brakeM !== null) return { before: null, after: false }
   // A bar that begins in this corner may be the braking for the next one.
   const m = a.laps[0]!.lap.lengthM, k = a.corners.indexOf(c), next = a.corners[k + 1], at = next && next.laps[i]!.brakeM !== null ? next.apex - next.laps[i]!.brakeM! / m : null, from = Math.max(a.corners[k - 1]?.exit ?? 0, c.apex - 120 / m), all = a.spans[i]!.brake.map(([f]) => f).filter((f) => at === null || Math.abs(f - at) * m > 5)
   const before = all.filter((f) => f > from && (c.apex - f) * m > BRAKE_M).pop()
-  return before !== undefined ? (c.apex - before) * m : all.some((f) => f >= c.apex - BRAKE_M / m && f < c.exit) ? 'after' : null
+  return { before: before === undefined ? null : (c.apex - before) * m, after: all.some((f) => f >= c.apex - BRAKE_M / m && f < c.exit) }
 }
+/** Why a lap has no brake point there, in the words of the card: "No braking found" stood beside its "brief, ~35 m". */
+export function noBrakeSays(a: Pick<CompareAnswer, 'spans' | 'laps' | 'corners'>, c: CornerCard, i: number): string { const at = barAt(a, c, i); return at === null ? 'No braking found' : at === 'after' ? 'Slows only past the apex' : `Slows only briefly, ~${shownM(at)} ${U.dist} before the apex` }
 
 /** One lap's speed where it begins to brake for a corner, and at the corner's apex, m/s; null: no braking was found. */
 export function speedsAt(a: Pick<CompareAnswer, 'laps'>, c: CornerCard, i: number): { onset: number | null; apex: number } {

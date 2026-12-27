@@ -126,7 +126,7 @@ export default function Chat(props: { id: string }) {
       <div class="ms-scroll" ref={box} onScroll={scrolled}>
         <div class="ms-in">
           {t && !data!.more ? (
-            <div class="ms-intro"><Faces people={t.people} size={88} /><b class="k-head">{name}</b>{one?.bio ? <span class="k-meta">{one.bio}</span> : null}{t.sample ? <span class="ms-note">Sample drivers answer by themselves. Nothing is sent.</span> : null}</div>
+            <div class="ms-intro"><Faces people={t.people} size={88} /><b class="k-head">{name}</b>{one?.bio ? <span class="k-meta">{one.bio}</span> : null}{t.sample ? <span class="ms-note">Sample drivers answer by themselves. It all stays in this browser.</span> : null}</div>
           ) : null}
           {data ? null : <div class="ms-wait"><Skeleton w="60%" h={150} radius={18} /><Skeleton w="44%" h={40} radius={18} /><Skeleton w="52%" h={40} radius={18} class="r" /></div>}
           <ol class="ms-all" aria-live="polite" aria-relevant="additions">

@@ -104,6 +104,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     focusNote(d.notes[had]!.id)
   }
   const drew = (drawing: Drawing, text: string) => {
+    if (!drawing.layers.length) { place.current = drawing.at; return void add({ ...noteAt(cmp, drawing.at), text: text.slice(0, TEXT_MAX) }, false) }
     const here = note && spanOf(cmp, note), of = b.trace.lengthM
     // Its own note wherever the one that is chosen has a drawing of another moment, or words of its own that these would push out: the second drawing took the first one's place, and its words were gone.
     const fits = here && drawing.at >= here[0] - 0.01 && drawing.at <= here[1] + 0.01 && !(note.drawing && Math.abs(note.drawing.at - drawing.at) * of > NEAR_M) && !(text && note.text)
@@ -177,7 +178,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
             : edit ? null : <a class="k-btn" href={`${to.compare(b.id, a.id)}?talk`} onClick={() => speakAnswer(answers && { a: a.id, b: b.id, id: answers.id })}><Icon name="microphone" size={20} />Record your voice</a>}
           <div class="an-notes-head"><h2 class="k-head">Notes <span class="k-meta">{d.notes.length} of {NOTES_MAX}</span></h2>
             <button type="button" class="k-btn small" disabled={full || preview} onClick={here}><Icon name="plus" size={18} />Note here</button></div>
-          {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => <Chip key={l.name} icon="plus" label={`Note at ${l.name}, ${(l.lossMs / 1000).toFixed(2)} s lost`} onClick={() => { add({ atM: l.from * b.trace.lengthM, toM: l.to * b.trace.lengthM, text: '' }); if (!preview) stand(l.from) }}>{l.name} <span class="an-lost">+{(l.lossMs / 1000).toFixed(2)}</span></Chip>)}</div> : null}
+          {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => <Chip key={l.name} icon="plus" label={`Note at ${l.name}, ${(l.lossMs / 1000).toFixed(2)} s lost`} onClick={() => { const c = cmp.corners.find((c) => c.apex >= l.from && c.apex <= l.to), at = c?.apex ?? l.from   /* one place for the films, the pin and the story: it began at the entry, was pinned in the middle and held at the exit */; add({ ...(c ? noteAt(cmp, at) : { atM: l.from * b.trace.lengthM, toM: l.to * b.trace.lengthM }), text: '' }); if (!preview) stand(at) }}>{l.name} <span class="an-lost">+{(l.lossMs / 1000).toFixed(2)}</span></Chip>)}</div> : null}
           <ol class="an-notes" ref={list}>
             {d.notes.map((n, i) => (
               <li key={n.id} data-id={n.id} class={i === on ? 'on' : ''} onFocusIn={() => { if (i !== on) show(i) }}>

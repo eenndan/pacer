@@ -15,16 +15,18 @@ import { heldCorner } from './walk'
 import './TryIt.css'
 
 export default function TryIt({ st }: { st: Studio }) {
-  const answer = useStudio(st, (s) => s.answer), slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), holds = useStudio(st, (s) => s.holds), who = sides(slots, focus), went = useRef(-Infinity)
+  const answer = useStudio(st, (s) => s.answer), slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), holds = useStudio(st, (s) => s.holds), stretch = useStudio(st, (s) => s.stretch), who = sides(slots, focus), went = useRef(-Infinity)
   if (!who || !tryable(slots, focus)) return null
   if (!answer || answer.laps.length !== slots.length) return <div class="ti wait" aria-busy="true" />
   const own = slots[who.own]!, vs = slots[who.vs]!, most = startAt(answer, who.own, who.vs)
-  const held = part ?? (holds && heldCorner(answer, holds)), c = held === null ? most?.c : answer.corners.find((k) => k.part === held), ms = c ? lostAt(answer, c, who.own, who.vs) : null
+  // A corner that plays with the way out of it is one row of the list and no part by itself: "Try in C2" stood there while C8 played, and would have been kept (SRV-104).
+  const inRow = part !== null || holds || (stretch[0] <= 0 && stretch[1] >= 1) ? [] : answer.corners.filter((k) => Math.abs(st.stretchOf(k.part)[0] - stretch[0]) < 1e-6 && k.apex <= stretch[1])
+  const held = part ?? (inRow.length === 1 ? inRow[0]!.part : null) ?? (holds && heldCorner(answer, holds)), c = held === null ? most?.c : answer.corners.find((k) => k.part === held), ms = c ? lostAt(answer, c, who.own, who.vs) : null
   if (!c || ms === null) return (
     <section class="ti" aria-label={c ? `C${c.n}: nothing to try` : 'What to try'}>
-      <header><h2>{c ? `C${c.n}` : held === null ? 'Nothing to try' : answer.parts[held]!.name.replace(' to ', ' \u2013 ')}</h2></header>
+      <header><h2>{c ? `C${c.n}` : held === null ? 'Nothing for you to try' : answer.parts[held]!.name.replace(' to ', ' \u2013 ')}</h2></header>
       <p>{c ? noneAt(answer, c, who.own, who.vs) : held === null ? noneIn(answer, who.own, who.vs) : 'What to try is told for corners.'}</p>
-      {most ? <button type="button" class="k-btn" onClick={() => { went.current = performance.now(); st.select(most.c.part) }}><Icon name="skip-forward" size={20} />Go to C{most.c.n}: {signed(most.ms).slice(1)} s lost</button> : null}
+      {most ? <button type="button" class="k-btn" onClick={() => { went.current = performance.now(); st.select(most.c.part) }}><Icon name="skip-forward" size={20} />Go to C{most.c.n}: you lose {signed(most.ms).slice(1)} s</button> : null}
     </section>
   )
   const says = tryAt(answer, c, who.own, who.vs), name = nameIn(slots, vs, own).replace(/^Your/, 'your').replace(/^You$/, 'your other lap')
