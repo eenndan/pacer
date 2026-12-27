@@ -210,3 +210,46 @@ Three new agents, the same words, a world made anew: only the tasks that sending
 5. "Almost full: 60 letters at most" lies over the field below, for a name that fits; the name of a group has 40 letters and a field that shows 20.
 6. "Record your voice" under a comparison one has just sent, where others say "Read".
 7. Everything is English on a German phone.
+
+# The fourth round (2026-12-27, on `web/main` at e4fd3135): four other people
+
+Not the same people and not the same tasks, so its figures are not to be set beside those of the third round. Four new agents, told who they are and what they want and nothing else; phones all four; the same counting.
+
+| | done, half, failed | presses | halts |
+|---|---|---|---|
+| P, a mother whose daughter of 12 drives | 0, 5, 0 | 68 | 27 |
+| D, came by a link in a group chat, no account | 4, 1, 0 | 48 | 21 |
+| B, a driver back after a month away | 4, 1, 0 | 40 | 16 |
+| S, a club's organiser at the track, one bar | 4, 1, 0 | 31 | 20 |
+| **all, 20 tasks** | **12, 8, 0** | **187** | **84** |
+
+**The aim was no task failed and under 2.5 halts a task. No task failed; there were 4.2 halts a task.** Eight of twenty were half done, all five of the mother's.
+
+Not Pacer's: one halt of B's ("No conversations yet" with a message a month old) was made by the way the trial set that date back; B's film was of another track than their old laps, so "am I better?" could not be answered. The one bar was put on the page
+(0.6 s, 40 KB/s down, 15 KB/s up), but not on what the service worker fetches, so it was quicker than a real one. No film was sent over it.
+
+**The mother.** Every button did what it says, and she could not say what she most needed to know: who sees her child. Nothing said that whoever presses Follow is a follower, her film stood in Explore without a sign, "Who sees what" led to Dark and Light,
+a lap was "Sent" to a friend who could not open it, and Block did not say whether he can still find or write to her.
+
+## Mended after it
+| halt | who | now |
+|---|---|---|
+| Who sees it: "Public / Followers / Only me", one eye for all three | P, B | whole sentences, how many follow one now, signs on one's own laps; signed out under "Who sees what" |
+| "Sent", and it cannot be opened | P | said before it is sent, beside the name |
+| "Nobody by that name has a lap here", of the 41st of a leaderboard and all behind | S | found; **the page had them all and cut the list before it was looked through** |
+| No code for whoever stands beside one | S | "Invite a friend" shows one |
+| What Block does, and where it is undone | P | said, and as it is on the server; the link leads to the list |
+| Two buttons "Next" side by side | B | "Name the track", and Next |
+| Names through the words at the top of a track's page | D | covered |
+| "Almost full" over the next field (the walk before) | G | counted in the field, the last tenth |
+
+## Left, dearest first
+1. **For the owner**: the age, one switch for a private account, followers let in one by one, a child's account ([OWNER-CHOICES.md](../../../docs/OWNER-CHOICES.md), 1, 3, 4, 13).
+2. A club's post cannot be changed: "Today, 09:30" stands under "at ten, not half past nine". Two of four read it twice (SRV-99's).
+3. "Level with …" under nearly every name of a leaderboard, "=" in place of a number, "ahead" beside "too close to tell": three of four, nine halts (SRV-95).
+4. Who was quicker than oneself while one was away is told nowhere, though Activity has a "Racing".
+5. A film of a track one has not driven yet is not said to be of another one.
+6. When a lap was driven: "2 min" is when it was posted.
+7. The reasons to report a driver are those of a lap; none is about a child or a threat.
+8. The club's quickest lap is far down on its page; a name under "Who comes" cannot be pressed.
+9. Strangers stand at the top of Messages, unexplained. Two of four stopped at them.

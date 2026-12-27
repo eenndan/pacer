@@ -1,0 +1,4 @@
+.ff { position: fixed; z-index: 60; top: 0; left: 0; padding: 1px 6px; border-radius: 6px; color: var(--fg-2); font-size: 12px; line-height: 18px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.ff.full { color: var(--loss); } .ff.no { animation: ff-no .3s; }
+@keyframes ff-no { 30% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .ff.no { animation: none; } }

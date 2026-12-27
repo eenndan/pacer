@@ -4,7 +4,7 @@
 import { useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { api } from './api'
-import { COMMENTERS, MESSAGERS, VISIBILITIES, type Commenters, type Messagers, type HiddenGroups, type Privacy as Rules, type Report, type User } from './contracts'
+import { COMMENTERS, MESSAGERS, type Commenters, type Messagers, type HiddenGroups, type Privacy as Rules, type Report, type User } from './contracts'
 import { refreshFeed } from './kept'
 import { Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -13,6 +13,7 @@ import { Group, Line, Pick } from './settingsParts'
 import { told } from './mine'
 import { to } from './routes'
 import { openUnweigh } from './weight'
+import { WhoSees } from './WhoSees'
 import { Avatar, Failed, WHO, day, failed, plural, useAsync } from './ui'
 
 const TALK: Record<Commenters, string> = { everyone: 'Everyone', followers: 'Followers', nobody: 'Nobody' }, WRITE: Record<Messagers, string> = { everyone: 'Everyone', following: 'People I follow, others ask', nobody: 'Nobody new' }
@@ -104,7 +105,7 @@ export default function Privacy(props: { onGone: () => void }) {
     <div class="soc-privacy">
       <Group id="st-priv" title="Privacy">
         {error ? <p class="soc-err" role="alert">{error}</p> : null}
-        <Pick icon="eye" title="Who sees a new lap" now={WHO[rules.visibility]} onClick={one('Who sees a new lap', VISIBILITIES, WHO, { public: 'It can hold a record', followers: 'It counts for no record', private: 'It counts for no record' }, rules.visibility, (v) => set({ visibility: v }))} />
+        <Pick icon="eye" title="Who sees a new lap" now={WHO[rules.visibility]} onClick={() => void openSheet({ title: 'Who sees a new lap' }, (close) => <WhoSees now={rules.visibility} pick={(v) => { close(); if (v !== rules.visibility) set({ visibility: v }) }} />)} />
         <Pick icon="chat-circle" title="Who can comment" now={TALK[talk]} onClick={one('Who can comment', COMMENTERS, TALK, {}, talk, (v) => set({ comments: v }))} />
         <Pick icon="square-split-horizontal" title="Who can publish a comparison with my laps" now={TALK[compare]} onClick={one('Who can publish a comparison with my laps', COMMENTERS, TALK, {}, compare, (v) => set({ compare: v }))} />
         <Pick icon="paper-plane-tilt" title="Who can message me" now={WRITE[write]} onClick={one('Who can message me', MESSAGERS, WRITE, { following: 'A new conversation with anybody else waits as a request until you accept it', nobody: 'Conversations you have go on' }, write, (v) => set({ messages: v }))} />
@@ -114,7 +115,7 @@ export default function Privacy(props: { onGone: () => void }) {
             <section aria-labelledby="st-in"><h3 id="st-in">In it</h3><ul>{HOLDS.map((x) => <li key={x}><Icon name="check" size={18} />{x}</li>)}</ul></section>
             <section class="not" aria-labelledby="st-out"><h3 id="st-out">Not in it</h3><ul>{LEFT.map((x) => <li key={x}><Icon name="x" size={18} />{x}</li>)}</ul></section>
           </div><p>The outline is true to scale: someone who knows the circuit can recognise it.</p></div></details>
-        <details class="st-fold"><summary><Icon name="eye-slash" size={22} /><span>Muted, blocked and reported</span><em class="tnum">{hidden || 'None'}</em><Icon name="caret-right" size={18} class="st-go" /></summary>
+        <details class="st-fold" id="st-hidden"><summary><Icon name="eye-slash" size={22} /><span>Muted, blocked and reported</span><em class="tnum">{hidden || 'None'}</em><Icon name="caret-right" size={18} class="st-go" /></summary>
           <div class="st-in st-hidden">
             <Drivers title="Muted" none="Nobody muted" undo="Unmute" list={muted} off={(u) => void run(() => api.mute(u.handle, false))} />
             <Drivers title="Blocked" none="Nobody blocked" undo="Unblock" list={blocked} off={(u) => void run(() => api.block(u.handle, false))} />
