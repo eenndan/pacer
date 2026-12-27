@@ -7,7 +7,7 @@ import { between } from './between'
 import { NOTICE_DAYS } from './domains/laps/films'
 import { Ctx, cursorIn, cursorOf, wordIn } from './ctx'
 import { goneFor, stepsOf } from './held'
-import { seesLap, ranks, ranksFor, unblocked } from './see'
+import { barred, seesLap, ranks, ranksFor, unblocked } from './see'
 import { filmClockIn, traceIn } from './short'
 import { and, list, sql, Sql } from './sql'
 import { seesTrack } from './tracks'
@@ -25,7 +25,7 @@ export function filedOf(said: string): User {
 export const userFor = (c: Ctx, as = 'users'): Sql => sql`${new Sql(USER.replace(' home_track_id,', '').split(', ').map((x) => `${as}.${x}`).join(', '), [])}, (SELECT t.id FROM tracks t WHERE t.id = ${new Sql(`${as}.home_track_id`, [])} AND ${seesTrack(c)}) AS home_track_id`
 /** Those of these the reader may know of, by id. */
 export async function peopleOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, User>> {
-  const rows = await c.all<UserRow>(sql`SELECT ${userFor(c)} FROM users WHERE id IN ${list(new Set(ids))} AND banned_at IS NULL AND ${unblocked(c, new Sql('users.id', []))}`)
+  const rows = await c.all<UserRow>(sql`SELECT ${userFor(c)} FROM users WHERE id IN ${list(new Set(ids))} AND banned_at IS NULL AND id NOT IN ${barred(c)}`)
   return new Map(rows.map((r) => [r.id, userOf(r)]))
 }
 /** By handle; null: nobody, or one the reader may not know of. */

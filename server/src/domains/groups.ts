@@ -33,8 +33,8 @@ const there = (user: Sql): Sql => sql`EXISTS (SELECT 1 FROM users WHERE id = ${u
 /** In the club now. */
 export const isIn = (club: Sql, user: Sql): Sql => sql`EXISTS (SELECT 1 FROM club_members WHERE club_id = ${club} AND user_id = ${user} AND left_at IS NULL)`
 const wasIn = (club: Sql, user: Sql, at: Sql): Sql => { const stay = (t: string) => sql`EXISTS (SELECT 1 FROM ${of(t)} WHERE club_id = ${club} AND user_id = ${user} AND joined_at <= ${at} AND (left_at IS NULL OR left_at > ${at}))`; return sql`(${stay('club_members')} OR ${stay('club_was')})` }
-/** The members the reader may know of, of the club `k`: `FROM club_members m WHERE ...`. */
-const known = (c: Ctx, club: Sql): Sql => sql`m.club_id = ${club} AND m.left_at IS NULL AND ${there(of('m.user_id'))} AND ${unblocked(c, of('m.user_id'))}`
+/** The members the reader may know of, of the club `k`; whom they do not see is read once, not at each club (SRV-97): `FROM club_members m WHERE ...`. */
+const known = (c: Ctx, club: Sql): Sql => sql`m.club_id = ${club} AND m.left_at IS NULL AND m.user_id NOT IN ${away(c)}`
 const unhidden = (c: Ctx, x: string): Sql => sql`(${of(x)}.hidden_at IS NULL OR ${of(x)}.made_by = ${c.who})`
 /** Clubs the reader may see: `FROM clubs k WHERE ${seesClub(c)}`. One with nobody in it they may know of is not there. */
 export const seesClub = (c: Ctx, k = 'k'): Sql => and(unhidden(c, k), sql`EXISTS (SELECT 1 FROM club_members m WHERE ${known(c, of(`${k}.id`))})`)
@@ -64,12 +64,14 @@ const gap = (p: Place): number => Math.round((p.lap_time_s - p.best) * 1000) / 1
 // ---- clubs --------------------------------------------------------------------------------------------------
 
 interface ClubRow { id: string; name: string; about: string; home_track_id: string | null; made_by: string | null; t_name: string | null; members: number; member: number; hid: number }
-const clubRows = (c: Ctx, where: Sql, more = NONE): Promise<ClubRow[]> => c.all<ClubRow>(sql`SELECT k.id, k.name, k.about, k.home_track_id, k.made_by, t.name AS t_name, k.members - (SELECT COUNT(*) FROM club_members m WHERE m.club_id = k.id AND m.left_at IS NULL AND m.user_id IN ${away(c)}) AS members,
-  ${isIn(of('k.id'), sql`${c.who}`)} AS member, ${hid(c, 'club', of('k.id'))} AS hid FROM clubs k LEFT JOIN tracks t ON t.id = k.home_track_id WHERE ${and(where, seesClub(c))} ${more}`)
+/** Its members but for those the reader does not see. Of `one` club each of these is looked up in it; of a list their clubs are read once, not each of them in every club (SRV-97). */
+const clubRows = (c: Ctx, where: Sql, one = false): Promise<ClubRow[]> => c.all<ClubRow>(sql`SELECT k.id, k.name, k.about, k.home_track_id, k.made_by, t.name AS t_name, k.members - ${one ? sql`(SELECT COUNT(*) FROM club_members m WHERE m.club_id = k.id AND m.left_at IS NULL AND m.user_id IN ${away(c)})` : of('COALESCE(g.n, 0)')} AS members,
+  ${isIn(of('k.id'), sql`${c.who}`)} AS member, ${hid(c, 'club', of('k.id'))} AS hid FROM clubs k LEFT JOIN tracks t ON t.id = k.home_track_id
+  ${one ? NONE : sql`LEFT JOIN (SELECT m.club_id AS id, COUNT(*) AS n FROM ${away(c)} a CROSS JOIN club_members m ON m.user_id = a.id AND m.left_at IS NULL GROUP BY m.club_id) g ON g.id = k.id`} WHERE ${and(where, seesClub(c))}`)
 const clubOf = (c: Ctx, r: ClubRow): Club => ({ id: r.id, name: r.name, about: r.about, homeTrack: r.home_track_id && r.t_name !== null ? { id: r.home_track_id, name: r.t_name } : null, members: r.members, member: !!r.member, ...(c.me && r.made_by === c.who ? { mine: true } : {}), ...(r.hid ? { hidden: true } : {}) })
 /** The club as the reader may see it, or 'not-found'. */
-export const clubRow = async (c: Ctx, id: unknown): Promise<ClubRow> => (typeof id === 'string' && (await clubRows(c, sql`k.id = ${id}`))[0]) || (() => { throw lost('That club') })()
-const orNull = async (c: Ctx, id: string): Promise<Club | null> => { const [r] = await clubRows(c, sql`k.id = ${id}`); return r ? clubOf(c, r) : null }
+export const clubRow = async (c: Ctx, id: unknown): Promise<ClubRow> => (typeof id === 'string' && (await clubRows(c, sql`k.id = ${id}`, true))[0]) || (() => { throw lost('That club') })()
+const orNull = async (c: Ctx, id: string): Promise<Club | null> => { const [r] = await clubRows(c, sql`k.id = ${id}`, true); return r ? clubOf(c, r) : null }
 /** Who is in it, for `tell`. */
 export const membersOf = async (c: Ctx, id: string): Promise<string[]> => (await c.all<{ user_id: string }>(sql`SELECT user_id FROM club_members WHERE club_id = ${id} AND left_at IS NULL LIMIT 200`)).map((r) => r.user_id)
 

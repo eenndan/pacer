@@ -1,13 +1,13 @@
 // Activity: what is told, how much is unread. A row of `news` holds ids (src/news.ts); here it becomes what a page shows, by what the reader may see NOW: whose
 // lap, words, duel or person is gone, shut or blocked is left out. Everything a page of it needs is asked for at once, a question a kind.
-import type { ActivityItem, ActivityPage, VehicleClass } from '../../../web/src/social/contracts'
+import type { ActivityItem, ActivityPage, User, VehicleClass } from '../../../web/src/social/contracts'
 import { lined } from '../../../web/src/boards/lined'
 import { placeFor } from '../../../web/src/compare/level'
 import { between } from '../between'
 import { type Ctx, cursorIn, cursorOf, need, no } from '../ctx'
 import { keptIn, peopleOf } from '../dress'
 import { tell } from '../live'
-import { open, seesLap, unblocked, unmuted } from '../see'
+import { barred, open, seesLap } from '../see'
 import { and, list, sql, Sql } from '../sql'
 import { countedIn, standingsIn } from './groups'
 import { type FilmNotice, filmNoticeOf } from './laps/films'
@@ -23,14 +23,15 @@ type Data = Partial<{ lap: string; by: string; comment: string; analysis: string
 const of = (s: string): Sql => new Sql(s, [])
 
 /** Theirs to hear of: by nobody blocked or shut out; by a muted one only what they did with the reader's own (as the page has it: likes, comments, records). */
-const heard = (c: Ctx): Sql => and(sql`n.user_id = ${c.who}`, sql`(n.who_id IS NULL OR n.who_id = ${c.who} OR (${unblocked(c, of('n.who_id'))} AND (n.kind IN ('like', 'comment', 'follow', 'beaten', 'duel-ended') OR ${unmuted(c, of('n.who_id'))})))`)
+const heard = (c: Ctx): Sql => and(sql`n.user_id = ${c.who}`, sql`(n.who_id IS NULL OR n.who_id = ${c.who} OR (n.who_id NOT IN ${barred(c)} AND (n.kind IN ('like', 'comment', 'follow', 'beaten', 'duel-ended') OR n.who_id NOT IN (SELECT to_id FROM ties WHERE kind = 'mute' AND by_id = ${c.who}))))`)
 
-async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
+/** `counted`: they are only counted, and whoever did them was asked about with the rows: a person goes with their news, and `unread` leaves out the banned. */
+async function dress(c: Ctx, rows: readonly Row[], counted = false): Promise<ActivityItem[]> {
   const all = rows.map((r) => ({ r, d: JSON.parse(r.data) as Data })), ids = (k: keyof Data): string[] => [...new Set(all.flatMap(({ d }) => (typeof d[k] === 'string' ? d[k] as string : [])))]
   /** Nothing is asked where nothing is named. */
   const some = async <T extends { id: string }>(named: string[], q: (l: Sql) => Sql): Promise<Map<string, T>> => new Map((named.length ? await c.all<T>(q(list(named))) : []).map((x) => [x.id, x]))
   const [people, laps, comments, analyses, duels, asks, reviews, challenges, passed, days] = await Promise.all([
-    peopleOf(c, all.flatMap(({ r }) => r.who_id ?? [])),
+    counted ? new Map(all.flatMap(({ r }) => (r.who_id === null ? [] : [[r.who_id, {} as User] as const]))) : peopleOf(c, all.flatMap(({ r }) => r.who_id ?? [])),
     some<{ id: string; t: string; k: string; s: number; level_s: number | null; open_ms: number | null; caption: string }>([...ids('lap'), ...ids('by')], (l) => sql`SELECT l.id, t.name AS t, l.vehicle_class AS k, l.lap_time_s AS s, l.level_s, l.open_ms, l.caption FROM laps l JOIN tracks t ON t.id = l.track_id WHERE l.id IN ${l} AND ${seesLap(c)}`),
     some<{ id: string; text: string }>(ids('comment'), (l) => sql`SELECT id, text FROM comments WHERE id IN ${l} AND gone_at IS NULL AND hidden_at IS NULL`),
     some<{ id: string; title: string }>(ids('analysis'), (l) => sql`SELECT x.id, x.title FROM analyses x WHERE x.id IN ${l} AND x.hidden_at IS NULL AND ${open(c, of('x.author_id'), of('x.visibility'))}
@@ -95,8 +96,8 @@ export const social = {
   /** Of those that would be shown: a like of a lap since deleted is no news. */
   unread: async (c) => {
     if (!c.me) return 0
-    const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM news n WHERE ${heard(c)} AND n.at > (SELECT seen_at FROM users WHERE id = ${c.who}) ORDER BY n.at DESC LIMIT ${COUNTED}`)
-    return rows.length ? (await dress(c, rows)).length : 0
+    const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM news n WHERE ${heard(c)} AND n.who_id NOT IN (SELECT id FROM users WHERE banned_at IS NOT NULL) AND n.at > (SELECT seen_at FROM users WHERE id = ${c.who}) ORDER BY n.at DESC LIMIT ${COUNTED}`)
+    return rows.length ? (await dress(c, rows, true)).length : 0
   },
   /** Only moves forward, and never past now: what comes later was not read. */
   seen: async (c, at) => {
