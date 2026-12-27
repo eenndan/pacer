@@ -4,7 +4,7 @@
 const PLAIN: readonly (readonly [RegExp, string])[] = [
   // the theme (themeSentence, splitSentence)
   [/^All of (.+) is in corners you have already driven at this pace: repeat it, no new speed needed\.$/, 'You have already driven every one of these corners quickly enough. Do it on every lap to find $1.'],
-  [/^All of (.+) is in corners you have rarely been quick through: it needs new speed, not repetition\.$/, 'You have rarely been quick in these corners. Try something new there: a later brake, another line, more speed at the apex.'],
+  [/^All of (.+) is in corners you have rarely been quick through: it needs new speed, not repetition\.$/, 'You have rarely been quick in these corners. Try something new there.'],
   [/^Most of (.+) is execution, not pace — (\d+%) of it is in corners you have already driven at this pace\.$/, 'You can already do most of this: $2 of $1 is in corners you have driven quickly enough before. Do it more often.'],
   [/^Most of (.+) is pace, not execution — (\d+%) of it is in corners you have rarely been quick through\.$/, '$2 of $1 is in corners you have rarely been quick in. Try something new there.'],
   [/^No single theme: (\d+%) of (.+?) is in corners you have already driven at this pace, (\d+%) in corners you have rarely reached/, '$1 of $2 is in corners you have already driven quickly enough, $3 in corners where you rarely have'],
@@ -23,8 +23,8 @@ const PLAIN: readonly (readonly [RegExp, string])[] = [
   // where to start (startLine)
   [/^Start with (.+) or (C\d+): .*, so either is the same call\.$/, '$1 and $2 cost you about the same: start with either.'],
   [/^Start with (.+) or (C\d+): .*, so this cannot rank them\.$/, '$1 and $2 cost you about the same: start with any of them.'],
-  [/^Start with (C\d+): \+([\d.]+ s), and you have matched it on (\d+ of \d+) laps\.$/, 'Start with $1: it costs you $2 a lap, and on $3 laps you did not lose it.'],
-  [/^Start with (C\d+): \+([\d.]+ s), and only (\d+ of \d+) laps ha(?:s|ve) matched it\.$/, 'Start with $1: it costs you $2 a lap, and only on $3 laps you did not lose it.'],
+  [/^Start with (C\d+): \+([\d.]+ s), and you have matched it on (\d+ of \d+) laps\.$/, 'Start with $1: it costs you $2 a lap. You were quick enough there on $3 laps.'],
+  [/^Start with (C\d+): \+([\d.]+ s), and only (\d+ of \d+) laps ha(?:s|ve) matched it\.$/, 'Start with $1: it costs you $2 a lap. You were quick enough there on only $3 laps.'],
   // the straights: an exit that is as good as the best lap's, by what one fix's speed is worth (docs/ACCURACY.md, 1.8 km/h, 1.2 mph)
   [/^Slow exit costing the most: (C\d+)\. Your usual exit is ((?:0|1)\.[0-7] km\/h|(?:0\.\d|1\.[01]) mph) under your best lap's, and the .+? straight after it takes [\d.]+ s longer than its best\./,
     "No slow exit stands out. The one that costs most is $1, and it is $2 under your best lap's: less than GPS can tell."],

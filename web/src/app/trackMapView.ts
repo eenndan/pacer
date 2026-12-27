@@ -11,7 +11,7 @@
 import type { Lap, Session } from '../contracts'
 import { refSampleAt } from '../analysis/compare'
 import type { LapLine, LineColour } from '../analysis/mapLine'
-import { type CanvasSize, context2d, makeLayer, observeCanvasSize } from './canvas'
+import { type Box, type CanvasSize, context2d, makeLayer, observeCanvasSize, Over } from './canvas'
 import { type Room, beside, thin } from '../kit/beside'
 import { TEXT } from '../kit/textSize'
 import { FONT, type Ink, faint, inkOf, onTheme } from './ink'
@@ -52,6 +52,8 @@ export class TrackMapView {
   ink!: Ink
   size: CanvasSize = { w: 0, h: 0, dpr: 1 }
   private layer: HTMLCanvasElement | null = null
+  /** SRV-100: the whole session's trace, by itself: an hour of it took half a second to draw on a slow phone, and it was drawn with every lap, colour and line. */
+  private road: { key: string; s: Session; of: HTMLCanvasElement } | null = null
   private session: Session | null = null
   private primary: Lap | null = null
   private secondary: Lap | null = null
@@ -76,7 +78,9 @@ export class TrackMapView {
   /** WEB-186: the view by hand (app/mapHands.ts), which a pass puts back when it lets the map go. */
   declare hand?: () => void
   /** WEB-254: draws the tail behind the marker and says where that is, between two fixes (app/corners.ts); without it, on the fix. */
-  declare comet?: (ctx: CanvasRenderingContext2D, i: number) => [number, number]
+  declare comet?: (ctx: CanvasRenderingContext2D, i: number) => [x: number, y: number, tail?: Box | null]
+  /** SRV-100: what the marker drew last. Who draws over the canvas besides it says so (`lose`). */
+  readonly over = new Over()
   /** WEB-254: where the marker was drawn, and each corner's name, CSS px. */
   dot: [number, number] | null = null
   readonly names = new Map<number, [number, number]>()
@@ -96,14 +100,15 @@ export class TrackMapView {
     })
   }
 
-  setSession(session: Session | null): void {
+  /** `more`: its laps are set in the same breath, and it is drawn then: opening a recording drew the map five times (SRV-100). */
+  setSession(session: Session | null, more = false): void {
     this.session = session
     this.colourer = initial(session)
     this.sectors = []
     this.primary = null
     this.secondary = null
     this.marker = null
-    this.rebuild()
+    if (!more) this.rebuild()
   }
 
   setLaps(primaryN: number | null, secondaryN: number | null = null, ghost = false): void {
@@ -117,8 +122,9 @@ export class TrackMapView {
   /** WEB-59: colour the primary lap with `c` (null: the plain line, undefined: Speed); a new
    *  function recolours. */
   setColourer(c: Colourer | null | undefined, force = false): void {
-    if (c === this.colourer && !force) return
+    const was = this.colourer ?? (this.colourer === undefined ? LINE?.speed : null), same = (c === undefined ? LINE?.speed : c) === was
     this.colourer = c
+    if (same && !force) return
     this.rebuild()
   }
 
@@ -156,17 +162,16 @@ export class TrackMapView {
     this.setMarker(this.marker)
   }
 
-  /** Cheap: one blit plus a dot. Safe at 60 calls a second. */
+  /** Cheap: the marker's last place put back, and a dot. Safe at 60 calls a second. */
   setMarker(sampleIdx: number | null): void {
     this.marker = sampleIdx
     this.dot = null
     const { dpr } = this.size
     const ctx = this.canvas.getContext('2d')
     if (!ctx) return
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
-    if (this.layer) ctx.drawImage(this.layer, 0, 0)
+    this.over.back(ctx, this.layer)
     if (this.drag && this.layer) {
+      this.over.lose()
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       const [x1, y1, x2, y2] = this.drag.l
       sectorStroke(ctx, this.ink, [...this.toPx(x1!, y1!), ...this.toPx(x2!, y2!)])
@@ -174,7 +179,8 @@ export class TrackMapView {
     const s = this.session
     if (!s || sampleIdx === null || sampleIdx < 0 || sampleIdx >= s.x.length) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    const [px, py] = (this.dot = this.toPx(...(this.comet?.(ctx, sampleIdx) ?? [s.x[sampleIdx]!, s.y[sampleIdx]!])))
+    const [mx, my, tail] = this.comet?.(ctx, sampleIdx) ?? [s.x[sampleIdx]!, s.y[sampleIdx]!], [px, py] = (this.dot = this.toPx(mx, my))
+    const drew: Box[] = [[px - 10, py - 10, px + 10, py + 10], ...(tail ? [tail] : [])]
     const ink = this.ink
     for (const [rad, colour] of [[9, ink.bg], [6.5, ink.fg], [4.5, ink.slots[0]!]] as const) {
       ctx.beginPath()
@@ -196,14 +202,16 @@ export class TrackMapView {
       ctx.lineWidth = 2.5
       ctx.strokeStyle = ink.slots[1]!
       ctx.stroke()
+      drew.push([gx - 11, gy - 11, gx + 11, gy + 11])
     }
+    if (!this.drag) this.over.drew(drew, this.size)
   }
 
   destroy(): void {
     this.stopTheme()
     this.stopObserving()
     views.delete(this)
-    this.layer = null
+    this.layer = this.road = null
     this.session = null
   }
 
@@ -255,6 +263,35 @@ export class TrackMapView {
   /** WEB-168: what lies over the laps' lines, under the timing lines and the labels: app/chartInk.ts's, once it is in. */
   marks(_ctx: CanvasRenderingContext2D): void {}
 
+  /** The whole trace of the session where the map is now. */
+  private outline(s: Session): HTMLCanvasElement {
+    const of = makeLayer(this.size), ctx = context2d(of, this.size.dpr), { w, h } = this.size, { k, ox, oy } = this
+    ctx.lineJoin = ctx.lineCap = 'round'
+    // The whole session, faint: the track outline. Skip points closer than half a pixel.
+    // WEB-197: drawn solid, then thinned: WebKit strokes a long path in pieces, and where a see-through one's
+    // meet or cross they add up: a road twice as bright, the laps laid under it washed out.
+    ctx.strokeStyle = '#8a9099'
+    ctx.lineWidth = 9
+    ctx.beginPath()
+    let lx = ox + k * s.x[0]!
+    let ly = oy - k * s.y[0]!
+    ctx.moveTo(lx, ly)
+    for (let i = 1; i < s.x.length; i++) {
+      const px = ox + k * s.x[i]!
+      const py = oy - k * s.y[i]!
+      if (Math.abs(px - lx) + Math.abs(py - ly) < 0.5) continue
+      ctx.lineTo(px, py)
+      lx = px
+      ly = py
+    }
+    ctx.stroke()
+    ctx.globalCompositeOperation = 'destination-in'
+    ctx.fillStyle = '#00000047'
+    ctx.fillRect(0, 0, w, h)
+    ctx.globalCompositeOperation = 'source-over'
+    return of
+  }
+
   rebuild(): void {
     const s = this.session
     const { w, h, dpr } = this.size
@@ -278,28 +315,9 @@ export class TrackMapView {
       ctx.stroke()
     }
 
-    // The whole session, faint: the track outline. Skip points closer than half a pixel.
-    // WEB-197: drawn solid, then thinned: WebKit strokes a long path in pieces, and where a see-through one's
-    // meet or cross they add up: a road twice as bright, the laps laid under it washed out.
-    ctx.strokeStyle = '#8a9099'
-    ctx.lineWidth = 9
-    ctx.beginPath()
-    let lx = ox + k * s.x[0]!
-    let ly = oy - k * s.y[0]!
-    ctx.moveTo(lx, ly)
-    for (let i = 1; i < s.x.length; i++) {
-      const px = ox + k * s.x[i]!
-      const py = oy - k * s.y[i]!
-      if (Math.abs(px - lx) + Math.abs(py - ly) < 0.5) continue
-      ctx.lineTo(px, py)
-      lx = px
-      ly = py
-    }
-    ctx.stroke()
-    ctx.globalCompositeOperation = 'destination-in'
-    ctx.fillStyle = '#00000047'
-    ctx.fillRect(0, 0, w, h)
-    ctx.globalCompositeOperation = 'source-over'
+    const key = [w, h, dpr, k, ox, oy].join()
+    if (this.road?.key !== key || this.road.s !== s) this.road = { key, s, of: this.outline(s) }
+    ctx.drawImage(this.road.of, 0, 0, w, h)
 
     if (this.secondary) {
       const l = this.secondary

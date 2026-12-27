@@ -6,6 +6,7 @@ import { Icon } from '../src/kit/Icon'
 import { openSheet } from '../src/kit/Sheet'
 import { toast } from '../src/kit/toast'
 import { api } from '../src/social/api'
+import { clean } from './api'
 import { radioKeys, radioTab } from '../src/social/radioKeys'
 import type { User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
@@ -13,6 +14,7 @@ import { KeyLine, accept, addPasskey, anew, askPerson, canPasskey, codeOnScreen,
 import { Shut } from './leave'
 import './first.css'
 import './signin.css'
+import { ask } from './wire'
 
 const line = (e: unknown): string => (e instanceof KeyLine ? e.message : lineOf(e))
 const Wrong = (props: { line: string | null }) => (props.line ? <p class="si-err" role="alert">{props.line}</p> : null)
@@ -154,7 +156,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
   const welcome = () => { toast('Welcome'); props.done() }
   const mail = (e: Event) => { e.preventDefault(); void run(async () => { sent(await sendCode(email.trim(), 'sign-in')); go('code') }) }
   if (!st) return <div class="si">{error ? <><Wrong line={error} /><button type="button" class="k-btn" onClick={look}>Try again</button></> : <><Skeleton h={52} radius={12} /><Skeleton h={52} radius={12} /></>}</div>
-  if (st.shut) return <Shut user={st.shut} objected={st.objected} again={st.refused && (async () => { await api.signOut(); anew(); go('start'); know(await state()) })} />
+  if (st.shut) return <Shut user={st.shut} objected={st.objected} again={st.refused && (async () => { await ask('social/signOut', []); await clean('#/me') })} />
   if (step === 'texts') return <Accept {...asked!} done={entered} back={() => { say(null); go('start') }} />
   if (step === 'name') return <Name user={st.me!} done={() => { anew(); welcome() }} />
   if (step === 'offer') return <Offer done={props.done} />

@@ -25,7 +25,17 @@ async function person(name) {
 /** Each corner's own card: its figures, and which of them are told and which are level. */
 const corners = (p) => p.page.locator('.cs-cards .cs-card').evaluateAll((all) => all.map((c) => { const t = c.querySelector('td small[data-is]'); return { name: c.querySelector('b').textContent, ms: t?.textContent ?? '', is: t?.dataset.is ?? '', all: c.innerText.replace(/\s+/g, ' ') } }))
 const told = (v) => v.filter((c) => c.is === 'gain' || c.is === 'loss').map((c) => `${c.name} ${c.ms}`).join(', ')
-const rows = (p, of) => p.page.evaluate((of) => new Promise((yes, no) => { const r = indexedDB.open('pacer'); r.onerror = no; r.onsuccess = () => { const q = r.result.transaction('social').objectStore('social').getAllKeys(); q.onsuccess = () => { r.result.close(); yes(q.result.filter((k) => String(k).startsWith(of)).length) } } }), of)
+/** What a browser has worked out and kept: in every store there is (one's own is called `pacer@<id>`), and none is made by looking. */
+const rows = (p, of) => p.page.evaluate(async (of) => {
+  let n = 0
+  for (const { name } of await indexedDB.databases()) {
+    if (!/^pacer(@|$)/.test(name)) continue
+    const db = await new Promise((yes, no) => { const r = indexedDB.open(name); r.onerror = () => no(r.error); r.onsuccess = () => yes(r.result) })
+    if (db.objectStoreNames.contains('social')) n += (await new Promise((yes, no) => { const q = db.transaction('social').objectStore('social').getAllKeys(); q.onerror = () => no(q.error); q.onsuccess = () => yes(q.result) })).filter((k) => String(k).startsWith(of)).length
+    db.close()
+  }
+  return n
+}, of)
 const settled = async (p, line) => { await p.page.getByText(line).first().waitFor({ timeout: 240_000 }); await p.page.waitForFunction(() => !/films are being (matched|read)/.test(document.querySelector('main').innerText), null, { timeout: 240_000 }); await p.page.waitForTimeout(500) }
 const FELT = 'in some corners by what the camera felt of the road'
 try {
@@ -50,7 +60,7 @@ try {
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     const there = page.getByRole('article').filter({ hasText: `Lap ${n} ${salt}` }).first()
     await track.or(there).first().waitFor()
-    if (await track.isVisible()) { await page.waitForTimeout(400); await track.fill(`Felt ${salt}`); await track.press('Enter'); await there.waitFor() }
+    if (await track.isVisible()) { await track.fill(`Felt ${salt}`); await track.press('Enter'); await there.waitFor() }
     const all = await dana.ask('social/userLaps', `dana_${salt}`), { id } = (all.items ?? all).find((p) => p.caption === `Lap ${n} ${salt}`)
     for (let k = 0; !(await dana.ask('social/post', id)).media?.video; k++) { if (k > 120) throw new Error(`the film of lap ${n} did not come`); await page.waitForTimeout(500) }
     ids.push(id)
@@ -79,7 +89,8 @@ try {
   const [hers, his] = [await corners(dana), await corners(rob)]
   ok(`Rob is told of: ${told(his)}`, told(his) === told(posted))
   ok('and every figure of every corner is the same to both, before and after it was posted', JSON.stringify(hers) === JSON.stringify(his) && JSON.stringify(his) === JSON.stringify(posted))
-  ok('his browser worked nothing out', (await rows(rob, '~road:')) + (await rows(rob, '~place:')) === 0)
+  const work = async (p) => (await rows(p, '~road:')) + (await rows(p, '~place:')), hers2 = await work(dana), his2 = await work(rob)
+  ok(`his browser worked nothing out (${his2}), hers did (${hers2})`, his2 === 0 && hers2 > 0)
   await rob.shot('3-compare')
 } catch (e) { ok(e.stack.slice(0, 700), false); if (shots) for (const [i, c] of browser.contexts().entries()) await c.pages()[0]?.screenshot({ path: `${shots}/felt-fail-${i}.png` }).catch(() => {}) }
 ok(`no error on a page${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`, !errors.length)

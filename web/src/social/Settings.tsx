@@ -118,6 +118,7 @@ export default function Settings(props: { me: User | null; onOut: () => void }) 
       <nav class="st-nav" aria-label="Settings">{SECTIONS.filter(([id]) => me || (id !== 'st-priv' && !(import.meta.env.VITE_ONLINE && (id as string) === 'st-acc'))).map(([id, name]) => <button key={id} type="button" onClick={jump(id)}>{name}</button>)}</nav>
       <div class="st-all">
         {me ? <a class="st-me" href="#/me"><Avatar user={me} size={56} /><span><b>{me.name}</b><small>@{me.handle}</small></span><Icon name="caret-right" size={18} class="st-go" /></a> : null}
+        {me ? <div class="st-box st-out"><button type="button" class="st-line" onClick={() => void api.signOut().then(() => { refreshFeed(); onOut(); location.hash = '#/me'; toast('You are signed out') }, () => toast("You weren't signed out. Try again", { bad: true }))}><Icon name="sign-out" size={22} /><span><b>Sign out</b><small>Your profile and laps stay here</small></span></button></div> : null}
         <Group id="st-look" title="Appearance">
           <Theme />
           <Line icon="gauge" title="Units" wide><Units /></Line>
@@ -131,7 +132,6 @@ export default function Settings(props: { me: User | null; onOut: () => void }) 
           <Line icon="lock-simple" title="Everything stays in this browser" line="No server and no upload. The other drivers are invented, their laps simulated" />
           <InstallEntry />
           <a class="st-line" href="#/about"><Icon name="info" size={22} /><span><b>About Pacer and your data</b></span><Icon name="caret-right" size={18} class="st-go" /></a>
-          {me ? <button type="button" class="st-line" onClick={() => void api.signOut().then(() => { refreshFeed(); onOut(); location.hash = '#/me' }, () => toast("You weren't signed out. Try again", { bad: true }))}><Icon name="sign-out" size={22} /><span><b>Sign out</b><small>Your profile and laps stay here</small></span></button> : null}
         </Group>
       </div>
     </div>
