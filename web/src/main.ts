@@ -37,6 +37,12 @@ const root = document.getElementById('app') as HTMLElement
 const msg = document.getElementById('msg') as HTMLElement
 msg.onclick = () => (msg.textContent = '')
 addEventListener('hashchange', () => (msg.textContent = ''))
+// SRV-103: the browser threw this page away while it read a recording (app/away.ts), and it is a new one now.
+try {
+  const was = sessionStorage.getItem('pacer.opening')
+  sessionStorage.removeItem('pacer.opening')
+  if (was) msg.textContent = `${was}: this page was closed before the laps were there. Choose it again.`
+} catch { /* storage off */ }
 const input = document.getElementById('file') as HTMLInputElement
 /** WEB-102: an opened recording is at #/analyse, so Back leads to Home and the laps still loading there stop. */
 const toAnalysis = (): void => void (location.hash = '#/analyse')

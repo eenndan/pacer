@@ -57,7 +57,14 @@ const faint = async ({ shot, all }) => {
     return has < need ? [`"${said}" ${has.toFixed(1)} to 1: ${what}`] : []
   })
 }
+/** What is wrong is looked at again: what a page still coming in shows for a moment is no fault, and one is there the third time too (a chip was measured before its ground was drawn). */
 const look = async (page, r, theme, width, wrong) => {
+  let { n, bad } = await once(page, theme, width)
+  for (let i = 0; i < 2 && bad.length; i++) { await page.waitForTimeout(700); const more = await once(page, theme, width); bad = bad.filter((w) => more.bad.includes(w)) }
+  for (const w of bad) wrong.set(`${r}: ${w}`, [...wrong.get(`${r}: ${w}`) ?? [], `${theme} ${width}`])
+  return n
+}
+const once = async (page, theme, width) => {
   if (page.viewportSize().width !== width) { await page.setViewportSize({ width, height: width < 768 ? 844 : 900 }); await page.waitForTimeout(150) }
   await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
   await page.waitForTimeout(120)
@@ -74,8 +81,7 @@ const look = async (page, r, theme, width, wrong) => {
     laid = laid.filter((w) => after.wrong.includes(w))
     if (all.length === n) break
   }
-  for (const w of [...laid, ...await page.evaluate(faint, { shot, all })]) wrong.set(`${r}: ${w}`, [...wrong.get(`${r}: ${w}`) ?? [], `${theme} ${width}`])
-  return all.length
+  return { n: all.length, bad: [...new Set([...laid, ...await page.evaluate(faint, { shot, all })])] }
 }
 /** `of`: the addresses to go to, where they are not the sample's; the clock is let be then, for a server has one too. */
 export const everyPage = async ({ page, ctx, go }, standard, looks, as = '', of = null) => {

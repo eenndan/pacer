@@ -1,5 +1,8 @@
 // The page of one's own recording: how soon it is there, whether a press is answered, what the playing film costs it (SRV-100). Loaded by ../smoke.mjs.
 
+import { readFileSync } from 'node:fs'
+import { basename } from 'node:path'
+import { otherKart } from '../../src/demux/otherKart.ts'
 import { demo, expect, PHONE, RECORDING, until } from '../smoke-kit.mjs'
 
 const button = (page, name) => page.locator(`.player-btn[aria-label="${name}"]`)
@@ -103,5 +106,113 @@ export default {
     expect(worker >= 0 && worker < at(/^View-.*\.js$/), `what reads the recording is asked for as number ${worker}, after the page that shows it`)
     expect(page1 >= 0 && page1 < at(/^LapPlus-.*\.js$/), `the first page's files are asked for after those of the page under it (${page1}, ${view})`)
     expect(at(/^demo-.*\.bin$/) < 0, 'the sample recording is fetched while one of the driver’s own is opened')
+  } },
+  // Two karts' files chosen together from a phone's list, by the same names: chapter 1 of one went on with chapter 2 of the other, or one kart's were gone, and nothing was said (SRV-103).
+  'own-two-karts': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    const mine = RECORDING.map((f) => ({ name: basename(f), mimeType: 'video/mp4', buffer: readFileSync(f) })), theirs = mine.map((f) => ({ ...f, buffer: Buffer.from(otherKart(new Uint8Array(f.buffer), 70, 0.002)) }))
+    const open = async (files) => {
+      await page.goto('about:blank')
+      await go('#/analyse')
+      await page.locator('input[type=file]').first().setInputFiles(files)
+      await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
+    }
+    const laps = () => page.getByRole('grid', { name: 'Laps' }).locator('tbody tr').count()
+    step('one kart alone')
+    await open(mine)
+    expect(await page.getByText('These laps are of').count() === 0, 'a recording alone is said to be one of several')
+    await on('button', 'Open analysis').click()
+    await on('tab', 'Laps').click()
+    const alone = await laps()
+    for (const [what, files, n] of [['four files by two names', [...mine, ...theirs], alone], ['a file of each', [mine[0], theirs[1]], null]]) {
+      step(what)
+      await open(files)
+      await page.getByText('These laps are of').waitFor({ timeout: 5000 }).catch(() => { throw new Error('two karts\u2019 files, and not a word of it') })
+      await on('button', 'Open analysis').click()
+      await on('tab', 'Laps').click()
+      const first = await laps()
+      expect(n === null ? first < alone : first === n, `${first} laps, of one kart ${n ?? `fewer than ${alone}`}`)
+      await page.getByText(/another recording by the same name/).waitFor()
+      step(`${what}: the other`)
+      const was = await page.evaluate(() => performance.now())
+      await page.getByRole('button', { name: /^Open .*, started \d\d/ }).click()
+      await until(page, () => document.querySelector('dialog.debrief'), 'the other does not open', was, 40_000)
+      await page.getByText(/^These laps are of .*, started \d\d:\d\d:\d\d/).waitFor()
+    }
+  } },
+  // A browser with no room left kept nothing of a recording, or none of its laps, and said it in the console alone: the next day it was not there (SRV-103).
+  'own-no-room': { as: PHONE, walk: async ({ person, step }) => {
+    for (const [full, says] of [['cache', 'No room left in this browser'], ['cache sessions', 'This browser keeps nothing of this recording'], ['', '']]) {
+      step(full || 'there is room')
+      const { page, go, on } = await person()
+      await page.addInitScript((full) => {
+        const { put } = IDBObjectStore.prototype
+        IDBObjectStore.prototype.put = function (v, ...r) { if (!window.__room && full.split(' ').includes(this.name)) throw new DOMException('', 'QuotaExceededError'); return put.call(this, v, ...r) }
+      }, full)
+      await go('#/analyse')
+      await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+      await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
+      const line = page.getByRole('dialog').getByText(says || 'this browser')
+      if (says) {
+        await line.waitFor({ timeout: 10_000 }).catch(() => { throw new Error('it is not kept, and nothing says so') })
+        await on('button', 'Open analysis').click()
+        await page.locator('.app-live').getByText(says).waitFor()
+        await page.getByRole('link', { name: 'What takes room' }).click()
+        await page.getByRole('heading', { name: 'Storage and backup' }).waitFor()
+        await page.goBack()
+        step(`${full}: there is room again`)
+        await page.evaluate(() => { window.__room = true })
+        await page.locator('.app-live').getByRole('button', { name: 'Try again' }).click()
+        await page.locator('.app-live').getByText(says).waitFor({ state: 'detached' })
+      } else {
+        await until(page, () => localStorage.getItem('pacer.recent') > 0, 'the recording is not kept')
+        expect(await line.count() === 0, 'it is kept, and said not to be')
+      }
+    }
+  } },
+  // A phone that locks while a recording opens (SRV-103). Its browser may refuse the file for a while, end the reader without a word, or throw the page away: the file was called broken,
+  // "Reading GPS…" stood there for good, and the page came back empty.
+  'own-phone-locks': { as: { ...PHONE, serviceWorkers: 'block' }, walk: async ({ ctx, page: first, url, step }) => {
+    await first.close()
+    const refused = 'new Promise((_, no) => setTimeout(() => no(new DOMException("", "NotReadableError")), 2500))', never = 'new Promise(() => {})'
+    const at = async (stops) => {
+      const page = await ctx.newPage()
+      let readers = 0, bad = true   // told apart by the walk, not by how often the file was asked for: it is fetched ahead, too
+      page.on('worker', (w) => { if (w.url().includes('scan.worker')) readers++ })
+      await page.route(/\/assets\/scan\.worker-/, async (r) => {
+        const is = await r.fetch(), js = await is.text()
+        await r.fulfill({ response: is, body: !bad ? js : `{ const own = Blob.prototype.arrayBuffer; let n = 0; Blob.prototype.arrayBuffer = function () { return ++n > 1 ? ${stops} : own.call(this) } }\n${js}` })
+      })
+      await page.goto(new URL('#/analyse', url).href)
+      await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+      await page.getByText('Reading GPS…').first().waitFor()
+      await page.waitForTimeout(800)
+      const hide = (on) => page.evaluate((on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')) }, on)
+      await hide(true)
+      return { page, back: () => hide(false), mend: () => { bad = false }, readers: () => readers }
+    }
+    for (const [what, stops] of [['the file is refused for a while', refused], ['the reader is ended', never]]) {
+      step(what)
+      const { page, back, mend, readers } = await at(stops)
+      await page.waitForTimeout(2500)
+      expect(readers() === 1, 'it is read again while nobody looks')
+      mend()
+      await back()
+      await page.getByRole('button', { name: 'Post this lap' }).or(page.getByRole('grid', { name: 'Laps' })).or(page.getByRole('group', { name: 'Session summary' })).first().waitFor({ timeout: 25_000 }).catch(() => { throw new Error('the laps do not come when somebody looks again') })
+      expect(readers() === 2, `read ${readers()} times`)
+      await page.close()
+    }
+    step('it is refused for good')
+    const gone = await at(refused)
+    await gone.back()
+    await gone.page.getByText(/^The browser stopped reading the recording while this page was away/).waitFor({ timeout: 25_000 })
+    await gone.page.getByRole('button', { name: 'Choose another file' }).waitFor()
+    await gone.page.close()
+    step('the page is thrown away')
+    const { page } = await at(never)
+    await page.reload()
+    await page.getByText('GX019001.MP4 and 1 more: this page was closed before the laps were there. Choose it again.').waitFor()
+    await page.reload()
+    await page.getByRole('button', { name: /^(Add|Choose)/ }).first().waitFor()
+    expect(await page.getByText('this page was closed').count() === 0, 'it is said a second time')
   } },
 }
