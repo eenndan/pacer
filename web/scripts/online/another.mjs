@@ -104,6 +104,11 @@ try {
     await tab.goto(`${BASE}/#/`)
     await tab.reload()
     await tab.waitForFunction(() => sessionStorage.getItem('pacer.online.last') === localStorage.getItem('pacer.online.who'))
+    // Two people one after the other in it, and no new page between: it knows no less of who signed out.
+    if (how === 'elsewhere') for (const n of ['a', 'b']) {
+      await into(n)
+      await tab.waitForFunction(() => sessionStorage.getItem('pacer.online.last') === localStorage.getItem('pacer.online.who'))
+    }
     await tab.evaluate(() => sessionStorage.setItem('pacer.typed.x', '{"text":"of b"}'))
     await page.goto(`${BASE}/#/me?privacy`)
     const out = page.getByRole('button', { name: /^Sign out Your laps/ })
@@ -113,8 +118,8 @@ try {
     else {
       // Else the scripts come out of the worker's cache, and nothing holds them.
       await tab.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister() })
-      const held = new Promise((f) => { free = f }), asked = tab.waitForRequest('**/assets/*.js')
-      await tab.route('**/assets/*.js', async (r) => { await held; await r.continue() })
+      const held = new Promise((f) => { free = f }), asked = tab.waitForRequest('**/assets/index*.js')
+      await tab.route('**/assets/*.js', async (r) => { await held; await r.continue().catch(() => {}) })
       loads = tab.reload()
       await asked
     }

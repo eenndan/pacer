@@ -25,7 +25,7 @@ let clearing = false
 export const isClearing = (): boolean => clearing
 function drop(): void {
   clearing = true
-  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacer.')) sessionStorage.removeItem(k) } catch { /* storage off: there are none */ } finally { clearing = false }
+  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacer.') && k !== HEARD) sessionStorage.removeItem(k) } catch { /* storage off: there are none */ } finally { clearing = false }
 }
 function tabOf(id: string): void {
   if (!id) return
@@ -37,7 +37,11 @@ function tabOf(id: string): void {
   } catch { /* storage off: there are no drafts */ }
 }
 const hears = (): void => sessionStorage.setItem(HEARD, localStorage.getItem(LEFT) ?? '')
-try { const was = sessionStorage.getItem(HEARD); if (was !== null && was !== (localStorage.getItem(LEFT) ?? '')) drop(); hears() } catch { /* storage off: there are no drafts */ }
+const missed = (): boolean => { try { const was = sessionStorage.getItem(HEARD); return was !== null && was !== (localStorage.getItem(LEFT) ?? '') } catch { return false } }
+if (missed()) drop()
+try { hears() } catch { /* storage off: there are no drafts */ }
+// Come back to as it was left (the browser's Back), it was not told either.
+addEventListener('pageshow', (e) => { if (e.persisted && missed()) location.reload() })
 tabOf(read())
 /** Whose this page is (SRV-18): what is kept on the device alone goes by this. A session that ran out leaves it as it is, so that nothing open is lost; another
  *  person begins with a page of their own. '': nobody's yet. */
