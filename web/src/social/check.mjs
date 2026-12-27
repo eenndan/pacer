@@ -183,6 +183,10 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   // a lap shared while the list is open moves nothing on the next page
   const fresh = { ...w.posts[0], id: 'zz', createdAt: w.posts[0].createdAt + 1 }
   eq('a new lap shifts no page', ids(Q.pageOf(Q.feedOf([fresh, ...w.posts], {}), Q.pageOf(Q.feedOf(w.posts, {}), null, 8).next, 8).items), ids(w.posts.slice(8, 16)))
+  eq('search, however it is typed', [['Jürgen Müller', 'muller'], ['Jürgen Muller', 'MÜLLER'], ['Große Straße', 'strasse'], ['Grosse Strasse', 'Straße'], ['Søren Ødegård', 'odegard'], ['Łukasz Żółty', 'lukasz zolty'], ['Þór Æsir', 'aesir'],
+    ['İlker Işık', 'isik'], ['Ｍｉｋａ', 'mika'], ['mika_m', '@Mika'], ['Сергей Йолкин', 'иолкин'], ['Νίκος', 'ΝΙΚΟΣ'], ['Νίκος', 'νικοσ'], ['佐藤 健', '健'], ['ガレージ', 'ｶﾞﾚｰｼﾞ'], ['김민준', '민준'], ['Müller', 'mueller'], ['Straße', 'strase']].map(([a, b]) => Q.matches(a, b)),
+    [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0])
+  eq('but a name is one of its kind by its letters', [Q.plain('Straße') === Q.plain('Strasse'), Q.plain('Müller') === Q.plain('Muller')], [false, true])
   eq('search', [['Björn Åke', 'bjorn'], ['Björn Åke', ' AKE '], ['Björn Åke', 'orn'], ['Björn Åke', 'x'], ['a', '']].map(([a, b]) => Q.matches(a, b)), [2, 2, 1, 0, 2])
   const F = await import('../social/filters.ts')
   eq('filters', ['', 'track=q&class=Junior&cond=Wet&when=7d&video=1&sort=pace', 'sort=pace&class=Junior', 'class=Rocket&when=9y&video=2&sort=x&x=1'].map((s) => F.writeFilters(F.readFilters(s))), ['', 'track=q&class=Junior&cond=Wet&when=7d&video=1&sort=pace', 'class=Junior&sort=pace', ''])
