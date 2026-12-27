@@ -126,6 +126,8 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     say(null)
     try {
       const notes = d.notes.map(({ id: _, ...n }) => n), body = { title: title.trim() || first, text: d.text, notes, visibility }, bytes = !edit && talk ? await sound.current() : null
+      // From here on it is kept as sent (online/due.ts), and comes back below if it does not get there: a page closed meanwhile showed the draft of what was posted (SRV-94). A voice goes up first.
+      if (!bytes) keepDraft(key, null)
       const x = edit ? await editAnalysis(edit.id, { ...body, ...(edit.talk ? { talk } : {}) }) : await postAnalysis({ key: again.of([body, talk]), ...body, ...props.table, a: a.id, b: b.id, ...(answers ? { answers: answers.id } : {}), ...(talk ? { talk } : {}), ...(bytes ? { sound: bytes } : {}) })
       if (props.talkId) await dropDraft(props.talkId).catch(() => {})
       keepDraft(key, null)
@@ -133,6 +135,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
       toast(edit ? 'Saved' : only ? 'Kept. Only you see it.' : 'Posted', !edit && only && [a, b].some(mayGo) ? { ms: 8000, action: { label: sendWord([a, b]), run: () => void sendIt(x.id) } } : {})
       location.replace(to.analysis(x.id))
     } catch (err) {
+      keepDraft(key, d)
       setBusy(false)
       if (err instanceof NoRoom) noRoom(true)
       if (err instanceof SocialError && err.code === 'signed-out') {
