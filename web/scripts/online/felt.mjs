@@ -50,7 +50,7 @@ try {
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     const there = page.getByRole('article').filter({ hasText: `Lap ${n} ${salt}` }).first()
     await track.or(there).first().waitFor()
-    if (await track.isVisible()) { await page.waitForTimeout(400); await track.fill(`Felt ${salt}`); await track.press('Enter'); await there.waitFor() }
+    if (await track.isVisible()) { await track.fill(`Felt ${salt}`); await track.press('Enter'); await there.waitFor() }
     const all = await dana.ask('social/userLaps', `dana_${salt}`), { id } = (all.items ?? all).find((p) => p.caption === `Lap ${n} ${salt}`)
     for (let k = 0; !(await dana.ask('social/post', id)).media?.video; k++) { if (k > 120) throw new Error(`the film of lap ${n} did not come`); await page.waitForTimeout(500) }
     ids.push(id)
