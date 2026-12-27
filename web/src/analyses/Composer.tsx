@@ -19,7 +19,6 @@ import { Failed, WHO, lineOf, useAsync } from '../social/ui'
 import { carried, speakAnswer } from './compose'
 import { LAP, inOrder, noteAt, placeName, spanOf, standOf, titleOf } from './model'
 import { Clock, Drivers, Facts } from './parts'
-import { Story } from './Story'
 import { Seat, useNumbers } from './seat'
 import { StoryMap, type MarkTool } from './StoryMap'
 import { usePair, type Pair } from './usePair'
@@ -31,6 +30,8 @@ import './composer.css'
 
 const asked = () => import('../friends/Asked')
 const talkBox = () => import('../talk/Kept')
+/** The preview is what readers get, and is fetched once somebody asks for it. */
+const story = () => import('./Story').then((m) => ({ default: m.Story }))
 
 const TEXT_MAX = 280, TITLE_MAX = 80
 /** Nearer than this, metres, two notes are of one place. */
@@ -167,7 +168,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
       {filed ? <Later load={asked} with={{ laps: [b, a] }} quiet /> : null}
       <div class="an-cols">
         <div class="an-left">
-          {preview ? <Story pair={pair} notes={d.notes} /> : (
+          {preview ? <Later load={story} with={{ pair, notes: d.notes }} hold={<Skeleton ratio="16 / 9" radius={18} />} /> : (
             <>
               <ComparePlayer numbers={numbers} a={sides[0]} b={sides[1]} level={level} sync={sync} focus={1} onPlace={(f) => { place.current = f; move.current?.(f); moved(f) }} marks={marks} pins={pins} onPin={(p) => pick(Number(p.id))} drawings={drawings} onSave={drew} hotkeys />
               <div class="an-mapbox">

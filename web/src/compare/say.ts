@@ -142,6 +142,8 @@ export function lostCorners(a: CompareAnswer, focus: number, ref = 0): Loss[] {
   const runs = runsOf(a, focus, ref), back = new Set([...tradesOf(a, focus, ref), ...outsOf(a, focus, ref).filter((o) => o.ms < 0)].filter((o) => wholeIn(runs, o)).map((o) => o.from))
   return lossesOf(a, focus, ref).lose.filter((r) => r.corner && !back.has(r.part))
 }
+/** What is lost there is won back on the way out (`lostCorners`): ms of that way, under 0. A slower corner for a quicker way out is a line of its own, and no fault to mend. */
+export const backAt = (a: CompareAnswer, c: CornerCard, me: number, them: number): number => (lossesOf(a, me, them).lose.some((r) => r.part === c.part) && !lostCorners(a, me, them).some((r) => r.part === c.part) ? lossAt(a, c.part + 1, me, them) : 0)
 /** What is true of the quicker lap in every one of the corners, at most two things. `q`: its slot; `s`: the slower one's. */
 function shared(a: CompareAnswer, cs: readonly CornerCard[], q: number, s: number, name: string): string[] {
   const span = (v: number[]) => { const lo = Math.min(...v), hi = Math.max(...v); return lo === hi ? `${lo}` : `${lo}–${hi}` }

@@ -1,7 +1,6 @@
 // Small pieces of a comparison (WEB-222): its two drivers, what was measured, a note's words, the corners.
 import { lapLevel } from '../compare/level'
-import { levelSays } from '../compare/say'
-import { backAt } from '../compare/toTry'
+import { backAt, levelSays } from '../compare/say'
 import { U, hundredths } from '../app/format'
 import type { AnalysisNote } from '../community/types'
 import type { CompareAnswer } from '../compare/types'

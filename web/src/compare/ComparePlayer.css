@@ -54,7 +54,6 @@
 /* Held: B alone. */
 .cmp-stage[data-blink="1"] .b { clip-path: none !important; z-index: 3; left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0 !important; transition: none; }
 .cmp-stage[data-blink="1"] .b .cmp-film { opacity: 1; }
-.cmp-stage[data-blink="1"] .cmp-wiper { opacity: 0; }
 
 .cmp-empty, .cmp-slot { position: absolute; inset: 0; background: #0b0b0d; }
 /* A driven map is drawn on within its 16:9, which shows the same metres on every screen (WEB-290). */
@@ -92,13 +91,6 @@
 .cmp-delta small { grid-column: 1 / -1; max-width: 160px; overflow: hidden; text-wrap: balance; font-size: 11px; line-height: 14px; font-weight: 600; color: #d0d0d8; }
 .cmp-stage[data-n="2"][data-view=stack] .cmp-delta { top: 50%; translate: -50% -50%; }
 
-.cmp-wiper { position: absolute; z-index: 3; top: 0; bottom: 0; left: var(--wipe); width: 44px; margin-left: -22px; display: grid; place-items: center; cursor: ew-resize; touch-action: none; }
-.cmp-wiper::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 4px; margin-left: -2px; background: linear-gradient(90deg, var(--c-me) 50%, var(--c-rival) 50%); }
-.cmp-wiper i { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #f5f5f7; box-shadow: 0 2px 12px #0009; }
-.cmp-wiper svg { width: 24px; height: 24px; fill: none; stroke: #0b0b0d; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.cmp-stage[data-axis=y] .cmp-wiper { left: 0; right: 0; bottom: auto; top: var(--wipe); width: auto; height: 44px; margin: -22px 0 0; cursor: ns-resize; }
-.cmp-stage[data-axis=y] .cmp-wiper::before { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 4px; margin: -2px 0 0; background: linear-gradient(var(--c-me) 50%, var(--c-rival) 50%); }
-.cmp-stage[data-axis=y] .cmp-wiper svg { rotate: 90deg; }
 .cmp .cmp-note, .cmp-held { position: absolute; z-index: 4; left: 50%; bottom: 14px; translate: -50% 0; padding: 5px 12px; border: 0; color: #f5f5f7; white-space: nowrap; border-radius: 99px; background: #0b0b0dd9; font-size: 12px; font-weight: 600; }
 button.cmp-note::before { content: ''; position: absolute; inset: -10px 0; } button.cmp-note:hover { background: #28282e; }
 .cmp-held { display: flex; align-items: center; gap: 5px; } .cmp-held .cmp-i { width: 16px; height: 16px; }

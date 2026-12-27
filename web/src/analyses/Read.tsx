@@ -26,7 +26,6 @@ import { CornerTable, Drivers } from './parts'
 import { Seat } from './seat'
 import { SAVES, isSaved, saveAnalysis } from './saved'
 import { Story, type StoryHands } from './Story'
-import { Talk } from './Talk'
 import { usePair } from './usePair'
 import './composer.css'
 import './read.css'
@@ -37,6 +36,8 @@ export default function Read(props: { id: string }) {
   if (got.error) return <NotHere title={got.error} label="All comparisons" href="#/analysis" />
   return x ? <Seat.Provider value={x.seat ?? 1}><Post x={x} set={got.set} /></Seat.Provider> : <Waiting />
 }
+/** Under everything else: what readers say of it comes after it. */
+const said = () => import('./Talk').then((m) => ({ default: m.Talk }))
 const replay = () => import('../talk/Shown')
 const Waiting = () => <div class="an-page an-read" aria-busy="true"><Skeleton h={32} w="60%" /><Skeleton h={44} w="50%" /><Skeleton ratio="16 / 9" radius={18} /></div>
 
@@ -104,7 +105,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
       <GoesBy laps={pair?.cmp.laps} />
       {pair ? <CornerTable cmp={pair.cmp} names={names} notes={notes} onGo={go} /> : null}
       {answers.data?.length ? <section class="an-list" aria-label="Answers"><h2 class="k-head">{plural(answers.data.length, 'answer')}</h2>{answers.data.map((y) => <AnalysisRow key={y.id} of={y} />)}</section> : null}
-      {pair ? <Talk id={x.id} cmp={pair.cmp} alone={and(friendsIn([x.a, x.b]).map((u) => u.name))} place={() => hands.current?.place ?? 0} onGo={go} /> : null}
+      {pair ? <Later key="said" quiet load={said} with={{ id: x.id, cmp: pair.cmp, alone: and(friendsIn([x.a, x.b]).map((u) => u.name)), place: () => hands.current?.place ?? 0, onGo: go }} /> : null}
     </article>
   )
 }
