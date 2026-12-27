@@ -9,6 +9,8 @@ export const threads = q('threads')
 export const thread = q('thread')
 export const messages = q('messages')
 export const startThread = q('startThread')
+export const nameThread = q('nameThread')
+export const addToThread = q('addToThread')
 const say = q('send')
 export const send: typeof own.send = async (id, d) => { const m = await say(id, d); if (d.attach?.kind === 'compare') lend(d.attach.b, d.attach.a); return m }
 export const reactToMessage = q('reactToMessage')

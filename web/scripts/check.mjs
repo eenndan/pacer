@@ -13,6 +13,7 @@ const CHECKS = {
   css: ['node', 'scripts/css_check.mjs'],
   quiet: ['node', 'scripts/quiet_check.mjs'],
   text: ['node', 'scripts/text_check.mjs'],
+  words: ['node', 'scripts/plain_check.mjs'],
   walks: ['node', 'scripts/smoke.mjs', '--list'],   // each file of them loads, and no two have one name
   core: ['node', 'core/check.mjs'],
   analysis: ['node', 'src/analysis/check.mjs'],

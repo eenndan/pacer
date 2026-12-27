@@ -45,11 +45,12 @@
 .db-find .phase { margin-top: 4px; }
 .db-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: clamp(18px, 3.4vh, 36px); max-width: 560px; }
 .db-acts button { min-height: 48px; padding: 0 20px; border: 0; border-radius: 999px; background: #ffffff1a; font-weight: 650; }
+.db-acts .db-rival { display: grid; align-content: center; justify-items: start; padding: 6px 20px; text-align: left; line-height: 20px; } .db-rival small { font-size: 13px; line-height: 17px; color: var(--fg-2); }
 .db-acts button:hover { background: #ffffff2b; } .db-acts button:active { scale: .97; }
 .debrief .db-acts .go { background: var(--g-heat); color: var(--on-flame); font-weight: 750; }
 .db-acts .go:hover { filter: brightness(1.08); }
 .db-acts .go { flex: 1 0 100%; max-width: 420px; min-height: 60px; padding: 8px 24px; display: grid; align-content: center; justify-items: start; text-align: left; font-size: 17px; line-height: 22px; } .db-acts .go > * { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .db-acts .go small { font-size: 13px; line-height: 17px; font-weight: 600; }
-.debrief .db-acts .go.wait { background: #ffffff14; } .db-acts .db-more { width: 48px; padding: 0 13px; } .db-more svg { display: block; }
+.db-acts .go:not(:has(small)) { justify-items: center; } .debrief .db-acts .go.wait { background: #ffffff14; } .db-acts .db-more { width: 48px; padding: 0 13px; } .db-more svg { display: block; }
 .db-keep { display: flex; align-items: center; gap: 10px; width: max-content; max-width: 100%; min-height: 44px; margin-top: 8px; color: #b4b4bd; font-size: 14px; cursor: pointer; } .db-keep input { position: absolute; opacity: 0; } .db-keep:has(:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; border-radius: 8px; }
 .db-keep i { flex: none; width: 36px; height: 22px; border-radius: 11px; background: #ffffff33; position: relative; transition: background .18s; } .db-keep i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: translate .18s; }
 .db-keep input:checked + i { background: #ff5a1f; } .db-keep input:checked + i::after { translate: 14px; }

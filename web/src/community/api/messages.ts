@@ -13,7 +13,7 @@ import { HOUR, play, worldOf } from '../scenes'
 import { messagesScene, threadsScene, type SampleMessage, type Wrote } from '../scenes/messages.scene'
 import { collection, newId } from '../store'
 import { no, words } from '../text'
-import { GROUP_MAX, MESSAGE_MAX, type Attach, type Message, type MessageDraft, type Page, type Reacted, type Reaction, type Thread } from '../types'
+import { GROUP_MAX, GROUP_NAME_MAX, MESSAGE_MAX, type Attach, type Message, type MessageDraft, type Page, type Reacted, type Reaction, type Thread } from '../types'
 
 interface KeptThread { id: string; by: string; people: string[]; name?: string; at: number }
 interface KeptMessage { id: string; by: string; thread: string; at: number; text: string; attach?: Attach; talk?: Talk; replyTo?: string; deleted?: true }
@@ -23,7 +23,7 @@ const keptThreads = collection<KeptThread>('threads'), kept = collection<KeptMes
 /** For useLive. */
 export const MESSAGES = ['threads', 'messages', 'thread-marks', 'reactions']
 
-interface Row { id: string; at: number; people: string[]; name?: string; request?: true; mark?: KeptMark; said: Said[]; /** Read up to here. */ seen: number }
+interface Row { id: string; at: number; people: string[]; group?: true; name?: string; request?: true; mark?: KeptMark; said: Said[]; /** Read up to here. */ seen: number }
 type Said = Omit<KeptMessage, 'text'> & { text?: string; more?: SampleMessage }
 /** Everything the reader is in, the last spoken in first. */
 async function rows(r: Reader): Promise<Row[]> {
@@ -40,7 +40,7 @@ async function rows(r: Reader): Promise<Row[]> {
     // Between two a block closes it for both; in a group the one blocked is not heard.
     if (t.people.length === 1 && r.blocked(t.people[0]!)) return []
     if (m?.left && !(all[0] && all[0].at > m.left)) return []
-    return [{ id: t.id, people: t.people.filter((id) => !r.blocked(id)), ...('name' in t && t.name ? { name: t.name } : {}), at: all[0]?.at ?? t.at, ...('request' in t && t.request && !m?.accepted ? { request: true as const } : {}), ...(m ? { mark: m } : {}), said: all, seen: m?.seen ?? since - 12 * HOUR }]
+    return [{ id: t.id, people: t.people.filter((id) => !r.blocked(id)), ...(t.people.length > 1 ? { group: true as const } : {}), ...('name' in t && t.name ? { name: t.name } : {}), at: all[0]?.at ?? t.at, ...('request' in t && t.request && !m?.accepted ? { request: true as const } : {}), ...(m ? { mark: m } : {}), said: all, seen: m?.seen ?? since - 12 * HOUR }]
   }).sort((a, b) => b.at - a.at)
 }
 async function message(r: Reader, m: Said, reacted: (of: string) => Reacted | undefined): Promise<Message> {
@@ -53,7 +53,7 @@ async function message(r: Reader, m: Said, reacted: (of: string) => Reacted | un
   return { id: m.id, threadId: m.thread, from: r.person(m.by)!, at: m.at, text: m.deleted ? '' : text, ...(m.attach && !m.deleted ? { attach: await resolve(m.attach, r) } : {}), ...(m.talk && !m.deleted ? { talk: m.talk } : {}), ...(m.replyTo ? { replyTo: m.replyTo } : {}),
     ...(m.deleted ? { deleted: true as const } : {}), ...(does ? { reacted: does } : {}), ...(m.by === r.id ? { mine: true } : {}), ...(r.sample(m.by) ? { sample: true } : {}) }
 }
-const dress = async (r: Reader, t: Row, reacted: (of: string) => Reacted | undefined): Promise<Thread> => ({ id: t.id, people: t.people.flatMap((id): User[] => { const u = r.person(id); return u ? [u] : [] }), ...(t.name ? { name: t.name } : {}),
+const dress = async (r: Reader, t: Row, reacted: (of: string) => Reacted | undefined): Promise<Thread> => ({ id: t.id, people: t.people.flatMap((id): User[] => { const u = r.person(id); return u ? [u] : [] }), ...(t.group ? { group: true as const } : {}), ...(t.name ? { name: t.name } : {}),
   last: t.said[0] ? await message(r, t.said[0], reacted) : null, unread: t.said.filter((m) => m.by !== r.id && m.at > t.seen).length, ...(t.request ? { request: true as const } : {}), ...(t.mark?.muted ? { muted: true } : {}), ...(t.people.some(r.sample) ? { sample: true } : {}) })
 const row = async (r: Reader, id: string): Promise<Row> => { const t = (await rows(r)).find((x) => x.id === id); if (!t) throw lost('That conversation'); return t }
 
@@ -82,6 +82,28 @@ export async function startThread(handles: string[], key?: string): Promise<Thre
   const id = newId('th', key)
   await keptThreads.put({ id, by: r.id, people: people.map((u) => u.id), at: Date.now() })
   await marks.remove(`${r.id}|${id}`)
+  return thread(id)
+}
+/** One of the reader's own; what the sample drivers have among themselves stays as it is. */
+async function group(r: Reader, id: string): Promise<KeptThread> {
+  signedIn(r)
+  const t = await row(r, id), own = await keptThreads.get(id)
+  if (!own) throw no('Sample drivers began this one. Begin one of your own.')
+  if (!t.group) throw no('Only a group has a name and takes more drivers. Begin one.')
+  return own
+}
+/** None: its people's names again. */
+export async function nameThread(id: string, name: string): Promise<Thread> {
+  await group(await reader(), id)
+  const is = words(name, GROUP_NAME_MAX).replace(/\s+/g, ' ')
+  await keptThreads.change(id, (was) => { if (!was) return was; const { name: _, ...t } = was; return is ? { ...t, name: is } : t })
+  return thread(id)
+}
+export async function addToThread(id: string, handles: string[]): Promise<Thread> {
+  const r = await reader(), t = await group(r, id), come = [...new Set(handles)].map((h) => { const u = r.byHandle(h); if (!u || r.blocked(u.id)) throw lost('That driver'); return u }).filter((u) => u.id !== r.id && !t.people.includes(u.id))
+  if (t.people.length + come.length > GROUP_MAX - 1) throw no(`A group has ${GROUP_MAX} drivers at most.`)
+  for (const u of come) if (byFile(u) || !mayReach(r, u.id)) throw new SocialError('forbidden', `${u.name} doesn't take messages.`)
+  await keptThreads.change(id, (was) => was && { ...was, people: [...new Set([...was.people, ...come.map((u) => u.id)])] })
   return thread(id)
 }
 export async function send(threadId: string, m: MessageDraft): Promise<Message> {

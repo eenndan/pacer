@@ -663,7 +663,7 @@ async function lapToSave(page, files, { caption = '' } = {}) {
 async function download(page) {
   await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).first().click()
   await page.getByText('Send to a friend').click()
-  const go = page.getByRole('dialog').getByRole('button', { name: /^Save file/ }), who = page.getByRole('dialog', { name: 'Who is driving?' })
+  const go = page.getByRole('dialog').getByRole('button', { name: /^Save file/ }), who = page.getByRole('dialog', { name: 'Your name and picture' })
   await go.or(who).first().waitFor()
   if (await who.isVisible()) {   // it leaves with a name on it
     await who.getByRole('textbox').first().fill('Anna Öz')
