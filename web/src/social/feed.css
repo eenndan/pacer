@@ -127,3 +127,4 @@ body.home, body.social { overscroll-behavior-y: contain; }   /* the browser's ow
 @media (prefers-reduced-motion: reduce) { .fd-like.pop.on::after, .fd-follow.on { animation: none; } .fd-beat > img { transition: none; } }
 /* A picture that is held (touch.ts) is not the browser's to select or to save. */
 @media (pointer: coarse) { .fd-media { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } }
+@media (max-width: 340px) { .fd-side-who { white-space: normal; } }
