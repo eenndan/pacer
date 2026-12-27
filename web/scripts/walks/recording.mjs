@@ -165,7 +165,7 @@ export default {
     step('the debrief')
     const db = page.locator('dialog.debrief')
     await db.waitFor({ timeout: 40_000 })
-    await db.getByRole('button', { name: /^(Compare with|Send my lap)/ }).waitFor()
+    await db.getByRole('button', { name: /^(Compare with|Send to a friend)/ }).waitFor()
     expect(await db.locator('.go').count() === 1, 'one main action')
     await db.getByRole('button', { name: 'More', exact: true }).click()
     await db.getByRole('switch', { name: 'New recordings open here' }).waitFor()

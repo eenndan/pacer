@@ -17,6 +17,8 @@
 - Plain words: Username, Save a video, Record your voice, first, middle and last third of a lap.
 - A comment is about the whole lap until you go to a place on it, and the place is named.
 - Send shows the drivers of a comparison first; a review opens at the corner its question names.
+- Once a film is in, "Post this lap" is the first button and opens the post at once.
+- A group chat has a name, and takes more drivers, who read what is written from then on.
 
 ### Fixed
 - Signed out, Home begins with the laps, not with an empty band where nobody has a story.
@@ -24,3 +26,4 @@
 - Followers, Only me and Delete say that it is done.
 - An answer to a comment is no longer left under the field where it was written, on a phone.
 - Edit profile: Save is always in reach, and the arrow keys choose a helmet.
+- On a phone, Share under a new recording's best lap opened the analysis and no post.
