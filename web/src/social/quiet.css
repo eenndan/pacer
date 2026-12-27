@@ -1,0 +1,2 @@
+.qu label { padding: var(--s2) 0; } .qu small { display: block; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--fg-2); } .st-box > .qu + .qu::before { left: var(--s4); }
+.qu-all { display: grid; gap: var(--s3); } .qu-all .st-box { background: none; } .qu-all .qu { padding: 0; } .qu-all .st-box > .qu + .qu::before { left: 0; } .qu-all > p { margin: 0; }

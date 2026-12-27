@@ -114,6 +114,30 @@ const [beaten, rival, passed, goal] = [await told(d, 'beaten'), await told(d, 'r
 ok('a record beaten, and passed in a challenge, with both laps; a record is not told twice', beaten.some(pair) && !rival.length && passed.some((i) => pair(i) && i.challenge.id === cup.id && i.challenge.title === cup.title))
 const j = await shares(d, T, 'Junior'); await shares(f, T - 3, 'Junior'); const ahead = await shares(e, T - 1, 'Junior'), theRival = async () => (await told(d, 'rival')).some((i) => i.lap.id === j.id && i.by.id === ahead.id && i.who.id === E.id)
 ok('a rival ahead, the record another’s', await theRival())
+// Whom one follows and did not pin (SRV-101): once as they go past, not for each quicker lap, not for a lap from before one followed them; and as a rival's where they are both.
+{
+  const [g, x, y] = await Promise.all(['g', 'x', 'y'].map((w) => as(`circle_${w}${run}`))), Y = await y.ask('social/me'), news = async () => (await told(g, 'rival')).map((i) => [i.who.id, i.lap.id, i.by.id, i.followed])
+  await shares(x, T - 4, 'Other')      // the record is nobody's here
+  const own = await shares(g, T, 'Other'); await shares(y, T + 1, 'Other')
+  await shares(x, T - 5, 'Other'); await g.ask('social/follow', `circle_x${run}`); await g.ask('social/follow', Y.handle)
+  const past = await shares(y, T - 1, 'Other'), after = await shares(y, T - 2, 'Other')
+  await shares(x, T - 6, 'Other')
+  const once = await news()
+  ok('whom I follow went past me: told once, and as somebody I follow', JSON.stringify(once) === JSON.stringify([[Y.id, own.id, past.id, true]]) && after.id !== past.id)
+  const count = () => g.ask('social/unread'), quiet = (v) => g.ask('more/kept/put', [field('my-look', 'quiet', v)]), all = await count()
+  await quiet('laps race'); const without = await count(), list = (await news()).length
+  await quiet('laps who'); const others = await count(); await quiet(null)
+  ok('what is put away is not counted, and is in the list still', all === 1 && without === 0 && list === 1 && others === 1 && await count() === 1)
+  ok('only parts there are can be put away', (await Promise.all(['race,talk', 'all', 'race race race race race race', '', 'race '].map((v) => g.fails('invalid', 'more/kept/put', [field('my-look', 'quiet', v)])))).every(Boolean))
+  await shares(x, T - 4, 'Shifter'); await shares(g, T, 'Shifter')
+  const near = []; for (const s of [0.02, 0.03, 1, 1.5]) near.push((await shares(y, T - s, 'Shifter')).id)
+  ok('level with me, and then ahead: both are told, and nothing between or after', JSON.stringify((await news()).map((i) => i[2]).filter((id) => near.includes(id))) === JSON.stringify([near[2], near[0]]))
+  await g.ask('social/mute', Y.handle)
+  ok('muted: nothing of it', !(await news()).length)
+  await g.ask('social/mute', Y.handle, false); await g.ask('social/rival', Y.handle)
+  const mine = await shares(g, T - 3, 'Other'), again = await shares(y, T - 3.5, 'Other')
+  ok('pinned as well: told once, as a rival', JSON.stringify((await news())[0]) === JSON.stringify([Y.id, mine.id, again.id, undefined].map((v) => v ?? null)) && (await news()).length === 4)
+}
 ok('a goal reached: to its driver', goal.length === 1 && goal[0].lap.id === e1.id && goal[0].who.id === E.id && !(await told(d, 'goal')).length)
 await e.ask('social/setVisibility', e1.id, 'private'); await e.ask('social/setVisibility', ahead.id, 'private')
 ok('its lap hidden: none of the three', !(await told(d, 'beaten')).some(pair) && !(await theRival()) && !(await told(d, 'passed')).length)

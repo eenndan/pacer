@@ -16,6 +16,10 @@ export function dayText(iso: string): string {
   const at = new Date(`${iso}T12:00:00`)
   return iso === isoOf(Date.now()) ? 'Today' : iso === isoOf(midnight(Date.now()) - DAY / 2) ? 'Yesterday' : (at.getFullYear() === new Date().getFullYear() ? short : long).format(at)
 }
+/** Somebody who comes at nine is there by one: a race that was driven still asked who comes until midnight (SRV-101). */
+const AFTER_MS = 4 * 36e5
+/** Whether a day somebody was asked to is behind the reader: some hours after its time, or once it is out. */
+export const over = (on: string, at?: string, now = Date.now()): boolean => (at ? new Date(`${on}T${at}`).getTime() + AFTER_MS : endOf(new Date(`${on}T00:00`).getTime())) <= now
 export const secs = (ms: number): string => `${(ms / 1000).toFixed(2)} s`
 export const called = (u: User, me: string): string => (u.id === me ? 'You' : u.name)
 /** "Ada", "Ada and Bo", "Ada, Bo and 2 others". */

@@ -52,3 +52,10 @@
 - Edit profile: Save is always in reach, and the arrow keys choose a helmet.
 - On a phone, Share under a new recording's best lap opened the analysis and no post.
 - Drawn to a place on a lap, your comment is about that place without another press.
+- Activity tells you when a driver you follow goes past your best lap, not only a pinned rival.
+- What shows in Activity: racing, talk, likes, followers and club news, each switched on or off.
+- In Activity, a shelf such as Racing looks further back by itself before it says there is nothing.
+- In a club, the next date stands first, and a race that is over asks nobody whether they come.
+- News of a club opens at that post, and an address of a page here in it is a link.
+- Send on your season, and on Progress, sends your first and your best lap, with a line about it.
+- A new goal has your own track first; a changed post says that it is saved.
