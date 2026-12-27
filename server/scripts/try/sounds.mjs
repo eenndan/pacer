@@ -1,8 +1,10 @@
 // A voice loses what a file could carry of its maker or its place, on the server, as films do (SRV-98): whatever is sent past the page, of each kind a browser records, in a message, beside a comparison and in a review.
-import { as, done, ok, samplePair } from '../client.mjs'
+import { as, done, ok, sampleDrive } from '../client.mjs'
 import { VOICE, holds, m4a, mp4, ogg, oggSums, slow, webm } from '../files.mjs'
 
-const run = Date.now().toString(36), h = ['ann', 'bob'].map((x) => `so_${x}_${run}`), [ann, bob] = await Promise.all(h.map((x) => as(x))), [a, b] = await samplePair(), whose = await as(a.author.handle), M = 'community/messages/'
+const run = Date.now().toString(36), h = ['ann', 'bob'].map((x) => `so_${x}_${run}`), [ann, bob] = await Promise.all(h.map((x) => as(x))), M = 'community/messages/'
+// Laps of their own: those of the sample are hidden and closed by other trials meanwhile.
+const given = await sampleDrive(), share = (who, id) => who.ask('social/share', { track: id ? { id } : { name: `Sounds ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' }), a = await share(ann), b = await share(bob, a.track.id), whose = ann
 const look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }, talk = (sound) => ({ v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound })
 const t = await ann.ask(`${M}startThread`, [h[1]]), over = { title: 'Two', text: '', a: a.id, b: b.id, notes: [], visibility: 'public' }
 const say = async (type, bytes) => ann.raw(`${M}send`, t.id, { text: 'Listen', attach: { kind: 'compare', a: a.id, b: b.id }, talk: talk(type), sound: await ann.put(bytes) }), heard = async (who, what) => { const r = await who.go(`/media/talk/${what}`); return { type: r.headers.get('content-type'), bytes: new Uint8Array(await r.arrayBuffer()) } }
