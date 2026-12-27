@@ -32,7 +32,7 @@ export type Attached = { ref: Attach; gone: true } | { ref: Attach; gone?: false
 
 export const REACTIONS = ['fire', 'clean', 'late', 'how', 'ouch'] as const
 export type Reaction = (typeof REACTIONS)[number]
-export const REACTION_WORD: Record<Reaction, string> = { fire: 'Fire', clean: 'Clean', late: 'Late braker', how: 'How?', ouch: 'Ouch' }
+export const REACTION_WORD: Record<Reaction, string> = { fire: 'Fire', clean: 'Smooth', late: 'Brave', how: 'How?', ouch: 'Ouch' }
 export interface Reacted { counts: Partial<Record<Reaction, number>>; mine?: Reaction }
 
 // ---- 1 comments and reactions at a place -----------------------------------------------------------------
@@ -80,10 +80,10 @@ export type CornerFilters = LeaderboardFilters & { vehicleClass: VehicleClass }
 
 /** `talk`: over the comparison that is attached (WEB-268); its sound is talk/keep.ts's, by the message's id. */
 export interface Message { id: string; threadId: string; from: User; at: number; text: string; attach?: Attached; talk?: Talk; reacted?: Reacted; replyTo?: string; deleted?: true; mine?: boolean; sample?: boolean }
-export interface Thread { id: string; people: User[] /* without the reader */; name?: string; last: Message | null; unread: number; request?: true; muted?: boolean; sample?: boolean }
+export interface Thread { id: string; people: User[] /* without the reader */; /** Not of two, however few are left in it. */ group?: true; name?: string; last: Message | null; unread: number; request?: true; muted?: boolean; sample?: boolean }
 export interface MessageDraft { key?: string; text: string; attach?: Attach; talk?: Talk; sound?: Blob; replyTo?: string }
 export const MESSAGE_MAX = 1000
-export const GROUP_MAX = 8
+export const GROUP_MAX = 8, GROUP_NAME_MAX = 40
 
 // ---- 5 duels ---------------------------------------------------------------------------------------------
 

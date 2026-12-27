@@ -652,7 +652,7 @@ export interface Challenge {
   /** How many more are level with it (LapPost.levelS), so that nobody has won alone. Absent: none. */
   level?: number
   /** Where the reader is; absent: no lap of theirs counts. */
-  me?: { rank: number; gapS: number; postId: string }
+  me?: { rank: number; gapS: number; postId: string; /** They are level with the first, or the first with another. */ level?: true }
   /** The reader made it. */
   mine?: boolean
   /** As Club.hidden. */

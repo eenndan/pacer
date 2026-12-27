@@ -38,7 +38,7 @@ try {
     ok(`${name}: what runs in the small window reaches nothing`, asks === 'kept,kept')
     ok(`${name}: the page is as shut off as before`, await page.evaluate(() => crossOriginIsolated) && !says.filter((s) => !/connect-src|Fetch API/.test(s)).length)
     await page.getByRole('button', { name: 'Fill in' }).click()
-    await page.getByLabel('Name').waitFor()
+    await page.getByLabel('Name', { exact: true }).waitFor()
     await context.close()
   }
   // Where it does not come, that is said.

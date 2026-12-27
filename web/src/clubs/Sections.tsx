@@ -6,6 +6,7 @@ import { useLive } from '../community/use'
 import { compareHref } from '../compare/href'
 import { useArt } from '../boards/lines'
 import { placed } from '../boards/Kings'
+import { onward } from '../boards/onward'
 import '../boards/kings.css'
 import { ago } from '../kit/time'
 import { Avatar } from '../kit/Avatar'
@@ -51,7 +52,7 @@ function Days({ h, days }: { h: Here; days: Day[] }) {
       {days.length ? <ul class="cb-days">{days.slice(0, all ? undefined : 3).map((d) => <DayCard key={d.id ?? d.key} club={h.club.id} day={d} />)}</ul>
         : ever ? <p class="cb-last"><Icon name="map-trifold" size={24} /><span><b>{ever.trackName}</b><span class="k-meta">{ever.vehicleClass} · {plural(ever.drivers, 'driver')}</span></span><a class="k-btn small" href={to.clubDay(h.club.id, keyOf({ track: ever.track, vehicleClass: ever.vehicleClass, conditions: 'Dry', ...EVER }))}>Lay the laps over each other</a></p>
           : <Empty icon="map-trifold" title="Two of you at one track make a day" action={h.club.member ? { label: 'Post a lap', onClick: shareALap } : undefined} />}
-      {days.length > 3 && !all ? <button type="button" class="k-btn small bd-more" onClick={() => more(true)}>Show all {days.length}</button> : null}
+      {days.length > 3 && !all ? <button type="button" class="k-btn small bd-more" onClick={(e) => onward(e, () => more(true))}>Show all {days.length}</button> : null}
     </section>
   )
 }

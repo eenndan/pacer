@@ -47,6 +47,7 @@ const PLACES: Record<string, Asks> = {
   'Activity: a rival got ahead': (a, b) => said(withOwn([], anna, [a, b], [], new Map([[bo.id, 0]]), () => false), 'rival'),
   'Activity: passed in a challenge': (a, b) => said(withChallenges(state([a, b]), []), 'passed'),
   'the list of challenges': async (a, b) => { const [c] = await challenges({ state: async () => state([a, b]) } as unknown as LocalApi); return !!c!.level },
+  'the list of challenges: the reader among them': async (a, b) => { const [c] = await challenges({ state: async () => state([a, b]) } as unknown as LocalApi); return !!c!.me!.level },
   'a challenge': async (a, b) => { const c = await challenge({ state: async () => state([a, b]) } as unknown as LocalApi, 'x'); return !!c.level },
   'Two drivers: the score': (a, b) => score([{ a, b }]).join() === '0,0',
   'Two drivers: the one line': (a, b) => nearest(sharedTracks([a, b], anna.id, bo.id))!.level,

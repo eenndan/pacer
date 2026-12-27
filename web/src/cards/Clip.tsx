@@ -143,6 +143,6 @@ const Looks = (props: { value: Layout; set: (l: Layout) => void }) => (
   <div class="card-looks" role="radiogroup" aria-label="Style">{LAYOUTS.map(([v, said]) => <button key={v} type="button" role="radio" aria-checked={v === props.value} onClick={() => props.set(v)}><i class={v} />{said}</button>)}</div>
 )
 
-const open = (from: HTMLElement, reel: Reel, waiting = false) => openSheet(from, 'Vertical clip', () => <Clip reel={reel} waiting={waiting} />)
+const open = (from: HTMLElement, reel: Reel, waiting = false) => openSheet(from, 'Save a video', () => <Clip reel={reel} waiting={waiting} />)
 export const clipOf = (from: HTMLElement, p: LapPost): void => open(from, reelOf(p), p.media?.state === 'preparing')
 export const clipOfOpen = async (from: HTMLElement, s: Session, files: ChapterFile[], lap: Lap): Promise<void> => open(from, await openReel(s, files, lap))

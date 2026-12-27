@@ -4,7 +4,7 @@ import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
-import type { User } from '../social/contracts'
+import type { LapPost, User } from '../social/contracts'
 import { lineOf } from '../social/ui'
 import { friendsIn } from '../friends/names'
 import { actionsFor, type Action } from './actions'
@@ -16,16 +16,18 @@ import { withCircle } from './reader'
 import type { Attach, Attached } from './types'
 import './SendSheet.css'
 
-/** Whom one writes to first, then whom one follows, then the rest; nobody blocked or muted. */
-async function whom(): Promise<User[]> {
-  const r = await withCircle(), recent = r.me ? (await threads()).items.filter((t) => !t.request && t.people.length === 1).map((t) => t.people[0]!).filter((u) => r.sample(u.id)) : []
-  const rest = r.people.filter((u) => u.id !== r.id && r.sample(u.id) /* a friend from a file is reached by a file */ && !r.blocked(u.id) && !r.muted(u.id)).sort((a, b) => +r.follows(r.id, b.id) - +r.follows(r.id, a.id))
-  return [...new Map([...recent, ...rest].map((u) => [u.id, u])).values()].slice(0, 16)
+/** Whoever is in it (a comparison is made to be sent to who is in it, SRV-101), then whom one writes to, whom one follows, and the rest; nobody blocked or muted. */
+async function whom(laps: readonly LapPost[]): Promise<User[]> {
+  const r = await withCircle(), recent = r.me ? (await threads()).items.filter((t) => !t.request && !t.group && t.people.length === 1).map((t) => t.people[0]!).filter((u) => r.sample(u.id)) : []
+  const within = r.me ? laps.filter((p) => !p.mine && p.author.id !== r.id && r.sample(p.author.id) && !r.blocked(p.author.id)).map((p) => p.author) : []
+  const rest = [...within, ...r.people].filter((u) => u.id !== r.id && r.sample(u.id) /* a friend from a file is reached by a file */ && !r.blocked(u.id) && !r.muted(u.id)).sort((a, b) => +r.follows(r.id, b.id) - +r.follows(r.id, a.id))
+  const near = new Set(within.map((u) => u.id))
+  return [...new Map([...recent, ...rest].map((u) => [u.id, u])).values()].sort((a, b) => +near.has(b.id) - +near.has(a.id)).slice(0, 16)
 }
 
 function Body({ what, from, close }: { what: Attach; from: HTMLElement; close: () => void }) {
   const [of, set] = useState<Attached | null>(null), [people, some] = useState<User[] | null>(null)
-  useEffect(() => { void resolve(what).then(set); void whom().then(some, () => some([])) }, [])
+  useEffect(() => { void resolve(what).then((x) => { set(x); return whom(x.gone ? [] : x.laps) }).then(some, () => some([])) }, [])
   // The sheet leaves first: what is pressed may open one of its own. Once: a second press on its way out opened two, and what they send goes twice.
   const gone = useRef(false), then = (f: () => void | Promise<void>) => { if (gone.current) return; gone.current = true; close(); setTimeout(() => void Promise.resolve(f()).catch((e: unknown) => toast(lineOf(e), { bad: true })), 220) }
   const laps = of && !of.gone ? of.laps : [], acts = laps.length || (of && !of.gone) ? actionsFor(what, laps) : []

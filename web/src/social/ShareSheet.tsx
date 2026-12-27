@@ -256,7 +256,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       refreshFeed()
       const [safe, at] = await Promise.all([Promise.race([lasting, new Promise((ok) => setTimeout(ok, 100, true))]), demo ? null : api.standing(p.id).catch(() => null)]), unsafe = !demo && safe === false, ghost = ghostOf(view.current)
       close()
-      void celebrate(ghost, { post: p, told: toldOf(p, at), unsafe, more: demo ? { label: 'See it', run: () => { location.hash = to.lap(p.id) } } : { label: 'How it went', run: () => void openSheet({ title: 'Your lap' }, (shut) => <Posted post={p} unsafe={unsafe} close={shut} />) } })
+      void celebrate(ghost, { post: p, told: toldOf(p, at), unsafe, more: demo ? { label: 'See it', run: () => { location.hash = to.lap(p.id) } } : { label: 'More', run: () => void openSheet({ title: 'Your lap' }, (shut) => <Posted post={p} unsafe={unsafe} close={shut} />) } })
       return
     } catch (err) {
       say(lineOf(err))

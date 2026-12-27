@@ -77,6 +77,8 @@ export default {
     await undo.click()
     await words.waitFor()
     step('and is told of afterwards')
+    // Where there is room: on the card it would lie on what one presses, and waits (SRV-97).
+    await page.evaluate(() => { location.hash = '#/' })
     await news.waitFor()
   } },
   'card-takes-over-focus': async ({ page, go, on }) => {

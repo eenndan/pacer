@@ -103,7 +103,7 @@ export default {
   'three-people': async ({ person, step }) => {
     const [dan, mia, coach] = [await person(), await person(), await person()]
     const named = async ({ page, on }, name) => {
-      const who = on('dialog', 'Who is driving?')
+      const who = on('dialog', 'Your name and picture')
       await who.getByRole('textbox').first().fill(name)
       await who.locator('button[type=submit]').click()
     }
@@ -202,7 +202,7 @@ export default {
     await on('button', 'Save').click()
     await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor({ state: 'attached' })
     await page.evaluate(() => { location.hash = '#/compare/open-2/open-1?p=c6' })
-    await on('button', 'Talk over it').first().click()
+    await on('button', 'Record your voice').first().click()
     await on('button', 'Write').click()
     await on('textbox', 'Your name').fill('Wanda')
     await on('button', 'Continue').click()
@@ -224,7 +224,7 @@ export default {
     await asked.setFiles(RECORDING)
     await mika.page.waitForURL(/#\/compare\/f-[^/]+\/open-/, { timeout: 40_000 })
     step('Mika answers with a talk')
-    await mika.on('button', 'Talk over it').first().click()
+    await mika.on('button', 'Record your voice').first().click()
     await mika.on('button', 'Without sound').click()
     await mika.on('button', 'Stop').waitFor()
     await mika.page.waitForTimeout(1500)
