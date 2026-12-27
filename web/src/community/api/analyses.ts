@@ -13,9 +13,9 @@ import { no, words } from '../text'
 import { letters, writerOf } from '../../friends/letters'
 import type { Talk } from '../../talk/clock'
 import { dropSounds, putSound } from '../../talk/keep'
-import { NOTES_MAX, type Analysis, type AnalysisDraft, type AnalysisEdit, type AnalysisNote, type AnalysisQuery, type NoteMark, type Page } from '../types'
+import { NOTES_MAX, tableOf, tableSeen, type Analysis, type AnalysisDraft, type AnalysisEdit, type AnalysisNote, type AnalysisQuery, type NoteMark, type Page } from '../types'
 
-interface Kept { id: string; by: string; a: string; b: string; title: string; text: string; notes: AnalysisNote[]; at: number; visibility: Visibility; answers?: string; editedAt?: number; talk?: Talk }
+interface Kept { id: string; by: string; a: string; b: string; title: string; text: string; notes: AnalysisNote[]; at: number; visibility: Visibility; answers?: string; editedAt?: number; talk?: Talk; more?: string[]; standsM?: number }
 interface KeptLike { id: string; by: string; of: string; at: number }
 interface KeptTalk { id: string; by: string; of: string; text: string; at: number; atM?: number }
 const kept = collection<Kept>('analyses'), likes = collection<KeptLike>('analysis-likes'), talk = collection<KeptTalk>('analysis-talk')
@@ -48,7 +48,7 @@ async function dress(r: Reader, all: readonly Row[], x: Row): Promise<Analysis> 
   const liked = (await likes.list()).filter((l) => l.of === x.id && !r.blocked(l.by)), said = await comments(r, x)
   return { id: x.id, author, title, text, a, b, notes, createdAt: x.at, visibility: narrower(x.visibility, widest([a, b])), ...(x.answers ? { answers: x.answers } : {}), answerCount: all.filter((y) => y.answers === x.id).length,
     likeCount: liked.length + (x.own ? 0 : dice(`likes ${x.id}`).int(4, 38)), likedByMe: liked.some((l) => l.by === r.id), commentCount: said.length,
-    ...(x.by === r.id ? { mine: true } : {}), ...(!r.person(x.by) ? { guest: true as const } : r.sample(x.by) ? { sample: true } : {}), ...(x.own?.editedAt ? { editedAt: x.own.editedAt } : {}), ...(x.own?.talk ? { talk: x.own.talk } : {}) }
+    ...(x.by === r.id ? { mine: true } : {}), ...(!r.person(x.by) ? { guest: true as const } : r.sample(x.by) ? { sample: true } : {}), ...(x.own?.editedAt ? { editedAt: x.own.editedAt } : {}), ...(x.own?.talk ? { talk: x.own.talk } : {}), ...tableSeen(x.own, await lapsOf(x.own?.more ?? [], r), b.track.id) }
 }
 const one = async (r: Reader, id: string): Promise<[Row, Row[]]> => { const all = await rows(r, 'page'), x = all.find((y) => y.id === id); if (!x) throw lost('That comparison'); return [x, all] }
 
@@ -81,7 +81,7 @@ export async function postAnalysis(d: AnalysisDraft): Promise<Analysis> {
   if (d.talk && (!talk || !talk.sound !== !d.sound)) throw no('That talk can’t be posted. Record it again.')
   // The sound first: a post never says it has one that is not there.
   if (d.sound) await putSound(id, r.id, d.sound)
-  await kept.change(id, (was) => was ?? { id, by: r.id, a: a.id, b: b.id, title: words(d.title, 80, 'Give it a title.'), text: words(d.text, 500), notes: noted(d.notes), at, visibility: narrower(d.visibility, widest([a, b])), ...(d.answers ? { answers: d.answers } : {}), ...(talk ? { talk } : {}) }).catch(async (e) => { if (d.sound) await dropSounds(id).catch(() => {}); throw e })
+  await kept.change(id, (was) => was ?? { id, by: r.id, a: a.id, b: b.id, title: words(d.title, 80, 'Give it a title.'), text: words(d.text, 500), notes: noted(d.notes), at, visibility: narrower(d.visibility, widest([a, b])), ...(d.answers ? { answers: d.answers } : {}), ...(talk ? { talk } : {}), ...tableOf(d) }).catch(async (e) => { if (d.sound) await dropSounds(id).catch(() => {}); throw e })
   return analysis(id)
 }
 async function mine(id: string): Promise<Reader> {

@@ -1,6 +1,6 @@
 // Compare in the hand (SRV-95): a phone's first screen, by one thumb. Loaded by ../smoke.mjs, which says how to run them.
 
-import { engine, expect, PHONE } from '../smoke-kit.mjs'
+import { engine, expect, PHONE, until } from '../smoke-kit.mjs'
 
 export default {
   // What to try and its button are seen without a scroll once all has come in, also where a browser's bars leave 667 px; from corner to corner what is under them stands
@@ -177,5 +177,76 @@ export default {
     await on('button', 'All 3').waitFor()
     const seen = await c.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) })
     expect(seen, 'C8 lies under something')
+  },
+  // SRV-95: three laps, both films stopped at a brake point: the link, a message and a post open that table at that place, and not the first two laps at the corner's beginning.
+  'compare-sent-as-it-stood': async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { if (navigator.clipboard) navigator.clipboard.writeText = async (t) => { window.__copied = t } })
+    const place = () => page.evaluate(() => { const r = document.querySelector('.cmp-scrub input'); return Number(r.value) / 1000 }), laps = () => page.getByRole('group', { name: 'The laps compared' }).locator('.cs-lap').count()
+    const stand = async () => { await on('button', 'Brake').click(); await until(page, () => [...document.querySelectorAll('.cmp-stage video')].every((v) => v.paused), 'the films play on'); await page.waitForTimeout(400); return place() }
+    const opened = async (what, at) => {
+      await page.getByRole('region', { name: 'C2 in full' }).waitFor()
+      await page.waitForTimeout(500)
+      const [n, is] = [await laps(), await place()]
+      expect(n === 3 && Math.abs(is - at) < 0.0005, `${what}: ${n} laps at ${is}, sent with 3 at ${at}`)
+      expect(await page.locator('.cs-lap[data-slot="1"][data-focus]').count(), `${what}: another lap is looked at`)
+    }
+    const table = async () => { await page.goto('about:blank'); await go('#/compare/s156/s1/s50?p=c2'); await page.locator('.cs-loss li').first().waitFor(); return stand() }
+    step('the link')
+    const at = await table()
+    await on('button', 'Send').first().click()
+    const sheet = on('dialog', 'Send')
+    await sheet.getByText('and 1 more lap').waitFor()
+    await sheet.getByRole('button', { name: /^Copy link/ }).click()
+    await page.waitForFunction(() => window.__copied)
+    const link = await page.evaluate(() => window.__copied)
+    await page.goto('about:blank')
+    await go(link.slice(link.indexOf('#')))
+    await opened(`the link ${link}`, at)
+    step('the sheet\u2019s own ways')
+    await table()
+    await on('button', 'Send').first().click()
+    await sheet.getByRole('button', { name: 'Post comparison' }).click()
+    await page.waitForURL(/more=s50&standsM=/)
+    step('a story')
+    await table()
+    await on('button', 'Send').first().click()
+    await sheet.getByRole('button', { name: 'Add to story' }).click()
+    await on('dialog', 'Add to your story').getByRole('button', { name: 'Add to story' }).click()
+    await on('button', 'View').click()
+    const where = await page.getByRole('link', { name: 'See where' }).first().getAttribute('href')
+    expect((where.match(/\?/g) ?? []).length === 1 && /&f=1&of=/.test(where), `it leads to ${where}`)
+    step('the part that begins at the line')
+    await page.goto('about:blank')
+    await go('#/compare/s156/s1?at=37.7&to=103&from=0&f=1')
+    await page.locator('.cs-loss li').first().waitFor()
+    await page.waitForURL(/[?&]p=0(&|$)/)
+    step('a corner there is not, and a hand on the films')
+    await page.goto('about:blank')
+    await go('#/compare/s156/s1?p=c99&at=0.3')
+    await page.locator('.cs-loss li').first().waitFor()
+    await on('button', 'C5').first().click()
+    await page.waitForTimeout(600)
+    expect(await place() > 0.4, `C5 opened at ${await place()}`)
+    step('a message')
+    await table()
+    await on('button', 'Send').first().click()
+    await sheet.getByRole('button', { name: /^Send to / }).first().click()
+    const who = on('dialog', 'Send to')
+    await who.getByRole('button', { name: 'Send', exact: true }).click()
+    await on('button', 'Open').click()
+    await page.locator('.ms-card .cc-open').last().click()
+    await opened('the message', at)
+    step('a post')
+    await table()
+    await on('button', 'Post comparison').click()
+    await page.getByLabel('Title').fill('Three at the brakes')
+    await on('button', 'Post').click()
+    await page.getByRole('heading', { name: 'Three at the brakes' }).waitFor()
+    await on('link', 'Open in Compare').first().click()
+    await page.waitForURL(/#\/compare\//)
+    await page.waitForTimeout(1500)
+    const [n, is] = [await laps(), await place()]
+    expect(n === 3 && Math.abs(is - at) < 0.0005, `the post: ${n} laps at ${is}, posted with 3 at ${at}`)
+    return link.split('#')[1]
   },
 }

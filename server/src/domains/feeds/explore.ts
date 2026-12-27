@@ -45,8 +45,17 @@ async function drivers(c: Ctx, held: Map<string, number>): Promise<Explore['driv
   const all = [...new Set([...may, ...recent.keys()])].filter((id) => !not.has(id)), n = (m: Map<string, number>, id: string) => m.get(id) ?? 0
   const ids = first(all, (a, b) => n(held, b) - n(held, a) || n(recent, b) - n(recent, a))
   if (ids.length < SHORT) ids.push(...(await c.all<{ id: string }>(sql`SELECT u.id FROM users u WHERE u.id NOT IN ${list([...not, ...ids])} AND u.banned_at IS NULL AND ${unblocked(c, col('u.id'))} AND EXISTS (SELECT 1 FROM laps l WHERE l.author_id = u.id AND l.kept_by IS NULL AND ${seesLap(c)}) ORDER BY u.handle LIMIT ${SHORT}`)).map((r) => r.id))
-  return [...(await profilesOf(c, ids)).values()].filter((p) => p.stats.laps).map((profile) => ({ profile, recent: n(recent, profile.user.id) }))
+  // Of those who are level the handle decides, so that is asked before their figures are: up to sixty of whom six are shown.
+  let six = ids
+  if (ids.length > SHORT) {
+    const handle = new Map((await c.all<{ id: string; handle: string }>(sql`SELECT id, handle FROM users WHERE id IN ${list(ids)}`)).map((r) => [r.id, r.handle])), lower = (a: string, b: string): number => ((handle.get(a) ?? '') < (handle.get(b) ?? '') ? -1 : 1)
+    six = [...ids].sort((a, b) => n(held, b) - n(held, a) || n(recent, b) - n(recent, a) || lower(a, b)).slice(0, SHORT)
+  }
+  const those = async (some: string[]) => [...(await profilesOf(c, some)).values()].filter((p) => p.stats.laps).map((profile) => ({ profile, recent: n(recent, profile.user.id) }))
     .sort((a, b) => b.profile.stats.records - a.profile.stats.records || b.recent - a.recent || (a.profile.user.handle < b.profile.user.handle ? -1 : 1)).slice(0, SHORT)
+  const out = await those(six)
+  // One of them has nothing to show, or more or fewer records than was reckoned: then who is next is not known, and all are asked.
+  return six === ids || (out.length === SHORT && out.every((d) => d.profile.stats.records === n(held, d.profile.user.id))) ? out : those(ids)
 }
 
 export async function explore(c: Ctx): Promise<Explore> {

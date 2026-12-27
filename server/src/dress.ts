@@ -7,7 +7,7 @@ import { between } from './between'
 import { NOTICE_DAYS } from './domains/laps/films'
 import { Ctx, cursorIn, cursorOf, wordIn } from './ctx'
 import { goneFor, stepsOf } from './held'
-import { seesLap, ranks, ranksFor, unblocked } from './see'
+import { cut, seesLap, ranks, ranksFor, unblocked } from './see'
 import { filmClockIn, traceIn } from './short'
 import { and, list, sql, Sql } from './sql'
 import { seesTrack } from './tracks'
@@ -25,7 +25,7 @@ export function filedOf(said: string): User {
 export const userFor = (c: Ctx, as = 'users'): Sql => sql`${new Sql(USER.replace(' home_track_id,', '').split(', ').map((x) => `${as}.${x}`).join(', '), [])}, (SELECT t.id FROM tracks t WHERE t.id = ${new Sql(`${as}.home_track_id`, [])} AND ${seesTrack(c)}) AS home_track_id`
 /** Those of these the reader may know of, by id. */
 export async function peopleOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, User>> {
-  const rows = await c.all<UserRow>(sql`SELECT ${userFor(c)} FROM users WHERE id IN ${list(new Set(ids))} AND banned_at IS NULL AND ${unblocked(c, new Sql('users.id', []))}`)
+  const rows = await c.all<UserRow>(sql`SELECT ${userFor(c)} FROM json_each(${JSON.stringify([...new Set(ids)].sort())}) x CROSS JOIN users ON users.id = x.value WHERE users.banned_at IS NULL AND users.id NOT IN ${cut(c)}`)
   return new Map(rows.map((r) => [r.id, userOf(r)]))
 }
 /** By handle; null: nobody, or one the reader may not know of. */
@@ -87,6 +87,11 @@ export async function factsOf(c: Ctx, where: Sql): Promise<Facts[]> {
 }
 
 /** Laps by id, those the reader may see. `whole`: with the clip's address and clock, which a list leaves out. `bare`: facts alone, no trace (domains/circle.ts). */
+/** Which of these laps the reader may see, and on which track each is: a lap that is only told of asks for no more (SRV-95). */
+export async function tracksOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, { track: { id: string } }>> {
+  const all = [...new Set(ids)]
+  return new Map(all.length ? (await c.all<{ id: string; track_id: string }>(sql`SELECT l.id, l.track_id FROM laps l WHERE l.id IN ${list(all)} AND ${seesLap(c)}`)).map((r) => [r.id, { track: { id: r.track_id } }]) : [])
+}
 export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare = false): Promise<Map<string, LapPost>> {
   const all = [...new Set(ids)]
   if (!all.length) return new Map()

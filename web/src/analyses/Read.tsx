@@ -1,6 +1,7 @@
 // A published comparison (WEB-222): the story its author tells over two videos and the map, then the figures, the answers and the talk.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
+import { compareHref } from '../community/attach'
 import { openSend } from '../community/send'
 import { ANALYSES, analysis, answerWith, answersTo, likeAnalysis, removeAnalysis } from '../community/api/analyses'
 import { useLive } from '../community/use'
@@ -69,9 +70,10 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
     </>
   ))
   const remove = async () => { try { await removeAnalysis(x.id); toast('Deleted'); location.replace('#/analysis') } catch (e) { toast(lineOf(e), { bad: true }) } }
-  const openAt = () => { const f = hands.current?.place ?? 0; return `${to.compare(x.b.id, x.a.id)}?of=${x.id}&at=${f.toFixed(4)}` }
+  // As its author had it, until the reader has gone somewhere here.
+  const table = compareHref({ a: x.a.id, b: x.b.id, more: x.more, standsM: x.standsM }, x.id), openAt = () => { const f = hands.current?.place ?? 0; return f || !x.standsM ? `${compareHref({ a: x.a.id, b: x.b.id, more: x.more }, x.id)}&at=${f.toFixed(4)}` : table }
   const Answer = () => <button type="button" class="k-btn primary" onClick={answer}><Icon name="arrows-left-right" size={20} />Answer with my lap</button>
-  const Open = () => <a class="k-btn" href={`${to.compare(x.b.id, x.a.id)}?of=${x.id}`} onClick={(e) => { e.preventDefault(); location.hash = openAt() }}><Icon name="square-split-horizontal" size={20} />Open in Compare</a>
+  const Open = () => <a class="k-btn" href={table} onClick={(e) => { e.preventDefault(); location.hash = openAt() }}><Icon name="square-split-horizontal" size={20} />Open in Compare</a>
   return (
     <article class="an-page an-read">
       <header class="an-head">

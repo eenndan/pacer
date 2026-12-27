@@ -305,7 +305,35 @@ other on equal stores, one machine of four cores.
 - 20,000 drivers who come twenty times a month and ask 150 things ask 23 a second on average. Were a race day's evening ten times that, the database would be busy for four tenths of it (*estimate*).
 - **What takes most of the database's time now**: boards (21 %), Explore (16 %), the dot on Activity that every page asks for (7 %), the row of stories (6 %).
 - 150 people who like, comment, follow and share at the same moment, half of them twice (`crowd.mjs 150`): every answer is one, nothing lost, nothing counted twice.
+- **Again with all of that night in it**, the limits of SRV-98 too, both stores in use as in the section below, 60 people:
+
+  | | before | now |
+  |---|---|---|
+  | rows an answer | 1,514 | 731 |
+  | ms of the database an answer | 2.15 | 1.56 |
+  | answers a second | 77 | 82 |
+  | half of them within, ms | 2,923 | 2,459 |
+  | failed, or refused by a limit | 0 | 0 |
+
+  What 150 people write at once is slower than it was: a lap 23 ms where it was 19, a like or a comment 13 where it was 11 (three runs each). A shared lap writes 46 rows, not 31: four are limits of a day and of
+  the store, one statement after another, the others indexes that make reading cheap.
 - A visit of ten pages in a browser (`visit.mjs`) brings 1,843 KB where it was 3,138.
+
+## A store just filled, and one in use
+
+SRV-99. SRV-98 read 938,550 rows for the record book where the table above says 80,000. Both are right: `many.mjs` lays its laps in by hand, so every board waits to be worked out and every name to be folded. A clean-up does 200 boards
+and 10,000 names; until then each question works out all boards that wait, for itself, and folds 500 names. The fill now ends with the book worked out (names take `cost.mjs --sweep` a few times). A server in use has a board or two waiting at most.
+
+| rows, for the reader with most and for one with blocks | just filled | in use, before | now |
+|---|---|---|---|
+| the whole record book | 938,550 | 82,874 and 79,362 | 68,855 and 65,343 |
+| Explore | 190,674 | 50,142 and 13,204 | 36,017 and 12,431 |
+| the feed by pace | 130,133 | 9,312 and 695 | the same |
+| what is found by one letter, in Tracks | 100,966 | 14,428 and 12,695 | the same |
+
+- **The whole record book** is asked for by no page any more, only by one opened before SRV-75 and by the contract: all of it is 6.7 MB, and what is left are its laps, tracks and drivers themselves.
+- **Explore** fetched the figures of up to sixty drivers who are level to show six; the handle that decides between them is now asked first. Should one of the six turn out to have nothing to show, all are asked as before.
+- What was not done: the thousand names looked at for one letter (fewer would be another answer), and the profiles of drivers with 300 leaderboards each, whom only this store has.
 
 ## What gives way next
 
