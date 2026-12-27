@@ -68,6 +68,9 @@ const once = async (page, theme, width) => {
   if (page.viewportSize().width !== width) { await page.setViewportSize({ width, height: width < 768 ? 844 : 900 }); await page.waitForTimeout(150) }
   await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
   await page.waitForTimeout(120)
+  // A phone draws a page that is too wide smaller: nothing on it is then where it is measured, and this alone is said. Not innerWidth, which grows with the page.
+  const wide = await page.evaluate((w) => { const over = document.documentElement.scrollWidth - w, e = over > 1 && [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > w + 1 && e.checkVisibility()).at(-1); return over > 1 ? `the page is ${over} px wider than its window${e ? `: ${e.tagName.toLowerCase()}.${e.getAttribute('class')} "${e.textContent.trim().slice(0, 30)}"` : ''}` : '' }, width)
+  if (wide) return { n: 0, bad: [wide] }
   // Words and picture are of two moments: what moved in between is measured again, and what never stands still is not (a clock).
   let laid, all, shot
   for (let tries = 0; tries < 4; tries++) {
@@ -99,11 +102,14 @@ export const everyPage = async ({ page, ctx, go }, standard, looks, as = '', of 
   const cdp = await ctx.newCDPSession(page), wrong = new Map()
   await cdp.send('Page.setFontSizes', { fontSizes: { standard } })
   let n = 0, pages = 0
+  await page.goto('about:blank')   // the sheet above comes with a document: one that is there already has none
   await go('#/')
   await page.waitForLoadState('networkidle')   // the sheet for large letters comes after the page (main.ts)
   for await (const r of of ? of(page) : addresses(page)) {
     await go(as + r)
     if (FILMS.test(r)) continue
+    // A phone that drew the page before smaller, for it was too wide, draws the next so too.
+    if (await page.evaluate(() => innerWidth) > page.viewportSize().width + 1) { await page.goto('about:blank'); await go(as + r) }
     await page.waitForFunction((big) => document.querySelector('main, h1')?.textContent.trim() && (!big || 'big' in document.documentElement.dataset) && ![...document.querySelectorAll('main :is([aria-busy=true], .k-skel)')].some((e) => e.checkVisibility()), standard > 16, { timeout: 6000 }).catch(() => {})
     await page.waitForTimeout(250)
     pages++
