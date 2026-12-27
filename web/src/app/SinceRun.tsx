@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { isoDay } from '../analysis/focus'
 import type { Session } from '../contracts'
+import { tokenOf } from '../social/mine'
 import { listSessions, loadCached } from '../store/sessions'
 import { U } from './format'
 import { firstOf } from './lead'
@@ -33,7 +34,7 @@ export async function beforeOf(s: Session, live: () => boolean, wait: () => void
   return null
 }
 
-export function SinceRun({ of }: { of: Before | 'wait' }) {
+export function SinceRun({ of, s }: { of: Before | 'wait'; s: Session }) {
   // Its room at once: what stands under it does not move away from a finger.
   if (of === 'wait') return <section class="db-since wait" aria-busy="true" aria-label="Beside the run before" />
   const x = of.says
@@ -42,6 +43,7 @@ export function SinceRun({ of }: { of: Before | 'wait' }) {
       <p class="db-say">{x.lap}</p>
       {x.advice ? <p class="db-told"><b>{x.advice}</b> {x.came}</p> : null}
       {x.where ? <p class="db-why">{x.where}</p> : null}
+      <a class="db-day" href={`#/myday/${tokenOf(s)}`}>Your day so far</a>
     </section>
   )
 }

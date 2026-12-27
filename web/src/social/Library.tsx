@@ -57,6 +57,8 @@ const view: { text: string; track: string; sky: string; order: Order; rows: numb
 /** WEB-172: the conditions filter's last (library_dialog._NO_RECORD). */
 const NO_RECORD = 'none'
 const logbook = () => import('./Logbook'), friends = () => import('../friends/Shelf')
+/** One that a day can be made of (SRV-103). */
+const driven = ({ rec: r }: Kept): boolean => r.cached && !!r.wall && r.fastestS !== null
 /** The recording that is open, if all of it is: one chapter alone is not the recording in the list (WEB-172). */
 const openOne = (all: SessionRecord[]): string => {
   const { session: s, files } = store.get(), r = s && files[0] ? homeOf(all, s.key, refsOf(files)) : undefined
@@ -64,7 +66,7 @@ const openOne = (all: SessionRecord[]): string => {
 }
 
 /** Opens it as the drop screen's Recent list does; over an open session as a drop does. */
-async function openKept(rec: SessionRecord, say: (line: string) => void): Promise<void> {
+export async function openKept(rec: SessionRecord, say: (line: string) => void): Promise<void> {
   if (openOne([rec])) return void (location.hash = '#/analyse')
   const m = await import('../app/boot')
   await reopen(rec, say, (chapters, opts) => {
@@ -82,7 +84,7 @@ const TRUST: Record<string, string> = { provisional: 'Its start/finish line is n
 const IDEAL = 'The quickest time through each corner and each straight, stitched into one lap. It falls as a session gets longer: two recordings are comparable by it only if their laps are.'
 
 /** What can be done with one recording: a sheet, its figures on top. */
-interface SheetOf { k: Kept; files?: Files; behind: string; like: string; many: boolean; onOpen: () => void; onGone: (r: Removed) => void; onNamed: (title: string) => void; close: () => void }
+interface SheetOf { k: Kept; files?: Files; behind: string; like: string; many: boolean; /** Another of its day is here. */ day: boolean; onOpen: () => void; onGone: (r: Removed) => void; onNamed: (title: string) => void; close: () => void }
 function Sheet(props: SheetOf) {
   const { rec, token, shared } = props.k, name = nameOf(rec), { close } = props
   const [doing, set] = useState<'name' | 'remove' | null>(null), [busy, setBusy] = useState(false)
@@ -125,6 +127,7 @@ function Sheet(props: SheetOf) {
       {rec.cached && rec.fastestN !== null ? <SheetRow icon={<Icon name="flag-checkered" />} title="Post a lap" onClick={() => { close(); setTimeout(() => void import('./PostSource').then((m) => m.postKept(props.k)), 220) }} /> : null}
       {rec.cached && rec.fastestN !== null ? <SheetRow icon={<Icon name="images" />} title="Recap" href={to.recap(`r.${token}`)} /> : null}
       {rec.cached && rec.fastestN !== null && props.many ? <SheetRow icon={<Icon name="square-split-horizontal" />} title="Compare" href={to.mine(`${token}.${rec.fastestN}`)} /> : null}
+      {props.day ? <SheetRow icon={<Icon name="flag-checkered" />} title="What the day brought" href={`#/myday/${token}`} /> : null}
       {/* WEB-254: library_dialog's "Use as reference for the open session" */}
       {beside ? <SheetRow icon={<Icon name="square-split-horizontal" />} title="Compare with the open recording" onClick={() => { close(); location.hash = '#/analyse'; void import('../app/best').then((m) => m.beside(rec)) }} /> : null}
       {shared.map((s) => <SheetRow key={s.href} icon={<Icon name="share-network" />} title={`Shared: ${s.label}`} href={s.href} />)}
@@ -271,7 +274,7 @@ export default function Library() {
     toast(`Removed ${nameOf(r.rec)}. Its video files are untouched`, { ms: 10000, action: { label: 'Undo', run: () => void putBack(r).then(again, () => { toast(`${nameOf(r.rec)} couldn't be put back: open its files again`, { bad: true }); again() }) } })
   }
   const more = (k: Kept) => void openSheet({ title: nameOf(k.rec) }, (close) => (
-    <Sheet k={k} files={files[k.rec.id]} behind={behind(k)} like={like(k)} many={(all ?? []).length > 1} close={close} onOpen={() => void open(k.rec)} onGone={removed} onNamed={again} />
+    <Sheet k={k} files={files[k.rec.id]} behind={behind(k)} like={like(k)} many={(all ?? []).length > 1} day={driven(k) && !!all?.some((o) => o !== k && driven(o) && day(o.rec.wall!) === day(k.rec.wall!))} close={close} onOpen={() => void open(k.rec)} onGone={removed} onNamed={again} />
   ))
   // Two of them, the first picked against the second.
   const pick2 = (k: Kept) => setPicks((p) => { const was = p ?? []; return was.includes(k.rec.id) ? was.filter((x) => x !== k.rec.id) : [...was.slice(-1), k.rec.id] })
@@ -305,7 +308,7 @@ export default function Library() {
           <p class="soc-sr" role="status">{rows.length < all.length ? `${rows.length} of ${plural(all.length, 'recording')}` : plural(all.length, 'recording')}</p>
           {groups.map(([d, of]) => (
             <section key={d || 'all'} aria-label={d || 'Recordings'}>
-              {d ? <h2 class="k-head lib-day">{d}</h2> : null}
+              {d ? <h2 class="k-head lib-day">{d}{byDays && !months && of.filter(driven).length > 1 ? <a href={`#/myday/${of.find(driven)!.token}`}>What the day brought</a> : null}</h2> : null}
               <ul class="lib-grid">
                 {of.map((k) => <Card key={k.rec.id} k={k} files={files[k.rec.id]} open={k.rec.id === openId} on={byDays && !months ? '' : short(drivenAt(k.rec))} behind={behind(k)} picking={!!picks} picked={(picks?.indexOf(k.rec.id) ?? -1) + 1} onPick={() => pick2(k)} onOpen={() => void open(k.rec)} onMore={() => more(k)} />)}
               </ul>

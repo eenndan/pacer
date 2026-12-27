@@ -54,7 +54,7 @@ const KINDS: readonly (readonly [RegExp, Kind])[] = [[/^You are off both pedals 
   [/^Carry more apex speed|Carry more speed there\.$/, 'apex'], [/^Brake later/, 'brake'], [/^Get back on the throttle/, 'throttle'], [/^Take your best lap's line/, 'line']]
 export const kindOf = (why: string): Kind => KINDS.find(([re]) => re.test(why))?.[1] ?? 'none'
 /** As something to do: "to …". */
-const TO: Record<Kind, string> = { brake: 'brake later', wait: 'go from the brake to the throttle without a wait', roll: 'be done with the brakes sooner', throttle: 'get on the throttle sooner', apex: 'carry more speed', line: "take your best lap's line", same: 'drive it the same way every lap', exit: 'work on the way out', none: '' }
+export const TO: Record<Kind, string> = { brake: 'brake later', wait: 'go from the brake to the throttle without a wait', roll: 'be done with the brakes sooner', throttle: 'get on the throttle sooner', apex: 'carry more speed', line: "take your best lap's line", same: 'drive it the same way every lap', exit: 'work on the way out', none: '' }
 /** Under these the driver did what he did before: a hundredth of the corners that nobody drove otherwise lie further apart (3,496 of them: 2.3 m, 1.5 and 1.1 km/h). */
 const ONSET_M = 3, KMH = 2, COAST_S = 0.15
 
@@ -80,18 +80,18 @@ const cleanS = (s: Session): number[] => s.laps.filter((l) => l.valid && l.clean
 /** Two best laps, or two usual ones, are no nearer known than this. */
 const LEVEL_S = 0.07
 /** Under so many clean laps in either run nothing is said but of the best one. */
-const MIN_LAPS = 5
+export const MIN_LAPS = 5
 /** So many standard errors are 95 % of what chance does to the middle of n laps, as that error is taken from the same few: 3.2 of five laps, 2.4 of eight, 2.1 of 24 (drawn 60,000 times each). At 2 for all, three laps in each run were called quicker or slower one time in five. */
-const wide = (n: number): number => 2 + 29 / (n * n)
+export const wide = (n: number): number => 2 + 29 / (n * n)
 
 /** So many clean laps say what the usual one is; an hour of them would hold a phone up for seconds. Evenly out of all, and the best lap, which the corners are measured on. */
 const MOST_LAPS = 24
 function some(s: Session): Session {
   const of = s.laps.filter((l) => l.valid && l.clean), keep = new Set(Array.from({ length: MOST_LAPS }, (_, i) => of[Math.floor((i * of.length) / MOST_LAPS)]))
-  return of.length <= MOST_LAPS ? s : { ...s, laps: s.laps.map((l) => (keep.has(l) || l.n === s.corners?.refLapN ? l : { ...l, clean: false })) }
+  return of.length <= MOST_LAPS + 1 ? s : { ...s, laps: s.laps.map((l) => (keep.has(l) || l.n === s.corners?.refLapN ? l : { ...l, clean: false })) }
 }
 /** One stretch in both runs: the usual pass, the middle half of them, how many; and under what the two are level, by GPS. */
-type Both = [was: number, is: number, wasHalf: number, isHalf: number, wasN: number, isN: number, level: number]
+export type Both = [was: number, is: number, wasHalf: number, isHalf: number, wasN: number, isN: number, level: number]
 /** What is measured of the two, before anything is said of it: what the check keeps of made-up days. */
 export interface Facts {
   best: [number, number]; laps: [was: number, wasSe: number, is: number, isSe: number] | null; /** What GPS leaves open of a lap time. */ wide: number
@@ -99,16 +99,21 @@ export interface Facts {
   corners: { n: number | null; of: Both | null }[]; /** Clean laps, then and now. */ clean: [number, number]
   asked: { i: number; kind: Kind; long: Both | null; was: Pass | null; is: Pass | null } | null
 }
+/** Stretches of `then`'s best lap in two runs that lie on each other; null where a lap has no match, or another road. */
+export function bothOf(then: Session, now: Session, of: readonly Stretch[], other = (): void => {}): (Both | null)[] {
+  const [a, b] = [some(then), some(now)], what = classes(a, b)
+  return usual(a, b, of).map((x, i) => { if (x.then && x.now && !x.road) other(); const w = [of[i]!.enter, of[i]!.exit] as const; return x.then && x.now && x.road ? [x.then.median, x.now.median, x.then.iqr, x.now.iqr, x.then.n, x.now.n, levelBetween(what(w, w))] : null })
+}
 /** `then`: the run before, `lead`: what its first page said first. null: they do not lie on one another, or there are too few laps. */
 export async function factsOf(then: Session, now: Session, lead: Lead | null, rest: () => Promise<unknown> = async () => {}): Promise<Facts | null> {
   const [a, b] = [cleanS(then), cleanS(now)];
   [then, now] = [some(then), some(now)]
   const c = then.corners
   if (!c?.list.length || !(c.refDistM > 0) || !a.length || !b.length || then.summary.fastestS === null || now.summary.fastestS === null) return null
-  const at = c.list.map((x): Stretch => ({ enter: x.startDist / c.refDistM, exit: x.endDist / c.refDistM })), what = classes(then, now)
+  const at = c.list.map((x): Stretch => ({ enter: x.startDist / c.refDistM, exit: x.endDist / c.refDistM }))
   await rest()
   let other = false
-  const both = (of: readonly Stretch[]): (Both | null)[] => usual(then, now, of).map((x, i) => { if (x.then && x.now && !x.road) other = true; const w = [of[i]!.enter, of[i]!.exit] as const; return x.then && x.now && x.road ? [x.then.median, x.now.median, x.then.iqr, x.now.iqr, x.then.n, x.now.n, levelBetween(what(w, w))] : null })
+  const both = (of: readonly Stretch[]): (Both | null)[] => bothOf(then, now, of, () => { other = true })
   const two = both(at)
   await rest()
   // One corner that is another road is another layout: its laps are no quicker and no slower. Of 5,122 pairs of runs on one track 14 had such a one.
@@ -121,7 +126,7 @@ export async function factsOf(then: Session, now: Session, lead: Lead | null, re
     asked: here && long ? { i, kind, long: long === here ? two[i]! : both([long])[0]!, was: passes(then, then, [here])[0]!, is: passes(then, now, [here])[0]! } : null }
 }
 /** The corners' numbers on this run: it may have found one more, or one less, or two as one. */
-function named(then: Session, now: Session, at: readonly Stretch[]): (number | null)[] {
+export function named(then: Session, now: Session, at: readonly Stretch[]): (number | null)[] {
   const own = then.corners!.list.map((x) => x.n), [a, b] = [then, now].map((s) => { const l = s.laps.find((x) => x.n === s.corners?.refLapN); return l ? telemetryOfLap(s, l) : null }), d = now.corners
   if (!a || !b || !d?.list.length) return own
   const on = matchTo(traceOf(a), traceOf(b), at.flatMap((x) => [x.enter * a.lengthM, x.exit * a.lengthM]))
@@ -129,7 +134,7 @@ function named(then: Session, now: Session, at: readonly Stretch[]): (number | n
   return [...interp(at.map((x) => ((x.enter + x.exit) / 2) * a.lengthM), on[0], on[1])].map((m) => { const k = (m / b.lengthM) * d.refDistM; return d.list.find((x) => k >= x.startDist && k <= x.endDist)?.n ?? null })
 }
 
-const enough = (x: Both | null): x is Both => !!x && x[4] >= MIN_LAPS && x[5] >= MIN_LAPS
+export const enough = (x: Both | null): x is Both => !!x && x[4] >= MIN_LAPS && x[5] >= MIN_LAPS
 /** Twice what the laps' own spread leaves open of the difference of two middle values. */
 const chance = (x: Both): number => wide(Math.min(x[4], x[5])) * 0.929 * Math.hypot(x[2] / Math.sqrt(x[4]), x[3] / Math.sqrt(x[5]))
 export function judge(f: Facts, [then, now]: readonly [Diary | null | undefined, Diary | null | undefined] = [null, null], mph = false): Since {
@@ -175,7 +180,7 @@ export interface Says { /** The first line. */ lap: string; /** The corners, but
 /** What was not done, so that it does not sound like praise. */
 const STILL: Partial<Record<Kind, string>> = { brake: 'you still brake at the same place', wait: 'you coast as long as before', roll: 'you are no faster at the slowest point', apex: 'you are no faster at the slowest point', exit: 'you leave it no faster', throttle: 'you leave it no faster', same: 'your passes there still differ a lot' }
 /** To a tenth: two figures of one corner, or a gain that is to the hundredth what was promised, were not believed. */
-const about = (v: number): string => `about ${Math.max(0.1, Math.abs(v)).toFixed(1)} s`
+export const about = (v: number): string => `about ${Math.max(0.1, Math.abs(v)).toFixed(1)} s`
 /** `at`: when the run before began, "09:00". `told`: its first page was read before this run was driven; of a day's files opened in the evening nobody had been told anything.
  *  Four who knew nothing of it read these: a gain in a corner and a lap that is no quicker were to them a contradiction, so that both are said together. "Your last run" is not said: a friend's
  *  recording may lie between. */
