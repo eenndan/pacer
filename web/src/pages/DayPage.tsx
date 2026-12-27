@@ -3,7 +3,7 @@
 import { onward } from '../boards/onward'
 import { useMemo, useRef, useState } from 'preact/hooks'
 import { asMe } from '../community/asMe'
-import { DAYS, day, dayTalk, joinDay, makeDay, sayInDay, unsayInDay } from '../community/api/days'
+import { DAYS, day, dayTalk, joinDay, makeDay, sayInDay, unsayInDay as unsay } from '../community/api/days'
 import { ago } from '../community/feed/Head'
 import { Shot } from '../community/Shot'
 import { DAY_WORDS_MAX, type DayPage as Day } from '../community/types'
@@ -31,6 +31,8 @@ import { Failed, Heading, Later, failed, plural, useAsync } from '../social/ui'
 import type { PageProps } from './index'
 
 const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
+/** Gone, and said: nobody who does not see the list knew it (SRV-105). */
+const unsayInDay = async (word: string): Promise<void> => { await unsay(word); toast('Taken back') }
 
 export default function DayPage({ args: [id = ''], q }: PageProps) {
   const key = new URLSearchParams(q).get('k') ?? undefined, d = useLive(() => day(id, key), [id, key], DAYS)
@@ -150,12 +152,15 @@ function Four({ laps }: { laps: LapPost[] }) {
 }
 
 function Talk({ d }: { d: Day }) {
-  const said = useLive(() => dayTalk(d.id), [d.id], DAYS), [text, type] = useState(''), [busy, wait] = useState(false), key = useRef(requestKey()).current
+  const said = useLive(() => dayTalk(d.id), [d.id], DAYS), [told, tell] = useState(''), [text, type] = useState(''), [busy, wait] = useState(false), key = useRef(requestKey()).current
   const send = async (e: SubmitEvent) => {
     e.preventDefault()
     if (!text.trim() || busy) return
+    // Its button goes with the words. After it the first thing to stop at was "Take this day away".
+    const field = (e.currentTarget as HTMLFormElement).querySelector('input')
     wait(true)
-    try { await sayInDay(d.id, text, key.of([d.id, text])); key.forget(); type('') } catch (err) { oops(err) }
+    tell('')
+    try { await sayInDay(d.id, text, key.of([d.id, text])); key.forget(); type(''); tell('Sent'); field?.focus() } catch (err) { oops(err) }
     wait(false)
   }
   if (d.sample && !said.data?.length) return null
@@ -163,6 +168,7 @@ function Talk({ d }: { d: Day }) {
     <section class="dy-talk" aria-labelledby="dy-talk">
       <h2 id="dy-talk">What was said</h2>
       {said.data?.length ? <ul>{said.data.map((w) => <li key={w.id}><Avatar user={w.author} size={32} /><div><p class="k-meta"><b>{w.mine ? 'You' : w.author.name}</b> {ago(w.at)}</p><p>{w.text}</p></div>{w.mine ? <button type="button" class="k-icon-btn" aria-label="Take this back" title="Take this back" onClick={() => void unsayInDay(w.id).catch(oops)}><Icon name="trash" size={18} /></button> : null}</li>)}</ul> : said.error ? <Failed line={said.error} retry={said.retry} /> : said.data ? <p class="k-meta">Nothing yet.</p> : <Skeleton h={48} />}
+      <p class="soc-sr" role="status">{told}</p>
       {d.me === 'in' ? <form onSubmit={(e) => void send(e)}><input aria-label="Say something" placeholder="Say something" maxLength={DAY_WORDS_MAX} value={text} onInput={(e) => type(e.currentTarget.value)} />{text.trim() ? <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy}><Icon name="paper-plane-tilt" fill /></button> : null}</form> : null}
     </section>
   )

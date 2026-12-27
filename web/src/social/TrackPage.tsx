@@ -1,7 +1,7 @@
 // A track (WEB-98, WEB-112, WEB-217): its art, and four parts, which are the address (trackFilters.ts): the leaderboard by class, conditions and
 // period; the corners and who holds them, with the best of everyone; the laps shared there; and what there is to know of it. And the list of tracks.
 
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './track.css'
 import '../boards/board.css'
 import type { CanvasSize } from '../app/canvas'
@@ -55,8 +55,15 @@ function Filters(props: { f: BoardFilters; cls: VehicleClass | 'all' | null; cla
   )
 }
 
-function Leaderboard(props: { track: Track; f: BoardFilters; cls: VehicleClass | 'all'; me: User | null; clear: () => void }) {
+/** How many are left of it is said once it has been narrowed or widened: the press alone said nothing to who does not see the list (SRV-105). */
+function Leaderboard(props: Parameters<typeof Table>[0]) {
+  const [told, tell] = useState('')
+  return <><p class="soc-sr" role="status">{told}</p><Table {...props} tell={tell} /></>
+}
+function Table(props: { tell?: (line: string) => void; track: Track; f: BoardFilters; cls: VehicleClass | 'all'; me: User | null; clear: () => void }) {
   const { track, f, cls, me } = props, name = [track.id, cls, f.cond, f.when].join(' '), q = useMemo(() => boardQuery({ ...f, class: cls }, Date.now()), [name]), rows = useBoard(name, track.id, q)
+  const opened = useRef(name), n = rows.data && !rows.busy ? rows.data.total : null
+  useEffect(() => { if (name !== opened.current) { opened.current = ''; props.tell?.(n === null ? '' : n ? plural(n, 'driver') : 'No lap like that here') } }, [name, n])
   if (rows.error) return <Failed line={rows.error} retry={rows.retry} />
   if (!rows.data || rows.busy) return <div aria-busy="true" aria-label="Loading the leaderboard"><Skeleton h={210} radius={18} />{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={44} radius={12} class="bd-skel" />)}</div>
   if (!rows.data.items.length) return f.cond || f.when ? <Empty art={outlineArt(track)} title="No lap like that here" action={{ label: 'Show all laps', onClick: props.clear }} />

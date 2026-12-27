@@ -99,6 +99,9 @@ export default {
           const e = document.activeElement
           if (!e || e === document.body || window.__tabbed.has(e)) return done(null)
           window.__tabbed.add(e)
+          // Of things of which one is chosen Tab comes to one, and the arrows go on (SRV-105).
+          const group = e.matches('[role=radio]') && e.closest('[role=radiogroup]')
+          if (group && [...window.__tabbed].some((x) => x !== e && x.matches('[role=radio]') && group.contains(x))) return done(`Tab goes from choice to choice in "${group.ariaLabel}"`)
           // A link laid over its row by its ::after has no box of its own: the row's then.
           const own = e.getBoundingClientRect(), q = own.width && own.height ? own : e.offsetParent.getBoundingClientRect(), css = getComputedStyle(e), after = getComputedStyle(e, '::after'), said = `${e.tagName}.${e.className} "${(e.ariaLabel ?? e.textContent).trim().slice(0, 30)}"`
           const line = (c) => c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 1.5

@@ -80,11 +80,11 @@ export function NoteForm({ h, b, corner, close }: { h: Here; b: Bench; corner: n
 }
 
 function Friends(props: { club: string }) {
-  const d = useLive(() => hereOf(props.club), [props.club], CLUBS), [busy, wait] = useState<string | null>(null), h = d.data, all = useMemo(() => (h ? friendsOf(h.r) : []), [h])
+  const d = useLive(() => hereOf(props.club), [props.club], CLUBS), [busy, wait] = useState<string | null>(null), [told, tell] = useState(''), h = d.data, all = useMemo(() => (h ? friendsOf(h.r) : []), [h])
   if (!h) return <span class="k-skel" style={{ height: '120px' }} />
   if (!all.length) return <Empty icon="users" title="No friend's lap here yet" line="They send a lap as a file; you open it." action={{ label: "Friends' laps", href: to.friends() }} />
-  const flip = async (u: User, on: boolean) => { wait(u.id); try { await addFriend(props.club, u.id, on) } catch (e) { toast(failed(e), { bad: true }) } wait(null) }
-  return <ul class="cb-friends">{all.map((u) => { const on = h.friends.some((x) => x.id === u.id), n = h.r.posts.filter((p) => p.source && p.author.id === u.id).length; return <li key={u.id}><Avatar user={u} size={44} /><span><b>{u.name}</b><br /><span class="k-meta">{n} {n === 1 ? 'lap' : 'laps'} from files</span></span><button type="button" class={`k-btn small ${on ? '' : 'tonal'}`} aria-pressed={on} aria-label={`${on ? 'Take out' : 'Add'} ${u.name}`} disabled={busy === u.id} onClick={() => void flip(u, !on)}>{on ? 'Added' : 'Add'}</button></li> })}</ul>
+  const flip = async (u: User, on: boolean) => { wait(u.id); try { await addFriend(props.club, u.id, on); tell(on ? `${u.name} is in the club` : `${u.name} is out of the club`) } catch (e) { toast(failed(e), { bad: true }) } wait(null) }
+  return <><p class="soc-sr" role="status">{told}</p><ul class="cb-friends">{all.map((u) => { const on = h.friends.some((x) => x.id === u.id), n = h.r.posts.filter((p) => p.source && p.author.id === u.id).length; return <li key={u.id}><Avatar user={u} size={44} /><span><b>{u.name}</b><br /><span class="k-meta">{n} {n === 1 ? 'lap' : 'laps'} from files</span></span><button type="button" class={`k-btn small ${on ? '' : 'tonal'}`} aria-label={on ? `Added: take ${u.name} out` : `Add ${u.name}`} disabled={busy === u.id} onClick={() => void flip(u, !on)}>{on ? 'Added' : 'Add'}</button></li> })}</ul></>
 }
 export const openFriends = (from: HTMLElement, club: string): Promise<void> => asMe(from, () => openSheet({ title: 'Friends in this club' }, () => <Friends club={club} />))
 
