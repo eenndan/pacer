@@ -1,4 +1,6 @@
 ### Added
+- Your day at a track in one view: what got better, what did not, and one thing for the next day,
+  with every corner of every run. From a run's first page and from the library.
 - After your second run of a day: quicker or slower than the run before, and in which corners.
 - What became of the last advice: whether you did it, by what you drove, and what it brought you.
 
