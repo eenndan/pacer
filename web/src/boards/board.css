@@ -10,6 +10,9 @@
 .bd .bd-by { color: var(--fg-2); font-weight: 600; } .bd a.bd-by:hover { color: var(--fg); }
 .bd-err { color: var(--err); font-size: 14px; }
 
+/* Who it is comes first: on a phone a long name takes a second line and is not cut (SRV-105). */
+@media (max-width: 480px) { .soc .bd :is(.bd-who, .dy-n) b, .soc .bd .bd-who .bd-even { white-space: normal; overflow-wrap: break-word; } }
+
 /* First in the middle and highest. */
 .bd-podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: var(--s2); margin: 0; padding: var(--s4) 0 0; list-style: none; max-width: 620px; width: 100%; margin-inline: auto; }
 .bd-podium li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; text-align: center; padding: 0 var(--s1) var(--s4); border-radius: var(--r-l) var(--r-l) 0 0; background: linear-gradient(var(--sf1), #0000); }
@@ -23,13 +26,15 @@
 .bd .bd-over { position: relative; z-index: 1; }
 
 .bd-rows { margin: 0; padding: 0; list-style: none; }
-.bd-row { position: relative; display: grid; grid-template-columns: 30px 40px minmax(0, 1fr) auto auto 24px; align-items: center; gap: 0 var(--s3); min-height: 60px; padding: 0 var(--s3); margin-inline: calc(-1 * var(--s3)); border-radius: var(--r-m); }
+.bd-row { position: relative; display: grid; grid-template-columns: 30px 40px minmax(0, 1fr) auto auto 24px; align-items: center; gap: 0 var(--s3); min-height: 60px; padding: 5px var(--s3); box-sizing: border-box; margin-inline: calc(-1 * var(--s3)); border-radius: var(--r-m); }
 .bd-row .bd-pos { font-size: 17px; font-weight: 750; font-variant-numeric: tabular-nums; text-align: center; }
 .bd-row .bd-who { display: flex; flex-direction: column; min-width: 0; } .bd-row .bd-who b { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bd-row .bd-who .k-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bd-row .bd-fig { display: flex; flex-direction: column; align-items: flex-end; } .bd-row .k-time { font-size: 18px; } .bd-row .bd-gap { font-variant-numeric: tabular-nums; text-align: right; line-height: 1.25; } @media (max-width: 767px) { .bd-row .bd-gap { max-width: 17ch; } }
+.bd-row .bd-fig { display: flex; flex-direction: column; align-items: flex-end; } .bd-row .k-time { font-size: 18px; } .bd-row .bd-gap { font-variant-numeric: tabular-nums; text-align: right; line-height: 1.25; }
 .bd-row .bd-to { color: var(--fg-3); } .bd-row .bd-bar { position: absolute; left: 94px; right: var(--s3); bottom: 0; height: 2px; border-radius: 1px; background: var(--hair); overflow: hidden; } .bd-bar i { display: block; height: 100%; background: var(--fg-3); }
 @media (hover: hover) { .bd-row:hover { background: var(--sf1); } .bd-row:hover .bd-to { color: var(--fg); } }
 .bd-row.me { position: sticky; z-index: 2; top: calc(var(--bar-t) + 56px); bottom: calc(var(--bar-b) + var(--s2)); background: var(--sf2); box-shadow: var(--e2); } .bd-row.me .bd-pos, .bd-row.me b { color: var(--flame-t); } .bd-row.me .bd-bar { background: none; }
 .bd-row .soc-goal { min-width: 44px; padding: 0; justify-content: center; }
 .bd-more { align-self: center; }
 @media (max-width: 480px) { .bd-row { gap: 0 10px; } .bd-row .bd-aim { display: none; } .bd-row { grid-template-columns: 26px 40px minmax(0, 1fr) auto 20px; } .bd-row .bd-bar { left: 86px; } }
+/* On the narrowest phone the name gets the room of the arrows: the whole row is their link anyway. */
+@media (max-width: 340px) { .bd-row { grid-template-columns: 24px 40px minmax(0, 1fr) auto; gap: 0 var(--s2); } .bd-row .bd-to > svg { display: none; } }

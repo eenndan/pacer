@@ -1,5 +1,5 @@
 // The track of a comparison with its notes (WEB-222): who is quicker where, both karts, and what the author drew on it.
-import { useEffect, useMemo, useRef } from 'preact/hooks'
+import { useContext, useEffect, useMemo, useRef } from 'preact/hooks'
 import type { MutableRef } from 'preact/hooks'
 import { TEXT } from '../kit/textSize'
 import type { AnalysisNote, NoteMark } from '../community/types'
@@ -9,6 +9,7 @@ import { BOLD, useCanvas, type Ink } from '../compare/useCanvas'
 import type { CanvasSize } from '../app/canvas'
 import { atFraction } from '../social/maths'
 import { LAP, REF, spanOf } from './model'
+import { Seat } from './seat'
 
 const RING_M = 8, AROUND_M = 45
 export type MarkTool = NoteMark['shape']
@@ -39,7 +40,7 @@ export function StoryMap(props: {
   tool?: MarkTool | null; onMark?: (m: NoteMark) => void
   label: string
 }) {
-  const { cmp, notes, tool } = props, on = props.on ?? null, ref = cmp.laps[REF]!.lap, lap = cmp.laps[LAP]!.lap
+  const { cmp, notes, tool } = props, seat = useContext(Seat), on = props.on ?? null, ref = cmp.laps[REF]!.lap, lap = cmp.laps[LAP]!.lap
   const s = useRef({ view: null as MapAt | null, w: 0, h: 0, at: 0, live: null as NoteMark | null, stop: () => {} }).current
   const note = on === null ? undefined : notes[on]
   const window: Span = useMemo(() => {
@@ -50,7 +51,7 @@ export function StoryMap(props: {
   const layers = useCanvas((ctx, size, ink) => {
     if (!s.view || s.w !== size.w || s.h !== size.h) { s.stop(); s.view = viewOf(size, ref, window); s.w = size.w; s.h = size.h }
     const v = s.view
-    drawQuickMap(ctx, size, ink, { laps: [{ lap: ref, slot: 0 }, { lap, slot: 1 }], focus: LAP, parts: cmp.parts, mode: 'quicker' }, v)
+    drawQuickMap(ctx, size, ink, { laps: [{ lap: ref, slot: 0 }, { lap, slot: seat }], focus: LAP, parts: cmp.parts, mode: 'quicker' }, v)
     notes.forEach((n, i) => {
       if (n.mark) paintMark(ctx, size, ink, v, n.mark, on === null || i === on)
       const [a, b] = spanOf(cmp, n), [x, y] = across(size, v, ref, (a + b) / 2), r = (i === on ? 13 : 10) * TEXT
@@ -62,7 +63,7 @@ export function StoryMap(props: {
   }, (ctx, size, ink) => {
     if (!s.view) return
     if (s.live) paintMark(ctx, size, ink, s.view, s.live, true)
-    drawDots(ctx, size, ink, s.view, [ref, lap].map((l, slot) => ({ x: atFraction(l.x, s.at), y: atFraction(l.y, s.at), slot })), 9)
+    drawDots(ctx, size, ink, s.view, [ref, lap].map((l, slot) => ({ x: atFraction(l.x, s.at), y: atFraction(l.y, s.at), slot: slot && seat })), 9)
   }, [cmp, notes, on])
   useEffect(() => {
     if (props.move) props.move.current = (f) => { s.at = f; layers.over() }

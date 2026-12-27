@@ -38,7 +38,7 @@ milliseconds.
 
 | field | | held to |
 |---|---|---|
-| `author` | `handle`, `name`, `avatarSeed` | handle: 2 to 20 of `a-z 0-9 _`; name: 1 to 40 characters |
+| `author` | `handle`, `name`, `avatarSeed` | handle: 2 to 20 of `a-z 0-9 _`; name: 1 to 60 characters (40 until 2026-12-27: a page from before refuses a longer one) |
 | `track` | `name`, `country`, `lengthM`, `outline` | name: 1 to 60; outline: 2 to 1001 points, metres about its own middle |
 | `lapTimeS`, `sharedAt` | the lap time; when it was *shared* | whole milliseconds, under a day; after 2020 |
 | `vehicleClass`, `conditions`, `visibility` | | one of the contract's own |

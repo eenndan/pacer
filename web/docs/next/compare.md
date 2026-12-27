@@ -115,7 +115,7 @@ No lap has video: the stage becomes the map with the ghost race; same transport.
 - Data: post, `api.telemetry(id)`. New: tray, picker.
 
 ### P0-2 One linked cursor
-- Moving the pointer on any chart, map, ruler or scrubber sets `cursor`; all others follow in the same animation frame; paused videos seek (latest wins, `clipSync.ts`). While playing, hover only previews a thin second line; press takes over.
+- A press or a drag on any chart, map, ruler or scrubber sets `cursor`; all others follow in the same animation frame; paused videos seek (latest wins, `clipSync.ts`). Hover only previews a thin second line and the figures there, stopped or playing (SRV-104: a mouse on its way to a button moved stopped films).
 - Readout in the chart's top line, one column per lap: `212 m · C3 | 71 · 73 km/h | Δ +0.333`. Values: `atFraction(v, cursor)`.
 - Magnet: within 6 px of a corner's apex or a brake onset the cursor snaps; Alt disables.
 - Charts: x is the reference's metres (`x=m`), or seconds of each lap (`x=s`, P2).
@@ -564,6 +564,8 @@ All clocks together 0.4 % (0.6) of equal drivers. A gain is told as well: a loss
 | 1 | 131 (150) | 172 (200) | 10 of 11,675 | 0 of 2,621 | 2 % | 18 % |
 | 2 | 191 (210) | 256 (300) | 11 of 11,713 | 2 of 696 | 12 % | 2 % |
 | 3 | 361 (400) | 495 (500) | 16 of 9,126 | 3 of 87 | 75 % | 0.3 % |
+
+**Lost, and won back (SRV-104).** A corner told by itself and its way out told the other way are one row as well, by what is left of the two. Under the limit of that sum it is a trade: neither loss nor gain, with no place in the ranking and nothing to try, under a heading of its own. And parts told together have those told by themselves inside their row: no time stands in two rows.
 
 What is not found stands as before, the corner by itself. Neither by itself but together over §9.3's limits is still told there, a corner with its way out by the same name. Nothing is said of why.
 

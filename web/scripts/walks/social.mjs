@@ -60,6 +60,61 @@ export default {
     await chat.getByRole('link', { name: href }).click()
     await page.waitForURL(/#\/lap\/s3$/)
   } },
+  // "At C4" stood under the picture of a film, and which bend that is was nowhere to be seen, neither when it was chosen nor when it came (SRV-101).
+  'a-corner-of-a-lap-in-a-chat': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/lap/s3')
+    await on('button', 'Send').click()
+    await on('dialog', 'Send').getByRole('button', { name: 'Send to Kerb Heron' }).click()
+    const sheet = on('dialog', 'Send to')
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click()
+    await sheet.waitFor({ state: 'detached' })
+    await go('#/messages/th-rival')
+    const chat = page.getByRole('region', { name: 'Kerb Heron' }), came = chat.getByRole('listitem').filter({ hasText: 'Slipstream Newt' }).last()
+    await came.waitFor()
+    step('the place is chosen')
+    await on('button', 'Attach a lap or a comparison').click()
+    const pick = page.getByRole('dialog').filter({ visible: true }).last()
+    await pick.getByRole('button', { pressed: false }).filter({ has: page.locator('.k-time') }).first().click()
+    const use = pick.getByRole('button', { name: /^(Attach|Add|Use)/ })
+    if (await use.count()) await use.first().click()
+    await chat.getByRole('button', { name: 'C4', exact: true }).click()
+    await chat.locator('.ms-att').getByRole('img', { name: 'The track, C4 marked' }).waitFor()
+    await chat.getByRole('textbox').fill('Later on the brakes there')
+    await chat.getByRole('button', { name: 'Send', exact: true }).click()
+    step('and seen where it is said')
+    const said = chat.getByRole('listitem').filter({ hasText: 'Later on the brakes there' })
+    await said.getByRole('img', { name: 'The track, C4 marked' }).waitFor()
+    expect(await said.locator('canvas').evaluate((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 130 && d[i + 2] < 80 && d[i + 3] > 200) n++; return n }) > 60, 'nothing is lit on the track')
+    expect(await came.getByRole('img', { name: /marked/ }).count() === 0, 'a lap without a place has one')
+  } },
+  // "Nobody by that name." was said to the name of a group one is in: a lap went to it only from its own conversation (SRV-101).
+  'a-lap-goes-to-a-group': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/lap/s3')
+    await on('button', 'Send').click()
+    await on('dialog', 'Send').getByRole('button', { name: 'Send to Sunday crew' }).waitFor()
+    await on('button', 'Write a message with it').click()
+    const sheet = on('dialog', 'Send to'), rows = sheet.getByRole('group', { name: 'Drivers and groups' }).getByRole('button'), find = sheet.getByRole('searchbox', { name: 'Search drivers and groups' })
+    await rows.nth(5).waitFor()
+    const crew = rows.filter({ hasText: 'Sunday crew' }), within = (await crew.locator('.k-meta').innerText()).split(/[ ,]/)[0]
+    await find.fill(within)
+    expect(await crew.count() === 1 && !/Sunday crew/.test(await rows.first().innerText()), `"${within}" finds ${await crew.count()} groups, and first ${await rows.first().innerText()}`)
+    await find.fill('sunday')
+    expect(await rows.count() === 1, `by its name there are ${await rows.count()}`)
+    await rows.first().click()
+    await sheet.getByRole('button', { name: 'Leave out Sunday crew' }).waitFor()
+    await sheet.getByRole('textbox', { name: 'Write a message' }).fill('The quickest of us')
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click()
+    await page.getByText('Sent to Sunday crew').waitFor()
+    await sheet.waitFor({ state: 'detached' })
+    step('in New message too')
+    await go('#/messages')
+    await on('button', 'New message').click()
+    await on('searchbox', 'Search drivers and groups').fill('sunday')
+    await on('dialog', 'New message').getByRole('button', { name: /^Sunday crew/ }).click()
+    const said = page.getByRole('region', { name: 'Sunday crew' }).getByRole('listitem').filter({ hasText: 'The quickest of us' })
+    await said.waitFor()
+    expect(await said.locator('.cc').count() === 1, 'the lap is not with the words')
+  } },
   // A comment was written, and corrected, in a slit of one line; what a field had no room for went without a word; and Save was below every track (SRV-101).
   'words-that-can-be-read': { as: PHONE, walk: async ({ page, go, on, step }) => {
     const long = 'Geschwindigkeitsbegrenzung hin oder her, hier bremst du viel zu früh, und am Ausgang fehlt der Schwung.'

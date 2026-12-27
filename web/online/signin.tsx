@@ -8,7 +8,7 @@ import { toast } from '../src/kit/toast'
 import { api } from '../src/social/api'
 import { clean } from './api'
 import { radioKeys, radioTab } from '../src/social/radioKeys'
-import type { User } from '../src/social/contracts'
+import { DRIVER_NAME_MAX, type User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
 import { KeyLine, accept, addPasskey, anew, askPerson, canPasskey, codeOnScreen, lengthOf, enterCode, enterPasskey, hasPasskey, refuse, sendCode as send, state, type Asked, type Entered, type State, type What } from './account'
 import { Shut } from './leave'
@@ -96,7 +96,7 @@ function Name(props: { user: User; done: () => void }) {
         <button type="button" aria-label="Other helmets" onClick={() => deal(faces.map(other))}><Icon name="arrow-counter-clockwise" size={20} /></button>
       </div>
       <h3>Your name and picture</h3>
-      <label>Name<input ref={first} name="name" autocomplete="name" maxLength={40} required value={name} onInput={(e) => named(e.currentTarget.value)} /></label>
+      <label>Name<input ref={first} name="name" autocomplete="name" maxLength={DRIVER_NAME_MAX} required value={name} onInput={(e) => named(e.currentTarget.value)} /></label>
       <label>Username<span class="si-at"><i aria-hidden="true">@</i><input name="handle" autocomplete="off" autocapitalize="none" spellcheck={false} maxLength={21} required value={handle} onInput={(e) => { type(true); say(null); setHandle(e.currentTarget.value) }} /></span></label>
       <Wrong line={error} />
       <button type="submit" class="k-btn primary big wide" disabled={busy || !name.trim() || !handle.trim()}>Continue</button>

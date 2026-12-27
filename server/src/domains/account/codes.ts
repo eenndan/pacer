@@ -34,7 +34,8 @@ const same = (a: string, b: string): boolean => { const x = new TextEncoder().en
 const hash = (c: Ctx, id: string, email: string, code: string): Promise<string> => keyed(c, `${id}|${email}|${code}`)
 
 /** How whoever asks was in this account before. `now`: signed in to it at this moment. `share`: whose share of the codes is theirs, by the browser, which is named so that it stays the same whoever signs in there, or by the
- *  session; null, a stranger's. It is told to nobody else, and changes the answer only where a share is used up. */
+ *  session; null, a stranger's. It changes the answer only where a share is used up: whoever sits
+ *  at a computer somebody signed in at can find out so that this address was in there, for three mails to it (docs/SAFETY.md, 2). To close that, the page could no longer say that three codes are on their way. */
 async function wasThere(c: Ctx, email: string, browser: string | null): Promise<{ now: boolean; share: string | null }> {
   const r = await c.one<{ id: string; known: string | null }>(sql`SELECT u.id, (SELECT k.id FROM known k WHERE k.hash = ${browser} AND k.user_id = u.id) AS known FROM users u WHERE u.email = ${email}`), now = !!r && r.id === (c.shut ?? c).who
   return { now, share: r?.known ?? (now ? 'session' : null) }
@@ -54,7 +55,8 @@ export async function sendCode(c: Ctx, email: string, what: What, token?: unknow
   if (!now && checks(c.env) && !(token !== undefined && await passed(c, token))) return { check: true }
   // Before it is counted: what sends no mail takes nothing of the share.
   if (!(await c.one(sql`SELECT 1 WHERE ${alive}`))) throw wait
-  if (!own) await limit(c, 'code-ip', 60, 36e5, addressOf(c))
+  // A whole paddock joins behind one address, and some of them ask twice (SRV-102). What a line may have sent in a day is `mayMail`.
+  if (!own) await limit(c, 'code-ip', 200, 36e5, addressOf(c))
   await limit(c, 'code-from', 6, 9e5, asker)
   await limit(c, 'code-from-day', 8, DAY, asker, { line: enough })
   // Only what somebody's own share lets through takes of what all on their line have.

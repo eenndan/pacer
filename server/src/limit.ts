@@ -28,7 +28,7 @@ export const LOT = 'That was a lot at once. Try again in a while.'
  *  what anybody does by hand. The first figure is an account's first day; it grows by itself, evenly, and is the second after a week (SRV-98): an account costs nothing to make. Defaults applied 2026-12-26 (docs/SAFETY.md). */
 const A_DAY: Readonly<Record<string, readonly [first: number, full: number]>> = {
   message: [300, 3000], thread: [15, 100], comment: [80, 600], 'analysis-comment': [80, 600], tie: [100, 1000], report: [10, 100],
-  share: [100, 1000], blob: [400, 4000], club: [3, 20], challenge: [5, 40], 'take-out': [10, 10],
+  share: [100, 1000], blob: [400, 4000], club: [3, 20], 'club-tell': [4, 12], 'club-remind': [4, 12], 'club-answer': [40, 200], challenge: [5, 40], 'take-out': [10, 10],
 }
 /** An account of its first week, or nobody's. */
 const isNew = (c: Ctx): boolean => !c.me || c.now - c.me.since < 7 * DAY
@@ -156,5 +156,12 @@ export async function maySend(c: Ctx, bytes: number): Promise<() => Promise<unkn
 }
 /** So many codes are sent for one line in a day: each is a mail that is paid for. */
 export const mayMail = (c: Ctx): Promise<void> => { const { key, times } = lineOf(c); return limit(c, 'code-line-day', 300 * times, DAY, key, { line: 'Many codes were sent to your network today. Try another connection, or tomorrow. A passkey still works.' }) }
+/** So many problems are told in a day (domains/people/notices.ts): each is up to 13 KB in the database and a person's time. A whole paddock may stand behind one address, so a line has a hundred, which is a megabyte; of IPv6 it is the line
+ *  and not its networks, for a customer has 65,536 of those. Who has an account has ten of their own, and after a week nobody else on the line counts for them. */
+export async function mayTell(c: Ctx): Promise<void> {
+  const { key, times } = lineOf(c)
+  if (c.me) { await limit(c, 'notice', 5, 36e5, c.who); await limit(c, 'notice-own', 10, DAY, c.who, { line: 'You reported many problems today. More can come tomorrow.' }) } else await limit(c, 'notice', 60, 36e5, addressOf(c))
+  if (isNew(c)) await limit(c, 'notice-line', 100 * times, DAY, key, { line: 'Many problems were reported from your network today. Try another connection, or tomorrow.' })
+}
 /** So many accounts are made from one line in a day. Phones share one, by the thousand: what keeps a flood off is what a line's new accounts may do together, above. Not said before the code is right, for it would tell who has an account. */
 export const mayJoin = (c: Ctx): Promise<void> => { const { key, times } = lineOf(c); return limit(c, 'join-up', 200 * times, DAY, key, { line: 'Many new accounts were made from your network today. Try another connection, or tomorrow.' }) }

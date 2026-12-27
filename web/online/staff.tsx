@@ -17,7 +17,7 @@ import './signin.css'
 import './staff.css'
 import { ask } from './wire'
 
-const KIND = { driver: 'Driver', lap: 'Lap', comment: 'Comment', club: 'Club', challenge: 'Challenge', message: 'Message', story: 'Story', analysis: 'Comparison', 'analysis-comment': 'Comment under a comparison', 'duel-word': 'Said in a duel', 'day-word': 'Said in a day', review: 'Review', notice: 'Problem' } as const
+const KIND = { driver: 'Driver', lap: 'Lap', comment: 'Comment', club: 'Club', challenge: 'Challenge', message: 'Message', story: 'Story', analysis: 'Comparison', 'analysis-comment': 'Comment under a comparison', 'duel-word': 'Said in a duel', 'day-word': 'Said in a day', review: 'Review', 'club-post': 'Club news', 'club-answer': 'Answer in a club', notice: 'Problem' } as const
 const DONE: Record<Outcome, string> = { nothing: 'Nothing wrong', hide: 'Hidden', ban: 'Account shut', done: 'Something was done' }
 const DID: Record<Did, string> = { nothing: 'found nothing wrong', hide: 'hid', ban: 'shut the account', done: 'did something about it', show: 'put back', unban: 'opened the account again', undo: 'took a decision back', stays: 'left the account shut' }
 const Tabs = ({ at }: { at: 'open' | 'settled' | 'log' | 'health' }) => <Segmented look="tabs" label="What staff look after" value={at} options={[{ value: 'open', label: 'Open', href: '#/staff' }, { value: 'settled', label: 'Settled', href: '#/staff?settled' }, { value: 'log', label: 'Log', href: '#/staff?log' }, { value: 'health', label: 'Server', href: '#/staff?health' }]} />
@@ -79,7 +79,7 @@ function One({ r, busy, decide, back }: { r: StaffReport; busy: boolean; decide:
   const shown = !now.gone && !now.closed && !now.hidden && !now.shut, lap = r.kind === 'lap' ? r.aboutId : r.lap?.id
   const href = !shown ? null : r.kind === 'driver' ? who && to.user(now.who?.handle ?? who.handle) : r.kind === 'club' ? to.club(r.aboutId) : r.kind === 'challenge' ? to.challenge(r.aboutId) : r.kind === 'analysis' ? to.analysis(r.aboutId) : r.kind === 'story' && who ? to.stories(who.handle) : lap ? to.lap(lap) : null
   const renamed = r.kind === 'driver' && now.who && who && (now.who.name !== who.name || now.who.handle !== who.handle || now.who.bio !== who.bio) ? `${now.who.name} · @${now.who.handle}${now.who.bio ? `\n${now.who.bio}` : ''}` : null
-  const other = [now.name && now.name !== r.about?.name ? now.name : '', r.kind !== 'driver' && (now.text ?? '') !== (r.text ?? '') ? now.text || 'No words any more' : ''].filter(Boolean).join('\n')
+  const other = [now.name && now.name !== r.about?.name ? now.name : '', r.kind !== 'driver' && r.kind !== 'notice' && (now.text ?? '') !== (r.text ?? '') ? now.text || 'No words any more' : ''].filter(Boolean).join('\n')
   const is = now.gone ? 'Deleted since' : [now.shut ? 'Their account is shut' : '', now.hidden ? 'Hidden from others' : '', now.closed ? 'Only its driver sees it' : (renamed ?? other)].filter(Boolean).join('\n')
   const was = r.kind === 'driver' ? who?.bio : r.text
   return (
@@ -87,13 +87,14 @@ function One({ r, busy, decide, back }: { r: StaffReport; busy: boolean; decide:
       {who ? <div class="stf-av"><Avatar user={who} size={40} /></div> : null}
       <div class="stf-who"><b>{href ? <a href={href}>{name}</a> : name}</b>
         <p class="k-meta">{[KIND[r.kind], who ? `@${who.handle}` : ''].filter(Boolean).join(' · ')}</p>
-        <p class="k-meta" title={when(r.at)}>{plural(r.times, 'report')} · {since(r.at)}{r.by ? ` · last by @${r.by}` : ''}</p></div>
+        <p class="k-meta" title={when(r.at)}>{plural(r.times, 'report')}{r.guests ? `, ${r.guests === r.times ? 'all' : r.guests} without an account` : ''} · {since(r.at)}{r.by ? ` · last by @${r.by}` : ''}</p></div>
       <div class="stf-why">{r.reasons.map((x) => <span key={x}>{x}</span>)}</div>
       <div><dl class="stf-was">
-        {r.said.map((x) => <div key={x.ref}><dt>{x.name ? `Somebody who gives the name ${x.name}` : 'Somebody'} writes · {x.ref}{x.mail ? <> · {x.mail}, not checked</> : null}</dt><dd>{x.words}</dd></div>)}
+        {[...r.said.slice(0, 10), ...(r.unread ? [null] : []), ...r.said.slice(10)].map((x) => x === null ? <div key="more"><dt>{r.unread} more between these</dt><dd><button type="button" class="k-btn small" onClick={() => void readAll(r)}>Read all {r.said.length + r.unread!}</button></dd></div> : <div key={x.ref}><dt>{x.name ? `Somebody who gives the name “${x.name}”` : 'Somebody'} writes · {x.ref}{x.mail ? <> · {x.mail}, not checked</> : null}</dt><dd>{x.words}</dd></div>)}
         {r.lap ? <div><dt>Lap</dt><dd>{r.lap.trackName} <LapTime s={r.lap.lapTimeS} /></dd></div> : null}
         <div><dt>{r.kind === 'notice' ? 'Where' : is ? 'When reported' : 'When reported, and now'}</dt><dd>{was || 'No words'}</dd></div>
         {is ? <div><dt>Now</dt><dd class="is">{is}</dd></div> : null}
+        {r.before ? <div><dt>Before</dt><dd title={when(r.before.at)}>{DONE[r.before.outcome] ?? 'Settled'} · {since(r.before.at)}</dd></div> : null}
         {r.outcome ? <div><dt>Decided</dt><dd title={when(r.doneAt!)}>{DONE[r.outcome]} · {since(r.doneAt!)}{r.doneBy ? ` · @${r.doneBy}` : ''}{r.why ? `\n“${r.why}”` : ''}</dd></div> : null}
       </dl></div>
       <div class="stf-do" role="group" aria-label={`What is done about ${title}`}>
@@ -110,6 +111,15 @@ function One({ r, busy, decide, back }: { r: StaffReport; busy: boolean; decide:
   )
 }
 
+/** All that was written of one thing, the first said first: who writes often buries nobody else's. */
+const readAll = (r: StaffReport): Promise<void> => openSheet({ title: `What was written, ${r.said.length + (r.unread ?? 0)}`, tall: 0.9 }, () => <Said of={r.key} />)
+function Said({ of }: { of: string }) {
+  const read = (at: string | null) => ask<{ items: StaffReport['said']; next: string | null }>('more/staff/said', [of, at]), page = useAsync(() => read(null), []), [busy, set] = useState(false)
+  if (page.error) return <Failed line={page.error} retry={page.retry} />
+  if (!page.data) return <Skeleton h={120} />
+  const { items, next } = page.data, more = async () => { set(true); try { const p = await read(next); page.set((was) => ({ next: p.next, items: [...was.items, ...p.items] })) } catch (e) { toast(lineOf(e), { bad: true }) } set(false) }
+  return <><dl class="stf-was">{items.map((x) => <div key={x.ref}><dt>{x.name ? `Somebody who gives the name “${x.name}”` : 'Somebody'} writes · {x.ref}{x.mail ? ` · ${x.mail}, not checked` : ''}</dt><dd>{x.words}</dd></div>)}</dl>{next ? <button type="button" class="k-btn" disabled={busy} onClick={() => void more()}>More</button> : null}</>
+}
 /** For what was told in words: what a link names is taken out of sight. The report itself is settled by itself. */
 const hideAt = (link: string): Promise<void> => openSheet({ title: 'Hide what a link names' }, (close) => <ByLink link={/#\/\S+/.exec(link) ? link : ''} close={close} />)
 function ByLink(p: { link: string; close: () => void }) {

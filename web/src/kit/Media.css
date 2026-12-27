@@ -1,9 +1,13 @@
 .k-media { position: relative; display: block; width: 100%; overflow: hidden; background: #0b0b0d; color: #fff; touch-action: manipulation; isolation: isolate; }
 .k-media > :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .k-media.contain > :is(img, video) { object-fit: contain; }
 .k-media > .k-art { position: absolute; inset: 0; }
+.k-media { transition: scale var(--d-2) var(--out); } .k-media[data-felt] { scale: .985; } @media (prefers-reduced-motion: reduce) { .k-media[data-felt] { scale: none; opacity: .85; } }
 .k-media > video { opacity: 0; transition: opacity var(--d-2); } .k-media.live > video { opacity: 1; }
 .k-media.wait::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, #0000 30%, #ff7a451f 50%, #0000 70%) 150% 0 / 250% 100% no-repeat, #141417; animation: k-sheen 1.6s .15s linear infinite; }   /* its picture is on the way: no black hole (SRV-54) */
 .k-media-scrim { position: absolute; inset: auto 0 0; height: 45%; background: var(--g-scrim); pointer-events: none; }
+/* On a phone the words reach higher: over a bright film the time of a lap had 2.2 to 1 (SRV-105). */
+@media (max-width: 767px) { .k-media-scrim { height: 60%; background: linear-gradient(to top, #000000c8 0, #000000b8 55%, #0000); } }
+@media (max-width: 340px) { .k-media-scrim { height: 76%; } }
 .k-media-hit { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: none !important; -webkit-user-select: none; user-select: none; } .k-media-hit:focus-visible { outline-offset: -4px; }
 .k-media-over { position: absolute; inset: 0; pointer-events: none; } .k-media-over :is(button, a) { pointer-events: auto; }
 .k-media-play { position: absolute; left: 50%; top: 50%; display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; margin: -32px; border-radius: 50%; background: #0b0b0d99; pointer-events: none; }

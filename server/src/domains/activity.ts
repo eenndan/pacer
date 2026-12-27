@@ -1,36 +1,49 @@
 // Activity: what is told, how much is unread. A row of `news` holds ids (src/news.ts); here it becomes what a page shows, by what the reader may see NOW: whose
 // lap, words, duel or person is gone, shut or blocked is left out. Everything a page of it needs is asked for at once, a question a kind.
-import type { ActivityItem, ActivityPage, VehicleClass } from '../../../web/src/social/contracts'
+import type { User, ActivityItem, ActivityPage, VehicleClass } from '../../../web/src/social/contracts'
 import { lined } from '../../../web/src/boards/lined'
 import { placeFor } from '../../../web/src/compare/level'
 import { between } from '../between'
 import { type Ctx, cursorIn, cursorOf, need, no } from '../ctx'
 import { keptIn, peopleOf } from '../dress'
 import { tell } from '../live'
-import { open, seesLap, unblocked, unmuted } from '../see'
+import { cut, open, seesLap, unblocked, unmuted } from '../see'
 import { and, list, sql, Sql } from '../sql'
 import { countedIn, standingsIn } from './groups'
+import { clubsIn, postsIn } from './groups/posts'
 import { type FilmNotice, filmNoticeOf } from './laps/films'
 import { type NoticeData, noticeOf } from './people/reports'
 import type { SocialPart } from './table'
 
 const PAGE = 20
 /** More are not counted: the page says 99+. */
-const COUNTED = 100
+const COUNTED = 100, FEW = 10
 interface Row { id: number; kind: ActivityItem['kind']; who_id: string | null; at: number; key: string; data: string }
 /** What may stand in a row's data; which of it does depends on the kind. */
-type Data = Partial<{ lap: string; by: string; comment: string; analysis: string; duel: string; ask: string; review: string; challenge: string; day: string; text: string; targetS: number; atM: number; what: string }>
+type Data = Partial<{ lap: string; by: string; comment: string; analysis: string; duel: string; ask: string; review: string; challenge: string; day: string; post: string; club: string; off: string; text: string; targetS: number; atM: number; what: string }>
 const of = (s: string): Sql => new Sql(s, [])
 
 /** Theirs to hear of: by nobody blocked or shut out; by a muted one only what they did with the reader's own (as the page has it: likes, comments, records). */
 const heard = (c: Ctx): Sql => and(sql`n.user_id = ${c.who}`, sql`(n.who_id IS NULL OR n.who_id = ${c.who} OR (${unblocked(c, of('n.who_id'))} AND (n.kind IN ('like', 'comment', 'follow', 'beaten', 'duel-ended') OR ${unmuted(c, of('n.who_id'))})))`)
+/** The same, for many at once: how they and the reader are tied is read once. */
+const heardOf = (c: Ctx): Sql => { const who = of("COALESCE(n.who_id, '')"); return and(sql`n.user_id = ${c.who}`, sql`(n.who_id IS NULL OR n.who_id = ${c.who} OR (${who} NOT IN ${cut(c)} AND (n.kind IN ('like', 'comment', 'follow', 'beaten', 'duel-ended') OR ${who} NOT IN (SELECT to_id FROM ties WHERE kind = 'mute' AND by_id = ${c.who}))))`) }
+/** Who did these, but for those shut out. Whoever is no more has no row here (it goes with them). */
+async function present(c: Ctx, rows: readonly Row[]): Promise<Map<string, User>> {
+  const ids = [...new Set(rows.flatMap((r) => r.who_id ?? []))]
+  // The list of those shut out is short; a look at each person costs three rows. So the list is read where many are named, as far as that is worth it.
+  let out = ids.length > FEW ? await c.all<{ id: string }>(sql`SELECT id FROM users WHERE banned_at IS NOT NULL LIMIT ${2 * ids.length + 1}`) : null
+  if (!out || out.length > 2 * ids.length) out = await c.all<{ id: string }>(sql`SELECT id FROM users WHERE id IN ${list(ids)} AND +banned_at IS NOT NULL`)
+  const shut = new Set(out.map((u) => u.id))
+  return new Map(rows.flatMap((r) => (r.who_id !== null && !shut.has(r.who_id) ? [[r.who_id, { id: r.who_id } as User] as const] : [])))
+}
 
-async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
+/** `who`: those who are there, where they are only counted; else each as a page shows them. */
+async function dress(c: Ctx, rows: readonly Row[], who?: Promise<Map<string, User>>): Promise<ActivityItem[]> {
   const all = rows.map((r) => ({ r, d: JSON.parse(r.data) as Data })), ids = (k: keyof Data): string[] => [...new Set(all.flatMap(({ d }) => (typeof d[k] === 'string' ? d[k] as string : [])))]
   /** Nothing is asked where nothing is named. */
   const some = async <T extends { id: string }>(named: string[], q: (l: Sql) => Sql): Promise<Map<string, T>> => new Map((named.length ? await c.all<T>(q(list(named))) : []).map((x) => [x.id, x]))
-  const [people, laps, comments, analyses, duels, asks, reviews, challenges, passed, days] = await Promise.all([
-    peopleOf(c, all.flatMap(({ r }) => r.who_id ?? [])),
+  const [people, laps, comments, analyses, duels, asks, reviews, challenges, passed, days, told, clubs] = await Promise.all([
+    who ?? peopleOf(c, all.flatMap(({ r }) => r.who_id ?? [])),
     some<{ id: string; t: string; k: string; s: number; level_s: number | null; open_ms: number | null; caption: string }>([...ids('lap'), ...ids('by')], (l) => sql`SELECT l.id, t.name AS t, l.vehicle_class AS k, l.lap_time_s AS s, l.level_s, l.open_ms, l.caption FROM laps l JOIN tracks t ON t.id = l.track_id WHERE l.id IN ${l} AND ${seesLap(c)}`),
     some<{ id: string; text: string }>(ids('comment'), (l) => sql`SELECT id, text FROM comments WHERE id IN ${l} AND gone_at IS NULL AND hidden_at IS NULL`),
     some<{ id: string; title: string }>(ids('analysis'), (l) => sql`SELECT x.id, x.title FROM analyses x WHERE x.id IN ${l} AND x.hidden_at IS NULL AND ${open(c, of('x.author_id'), of('x.visibility'))}
@@ -41,6 +54,8 @@ async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
     ids('challenge').length ? standingsIn(c, ids('challenge')) : new Map<string, never>(),
     countedIn(c, all.flatMap(({ r, d }) => (r.kind === 'passed' && d.challenge && d.by ? [[d.challenge, d.by] as const] : []))),
     some<{ id: string; t: string; there: number | null; no: number | null }>(ids('day'), (l) => sql`SELECT d.id, t.name AS t, p.in_at AS there, p.no_at AS no FROM days d JOIN tracks t ON t.id = d.track_id JOIN day_people p ON p.day_id = d.id AND p.user_id = ${c.who} WHERE d.id IN ${l}`),
+    postsIn(c, ids('post'), all.flatMap(({ r, d }) => (r.kind === 'club-answer' && d.post ? [d.post] : []))),
+    clubsIn(c, ids('club')),
   ])
   const lap = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, trackName: l.t, vehicleClass: l.k as VehicleClass, lapTimeS: l.s } }
   const by = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, lapTimeS: l.s } }
@@ -68,6 +83,8 @@ async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
       case 'ending': case 'ended': return ch ? { challenge: { id: d.challenge!, title: ch.title }, lap: ch.lap, rank: ch.rank, of: ch.of } : null
       case 'passed': return ch && mine && theirs && passed.has(`${d.challenge} ${theirs.id}`) ? { challenge: { id: d.challenge!, title: ch.title }, lap: mine, by: theirs, ...level(d) } : null
       case 'day': { const x = days.get(d.day ?? ''), text = d.text ?? (x?.there || x?.no ? 'answered' : undefined); return x && (!d.text || x.there) ? { trackName: x.t, href: `#/day/${x.id}`, ...(text ? { text } : {}) } : null }
+      case 'club': if (d.off) { const k = clubs.get(d.club ?? ''); return k ? { club: k, on: d.off, off: true, href: `#/club/${encodeURIComponent(k.id)}?told` } : null } else { const x = told.get(d.post ?? ''); return x ? { text: x.text, club: x.club, ...(x.on ? { on: x.on } : {}), ...(x.on && !x.mine ? { asks: true } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told` } : null }
+      case 'club-answer': { const x = told.get(d.post ?? ''); return x?.last ? { who: x.last, club: x.club, of: x.of, ...(x.on ? { yes: x.yes } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told` } : null }
       case 'notice': return 'film' in d ? mine ? { lap: mine, text: filmNoticeOf(d as unknown as FilmNotice), open: { kind: 'lap', postId: mine.id } } : null : { text: noticeOf(d as unknown as NoticeData) }
       default: return null
     }
@@ -95,8 +112,9 @@ export const social = {
   /** Of those that would be shown: a like of a lap since deleted is no news. */
   unread: async (c) => {
     if (!c.me) return 0
-    const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM news n WHERE ${heard(c)} AND n.at > (SELECT seen_at FROM users WHERE id = ${c.who}) ORDER BY n.at DESC LIMIT ${COUNTED}`)
-    return rows.length ? (await dress(c, rows)).length : 0
+    const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM news n WHERE ${heardOf(c)} AND n.at > (SELECT seen_at FROM users WHERE id = ${c.who}) ORDER BY n.at DESC LIMIT ${COUNTED}`)
+    // It is asked on every page, and no name of them is shown: of who did it, it is enough that they are not shut out.
+    return rows.length ? (await dress(c, rows, present(c, rows))).length : 0
   },
   /** Only moves forward, and never past now: what comes later was not read. */
   seen: async (c, at) => {

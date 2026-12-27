@@ -109,7 +109,7 @@ function One(props: { row: Row; now: number; made: boolean; fresh: boolean; lap?
         <span class={`ac-badge ${look.tone}`} aria-hidden="true"><Icon name={look.icon} size={11} fill /></span>
       </a>
       <a class="ac-what" href={hrefFor(row)}>
-        <span><b>{look.own || (row.kind === 'day' && i.text === 'over') ? 'You' : i.who.name}</b>{who.length === 2 ? <> and <b>{who[1]!.name}</b></> : two ? <> and <b>{who.length - 1} others</b></> : null}{row.kind === 'rival' ? '' : ' '}{look.text(row)}</span>
+        <span class={look.long && 'ac-long'}><b>{look.own || (row.kind === 'day' && i.text === 'over') ? 'You' : i.who.name}</b>{who.length === 2 ? <> and <b>{who[1]!.name}</b></> : two ? <> and <b>{who.length - 1} others</b></> : null}{row.kind === 'rival' ? '' : ' '}{look.text(row)}</span>
         <time dateTime={new Date(row.at).toISOString()} title={when(row.at)}>{ago(row.at, props.now)}{props.made ? ' · Sample' : ''}</time>
       </a>
       {/* Whom one follows already is nothing to be done about (SRV-101): "Following" stood beside each. */}

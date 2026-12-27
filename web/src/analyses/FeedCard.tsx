@@ -7,8 +7,8 @@ import { likeAnalysis } from '../community/api/analyses'
 import type { Analysis } from '../community/types'
 import ComparePlayer from '../compare/ComparePlayer'
 import { nameOf } from '../compare/names'
-import { lossesOf, partSays, summary } from '../compare/say'
-import { runsOf } from '../compare/spread'
+import { lostCorners, partSays, summary } from '../compare/say'
+import { rowsOf } from '../compare/walk'
 import type { CompareEngine, Span } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -22,13 +22,14 @@ import { usePoster } from '../world/WorldPoster'
 import { compared } from './compared'
 import { LAP, REF, ago, stopOf } from './model'
 import { Slot } from './parts'
+import { Seat, useNumbers } from './seat'
 import { usePair, type Pair } from './usePair'
 import { useSides } from './useSides'
 import './card.css'
 import './story.css'
 
 function Live(props: { pair: Pair; x: Analysis }) {
-  const { pair, x } = props, { sides, moved, level } = useSides(pair), sync = useRef<CompareEngine | null>(null)
+  const { pair, x } = props, numbers = useNumbers(), { sides, moved, level } = useSides(pair), sync = useRef<CompareEngine | null>(null)
   const window = useMemo((): Span => { const n = x.notes[0]; if (!n) return [0, 1]; const s = stopOf(pair.cmp, n); return [s.lead, Math.min(1, s.end + 0.02)] }, [pair.cmp])
   // Not before both pictures are there.
   useEffect(() => {
@@ -36,7 +37,7 @@ function Live(props: { pair: Pair; x: Analysis }) {
     void sync.current?.settled().then(() => { const e = sync.current; if (!off && e && !e.playing) e.toggle() })
     return () => { off = true }
   }, [sides])
-  return <ComparePlayer a={sides[0]} b={sides[1]} level={level} sync={sync} onPlace={moved} focus={1} chrome="bare" view="stack" window={window} loop />
+  return <ComparePlayer numbers={numbers} a={sides[0]} b={sides[1]} level={level} sync={sync} onPlace={moved} focus={1} chrome="bare" view="stack" window={window} loop />
 }
 function Awake(props: { x: Analysis }) {
   const { pair } = usePair(props.x.a.id, props.x.b.id, undefined, props.x.id)
@@ -52,7 +53,7 @@ export function useFinding(x: Analysis): string {
   const [finding, find] = useState('')
   useEffect(() => {
     let off = false
-    compared(x.a, x.b, x.id).then(({ cmp }) => { const l = lossesOf(cmp, LAP, REF), top = l.lose.find((r) => r.corner) ?? (runsOf(cmp, LAP, REF).some((r) => r.ms > 0) ? undefined : l.lose[0] ?? l.gain[0]); const who = { names: [nameOf(x.b), nameOf(x.a)], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; if (!off) find(top ? partSays(cmp, top.part, who) : summary(cmp, who)[1] ?? '') }, console.error)
+    compared(x.a, x.b, x.id).then(({ cmp }) => { const l = rowsOf(cmp, LAP), top = lostCorners(cmp, LAP, REF)[0]?.part ?? (l.runs.some((r) => r.ms > 0) ? undefined : [...l.lose, ...l.gain].find((x) => !x.run && !x.of)?.from)   /* half of a corner with its way out is not named by itself */; const who = { names: [nameOf(x.b), nameOf(x.a)], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; if (!off) find(top !== undefined ? partSays(cmp, top, who) : summary(cmp, who)[1] ?? '') }, console.error)
     return () => { off = true }
   }, [x.a.id, x.b.id])
   return finding
@@ -68,12 +69,12 @@ export function LivePair(props: { of: Analysis; still?: boolean; leave?: () => v
     return () => { clearTimeout(timer); look.disconnect() }
   }, [still])
   return (
-    <a ref={box} class={`an-media ${still ? 'still' : ''}`} href={to.analysis(x.id)} onClick={props.leave} data-theme="dark" aria-label={`Open the comparison: ${x.title}`}>
+    <Seat.Provider value={x.seat ?? 1}><a ref={box} data-seat={x.seat} class={`an-media ${still ? 'still' : ''}`} href={to.analysis(x.id)} onClick={props.leave} data-theme="dark" aria-label={`Open the comparison: ${x.title}`}>
       <Half p={x.b} slot={0} still={still} /><Half p={x.a} slot={1} still={still} />
       <DeltaPill s={x.a.lapTimeS - x.b.lapTimeS} level={lapLevel(x.a, x.b)} size="l" />
       {seen ? <Awake x={x} /> : null}
       <span class="an-tag"><Icon name="square-split-horizontal" size={16} />Comparison</span>
-    </a>
+    </a></Seat.Provider>
   )
 }
 export function AnalysisCard(props: { of: Analysis; still?: boolean; i?: number; n?: number }) {

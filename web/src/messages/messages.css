@@ -10,7 +10,6 @@
 .ms-last { display: flex; min-width: 0; font-size: 14px; line-height: 18px; color: var(--fg-2); white-space: pre; } .ms-last > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .ms-last > time { flex: none; color: var(--fg-3); }
 .ms-row.new b { font-weight: 750; } .ms-row.new .ms-last > span { color: var(--fg); font-weight: 600; }
 .ms-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--flame); } .ms-quiet { color: var(--fg-3); }
-.ms-faces { position: relative; display: block; flex: none; } .ms-faces > .k-av { position: absolute; top: 0; right: 0; } .ms-faces > .k-av:last-child { inset: auto auto 0 0; box-shadow: 0 0 0 3px var(--bg); border-radius: 50%; }
 
 .ms-chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .ms-top { display: flex; align-items: center; gap: var(--s1); min-height: 72px; padding: 0 var(--s3) 0 var(--s5); border-bottom: 1px solid var(--hair); } .ms-back { display: none; }

@@ -8,3 +8,5 @@
 /* No room for the units beside the figures: the table one press away has them, and the button's name. */
 @media (max-width: 359px) { .cmp .wy { gap: 6px; padding-inline: var(--s2); } .wy-c i { display: none; } }
 :root[data-big] .cmp .wy { flex-wrap: wrap; } :root[data-big] .wy-c { flex: 1 0 auto; } :root[data-big] .wy-c small { overflow: visible; }
+/* Whose it is, where it is not one's own (SRV-104). */
+.wy > .cs-dot { margin-left: calc(-1 * var(--s1)); }

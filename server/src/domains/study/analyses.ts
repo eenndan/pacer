@@ -85,7 +85,7 @@ export const analyses = {
   },
   postAnalysis: async (c, v: unknown): Promise<Analysis> => {
     need(c)
-    const d = only(v, 'key', 'a', 'b', 'title', 'text', 'notes', 'visibility', 'answers', 'talk', 'sound', 'more', 'standsM'), table = tableIn(d, d.a, d.b), id = keyed('an', c, d.key), ids = [idIn(d.a), idIn(d.b)], laps = await lapsBy(c, ids), a = laps.get(ids[0]!), b = laps.get(ids[1]!)
+    const d = only(v, 'key', 'a', 'b', 'title', 'text', 'notes', 'visibility', 'answers', 'talk', 'sound', 'more', 'standsM', 'seat', 'look'), table = tableIn(d, d.a, d.b), id = keyed('an', c, d.key), ids = [idIn(d.a), idIn(d.b)], laps = await lapsBy(c, ids), a = laps.get(ids[0]!), b = laps.get(ids[1]!)
     if (!a || !b) throw lost('One of the laps')
     if (a.id === b.id || a.track.id !== b.track.id) throw no('Two laps of one track can be compared.')
     for (const p of [a, b]) if (!p.source) await reach(c, p.author.id, 'compare').catch((e) => { throw e instanceof SocialError && e.code === 'forbidden' ? new SocialError('forbidden', `${p.author.name} doesn't take comparisons with their laps.`) : e })
@@ -100,7 +100,10 @@ export const analyses = {
     return x
   },
   editAnalysis: async (c, of: unknown, v: unknown): Promise<Analysis> => {
-    const id = idIn(of), { a_id, b_id } = await mine(c, id), d = only(v, 'title', 'text', 'notes', 'visibility', 'talk')
+    const id = idIn(of), { a_id, b_id } = await mine(c, id)
+    const d = only(v, 'title', 'text', 'notes', 'visibility', 'talk')
+    // Its author may have lost one of the laps: what they cannot see any more they cannot write on, but close it, or take their voice away, though nothing can be shown for it.
+    if ((['title', 'text', 'notes'].some((k) => d[k] !== undefined) || d.talk || (d.visibility !== undefined && d.visibility !== 'private')) && !(await rows(c, sql`x.id = ${id}`)).length) throw lost('That comparison')
     const set = [sql`edited_at = ${c.now}`, ...(d.title === undefined ? [] : [sql`title = ${text(d.title, 80, 'Give it a title.')}`]), ...(d.text === undefined ? [] : [sql`text = ${text(d.text, 500)}`]), ...(d.notes === undefined ? [] : [sql`notes = ${JSON.stringify(notesOf(d.notes, [a_id, b_id]))}`]), ...(d.visibility === undefined ? [] : [sql`visibility = ${seenBy(d.visibility)}`]),
       // Of a talk its words can be typed anew, and no more; or it goes, with its sound.
       ...(d.talk === undefined ? [] : d.talk === null ? [sql`talk = NULL, sound_key = NULL`] : [sql`talk = json_set(talk, '$.words', ${text((d.talk as { words?: unknown }).words, 1000)})`])]

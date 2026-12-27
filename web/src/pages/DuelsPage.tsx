@@ -19,7 +19,7 @@ import '../duels/duels.css'
 
 function Card({ d, first }: { d: Duel; /** Of all that wait, the one with the filled button. */ first?: boolean }) {
   const [busy, set] = useState(false), mine = d.state === 'asked' && d.me === 'to'
-  const answer = async (yes: boolean) => { set(true); try { await answerDuel(d.id, yes); if (yes) { location.hash = to.duel(d.id); toast("It's on") } } catch (e) { toast(lineOf(e), { bad: true }) } set(false) }
+  const answer = async (yes: boolean) => { set(true); try { await answerDuel(d.id, yes); if (yes) { location.hash = to.duel(d.id); toast("It's on") } else toast('Declined') } catch (e) { toast(lineOf(e), { bad: true }) } set(false) }
   return (
     <li class="du-card">
       <a href={to.duel(d.id)} aria-label={`${headline(d)}, ${d.track.name}`}><Arena duel={d} small /></a>

@@ -82,8 +82,8 @@ function land(): void {
     const h = find()
     if (!h || h === old || h === now) return      // still watched: a page may draw its head again with its data
     if (!h.hasAttribute('tabindex')) h.tabIndex = -1
-    ours = h
     h.focus({ preventScroll: true })
+    if (document.activeElement === h) ours = h   // under a sheet that is still going it takes none: again then (SRV-105)
   }
   const mo = (landing = new MutationObserver(() => requestAnimationFrame(seek)))
   mo.observe(document.body, { childList: true, subtree: true })

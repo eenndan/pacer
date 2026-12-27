@@ -18,7 +18,7 @@ import { LOCK, claim, isMaking, release, tell } from './clipState'
 import { NoFiles, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, canWriteFiles, clipFile, sampleFile, sampleFrames } from './clipStore'
 import {
   type ActivityItem, type ActivityPage,
-  CAPTION_MAX, COMMENTERS, MESSAGERS, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
+  CAPTION_MAX, COMMENTERS, MESSAGERS, CONDITIONS, CORNERS_MAX, DRIVER_NAME_MAX, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
   type ClipFigures, type Commenters, type Hidden, type LapMedia, type LapPost, type LapTelemetry, type LapTrace, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type Mention, type PostEdit, type Privacy, type ProfileDraft, type Report, type ReportKind, type ReportReason,
   type SearchResults, type ShareDraft, type SocialApi, type Track, type TrackPage, type TrackRecords, type User, type UserProfile, type UserFront, type UserLapsQuery, type Visibility,
   RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type LapSetup, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
@@ -1241,7 +1241,7 @@ export class LocalApi implements SocialApi {
 
   private async keepProfile(d: ProfileDraft, s: State): Promise<User> {
     if (this.reader !== ME) throw new SocialError('forbidden', "A sample driver's profile stays as it is.")
-    const { typed } = await words(), handle = d.handle.trim().replace(/^@/, '').toLowerCase(), name = typed(d.name, 40)
+    const { typed } = await words(), handle = d.handle.trim().replace(/^@/, '').toLowerCase(), name = typed(d.name, DRIVER_NAME_MAX)
     if (!HANDLE_RE.test(handle)) throw new SocialError('invalid', 'A username is 2 to 20 letters, digits or underscores.')
     if (!name) throw new SocialError('invalid', 'Give yourself a name to show.')
     if ([...this.world!.users, ...s.friends].some((u) => u.handle === handle)) throw new SocialError('taken', `@${handle} is taken.`)

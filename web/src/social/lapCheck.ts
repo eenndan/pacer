@@ -1,7 +1,7 @@
 // Whether what somebody hands over is a lap, field by field, and where it belongs (WEB-115): the rules of `lapFile.ts` that need no page, so that a
 // server holds a lap to the very same ones (SRV-3). Pure, no DOM.
 
-import { CAPTION_MAX, CONDITIONS, HANDLE_RE, SESSION_LAPS_MAX, SocialError, VEHICLE_CLASSES, VISIBILITIES, type ClipFigures, type LapTelemetry, type LapTrace, type SharedLap, type User } from './contracts'
+import { CAPTION_MAX, CONDITIONS, DRIVER_NAME_MAX, HANDLE_RE, SESSION_LAPS_MAX, SocialError, VEHICLE_CLASSES, VISIBILITIES, type ClipFigures, type LapTelemetry, type LapTrace, type SharedLap, type User } from './contracts'
 import { isDrift, isOpen } from './checks'
 import { astray } from './layouts'
 import { atFraction, sectorsOf } from './maths'
@@ -92,7 +92,7 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
     clip = { bytes: is(c.bytes, 1, FILE_MAX), width: is(c.width, 2, 8192), height: is(c.height, 2, 8192), durationS, ...(c.fps === undefined ? {} : { fps: is(c.fps, 1, 480) }), t }
   }
   return {
-    author: { handle: typeof a.handle === 'string' && HANDLE_RE.test(a.handle) ? a.handle : bad("its driver's handle is not one"), name: text(a.name, "its driver's name is", 1, 40).replace(/\p{Zs}+/gu, ' '), avatarSeed: num(a.avatarSeed, -HUE_MAX, HUE_MAX) ? a.avatarSeed : bad("its driver's colour is out of range") },
+    author: { handle: typeof a.handle === 'string' && HANDLE_RE.test(a.handle) ? a.handle : bad("its driver's handle is not one"), name: text(a.name, "its driver's name is", 1, DRIVER_NAME_MAX).replace(/\p{Zs}+/gu, ' '), avatarSeed: num(a.avatarSeed, -HUE_MAX, HUE_MAX) ? a.avatarSeed : bad("its driver's colour is out of range") },
     track: { name: text(k.name, "its track's name is", 1, 60).replace(/\p{Zs}+/gu, ' '), country: text(k.country, "its track's country is", 0, 60), lengthM, outline },
     lapTimeS, sharedAt: num(o.sharedAt, FIRST_MS, 1e13) && Number.isInteger(o.sharedAt) ? o.sharedAt : bad('its date is out of range'),
     vehicleClass: one(o.vehicleClass, VEHICLE_CLASSES, 'its class is'), conditions: one(o.conditions, CONDITIONS, 'its conditions are'), visibility: one(o.visibility, VISIBILITIES, 'who may see it is'),

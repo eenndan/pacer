@@ -9,3 +9,5 @@
 .pf-cover > .fst-dusk { opacity: 0; object-position: 50% 32%; } .pf-cover > .fst-dusk.on { opacity: .85; } .pf-cover > .fst-tag { right: auto; left: var(--s3); }
 .fst.gone > .fst-dusk { filter: grayscale(.85) brightness(.8); } .soc .fst h1.fst-title { margin: 0; max-width: 14em; text-wrap: balance; outline: none; font-size: clamp(36px, 5vw, 60px); line-height: .98; font-weight: 800; letter-spacing: -.045em; }
 @media (max-width: 767px) { .soc:has(> .fst.gone) { padding-top: 0; } .fst.gone:not(.bare) { margin-top: 0; min-height: calc(100dvh - var(--bar-b)); } }
+/* The shade goes with the words (SRV-105). */
+.fst:not(.bare) > .fst-in { padding-top: 64px; background: linear-gradient(#0b0b0d00, #0b0b0dd4 64px); }

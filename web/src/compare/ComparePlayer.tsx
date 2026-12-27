@@ -45,6 +45,7 @@ import type { Nudge, Points } from './LineUp'
 import { PLAIN, fitTwo, held as heldTo, isPlain, keepAlign, keptAlign } from './pictureAlign'
 import { HOLD_S, type Drawing, type Shape } from './drawing'
 import { gapTold } from './gapTold'
+import { filmOf } from './names'
 import { LAID, LOOK, OVER, applyLook, clamp, fit, seenOf, zoomAt } from './cssCompositor'
 import { ElementEngine } from './elementEngine'
 import { useFilm } from '../video/reels'
@@ -163,8 +164,11 @@ function Film(props: { clip: CompareClip; name: string; el: FilmRef; onBad: () =
 
 export default function ComparePlayer(props: ComparePlayerProps) {
   // A film that cannot be played is a lap without one: the other goes on, and it can be tried again.
-  const [dead, setDead] = useState<readonly string[]>(NONE), well = (s: PlayerSide): PlayerSide => (s.clip && dead.includes(s.clip.url) ? { ...s, clip: null, empty: <div class="cmp-bad" role="alert"><p>{s.name === 'You' ? 'Your' : `${s.name}'s`} video can't be played</p><button type="button" class="cmp-t" onClick={() => setDead((d) => d.filter((u) => u !== s.clip!.url))}><Ico is="undo" />Try again</button></div> } : s)
-  const a = useMemo(() => well(props.a), [props.a, dead]), b = useMemo(() => props.b && well(props.b), [props.b, dead])
+  const [dead, setDead] = useState<readonly string[]>(NONE), [gone, setGone] = useState<readonly string[]>(NONE)
+  // One that was taken away, or is not shared any more, is not there at a second try either: asked once, of a server alone.
+  const bad = (url: string) => { setDead((d) => (d.includes(url) ? d : [...d, url])); if (!/^(blob|data):/.test(url)) void fetch(url.split('#')[0]!, { headers: { Range: 'bytes=0-0' } }).then((r) => { void r.body?.cancel(); if ([403, 404, 410].includes(r.status)) setGone((g) => [...g, url]) }, () => {}) }
+  const well = (s: PlayerSide): PlayerSide => (s.clip && dead.includes(s.clip.url) ? { ...s, clip: null, empty: <div class="cmp-bad" role="alert">{gone.includes(s.clip.url) ? <p>{filmOf(s.name)} is gone.</p> : <><p>{s.name === 'You' ? 'Your' : `${s.name}'s`} video can't be played</p><button type="button" class="cmp-t" onClick={() => setDead((d) => d.filter((u) => u !== s.clip!.url))}><Ico is="undo" />Try again</button></>}</div> } : s)
+  const a = useMemo(() => well(props.a), [props.a, dead, gone]), b = useMemo(() => props.b && well(props.b), [props.b, dead, gone])
   const { marks = NONE, pins = NONE, focus = 0, level, chrome = 'full', drawings = NONE } = props
   const phone = useQuery(PHONE), lying = useQuery(LYING), bare = chrome === 'bare', compact = phone || bare ? undefined : props.compact
   const [picked, setView] = useOwn<View | null>(props.view, keptView, (v) => { if (v) { try { localStorage.setItem(KEPT, v) } catch { /* no storage */ } props.onView?.(v) } })
@@ -710,7 +714,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     if (!what || !s) return null
     return (
       <figure key={i} class={`cmp-pic ${i ? 'b' : 'a'} soc-pane`}>
-        {s.clip ? <Film key={s.clip.url} clip={s.clip} name={s.name} el={el} onBad={() => setDead((d) => (d.includes(s.clip!.url) ? d : [...d, s.clip!.url]))}>{glass(i, s)}{lining?.points && Panel ? <Panel.Dots at={i ? lining.points.b : lining.points.a} /> : null}</Film> : <div class={s.empty ? 'cmp-empty' : 'cmp-slot'}>{s.empty ?? props.fallback}{glass(i, s)}</div>}
+        {s.clip ? <Film key={s.clip.url} clip={s.clip} name={s.name} el={el} onBad={() => bad(s.clip!.url)}>{glass(i, s)}{lining?.points && Panel ? <Panel.Dots at={i ? lining.points.b : lining.points.a} /> : null}</Film> : <div class={s.empty ? 'cmp-empty' : 'cmp-slot'}>{s.empty ?? props.fallback}{glass(i, s)}</div>}
         {s.clip ? <span class="cmp-late" role="status" aria-label={`${s.name}: loading`} /> : null}
         {chip(i, s, ref)}
         {!i && s.map && b && !has[1] ? <div class="cmp-other">{chip(1, b, chipB)}</div> : null}

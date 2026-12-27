@@ -24,6 +24,7 @@ import { api } from '../social/api'
 import { postOf } from '../social/kept'
 import { to } from '../social/routes'
 import { Later } from '../social/ui'
+import type { Tab } from '../compare/types'
 import type { PageProps } from './index'
 import '../compare/Compare.css'
 
@@ -36,7 +37,7 @@ export default function ComparePage({ args, q }: PageProps) {
     // An address this page wrote itself is where it is already.
     if (state === 'ready' && args.join(' ') === st.s.slots.map((x) => x.key).join(' ')) {
       const p = new URLSearchParams(q), part = p.get('p'), f = Number(p.get('f'))
-      if (/(^|&)(ch|p|at|w|f)=/.test(q) && location.hash !== hrefOf(st)) {
+      if (/(^|&)(ch|p|at|w|f|t|r)=/.test(q) && location.hash !== hrefOf(st)) {
         if (f) st.look(f)
         if (part && part !== st.partName()) st.want(part)
         else if (!part && st.s.part !== null) st.whole()
@@ -55,9 +56,12 @@ export default function ComparePage({ args, q }: PageProps) {
       // Two laps that are no comparison are not shown as one, and nobody else's lap is put in the place of either.
       const why = here.slice(1).map((x) => fits(here[0]!, x))
       if (why.length && why.every(Boolean)) return refuse(why[0]!)
-      const slots = args.length === 1 || here.length === 1 ? await besides(here[0]!) : here, [outline, l] = await Promise.all([outlineFor(slots), of ? laid(of).catch(() => null) : null])
+      // The track is known before the other lap is: on a slow line its outline was a round of its own (SRV-96).
+      const track = here.some((x) => x.post.track.id) ? outlineFor(here) : null
+      const slots = args.length === 1 || here.length === 1 ? await besides(here[0]!) : here, [outline, l] = await Promise.all([track ?? outlineFor(slots), of ? laid(of).catch(() => null) : null])
       if (!live) return
-      const focus = Number(p.get('f'))
+      // By the laps the address names, not by those that came: where one is not shown to this reader the others move up (SRV-104).
+      const named = Number(p.get('f')) > 0 ? args[Number(p.get('f'))] : undefined, focus = named ? here.findIndex((x) => x.key === named) : -1
       st.wanted = p.get('p')
       st.of = of
       st.posted = l
@@ -86,10 +90,9 @@ function useMedia(m: MediaQueryList): boolean {
   return on
 }
 const tools = () => import('../compare/DriveStage').then((m) => ({ default: m.DriveTools }))
-type Tab = 'losses' | 'map' | 'charts' | 'corners'
 
 function Table({ st, q }: { st: Studio; q: string }) {
-  const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), [tab, turn] = useState<Tab>('losses'), [turned, seen] = useState(false), two = slots.length > 1
+  const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), pressed = useStudio(st, (s) => s.tab), tab = pressed ?? 'losses', turned = pressed !== null, two = slots.length > 1
   const ids = slots.map((x) => x.key).join(' '), film = slots.some((x, i) => st.s.pair.includes(i) && awaits(x.post))
   // The laps in full, behind the first picture made of their traces.
   useEffect(() => {
@@ -98,7 +101,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
     // A list has a lap without its film's address.
     for (const x of slots) if (!x.local && !x.whole) void api.post(x.key).then((p) => { if (live) st.update(x.key, { post: p, whole: true }) }, () => {})
     remember(slots.flatMap((x) => (x.pass ? [] : [x.key])))
-    document.title = `${slots.map((x) => nameIn(slots, x, slots[st.s.focus])).join(' v ')} — Pacer`
+    document.title = `${slots.map((x) => nameIn(slots, x, slots[st.s.focus])).join(' v ')} at ${slots[0]!.post.track.name} — Pacer`
     return () => { live = false }
   }, [ids])
   // Another page's "Post comparison" leads here with `?post`.
@@ -108,12 +111,12 @@ function Table({ st, q }: { st: Studio; q: string }) {
   useEffect(() => { if (talk.current && answer && st.s.focus) { talk.current = false; aimAt(st, new URLSearchParams(q)); openTalk(st) } }, [answer])
   const focus = useStudio(st, (s) => s.focus), low = useRef(innerHeight <= 700).current   // as it was come to: a browser's bars leave as one scrolls, and the page would jump
   useEffect(() => { const w = attachOf(st); if (w?.kind === 'compare') void noteCompared(w.a, w.b).catch(() => {}) }, [ids, focus])
-  useAddress(st)
+  useAddress(st, q)
   useKeys(st)
   // An address that names a place is obeyed; else the films play the biggest loss over and over (WEB-329).
   const named = useRef(/(^|&)(p|at|w|race|sync|post|talk)\b/.test(q)).current
   // What a tab holds is seen, not only chosen: its row goes right under the pictures that stay (WEB-334).
-  const page = useRef<HTMLDivElement>(null), show = (t: Tab) => { turn(t); seen(true); requestAnimationFrame(() => { const [row, pin] = ['.k-tabs', '.cs-pin, .cs-hold'].map((q) => page.current?.querySelector<HTMLElement>(q)); if (!row || !pin) return; const s = getComputedStyle(pin); scrollTo({ top: scrollY + row.getBoundingClientRect().top - (s.position === 'sticky' ? pin.offsetHeight + (parseFloat(s.top) || 0) : 0), behavior: gently() }) }) }
+  const page = useRef<HTMLDivElement>(null), show = (tab: Tab) => { st.set({ tab }); requestAnimationFrame(() => { const [row, pin] = ['.k-tabs', '.cs-pin, .cs-hold'].map((q) => page.current?.querySelector<HTMLElement>(q)); if (!row || !pin) return; const s = getComputedStyle(pin); scrollTo({ top: scrollY + row.getBoundingClientRect().top - (s.position === 'sticky' ? pin.offsetHeight + (parseFloat(s.top) || 0) : 0), behavior: gently() }) }) }
   // Keyed: a `Later` keeps what it first loaded, and another layout has another of them in its place.
   const both = st.s.pair.every((i) => slots[i] && awaits(slots[i]!.post))
   const map = <QuickMap st={st} race={film && !both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Later key="losses" load={list} with={{ st }} />, under = film ? null : <Later key="tools" hold={<div style={{ height: isPhone ? 96 : 44 }} />} load={tools} with={{ st }} />, alone = slots.length < 2, tips = two && tryable(slots, focus), tip = tips ? <Later key="try" quiet hold={isPhone ? <div class="ti" /> : undefined} load={aim} with={{ st }} /> : null
@@ -171,20 +174,24 @@ function Table({ st, q }: { st: Studio; q: string }) {
 }
 
 /** The whole state, in the address: said when it rests, never as a step to go back over. */
-function useAddress(st: Studio): void {
+function useAddress(st: Studio, q: string): void {
+  // An address that was gone to and that the page has not read yet: between the two is a drawing of the page, and on a slow machine what was about to be written came first, over the link (SRV-104).
+  const unread = useRef(false)
+  useEffect(() => { unread.current = false }, [q])
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined, was = -1, known = location.hash
     // A link was followed and the page has not heard of it yet: its own address written over that one would lose the link (WEB-315).
-    const heard = (): void => { known = location.hash }
+    const heard = (): void => { known = location.hash }, gone = (): void => { heard(); unread.current = true; soon() }
     const write = (): void => {
+      if (unread.current) { unread.current = false; return soon() }   // once more is enough, where the address says no other thing
       const href = hrefOf(st)
       if (location.hash === known && /^#\/(compare\/|lap\/[^/]+\/vs\/)/.test(known) && known !== href) { history.replaceState(history.state, '', href); heard() }
     }
     const soon = (): void => { clearTimeout(timer); timer = setTimeout(write, 300) }
     const off = [st.on(soon), st.onCursor(() => { if (!st.s.playing && st.hover === null && st.at !== was) { was = st.at; soon() } })]
     soon()
-    addEventListener('hashchange', heard)
-    return () => { clearTimeout(timer); removeEventListener('hashchange', heard); for (const f of off) f() }
+    addEventListener('hashchange', gone)
+    return () => { clearTimeout(timer); removeEventListener('hashchange', gone); for (const f of off) f() }
   }, [st])
 }
 

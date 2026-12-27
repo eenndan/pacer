@@ -2,7 +2,7 @@
 // track. Measured on that lap, not worked out by a model of the kart (refused: studio/docs/refused-2026-09.md §16), so whose it is stands beside it, and
 // no gain is promised. Nothing where the loss, or what differs, is under what GPS can tell. Pure, no DOM; compare/check.ts holds it.
 import { U, kmh } from '../app/format'
-import { slower as by, differsAt, lossAt, nearer, signed, speedsAt } from './say'
+import { slower as by, differsAt, longerM, lossAt, lossesOf, lostCorners, nearer, signed, speedsAt } from './say'
 import { type CompareAnswer, type CornerCard, partLevel } from './types'
 
 const shownM = (m: number): number => Math.round(Math.abs(m) * U.m)
@@ -12,12 +12,16 @@ const blind = (a: CompareAnswer, c: CornerCard, me: number, them: number): boole
 export function lostAt(a: CompareAnswer, c: CornerCard, me: number, them: number): number | null {
   const p = a.parts[c.part]!, ms = lossAt(a, c.part, me, them)
   if (blind(a, c, me, them)) return null
-  return ms >= partLevel(p, me, them) ? ms : null
+  return ms >= partLevel(p, me, them) && !backAt(a, c, me, them) ? ms : null
 }
+/** What is lost there is won back on the way out (say.ts `lostCorners`): ms of that way, under 0. A slower corner for a quicker way out is a line of its own, and no fault to mend. */
+const backAt = (a: CompareAnswer, c: CornerCard, me: number, them: number): number => (lossesOf(a, me, them).lose.some((r) => r.part === c.part) && !lostCorners(a, me, them).some((r) => r.part === c.part) ? lossAt(a, c.part + 1, me, them) : 0)
 /** Why there is nothing to try at a corner that is not lost (`lostAt` null). */
 export function noneAt(a: CompareAnswer, c: CornerCard, me: number, them: number): string {
   const p = a.parts[c.part]!, ms = lossAt(a, c.part, me, them)
   if (blind(a, c, me, them)) return 'GPS says nothing certain here.'
+  const back = ms > 0 ? backAt(a, c, me, them) : 0
+  if (back) return `A trade: ${signed(ms).slice(1)} s lost here, ${signed(-back).slice(1)} s won back on the way out.`
   return ms <= -partLevel(p, me, them) ? `You are ${signed(-ms).slice(1)} s quicker here.` : 'Level here, as far as GPS can tell.'
 }
 /** The same of all of them, where none is lost. */
@@ -31,6 +35,9 @@ export function tryAt(a: CompareAnswer, c: CornerCard, me: number, them: number)
   if (d.brakeM < 0) return `Brake ~${nearer(r.brakeM, f.brakeM)} ${U.dist} later: ${at}${onset === null ? '' : `, at ${kmh(onset)} ${U.speed}`}.`
   // Earlier is no gain by itself: only with the speed that came of it.
   if (d.brakeM > 0 && (slowest || out)) return `Brake ~${nearer(r.brakeM, f.brakeM)} ${U.dist} earlier: ${at}. Then ${slowest || out}.`
+  // Both begin to brake at about one place, and one lets go sooner: that is what to do, and the speed is what comes of it (SRV-104).
+  const longer = longerM(a, c, me, them)
+  if (longer > 0 && (slowest || out)) return `Be done with the brakes ~${shownM(longer)} ${U.dist} sooner: ~${shownM(r.offM!)} ${U.dist} before the apex.`   // the debrief's words (app/lead.ts), and no more than that: a phone keeps two lines for it, in wide letters too, and the speed stands over it and in the list
   if (slowest) return `Carry ${slowest}: ${kmh(r.min)} ${U.speed}.`
   if (out) return `Carry ${out}: ${kmh(r.exit)} ${U.speed}.`
   return d.entry > 0 ? `Come in with ${by(r.entry, f.entry)} ${U.speed} more: ${kmh(r.entry)} ${U.speed}.` : ''

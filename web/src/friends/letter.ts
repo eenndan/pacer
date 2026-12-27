@@ -3,7 +3,7 @@
 // name, as lapFile.ts checkLap does; what is not named here is not kept. The format: docs/social/LAPFILE.md, "The letter".
 import { drawingOf, type Drawing } from '../compare/drawing'
 import { NOTES_MAX, type NoteMark } from '../community/types'
-import { HANDLE_RE, SocialError, type ClipFigures, type SharedLap } from '../social/contracts'
+import { DRIVER_NAME_MAX, HANDLE_RE, SocialError, type ClipFigures, type SharedLap } from '../social/contracts'
 import { plainText } from '../social/outside'
 import { trackLike } from '../social/sameTrack'
 import { readTalk, type Talk } from '../talk/clock'
@@ -37,7 +37,7 @@ const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'n
 export function personOf(v: unknown): Person | null {
   if (!isObject(v) || typeof v.handle !== 'string' || !HANDLE_RE.test(v.handle) || typeof v.name !== 'string' || v.name.length > 640 || !num(v.avatarSeed, -(2 ** 32), 2 ** 32)) return null
   const name = plainText(v.name).replace(/\p{Zs}+/gu, ' ')
-  return !name || name.length > 40 || TAG.test(name) ? null : { handle: v.handle, name: /^you$/i.test(name) ? 'A friend' : name, avatarSeed: v.avatarSeed }
+  return !name || name.length > DRIVER_NAME_MAX || TAG.test(name) ? null : { handle: v.handle, name: /^you$/i.test(name) ? 'A friend' : name, avatarSeed: v.avatarSeed }
 }
 const TAG = /<[a-z!/?][^>]*>/i, FAR_M = 1e5
 

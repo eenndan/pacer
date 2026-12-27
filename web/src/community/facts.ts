@@ -1,6 +1,6 @@
 // Two laps held against each other, in figures (WEB-204): the one place the community's words with a number in them come from. A worker does
 // the sum (compare/ask.ts, as for the full comparison); each pair is asked once.
-import { U, kmh } from '../app/format'
+import { U, hundredths, kmh } from '../app/format'
 import { askAs, wandered } from '../compare/ask'
 import { SPREAD } from '../compare/spread'
 import { isLevel, lapLevel, ownLevel } from '../compare/level'
@@ -63,7 +63,7 @@ export async function clearest(all: readonly (readonly [LapPost, LapPost])[], mo
   return best?.p ?? null
 }
 
-const s2 = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(2)} s`
+const s2 = (ms: number) => `${hundredths(ms)} s`   // rounded as Compare does: 345 ms was 0.34 here and 0.35 there (SRV-104)
 /** Why `slow` is slower through a corner than `quick`, in measured figures; '' where nothing measured stands out. */
 export function why(r: CornerRow, slow: 'a' | 'b' = 'a'): string {
   const s = r[slow], q = r[slow === 'a' ? 'b' : 'a'], is = differsIn(r, slow), more = (k: 'min' | 'exit') => Number(kmh(q[k])) - Number(kmh(s[k]))

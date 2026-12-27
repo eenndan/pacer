@@ -134,3 +134,79 @@ who is in a comparison in its Send, the menu of one's own lap where the lap is. 
 
 A twentieth fewer at first sight: little. Compare is a fifth of all words (82) and SRV-95's; the club's page is long by its lists.
 
+
+# The third round (2026-12-27, after #1627 and #1630)
+
+New agents, the same words, the same tasks, the same counting, a world made anew. Five walked on the branch of #1637 before its last mends (90a2b564). The organiser walked some hours later on `web/main`
+at 59c3aa5e, with #1637 and with what SRV-99 built for telling a club something (#1643): their figures have those mends in them, and the other five's do not.
+
+| | done, half, failed: 2nd | 3rd | presses 2nd | 3rd | halts 2nd | 3rd |
+|---|---|---|---|---|---|---|
+| T, the teenager | 5, 0, 0 | 5, 0, 0 | 50 | 52 | 20 | 11 |
+| F, the father | 3, 2, 0 | 4, 1, 0 | 49 | 37 | 20 | 17 |
+| C, the coach | 5, 0, 0 | 4, 1, 0 | 80 | 64 | 28 | 15 |
+| L, by a link | 4, 1, 0 | 4, 1, 0 | 28 | 33 | 17 | 12 |
+| G, the German | 3, 2, 0 | 4, 1, 0 | 88 | 88 | 35 | 23 |
+| O, the organiser | 4, 0, 1 | 5, 0, 0 | 72 | 60 | 23 | 14 |
+| **all** | **24, 5, 1** | **26, 4, 0** | **367** | **334** | **143** | **92** |
+
+**The aim was halts under 100 and 28 of 30 done. The first is met, with 92; the second is not, with 26.** A third fewer halts, a tenth fewer presses, and for the first time no task failed.
+
+What the figures do not carry: one walk each is a small number, and two people pressed more than before. The sentence "It opens on this computer only" was taken out of the built page for this round, because
+it is true of the trial server alone; the rounds before were counted with it, so some of the drop may be that and no mend.
+One halt of the organiser is not counted, for they took it back themselves: a red "1" that was right.
+
+## Half done, and why
+| task | who | why |
+|---|---|---|
+| Say who drove | F | there is no field for it: the owner's to decide |
+| Be written to only by people one follows | L | there is no such choice (SRV-98) |
+| Show Leo which corner is meant | C | they sent Leo's lap, and a lap in a chat says "At C4" but does not mark it. The coach before sent a comparison, which does |
+| Their name and a line about themselves | G | a name of 51 letters is longer than a name may be, and the line had to be shortened |
+
+## Mended in #1637, after this round
+"Send review" lay below the window; a comment was for the whole lap although one had dragged the film to a place; the button of a post said Post where a question came first ("Next" now); who can open a link; who is ahead; the name
+of the link under a post; a wrong number of letters left; "handle".
+
+## Left
+1. The corner marked on the lap in a chat, and chosen by its name in a comment.
+2. Send on a phone offers no WhatsApp and nothing of the phone's own.
+3. Saving a film takes 70 s and says a file's name at the end, no more.
+4. "My track" stays on the recording after its track was named in the post.
+5. A long word without a hyphen: one "r" alone in the title of a collection.
+6. "level" beside two figures that are not (SRV-95).
+7. **A lap is sent to a driver, and not to a group**: "Write a message with it" says "Nobody by that name." to the name of a group one is in. The dearest halt of the organiser: some eight presses to go round it.
+8. The laps of one's club are not behind the "+" of a chat, nor found there by the club's name; the leaderboard is two screens down on the club's page.
+9. One's club is not where an organiser looks first: neither in the menu nor in Messages.
+10. "Send it to a driver" for a club shows neither the club nor its link before the chat, where it lies unsent; what arrives is a bare address and no card.
+11. Compare from a driver's lap begins beside somebody nobody chose; it says "ahead" and "too close to tell" at once (SRV-95).
+
+"Report" stands in a message and in a story of the online build (#1613): walked by `scripts/online/notices.mjs`, both told and with the staff.
+
+# Five tasks once more (2026-12-27, after #1653 and with #1655)
+
+Three new agents, the same words, a world made anew: only the tasks that sending to a group, the corner on a lap and the longer name touch.
+
+| task | who | third round: done, presses, halts | now |
+|---|---|---|---|
+| A group of three, a name, the club's quickest lap into it | O | done, 30, 6 | done, 20, 7 |
+| Nadia's lap beside Hana's, sent to Nadia | O | done, 12, 2 | done, 12, 3 |
+| Show Leo which corner is meant | C | half, 10, 3 | done, 10, 6 |
+| An account with the whole name and a line about oneself | G | half, 13, 4 | done, 12, 4 |
+| A message, then a group with a long German name | G | done, 23, 4 | done, 26, 7 |
+| all | | 3 done, 2 half, 88, 19 | **5 done, 80, 27** |
+
+**All five are done, and there are more halts, not fewer**: 27 for 19. One is about what was mended ("Almost full" over the next field, for a name that fits); most of the others are named under "Left" above or are SRV-95's words in Compare; but a round of its own might not stay under 100.
+- **To a group**: Send offered the new group first, with nothing to look for. Ten presses fewer.
+- **The name** of 51 letters was taken, and stood whole on the profile and in Settings.
+- **The corner was not tried by the coach**: they came by Compare, and sent the two laps with C4 lit there. That a lap in a chat shows its corner is known from `a-corner-of-a-lap-in-a-chat` and by looking, not from somebody who knew nothing.
+- Two of the halts may be the trial's own: the made-up friends answer every message, and a lap with words was answered twice.
+
+## Met, and not mended
+1. The club's laps cannot be had from a chat: behind "+" they are not, and the club's name gives "No lap like that". Both organisers met it; it cost this one the most.
+2. A finger drawn to the right over a message closes the chat; elsewhere it answers that message.
+3. The line to write in Send shows one line of what is written; the coach sent theirs unread.
+4. Compare beside a stranger nobody chose, twice again; "Nothing to try. No corner stands out" beside "loses the most, 0.28 s, in C4" (SRV-95).
+5. "Almost full: 60 letters at most" lies over the field below, for a name that fits; the name of a group has 40 letters and a field that shows 20.
+6. "Record your voice" under a comparison one has just sent, where others say "Read".
+7. Everything is English on a German phone.

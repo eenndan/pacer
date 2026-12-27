@@ -23,7 +23,7 @@ export function Segmented<T extends string>(props: { options: readonly Option<T>
   }, [value])
   const key = (e: KeyboardEvent) => {
     const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
-    if (!step || links) return
+    if (!step || links || e.altKey || e.ctrlKey || e.metaKey) return
     e.preventDefault()
     const n = (i + step + options.length) % options.length, box = e.currentTarget as HTMLElement
     props.onChange?.(options[n]!.value)
