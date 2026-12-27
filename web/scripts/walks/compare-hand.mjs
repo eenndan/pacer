@@ -280,7 +280,7 @@ export default {
     await on('dialog', 'Add to your story').getByRole('button', { name: 'Add to story' }).click()
     await on('button', 'View').click()
     const where = await page.getByRole('link', { name: 'See where' }).first().getAttribute('href')
-    expect((where.match(/\?/g) ?? []).length === 1 && /&f=1&of=/.test(where), `it leads to ${where}`)
+    expect((where.match(/\?/g) ?? []).length === 1 && /&f=1&(r=0\.5&)?of=/.test(where), `it leads to ${where}`)
     step('the part that begins at the line')
     await page.goto('about:blank')
     await go('#/compare/s156/s1?at=37.7&to=103&from=0&f=1')

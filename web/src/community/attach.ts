@@ -1,7 +1,7 @@
 // What was put in a message, a story or a review, as this reader may see it (WEB-204). Anything missing, closed or blocked is `gone`.
 import { lapTime } from '../app/format'
 import { lapsOf, type Reader } from './reader'
-import { bareOf, tableSeen, type Attach, type Attached, type LapPost, type Place, type Stood } from './types'
+import { bareOf, seatsOf, tableSeen, type Attach, type Attached, type LapPost, type Place, type Stood } from './types'
 import { to } from '../social/routes'
 import { api } from '../social/api'
 
@@ -19,7 +19,7 @@ export async function resolve(ref: Attach, r?: Reader): Promise<Attached> {
         const got = await lapsOf([ref.a, ref.b, ...(ref.more ?? [])], r), a = got.get(ref.a), b = got.get(ref.b)
         return a && b ? { ref: seenBy(ref, got), laps: [a, b], title: `${a.author.name} and ${b.author.name} at ${a.track.name}` } : { ref: bareOf(ref), gone: true }
       }
-      case 'analysis': { const x = await (await import('./api/analyses')).analysis(ref.id); return { ref, laps: [x.a, x.b], title: x.title } }
+      case 'analysis': { const x = await (await import('./api/analyses')).analysis(ref.id); return { ref, laps: [x.a, x.b], title: x.title, ...(x.seat ? { seat: x.seat } : {}) } }
       case 'duel': {
         const d = await (await import('./api/duels')).duel(ref.id), got = await lapsOf([d.from.lap?.id, d.to.lap?.id].flatMap((id) => id ?? []), r)
         return { ref, laps: [...got.values()], title: `${d.from.user.name} against ${d.to.user.name}` }
@@ -31,10 +31,11 @@ export async function resolve(ref: Attach, r?: Reader): Promise<Attached> {
     }
   } catch { return { ref: bareOf(ref), gone: true } }
 }
-/** The table as it stood (SRV-95): its laps, the corner by its metres, and in it the place where the films stood. Without that they begin where the corner does. */
-export function compareHref({ a, b, at, more = [], standsM }: { a: string; b: string; at?: Place } & Stood, of?: string): string {
-  const q = [standsM !== undefined ? `at=${standsM}` : at ? `at=${Math.round(at.atM)}` : '', at?.toM ? `to=${Math.round(at.toM)}` : '', at?.toM && standsM !== undefined ? `from=${Math.round(at.atM)}` : '', more.length ? 'f=1' : '', of ? `of=${of}` : ''].filter(Boolean).join('&')
-  return to.compare(b, a, ...more) + (q && `?${q}`)
+/** The table as it stood (SRV-95): its laps in their seats, the corner by its metres, in it the place where the films stood, and how it was looked at. Without a place they begin where the corner does. */
+export function compareHref(table: { a: string; b: string; at?: Place } & Stood, of?: string): string {
+  const { at, more = [], standsM, seat = 1, look } = table
+  const q = [standsM !== undefined ? `at=${standsM}` : at ? `at=${Math.round(at.atM)}` : '', at?.toM ? `to=${Math.round(at.toM)}` : '', at?.toM && standsM !== undefined ? `from=${Math.round(at.atM)}` : '', more.length ? `f=${seat}` : '', look ?? '', of ? `of=${of}` : ''].filter(Boolean).join('&')
+  return to.compare(...seatsOf(table)) + (q && `?${q}`)
 }
 /** Where it is opened in full. */
 export function hrefOf(ref: Attach): string {

@@ -14,4 +14,4 @@ export async function spotsOf(laps: readonly LapPost[]): Promise<Spot[]> {
 }
 export const spotAt = (all: readonly Spot[], at: Place | undefined): Spot | undefined => at && all.find((s) => at.atM >= s.fromM - 5 && at.atM <= s.toM + 5)
 export const placeOf = (a: Attached | undefined): Place | undefined => (a && 'at' in a.ref ? a.ref.at : undefined)
-export const withPlace = (ref: Attach, at: Place | undefined): Attach => { if (ref.kind !== 'lap' && ref.kind !== 'compare') return ref; const { at: was, ...all } = ref as Attach & { at?: Place } & Stood, { standsM: _, ...rest } = all; if (at && was && at.atM === was.atM) return ref; return (at ? { ...rest, at } : rest) as Attach }
+export const withPlace = (ref: Attach, at: Place | undefined): Attach => { if (ref.kind !== 'lap' && ref.kind !== 'compare') return ref; const { at: was, ...all } = ref as Attach & { at?: Place } & Stood, { standsM: _, look, ...others } = all, left = new URLSearchParams(look), rest = (left.delete('w'), left.size ? { ...others, look: left.toString() } : others); if (at && was && at.atM === was.atM) return ref; return (at ? { ...rest, at } : rest) as Attach }

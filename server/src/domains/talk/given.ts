@@ -20,15 +20,16 @@ function place(v: unknown): Place {
   const o = obj(v, 'atM', 'toM'), atM = number(o.atM, 0, 1e5)
   return { atM, ...(o.toM === undefined ? {} : { toM: number(o.toM, atM, 1e5) }) }
 }
-/** How the table stood (SRV-95): laps beside the two, each once, and where the films stood. */
+const lookGiven = (v: unknown): string => { if (typeof v !== 'string' || v.length > 200) throw no(BAD); return v }   // `tableOf` lets through what it knows
+/** How the table stood (SRV-95): laps beside the two, each once, where the films stood, which seat the lap in focus had and how it was looked at (SRV-104). */
 export function tableIn(o: Obj, a: unknown, b: unknown): Stood {
   if (o.more !== undefined && (!Array.isArray(o.more) || o.more.length > BESIDE_MAX)) throw no(BAD)
-  return tableOf({ more: ((o.more ?? []) as unknown[]).map(idIn).filter((id) => id !== a && id !== b), ...(o.standsM === undefined ? {} : { standsM: number(o.standsM, 0, 1e5) }) })
+  return tableOf({ more: ((o.more ?? []) as unknown[]).map(idIn).filter((id) => id !== a && id !== b), ...(o.standsM === undefined ? {} : { standsM: number(o.standsM, 0, 1e5) }), ...(o.seat === undefined ? {} : { seat: oneOf(o.seat, [2, 3] as const) }), ...(o.look === undefined ? {} : { look: lookGiven(o.look) }) })
 }
 const KINDS = ['analysis', 'duel', 'challenge', 'story', 'review', 'collection'] as const
 /** Ids alone: what they lead to is looked up for each who reads it (attach.ts). */
 export function attachIn(v: unknown): Attach {
-  const o = obj(v, 'kind', 'postId', 'a', 'b', 'at', 'id', 'more', 'standsM'), at = o.at === undefined ? {} : { at: place(o.at) }
+  const o = obj(v, 'kind', 'postId', 'a', 'b', 'at', 'id', 'more', 'standsM', 'seat', 'look'), at = o.at === undefined ? {} : { at: place(o.at) }
   if (o.kind === 'lap') return { kind: 'lap', postId: idIn(o.postId), ...at }
   if (o.kind === 'compare') return { kind: 'compare', a: idIn(o.a), b: idIn(o.b), ...at, ...tableIn(o, o.a, o.b) }
   return { kind: oneOf(o.kind, KINDS), id: idIn(o.id) }

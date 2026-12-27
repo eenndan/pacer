@@ -1,25 +1,27 @@
 // The studio in its address (WEB-212, WEB-253): every choice that changes what is seen, so that a link opens exactly this view.
 import { to } from '../social/routes'
 import { WHOLE, held } from './axis'
-import { type Studio, rowsOf } from './store'
-import type { MapShows, View } from './types'
+import { type Studio, rowsOf, usualRows } from './store'
+import type { MapShows, Tab, View } from './types'
 
-const VIEWS: readonly View[] = ['side', 'stack', 'wipe', 'ghost', 'pip'], SHOWS: readonly MapShows[] = ['quicker', 'gain', 'speed', 'lines'], RATES = [0.25, 0.5]
+const VIEWS: readonly View[] = ['side', 'stack', 'wipe', 'ghost', 'pip'], SHOWS: readonly MapShows[] = ['quicker', 'gain', 'speed', 'lines'], RATES = [0.25, 0.5], TABS: readonly Tab[] = ['losses', 'map', 'charts', 'corners']
+
+/** How the table is looked at, but for the charts' rows. */
+function looks(st: Studio): [string, string][] {
+  const { s } = st
+  return [...(st.partName() || s.window === WHOLE || s.window[1] - s.window[0] >= 0.999 ? [] : [['w', s.window.map((x) => x.toFixed(3)).join('-')]]), ...(s.sync === 'moment' ? [['sync', 'moment']] : []), ...(RATES.includes(s.rate) ? [['r', String(s.rate)]] : []), ...(!s.loop && !s.race ? [['loop', '0']] : []),
+    ...(s.race ? [['race', '1']] : []), ...(s.tab && s.tab !== 'losses' ? [['t', s.tab]] : []), ...(s.view ? [['v', s.view]] : []), ...(s.shows ? [['m', s.shows]] : []), ...(s.axis === 's' ? [['x', 's']] : [])] as [string, string][]
+}
+/** The same as it goes along with what is sent or posted (community/types.ts `Stood`): the rows only where they are not those a page of this width begins with, or everybody's would be set. '': as a page opens. */
+export const lookOf = (st: Studio): string => new URLSearchParams([...looks(st), ...(st.s.channels.join() === usualRows().join() && st.s.axis !== 's' ? [] : [['ch', st.s.channels.join('.')]])]).toString()
 
 export function hrefOf(st: Studio): string {
   const { s } = st, p = new URLSearchParams(), part = st.partName(), usual = s.slots.findIndex((x, i) => i > 0 && x.post.mine)
   if (part) p.set('p', part)
   if (st.at > 0.0005 && !st.held) p.set('at', st.at.toFixed(4))
   if (s.focus > 0 && s.focus !== (usual > 0 ? usual : 1)) p.set('f', String(s.focus))
-  if (!part && s.window !== WHOLE && s.window[1] - s.window[0] < 0.999) p.set('w', s.window.map((x) => x.toFixed(3)).join('-'))
-  if (s.sync === 'moment') p.set('sync', 'moment')
-  if (RATES.includes(s.rate)) p.set('r', String(s.rate))
-  if (!s.loop && !s.race) p.set('loop', '0')
-  if (s.race) p.set('race', '1')
-  if (s.view) p.set('v', s.view)
+  for (const [k, v] of looks(st)) p.set(k, v)
   if (st.chose) p.set('by', s.by)
-  if (s.shows) p.set('m', s.shows)
-  if (s.axis === 's') p.set('x', 's')
   if (st.of) p.set('of', st.of)
   p.set('ch', s.channels.join('.'))
   return `${to.compare(...s.slots.map((x) => x.key))}?${p}`
@@ -28,10 +30,10 @@ export function hrefOf(st: Studio): string {
 /** What an address says of the view, on laps that are on the table. The reader's own rows and axis are not written over by it. */
 export function restore(st: Studio, p: URLSearchParams): void {
   const at = Number(p.get('at')), m = st.s.slots[0]!.post.trace.lengthM, w = p.get('w')?.split('-').map(Number), ch = rowsOf(p.get('ch')?.split('.') ?? []), part = p.get('p'), r = Number(p.get('r'))
-  const view = VIEWS.find((v) => v === p.get('v')), race = p.get('race') === '1' && st.s.slots.length > 1
-  const span = !part && w?.length === 2 && w.every(Number.isFinite) ? held([w[0]!, w[1]!]) : null
-  st.set({ sync: race || p.get('sync') === 'moment' ? 'moment' : 'place', race, loop: !race && p.get('loop') !== '0', shows: SHOWS.find((v) => v === p.get('m')) ?? null, ...(span ? { window: span, stretch: span } : {}),
-    ...(ch.length ? { channels: ch } : {}), ...(p.has('ch') ? { axis: p.get('x') === 's' ? 's' as const : 'm' as const } : {}), ...(RATES.includes(r) ? { rate: r } : {}), ...(view ? { view } : {}) })
+  const view = VIEWS.find((v) => v === p.get('v')), tab = TABS.find((v) => v === p.get('t')), race = p.get('race') === '1' && st.s.slots.length > 1
+  const place = at > 1 ? at / m : at, asked = !part && w?.length === 2 && w.every(Number.isFinite) ? held([w[0]!, w[1]!]) : null, span = asked && (!(at > 0) || (place >= asked[0] && place <= asked[1])) ? asked : null   // a place outside the stretch was asked for later
+  st.set({ sync: race || p.get('sync') === 'moment' ? 'moment' : 'place', race, loop: !race && p.get('loop') !== '0', shows: SHOWS.find((v) => v === p.get('m')) ?? null, ...(span ? { window: span, stretch: span } : !part && st.s.part === null && st.s.window !== WHOLE ? { window: WHOLE, stretch: WHOLE } : {}),
+    ...(ch.length ? { channels: ch } : {}), ...(p.has('ch') ? { axis: p.get('x') === 's' ? 's' as const : 'm' as const } : {}), rate: RATES.includes(r) ? r : 1, tab: tab ?? null, ...(view ? { view } : {}) })
   const by = p.get('by')
   if (by === 'lap' || by === 'usual') { st.chose = true; st.set({ by }) }
   if (at > 0) { if (st.engine) st.seek(at > 1 ? at / m : at); else st.moveTo(at > 1 ? at / m : at) }

@@ -24,6 +24,7 @@ import { api } from '../social/api'
 import { postOf } from '../social/kept'
 import { to } from '../social/routes'
 import { Later } from '../social/ui'
+import type { Tab } from '../compare/types'
 import type { PageProps } from './index'
 import '../compare/Compare.css'
 
@@ -36,7 +37,7 @@ export default function ComparePage({ args, q }: PageProps) {
     // An address this page wrote itself is where it is already.
     if (state === 'ready' && args.join(' ') === st.s.slots.map((x) => x.key).join(' ')) {
       const p = new URLSearchParams(q), part = p.get('p'), f = Number(p.get('f'))
-      if (/(^|&)(ch|p|at|w|f)=/.test(q) && location.hash !== hrefOf(st)) {
+      if (/(^|&)(ch|p|at|w|f|t|r)=/.test(q) && location.hash !== hrefOf(st)) {
         if (f) st.look(f)
         if (part && part !== st.partName()) st.want(part)
         else if (!part && st.s.part !== null) st.whole()
@@ -57,7 +58,8 @@ export default function ComparePage({ args, q }: PageProps) {
       if (why.length && why.every(Boolean)) return refuse(why[0]!)
       const slots = args.length === 1 || here.length === 1 ? await besides(here[0]!) : here, [outline, l] = await Promise.all([outlineFor(slots), of ? laid(of).catch(() => null) : null])
       if (!live) return
-      const focus = Number(p.get('f'))
+      // By the laps the address names, not by those that came: where one is not shown to this reader the others move up (SRV-104).
+      const named = Number(p.get('f')) > 0 ? args[Number(p.get('f'))] : undefined, focus = named ? here.findIndex((x) => x.key === named) : -1
       st.wanted = p.get('p')
       st.of = of
       st.posted = l
@@ -86,10 +88,9 @@ function useMedia(m: MediaQueryList): boolean {
   return on
 }
 const tools = () => import('../compare/DriveStage').then((m) => ({ default: m.DriveTools }))
-type Tab = 'losses' | 'map' | 'charts' | 'corners'
 
 function Table({ st, q }: { st: Studio; q: string }) {
-  const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), [tab, turn] = useState<Tab>('losses'), [turned, seen] = useState(false), two = slots.length > 1
+  const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), pressed = useStudio(st, (s) => s.tab), tab = pressed ?? 'losses', turned = pressed !== null, two = slots.length > 1
   const ids = slots.map((x) => x.key).join(' '), film = slots.some((x, i) => st.s.pair.includes(i) && awaits(x.post))
   // The laps in full, behind the first picture made of their traces.
   useEffect(() => {
@@ -113,7 +114,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
   // An address that names a place is obeyed; else the films play the biggest loss over and over (WEB-329).
   const named = useRef(/(^|&)(p|at|w|race|sync|post|talk)\b/.test(q)).current
   // What a tab holds is seen, not only chosen: its row goes right under the pictures that stay (WEB-334).
-  const page = useRef<HTMLDivElement>(null), show = (t: Tab) => { turn(t); seen(true); requestAnimationFrame(() => { const [row, pin] = ['.k-tabs', '.cs-pin, .cs-hold'].map((q) => page.current?.querySelector<HTMLElement>(q)); if (!row || !pin) return; const s = getComputedStyle(pin); scrollTo({ top: scrollY + row.getBoundingClientRect().top - (s.position === 'sticky' ? pin.offsetHeight + (parseFloat(s.top) || 0) : 0), behavior: gently() }) }) }
+  const page = useRef<HTMLDivElement>(null), show = (tab: Tab) => { st.set({ tab }); requestAnimationFrame(() => { const [row, pin] = ['.k-tabs', '.cs-pin, .cs-hold'].map((q) => page.current?.querySelector<HTMLElement>(q)); if (!row || !pin) return; const s = getComputedStyle(pin); scrollTo({ top: scrollY + row.getBoundingClientRect().top - (s.position === 'sticky' ? pin.offsetHeight + (parseFloat(s.top) || 0) : 0), behavior: gently() }) }) }
   // Keyed: a `Later` keeps what it first loaded, and another layout has another of them in its place.
   const both = st.s.pair.every((i) => slots[i] && awaits(slots[i]!.post))
   const map = <QuickMap st={st} race={film && !both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Later key="losses" load={list} with={{ st }} />, under = film ? null : <Later key="tools" hold={<div style={{ height: isPhone ? 96 : 44 }} />} load={tools} with={{ st }} />, alone = slots.length < 2, tips = two && tryable(slots, focus), tip = tips ? <Later key="try" quiet hold={isPhone ? <div class="ti" /> : undefined} load={aim} with={{ st }} /> : null

@@ -104,8 +104,8 @@ function Bar(props: { st: Studio; close: () => void }) {
         if (!alive.current) return
         if (talk.ms < FEW_MS) { toast('Too short to keep. Try again.'); be('ask'); return }
         hear(!raw ? null : sound ? (loud ? null : 'It was very quiet. Listen before you keep it.') : 'The sound was lost. What you did is here.')
-        const w = attachOf(st), more = w?.kind === 'compare' && w.a === slots[0].key && w.b === slots[1].key ? w.more : undefined
-        keep({ ...(more ? { more } : {}), talk: sound ? { ...talk, sound: sound.type } : talk, ...(sound ? { sound: sound.bytes } : {}), slots, outline: st.s.outline })
+        const w = attachOf(st), more = w?.kind === 'compare' && w.a === slots[0].key && w.b === slots[1].key ? w : undefined
+        keep({ ...(more?.more ? { more: more.more, ...(more.seat ? { seat: more.seat } : {}) } : {}), talk: sound ? { ...talk, sound: sound.type } : talk, ...(sound ? { sound: sound.bytes } : {}), slots, outline: st.s.outline })
         be('done')
       } catch (e) { console.error(e); if (alive.current) { refuse('That recording can’t be played here.'); be('ask') } }
     }
@@ -114,7 +114,7 @@ function Bar(props: { st: Studio; close: () => void }) {
     look()
   }
   useEffect(() => { if (back) { const m = back; back = null; keep(m); be('done') } }, [])
-  const listen = () => { if (st.s.playing) st.toggle(); void openSheet({ title: 'Your talk', kind: 'wide', class: 'tk-sheet' }, () => <Later load={player} with={{ ...idsOf(made!), talk: made!.talk, sound: async () => made!.sound ?? null, given: givenOf(made!) }} hold={<div class="tk-wait" role="status" aria-label="Loading the laps" />} />) }
+  const listen = () => { if (st.s.playing) st.toggle(); void openSheet({ title: 'Your talk', kind: 'wide', class: 'tk-sheet' }, () => <Later load={player} with={{ ...idsOf(made!), talk: made!.talk, sound: async () => made!.sound ?? null, given: givenOf(made!), seat: made!.seat }} hold={<div class="tk-wait" role="status" aria-label="Loading the laps" />} />) }
   const use = async (from: HTMLElement, way: Way | null, what = made!) => {
     if (busy) return
     last.current = way
