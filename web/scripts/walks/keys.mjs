@@ -28,6 +28,8 @@ export default {
     await where.first().focus()
     await page.keyboard.press('ArrowRight')
     expect(await where.nth(1).evaluate((r) => r === document.activeElement && r.ariaChecked === 'true'), 'the arrow does not take the next track')
+    await page.keyboard.press('Alt+ArrowUp')
+    expect(await where.nth(1).evaluate((r) => r === document.activeElement), 'Alt and an arrow is the browser\'s, and took another track')
     await page.keyboard.press('Tab')
     expect(await page.evaluate(() => document.activeElement.closest('[role=radiogroup]')?.ariaLabel) === 'How it is won', 'Tab stays among the tracks')
     await page.keyboard.press('Shift+Tab')
@@ -59,7 +61,10 @@ export default {
     await listens(page)
     await go('#/track/quillmere')
     await enter(page, on('button', 'Rental').first())
-    await says(page, ' drivers')
+    await says(page, 'Rental: ')
     await has(page, 'Rental', 'the focus left the filter')
+    // As many as before may be left: it is said all the same, for the line says of what.
+    await enter(page, on('button', 'This year'))
+    await says(page, 'Rental, this year: ')
   },
 }

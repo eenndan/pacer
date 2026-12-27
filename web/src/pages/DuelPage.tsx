@@ -43,10 +43,10 @@ function Talk({ d }: { d: Duel }) {
   const send = async (e: SubmitEvent) => {
     e.preventDefault()
     if (!text.trim() || busy) return
-    const field = (e.currentTarget as HTMLFormElement).querySelector('input')
+    const form = e.currentTarget as HTMLFormElement
     set(true)
     tell('')
-    try { await sayInDuel(d.id, text, key.of([d.id, text])); key.forget(); type(''); tell('Sent'); field?.focus() } catch (err) { toast(lineOf(err), { bad: true }) }
+    try { await sayInDuel(d.id, text, key.of([d.id, text])); key.forget(); type(''); tell('Sent'); if (form.querySelector('button')?.matches(':focus-visible')) form.querySelector('input')!.focus() } catch (err) { toast(lineOf(err), { bad: true }) }
     set(false)
   }
   return (
@@ -54,7 +54,7 @@ function Talk({ d }: { d: Duel }) {
       <h2 class="du-h">Talk</h2>
       {said.data?.length ? <ul>{said.data.map((w) => <li key={w.id}><Avatar user={w.author} size={32} /><div><p class="k-meta"><b>{w.mine ? 'You' : w.author.name}</b> {ago(w.at)}</p><p class="k-body">{w.text}</p></div></li>)}</ul> : said.data ? <p class="k-meta">Nothing said yet.</p> : <Skeleton h={48} />}
       <p class="soc-sr" role="status">{told}</p>
-      {d.me ? <form class="du-say" onSubmit={(e) => void send(e)}><input aria-label="Say something" placeholder="Say something" maxLength={500} value={text} onInput={(e) => type(e.currentTarget.value)} />{text.trim() ? <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy}><Icon name="paper-plane-tilt" fill /></button> : null}</form> : null}
+      {d.me ? <form class="du-say" onSubmit={(e) => void send(e)}><input aria-label="Say something" placeholder="Say something" maxLength={500} value={text} onInput={(e) => type(e.currentTarget.value)} />{text.trim() ? <button type="submit" class="k-icon-btn" aria-label="Send" aria-disabled={busy || undefined}><Icon name="paper-plane-tilt" fill /></button> : null}</form> : null}
     </section>
   )
 }

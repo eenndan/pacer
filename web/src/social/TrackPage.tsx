@@ -55,7 +55,7 @@ function Filters(props: { f: BoardFilters; cls: VehicleClass | 'all' | null; cla
   )
 }
 
-/** How many are left of it is said once it has been narrowed or widened: the press alone said nothing to who does not see the list (SRV-105). */
+/** What is shown, and how many are left of it, is said once it has been narrowed or widened: the press alone said nothing to who does not see the list (SRV-105). */
 function Leaderboard(props: Parameters<typeof Table>[0]) {
   const [told, tell] = useState('')
   return <><p class="soc-sr" role="status">{told}</p><Table {...props} tell={tell} /></>
@@ -63,7 +63,7 @@ function Leaderboard(props: Parameters<typeof Table>[0]) {
 function Table(props: { tell?: (line: string) => void; track: Track; f: BoardFilters; cls: VehicleClass | 'all'; me: User | null; clear: () => void }) {
   const { track, f, cls, me } = props, name = [track.id, cls, f.cond, f.when].join(' '), q = useMemo(() => boardQuery({ ...f, class: cls }, Date.now()), [name]), rows = useBoard(name, track.id, q)
   const opened = useRef(name), n = rows.data && !rows.busy ? rows.data.total : null
-  useEffect(() => { if (name !== opened.current) { opened.current = ''; props.tell?.(n === null ? '' : n ? plural(n, 'driver') : 'No lap like that here') } }, [name, n])
+  useEffect(() => { if (name !== opened.current) { opened.current = ''; props.tell?.(n === null ? '' : `${[cls === 'all' ? 'All classes' : cls, f.cond, PERIODS.find(([w]) => w === f.when)?.[1].toLowerCase()].filter(Boolean).join(', ')}: ${n ? plural(n, 'driver') : 'no lap'}`) } }, [name, n])
   if (rows.error) return <Failed line={rows.error} retry={rows.retry} />
   if (!rows.data || rows.busy) return <div aria-busy="true" aria-label="Loading the leaderboard"><Skeleton h={210} radius={18} />{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={44} radius={12} class="bd-skel" />)}</div>
   if (!rows.data.items.length) return f.cond || f.when ? <Empty art={outlineArt(track)} title="No lap like that here" action={{ label: 'Show all laps', onClick: props.clear }} />
