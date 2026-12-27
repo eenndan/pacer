@@ -383,7 +383,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [plain 1, plain 2, plain 3, films 1, films 2, films 3]
+        part: [plain 1, plain 2, films 1, films 2, webkit 1, webkit 2, walks 1, walks 2]
     defaults:
       run:
         working-directory: web
@@ -396,4 +396,11 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: node scripts/probe.mjs chrome 540 chrome ${{ startsWith(matrix.part, 'films') && 'films' || '' }}
+      - run: sudo apt-get install -y gdb && npx playwright install --with-deps webkit
+        if: ${{ startsWith(matrix.part, 'w') }}
+      - run: node scripts/probe.mjs chrome 480 chrome ${{ startsWith(matrix.part, 'films') && 'films' || '' }}
+        if: ${{ !startsWith(matrix.part, 'w') }}
+      - run: node scripts/probe.mjs webkit 480
+        if: ${{ startsWith(matrix.part, 'webkit') }}
+      - run: timeout 480 npm run smoke -- --jobs 2 --times 14 --browser webkit analysis-post,comment-at,every-route-phone
+        if: ${{ startsWith(matrix.part, 'walks') }}

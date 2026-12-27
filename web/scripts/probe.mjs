@@ -9,6 +9,7 @@ const since = (p) => Promise.race([p.evaluate(() => performance.now() - window.L
 const ps = () => execSync("ps -eo pcpu,pmem,rss,stat,wchan:20,args --sort=-pcpu | grep -iE 'chrome|webkit|wpe|minibrowser' | grep -v grep | head -9 | cut -c1-210; uptime; free -m | sed -n 2p; df -m /dev/shm /tmp | tail -2", { encoding: 'utf8' })
 const seen = (p) => Promise.race([p.evaluate(() => ({ vis: document.visibilityState, vt: !!document.activeViewTransition, anim: document.getAnimations().length, videos: [...document.querySelectorAll('video')].map((v) => [v.closest('[data-id]')?.dataset.id, v.className, v.paused ? 'paused' : 'plays', v.readyState, +v.currentTime.toFixed(2), v.networkState]), canvases: [...document.querySelectorAll('canvas')].filter((c) => c.checkVisibility()).map((c) => `${c.width}x${c.height}`).join(' '), css: [...document.querySelectorAll('link[rel=stylesheet]')].filter((l) => !l.sheet).map((l) => l.href.split('/').pop()) })), wait(4000).then(() => 'no answer')])
 const OFF = { films: () => { delete window.VideoEncoder }, bitmaps: () => { delete window.OffscreenCanvas } }
+const stacks = () => { try { console.log(execSync("for p in $(pgrep -f WPEWebProcess; pgrep -f WebKitWebProcess); do echo \"== $p $(ps -o pcpu=,etimes= -p $p)\"; sudo timeout 20 gdb -p $p -batch -ex 'thread 1' -ex 'bt 45' 2>/dev/null | grep '^#' | cut -c1-170; done", { encoding: 'utf8', timeout: 90_000 })) } catch (e) { console.log('no stacks', e.message.slice(0, 200)) } }
 let turns = 0, stalls = 0
 async function trace(b) {
   const cdp = await b.newBrowserCDPSession(), ev = []
@@ -66,11 +67,14 @@ if (engine === 'chrome') {
       const t = Date.now(); await p.goto(`${B}/#/compare/s156/s1`); const post = p.getByRole('button', { name: 'Post comparison' }).first(); await post.waitFor(); turns++
       const click = post.click({ timeout: 20_000 }).then(() => 'clicked', (e) => `not clicked: ${e.message.split('\n').slice(-2).join(' ')}`)
       const how = await Promise.race([click, wait(6000).then(() => 'late')])
-      if (how !== 'clicked') { console.log(`\nLATE at the press, ${Date.now() - t} ms after the start; still asked for: ${[...net].slice(0, 12)}; failed: ${log.slice(-6)}`); await look(null, p, 'compare, at the press', others); console.log('  no frame for', await since(p), JSON.stringify(await seen(p))); console.log(ps()); console.log('  in the end:', await click) }
+      if (how !== 'clicked') { console.log(`\nLATE at the press, ${Date.now() - t} ms after the start; still asked for: ${[...net].slice(0, 12)}; failed: ${log.slice(-6)}`); await look(null, p, 'compare, at the press', others); console.log('  no frame for', await since(p), JSON.stringify(await seen(p))); console.log(ps()); stacks(); console.log('  in the end:', await click) }
       const title = p.getByRole('textbox', { name: 'Title' }), came = await title.waitFor({ timeout: 6000 }).then(() => true, () => false)
       if (!came) { console.log(`\nLATE composer; still asked for: ${[...net].slice(0, 12)}; failed: ${log.slice(-6)}; no frame for ${await since(p)}`, JSON.stringify(await seen(p))); console.log(ps()); console.log('  in the end:', await title.waitFor({ timeout: 25_000 }).then(() => 'it came', () => 'never')) }
     } catch (e) { console.log('webkit:', e.message.split('\n')[0]) }
     open.delete(p); await c.close(); execSync(`rm -rf /dev/shm/probe-${k}-${i}`) } }
-  await Promise.all([one(1), one(2)])
+  // The routes one after another, as every-route goes beside the walk.
+  const R = ['#/', '#/watch', '#/lap/s1', '#/tracks', '#/session/s1', '#/clubs', '#/analysis/new?a=s1&b=s156', '#/compare/s1/s2?v=wipe', '#/profile']
+  const routes = async () => { for (let i = 0; Date.now() < end; i++) { const c = await webkit.launchPersistentContext(`/dev/shm/probe-r-${i}`, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }), p = await c.newPage(); for (const r of R) { await p.goto(`${B}/${r}`).catch(() => {}); await wait(700) } await c.close(); execSync(`rm -rf /dev/shm/probe-r-${i}`) } }
+  await Promise.all([one(1), one(2), routes()])
 }
 console.log(JSON.stringify({ engine, turns, stalls })); server.kill(); process.exit(0)
