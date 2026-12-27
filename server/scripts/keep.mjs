@@ -23,7 +23,7 @@ const filesIn = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true
 /** A piece at a time: Node reads no file of 2 GB whole, and a database is that after some 400,000 laps (SRV-99). */
 const hash = (f) => { const h = createHash('sha256'), fd = openSync(f, 'r'), part = Buffer.allocUnsafe(8 << 20); try { for (let n; (n = readSync(fd, part));) h.update(part.subarray(0, n)) } finally { closeSync(fd) } return h.digest('hex') }
 const listOf = (dir, only = '') => Object.fromEntries(filesIn(dir).filter((f) => f.startsWith(only)).map((f) => [f, { bytes: statSync(join(dir, f)).size, sha256: hash(join(dir, f)) }]))
-/** Every row counted, and SQLite's own look at the file, with room to look: with the 2 MB it takes by itself that was four minutes of a year's database, not one (SRV-99). `look`: not where the bytes are known to be those of one looked at. */
+/** Every row counted, and SQLite's own look at the file, with room to look: with the 2 MB it takes by itself that was four minutes of a year's database, not one (SRV-99). `look`: once for a copy, at what will be restored. */
 function counted(dir, look = true) {
   const file = databaseAt(dir)
   if (!file) stop(`There is no database in ${dir}.`)
@@ -54,11 +54,11 @@ if (what === 'save') {
   if (!empty(kept)) stop(`${kept} is not empty. Name a new folder.`)
   if (!existsSync(join(state, 'v3'))) stop(`There is no state in ${state}.`)
   settle(state)
-  const rows = counted(state)
+  const rows = counted(state, false)   // looked at below, in the copy: whatever befell it until then is seen there
   mkdirSync(kept, { recursive: true, mode: 0o700 })
   chmodSync(kept, 0o700)
   cpSync(join(state, 'v3'), join(kept, 'v3'), { recursive: true })
-  same(counted(kept, false), rows, 'The copy has other rows than the state: it is no good.')
+  same(counted(kept), rows, 'The copy has other rows than the state: it is no good.')
   settle(kept)
   const files = listOf(kept)
   same(files, listOf(state, 'v3'), 'The copy is not the same as the state: it is no good.')
