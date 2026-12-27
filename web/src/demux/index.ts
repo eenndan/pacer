@@ -176,7 +176,8 @@ export async function readRecording(
     });
     imu = { gyro: gyro.trimmed(), grav: grav.trimmed(), accl: accl.trimmed(), cori: cori.trimmedQ() };
   }
-  const names = chapters.map(c => c.name);
+  const dark = reads.flatMap(r => r.gps?.unlocked ?? []);
+  const names = chapters.map(c => c.name), cut = names.filter((_, c) => (reads[c].gps?.hollow ?? 0) > HOLLOW);
   const gaps = gapJoins(names);
   // WEB-48: every chapter of the recording that is not among these, the leading ones included (a
   // drop that starts at chapter 2): the notice's input, as studio/chapters.py missing_chapters.
@@ -194,8 +195,12 @@ export async function readRecording(
     // ChapterMap.desynced_chapters, and the skipped ones with their reasons, in chapter order.
     chapterNames: names, chapterMetaS: Float64Array.from(heads, h => h.table ? Math.fround(h.table.durationS) : 0),
     ...(unread ? { unreadChapters: unread } : {}),
+    ...(cut.length ? { cutChapters: cut } : {}),
+    ...(dark.length ? { unlocked: dark } : {}),
   };
 }
+/** So many seconds of telemetry a camera itself may leave empty. */
+const HOLLOW = 3;
 
 /** WEB-158: whether a fix that would be timed is nowhere on the globe (a scale of nought, a turned bit). Asked only of a recording the
  *  core refused: then its telemetry is what is wrong, not the app. */

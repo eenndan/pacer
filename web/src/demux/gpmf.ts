@@ -389,8 +389,25 @@ export interface ChapterGps {
   fixes: Fixes
   kind: GpsKind
   camera: string
+  /** SRV-100: the payloads the index names and the file does not have: past its end, or nothing but noughts. */
+  hollow: number
+  /** GPSF 0, payload by payload joined: from when to when, on the clock of the fixes. */
+  unlocked: [number, number][]
   /** The requested IMU streams, on the CHAPTER's own clock (the caller adds its start). */
   imu?: ImuSink
+}
+
+/** The payload's GPSF, the lock of a GPS5 stream: 0 none, 2, 3; null: it has none. */
+function lockOf(dv: DataView, start = 0, end = dv.byteLength): number | null {
+  for (let p = start; p + 8 <= end;) {
+    const key = fourcc(dv, p), type = dv.getUint8(p + 4), len = dv.getUint8(p + 5) * dv.getUint16(p + 6), d = p + 8;
+    if (d + len > end) return null;
+    if (key === 'GPSF' && len >= 4) return dv.getUint32(d);
+    const inside = type === 0 ? lockOf(dv, d, d + len) : null;
+    if (inside !== null) return inside;
+    p = d + ((len + 3) & ~3);
+  }
+  return null;
 }
 
 /** Read every payload of one chapter (`parallel` slices in flight) and decode it in order. */
@@ -417,17 +434,23 @@ export async function readGpmf(
   await Promise.all(Array.from({ length: Math.min(parallel, n) }, lane));
   const fixes = new Fixes();
   let kind: GpsKind = 'none', camera = '';
-  let imu: ImuSink | undefined;
+  let imu: ImuSink | undefined, hollow = 0;
+  const unlocked: [number, number][] = [];
   if (imuKeys.length) { imu = {}; for (const k of imuKeys) imu[k] = k === 'CORI' ? new Quats() : new Vec3s() }
   for (let i = 0; i < n; i++) {
     const dv = views[i]!;
+    if (table.sizes[i] && (dv.byteLength < table.sizes[i] || (dv.byteLength >= 4 && !dv.getUint32(0)))) hollow++;
     // The table's spans carry `mediaOffsetS` for the GPS; the IMU is stamped on the chapter's own
     // span and shifted afterwards, in the desktop's order of operations.
     if (imu) decodeImu(dv, table.spanIn[i], table.spanOut[i], imu);
     if (i < 8 && !camera) camera = deviceName(dv);   // DeviceName probes the first 8 payloads
     const k = decodePayload(dv, table.spanIn[i] + mediaOffsetS, table.spanOut[i] + mediaOffsetS, fixes);
     if (k === 'GPS9' || (k === 'GPS5' && kind === 'none')) kind = k;
+    if (k === 'GPS5' && lockOf(dv) === 0) {
+      const from = table.spanIn[i] + mediaOffsetS, to = table.spanOut[i] + mediaOffsetS, was = unlocked.at(-1);
+      if (was && from - was[1] < 0.5) was[1] = to; else unlocked.push([from, to]);
+    }
     views[i] = null;
   }
-  return { fixes, kind, camera, imu };
+  return { fixes, kind, camera, hollow, unlocked, imu };
 }
