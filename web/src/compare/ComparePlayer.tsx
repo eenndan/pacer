@@ -604,6 +604,9 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     const near = by > 0 ? marks.findIndex((m) => m.at > now.aim) : marks.filter((m) => m.at < now.aim).length - 1, at = here >= 0 ? here : round, to = at >= 0 ? at + by : near
     pickMark(marks[(to + marks.length) % marks.length])
   }
+  // The chosen one is seen where the row is wider than its room; sideways only.
+  const partsRow = useRef<HTMLDivElement>(null)
+  useEffect(() => { const b = partsRow.current, e = b?.querySelector<HTMLElement>('[aria-pressed=true]'); if (b && e && b.scrollWidth > b.clientWidth) b.scrollLeft = e.offsetLeft - b.offsetLeft - (b.clientWidth - e.offsetWidth) / 2 }, [span[0], span[1], round])
   /** Both stand still at it. */
   const stopAt = (s: Stop) => { if (engine.current?.playing) engine.current.toggle(); go(s.at); brakes.current = s.name === 'Brake' ? s.at : null; setBraking(brakes.current) }
   const nextStop = () => { if (stops.length) stopAt(stops.find((s) => s.at > now.aim + 1e-4) ?? stops[0]!) }
@@ -748,7 +751,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const corner = marks.length && !drawing && !lining ? (
     <div class="cmp-nav" role="group" aria-label="Corner">
       {button('left', 'Corner before', () => nextMark(-1))}
-      <button type="button" class="cmp-t" disabled={wholeSpan && round < 0} title="Whole lap" aria-label={wholeSpan && round < 0 ? 'Whole lap' : `${marks[here < 0 ? round : here]?.name ?? 'A part'}; back to the whole lap`} onClick={() => pickMark(undefined)}>{wholeSpan && round < 0 ? 'Lap' : marks[here < 0 ? round : here]?.name ?? 'Part'}</button>
+      <button type="button" class="cmp-t" disabled={wholeSpan && round < 0} title={here < 0 && round >= 0 ? 'Stay in this corner' : 'Whole lap'} aria-label={wholeSpan && round < 0 ? 'Whole lap' : here < 0 && round >= 0 ? `${marks[round]!.name}; stay in it` : `${marks[here]?.name ?? 'A part'}; back to the whole lap`} onClick={() => pickMark(here < 0 ? marks[round] : undefined)}>{wholeSpan && round < 0 ? 'Lap' : marks[here < 0 ? round : here]?.name ?? 'Part'}</button>
       {button('right', 'Next corner', () => nextMark(1))}
     </div>
   ) : null
@@ -814,7 +817,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
         </div>
       )}
       {marks.length && !bare && !drawing && !lining ? (
-        <div class="cmp-parts" role="group" aria-label="Part of the lap">
+        <div ref={partsRow} class="cmp-parts" role="group" aria-label="Part of the lap">
           <button type="button" aria-pressed={wholeSpan && round < 0} onClick={() => pickMark(undefined)}>Whole lap</button>
           {marks.map((m, i) => <button key={m.name} type="button" aria-pressed={isMark(m) || i === round} onClick={() => pickMark(m)}>{m.name}</button>)}
         </div>
