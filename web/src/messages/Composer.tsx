@@ -17,6 +17,8 @@ import { spotsOf, withPlace, placeOf, spotAt, type Spot } from './places'
 interface Typed { text: string; ref?: Attach; re?: string }
 const KEY = 'pacer.typed.', typedIn = (id: string): Typed | null => { try { return JSON.parse(sessionStorage.getItem(KEY + id) ?? 'null') } catch { return null } }
 const type = (id: string, t: Typed): void => { try { if (t.text || t.ref) sessionStorage.setItem(KEY + id, JSON.stringify(t)); else sessionStorage.removeItem(KEY + id) } catch { /* no storage: it lasts as long as the page */ } }
+/** Words for a conversation that is about to be opened, after what was begun there. */
+export const begin = (id: string, text: string): void => { const was = typedIn(id); type(id, { ...was, text: was?.text ? `${was.text}\n${text}` : text }) }
 const wide = matchMedia('(pointer: fine)')
 
 export interface Draft { text: string; attach?: Attach; replyTo?: string; talk?: Talk; sound?: Blob; /** talk/keep.ts: to go once it is sent. */ waits?: string }

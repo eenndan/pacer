@@ -16,6 +16,8 @@ const SAY = [
   [/Late braker/, 'Brave'],
   [/Say it about this place/, 'Add a comment'],
   [/This moment/, 'the place itself, by its name'],
+  [/[Tt]elemetry day/, 'Track day'],
+  [/Make it a day/, 'Save this day'],
   [/open session/, 'last recording'],
   [/['">]S\{\w+ \+ 1\}|['">]S[123]\b/, 'First, Middle, Last third'],
   [/'PB'/, 'the figure alone'],

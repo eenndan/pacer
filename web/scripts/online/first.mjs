@@ -57,7 +57,7 @@ async function post(p, files, words, track) {
   await p.shot('post')
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
   await p.shot('post-words')
-  await sheet.getByRole('button', { name: 'Post', exact: true }).click()
+  await sheet.getByRole('button', { name: /^(Next|Post)$/ }).click()
   const name = p.page.getByRole('textbox', { name: "Track's name" }), there = p.page.getByRole('article').filter({ hasText: words }).first()
   await name.or(there).first().waitFor()
   if (await name.isVisible()) {
@@ -181,7 +181,7 @@ try {
   await ann.shot('club')
   await ben.page.goto(club)
   await ben.on('button', 'Join the club').click()
-  await ben.on('button', 'Leave the club').waitFor()
+  await ben.on('button', /^More about/).waitFor()
   await ben.shot('club')
   ok('two in the club', (await ben.ask('social/club', club.split('/').at(-1))).members === 2)
   step('a duel')

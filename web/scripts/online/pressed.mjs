@@ -86,7 +86,7 @@ try {
     const lap = async (track) => ask('social/share', { track, lapTimeS, trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' }), one = await lap({ name: `Pressed ${salt}` }), b = (await lap({ id: one.track.id })).id
     const look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }, talk = { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound: 'audio/webm' }
     await page.route('**/api/community/messages/send', async (r) => { await r.fetch(); await r.abort() }, { times: 1 })
-    const said = await page.evaluate(([t, a, b, talk, key, voice]) => window.T.ask('community/messages/send', [t, { key, text: 'Hear', attach: { kind: 'compare', a, b }, talk, sound: new Blob([new Uint8Array(voice)], { type: 'audio/webm' }) }]).then(() => 'done', (e) => e.message), [thread, one.id, b, talk, crypto.randomUUID(), [...webm()]])
+    const said = await page.evaluate(([t, a, b, talk, key, voice]) => { const s = new Uint8Array(voice); return window.T.ask('community/messages/send', [t, { key, text: 'Hear', attach: { kind: 'compare', a, b }, talk, sound: new Blob([s], { type: 'audio/webm' }) }]).then(() => 'done', (e) => e.message) }, [thread, one.id, b, talk, crypto.randomUUID(), [...webm()]])
     ok('a voice whose answer is lost is there once', said === 'done' && (await texts()).filter((x) => x === 'Hear').length === 1, [said, one.id, b])
   }
   { // Not in another's name, nor after a day.

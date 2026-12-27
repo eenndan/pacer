@@ -1,4 +1,5 @@
 // What came of the notes on the lap before: apart from bits.tsx, as the posts are read for it (WEB-348).
+import { hundredths } from '../app/format'
 import { to } from '../social/routes'
 import { useAsync } from '../social/ui'
 import type { FriendLap } from './letters'
@@ -12,7 +13,7 @@ export function NotedLine({ theirs, f }: { theirs: readonly FriendLap[]; f: Frie
   return (
     <div class="fw-noted" role="group" aria-label="What you noted last time"><a href={to.analysis(d.analysis)}>You noted</a>
       {d.not ? <span>{d.not}</span> : d.corners.map((c) => { const is = c.level ? 'level' : c.ms < 0 ? 'gain' : 'loss'; return (
-        <a key={c.n} data-is={is} title={c.text || undefined} href={`${to.compare(d.old, f.lap.id)}?p=c${c.n}`}><b>C{c.n}</b>{c.level ? ' level' : ` ${(Math.abs(c.ms) / 1000).toFixed(2)} s ${c.ms < 0 ? 'quicker' : 'slower'}`}</a>) })}
+        <a key={c.n} data-is={is} title={c.text || undefined} href={`${to.compare(d.old, f.lap.id)}?p=c${c.n}`}><b>C{c.n}</b>{c.level ? ' level' : ` ${hundredths(c.ms)} s ${c.ms < 0 ? 'quicker' : 'slower'}`}</a>) })}
     </div>
   )
 }

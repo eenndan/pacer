@@ -97,7 +97,8 @@ try {
   await sheet('the lap')
   await to('combobox', 'Caption')
   await keys.type('By the keys alone, c m f k j l')
-  await press('button', 'Post')
+  // Nobody has named this track: the button says that something comes before the post (SRV-101).
+  await press('button', 'Next')
   const name = page.getByRole('textbox', { name: "Track's name" }), there = page.getByRole('article').filter({ hasText: 'By the keys alone' }).first()
   await name.or(there).first().waitFor()
   if (await name.isVisible()) {

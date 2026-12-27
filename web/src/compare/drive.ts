@@ -1,4 +1,5 @@
 // What the drawn drive is painted from (WEB-290): the laps laid on one another and turned, who has which part, and the camera. Pure.
+import { hundredths } from '../app/format'
 import type { LapTrace } from '../social/contracts'
 import { atFraction, fractionAt } from '../social/maths'
 import { WIDE, type Drive, type DriveLap } from './driveDraw'
@@ -42,7 +43,7 @@ export function driveOf({ laps, slots, ink, parts = [], corners = [], focus = 1,
     bands: v ? Array.from({ length: STEPS }, (_, i) => ({ from: i / STEPS, to: (i + 1) / STEPS, ink: mix(ramp, (atFraction(v, (i + 0.5) / STEPS) - lo) / (hi - lo || 1)) })) : parts.map((p, i) => ({ from: p.from, to: p.to, ink: who[i] == null ? null : lines[who[i]!]!.ink })),
     corners: corners.map((q) => {
       const p = parts[q.part], d = p && laps.length > 1 ? lossIn(p, focus) : null, [x, y] = [atFraction(own.x, q.apex), atFraction(own.y, q.apex)], cx = (atFraction(own.x, q.enter) + atFraction(own.x, q.exit)) / 2 - x, cy = (atFraction(own.y, q.enter) + atFraction(own.y, q.exit)) / 2 - y, l = Math.hypot(cx, cy) || 1
-      return { name: `C${q.n}`, says: d === null ? '' : `${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(2)}`, ink: d === null ? '' : d > 0 ? ink.loss : ink.gain, x, y, ox: -cx / l, oy: -cy / l, by: Math.abs(d ?? 0) }
+      return { name: `C${q.n}`, says: d === null ? '' : `${d > 0 ? '+' : '−'}${hundredths(Math.round(1000 * d))}`, ink: d === null ? '' : d > 0 ? ink.loss : ink.gain, x, y, ox: -cx / l, oy: -cy / l, by: Math.abs(d ?? 0) }
     }).sort((p, q) => q.by - p.by).map(({ by: _, ...q }) => q),
     marks: corners.flatMap((q) => q.laps.flatMap((t, lap): Drive['marks'] => {
       const l = laps[lap]
