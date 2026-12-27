@@ -166,7 +166,10 @@ async function cara() {
       await s.getByRole('combobox', { name: 'Caption' }).fill(`Before ${i} ${salt}`)
       await s.getByRole('button', { name: 'Post', exact: true }).click()
       await old.page.getByRole('article').filter({ hasText: `Before ${i} ${salt}` }).first().waitFor()
-      ok(`lap ${i + 1} has its video`, await until(async () => (await old.db('pacer', 'social')).some((r) => r.post?.caption === `Before ${i} ${salt}` && r.post.media?.state === 'ready'), 60_000))
+      // As long as the page is at it: writing a film takes a machine without a graphics chip minutes. It says itself when that fails.
+      const film = async () => (await old.db('pacer', 'social')).find((r) => r.post?.caption === `Before ${i} ${salt}`)?.post.media
+      await until(async () => ((await film())?.state ?? 'preparing') !== 'preparing', 300_000)
+      ok(`lap ${i + 1} has its video`, (await film())?.state === 'ready', JSON.stringify(await film()))
     }
     await old.page.evaluate((v) => localStorage.setItem('pacer.compare.films', v), FILM)
     ok('its backup counts them, and the marks on a video without telemetry', /3 shared laps.*1 set of marks on a video/.test(await old.backUp(file)))

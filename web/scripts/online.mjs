@@ -53,6 +53,9 @@ const stop = async (p) => { for (const how of ['SIGTERM', 'SIGKILL']) { try { pr
 const freePort = () => new Promise((ok) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)) }) })
 const tail = (f, n) => (existsSync(f) ? readFileSync(f, 'utf8').trimEnd().split('\n').slice(-n).map((l) => `        ${l.slice(0, 400)}`).join('\n') : '')
 
+/** What it said that failed, though much came after it. */
+const fell = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => /^\s*FAIL/.test(l)).map((l) => `      ! ${l.trim().slice(0, 900)}\n`).join('')
+
 /** A server on a state; answers once it does. One after another: two that start at once take the same port for wrangler's own inspector. */
 let before = Promise.resolve(), over = false
 const serve = (...a) => { const mine = before.then(() => { if (over) throw new Error('stopped'); return servesOn(...a) }); before = mine.catch(() => {}); return mine }
@@ -88,7 +91,7 @@ async function run(name) {
     closeSync(out)
     const code = await Promise.race([new Promise((ok) => p.on('exit', (c, sig) => ok(c ?? sig))), wait(Math.max(120, secs * PATIENCE) * 1000).then(() => 'time')])
     await stop(p)
-    if (code !== 0) throw new Error(`${code === 'time' ? `not at its end after ${s(Date.now() - from)}` : `it ended with ${code}`}\n${tail(log, 30)}`)
+    if (code !== 0) throw new Error(`${code === 'time' ? `not at its end after ${s(Date.now() - from)}` : `it ended with ${code}`}\n${fell(log)}${tail(log, 30)}`)
     console.log(`ok    ${name}  ${s(Date.now() - from)}`)
   } catch (e) {
     if (over) return

@@ -129,12 +129,12 @@ jobs:
       - run: NODE_NO_WARNINGS=1 npm run films --prefix server
 
   # The app with a server behind it, walked by people in browsers of their own (SRV-94): web/scripts/online, by its runner. On a pull request those of a minute and less, on two
-  # machines; on a push to web/main and main all of them, on four: the longest of them, two drivers together, takes four minutes. A walk's own server and state are its runner's.
+  # machines; on a push to web/main and main all of them, on four: each with a machine to itself, for several work out films to a time. A walk's own server and state are its runner's.
   online:
     needs: what
     if: ${{ needs.what.outputs.online == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -159,7 +159,7 @@ jobs:
           python-version: '3.13'
       - run: npm ci && npm ci --prefix ../server && pip install numpy==2.* imageio-ffmpeg==0.6.0
       - run: node online/build.mjs && npm run build
-      - run: npm run online -- --shard ${{ matrix.part }}/${{ strategy.job-total }}
+      - run: npm run online -- --jobs 1 --shard ${{ matrix.part }}/${{ strategy.job-total }}
         env:
           PACER_PYTHON: python
       - uses: actions/upload-artifact@v4
