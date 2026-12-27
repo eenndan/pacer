@@ -14,6 +14,7 @@ import type { FeedPage, LapPost } from './contracts'
 import { onGone, standing, type Where } from './gone'
 import { keepWatching, restood, without, type Kept } from './kept'
 import { lineOf, onMore, plural } from './ui'
+import { onLeave } from './openLap'
 import { newSince, sinceLast } from './visit'
 import type { Who } from './who'
 
@@ -166,12 +167,18 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
 
   const placeOf = (id: string | null) => (id === null ? -1 : id === END ? now.current.items.length : now.current.items.findIndex((p) => p.id === id))
   const widen = () => { over.current = OVER; look() }
-  const look = () => {
+  /** Where it is left, for Back; where the list begins in the window. */
+  const mark = (): number | undefined => {
     const el = list.current
     if (!el || !live.current || !/social|home/.test(document.body.className)) return
-    const top = el.getBoundingClientRect().top
+    const { top } = el.getBoundingClientRect()
     k.y = scrollY
     k.top = top + scrollY
+    return top
+  }
+  const look = () => {
+    const top = mark()
+    if (top === undefined) return
     const [a, b] = windowOf(top)
     if (a !== range.current[0] || b !== range.current[1]) { range.current = [a, b]; again() }
     // Two pages of the window ahead; a page that failed is asked for by its button, and so is each while that has the focus.
@@ -245,6 +252,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     else void ask2()
     k.left = null
     addEventListener('scroll', look, { passive: true })
+    const leaves = onLeave(() => void mark())
     addEventListener('resize', settle)
     const turned = () => { if (!document.hidden) void ask() }
     document.addEventListener('visibilitychange', turned)
@@ -254,6 +262,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       clearTimeout(wider)
       clearInterval(every)
       removeEventListener('scroll', look)
+      leaves()
       removeEventListener('resize', settle)
       document.removeEventListener('visibilitychange', turned)
     }
