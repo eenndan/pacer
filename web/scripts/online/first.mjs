@@ -57,7 +57,7 @@ async function post(p, files, words, track) {
   await p.shot('post')
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
   await p.shot('post-words')
-  await sheet.getByRole('button', { name: 'Post', exact: true }).click()
+  await sheet.getByRole('button', { name: /^(Next|Post)$/ }).click()
   const name = p.page.getByRole('textbox', { name: "Track's name" }), there = p.page.getByRole('article').filter({ hasText: words }).first()
   await name.or(there).first().waitFor()
   if (await name.isVisible()) {

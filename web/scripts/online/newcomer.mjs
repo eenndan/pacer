@@ -42,7 +42,7 @@ async function post(p, words, track) {
   await p.page.getByRole('combobox', { name: 'Caption' }).fill(words)
   await p.shot('post')
   const said = await p.says(p.sheet)
-  await p.press(p.on('Post'))
+  await p.press(p.on(/^(Next|Post)$/, 'button', p.sheet))
   const there = p.page.getByRole('article').filter({ hasText: words }).first(), name = p.page.getByRole('textbox', { name: "Track's name" })
   await name.or(there).first().waitFor()
   if (track && await name.isVisible()) { await name.fill(track); await name.press('Enter') }
