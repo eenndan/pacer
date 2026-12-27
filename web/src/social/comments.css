@@ -34,7 +34,7 @@
 
 /* The composer stays at the bottom of what it is in. */
 .cm-form { position: sticky; z-index: 2; bottom: var(--cm-foot, var(--bar-b, 0px)); flex: none; display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) 0; background: var(--cm-bg, var(--bg)); border-top: 1px solid var(--hair); box-shadow: 0 24px 0 var(--cm-bg, var(--bg)); }
-.cm[data-kb] > .cm-form { bottom: var(--kb); } .cm-side[data-kb] { top: var(--vt); bottom: var(--kb); }
+.cm[data-kb] > .cm-form { bottom: var(--kb); } .cm-side[data-kb] { top: var(--vt); bottom: var(--kb); padding-bottom: 0; }
 /* What Tab comes to goes on past it, not under it (SRV-93). */
 .cm-list :is(a, button) { scroll-margin-bottom: 220px; }
 .cm-line { display: flex; align-items: center; gap: var(--s2); min-height: 44px; }

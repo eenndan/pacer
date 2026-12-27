@@ -60,10 +60,10 @@ function Leaderboard(props: Parameters<typeof Table>[0]) {
   const [told, tell] = useState('')
   return <><p class="soc-sr" role="status">{told}</p><Table {...props} tell={tell} /></>
 }
-/** The corners say it too. */
+/** The corners say it too. `key`: in January this month and this year are the same laps, and it is another choice all the same. */
 function Corners(props: Omit<Parameters<typeof Kings>[0], 'tell'> & { f: BoardFilters }) {
   const { f, ...of } = props, [told, tell] = useState(''), name = narrowed(of.filters.vehicleClass, f), opened = useRef(name)
-  return <><p class="soc-sr" role="status">{told}</p><Kings {...of} tell={(n) => { if (name === opened.current) return; opened.current = ''; tell(n ? `${name}: ${n.corners ? `${plural(n.corners, 'corner')}${n.yours ? `, you hold ${n.yours}` : ''}` : 'no lap'}` : '') }} /></>
+  return <><p class="soc-sr" role="status">{told}</p><Kings key={name} {...of} tell={(n) => { if (name === opened.current) return; opened.current = ''; tell(n ? `${name}: ${n.corners ? `${plural(n.corners, 'corner')}${n.yours ? `, you hold ${n.yours}` : ''}` : 'no lap'}` : '') }} /></>
 }
 const narrowed = (cls: string | undefined, f: BoardFilters): string => [cls === 'all' ? 'All classes' : cls, f.cond, PERIODS.find(([w]) => w === f.when)?.[1].toLowerCase()].filter(Boolean).join(', ')
 function Table(props: { tell?: (line: string) => void; track: Track; f: BoardFilters; cls: VehicleClass | 'all'; me: User | null; clear: () => void }) {

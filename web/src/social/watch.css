@@ -14,5 +14,5 @@
 @media (min-width: 768px) and (min-height: 521px) and (min-aspect-ratio: 1/1) {
   .w-top { height: 64px; padding: 0 20px 0 24px; }
   .w-step { position: absolute; z-index: 4; right: 20px; top: 50%; display: flex; flex-direction: column; gap: 12px; margin-top: -56px; } .w-step .k-icon-btn { width: 48px; height: 48px; background: var(--sf2); color: #fff; } .w-step .k-icon-btn:hover { background: var(--sf3); } .w-step :disabled { opacity: .35; }
-  .w.talk { right: calc(400px + env(safe-area-inset-right)); }
+  .w.talk { right: 400px; }
 }

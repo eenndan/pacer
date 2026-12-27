@@ -10,7 +10,7 @@
 @starting-style { .k-sheet[open] { opacity: 0; transform: scale(.96); } .k-sheet[open]::backdrop { opacity: 0; } }
 .k-sheet.going { opacity: 0; transform: scale(.98); transition: transform var(--d-2) var(--in), opacity var(--d-2) var(--in); } .k-sheet.going::backdrop { opacity: 0; }
 @media (min-width: 768px) {
-  .k-sheet.panel { inset: 0 0 0 auto; margin: 0; box-sizing: border-box; width: calc(400px + env(safe-area-inset-right)); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) 0; height: 100dvh; max-height: none; border-radius: 0; }
+  .k-sheet.panel { inset: 0 0 0 auto; margin: 0; box-sizing: border-box; width: calc(400px + env(safe-area-inset-right)); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 0; height: 100dvh; max-height: none; border-radius: 0; }
   .k-sheet.panel.going { opacity: 1; transform: translateX(100%); }
   @starting-style { .k-sheet.panel[open] { opacity: 1; transform: translateX(100%); } }
 }
