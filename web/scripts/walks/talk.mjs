@@ -64,12 +64,8 @@ const toReview = async ({ page, go, on }) => {
 /** How many sounds the community's store has; `n`: whether it is so many. */
 const sounds = (n) => new Promise((ok) => { const q = indexedDB.open('pacer-community'); q.onsuccess = () => { const db = q.result, all = db.transaction('records').objectStore('records').getAll(); all.onsuccess = () => { db.close(); const k = all.result.filter((r) => r.c === '~talk-sounds').length; ok(n === undefined ? k : k === n) } } })
 
-// Who of the sample asks is another every half week, Thursdays at 9 and Sundays at 21 UTC (community/api/duels.ts withMe): with a name written down two walks went red by the clock alone.
-const asker = async (page) => {
-  const said = page.getByRole('listitem').getByText(/^.+ challenges you$/).first()
-  await said.waitFor()
-  return (await said.innerText()).replace(/ challenges you$/, '')
-}
+/** Who asks for a duel first on the page. The sample's askers change twice a week, Thursday 09:00 and Sunday 21:00 UTC (community/api/duels.ts withMe): a name written here is red from then on. */
+const asker = async (page) => (await page.getByRole('listitem').getByText(/\S challenges you/).first().innerText()).match(/(\S.*?) challenges you/)[1]
 
 export default {
   'message-a-comparison': async ({ page, go, on, step }) => {
