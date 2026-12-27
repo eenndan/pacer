@@ -135,10 +135,10 @@ who is in a comparison in its Send, the menu of one's own lap where the lap is. 
 A twentieth fewer at first sight: little. Compare is a fifth of all words (82) and SRV-95's; the club's page is long by its lists.
 
 
-# The third round (2026-12-27, after #1627 and #1630): five of six
+# The third round (2026-12-27, after #1627 and #1630)
 
-New agents, the same words, the same tasks, the same counting, a world made anew. It was walked on the branch of #1637 before its last mends (90a2b564). **The organiser has not walked yet**: their first
-task, telling the whole club something, needs what SRV-99 is building. Until then this is five people and 25 tasks, not thirty.
+New agents, the same words, the same tasks, the same counting, a world made anew. Five walked on the branch of #1637 before its last mends (90a2b564). The organiser walked some hours later on `web/main`
+at 59c3aa5e, with #1637 and with what SRV-99 built for telling a club something (#1643): their figures have those mends in them, and the other five's do not.
 
 | | done, half, failed: 2nd | 3rd | presses 2nd | 3rd | halts 2nd | 3rd |
 |---|---|---|---|---|---|---|
@@ -147,13 +147,14 @@ task, telling the whole club something, needs what SRV-99 is building. Until the
 | C, the coach | 5, 0, 0 | 4, 1, 0 | 80 | 64 | 28 | 15 |
 | L, by a link | 4, 1, 0 | 4, 1, 0 | 28 | 33 | 17 | 12 |
 | G, the German | 3, 2, 0 | 4, 1, 0 | 88 | 88 | 35 | 23 |
-| these five | 20, 5, 0 | 21, 4, 0 | 295 | 274 | 120 | 78 |
+| O, the organiser | 4, 0, 1 | 5, 0, 0 | 72 | 60 | 23 | 14 |
+| **all** | **24, 5, 1** | **26, 4, 0** | **367** | **334** | **143** | **92** |
 
-**A third fewer halts, and one task more done.** Against the aim, halts under 100 and 28 of 30 done: the first can be reached, if the organiser halts 20 times or less (23 the last time); **the second cannot**,
-for four tasks are half already and 26 is the most there can be.
+**The aim was halts under 100 and 28 of 30 done. The first is met, with 92; the second is not, with 26.** A third fewer halts, a tenth fewer presses, and for the first time no task failed.
 
 What the figures do not carry: one walk each is a small number, and two people pressed more than before. The sentence "It opens on this computer only" was taken out of the built page for this round, because
 it is true of the trial server alone; the rounds before were counted with it, so some of the drop may be that and no mend.
+One halt of the organiser is not counted, for they took it back themselves: a red "1" that was right.
 
 ## Half done, and why
 | task | who | why |
@@ -174,5 +175,10 @@ of the link under a post; a wrong number of letters left; "handle".
 4. "My track" stays on the recording after its track was named in the post.
 5. A long word without a hyphen: one "r" alone in the title of a collection.
 6. "level" beside two figures that are not (SRV-95).
+7. **A lap is sent to a driver, and not to a group**: "Write a message with it" says "Nobody by that name." to the name of a group one is in. The dearest halt of the organiser: some eight presses to go round it.
+8. The laps of one's club are not behind the "+" of a chat, nor found there by the club's name; the leaderboard is two screens down on the club's page.
+9. One's club is not where an organiser looks first: neither in the menu nor in Messages.
+10. "Send it to a driver" for a club shows neither the club nor its link before the chat, where it lies unsent; what arrives is a bare address and no card.
+11. Compare from a driver's lap begins beside somebody nobody chose; it says "ahead" and "too close to tell" at once (SRV-95).
 
 "Report" stands in a message and in a story of the online build (#1613): walked by `scripts/online/notices.mjs`, both told and with the staff.
