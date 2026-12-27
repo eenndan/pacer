@@ -68,7 +68,7 @@ export default function SessionPage(props: { id: string }) {
           <div><span class="k-meta">Lap {open.n}</span><LapTime s={open.timeS} size="xl" /></div>
           <div class="ses-what">{open.n === session.bestN ? <RankChip rank="pb">Best of the day</RankChip> : <DeltaPill s={open.timeS - sum.bestS} />}{open.off ? <Chip>Not counted</Chip> : null}
             {sum.steps[i] && open.n !== session.bestN ? <Chip>Best so far</Chip> : null}</div>
-          {open.sectorsS ? <ol class="ses-sec" aria-label="Sectors">{open.sectorsS.map((s, k) => <li key={k} class={!open.off && s === sum.sectors[k] ? 'pb' : ''}><span>S{k + 1}</span><b>{s.toFixed(3)}</b><small>{!open.off && s === sum.sectors[k] ? 'Best of the day' : `+${Math.max(0, s - sum.sectors[k]!).toFixed(3)}`}</small></li>)}</ol> : null}
+          {open.sectorsS ? <ol class="ses-sec" aria-label="Sectors">{open.sectorsS.map((s, k) => <li key={k} class={!open.off && s === sum.sectors[k] ? 'pb' : ''}><span>{['First', 'Middle', 'Last'][k]}</span><b>{s.toFixed(3)}</b><small>{!open.off && s === sum.sectors[k] ? 'Best of the day' : `+${Math.max(0, s - sum.sectors[k]!).toFixed(3)}`}</small></li>)}</ol> : null}
           <div class="ses-turn"><button type="button" class="k-icon-btn" aria-label="Lap before" disabled={!i} onClick={() => step(-1)}><Icon name="caret-left" /></button><button type="button" class="k-icon-btn" aria-label="Next lap" disabled={i === n - 1} onClick={() => step(1)}><Icon name="caret-right" /></button></div>
         </div>
         <div class="ses-strip" ref={strip} role="group" aria-label={`${n} laps in the order driven`} onKeyDown={key}>
@@ -105,7 +105,7 @@ export default function SessionPage(props: { id: string }) {
 
       <section class="lp-sec"><header><h2>Every lap</h2><button type="button" class="k-btn small" aria-expanded={table} onClick={() => setTable(!table)}>{table ? 'Close' : 'Show the table'}</button></header>
         {table ? <div class="soc-scroll"><table class="soc-table ses-table">
-          <thead><tr><th scope="col">Lap</th><th scope="col">Time</th><th scope="col">Gap</th><th scope="col">S1</th><th scope="col">S2</th><th scope="col">S3</th></tr></thead>
+          <thead><tr><th scope="col">Lap</th><th scope="col">Time</th><th scope="col">Gap</th><th scope="col">First third</th><th scope="col">Middle</th><th scope="col">Last</th></tr></thead>
           <tbody>{session.laps.map((l) => (
             <tr key={l.n} class={`${l.n === session.bestN ? 'best' : ''} ${l.off ? 'off' : ''}`}><th scope="row">{l.n}{l.off ? '*' : ''}</th><td>{lapTime(l.timeS)}</td><td>{l.n === session.bestN ? 'Best' : `${l.timeS >= sum.bestS ? '+' : '−'}${Math.abs(l.timeS - sum.bestS).toFixed(3)}`}</td>
               {sum.sectors.map((b, k) => <td key={k} class={!l.off && l.sectorsS?.[k] === b ? 'pb' : ''}>{l.sectorsS?.[k]?.toFixed(3) ?? '—'}</td>)}</tr>

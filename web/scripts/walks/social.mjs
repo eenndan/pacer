@@ -202,4 +202,34 @@ export default {
     expect(!(await page.getByText('Later on the brakes').count()), 'the lap that is gone is still in sight')
     expect(page.url() === was, `after Delete one is at ${page.url()}`)
   } },
+  // Once a film is in nothing said Post, and "Share" led to the analysis: all six of the second round were held up there, the dearest halt of all.
+  'film-in-then-post': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    step('Post is there without a scroll, under what the page says first')
+    const post = on('button', 'Post this lap')
+    await post.waitFor({ timeout: 40_000 })
+    const [at, said, high] = await Promise.all([post.evaluate((e) => e.getBoundingClientRect().bottom), page.locator('.db-find, .db-none').first().evaluate((e) => e.getBoundingClientRect().bottom), page.evaluate(() => innerHeight)])
+    expect(at <= high && said < at, `Post ends at ${at} of ${high}, what is said first at ${said}`)
+    step('and it is the sheet that posts')
+    await post.click()
+    const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
+    await sheet.getByRole('button', { name: 'Post', exact: true }).waitFor({ timeout: 8000 })
+    await sheet.getByText(/guessed the start line/).waitFor()
+  } },
+  // What one sends in a chat is one's own lap: theirs stood there, and one's own behind a tab.
+  'own-laps-first-in-a-chat': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/u/kerb_heron')
+    await page.getByRole('main').getByRole('button', { name: 'Message' }).or(page.getByRole('main').getByRole('link', { name: 'Message' })).first().click()
+    await on('button', 'Attach a lap or a comparison').click()
+    const sheet = on('dialog', 'Attach'), first = sheet.locator('.ap-list button').first()
+    await first.waitFor()
+    expect(!/Kerb Heron/.test(await sheet.locator('.ap-list').innerText()), 'theirs come first')
+    step('and it goes')
+    await first.click()
+    await on('button', 'Attach lap').click()
+    const chat = page.getByRole('region', { name: 'Kerb Heron' })
+    await chat.getByRole('button', { name: 'Send', exact: true }).click()
+    await chat.getByRole('link', { name: /^Open the lap/ }).last().waitFor()
+  } },
 }

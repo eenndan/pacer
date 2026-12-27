@@ -76,7 +76,7 @@ export default function Comments(props: CommentsProps) {
   const key = useRef(requestKey()).current, box = useRef<HTMLElement>(null), field = useRef<HTMLInputElement>(null)
 
   // ---- the place the next one is about ----
-  const [about, setAbout] = useState<'here' | 'corner' | 'lap'>('here'), [here, setHere] = useState<{ f: number; to?: number } | null>(null), held = useRef(false)
+  const [chosen, setAbout] = useState<'here' | 'corner' | 'lap' | null>(null), [here, setHere] = useState<{ f: number; to?: number } | null>(null), held = useRef(false)
   const [withVs, setWithVs] = useState(true), beside = useBeside(post, props.vs)
   // Follows the playhead until one begins to write.
   useEffect(() => {
@@ -91,10 +91,12 @@ export default function Comments(props: CommentsProps) {
     if (!props.ask) return
     hold(true)
     answer(null)
-    setAbout('here')
+    setAbout(props.ask.to !== undefined || props.ask.from > 0.002 ? 'here' : null)
     setHere({ f: props.ask.from, ...(props.ask.to === undefined ? {} : { to: props.ask.to }) })
     field.current?.focus({ preventScroll: true })
   }, [props.ask])
+  // It is the lap that is spoken of, until one says a place (SRV-101): the film runs by itself, and where it was when one began to write is nowhere one went.
+  const about = chosen ?? 'lap'
   const inCorner = here && here.to === undefined ? cornerAt(corners, here.f, L) : undefined
   const at: { from: number; to?: number } | null = answered ? null : drawn ? { from: drawn.at } : !here || about === 'lap' ? null : about === 'corner' && inCorner ? { from: inCorner.enter, to: inCorner.exit } : { from: here.f, to: here.to }
 
@@ -295,9 +297,9 @@ export default function Comments(props: CommentsProps) {
             : here || drawn ? (
               <div class="cm-where">
                 {drawn || !here ? null : <div class="cm-pick" role="radiogroup" aria-label="What it is about">
-                  {choice('here', here.to === undefined ? 'This moment' : 'This stretch', 'push-pin')}{inCorner ? choice('corner', `All of C${inCorner.n}`) : null}{choice('lap', 'Whole lap')}
+                  {choice('here', momentOf(post, corners, here.f * L, here.to === undefined ? undefined : here.to * L).text, 'push-pin')}{inCorner ? choice('corner', `All of C${inCorner.n}`) : null}{choice('lap', 'Whole lap')}
                 </div>}
-                {chip ? <p class="cm-at"><i aria-hidden="true" />{chip.text}{beside && withVs ? <button type="button" aria-label={`Without the comparison with ${beside.name}`} onClick={() => setWithVs(false)}>{deltaWords(beside, chip.from, chip.to)} to {beside.name}<Icon name="x" size={12} /></button> : null}{props.onDraw && !drawn ? <button type="button" class="cm-pen" onClick={() => props.onDraw!(at!.from)}><Icon name="pencil-simple" size={14} />Draw</button> : null}</p> : null}
+                {chip && (about !== 'here' || drawn || (beside && withVs) || props.onDraw) ? <p class="cm-at">{about === 'here' && !drawn ? null : <><i aria-hidden="true" />{chip.text}</>}{beside && withVs ? <button type="button" aria-label={`Without the comparison with ${beside.name}`} onClick={() => setWithVs(false)}>{deltaWords(beside, chip.from, chip.to)} to {beside.name}<Icon name="x" size={12} /></button> : null}{props.onDraw && !drawn ? <button type="button" class="cm-pen" onClick={() => props.onDraw!(at!.from)}><Icon name="pencil-simple" size={14} />Draw</button> : null}</p> : null}
                 {drawn ? <div class="cm-mine"><span class="cm-drawn"><Later quiet load={picture} with={{ post, drawing: drawn }} /></span>{props.onDraw ? <button type="button" class="k-icon-btn" aria-label="Remove the drawing" onClick={() => props.onDraw!(null)}><Icon name="x" size={18} /></button> : null}</div> : null}
               </div>
             ) : null}
@@ -305,7 +307,7 @@ export default function Comments(props: CommentsProps) {
           <div class="cm-quick" role="group" aria-label="Add to your comment">{QUICK.map((s) => <button key={s} type="button" aria-label={`Add ${s}`} onClick={() => insert(s)}>{s}</button>)}</div>
           <div class="cm-line" onFocusIn={() => hold(true)} onFocusOut={() => { if (!text) hold(false) }}>
             {me ? <Avatar user={me} size={28} /> : null}
-            <MentionInput field={field} up long label={answered ? `Reply to ${answered.author.name}` : 'Add a comment'} placeholder={answered ? `Reply to ${answered.author.name}` : at ? 'Say it about this place' : 'Add a comment'} max={COMMENT_MAX} value={text} onValue={setText} />
+            <MentionInput field={field} up long label={answered ? `Reply to ${answered.author.name}` : 'Add a comment'} placeholder={answered ? `Reply to ${answered.author.name}` : 'Add a comment'} max={COMMENT_MAX} value={text} onValue={setText} />
             {text.trim() || (drawn && !answered) ? <button type="submit" class="cm-send" disabled={!!waiting && waiting.id === PENDING}>{post.source ? 'Keep' : 'Send'}</button> : null}
           </div>
         </form>

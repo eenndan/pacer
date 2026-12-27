@@ -67,7 +67,7 @@ async function check(browser, url, files, throttle) {
     // B is there first, with Home open, and has a name.
     await b.goto(`${url}#/me`)
     await b.click('text=Edit profile')
-    await b.locator('label', { hasText: 'Handle' }).locator('input').fill('second_seat')
+    await b.locator('label', { hasText: 'Username' }).locator('input').fill('second_seat')
     await b.locator('label', { hasText: /^Name/ }).locator('input').fill('Second Seat')
     await b.click('button:has-text("Save")')
     await b.waitForSelector('text=@second_seat')
