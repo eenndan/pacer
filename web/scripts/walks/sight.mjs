@@ -77,13 +77,15 @@ const look = async (page, r, theme, width, wrong) => {
   for (const w of [...laid, ...await page.evaluate(faint, { shot, all })]) wrong.set(`${r}: ${w}`, [...wrong.get(`${r}: ${w}`) ?? [], `${theme} ${width}`])
   return all.length
 }
-const everyPage = async ({ page, ctx, go }, standard, looks, as = '') => {
+/** `of`: the addresses to go to, where they are not the sample's; the clock is let be then, for a server has one too. */
+export const everyPage = async ({ page, ctx, go }, standard, looks, as = '', of = null) => {
   if (engine !== 'chrome') return 'only Chrome lets a walk set the default size, and takes a whole page as one picture'
-  await oneHour(page)
+  if (!of) await oneHour(page)
   await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
     const s = new CSSStyleSheet()
     // The bars stand where the window ends, and what sticks goes along: both would lie on a picture of the whole page. A picture is white: a film of snow, a yard in the sun.
     s.replaceSync(`#nav, #topbar, .k-toasts { visibility: hidden !important } main * { transition: none !important; content-visibility: visible !important } [data-sticks] { position: relative !important; inset: auto !important }
+      main .k-media:has(> .k-media-scrim) { background: #fff !important } main .k-media:has(> .k-media-scrim) > :is(img, video, canvas, .k-art) { visibility: hidden !important }
       main :is(.trk-pic, .sh:not(:has(.face))) { background: #fff !important } main :is(.trk-pic, .sh:not(:has(.face))) > :is(img, .k-art) { visibility: hidden !important }
       [data-wordless] :is(*, *::before, *::after) { color: transparent !important; -webkit-text-fill-color: transparent !important }`)
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]
@@ -93,7 +95,7 @@ const everyPage = async ({ page, ctx, go }, standard, looks, as = '') => {
   let n = 0, pages = 0
   await go('#/')
   await page.waitForLoadState('networkidle')   // the sheet for large letters comes after the page (main.ts)
-  for await (const r of addresses(page)) {
+  for await (const r of of ? of(page) : addresses(page)) {
     await go(as + r)
     if (FILMS.test(r)) continue
     await page.waitForFunction((big) => document.querySelector('main, h1')?.textContent.trim() && (!big || 'big' in document.documentElement.dataset) && ![...document.querySelectorAll('main :is([aria-busy=true], .k-skel)')].some((e) => e.checkVisibility()), standard > 16, { timeout: 6000 }).catch(() => {})

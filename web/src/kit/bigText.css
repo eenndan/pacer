@@ -20,6 +20,7 @@
 :root[data-big] .st-head { grid-template-columns: minmax(0, 1fr) auto auto; } :root[data-big] .st-who { flex-wrap: wrap; row-gap: 0; }
 
 /* ---- words over a picture ---- */
+:root[data-big] .k-media-scrim { height: min(100%, 45% + var(--up) * 14); background: linear-gradient(to top, #000000e0 0, #000000b8 70%, #0000); }
 :root[data-big] :is(.cv-side) { flex-wrap: wrap; } :root[data-big] .cv-side[data-slot="1"] { flex-wrap: wrap-reverse; }
 :root[data-big] .tp-hero { height: auto; aspect-ratio: auto; min-height: clamp(300px, 34vw, 440px); display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: var(--s2); padding: 160px var(--s4) var(--s4); box-sizing: border-box; }
 :root[data-big] .tp-hero > :is(.tp-on, .tp-rec) { position: relative; inset: auto; align-items: flex-start; }

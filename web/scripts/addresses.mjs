@@ -7,16 +7,16 @@ const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20
 const FOUND = ['day/*', 'duel/*', 'challenge/*', 'challenge/new', 'club/new', 'clubday/*/*']
 /** What makes two addresses one page: the words of the path that name one, and how many come after them. */
 const kind = (r) => { const [a, ...rest] = r.slice(2).split('?')[0].split('/').filter(Boolean); return [a, ...rest.map((x) => (/^(new|vs|analysis)$/.test(x) ? x : '*'))].join('/') }
-/** One after another: `for await (const r of addresses(page)) { await go(r); … }`. The links are read once a page has been looked at. */
-export async function* addresses(page) {
-  const todo = [...ROUTES], known = new Set(ROUTES.map(kind))
+/** One after another: `for await (const r of addresses(page)) { await go(r); … }`. The links are read once a page has been looked at. `from`: where it begins, `found`: what is to be come to, for the app with a server (online/sight.mjs), which has other people in it. */
+export async function* addresses(page, from = ROUTES, found = FOUND) {
+  const todo = [...from], known = new Set(from.map(kind))
   for (let r; (r = todo.shift());) {
     yield r
     // With what is still on its way come links too: read at once, a slow machine found eight pages fewer and said nothing.
     await page.waitForFunction(() => !document.querySelector('main :is([aria-busy=true], .k-skel)'), null, { timeout: 3000 }).catch(() => {})
     for (const h of await page.evaluate(() => [...document.querySelectorAll('a[href^="#/"]')].map((a) => a.getAttribute('href')))) if (!known.has(kind(h))) { known.add(kind(h)); todo.push(h) }
   }
-  const missed = FOUND.filter((k) => !known.has(k))
+  const missed = found.filter((k) => !known.has(k))
   if (missed.length) throw new Error(`no link led to ${missed.join(', ')}: nobody has looked at it`)
 }
 /** What the sample shows goes by the hour, and by that of the first visit: a walk of every page goes at one hour, or it is red on somebody's branch for what nobody changed (SRV-94). */
