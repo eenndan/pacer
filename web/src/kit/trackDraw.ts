@@ -4,7 +4,7 @@
 export interface ArtLine { x: readonly number[]; y: readonly number[]; speed?: readonly number[]; t?: readonly number[] }
 
 /** What of the art's properties (TrackArtProps) changes its picture. */
-export interface ArtShape { line: ArtLine; width?: number; turn?: number; zoom?: number; foot?: number; head?: number; side?: number; bare?: boolean; piece?: boolean }
+export interface ArtShape { line: ArtLine; width?: number; zoom?: number; foot?: number; head?: number; side?: number; bare?: boolean; piece?: boolean }
 export interface Place { px: Float32Array; py: Float32Array; w: number }
 /** What the worker is asked, and what it answers; no picture: it cannot. */
 export interface ArtAsk { id: number; heat: readonly string[]; p: ArtShape; place: Place; w: number; h: number; dpr: number }
@@ -14,11 +14,11 @@ const inkIn = (c: HTMLCanvasElement | OffscreenCanvas) => c.getContext('2d', 'do
 
 /** Where each sample of the line lies in a box of this size: for what a page puts on the art. */
 export function placeOf(p: ArtShape, w: number, h: number): Place {
-  const { x, y } = p.line, n = x.length, a = ((p.turn ?? 0) * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a)
+  const { x, y } = p.line, n = x.length
   const px = new Float32Array(n), py = new Float32Array(n)
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
   for (let i = 0; i < n; i++) {
-    const X = (px[i] = x[i]! * ca - y[i]! * sa), Y = (py[i] = -(x[i]! * sa + y[i]! * ca))
+    const X = (px[i] = x[i]!), Y = (py[i] = -y[i]!)
     x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y)
   }
   const line = p.width ?? Math.max(1.75, Math.min(7, Math.min(w, h) / 58)), top = h * (p.head ?? 0), H = h * (1 - (p.foot ?? 0)) - top, W = w * (1 - (p.side ?? 0)), pad = p.bare ? line + 2 : line * 2 + Math.min(W, H) * 0.09

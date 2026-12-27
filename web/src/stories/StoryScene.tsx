@@ -9,7 +9,7 @@ import { DeltaPill, LapTime, RankChip } from '../kit/marks'
 import { reducedMotion } from '../kit/theme'
 import { TrackArt } from '../kit/TrackArt'
 import { api } from '../social/api'
-import { SpeedLine, turnOf } from '../social/Card'
+import { SpeedLine } from '../social/Card'
 import type { LapPost } from '../social/contracts'
 import { useMedia } from '../social/ui'
 import { StoryDrive } from './StoryDrive'
@@ -29,7 +29,7 @@ export const lapsIn = (s: Story | undefined): readonly LapPost[] => {
 
 /** `by`: who drove, where that is not whose story it is: another's lap stood there as one's own (SRV-101). */
 function Lap({ post, by, words, paused }: { post: LapPost; by?: string; words?: string; paused: boolean }) {
-  const { media } = useMedia(post), still = useStill(post), turn = useMemo(() => turnOf(post.trace), [post.trace]), film = useRef<HTMLVideoElement>(null)
+  const { media } = useMedia(post), still = useStill(post), film = useRef<HTMLVideoElement>(null)
   const src = media?.state === 'ready' ? media.video?.url : undefined
   const url = useFilm(src, film)
   // A server's list says that a film is there and not where it is: no story ever played one (SRV-101).
@@ -38,7 +38,7 @@ function Lap({ post, by, words, paused }: { post: LapPost; by?: string; words?: 
   useEffect(() => { const v = film.current; if (v) { v.muted = true; if (paused || reducedMotion()) v.pause(); else v.play().catch(() => {}) } }, [paused, src])
   return (
     <>
-      {still ? <img class="st-still" src={still} alt="" draggable={false} /> : src ? null : <TrackArt line={post.trace} run turn={turn} foot={0.3} />}
+      {still ? <img class="st-still" src={still} alt="" draggable={false} /> : src ? null : <TrackArt line={post.trace} run foot={0.3} />}
       {src ? <video disableRemotePlayback ref={film} class="st-still" src={url} muted playsInline loop disablePictureInPicture aria-hidden="true" /> : null}
       <span class="st-shade" />
       <div class="st-foot">
@@ -54,11 +54,11 @@ function Lap({ post, by, words, paused }: { post: LapPost; by?: string; words?: 
 }
 
 function Pair({ from, a, b, title, words, paused }: { from: string; a: LapPost; b: LapPost; title?: string; words?: string; paused: boolean }) {
-  const turn = useMemo(() => turnOf(a.trace), [a]), gap = useGapWords(a, b, from)
+  const gap = useGapWords(a, b, from)
   const side = (p: LapPost, cls: string) => <span class={`fd-side ${cls}`}><span class="fd-side-who"><Avatar user={p.author} size={24} /><span>{p.mine ? 'You' : p.author.name}</span></span><LapTime s={p.lapTimeS} size="m" /></span>
   return (
     <>
-      <StoryDrive from={from} a={a} b={b} turn={turn} paused={paused} />
+      <StoryDrive from={from} a={a} b={b} paused={paused} />
       <span class="st-shade" />
       <div class="st-foot">
         {words ?? title ? <p class="st-words">{words ?? title}</p> : null}
@@ -79,11 +79,11 @@ function Speeds({ a, b }: { a: LapPost; b: LapPost }) {
 }
 
 function Side(props: { post: LapPost; side: 0 | 1; votes?: [number, number]; mine?: 0 | 1; won: boolean; press: () => void }) {
-  const { post, side, votes } = props, still = useStill(post), turn = useMemo(() => turnOf(post.trace), [post.trace]), n = votes ? votes[0] + votes[1] : 0, part = votes && n ? votes[side] / n : 0
+  const { post, side, votes } = props, still = useStill(post), n = votes ? votes[0] + votes[1] : 0, part = votes && n ? votes[side] / n : 0
   return (
     <button type="button" class={`st-side s${side} ${votes ? 'told' : ''} ${props.won ? 'won' : ''}`} aria-pressed={props.mine === side} disabled={!!votes} onClick={props.press}
       aria-label={votes ? `${post.author.name}, ${n ? `${Math.round(part * 100)}% of the votes` : 'no votes yet'}${props.won ? ', the quicker' : ''}` : `${post.author.name} is quicker`}>
-      {still ? <img class="st-still" src={still} alt="" draggable={false} /> : <TrackArt line={post.trace} turn={turn} foot={0.3} />}
+      {still ? <img class="st-still" src={still} alt="" draggable={false} /> : <TrackArt line={post.trace} foot={0.3} />}
       <span class="st-shade" />
       {votes ? <span class="st-part" style={{ '--part': part }} /> : null}
       <span class="st-side-in">

@@ -149,7 +149,7 @@ function Holder(props: { r: ClassRecord; post: LapPost; mine: LapPost | null }) 
   const { r, post, mine } = props, still = usePoster(post.media?.posterUrl ? null : post, '4:5'), own = post.mine
   return (
     <section class="tp-holder" aria-label={`${r.vehicleClass} record`}>
-      <Media label={`Open the record lap, ${lapTime(post.lapTimeS)} by ${post.author.name}`} poster={post.media?.posterUrl ?? still ?? undefined} art={<LapArt post={post} whole foot={0.35} />} src={filmOf(post)} onOpen={() => (location.hash = to.lap(post.id))} scrim>
+      <Media label={`Open the record lap, ${lapTime(post.lapTimeS)} by ${post.author.name}`} poster={post.media?.posterUrl ?? still ?? undefined} art={<LapArt post={post} foot={0.35} />} src={filmOf(post)} onOpen={() => (location.hash = to.lap(post.id))} scrim>
         <span class="tp-holder-in">
           <RankChip rank="record">{r.vehicleClass} record</RankChip>
           <LapTime s={post.lapTimeS} size="l" />

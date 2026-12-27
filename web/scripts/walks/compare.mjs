@@ -553,7 +553,7 @@ export default {
     await on('menuitem', /^Post lap/).click()
     const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
-    await page.locator('.won').waitFor()
+    await on('group', 'Your new post').waitFor()   // what stays; the moment over it is gone in two seconds, and on a slow machine before it is looked for
     step('the best lap, alone')
     const best = await page.evaluate(() => { location.hash = '#/analyse'; return new Promise((ok) => setTimeout(() => ok(/Lap (\d+)/.exec(document.querySelector('main').innerText)[1]), 1500)) })
     await go(`#/compare/open-${best}`)

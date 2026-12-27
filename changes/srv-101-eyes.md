@@ -11,8 +11,12 @@
 - Asked to review a lap without another beside it, you see it against your own best lap there.
 - In a collection, laps are found by driver or track and ticked; a story can be begun from Create.
 - A field tells how many letters are left before it is full.
+- A track stands one way up and whole in every tile, card and story, not turned anew in each.
+- "…" on your own lap in Home edits it, says who sees it and deletes it right there.
+- Signed out, a page you were sent says what Pacer is and has Sign in at its top.
 
 ### Fixed
+- Signed out, Home begins with the laps, not with an empty band where nobody has a story.
 - The film of a lap plays in a story; only its first picture was shown.
 - Followers, Only me and Delete say that it is done.
 - An answer to a comment is no longer left under the field where it was written, on a phone.

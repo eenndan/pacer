@@ -3,7 +3,7 @@
 
 import { gently } from '../kit/theme'
 import type { ComponentChildren } from 'preact'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import './feed.css'
 import { lapTime, gap } from '../app/format'
 import { openSend } from '../community/send'
@@ -16,7 +16,7 @@ import { LapTime, RankChip } from '../kit/marks'
 import { Media, burst } from '../kit/Media'
 import { toast } from '../kit/toast'
 import { savedSays } from './savedSays'
-import { TrackArt, turnOf } from '../kit/TrackArt'
+import { TrackArt } from '../kit/TrackArt'
 import { ago, when as onDate } from '../kit/time'
 import { api } from './api'
 import type { LapPost, LapTrace, SessionLaps, User } from './contracts'
@@ -30,7 +30,6 @@ import { reducedMotion } from '../kit/theme'
 import { isSample } from '../world/poster'
 import { usePoster } from '../world/WorldPoster'
 
-export { turnOf }
 const said1 = () => import('./TopComment')
 
 // ---- the head and the foot, which every kind of post has ----------------------------------------------------
@@ -175,7 +174,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
   const { post, who } = props, { session } = post, href = session ? to.session(post.id) : to.lap(post.id)
   const { media, fraction } = useMedia(post)
   const [liked, setLiked] = useState({ on: post.likedByMe, n: post.likeCount }), [saved, setSaved] = useState(!!post.savedByMe)
-  const box = useRef<HTMLElement>(null), busy = useRef(false), turn = useMemo(() => turnOf(post.trace), [post.trace])
+  const box = useRef<HTMLElement>(null), busy = useRef(false)
   const like = async (on: boolean) => {
     if (busy.current || on === liked.on) return
     busy.current = true
@@ -205,7 +204,9 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
     if (media?.state === 'ready' && media.video && !session) playOnOpen(post.id)
     openWith(box.current!.querySelector<HTMLElement>('.k-media'), href)
   }
-  const more = (from: HTMLElement) => void (post.mine ? import('./FeedMore').then((m) => m.openMine(post)) : import('./FeedMore').then((m) => m.openMore(post, from)))
+  // Its words, or who sees it: said on the card, and by the menu when it is opened once more.
+  const [, draw] = useState(0), again = () => void api.post(post.id).then((p) => { Object.assign(post, p); patchFeed(post.id, p); draw((n) => n + 1) }, () => {})
+  const more = (from: HTMLElement) => void (post.mine ? import('./FeedMore').then((m) => m.openMine(post, again)) : import('./FeedMore').then((m) => m.openMore(post, from)))
   const comments = (id?: string) => void import('./Comments').then((m) => m.openComments(post, { onHidden: (blocked) => { if (blocked) refreshFeed() }, ...(id ? { show: { id } } : {}) }))
   const best = who?.best(post) ?? null, off = useOff(post, best)
   const still = usePoster(media?.posterUrl ? null : post, '4:5')
@@ -217,7 +218,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
     const t = setTimeout(() => void drawn().catch(() => {}), 1200)
     return () => clearTimeout(t)
   }, [post.id])
-  const art = <TrackArt line={post.trace} run={!film} turn={turn} foot={0.27} />
+  const art = <TrackArt line={post.trace} run={!film} foot={0.27} />
   const picture = (
     <Media key="lap" label={`Open the ${session ? 'session' : 'lap'}: ${said}`} poster={film} art={art} src={ready || (media?.state === 'ready' && isSample(post)) ? drawn : undefined} scrim sound onOpen={open} onLike={() => void like(true)}>
       <Over post={post} film={!!film || !!ready} note={media?.state === 'preparing' ? preparing(fraction) : session ? plural(session.laps.length, 'lap') : undefined} />

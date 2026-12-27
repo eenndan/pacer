@@ -14,7 +14,7 @@ import { atFraction, warped } from '../social/maths'
 import { PairSync } from '../social/pairSync'
 import { to } from '../social/routes'
 import { Poster, useMedia } from '../social/ui'
-import { Replay, Ticker, comet, duo, turnFor } from '../social/watchHud'
+import { Replay, Ticker, comet, duo } from '../social/watchHud'
 import { Compare, Send } from './Acts'
 import { pickOf } from './action'
 import { type Two, loadTwo } from './around'
@@ -97,8 +97,8 @@ function Both(props: ItemProps & { two: Two }) {
     if (r) { r.rate = rate; if (r.playing !== on) r.toggle() }
     if (ea.current) ea.current.muted = !(now && sound)
   }, [both, now, play, rate, sound])
-  const turn = useMemo(() => (box ? turnFor(lap, box.w, box.h * 0.56) : 0), [lap, box?.w, box?.h]), room = props.wide ? { head: 0.08, foot: 0.26, side: 0 } : { head: 0.21, foot: 0.28, side: 0.1 }
-  useEffect(() => { if (!both && box && trail.current) return comet(trail.current, tick, lap, { turn, ...room }, against) }, [both, !box, turn, props.wide])
+  const room = props.wide ? { head: 0.08, foot: 0.26, side: 0 } : { head: 0.21, foot: 0.28, side: 0.1 }
+  useEffect(() => { if (!both && box && trail.current) return comet(trail.current, tick, lap, room, against) }, [both, !box, props.wide])
   useEffect(() => (figures.current ? duo(figures.current, tick, lap, against) : undefined), [two])
   const seek = (f: number) => { pair.current?.seek(f); if (replay.current) replay.current.seek(f); else tick.at(f, undefined) }
   useLayoutEffect(() => { if (now && tick.f !== from) seek(from) }, [now])
@@ -112,7 +112,7 @@ function Both(props: ItemProps & { two: Two }) {
         <div class="w-pic" {...taps}>
           {both ? <div class={there ? 'w-films there' : 'w-films'}>
             {([[ea, sa, ma!.posterUrl ?? pa], [eb, sb, mb!.posterUrl ?? pb]] as const).map(([el, src, still], i) => <div key={i}>{still && !there ? <Poster url={still} /> : null}<video disableRemotePlayback ref={el} src={src} class={there ? 'seen' : ''} preload="auto" playsInline muted disablePictureInPicture tabIndex={-1} aria-label={`${(i ? b : a).author.name}'s video`} onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /></div>)}
-          </div> : box ? <><TrackArt line={lap} turn={turn} {...room} /><canvas ref={trail} class="w-trail" /></> : null}
+          </div> : box ? <><TrackArt line={lap} {...room} /><canvas ref={trail} class="w-trail" /></> : null}
         </div>
         <span class="w-shade" aria-hidden="true" />
         {now && !play ? <span class="w-paused" aria-hidden="true"><Icon name="play" fill size={36} /></span> : null}

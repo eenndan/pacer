@@ -9,6 +9,7 @@ export type { ArtLine, Place } from './trackDraw'
 export { placeOf } from './trackDraw'
 
 export interface TrackArtProps {
+  /** North up, always: a track is known by its shape, and turned to fit it is another (SRV-101). */
   line: ArtLine
   /** The dot runs the lap, four times as fast as it was driven, while the art is in view. */
   run?: boolean
@@ -16,8 +17,6 @@ export interface TrackArtProps {
   at?: number | null
   /** The line's width, px; by itself it follows the size. */
   width?: number
-  /** The line turned, degrees: the same track need not look the same in every tile. */
-  turn?: number
   /** 1 fits the whole line in; 1.6 crops into it. */
   zoom?: number
   /** Room kept free at the bottom for what is written there, as a part of the height. */
@@ -41,7 +40,7 @@ const shots = new WeakMap<object, Map<string, Shot>>()
  *  pictures behind, some 20 canvases to a round of the pages (WEB-242). What is on screen keeps its own. */
 const all = new Map<Shot, () => void>(), MOST = 48
 
-const keyOf = (p: TrackArtProps, w: number, h: number, dpr: number): string => [w, h, dpr, p.width, p.turn, p.zoom, p.foot, p.head, p.side, p.bare, p.piece].join()
+const keyOf = (p: TrackArtProps, w: number, h: number, dpr: number): string => [w, h, dpr, p.width, p.zoom, p.foot, p.head, p.side, p.bare, p.piece].join()
 const made = (w: number, h: number): HTMLCanvasElement => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
 const drawn = (p: TrackArtProps, w: number, h: number, dpr: number): Shot<HTMLCanvasElement> => { const place = placeOf(p, w, h); return { from: drawArt(made, HEAT, p, place, w, h, dpr), place } }
 function keep(line: ArtLine, key: string, s: Shot): Shot {
@@ -93,8 +92,8 @@ function hand(): void {
 /** Its number, to take it back by; 0: this browser cannot, it is drawn here. */
 function drawAway(p: TrackArtProps, w: number, h: number, dpr: number, away: boolean, then: (s: Shot | null) => void): number {
   if (!hire() || silent) return 0
-  const { line, width, turn, zoom, foot, head, side, bare, piece } = p, place = placeOf(p, w, h), id = ++ids
-  const shape: ArtShape = { line: { x: [], y: [], speed: line.speed }, width, turn, zoom, foot, head, side, bare, piece }
+  const { line, width, zoom, foot, head, side, bare, piece } = p, place = placeOf(p, w, h), id = ++ids
+  const shape: ArtShape = { line: { x: [], y: [], speed: line.speed }, width, zoom, foot, head, side, bare, piece }
   jobs.set(id, { ask: { id, heat: HEAT, p: shape, place, w, h, dpr }, away, then: (from) => then(from && (hadOf(p, w, h, dpr) ?? keep(line, keyOf(p, w, h, dpr), { from, place }))) })
   hand()
   return id
@@ -107,13 +106,6 @@ export function artCanvas(p: TrackArtProps, w: number, h: number): HTMLCanvasEle
   const s = drawn(p, w, h, 1)
   keep(p.line, keyOf(p, w, h, 1), s)
   return s.from
-}
-
-/** The track turned so that it fills an upright picture. */
-export function turnOf(l: { x: readonly number[]; y: readonly number[] }): number {
-  let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity
-  for (let i = 0; i < l.x.length; i++) { a = Math.min(a, l.x[i]!); b = Math.max(b, l.x[i]!); c = Math.min(c, l.y[i]!); d = Math.max(d, l.y[i]!) }
-  return b - a > 1.1 * (d - c) ? 90 : 0
 }
 
 const LAPS = 3
@@ -201,7 +193,7 @@ export function TrackArt(props: TrackArtProps) {
     if (document.hidden) { const b = box.current!; size.current = { w: b.clientWidth, h: b.clientHeight }; paint() }
     return () => { waiting.delete(draw); jobs.delete(due.current); due.current = 0; ro.disconnect() }
   }, [])
-  useLayoutEffect(() => paint(), [props.line, props.width, props.turn, props.zoom, props.foot, props.head, props.side, props.bare])
+  useLayoutEffect(() => paint(), [props.line, props.width, props.zoom, props.foot, props.head, props.side, props.bare])
   useLayoutEffect(() => { if (props.at != null) still() }, [props.at])
   const runs = !!props.run && !reducedMotion()
   useLayoutEffect(() => {

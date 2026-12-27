@@ -19,7 +19,7 @@ import { Chip, Segmented } from '../kit/controls'
 import { Icon, type IconName } from '../kit/Icon'
 import { LapTime, RankChip } from '../kit/marks'
 import { openSheet, SheetRow } from '../kit/Sheet'
-import { TrackArt, artCanvas, turnOf } from '../kit/TrackArt'
+import { TrackArt, artCanvas } from '../kit/TrackArt'
 import { getAll } from '../store/db'
 import { bind, covers, filmless } from '../analysis/beside'
 import { reacquire } from '../store/recent'
@@ -246,7 +246,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       const all = { ...startAt(mine && mine.track === there ? mine : there === is.track ? is.mine : await mineAt(there), is.start, noted), ...own, ...(demo ? { visibility: 'private' as const } : {}) }
       const { video, ...rest } = all, clip = film && video, day = whole ? lapsOfSession(session, lap) : null
       const p0 = screen?.picture
-      const poster = noFiles ? null : cover === 'video' && p0?.w ? await jpeg(still(p0.src, p0.w, p0.h, 1280)) : cover === 'picture' && photo ? await jpeg(photo) : clip ? await jpeg(artCanvas({ line: trace, foot: 0.27, turn: turnOf(trace) }, 864, 1080)) : null   // drawn anew: beside the words it stood 130 px high, and went up so (WEB-332)
+      const poster = noFiles ? null : cover === 'video' && p0?.w ? await jpeg(still(p0.src, p0.w, p0.h, 1280)) : cover === 'picture' && photo ? await jpeg(photo) : clip ? await jpeg(artCanvas({ line: trace, foot: 0.27 }, 864, 1080)) : null   // drawn anew: beside the words it stood 130 px high, and went up so (WEB-332)
       if (!demo) { last = all; chosen = true }
       const draft: ShareDraft = { track: there === NEW ? { name: called } : { id: there }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(session, lap) ?? undefined, caption, ...rest, ...(Object.keys(with_).length ? { setup: with_ } : {}), video: clip || !!poster, ...(demo ? { demo } : {}), ...(day ? { session: day } : {}) }
       const p = await api.share({ ...draft, key: key.of([n, whole, there, called, caption, all, with_, cover, frame]) })

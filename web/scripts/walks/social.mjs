@@ -1,6 +1,6 @@
 // Saving, sending, posting and writing, as somebody does who knows it from elsewhere (SRV-101; docs/walks). Loaded by ../smoke.mjs, which says how to run them.
 
-import { expect, PHONE, rest, until } from '../smoke-kit.mjs'
+import { expect, PHONE, RECORDING, rest, until } from '../smoke-kit.mjs'
 
 export default {
   // Two of six could not find how a lap gets into a collection: Save did not say it, a new one was empty with no way to fill it, and sent it was two laps compared.
@@ -140,5 +140,66 @@ export default {
     await on('button', 'View').click()
     await page.getByText('Look at that exit').waitFor()
     expect((await page.locator('.st-place').first().innerText()).startsWith(who), `the story does not say ${who} drove: ${await page.locator('.st-place').first().innerText()}`)
+  } },
+  // One track was drawn turned and cropped anew in every tile, so that it was another track to four of six.
+  'one-track-one-way-up': { as: PHONE, walk: async ({ page, go, step }) => {
+    await go('?social-as=apex_otter#/me')
+    step('the tiles of one driver')
+    /** How wide the line lies for its height, by the track, in each drawing there is. */
+    const shapes = () => page.locator('.pt').evaluateAll((l) => l.flatMap((tile) => {
+      const c = tile.querySelector('.k-art canvas'), at = / at ([^,]+)/.exec((tile.querySelector('[aria-label]') ?? tile).getAttribute('aria-label') ?? '')?.[1]
+      if (!c?.width || !c.height || !at) return []
+      const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height), xs = [], ys = []
+      for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) if (data[4 * (y * c.width + x)] > 210) { xs.push(x); ys.push(y) }
+      if (xs.length < 40) return []
+      const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys)
+      return [{ at, is: w / h, cut: w > c.width - 6 || h > c.height - 6 }]
+    }))
+    let tiles = []
+    for (let i = 0; i < 60 && tiles.length < 6; i++) { await page.waitForTimeout(250); tiles = await shapes() }
+    expect(tiles.length >= 6 && new Set(tiles.map((t) => t.at)).size < tiles.length, `${tiles.length} drawings, none of one track`)
+    expect(tiles.every((t) => !t.cut && Math.abs(t.is / tiles.find((o) => o.at === t.at).is - 1) < 0.12), `the same track, wide for high: ${tiles.map((t) => `${t.at} ${t.is.toFixed(2)}${t.cut ? ' cut' : ''}`).join(', ')}`)
+  } },
+  // "Edit, audience, delete" was a row that led to the lap's page, where its menu had to be found again.
+  'own-lap-edited-where-it-is': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    // One's own, posted: what the sample's drivers have is written nowhere, and stays as it was.
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await on('button', 'Open analysis').click({ timeout: 40_000 })
+    await on('group', 'Is this the start line?').getByRole('button', { name: 'Yes' }).click()
+    await on('textbox', 'Track name').fill('Harbour Loop')
+    await on('button', 'Save').click()
+    await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor({ state: 'attached' })
+    await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().click()
+    await on('menuitem', /^Post lap/).click()
+    await page.getByRole('dialog').filter({ hasText: 'Post a lap' }).getByRole('button', { name: 'Post', exact: true }).click()
+    await on('group', 'Your new post').waitFor()
+    await page.keyboard.press('Escape')
+    const card = page.locator('article').filter({ hasText: 'Harbour Loop' }).first()
+    await card.getByRole('button', { name: /^More about/ }).first().click()
+    const menu = on('dialog', 'Your lap')
+    step('its words')
+    await menu.getByRole('button', { name: 'Edit', exact: true }).click()
+    const form = on('dialog', /^Edit/)
+    await form.getByRole('combobox', { name: 'Caption' }).fill('Later on the brakes')
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
+    await card.getByText('Later on the brakes').waitFor()
+    step('who sees it, and it is still so')
+    await menu.getByRole('radio', { name: 'Only me' }).click()
+    await page.getByText('Only you can see it').waitFor()
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'hidden' })
+    await card.getByRole('button', { name: /^More about/ }).first().click()
+    expect(await menu.getByRole('radio', { name: 'Only me' }).getAttribute('aria-checked') === 'true', 'opened again it says that everybody sees it')
+    const inks = await Promise.all(['Edit', 'Delete'].map((n) => menu.getByRole('button', { name: n, exact: true }).evaluate((e) => getComputedStyle(e).color)))
+    expect(inks[0] !== inks[1], 'Delete looks as Edit does: the menu came without its look')
+    step('gone, and one is where one was')
+    const was = page.url()
+    await menu.getByRole('button', { name: 'Delete', exact: true }).click()
+    await menu.getByRole('button', { name: /for good\?$/ }).click()
+    await page.getByText('Post deleted').waitFor()
+    await menu.waitFor({ state: 'hidden' })
+    expect(!(await page.getByText('Later on the brakes').count()), 'the lap that is gone is still in sight')
+    expect(page.url() === was, `after Delete one is at ${page.url()}`)
   } },
 }

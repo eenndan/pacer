@@ -5,13 +5,13 @@ import type { LapTrace } from '../../social/contracts'
 import { colours, reducedMotion } from '../../kit/theme'
 
 const FAST = 8, TAIL_S = 2.6, REST_S = 7
-export function RaceArt(props: { a: LapTrace; b: LapTrace; turn?: number; foot?: number; label: string; /** Stands still. */ paused?: boolean }) {
+export function RaceArt(props: { a: LapTrace; b: LapTrace; foot?: number; label: string; /** Stands still. */ paused?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null), stop = useRef(props.paused)
   stop.current = props.paused
   useLayoutEffect(() => {
-    const c = ref.current!, g = c.getContext('2d')!, { a, b } = props, ink = colours('dark'), rad = ((props.turn ?? 0) * Math.PI) / 180, ca = Math.cos(rad), sa = Math.sin(rad)
-    const turned = (l: LapTrace) => l.x.map((x, i) => [x * ca - l.y[i]! * sa, -(x * sa + l.y[i]! * ca)] as const)
-    const A = turned(a), B = turned(b), xs = A.map((p) => p[0]), ys = A.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+    const c = ref.current!, g = c.getContext('2d')!, { a, b } = props, ink = colours('dark')
+    const points = (l: LapTrace) => l.x.map((x, i) => [x, -l.y[i]!] as const)
+    const A = points(a), B = points(b), xs = A.map((p) => p[0]), ys = A.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
     let w = 0, h = 0, k = 1, raf = 0, t0 = 0, held = 0
     const still = reducedMotion(), endA = a.t[a.t.length - 1]!, endB = b.t[b.t.length - 1]!, end = Math.max(endA, endB)
     const at = ([x, y]: readonly [number, number]): [number, number] => [w / 2 + k * (x - (x0 + x1) / 2), (h * (1 - (props.foot ?? 0))) / 2 + k * (y - (y0 + y1) / 2)]

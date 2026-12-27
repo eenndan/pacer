@@ -135,7 +135,8 @@ function sync(): void {
   // The screen a video is added on: dark, with two laps behind it (WEB-260).
   const drop = document.getElementById('drop')
   if (page === 'analyse' && drop) { drop.dataset.theme = 'dark'; void import('./openHero').then((m) => m.openHero()).catch(console.error) } else if (drop) delete drop.dataset.theme
-  body.dataset.page = page === 'home' || page === 'analyse' ? page : name ?? ''
+  // A lap against another is Compare, which gives itself its own address and tells nobody.
+  body.dataset.page = page === 'home' || page === 'analyse' ? page : /^#\/lap\/[^/]+\/vs\//.test(location.hash) ? 'compare' : name ?? ''
   body.classList.toggle('home', band)
   body.classList.toggle('social', shown && !band)
   if (any()) document.documentElement.dataset.mine = ''
