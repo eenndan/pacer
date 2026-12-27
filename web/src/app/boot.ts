@@ -77,6 +77,10 @@ export function onSessionReady(session: Session): void {
 }
 
 let worker: Worker | null = null
+/** A recording's first page (WEB-210). */
+const debrief = () => import('./Debrief')
+/** What was opened is up: the line is free for what may come later (later.ts). */
+const settled = (): void => void performance.mark('pacer:settled')
 
 /** Warms the HTTP cache with the scan worker and core.wasm, so a drop starts without a fetch. */
 export function prefetchScan(): void {
@@ -101,6 +105,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
   w.onmessage = (e: MessageEvent<ScanWorkerMessage>) => {
     const m = e.data
     if (m.type === 'progress') {
+      if (!navigator.serviceWorker?.controller) void debrief().catch(() => {})   // SRV-100: over the line its files come while the recording is read, not after
       store.set({ scan: { done: m.done, total: m.total } })
       return
     }
@@ -138,7 +143,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       const films = m.session.raw.logger ? files.filter((f) => !TABLE.test(f.name)) : []
       if (films.length) void loadFilm().then((x) => x.bring(m.session, films)).catch(lostFilm)
       // WEB-288: one read for a friend's lap goes to it, and lands on no page of its own before.
-      void Promise.all([import('./Debrief'), had, toFriend(m.session, !!demo)]).then(([d, is, friend]) => { d.place(m.session); if (friend === true) return; if (!is) d.land(m.session); if (friend) friend() }).catch((e) => console.warn('[debrief]', e))
+      void Promise.all([debrief(), had, toFriend(m.session, !!demo)]).then(([d, is, friend]) => { d.place(m.session); if (friend === true) return; if (!is) d.land(m.session); if (friend) friend() }).catch((e) => console.warn('[debrief]', e)).finally(settled)
       // WEB-54: lines this recording was given before (its Recent record): drawn, then timed.
       if (!demo && !m.session.videoOnly) restoreSectors(m.session, chapters)
       // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session, nor
@@ -148,12 +153,14 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
     } else if (m.type === 'error') {
       store.set({ error: m.line, scan: null })
       showView()
+      settled()
     }
   }
   w.onerror = () => {
     if (worker === w) worker = null
     store.set({ error: 'Something went wrong loading the app — reload the page and try again.', scan: null })
     showView()
+    settled()
   }
   // Only File objects cross: a FileSystemFileHandle is not cloneable everywhere.
   const req: ScanRequest = {
@@ -226,7 +233,7 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
     await loadView()
     store.set({ files: bind(files, cached.session), video: cached.video, otherRecordings: cached.otherRecordings })
     onSessionReady(cached.session)
-    void import('./Debrief').then((d) => d.place(cached.session)).catch(console.warn)   // SRV-59: opened again it was "My track"
+    void debrief().then((d) => d.place(cached.session)).catch(console.warn).finally(settled)   // SRV-59: opened again it was "My track"
     void toFriend(cached.session).then((friend) => { if (typeof friend === 'function') friend() })
     keep(cached.session, opts)
     return

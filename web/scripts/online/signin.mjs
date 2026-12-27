@@ -79,7 +79,7 @@ try {
   await account.getByText(`new_${email}`).waitFor()
   ok('another address', true)
 
-  await page.getByRole('button', { name: /^Sign out/ }).last().click()
+  await page.getByRole('button', { name: /^Sign out Your laps/ }).click()
   await page.locator('.pf-new .si-mail').waitFor()
   ok('nothing of the one who left stays in the page', !(await page.locator('.nav-face').count()))
   ok('signed out, one is asked in on the page, by passkey first', await page.locator('.pf-new .k-btn').first().textContent() === 'Use a passkey')

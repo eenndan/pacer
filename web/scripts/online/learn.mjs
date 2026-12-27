@@ -44,8 +44,8 @@ try {
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
   await sheet.getByRole('button', { name: 'Post', exact: true }).click()
   await name.or(there).first().waitFor()
-  // An answer within a moment of the press on Post is taken for its second tap (ShareSheet.tsx).
-  if (await name.isVisible()) { await ann.page.waitForTimeout(400); await name.fill(`Learn ${salt}`); await name.press('Enter'); await there.waitFor() }
+  // At once: what was typed is no second press on Post (ShareSheet.tsx).
+  if (await name.isVisible()) { await name.fill(`Learn ${salt}`); await name.press('Enter'); await there.waitFor() }
   for (const [who, viewport] of [['ben', { width: 390, height: 844 }], ['bea', { width: 1440, height: 900 }]]) {
     const ben = await person(who, viewport), { page } = ben
     await ben.open(film('then'))

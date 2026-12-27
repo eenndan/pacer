@@ -46,7 +46,7 @@ export function TrackMap({ session, lapN, secondaryLapN = null, ghost = false, m
   }, [markerRef])
 
   useEffect(() => {
-    viewRef.current?.setSession(session)
+    viewRef.current?.setSession(session, true)
   }, [session])
 
   useEffect(() => {

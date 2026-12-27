@@ -11,6 +11,7 @@ import { openSheet } from '../kit/Sheet'
 import { Segmented, Skeleton } from '../kit/controls'
 import { toast } from '../kit/toast'
 import type { User, VehicleClass } from '../social/contracts'
+import { matches } from '../social/maths'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { FORMATS } from './words'
@@ -58,7 +59,7 @@ function Form(props: DuelStart & { close: () => void }) {
   }
   if (!who) return <div class="du-form"><Skeleton h={56} /><Skeleton h={56} /><Skeleton h={56} /></div>
   if (!handle || !them) {
-    const has = who.filter((w) => `${w.user.name} ${w.user.handle}`.toLowerCase().includes(text.trim().toLowerCase()))
+    const has = who.filter((w) => matches(`${w.user.name} ${w.user.handle}`, text))
     return (
       <div class="du-form">
         <label class="du-search"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Who do you want to beat?" aria-label="Find a driver" value={text} onInput={(e) => type(e.currentTarget.value)} /></label>

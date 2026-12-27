@@ -5,6 +5,7 @@ import { ownIds, peopleAmong, tiedTo } from '../circled'
 import { newestIn } from '../clubbed'
 import { type Ctx, type Me, cursorIn, cursorOf, need, no } from '../ctx'
 import { lapsBy, personAt, trackOf } from '../dress'
+import { lapsWith } from '../finds'
 import { fits } from '../follows'
 import { BATCH, PERSON_MOST, RECORDS_MOST, RECORD_MOST, isKept, type KeptRecord } from '../keeps'
 import { limit } from '../limit'
@@ -85,12 +86,7 @@ async function lapsAt(c: Ctx, q: unknown) {
   }
   if (best && track !== undefined) return with_(await quickestOf(c, at, best))
   if (best) return with_(await few(sql`SELECT id FROM (SELECT l.id, l.lap_time_s, l.created_at, ROW_NUMBER() OVER (PARTITION BY l.author_id ORDER BY l.lap_time_s, l.created_at) AS n FROM laps l WHERE ${and(at, ranks(), seen)}) WHERE n = 1 ORDER BY lap_time_s, created_at LIMIT ${best}`))
-  if (text) {
-    // Not LIKE: D1 takes 50 bytes of a pattern and no more.
-    const has = (col: string) => sql`instr(LOWER(${new Sql(col, [])}), LOWER(${text})) > 0`
-    return with_(await few(sql`SELECT x.id FROM (SELECT l.id, l.caption, l.track_id, l.author_id, l.vehicle_class, l.conditions, l.created_at FROM laps l WHERE ${and(at, seesLap(c), unmuted(c, them))} ORDER BY l.created_at DESC LIMIT ${BACK}) x JOIN tracks t ON t.id = x.track_id JOIN users u ON u.id = x.author_id
-      WHERE ${has('x.caption')} OR ${has('t.name')} OR ${has('u.name')} OR ${has('x.vehicle_class')} OR ${has('x.conditions')} ORDER BY x.created_at DESC LIMIT 60`))
-  }
+  if (text) return with_(await lapsWith(c, text, and(at, seesLap(c), unmuted(c, them)), BACK, 60))
   if (club !== undefined && !track && !cls && !weather && !author) return with_(await newestIn(c, club, LAPS))
   const about = and(at, seesLap(c), author !== undefined && sql`l.author_id = ${author}`, club !== undefined && sql`(l.author_id IN (SELECT user_id FROM club_members WHERE club_id = ${club} AND left_at IS NULL AND EXISTS (SELECT 1 FROM clubs WHERE id = ${club} AND hidden_at IS NULL)) OR l.kept_by = ${c.who})`)
   // Of a board the quickest, of anything else the newest.

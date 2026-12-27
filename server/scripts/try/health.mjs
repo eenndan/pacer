@@ -10,6 +10,11 @@ await cron()
 const h = await boss.ask(H)
 ok('the clean-up ran just now, and all of it', h.cron.at > Date.now() - 6e4 && h.cron.ms >= 0 && !h.cron.failed.length)
 ok('what is kept, and the size of the database', h.storage.laps > 100 && h.storage.drivers > 5 && Array.isArray(h.storage.files) && h.database.bytes > 1e5 && h.database.bytes < h.database.most)
+// The size a warning goes by is of what is in use (SRV-98): what was deleted leaves room in the file, which D1 does not count.
+const full = `hl_full_${run}`, big = async () => (await boss.ask(H)).database.bytes, was = await big()
+await db(`CREATE TABLE ${full} (v TEXT)`); await db(`WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 3000) INSERT INTO ${full} SELECT hex(zeroblob(4000)) FROM s`)
+const filled = await big(); await db(`DROP TABLE ${full}`); const emptied = await big()
+ok('room that became free is not counted as full', filled - was > 2e7 && emptied - was < 4e6)
 ok('the look for lost files is on its way or through', h.sweep && (h.sweep.at > 0 || h.sweep.after !== ''))
 // An error: a row that cannot be read, asked for by an address with words of a visitor's in it. Seen by staff as a kind, a question and a number.
 await db(`INSERT OR REPLACE INTO kept (user_id, c, id, v, at, got_at) SELECT id, 'hl', 'x', 'not json ${run}', 1, 1 FROM users WHERE handle = 'hl_amy_${run}'`)

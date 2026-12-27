@@ -105,6 +105,8 @@ db.function('clock_of', once((t) => { const ms = t.flatMap((v, i) => (i ? [1, 2,
 db.function('film_of', once((t) => t.map((v, i) => (v + 1234 + (i * 7) % 11) / 1e4)))
 db.exec(`PRAGMA synchronous = OFF; ${readFileSync(join(state, 'many.sql'), 'utf8')} INSERT INTO lap_clocks (lap_id, steps) SELECT lap_id, clock_of(trace) FROM lap_data WHERE lap_id LIKE 'many-%';
   UPDATE lap_data SET clip_t = film_of(trace) WHERE lap_id IN (SELECT id FROM laps WHERE media_state = 'ready' AND id LIKE 'many-%'); PRAGMA wal_checkpoint(TRUNCATE)`)
+// The record book as a server in use has it: laid in by hand every board waits to be worked out, 200 with each clean-up, and until then each question works out thousands for itself. Measured so, the book read 938,550 rows, not 80,000 (SRV-99).
+db.exec(`${/^WITH RECURSIVE s\(.*?;$/ms.exec(readFileSync(join(here, 'migrations/0071_held.sql'), 'utf8'))[0]} PRAGMA wal_checkpoint(TRUNCATE)`)
 db.close()
 rmSync(join(state, 'many.sql'))
-console.log(`${laps} laps in ${state}`)
+console.log(`${laps} laps in ${state}${city || town ? '. Before anything is measured: `node scripts/cost.mjs --sweep` a few times, for the names are folded by the clean-up' : ''}`)

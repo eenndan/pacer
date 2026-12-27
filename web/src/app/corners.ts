@@ -3,6 +3,7 @@
 // for each. Neither view is drawn anew for it. Also the marker between two fixes, and the tail behind it (MapView._place_tail).
 import { growing, pointAt, steps, trail } from '../analysis/trail'
 import type { Session } from '../contracts'
+import type { Box } from './canvas'
 import { interpAt } from '../analysis/lag'
 import { faint, still } from './ink'
 import { markerMedia } from './marker'
@@ -86,12 +87,13 @@ export function attachCorners(s: Session, v: TrackMapView, canvas: HTMLCanvasEle
 const between = (a: number, b: number, k: number, n: number): number => a + ((b - a) * k) / (n - 1)
 
 /** TrackMapView.comet: draws the tail, and says where the marker is, local metres. */
-export function comet(s: Session, v: TrackMapView): (g: CanvasRenderingContext2D, i: number) => [number, number] {
+export function comet(s: Session, v: TrackMapView): (g: CanvasRenderingContext2D, i: number) => [number, number, Box | null] {
   const far = growing(), calm = still(), near = { j: 0 }
   return (g, i) => {
     const media = markerMedia(), told = media === null ? NaN : interpAt(media, s.mediaT, s.t, near)
     const t = Math.abs(told - s.t[i]!) < 0.5 ? told : s.t[i]!   // the picture's own moment, while it is the marker's
     const [x, y] = pointAt(s.t, s.x, s.y, t)!, span = far(t)
+    let tail: Box | null = null
     if (span > 0 && !calm) {
       const parts = steps(trail(s.t, s.x, s.y, t, span)), n = parts.length, ink = v.ink
       g.lineCap = 'butt'
@@ -99,9 +101,9 @@ export function comet(s: Session, v: TrackMapView): (g: CanvasRenderingContext2D
       for (const halo of [true, false]) parts.forEach((p, k) => {
         g.strokeStyle = halo ? ink.bg : ink.fg
         g.lineWidth = between(3, 7.5, k, n) + (halo ? 3 : 0)   // wider than the lap's line, whose pale end is near its ink
-        faint(g, between(...(halo ? [60, 220] : [90, 255]) as [number, number], k, n) / 255, () => { g.beginPath(); for (const [a, b] of p) g.lineTo(...v.toPx(a, b)); g.stroke() })
+        faint(g, between(...(halo ? [60, 220] : [90, 255]) as [number, number], k, n) / 255, () => { g.beginPath(); for (const [a, b] of p) { const [px, py] = v.toPx(a, b); g.lineTo(px, py); tail = tail ? [Math.min(tail[0], px - 6), Math.min(tail[1], py - 6), Math.max(tail[2], px + 6), Math.max(tail[3], py + 6)] : [px - 6, py - 6, px + 6, py + 6] } g.stroke() })
       })
     }
-    return [x, y]
+    return [x, y, tail]
   }
 }
