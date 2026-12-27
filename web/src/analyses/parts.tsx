@@ -1,7 +1,8 @@
 // Small pieces of a comparison (WEB-222): its two drivers, what was measured, a note's words, the corners.
 import { lapLevel } from '../compare/level'
 import { levelSays } from '../compare/say'
-import { U } from '../app/format'
+import { backAt } from '../compare/toTry'
+import { U, hundredths } from '../app/format'
 import type { AnalysisNote } from '../community/types'
 import type { CompareAnswer } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
@@ -10,7 +11,7 @@ import { DeltaPill, LapTime } from '../kit/marks'
 import { againstOf, nameOf } from '../compare/names'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
-import { LAP, REF, clockAt, cornerAt, cornerFacts, factsAt, placeName, spanOf, speedHere, type Fact } from './model'
+import { LAP, REF, clockAt, cornerAt, cornerFacts, cornersIn, factsAt, placeName, spanOf, speedHere, type Fact } from './model'
 import { useNumbers } from './seat'
 import './parts.css'
 
@@ -40,11 +41,12 @@ type Laps = readonly [ref: LapPost, lap: LapPost]
 const brakesAt = (t: string): string => (t === 'brief' ? 'brakes only briefly' : t === 'after it' ? 'brakes only past the apex' : t === '–' ? 'no braking found' : `brakes ${t} ${U.dist} before the apex`)
 /** The measured facts of a note. Nobody types them. Whose they are stands before them (WEB-306): the quicker driver reads them too. */
 export function Facts(props: { cmp: CompareAnswer; note: Pick<AnalysisNote, 'atM' | 'toM' | 'drawing'>; laps: Laps }) {
-  const all = factsAt(props.cmp, props.note), here = all.some((f) => f.what === 'Speed') ? '' : speedHere(props.cmp, props.note), said = all.filter((f, i) => !i || f.what === 'Brakes' && !f.says && f.lap !== f.ref || f.says && f.says !== 'level' && f.says !== 'about the same place')
+  const all = factsAt(props.cmp, props.note), cs = cornersIn(props.cmp, spanOf(props.cmp, props.note)), back = cs.length === 1 ? -backAt(props.cmp, cs[0]!, LAP, REF) : 0 /* Compare lists such a corner as traded, and another one as the second worst (SRV-104) */, here = all.some((f) => f.what === 'Speed') ? '' : speedHere(props.cmp, props.note), said = all.filter((f, i) => !i || f.what === 'Brakes' && !f.says && f.lap !== f.ref || f.says && f.says !== 'level' && f.says !== 'about the same place')
   return (
     <p class="an-facts">
       <b>{againstOf(props.laps[1], props.laps[0])}</b>
       {said.map((f) => <span key={f.what} class={f.tone}><Mark tone={f.tone} />{f.what === 'Brakes' ? (f.says ? `brakes ${f.says}` : `${brakesAt(f.lap)}, against ${brakesAt(f.ref).replace(/^brakes /, '')}`) : f.says}{WORD[f.what] ? ` ${WORD[f.what]}` : ''}</span>)}
+      {back > 0 ? <span class="level">{hundredths(back)} s of it won back on the way out</span> : null}
       {here ? <span class="level">{here}</span> : null}
     </p>
   )

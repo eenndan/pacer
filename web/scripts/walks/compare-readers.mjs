@@ -117,6 +117,10 @@ export default {
     await page.getByLabel('Title').fill('Beside mine')
     await on('button', 'Post').click()
     await page.getByRole('heading', { name: 'Beside mine' }).waitFor()
+    step('a question about the note that is read there')
+    await on('button', 'At this place').click()
+    await page.locator('.k-chip[aria-pressed=true]', { hasText: /^C2$/ }).waitFor({ timeout: 3000 }).catch(() => { throw new Error('"At this place" is not of C2, whose note stands there') })
+    step('the story')
     await on('button', 'Play the story').click()
     await page.getByText('Held').waitFor()
     const words = await page.locator('.an-caption .an-words').boundingBox(), dock = await page.locator('.dock').boundingBox()
@@ -126,6 +130,8 @@ export default {
     await until(page, () => { const e = document.querySelector('.cmp-scrub input'); return e && (e.max - e.min) / 1000 < 0.3 }, 'it plays the lap and not the corner', null, 5000)
     const said = await page.locator('.an-caption').innerText()
     expect(/^C4/.test(said) && !/how slow/.test(said), `C4 plays, and under it is: ${said.slice(0, 80)}`)
+    await page.locator('.an-table .an-go', { hasText: 'C8' }).click()
+    await page.locator('.an-caption').getByText('0.12 s of it won back on the way out').waitFor({ timeout: 4000 }).catch(() => { throw new Error('C8 has lost 0.15 s here and 0.04 in Compare, and nothing says why') })
     // Its note was written where C2 is being braked for: the table counts that to C2, and so does what stands under it.
     for (const [by, press] of [['the table', () => page.locator('.an-table .an-go', { hasText: 'C2' }).click()], ["the player's own row", async () => { await page.locator('.an-table .an-go', { hasText: 'C4' }).click(); await page.waitForTimeout(300); await page.getByRole('group', { name: 'Part of the lap' }).getByRole('button', { name: 'C2', exact: true }).click() }]]) {
       await press()

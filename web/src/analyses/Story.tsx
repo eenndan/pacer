@@ -104,7 +104,8 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
   /** The note of a corner: the one that is chosen where it is of it, else the first. */
   const noteOf = (n: number): number => { const all = notes.flatMap((x, k) => { const [from, to] = spanOf(cmp, x); return cornerAt(cmp, (from + to) / 2)?.n === n ? k : [] }); return all.includes(i) ? i : all[0] ?? -1 }
   if (props.hands) props.hands.current = {
-    get place() { return sync.current?.place ?? s.place },   // sent somewhere it stands there: only what plays is told (onPlace)
+    // Before it has begun, and once it is told, the note that is read there is meant and not the line (SRV-104).
+    get place() { return !s.free && (s.phase === 'idle' || s.phase === 'done') && notes[s.i] ? standOf(cmp, notes[s.i]!) : sync.current?.place ?? s.place },   // sent somewhere it stands there: only what plays is told (onPlace)
     note: (k) => { if (s.free) { s.free = false; setMode('story') } run(k) },
     go: (f, to) => {
       if (!s.free) change('free')

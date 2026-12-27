@@ -15,7 +15,7 @@ export function lostAt(a: CompareAnswer, c: CornerCard, me: number, them: number
   return ms >= partLevel(p, me, them) && !backAt(a, c, me, them) ? ms : null
 }
 /** What is lost there is won back on the way out (say.ts `lostCorners`): ms of that way, under 0. A slower corner for a quicker way out is a line of its own, and no fault to mend. */
-const backAt = (a: CompareAnswer, c: CornerCard, me: number, them: number): number => (lossesOf(a, me, them).lose.some((r) => r.part === c.part) && !lostCorners(a, me, them).some((r) => r.part === c.part) ? lossAt(a, c.part + 1, me, them) : 0)
+export const backAt = (a: CompareAnswer, c: CornerCard, me: number, them: number): number => (lossesOf(a, me, them).lose.some((r) => r.part === c.part) && !lostCorners(a, me, them).some((r) => r.part === c.part) ? lossAt(a, c.part + 1, me, them) : 0)
 /** Why there is nothing to try at a corner that is not lost (`lostAt` null). */
 export function noneAt(a: CompareAnswer, c: CornerCard, me: number, them: number): string {
   const p = a.parts[c.part]!, ms = lossAt(a, c.part, me, them)
