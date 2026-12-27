@@ -55,6 +55,7 @@ export interface ItemProps {
   onRefused: (sound: boolean) => void
   give: (c: Ctl | null) => void
 }
+const THERE = ['loadeddata', 'seeked', 'playing', 'canplay', 'timeupdate'] as const
 const HEAD = 0.19, FOOT = 0.23, SIDE = 0.13
 
 export function Blur({ url }: { url: string }) {
@@ -93,12 +94,12 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
     v.muted = true
     const s = (clip.current = new ClipSync(v, video!.t, (f) => { place = f }, (f) => { if (latest.current.live && latest.current.now) tick.at(v.paused ? tick.f : place, f) }, video!.fps))
     if (tick.f) s.seek(tick.f)   // on from where its replay has come
-    // The picture takes the art's place once it is there.
+    // The picture takes the art's place once it is there. Looked for as it runs too: where it was not at rest in the one frame after each of the others, it played on unseen (SRV-96).
     const there = () => requestAnimationFrame(() => { if (!off && s.settled && !v.seeking && v.readyState >= 2) show(url) })
-    for (const e of ['loadeddata', 'seeked', 'playing'] as const) v.addEventListener(e, there)
+    for (const e of THERE) v.addEventListener(e, there)
     return () => {
       off = true
-      for (const e of ['loadeddata', 'seeked', 'playing'] as const) v.removeEventListener(e, there)
+      for (const e of THERE) v.removeEventListener(e, there)
       s.close()
       clip.current = null
       v.pause()

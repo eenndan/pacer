@@ -13,6 +13,6 @@ for (const dir of process.argv.slice(2)) {
   const { centroid } = a.asTrack(s.track.line, []), ref = s.laps.find((l) => l.n === s.corners?.refLapN)
   const at = (d: number): [number, number] => { let b = ref!.startIdx; for (let i = b; i <= ref!.endIdx; i++) if (Math.abs(s.dist[i]! - s.dist[ref!.startIdx]! - d) < Math.abs(s.dist[b]! - s.dist[ref!.startIdx]! - d)) b = i; return [s.x[b]!, s.y[b]!] }
   const fade = s.stats?.pace?.rows.find((r) => r.caption.startsWith('trend'))
-  console.log(JSON.stringify({ id: basename(dir), rows: s.coaching?.page?.rows ?? [], exit: s.stats?.straights?.note ?? '', trend: fade ? [fade.caption, fade.value] : null, centroid,
+  console.log(JSON.stringify({ id: basename(dir), rows: s.coaching?.page?.rows ?? [], habits: s.coaching?.page?.habits ?? {}, exit: s.stats?.straights?.note ?? '', trend: fade ? [fade.caption, fade.value] : null, centroid,
     corners: s.corners?.list.map((c) => { const k = s.stats?.corners.findIndex((r) => r.n === c.n) ?? -1, tip = s.stats?.cellTip?.crn?.[k]; return { n: c.n, apex: at(c.apexDist), tip: [tip?.[2] ?? 0, tip?.[5] ?? null] } }) ?? [] }))
 }
