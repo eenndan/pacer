@@ -316,8 +316,9 @@ const thingsOf = async (c: Ctx, id: unknown, kind: Kind, where: Sql, max: number
   const k = await clubRow(c, id)
   return (await c.all<Thing>(sql`SELECT id, club_id, by_id, at, v FROM club_things WHERE club_id = ${k.id} AND kind = ${kind} AND ${where} ORDER BY at DESC, id LIMIT ${max}`)).map((r) => ({ ...JSON.parse(r.v) as object, id: r.id, club: r.club_id, by: r.by_id, at: r.at }))
 }
-/** Said by somebody the reader knows of and did not mute. */
-const byKnown = (c: Ctx): Sql => and(there(of('by_id')), unblocked(c, of('by_id')), unmuted(c, of('by_id')))
+/** Said by somebody the reader knows of and did not mute. By its whole name: `by_id` alone was the tie's own within the question about ties, so that one who was blocked by anybody read nothing in any club,
+ *  and read whom they blocked themselves (SRV-97). */
+const byKnown = (c: Ctx): Sql => { const by = of('club_things.by_id'); return and(there(by), unblocked(c, by), unmuted(c, by)) }
 async function mayWrite(c: Ctx, id: unknown, runs = false): Promise<ClubRow> {
   need(c)
   const k = await clubRow(c, id)
