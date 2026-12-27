@@ -12,17 +12,21 @@ const run = (cmd, a, cwd = here) => { const r = spawnSync(cmd, a, { cwd, env, st
 const wrangler = join(here, 'node_modules/.bin/wrangler'), web = join(here, '../web')
 if (has('--fresh') && state === join(here, '.state')) rmSync(state, { recursive: true, force: true })
 const fresh = !existsSync(state)
-/** When something the page is built from was changed last: every file and folder of web/ but what is made there, and of our own src/, which it takes its questions from (a folder too, for what was taken out of it leaves no other sign). */
-const changed = (dir = web) => readdirSync(dir, { withFileTypes: true }).reduce((n, f) => (/^(node_modules|dist.*|docs|\..*)$/.test(f.name) ? n : Math.max(n, f.isDirectory() ? changed(join(dir, f.name)) : statSync(join(dir, f.name)).mtimeMs)), dir === web ? 0 : statSync(dir).mtimeMs)
-const built = join(here, '.wrangler/page-built'), page = existsSync(join(web, 'dist-online/index.html')), as = JSON.stringify(Object.entries(process.env).filter(([k]) => k.startsWith('VITE_')).sort())
+/** When something the page is built from was changed last: every file and folder of web/ but what is made there, and of our own src/, which it takes its questions from (a folder too, for what was taken out
+ *  of it leaves no other sign). By when it came to be so on this disk (ctime): a copy may bring an older date along. */
+const MADE = /^(node_modules|dist.*|docs)$/
+const changed = (dir) => readdirSync(dir, { withFileTypes: true }).reduce((n, f) => (MADE.test(f.name) || (f.isDirectory() && f.name[0] === '.') ? n : Math.max(n, f.isDirectory() ? changed(join(dir, f.name)) : statSync(join(dir, f.name)).ctimeMs)), dir === web ? 0 : statSync(dir).ctimeMs)
+const built = join(here, '.wrangler/page-built'), index = join(web, 'dist-online/index.html'), packages = join(web, 'node_modules/.package-lock.json')
+/** What else it goes by: the page that lies there, whoever built it, what is in web/ itself, and what is said to the build. */
+const beside = () => JSON.stringify([web, statSync(index).mtimeMs, readdirSync(web).filter((f) => !MADE.test(f)).sort(), Object.entries(process.env).filter(([k]) => k.startsWith('VITE_')).sort()])
 /** The page as it was built last is the page there is: twenty seconds that every start took. */
-const same = () => { try { const was = JSON.parse(readFileSync(built, 'utf8')); return was.web === web && was.as === as && Math.max(changed(), changed(join(here, 'src'))) < was.at } catch { return false } }
-if (!page || !(has('--no-build') || same())) {
+const same = () => { try { const was = JSON.parse(readFileSync(built, 'utf8')); return was.beside === beside() && Math.max(changed(web), changed(join(here, 'src')), statSync(packages).ctimeMs) < was.at } catch { return false } }
+if (!existsSync(index) || !(has('--no-build') || same())) {
   const at = Date.now()   // what is saved while it is being built is not in it
   rmSync(built, { force: true })
   run('node', ['online/build.mjs'], web)
   mkdirSync(join(here, '.wrangler'), { recursive: true })
-  writeFileSync(built, JSON.stringify({ at, web, as }))
+  writeFileSync(built, JSON.stringify({ at, beside: beside() }))
 }
 /** Whether a migration is not in the store yet. Asked of the file itself: wrangler takes seconds to find that there is none. */
 const waiting = () => {
