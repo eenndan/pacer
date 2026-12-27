@@ -15,6 +15,7 @@ const CHECKS = {
   text: ['node', 'scripts/text_check.mjs'],
   words: ['node', 'scripts/plain_check.mjs'],
   walks: ['node', 'scripts/smoke.mjs', '--list'],   // each file of them loads, and no two have one name
+  what: ['node', 'scripts/what_check.mjs'],   // no job of the workflow is left out that has work
   core: ['node', 'core/check.mjs'],
   analysis: ['node', 'src/analysis/check.mjs'],
   social: ['node', 'src/social/check.mjs'],
