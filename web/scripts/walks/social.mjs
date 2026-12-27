@@ -1,6 +1,6 @@
 // Saving, sending, posting and writing, as somebody does who knows it from elsewhere (SRV-101; docs/walks). Loaded by ../smoke.mjs, which says how to run them.
 
-import { expect, PHONE } from '../smoke-kit.mjs'
+import { expect, PHONE, rest, until } from '../smoke-kit.mjs'
 
 export default {
   // Two of six could not find how a lap gets into a collection: Save did not say it, a new one was empty with no way to fill it, and sent it was two laps compared.
@@ -59,6 +59,56 @@ export default {
     await chat.getByRole('button', { name: 'Send', exact: true }).click()
     await chat.getByRole('link', { name: href }).click()
     await page.waitForURL(/#\/lap\/s3$/)
+  } },
+  // A comment was written, and corrected, in a slit of one line; what a field had no room for went without a word; and Save was below every track (SRV-101).
+  'words-that-can-be-read': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    const long = 'Geschwindigkeitsbegrenzung hin oder her, hier bremst du viel zu früh, und am Ausgang fehlt der Schwung.'
+    const whole = async (box, what) => { const [seen, all] = await box.evaluate((e) => [e.clientHeight, e.scrollHeight]); expect(seen >= all - 1 && seen > 60, `${what}: ${seen} px of ${all} are seen`) }
+    await go('?social-as=apex_otter#/lap/s3')
+    await on('button', /comments?$/).or(page.getByRole('main').getByRole('button', { name: /[Cc]omment/ })).first().click()
+    const box = page.getByRole('combobox', { name: 'Add a comment' }).filter({ visible: true }).last()
+    await box.click()
+    await box.pressSequentially(long)
+    await whole(box, 'a comment being written')
+    await box.press('Enter')
+    const said = page.getByRole('listitem').filter({ hasText: long }).filter({ visible: true }).last()
+    await said.waitFor()
+    step('an answer is seen where it went')
+    const first = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Reply' }) }).filter({ visible: true }).nth(1)
+    await first.getByRole('button', { name: 'Reply' }).first().click()
+    const to = page.getByRole('combobox', { name: /^Reply to/ }).filter({ visible: true }).last()
+    await to.pressSequentially('Eine Antwort, die man sehen will')
+    await to.press('Enter')
+    const answer = page.getByText('Eine Antwort, die man sehen will').filter({ visible: true }).last()
+    await answer.waitFor()
+    // It is brought there smoothly, and slowly on a busy machine.
+    await until(page, () => { const e = [...document.querySelectorAll('dialog .cm-list li')].filter((x) => x.innerText.includes('Eine Antwort')).at(-1), r = e?.getBoundingClientRect(), h = r && document.elementFromPoint(r.left + 60, r.bottom - 6); return !!h && e.contains(h) }, 'the answer lies under the field, or out of sight', undefined, 5000)
+    step('corrected')
+    await said.getByRole('button', { name: /^More/ }).first().click()
+    await on('button', 'Edit').click()
+    const again = page.getByRole('combobox', { name: 'Your comment' })
+    await whole(again, 'a comment being corrected')
+    await page.keyboard.press('Escape')
+    step('a profile')
+    await go('?social-as=apex_otter#/me')
+    await on('button', 'Edit profile').click()
+    const sheet = on('dialog', 'Edit profile'), save = sheet.getByRole('button', { name: 'Save' }), bio = sheet.getByRole('textbox', { name: 'Bio' })
+    await save.waitFor()
+    await rest(sheet)
+    const at = await save.boundingBox()
+    expect(at.y + at.height <= 844, `Save is at ${at.y} of a window of 844`)
+    await bio.fill('x'.repeat(158))
+    await bio.press('End')
+    await bio.pressSequentially('yz')
+    expect(!(await page.getByText('letters at most').count()), 'a field that is not full says it is')
+    await bio.pressSequentially('!')
+    await page.getByText('Full: 160 letters at most').waitFor()
+    step('a helmet by the arrows')
+    const helmets = sheet.getByRole('radiogroup', { name: 'Helmet' }).getByRole('radio')
+    await helmets.first().focus()
+    await page.keyboard.press('ArrowRight')
+    expect(await helmets.nth(1).evaluate((e) => e === document.activeElement && e.getAttribute('aria-checked') === 'true' && e.tabIndex === 0), 'the arrow does not choose the next helmet')
+    expect((await helmets.evaluateAll((l) => l.filter((e) => e.tabIndex === 0).length)) === 1, 'Tab comes to more than one helmet')
   } },
   // Another's lap: its link is at hand, its picture has its driver on it, and a story is looked at before it is up, and says who drove (SRV-101).
   'anothers-lap-passed-on': { as: PHONE, walk: async ({ page, go, on, step }) => {

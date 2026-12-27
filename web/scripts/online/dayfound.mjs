@@ -29,12 +29,12 @@ async function post(p, words) {
   await p.page.getByRole('button', { name: 'Open analysis', exact: true }).click()
   await p.page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
   await p.page.getByRole('menuitem', { name: /^Post lap/ }).click()
-  const sheet = p.page.getByRole('dialog').filter({ hasText: 'Post a lap' }), send = sheet.getByRole('button', { name: 'Post', exact: true }), name = p.page.getByRole('textbox', { name: "New track's name" }), // On a slow machine the moment under the post is a toast instead (Won.tsx): Home's own line tells of the day then.
+  const sheet = p.page.getByRole('dialog').filter({ hasText: 'Post a lap' }), send = sheet.getByRole('button', { name: 'Post', exact: true }), name = p.page.getByRole('textbox', { name: "Track's name" }), // On a slow machine the moment under the post is a toast instead (Won.tsx): Home's own line tells of the day then.
     there = p.page.getByRole('article').filter({ hasText: words }).first()
   await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
   await send.click()
   await name.or(there).first().waitFor()
-  if (await name.isVisible()) { await name.fill(`Day Ring ${salt}`); await name.press('Enter'); await send.click() }
+  if (await name.isVisible()) { await name.fill(`Day Ring ${salt}`); await name.press('Enter') }
   await there.waitFor()
   await p.page.waitForTimeout(2500)
   return (await p.ask('social/userLaps', p.handle)).items[0]
