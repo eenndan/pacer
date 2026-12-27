@@ -37,7 +37,7 @@ const MARK = { gain: '▲', loss: '▼', level: '' } as const
 const WORD: Record<Fact['what'], string> = { Time: '', Slowest: 'at the slowest point', Brakes: '', Exit: 'on exit', Speed: '' }
 type Laps = readonly [ref: LapPost, lap: LapPost]
 /** Only one of the two has a brake point there: that stood in the table and was missing beside the note (SRV-104). */
-const brakesAt = (t: string): string => (t === 'brief' ? 'brakes only briefly' : t === 'after it' ? 'brakes only past the apex' : t === '–' ? 'no braking found' : `brakes ${t} ${U.dist} before the apex`)
+export const brakesAt = (t: string): string => (t === 'brief' ? 'brakes only briefly' : t === 'after it' ? 'brakes only past the apex' : t === '–' ? 'no braking found' : `brakes ${t} ${U.dist} before the apex`)
 /** The measured facts of a note. Nobody types them. Whose they are stands before them (WEB-306): the quicker driver reads them too. */
 export function Facts(props: { cmp: CompareAnswer; note: Pick<AnalysisNote, 'atM' | 'toM' | 'drawing'>; laps: Laps }) {
   const all = factsAt(props.cmp, props.note), cs = cornersIn(props.cmp, spanOf(props.cmp, props.note)), back = cs.length === 1 ? -backAt(props.cmp, cs[0]!, LAP, REF) : 0 /* Compare lists such a corner as traded, and another one as the second worst (SRV-104) */, here = all.some((f) => f.what === 'Speed') ? '' : speedHere(props.cmp, props.note), said = all.filter((f, i) => !i || f.what === 'Brakes' && !f.says && f.lap !== f.ref || f.says && f.says !== 'level' && f.says !== 'about the same place')

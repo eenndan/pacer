@@ -1,0 +1,43 @@
+// What somebody who was sent a comparison is told of each corner (told.ts, SRV-104), over the sample's pairs of laps, both ways round, with words of the author on every corner: npm run check -- told.
+// A second reader found a page with nothing on it, a trade told the wrong way round, and a verdict where GPS tells nothing.
+import { compareMany } from '../compare/work'
+import { partLevel } from '../compare/types'
+import { hundredths } from '../app/format'
+import type { LapTelemetry } from '../social/contracts'
+import { SEED, worldInSteps } from '../social/synthetic'
+import { LAP, REF } from './model'
+import { cornersFor, holdOf, saysOf } from './told'
+
+const full = new Map<string, () => LapTelemetry>(), steps = worldInSteps(SEED, full)
+let step = steps.next()
+while (!step.done) step = steps.next()
+const w = step.value
+let bad = 0
+const fail = (t: string): void => { if (bad++ < 12) console.log(`FAIL told ${t}`) }, seen = { pairs: 0, told: 0, whole: 0, trades: 0, turned: 0, level: 0, won: 0, blind: 0 }
+for (const t of w.tracks) { const laps = w.posts.filter((p) => p.track.id === t.id).map((p) => ({ id: p.id, lap: full.get(p.id)!() })); for (let i = 0; i < laps.length; i++) for (const j of [i + 1, i + 5, i + 11]) for (const [p, q] of [[i, j], [j, i]] as const) {
+  const b = laps[p], a = laps[q]
+  if (!a || !b) continue
+  const cmp = compareMany({ laps: [b.lap, a.lap], ref: 0, outline: t.outline }), m = cmp.laps[REF]!.lap.lengthM, id = `${b.id} ${a.id}`, notes = cmp.corners.map((c) => ({ id: `n${c.n}`, atM: c.apex * m, text: 'Look' }))
+  if (seen.pairs++ % 7 === 0) cmp.spans[LAP] = { ...cmp.spans[LAP]!, holes: [[cmp.corners[0]!.enter, cmp.corners[0]!.exit]] }   // no GPS through its first corner
+  const all = cornersFor(cmp, notes)
+  if (!all.length) { seen.whole++; continue }
+  if (new Set(all.map((x) => x.c.n)).size !== all.length) fail(`${id}: a corner twice`)
+  for (const x of all) {
+    const { head, more } = saysOf(cmp, x, 'Owl', (v) => `brakes ${v}`), at = `${id} C${x.c.n}: "${head} ${more}"`, level = Math.abs(x.in) < partLevel(cmp.parts[x.c.part]!, REF, LAP), hole = cmp.spans[LAP]!.holes.some(([f, to]) => f < x.c.exit && to > x.c.enter)
+    seen.told++
+    if (!head || /NaN|undefined|null|\. \.|\s{2}/.test(`${head} ${more}`)) fail(`${at}: no sentence`)
+    if (hole) { seen.blind++; if (!/nothing certain/.test(head) || more) fail(`${at}: said of a corner without GPS`) }
+    else if (x.trade) {
+      seen.trades++
+      if (x.in < 0) seen.turned++
+      if (!more.startsWith(x.in > 0 ? `You lose ${hundredths(x.in)} s in it and win` : `You win ${hundredths(x.in)} s in it and lose`)) fail(`${at}: ${x.in} in it, ${x.all - x.in} on the way out`)
+    } else if (level) { seen.level++; if (!x.none || /costs you|quicker here/.test(`${head} ${more}`)) fail(`${at}: ${x.in} ms is level`) }
+    else if (x.ms < 0) { seen.won++; if (!/^You are .* quicker here/.test(head)) fail(at) }
+    else if (!x.none && x.ms > all[0]!.ms && x !== all[0]) fail(`${at}: dearer than the first, ${all[0]!.ms}`)
+  }
+  const c = all[0]!.c, whole = holdOf(cmp, { id: 'x', atM: c.enter * m, toM: c.exit * m, text: 'Look' })
+  if (Math.abs(whole - c.exit) > 0.002) fail(`${id}: of a whole corner it holds at ${whole}, its story at ${c.exit}`)
+} }
+console.log(`told: ${JSON.stringify(seen)}`)
+for (const [k, least] of [['told', 500], ['trades', 5], ['turned', 3], ['level', 20], ['won', 100], ['blind', 10], ['whole', 5]] as const) if (seen[k] < least) fail(`only ${seen[k]} ${k}: this check looks at too little`)
+if (bad) { console.log(`told: ${bad} wrong`); process.exit(1) }

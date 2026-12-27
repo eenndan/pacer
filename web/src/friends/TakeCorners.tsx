@@ -1,19 +1,11 @@
 // The corners a friend spoke about, each a press away from the card for my next session (WEB-345). It was three pages from their words to the button.
-import { useMemo, useState } from 'preact/hooks'
+import { useMemo } from 'preact/hooks'
 import type { Pair } from '../analyses/usePair'
-import { whoReads } from '../community/reader'
-import { useLive } from '../community/use'
-import { put } from '../compare/pickPut'
-import { fromPost } from '../compare/storeLaps'
-import { tryAt } from '../compare/toTry'
 import type { CompareAnswer } from '../compare/types'
 import { Icon } from '../kit/Icon'
-import { toast } from '../kit/toast'
-import { atFraction } from '../social/maths'
-import { to } from '../social/routes'
-import { allCards, CARDS, FULL, type Corner } from '../store/card'
 import { momentAt } from '../talk/clock'
 import { cornersOf } from './moved'
+import { useTake } from './take'
 import type { KeptSaid } from './talks'
 
 const MOST = 3, STEP_MS = 100
@@ -30,14 +22,8 @@ export function spokenOf(cmp: CompareAnswer, x: Pick<KeptSaid, 'notes' | 'talk'>
   return [...all].sort((a, b) => a - b).slice(0, MOST)
 }
 export default function TakeCorners({ pair, said }: { pair: Pair; said: KeptSaid }) {
-  const { a, b, cmp } = pair, ns = useMemo(() => spokenOf(cmp, said), [cmp, said]), [busy, wait] = useState(false), cards = useLive(async () => allCards((await whoReads()).id), [], [CARDS]).data
-  if (!cards || !ns.length || !(a.mine || b.mine)) return null
-  // `cmp` has b first, then a.
-  const own = a.mine ? { p: a, l: cmp.laps[1]! } : { p: b, l: cmp.laps[0]! }, vs = a.mine ? { p: b, l: cmp.laps[0]! } : { p: a, l: cmp.laps[1]! }
-  const one = (n: number) => {
-    const k = cmp.corners.find((c) => c.n === n)!, isAt = (c: Corner): boolean => !!c.pair && c.left === k.left && [own, vs].some(({ p, l }) => { const f = c.pair!.vs === p.id ? c.pair!.apex : c.pair!.own === p.id ? c.pair!.here : null; return f !== null && f >= atFraction(l.warp, k.enter) && f <= atFraction(l.warp, k.exit) }), on = cards.find((c) => c.corners.some(isAt))
-    const add = () => { wait(true); void put({ own: fromPost(own.p), vs: fromPost(vs.p), me: own.l, it: vs.l, k, tip: a.mine ? tryAt(cmp, k, 1, 0) : tryAt(cmp, k, 0, 1), isAt }).catch((e: Error) => { const full = e.message === FULL; toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true, ...(full ? { action: { label: 'See them', run: () => { location.hash = to.card(own.p.track.name) } } } : {}) }) }).finally(() => wait(false)) }
-    return <span key={n}><b>C{n}</b>{on ? <a class="k-btn small" href={to.card(on.name)}><Icon name="check" size={18} />Kept</a> : <button type="button" class="k-btn small" disabled={busy} title="Corners to work on next time, three at most" onClick={add}><Icon name="steering-wheel" size={18} />Keep</button>}</span>
-  }
+  const { cmp } = pair, ns = useMemo(() => spokenOf(cmp, said), [cmp, said]), take = useTake(pair)
+  if (!take || !ns.length) return null
+  const one = (n: number) => { const on = take.on(n); return <span key={n}><b>C{n}</b>{on ? <a class="k-btn small" href={on}><Icon name="check" size={18} />Kept</a> : <button type="button" class="k-btn small" disabled={take.busy} title="Corners to work on next time, three at most" onClick={() => take.add(n)}><Icon name="steering-wheel" size={18} />Keep</button>}</span> }
   return <div class="ft-take" role="group" aria-label="For my next session"><span class="k-meta">For my next session</span>{ns.map(one)}</div>
 }
