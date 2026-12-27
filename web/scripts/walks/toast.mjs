@@ -52,5 +52,13 @@ const main = document.querySelector('main'), put = (tag, css) => { const e = doc
     step('back where there is room: said again, for it was hardly there')
     await page.evaluate(() => scrollTo({ top: 300, behavior: 'instant' }))
     await line.waitFor({ timeout: 8000 })
+    step('a finger is on it: what it lets go of is this line, not what has come below')
+    await page.getByRole('status').getByRole('button', { name: 'Open' }).dispatchEvent('pointerdown', { bubbles: true })
+    await page.evaluate(() => scrollBy({ top: 1700, behavior: 'instant' }))
+    await page.waitForTimeout(200)
+    if (!(await line.count())) throw new Error('it went from under the finger that presses it')
+    await page.evaluate(() => dispatchEvent(new Event('touchend')))
+    await page.waitForTimeout(600)
+    if (await line.count()) throw new Error('it stays on a button once the finger has gone')
   } },
 }

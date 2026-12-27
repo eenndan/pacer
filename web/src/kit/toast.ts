@@ -3,6 +3,8 @@
 import './kit.css'
 
 let box: HTMLElement | null = null, timer = 0, turn = 0, up = 0   // up: the turn of the one that is there, or is about to be
+/** The news that is up looks no more at what a scroll brings under it. */
+let leave = (): void => {}
 let held: { say: () => void; once?: boolean } | null = null
 const top = (): HTMLDialogElement | undefined => [...document.querySelectorAll<HTMLDialogElement>('dialog:modal')].at(-1)
 /** Puts the toast's box in the sheet that is open, the uppermost: all outside a modal one is inert, and the toast's button with it. When that
@@ -40,7 +42,7 @@ function free(over: Element | undefined, dock: boolean, apart: boolean): boolean
 const LOOKS = 10, AGAIN_MS = 3000, NEWS_MS = 6000, /** As long as it takes to read: gone before, it is said again. */ READ_MS = 2000
 /** `news`: nobody asked for it by what they did. Said once no other line is up, if this still answers true then; of several that wait, the last. `looks`: how often it looked for a place before.
  *  `once`: it is said this one time and never again: even where no place is free, and no news that comes after it takes its turn. `shown`: it is there now. */
-export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number; news?: () => boolean; once?: boolean; shown?: () => void; looks?: number } = {}): () => void {
+export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number; news?: () => boolean; once?: boolean; shown?: () => void; looks?: number; second?: boolean } = {}): () => void {
   const apart = !!o.news && !!o.action && !o.once
   if (o.news && up) {
     if (held && (o.looks || (held.once && !o.once))) return () => {}   // one that came later waits already, or one that would not come again
@@ -59,7 +61,7 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
   line.textContent = text
   t.append(line)
   const end = () => {
-    removeEventListener('scroll', moved, true)
+    if (up === mine) leave()
     if (t.parentElement) { t.remove(); if (box!.isConnected) box!.hidePopover?.() }
     if (up !== mine) return
     up = 0
@@ -82,17 +84,19 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     if (looks < LOOKS) setTimeout(() => { if (o.news!()) toast(text, { ...o, looks }) }, AGAIN_MS)
   }
   // Scrolled, the page brings a button under it: then it goes. It does not jump elsewhere under a finger, and one that has the focus stays (SRV-105).
-  let asked = 0, since = 0
+  let asked = 0, since = 0, down = false
   function moved(): void {
     asked ||= requestAnimationFrame(() => {
       asked = 0
       if (up !== mine || !t.isConnected || t.matches(':focus-within') || free(top(), dockHere(top()), true)) return
-      if (performance.now() - since < READ_MS) again()
+      if (down) return   // the finger is on it: what it lets go of is this, not what lies below
+      if (performance.now() - since < READ_MS && !o.second) { o = { ...o, second: true }; again() }   // once more, not each time somebody scrolls past a gap
       else end()
     })
   }
   const show = () => {
     if (mine !== turn) return
+    leave()
     seat()                    // open before the line is in it: only so is it said
     box!.replaceChildren(t)
     if (!place(apart)) {
@@ -103,7 +107,13 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     clearTimeout(timer)
     wait()
     since = performance.now()
-    if (apart && innerWidth < 768) addEventListener('scroll', moved, { capture: true, passive: true })
+    if (!apart || innerWidth >= 768) return
+    const lift = () => void setTimeout(() => { down = false; moved() }, 350)   // its click comes after the finger has gone
+    t.addEventListener('pointerdown', () => { down = true })
+    addEventListener('scroll', moved, { capture: true, passive: true })
+    addEventListener('touchend', lift, true)
+    addEventListener('touchcancel', lift, true)
+    leave = () => { removeEventListener('scroll', moved, true); removeEventListener('touchend', lift, true); removeEventListener('touchcancel', lift, true); leave = () => {} }
   }
   // Said as a sheet goes: once it has gone (0.2 s). Moved from the sheet to the page under a finger, its button lost the press (WEB-292).
   const over = top()
