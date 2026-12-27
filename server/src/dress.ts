@@ -10,7 +10,7 @@ import { goneFor, stepsOf } from './held'
 import { cut, seesLap, ranks, ranksFor, unblocked } from './see'
 import { filmClockIn, traceIn } from './short'
 import { and, list, sql, Sql } from './sql'
-import { seesTrack } from './tracks'
+import { seesTrackAt } from './tracks'
 
 export interface UserRow { id: string; handle: string; name: string; avatar_seed: number; bio: string; home_track_id: string | null; vehicle_class: string | null; kart: string | null }
 export const USER = 'id, handle, name, avatar_seed, bio, home_track_id, vehicle_class, kart'
@@ -22,7 +22,7 @@ export function filedOf(said: string): User {
   return { id: u.id.startsWith('f:') ? u.id : `f:${u.id}`, handle: `~${u.handle}`, name: u.name, avatarSeed: u.avatarSeed, homeTrackId: null, bio: '', byFile: true }
 }
 /** The columns of `users` as this reader may have them: a home track they do not see is left out, as on the driver's page (profile.ts). `USER` alone is for the reader themselves and for staff. */
-export const userFor = (c: Ctx, as = 'users'): Sql => sql`${new Sql(USER.replace(' home_track_id,', '').split(', ').map((x) => `${as}.${x}`).join(', '), [])}, (SELECT t.id FROM tracks t WHERE t.id = ${new Sql(`${as}.home_track_id`, [])} AND ${seesTrack(c)}) AS home_track_id`
+export const userFor = (c: Ctx, as = 'users'): Sql => sql`${new Sql(USER.replace(' home_track_id,', '').split(', ').map((x) => `${as}.${x}`).join(', '), [])}, CASE WHEN ${seesTrackAt(c, new Sql(`${as}.home_track_id`, []))} THEN ${new Sql(`${as}.home_track_id`, [])} END AS home_track_id`
 /** Those of these the reader may know of, by id. */
 export async function peopleOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, User>> {
   const rows = await c.all<UserRow>(sql`SELECT ${userFor(c)} FROM json_each(${JSON.stringify([...new Set(ids)].sort())}) x CROSS JOIN users ON users.id = x.value WHERE users.banned_at IS NULL AND users.id NOT IN ${cut(c)}`)

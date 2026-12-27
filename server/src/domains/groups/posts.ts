@@ -31,20 +31,32 @@ const rowsOf = (c: Ctx, where: Sql, most: number): Promise<Row[]> => c.all<Row>(
 /** The words of somebody the reader muted are left out; that they come is not. */
 const wordsOf = (c: Ctx): Sql => sql`CASE WHEN a.user_id IN (SELECT to_id FROM ties WHERE kind = 'mute' AND by_id = ${c.who}) THEN '' ELSE a.text END`
 interface Said { id: string; post_id: string; user_id: string; yes: number | null; text: string; at: number }
-/** Those of these the reader may know of, the last first. `best`: of each post so many that come, and so many with words. */
-const saidIn = (c: Ctx, posts: readonly string[], most: number, best?: readonly [number, number]): Promise<Said[]> => c.all<Said>(sql`SELECT id, post_id, user_id, yes, text, at FROM (SELECT x.*, ROW_NUMBER() OVER (PARTITION BY post_id, yes = 1 ORDER BY at DESC, id) AS n, ROW_NUMBER() OVER (PARTITION BY post_id, text <> '' ORDER BY at DESC, id) AS w
-  FROM (SELECT a.id, a.post_id, a.user_id, a.yes, ${wordsOf(c)} AS text, a.at FROM club_answers a JOIN club_posts p ON p.id = a.post_id WHERE a.post_id IN ${list(posts)} AND ${readsAnswer(c)}) x)
-  WHERE ${best ? sql`user_id = ${c.who} OR (yes = 1 AND n <= ${best[0]}) OR (text <> '' AND w <= ${best[1]})` : sql`1`} ORDER BY at DESC, id LIMIT ${most}`)
+/** All of these the reader may know of, the last first. */
+const saidIn = (c: Ctx, posts: readonly string[], most: number): Promise<Said[]> => c.all<Said>(sql`SELECT a.id, a.post_id, a.user_id, a.yes, ${wordsOf(c)} AS text, a.at FROM club_posts p CROSS JOIN club_answers a ON a.post_id = p.id WHERE p.id IN ${list(posts)} AND ${readsAnswer(c)} ORDER BY a.at DESC, a.id LIMIT ${most}`)
+interface Few { of: number; yes: number; no: number; some: Said[] }
+/** Of each how many answered, and the few that stand beside it: the reader's own, the last that come and the last with words. Read once, without the words, which are asked for of those few: in a club of a thousand
+ *  hundreds answer, and the database read them nine times over to number and to count them. */
+async function fewIn(c: Ctx, posts: readonly string[]): Promise<Map<string, Few>> {
+  const out = new Map<string, Few & { faces: number; lines: number }>(posts.map((id) => [id, { of: 0, yes: 0, no: 0, some: [], faces: 0, lines: 0 }])), ids: string[] = []
+  const all = await c.all<Omit<Said, 'text' | 'at'> & { w: number }>(sql`SELECT a.id, a.post_id, a.user_id, a.yes, ${wordsOf(c)} <> '' AS w FROM club_posts p CROSS JOIN club_answers a ON a.post_id = p.id WHERE p.id IN ${list(posts)} AND ${readsAnswer(c)} ORDER BY a.at DESC, a.id`)
+  for (const a of all) {
+    const k = out.get(a.post_id)!, face = a.yes === 1 && k.faces < FACES, line = !!a.w && k.lines < LINES
+    k.of++; if (a.yes !== null) k[a.yes ? 'yes' : 'no']++
+    if (face) k.faces++
+    if (line) k.lines++
+    if (face || line || a.user_id === c.who) ids.push(a.id)
+  }
+  if (ids.length) for (const a of await c.all<Said>(sql`SELECT a.id, a.post_id, a.user_id, a.yes, ${wordsOf(c)} AS text, a.at FROM club_answers a WHERE a.id IN ${list(ids)} ORDER BY a.at DESC, a.id`)) out.get(a.post_id)?.some.push(a)
+  return out
+}
 const answersOf = (all: readonly Said[], people: ReadonlyMap<string, User>): ClubAnswer[] => all.flatMap((a) => { const user = people.get(a.user_id); return user ? [{ id: a.id, user, at: a.at, ...(a.yes === null ? {} : { yes: !!a.yes }), text: a.text }] : [] })
 async function dressed(c: Ctx, rows: readonly Row[]): Promise<ClubPost[]> {
   if (!rows.length) return []
-  const ids = rows.map((r) => r.id), [said, counts] = await Promise.all([saidIn(c, ids, 1000, [FACES, LINES]), c.all<{ id: string; yes: number; no: number; n: number }>(sql`SELECT a.post_id AS id, COUNT(*) FILTER (WHERE a.yes = 1) AS yes, COUNT(*) FILTER (WHERE a.yes = 0) AS no, COUNT(*) AS n
-    FROM club_answers a JOIN club_posts p ON p.id = a.post_id WHERE a.post_id IN ${list(ids)} AND ${readsAnswer(c)} GROUP BY a.post_id`)])
-  const people = await peopleOf(c, [...rows.map((r) => r.by_id), ...said.map((a) => a.user_id)]), of_ = new Map(counts.map((k) => [k.id, k]))
+  const few = await fewIn(c, rows.map((r) => r.id)), people = await peopleOf(c, [...rows.map((r) => r.by_id), ...[...few.values()].flatMap((k) => k.some.map((a) => a.user_id))])
   return rows.flatMap((r): ClubPost[] => {
-    const who = people.get(r.by_id), all = said.filter((a) => a.post_id === r.id), own = all.find((a) => a.user_id === c.who), n = of_.get(r.id) ?? { yes: 0, no: 0, n: 0 }
-    return who ? [{ id: r.id, by: who, at: r.at, text: r.text, ...(r.on_date ? { day: { on: r.on_date, ...(r.at_time ? { at: r.at_time } : {}), ...(r.t_id ? { track: { id: r.t_id, name: r.t_name! } } : {}), yes: n.yes, no: n.no } } : {}), of: n.n, ...(r.by_id === c.who ? { mine: true as const } : {}), ...(own ? { me: { ...(own.yes === null ? {} : { yes: !!own.yes }), text: own.text } } : {}),
-      answers: answersOf(all, people) }] : []
+    const who = people.get(r.by_id), n = few.get(r.id)!, own = n.some.find((a) => a.user_id === c.who)
+    return who ? [{ id: r.id, by: who, at: r.at, text: r.text, ...(r.on_date ? { day: { on: r.on_date, ...(r.at_time ? { at: r.at_time } : {}), ...(r.t_id ? { track: { id: r.t_id, name: r.t_name! } } : {}), yes: n.yes, no: n.no } } : {}), of: n.of, ...(r.by_id === c.who ? { mine: true as const } : {}), ...(own ? { me: { ...(own.yes === null ? {} : { yes: !!own.yes }), text: own.text } } : {}),
+      answers: answersOf(n.some, people) }] : []
   })
 }
 /** In it, or the club has nothing of the kind to show. */
