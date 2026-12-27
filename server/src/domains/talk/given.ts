@@ -1,7 +1,7 @@
 // Arguments of this part, made anew out of whatever came.
 import { KEY_RE } from '../../../../web/src/social/contracts'
 import { words } from '../../../../web/src/community/text'
-import { REACTIONS, type Attach, type Place, type Reaction } from '../../../../web/src/community/types'
+import { BESIDE_MAX, REACTIONS, tableOf, type Attach, type Place, type Reaction, type Stood } from '../../../../web/src/community/types'
 import { no } from '../../ctx'
 
 type Obj = Record<string, unknown>
@@ -20,11 +20,16 @@ function place(v: unknown): Place {
   const o = obj(v, 'atM', 'toM'), atM = number(o.atM, 0, 1e5)
   return { atM, ...(o.toM === undefined ? {} : { toM: number(o.toM, atM, 1e5) }) }
 }
+/** How the table stood (SRV-95): laps beside the two, each once, and where the films stood. */
+export function tableIn(o: Obj, a: unknown, b: unknown): Stood {
+  if (o.more !== undefined && (!Array.isArray(o.more) || o.more.length > BESIDE_MAX)) throw no(BAD)
+  return tableOf({ more: ((o.more ?? []) as unknown[]).map(idIn).filter((id) => id !== a && id !== b), ...(o.standsM === undefined ? {} : { standsM: number(o.standsM, 0, 1e5) }) })
+}
 const KINDS = ['analysis', 'duel', 'challenge', 'story', 'review', 'collection'] as const
 /** Ids alone: what they lead to is looked up for each who reads it (attach.ts). */
 export function attachIn(v: unknown): Attach {
-  const o = obj(v, 'kind', 'postId', 'a', 'b', 'at', 'id'), at = o.at === undefined ? {} : { at: place(o.at) }
+  const o = obj(v, 'kind', 'postId', 'a', 'b', 'at', 'id', 'more', 'standsM'), at = o.at === undefined ? {} : { at: place(o.at) }
   if (o.kind === 'lap') return { kind: 'lap', postId: idIn(o.postId), ...at }
-  if (o.kind === 'compare') return { kind: 'compare', a: idIn(o.a), b: idIn(o.b), ...at }
+  if (o.kind === 'compare') return { kind: 'compare', a: idIn(o.a), b: idIn(o.b), ...at, ...tableIn(o, o.a, o.b) }
   return { kind: oneOf(o.kind, KINDS), id: idIn(o.id) }
 }

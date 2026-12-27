@@ -17,9 +17,9 @@ export const speakAnswer = (s: typeof spoken): void => { spoken = s }
 export const spokenAnswer = (a: string, b: string): { answers?: string } => { const s = spoken; spoken = null; return s && s.a === a && s.b === b ? { answers: s.id } : {} }
 
 /** `a` learns from `b`; `atM`: metres along b, where the first note is to be. */
-export const composeHref = (d: { a: string; b: string; atM?: number; toM?: number; answers?: string; /** talk/keep.ts: a talk that waits to be posted. */ talk?: string }): string => {
+export const composeHref = (d: { a: string; b: string; atM?: number; toM?: number; answers?: string; more?: readonly string[]; standsM?: number; /** talk/keep.ts: a talk that waits to be posted. */ talk?: string }): string => {
   const q = new URLSearchParams({ a: d.a, b: d.b })
-  for (const k of ['atM', 'toM', 'answers', 'talk'] as const) if (d[k] !== undefined) q.set(k, String(d[k]))
+  for (const k of ['atM', 'toM', 'answers', 'more', 'standsM', 'talk'] as const) if (d[k] !== undefined) q.set(k, String(d[k]))
   return `${to.analysis('new')}?${q}`
 }
 export const editHref = (id: string): string => `${to.analysis('new')}?edit=${encodeURIComponent(id)}`
