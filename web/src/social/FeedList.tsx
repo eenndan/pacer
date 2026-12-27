@@ -157,10 +157,10 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
 
   // ---- where the list is in the window ----------------------------------------------------------
 
-  /** The card that stays where it is while others come or grow: the one with the focus, as long as it is in sight (a comparison above it put it out of sight, SRV-94),
-   *  or the one at the window's top. That only once the list has gone past the top: before that its first card is where it should be. */
+  /** The card that stays where it is while others come or grow: the one with the keyboard's focus, as long as it is in sight (a comparison above it put it out of sight,
+   *  SRV-94), or the one at the window's top. A press of the mouse leaves its focus behind as well, and who wheels on from there reads another card. That only once the list has gone past the top: before that its first card is where it should be. */
   const holdStill = (top: number): void => {
-    const { tops: t, items } = now.current, f = placeOf(focus.current), seen = f >= 0 && !!items[f] && top + t[f]! < innerHeight && top + t[f + 1]! > 52, i = seen ? f : cardAt(t, 52 - top)
+    const { tops: t, items } = now.current, f = list.current?.querySelector(':focus-visible') ? placeOf(focus.current) : -1, seen = f >= 0 && !!items[f] && top + t[f]! < innerHeight && top + t[f + 1]! > 52, i = seen ? f : cardAt(t, 52 - top)
     if ((seen || top < 52) && items[i]) hold.current = { id: items[i].id, y: top + t[i]! }
   }
 

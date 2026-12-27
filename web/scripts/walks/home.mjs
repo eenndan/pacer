@@ -50,24 +50,31 @@ const mapNames = async (page) => {
 export default {
   /** What comes between the laps a moment after them does not take a card away from under the keyboard (SRV-94): a comparison above the one with the focus put that
    *  787 px down and out of sight, in one page of twenty. Here the comparisons are held back until the focus is there. */
-  'home-focus-stays': { as: { viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' }, walk: async ({ page, ctx, go }) => {
+  'home-focus-stays': { as: { viewport: { width: 1440, height: 1300 }, serviceWorkers: 'block' }, walk: async ({ page, ctx, go, step }) => {
+   for (const by of ['the keyboard', 'the mouse']) {
+    step(by)
+    await page.goto('about:blank')
     let release
     const held = new Promise((ok) => { release = ok })
     await ctx.route(/\/assets\/home-[\w-]+\.js/, async (r) => { await held; await r.continue() })
     const there = go('#/')
     there.catch(() => {})
     const card = page.locator('.soc-slot').nth(1), is = await card.getAttribute('data-id')
-    await card.locator('a[href^="#/u/"]').first().focus()
-    await page.keyboard.press('Tab')
+    if (by === 'the mouse') { const b = await card.locator('.fd-card').boundingBox(); await page.mouse.click(b.x + 5, b.y + 5) }   // no link is there, and nothing scrolls
+    else { await card.locator('a[href^="#/u/"]').first().focus(); await page.keyboard.press('Tab') }
     await page.waitForTimeout(400)
     const where = () => page.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return { id: e.closest('.soc-slot')?.dataset.id, y: Math.round(r.y), seen: r.top >= 0 && r.bottom <= innerHeight } }), was = await where()
-    expect(was.id === is && was.seen, `the focus is not on the second lap to begin with: ${JSON.stringify(was)}`)
+    expect(was.id === is && (was.seen || by === 'the mouse'), `the focus is not on the second lap to begin with: ${JSON.stringify(was)}`)
     release()
     await there
     await until(page, (id) => { const top = (e) => parseFloat(e.style.top), mine = document.querySelector(`.soc-slot[data-id="${id}"]`); return [...document.querySelectorAll('.soc-slot[data-id^="an-"]')].some((e) => top(e) < top(mine)) }, 'no comparison comes above it', is)
     await page.waitForTimeout(300)
     const now = await where()
-    expect(now.id === is && Math.abs(now.y - was.y) < 3, `the card with the focus went from ${was.y} to ${now.y} px`)
+    // Who pressed there with the mouse is at the page's top still, and that stays.
+    if (by === 'the mouse') expect(await page.evaluate(() => scrollY) === 0, 'the page went down by itself after a click')
+    else expect(now.id === is && Math.abs(now.y - was.y) < 3, `the card with the focus went from ${was.y} to ${now.y} px`)
+    await ctx.unrouteAll({ behavior: 'ignoreErrors' })
+   }
   } },
   'home-picture': async ({ page, go }) => { await go('#/'); return lapPicture(page) },
   'home-picture-no-frames': async ({ page, go }) => {
