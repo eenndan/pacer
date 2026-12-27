@@ -1,5 +1,6 @@
 // A posted comparison has its two laps where its author's browser had them by their films (SRV-62): told to whoever may read the post, and gone with either film.
 import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
+import { webm } from '../files.mjs'
 
 const run = Date.now().toString(36), names = ['amy', 'bob', 'cat', 'eve'].map((h) => `ld_${h}_${run}`), nobody = await as(), [amy, bob, cat, eve] = await Promise.all(names.map((h) => as(h)))
 const given = await sampleDrive(), of = (id, who = nobody) => who.ask('more/laid/of', id), put = 'more/laid/put'
@@ -40,7 +41,7 @@ ok('in a message: for the two of them', (await of(m.id, bob)).at === good && (aw
 const st = await amy.ask('community/stories/addStory', { key: crypto.randomUUID(), attach: { kind: 'compare', a: a.id, b: b.id } }), lone = await amy.ask('community/stories/addStory', { key: crypto.randomUUID(), attach: { kind: 'lap', postId: a.id } })
 ok('in a story: for whoever sees it, and none in one of a single lap', (await of(st.id)).at === good && (await of(st.id, bob)).on === b.id && (await of(lone.id)) === null)
 const q = await bob.ask('community/reviews/askReview', { postId: b.id, vs: a.id, ask: 'Where?', to: { handles: [names[0]] } })
-const look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }, talk = { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound: 'audio/webm' }, sound = new Uint8Array(5000); sound.set([0x1a, 0x45, 0xdf, 0xa3])
+const look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }, talk = { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound: 'audio/webm' }, sound = webm()
 const v = await amy.ask('community/reviews/sendReview', q.id, { notes: [], first: 1, summary: 'So', spoken: { a: b.id, b: a.id, talk }, sound: await amy.put(sound) })
 ok('in a take by voice: for who may read the request', (await of(v.id, bob)).at === good && (await of(v.id, eve)) === null)
 await amy.ask('social/follow', names[1]); await bob.ask('social/follow', names[0])

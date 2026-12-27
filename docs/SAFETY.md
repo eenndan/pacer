@@ -77,7 +77,7 @@ Each with a test that failed before. None was used by anybody: the app has never
 
 ## Open before it may be public, the worst first
 
-As it stands after SRV-98 (2026-12-26). What only the owner can choose is in [OWNER-CHOICES.md](OWNER-CHOICES.md).
+As it stands after SRV-98 (2026-12-26) and SRV-102. What only the owner can choose is in [OWNER-CHOICES.md](OWNER-CHOICES.md).
 
 | # | what | stands | waits for |
 |---|---|---|---|
@@ -86,7 +86,7 @@ As it stands after SRV-98 (2026-12-26). What only the owner can choose is in [OW
 | 3 | Nobody from outside has looked | **open** | somebody from outside, and a second copy on Cloudflare |
 | 4 | Reports need people | **half**: all that code can do is there | the owner: two people, hours, an address; somebody qualified for the law |
 | 5 | What a film shows is not looked at | **open**; the page does not say so yet where a film is shared | the owner, with the terms |
-| 6 | A voice is kept as the browser made it | **open**, small: of whoever sends a file of their own past the page | nobody; to be done |
+| 6 | A voice is kept as the browser made it | **closed** (SRV-102) | – |
 | 7 | Times and places | **as it is meant**, and it is there | the privacy text |
 
 1. **Many accounts.** The dearest question reads 938,550 rows with 20,000 drivers in the store, and holds the database for half a second, which answers one at a time: more than the 75,000 this page said. One visitor without an
@@ -115,7 +115,8 @@ As it stands after SRV-98 (2026-12-26). What only the owner can choose is in [OW
 4. **Reports.** They can be made about messages, stories and comparisons too, and at `#/notice` by somebody without an account, with a link, a reason and that it is said in good faith, and a name and an address for those who give them. A number comes at once, and an answer once
    staff decided. Staff get a mail within a quarter of an hour (once an hour at most, and it does not say what it is about), may write why, and all they do is in a log. Whose account is shut gets the reason by mail and can object once signed in. What was told in words is settled as "something was done", and what is gone meanwhile is said to be gone. *Left*: people.
 5. **What a film shows is not looked at**: faces, number plates, voices, and a place in the picture itself. Nor is text inside the coded picture, which some encoders write there. The page should say so where a film is shared: to be done.
-6. **A voice is kept as the browser made it.** Browsers write no place into one. Somebody who sends a file of their own past the page could leave one in, of themselves.
+6. **A voice** loses what its file carries of its maker, place, time, words and pictures (`server/src/voice.ts`): by a list of what is needed to play it, all else is blank, known or not. What is no single voice in Opus or AAC, or
+   has a second track, is refused. *Left*: what an encoder writes inside the coded sound itself, as ffmpeg does its name in AAC; as with films, only making the sound anew would end it.
 7. **Times and places.** A lap says when it was shared, and its line is in metres without a place on earth. The track's name says where it is, though, and a day says who was there on which date. It is for those who may see it, but it is there.
 
 ## For a person to decide

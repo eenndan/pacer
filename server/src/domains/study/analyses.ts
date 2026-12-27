@@ -15,7 +15,7 @@ import { ANALYSES, reach, seesAnalysis, seesLap, unblocked, unmuted } from '../.
 import { and, list, sql, Sql } from '../../sql'
 import type { Table } from '../table'
 import { recountAnalyses } from './counted'
-import { spokenOf, tied } from './spoken'
+import { bared, spokenOf, tied } from './spoken'
 import { idIn, keyed, only, placeIn, text } from './typed'
 
 /** As api/analyses.ts of the page has it, whose import would bring the whole app along. */
@@ -92,6 +92,7 @@ export const analyses = {
     const title = text(d.title, 80, 'Give it a title.'), notes = notesOf(d.notes, ids), visibility = seenBy(d.visibility), spoken = spokenOf(d.talk, d.sound, ids), answers = d.answers === undefined ? null : idIn(d.answers)
     if (answers !== null && !(await rows(c, sql`x.id = ${answers} AND a.track_id = ${a.track.id}`)).length) throw lost('The comparison you answer')
     await limit(c, 'analysis', 30, 36e5)
+    await bared(c, spoken)
     await giving(c, `talk:analysis:${id}`, spoken?.key ? [spoken.key] : [], [sql`INSERT INTO analyses (id, author_id, title, text, a_id, b_id, notes, stood, talk, sound_key, visibility, answers, created_at) SELECT ${id}, ${c.who}, ${title}, ${text(d.text, 500)}, a.id, b.id, ${JSON.stringify(notes)}, ${Object.keys(table).length ? JSON.stringify(table) : null}, ${spoken && JSON.stringify(spoken.talk)}, ${spoken?.key}, ${visibility}, ${answers}, ${c.now}
       FROM laps a JOIN laps b ON b.track_id = a.track_id WHERE a.id = ${a.id} AND b.id = ${b.id} AND ${seesLap(c, 'a')} AND ${seesLap(c, 'b')} ON CONFLICT (id) DO NOTHING`, ...(spoken?.key ? [tied(c, 'analysis', id, spoken)] : [])])
     const x = await one(c, id)

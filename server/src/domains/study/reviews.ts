@@ -12,7 +12,7 @@ import { ASKS, ranks, seesAsk, stays, unblocked, unmuted } from '../../see'
 import { and, list, sql, Sql } from '../../sql'
 import type { Table } from '../table'
 import { comparedHere, lostIn } from './compared'
-import { spokenOf, tied } from './spoken'
+import { bared, spokenOf, tied } from './spoken'
 import { idIn, keyed, only, placeIn, text, type Obj } from './typed'
 
 interface Row { id: string; by_id: string; lap_id: string; vs_id: string | null; ask: string; corners: string; club_id: string | null; club: string | null; anyone: number; at: number; closed_at: number | null; track_id: string; vehicle_class: string }
@@ -115,6 +115,7 @@ export const reviews = {
     const spoken = spokenOf(o?.talk, d.sound, [a, b]), summary = text(d.summary, 500)
     if (o && !spoken) throw no("That talk can't be used. Record it again.")
     await limit(c, 'review', 40, 36e5)
+    await bared(c, spoken)
     const over = spoken && { a, b, talk: spoken.talk } satisfies Over
     await giving(c, `talk:review:${id}`, spoken?.key ? [spoken.key] : [], [sql`INSERT INTO reviews (id, ask_id, by_id, at, notes, first, summary, spoken, sound_key) SELECT ${id}, k.id, ${c.who}, ${c.now}, ${JSON.stringify(notes)}, ${d.first}, ${summary}, ${over && JSON.stringify(over)}, ${spoken?.key} FROM ${ASKS} WHERE k.id = ${k.id} AND k.closed_at IS NULL AND ${seesAsk(c)} ON CONFLICT (id) DO NOTHING`,
       ...(spoken?.key ? [tied(c, 'review', id, spoken)] : []), say(c, { to: k.by_id, kind: 'reviewed', key: `reviewed:${id}`, data: { ask: k.id, review: id } })])

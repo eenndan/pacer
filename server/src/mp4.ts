@@ -1,6 +1,6 @@
 // What an MP4 says of itself, read by range: its index wherever it stands, first or last, and never the pictures. A file is a stranger's, so every length in it is
 // held against the box it is in, and there is an end to how many are looked at.
-export interface Mp4 { /** 'vide', 'soun', and whatever else it carries. */ kinds: string[]; codec: string; width: number; height: number; durationS: number; /** What has to go before anybody else has it, in its order. */ blank: Blank[] }
+export interface Mp4 { /** 'vide', 'soun', and whatever else it carries. */ kinds: string[]; codec: string; width: number; height: number; durationS: number; /** Of what its tracks point to. */ bytes: number; /** What has to go before anybody else has it, in its order. */ blank: Blank[] }
 /** From here to there nothing but zeros; `free`: and the box these are in is called so, four bytes before. Nothing moves, so the index still points where it did. */
 export interface Blank { from: number; to: number; free?: true }
 type Read = (offset: number, length: number) => Promise<Uint8Array>
@@ -34,7 +34,7 @@ function lasts(b: Uint8Array, x: Box | undefined): number {
 /** What a player needs, by the box it is in. Anything else may say where, when or on what it was filmed (udta, meta, uuid ...), and is blanked whole. */
 const PICTURE = ['avcC', 'colr', 'pasp', 'btrt', 'clap', 'fiel']
 const NEEDS: Record<string, readonly string[]> = {
-  moov: ['mvhd', 'trak'], trak: ['tkhd', 'edts', 'mdia'], edts: ['elst'], mdia: ['mdhd', 'hdlr', 'minf'], minf: ['vmhd', 'smhd', 'dinf', 'stbl'],
+  moov: ['mvhd', 'trak'], trak: ['tkhd', 'edts', 'mdia'], edts: ['elst'], mdia: ['mdhd', 'hdlr', 'minf'], minf: ['vmhd', 'smhd', 'dinf', 'stbl'], dinf: ['dref'],
   stbl: ['stsd', 'stts', 'ctts', 'cslg', 'stss', 'stsc', 'stsz', 'stco', 'co64', 'sdtp', 'sgpd', 'sbgp'], avc1: PICTURE, avc3: PICTURE,
   // What a sound is in: how it is packed, and which place each of its lines has.
   mp4a: ['esds', 'btrt', 'chan', 'chnl', 'srat', 'wave'], Opus: ['dOps', 'btrt', 'chnl', 'srat'],
@@ -47,8 +47,10 @@ function needless(b: Uint8Array, box: Box, base: number, out: Blank[], fields = 
   for (const x of all) {
     if (!NEEDS[box.kind]!.includes(x.kind)) out.push({ from: base + x.from, to: base + x.to, free: true })
     else if (NEEDS[x.kind]) needless(b, x, base, out)
+    // Where its film or sound lies: in itself. Room for an address, or a name, there is all the same.
+    else if (x.kind === 'dref') for (const y of boxes(b, x.from + 8, x.to)) { if (y.to > y.from + 4) out.push({ from: base + y.from + 4, to: base + y.to }) }
     // When it was made; the name of what made it.
-    else if (x.kind === 'mvhd' || x.kind === 'tkhd' || x.kind === 'mdhd') out.push({ from: base + x.from + 4, to: base + x.from + 4 + (b[x.from] === 1 ? 16 : 8) })
+    else if (x.kind === 'mvhd' || x.kind === 'tkhd' || x.kind === 'mdhd') out.push({ from: base + x.from + 4, to: base + x.from + 4 + (b[x.from] === 1 ? 16 : 8) }, ...(x.kind === 'mdhd' && x.to >= x.from + 24 ? [{ from: base + x.to - 4, to: base + x.to - 2 }] : []))   // and in which language
     else if (x.kind === 'hdlr' && x.to > x.from + 24) out.push({ from: base + x.from + 24, to: base + x.to })
   }
 }
@@ -71,7 +73,10 @@ function chunks(b: Uint8Array, track: Box): [number, number][] | null {
 }
 
 /** Null: it is none that can be read. */
-export async function readMp4(read: Read, size: number): Promise<Mp4 | null> {
+export const readMp4 = (read: Read, size: number): Promise<Mp4 | null> => readAny(read, size, 'vide')
+/** One voice and nothing else: a single track, in AAC or Opus, with something in it. */
+export async function readSound(read: Read, size: number): Promise<Mp4 | null> { const is = await readAny(read, size, 'soun'); return is && is.kinds.length === 1 && /^(mp4a|Opus)$/.test(is.codec) && is.bytes ? is : null }
+async function readAny(read: Read, size: number, of: 'vide' | 'soun'): Promise<Mp4 | null> {
   let index: Uint8Array | null = null, base = 0, at = 0
   const blank: Blank[] = [], films: [number, number][] = []
   for (let n = 0; at + 8 <= size; n++) {
@@ -90,7 +95,7 @@ export async function readMp4(read: Read, size: number): Promise<Mp4 | null> {
   if (!index) return null
   const b = index, v = viewOf(b), all: Box = { kind: 'moov', from: 0, to: b.length }, tracks = boxes(b, 0, b.length).filter((x) => x.kind === 'trak')
   const kindOf = (t: Box): string => { const h = down(b, t, 'mdia', 'hdlr'); return h && h.to - h.from >= 12 ? kindAt(b, h.from + 8) : '' }
-  const film = tracks.find((t) => kindOf(t) === 'vide'), said = film && down(b, film, 'mdia', 'minf', 'stbl', 'stsd'), entry = said && boxes(b, said.from + 8, said.to)[0], head = film && down(b, film, 'tkhd')
+  const film = tracks.find((t) => kindOf(t) === of), said = film && down(b, film, 'mdia', 'minf', 'stbl', 'stsd'), entry = said && boxes(b, said.from + 8, said.to)[0], head = film && down(b, film, 'tkhd')
   if (!film || !entry || entry.to - entry.from < 28 || !head || head.to - head.from < 84) return null
   // Of the film itself, only what the tracks point to: another camera's track, taken out of the index alone, still lies in there.
   const used: [number, number][] = []
@@ -107,7 +112,7 @@ export async function readMp4(read: Read, size: number): Promise<Mp4 | null> {
   blank.sort((x, y) => x.from - y.from)
   // A picture that was filmed on its side is turned by the matrix: a, b, .. c, d.
   const m = head.from + (b[head.from] === 1 ? 52 : 40), turned = head.to >= m + 16 && v.getInt32(m) === 0 && v.getInt32(m + 4) !== 0, w = v.getUint16(entry.from + 24), h = v.getUint16(entry.from + 26)
-  return { kinds: tracks.map(kindOf), codec: entry.kind, width: turned ? h : w, height: turned ? w : h, durationS: lasts(b, down(b, film, 'mdia', 'mdhd')) || lasts(b, down(b, all, 'mvhd')), blank }
+  return { kinds: tracks.map(kindOf), codec: entry.kind, width: turned ? h : w, height: turned ? w : h, durationS: lasts(b, down(b, film, 'mdia', 'mdhd')) || lasts(b, down(b, all, 'mvhd')), bytes: used.reduce((n, [a, z]) => n + z - a, 0), blank }
 }
 /** The file with those places blank, as it goes by. */
 export function blanked(blank: readonly Blank[]): TransformStream<Uint8Array, Uint8Array> {
