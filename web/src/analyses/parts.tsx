@@ -10,11 +10,12 @@ import { DeltaPill, LapTime } from '../kit/marks'
 import { againstOf, nameOf } from '../compare/names'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
-import { LAP, REF, cornerFacts, factsAt, placeName, spanOf, type Fact } from './model'
+import { LAP, REF, clockAt, cornerAt, cornerFacts, factsAt, placeName, spanOf, type Fact } from './model'
+import { useNumbers } from './seat'
 import './parts.css'
 
 /** Slot 0, orange, is the lap to learn from; slot 1, blue, the learner's. The number says it as well as the colour. */
-export const Slot = (props: { slot: 0 | 1 }) => <i class={`an-slot s${props.slot}`} aria-hidden="true">{props.slot + 1}</i>
+export const Slot = (props: { slot: 0 | 1 }) => <i class={`an-slot s${props.slot}`} aria-hidden="true">{useNumbers()[props.slot]}</i>
 
 /** Both drivers, each a way to their lap. */
 export function Drivers(props: { a: LapPost; b: LapPost }) {
@@ -37,7 +38,7 @@ const WORD: Record<Fact['what'], string> = { Time: '', Slowest: 'at the slowest 
 type Laps = readonly [ref: LapPost, lap: LapPost]
 /** The measured facts of a note. Nobody types them. Whose they are stands before them (WEB-306): the quicker driver reads them too. */
 export function Facts(props: { cmp: CompareAnswer; note: Pick<AnalysisNote, 'atM' | 'toM'>; laps: Laps }) {
-  const all = factsAt(props.cmp, props.note), said = all.filter((f, i) => !i || f.says !== 'level' && f.says !== 'about the same place')
+  const all = factsAt(props.cmp, props.note), said = all.filter((f, i) => !i || f.says && f.says !== 'level' && f.says !== 'about the same place')
   return (
     <p class="an-facts">
       <b>{againstOf(props.laps[1], props.laps[0])}</b>
@@ -47,11 +48,13 @@ export function Facts(props: { cmp: CompareAnswer; note: Pick<AnalysisNote, 'atM
 }
 const Mark = (props: { tone: Fact['tone'] }) => (MARK[props.tone] ? <i aria-hidden="true">{MARK[props.tone]}</i> : null)
 
+/** When it is, of a note that is of one place. */
+export function Clock(props: { cmp: CompareAnswer; note: AnalysisNote }) { const s = clockAt(props.cmp, props.note); return s ? <span class="k-meta tnum">{s}</span> : null }
 export function NoteWords(props: { cmp: CompareAnswer; note: AnalysisNote; n: number; laps: Laps; children?: preact.ComponentChildren }) {
   const { cmp, note } = props
   return (
     <>
-      <p class="an-place"><b class="an-num">{props.n}</b><span class="k-head">{placeName(cmp, note)}</span>{note.drawing ? <Icon name="pencil-simple" size={18} label="With a drawing" /> : null}{props.children}</p>
+      <p class="an-place"><b class="an-num">{props.n}</b><span class="k-head">{placeName(cmp, note)}</span><Clock cmp={cmp} note={note} />{note.drawing ? <Icon name="pencil-simple" size={18} label="With a drawing" /> : null}{props.children}</p>
       {note.text ? <p class="an-words">{note.text}</p> : null}
       <Facts cmp={cmp} note={note} laps={props.laps} />
     </>
@@ -62,7 +65,7 @@ export function NoteWords(props: { cmp: CompareAnswer; note: AnalysisNote; n: nu
 export function CornerTable(props: { cmp: CompareAnswer; names: readonly [ref: string, lap: string]; notes: readonly AnalysisNote[]; onGo: (from: number) => void }) {
   const { cmp, notes } = props
   if (!cmp.corners.length) return null
-  const noted = (enter: number, exit: number) => notes.findIndex((n) => { const [a, b] = spanOf(cmp, n), m = (a + b) / 2; return m >= enter && m <= exit })
+  const noted = (n: number) => notes.findIndex((x) => { const [a, b] = spanOf(cmp, x); return cornerAt(cmp, (a + b) / 2)?.n === n })
   return (
     <section class="an-table" aria-labelledby="an-corners">
       <h2 class="k-head" id="an-corners">Corner by corner</h2>
@@ -71,7 +74,7 @@ export function CornerTable(props: { cmp: CompareAnswer; names: readonly [ref: s
           <thead><tr><th scope="col">Corner</th><th scope="col">Time, s</th><th scope="col">Slowest, {U.speed}</th><th scope="col">Brakes before, {U.dist}</th><th scope="col">Exit, {U.speed}</th></tr></thead>
           <tbody>
             {cmp.corners.map((c) => {
-              const f = cornerFacts(cmp, c), get = (w: Fact['what']) => f.find((x) => x.what === w), i = noted(c.enter, c.exit)
+              const f = cornerFacts(cmp, c), get = (w: Fact['what']) => f.find((x) => x.what === w), i = noted(c.n)
               const cell = (w: Fact['what']) => { const x = get(w); return <td class={x?.tone}>{x ? <><span class="an-two"><span class="s0">{x.ref}</span><span class="s1">{x.lap}</span></span><small><Mark tone={x.tone} />{x.says}</small></> : <span class="k-meta">–</span>}</td> }
               return <tr key={c.n}><th scope="row"><button type="button" class="an-go" onClick={() => props.onGo(c.enter)}><Icon name="play" size={16} fill />C{c.n}{i >= 0 ? <b class="an-num">{i + 1}</b> : null}</button></th>{cell('Time')}{cell('Slowest')}{cell('Brakes')}{cell('Exit')}</tr>
             })}

@@ -1,14 +1,12 @@
 // What is told of the inside of a corner (WEB-335): which third of it the time goes in, and which of two laps that brake at one place brakes longer.
 // The limits are measured on laps whose truth is known (insideTruth.ts, held by `check -- inside`; web/docs/next/compare.md §9.7). Pure, no DOM.
-import { differsAt } from './say'
 import { type CompareAnswer, type CornerCard, type Third, SLOW_MS } from './types'
+
+export { LONGER_M, longerM } from './say'   // the list, the headline and what to try begin with it
 
 /** Under this many ms a third is level, by the worse lap's clock (steady.ts). By a poorer clock, and in a slow corner by any, nothing is told of thirds: with
  *  0.2 s lost in one of them, another was told in more than one case of twenty. */
 const THIRD_MS = [110, 150] as const
-/** Nearer than this, metres, two ends of braking are one place; and the clocks it was measured for. */
-export const LONGER_M = 10
-const LONGER_CLOCKS = 3
 
 const worst = (a: CompareAnswer, i: number, j: number) => Math.max(a.unsteady[i] ?? 0, a.unsteady[j] ?? 0)
 const blind = (a: CompareAnswer, i: number, j: number, from: number, to: number) => [i, j].some((k) => a.spans[k]!.holes.some(([p, q]) => p < to && q > from))
@@ -25,12 +23,4 @@ export const told = ({ ms, level }: Inside): number[] => [0, 1, 2].filter((i) =>
 export function hundredths(ms: Third): Third {
   const at = (v: number) => Math.sign(v) * Math.round(Math.abs(v) / 10), a = at(ms[0]), b = at(ms[0] + ms[1]), c = at(ms[0] + ms[1] + ms[2])
   return [a, b - a, c - b]
-}
-/** Metres that the focus lap brakes on for after the reference has stopped (under 0: the other way round), where both begin at about one place; 0: not told. */
-export function longerM(a: CompareAnswer, c: CornerCard, focus: number, ref = 0): number {
-  const f = c.laps[focus]!, r = c.laps[ref]!
-  if (f.brakeM === null || r.brakeM === null || f.offM === null || r.offM === null || worst(a, focus, ref) >= LONGER_CLOCKS || differsAt(a, c, focus, ref).brakeM) return 0
-  if (blind(a, focus, ref, c.apex - Math.max(f.brakeM, r.brakeM) / a.laps[0]!.lap.lengthM, c.apex)) return 0
-  const by = r.offM - f.offM
-  return Math.abs(by) >= LONGER_M ? by : 0
 }

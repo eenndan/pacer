@@ -2,17 +2,17 @@
 // sentence and the facts printed under it cannot disagree; what no figure shows is asked, not claimed.
 import type { AnalysisNote } from '../community/types'
 import { dice } from '../community/scenes'
-import { differsAt, lossesOf, summary } from '../compare/say'
+import { differsAt, lossesOf, lostCorners, summary } from '../compare/say'
 import type { LapPost } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { compared } from './compared'
 import { LAP, REF, cornerFacts, inOrder, placeOf, titleOf } from './model'
 
 export async function sampleWords(id: string, by: string, a: LapPost, b: LapPost): Promise<{ title: string; text: string; notes: AnalysisNote[] }> {
-  const { cmp } = await compared(a, b), d = dice(`words ${id}`), { lose, gain } = lossesOf(cmp, LAP, REF), ref = cmp.laps[REF]!.lap
+  const { cmp } = await compared(a, b), d = dice(`words ${id}`), { gain } = lossesOf(cmp, LAP, REF), lose = lostCorners(cmp, LAP, REF), ref = cmp.laps[REF]!.lap
   // Their own lap, as a rule; the user's is told to the user.
   const own = by === a.author.id, me = own ? 'I' : 'You', them = own ? b.author.name : 'I', does = (v: string) => (them === 'I' ? v : `${v}s`)
-  const picked = [...lose.filter((l) => l.corner).slice(0, 3), ...gain.filter((l) => l.corner).slice(0, 1)]
+  const picked = [...lose.slice(0, 3), ...gain.filter((l) => l.corner).slice(0, 1)]
   const notes = picked.map((l, k): AnalysisNote => {
     const c = cmp.corners.find((x) => x.part === l.part)!, f = cornerFacts(cmp, c), says = (w: string) => f.find((x) => x.what === w)!.says.replace(' slower', '').replace(' quicker', '').replace(' earlier', ''), diff = differsAt(cmp, c, LAP, REF)
     const text = l.lossMs < 0 ? d.pick([`One for ${own ? 'me' : 'you'} at last. ${me} ${own ? 'am' : 'are'} quicker here.`, 'This one is fine. It is the rest that costs.', `And here it is the other way round.`])
