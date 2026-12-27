@@ -140,6 +140,12 @@ try {
           if (n > 1) out.push(`it is there ${n} times`)
           if (n === 0) out.push(`it is not there${kept === false ? ', and what was typed is lost' : ''}`)
           if (n === 1 && kept) out.push('it is there, and its words stand as if it were not')
+        } else if (way === 'before' || way === 'after') {
+          const wrong = await said(page, x)
+          if (wrong) out.push(wrong)
+          const n = await x.there()
+          if (n !== 1) out.push(`it is there ${n} times`)
+          if (n && !(await x.sent().catch(() => false))) out.push('it is there, and the page does not show it')
         } else if (way === 'away') {
           // Half of the tries arrive: the page can't know, and pressed again it is still there once.
           await wait(4500)
@@ -154,7 +160,7 @@ try {
           const n = await x.there()
           if (n !== 1 || !(await x.sent().catch(() => false))) out.push(`pressed again: ${n} times there, and ${await x.sent().catch(() => false) ? 'said' : 'not said'}`)
         } else {
-          if (way === 'late') { await wait(9000); if (!(await page.locator('.off-line').filter({ hasText: 'Not sent yet' }).isVisible())) out.push('for 9 s nothing says that it is on its way'); await wait(13_000) } else if (way === 'before' || way === 'after') { const wrong = await said(page, x); if (wrong) out.push(wrong) } else await wait(6000)
+          if (way === 'late') { await wait(9000); if (!(await page.locator('.off-line').filter({ hasText: 'Not sent yet' }).isVisible())) out.push('for 9 s nothing says that it is on its way'); await wait(13_000) } else await wait(6000)
           let n = await x.there(), sent = await x.sent().catch(() => false), kept = await x.kept?.().catch(() => false)
           // Pressed twice, what can be taken back is taken back: what stands has to be what is shown.
           if (way === 'twice' && /^a (like|follow)$/.test(name)) return say(n === Number(sent) ? 'holds' : `there: ${n}, shown: ${sent}`)
