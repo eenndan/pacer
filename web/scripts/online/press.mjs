@@ -1,5 +1,6 @@
 // How the pages answer a press on a slow phone (SRV-96): from the finger's coming up to the first change one can see, and to what was asked for being there. Chrome of this machine with its
 // page's thread `--cpu` times slower, 390x844, NOT a phone; the line is not slowed, so what is read is the page's own work.
+//   --rtt 150: each question to the server takes so much longer, ms
 //   --check: instead, counted and not timed: letters in search ask nothing until they rest, and all of them are in the address when a result is pressed at once; a picture tapped and then swiped keeps no mark; and a film on Watch that was not at rest as it began is shown (fails where not)
 //   PACER_SERVER=before=http://127.0.0.1:8801,after=http://127.0.0.1:8800 npx tsx scripts/online/press.mjs [--only like,search] [--times 5] [--cpu 6] [--trace <folder>]
 // The server is one that quick.mjs has filled. `cold`: the first time in a browser that has the app kept; `warm`: the same press again. A letter typed is told of the slowest of all.
@@ -70,6 +71,7 @@ async function one(server, name, k) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'en-GB' }), post = async (at, v) => (await (await ctx.request.post(`${server.url}/api/${at}`, { data: { 0: v }, headers: { Origin: server.url } })).json()).value
     await post('more/account/local', 'quick_me')
     const at = d.at === 'lap' ? `#/lap/${(await post('social/userLaps', 'quick_1')).items[0].id}` : d.at === 'talk' ? `#/messages/${(await post('community/messages/threads')).items[0].id}` : d.at
+    if (of('--rtt', 0)) await ctx.route('**/api/**', async (r) => { await wait(Number(of('--rtt', 0))); await r.continue().catch(() => {}) })
     const page = await ctx.newPage(), cdp = await ctx.newCDPSession(page), touch = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p[0], y: p[1] }] : [] })
     page.on('pageerror', (e) => console.log(`     thrown in the page: ${e.message.split('\n')[0]}`))
     const out = []
