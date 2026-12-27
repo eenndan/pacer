@@ -20,6 +20,14 @@ export interface Env {
   /** Which wording that is: with another one everybody is asked again as they sign in. */
   TEXTS_VERSION?: string
   LEAST_AGE?: string
+  /** Cloudflare's own checks, for strangers (check.ts): both of Turnstile's or neither; a secret, the second. */
+  TURNSTILE_SITE_KEY?: string
+  TURNSTILE_SECRET?: string
+  /** A stand-in for it on this machine, for trying. */
+  TURNSTILE_AT?: string
+  /** Requests from one address: to `/api/`, and to `/media/`. */
+  RATE?: RateLimit
+  RATE_MEDIA?: RateLimit
   /** Days without a view after which only the small film stays, or only the cover; not set: never (domains/laps/films.ts). */
   FILMS_SMALL_AFTER?: string
   FILMS_COVER_AFTER?: string

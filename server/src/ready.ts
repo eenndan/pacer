@@ -35,11 +35,19 @@ async function missing(env: Env): Promise<string[]> {
     !web(env.PRIVACY_URL) && 'PRIVACY_URL, the https address of the privacy text',
     !worded(env.TEXTS_VERSION) && 'TEXTS_VERSION, which wording of them it is',
     !years(env.LEAST_AGE) && 'LEAST_AGE, a whole number of years from 13 to 21',
+    !env.TURNSTILE_SITE_KEY !== !env.TURNSTILE_SECRET && 'the other half of Turnstile: TURNSTILE_SITE_KEY and the secret TURNSTILE_SECRET go together',
+    env.TURNSTILE_AT !== undefined && 'nothing in place of Turnstile: TURNSTILE_AT is for a developer\'s machine',
   ].filter((x) => x !== false)
   const some = await env.DB.prepare(`SELECT ${SAMPLE.map((t) => `EXISTS (SELECT 1 FROM ${t} WHERE sample = 1) AS ${t}`).join(', ')}`).first<Record<string, number>>()
   const invented = SAMPLE.filter((t) => some?.[t])
   return invented.length ? [...out, `a database without sample rows: there are some in ${invented.join(', ')}`] : out
 }
+
+/** What a server for invited friends can do without, and one for anybody cannot (docs/SAFETY.md). It is open all the same: staff see it (health.ts), and the log says it once. */
+export const forStrangers = (env: Env): string[] => [
+  !env.TURNSTILE_SITE_KEY && 'Turnstile before a code is sent (TURNSTILE_SITE_KEY, TURNSTILE_SECRET)',
+  !(env.RATE && env.RATE_MEDIA) && 'Cloudflare\'s rate limiting (the bindings RATE and RATE_MEDIA)',
+].filter((x) => x !== false)
 
 /** The one thing a module keeps: that all is there, for good, or that it is not, for a minute (rows can go without a new version, settings cannot). Of no request. */
 let known: { ok: boolean; until: number } | null = null
@@ -51,6 +59,7 @@ export async function shutHere(env: Env, req?: Request): Promise<Response | null
       const lacks = await missing(env)
       known = lacks.length ? { ok: false, until: Date.now() + 6e4 } : { ok: true, until: Infinity }
       if (lacks.length) console.error(JSON.stringify({ at: 'ready', missing: lacks }))
+      else if (forStrangers(env).length) console.warn(JSON.stringify({ at: 'ready', open: true, notForStrangersWithout: forStrangers(env) }))
     } catch (e) {
       // Not known is not ready. A moment later it is asked again.
       known = { ok: false, until: Date.now() + 2000 }

@@ -1,6 +1,7 @@
 // The backend of the social pages (SRV-1; docs/BACKEND-PLAN.md): one address, the page's own. /api/social/<method>, /api/community/<file>/<function> and
 // /api/more/<group>/<name> are questions (POST, JSON); /api/blob takes bytes; /api/live is what is told; /media/ hands out files; the rest is the page.
 import { SocialError, type SocialErrorCode } from '../../web/src/social/contracts'
+import { checkHere, checkPage, tooFast } from './check'
 import { clean } from './cron'
 import { Ctx, type Env } from './ctx'
 import { community, more, social } from './domains'
@@ -60,11 +61,16 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
 
 export default {
   async fetch(req, env, exec): Promise<Response> {
+    if (checkHere(env, req)) return checkPage(env, req)!
     const shut = (await shutHere(env, req)) ?? inTheClear(req)
     if (shut) return shut
     const url = new URL(req.url)
-    if (!/^\/(api|media)\//.test(url.pathname)) return env.ASSETS.fetch(req)
+    // Whatever is asked of it, it is not the page, nor its server.
+    if (url.hostname.startsWith('check.')) return checkPage(env, req)!
+    if (!/^\/(api|media)\//.test(url.pathname)) return checkPage(env, req) ?? env.ASSETS.fetch(req)
     let c = new Ctx(env, null, req, exec)
+    const held = await tooFast(c, url.pathname.startsWith('/media/'))
+    if (held) return held
     try {
       c = await whoAsks(env, req, exec)
       const file = url.pathname.startsWith('/media/')

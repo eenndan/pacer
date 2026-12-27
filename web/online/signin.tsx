@@ -9,7 +9,7 @@ import { api } from '../src/social/api'
 import { radioKeys, radioTab } from '../src/social/radioKeys'
 import type { User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
-import { KeyLine, accept, addPasskey, anew, canPasskey, codeOnScreen, lengthOf, enterCode, enterPasskey, hasPasskey, refuse, sendCode, state, type Asked, type Entered, type State, type What } from './account'
+import { KeyLine, accept, addPasskey, anew, askPerson, canPasskey, codeOnScreen, lengthOf, enterCode, enterPasskey, hasPasskey, refuse, sendCode as send, state, type Asked, type Entered, type State, type What } from './account'
 import { Shut } from './leave'
 import './first.css'
 import './signin.css'
@@ -30,6 +30,25 @@ function useDoing(): [busy: boolean, error: string | null, run: (f: () => Promis
 }
 /** The first field of a step, once it is there: a sheet looks for one only as it opens. */
 const useFirst = <T extends HTMLElement>() => { const r = useRef<T>(null); useEffect(() => r.current?.focus({ preventScroll: true }), []); return r }
+
+/** Where the server asks for it: that a person wants the code, shown in a window of its own. */
+async function person(): Promise<string | null> {
+  let got: string | null = null
+  await openSheet({ title: 'Are you a person?' }, (close) => <Person done={(t) => { got = t; close() }} />)
+  return got
+}
+function Person(props: { done: (token: string) => void }) {
+  const [open, set] = useState(false), asks = useRef<ReturnType<typeof askPerson> | null>(null)
+  useEffect(() => () => asks.current?.close(), [])
+  return (
+    <div class="si">
+      <p class="k-meta">A small window asks once, then the code is sent.</p>
+      <button type="button" autofocus class="k-btn primary big wide" onClick={() => { set(true); (asks.current ??= askPerson(props.done)).open() }}>{open ? 'Open it again' : 'Continue'}</button>
+      {open ? <p class="k-meta" role="status">Waiting for the small window…</p> : null}
+    </div>
+  )
+}
+const sendCode = (email: string, what: What): Promise<string> => send(email, what, person)
 
 const AGAIN = 30
 /** The code that came by mail. */
