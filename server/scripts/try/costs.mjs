@@ -128,13 +128,20 @@ ok('what one has no room for, and what is no film, takes nothing of what the oth
 await fill(`join-up|${ip}`, 200)
 const joins = await there(), mail = `cost_${run}@example.test`, of = await joins.ask('more/account/sendCode', mail), six = /\d{6}/.exec((await joins.ask('more/account/outbox', mail))[0].subject)[0], full = await joins.once('more/account/enterCode', mail, six, 'sign-in', of)
 ok('nor makes accounts without end', full.error?.code === 'unavailable' && /new accounts/.test(full.error.message) && (await db(`SELECT COUNT(*) FROM users WHERE email = '${mail}'`))[0][0] === 0)
+const one8 = await as(undefined, '', `${far}.8`), to8 = `line_${run}@example.test`
+let got8 = 0
+for (let i = 0; i < 14; i++) { await db(`UPDATE codes SET ends_at = 1 WHERE email = '${to8}'`); await db(`DELETE FROM limits WHERE key LIKE 'code-from|%'`); if ((await code(one8, 'more/account/sendCode', to8)) === 'ok') got8++ }
+ok('codes that are refused take nothing of what a line may have sent', got8 === 8 && (await has(`code-line-day|${far}.8`)) === 8)
 // Of IPv6 all of a /48 is one line, with three times as much: a host's customer has 65,536 networks in it.
 await fill('cost-new|2001:db8:7', 600 * M)
 const six1 = await as(undefined, '', '2001:db8:7:1::1'), one = await code(six1, 'social/feed'); await fill('cost-new|2001:db8:7', 1800 * M)
 ok('an IPv6 host with many networks is one line', one === 'ok' && (await code(await as(undefined, '', '2001:db8:7:ffff::9'), 'social/feed')) === 'forbidden')
 const min = Math.floor(Date.now() / 6e4), of6 = async () => (await db(`SELECT COUNT(*) FROM limits WHERE key LIKE 'free|2001:db8:7:%'`))[0][0]
-await db(`INSERT INTO limits (key, n, ends_at) VALUES ('free-line|2001:db8:7|${min}', 300, ${Date.now() + 1e5}), ('free-line|2001:db8:7|${min + 1}', 300, ${Date.now() + 1e5})`)
+await db(`INSERT INTO limits (key, n, ends_at) VALUES ('free-line|2001:db8:7|${min}', 300, ${Date.now() + 1e5}), ('free-line|2001:db8:7|${min + 1}', 300, ${Date.now() + 1e5}) ON CONFLICT (key) DO UPDATE SET n = 300`)
 const nets = await Promise.all(['a', 'b', 'c'].map(async (x) => code(await as(undefined, '', `2001:db8:7:${x}::1`), 'more/account/state')))
 ok('and leaves no row for each of them once it is refused', nets.every((x) => x === 'unavailable') && (await of6()) === 0)
+await fill('code-line-day|2001:db8:7', 900); await fill('cost-new|2001:db8:7', 0)
+const [six2, six3] = await Promise.all(['2001:db8:7:d::1', '2001:db8:8::1'].map((x) => as(undefined, '', x)))
+ok('nor has it codes sent without end, network by network', (await code(six2, 'more/account/sendCode', `v6_${run}@example.test`)) === 'unavailable' && (await code(six3, 'more/account/sendCode', `v6_${run}@example.test`)) === 'ok')
 await db(`DELETE FROM limits WHERE key LIKE '%2001:db8:7|%'`)
 done()
