@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']          # a release tag re-runs every job, the soak and slow tiers included (the release step)
-  # Not for the web app's small PRs into `web/main`: ten a day each queued five Macs that a batch into
+  # Not for the web app's small PRs into `web/main`: ten a day each queued as many Macs as a batch into
   # `main` then waited for. All of them come to `main` in a batch, whose PR runs everything here, and
   # the web's own checks (web.yml) run on each.
   pull_request:
@@ -60,21 +60,21 @@ jobs:
     strategy:
       # Every shard reports, so one red test does not hide another shard's.
       fail-fast: false
-      # TWO AT A TIME (2026-12-27). GitHub drops a job that found no Mac within 15 to 20 minutes, and hands
-      # Macs out one by one: each of the last 9 runs, asking for five at once, lost one to five shards so
-      # (0 steps run), and a lost shard is a red run. A shard works about 3 minutes; one that waits here has
-      # not asked yet, so its time to find a machine begins when its turn comes. Every shard still runs.
-      max-parallel: 2
       matrix:
         # N SHARDS: this list, 1..N, is the one place N is set (the plan step reads it as
         # strategy.job-total). GitHub's free plan runs at most 5 macOS jobs at once; a 6th queues.
-        shard: [1, 2, 3, 4, 5]
+        # TWO, not five, since 2026-12-27: GitHub drops a job that found no Mac within 15 minutes,
+        # and dropped 29 of the 70 shards of 14 runs so (0 steps run); each made its run red. Asked
+        # for two at a time they were dropped as well: what helps is to need fewer. A shard is about
+        # 3 min longer for it. Back to more when Macs come within minutes again.
+        shard: [1, 2]
     # Hard ceiling for the job, so a hang never burns the 6-hour default. It is NOT the hang
     # detector: ctest's per-test ceiling (60 s by default, at most 480 s: the TIMEOUT table of
     # tests/CMakeLists.txt) kills a hung test first and prints its stack (pyproject.toml), so the
     # limit must clear a GREEN shard plus one such hang: a shard's setup (~1 min) and its tests
-    # (~4-5 min planned; the one-job runs were 1.5x apart between runner VMs) plus the 480 s cap.
-    timeout-minutes: 15
+    # (~6 min planned in two shards; the one-job runs were 1.5x apart between runner VMs) plus the
+    # 480 s cap.
+    timeout-minutes: 20
     steps:
       - name: Checkout (the submodules are fetched in the background, below)
         uses: actions/checkout@v5
@@ -205,7 +205,7 @@ jobs:
       # THE STATIC CHECKS run in shard 1 only, BEFORE its tests: each fails the run in about a
       # minute instead of after a suite. They cost shard 1 ~22 s of wall time, which its plan
       # gives back in tests (`@static` in tests/ci_costs.txt); a job of their own would be a 6th
-      # macOS job, queued behind the five shards by the free plan's cap, and would pay its own
+      # macOS job, queued behind the shards by the free plan's cap, and would pay its own
       # ~1 min of setup.
       - name: Bindings regen drift gate
         # The committed generated files must match what the locked litgen/black produce from the
