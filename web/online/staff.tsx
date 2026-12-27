@@ -114,9 +114,9 @@ function One({ r, busy, decide, back }: { r: StaffReport; busy: boolean; decide:
 const hideAt = (link: string): Promise<void> => openSheet({ title: 'Hide what a link names' }, (close) => <ByLink link={/#\/\S+/.exec(link) ? link : ''} close={close} />)
 function ByLink(p: { link: string; close: () => void }) {
   const [link, put] = useState(p.link), [why, write] = useState(''), [busy, set] = useState(false), [error, say] = useState<string | null>(null)
-  const go = async (e: Event) => { e.preventDefault(); set(true); say(null); try { const { kind } = await ask<{ kind: string }>('more/staff/hideAt', [link, why.trim() || undefined]); toast(`${(KIND as Record<string, string>)[kind] ?? 'It'} hidden`); p.close() } catch (x) { say(lineOf(x)) } set(false) }
+  const go = async (e: Event) => { e.preventDefault(); set(true); say(null); try { const { kind, id } = await ask<{ kind: string; id: string }>('more/staff/hideAt', [link, why.trim() || undefined]); toast(`${(KIND as Record<string, string>)[kind] ?? 'It'} hidden`, { ms: 8000, action: { label: 'Undo', run: () => void ask('more/staff/hide', [kind, id, false]).then(() => toast('Undone'), (x: unknown) => toast(lineOf(x), { bad: true })) } }); p.close() } catch (x) { say(lineOf(x)) } set(false) }
   return (
-    <form class="si stf-sure" onSubmit={(e) => void go(e)}><p>A lap, a comparison, a club or a challenge. Nobody but its author sees it then, and they are told.</p>
+    <form class="si stf-sure" onSubmit={(e) => void go(e)}><p>A lap, a comparison, a club or a challenge. Nobody but its author sees it then, and they are told. Open the link first: it is what somebody typed.</p>
       <label>Link<input required value={link} onInput={(e) => { put(e.currentTarget.value); say(null) }} /></label>
       <label>Why? They read this<textarea rows={3} maxLength={200} value={why} onInput={(e) => write(e.currentTarget.value)} /></label>
       {error ? <p class="si-err" role="alert">{error}</p> : null}
