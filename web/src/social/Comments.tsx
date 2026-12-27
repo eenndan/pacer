@@ -138,10 +138,10 @@ export default function Comments(props: CommentsProps) {
 
   // ---- what is done ----
   // Sent while the one before it is on its way: it stays in the field, and goes once that is stored, if it is still what was sent. It lay there without a word (SRV-101).
-  const next = useRef<string | null>(null)
+  const next = useRef<{ text: string; to?: string } | null>(null)
   useEffect(() => {
     if (waiting?.id === PENDING || next.current === null) return
-    const same = next.current === text
+    const same = next.current.text === text && next.current.to === answered?.id
     next.current = null
     if (same) field.current?.form?.requestSubmit()
   }, [waiting])
@@ -149,7 +149,7 @@ export default function Comments(props: CommentsProps) {
     e.preventDefault()
     const words = text.trim() || (drawn && !answered ? 'Look at this.' : '')
     if (!words) return
-    if (waiting?.id === PENDING) return void (next.current = text)
+    if (waiting?.id === PENDING) return void (next.current = { text, to: answered?.id })
     say(null)
     const top = answered?.replyTo ?? answered?.id, place: CommentPlace = at ? { atM: at.from * L, ...(at.to === undefined ? {} : { toM: at.to * L }) } : {}
     if (at && props.vs && withVs) place.vs = props.vs
