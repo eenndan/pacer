@@ -11,6 +11,8 @@ export function traceIn<T extends LapTrace = LapTrace>(text: string): T {
   const o = JSON.parse(text) as T & { line?: unknown }
   return typeof o.line === 'string' && !('t' in o) ? unpacked(o as { line: string }) as T : o
 }
+/** As it went in, for an answer that is put together of texts. */
+export const traceText = (text: string): string => JSON.stringify(traceIn(text))
 /** A list begins with `[`, a short one with how many there are. */
 const listIn = (text: string, step: number): number[] => (text.startsWith('[') ? JSON.parse(text) as number[] : columnFrom(text, step))
 export const filmClockIn = (text: string): number[] => listIn(text, FILM)

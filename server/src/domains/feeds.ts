@@ -6,8 +6,9 @@ import { offs, paces } from './feeds/pace'
 import type { SocialPart } from './table'
 import { cursorIn, cursorOf, lost, need, no, wordIn, type Ctx } from '../ctx'
 import { finest } from '../../../web/src/social/maths'
-import { factsOf, laps, lapPage, lapsBy } from '../dress'
+import { factsOf, type Facts, laps, lapPage, lapsBy } from '../dress'
 import { find, fold } from '../finds'
+import { type Front, frontOf } from '../front'
 import { limit } from '../limit'
 import { tell } from '../live'
 import { say, unsay } from '../news'
@@ -88,6 +89,11 @@ async function lapsAre(c: Ctx, handle: unknown): Promise<Sql> {
   if (!filed || !c.me || !(await c.one(sql`SELECT 1 FROM laps l WHERE ${theirs} AND ${seesLap(c)} LIMIT 1`))) throw lost('That driver')
   return theirs
 }
+/** Of somebody only a file names: a reader keeps few of theirs. */
+function ofAll(all: readonly Facts[]): Front {
+  const films = all.filter((l) => l.film), at = (l: readonly Facts[]) => [...new Map(l.map((x) => [x.track.id, x.track])).values()]
+  return { best: finest(all), cover: finest(films), tracks: at(all), filmed: at(films) }
+}
 function narrowed(only: unknown): UserLapsQuery {
   const q = queryOf(only)
   if (Object.keys(q).some((k) => k !== 'trackId' && k !== 'video')) throw no('There is no such filter.')
@@ -104,9 +110,9 @@ export const social = {
     return lapPage(c, and(theirs, trackId !== undefined && sql`+l.track_id = ${trackId}`, video === true && sql`l.media_state = 'ready'`), cursor, Math.min(100, size))
   },
   userFront: async (c, handle) => {
-    const all = await factsOf(c, await lapsAre(c, handle)), films = all.filter((l) => l.film), best = finest(all), cover = finest(films) ?? best
-    const by = await lapsBy(c, [best, cover].flatMap((l) => l?.id ?? [])), at = (l: typeof all) => [...new Map(l.map((x) => [x.track.id, x.track])).values()]
-    return { best: by.get(best?.id ?? '') ?? null, cover: by.get(cover?.id ?? '') ?? null, tracks: at(all), filmed: at(films) }
+    const h = wordIn(handle), id = h.startsWith('~') ? null : await idAt(c, h), { best, cover, tracks, filmed } = id ? await frontOf(c, id) : ofAll(await factsOf(c, await lapsAre(c, handle)))
+    const by = await lapsBy(c, [best, cover ?? best].flatMap((l) => l?.id ?? []))
+    return { best: by.get(best?.id ?? '') ?? null, cover: by.get((cover ?? best)?.id ?? '') ?? null, tracks, filmed }
   },
 
   like: async (c, id, on = true) => {

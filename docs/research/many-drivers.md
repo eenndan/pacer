@@ -248,13 +248,29 @@ SRV-99. The same store, old and new server asked in turn, as a driver who knows 
 - **What is counted and what is taken off it are read in one statement.** In two, a change between them showed for one answer who had blocked the reader.
 - **A club's laps are 600**, and 13,000 of the rows are what is said of those. Only a shorter list would read fewer.
 
+## A visit again, and its lines
+
+SRV-99. Who the reader is, their laps and their ties, asked by every visit; a driver's page; and the measured lines and clocks a page draws with.
+
+| | rows | KB | ms | rows now | KB now | ms now |
+|---|---|---|---|---|---|---|
+| Ties and own laps, nothing changed | 10,169 | 0.4 | 51 | 812 | 0.4 | 26 |
+| The same, of a driver with very many laps | 16,378 | | 103 | 1,343 | | 55 |
+| The same, none there yet (once a day and browser) | 10,169 | 95 | 51 | 8,688 | 95 | **77** |
+| Badges | 13,938 | 0.2 | 52 | 2,914 | 0.2 | 40 |
+| A driver's page, best lap of 4,000 on 12 boards | 18,675 | | 68 | 99 to 203 | | 38 |
+| The same, of one with nearly a board a lap | 5,210 | 14 | 90 | 4,621 | 14 | 70 |
+| Measured lines of 20 laps | | 93 | | | 19 | |
+| The clocks of a board with 300 laps, on every lap's page | | 2,152 | 312 | | 391 | 89 |
+
+- **A mark is asked before the work**, not after it: made of figures the store draws anew by chance when something a part is made of changes (0086, `server/src/marked.ts`), it says whether there is anything to work out. All
+  marks are read before any part and once more after it. *Known limit*: a block, a ban or a hidden record that comes and goes again within one question, some 40 ms, can leave an answer standing until midnight.
+- **The lines go as `lines.ts` writes them**, to a page that says it reads them, and the g of a telemetry too; the clocks as the store has them (`short.ts`), so nobody takes them apart on the way.
+- **Indexes for it**: 88 bytes a lap of this store, perhaps 200 with real ids (*estimate*). A share writes 26 rows instead of 23.
+
 ## What gives way next
 
 1. **Rows, no longer sizes.** A club's laps (19,500) are many because 600 are sent; collections (22,000) and search for one letter (22,000) grow with how much there is.
-2. **Who the reader is** still reads 15,000 rows for the ties and own laps of somebody who knows many, even when
-   nothing changed and nothing is sent. A mark kept with the ties as they change would spare that.
-3. **A driver's page** looks through all their laps for the best one, 5,000 at most, and says so many rows.
-4. **A row of stories** still reads 14,000 rows to know which there are, whatever is sent.
-5. **The measured lines of laps on Home** (`telemetries`), 522 KB in a visit, are sent as numbers in full.
-6. **Closing an account** goes through all laps once, for those kept out of a file: an index would lead other
+2. **A row of stories** still reads 14,000 rows to know which there are, whatever is sent.
+3. **Closing an account** goes through all laps once, for those kept out of a file: an index would lead other
    questions astray. Taking everything out turns a long list over from its start for each 200 rows.
