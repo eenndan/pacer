@@ -7,3 +7,5 @@
 
 - Compare: the seam and the small picture also move by single presses, not by dragging alone.
 - Compare with large text on a phone: speeds are no longer cut or covered.
+- Two laps of one recording, compared in a post: its readers are told of the same corners as you.
+- On a track that your own lap brought, Compare tells more of your corners, and errs less.

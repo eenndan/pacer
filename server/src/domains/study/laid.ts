@@ -1,6 +1,6 @@
 // How the author of a post had its two laps on one another by their films (SRV-62): so that whoever reads it has the corner times it speaks of. It is that person's word, said by their browser, and is
 // told with their posts alone: nobody else's comparison goes by it, nor does anything that is counted here (docs/research/place-film.md).
-import { isLaid, type Laid } from '../../../../web/src/compare/lay'
+import { isLaid, isOne, type Laid } from '../../../../web/src/compare/lay'
 import { lost, need, no, type Ctx } from '../../ctx'
 import { peopleOf } from '../../dress'
 import { limit } from '../../limit'
@@ -42,9 +42,10 @@ export const laid = {
     if (x === y || !Array.isArray(films) || films.length !== 2 || !films.every((k) => typeof k === 'string' && k.length <= 200) || typeof at !== 'string') throw no(NOT)
     await limit(c, 'laid', 120, 36e5)
     const from = sql`FROM laps l JOIN laps m ON m.id = ${y} AND m.track_id = l.track_id WHERE l.id = ${x} AND ${seesLap(c, 'l')} AND ${seesLap(c, 'm')}`
-    const two = await c.one<{ m: number }>(sql`SELECT (SELECT trace ->> '$.lengthM' FROM lap_data WHERE lap_id = m.id) AS m ${from}`)
+    const two = await c.one<{ m: number; one: number }>(sql`SELECT (SELECT trace ->> '$.lengthM' FROM lap_data WHERE lap_id = m.id) AS m, (l.author_id = ${c.who} AND m.author_id = ${c.who}) AS one ${from}`)
     if (!two) throw lost('One of the laps')
-    if (!isLaid(at, two.m)) throw no(NOT)
+    // Of one recording, and what its camera felt (SRV-95): nobody but the driver of both has it.
+    if (!isLaid(at, two.m) || (isOne(at) && !two.one)) throw no(NOT)
     // The other way round it is the same pair: the last word stands.
     const done = await c.batch([
       sql`INSERT INTO laid (by_id, on_id, lap_id, at, made_at) SELECT ${c.who}, l.id, m.id, ${at}, ${c.now} ${from} AND l.clip_key = ${films[0]} AND m.clip_key = ${films[1]} ON CONFLICT DO UPDATE SET at = excluded.at, made_at = excluded.made_at`,

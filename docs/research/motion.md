@@ -131,9 +131,36 @@ So by the rule above it stays. It does not show that the 21 corners are right: n
 
 - Everything about a real kart's vibration and a real track's roughness: a smooth new track gives less, and more laps then stay as they are.
 - Films in the tables are off independently of the sensor and as they say. If real films err together with it, less is gained.
-- A comparison that is posted goes with the films' placing alone, so others may see a corner "level" that its driver sees told.
 - A recording that is only kept, not open, has what was worked out while it was.
 - On a slow phone the laying takes longer than here, in the background; it was not timed on one.
+
+## With a post (SRV-95)
+
+A posted comparison went with the films' placing alone, and nothing said that its two laps were of one recording: of the same two laps the driver was told of a corner, and whoever read the post "15 level of 15 parts". Found on a
+made-up recording, in the page; the driver, too, saw it level as soon as the laps were posted. Now there goes with it, where the camera felt a corner:
+
+- the places of one lap along the other, in cm, as before (docs/research/place-film.md), but with what the sensor said weighed in;
+- a point: both laps are of one recording. The server takes it for two laps of one driver alone;
+- a letter for six of those places: felt well enough, or not.
+
+Some 385 letters for a lap of 45 s. The jolts themselves, times of day and any place on earth are not in it. Lap times, and what is ranked, are not touched. The driver's own page goes by the same letters, so of the two laps, in the order they were posted in, both have every corner to
+the millisecond (`motion_check.ts`, 5 posts of 5; `web/scripts/online/felt.mjs`, with clicks). To go by the letters costs nothing: of 688 corners on the tracks above (seed 200003), a loss of 0.2 s told in 28.9 % before and after, told and not
+so by half 2 and then 1. The page says that some corners go by what the camera felt, and to a reader that it was read in the author's browser. That is the
+author's word: the server believes it of the driver of both laps alone.
+
+**The lap that brought the track.** A new track's line is that of the lap it came with, drift and all. That lap lay best on its own line with its drift left in, so Compare did not count the two as free of it, and the sensor was not used. Now the
+laps of one recording are taken without the drift all together, or none, whichever lies nearer together, as where there is no line. The same tracks, with the first lap of each pair as the line (`motion_check.ts judge 200003 --track`):
+
+| 687 corners | before | now |
+|---|---|---|
+| corners felt | 0.1 % | 18.2 % |
+| a loss of 0.2 s told, films and sensor | 9.2 % | 28.7 % |
+| told, and not so by half: films and sensor | 0 | 2 |
+| told, and not so by half: GPS alone | 71 | 20 |
+
+**Where the two may still differ.** With a third lap on the table a reader has the places, but not that the two are of one recording: more is level. The other way round, one corner in 14 had another limit. A post keeps what went with it when it
+was made: the films' word alone, if the recording was compared open only afterwards. While the films are not read yet, or say nothing, neither is told that the laps are of one recording, and both go by GPS as before. A page that was open
+before this came reads the new letters as none, and goes by GPS until it is loaded again.
 
 ## Decisions, defaults applied 2026-12-26
 
@@ -141,5 +168,5 @@ So by the rule above it stays. It does not show that the 21 corners are right: n
 |---|---|---|
 | SRV-90.1 | What the camera felt, in Compare | for laps of the open recording whose GPS wandered, beside their films, in corners felt all through and where the films say the same; such a corner is level under 4.5 σ, no less than 150 ms |
 | SRV-90.2 | The same without films, or for two recordings | not used: more would be told that is not so |
-| SRV-90.3 | Does it go with a post | no: it stays in this browser, and what is posted does not change |
+| SRV-90.3 | Does it go with a post | no: it stays in this browser, and what is posted does not change. **Since SRV-95** what it says of two laps' places goes with the films' own, above; what was felt stays here |
 | SRV-90.4 | Built before any real recording was tried | yes, on held-out made-up ones, with a script to try it and what would take it out again; one was tried since, and it stays |
