@@ -22,6 +22,8 @@ export default {
     }
     await page.setViewportSize({ width: 390, height: 844 })
     step('from corner to corner')
+    // In letters as wide as GitHub's machine and some phones have them: a sentence took a third line there, and the page jumped (SRV-104).
+    await page.evaluate(() => { const s = new CSSStyleSheet(); s.replaceSync('.ti p { letter-spacing: .045em }'); document.adoptedStyleSheets.push(s) })
     const tops = new Set()
     for (let i = 0; i < 8; i++) { await on('button', 'Next corner').first().tap(); await page.waitForTimeout(150); tops.add(await page.locator('.cs-share').evaluate((e) => e.offsetTop)) }
     expect(tops.size === 1, `what is under it stood at ${[...tops]}`)
@@ -283,7 +285,7 @@ export default {
     await on('dialog', 'Add to your story').getByRole('button', { name: 'Add to story' }).click()
     await on('button', 'View').click()
     const where = await page.getByRole('link', { name: 'See where' }).first().getAttribute('href')
-    expect((where.match(/\?/g) ?? []).length === 1 && /&f=1&of=/.test(where), `it leads to ${where}`)
+    expect((where.match(/\?/g) ?? []).length === 1 && /&f=1&(r=0\.5&)?of=/.test(where), `it leads to ${where}`)
     step('the part that begins at the line')
     await page.goto('about:blank')
     await go('#/compare/s156/s1?at=37.7&to=103&from=0&f=1')

@@ -5,7 +5,7 @@
 
 import { U, hundredths, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
-import { addsUp, SPREAD, inRun, lineOf, outsOf, runName, runsOf, thirdOf } from './spread'
+import { addsUp, SPREAD, inRun, lineOf, outsOf, runName, runsOf, thirdOf, tradesOf, wholeIn } from './spread'
 import { slotLevel } from './level'
 import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_S, type Span, brakeLevel, partLevel, speedLevel, sumLevel } from './types'
 
@@ -52,6 +52,29 @@ export function differsAt(a: CompareAnswer, c: CornerCard, focus: number, ref = 
     if (Math.abs(d) >= brakeLimit(a, c, first, focus, ref) && atFraction(a.laps[late]!.lap.speed, at) > atFraction(a.laps[early]!.lap.speed, at) - level) brakeM = d
   }
   return { brakeM, entry: told(f.entry - r.entry), min: told(f.min - r.min), exit: told(f.exit - r.exit) }
+}
+
+/** Nearer than this, metres, two ends of braking are one place; and the clocks it was measured for (insideTruth.ts, `check -- inside`). */
+export const LONGER_M = 10
+const LONGER_CLOCKS = 3
+/** Metres that the focus lap brakes on for after the reference has stopped (under 0: the other way round), where both begin at about one place; 0: not told. */
+export function longerM(a: CompareAnswer, c: CornerCard, focus: number, ref = 0): number {
+  const f = c.laps[focus]!, r = c.laps[ref]!, from = c.apex - Math.max(f.brakeM ?? 0, r.brakeM ?? 0) / a.laps[0]!.lap.lengthM
+  if (f.brakeM === null || r.brakeM === null || f.offM === null || r.offM === null || Math.max(a.unsteady[focus] ?? 0, a.unsteady[ref] ?? 0) >= LONGER_CLOCKS) return 0
+  // `differsAt` tells no difference of two brake points that are far apart either, where the later kart had slowed already: those are not one place (SRV-104: "15 m longer", of a braking that was 4 m longer).
+  if (Math.abs(f.brakeM - r.brakeM) >= brakeLimit(a, c, Math.max(f.brakeM, r.brakeM), focus, ref)) return 0
+  if ([focus, ref].some((i) => over(a.spans[i]!.holes, from, c.apex))) return 0
+  const by = r.offM - f.offM
+  return Math.abs(by) >= LONGER_M ? by : 0
+}
+/** Of a lap with no brake point before the apex, what its bar in the chart is (SRV-104: "none" stood on the card, beside two bars): metres before the apex where it slowed, too shortly to be called braking;
+ *  'after': it slows only past the apex; null: neither. */
+export function barAt(a: Pick<CompareAnswer, 'spans' | 'laps' | 'corners'>, c: CornerCard, i: number): number | 'after' | null {
+  if (c.laps[i]!.brakeM !== null) return null
+  // A bar that begins in this corner may be the braking for the next one.
+  const m = a.laps[0]!.lap.lengthM, k = a.corners.indexOf(c), next = a.corners[k + 1], at = next && next.laps[i]!.brakeM !== null ? next.apex - next.laps[i]!.brakeM! / m : null, from = Math.max(a.corners[k - 1]?.exit ?? 0, c.apex - 120 / m), all = a.spans[i]!.brake.map(([f]) => f).filter((f) => at === null || Math.abs(f - at) * m > 5)
+  const before = all.filter((f) => f > from && (c.apex - f) * m > BRAKE_M).pop()
+  return before !== undefined ? (c.apex - before) * m : all.some((f) => f >= c.apex - BRAKE_M / m && f < c.exit) ? 'after' : null
 }
 
 /** One lap's speed where it begins to brake for a corner, and at the corner's apex, m/s; null: no braking was found. */
@@ -101,18 +124,27 @@ function reasonAt(a: CompareAnswer, part: number, focus: number, ref: number): s
   if (!c) return ''
   const d = differsAt(a, c, focus, ref), f = c.laps[focus]!, r = c.laps[ref]!
   if (d.brakeM > 0) return `brakes ~${nearer(f.brakeM, r.brakeM)} ${U.dist} earlier`
+  // What was done comes before what came of it (SRV-104): "12 km/h slower" stood first, and the 12 m longer on the brake far below.
+  const longer = longerM(a, c, focus, ref)
+  if (longer > 0) return `on the brakes ~${shownM(longer)} ${U.dist} longer`
   if (d.min < 0) return `${slower(f.min, r.min)} ${U.speed} slower at the slowest point`
   if (d.exit < 0) return `${slower(f.exit, r.exit)} ${U.speed} slower on exit`
   if (d.entry < 0) return `${slower(f.entry, r.entry)} ${U.speed} slower on the way in`
   return ''
 }
 
+/** The corners that are lost, those left out whose time is back on the way out of them, all of it or more, or so much that GPS cannot tell the rest (spread.ts): what words name, a card and what to try. */
+export function lostCorners(a: CompareAnswer, focus: number, ref = 0): Loss[] {
+  const runs = runsOf(a, focus, ref), back = new Set([...tradesOf(a, focus, ref), ...outsOf(a, focus, ref).filter((o) => o.ms < 0)].filter((o) => wholeIn(runs, o)).map((o) => o.from))
+  return lossesOf(a, focus, ref).lose.filter((r) => r.corner && !back.has(r.part))
+}
 /** What is true of the quicker lap in every one of the corners, at most two things. `q`: its slot; `s`: the slower one's. */
 function shared(a: CompareAnswer, cs: readonly CornerCard[], q: number, s: number, name: string): string[] {
   const span = (v: number[]) => { const lo = Math.min(...v), hi = Math.max(...v); return lo === hi ? `${lo}` : `${lo}–${hi}` }
   const d = cs.map((c) => differsAt(a, c, q, s)), said: string[] = []
   if (!cs.length) return said
   for (const [sign, word] of [[-1, 'later'], [1, 'earlier']] as const) if (d.every((x) => sign * x.brakeM > 0)) said.push(`${does(name, 'brake')} ~${span(cs.map((c) => nearer(c.laps[q]!.brakeM, c.laps[s]!.brakeM)))} ${U.dist} ${word}`)
+  if (!said.length) { const off = cs.map((c) => longerM(a, c, s, q)); if (off.every((x) => x > 0)) said.push(`${is(name)} done with the brakes ~${span(off.map(shownM))} ${U.dist} sooner`) }
   const min = d.every((x) => x.min > 0), exit = d.every((x) => x.exit > 0)
   if (min) said.push(`${is(name)} ${span(cs.map((c) => slower(c.laps[q]!.min, c.laps[s]!.min)))} ${U.speed} quicker at the slowest point`)
   if (said.length < 2 && exit) { const by = span(cs.map((c) => slower(c.laps[q]!.exit, c.laps[s]!.exit))); said.push(min ? `${by} on exit` : `${is(name)} ${by} ${U.speed} quicker on exit`) }
@@ -125,14 +157,15 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
   if (focus === ref) return []
   const LEVEL = lapMs(a, focus, ref)
   const me = names[focus]!, them = names[ref]!, gap = gapOf(a, focus, ref), out: string[] = []
-  const { lose, gain, blind } = lossesOf(a, focus, ref), corners = lose.filter((r) => r.corner)
+  const { lose, gain, blind } = lossesOf(a, focus, ref), corners = lostCorners(a, focus, ref)   // not one whose time is back on the way out of it (SRV-104)
   const ways = a.parts.reduce((s, p, k) => s + (p.corner || blind.some((b) => b.part === k) ? 0 : lossAt(a, k, focus, ref)), 0)
   if (!gap) out.push('The two laps are equally quick.')
   else if (Math.abs(gap) < LEVEL) out.push(`The two laps are ${s3(gap)} apart, too close to tell.`)
   else out.push(`${cap(me)} ${is(me)} ${s3(gap)} ${gap > 0 ? 'slower' : 'quicker'} than ${mid(them)}.`)
 
   // Several parts together, where none has it alone (WEB-290): said beside the corners, and a corner in one is not said twice.
-  const runs = runsOf(a, focus, ref).filter((r) => r.ms > 0), alone = corners.filter((r) => !runs.some((x) => inRun(x, r.part))), outs = paired ? outsOf(a, focus, ref) : []
+  const runs = runsOf(a, focus, ref).filter((r) => r.ms > 0), trades = tradesOf(a, focus, ref), pairs = outsOf(a, focus, ref), outs = paired ? pairs : []
+  const alone = corners.filter((r) => !runs.some((x) => inRun(x, r.part)))
   const all: { name: string; lossMs: number; of?: Loss }[] = [...alone.map((of) => { const o = outs.find((x) => x.from === of.part); return { name: o ? runName(o) : of.name, lossMs: o?.ms ?? of.lossMs, of } }), ...runs.map((r) => ({ name: runName(r), lossMs: r.ms }))].sort((p, q) => q.lossMs - p.lossMs)
   const told = all.reduce((s, r) => s + r.lossMs, 0), inCorners = told - outs.reduce((s, o) => s + (all.some((r) => r.of?.part === o.from) ? lossAt(a, o.to, focus, ref) : 0), 0), top: typeof all = []
   let ms = 0
@@ -148,12 +181,12 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
   else if (top.length) out.push(`${cap(me)} still ${does(me, 'lose')} ${s2(ms)} in ${where}.`)
   else if (Math.abs(gap) >= LEVEL && a.corners.length && (behind || !gain.some((r) => r.corner))) {
     // Level in every corner, and not over the lap: it adds up.
-    const way = (behind ? lose : gain)[0], run = behind ? undefined : runsOf(a, focus, ref).filter((r) => r.ms < 0).sort((p, q) => p.ms - q.ms)[0], third = thirdOf(a, focus, ref)
+    const way = (behind ? lose : gain).find((r) => !r.corner && !trades.some((t) => inRun(t, r.part)) && !pairs.some((o) => inRun(o, r.part))), run = behind ? undefined : runsOf(a, focus, ref).filter((r) => r.ms < 0).sort((p, q) => p.ms - q.ms)[0], third = thirdOf(a, focus, ref)
     out.push(-ways >= together && !behind ? straights(-ways, -gap) : run && -run.ms <= -gap ? `${s2(run.ms)} of it is in ${runName(run)}${run.ms > 0.7 * gap ? ', the rest spread over the lap' : ''}.` : way ? `${s2(way.lossMs)} of it is on the way from ${way.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the')}${Math.abs(way.lossMs) < 0.7 * Math.abs(gap) ? ', the rest spread over the lap' : ''}.`
       : third ? `Most of it is in the ${third} third of the lap.` : line ? '' : `${SPREAD}.`)
   }
 
-  const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them), best = gain.filter((r) => r.corner).map((r) => { const o = outs.find((x) => x.from === r.part); return o ? { name: runName(o), lossMs: o.ms } : r }).sort((p, q) => p.lossMs - q.lossMs).slice(0, 2)
+  const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them), best = gain.filter((r) => r.corner && !trades.some((t) => t.from === r.part) && !pairs.some((o) => o.from === r.part && o.ms > 0)).map((r) => { const o = outs.find((x) => x.from === r.part); return o ? { name: runName(o), lossMs: o.ms } : r }).sort((p, q) => p.lossMs - q.lossMs).slice(0, 2)
   if (what.length) out.push(`There ${mid(them)} ${what.join(' and ')}.`)
   else if (best.length) out.push(`${cap(me)} ${is(me)} quicker in ${list(best.map((r) => `${r.name} (${s2(r.lossMs)})`))}.`)
   const said = out.filter(Boolean).slice(0, 3)

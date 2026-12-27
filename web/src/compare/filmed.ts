@@ -6,6 +6,7 @@ import type { PlaceAsk, PlaceSaid, Shot } from './filmPlace.worker'
 import type { KeptPlace } from './ask'
 import { askCompare, forget, placeId, plainAnswer, wandered } from './ask'
 import { filmOf, isOf, toKeep } from './filmPlace'
+import { isGone } from '../video/gone'
 import type { Slot } from './store'
 import { fileAt, ofOne, postedOne } from './storeLaps'
 import type { CompareAsk } from './types'
@@ -31,8 +32,8 @@ export async function knownOf(slots: readonly Slot[], q: CompareAsk, i: number):
   return of && is && isOf(of, is, undefined) ? { row: is, turned: false } : of && back && isOf(of, undefined, back) ? { row: back, turned: true } : null
 }
 
-/** Works out what is not known yet of these laps, the one in focus first. True: there is more to be said now, by asking anew. `off` ends it; `begins`: there are films to read. */
-export async function filmed(slots: readonly Slot[], q: CompareAsk, focus: number, playing: () => boolean, off: AbortSignal, begins?: () => void): Promise<boolean> {
+/** Works out what is not known yet of these laps, the one in focus first. True: there is more to be said now, by asking anew. `off` ends it; `begins`: there are films to read; `lost`: whose is not there any more, as it was taken away or closed while the page had it open. */
+export async function filmed(slots: readonly Slot[], q: CompareAsk, focus: number, playing: () => boolean, off: AbortSignal, begins?: () => void, lost?: (x: Slot) => void): Promise<boolean> {
   if (typeof VideoDecoder === 'undefined' || typeof OffscreenCanvas === 'undefined') return false
   const [base, now] = await Promise.all([plainAnswer(q), askCompare(q)]), { write } = await import('../store/db'), todo: { i: number; was: (KeptPlace | undefined)[] }[] = [], on = q.laps[q.ref]!
   for (const i of [...new Set([focus, ...slots.keys()])]) if (wandered(q, base, i) && base.laps[i]!.real && slots[i]!.post.media && !now.laps[i]!.lent) todo.push({ i, was: await rowsOf(q, i) })
@@ -58,7 +59,13 @@ export async function filmed(slots: readonly Slot[], q: CompareAsk, focus: numbe
         tell({ one, two, guess: { a: ref.t, b: lap.t, v: lap.speed }, apart: ![ofOne, postedOne].some((f) => f([slots[q.ref]!, slots[i]!])) })
       })
       if (!said) break
-      if ('error' in said) { console.warn('[films]', said.error); continue }
+      if ('error' in said) {
+        console.warn('[films]', said.error)
+        const both: [Its, Slot][] = isGone(said.error) ? [[one, slots[q.ref]!], [two, slots[i]!]] : [], x = both.find(([s]) => [s.source, s.next?.source].some((u) => typeof u === 'string' && said.error.includes(u)))
+        if (x) lost?.(x[1])
+        if (x?.[0] === one) break   // every other lap is laid on that one's film
+        continue
+      }
       const id = placeId(on, q.laps[i]!), keep = toKeep(said.place, ref.t, base.laps[i]!.warp, q.laps[i]!.lengthM)
       await write([{ store: 'social', put: { id, at: Date.now(), of: films(two), ...keep } satisfies KeptPlace }, { store: 'social', del: placeId(q.laps[i]!, on) }])
       more ||= keep.cm.length > 0 || todo.some((x) => x.i === i && x.was.some(Boolean))
