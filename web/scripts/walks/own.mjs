@@ -146,7 +146,7 @@ export default {
       const { page, go, on } = await person()
       await page.addInitScript((full) => {
         const { put } = IDBObjectStore.prototype
-        IDBObjectStore.prototype.put = function (v, ...r) { if (full.split(' ').includes(this.name)) throw new DOMException('', 'QuotaExceededError'); return put.call(this, v, ...r) }
+        IDBObjectStore.prototype.put = function (v, ...r) { if (!window.__room && full.split(' ').includes(this.name)) throw new DOMException('', 'QuotaExceededError'); return put.call(this, v, ...r) }
       }, full)
       await go('#/analyse')
       await page.locator('input[type=file]').first().setInputFiles(RECORDING)
@@ -156,8 +156,11 @@ export default {
         await line.waitFor({ timeout: 10_000 }).catch(() => { throw new Error('it is not kept, and nothing says so') })
         await on('button', 'Open analysis').click()
         await page.locator('.app-live').getByText(says).waitFor()
-        await page.getByRole('link', { name: 'Make room' }).click()
-        await page.getByRole('heading', { name: /Library|Your track days/ }).first().waitFor()
+        await page.getByRole('link', { name: 'What takes room' }).waitFor()
+        step(`${full}: there is room again`)
+        await page.evaluate(() => { window.__room = true })
+        await page.locator('.app-live').getByRole('button', { name: 'Try again' }).click()
+        await page.locator('.app-live').getByText(says).waitFor({ state: 'detached' })
       } else {
         await until(page, () => localStorage.getItem('pacer.recent') > 0, 'the recording is not kept')
         expect(await line.count() === 0, 'it is kept, and said not to be')

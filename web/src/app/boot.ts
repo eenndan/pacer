@@ -115,7 +115,9 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
   worker = w
   w.onmessage = (e: MessageEvent<ScanWorkerMessage>) => {
     const m = e.data
-    if (m.type === 'error' ? worker === w && look?.failed() : look?.heard()) return void w.terminate()
+    // A part or a recording that was refused while the page was away is left out, and the rest shown: that is no answer yet either.
+    if ((m.type === 'error' || (m.type === 'session' && m.cutOff)) && worker === w && look?.failed()) return void w.terminate()
+    look?.heard(m.type === 'progress' && m.done === m.total)
     if (m.type === 'progress') {
       if (!navigator.serviceWorker?.controller) void debrief().catch(() => {})   // SRV-100: over the line its files come while the recording is read, not after
       store.set({ scan: { done: m.done, total: m.total } })
@@ -165,6 +167,8 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
       // for a recording with nothing timed (WEB-41: video only).
       // WEB-36: with a late message coming, kept once that has filled in Session.g.
       if (!demo && !m.session.videoOnly && !m.more) void had.then(() => keep(m.session, bootOpts))
+      // SRV-103: the worker ended before that message: it is kept without the g-meter.
+      if (!demo && !m.session.videoOnly && m.more) setTimeout(() => { if (worker === w && store.get().session === m.session) keep(m.session, bootOpts) }, 60_000)
     } else if (m.type === 'error') {
       fail(look?.away() && / Couldn't read that file /.test(m.line) ? AWAY : m.line)
     }
@@ -233,7 +237,7 @@ export async function reboot(files: ChapterFile[], opts = bootOpts, want?: Chapt
 /** SRV-103: the `k`-th of the store's `others` in place of the open one, which is then one of them. */
 export function openOther(k: number): void {
   if (exporting()) return say('Export in progress: open the other recording when it is done.')
-  void reboot(dropped, bootOpts, another[k])
+  void reboot(dropped, { ...bootOpts, cachedId: undefined }, another[k])
 }
 
 export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOptions = {}, want?: ChapterFile): Promise<void> {
@@ -268,7 +272,7 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
   await shown()
 }
 /** Without the view there is nothing to scan for: main.ts says so. */
-const shown = (): Promise<unknown> => loadView().catch((e) => { worker?.terminate(); worker = null; throw e })
+const shown = (): Promise<unknown> => loadView().catch((e) => { looked?.end(); worker?.terminate(); worker = null; throw e })
 
 /** The demo (WEB-22): its packed telemetry, fetched at the click, through the real scan worker. */
 export async function bootDemo(el: HTMLElement, data: Promise<ArrayBuffer>): Promise<void> {

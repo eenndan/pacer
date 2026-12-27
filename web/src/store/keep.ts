@@ -31,8 +31,8 @@ function save(session: Session, opts: BootOptions): void {
     .then(async (rec) => {
       tell(!rec && s.files.length ? 'all' : short ? 'laps' : undefined)
       if (!rec || uncut(session, rec)) return   // the best comes with the laps of its own line (Sectors.tsx)
-      const pb = await (await import('./pbs')).updatePb(session, rec.id, rec.date)
-      if (store.get().session === session) store.set({ pb })
+      const pb = await import('./pbs').then((m) => m.updatePb(session, rec.id, rec.date)).catch((e) => (console.warn('[recent] no best:', e), undefined))
+      if (pb !== undefined && store.get().session === session) store.set({ pb })
     })
     .catch((e) => { console.warn('[recent] not saved:', e); tell('all') })
 }

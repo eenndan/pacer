@@ -84,6 +84,8 @@ export type ScanWorkerMessage =
       plain?: number[]
       /** Keys of the other recordings in the drop, not opened (WEB-7: open the newest). */
       otherRecordings: string[]
+      /** SRV-103: a part of it, or another recording before it, could not be read to its end. */
+      cutOff?: boolean
       /** SRV-103: when the opened one began, where another has its name. */
       began?: string
       /** SRV-103: those of them that can be opened, by what the line above calls them, and their files (as `chapters`). */
@@ -240,7 +242,9 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
     session = videoOnly(raw, meta, err.code === 'no-gps' ? (await words()).noGps(first.name, raw, more.length) : err.message)
   }
   const asides = await rest, said = asides && (await words()).opened(names, asides, failed, (r) => when(r ?? rec, began))
-  const openable = asides?.filter(([r, codes], k) => !codes && k < ASIDES && !failed.has(r)).slice(0, 8).map(([r]): [string, number[]] => [label(r) + when(r, began), r.chapters.map((c) => files.indexOf(c))])
+  // Of two by one name: when each began, or the folder it lay in.
+  const apart = (r: Recording): string => when(r, began) || (r.chapters[0]!.dir && recs.some((x) => x !== r && x.key === r.key) ? `, in ${r.chapters[0]!.dir.split('/').pop()}` : '')
+  const openable = asides?.filter(([r, codes], k) => !codes && k < ASIDES && !failed.has(r)).slice(0, 8).map(([r]): [string, number[]] => [label(r) + apart(r), r.chapters.map((c) => files.indexOf(c))])
   // No gpsLagS: analyze measures it from raw.imu as the desktop does (studio/session.py
   // `_install_gps_lag`), and keeps the pure two-clock map where that measurement refuses.
   post(
@@ -254,7 +258,8 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
       ...(said ? { aside: said } : {}),
       ...(more.length ? { plain: more.flatMap((r) => r.chapters.map((c) => files.indexOf(c))) } : {}),
       otherRecordings: recs.filter((r) => r !== rec).map((r) => r.key),
-      ...(began.has(rec) ? { began: when(rec, began) } : {}),
+      ...(failed.size || raw.unreadChapters?.some(([, why]) => why === 'unreadable' || why === 'gone' || why === 'no_permission') ? { cutOff: true } : {}),
+      ...(apart(rec) ? { began: apart(rec) } : {}),
       ...(openable?.length ? { others: openable } : {}),
     },
     buffersOf(session, session.raw, raw.video),

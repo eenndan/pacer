@@ -175,7 +175,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         {level ? <p class="db-why">{level}{steady ? <> <button type="button" class="db-steady" onClick={() => close(toSteadier)}>Steadier times</button></> : null}</p> : null}
         {weak ? <p class="db-weak">{weak}</p> : null}
         {gone.map((t) => <p key={t} class="db-weak db-gone">{t}</p>)}
-        {unkept ? <p class="db-weak db-line">{unkeptSays(unkept)} <button type="button" onClick={() => close(() => (location.hash = '#/library'))}>Make room</button></p> : null}
+        {unkept ? <p class="db-weak db-line">{unkeptSays(unkept)}</p> : null}
         {others ? <p class="db-weak db-line">{others} <Others class="" /></p> : null}
         {s.track.provisional ? <p class="db-weak db-line">Pacer guessed the start line. <button type="button" onClick={line}>Check it</button></p> : null}
         {worked ? <worked.View all={worked.all} close={close} /> : null}

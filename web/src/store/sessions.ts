@@ -271,7 +271,7 @@ export const unmix = (key: string, own: ChapterFile[], all: ChapterFile[]): Prom
   const is = (c: ChapterRef, of: ChapterFile[]): boolean => refsOf(of).some((f) => f.name === c.name && f.size === c.size && f.lastModified === c.lastModified), rest = all.filter((f) => !own.includes(f))
   return kept.filter((r) => r.key === key && r.chapters.some((c) => is(c, own)) && r.chapters.some((c) => is(c, rest))).flatMap((r): Write[] => {
     const mine = is(r.chapters[0]!, own)
-    return [{ store: 'sessions', put: { ...r, cached: false, lib: undefined, chapters: r.chapters.filter((c) => is(c, own) === mine) } }, { store: 'cache', del: r.id }]
+    return [{ store: 'sessions', put: { ...r, cached: false, lib: undefined, lapCount: 0, fastestS: null, fastestN: null, lapTimes: [], sum: undefined, chapters: r.chapters.filter((c) => is(c, own) === mine) } }, { store: 'cache', del: r.id }]
   })
 }).catch((e) => console.warn('[recent] not taken apart:', e))
 
