@@ -35,9 +35,9 @@ export function usually(a: Pick<CompareAnswer, 'parts' | 'spans' | 'unsteady'>, 
   const rows: Usually['rows'] = []
   for (let k = 0; k < a.parts.length; k++) {
     const p = a.parts[k]!, q = a.parts[k + 1], x = row(k, k), y = p.corner && q && !q.corner ? row(k + 1, k + 1) : null
-    // The two in one row on the terms the list of one lap has: each of them off by more than one lap's limit, the same way.
-    const both = x && y && x.ms * y.ms > 0 && Math.abs(x.ms) >= x.level && Math.abs(y.ms) >= y.level ? row(k, k + 1) : null
-    if (both?.told) { rows.push({ ...both, parts: [x!, y!] }); k++ } else if (x) rows.push(x)
+    // The two in one row on the terms the list of one lap has: each of them off by more than one lap's limit; and where one is lost and the other won, what is left (SRV-104).
+    const both = x && y && (x.ms * y.ms > 0 || (x.told && y.told)) && Math.abs(x.ms) >= x.level && Math.abs(y.ms) >= y.level ? row(k, k + 1) : null
+    if (both && (both.told || x!.ms * y!.ms < 0)) { rows.push({ ...both, parts: [x!, y!] }); k++ } else if (x) rows.push(x)
   }
   return { laps: laps.length, there, timeS: middle(laps.map((l) => l.timeS)), rows }
 }

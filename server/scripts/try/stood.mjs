@@ -19,6 +19,14 @@ ok('a lap of another track, or one of the two again, is none', !('more' in (awai
 for (const [what, v] of Object.entries({ 'three of them': { more: [c.id, own.id, far.id] }, 'no list': { more: c.id }, 'a number': { more: [7] }, 'a place that is none': { standsM: '12' }, 'off the lap': { standsM: -1 }, 'a field nobody knows': { table: 1 } }))
   ok(`refused: ${what}`, await amy.fails('invalid', 'community/messages/send', thread, { key: crypto.randomUUID(), text: 'x', attach: { ...pair, ...v } }))
 
+const [, seen4] = await send({ ...pair, more: [own.id, c.id], seat: 3, look: 't=charts&r=0.5&sync=moment' }), as3 = (await read(amy, thread, seen4.id)).ref, as2 = (await read(bob, thread, seen4.id)).ref
+ok('SRV-104: the seat of the lap in focus, and how the table was looked at', as3.seat === 3 && as3.look === 'r=0.5&t=charts&sync=moment')
+ok('whoever may not see a lap before it has the seat without that lap', as2.seat === 2 && as2.look === as3.look && as2.more.join() === c.id)
+const [, alone] = await send({ ...pair, more: [own.id], seat: 2, look: 'p=c2&x=<b>&v=lying&n=1' })
+ok('and none where only two are left, nor a view that is none', JSON.stringify((await read(bob, thread, alone.id)).ref) === JSON.stringify(pair))
+for (const [what, v] of Object.entries({ 'a seat there is not': { more: [c.id], seat: 4 }, 'a seat that is words': { seat: 'b' }, 'a view that is no text': { look: {} }, 'a view without end': { look: 'r=0.5&'.repeat(60) } }))
+  ok(`refused: ${what}`, await amy.fails('invalid', 'community/messages/send', thread, { key: crypto.randomUUID(), text: 'x', attach: { ...pair, ...v } }))
+
 const draft = { a: a.id, b: b.id, title: 'T', text: '', notes: [], visibility: 'public' }, x = await amy.ask('community/analyses/postAnalysis', { ...draft, more: [c.id, own.id], standsM: 12.5 }), of = (who) => who.ask('community/analyses/analysis', x.id)
 ok('a post has them too', JSON.stringify([x.more, x.standsM]) === JSON.stringify([[c.id, own.id], 12.5]))
 const seen = await of(bob)
@@ -26,6 +34,10 @@ ok('and a reader what they may see', JSON.stringify([seen.more, seen.standsM]) =
 const seenPlain = await amy.ask('community/analyses/postAnalysis', draft)
 ok('a post without is as it was', !['more', 'standsM', 'stood'].some((k) => k in seenPlain))
 await amy.ask('community/analyses/editAnalysis', x.id, { title: 'U' })
+const y4 = await amy.ask('community/analyses/postAnalysis', { ...draft, more: [own.id, c.id], seat: 3, look: 'v=wipe' }), y4his = await bob.ask('community/analyses/analysis', y4.id)
+ok('a post too: seat and view, and for each reader without what they may not see', y4.seat === 3 && y4.look === 'v=wipe' && y4his.seat === 2 && y4his.look === 'v=wipe')
+const [, sentOn] = await send({ kind: 'analysis', id: y4.id }), hisCard = await read(bob, thread, sentOn.id)
+ok('and that post in a message: the seat for each reader', (await read(amy, thread, sentOn.id)).seat === 3 && hisCard.seat === 2 && !JSON.stringify(hisCard).includes(own.id))
 ok('changed, it keeps them', (await of(bob)).more?.join() === c.id)
 await cat.ask('social/remove', c.id)
 ok('a lap that is gone is gone there', !('more' in (await of(bob))) && !('more' in (await read(bob, thread, m.id)).ref) && !(await read(bob, thread, m.id)).gone)

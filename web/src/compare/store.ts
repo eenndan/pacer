@@ -10,8 +10,9 @@ import { atFraction } from '../social/maths'
 import { asOne, askCompare, forget, lentTo, wandered } from './ask'
 import type { Laid } from './lay'
 import { WHOLE, held } from './axis'
+import { filmOf, nameOf } from './names'
 import type { Usually } from './mostly'
-import { type Axis, type Channel, type CompareAnswer, type CompareAsk, type CompareEngine, type Lock, MAX_LAPS, type MapShows, type Part, type Span, type View } from './types'
+import { type Axis, type Channel, type CompareAnswer, type CompareAsk, type CompareEngine, type Lock, MAX_LAPS, type MapShows, type Part, type Span, type Tab, type View } from './types'
 
 /** A lap in the tray. */
 export interface Slot {
@@ -55,6 +56,7 @@ export interface State {
   playing: boolean; rate: number; loop: boolean
   /** The chart's rows, top to bottom. */
   channels: Channel[]; axis: Axis
+  /** The tab under the films that was pressed; null: none yet. */ tab: Tab | null
   /** What the map was asked to show; null: what the page thinks best there. */
   shows: MapShows | null
   /** Where no lap has a film: the whole track stays in sight, no camera goes along. */ far: boolean
@@ -70,9 +72,11 @@ const CHANNELS_KEY = 'pacer.compare.channels', AXIS_KEY = 'pacer.compare.axis'
 /** The rows there are of what a store or an address says, each once. */
 export const rowsOf = (v: readonly string[]): Channel[] => [...new Set(v)].filter((c): c is Channel => (ALL as readonly string[]).includes(c))
 const axisKept = (): Axis => { try { return localStorage.getItem(AXIS_KEY) === 's' ? 's' : 'm' } catch { return 'm' } }
+/** Those a page of this width begins with. */
+export const usualRows = (): Channel[] => (matchMedia('(max-width: 1099px)').matches ? ['delta', 'speed'] : ['delta', 'speed', 'pedals'])
 const channelsKept = (): Channel[] => {
   try { const v = JSON.parse(localStorage.getItem(CHANNELS_KEY) ?? 'null') as Channel[] | null; if (Array.isArray(v)) { const ok = rowsOf(v); if (ok.length) return ok } } catch { /* the usual ones */ }
-  return matchMedia('(max-width: 1099px)').matches ? ['delta', 'speed'] : ['delta', 'speed', 'pedals']
+  return usualRows()
 }
 
 const NONE = {}
@@ -81,9 +85,9 @@ const NEAR_M = 12
 /** From how much a corner's time that has changed is told of: it shows in the tenths. */
 const TOLD_MS = 50
 export class Studio {
-  s: State = { slots: [], outline: [], answer: null, odd: NONE, usual: null, by: 'lap', ranked: null, holds: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', matching: false, playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, far: false, pair: [0, 1], race: false }
+  s: State = { slots: [], outline: [], answer: null, odd: NONE, usual: null, by: 'lap', ranked: null, holds: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', matching: false, playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), tab: null, shows: null, far: false, pair: [0, 1], race: false }
   at = 0
-  /** Where the pointer is while the lap plays: a second, thin line. */
+  /** Where the pointer is: a second, thin line. */
   hover: number | null = null
   /** The player's (ComparePlayer.tsx `sync`). */
   readonly sync: { current: CompareEngine | null } = { current: null }
@@ -127,6 +131,8 @@ export class Studio {
   moveTo(f: number): void {
     const round = f < this.at - 0.01 && this.s.playing
     this.at = Math.min(1, Math.max(0, f))
+    // Stepped or sent on while a mouse rests on the chart: the figures there are of the films again.
+    if (!this.s.playing) this.hover = null
     if (round && this.late) this.laid()
     for (const g of this.moved) g()
   }
@@ -141,9 +147,9 @@ export class Studio {
     this.hover = f
     for (const g of this.moved) g()
   }
-  /** A pointer over a chart or the map: it moves the cursor while nothing plays, and only shows a line of its own while something does. */
+  /** A pointer over a chart or the map has a thin line of its own, and the figures there. Where the films stand is for a press to say: a mouse on its way to a button took them along (SRV-104). */
   point(f: number, how: 'hover' | 'press'): void {
-    if (how === 'hover' && this.s.playing) this.hoverAt(f)
+    if (how === 'hover') this.hoverAt(f)
     else { this.hover = null; this.seek(f) }
   }
   toggle(): void { this.engine?.toggle() }
@@ -215,6 +221,8 @@ export class Studio {
     } catch (e) { console.warn('[compare]', e) }
   }
   private films: AbortController | null = null
+  /** Whose film is gone, as was said once. */
+  private readonly gone = new Set<string>()
   private late: CompareAnswer | null = null
   /** SRV-51: the same laps laid by their films, once these have been read. */
   private async byFilm(q: CompareAsk, now: CompareAnswer, turn: number): Promise<void> {
@@ -225,7 +233,7 @@ export class Studio {
     const road = q.one && this.s.slots.every((x) => x.key.startsWith('open-')) ? import('./road').then((m) => m.byRoad(this.s.slots, q, signal)).catch((e) => { console.warn('[road]', e); return false }) : false
     let answer: CompareAnswer | null = null
     try {
-      if (await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal, () => { if (turn === this.turn) this.set({ matching: true }) }) || await road) { if (await road) forget(); answer = await askCompare(!q.lent && postedOne(this.s.slots) ? await asOne(q) : q) }
+      if (await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal, () => { if (turn === this.turn) this.set({ matching: true }) }, (x) => { if (turn !== this.turn || this.gone.has(x.key)) return; this.gone.add(x.key); toast(`${filmOf(nameOf(x.post))} is gone: it isn't shared any more.`, { bad: true, ms: 10_000 }) }) || await road) { if (await road) forget(); answer = await askCompare(!q.lent && postedOne(this.s.slots) ? await asOne(q) : q) }
     } finally { if (!answer && turn === this.turn) this.set({ matching: false }) }
     if (!answer || turn !== this.turn) return
     this.late = answer

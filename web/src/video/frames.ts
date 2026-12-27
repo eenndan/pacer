@@ -1,6 +1,7 @@
 // SRV-48: small grey pictures of a stretch of a film, with the film's own time of each: for what is told by pictures (analysis/film.ts). For a worker: it brings
 // mediabunny. Only the stretch is read, from the key frame before it. A frame is made small on canvases and many are read back at once: no big picture is ever copied. One stretch at a time: there is one decoder.
 import { BlobSource, EncodedPacketSink, Input, type InputVideoTrack, MP4, QTFF, UrlSource } from 'mediabunny'
+import { isGone } from './gone'
 
 export interface Frames { /** s of the file. */ times: Float64Array; /** wide x high bytes each, row by row. */ grey: Uint8Array }
 export interface How {
@@ -17,16 +18,16 @@ export interface How {
 
 const COLS = 8, SHEET = 256, QUEUE = 4, WAIT_MS = 15_000, REST_MS = 3000, HOLD_EVERY = 32
 /** The file open now: stretches come in order, so the next is mostly of the same one. */
-let open: { source: Blob | string; input: Input; track: InputVideoTrack; config: VideoDecoderConfig; turn: number } | null = null
+let open: { source: Blob | string; input: Input; track: InputVideoTrack; config: VideoDecoderConfig; turn: number; /** The file was gone as more was fetched ahead than was asked for: nobody waits for that, and it came up as an error of the page, once a piece (SRV-104). */ lost: { e?: unknown } } | null = null
 async function opened(source: Blob | string): Promise<NonNullable<typeof open>> {
   if (open?.source === source) return open
   close()
   open?.input.dispose?.()
   open = null
-  const input = new Input({ source: typeof source === 'string' ? new UrlSource(source) : new BlobSource(source), formats: [MP4, QTFF] }), track = await input.getPrimaryVideoTrack(), config = track && await track.getDecoderConfig()
+  const lost: { e?: unknown } = {}, input = new Input({ source: typeof source === 'string' ? new UrlSource(source, { handleUnhandledError: (e) => { if (isGone(e)) lost.e ??= e; else console.warn('[film] ahead:', e) } /* the next read that needs that piece asks for it anew, and says so itself where it fails again */ }) : new BlobSource(source), formats: [MP4, QTFF] }), track = await input.getPrimaryVideoTrack(), config = track && await track.getDecoderConfig()
   if (!track || !config) throw new Error('no film in this file')
   const quick: VideoDecoderConfig = { ...config, hardwareAcceleration: 'prefer-hardware' }
-  return (open = { source, input, track, turn: await track.getRotation(), config: (await VideoDecoder.isConfigSupported(quick).catch(() => null))?.supported ? quick : config })
+  return (open = { source, input, track, lost, turn: await track.getRotation(), config: (await VideoDecoder.isConfigSupported(quick).catch(() => null))?.supported ? quick : config })
 }
 /** One decoder for all stretches: each holds some 200 MB of big frames, and one that is closed lets go of them only after a while. It goes when nothing is read. */
 let held: { dec: VideoDecoder; config: VideoDecoderConfig; out: (f: VideoFrame) => void; no: (e: unknown) => void } | null = null, rest: ReturnType<typeof setTimeout> | undefined
@@ -46,7 +47,7 @@ export const canRead = async (source: Blob | string): Promise<boolean> =>
   typeof VideoDecoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && !!(await VideoDecoder.isConfigSupported((await opened(source)).config)).supported
 
 export async function greyFrames(source: Blob | string, from: number, to: number, { every, wide = 120, high = 68, lead, hold, signal }: How): Promise<Frames> {
-  const { track, config, turn } = await opened(source), sink = new EncodedPacketSink(track), sheet = new OffscreenCanvas(COLS * wide, (SHEET / COLS) * high), on = sheet.getContext('2d', { alpha: false })!
+  const { track, config, turn, lost } = await opened(source), sink = new EncodedPacketSink(track), sheet = new OffscreenCanvas(COLS * wide, (SHEET / COLS) * high), on = sheet.getContext('2d', { alpha: false })!
   const times: number[] = [], done: Uint8Array[] = [], steps: OffscreenCanvasRenderingContext2D[] = []
   /** Halves, each made of the one before: a picture made 32 times smaller in one go shows a few of its pixels and no more. */
   const step = (i: number) => (steps[i] ??= new OffscreenCanvas(wide * 2 ** (i + 1), high * 2 ** (i + 1)).getContext('2d', { alpha: false })!)
@@ -89,6 +90,7 @@ export async function greyFrames(source: Blob | string, from: number, to: number
     if (key && lead) next = Math.min(from, key.timestamp)
     if (key) for await (const p of sink.packets(key)) {
       signal?.throwIfAborted()
+      if (lost.e) throw lost.e
       if (p.timestamp < was) late = 0.3
       was = p.timestamp
       if (p.timestamp >= to + late) break
@@ -102,7 +104,7 @@ export async function greyFrames(source: Blob | string, from: number, to: number
     }
     await dec.flush()
     if (wrong) throw wrong
-  } catch (e) { close(); throw e } finally { rest = setTimeout(close, REST_MS) }
+  } catch (e) { close(); if (open?.lost === lost) { open.input.dispose?.(); open = null } throw e } finally { rest = setTimeout(close, REST_MS) }
   if (times.length % SHEET) read(times.length % SHEET)
   const grey = new Uint8Array(times.length * wide * high)
   done.reduce((at, g) => (grey.set(g, at), at + g.length), 0)
