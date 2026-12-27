@@ -2,7 +2,7 @@
 // whole answers (`recordBook`, `trackPages`), which stay for whoever wants all of it; scripts/try/pages.mjs holds the two together.
 import type { LapPost, Page, VehicleClass } from '../../web/src/social/contracts'
 import { VEHICLE_CLASSES } from '../../web/src/social/contracts'
-import { sought } from '../../web/src/social/maths'
+import { matches } from '../../web/src/social/maths'
 import { classToShow, type RecordsPage, type TrackRow, type WhereRow } from '../../web/src/boards/rows'
 import { cursorIn, cursorOf, no, type Ctx } from './ctx'
 import { lapsBy } from './dress'
@@ -40,7 +40,7 @@ export async function recordsPage(c: Ctx, cls: unknown, cursor: unknown): Promis
 
 interface Named { id: string; name: string; country: string; laps: number }
 const named = (c: Ctx): Promise<Named[]> => c.all(sql`SELECT t.id, t.name, t.country, COALESCE(b.laps, 0) AS laps FROM tracks t LEFT JOIN boards b ON b.track_id = t.id AND b.vehicle_class = ''`)
-const wordsIn = (q: unknown): string => sought(typeof q === 'string' ? q.slice(0, WORDS) : '')
+const wordsIn = (q: unknown): string => (typeof q === 'string' ? q.slice(0, WORDS) : '')
 /** The reader's quickest lap of any kind, at each of these tracks. */
 async function ownAt(c: Ctx, tracks: readonly string[]): Promise<Map<string, TrackRow['best']>> {
   const rows = c.me ? await c.all<{ t: string; id: string; s: number }>(sql`SELECT t, id, s FROM (SELECT l.track_id AS t, l.id, l.lap_time_s AS s, ROW_NUMBER() OVER (PARTITION BY l.track_id ORDER BY l.lap_time_s, l.created_at, l.id) AS n FROM laps l WHERE l.author_id = ${c.who} AND l.kept_by IS NULL AND l.gone_at IS NULL AND +l.track_id IN ${list(tracks)}) WHERE n = 1`) : []
@@ -65,7 +65,7 @@ export async function tracksPage(c: Ctx, q: unknown, cursor: unknown): Promise<P
   const words = wordsIn(q), at = cursorIn(cursor as string, 3), [names, been] = await Promise.all([named(c), beenAt(c)]), first = (t: { id: string }): number => (been.has(t.id) ? 0 : 1)
   const order = (a: { id: string; name: string; at?: number }, b: { id: string; name: string; at?: number }): number => (a.at ?? first(a)) - (b.at ?? first(b)) || byName(a, b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   const last = at && { at: Number(at[0]), name: String(at[1]), id: String(at[2]) }
-  return fill(c, names.filter((t) => sought(`${t.name} ${t.country}`).includes(words)).sort(order), (t) => !last || order(t, last) > 0, (t) => cursorOf(first(t), t.name, t.id), async (ids) => {
+  return fill(c, names.filter((t) => matches(`${t.name} ${t.country}`, words) > 0).sort(order), (t) => !last || order(t, last) > 0, (t) => cursorOf(first(t), t.name, t.id), async (ids) => {
     const [pages, bests] = await Promise.all([trackPagesOf(c, ids), ownAt(c, ids)])
     return new Map(pages.map((p) => { const best = bests.get(p.track.id); return [p.track.id, { p, ...(best ? { best } : {}) }] }))
   })
@@ -81,7 +81,7 @@ export async function wherePage(c: Ctx, q: unknown, friends: unknown, cursor: un
   type At = readonly [number, number, number, string, string]
   const place = (t: Named): At => [near.has(t.id) ? 0 : 1, been.has(t.id) ? 0 : 1, -t.laps, t.name, t.id], order = (a: At, b: At): number => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3].localeCompare(b[3]) || (a[4] < b[4] ? -1 : a[4] > b[4] ? 1 : 0)
   const last = at && ([Number(at[0]), Number(at[1]), Number(at[2]), String(at[3]), String(at[4])] as const)
-  return fill(c, names.filter((t) => (t.laps > 1 || near.has(t.id) || been.has(t.id) || more.has(t.id)) && sought(`${t.name} ${t.country}`).includes(words)).sort((a, b) => order(place(a), place(b))), (t) => !last || order(place(t), last) > 0, (t) => cursorOf(...place(t)), async (ids) =>
+  return fill(c, names.filter((t) => (t.laps > 1 || near.has(t.id) || been.has(t.id) || more.has(t.id)) && matches(`${t.name} ${t.country}`, words) > 0).sort((a, b) => order(place(a), place(b))), (t) => !last || order(place(t), last) > 0, (t) => cursorOf(...place(t)), async (ids) =>
     new Map((await trackPagesOf(c, ids, 0)).flatMap(({ track, laps, drivers }) => (laps > 1 || near.has(track.id) || been.has(track.id) ? [[track.id, { track, laps, drivers, mine: been.has(track.id), friend: near.has(track.id) }] as const] : []))))
 }
 

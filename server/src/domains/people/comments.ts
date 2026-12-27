@@ -1,12 +1,13 @@
 // The words under a lap. A comment with a place (community/api/places.ts) is the same row: `commentsOf` and `writeComment` answer for both.
 import { COMMENT_MAX, KEY_RE, UNDO_S, type Comment, type User } from '../../../../web/src/social/contracts'
-import { matches, plain } from '../../../../web/src/social/maths'
+import { matches } from '../../../../web/src/social/maths'
 import { handlesIn } from '../../../../web/src/social/mention'
 import { plainText } from '../../../../web/src/social/outside'
 import type { Reacted, Reaction } from '../../../../web/src/community/types'
 import { readDrawing, type Drawing, type Shape } from '../../../../web/src/compare/drawing'
 import { type Ctx, cursorIn, cursorOf, lost, mayNot, need, newId, no } from '../../ctx'
 import { peopleOf, userFor, userOf, type UserRow } from '../../dress'
+import { offered } from '../../finds'
 import { limit } from '../../limit'
 import { tell } from '../../live'
 import { say } from '../../news'
@@ -232,14 +233,13 @@ export const social = {
     const r = await c.one<{ likes: number }>(sql`SELECT likes FROM comments WHERE id = ${was.id}`)
     return { likedByMe: !!on, likeCount: r?.likes ?? 0 }
   },
-  /** Out of those the reader follows, and whose handle or name begins so: never out of everybody. */
+  /** Out of those the reader follows, and who are found so by a search (finds.ts): some of them, never all looked through. */
   mentionable: async (c, words) => {
     if (!c.me) return []
-    const q = plain(text(words)).slice(0, 60), may = and(sql`banned_at IS NULL`, sql`id <> ${c.who}`, unblocked(c, new Sql('users.id', [])), unmuted(c, new Sql('users.id', [])))
-    const follow = sql`id IN (SELECT to_id FROM ties WHERE kind = 'follow' AND by_id = ${c.who})`
-    const [mine, handles, names] = await Promise.all([sql`${follow} AND ${may} LIMIT 2000`, sql`handle >= ${q} AND handle < ${`${q}~`} AND ${may} ORDER BY handle LIMIT 40`, sql`name >= ${q} COLLATE NOCASE AND name < ${`${q}\u{10ffff}`} COLLATE NOCASE AND ${may} ORDER BY name COLLATE NOCASE LIMIT 40`]
-      .map((w) => c.all<UserRow>(sql`SELECT ${userFor(c)} FROM users WHERE ${w}`)))
-    const mineIds = new Set(mine!.map((u) => u.id)), all = new Map([...mine!, ...handles!, ...names!].map((u) => [u.id, u]))
+    const q = text(words).slice(0, 60), may = and(sql`banned_at IS NULL`, sql`id <> ${c.who}`, unblocked(c, new Sql('users.id', [])), unmuted(c, new Sql('users.id', []))), people = (w: Sql) => c.all<UserRow>(sql`SELECT ${userFor(c)} FROM users WHERE ${w}`)
+    const [mine, others] = await Promise.all([people(sql`id IN (SELECT to_id FROM ties WHERE kind = 'follow' AND by_id = ${c.who}) AND ${may} LIMIT 2000`),
+      offered(c, q, sql`EXISTS (SELECT 1 FROM users WHERE users.id = x.id AND ${may})`, 40).then((ids) => people(sql`id IN ${list(ids)} AND ${may}`))])
+    const mineIds = new Set(mine.map((u) => u.id)), all = new Map([...mine, ...others].map((u) => [u.id, u]))
     return [...all.values()].flatMap((u) => { const m = Math.max(matches(u.handle, q), matches(u.name, q)); return m ? [{ u, m }] : [] })
       .sort((a, b) => +mineIds.has(b.u.id) - +mineIds.has(a.u.id) || b.m - a.m || a.u.name.localeCompare(b.u.name)).slice(0, OFFERED).map(({ u }) => userOf(u))
   },
