@@ -8,7 +8,7 @@ let bad = 0
 const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(a.errors[0].message) }
-const browser = await chromium.launch({ executablePath: process.env.PACER_CHROME, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost, EXCLUDE 127.0.0.1'] }), errors = []
+const browser = await chromium.launch({ ...(process.env.PACER_CHROME ? { executablePath: process.env.PACER_CHROME } : { channel: 'chrome' }), args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost, EXCLUDE 127.0.0.1'] }), errors = []
 async function person(name, viewport) {
   const page = await (await browser.newContext({ viewport })).newPage(), handle = `${name}_${salt}`
   page.setDefaultTimeout(15_000)

@@ -32,7 +32,7 @@ export const IDEAL_TIP = "Ideal lap: overlay the SYNTHETIC ideal lap's Δ — yo
 /** What the views keep to themselves and this draws with. */
 interface Chart {
   canvas: HTMLCanvasElement; layer: HTMLCanvasElement | null; size: CanvasSize; session: Session | null; primary: Lap | null; secondary: Lap | null
-  compare: boolean; delta: LapDelta | null; floor: number; strip: number; band: number; ink: Ink; vMin: number; marker: number | null; more: Lap[]; inks?: readonly string[] // WEB-169: the laps laid over it (chartHands.ts)
+  drawn: { lose(): void }; compare: boolean; delta: LapDelta | null; floor: number; strip: number; band: number; ink: Ink; vMin: number; marker: number | null; more: Lap[]; inks?: readonly string[] // WEB-169: the laps laid over it (chartHands.ts)
   unit?: unknown // WEB-193: there while the axis is the time into the lap
   xPx(d: number, l?: Lap): number; yPx(v: number): number; dPx(v: number): number
   rebuild(): void; setMarker(i: number | null): void; describe(): string
@@ -332,6 +332,7 @@ function dressChart(C: Chart): void {
     before(this)
     draw.call(this)
     after(this)
+    this.drawn.lose()   // `after` has drawn on the layer that was just shown
     if (this.layer) this.setMarker(this.marker)
   }
   C.describe = function (this: Chart) { return words.call(this) + (ours(this) ? more(this) : '') }

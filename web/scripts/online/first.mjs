@@ -196,7 +196,7 @@ try {
   await ben.on('button', /^Accept|^Take/).waitFor()
   await ben.shot('duels')
   await ben.on('button', /^Accept|^Take/).click()
-  ok('he takes it, and it runs', await ben.text(/ left$/).waitFor().then(() => true, () => false))
+  ok('he takes it, and it runs', await ben.text(/ left( ·|$)/).waitFor().then(() => true, () => false))
   await ben.shot('duel')
 
   // ---- what goes wrong: told plainly, and nothing typed is lost

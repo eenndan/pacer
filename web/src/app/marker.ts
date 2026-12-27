@@ -18,13 +18,27 @@ export const gMarker: MarkerRef = { current: null }
 let scrubHandler: ((sampleIdx: number) => void) | null = null
 let lastIdx: number | null = null, media: number | null = null
 
+// SRV-100: while the page is being scrolled nobody follows the marker, and each place of it has the map and the chart shown anew: there it goes ten times a second, and to
+// where it belongs as the page rests.
+const STEP_MS = 100, MOVING_MS = 150
+let scrolled = -Infinity, shownAt = -Infinity, due: ReturnType<typeof setTimeout> | undefined
+if (typeof document !== 'undefined') addEventListener('scroll', () => { scrolled = performance.now() }, { capture: true, passive: true })
+function show(): void {
+  clearTimeout(due)
+  due = undefined
+  shownAt = performance.now()
+  mapMarker.current?.(lastIdx)
+  chartMarker.current?.(lastIdx)
+  gMarker.current?.(lastIdx)
+}
+
 /** Puts the marker at `sampleIdx` (null hides it) on the map and the chart. `mediaT`: the media second of the picture that is up, where one is. */
 export function setMarker(sampleIdx: number | null, mediaT: number | null = null): void {
   lastIdx = sampleIdx
   media = mediaT
-  mapMarker.current?.(sampleIdx)
-  chartMarker.current?.(sampleIdx)
-  gMarker.current?.(sampleIdx)
+  const now = performance.now()
+  if (sampleIdx !== null && now - scrolled < MOVING_MS && now - shownAt < STEP_MS) due ??= setTimeout(show, STEP_MS)
+  else show()
 }
 
 /** WEB-254: the moment the marker was last put at: between two fixes as a rule. */
