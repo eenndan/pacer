@@ -90,6 +90,8 @@ export class Studio {
   get engine(): CompareEngine | null { return this.sync.current }
   /** The films go round the biggest loss by themselves (Arrive.tsx): nobody chose that place, and no address says it. */
   held = false
+  /** The place an address names inside the corner it names: a new stretch is begun at its start, and every such link lost it (SRV-95). */
+  stay: number | null = null
   /** Play once the player has gone to the new stretch. */
   start = false
   /** The reader, or an address, said which list it is: nothing turns it over any more. */
@@ -130,6 +132,7 @@ export class Studio {
   }
   /** The reader puts it there: the pictures follow. */
   seek(f: number): void {
+    this.stay = null
     this.moveTo(f)
     this.engine?.seek(this.at)
   }
@@ -204,6 +207,7 @@ export class Studio {
       const as = lentTo({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline, ...(ofOne(slots) ? { one: true } : {}) }, slots.map((x) => x.key), this.posted), q = !as.lent && postedOne(slots) ? await asOne(as) : as, answer = await askCompare(q)
       if (turn !== this.turn) return
       const lost = this.wanted !== null && this.partNamed(this.wanted, answer.parts) === null
+      if (lost) this.stay = null
       this.set({ answer, part: this.wanted === null ? this.s.part : this.partNamed(this.wanted, answer.parts), ...(lost ? { window: WHOLE, stretch: WHOLE } : {}) })
       this.wanted = null
       if (this.s.part !== null) { const w = this.stretchOf(this.s.part), { at } = this; this.set({ window: w, stretch: w }); if (at < w[0] || at > w[1]) this.moveTo(w[0]) }
@@ -252,6 +256,7 @@ export class Studio {
     const i = this.s.answer ? this.partNamed(name, this.s.answer.parts) : null
     if (i !== null) this.select(i, false)
     else if (!this.s.answer) this.wanted = name
+    else this.stay = null
   }
   /** As it is put in an address. */
   partName(): string | null {
@@ -273,6 +278,7 @@ export class Studio {
   select(i: number, play = !reducedMotion()): void {
     const w = this.stretchOf(i), slow = this.s.part === null || this.s.race ? 0.5 : this.s.rate
     this.start = play
+    if (play) this.stay = null
     this.set({ part: i, window: w, stretch: w, loop: true, rate: slow, race: false, sync: 'place', ...(this.s.part === i ? {} : { shows: null }) })
   }
   /** A stretch of the lap that is no one part: both loop there, and the charts and the map go with them. */

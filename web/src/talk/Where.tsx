@@ -20,7 +20,7 @@ import { to } from '../social/routes'
 import type { Talk } from './clock'
 import { putDraft } from './keep'
 
-export interface Made { talk: Talk; sound?: Blob; /** a, then b, the lap to learn from; the names the studio has for them. */ slots: readonly [Slot, Slot]; outline: Track['outline'] }
+export interface Made { talk: Talk; sound?: Blob; /** a, then b, the lap to learn from; the names the studio has for them. */ slots: readonly [Slot, Slot]; /** The further laps on the table it was made at. */ more?: string[]; outline: Track['outline'] }
 export const idsOf = (m: Made): { a: string; b: string } => ({ a: m.slots[0].key, b: m.slots[1].key })
 /** Its two laps for the player, while one of them is in no post. */
 export const givenOf = (m: Made): (() => Promise<Omit<Pair, 'sides'>>) | undefined => (m.slots.some((x) => x.local) ? async () => {
@@ -51,17 +51,17 @@ export function waysOf(m: Made): WayOut[] {
 }
 /** True: it is where it goes, and the recorder may close. What fails is thrown. */
 export async function goWay(way: Way, m: Made, from: HTMLElement | null): Promise<boolean> {
-  const ids = idsOf(m), sound = m.sound ? { sound: m.sound } : {}
+  const ids = idsOf(m), sound = m.sound ? { sound: m.sound } : {}, table = m.more?.length ? { more: m.more } : {}
   if (way === 'post') {
-    location.hash = composeHref({ ...ids, ...spokenAnswer(ids.a, ids.b), talk: await putDraft({ talk: m.talk, ...ids, ...(m.sound ? { bytes: m.sound } : {}) }) })
+    location.hash = composeHref({ ...ids, ...table, ...spokenAnswer(ids.a, ids.b), talk: await putDraft({ talk: m.talk, ...ids, ...(m.sound ? { bytes: m.sound } : {}) }) })
     return true
   }
-  if (way === 'send') return import('../messages/SendTo').then((s) => s.openSendTo({ kind: 'compare', ...ids }, { talk: m.talk, ...sound }))
+  if (way === 'send') return import('../messages/SendTo').then((s) => s.openSendTo({ kind: 'compare', ...ids, ...table }, { talk: m.talk, ...sound }))
   if (way === 'file') return import('../friends/SendFriend').then((s) => s.sendWhat(from, { kind: 'compare', ...ids }, { talk: m.talk, ...sound }))
   let done = false
   await asMe(from, async () => {
     const [a, b] = await Promise.all([api.post(ids.a), api.post(ids.b)]), { cmp } = await compared(a, b)
-    const x = await postAnalysis({ key: keeping.of([ids, m.talk]), ...ids, title: titleOf(cmp, b.track.name), notes: [], visibility: 'private', talk: m.talk, ...sound })
+    const x = await postAnalysis({ key: keeping.of([ids, m.talk]), ...ids, ...table, title: titleOf(cmp, b.track.name), notes: [], visibility: 'private', talk: m.talk, ...sound })
     keeping.forget()
     done = true
     toast('Kept. Only you see it.', { action: { label: 'Open', run: () => { location.hash = to.analysis(x.id) } } })

@@ -17,7 +17,7 @@ import { TrackArt } from '../kit/TrackArt'
 import { ClipSync, type Clip } from './clipSync'
 import type { ClipVideo, Comment, LapPost, LapTrace } from './contracts'
 import { shouldPlay } from './kept'
-import { type Cursor, LineClip } from './lapCursor'
+import { type Cursor, LineClip, onSeen, write } from './lapCursor'
 import type { Corner } from './learn'
 import { Waiting } from './LapVideo'
 import './lapStage.css'
@@ -30,9 +30,9 @@ type Rate = (typeof RATES)[number]
 
 /** The dot on the art: the one thing that renders with the cursor. */
 function Art(props: { trace: LapTrace; cursor: Cursor }) {
-  const [at, set] = useState(props.cursor.at)
-  useEffect(() => props.cursor.on(set), [props.cursor])
-  return <TrackArt line={props.trace} at={at} foot={0.3} />
+  const [at, set] = useState(props.cursor.at), box = useRef<HTMLDivElement>(null)
+  useEffect(() => onSeen(props.cursor, box.current!, set), [props.cursor])
+  return <div ref={box} class="k-art"><TrackArt line={props.trace} at={at} foot={0.3} /></div>
 }
 
 interface Props {
@@ -89,13 +89,13 @@ export function LapStage(props: Props) {
   useEffect(() => { if (el.current) el.current.muted = muted }, [muted, film?.url])
   useLayoutEffect(() => {
     const paint = (f: number) => {
-      if (speed.current) speed.current.textContent = kmh(atFraction(trace.speed, f))
-      if (clock.current) clock.current.textContent = lapTime(atFraction(trace.t, f))
+      write(speed.current, kmh(atFraction(trace.speed, f)))
+      write(clock.current, lapTime(atFraction(trace.t, f)))
       const b = bar.current
       if (b) { b.value = String(Math.round(f * 1000)); b.parentElement!.style.setProperty('--at', `${f * 100}%`); inWords(b, `${lapTime(atFraction(trace.t, f))}, ${kmh(atFraction(trace.speed, f))} ${U.speed}`) }
     }
     paint(cursor.at)
-    return cursor.on(paint)
+    return onSeen(cursor, box.current!, paint, bar.current)
   }, [post.id])
   useEffect(() => {
     const on = () => setFull(document.fullscreenElement === box.current)
