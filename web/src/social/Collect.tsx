@@ -61,7 +61,7 @@ function Pick(props: { postId: string; handle: string; close: () => void }) {
   const flip = (c: Collection, on: boolean) => void collect(c.id, props.postId, on).catch((e) => toast(failed(e), { bad: true }))
   return (
     <div class="col-pick">
-      <button type="button" class="k-row" onClick={() => { props.close(); setTimeout(() => openCollectionForm({ postId: props.postId, onDone: (c) => toast(`Added to ${c.title}`, { action: { label: 'Add more', run: () => void collectionOf(c.id).then(openCollectionLaps, (e) => toast(failed(e), { bad: true })) } }) }), 200) }}>
+      <button type="button" class="k-row" onClick={() => { props.close(); setTimeout(() => openCollectionForm({ postId: props.postId, onDone: (c) => toast(`Added to ${c.title}`, { action: { label: 'Add more', run: () => void collectionOf(c.id).then(async (x) => { await openCollectionLaps(x); location.hash = `#/collection/${encodeURIComponent(c.id)}` }, (e) => toast(failed(e), { bad: true })) } }) }), 200) }}>
         <span class="k-row-icon"><Icon name="plus" /></span><span class="k-row-what"><b>New collection</b></span></button>
       {data?.map((c) => {
         const on = c.items.some((i) => i.post.id === props.postId)
@@ -83,7 +83,7 @@ function Laps(props: { of: Collection }) {
   }
   // Below them the newest of whom I follow: a coach's four pupils had each to be opened, and put in one by one.
   const [theirs, know] = useState<readonly LapPost[]>([])
-  useEffect(() => { void (async () => { const r = await withLaps(), of = r.posts.filter((p) => p.author.id !== r.id && r.follows(r.id, p.author.id) && !r.muted(p.author.id)).sort((a, b) => b.createdAt - a.createdAt).slice(0, 12), whole = await lapsOf(of.map((p) => p.id), r); know(of.flatMap((p) => whole.get(p.id) ?? [])) })().catch(() => {}) }, [])
+  useEffect(() => { void api.feed(null, { scope: 'following' }).then((p) => know(p.items.filter((x) => !x.mine)), () => {}) }, [])
   const row = (p: LapPost) => <LapRow key={p.id} post={p} who on={had.has(p.id)} onClick={() => flip(p.id)} />, new_ = theirs.filter((p) => !all?.some((x) => x.id === p.id))
   const [q, find] = useState(''), [hits, hit] = useState<readonly LapPost[] | null>(null)
   useEffect(() => {
@@ -105,7 +105,7 @@ function Laps(props: { of: Collection }) {
     {(asks ? hits : all)?.map(row)}{next && !asks ? <button type="button" class="k-btn wide" onClick={() => more(next)}>Show more</button> : null}
     {!asks && all && new_.length ? <><p class="k-meta col-none">New from drivers you follow</p>{new_.map(row)}</> : null}</div>
 }
-export const openCollectionLaps = (of: Collection): void => void openSheet({ title: 'Add laps', tall: 0.86 }, () => <Laps of={of} />)
+export const openCollectionLaps = (of: Collection): Promise<void> => openSheet({ title: 'Add laps', tall: 0.86 }, () => <Laps of={of} />)
 /** Before one that only I see is sent: to whom it reaches it would be nothing. Then `go`. */
 export const openLetSee = (of: Collection, go: () => void): void => void openSheet({ title: 'Who may see it?' }, (close) => <>
   <p class="k-meta">Only you see this collection. Whoever you send it to has to be among them.</p>

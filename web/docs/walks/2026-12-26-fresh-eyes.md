@@ -97,6 +97,10 @@ What that says, and what it does not:
 | One lap in a collection filled a wide window | G | a tile |
 | Who is in the comparison was far down in Send to | O | first |
 
+**Four laps in a collection, asked of four coaches who knew nothing of each other: 44 presses, 31, 37, 22.** The third had the search inside a collection and came from a lap, so it was
+no help, and the question who may see it cost four presses more. Since then "Add more" after the first lap leads to the list, the newest of whom one follows are in it, and Send asks
+once. After the fourth, closing that list leads to the collection; nobody was asked again.
+
 ## Left
 1. **Post after a film** (SRV-100), **telling a club** (SRV-97), **the head of a page sent by a friend** (SRV-96), the figures of Compare that speak of "level" in three ways (SRV-95, 97), one track drawn three ways round (SRV-96).
 2. **Who drove**: a father's film makes him the driver, holder of a record too. It needs a field on the server and a word on whose record it is: the owner's to decide.
