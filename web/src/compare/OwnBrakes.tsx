@@ -11,7 +11,7 @@ import { useFilm } from '../video/reels'
 import { useSide } from './CompareStage'
 import type { Frozen } from './FreezeCard'
 import { type OwnBrake, STEP_M, ownBrake } from './ownBrake'
-import { brakeSpread } from './say'
+import { brakeSpread, noBrakeSays } from './say'
 import type { Studio } from './store'
 import { type CompareClip, type CornerCard } from './types'
 import { PLAIN } from './pictureAlign'
@@ -71,9 +71,9 @@ type Told = Frozen['sides'][number] & { moved: boolean }
 function Lap(props: { st: Studio; c: CornerCard; slot: number; tell: (slot: number, side: Told) => void }) {
   const { st, c, slot } = props, answer = useRef(st.s.answer!).current, side = useSide(st, slot), at = ownBrake(answer, c, slot), lap = answer.laps[slot]!.lap, [sample] = useState(() => sampleLap(st.s.slots[slot]!))   // as it was opened: the studio has no answer while the sheet closes over another comparison
   const [pics, put] = useState<Pics>({}), [off, pick] = useState(0), [state, set] = useState<'taking' | 'done' | 'bad'>('taking')
-  const name = side?.name ?? '', clip = side?.clip ?? null, f = at?.frames.find((x) => x.off === off)?.f ?? 0, speed = atFraction(lap.speed, f), brakes = at ? `Brakes ${placeSays(at.m)}` : 'No braking found'
+  const name = side?.name ?? '', clip = side?.clip ?? null, f = at?.frames.find((x) => x.off === off)?.f ?? 0, speed = atFraction(lap.speed, f), brakes = at ? `Brakes ${placeSays(at.m)}` : noBrakeSays(answer, c, slot)
   useEffect(() => props.tell(slot, { name, moved: off !== 0, n: slot + 1, ink: colours('dark')[INKS[slot]!], sample, pic: pics[off] ?? null, s: at ? atFraction(lap.t, f) : null, speed: at ? speed : null, says: !at ? brakes : off ? `${offSays(off)[0]!.toUpperCase()}${offSays(off).slice(1)}` : `Brakes ~${dist(at.m)} ${U.dist} before apex` }))
-  const none = !at ? 'No braking found here' : state === 'bad' ? "The video can't be played" : !clip ? (side?.film ? 'Preparing the video' : 'No video') : null, wide = clip ? clip.width / clip.height : 16 / 9
+  const none = !at ? brakes : state === 'bad' ? "The video can't be played" : !clip ? (side?.film ? 'Preparing the video' : 'No video') : null, wide = clip ? clip.width / clip.height : 16 / 9
   return (
     <figure class="own-lap" data-slot={slot}>
       {clip && at && state === 'taking' ? <Take key={clip.url} clip={clip} at={at} got={(o, pic) => put((p) => ({ ...p, [o]: pic }))} bad={() => set('bad')} done={() => set('done')} /> : null}

@@ -11,8 +11,7 @@ const browser = await chromium.launch({ channel: 'chrome', args: [...(process.en
 /** Two walks of one file: each has half the pages to look at, and a slow machine is done with it in its time. */
 const LARGE = process.argv.includes('--large')
 let bad = 0
-/** With large letters not the player of two laps: where neither has a film its gap lies on a name and both times. Seen, told to SRV-104, whose layout it is; `large` goes with that. */
-async function* seen(page, pages, large) { for await (const r of addresses(page, pages, ['lap/*', 'u/*', 'club/*', 'duel/*', 'day/*', 'challenge/*', 'messages/*'])) if (!(large && /^#\/compare\/./.test(r))) yield r }
+async function* seen(page, pages) { for await (const r of addresses(page, pages, ['lap/*', 'u/*', 'club/*', 'duel/*', 'day/*', 'challenge/*', 'messages/*'])) yield r }
 async function person(name, viewport) {
   const ctx = await browser.newContext({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce', locale: 'en-GB', extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } })
   const ask = async (path, ...args) => { const a = await (await ctx.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data: Object.fromEntries(args.map((v, i) => [i, v])) })).json(); if (a.error) throw new Error(`${name} ${path}: ${a.error.message}`); return a.value }
@@ -46,7 +45,7 @@ try {
   await Promise.all([[boss, 16, [['light', 320]]], [ann, 32, [['light', 390], ['dark', 768]]]].filter(([, standard]) => LARGE === standard > 16).map(async ([who, standard, looks]) => {
     // And what they said is there, before it is looked at.
     for (const [at, words] of [[`#/club/${club.id}`, 'Who has room in the van?'], [`#/duel/${duel.id}`, 'See you at the first corner'], [`#/messages/${talk.id}`, 'I bring the trailer'], ...(who === boss ? [[`#/day/${day.id}`, 'Rain at three']] : [])]) { await who.go(at); await who.page.getByText(words).filter({ visible: true }).first().waitFor() }
-    await everyPage(who, standard, looks, '', (page) => seen(page, pages, standard > 16)).then((is) => console.log(`ok   ${looks[0][1]} wide, letters of ${standard}: ${is}`), (e) => { bad++; console.log(`FAIL ${looks[0][1]} wide, letters of ${standard}: ${e.message}`) })
+    await everyPage(who, standard, looks, '', (page) => seen(page, pages)).then((is) => console.log(`ok   ${looks[0][1]} wide, letters of ${standard}: ${is}`), (e) => { bad++; console.log(`FAIL ${looks[0][1]} wide, letters of ${standard}: ${e.message}`) })
   }))
 } catch (e) { bad++; console.log(`FAIL ${e.message.split('\n').slice(0, 9).join(' | ')}`) }
 await browser.close()

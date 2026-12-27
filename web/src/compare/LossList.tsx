@@ -56,7 +56,7 @@ export default function Losses(props: { st: Studio }) {
   const says = (x: Item): string => {
     if (x.usual) return x.usual.told ? `on ${x.usual.n} of ${x.usual.of} laps` : ''
     if (x.run) {
-      return x.of ? x.of.map((y) => `${signed(Math.abs(y.ms)).replace('+', '')} s of it in ${y.of ? runName(y as { name: string }) : y.name}`).join(', ') : 'Together, no one part by itself'
+      return x.of ? x.of.map((y) => `${signed(Math.abs(y.ms)).replace('+', '')} s of it ${y.of ? `in ${runName(y as { name: string })}` : / to /.test(y.name) ? `between ${y.name.replace(' to ', ' and ').replace(/\bline\b/i, 'the line')}` : `in ${y.name}`}`).join(', ') : 'Together, no one part by itself'
     }
     if (x.of && x.of[0]!.ms * x.of[1]!.ms < 0) { const [c, way] = x.of as [Item, Item], s = (y: Item) => `${hundredths(y.ms)} s ${y.ms > 0 ? 'lost' : 'won'}`; return `${s(c)} in the corner, ${s(way)}${c.ms > 0 ? ' back' : ' again'} on the way out` }
     const v = x.of ? [x.of[1]!, x.of[0]!] : [x]

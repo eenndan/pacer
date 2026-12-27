@@ -11,6 +11,7 @@ import { namesOf } from '../compare/names'
 import { isPlain, keptAlign } from '../compare/pictureAlign'
 import type { Told } from '../compare/gapTold'
 import { mostIn, stretchLevel, stretchName, stretchSays } from '../compare/say'
+import { noBrakeSays } from '../compare/say'
 import { stopsOf } from '../compare/stops'
 import type { Slot } from '../compare/store'
 import { fits, outlineFor, sampleLap, slotOf, telemetryFor } from '../compare/storeLaps'
@@ -66,7 +67,7 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
   const slowSpan = useMemo((): Span | null => (slowPart === null ? null : [answer.parts[slowPart]!.from, answer.parts[slowPart]!.to]), [slowPart])
   // Both stopped at the corner's brake point, apex and exit (WEB-271).
   const [Holds, setHolds] = useState<typeof import('./DuoHolds') | null>(null), [frozen, freeze] = useState<Freezes>({ s: 2, at: {} }), [at60, set60] = useState(true), can60 = films.every((v) => (v?.fps ?? 0) > 45)
-  const corner = useMemo(() => answer.corners.find((c) => c.part === slowPart), [slowPart]), stops = useMemo(() => (corner ? stopsOf(corner, [ra, rb], ref.lap.lengthM) : []), [corner])
+  const corner = useMemo(() => answer.corners.find((c) => c.part === slowPart), [slowPart]), stops = useMemo(() => (corner ? stopsOf(corner, [ra, rb], ref.lap.lengthM, undefined, (i) => noBrakeSays(answer, corner, i)) : []), [corner])
   const about = useMemo(() => {
     const [a, b] = [slots[0].post, slots[1].post]
     if (slots.some((x) => x.local)) return ''
