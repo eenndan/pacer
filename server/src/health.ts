@@ -37,8 +37,9 @@ export async function health(c: Ctx): Promise<Health> {
     storage: kept.get('storage') as unknown as Health['storage'] ?? null, database: { bytes: size, most: DB_MOST },
     films: { making: making!.n, oldest: making!.at, going: going!.n, goingSince: going!.at, ...filmRules(c.env), told: told!.n }, sweep: kept.get('sweep') as unknown as Swept ?? null,
   }
+  const wait = await c.one<{ n: number; at: number | null }>(sql`SELECT COUNT(*) AS n, MIN(at) AS at FROM (SELECT MAX(at) AS at FROM reports WHERE done_at IS NULL GROUP BY kind, about_id UNION ALL SELECT at FROM objections WHERE done_at IS NULL)`), waits = wait!.n ? [{ bad: wait!.at! < c.now - DAY, line: `${some(wait!.n, 'report')} ${wait!.n === 1 ? 'waits' : 'wait'} for a decision`, since: wait!.at! }] : []
   const lacks = c.env.STAGE === 'local' ? [] : forStrangers(c.env)
-  return { ...h, says: [...verdict(h), ...lacks.map((x) => ({ bad: false, line: `Not for strangers yet: there is no ${x}` }))] }
+  return { ...h, says: [...waits.filter((w) => w.bad), ...verdict(h), ...waits.filter((w) => !w.bad), ...lacks.map((x) => ({ bad: false, line: `Not for strangers yet: there is no ${x}` }))] }
 }
 
 const some = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`

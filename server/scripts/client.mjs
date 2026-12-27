@@ -40,7 +40,7 @@ export async function samplePair(n = 0) {
   throw new Error('The sample has no such two laps.')
 }
 /** What somebody shut out, or who refused the texts, may still ask. */
-const NARROW = new Set(['takeOut', 'close', 'sendCode', 'enterCode', 'enterPasskey', 'passkeyChallenge', 'accept', 'refuse', 'local', 'outbox', 'state'].map((m) => `more/account/${m}`).concat('social/signOut'))
+const NARROW = new Set(['takeOut', 'object', 'close', 'sendCode', 'enterCode', 'enterPasskey', 'passkeyChallenge', 'accept', 'refuse', 'local', 'outbox', 'state'].map((m) => `more/account/${m}`).concat('social/signOut'))
 /** Every other question there is (src/methods.ts), asked with `arg` by `who` and by somebody signed out: `odd` are those answered differently. */
 export async function asNobody(who, arg) {
   const src = readFileSync(new URL('../src/methods.ts', import.meta.url), 'utf8').replace(/ as const/g, '').replace(/export const (\w+)/g, 'out.$1'), out = {}

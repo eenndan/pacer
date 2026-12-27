@@ -42,6 +42,12 @@ async function dressed(c: Ctx, rows: readonly Row[]): Promise<Story[]> {
     return [{ id: r.id, author, at: r.at, until: r.until, body, ...(own || saw.has(r.id) ? { seen: true } : {}), ...(own ? { mine: true, views: r.views } : {}), ...(does ? { reacted: does } : {}) }]
   })
 }
+/** For people/reports.ts: whose it is and what it says, for whoever sees it. */
+export async function storyAt(c: Ctx, id: string): Promise<{ id: string; by: string; text: string }> {
+  const r = await c.one<Row>(sql`SELECT * FROM stories s WHERE id = ${id} AND ${seen(c)}`), b = r && JSON.parse(r.body) as Body
+  if (!b) throw lost('That story')
+  return { id, by: r!.by_id, text: b.words ?? b.poll?.ask ?? '' }
+}
 interface Head extends Pick<Story, 'id' | 'author' | 'at' | 'until' | 'seen' | 'mine'> { /** Their own laps in it, for `records`. */ own: string[]; record?: boolean }
 /** Of each no more than that it is there, for a row of them: `dressed` leaves out the same ones. Of a lap it is asked only whether the reader sees it, not what it is. */
 async function heads(c: Ctx, rows: readonly Row[]): Promise<Head[]> {

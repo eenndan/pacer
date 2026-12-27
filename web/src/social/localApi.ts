@@ -1032,6 +1032,8 @@ export class LocalApi implements SocialApi {
       await this.keep([{ put: { id: this.mine('report', report.id), report } }], s)
       return report
     }
+    // Of the sample's messages, stories and comparisons a browser by itself keeps no report: there it is about whoever made them (Moderate.tsx).
+    if (kind !== 'driver' && kind !== 'lap' && kind !== 'comment') throw new SocialError('invalid', 'That cannot be reported.')
     const said = kind === 'comment' ? s.comments.find((c) => c.id === id && s.posts.some((p) => p.id === c.postId)) : null
     if (kind === 'comment' && !said) throw new SocialError('not-found', "That comment isn't here any more.")
     const lap = kind === 'driver' ? null : this.find(s, said?.postId ?? id), who = said?.author ?? lap?.author ?? this.userOf(s, id)

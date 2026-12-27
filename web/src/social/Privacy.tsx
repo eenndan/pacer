@@ -19,7 +19,7 @@ const TALK: Record<Commenters, string> = { everyone: 'Everyone', followers: 'Fol
 const HOLDS = ['Your name and handle', "The track's name, length and outline", 'The lap time, how sure GPS is of it, and its thirds; of a session, every lap', 'Speed, line and g-forces along the lap', 'Class, conditions and caption', 'That another logger recorded it, where one did', 'Kart type and tyre age, if you typed them; your weight only for whom you chose', 'The day you shared it', "With a video: the lap's picture and sound"]
 const LEFT = ['The place on Earth', "The recording's file name", 'When it was recorded', 'The camera']
 
-const whatOf = (r: Report): string => (r.about ? `The ${r.kind} ${r.about.name}` : r.kind === 'driver' ? r.who!.name : `${r.who!.name}'s ${r.kind}`)
+const whatOf = (r: Report): string => (r.about ? `The ${r.kind} ${r.about.name}` : r.kind === 'driver' ? r.who!.name : !r.who ? `“${r.text ?? ''}”` : `${r.who.name}'s ${r.kind === 'analysis' ? 'comparison' : r.kind}`)
 
 function Drivers(props: { title: string; none: string; undo: string; list: User[]; off: (u: User) => void }) {
   return (

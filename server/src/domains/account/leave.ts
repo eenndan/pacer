@@ -41,7 +41,8 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['clubThings', sql`SELECT * FROM club_things WHERE by_id = ${me}`],
     ['challenges', sql`SELECT * FROM challenges WHERE made_by = ${me}`],
     ['hiddenGroups', sql`SELECT kind, id, at FROM hidden_groups WHERE user_id = ${me}`],
-    ['reports', sql`SELECT id, kind, about_id, reason, at FROM reports WHERE by_id = ${me}`],
+    ['reports', sql`SELECT id, kind, about_id, reason, at, words, name, mail, ref FROM reports WHERE by_id = ${me}`],
+    ['objections', sql`SELECT id, at, text, done_at, back, answer FROM objections WHERE user_id = ${me}`],
     ['analyses', sql`SELECT * FROM analyses WHERE author_id = ${me}`],
     ['analysisComments', sql`SELECT * FROM analysis_comments WHERE author_id = ${me}`],
     ['conversations', sql`SELECT t.id, t.name, t.made_at, t.last_at, p.seen_at, p.muted, p.left_at, p.request FROM thread_people p JOIN threads t ON t.id = p.thread_id WHERE p.user_id = ${me}`],
@@ -125,8 +126,13 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
     sql`UPDATE comments SET gone_at = ${c.now} WHERE author_id = ${id} AND gone_at IS NULL`,
     recountComments(sql`id IN (SELECT lap_id FROM comments WHERE author_id = ${id})`),
     // Reports by this person lose their name with the row (SET NULL); one about them is settled, and keeps nothing of what they wrote.
-    sql`UPDATE reports SET was = ${JSON.stringify({ who: NOBODY })}, done_at = COALESCE(done_at, ${c.now}), outcome = COALESCE(outcome, 'gone') WHERE about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN (SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id})`,
+    // What staff wrote of them, in the Activity of whoever had reported it.
+    sql`DELETE FROM news WHERE (user_id, key) IN (SELECT by_id, 'report:' || kind || ':' || about_id FROM reports WHERE by_id IS NOT NULL AND (about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN (SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id})))`,
+    sql`UPDATE reports SET was = ${JSON.stringify({ who: NOBODY })}, done_at = COALESCE(done_at, ${c.now}), outcome = COALESCE(outcome, 'gone'), words = NULL, why = NULL WHERE about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN (SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id})`,
     sql`UPDATE reports SET was = json_set(was, '$.who', json(${JSON.stringify(NOBODY)})) WHERE (kind = 'club' AND about_id IN (SELECT id FROM clubs WHERE made_by = ${id})) OR (kind = 'challenge' AND about_id IN (SELECT id FROM challenges WHERE made_by = ${id}))`,
+    // Nor what they said of others, nor whom to answer. What staff did stays in the log, without whose it was.
+    sql`UPDATE reports SET words = NULL, name = NULL, mail = NULL WHERE by_id = ${id} OR mail = (SELECT email FROM users WHERE id = ${id})`,
+    sql`UPDATE staff_log SET about_id = 'gone', why = NULL WHERE who_id = ${id}`,
     // The laps, with all that hangs on them; then what others were told of them.
     ...without(own),
     sql`DELETE FROM news WHERE who_id = ${id}`,

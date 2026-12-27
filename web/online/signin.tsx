@@ -32,23 +32,23 @@ function useDoing(): [busy: boolean, error: string | null, run: (f: () => Promis
 const useFirst = <T extends HTMLElement>() => { const r = useRef<T>(null); useEffect(() => r.current?.focus({ preventScroll: true }), []); return r }
 
 /** Where the server asks for it: that a person wants the code, shown in a window of its own. */
-async function person(): Promise<string | null> {
+export async function person(line = 'A small window asks once, then the code is sent.'): Promise<string | null> {
   let got: string | null = null
-  await openSheet({ title: 'Are you a person?' }, (close) => <Person done={(t) => { got = t; close() }} />)
+  await openSheet({ title: 'Are you a person?' }, (close) => <Person line={line} done={(t) => { got = t; close() }} />)
   return got
 }
-function Person(props: { done: (token: string) => void }) {
+function Person(props: { line: string; done: (token: string) => void }) {
   const [open, set] = useState(false), asks = useRef<ReturnType<typeof askPerson> | null>(null)
   useEffect(() => () => asks.current?.close(), [])
   return (
     <div class="si">
-      <p class="k-meta">A small window asks once, then the code is sent.</p>
+      <p class="k-meta">{props.line}</p>
       <button type="button" autofocus class="k-btn primary big wide" onClick={() => { set(true); (asks.current ??= askPerson(props.done)).open() }}>{open ? 'Open it again' : 'Continue'}</button>
       {open ? <p class="k-meta" role="status">Waiting for the small window…</p> : null}
     </div>
   )
 }
-const sendCode = (email: string, what: What): Promise<string> => send(email, what, person)
+const sendCode = (email: string, what: What): Promise<string> => send(email, what, () => person())
 
 const AGAIN = 30
 /** The code that came by mail. */
@@ -154,7 +154,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
   const welcome = () => { toast('Welcome'); props.done() }
   const mail = (e: Event) => { e.preventDefault(); void run(async () => { sent(await sendCode(email.trim(), 'sign-in')); go('code') }) }
   if (!st) return <div class="si">{error ? <><Wrong line={error} /><button type="button" class="k-btn" onClick={look}>Try again</button></> : <><Skeleton h={52} radius={12} /><Skeleton h={52} radius={12} /></>}</div>
-  if (st.shut) return <Shut user={st.shut} again={st.refused && (async () => { await api.signOut(); anew(); go('start'); know(await state()) })} />
+  if (st.shut) return <Shut user={st.shut} objected={st.objected} again={st.refused && (async () => { await api.signOut(); anew(); go('start'); know(await state()) })} />
   if (step === 'texts') return <Accept {...asked!} done={entered} back={() => { say(null); go('start') }} />
   if (step === 'name') return <Name user={st.me!} done={() => { anew(); welcome() }} />
   if (step === 'offer') return <Offer done={props.done} />
@@ -171,6 +171,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
       {byKey && byMail ? <p class="si-or k-meta">or</p> : null}
       {first ? byMail : byKey}
       {!byKey && !byMail ? <p>Sign out, then in again.</p> : null}
+      {prove ? null : <a class="k-link k-meta" href="#/notice">Report a problem</a>}
     </form>
   )
 }

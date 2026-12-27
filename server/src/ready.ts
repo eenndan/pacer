@@ -3,6 +3,8 @@
 import type { Env } from './ctx'
 import { told } from './log'
 
+/** What the clean-up says it was asked by (cron.ts): no visitor has this address, for a server that says "local" answers none that is not this machine's. */
+export const CRON = 'https://cron.invalid/'
 /** A developer's own machine: by the setting and by the address both. */
 export const localAt = (env: Env, req: Request): boolean => env.STAGE === 'local' && /^(localhost|127\.0\.0\.1)$/.test(new URL(req.url).hostname)
 
@@ -47,6 +49,7 @@ async function missing(env: Env): Promise<string[]> {
 export const forStrangers = (env: Env): string[] => [
   !env.TURNSTILE_SITE_KEY && 'Turnstile before a code is sent (TURNSTILE_SITE_KEY, TURNSTILE_SECRET)',
   !(env.RATE && env.RATE_MEDIA) && 'Cloudflare\'s rate limiting (the bindings RATE and RATE_MEDIA)',
+  !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(env.CONTACT_MAIL ?? '') && 'an address people can write to (CONTACT_MAIL)',
 ].filter((x) => x !== false)
 
 /** The one thing a module keeps: that all is there, for good, or that it is not, for a minute (rows can go without a new version, settings cannot). Of no request. */
