@@ -107,7 +107,8 @@ As it stands after SRV-98 (2026-12-26). What only the owner can choose is in [OW
    (`server/scripts/try/costs.mjs`). *Left*: a request that is refused still costs what Cloudflare asks for a request, $0.30 a million, and only its own rules in front of the server stop that; and an attacker with a hundred lines has a hundred times as much.
 2. **Codes to somebody who did not ask.** One network has 8 mails a day sent to an address, all together 60, and the owner is not locked out by that. A browser that was in the account before has a share of its own; after the first 20 of strangers a code
    has twelve digits, so no more guesses are open than before (100 a day in a million). Whoever has eight networks or more can still use up the 60, and then a device that is new gets none until the next day. With Turnstile, whoever
-   does not show that they are a person uses up nothing.
+   does not show that they are a person uses up nothing. (Its script, at `check.` before the page's host, could set cookies for the whole domain: none that is read as a session, but so many that a browser drops ours. Accepted; only
+   another domain would end it.)
 3. **Nobody from outside has looked**, and nothing was tried on Cloudflare's network: that the address of a visitor cannot be made up there is concluded from its pages, not seen. Turnstile and the rate limit were tried against stand-ins alone.
 4. **Reports.** They can be made about messages, stories and comparisons too, and at `#/notice` by somebody without an account, with a link, a reason, a name and an address, and that it is said in good faith. A number comes at once, and an answer once
    staff decided. Staff get a mail within a quarter of an hour (once an hour at most), write why, and all they do is in a log. Whose account is shut gets the reason by mail and can object once signed in. What was told in words is settled as "something was done", and what is gone meanwhile is said to be gone. *Left*: people.
