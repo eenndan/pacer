@@ -151,8 +151,6 @@ export function askEarly(id: string): void {
   const p = api.post(id)
   p.catch(() => {})   // whoever wants it asks again, and says what is wrong
   early.set(id, p)
-  // Of a press that came to nothing it is not given out when it is old.
-  setTimeout(() => { if (early.get(id) === p) early.delete(id) }, 8000)
 }
 /** What was asked early is given once; from then on it is asked for as ever. */
 export function postOf(id: string): Promise<LapPost> {

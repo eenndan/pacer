@@ -19,13 +19,10 @@ export const arrived = (): Promise<void> => over.then(() => new Promise((ok) => 
 }))
 // The page is fetched at the press, not in the frame that is held for its picture: the first lap of a visit had all of that in one (WEB-242). A finger that comes down to scroll is no
 // press: it had the whole page read in the scroll's first frames (SRV-96). The browser takes such a finger away (pointercancel) within some hundredths of a second.
-let pressed: ReturnType<typeof setTimeout> | undefined, want = ''
-/** Any other page too: what its address asks for (SocialApp.tsx), while the finger is still down. */
-let ahead: (hash: string) => void = () => {}
-export const onPress = (f: typeof ahead): void => { ahead = f }
-const fetchPage = (): void => { clearTimeout(pressed); pressed = undefined; if (want) ahead(want); else void import('./LapPage').catch(() => {}) }
-addEventListener('pointerdown', (e) => { const t = e.target as Element, a = t.closest?.('a[href^="#/"]'); if (!a && !t.closest?.('.k-media')) return; want = a?.getAttribute('href') ?? ''; if (e.pointerType === 'mouse') fetchPage(); else { clearTimeout(pressed); pressed = setTimeout(fetchPage, 90) } }, { passive: true, capture: true })
-addEventListener('pointerup', () => { if (pressed) fetchPage() }, { passive: true, capture: true })
+let pressed: ReturnType<typeof setTimeout> | undefined
+const fetchLap = (): void => { clearTimeout(pressed); pressed = undefined; void import('./LapPage').catch(() => {}) }
+addEventListener('pointerdown', (e) => { if ((e.target as Element).closest?.('.k-media, a[href^="#/lap/"]')) { if (e.pointerType === 'mouse') fetchLap(); else { clearTimeout(pressed); pressed = setTimeout(fetchLap, 90) } } }, { passive: true, capture: true })
+addEventListener('pointerup', () => { if (pressed) fetchLap() }, { passive: true, capture: true })
 addEventListener('pointercancel', () => { clearTimeout(pressed); pressed = undefined }, { passive: true, capture: true })
 const can = (): boolean => !moving && !!(document as Doc).startViewTransition && !reducedMotion() && !document.hidden
 const inView = (e: Element): boolean => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 40 && r.top < innerHeight - 40 }
