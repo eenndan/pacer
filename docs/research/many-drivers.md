@@ -314,3 +314,24 @@ other on equal stores, one machine of four cores.
 3. **News** are a quarter of what a lap takes in the database, 1.4 of 5.8 KB, most of it in their six indexes.
 4. **Closing an account** goes through all laps once, for those kept out of a file: an index would lead other
    questions astray. Taking everything out turns a long list over from its start for each 200 rows.
+
+## The other end: one owner's copy
+
+SRV-99. `many.mjs --laps 250 --people 130 --tracks 12` beside the sample: 154 drivers, 460 laps, no films; `npm run dev`, one Linux machine of four cores, one try of each. A laptop was not measured.
+
+| | before | now |
+|---|---|---|
+| from `npm run dev` to an answer, nothing changed | 24 s | 2 s |
+| the same, something of the page changed | 24 s | 22 s |
+| the first question, and the next | 46 ms, 26 ms | the same |
+| Home, a first visit in a browser, until nothing is on its way in it | 1.7 s | 1.2 s |
+| Explore, Records, Tracks, a driver | 0.4 to 1.7 s | 0.4 to 2.1 s |
+| memory when it is up, and after six pages | 455 MB, 625 MB | 467 MB, 648 MB |
+| a processor, at rest | 1 % | 1 % |
+| the database on disk | 19 MB | 20 MB |
+
+- **What was slow was the start**: the page was built anew each time (20 s), and wrangler took 2 s to find that no migration was waiting. Both are now told from the files.
+- **The clean-up never came**: `wrangler dev` knows no timetable, so files nobody had any more stayed for good and a challenge's end was told to nobody. `npm run dev` now asks for it, on the owner's own state alone.
+- **Memory** is wrangler (300 MB of it) and the database's simulator. Nothing of ours is in that that could go.
+- **Laps stay long on a laptop**: they are made short after a week in which the clean-up came at least every two hours, and a laptop sleeps. It would win 2.7 of 20 MB, which the file keeps for what comes next.
+  With films, those are what fills the disk.
