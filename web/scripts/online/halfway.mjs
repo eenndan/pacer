@@ -1,0 +1,74 @@
+// A page half loaded, and the line goes (SRV-94): PACER_SERVER=http://127.0.0.1:8787 node scripts/online/halfway.mjs [--all | parts of names [a way]]
+// By itself two pages in two ways, for each pull request; `--all`: each page in every way, four minutes.
+// Each page in a browser that was never here, as from a link that somebody sent. The line goes after a part of what it asks for, app files too, for ten seconds. Meanwhile it has to say
+// what it waits for; and once the line is back it has to have, by itself, all that it has on a good line.
+import { chromium } from 'playwright'
+
+const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', [, , asked = '', onlyWay = ''] = process.argv, few = process.argv.length < 3, only = few ? 'home,lap' : asked === '--all' ? '' : asked, AWAY = 10_000
+/** `share`: of what a good line brings, so much came. `hangs`: nobody says that it is dead. */
+const WAYS = { 'the page, and nothing of it': { api: 0 }, 'cut a third of the way': { share: 0.33 }, 'cut two thirds of the way': { share: 0.67 }, 'silent half-way': { share: 0.5, hangs: true } }
+const PAGES = { home: '#/', watch: '#/watch', explore: '#/explore', lap: '#/lap/s1', driver: '#/u/apex_otter', tracks: '#/tracks', track: '#/track/{track}', compare: '#/compare?a=s1&b=s2', clubs: '#/clubs', comparisons: '#/analysis', activity: '#/activity', messages: '#/messages', library: '#/library' }
+let bad = 0
+const table = {}, wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
+const until = async (f, ms) => { for (const end = Date.now() + ms; Date.now() < end;) { if (await f().catch(() => false)) return true; await wait(250) } return false }
+let free = 4
+const line = [], turn = async (f) => { if (free) free--; else await new Promise((ok) => line.push(ok)); try { return await f() } finally { const next = line.shift(); if (next) next(); else free++ } }
+/** What is written there, without what moves by itself: figures and times. */
+const words = async (page) => new Set((await page.locator('main').last().innerText()).toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length > 3))
+async function open(state) { const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, storageState: state }), page = await ctx.newPage(); page.setDefaultTimeout(8000); return { ctx, page } }
+try {
+  const one = await open(), ask = async (path, ...args) => (await (await one.page.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data: Object.fromEntries(args.map((v, i) => [i, v])) })).json()).value
+  await one.page.goto(BASE); await ask('more/account/local', `half_${Math.random().toString(36).slice(2, 7)}`)
+  const track = (await ask('social/post', 's1')).track.id, state = (await one.page.reload(), await wait(1500), await one.ctx.storageState())   // who reads is known to this browser
+  await one.ctx.close()
+  await Promise.all(Object.entries(PAGES).filter(([n]) => only.split(',').some((o) => n.includes(o))).map(async ([name, at]) => {
+    const url = `${BASE}/${at.replace('{track}', track)}`, good = await turn(async () => {
+      const { ctx, page } = await open(state)
+      let n = 0
+      await ctx.route('**/*', (r) => { if (!/\/media\//.test(r.request().url())) n++; return r.continue() })
+      await page.goto(url)
+      // All of it: what is written there has stayed the same for a while.
+      let was = '', since = Date.now()
+      await until(async () => { const now = [...await words(page)].sort().join(); if (now !== was || await page.locator('main [aria-busy=true]').count()) { was = now; since = Date.now() } return now && Date.now() - since > 3000 }, 25_000)
+      const is = { n, words: await words(page) }
+      await ctx.close()
+      return is
+    })
+    await Promise.all(Object.entries(WAYS).filter(([w]) => (few ? /nothing|third of/.test(w) : w.includes(onlyWay))).map(([way, how]) => turn(async () => {
+      const { ctx, page } = await open(state), out = [], held = []
+      let n = 0, dead = false, timer = 0
+      const most = how.api === undefined ? Math.max(3, Math.round(good.n * how.share)) : Infinity
+      await ctx.route('**/*', (r) => {
+        const is = r.request().url()
+        if (is.startsWith('data:')) return r.continue()
+        if (!timer && (n++ >= most || (how.api === 0 && is.includes('/api/')))) { dead = true; timer = setTimeout(() => { dead = false; for (const x of held) void x.abort().catch(() => {}) }, AWAY) }
+        if (!dead) return r.continue()
+        return how.hangs ? void held.push(r) : r.abort()
+      })
+      try {
+        await page.goto(url, { waitUntil: 'commit' })
+        if (!(await until(async () => dead, 8000))) { out.push('nothing more was asked') } else {
+          await wait(AWAY - 1000)
+          const says = (await page.locator('body').innerText()).match(/offline|doesn't answer|is slow|didn't load|still trying|waiting/i)
+          if (!says) out.push(`says nothing of it: "${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 80)}"`)
+          let left = [...good.words]
+          if (!(await until(async () => { const is = await words(page); left = [...good.words].filter((w) => !is.has(w)); return is.size > 0 && left.length <= good.words.size * 0.06 }, 22_000))) out.push(`${left.length} of ${good.words.size} words never come: ${left.slice(0, 12).join(' ')}`)
+          const byHand = page.getByRole('button', { name: /try again|load it again|reload/i }).filter({ visible: true })
+          if (!(await until(async () => !(await byHand.count()), 14_000))) out.push('it wants to be asked again by hand')
+        }
+      } catch (e) { out.push(`could not be tried: ${e.message.split('\n')[0]}`) }
+      if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}-${way.replace(/\W+/g, '-')}.png` })
+      const say = out.join('; ') || 'holds'
+      if (out.length) bad++
+      ;(table[name] ??= {})[way] = say
+      console.log(`${out.length ? 'FAIL' : 'ok  '} ${name}, ${way}${out.length ? `: ${say}` : ''}`)
+      clearTimeout(timer)
+      await ctx.close()
+    })))
+  }))
+  const ways = Object.keys(WAYS).filter((w) => (few ? /nothing|third of/.test(w) : w.includes(onlyWay)))
+  console.log(`\n| | ${ways.join(' | ')} |\n|---|${ways.map(() => '---').join('|')}|`)
+  for (const [name, by] of Object.entries(table)) console.log(`| ${name} | ${ways.map((w) => by[w] ?? '–').join(' | ')} |`)
+} finally { await browser.close() }
+process.exit(bad ? 1 : 0)

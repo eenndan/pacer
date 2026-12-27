@@ -18,9 +18,10 @@ import { deal } from './edge-runner.mjs'
 
 /** Seconds each takes alone. `empty`: on a server with nobody and nothing on it. `own`: it starts what it needs itself. `bare`: it takes no folder for pictures, but names of
  *  its own cases, and with a folder it asked nothing and said that all was well.
+ *  `of`, `args`: the same file run another way: a few cases are for each pull request, and all of them for afterwards.
  *  `alone`: it holds films that a browser makes to a time, so nobody computes beside it: after the others, by itself. */
 const WALKS = {
-  again: { s: 13, bare: true }, another: { s: 45 }, day: { s: 32 }, dayfound: { s: 60 }, due: { s: 15 }, duel: { s: 11 }, eyes: { s: 14 }, felt: { s: 150, empty: true }, filed: { s: 25 }, first: { s: 105, empty: true }, keep: { s: 69, alone: true }, keys: { s: 16 }, laid: { s: 57 }, learn: { s: 47, empty: true }, left: { s: 88, empty: true }, midway: { s: 15 }, newcomer: { s: 94 }, notices: { s: 44 }, outlasts: { s: 82 }, person: { s: 45, own: true }, pictures: { s: 116 }, resent: { s: 7 }, signin: { s: 15 }, signout: { s: 13 }, tabs: { s: 29 }, together: { s: 233, empty: true }, two: { s: 40 },
+  again: { s: 13, bare: true }, another: { s: 45 }, badline: { s: 35, bare: true }, badlines: { s: 170, bare: true, of: 'badline', args: ['--all'] }, day: { s: 32 }, dayfound: { s: 60 }, due: { s: 15 }, duel: { s: 11 }, eyes: { s: 14 }, felt: { s: 150, empty: true }, filed: { s: 25 }, first: { s: 105, empty: true }, halfway: { s: 45, bare: true }, halfways: { s: 240, bare: true, of: 'halfway', args: ['--all'] }, keep: { s: 69, alone: true }, keys: { s: 16 }, laid: { s: 57 }, learn: { s: 47, empty: true }, left: { s: 88, empty: true }, midway: { s: 15 }, newcomer: { s: 94 }, notices: { s: 44 }, outlasts: { s: 82 }, person: { s: 45, own: true }, pictures: { s: 116 }, pressed: { s: 12, bare: true }, resent: { s: 7 }, signin: { s: 15 }, signout: { s: 13 }, tabs: { s: 29 }, together: { s: 233, empty: true }, two: { s: 40 },
 }
 /** What is no walk to be run by itself, and why. */
 const NOT = {
@@ -36,7 +37,7 @@ const wrong = (why) => { console.error(why); process.exit(2) }
 if (!(part >= 1 && part <= parts) || !(jobs >= 1)) wrong('--shard takes I/N, 1 ≤ I ≤ N, and --jobs a whole number from 1')
 const files = readdirSync(join(web, 'scripts/online')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4))
 for (const f of files) if (!WALKS[f] === !NOT[f]) wrong(`scripts/online/${f}.mjs is to stand in WALKS or in NOT of scripts/online.mjs`)
-for (const n of [...Object.keys(WALKS), ...Object.keys(NOT)]) if (!files.includes(n)) wrong(`there is no scripts/online/${n}.mjs`)
+for (const n of [...Object.entries(WALKS).map(([n, w]) => w.of ?? n), ...Object.keys(NOT)]) if (!files.includes(n)) wrong(`there is no scripts/online/${n}.mjs`)
 for (const n of only) if (!WALKS[n]) wrong(`no online walk is called ${n}: ${Object.keys(WALKS).join(', ')}`)
 const names = deal(Object.keys(WALKS).filter((n) => (!only.length || only.includes(n)) && (!quick || WALKS[n].s <= QUICK_S)), parts, (n) => WALKS[n].s)[part - 1]
 if (!names.length && parts === 1) wrong('none of these is quick')
@@ -77,7 +78,7 @@ const begin = (empty) => (begun[empty] ??= (async () => { const state = join(tmp
 let bad = 0
 const t0 = Date.now(), s = (ms) => `${(ms / 1000).toFixed(0)} s`
 async function run(name) {
-  const { empty = false, own = false, bare = false, s: secs } = WALKS[name], dir = join(tmp, name), log = join(dir, 'walk.log'), pics = join(pictures, name)
+  const { empty = false, own = false, bare = false, of = name, args: more = [], s: secs } = WALKS[name], dir = join(tmp, name), log = join(dir, 'walk.log'), pics = join(pictures, name)
   let up, from = Date.now()
   try {
     for (const d of [dir, pics]) mkdirSync(d, { recursive: true })
@@ -87,7 +88,7 @@ async function run(name) {
     else { const turn = before; before = turn.then(() => wait(12_000)); await turn }
     if (over) return
     from = Date.now()
-    const out = openSync(log, 'a'), p = start(join(web, 'node_modules/.bin/tsx'), [`scripts/online/${name}.mjs`, ...(bare ? [] : [pics])], { cwd: web, stdio: ['ignore', out, out], env: { ...process.env, NODE_NO_WARNINGS: '1', ...(process.env.CI ? { PACER_PLAIN: '1' } : {}), PACER_PYTHON: python, PACER_FFMPEG: ffmpeg, ...(up ? { PACER_SERVER: up.url, PACER_STATE: state } : {}) } })
+    const out = openSync(log, 'a'), p = start(join(web, 'node_modules/.bin/tsx'), [`scripts/online/${of}.mjs`, ...(bare ? more : [pics])], { cwd: web, stdio: ['ignore', out, out], env: { ...process.env, NODE_NO_WARNINGS: '1', ...(process.env.CI ? { PACER_PLAIN: '1' } : {}), PACER_PYTHON: python, PACER_FFMPEG: ffmpeg, ...(up ? { PACER_SERVER: up.url, PACER_STATE: state } : {}) } })
     closeSync(out)
     const code = await Promise.race([new Promise((ok) => p.on('exit', (c, sig) => ok(c ?? sig))), wait(Math.max(120, secs * PATIENCE) * 1000).then(() => 'time')])
     await stop(p)

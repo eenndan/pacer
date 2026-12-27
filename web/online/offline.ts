@@ -17,17 +17,65 @@ export function useBack(f: (() => void) | undefined): void {
 export const isOut = (): boolean => out
 
 /** Something on the page came out of this browser. */
-let old = false, slow = 0
+let old = false, slow = 0, going = 0
 export const fromHere = (): void => { if (old) return; old = true; if (bar?.isConnected) bar.textContent = words() }
-const words = (): string => (!out ? 'The server is slow. Still waiting' : `${navigator.onLine ? "The server doesn't answer" : "You're offline"}${old ? '. What you see may be old' : ''}`)
+const words = (): string => (going ? `${!out ? '' : navigator.onLine ? "The server doesn't answer. " : "You're offline. "}Not sent yet. Still trying` : !out ? 'The server is slow. Still waiting' : `${navigator.onLine ? "The server doesn't answer" : "You're offline"}${old ? '. What you see may be old' : ''}`)
 /** From a question's start to the answer's: how long is too long to say nothing. */
 export function waiting(): () => void {
   let on = false
   const t = setTimeout(() => { on = true; if (++slow === 1) draw() }, 7000)
   return () => { clearTimeout(t); if (on && !--slow) draw() }
 }
+/** Something the driver sent has no answer yet (due.ts): said before one has put the phone away. */
+export function unsent(): () => void {
+  let on = false
+  const t = setTimeout(() => { on = true; if (++going === 1) draw() }, 3000)
+  return () => { clearTimeout(t); if (on && !--going) draw() }
+}
+/** `most` ms, or until the line is back, and then no less than `least`. */
+export const rest = (most: number, least = 0): Promise<void> => new Promise((ok) => {
+  const from = Date.now(), t = setTimeout(ok, most)
+  if (out) whenBack(() => { const more = from + least - Date.now(); if (more < most) setTimeout(() => { clearTimeout(t); ok() }, Math.max(0, more)) })
+})
+/** The page waits with what it sent for so long; then it has it back. */
+export const MOST_MS = 45_000
+/** Again for as long as nobody answers. The next after 1, 2, 4, 8, 15 s; sooner if the line is back, though not at once each time: one that comes and goes would have used up every try in a moment. */
+export async function tries<T>(f: (n: number) => Promise<T>, missed: (e: unknown) => boolean, most = MOST_MS): Promise<T> {
+  const from = Date.now()
+  for (let n = 0; ; n++) {
+    try { return await f(n) } catch (e) {
+      if (!missed(e) || Date.now() - from >= most) throw e
+      await rest(Math.min(1000 * 2 ** n, 15_000), n ? 250 * 2 ** n : 0)
+    }
+  }
+}
+declare global { interface Window { pacerFile?: (go: () => Promise<unknown>) => Promise<unknown> } }
+/** A file of the app that did not come (scripts/chunk-plugin.mjs): "This page didn't load" stood there though the line was back (SRV-94). One that the server has no more is not waited for. */
+window.pacerFile = (go) => {
+  let gone = 0
+  return tries(() => go().catch(async (e: unknown) => { reached(false); await probe(); if (!out) gone++; throw e }), () => gone < 3, Infinity)
+}
+
+document.getElementById('fell')?.remove()   // said before this file was here (instead.mjs)
+
+/** Something this page asked for did not come, and the page went on without it. */
+let gave = false
+export const gaveUp = (): void => { gave = true }
+addEventListener('hashchange', () => { gave = false })
+/** Whether the page may be made anew: not under somebody's words, a sheet or a film that runs. */
+const free = (): boolean => !document.querySelector('dialog[open]') && ![...document.querySelectorAll<HTMLInputElement>('main.soc :is(textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file]))')].some((e) => e.value !== e.defaultValue) && ![...document.querySelectorAll('video')].some((v) => !v.paused && v.isConnected && !!v.closest('main.soc'))
+/** As if it were pulled down (src/social/touch.ts), and stays where it is. */
+function anew(): void {
+  const y = scrollY, end = Date.now() + 4000
+  dispatchEvent(new Event('pacer:again'))
+  if (y < 80) return
+  let off = false
+  const stop = () => { off = true }, back = () => { if (off || Date.now() > end) return; if (document.documentElement.scrollHeight - innerHeight >= y) return scrollTo(0, y); requestAnimationFrame(back) }
+  for (const e of ['wheel', 'touchstart', 'keydown', 'hashchange']) addEventListener(e, stop, { once: true, passive: true })
+  requestAnimationFrame(back)
+}
 function draw(): void {
-  if (!out && !slow) return void bar?.remove()
+  if (!out && !slow && !going) return void bar?.remove()
   bar ??= Object.assign(document.createElement('button'), { type: 'button', className: 'off-line', title: 'Hide this line' })
   bar.setAttribute('role', 'status')
   bar.textContent = words()
@@ -43,7 +91,7 @@ export function reached(yes: boolean): void {
   // Asked at once whether it is so, and said only if it is: a connection that broke while the line was gone says so as it is back, and the page called the server away then (SRV-92).
   if (yes || !navigator.onLine) draw()
   else setTimeout(() => { if (out) draw() }, 1000)
-  if (yes) { dispatchEvent(new Event('pacer:back')); clearTimeout(timer); const run = [...heard, ...missing]; heard.clear(); for (const f of run) f() } else { wait = 3200; look(); void probe() }
+  if (yes) { dispatchEvent(new Event('pacer:back')); clearTimeout(timer); const all = gave && free(), run = [...heard, ...(all ? [] : missing)]; heard.clear(); gave = false; for (const f of run) f(); if (all) anew() } else { wait = 3200; look(); void probe() }
 }
 function look(): void {
   clearTimeout(timer)

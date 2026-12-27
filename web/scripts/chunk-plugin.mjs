@@ -1,7 +1,8 @@
 // The page's dynamic imports (WEB-133): Vite wraps each one in a helper that fetches the chunk's style sheets first. This is
 // that helper, smaller, and it tries once more. A chunk can fail to come for a moment (a lost connection, a 503), and WebKit
 // refuses every import still under way when the page is left: asked again half a second later the first is there, and the
-// second is never asked, nor said to have failed, because the page is gone. What fails twice is the caller's to say.
+// second is never asked, nor said to have failed, because the page is gone. What fails twice is the caller's to say;
+// in the online app it is asked for until the line is back (online/offline.ts `pacerFile`, SRV-94).
 // Vite's own remembers a style sheet as fetched even when it did not come; here it is forgotten, or the page would open bare.
 // What index.html names itself is looked for once: gone through anew for each of a page's 100 files it took a slow phone a third of a second (SRV-92).
 //
@@ -46,7 +47,7 @@ const fetched = (href) => held[href] ??= new Promise((ok, no) => {
 })
 export const __vitePreload = (load, name) => {
   const go = () => Promise.all(name?.length ? needs(name).map(fetched) : []).then(load)
-  return go().catch(() => new Promise((ok) => setTimeout(ok, 500)).then(go))
+  return go().catch(() => new Promise((ok) => setTimeout(ok, 500)).then(go)).catch((e) => window.pacerFile ? pacerFile(go) : Promise.reject(e))
 }
 `
 

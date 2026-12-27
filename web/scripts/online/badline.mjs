@@ -1,0 +1,154 @@
+// One bar at the track (SRV-94): each thing one can send, on a line that fails in each way: PACER_SERVER=http://127.0.0.1:8787 node scripts/online/badline.mjs [--all | a part of a name [a way]]
+// By itself the few that say most, for each pull request; `--all`: each in every way, three minutes.
+// It has to be there once, the page has to say what is so, and nothing typed may be lost. By real clicks, as a table; what does not hold is a FAIL.
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium } from 'playwright'
+import { sampleDrive } from '../../../server/scripts/client.mjs'
+
+const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', salt = Math.random().toString(36).slice(2, 7), [, , asked = '', onlyWay = ''] = process.argv, all = asked === '--all', only = all ? '' : asked, few = process.argv.length < 3
+const WAYS = {
+  before: 'cut before it leaves', after: 'taken, and the answer lost', late: 'answered after 20 s', shut: 'closed before it leaves', gone: 'closed once it is taken', twice: 'pressed twice', away: 'nothing for a minute',
+}
+const FEW = { things: ['a comment', 'a message', 'a like', 'a comparison'], ways: ['after', 'shut'] }
+const dir = mkdtempSync(join(tmpdir(), 'pacer-badline-'))
+let bad = 0, made = null
+/** A made-up recording with a film. */
+const recording = () => (made ??= execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nfor p in sg.generate(sys.argv[2], laps=3, chapters=1, ffmpeg=sys.argv[3] or None).paths: print(p)', new URL('../../..', import.meta.url).pathname, dir, process.env.PACER_FFMPEG ?? ''], { encoding: 'utf8' }).trim().split('\n')[0])
+const table = {}, wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
+const until = async (f, ms) => { for (const end = Date.now() + ms; Date.now() < end;) { if (await f().catch(() => false)) return true; await wait(150) } return false }
+/** So many pages at once: most of the time each only waits. */
+let free = 6
+const line_ = [], turn = async (f) => { if (free) free--; else await new Promise((ok) => line_.push(ok)); try { return await f() } finally { const next = line_.shift(); if (next) next(); else free++ } }
+async function person(name) {
+  // Without the worker that keeps the pages: a line it opens is not one that can be cut here.
+  const page = await (await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } })).newPage(), handle = `${name}_${salt}`
+  page.setDefaultTimeout(8000)
+  const ask = async (path, ...args) => { const a = await (await page.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data: Object.fromEntries(args.map((v, i) => [i, v])) })).json(); if (a.error) throw new Error(`${path}: ${a.error.message}`); return a.value }
+  await page.goto(BASE)
+  await ask('more/account/local', handle)
+  await page.reload()
+  return { page, ask, handle }
+}
+try {
+  const given = await sampleDrive(), ways = Object.keys(WAYS).filter((w) => (few ? FEW.ways.includes(w) : !onlyWay || w === onlyWay))
+  delete given.trace.openMs
+  const lap = (p, track, caption = '') => p.ask('social/share', { track, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption, visibility: 'public' })
+  /** For each way a driver and a lap of their own: what one leaves behind is not taken for another's. */
+  const ben = await person('ben'), first = await lap(ben, { name: `Bad line ${salt}` }), track = first.track.id
+  const run = async (way) => {
+    const ann = await person(`ann${way}`), ruth = await person(`ruth${way}`), { ask } = ann
+    const his = await lap(ruth, { id: track }), hers = await lap(ann, { id: track }), t = await ask('community/messages/startThread', [ruth.handle])
+    await ask('social/follow', ruth.handle, true); await ruth.ask('social/follow', ann.handle, true)
+    const x = await ruth.ask('community/analyses/postAnalysis', { a: his.id, b: hers.id, title: 'Two', text: '', notes: [], visibility: 'public' })
+    const at0 = new Date().setHours(0, 0, 0, 0), day = await ruth.ask('community/days/makeDay', { trackId: track, from: at0, to: at0 + 864e5, date: new Date(at0 + 432e5).toISOString().slice(0, 10) })
+    await ruth.ask('community/days/askToDay', day.id, [ann.handle])
+    const club = await ask('social/makeClub', { name: `Bad ${way} ${salt}`, homeTrackId: track })
+    const ctx = ann.page.context()
+    const thingsOn = (page) => {
+    const main = page.locator('body'), button = (n, of = main) => of.getByRole('button', { name: n }).filter({ visible: true }).first(), box = (n) => main.getByRole('textbox', { name: n }).or(main.getByRole('combobox', { name: n })).filter({ visible: true }).first()
+    /** `there`: how often the server has it. `sent`: the page shows it as done. `kept`: the words are still where they were typed. */
+    const typed = (words, path, at, field, there, shown, into) => ({ path, at, into, open: async () => { await into?.(); await box(field).waitFor({ timeout: 25_000 }); await box(field).fill(words) }, press: () => box(field).press('Enter'), there, sent: async () => (await box(field).inputValue()) === '' && await shown(), kept: async () => (await box(field).inputValue()).includes(words), again: () => box(field).press('Enter') })
+    const pressed = (path, at, name, there, sent) => ({ path, at, open: () => button(name).waitFor(), press: () => button(name).click(), there, sent, again: () => button(name).click() })
+    const seen = (words) => () => main.getByText(words, { exact: true }).filter({ visible: true }).first().isVisible()
+    const comments = () => button(/comments?$/).click()
+    return {
+      'a comment': typed('Later there', 'community/places/commentAt', `#/lap/${his.id}`, 'Add a comment', async () => (await ask('community/places/commentsAt', his.id)).filter((c) => c.text === 'Later there').length, seen('Later there'), comments),
+      'a comment on a comparison': typed('Both early', 'community/analyses/commentAnalysis', `#/analysis/${x.id}`, 'Your comment', async () => (await ask('community/analyses/analysisComments', x.id)).filter((c) => c.text === 'Both early').length, seen('Both early')),
+      'a message': typed('See you', 'community/messages/send', `#/messages/${t.id}`, /^Message to/, async () => (await ask('community/messages/messages', t.id)).items.filter((m) => m.text === 'See you').length, seen('See you')),
+      'a like': pressed('social/like', `#/lap/${his.id}`, /^Like/, async () => Number((await ask('social/post', his.id)).likedByMe), async () => (await button(/^Like/).getAttribute('aria-pressed')) === 'true'),
+      'a follow': pressed('social/follow', `#/u/${ben.handle}`, /^Follow(ing)?$/, async () => Number((await ask('social/user', ben.handle)).following), async () => (await button(/^Follow(ing)?$/).getAttribute('aria-pressed')) === 'true'),
+      'an answer to a day': pressed('community/days/joinDay', `#/day/${day.id}`, 'I was there', async () => Number((await ask('community/days/day', day.id)).me === 'in'), async () => !(await button('I was there').isVisible())),
+      'a report': { path: 'social/report', at: `#/lap/${his.id}`, open: async () => { await button(/^More/).click(); await page.getByRole('menuitem', { name: /report/i }).or(page.getByRole('button', { name: /report/i })).first().click(); await page.getByRole('button', { name: /^Report the/ }).click(); await page.getByRole('radio').first().check() },
+        press: () => page.getByRole('button', { name: 'Report', exact: true }).click(), there: async () => (await ask('social/reports')).length, sent: () => page.getByRole('dialog').getByRole('status').isVisible(), kept: () => page.getByRole('radio').first().isChecked(), again: () => page.getByRole('button', { name: 'Report', exact: true }).click() },
+      'a comparison': { path: 'community/analyses/postAnalysis', at: `#/analysis/new?a=${hers.id}&b=${his.id}`, open: () => page.getByRole('textbox', { name: /title/i }).first().fill('Mine then'), press: () => page.getByRole('button', { name: 'Post', exact: true }).last().click(),
+        there: async () => (await ask('community/analyses/analyses', { handle: ann.handle })).items.filter((a) => a.title === 'Mine then').length, sent: async () => /#\/analysis\/an-/.test(page.url()), kept: async () => (await page.getByRole('textbox', { name: /title/i }).first().inputValue()) === 'Mine then', again: () => page.getByRole('button', { name: 'Post', exact: true }).last().click() },
+      "a club's day": { path: 'more/clubs/planDay', at: `#/club/${club.id}`, open: async () => { await page.getByRole('button', { name: /day/i }).first().click(); await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Winter') }, press: () => page.getByRole('button', { name: 'Make the day' }).click(),
+        there: async () => (await ask('more/clubs/days', club.id)).length, sent: async () => !(await page.getByRole('dialog').isVisible()), kept: async () => (await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).inputValue()) === 'Winter', again: () => page.getByRole('button', { name: 'Make the day' }).click() },
+      'a lap with its film': { path: 'social/share', at: '#/analyse', open: async () => {
+        await page.locator('input[type=file]').first().setInputFiles(recording())
+        const open = button('Open analysis'), share = main.getByRole('button', { name: 'Share', exact: true })
+        await share.or(open).first().waitFor({ timeout: 90_000 }); await open.click({ timeout: 3000 }).catch(() => {}); await share.click()
+        await page.getByRole('menuitem', { name: /^Post lap/ }).first().click(); await page.getByRole('combobox', { name: 'Caption' }).fill('Bad lap'); await wait(1200) },
+        // Where nobody has been it asks what the track is called.
+        press: async () => { await button('Post').click(); const called = page.getByLabel("Track's name"); if (await called.waitFor({ timeout: 1500 }).then(() => true, () => false)) { await called.fill(`Lap ${way} ${salt}`); await called.press('Enter') } }, there: async () => (await ask('social/userLaps', ann.handle)).items.filter((p) => p.caption === 'Bad lap').length,
+        sent: async () => !(await page.getByRole('combobox', { name: 'Caption' }).isVisible()), kept: async () => (await page.getByRole('combobox', { name: 'Caption' }).inputValue()) === 'Bad lap', again: () => button('Post').click(),
+        // Nobody makes the film of a page that is closed: the lap says so.
+        then: async (out) => {
+          const is = async () => { const p = (await ask('social/userLaps', ann.handle)).items.find((p) => p.caption === 'Bad lap'); return p && (await ask('social/post', p.id)) }
+          if (!(await until(async () => (await is()).media?.state === 'failed', 6000))) return out.push(`its film is said to be ${(await is())?.media?.state}`)
+          await page.evaluate((h) => { location.hash = h }, `#/lap/${(await is()).id}`)
+          if (!(await until(() => main.getByText("The video wasn't finished").first().isVisible(), 8000))) out.push('the lap does not say that its film was not made')
+        } },
+      'a comment deleted': { path: 'social/deleteComment', at: `#/lap/${hers.id}`, before: () => ask('community/places/commentAt', hers.id, 'Not this', {}), into: comments, open: async () => { await comments(); await main.locator('[data-id]').filter({ hasText: 'Not this' }).getByRole('button', { name: /more|do/i }).last().click(); await button('Delete').waitFor() },
+        press: () => button('Delete').click(), there: async () => Number(!(await ask('community/places/commentsAt', hers.id)).some((c) => c.text === 'Not this')), sent: async () => !(await main.locator('[data-id]').filter({ hasText: 'Not this' }).first().isVisible()), again: null },
+    }
+    }
+    const names = Object.keys(thingsOn(ann.page)).filter((n, _, all) => (few ? FEW.things.includes(n) : all.includes(only) ? n === only : n.includes(only)))
+    await Promise.all(names.map((name) => turn(async () => {
+      const page = await ctx.newPage(), x = thingsOn(page)[name]
+      page.setDefaultTimeout(8000)
+      const say = (line) => { (table[name] ??= {})[way] = line; if (line !== 'holds') bad++; console.log(`${line === 'holds' ? 'ok  ' : 'FAIL'} ${name}, ${WAYS[way]}${line === 'holds' ? '' : `: ${line}`}`) }
+      const line = `**/api/${x.path}`
+      try {
+        await x.before?.()
+        await page.goto('about:blank'); await page.goto(`${BASE}/${x.at}`)
+        await x.open()
+        await wait(600)
+        let met = 0
+        const out = []
+        if (way === 'before') await page.route(line, (r) => { met++; return r.abort() }, { times: 1 })
+        if (way === 'after') await page.route(line, async (r) => { met++; await r.fetch(); await r.abort() }, { times: 1 })
+        if (way === 'late') await page.route(line, async (r) => { met++; await wait(20_000); const a = await r.fetch(); await r.fulfill({ response: a }).catch(() => {}) }, { times: 1 })
+        if (way === 'away') await page.route(line, async (r) => { if (met++ % 2) await r.fetch(); await r.abort() })
+        if (way === 'shut') await page.route(line, () => { met++ }, { times: 1 })
+        if (way === 'gone') await page.route(line, async (r) => { await r.fetch(); met++ }, { times: 1 })
+        if (way === 'twice') { await page.route(line, async (r) => { met++; await wait(2500); await r.continue() }); const go = x.press(); await x.press().catch(() => {}); await go } else await x.press()
+        if (!(await until(async () => met > 0, 8000))) { return say('nothing was asked') }
+        if (way === 'shut' || way === 'gone') {
+          await wait(300)
+          await page.goto('about:blank'); await page.goto(`${BASE}/${x.at}`)
+          await wait(6000); await x.into?.(); await wait(500)
+          const n = await x.there(), kept = await x.kept?.().catch(() => false)
+          await x.then?.(out)
+          if (n > 1) out.push(`it is there ${n} times`)
+          if (n === 0) out.push(`it is not there${kept === false ? ', and what was typed is lost' : ''}`)
+          if (n === 1 && kept) out.push('it is there, and its words stand as if it were not')
+        } else if (way === 'away') {
+          // Half of the tries arrive: the page can't know, and pressed again it is still there once.
+          await wait(4500)
+          if (!(await page.locator('.off-line').filter({ hasText: 'Not sent yet' }).isVisible())) out.push('nothing says that it is not sent yet')
+          await until(async () => !(await page.locator('.off-line').filter({ hasText: 'Not sent yet' }).isVisible()), 80_000); await wait(1000)
+          // The server tells the open page what changed, so some show it though no answer came.
+          if (await x.sent().catch(() => false)) return say((await x.there()) === 1 ? out.join('; ') || 'holds' : 'the page says it is sent, and it is not')
+          if (x.kept && !(await x.kept().catch(() => false))) out.push('what was typed is lost')
+          await page.unroute(line)
+          await (x.again ?? x.press)()
+          await wait(4000)
+          const n = await x.there()
+          if (n !== 1 || !(await x.sent().catch(() => false))) out.push(`pressed again: ${n} times there, and ${await x.sent().catch(() => false) ? 'said' : 'not said'}`)
+        } else {
+          if (way === 'late') { await wait(9000); if (!(await page.locator('.off-line').filter({ hasText: 'Not sent yet' }).isVisible())) out.push('for 9 s nothing says that it is on its way'); await wait(13_000) } else await wait(6000)
+          let n = await x.there(), sent = await x.sent().catch(() => false), kept = await x.kept?.().catch(() => false)
+          if (n > 1) out.push(`it is there ${n} times`)
+          if (n && !sent) out.push('it is there, and the page says it is not')
+          if (!n && sent) out.push('the page says it is sent, and it is not')
+          if (!n && !sent && x.kept && !kept) out.push('what was typed is lost')
+          if (!n && !sent) out.push('not sent though the line is there again')
+          if (!sent && x.again) { await x.again().catch(() => out.push('it cannot be pressed again')); await wait(2500); n = await x.there(); sent = await x.sent().catch(() => false); if (n !== 1 || !sent) out.push(`pressed again: ${n} times there, ${sent ? 'said' : 'not said'}`) }
+        }
+        if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name.replace(/\W+/g, '-')}-${way}.png` })
+        say(out.join('; ') || 'holds')
+      } catch (e) { say(`could not be tried: ${e.message.split('\n').slice(0, 3).join(' ').slice(0, 260)}`) }
+      finally { await page.close() }
+    })))
+    await ctx.close(); await ruth.page.context().close()
+  }
+  await Promise.all(ways.map((w) => run(w).catch((e) => { bad++; console.log(`FAIL ${w}: ${e.message.slice(0, 400)}`) })))
+  console.log(`\n| | ${ways.map((w) => WAYS[w]).join(' | ')} |\n|---|${ways.map(() => '---').join('|')}|`)
+  for (const [name, by] of Object.entries(table)) console.log(`| ${name} | ${ways.map((w) => by[w] ?? '–').join(' | ')} |`)
+} finally { await browser.close(); rmSync(dir, { recursive: true, force: true }) }
+process.exit(bad ? 1 : 0)
