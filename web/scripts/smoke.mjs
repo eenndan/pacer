@@ -30,13 +30,14 @@ import { after, args, dist, engine, show, web } from './smoke-kit.mjs'
 
 const jobs = Number(after('--jobs', 3)), [part, parts] = after('--shard', '1/1').split('/').map(Number), throttle = Number(after('--throttle', 1)), times = Number(after('--times', 1)), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
 if (!(Number.isInteger(times) && times > 0)) { console.error('--times takes a whole number from 1'); process.exit(2) }
-const WALKS = {}, FILE = {}
+const WALKS = {}, FILE = {}, LINES = {}   // LINES: where in its file each walk begins
 for (const f of readdirSync(new URL('walks/', import.meta.url)).filter((f) => f.endsWith('.mjs')).sort()) {
   const its = (await import(`./walks/${f}`)).default
   if (!its || !Object.keys(its).length) throw new Error(`walks/${f} has no walks: they are its default export`)
   // Of two by one name in one file JavaScript keeps the later and says nothing: they are looked for as they are written.
-  const written = [...readFileSync(new URL(`walks/${f}`, import.meta.url), 'utf8').matchAll(/^  '?([\w-]+)'?: (?=async|\{ as)/gm)].map((m) => m[1]), twice = written.find((n, i) => written.indexOf(n) !== i)
+  const source = readFileSync(new URL(`walks/${f}`, import.meta.url), 'utf8'), begins = [...source.matchAll(/^  '?([\w-]+)'?: (?=async|\{ as)/gm)], written = begins.map((m) => m[1]), twice = written.find((n, i) => written.indexOf(n) !== i)
   if (twice) throw new Error(`two walks in walks/${f} are called ${twice}`)
+  LINES[f] = begins.map((m) => ({ name: m[1], line: source.slice(0, m.index).split('\n').length }))
   for (const [n, w] of Object.entries(its)) {
     if (FILE[n]) throw new Error(`two walks are called ${n}: in walks/${FILE[n]} and walks/${f}`)
     if (typeof (w.walk ?? w) !== 'function') throw new Error(`${n} in walks/${f} is no walk`)
@@ -113,8 +114,22 @@ const shown = () => {
 /** How often it draws in a second: with none the browser stands still, whatever the page does, and no press comes through (SRV-94). */
 const frames = () => new Promise((ok) => { let n = 0; const f = () => { n++; requestAnimationFrame(f) }; requestAnimationFrame(f); setTimeout(() => ok(n), 1000) })
 
+/** What each walk under way has found wrong, by its name. */
+const under = []
+/** A promise nobody waits for failed, or a listener threw: in a route a walk has set, say. It ended the whole part of the run, with no walk named and none after it (SRV-94). It is the
+ *  walk's whose line it is, also of one that has said "ok"; the others go on. */
+function lost(e) {
+  const [, file, at] = /walks\/([\w-]+\.mjs):(\d+)/.exec(e?.stack ?? '') ?? [], name = LINES[file]?.findLast((w) => w.line <= at)?.name, theirs = under.filter((u) => u.name === name)
+  const said = `nobody waited for this${file ? `, walks/${file} line ${at}` : ''}: ${String(e?.message ?? e).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim()).slice(0, 4).join('\n        ')}`
+  if (theirs.length) return theirs.forEach((u) => u.wrong.push(said))
+  bad++
+  console.log(`FAIL  ${name ?? file ?? 'no walk that is known'}  ${said}`)
+}
+process.on('uncaughtException', lost)   // of a promise too
+
 async function run(name) {
-  const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = []
+  const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = [], mine = { name, wrong }
+  under.push(mine)
   let at = '', page
   const watched = (p) => {
     p.setDefaultTimeout(20_000)
@@ -164,6 +179,8 @@ async function run(name) {
       step: (what) => { at = what },
     })
     await Promise.all(waits)
+    // What it has set to answer for the server may be at it still: that is over with the walk.
+    for (const c of all) await Promise.all([c, ...c.pages()].map((x) => x.unrouteAll({ behavior: 'ignoreErrors' })))
     if (wrong.length) throw new Error([...new Set(wrong)].slice(0, 5).join('\n        '))
     console.log(`ok    ${name}  ${s(Date.now() - from)}${said ? `  ${said}` : ''}`)
   } catch (e) {
@@ -178,12 +195,15 @@ async function run(name) {
       console.log(`        it showed ${is ?? 'nothing it could tell of'}, and drew ${drew ?? 'no answer to how many'} frames in a second`)
     }
     if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}${times > 1 ? `-${from}` : ''}.png`) }).catch(() => {})
-  } finally { for (const c of all) await c.close() }
+  } finally {
+    under.splice(under.indexOf(mine), 1)
+    for (const c of all) { for (const x of [c, ...c.pages()]) await x.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {}); await c.close() }
+  }
 }
 const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void end(130))
 const left = Array.from({ length: times }, () => NAMES).flat()
 if (engine === 'webkit' && process.platform === 'linux') await shaders()
-await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n) }))
+await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n).catch(lost) }))
 console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
 await end(bad ? 1 : 0)

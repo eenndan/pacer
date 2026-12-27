@@ -1,0 +1,42 @@
+// Back is back where one was, also when the page takes its time (SRV-94): PACER_SERVER=http://127.0.0.1:8787 node scripts/online/placeback.mjs
+// A page further down is left for a lap; on the way back its answers are held for as long as a slow line, or a slow machine, holds them. A hand on the page ends it: nobody is thrown about.
+import { chromium } from 'playwright'
+import { sampleDrive } from '../../../server/scripts/client.mjs'
+
+const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', salt = Math.random().toString(36).slice(2, 7)
+let bad = 0
+const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : ` ${more}`}`) }
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
+try {
+  const page = await (await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } })).newPage(), handle = `ann_${salt}`
+  page.setDefaultTimeout(15_000)
+  const ask = (path, ...args) => page.evaluate(async ([path, args]) => { const a = await (await fetch(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(args.map((v, i) => [i, v]))) })).json(); if (a.error) throw new Error(`${path}: ${a.error.code}: ${a.error.message}`); return a.value }, [path, args])
+  await page.goto(BASE)
+  await ask('more/account/local', handle)
+  await page.reload()
+  const given = await sampleDrive()
+  delete given.trace.openMs
+  let lap
+  for (let i = 0; i < 12; i++) lap = (await ask('social/share', { track: lap ? { id: lap.track.id } : { name: `Back ${salt}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: `Lap ${i}`, visibility: 'public' }))
+  let late = 0
+  await page.route('**/api/**', async (r) => { if (late) await new Promise((k) => setTimeout(k, late)); await r.continue().catch(() => {}) })
+  const y = () => page.evaluate(() => Math.round(scrollY))
+  // [how late the answers are on the way back, ms; opened in the frame of the scroll itself; a hand on the page meanwhile]
+  for (const [says, ms, once, hand] of [['at once', 0, true], ['answers 4 s late', 4000], ['answers 4 s late, and a hand on the page', 4000, false, true]]) for (const at of [`#/u/${handle}`, '#/explore', ...(once ? ['#/'] : [])]) {
+    late = 0
+    await page.goto(`${BASE}/?${Math.random()}${at}`)
+    await page.waitForFunction(() => document.documentElement.scrollHeight > innerHeight + 390 && !document.querySelector('main [aria-busy=true]'))
+    await page.waitForTimeout(400)
+    const was = await page.evaluate(async ([h, once]) => { scrollTo(0, 390); const y = scrollY; if (!once) await new Promise((k) => setTimeout(k, 500)); location.hash = h; return y }, [`#/lap/${lap.id}`, once])
+    await page.waitForFunction(() => document.querySelector('main h1')?.textContent && scrollY === 0)
+    await page.waitForTimeout(500)
+    late = ms
+    await page.evaluate(() => history.back())
+    if (hand) { await page.waitForTimeout(1000); await page.mouse.wheel(0, 1) }
+    await page.waitForTimeout(ms * 1.6 + 1500)
+    const now = await page.evaluate(() => scrollY)
+    if (hand && at !== '#/explore') ok(`${at.split('/')[1] || 'home'}, ${says}: it is let go`, now < was - 50, `${was} became ${now}`)
+    else if (!hand) ok(`${at.split('/')[1] || 'home'}, ${says}`, was > 300 && Math.abs(now - was) < 3, `${was} became ${now}`)
+  }
+} finally { await browser.close() }
+process.exit(bad ? 1 : 0)

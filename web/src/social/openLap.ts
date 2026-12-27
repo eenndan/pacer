@@ -90,13 +90,25 @@ let seeking = 0
 /** The page being drawn is come back to, and was left further down: all of it is wanted at once. */
 let down = false
 export const cameBackDown = (): boolean => down
-addEventListener('scroll', () => { if (!seeking) left.set(on, scrollY) }, { passive: true })
+const keep = (): void => { if (!seeking) left.set(on, scrollY) }
+addEventListener('scroll', keep, { passive: true })
+/** As a page is left, before its address has changed. A scroll is told of with the next frame, and on a busy page a lap was opened before that: Back led to the top (SRV-94). Where the
+ *  browser does not say that a page is left, at each press. */
+export function onLeave(f: () => void): () => void {
+  const nav = (window as { navigation?: EventTarget }).navigation, on = nav ?? window, what = nav ? 'navigate' : 'click'
+  on.addEventListener(what, f, true)
+  return () => on.removeEventListener(what, f, true)
+}
+onLeave(keep)
 for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { clearInterval(seeking); seeking = 0 }, { passive: true, capture: true })
 function seek(y: number): void {
-  const end = performance.now() + 2500
+  const last = performance.now() + 20_000
+  let end = performance.now() + 2500
   // There for a while, not once: at first it is the page left that is long enough, then the one come back to grows (WEB-258).
   let there = 0
   const at = () => {
+    // Its answers are still to come, on a slow line for longer than any wait from the start (SRV-94).
+    if (document.querySelector('.soc [aria-busy=true]')) { end = Math.min(last, performance.now() + 2500); there = 0 }
     if (Math.abs(scrollY - y) > 2) { scrollTo(0, y); there = 0 } else there++
     if (there < 12 && performance.now() < end) return
     clearInterval(seeking)
