@@ -137,26 +137,29 @@ export default function Comments(props: CommentsProps) {
   useEffect(() => { if (props.show && thread.data) reach(props.show.id) }, [props.show, !!thread.data, here_])
 
   // ---- what is done ----
-  // One after the other: the next may be written, and sent, before this one is stored. It was swallowed without a word (SRV-101).
-  const turn = useRef<Promise<void>>(Promise.resolve()), left = useRef(0)
-  const send = (e: Event) => {
+  // Sent while the one before it is on its way: it stays in the field, and goes once that is stored, if it is still what was sent. It lay there without a word (SRV-101).
+  const next = useRef<string | null>(null)
+  useEffect(() => {
+    if (waiting?.id === PENDING || next.current === null) return
+    const same = next.current === text
+    next.current = null
+    if (same) field.current?.form?.requestSubmit()
+  }, [waiting])
+  const send = async (e: Event) => {
     e.preventDefault()
-    const pen = drawn && !answered && !left.current ? drawn : null, words = text.trim() || (pen ? 'Look at this.' : '')   // a drawing goes with the first
+    const words = text.trim() || (drawn && !answered ? 'Look at this.' : '')
     if (!words) return
+    if (waiting?.id === PENDING) return void (next.current = text)
     say(null)
     const top = answered?.replyTo ?? answered?.id, place: CommentPlace = at ? { atM: at.from * L, ...(at.to === undefined ? {} : { toM: at.to * L }) } : {}
     if (at && props.vs && withVs) place.vs = props.vs
-    if (pen) place.drawing = pen
+    if (drawn && !top) place.drawing = drawn
+    if (me) wait({ id: PENDING, postId: post.id, author: me, text: words, createdAt: Date.now(), ...place, ...(top ? { replyTo: top } : {}) })
+    if (top) unfold((was) => new Set(was).add(top))
     const was = { answered, text }
     sent(text)
     answer(null)
     field.current?.focus({ preventScroll: true })   // the button pressed goes away with the words
-    left.current++
-    turn.current = turn.current.then(() => store(words, place, top, was)).finally(() => { left.current-- })
-  }
-  const store = async (words: string, place: CommentPlace, top: string | undefined, was: { answered: Comment | null; text: string }) => {
-    if (me) wait({ id: PENDING, postId: post.id, author: me, text: words, createdAt: Date.now(), ...place, ...(top ? { replyTo: top } : {}) })
-    if (top) unfold((was) => new Set(was).add(top))
     if (me) reach(PENDING)
     try {
       const c = await commentAt(post.id, words, place, key.of([post.id, words, place.atM, place.toM, top, place.drawing]), top)
@@ -164,10 +167,11 @@ export default function Comments(props: CommentsProps) {
       wait(c)
       thread.put((was) => { const left = was.items.filter((x) => x.id !== c.id); return { ...was, items: [...left, c], total: was.total + left.length + 1 - was.items.length } })
       reach(c.id)   // stored before the next frame, the one that waited is not there any more
-      if (!field.current?.value) hold(false)
+      hold(false)
       props.onSent?.()
     } catch (err) {
-      // Nothing written is lost: before what was begun meanwhile.
+      // Nothing written is lost: before what was begun meanwhile. Nor is that sent after it.
+      next.current = null
       wait(null)
       setText([was.text, field.current?.value.trim()].filter(Boolean).join(' '))
       answer(was.answered)
@@ -297,7 +301,7 @@ export default function Comments(props: CommentsProps) {
           <div class="cm-line" onFocusIn={() => hold(true)} onFocusOut={() => { if (!text) hold(false) }}>
             {me ? <Avatar user={me} size={28} /> : null}
             <MentionInput field={field} up long label={answered ? `Reply to ${answered.author.name}` : 'Add a comment'} placeholder={answered ? `Reply to ${answered.author.name}` : at ? 'Say it about this place' : 'Add a comment'} max={COMMENT_MAX} value={text} onValue={setText} />
-            {text.trim() || (drawn && !answered) ? <button type="submit" class="cm-send">{post.source ? 'Keep' : 'Send'}</button> : null}
+            {text.trim() || (drawn && !answered) ? <button type="submit" class="cm-send" disabled={!!waiting && waiting.id === PENDING}>{post.source ? 'Keep' : 'Send'}</button> : null}
           </div>
         </form>
       )}

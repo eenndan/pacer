@@ -76,6 +76,7 @@ export default {
     step('two at once are two')
     await box.fill('Kurz danach')
     await box.press('Enter')
+    await until(page, () => ![...document.querySelectorAll('dialog textarea')].at(-1).value, 'a comment sent at once after another stays in the field')
     await box.fill('Und noch eins')
     await box.press('Enter')
     for (const t of ['Kurz danach', 'Und noch eins']) await page.getByRole('listitem').filter({ hasText: t }).filter({ visible: true }).first().waitFor()
