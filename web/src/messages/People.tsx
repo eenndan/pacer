@@ -29,11 +29,12 @@ async function everyone(): Promise<One[]> {
 }
 
 /** `picked`: handles. `max`: so many at most. `only`: these alone may be picked, with the reason for the others. */
-export function People(props: { picked: readonly string[]; onPick: (handles: string[]) => void; max: number; only?: (u: User) => string | null; class?: string }) {
+export function People(props: { picked: readonly string[]; onPick: (handles: string[]) => void; max: number; only?: (u: User) => string | null; /** Whoever it is about comes first. */ near?: readonly User[]; class?: string }) {
   const [all, set] = useState<One[] | null>(null), [q, ask] = useState('')
   // Those of my clubs come after those I know, and are left out where they are among them; `more`: whoever is not there yet.
   const add = (more: readonly One[]) => set((was) => { const got = new Map(more.map((x) => [x.user.id, x])), had = (was ?? []).map((x) => (x.of || !got.get(x.user.id)?.of ? x : { ...x, of: got.get(x.user.id)!.of })), ids = new Set(had.map((x) => x.user.id)); return [...had, ...more.filter((x) => !ids.has(x.user.id))] })
   useEffect(() => { void Promise.all([everyone().catch(() => []), mates().catch(() => [])]).then(([known, club]) => withCircle().then((r) => { set(known); add(club.filter(({ user: u }) => u.id !== r.id && !r.blocked(u.id))) })) }, [])
+  useEffect(() => { if (all && props.near?.length) add(props.near.map((user) => ({ user, line: lineFor(user) }))) }, [props.near, !all])
   // Online there are more people than the page knows.
   if (import.meta.env.VITE_ONLINE) useEffect(() => {
     let off: (() => void) | undefined, on = true
@@ -41,20 +42,21 @@ export function People(props: { picked: readonly string[]; onPick: (handles: str
     return () => { on = false; off?.() }
   }, [q, !all])
   const { picked, max } = props
-  const shown = useMemo(() => (all ?? []).filter(({ user: u, of }) => matches(u.name, q) || matches(u.handle, q) || matches(of ?? '', q)), [all, q])
+  const shown = useMemo(() => { const near = new Set(props.near?.map((u) => u.id)); return (all ?? []).filter(({ user: u, of }) => matches(u.name, q) || matches(u.handle, q) || matches(of ?? '', q)).sort((a, b) => +near.has(b.user.id) - +near.has(a.user.id)) }, [all, q, props.near])
   // Whoever is found is chosen, and the next one looked for: the last name had to be taken out by hand.
   const toggle = (h: string) => { if (max > 1 && !picked.includes(h)) ask(''); props.onPick(picked.includes(h) ? picked.filter((x) => x !== h) : max === 1 ? [h] : [...picked, h].slice(0, max)) }
   return (
     <div class={`pp ${props.class ?? ''}`}>
       <label class="pp-find"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Search drivers" aria-label="Search drivers" autocomplete="off" value={q} onInput={(e) => ask(e.currentTarget.value)} /></label>
-      {picked.length && max > 1 ? <div class="pp-picked" aria-label="Chosen">{picked.map((h) => { const u = all?.find((x) => x.user.handle === h)?.user; return u ? <button key={h} type="button" class="pp-one" aria-label={`Leave out ${u.name}`} onClick={() => toggle(h)}><Avatar user={u} size={24} />{u.name.split(' ')[0]}<Icon name="x" size={14} /></button> : null })}</div> : null}
+      {/* There from the start: coming with the first name it pushed the list down, and the next press took that name out again (SRV-101). */}
+      {max > 1 ? <div class="pp-picked" aria-label="Chosen">{picked.length ? null : <span class="k-meta">Up to {max} drivers</span>}{picked.map((h) => { const u = all?.find((x) => x.user.handle === h)?.user; return u ? <button key={h} type="button" class="pp-one" aria-label={`Leave out ${u.name}`} onClick={() => toggle(h)}><Avatar user={u} size={24} />{u.name.split(' ')[0]}<Icon name="x" size={14} /></button> : null })}</div> : null}
       <div class="pp-list" role="group" aria-label="Drivers">
         {all ? null : [0, 1, 2, 3].map((i) => <div key={i} class="pp-row"><Skeleton w={44} h={44} radius="50%" /><Skeleton w="50%" h={14} /></div>)}
         {shown.map(({ user: u, line }) => {
           const on = picked.includes(u.handle), no = props.only?.(u) ?? null
           return (
             <button key={u.id} type="button" class="pp-row" aria-pressed={on} disabled={!!no || (!on && max > 1 && picked.length >= max)} onClick={() => toggle(u.handle)}>
-              <Avatar user={u} size={44} /><span class="pp-who"><b>{u.name}</b><span class="k-meta">{no ?? line}</span></span>
+              <Avatar user={u} size={44} /><span class="pp-who"><b>{u.name}</b><span class="k-meta">{no ?? (!on && max > 1 && picked.length >= max ? `${max} at most` : line)}</span></span>
               <span class="pp-tick" aria-hidden="true">{on ? <Icon name="check" size={16} /> : null}</span>
             </button>
           )

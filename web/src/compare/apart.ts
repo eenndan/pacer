@@ -17,12 +17,16 @@ export function offBy({ roamM, leftM }: { roamM: number; leftM: number }, known:
   return { placeM: share * Math.sqrt(0.4 * more + 1.4 * left), lineM: share * Math.sqrt(6 * more + 4 * left) }
 }
 
+/** s: no two lines leave more open than this, and laps further apart are not asked. Of 316 made-up pairs with both receivers under a poor sky (4 and 8 m of wander) one was truly off by more, 2.05; a
+ *  line that somebody made to wander by 15 m, which passes for the track, would leave 3 s and more open (SRV-97.3). */
+export const FAR_S = 2
+
 type Lap = LapTrace
 const posted = (l: Lap): Lap => ({ ...l, t: few(l.t), speed: few(l.speed), x: few(l.x), y: few(l.y) })
 export interface Apart { walked: Walked; /** Between two places on the lap; and a whole lap later, at the line: m, 1 sigma. */ placeM: number; lineM: number; /** s: under it the two lap times are level by their lines. */ lapS: number }
 export function apartBy(one: Lap, two: Lap): Apart {
   const [a, b] = [posted(one), posted(two)], walked = walk(shapeOf(a), shapeOf(b)), off = offBy(walked, !!(a.drift ?? b.drift)), v = speedInPlace(a).speed[0]! + speedInPlace(b).speed[0]!
-  return { walked, ...off, lapS: Math.round((4000 * off.lineM) / Math.max(8, v)) / 1000 }
+  return { walked, ...off, lapS: Math.min(FAR_S, Math.round((4000 * off.lineM) / Math.max(8, v)) / 1000) }
 }
 /** s, of two laps that were posted; 0: their lines say nothing, or are of two roads. */
 export const linesS = (one: Lap, two: Lap): number => { const { walked, lapS } = apartBy(one, two); return parts(walked, 'one') ? 0 : lapS }
@@ -30,8 +34,6 @@ export const linesS = (one: Lap, two: Lap): number => { const { walked, lapS } =
 /** What a lap is told with of others beside it, by their ids, s: where one or both come without their line (server/src/between.ts). */
 export interface Besides { beside?: Record<string, number> }
 type One = Besides & { id?: string; lapTimeS?: number; trace?: object }
-/** s: two laps further apart than this are not asked: no receiver that is one leaves so much open. */
-export const FAR_S = 3
 const MOST = 2000, byIds = new Map<string, number>(), byLines = new WeakMap<object, WeakMap<object, number>>()
 export const twoOf = (a: string, b: string): string => (a < b ? `${a} ${b}` : `${b} ${a}`)
 /** A lap's line never changes, so what was found of two holds while the page is open. */
@@ -56,12 +58,12 @@ const own = (id: string | undefined): boolean => id === undefined || /^(open-|~|
 /** Of one recording, so of one receiver: what two lines show of two says nothing of them, and Compare has another rule. */
 const ofOne = (a: One, b: One): boolean => { const of = (id = ''): string => (id.startsWith('open-') ? 'open' : id.startsWith('rec:') ? id.split('.')[0]! : ''); return !!of(a.id) && of(a.id) === of(b.id) }
 const told = (a: One, b: One): number | undefined => (!own(a.id) && !own(b.id) ? a.beside?.[b.id!] ?? b.beside?.[a.id!] ?? byIds.get(twoOf(a.id!, b.id!)) : undefined)
-/** s: under it two laps are level by their lines, wherever they stand beside each other (SRV-97.1); 0: these say nothing, or are not at hand. Worked out once a pair, some 2 ms. */
-export function linesOf(a: One, b: One): number {
+/** s: under it two laps are level by their lines, wherever they stand beside each other (SRV-97.1); 0: these say nothing, or are not at hand. Worked out once a pair, some 2 ms. `farS`: as `lined` has it. */
+export function linesOf(a: One, b: One, farS = FAR_S): number {
   const was = told(a, b)
   if (was !== undefined) return was
   const [p, q] = [drawn(a), drawn(b)]
-  if (!p || !q || p === q || (a.id !== undefined && a.id === b.id) || ofOne(a, b) || Math.abs((a.lapTimeS ?? p.t.at(-1)!) - (b.lapTimeS ?? q.t.at(-1)!)) >= FAR_S) return 0
+  if (!p || !q || p === q || (a.id !== undefined && a.id === b.id) || ofOne(a, b) || Math.abs((a.lapTimeS ?? p.t.at(-1)!) - (b.lapTimeS ?? q.t.at(-1)!)) >= farS) return 0
   // In one order, as the server has them, so that both say one thing.
   if (!own(a.id) && !own(b.id)) return keepLines(a.id!, b.id!, a.id! < b.id! ? linesS(p, q) : linesS(q, p))
   const had = byLines.get(p)?.get(q) ?? byLines.get(q)?.get(p)

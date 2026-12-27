@@ -45,6 +45,8 @@ export interface Aligned {
   roamM?: number
   /** SRV-51: laid by the two films (filmPlace.ts), with GPS only to say where to look. SRV-90: and by what the camera felt of the road (onRoad.ts), where that says the same. */
   filmed?: true
+  /** SRV-95: and that lets some corner of it be told of by less. */
+  felt?: true
   /** SRV-62: by the films as another browser had read them, whose post this is. */
   lent?: { /** Whose, where the post does not say it. */ by?: string }
 }

@@ -20,7 +20,7 @@ export interface PlayerSheetProps {
   zooms?: ComponentChildren; pads?: ComponentChildren
   talking: boolean
   /** Each a thing to do once the sheet is gone; what is not there cannot be done now. */
-  lineUp?: () => void; swap?: () => void; full?: () => void; picture?: () => void; draw?: () => void
+  lineUp?: () => void; swap?: () => void; corner?: () => void; full?: () => void; picture?: () => void; draw?: () => void
 }
 export default function PlayerSheet(p: PlayerSheetProps) {
   const { phone, seg, button } = p, then = (f: () => void) => () => { p.close(); f() }
@@ -44,6 +44,7 @@ export default function PlayerSheet(p: PlayerSheetProps) {
       <div class="cmp-do">
         {act('full', 'Full screen', p.full)}
         {act('swap', 'Swap the pictures', p.swap)}
+        {act('pip', 'Move the small picture', p.corner)}
         {act('lineup', 'Line up the pictures', p.lineUp, p.talking)}
         {act('camera', 'Save a picture', p.picture)}
         {act('draw', 'Draw on the picture', p.draw)}

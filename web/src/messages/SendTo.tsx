@@ -1,6 +1,6 @@
 // "Send to" (WEB-220): a lap or a comparison to one driver or several, each in a conversation of their own, with a line of words.
 // Whoever came in a lap file has no conversation: for them a file is made, and the person sends it (WEB-287).
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { CompareCard } from '../community/CompareCard'
@@ -30,6 +30,7 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string; done: (threa
   useEffect(() => { void withOwn().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name])))) }, [])
   const noFile = !['lap', 'compare', 'analysis'].includes(kind) ? 'Only laps go in a file' : seen && !(say ? laps.every(mayGo) : laps.some(mayGo)) ? 'A sample driver\'s lap goes in no file' : null
   const files = picked.filter((h) => friends.has(h)), here = picked.filter((h) => !friends.has(h))
+  const near = useMemo(() => laps.filter((p) => !p.mine).map((p) => p.author), [seen])
   const go = async () => {
     set(true)
     try {
@@ -42,7 +43,7 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string; done: (threa
     <div class="nm">
       {seen && !say ? <div class="snd-what" inert><CompareCard of={seen} look="row" /></div> : null}
       {say && props.what.kind === 'compare' ? <Kept a={props.what.a} b={props.what.b} talk={say.talk} sound={async () => say.sound ?? null} onWords={(words) => speak({ ...say, talk: { ...say.talk, words } })} onMute={full ? () => { speak({ talk: mute(say.talk) }); noRoom(false) } : undefined} /> : null}
-      <People picked={picked} onPick={pick} max={6} only={(u) => (byFile(u) ? noFile : null)} />
+      <People picked={picked} onPick={pick} max={6} near={near} only={(u) => (byFile(u) ? noFile : null)} />
       <form class="nm-foot snd" onSubmit={(e) => { e.preventDefault(); void go() }}>
         <input type="text" class="snd-say" placeholder="Write a message" aria-label="Write a message" maxLength={MESSAGE_MAX} value={text} onInput={(e) => write(e.currentTarget.value)} />
         <button type="submit" class="k-btn primary" disabled={!picked.length || busy}>{files.length && !here.length ? 'Make the file' : 'Send'}</button>

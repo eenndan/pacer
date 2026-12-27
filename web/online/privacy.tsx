@@ -42,8 +42,9 @@ function Account() {
           {d.here ? null : button('Sign out', `Sign out ${d.device}`, 'out', async () => { await endSession(d.id); return 'Signed out there' })}</li>)}</ul>
           {on.length > 1 || s.others ? <p class="note">That also forgets browsers you signed out of: a mail tells you when one signs in again.</p> : null}
           {on.length > 1 || s.others ? button('Sign out everywhere else', 'Sign out everywhere else', 'out', async () => { await endSession('others'); return 'Signed out everywhere else' }) : null}</div></details>
-      {s.staff ? <a class="st-line" href="#/staff"><Icon name="eye" size={22} /><span><b>Reports</b><small>For staff</small></span><Icon name="caret-right" size={18} class="st-go" /></a> : null}
+      {s.staff ? <a class="st-line" href="#/staff"><Icon name="eye" size={22} /><span><b>Reports</b><small>{s.waiting ? `${s.waiting} waiting for a decision` : 'For staff'}</small></span><Icon name="caret-right" size={18} class="st-go" /></a> : null}
       <Line icon="download-simple" title="Take everything out" line="All you did here, with your laps' telemetry, in one JSON file">{button(busy === 'take' ? 'Getting it…' : 'Save', 'Take everything out', 'take', async () => ((await prove()) ? save(s.me!.handle) : null))}</Line>
+      <a class="st-line" href="#/notice"><Icon name="warning-circle" size={22} /><span><b>Report a problem</b><small>Or say that a decision of ours is wrong</small></span><Icon name="caret-right" size={18} class="st-go" /></a>
       <Line icon="trash" title="Close the account" line="Deletes it and everything you shared, for good">{button('Close…', 'Close the account', 'close', async () => { if (await prove()) await openSheet({ title: 'Close the account' }, (shut) => <Close me={s.me!} shut={shut} />); return null }, true)}</Line>
     </Group>
   )

@@ -40,7 +40,7 @@ export async function samplePair(n = 0) {
   throw new Error('The sample has no such two laps.')
 }
 /** What somebody shut out, or who refused the texts, may still ask. */
-const NARROW = new Set(['takeOut', 'close', 'sendCode', 'enterCode', 'enterPasskey', 'passkeyChallenge', 'accept', 'refuse', 'local', 'outbox', 'state'].map((m) => `more/account/${m}`).concat('social/signOut'))
+const NARROW = new Set(['takeOut', 'object', 'close', 'sendCode', 'enterCode', 'enterPasskey', 'passkeyChallenge', 'accept', 'refuse', 'local', 'outbox', 'state'].map((m) => `more/account/${m}`).concat('social/signOut'))
 /** Every other question there is (src/methods.ts), asked with `arg` by `who` and by somebody signed out: `odd` are those answered differently. */
 export async function asNobody(who, arg) {
   const src = readFileSync(new URL('../src/methods.ts', import.meta.url), 'utf8').replace(/ as const/g, '').replace(/export const (\w+)/g, 'out.$1'), out = {}
@@ -58,6 +58,12 @@ export async function cron() {
   await fetch(`${BASE}/__scheduled?cron=*`)
   const ended = async () => (await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: `SELECT 1 FROM upkeep WHERE k = 'cron' AND at >= ${from}` }) })).json()).result[0].results.rows.length > 0
   for (let i = 0; i < 300 && !(await ended()); i++) await new Promise((r) => setTimeout(r, 200))
+}
+/** These accounts are a month old: those of the first days may do less (src/limit.ts). Straight into this machine's own store. */
+export async function monthOld(...who) {
+  const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, ids = await Promise.all(who.map(async (w) => (await w.ask('social/me')).id))
+  const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: `UPDATE users SET created_at = ${Date.now() - 30 * 864e5} WHERE id IN (${ids.map((x) => `'${x}'`).join()})` }) })).json()
+  if (!a.success) throw new Error(a.errors[0].message)
 }
 let bad = 0
 export const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }

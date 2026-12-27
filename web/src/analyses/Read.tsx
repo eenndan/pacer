@@ -78,7 +78,8 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
         <div class="an-by-row">
           <a class="an-author" href={x.guest ? undefined : to.user(x.author.handle)}><Avatar user={x.author} size={44} /><span><b>{x.author.name}{x.sample ? <i class="an-sample">Sample</i> : null}</b>
             <span class="k-meta"><span title={day(x.createdAt)}>{ago(x.createdAt)}</span>{x.editedAt ? ' · edited' : ''}{whom ? ` · For ${whom}` : ''} · {x.b.track.name}{x.mine ? ` · ${WHO[x.visibility]}` : ''}</span></span></a>
-          {x.mine ? <button type="button" class="k-icon-btn" aria-label="Edit or delete" aria-haspopup="dialog" onClick={more}><Icon name="dots-three" /></button> : null}
+          {x.mine ? <button type="button" class="k-icon-btn" aria-label="Edit or delete" aria-haspopup="dialog" onClick={more}><Icon name="dots-three" /></button>
+            : import.meta.env.VITE_ONLINE && !x.guest ? <button type="button" class="k-icon-btn" aria-label="Mute, block or report" aria-haspopup="dialog" onClick={(e) => { const from = e.currentTarget; void import('../social/Moderate').then((m) => m.openModeration(from, { user: x.author, thing: { kind: 'analysis', id: x.id } }, () => {})) }}><Icon name="dots-three" /></button> : null}
         </div>
         <h1 class="an-title">{x.title}</h1>
         {from.data ? <a class="an-from" href={to.analysis(from.data.id)}><Icon name="arrow-left" size={18} />Answers {from.data.author.name}: {from.data.title}</a> : null}
