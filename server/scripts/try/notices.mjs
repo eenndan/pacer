@@ -87,5 +87,46 @@ const left = JSON.stringify([...await db(`SELECT * FROM staff_log`), ...await db
 ok('of a closed account the log says what was done and no more whose it was', !left.includes(ids.bad) && !left.includes(h('bad')) && !left.includes('Rude again') && (await db(`SELECT COUNT(*) FROM staff_log WHERE about_id = 'gone' AND by_id = '${ids.boss}'`))[0][0] >= 9)
 await db(`UPDATE reports SET done_at = 1 WHERE mail = '${who}' AND done_at IS NOT NULL`); await cron()
 ok('whom to answer is forgotten half a year after', (await db(`SELECT COUNT(*) FROM reports WHERE mail = '${who}' AND done_at IS NOT NULL`))[0][0] === 0)
-await db(`UPDATE users SET staff = 0 WHERE id = '${ids.boss}'`)
+
+// ---- what is told is true
+const eve = await as(h('eve')), eid = (await eve.ask('social/me')).id, boss2 = await as(h('kim')), other = await as(undefined, '', `9.${run.length}.${Date.now() % 250}.2`), say = async (where, to) => { await db(`DELETE FROM limits WHERE key LIKE 'notice%'`); return (await other.ask('more/notices/tell', { ...draft, where, mail: to })).ref }, open = async (ref) => (await list()).find((r) => r.said.some((x) => x.ref === ref)), old = async () => { await db(`UPDATE reports SET done_at = done_at - 700000 WHERE done_at IS NOT NULL AND told_at IS NULL`); await db(`DELETE FROM limits WHERE key LIKE 'notice-mail%'`); await cron() }, last = async (to) => (await mails(to)).find((m) => m.text.includes('A person looked'))?.text ?? ''
+await db(`UPDATE users SET staff = 1, email = '${mail('kim')}' WHERE handle = '${h('kim')}'`); await db(`UPDATE users SET email = '${mail('eve')}' WHERE id = '${eid}'`)
+const [l1, l2, l3, l4] = await Promise.all(['one', 'two', 'three', 'four'].map((n) => share(eve, n))), [m1, m2, m3] = ['a', 'b', 'c'].map((x) => `true_${x}_${run}@example.test`)
+const r1_ = await open(await say('A message to my son, I have no link', m1))
+ok('what was told in words alone cannot be "hidden", and is settled as something done', await boss.fails('invalid', `${S}decide`, r1_.key, 'hide') && (await boss.raw(`${S}hideAt`, `${BASE}/#/lap/${l1.id}`, 'It names a child')).value?.kind === 'lap' && (await bob.fails('not-found', 'social/post', l1.id)) && await bob.fails('not-found', `${S}hideAt`, `#/lap/${l2.id}`) && await boss.fails('invalid', `${S}hideAt`, 'nowhere') && !(await boss.raw(`${S}decide`, r1_.key, 'done', 'We took the lap away')).error)
+const r2_ = await open(await say(`#/lap/${l2.id}`, m2)); await eve.ask('social/remove', l2.id); await boss.ask(`${S}decide`, r2_.key, 'nothing')
+await old()
+ok('who reported hears that something was done, and of what its author took away that it is gone: never that it stays', /We did something about it/.test(await last(m1)) && (await last(m1)).includes('We took the lap away') && /not there any more/.test(await last(m2)) && !/It stays/.test(await last(m1) + await last(m2)))
+
+// ---- two of staff at once
+let odd = 0
+for (let i = 0; i < 6; i++) {
+  await bob.ask('social/report', 'lap', l3.id, 'Spam')
+  const { key } = await of(l3.id), two = await Promise.all([boss.raw(`${S}decide`, key, 'nothing'), boss2.raw(`${S}decide`, key, 'hide')]), gone = await bob.fails('not-found', 'social/post', l3.id), is = await of(l3.id, true)
+  if (two.filter((x) => !x.error).length !== 1 || (is.outcome === 'hide') !== gone) odd++
+  await boss.ask(`${S}undo`, is.key)
+  if (await bob.fails('not-found', 'social/post', l3.id)) odd++
+}
+ok('two of staff who decide at once: the first has it, and what is said of it is what was done', !odd)
+
+// ---- hidden for itself, while its author is shut out
+await boss.ask(`${S}ban`, h('eve'), true, 'For a while')
+await boss.ask(`${S}decide`, (await of(l3.id)).key, 'hide', 'Shows a child')
+ok('that cannot be taken back while the account is shut, and the report stays settled', await boss.fails('invalid', `${S}undo`, (await of(l3.id, true)).key) && (await of(l3.id, true)).outcome === 'hide')
+const her = await as(); await enter(her, mail('eve')); await her.ask(`${A}object`, 'It was my brother who wrote that.')
+const { id: ob } = (await boss.ask(`${S}objections`)).find((o) => o.who.handle === h('eve')), both = await Promise.all([boss.raw(`${S}answer`, ob, true), boss2.raw(`${S}answer`, ob, false), boss.raw(`${S}answer`, ob, true), boss2.raw(`${S}answer`, ob, false)])
+await new Promise((r) => setTimeout(r, 300))
+ok('an objection is answered once, with one mail', both.filter((x) => !x.error).length === 1 && (await mails(mail('eve'))).filter((m) => /open again$|stays shut$/.test(m.subject)).length === 1)
+await boss.ask(`${S}ban`, h('eve'), false)
+ok('open again, what was hidden for itself stays so, and the rest is back', await bob.fails('not-found', 'social/post', l3.id) && (await bob.ask('social/post', l4.id)).id === l4.id)
+
+// ---- an address somebody else typed, and a closed account
+for (let i = 0; i < 6; i++) await say(`Nowhere ${i}`, m3)
+await db(`UPDATE reports SET done_at = 1 + ${Date.now()} - 700000, outcome = 'nothing' WHERE mail = '${m3}'`); await db(`DELETE FROM limits WHERE key LIKE 'notice-mail%'`); const had = (await mails(m3)).length; await cron(); await cron()
+ok('a decision is a mail like the first: three a day to one address, and each says what to do if it was not you', (await db(`SELECT COUNT(*) FROM outbox WHERE to_email = '${m3}' AND text LIKE '%A person looked%'`))[0][0] === 3 && had > 0 && (await mails(m3)).every((m) => m.text.includes('there is nothing to do')))
+const r4 = await say(`#/lap/${l4.id}`, m3.replace('_c_', '_d_')); await boss.ask(`${S}decide`, (await open(r4)).key, 'nothing', `Eve of ${h('eve')} explained`)
+await say(`#/lap/${l4.id}`, m3.replace('_c_', '_e_'))
+const again = await as(); await enter(again, mail('eve')); await again.ask(`${A}close`, h('eve')); await old()
+ok('of a closed account no words are left, neither theirs nor about them, and who reported hears that it is gone', !JSON.stringify(await db(`SELECT * FROM reports WHERE about_id = '${l4.id}'`)).match(/Eve of|my child/) && /not there any more/.test(await last(m3.replace('_c_', '_e_'))))
+await db(`UPDATE users SET staff = 0 WHERE id = '${ids.boss}' OR handle = '${h('kim')}'`)
 done()

@@ -8,10 +8,11 @@ import { limit } from '../../limit'
 import { health } from '../../health'
 import { tell } from '../../live'
 import { mailer } from '../../mail'
+import { keyed } from '../../session'
 import { say, unsay } from '../../news'
 import { ANALYSES, seesAnalysis, unblocked } from '../../see'
 import { list, sql, Sql } from '../../sql'
-import type { AsNow, Did, LogPage, Objection, Outcome, StaffPage } from '../../staff'
+import type { AsNow, Became, Did, LogPage, Objection, Outcome, StaffPage } from '../../staff'
 import type { SocialPart, Table } from '../table'
 import { atOf, type OwnRow } from '../laps/own'
 import { firsts, told } from '../laps/told'
@@ -21,7 +22,7 @@ import { commentAt, recountComments, text } from './comments'
 import { someone } from './ties'
 
 type Was = Pick<Report, 'who' | 'about' | 'lap' | 'text'>
-interface Row { id: string; by_id: string | null; kind: Report['kind']; about_id: string; reason: Report['reason']; at: number; was: string; done_at: number | null; outcome: string | null; words: string | null; mail: string | null; name: string | null; ref: string | null; why: string | null }
+interface Row { id: string; by_id: string | null; kind: Report['kind']; about_id: string; reason: Report['reason']; at: number; was: string; done_at: number | null; done_by: string | null; told_at: number | null; outcome: string | null; words: string | null; mail: string | null; name: string | null; ref: string | null; why: string | null }
 const reportOf = (r: Pick<Row, 'kind' | 'about_id' | 'reason' | 'at' | 'was'>): Report => ({ id: `${r.kind}:${r.about_id}`, kind: r.kind, reason: r.reason, at: r.at, ...JSON.parse(r.was) as Was })
 const GROUPS = { club: { table: 'clubs', name: 'name', about: 'about' }, challenge: { table: 'challenges', name: 'title', about: 'NULL' } } as const
 
@@ -79,24 +80,27 @@ const staff = (c: Ctx): string => { if (!c.me?.staff) throw lost('That'); return
 const HIDES = { lap: ['laps', 'author_id'], comment: ['comments', 'author_id'], club: ['clubs', 'made_by'], challenge: ['challenges', 'made_by'], analysis: ['analyses', 'author_id'], story: ['stories', 'by_id'], message: ['messages', 'by_id'] } as const
 export type HiddenKind = keyof typeof HIDES
 /** The data of a 'notice' in Activity: what of theirs staff took out of sight, or put back; or what became of something they reported. */
-export type NoticeData = Hid | { report: Outcome; of: Report['kind'] }
+export type NoticeData = Hid | { report: Became; of: Report['kind']; why?: string }
 interface Hid { hid: HiddenKind; id: string; back?: true; reason?: string; /** Of staff, in their words. */ why?: string }
 const THING: Record<HiddenKind, string> = { lap: 'A lap', comment: 'A comment', club: 'A club', challenge: 'A challenge', analysis: 'A comparison', story: 'A story', message: 'A message' }
-const BECAME: Record<Outcome, string> = { nothing: 'it stays, for it is within the rules', hide: 'it was taken out of sight', ban: 'the account was shut' }
+const BECAME: Record<Became, string> = { nothing: 'it stays, for it is within the rules', hide: 'it was taken out of sight', ban: 'the account was shut', done: 'we did something about it', gone: 'it is not there any more' }
 /** As its author, or who reported it, reads it (domains/activity.ts). */
-export const noticeOf = (d: NoticeData): string => ('report' in d ? `We looked at the ${d.of === 'analysis' ? 'comparison' : d.of === 'notice' ? 'problem' : d.of} you reported: ${BECAME[d.report]}. If you think that is wrong, tell us at “Report a problem”.` : d.back ? `${THING[d.hid]} of yours can be seen by others again.` : `${THING[d.hid]} of yours was taken out of sight by the people who look after pacer${d.reason ? `: ${d.reason}` : ''}. ${d.why ? `They wrote: “${d.why}” ` : ''}Others do not see it any more. If you think that is wrong, tell us at “Report a problem”.`)
+export const noticeOf = (d: NoticeData): string => ('report' in d ? `We looked at the ${d.of === 'analysis' ? 'comparison' : d.of === 'notice' ? 'problem' : d.of} you reported: ${BECAME[d.report]}. ${d.why ? `They wrote: “${d.why}” ` : ''}If you think that is wrong, tell us at “Report a problem”.` : d.back ? `${THING[d.hid]} of yours can be seen by others again.` : `${THING[d.hid]} of yours was taken out of sight by the people who look after pacer${d.reason ? `: ${d.reason}` : ''}. ${d.why ? `They wrote: “${d.why}” ` : ''}Others do not see it any more. If you think that is wrong, tell us at “Report a problem”.`)
 
 /** `also`: goes with it, all or nothing. Whether anything was to be done: if not, `also` was not either. */
 async function hide(c: Ctx, kind: unknown, id: unknown, on: boolean, reason?: string, also: (who: string | null) => Sql[] = () => [], why?: string): Promise<boolean> {
   if (typeof kind !== 'string' || !Object.hasOwn(HIDES, kind)) throw no('That cannot be hidden.')
   const k = kind as HiddenKind, [table, by] = HIDES[k], of = text(id), it = await c.one<{ by: string | null; hidden_at: number | null }>(sql`SELECT ${new Sql(`${by} AS "by", hidden_at FROM ${table}`, [])} WHERE id = ${of}`)
   if (!it) throw lost(THING[k])
-  if (!!it.hidden_at === on) return false
+  // Out of sight only because its author is shut out: from now on for itself too, so that it stays so when they are let in again.
+  const shut = on && it.by && it.hidden_at ? (await c.one<{ at: number | null }>(sql`SELECT banned_at AS at FROM users WHERE id = ${it.by}`))?.at : null
+  if (!!it.hidden_at === on && !(shut && shut === it.hidden_at)) return false
+  const when = on ? c.now === shut ? c.now + 1 : c.now : null
   // Put back now it would be in sight while its author is shut out, and hidden by nothing that a return of theirs takes away.
   if (!on && it.by && await c.one(sql`SELECT 1 FROM users WHERE id = ${it.by} AND banned_at IS NOT NULL`)) throw no('Their account is shut. Let them in again first.')
   const key = `notice:${k}:${of}`, data: Hid = { hid: k, id: of, ...(on ? { ...(reason ? { reason } : {}), ...(why ? { why } : {}) } : { back: true }) }
   const lap = k === 'lap' ? await c.one<OwnRow>(sql`SELECT * FROM laps WHERE id = ${of} AND kept_by IS NULL`) : null
-  await c.batch([sql`UPDATE ${new Sql(table, [])} SET hidden_at = ${on ? c.now : null} WHERE id = ${of}`, ...(lap ? told(c, atOf(lap)) : []),
+  await c.batch([sql`UPDATE ${new Sql(table, [])} SET hidden_at = ${when} WHERE id = ${of}`, ...(lap ? told(c, atOf(lap)) : []),
     ...(k === 'comment' ? [recountComments(sql`id = (SELECT lap_id FROM comments WHERE id = ${of})`), ...(on ? [sql`DELETE FROM news WHERE key IN (SELECT 'comment:' || id FROM comments WHERE id = ${of} OR reply_to = ${of})`] : [])] : []),
     unsay(key), ...(it.by ? [say(c, { to: it.by, who: it.by, kind: 'notice', key, data: { ...data } })] : []), ...also(it.by)])
   if (k === 'message') { tell(c, (await c.all<{ user_id: string }>(sql`SELECT user_id FROM thread_people WHERE thread_id = (SELECT thread_id FROM messages WHERE id = ${of})`)).map((p) => p.user_id), { names: ['messages', 'threads', 'activity'] }); return true }
@@ -154,9 +158,15 @@ async function asNow(c: Ctx, rows: readonly Pick<Row, 'kind' | 'about_id'>[]): P
   return out
 }
 
-const OUTCOMES = ['nothing', 'hide', 'ban'] as const satisfies readonly Outcome[]
+const OUTCOMES = ['nothing', 'hide', 'ban', 'done'] as const satisfies readonly Outcome[]
 /** A line of the log, in the batch that does the thing. */
 const logged = (c: Ctx, did: Did, kind: string, about: string, who: string | null, why?: string | null): Sql => sql`INSERT INTO staff_log (at, by_id, did, kind, about_id, who_id, why) VALUES (${c.now}, ${c.who}, ${did}, ${kind}, ${about}, (SELECT id FROM users WHERE id = ${who}), ${why || null})`
+const KINDS: Readonly<Record<string, Report['kind']>> = { lap: 'lap', watch: 'lap', u: 'driver', club: 'club', challenge: 'challenge', analysis: 'analysis' }
+/** What a link of ours leads to; null: nothing known. */
+export function leadsTo(where: string): { kind: Report['kind']; id: string } | null {
+  const m = /#\/([a-z]+)\/([^/?#\s]{1,200})/.exec(where), kind = m && Object.hasOwn(KINDS, m[1]!) ? KINDS[m[1]!]! : null
+  try { return kind && { kind, id: decodeURIComponent(m![2]!) } } catch { return null }
+}
 /** What staff wrote to those it is about. */
 const wrote = (v: unknown): string | undefined => (v === undefined || v === null ? undefined : plainText(text(v).trim().slice(0, 500)) || undefined)
 export const staffTable: Table = {
@@ -165,10 +175,13 @@ export const staffTable: Table = {
   reports: async (c: Ctx, cursor?: unknown, done?: unknown): Promise<StaffPage> => {
     staff(c)
     const at = cursorIn(cursor as string | null, 2), size = 30, by = done === true ? new Sql('r.done_at', []) : new Sql('r.at', [])
-    const rows = await c.all<Row & { n: number; last: number; reasons: string; said: string; by_handle: string | null; done_handle: string | null }>(sql`SELECT r.*, MAX(${by}) AS last, COUNT(*) AS n, json_group_array(DISTINCT r.reason) AS reasons, json_group_array(json_object('words', r.words, 'name', r.name, 'mail', r.mail, 'ref', r.ref)) AS said, u.handle AS by_handle, d.handle AS done_handle FROM reports r LEFT JOIN users u ON u.id = r.by_id LEFT JOIN users d ON d.id = r.done_by
+    const rows = await c.all<Row & { n: number; last: number; reasons: string; by_handle: string | null; done_handle: string | null }>(sql`SELECT r.*, MAX(${by}) AS last, COUNT(*) AS n, json_group_array(DISTINCT r.reason) AS reasons, u.handle AS by_handle, d.handle AS done_handle FROM reports r LEFT JOIN users u ON u.id = r.by_id LEFT JOIN users d ON d.id = r.done_by
       WHERE ${done === true ? sql`r.done_at IS NOT NULL` : sql`r.done_at IS NULL`} GROUP BY r.kind, r.about_id ${at ? sql`HAVING MAX(${by}) < ${at[0]} OR (MAX(${by}) = ${at[0]} AND r.about_id < ${at[1]})` : sql``} ORDER BY last DESC, r.about_id DESC LIMIT ${size + 1}`)
     const on = rows.slice(0, size), end = on.at(-1), now = await asNow(c, on)
-    return { items: on.map((r) => ({ ...reportOf(r), key: r.id, aboutId: r.about_id, times: r.n, reasons: JSON.parse(r.reasons) as string[], now: r.kind === 'notice' ? {} : now.get(`${r.kind}:${r.about_id}`) ?? { gone: true }, said: (JSON.parse(r.said) as { words: string | null; name: string | null; mail: string | null; ref: string }[]).flatMap((x) => (x.words === null ? [] : [{ words: x.words, ref: x.ref, ...(x.name ? { name: x.name } : {}), ...(x.mail ? { mail: x.mail } : {}) }])).slice(0, 20), ...(r.why ? { why: r.why } : {}), ...(r.by_handle ? { by: r.by_handle } : {}),
+    // The last twenty of each thing, by themselves: all that everybody wrote of one could be more than one answer holds.
+    const said = await c.all<{ kind: string; about_id: string; words: string; name: string | null; mail: string | null; ref: string }>(sql`SELECT kind, about_id, words, name, mail, ref FROM (SELECT r.*, ROW_NUMBER() OVER (PARTITION BY r.kind, r.about_id ORDER BY r.at DESC) AS nth FROM json_each(${JSON.stringify(on.map((r) => [r.kind, r.about_id]))}) j JOIN reports r ON r.kind = json_extract(j.value, '$[0]') AND r.about_id = json_extract(j.value, '$[1]')
+      WHERE r.words IS NOT NULL AND ${done === true ? sql`r.done_at IS NOT NULL` : sql`r.done_at IS NULL`}) WHERE nth <= 20`)
+    return { items: on.map((r) => ({ ...reportOf(r), key: r.id, aboutId: r.about_id, times: r.n, reasons: JSON.parse(r.reasons) as string[], now: r.kind === 'notice' ? {} : now.get(`${r.kind}:${r.about_id}`) ?? { gone: true }, said: said.filter((x) => x.kind === r.kind && x.about_id === r.about_id).map((x) => ({ words: x.words, ref: x.ref, ...(x.name ? { name: x.name } : {}), ...(x.mail ? { mail: x.mail } : {}) })), ...(r.why ? { why: r.why } : {}), ...(r.by_handle ? { by: r.by_handle } : {}),
       ...(r.done_at ? { doneAt: r.done_at, outcome: r.outcome as Outcome, ...(r.done_handle ? { doneBy: r.done_handle } : {}) } : {}) })), next: rows.length > size && end ? cursorOf(end.last, end.about_id) : null }
   },
   /** Settles every open report about the same thing: nothing is wrong with it, it is hidden, or whoever made it is shut out. `key`: a report's, as `reports` has it. */
@@ -178,12 +191,20 @@ export const staffTable: Table = {
     const r = await c.one<Row>(sql`SELECT * FROM reports WHERE id = ${text(key)}`)
     if (!r) throw lost('That report')
     if (r.done_at) throw no('That report was settled already.')
-    const who = (JSON.parse(r.was) as Was).who?.id ?? null
-    const also = (): Sql[] => [sql`UPDATE reports SET done_at = ${c.now}, done_by = ${me}, outcome = ${what}, why = ${why}, told_at = NULL WHERE kind = ${r.kind} AND about_id = ${r.about_id} AND done_at IS NULL`, logged(c, what, r.kind, r.about_id, who, why ?? r.reason)]
-    let did = false
-    if (what === 'hide') { if (r.kind === 'driver') throw no('A driver cannot be hidden: shut the account, or leave it.'); did = !!await hide(c, r.kind, r.about_id, true, r.reason, also, why).catch(gone) }
-    if (what === 'ban') { if (!who) throw no('Nobody is known to have made it.'); did = !!await ban(c, who, true, also, why ?? r.reason.toLowerCase()).catch(gone) }
-    if (!did) await c.batch(also())
+    const who = (JSON.parse(r.was) as Was).who?.id ?? null, of = sql`kind = ${r.kind} AND about_id = ${r.about_id}`
+    if (what === 'hide' && !Object.hasOwn(HIDES, r.kind)) throw no(r.kind === 'driver' ? 'A driver cannot be hidden: shut the account, or leave it.' : 'That cannot be hidden: hide what it is about, then say that something was done.')
+    if (what === 'ban' && !who) throw no('Nobody is known to have made it.')
+    // Its first of two of staff at once has it: what the other wanted is not done, so that what was done and what is said of it are one.
+    if (!(await c.run(sql`UPDATE reports SET done_at = ${c.now}, done_by = ${me}, outcome = ${what}, why = ${why}, told_at = NULL WHERE ${of} AND done_at IS NULL`))) throw no('That report was settled already.')
+    try {
+      const line = (): Sql[] => [logged(c, what, r.kind, r.about_id, who, why ?? r.reason)]
+      const did = what === 'hide' ? await hide(c, r.kind, r.about_id, true, r.reason, line, why).catch(gone) : what === 'ban' ? await ban(c, who!, true, line, why ?? r.reason.toLowerCase()).catch(gone) : false
+      if (!did) await c.batch(line())
+    } catch (e) {
+      // Not done: open again, as it was.
+      await c.run(sql`UPDATE reports SET done_at = NULL, done_by = NULL, outcome = NULL, why = NULL WHERE ${of} AND done_at = ${c.now} AND done_by = ${me}`)
+      throw e
+    }
   },
   /** Takes a decision back, and what it did: the reports it settled are open again. Whom somebody shut out followed and what they liked stays gone. */
   undo: async (c: Ctx, key: unknown) => {
@@ -192,13 +213,26 @@ export const staffTable: Table = {
     if (!r) throw lost('That report')
     if (!r.done_at) throw no('Nothing was decided about that yet.')
     const who = (JSON.parse(r.was) as Was).who?.id ?? null
-    const also = (): Sql[] => [unsay(`report:${r.kind}:${r.about_id}`), sql`UPDATE reports SET done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, told_at = NULL WHERE kind = ${r.kind} AND about_id = ${r.about_id} AND done_at = ${r.done_at}`, logged(c, 'undo', r.kind, r.about_id, who, r.outcome)]
-    let did = false
-    if (r.outcome === 'hide') did = !!await hide(c, r.kind, r.about_id, false, undefined, also).catch(gone)
-    if (r.outcome === 'ban' && who) did = !!await ban(c, who, false, also).catch(gone)
-    if (!did) await c.batch(also())
+    if (!(await c.run(sql`UPDATE reports SET done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, told_at = NULL WHERE kind = ${r.kind} AND about_id = ${r.about_id} AND done_at = ${r.done_at}`))) throw no('Nothing was decided about that yet.')
+    const line = (): Sql[] => [unsay(`report:${r.kind}:${r.about_id}`), logged(c, 'undo', r.kind, r.about_id, who, r.outcome)]
+    try {
+      const did = r.outcome === 'hide' ? await hide(c, r.kind, r.about_id, false, undefined, line).catch(gone) : r.outcome === 'ban' && who ? await ban(c, who, false, line).catch(gone) : false
+      if (!did) await c.batch(line())
+    } catch (e) {
+      // Not taken back (its author's account is shut): settled, as it was.
+      await c.run(sql`UPDATE reports SET done_at = ${r.done_at}, done_by = ${r.done_by}, outcome = ${r.outcome}, why = ${r.why}, told_at = ${r.told_at} WHERE kind = ${r.kind} AND about_id = ${r.about_id} AND done_at IS NULL`)
+      throw e
+    }
   },
   hide: async (c: Ctx, kind: unknown, id: unknown, on: unknown = true, reason?: unknown) => { staff(c); const why = wrote(reason)?.slice(0, 200); await hide(c, kind, id, on !== false, why, (who) => [logged(c, on !== false ? 'hide' : 'show', String(kind), text(id), who, why)]) },
+  /** What a link names, for what was told in words: whoever wrote it may not have seen it, staff may take it away all the same. What it is comes back, not what it says. */
+  hideAt: async (c: Ctx, link: unknown, reason?: unknown): Promise<{ kind: string }> => {
+    staff(c)
+    const at = leadsTo(text(link)), why = wrote(reason)?.slice(0, 200)
+    if (!at || !Object.hasOwn(HIDES, at.kind)) throw no('That is no link to a lap, a comparison, a club or a challenge.')
+    if (!(await hide(c, at.kind, at.id, true, why, (who) => [logged(c, 'hide', at.kind, at.id, who, why)]))) throw no('That is out of sight already.')
+    return { kind: at.kind }
+  },
   /** By handle, which a person shut out still has. */
   ban: async (c: Ctx, handle: unknown, on: unknown = true, words?: unknown) => {
     staff(c)
@@ -224,9 +258,10 @@ export const staffTable: Table = {
     const me = staff(c), why = wrote(words), o = await c.one<{ user_id: string; email: string | null; handle: string }>(sql`SELECT o.user_id, u.email, u.handle FROM objections o JOIN users u ON u.id = o.user_id WHERE o.id = ${text(id)} AND o.done_at IS NULL`)
     if (!o) throw lost('That objection')
     if (typeof back !== 'boolean') throw no('Pick what is to be done.')
-    // Theirs alone: somebody may have opened the account meanwhile, and this ends it all the same.
-    const done = sql`UPDATE objections SET done_at = ${c.now}, done_by = ${me}, back = ${back}, answer = ${why} WHERE id = ${text(id)}`, line = logged(c, back ? 'unban' : 'stays', 'driver', o.user_id, o.user_id, why)
-    if (!(back && await ban(c, o.user_id, false, () => [done, line]))) await c.batch([done, line])
+    // Of two of staff at once the first answers, and one mail goes.
+    if (!(await c.run(sql`UPDATE objections SET done_at = ${c.now}, done_by = ${me}, back = ${back}, answer = ${why} WHERE id = ${text(id)} AND done_at IS NULL`))) throw lost('That objection')
+    const line = (): Sql[] => [logged(c, back ? 'unban' : 'stays', 'driver', o.user_id, o.user_id, why)]
+    if (!(back && await ban(c, o.user_id, false, line))) await c.batch(line())
     if (o.email) c.later(mailer(c).send({ to: o.email, subject: back ? 'Your Pacer account is open again' : 'Your Pacer account stays shut', text: `A person looked again at @${o.handle}, and at what you wrote. ${back ? 'The account is open again: sign in as before.' : 'It stays shut. You can still sign in to save what is yours, or to delete the account. You may also go to a court, or to a body for settling such matters out of court where there is one.'}${why ? `\n\nThey wrote: ${why}` : ''}` }))
   },
 }
@@ -237,12 +272,16 @@ const gone = (e: unknown): false => { if ((e as { code?: string }).code !== 'not
 const DAY = 864e5
 /** Whoever reported hears what became of it, once it was settled for a while: staff may take it back at once. By mail, where they left an address; in Activity, where they have an account. */
 export async function tellReporters(c: Ctx): Promise<void> {
-  const rows = await c.all<{ id: string; by_id: string | null; kind: Report['kind']; about_id: string; mail: string | null; ref: string | null; outcome: string; why: string | null }>(sql`SELECT id, by_id, kind, about_id, mail, ref, outcome, why FROM reports WHERE done_at IS NOT NULL AND told_at IS NULL AND done_at < ${c.now - 6e5} ORDER BY done_at LIMIT 50`)
+  const rows = await c.all<{ id: string; by_id: string | null; kind: Report['kind']; about_id: string; mail: string | null; ref: string | null; outcome: string; why: string | null; done_at: number }>(sql`SELECT id, by_id, kind, about_id, mail, ref, outcome, why, done_at FROM reports WHERE done_at IS NOT NULL AND told_at IS NULL AND done_at < ${c.now - 6e5} ORDER BY done_at DESC LIMIT 50`)
   for (const r of rows) {
-    const known = OUTCOMES.find((o) => o === r.outcome)
+    // Settled as "nothing wrong", or that it is in order, is no true answer about what its author took away meanwhile.
+    const known = [...OUTCOMES, 'gone' as const].find((o) => o === r.outcome), became: Became | undefined = (known === 'nothing' || known === 'hide') && r.kind !== 'notice' && (await asNow(c, [r])).size === 0 ? 'gone' : known
     // Marked first: twice is worse than once too few, and what fails is counted.
-    const [n] = await c.batch([sql`UPDATE reports SET told_at = ${c.now} WHERE id = ${r.id} AND told_at IS NULL AND done_at IS NOT NULL`, ...(known && r.by_id ? [say(c, { to: r.by_id, who: r.by_id, kind: 'notice', key: `report:${r.kind}:${r.about_id}`, data: { report: known, of: r.kind } satisfies NoticeData })] : [])])
-    if (n && r.mail && known) await mailer(c).send({ to: r.mail, subject: `Your report ${r.ref}`, text: `A person looked at what you reported to Pacer (number ${r.ref}). ${{ nothing: 'It stays: we found nothing against the law or our terms in it.', hide: 'It was taken out of sight.', ban: 'It is out of sight, and the account it came from was shut.' }[known]}${r.why ? `\n\nThey wrote: ${r.why}` : ''}\n\nIf you think that is wrong, report it once more with this number and say why. You may also go to a court, or to a body for settling such matters out of court where there is one.` }).catch((e: unknown) => c.failed('cron', e, { step: 'tellReporters' }))
+    const [n] = await c.batch([sql`UPDATE reports SET told_at = ${c.now} WHERE id = ${r.id} AND told_at IS NULL AND done_at IS NOT NULL`, ...(became && r.by_id ? [say(c, { to: r.by_id, who: r.by_id, kind: 'notice', key: `report:${r.kind}:${r.about_id}`, data: { report: became, of: r.kind, ...(r.why ? { why: r.why } : {}) } satisfies NoticeData })] : [])])
+    if (!n || !r.mail || !became) continue
+    // By the limit of the first mail: whoever types somebody else's address into reports has them sent three a day and no more. What is over waits for the next day, for three.
+    if (!(await limit(c, 'notice-mail', 3, DAY, await keyed(c, r.mail)).then(() => true, () => false))) { if (r.done_at > c.now - 3 * DAY) await c.run(sql`UPDATE reports SET told_at = NULL WHERE id = ${r.id}`); continue }
+    await mailer(c).send({ to: r.mail, subject: `Your report ${r.ref}`, text: `A person looked at what you reported to Pacer (number ${r.ref}). ${{ nothing: 'It stays: we found nothing against the law or our terms in it.', hide: 'It was taken out of sight.', ban: 'It is out of sight, and the account it came from was shut.', done: 'We did something about it.', gone: 'It is not there any more.' }[became]}${r.why ? `\n\nThey wrote: ${r.why}` : ''}\n\nIf you think that is wrong, report it once more with this number and say why. You may also go to a court, or to a body for settling such matters out of court where there is one.\n\nIf you reported nothing, somebody typed your address by mistake, and there is nothing to do.` }).catch((e: unknown) => c.failed('cron', e, { step: 'tellReporters' }))
   }
 }
 /** New reports and objections, to all staff by mail: how many and how old, never what. Once an hour at most. */

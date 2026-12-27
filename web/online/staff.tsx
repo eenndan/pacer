@@ -18,8 +18,8 @@ import './staff.css'
 import { ask } from './wire'
 
 const KIND = { driver: 'Driver', lap: 'Lap', comment: 'Comment', club: 'Club', challenge: 'Challenge', message: 'Message', story: 'Story', analysis: 'Comparison', notice: 'Problem' } as const
-const DONE: Record<Outcome, string> = { nothing: 'Nothing wrong', hide: 'Hidden', ban: 'Account shut' }
-const DID: Record<Did, string> = { nothing: 'found nothing wrong', hide: 'hid', ban: 'shut the account', show: 'put back', unban: 'opened the account again', undo: 'took a decision back', stays: 'left the account shut' }
+const DONE: Record<Outcome, string> = { nothing: 'Nothing wrong', hide: 'Hidden', ban: 'Account shut', done: 'Something was done' }
+const DID: Record<Did, string> = { nothing: 'found nothing wrong', hide: 'hid', ban: 'shut the account', done: 'did something about it', show: 'put back', unban: 'opened the account again', undo: 'took a decision back', stays: 'left the account shut' }
 const Tabs = ({ at }: { at: 'open' | 'settled' | 'log' | 'health' }) => <Segmented look="tabs" label="What staff look after" value={at} options={[{ value: 'open', label: 'Open', href: '#/staff' }, { value: 'settled', label: 'Settled', href: '#/staff?settled' }, { value: 'log', label: 'Log', href: '#/staff?log' }, { value: 'health', label: 'Server', href: '#/staff?health' }]} />
 const read = (cursor: string | null, settled: boolean) => ask<StaffPage>('more/staff/reports', [cursor, settled])
 const since = (at: number): string => { const a = ago(at); return a === 'now' ? 'just now' : /^\d+ (min|h|d)$/.test(a) ? `${a} ago` : a }
@@ -55,7 +55,8 @@ function List({ settled }: { settled: boolean }) {
     if (settled) { off(r.key); toast('Undone. It is open again') } else page.set(await read(null, false))
   })
   const decide = (r: StaffReport, what: Outcome) => run(r.key, async () => {
-    const why = what === 'nothing' ? '' : await sure(r, what)
+    // Who wrote from outside gets an answer: it may say why nothing is wrong.
+    const why = what === 'nothing' && !r.said.length ? '' : await sure(r, what)
     if (why === null) return
     await ask('more/staff/decide', [r.key, what, why || undefined])
     off(r.key)
@@ -99,6 +100,7 @@ function One({ r, busy, decide, back }: { r: StaffReport; busy: boolean; decide:
         {r.outcome ? <button type="button" class="k-btn small" disabled={busy} onClick={back}>Undo</button> : (
           <>
             <button type="button" class="k-btn small" disabled={busy} onClick={() => decide('nothing')}>Nothing wrong</button>
+            {r.kind === 'notice' ? <><button type="button" class="k-btn small" disabled={busy} onClick={() => void hideAt(r.text ?? '')}>Hide by its link…</button><button type="button" class="k-btn small" disabled={busy} onClick={() => decide('done')}>Something was done…</button></> : null}
             {r.kind === 'driver' || r.kind === 'notice' || now.gone ? null : <button type="button" class="k-btn small" disabled={busy} onClick={() => decide('hide')}>Hide…</button>}
             {who ? <button type="button" class="k-btn small danger" disabled={busy} onClick={() => decide('ban')}>Shut the account…</button> : null}
           </>
@@ -108,18 +110,31 @@ function One({ r, busy, decide, back }: { r: StaffReport; busy: boolean; decide:
   )
 }
 
+/** For what was told in words: what a link names is taken out of sight. The report itself is settled by itself. */
+const hideAt = (link: string): Promise<void> => openSheet({ title: 'Hide what a link names' }, (close) => <ByLink link={/#\/\S+/.exec(link) ? link : ''} close={close} />)
+function ByLink(p: { link: string; close: () => void }) {
+  const [link, put] = useState(p.link), [why, write] = useState(''), [busy, set] = useState(false), [error, say] = useState<string | null>(null)
+  const go = async (e: Event) => { e.preventDefault(); set(true); say(null); try { const { kind } = await ask<{ kind: string }>('more/staff/hideAt', [link, why.trim() || undefined]); toast(`${(KIND as Record<string, string>)[kind] ?? 'It'} hidden`); p.close() } catch (x) { say(lineOf(x)) } set(false) }
+  return (
+    <form class="si stf-sure" onSubmit={(e) => void go(e)}><p>A lap, a comparison, a club or a challenge. Nobody but its author sees it then, and they are told.</p>
+      <label>Link<input required value={link} onInput={(e) => { put(e.currentTarget.value); say(null) }} /></label>
+      <label>Why? They read this<textarea rows={3} maxLength={200} value={why} onInput={(e) => write(e.currentTarget.value)} /></label>
+      {error ? <p class="si-err" role="alert">{error}</p> : null}
+      <button type="submit" class="k-btn big wide danger" disabled={busy || !link.trim()}>Hide it</button></form>
+  )
+}
 /** Before what is felt by whoever it is about: why, in words they are sent. Null: not done. */
-async function sure(r: StaffReport, what: 'hide' | 'ban'): Promise<string | null> {
+async function sure(r: StaffReport, what: Outcome): Promise<string | null> {
   let why: string | null = null
-  await openSheet({ title: what === 'ban' ? `Shut @${r.who!.handle}'s account?` : `Hide the ${KIND[r.kind].toLowerCase()}?` }, (close) => <Why line={what === 'ban' ? 'They are signed out, and nothing of theirs is seen any more. Undo brings back all but their likes and whom they follow.' : 'Nobody but its author sees it then. Undo brings it back.'} hint={r.reasons.join(', ')} act={what === 'ban' ? 'Shut the account' : 'Hide it'} done={(w) => { why = w; close() }} />)
+  await openSheet({ title: what === 'ban' ? `Shut @${r.who!.handle}'s account?` : what === 'hide' ? `Hide the ${KIND[r.kind].toLowerCase()}?` : what === 'done' ? 'Was something done?' : 'Is nothing wrong?' }, (close) => <Why line={what === 'ban' ? 'They are signed out, and nothing of theirs is seen any more. Undo brings back all but their likes and whom they follow.' : what === 'hide' ? 'Nobody but its author sees it then. Undo brings it back.' : what === 'done' ? 'Whoever wrote hears that you did something about it.' : 'Whoever wrote hears that it stays.'} hint={r.reasons.join(', ')} act={what === 'ban' ? 'Shut the account' : what === 'hide' ? 'Hide it' : 'Send the answer'} danger={what === 'ban' || what === 'hide'} done={(w) => { why = w; close() }} />)
   return why
 }
-function Why(p: { line: string; hint?: string; act: string; done: (why: string) => void }) {
+function Why(p: { line: string; hint?: string; act: string; danger?: boolean; done: (why: string) => void }) {
   const [text, write] = useState('')
   return (
     <form class="si stf-sure" onSubmit={(e) => { e.preventDefault(); p.done(text.trim()) }}><p>{p.line}</p>
       <label>Why? They and whoever reported it read this<textarea rows={3} maxLength={500} placeholder={p.hint} value={text} onInput={(e) => write(e.currentTarget.value)} /></label>
-      <button type="submit" class="k-btn big wide danger">{p.act}</button></form>
+      <button type="submit" class={`k-btn big wide ${p.danger ? 'danger' : 'primary'}`}>{p.act}</button></form>
   )
 }
 /** Those who are shut out and say that it is wrong. */

@@ -10,6 +10,7 @@ ALTER TABLE reports ADD COLUMN told_at INTEGER;
 UPDATE reports SET told_at = done_at WHERE done_at IS NOT NULL;
 CREATE INDEX reports_tell ON reports(done_at) WHERE done_at IS NOT NULL AND told_at IS NULL;
 CREATE INDEX reports_mail ON reports(mail) WHERE mail IS NOT NULL;
+CREATE INDEX reports_who ON reports(done_at) WHERE mail IS NOT NULL OR name IS NOT NULL;
 -- One message out of sight, by staff: to all but who wrote it as one that was deleted.
 ALTER TABLE messages ADD COLUMN hidden_at INTEGER;
 -- What staff did, all of it, in the order it was done. Nothing takes a line out; of a closed account it says no more whose it was.
@@ -20,3 +21,4 @@ CREATE INDEX staff_log_by ON staff_log(by_id);
 CREATE TABLE objections (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, at INTEGER NOT NULL, text TEXT NOT NULL, done_at INTEGER, done_by TEXT REFERENCES users(id) ON DELETE SET NULL, back INTEGER, answer TEXT);
 CREATE UNIQUE INDEX objections_open ON objections(user_id) WHERE done_at IS NULL;
 CREATE INDEX objections_user ON objections(user_id);
+CREATE INDEX objections_by ON objections(done_by);

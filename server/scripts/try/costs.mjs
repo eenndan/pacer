@@ -2,11 +2,11 @@
 import { request } from 'node:http'
 import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
 
-const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, DAY = 864e5, today = Math.floor(Date.now() / DAY), M = 1e6
+const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, DAY = 864e5, today = () => Math.floor(Date.now() / DAY), M = 1e6
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql}: ${a.errors[0].message}`); return a.result[0].results.rows }
 const part = () => Math.floor(Math.random() * 256), ip = `${120 + (part() % 80)}.${part()}.${part()}.${part()}`, there = (h, a = ip) => as(h && `${h}_${run}`, '', a)
 const far = `8.${part()}.${part()}`
-const has = async (key) => (await db(`SELECT COALESCE(SUM(n), 0) FROM limits WHERE key = '${key}|${today}'`))[0][0], fill = (key, n) => db(`INSERT INTO limits (key, n, ends_at) VALUES ('${key}|${today}', ${n}, ${(today + 1) * DAY}) ON CONFLICT (key) DO UPDATE SET n = ${n}`)
+const has = async (key) => (await db(`SELECT COALESCE(SUM(n), 0) FROM limits WHERE key = '${key}|${today()}'`))[0][0], fill = (key, n) => db(`INSERT INTO limits (key, n, ends_at) VALUES ('${key}|${today()}', ${n}, ${(today() + 1) * DAY}) ON CONFLICT (key) DO UPDATE SET n = ${n}`)
 const code = async (w, path, ...a) => (await w.once(path, ...a)).error?.code ?? 'ok', years = (id, days) => db(`UPDATE users SET created_at = ${Date.now()} - ${days} * ${DAY} WHERE id = '${id}'`)
 const amy = await there('cost_a'), id = (await amy.ask('social/me')).id, given = await sampleDrive()
 
@@ -99,12 +99,13 @@ for (let i = 0; i < 5; i++) await guest.once('social/feed')
 ok('what is refused then writes nothing', (await lines()) === then)
 const shot = await old.put(jpeg).then(() => 'ok', (e) => e.message)
 ok('nor does a file come in, or go out', shot.includes('tomorrow') && (await old.go(`/media/${id}/x`)).status !== 200 && (await amy.go(`/media/${file}`)).status === 503)
-const calls = []; for (let i = 0; i < 61; i++) calls.push(await code(amy, 'more/account/state'))
-ok('signing in and leaving go on, sixty times a minute', calls.slice(0, 55).every((x) => x === 'ok') && (new Date().getSeconds() < 5 || calls.at(-1) === 'unavailable'))
+const minute = async (key, n) => { const at = Math.floor(Date.now() / 6e4); for (const m of [at, at + 1]) await db(`INSERT INTO limits (key, n, ends_at) VALUES ('${key}|${m}', ${n}, ${(m + 1) * 6e4}) ON CONFLICT (key) DO UPDATE SET n = ${n}`) }
+const goes = await code(amy, 'more/account/state'); await minute(`free|${id}`, 60)
+ok('signing in and leaving go on, sixty times a minute', goes === 'ok' && (await code(amy, 'more/account/state')) === 'unavailable')
+await minute(`free|${id}`, 0)
 ok('another line knows nothing of it', (await code(await as(undefined, '', `${ip}8`.slice(0, 15) === ip ? '9.9.9.9' : '9.9.9.8'), 'social/feed')) === 'ok')
 
 // ---- the dearest, so many in a minute: they hold up everybody. In this small store each counts for one of six hundred; how much more in a full one, scripts/flood.mjs shows.
-const minute = async (key, n) => { const at = Math.floor(Date.now() / 6e4); for (const m of [at, at + 1]) await db(`INSERT INTO limits (key, n, ends_at) VALUES ('${key}|${m}', ${n}, ${(m + 1) * 6e4}) ON CONFLICT (key) DO UPDATE SET n = ${n}`) }
 const quick = await there('cost_q', `${far}.6`), qid = (await quick.ask('social/me')).id
 await minute(`dear|${qid}`, 599)
 const few = [await code(quick, 'social/recordBook'), await code(quick, 'social/recordBook')].join()
