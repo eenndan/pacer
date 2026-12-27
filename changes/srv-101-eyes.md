@@ -19,6 +19,9 @@
 - Send shows the drivers of a comparison first; a review opens at the corner its question names.
 - Once a film is in, "Post this lap" is the first button and opens the post at once.
 - A group chat has a name, and takes more drivers, who read what is written from then on.
+- A club's page begins with inviting a friend; Edit, Leave and Close are behind its three dots.
+- A club's link can be sent to a driver from "Invite a friend".
+- Fewer words: "Track days", no "Following" beside whom you follow, dry weather goes unsaid.
 
 ### Fixed
 - Signed out, Home begins with the laps, not with an empty band where nobody has a story.
