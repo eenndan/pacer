@@ -335,6 +335,54 @@ and 10,000 names; until then each question works out all boards that wait, for i
 - **Explore** fetched the figures of up to sixty drivers who are level to show six; the handle that decides between them is now asked first. Should one of the six turn out to have nothing to show, all are asked as before.
 - What was not done: the thousand names looked at for one letter (fewer would be another answer), and the profiles of drivers with 300 leaderboards each, whom only this store has.
 
+## A year on
+
+SRV-99. `node server/scripts/year.mjs --state <folder>` adds a year to the store of 20,000 drivers: a million laps (four a month each, *an assumption*, as are all amounts here), and by the lap 2.5 likes and saves, 0.6 comments,
+2 messages, stories, days, duels, challenges, reviews. What a clean-up takes away is left out, so it is what a year leaves. With the 200,000 laps from before: 1.2 million laps, **6,552 MB**, 5.5 KB a lap with all that hangs on it.
+
+**When it is full** (10 GB, *estimate*): at some 1.8 million laps. That is month 22 with four laps a month each, month 9 with ten. Nothing below puts that off by much: two thirds are laps, their lines and what was said of them.
+
+| table | rows | MB | tidied | what limits it |
+|---|---|---|---|---|
+| `lap_data`, `lap_clocks` | 1.2 million each | 2,658 | with the lap | 100 laps a day on an account's first day, 1,000 from the second week; written short a week on |
+| `laps` | 1.2 million | 1,048, of it 848 indexes | with the lap | the same. 25 indexes, many of a few laps only |
+| `news` | 2.4 million | 722 | **after 180 days** | stands still at half a year's worth |
+| `messages` | 2.2 million | 415 | never; one taken back keeps an empty row | 300 to 3,000 a day |
+| `marks` (likes, saves) | 3.8 million | 387 | with the lap | one a person and lap |
+| `blobs` (which files there are) | 1.6 million | 304 | with the next clean-up once nothing names it; one that broke off on its way after two and a half hours | the files themselves are in the bucket |
+| `comments` | 0.8 million | 270 | with the lap | 80 to 600 a day |
+| `kept` (one's notes on every device) | 0.8 million | 197 | what was deleted, after a year | 5 MB a person. 40 notes each is what was laid in. **Nothing holds all of them together**: 20,000 full ones would be 100 GB, and staff see it only as the database fills |
+| `lap_keys` | 1 million | 73 | with the account | one a lap. Not tidied: laps brought along a second time are known by it, however late |
+| `drove`, `club_drove` | 1.7 million | 88 | with the last lap | drivers times their tracks and classes |
+| `laps_between`, `corner_scores` | 0.9 million | 59 | with the lap | worked out again in 2 ms a pair, 60 to a question. Not to be emptied: a long leaderboard is worked out ahead only after a lap comes there |
+| `reactions`, `story_seen` | 0.9 million | 73 | with what they are on | one a person |
+| stories, days, duels, challenges, reviews, comparisons | 0.6 million | 130 | stories an hour after they end, unless in a highlight | the rest stay: they are what people did |
+| `guesses` | 0.4 million | 20 | with the puzzle's laps | one a person and day |
+| `ties`, `threads`, `users`, `parts`, `finds` and all others | | 100 | | grow with people, but for `puzzles`, `reports` and `staff_log`, which grow slowly with time |
+| `limits`, `sessions`, `codes`, `health`, `outbox` | | 12 | an hour to 90 days | stand still |
+
+**Pages.** Every question the pages ask, before the year and after, as an ordinary driver (`cost.mjs --as many_3000`): half have not grown by a tenth, and none that a page of today asks takes the database more than 70 ms. What grows is what a
+full track has: its leaderboard over all classes 11,400 to 46,800 rows (15 ms) for the reader's own place, Explore 12,300 to 58,700 (66 ms) for the figures of the six drivers with most laps, finished challenges 8,000 to
+50,000 (23 ms). For somebody with 2,000 laps at a hundred tracks the badges read 84,500 rows, for an ordinary driver 750. The whole answers for pages opened before SRV-75 are 7 to 35 MB by then and should go one day.
+
+**The clean-up keeps pace**, in 3 s of its quarter of an hour. What it can do in a day, and what comes in:
+
+| | a day it can | a day there are |
+|---|---|---|
+| leaderboards whose records are worked out | 19,200 | 2,740 at most, one a lap |
+| leaderboards whose pairs are worked out ahead | 11,520, or 57,600 pairs | 5,480 at most, two a lap, fewer where laps meet or a board has under 30 drivers; some 9,300 pairs. It was 3,840 and could have fallen behind. **The nearest to its end** still: at nine laps a month each |
+| stories over, files let go | 48,000 each | some hundred |
+| duels that ended | 4,800 | 165 |
+| names folded | 960,000 | those who are new |
+| files held against their rows | 480,000 | 1.6 million in all: once round in three and a half days |
+
+Two things in it grew with everything there ever was, and do so no more: every story kept in a highlight was looked at 96 times a day (223,000 rows each; now what ended in the last two days, and all once a day), and the files were counted four
+times a day (4.4 million rows and half a second in which nothing else is answered; now once). A clean-up reads 99,000 rows then, where it was 319,000.
+
+**Saved and restored.** `keep.mjs` could make **no copy of more than 2 GB at all**, some 400,000 laps: it read each file whole to compare it, and Node refuses that. It reads piece by piece now, looks at the database once and not twice, in the copy, and with
+room to look. 6.6 GB on this machine: saved in 122 to 148 s, restored in 121 s, every row and byte compared (328 s before it came to the point where it gave up). `npm run recover` makes a small store of its own, so a year does not touch it:
+two and a half minutes. Not tried: Cloudflare's Time Travel and `wrangler d1 export`, which has no way to be shown a folder here.
+
 ## What gives way next
 
 1. **The one database's time.** Explore is the same for most who open it, and could be worked out once for many; Activity's dot (`social/unread`) reads 700 rows for each page.
