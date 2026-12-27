@@ -20,7 +20,6 @@ import { requestKey } from '../src/social/kept'
 import { clubPeople } from '../src/social/lists'
 import { to } from '../src/social/routes'
 import { Failed, failed, plural, useAsync } from '../src/social/ui'
-import { line } from './live'
 import { ask } from './wire'
 import './told.css'
 
@@ -116,8 +115,8 @@ function Line({ a, own, change }: { a: ClubAnswer; own: boolean; change: () => v
 function Post({ p, club, me, put }: { p: ClubPost; club: ClubTop; me: string; put: (p: ClubPost) => void }) {
   const [yes, press] = useState<boolean | null | undefined>(undefined), [text, type] = useState<string | null>(null), [busy, wait] = useState(false), [sure, ask_] = useState(false)
   const d = p.day, over = !!d && d.on < isoOf(Date.now()), now = yes === undefined ? p.me?.yes : yes ?? undefined, lines = p.answers.filter((a) => a.text), left = d ? club.members - d.yes - d.no : 0   // who asks is one of them
-  // What it answers is the post as it is now, and this page is told of it besides (server/src/domains/groups/posts.ts): it asks for all of them again only where nobody would tell it.
-  const answer = async (what: { yes?: boolean | null; text?: string }) => { const r = await ask<ClubPost>('more/clubs/answer', [p.id, what]); if (!line()) touch(LIST); return r }
+  // Shown at once, and read again after: of two answers on their way the first may come last, and what it says is old by then.
+  const answer = async (what: { yes?: boolean | null; text?: string }) => { const r = await ask<ClubPost>('more/clubs/answer', [p.id, what]); touch(LIST); return r }
   const come = (v: boolean) => { if (yes !== undefined) return; const next = now === v ? null : v; press(next); answer({ yes: next }).then(put, oops).finally(() => press(undefined)) }
   const send = async (e: SubmitEvent) => { e.preventDefault(); if (busy || text === null) return; wait(true); try { put(await answer({ text })); type(null) } catch (x) { oops(x) } wait(false) }
   const off = !!d && !over && d.yes > 0, mine = draftOf(club.id)
@@ -156,7 +155,7 @@ export function Told({ club, me, q }: { club: ClubTop; me: User | null; q?: stri
   }, [club.id], [LIST]), box = useRef<HTMLElement>(null), [open, all] = useState(false), here = !!first.data, shown = useRef(first.data)
   shown.current = first.data
   // Of what others answer nobody tells this page: it looks when somebody comes back to it.
-  useEffect(() => { let left = Date.now(); const turned = () => { if (document.hidden) left = Date.now(); else if (Date.now() - left > AWAY) first.retry() }; document.addEventListener('visibilitychange', turned); return () => document.removeEventListener('visibilitychange', turned) }, [])
+  useEffect(() => { let at = Date.now(); const turned = () => { if (!document.hidden && Date.now() - at > AWAY) { at = Date.now(); first.retry() } }; document.addEventListener('visibilitychange', turned); return () => document.removeEventListener('visibilitychange', turned) }, [])
   useEffect(() => { if (here && q !== undefined && new URLSearchParams(q).has('told')) box.current?.scrollIntoView({ block: 'start' }) }, [here, q])
   if (first.error) return <Failed line={first.error} retry={first.retry} />
   if (!first.data || (!first.data.items.length && !club.mine)) return null

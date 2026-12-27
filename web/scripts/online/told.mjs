@@ -139,6 +139,15 @@ try {
   await ann.page.evaluate(() => { let away = true; const now = Date.now; Object.defineProperty(document, 'hidden', { configurable: true, get: () => away }); const turn = () => document.dispatchEvent(new Event('visibilitychange')); turn(); away = false; Date.now = () => now() + 6e4; turn(); Date.now = now; delete document.hidden })
   await ann.news.getByText('2 coming').waitFor()
   ok('and sees it on coming back to it', true)
+  // The answer to what was pressed first comes last: it knows nothing of the second.
+  let held = 0
+  await ann.page.route('**/api/more/clubs/answer', async (r) => { const first = !held++, a = await r.fetch(); if (first) await new Promise((f) => setTimeout(f, 1500)); await r.fulfill({ response: a }) })
+  const day = ann.news.locator('.to-one', { hasText: 'Practice day' })
+  await day.getByRole('textbox', { name: 'Answer' }).fill('My kart is sold')
+  await ann.button("I can't").click(); await ann.page.waitForTimeout(300); await day.getByRole('button', { name: 'Send' }).click()
+  await day.locator('.to-lines').getByText('My kart is sold').waitFor(); await ann.page.waitForTimeout(2500)
+  ok('two answers to one stay, though the first is heard of last', held === 2 && await ann.button("I can't").getAttribute('aria-pressed') === 'true' && await day.locator('.to-lines').getByText('My kart is sold').count() === 1)
+  await ann.page.unroute('**/api/more/clubs/answer')
 
   now('what was said before')
   await db(`INSERT INTO club_posts (id, club_id, by_id, at, text) SELECT 'old-${salt}-' || value, '${club.id}', (SELECT id FROM users WHERE handle = '${boss.handle}'), value, 'Long ago ' || value FROM json_each('[1,2,3,4,5,6]')`)
