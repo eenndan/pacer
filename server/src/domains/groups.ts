@@ -22,6 +22,7 @@ import { tell } from '../live'
 import { away, ranks, seesLap, unblocked, unmuted } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
+import { posts } from './groups/posts'
 import type { SocialPart, Table } from './table'
 
 const of = (name: string): Sql => new Sql(name, [])
@@ -202,7 +203,7 @@ export const social = {
       await c.batch(on ? [
         sql`INSERT OR IGNORE INTO club_was (club_id, user_id, joined_at, left_at) SELECT club_id, user_id, joined_at, left_at FROM club_members WHERE club_id = ${r.id} AND user_id = ${me.id} AND left_at IS NOT NULL`,
         // Out of `clubs`: the last one may have left meanwhile, and the club with them.
-        sql`INSERT INTO club_members (club_id, user_id, joined_at) SELECT id, ${me.id}, ${c.now} FROM clubs WHERE id = ${r.id} ON CONFLICT (club_id, user_id) DO UPDATE SET joined_at = excluded.joined_at, left_at = NULL WHERE left_at IS NOT NULL`,
+        sql`INSERT INTO club_members (club_id, user_id, joined_at) SELECT id, ${me.id}, ${c.now} FROM clubs WHERE id = ${r.id} ON CONFLICT (club_id, user_id) DO UPDATE SET joined_at = excluded.joined_at, left_at = NULL, quiet_at = NULL WHERE left_at IS NOT NULL`,
       ] : [sql`UPDATE club_members SET left_at = ${c.now} WHERE club_id = ${r.id} AND user_id = ${me.id} AND left_at IS NULL`])
       tell(c, await membersOf(c, r.id), { names: ['clubs'] })
     }
@@ -315,8 +316,9 @@ const thingsOf = async (c: Ctx, id: unknown, kind: Kind, where: Sql, max: number
   const k = await clubRow(c, id)
   return (await c.all<Thing>(sql`SELECT id, club_id, by_id, at, v FROM club_things WHERE club_id = ${k.id} AND kind = ${kind} AND ${where} ORDER BY at DESC, id LIMIT ${max}`)).map((r) => ({ ...JSON.parse(r.v) as object, id: r.id, club: r.club_id, by: r.by_id, at: r.at }))
 }
-/** Said by somebody the reader knows of and did not mute. */
-const byKnown = (c: Ctx): Sql => and(there(of('by_id')), unblocked(c, of('by_id')), unmuted(c, of('by_id')))
+/** Said by somebody the reader knows of and did not mute. By its whole name: `by_id` alone was the tie's own within the question about ties, so that one who was blocked by anybody read nothing in any club,
+ *  and read whom they blocked themselves (SRV-97). */
+const byKnown = (c: Ctx): Sql => { const by = of('club_things.by_id'); return and(there(by), unblocked(c, by), unmuted(c, by)) }
 async function mayWrite(c: Ctx, id: unknown, runs = false): Promise<ClubRow> {
   need(c)
   const k = await clubRow(c, id)
@@ -366,6 +368,7 @@ export const more = {
     },
   },
   clubs: {
+    ...posts,
     /** `social/clubs`, a page at a time. `q`: those with it in their name. */
     page: async (c, q: unknown, cursor: unknown): Promise<ClubsPage> => {
       if (typeof q !== 'string' || q.length > 200) throw no('Look for something shorter.')
