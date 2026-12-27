@@ -124,12 +124,14 @@ export const posts = {
     const p = await postAt(c, id)
     if (p.by_id !== c.who) throw mayNot('Only who asked can remind them.')
     if (!p.on_date || Date.parse(p.on_date) < c.now - 864e5) throw no('There is no answer to wait for.')
+    await limit(c, 'club-remind', 5, HOUR)
     const mine = sql`id = ${p.id} AND asked_again_at = ${c.now}`
     const [n] = await c.batch([sql`UPDATE club_posts SET asked_again_at = ${c.now} WHERE id = ${p.id} AND ${c.now} - MAX(at, COALESCE(asked_again_at, 0)) >= ${AGAIN}`,
       sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT m.user_id, 'club', p.by_id, ${c.now}, ${newsOf(p.id).post}, ${JSON.stringify({ post: p.id })} FROM club_posts p JOIN club_members m ON m.club_id = p.club_id WHERE p.id IN (SELECT id FROM club_posts WHERE ${mine}) AND ${hears(of('m.user_id'))}
         AND NOT EXISTS (SELECT 1 FROM club_answers WHERE post_id = p.id AND user_id = m.user_id AND yes IS NOT NULL) ON CONFLICT (user_id, key) DO UPDATE SET at = excluded.at`])
     // Sent again because its answer was lost: it is done.
-    if (!n && await c.one(sql`SELECT 1 FROM club_posts WHERE id = ${p.id} AND asked_again_at > ${c.now - HOUR}`)) return
+    if (!n && await c.one(sql`SELECT 1 FROM club_posts WHERE id = ${p.id} AND asked_again_at > ${c.now - HOUR}`)) return void (await giveBack(c, 'club-remind', HOUR))
+    if (!n) await giveBack(c, 'club-remind', HOUR)
     if (!n) throw no('They were asked less than a day ago. Try again tomorrow.')
     await heard(c, p.club_id, 'activity')
   },
@@ -155,7 +157,7 @@ export interface Told { text: string; club: { id: string; name: string }; on: st
 export async function postsIn(c: Ctx, ids: readonly string[], answered: readonly string[]): Promise<Map<string, Told>> {
   if (!ids.length) return new Map()
   const [posts, said] = await Promise.all([
-    c.all<{ id: string; text: string; club: string; name: string; on: string | null; mine: number }>(sql`SELECT p.id, p.text, k.id AS club, k.name, p.on_date AS "on", EXISTS (SELECT 1 FROM club_answers WHERE post_id = p.id AND user_id = ${c.who} AND (yes IS NOT NULL OR text <> '')) AS mine
+    c.all<{ id: string; text: string; club: string; name: string; on: string | null; mine: number }>(sql`SELECT p.id, p.text, k.id AS club, k.name, p.on_date AS "on", EXISTS (SELECT 1 FROM club_answers WHERE post_id = p.id AND user_id = ${c.who} AND (yes IS NOT NULL OR (p.on_date IS NULL AND text <> ''))) AS mine
       FROM club_posts p JOIN clubs k ON k.id = p.club_id WHERE p.id IN ${list(new Set(ids))} AND ${readsPost(c)} AND ${kept(of('p.club_id'), sql`${c.who}`)}`),
     answered.length ? c.all<{ id: string; of: number; yes: number; last: string | null }>(sql`SELECT id, SUM(user_id <> ${c.who}) AS "of", SUM(yes = 1) AS yes, MAX(CASE WHEN n = 1 THEN user_id END) AS last FROM (SELECT p.id, a.user_id, COALESCE(a.yes, 0) AS yes, ROW_NUMBER() OVER (PARTITION BY p.id ORDER BY a.user_id = ${c.who}, a.at DESC, a.id) AS n
       FROM club_posts p JOIN club_answers a ON a.post_id = p.id WHERE p.id IN ${list(new Set(answered))} AND ${readsAnswer(c)}) GROUP BY id`) : []])
