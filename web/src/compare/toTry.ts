@@ -21,7 +21,7 @@ export function noneAt(a: CompareAnswer, c: CornerCard, me: number, them: number
   const p = a.parts[c.part]!, ms = lossAt(a, c.part, me, them)
   if (blind(a, c, me, them)) return 'GPS says nothing certain here.'
   const back = ms > 0 ? backAt(a, c, me, them) : 0
-  if (back) return `A trade: ${signed(ms).slice(1)} s lost in the corner, ${signed(-back).slice(1)} s won back on the way out.`
+  if (back) return `A trade: ${signed(ms).slice(1)} s lost here, ${signed(-back).slice(1)} s won back on the way out.`
   return ms <= -partLevel(p, me, them) ? `You are ${signed(-ms).slice(1)} s quicker here.` : 'Level here, as far as GPS can tell.'
 }
 /** The same of all of them, where none is lost. */
@@ -37,7 +37,7 @@ export function tryAt(a: CompareAnswer, c: CornerCard, me: number, them: number)
   if (d.brakeM > 0 && (slowest || out)) return `Brake ~${nearer(r.brakeM, f.brakeM)} ${U.dist} earlier: ${at}. Then ${slowest || out}.`
   // Both begin to brake at about one place, and one lets go sooner: that is what to do, and the speed is what comes of it (SRV-104).
   const longer = longerM(a, c, me, them)
-  if (longer > 0 && (slowest || out)) return `Off the brake ~${shownM(longer)} ${U.dist} earlier, ~${shownM(r.offM!)} ${U.dist} before the apex: ${(slowest || out).replace(/ at the .*/, '')}${slowest ? '' : ' out'}.`   // short: a phone keeps two lines for it, in wide letters too
+  if (longer > 0 && (slowest || out)) return `Off the brake ~${shownM(longer)} ${U.dist} earlier: ~${shownM(r.offM!)} ${U.dist} before the apex.`   // no more than that: a phone keeps two lines for it, in wide letters too, and the speed stands over it and in the list
   if (slowest) return `Carry ${slowest}: ${kmh(r.min)} ${U.speed}.`
   if (out) return `Carry ${out}: ${kmh(r.exit)} ${U.speed}.`
   return d.entry > 0 ? `Come in with ${by(r.entry, f.entry)} ${U.speed} more: ${kmh(r.entry)} ${U.speed}.` : ''
