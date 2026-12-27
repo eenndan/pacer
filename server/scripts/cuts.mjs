@@ -49,6 +49,8 @@ const look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 
 const draft = (x, more = {}) => ({ key: key(), track: { id: x.track }, lapTimeS: T, trace: given.trace, telemetry: { ...given.trace, g: { across: given.trace.t.map(() => 0.5), along: given.trace.t.map(() => 0), source: 'accl' } }, vehicleClass: 'Senior', conditions: 'Dry', caption: 'Out', visibility: 'public', ...more })
 const ready = async (a) => ({ state: 'ready', video: await a.put(film), bytes: film.length, width: 640, height: 360, durationS: T + 0.5, fps: 30, t: given.trace.t, small: { video: await a.put(less), bytes: less.length, width: 320, height: 180 } })
 const posted = async (x) => x.a.ask(`${A}postAnalysis`, { key: key(), a: x.one, b: x.two, title: 'Two', text: '', notes: [], visibility: 'public', talk, sound: await x.a.put(sound) })
+/** Somebody else, new each time: a group is of three. */
+const another = async () => { const h = `cutz${(++turn).toString(36)}${Date.now().toString(36).slice(-6)}`; await as(h); return h }
 const asks = (x, by = x.a, lap = x.one, to = x.hb) => by.ask(`${R}askReview`, { key: key(), postId: lap, ask: 'Where?', to: { handles: [to] } })
 const midnight = () => new Date().setUTCHours(0, 0, 0, 0)
 /** `make`: what is there before, and what the page asks with: the same twice, its files sent again (`args` is called for each). */
@@ -89,6 +91,8 @@ const ACTS = {
   'a message with two laps and a voice': { make: async (x) => { const t = await x.a.ask(`${M}startThread`, [x.hb]), k = key(); return async () => [`${M}send`, t.id, { key: k, text: 'See', attach: { kind: 'compare', a: x.one, b: x.two }, talk, sound: await x.a.put(sound) }] } },
   'take a message back': { make: async (x) => { const t = await x.a.ask(`${M}startThread`, [x.hb]), m = await x.a.ask(`${M}send`, t.id, { text: 'One' }); return () => ['more/undo/unsend', m.id] } },
   'bring a message back': { make: async (x) => { const t = await x.a.ask(`${M}startThread`, [x.hb]), m = await x.a.ask(`${M}send`, t.id, { text: 'One' }); await x.a.ask('more/undo/unsend', m.id); return () => ['more/undo/resend', m.id] } },
+  'name a group': { make: async (x) => { const t = await x.a.ask(`${M}startThread`, [x.hb, await another()]); return () => [`${M}nameThread`, t.id, 'Thursday'] } },
+  'add to a group': { make: async (x) => { const t = await x.a.ask(`${M}startThread`, [x.hb, await another()]), one = await another(); return () => [`${M}addToThread`, t.id, [one]] } },
   'leave a conversation': { make: async (x) => { const t = await x.a.ask(`${M}startThread`, [x.hb]); await x.a.ask(`${M}send`, t.id, { text: 'One' }); return () => [`${M}leaveThread`, t.id] } },
   'ask for a duel': { make: async (x) => { const k = key(); return () => [`${U}askDuel`, { key: k, handle: x.hb, trackId: x.track, vehicleClass: 'Senior', format: 'best', days: 7 }] } },
   'accept a duel': { make: async (x) => { const d = await x.b.ask(`${U}askDuel`, { handle: x.ha, trackId: x.track, vehicleClass: 'Senior', format: 'best', days: 7 }); return () => [`${U}answerDuel`, d.id, true] } },

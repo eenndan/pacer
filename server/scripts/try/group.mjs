@@ -1,0 +1,37 @@
+// A group's name, and more drivers into it (SRV-101): who may, what they see of before, and that eight is the most also when two add at once.
+import { as, done, ok } from '../client.mjs'
+const run = Date.now().toString(36), M = 'community/messages/', names = ['ann', 'bob', 'cat', 'dan', 'eve', 'fay', 'gus', 'hal', 'ivy', 'jan'], h = names.map((n) => `gr${run}_${n}`.slice(0, 20))
+const all = await Promise.all(h.map((x) => as(x))), [ann, bob, cat, dan, eve, , , , ivy] = all, texts = async (p, id) => (await p.ask(`${M}messages`, id)).items.map((m) => m.text)
+await Promise.all(all.flatMap((p, i) => (i ? [p.ask('social/follow', h[0], true)] : [])))
+const t = await ann.ask(`${M}startThread`, [h[1], h[2]]), two = await ann.ask(`${M}startThread`, [h[1]]), old = await ann.ask(`${M}send`, t.id, { text: 'before' })
+await Promise.all([bob, cat].map((p) => p.ask(`${M}answerRequest`, t.id, true)))
+ok('two have no name and take nobody', await ann.fails('invalid', `${M}nameThread`, two.id, 'Us') && await ann.fails('invalid', `${M}addToThread`, two.id, [h[2]]))
+ok('all in it have the name one gave, trimmed', (await bob.ask(`${M}nameThread`, t.id, '  Thursday \n lads ')).name === 'Thursday lads' && (await cat.ask(`${M}thread`, t.id)).name === 'Thursday lads' && (await ann.ask(`${M}threads`)).items.find((x) => x.id === t.id).name === 'Thursday lads')
+ok('no name of another kind, none too long', await ann.fails('invalid', `${M}nameThread`, t.id, 5) && ((await ann.ask(`${M}nameThread`, t.id, 'x'.repeat(41)).then((x) => x.name.length <= 40, () => true))))
+ok('and none again', (await ann.ask(`${M}nameThread`, t.id, ' ')).name === undefined); await ann.ask(`${M}nameThread`, t.id, 'Thursday')
+ok('nobody from outside', await dan.fails('not-found', `${M}nameThread`, t.id, 'x') && await dan.fails('not-found', `${M}addToThread`, t.id, [h[3]]))
+const with4 = await cat.ask(`${M}addToThread`, t.id, [h[3], h[3], h[1]])
+ok('whoever is in it adds one, once', with4.people.length === 3 && with4.people.some((u) => u.handle === h[3]))
+ok('who comes hears of it with the next word', !(await dan.ask(`${M}threads`)).items.length && (await dan.ask(`${M}unreadThreads`)) === 0)
+const now = await ann.ask(`${M}send`, t.id, { text: 'after' })
+ok('and asked first by one they do not follow', (await dan.ask(`${M}thread`, t.id)).request === true && (await dan.ask('more/requests/fresh')) === true && await dan.fails('invalid', `${M}addToThread`, t.id, [h[4]]) && await dan.fails('invalid', `${M}nameThread`, t.id, 'x'))
+await dan.ask(`${M}answerRequest`, t.id, true)
+const theirs = (await dan.ask(`${M}threads`)).items[0]
+ok('of before they read nothing, by no way in', JSON.stringify(await texts(dan, t.id)) === '["after"]' && theirs.unread === 1 && theirs.last.text === 'after' && await dan.fails('not-found', `${M}reactToMessage`, old.id, 'fire'))
+await dan.ask(`${M}send`, t.id, { text: 'about it', replyTo: old.id })
+ok('nor answer it', (await ann.ask(`${M}messages`, t.id)).items[0].replyTo === undefined && (await ann.ask(`${M}messages`, t.id)).items[0].text === 'about it' && (await texts(bob, t.id)).length === 3)
+ok('the three it began with are another conversation now', (await ann.ask(`${M}startThread`, [h[1], h[2]])).id !== t.id)
+await bob.ask(`${M}leaveThread`, t.id)
+ok('who left has it no more', await bob.fails('not-found', `${M}thread`, t.id) && await bob.fails('not-found', `${M}nameThread`, t.id, 'x') && !JSON.stringify(await bob.ask('more/account/takeOut')).includes('"Thursday"'))
+await ann.ask(`${M}addToThread`, t.id, [h[1]]); await ann.ask(`${M}send`, t.id, { text: 'again' })
+ok('and is asked, and reads from then on', (await bob.ask(`${M}thread`, t.id)).request === true && JSON.stringify(await texts(bob, t.id)) === '["again"]')
+await ivy.ask('social/block', h[0], true).catch(() => {}); 
+ok('nobody who blocked them', await ann.fails('not-found', `${M}addToThread`, t.id, [h[8]]))
+await eve.ask('social/setPrivacy', { messages: 'nobody' })
+ok('nor who takes no messages', await ann.fails('forbidden', `${M}addToThread`, t.id, [h[4]]))
+await eve.ask('social/setPrivacy', { messages: 'everyone' })
+// Four are in it: two times three at once are one too many for each other.
+const both = await Promise.all([ann.raw(`${M}addToThread`, t.id, [h[4], h[5], h[6]]), cat.raw(`${M}addToThread`, t.id, [h[7], h[9], h[5]])]), n = (await ann.ask(`${M}thread`, t.id)).people.length + 1
+ok(`eight at most, also at once (${n})`, n <= 8 && both.some((r) => !r.error) && !!(await ann.raw(`${M}addToThread`, t.id, [h[4], h[7], h[9], h[6], h[5]])).error)
+ok('and nothing that is no list', await ann.fails('invalid', `${M}addToThread`, t.id, []) && await ann.fails('invalid', `${M}addToThread`, t.id, 'x') && await ann.fails('invalid', `${M}addToThread`, t.id, [1]))
+done()

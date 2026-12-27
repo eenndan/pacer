@@ -5,10 +5,10 @@ import { Icon } from '../kit/Icon'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { Skeleton } from '../kit/controls'
 import { toast } from '../kit/toast'
-import { answerRequest, leaveThread, messages, muteThread, reactToMessage, readThread, send, thread, unsend, writing, MESSAGES } from '../community/api/messages'
+import { addToThread, answerRequest, leaveThread, messages, muteThread, nameThread, reactToMessage, readThread, send, thread, unsend, writing, MESSAGES } from '../community/api/messages'
 import { resolve } from '../community/attach'
 import { whoReads, withOwn } from '../community/reader'
-import type { Message, Reaction, Thread, User } from '../community/types'
+import { GROUP_MAX, GROUP_NAME_MAX, type Message, type Reaction, type Thread, type User } from '../community/types'
 import { useLive } from '../community/use'
 import { to } from '../social/routes'
 import { NoRoom, dropDraft } from '../talk/keep'
@@ -19,6 +19,7 @@ import { and, byFile } from '../friends/names'
 import { Bubble } from './Bubble'
 import { Composer, type ComposerHandle, type Draft } from './Composer'
 import { Faces, first, nameOf } from './faces'
+import { People } from './People'
 import { GROUP, SILENCE, stamp } from './when'
 
 interface Shown { t: Thread; all: Message[]; more: boolean }
@@ -117,7 +118,7 @@ export default function Chat(props: { id: string }) {
         <Back />
         {t ? <>
           {one ? <a class="ms-who" href={to.user(one.handle)}><Faces people={t.people} size={40} /><span><b>{name}</b><span class="k-meta">@{one.handle}{t.sample ? ' · Sample' : ''}</span></span></a>
-            : <span class="ms-who"><Faces people={t.people} size={40} /><span><b>{name}</b><span class="k-meta">{t.people.length + 1} drivers{t.sample ? ' · Sample' : ''}</span></span></span>}
+            : <button type="button" class="ms-who" aria-haspopup="dialog" onClick={() => void menu(t, live.retry)}><Faces people={t.people} size={40} /><span><b>{name}</b><span class="k-meta">{t.people.length + 1} drivers{t.sample ? ' · Sample' : ''}</span></span></button>}
           {one ? <Against with={one} /> : null}
           <button type="button" class="k-icon-btn" aria-label="More about this conversation" onClick={() => void menu(t, live.retry)}><Icon name="dots-three" /></button>
         </> : null}
@@ -158,9 +159,30 @@ function Against(props: { with: User }) {
   useEffect(() => { void whoReads().then((r) => set(r.me)) }, [])
   return me ? <a class="k-icon-btn" href={to.versus(me.handle, props.with.handle)} aria-label={`You against ${props.with.name}`} title={`You against ${props.with.name}`}><Icon name="square-split-horizontal" /></a> : null
 }
+function Named({ t, close }: { t: Thread; close: () => void }) {
+  const [name, set] = useState(t.name ?? ''), [busy, hold] = useState(false)
+  const go = (e: Event) => { e.preventDefault(); if (busy) return; hold(true); nameThread(t.id, name).then(close, (x) => { hold(false); toast(lineOf(x), { bad: true }) }) }
+  return (
+    <form class="nm nm-name" onSubmit={go}>
+      <input type="text" autofocus class="snd-say" maxLength={GROUP_NAME_MAX} placeholder={t.people.map(first).join(', ')} aria-label="Name of the group" autocomplete="off" value={name} onInput={(e) => set(e.currentTarget.value)} />
+      <button type="submit" class="k-btn primary" disabled={busy || name.trim() === (t.name ?? '')}>Save</button>
+    </form>
+  )
+}
+const named = (t: Thread): Promise<void> => openSheet({ title: 'Name of the group' }, (close) => <Named t={t} close={close} />)
+function More({ t, close }: { t: Thread; close: () => void }) {
+  const [picked, pick] = useState<string[]>([]), [busy, hold] = useState(false), there = new Set(t.people.map((u) => u.id))
+  const go = () => { hold(true); addToThread(t.id, picked).then(() => { close(); toast(picked.length > 1 ? `${picked.length} drivers added` : 'Added') }, (x) => { hold(false); toast(lineOf(x), { bad: true }) }) }
+  return <div class="nm"><People picked={picked} onPick={pick} max={GROUP_MAX - 1 - t.people.length} only={(u) => (there.has(u.id) ? 'In the group' : byFile(u) ? 'Reads no messages here' : null)} /><div class="nm-foot"><button type="button" class="k-btn primary wide" disabled={!picked.length || busy} onClick={go}>{picked.length > 1 ? `Add ${picked.length}` : 'Add'}</button></div></div>
+}
+const more = (t: Thread): Promise<void> => openSheet({ title: 'Add a driver', tall: 0.86 }, (close) => <More t={t} close={close} />)
 function menu(t: Thread, again: () => void): Promise<void> {
   const one = t.people.length === 1 ? t.people[0]! : null
   return openSheet({ title: nameOf(t) }, (close) => <>
+    {one || t.request ? null : <>
+      <SheetRow icon={<Icon name="pencil-simple" />} title={t.name ? 'Change the name' : 'Name this group'} onClick={() => { close(); setTimeout(() => void named(t), 220) }} />
+      {t.people.length < GROUP_MAX - 1 ? <SheetRow icon={<Icon name="plus" />} title="Add a driver" line="They see what is written from now on" onClick={() => { close(); setTimeout(() => void more(t), 220) }} /> : null}
+    </>}
     {one ? null : t.people.map((u) => <SheetRow key={u.id} icon={<Faces people={[u]} size={44} />} title={u.name} line={`@${u.handle}`} href={to.user(u.handle)} />)}
     <SheetRow icon={<Icon name={t.muted ? 'speaker-high' : 'speaker-slash'} />} title={t.muted ? 'Unmute' : 'Mute'} onClick={() => { close(); void muteThread(t.id, !t.muted).then(() => toast(t.muted ? 'Unmuted' : 'Muted')) }} />
     {one ? <SheetRow icon={<Icon name="warning-circle" />} title="Mute, block or report the driver" onClick={(e) => { const from = e.currentTarget as HTMLElement; void import('../social/Moderate').then((m) => m.openModeration(from, { user: one }, () => { close(); again() })) }} /> : null}

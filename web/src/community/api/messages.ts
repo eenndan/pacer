@@ -13,7 +13,7 @@ import { HOUR, play, worldOf } from '../scenes'
 import { messagesScene, threadsScene, type SampleMessage, type Wrote } from '../scenes/messages.scene'
 import { collection, newId } from '../store'
 import { no, words } from '../text'
-import { GROUP_MAX, MESSAGE_MAX, type Attach, type Message, type MessageDraft, type Page, type Reacted, type Reaction, type Thread } from '../types'
+import { GROUP_MAX, GROUP_NAME_MAX, MESSAGE_MAX, type Attach, type Message, type MessageDraft, type Page, type Reacted, type Reaction, type Thread } from '../types'
 
 interface KeptThread { id: string; by: string; people: string[]; name?: string; at: number }
 interface KeptMessage { id: string; by: string; thread: string; at: number; text: string; attach?: Attach; talk?: Talk; replyTo?: string; deleted?: true }
@@ -82,6 +82,28 @@ export async function startThread(handles: string[], key?: string): Promise<Thre
   const id = newId('th', key)
   await keptThreads.put({ id, by: r.id, people: people.map((u) => u.id), at: Date.now() })
   await marks.remove(`${r.id}|${id}`)
+  return thread(id)
+}
+/** One of the reader's own; what the sample drivers have among themselves stays as it is. */
+async function group(r: Reader, id: string): Promise<KeptThread> {
+  signedIn(r)
+  const t = await row(r, id), own = await keptThreads.get(id)
+  if (!own) throw no('Sample drivers began this one. Begin one of your own.')
+  if (t.people.length < 2) throw no('Only a group has a name and takes more drivers. Begin one.')
+  return own
+}
+/** None: its people's names again. */
+export async function nameThread(id: string, name: string): Promise<Thread> {
+  await group(await reader(), id)
+  const is = words(name, GROUP_NAME_MAX).replace(/\s+/g, ' ')
+  await keptThreads.change(id, (was) => { if (!was) return was; const { name: _, ...t } = was; return is ? { ...t, name: is } : t })
+  return thread(id)
+}
+export async function addToThread(id: string, handles: string[]): Promise<Thread> {
+  const r = await reader(), t = await group(r, id), come = [...new Set(handles)].map((h) => { const u = r.byHandle(h); if (!u || r.blocked(u.id)) throw lost('That driver'); return u }).filter((u) => u.id !== r.id && !t.people.includes(u.id))
+  if (t.people.length + come.length > GROUP_MAX - 1) throw no(`A group has ${GROUP_MAX} drivers at most.`)
+  for (const u of come) if (byFile(u) || !mayReach(r, u.id)) throw new SocialError('forbidden', `${u.name} doesn't take messages.`)
+  await keptThreads.change(id, (was) => was && { ...was, people: [...new Set([...was.people, ...come.map((u) => u.id)])] })
   return thread(id)
 }
 export async function send(threadId: string, m: MessageDraft): Promise<Message> {

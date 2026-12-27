@@ -26,8 +26,12 @@ const m2 = await say(two, 'two'), before = await say(group, 'before')
 add('two', two.id, ['other'], 'messages'); add('two', m2.id, ['other'], 'messages')
 await Promise.all([other, left, shut].map((p) => p.raw(`${M}answerRequest`, group.id, true)))
 await left.ask(`${M}leaveThread`, group.id)
+// One who came later reads what is said from then on, and the name, which nobody outside does: not who has left either.
+await author.ask(`${M}addToThread`, group.id, [name('fan')])
+await author.ask(`${M}nameThread`, group.id, word('named'))
 const after = await say(group, 'after')
-add('before', before.id, ['other'], 'messages'); add('after', after.id, ['other'], 'messages'); add('after', group.id, ['other'], 'messages')
+add('named', group.id, ['other', 'fan'], 'messages')
+add('before', before.id, ['other'], 'messages'); add('after', after.id, ['other', 'fan'], 'messages'); add('after', group.id, ['other', 'fan'], 'messages')
 const D = 'community/days/', from = Date.now() - 6 * HOUR, day = await author.ask(`${D}makeDay`, { trackId: track, from, date: new Date(from + 12 * HOUR).toISOString().slice(0, 10) })
 await author.ask(`${D}askToDay`, day.id, [name('other'), name('left')]); await Promise.all([other, left].map((p) => p.ask(`${D}joinDay`, day.id, true)))
 await author.ask(`${D}sayInDay`, day.id, word('day')); await left.ask(`${D}joinDay`, day.id, false)
@@ -81,7 +85,7 @@ const NEVER = { analyses: 'an-never', collections: 'co-never', messages: 'ms-nev
 const ways = {
   analyses: [['analysis'], ['analysisComments'], ['answersTo'], ['likeAnalysis', true], ['commentAnalysis', 'x'], ['editAnalysis', { title: 'x' }], ['removeAnalysis']],
   collections: [['collectionOf'], ['collect', lap.id, true], ['removeCollection']],
-  messages: [['thread'], ['messages'], ['send', { text: 'x' }], ['readThread', 1], ['muteThread', true], ['leaveThread'], ['answerRequest', true], ['typing'], ['reactToMessage', 'fire']],
+  messages: [['thread'], ['messages'], ['nameThread', 'x'], ['addToThread', [name('gone')]], ['addToThread', [name('other')]], ['send', { text: 'x' }], ['readThread', 1], ['muteThread', true], ['leaveThread'], ['answerRequest', true], ['typing'], ['reactToMessage', 'fire']],
   days: [['day'], ['day', 'x'.repeat(24)], ['joinDay', true], ['joinDay', true, 'x'.repeat(24)], ['joinDay', false], ['askToDay', [name('other')]], ['dayLink'], ['putInDay', his.id, true], ['dayTalk'], ['sayInDay', 'x'], ['unsayInDay']],
   reviews: [['reviewRequest'], ['closeReview'], ['sendReview', { notes: [{ atM: 10, kind: 'try', text: 'x' }], first: 1, summary: 'x' }], ['noteDone', 0, true], ['markHelped', name('other')]],
   duels: [['duel'], ['duelTalk'], ['sayInDuel', 'x'], ['answerDuel', true], ['dropDuel']],
@@ -94,6 +98,6 @@ for (const [who, p] of Object.entries(people)) for (const t of things) if (!t.ma
 }
 if (odd.length) console.log(`     ${odd.join('\n     ')}`)
 ok('what is not theirs is answered as what never was, by every way in', !odd.length)
-const still = await Promise.all(things.filter((t) => t.part && t.what !== 'day').map(async (t) => [t.what, JSON.stringify(await author.raw(`community/${t.part}/${{ analyses: 'analysis', collections: 'collectionOf', messages: 'messages', reviews: 'reviewRequest', duels: 'duelTalk' }[t.part]}`, t.what === 'two' ? two.id : ['before', 'after'].includes(t.what) ? group.id : t.id)).includes(t.says)]))
+const still = await Promise.all(things.filter((t) => t.part && t.what !== 'day').map(async (t) => [t.what, JSON.stringify(await author.raw(`community/${t.part}/${{ analyses: 'analysis', collections: 'collectionOf', messages: t.what === 'named' ? 'thread' : 'messages', reviews: 'reviewRequest', duels: 'duelTalk' }[t.part]}`, t.what === 'two' ? two.id : ['before', 'after'].includes(t.what) ? group.id : t.id)).includes(t.says)]))
 ok('and is as it was after all that', still.every(([, is]) => is))
 done()

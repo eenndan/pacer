@@ -83,7 +83,7 @@ export interface Message { id: string; threadId: string; from: User; at: number;
 export interface Thread { id: string; people: User[] /* without the reader */; name?: string; last: Message | null; unread: number; request?: true; muted?: boolean; sample?: boolean }
 export interface MessageDraft { key?: string; text: string; attach?: Attach; talk?: Talk; sound?: Blob; replyTo?: string }
 export const MESSAGE_MAX = 1000
-export const GROUP_MAX = 8
+export const GROUP_MAX = 8, GROUP_NAME_MAX = 40
 
 // ---- 5 duels ---------------------------------------------------------------------------------------------
 
