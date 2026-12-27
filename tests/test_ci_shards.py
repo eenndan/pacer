@@ -621,7 +621,7 @@ def test_the_workflow_shards_and_one_status_needs_them_all():
     smoke = "      - name: E2E smoke (full StudioWindow offscreen on the bundled GoPro sample)\n"
     plants = {
         "drop a shard from needs": ("needs: [shard, long]", "needs: [long]"),
-        "a gap in the matrix": ("shard: [1, 2, 3, 4, 5]", "shard: [1, 2, 4, 5]"),
+        "a gap in the matrix": ("shard: [1, 2]", "shard: [1, 3]"),
         "the aggregate only on success": ("    if: always()\n    needs:", "    needs:"),
         "no verdict": (VERDICT_RUN, "true"),
         "a verdict that ignores long": ('"${{ needs.long.result }}"', "success"),
@@ -639,8 +639,8 @@ def test_the_workflow_shards_and_one_status_needs_them_all():
         "no record step": ("tests/_ci_shards.py record", "tests/_ci_shards.py recrd"),
         "the whole suite in a shard": ('--tests-from-file "$RUNNER_TEMP/shard.txt" ', ""),
         # the reviewer's mutants (M5, M7, M8 were caught already; M2, M9 live in the verdict now)
-        "M1 job-level continue-on-error on shard": ("    timeout-minutes: 15\n",
-                                                    "    timeout-minutes: 15\n"
+        "M1 job-level continue-on-error on shard": ("    timeout-minutes: 20\n",
+                                                    "    timeout-minutes: 20\n"
                                                     "    continue-on-error: true\n"),
         "M3 continue-on-error on the test step": (
             "      - name: Test (ctest via pixi, this shard's registrations)\n",
