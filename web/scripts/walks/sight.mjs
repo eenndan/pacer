@@ -9,6 +9,7 @@ const FILMS = /^#\/(watch|stories|learn)/
 
 /** In the page, whole and with no bar over it: each word that is there, where, in what ink. Which of them lie on each other, and which are cut to less than half. */
 const words = () => {
+  for (const e of document.querySelectorAll('main *')) if (getComputedStyle(e).position === 'sticky') e.toggleAttribute('data-sticks', true)
   const c = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }), all = [], walk = document.createTreeWalker(document.querySelector('main') ?? document.body, NodeFilter.SHOW_TEXT), range = document.createRange(), wrong = [], NAME = 24   // letters: what is longer is a sentence, whose beginning is enough
   const what = (e) => `${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} in .${e.parentElement.getAttribute('class') ?? ''}`
   for (let n; (n = walk.nextNode());) {
@@ -29,7 +30,7 @@ const words = () => {
     if (alpha < 0.1 || !lines.length) continue
     const said = n.data.trim().slice(0, 30), css = getComputedStyle(e), px = parseFloat(css.fontSize)
     const whole = range.getBoundingClientRect()
-    if (cut && n.data.trim().length <= NAME && !/^\s*·/.test(n.data) && Math.min(whole.right, cut.getBoundingClientRect().right) - whole.left < whole.width * 0.5) wrong.push(`of "${said}" less than half can be read: ${what(e)}`)
+    if (cut && n.data.trim().length <= NAME && cut.textContent.trimStart().startsWith(n.data.trim()) && Math.min(whole.right, cut.getBoundingClientRect().right) - whole.left < whole.width * 0.5) wrong.push(`of "${said}" less than half can be read: ${what(e)}`)
     c.clearRect(0, 0, 1, 1); c.fillStyle = css.color; c.fillRect(0, 0, 1, 1)
     const [R, G, B, A] = c.getImageData(0, 0, 1, 1).data
     for (const box of lines) all.push({ e, lines: [box], said, what: what(e), box: [box.x, box.y + scrollY, box.r - box.x, box.b - box.y].map(Math.round), ink: [R, G, B, (A / 255) * alpha], need: px >= 24 || (px >= 18.66 && css.fontWeight >= 700) ? 3 : 4.5 })
@@ -82,7 +83,7 @@ const everyPage = async ({ page, ctx, go }, standard, looks, as = '') => {
   await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
     const s = new CSSStyleSheet()
     // The bars stand where the window ends, and what sticks goes along: both would lie on a picture of the whole page. A picture is white: a film of snow, a yard in the sun.
-    s.replaceSync(`#nav, #topbar, .k-toasts { visibility: hidden !important } main * { transition: none !important; content-visibility: visible !important } main :is(.bd-row, .k-top) { position: relative !important; inset: auto !important }
+    s.replaceSync(`#nav, #topbar, .k-toasts { visibility: hidden !important } main * { transition: none !important; content-visibility: visible !important } [data-sticks] { position: relative !important; inset: auto !important }
       main :is(.trk-pic, .sh:not(:has(.face))) { background: #fff !important } main :is(.trk-pic, .sh:not(:has(.face))) > :is(img, .k-art) { visibility: hidden !important }
       [data-wordless] :is(*, *::before, *::after) { color: transparent !important; -webkit-text-fill-color: transparent !important }`)
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]

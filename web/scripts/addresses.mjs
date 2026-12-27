@@ -2,9 +2,9 @@
 // the day a link leads to it: days, a day, a duel, a challenge and a club's day had been there for weeks, and no walk of every page had been to them.
 const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20', '#/compare', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/track/quillmere?tab=corners', '#/records', '#/clubs', '#/club/c-six-speed', '#/challenges',
   '#/search?q=otter', '#/activity', '#/messages', '#/messages/th-rival', '#/reviews', '#/review/rq-s8', '#/duels', '#/days', '#/friends', '#/analysis', '#/analysis/an-s171-s4', '#/puzzle', '#/lap/s1', '#/lap/s1/analysis', '#/learn/s1', '#/session/s1', '#/u/apex_otter',
-  '#/u/apex_otter?progress', '#/vs/apex_otter/mika_marrow', '#/me', '#/me?progress', '#/me?goals', '#/me?saved', '#/me?privacy', '#/library', '#/card', '#/stories/sideways_sable', '#/analyse', '#/about', '#/no/such/page']
+  '#/u/apex_otter?progress', '#/vs/apex_otter/mika_marrow', '#/me', '#/me?progress', '#/me?goals', '#/me?saved', '#/me?privacy', '#/library', '#/card', '#/stories/sideways_sable', '#/analyse', '#/collection/co-1', '#/about', '#/no/such/page']
 /** The address of each goes by the hour, so it is found; and that it was is made sure of. */
-const FOUND = ['day/*', 'duel/*', 'challenge/*', 'challenge/new', 'club/new', 'clubday/*/*', 'collection/*']
+const FOUND = ['day/*', 'duel/*', 'challenge/*', 'challenge/new', 'club/new', 'clubday/*/*']
 /** What makes two addresses one page: the words of the path that name one, and how many come after them. */
 const kind = (r) => { const [a, ...rest] = r.slice(2).split('?')[0].split('/').filter(Boolean); return [a, ...rest.map((x) => (/^(new|vs|analysis)$/.test(x) ? x : '*'))].join('/') }
 /** One after another: `for await (const r of addresses(page)) { await go(r); … }`. The links are read once a page has been looked at. */
