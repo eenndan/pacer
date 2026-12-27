@@ -22,7 +22,7 @@ const DOES = {
   'tab: Me': { at: '#/', press: '#nav a[href="#/me"]', done: 'main .pf' },
   'tab: Home': { at: '#/explore', press: '#nav a[href="#/"]:not(.nav-brand)', done: 'article .fd-facts' },
   'to Messages': { at: '#/', press: '#topbar a[href="#/messages"]', done: 'main a[href^="#/messages/"]' },
-  'Explore: Tracks': { at: '#/explore', press: '.soc-tabs a[href="#/tracks"]', done: 'main a[href^="#/track/"]' },
+  'Explore: Tracks': { at: '#/explore', press: '.soc-tabs a[href="#/tracks"]', done: 'main a[href^="#/t"]:not([href="#/tracks"])' },
   'Explore: Drivers': { at: '#/explore', press: '.soc-tabs a[href="#/explore?drivers"]', done: '.dcs .dc' },
   'like on Home': { at: '#/', press: 'article .fd-like', done: 'article .fd-like', pressed: true },
   'like on a lap': { at: 'lap', press: 'main .lp-acts button[aria-pressed]', done: 'main .lp-acts button[aria-pressed]', pressed: true },
