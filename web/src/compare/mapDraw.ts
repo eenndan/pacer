@@ -1,6 +1,7 @@
 // The comparison's map (WEB-211), pure painters: who is quicker in which part of the track, what the focus lap loses at each corner,
 // the laps' dots, and the way to a window of the lap. North is up; a view is a scale and a centre, so two of them can be glided between.
 
+import { U, hundredths } from '../app/format'
 import { type Room, beside, thin } from '../kit/beside'
 import { TEXT } from '../kit/textSize'
 import type { CanvasSize } from '../app/canvas'
@@ -125,7 +126,7 @@ function labels(ctx: CanvasRenderingContext2D, size: Size, ink: Ink, m: MapModel
     const side = ((ax + bx) / 2 - x) * nx + ((ay + by) / 2 - y) * ny > 0 ? -1 : 1 // away from the chord: the outside
     ctx.font = BOLD
     const name = `C${p.corner}`, h = 20 * TEXT, nw = ctx.measureText(name).width
-    for (const text of d !== null && (!small || rank < 3) ? [`${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(2)}`, ''] : ['']) {
+    for (const text of d !== null && (!small || rank < 3) ? [`${d > 0 ? '+' : '−'}${hundredths(Math.round(1000 * d))}`, ''] : ['']) {
       const w = nw + (text ? 21 + ctx.measureText(text).width : 6), box = beside(room, [x, y], [side * nx, side * ny], w, h)
       if (!box) continue
       const at = box[0] + (text ? 7 : 3), cy = (box[1] + box[3]) / 2 + 0.5
@@ -170,9 +171,9 @@ export function drawDots(ctx: CanvasRenderingContext2D, size: Size, ink: Ink, v:
     ctx.restore()
   }
 }
-/** A bar of a round length, bottom left. */
+/** A bar of a round length, in metres or feet as one reads, bottom left. */
 export function scaleBar(ctx: CanvasRenderingContext2D, size: Size, ink: Ink, v: MapAt): void {
-  const m = [5, 10, 20, 50, 100, 200, 500].find((d) => d * v.k >= 44) ?? 1000, x = 14, y = size.h - 14, w = m * v.k
+  const m = [5, 10, 20, 50, 100, 200, 500].find((d) => (d / U.m) * v.k >= 44) ?? 1000, x = 14, y = size.h - 14, w = (m / U.m) * v.k
   ctx.strokeStyle = ink.fg2
   ctx.lineWidth = 1.5
   ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y - 4); ctx.stroke()
@@ -180,6 +181,6 @@ export function scaleBar(ctx: CanvasRenderingContext2D, size: Size, ink: Ink, v:
   ctx.fillStyle = ink.fg2
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillText(`${m} m`, x + w + 7, y - 2)
+  ctx.fillText(`${m} ${U.dist}`, x + w + 7, y - 2)
 }
 export { lossIn, winners }

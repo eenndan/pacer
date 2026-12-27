@@ -17,6 +17,10 @@ const dayOf = (x: Slot): string => (x.drivenOn ? day(Date.parse(`${x.drivenOn}T1
 const finer = (x: Slot): string => `${dayOf(x)}, ${x.post.source ? lapTime(x.post.lapTimeS) : hour(x.post.createdAt)}`
 /** The first way of saying when that tells these laps apart. */
 const told = (all: readonly Slot[]) => [dayOf, finer].find((f) => new Set(all.map(f)).size === all.length)
+/** When each of a list of one's own laps was driven, to tell them apart in it: two of one day by the hour too, or out of files, which have none, by the lap time. */
+export const whenIn = (all: readonly Slot[], x: Slot): string => { const d = dayOf(x); return all.filter((o) => dayOf(o) === d).length < 2 ? d : finer(x) }
+/** Of two or more posted laps of one's own on the table: the day of this one, as each of them is "You"; else ''. */
+export const mineBy = (slots: readonly Slot[], x: Slot): string => { const all = slots.filter((o) => o.post.mine && !o.local); return all.length > 1 && all.includes(x) ? whenIn(all, x) : '' }
 /** Another driver's lap: their name, and with more of their laps on the table the day too, else the hour, else its place there (WEB-277). */
 function ofOne(slots: readonly Slot[], x: Slot): string {
   const theirs = slots.filter((o) => !o.local && !o.post.mine && o.post.author.id === x.post.author.id)

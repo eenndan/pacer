@@ -9,6 +9,7 @@ import { reader } from '../community/reader'
 import { markHelped, noteDone, removeReview } from '../community/api/reviews'
 import type { Review, ReviewNote, ReviewRequest } from '../community/types'
 import { api } from '../social/api'
+import { Dots } from '../social/Dots'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { Voice } from '../talk/Voice'
@@ -31,7 +32,7 @@ export function Answer(props: { q: ReviewRequest; v: Review; laps: Laps; lit: nu
   const first = laps.rows.find((r) => r.n === v.first)
   return (
     <article class="ra">
-      <header class="ra-by"><a href={to.user(v.by.handle)}><Avatar user={v.by} size={44} /></a><span><b>{v.by.name}</b><span class="k-meta">{v.sample ? 'Sample driver · ' : ''}{best !== null ? <>Best here <LapTime s={best} /> · </> : null}<time title={full(v.at)}>{ago(v.at)}</time></span></span>{props.own ? <button type="button" class="k-icon-btn ra-del" aria-label="Delete your review" title="Delete your review" onClick={() => void removeReview(v.id).then((undo) => toast('Review deleted', { action: { label: 'Undo', run: () => void undo().catch(oops) } }), oops)}><Icon name="trash" size={20} /></button> : null}</header>
+      <header class="ra-by"><a href={to.user(v.by.handle)}><Avatar user={v.by} size={44} /></a><span><b>{v.by.name}</b><span class="k-meta">{v.sample ? 'Sample driver · ' : ''}{best !== null ? <>Best here <LapTime s={best} /> · </> : null}<time title={full(v.at)}>{ago(v.at)}</time></span></span>{props.own ? <button type="button" class="k-icon-btn ra-del" aria-label="Delete your review" title="Delete your review" onClick={() => void removeReview(v.id).then((undo) => toast('Review deleted', { action: { label: 'Undo', run: () => void undo().catch(oops) } }), oops)}><Icon name="trash" size={20} /></button> : <Dots user={v.by} thing={{ kind: 'review', id: v.id }} />}</header>
       {v.spoken ? <Voice id={v.id} {...v.spoken} /> : null}
       <button type="button" class="ra-first" onClick={() => props.stage.current?.play(v.first)}><span class="ra-first-c">C{v.first}</span><span class="ra-first-w"><b>Work on this first</b>{v.summary ? <span>{v.summary}</span> : null}<Facts row={q.vs ? first : undefined} who={whoOf(laps)} /></span><Icon name="play" size={24} fill /></button>
       <ol class="rn">

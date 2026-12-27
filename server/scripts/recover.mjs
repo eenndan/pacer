@@ -14,7 +14,8 @@ import { databaseAt, open, tables } from './state.mjs'
 const here = new URL('.', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-recover-')), state = join(dir, 'state'), node = (script, ...a) => spawnSync(process.execPath, [join(here, script), ...a], { encoding: 'utf8', env: { ...process.env, NODE_NO_WARNINGS: '1' } })
 const rest = (ms) => new Promise((r) => setTimeout(r, ms)), from = (s) => performance.now() - s
 let server = null, bad = 0
-const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
+let last = 'nothing yet'
+const ok = (what, is) => { last = what; if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 const must = (r) => { if (r.status) throw new Error(r.stderr || r.stdout); return r.stdout }
 /** Every row of every table, as one figure a table. `but`: what this script or a restore itself writes. */
 function rowsOf(at, but = ['upkeep', 'limits', 'health']) {
@@ -183,5 +184,10 @@ try {
   ok('saved so, lost, restored: it is then carried out once and whole', sql("SELECT COUNT(*) AS n FROM laps WHERE next_a = 'x' || id")[0].n === sql('SELECT COUNT(*) AS n FROM laps')[0].n && sql('SELECT COUNT(*) AS n FROM next_b WHERE n < 0')[0].n === 3e6 && sql("SELECT COUNT(*) AS n FROM laps WHERE caption LIKE '%!!'")[0].n === 0)
   lose(); must(node('keep.mjs', 'restore', join(dir, 'many'), '--state', state)); must(spawnSync(...apply)); await up()
   ok('a copy from before the migration comes back under the newer server', (await post(ben, laps[0].id)).caption === 'Lap 0!' && (await there(ben, laps[0].media.video.url)) === said[laps[0].media.video.url])
-} catch (e) { ok(`broke off: ${e.stack}`, false); console.log(server?.log().slice(-1500) ?? '') } finally { await server?.end(); if (existsSync(dir)) rmSync(dir, { recursive: true, force: true }) }
+} catch (e) {
+  // Once it broke off with "fetch failed" and nobody knew why (SRV-98): what it had come to, the cause, and all that the server said, in a file that stays.
+  const log = join(tmpdir(), `pacer-recover-${Date.now()}.log`), said = server?.log() ?? 'no server was started', was = last
+  writeFileSync(log, `after: ${was}\n${e.stack}\ncause: ${e.cause?.stack ?? e.cause ?? 'none'}\n\n${said}`)
+  ok(`broke off after "${was}": ${e.stack}\n     cause: ${e.cause?.code ?? e.cause ?? 'none'}\n     the server's log is in ${log}`, false); console.log(said.slice(-1500))
+} finally { await server?.end(); if (existsSync(dir)) rmSync(dir, { recursive: true, force: true }) }
 process.exit(bad ? 1 : 0)

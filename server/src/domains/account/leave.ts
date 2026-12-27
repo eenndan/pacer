@@ -116,7 +116,9 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
   const own = (await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} OR kept_by = ${id} ORDER BY created_at DESC`)).map((r) => r.id), boards = await firsts(c, id)
   const near = (await c.all<{ id: string }>(sql`SELECT DISTINCT id FROM (SELECT by_id AS id FROM ties WHERE kind = 'follow' AND to_id = ${id} UNION ALL SELECT p.user_id FROM thread_people p WHERE p.thread_id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) UNION ALL SELECT p.user_id FROM day_people p WHERE p.in_at IS NOT NULL AND p.day_id IN (SELECT day_id FROM day_people WHERE user_id = ${id})) LIMIT 200`)).map((r) => r.id).filter((x) => x !== id)
   const email = (await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${id}`))?.email, hash = email ? await outOf(c, email) : ''
-  const laps = list(own), comments = sql`(SELECT id FROM comments WHERE author_id = ${id})`, analyses = sql`(SELECT id FROM analyses WHERE author_id = ${id})`
+  const laps = list(own), comments = sql`(SELECT id FROM comments WHERE author_id = ${id})`, analyses = sql`(SELECT id FROM analyses WHERE author_id = ${id})`,
+    // Two questions: of more than five parts in one the database wants none.
+    said = sql`(SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id} UNION SELECT id FROM reviews WHERE by_id = ${id})`, words = sql`(SELECT id FROM analysis_comments WHERE author_id = ${id} UNION SELECT id FROM duel_words WHERE by_id = ${id} UNION SELECT id FROM day_words WHERE by_id = ${id})`
   const marked = (what: string): Sql => sql`(SELECT of_id FROM marks WHERE what = ${what} AND by_id = ${id})`
   await c.batch([
     // What others see counted, as it will be without this person. An answer goes with the comment it answers.
@@ -124,13 +126,13 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
     sql`UPDATE laps SET saves = saves - 1 WHERE id IN ${marked('lap-save')}`,
     sql`UPDATE comments SET likes = likes - 1 WHERE id IN ${marked('comment-like')}`,
     sql`UPDATE analyses SET likes = likes - 1 WHERE id IN ${marked('analysis-like')}`,
-    sql`UPDATE analyses SET comments = (SELECT COUNT(*) FROM analysis_comments k WHERE k.analysis_id = analyses.id AND k.author_id <> ${id} AND k.author_id NOT IN (SELECT id FROM users WHERE banned_at IS NOT NULL)) WHERE id IN (SELECT analysis_id FROM analysis_comments WHERE author_id = ${id})`,
+    sql`UPDATE analyses SET comments = (SELECT COUNT(*) FROM analysis_comments k WHERE k.analysis_id = analyses.id AND k.hidden_at IS NULL AND k.author_id <> ${id} AND k.author_id NOT IN (SELECT id FROM users WHERE banned_at IS NOT NULL)) WHERE id IN (SELECT analysis_id FROM analysis_comments WHERE author_id = ${id})`,
     sql`UPDATE comments SET gone_at = ${c.now} WHERE author_id = ${id} AND gone_at IS NULL`,
     recountComments(sql`id IN (SELECT lap_id FROM comments WHERE author_id = ${id})`),
-    // Reports by this person lose their name with the row (SET NULL); one about them is settled, and keeps nothing of what they wrote.
+    // Reports by this person lose their name with the row (SET NULL); one about them is settled, and keeps nothing of what they wrote, nor of what they had taken back before.
     // What staff wrote of them, in the Activity of whoever had reported it.
-    sql`DELETE FROM news WHERE (user_id, key) IN (SELECT by_id, 'report:' || kind || ':' || about_id FROM reports WHERE by_id IS NOT NULL AND (about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN (SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id})))`,
-    sql`UPDATE reports SET was = ${JSON.stringify({ who: NOBODY })}, done_at = COALESCE(done_at, ${c.now}), outcome = COALESCE(outcome, 'gone'), words = NULL, why = NULL WHERE about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN (SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id})`,
+    sql`DELETE FROM news WHERE (user_id, key) IN (SELECT by_id, 'report:' || kind || ':' || about_id FROM reports WHERE by_id IS NOT NULL AND (about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN ${said} OR about_id IN ${words} OR (kind NOT IN ('club', 'challenge') AND was ->> '$.who.id' = ${id})))`,
+    sql`UPDATE reports SET was = ${JSON.stringify({ who: NOBODY })}, done_at = COALESCE(done_at, ${c.now}), outcome = COALESCE(outcome, 'gone'), words = NULL, why = NULL WHERE about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN ${said} OR about_id IN ${words} OR (kind NOT IN ('club', 'challenge') AND was ->> '$.who.id' = ${id})`,
     sql`UPDATE reports SET was = json_set(was, '$.who', json(${JSON.stringify(NOBODY)})) WHERE (kind = 'club' AND about_id IN (SELECT id FROM clubs WHERE made_by = ${id})) OR (kind = 'challenge' AND about_id IN (SELECT id FROM challenges WHERE made_by = ${id}))`,
     // Nor what they said of others, nor whom to answer. What staff did stays in the log, without whose it was.
     sql`UPDATE reports SET words = NULL, name = NULL, mail = NULL WHERE by_id = ${id} OR mail = (SELECT email FROM users WHERE id = ${id})`,

@@ -2,6 +2,7 @@
 // reference's one pass. The error of that one pass is in every difference, so counting laps does not do: the middle has a limit of its own, over which two
 // drivers who are equal are said to differ anywhere on the lap in about one comparison of a hundred. mostlyTruth.ts measures it; web/docs/next/compare.md
 // §9.8 tells it. It counts what was driven: no cause, no chance, nothing of the next lap (refused-2026-09.md §3, §8). Pure, no DOM.
+import { hundredths } from '../app/format'
 import { OUT_MS, outName } from './spread'
 import { type CompareAnswer, SLOW_MS, levelOf, partLevel } from './types'
 
@@ -44,7 +45,7 @@ export function usually(a: Pick<CompareAnswer, 'parts' | 'spans' | 'unsteady'>, 
  *  than either list alone (§9.8). */
 export const opens = (u: Usually | null): 'lap' | 'usual' => (u?.rows.some((r) => r.told && r.ms > 0) ? 'usual' : 'lap')
 
-const s2 = (ms: number) => `${(Math.round(Math.abs(ms) / 10) / 100).toFixed(2)} s`
+const s2 = (ms: number) => `${hundredths(ms)} s`
 /** One sentence under the headline: the two largest that are told. `you`: the reader's laps. */
 export function usuallySays(u: Usually, name: string): string {
   const you = name === 'You', top = (sign: 1 | -1) => u.rows.filter((r) => r.told && sign * r.ms > 0).sort((p, q) => sign * (q.ms - p.ms)).slice(0, 2), lose = top(1), win = top(-1)

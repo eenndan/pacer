@@ -57,7 +57,7 @@ try {
     await dana.go(`#/compare/open-${n === A ? B : A}/open-${n}`)
     await main.getByRole('button', { name: `Post lap ${n}` }).click()
     await sheet.getByRole('combobox', { name: 'Caption' }).fill(`Lap ${n} ${salt}`)
-    await sheet.getByRole('button', { name: 'Post', exact: true }).click()
+    await sheet.getByRole('button', { name: /^(Next|Post)$/ }).click()
     const there = page.getByRole('article').filter({ hasText: `Lap ${n} ${salt}` }).first()
     await track.or(there).first().waitFor()
     if (await track.isVisible()) { await track.fill(`Felt ${salt}`); await track.press('Enter'); await there.waitFor() }
