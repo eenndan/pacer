@@ -75,7 +75,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
   })
   const change = (c: Partial<Draft>) => setD((x) => { const y = { ...x, ...c }; keepDraft(key, y); return y })
   const [on, pick] = useState(() => Math.max(0, d.notes.findIndex((n) => came && Math.abs(n.atM - came.atM) < NEAR_M))), [tool, setTool] = useState<MarkTool | null>(null), [preview, setPreview] = useState(false), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
-  const sync = useRef<CompareEngine | null>(null), move = useRef<((f: number) => void) | null>(null), place = useRef(0), list = useRef<HTMLOListElement>(null)
+  const sync = useRef<CompareEngine | null>(null), move = useRef<((f: number) => void) | null>(null), [begins] = useState(() => (from ? Math.min(1, from / b.trace.lengthM) : 0))   /* the player is made there: sent there once all was drawn, it stood at the line for a second or three on a slow machine, and then jumped (SRV-104) */, place = useRef(begins), list = useRef<HTMLOListElement>(null)
   const note = d.notes[on], wide = widest([a, b]), can = VISIBILITIES.slice(VISIBILITIES.indexOf(wide)), visibility = d.visibility && can.includes(d.visibility) ? d.visibility : wide
   // Recorded in the studio, or posted with this one.
   const [talk, setTalk] = useState<Talk | null>(edit?.talk ?? null), sound = useRef<() => Promise<Blob | null>>(async () => (edit ? soundOf(edit.id) : null))
@@ -121,7 +121,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     if (fits || (full && note)) { set({ drawing, ...(text ? { text: [note!.text, text].filter(Boolean).join(' ').slice(0, TEXT_MAX) } : {}) }); if (!fits) toast(`${NOTES_MAX} notes at most: it is in note ${on + 1}.`) }
     else add({ ...noteAt(cmp, drawing.at), text: text.slice(0, TEXT_MAX), drawing }, !text)
   }
-  useEffect(() => { const c = carried(); if (c) { drew(c.drawing, c.text); stand(c.drawing.at) } else if (from) stand(Math.min(1, from / b.trace.lengthM)); if (came) { history.replaceState({ ...(history.state as object | null), placed: true }, ''); if (readDraft(key)) keepDraft(key, d) } }, [])     // drawn in the studio, or stood there
+  useEffect(() => { const c = carried(); if (c) { drew(c.drawing, c.text); stand(c.drawing.at) } else if (begins) stand(begins); if (came) { history.replaceState({ ...(history.state as object | null), placed: true }, ''); if (readDraft(key)) keepDraft(key, d) } }, [])     // drawn in the studio, or stood there
   // The places of the list in Compare, each time lost in one of them alone.
   const losses = useMemo(() => rowsOf(cmp, LAP).lose.map((x) => ({ name: x.name, lossMs: x.ms, from: cmp.parts[x.from]!.from, to: cmp.parts[x.to]!.to })).slice(0, 4), [cmp])
   const free = losses.filter((l) => !d.notes.some((n) => { const [x, y] = spanOf(cmp, n), m = (x + y) / 2; return m >= l.from && m <= l.to }))
@@ -170,7 +170,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
         <div class="an-left">
           {preview ? <Later load={story} with={{ pair, notes: d.notes }} hold={<Skeleton ratio="16 / 9" radius={18} />} /> : (
             <>
-              <ComparePlayer numbers={numbers} a={sides[0]} b={sides[1]} level={level} sync={sync} focus={1} onPlace={(f) => { place.current = f; move.current?.(f); moved(f) }} marks={marks} pins={pins} onPin={(p) => pick(Number(p.id))} drawings={drawings} onSave={drew} hotkeys />
+              <ComparePlayer numbers={numbers} a={sides[0]} b={sides[1]} level={level} sync={sync} at={begins} focus={1} onPlace={(f) => { place.current = f; move.current?.(f); moved(f) }} marks={marks} pins={pins} onPin={(p) => pick(Number(p.id))} drawings={drawings} onSave={drew} hotkeys />
               <div class="an-mapbox">
                 <StoryMap cmp={cmp} notes={d.notes} on={d.notes.length ? on : null} close={!!note} move={move} onPick={show} tool={note ? tool : null} onMark={(mark) => { set({ mark }); setTool(null) }} label="Map: who is quicker where, and your notes" />
                 {note ? <div class="an-tools k-chips">{drawTool('arrow', 'Arrow', 'arrow-right')}{drawTool('ring', 'Ring', 'map-pin')}{note.mark ? <Chip icon="trash" onClick={() => set({ mark: undefined })}>Clear</Chip> : null}</div> : null}

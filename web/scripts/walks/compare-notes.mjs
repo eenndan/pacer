@@ -38,9 +38,12 @@ export default {
     await inC2(hands)
     await atApex(hands)
     const apex = await stood(page)
+    await page.evaluate(() => { window.__stood = []; const look = () => { const v = document.querySelector('.an-compose .cmp-scrub input')?.value; if (v !== undefined && window.__stood.at(-1) !== v) window.__stood.push(v); if (window.__stood.length < 9) requestAnimationFrame(look) }; look() })
     await on('button', 'Post comparison').click()
     await page.getByLabel('Title').waitFor()
-    await until(page, (at) => Math.abs(Number(document.querySelector('.cmp-scrub input').value) / 1000 - at) < 0.0005, `the composer does not stand at ${apex.clock}`, apex.at, 6000)
+    // From its first picture, and not a while later: on a slow machine it stood at the line for a second or three, and then jumped.
+    const stands = (await page.evaluate(() => window.__stood)).map((v) => v / 1000)
+    expect(stands.length && stands.every((f) => near(f, apex.at)), `the composer stood at ${stands.join(', then ')}; the films stood at ${apex.at}, ${apex.clock}`)
     const places = page.locator('.an-note-place')
     expect(/C2/.test(await places.first().innerText()) && (await places.first().innerText()).includes(apex.clock), `the note is of ${await places.first().innerText()}, the films stood at ${apex.clock}`)
     await page.locator('.an-notes textarea').first().fill('Slowest here')

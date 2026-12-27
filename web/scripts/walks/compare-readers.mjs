@@ -91,8 +91,12 @@ export default {
       await go('#/compare/s10/s44')
       await until(page, () => /\d/.test(document.querySelector('.cmp-delta b')?.textContent ?? ''), 'no gap')
       await page.waitForTimeout(500)
-      const bad = await onEachOther(page, '.cmp-stage :is(.cmp-chip, .cmp-delta)')
-      expect(!bad.length, `letters of ${letters}, ${width} wide: ${bad.join('; ')} lie on one another`)
+      // Once more in a font a tenth wider than the Mac's, as GitHub's machines have it.
+      for (const font of ['its own font', 'a wide font']) {
+        if (font === 'a wide font') { await page.evaluate(() => document.documentElement.style.setProperty('--font', 'Verdana, "DejaVu Sans"')); await page.waitForTimeout(300) }
+        const bad = await onEachOther(page, '.cmp-stage :is(.cmp-chip, .cmp-delta)')
+        expect(!bad.length, `letters of ${letters}, ${width} wide, ${font}: ${bad.join('; ')} lie on one another`)
+      }
     }
   } },
   // The slowest point has a stop of its own, and a corner that is braked for only briefly is told so everywhere.

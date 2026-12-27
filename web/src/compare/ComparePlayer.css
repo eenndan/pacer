@@ -158,9 +158,8 @@ button.cmp-note::before { content: ''; position: absolute; inset: -10px 0; } but
 .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=side] .cmp-delta { padding: 4px 9px 5px; } .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=side] .cmp-delta b { font-size: 18px; line-height: 20px; }
 .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=side] .cmp-delta { top: auto; bottom: 9px; } .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=side] .cmp-delta small { max-width: 90px; }
 
-/* Neither has a film: both names and times stand over the one map, and the gap between them, where there is room; else under them (SRV-104). */
-.cmp[data-phone]:not([data-full]) .cmp-stage:has(.cmp-other) { & .cmp-chip { max-width: calc(50% - 60px); } & .cmp-delta { padding: 4px 6px 5px; } & .cmp-delta b { font-size: 18px; line-height: 20px; } & .cmp-delta small { max-width: 90px; } }
-@media (max-width: 379px) { .cmp[data-phone]:not([data-full]) .cmp-stage:has(.cmp-other) { & .cmp-chip { max-width: calc(50% - 6px); } & .cmp-delta { top: 84px; } & .cmp-delta small { display: none; } } }
+/* Neither has a film: both names and times stand over the one map, and the gap under them. Between them it had room in narrow letters alone (SRV-104). */
+.cmp[data-phone]:not([data-full]) .cmp-stage:has(.cmp-other) { & .cmp-chip { max-width: calc(50% - 6px); } & .cmp-delta { top: 84px; padding: 4px 10px 5px; } & .cmp-delta b { font-size: 18px; line-height: 20px; } }
 /* The small picture leaves no room beside the first name but at the right. */
 /* What stands in for the large picture keeps clear of the small one. */
 .cmp[data-phone] .cmp-stage[data-n="2"][data-view=pip][data-corner$=r][data-big="0"] .a .cmp-bad, .cmp[data-phone] .cmp-stage[data-n="2"][data-view=pip][data-corner$=r][data-big="1"] .b .cmp-bad { padding: 64px 40% 8px 10px; }

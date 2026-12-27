@@ -5,7 +5,7 @@
 
 ### Fixed
 
-- Compare: a post begins where the films were, also stopped just as they began, or while they run.
+- Compare: a post begins where the films were, from its first picture, also of films that run.
 - A note made with a corner chosen is of that corner, and no longer of the way to it.
 - On a phone the author's words are in sight while a comparison's story plays.
 - A comparison's corner table plays the corner asked for, with its own figures under it.
