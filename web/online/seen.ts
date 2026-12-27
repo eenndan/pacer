@@ -56,7 +56,7 @@ export const missed = (): boolean => { try { const was = sessionStorage.getItem(
 if (missed()) { undue(); drop(); void clear() }
 try { hears() } catch { /* storage off: there are no drafts */ }
 // Come back to as it was left (the browser's Back), it was not told either.
-addEventListener('pageshow', (e) => { going = false; if (e.persisted && missed()) reload() })
+addEventListener('pageshow', (e) => { if (!e.persisted) return; going = false; if (missed()) reload() })
 tabOf(read())
 /** Whose this page is (SRV-18): what is kept on the device alone goes by this. A session that ran out leaves it as it is, so that nothing open is lost; another
  *  person begins with a page of their own. '': nobody's yet. */
