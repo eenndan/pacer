@@ -3,6 +3,7 @@
 // 2. The source is read for places: a file that holds two lap times against each other has to ask compare/level.ts, or stand below with what it does with them. So a new place is red by itself. That
 //    `placeLevel` and `placeFor` are not asked without the two lines the types see to.
 import { readFileSync, readdirSync } from 'node:fs'
+import { registerHooks } from 'node:module'
 import { NONE } from '../boards/lined'
 import { loadCore } from '../core'
 import { type DayPage } from '../community/types'
@@ -107,6 +108,24 @@ const SAID: [string, string][] = [['social/Goals.tsx', 'Reached on'], ['recap/wo
 const words = files.filter((f) => !/^(analysis|app|compare|video|export)\//.test(f)).flatMap((f) => { const l = readFileSync(src + f, 'utf8').split('\n'); return l.flatMap((x, i) => (!/^\s*(\/?\*|\/\/)/.test(x) && CLAIM.test(x.replace(/\/\/ .*|\/\*.*?\*\/|(who|which lap) is quicker/gi, '')) && !OR.test(l.slice(Math.max(0, i - 4), i + 1).join('\n')) ? [[f, x.trim()] as const] : [])) })
 for (const [f, x] of words) holds(SAID.some(([g, w]) => g === f && x.includes(w)), `${f} says who is quicker, and nothing close by of when they are level: ${x.slice(0, 160)}`)
 for (const [g, w] of SAID) holds(words.some(([f, x]) => f === g && x.includes(w)), `${g} ("${w}") is let off in level_check.ts and says no such thing any more`)
+// Level is said once, and nothing beside it says otherwise (SRV-97.5). The words of Activity, drawn: no call to beat, no sign.
+// A page's styles are nothing here, and a build's settings are none.
+registerHooks({ resolve: (spec, c, next) => (spec.endsWith('.css') ? { url: 'data:text/javascript,', shortCircuit: true } : next(spec, c)), load: (url, c, next) => { const r = next(url, c); return url.includes('/src/social/activityRows') ? { ...r, source: String(r.source).replace(/import\.meta\.env/g, '({})') } : r } })
+Object.assign(globalThis, { location: { search: '', hash: '', pathname: '/', href: 'http://pacer.test/' }, addEventListener: () => {} })
+const { LOOKS, lost } = await import('../social/activityRows'), flat = (v: unknown): string => (v == null || typeof v === 'boolean' ? '' : Array.isArray(v) ? v.map(flat).join('') : typeof v === 'object' ? flat((v as { props?: { children?: unknown } }).props?.children) : String(v))
+for (const kind of ['beaten', 'rival', 'passed'] as const) for (const [byS, level] of [[0.016, true], [0.9, false]] as const) {
+  const lap = { id: 'a', trackName: 'T', vehicleClass: 'Senior' as const, lapTimeS: 50 + byS }, i: ActivityItem = { id: kind, kind, at: 0, who: bo, lap, by: { id: 'b', lapTimeS: 50 }, challenge: { id: 'x', title: 'X' }, levelS: 0.2 }, look = LOOKS[kind]!, act = look.act!(i)!, said = `${flat(look.text({ key: '', kind, items: [i], at: 0 }))} [${act.label}]`
+  holds(/\blevel\b/i.test(said) === level && /beat/i.test(act.label) !== level && !!act.strong !== level, `Activity, ${kind} by ${byS} s: ${said}`)
+}
+/** What calls to beat somebody, or gives a figure its sign, says close by what it is when they are level. */
+const BEAT = /['">]Beat (it|this week)\b|gap\(-byS\)/, CLEAR = ["'corner-lost':", '{chase ?'], OF = /\beven\b|level\b[^`'"]*\?/i
+for (const f of files) for (const x of readFileSync(src + f, 'utf8').split('\n')) if (BEAT.test(x) && !CLEAR.some((w) => x.includes(w))) holds(OF.test(x) && !/`\$\{gap\(-byS\)\}\$/.test(x), `${f} calls to beat somebody it may be level with, or signs a level gap: ${x.trim().slice(0, 140)}`)
+holds(!lost({ kind: 'beaten', lap: { lapTimeS: 50.016 }, by: { lapTimeS: 50 }, levelS: 0.2 } as ActivityItem) && lost({ kind: 'corner-lost', lap: { lapTimeS: 50.016 }, by: { lapTimeS: 50 }, levelS: 0.2 } as ActivityItem) && (readFileSync(src + 'social/Activity.tsx', 'utf8').match(/&& lost\(i\)/g) ?? []).length === 2, 'the head of Activity: a place is lost, or somebody to be beaten, though they are level; or a corner lost is not')
+for (const [f, w] of [['social/LearnLap.tsx', '<GoalButton post={post} level='], ['pages/RecapPage.tsx', "n.level ? 'Aim for under'"], ['community/cards/home.tsx', '`Level with the record of'], ['friends/FriendTalk.tsx', "? 'with' : 'to'"], ['friends/SendFriend.tsx', "? 'with' : 'to'"]] as const) holds(readFileSync(src + f, 'utf8').includes(w), `${f} says something else beside "level" (looked for: ${w})`)
+/** A pill says "Level" by itself: the line beside it does not say so again. */
+for (const f of ['community/CompareCard.tsx', 'community/cards/PairCard.tsx']) { const t = readFileSync(src + f, 'utf8'); holds(/<DeltaPill\b/.test(t) && !/['"`>]Level\b/.test(t), `${f} says "Level" beside a pill that does`) }
+/** One reason, in the same words. */
+for (const f of files.filter((x) => !/^(compare|app|analysis)\//.test(x))) for (const [w] of readFileSync(src + f, 'utf8').matchAll(/Dead level|dead heat|[Tt]oo close (?!for GPS to tell)(to|for)[^`'"<]{0,24}/g)) holds(false, `${f}: "${w}": Level, or a draw, is the word, and "too close for GPS to tell" the reason`)
 console.log(`level: ${two.length} files hold two lap times against each other, ${two.length - quiet.length} of them ask how level they are, ${quiet.length} say of nobody that they are quicker`)
 console.log(failed ? `level: ${failed} of ${held} failed` : `level: ${held} hold`)
 process.exit(failed ? 1 : 0)

@@ -1981,12 +1981,12 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     const out = foreign(page)
     await page.addInitScript(() => {
       const P = HTMLVideoElement.prototype, ask = P.requestVideoFrameCallback
-      let n = 0
+      window.__n = 0   // frames played; each twentieth is named early
       window.__early = 0
       window.__late = [0, 0]   // how late the picture is, s: of any frame, and of one named early
       P.requestVideoFrameCallback = function (f) {
         return ask.call(this, (now, m) => {
-          const early = !this.paused && !this.seeking && ++n % 20 === 0
+          const early = !this.paused && !this.seeking && ++window.__n % 20 === 0
           if (early) window.__early++
           f(now, { mediaTime: this.paused ? this.currentTime : m.mediaTime + (this.paused || this.seeking ? 0 : early ? 0.3 - window.__late[1] : -window.__late[0]), presentedFrames: m.presentedFrames, presentationTime: m.presentationTime })
         })
@@ -2008,24 +2008,26 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       expect(Math.floor(k + 1e-3) === 900 + dir, `from ${part} of frame 900, ${key}: at ${k.toFixed(2)}`)
     }
     const fars = []
-    for (const late of [[0, 0], [0.12, 0.12], [0, 0.12]]) {
-      const { far, early, moved } = await page.evaluate((late) => new Promise((ok) => {
+    // The last: early from its first frame on, with none before it to hold it against (SRV-94: by chance on a slow machine, 0.17 s).
+    for (const [late, first] of [[[0, 0]], [[0.12, 0.12]], [[0, 0.12]], [[0, 0.12], true]]) {
+      const { far, early, moved } = await page.evaluate(([late, first]) => new Promise((ok) => {
         const S = window.__pacerProxy.sync(), v = document.querySelector('.slot-video video'), from = S.currentT, t0 = performance.now()
         let far = 0
         window.__early = 0
         window.__late = late
+        window.__n = first ? 19 : 0
         const off = S.onFrame((_, t) => { far = Math.max(far, t - v.currentTime) })
         S.play()
         const look = () => (window.__early < 3 && performance.now() - t0 < 20000 ? requestAnimationFrame(look) : (S.pause(), off(), ok({ far, early: window.__early, moved: S.currentT - from })))
         look()
-      }), late)
+      }), [late, first])
       expect(early === 3 && moved > 1, `${early} frames told early, ${moved.toFixed(1)} s played`)
-      expect(far < 0.15, `the clock ran ${far.toFixed(2)} s ahead of the video, its picture ${late.join(' and ')} s late`)
+      expect(far < 0.15, `the clock ran ${far.toFixed(2)} s ahead of the video, its picture ${late.join(' and ')} s late${first ? ', from the first frame on' : ''}`)
       fars.push((1000 * far).toFixed(0))
       await landed()
     }
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-    return `one frame a step from the start, the middle and the end of a frame; 3 frames told 0.3 s early while playing, the picture in time, late, and late just then: the clock at most ${fars.join(', ')} ms ahead; 0 foreign requests`
+    return `one frame a step from the start, the middle and the end of a frame; 3 frames told 0.3 s early while playing, the picture in time, late, late just then, and from the first frame on: the clock at most ${fars.join(', ')} ms ahead; 0 foreign requests`
   },
 }
 
