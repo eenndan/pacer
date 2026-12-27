@@ -229,10 +229,28 @@ shrink, and staff are told its size.
 **When 10,000 drivers with ten laps a month each fill it** (*estimate*): before, in the 8th month (the 14 that were written here had no clocks in them); now in the 18th, or the 21st when it is counted that news go
 after half a year.
 
+## Rows, the largest first
+
+SRV-99. The same store, old and new server asked in turn, as a driver who knows many (`timed.mjs`, the middle of 15 tries on a machine with other work: the rows are what counts). The answers are the same.
+
+| | rows | ms | rows now | ms now |
+|---|---|---|---|---|
+| Laps of the largest club | 28,861 | 96 | 19,500 | 88 |
+| The largest club | 16,127 | 56 | 4,090 | 29 |
+| All its people | 11,647 | 41 | 5,608 | 33 |
+| Rivals | 15,350 | 44 | 4,023 | 36 |
+| Rivals on Home | 11,647 | 35 | 2,016 | 24 |
+| Regulars of the fullest track | 19,181 | 21 | 4,200 | 24 |
+| The first thirty drivers of a board, asked for four times by Explore, by a driver's page and by one's own | 4,849 | | 1,004 | |
+
+- **What each club's people drove is kept** (`club_drove`, 0087; 39 bytes a lap of this store, *estimate* 100 with real ids): which boards a club has, and how many of it are on each, was counted from all their laps.
+- **A board is walked from the quickest on** until there are enough drivers (`server/src/quickest.ts`).
+- **What is counted and what is taken off it are read in one statement.** In two, a change between them showed for one answer who had blocked the reader.
+- **A club's laps are 600**, and 13,000 of the rows are what is said of those. Only a shorter list would read fewer.
+
 ## What gives way next
 
-1. **Rows, no longer sizes.** A club's laps (33,000) and the club itself (16,000) grow with the club; collections
-   (22,000) and search for one letter (22,000) with how much there is; rivals (15,000) with the tracks one has in common.
+1. **Rows, no longer sizes.** A club's laps (19,500) are many because 600 are sent; collections (22,000) and search for one letter (22,000) grow with how much there is.
 2. **Who the reader is** still reads 15,000 rows for the ties and own laps of somebody who knows many, even when
    nothing changed and nothing is sent. A mark kept with the ties as they change would spare that.
 3. **A driver's page** looks through all their laps for the best one, 5,000 at most, and says so many rows.
