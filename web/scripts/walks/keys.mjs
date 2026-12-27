@@ -71,6 +71,11 @@ export default {
     // As many as before may be left: it is said all the same, for the line says of what.
     await enter(page, on('button', 'This year'))
     await says(page, 'Rental, this year: ')
+    await enter(page, on('tab', 'Corners').or(on('radio', 'Corners')))
+    await until(page, () => !!document.querySelector('.kg-list'), 'the corners are not there')
+    await enter(page, on('button', 'This year'))
+    await says(page, 'Rental: ')
+    await says(page, 'corner')
   },
   'club-by-keys': async ({ page, go, on, step }) => {
     await listens(page)

@@ -59,7 +59,7 @@
 @media (max-height: 500px) and (pointer: coarse) { .k-sheet .cm-quick { display: none; } .k-sheet .cm-where { flex-flow: row wrap; align-items: center; } .k-sheet .cm-form.cm-form { gap: 6px; padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); } }
 /* The media stays to be seen over it. */
 .cm-sheet::backdrop { background: #0006; }
-.cm-side { --cm-bg: var(--sf1); --cm-foot: 0px; position: fixed; z-index: 15; inset: 0 0 0 auto; display: flex; flex-direction: column; width: 400px; padding: 0 var(--s5) 0; background: var(--sf1); color: var(--fg); box-shadow: var(--e3); animation: cm-in var(--d-3) var(--glide); } .cm-side:focus { outline: none; }
+.cm-side { --cm-bg: var(--sf1); --cm-foot: 0px; position: fixed; z-index: 15; inset: 0 0 0 auto; display: flex; flex-direction: column; box-sizing: border-box; width: calc(400px + env(safe-area-inset-right)); padding: env(safe-area-inset-top) calc(var(--s5) + env(safe-area-inset-right)) env(safe-area-inset-bottom) var(--s5); background: var(--sf1); color: var(--fg); box-shadow: var(--e3); animation: cm-in var(--d-3) var(--glide); } .cm-side:focus { outline: none; }
 .cm-side > header { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 64px; margin-right: calc(-1 * var(--s3)); }
 @keyframes cm-in { from { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .cm-side, .cm-send, .cm-felt button, .cm-like svg { animation: none !important; } }

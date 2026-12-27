@@ -1,6 +1,6 @@
 // Corner kings (WEB-217; community.md §4.3): who is quickest through each corner, on the map and in a list, and for a corner the first three
 // and those round the reader, each beside the reader's own lap, that corner looped. The times: community/api/corners.ts.
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './board.css'
 import './kings.css'
 import { cornerBoards } from '../community/api/corners'
@@ -106,8 +106,9 @@ function OneCorner(props: { b: CornerBoard; next: number | null; me: User | null
   )
 }
 
-export function Kings(props: { trackId: string; line: ArtLine; filters: CornerFilters; me: User | null; at: number | null; onAt: (n: number | null) => void }) {
+export function Kings(props: { trackId: string; line: ArtLine; filters: CornerFilters; me: User | null; at: number | null; onAt: (n: number | null) => void; tell?: (of: { corners: number; yours: number } | null) => void }) {
   const { filters: f, me, at } = props, d = useLive(() => cornerBoards(props.trackId, f), [props.trackId, f.vehicleClass, f.conditions, f.since, me?.id])
+  useEffect(() => props.tell?.(d.data && { corners: d.data.length, yours: d.data.filter((b) => b.mine?.rank === 1).length }), [d.data])
   const [small, setSmall] = useState(phone.matches)
   useLayoutEffect(() => { const on = () => setSmall(phone.matches); phone.addEventListener('change', on); return () => phone.removeEventListener('change', on) }, [])
   if (d.error) return <Failed line={d.error} retry={d.retry} />
