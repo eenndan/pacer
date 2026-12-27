@@ -13,6 +13,7 @@ const CHECKS = {
   css: ['node', 'scripts/css_check.mjs'],
   quiet: ['node', 'scripts/quiet_check.mjs'],
   text: ['node', 'scripts/text_check.mjs'],
+  words: ['node', 'scripts/plain_check.mjs'],
   walks: ['node', 'scripts/smoke.mjs', '--list'],   // each file of them loads, and no two have one name
   core: ['node', 'core/check.mjs'],
   analysis: ['node', 'src/analysis/check.mjs'],
@@ -26,6 +27,7 @@ const CHECKS = {
   strays: [tsx, 'src/compare/stray_check.ts'],
   plain: [tsx, 'src/compare/plain_check.ts'],
   says: [tsx, 'src/app/says_check.ts'],
+  lead: [tsx, 'src/app/lead_check.ts'],
   wander: [tsx, 'src/analysis/wander_check.ts'],
   open: [tsx, 'src/compare/open_check.ts'],
   drift: [tsx, 'src/compare/drift_check.ts'],

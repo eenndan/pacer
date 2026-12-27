@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { analysis, editAnalysis, postAnalysis } from '../community/api/analyses'
 import { mayReach, widest, withTies } from '../community/reader'
 import { and, friendsIn, mayGo, sendWord } from '../friends/names'
-import { NOTES_MAX, type Analysis, type AnalysisNote } from '../community/types'
+import { NOTES_MAX, type Analysis, type AnalysisNote, type Stood } from '../community/types'
 import ComparePlayer, { type Mark, type Pin } from '../compare/ComparePlayer'
 import type { Drawing } from '../compare/drawing'
 import { lossesOf } from '../compare/say'
@@ -51,13 +51,13 @@ export default function Composer(props: { q: string }) {
   if (!edit && (!a || !b)) return <Failed line="Choose two laps first." />
   if (!pair || ((edit || answers) && !was.data)) return <div class="an-page" aria-busy="true"><Skeleton h={28} w={220} /><Skeleton ratio="32 / 9" radius={18} /><Skeleton h={200} /></div>
   if (pair.a.track.id !== pair.b.track.id) return <Failed line="Two laps of one track can be compared." />
-  return <Write key={`${a} ${b} ${edit} ${answers}`} pair={pair} edit={edit ? was.data! : null} answers={answers ? was.data! : null} atM={Number(q.get('atM')) || null} toM={Number(q.get('toM')) || null} talkId={q.get('talk')} />
+  return <Write key={`${a} ${b} ${edit} ${answers}`} pair={pair} edit={edit ? was.data! : null} answers={answers ? was.data! : null} atM={Number(q.get('atM')) || null} toM={Number(q.get('toM')) || null} talkId={q.get('talk')} table={{ ...(q.get('more') ? { more: q.get('more')!.split(',') } : {}), ...(Number(q.get('standsM')) > 0 ? { standsM: Number(q.get('standsM')) } : {}) }} />
 }
 
 let made = 0
 const fresh = (n: Omit<AnalysisNote, 'id'>): AnalysisNote => ({ ...n, id: `new-${++made}-${Date.now() % 1e6}` })
 
-function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | null; atM: number | null; toM: number | null; talkId: string | null }) {
+function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | null; atM: number | null; toM: number | null; talkId: string | null; /** What else was on the table: it opens there again. */ table: Stood }) {
   const { pair, edit, answers } = props, { a, b, cmp } = pair, { sides, moved, level } = useSides(pair)
   const key = draftKey(a.id, b.id, edit?.id ?? answers?.id ?? ''), again = useMemo(() => requestKey(`analysis ${key}`), [key]), first = useMemo(() => titleOf(cmp, b.track.name), [cmp])
   const [d, setD] = useState<Draft>(() => readDraft(key) ?? {
@@ -108,7 +108,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     say(null)
     try {
       const notes = d.notes.map(({ id: _, ...n }) => n), body = { title: title.trim() || first, text: d.text, notes, visibility }, bytes = !edit && talk ? await sound.current() : null
-      const x = edit ? await editAnalysis(edit.id, { ...body, ...(edit.talk ? { talk } : {}) }) : await postAnalysis({ key: again.of([body, talk]), ...body, a: a.id, b: b.id, ...(answers ? { answers: answers.id } : {}), ...(talk ? { talk } : {}), ...(bytes ? { sound: bytes } : {}) })
+      const x = edit ? await editAnalysis(edit.id, { ...body, ...(edit.talk ? { talk } : {}) }) : await postAnalysis({ key: again.of([body, talk]), ...body, ...props.table, a: a.id, b: b.id, ...(answers ? { answers: answers.id } : {}), ...(talk ? { talk } : {}), ...(bytes ? { sound: bytes } : {}) })
       if (props.talkId) await dropDraft(props.talkId).catch(() => {})
       keepDraft(key, null)
       again.forget()
@@ -151,7 +151,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
           <label class="an-field"><span>Title</span><input type="text" value={title} maxLength={TITLE_MAX} placeholder={first} onInput={(e) => change({ title: e.currentTarget.value })} /></label>
           {talk ? <Later load={talkBox} with={{ a: a.id, b: b.id, talk, sound: () => sound.current(), onWords: (words: string) => { setTalk({ ...talk, words }); change({ words }) }, onRemove: () => { const was = talk, k = waits.current; setTalk(null); if (k) void dropDraft(k.id).catch(() => {}); toast('Talk removed', { action: { label: 'Undo', run: () => { setTalk(was); if (k) void putBack(k).catch(() => {}) } } }) },
             ...(packed ? { onMute: () => { sound.current = async () => null; setTalk(mute(talk)); noRoom(false); say(null) } } : {}) }} />
-            : edit ? null : <a class="k-btn" href={`${to.compare(b.id, a.id)}?talk`} onClick={() => speakAnswer(answers && { a: a.id, b: b.id, id: answers.id })}><Icon name="microphone" size={20} />Talk over it</a>}
+            : edit ? null : <a class="k-btn" href={`${to.compare(b.id, a.id)}?talk`} onClick={() => speakAnswer(answers && { a: a.id, b: b.id, id: answers.id })}><Icon name="microphone" size={20} />Record your voice</a>}
           <div class="an-notes-head"><h2 class="k-head">Notes <span class="k-meta">{d.notes.length} of {NOTES_MAX}</span></h2>
             <button type="button" class="k-btn small" disabled={full || preview} onClick={() => add({ ...noteAt(cmp, place.current), text: '' })}><Icon name="plus" size={18} />Note here</button></div>
           {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => <Chip key={l.name} icon="plus" label={`Note at ${l.name}, ${(l.lossMs / 1000).toFixed(2)} s lost`} onClick={() => { add({ atM: l.from * b.trace.lengthM, toM: l.to * b.trace.lengthM, text: '' }); if (!preview) sync.current?.seek(l.from) }}>{l.name} <span class="an-lost">+{(l.lossMs / 1000).toFixed(2)}</span></Chip>)}</div> : null}

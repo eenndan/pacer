@@ -46,7 +46,7 @@ await lap(c, 55, { vc: 'Junior' }); await lap(c, 55, { cond: 'Wet' }); await lap
 const all = [[1, 0, mine], [1, 0, level], [3, 0.05, near]]
 same('of the track, the class, the weather and the time, public ones', await rows(d, x.id), all)
 same("a club's: its people's", await rows(d, y.id), all.slice(0, 2))
-same('in the list: drivers, level ones, my place', (({ drivers, level: l, leader, me }) => [drivers, l, leader.id, me])((await c.ask('social/challenges')).find((q) => q.id === x.id)), [3, 2, mine, { rank: 3, gapS: 0.05, postId: near }])
+same('in the list: drivers, level ones, my place', (({ drivers, level: l, leader, me }) => [drivers, l, leader.id, me])((await c.ask('social/challenges')).find((q) => q.id === x.id)), [3, 2, mine, { rank: 3, gapS: 0.05, postId: near, level: true }])
 // SRV-34: what its page says of a lap (open_ms) makes others level with the first, and only the first's own does.
 {
   const many = async () => (await c.ask('social/challenges')).find((q) => q.id === x.id).level, far = await lap(d, 60.4, { at: Date.now() + 3 }), was = await many()

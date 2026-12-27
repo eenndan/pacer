@@ -6,6 +6,7 @@ import { Icon } from '../src/kit/Icon'
 import { openSheet } from '../src/kit/Sheet'
 import { toast } from '../src/kit/toast'
 import { api } from '../src/social/api'
+import { clean } from './api'
 import { radioKeys, radioTab } from '../src/social/radioKeys'
 import type { User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
@@ -13,6 +14,7 @@ import { KeyLine, accept, addPasskey, anew, askPerson, canPasskey, codeOnScreen,
 import { Shut } from './leave'
 import './first.css'
 import './signin.css'
+import { ask } from './wire'
 
 const line = (e: unknown): string => (e instanceof KeyLine ? e.message : lineOf(e))
 const Wrong = (props: { line: string | null }) => (props.line ? <p class="si-err" role="alert">{props.line}</p> : null)
@@ -93,9 +95,9 @@ function Name(props: { user: User; done: () => void }) {
         {[own, ...faces].map((x, i) => <button key={x} type="button" role="radio" tabIndex={radioTab([own, ...faces], x, seed)} aria-checked={x === seed} aria-label={`Helmet ${i + 1}`} onClick={() => wear(x)}><Avatar user={{ name: ' ', avatarSeed: x }} size={36} /></button>)}
         <button type="button" aria-label="Other helmets" onClick={() => deal(faces.map(other))}><Icon name="arrow-counter-clockwise" size={20} /></button>
       </div>
-      <h3>Who is driving?</h3>
+      <h3>Your name and picture</h3>
       <label>Name<input ref={first} name="name" autocomplete="name" maxLength={40} required value={name} onInput={(e) => named(e.currentTarget.value)} /></label>
-      <label>Handle<span class="si-at"><i aria-hidden="true">@</i><input name="handle" autocomplete="off" autocapitalize="none" spellcheck={false} maxLength={21} required value={handle} onInput={(e) => { type(true); say(null); setHandle(e.currentTarget.value) }} /></span></label>
+      <label>Username<span class="si-at"><i aria-hidden="true">@</i><input name="handle" autocomplete="off" autocapitalize="none" spellcheck={false} maxLength={21} required value={handle} onInput={(e) => { type(true); say(null); setHandle(e.currentTarget.value) }} /></span></label>
       <Wrong line={error} />
       <button type="submit" class="k-btn primary big wide" disabled={busy || !name.trim() || !handle.trim()}>Continue</button>
     </form>
@@ -154,7 +156,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
   const welcome = () => { toast('Welcome'); props.done() }
   const mail = (e: Event) => { e.preventDefault(); void run(async () => { sent(await sendCode(email.trim(), 'sign-in')); go('code') }) }
   if (!st) return <div class="si">{error ? <><Wrong line={error} /><button type="button" class="k-btn" onClick={look}>Try again</button></> : <><Skeleton h={52} radius={12} /><Skeleton h={52} radius={12} /></>}</div>
-  if (st.shut) return <Shut user={st.shut} objected={st.objected} again={st.refused && (async () => { await api.signOut(); anew(); go('start'); know(await state()) })} />
+  if (st.shut) return <Shut user={st.shut} objected={st.objected} again={st.refused && (async () => { await ask('social/signOut', []); await clean('#/me') })} />
   if (step === 'texts') return <Accept {...asked!} done={entered} back={() => { say(null); go('start') }} />
   if (step === 'name') return <Name user={st.me!} done={() => { anew(); welcome() }} />
   if (step === 'offer') return <Offer done={props.done} />

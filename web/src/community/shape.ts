@@ -9,7 +9,7 @@ import { CONDITIONS, CORNERS_MAX, VEHICLE_CLASSES, VISIBILITIES } from '../socia
 import { plainText } from '../social/outside'
 import { readTalk } from '../talk/clock'
 import type { Dump, Kept } from './store'
-import { CLUB_NOTE_MAX, DAY_WORDS_MAX, DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
+import { BESIDE_MAX, CLUB_NOTE_MAX, DAY_WORDS_MAX, DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
 
 type Obj = Record<string, unknown>
 type Of = (v: unknown) => unknown
@@ -34,9 +34,10 @@ const of = (fields: Record<string, Of>): Of => (v) => {
 }
 
 const M = num(0, 1e5), place = { atM: M, 'toM?': M }, S = num(0, 86400), corner = int(1, CORNERS_MAX), drawing: Of = (v) => drawingOf(v, (p) => id(p) === p) ?? no()
+const table = { 'more?': list(id, BESIDE_MAX), 'standsM?': M }
 const attach: Of = (v) => {
   const { kind } = obj(v), ref = { kind: one(kind) }
-  return (kind === 'lap' ? of({ ...ref, postId: id, 'at?': of(place) }) : kind === 'compare' ? of({ ...ref, a: id, b: id, 'at?': of(place) }) : of({ kind: one('analysis', 'duel', 'challenge', 'story', 'review', 'collection'), id }))(v)
+  return (kind === 'lap' ? of({ ...ref, postId: id, 'at?': of(place) }) : kind === 'compare' ? of({ ...ref, a: id, b: id, 'at?': of(place), ...table }) : of({ kind: one('analysis', 'duel', 'challenge', 'story', 'review', 'collection'), id }))(v)
 }
 const notes = list(of({ ...place, id, text: text(WORDS_MAX), 'mark?': (m) => markOf(m) ?? no(), 'drawing?': drawing }), NOTES_MAX)
 const said = { id, by: id, at }, liked = { ...said, of: id }, side = or(of({ id, at, s: S }), null), score = two(or(num(-86400, 86400), null))
@@ -52,7 +53,7 @@ const base = of({ cid: corner, direction: int(-1, 1), enter: F, exit: F, median:
 const picked: Of = (v) => { const c = of({ id, n: corner, left: flag, at, 'auto?': yes, 'words?': text(140, 1), 'tip?': text(140, 1), 'pair?': of({ vs: id, own: id, apex: F, here: F }), 'base?': base })(v) as Obj; return c.pair || c.base ? c : no() }
 export const SHAPES: Record<string, Of> = {
   'session-cards': (v) => { const c = of({ ...said, name: text(150, 1), 'trackId?': id, corners: list(picked, 3) })(v) as Obj; return (c.corners as unknown[]).length ? c : no() },
-  analyses: talked(of({ ...said, a: id, b: id, title: text(TITLE_MAX, 1), text: text(NOTE_MAX), notes, visibility: one(...VISIBILITIES), 'answers?': id, 'editedAt?': at, 'talk?': any })),
+  analyses: talked(of({ ...said, a: id, b: id, title: text(TITLE_MAX, 1), text: text(NOTE_MAX), notes, visibility: one(...VISIBILITIES), 'answers?': id, 'editedAt?': at, 'talk?': any, ...table })),
   'analysis-likes': of(liked), 'analysis-saves': of(liked), 'analysis-talk': of({ ...liked, text: text(500, 1), 'atM?': M }),
   sets: of({ ...said, title: text(60, 1), about: text(160), visibility: one(...VISIBILITIES) }), 'set-items': of({ ...said, set: id, post: id, 'note?': text(140) }),
   'place-reactions': of({ ...said, postId: id, atM: M, what: one(...REACTIONS) }), reactions: of({ ...liked, what: one(...REACTIONS) }), 'comment-more': of({ id, by: id, 'toM?': M, 'vs?': id, 'drawing?': drawing, 'answered?': one(true, false) }),

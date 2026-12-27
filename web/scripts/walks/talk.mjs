@@ -6,7 +6,7 @@ import { expect, PHONE, until, voice } from '../smoke-kit.mjs'
 const spoken = async (page, on, begin) => {
   await on('button', begin).click()
   await on('button', 'Stop').waitFor()
-  await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-8]$/).waitFor()
+  await page.getByRole('region', { name: 'Record your voice' }).getByText(/^0:5[0-8]$/).waitFor()
   await on('button', 'Stop').click()
   await on('button', 'Listen').waitFor()
 }
@@ -38,7 +38,7 @@ const unspoken = async (page, on, send) => {
   expect(!(await on('button', 'Record').count()) && await on('button', 'Write').count(), 'a recording is offered, or writing is not')
   await on('button', 'Without sound').click()
   await on('button', 'Stop').waitFor()
-  await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-8]$/).waitFor()
+  await page.getByRole('region', { name: 'Record your voice' }).getByText(/^0:5[0-8]$/).waitFor()
   await on('button', 'Stop').click()
   await on('button', 'Watch').waitFor()
   await on('button', /^To the (message|review)$/).click()
@@ -57,7 +57,7 @@ const toReview = async ({ page, go, on }) => {
   await on('link', /What am I doing wrong here/).click()
   await on('textbox', /^Note at C/).fill('Brake later')
   await on('button', 'Answer by voice').click()
-  await on('region', 'Talk over it').or(on('button', /^Against/).first()).first().waitFor()
+  await on('region', 'Record your voice').or(on('button', /^Against/).first()).first().waitFor()
   if (await on('button', /^Against/).count()) await on('button', /^Against/).first().click()
 }
 /** How many sounds the community's store has; `n`: whether it is so many. */
@@ -74,6 +74,8 @@ export default {
     await to.getByRole('button', { name: 'Leave out Kerb Heron' }).waitFor()
     await to.getByRole('button', { name: 'Send', exact: true }).click()
     await page.getByText('Sent to Kerb Heron').waitFor()
+    // It says so and then closes, for a fifth of a second: until it has, what is typed behind it goes nowhere (SRV-99; WebKit on a busy runner, twice).
+    await to.waitFor({ state: 'detached' })
     step('in the conversation')
     await go('#/messages/th-rival')
     await page.getByRole('region', { name: 'Kerb Heron' }).getByRole('link', { name: /Mika Marrow.*Apex Otter|Apex Otter.*Mika Marrow/ }).waitFor()
@@ -94,23 +96,28 @@ export default {
       await page.goto(`${url}#/compare/s156/s1`)
       await page.locator('.cs-loss li').first().waitFor()
       await page.waitForTimeout(500)
+      await page.waitForFunction(() => window.__stood.length > 5)   // a busy machine draws fewer frames than that in half a second
       const at = await page.evaluate(() => window.__stood)
       expect(at.length > 5 && Math.max(...at) - Math.min(...at) <= 22, `"Post comparison" stood at ${[...new Set(at)]}`)   // half its height: a press on its middle is one on it still
     }
     // Two recordings: once their lines are laid on each other the gap can turn from "behind" to "Level", which says more (SRV-83). And without films there are the map's own buttons over it.
     await ctx.addInitScript(() => { delete window.VideoEncoder })
-    for (const [width, height] of [[390, 844], [800, 1000], [1440, 900]]) {
-      step(`${width} wide, no film`)
+    // Letters a third larger, as a machine with other letters has them, or a phone set so: the words took a line more, and the button went down with them.
+    for (const [width, height, larger = 1] of [[390, 844], [390, 844, 1.3], [800, 1000], [1440, 900]]) {
+      step(`${width} wide, no film${larger > 1 ? ', larger letters' : ''}`)
       await page.setViewportSize({ width, height })
       await page.goto('about:blank')
       await page.goto(`${url}#/compare/s156/s1`)
       await page.locator('.cs-loss li').first().waitFor()
       await page.waitForTimeout(500)
-      const at = await page.evaluate(async () => {
-        document.querySelector('.cs-gap > span').innerHTML = 'Level<small>GPS can’t tell under 0.92\u00a0s</small>'
+      await page.waitForFunction(() => window.__stood.length > 5)
+      const at = await page.evaluate(async (larger) => {
+        const words = document.querySelector('.cs-gap > span')
+        words.innerHTML = 'Too close to tell<small>GPS: ±0.92\u00a0s</small>'
+        if (larger > 1) for (const e of [words, words.querySelector('small')]) e.style.fontSize = `${parseFloat(getComputedStyle(e).fontSize) * larger}px`
         await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
         return window.__stood
-      })
+      }, larger)
       expect(at.length > 5 && Math.max(...at) - Math.min(...at) <= 2, `"Post comparison" stood at ${[...new Set(at)]}`)
     }
   },
@@ -175,12 +182,12 @@ export default {
   'talk-over': async ({ page, go, on, step }) => {
     await voice(page)
     await go('#/compare/s156/s1')
-    await on('button', 'Talk over it').first().click()
+    await on('button', 'Record your voice').first().click()
     await on('button', 'Record').click()
     step('recording')
     await on('button', 'Stop').waitFor()
     await on('button', 'C2').first().click()
-    await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-7]$/).waitFor()
+    await page.getByRole('region', { name: 'Record your voice' }).getByText(/^0:5[0-7]$/).waitFor()
     await on('button', 'Stop').click()
     await on('button', 'Listen').waitFor()
     await on('button', 'Post it').click()
@@ -206,7 +213,7 @@ export default {
   'talk-draw': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await voice(page)
     await go('#/compare/s156/s1?p=c2')
-    await on('button', 'Talk over it').first().click()
+    await on('button', 'Record your voice').first().click()
     // By the page's own clock: from when it says that it records to when the pen is lifted.
     await page.evaluate(() => {
       window.__drew = []
@@ -333,7 +340,7 @@ export default {
     await on('button', 'Open analysis').click()
     await on('group', 'Session summary').waitFor()
     await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
-    await on('button', 'Talk over it').click()
+    await on('button', 'Record your voice').click()
     await spoken(page, on, 'Record')
     await on('button', 'Keep it').click()
     step('whose')

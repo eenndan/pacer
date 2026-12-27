@@ -15,6 +15,7 @@
 import { Dial, convexHull, dialGeom, dialSize, figuresAt, gAt, hasIdeal, leadTip, onDial, passLine } from '../analysis/readout'
 import type { Session } from '../contracts'
 import { deltaRoll } from './deltaRoll'
+import { put } from '../kit/words'
 import './fullscreen.css'
 import { U } from './format'
 import { type PassSync, subject } from './pass'
@@ -116,10 +117,11 @@ function onChange(): void {
   else if (full.got) leave() // the browser's own way out; not the news of the full screen before this one
 }
 
+/** The dial's size and inks, asked for when it is placed: at every picture of the film each question had the page laid out anew (SRV-100). */
+interface Look { w: number; h: number; ink: string; acc: string; dim: string; font: string }
 /** gmeter_overlay._paint_dial_static and _paint_dial_moving. */
-function paintDial(c: CanvasRenderingContext2D, d: Dial, w: number, h: number): void {
-  const [cx, cy, r, band] = dialGeom(w, h), css = getComputedStyle(c.canvas)
-  const ink = css.getPropertyValue('--fg'), acc = css.getPropertyValue('--acc')
+function paintDial(c: CanvasRenderingContext2D, d: Dial, { w, h, ink, acc, dim, font }: Look): void {
+  const [cx, cy, r, band] = dialGeom(w, h)
   const at = (p: [number, number]): [number, number] => { const [x, y] = onDial(r, p); return [cx + x, cy + y] }
   const ring = (k: number, a: number, lw: number): void => {
     c.globalAlpha = a
@@ -129,7 +131,7 @@ function paintDial(c: CanvasRenderingContext2D, d: Dial, w: number, h: number): 
     c.stroke()
   }
   c.clearRect(0, 0, w, h)
-  c.strokeStyle = c.fillStyle = css.getPropertyValue('--dim')
+  c.strokeStyle = c.fillStyle = dim
   ring(r / 1.6, 0.55, 1)
   ring(r, 0.8, 1.2)
   c.globalAlpha = 0.3
@@ -150,10 +152,10 @@ function paintDial(c: CanvasRenderingContext2D, d: Dial, w: number, h: number): 
     c.stroke()
   }
   // the scale, between the two rings on the diagonal
-  const font = css.fontFamily, mid = (r + r / 1.6) / 2 * Math.SQRT1_2
+  const mid = (r + r / 1.6) / 2 * Math.SQRT1_2
   c.textAlign = 'center'
   c.textBaseline = 'middle'
-  c.fillStyle = css.getPropertyValue('--dim')
+  c.fillStyle = dim
   c.globalAlpha = 0.8
   c.font = `${Math.max(8, r * 0.13)}px ${font}`
   c.fillText('1.0', cx + mid, cy - mid)
@@ -205,9 +207,11 @@ export function attach(sync: PassSync): () => void {
   amb.className = 'fs-amb'
   amb.append(small)
   host.append(amb)
+  /** The picture in its box, until something about either changes (`reshape`). */
+  let box: ReturnType<typeof picture> | null = null, look: Look | null = null, inks = ''
   let litAt = -Infinity
   const glowing = (): void => {
-    const [x, y] = picture(), on = !!light && (x > 6 || y > 6) && !slot.querySelector('.cmp-pane') && !(pic instanceof HTMLVideoElement && pic.readyState < 2)
+    const [x, y] = (box ??= picture()), on = !!light && (x > 6 || y > 6) && !slot.querySelector('.cmp-pane') && !(pic instanceof HTMLVideoElement && pic.readyState < 2)
     player.classList.toggle('lit', on)
     if (!on || performance.now() - litAt < (sync.playing ? 400 : 60)) return
     litAt = performance.now()
@@ -242,9 +246,9 @@ export function attach(sync: PassSync): () => void {
   }
   /** The readout at the picture's lower left, the dial at its upper right; where they would touch, the dial steps aside. */
   const place = (): void => {
-    const [X, Y, W, H] = picture(), [w, h] = dialSize(W), on = !plate.hidden, box = pic.offsetParent as HTMLElement | null
+    const [X, Y, W, H] = (box = picture()), [w, h] = dialSize(W), on = !plate.hidden, around = pic.offsetParent as HTMLElement | null
     const pw = on ? plate.offsetWidth : 0, ph = on ? plate.offsetHeight : 0, top = pic.tagName === 'CANVAS' && W < 480 ? 34 : PAD // under the demo's own line, which says it is one
-    if (!box || !W) return
+    if (!around || !W) return
     plate.classList.toggle('fs-out', ph + PAD > H)
     cv.classList.toggle('fs-out', w + 2 * PAD > W || top + h + PAD > H || (pw + w + 3 * PAD > W && top + h + ph + 2 * PAD > H))
     plate.style.left = `${pic.offsetLeft + X + PAD}px`
@@ -259,15 +263,15 @@ export function attach(sync: PassSync): () => void {
       cv.style.height = `${h}px`
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    const css = getComputedStyle(cv), of = (k: string): string => css.getPropertyValue(k)
+    look = { w, h, ink: of('--fg'), acc: of('--acc'), dim: of('--dim'), font: css.fontFamily }
   }
-  const put = (el: HTMLElement, text: string): void => { if (el.textContent !== text) el.textContent = text }
   const paint = (t = shown): void => {
     glowing()
     const s = onPage(store.get())
     if (!s) return
     const st = store.get(), ref = pickedRef(st), two = (ref !== null && ref !== st.selectedLapN) || !!st.cross // the lap against itself has no second pane
-    plate.hidden = !readout || two
-    cv.hidden = !dialOn || two || !s.g?.t.length
+    for (const [el, off] of [[plate, !readout || two], [cv, !dialOn || two || !s.g?.t.length]] as const) if (el.hidden !== off) el.hidden = off
     const p = subject()
     slot.classList.toggle('fs-said', !plate.hidden && !!p)
     const against = store.get().reference, rest = s === s0 && rests(t)
@@ -275,27 +279,28 @@ export function attach(sync: PassSync): () => void {
     const own = s.laps.find((x) => x.n === (rest ? s.summary.fastestN : sync.lapN)), { lines: l, gap, base, run: said } = figuresAt(s, own && t < own.startMediaT && t > own.startMediaT - 0.1 ? own.startMediaT + 1e-4 : t, U.mph, rest, { best: !vsIdeal, ref: against })
     if (!plate.hidden) {
       put(lapEl, l.lap)
-      lapEl.className = l.dim ? 'fs-lap fs-dim' : 'fs-lap'
+      lapEl.classList.toggle('fs-dim', !!l.dim)
       // WEB-225: the gap is the figure; what it is against is the chip's word, and its arrow stands with the unit
       const words = /^Δ(\S+) (\S+)(?: s)?(?: ([▲▼]))?$/
       roll.to(gap, `${base} ${against?.label ?? ''}`, sync.playing, (v) => {
         const g = v === gap || v === null ? l : said(v), [, , figure, arrow] = words.exec(g.delta) ?? ['', '', g.delta]
         put(run, figure!)
         put(unit, figure === '—' ? '' : arrow ? `s ${arrow}` : 's')
-        big.className = `fs-big ${g.tone}`
+        if (inks !== g.tone) big.className = `fs-big ${inks = g.tone}`
       })
-      big.style.display = lead.style.display = s.estimate ? 'none' : ''   // SRV-35: no gap beside steadier times
+      const gone = s.estimate ? 'none' : ''
+      if (big.style.display !== gone) big.style.display = lead.style.display = gone   // SRV-35: no gap beside steadier times
       const of = words.exec(l.delta)?.[1] ?? 'best'
       put(tail, l.tail)
       put(lead, `vs ${of === 'ref' ? 'reference' : of}`)
       put(ofEl, passLine(s, p))
       const can = hasIdeal(s), tip = leadTip(s, !!against)
-      lead.setAttribute('aria-disabled', String(!can))
+      if (lead.getAttribute('aria-disabled') !== String(!can)) lead.setAttribute('aria-disabled', String(!can))
       if (lead.title !== tip) lead.title = tip
     }
     const now = `${plate.hidden}${cv.hidden}${[lapEl, run, tail, ofEl, lead].map((e) => e.textContent!.length)}`
     if (now !== shape) { shape = now; place() }
-    if (cv.hidden || !cv.isConnected) return
+    if (cv.hidden || !cv.isConnected || !look) return
     const tick = performance.now()
     if (sync.playing && s === fedFor && tick - fedAt < TICK_MS) return
     if (s !== fedFor) { dial = new Dial(); fedFor = s }
@@ -304,7 +309,7 @@ export function attach(sync: PassSync): () => void {
     dial.setLap(n && +n[1]!)
     dial.feed(gAt(s, t), !sync.playing)
     cv.dataset.g = dial.text
-    paintDial(ctx, dial, cv.clientWidth, cv.clientHeight)
+    paintDial(ctx, dial, look)
   }
   const draw = (): void => {
     const on = !!full
@@ -349,7 +354,7 @@ export function attach(sync: PassSync): () => void {
     paint(t)
   })
   const unsub = store.subscribe(later)
-  const reshape = (): void => { shape = ''; litAt = -Infinity; later() }
+  const reshape = (): void => { shape = ''; box = null; litAt = -Infinity; later() }
   const ro = new ResizeObserver(reshape)
   ro.observe(pic)
   for (const k of ['resize', 'loadeddata', 'seeked']) pic.addEventListener(k, reshape) // the film's own size is known, or another's; its picture is there

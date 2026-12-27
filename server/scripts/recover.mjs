@@ -38,7 +38,8 @@ function round(name) {
   return { to, saved: saved / 1000, back: from(b) / 1000 }
 }
 const up = () => server.start({ STAGE: 'local', mail: false }, ['--test-scheduled'])
-const clean = async () => { await server.ask('/__scheduled?cron=*'); await rest(1500) }
+/** The clean-up and its end, which it says last of all: on a busy machine that is later than it was asked for by more than a second (SRV-99). */
+const clean = async () => { const from = Date.now(); await server.ask('/__scheduled?cron=*'); for (let i = 0; i < 150 && !sql("SELECT 1 FROM upkeep WHERE k = 'cron' AND at >= ?", from).length; i++) await rest(200) }
 
 try {
   must(node('many.mjs', '--state', state, '--people', '400', '--laps', '4000', '--tracks', '40'))

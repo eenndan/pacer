@@ -11,9 +11,19 @@
 - Asked to review a lap without another beside it, you see it against your own best lap there.
 - In a collection, laps are found by driver or track and ticked; a story can be begun from Create.
 - A field tells how many letters are left before it is full.
+- A track stands one way up and whole in every tile, card and story, not turned anew in each.
+- "…" on your own lap in Home edits it, says who sees it and deletes it right there.
+- Signed out, a page you were sent says what Pacer is and has Sign in at its top.
+- Plain words: Username, Save a video, Record your voice, first, middle and last third of a lap.
+- A comment is about the whole lap until you go to a place on it, and the place is named.
+- Send shows the drivers of a comparison first; a review opens at the corner its question names.
+- Once a film is in, "Post this lap" is the first button and opens the post at once.
+- A group chat has a name, and takes more drivers, who read what is written from then on.
 
 ### Fixed
+- Signed out, Home begins with the laps, not with an empty band where nobody has a story.
 - The film of a lap plays in a story; only its first picture was shown.
 - Followers, Only me and Delete say that it is done.
 - An answer to a comment is no longer left under the field where it was written, on a phone.
 - Edit profile: Save is always in reach, and the arrow keys choose a helmet.
+- On a phone, Share under a new recording's best lap opened the analysis and no post.

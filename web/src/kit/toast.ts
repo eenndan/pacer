@@ -3,7 +3,7 @@
 import './kit.css'
 
 let box: HTMLElement | null = null, timer = 0, turn = 0, up = 0   // up: the turn of the one that is there, or is about to be
-let held: (() => void) | null = null
+let held: { say: () => void; once?: boolean } | null = null
 const top = (): HTMLDialogElement | undefined => [...document.querySelectorAll<HTMLDialogElement>('dialog:modal')].at(-1)
 /** Puts the toast's box in the sheet that is open, the uppermost: all outside a modal one is inert, and the toast's button with it. When that
  *  sheet closes, it goes to the one below, or to the page. */
@@ -16,20 +16,29 @@ function seat(): void {
   if (box!.childElementCount) place()
 }
 /** Where it hides no time (WEB-332): the first of the foot, the right and the top with no figure under it. On a phone the foot, which begins above the navigation, and the
- *  top, with nothing to press or type in under it either; only where neither is free, over the navigation (SRV-64: there it lay over the way to post at every line). */
-function place(): void {
+ *  top, with nothing to press or type in under it either; only where neither is free, over the navigation (SRV-64: there it lay over the way to post at every line). What comes of itself and leads elsewhere (`apart`) never does
+ *  that, nor lies in a sheet, nor on a link of the size of a button (a whole card may be pressed beside it): false, and it is said later or not at all, for its page and Activity have it (SRV-97). */
+function place(apart = false): boolean {
   // An open conversation has its field where a phone's navigation was.
-  const over = top(), dock = innerWidth < 768 && !over && !document.querySelector('.ms-say') && document.querySelector('.dock')?.clientHeight
-  for (const at of dock ? ['', 'top', 'dock'] : ['', 'right', 'top']) {
+  const over = top(), phone = innerWidth < 768
+  if (apart && over) return false
+  const dock = innerWidth < 768 && !over && !document.querySelector('.ms-say') && document.querySelector('.dock')?.clientHeight
+  for (const at of dock || (apart && phone) ? ['', 'top', ...(apart ? [] : ['dock'])] : ['', 'right', 'top']) {
     box!.dataset.at = at
     const b = box!.lastElementChild!.getBoundingClientRect()
-    if (![...(over ?? document).querySelectorAll(`.k-time, .k-delta, .tnum, .ms-say${dock ? ', .k-btn, form, [class*="-bar"]' : ''}`)].some((e) => { const r = e.getBoundingClientRect(); return r.width && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left })) return
+    if (![...(over ?? document).querySelectorAll(`.k-time, .k-delta, .tnum, .ms-say${dock ? ', .k-btn, form, [class*="-bar"]' : ''}${apart && phone ? ', a[href], button, input, textarea' : ''}`)].some((e) => { const r = e.getBoundingClientRect(); return r.width && !(e.matches('a') && r.height > 90) && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left && !box!.contains(e) })) return true
   }
+  return !apart || !phone
 }
-/** `news`: nobody asked for it by what they did. Said once no other line is up, if this still answers true then; of several that wait, the last. */
-export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number; news?: () => boolean } = {}): () => void {
+/** So often a line of news looks for a free place, every so many ms, and how long it stays: nobody waits for it. */
+const LOOKS = 10, AGAIN_MS = 3000, NEWS_MS = 6000
+/** `news`: nobody asked for it by what they did. Said once no other line is up, if this still answers true then; of several that wait, the last. `looks`: how often it looked for a place before.
+ *  `once`: it is said this one time and never again: even where no place is free, and no news that comes after it takes its turn. `shown`: it is there now. */
+export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number; news?: () => boolean; once?: boolean; shown?: () => void; looks?: number } = {}): () => void {
+  const apart = !!o.news && !!o.action && !o.once
   if (o.news && up) {
-    const mine = held = () => { if (o.news!()) toast(text, o) }
+    if (held && (o.looks || (held.once && !o.once))) return () => {}   // one that came later waits already, or one that would not come again
+    const mine = held = { once: o.once, say: () => { if (o.news!()) toast(text, o) } }
     return () => { if (held === mine) held = null }
   }
   if (!box) {
@@ -48,7 +57,7 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     if (up !== mine) return
     up = 0
     // Not at once: a second tap on Undo would open it.
-    if (held) setTimeout(() => { const next = held; held = null; next?.() }, 600)
+    if (held) setTimeout(() => { const next = held; held = null; next?.say() }, 600)
   }
   if (o.action) {
     const { label, run } = o.action, b = document.createElement('button')
@@ -58,12 +67,18 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     t.append(b)
   }
   t.onclick = (e) => { if (e.target !== t.lastChild || !o.action) end() }   // away at a touch
-  const wait = () => { timer = window.setTimeout(() => (t.matches(':hover, :focus-within') ? wait() : end()), o.ms ?? (o.action ? 10_000 : 4000)) }
+  const wait = () => { timer = window.setTimeout(() => (t.matches(':hover, :focus-within') ? wait() : end()), o.ms ?? (apart ? NEWS_MS : o.action ? 10_000 : 4000)) }
   const show = () => {
     if (mine !== turn) return
     seat()                    // open before the line is in it: only so is it said
     box!.replaceChildren(t)
-    place()
+    if (!place(apart)) {
+      end()
+      const looks = (o.looks ?? 0) + 1
+      if (looks < LOOKS) setTimeout(() => { if (o.news!()) toast(text, { ...o, looks }) }, AGAIN_MS)
+      return
+    }
+    o.shown?.()
     clearTimeout(timer)
     wait()
   }

@@ -305,7 +305,83 @@ other on equal stores, one machine of four cores.
 - 20,000 drivers who come twenty times a month and ask 150 things ask 23 a second on average. Were a race day's evening ten times that, the database would be busy for four tenths of it (*estimate*).
 - **What takes most of the database's time now**: boards (21 %), Explore (16 %), the dot on Activity that every page asks for (7 %), the row of stories (6 %).
 - 150 people who like, comment, follow and share at the same moment, half of them twice (`crowd.mjs 150`): every answer is one, nothing lost, nothing counted twice.
+- **Again with all of that night in it**, the limits of SRV-98 too, both stores in use as in the section below, 60 people:
+
+  | | before | now |
+  |---|---|---|
+  | rows an answer | 1,514 | 731 |
+  | ms of the database an answer | 2.15 | 1.56 |
+  | answers a second | 77 | 82 |
+  | half of them within, ms | 2,923 | 2,459 |
+  | failed, or refused by a limit | 0 | 0 |
+
+  What 150 people write at once is slower than it was: a lap 23 ms where it was 19, a like or a comment 13 where it was 11 (three runs each). A shared lap writes 46 rows, not 31: four are limits of a day and of
+  the store, one statement after another, the others indexes that make reading cheap.
 - A visit of ten pages in a browser (`visit.mjs`) brings 1,843 KB where it was 3,138.
+
+## A store just filled, and one in use
+
+SRV-99. SRV-98 read 938,550 rows for the record book where the table above says 80,000. Both are right: `many.mjs` lays its laps in by hand, so every board waits to be worked out and every name to be folded. A clean-up does 200 boards
+and 10,000 names; until then each question works out all boards that wait, for itself, and folds 500 names. The fill now ends with the book worked out (names take `cost.mjs --sweep` a few times). A server in use has a board or two waiting at most.
+
+| rows, for the reader with most and for one with blocks | just filled | in use, before | now |
+|---|---|---|---|
+| the whole record book | 938,550 | 82,874 and 79,362 | 68,855 and 65,343 |
+| Explore | 190,674 | 50,142 and 13,204 | 36,017 and 12,431 |
+| the feed by pace | 130,133 | 9,312 and 695 | the same |
+| what is found by one letter, in Tracks | 100,966 | 14,428 and 12,695 | the same |
+
+- **The whole record book** is asked for by no page any more, only by one opened before SRV-75 and by the contract: all of it is 6.7 MB, and what is left are its laps, tracks and drivers themselves.
+- **Explore** fetched the figures of up to sixty drivers who are level to show six; the handle that decides between them is now asked first. Should one of the six turn out to have nothing to show, all are asked as before.
+- What was not done: the thousand names looked at for one letter (fewer would be another answer), and the profiles of drivers with 300 leaderboards each, whom only this store has.
+
+## A year on
+
+SRV-99. `node server/scripts/year.mjs --state <folder>` adds a year to the store of 20,000 drivers: a million laps (four a month each, *an assumption*, as are all amounts here), and by the lap 2.5 likes and saves, 0.6 comments,
+2 messages, stories, days, duels, challenges, reviews. What a clean-up takes away is left out, so it is what a year leaves. With the 200,000 laps from before: 1.2 million laps, **6,552 MB**, 5.5 KB a lap with all that hangs on it.
+
+**When it is full** (10 GB, *estimate*): at some 1.8 million laps. That is month 22 with four laps a month each, month 9 with ten. Nothing below puts that off by much: two thirds are laps, their lines and what was said of them.
+
+| table | rows | MB | tidied | what limits it |
+|---|---|---|---|---|
+| `lap_data`, `lap_clocks` | 1.2 million each | 2,658 | with the lap | 100 laps a day on an account's first day, 1,000 from the second week; written short a week on |
+| `laps` | 1.2 million | 1,048, of it 848 indexes | with the lap | the same. 25 indexes, many of a few laps only |
+| `news` | 2.4 million | 722 | **after 180 days** | stands still at half a year's worth |
+| `messages` | 2.2 million | 415 | never; one taken back keeps an empty row | 300 to 3,000 a day |
+| `marks` (likes, saves) | 3.8 million | 387 | with the lap | one a person and lap |
+| `blobs` (which files there are) | 1.6 million | 304 | with the next clean-up once nothing names it; one that broke off on its way after two and a half hours | the files themselves are in the bucket |
+| `comments` | 0.8 million | 270 | with the lap | 80 to 600 a day |
+| `kept` (one's notes on every device) | 0.8 million | 197 | what was deleted, after a year | 5 MB a person. 40 notes each is what was laid in. **Nothing holds all of them together**: 20,000 full ones would be 100 GB, and staff see it only as the database fills |
+| `lap_keys` | 1 million | 73 | with the account | one a lap. Not tidied: laps brought along a second time are known by it, however late |
+| `drove`, `club_drove` | 1.7 million | 88 | with the last lap | drivers times their tracks and classes |
+| `laps_between`, `corner_scores` | 0.9 million | 59 | with the lap | worked out again in 2 ms a pair, 60 to a question. Not to be emptied: a long leaderboard is worked out ahead only after a lap comes there |
+| `reactions`, `story_seen` | 0.9 million | 73 | with what they are on | one a person |
+| stories, days, duels, challenges, reviews, comparisons | 0.6 million | 130 | stories an hour after they end, unless in a highlight | the rest stay: they are what people did |
+| `guesses` | 0.4 million | 20 | with the puzzle's laps | one a person and day |
+| `ties`, `threads`, `users`, `parts`, `finds` and all others | | 100 | | grow with people, but for `puzzles`, `reports` and `staff_log`, which grow slowly with time |
+| `limits`, `sessions`, `codes`, `health`, `outbox` | | 12 | an hour to 90 days | stand still |
+
+**Pages.** Every question the pages ask, before the year and after, as an ordinary driver (`cost.mjs --as many_3000`): half have not grown by a tenth, and none that a page of today asks takes the database more than 70 ms. What grows is what a
+full track has: its leaderboard over all classes 11,400 to 46,800 rows (15 ms) for the reader's own place, Explore 12,300 to 58,700 (66 ms) for the figures of the six drivers with most laps, finished challenges 8,000 to
+50,000 (23 ms). For somebody with 2,000 laps at a hundred tracks the badges read 84,500 rows, for an ordinary driver 750. The whole answers for pages opened before SRV-75 are 7 to 35 MB by then and should go one day.
+
+**The clean-up keeps pace**, in 3 s of its quarter of an hour. What it can do in a day, and what comes in:
+
+| | a day it can | a day there are |
+|---|---|---|
+| leaderboards whose records are worked out | 19,200 | 2,740 at most, one a lap |
+| leaderboards whose pairs are worked out ahead | 11,520, or 57,600 pairs | 5,480 at most, two a lap, fewer where laps meet or a board has under 30 drivers; some 9,300 pairs. It was 3,840 and could have fallen behind. **The nearest to its end** still: at nine laps a month each |
+| stories over, files let go | 48,000 each | some hundred |
+| duels that ended | 4,800 | 165 |
+| names folded | 960,000 | those who are new |
+| files held against their rows | 480,000 | 1.6 million in all: once round in three and a half days |
+
+Two things in it grew with everything there ever was, and do so no more: every story kept in a highlight was looked at 96 times a day (223,000 rows each; now what ended in the last two days, and all once a day), and the files were counted four
+times a day (4.4 million rows and half a second in which nothing else is answered; now once). A clean-up reads 99,000 rows then, where it was 319,000.
+
+**Saved and restored.** `keep.mjs` could make **no copy of more than 2 GB at all**, some 400,000 laps: it read each file whole to compare it, and Node refuses that. It reads piece by piece now, looks at the database once and not twice, in the copy, and with
+room to look. 6.6 GB on this machine: saved in 122 to 148 s, restored in 121 s, every row and byte compared (328 s before it came to the point where it gave up). `npm run recover` makes a small store of its own, so a year does not touch it:
+two and a half minutes. Not tried: Cloudflare's Time Travel and `wrangler d1 export`, which has no way to be shown a folder here.
 
 ## What gives way next
 
@@ -314,3 +390,24 @@ other on equal stores, one machine of four cores.
 3. **News** are a quarter of what a lap takes in the database, 1.4 of 5.8 KB, most of it in their six indexes.
 4. **Closing an account** goes through all laps once, for those kept out of a file: an index would lead other
    questions astray. Taking everything out turns a long list over from its start for each 200 rows.
+
+## The other end: one owner's copy
+
+SRV-99. `many.mjs --laps 250 --people 130 --tracks 12` beside the sample: 154 drivers, 460 laps, no films; `npm run dev`, one Linux machine of four cores, one try of each. A laptop was not measured.
+
+| | before | now |
+|---|---|---|
+| from `npm run dev` to an answer, nothing changed | 24 s | 2 s |
+| the same, something of the page changed | 24 s | 22 s |
+| the first question, and the next | 46 ms, 26 ms | the same |
+| Home, a first visit in a browser, until nothing is on its way in it | 1.7 s | 1.2 s |
+| Explore, Records, Tracks, a driver | 0.4 to 1.7 s | 0.4 to 2.1 s |
+| memory when it is up, and after six pages | 455 MB, 625 MB | 467 MB, 648 MB |
+| a processor, at rest | 1 % | 1 % |
+| the database on disk | 19 MB | 20 MB |
+
+- **What was slow was the start**: the page was built anew each time (20 s), and wrangler took 2 s to find that no migration was waiting. Both are now told from the files.
+- **The clean-up never came**: `wrangler dev` knows no timetable, so files nobody had any more stayed for good and a challenge's end was told to nobody. `npm run dev` now asks for it, on the owner's own state alone.
+- **Memory** is wrangler (300 MB of it) and the database's simulator. Nothing of ours is in that that could go.
+- **Laps stay long on a laptop**: they are made short after a week in which the clean-up came at least every two hours, and a laptop sleeps. It would win 2.7 of 20 MB, which the file keeps for what comes next.
+  With films, those are what fills the disk.

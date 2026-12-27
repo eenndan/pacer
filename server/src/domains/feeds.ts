@@ -8,7 +8,7 @@ import type { SocialPart } from './table'
 import { cursorIn, cursorOf, lost, need, no, wordIn, type Ctx } from '../ctx'
 import { finest } from '../../../web/src/social/maths'
 import { factsOf, type Facts, laps, lapPage, lapsBy } from '../dress'
-import { find, fold } from '../finds'
+import { find, fold, refold } from '../finds'
 import { type Front, frontOf } from '../front'
 import { limit } from '../limit'
 import { tell } from '../live'
@@ -153,4 +153,4 @@ export const social = {
 } satisfies SocialPart
 
 /** What falls due with time (cron.ts). */
-export const due: ((c: Ctx) => Promise<unknown>)[] = [fold, later, recount]
+export const due: ((c: Ctx) => Promise<unknown>)[] = [refold, fold, later, recount]

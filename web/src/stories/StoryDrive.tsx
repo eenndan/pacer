@@ -14,7 +14,7 @@ const spanOf = (f: Facts): Span | null => {
   const c = [...f.compared.rows].sort((p, q) => Math.abs(q.dMs) - Math.abs(p.dMs))[0], { t } = f.laps[0]!.lap
   return c ? [fractionAt(t, atFraction(t, c.enter) - BEFORE_S), fractionAt(t, atFraction(t, c.exit) + AFTER_S)] : null
 }
-export function StoryDrive(props: { a: LapPost; b: LapPost; turn: number; paused: boolean; /** The story: its author may have had them by their films (SRV-62). */ from: string }) {
+export function StoryDrive(props: { a: LapPost; b: LapPost; paused: boolean; /** The story: its author may have had them by their films (SRV-62). */ from: string }) {
   const { a, b } = props, [facts, set] = useState<Facts | null>(null), span = useMemo(() => facts && spanOf(facts), [facts]), stop = useRef(props.paused)
   stop.current = props.paused
   useEffect(() => { let on = true; factsOf(a, b, props.from).then((f) => { if (on) set(f) }, () => {}); return () => { on = false } }, [a.id, b.id, props.from])
@@ -28,6 +28,6 @@ export function StoryDrive(props: { a: LapPost; b: LapPost; turn: number; paused
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
   }, [span])
-  if (!facts || !span) return <RaceArt a={a.trace} b={b.trace} turn={props.turn} foot={0.36} label="Both laps, started together" paused={props.paused} />
+  if (!facts || !span) return <RaceArt a={a.trace} b={b.trace} foot={0.36} label="Both laps, started together" paused={props.paused} />
   return <div class="st-drive"><DriveMap laps={facts.laps.map((l) => l.lap)} parts={facts.parts} join={join} near={1.7} label="Both laps through the corner where most of the time changes hands" /></div>
 }

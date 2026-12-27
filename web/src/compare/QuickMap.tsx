@@ -1,5 +1,6 @@
 // Who is quicker where (WEB-212): the track in the laps' colours, gliding to whatever window the charts and the videos are on; close up it
 // shows the lines themselves. It paints with the cursor and renders for nothing that moves.
+import { U } from '../app/format'
 import { useEffect, useMemo, useRef } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
 import { Segmented } from '../kit/controls'
@@ -94,8 +95,8 @@ export function QuickMap(props: { st: Studio; race?: boolean }) {
         {props.race && slots.length > 1 ? <button type="button" class="k-btn small" aria-pressed={race} onClick={() => st.runRace(!race)}><Icon name={race ? 'x' : 'flag-checkered'} size={18} />{race ? 'End race' : 'Race'}</button> : null}
       </div>
       {slots.length > 1 && answer && mode !== 'lines' ? (
-        <p class="cs-map-line k-meta">{count.map((n, i) => (n ? <span key={i} data-slot={i}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>{n}</span> : null))}<span>{level} level</span><span class="of">of {answer.parts.length} parts</span></p>
-      ) : mode === 'lines' ? <p class="cs-map-line k-meta"><span>Bar: braking starts. Ring: slowest. Lines can sit 1–3 m apart by GPS alone.</span></p> : null}
+        <p class="cs-map-line k-meta">{count.map((n, i) => (n ? <span key={i} data-slot={i}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>{n}</span> : null))}<span>Too close to tell{slots.length > 2 ? ' who is quickest' : ''} in {level} of {answer.parts.length} parts</span></p>
+      ) : mode === 'lines' ? <p class="cs-map-line k-meta"><span>Bar: braking starts. Ring: slowest. Lines can sit {U.dist === 'ft' ? '3–10 ft' : '1–3 m'} apart by GPS alone.</span></p> : null}
     </section>
   )
 }

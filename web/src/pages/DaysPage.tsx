@@ -8,6 +8,7 @@ import { useLive } from '../community/use'
 import '../days/days.css'
 import { dayText, whoText } from '../days/when'
 import { useArt } from '../boards/lines'
+import { onward } from '../boards/onward'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Empty, Skeleton } from '../kit/controls'
 import { TrackArt } from '../kit/TrackArt'
@@ -29,7 +30,7 @@ function Card({ d, me }: { d: DayCard; me: string }) {
 }
 const Shelf = (props: { title: string; line?: string; list: DayCard[]; me: string }) => {
   const [all, more] = useState(false)
-  return props.list.length ? <section><h2>{props.title}</h2>{props.line ? <p class="k-meta">{props.line}</p> : null}<ul class="dy-cards">{props.list.slice(0, all ? undefined : 6).map((d) => <Card key={d.id} d={d} me={props.me} />)}</ul>{props.list.length > 6 && !all ? <button type="button" class="k-btn small" onClick={() => more(true)}>Show all {props.list.length}</button> : null}</section> : null
+  return props.list.length ? <section><h2>{props.title}</h2>{props.line ? <p class="k-meta">{props.line}</p> : null}<ul class="dy-cards">{props.list.slice(0, all ? undefined : 6).map((d) => <Card key={d.id} d={d} me={props.me} />)}</ul>{props.list.length > 6 && !all ? <button type="button" class="k-btn small" onClick={(e) => onward(e, () => more(true))}>Show all {props.list.length}</button> : null}</section> : null
 }
 export default function DaysPage() {
   const all = useLive(() => days(), [], DAYS), who = useAsync(() => api.me(), []), me = who.data?.id ?? '', list = all.data ?? [], made = list.filter((d) => d.made && !d.sample), found = list.filter((d) => !d.made && d.drivers > 1), alone = list.filter((d) => !d.made && d.drivers < 2)

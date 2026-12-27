@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { modal } from '../kit/modal'
 import { openSend } from '../community/send'
 import { reactToStory, removeStory, seenStory, some, vote } from '../community/api/stories'
-import { hrefOf } from '../community/attach'
+import { hrefOf, compareHref as tableHref } from '../community/attach'
 import { REACTIONS, REACTION_WORD, type Attach, type Reaction, type Story, type StoryRing } from '../community/types'
 import { againstMine, compareHref } from '../compare/href'
 import { Avatar } from '../kit/Avatar'
@@ -21,6 +21,7 @@ import { Failed, failed, lineOf, plural } from '../social/ui'
 import type { Who } from '../social/who'
 import { filled, first, near } from './near'
 import { StoryScene, lapsIn, useStill } from './StoryScene'
+import './stories.css'
 
 const LONG = 7000, ASK = 12000, HOLD = 220
 const said = (e: unknown) => toast(failed(e), { bad: true, ...signIn(e) })
@@ -28,7 +29,7 @@ const said = (e: unknown) => toast(failed(e), { bad: true, ...signIn(e) })
 let left: { from: string; ring: string; story: string } | null = null
 
 /** What it shows, in full; two laps as whoever posted them had them (SRV-62). */
-const whole = (s: Story, ref: Attach): string => hrefOf(ref) + (ref.kind === 'compare' ? `${ref.at ? '&' : '?'}of=${s.id}` : '')
+const whole = (s: Story, ref: Attach): string => (ref.kind === 'compare' ? tableHref(ref, s.id) : hrefOf(ref))
 /** Where a story leads: against the reader's own lap, or to the comparison it shows. */
 function wayOf(s: Story, who: Who | null): { href: string; label: string } | null {
   const laps = lapsIn(s), a = laps[0]

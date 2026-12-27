@@ -1,0 +1,109 @@
+// `npm run online` (SRV-94): the walks of the app with a server behind it (online/*.mjs), each on a fresh server of its own, which is started and stopped here.
+//
+//   node online/build.mjs && npm run online       all of them, two at a time
+//   npm run online -- first,two                   those by these names
+//   npm run online -- --quick                     those of a minute and less: what each pull request waits for
+//   npm run online -- --shard 1/3 --jobs 1        a third of them, about as long as each other third · one at a time
+//   npm run online -- --list                      their names, seconds and server, and nothing is run
+//
+// PACER_PYTHON and PACER_FFMPEG name the two programs; without them `python3` and what `pip install imageio-ffmpeg` brought. Pictures: $ONLINE_PICTURES/<name>.
+// A walk is a program that ends with 0 where all is well. A new file is found by itself, and is to have a line in WALKS or in NOT below.
+
+import { spawn, spawnSync } from 'node:child_process'
+import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { deal } from './edge-runner.mjs'
+
+/** Seconds each takes alone. `empty`: on a server with nobody and nothing on it. `own`: it starts what it needs itself. `bare`: it takes no folder for pictures, but names of
+ *  its own cases, and with a folder it asked nothing and said that all was well.
+ *  `alone`: it holds films that a browser makes to a time, so nobody computes beside it: after the others, by itself. */
+const WALKS = {
+  again: { s: 13, bare: true }, another: { s: 45 }, day: { s: 32 }, dayfound: { s: 60 }, due: { s: 15 }, duel: { s: 11 }, eyes: { s: 14 }, felt: { s: 150, empty: true }, filed: { s: 25 }, first: { s: 105, empty: true }, keep: { s: 69, alone: true }, keys: { s: 16 }, laid: { s: 57 }, learn: { s: 47, empty: true }, left: { s: 88, empty: true }, midway: { s: 15 }, newcomer: { s: 94 }, notices: { s: 44 }, outlasts: { s: 82 }, person: { s: 45, own: true }, pictures: { s: 116 }, resent: { s: 7 }, signin: { s: 15 }, signout: { s: 13 }, tabs: { s: 29 }, together: { s: 233, empty: true }, two: { s: 40 },
+}
+/** What is no walk to be run by itself, and why. */
+const NOT = {
+  drifted: 'made-up laps, for others', line: 'a slow line, for others',
+  quick: 'measures; it holds nothing', scroll: 'measures; its --check wants a server that quick.mjs has filled', visit: 'counts; it holds nothing', real: 'by hand, on a recording of one’s own',
+}
+const QUICK_S = 60, PATIENCE = 4   // a walk that takes so many times its own time hangs
+
+const web = new URL('..', import.meta.url).pathname, server = join(web, '../server'), args = process.argv.slice(2)
+const after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args.splice(i, 2)[1] }, has = (k) => { const i = args.indexOf(k); return i >= 0 && !!args.splice(i, 1) }
+const [part, parts] = after('--shard', '1/1').split('/').map(Number), jobs = Number(after('--jobs', 2)), list = has('--list'), quick = has('--quick'), only = args.flatMap((a) => a.split(','))
+const wrong = (why) => { console.error(why); process.exit(2) }
+if (!(part >= 1 && part <= parts) || !(jobs >= 1)) wrong('--shard takes I/N, 1 ≤ I ≤ N, and --jobs a whole number from 1')
+const files = readdirSync(join(web, 'scripts/online')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4))
+for (const f of files) if (!WALKS[f] === !NOT[f]) wrong(`scripts/online/${f}.mjs is to stand in WALKS or in NOT of scripts/online.mjs`)
+for (const n of [...Object.keys(WALKS), ...Object.keys(NOT)]) if (!files.includes(n)) wrong(`there is no scripts/online/${n}.mjs`)
+for (const n of only) if (!WALKS[n]) wrong(`no online walk is called ${n}: ${Object.keys(WALKS).join(', ')}`)
+const names = deal(Object.keys(WALKS).filter((n) => (!only.length || only.includes(n)) && (!quick || WALKS[n].s <= QUICK_S)), parts, (n) => WALKS[n].s)[part - 1]
+if (!names.length && parts === 1) wrong('none of these is quick')
+if (list) { for (const n of names) console.log(`${n}  ${WALKS[n].s} s${WALKS[n].empty ? '  empty' : ''}${WALKS[n].own ? '  own' : ''}`); process.exit(0) }
+if (!existsSync(join(web, 'dist-online/index.html'))) wrong('first: node online/build.mjs')
+if (names.includes('keep') && !existsSync(join(web, 'dist/index.html'))) wrong('`keep` opens the app that stays on the machine too: npm run build')
+
+const python = process.env.PACER_PYTHON ?? 'python3', ffmpeg = process.env.PACER_FFMPEG ?? spawnSync(python, ['-c', 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())'], { encoding: 'utf8' }).stdout?.trim()
+if (!ffmpeg) wrong('no ffmpeg: pip install numpy==2.* imageio-ffmpeg==0.6.0, or name it in PACER_FFMPEG')
+const tmp = mkdtempSync(join(tmpdir(), 'pacer-online-')), pictures = process.env.ONLINE_PICTURES ?? join(tmp, 'pictures'), alive = new Set(), wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
+/** In a group of its own, so that all it starts (wrangler's own server, a browser) goes with it. */
+const start = (cmd, a, o) => { const p = spawn(cmd, a, { ...o, detached: true }); alive.add(p); p.on('exit', () => alive.delete(p)); return p }
+const stop = async (p) => { for (const how of ['SIGTERM', 'SIGKILL']) { try { process.kill(-p.pid, how) } catch { return } for (let i = 0; i < 30; i++) { await wait(100); try { process.kill(-p.pid, 0) } catch { return } } } }
+const freePort = () => new Promise((ok) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)) }) })
+const tail = (f, n) => (existsSync(f) ? readFileSync(f, 'utf8').trimEnd().split('\n').slice(-n).map((l) => `        ${l.slice(0, 400)}`).join('\n') : '')
+
+/** What it said that failed, though much came after it. */
+const fell = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => /^\s*FAIL/.test(l)).map((l) => `      ! ${l.trim().slice(0, 900)}\n`).join('')
+
+/** A server on a state; answers once it does. One after another: two that start at once take the same port for wrangler's own inspector. */
+let before = Promise.resolve(), over = false
+const serve = (...a) => { const mine = before.then(() => { if (over) throw new Error('stopped'); return servesOn(...a) }); before = mine.catch(() => {}); return mine }
+async function servesOn(state, log, extra = []) {
+  const port = await freePort(), out = openSync(log, 'a'), p = start(process.execPath, ['scripts/dev.mjs', '--no-build', '--port', String(port), '--state', state, ...extra], { cwd: server, stdio: ['ignore', out, out] }), url = `http://localhost:${port}`
+  closeSync(out)
+  for (let i = 0; i < 480; i++) {
+    if (p.exitCode !== null) break
+    if (await fetch(`http://127.0.0.1:${port}/`).then((r) => r.ok, () => false)) return { url, p }
+    await wait(250)
+  }
+  await stop(p)
+  throw new Error(`no server came\n${tail(log, 12)}`)
+}
+/** The two states a walk may begin with are made once, and copied: its people and laps take longer to lay in than most walks take. */
+const begun = {}
+const begin = (empty) => (begun[empty] ??= (async () => { const state = join(tmp, empty ? 'empty' : 'full'), { p } = await serve(state, `${state}.log`, empty ? ['--no-seed'] : []); await stop(p); return state })())
+
+let bad = 0
+const t0 = Date.now(), s = (ms) => `${(ms / 1000).toFixed(0)} s`
+async function run(name) {
+  const { empty = false, own = false, bare = false, s: secs } = WALKS[name], dir = join(tmp, name), log = join(dir, 'walk.log'), pics = join(pictures, name)
+  let up, from = Date.now()
+  try {
+    for (const d of [dir, pics]) mkdirSync(d, { recursive: true })
+    const state = join(dir, 'state')
+    if (!own) { cpSync(await begin(empty), state, { recursive: true }); up = await serve(state, join(dir, 'server.log')) }
+    // One that starts its own is let come up before the next server does.
+    else { const turn = before; before = turn.then(() => wait(12_000)); await turn }
+    if (over) return
+    from = Date.now()
+    const out = openSync(log, 'a'), p = start(join(web, 'node_modules/.bin/tsx'), [`scripts/online/${name}.mjs`, ...(bare ? [] : [pics])], { cwd: web, stdio: ['ignore', out, out], env: { ...process.env, NODE_NO_WARNINGS: '1', ...(process.env.CI ? { PACER_PLAIN: '1' } : {}), PACER_PYTHON: python, PACER_FFMPEG: ffmpeg, ...(up ? { PACER_SERVER: up.url, PACER_STATE: state } : {}) } })
+    closeSync(out)
+    const code = await Promise.race([new Promise((ok) => p.on('exit', (c, sig) => ok(c ?? sig))), wait(Math.max(120, secs * PATIENCE) * 1000).then(() => 'time')])
+    await stop(p)
+    if (code !== 0) throw new Error(`${code === 'time' ? `not at its end after ${s(Date.now() - from)}` : `it ended with ${code}`}\n${fell(log)}${tail(log, 30)}`)
+    console.log(`ok    ${name}  ${s(Date.now() - from)}`)
+  } catch (e) {
+    if (over) return
+    bad++
+    console.log(`FAIL  ${name}  ${s(Date.now() - from)}  ${e.message}${up ? `\n        and its server said last:\n${tail(join(dir, 'server.log'), 6)}` : ''}`)
+  } finally { if (up) await stop(up.p); rmSync(join(dir, 'state'), { recursive: true, force: true }) }
+}
+const end = async (code) => { over = true; await Promise.all([...alive].map(stop)); rmSync(tmp, { recursive: true, force: true }); process.exit(code) }
+for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void end(130))
+const side = names.filter((n) => !WALKS[n].alone || jobs === 1), last = names.filter((n) => !side.includes(n))
+await Promise.all(Array.from({ length: Math.min(jobs, side.length) }, async () => { for (let n; !over && (n = side.shift());) await run(n) }))
+for (const n of last) if (!over) await run(n)
+if (over) await new Promise(() => {})   // stopped from outside: `end` is at it
+console.log(`${names.length} online walks, ${bad ? `${bad} failed` : 'all well'}; ${s(Date.now() - t0)}`)
+await end(bad ? 1 : 0)

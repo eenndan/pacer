@@ -18,16 +18,9 @@ import { to } from './routes'
 import './tile.css'
 import { LikeButton, Poster, SaveButton, whose } from './ui'
 
-/** The same track again and again would be the same drawing: each lap is turned, and some are cropped into, by its id. */
-export function poseOf(id: string): { turn: number; zoom: number } {
-  let h = 7
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0
-  return { turn: [0, 90, -35, 40, 180, 65, -80, 20][h % 8]!, zoom: [1, 1.35, 1, 1.7][(h >>> 3) % 4]! }
-}
-export const LapArt = (props: { post: LapPost; whole?: boolean; run?: boolean; foot?: number }) => {
-  const pose = poseOf(props.post.id)
-  return <TrackArt line={props.post.trace} turn={pose.turn} zoom={props.whole ? 1 : pose.zoom} run={props.run} foot={props.foot} />
-}
+/** One way up and whole, as on the track's own page: turned and cropped by its id, one track was three to who saw it in three places (SRV-101). */
+export const LapArt = (props: { post: LapPost; run?: boolean; foot?: number }) => <TrackArt line={props.post.trace} run={props.run} foot={props.foot} />
+
 const drawn = (p: LapPost) => p.media?.state !== 'ready' && [...p.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 4 === 3
 /** Its picture: the video's own still, or one from the sample world, or its line under the lights; one in four of those without a video is
  *  the line anyway, so that a wall of them has both. */
@@ -69,7 +62,7 @@ export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: 
   )
   if (big) return (
     <div class={`pt big ${props.class ?? ''}`} {...hold} onClick={undefined}>
-      <Media label={`Open ${said(post, by)}`} poster={poster ?? undefined} art={<LapArt post={post} whole run={!filmOf(post)} foot={0.1} />} src={filmOf(post)} onOpen={() => (location.hash = openOf(post))} scrim sound={!!filmOf(post)}>{marks}</Media>
+      <Media label={`Open ${said(post, by)}`} poster={poster ?? undefined} art={<LapArt post={post} run={!filmOf(post)} foot={0.1} />} src={filmOf(post)} onOpen={() => (location.hash = openOf(post))} scrim sound={!!filmOf(post)}>{marks}</Media>
     </div>
   )
   return (
@@ -85,7 +78,7 @@ export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: 
 
 function PeekPic(props: { post: LapPost }) {
   const { post } = props, made = usePoster(post, '1:1')
-  return <Media label={`Open ${said(post)}`} ratio="1 / 1" poster={post.media?.posterUrl ?? made ?? undefined} art={<LapArt post={post} whole run foot={0.12} />} src={filmOf(post)} onOpen={() => (location.hash = openOf(post))} scrim><span class="pt-foot"><LapTime s={post.lapTimeS} size="l" /></span></Media>
+  return <Media label={`Open ${said(post)}`} ratio="1 / 1" poster={post.media?.posterUrl ?? made ?? undefined} art={<LapArt post={post} run foot={0.12} />} src={filmOf(post)} onOpen={() => (location.hash = openOf(post))} scrim><span class="pt-foot"><LapTime s={post.lapTimeS} size="l" /></span></Media>
 }
 /** The lap over the page, with what is most done with it. */
 export function peek(post: LapPost): void {

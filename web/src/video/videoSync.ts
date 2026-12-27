@@ -67,7 +67,10 @@ export class VideoSync {
   private restTimer = 0
   private seekBusy = false // a currentTime seek is in flight: the next one waits for `seeked`
   private pending: { chapter: number; localT: number; alt: ProxySource | null } | null = null
-  private wantPlay = false // play once the pending seek lands (a lap seek, or a chapter roll)
+  private want = false
+  /** Play once the pending seek lands (a lap seek, or a chapter roll). */
+  private get wantPlay(): boolean { return this.want }
+  private set wantPlay(is: boolean) { if (is === this.want) return; this.want = is; this.onWanted?.() }
   /** WEB-96: where a played clip pauses; any seek, play or pause drops it. WEB-113: app/pass.ts sets
    *  it for a loop (Infinity: nothing pauses, its own frame listener goes back). */
   stopAtT: number | null = null
@@ -115,6 +118,8 @@ export class VideoSync {
   onSeekFrame: ((ms: number) => void) | null = null
   /** Paused seeks whose landing was read from currentTime, rVFC silent past the wait (WEB-46). */
   seekFallbacks = 0
+  /** SRV-100: a play is asked for that has not begun, or is taken back, or refused: no event of the video's says so. */
+  onWanted: (() => void) | null = null
   /** Called once if the browser cannot play a chapter (error event, or no video track). */
   onUnsupported: ((reason: string) => void) | null = null
   /** Called once if the original drops > 10 % of its frames over 3 s of play. */

@@ -15,6 +15,7 @@ import { joinedOf, joinedSays } from '../analysis/joined'
 import { cornersOver } from '../analysis/focus'
 import { Icon } from '../kit/Icon'
 import { prefill } from '../store/focus'
+import { unseen } from '../analysis/unseen'
 import { asGood, goodSays, rough } from './asGood'
 import './debrief.css'
 import { lapArt } from './debriefArt'
@@ -25,8 +26,7 @@ import { gapTo, lapTime, U } from './format'
 import { PhaseBar, phasesOf } from './PhaseBar'
 import { store, usePlace, useStore } from './store'
 import { phone, showTab, toSteadier } from './panels'
-import { plainWhy } from './plain'
-import { goToCorner, rowsOf, topOf } from './WhereBody'
+import { goToCorner, leadOf, topOf } from './WhereBody'
 import { openWhere } from './WhereTime'
 import type { Tried, Worked as WorkedView } from './Worked'
 
@@ -56,19 +56,21 @@ function Time({ s }: { s: number }) {
 
 /** Every timed lap: the taller, the quicker. A press opens the analysis on it. */
 function Strip({ session: s, pick }: { session: Session; pick: (n: number) => void }) {
-  const laps = s.laps.filter((l) => l.valid), best = s.summary.fastestS!
+  const laps = s.laps.filter((l) => l.valid), best = s.summary.fastestS!, strip = useRef<HTMLOListElement>(null)
+  // Many laps do not fit a phone: the best is in sight. Once the page is open: before that it has no width.
+  useEffect(() => { const el = strip.current!, b = el.querySelector<HTMLElement>('.top')?.parentElement; if (b && el.scrollWidth > el.clientWidth) el.scrollLeft = b.offsetLeft - el.offsetLeft - el.clientWidth / 2 }, [s])
   const clean = laps.filter((l) => l.clean).map((l) => l.timeS).sort((a, b) => a - b), slow = Math.max(best + 0.3, clean[Math.floor((clean.length - 1) * 0.9)] ?? best)
   return (
-    <ol class="db-laps" aria-label="Laps" style={{ '--n': laps.length }}>
+    <ol class={`db-laps${laps.length > 30 ? ' many' : ''}`} aria-label="Laps" style={{ '--n': laps.length }} ref={strip}>
       {laps.map((l) => {
-        const f = Math.max(0, Math.min(1, (slow - l.timeS) / (slow - best))), top = l.n === s.summary.fastestN
+        const top = l.n === s.summary.fastestN, f = Math.max(0, Math.min(l.clean || top ? 1 : 0.3, (slow - l.timeS) / (slow - best)))
         return (
           <li key={l.n}>
             <button type="button" class={top ? 'top' : l.clean ? undefined : 'off'} title={`Lap ${l.n} · ${lapTime(l.timeS)} · ${top ? 'best' : gapTo(l.timeS, best)}${l.clean ? '' : ' · not counted'}`}
               aria-label={`Lap ${l.n}, ${lapTime(l.timeS)}${top ? ', your best' : l.clean ? '' : ', not counted'}`} onClick={() => pick(l.n)}>
               {laps.length <= 14 ? <em>{top ? lapTime(l.timeS) : gapTo(l.timeS, best)}</em> : null}
               <i style={{ height: `${Math.round(12 + 60 * f)}%` }} />
-              <span>{l.n}</span>
+              <span>{laps.length > 30 && !top && l.n % 5 ? '' : l.n}</span>
             </button>
           </li>
         )
@@ -93,13 +95,13 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
     return () => void (live = false)
   }, [pb, s, late])
 
-  const best = s.laps.find((l) => l.n === s.summary.fastestN)!, rows = rowsOf(s), first = rows.find((r) => r[4]), look = useFocus(s)
-  const mine = look?.items.flatMap((i) => cornersOver(i, look.ctx.corners) ?? []) ?? [], ringed = mine.length ? [...new Set(mine)] : topOf(s)   // those in focus, else those to start with
+  const best = s.laps.find((l) => l.n === s.summary.fastestN)!, { lead, none, fades } = leadOf(s), first = lead?.row, look = useFocus(s)
+  const mine = look?.items.flatMap((i) => cornersOver(i, look.ctx.corners) ?? []) ?? [], ringed = [...new Set(mine.length ? mine : lead ? [lead.n, ...topOf(s)] : [])]   // those in focus, else those to start with
   // The film and the next step come once the page is there: they are asked of the social pages, which a recording does not wait for (WEB-289).
   const files = useStore((x) => x.files), [next, setNext] = useState<Next | null>(null), [filmless, noFilm] = useState(false), [more, setMore] = useState(false), now = useRef<(() => number | null) | null>(null)
   useEffect(() => {
     let live = true
-    const t = setTimeout(() => void nextOf(best.n, first?.[0] ?? null).catch((e): Next => { console.warn('[debrief]', e); return { film: null, rival: null } }).then((n) => { if (live) setNext(n) }), 60)
+    const t = setTimeout(() => void nextOf(best.n, lead?.n ?? null).catch((e): Next => { console.warn('[debrief]', e); return { film: null, rival: null } }).then((n) => { if (live) setNext(n) }), 60)
     return () => { live = false; clearTimeout(t) }
   }, [s, best, files])
   // Whether what was tried since the last recording here did anything (SRV-43).
@@ -132,15 +134,16 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   }, [s, best, ringed.join()])
 
   const corner = (n: number) => { const c = s.corners?.list.find((x) => x.n === n); close(() => c && goToCorner(s, c.startDist)) }
-  const why = first && plainWhy(first[3].split('\n')[0]!.split('. It is to your second')[0]!), bar = first && phasesOf(s, first[0])
+  const bar = first && phasesOf(s, first[0])
   // The thirds are against the best lap; where the loss is not, what lies between the two is said as well (coaching.one_off_clause).
-  const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : first && toSecond(first[3]) ? 'Your best lap is level with that pass.' : ''
+  const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : ''
   const weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? 'GPS was weak here: times are less certain' : 'Estimated timing') : ''
-  const good = asGood(s), [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
+  const good = asGood(s, true), gone = unseen(s.raw, s.laps), [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
   const steady = rough(good) && !!s.steady
   const level = good && goodSays(good), missed = joinedSays(joinedOf(s.laps), best.timeS, lapTime)
   const speeds = (() => { let lo = Infinity, hi = 0; for (let i = best.startIdx; i <= best.endIdx; i++) { lo = Math.min(lo, s.speed[i]!); hi = Math.max(hi, s.speed[i]!) } return [lo, hi].map((v) => Math.round(v * U.kmh)) })()
-  const share = () => close(() => void import('../social/ShareSheet').then((m) => m.openShareSheet(document.querySelector<HTMLElement>('.track-name') ?? document.body)).catch((e) => { console.error(e); store.set({ error: "The share sheet didn't load. Try again." }) }))
+  // The sheet itself, not by way of the page under this one: on a phone that has no button in sight, so "Share" opened the analysis and nothing else (SRV-101).
+  const post = () => close(() => void import('../social/ShareSheet').then((m) => { const { files, view } = store.get(); m.openComposer({ session: s, files, lapN: best.n, whole: false, named: true, demo, shows: s.film ? 'film' : view || s.steadier !== undefined ? 'steady' : false }) }).catch((e) => { console.error(e); store.set({ error: "The share sheet didn't load. Try again." }) }))
   const compare = () => close(() => void import('./reference').then((m) => m.compareWith(prev!)).then((no) => no && store.set({ error: no })).catch((e) => { console.error(e); store.set({ error: "That comparison didn't open. Try again." }) }))
   const lost = (e: unknown): void => { console.error(e); store.set({ error: "That didn't load. Try again." }) }
   const send = () => close(() => void import('../friends/SendFriend').then((m) => m.sendKey(document.querySelector<HTMLElement>('.track-name'), `open-${best.n}`)).catch(lost))
@@ -168,31 +171,37 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         <p class="db-stood">{words || `Lap ${best.n} of ${s.laps.length}`}</p>
         {level ? <p class="db-why">{level}{steady ? <> <button type="button" class="db-steady" onClick={() => close(toSteadier)}>Steadier times</button></> : null}</p> : null}
         {weak ? <p class="db-weak">{weak}</p> : null}
+        {gone.map((t) => <p key={t} class="db-weak db-gone">{t}</p>)}
         {s.track.provisional ? <p class="db-weak db-line">Pacer guessed the start line. <button type="button" onClick={line}>Check it</button></p> : null}
         {worked ? <worked.View all={worked.all} close={close} /> : null}
-        {first ? (
+        {fades ? <p class="db-why db-fades">Your laps got slower towards the end, each by about {fades}.</p> : null}
+        {lead ? (
           <section class="db-find" aria-label="Where to start">
-            <p class="db-say"><b>Corner {first[0]}</b> costs you <b class="loss">{first[1].replace('+', '')}</b> a lap against your {toSecond(first[3]) ? 'second-quickest pass' : 'best lap'}.</p>
-            {why ? <p class="db-why">{why[0]!.toUpperCase() + why.slice(1)}{/[.!?]$/.test(why) ? '' : '.'}</p> : null}
+            {first ? <p class="db-say"><b>Corner {lead.n}</b> costs you <b class="loss">{lead.lost}</b> a lap against your {still ? 'second-quickest pass' : toSecond(first[3]) ? 'two quickest passes' : 'best lap'}.</p>
+              : <p class="db-say">The way out of <b>corner {lead.n}</b> costs you <b class="loss">{lead.lost}</b> a lap on the straight after it, against your best there.</p>}
+            {lead.why ? <p class="db-why">{lead.why}</p> : null}
             {offBest ? <p class="db-why">{offBest}</p> : null}
             {bar && Math.max(...bar) >= LEVEL_S ? <PhaseBar of={bar} said /> : null}{/* none of its thirds told apart by GPS: three figures that say nothing (SRV-79) */}
           </section>
-        ) : s.coaching?.empty ? <p class="db-why">{s.coaching.empty.title}</p> : null}
+        ) : none || s.coaching?.empty ? <p class="db-why db-none">{none || s.coaching!.empty!.title}</p> : null}
         <Focus session={s} of={look} top={topOf(s)} told={worked ? new Set(worked.all.flatMap((x) => x.c.base?.enter ?? [])) : undefined} />
         {missed ? <p class="db-weak db-missed">{missed}</p> : null}
         <div class="db-acts">
-          {!next ? <button type="button" class="go wait" disabled>&nbsp;</button>
-            : next.rival ? <button type="button" class="go" onClick={() => close(() => (location.hash = next.rival!.href))}><span>{next.rival.at ? `See ${next.rival.name} in C${next.rival.at.n}` : `Compare with ${next.rival.name}`}</span><small>{next.rival.at ? `${next.rival.at.byS.toFixed(2)} s quicker there than your best lap` : `${next.rival.byS.toFixed(3)} s quicker here`}{next.rival.sample ? ' · Sample' : ''}</small></button>
+          {/* What somebody has just brought a film for (SRV-101): six of six looked for it here. */}
+          {demo ? null : <button type="button" class="go" onClick={post}>Post this lap</button>}
+          {!next ? <button type="button" class={demo ? 'go wait' : 'wait'} disabled>&nbsp;</button>
+            : next.rival ? <button type="button" class={demo ? 'go' : 'db-rival'} onClick={() => close(() => (location.hash = next.rival!.href))}><span>{next.rival.at ? `See ${next.rival.name} in C${next.rival.at.n}` : `Compare with ${next.rival.name}`}</span><small>{next.rival.at ? `${next.rival.at.byS.toFixed(2)} s quicker there than your best lap` : `${next.rival.byS.toFixed(3)} s quicker here`}{next.rival.sample ? ' · Sample' : ''}</small></button>
             : demo ? <button type="button" class="go" onClick={() => close(openWhere)}>See where the time is</button>
-            : <button type="button" class="go" onClick={send}><span>Send my lap to a friend</span><small>They send theirs back, and you compare</small></button>}
-          {demo && next && !next.rival ? null : <button type="button" onClick={() => close(openWhere)}>Where the time is</button>}
+            : <button type="button" onClick={send}>Send to a friend</button>}
           <button type="button" onClick={() => close()}>Open analysis</button>
           <button type="button" class="db-more" aria-expanded={more} aria-label={more ? 'Fewer' : 'More'} title={more ? 'Fewer' : 'More'} onClick={() => setMore(!more)}><Icon name={more ? 'caret-up' : 'dots-three'} size={22} /></button>
           {more ? <>
+            {demo && next && !next.rival ? null : <button type="button" onClick={() => close(openWhere)}>Where the time is</button>}
+            {!demo && next?.rival ? <button type="button" onClick={send}>Send to a friend</button> : null}
             {prev ? <button type="button" onClick={compare}>Compare with your previous best</button> : null}
             <button type="button" onClick={() => close(() => void import('../friends/Choices').then((m) => m.openChoices(`open-${best.n}`)).catch(lost))}>Compare this lap</button>
             <button type="button" onClick={() => close(() => (location.hash = '#/recap/open'))}>Recap</button>
-            <button type="button" onClick={share}>Share</button>
+            {demo ? <button type="button" onClick={post}>Share</button> : null}
           </> : null}
         </div>
         {demo || !more ? null : <label class="db-keep"><input type="checkbox" role="switch" defaultChecked={landsHere()} onChange={(e) => landHere(e.currentTarget.checked)} /><i aria-hidden="true" />New recordings open here</label>}
@@ -234,8 +243,8 @@ export function land(s: Session): void {
   const social = document.body.classList.contains('social')
   if (!social && landsHere()) openDebrief()
   else void import('./best').then((m) => m.moment(s)).catch((e) => console.warn('[best]', e))
-  // No corner to keep in focus over a guess, a weak clock or a part of the laps.
-  if (social || s.track.provisional || !s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length || !s.coaching?.rows.length) return
+  // No corner to keep in focus over a guess, a weak clock, a sky under which other corners seem to cost the most, or a part of the laps.
+  if (social || s.track.provisional || !s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length || s.raw.cutChapters?.length || !s.coaching?.rows.length || rough(asGood(s))) return
   void prefill(s, topOf(s)).catch((e) => console.warn('[focus]', e))
 }
 

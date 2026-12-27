@@ -19,7 +19,7 @@ import { Chip, Segmented } from '../kit/controls'
 import { Icon, type IconName } from '../kit/Icon'
 import { LapTime, RankChip } from '../kit/marks'
 import { openSheet, SheetRow } from '../kit/Sheet'
-import { TrackArt, artCanvas, turnOf } from '../kit/TrackArt'
+import { TrackArt, artCanvas } from '../kit/TrackArt'
 import { getAll } from '../store/db'
 import { bind, covers, filmless } from '../analysis/beside'
 import { reacquire } from '../store/recent'
@@ -28,7 +28,7 @@ import { api } from './api'
 import { release } from './clipState'
 import { CAPTION_MAX, CONDITIONS, VEHICLE_CLASSES, type Conditions, type LapPost, type LapSetup, type ShareDraft, type Track, type VehicleClass, type Visibility } from './contracts'
 import { refreshFeed, requestKey } from './kept'
-import { driven } from './maths'
+import { driven, matches } from './maths'
 import { MentionInput } from './MentionInput'
 import { remember, sourcesOf, tokenOf, trackOf } from './mine'
 import { audience, captionOf, newest, trackOfLine } from './prefill'
@@ -246,7 +246,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       const all = { ...startAt(mine && mine.track === there ? mine : there === is.track ? is.mine : await mineAt(there), is.start, noted), ...own, ...(demo ? { visibility: 'private' as const } : {}) }
       const { video, ...rest } = all, clip = film && video, day = whole ? lapsOfSession(session, lap) : null
       const p0 = screen?.picture
-      const poster = noFiles ? null : cover === 'video' && p0?.w ? await jpeg(still(p0.src, p0.w, p0.h, 1280)) : cover === 'picture' && photo ? await jpeg(photo) : clip ? await jpeg(artCanvas({ line: trace, foot: 0.27, turn: turnOf(trace) }, 864, 1080)) : null   // drawn anew: beside the words it stood 130 px high, and went up so (WEB-332)
+      const poster = noFiles ? null : cover === 'video' && p0?.w ? await jpeg(still(p0.src, p0.w, p0.h, 1280)) : cover === 'picture' && photo ? await jpeg(photo) : clip ? await jpeg(artCanvas({ line: trace, foot: 0.27 }, 864, 1080)) : null   // drawn anew: beside the words it stood 130 px high, and went up so (WEB-332)
       if (!demo) { last = all; chosen = true }
       const draft: ShareDraft = { track: there === NEW ? { name: called } : { id: there }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(session, lap) ?? undefined, caption, ...rest, ...(Object.keys(with_).length ? { setup: with_ } : {}), video: clip || !!poster, ...(demo ? { demo } : {}), ...(day ? { session: day } : {}) }
       const p = await api.share({ ...draft, key: key.of([n, whole, there, called, caption, all, with_, cover, frame]) })
@@ -256,7 +256,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       refreshFeed()
       const [safe, at] = await Promise.all([Promise.race([lasting, new Promise((ok) => setTimeout(ok, 100, true))]), demo ? null : api.standing(p.id).catch(() => null)]), unsafe = !demo && safe === false, ghost = ghostOf(view.current)
       close()
-      void celebrate(ghost, { post: p, told: toldOf(p, at), unsafe, more: demo ? { label: 'See it', run: () => { location.hash = to.lap(p.id) } } : { label: 'How it went', run: () => void openSheet({ title: 'Your lap' }, (shut) => <Posted post={p} unsafe={unsafe} close={shut} />) } })
+      void celebrate(ghost, { post: p, told: toldOf(p, at), unsafe, more: demo ? { label: 'See it', run: () => { location.hash = to.lap(p.id) } } : { label: 'More', run: () => void openSheet({ title: 'Your lap' }, (shut) => <Posted post={p} unsafe={unsafe} close={shut} />) } })
       return
     } catch (err) {
       say(lineOf(err))
@@ -355,12 +355,12 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
 
 /** One field: what is typed finds a track, or names a new one. */
 function TrackPanel(props: { tracks: Track[]; on: string; name: string; due: boolean; pick: (id: string, called?: string) => void }) {
-  const [text, find] = useState(''), words = text.trim().toLowerCase(), called = text.trim() || (props.on === NEW ? props.name.trim() : ''), form = useRef<HTMLFormElement>(null), since = useRef(performance.now())
+  const [text, find] = useState(''), words = text.trim(), called = words || (props.on === NEW ? props.name.trim() : ''), form = useRef<HTMLFormElement>(null), since = useRef(performance.now())
   // The button pressed is gone: the keyboard goes on here, and Escape leads back, not out of the sheet.
   useEffect(() => { (props.due ? form.current!.querySelector('input')! : form.current!).focus({ preventScroll: true }) }, [])
   // The second of two quick presses on Post is no answer.
   const pick = (id: string, called?: string) => { if (performance.now() - since.current > 350) props.pick(id, called) }
-  const list = props.tracks.filter((t) => `${t.name} ${t.country}`.toLowerCase().includes(words)), same = props.tracks.find((t) => t.name.toLowerCase() === called.toLowerCase())
+  const list = props.tracks.filter((t) => matches(`${t.name} ${t.country}`, text)), same = props.tracks.find((t) => t.name.toLowerCase() === called.toLowerCase())
   const fresh = called && !same ? <SheetRow key="new" icon={<Icon name="plus" size={20} />} title={called} line="A new track" on={props.on === NEW && called === props.name} onClick={() => pick(NEW, called)} /> : null
   /** Enter takes what is meant beyond doubt: that name, the only track found, or a new one where none was. At once: what was typed first is no second press on Post. */
   const enter = (e: Event) => { e.preventDefault(); const one = words ? same ?? (list.length === 1 ? list[0] : undefined) : undefined; if (one) props.pick(one.id); else if (words && !list.length) props.pick(NEW, called) }

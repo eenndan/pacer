@@ -6,6 +6,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ChapterFile, Session } from '../contracts'
+import { put } from '../kit/words'
 import { formatLapTime } from './mediaClock'
 import type { ProxySource } from './proxy.protocol'
 import type { QualityBar } from '../analysis/quality'
@@ -202,14 +203,14 @@ export function Player(props: PlayerProps) {
       const el = clockRef.current
       // Clamped at 0: a lap's first frame can start a few ms before the lap does (the seek lands
       // 10 ms in, and the frame covering that time began up to a frame earlier).
-      if (el) el.textContent = lap ? formatLapTime(Math.max(0, t - lap.startMediaT)) : formatLapTime(t)
+      if (el) put(el, lap ? formatLapTime(Math.max(0, t - lap.startMediaT)) : formatLapTime(t))
     })
     // Load the first chapter at once (a lap effect below may retarget it before it lands): the
     // picture shows, and an unplayable codec is reported now rather than on the first click.
     sync.seek(props.session.mediaT[0] ?? 0)
     bar.setRange(...(props.window ?? [0, sessionEnd(props.session)]))
     bar.set(sync.currentT)
-    const sync1 = (): void => setPlaying(!v.paused)
+    const sync1 = sync.onWanted = (): void => setPlaying(sync.playWanted)
     v.addEventListener('play', sync1)
     v.addEventListener('pause', sync1)
     const syncMute = (): void => setMuted(v.muted)
@@ -278,6 +279,7 @@ export function Player(props: PlayerProps) {
 
   const toggle = (): void => {
     syncRef.current?.toggle()
+    setPlaying(!!syncRef.current?.playWanted)   // SRV-100: at once: a film just opened may take a second to begin, and the press looked lost
   }
   // WEB-85: ⌥⇧←/→ while a control of the player has focus (the bar handles its own)
   const onKey = (e: KeyboardEvent): void => {

@@ -104,7 +104,8 @@ function Bar(props: { st: Studio; close: () => void }) {
         if (!alive.current) return
         if (talk.ms < FEW_MS) { toast('Too short to keep. Try again.'); be('ask'); return }
         hear(!raw ? null : sound ? (loud ? null : 'It was very quiet. Listen before you keep it.') : 'The sound was lost. What you did is here.')
-        keep({ talk: sound ? { ...talk, sound: sound.type } : talk, ...(sound ? { sound: sound.bytes } : {}), slots, outline: st.s.outline })
+        const w = attachOf(st), more = w?.kind === 'compare' && w.a === slots[0].key && w.b === slots[1].key ? w.more : undefined
+        keep({ ...(more ? { more } : {}), talk: sound ? { ...talk, sound: sound.type } : talk, ...(sound ? { sound: sound.bytes } : {}), slots, outline: st.s.outline })
         be('done')
       } catch (e) { console.error(e); if (alive.current) { refuse('That recording can’t be played here.'); be('ask') } }
     }
@@ -147,10 +148,10 @@ function Bar(props: { st: Studio; close: () => void }) {
     } catch (e) { toast(lineOf(e), { bad: true }) } finally { if (alive.current) hold(false) }
   }
   return (
-    <section class="tk-rec" data-is={phase} aria-label="Talk over it" onKeyDown={(e) => e.stopPropagation()}>
+    <section class="tk-rec" data-is={phase} aria-label="Record your voice" onKeyDown={(e) => e.stopPropagation()}>
       {phase === 'ask' || phase === 'opening' ? (
         <>
-          <div class="tk-what"><h2 class="k-head">Talk over it</h2>{no ? <p role="alert">{no} {canRecord() ? 'Then try again, or go on without sound.' : 'Go on without sound, or write.'}</p> : <p>Play, stop and draw while you speak, up to a minute. The sound stays in this browser until you send it in a file.</p>}</div>
+          <div class="tk-what"><h2 class="k-head">Record your voice</h2>{no ? <p role="alert">{no} {canRecord() ? 'Then try again, or go on without sound.' : 'Go on without sound, or write.'}</p> : <p>Play, stop and draw while you speak, up to a minute. The sound stays in this browser until you send it in a file.</p>}</div>
           <div class="tk-do">
             {no && !canRecord() ? null : <button ref={no ? undefined : first} type="button" class={`k-btn ${no ? '' : 'primary'}`} disabled={phase === 'opening'} onClick={() => void start(true)}><Icon name="microphone" size={20} fill />{phase === 'opening' ? 'Allow the microphone' : no ? 'Try again' : 'Record'}</button>}
             <button ref={no ? first : undefined} type="button" class={`k-btn ${no ? 'primary' : ''}`} onClick={() => void start(false)}>Without sound</button>
