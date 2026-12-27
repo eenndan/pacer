@@ -52,6 +52,7 @@ is(unseen(sky((t) => (t < 40 ? 0 : 3)), []), [], 'forty seconds to find the sky'
 is(unseen(sky((t) => (t < 2520 ? 3 : 0)), []), ['No GPS in the last 18 minutes: any laps driven there are missing.'], 'the end without a sky')
 is(unseen(sky(() => 3, { mediaT: Float64Array.from({ length: 3600 }, (_, i) => i / 2) }), []), ['No GPS in the last 30 minutes: any laps driven there are missing.'], 'nor a row of it')
 is(unseen(sky((t) => (t < 180 || (t > 1000 && t < 1070) ? 0 : 3)), []), ['No GPS in the first 3 minutes: any laps driven there are missing.', 'No GPS for a minute in the middle: any laps driven there are missing.'], 'the start and the middle')
+is(unseen(sky((t) => (t < 180 ? 0 : 3)), [], false), [], 'a sky found late is said once, not over the laps')
 is(unseen(sky((t) => (t < 2520 ? 3 : 0), { cutChapters: ['GX029001.MP4'] }), []), ['GX029001.MP4 was not copied whole, so laps are missing. Copy it from the card again.'], 'a copy that stopped, once')
 is(unseen(sky(() => 3, { logger: { format: 'VBO', hz: 10 } }), []), [], "another logger's file")
 const flawed = (n: number, excludedBy?: Lap['excludedBy']) => ({ n, valid: true, clean: !excludedBy, ...(excludedBy ? { excludedBy } : {}) })

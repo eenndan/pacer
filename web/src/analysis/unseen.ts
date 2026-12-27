@@ -33,9 +33,10 @@ export function noSky(raw: RawTelemetry): [Where, number][] {
 const minutes = (s: number): string => { const m = Math.max(1, Math.round(s / 60)); return m === 1 ? 'minute' : `${m} minutes` }
 const list = (n: readonly (number | string)[]): string => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : `${n[0]}`)
 
-/** A line of each thing that is missing; none, as a rule. */
-export function unseen(raw: RawTelemetry, laps: readonly Pick<Lap, 'n' | 'valid' | 'clean' | 'excludedBy'>[]): string[] {
-  const out: string[] = [], cut = raw.cutChapters ?? [], sky = noSky(raw)
+/** A line of each thing that is missing; none, as a rule. `late`: with a sky that was found late, too: a camera switched on at the grid has that often, and a line that
+ *  stands over the laps for good is not for it. */
+export function unseen(raw: RawTelemetry, laps: readonly Pick<Lap, 'n' | 'valid' | 'clean' | 'excludedBy'>[], late = true): string[] {
+  const out: string[] = [], cut = raw.cutChapters ?? [], sky = noSky(raw).filter(([at]) => late || at !== 'start')
   if (cut.length) out.push(`${list(cut)} ${cut.length > 1 ? 'were' : 'was'} not copied whole, so laps are missing. Copy ${cut.length > 1 ? 'them' : 'it'} from the card again.`)
   // A part that was not copied has no sky either: that is said already.
   else for (const [at, s] of sky) out.push(at === 'middle' ? `No GPS for ${minutes(s) === 'minute' ? 'a minute' : minutes(s)} in the middle: any laps driven there are missing.` : `No GPS in the ${at === 'end' ? 'last' : 'first'} ${minutes(s)}: any laps driven there are missing.`)

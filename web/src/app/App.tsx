@@ -252,7 +252,7 @@ export function App(props: AppProps) {
           <span>{session.notice}</span>
         </div>
       ) : null}
-      {session && !session.videoOnly ? unseen(session.raw, []).map((t) => <div key={t} class="notice"><span>{t}</span></div>) : null}
+      {session && !session.videoOnly ? unseen(session.raw, [], false).map((t) => <div key={t} class="notice"><span>{t}</span></div>) : null}
       {aside ? <div class="notice"><span>{aside}</span></div> : null}
       </div>
       {session?.videoOnly ? (
