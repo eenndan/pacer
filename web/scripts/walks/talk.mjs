@@ -1,5 +1,6 @@
 // Messages, duels, reviews and talks over a lap. Loaded by ../smoke.mjs, which says how to run them.
 
+import { held } from '../held.mjs'
 import { expect, PHONE, until, voice } from '../smoke-kit.mjs'
 
 /** Two seconds of it, by the button that begins it. */
@@ -178,17 +179,24 @@ export default {
     const left = await page.locator('link[rel=stylesheet][href*="composer-"]').count()
     if (left !== 1) throw new Error(`it is in the page ${left} times`)
   }])),
+  // In WebKit on GitHub's machine it once stood at the first click for 20 s, and takes 12 s where Chrome takes 2 (SRV-96): it says what held the page.
   'analysis-post': async ({ page, go, on, step }) => {
-    await go('#/compare/s156/s1')
-    await on('button', 'Post comparison').first().click()
-    step('the composer')
-    const title = 'Where the smoke went', main = page.getByRole('main')
-    await main.getByRole('textbox', { name: 'Title' }).fill(title)
-    await main.getByRole('button', { name: 'Post', exact: true }).click()
-    step('posted')
-    await on('heading', title).first().waitFor()
-    await page.reload()
-    await on('heading', title).first().waitFor()
+    const tell = await held(page)
+    let said = ''
+    try {
+      await go('#/compare/s156/s1')
+      await on('button', 'Post comparison').first().click()
+      step('the composer')
+      const title = 'Where the smoke went', main = page.getByRole('main')
+      await main.getByRole('textbox', { name: 'Title' }).fill(title)
+      await main.getByRole('button', { name: 'Post', exact: true }).click()
+      step('posted')
+      await on('heading', title).first().waitFor()
+      said = await tell()   // a reload begins the page's own count anew
+      await page.reload()
+      await on('heading', title).first().waitFor()
+    } catch (e) { console.log(`        analysis-post\n${said || await tell()}`); throw e }
+    return `\n${said}`
   },
   'talk-over': async ({ page, go, on, step }) => {
     await voice(page)
