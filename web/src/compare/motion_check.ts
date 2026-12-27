@@ -7,12 +7,15 @@ import { interp } from '../analysis/lag'
 import { type Core, loadCore } from '../core'
 import { atFraction } from '../social/maths'
 import { telemetryOfLap } from '../social/fromSession'
+import { lentOn, lentTo, roadId } from './ask'
 import { besideLine } from './level'
 import { type OnRoad, stripped } from './motion'
 import { type Mount, MOUNTS, roadOf, sensed } from './motionTruth'
 import { quantile } from './partTruth'
 import { type Film, type RoadLap, type Seen, limitOf, notSo, roadsFor, toldOf, withRoad } from './roadTruth'
 import { type Leg, type Receiver, TRACKS, circuitOf, dice, driveOf, placeAt, recorded, seedOf, timeAt } from './truth'
+import type { LapTelemetry } from '../social/contracts'
+import type { CompareAnswer } from './types'
 import { compareMany } from './work'
 
 let failed = 0
@@ -37,19 +40,25 @@ function recordingOf(legs: readonly Leg[], seed: number, on: Receiver, mount: Mo
   return { d, all, r, imu: sensed(d, seed, roadOf(c, seed % 7), { mount, rough: 4 * Math.exp(r.u() * Math.log(6)), knocked: r.u() < 0.33, ...more }) }
 }
 type Rec = ReturnType<typeof recordingOf>
-interface Way { gps: Seen[]; films: Seen[]; both: Seen[]; place: { films: number[]; both: number[] }; corners: number; felt: number }
-const none = (): Way => ({ gps: [], films: [], both: [], place: { films: [], both: [] }, corners: 0, felt: 0 })
+/** `track`: the track's line is that of the first of the two, as it was posted: the lap that brought a track has it for good, drift and all. */
+let byTrack = process.argv.includes('--track')
+const outlineOf = (l: LapTelemetry): [number, number][] => (byTrack ? traceLine(l) : [])
+const traceLine = (l: LapTelemetry): [number, number][] => l.x.flatMap((x, i): [number, number][] => (i % 4 || i === l.x.length - 1 ? [] : [[x, l.y[i]!]]))
+interface Way { gps: Seen[]; films: Seen[]; both: Seen[]; place: { films: number[]; both: number[] }; corners: number; felt: number; /** As they would be posted: the two laps, what goes with them, and what their driver is told. */ sent: { laps: [LapTelemetry, LapTelemetry]; small: string; told: CompareAnswer }[] }
+const none = (): Way => ({ gps: [], films: [], both: [], place: { films: [], both: [] }, corners: 0, felt: 0, sent: [] })
 /** Laps four apart, by GPS, by films that are off as real ones were, and by these with what the camera felt. */
 function pairs(o: Way, { d, all, r }: Rec, roads: readonly (OnRoad | null)[]): void {
   const L = d.circuit.length
   for (let i = 0; i + 4 < all.length && i < 4; i++) {
-    const [x, y, a, b] = [all[i]!, all[i + 4]!, roads[i], roads[i + 4]], gps = compareMany({ laps: [x.tele, y.tele], ref: 0, outline: [], one: true })
+    const [x, y, a, b] = [all[i]!, all[i + 4]!, roads[i], roads[i + 4]], outline = outlineOf(x.tele), gps = compareMany({ laps: [x.tele, y.tele], ref: 0, outline, one: true })
     if (!gps.laps[1]!.real || !(x.tele.drift ?? y.tele.drift)) continue
     const warp = gps.laps[1]!.warp, n = warp.length, base = [x, y].map((l) => Math.round(placeAt(d, l.t0 + 1) / L) * L) as [number, number], T = (at: number, k: 0 | 1) => timeAt(d, at + base[k])
     // Every second and a half another error, and what is said of it.
     const knots = Array.from({ length: 60 }, () => { const u = r.u(), f = FILMS.find(([p]) => u < p)!; return [r.n(f[1]), f[2]] as const }), at = x.tele.t.map((t) => t / 1.5), ks = knots.map((_, k) => k), off = interp(at, ks, knots.map((k) => k[0])), sd = interp(at, ks, knots.map((k) => k[1]))
     const there = interp(x.tele.t.map((t) => T(placeAt(d, x.t0 + t) - base[0], 1) - y.t0), y.tele.t, y.tele.t.map((_, k) => (k / (n - 1)) * y.tele.lengthM)), film: Film = { cm: Array.from(there, (m, k) => Math.round(100 * (m + off[k]! - warp[k]! * y.tele.lengthM))), sd: Array.from(sd, (s) => Math.round(100 * s)) }
-    const { by, both } = a && b ? withRoad(gps, x.tele, y.tele, a, b, film) : { by: compareMany({ laps: [x.tele, y.tele], ref: 0, outline: [], one: true, film: [null, film.cm], unsure: [null, film.sd] }), both: null }
+    const { by, both, small }: ReturnType<typeof withRoad> = a && b ? withRoad(gps, x.tele, y.tele, a, b, film, outline) : { by: compareMany({ laps: [x.tele, y.tele], ref: 0, outline, one: true, film: [null, film.cm], unsure: [null, film.sd] }), both: null }
+    // Real films are searched within 9 m of GPS, and nothing further off is believed of a post.
+    if (both && small && film.cm.every((cm) => Math.abs(cm) < 900)) o.sent.push({ laps: [x.tele, y.tele], small, told: both })
     gps.parts.forEach((p, k) => {
       if (p.corner === undefined || besideLine(p.from, p.to, x.tele.lengthM)) return
       const [u, v] = [p.from, p.to].map((f) => placeAt(d, x.t0 + atFraction(x.tele.t, f)) - base[0]) as [number, number], truth = 1000 * (T(v, 1) - T(u, 1) - T(v, 0) + T(u, 0)), seen = (w: typeof gps): Seen => [w.parts[k]!.ms[1]! - w.parts[k]!.ms[0]! - truth, limitOf(w, k), truth]
@@ -82,6 +91,34 @@ if (process.argv[2] === 'judge') {
   holds(notSo(o.both) <= notSo(o.films), `${notSo(o.both)} corners are told that were not so by half, ${notSo(o.films)} by the films alone`)
   const past = (v: readonly Seen[]): number => v.filter(([e, l]) => Math.abs(e) >= l).length
   holds(past(o.both) <= past(o.films), 'more corners are off by more than is said')
+  // SRV-95: the same laps where the first of them has brought the track, whose line is then that lap's, drift and all: no fewer are told. No corner was, and GPS alone told more that was not so.
+  const w = none()
+  byTrack = true
+  pairs(w, { ...r, r: dice(4107) }, roadsBy(r))
+  byTrack = false
+  console.log(`motion: on the track one of them brought: ${w.felt} of ${w.corners} corners felt`)
+  holds(w.felt > 0.2 * w.corners && notSo(w.both) <= notSo(w.films) + 1, `on the track that one of the laps brought ${w.felt} of ${w.corners} corners are felt`)
+  // SRV-95: whoever opens the post has every corner as its driver has, to the millisecond, and is told of the same ones; with the pair the other way round too. Before, what went with a
+  // post was the films' word alone, and of these corners the reader read "level".
+  let same = 0, less = 0, other = 0, off = 0
+  for (const { laps, small, told } of o.sent) {
+    const read = async (at: string, turned = false): Promise<CompareAnswer> => {
+      const q = lentTo({ laps: turned ? [laps[1], laps[0]] : laps, ref: 0, outline: [] }, turned ? ['y', 'x'] : ['x', 'y'], { on: 'x', lap: 'y', at }), base = compareMany(q), l = (await lentOn(q, 1, base.laps[1]!.warp, base.corners))!
+      return compareMany({ ...q, film: [null, l.cm], unsure: [null, l.sd], ...(l.sure ? { sure: [null, l.sure] } : {}) })
+    }
+    /** Of which corners less is asked for than by the films alone. */
+    const films = await read(small.split('.')[0]!), by = (a: CompareAnswer) => a.parts.map((p, k) => p.corner !== undefined && limitOf(a, k) < 300 && a.laps[1]!.felt ? k : -1).filter((k) => k >= 0)
+    const his = await read(small), back = await read(small, true)
+    if (JSON.stringify([his.parts, his.corners]) === JSON.stringify([told.parts, told.corners]) && his.laps[1]!.felt) same++
+    less += told.parts.filter((p, k) => p.corner !== undefined && limitOf(told, k) < limitOf(films, k)).length
+    // Laid on the other lap the corners may be cut another way; then they are not the same to compare.
+    if (back.parts.length === told.parts.length) { off += by(told).length; other += by(told).filter((k) => !by(back).includes(k)).length + by(back).filter((k) => !by(told).includes(k)).length }
+  }
+  console.log(`motion: ${o.sent.length} posts: every corner the same to their readers in ${same}; for ${less} of these corners more was asked by what went with a post before; the other way round ${other} of ${off} are told by another limit`)
+  holds(o.sent.length > 3 && same === o.sent.length, `${o.sent.length - same} of ${o.sent.length} posts say something else to their readers`)
+  holds(less > 5 && off > 5 && other <= 0.2 * off, `${less} corners more can be told, ${other} of ${off} otherwise the other way round`)
+  holds(o.sent.every(({ small }) => small.length < 700 && /^[\w-]+\.[\w-]+$/.test(small)), 'more goes with a post than places on the lap')
+  holds(r.all.some(({ tele }) => [...tele.x, ...tele.y].some((v) => Object.is(v, -0))) && r.all.every(({ tele }) => roadId(JSON.parse(JSON.stringify(tele)) as LapTelemetry) === roadId(tele)), 'a lap that was posted is not found on the road again')
   const silent = (name: string, roads: (OnRoad | null)[]): void => { const w = none(); pairs(w, r, roads); holds(!w.felt && w.both.every((s, k) => s[0] === w.films[k]![0] && s[1] === w.films[k]![1]), `${name}: ${w.felt} of ${w.corners} corners were told by it`) }
   silent('no sensor', roadsBy(r, null))
   const flat = Float64Array.from(r.imu.accl.t, () => 0), still = { x: flat, y: flat, z: flat }
