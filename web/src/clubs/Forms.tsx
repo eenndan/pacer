@@ -52,7 +52,7 @@ const Corners = (props: { all: readonly number[]; on: number | null; pick: (n: n
 export function CornerForm({ h, now, close }: { h: Here; now: Week | null; close: () => void }) {
   const all = groundsOf(h), key = (w: (typeof all)[number]) => `${w.track} ${w.vehicleClass}`, first = all.find((w) => w.track === now?.track && w.vehicleClass === now.vehicleClass) ?? all[0]
   const [where, go] = useState(first ? key(first) : ''), w = all.find((x) => key(x) === where), list = useAsync(async (): Promise<number[]> => (w ? cornersAt(h, w) : []), [where]), [n, pick] = useState<number | null>(now?.corner ?? null)
-  const f = useSend(async () => { if (w && n) await chooseCorner(h.club.id, { track: w.track, vehicleClass: w.vehicleClass, corner: n }); close() })
+  const f = useSend(async () => { if (w && n) await chooseCorner(h.club.id, { track: w.track, vehicleClass: w.vehicleClass, corner: n }); close(); if (w && n) toast(`C${n} at ${w.trackName} this week`) })
   useEffect(() => { if (list.data && !list.data.includes(n!)) pick(list.data[0] ?? null) }, [list.data])
   return (
     <form class="cb-form bd" onSubmit={f.send}>
@@ -80,16 +80,16 @@ export function NoteForm({ h, b, corner, close }: { h: Here; b: Bench; corner: n
 }
 
 function Friends(props: { club: string }) {
-  const d = useLive(() => hereOf(props.club), [props.club], CLUBS), [busy, wait] = useState<string | null>(null), h = d.data, all = useMemo(() => (h ? friendsOf(h.r) : []), [h])
+  const d = useLive(() => hereOf(props.club), [props.club], CLUBS), [busy, wait] = useState<string | null>(null), [told, tell] = useState(''), h = d.data, all = useMemo(() => (h ? friendsOf(h.r) : []), [h])
   if (!h) return <span class="k-skel" style={{ height: '120px' }} />
   if (!all.length) return <Empty icon="users" title="No friend's lap here yet" line="They send a lap as a file; you open it." action={{ label: "Friends' laps", href: to.friends() }} />
-  const flip = async (u: User, on: boolean) => { wait(u.id); try { await addFriend(props.club, u.id, on) } catch (e) { toast(failed(e), { bad: true }) } wait(null) }
-  return <ul class="cb-friends">{all.map((u) => { const on = h.friends.some((x) => x.id === u.id), n = h.r.posts.filter((p) => p.source && p.author.id === u.id).length; return <li key={u.id}><Avatar user={u} size={44} /><span><b>{u.name}</b><br /><span class="k-meta">{n} {n === 1 ? 'lap' : 'laps'} from files</span></span><button type="button" class={`k-btn small ${on ? '' : 'tonal'}`} aria-pressed={on} aria-label={`${on ? 'Take out' : 'Add'} ${u.name}`} disabled={busy === u.id} onClick={() => void flip(u, !on)}>{on ? 'Added' : 'Add'}</button></li> })}</ul>
+  const flip = async (u: User, on: boolean) => { wait(u.id); try { await addFriend(props.club, u.id, on); tell(on ? `${u.name} is in the club` : `${u.name} is out of the club`) } catch (e) { toast(failed(e), { bad: true }) } wait(null) }
+  return <><p class="soc-sr" role="status">{told}</p><ul class="cb-friends">{all.map((u) => { const on = h.friends.some((x) => x.id === u.id), n = h.r.posts.filter((p) => p.source && p.author.id === u.id).length; return <li key={u.id}><Avatar user={u} size={44} /><span><b>{u.name}</b><br /><span class="k-meta">{n} {n === 1 ? 'lap' : 'laps'} from files</span></span><button type="button" class={`k-btn small ${on ? '' : 'tonal'}`} aria-label={on ? `Added: take ${u.name} out` : `Add ${u.name}`} disabled={busy === u.id} onClick={() => void flip(u, !on)}>{on ? 'Added' : 'Add'}</button></li> })}</ul></>
 }
 export const openFriends = (from: HTMLElement, club: string): Promise<void> => asMe(from, () => openSheet({ title: 'Friends in this club' }, () => <Friends club={club} />))
 
 function Cover(props: { club: string; now: string | null; close: () => void }) {
-  const tracks = useAsync(() => trackNames(), []), set = (t: string) => void setCover(props.club, t).then(props.close, (e) => toast(failed(e), { bad: true }))
+  const tracks = useAsync(() => trackNames(), []), set = (t: string) => void setCover(props.club, t).then(() => { props.close(); toast('Cover changed') }, (e) => toast(failed(e), { bad: true }))
   return <div class="bd"><Pick label="The track on it" value={props.now ?? ''} onChange={set} options={(tracks.data ?? []).map((t) => [t.id, t.name] as const)} /></div>
 }
 export const openCover = (club: string, now: string | null): Promise<void> => openSheet({ title: 'Cover' }, (close) => <Cover club={club} now={now} close={close} />)
