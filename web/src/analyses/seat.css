@@ -1,0 +1,3 @@
+/* The learner's lap had another seat on the table than the second (seat.ts): its colour goes along, on the films too, which are dark by day as well. */
+[data-seat="2"] { --rival: var(--third); } [data-seat="3"] { --rival: var(--fourth); }
+.tk-seat { display: contents; }

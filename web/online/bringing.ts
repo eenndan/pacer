@@ -98,7 +98,7 @@ async function one(p: KeptPost, visibility: Visibility, films: boolean, id: stri
 }
 
 export const openBring = (): void => void import('./Bring').then((m) => m.open(), () => toast("That didn't load. Try again", { bad: true }))
-/** Once for each who signs in here; told as offered when it is there to be seen, for the page may be left while another line is up. */
+/** Once for each who signs in here; told as offered once it has stood for 2 s: the page may be left while another line is up, or as this one comes. */
 let offering = ''
 export async function offer(): Promise<void> {
   const id = who(), said = flag(OFFERED)
@@ -106,5 +106,5 @@ export async function offer(): Promise<void> {
   const n = (await waiting()).length
   if (!n || who() !== id || offering === id) return
   offering = id
-  toast(n > 1 ? `${n} laps are in this browser from before` : 'A lap is in this browser from before', { news: () => who() === id && !now?.on, once: true, shown: () => mark(OFFERED, [...flag(OFFERED), id]), ms: 15_000, action: { label: n > 1 ? `Bring your ${n} laps` : 'Bring your lap', run: openBring } })
+  toast(n > 1 ? `${n} laps are in this browser from before` : 'A lap is in this browser from before', { news: () => who() === id && !now?.on, once: true, shown: () => setTimeout(() => mark(OFFERED, [...flag(OFFERED), id]), 2000), ms: 15_000, action: { label: n > 1 ? `Bring your ${n} laps` : 'Bring your lap', run: openBring } })
 }

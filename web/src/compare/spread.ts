@@ -60,13 +60,21 @@ export function runsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, f
 /** What a corner and the way out of it must come to in one row, ms, by the worse lap's clock, and no less than the corner by itself (WEB-333): twice the σ of
  *  that sum. The edge between the two takes from one what it gives the other (docs/next/compare.md §9.8). */
 export const OUT_MS = [110, 150, 210, 400] as const
-/** A corner told by itself, and the way out of it told by itself, that go the same way: one row, "C2 and out of it". Not why the time went. */
-export function outsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Run[] {
+/** A corner told by itself, and the way out of it told by itself: one row, "C2 and out of it". Not why the time went. */
+export function outsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Run[] { return pairsOf(a, focus, ref).filter((r) => !r.even) }
+/** Lost in a corner and won back on the way out of it, or the other way round, so that GPS cannot tell what is left (SRV-104): a trade, and no loss. By itself C8 was second in the ranking, and all but 0.04 s of it
+ *  was back at the line. */
+export const tradesOf = (a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Run[] => pairsOf(a, focus, ref).filter((r) => r.even)
+/** Not one that is half in parts told together: the list has the two apart then. */
+export const wholeIn = (runs: readonly Run[], o: Pick<Run, 'from' | 'to'>): boolean => !runs.some((r) => inRun(r, o.from) !== inRun(r, o.to))
+function pairsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref: number): (Run & { even: boolean })[] {
   const limit = OUT_MS[Math.max(a.unsteady[focus] ?? 0, a.unsteady[ref] ?? 0)]!, d = (p: CompareAnswer['parts'][number]) => ([focus, ref].some((i) => a.spans[i]!.holes.some(([x, y]) => x < p.to && y > p.from)) ? 0 : p.ms[focus]! - p.ms[ref]!)
   return focus === ref ? [] : a.parts.flatMap((p, k) => {
     const q = a.parts[k + 1], x = d(p), y = q ? d(q) : 0
-    return p.corner && q && !q.corner && x * y > 0 && Math.abs(x) >= partLevel(p, focus, ref) && Math.abs(y) >= partLevel(q, focus, ref) && Math.abs(x + y) >= Math.max(limit, partLevel(p, focus, ref))
-      ? [{ from: k, to: k + 1, name: outName(p.name), span: [p.from, q.to] as const, ms: x + y }] : []
+    // Told both, and the same way: what they come to is over the limit but where the clock is poor, and then they stay two.
+    const even = Math.abs(x + y) < Math.max(limit, partLevel(p, focus, ref))
+    return p.corner && q && !q.corner && Math.abs(x) >= partLevel(p, focus, ref) && Math.abs(y) >= partLevel(q, focus, ref) && !(even && x * y > 0)
+      ? [{ from: k, to: k + 1, name: outName(p.name), span: [p.from, q.to] as const, ms: x + y, even }] : []
   })
 }
 export const outName = (corner: string): string => `${corner} and out of it`
@@ -77,7 +85,7 @@ function nameOf(ps: CompareAnswer['parts']): string {
 /** In a sentence. */
 export const runName = (r: Pick<Run, 'name'>): string => (/ with | out of it$/.test(r.name) ? r.name.replace('and out of it', 'with the way out') : `${r.name} together`)
 /** How a corner with its way out adds up, as the corner alone stands beside it with a figure of its own: "0.35 + 0.08 s". The two come to what `allMs` is rounded to. */
-export const addsUp = (allMs: number, cornerMs: number, digits: 2 | 3 = 2): string => { const u = digits === 2 ? 10 : 1, c = (ms: number) => Math.round(Math.abs(ms) / u), n = c(cornerMs), s = (v: number) => ((v * u) / 1000).toFixed(digits); return `${s(n)} + ${s(c(allMs) - n)} s` }
+export const addsUp = (allMs: number, cornerMs: number, digits: 2 | 3 = 2): string => { const u = digits === 2 ? 10 : 1, c = (ms: number) => Math.round(Math.abs(ms) / u) * (ms * cornerMs < 0 ? -1 : 1), n = c(cornerMs), y = c(allMs) - n, s = (v: number) => ((v * u) / 1000).toFixed(digits); return `${s(n)} ${y < 0 ? '−' : '+'} ${s(Math.abs(y))} s` }
 export const inRun = (r: Pick<Run, 'from' | 'to'>, part: number): boolean => part >= r.from && part <= r.to
 /** The stretch before the line or after it, level by itself and yet a good share of the gap (SRV-63): where GPS places the line has it, so it is neither spread over the lap nor told as
  *  lost there. null: there is none. `ms`: + where the focus lap loses. */

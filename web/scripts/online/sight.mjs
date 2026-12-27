@@ -10,7 +10,7 @@ const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', salt = Math.ra
 const browser = await chromium.launch({ channel: 'chrome', args: [`--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${host}`] })
 let bad = 0
 /** Not the player of two laps: with large letters, and at 320 wide without films, its gap lies on both names and times. Seen, told to SRV-104, whose layout it is; this line goes with that. */
-async function* seen(page, pages) { for await (const r of addresses(page, pages, ['lap/*', 'u/*', 'club/*', 'duel/*', 'day/*', 'challenge/*', 'messages/*'])) if (!/^#\/compare\/./.test(r)) yield r }
+async function* seen(page, pages) { for await (const r of addresses(page, pages, ['lap/*', 'u/*', 'club/*', 'duel/*', 'day/*', 'challenge/*', 'messages/*'])) yield r }
 async function person(name, viewport) {
   const ctx = await browser.newContext({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce', locale: 'en-GB', extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } })
   const ask = async (path, ...args) => { const a = await (await ctx.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data: Object.fromEntries(args.map((v, i) => [i, v])) })).json(); if (a.error) throw new Error(`${name} ${path}: ${a.error.message}`); return a.value }

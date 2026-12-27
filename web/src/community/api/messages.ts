@@ -77,7 +77,7 @@ export async function startThread(handles: string[], key?: string): Promise<Thre
   // Nothing leaves this browser: whoever came in a lap file would never read it (WEB-287).
   for (const u of people) if (byFile(u)) throw no(`${u.name} came in a lap file and reads no messages here. Send them a file.`)
   for (const u of people) if (!mayReach(r, u.id)) throw new SocialError('forbidden', `${u.name} doesn't take messages.`)
-  const ids = people.map((u) => u.id).sort().join(), was = (await rows(r)).find((t) => !t.name && [...t.people].sort().join() === ids)
+  const ids = people.map((u) => u.id).sort().join(), was = (await rows(r)).find((t) => !t.name && !!t.group === people.length > 1 && [...t.people].sort().join() === ids)
   if (was) return thread(was.id)
   const id = newId('th', key)
   await keptThreads.put({ id, by: r.id, people: people.map((u) => u.id), at: Date.now() })

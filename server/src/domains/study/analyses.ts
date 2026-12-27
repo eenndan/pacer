@@ -85,7 +85,7 @@ export const analyses = {
   },
   postAnalysis: async (c, v: unknown): Promise<Analysis> => {
     need(c)
-    const d = only(v, 'key', 'a', 'b', 'title', 'text', 'notes', 'visibility', 'answers', 'talk', 'sound', 'more', 'standsM'), table = tableIn(d, d.a, d.b), id = keyed('an', c, d.key), ids = [idIn(d.a), idIn(d.b)], laps = await lapsBy(c, ids), a = laps.get(ids[0]!), b = laps.get(ids[1]!)
+    const d = only(v, 'key', 'a', 'b', 'title', 'text', 'notes', 'visibility', 'answers', 'talk', 'sound', 'more', 'standsM', 'seat', 'look'), table = tableIn(d, d.a, d.b), id = keyed('an', c, d.key), ids = [idIn(d.a), idIn(d.b)], laps = await lapsBy(c, ids), a = laps.get(ids[0]!), b = laps.get(ids[1]!)
     if (!a || !b) throw lost('One of the laps')
     if (a.id === b.id || a.track.id !== b.track.id) throw no('Two laps of one track can be compared.')
     for (const p of [a, b]) if (!p.source) await reach(c, p.author.id, 'compare').catch((e) => { throw e instanceof SocialError && e.code === 'forbidden' ? new SocialError('forbidden', `${p.author.name} doesn't take comparisons with their laps.`) : e })

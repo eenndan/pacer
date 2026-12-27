@@ -9,7 +9,7 @@ import { CONDITIONS, CORNERS_MAX, VEHICLE_CLASSES, VISIBILITIES } from '../socia
 import { plainText } from '../social/outside'
 import { readTalk } from '../talk/clock'
 import type { Dump, Kept } from './store'
-import { BESIDE_MAX, CLUB_NOTE_MAX, DAY_WORDS_MAX, DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
+import { BESIDE_MAX, lookIn, CLUB_NOTE_MAX, DAY_WORDS_MAX, DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
 
 type Obj = Record<string, unknown>
 type Of = (v: unknown) => unknown
@@ -34,7 +34,7 @@ const of = (fields: Record<string, Of>): Of => (v) => {
 }
 
 const M = num(0, 1e5), place = { atM: M, 'toM?': M }, S = num(0, 86400), corner = int(1, CORNERS_MAX), drawing: Of = (v) => drawingOf(v, (p) => id(p) === p) ?? no()
-const table = { 'more?': list(id, BESIDE_MAX), 'standsM?': M }
+const table = { 'more?': list(id, BESIDE_MAX), 'standsM?': M, 'seat?': int(2, 1 + BESIDE_MAX), 'look?': (v: unknown) => (typeof v === 'string' ? lookIn(v) : no()) }
 const attach: Of = (v) => {
   const { kind } = obj(v), ref = { kind: one(kind) }
   return (kind === 'lap' ? of({ ...ref, postId: id, 'at?': of(place) }) : kind === 'compare' ? of({ ...ref, a: id, b: id, 'at?': of(place), ...table }) : of({ kind: one('analysis', 'duel', 'challenge', 'story', 'review', 'collection'), id }))(v)
