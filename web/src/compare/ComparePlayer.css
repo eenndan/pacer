@@ -204,3 +204,5 @@ html:has(.cmp[data-full=fixed]) :is(#nav, #topbar) { visibility: hidden; }
 .cmp-tune .cmp-b { flex: none; }
 /* Upright and full, a phone's bar is far under the film: the small picture need not keep clear of it. */
 @media (orientation: portrait) { .cmp[data-full][data-phone]:not([data-idle]) .cmp-stage { --low: 16px; } }
+/* The second lap had another seat on the table than the second (analyses/seat.ts, SRV-104). */
+[data-seat="2"] .cmp { --c-rival: #f5f5f7; } [data-seat="3"] .cmp { --c-rival: #ff8ad8; }

@@ -1,0 +1,105 @@
+// What is pressed, in which order and by whom (SRV-94): PACER_SERVER=http://127.0.0.1:8787 node scripts/online/pressed.mjs
+// online/wire.ts itself in a page with nothing else, a real server behind it, and the line cut just where it would hurt. Real clicks and what the pages say: badline.mjs.
+import { chromium } from 'playwright'
+import { build } from 'esbuild'
+import { sampleDrive } from '../../../server/scripts/client.mjs'
+
+const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', salt = Math.random().toString(36).slice(2, 7), web = new URL('../..', import.meta.url).pathname
+let bad = 0
+const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : ` ${JSON.stringify(more)}`}`) }
+/** What Vite gives as an address (`…?url`, `…?worker&url`): none of it is used here. */
+const addresses = { name: 'addresses', setup(b) { b.onResolve({ filter: /\?/ }, (a) => ({ path: a.path, namespace: 'address' })); b.onLoad({ filter: /./, namespace: 'address' }, () => ({ contents: "export default ''" })) } }
+const js = (await build({ stdin: { contents: `import { ask } from './online/wire'\nimport { left } from './online/seen'\nwindow.T = { ask, left }`, resolveDir: web, loader: 'ts' },
+  bundle: true, write: false, logLevel: 'error', format: 'iife', target: 'chrome120', jsx: 'automatic', jsxImportSource: 'preact', define: { 'import.meta.env.VITE_ONLINE': '"1"', 'import.meta.env': '{}', 'import.meta.url': '"http://x/"' }, loader: { '.css': 'empty' }, plugins: [addresses] })).outputFiles[0].text
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] }), DUE = 'pacer.online.due.'
+try {
+  const ctx = await browser.newContext({ serviceWorkers: 'block' })
+  await ctx.route('**/pressed.html', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body><script src="/pressed.js"></script>' }))
+  await ctx.route('**/pressed.js', (r) => r.fulfill({ contentType: 'text/javascript', body: js }))
+  const open = async () => { const p = await ctx.newPage(); p.on('pageerror', (e) => ok('no error in the page', false, e.message)); await p.goto(`${BASE}/pressed.html`); return p }
+  // Beside the pages, over a line of its own: what the server has.
+  const ask = async (path, ...args) => { const a = await (await ctx.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data: Object.fromEntries(args.map((v, i) => [i, v])) })).json(); if (a.error) throw new Error(`${path}: ${a.error.message}`); return a.value }
+  const until = async (f, ms = 9000) => { for (const end = Date.now() + ms; Date.now() < end;) { if (await f()) return true; await new Promise((ok) => setTimeout(ok, 100)) } return false }
+  const say = (p, path, ...args) => p.evaluate(([path, args]) => window.T.ask(path, args).then(() => 'done', (e) => e.code ?? e.message), [path, args])
+  const dues = (p) => p.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith(k)).length, DUE)
+  const leaves = (p, id, who, path, body, at = Date.now()) => p.evaluate(([k, id, d]) => localStorage.setItem(k + id, JSON.stringify(d)), [DUE, id, { who, path, body: JSON.stringify(Object.fromEntries(body.map((v, i) => [i, v]))), at }])
+
+  await ask('more/account/local', `other_${salt}`); const other = await ask('social/me')
+  await ask('more/account/local', `press_${salt}`); const me = await ask('social/me'), author = (await ask('social/post', 's1')).author.handle
+  let page = await open()
+  await say(page, 'social/me')
+  const follows = async () => (await ask('social/user', author)).following, thread = (await ask('community/messages/startThread', [other.handle])).id
+  const texts = async () => (await ask('community/messages/messages', thread)).items.map((m) => m.text)
+
+  { // The first is taken, and hangs; the second is pressed meanwhile.
+    await page.route('**/api/social/follow', async (r) => { await r.fetch(); await new Promise((ok) => setTimeout(ok, 1500)); await r.abort() }, { times: 1 })
+    const both = await page.evaluate((h) => Promise.all([window.T.ask('social/follow', [h, true]), window.T.ask('social/follow', [h, false])]).then(() => 'done', (e) => e.message), author)
+    ok('what was pressed last is what stands, though the first is asked again', both === 'done' && !(await follows()), [both, await follows()])
+  }
+  { // Two words, and the first misses its answer.
+    let n = 0
+    await page.route('**/api/community/messages/send', async (r) => { await r.fetch(); return n++ ? r.continue() : r.abort() }, { times: 2 })
+    await page.evaluate(([t, a, b]) => Promise.all([['One', a], ['Two', b]].map(([text, key]) => window.T.ask('community/messages/send', [t, { key, text }]))), [thread, crypto.randomUUID(), crypto.randomUUID()])
+    const all = (await texts()).filter((x) => x === 'One' || x === 'Two')
+    ok('two words come in the order they were said, each once', JSON.stringify([...all].sort()) === '["One","Two"]' && Math.abs(all.indexOf('One') - all.indexOf('Two')) === 1, all)
+  }
+  { // Closed on the way: two tabs open at once.
+    await page.route('**/api/community/messages/send', () => {}, { times: 1 })
+    void page.evaluate(([t, key]) => void window.T.ask('community/messages/send', [t, { key, text: 'Later' }]), [thread, crypto.randomUUID()])
+    await until(async () => (await dues(page)) === 1)
+    const two = await open()
+    await two.waitForTimeout(1500)
+    ok('another tab leaves alone what this one is still sending', !(await texts()).includes('Later') && (await dues(two)) === 1, await texts())
+    await two.close(); await page.close()
+    const [a, b] = await Promise.all([open(), open()])
+    ok('of two that open after it was closed one sends it, once', await until(async () => (await texts()).includes('Later') && (await dues(a)) === 0) && (await texts()).filter((x) => x === 'Later').length === 1, await texts())
+    await b.close(); page = a
+  }
+  { // The page that was closed still holds it as the next one looks: a slow machine takes its time to end a page.
+    const old = await open()
+    await leaves(old, 'x0', me.id, 'community/messages/send', [thread, { key: crypto.randomUUID(), text: 'Held' }])
+    await old.evaluate(() => void navigator.locks.request('pacer-due:x0', () => new Promise(() => {})))
+    const next = await open()
+    await next.waitForTimeout(1200)
+    const before = (await texts()).includes('Held')
+    await old.close()
+    ok('one that the closed page still held is sent all the same', !before && await until(async () => (await texts()).includes('Held'), 12_000), [before, await texts()])
+    await next.close()
+  }
+  { // How a thing is to be: right now, or not at all.
+    await page.route('**/api/social/setPrivacy', () => {}, { times: 1 })
+    void page.evaluate(() => void window.T.ask('social/setPrivacy', [{}]))
+    await page.waitForTimeout(400)
+    ok('a setting is not left for tomorrow', (await dues(page)) === 0, await dues(page))
+    await page.unroute('**/api/social/setPrivacy')
+  }
+  { // Deleted once, and the answer lost.
+    const c = await ask('community/places/commentAt', 's1', 'Gone', {}, crypto.randomUUID())
+    await page.route('**/api/social/deleteComment', async (r) => { await r.fetch(); await r.abort() }, { times: 1 })
+    const said = await say(page, 'social/deleteComment', c.id)
+    ok('what was deleted, and is not there when it is asked again, is deleted', said === 'done', said)
+  }
+  { // A file is taken with the question it came with.
+    const { trace, lapTimeS } = await sampleDrive()
+    delete trace.openMs
+    const lap = async (track) => ask('social/share', { track, lapTimeS, trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' }), one = await lap({ name: `Pressed ${salt}` }), b = (await lap({ id: one.track.id })).id
+    const look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }, talk = { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound: 'audio/webm' }
+    await page.route('**/api/community/messages/send', async (r) => { await r.fetch(); await r.abort() }, { times: 1 })
+    const said = await page.evaluate(([t, a, b, talk, key]) => { const s = new Uint8Array(5000); s.set([0x1a, 0x45, 0xdf, 0xa3]); return window.T.ask('community/messages/send', [t, { key, text: 'Hear', attach: { kind: 'compare', a, b }, talk, sound: new Blob([s], { type: 'audio/webm' }) }]).then(() => 'done', (e) => e.message) }, [thread, one.id, b, talk, crypto.randomUUID()])
+    ok('a voice whose answer is lost is there once', said === 'done' && (await texts()).filter((x) => x === 'Hear').length === 1, [said, one.id, b])
+  }
+  { // Not in another's name, nor after a day.
+    await leaves(page, 'x1', other.id, 'community/messages/send', [thread, { key: crypto.randomUUID(), text: 'Not mine' }])
+    await leaves(page, 'x2', me.id, 'community/messages/send', [thread, { key: crypto.randomUUID(), text: 'Yesterday' }], Date.now() - 864e5 - 1000)
+    // The browser still believes that the other reads; by the server it is this one.
+    await page.evaluate((id) => localStorage.setItem('pacer.online.who', id), other.id)
+    await page.close(); page = await open()
+    await page.waitForTimeout(2500)
+    ok('nothing is sent in the name of whoever signed in since, nor after a day', !(await texts()).some((x) => x === 'Not mine' || x === 'Yesterday'), await texts())
+    ok('what is a day old is gone, another person’s waits for them', (await dues(page)) === 1, await dues(page))
+    await leaves(page, 'x3', me.id, 'social/like', ['s1', true])
+    await page.evaluate(() => window.T.left())
+    ok('who signs out leaves nothing of theirs', await page.evaluate((k) => localStorage.getItem(`${k}x3`) === null, DUE))
+  }
+} finally { await browser.close() }
+process.exit(bad ? 1 : 0)
