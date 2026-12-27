@@ -23,7 +23,7 @@ import { Failed, failed, plural, useAsync } from '../src/social/ui'
 import { ask } from './wire'
 import './told.css'
 
-const LIST = 'club-posts', FEW = 2, LINES = 3, DAY = 864e5   // of the words of others: the server sends no more
+const LIST = 'club-posts', FEW = 2, LINES = 3, DAY = 864e5, AWAY = 20e3   // of the words of others: the server sends no more
 const say = async <T,>(name: string, ...args: unknown[]): Promise<T> => { const r = await ask<T>(`more/clubs/${name}`, args); touch(LIST); return r }
 /** With its weekday, always: that is what somebody knows a day to come by. */
 const long = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), dayOf = (iso: string): string => (iso === isoOf(Date.now()) ? 'Today' : long.format(new Date(`${iso}T12:00:00`)))
@@ -115,8 +115,10 @@ function Line({ a, own, change }: { a: ClubAnswer; own: boolean; change: () => v
 function Post({ p, club, me, put }: { p: ClubPost; club: ClubTop; me: string; put: (p: ClubPost) => void }) {
   const [yes, press] = useState<boolean | null | undefined>(undefined), [text, type] = useState<string | null>(null), [busy, wait] = useState(false), [sure, ask_] = useState(false)
   const d = p.day, over = !!d && d.on < isoOf(Date.now()), now = yes === undefined ? p.me?.yes : yes ?? undefined, lines = p.answers.filter((a) => a.text), left = d ? club.members - d.yes - d.no : 0   // who asks is one of them
-  const come = (v: boolean) => { if (yes !== undefined) return; const next = now === v ? null : v; press(next); say<ClubPost>('answer', p.id, { yes: next }).then(put, oops).finally(() => press(undefined)) }
-  const send = async (e: SubmitEvent) => { e.preventDefault(); if (busy || text === null) return; wait(true); try { put(await say<ClubPost>('answer', p.id, { text })); type(null) } catch (x) { oops(x) } wait(false) }
+  // Shown at once, and read again after: of two answers on their way the first may come last, and what it says is old by then.
+  const answer = async (what: { yes?: boolean | null; text?: string }) => { const r = await ask<ClubPost>('more/clubs/answer', [p.id, what]); touch(LIST); return r }
+  const come = (v: boolean) => { if (yes !== undefined) return; const next = now === v ? null : v; press(next); answer({ yes: next }).then(put, oops).finally(() => press(undefined)) }
+  const send = async (e: SubmitEvent) => { e.preventDefault(); if (busy || text === null) return; wait(true); try { put(await answer({ text })); type(null) } catch (x) { oops(x) } wait(false) }
   const off = !!d && !over && d.yes > 0, mine = draftOf(club.id)
   // Not over what was begun meanwhile.
   const drop = () => { if (!sure) return ask_(true); say('dropPost', p.id).then(() => toast(off ? 'Called off' : 'Taken back', mine.read().text ? {} : { ms: 8000, action: { label: 'Write it again', run: () => { mine.keep({ text: p.text, asks: !!d, on: d?.on ?? '', at: d?.at ?? '', trackId: d?.track?.id ?? '' }); openSay(club) } } }), oops) }
@@ -150,11 +152,14 @@ export function Told({ club, me, q }: { club: ClubTop; me: User | null; q?: stri
   const pages = useRef(1), got = useRef(1), first = useLive(async () => {
     const n = pages.current
     try { const all = await read(club.id, n); got.current = n; return all } catch (e) { if (n > got.current) { pages.current = got.current; oops(e) } throw e }
-  }, [club.id], [LIST]), box = useRef<HTMLElement>(null), [open, all] = useState(false), here = !!first.data
+  }, [club.id], [LIST]), box = useRef<HTMLElement>(null), [open, all] = useState(false), here = !!first.data, shown = useRef(first.data)
+  shown.current = first.data
+  // Of what others answer nobody tells this page: it looks when somebody comes back to it.
+  useEffect(() => { let at = Date.now(); const turned = () => { if (!document.hidden && Date.now() - at > AWAY) { at = Date.now(); first.retry() } }; document.addEventListener('visibilitychange', turned); return () => document.removeEventListener('visibilitychange', turned) }, [])
   useEffect(() => { if (here && q !== undefined && new URLSearchParams(q).has('told')) box.current?.scrollIntoView({ block: 'start' }) }, [here, q])
   if (first.error) return <Failed line={first.error} retry={first.retry} />
   if (!first.data || (!first.data.items.length && !club.mine)) return null
-  const { items, next, quiet } = first.data, put = (p: ClubPost) => first.set({ ...first.data!, items: items.map((x) => (x.id === p.id ? p : x)) })
+  const { items, next, quiet } = first.data, put = (p: ClubPost) => { const now = shown.current; if (now) first.set(shown.current = { ...now, items: now.items.map((x) => (x.id === p.id ? p : x)) }) }   // among what is there by then: another may have been answered meanwhile
   const more = () => { if (!open) return all(true); pages.current++; first.retry() }
   const mute = () => say('setQuiet', club.id, !quiet).then(() => toast(quiet ? 'Club news is in your Activity again' : 'Club news stays out of your Activity. It is on this page.'), oops)
   return (
