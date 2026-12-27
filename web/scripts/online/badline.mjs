@@ -1,5 +1,5 @@
 // One bar at the track (SRV-94): each thing one can send, on a line that fails in each way: PACER_SERVER=http://127.0.0.1:8787 node scripts/online/badline.mjs [--all | a part of a name [a way]]
-// By itself the few that say most, for each pull request; `--all`: each in every way, three minutes.
+// By itself the few that say most, for each pull request; `--all`: each in every way, eight minutes.
 // It has to be there once, the page has to say what is so, and nothing typed may be lost. By real clicks, as a table; what does not hold is a FAIL.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -12,7 +12,7 @@ const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', salt = Math.ra
 const WAYS = {
   before: 'cut before it leaves', after: 'taken, and the answer lost', late: 'answered after 20 s', shut: 'closed before it leaves', gone: 'closed once it is taken', twice: 'pressed twice', away: 'nothing for a minute',
 }
-const FEW = { things: ['a comment', 'a message', 'a like', 'a comparison'], ways: ['after', 'shut'] }
+const FEW = { things: ['a comment', 'a message', 'a comparison'], ways: ['after', 'shut'] }
 const dir = mkdtempSync(join(tmpdir(), 'pacer-badline-'))
 let bad = 0, made = null
 /** A made-up recording with a film. */
