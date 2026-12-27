@@ -171,7 +171,7 @@ export interface ClubPost {
   id: string; by: User; at: number; text: string
   /** It asks who comes that day: `on` 2026-12-20, `at` 09:00, as the track's clock has it. */
   day?: { on: string; at?: string; track?: { id: string; name: string }; yes: number; no: number }
-  /** How many answered; `answers` are the last of them. */
+  /** How many answered; `answers` are the reader's own and the last few of them. */
   of: number; answers: ClubAnswer[]; mine?: true; me?: { yes?: boolean; text: string }
 }
 export interface ClubPosts { items: ClubPost[]; next: string | null; quiet?: true }

@@ -700,6 +700,8 @@ export interface ActivityItem {
   /** WEB-219: where it leads, where no Attach says it: a thread of messages. */
   href?: string
   club?: { id: string; name: string }
+  /** The day it asks about, and that the reader has not answered. */
+  on?: string
   asks?: true
   yes?: number
   /** WEB-219: with 'reaction', where on the lap, metres. */

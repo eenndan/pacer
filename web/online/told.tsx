@@ -9,7 +9,7 @@ import { CLUB_ANSWER_MAX, CLUB_POST_MAX, type ClubAnswer, type ClubPost, type Cl
 import { useLive } from '../src/community/use'
 import { isoOf } from '../src/days/when'
 import { Avatar } from '../src/kit/Avatar'
-import { Chip } from '../src/kit/controls'
+import { Chip, Skeleton } from '../src/kit/controls'
 import { Icon } from '../src/kit/Icon'
 import { openSheet } from '../src/kit/Sheet'
 import { ago } from '../src/kit/time'
@@ -23,7 +23,7 @@ import { Failed, failed, plural, useAsync } from '../src/social/ui'
 import { ask } from './wire'
 import './told.css'
 
-const LIST = 'club-posts', FEW = 2, LINES = 3
+const LIST = 'club-posts', FEW = 2, LINES = 3   // of the words of others: the server sends no more
 const say = async <T,>(name: string, ...args: unknown[]): Promise<T> => { const r = await ask<T>(`more/clubs/${name}`, args); touch(LIST); return r }
 /** With its weekday, always: that is what somebody knows a day to come by. */
 const long = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), dayOf = (iso: string): string => (iso === isoOf(Date.now()) ? 'Today' : long.format(new Date(`${iso}T12:00:00`)))
@@ -69,7 +69,7 @@ function Say({ club, close }: { club: ClubTop; close: () => void }) {
       </> : null}
       {error ? <p class="bd-err" role="alert">{error}</p> : null}
       <button type="submit" class="k-btn primary big wide" disabled={busy || !(d.text.trim() || d.asks) || (d.asks && !d.on)}>{busy ? 'Sending' : others ? `Send to ${plural(others, 'driver')}` : 'Put it on the page'}</button>
-      <p class="k-meta">{others ? 'They see it in their Activity and on this page. Only drivers in the club read it, and anybody can join.' : 'You are the only one in the club so far. Whoever joins reads it on this page.'}</p>
+      <p class="k-meta">{others ? 'They see it on this page, and in their Activity unless they mute it. Only drivers in the club read it, and anybody can join.' : 'You are the only one in the club so far. Whoever joins reads it on this page.'}</p>
     </form>
   )
 }
@@ -81,12 +81,14 @@ const People = ({ title, all }: { title: string; all: readonly { user: User; tex
   <section><h3>{title} <span class="k-meta">{all.length}</span></h3><ul class="to-people">{all.map(({ user, text }) => <li key={user.id}><a href={to.user(user.handle)}><Avatar user={user} size={36} /><span><b>{user.name}</b>{text ? <span class="k-meta">{text}</span> : null}</span></a></li>)}</ul></section>
 ) : null)
 function Who({ p, club }: { p: ClubPost; club: string }) {
-  const all = useAsync(() => clubPeople(club), []), those = (yes?: boolean) => p.answers.filter((a) => a.yes === yes), said = new Set(p.answers.filter((a) => !p.day || a.yes !== undefined).map((a) => a.user.id))
-  const none = (all.data ?? []).filter((u) => !said.has(u.id) && u.id !== p.by.id)
+  const d = useAsync(async () => { const [answers, people] = await Promise.all([ask<ClubAnswer[]>('more/clubs/who', [p.id]), clubPeople(club)]); return { answers, people } }, [])
+  if (d.error) return <Failed line={d.error} retry={d.retry} />
+  if (!d.data) return <Skeleton h={160} radius={12} />
+  const { answers, people } = d.data, those = (yes?: boolean) => answers.filter((a) => a.yes === yes), said = new Set(answers.filter((a) => !p.day || a.yes !== undefined).map((a) => a.user.id)), none = people.filter((u) => !said.has(u.id) && u.id !== p.by.id)
   return (
     <div class="to-who">
-      {p.day ? <><People title="Coming" all={those(true)} /><People title="Can't come" all={those(false)} /></> : <People title="Answered" all={p.answers} />}
-      {all.error ? <Failed line={all.error} retry={all.retry} /> : <People title="No answer yet" all={none.map((user) => ({ user, text: p.answers.find((a) => a.user.id === user.id)?.text }))} />}
+      {p.day ? <><People title="Coming" all={those(true)} /><People title="Can't come" all={those(false)} /></> : <People title="Answered" all={answers} />}
+      <People title="No answer yet" all={none.map((user) => ({ user, text: answers.find((a) => a.user.id === user.id)?.text }))} />
     </div>
   )
 }
@@ -100,11 +102,12 @@ function Line({ a, own, change }: { a: ClubAnswer; own: boolean; change: () => v
       {own ? <button type="button" class="k-icon-btn" aria-label="Change your answer" title="Change your answer" onClick={change}><Icon name="pencil-simple" size={18} /></button> : <Dots user={a.user} thing={{ kind: 'club-answer', id: a.id }} />}</li>
   )
 }
-function Post({ p, club, me }: { p: ClubPost; club: ClubTop; me: string }) {
+/** `put`: shows it as it was answered, before all are asked for again. */
+function Post({ p, club, me, put }: { p: ClubPost; club: ClubTop; me: string; put: (p: ClubPost) => void }) {
   const [yes, press] = useState<boolean | null | undefined>(undefined), [text, type] = useState<string | null>(null), [busy, wait] = useState(false), [sure, ask_] = useState(false)
-  const d = p.day, over = !!d && d.on < isoOf(Date.now()), now = yes === undefined ? p.me?.yes : yes ?? undefined, lines = p.answers.filter((a) => a.text), left = club.members - (d ? d.yes + d.no : p.of) - (p.answers.some((a) => a.user.id === p.by.id && (!d || a.yes !== undefined)) ? 0 : 1)
-  const come = (v: boolean) => { const next = now === v ? null : v; press(next); say('answer', p.id, { yes: next }).catch(oops).finally(() => press(undefined)) }
-  const send = async (e: SubmitEvent) => { e.preventDefault(); if (busy || text === null) return; wait(true); try { await say('answer', p.id, { text }); type(null) } catch (x) { oops(x) } wait(false) }
+  const d = p.day, over = !!d && d.on < isoOf(Date.now()), now = yes === undefined ? p.me?.yes : yes ?? undefined, lines = p.answers.filter((a) => a.text), left = club.members - (d ? d.yes + d.no : p.of) - (p.me && (!d || p.me.yes !== undefined) ? 0 : 1)   // shown to who asks alone
+  const come = (v: boolean) => { if (yes !== undefined) return; const next = now === v ? null : v; press(next); say<ClubPost>('answer', p.id, { yes: next }).then(put, oops).finally(() => press(undefined)) }
+  const send = async (e: SubmitEvent) => { e.preventDefault(); if (busy || text === null) return; wait(true); try { put(await say<ClubPost>('answer', p.id, { text })); type(null) } catch (x) { oops(x) } wait(false) }
   const drop = () => { if (!sure) return ask_(true); say('dropPost', p.id).then(() => toast('Taken back'), oops) }
   const count = d ? [d.yes ? `${d.yes} ${over ? 'said they come' : 'coming'}` : '', d.no ? `${d.no} can't` : '', p.mine && left > 0 && !over ? `${left} no answer yet` : ''].filter(Boolean).join(' · ') : p.of ? plural(p.of, 'answer') : ''
   return (
@@ -125,21 +128,27 @@ function Post({ p, club, me }: { p: ClubPost; club: ClubTop; me: string }) {
   )
 }
 
+/** So many pages of it as were opened, in one: what is taken back, answered or blocked meanwhile is so in all of them. */
+async function read(club: string, pages: number): Promise<ClubPosts> {
+  const all = await ask<ClubPosts>('more/clubs/posts', [club])
+  for (; pages > 1 && all.next; pages--) { const more = await ask<ClubPosts>('more/clubs/posts', [club, all.next]); all.items.push(...more.items); all.next = more.next }
+  return all
+}
 /** `q`: what the page's address says; from Activity it is opened here. */
 export function Told({ club, me, q }: { club: ClubTop; me: User | null; q?: string }) {
-  const first = useLive(() => ask<ClubPosts>('more/clubs/posts', [club.id]), [club.id], [LIST]), box = useRef<HTMLElement>(null), [older, add] = useState<{ items: ClubPost[]; next: string | null } | null>(null), [open, all] = useState(false), here = !!first.data
+  const pages = useRef(1), first = useLive(() => read(club.id, pages.current), [club.id], [LIST]), box = useRef<HTMLElement>(null), [open, all] = useState(false), here = !!first.data
   useEffect(() => { if (here && q !== undefined && new URLSearchParams(q).has('told')) box.current?.scrollIntoView({ block: 'start' }) }, [here, q])
   if (first.error) return <Failed line={first.error} retry={first.retry} />
   if (!first.data || (!first.data.items.length && !club.mine)) return null
-  const { quiet, next } = first.data, had = new Set(first.data.items.map((p) => p.id)), items = [...first.data.items, ...(older?.items ?? []).filter((p) => !had.has(p.id))], from = older ? older.next : next
-  const more = async () => { if (!open) return all(true); if (from) { const n = await ask<ClubPosts>('more/clubs/posts', [club.id, from]).catch((e) => { oops(e); return null }); if (n) add({ items: [...(older?.items ?? []), ...n.items], next: n.next }) } }
+  const { items, next, quiet } = first.data, put = (p: ClubPost) => first.set({ ...first.data!, items: items.map((x) => (x.id === p.id ? p : x)) })
+  const more = async () => { if (!open) return all(true); await read(club.id, pages.current + 1).then((all) => { pages.current++; first.set(all) }, oops) }
   const mute = () => say('setQuiet', club.id, !quiet).then(() => toast(quiet ? 'Club news is in your Activity again' : 'Club news stays out of your Activity. It is on this page.'), oops)
   return (
     <section class="to" aria-labelledby="cl-told" ref={box}>
       <div class="bd-top"><h2 id="cl-told">Club news</h2><div class="bd-acts">{items.length && !club.mine ? <button type="button" class="k-btn small" aria-pressed={!!quiet} onClick={() => void mute()}><Icon name={quiet ? 'speaker-slash' : 'bell'} size={18} />{quiet ? 'Muted' : 'Mute'}</button> : null}
         {club.mine ? <button type="button" class="k-btn primary" onClick={() => openSay(club)}><Icon name="paper-plane-tilt" size={18} />Tell everybody</button> : null}</div></div>
-      {items.length ? <ul class="to-list">{items.slice(0, open ? undefined : FEW).map((p) => <Post key={p.id} p={p} club={club} me={me?.id ?? ''} />)}</ul> : <p class="k-meta">Tell everybody in the club something, or ask who comes on Saturday. Only those in the club read it.</p>}
-      {(!open && items.length > FEW) || from ? <button type="button" class="k-btn small bd-more" onClick={(e) => onward(e, more)}>Show earlier news</button> : null}
+      {items.length ? <ul class="to-list">{items.slice(0, open ? undefined : FEW).map((p) => <Post key={p.id} p={p} club={club} me={me?.id ?? ''} put={put} />)}</ul> : <p class="k-meta">Tell everybody in the club something, or ask who comes on Saturday. Only those in the club read it.</p>}
+      {(!open && items.length > FEW) || next ? <button type="button" class="k-btn small bd-more" onClick={(e) => onward(e, more)}>Show earlier news</button> : null}
     </section>
   )
 }
