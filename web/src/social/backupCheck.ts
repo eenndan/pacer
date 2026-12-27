@@ -13,7 +13,7 @@ import type { PbRecord, PbRow } from '../store/pbs'
 import { type SessionRecord, sessionId } from '../store/sessions'
 import { sessionOf } from './checks'
 import {
-  ABOUT_MAX, CAPTION_MAX, CLUB_NAME_MAX, COMMENTERS, MESSAGERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, MENTIONS_MAX, REPORT_REASONS, TITLE_MAX, VEHICLE_CLASSES, VISIBILITIES,
+  ABOUT_MAX, CAPTION_MAX, CLUB_NAME_MAX, COMMENTERS, MESSAGERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, DRIVER_NAME_MAX, HANDLE_RE, KART_MAX, MENTIONS_MAX, REPORT_REASONS, TITLE_MAX, VEHICLE_CLASSES, VISIBILITIES,
   type ClipFigures, type LapTelemetry, type Report, type SharedLap, type User,
   OPEN_MOST_MS,
 } from './contracts'
@@ -54,7 +54,7 @@ const HUE = 2 ** 32
 
 function user(v: unknown, id: RegExp): User {
   const u = obj(v)
-  return { id: key(u.id, id), handle: key(u.handle, HANDLE_RE), name: name(u.name, 40), avatarSeed: num(u.avatarSeed, -HUE, HUE), homeTrackId: u.homeTrackId === null ? null : ids(u.homeTrackId), bio: text(u.bio ?? '', 160),
+  return { id: key(u.id, id), handle: key(u.handle, HANDLE_RE), name: name(u.name, DRIVER_NAME_MAX), avatarSeed: num(u.avatarSeed, -HUE, HUE), homeTrackId: u.homeTrackId === null ? null : ids(u.homeTrackId), bio: text(u.bio ?? '', 160),
     ...(u.vehicleClass === null ? { vehicleClass: null } : maybe('vehicleClass', u.vehicleClass, (c) => one(c, VEHICLE_CLASSES))), ...maybe('kart', u.kart, (k) => text(k, KART_MAX)) }
 }
 /** The driver of a lap out of a file: nobody but the reader is "You". */

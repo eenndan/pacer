@@ -595,6 +595,8 @@ export interface ClubPage extends Club {
   boards: { track: LapPost['track']; classes: VehicleClass[] }[]
 }
 export const CLUB_NAME_MAX = 40
+/** A driver's own name. 40 was too short for some that people have (SRV-101). */
+export const DRIVER_NAME_MAX = 60
 export const ABOUT_MAX = 160
 export interface ClubDraft {
   name: string
