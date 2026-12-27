@@ -18,7 +18,8 @@ let bad = 0, made = null
 /** A made-up recording with a film. */
 const recording = () => (made ??= execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nfor p in sg.generate(sys.argv[2], laps=3, chapters=1, ffmpeg=sys.argv[3] or None).paths: print(p)', new URL('../../..', import.meta.url).pathname, dir, process.env.PACER_FFMPEG ?? ''], { encoding: 'utf8' }).trim().split('\n')[0])
 const table = {}, wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
+// No 3D where there is no graphics card, as keep.mjs has it.
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(process.env.PACER_PLAIN ? ['--disable-gpu', '--disable-software-rasterizer'] : []), '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
 const until = async (f, ms) => { for (const end = Date.now() + ms; Date.now() < end;) { if (await f().catch(() => false)) return true; await wait(150) } return false }
 /** So many pages at once: most of the time each only waits. */
 let free = 4
@@ -89,7 +90,8 @@ try {
     }
     const names = Object.keys(thingsOn(ann.page)).filter((n, _, all) => (few ? FEW.things.includes(n) : all.includes(only) ? n === only : n.includes(only)))
     await Promise.all(names.map((name) => turn(async () => {
-      const page = await ctx.newPage(), x = thingsOn(page)[name]
+      // A window of its own: of the tabs in one, all but the foremost get one frame a second, and a press waits for several. On a slow machine a button that was there could not be pressed for 25 s.
+      const page = await (await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, storageState: await ctx.storageState() })).newPage(), x = thingsOn(page)[name]
       page.setDefaultTimeout(25_000)
       const say = (line) => { (table[name] ??= {})[way] = line; if (line !== 'holds') bad++; console.log(`${line === 'holds' ? 'ok  ' : 'FAIL'} ${name}, ${WAYS[way]}${line === 'holds' ? '' : `: ${line}`}`) }
       const line = `**/api/${x.path}`
@@ -151,7 +153,7 @@ try {
         if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name.replace(/\W+/g, '-')}-${way}.png` })
         say(out.join('; ') || 'holds')
       } catch (e) { say(`could not be tried: ${e.message.split('\n').slice(0, 3).join(' ').slice(0, 260)}; it showed "${await page.locator('body').innerText({ timeout: 3000 }).then((t) => t.replace(/\s+/g, ' ').slice(0, 300), () => 'nothing')}"`) }
-      finally { await page.close() }
+      finally { await page.context().close() }
     })))
     await ctx.close(); await ruth.page.context().close()
   }

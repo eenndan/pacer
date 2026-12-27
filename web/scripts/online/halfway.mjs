@@ -10,7 +10,8 @@ const WAYS = { 'the page, and nothing of it': { api: 0 }, 'cut a third of the wa
 const PAGES = { home: '#/', watch: '#/watch', explore: '#/explore', lap: '#/lap/s1', driver: '#/u/apex_otter', tracks: '#/tracks', track: '#/track/{track}', compare: '#/compare?a=s1&b=s2', clubs: '#/clubs', comparisons: '#/analysis', activity: '#/activity', messages: '#/messages', library: '#/library' }
 let bad = 0
 const table = {}, wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
+// No 3D where there is no graphics card, as keep.mjs has it.
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(process.env.PACER_PLAIN ? ['--disable-gpu', '--disable-software-rasterizer'] : []), '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
 const until = async (f, ms) => { for (const end = Date.now() + ms; Date.now() < end;) { if (await f().catch(() => false)) return true; await wait(250) } return false }
 let free = 4
 const line = [], turn = async (f) => { if (free) free--; else await new Promise((ok) => line.push(ok)); try { return await f() } finally { const next = line.shift(); if (next) next(); else free++ } }
