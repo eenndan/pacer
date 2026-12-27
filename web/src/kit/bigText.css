@@ -25,7 +25,7 @@
 :root[data-big] :is(.cv-side) { flex-wrap: wrap; } :root[data-big] .cv-side[data-slot="1"] { flex-wrap: wrap-reverse; }
 :root[data-big] .tp-hero { height: auto; aspect-ratio: auto; min-height: clamp(300px, 34vw, 440px); display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: var(--s2); padding: 160px var(--s4) var(--s4); box-sizing: border-box; }
 :root[data-big] .tp-hero > :is(.tp-on, .tp-rec) { position: relative; inset: auto; align-items: flex-start; }
-:root[data-big] .rcds > .rcd.rcd { aspect-ratio: auto; }   /* the last of an even number too, which has a shape of its own */
+:root[data-big] .rcd::before { inset: 0; background: linear-gradient(to top, #000000eb 0, #000000c4 85%, #0000); } :root[data-big] .rcds > .rcd.rcd { aspect-ratio: auto; }   /* the last of an even number too, which has a shape of its own */
 :root[data-big] .rcd { aspect-ratio: auto; display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(200px + var(--up) * 6); }
 :root[data-big] .rcd > .rcd-foot { position: relative; inset: auto; margin: 72px var(--s3) var(--s3); }
 :root[data-big] .bd-art .bd-on { flex-wrap: wrap; }
@@ -122,8 +122,9 @@
   :root[data-big] .an-drivers { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   :root[data-big] .vs2-duel { grid-template-columns: minmax(0, 1fr); justify-items: start; } :root[data-big] .vs2-side.b { align-items: flex-start; text-align: left; }
   :root[data-big] .cb-day .bd-art { aspect-ratio: auto; height: 260px; } :root[data-big] .cb-rows li { grid-template-columns: 26px 36px minmax(0, 1fr); padding-block: var(--s2); } :root[data-big] .cb-rows .bd-fig { grid-column: 3; flex-flow: row wrap; align-items: baseline; gap: 0 var(--s3); } :root[data-big] .cmp-tick > span { font-size: 9px; } :root[data-big] .an-start { font-size: 12px; padding-inline: 12px; }
+  :root[data-big] .cs-gap { flex-wrap: wrap; } :root[data-big] .vs2 .vs2-face { padding-inline: 0; }
   :root[data-big] .cs-tray:is([data-n='3'], [data-n='4']) > .cs-lap { flex-basis: calc(176px + var(--up) * 2); }
-  :root[data-big] .cv-strip .cv-pic { flex-direction: column; justify-content: flex-end; align-items: stretch; } :root[data-big] .big .cv-side .k-time { font-size: 18px; } :root[data-big] .cs-lap .fig .k-time { font-size: 11px; } :root[data-big] .vs2 > header { gap: 4px; } :root[data-big] .vs2-face b { font-size: 13px; } :root[data-big] .w-tabs { gap: 12px; } :root[data-big] .w-tabs button { font-size: 13px; }
+  :root[data-big] .cv-strip .cv-pic { flex-direction: column; justify-content: flex-end; align-items: stretch; } :root[data-big] .big .cv-side .k-time { font-size: 18px; } :root[data-big] .cs-lap .fig .k-time { font-size: 11px; } :root[data-big] .vs2 > header { gap: 4px; } :root[data-big] .vs2-face b { font-size: 13px; } :root[data-big] .vs2 > header { grid-template-columns: repeat(2, minmax(0, 1fr)); } :root[data-big] .vs2 > header > .vs2-score { grid-area: 2 / 1 / 3 / -1; } :root[data-big] .w-tabs { gap: 12px; } :root[data-big] .w-tabs button { font-size: 13px; }
   :root[data-big] .main[data-mini] .slot-video:not(.fs) .fs-read { top: 8px !important; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-lap { font-size: 9px; line-height: 14px; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-big { font-size: 15px; line-height: 20px; }
   :root[data-big] .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip] .cmp-delta { left: 11px; right: auto; top: auto; bottom: 9px; } :root[data-big] .cmp[data-phone] .cmp-stage[data-n="2"][data-view=pip] .cmp-delta small { display: none; }
   :root[data-big] .fd-foot.pair { grid-template-columns: minmax(0, 1fr); } :root[data-big] .kg-row { grid-template-columns: 38px minmax(0, 1fr) auto 20px; } :root[data-big] .kg-row > .k-av { display: none; }
