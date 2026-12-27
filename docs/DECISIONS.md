@@ -839,6 +839,9 @@ and they name items in the maintainers' private notes, which are not in this rep
 | SRV-90.2 | The same without films, or for two recordings | not used | default applied 2026-12-26 | Without films 24 corners told wrongly for 21; of two recordings 5.8 % for 0.6 |
 | SRV-90.3 | Does it go with a post | no: it stays in this browser | default applied 2026-12-26 | What is posted, and lap times, stay as they are |
 | SRV-90.4 | Built before a real recording was tried | yes; `web/scripts/motion-real.mts` tries one, and the note says what would take it out again | default applied 2026-12-26 | It holds on held-out made-up ones. The main session tried one real recording since: 158 of 194 corners felt, none by a sensor read beside the lap, so it stays; whether what it tells is so is not known |
+| SRV-94.1 | A merge into `web/main` whose files are, to the byte, those its pull request was green with | is not checked a second time; anything else is, and so is the pull request of a batch into `main` | default applied 2026-12-27 | 41 of 45 merges were such, and their second runs took 38 % of all machine time while pull requests waited. They also met failures by chance, in 4 of 27: those are better met in the pull request |
+| SRV-94.2 | A slider that moves by itself, read by a screen reader | once it has stood for 1.5 s, in every place as in the player | default applied 2026-12-27 | After 0.3 s it was read out in the middle of the lap on 17 of 48 pages |
+| SRV-94.3 | A comment sent while the one before is still being posted | goes right after it, if nothing was written since; else it waits in its field for the next Enter | default applied 2026-12-27 | It was passed over without a word |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).
