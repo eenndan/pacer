@@ -96,23 +96,28 @@ export default {
       await page.goto(`${url}#/compare/s156/s1`)
       await page.locator('.cs-loss li').first().waitFor()
       await page.waitForTimeout(500)
+      await page.waitForFunction(() => window.__stood.length > 5)   // a busy machine draws fewer frames than that in half a second
       const at = await page.evaluate(() => window.__stood)
       expect(at.length > 5 && Math.max(...at) - Math.min(...at) <= 22, `"Post comparison" stood at ${[...new Set(at)]}`)   // half its height: a press on its middle is one on it still
     }
     // Two recordings: once their lines are laid on each other the gap can turn from "behind" to "Level", which says more (SRV-83). And without films there are the map's own buttons over it.
     await ctx.addInitScript(() => { delete window.VideoEncoder })
-    for (const [width, height] of [[390, 844], [800, 1000], [1440, 900]]) {
-      step(`${width} wide, no film`)
+    // Letters a third larger, as a machine with other letters has them, or a phone set so: the words took a line more, and the button went down with them.
+    for (const [width, height, larger = 1] of [[390, 844], [390, 844, 1.3], [800, 1000], [1440, 900]]) {
+      step(`${width} wide, no film${larger > 1 ? ', larger letters' : ''}`)
       await page.setViewportSize({ width, height })
       await page.goto('about:blank')
       await page.goto(`${url}#/compare/s156/s1`)
       await page.locator('.cs-loss li').first().waitFor()
       await page.waitForTimeout(500)
-      const at = await page.evaluate(async () => {
-        document.querySelector('.cs-gap > span').innerHTML = 'Level<small>GPS can’t tell under 0.92\u00a0s</small>'
+      await page.waitForFunction(() => window.__stood.length > 5)
+      const at = await page.evaluate(async (larger) => {
+        const words = document.querySelector('.cs-gap > span')
+        words.innerHTML = 'Too close to tell<small>GPS: ±0.92\u00a0s</small>'
+        if (larger > 1) for (const e of [words, words.querySelector('small')]) e.style.fontSize = `${parseFloat(getComputedStyle(e).fontSize) * larger}px`
         await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
         return window.__stood
-      })
+      }, larger)
       expect(at.length > 5 && Math.max(...at) - Math.min(...at) <= 2, `"Post comparison" stood at ${[...new Set(at)]}`)
     }
   },
